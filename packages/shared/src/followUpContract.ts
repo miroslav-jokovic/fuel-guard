@@ -23,8 +23,13 @@ export type FollowUpStatus = (typeof FOLLOW_UP_STATUSES)[number];
 export const FOLLOW_UP_OUTCOMES = ["fixed", "not_a_problem"] as const;
 export type FollowUpOutcome = (typeof FOLLOW_UP_OUTCOMES)[number];
 
-/** Mirrors `follow_up_actions.action`'s CHECK (0653). `transition_follow_up` is the authority. */
-export const FOLLOW_UP_ACTIONS = ["called", "no_answer", "sent_to_shop", "note", "assigned", "closed_fixed", "closed_not_a_problem"] as const;
+/**
+ * Mirrors `follow_up_actions.action`'s CHECK (0653, widened by 0665). `act_on_follow_ups` is the authority;
+ * `snoozed` / `unsnoozed` exist only through it (WARNING-DESK-V2-PLAN D-WD25).
+ */
+export const FOLLOW_UP_ACTIONS = [
+  "called", "no_answer", "sent_to_shop", "note", "assigned", "closed_fixed", "closed_not_a_problem", "snoozed", "unsnoozed",
+] as const;
 export type FollowUpAction = (typeof FOLLOW_UP_ACTIONS)[number];
 
 /** Actions that need a note (WD015): a note is its text; "not a problem" must say why (D-WD6). */
@@ -46,7 +51,40 @@ export const FOLLOW_UP_ACTION_LABELS: Record<FollowUpAction, string> = {
   assigned: "Took it",
   closed_fixed: "Closed — fixed",
   closed_not_a_problem: "Closed — not a problem",
+  snoozed: "Snoozed",
+  unsnoozed: "Back on the desk",
 };
+
+/**
+ * What was done, recorded on every close (D-WD24) — mirrors `follow_ups.outcome_code`'s CHECK (0665). The
+ * family IS the outcome: `act_on_follow_ups` refuses a code from the other family (WD016), so `outcome`
+ * (fixed / not a problem) and every reader of it stay true.
+ */
+export const FOLLOW_UP_OUTCOME_CODES = {
+  fixed: ["coached", "verbal_warning", "training_assigned", "repaired_on_road", "repaired_in_shop", "part_replaced"],
+  not_a_problem: ["false_alert", "data_error", "driver_disputes", "already_handled"],
+} as const satisfies Record<FollowUpOutcome, readonly string[]>;
+export type FollowUpOutcomeCode = (typeof FOLLOW_UP_OUTCOME_CODES)[FollowUpOutcome][number];
+
+export const FOLLOW_UP_OUTCOME_CODE_LABELS: Record<FollowUpOutcomeCode, string> = {
+  coached: "Coached on the call",
+  verbal_warning: "Verbal warning",
+  training_assigned: "Training assigned",
+  repaired_on_road: "Repaired on the road",
+  repaired_in_shop: "Repaired in the shop",
+  part_replaced: "Part replaced",
+  false_alert: "False alert",
+  data_error: "Data error",
+  driver_disputes: "Driver disputes it",
+  already_handled: "Already handled",
+};
+
+/** Why a line is set aside, and for how long at most (D-WD25) — mirrors `follow_ups.snooze_reason` (0665). */
+export const FOLLOW_UP_SNOOZE_REASONS = ["unit_in_shop", "home_time", "waiting_parts", "other"] as const;
+export type FollowUpSnoozeReason = (typeof FOLLOW_UP_SNOOZE_REASONS)[number];
+export const FOLLOW_UP_SNOOZE_MAX_DAYS = 30;
+/** One call to `act_on_follow_ups` at most this many lines — the bulk bar's ceiling (D-WD30). */
+export const FOLLOW_UP_BATCH_MAX = 200;
 
 export const FOLLOW_UP_CATEGORY_LABELS: Record<FollowUpCategory, string> = {
   maintenance: "Maintenance",

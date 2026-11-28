@@ -99,13 +99,14 @@ on a phone it is a full-screen pane (R1 compact).
 - **D-WD25. Snooze is a stated reason with an end.** *Unit in the shop · Driver on home time · Waiting
   on parts · Other (note)*, until a date (max 30 days). It writes `snoozed_until` + a `snoozed` action.
   - The line leaves Today and the open list's default view; the *Snoozed* view shows it.
-  - Warnings keep counting. An **urgent** warning ends the snooze at once. When the date passes, the
-    line comes back.
+  - Warnings keep counting. An **urgent** warning after the snooze began ends it (derived when the line
+    is drawn, `last_at > snoozed_at` on an urgent line, so the collector never writes a person's columns).
+    When the date passes, the line comes back.
 - **D-WD26. One call covers every problem of one driver.** The **By driver** view groups open lines by
   the person `whoToCall` resolves (driver id, else Samsara id), with the count of lines.
   - The group's drawer lists every line. "Called driver" / "No answer" on the group writes one action
-    per line in **one transaction**: a new set RPC `transition_follow_ups(p_items jsonb)`, all or
-    nothing, each item version-checked, the same SQLSTATEs as 0653.
+    per line in **one transaction**: the one door `act_on_follow_ups(p_org_id, p_actor_id, p_items jsonb)` (0665), all
+    or nothing, each item version-checked, 0653's SQLSTATEs plus WD016/WD017.
   - Why: M8. 32 drivers would otherwise be called up to three times, or have lines closed blind.
 - **D-WD27. Today is the default view.** Three groups, in this order, each with its count and the
   age of its oldest untouched line:
@@ -227,7 +228,7 @@ C1 (after D1 merged: uses ListDetailLayout + full-screen SlideOver) ─► C2 (a
 |---|---|---|---|---|
 | **A1** | A | D-WD19 key + D-WD20 cleanup migration + tests (recorder: today's re-reads → one row; a finished day → one row; migration matrix: dupes gone, actioned lines untouched) | — | Removes 45% of the desk's lines; first, because every later measurement is wrong until it lands |
 | **A2** | A | D-WD28 call scripts in the catalogue (+ `ruleViews` exposes them, read-only field) | A1, Q-WD14 wording | |
-| **B1** | B | Migration: `follow_ups.due_at`, `snoozed_until`, `outcome_code` (CHECK against D-WD24's list), action values `snoozed`, `unsnoozed`, `assigned` taking `p_assignee_id`; `transition_follow_up` v2 (new signature, old one kept for one release) + set RPC `transition_follow_ups`; PGlite matrix | **A1 merged** | Two migrations from two chats race for one number (memory). B takes the next number after A1's is on main. Nothing reads the new columns in B1 (`lint:migration-ordering`) |
+| **B1** | B | Migration 0665: `follow_ups.due_at`, `snoozed_until`/`snoozed_at`/`snooze_reason`, `outcome_code` (CHECK: its family is the outcome); `follow_up_actions` records what each act set; actions `snoozed`, `unsnoozed`; **one door `act_on_follow_ups`** for one line or 200 (all or nothing). 0653's `transition_follow_up` kept one release, dropped after B2's reader is live (**B3**). PGlite matrix | **A1 merged** | Two migrations from two chats race for one number (memory). B takes the next number after A1's is on main. Nothing reads the new columns in B1 (`lint:migration-ordering`) |
 | **B2** | B | API: list returns `dueAt`, `snoozedUntil`, `outcomeCode`, `canReach` (derived), group-by-driver, closed history per subject; actions endpoint accepts assignee / due / outcome / snooze; bulk endpoint; contract | B1 applied on staging | A column and its first reader ship in two merges (hard rule) |
 | **D1** | D | `SlideOver` full width < 600 px (D-WD32); `ListDetailLayout` (container query, keyboard, URL-driven selection) in `@silvicom/ui` with tests; contract §6/§9 text | — | 87 drawers change at once on phones: one PR, browser-checked at 390 on 5 sample drawers |
 | **D2** | D | D-WD35 window-controls overlay (manifest + `AppShell` header in title bar + drag regions + `geometrychange`); D-WD36 reduced-transparency; `viewports.spec.ts` for the shell (D-WD38 matrix, shell only) | — | |
