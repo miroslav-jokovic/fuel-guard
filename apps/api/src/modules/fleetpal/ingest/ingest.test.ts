@@ -5,7 +5,7 @@ import { runIngest, STAGE_BATCH } from "./run.js";
 import { workOrdersIngest, jobItemsIngest, serviceHistoryIngest } from "./repair.js";
 import { ingestPmSchedules } from "./equipment.js";
 import { ingestShops } from "./reference.js";
-import { ingestDefects, ingestExpirations } from "./condition.js";
+import { ingestDefects, ingestExpirations, REREAD_LIMIT } from "./condition.js";
 
 /**
  * The repair-record ingest (FLEETPAL-INTEGRATION-PLAN.md F6).
@@ -412,6 +412,76 @@ describe("the bounded re-read tier (F7)", () => {
     await ingestDefects({ admin: rec.client, client, orgId: ORG });
     const staged = rec.rpcs().find((c) => c.fn === "stage_fleetpal_defects")!.args as { p_rows: unknown[] };
     expect(staged.p_rows).toHaveLength(1);
+  });
+
+  /** A fetch that answers by URL: the open walk, then one object (or a status) per id. */
+  const fetchByUrl = (answer: (url: string) => { status: number; body: unknown }) => {
+    const urls: string[] = [];
+    const impl = (async (input: unknown) => {
+      urls.push(String(input));
+      const { status, body } = answer(String(input));
+      return {
+        ok: status < 400,
+        status,
+        headers: { get: () => null },
+        json: async () => body,
+        text: async () => JSON.stringify(body),
+      } as unknown as Response;
+    }) as unknown as typeof fetch;
+    const client = new FleetpalClient({ apiKey: "fp_test_key", baseUrl: "https://openapi.fleetpal.io", fetchImpl: impl });
+    return { client, urls };
+  };
+  const heldOpen = (ids: string[]) =>
+    createSupabaseRecorder({
+      tables: {
+        fleetpal_sync_state: () => ({ data: [], error: null }),
+        fleetpal_defects: () => ({ data: ids.map((fleetpal_id) => ({ fleetpal_id })), error: null }),
+      },
+      rpc: () => ({ data: 1, error: null }),
+    });
+
+  it("⚠ re-reads by id a defect we still hold open that the open walk no longer returns, and stages it resolved", async () => {
+    // Production 2026-11-28: 92 held open against FleetPal's 69 — the 23 extra were all resolved,
+    // detected years before any window, so neither the open walk nor `detected_after` ever saw them.
+    const { client, urls } = fetchByUrl((url) =>
+      url.includes("/v1/defects/OLD1/")
+        ? { status: 200, body: defect({ id: "OLD1", detected_on: "2022-08-19T09:21:21Z", is_resolved: true, resolved_on: "2026-10-24T12:08:27Z" }) }
+        : { status: 200, body: page([defect()]) },
+    );
+    const rec = heldOpen(["DF1", "OLD1"]);
+    const result = await ingestDefects({ admin: rec.client, client, orgId: ORG });
+    expect(result.error).toBeNull();
+    // DF1 came back on the open walk, so only OLD1 is asked for by id.
+    expect(urls.filter((u) => /\/v1\/defects\/[^/?]+\/$/.test(u))).toEqual(["https://openapi.fleetpal.io/v1/defects/OLD1/"]);
+    const staged = rec.rpcs().find((c) => c.fn === "stage_fleetpal_defects")!.args as { p_rows: Record<string, unknown>[] };
+    const old = staged.p_rows.find((r) => r.fleetpal_id === "OLD1")!;
+    expect(old.is_resolved).toBe(true);
+    expect(old.resolved_on).toBe("2026-10-24T12:08:27Z");
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("⚠ leaves a held-open defect FleetPal answers 404 for exactly as it is — gone is not repaired", async () => {
+    const { client } = fetchByUrl((url) =>
+      url.includes("/v1/defects/GONE/")
+        ? { status: 404, body: { detail: "Not found." } }
+        : { status: 200, body: page([defect()]) },
+    );
+    const rec = heldOpen(["DF1", "GONE"]);
+    const result = await ingestDefects({ admin: rec.client, client, orgId: ORG });
+    expect(result.error).toBeNull();
+    const staged = rec.rpcs().find((c) => c.fn === "stage_fleetpal_defects")!.args as { p_rows: Record<string, unknown>[] };
+    expect(staged.p_rows.map((r) => r.fleetpal_id)).toEqual(["DF1"]);
+  });
+
+  it("re-reads at most REREAD_LIMIT defects in one run, so an empty open list cannot flood the vendor", async () => {
+    const ids = Array.from({ length: REREAD_LIMIT + 5 }, (_, i) => `H${i}`);
+    const { client, urls } = fetchByUrl((url) => {
+      const m = /\/v1\/defects\/([^/?]+)\/$/.exec(url);
+      return m ? { status: 200, body: defect({ id: m[1], is_resolved: true }) } : { status: 200, body: page([]) };
+    });
+    const rec = heldOpen(ids);
+    await ingestDefects({ admin: rec.client, client, orgId: ORG });
+    expect(urls.filter((u) => /\/v1\/defects\/[^/?]+\/$/.test(u))).toHaveLength(REREAD_LIMIT);
   });
 
   it("⚠ writes a WINDOW position — a defect has no `updated` to watermark on", async () => {
