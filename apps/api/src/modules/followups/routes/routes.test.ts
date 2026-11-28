@@ -3,7 +3,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import type { AlertConfigurationSummary } from "@silvicom/shared";
-import { followUpDetailSchema, followUpListSchema, followUpRulesSchema, followUpTruckCodesSchema, offRouteViewSchema, type UserRole } from "@silvicom/shared";
+import { FIXED_RULES, followUpDetailSchema, followUpListSchema, followUpRulesSchema, followUpTruckCodesSchema, offRouteViewSchema, type UserRole } from "@silvicom/shared";
 import { createSupabaseRecorder, expectOrgScoped, type RecordedQuery, type SupabaseRecorder } from "../../../testing/supabaseRecorder.js";
 import { closeTestServer } from "../../../testing/httpServer.js";
 
@@ -235,6 +235,8 @@ describe("GET /api/follow-ups/:id — one line", () => {
     expect(r.status).toBe(200);
     expect(followUpDetailSchema.safeParse(r.json).success).toBe(true);
     expect(r.json.canAct).toBe(true);
+    // The drawer's call script is the rule's own (D-WD28), read from the catalogue.
+    expect(r.json.script).toEqual(FIXED_RULES.find((x) => x.key === "safety_serious")?.script);
     expect(r.json.warnings.map((w: { videoEventId: string }) => w.videoEventId)).toEqual(["evt-crash", "evt-1"]);
     expect(r.json.warnings[1].coachingState).toBe("needsCoaching");
     expect(r.json.actions[0]).toMatchObject({ action: "called", actorName: "Mira Desk", note: "Driver checked the tire" });
@@ -509,6 +511,7 @@ describe("/api/follow-ups/rules — the admin's alone", () => {
     expect(followUpRulesSchema.safeParse(r.json).success).toBe(true);
     const route = r.json.rules.find((x: { key: string }) => x.key === "alert:77");
     expect(route).toMatchObject({ category: "route", thresholdCount: 3, overridden: false, samsara: { id: "77", name: "Out of route", isEnabled: true } });
+    expect(route.script.say).toMatch(/off the planned route/);
   });
 
   it("saves one rule whole, org-scoped, and puts it on the Audit page", async () => {

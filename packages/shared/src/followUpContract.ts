@@ -211,8 +211,13 @@ export const followUpActionRowSchema = z.object({
 });
 export type FollowUpActionRow = z.infer<typeof followUpActionRowSchema>;
 
+/** The rule's call script (D-WD28): *Say* what the warning is, *Ask* the question. See `CallScript`. */
+export const followUpCallScriptSchema = z.object({ say: z.string(), ask: z.string() });
+
 export const followUpDetailSchema = z.object({
   line: followUpLineSchema,
+  /** The top of the drawer (D-WD28); null when the rule is gone (its Samsara configuration deleted). */
+  script: followUpCallScriptSchema.nullable(),
   /** The caller works this line's category (manage on the section behind its screen); else read-only. */
   canAct: z.boolean(),
   warnings: z.array(followUpWarningSchema),
@@ -388,6 +393,8 @@ export const followUpRuleViewSchema = z.object({
   defaults: z.object(ruleSettings),
   /** The Samsara alert configuration this rule counts, for `alert:<id>` rules. */
   samsara: z.object({ id: z.string(), name: z.string(), isEnabled: z.boolean() }).nullable(),
+  /** Read-only: the catalogue's words, approved by the safety manager (Q-WD14) — no admin edits them. */
+  script: followUpCallScriptSchema,
 });
 export type FollowUpRuleView = z.infer<typeof followUpRuleViewSchema>;
 

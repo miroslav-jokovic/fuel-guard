@@ -19,6 +19,7 @@ const detail: FollowUpDetail = {
     mine: false, looksFixed: false, warnedAgain: false, version: 7,
     assignee: null, dueAt: null, callBackDue: false, cantReach: false, snoozedUntil: null, snoozeReason: null, snoozed: false, outcomeCode: null, personKey: null,
   },
+  script: null,
   canAct: true,
   warnings: [],
   actions: [],
@@ -58,5 +59,19 @@ describe("the follow-up drawer's decision", () => {
     await flushPromises();
     expect(state.calls).toEqual([{ id: detail.line.id, action: "closed_not_a_problem", note: "Sensor fault, the shop confirmed it", version: 7 }]);
     expect(w.emitted("close")).toHaveLength(1);
+  });
+});
+
+describe("the follow-up drawer's call script (D-WD28)", () => {
+  it("shows the rule's Say and Ask above the decision, and nothing when the rule has none", () => {
+    expect(mountDrawer().find("[data-test='script']").exists()).toBe(false);
+    detail.script = { say: "The camera recorded a serious driving event.", ask: "Are you and the truck OK?" };
+    try {
+      const text = mountDrawer().get("[data-test='script']").text();
+      expect(text).toContain("Say: The camera recorded a serious driving event.");
+      expect(text).toContain("Ask: Are you and the truck OK?");
+    } finally {
+      detail.script = null;
+    }
   });
 });
