@@ -19,7 +19,7 @@ import {
 } from "@silvicom/ui/icons";
 import { ref, computed, watch } from "vue";
 import { RouterLink } from "vue-router";
-import { FILE_FILTERS, fileFilterOptions, isInServiceVehicleStatus, VEHICLE_CHECKS, VEHICLE_CHECK_LABELS, VEHICLE_STATUSES, isStatusFromTms, matchesFileFilter, matchesVehicleCheck, paperStanding, PAPER_CHECK_ITEMS, todayInZone, unitFileChip, type Vehicle, type VehicleInput } from "@silvicom/shared";
+import { FILE_FILTERS, fileFilterOptions, isInServiceVehicleStatus, VEHICLE_CHECKS, VEHICLE_CHECK_LABELS, VEHICLE_STATUSES, isStatusFromTms, matchesFileFilter, matchesRecordSearch, matchesVehicleCheck, paperStanding, PAPER_CHECK_ITEMS, todayInZone, unitFileChip, type Vehicle, type VehicleInput } from "@silvicom/shared";
 import { useSessionStore } from "@/stores/session";
 import { useVehiclesQuery, useCreateVehicle, useUpdateVehicle, useRetireVehicle, useBulkUpdateVehicles } from "@/composables/useVehicles";
 import { useDriversQuery } from "@/composables/useDrivers";
@@ -92,7 +92,9 @@ const { zone } = useOrgTimezone();
 const today = computed(() => todayInZone(new Date(), zone.value));
 const checkOptions = [{ value: "", label: "Any" }, ...VEHICLE_CHECKS.map((c) => ({ value: c, label: VEHICLE_CHECK_LABELS[c] }))];
 const statusOptions = [
-  { value: IN_SERVICE, label: "In service (active + in the shop)" },
+  // "In service", not "In service (active + in the shop)": the long label was cut to "…in the s" in the
+  // filter chip at every width under a desktop (small-screen page audit, 2026-11-28).
+  { value: IN_SERVICE, label: "In service" },
   { value: "", label: "All statuses" },
   ...VEHICLE_STATUSES.map((s) => ({ value: s, label: s })),
 ];
@@ -105,7 +107,6 @@ function resetFilters() {
 }
 
 const filtered = computed(() => {
-  const term = search.value.toLowerCase();
   return (vehicles.value ?? []).filter((v) => {
     if (statusFilter.value === IN_SERVICE ? !isInServiceVehicleStatus(v.status) : statusFilter.value && v.status !== statusFilter.value) return false;
     if (checkFilter.value && !matchesVehicleCheck(v, checkFilter.value, fileById.value.get(v.id))) return false;
@@ -113,10 +114,13 @@ const filtered = computed(() => {
       const chip = chipById.value.get(v.id);
       if (!chip || !matchesFileFilter(chip, fileFilter.value)) return false;
     }
-    if (!term) return true;
-    return [v.unit_number, v.make, v.model, v.plate, v.vin, String(v.year ?? ""), ...(tagsByVehicle.value.get(v.id) ?? []).map((t) => t.tagNumber)]
-      .filter(Boolean)
-      .some((f) => f!.toLowerCase().includes(term));
+    // The driver is searched because the Driver column shows him (small-screen page audit 2026-11-28).
+    const driver = v.assigned_driver_id ? drivers.value?.find((d) => d.id === v.assigned_driver_id)?.full_name : null;
+    return matchesRecordSearch(search.value, {
+      names: [v.make, v.model, v.year == null ? null : String(v.year), driver],
+      units: [v.unit_number],
+      ids: [v.plate, v.vin, ...(tagsByVehicle.value.get(v.id) ?? []).map((t) => t.tagNumber)],
+    });
   });
 });
 

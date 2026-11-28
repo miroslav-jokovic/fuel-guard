@@ -14,6 +14,7 @@ import {
   INQUIRY_STATE_LABELS,
   INVESTIGATION_FILE_DAYS,
   type InquiryState,
+  matchesRecordSearch,
 } from "@silvicom/shared";
 import PageHeader from "@/components/ui/PageHeader.vue";
 import FilterSelect from "@/components/ui/FilterSelect.vue";
@@ -69,13 +70,7 @@ const filtered = computed<InquiryQueueRow[]>(() => {
     all = all.filter((r) => r.outstanding.some((e) => e.state === "overdue" || e.state === "undeliverable"));
   }
   if (filter.value === "applicants") all = all.filter((r) => r.status === "applicant");
-  const q = search.value.trim().toLowerCase();
-  if (!q) return all;
-  return all.filter(
-    (r) =>
-      r.name.toLowerCase().includes(q) ||
-      r.outstanding.some((e) => e.employerName.toLowerCase().includes(q)),
-  );
+  return all.filter((r) => matchesRecordSearch(search.value, { names: [r.name, ...r.outstanding.map((e) => e.employerName)] }));
 });
 
 const pageRows = computed(() => filtered.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE));

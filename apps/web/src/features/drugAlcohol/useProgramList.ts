@@ -1,4 +1,5 @@
 import { computed, watch, type Ref } from "vue";
+import { matchesRecordSearch } from "@silvicom/shared";
 import { SORT_DIRECTIONS, sortRows, useQueryState, useUrlSort, type DataTableColumn, type UrlQueryState } from "@silvicom/ui";
 
 export const PROGRAM_PAGE_SIZE = 20;
@@ -48,9 +49,8 @@ export function useProgramList<T>(opts: {
   );
 
   const filtered = computed(() => {
-    const term = search.value.trim().toLowerCase();
     const kept = opts.rows.value.filter(
-      (r) => (!opts.narrow || opts.narrow(r)) && (!term || opts.text(r).some((v) => v?.toLowerCase().includes(term))),
+      (r) => (!opts.narrow || opts.narrow(r)) && matchesRecordSearch(search.value, { names: opts.text(r) }),
     );
     return sortRows([...kept], sort.value);
   });

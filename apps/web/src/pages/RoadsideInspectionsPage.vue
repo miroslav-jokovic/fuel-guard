@@ -33,6 +33,7 @@ import {
   type RoadsideInspectionWorkDto,
   type RoadsideOosKind,
   type RoadsideRate,
+  matchesRecordSearch,
 } from "@silvicom/shared";
 import PageHeader from "@/components/ui/PageHeader.vue";
 import FilterSelect from "@/components/ui/FilterSelect.vue";
@@ -139,7 +140,6 @@ type Row = RoadsideInspectionDto & {
 const urgencyOf = (w: RoadsideInspectionWorkDto | null) =>
   !w?.next ? Number.MAX_SAFE_INTEGER : !w.next.clock ? Number.MAX_SAFE_INTEGER - 1 : w.next.clock.overdue ? -w.next.clock.days : w.next.clock.days;
 const rows = computed<Row[]>(() => {
-  const term = search.value.trim().toLowerCase();
   const kind = oos.value as RoadsideOosKind | "";
   const counted = insp.value as RoadsideInspectionKind | "";
   const cat = category.value ? Number(category.value) : null;
@@ -148,12 +148,13 @@ const rows = computed<Row[]>(() => {
     .filter((i) => !counted || isInspectionOfKind(i, counted))
     .filter((i) => !clean.value || isCleanInspection(i))
     .filter((i) => cat == null || (workOf.value.get(i.id)?.categories ?? []).includes(cat))
-    .filter(
-      (i) =>
-        !term ||
-        [i.reportNumber, i.reportState, i.locationDesc, ...(i.units ?? []).flatMap((u) => [u.companyNumber, u.plate])].some((v) =>
-          v?.toLowerCase().includes(term),
-        ),
+    // The driver is searched because the Driver column shows him (small-screen page audit 2026-11-28).
+    .filter((i) =>
+      matchesRecordSearch(search.value, {
+        names: [i.reportState, i.locationDesc, workOf.value.get(i.id)?.driver?.name],
+        ids: [i.reportNumber, ...(i.units ?? []).map((u) => u.plate)],
+        units: (i.units ?? []).map((u) => u.companyNumber),
+      }),
     )
     // How many kinds carry an order, for sorting only: the kinds overlap, so this is not a count of orders.
     .map((i) => {

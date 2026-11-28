@@ -35,6 +35,7 @@ const nameOf = (p: ChatDirectoryEntry) => p.name ?? "Unnamed member";
 const others = computed(() => props.people.filter((p) => p.user_id !== props.viewerId));
 const shown = computed(() => {
   const q = query.value.trim().toLowerCase();
+  // ui-adoption: not-a-record-search — filters the people picker by name as it is typed.
   return q ? others.value.filter((p) => (p.name ?? "").toLowerCase().includes(q)) : others.value;
 });
 // In the list's order, so the chips do not reshuffle as people are added.

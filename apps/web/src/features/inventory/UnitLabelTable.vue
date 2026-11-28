@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, watch } from "vue";
 import { DataTable, type DataTableColumn, TablePagination } from "@silvicom/ui";
-import type { UnitKitDto } from "@silvicom/shared";
+import { matchesRecordSearch, type UnitKitDto } from "@silvicom/shared";
 import { useUnitsQuery } from "./useUnits";
 import { unitLabelTable } from "./unitLabelTarget";
 
@@ -26,9 +26,8 @@ const UNIT_PAGE_SIZE = 50;
 const { data, isLoading, isError, isFetching, refetch } = useUnitsQuery(computed(() => ({})));
 
 const rows = computed(() => {
-  const q = props.search.trim().toLowerCase();
   const all = data.value?.units ?? [];
-  return q ? all.filter((u) => u.unitNumber.toLowerCase().includes(q) || (u.inferredDriverName ?? "").toLowerCase().includes(q)) : all;
+  return all.filter((u) => matchesRecordSearch(props.search, { names: [u.inferredDriverName], units: [u.unitNumber] }));
 });
 const shown = computed(() => rows.value.slice((props.page - 1) * UNIT_PAGE_SIZE, props.page * UNIT_PAGE_SIZE));
 // The page clamps back when a search shortens the list, as the page's own two lists do.

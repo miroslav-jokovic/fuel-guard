@@ -86,6 +86,7 @@ const sections = computed<StatementSection[]>(() => {
   const all = props.statement?.sections ?? [];
   if (!query.value) return all;
   return all
+    // ui-adoption: not-a-record-search — finds a GL line by its account words or number inside one statement.
     .map((s) => ({ ...s, lines: s.lines.filter((l) => (l.descr ?? "").toLowerCase().includes(query.value) || l.glid.includes(query.value)) }))
     .filter((s) => s.lines.length > 0);
 });

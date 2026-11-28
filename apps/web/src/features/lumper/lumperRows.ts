@@ -1,4 +1,4 @@
-import { formatDisplayDate, type LumperCaseRow, type LumperCaseState } from "@silvicom/shared";
+import { formatDisplayDate, matchesRecordSearch, type LumperCaseRow, type LumperCaseState } from "@silvicom/shared";
 
 /**
  * How a lumper case is shown (LUMPER-REVISED-RC-PLAN D-LRC5, D-LRC10): the badge tone of each state,
@@ -49,12 +49,16 @@ export function lumperDaysOpen(c: Pick<LumperCaseRow, "paidAt" | "openedAt">, no
   return Math.max(0, Math.floor((now.getTime() - from) / 86_400_000));
 }
 
-/** The search box: order number, broker, dispatcher, delivery place, EFS reference. */
+/**
+ * The search box: order number, broker, dispatcher, delivery place, EFS reference — by the shared search
+ * rule, `matchesRecordSearch` (small-screen page audit 2026-11-28), so an order number is a whole number
+ * or its start, never a run of digits inside another order's.
+ */
 export function matchesLumperSearch(c: LumperCaseRow, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  return [c.orderId, c.customerName, c.dispatcherName, c.consigneeName, c.consigneeCity, c.lastInvoiceNo, ...c.references]
-    .some((v) => (v ?? "").toLowerCase().includes(q));
+  return matchesRecordSearch(query, {
+    names: [c.customerName, c.dispatcherName, c.consigneeName, c.consigneeCity],
+    ids: [c.orderId, c.lastInvoiceNo, ...c.references],
+  });
 }
 
 /** How old the connector's last read is, in words; `late` once it is over a day (plan §4). */

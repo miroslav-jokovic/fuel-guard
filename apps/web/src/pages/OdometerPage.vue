@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, watch } from "vue";
+import { matchesRecordSearch } from "@silvicom/shared";
 import GatedLink from "@/components/GatedLink.vue";
 import { useOdometerMismatches } from "@/features/roster/useOdometerMismatches";
 import { useVehiclesQuery } from "@/composables/useVehicles";
@@ -60,13 +61,12 @@ function resetFilters() {
   qs.set({ search: undefined, vehicle: undefined, from: undefined, to: undefined });
 }
 const filtered = computed(() => {
-  const q = search.value.trim().toLowerCase();
   return rows.value.filter((r) => {
     if (vehicleId.value && r.vehicleId !== vehicleId.value) return false;
     const day = r.fueledAt.slice(0, 10);
     if (from.value && day < from.value) return false;
     if (to.value && day > to.value) return false;
-    if (q && !(`${r.unit ?? ""}`.toLowerCase().includes(q) || `${r.driverName ?? ""}`.toLowerCase().includes(q))) return false;
+    if (!matchesRecordSearch(search.value, { names: [r.driverName], units: [r.unit == null ? null : String(r.unit)] })) return false;
     return true;
   });
 });

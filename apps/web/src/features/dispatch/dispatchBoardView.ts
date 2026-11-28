@@ -3,6 +3,7 @@ import {
   homeTimeChipUrgent,
   isUnassignedPool,
   legalDriveMs,
+  matchesRecordSearch,
   needsAttention,
   warningIsUrgent,
   type DispatchBoardRow,
@@ -72,7 +73,6 @@ export function filterBoard(
   now: Date = new Date(),
 ): DispatchBoardRow[] {
   const queue = BOARD_QUEUES.find((q) => q.value === f.queue) ?? BOARD_QUEUES[0];
-  const term = f.search.trim().toLowerCase();
   const a = f.available ?? NO_AVAILABLE_FILTER;
   const by = a.withinHours != null ? new Date(now.getTime() + a.withinHours * 3_600_000).toISOString() : null;
   return rows.filter((r) => {
@@ -83,13 +83,14 @@ export function filterBoard(
     if (!queue.test(r)) return false;
     // A truck in the shop is not available anywhere, whatever its last position says.
     if ((a.states.length || a.near || by) && (r.inShop || !availableNear(r.available, { states: a.states, near: a.near, by }))) return false;
-    if (!term) return true;
-    return [
-      r.unitNumber, r.fleetCode, r.driver?.name, r.coDriver?.name, r.current?.ref, r.current?.customerName, r.current?.trailerUnit,
-      r.position?.place, r.current?.nextStop?.city, r.available?.city, r.available?.state, r.available?.postalCode, r.next?.ref,
-    ]
-      .filter((v): v is string => Boolean(v))
-      .some((v) => v.toLowerCase().includes(term));
+    return matchesRecordSearch(f.search, {
+      names: [
+        r.fleetCode, r.driver?.name, r.coDriver?.name, r.current?.customerName, r.position?.place, r.current?.nextStop?.city,
+        r.available?.city, r.available?.state,
+      ],
+      units: [r.unitNumber, r.current?.trailerUnit],
+      ids: [r.current?.ref, r.next?.ref, r.available?.postalCode],
+    });
   });
 }
 

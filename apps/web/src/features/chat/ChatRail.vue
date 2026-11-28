@@ -68,6 +68,7 @@ const emit = defineEmits<{
 const nameOf = useMentionNames();
 const query = ref("");
 const q = computed(() => query.value.trim().toLowerCase());
+// ui-adoption: not-a-record-search — filters the chat rail by a conversation's title as it is typed.
 const matches = (name: string) => !q.value || name.toLowerCase().includes(q.value);
 
 const isMuted = (x: { muted: string | null }) => x.muted === "all";

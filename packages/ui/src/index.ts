@@ -27,6 +27,8 @@ export { maskTypedDate, parseTypedDate, spellTypedDate, typedDateText } from "./
 export type { TypedDateKind, TypedDateProblem } from "./typedDate";
 export { default as AppDateRangePicker } from "./components/AppDateRangePicker.vue";
 export { default as AppFormField } from "./components/AppFormField.vue";
+export { default as AppDecisionForm } from "./components/AppDecisionForm.vue";
+export type { DecisionAction } from "./components/AppDecisionForm.vue";
 export { default as AppCombobox } from "./components/AppCombobox.vue";
 export { default as AppBadge } from "./components/AppBadge.vue";
 export { default as AppIconChip } from "./components/AppIconChip.vue";

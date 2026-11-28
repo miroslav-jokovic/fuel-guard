@@ -1,4 +1,4 @@
-import { TOLL_PROVIDER_LABEL, TOLL_STATEMENT_FORMAT_LABEL, formatDisplayDate, type TollStatementDto } from "@silvicom/shared";
+import { TOLL_PROVIDER_LABEL, TOLL_STATEMENT_FORMAT_LABEL, formatDisplayDate, matchesRecordSearch, type TollStatementDto } from "@silvicom/shared";
 import type { AppBadge } from "@silvicom/ui";
 
 /** Read from AppBadge itself rather than restated: the badge decides which tones exist. */
@@ -73,9 +73,10 @@ export function statementPeriod(s: Pick<TollStatementDto, "periodStart" | "perio
   return `${formatDisplayDate(s.periodStart)} – ${formatDisplayDate(s.periodEnd)}`;
 }
 
-/** Search matches the file's name, its provider and who uploaded it. */
+/**
+ * Search matches the file's name, its provider and who uploaded it, by the shared search rule,
+ * `matchesRecordSearch` (small-screen page audit 2026-11-28).
+ */
 export function matchesStatementSearch(s: TollStatementDto, q: string): boolean {
-  const needle = q.trim().toLowerCase();
-  if (!needle) return true;
-  return [s.fileName, TOLL_PROVIDER_LABEL[s.provider], s.uploadedByName ?? ""].some((v) => v.toLowerCase().includes(needle));
+  return matchesRecordSearch(q, { names: [s.fileName, TOLL_PROVIDER_LABEL[s.provider], s.uploadedByName] });
 }

@@ -12,7 +12,7 @@ import {
   sortRows,
   AppButton,
 } from "@silvicom/ui";
-import { daysSince, shopDayOf, todayInZone, type ShopWorkOrderDto } from "@silvicom/shared";
+import { daysSince, matchesRecordSearch, shopDayOf, todayInZone, type ShopWorkOrderDto } from "@silvicom/shared";
 import { useOpenWorkOrdersQuery } from "@/features/maintenance/useShopBacklog";
 import { useOrgTimezone } from "@/composables/useOrgTimezone";
 import { formatDate } from "@/lib/format";
@@ -52,15 +52,14 @@ const orders = useOpenWorkOrdersQuery();
 type Row = ShopWorkOrderDto & { openedDay: string | null; openFor: number | null };
 const rows = computed<Row[]>(() => {
   const today = todayInZone(new Date(), zone.value);
-  const term = search.value.trim().toLowerCase();
   const all = (orders.data.value ?? []).map((o) => ({
     ...o,
     openedDay: o.openedAt ? shopDayOf(o.openedAt, zone.value) : null,
     openFor: o.openedAt ? daysSince(o.openedAt, today, zone.value) : null,
   }));
-  const found = term
-    ? all.filter((o) => [o.referenceNumber, o.unitNumber, o.description].some((v) => v?.toLowerCase().includes(term)))
-    : all;
+  const found = all.filter((o) =>
+    matchesRecordSearch(search.value, { names: [o.description], units: [o.unitNumber], ids: [o.referenceNumber] }),
+  );
   return sortRows(found, sort.value);
 });
 

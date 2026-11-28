@@ -567,6 +567,29 @@ function unstoppedFailureViolations(item) {
 const unstoppedFailures = pagesAndFeatures.flatMap(unstoppedFailureViolations);
 
 /**
+ * A list's search box asks the shared rule, `matchesRecordSearch` (@silvicom/shared, small-screen page
+ * audit 2026-11-28), never its own `x.toLowerCase().includes(term)`.
+ *
+ * On 2026-11-28 47 web sites wrote their own, and the owner's audit called search "not standardized and
+ * not smart enough". Measured: the whole term had to sit inside one field, so "mike 1201" (a driver and
+ * his truck) found nothing; a unit number matched as a substring, so "676" also found 1676 and phone
+ * numbers (the D-HT22 defect, fixed on Drivers and still live everywhere else); a dashed phone missed a
+ * bracketed one; and each page chose different fields. One rule fixes all four, and this keeps it one.
+ *
+ * A substring match that is NOT a record search — an option list's own filter, a label lookup inside one
+ * record, a chat name — says so where it stands: `ui-adoption: not-a-record-search — <why>`.
+ */
+const HAND_SEARCH = /\.toLowerCase\(\)\.includes\(/g;
+function handWrittenSearchViolations(item) {
+  if (/\.test\.ts$/.test(item.relativePath)) return [];
+  return [...item.source.matchAll(HAND_SEARCH)].map((m) => `${item.relativePath}:${item.source.slice(0, m.index).split("\n").length}`);
+}
+const handWrittenSearches = webUiSource
+  .filter((item) => /^apps\/web\/src\/(pages|features|components)\//.test(item.relativePath))
+  .flatMap(handWrittenSearchViolations)
+  .filter((at) => !siteMarked(at, "not-a-record-search"));
+
+/**
  * A figure is an answer, so a stat tile over a read says what it shows when the read fails (US6b F1,
  * F4, F11, 2026-10-13).
  *
@@ -1005,6 +1028,15 @@ function verifyAdoption() {
       failures.push("server-message checker failed its regression fixture");
   }
   {
+    const at = (source, relativePath = "f.ts") => handWrittenSearchViolations({ relativePath, source });
+    const hits = [at(`rows.filter((r) => r.name.toLowerCase().includes(q))`), at(`[a, b].some((v) => v?.toLowerCase().includes(t))`)];
+    const clean = [
+      at(`rows.filter((r) => matchesRecordSearch(q, { names: [r.name] }))`),
+      at(`rows.filter((r) => r.name.toLowerCase().includes(q))`, "f.test.ts"),
+    ];
+    if (hits.some((h) => h.length !== 1) || clean.some((c) => c.length)) failures.push("hand-written search checker failed its regression fixture");
+  }
+  {
     const at = (source) => unstoppedFailureViolations({ relativePath: "f.vue", source });
     const hits = [
       at(`<DataTable :error="query.isError.value ? 'Could not load cards' : undefined" />`),
@@ -1110,6 +1142,8 @@ function verifyAdoption() {
     failures.push(`stat tile with a :loading but no :error, or a :value falling back to zero (bind :error, show a dash, or mark ui-adoption: stat-guarded — <why>): ${unguardedStats.join(", ")}`);
   if (serverMessages.length)
     failures.push(`read state showing the error's message (say the page's own sentence, or mark ui-adoption: server-message — <why>): ${serverMessages.join(", ")}`);
+  if (handWrittenSearches.length)
+    failures.push(`hand-written search (use matchesRecordSearch from @silvicom/shared, or mark ui-adoption: not-a-record-search — <why>): ${handWrittenSearches.join(", ")}`);
   if (unstoppedFailures.length)
     failures.push(`read state's "Could not …" sentence without a full stop (contract §11): ${unstoppedFailures.join(", ")}`);
   if (vagueFailureCopy.length)

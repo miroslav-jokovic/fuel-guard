@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import type { TrainingSendOutcome } from "@silvicom/shared";
+import { matchesRecordSearch, type TrainingSendOutcome } from "@silvicom/shared";
 import { AppBadge, AppButton, AppCallout, AppCard as BaseCard, AppCheckbox, AppDateField, AppFormField, AppInput, AppRadioGroup, AppSelect, DataTable, DataWorkspace, FilterBar, TablePagination, useQueryState, type DataTableColumn } from "@silvicom/ui";
 import { useDriversQuery } from "@/composables/useDrivers";
 import { useToastStore } from "@/stores/toast";
@@ -29,10 +29,9 @@ const search = qs.param("search");
 const page = qs.page();
 watch(search, () => (page.value = 1));
 const active = computed(() => (drivers.data.value ?? []).filter((d) => !d.archived_at));
-const rows = computed(() => {
-  const q = search.value.trim().toLowerCase();
-  return active.value.filter((d) => !q || [d.full_name, d.phone, d.employee_id].some((v) => (v ?? "").toLowerCase().includes(q)));
-});
+const rows = computed(() =>
+  active.value.filter((d) => matchesRecordSearch(search.value, { names: [d.full_name], ids: [d.employee_id], phones: [d.phone] })),
+);
 const pageRows = computed(() => rows.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE));
 const selected = ref(new Set<string>());
 const picked = computed(() => [...selected.value]);

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, watch } from "vue";
+import { matchesRecordSearch } from "@silvicom/shared";
 import {
   AppBadge,
   AppButton as BaseButton,
@@ -54,10 +55,9 @@ const annuals = useAnnualDisagreementsQuery();
 const today = new Date().toISOString().slice(0, 10);
 
 const rows = computed(() => {
-  const term = search.value.trim().toLowerCase();
   return (annuals.data.value ?? [])
     .filter((r) => !type.value || r.subjectType === type.value)
-    .filter((r) => !term || r.unitNumber.toLowerCase().includes(term));
+    .filter((r) => matchesRecordSearch(search.value, { units: [r.unitNumber] }));
 });
 const page = qs.page();
 watch([search, type], () => (page.value = 1));

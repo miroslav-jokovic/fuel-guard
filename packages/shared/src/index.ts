@@ -1,4 +1,5 @@
 export * from "./constants.js";
+export * from "./recordSearch.js";
 export * from "./anomalyRules/index.js";
 export * from "./fillConfidence.js";
 export * from "./fillAttribution.js";

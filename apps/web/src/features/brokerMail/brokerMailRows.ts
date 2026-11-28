@@ -1,5 +1,5 @@
 import type { BadgeTone } from "@/lib/badges";
-import type { BrokerMailRow } from "@silvicom/shared";
+import { matchesRecordSearch, type BrokerMailRow } from "@silvicom/shared";
 
 /**
  * Pure helpers for the Broker mail page (BROKER-MAIL-READER-PLAN P2), kept out of the component so the
@@ -46,10 +46,11 @@ export function answeredBy(row: Pick<BrokerMailRow, "threadState">, seesAll: boo
   return seesAll ? "The dispatcher replied" : "You replied";
 }
 
-/** Search over what a dispatcher would type: sender, subject, load reference. */
+/**
+ * Search over what a dispatcher would type: sender, subject, load reference — by the shared search rule,
+ * `matchesRecordSearch` (small-screen page audit 2026-11-28).
+ */
 export function matchesBrokerMailSearch(row: BrokerMailRow, term: string): boolean {
-  const t = term.trim().toLowerCase();
-  if (!t) return true;
-  return [row.fromAddress, row.subject, row.load?.ref, row.ownerName, ...row.matchedRefs].some((v) => v?.toLowerCase().includes(t));
+  return matchesRecordSearch(term, { names: [row.fromAddress, row.subject, row.ownerName], ids: [row.load?.ref, ...row.matchedRefs] });
 }
 

@@ -32,5 +32,6 @@ export function matchesTagSearch(t: TransponderDto, q: string): boolean {
   const key = tollTagKey(t.provider, s);
   const mine = tollTagKey(t.provider, t.tagNumber);
   if (key && mine && mine.includes(key.split(":")[1]!)) return true;
+  // ui-adoption: not-a-record-search — a tag number has its own agency-prefixed key (`tollTagKey`) tried first; this is its fallback.
   return [t.tagNumber, tagUnit(t) ?? "", t.issuer ?? ""].some((v) => v.toLowerCase().includes(lower));
 }

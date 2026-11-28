@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
+import { matchesRecordSearch } from "@silvicom/shared";
 import { useFuelStations, type FuelStationRow } from "@/features/fueling/useFuelStations";
 import {
   FilterBar,
@@ -65,7 +66,6 @@ const priceOptions = [
 const priceFilter = qs.param("price", priceOptions.map((o) => o.value).filter(Boolean));
 
 const filtered = computed(() => {
-  const q = search.value.trim().toLowerCase();
   return rows.value.filter((r) => {
     if (stateFilter.value && r.state !== stateFilter.value) return false;
     if (brandFilter.value && r.brand !== brandFilter.value) return false;
@@ -73,8 +73,10 @@ const filtered = computed(() => {
     if (priceFilter.value === "estimated" && !r.priceEstimated) return false;
     if (priceFilter.value === "stale" && !r.stale) return false;
     if (priceFilter.value === "none" && r.netPrice != null) return false;
-    if (!q) return true;
-    return [r.name, r.storeNumber, r.state, r.brand].some((v) => String(v ?? "").toLowerCase().includes(q));
+    return matchesRecordSearch(search.value, {
+      names: [r.name, r.state, r.brand],
+      ids: [r.storeNumber == null ? null : String(r.storeNumber)],
+    });
   });
 });
 const activeFilterCount = computed(

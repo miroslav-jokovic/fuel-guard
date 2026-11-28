@@ -8,7 +8,7 @@ import {
 } from "@silvicom/ui/icons";
 import { ref, computed, watch, nextTick } from "vue";
 import { useFloating, offset, flip, shift, autoUpdate, size } from "@floating-ui/vue";
-import type { Vehicle } from "@silvicom/shared";
+import { matchesRecordSearch, type Vehicle } from "@silvicom/shared";
 
 const props = withDefaults(
   defineProps<{
@@ -49,17 +49,9 @@ const selectedVehicle = computed(() =>
   props.modelValue ? props.vehicles.find((v) => v.id === props.modelValue) ?? null : null,
 );
 
-const filteredVehicles = computed(() => {
-  const q = search.value.trim().toLowerCase();
-  if (!q) return props.vehicles;
-  return props.vehicles.filter(
-    (v) =>
-      v.unit_number.toLowerCase().includes(q) ||
-      (v.make ?? "").toLowerCase().includes(q) ||
-      (v.model ?? "").toLowerCase().includes(q) ||
-      (v.plate ?? "").toLowerCase().includes(q),
-  );
-});
+const filteredVehicles = computed(() =>
+  props.vehicles.filter((v) => matchesRecordSearch(search.value, { names: [v.make, v.model], units: [v.unit_number], ids: [v.plate] })),
+);
 
 const isUnset = computed(() => !props.modelValue);
 

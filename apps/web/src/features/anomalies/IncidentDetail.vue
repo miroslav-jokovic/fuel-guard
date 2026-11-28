@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, toRef } from "vue";
-import { AppButton as BaseButton, AppTextarea, QueryState } from "@silvicom/ui";
+import { computed, toRef } from "vue";
+import { AppButton as BaseButton, AppDecisionForm, QueryState, type DecisionAction } from "@silvicom/ui";
 import {
   ANOMALY_DISPOSITIONS, DISPOSITION_LABELS, incidentStory,
   type AnomalyDisposition, type CardFraudIncidentTransition,
@@ -32,36 +32,40 @@ const isOpen = computed(() => incident.value?.status === "open" || incident.valu
 const canAct = computed(() => session.can("fuel"));
 
 const verdicts = ANOMALY_DISPOSITIONS.map((d) => ({ value: d, label: DISPOSITION_LABELS[d] }));
-const disposition = ref<AnomalyDisposition | null>(null);
-const note = ref("");
 
 const STEP_WORDS = { opened: "First try", escalated: "Got worse", new_place: "New place" } as const;
 const SOURCE_WORDS = { decline: "Declined", fill: "Fuel taken" } as const;
 
-async function move(status: CardFraudIncidentTransition["status"]): Promise<void> {
+type Move = CardFraudIncidentTransition["status"];
+/** As a fill case's (AppDecisionForm): closing needs a verdict and a note, investigating neither. */
+const CLOSE_NOTE = "Write what you found — it is needed to close an incident.";
+const actions = computed<DecisionAction<Move>[]>(() => [
+  ...(incident.value?.status === "open" ? [{ value: "investigating" as const, label: "Start investigating" }] : []),
+  { value: "resolved", label: "Resolve", needsOutcome: true, noteRequired: CLOSE_NOTE },
+  { value: "dismissed", label: "Dismiss", needsOutcome: true, noteRequired: CLOSE_NOTE },
+]);
+
+async function move(status: Move, decision?: { outcome: AnomalyDisposition | null; note: string }): Promise<boolean> {
   const d = incident.value;
-  if (!d) return;
+  if (!d) return false;
   const closing = status !== "investigating";
-  if (closing && (!disposition.value || !note.value.trim())) {
-    toast.error("Pick a verdict and write a note", "Both are needed to close an incident.");
-    return;
-  }
   try {
     await transition.mutateAsync({
       id: d.id,
       status,
       version: d.version,
-      note: note.value.trim() || undefined,
-      disposition: closing ? disposition.value! : undefined,
+      note: decision?.note || undefined,
+      disposition: closing ? decision?.outcome ?? undefined : undefined,
     });
     toast.success(status === "investigating" ? "Incident is being investigated" : "Incident closed");
-    note.value = "";
-    disposition.value = null;
     emit("changed");
+    return true;
   } catch (e) {
     toast.error("Could not update the incident", e instanceof Error ? e.message : undefined);
+    return false;
   }
 }
+const decide = ({ action, outcome, note }: { action: Move; outcome: AnomalyDisposition | null; note: string }) => move(action, { outcome, note });
 </script>
 
 <template>
@@ -93,34 +97,18 @@ async function move(status: CardFraudIncidentTransition["status"]): Promise<void
         </ul>
       </div>
 
-      <div v-if="isOpen && canAct" class="space-y-3 border-t border-edge pt-5">
-        <p class="text-xs font-medium text-ink-muted">Verdict <span class="text-ink-tertiary">(needed to close)</span></p>
-        <div class="flex flex-wrap gap-2">
-          <BaseButton
-            v-for="v in verdicts"
-            :key="v.value"
-            type="button"
-            class="rounded-full px-3 py-1 text-sm ring-1 ring-inset transition-colors"
-            :class="disposition === v.value ? 'bg-action-primary text-action-primary-foreground ring-action-primary' : 'bg-surface text-ink-secondary ring-edge-control hover:bg-surface-subtle'"
-            @click="disposition = v.value"
-          >
-            {{ v.label }}
-          </BaseButton>
-        </div>
-        <AppTextarea v-model="note" rows="2" placeholder="Note (needed to close)" />
-        <div class="flex flex-wrap gap-2">
-          <BaseButton
-            v-if="incident.status === 'open'"
-            variant="secondary"
-            :disabled="transition.isPending.value"
-            @click="move('investigating')"
-          >
-            Start investigating
-          </BaseButton>
-          <BaseButton :disabled="transition.isPending.value" @click="move('resolved')">Resolve</BaseButton>
-          <BaseButton variant="secondary" :disabled="transition.isPending.value" @click="move('dismissed')">Dismiss</BaseButton>
-        </div>
-      </div>
+      <section v-if="isOpen && canAct" aria-labelledby="incident-decide" class="space-y-3 border-t border-edge pt-5">
+        <h3 id="incident-decide" class="text-sm font-semibold text-ink">Decide</h3>
+        <AppDecisionForm
+          :key="incident.id"
+          :actions="actions"
+          :outcomes="verdicts"
+          :save="decide"
+          :busy="transition.isPending.value"
+          outcome-label="Verdict"
+          note-placeholder="What you found"
+        />
+      </section>
 
       <div v-else-if="!isOpen" class="space-y-2 border-t border-edge pt-4 text-sm text-ink-muted">
         <p>

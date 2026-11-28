@@ -26,7 +26,7 @@ import {
   type Inspector,
 } from "@/features/maintenance/useAnnualInspections";
 import { useSessionStore } from "@/stores/session";
-import { INSPECTOR_QUALIFICATION_BASES } from "@silvicom/shared";
+import { matchesRecordSearch, INSPECTOR_QUALIFICATION_BASES } from "@silvicom/shared";
 import { formatDate, formatDateRange } from "@/lib/format";
 
 /**
@@ -79,10 +79,9 @@ const BASIS_LABEL: Record<string, string> = {
 };
 
 const rows = computed(() => {
-  const q = search.value.trim().toLowerCase();
   return (data.value ?? [])
     .filter((i) => (basis.value ? i.qualification_basis === basis.value : true))
-    .filter((i) => (q ? i.full_name.toLowerCase().includes(q) : true))
+    .filter((i) => matchesRecordSearch(search.value, { names: [i.full_name] }))
     .map((i) => ({
       ...i,
       basis_label: BASIS_LABEL[i.qualification_basis] ?? i.qualification_basis,

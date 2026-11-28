@@ -16,6 +16,7 @@ import {
   ANNUAL_DUE_PAGE_KINDS,
   ANNUAL_DUE_QUERY_KEYS,
   inspectionExpiry,
+  matchesRecordSearch,
   todayInZone,
   type AnnualDueDto,
   type AnnualDuePageKind,
@@ -58,11 +59,10 @@ const due = useAnnualDueQuery();
 type Row = AnnualDueDto & { daysLeft: number };
 const rows = computed<Row[]>(() => {
   const today = todayInZone(new Date(), zone.value);
-  const term = search.value.trim().toLowerCase();
   const all = (due.data.value ?? [])
     .map((r) => ({ ...r, daysLeft: inspectionExpiry(r.expiresOn, today).daysRemaining ?? r.daysRemaining }))
     .filter((r) => !kind.value || r.subjectType === kind.value)
-    .filter((r) => !term || r.unitNumber.toLowerCase().includes(term));
+    .filter((r) => matchesRecordSearch(search.value, { units: [r.unitNumber] }));
   return sortRows(all, sort.value);
 });
 

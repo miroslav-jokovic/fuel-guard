@@ -13,7 +13,7 @@ import {
   TablePagination,
   sortRows,
 } from "@silvicom/ui";
-import { repairOpen, type RoadsideRepairDueDto, type UnitAttentionDto, type UnitKitDto } from "@silvicom/shared";
+import { matchesRecordSearch, repairOpen, type RoadsideRepairDueDto, type UnitAttentionDto, type UnitKitDto } from "@silvicom/shared";
 import PageHeader from "@/components/ui/PageHeader.vue";
 import FilterSelect from "@/components/ui/FilterSelect.vue";
 import KebabMenu from "@/components/KebabMenu.vue";
@@ -98,7 +98,6 @@ interface Row extends UnitKitDto {
   urgent: boolean;
 }
 const rows = computed<Row[]>(() => {
-  const term = search.value.trim().toLowerCase();
   const all = (units.data.value?.units ?? []).map((u): Row => {
     const rk = rosterKind(u);
     const roadside = roadsideOf.value.get(`${rk}:${u.unitNumber}`);
@@ -109,7 +108,7 @@ const rows = computed<Row[]>(() => {
     return { ...u, rosterKind: rk, needs, urgent };
   });
   const shown = all.filter((u) => show.value === "all" || u.needs !== null);
-  const found = term ? shown.filter((u) => u.unitNumber.toLowerCase().includes(term)) : shown;
+  const found = shown.filter((u) => matchesRecordSearch(search.value, { units: [u.unitNumber] }));
   return sortRows(found, sort.value) as Row[];
 });
 const page = qs.page();

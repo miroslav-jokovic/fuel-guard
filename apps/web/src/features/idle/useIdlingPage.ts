@@ -18,6 +18,7 @@ import {
   formatDisplayDayShort,
   IDLE_DEFAULT_WINDOW_DAYS,
   IDLING_QUERY_KEYS,
+  matchesRecordSearch,
   type ApuType,
   type BehavesLike,
 } from "@silvicom/shared";
@@ -176,10 +177,9 @@ const trkConfSel = trkQs.param("data", trkConfOptions.map((o) => o.value).filter
 const trkConfidentOnly = computed(() => trkConfSel.value === "confident");
 const trkFilterCount = computed(() => (trkSearch.value.trim() ? 1 : 0) + (trkCapFilter.value ? 1 : 0) + (trkConfidentOnly.value ? 1 : 0));
 const trkFiltered = computed(() => {
-  const q = trkSearch.value.trim().toLowerCase();
   return trkRows.value.filter(
     (t) =>
-      (!q || t.unit.toLowerCase().includes(q)) &&
+      matchesRecordSearch(trkSearch.value, { units: [t.unit] }) &&
       (!trkCapFilter.value || t.capability === trkCapFilter.value) &&
       (!trkConfidentOnly.value || t.confident),
   );
@@ -275,8 +275,7 @@ const drvFilterCount = computed(() => (drvSearch.value.trim() ? 1 : 0));
 function clearDrv() { drvQs.set({ search: undefined }); }
 const drvPage = drvQs.page();
 const drvFiltered = computed(() => {
-  const q = drvSearch.value.trim().toLowerCase();
-  return q ? drivers.value.filter((d) => d.driverName.toLowerCase().includes(q)) : drivers.value;
+  return drivers.value.filter((d) => matchesRecordSearch(drvSearch.value, { names: [d.driverName] }));
 });
 const drvSorted = computed(() => (drvSort.value.key ? sortRows(drvFiltered.value, drvSort.value, (r, k) => (r as unknown as Record<string, unknown>)[k]) : drvFiltered.value));
 const drvRank = (i: number) => (drvPage.value - 1) * PAGE_SIZE + i + 1;
@@ -314,11 +313,10 @@ const capOptions = [
 const capFilter = capQs.param("parks", capOptions.map((o) => o.value).filter(Boolean));
 const capFilterCount = computed(() => (capSearch.value.trim() ? 1 : 0) + (capFilter.value ? 1 : 0));
 const capFiltered = computed(() => {
-  const q = capSearch.value.trim().toLowerCase();
   return (caps.value ?? []).filter(
     (t) =>
       (!capFilter.value || (capFilter.value === "review" ? t.cross_check === "disagree" : t.behaves_like === capFilter.value)) &&
-      (!q || t.unit_number.toLowerCase().includes(q) || (t.batch ?? "").toLowerCase().includes(q)),
+      matchesRecordSearch(capSearch.value, { names: [t.batch], units: [t.unit_number] }),
   );
 });
 const capSorted = computed(() => (capSort.value.key ? sortRows(capFiltered.value, capSort.value, (r, k) => (r as unknown as Record<string, unknown>)[k]) : capFiltered.value));

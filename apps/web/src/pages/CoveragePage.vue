@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, watch } from "vue";
+import { matchesRecordSearch } from "@silvicom/shared";
 import { RouterLink } from "vue-router";
 import { useDetectionCoverage, useCapacityHealth } from "@/features/fuel/useDetectionCoverage";
 import { useVehiclesQuery } from "@/composables/useVehicles";
@@ -30,10 +31,7 @@ const trucks = computed(() => data.value?.perTruck ?? []);
 // Search and page live in the URL (D-US2), so reload, a pasted link and Back from a truck keep the list.
 const qs = useQueryState();
 const search = qs.param("search");
-const filtered = computed(() => {
-  const q = search.value.trim().toLowerCase();
-  return q ? trucks.value.filter((t) => unit(t.vehicleId).toLowerCase().includes(q)) : trucks.value;
-});
+const filtered = computed(() => trucks.value.filter((t) => matchesRecordSearch(search.value, { units: [unit(t.vehicleId)] })));
 
 const PAGE_SIZE = 20;
 const page = qs.page();

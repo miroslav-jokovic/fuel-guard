@@ -259,31 +259,41 @@ function onCardSort(key: string) {
           </label>
           <div class="min-w-0 flex-1">
             <!-- Identifier, its one date or amount, and the status share the top line: the things a
-                 scan is looking for. The identifier gives way (truncates); the others never wrap. -->
-            <div class="flex items-center gap-2">
+                 scan is looking for. The identifier WRAPS rather than truncating, and the date/status
+                 group keeps at least 9rem of the line for it: when both do not fit, the group drops
+                 under the identifier, right-aligned. Until 2026-11-28 the identifier truncated, and a
+                 follow-up beside "52 min ago · Warned again after the call" read "Harsh brak"
+                 (small-screen page audit). The group itself never wraps inside. -->
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
               <div
                 v-for="col in shape.title"
                 :key="col.key"
                 :class="shape.marked ? TITLE : ''"
-                class="min-w-0 flex-1 truncate text-base font-semibold text-ink"
+                class="min-w-[min(100%,9rem)] flex-1 text-base font-semibold text-ink [overflow-wrap:anywhere]"
               >
                 <slot :name="`cell-${col.key}`" :row="row" :value="cellValue(row, col.key)">
                   {{ isBlank(cellValue(row, col.key)) ? "—" : cellValue(row, col.key) }}
                 </slot>
               </div>
-              <div v-for="col in shape.meta" :key="col.key" :class="OVER" class="shrink-0 text-sm tabular-nums text-ink-secondary">
-                <slot :name="`cell-${col.key}`" :row="row" :value="cellValue(row, col.key)">
-                  {{ isBlank(cellValue(row, col.key)) ? "—" : cellValue(row, col.key) }}
-                </slot>
-              </div>
-              <div v-for="col in shape.status" :key="col.key" :class="OVER" class="shrink-0">
-                <slot :name="`cell-${col.key}`" :row="row" :value="cellValue(row, col.key)">
-                  {{ isBlank(cellValue(row, col.key)) ? "—" : cellValue(row, col.key) }}
-                </slot>
-              </div>
-              <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -- a control column is its own button; this only keeps its click off the card -->
-              <div v-for="col in shape.controls" :key="col.key" :class="OVER" class="shrink-0">
-                <slot :name="`cell-${col.key}`" :row="row" :value="cellValue(row, col.key)" />
+              <div
+                v-if="shape.meta.length || shape.status.length || shape.controls.length"
+                class="ml-auto flex shrink-0 items-center gap-2"
+                data-card-top-end
+              >
+                <div v-for="col in shape.meta" :key="col.key" :class="OVER" class="shrink-0 text-sm tabular-nums text-ink-secondary">
+                  <slot :name="`cell-${col.key}`" :row="row" :value="cellValue(row, col.key)">
+                    {{ isBlank(cellValue(row, col.key)) ? "—" : cellValue(row, col.key) }}
+                  </slot>
+                </div>
+                <div v-for="col in shape.status" :key="col.key" :class="OVER" class="shrink-0">
+                  <slot :name="`cell-${col.key}`" :row="row" :value="cellValue(row, col.key)">
+                    {{ isBlank(cellValue(row, col.key)) ? "—" : cellValue(row, col.key) }}
+                  </slot>
+                </div>
+                <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -- a control column is its own button; this only keeps its click off the card -->
+                <div v-for="col in shape.controls" :key="col.key" :class="OVER" class="shrink-0">
+                  <slot :name="`cell-${col.key}`" :row="row" :value="cellValue(row, col.key)" />
+                </div>
               </div>
             </div>
 
@@ -324,7 +334,11 @@ function onCardSort(key: string) {
              quarter of the card and clipped a badge (browser pass, 2026-11-14). A fixed three-column
              grid, never a wrapping row: the wrapping row is what left the sixth figure alone on a
              line. Labels fill one grid row and values the next, so a label that takes two lines
-             ("Medical expires" at 390 px) cannot push its own value below its neighbours'. -->
+             ("Medical expires" at 390 px) cannot push its own value below its neighbours'.
+             A figure is a third of a phone, about 105 px, so a cell written for a table — an
+             inline-flex badge-and-date, a `whitespace-nowrap` badge — must wrap here: kept on one
+             line, Vehicles' "Overdue by 40 days" ran over the next figure and squeezed its date to
+             one digit per line (small-screen page audit, 2026-11-28). -->
         <dl
           v-if="shape.figures.length"
           class="mt-3 grid auto-cols-fr grid-flow-col grid-rows-[auto_auto] gap-x-3 border-t border-edge-subtle pt-3"
@@ -333,7 +347,7 @@ function onCardSort(key: string) {
         >
           <template v-for="col in shape.figures" :key="col.key">
             <dt class="min-w-0 self-end text-2xs uppercase tracking-wide text-ink-muted [overflow-wrap:anywhere]">{{ col.label }}</dt>
-            <dd class="mt-0.5 min-w-0 text-sm font-medium text-ink [overflow-wrap:anywhere]" :class="col.numeric ? 'tabular-nums' : ''">
+            <dd class="mt-0.5 min-w-0 text-sm font-medium text-ink [overflow-wrap:anywhere] [&_.inline-flex]:flex-wrap [&_.whitespace-nowrap]:whitespace-normal" :class="col.numeric ? 'tabular-nums' : ''">
               <slot :name="`cell-${col.key}`" :row="row" :value="cellValue(row, col.key)">
                 {{ isBlank(cellValue(row, col.key)) ? "—" : cellValue(row, col.key) }}
               </slot>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FollowUpLine } from "@silvicom/shared";
 import { sortRows } from "@silvicom/ui";
-import { agoLabel, driverLabel, followUpListSort, followUpSortValue, ruleCountText, stateBadge, unitLabel, warningsByDay } from "./followUpRows";
+import { agoLabel, driverLabel, followUpListSort, matchesFollowUpSearch, followUpSortValue, ruleCountText, stateBadge, unitLabel, warningsByDay } from "./followUpRows";
 
 /** How a follow-up line reads (WARNING-DESK-PLAN §4). */
 const line = (o: Partial<FollowUpLine> = {}): FollowUpLine => ({
@@ -32,6 +32,17 @@ describe("unitLabel and driverLabel", () => {
   it("says when Samsara names a unit the roster does not know", () => {
     expect(unitLabel(line({ subjectKind: "truck", trailer: null, truck: null, subjectName: "783 - OLD", inRoster: false }))).toBe("783 - OLD (not in roster)");
     expect(driverLabel(line({ driver: { id: null, name: "J. Doe", phone: null, source: "samsara" } }))).toBe("J. Doe (from Samsara, not in roster)");
+  });
+});
+
+describe("matchesFollowUpSearch", () => {
+  const mike = line({ truck: { id: null, number: "1201" }, driver: { id: "d", name: "Mike Novak", phone: "(312) 555-0100", source: "trailer_pairing" } });
+
+  it("finds a line by driver and truck typed together, and by a phone typed with dashes", () => {
+    expect(matchesFollowUpSearch(mike, "mike 1201")).toBe(true);
+    expect(matchesFollowUpSearch(mike, "312-555-0100")).toBe(true);
+    expect(matchesFollowUpSearch(mike, "mike 1676")).toBe(false);
+    expect(matchesFollowUpSearch(mike, "20")).toBe(false);
   });
 });
 

@@ -393,6 +393,7 @@ export function factSections(rows: readonly FactRow[]): Array<{ section: Applica
 /** The office looking for one answer among sixty, by any word in its label. */
 export function matchingFacts(rows: readonly FactRow[], query: string): FactRow[] {
   const needle = query.trim().toLowerCase();
+  // ui-adoption: not-a-record-search — finds an answer by its label among one applicant's answers.
   return needle === "" ? [...rows] : rows.filter((r) => r.label.toLowerCase().includes(needle));
 }
 
@@ -413,5 +414,6 @@ export function jobsMatch(query: string, employers: ReadonlyArray<Record<string,
     });
   const names = employers.map((e) => (typeof e.employer_name === "string" ? e.employer_name : ""));
   return ["job", "jobs", "gap", "employment", "employer", ...labels, ...names]
+    // ui-adoption: not-a-record-search — finds an answer by its label among one applicant's answers.
     .some((text) => text.toLowerCase().includes(needle));
 }

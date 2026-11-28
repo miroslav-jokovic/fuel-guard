@@ -20,6 +20,7 @@ import {
   HIRING_PHASE_LABELS,
   canPurgeApplicant,
   type HiringPhase,
+  matchesRecordSearch,
 } from "@silvicom/shared";
 import KebabMenu from "@/components/KebabMenu.vue";
 import PageHeader from "@/components/ui/PageHeader.vue";
@@ -133,8 +134,7 @@ const VIEW_FILTERS = [
 
 /** Everything on the board before the state and stage filters — the denominator for every count. */
 const all = computed(() => {
-  const q = search.value.trim().toLowerCase();
-  return (pipelineQ.data.value ?? []).filter((a) => (q ? a.full_name.toLowerCase().includes(q) : true));
+  return (pipelineQ.data.value ?? []).filter((a) => matchesRecordSearch(search.value, { names: [a.full_name] }));
 });
 
 const countWaiting = (who: "us" | "them") => countWaitingOn(all.value, who);

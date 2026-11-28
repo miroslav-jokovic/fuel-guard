@@ -5,6 +5,8 @@ import {
   FUEL_ALERTS_SEVERITIES,
   FUEL_ALERTS_STATUS_ALL,
   FUEL_ALERTS_STATUSES,
+  formatRuleId,
+  matchesRecordSearch,
   type Anomaly,
   type AnomalyDisposition,
 } from "@silvicom/shared";
@@ -171,35 +173,41 @@ const driverName = (a: Anomaly): string => {
   return did ? (drivers.value?.find((d) => d.id === did)?.full_name ?? "—") : "—";
 };
 
-// Client-side search over the message + vehicle unit.
-const filtered = computed(() => {
-  const q = search.value.trim().toLowerCase();
-  const rows = anomalies.value ?? [];
-  if (!q) return rows;
-  return rows.filter((a) => a.message.toLowerCase().includes(q) || unit(a.vehicle_id).toLowerCase().includes(q));
-});
+// Client-side search over what the row shows — the message, the type, the driver, the truck and its
+// trailer — by the shared search rule, `matchesRecordSearch` (small-screen page audit 2026-11-28):
+// until then it read the message and the unit only, so a driver's name found nothing.
+const filtered = computed(() =>
+  (anomalies.value ?? []).filter((a) =>
+    matchesRecordSearch(search.value, {
+      names: [a.message, formatRuleId(a.rule_id), driverName(a)],
+      units: [unit(a.vehicle_id), pairedTrailer(a.vehicle_id)],
+    }),
+  ),
+);
 
 const SEV_RANK: Record<string, number> = { critical: 4, high: 3, medium: 2, low: 1 };
 
+// `card:` marks (SMALL-SCREENS-PLAN D-SM2), set in the small-screen page audit 2026-11-28: unmarked, the
+// card was derived from column order and led with the severity badge as its title, the date hidden.
 const baseColumns: DataTableColumn[] = [
-  { key: "severity", label: "Severity", sortable: true, width: "sm" },
-  { key: "type", label: "Type", sortable: true, width: "lg", cellClass: "text-ink-secondary" },
-  { key: "vehicle", label: "Truck", sortable: true, width: "sm", cellClass: "font-medium text-ink" },
-  { key: "trailer", label: "Trailer", sortable: true, width: "sm", cellClass: "text-ink-secondary" },
-  { key: "driver", label: "Driver", sortable: true, width: "lg", cellClass: "text-ink-secondary" },
-  { key: "message", label: "Detail", width: "2xl", cellClass: "max-w-md truncate text-ink-secondary" },
-  { key: "status", label: "Status", sortable: true, width: "md" },
-  { key: "when", label: "When", sortable: true, width: "md", cellClass: "text-ink-muted" },
+  { key: "severity", label: "Severity", sortable: true, width: "sm", card: "figure" },
+  { key: "type", label: "Type", sortable: true, width: "lg", cellClass: "text-ink-secondary", card: "title" },
+  { key: "vehicle", label: "Truck", sortable: true, width: "sm", cellClass: "font-medium text-ink", card: "figure" },
+  { key: "trailer", label: "Trailer", sortable: true, width: "sm", cellClass: "text-ink-secondary", card: "figure" },
+  { key: "driver", label: "Driver", sortable: true, width: "lg", cellClass: "text-ink-secondary", card: "sentence" },
+  { key: "message", label: "Detail", width: "2xl", cellClass: "max-w-md truncate text-ink-secondary", card: "detail" },
+  { key: "status", label: "Status", sortable: true, width: "md", card: "status" },
+  { key: "when", label: "When", sortable: true, width: "md", cellClass: "text-ink-muted", card: "meta" },
 ];
 // Reefer tab: lead with the assets the reviewer needs — truck, its reefer trailer, and the driver on the fill.
 const reeferColumns: DataTableColumn[] = [
-  { key: "vehicle", label: "Truck", sortable: true, width: "sm", cellClass: "font-medium text-ink" },
-  { key: "trailer", label: "Trailer", sortable: true, width: "sm", cellClass: "text-ink-secondary" },
-  { key: "driver", label: "Driver", sortable: true, width: "lg", cellClass: "text-ink-secondary" },
-  { key: "severity", label: "Severity", sortable: true, width: "sm" },
-  { key: "message", label: "Detail", width: "2xl", cellClass: "max-w-md truncate text-ink-secondary" },
-  { key: "status", label: "Status", sortable: true, width: "md" },
-  { key: "when", label: "When", sortable: true, width: "md", cellClass: "text-ink-muted" },
+  { key: "vehicle", label: "Truck", sortable: true, width: "sm", cellClass: "font-medium text-ink", card: "title" },
+  { key: "trailer", label: "Trailer", sortable: true, width: "sm", cellClass: "text-ink-secondary", card: "figure" },
+  { key: "driver", label: "Driver", sortable: true, width: "lg", cellClass: "text-ink-secondary", card: "sentence" },
+  { key: "severity", label: "Severity", sortable: true, width: "sm", card: "figure" },
+  { key: "message", label: "Detail", width: "2xl", cellClass: "max-w-md truncate text-ink-secondary", card: "detail" },
+  { key: "status", label: "Status", sortable: true, width: "md", card: "status" },
+  { key: "when", label: "When", sortable: true, width: "md", cellClass: "text-ink-muted", card: "meta" },
 ];
 const columns = computed(() => (filters.value.reeferOnly ? reeferColumns : baseColumns));
 

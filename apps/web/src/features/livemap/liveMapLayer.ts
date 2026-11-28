@@ -21,7 +21,7 @@
  * numbers live in the table beneath it — which is why that table is part of this surface and not a
  * decoration on it.
  */
-import type { LiveMapVehicle, VehicleMapState } from "@silvicom/shared";
+import { matchesRecordSearch, type LiveMapVehicle, type VehicleMapState } from "@silvicom/shared";
 import {
   GLYPHS,
   GLYPH_NAMES,
@@ -273,15 +273,10 @@ export function filterVehicles(
   vehicles: readonly LiveMapVehicle[],
   filters: LiveMapFilters,
 ): LiveMapVehicle[] {
-  const needle = filters.search.trim().toLowerCase();
   const states = new Set(filters.states);
   return vehicles.filter((v) => {
     if (states.size > 0 && !states.has(v.state)) return false;
-    if (!needle) return true;
-    return (
-      v.unitNumber.toLowerCase().includes(needle) ||
-      (v.driver?.name.toLowerCase().includes(needle) ?? false)
-    );
+    return matchesRecordSearch(filters.search, { names: [v.driver?.name], units: [v.unitNumber] });
   });
 }
 
