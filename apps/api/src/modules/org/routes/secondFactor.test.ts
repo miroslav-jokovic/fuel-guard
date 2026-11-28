@@ -24,6 +24,14 @@ const holder = vi.hoisted(() => ({
   rec: null as unknown as import("../../../testing/supabaseRecorder.js").SupabaseRecorder | null,
   mail: [] as Array<{ to: string[]; subject: string; text: string }>,
   mailOk: true,
+  block: { state: "clear" } as import("../../../lib/mailBlocklist.js").MailBlockCheck,
+  blockAsked: [] as string[],
+}));
+vi.mock("../../../lib/mailBlocklist.js", () => ({
+  clearMailBlock: async (_env: unknown, email: string) => {
+    holder.blockAsked.push(email);
+    return holder.block;
+  },
 }));
 vi.mock("../../../lib/supabaseAdmin.js", () => ({ getSupabaseAdmin: () => holder.rec!.client }));
 vi.mock("../../../lib/mailer.js", async (orig) => ({
@@ -66,6 +74,8 @@ beforeEach(() => {
   verdict = "ok";
   holder.mail = [];
   holder.mailOk = true;
+  holder.block = { state: "clear" };
+  holder.blockAsked = [];
   holder.rec = createSupabaseRecorder({
     rpc: (fn) => {
       if (fn === "member_access_gate") return gate && "error" in gate ? gate : gate === null ? [] : [gate];
@@ -142,6 +152,42 @@ describe("POST /api/me/second-factor/code", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect((await call("/code", { method: "POST" })).status).toBe(502);
     expect(rpc("two_step_code_revoke")[0]!.args).toEqual({ p_org: ORG, p_user: ME, p_code: issue.code_id });
+  });
+
+  const BOUNCED = { email: "ana@example.test", reason: "hardBounce", blockedAt: "2026-10-05T18:08:39.000Z" };
+
+  it("asks the provider's blocklist about the TOKEN's address before any code exists", async () => {
+    await call("/code", { method: "POST" });
+    expect(holder.blockAsked).toEqual(["ana@example.test"]);
+  });
+
+  it("an address the provider had blocked is taken off, audited with the reason, and the code still goes", async () => {
+    holder.block = { state: "unblocked", was: BOUNCED };
+    expect((await call("/code", { method: "POST" })).body).toMatchObject({ outcome: "sent" });
+    expect(holder.mail).toHaveLength(1);
+    expect(holder.rec!.writtenRows("audit_logs").find((r) => r.action === "mail.address_unblocked")).toEqual({
+      org_id: ORG,
+      actor_id: ME,
+      action: "mail.address_unblocked",
+      entity: "users",
+      entity_id: ME,
+      meta: { via: "two_step", reason: "hardBounce", blockedAt: BOUNCED.blockedAt },
+    });
+  });
+
+  it("an address the provider will not unblock: 409 that says so — no code spent, nothing mailed, no 'on its way'", async () => {
+    holder.block = { state: "blocked", was: BOUNCED };
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await call("/code", { method: "POST" });
+    expect([res.status, res.body.error?.code]).toEqual([409, "email_blocked"]);
+    expect(JSON.stringify(res.body)).toContain("a•••@example.test");
+    expect(rpc("two_step_code_issue")).toHaveLength(0);
+    expect(holder.mail).toHaveLength(0);
+  });
+
+  it("a blocklist that cannot be read does not stop the code", async () => {
+    holder.block = { state: "unknown" };
+    expect((await call("/code", { method: "POST" })).body).toMatchObject({ outcome: "sent" });
   });
 
   // That a token owing its code reaches these routes and no others is requireAuth's, held by

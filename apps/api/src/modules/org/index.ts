@@ -48,6 +48,7 @@ export { generateAndSendDigest } from "./digest.js";
 export { startDigestScheduler, markFuelSweepComplete } from "./digestScheduler.js";
 export { runSchemaCheck } from "./schemaCheck.js";
 export { startStorageReconcileScheduler } from "./storageReconcileScheduler.js";
+export { startMemberMailUnblockScheduler } from "./memberMailUnblock.js";
 export { startStorageBackupScheduler } from "./storageBackupScheduler.js";
 export { getStorageBackupHealth, storageBackupHealthy, type StorageBackupHealth } from "./storageBackupHealth.js";
 // The chat ledger's nightly anchor (CHA4) rides on the same bucket; messaging may not import org, so

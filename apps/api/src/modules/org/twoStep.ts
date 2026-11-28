@@ -6,11 +6,13 @@ import {
   TWO_STEP_MAX_ATTEMPTS,
   TWO_STEP_MAX_PER_HOUR,
   TWO_STEP_RESEND_SECONDS,
+  maskEmail,
   renderTwoStepCodeEmail,
   type TwoStepSend,
 } from "@silvicom/shared";
 import { decodeSecretsKey, SecretBoxError } from "../../lib/secretBox.js";
 import { makeSender } from "../../lib/mailer.js";
+import { clearMailBlock } from "../../lib/mailBlocklist.js";
 import { writeAudit } from "../../lib/audit.js";
 import type { Env } from "../../env.js";
 
@@ -75,6 +77,32 @@ export async function sendTwoStepCode(
   const key = subkey(env);
   if (!key || env.MAIL_PROVIDER === "none") return UNAVAILABLE;
   if (!email) return { status: 409, code: "no_email", message: "Your account has no email address to send a code to. Ask your administrator." };
+
+  /**
+   * The mail provider's blocklist, BEFORE the code exists (2026-11-28, `mailBlocklist.ts`): Brevo accepts a send to
+   * a blocked address and drops it, so without this the page says "on its way" about an email that will never come.
+   * A blocked sign-in address is taken off — the person is signing in with it, so it is real — and audited with
+   * Brevo's reason. If Brevo will not remove it, the person is told, and no code is spent from the hourly budget.
+   */
+  const block = await clearMailBlock(env, email);
+  if (block.state === "unblocked") {
+    await writeAudit(admin, {
+      orgId: who.orgId,
+      actorId: who.userId,
+      action: "mail.address_unblocked",
+      entity: "users",
+      entityId: who.userId,
+      meta: { via: "two_step", reason: block.was.reason, blockedAt: block.was.blockedAt },
+    });
+  }
+  if (block.state === "blocked") {
+    console.error(`[two-step] ${who.userId}'s address is on the mail provider's blocklist (${block.was.reason}) and could not be removed`);
+    return {
+      status: 409,
+      code: "email_blocked",
+      message: `Our mail service is refusing email to ${maskEmail(email)}, so a code cannot reach you. Ask your administrator to check it.`,
+    };
+  }
 
   const code = makeCode();
   const { data, error } = await admin.rpc("two_step_code_issue", {
