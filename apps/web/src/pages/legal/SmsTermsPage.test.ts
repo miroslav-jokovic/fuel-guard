@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { mount, RouterLinkStub } from "@vue/test-utils";
-import { SMS_STOP_KEYWORDS, alertTextHelpReply, smsHelpReply } from "@silvicom/shared";
+import { DRIVER_TEXT_CONSENT, SMS_STOP_KEYWORDS, alertTextHelpReply, driverTextHelpReply, smsHelpReply } from "@silvicom/shared";
 import SmsTermsPage from "@/pages/legal/SmsTermsPage.vue";
 import PrivacyPolicyPage from "@/pages/legal/PrivacyPolicyPage.vue";
-import { CAREERS_PRIVACY_ANCHOR, CAREERS_PRIVACY_PATH, SMS_PRIVACY_ANCHOR, SMS_PRIVACY_PATH, SMS_STAFF_ALERTS_ANCHOR } from "@/lib/legalPaths";
+import { CAREERS_PRIVACY_ANCHOR, CAREERS_PRIVACY_PATH, SMS_PRIVACY_ANCHOR, SMS_DRIVER_TEXTS_ANCHOR, SMS_PRIVACY_PATH, SMS_STAFF_ALERTS_ANCHOR } from "@/lib/legalPaths";
 
 /**
  * The two pages a toll-free verification reviewer opens from the opt-in screenshot (SMS-OPT-IN-PLAN
@@ -41,6 +41,17 @@ describe("the text message terms", () => {
     expect(text).toContain("not a condition of applying");
     expect(text).toContain("Message and data rates may apply");
     expect(text).toContain("Message frequency varies");
+  });
+
+  it("gives texts to drivers a section of their own: the office's recorded word, the hours, STOP and the exact HELP answer (D-TR19)", () => {
+    const page = mountPage(SmsTermsPage);
+    const section = page.find(`#${SMS_DRIVER_TEXTS_ANCHOR}`);
+    expect(section.text()).toContain("Texts to drivers: safety training and work notices");
+    const text = page.text();
+    expect(text).toContain(DRIVER_TEXT_CONSENT.text);
+    expect(text).toContain("between 9 am and 8 pm");
+    expect(text).toContain("the office cannot turn them back on for you");
+    expect(text).toContain(driverTextHelpReply(window.location.host));
   });
 
   it("names the programme, says it is not marketing, and carries the no-sharing sentence", () => {

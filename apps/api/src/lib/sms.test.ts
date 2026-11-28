@@ -151,6 +151,32 @@ describe("parseTelnyxInboundSms", () => {
   });
 });
 
+describe("inboundSmsLine — the driver-operations number (D-TR19)", () => {
+  it("is the driver line for a text to its number or its own profile, and leaves the other two lines alone", () => {
+    const env = testEnv({ SMS_PROVIDER: "telnyx", TELNYX_API_KEY: "KEY-test", TELNYX_FROM: "+15550001111", TELNYX_ALERTS_FROM: "+15550002222", TELNYX_DRIVERS_FROM: "+15550004444" });
+    expect(inboundSmsLine(env, { to: "+1 (555) 000-4444", messagingProfileId: "" })).toBe("drivers");
+    expect(inboundSmsLine(env, { to: "+15550002222", messagingProfileId: "" })).toBe("staff_alerts");
+    expect(inboundSmsLine(env, { to: "+15550001111", messagingProfileId: "" })).toBe("applicants");
+    const byProfile = testEnv({ TELNYX_MESSAGING_PROFILE_ID: "mp-1", TELNYX_DRIVERS_MESSAGING_PROFILE_ID: "mp-drivers" });
+    expect(inboundSmsLine(byProfile, { to: "+15550009999", messagingProfileId: "mp-drivers" })).toBe("drivers");
+  });
+
+  it("sends a driver-line text from the driver number only, never falling back to the applicants' one", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ data: { id: "m-1" } }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const base = { SMS_PROVIDER: "telnyx", TELNYX_API_KEY: "KEY-test", TELNYX_FROM: "+15550001111" };
+      expect(smsConfigured(testEnv(base), "drivers")).toBe(false);
+      expect((await sendSms(testEnv(base), { to: "+15559998888", body: "videos", line: "drivers" })).ok).toBe(false);
+      expect(fetchMock).not.toHaveBeenCalled();
+      await sendSms(testEnv({ ...base, TELNYX_DRIVERS_FROM: "+15550004444" }), { to: "+15559998888", body: "videos", line: "drivers" });
+      expect(JSON.parse(String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body))).toMatchObject({ from: "+15550004444" });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe("inboundSmsLine — a reply is about the number it was sent to", () => {
   const env = testEnv({ SMS_PROVIDER: "telnyx", TELNYX_API_KEY: "KEY-test", TELNYX_FROM: "+15550001111", TELNYX_ALERTS_FROM: "+15550002222" });
 

@@ -38,8 +38,13 @@ import { outboundAllowed, WITHHELD_DETAIL } from "./outboundAllowlist.js";
  *
  * There is NO fallback from `staff_alerts` to the applicant sender, on purpose. Unset means alert
  * texts are not offered at all (`smsConfigured(env, "staff_alerts")` is what the pages ask).
+ *
+ * ── A THIRD: DRIVER OPERATIONS (2026-11-28, D-TR19) ──────────────────────────────────────────
+ * Safety-training links to hired drivers and to people the office names by phone number (Q-TR9 (a)).
+ * Same rule, same reason: its own number on its own messaging profile, filed for what it carries,
+ * no fallback to either other line (`TELNYX_DRIVERS_*`).
  */
-export const SMS_LINES = ["applicants", "staff_alerts"] as const;
+export const SMS_LINES = ["applicants", "staff_alerts", "drivers"] as const;
 export type SmsLine = (typeof SMS_LINES)[number];
 
 export interface OutgoingSms {
@@ -63,9 +68,14 @@ export interface SmsResult {
 // from its pool. Requiring one of the two rather than the number specifically is what lets the account
 // move to a pool later without this file changing.
 type Sender = { from: string } | { messaging_profile_id: string };
+const lineSenderVars = (env: Env, line: SmsLine): [string | undefined, string | undefined] =>
+  line === "staff_alerts"
+    ? [env.TELNYX_ALERTS_FROM, env.TELNYX_ALERTS_MESSAGING_PROFILE_ID]
+    : line === "drivers"
+      ? [env.TELNYX_DRIVERS_FROM, env.TELNYX_DRIVERS_MESSAGING_PROFILE_ID]
+      : [env.TELNYX_FROM, env.TELNYX_MESSAGING_PROFILE_ID];
 const senderOf = (env: Env, line: SmsLine): Sender | null => {
-  const [from, profile] =
-    line === "staff_alerts" ? [env.TELNYX_ALERTS_FROM, env.TELNYX_ALERTS_MESSAGING_PROFILE_ID] : [env.TELNYX_FROM, env.TELNYX_MESSAGING_PROFILE_ID];
+  const [from, profile] = lineSenderVars(env, line);
   return from ? { from } : profile ? { messaging_profile_id: profile } : null;
 };
 
@@ -179,8 +189,8 @@ export function parseTelnyxInboundSms(body: unknown): ParsedInboundSms {
 const digitsOf = (phone: string): string => phone.replace(/\D/g, "");
 
 /**
- * Which line an inbound text is a reply on: the staff-alert line when it was sent to that line's
- * number (or arrived on that line's messaging profile), the applicant line otherwise.
+ * Which line an inbound text is a reply on: the staff-alert or driver-operations line when it was sent
+ * to that line's number (or arrived on that line's own messaging profile), the applicant line otherwise.
  *
  * A reply belongs to the number it was sent to. STOP to the alert number stops alert texts and leaves
  * an applicant's consent alone, and the reverse — the mobile carriers block per number too, so a START
@@ -189,11 +199,12 @@ const digitsOf = (phone: string): string => phone.replace(/\D/g, "");
  * must never miss a STOP.
  */
 export function inboundSmsLine(env: Env, inbound: Pick<ParsedInboundSms, "to" | "messagingProfileId">): SmsLine {
-  const number = env.TELNYX_ALERTS_FROM ? digitsOf(env.TELNYX_ALERTS_FROM) : "";
-  if (number && digitsOf(inbound.to) === number) return "staff_alerts";
-  const profile = env.TELNYX_ALERTS_MESSAGING_PROFILE_ID;
-  // The profile decides only when it is the alert line's OWN: two numbers on one shared profile are told apart by number.
-  if (profile && profile !== env.TELNYX_MESSAGING_PROFILE_ID && inbound.messagingProfileId === profile) return "staff_alerts";
+  for (const line of ["staff_alerts", "drivers"] as const) {
+    const [from, profile] = lineSenderVars(env, line);
+    if (from && digitsOf(inbound.to) === digitsOf(from)) return line;
+    // The profile decides only when it is the line's OWN: two numbers on one shared profile are told apart by number.
+    if (profile && profile !== env.TELNYX_MESSAGING_PROFILE_ID && inbound.messagingProfileId === profile) return line;
+  }
   return "applicants";
 }
 

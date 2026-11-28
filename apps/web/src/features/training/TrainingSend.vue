@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { matchesRecordSearch, type TrainingSendOutcome } from "@silvicom/shared";
+import { DRIVER_TEXT_CONSENT, matchesRecordSearch, type TrainingSendOutcome } from "@silvicom/shared";
 import { AppBadge, AppButton, AppCallout, AppCard as BaseCard, AppCheckbox, AppDateField, AppFormField, AppInput, AppRadioGroup, AppSelect, DataTable, DataWorkspace, FilterBar, TablePagination, useQueryState, type DataTableColumn } from "@silvicom/ui";
 import { useDriversQuery } from "@/composables/useDrivers";
 import { useToastStore } from "@/stores/toast";
@@ -11,13 +11,12 @@ import { publishedVersion, reachLabel, VIA_LABEL } from "./trainingRows";
 /**
  * Safety › Training › Send to drivers (§8.1, D-TR3, D-TR11). The office picks drivers from the roster
  * and a course, and the API decides how each is reached: a text only where a number and a consent
- * cover it (an applicant today), else email, else the office copies the link and sends it itself.
- * Hired drivers are never texted until Q-TR9 (a driver-operations number and a driver consent) lands;
- * when it does, the API's answer changes and this tab with it.
+ * cover it, else email, else the office copies the link and sends it itself.
  *
- * "A phone number" (0663, owner 2026-11-27) sends to a person who is not on the roster: the office
- * types a name and a number, and gets the link back to send from its own phone. Nothing is texted —
- * the person has agreed to no texts from us, and the applicant number may not carry training (Q-TR9).
+ * Who may be texted (D-TR19, Q-TR9 (a)): an applicant on their own number and consent; a hired driver,
+ * or a person by phone number (0663), on the driver-operations number once the office confirms they
+ * agreed (`DRIVER_TEXT_CONSENT`). The box appears only when a text waits on it — the API's
+ * `smsIfAgreed` for a picked driver, or any phone number — and a STOP the person sent outranks it.
  */
 defineProps<{ canManage: boolean }>();
 const toast = useToastStore();
@@ -61,11 +60,15 @@ const columns: DataTableColumn[] = [
 
 const TO_OPTIONS = [
   { value: "drivers", label: "Drivers I pick in the list" },
-  { value: "phone", label: "A phone number", description: "Someone not on the driver list. You get the link to send them." },
+  { value: "phone", label: "A phone number", description: "Someone not on the driver list. We text them if they agreed; otherwise you get the link to send." },
 ];
 const to = ref<"drivers" | "phone">("drivers");
 const phoneName = ref("");
 const phoneNumber = ref("");
+/** The office's word that the person agreed to texts (D-TR19). Asked again for every send: never remembered. */
+const textsAgreed = ref(false);
+watch(to, () => (textsAgreed.value = false));
+const askAgreement = computed(() => to.value === "phone" || picked.value.some((id) => reach.data.value?.[id]?.smsIfAgreed));
 
 const send = useSendTraining();
 const sendToPhone = useSendTrainingToPhone();
@@ -79,10 +82,17 @@ async function doSend() {
   if (!canSend.value || !course.value) return;
   if (to.value === "phone") return doSendToPhone();
   try {
-    const out = await send.mutateAsync({ driverIds: picked.value, courseId: course.value.id, lessonIds: whole.value ? null : [...chosen.value], dueOn: dueOn.value });
+    const out = await send.mutateAsync({
+      driverIds: picked.value,
+      courseId: course.value.id,
+      lessonIds: whole.value ? null : [...chosen.value],
+      dueOn: dueOn.value,
+      textsAgreed: askAgreement.value && textsAgreed.value,
+    });
     const names = new Map(active.value.map((d) => [d.id, d.full_name]));
     sent.value = out.map((o) => ({ ...o, name: (o.driverId && names.get(o.driverId)) || "Driver" }));
     selected.value = new Set();
+    textsAgreed.value = false;
     const failed = out.filter((o) => !o.ok).length;
     if (failed) toast.warning(`Sent to ${out.length - failed} of ${out.length}`, "See below for who did not get it.");
     else toast.success(`Training sent to ${out.length} ${out.length === 1 ? "driver" : "drivers"}`);
@@ -94,11 +104,20 @@ async function doSendToPhone() {
   if (!course.value) return;
   const name = phoneName.value.trim();
   try {
-    const out = await sendToPhone.mutateAsync({ name, phone: phoneNumber.value, courseId: course.value.id, lessonIds: whole.value ? null : [...chosen.value], dueOn: dueOn.value });
+    const out = await sendToPhone.mutateAsync({
+      name,
+      phone: phoneNumber.value,
+      courseId: course.value.id,
+      lessonIds: whole.value ? null : [...chosen.value],
+      dueOn: dueOn.value,
+      textsAgreed: textsAgreed.value,
+    });
     sent.value = [{ ...out, name: `${name} · ${formatPhone(phoneNumber.value)}` }];
     phoneName.value = "";
     phoneNumber.value = "";
-    toast.success(`Link made for ${name}`, "Copy it below and send it from your phone.");
+    textsAgreed.value = false;
+    if (out.via === "sms") toast.success(`Training texted to ${name}`);
+    else toast.success(`Link made for ${name}`, out.detail ?? "Copy it below and send it from your phone.");
   } catch (e) {
     toast.error("Link not made", e instanceof Error ? e.message : undefined);
   }
@@ -112,8 +131,8 @@ async function copy(link: string) {
 <template>
   <div class="space-y-6">
     <AppCallout tone="info" data-test="send-texting-note">
-      Texting company drivers is not switched on yet. Our texting number is approved for job applicants only, and drivers have not agreed to
-      receive texts. Until that is set up, the link goes by email, or you copy it and send it yourself. Applicants can be texted today.
+      We text a driver only after they agree. Ask them first, then tick that they agreed when you send. Anyone who replies STOP is not texted
+      again. If we cannot text someone, the link goes by email, or you copy it and send it yourself.
     </AppCallout>
 
     <section v-if="sent.length" class="space-y-2" aria-labelledby="send-results" data-test="send-results">
@@ -154,8 +173,8 @@ async function copy(link: string) {
           <template #cell-phone="{ value }"><span class="text-ink-secondary">{{ value ? formatPhone(value) : "—" }}</span></template>
           <template #cell-reach="{ row }">
             <template v-if="selected.has(row.id)">
-              <span class="block text-ink">{{ reachLabel(reach.data.value?.[row.id]).label }}</span>
-              <span v-if="reachLabel(reach.data.value?.[row.id]).detail" class="block text-xs text-ink-tertiary">{{ reachLabel(reach.data.value?.[row.id]).detail }}</span>
+              <span class="block text-ink">{{ reachLabel(reach.data.value?.[row.id], textsAgreed).label }}</span>
+              <span v-if="reachLabel(reach.data.value?.[row.id], textsAgreed).detail" class="block text-xs text-ink-tertiary">{{ reachLabel(reach.data.value?.[row.id], textsAgreed).detail }}</span>
             </template>
             <span v-else class="text-ink-tertiary">Pick to check</span>
           </template>
@@ -198,11 +217,15 @@ async function copy(link: string) {
           <AppFormField v-slot="{ id }" label="Finish by" hint="Optional. Shown to the driver, and late ones are marked on Progress.">
             <AppDateField :id="id" v-model="dueOn" data-test="send-due" />
           </AppFormField>
+          <div v-if="askAgreement" class="space-y-1" data-test="send-agreed">
+            <AppCheckbox v-model="textsAgreed" :label="to === 'phone' ? 'They agreed to get our texts' : 'The drivers picked agreed to get our texts'" />
+            <p class="pl-6 text-xs text-ink-tertiary">{{ DRIVER_TEXT_CONSENT.text }} Without this, the link goes by email or you copy it.</p>
+          </div>
           <p v-if="to === 'drivers'" class="text-sm text-ink-secondary" data-test="send-summary">
             {{ picked.length ? `${picked.length} ${picked.length === 1 ? "driver" : "drivers"} picked.` : "No driver picked." }}
           </p>
           <AppButton variant="primary" class="w-full" :disabled="!canSend" data-test="send-go" @click="doSend">
-            {{ pending ? "Sending…" : to === "phone" ? "Make the link" : "Send" }}
+            {{ pending ? "Sending…" : to === "phone" && !textsAgreed ? "Make the link" : "Send" }}
           </AppButton>
         </template>
       </BaseCard>

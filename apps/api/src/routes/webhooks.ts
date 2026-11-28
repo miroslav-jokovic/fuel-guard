@@ -4,7 +4,7 @@ import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
 import { getAppLocals } from "../lib/appLocals.js";
 import { processSamsaraWebhook } from "../modules/samsara/index.js";
 import { handleInboundSms, recordDeliveryReceipt } from "../modules/recruiting/index.js";
-import { handleAlertInboundSms, recordAlertTextReceipt } from "../modules/messaging/index.js";
+import { handleAlertInboundSms, handleDriverLineInboundSms, recordAlertTextReceipt } from "../modules/messaging/index.js";
 import { inboundSmsLine, parseTelnyxDeliveryReceipt, parseTelnyxInboundSms } from "../lib/sms.js";
 import { verifyTelnyxSignature } from "../lib/telnyxSignature.js";
 import { receiveDelivery } from "../modules/fleetpal/index.js";
@@ -99,10 +99,13 @@ export function webhooksRouter(): Router {
       }
 
       const admin = getSupabaseAdmin(env);
-      // Two numbers share this webhook, and a reply is about the number it was sent to (`inboundSmsLine`):
+      // Three numbers share this webhook, and a reply is about the number it was sent to (`inboundSmsLine`):
       // an office person's STOP, START or HELP on the alert number (HOME-TIME D-HT17) never touches an
-      // applicant's consent, and an applicant's STOP on the recruiting number never touches alert texts.
-      if (inboundSmsLine(env, inbound) === "staff_alerts") await handleAlertInboundSms(admin, env, from, text);
+      // applicant's consent, an applicant's STOP on the recruiting number never touches alert texts, and a
+      // driver's STOP on the driver-operations number (D-TR19) stops only that line.
+      const line = inboundSmsLine(env, inbound);
+      if (line === "staff_alerts") await handleAlertInboundSms(admin, env, from, text);
+      else if (line === "drivers") await handleDriverLineInboundSms(admin, env, from, text);
       else await handleInboundSms(admin, env, from, text);
       res.json({ ok: true });
     }),
