@@ -24,6 +24,9 @@ const TRUCK = "00000000-0000-4000-8000-0000000000b1";
 const TRAILER = "00000000-0000-4000-8000-0000000000b2";
 const DRIVER = "00000000-0000-4000-8000-0000000000d1";
 const SAFE_DRIVER = "00000000-0000-4000-8000-0000000000d2";
+const OTHER = "00000000-0000-4000-8000-000000000032";
+const DISPATCHER = "00000000-0000-4000-8000-000000000033";
+const OUTSIDER = "00000000-0000-4000-8000-000000000034";
 
 let rec: SupabaseRecorder;
 let surfaceGrants: Record<string, Record<string, boolean>> = {};
@@ -41,6 +44,11 @@ vi.mock("../../../lib/audit.js", () => ({ writeAudit: audit }));
 vi.mock("../../samsara/index.js", async (importOriginal) => {
   const real = await importOriginal<typeof import("../../samsara/index.js")>();
   return { ...real, readAlertConfigurations: samsara.configs, fetchSafetyEventVideo: samsara.video, readTruckFaultCodes: samsara.codes };
+});
+const holders = vi.hoisted(() => ({ fn: vi.fn(async (_a: unknown, _o: string, _s: string): Promise<string[]> => []) }));
+vi.mock("../../org/index.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../org/index.js")>();
+  return { ...real, surfaceHolders: holders.fn };
 });
 const offRoute = vi.hoisted(() => ({ view: vi.fn() }));
 vi.mock("../../livemap/index.js", () => ({ readOffRouteViewCached: offRoute.view }));
@@ -61,6 +69,7 @@ const { clearConfigCache } = await import("../ruleViews.js");
 const base = {
   org_id: ORG, status: "new", outcome: null, active_count: 0, contacted_at: null, closed_at: null, assignee_id: null, version: 3,
   driver_samsara_id: null, driver_name: null,
+  due_at: null, snoozed_until: null, snoozed_at: null, snooze_reason: null, outcome_code: null,
 };
 const FOLLOW_UPS = [
   // A trailer: the driver is reached through the trailer's truck (D-WD15, "trailer pairing").
@@ -115,6 +124,8 @@ beforeEach(() => {
   rpcResult = { follow_up_id: FU_ROUTE, from_status: "new", to_status: "called", version: 4 };
   audit.mockClear();
   samsara.video.mockClear();
+  holders.fn.mockReset();
+  holders.fn.mockImplementation(async (_a, _o, surface) => (surface === "maintenance.follow-ups" ? [USER, OTHER] : [DISPATCHER]));
   clearConfigCache();
   rec = createSupabaseRecorder({
     tables: {
@@ -139,8 +150,13 @@ beforeEach(() => {
         ),
     },
     rpc: (fn: string) => {
-      if (fn === "transition_follow_up") return rpcResult;
-      if (fn === "org_member_directory") return [{ user_id: USER, full_name: "Mira Desk", email: "mira@example.test", role: "technician" }];
+      if (fn === "transition_follow_up" || fn === "act_on_follow_ups") return rpcResult;
+      if (fn === "org_member_directory")
+        return [
+          { user_id: USER, full_name: "Mira Desk", email: "mira@example.test", role: "technician" },
+          { user_id: OTHER, full_name: "Ozzie Shop", email: "oz@example.test", role: "fleet_manager" },
+          { user_id: DISPATCHER, full_name: "Dana Loads", email: "dana@example.test", role: "dispatcher" },
+        ];
       return null;
     },
   });
@@ -232,28 +248,67 @@ describe("GET /api/follow-ups/:id — one line", () => {
   });
 });
 
-describe("POST /api/follow-ups/:id/actions", () => {
-  it("passes the actor, the action and the version the person saw to transition_follow_up", async () => {
+const acts = () => rec.rpcs().filter((c) => c.fn === "act_on_follow_ups");
+const asksTheDatabase = () => rec.rpcs().some((c) => c.fn === "act_on_follow_ups" || c.fn === "transition_follow_up");
+
+describe("POST /api/follow-ups/:id/actions — one act through act_on_follow_ups (0665)", () => {
+  it("passes the actor, the act and the version the person saw", async () => {
     const r = await call("dispatcher", "POST", `/api/follow-ups/${FU_ROUTE}/actions`, { action: "called", version: 3 });
     expect(r.status).toBe(200);
-    expect(rec.rpcs().find((c) => c.fn === "transition_follow_up")?.args).toEqual({
-      p_org_id: ORG, p_follow_up_id: FU_ROUTE, p_actor_id: USER, p_action: "called", p_note: null, p_expected_version: 3,
+    expect(acts()[0]?.args).toEqual({
+      p_org_id: ORG, p_actor_id: USER,
+      p_items: [{ id: FU_ROUTE, version: 3, action: "called", note: null, assignee_id: null, due_at: null, outcome_code: null, snoozed_until: null, snooze_reason: null }],
     });
+  });
+
+  it("carries a call-back time, a snooze and an outcome code to the function", async () => {
+    await call("technician", "POST", `/api/follow-ups/${FU_ATIS}/actions`, { action: "no_answer", version: 3, dueAt: "2026-12-01T14:00:00.000Z" });
+    await call("technician", "POST", `/api/follow-ups/${FU_ATIS}/actions`, { action: "snoozed", version: 3, snoozedUntil: "2026-12-03T00:00:00.000Z", snoozeReason: "unit_in_shop" });
+    await call("technician", "POST", `/api/follow-ups/${FU_ATIS}/actions`, { action: "closed_fixed", version: 3, outcomeCode: "part_replaced" });
+    expect(acts().map((c) => (c.args as { p_items: Record<string, unknown>[] }).p_items[0])).toEqual([
+      expect.objectContaining({ action: "no_answer", due_at: "2026-12-01T14:00:00.000Z" }),
+      expect.objectContaining({ action: "snoozed", snoozed_until: "2026-12-03T00:00:00.000Z", snooze_reason: "unit_in_shop" }),
+      expect.objectContaining({ action: "closed_fixed", outcome_code: "part_replaced" }),
+    ]);
+  });
+
+  it("closes through 0653's door when the page sends no outcome code — the labelled workaround until C2", async () => {
+    const r = await call("technician", "POST", `/api/follow-ups/${FU_ATIS}/actions`, { action: "closed_fixed", version: 3 });
+    expect(r.status).toBe(200);
+    expect(acts()).toHaveLength(0);
+    expect(rec.rpcs().find((c) => c.fn === "transition_follow_up")?.args).toMatchObject({ p_follow_up_id: FU_ATIS, p_action: "closed_fixed", p_expected_version: 3 });
+  });
+
+  it("gives a line only to somebody who can open it", async () => {
+    expect((await call("technician", "POST", `/api/follow-ups/${FU_ATIS}/actions`, { action: "assigned", version: 3, assigneeId: OUTSIDER })).status).toBe(422);
+    expect(asksTheDatabase()).toBe(false);
+    expect((await call("technician", "POST", `/api/follow-ups/${FU_ATIS}/actions`, { action: "assigned", version: 3, assigneeId: OTHER })).status).toBe(200);
+    // A dispatcher who holds only the Route screen may be given a Route line, never a maintenance one.
+    expect((await call("technician", "POST", `/api/follow-ups/${FU_ROUTE}/actions`, { action: "assigned", version: 3, assigneeId: DISPATCHER })).status).toBe(200);
+    expect((await call("technician", "POST", `/api/follow-ups/${FU_ATIS}/actions`, { action: "assigned", version: 3, assigneeId: DISPATCHER })).status).toBe(422);
+  });
+
+  it("refuses what the page can name before the database is asked", async () => {
+    for (const body of [
+      { action: "closed_not_a_problem", version: 3 },
+      { action: "assigned", version: 3 },
+      { action: "snoozed", version: 3, snoozeReason: "home_time" },
+      { action: "snoozed", version: 3, snoozedUntil: "2026-12-03T00:00:00.000Z", snoozeReason: "other" },
+      { action: "closed_fixed", version: 3, outcomeCode: "false_alert" },
+    ]) {
+      expect((await call("technician", "POST", `/api/follow-ups/${FU_ATIS}/actions`, body)).status, JSON.stringify(body)).toBe(400);
+    }
+    expect(asksTheDatabase()).toBe(false);
   });
 
   it("refuses a dispatcher a maintenance line — as missing, before the database is asked", async () => {
     expect((await call("dispatcher", "POST", `/api/follow-ups/${FU_ATIS}/actions`, { action: "called", version: 3 })).status).toBe(404);
-    expect(rec.rpcs().some((c) => c.fn === "transition_follow_up")).toBe(false);
+    expect(asksTheDatabase()).toBe(false);
   });
 
   it("refuses the auditor, who reads the desk and changes nothing", async () => {
     expect((await call("auditor", "POST", `/api/follow-ups/${FU_ATIS}/actions`, { action: "called", version: 3 })).status).toBe(403);
-    expect(rec.rpcs().some((c) => c.fn === "transition_follow_up")).toBe(false);
-  });
-
-  it("refuses 'not a problem' without a note before the database is asked", async () => {
-    expect((await call("technician", "POST", `/api/follow-ups/${FU_ATIS}/actions`, { action: "closed_not_a_problem", version: 3 })).status).toBe(400);
-    expect(rec.rpcs().some((c) => c.fn === "transition_follow_up")).toBe(false);
+    expect(asksTheDatabase()).toBe(false);
   });
 
   it.each([
@@ -261,9 +316,55 @@ describe("POST /api/follow-ups/:id/actions", () => {
     ["WD013", 409],
     ["WD014", 422],
     ["WD015", 422],
+    ["WD016", 422],
+    ["WD017", 422],
   ])("answers the function's %s as %i", async (code, status) => {
     rpcResult = { error: { code, message: code } };
     expect((await call("technician", "POST", `/api/follow-ups/${FU_ATIS}/actions`, { action: "sent_to_shop", version: 3 })).status).toBe(status);
+  });
+});
+
+describe("POST /api/follow-ups/actions — one act on several lines, all or none", () => {
+  it("sends every line in one call, each at the version the person saw", async () => {
+    const r = await call("technician", "POST", "/api/follow-ups/actions", {
+      action: "called", note: "Talked through all three", items: [{ id: FU_ATIS, version: 3 }, { id: FU_STOP, version: 5 }],
+    });
+    expect(r.status).toBe(200);
+    expect(acts()).toHaveLength(1);
+    expect((acts()[0]!.args as { p_items: { id: string; version: number; note: string }[] }).p_items.map((i) => [i.id, i.version, i.note])).toEqual([
+      [FU_ATIS, 3, "Talked through all three"], [FU_STOP, 5, "Talked through all three"],
+    ]);
+    expectOrgScoped(rec, ORG, { exempt: SURFACE_TABLES });
+  });
+
+  it("asks nothing when one line is hidden from the caller, or only readable", async () => {
+    expect((await call("dispatcher", "POST", "/api/follow-ups/actions", { action: "called", items: [{ id: FU_ROUTE, version: 3 }, { id: FU_SAFETY, version: 3 }] })).status).toBe(404);
+    expect((await call("auditor", "POST", "/api/follow-ups/actions", { action: "called", items: [{ id: FU_ATIS, version: 3 }] })).status).toBe(403);
+    expect((await call("technician", "POST", "/api/follow-ups/actions", { action: "called", items: [{ id: "00000000-0000-4000-8000-0000000000ff", version: 1 }] })).status).toBe(404);
+    expect(asksTheDatabase()).toBe(false);
+  });
+
+  it("refuses a bulk close with no outcome code, the same line twice, and more than 200 lines", async () => {
+    expect((await call("technician", "POST", "/api/follow-ups/actions", { action: "closed_fixed", items: [{ id: FU_ATIS, version: 3 }] })).status).toBe(422);
+    expect((await call("technician", "POST", "/api/follow-ups/actions", { action: "called", items: [{ id: FU_ATIS, version: 3 }, { id: FU_ATIS, version: 3 }] })).status).toBe(400);
+    const many = Array.from({ length: 201 }, (_, k) => ({ id: `00000000-0000-4000-8000-${String(k).padStart(12, "0")}`, version: 1 }));
+    expect((await call("technician", "POST", "/api/follow-ups/actions", { action: "called", items: many })).status).toBe(400);
+    expect(asksTheDatabase()).toBe(false);
+  });
+});
+
+describe("GET /api/follow-ups/assignees — who a line can be given to", () => {
+  it("lists the desk screen's holders by name, and for Route also the Route screen's", async () => {
+    const desk = await call("technician", "GET", "/api/follow-ups/assignees?category=maintenance");
+    expect(desk.json.people).toEqual([{ id: USER, name: "Mira Desk" }, { id: OTHER, name: "Ozzie Shop" }]);
+    const route = await call("technician", "GET", "/api/follow-ups/assignees?category=route");
+    expect(route.json.people.map((p: { name: string }) => p.name)).toEqual(["Dana Loads", "Mira Desk", "Ozzie Shop"]);
+  });
+
+  it("answers only somebody who may act on that category", async () => {
+    expect((await call("auditor", "GET", "/api/follow-ups/assignees?category=maintenance")).status).toBe(403);
+    expect((await call("dispatcher", "GET", "/api/follow-ups/assignees?category=safety")).status).toBe(403);
+    expect((await call("technician", "GET", "/api/follow-ups/assignees")).status).toBe(400);
   });
 });
 

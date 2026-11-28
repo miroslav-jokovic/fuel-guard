@@ -7,6 +7,7 @@ import {
   WARNING_SOURCES,
   WARNING_SUBJECTS,
   type FollowUpCategory,
+  type FollowUpSeverity,
 } from "./followUpRules.js";
 import { truckFaultCodeSchema, truckLampStateSchema } from "./truckFaultCodes.js";
 
@@ -65,6 +66,7 @@ export const FOLLOW_UP_OUTCOME_CODES = {
   not_a_problem: ["false_alert", "data_error", "driver_disputes", "already_handled"],
 } as const satisfies Record<FollowUpOutcome, readonly string[]>;
 export type FollowUpOutcomeCode = (typeof FOLLOW_UP_OUTCOME_CODES)[FollowUpOutcome][number];
+export const FOLLOW_UP_OUTCOME_CODE_LIST = [...FOLLOW_UP_OUTCOME_CODES.fixed, ...FOLLOW_UP_OUTCOME_CODES.not_a_problem] as const;
 
 export const FOLLOW_UP_OUTCOME_CODE_LABELS: Record<FollowUpOutcomeCode, string> = {
   coached: "Coached on the call",
@@ -142,6 +144,25 @@ export const followUpLineSchema = z.object({
   looksFixed: z.boolean(),
   warnedAgain: z.boolean(),
   version: z.number().int().positive(),
+  // ── the workflow (WARNING-DESK-V2-PLAN D-WD22–D-WD26, migration 0665) ──
+  /** Who owns the line — the first person to act, or whoever it was given to (D-WD22). */
+  assignee: z.object({ id: recordId(), name: z.string() }).nullable(),
+  /** "Call back at", set by No answer (D-WD23); `callBackDue` once it has passed. */
+  dueAt: z.string().nullable(),
+  callBackDue: z.boolean(),
+  /** Two No answers since the last call that got through, inside a day — derived from the record (D-WD23). */
+  cantReach: z.boolean(),
+  /** Set aside until then, for this reason (D-WD25). `snoozed` is whether it is aside NOW (`isSnoozed`). */
+  snoozedUntil: z.string().nullable(),
+  snoozeReason: z.enum(FOLLOW_UP_SNOOZE_REASONS).nullable(),
+  snoozed: z.boolean(),
+  /** What was done, on a line closed since 0665 (D-WD24). */
+  outcomeCode: z.enum(FOLLOW_UP_OUTCOME_CODE_LIST).nullable(),
+  /**
+   * The person a call reaches, for the By driver view (D-WD26): `driver:<roster id>`, else
+   * `samsara:<Samsara driver id>`, else null when nobody is on the unit. Two lines with one key are one call.
+   */
+  personKey: z.string().nullable(),
 });
 export type FollowUpLine = z.infer<typeof followUpLineSchema>;
 
@@ -181,6 +202,12 @@ export const followUpActionRowSchema = z.object({
   note: z.string().nullable(),
   actorName: z.string(),
   at: z.string(),
+  /** What the act set (0665): who it was given to, when to call back, what was done, the snooze. */
+  assigneeName: z.string().nullable(),
+  dueAt: z.string().nullable(),
+  outcomeCode: z.enum(FOLLOW_UP_OUTCOME_CODE_LIST).nullable(),
+  snoozedUntil: z.string().nullable(),
+  snoozeReason: z.enum(FOLLOW_UP_SNOOZE_REASONS).nullable(),
 });
 export type FollowUpActionRow = z.infer<typeof followUpActionRowSchema>;
 
@@ -190,20 +217,117 @@ export const followUpDetailSchema = z.object({
   canAct: z.boolean(),
   warnings: z.array(followUpWarningSchema),
   actions: z.array(followUpActionRowSchema),
+  /**
+   * The same problem on the same unit or driver, closed in the last 90 days, newest first (D-WD29): "the
+   * 3rd tire line on this trailer since 09-01, last: part replaced" — what tells a person it is no one-off.
+   */
+  history: z.array(
+    z.object({
+      id: recordId(),
+      closedAt: z.string(),
+      outcome: z.enum(FOLLOW_UP_OUTCOMES),
+      outcomeCode: z.enum(FOLLOW_UP_OUTCOME_CODE_LIST).nullable(),
+      warningCount: z.number().int().nonnegative(),
+    }),
+  ),
 });
 export type FollowUpDetail = z.infer<typeof followUpDetailSchema>;
 
+/** What one act may carry besides its action (0665's `act_on_follow_ups` item, camel-cased). */
+const actFields = {
+  action: z.enum(FOLLOW_UP_ACTIONS),
+  note: z.string().max(2000).nullish(),
+  /** `assigned`: the person it is given to — "Take it" is the caller's own id (D-WD22). */
+  assigneeId: recordId().nullish(),
+  /** `no_answer`: when to call back (D-WD23). */
+  dueAt: z.iso.datetime({ offset: true }).nullish(),
+  /** A close: what was done, of the close's own family (D-WD24). */
+  outcomeCode: z.enum(FOLLOW_UP_OUTCOME_CODE_LIST).nullish(),
+  /** `snoozed`: until when, and why (D-WD25). */
+  snoozedUntil: z.iso.datetime({ offset: true }).nullish(),
+  snoozeReason: z.enum(FOLLOW_UP_SNOOZE_REASONS).nullish(),
+};
+
+type ActFields = { action: FollowUpAction; note?: string | null; assigneeId?: string | null; snoozedUntil?: string | null; snoozeReason?: FollowUpSnoozeReason | null; outcomeCode?: FollowUpOutcomeCode | null };
+
+/**
+ * The refusals the page can name beside a field before the database is asked — the same rules
+ * `act_on_follow_ups` enforces (WD015–WD017), so a person learns what is missing without a round trip.
+ */
+function actProblems(b: ActFields): { path: string; message: string }[] {
+  const out: { path: string; message: string }[] = [];
+  const note = (b.note ?? "").trim();
+  if (FOLLOW_UP_NOTE_REQUIRED.includes(b.action) && !note) out.push({ path: "note", message: "This needs a note." });
+  if (b.action === "assigned" && !b.assigneeId) out.push({ path: "assigneeId", message: "Choose who takes it." });
+  if (b.action === "snoozed") {
+    if (!b.snoozedUntil) out.push({ path: "snoozedUntil", message: "Choose until when." });
+    if (!b.snoozeReason) out.push({ path: "snoozeReason", message: "Choose why." });
+    else if (b.snoozeReason === "other" && !note) out.push({ path: "note", message: "Say why it is set aside." });
+  }
+  if (b.outcomeCode) {
+    const family = b.action === "closed_fixed" ? "fixed" : b.action === "closed_not_a_problem" ? "not_a_problem" : null;
+    if (!family || !(FOLLOW_UP_OUTCOME_CODES[family] as readonly string[]).includes(b.outcomeCode)) {
+      out.push({ path: "outcomeCode", message: "That is not what this close records." });
+    }
+  }
+  return out;
+}
+
+function refineAct(b: ActFields, ctx: z.RefinementCtx): void {
+  for (const p of actProblems(b)) ctx.addIssue({ code: "custom", message: p.message, path: [p.path] });
+}
+
 export const followUpActionRequestSchema = z
-  .object({
-    action: z.enum(FOLLOW_UP_ACTIONS),
-    note: z.string().max(2000).nullish(),
-    version: z.number().int().positive(),
-  })
-  .refine((b) => !FOLLOW_UP_NOTE_REQUIRED.includes(b.action) || (b.note ?? "").trim().length > 0, {
-    message: "This needs a note.",
-    path: ["note"],
-  });
+  .object({ ...actFields, version: z.number().int().positive() })
+  .superRefine(refineAct);
 export type FollowUpActionRequest = z.infer<typeof followUpActionRequestSchema>;
+
+/**
+ * One act on several lines at once (D-WD26 one call for a driver's lines, D-WD30 the bulk bar): the same
+ * action and values on every line, each at the version the person saw — all saved or none.
+ */
+export const followUpBulkActionRequestSchema = z
+  .object({
+    ...actFields,
+    items: z
+      .array(z.object({ id: recordId(), version: z.number().int().positive() }))
+      .min(1)
+      .max(FOLLOW_UP_BATCH_MAX)
+      .refine((items) => new Set(items.map((i) => i.id)).size === items.length, { message: "A follow-up is listed twice." }),
+  })
+  .superRefine(refineAct);
+export type FollowUpBulkActionRequest = z.infer<typeof followUpBulkActionRequestSchema>;
+
+/** The people a line can be given to: who holds its screen today (D-WD22) — the Permissions page's answer. */
+export const followUpAssigneesSchema = z.object({ people: z.array(z.object({ id: recordId(), name: z.string() })) });
+export type FollowUpAssignees = z.infer<typeof followUpAssigneesSchema>;
+
+// ── derived states of the workflow (D-WD23, D-WD25) — pure, computed when the line is drawn ────────
+/**
+ * Is the line set aside NOW? Until its date — unless an URGENT warning arrived after it was set aside,
+ * which ends the snooze without anybody writing it (so the collector never writes a person's columns).
+ */
+export function isSnoozed(
+  l: { snoozedUntil: string | null; snoozedAt: string | null; severity: FollowUpSeverity; lastAt: string; status: FollowUpStatus },
+  nowMs: number,
+): boolean {
+  if (l.status === "closed" || !l.snoozedUntil || Date.parse(l.snoozedUntil) <= nowMs) return false;
+  return !(l.severity === "urgent" && l.snoozedAt !== null && Date.parse(l.lastAt) > Date.parse(l.snoozedAt));
+}
+
+/**
+ * "Can't reach the driver": two No answers since the last call that got through (or the line began), the
+ * first inside the last day. Read from the record, never stored. `acts` is any order.
+ */
+export function cantReachDriver(acts: readonly { action: string; at: string }[], nowMs: number): boolean {
+  const sorted = [...acts].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  let misses: number[] = [];
+  for (const a of sorted) {
+    if (a.action === "called" || a.action === "sent_to_shop") misses = [];
+    else if (a.action === "no_answer") misses.push(Date.parse(a.at));
+  }
+  return misses.length >= 2 && nowMs - (misses[misses.length - 2] ?? 0) <= 24 * 3_600_000;
+}
 
 /**
  * A safety event's video (D-WD7): a fresh signed link, fetched on the click and never stored (≈ 8 h

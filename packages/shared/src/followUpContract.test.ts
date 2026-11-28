@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareFollowUps, followUpActionRequestSchema, followUpTimesLabel } from "./followUpContract.js";
+import { cantReachDriver, compareFollowUps, followUpActionRequestSchema, followUpBulkActionRequestSchema, followUpTimesLabel, isSnoozed } from "./followUpContract.js";
 
 /** The desk's order and words (WARNING-DESK-PLAN D-WD18, §4). */
 describe("compareFollowUps — the order the desk works in", () => {
@@ -45,5 +45,33 @@ describe("followUpActionRequestSchema", () => {
 
   it("refuses an action the database does not know", () => {
     expect(followUpActionRequestSchema.safeParse({ action: "reopened", version: 1 }).success).toBe(false);
+  });
+});
+
+describe("the workflow's derived states (WARNING-DESK-V2-PLAN D-WD23, D-WD25)", () => {
+  const NOW = Date.parse("2026-11-28T12:00:00Z");
+  const line = { snoozedUntil: "2026-11-30T00:00:00Z", snoozedAt: "2026-11-28T08:00:00Z", severity: "normal" as const, lastAt: "2026-11-28T10:00:00Z", status: "new" as const };
+
+  it("keeps a line aside until its date, and an urgent warning after it was set aside ends it", () => {
+    expect(isSnoozed(line, NOW)).toBe(true);
+    expect(isSnoozed({ ...line, snoozedUntil: "2026-11-28T11:00:00Z" }, NOW)).toBe(false);
+    expect(isSnoozed({ ...line, severity: "urgent" }, NOW)).toBe(false);
+    expect(isSnoozed({ ...line, severity: "urgent", lastAt: "2026-11-28T07:00:00Z" }, NOW)).toBe(true);
+    expect(isSnoozed({ ...line, status: "closed" }, NOW)).toBe(false);
+  });
+
+  it("says the driver can't be reached after two No answers since the last call that got through, inside a day", () => {
+    const at = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
+    expect(cantReachDriver([{ action: "no_answer", at: at(3) }, { action: "no_answer", at: at(1) }], NOW)).toBe(true);
+    expect(cantReachDriver([{ action: "no_answer", at: at(3) }], NOW)).toBe(false);
+    expect(cantReachDriver([{ action: "no_answer", at: at(3) }, { action: "called", at: at(2) }, { action: "no_answer", at: at(1) }], NOW)).toBe(false);
+    expect(cantReachDriver([{ action: "no_answer", at: at(30) }, { action: "no_answer", at: at(26) }], NOW)).toBe(false);
+  });
+
+  it("refuses a bulk act that lists a line twice, and a close coded from the other family", () => {
+    const id = "00000000-0000-4000-8000-000000000001";
+    expect(followUpBulkActionRequestSchema.safeParse({ action: "called", items: [{ id, version: 1 }, { id, version: 1 }] }).success).toBe(false);
+    expect(followUpActionRequestSchema.safeParse({ action: "closed_not_a_problem", version: 1, note: "x", outcomeCode: "part_replaced" }).success).toBe(false);
+    expect(followUpActionRequestSchema.safeParse({ action: "closed_not_a_problem", version: 1, note: "x", outcomeCode: "false_alert" }).success).toBe(true);
   });
 });

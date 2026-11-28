@@ -17,10 +17,12 @@ const detail: FollowUpDetail = {
     truck: { id: null, number: "1201" }, trailer: null, driver: { id: null, name: "MIKE JOHNSON", phone: null, source: "samsara" },
     warningCount: 0, firstAt: "2026-11-27T10:00:00Z", lastAt: "2026-11-28T10:00:00Z", contactedAt: null, closedAt: null,
     mine: false, looksFixed: false, warnedAgain: false, version: 7,
+    assignee: null, dueAt: null, callBackDue: false, cantReach: false, snoozedUntil: null, snoozeReason: null, snoozed: false, outcomeCode: null, personKey: null,
   },
   canAct: true,
   warnings: [],
   actions: [],
+  history: [],
 };
 vi.mock("./useFollowUps", () => ({
   useFollowUpDetailQuery: () => ({ data: computed(() => detail), isLoading: ref(false), isError: ref(false), error: ref(null), isFetching: ref(false), refetch: vi.fn() }),

@@ -26,9 +26,22 @@ import { fetchSafetyEventVideo, listSubjectWarnings, NoSamsaraTokenError, type S
 import { listOfficeMembers } from "../../org/index.js";
 import { readOffRouteViewCached } from "../../livemap/index.js";
 import { deskAccess } from "../access.js";
-import { CLOSED_LIMIT, countOpenByCategory, readFollowUpRow, readFollowUpRows, sortLines, subjectIdsOf, toLine, type FollowUpRow } from "../lines.js";
+import {
+  CLOSED_LIMIT,
+  countOpenByCategory,
+  readFollowUpRow,
+  readFollowUpRows,
+  readProblemHistory,
+  readRecentCalls,
+  sortLines,
+  subjectIdsOf,
+  toLine,
+  type FollowUpRow,
+} from "../lines.js";
+import { actOn, legacyClose } from "../acts.js";
 import { resolvedRules } from "../ruleViews.js";
 import { hasTruckCodes, readFollowUpTruckCodes } from "../truckCodes.js";
+import { followUpActsRouter, memberNames } from "./acts.js";
 import { followUpRulesRouter } from "./rules.js";
 
 /**
@@ -37,9 +50,11 @@ import { followUpRulesRouter } from "./rules.js";
  *  · `GET /` — the list. Maintenance › Follow-ups sees every category; Loads › Route follow-ups sees
  *    Route alone (D-WD13). Newest activity first — the latest warning on top (D-WD18).
  *  · `GET /:id` — one line, its warnings newest first and its action history, newest first.
- *  · `POST /:id/actions` — one action through `transition_follow_up` (0653), the only writer of status.
+ *  · `POST /:id/actions` — one act through `act_on_follow_ups` (0665), the only writer of status.
  *    Its `follow_up_actions` row IS the record of who told which driver what (D-WD9), so no second
  *    audit row is written beside it.
+ *  · `POST /actions` — one act on up to 200 lines, all or none (WARNING-DESK-V2-PLAN D-WD26, D-WD30).
+ *  · `GET /assignees?category=` — who a line can be given to: holders of its screen (D-WD22).
  *  · `GET /:id/video/:eventId` — a fresh signed link from Samsara, never stored (D-WD7).
  *  · `GET /:id/codes` — a maintenance follow-up's truck: Samsara's fault codes, never stored (D-ORM9).
  *  · `GET /:id/route/:warningId` — an Out of route warning on our own map, never stored (D-ORM1).
@@ -55,13 +70,6 @@ const listQuery = z.object({
   status: z.enum(["open", "closed"]).default("open"),
   mine: z.enum(["1", "true"]).optional(),
 });
-
-const RPC_ERRORS: Record<string, { status: number; code: string; message: string }> = {
-  WD012: { status: 404, code: "not_found", message: "That follow-up does not exist." },
-  WD013: { status: 409, code: "conflict", message: "Someone else changed this follow-up. It has been refreshed — check it and try again." },
-  WD014: { status: 422, code: "invalid_action", message: "That action is not possible on this follow-up." },
-  WD015: { status: 422, code: "note_required", message: "This needs a note." },
-};
 
 /** The rule keys of Samsara's Out of route alerts that carry their own distance (D-ORM4). */
 function routeAlertKinds(configs: readonly AlertConfigurationSummary[]): Map<string, number> {
@@ -104,6 +112,36 @@ async function warningsOf(req: Request, orgId: string, f: FollowUpRow): Promise<
     // Newest first, like the list and the history beside it (D-WD18): the warning that just came in is
     // the one the person opened the line to read.
     .sort((a, b) => Date.parse(b.happenedAt) - Date.parse(a.happenedAt));
+}
+
+interface ActionRecord {
+  id: string;
+  action: FollowUpActionRow["action"];
+  note: string | null;
+  actor_id: string;
+  created_at: string;
+  assignee_id: string | null;
+  due_at: string | null;
+  outcome_code: FollowUpActionRow["outcomeCode"];
+  snoozed_until: string | null;
+  snooze_reason: FollowUpActionRow["snoozeReason"];
+}
+
+const isoOrNull = (v: string | null) => (v ? new Date(Date.parse(v)).toISOString() : null);
+
+function toActionRow(a: ActionRecord, names: ReadonlyMap<string, string>): FollowUpActionRow {
+  return {
+    id: a.id,
+    action: a.action,
+    note: a.note,
+    actorName: names.get(a.actor_id) ?? "A former member",
+    at: new Date(Date.parse(a.created_at)).toISOString(),
+    assigneeName: a.assignee_id ? (names.get(a.assignee_id) ?? "A former member") : null,
+    dueAt: isoOrNull(a.due_at),
+    outcomeCode: a.outcome_code ?? null,
+    snoozedUntil: isoOrNull(a.snoozed_until),
+    snoozeReason: a.snooze_reason ?? null,
+  };
 }
 
 export function followUpsRouter(): Router {
@@ -152,14 +190,18 @@ export function followUpsRouter(): Router {
       const admin = adminOf(req);
       const nowMs = Date.now();
       const rows = await readFollowUpRows(admin, orgId, { categories: wanted, closed: q.data.status === "closed", mineOf: q.data.mine ? req.auth!.userId : null });
-      const [{ rules }, subjects, counts] = await Promise.all([
+      const closed = q.data.status === "closed";
+      const [{ rules }, subjects, counts, members, recentCalls] = await Promise.all([
         resolvedRules(admin, getAppLocals(req).env, orgId, nowMs),
         readSamsaraSubjects(admin, orgId, subjectIdsOf(rows)),
         countOpenByCategory(admin, orgId, access.categories),
+        listOfficeMembers(admin, orgId),
+        closed ? Promise.resolve(new Map<string, { action: string; at: string }[]>()) : readRecentCalls(admin, orgId, rows.map((r) => r.id), nowMs),
       ]);
       const byKey = new Map(rules.map((r) => [r.key, r]));
+      const ctx = { names: memberNames(members), recentCalls };
       const body: FollowUpList = {
-        lines: sortLines(rows.map((r) => toLine(r, byKey, subjects, req.auth!.userId, nowMs))),
+        lines: sortLines(rows.map((r) => toLine(r, byKey, subjects, req.auth!.userId, nowMs, ctx))),
         categories: access.categories,
         counts,
         closedLimit: CLOSED_LIMIT,
@@ -167,6 +209,9 @@ export function followUpsRouter(): Router {
       res.json(body);
     }),
   );
+
+  // The bulk door and the assignee list, before "/:id" so "/assignees" is never read as an id.
+  router.use(followUpActsRouter());
 
   router.get(
     "/:id",
@@ -176,31 +221,35 @@ export function followUpsRouter(): Router {
       const orgId = req.auth!.orgId!;
       const admin = adminOf(req);
       const nowMs = Date.now();
-      const [{ rules, configs }, subjects, warnings, actions, members] = await Promise.all([
+      const [{ rules, configs }, subjects, warnings, actions, members, history] = await Promise.all([
         resolvedRules(admin, getAppLocals(req).env, orgId, nowMs),
         readSamsaraSubjects(admin, orgId, subjectIdsOf([found.row])),
         warningsOf(req, orgId, found.row),
         admin
           .from("follow_up_actions")
-          .select("id, action, note, actor_id, created_at")
+          .select("id, action, note, actor_id, created_at, assignee_id, due_at, outcome_code, snoozed_until, snooze_reason")
           .eq("org_id", orgId)
           .eq("follow_up_id", found.row.id)
           .order("created_at", { ascending: false }),
         listOfficeMembers(admin, orgId),
+        readProblemHistory(admin, orgId, found.row, nowMs),
       ]);
       if (actions.error) throw new Error(`follow_up_actions: ${actions.error.message}`);
       const routeKinds = routeAlertKinds(configs);
-      const names = new Map(members.map((m) => [m.userId, m.fullName || m.email || "A colleague"]));
+      const names = memberNames(members);
+      const acts = (actions.data ?? []) as ActionRecord[];
+      const recentCalls = new Map([[found.row.id, acts.map((a) => ({ action: a.action, at: a.created_at }))]]);
       const body: FollowUpDetail = {
-        line: toLine(found.row, new Map(rules.map((r) => [r.key, r])), subjects, req.auth!.userId, nowMs),
+        line: toLine(found.row, new Map(rules.map((r) => [r.key, r])), subjects, req.auth!.userId, nowMs, { names, recentCalls }),
         canAct: found.actsOn.includes(found.row.category),
         warnings: warnings.map((w) => toWarning(w, routeKinds)),
-        actions: ((actions.data ?? []) as { id: string; action: FollowUpActionRow["action"]; note: string | null; actor_id: string; created_at: string }[]).map((a) => ({
-          id: a.id,
-          action: a.action,
-          note: a.note,
-          actorName: names.get(a.actor_id) ?? "A former member",
-          at: new Date(Date.parse(a.created_at)).toISOString(),
+        actions: acts.map((a) => toActionRow(a, names)),
+        history: history.map((h) => ({
+          id: h.id,
+          closedAt: new Date(Date.parse(h.closed_at ?? h.last_at)).toISOString(),
+          outcome: h.outcome ?? "fixed",
+          outcomeCode: h.outcome_code,
+          warningCount: h.warning_count,
         })),
       };
       res.json(body);
@@ -218,23 +267,16 @@ export function followUpsRouter(): Router {
         return;
       }
       const body = res.locals.body as FollowUpActionRequest;
-      const { data, error } = await adminOf(req).rpc("transition_follow_up", {
-        p_org_id: req.auth!.orgId!,
-        p_follow_up_id: found.row.id,
-        p_actor_id: req.auth!.userId,
-        p_action: body.action,
-        p_note: body.note?.trim() || null,
-        p_expected_version: body.version,
-      });
-      if (error) {
-        const mapped = RPC_ERRORS[(error as { code?: string }).code ?? ""];
-        if (mapped) {
-          res.status(mapped.status).json(apiError(mapped.code, mapped.message));
-          return;
-        }
-        throw new Error(`transition_follow_up: ${error.message}`);
+      const orgId = req.auth!.orgId!;
+      const result =
+        (body.action === "closed_fixed" || body.action === "closed_not_a_problem") && !body.outcomeCode
+          ? await legacyClose(adminOf(req), orgId, req.auth!.userId, found.row, { action: body.action, note: body.note, version: body.version })
+          : await actOn(adminOf(req), orgId, req.auth!.userId, [{ ...found.row, version: body.version }], body);
+      if (!result.ok) {
+        res.status(result.status).json(apiError(result.code, result.message));
+        return;
       }
-      res.json(data);
+      res.json(result.data);
     }),
   );
 
