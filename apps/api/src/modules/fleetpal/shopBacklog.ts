@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ShopDefectDto, ShopSummary, ShopWorkOrderDto } from "@silvicom/shared";
+import { CLEANUP_NOT_CLOSED_DAYS, type FleetpalCleanupDto, type ShopDefectDto, type ShopSummary, type ShopWorkOrderDto } from "@silvicom/shared";
 
 /**
  * What FleetPal says is waiting on the shop: open work orders and unresolved defects
@@ -178,4 +178,64 @@ export async function readShopBacklog(admin: SupabaseClient, orgId: string): Pro
     oldestOpenWorkOrderAt: orders[0]?.openedAt ?? null,
     unresolvedDefects: defects.length,
   };
+}
+
+/** FleetPal's status for a repair finished in the shop but not yet closed in FleetPal. */
+const COMPLETED_WORK_ORDER_STATUS = "COMPLETED";
+
+interface CleanupRow {
+  id: string;
+  reference_number: string | null;
+  unit_fleetpal_id: string | null;
+  description: string | null;
+  status: string;
+  completed: string | null;
+  vendor_created_at: string | null;
+}
+
+/**
+ * The FleetPal cleanup list (`FleetpalCleanupDto` says what each problem is and why odometers are
+ * not one). Read from the two statuses still in the shop — OPEN and COMPLETED, 173 orders on
+ * 2026-11-28 — never from history, so it stays the size of what is unfinished.
+ *
+ * `now` is a parameter so the seven-day cut is testable; the route passes the request's clock.
+ */
+export async function readFleetpalCleanup(
+  admin: SupabaseClient,
+  orgId: string,
+  now: Date = new Date(),
+): Promise<FleetpalCleanupDto[] | { error: DbError }> {
+  const rows = await readAll<CleanupRow>(() =>
+    admin
+      .from("fleetpal_work_orders")
+      .select("id, reference_number, unit_fleetpal_id, description, status, completed, vendor_created_at")
+      .eq("org_id", orgId)
+      .in("status", [OPEN_WORK_ORDER_STATUS, COMPLETED_WORK_ORDER_STATUS])
+      .order("vendor_created_at", { ascending: true, nullsFirst: false })
+      .order("id", { ascending: true }),
+  );
+  if ("error" in rows) return rows;
+  const units = await stagedUnits(admin, orgId, rows.map((r) => r.unit_fleetpal_id));
+  if ("error" in units) return units;
+
+  const cut = now.getTime() - CLEANUP_NOT_CLOSED_DAYS * 24 * 60 * 60 * 1000;
+  const out: FleetpalCleanupDto[] = [];
+  for (const r of rows) {
+    const u = unitOf(units, r.unit_fleetpal_id);
+    const base = {
+      workOrderId: r.id,
+      referenceNumber: r.reference_number,
+      unitNumber: u.number,
+      vehicleId: u.vehicleId,
+      trailerId: u.trailerId,
+      description: r.description,
+      status: r.status,
+    };
+    // A COMPLETED order with no `completed` instant cannot be aged, so it is not claimed to be late.
+    if (r.status === COMPLETED_WORK_ORDER_STATUS && r.completed && new Date(r.completed).getTime() < cut) {
+      out.push({ ...base, problem: "not_closed", since: r.completed });
+    }
+    if (!r.description?.trim()) out.push({ ...base, problem: "no_description", since: r.vendor_created_at });
+  }
+  return out;
 }

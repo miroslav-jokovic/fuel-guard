@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bucketsOf, lastPrintableRun, monthsOfSpan, rollUp, sumMoney, weekStart, type RollupRepair, type RollupUnit } from "./fleetpalRollup.js";
+import { bucketsOf, costPerMileOf, isWholeMonths, lastPrintableRun, monthsOfSpan, rollUp, sumMoney, weekStart, type RollupRepair, type RollupUnit } from "./fleetpalRollup.js";
 import type { CoverageMonth } from "./fleetpal/coverage.js";
 
 const units: RollupUnit[] = [
@@ -121,5 +121,30 @@ describe("the Repair cost tab's window and total", () => {
     const unpriced = { operational: null, external: null, repairs: 1, unpriced: 1 };
     expect(sumMoney([priced, unpriced, priced])).toEqual({ operational: 20, external: 14, repairs: 5, unpriced: 1 });
     expect(sumMoney([unpriced])).toEqual({ operational: null, external: null, repairs: 1, unpriced: 1 });
+  });
+});
+
+describe("cost per mile (the Shop summary's costliest trucks)", () => {
+  it("only a window of whole calendar months fits monthly miles", () => {
+    expect(isWholeMonths("2026-09-01", "2026-11-01")).toBe(true);
+    expect(isWholeMonths("2026-09-05", "2026-11-01")).toBe(false);
+    expect(isWholeMonths("2026-09-01", "2026-10-31")).toBe(false);
+    expect(isWholeMonths("2026-10-01", "2026-10-01")).toBe(false);
+  });
+
+  it("is null, never zero or infinite, when the cost or the miles are missing", () => {
+    expect(costPerMileOf(500, 2000)).toBe(0.25);
+    expect(costPerMileOf(null, 2000)).toBeNull();
+    expect(costPerMileOf(500, null)).toBeNull();
+    expect(costPerMileOf(500, 0)).toBeNull();
+  });
+
+  it("rollUp leaves both null — mileage is the API's to fill, for the page it returns", () => {
+    const { units } = rollUp(
+      [{ unitFleetpalId: "U1", day: "2026-07-10", total: 100, labor: 0 }],
+      [{ fleetpalId: "U1", number: "777", vehicleId: "v1", trailerId: null }],
+      { from: "2026-07-01", to: "2026-08-01", bucket: "month", kind: "all" },
+    );
+    expect(units[0]).toMatchObject({ miles: null, costPerMile: null });
   });
 });

@@ -114,6 +114,7 @@ const EXPECTED: Record<string, string> = {
   statements: "statement",
   tags: "tag",
   "trucks and trailers": "truck or trailer",
+  "records to finish": "record to finish",
   applicants: "applicant",
   cards: "card",
   changes: "change",

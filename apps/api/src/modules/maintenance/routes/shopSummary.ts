@@ -4,7 +4,7 @@ import { requireAuth, requireOrg, requireSection } from "../../../middleware/aut
 import { apiError, asyncHandler, dbErrorResponse } from "../../../lib/http.js";
 import { getSupabaseAdmin } from "../../../lib/supabaseAdmin.js";
 import { getAppLocals } from "../../../lib/appLocals.js";
-import { readOpenWorkOrders, readShopBacklog, readUnresolvedDefects, readWorkOrderDetail } from "../../fleetpal/index.js";
+import { readFleetpalCleanup, readOpenWorkOrders, readShopBacklog, readUnresolvedDefects, readWorkOrderDetail } from "../../fleetpal/index.js";
 import { listLowStock } from "../inventory/stock.js";
 import { isServiceError } from "../inventory/types.js";
 import { statusForServiceError } from "../inventory/httpStatus.js";
@@ -60,7 +60,11 @@ export function shopSummaryRouter(): Router {
   );
 
   /** Whole lists, unpaginated: a list of what the shop owes that stopped early would be believed. */
-  const list = (path: string, read: typeof readOpenWorkOrders | typeof readUnresolvedDefects | typeof readAnnualDisagreements | typeof readAnnualDue, what: string) =>
+  const list = (
+    path: string,
+    read: typeof readOpenWorkOrders | typeof readUnresolvedDefects | typeof readAnnualDisagreements | typeof readAnnualDue | typeof readFleetpalCleanup,
+    what: string,
+  ) =>
     router.get(
       path,
       requireOrg,
@@ -101,6 +105,8 @@ export function shopSummaryRouter(): Router {
   list("/annual-disagreements", readAnnualDisagreements, "annual inspection dates");
   // The worklist's fourth group (D-MX2): due within 30 days or overdue, by our record.
   list("/annual-due", readAnnualDue, "annual inspections due");
+  // Work orders whose FleetPal record is unfinished — the Shop's FleetPal cleanup tab.
+  list("/fleetpal-cleanup", readFleetpalCleanup, "FleetPal records to finish");
 
   return router;
 }

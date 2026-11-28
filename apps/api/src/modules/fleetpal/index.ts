@@ -68,6 +68,7 @@ export {
   readShopBacklog,
   readOpenWorkOrders,
   readUnresolvedDefects,
+  readFleetpalCleanup,
   OPEN_WORK_ORDER_STATUS,
   type ShopBacklog,
 } from "./shopBacklog.js";
