@@ -8,12 +8,16 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  cantReachDriver,
   compareFollowUps,
+  isSnoozed,
   looksFixed,
   warnedAfterContact,
   type FollowUpCategory,
   type FollowUpLine,
   type FollowUpOutcome,
+  type FollowUpOutcomeCode,
+  type FollowUpSnoozeReason,
   type FollowUpRule,
   type FollowUpSeverity,
   type FollowUpStatus,
@@ -41,11 +45,18 @@ export interface FollowUpRow {
   closed_at: string | null;
   assignee_id: string | null;
   version: number;
+  // 0665 (WARNING-DESK-V2-PLAN B1)
+  due_at: string | null;
+  snoozed_until: string | null;
+  snoozed_at: string | null;
+  snooze_reason: FollowUpSnoozeReason | null;
+  outcome_code: FollowUpOutcomeCode | null;
 }
 
 export const FOLLOW_UP_COLUMNS =
   "id, rule_key, category, severity, subject_kind, subject_samsara_id, subject_name, driver_samsara_id, driver_name, status, outcome, " +
-  "warning_count, active_count, first_at, last_at, contacted_at, closed_at, assignee_id, version";
+  "warning_count, active_count, first_at, last_at, contacted_at, closed_at, assignee_id, version, " +
+  "due_at, snoozed_until, snoozed_at, snooze_reason, outcome_code";
 
 /** The Closed filter's length: a desk looks back over the last few weeks, not the year. */
 export const CLOSED_LIMIT = 200;
@@ -154,11 +165,30 @@ function whoToCall(r: FollowUpRow, s: SamsaraSubjects): Pick<FollowUpLine, "truc
   };
 }
 
-export function toLine(r: FollowUpRow, rules: ReadonlyMap<string, FollowUpRule>, s: SamsaraSubjects, callerId: string, nowMs: number): FollowUpLine {
+/**
+ * What a line needs from outside its own row to draw the workflow (D-WD22, D-WD23): who the office members
+ * are (the assignee's name), and the recent call record of each line ("can't reach the driver").
+ */
+export interface LineContext {
+  names: ReadonlyMap<string, string>;
+  recentCalls: ReadonlyMap<string, readonly { action: string; at: string }[]>;
+}
+
+const iso = (v: string | null) => (v ? new Date(Date.parse(v)).toISOString() : null);
+
+export function toLine(
+  r: FollowUpRow,
+  rules: ReadonlyMap<string, FollowUpRule>,
+  s: SamsaraSubjects,
+  callerId: string,
+  nowMs: number,
+  ctx: LineContext,
+): FollowUpLine {
   const rule = rules.get(r.rule_key);
   const firstAt = new Date(Date.parse(r.first_at)).toISOString();
   const lastAt = new Date(Date.parse(r.last_at)).toISOString();
   const open = r.status !== "closed";
+  const who = whoToCall(r, s);
   return {
     id: r.id,
     ruleKey: r.rule_key,
@@ -171,7 +201,7 @@ export function toLine(r: FollowUpRow, rules: ReadonlyMap<string, FollowUpRule>,
     outcome: r.outcome,
     subjectKind: r.subject_kind,
     subjectName: r.subject_name,
-    ...whoToCall(r, s),
+    ...who,
     warningCount: r.warning_count,
     firstAt,
     lastAt,
@@ -181,7 +211,70 @@ export function toLine(r: FollowUpRow, rules: ReadonlyMap<string, FollowUpRule>,
     looksFixed: open && looksFixed(r.active_count, lastAt, nowMs),
     warnedAgain: open && warnedAfterContact(lastAt, r.contacted_at),
     version: r.version,
+    ...workflowOf(r, who, lastAt, open, nowMs, ctx),
   };
+}
+
+/** The workflow half of a line (0665): owner, call back, snooze, outcome, and the person a call reaches. */
+function workflowOf(
+  r: FollowUpRow,
+  who: Pick<FollowUpLine, "driver">,
+  lastAt: string,
+  open: boolean,
+  nowMs: number,
+  ctx: LineContext,
+): Pick<FollowUpLine, "assignee" | "dueAt" | "callBackDue" | "cantReach" | "snoozedUntil" | "snoozeReason" | "snoozed" | "outcomeCode" | "personKey"> {
+  const dueAt = open ? iso(r.due_at) : null;
+  return {
+    assignee: r.assignee_id ? { id: r.assignee_id, name: ctx.names.get(r.assignee_id) ?? "A former member" } : null,
+    dueAt,
+    callBackDue: dueAt !== null && Date.parse(dueAt) <= nowMs,
+    cantReach: open && cantReachDriver(ctx.recentCalls.get(r.id) ?? [], nowMs),
+    snoozedUntil: open ? iso(r.snoozed_until) : null,
+    snoozeReason: open ? (r.snooze_reason ?? null) : null,
+    snoozed: isSnoozed({ snoozedUntil: r.snoozed_until, snoozedAt: r.snoozed_at, severity: r.severity, lastAt, status: r.status }, nowMs),
+    outcomeCode: r.outcome_code ?? null,
+    // The By driver view's key (D-WD26): the roster driver when known, else Samsara's id for them.
+    personKey: who.driver?.id ? `driver:${who.driver.id}` : r.driver_samsara_id && who.driver ? `samsara:${r.driver_samsara_id}` : r.subject_kind === "driver" ? `samsara:${r.subject_samsara_id}` : null,
+  };
+}
+
+/** The No answer / Called record of each open line in the last two days — enough for "can't reach". */
+export async function readRecentCalls(admin: SupabaseClient, orgId: string, ids: readonly string[], nowMs: number): Promise<Map<string, { action: string; at: string }[]>> {
+  const out = new Map<string, { action: string; at: string }[]>();
+  if (ids.length === 0) return out;
+  const { data, error } = await admin
+    .from("follow_up_actions")
+    .select("follow_up_id, action, created_at")
+    .eq("org_id", orgId)
+    .in("follow_up_id", [...ids])
+    .in("action", ["no_answer", "called", "sent_to_shop"])
+    .gte("created_at", new Date(nowMs - 2 * 86_400_000).toISOString());
+  if (error) throw new Error(`follow_up_actions recent: ${error.message}`);
+  for (const a of (data ?? []) as { follow_up_id: string; action: string; created_at: string }[]) {
+    const list = out.get(a.follow_up_id) ?? [];
+    list.push({ action: a.action, at: a.created_at });
+    out.set(a.follow_up_id, list);
+  }
+  return out;
+}
+
+/** The same problem's closed lines in the last 90 days, newest first (D-WD29), excluding `exceptId`. */
+export async function readProblemHistory(admin: SupabaseClient, orgId: string, r: FollowUpRow, nowMs: number): Promise<FollowUpRow[]> {
+  const { data, error } = await admin
+    .from("follow_ups")
+    .select(FOLLOW_UP_COLUMNS)
+    .eq("org_id", orgId)
+    .eq("rule_key", r.rule_key)
+    .eq("subject_kind", r.subject_kind)
+    .eq("subject_samsara_id", r.subject_samsara_id)
+    .eq("status", "closed")
+    .neq("id", r.id)
+    .gte("closed_at", new Date(nowMs - 90 * 86_400_000).toISOString())
+    .order("closed_at", { ascending: false })
+    .limit(20);
+  if (error) throw new Error(`follow_ups history: ${error.message}`);
+  return (data ?? []) as unknown as FollowUpRow[];
 }
 
 export function sortLines(lines: FollowUpLine[]): FollowUpLine[] {
