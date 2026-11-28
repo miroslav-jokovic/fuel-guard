@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { ALERT_TEXT_QUIET_DEFAULT, SMS_STOP_KEYWORDS, alertTextClock, alertTextHelpReply, smsHelpReply } from "@silvicom/shared";
+import { ALERT_TEXT_QUIET_DEFAULT, DRIVER_TEXT_CONSENT, SMS_STOP_KEYWORDS, alertTextClock, alertTextHelpReply, driverTextHelpReply, smsHelpReply } from "@silvicom/shared";
 import LegalDocument from "@/features/legal/LegalDocument.vue";
 import LegalSection from "@/features/legal/LegalSection.vue";
 import { COMPANY_ADDRESS, COMPANY_NAME, PRODUCT_NAME, supportEmail } from "@/features/legal/legalMeta";
-import { SMS_PRIVACY_PATH, SMS_STAFF_ALERTS_ANCHOR } from "@/lib/legalPaths";
+import { SMS_DRIVER_TEXTS_ANCHOR, SMS_PRIVACY_PATH, SMS_STAFF_ALERTS_ANCHOR } from "@/lib/legalPaths";
 
 /**
  * The text-message programme's terms (SMS-OPT-IN-PLAN SMS3, D-SMS4). Public, unauthenticated,
@@ -34,6 +34,11 @@ import { SMS_PRIVACY_PATH, SMS_STAFF_ALERTS_ANCHOR } from "@/lib/legalPaths";
  * messages are about is the union of the two boxes' own words, so neither box promises a message the terms
  * do not name. STOP reaches every live consent on the number, a lead's included (`honourStop`, by number).
  *
+ * ── DRIVER TEXTS, A THIRD PROGRAMME ON A THIRD NUMBER (2026-11-28, D-TR19) ────────────────────
+ * Safety-training links to a carrier's own drivers and to people its office names, from the driver-operations
+ * number. The way in is the office's recorded word that the person agreed (`DRIVER_TEXT_CONSENT`, printed here
+ * as the office sees it), and the HELP answer is `driverTextHelpReply`, read like the other two.
+ *
  * ⚠ It does NOT promise a confirmation text after STOP. `handleInboundSms` sends none, and whether
  * the toll-free network sends its own is unmeasured (SMS-OPT-IN-PLAN §7, 2026-09-25).
  */
@@ -50,6 +55,7 @@ const helpReply = computed(() => smsHelpReply(typeof window === "undefined" ? ""
  * quiet hours are read from `alertTexts.ts`, for the reason the applicant ones are.
  */
 const alertHelpReply = computed(() => alertTextHelpReply(typeof window === "undefined" ? "" : window.location.host));
+const driverHelpReply = computed(() => driverTextHelpReply(typeof window === "undefined" ? "" : window.location.host));
 const alertQuiet = `${alertTextClock(ALERT_TEXT_QUIET_DEFAULT.startMin)} to ${alertTextClock(ALERT_TEXT_QUIET_DEFAULT.endMin)}`;
 </script>
 
@@ -188,11 +194,44 @@ const alertQuiet = `${alertTextClock(ALERT_TEXT_QUIET_DEFAULT.startMin)} to ${al
       </p>
     </LegalSection>
 
+    <LegalSection :id="SMS_DRIVER_TEXTS_ANCHOR" title="Texts to drivers: safety training and work notices">
+      <p>
+        <span class="text-ink">Silvicom 360 texts for drivers</span> are a separate programme, sent from a
+        separate number, to the drivers of a trucking company that uses {{ PRODUCT_NAME }} and to people
+        that company asks to take its training. They carry a private link to the person's own safety
+        training videos, and notices about their work for that company. They are not marketing, and carry
+        no third-party content.
+      </p>
+      <p>
+        You receive them only after you tell the company's office, by phone or in person, that you agree
+        to get them at your number. Before the first text, the office member confirms this, in these
+        words, and we keep who confirmed it and when: "{{ DRIVER_TEXT_CONSENT.text }}" Agreeing is optional
+        and is not a condition of your work: the office can send the same link by email or give it to you
+        another way.
+      </p>
+      <p>
+        Message frequency varies: usually a few texts a month, when training is sent to you. We text
+        between 9 am and 8 pm on the company's clock. Message and data rates may apply. Mobile carriers are
+        not liable for delayed or undelivered messages.
+      </p>
+      <p>
+        Reply <span class="font-semibold text-ink">STOP</span> to any of these texts to end them; the
+        office cannot turn them back on for you. Reply <span class="font-semibold text-ink">START</span> to
+        that number to turn them back on. Reply <span class="font-semibold text-ink">HELP</span> for help;
+        the answer is:
+      </p>
+      <p class="rounded-surface bg-surface-muted p-3">{{ driverHelpReply }}</p>
+      <p>
+        We do not sell your mobile number or share it, or your consent to these texts, with third parties
+        or affiliates for their marketing or promotional purposes.
+      </p>
+    </LegalSection>
+
     <LegalSection id="who-we-are" title="Who we are">
       <p>
         {{ COMPANY_NAME }}, {{ COMPANY_ADDRESS }}. {{ PRODUCT_NAME }} is our driver
         compliance software. These terms cover its driver application text messages and, in their own
-        section above, its work alert texts to office staff.
+        sections above, its work alert texts to office staff and its texts to drivers.
       </p>
     </LegalSection>
   </LegalDocument>

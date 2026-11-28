@@ -207,7 +207,7 @@ export function trainingRouter(deps: { texter: TrainingTexter }): Router {
   // which holds who it went to; the number itself is not copied into the append-only audit log.
   router.post("/assignments/phone", manage, validateBody(trainingSendToPhoneSchema), asyncHandler(async (req, res) => {
     const body = res.locals.body as TrainingSendToPhone;
-    const out = await assignToPhone(adminOf(req), envOf(req), org(req), user(req), body);
+    const out = await assignToPhone(adminOf(req), envOf(req), deps.texter, org(req), user(req), body);
     if (isRefusal(out)) return void send(res, out);
     await audit(req, "sent", "training_assignments", out.assignmentId, { recipient: "phone", courseId: body.courseId, lessons: body.lessonIds, via: out.via });
     res.status(201).json({ ok: true, sent: out });

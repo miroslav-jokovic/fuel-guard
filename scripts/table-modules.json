@@ -2444,6 +2444,17 @@
         "why": "HOME-TIME-PLAN D-HT18 (0598): the hours alert texts are held, one row per org at most; bounded by the number of orgs, not by time."
       }
     },
+    "driver_text_numbers": {
+      "module": "messaging",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "fleet",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": null,
+        "why": "SAFETY-VIDEOS D-TR19 (0666): one row per number that agreed to driver-operations texts, per carrier; bounded by the people a carrier texts. The row is the consent and STOP record (RETENTION_FORBIDDEN), so no window."
+      }
+    },
     "notification_contacts": {
       "module": "messaging",
       "layer": "core",

@@ -12,6 +12,8 @@ export const SMS_TERMS_PATH = "/sms-terms";
 /** The office work-alert programme's own section of that page — what "My alerts" links to. */
 export const SMS_STAFF_ALERTS_ANCHOR = "staff-alerts";
 export const SMS_STAFF_ALERTS_TERMS_PATH = `${SMS_TERMS_PATH}#${SMS_STAFF_ALERTS_ANCHOR}`;
+/** The driver-operations number's section (D-TR19): what a toll-free verification for that number names as its terms. */
+export const SMS_DRIVER_TEXTS_ANCHOR = "driver-texts";
 export const SMS_PRIVACY_ANCHOR = "text-messages";
 export const SMS_PRIVACY_PATH = `/privacy#${SMS_PRIVACY_ANCHOR}`;
 

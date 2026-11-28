@@ -49,7 +49,7 @@ vi.mock("@/features/training/useTraining", async (orig) => {
     ...actual,
     useTrainingCatalogue: () => q(state.courses),
     useTrainingAssignments: () => q(state.assignments),
-    useTrainingReach: () => q({ d1: { sms: false, smsReason: "Texting hired drivers is not set up yet.", email: null }, d2: { sms: false, smsReason: null, email: "ana@example.test" } }),
+    useTrainingReach: () => q({ d1: { sms: false, smsReason: "Not agreed to texts yet.", smsIfAgreed: true, email: null }, d2: { sms: false, smsReason: null, smsIfAgreed: false, email: "ana@example.test" } }),
     useTrainingQuestions: () => q([]),
     useTrainingPreview: () => q(null),
     useCreateCourse: () => m(),
@@ -139,7 +139,7 @@ describe("TrainingPage › Send to drivers", () => {
     state.sendReturns = out;
     const { w } = await mountPage("/training?view=send");
     expect(w.text()).not.toContain("Old Driver");
-    expect(w.find('[data-test="send-texting-note"]').text()).toContain("Texting company drivers is not switched on yet");
+    expect(w.find('[data-test="send-texting-note"]').text()).toContain("We text a driver only after they agree");
 
     for (const box of w.findAll('tbody input[type="checkbox"]')) await box.setValue(true);
     await flushPromises();
@@ -150,9 +150,28 @@ describe("TrainingPage › Send to drivers", () => {
 
     await w.find('[data-test="send-go"]').trigger("click");
     await flushPromises();
-    expect(state.sentBodies[0]).toMatchObject({ driverIds: ["d1", "d2"], courseId: "c1", lessonIds: null });
+    expect(state.sentBodies[0]).toMatchObject({ driverIds: ["d1", "d2"], courseId: "c1", lessonIds: null, textsAgreed: false });
     expect(w.find('[data-test="send-copy-d1"]').exists()).toBe(true);
     expect(w.find('[data-test="send-copy-d2"]').exists()).toBe(false);
+    w.unmount();
+  });
+
+  it("asks the office to confirm a picked driver agreed to texts, and sends that word only when ticked (D-TR19)", async () => {
+    state.sendReturns = [];
+    state.sentBodies.length = 0;
+    const { w } = await mountPage("/training?view=send");
+    expect(w.find('[data-test="send-agreed"]').exists()).toBe(false);
+    await w.findAll('tbody input[type="checkbox"]')[0]!.setValue(true);
+    await flushPromises();
+    const box = w.find('[data-test="send-agreed"]');
+    expect(box.text()).toContain("They agreed to get texts from us at this number");
+    expect(w.findAll("tbody tr")[0]!.text()).toContain("You send the link");
+    await box.find('input[type="checkbox"]').setValue(true);
+    await flushPromises();
+    expect(w.findAll("tbody tr")[0]!.text()).toContain("Text");
+    await w.find('[data-test="send-go"]').trigger("click");
+    await flushPromises();
+    expect(state.sentBodies[0]).toMatchObject({ driverIds: ["d1"], textsAgreed: true });
     w.unmount();
   });
 
@@ -170,7 +189,7 @@ describe("TrainingPage › Send to drivers", () => {
     expect(go().disabled).toBe(false);
     await w.find('[data-test="send-go"]').trigger("click");
     await flushPromises();
-    expect(state.phoneBodies[0]).toMatchObject({ name: "Jordan Reyes", phone: "312 555 0188", courseId: "c1", lessonIds: null });
+    expect(state.phoneBodies[0]).toMatchObject({ name: "Jordan Reyes", phone: "312 555 0188", courseId: "c1", lessonIds: null, textsAgreed: false });
     expect(state.sentBodies).toEqual([]);
     expect(w.find('[data-test="send-copy-ap"]').exists()).toBe(true);
     expect(w.find('[data-test="send-results"]').text()).toContain("Jordan Reyes");

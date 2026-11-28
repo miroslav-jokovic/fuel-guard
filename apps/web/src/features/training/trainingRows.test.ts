@@ -51,9 +51,13 @@ describe("chapters", () => {
 
 describe("how a driver gets the link (D-TR11)", () => {
   it("is a text only when the API says so, then email, then the office sends it", () => {
-    expect(reachLabel({ sms: true, smsReason: null, email: "a@b.c" }).via).toBe("sms");
-    expect(reachLabel({ sms: false, smsReason: "Texting hired drivers is not set up yet.", email: "a@b.c" })).toEqual({ via: "email", label: "Email", detail: "Texting hired drivers is not set up yet." });
-    expect(reachLabel({ sms: false, smsReason: null, email: null }).via).toBe("copy");
+    expect(reachLabel({ sms: true, smsReason: null, smsIfAgreed: false, email: "a@b.c" }).via).toBe("sms");
+    expect(reachLabel({ sms: false, smsReason: "Texting drivers is not set up yet.", smsIfAgreed: false, email: "a@b.c" })).toEqual({ via: "email", label: "Email", detail: "Texting drivers is not set up yet." });
+    expect(reachLabel({ sms: false, smsReason: null, smsIfAgreed: false, email: null }).via).toBe("copy");
+    // D-TR19: a driver who would be texted once they agree reads "Text" only when the office ticks it.
+    const waiting = { sms: false, smsReason: "Not agreed to texts yet.", smsIfAgreed: true, email: null };
+    expect(reachLabel(waiting).via).toBe("copy");
+    expect(reachLabel(waiting, true).via).toBe("sms");
     expect(reachLabel(undefined).via).toBeNull();
   });
 });

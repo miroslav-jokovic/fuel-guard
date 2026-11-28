@@ -46,13 +46,32 @@ vi.mock("../../../queue/pgDriver.js", () => ({ pgQueueDriver: () => ({ enqueue: 
 vi.mock("../../../queue/inprocessDrain.js", () => ({ drainKindNow: queue.drainKindNow }));
 
 const texted: string[] = [];
+/** The driver-operations line, in memory (D-TR19): numbers that agreed, numbers that said STOP, texts sent. */
+const line = { on: false, agreed: new Set<string>(), stopped: new Set<string>(), texts: [] as { to: string; body: string }[], agreedBy: [] as string[] };
+const stateOf = (phone: string) => (line.stopped.has(phone) ? "stopped" : line.agreed.has(phone) ? "agreed" : "none") as "agreed" | "stopped" | "none";
 const texter = {
-  canText: vi.fn(async (_a: unknown, _e: unknown, _o: string, _d: string, status: string) => ({ ok: status === "applicant", reason: status === "applicant" ? null : "Texting hired drivers is not set up yet." })),
-  send: vi.fn(async (_a: unknown, _e: unknown, _o: string, driverId: string) => {
-    texted.push(driverId);
-    return { ok: true, detail: null };
-  }),
+  applicants: {
+    canText: vi.fn(async (_a: unknown, _e: unknown, _o: string, _d: string, status: string) => ({ ok: status === "applicant", reason: status === "applicant" ? null : "Not an applicant." })),
+    send: vi.fn(async (_a: unknown, _e: unknown, _o: string, driverId: string) => {
+      texted.push(driverId);
+      return { ok: true, detail: null };
+    }),
+  },
+  drivers: {
+    available: () => line.on,
+    state: async (_a: unknown, _o: string, phone: string) => stateOf(phone),
+    agree: async (_a: unknown, _o: string, phone: string, actorId: string) => {
+      if (!line.stopped.has(phone)) line.agreed.add(phone);
+      line.agreedBy.push(actorId);
+      return stateOf(phone);
+    },
+    send: async (_a: unknown, _e: unknown, _o: string, phone: string, body: string) => {
+      line.texts.push({ to: phone, body });
+      return { ok: true, detail: null };
+    },
+  },
 };
+const resetLine = (on: boolean) => Object.assign(line, { on, agreed: new Set(), stopped: new Set(), texts: [], agreedBy: [] });
 
 const { trainingRouter } = await import("./office.js");
 
@@ -91,6 +110,7 @@ function seed() {
 describe("sending training to a phone number (0663)", () => {
   it("makes the link for a named person outside the roster, keeps the number in +1 form, texts nothing and hands the office the link", async () => {
     seed();
+    resetLine(false);
     texted.length = 0;
     mail.sendEmail.mockClear();
     audit.writeAudit.mockClear();
@@ -107,6 +127,35 @@ describe("sending training to a phone number (0663)", () => {
     expect(audit.writeAudit).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(audit.writeAudit.mock.calls[0])).not.toContain("5550188");
     expectOrgScoped(rec, ORG, { exempt: ["organizations"] });
+  });
+
+  it("texts the link on the driver-operations number when the office confirms the person agreed, and records who confirmed it", async () => {
+    seed();
+    resetLine(true);
+    const res = await withServer((b) => post(`${b}/assignments/phone`, { name: "Jordan Reyes", phone: "(312) 555-0188", courseId: COURSE, textsAgreed: true }));
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { sent: { via: string; link: string | null } };
+    expect(body.sent).toMatchObject({ via: "sms", link: null });
+    expect(line.agreedBy).toEqual([USER]);
+    expect(line.texts).toHaveLength(1);
+    expect(line.texts[0]!.to).toBe("+13125550188");
+    expect(line.texts[0]!.body).toMatch(/^Silvicom Inc: your safety videos .*https:\/\/360\.example\.test\/t\/[A-Za-z0-9_-]{24} Reply STOP to end\.$/);
+    expect(rec.writtenRows("training_assignments").some((r) => r.last_sent_via === "sms")).toBe(true);
+    expectOrgScoped(rec, ORG, { exempt: ["organizations"] });
+  });
+
+  it("hands the office the link, texting nothing, when the person did not agree, or replied STOP, or texting is not set up", async () => {
+    for (const [on, stopped, agreed] of [[true, false, false], [true, true, true], [false, false, true]] as const) {
+      seed();
+      resetLine(on);
+      if (stopped) line.stopped.add("+13125550188");
+      const res = await withServer((b) => post(`${b}/assignments/phone`, { name: "Jordan Reyes", phone: "3125550188", courseId: COURSE, textsAgreed: agreed }));
+      const body = (await res.json()) as { sent: { via: string; link: string | null; detail: string | null } };
+      expect(body.sent.via, `${on}/${stopped}/${agreed}`).toBe("copy");
+      expect(body.sent.link).toMatch(/\/t\//);
+      expect(line.texts).toEqual([]);
+      if (stopped) expect(body.sent.detail).toMatch(/STOP/);
+    }
   });
 
   it("refuses a number that is not a dialable US or Canada one, before anything is written", async () => {
@@ -128,6 +177,7 @@ describe("sending training to a phone number (0663)", () => {
 describe("sending training", () => {
   it("texts the applicant, emails the hired driver with an address, and hands the office the link only for the one it must deliver", async () => {
     seed();
+    resetLine(false);
     audit.writeAudit.mockClear(); // counted below, so not the calls of tests before this one
     const res = await withServer((b) => post(`${b}/assignments`, { driverIds: [HIRED, APPLICANT, MAILED], courseId: COURSE }));
     expect(res.status).toBe(201);
@@ -142,6 +192,23 @@ describe("sending training", () => {
     for (const row of rec.writtenRows("training_assignments").filter((r) => "token_hash" in r)) expect(String(row.token_hash)).toMatch(/^[0-9a-f]{64}$/);
     expect(audit.writeAudit).toHaveBeenCalledTimes(3);
     expectOrgScoped(rec, ORG, { exempt: ["organizations"] });
+  });
+
+  it("texts a hired driver on the driver-operations number once the office confirms they agreed, never on the applicants' number", async () => {
+    seed();
+    resetLine(true);
+    texted.length = 0;
+    const before = await withServer((b) => post(`${b}/reach`, { driverIds: [HIRED, APPLICANT, MAILED] }));
+    expect(((await before.json()) as { reach: Record<string, { sms: boolean; smsIfAgreed: boolean }> }).reach[HIRED]).toMatchObject({ sms: false, smsIfAgreed: true });
+    const res = await withServer((b) => post(`${b}/assignments`, { driverIds: [HIRED, APPLICANT, MAILED], courseId: COURSE, textsAgreed: true }));
+    expect(res.status, await res.clone().text()).toBe(201);
+    const body = (await res.json()) as { sent: Array<{ driverId: string; via: string; link: string | null }> };
+    const by = Object.fromEntries(body.sent.map((s) => [s.driverId, s]));
+    expect(by[HIRED]).toMatchObject({ via: "sms", link: null });
+    expect(line.texts.map((t) => t.to)).toEqual(["+13125550141"]);
+    // The applicant still goes on their own number and consent, and the office's tick does not speak for them.
+    expect(texted).toEqual([APPLICANT]);
+    expect(line.agreedBy).toEqual([USER]);
   });
 
   it("needs safety: manage to send, and safety: view to read", async () => {

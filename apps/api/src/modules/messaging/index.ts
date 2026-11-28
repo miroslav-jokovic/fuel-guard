@@ -36,3 +36,5 @@ export { alertRoutingRouter, myAlertsRouter } from "./routes/alertRouting.js";
 export { bytesAreKind } from "./chatFiles.js";
 export { drainAlertTexts, readAlertTextQuiet, recordAlertTextReceipt, type AlertTextClock, type AlertTextDrain, type DoorCheck, type DoorVerdict } from "./alertTexts.js";
 export { handleAlertInboundSms } from "./alertContacts.js";
+// The driver-operations line (D-TR19): consent by number, STOP by reply; training texts through it.
+export { driverLineTexter, handleDriverLineInboundSms, type DriverLineTexter } from "./driverLine.js";

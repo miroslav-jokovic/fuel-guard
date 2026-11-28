@@ -98,14 +98,20 @@ export const trainingAssignSchema = z.object({
   /** Null/absent = the whole course. */
   lessonIds: z.array(recordId()).min(1).max(100).nullable().optional().default(null),
   dueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional().default(null),
+  /**
+   * The office member confirms every picked driver agreed to texts at the number on file
+   * (`DRIVER_TEXT_CONSENT`, D-TR19). Without it a hired driver who never agreed gets email or a link to copy.
+   */
+  textsAgreed: z.boolean().optional().default(false),
 });
 export type TrainingAssign = z.infer<typeof trainingAssignSchema>;
 
 /**
  * Send a course to a person who is not on the roster, by name and phone number (0663; owner
  * 2026-11-27). The number is typed by the office in any common shape; the API keeps it as +1 and ten
- * digits (`normaliseUsPhone`) and refuses anything else, and 0663's CHECK is the authority. Nothing is
- * texted: the link comes back for the office to send (Q-TR9 (a) is what would text it).
+ * digits (`normaliseUsPhone`) and refuses anything else, and 0663's CHECK is the authority. It is
+ * texted on the driver-operations number when the office confirms the person agreed (`textsAgreed`,
+ * D-TR19) or the number agreed before; otherwise the link comes back for the office to send.
  */
 export const trainingSendToPhoneSchema = z.object({
   name: z.string().trim().min(1, "Write the person's name.").max(120, "At most 120 characters."),
@@ -113,6 +119,7 @@ export const trainingSendToPhoneSchema = z.object({
   courseId: recordId(),
   lessonIds: z.array(recordId()).min(1).max(100).nullable().optional().default(null),
   dueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional().default(null),
+  textsAgreed: z.boolean().optional().default(false),
 });
 export type TrainingSendToPhone = z.infer<typeof trainingSendToPhoneSchema>;
 
@@ -125,6 +132,8 @@ export interface TrainingReach {
   sms: boolean;
   /** Why not, in the office's words, when `sms` is false. */
   smsReason: string | null;
+  /** Not texted yet, but would be once the office confirms they agreed (`textsAgreed`, D-TR19). */
+  smsIfAgreed: boolean;
   email: string | null;
 }
 
@@ -138,6 +147,26 @@ export interface TrainingSendOutcome {
   detail: string | null;
   link: string | null;
 }
+
+// ── the driver-operations texting line (D-TR19) ─────────────────────────────────────────────────
+
+/**
+ * What the office member confirms on the person's behalf before the first text, stored word for word
+ * with the agreement (`driver_text_numbers.consent_text`, 0666). The person is told the same on the
+ * phone; the first text repeats who it is from and how to stop. Changing a word means a new version.
+ */
+export const DRIVER_TEXT_CONSENT = {
+  version: "driver-texts-2026-11-28",
+  text: "They agreed to get texts from us at this number about their safety training and driving work. Message frequency varies. Message and data rates may apply. They can reply STOP to end, HELP for help.",
+} as const;
+
+/** A training link, as texted on the driver-operations number. Names the carrier and how to stop (the carriers require both). */
+export const trainingLinkText = (carrier: string, link: string): string =>
+  `${carrier.trim() || "Your carrier"}: your safety videos are ready. Watch them only when you are parked: ${link} Reply STOP to end.`;
+
+/** The answer to HELP on the driver-operations number: the programme, where the terms are, how to stop. */
+export const driverTextHelpReply = (siteHost: string): string =>
+  `Silvicom 360 texts for drivers: safety training and work notices. Help: ${siteHost}/sms-terms. Msg & data rates may apply. Reply STOP to end.`;
 
 // ── the office: reading ────────────────────────────────────────────────────────────────────────
 

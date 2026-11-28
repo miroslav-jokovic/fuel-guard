@@ -1,0 +1,132 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { canSendSmsAt, DRIVER_TEXT_CONSENT, driverTextHelpReply, isHelpMessage, isStartMessage, isStopMessage, normalisePhone, siteHostOf } from "@silvicom/shared";
+import type { Env } from "../../env.js";
+import { writeAudit } from "../../lib/audit.js";
+import { redactNumber, sendSms, smsConfigured, type SmsLine } from "../../lib/sms.js";
+
+/**
+ * The driver-operations texting line (D-TR19; SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS Q-TR9 (a), 0666).
+ *
+ * ── WHY A LINE OF ITS OWN ──────────────────────────────────────────────────────────────────────
+ * The applicants' toll-free number is filed with the mobile carriers for applicant texts about their
+ * own application, sent after the applicant ticks a box on their page. A training link to a hired
+ * driver, or to a person the office types in, is neither, and a text outside a number's filing is what
+ * gets that number blocked for every applicant on it (`lib/sms.ts` SMS_LINES). So these leave from a
+ * third number, filed for what they are, and this file is the only way onto it.
+ *
+ * ── THE CONSENT IS THE OFFICE'S WORD, RECORDED ─────────────────────────────────────────────────
+ * The person is on the phone with the office, not on our page, so there is no box for them to tick
+ * and no code to type back. The office member confirms `DRIVER_TEXT_CONSENT` on their behalf; the row
+ * keeps who, when and the exact words, and an audit row says the same. The first text names the
+ * carrier and says how to stop.
+ *
+ * ── STOP IS THE PERSON'S, AND ONLY START UNDOES IT ─────────────────────────────────────────────
+ * A STOP to this number stops every carrier's row for the number (the message carries a number and
+ * nothing else, and a person who says STOP means it). The office confirming "they agreed" again does
+ * not lift it: the last word that number sent us was STOP. Their START does.
+ *
+ * Every office query filters on `org_id`: the service role bypasses RLS.
+ */
+export const DRIVER_TEXT_LINE: SmsLine = "drivers";
+
+export type DriverNumberState = "agreed" | "stopped" | "none";
+
+export interface DriverLineTexter {
+  /** Is the driver-operations number configured on this server at all. */
+  available(env: Env): boolean;
+  state(admin: SupabaseClient, orgId: string, phone: string): Promise<DriverNumberState>;
+  /** Record the office's word that the number agreed. A stopped number stays stopped. */
+  agree(admin: SupabaseClient, orgId: string, phone: string, actorId: string, now: Date): Promise<DriverNumberState>;
+  /** Text an agreed number, inside the hours that are civil everywhere in the US. */
+  send(admin: SupabaseClient, env: Env, orgId: string, phone: string, body: string, now: Date): Promise<{ ok: boolean; detail: string | null }>;
+}
+
+interface NumberRow {
+  id: string;
+  stopped_at: string | null;
+}
+
+async function readNumber(admin: SupabaseClient, orgId: string, phone: string): Promise<NumberRow | null> {
+  const { data, error } = await admin.from("driver_text_numbers").select("id, stopped_at").eq("org_id", orgId).eq("phone", phone).maybeSingle();
+  if (error) throw new Error(`driver_text_numbers: ${error.message}`);
+  return data as NumberRow | null;
+}
+
+const stateOf = (row: NumberRow | null): DriverNumberState => (row ? (row.stopped_at ? "stopped" : "agreed") : "none");
+
+/**
+ * The texter, given how to read a carrier's zone. Handed in, not imported: messaging may not import org
+ * (lint:boundaries), so app.ts passes `orgTimezone` — the shape `drainAlertTexts(…, zoneOf)` already has.
+ */
+export const driverLineTexter = (zoneOf: (admin: SupabaseClient, orgId: string) => Promise<string>): DriverLineTexter => ({
+  available: (env) => smsConfigured(env, DRIVER_TEXT_LINE),
+
+  async state(admin, orgId, phone) {
+    return stateOf(await readNumber(admin, orgId, phone));
+  },
+
+  async agree(admin, orgId, phone, actorId, now) {
+    const existing = await readNumber(admin, orgId, phone);
+    if (existing) return stateOf(existing);
+    const { data, error } = await admin
+      .from("driver_text_numbers")
+      .insert({ org_id: orgId, phone, agreed_at: now.toISOString(), agreed_by: actorId, consent_text: DRIVER_TEXT_CONSENT.text })
+      .select("id")
+      .single();
+    // Two sends for one number at once: the other one's row stands, and it says the same thing.
+    if ((error as { code?: string } | null)?.code === "23505") return stateOf(await readNumber(admin, orgId, phone));
+    if (error || !data) throw new Error(`driver_text_numbers: ${error?.message ?? "no row"}`);
+    await writeAudit(admin, {
+      orgId,
+      actorId,
+      action: "driver_texts.agreed",
+      entity: "driver_text_numbers",
+      entityId: (data as { id: string }).id,
+      meta: { phone: redactNumber(phone), consentVersion: DRIVER_TEXT_CONSENT.version },
+    });
+    return "agreed";
+  },
+
+  async send(admin, env, orgId, phone, body, now) {
+    if (!smsConfigured(env, DRIVER_TEXT_LINE)) return { ok: false, detail: "Texting drivers is not set up on this server." };
+    const state = stateOf(await readNumber(admin, orgId, phone));
+    if (state === "stopped") return { ok: false, detail: "They replied STOP to our texts." };
+    if (state !== "agreed") return { ok: false, detail: "They have not agreed to texts at this number." };
+    // On the carrier's clock, not the strict all-US window the applicant line uses. That window is 1 to
+    // 6 pm Central (9-to-8 from Hawaii to Eastern), and these texts are not queued: an office member presses
+    // Send, usually right after talking to the person on the phone. The carrier's 9-to-8 is the honest
+    // civil hour for a one-to-one text the person just agreed to; a send outside it is refused, not held.
+    const zone = await zoneOf(admin, orgId);
+    if (!canSendSmsAt(now, zone)) return { ok: false, detail: "Not texted: we text between 9 am and 8 pm. Send again then, or copy the link." };
+    const r = await sendSms(env, { to: phone, body, line: DRIVER_TEXT_LINE });
+    return r.ok ? { ok: true, detail: null } : { ok: false, detail: `Not texted${r.detail ? `: ${r.detail}` : "."}` };
+  },
+});
+
+/**
+ * An inbound text to the driver-operations number (the webhook sends only those here — `inboundSmsLine`):
+ * STOP stops every row holding the number, START lifts the person's own STOP, HELP is answered. No org
+ * filter ON PURPOSE, as `handleAlertInboundSms`: the message names a number and no carrier.
+ */
+export async function handleDriverLineInboundSms(admin: SupabaseClient, env: Env, from: string, body: string, now: Date = new Date()): Promise<{ stopped: number; resumed: number; helped: boolean }> {
+  const none = { stopped: 0, resumed: 0, helped: false };
+  const phone = normalisePhone(from);
+  if (!phone) return none;
+  if (isHelpMessage(body)) {
+    const sent = await sendSms(env, { to: phone, body: driverTextHelpReply(siteHostOf(env.WEB_APP_URL)), line: DRIVER_TEXT_LINE });
+    if (!sent.ok) console.error(`[driver-texts] HELP reply not sent to=${redactNumber(phone)}: ${sent.detail ?? "send failed"}`);
+    return { ...none, helped: sent.ok };
+  }
+  const stop = isStopMessage(body);
+  if (!stop && !isStartMessage(body)) return none;
+  const update = admin.from("driver_text_numbers").update({ stopped_at: stop ? now.toISOString() : null, updated_at: now.toISOString() }).eq("phone", phone);
+  const { data, error } = await (stop ? update.is("stopped_at", null) : update.not("stopped_at", "is", null)).select("id, org_id");
+  if (error) throw new Error(`driver_text_numbers: ${error.message}`);
+  const rows = (data ?? []) as { id: string; org_id: string }[];
+  // The person's own act: no office actor, the reply is the record.
+  for (const r of rows) {
+    await writeAudit(admin, { orgId: r.org_id, actorId: null, action: stop ? "driver_texts.stopped" : "driver_texts.resumed", entity: "driver_text_numbers", entityId: r.id, meta: { by: "reply" } });
+  }
+  if (rows.length > 0) console.log(`[driver-texts] ${stop ? "STOP" : "START"} honoured to=${redactNumber(phone)} rows=${rows.length}`);
+  return stop ? { ...none, stopped: rows.length } : { ...none, resumed: rows.length };
+}

@@ -39,6 +39,12 @@ export const mailEnvFields = {
   // applicant sender (`lib/sms.ts` SMS_LINES has the reason). Same account, key and webhook.
   TELNYX_ALERTS_FROM: z.string().optional(),
   TELNYX_ALERTS_MESSAGING_PROFILE_ID: z.string().optional(),
+  // The THIRD line: driver operations (safety-training links today; D-TR11 / Q-TR9 (a), D-TR19). Its own
+  // toll-free number, verified for texts to the carrier's drivers and the people the office names, on its
+  // own messaging profile. Unset = training links to hired drivers and phone numbers are emailed or
+  // copied, never texted; no fallback to either other line.
+  TELNYX_DRIVERS_FROM: z.string().optional(),
+  TELNYX_DRIVERS_MESSAGING_PROFILE_ID: z.string().optional(),
   // V7a / LQ8b: Telnyx Number Lookup (`type=carrier`) on a lead's number, once per number per 180 days. A ceiling
   // per carrier per UTC day, so a flood of submitted leads cannot run up a bill: at about $0.0015–$0.0025 a lookup
   // (telnyx.com/pricing/number-lookup, 2026-11-19), 500 a day is at most $1.25. 0 turns the lookup off. It runs

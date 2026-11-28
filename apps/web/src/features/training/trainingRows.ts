@@ -67,10 +67,14 @@ export function withChapter(chapters: readonly TrainingChapter[], mark: Training
 
 export const VIA_LABEL: Record<TrainingSendVia, string> = { sms: "Text", email: "Email", copy: "You send the link" };
 
-/** How a picked driver will get the link, as the Send tab's "Can we text?" cell says it (D-TR11). */
-export function reachLabel(r: TrainingReach | undefined): { via: TrainingSendVia | null; label: string; detail: string | null } {
+/**
+ * How a picked driver will get the link, as the Send tab's "Can we text?" cell says it (D-TR11). `agreed`
+ * is the office's tick (D-TR19): a driver the API would text once they agree reads "Text" when it is on.
+ */
+export function reachLabel(r: TrainingReach | undefined, agreed = false): { via: TrainingSendVia | null; label: string; detail: string | null } {
   if (!r) return { via: null, label: "Checking…", detail: null };
   if (r.sms) return { via: "sms", label: "Text", detail: null };
+  if (r.smsIfAgreed && agreed) return { via: "sms", label: "Text", detail: "They agreed, you confirmed below." };
   if (r.email) return { via: "email", label: "Email", detail: r.smsReason };
   return { via: "copy", label: "You send the link", detail: r.smsReason ?? "No phone we may text and no email on file." };
 }

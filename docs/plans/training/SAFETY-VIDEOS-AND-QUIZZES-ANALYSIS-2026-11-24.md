@@ -409,3 +409,39 @@ a `language` column, so a Spanish cut is a second version and not a schema chang
 - 2026-11-25 — Schema, shared rules and API merged (#2659); the migration is **0648**, renumbered from 0646 because the broker-mail and Pilot-recheck PRs open beside it hold 0646 and 0647. The driver's page follows in its own PR: `/t/<token>` serves `t.html` (10.2 KB gzipped, `lint:training-page` holds it under 100 KB, D-TR12). Two defects found before any deploy: the page's CSP had no `media-src`, so every film would have been refused (`'self'` only), and the page's colour names were never defined, because `--color-*` live in the token file's `@theme inline` block, which Tailwind consumes and never emits. Next: the office page (Safety → Training), then the staging check with FILM-01.
 - 2026-11-25 — The driver's page merged (#2664). The office page follows: Safety → Training with the mockup's three tabs (Videos, Send to drivers, Progress) behind the `training` module and `safety`. Two API additions it needed: `GET /versions/:id/preview` (a one-hour link to the 360p cut, so the office can watch while it marks chapters; the API had no way to hand the office a playable film), and a publish refusal (`publishBlockers`, shared) when a film has fewer questions than each driver is asked, or a pass mark above that number. Before, nothing stopped it, and a quiz nobody could pass would have gone live. Next: the staging walk with FILM-01, then the question pools (needs a safety person, plan §3).
 - 2026-11-25 — **D-TR7 is replaced.** The owner ruled questions after each segment, the film pausing, 3 per segment and all 3 right to move on, with a second version of each question for the retry (D-TR13–D-TR17). The design, the odds and the 84-question bank are in `SEGMENT-QUIZ-2026-11-25.md`, and migration 0650 adds the two columns it needs.
+
+## 10. Q-TR9 answered: texting drivers and any phone number (owner, 2026-11-28)
+
+The owner: "we need to see videos in production … we have talked about sending videos to any number, use Telnyx
+and set one more phone number for this (but I think we can use the existing one)".
+
+**D-TR19 — a second texting number, "driver operations", is D-TR11's (a), built now.** The existing number was
+re-read on Telnyx the same day: toll-free verification `14c37df3…` is filed as "HR / Staffing" and its summary
+says, word for word, that it texts *job applicants about their own application, and only applicants who opt in on
+their own application page*. A training link to a hired driver or to a typed-in number is outside that filing;
+re-filing it un-verifies the number for about a week (no applicant texts) and texting outside it is what gets a
+number blocked (`lib/sms.ts` SMS_LINES). So (c), the existing number, stays refused, as §8.1 had it. Cost of the
+new number: $1 + $1 a month; verification took five days for the first one (2026-09-25 → 09-30).
+
+- **Consent = the office's recorded word.** The person is on the phone with the office, not on our page, so at Send
+  the office ticks "they agreed to get our texts" (`DRIVER_TEXT_CONSENT`, shown under the box). Migration **0666**
+  `driver_text_numbers` keeps the number, who confirmed it, when and the exact words; an audit row says the same.
+  Pinned in `RETENTION_FORBIDDEN` beside `sms_consents`.
+- **STOP is by number and only the person's START lifts it.** The office ticking again does not. HELP is answered
+  from the same number (`driverTextHelpReply`). `/sms-terms#driver-texts` is the programme's terms.
+- **Hours: 9 am to 8 pm on the carrier's clock**, refused rather than held outside it. The applicant line's strict
+  all-US window is 1 to 6 pm Central, too narrow for an office pressing Send right after the phone call.
+- **Applicants keep their own number and consent.** The office's tick never speaks for an applicant.
+- **Settings:** `TELNYX_DRIVERS_FROM` and `TELNYX_DRIVERS_MESSAGING_PROFILE_ID` (API only). Unset = nothing changes:
+  email or copy, as before.
+
+Until the new number is verified the carriers refuse its texts (error 40329, as on 2026-09-25), so for those days
+the office sends by email or copies the link. The films themselves go to production with
+`scripts/training-load.mjs --target production --yes-production --publish`, run by the owner in a Terminal
+(it asks for the password and the sign-in code with typing hidden).
+
+### 10.1 Progress log
+
+- 2026-11-28 — D-TR19 built (0666, driver-operations line, office Send box, terms section). Buying the number was
+  refused to Claude by the permission check (a purchase), so the owner runs it; the number, its own messaging
+  profile (same webhook) and the verification filing follow.
