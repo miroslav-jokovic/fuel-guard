@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/vue-query";
 import { apiFetch } from "@/lib/api";
-import type { AnnualDisagreementDto, AnnualDueDto, ShopDefectDto, ShopSummary, ShopWorkOrderDto } from "@silvicom/shared";
+import type { AnnualDisagreementDto, AnnualDueDto, FleetpalCleanupDto, ShopDefectDto, ShopSummary, ShopWorkOrderDto } from "@silvicom/shared";
 
 /**
  * What is waiting on the shop (FLEET-MANAGER-HOME-PLAN FM3, Q-FM6 (a)): the four counts the Operations
@@ -49,5 +49,13 @@ export function useAnnualDueQuery() {
   return useQuery({
     queryKey: ["maintenance", "annual-due"],
     queryFn: () => read<AnnualDueDto[]>("/api/maintenance/annual-due", "the annual inspections due"),
+  });
+}
+
+/** Work orders whose FleetPal record is unfinished — the Shop's FleetPal cleanup tab (`FleetpalCleanupDto`). */
+export function useFleetpalCleanupQuery() {
+  return useQuery({
+    queryKey: ["maintenance", "fleetpal-cleanup"] as const,
+    queryFn: () => read<FleetpalCleanupDto[]>("/api/maintenance/fleetpal-cleanup", "the FleetPal records to finish"),
   });
 }

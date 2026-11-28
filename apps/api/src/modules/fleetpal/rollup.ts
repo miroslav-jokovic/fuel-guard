@@ -1,7 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  costPerMileOf,
   coverageIsPrintable,
   dayRangeInstants,
+  isWholeMonths,
   rollUp,
   shiftDay,
   todayInZone,
@@ -12,7 +14,8 @@ import {
   type RollupUnit,
 } from "@silvicom/shared";
 import { orgTimezone } from "../org/index.js";
-import { readCoverage } from "./coverage.js";
+import { readVehicleMonthlyMiles } from "../samsara/index.js";
+import { monthsBetween, readCoverage } from "./coverage.js";
 
 /**
  * The repair-cost roll-up's reads (FLEETPAL-INTEGRATION-PLAN.md F9d). The arithmetic is
@@ -60,15 +63,37 @@ export async function readRollup(admin: SupabaseClient, orgId: string, q: Rollup
   const zone = await orgTimezone(admin, orgId);
   const [repairs, units] = await Promise.all([readRepairs(admin, orgId, q.from, q.to, zone), readUnits(admin, orgId)]);
   const result = rollUp(repairs, units, q);
+  const page = result.units.slice(q.offset, q.offset + q.limit);
+  await fillCostPerMile(admin, orgId, q, page);
   return {
     ok: {
       buckets: result.buckets,
-      units: result.units.slice(q.offset, q.offset + q.limit),
+      units: page,
       unitTotal: result.units.length,
       coverage: coverage.months,
       unmatchedUnits: coverage.unmatchedUnits,
     },
   };
+}
+
+/**
+ * Miles and cost per mile for the trucks on the returned page only — the same IFTA read and the same
+ * labour-in figure the truck's own page uses (`readUnitCost`), so the two pages cannot print two
+ * different costs per mile for one truck and month. Asked of the page, not the fleet: the Shop
+ * summary's ten costliest trucks need ten answers, not 213.
+ *
+ * Skipped for a window that is not whole months (`isWholeMonths`): the miles are monthly, and a
+ * part-month's cost over a whole month's miles is a figure that looks right and is not.
+ */
+async function fillCostPerMile(admin: SupabaseClient, orgId: string, q: RollupQuery, page: RollupAnswer["units"]): Promise<void> {
+  if (!isWholeMonths(q.from, q.to) || !page.some((u) => u.kind === "tractor" && u.vehicleId)) return;
+  const months = monthsBetween(q.from, q.to).map((m) => ({ year: Number(m.slice(0, 4)), month: Number(m.slice(5, 7)) }));
+  const miles = await readVehicleMonthlyMiles(admin, orgId, months);
+  for (const u of page) {
+    if (u.kind !== "tractor" || !u.vehicleId) continue;
+    u.miles = miles.get(u.vehicleId) ?? null;
+    u.costPerMile = costPerMileOf(u.total.operational, u.miles);
+  }
 }
 
 async function readRepairs(admin: SupabaseClient, orgId: string, from: string, to: string, zone: string): Promise<RollupRepair[]> {

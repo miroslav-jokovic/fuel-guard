@@ -47,9 +47,10 @@ const gl = (month: string) => ({
   post_module: "AP", glid: "30230000", line_count: 1, net_amount: 10_000, abs_amount: 10_000,
 });
 
-function recorderWith(opts: { gl?: unknown[]; repairs?: unknown[]; units?: unknown[] }) {
+function recorderWith(opts: { gl?: unknown[]; repairs?: unknown[]; units?: unknown[]; miles?: unknown[] }) {
   return createSupabaseRecorder({
     tables: {
+      samsara_ifta_jurisdiction_miles: () => ({ data: opts.miles ?? [], error: null }),
       mcleod_gl_totals: () => ({ data: opts.gl ?? [gl("2026-06"), gl("2026-07")], error: null }),
       fleetpal_po_invoices: () => ({ data: [], error: null }),
       mcleod_ap_vouchers: () => ({ data: [], error: null }),
@@ -103,6 +104,33 @@ describe("GET /fleetpal/rollup", () => {
     const { body } = await get("/fleetpal/rollup?from=2026-07-01&to=2026-08-01&limit=1&offset=1");
     expect(body.unitTotal).toBe(2);
     expect((body.units as Array<{ label: string }>).map((u) => u.label)).toEqual(["T9"]);
+  });
+
+  it("gives each truck on the page its cost per mile for a whole-month window, and a trailer none", async () => {
+    // 1,609.344 m is one mile: 2,000 miles for truck 777 in July.
+    rec = recorderWith({
+      repairs: [
+        { id: "a", unit_fleetpal_id: "U1", completed: "2026-07-10T15:00:00Z", total: 500, total_labor: 100 },
+        { id: "b", unit_fleetpal_id: "U2", completed: "2026-07-10T15:00:00Z", total: 50, total_labor: 0 },
+      ],
+      miles: [{ vehicle_id: "truck-777", total_meters: 2000 * 1609.344 }],
+    });
+    const { body } = await get("/fleetpal/rollup?from=2026-07-01&to=2026-08-01");
+    const units = body.units as Array<{ label: string; miles: number | null; costPerMile: number | null }>;
+    // Labour in, the same figure the truck's own page divides: $500 over 2,000 miles.
+    expect(units.find((u) => u.label === "777")).toMatchObject({ miles: 2000, costPerMile: 0.25 });
+    expect(units.find((u) => u.label === "T9")).toMatchObject({ miles: null, costPerMile: null });
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("⚠ prints no cost per mile for a window that is not whole months — the miles are monthly", async () => {
+    rec = recorderWith({
+      repairs: [{ id: "a", unit_fleetpal_id: "U1", completed: "2026-07-10T15:00:00Z", total: 500, total_labor: 0 }],
+      miles: [{ vehicle_id: "truck-777", total_meters: 2000 * 1609.344 }],
+    });
+    const { body } = await get("/fleetpal/rollup?from=2026-07-05&to=2026-08-01");
+    expect((body.units as Array<{ costPerMile: number | null }>)[0]!.costPerMile).toBeNull();
+    expect(rec.queries.some((q) => q.table === "samsara_ifta_jurisdiction_miles")).toBe(false);
   });
 
   it("reads every table org-scoped", async () => {

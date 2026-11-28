@@ -113,3 +113,38 @@ export interface AnnualDueDto {
   expiresOn: string;
   daysRemaining: number;
 }
+
+/**
+ * `GET /api/maintenance/fleetpal-cleanup` — work orders whose FleetPal record is unfinished, so the
+ * Shop page cannot say what happened to them (the Shop's "FleetPal cleanup" tab, audit of 2026-11-28).
+ *
+ * ── TWO PROBLEMS, BOTH MEASURED, AND ONE THAT WAS NOT A PROBLEM ───────────────────────────────
+ * - `not_closed`: FleetPal status COMPLETED for more than `CLEANUP_NOT_CLOSED_DAYS` days. The repair is
+ *   done but the order was never CLOSED, so FleetPal still counts it as in the shop. 90 such orders on
+ *   production that day, the oldest months old.
+ * - `no_description`: an OPEN or COMPLETED order with no description, which every list here can only
+ *   print as "Work order". 31 that day.
+ * A missing odometer looked like a third (224 of 566 repairs in 30 days) and was not: every one was a
+ * TRAILER, which has no odometer. It is deliberately not a category — listing trailers as unfinished
+ * would teach the shop to ignore this tab.
+ *
+ * One row per (order, problem), so an order with both appears twice, each row saying one thing to fix.
+ * The list is bounded by what is unfinished, not by history, and arrives whole, oldest first.
+ */
+export const CLEANUP_NOT_CLOSED_DAYS = 7;
+export const FLEETPAL_CLEANUP_PROBLEMS = ["not_closed", "no_description"] as const;
+export type FleetpalCleanupProblem = (typeof FLEETPAL_CLEANUP_PROBLEMS)[number];
+
+export interface FleetpalCleanupDto {
+  /** Our work-order row id — opens the same drawer the Work orders tab does. */
+  workOrderId: string;
+  problem: FleetpalCleanupProblem;
+  referenceNumber: string | null;
+  unitNumber: string | null;
+  vehicleId: string | null;
+  trailerId: string | null;
+  description: string | null;
+  status: string;
+  /** `not_closed`: when FleetPal marked it completed. `no_description`: when the order was recorded. */
+  since: string | null;
+}

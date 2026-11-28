@@ -29,8 +29,8 @@ const ANSWER: RollupAnswer = {
       byKind: { tractor: money(500, 400), trailer: money(null, null, 0), unmatched: money(null, null, 0) } },
   ],
   units: [
-    { fleetpalUnitIds: ["u1"], kind: "tractor", label: "777", vehicleId: "veh-777", trailerId: null, total: money(1300, 1000), buckets: {} },
-    { fleetpalUnitIds: ["u9"], kind: "unmatched", label: "SOLD", vehicleId: null, trailerId: null, total: money(50, 20), buckets: {} },
+    { fleetpalUnitIds: ["u1"], kind: "tractor", label: "777", vehicleId: "veh-777", trailerId: null, total: money(1300, 1000), buckets: {}, miles: null, costPerMile: null },
+    { fleetpalUnitIds: ["u9"], kind: "unmatched", label: "SOLD", vehicleId: null, trailerId: null, total: money(50, 20), buckets: {}, miles: null, costPerMile: null },
   ],
   unitTotal: 2,
   coverage: [cov("2026-09", 0.412), cov("2026-10", 0.38)],
@@ -90,15 +90,25 @@ describe("Repair cost", () => {
     expect(w.text()).not.toContain("$");
   });
 
-  it("names both values, says 'at least', and counts the unmatched units", async () => {
+  it("leads with the repair cost, says 'at least' found in McLeod, and counts the unmatched units", async () => {
     const { w } = await mountAt("/shop?tab=cost");
     const text = w.text();
-    expect(text).toContain("With shop labour");
-    expect(text).toContain("Without labour (comparable to the ledger)");
+    expect(text).toContain("Repair cost");
     expect(text).toContain("$1,500"); // the window's total with labour: 1,000 + 500
-    expect(text).toContain("$1,100"); // and without
+    expect(text).toContain("Bills found in McLeod");
     expect(text).toContain("at least 41%");
     expect(text).toContain("48 FleetPal units not matched to a truck or trailer");
+    // The figure without labour is not on screen until the reader asks to compare.
+    expect(w.find("table").text()).not.toContain("Without shop labour");
+    expect(text).not.toContain("$1,100");
+  });
+
+  it("⚠ names the figure without shop labour, beside the bound, when the reader compares with McLeod (D-FP18)", async () => {
+    const { w } = await mountAt("/shop?tab=cost&figures=compare");
+    const text = w.text();
+    expect(text).toContain("Without shop labour");
+    expect(text).toContain("$1,100");
+    expect(text).toContain("at least 41%");
   });
 
   it("draws one table at a time: periods by default, units when the URL asks", async () => {
