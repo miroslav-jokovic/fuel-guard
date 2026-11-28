@@ -12,7 +12,6 @@ import {
   type FuelTransaction,
 } from "@silvicom/shared";
 import { supabase } from "@/lib/supabase";
-import { stationDate } from "@/lib/stationTime";
 import BaseChart from "@/components/BaseChart.vue";
 import StatusBadge from "@/components/StatusBadge.vue";
 import {
@@ -20,8 +19,6 @@ import {
   AppCard as BaseCard,
   AppTabs,
   type TabItem,
-  DataTable,
-  type DataTableColumn,
   FactList,
   type Fact,
   QueryState,
@@ -45,7 +42,7 @@ import DriverContactSection from "@/features/roster/DriverContactSection.vue";
 import HolderEquipmentCard from "@/features/inventory/HolderEquipmentCard.vue";
 import ChatAboutCard from "@/features/chat/ChatAboutCard.vue";
 import { useDriverQuery } from "@/composables/useDrivers";
-import { useVehiclesQuery } from "@/composables/useVehicles";
+import DriverRecentFills from "@/features/roster/DriverRecentFills.vue";
 import { useDispatchHoldQuery } from "@/composables/useCompliance";
 import { formatDate } from "@/lib/format";
 import { useRequestBinder } from "@/composables/useDqExports";
@@ -319,21 +316,6 @@ const fuelFacts = computed<Fact[]>(() => [
   { key: "mpg", label: "MPG on this driver's fills", value: avgMpg.value != null ? avgMpg.value.toFixed(1) : null, numeric: true },
   { label: "Open anomalies", value: openAnomalies.value, numeric: true },
 ]);
-const fmt = (iso: string, state: string | null) => stationDate(iso, state);
-/**
- * The truck's unit number, not its row id: the Vehicle column printed the raw UUID at every width
- * until 2026-11-28, found when this table got its phone marks (Q-SM6). The roster read is the one
- * every vehicle page shares, so this costs no request of its own once a list has loaded it.
- */
-const vehiclesQ = useVehiclesQuery();
-const unitById = computed(() => new Map((vehiclesQ.data.value ?? []).map((v) => [v.id, v.unit_number])));
-// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
-const fillColumns: DataTableColumn[] = [
-  { key: "fueled_at", label: "Date", cellClass: "text-ink-muted", card: "meta" },
-  { key: "gallons", label: "Gallons", numeric: true, card: "figure" },
-  { key: "computed_mpg", label: "MPG", numeric: true, cellClass: "text-ink-secondary", card: "figure" },
-  { key: "vehicle_id", label: "Truck", cellClass: "text-ink-muted", card: "title" },
-];
 </script>
 
 <template>
@@ -453,21 +435,13 @@ const fillColumns: DataTableColumn[] = [
       <div v-if="canSeeFuel" class="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div class="space-y-3">
           <h3 class="text-sm font-semibold text-ink">Recent fills</h3>
-          <DataTable
-            :columns="fillColumns"
-            :rows="recent"
-            row-key="id"
+          <DriverRecentFills
+            :fills="recent"
             :loading="txnsQuery.isLoading.value"
-            :error="txnsQuery.isError.value ? 'Could not load the fills.' : null"
+            :failed="txnsQuery.isError.value"
             :retrying="txnsQuery.isFetching.value"
-            empty-text="No fills yet."
             @retry="txnsQuery.refetch()"
-          >
-            <template #cell-fueled_at="{ row }">{{ fmt(row.fueled_at, row.state ?? null) }}</template>
-            <template #cell-gallons="{ value }">{{ value != null ? `${value} gal` : "—" }}</template>
-            <template #cell-computed_mpg="{ value }">{{ value != null ? `${value} mpg` : "—" }}</template>
-            <template #cell-vehicle_id="{ value }">{{ value ? (unitById.get(String(value)) ?? "—") : "—" }}</template>
-          </DataTable>
+          />
         </div>
         <BaseCard padding="none">
           <h3 class="border-b border-edge-subtle px-5 py-3 text-sm font-semibold text-ink">
