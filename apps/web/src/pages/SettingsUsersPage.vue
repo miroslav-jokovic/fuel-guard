@@ -287,18 +287,20 @@ async function bulkRemove() {
   selectedIds.value = new Set();
 }
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const memberColumns: DataTableColumn[] = [
-  { key: "fullName", label: "Name", width: "lg" },
-  { key: "email", label: "Email", width: "xl" },
-  { key: "role", label: "Role", width: "md", cellClass: "text-ink-secondary capitalize" },
-  { key: "joinedAt", label: "Joined", width: "md", cellClass: "text-ink-muted" },
+  { key: "fullName", label: "Name", width: "lg", card: "title" },
+  { key: "email", label: "Email", width: "xl", card: "sentence" },
+  { key: "role", label: "Role", width: "md", cellClass: "text-ink-secondary capitalize", card: "figure" },
+  { key: "joinedAt", label: "Joined", width: "md", cellClass: "text-ink-muted", card: "meta" },
 ];
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const inviteColumns: DataTableColumn[] = [
-  { key: "full_name", label: "Name", width: "lg" },
-  { key: "email", label: "Email", width: "xl" },
-  { key: "role", label: "Role", width: "md", cellClass: "text-ink-secondary" },
-  { key: "status", label: "Status", width: "md" },
+  { key: "full_name", label: "Name", width: "lg", card: "title" },
+  { key: "email", label: "Email", width: "xl", card: "sentence" },
+  { key: "role", label: "Role", width: "md", cellClass: "text-ink-secondary", card: "sentence" },
+  { key: "status", label: "Status", width: "md", card: "status" },
 ];
 
 </script>

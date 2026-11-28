@@ -55,23 +55,25 @@ function resetFilters() {
   qs.set({ search: undefined, state: undefined, show: undefined });
 }
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "orderId", label: "Order", cellClass: "font-mono text-xs" },
-  { key: "customerName", label: "Broker" },
-  { key: "place", label: "Delivered at" },
-  { key: "dispatcherName", label: "Dispatcher" },
-  { key: "paid", label: "Paid", numeric: true },
-  { key: "rcOnFile", label: "Revised RC" },
-  { key: "state", label: "Status" },
-  { key: "daysOpen", label: "Days", numeric: true },
+  { key: "orderId", label: "Order", cellClass: "font-mono text-xs", card: "title" },
+  { key: "customerName", label: "Broker", card: "sentence" },
+  { key: "place", label: "Delivered at", card: "sentence" },
+  { key: "dispatcherName", label: "Dispatcher", card: "figure" },
+  { key: "paid", label: "Paid", numeric: true, card: "meta" },
+  { key: "rcOnFile", label: "Revised RC", card: "figure" },
+  { key: "state", label: "Status", card: "status" },
+  { key: "daysOpen", label: "Days", numeric: true, card: "figure" },
 ];
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const unmatchedColumns: DataTableColumn[] = [
-  { key: "transactedAt", label: "Date", cellClass: "text-ink-secondary" },
-  { key: "amount", label: "Amount", numeric: true },
-  { key: "referenceNo", label: "EFS reference", cellClass: "font-mono text-xs" },
-  { key: "payeeId", label: "Paid to" },
-  { key: "tractorUnit", label: "Truck" },
-  { key: "pending", label: "Settlement" },
+  { key: "transactedAt", label: "Date", cellClass: "text-ink-secondary", card: "meta" },
+  { key: "amount", label: "Amount", numeric: true, card: "meta" },
+  { key: "referenceNo", label: "EFS reference", cellClass: "font-mono text-xs", card: "title" },
+  { key: "payeeId", label: "Paid to", card: "sentence" },
+  { key: "tractorUnit", label: "Truck", card: "figure" },
+  { key: "pending", label: "Settlement", card: "figure" },
 ];
 </script>
 

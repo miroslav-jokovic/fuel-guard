@@ -17,13 +17,14 @@ const props = defineProps<{ rows: InProgressRow[]; canOrder?: boolean }>();
 // An open order closes from here (2026-11-19) — through the page's close drawer, as the hiring step's does.
 const emit = defineEmits<{ shown: [count: number | null]; closeOrder: [request: { requestId: string; status: MedstopCloseStatus }] }>();
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "name", label: "Person", sortable: true, cellClass: "font-medium text-ink" },
-  { key: "test", label: "Test" },
-  { key: "stage", label: "Stage" },
-  { key: "since", label: "Ordered / collected" },
-  { key: "expectedOn", label: "Result expected by", sortable: true },
-  { key: "daysWaiting", label: "Waiting", sortable: true, numeric: true },
+  { key: "name", label: "Person", sortable: true, cellClass: "font-medium text-ink", card: "title" },
+  { key: "test", label: "Test", card: "sentence" },
+  { key: "stage", label: "Stage", card: "status" },
+  { key: "since", label: "Ordered / collected", card: "sentence" },
+  { key: "expectedOn", label: "Result expected by", sortable: true, card: "meta" },
+  { key: "daysWaiting", label: "Waiting", sortable: true, numeric: true, card: "figure" },
 ];
 
 const qs = useQueryState("progress");

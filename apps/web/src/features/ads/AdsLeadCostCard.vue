@@ -24,14 +24,15 @@ const report = useAdsLeadCost(range);
 const view = computed(() => report.data.value);
 
 const money = (c: number | null, none: string) => (c === null ? none : usd(c));
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columnsFor = (first: string): DataTableColumn[] => [
-  { key: "name", label: first },
-  { key: "leads", label: "Leads", align: "right" },
-  { key: "qualified", label: "Qualified", align: "right" },
-  { key: "hired", label: "Hired", align: "right" },
-  { key: "spend", label: "Spent", align: "right" },
-  { key: "per_qualified", label: "Per qualified lead", align: "right" },
-  { key: "per_hire", label: "Per hire", align: "right" },
+  { key: "name", label: first, card: "title" },
+  { key: "leads", label: "Leads", align: "right", card: "figure" },
+  { key: "qualified", label: "Qualified", align: "right", card: "detail" },
+  { key: "hired", label: "Hired", align: "right", card: "detail" },
+  { key: "spend", label: "Spent", align: "right", card: "meta" },
+  { key: "per_qualified", label: "Per qualified lead", align: "right", card: "figure" },
+  { key: "per_hire", label: "Per hire", align: "right", card: "figure" },
 ];
 const sourceColumns = columnsFor("Source");
 const angleColumns = columnsFor("Angle");

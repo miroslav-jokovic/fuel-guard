@@ -67,14 +67,15 @@ function returnWords(p: HomeTimePeriod): string | null {
 const truckWords = (p: HomeTimePeriod): string =>
   p.disposition === "no_truck" ? HOME_TIME_TRUCK_WORDS.no_truck : `${p.unitNumber ?? "Truck"} · ${HOME_TIME_TRUCK_WORDS[p.disposition].toLowerCase()}`;
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns = computed<DataTableColumn[]>(() => [
-  { key: "driver", label: "Driver", width: "lg", cellClass: "font-medium text-ink" },
-  { key: "status", label: "Status", width: "sm" },
-  { key: "left", label: show.value === "recent" ? "Left" : "Leaves or left", width: "md", cellClass: "text-ink-secondary" },
-  { key: "returns", label: show.value === "recent" ? "Was due back" : "Returns", width: "md" },
-  ...(show.value === "recent" ? [{ key: "ended", label: "Ended", width: "md" as const, cellClass: "text-ink-secondary" }] : []),
-  { key: "truck", label: "Truck", width: "md", cellClass: "text-ink-secondary" },
-  { key: "markedBy", label: "Marked by", width: "md", cellClass: "text-ink-secondary" },
+  { key: "driver", label: "Driver", width: "lg", cellClass: "font-medium text-ink", card: "title" },
+  { key: "status", label: "Status", width: "sm", card: "status" },
+  { key: "left", label: show.value === "recent" ? "Left" : "Leaves or left", width: "md", cellClass: "text-ink-secondary", card: "figure" },
+  { key: "returns", label: show.value === "recent" ? "Was due back" : "Returns", width: "md", card: "figure" },
+  ...(show.value === "recent" ? [{ key: "ended", label: "Ended", width: "md" as const, cellClass: "text-ink-secondary", card: "figure" as const }] : []),
+  { key: "truck", label: "Truck", width: "md", cellClass: "text-ink-secondary", card: "sentence" },
+  { key: "markedBy", label: "Marked by", width: "md", cellClass: "text-ink-secondary", card: "detail" },
 ]);
 
 const emptyText = computed(() => {

@@ -84,6 +84,9 @@ describe("the three-fact card", () => {
     const w = mountTable({ withLink: true });
     const title = w.find("a").element.parentElement!;
     expect(title.className).toContain("[&_a]:after:inset-0");
+    // A button beside the link sits above the stretch instead of stretching over it (Q-SM6, 2026-11-28).
+    expect(title.className).toContain("[&:has(a)_button]:z-raised");
+    expect(title.className).not.toContain("[&_button]:after:inset-0");
     expect(w.find("li").classes()).toContain("relative");
     expect(w.find(".kebab").element.parentElement!.className).toContain("[&_button]:z-raised");
   });

@@ -148,15 +148,16 @@ const showInfo = ref(false);
 const num = (n: number | null, d = 0) => (n == null ? "—" : n.toFixed(d));
 const rankTone = (rank: number | null) => (rank === 1 ? "success" : rank != null && rank <= 3 ? "brand" : "neutral");
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "rank", label: "#", sortable: true, headerClass: "w-12" },
-  { key: "driverName", label: "Driver", sortable: true, width: "xl", cellClass: "font-medium text-ink" },
-  { key: "safety", label: "Safety", sortable: true, numeric: true, width: "md" },
-  { key: "efficiency", label: "Efficiency", sortable: true, numeric: true, width: "md" },
-  { key: "idling", label: "Idling", sortable: true, numeric: true, width: "md" },
-  { key: "final", label: "Final", sortable: true, numeric: true, width: "sm" },
-  { key: "exposure", label: "Miles / hrs", sortable: true, numeric: true, width: "md", cellClass: "text-ink-secondary" },
-  { key: "status", label: "Status", sortable: true, width: "md" },
+  { key: "rank", label: "#", sortable: true, headerClass: "w-12", card: "detail" },
+  { key: "driverName", label: "Driver", sortable: true, width: "xl", cellClass: "font-medium text-ink", card: "title" },
+  { key: "safety", label: "Safety", sortable: true, numeric: true, width: "md", card: "figure" },
+  { key: "efficiency", label: "Efficiency", sortable: true, numeric: true, width: "md", card: "figure" },
+  { key: "idling", label: "Idling", sortable: true, numeric: true, width: "md", card: "detail" },
+  { key: "final", label: "Final", sortable: true, numeric: true, width: "sm", card: "figure" },
+  { key: "exposure", label: "Miles / hrs", sortable: true, numeric: true, width: "md", cellClass: "text-ink-secondary", card: "sentence" },
+  { key: "status", label: "Status", sortable: true, width: "md", card: "status" },
 ];
 const { sort, onSort } = useUrlSort(
   qs.param("sort", columns.filter((c) => c.sortable).map((c) => c.key)),

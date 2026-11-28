@@ -68,12 +68,13 @@ const total = computed(() => data.value?.total ?? 0);
 
 const fmtUsd = (n: number | string) => Number(n).toLocaleString(undefined, { style: "currency", currency: "USD" });
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "occurred_at", label: "Date", cellClass: "text-ink-secondary" },
-  { key: "category", label: "Charge type" },
-  { key: "dispatcher_name", label: "Dispatcher" },
-  { key: "amount", label: "Amount", numeric: true },
-  { key: "external_id", label: "Reference", cellClass: "font-mono text-xs text-ink-secondary" },
+  { key: "occurred_at", label: "Date", cellClass: "text-ink-secondary", card: "meta" },
+  { key: "category", label: "Charge type", card: "status" },
+  { key: "dispatcher_name", label: "Dispatcher", card: "sentence" },
+  { key: "amount", label: "Amount", numeric: true, card: "meta" },
+  { key: "external_id", label: "Reference", cellClass: "font-mono text-xs text-ink-secondary", card: "title" },
 ];
 </script>
 

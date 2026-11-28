@@ -202,17 +202,18 @@ watch([trkSearch, trkCapFilter, trkConfSel, dateFrom, dateTo], () => (trkPage.va
  * each truck (`trkExpanded`), where the reader asking "why this figure" goes, instead of competing with it.
  * Rows arrive largest avoidable cost first (`computeIdleBreakdown`), which is the ranking this order serves.
  */
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const trkColumns: DataTableColumn[] = [
-  { key: "unit", label: "Truck", sortable: true, cellClass: "font-medium text-ink" },
-  { key: "avoidableUsd", label: "Avoidable cost", sortable: true, numeric: true, cellClass: "font-semibold text-ink" },
-  { key: "avoidableH", label: "Avoidable hours", sortable: true, numeric: true, cellClass: "text-ink-secondary" },
+  { key: "unit", label: "Truck", sortable: true, cellClass: "font-medium text-ink", card: "title" },
+  { key: "avoidableUsd", label: "Avoidable cost", sortable: true, numeric: true, cellClass: "font-semibold text-ink", card: "meta" },
+  { key: "avoidableH", label: "Avoidable hours", sortable: true, numeric: true, cellClass: "text-ink-secondary", card: "figure" },
   // Reported for EVERY truck, including the ones with no equipment (where avoidable is a correct zero).
   // This is the pair that stops the page reading as empty for most of the fleet. Worded as the card above
   // names it: "Reducible cost" said the same thing in a second word.
-  { key: "reducibleUsd", label: "Needs an APU, cost", sortable: true, numeric: true, cellClass: "text-ink-secondary" },
-  { key: "reducibleH", label: "Needs an APU, hours", sortable: true, numeric: true, cellClass: "text-ink-secondary" },
-  { key: "idlePct", label: "Idle %", sortable: true, numeric: true, cellClass: "text-ink-muted" },
-  { key: "coveragePct", label: "Data completeness", sortable: true, numeric: true, cellClass: "text-ink-muted" },
+  { key: "reducibleUsd", label: "Needs an APU, cost", sortable: true, numeric: true, cellClass: "text-ink-secondary", card: "figure" },
+  { key: "reducibleH", label: "Needs an APU, hours", sortable: true, numeric: true, cellClass: "text-ink-secondary", card: "detail" },
+  { key: "idlePct", label: "Idle %", sortable: true, numeric: true, cellClass: "text-ink-muted", card: "figure" },
+  { key: "coveragePct", label: "Data completeness", sortable: true, numeric: true, cellClass: "text-ink-muted", card: "detail" },
 ];
 const sortableKeys = (cols: DataTableColumn[]) => cols.filter((c) => c.sortable).map((c) => c.key);
 const { sort: trkSort, onSort: onTrkSort } = useUrlSort(
@@ -286,15 +287,16 @@ const drvPaged = computed(() =>
 );
 watch([drvSearch, dateFrom, dateTo], () => (drvPage.value = 1));
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const drvColumns: DataTableColumn[] = [
-  { key: "rank", label: "#", cellClass: "text-ink-tertiary" },
-  { key: "driverName", label: "Driver" },
-  { key: "score", label: "Idle score", sortable: true, numeric: true },
-  { key: "engineOnH", label: "Engine hours", sortable: true, numeric: true, cellClass: "text-ink-secondary" },
-  { key: "idleH", label: "Idle hours", sortable: true, numeric: true, cellClass: "text-ink-secondary" },
-  { key: "idlePct", label: "Idle %", sortable: true, numeric: true, cellClass: "text-ink-muted" },
-  { key: "avoidableH", label: "Avoidable hours", sortable: true, numeric: true, cellClass: "text-ink-secondary" },
-  { key: "avoidableUsd", label: "Estimated avoidable fuel cost", sortable: true, numeric: true, cellClass: "font-semibold text-ink" },
+  { key: "rank", label: "#", cellClass: "text-ink-tertiary", card: "detail" },
+  { key: "driverName", label: "Driver", card: "title" },
+  { key: "score", label: "Idle score", sortable: true, numeric: true, card: "figure" },
+  { key: "engineOnH", label: "Engine hours", sortable: true, numeric: true, cellClass: "text-ink-secondary", card: "detail" },
+  { key: "idleH", label: "Idle hours", sortable: true, numeric: true, cellClass: "text-ink-secondary", card: "figure" },
+  { key: "idlePct", label: "Idle %", sortable: true, numeric: true, cellClass: "text-ink-muted", card: "figure" },
+  { key: "avoidableH", label: "Avoidable hours", sortable: true, numeric: true, cellClass: "text-ink-secondary", card: "detail" },
+  { key: "avoidableUsd", label: "Estimated avoidable fuel cost", sortable: true, numeric: true, cellClass: "font-semibold text-ink", card: "meta" },
 ];
 // Declared after the columns it derives from; `drvSorted` above reads it lazily, so the order is safe.
 const { sort: drvSort, onSort: onDrvSort } = useUrlSort(
@@ -324,14 +326,15 @@ const capPaged = computed(() => capSorted.value.slice((capPage.value - 1) * PAGE
 function clearCap() { capQs.set({ search: undefined, parks: undefined }); }
 watch([capSearch, capFilter], () => (capPage.value = 1));
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const capColumns: DataTableColumn[] = [
-  { key: "unit_number", label: "Truck", sortable: true, cellClass: "font-medium text-ink" },
-  { key: "batch", label: "Bought as", sortable: true, cellClass: "text-ink-secondary" },
-  { key: "recorded", label: "Recorded equipment" },
-  { key: "behaves_like", label: "Long parks, last 45 days" },
-  { key: "idling_pct", label: "Parks mostly running", sortable: true, numeric: true, cellClass: "text-ink-secondary" },
-  { key: "off_pct", label: "Parks mostly off", sortable: true, numeric: true, cellClass: "text-ink-secondary" },
-  { key: "cross_check", label: "Cross-check" },
+  { key: "unit_number", label: "Truck", sortable: true, cellClass: "font-medium text-ink", card: "title" },
+  { key: "batch", label: "Bought as", sortable: true, cellClass: "text-ink-secondary", card: "sentence" },
+  { key: "recorded", label: "Recorded equipment", card: "sentence" },
+  { key: "behaves_like", label: "Long parks, last 45 days", card: "status" },
+  { key: "idling_pct", label: "Parks mostly running", sortable: true, numeric: true, cellClass: "text-ink-secondary", card: "figure" },
+  { key: "off_pct", label: "Parks mostly off", sortable: true, numeric: true, cellClass: "text-ink-secondary", card: "figure" },
+  { key: "cross_check", label: "Cross-check", card: "figure" },
 ];
 const { sort: capSort, onSort: onCapSort } = useUrlSort(
   capQs.param("sort", sortableKeys(capColumns)),

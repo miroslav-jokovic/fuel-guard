@@ -292,16 +292,17 @@ const tableRows = computed(() =>
     state: r.queueState,
   })),
 );
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "date", label: "Date", width: "sm", cellClass: "text-ink-secondary" },
-  { key: "kind", label: "Finding", width: "sm" },
-  { key: "summary", label: "What happened", width: "lg", cellClass: "text-ink-secondary" },
-  { key: "unit", label: "Unit", width: "xs", cellClass: "text-ink-secondary" },
-  { key: "amount", label: "Amount", numeric: true, width: "sm" },
+  { key: "date", label: "Date", width: "sm", cellClass: "text-ink-secondary", card: "figure" },
+  { key: "kind", label: "Finding", width: "sm", card: "title" },
+  { key: "summary", label: "What happened", width: "lg", cellClass: "text-ink-secondary", card: "sentence" },
+  { key: "unit", label: "Unit", width: "xs", cellClass: "text-ink-secondary", card: "figure" },
+  { key: "amount", label: "Amount", numeric: true, width: "sm", card: "meta" },
   // Aging is what makes an unclaimed finding visible, which is the whole accountability story the
   // Q-FUI4 ruling chose instead of a default assignee.
-  { key: "age", label: "Age", numeric: true, width: "xs" },
-  { key: "state", label: "Status", width: "sm" },
+  { key: "age", label: "Age", numeric: true, width: "xs", card: "figure" },
+  { key: "state", label: "Status", width: "sm", card: "status" },
 ];
 
 /**

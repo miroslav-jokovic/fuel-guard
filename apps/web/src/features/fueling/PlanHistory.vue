@@ -160,16 +160,17 @@ async function bulkDelete() {
   }
 }
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "created_at", label: "Created", width: "lg" },
-  { key: "created_by_label", label: "Created by", width: "lg" },
-  { key: "unit_number", label: "Truck" },
-  { key: "route", label: "Route", width: "2xl" },
-  { key: "distance_miles", label: "Distance", numeric: true },
-  { key: "stop_count", label: "Stops", numeric: true },
-  { key: "total_gallons", label: "Gallons", numeric: true },
-  { key: "total_cost", label: "Est. cost", numeric: true },
-  { key: "status", label: "Status" },
+  { key: "created_at", label: "Created", width: "lg", card: "meta" },
+  { key: "created_by_label", label: "Created by", width: "lg", card: "sentence" },
+  { key: "unit_number", label: "Truck", card: "sentence" },
+  { key: "route", label: "Route", width: "2xl", card: "title" },
+  { key: "distance_miles", label: "Distance", numeric: true, card: "figure" },
+  { key: "stop_count", label: "Stops", numeric: true, card: "detail" },
+  { key: "total_gallons", label: "Gallons", numeric: true, card: "figure" },
+  { key: "total_cost", label: "Est. cost", numeric: true, card: "figure" },
+  { key: "status", label: "Status", card: "status" },
 ];
 
 const usd = (n: number | null) => (n == null ? "—" : `$${n.toLocaleString(undefined, { maximumFractionDigits: 0 })}`);

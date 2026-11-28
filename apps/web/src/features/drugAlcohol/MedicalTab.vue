@@ -60,17 +60,20 @@ const basisOf = (row: MedicalCardRow): keyof typeof BASIS => (row.documented ? "
 const basis = qs.param("from", Object.keys(BASIS));
 const basisOptions = Object.entries(BASIS).map(([value, label]) => ({ value, label }));
 
-const sourceColumns: DataTableColumn[] = MEDICAL_SOURCES.map((s) => ({ key: `src-${s}`, label: MEDICAL_SOURCE_LABEL[s] }));
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
+const sourceColumns: DataTableColumn[] = MEDICAL_SOURCES.map((s) => ({ key: `src-${s}`, label: MEDICAL_SOURCE_LABEL[s], card: "figure" }));
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const DUE_COLUMNS: DataTableColumn[] = [
-  { key: "name", label: "Driver", sortable: true, cellClass: "font-medium text-ink" },
-  { key: "expiresOn", label: "Expires", sortable: true },
-  { key: "daysLeft", label: "Days left", sortable: true, numeric: true },
-  { key: "basis", label: "Date from" },
+  { key: "name", label: "Driver", sortable: true, cellClass: "font-medium text-ink", card: "title" },
+  { key: "expiresOn", label: "Expires", sortable: true, card: "meta" },
+  { key: "daysLeft", label: "Days left", sortable: true, numeric: true, card: "status" },
+  { key: "basis", label: "Date from", card: "sentence" },
 ];
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const DISAGREE_COLUMNS: DataTableColumn[] = [
-  { key: "name", label: "Driver", sortable: true, cellClass: "font-medium text-ink" },
-  { key: "expiresOn", label: "File keeps", sortable: true },
-  { key: "basis", label: "Because" },
+  { key: "name", label: "Driver", sortable: true, cellClass: "font-medium text-ink", card: "title" },
+  { key: "expiresOn", label: "File keeps", sortable: true, card: "meta" },
+  { key: "basis", label: "Because", card: "sentence" },
   ...sourceColumns,
 ];
 const columns = computed(() => (show.value === "disagree" ? DISAGREE_COLUMNS : DUE_COLUMNS));

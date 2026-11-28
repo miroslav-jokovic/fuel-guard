@@ -94,12 +94,13 @@ const emptyText = computed(() =>
     : `No leads marked ${LEAD_STATUS_LABELS[show.value as LeadQueueRow["status"]].toLowerCase()}.`,
 );
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "person", label: "Person" },
-  { key: "source", label: "Source" },
-  { key: "match", label: "Match" },
-  { key: "status", label: "Status" },
-  { key: "received", label: "Received" },
+  { key: "person", label: "Person", card: "title" },
+  { key: "source", label: "Source", card: "sentence" },
+  { key: "match", label: "Match", card: "figure" },
+  { key: "status", label: "Status", card: "status" },
+  { key: "received", label: "Received", card: "meta" },
 ];
 const linkTo = (id: string) => ({ query: { ...route.query, lead: id } });
 // A queue row cannot tell a purged lead from a form whose details all failed to read, so this says what is true of

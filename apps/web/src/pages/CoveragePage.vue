@@ -60,14 +60,15 @@ const covTone = (p: number) =>
 const blindTone = (p: number) =>
   p <= 15 ? "text-success-700" : p <= 50 ? "text-warning-600" : "text-danger-700";
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "vehicleId", label: "Truck", cellClass: "font-medium text-ink" },
-  { key: "fills", label: "Fills", numeric: true, cellClass: "text-ink-secondary" },
-  { key: "blindFills", label: "Not matched", numeric: true },
-  { key: "reconciledPct", label: "Samsara", numeric: true },
-  { key: "locationPct", label: "Location", numeric: true },
-  { key: "odometerPct", label: "Odometer", numeric: true },
-  { key: "attributedPct", label: "Matched to truck", numeric: true },
+  { key: "vehicleId", label: "Truck", cellClass: "font-medium text-ink", card: "title" },
+  { key: "fills", label: "Fills", numeric: true, cellClass: "text-ink-secondary", card: "figure" },
+  { key: "blindFills", label: "Not matched", numeric: true, card: "figure" },
+  { key: "reconciledPct", label: "Samsara", numeric: true, card: "figure" },
+  { key: "locationPct", label: "Location", numeric: true, card: "detail" },
+  { key: "odometerPct", label: "Odometer", numeric: true, card: "detail" },
+  { key: "attributedPct", label: "Matched to truck", numeric: true, card: "detail" },
 ];
 </script>
 

@@ -170,18 +170,19 @@ const rows = computed<Row[]>(() => {
 const page = qs.page();
 const pageRows = computed(() => rows.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE));
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const COLUMNS: DataTableColumn[] = [
-  { key: "inspectionDate", label: "Date", sortable: true, width: "sm" },
-  { key: "reportNumber", label: "Report", cellClass: "font-medium text-ink", width: "md" },
-  { key: "reportState", label: "State", sortable: true, cellClass: "text-ink-secondary", width: "xs" },
-  { key: "level", label: "Level", sortable: true, width: "md" },
-  { key: "locationDesc", label: "Location" },
-  { key: "units", label: "Units", width: "md" },
-  { key: "next", label: "Next step", width: "xl" },
-  { key: "driver", label: "Driver", width: "md" },
-  { key: "violations", label: "Violations", sortable: true, numeric: true, width: "sm" },
-  { key: "points", label: "CSA points", sortable: true, numeric: true, width: "sm" },
-  { key: "oosOrders", label: "Out of service", sortable: true, width: "md" },
+  { key: "inspectionDate", label: "Date", sortable: true, width: "sm", card: "meta" },
+  { key: "reportNumber", label: "Report", cellClass: "font-medium text-ink", width: "md", card: "title" },
+  { key: "reportState", label: "State", sortable: true, cellClass: "text-ink-secondary", width: "xs", card: "detail" },
+  { key: "level", label: "Level", sortable: true, width: "md", card: "detail" },
+  { key: "locationDesc", label: "Location", card: "detail" },
+  { key: "units", label: "Units", width: "md", card: "detail" },
+  { key: "next", label: "Next step", width: "xl", card: "sentence" },
+  { key: "driver", label: "Driver", width: "md", card: "sentence" },
+  { key: "violations", label: "Violations", sortable: true, numeric: true, width: "sm", card: "figure" },
+  { key: "points", label: "CSA points", sortable: true, numeric: true, width: "sm", card: "figure" },
+  { key: "oosOrders", label: "Out of service", sortable: true, width: "md", card: "figure" },
 ];
 const needsCount = computed(() => (work.data.value ?? []).filter((w) => w.open.total > 0).length);
 const tabs = computed(() => [

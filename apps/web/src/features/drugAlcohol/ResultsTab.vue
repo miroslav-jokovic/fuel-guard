@@ -93,11 +93,12 @@ const outcomeOptions = computed(() =>
   OUTCOMES.filter((o) => source.value.some((r) => r.outcome === o)).map((o) => ({ value: o, label: MEDSTOP_OUTCOME_LABELS[o] })),
 );
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "name", label: "Person", sortable: true, cellClass: "font-medium text-ink" },
-  { key: "test", label: "Test" },
-  { key: "collectedOn", label: "Collected", sortable: true },
-  { key: "outcome", label: "Result" },
+  { key: "name", label: "Person", sortable: true, cellClass: "font-medium text-ink", card: "title" },
+  { key: "test", label: "Test", card: "sentence" },
+  { key: "collectedOn", label: "Collected", sortable: true, card: "meta" },
+  { key: "outcome", label: "Result", card: "status" },
 ];
 const source = computed(() => (show.value === "history" ? props.history : show.value === "recent" ? props.recent : props.all));
 // Keyed by source too: a test and an order are numbered by Med-Stop separately and may share an id.

@@ -110,14 +110,15 @@ async function loadAccuracy() {
 const accTop = computed(() => acc.value.filter((r) => r.checked > 0).slice(0, 10));
 const accTone = (pct: number | null) =>
   pct == null ? "text-ink-tertiary" : pct >= 90 ? "text-success-700" : pct >= 70 ? "text-warning-700" : "text-danger-700";
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const accColumns = computed<DataTableColumn[]>(() => [
-  { key: "label", label: by.value === "vehicle" ? "Unit" : "Driver", cellClass: "font-medium text-ink" },
-  { key: "fills", label: "Fills", numeric: true, cellClass: "text-ink-secondary" },
-  { key: "checked", label: "Verifiable", numeric: true, cellClass: "text-ink-secondary" },
-  { key: "mismatches", label: "Off > 5 mi", numeric: true, cellClass: "text-ink-secondary" },
-  { key: "accuracyPct", label: "Accuracy", numeric: true },
-  { key: "avgDeviation", label: "Avg dev", numeric: true, cellClass: "text-ink-secondary" },
-  { key: "maxDeviation", label: "Max dev", numeric: true, cellClass: "text-ink-secondary" },
+  { key: "label", label: by.value === "vehicle" ? "Unit" : "Driver", cellClass: "font-medium text-ink", card: "title" },
+  { key: "fills", label: "Fills", numeric: true, cellClass: "text-ink-secondary", card: "detail" },
+  { key: "checked", label: "Verifiable", numeric: true, cellClass: "text-ink-secondary", card: "figure" },
+  { key: "mismatches", label: "Off > 5 mi", numeric: true, cellClass: "text-ink-secondary", card: "figure" },
+  { key: "accuracyPct", label: "Accuracy", numeric: true, card: "figure" },
+  { key: "avgDeviation", label: "Avg dev", numeric: true, cellClass: "text-ink-secondary", card: "detail" },
+  { key: "maxDeviation", label: "Max dev", numeric: true, cellClass: "text-ink-secondary", card: "detail" },
 ]);
 
 watch([from, to, by], loadAccuracy);
@@ -138,11 +139,12 @@ async function loadMetrics() {
 }
 onMounted(loadMetrics);
 const pct = (n: number | null) => (n == null ? "—" : `${Math.round(n * 100)}%`);
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const leadColumns: DataTableColumn[] = [
-  { key: "label", label: "Signal" },
-  { key: "decided", label: "Reviewed", numeric: true, cellClass: "text-ink-secondary" },
-  { key: "confirmed", label: "Confirmed", numeric: true, cellClass: "text-ink-secondary" },
-  { key: "precision", label: "Precision", numeric: true },
+  { key: "label", label: "Signal", card: "title" },
+  { key: "decided", label: "Reviewed", numeric: true, cellClass: "text-ink-secondary", card: "figure" },
+  { key: "confirmed", label: "Confirmed", numeric: true, cellClass: "text-ink-secondary", card: "figure" },
+  { key: "precision", label: "Precision", numeric: true, card: "figure" },
 ];
 
 // Estimated recall (from the sampled audit) — shown alongside precision to complete the accuracy picture.

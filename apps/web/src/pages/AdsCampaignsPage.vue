@@ -65,10 +65,11 @@ function closeCreate(): void {
   start.value = "";
 }
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "name", label: "Campaign" },
-  { key: "state", label: "Where it is" },
-  { key: "changed", label: "Last change" },
+  { key: "name", label: "Campaign", card: "title" },
+  { key: "state", label: "Where it is", card: "status" },
+  { key: "changed", label: "Last change", card: "meta" },
 ];
 const linkTo = (id: string) => ({ query: { ...route.query, campaign: id } });
 </script>

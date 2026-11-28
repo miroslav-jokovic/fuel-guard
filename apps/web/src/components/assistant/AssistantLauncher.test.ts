@@ -240,4 +240,25 @@ describe("AssistantLauncher", () => {
     w.unmount();
     expect(clearance()).toBe("");
   });
+  // Small-screen audit 2026-11-28: on a phone the corner orb sat over whatever the reader scrolled past.
+  it("steps aside on a phone while the page scrolls down, and comes back on the way up", async () => {
+    const mm = vi.fn((q: string) => ({ matches: q.includes("max-width: 767px"), media: q, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, onchange: null, dispatchEvent: () => false }));
+    vi.stubGlobal("matchMedia", mm);
+    const scrollTo = async (y: number) => {
+      Object.defineProperty(window, "scrollY", { value: y, configurable: true });
+      window.dispatchEvent(new Event("scroll"));
+      await flushPromises();
+    };
+    const { w } = await mountAt("/");
+    await scrollTo(400);
+    expect(launcher()!.classList.contains("is-tucked")).toBe(true);
+    await scrollTo(300);
+    expect(launcher()!.classList.contains("is-tucked")).toBe(false);
+    await scrollTo(600);
+    await scrollTo(20);
+    expect(launcher()!.classList.contains("is-tucked")).toBe(false);
+    w.unmount();
+    vi.unstubAllGlobals();
+    Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
+  });
 });

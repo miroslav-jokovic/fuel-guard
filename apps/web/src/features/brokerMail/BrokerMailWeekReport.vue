@@ -29,18 +29,19 @@ const backups = (s: BrokerMailWeekStats) => s.wouldText.backupDay + s.wouldText.
 const week = computed<BrokerMailWeek | null>(() => data.value ?? null);
 const matchTone = computed(() => (week.value?.passMarks.matchedOnePass === null ? undefined : week.value?.passMarks.matchedOnePass ? "text-success-700" : "text-danger-700"));
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const statColumns: DataTableColumn[] = [
   { key: "label", label: "", card: "title" },
-  { key: "external", label: "External", align: "right" },
-  { key: "candidates", label: "Broker", align: "right" },
-  { key: "one", label: "One load", align: "right" },
-  { key: "bySubject", label: "By subject", align: "right" },
-  { key: "several", label: "Several / none", align: "right" },
-  { key: "viaList", label: "Via a list", align: "right" },
-  { key: "reply", label: "Reply (median · 90 %)", align: "right" },
-  { key: "colleague", label: "Colleague answered", align: "right" },
-  { key: "texts", label: "Texts (night)", align: "right" },
-  { key: "backups", label: "Backup notices", align: "right" },
+  { key: "external", label: "External", align: "right", card: "figure" },
+  { key: "candidates", label: "Broker", align: "right", card: "figure" },
+  { key: "one", label: "One load", align: "right", card: "figure" },
+  { key: "bySubject", label: "By subject", align: "right", card: "detail" },
+  { key: "several", label: "Several / none", align: "right", card: "detail" },
+  { key: "viaList", label: "Via a list", align: "right", card: "detail" },
+  { key: "reply", label: "Reply (median · 90 %)", align: "right", card: "detail" },
+  { key: "colleague", label: "Colleague answered", align: "right", card: "detail" },
+  { key: "texts", label: "Texts (night)", align: "right", card: "detail" },
+  { key: "backups", label: "Backup notices", align: "right", card: "detail" },
 ];
 const statRow = (key: string, label: string, s: BrokerMailWeekStats, extra: Record<string, unknown> = {}) => ({
   key, label, ...extra,
@@ -60,12 +61,13 @@ const mailboxRows = computed(() => (week.value?.mailboxes ?? []).map((m) => stat
 type StatRow = ReturnType<typeof statRow> & { runs?: BrokerMailWeek["days"][number]["runs"] };
 const statOf = (r: unknown) => r as StatRow;
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const sampleColumns: DataTableColumn[] = [
   { key: "receivedAt", label: "Received", card: "meta" },
-  { key: "ownerName", label: "Outlook of", card: "meta" },
+  { key: "ownerName", label: "Outlook of", card: "sentence" },
   { key: "fromAddress", label: "From", card: "title" },
-  { key: "subject", label: "Subject" },
-  { key: "loadRef", label: "Load" },
+  { key: "subject", label: "Subject", card: "sentence" },
+  { key: "loadRef", label: "Load", card: "figure" },
   { key: "threadState", label: "360 says", card: "status" },
 ];
 const THREAD_WORDS = { waiting: "Still waiting", answered_by_owner: "Answered", answered_by_colleague: "Answered by a colleague" } as const;
@@ -116,7 +118,7 @@ const THREAD_WORDS = { waiting: "Still waiting", answered_by_owner: "Answered", 
         </AppCard>
 
         <!-- ui-adoption: unpaged — one row per day of a seven-day range. -->
-        <DataTable :columns="[...statColumns, { key: 'runs', label: 'Reader runs', align: 'right' }]" :rows="dayRows" :row-key="(r) => statOf(r).key" empty-text="No days.">
+        <DataTable :columns="[...statColumns, { key: 'runs', label: 'Reader runs', align: 'right', card: 'detail' }]" :rows="dayRows" :row-key="(r) => statOf(r).key" empty-text="No days.">
           <template #cell-runs="{ row }">
             <span v-if="statOf(row).runs" :class="statOf(row).runs!.errors ? 'text-danger-700' : 'text-ink-secondary'">
               {{ statOf(row).runs!.runs }} / {{ statOf(row).runs!.runsExpected }}<template v-if="statOf(row).runs!.errors"> · {{ statOf(row).runs!.errors }} errors</template>

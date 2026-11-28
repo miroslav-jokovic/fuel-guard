@@ -114,17 +114,18 @@ const fmtUsd = (n: number) => n.toLocaleString(undefined, { style: "currency", c
 const fmtRate = (n: number | null) =>
   n == null ? "—" : n.toLocaleString(undefined, { style: "currency", currency: "USD", minimumFractionDigits: 2 });
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "rank", label: "#", numeric: true, cellClass: "text-ink-tertiary", sortable: true },
-  { key: "name", label: "Dispatcher", cellClass: "font-medium text-ink", sortable: true },
-  { key: "loads", label: "Loads", numeric: true, sortable: true },
-  { key: "miles", label: "Billed miles", numeric: true, cellClass: "text-ink-tertiary", sortable: true },
-  { key: "ratePerMile", label: "Rate / mile", numeric: true, sortable: true },
-  { key: "dot", label: "Against the fleet" },
-  { key: "linehaul", label: "Freight", numeric: true, sortable: true },
-  { key: "accessorial", label: "Extras", numeric: true, sortable: true },
-  { key: "revenue", label: "Total booked", numeric: true, sortable: true },
-  { key: "unpostedLoads", label: "Not booked yet", numeric: true, cellClass: "text-ink-tertiary", sortable: true },
+  { key: "rank", label: "#", numeric: true, cellClass: "text-ink-tertiary", sortable: true, card: "detail" },
+  { key: "name", label: "Dispatcher", cellClass: "font-medium text-ink", sortable: true, card: "title" },
+  { key: "loads", label: "Loads", numeric: true, sortable: true, card: "figure" },
+  { key: "miles", label: "Billed miles", numeric: true, cellClass: "text-ink-tertiary", sortable: true, card: "figure" },
+  { key: "ratePerMile", label: "Rate / mile", numeric: true, sortable: true, card: "figure" },
+  { key: "dot", label: "Against the fleet", card: "none" },
+  { key: "linehaul", label: "Freight", numeric: true, sortable: true, card: "detail" },
+  { key: "accessorial", label: "Extras", numeric: true, sortable: true, card: "detail" },
+  { key: "revenue", label: "Total booked", numeric: true, sortable: true, card: "meta" },
+  { key: "unpostedLoads", label: "Not booked yet", numeric: true, cellClass: "text-ink-tertiary", sortable: true, card: "detail" },
 ];
 // No default sort: the API's own order IS rank order, so "unsorted" already reads as ranked.
 const { sort, onSort } = useUrlSort(

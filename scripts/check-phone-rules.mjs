@@ -186,6 +186,91 @@ function renderSet(pages) {
   return [...seen].sort();
 }
 
+/**
+ * Rule 3 everywhere else (SMALL-SCREENS-PLAN Q-SM6, owner 2026-11-28 "proceed as recommended"): every
+ * column of every web table says where it stands on a phone, not only the shop's.
+ *
+ * WHY: an unmarked table draws a card derived from column order (D-SM3), so Fuel alerts' cards were
+ * titled by their severity badge with the date nowhere; and a PARTLY marked table hides every column it
+ * did not mark — Broker mail's settings dropped its row button on a phone, Fuel log's declines three
+ * columns. Measured 2026-11-28: 99 files carried unmarked columns; the list pages and every partly
+ * marked table were marked that day.
+ *
+ * The rest stand below and may only SHRINK: a file here that is fully marked must leave the list (a
+ * stale entry fails), and a file not here with an unmarked column fails. Mark a table when you next
+ * touch it, with real rows on a phone, and take it off.
+ */
+export const CARDLESS_GRANDFATHERED = new Set([
+  "apps/web/src/components/files/CertificationHistory.vue",
+  "apps/web/src/dev/DesignSystemLabPage.vue",
+  "apps/web/src/features/accounting/ActivityTable.vue",
+  "apps/web/src/features/accounting/CpmOwnerOperatorTable.vue",
+  "apps/web/src/features/accounting/FamilySummaryTable.vue",
+  "apps/web/src/features/accounting/FleetMonthTable.vue",
+  "apps/web/src/features/accounting/IncomeStatementTable.vue",
+  "apps/web/src/features/accounting/cpmTruckColumns.ts",
+  "apps/web/src/features/ads/AdsCampaignConcepts.vue",
+  "apps/web/src/features/ads/AdsSpendCard.vue",
+  "apps/web/src/features/anomalies/AnomalyDetail.vue",
+  "apps/web/src/features/chat/compliance/AccessLogTab.vue",
+  "apps/web/src/features/chat/compliance/ConversationsTab.vue",
+  "apps/web/src/features/chat/compliance/ExportsTab.vue",
+  "apps/web/src/features/chat/compliance/HoldsTab.vue",
+  "apps/web/src/features/compliance/ExportHistory.vue",
+  "apps/web/src/features/devices/ScannersSection.vue",
+  "apps/web/src/features/dispatch/LoadExceptionsTable.vue",
+  "apps/web/src/features/drugAlcohol/RosterTab.vue",
+  "apps/web/src/features/fuelCards/ActiveOverridesPanel.vue",
+  "apps/web/src/features/fuelCards/CardEffectiveConfig.vue",
+  "apps/web/src/features/fuelCards/CardOperationDrawer.vue",
+  "apps/web/src/features/fuelCards/EfsLocationPicker.vue",
+  "apps/web/src/features/idle/IdleBurnRatesPanel.vue",
+  "apps/web/src/features/ifta/DriverFuelUploadDialog.vue",
+  "apps/web/src/features/import/EfsImportDrawer.vue",
+  "apps/web/src/features/jobs/FailedJobsCard.vue",
+  "apps/web/src/features/permissions/WhoHasAccessTab.vue",
+  "apps/web/src/features/reconcile/BuyDisciplineTab.vue",
+  "apps/web/src/features/reconcile/BuyingHabitsTable.vue",
+  "apps/web/src/features/reconcile/DiscountCaptureTab.vue",
+  "apps/web/src/features/reconcile/ExceptionsTab.vue",
+  "apps/web/src/features/reconcile/WeeklyBillCard.vue",
+  "apps/web/src/features/recruitment/ApplicationInviteCard.vue",
+  "apps/web/src/features/recruitment/EmployerInquirySection.vue",
+  "apps/web/src/features/recruitment/PspRecordsSection.vue",
+  "apps/web/src/features/roster/TruckPapersWidget.vue",
+  "apps/web/src/features/roster/VehicleSetupImport.vue",
+  "apps/web/src/features/settings/AlertRoutesEditor.vue",
+  "apps/web/src/features/settings/FeedFreshnessCard.vue",
+  "apps/web/src/features/tolls/TollTagImportDrawer.vue",
+  "apps/web/src/features/training/TrainingVideos.vue",
+  "apps/web/src/pages/AdsAutomationPage.vue",
+  "apps/web/src/pages/AdsOverviewPage.vue",
+  "apps/web/src/pages/ChatTeamsPage.vue",
+  "apps/web/src/pages/DataSyncPage.vue",
+  "apps/web/src/pages/DevicesSettingsPage.vue",
+  "apps/web/src/pages/DriverPaperIntakePage.vue",
+  "apps/web/src/pages/FleetpalSettingsPage.vue",
+  "apps/web/src/pages/McleodFleetsSettingsPage.vue",
+  "apps/web/src/pages/RecruitmentTemplatesPage.vue",
+  "apps/web/src/pages/VehicleDetailPage.vue",
+]);
+
+/** Every `.vue`/`.ts` under apps/web/src that is not a test, for the office-wide rule 3. */
+function webFiles(dir = WEB_SRC) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((d) => {
+    const p = join(dir, d.name);
+    if (d.isDirectory()) return webFiles(p);
+    return /\.(vue|ts)$/.test(d.name) && !/\.test\.ts$/.test(d.name) ? [p] : [];
+  });
+}
+
+/** Office-wide rule 3 against the grandfather list: new unmarked files, and stale entries. */
+export function cardlessOutsideList(unmarkedByFile, grandfathered) {
+  const fresh = [...unmarkedByFile.entries()].filter(([file]) => !grandfathered.has(file)).flatMap(([, at]) => at);
+  const stale = [...grandfathered].filter((file) => !unmarkedByFile.has(file));
+  return { fresh, stale };
+}
+
 function selfTest() {
   const failures = [];
   const expect = (name, got, want) => {
@@ -209,6 +294,10 @@ function selfTest() {
   expect("stacked table components flagged", stackedTables("p.vue", `<template>\n<ListA />\n<ListB />\n</template>`, new Set(["ListA", "ListB"])), ["p.vue:3"]);
   expect("tabbed tables pass", stackedTables("p.vue", `<template><div><DataTable v-if="tab === 'a'" /><template v-else><DataTable :rows="b" /></template></div></template>`), []);
   expect("shop routes only", shopPages([`{ path: "/shop/units", component: () => import("@/pages/UnitsPage.vue") }, { path: "/vehicles", component: () => import("@/pages/VehiclesPage.vue") }`]).map((p) => relative(WEB_SRC, p)), ["pages/UnitsPage.vue"]);
+  {
+    const got = cardlessOutsideList(new Map([["a.vue", ["a.vue:3"]], ["b.vue", ["b.vue:9"]]]), new Set(["a.vue", "c.vue"]));
+    expect("office unmarked outside the list flagged, stale entry flagged", got, { fresh: ["b.vue:9"], stale: ["c.vue"] });
+  }
   return failures;
 }
 
@@ -218,7 +307,7 @@ if (process.argv.includes("--self-test")) {
     console.error(`check-phone-rules: self-test failed\n  ${failures.join("\n  ")}`);
     process.exit(1);
   }
-  console.log("check-phone-rules: self-test passed (18 fixtures)");
+  console.log("check-phone-rules: self-test passed (19 fixtures)");
   process.exit(0);
 }
 
@@ -249,6 +338,16 @@ for (const file of files) {
     findings["two tables on screen at once — use tabs (rule 9)"].push(...stackedTables(at, source, tables));
   }
 }
+const unmarkedByFile = new Map();
+for (const file of webFiles()) {
+  const at = relative(ROOT, file);
+  if (files.includes(file)) continue; // the shop's, held to rule 3 with no list above
+  const hits = unmarkedColumns(at, readFileSync(file, "utf8"));
+  if (hits.length) unmarkedByFile.set(at, hits);
+}
+const office = cardlessOutsideList(unmarkedByFile, CARDLESS_GRANDFATHERED);
+findings["an unmarked card column on an office table (rule 3, Q-SM6)"] = office.fresh;
+findings["a CARDLESS_GRANDFATHERED entry that is fully marked now — take it off the list"] = office.stale;
 if (failures.length) console.error(`check-phone-rules: self-test failed\n  ${failures.join("\n  ")}`);
 const broken = Object.entries(findings).filter(([, list]) => list.length);
 for (const [rule, list] of broken) console.error(`check-phone-rules: ${list.length} × ${rule}\n  ${list.join("\n  ")}`);
@@ -257,4 +356,4 @@ if (failures.length || broken.length || pages.length === 0) {
   console.error("See DESIGN-SYSTEM-CONTRACT.md §9 (phone and tablet).");
   process.exit(1);
 }
-console.log(`check-phone-rules: ${files.length} shop files (${pages.length} pages) meet §9`);
+console.log(`check-phone-rules: ${files.length} shop files (${pages.length} pages) meet §9; ${CARDLESS_GRANDFATHERED.size} office tables still owe card marks (Q-SM6)`);

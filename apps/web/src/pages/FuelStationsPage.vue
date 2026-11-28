@@ -93,15 +93,16 @@ watch([search, stateFilter, brandFilter, priceFilter], () => (page.value = 1));
 const price = (n: number | null) => (n == null ? "—" : `$${n.toFixed(3)}`);
 const brandLabel = (b: string) => b.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "name", label: "Truck stop", sortable: true, width: "lg", cellClass: "font-medium text-ink" },
-  { key: "brand", label: "Brand", sortable: true, width: "sm", cellClass: "text-ink-secondary" },
-  { key: "state", label: "State", sortable: true, width: "xs" },
-  { key: "city", label: "Location", sortable: true, width: "md", cellClass: "text-ink-secondary" },
-  { key: "storeNumber", label: "Store #", sortable: true, width: "sm", cellClass: "text-ink-muted tabular-nums" },
-  { key: "netPrice", label: "Net $/gal", sortable: true, numeric: true, width: "sm" },
-  { key: "postedPrice", label: "Posted", sortable: true, numeric: true, width: "sm" },
-  { key: "ageHours", label: "Price age", sortable: true, numeric: true, width: "sm" },
+  { key: "name", label: "Truck stop", sortable: true, width: "lg", cellClass: "font-medium text-ink", card: "title" },
+  { key: "brand", label: "Brand", sortable: true, width: "sm", cellClass: "text-ink-secondary", card: "sentence" },
+  { key: "state", label: "State", sortable: true, width: "xs", card: "sentence" },
+  { key: "city", label: "Location", sortable: true, width: "md", cellClass: "text-ink-secondary", card: "sentence" },
+  { key: "storeNumber", label: "Store #", sortable: true, width: "sm", cellClass: "text-ink-muted tabular-nums", card: "detail" },
+  { key: "netPrice", label: "Net $/gal", sortable: true, numeric: true, width: "sm", card: "figure" },
+  { key: "postedPrice", label: "Posted", sortable: true, numeric: true, width: "sm", card: "figure" },
+  { key: "ageHours", label: "Price age", sortable: true, numeric: true, width: "sm", card: "figure" },
 ];
 /**
  * Cheapest net price first is where the list OPENS — it is the question a dispatcher brings here — so

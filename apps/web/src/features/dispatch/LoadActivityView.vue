@@ -60,14 +60,15 @@ const shown = computed(() => {
 });
 const pageRows = computed(() => shown.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE));
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns = computed<DataTableColumn[]>(() => [
-  { key: "label", label: who.value === "trucks" ? "Truck" : "Driver", width: "lg", cellClass: "font-medium text-ink" },
-  { key: "idle", label: "Without a load", width: "md" },
-  { key: "now", label: "Load now", width: "md" },
-  { key: "planned", label: "Next planned", width: "md" },
-  { key: "lastPickupAt", label: "Last pickup", width: "lg" },
-  { key: "lastDeliveryAt", label: "Last delivery", width: "lg" },
-  ...(who.value === "drivers" ? [{ key: "hos", label: "HOS now", width: "sm" as const }] : []),
+  { key: "label", label: who.value === "trucks" ? "Truck" : "Driver", width: "lg", cellClass: "font-medium text-ink", card: "title" },
+  { key: "idle", label: "Without a load", width: "md", card: "status" },
+  { key: "now", label: "Load now", width: "md", card: "figure" },
+  { key: "planned", label: "Next planned", width: "md", card: "figure" },
+  { key: "lastPickupAt", label: "Last pickup", width: "lg", card: "detail" },
+  { key: "lastDeliveryAt", label: "Last delivery", width: "lg", card: "meta" },
+  ...(who.value === "drivers" ? [{ key: "hos", label: "HOS now", width: "sm" as const, card: "figure" as const }] : []),
 ]);
 
 const since = computed(() => formatDate(data.value?.historyFrom ?? data.value?.windowFrom ?? null));

@@ -209,6 +209,8 @@ Read before the build, and each one changed the design:
   every table page by page with real rows, ~97 small edits; (b) a gate that refuses an unmarked
   `DataTable` on a page, ratcheted from today's count; (c) both. Recommendation: (c) — the ratchet
   stops new ones, the marking follows the most-used pages first.
+  **Ruled 2026-11-28 (owner: "proceed with recommended solutions and as proposed"): (c).** See the
+  log entry of that date.
 
 ## 6. Phases
 
@@ -538,4 +540,19 @@ Table layout at desk widths. New data on any card.
     column order (D-SM3) — Fuel alerts shows what that costs when the first column is a badge. Marking
     them is a page-by-page job, owed with real rows on each (Q-SM6). The Ask AI orb sits over the
     Driver files card's "Drivers" link on the phone dashboard.
+- **2026-11-28, Q-SM6 ruled (c) and built** (branch `claude/card-marks-ratchet`).
+  - **Marked:** 47 files' tables — every page-level list, the dispatch board, and the three PARTLY
+    marked tables that hid columns on a phone (Broker mail settings dropped its row button; Broker
+    mail's week report seven columns; Fuel log's card list one). 99 files owed marks in the morning, 52
+    now.
+  - **Gate:** `check-phone-rules.mjs` holds rule 3 on every web table, not only the shop's, against
+    `CARDLESS_GRANDFATHERED` — a new unmarked file fails, a listed file that is now fully marked fails
+    until it leaves the list.
+  - **Found on the way:** a card title holding a link AND a button (IFTA's chevron beside the truck)
+    stretched both, so the chevron was covered; the link alone stretches now and the button sits above
+    it. A driver's Recent fills printed the truck's row id (a UUID) at every width; it prints the unit.
+  - **Ask AI orb:** on a phone it steps aside while the page scrolls down and comes back on the way up
+    or at the top (it sat over the Driver files card's link on Operations). Desk unchanged.
+  - **Seen** at 390 px with fixture rows: the dispatch board, Users. Not seen with real rows — the
+    owner's phone on staging is the check.
 

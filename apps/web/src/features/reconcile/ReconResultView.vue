@@ -176,17 +176,18 @@ const pageRows = computed(() => tableRows.value.slice((page.value - 1) * PAGE_SI
 
 // The card's last four sit under the unit rather than in a column: with nine, the Detail column — the
 // one saying by how much — ran off a 1440-px screen.
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "status", label: "Status", width: "lg" },
-  { key: "date", label: "Date", width: "sm", cellClass: "text-ink-secondary" },
-  { key: "unit", label: "Unit · card", width: "sm", cellClass: "text-ink-secondary" },
-  { key: "site", label: "Site", width: "md", cellClass: "text-ink-secondary" },
-  { key: "gallons", label: "Gallons (Pilot / ours)", numeric: true, width: "md" },
-  { key: "amount", label: "Amount (Pilot / ours)", numeric: true, width: "lg" },
+  { key: "status", label: "Status", width: "lg", card: "status" },
+  { key: "date", label: "Date", width: "sm", cellClass: "text-ink-secondary", card: "meta" },
+  { key: "unit", label: "Unit · card", width: "sm", cellClass: "text-ink-secondary", card: "title" },
+  { key: "site", label: "Site", width: "md", cellClass: "text-ink-secondary", card: "sentence" },
+  { key: "gallons", label: "Gallons (Pilot / ours)", numeric: true, width: "md", card: "figure" },
+  { key: "amount", label: "Amount (Pilot / ours)", numeric: true, width: "lg", card: "figure" },
   // Detail alone wraps: it is the matcher's own sentence ("On the report; no matching fill recorded.")
   // and was clipped at the screen edge on one line. The table's `nowrap` is inherited, so the cell's own
   // class wins without wrapping the status badges and headers with it.
-  { key: "note", label: "Detail", width: "xl", cellClass: "text-ink-secondary whitespace-normal" },
+  { key: "note", label: "Detail", width: "xl", cellClass: "text-ink-secondary whitespace-normal", card: "sentence" },
 ];
 </script>
 

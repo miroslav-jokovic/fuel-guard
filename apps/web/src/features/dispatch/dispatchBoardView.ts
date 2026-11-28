@@ -168,20 +168,21 @@ export function availableTone(r: DispatchBoardRow, now: Date): "danger" | "warni
  * tick away in the column picker for whoever runs the dense board (`BOARD_LIVE_COLUMNS`, hidden by
  * default). Every column sorts, by the quantity its words describe (`boardSortValue`).
  */
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 export const BOARD_COLUMNS: DataTableColumn[] = [
-  { key: "unit", label: "Truck", width: "sm", sortable: true, cellClass: "font-medium text-ink" },
-  { key: "driver", label: "Driver", width: "md", sortable: true },
-  { key: "dispatcher", label: "Dispatcher", width: "sm", sortable: true },
-  { key: "available", label: "Available", width: "md", sortable: true },
-  { key: "availableIn", label: "Available in", width: "lg", sortable: true },
-  { key: "milesLeft", label: "Miles left", width: "sm", sortable: true, numeric: true },
-  { key: "status", label: "Status", width: "md", sortable: true },
-  { key: "warnings", label: "Warnings", width: "md", sortable: true },
-  { key: "hos", label: "HOS", width: "sm", sortable: true },
-  { key: "now", label: "Now", width: "md", sortable: true },
-  { key: "load", label: "Current load", width: "md", sortable: true },
-  { key: "nextStop", label: "Next stop", width: "md", sortable: true },
-  { key: "next", label: "Next load", width: "sm", sortable: true },
+  { key: "unit", label: "Truck", width: "sm", sortable: true, cellClass: "font-medium text-ink", card: "title" },
+  { key: "driver", label: "Driver", width: "md", sortable: true, card: "sentence" },
+  { key: "dispatcher", label: "Dispatcher", width: "sm", sortable: true, card: "figure" },
+  { key: "available", label: "Available", width: "md", sortable: true, card: "meta" },
+  { key: "availableIn", label: "Available in", width: "lg", sortable: true, card: "sentence" },
+  { key: "milesLeft", label: "Miles left", width: "sm", sortable: true, numeric: true, card: "figure" },
+  { key: "status", label: "Status", width: "md", sortable: true, card: "status" },
+  { key: "warnings", label: "Warnings", width: "md", sortable: true, card: "detail" },
+  { key: "hos", label: "HOS", width: "sm", sortable: true, card: "detail" },
+  { key: "now", label: "Now", width: "md", sortable: true, card: "detail" },
+  { key: "load", label: "Current load", width: "md", sortable: true, card: "detail" },
+  { key: "nextStop", label: "Next stop", width: "md", sortable: true, card: "detail" },
+  { key: "next", label: "Next load", width: "sm", sortable: true, card: "detail" },
 ];
 export const BOARD_LIVE_COLUMNS = ["hos", "now", "load", "nextStop", "next"] as const;
 
@@ -193,7 +194,7 @@ export const BOARD_LIVE_COLUMNS = ["hos", "now", "load", "nextStop", "next"] as 
  * at 1440 px every visible option pushed Notes off the board, and the price is in the truck drawer.
  * `sm` because a figure up to "$11,000.00" fits, and its split note wraps.
  */
-export const BOARD_RATE_COLUMN: DataTableColumn = { key: "rate", label: "Rate", width: "sm", sortable: true, numeric: true };
+export const BOARD_RATE_COLUMN: DataTableColumn = { key: "rate", label: "Rate", width: "sm", sortable: true, numeric: true, card: "figure" };
 /** What a reader who never chose columns starts without: the Live columns (D-DBV1) and Rate (Q-RATE1). */
 export const BOARD_DEFAULT_HIDDEN = [...BOARD_LIVE_COLUMNS, BOARD_RATE_COLUMN.key];
 export function withRateColumn(columns: DataTableColumn[], seesRates: boolean): DataTableColumn[] {

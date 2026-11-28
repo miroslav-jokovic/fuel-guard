@@ -75,16 +75,17 @@ const vehicleLabel = (id: string | null): string =>
 const driverLabel = (id: string | null): string =>
   (drivers.value ?? []).find((driver) => driver.id === id)?.full_name ?? "—";
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
   // H-U3: the load reference leads. A reviewer is being asked to clear a specific truckload, and
   // every row used to open with "2 products" — the queue named the freight by a count and never by
   // the number the rest of the business uses for it.
-  { key: "load_ref", label: "Load #", width: "md", cellClass: "font-medium text-ink" },
-  { key: "products", label: "Products", width: "md" },
-  { key: "vehicle_id", label: "Truck", width: "md", cellClass: "text-ink-secondary" },
-  { key: "driver_id", label: "Driver", width: "lg", cellClass: "text-ink-secondary" },
-  { key: "waiting", label: "Waiting", numeric: true, width: "sm", cellClass: "font-medium text-ink-secondary" },
-  { key: "created_at", label: "Created", width: "lg", cellClass: "text-ink-secondary" },
+  { key: "load_ref", label: "Load #", width: "md", cellClass: "font-medium text-ink", card: "title" },
+  { key: "products", label: "Products", width: "md", card: "sentence" },
+  { key: "vehicle_id", label: "Truck", width: "md", cellClass: "text-ink-secondary", card: "figure" },
+  { key: "driver_id", label: "Driver", width: "lg", cellClass: "text-ink-secondary", card: "sentence" },
+  { key: "waiting", label: "Waiting", numeric: true, width: "sm", cellClass: "font-medium text-ink-secondary", card: "figure" },
+  { key: "created_at", label: "Created", width: "lg", cellClass: "text-ink-secondary", card: "meta" },
 ];
 </script>
 

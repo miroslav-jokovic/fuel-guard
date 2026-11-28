@@ -113,17 +113,18 @@ const SOURCE: Record<string, { label: string; cls: string; title: string }> = {
 };
 const source = (s: string | null) => SOURCE[s ?? ""] ?? { label: "—", cls: toneClass("neutral"), title: "Unknown source" };
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "fueledAt", label: "Date", sortable: true, cellClass: "text-ink-secondary" },
-  { key: "unit", label: "Truck", sortable: true, cellClass: "font-medium text-ink" },
-  { key: "driverName", label: "Driver", sortable: true, cellClass: "text-ink-secondary" },
-  { key: "entered", label: "Entered", sortable: true, numeric: true, cellClass: "text-ink-secondary" },
-  { key: "samsara", label: "Samsara", sortable: true, numeric: true, cellClass: "text-ink-secondary" },
-  { key: "samsaraOdometerSource", label: "Source" },
-  { key: "offset", label: "Offset", sortable: true, numeric: true, cellClass: "text-ink-muted" },
-  { key: "diff", label: "Difference", sortable: true, numeric: true },
-  { key: "timeBasis", label: "Time basis" },
-  { key: "locationConfidence", label: "Location" },
+  { key: "fueledAt", label: "Date", sortable: true, cellClass: "text-ink-secondary", card: "meta" },
+  { key: "unit", label: "Truck", sortable: true, cellClass: "font-medium text-ink", card: "title" },
+  { key: "driverName", label: "Driver", sortable: true, cellClass: "text-ink-secondary", card: "sentence" },
+  { key: "entered", label: "Entered", sortable: true, numeric: true, cellClass: "text-ink-secondary", card: "figure" },
+  { key: "samsara", label: "Samsara", sortable: true, numeric: true, cellClass: "text-ink-secondary", card: "figure" },
+  { key: "samsaraOdometerSource", label: "Source", card: "detail" },
+  { key: "offset", label: "Offset", sortable: true, numeric: true, cellClass: "text-ink-muted", card: "detail" },
+  { key: "diff", label: "Difference", sortable: true, numeric: true, card: "figure" },
+  { key: "timeBasis", label: "Time basis", card: "detail" },
+  { key: "locationConfidence", label: "Location", card: "detail" },
 ];
 // The default (newest first) is the fallback of both parameters, so a plain link opens on it and it
 // never reaches the URL. The third click on Date — "no sort" — is still a state of its own: choosing

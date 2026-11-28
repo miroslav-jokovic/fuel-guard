@@ -116,14 +116,15 @@ function status(m: BrokerMailMailbox): { tone: BadgeTone; text: string; hint: st
   return { tone: "neutral", text: "Not read yet", hint: "Read on the first run after mail reading is switched on." };
 }
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
   { key: "name", label: "Dispatcher", card: "title" },
-  { key: "email", label: "Sign-in email", card: "meta" },
-  { key: "mcleodLogins", label: "McLeod login", card: "meta" },
+  { key: "email", label: "Sign-in email", card: "sentence" },
+  { key: "mcleodLogins", label: "McLeod login", card: "sentence" },
   { key: "status", label: "Outlook", card: "status" },
-  { key: "texts", label: "Texts", card: "meta" },
-  { key: "backups", label: "Backups", card: "meta" },
-  { key: "act", label: "", align: "right" },
+  { key: "texts", label: "Texts", card: "figure" },
+  { key: "backups", label: "Backups", card: "detail" },
+  { key: "act", label: "", align: "right", card: "status" },
 ];
 const rowOf = (r: unknown) => r as BrokerMailMailbox;
 </script>

@@ -53,10 +53,11 @@ watch(courseId, () => {
 });
 const dueOn = ref<string | null>(null);
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "full_name", label: "Driver" },
-  { key: "phone", label: "Phone" },
-  { key: "reach", label: "Can we text?" },
+  { key: "full_name", label: "Driver", card: "title" },
+  { key: "phone", label: "Phone", card: "sentence" },
+  { key: "reach", label: "Can we text?", card: "sentence" },
 ];
 
 const TO_OPTIONS = [
