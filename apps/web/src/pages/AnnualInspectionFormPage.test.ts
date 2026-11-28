@@ -45,9 +45,11 @@ const state = vi.hoisted(() => ({
   discard: { mutateAsync: vi.fn(async () => undefined), isPending: { value: false } },
 }));
 
+const routerSpy = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+
 vi.mock("vue-router", () => ({
   useRoute: () => ({ params: { id: "insp_1" } }),
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => routerSpy,
 }));
 vi.mock("@/features/maintenance/useAnnualInspections", () => ({
   useInspectionQuery: () => ({
@@ -274,6 +276,9 @@ describe("a draft can be abandoned", () => {
     await flushPromises();
     expect(state.discard.mutateAsync).toHaveBeenCalledWith("insp_1");
     expect(spy).toHaveBeenCalledWith(expect.objectContaining({ confirmLabel: "Discard", tone: "danger" }));
+    // Replaced, not pushed: the discarded draft must not stay a step Back can return to.
+    expect(routerSpy.replace).toHaveBeenCalledWith({ name: "annual-inspections" });
+    expect(routerSpy.push).not.toHaveBeenCalledWith({ name: "annual-inspections" });
   });
 
   it("does nothing when the confirmation is declined", async () => {

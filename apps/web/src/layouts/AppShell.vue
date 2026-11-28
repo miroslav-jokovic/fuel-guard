@@ -25,9 +25,10 @@ import SignedInDevicesPanel from "@/features/settings/SignedInDevicesPanel.vue";
 import { useOpens } from "@/composables/useOpens";
 import { usePhoneFirst } from "@/composables/usePhoneFirst";
 import { bottomChromeHeight } from "@/composables/bottomChrome";
+import { shellBack } from "@/lib/shellBack";
 
 const session = useSessionStore();
-const opens = useOpens(); // SP5: "Back" to `meta.parent` only where the guard opens it (hazmat load → Loads).
+const opens = useOpens(); // SP5: Back goes only where the guard opens it (hazmat load → Loads).
 const route = useRoute();
 const router = useRouter();
 const queryClient = useQueryClient();
@@ -83,6 +84,35 @@ const navGroups = computed<NavGroup[]>(() =>
 
 // The shop's touch floor and tab row (DESIGN-SYSTEM-CONTRACT.md §9): `usePhoneFirst` has the why.
 const { touch, tabs, currentTab } = usePhoneFirst(navGroups);
+
+/**
+ * Back takes the reader's real previous step, and the declared parent only on a cold load
+ * (`lib/shellBack.ts` has the why — 2026-11-28). Recomputed per route: vue-router writes
+ * `history.state` before it updates `route`, so the state read here is the new entry's.
+ */
+const back = computed(() => {
+  void route.fullPath;
+  return shellBack({
+    historyBack: router.options.history.state.back,
+    current: route.fullPath,
+    parent: route.meta.parent,
+    resolve: (path) => {
+      const r = router.resolve(path);
+      return { found: r.name !== "not-found", requiresAuth: r.meta.requiresAuth === true, layout: r.meta.layout as string | undefined };
+    },
+    opens: (path) => opens(path),
+  });
+});
+function onBack(e: MouseEvent, navigate: (e?: MouseEvent) => unknown) {
+  // A modified click (new tab, new window) keeps the link's own behaviour on the href.
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+  if (back.value?.kind === "history") {
+    e.preventDefault();
+    router.back();
+  } else {
+    void navigate(e);
+  }
+}
 
 // Pre-build a Set of explicit nav paths for O(1) lookup — used to decide whether prefix matching
 // is appropriate. If the current path IS an explicit nav item, only exact matches win; this
@@ -267,16 +297,20 @@ async function signOut() {
             <span class="sr-only">Open sidebar</span>
             <AppIcon :icon="Bars3Icon" class="size-6" aria-hidden="true" />
           </button>
-          <template v-if="route.meta.parent && opens(route.meta.parent as string)">
+          <template v-if="back">
             <!-- The rule separates Back from the hamburger, which only exists below lg. -->
             <span class="h-5 w-px bg-edge-subtle lg:hidden" aria-hidden="true" />
-            <RouterLink
-              :to="(route.meta.parent as string)"
-              :class="touch ? 'h-12 px-3' : 'h-9 px-2'"
-              class="inline-flex items-center gap-1.5 rounded-control text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-            >
-              <AppIcon :icon="ChevronLeftIcon" class="size-4" aria-hidden="true" />
-              Back
+            <RouterLink v-slot="{ href, navigate }" :to="back.to" custom>
+              <a
+                :href="href"
+                data-test="shell-back"
+                :class="touch ? 'h-12 px-3' : 'h-9 px-2'"
+                class="inline-flex items-center gap-1.5 rounded-control text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                @click="onBack($event, navigate)"
+              >
+                <AppIcon :icon="ChevronLeftIcon" class="size-4" aria-hidden="true" />
+                Back
+              </a>
             </RouterLink>
           </template>
         </div>

@@ -99,7 +99,9 @@ const canDeleteRecord = computed(() => session.admin);
 function onDeleted() {
   deleting.value = false;
   toast.success("Record deleted");
-  void router.push({ name: "annual-inspections" });
+  // `replace`, not `push`: the record is gone, so its page must not stay a step the shell's Back
+  // (which follows history since 2026-11-28, `lib/shellBack.ts`) or the browser's can return to.
+  void router.replace({ name: "annual-inspections" });
 }
 
 const byKey = computed(() => new Map(items.value.map((i) => [i.key, i])));
@@ -214,7 +216,8 @@ async function discardDraft() {
   try {
     await discard.mutateAsync(id.value);
     toast.success("Inspection discarded");
-    await router.push({ name: "annual-inspections" });
+    // `replace` for the same reason as a deleted record: a discarded draft is not a step to go back to.
+    await router.replace({ name: "annual-inspections" });
   } catch (e) {
     toast.error("Could not discard the inspection", e instanceof Error ? e.message : undefined);
   }
