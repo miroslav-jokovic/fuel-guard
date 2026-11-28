@@ -22,7 +22,7 @@
  * Production (D-TR18, owner 2026-11-27: a pilot with real drivers, the safety review of all 84 done in
  * production, corrections as new cuts) needs `--yes-production` as well as the target, so a staging
  * command edited by one word cannot write there. Run it in a Terminal, by the member who signs in: it
- * asks for the password and, for an account with a second factor, the 6-digit code, with typing hidden,
+ * asks for the password and, for an office account, the 6-digit code it emails, with typing hidden,
  * so neither sits in shell history, a file or a chat. On staging the password may come from the
  * environment instead (a test member's, from the Keychain).
  */
@@ -138,31 +138,43 @@ async function signIn() {
 }
 
 /**
- * An account with a verified authenticator signs in at `aal1` and the API answers 403
- * `second_factor_required` until the same session is raised to `aal2` (middleware/auth.ts). This does
- * what the sign-in page does: challenge the verified TOTP factor and verify the code the member types.
- */
-async function raiseToAal2(aal1) {
-  const auth = { apikey: target.anonKey, authorization: `Bearer ${aal1}`, "content-type": "application/json" };
-  const user = await (await fetch(`${target.supabase}/auth/v1/user`, { headers: auth })).json();
-  const factor = (user.factors ?? []).find((f) => f.factor_type === "totp" && f.status === "verified");
-  if (!factor) return aal1;
-  const challenge = await (await fetch(`${target.supabase}/auth/v1/factors/${factor.id}/challenge`, { method: "POST", headers: auth, body: "{}" })).json();
-  if (!challenge.id) throw new Error(`Second-step challenge refused: ${challenge.msg ?? challenge.error_description ?? "no challenge"}`);
-  const code = (await askHidden("6-digit code from your authenticator: ")).trim();
-  const r = await fetch(`${target.supabase}/auth/v1/factors/${factor.id}/verify`, { method: "POST", headers: auth, body: JSON.stringify({ challenge_id: challenge.id, code }) });
-  const j = await r.json();
-  if (!r.ok || !j.access_token) throw new Error(`Code refused (${r.status}): ${j.msg ?? j.error_description ?? "no token"}`);
-  return j.access_token;
-}
-const token = await raiseToAal2(await signIn());
-/**
  * One device name for every run (0620's device key, `DEVICE_KEY_HEADER`), and a sign-out at the end:
  * each password sign-in is a new session, and a member holds at most `DEVICE_LIMIT` (3) devices, so a
  * loader that left its sessions behind locked its own login out after three runs (measured 2026-11-27,
- * `403 device_limit`).
+ * `403 device_limit`). The same name is what the emailed code trusts for a week, so a second run inside
+ * that week asks for no code.
  */
 const DEVICE = { "x-silvicom-device": "training-loader-script" };
+
+/**
+ * The second step is a 6-digit code EMAILED to the member, and a device that gave one is trusted for a
+ * week (INSTALLED-APP-PLAN IA-S1 rev 2, migration 0662; `/api/me/second-factor`). Until the device gives
+ * it, every other route answers 403 `second_factor_required`. This does what the sign-in page does: ask
+ * whether this device owes its code, have one emailed, and send back what the member types.
+ *
+ * Revision 1 of this script raised the session to Supabase's authenticator-app `aal2`; the owner replaced
+ * authenticator apps with the emailed code on 2026-11-27, and an account that still had an old app
+ * enrolled was asked for an app code no API reads any more (seen 2026-11-28, the first production load).
+ */
+async function giveEmailedCode(token) {
+  const call = async (path, method = "GET", body) => {
+    const r = await fetch(`${target.api}/api/me/second-factor${path}`, {
+      method,
+      headers: { authorization: `Bearer ${token}`, ...DEVICE, ...(body ? { "content-type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(`Two-step ${method} ${path || "/"} refused (${r.status}): ${j.error?.message ?? j.error?.code ?? "no answer"}`);
+    return j;
+  };
+  const status = await call("");
+  if (!status.required || status.satisfied) return;
+  await call("/code", "POST");
+  const code = (await askHidden(`6-digit code emailed to ${status.email_hint ?? email}: `)).trim();
+  await call("/verify", "POST", { code });
+}
+const token = await signIn();
+await giveEmailedCode(token);
 const signOut = () => fetch(`${target.supabase}/auth/v1/logout?scope=local`, { method: "POST", headers: { apikey: target.anonKey, authorization: `Bearer ${token}` } }).catch(() => {});
 
 /**
