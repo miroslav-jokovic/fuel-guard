@@ -121,7 +121,17 @@ function latestName(ws: readonly EvaluatedWarning[]): string | null {
 export async function evaluateFollowUps(
   admin: SupabaseClient,
   orgId: string,
-  opts: { now: Date; rules: readonly FollowUpRule[]; sinceIso: string; readers: WarningReaders },
+  opts: {
+    now: Date;
+    rules: readonly FollowUpRule[];
+    sinceIso: string;
+    readers: WarningReaders;
+    /**
+     * Samsara driver ids the roster marks as a shared login, not a person (0667, Q-WD17): their warnings
+     * open no line, because there is nobody to call. Asked of the roster, never a name list here.
+     */
+    sharedLogins?: ReadonlySet<string>;
+  },
 ): Promise<EvaluateResult> {
   const nowMs = opts.now.getTime();
   const rules = new Map(opts.rules.map((r) => [r.key, r]));
@@ -132,6 +142,7 @@ export async function evaluateFollowUps(
   const byRule = new Map<string, { kind: string; subjectKind: WarningSubject; ids: Set<string> }>();
   for (const w of touched) {
     if (!w.subjectId || !rules.has(w.kind)) continue;
+    if (w.subjectKind === "driver" && opts.sharedLogins?.has(w.subjectId)) continue;
     const k = `${w.kind}\u0000${w.subjectKind}`;
     const entry = byRule.get(k) ?? { kind: w.kind, subjectKind: w.subjectKind, ids: new Set<string>() };
     entry.ids.add(w.subjectId);

@@ -74,6 +74,10 @@ const SANCTIONED_DRIVER_EDITORS = new Set([
   // Screening identity: date of birth, captured where the screening happens (P0b).
   "apps/web/src/features/compliance/ScreeningIdentityCard.vue",
   "apps/web/src/pages/ScreeningReadinessPage.vue",
+  // "Shared login, not a person" (WARNING-DESK-V2-PLAN Q-WD17, 0667): one boolean that no sync writes, but
+  // NOT an inline field — it silences the follow-up desk for the record, so the API refuses it to anybody
+  // who cannot manage the roster and audits it. It saves on its own and edits nothing else.
+  "apps/web/src/features/roster/SharedLoginSwitch.vue",
 ]);
 
 export function findViolations(files) {

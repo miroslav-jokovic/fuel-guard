@@ -170,6 +170,12 @@ describe("PATCH /api/roster/drivers/:id — write gate (fleet ∪ recruitment, m
     expect(res.status).toBe(403);
   });
 
+  it("403 for a recruiter marking a record as a shared login — it silences the follow-up desk (Q-WD17)", async () => {
+    const res = await call(path, { method: "PATCH", body: JSON.stringify({ is_shared_login: true }), token: "recruiter" });
+    expect(res.status).toBe(403);
+    expect([401, 403]).not.toContain((await call(path, { method: "PATCH", body: JSON.stringify({ is_shared_login: true }), token: "fleet" })).status);
+  });
+
   it("lets a recruiter make an ordinary roster edit — the gate is the lifecycle, not the row", async () => {
     const res = await call(path, {
       method: "PATCH",
