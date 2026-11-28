@@ -49,11 +49,12 @@ function resetFilters() {
   qs.set({ search: undefined, provider: undefined, status: undefined });
 }
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "tag", label: "Tag" },
-  { key: "unit", label: "Truck" },
-  { key: "since", label: "On truck since", cellClass: "text-ink-secondary" },
-  { key: "status", label: "Status" },
+  { key: "tag", label: "Tag", card: "title" },
+  { key: "unit", label: "Truck", card: "sentence" },
+  { key: "since", label: "On truck since", cellClass: "text-ink-secondary", card: "meta" },
+  { key: "status", label: "Status", card: "status" },
 ];
 </script>
 

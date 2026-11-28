@@ -68,7 +68,11 @@ const emit = defineEmits<{ sort: [key: string]; "toggle-row": [row: Row]; "row-c
  * The stretch, as classes rather than a scoped style: a scoped block would stamp a `data-v` attribute
  * on every element here.
  */
-const TITLE = "[&_a]:after:absolute [&_a]:after:inset-0 [&_button]:after:absolute [&_button]:after:inset-0";
+// A title that holds a link AND a button (IFTA's chevron beside the truck link) stretches the link only
+// and lifts the button above it: stretched both, the later one covered the other and a tap on the
+// chevron opened the truck (Q-SM6 marking pass, 2026-11-28). A title with a button alone stretches it.
+const TITLE =
+  "[&_a]:after:absolute [&_a]:after:inset-0 [&:not(:has(a))_button]:after:absolute [&:not(:has(a))_button]:after:inset-0 [&:has(a)_button]:relative [&:has(a)_button]:z-raised";
 const OVER = "[&_a]:relative [&_a]:z-raised [&_button]:relative [&_button]:z-raised [&_input]:relative [&_input]:z-raised";
 /** 48 px for the sort control, the disclosure and the checkbox's label under the touch floor (§9 rule 1). */
 const touch = useTouchTargets();

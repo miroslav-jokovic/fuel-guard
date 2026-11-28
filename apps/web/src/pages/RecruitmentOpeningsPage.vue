@@ -84,12 +84,13 @@ function careersGap(o: OpeningView): string | null {
   return reason ? OPENING_UNPUBLISHED_TEXT[reason] : null;
 }
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "title", label: "Opening" },
-  { key: "status", label: "Status" },
-  { key: "recruiter", label: "Recruiter" },
-  { key: "version", label: "Version", numeric: true },
-  { key: "saved", label: "Last saved" },
+  { key: "title", label: "Opening", card: "title" },
+  { key: "status", label: "Status", card: "status" },
+  { key: "recruiter", label: "Recruiter", card: "sentence" },
+  { key: "version", label: "Version", numeric: true, card: "figure" },
+  { key: "saved", label: "Last saved", card: "detail" },
 ];
 </script>
 

@@ -117,11 +117,12 @@ const BASIS_OPTIONS = [
   { value: "training_and_experience", label: "Training and experience" },
 ];
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "full_name", label: "Name", cellClass: "font-medium text-ink" },
-  { key: "basis_label", label: "Qualified by", cellClass: "text-ink-secondary" },
-  { key: "brakes", label: "Brakes", width: "sm" },
-  { key: "period", label: "Active", width: "md", cellClass: "text-ink-secondary" },
+  { key: "full_name", label: "Name", cellClass: "font-medium text-ink", card: "title" },
+  { key: "basis_label", label: "Qualified by", cellClass: "text-ink-secondary", card: "sentence" },
+  { key: "brakes", label: "Brakes", width: "sm", card: "figure" },
+  { key: "period", label: "Active", width: "md", cellClass: "text-ink-secondary", card: "figure" },
 ];
 
 const adding = ref(false);

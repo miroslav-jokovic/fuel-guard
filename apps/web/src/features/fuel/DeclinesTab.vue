@@ -123,10 +123,11 @@ const cardList = computed(() =>
 );
 
 // D-US4: the drawer's table is a DataTable like every other; an unassigned card's blank truck renders as its em dash.
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const cardColumns: DataTableColumn[] = [
-  { key: "card", label: "Card", cellClass: "font-mono text-ink" },
-  { key: "unit", label: "Assigned truck", cellClass: "text-ink" },
-  { key: "source", label: "Source" },
+  { key: "card", label: "Card", cellClass: "font-mono text-ink", card: "title" },
+  { key: "unit", label: "Assigned truck", cellClass: "text-ink", card: "sentence" },
+  { key: "source", label: "Source", card: "status" },
 ];
 
 /** The shared half, proxied for the controls that write it back to the URL. */

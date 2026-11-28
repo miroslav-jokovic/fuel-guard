@@ -46,12 +46,13 @@ const counts = computed(() => {
 });
 const showOptions = (Object.keys(STANDING) as AssignmentStanding[]).map((k) => ({ value: k, label: STANDING[k].label }));
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "driverName", label: "Driver or person" },
-  { key: "sentAt", label: "Sent" },
-  { key: "films", label: "Videos" },
-  { key: "dueOn", label: "Due" },
-  { key: "standing", label: "Status" },
+  { key: "driverName", label: "Driver or person", card: "title" },
+  { key: "sentAt", label: "Sent", card: "meta" },
+  { key: "films", label: "Videos", card: "detail" },
+  { key: "dueOn", label: "Due", card: "figure" },
+  { key: "standing", label: "Status", card: "status" },
 ];
 
 const resend = useResendTraining();

@@ -163,29 +163,31 @@ const total = computed(() => data.value?.total ?? 0);
 const fmtNum = (v: number | null) => (v == null ? "—" : v.toLocaleString());
 const fmtMoney = (v: number | null) => (v == null ? "—" : v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
   {
     key: "unit",
     label: "Unit",
     sortable: true,
     width: "sm",
+    card: "title",
   },
-  { key: "tran_date", label: "Tran Date", sortable: true, width: "md", cellClass: "text-ink-secondary" },
-  { key: "tran_time", label: "Time", width: "sm", cellClass: "text-ink-secondary" },
-  { key: "card_num", label: "Card #", width: "md", cellClass: "text-ink-secondary" },
-  { key: "invoice", label: "Invoice", width: "sm", cellClass: "text-ink-secondary" },
-  { key: "driver_name", label: "Driver", sortable: true, width: "lg", cellClass: "text-ink-secondary" },
-  { key: "odometer", label: "Odometer", sortable: true, numeric: true, width: "md", cellClass: "text-ink-secondary" },
-  { key: "location_name", label: "Location", width: "xl", cellClass: "text-ink-secondary" },
-  { key: "city", label: "City", width: "md", cellClass: "text-ink-secondary" },
-  { key: "state", label: "State", width: "xs", cellClass: "text-ink-secondary" },
-  { key: "item", label: "Item", width: "sm", cellClass: "text-ink-secondary" },
-  { key: "unit_price", label: "Unit Price", numeric: true, width: "md", cellClass: "text-ink-secondary" },
-  { key: "qty", label: "Qty", sortable: true, numeric: true, width: "xs", cellClass: "text-ink-secondary" },
-  { key: "amt", label: "Amt", sortable: true, numeric: true, width: "sm", cellClass: "text-ink-secondary" },
-  { key: "fees", label: "Fees", numeric: true, width: "xs", cellClass: "text-ink-secondary" },
-  { key: "db", label: "DB", width: "xs", cellClass: "text-ink-secondary" },
-  { key: "currency", label: "Currency", width: "sm", cellClass: "text-ink-secondary" },
+  { key: "tran_date", label: "Tran Date", sortable: true, width: "md", cellClass: "text-ink-secondary", card: "meta" },
+  { key: "tran_time", label: "Time", width: "sm", cellClass: "text-ink-secondary", card: "detail" },
+  { key: "card_num", label: "Card #", width: "md", cellClass: "text-ink-secondary", card: "detail" },
+  { key: "invoice", label: "Invoice", width: "sm", cellClass: "text-ink-secondary", card: "detail" },
+  { key: "driver_name", label: "Driver", sortable: true, width: "lg", cellClass: "text-ink-secondary", card: "sentence" },
+  { key: "odometer", label: "Odometer", sortable: true, numeric: true, width: "md", cellClass: "text-ink-secondary", card: "figure" },
+  { key: "location_name", label: "Location", width: "xl", cellClass: "text-ink-secondary", card: "sentence" },
+  { key: "city", label: "City", width: "md", cellClass: "text-ink-secondary", card: "detail" },
+  { key: "state", label: "State", width: "xs", cellClass: "text-ink-secondary", card: "sentence" },
+  { key: "item", label: "Item", width: "sm", cellClass: "text-ink-secondary", card: "detail" },
+  { key: "unit_price", label: "Unit Price", numeric: true, width: "md", cellClass: "text-ink-secondary", card: "figure" },
+  { key: "qty", label: "Qty", sortable: true, numeric: true, width: "xs", cellClass: "text-ink-secondary", card: "figure" },
+  { key: "amt", label: "Amt", sortable: true, numeric: true, width: "sm", cellClass: "text-ink-secondary", card: "meta" },
+  { key: "fees", label: "Fees", numeric: true, width: "xs", cellClass: "text-ink-secondary", card: "detail" },
+  { key: "db", label: "DB", width: "xs", cellClass: "text-ink-secondary", card: "detail" },
+  { key: "currency", label: "Currency", width: "sm", cellClass: "text-ink-secondary", card: "detail" },
 ];
 </script>
 

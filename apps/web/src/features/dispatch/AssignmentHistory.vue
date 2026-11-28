@@ -180,28 +180,32 @@ const held = (row: AssignmentHistoryRow): string =>
 /** The roster's name, or the Samsara id when the roster does not carry this driver. */
 const driverWords = (row: AssignmentHistoryRow): string => row.driver_name ?? `Samsara driver ${row.driver_samsara_id}`;
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
   {
     key: "driver_name",
     label: "Driver",
     width: "lg",
     cellClass: "font-medium text-ink",
+    card: "title",
   },
   {
     key: "vehicle_unit",
     label: "Truck",
     width: "sm",
     cellClass: "text-ink-secondary",
+    card: "sentence",
   },
-  { key: "load_refs", label: "Load", width: "md", cellClass: "text-ink-secondary" },
-  { key: "from_at", label: "From", width: "lg", cellClass: "text-ink-secondary" },
-  { key: "to_at", label: "To", width: "lg", cellClass: "text-ink-secondary" },
+  { key: "load_refs", label: "Load", width: "md", cellClass: "text-ink-secondary", card: "sentence" },
+  { key: "from_at", label: "From", width: "lg", cellClass: "text-ink-secondary", card: "meta" },
+  { key: "to_at", label: "To", width: "lg", cellClass: "text-ink-secondary", card: "figure" },
   {
     key: "held",
     label: "Held for",
     numeric: true,
     width: "sm",
     cellClass: "text-ink-secondary",
+    card: "figure",
   },
 ];
 

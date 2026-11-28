@@ -79,12 +79,13 @@ const emit = defineEmits<{
 const mayManage = (key: string): boolean =>
   typeof props.canManage === "function" ? props.canManage(key) : props.canManage;
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "label", label: "Requirement", width: "2xl", cellClass: "font-medium text-ink" },
-  { key: "state", label: "Status", headerClass: "w-32" },
-  { key: "evidenceDate", label: "Evidence date", headerClass: "w-36", cellClass: "text-ink-secondary" },
-  { key: "goodUntil", label: "Good until", headerClass: "w-32", cellClass: "text-ink-secondary" },
-  { key: "documentUrl", label: "Scan", headerClass: "w-24" },
+  { key: "label", label: "Requirement", width: "2xl", cellClass: "font-medium text-ink", card: "title" },
+  { key: "state", label: "Status", headerClass: "w-32", card: "status" },
+  { key: "evidenceDate", label: "Evidence date", headerClass: "w-36", cellClass: "text-ink-secondary", card: "figure" },
+  { key: "goodUntil", label: "Good until", headerClass: "w-32", cellClass: "text-ink-secondary", card: "figure" },
+  { key: "documentUrl", label: "Scan", headerClass: "w-24", card: "figure" },
 ];
 </script>
 

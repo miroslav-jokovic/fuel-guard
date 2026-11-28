@@ -128,20 +128,21 @@ function staleTone(days: number | null): string {
   return days != null && days > 7 ? "text-warning-600 font-medium" : "text-ink-secondary";
 }
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "vehicleId", label: "Truck", cellClass: "font-medium text-ink" },
-  { key: "trailer", label: "Reefer trailer" },
-  { key: "tankCap", label: "Tank cap", numeric: true, cellClass: "text-ink-secondary" },
-  { key: "reeferGal", label: "Reefer gal", numeric: true, cellClass: "text-ink-secondary" },
-  { key: "reeferFills", label: "Fills", numeric: true, cellClass: "text-ink-secondary" },
-  { key: "avgGalPerFill", label: "Avg / fill", numeric: true, cellClass: "text-ink-secondary" },
-  { key: "reeferSpend", label: "Reefer spend", numeric: true, cellClass: "text-ink-secondary" },
-  { key: "reeferSharePct", label: "Share", numeric: true },
-  { key: "vsFleet", label: "vs fleet", numeric: true, cellClass: "text-ink-muted" },
-  { key: "avgCadenceDays", label: "Cadence", numeric: true, cellClass: "text-ink-secondary" },
-  { key: "lastReeferAt", label: "Last reefer", cellClass: "text-ink-secondary" },
-  { key: "daysSinceReefer", label: "Days since", numeric: true },
-  { key: "primaryDriverId", label: "Primary driver", cellClass: "text-ink-secondary" },
+  { key: "vehicleId", label: "Truck", cellClass: "font-medium text-ink", card: "title" },
+  { key: "trailer", label: "Reefer trailer", card: "sentence" },
+  { key: "tankCap", label: "Tank cap", numeric: true, cellClass: "text-ink-secondary", card: "detail" },
+  { key: "reeferGal", label: "Reefer gal", numeric: true, cellClass: "text-ink-secondary", card: "figure" },
+  { key: "reeferFills", label: "Fills", numeric: true, cellClass: "text-ink-secondary", card: "detail" },
+  { key: "avgGalPerFill", label: "Avg / fill", numeric: true, cellClass: "text-ink-secondary", card: "detail" },
+  { key: "reeferSpend", label: "Reefer spend", numeric: true, cellClass: "text-ink-secondary", card: "detail" },
+  { key: "reeferSharePct", label: "Share", numeric: true, card: "figure" },
+  { key: "vsFleet", label: "vs fleet", numeric: true, cellClass: "text-ink-muted", card: "detail" },
+  { key: "avgCadenceDays", label: "Cadence", numeric: true, cellClass: "text-ink-secondary", card: "detail" },
+  { key: "lastReeferAt", label: "Last reefer", cellClass: "text-ink-secondary", card: "meta" },
+  { key: "daysSinceReefer", label: "Days since", numeric: true, card: "figure" },
+  { key: "primaryDriverId", label: "Primary driver", cellClass: "text-ink-secondary", card: "sentence" },
 ];
 </script>
 

@@ -124,15 +124,16 @@ const rows = computed(() =>
     sort.value,
   ),
 );
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const cols: DataTableColumn[] = [
-  { key: "unit", label: "Truck", width: "md", sortable: true },
-  { key: "taxableMiles", label: "Taxable miles", numeric: true, width: "sm", sortable: true },
-  { key: "totalMiles", label: "Total miles", numeric: true, width: "sm", sortable: true },
-  { key: "share", label: "Share of miles", numeric: true, width: "sm", sortable: true },
-  { key: "months", label: "Months here", numeric: true, width: "sm", sortable: true },
-  { key: "gallonsBought", label: "Gallons bought", numeric: true, width: "sm", sortable: true },
-  { key: "fillCount", label: "Fills", numeric: true, width: "xs", sortable: true },
-  { key: "spent", label: "Spent", numeric: true, width: "sm", sortable: true },
+  { key: "unit", label: "Truck", width: "md", sortable: true, card: "title" },
+  { key: "taxableMiles", label: "Taxable miles", numeric: true, width: "sm", sortable: true, card: "figure" },
+  { key: "totalMiles", label: "Total miles", numeric: true, width: "sm", sortable: true, card: "detail" },
+  { key: "share", label: "Share of miles", numeric: true, width: "sm", sortable: true, card: "figure" },
+  { key: "months", label: "Months here", numeric: true, width: "sm", sortable: true, card: "detail" },
+  { key: "gallonsBought", label: "Gallons bought", numeric: true, width: "sm", sortable: true, card: "figure" },
+  { key: "fillCount", label: "Fills", numeric: true, width: "xs", sortable: true, card: "detail" },
+  { key: "spent", label: "Spent", numeric: true, width: "sm", sortable: true, card: "meta" },
 ];
 // After the columns it is checked against; `rows` above reads it lazily, so the order is safe.
 const { sort, onSort } = useUrlSort(
@@ -173,12 +174,13 @@ function toggle(row: Record<string, unknown>) {
   else next.add(id);
   expanded.value = next;
 }
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const fillCols: DataTableColumn[] = [
-  { key: "date", label: "Date", width: "sm" },
-  { key: "location", label: "Where", width: "lg" },
-  { key: "gallons", label: "Gallons", numeric: true, width: "sm" },
-  { key: "price", label: "Price / gal", numeric: true, width: "sm" },
-  { key: "total", label: "Total", numeric: true, width: "sm" },
+  { key: "date", label: "Date", width: "sm", card: "meta" },
+  { key: "location", label: "Where", width: "lg", card: "title" },
+  { key: "gallons", label: "Gallons", numeric: true, width: "sm", card: "figure" },
+  { key: "price", label: "Price / gal", numeric: true, width: "sm", card: "figure" },
+  { key: "total", label: "Total", numeric: true, width: "sm", card: "figure" },
 ];
 /**
  * A receipt is a row of its own kind. One keyed in McLeod (IP6) has a date, a state and gallons —

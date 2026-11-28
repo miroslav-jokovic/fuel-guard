@@ -88,11 +88,12 @@ const toOlder = () => qs.set({ after: undefined, before: auditPage.value?.nextCu
 const search = action;
 
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "created_at", label: "When", width: "lg", cellClass: "text-ink-muted" },
-  { key: "action", label: "Action", width: "lg", cellClass: "font-mono text-xs text-ink" },
-  { key: "entity", label: "Entity", width: "lg", cellClass: "text-ink-secondary" },
-  { key: "meta", label: "Details", width: "3xl", cellClass: "text-ink-muted" },
+  { key: "created_at", label: "When", width: "lg", cellClass: "text-ink-muted", card: "meta" },
+  { key: "action", label: "Action", width: "lg", cellClass: "font-mono text-xs text-ink", card: "title" },
+  { key: "entity", label: "Entity", width: "lg", cellClass: "text-ink-secondary", card: "sentence" },
+  { key: "meta", label: "Details", width: "3xl", cellClass: "text-ink-muted", card: "detail" },
 ];
 </script>
 

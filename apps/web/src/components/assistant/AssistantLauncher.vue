@@ -98,6 +98,30 @@ const dockStyle = computed(() => {
   return { [x]: `min(${xPx}px, ${FIT_X})`, [y]: `min(${yPx}px, ${FIT_Y})`, transformOrigin: `${y} ${x}` };
 });
 
+/**
+ * On a phone the orb steps aside while the page scrolls DOWN and comes back on the way up or at the
+ * top (small-screen audit, 2026-11-28; SMALL-SCREENS-PLAN Q-SM6 log). Parked in the corner it sat
+ * over whatever the reader was passing — the Driver files card's "Drivers" link on Operations — and
+ * the page's end clearance (`--assistant-clearance`) only keeps the LAST control free. Dragging it
+ * away works but nobody finds a drag on a phone. Reading down is when the corner matters; reaching
+ * for Ask AI is a scroll up or a stop. At a desk the window is wide enough and it stays put.
+ */
+const narrow = useMediaQuery("(max-width: 767px)");
+const tucked = ref(false);
+let lastY = typeof window === "undefined" ? 0 : window.scrollY;
+useEventListener(
+  window,
+  "scroll",
+  () => {
+    const now = window.scrollY;
+    if (now < 80) tucked.value = false;
+    else if (Math.abs(now - lastY) > 4) tucked.value = now > lastY;
+    lastY = now;
+  },
+  { passive: true },
+);
+const orbTucked = computed(() => narrow.value && tucked.value && !position.dragging.value);
+
 /** A click that ends a drag is the drag's, not the button's. */
 function onLauncherClick() {
   if (position.consumeClick()) return;
@@ -182,7 +206,7 @@ function expand() {
         ref="launcher"
         type="button"
         class="assistant-orb group fixed z-chrome grid size-13 touch-none place-items-center rounded-full text-chip-glyph shadow-chip-brand select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus-ring"
-        :class="position.dragging.value ? 'is-dragging cursor-grabbing' : 'cursor-pointer'"
+        :class="[position.dragging.value ? 'is-dragging cursor-grabbing' : 'cursor-pointer', orbTucked && 'is-tucked']"
         :style="launcherStyle"
         :aria-label="`Ask AI (${shortcut})`"
         :title="`Ask AI (${shortcut}) — drag to move`"
@@ -259,7 +283,16 @@ function expand() {
 }
 
 .assistant-orb {
-  transition: transform 200ms ease-out;
+  transition:
+    transform 200ms ease-out,
+    translate 200ms ease-out,
+    opacity 200ms ease-out;
+}
+/* Stepped aside on a phone while the page scrolls down; keyboard focus brings it straight back. */
+.assistant-orb.is-tucked:not(:focus-visible) {
+  translate: 0 1.5rem;
+  opacity: 0;
+  pointer-events: none;
 }
 .assistant-orb:hover {
   transform: translateY(-2px);

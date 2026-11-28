@@ -136,12 +136,13 @@ function clearAll(): void {
   qs.set({ search: undefined, from: undefined, to: undefined });
 }
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "when", label: "When", width: "lg", cellClass: "text-ink-muted" },
-  { key: "maskedRef", label: "Card", width: "lg", cellClass: "font-medium text-ink" },
-  { key: "who", label: "Unit / driver", width: "xl", cellClass: "text-ink-secondary" },
-  { key: "what", label: "What", width: "lg" },
-  { key: "outcome", label: "Outcome", width: "lg" },
+  { key: "when", label: "When", width: "lg", cellClass: "text-ink-muted", card: "meta" },
+  { key: "maskedRef", label: "Card", width: "lg", cellClass: "font-medium text-ink", card: "title" },
+  { key: "who", label: "Unit / driver", width: "xl", cellClass: "text-ink-secondary", card: "sentence" },
+  { key: "what", label: "What", width: "lg", card: "sentence" },
+  { key: "outcome", label: "Outcome", width: "lg", card: "status" },
 ];
 </script>
 

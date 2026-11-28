@@ -163,23 +163,25 @@ const truckLink = (u: RoadsideUnitDetailDto) => {
   return opens(to) ? to : null;
 };
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const UNIT_COLUMNS: DataTableColumn[] = [
-  { key: "seq", label: "#", numeric: true, width: "xs" },
-  { key: "kind", label: "Unit", width: "md" },
-  { key: "make", label: "Make", width: "sm" },
-  { key: "plate", label: "Plate", width: "md" },
-  { key: "vin", label: "VIN", width: "lg" },
-  { key: "decal", label: "CVSA decal", width: "sm" },
-  { key: "matchedBy", label: "Ours", width: "lg" },
+  { key: "seq", label: "#", numeric: true, width: "xs", card: "detail" },
+  { key: "kind", label: "Unit", width: "md", card: "title" },
+  { key: "make", label: "Make", width: "sm", card: "sentence" },
+  { key: "plate", label: "Plate", width: "md", card: "figure" },
+  { key: "vin", label: "VIN", width: "lg", card: "detail" },
+  { key: "decal", label: "CVSA decal", width: "sm", card: "figure" },
+  { key: "matchedBy", label: "Ours", width: "lg", card: "sentence" },
 ];
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const VIOLATION_COLUMNS: DataTableColumn[] = [
-  { key: "against", label: "Against", width: "lg" },
-  { key: "code", label: "Code", width: "md" },
-  { key: "description", label: "Violation", width: "3xl" },
-  { key: "outOfService", label: "Out of service", width: "sm" },
-  { key: "citationNumber", label: "Citation", width: "md" },
-  { key: "courtResults", label: "Court result", width: "lg" },
-  { key: "points", label: "CSA points", width: "lg" },
+  { key: "against", label: "Against", width: "lg", card: "sentence" },
+  { key: "code", label: "Code", width: "md", card: "title" },
+  { key: "description", label: "Violation", width: "3xl", card: "sentence" },
+  { key: "outOfService", label: "Out of service", width: "sm", card: "status" },
+  { key: "citationNumber", label: "Citation", width: "md", card: "detail" },
+  { key: "courtResults", label: "Court result", width: "lg", card: "detail" },
+  { key: "points", label: "CSA points", width: "lg", card: "figure" },
 ];
 </script>
 

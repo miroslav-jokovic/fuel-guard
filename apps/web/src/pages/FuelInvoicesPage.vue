@@ -65,15 +65,16 @@ const rows = computed(() =>
   })),
 );
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
   // The invoice number sits under its week, and the bill's line count beside what matched, rather than
   // each in a column of its own: eight columns did not fit a 1440-px screen.
-  { key: "period", label: "Week", width: "lg" },
-  { key: "matched", label: "Matched lines", numeric: true, width: "md" },
-  { key: "notOurs", label: RECON_STATUS_LABELS.missing_in_system, numeric: true, width: "lg" },
-  { key: "notBilled", label: RECON_STATUS_LABELS.missing_on_report, numeric: true, width: "lg" },
-  { key: "differs", label: RECON_STATUS_LABELS.amount_mismatch, numeric: true, width: "sm" },
-  { key: "checked", label: "Checked", width: "md", cellClass: "text-ink-secondary" },
+  { key: "period", label: "Week", width: "lg", card: "title" },
+  { key: "matched", label: "Matched lines", numeric: true, width: "md", card: "detail" },
+  { key: "notOurs", label: RECON_STATUS_LABELS.missing_in_system, numeric: true, width: "lg", card: "figure" },
+  { key: "notBilled", label: RECON_STATUS_LABELS.missing_on_report, numeric: true, width: "lg", card: "figure" },
+  { key: "differs", label: RECON_STATUS_LABELS.amount_mismatch, numeric: true, width: "sm", card: "figure" },
+  { key: "checked", label: "Checked", width: "md", cellClass: "text-ink-secondary", card: "meta" },
 ];
 
 const open = (row: { id: string }) => router.push({ name: "fuel-invoice-check", params: { id: row.id } });

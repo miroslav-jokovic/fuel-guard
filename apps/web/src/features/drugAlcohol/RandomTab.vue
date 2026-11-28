@@ -86,14 +86,15 @@ const intro = computed(() =>
     .join(" "),
 );
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "name", label: "Driver", sortable: true, cellClass: "font-medium text-ink" },
-  { key: "dispatch", label: "Dispatcher" },
-  { key: "service", label: "Test" },
-  { key: "selectedOn", label: "Selected", sortable: true },
-  { key: "state", label: "Status" },
-  { key: "daysSince", label: "Waiting", sortable: true, numeric: true },
-  { key: "ordered", label: "Ordered" },
+  { key: "name", label: "Driver", sortable: true, cellClass: "font-medium text-ink", card: "title" },
+  { key: "dispatch", label: "Dispatcher", card: "sentence" },
+  { key: "service", label: "Test", card: "sentence" },
+  { key: "selectedOn", label: "Selected", sortable: true, card: "meta" },
+  { key: "state", label: "Status", card: "status" },
+  { key: "daysSince", label: "Waiting", sortable: true, numeric: true, card: "figure" },
+  { key: "ordered", label: "Ordered", card: "status" },
 ];
 const tableRows = computed(() => props.draws.map((s) => ({ ...s, name: s.person.name, dispatcher: dispatchLines(s.person.driverId) })));
 type Row = (typeof tableRows.value)[number];

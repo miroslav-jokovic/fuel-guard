@@ -106,11 +106,12 @@ async function saveDob(row: ScreeningRow): Promise<void> {
 
 const needsDob = (row: ScreeningRow): boolean => row.gaps.some((g) => g.field === "driverDOB");
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "name", label: "Driver" },
-  { key: "status", label: "Status" },
-  { key: "gaps", label: "What PSP would refuse" },
-  { key: "dob", label: "Date of birth" },
+  { key: "name", label: "Driver", card: "title" },
+  { key: "status", label: "Status", card: "sentence" },
+  { key: "gaps", label: "What PSP would refuse", card: "sentence" },
+  { key: "dob", label: "Date of birth", card: "detail" },
 ];
 </script>
 

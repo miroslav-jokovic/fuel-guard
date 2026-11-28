@@ -91,12 +91,13 @@ const deadlineTone = (row: InquiryQueueRow): string => {
   return row.daysToDeadline <= 7 ? "warning" : "info";
 };
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "name", label: "Driver" },
+  { key: "name", label: "Driver", card: "title" },
   // ⚠ Was "§391.23(c)(1) deadline". A column header is the narrowest place in the app and it spent
   // its width on a paragraph number nobody sorts by (2026-08-22, owner).
-  { key: "deadline", label: "Deadline" },
-  { key: "employers", label: "Outstanding" },
+  { key: "deadline", label: "Deadline", card: "status" },
+  { key: "employers", label: "Outstanding", card: "sentence" },
 ];
 </script>
 

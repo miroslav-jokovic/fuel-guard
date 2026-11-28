@@ -180,16 +180,17 @@ const rows = computed(() =>
     surcharge: j.surcharge == null || j.surcharge === 0 ? "—" : usd(j.surcharge),
   })),
 );
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const cols: DataTableColumn[] = [
-  { key: "jurisdiction", label: "Jurisdiction", width: "lg", cellClass: "text-ink-secondary" },
-  { key: "taxableMiles", label: "Taxable miles", numeric: true, width: "sm" },
-  { key: "consumed", label: "Gallons burned", numeric: true, width: "sm" },
-  { key: "rate", label: "Rate / gal", numeric: true, width: "sm" },
-  { key: "liability", label: "Owed", numeric: true, width: "sm" },
-  { key: "purchased", label: "Gallons bought", numeric: true, width: "sm" },
-  { key: "credit", label: "Paid at the pump", numeric: true, width: "sm" },
-  { key: "net", label: "Net", numeric: true, width: "sm" },
-  { key: "surcharge", label: "Surcharge", numeric: true, width: "sm" },
+  { key: "jurisdiction", label: "Jurisdiction", width: "lg", cellClass: "text-ink-secondary", card: "title" },
+  { key: "taxableMiles", label: "Taxable miles", numeric: true, width: "sm", card: "figure" },
+  { key: "consumed", label: "Gallons burned", numeric: true, width: "sm", card: "detail" },
+  { key: "rate", label: "Rate / gal", numeric: true, width: "sm", card: "detail" },
+  { key: "liability", label: "Owed", numeric: true, width: "sm", card: "figure" },
+  { key: "purchased", label: "Gallons bought", numeric: true, width: "sm", card: "detail" },
+  { key: "credit", label: "Paid at the pump", numeric: true, width: "sm", card: "figure" },
+  { key: "net", label: "Net", numeric: true, width: "sm", card: "meta" },
+  { key: "surcharge", label: "Surcharge", numeric: true, width: "sm", card: "detail" },
 ];
 const barCount = computed(() => position.value?.jurisdictions.length ?? 0);
 /**
