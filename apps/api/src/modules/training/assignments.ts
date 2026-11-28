@@ -26,7 +26,7 @@ import { ASSIGNMENT_COLS, standings, type AssignmentRow, type AttemptRow, type F
  *   · An applicant who agreed to texts → a text, on the applicants' number and consent (the texter
  *     recruiting hands in; this module never texts by itself).
  *   · A hired driver, or a person sent the link by phone number (0663), whose number agreed to texts
- *     on the driver-operations number → a text on that number (D-TR19, Q-TR9 (a); 0664). The office
+ *     on the driver-operations number → a text on that number (D-TR19, Q-TR9 (a); 0666). The office
  *     confirms the agreement at Send (`textsAgreed`); a number that replied STOP stays stopped. Never
  *     on the applicant number, whose filing covers applicants only (Q-TR9 (c), refused).
  *   · Anybody with an email address → an email.

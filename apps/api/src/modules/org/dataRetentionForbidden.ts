@@ -196,7 +196,7 @@ export const RETENTION_FORBIDDEN = [
    */
   "sms_consents",
   /**
-   * D-TR19 (0664): the driver-operations line's consent (the office's recorded word, with the words) and
+   * D-TR19 (0666): the driver-operations line's consent (the office's recorded word, with the words) and
    * the person's STOP, by number. The same four-year TCPA answer as `sms_consents` above.
    */
   "driver_text_numbers",

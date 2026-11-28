@@ -152,7 +152,7 @@ export interface TrainingSendOutcome {
 
 /**
  * What the office member confirms on the person's behalf before the first text, stored word for word
- * with the agreement (`driver_text_numbers.consent_text`, 0664). The person is told the same on the
+ * with the agreement (`driver_text_numbers.consent_text`, 0666). The person is told the same on the
  * phone; the first text repeats who it is from and how to stop. Changing a word means a new version.
  */
 export const DRIVER_TEXT_CONSENT = {

@@ -56,7 +56,7 @@ import { fuelCardsRouter } from "./modules/efs/routes/read.js";
 import { fuelCardVendorRateLimitKey, skipFuelCardVendorRateLimit } from "./modules/efs/routes/vendorRateLimit.js";
 import { webhooksRouter } from "./routes/webhooks.js";
 import { samsaraWebhookBootWarning } from "./modules/samsara/index.js";
-import { jobsRouter } from "./modules/org/index.js";
+import { jobsRouter, orgTimezone } from "./modules/org/index.js";
 import { documentsRouter } from "./modules/document-reading/index.js";
 import { dispatchRouter } from "./modules/loads/index.js";
 import { liveMapRouter } from "./modules/livemap/index.js";
@@ -260,7 +260,7 @@ function mountApiRouters(app: Express, env: Env): void {
   app.use("/api/tolls", tollsRouter()); // toll tags on trucks, gated on equipment (TOLLS-PER-TRUCK-PLAN TL2)
   // Safety → Training (SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS): gated safety + the training module. Applicants are texted by
   // recruiting's texter on their own number (D-TR11); everybody else on messaging's driver-operations line (D-TR19).
-  app.use("/api/training", trainingRouter({ texter: { applicants: applicantTrainingTexter, drivers: driverLineTexter } }));
+  app.use("/api/training", trainingRouter({ texter: { applicants: applicantTrainingTexter, drivers: driverLineTexter(orgTimezone) } }));
   app.use("/api/lumper-cases", lumperCasesRouter()); // every load where we paid a lumper, and whether the revised RC is on file (LUMPER-REVISED-RC LRC3)
   app.use("/api/lumper-reminders/settings", lumperReminderSettingsRouter()); // the daily reminder's switch, on Settings › Notifications (LRC4, D-LRC9)
   app.use("/api/broker-mail", brokerMailRouter()); // the Broker mail page and Settings › Broker mail (BROKER-MAIL-READER-PLAN P2)

@@ -303,6 +303,8 @@ const FORMAT_PINNED = {
   "toll_line_observations.at": "now()",
   "toll_line_observations.half_window_s": "90",
   "notification_contacts.phone": "'+15555550100'", // check (phone ~ '^\+[1-9][0-9]{7,14}$') (0598)
+  "driver_text_numbers.phone": "'+15555550100'", // check (phone ~ '^\+1[2-9][0-9]{9}$') (0666)
+  "driver_text_numbers.consent_text": "'They agreed to get texts from us.'", // check (length between 10 and 600)
   // A browser's push subscription (0599): an https endpoint, unique per row; keys shaped like a browser's.
   "web_push_subscriptions.endpoint": "('https://fcm.googleapis.com/fcm/send/' || gen_random_uuid())",
   "web_push_subscriptions.p256dh": "('B' || repeat('a', 86))", // check (p256dh ~ '^[A-Za-z0-9_-]{86,88}$')

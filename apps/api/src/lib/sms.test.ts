@@ -165,7 +165,7 @@ describe("inboundSmsLine — the driver-operations number (D-TR19)", () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ data: { id: "m-1" } }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     try {
-      const base = { SMS_PROVIDER: "telnyx", TELNYX_API_KEY: "KEY-test", TELNYX_FROM: "+15550001111" };
+      const base = { SMS_PROVIDER: "telnyx" as const, TELNYX_API_KEY: "KEY-test", TELNYX_FROM: "+15550001111" };
       expect(smsConfigured(testEnv(base), "drivers")).toBe(false);
       expect((await sendSms(testEnv(base), { to: "+15559998888", body: "videos", line: "drivers" })).ok).toBe(false);
       expect(fetchMock).not.toHaveBeenCalled();

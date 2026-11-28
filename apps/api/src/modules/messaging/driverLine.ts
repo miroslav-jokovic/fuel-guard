@@ -3,10 +3,9 @@ import { canSendSmsAt, DRIVER_TEXT_CONSENT, driverTextHelpReply, isHelpMessage, 
 import type { Env } from "../../env.js";
 import { writeAudit } from "../../lib/audit.js";
 import { redactNumber, sendSms, smsConfigured, type SmsLine } from "../../lib/sms.js";
-import { orgTimezone } from "../org/index.js";
 
 /**
- * The driver-operations texting line (D-TR19; SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS Q-TR9 (a), 0664).
+ * The driver-operations texting line (D-TR19; SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS Q-TR9 (a), 0666).
  *
  * ── WHY A LINE OF ITS OWN ──────────────────────────────────────────────────────────────────────
  * The applicants' toll-free number is filed with the mobile carriers for applicant texts about their
@@ -55,7 +54,11 @@ async function readNumber(admin: SupabaseClient, orgId: string, phone: string): 
 
 const stateOf = (row: NumberRow | null): DriverNumberState => (row ? (row.stopped_at ? "stopped" : "agreed") : "none");
 
-export const driverLineTexter: DriverLineTexter = {
+/**
+ * The texter, given how to read a carrier's zone. Handed in, not imported: messaging may not import org
+ * (lint:boundaries), so app.ts passes `orgTimezone` — the shape `drainAlertTexts(…, zoneOf)` already has.
+ */
+export const driverLineTexter = (zoneOf: (admin: SupabaseClient, orgId: string) => Promise<string>): DriverLineTexter => ({
   available: (env) => smsConfigured(env, DRIVER_TEXT_LINE),
 
   async state(admin, orgId, phone) {
@@ -93,12 +96,12 @@ export const driverLineTexter: DriverLineTexter = {
     // 6 pm Central (9-to-8 from Hawaii to Eastern), and these texts are not queued: an office member presses
     // Send, usually right after talking to the person on the phone. The carrier's 9-to-8 is the honest
     // civil hour for a one-to-one text the person just agreed to; a send outside it is refused, not held.
-    const zone = await orgTimezone(admin, orgId);
+    const zone = await zoneOf(admin, orgId);
     if (!canSendSmsAt(now, zone)) return { ok: false, detail: "Not texted: we text between 9 am and 8 pm. Send again then, or copy the link." };
     const r = await sendSms(env, { to: phone, body, line: DRIVER_TEXT_LINE });
     return r.ok ? { ok: true, detail: null } : { ok: false, detail: `Not texted${r.detail ? `: ${r.detail}` : "."}` };
   },
-};
+});
 
 /**
  * An inbound text to the driver-operations number (the webhook sends only those here — `inboundSmsLine`):

@@ -1,4 +1,4 @@
--- 0664 — the driver-operations texting line: which numbers agreed to texts, and which said STOP
+-- 0666 — the driver-operations texting line: which numbers agreed to texts, and which said STOP
 -- (docs/plans/training/SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS-2026-11-24.md D-TR11 / Q-TR9 (a), D-TR19).
 --
 -- ── WHAT GAP ─────────────────────────────────────────────────────────────────────────────────────
@@ -50,4 +50,4 @@ create index if not exists driver_text_numbers_phone_idx on public.driver_text_n
 alter table public.driver_text_numbers enable row level security;
 
 comment on table public.driver_text_numbers is
-  'D-TR19 (0664): numbers that agreed to texts on the driver-operations line (who said so, when, the words), and their own STOP. Service-role only (RLS, no policies). Retention-forbidden.';
+  'D-TR19 (0666): numbers that agreed to texts on the driver-operations line (who said so, when, the words), and their own STOP. Service-role only (RLS, no policies). Retention-forbidden.';

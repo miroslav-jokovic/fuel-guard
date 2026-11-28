@@ -1,17 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DRIVER_TEXT_CONSENT } from "@silvicom/shared";
-import { driverLineTexter, handleDriverLineInboundSms } from "./driverLine.js";
+import { driverLineTexter as makeTexter, handleDriverLineInboundSms } from "./driverLine.js";
 import { loadEnv } from "../../env.js";
 import { createSupabaseRecorder, expectOrgScoped, type RecordedQuery, type SupabaseRecorder } from "../../testing/supabaseRecorder.js";
 import { postgrestFixture } from "../../testing/postgrestFixture.js";
 
 /**
- * The driver-operations texting line (D-TR19, 0664): a number is texted only after the office records
+ * The driver-operations texting line (D-TR19, 0666): a number is texted only after the office records
  * that it agreed, the person's STOP outranks the office's word, and the line never borrows another's.
  */
 const sms = vi.hoisted(() => ({ send: vi.fn(), configured: true }));
 vi.mock("../../lib/sms.js", async (orig) => ({ ...(await orig<object>()), sendSms: sms.send, smsConfigured: (_env: unknown, line?: string) => line === "drivers" && sms.configured }));
-vi.mock("../org/index.js", () => ({ orgTimezone: async () => "America/Chicago" }));
+const driverLineTexter = makeTexter(async () => "America/Chicago");
 
 const ORG = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 const OTHER_ORG = "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e";

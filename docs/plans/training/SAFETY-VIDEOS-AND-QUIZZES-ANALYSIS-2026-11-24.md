@@ -424,7 +424,7 @@ number blocked (`lib/sms.ts` SMS_LINES). So (c), the existing number, stays refu
 new number: $1 + $1 a month; verification took five days for the first one (2026-09-25 → 09-30).
 
 - **Consent = the office's recorded word.** The person is on the phone with the office, not on our page, so at Send
-  the office ticks "they agreed to get our texts" (`DRIVER_TEXT_CONSENT`, shown under the box). Migration **0664**
+  the office ticks "they agreed to get our texts" (`DRIVER_TEXT_CONSENT`, shown under the box). Migration **0666**
   `driver_text_numbers` keeps the number, who confirmed it, when and the exact words; an audit row says the same.
   Pinned in `RETENTION_FORBIDDEN` beside `sms_consents`.
 - **STOP is by number and only the person's START lifts it.** The office ticking again does not. HELP is answered
@@ -442,6 +442,6 @@ the office sends by email or copies the link. The films themselves go to product
 
 ### 10.1 Progress log
 
-- 2026-11-28 — D-TR19 built (0664, driver-operations line, office Send box, terms section). Buying the number was
+- 2026-11-28 — D-TR19 built (0666, driver-operations line, office Send box, terms section). Buying the number was
   refused to Claude by the permission check (a purchase), so the owner runs it; the number, its own messaging
   profile (same webhook) and the verification filing follow.
