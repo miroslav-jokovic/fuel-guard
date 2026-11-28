@@ -61,8 +61,11 @@ export const FIXED_RULES: readonly FollowUpRule[] = [
     thresholdCount: 3, windowDays: 7, minActiveHours: 0, minDurationMinutes: 0, category: "safety", severity: "normal" },
   { key: "hos_driving", label: "Hours of service — driving limit broken", source: "hos", subject: "driver", enabled: true,
     thresholdCount: 1, windowDays: 1, minActiveHours: 0, minDurationMinutes: 0, category: "compliance", severity: "high" },
+  // One warning per driver-DAY (D-WD19), so 5 means "5 of the last 7 days not certified". Measured
+  // 2026-11-28 once the duplicates were counted out: 3 in 7 is 83 drivers, 5 in 7 is 33 — a day's calls
+  // beside every other rule (Q-WD13, owner ruling 2026-11-28: as recommended).
   { key: "hos_unsubmitted", label: "Hours of service — logs not submitted", source: "hos", subject: "driver", enabled: true,
-    thresholdCount: 3, windowDays: 7, minActiveHours: 0, minDurationMinutes: 0, category: "compliance", severity: "normal" },
+    thresholdCount: 5, windowDays: 7, minActiveHours: 0, minDurationMinutes: 0, category: "compliance", severity: "normal" },
   // 44 of 46 open defects were older than 3 days on 2026-11-26 — "reported and never fixed".
   { key: "dvir_open", label: "Defect reported and not fixed", source: "dvir", subject: "truck", enabled: true,
     thresholdCount: 1, windowDays: 30, minActiveHours: 48, minDurationMinutes: 0, category: "maintenance", severity: "normal" },

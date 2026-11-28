@@ -104,6 +104,21 @@ describe("defectRow and hosViolationRow", () => {
     const u = hosViolationRow({ ...v, type: "unsubmittedLogs", violationStartTime: undefined }, b);
     expect(u).toMatchObject({ kind: "hos_unsubmitted", happened_at: "2026-10-29T05:00:00.000Z" });
   });
+
+  it("keys logs not submitted by their day, so each hourly re-read of today is the same warning (D-WD19)", () => {
+    // The live shape, 2026-11-28: Samsara restamped one driver's 11-26 at every read.
+    const day = { startTime: "2026-11-26T06:00:00.000Z", endTime: "2026-11-27T06:00:00.000Z" };
+    const reads = ["2026-11-26T13:43:32.992Z", "2026-11-26T14:47:38.463Z", "2026-11-26T15:47:42.447Z"].map((t) =>
+      hosViolationRow({ driver: { id: "66189", name: "Ana" }, day, type: "unsubmittedLogs", description: "Missing Driver Certification", violationStartTime: t }, b),
+    );
+    expect(new Set(reads.map((r) => r?.source_key))).toEqual(new Set(["66189:unsubmittedLogs:2026-11-26T06:00:00.000Z"]));
+    expect(reads.every((r) => r?.happened_at === "2026-11-26T06:00:00.000Z")).toBe(true);
+    // With no day, still one key per day — never one per read.
+    const noDay = ["2026-11-26T13:43:32.992Z", "2026-11-26T20:02:47.856Z"].map((t) =>
+      hosViolationRow({ driver: { id: "66189" }, type: "unsubmittedLogs", violationStartTime: t }, b)?.source_key,
+    );
+    expect(new Set(noDay)).toEqual(new Set(["66189:unsubmittedLogs:2026-11-26T00:00:00.000Z"]));
+  });
 });
 
 describe("truckLamps", () => {
