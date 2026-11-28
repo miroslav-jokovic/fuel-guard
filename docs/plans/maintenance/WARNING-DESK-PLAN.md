@@ -402,3 +402,4 @@ screens; trailer TPMS and wheel-end temperature rules (catalogue entries, enable
   Turn on/off, Change and Reset moved from three equal buttons in a label-less cell into the row's
   `KebabMenu` (contract §5.6), and the row opens its rule. Measured the same evening on production: the
   tick ran 87 times since 11:59 AM CT, all `done`; ~85–90 warnings an hour arriving.
+- 2026-11-28 — **Audit and v2 plan.** `WARNING-DESK-AUDIT-2026-11-28.md` found that `hos_unsubmitted` is counted about 5× (2,393 warnings / 493 driver-days) and that nobody has acted on any line yet. `WARNING-DESK-V2-PLAN.md` (D-WD19–D-WD38, Q-WD13–Q-WD17) plans the fix, the desk workflow and every-screen layouts in four parallel lanes.
