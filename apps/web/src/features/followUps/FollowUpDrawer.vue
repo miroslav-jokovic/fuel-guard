@@ -156,10 +156,8 @@ const CAMERA: Record<string, string> = {
         <!-- The call script (D-WD28): what to tell the driver and what to ask, read from the rule's catalogue. -->
         <section v-if="open && data.script" aria-labelledby="fu-script" class="space-y-1" data-test="script">
           <h3 id="fu-script" class="text-sm font-semibold text-ink">On the call</h3>
-          <dl class="space-y-1 text-sm">
-            <div><dt class="inline font-medium text-ink">Say: </dt><dd class="inline text-ink-secondary">{{ data.script.say }}</dd></div>
-            <div><dt class="inline font-medium text-ink">Ask: </dt><dd class="inline text-ink-secondary">{{ data.script.ask }}</dd></div>
-          </dl>
+          <p class="text-sm text-ink-secondary"><span class="font-medium text-ink">Say:</span> {{ data.script.say }}</p>
+          <p class="text-sm text-ink-secondary"><span class="font-medium text-ink">Ask:</span> {{ data.script.ask }}</p>
         </section>
 
         <section v-if="open && data.canAct" aria-labelledby="fu-act" class="space-y-3">
