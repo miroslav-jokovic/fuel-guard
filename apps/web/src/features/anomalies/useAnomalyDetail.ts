@@ -6,6 +6,7 @@ import { useDriversQuery } from "@/composables/useDrivers";
 import { stationDateTime } from "@/lib/stationTime";
 import { useOrgSettingsQuery } from "@/composables/useOrgSettings";
 import { useToastStore } from "@/stores/toast";
+import type { DecisionAction } from "@silvicom/ui";
 
 /** Logic for AnomalyDetail.vue — data fetching, evidence parsing, lookups, formatting, and workflow. */
 export function useAnomalyDetail(
@@ -109,9 +110,6 @@ const formatKey = (k: string) => k.replace(/_/g, " ").replace(/\b\w/g, (c) => c.
 
 // ── workflow ──────────────────────────────────────────────────────────────────
 const toast = useToastStore();
-const note  = ref("");
-// Ground-truth outcome, required when closing a case — this is what the accuracy metrics measure.
-const disposition = ref<AnomalyDisposition | "">("");
 const DISPOSITION_OPTIONS = ANOMALY_DISPOSITIONS.map((d) => ({ value: d, label: DISPOSITION_LABELS[d] }));
 
 const STATUS_LABELS: Record<string, string> = {
@@ -120,36 +118,47 @@ const STATUS_LABELS: Record<string, string> = {
   dismissed:     "Anomaly dismissed",
 };
 
-async function doTransition(status: "investigating" | "resolved" | "dismissed") {
-  // Closing a case must record whether the flag was right — no silent, unlabeled closes.
-  if ((status === "resolved" || status === "dismissed") && !disposition.value) {
-    toast.error("Pick an outcome", "Select whether this was a confirmed issue, a false alarm, legitimate, or inconclusive.");
-    return;
-  }
+/**
+ * The reviewer's choices (AppDecisionForm). Closing — resolve or dismiss — needs the ground-truth outcome,
+ * which is what the accuracy metrics measure, so no close is unlabeled. "False alarm" is the one-step
+ * dismissal the old quick action was: dismissed, outcome false_positive, the note optional.
+ */
+type Decision = "investigating" | "resolved" | "dismissed" | "false_alarm";
+const decisionActions = computed<DecisionAction<Decision>[]>(() => [
+  ...(props.anomaly.status === "open" ? [{ value: "investigating" as const, label: "Start investigating" }] : []),
+  { value: "resolved", label: "Resolve", needsOutcome: true },
+  { value: "dismissed", label: "Dismiss", needsOutcome: true },
+  { value: "false_alarm", label: "False alarm — checked, not real" },
+]);
+
+async function decide({ action, outcome, note }: { action: Decision; outcome: AnomalyDisposition | null; note: string }): Promise<boolean> {
+  const falseAlarm = action === "false_alarm";
+  const status = falseAlarm ? "dismissed" : action;
   try {
     await transition.mutateAsync({
       id: props.anomaly.id,
       status,
-      note: note.value || undefined,
-      disposition: disposition.value || undefined,
+      note: falseAlarm ? note || "False alarm" : note || undefined,
+      disposition: falseAlarm ? "false_positive" : outcome ?? undefined,
       version: props.anomaly.version,
     });
-    note.value = "";
-    disposition.value = "";
+    toast.success(falseAlarm ? "Marked as false alarm" : (STATUS_LABELS[status] ?? "Status updated"));
+    emit("changed");
+    return true;
+  } catch (e) {
+    toast.error("Update failed", e instanceof Error ? e.message : undefined);
+    return false;
+  }
+}
+
+/** Reopen a closed alert — the one action left on a closed case. */
+async function doTransition(status: "investigating") {
+  try {
+    await transition.mutateAsync({ id: props.anomaly.id, status, version: props.anomaly.version });
     toast.success(STATUS_LABELS[status] ?? "Status updated");
     emit("changed");
   } catch (e) {
     toast.error("Update failed", e instanceof Error ? e.message : undefined);
-  }
-}
-
-async function doFalseAlarm() {
-  try {
-    await transition.mutateAsync({ id: props.anomaly.id, status: "dismissed", note: "False alarm", disposition: "false_positive", version: props.anomaly.version });
-    toast.success("Marked as false alarm");
-    emit("changed");
-  } catch (e) {
-    toast.error("Could not update", e instanceof Error ? e.message : undefined);
   }
 }
 
@@ -162,7 +171,6 @@ async function doFalseAlarm() {
     tab, orgTz, odometerOffset,
     axisClass, weightBarClass,
     fmt, fmtShort, fmtOdo, fmtMoney, formatKey,
-    note, disposition, DISPOSITION_OPTIONS,
-    doTransition, doFalseAlarm,
+    DISPOSITION_OPTIONS, decisionActions, decide, doTransition,
   };
 }

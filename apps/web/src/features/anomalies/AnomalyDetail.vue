@@ -4,9 +4,9 @@ import AnomalyAudit from "./AnomalyAudit.vue";
 import StatusBadge from "@/components/StatusBadge.vue";
 import {
   AppButton as BaseButton,
+  AppDecisionForm,
   AppTabs,
   type TabItem,
-  AppTextarea,
   DataTable,
   FactList,
   type Fact,
@@ -35,8 +35,7 @@ const {
   tab, orgTz, odometerOffset,
   axisClass, weightBarClass,
   fmt, fmtShort, fmtOdo, fmtMoney, formatKey,
-  note, disposition, DISPOSITION_OPTIONS,
-  doTransition, doFalseAlarm,
+  DISPOSITION_OPTIONS, decisionActions, decide, doTransition,
 } = useAnomalyDetail(props, emit);
 
 // D-US4: the same-card fills are a DataTable; a blank price, odometer or place shows its em dash.
@@ -293,63 +292,21 @@ const transactionFacts = computed<Fact[]>(() => {
 
     </div>
 
-    <!-- ⑦ Workflow -->
-    <div v-if="anomaly.status === 'open' || anomaly.status === 'investigating'" class="space-y-4 border-t border-edge pt-5">
-      <div>
-        <p class="mb-1.5 text-xs font-medium text-ink-muted">Quick action</p>
-        <BaseButton
-          :disabled="transition.isPending.value"
-          class="rounded-control bg-warning-50 px-3 py-2 text-sm font-medium text-warning-800 ring-1 ring-warning-200 hover:bg-warning-100 disabled:opacity-50"
-          title="Checked and confirmed not real — dismiss without re-raising"
-          @click="doFalseAlarm"
-        >
-          Mark as false alarm
-        </BaseButton>
-      </div>
-      <div class="space-y-3">
-        <p class="text-xs font-medium text-ink-muted">Advance status</p>
-        <div>
-          <p class="mb-1.5 text-xs text-ink-muted">Outcome <span class="text-ink-tertiary">(required to resolve or dismiss — this is what measures our accuracy)</span></p>
-          <div class="flex flex-wrap gap-2">
-            <BaseButton
-              v-for="opt in DISPOSITION_OPTIONS"
-              :key="opt.value"
-              type="button"
-              class="rounded-full px-3 py-1 text-sm ring-1 ring-inset transition-colors"
-              :class="disposition === opt.value ? 'bg-action-primary text-action-primary-foreground ring-action-primary' : 'bg-surface text-ink-secondary ring-edge-control hover:bg-surface-subtle'"
-              @click="disposition = opt.value"
-            >
-              {{ opt.label }}
-            </BaseButton>
-          </div>
-        </div>
-        <AppTextarea
-          v-model="note"
-          rows="2"
-          placeholder="Resolution note (required for resolve / dismiss; optional when investigating)"
-        />
-        <div class="flex flex-wrap gap-2">
-          <BaseButton
-            v-if="anomaly.status === 'open'"
-            :disabled="transition.isPending.value"
-            class="rounded-control bg-warning-100 px-3 py-2 text-sm font-medium text-warning-800 hover:bg-warning-200 disabled:opacity-50"
-            @click="doTransition('investigating')"
-          >
-            Start investigating
-          </BaseButton>
-          <BaseButton
-            :disabled="transition.isPending.value"
-            class="rounded-control bg-success-600 px-3 py-2 text-sm font-semibold text-ink-inverse hover:bg-success-500 disabled:opacity-50"
-            @click="doTransition('resolved')"
-          >
-            Resolve
-          </BaseButton>
-          <BaseButton :disabled="transition.isPending.value" @click="doTransition('dismissed')">
-            Dismiss
-          </BaseButton>
-        </div>
-      </div>
-    </div>
+    <!-- ⑦ Workflow: one choice, its outcome when it closes the alert, a note, one Save (AppDecisionForm,
+         small-screen audit 2026-11-28). It was a hand-coloured quick action, four outcome pills and three
+         more buttons, which wrapped into a ragged block in a phone's drawer. -->
+    <section v-if="anomaly.status === 'open' || anomaly.status === 'investigating'" aria-labelledby="anomaly-decide" class="space-y-3 border-t border-edge pt-5">
+      <h3 id="anomaly-decide" class="text-sm font-semibold text-ink">Decide</h3>
+      <AppDecisionForm
+        :key="anomaly.id"
+        :actions="decisionActions"
+        :outcomes="DISPOSITION_OPTIONS"
+        :save="decide"
+        :busy="transition.isPending.value"
+        outcome-hint="Required to close — this is what measures our accuracy."
+        note-placeholder="What you found"
+      />
+    </section>
     <div v-else class="border-t border-edge pt-4 text-sm text-ink-muted">
       <div class="mb-3 flex items-center justify-between gap-3">
         <p>Closed case — the original disposition is historical.</p>

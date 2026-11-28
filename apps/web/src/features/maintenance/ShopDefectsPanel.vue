@@ -11,7 +11,7 @@ import {
   TablePagination,
   sortRows,
 } from "@silvicom/ui";
-import { daysSince, shopDayOf, todayInZone, type ShopDefectDto } from "@silvicom/shared";
+import { daysSince, matchesRecordSearch, shopDayOf, todayInZone, type ShopDefectDto } from "@silvicom/shared";
 import { useUnresolvedDefectsQuery } from "@/features/maintenance/useShopBacklog";
 import { useOrgTimezone } from "@/composables/useOrgTimezone";
 import { formatDate } from "@/lib/format";
@@ -41,15 +41,14 @@ const defects = useUnresolvedDefectsQuery();
 type Row = ShopDefectDto & { detectedDay: string | null; openFor: number | null };
 const rows = computed<Row[]>(() => {
   const today = todayInZone(new Date(), zone.value);
-  const term = search.value.trim().toLowerCase();
   const all = (defects.data.value ?? []).map((d) => ({
     ...d,
     detectedDay: d.detectedAt ? shopDayOf(d.detectedAt, zone.value) : null,
     openFor: d.detectedAt ? daysSince(d.detectedAt, today, zone.value) : null,
   }));
-  const found = term
-    ? all.filter((d) => [d.unitNumber, d.name, d.description, d.driverComment].some((v) => v?.toLowerCase().includes(term)))
-    : all;
+  const found = all.filter((d) =>
+    matchesRecordSearch(search.value, { names: [d.name, d.description, d.driverComment], units: [d.unitNumber] }),
+  );
   return sortRows(found, sort.value);
 });
 

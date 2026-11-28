@@ -3,13 +3,14 @@ import { computed, ref, toRef, watch } from "vue";
 import {
   FOLLOW_UP_ACTION_LABELS,
   FOLLOW_UP_CATEGORY_LABELS,
+  FOLLOW_UP_NOTE_REQUIRED,
   followUpHasTruckCodes,
   formatDisplayDateTime,
   type FollowUpAction,
   type FollowUpVideo,
   type FollowUpWarning,
 } from "@silvicom/shared";
-import { AppBadge, AppButton, AppCallout, AppFormField, AppLinkArrow, AppTextarea, QueryState } from "@silvicom/ui";
+import { AppBadge, AppButton, AppCallout, AppDecisionForm, AppLinkArrow, QueryState, type DecisionAction } from "@silvicom/ui";
 import SlideOver from "@/components/SlideOver.vue";
 import { phoneDialString, formatPhone } from "@/lib/format";
 import { useToastStore } from "@/stores/toast";
@@ -34,8 +35,6 @@ const { data, isLoading, isError, error, isFetching, refetch } = useFollowUpDeta
 const act = useFollowUpAction();
 const video = useFollowUpVideo();
 
-const note = ref("");
-const noteErr = ref<string | undefined>();
 const videos = ref<Record<string, FollowUpVideo>>({});
 /** A clip the browser could not play (an expired link, a blocked host): say so and point to Samsara. */
 const failed = ref<Record<string, boolean>>({});
@@ -45,8 +44,6 @@ const showAll = ref(false);
 watch(
   () => props.id,
   () => {
-    note.value = "";
-    noteErr.value = undefined;
     videos.value = {};
     failed.value = {};
     showAll.value = false;
@@ -60,30 +57,34 @@ const title = computed(() => line.value?.ruleLabel ?? "Follow-up");
 const warningCount = computed(() => data.value?.warnings.length ?? 0);
 const warningDays = computed(() => warningsByDay((data.value?.warnings ?? []).slice(0, showAll.value ? undefined : FIRST_WARNINGS)));
 
-const BUTTONS: { action: FollowUpAction; label: string; variant: "primary" | "secondary" }[] = [
-  { action: "called", label: "Called driver", variant: "primary" },
-  { action: "no_answer", label: "No answer", variant: "secondary" },
-  { action: "sent_to_shop", label: "Sent to shop", variant: "secondary" },
-  { action: "closed_fixed", label: "Close — fixed", variant: "secondary" },
-  { action: "closed_not_a_problem", label: "Close — not a problem", variant: "secondary" },
-];
+/**
+ * What a person did, as one choice and one Save (AppDecisionForm, small-screen audit 2026-11-28): six
+ * buttons wrapped into a ragged block on a phone. The notes rule is the contract's
+ * (`FOLLOW_UP_NOTE_REQUIRED`), so the form and the API cannot disagree on which choice needs one.
+ */
+const NOTE_SENTENCE: Partial<Record<FollowUpAction, string>> = {
+  closed_not_a_problem: "Say why it is not a problem — the next person reads this.",
+  note: "Write the note first.",
+};
+const ACTIONS: DecisionAction<FollowUpAction>[] = (
+  ["called", "no_answer", "sent_to_shop", "closed_fixed", "closed_not_a_problem", "note"] as const
+).map((a) => ({
+  value: a,
+  label: a === "note" ? "Only add a note" : FOLLOW_UP_ACTION_LABELS[a],
+  noteRequired: FOLLOW_UP_NOTE_REQUIRED.includes(a) ? (NOTE_SENTENCE[a] ?? "Write a note.") : undefined,
+}));
 
-async function run(action: FollowUpAction) {
+async function save({ action, note }: { action: FollowUpAction; note: string }): Promise<boolean> {
   const l = line.value;
-  if (!l) return;
-  const text = note.value.trim();
-  if ((action === "closed_not_a_problem" || action === "note") && !text) {
-    noteErr.value = action === "note" ? "Write the note first." : "Say why it is not a problem — the next person reads this.";
-    return;
-  }
-  noteErr.value = undefined;
+  if (!l) return false;
   try {
-    await act.mutateAsync({ id: l.id, action, note: text || null, version: l.version });
-    note.value = "";
+    await act.mutateAsync({ id: l.id, action, note: note || null, version: l.version });
     toast.success(FOLLOW_UP_ACTION_LABELS[action]);
     if (action.startsWith("closed_")) emit("close");
+    return true;
   } catch (e) {
     toast.error("Could not save that", e instanceof Error ? e.message : undefined);
+    return false;
   }
 }
 
@@ -153,27 +154,20 @@ const CAMERA: Record<string, string> = {
         </section>
 
         <section v-if="open && data.canAct" aria-labelledby="fu-act" class="space-y-3">
-          <h3 id="fu-act" class="text-sm font-semibold text-ink">What did you do?</h3>
-          <AppFormField v-slot="{ id: fieldId }" label="Note" :error="noteErr">
-            <AppTextarea :id="fieldId" v-model="note" rows="3" maxlength="2000" :invalid="Boolean(noteErr)" placeholder="What the driver said, what the shop will do…" />
-          </AppFormField>
-          <div class="flex flex-wrap gap-2">
-            <AppButton
-              v-for="b in BUTTONS"
-              :key="b.action"
-              :variant="b.variant"
-              size="sm"
-              :disabled="act.isPending.value"
-              :data-test="`act-${b.action}`"
-              @click="run(b.action)"
-            >
-              {{ b.label }}
-            </AppButton>
-            <AppButton variant="link" size="sm" :disabled="act.isPending.value || !note.trim()" @click="run('note')">Save note only</AppButton>
-          </div>
-          <p class="text-xs text-ink-tertiary">
-            Closing here does not change Samsara: a safety event stays in Samsara's coaching list until it is coached there.
-          </p>
+          <h3 id="fu-act" class="text-sm font-semibold text-ink">Record what you did</h3>
+          <AppDecisionForm
+            :key="line.id"
+            :actions="ACTIONS"
+            :save="save"
+            :busy="act.isPending.value"
+            note-placeholder="What the driver said, what the shop will do…"
+          >
+            <template #after>
+              <p class="text-xs text-ink-tertiary">
+                Closing here does not change Samsara: a safety event stays in Samsara's coaching list until it is coached there.
+              </p>
+            </template>
+          </AppDecisionForm>
         </section>
         <p v-else-if="open" class="text-sm text-ink-muted">You can read this follow-up but not change it.</p>
 

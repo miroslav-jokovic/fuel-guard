@@ -16,7 +16,7 @@
  * days and current HOS, and a long off-duty run there is still a question, not a verdict.
  */
 import { computed } from "vue";
-import type { ActivitySummary, DispatchBoardResponse } from "@silvicom/shared";
+import { matchesRecordSearch, type ActivitySummary, type DispatchBoardResponse } from "@silvicom/shared";
 import { AppButton as BaseButton, AppSegmentedControl, DataTable, FilterBar, TablePagination, useQueryState, type DataTableColumn } from "@silvicom/ui";
 import FilterSelect from "@/components/ui/FilterSelect.vue";
 import { useLoadActivityQuery } from "./useDispatchLoads";
@@ -52,11 +52,10 @@ const rows = computed<Row[]>(() => {
     : d.drivers.map((r) => ({ ...r, label: r.name ?? "Unnamed driver" }));
 });
 const shown = computed(() => {
-  const term = search.value.trim().toLowerCase();
   return rows.value
     .filter((r) => props.admits({ vehicle_id: r.vehicleId, dispatcher_external_id: r.dispatcherId }))
     .filter((r) => passesIdle(r, idle.value))
-    .filter((r) => !term || r.label.toLowerCase().includes(term))
+    .filter((r) => matchesRecordSearch(search.value, who.value === "trucks" ? { units: [r.label] } : { names: [r.label] }))
     .sort(compareIdle<Row>((r) => r.label));
 });
 const pageRows = computed(() => shown.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE));

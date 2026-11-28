@@ -107,6 +107,8 @@ const sheetOpen = ref(false);
 useEventListener("keydown", (e: KeyboardEvent) => {
   if (e.key === "Escape") sheetOpen.value = false;
 });
+/** "Search vehicles": the count's plural noun, or the bare word when the page named no noun. */
+const phonePlaceholder = computed(() => (props.countLabel && props.countLabel !== "results" ? `Search ${props.countLabel}` : "Search…"));
 /** Filters set, the search apart — the search is on screen beside the button and needs no count. */
 const filterCount = computed(() => Math.max(0, props.activeCount - (props.search?.trim() ? 1 : 0)));
 
@@ -131,10 +133,17 @@ const { floatingStyles } = useFloating(triggerRef, panelRef, {
       <!-- `lg:contents`: from `lg` the search is a child of the row above, as it always was; below
            it this line is the search and, under `md`, the one Filters button beside it. -->
       <div v-if="search !== undefined || $slots.filters || $slots.more" class="flex items-center gap-2 lg:contents">
-        <div v-if="search !== undefined" class="min-w-0 flex-1 lg:w-64 lg:flex-none lg:shrink-0">
+        <div v-if="search !== undefined" class="min-w-0 flex-1 lg:w-80 lg:flex-none lg:shrink-0">
+          <!-- On a phone the field is ~230 px beside the Filters button, so a page's long placeholder
+               ("Search unit, make, model, plate, VIN, toll tag…") was cut mid-word on every list
+               (small-screen page audit, 2026-11-28). There it says what is searched in two words —
+               "Search vehicles", from the count's own noun — and the page's full sentence stays the
+               field's accessible name, so a screen reader still hears every field it covers. -->
           <SearchInput
             :model-value="search"
-            :placeholder="searchPlaceholder"
+            :placeholder="isWide ? searchPlaceholder : phonePlaceholder"
+            :label="searchPlaceholder.replace(/…$/, '')"
+            :title="searchPlaceholder"
             @update:model-value="emit('update:search', $event)"
           />
         </div>

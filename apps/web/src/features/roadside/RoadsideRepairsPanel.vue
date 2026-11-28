@@ -9,7 +9,7 @@ import {
   type DataTableColumn,
   useQueryState,
 } from "@silvicom/ui";
-import { byRepairUrgency, repairClock, repairOpen, repairSettled, repairUnitName, todayInZone, type RepairEngineOutcome, type RoadsideRepairDueDto } from "@silvicom/shared";
+import { byRepairUrgency, matchesRecordSearch, repairClock, repairOpen, repairSettled, repairUnitName, todayInZone, type RepairEngineOutcome, type RoadsideRepairDueDto } from "@silvicom/shared";
 import SlideOver from "@/components/SlideOver.vue";
 import FilterSelect from "@/components/ui/FilterSelect.vue";
 import RepairUnitDecision from "@/features/roadside/RepairUnitDecision.vue";
@@ -79,13 +79,13 @@ const recorded = computed(() =>
     .sort((a, b) => (b.decision?.decidedAt ?? b.dueOn).localeCompare(a.decision?.decidedAt ?? a.dueOn)),
 );
 const rows = computed(() => {
-  const term = search.value.trim().toLowerCase();
   const list = show.value === "recorded" ? recorded.value : show.value === "history" ? history.value : open.value;
-  if (!term) return list;
   return list.filter((r) =>
-    [repairUnitName(r), r.inspection.reportNumber, r.inspection.reportState, r.inspection.locationDesc, ...r.violations.map((v) => v.code)].some((v) =>
-      v?.toLowerCase().includes(term),
-    ),
+    matchesRecordSearch(search.value, {
+      names: [r.inspection.reportState, r.inspection.locationDesc],
+      units: [r.unit.companyNumber ?? repairUnitName(r)],
+      ids: [r.inspection.reportNumber, ...r.violations.map((v) => v.code)],
+    }),
   );
 });
 

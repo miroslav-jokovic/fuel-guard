@@ -13,7 +13,7 @@ import {
   TablePagination,
   sortRows,
 } from "@silvicom/ui";
-import { KIT_RULES_SHOWN, type UnitKitDto } from "@silvicom/shared";
+import { KIT_RULES_SHOWN, matchesRecordSearch, type UnitKitDto } from "@silvicom/shared";
 import FilterSelect from "@/components/ui/FilterSelect.vue";
 import KebabMenu from "@/components/KebabMenu.vue";
 import { useSessionStore } from "@/stores/session";
@@ -80,13 +80,12 @@ interface Row extends UnitKitDto {
   missing: string | null;
 }
 const rows = computed<Row[]>(() => {
-  const term = search.value.trim().toLowerCase();
   const all = (units.data.value?.units ?? [])
     .map((u): Row => ({ ...u, carries: onBoardSentence(u), missing: KIT_RULES_SHOWN ? missingWords(u) : null }))
     .filter((u) =>
       show.value === "missing" ? u.missing !== null : show.value === "never" ? u.lastCheckedAt === null : show.value === "all" ? true : carries(u),
     )
-    .filter((u) => !term || u.unitNumber.toLowerCase().includes(term));
+    .filter((u) => matchesRecordSearch(search.value, { units: [u.unitNumber] }));
   return sortRows(all, sort.value) as Row[];
 });
 const page = qs.page();

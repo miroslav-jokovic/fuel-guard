@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import type { TrainingAssignmentRow } from "@silvicom/shared";
+import { matchesRecordSearch, type TrainingAssignmentRow } from "@silvicom/shared";
 import { AppBadge, AppButton, AppCard as BaseCard, DataTable, DataWorkspace, FilterBar, TablePagination, useConfirm, useQueryState, type DataTableColumn } from "@silvicom/ui";
 import FilterSelect from "@/components/ui/FilterSelect.vue";
 import KebabMenu from "@/components/KebabMenu.vue";
@@ -30,14 +30,14 @@ watch([search, show], () => (page.value = 1));
 /** The office's calendar day, in the carrier's zone: a due date is a day, not an instant. */
 const today = computed(() => new Intl.DateTimeFormat("en-CA", { timeZone: zone.value }).format(new Date()));
 const all = computed(() => (assignments.data.value ?? []).map((a) => ({ ...a, standing: standing(a, today.value) })));
-const rows = computed(() => {
-  const q = search.value.trim().toLowerCase();
-  // A phone-number recipient is found by their number too, however it is typed: "312 555" finds +1312555….
-  const digits = q.replace(/\D/g, "");
-  const matches = (a: TrainingAssignmentRow) =>
-    a.driverName.toLowerCase().includes(q) || a.courseTitle.toLowerCase().includes(q) || (digits.length >= 3 && !!a.recipientPhone?.includes(digits));
-  return all.value.filter((a) => (!show.value || a.standing === show.value) && (!q || matches(a)));
-});
+// A phone-number recipient is found by their number too, however it is typed: "312 555" finds +1312555….
+const rows = computed(() =>
+  all.value.filter(
+    (a) =>
+      (!show.value || a.standing === show.value) &&
+      matchesRecordSearch(search.value, { names: [a.driverName, a.courseTitle], phones: [a.recipientPhone] }),
+  ),
+);
 const pageRows = computed(() => rows.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE));
 const counts = computed(() => {
   const c: Record<AssignmentStanding, number> = { finished: 0, in_progress: 0, not_opened: 0, overdue: 0, cancelled: 0 };

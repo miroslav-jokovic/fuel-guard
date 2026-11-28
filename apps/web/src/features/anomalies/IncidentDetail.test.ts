@@ -30,7 +30,6 @@ const { __session: session } = (await import("@/stores/session")) as unknown as 
   __session: import("@/testing/fakeSession").FakeSession;
 };
 import IncidentDetail from "./IncidentDetail.vue";
-import { useToastStore } from "@/stores/toast";
 
 const open = (o: Partial<CardFraudIncidentDetail> = {}): CardFraudIncidentDetail => ({
   id: "i1", status: "open", version: 4, disposition: null, resolutionNote: null, cardLast4: "7967", unitNumber: "555",
@@ -74,11 +73,12 @@ describe("the incident drawer", () => {
     expect(w.text()).toContain("First try");
   });
 
-  it("closes in two clicks with the verdict, the note and the version read", async () => {
+  it("closes with the verdict, the note and the version read", async () => {
     const w = mount(IncidentDetail, { props: { id: "i1" } });
-    await button(w, "False alarm")!.trigger("click");
+    await w.get("[data-decision-action]").setValue("dismissed");
+    await w.get("[data-decision-outcome]").setValue("false_positive");
     await w.find("textarea").setValue("Driver was at the pump with the truck");
-    await button(w, "Dismiss")!.trigger("click");
+    await w.get("form").trigger("submit");
     await flushPromises();
     expect(state.calls).toEqual([
       { id: "i1", status: "dismissed", version: 4, note: "Driver was at the pump with the truck", disposition: "false_positive" },
@@ -86,20 +86,26 @@ describe("the incident drawer", () => {
     expect(w.emitted("changed")).toHaveLength(1);
   });
 
-  it("refuses a close without a verdict, before the API, and says why", async () => {
+  it("refuses a close without a verdict or a note, before the API, and says why", async () => {
     const w = mount(IncidentDetail, { props: { id: "i1" } });
+    await w.get("[data-decision-action]").setValue("resolved");
     await w.find("textarea").setValue("note");
-    await button(w, "Resolve")!.trigger("click");
+    await w.get("form").trigger("submit");
     await flushPromises();
     expect(state.calls).toEqual([]);
-    expect(useToastStore().toasts.map((t) => t.title)).toEqual(["Pick a verdict and write a note"]);
+    expect(w.text()).toContain("Choose the outcome");
+    await w.get("[data-decision-outcome]").setValue("confirmed");
+    await w.find("textarea").setValue("");
+    await w.get("form").trigger("submit");
+    await flushPromises();
+    expect(state.calls).toEqual([]);
+    expect(w.text()).toContain("it is needed to close an incident");
   });
 
   it("shows no actions to a safety manager, who sees incidents but does not manage fuel", async () => {
     session.role = "safety_manager";
     const w = mount(IncidentDetail, { props: { id: "i1" } });
-    expect(button(w, "Resolve")).toBeUndefined();
-    expect(button(w, "Dismiss")).toBeUndefined();
+    expect(w.find("[data-decision-form]").exists()).toBe(false);
   });
 
   it("shows a closed incident's verdict and offers to reopen it", async () => {

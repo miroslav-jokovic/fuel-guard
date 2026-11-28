@@ -18,7 +18,7 @@ import { BADGE_BASE, toneClass, type BadgeTone } from "@/lib/badges";
 import { useFuelPlanHistory, useDeleteFuelPlan, useDeleteFuelPlans, type PlanHistoryRow } from "./useFuelPlan";
 import { useToastStore } from "@/stores/toast";
 import { formatDateTime as fmtDate } from "@/lib/format";
-import { parseYmd } from "@silvicom/shared";
+import { matchesRecordSearch, parseYmd } from "@silvicom/shared";
 
 const toast = useToastStore();
 const ask = useConfirm();
@@ -76,13 +76,9 @@ const truckOptions = computed(() => [
 ]);
 
 const filtered = computed<PlanHistoryRow[]>(() => {
-  let out = rows.value;
-  const q = search.value.trim().toLowerCase();
-  if (q) {
-    out = out.filter((r) =>
-      [r.origin_label, r.destination_label, r.unit_number, r.created_by_label].some((v) => (v ?? "").toLowerCase().includes(q)),
-    );
-  }
+  let out = rows.value.filter((r) =>
+    matchesRecordSearch(search.value, { names: [r.origin_label, r.destination_label, r.created_by_label], units: [r.unit_number] }),
+  );
   if (statusFilter.value) out = out.filter((r) => r.status === statusFilter.value);
   if (truckFilter.value) out = out.filter((r) => (r.unit_number ?? "") === truckFilter.value);
   if (fromDate.value) out = out.filter((r) => r.created_at.slice(0, 10) >= fromDate.value!);

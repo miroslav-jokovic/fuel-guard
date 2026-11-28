@@ -173,6 +173,7 @@ const group = qs.param("group", Object.keys(EQUIPMENT_GROUP_LABELS));
 const groupOptions = [{ value: "", label: "All groups" }, ...Object.entries(EQUIPMENT_GROUP_LABELS).map(([value, label]) => ({ value, label }))];
 const filteredRows = computed(() => {
   const term = search.value.trim().toLowerCase();
+  // ui-adoption: not-a-record-search — finds a requirement by its label inside one unit's file, not a record in a list.
   return rows.value.filter((r) => (!group.value || r.group === group.value) && (!term || r.label.toLowerCase().includes(term)));
 });
 const filterCount = computed(() => [search.value.trim(), group.value].filter(Boolean).length);

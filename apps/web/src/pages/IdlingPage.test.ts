@@ -274,7 +274,7 @@ describe("IdlingPage — Clear filters on the Drivers tab", () => {
     const clear = () => panel().findAll("button").filter((b) => b.text() === "Clear filters");
     expect(clear()).toHaveLength(0);
 
-    await panel().get('input[placeholder="Search driver…"]').setValue("smith");
+    await panel().get('input[aria-label="Search driver"]').setValue("smith");
     // AppSearchField debounces its emit by 250 ms; the count follows the emitted value.
     await new Promise((resolve) => setTimeout(resolve, 300));
     await flushPromises();
@@ -282,7 +282,7 @@ describe("IdlingPage — Clear filters on the Drivers tab", () => {
 
     await clear()[0]!.trigger("click");
     await flushPromises();
-    expect(panel().get<HTMLInputElement>('input[placeholder="Search driver…"]').element.value).toBe("");
+    expect(panel().get<HTMLInputElement>('input[aria-label="Search driver"]').element.value).toBe("");
     expect(clear()).toHaveLength(0);
   });
 });
@@ -309,7 +309,7 @@ describe("IdlingPage keeps what the reader was looking at in the URL", () => {
     const w = await mountPage("/idling?tab=drivers&trucks.search=701");
     expect(w.findAll('[role="tab"]').map((t) => t.attributes("aria-selected"))).toEqual(["false", "true", "false"]);
     // The Trucks search is not the Drivers search.
-    expect(w.get('input[placeholder="Search driver…"]').element).toHaveProperty("value", "");
+    expect(w.get('input[aria-label="Search driver"]').element).toHaveProperty("value", "");
   });
 
   it("reads the Trucks tab's filter and sort back from a pasted link", async () => {

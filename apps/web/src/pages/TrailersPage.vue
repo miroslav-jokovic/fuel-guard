@@ -17,7 +17,7 @@ import {
 import { PlusIcon } from "@silvicom/ui/icons";
 import { ref, computed, watch } from "vue";
 import { RouterLink } from "vue-router";
-import { FILE_FILTERS, fileFilterOptions, PAPER_CHECK_ITEMS, TRAILER_TYPE_LABELS, VEHICLE_STATUSES, handPairingPatch, isStatusFromTms, matchesFileFilter, paperStanding, todayInZone, unitFileChip, type Trailer, type TrailerInput, type TrailerWrite } from "@silvicom/shared";
+import { FILE_FILTERS, fileFilterOptions, PAPER_CHECK_ITEMS, TRAILER_TYPE_LABELS, VEHICLE_STATUSES, handPairingPatch, isStatusFromTms, matchesFileFilter, matchesRecordSearch, paperStanding, todayInZone, unitFileChip, type Trailer, type TrailerInput, type TrailerWrite } from "@silvicom/shared";
 import { useTrailersOnLoadsQuery } from "@/composables/useTrailerLink";
 import { gpsPairingNote } from "@/lib/trailerPairingNote";
 import { useSessionStore } from "@/stores/session";
@@ -96,7 +96,6 @@ const reeferOptions = [
 ];
 
 const filtered = computed(() => {
-  const term = search.value.toLowerCase();
   return (trailers.value ?? []).filter((t) => {
     if (statusFilter.value && t.status !== statusFilter.value) return false;
     if (reeferFilter.value === "reefer" && !t.is_reefer) return false;
@@ -105,10 +104,11 @@ const filtered = computed(() => {
       const chip = chipById.value.get(t.id);
       if (!chip || !matchesFileFilter(chip, fileFilter.value)) return false;
     }
-    if (!term) return true;
-    return [t.unit_number, t.make, t.model, t.plate, t.vin]
-      .filter(Boolean)
-      .some((f) => f!.toLowerCase().includes(term));
+    return matchesRecordSearch(search.value, {
+      names: [t.make, t.model, t.trailer_type ? TRAILER_TYPE_LABELS[t.trailer_type] : null],
+      units: [t.unit_number],
+      ids: [t.plate, t.vin],
+    });
   });
 });
 

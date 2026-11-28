@@ -63,6 +63,7 @@ import {
   loadBoardState,
   loadTypeOf,
   LOADS_QUERY_KEYS,
+  matchesRecordSearch,
 } from "@silvicom/shared";
 import { AppCallout, AppSegmentedControl, AppTabs, AppButton as BaseButton, DataTable, DataWorkspace, FilterBar } from "@silvicom/ui";
 import { SORT_DIRECTIONS, TablePagination, sortRows, useQueryState, useUrlSort } from "@silvicom/ui";
@@ -225,27 +226,30 @@ const tabItems = computed(() =>
 const loadById = computed(() => new Map((loads.value ?? []).map((l) => [l.id, l])));
 const loadOf = (e: DispatchException) => (e.load_id ? loadById.value.get(e.load_id) : undefined);
 const exceptionTyped = (e: DispatchException) => (loadOf(e) ? typed(loadOf(e)!) : !typeFilter.value);
-const exceptionFound = (e: DispatchException) => {
-  const term = search.value.trim().toLowerCase();
-  return !term || [e.summary, e.driver_name, e.load_ref, EXCEPTION_LABELS[e.kind]].some((v) => v?.toLowerCase().includes(term));
-};
+const exceptionFound = (e: DispatchException) =>
+  matchesRecordSearch(search.value, {
+    names: [e.summary, e.driver_name, EXCEPTION_LABELS[e.kind]],
+    ids: [e.load_ref],
+    units: [loadOf(e)?.vehicle_unit, loadOf(e)?.trailer_unit],
+  });
 const scopedExceptions = computed(() => (exceptions.value ?? []).filter((e) => exceptionTyped(e) && admits(loadOf(e), scopeFilter.value)));
 const filteredExceptions = computed(() => scopedExceptions.value.filter(exceptionFound));
 
 /** The open tab's loads under its type and search, before driver, truck and whose-work. */
 const searched = computed(() => {
-  const term = search.value.trim().toLowerCase();
   const queue = tab.value;
   if (queue === "exceptions") return [];
   return (loads.value ?? [])
     .filter((load) => inQueue(load, queue))
     .filter(typed)
     .filter((load) => {
-      if (!term) return true;
+      if (!search.value.trim()) return true;
       const { pickup, delivery } = boardStops(load.stops);
-      return [load.ref, load.customer_name, load.driver_name, load.co_driver_name, load.vehicle_unit, load.trailer_unit, load.dispatcher_name, load.commodity, loadStopName(pickup), loadStopName(delivery)]
-        .filter((value): value is string => Boolean(value))
-        .some((value) => value.toLowerCase().includes(term));
+      return matchesRecordSearch(search.value, {
+        names: [load.customer_name, load.driver_name, load.co_driver_name, load.dispatcher_name, load.commodity, loadStopName(pickup), loadStopName(delivery)],
+        ids: [load.ref],
+        units: [load.vehicle_unit, load.trailer_unit],
+      });
     });
 });
 /** ...and under driver and truck: what the census counts. */

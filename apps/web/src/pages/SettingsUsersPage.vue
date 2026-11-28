@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
-import { OFFICE_ROLES, USER_ROLE_LABELS, type UserRole, type OrgMember } from "@silvicom/shared";
+import { matchesRecordSearch, OFFICE_ROLES, USER_ROLE_LABELS, type UserRole, type OrgMember } from "@silvicom/shared";
 import { apiFetch } from "@/lib/api";
 import {
   useQueryState,
@@ -258,13 +258,8 @@ const rowAct = ref<{ kind: "rename" | "reset" | "devices"; member: OrgMember } |
 // list, invitations, has no filter, so the key needs no scope.
 const search = useQueryState().param("search");
 const filteredMembers = computed(() => {
-  const q = search.value.trim().toLowerCase();
-  if (!q) return members.value;
-  return members.value.filter(
-    (m) =>
-      (m.fullName ?? "").toLowerCase().includes(q) ||
-      (m.email ?? m.userId).toLowerCase().includes(q) ||
-      m.role.toLowerCase().includes(q),
+  return members.value.filter((m) =>
+    matchesRecordSearch(search.value, { names: [m.fullName, m.email ?? m.userId, m.role, USER_ROLE_LABELS[m.role as UserRole]] }),
   );
 });
 

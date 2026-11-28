@@ -22,7 +22,7 @@
 import { ref, computed, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useOpens } from "@/composables/useOpens";
-import { fuelTxnStatus, describeRowCoverage, fleetMpgScope, usd2, type FuelTransaction } from "@silvicom/shared";
+import { fuelTxnStatus, describeRowCoverage, fleetMpgScope, matchesRecordSearch, usd2, type FuelTransaction } from "@silvicom/shared";
 import { FUEL_LOG_QUERY_KEYS as LOG_KEYS, FUEL_LOG_TANK_TYPES } from "@silvicom/shared";
 import { weakSignals, whyTitle, hasWhy } from "./fillWhy";
 import { BADGE_BASE, txnStatusTone, toneClass } from "@/lib/badges";
@@ -94,9 +94,10 @@ const { vehicleIds, pending: unitPending } = useVehicleIdsForUnits(units);
 const searchIds = computed(() => {
   const t = searchBind.value.trim();
   if (!t) return { search: undefined, searchVehicleIds: undefined, searchDriverIds: undefined };
-  const low = t.toLowerCase();
-  const vIds = (vehicles.value ?? []).filter((v) => v.unit_number.toLowerCase().includes(low)).map((v) => v.id);
-  const dIds = (drivers.value ?? []).filter((d) => d.full_name.toLowerCase().includes(low)).map((d) => d.id);
+  // The shared rule (`matchesRecordSearch`, small-screen page audit 2026-11-28): "676" names truck 676,
+  // not 1676 as a substring did, and a driver is found by any of the words typed.
+  const vIds = (vehicles.value ?? []).filter((v) => matchesRecordSearch(t, { units: [v.unit_number] })).map((v) => v.id);
+  const dIds = (drivers.value ?? []).filter((d) => matchesRecordSearch(t, { names: [d.full_name] })).map((d) => d.id);
   return {
     search: t,
     searchVehicleIds: vIds.length ? vIds : undefined,

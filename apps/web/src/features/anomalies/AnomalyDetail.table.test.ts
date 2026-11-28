@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { mount } from "@vue/test-utils";
-import { ref } from "vue";
+import { computed, ref } from "vue";
 
 /**
  * D-US4 — the same-card fills are drawn by `DataTable`, with this anomaly's own fill marked. The
@@ -41,8 +41,7 @@ vi.mock("@/features/anomalies/useAnomalyDetail", () => ({
     fmtOdo: (n: number | null) => (n != null ? n.toLocaleString() + " mi" : "—"),
     fmtMoney: (n: number | null) => (n != null ? "$" + n.toFixed(2) : "—"),
     formatKey: (k: string) => k,
-    note: ref(""), disposition: ref(""), DISPOSITION_OPTIONS: [],
-    doTransition: vi.fn(), doFalseAlarm: vi.fn(),
+    DISPOSITION_OPTIONS: [], decisionActions: computed(() => []), decide: vi.fn(), doTransition: vi.fn(),
   }),
 }));
 

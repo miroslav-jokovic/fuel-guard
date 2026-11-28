@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { CPM_TRUCK_SORT_KEYS } from "./cpmTruckColumns";
 import { computed, onBeforeUnmount, watch } from "vue";
+import { matchesRecordSearch } from "@silvicom/shared";
 import { useRoute } from "vue-router";
 import {
   AppButton as BaseButton,
@@ -80,11 +81,10 @@ onBeforeUnmount(
 watch([unitSearch, minMiles, includeOwnerOperators, () => props.from, () => props.to], () => (page.value = 1));
 
 const visible = computed(() => {
-  const q = unitSearch.value.trim().toLowerCase();
   const floor = Number(minMiles.value) || 0;
   const rows = props.trucks.filter(
     (t) =>
-      (!q || t.tractor_unit.toLowerCase().includes(q)) &&
+      matchesRecordSearch(unitSearch.value, { units: [t.tractor_unit] }) &&
       (t.miles ?? 0) >= floor &&
       (includeOwnerOperators.value || !t.isOwnerOperator),
   );

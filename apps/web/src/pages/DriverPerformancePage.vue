@@ -17,6 +17,7 @@ import {
   TrophyIcon,
 } from "@silvicom/ui/icons";
 import { computed, ref, watch } from "vue";
+import { matchesRecordSearch } from "@silvicom/shared";
 import { useDriverPerformance, type PerformanceDisplayRow } from "@/features/drivers/useDriverPerformance";
 import { useDriverPerformanceWeeksList, useDriverPerformanceWeek } from "@/features/drivers/useDriverPerformanceWeeks";
 import PageHeader from "@/components/ui/PageHeader.vue";
@@ -94,9 +95,7 @@ const statusSel = qs.param("status", statusOptions.map((o) => o.value).filter(Bo
 const search = qs.param("search");
 
 const filtered = computed(() => {
-  const q = search.value.trim().toLowerCase();
-  let out = rows.value;
-  if (q) out = out.filter((r) => (r.driverName ?? "").toLowerCase().includes(q));
+  let out = rows.value.filter((r) => matchesRecordSearch(search.value, { names: [r.driverName] }));
   if (statusSel.value === "eligible") out = out.filter((r) => r.eligible);
   else if (statusSel.value === "ineligible") out = out.filter((r) => !r.eligible);
   return out;

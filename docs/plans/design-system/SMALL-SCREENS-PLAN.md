@@ -137,6 +137,28 @@ Read before the build, and each one changed the design:
   the card's own width, so phones, tablets (768–1180) and the two-column desktop draw weeks and a
   single-column desktop keeps its days with last period's bars behind. `spendWeeks.ts`.
 
+- **D-SM16 (2026-11-28, owner: "maybe better solution is to have dropdown selection for this
+  options"): a drawer records a decision with ONE form, not a row of buttons.** `AppDecisionForm`
+  (`@silvicom/ui`): a select of what the person did, a second select for the outcome only when that
+  choice closes the record, a note, one Save. The follow-up drawer had six buttons, the fuel alert
+  drawer a hand-coloured quick action, four outcome pills and three buttons, the card incident drawer
+  four pills and three buttons; at 390 px each wrapped into a ragged block. A button that picks AND
+  saves also refused a choice made before its note; the form says what is missing beside the field.
+- **D-SM17 (2026-11-28): a card's identifier wraps; a figure's cell wraps.** The title kept
+  `truncate` beside its date and status, so a follow-up read "Harsh brak". It now wraps, and the
+  date/status group keeps at least 9rem of the line for it, dropping under it right-aligned when both
+  do not fit. A figure is a third of a phone (~105 px), so table markup inside it — an inline-flex
+  badge and date, a `whitespace-nowrap` badge — wraps there: Vehicles' "Overdue by 40 days" ran over
+  the next figure and printed its date one digit per line.
+- **D-SM18 (2026-11-28, owner: "search is not standardized and not smart enough"): one search rule.**
+  `matchesRecordSearch` (`@silvicom/shared`) is D-HT22's driver rule for every record: names as
+  substrings, units and ids as whole tokens or their start, phones by digits, accents ignored, and
+  several words each matching some field ("mike 1201"). Gate: `lint:ui-adoption` refuses a hand-written
+  `toLowerCase().includes(` in web pages, features and components unless marked
+  `ui-adoption: not-a-record-search — <why>`. On a phone the search field's placeholder is
+  "Search <the count's noun>" — the page's long sentence was cut mid-word on every list — and the
+  sentence stays the field's accessible name.
+
 ## 5. Open questions
 
 - **Q-SM1 — zero rows on Operations.** FLEET-MANAGER-HOME-PLAN §4 rules that a zero row renders.
@@ -181,6 +203,12 @@ Read before the build, and each one changed the design:
   per row, no change to this card. **Recommendation: (a) until the owner says which of the four he
   acts on**; the picture's 259 / 259 / 192 on staging are a test fleet with no papers filed, and on
   the real fleet "no paper, no date" was 51 trucks that nobody can clear in a day.
+
+- **Q-SM6 — card marks for the 97 unmarked tables (2026-11-28).** A derived card leads with the first
+  column; where that is a badge or a checkbox-like value the card has no name. Candidates: (a) mark
+  every table page by page with real rows, ~97 small edits; (b) a gate that refuses an unmarked
+  `DataTable` on a page, ratcheted from today's count; (c) both. Recommendation: (c) — the ratchet
+  stops new ones, the marking follows the most-used pages first.
 
 ## 6. Phases
 
@@ -496,3 +524,18 @@ Table layout at desk widths. New data on any card.
     only give a secure page. Production and staging are https; local passes now use localhost.
   - **Released the same day:** #2470 (MPG bars) and #2472 (the withheld cost split) shipped in the
     18:06Z release; this one rides the next.
+- **2026-11-28, small-screen page audit, D-SM16–D-SM18** (branch `claude/small-screen-page-audit`).
+  The owner, after checking most pages: dates beside the cards on Vehicles, cut-off words and bad
+  buttons on Follow-ups (and Fuel alerts), search not standardized.
+  - **Measured** on a dev-bypass build with fixture rows at 390, 768 and 1024 px, then a sweep of all
+    111 signed-in routes at 390: no page scrolls sideways. Found: Vehicles' paper figures squeezed to one
+    digit per line and their badges overlapping (D-SM17); Follow-ups' titles truncated beside the
+    status (D-SM17); three drawers' button rows (D-SM16); Fuel alerts' cards titled by the severity
+    badge with the date hidden, because its columns were unmarked (marked now); Vehicles' status chip
+    cut at "In service (active + in the s" (now "In service"); every list's search placeholder cut on a
+    phone (D-SM18); 47 hand-written searches (D-SM18).
+  - **Seen, not fixed here:** 97 `DataTable`s still carry no `card:` marks and draw a card derived from
+    column order (D-SM3) — Fuel alerts shows what that costs when the first column is a badge. Marking
+    them is a page-by-page job, owed with real rows on each (Q-SM6). The Ask AI orb sits over the
+    Driver files card's "Drivers" link on the phone dashboard.
+

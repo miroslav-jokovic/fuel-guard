@@ -5,9 +5,11 @@
 import {
   displayDayOf,
   formatDisplayDate,
+  FOLLOW_UP_CATEGORY_LABELS,
   FOLLOW_UP_DRIVER_SOURCE_LABELS,
   FOLLOW_UP_STATUS_LABELS,
   followUpTimesLabel,
+  matchesRecordSearch,
   type FollowUpLine,
   type FollowUpSeverity,
 } from "@silvicom/shared";
@@ -71,12 +73,17 @@ export function agoLabel(iso: string, nowMs: number): string {
   return days === 1 ? "1 day ago" : `${days} days ago`;
 }
 
-/** Search across the words a person types: unit, driver, problem. */
+/**
+ * Search across the words a person types — unit, driver, problem, category, the driver's phone — by the
+ * shared search rule, `matchesRecordSearch` (small-screen page audit 2026-11-28), so "mike 1201" finds
+ * Mike on truck 1201 and "676" never finds truck 1676.
+ */
 export function matchesFollowUpSearch(line: FollowUpLine, needle: string): boolean {
-  const q = needle.trim().toLowerCase();
-  if (!q) return true;
-  return [line.ruleLabel, line.subjectName, line.truck?.number, line.trailer?.number, line.driver?.name]
-    .some((v) => typeof v === "string" && v.toLowerCase().includes(q));
+  return matchesRecordSearch(needle, {
+    names: [line.ruleLabel, line.subjectName, line.driver?.name, FOLLOW_UP_CATEGORY_LABELS[line.category]],
+    units: [line.truck?.number, line.trailer?.number],
+    phones: [line.driver?.phone],
+  });
 }
 
 /** Samsara's coaching state in words (D-WD8: shown as Samsara holds it, never changed from here). */

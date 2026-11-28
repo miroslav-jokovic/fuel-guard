@@ -109,6 +109,7 @@ const searchable = computed(() => props.options.length > 8);
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase();
   if (!q) return props.options;
+  // ui-adoption: not-a-record-search — narrows a dropdown's own option labels, not a list of records.
   return props.options.filter((o) => o.label.toLowerCase().includes(q));
 });
 

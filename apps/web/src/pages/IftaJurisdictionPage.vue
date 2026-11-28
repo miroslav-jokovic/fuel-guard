@@ -20,7 +20,7 @@ import {
   useUrlSort,
 } from "@silvicom/ui";
 import { ChevronDownIcon, ChevronRightIcon } from "@silvicom/ui/icons";
-import { IFTA_QUERY_KEYS, STATE_NAMES, type IftaJurisdictionTruck } from "@silvicom/shared";
+import { matchesRecordSearch, IFTA_QUERY_KEYS, STATE_NAMES, type IftaJurisdictionTruck } from "@silvicom/shared";
 import PageHeader from "@/components/ui/PageHeader.vue";
 import FilterSelect from "@/components/ui/FilterSelect.vue";
 import ReportScopeBar from "@/components/ui/ReportScopeBar.vue";
@@ -101,10 +101,8 @@ const show = computed<Show>({ get: () => showParam.value as Show, set: (v) => (s
 const search = qs.param("search");
 const shows = (t: IftaJurisdictionTruck): boolean =>
   show.value === "all" || (show.value === "drove" ? t.fills.length === 0 : t.fills.length > 0);
-const matches = (t: IftaJurisdictionTruck): boolean => {
-  const q = search.value.trim().toLowerCase();
-  return !q || truckLabel(t).toLowerCase().includes(q);
-};
+const matches = (t: IftaJurisdictionTruck): boolean =>
+  t.unitNumber ? matchesRecordSearch(search.value, { units: [t.unitNumber] }) : matchesRecordSearch(search.value, { names: [truckLabel(t)] });
 const activeFilterCount = computed(() => (show.value ? 1 : 0) + (search.value.trim() ? 1 : 0));
 const resetFilters = () => qs.set({ show: undefined, search: undefined });
 

@@ -222,6 +222,7 @@ const filteredRows = computed(() => {
   const term = requirementSearch.value.trim().toLowerCase();
   return rows.value.filter((row) => {
     if (requirementGroup.value && row.group !== requirementGroup.value) return false;
+    // ui-adoption: not-a-record-search — finds a requirement by its label inside one driver's file.
     return !term || row.label.toLowerCase().includes(term);
   });
 });

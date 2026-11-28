@@ -32,18 +32,31 @@ export const PHONE_MIN_DIGITS = 4;
 const UNIT_PREFIX = /^(?:truck|unit|#)\s*#?\s*/;
 const PHONE_TERM = /^[\d\s()+.-]+$/;
 
-const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+/** Lower case, accents off ("Petrović" is found by "petrovic"), single spaces. */
+const norm = (s: string) =>
+  s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase().replace(/\s+/g, " ");
 const tokens = (s: string) => norm(s).split(/[^a-z0-9]+/).filter(Boolean);
 const digits = (s: string) => s.replace(/\D/g, "");
 const present = (xs: readonly (string | null | undefined)[] | undefined): string[] =>
   (xs ?? []).filter((x): x is string => typeof x === "string" && x.trim() !== "");
 
+/** "0291013" and "291013" are one McLeod order number: a number's leading zeros say nothing. */
+const unpad = (t: string) => t.replace(/^0+(?=\d)/, "");
+/**
+ * A tail this long names a long identifier from its end — the last digits of a VIN or a serial, which
+ * is how a person reads one off a plate. Only for `ids`, never units: a unit's tail is another unit
+ * ("676" inside 1676), the defect D-HT22 measured.
+ */
+const TAIL_MIN = 5;
+
 /** Does `term` name this identifier — the whole value, a whole token, or the start of one? */
-function idMatch(term: string, value: string): 0 | 1 | null {
+function idMatch(term: string, value: string, tail = false): 0 | 1 | null {
   const v = norm(value);
   const toks = tokens(value);
-  if (v === term || toks.includes(term)) return 0;
-  if (v.startsWith(term) || toks.some((t) => t.startsWith(term))) return 1;
+  const bare = unpad(term);
+  if (v === term || toks.includes(term) || toks.some((t) => unpad(t) === bare)) return 0;
+  if (v.startsWith(term) || toks.some((t) => t.startsWith(term) || unpad(t).startsWith(bare))) return 1;
+  if (tail && term.length >= TAIL_MIN && toks.some((t) => t.endsWith(term))) return 1;
   return null;
 }
 
@@ -68,7 +81,7 @@ export function driverSearchRank(rawTerm: string, f: DriverSearchFields): number
   for (const u of present(f.units)) take(idMatch(term, u));
   if (unitsOnly) return best;
 
-  for (const id of present(f.ids)) take(idMatch(term, id));
+  for (const id of present(f.ids)) take(idMatch(term, id, true));
   for (const n of present(f.names)) {
     const v = norm(n);
     if (v.startsWith(term) || tokens(n).some((t) => t.startsWith(term))) take(2);
@@ -81,7 +94,22 @@ export function driverSearchRank(rawTerm: string, f: DriverSearchFields): number
   return best;
 }
 
-export const matchesDriverSearch = (term: string, f: DriverSearchFields): boolean => driverSearchRank(term, f) !== null;
+/**
+ * Does the term find this record? The whole term first; failing that, with several words, every word
+ * on its own ("mike 1201": the name and the truck). The rule every list's search uses
+ * (`matchesRecordSearch`, small-screen page audit 2026-11-28).
+ */
+export function matchesDriverSearch(term: string, f: DriverSearchFields): boolean {
+  if (driverSearchRank(term, f) !== null) return true;
+  // "truck"/"unit"/"#" is said OF the next word, so it stays with it: "mike truck 676" is two asks.
+  const words: string[] = [];
+  for (const w of term.trim().split(/\s+/).filter(Boolean)) {
+    const prev = words[words.length - 1];
+    if (prev !== undefined && /^(?:truck|unit|#)$/i.test(prev)) words[words.length - 1] = `${prev} ${w}`;
+    else words.push(w);
+  }
+  return words.length > 1 && words.every((w) => driverSearchRank(w, f) !== null);
+}
 
 /**
  * The trucks each driver sits in — either seat, retired trucks left out — in unit order. The same

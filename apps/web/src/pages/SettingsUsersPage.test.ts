@@ -488,7 +488,7 @@ describe("SettingsUsersPage — members list composition", () => {
   it("searches members from the shared FilterBar and counts what is left", async () => {
     const w = mountPage();
     await flushPromises();
-    const search = w.find<HTMLInputElement>('input[placeholder="Search members…"]');
+    const search = w.find<HTMLInputElement>('input[aria-label="Search members"]');
     expect(search.exists()).toBe(true);
     expect(w.text()).toContain("2 members");
 

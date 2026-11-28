@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, watch } from "vue";
+import { matchesRecordSearch } from "@silvicom/shared";
 import { useRoute } from "vue-router";
 import {
   DataTable,
@@ -102,8 +103,7 @@ const rows = computed<Row[]>(() =>
     dot: place(d.ratePerMile),
   })),
 );
-const q = computed(() => search.value.trim().toLowerCase());
-const filtered = computed(() => sortRows(rows.value.filter((r) => !q.value || r.name.toLowerCase().includes(q.value)), sort.value));
+const filtered = computed(() => sortRows(rows.value.filter((r) => matchesRecordSearch(search.value, { names: [r.name] })), sort.value));
 const pageRows = computed(() => filtered.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE));
 
 const booked = computed(() => rows.value.reduce((a, d) => a + d.revenue, 0));
