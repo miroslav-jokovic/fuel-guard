@@ -56,7 +56,7 @@ export const FOLLOW_UP_ACTION_LABELS: Record<FollowUpAction, string> = {
 };
 
 /**
- * What was done, recorded on every close (D-WD24) — mirrors `follow_ups.outcome_code`'s CHECK (0665). The
+ * What was done, recorded on every close (D-WD24) — mirrors 0665's outcome-code CHECK. The
  * family IS the outcome: `act_on_follow_ups` refuses a code from the other family (WD016), so `outcome`
  * (fixed / not a problem) and every reader of it stay true.
  */
@@ -79,7 +79,7 @@ export const FOLLOW_UP_OUTCOME_CODE_LABELS: Record<FollowUpOutcomeCode, string> 
   already_handled: "Already handled",
 };
 
-/** Why a line is set aside, and for how long at most (D-WD25) — mirrors `follow_ups.snooze_reason` (0665). */
+/** Why a line is set aside, and for how long at most (D-WD25) — mirrors 0665's snooze-reason CHECK. */
 export const FOLLOW_UP_SNOOZE_REASONS = ["unit_in_shop", "home_time", "waiting_parts", "other"] as const;
 export type FollowUpSnoozeReason = (typeof FOLLOW_UP_SNOOZE_REASONS)[number];
 export const FOLLOW_UP_SNOOZE_MAX_DAYS = 30;
