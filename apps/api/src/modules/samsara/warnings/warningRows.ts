@@ -191,15 +191,31 @@ export function defectRow(raw: unknown, b: Base): WarningRow | null {
   };
 }
 
+/** Midnight UTC of an instant's date, as ISO — a per-day key when Samsara gives no day. */
+function utcDayOf(iso: string | null): string | null {
+  return iso ? `${iso.slice(0, 10)}T00:00:00.000Z` : null;
+}
+
 /**
- * One HOS violation (`GET /fleet/hos/violations`). Keyed on driver + type + start; `unsubmittedLogs`
- * carries no start of its own, so its day stands in.
+ * One HOS violation (`GET /fleet/hos/violations`). A broken driving limit is keyed on driver + type +
+ * the moment it began.
+ *
+ * ── LOGS NOT SUBMITTED ARE KEYED BY THEIR DAY (WARNING-DESK-V2-PLAN D-WD19) ──────────────────────
+ * An uncertified log is a fact about one driver-DAY, and Samsara restamps the CURRENT day's
+ * `violationStartTime` on every read (measured 2026-11-28: one driver's 11-26 came back at 13:43, 14:47,
+ * 15:47… — 2,393 rows for 493 driver-days). Keyed on that moving time, each hourly re-read was a new
+ * warning, and every line read "31 times". So `unsubmittedLogs` is keyed — and dated — by
+ * `day.startTime`, the driver's day as Samsara draws it, which a finished day already carried. A
+ * violation with no day (not seen live) falls back to the UTC date of its time, which is still one key
+ * per day, never one per read.
  */
 export function hosViolationRow(raw: unknown, b: Base): WarningRow | null {
   const v = obj(raw);
   const type = str(v?.type);
   const driverId = idOf(v?.driver);
-  const at = isoOrNull(v?.violationStartTime) ?? isoOrNull(obj(v?.day)?.startTime);
+  const dayStart = isoOrNull(obj(v?.day)?.startTime);
+  const startedAt = isoOrNull(v?.violationStartTime);
+  const at = type === "unsubmittedLogs" ? (dayStart ?? utcDayOf(startedAt)) : (startedAt ?? dayStart);
   if (!v || !type || !driverId || !at) return null;
   const kind = type === "unsubmittedLogs" ? "hos_unsubmitted" : HOS_DRIVING_TYPES.has(type) ? "hos_driving" : null;
   if (!kind) return null;

@@ -1,6 +1,6 @@
 # Warning desk v2 — a desk one person can work, on every screen · 2026-11-28
 
-**Status:** plan, written for review by the owner. It builds on `WARNING-DESK-PLAN.md` (D-WD1–D-WD18,
+**Status:** plan; **owner ruling 2026-11-28: "proceed as recommended and solve open questions as recommended"** — every §6 question is ruled as its recommendation (§6 says how each lands). It builds on `WARNING-DESK-PLAN.md` (D-WD1–D-WD18,
 shipped) and the audit `WARNING-DESK-AUDIT-2026-11-28.md` (findings A–D, proposals P-WDA1–17).
 Decision IDs continue the series: **D-WD19–D-WD38**; questions **Q-WD13–Q-WD17**. Every decision cites
 the measurement or the published research behind it (§2). A choice that is a matter of policy, not
@@ -235,7 +235,7 @@ C1 (after D1 merged: uses ListDetailLayout + full-screen SlideOver) ─► C2 (a
 | **C2** | C | Today / All / By driver / Snoozed / Closed views (D-WD27, D-WD26), Take it + assignee (D-WD22), call back (D-WD23), outcome step (D-WD24), snooze (D-WD25), bulk (D-WD30), history on unit (D-WD29) | **B2 merged** | Needs B2's fields |
 | **D3** | D | App-wide overflow + target crawl on staging (D-WD38); findings list in INSTALLED-APP-PLAN; first fix batch | C1 + C2 merged | Measures the finished desk too |
 
-Earliest safe start, today: **A1, D1, D2 in three chats.** B1 starts when A1 merges (expected same
+Earliest safe start, today: **A1 and D2 in two chats; D1 once #2721 is merged (§6a).** B1 starts when A1 merges (expected same
 day: A1 is small). C1 starts when D1 merges. Lane E is not opened until C2 is on staging.
 
 ### 4.3 The routine each chat runs (standing owner rules, restated so each fresh chat sees them)
@@ -257,9 +257,9 @@ day: A1 is small). C1 starts when D1 merges. Lane E is not opened until C2 is on
   answered. Own only lane A's files (§4.1). Follow §4.3. Merge when CI is green."
 - **Lane B:** "Build WARNING-DESK-V2-PLAN lane B: B1 once A1 is on main (check §4.3's migration name),
   then B2 once B1 is applied on staging. Own only lane B's files. Merge when CI is green."
-- **Lane C:** "Build WARNING-DESK-V2-PLAN lane C: C1 once D1 is on main, C2 once B2 is on main. Own
+- **Lane C:** "Build WARNING-DESK-V2-PLAN lane C: C1 once #2721 and D1 are on main (§6a), C2 once B2 is on main. Own
   only lane C's files. Measure D-WD38 on the Follow-ups page. Merge when CI is green."
-- **Lane D:** "Build WARNING-DESK-V2-PLAN lane D: D1 and D2 now, D3 after C2. Own only lane D's
+- **Lane D:** "Build WARNING-DESK-V2-PLAN lane D: D2 now, D1 once #2721 is on main (§6a), D3 after C2. Own only lane D's
   files. Merge when CI is green."
 
 ## 5. How each step is proven (in addition to the gates)
@@ -273,15 +273,29 @@ day: A1 is small). C1 starts when D1 merges. Lane E is not opened until C2 is on
 | D1/D2 | `viewports.spec.ts` (shell); 5 sample drawers at 390 px; WCO checked installed on Windows Edge and Mac Chrome (screenshot per OS in the PR) |
 | WD7 (existing) | 14 days after C2 ships to production: per rule opened vs §1.6, median New → first call, % closed per `outcome_code` family, % warned again after the call |
 
-## 6. Questions for the owner
+## 6. Questions — ruled 2026-11-28 ("as recommended")
 
-| # | Question | Candidates | Recommendation, and the number behind it |
+| # | Question | Ruling | Where it lands |
 |---|---|---|---|
-| **Q-WD13** | How big a habit must "logs not certified" be before someone calls? | (a) 3 days in 7 (≈ 83 drivers now, M6) · (b) 5 in 7 (≈ 33) · (c) 3 in 7, but as one daily list the desk sends to dispatch, not a call each | **(b)**: 33 calls is a day's work for one person on top of the other rules. (a) would make HOS 40%+ of the desk again. Revisit at WD7 |
-| **Q-WD14** | Who writes the call scripts (D-WD28)? | the safety manager · the owner · Claude drafts, safety manager approves | **Claude drafts from the rule and Samsara's own wording, the safety manager approves** in one review |
-| **Q-WD15** | Does the Samsara token carry *Read Coaching*? | yes / add it / no | Check needed before P-WDA13. Adding a read scope widens nothing writable |
-| **Q-WD16** | Who is the desk person (to grant the screen and be the default assignee)? | a name | Needed for D-WD22's default; until answered, the first person to "Take it" owns the line |
-| **Q-WD17** | Shared logins such as "Mechanic On The Road" open driver lines nobody can call | (a) mark them in the roster as not a person, and the desk skips them · (b) leave them | **(a)**. A roster flag is the honest fix. A name list in the desk would be a workaround |
+| **Q-WD13** | How big a habit must "logs not certified" be before someone calls? | **5 days in 7** (≈ 33 drivers, M6). Revisit at WD7 | A1: `hos_unsubmitted` `thresholdCount: 5` |
+| **Q-WD14** | Who writes the call scripts (D-WD28)? | **Claude drafts from the rule and Samsara's own wording; the safety manager approves** in one review | A2 ships the drafts, and its PR body asks the safety manager for that review. A correction is a catalogue edit |
+| **Q-WD15** | Does the Samsara token carry *Read Coaching*? | **Check it before P-WDA13; add the read scope if it is missing** (it widens nothing writable) | Lane E's first step: one `GET /coaching/sessions/stream` with the production token. If 403, the owner adds the scope in Samsara |
+| **Q-WD16** | Who is the desk person? | **Until a name is given, the first person to "Take it" owns the line** (D-WD22). No default assignee is stored | C2 / B2 as written. A default assignee is added when the owner names someone |
+| **Q-WD17** | Shared logins such as "Mechanic On The Road" | **(a) A roster flag that marks a record as not a person, and the desk skips it.** A name list in the desk would be a workaround | New step **A3** (lane A + roster): `drivers.is_shared_login` (migration), the roster's subject reader returns it, `evaluateFollowUps` skips a driver subject so flagged, and the driver page gets a switch. A3 follows B1's migration number |
+
+## 6a. Another chat's PR on the same files (found 2026-11-28)
+
+**#2721** (`claude/small-screen-page-audit`, open) changes the drawer: its row of action buttons becomes one
+decision form (`AppDecisionForm` in `@silvicom/ui`: choose what you did, choose the outcome, note, Save).
+It also edits `DataTableCards`, `FilterBar`, `packages/ui/src/index.ts`, `FollowUpDrawer.vue` and
+`followUpRows.ts`. Those are lane C's and lane D's files. So:
+- **C1 and D1 start after #2721 is merged**, and branch from the main that carries it.
+- **D-WD33 builds on #2721's form and does not undo it.** The form moves into the pinned footer, and its
+  "what you did" choice **opens preselected on the next step for the line's state** (New → Called
+  driver, Looks fixed → Close — fixed). The key act is then one tap on Save, which is R7's point,
+  reached through the owner's form instead of a second set of buttons. D-WD24's outcome codes become the
+  form's outcome list. The "More" menu is dropped: the form already holds every act.
+- Lanes A and B touch none of #2721's files.
 
 ## 7. Log
 Entries live in `warning-desk-v2-log/` (§4.3), one file each.
