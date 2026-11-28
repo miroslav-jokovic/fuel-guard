@@ -239,8 +239,10 @@ export function followUpsRouter(): Router {
       const names = memberNames(members);
       const acts = (actions.data ?? []) as ActionRecord[];
       const recentCalls = new Map([[found.row.id, acts.map((a) => ({ action: a.action, at: a.created_at }))]]);
+      const byKey = new Map(rules.map((r) => [r.key, r]));
       const body: FollowUpDetail = {
-        line: toLine(found.row, new Map(rules.map((r) => [r.key, r])), subjects, req.auth!.userId, nowMs, { names, recentCalls }),
+        line: toLine(found.row, byKey, subjects, req.auth!.userId, nowMs, { names, recentCalls }),
+        script: byKey.get(found.row.rule_key)?.script ?? null,
         canAct: found.actsOn.includes(found.row.category),
         warnings: warnings.map((w) => toWarning(w, routeKinds)),
         actions: acts.map((a) => toActionRow(a, names)),
