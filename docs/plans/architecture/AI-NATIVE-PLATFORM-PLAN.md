@@ -431,3 +431,13 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   moved to an API read first, which D-PH2/PH-52 already want. Partial figures with no page: Q-AIN8.
   `idling_summary` stays until `readFleetIdleVerdict` returns its `trucks` (F21 ruled it the only
   worst-idler tool). Eval cases updated; **re-running the eval waits on the owner's go** (≈ $0.06).
+- 2026-11-29 — **AIN-2 slice 2: `fleet_overview`** (`insights/assistantFleetOverview.ts`) reads
+  `readDashboardSummary`, the function `GET /api/dashboard` serves the page from, and replaces `top_risk` and
+  `telematics_coverage`. Two definitions change to the page's: cases are OPEN NOW across every rule, top 5
+  (was: fills flagged high/critical inside the window), and coverage is canonical fills on carrier business
+  days (was: every fill by UTC instant); the description makes the answer say "open now". **It carries no
+  money**: the Dashboard shows dollars only to `accounting` (Q-LM-F1, `moneyGate.ts`) and a capability does
+  not know its caller, so spend stays `fuel_report`'s (Q-AI12 (b) opened Fuel costs to fuel viewers). Gate
+  kept at `fuel: view`, the replaced tools' own, so no role gains a figure. `fleet_summary` and
+  `declined_summary` stay legacy until Q-AIN8 is ruled (their siphon count and per-level split have no page).
+  Legacy tools left: 9.

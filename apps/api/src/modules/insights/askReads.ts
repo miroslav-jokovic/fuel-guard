@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 /**
- * The two reads the older assistant tools (`fleet_summary`, `top_risk`, `fuel_ranking`…) sum over,
+ * The two reads the older assistant tools (`fleet_summary`, `fuel_ranking`…) sum over,
  * split out of `askData.ts` when the streamed loop (F21 Step 2d) took it past the 500-line budget.
  */
 

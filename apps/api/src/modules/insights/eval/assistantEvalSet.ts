@@ -40,8 +40,8 @@ export interface AssistantEvalCase {
 
 export const ASSISTANT_EVAL_SET: AssistantEvalCase[] = [
   // ── real: production `ai.ask`, 2026-07-02 → 2026-11-10 ──
-  { id: "theft-alerts-30d", kind: "real", role: "admin", source: "2026-07-02 (×3)", question: "How many high or critical theft alerts in the last 30 days?", expectTools: ["fleet_summary", "count_signal"] },
-  { id: "flagged-fills-drivers", kind: "real", role: "admin", source: "2026-07-02", question: "Which drivers had the most flagged fills this month?", expectTools: ["top_risk"] },
+  { id: "theft-alerts-30d", kind: "real", role: "admin", source: "2026-07-02 (×3)", question: "How many high or critical theft alerts in the last 30 days?", expectTools: ["fleet_summary", "count_signal", "fleet_overview"] },
+  { id: "flagged-fills-drivers", kind: "real", role: "admin", source: "2026-07-02", question: "Which drivers had the most flagged fills this month?", expectTools: ["fleet_overview"], mustMention: [/open|now/i] },
   { id: "idle-2-weeks-trend", kind: "real", role: "admin", source: "2026-07-29", question: "can you check based on our data is idling lower in last 2 weeks, and does it follow less idling trend", expectTools: ["idle_report"] },
   { id: "idle-3-weeks-by-week", kind: "real", role: "admin", source: "2026-08-04", question: "how much idling has lower or higher comparing last 3 weeks, week by week in percantage", expectTools: ["idle_report"], expectInput: { by: "week" } },
   { id: "worst-mpg-drivers-q", kind: "real", role: "admin", source: "2026-08-14 (×4)", question: "Which drivers have the worst MPG this quarter?", expectTools: ["fuel_ranking", "fuel_report"] },

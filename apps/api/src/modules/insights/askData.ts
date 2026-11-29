@@ -165,20 +165,6 @@ async function runTool(admin: SupabaseClient, orgId: string, name: string, input
     };
   }
 
-  if (name === "top_risk") {
-    const by = input.by === "vehicle" ? "vehicle" : "driver";
-    const data = await fetchAllPaged<{ driver_id: string | null; vehicle_id: string | null }>((lo, hi) =>
-      admin.from("fuel_transactions").select("driver_id, vehicle_id").eq("org_id", orgId).eq("has_anomaly", true).in("max_severity", ["high", "critical"]).gte("fueled_at", since).order("fueled_at", { ascending: true }).range(lo, hi));
-    const maps = await nameMaps(admin, orgId);
-    const counts = new Map<string, number>();
-    for (const r of data) {
-      const id = by === "vehicle" ? r.vehicle_id : r.driver_id;
-      const label = id ? ((by === "vehicle" ? maps.unit : maps.driver).get(id) ?? "—") : "Unattributed";
-      counts.set(label, (counts.get(label) ?? 0) + 1);
-    }
-    return { by, period_days: period, rows: [...counts.entries()].map(([name2, flagged_fills]) => ({ name: name2, flagged_fills })).sort((a, b) => b.flagged_fills - a.flagged_fills).slice(0, limit) };
-  }
-
   if (name === "odometer_accuracy") {
     const by = input.by === "vehicle" ? "vehicle" : "driver";
     const data = await fetchAllPaged<{
@@ -249,15 +235,6 @@ async function runTool(admin: SupabaseClient, orgId: string, name: string, input
     const byLevel: Record<string, number> = {};
     for (const r of rows) { const k = r.suspicion_level ?? "unknown"; byLevel[k] = (byLevel[k] ?? 0) + 1; }
     return { period_days: period, total: rows.length, by_level: byLevel };
-  }
-
-  if (name === "telematics_coverage") {
-    const [tot, cov] = await Promise.all([
-      admin.from("fuel_transactions").select("id", { count: "exact", head: true }).eq("org_id", orgId).gte("fueled_at", since),
-      admin.from("fuel_transactions").select("id", { count: "exact", head: true }).eq("org_id", orgId).gte("fueled_at", since).not("samsara_recon_at", "is", null),
-    ]);
-    const total = tot.count ?? 0, covered = cov.count ?? 0;
-    return { period_days: period, fills: total, corroborated: covered, coverage_pct: total > 0 ? Math.round((covered / total) * 100) : null };
   }
 
   if (name === "fleet_roster") {
