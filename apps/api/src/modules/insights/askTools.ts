@@ -10,7 +10,7 @@ import { openViewTool } from "./openAssistantView.js";
  * Since AIN-1 (D-AIN3) there are two kinds, and only one may grow:
  *   · CAPABILITIES — declared by their own module beside the page read they call, schema derived from
  *     Zod (`assistantCapabilities.ts`, `lib/assistantCapability.ts`). Every new tool is one of these.
- *   · `LEGACY_TOOLS` — the 13 written here by hand, whose implementations in `askData.ts` sum raw
+ *   · `LEGACY_TOOLS` — the 11 written here by hand, whose implementations in `askData.ts` sum raw
  *     tables themselves, so their figure is no page's (`ASSISTANT_TOOL_PAGE` null). AIN-2 moves each onto
  *     a page's read or retires it; the list may only shrink (pinned by "the legacy list only shrinks").
  */
@@ -48,11 +48,6 @@ export const LEGACY_TOOLS: Anthropic.Tool[] = [
     input_schema: { type: "object", properties: { signal: { type: "string" }, period_days: { type: "integer" } }, required: ["signal"] },
   },
   // ── Fuel economics ──
-  {
-    name: "fuel_economics",
-    description: "Fuel economics for a period: number of fills, total gallons, total spend, average price per gallon, fleet MPG (measured odometer miles over the tractor fuel behind them, withheld with a reason when coverage is too thin), and reefer (trailer) fuel spend + gallons.",
-    input_schema: { type: "object", properties: { period_days: { type: "integer" } } },
-  },
   {
     name: "fuel_ranking",
     description: "Rank drivers, vehicles, or fuel stations by a fuel metric over the period. metric=spend|gallons|mpg. order=desc (highest first, default) or asc (lowest first — e.g. worst MPG). An MPG here is that subject's own figure over its own fills, which is NOT the fleet MPG and must not be compared with it.",
@@ -100,11 +95,6 @@ export const LEGACY_TOOLS: Anthropic.Tool[] = [
     name: "telematics_coverage",
     description: "What share of fills in the period are corroborated by Samsara telematics: total fills, corroborated fills, and coverage %.",
     input_schema: { type: "object", properties: { period_days: { type: "integer" } } },
-  },
-  {
-    name: "import_activity",
-    description: "Recent EFS/report imports in the period: source, kind, filename, status, and row counts (total/inserted/duplicate). Newest first.",
-    input_schema: { type: "object", properties: { period_days: { type: "integer" }, limit: { type: "integer" } } },
   },
   {
     name: "fleet_roster",

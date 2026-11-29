@@ -69,7 +69,6 @@ const GRANDFATHERED_ACCESS = new Set([
   "hos_duty_segments <- apps/api/src/modules/idle/vehicleDutyTimelines.ts",
   "hos_duty_segments <- apps/api/src/modules/idle/idleRollupInputs.ts",
   "imports <- apps/api/src/modules/fuel/routes/transactions.ts",
-  "imports <- apps/api/src/modules/insights/askData.ts",
   "load_external_payloads <- apps/api/src/modules/loads/dispatchLoads/duty.ts",
   "tms_movements <- apps/api/src/modules/anomalies/scoring/context.ts",
 ]);

@@ -83,7 +83,7 @@ function figures(w: FuelReportWindow) {
     price_per_gal: t.pricePerGal,
     mpg: e?.mpg.mpg ?? null,
     // A withheld MPG keeps its reason, so the answer can say "cannot measure that yet, because…"
-    // rather than invent a figure (the `fuel_economics` tool's rule).
+    // rather than invent a figure (the rule of the retired `fuel_economics` tool, AIN-2).
     mpg_unavailable_because: e ? e.mpg.reason : FUEL_REPORT_TRUCK_FIGURES_NOTE,
     mpg_measured_share: e?.mpg.measuredShare ?? null,
     // The MPG closes where the fuel roll-up reaches; a partial one is about fewer days than asked.

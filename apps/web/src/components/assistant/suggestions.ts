@@ -7,7 +7,7 @@ import { surfaceForPath, type AssistantToolName } from "@silvicom/shared";
  * person's tools can answer (each names its tool; `suggestionsFor` filters). The tools are
  * still fuel-shaped (`modules/insights/askTools.ts`: spend, MPG, rankings, the Fuel Costs report for
  * named trucks and calendar periods, theft cases, idling, driver scores, declines, telematics
- * coverage, imports, roster counts) plus, since R6a, the Fleet report and income statement for
+ * coverage, roster counts) plus, since R6a, the Fleet report and income statement for
  * whoever can open that page. Offering a dispatcher
  * "which loads are late?" before a loads tool exists would be a button that produces an apology.
  * When Step 4 of the plan adds a section's tools, that section's questions are added here with them.
@@ -36,14 +36,14 @@ const BY_SURFACE: Record<string, Suggestion[]> = {
     ask("Top 5 fuel stations by spend in the last 30 days", "fuel_ranking"),
     ask("Fuel spend and MPG by month this year so far", "fuel_report"),
     ask("Is fuel spend going up week by week this quarter?", "spend_trend"),
-    ask("What's our average price per gallon this month?", "fuel_economics"),
+    ask("What's our average price per gallon this month?", "fuel_report"),
   ],
   "fuel.spend": [
     ask("Fuel cost per mile last quarter, compared with the quarter before", "fuel_report"),
     ask("Fuel spend and MPG for each month of last quarter", "fuel_report"),
     ask("Is fuel spend going up week by week this quarter?", "spend_trend"),
     ask("Which trucks spent the most on fuel last month?", "fuel_ranking"),
-    ask("How much did we spend on reefer fuel this month?", "fuel_economics"),
+    ask("How much did we spend on reefer fuel this month?", "fuel_report"),
   ],
   "fuel.ifta": [
     ask("IFTA by state last quarter: miles, gallons and tax owed", "ifta_report"),
