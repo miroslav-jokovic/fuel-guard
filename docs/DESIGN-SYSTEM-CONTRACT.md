@@ -719,6 +719,23 @@ TransitionRoot → Dialog (z-50)
   would fight it. `SlideOver.test.ts` "on a phone" pins it; a width cap without `sm:` brings back
   the 350 px drawer.
 
+### 6.2a A queue page: the list and its open row (`ListDetailLayout`, D-WD31, 2026-11-29)
+
+A list whose rows open a detail a person works through one after another — Follow-ups first, then
+Anomalies and Inspections — lays out with `ListDetailLayout` (`@silvicom/ui`):
+- **By the page's own width**, never the window's: from 840 px of content the open row sits BESIDE the
+  list (~40/60, non-modal, `j`/`k` and ↓/↑ walk the list, `Esc` closes); below it the list stands alone
+  and the open row is the page's `SlideOver` — the whole screen on a phone (§6.2).
+- **One `?open=` drives both**, so a window resized across 840 px keeps the row open. Opening a row from
+  none PUSHES a history entry and moving between rows replaces it, so the system Back closes the row
+  (an installed window has no other Back). `useQueryState` replaces by design; the page writes `open`.
+- **The list in the narrow pane is cards** (`DataTable :cards`), and the open row is marked
+  (`DataTable :current-key`, `aria-current`).
+- **The pane draws the drawer's anatomy** (§6.1): a header with the title and Close, a body that scrolls,
+  the record's actions pinned at its foot, its height measured from where it stands to the window's foot
+  so that footer is on screen without scrolling the page.
+- Proven by `apps/web/e2e-apply/followUps.viewports.spec.ts` at nine viewports.
+
 ### 6.3 The best example — `features/roster/DriverAccessModal.vue`
 
 Body swaps between three states, footer swaps with them:

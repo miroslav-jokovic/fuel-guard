@@ -122,6 +122,13 @@ const props = withDefaults(
     /** Bulk-action tables only — renders the leading checkbox column. */
     selectable?: boolean;
     selected?: Set<string>;
+    /**
+     * The row open beside the list (a queue page's two panes, `ListDetailLayout`, D-WD31): tinted and
+     * `aria-current`, in the table and in the cards, so the list says which row the detail is showing.
+     */
+    currentKey?: string | null;
+    /** Cards at any width — a list in a narrow pane, where four columns would scroll sideways (D-WD31). */
+    cards?: boolean;
     /** Controlled sort state (lib/sort). Emits `sort` with the column key. */
     sort?: SortState | null;
     /** text-xs density for audit/sub tables. */
@@ -179,6 +186,8 @@ const props = withDefaults(
     nowrap: true,
     stickyHeader: true,
     rowClass: undefined,
+    currentKey: null,
+    cards: false,
     embedded: false,
     expanded: undefined,
     pinFirstColumn: false,
@@ -299,7 +308,8 @@ const isExpanded = (row: Row) => props.expanded?.has(keyOf(row)) ?? false;
  * weight bug, and on the pages that carry these tables the row count is exactly what is large.
  */
 const isWide = useMediaQuery("(min-width: 768px)");
-const asCards = computed(() => !props.loading && !props.error && props.rows.length > 0 && (!isWide.value || touch.value));
+const asCards = computed(() => !props.loading && !props.error && props.rows.length > 0 && (!isWide.value || touch.value || props.cards));
+const isCurrent = (row: Row) => props.currentKey != null && keyOf(row) === props.currentKey;
 
 // A toolbar above this table prints its count only once the table has an answer (F15), and gives up
 // the shared surface while the rows are cards (D-SM5).
@@ -333,6 +343,7 @@ const boxed = computed(() => asCards.value && (!props.embedded || inWorkspace));
       :key-of="keyOf"
       :selectable="selectable"
       :selected="selected"
+      :current-key="currentKey"
       :sort="sort"
       :expanded="expanded"
       :has-actions="hasActions"
@@ -401,7 +412,8 @@ const boxed = computed(() => asCards.value && (!props.embedded || inWorkspace));
             <template v-for="row in rows" :key="keyOf(row)">
             <tr
               class="hover:bg-surface-subtle"
-              :class="[isSelected(row) ? 'bg-brand-50/40' : '', pinFirstColumn ? 'group' : '', rowClass?.(row)]"
+              :class="[isSelected(row) || isCurrent(row) ? 'bg-brand-50/40' : '', pinFirstColumn ? 'group' : '', rowClass?.(row)]"
+              :aria-current="isCurrent(row) ? 'true' : undefined"
               @click="emit('row-click', row)"
             >
               <td v-if="selectable" class="w-10 pl-6 pr-2" :class="dense ? 'py-2' : 'py-3'" @click.stop>

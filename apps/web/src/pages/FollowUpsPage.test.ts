@@ -36,6 +36,7 @@ vi.mock("@/stores/session", () => ({ useSessionStore: () => ({ can: () => true, 
 vi.mock("@vueuse/core", async (orig) => ({ ...((await orig()) as object), useMediaQuery: () => ref(true) }));
 
 import FollowUpsPage from "./FollowUpsPage.vue";
+import FollowUpDrawer from "@/features/followUps/FollowUpDrawer.vue";
 
 async function mountAt(url: string) {
   const router: Router = createRouter({
@@ -47,7 +48,7 @@ async function mountAt(url: string) {
   const w = mount(FollowUpsPage, { global: { plugins: [router, createPinia()], stubs: { FollowUpDrawer: true } } });
   await flushPromises();
   const order = () => w.findAll("tbody tr").map((tr) => tr.text());
-  return { w, order, query: () => router.currentRoute.value.query };
+  return { w, router, order, query: () => router.currentRoute.value.query };
 }
 
 describe("FollowUpsPage — newest activity first", () => {
@@ -71,3 +72,42 @@ describe("FollowUpsPage — newest activity first", () => {
     expect(order()[0]).toContain("Driver red-light");
   });
 });
+
+/**
+ * The open line is a step in the reader's history (WARNING-DESK-V2-PLAN D-WD32): on a phone, and in an
+ * installed window, the system Back is the way out of a line, so it must close the line — not leave the
+ * page, which is what `useQueryState`'s replace did. In jsdom the layout measures 0 px, so this is the one
+ * pane: the drawer.
+ */
+describe("the open line and the Back button (D-WD32)", () => {
+  it("opens a clicked line as a new step, so Back closes it and the list stays", async () => {
+    const { w, router, query } = await mountAt("/shop/follow-ups?severity=high");
+    await w.get("tbody tr").trigger("click");
+    await flushPromises();
+    expect(query().open).toBe("red-light");
+    router.back();
+    await flushPromises();
+    await new Promise((r) => setTimeout(r, 0));
+    await flushPromises();
+    expect(query()).toEqual({ severity: "high" });
+  });
+
+  it("closes a line opened here by going back, so ✕ and Back leave the same history", async () => {
+    const { w, router } = await mountAt("/shop/follow-ups");
+    const back = vi.spyOn(router, "back");
+    await w.get("tbody tr").trigger("click");
+    await flushPromises();
+    w.findComponent(FollowUpDrawer).vm.$emit("close");
+    expect(back).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes a line that arrived open (the bell's link) in place — there is no step of ours to go back to", async () => {
+    const { w, router, query } = await mountAt("/shop/follow-ups?open=braking");
+    const back = vi.spyOn(router, "back");
+    w.findComponent(FollowUpDrawer).vm.$emit("close");
+    await flushPromises();
+    expect(back).not.toHaveBeenCalled();
+    expect(query().open).toBeUndefined();
+  });
+});
+

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { measureTargets } from "./measureTargets";
 import { shootWithScanner } from "./liveScanner";
 import { openHandbook, packetStops, partOneLink, partTwoV2Link, stubApi, TOKEN, type Stub } from "./stubApi";
 
@@ -34,67 +35,8 @@ const url = `/apply/${TOKEN}`;
 /** What one screen measured short, keyed by screen. Empty when it passes. */
 type Misses = Record<string, string[]>;
 
-/** Every visible target on the page, measured; the ones under 44 px or cut off, described. */
-function measure(page: Page): Promise<string[]> {
-  return page.evaluate((min) => {
-    const TARGETS = [
-      "button", "a[href]", "input:not([type=hidden]):not([type=file])", "select", "textarea", "summary",
-      ...["button", "link", "radio", "checkbox", "switch", "tab", "combobox", "option", "gridcell"].map((r) => `[role=${r}]`),
-    ].join(", ");
-    const all = Array.from(document.querySelectorAll(TARGETS));
-    const isTarget = (el: Element) => all.includes(el);
-
-    /** The label that is pressed for a radio or a checkbox; the element itself for anything else. */
-    const pressed = (el: Element): Element => {
-      if (el instanceof HTMLInputElement && (el.type === "radio" || el.type === "checkbox")) {
-        return el.closest("label") ?? (el.id ? document.querySelector(`label[for="${el.id}"]`) : null) ?? el;
-      }
-      return el;
-    };
-
-    /** WCAG 2.5.8's inline exception: the block around it has words that are not a target's. */
-    const inSentence = (el: Element): boolean => {
-      if (!(el.tagName === "A" || el.tagName === "BUTTON")) return false;
-      const block = el.parentElement?.closest("p, li, dd, dt, td, th");
-      if (!block) return false;
-      let text = block.textContent ?? "";
-      for (const t of Array.from(block.querySelectorAll("*")).filter(isTarget)) text = text.replace(t.textContent ?? "", "");
-      return /[\p{L}\p{N}]/u.test(text);
-    };
-
-    const scrollsSideways = (el: Element): boolean => {
-      for (let a = el.parentElement; a; a = a.parentElement) {
-        const o = getComputedStyle(a).overflowX;
-        if (o === "auto" || o === "scroll") return true;
-      }
-      return false;
-    };
-
-    const name = (el: Element): string => {
-      const text = (el.getAttribute("aria-label") ?? el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 48);
-      return `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""} "${text}"`;
-    };
-
-    const seen = new Set<Element>();
-    const misses: string[] = [];
-    for (const el of all) {
-      const target = pressed(el);
-      if (seen.has(target)) continue;
-      seen.add(target);
-      if (!target.checkVisibility({ visibilityProperty: true })) continue;
-      const r = target.getBoundingClientRect();
-      if (r.width === 0 || r.height === 0 || inSentence(target)) continue;
-      if (r.width < min || r.height < min) misses.push(`${name(target)} ${Math.round(r.width)}×${Math.round(r.height)}`);
-      else if ((r.left < -0.5 || r.right > window.innerWidth + 0.5) && !scrollsSideways(target)) {
-        misses.push(`${name(target)} cut off at ${Math.round(r.left)}–${Math.round(r.right)} of ${window.innerWidth}`);
-      }
-    }
-    // The page itself wider than the phone: everything past the edge is a sideways scroll away.
-    const page = document.documentElement;
-    if (page.scrollWidth > page.clientWidth) misses.push(`the page scrolls sideways: ${page.scrollWidth} wide on ${page.clientWidth}`);
-    return misses;
-  }, MIN);
-}
+/** Every visible target on the page under §6.8's 44 px, or cut off (`measureTargets.ts`). */
+const measure = (page: Page) => measureTargets(page, MIN);
 
 /**
  * A sweep over one stretch of the walk: `check` measures the screen as it stands, `expectNone` asserts.

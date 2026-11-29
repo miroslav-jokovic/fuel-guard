@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FollowUpLine } from "@silvicom/shared";
 import { sortRows } from "@silvicom/ui";
-import { agoLabel, driverLabel, followUpListSort, matchesFollowUpSearch, followUpSortValue, ruleCountText, stateBadge, unitLabel, warningsByDay } from "./followUpRows";
+import { agoLabel, driverLabel, followUpListSort, matchesFollowUpSearch, followUpSortValue, nextStep, ruleCountText, stateBadge, unitLabel, warningsByDay } from "./followUpRows";
 
 /** How a follow-up line reads (WARNING-DESK-PLAN §4). */
 const line = (o: Partial<FollowUpLine> = {}): FollowUpLine => ({
@@ -100,3 +100,21 @@ describe("warningsByDay", () => {
     expect(warningsByDay([])).toEqual([]);
   });
 });
+
+describe("nextStep — what the form opens on (D-WD33)", () => {
+  it("calls a new line, and calls again when the driver was warned after the call", () => {
+    expect(nextStep(line())).toBe("called");
+    expect(nextStep(line({ status: "called", warnedAgain: true, looksFixed: true }))).toBe("called");
+  });
+
+  it("closes as fixed once the line looks fixed, was called, or went to the shop", () => {
+    expect(nextStep(line({ looksFixed: true }))).toBe("closed_fixed");
+    expect(nextStep(line({ status: "called" }))).toBe("closed_fixed");
+    expect(nextStep(line({ status: "sent_to_shop" }))).toBe("closed_fixed");
+  });
+
+  it("has no next step for a closed line", () => {
+    expect(nextStep(line({ status: "closed", outcome: "fixed" }))).toBeNull();
+  });
+});
+

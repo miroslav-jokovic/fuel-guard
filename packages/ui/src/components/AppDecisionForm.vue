@@ -43,6 +43,15 @@ const props = withDefaults(
     outcomeHint?: string;
     notePlaceholder?: string;
     submitLabel?: string;
+    /**
+     * The choice the form opens on — the record's NEXT step (WARNING-DESK-V2-PLAN D-WD33): a follow-up
+     * nobody has called opens on "Called the driver", one that looks fixed on "Closed — fixed", so the key
+     * act is one tap on Save. Still a choice: the person can pick anything else. Re-key the form when
+     * the record moves on, so it opens on the new next step.
+     */
+    initialAction?: A | null;
+    /** Rows of the note box: 3 in a body, fewer in a pinned footer, where every line is screen. */
+    noteRows?: number;
   }>(),
   {
     outcomes: () => [],
@@ -52,11 +61,13 @@ const props = withDefaults(
     outcomeHint: undefined,
     notePlaceholder: "",
     submitLabel: "Save",
+    initialAction: null,
+    noteRows: 3,
   },
 );
 
 // shallowRef: a plain `ref` of a generic type unwraps it, which vue-tsc cannot check against `A`.
-const action = shallowRef<A | null>(null);
+const action = shallowRef<A | null>(props.actions.some((a) => a.value === props.initialAction) ? props.initialAction : null);
 const outcome = shallowRef<V | null>(null);
 const note = ref("");
 const errors = ref<{ action?: string; outcome?: string; note?: string }>({});
@@ -116,7 +127,7 @@ async function submit() {
       />
     </AppFormField>
     <AppFormField v-slot="field" label="Note" :error="errors.note" :required="Boolean(chosen?.noteRequired)">
-      <AppTextarea v-bind="field" v-model="note" rows="3" maxlength="2000" :invalid="Boolean(errors.note)" :placeholder="notePlaceholder" />
+      <AppTextarea v-bind="field" v-model="note" :rows="noteRows" maxlength="2000" :invalid="Boolean(errors.note)" :placeholder="notePlaceholder" />
     </AppFormField>
     <AppButton type="submit" variant="primary" class="w-full sm:w-auto" :disabled="busy" data-decision-submit>
       {{ busy ? "Saving…" : submitLabel }}
