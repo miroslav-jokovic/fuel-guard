@@ -38,15 +38,30 @@ afterEach(() => {
 
 describe("how wide the drawer opens", () => {
   it("defaults to md — a form, which is what most callers put in it", async () => {
-    expect(await widthOf()).toContain("max-w-md");
+    expect(await widthOf()).toContain("sm:max-w-md");
   });
 
   it("lg for a longer form", async () => {
-    expect(await widthOf("lg")).toContain("max-w-lg");
+    expect(await widthOf("lg")).toContain("sm:max-w-lg");
   });
 
   it("xl for a whole document, which is what the application review is", async () => {
-    expect(await widthOf("xl")).toContain("max-w-4xl");
+    expect(await widthOf("xl")).toContain("sm:max-w-4xl");
+  });
+});
+
+/**
+ * On a phone the drawer is the screen (D-WD32): no width cap and no scrim strip below `sm`. Every
+ * cap is an `sm:` class, and the strip's padding is too — a bare `max-w-*` or `pl-10` would bring back
+ * the 350 px drawer beside a 40 px sliver of page.
+ */
+describe("on a phone", () => {
+  it.each(["md", "lg", "xl"] as const)("opens %s full width, with no strip of page beside it", async (size) => {
+    const panel = (await widthOf(size)).split(/\s+/);
+    expect(panel.filter((c) => c.startsWith("max-w-"))).toEqual([]);
+    const row = Array.from(document.querySelectorAll("div")).find((el) => el.className.includes("right-0"));
+    expect(row?.className.split(/\s+/)).toContain("sm:pl-10");
+    expect(row?.className.split(/\s+/)).not.toContain("pl-10");
   });
 });
 
