@@ -2,7 +2,7 @@
 # The nightly database backup (PLATFORM-HARDENING-PROGRAM-PLAN PH-02, D-PH3), run by
 # silvicom-db-backup.timer on the server whose <env>.env says DB_BACKUP=true (production).
 #
-#   db-backup.sh            dump → s3://<bucket>/db/<env>/<YYYY-MM-DD>.dump, then <day>.json beside it
+#   db-backup.sh            dump → s3://<bucket>/db/<env>/<YYYY-MM-DD>.dump, then <day>.<ok|failed>.json beside it
 #   db-backup.sh --check    the same dump, read back with `pg_restore --list` and thrown away:
 #                           proves the login, the pooler and pg_dump without writing to S3 (staging)
 #
@@ -21,8 +21,12 @@
 # Both through fetch-settings.sh into the /run/silvicom tmpfs; the password reaches pg_dump as the
 # PGPASSWORD environment variable passed BY NAME (`-e PGPASSWORD`), never in argv (`ps`).
 #
-# WHAT IT LEAVES. Every run writes `<day>.json` — success or failure — because `/api/version` reads it
-# (modules/org/dbBackupHealth.ts): a run that failed must say so, or it reads as "no run yet".
+# WHAT IT LEAVES. Every run writes `<day>.ok.json` or `<day>.failed.json`, success or failure, because
+# `/api/version` reads it (modules/org/dbBackupHealth.ts): a run that failed must say so, or it reads as
+# "no run yet". The OUTCOME IS IN THE KEY because the S3 user is put-only — it can list and write but never
+# read an object back, so the api server's key cannot download a dump of the database (that would put every
+# row one stolen key away). Until 2026-11-29 it was `<day>.json`, read with GetObject, which that user is
+# refused: production read `unknown` on its first night.
 # The bucket's default Object Lock (GOVERNANCE, 90 days) applies to both objects.
 #
 # WHEN. 03:30 America/Chicago: after the 01:07 release train (a migration must not queue behind the
@@ -65,7 +69,7 @@ s3() { AWS_ACCESS_KEY_ID="$STORAGE_BACKUP_AWS_ACCESS_KEY_ID" AWS_SECRET_ACCESS_K
   aws s3 "$@" --region "$STORAGE_BACKUP_S3_REGION" --only-show-errors; }
 publish() { # the manifest, success or failure — the API's only view of the run
   [ "$MODE" = run ] || return 0
-  s3 cp "$WORK/manifest.json" "s3://$STORAGE_BACKUP_S3_BUCKET/db/$ENV_NAME/$DAY.json" \
+  s3 cp "$WORK/manifest.json" "s3://$STORAGE_BACKUP_S3_BUCKET/db/$ENV_NAME/$DAY.$(jq -r .status "$WORK/manifest.json").json" \
     --content-type application/json --checksum-algorithm CRC32
 }
 fail() { log "FAILED: $1"; manifest failed 0 "" "$1"; publish; exit 1; }
