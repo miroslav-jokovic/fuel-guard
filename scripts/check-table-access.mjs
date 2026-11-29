@@ -47,7 +47,6 @@ const GRANDFATHERED_ACCESS = new Set([
   "declined_transactions <- apps/api/src/modules/efs/services/efsProcessing.ts",
   "declined_transactions <- apps/api/src/modules/efs/services/efsPreview.ts",
   "declined_transactions <- apps/api/src/modules/org/digest.ts",
-  "declined_transactions <- apps/api/src/modules/insights/askData.ts",
   "declined_transactions <- apps/web/src/features/fuel/useEfsData.ts",
   "efs_cards <- apps/api/src/modules/fuel/declineDriverResolution.ts",
   "efs_cards <- apps/api/src/scripts/runConfigScan.ts",
@@ -56,7 +55,6 @@ const GRANDFATHERED_ACCESS = new Set([
   "efs_transactions <- apps/api/src/modules/fuel/driverAttribution.ts",
   "efs_transactions <- apps/web/src/features/fuel/useEfsData.ts",
   "fuel_events <- apps/api/src/modules/org/digest.ts",
-  "fuel_events <- apps/api/src/modules/insights/askData.ts",
   "fuel_prices <- apps/api/src/modules/routing/fuelPlanning.ts",
   // exposed by the posted-prices carve-out (P1.5): fuel_price_days is fuel's derivation over the
   // collected board — the read moves behind a posted-prices interface with the P6.1 burn-down.

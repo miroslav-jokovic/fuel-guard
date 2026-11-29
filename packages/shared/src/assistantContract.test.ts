@@ -200,7 +200,7 @@ describe("ASSISTANT_TOOL_PAGE — the page an answer links to (F21 R4a)", () => 
   it("names a page only for the tools built on a page's own read", () => {
     expect(ASSISTANT_TOOL_PAGE.fuel_report).toBe("fuel.spend");
     expect(ASSISTANT_TOOL_PAGE.finance_report).toBe("finance.fleet-report");
-    expect(ASSISTANT_TOOL_PAGE.fleet_summary).toBeNull();
+    expect(ASSISTANT_TOOL_PAGE.odometer_accuracy).toBeNull();
     expect(ASSISTANT_TOOL_PAGE.fuel_ranking).toBeNull();
   });
 

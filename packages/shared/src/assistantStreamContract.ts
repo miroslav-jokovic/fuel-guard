@@ -38,15 +38,12 @@ export const ASSISTANT_STREAM_TYPE = "text/event-stream";
  * without one (typecheck). The office's words, not the tool's name.
  */
 export const ASSISTANT_TOOL_STEP: Record<AssistantToolName, string> = {
-  fleet_summary: "Reading the fleet's alerts",
   fleet_overview: "Reading the Dashboard",
   odometer_accuracy: "Checking odometer readings",
   count_signal: "Counting alerts",
   fuel_report: "Reading the fuel report",
   fuel_ranking: "Ranking fuel figures",
-  spend_trend: "Reading the spend trend",
   ifta_report: "Reading the IFTA report",
-  declined_summary: "Reading declined fills",
   card_holds: "Reading fuel card holds",
   driver_performance: "Reading driver performance",
   idling_summary: "Reading idling",

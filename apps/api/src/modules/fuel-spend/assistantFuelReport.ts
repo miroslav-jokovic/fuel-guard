@@ -5,6 +5,7 @@ import {
   ASSISTANT_REPORT_PERIODS,
   ASSISTANT_TOOL_PAGE,
   assistantMonthsIn,
+  assistantWeeksIn,
   assistantUnitKey,
   FUEL_REPORT_TRUCK_FIGURES_NOTE,
   fuelCostsToQuery,
@@ -59,6 +60,12 @@ export const normalizeUnit = assistantUnitKey;
 
 /** Each named truck is one report read; 25 keeps a quarter for 25 trucks inside a few seconds. */
 export const MAX_REPORT_UNITS = 25;
+/**
+ * by=week is one page read per Monday-to-Sunday week (AIN-2: it replaced `spend_trend`, which bucketed
+ * raw fills by UTC instants). 26 matches `idle_report`'s cap: half a year is 26 reads at three in flight.
+ */
+export const MAX_REPORT_WEEKS = 26;
+
 /** Reads in flight at once. The database is small (memory: database-is-micro-and-swapping). */
 const CONCURRENCY = 3;
 
@@ -128,9 +135,13 @@ export async function assistantFuelReport(
     return { error: `At most ${MAX_REPORT_UNITS} units per report; ${asked.length} were named. Split the list.` };
   }
   // Named trucks default to one row each — the question "mpg on my units …" is about each of them.
-  const by = input.by === "month" || input.by === "total" || input.by === "truck" ? input.by : asked.length > 0 ? "truck" : "total";
+  const by = input.by === "month" || input.by === "week" || input.by === "total" || input.by === "truck" ? input.by : asked.length > 0 ? "truck" : "total";
   if (by === "truck" && asked.length === 0) {
     return { error: "A per-truck report needs the unit numbers (up to 25). For the whole fleet ranked, use fuel_ranking." };
+  }
+  const weeks = by === "week" ? assistantWeeksIn(range.from, range.to) : [];
+  if (weeks.length > MAX_REPORT_WEEKS) {
+    return { error: `by=week covers at most ${MAX_REPORT_WEEKS} weeks; ${weeks.length} were asked. Use by=month for a longer range.` };
   }
 
   let trucks: Array<{ id: string; unit: string }> = [];
@@ -181,6 +192,12 @@ export async function assistantFuelReport(
     const months = monthsIn(range.from, range.to);
     const per = await pool(months, (mo) => read(admin, orgId, mo.from, mo.to, ids));
     result.by_month = per.map((r) => figures(r.current));
+  } else if (by === "week") {
+    // Each week is the page opened on those seven days, so its MPG is the page's own week figure
+    // (D-MPG6: week is the shortest grain fuel purchases measure consumption at). The first and last
+    // weeks are clipped to the asked range, and their from/to say so.
+    const per = await pool(weeks, (wk) => read(admin, orgId, wk.from, wk.to, ids));
+    result.by_week = per.map((r) => figures(r.current));
   }
   return result;
 }
@@ -198,7 +215,8 @@ export const fuelReportCapability = assistantCapability({
       "calendar month/quarter/year or exact dates, FUEL cost per mile, or 'compared with before'. " +
       "All-in cost per mile (every expense, not only fuel) is finance_report's, when this person has that tool. " +
       "Figures equal the Fuel Costs page. by=truck gives one row per named unit (default when units are given); " +
-      "by=month splits the range by calendar month; by=total gives the combined figure only. If a unit is not found or " +
+      "by=month splits the range by calendar month; by=week splits it by Monday-to-Sunday week (for 'is spend going up " +
+      "week by week', at most " + MAX_REPORT_WEEKS + " weeks); by=total gives the combined figure only. If a unit is not found or " +
       "MPG is withheld, say so with the given reason — never estimate.",
   input: z.object({
     units: z.array(z.string()).describe(`Truck unit numbers exactly as the user wrote them, at most ${MAX_REPORT_UNITS}. Omit for the whole fleet.`).optional(),
@@ -206,7 +224,7 @@ export const fuelReportCapability = assistantCapability({
     days: z.number().int().describe("Only for period=last_n_days (default 30).").optional(),
     from: z.string().describe("First day, YYYY-MM-DD (with to). Use for a named month, e.g. October 2026 = 2026-10-01..2026-10-31.").optional(),
     to: z.string().describe("Last day, YYYY-MM-DD, inclusive.").optional(),
-    by: z.enum(["total", "truck", "month"]).optional(),
+    by: z.enum(["total", "truck", "month", "week"]).optional(),
   }),
   run: (admin, orgId, input) => assistantFuelReport(admin, orgId, input),
 });

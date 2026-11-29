@@ -20,11 +20,6 @@ import { openViewTool } from "./openAssistantView.js";
 export const LEGACY_TOOLS: Anthropic.Tool[] = [
   // ── Theft / alerts ──
   {
-    name: "fleet_summary",
-    description: "Totals for a recent period: fuel spend, gallons, high/critical theft alerts, siphoning events, and suspicious declined attempts.",
-    input_schema: { type: "object", properties: { period_days: { type: "integer", description: "Look-back window in days (default 30)" } } },
-  },
-  {
     name: "odometer_accuracy",
     description: "How accurately drivers (or vehicles) entered odometers vs. the Samsara reading: fills, mismatches (>5 mi), accuracy %, avg/max deviation. Worst first.",
     input_schema: {
@@ -54,11 +49,6 @@ export const LEGACY_TOOLS: Anthropic.Tool[] = [
       required: ["by", "metric"],
     },
   },
-  {
-    name: "spend_trend",
-    description: "Fuel spend and gallons bucketed over time (bucket=day or week) for the period — for trend questions like 'is spend going up?'. Fleet MPG is included only at bucket=week: a day's fuel purchases are not that day's consumption, so there is no honest daily MPG.",
-    input_schema: { type: "object", properties: { bucket: { type: "string", enum: ["day", "week"] }, period_days: { type: "integer" } } },
-  },
   // ── Drivers & idling ──
   {
     name: "driver_performance",
@@ -77,11 +67,6 @@ export const LEGACY_TOOLS: Anthropic.Tool[] = [
     input_schema: { type: "object", properties: { by: { type: "string", enum: ["driver", "vehicle"] }, period_days: { type: "integer" }, limit: { type: "integer" } } },
   },
   // ── Integrity, coverage & fleet ──
-  {
-    name: "declined_summary",
-    description: "Declined card attempts in the period, total and broken down by suspicion level (e.g. alert/warn/none).",
-    input_schema: { type: "object", properties: { period_days: { type: "integer" } } },
-  },
   {
     name: "fleet_roster",
     description: "Fleet size right now: total and active counts of vehicles, drivers, and trailers.",

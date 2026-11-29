@@ -165,6 +165,23 @@ describe("assistantFuelReport", () => {
     expect(readFuelReport.mock.calls.every((c) => c[4].vehicleIds.join() === "v751")).toBe(true);
   });
 
+  it("splits by Monday-to-Sunday week, the first and last weeks clipped to the range, one page read each", async () => {
+    const out = (await assistantFuelReport(recorder().client, ORG, { period: "last_month", by: "week" }, NOV_10)) as Out;
+    expect(out.by_week.map((w: { from: string; to: string }) => [w.from, w.to])).toEqual([
+      ["2026-10-01", "2026-10-04"], ["2026-10-05", "2026-10-11"], ["2026-10-12", "2026-10-18"],
+      ["2026-10-19", "2026-10-25"], ["2026-10-26", "2026-10-31"],
+    ]);
+    // The total, then one read per week — every one the whole fleet, as the page reads it.
+    expect(readFuelReport).toHaveBeenCalledTimes(6);
+    expect(readFuelReport.mock.calls.every((c) => c[4].vehicleIds.length === 0)).toBe(true);
+  });
+
+  it("refuses by=week past 26 weeks instead of firing a read per week", async () => {
+    const out = await assistantFuelReport(recorder().client, ORG, { period: "last_n_days", days: 200, by: "week" }, NOV_10);
+    expect(out).toMatchObject({ error: expect.stringContaining("at most 26 weeks") });
+    expect(readFuelReport).not.toHaveBeenCalled();
+  });
+
   it("refuses a per-truck report with no units, and more than 25 units, instead of reading the whole fleet", async () => {
     expect(await assistantFuelReport(recorder().client, ORG, { by: "truck" }, NOV_10)).toMatchObject({ error: expect.stringContaining("unit numbers") });
     const many = Array.from({ length: 26 }, (_, i) => String(100 + i));

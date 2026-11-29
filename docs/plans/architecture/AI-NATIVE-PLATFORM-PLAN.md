@@ -380,6 +380,8 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   production, eval `worst-mpg-drivers-q`) and worst idlers by driver; **(b) for the siphon count and the
   per-level decline split** (no page and no ask in production); **(c) for `count_signal` until the Alerts
   page grows a signal filter** (Q-AI14's sibling).
+  **RULED 2026-11-29 (owner: "proceed as recommended"): (a) for driver MPG ranking and worst idlers by
+  driver, (b) for the siphon count and the per-level decline split, (c) for `count_signal`.**
 - **Q-AIN7 — the HOS-availability and hazmat-eligibility capabilities (§8): plan them now?**
   **Recommend: one plan each, after PH-60 shows dispatch minutes justify them.**
 
@@ -441,3 +443,15 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   kept at `fuel: view`, the replaced tools' own, so no role gains a figure. `fleet_summary` and
   `declined_summary` stay legacy until Q-AIN8 is ruled (their siphon count and per-level split have no page).
   Legacy tools left: 9.
+- 2026-11-29 — **Q-AIN8 ruled as recommended; AIN-2 slice 3.** `fuel_report` gains `by=week`: one
+  `readFuelReport` per Monday-to-Sunday week (`assistantWeeksIn`, the weeks `idle_report` already asks in),
+  the first and last weeks clipped to the range, capped at 26 weeks like `idle_report`. It replaces
+  `spend_trend`, whose buckets were UTC instants over raw fills; its `bucket=day` is not carried over (no
+  page shows a daily spend figure, and D-MPG6 already refused a daily MPG). By (b), `fleet_summary` retires:
+  spend, gallons and fills are `fuel_report`'s, high/critical cases are `fleet_overview`'s open-now count,
+  and the siphon count and the `suspicion_level = alert` count are dropped. `declined_summary` retires onto
+  `fleet_overview`'s declined attempts — `countDeclinedAttempts`, the Dashboard's tile, on the carrier's EFS
+  day window — with its per-level split dropped. Two eval cases added (`spend-week-by-week`,
+  `declines-this-month`). Legacy tools left: 6 — `fuel_ranking` and `idling_summary` wait on their (a) page
+  views, `count_signal` is the (c) exception, and `odometer_accuracy`, `driver_performance` and
+  `fleet_roster` wait on their pages' browser-only reads moving to the API.

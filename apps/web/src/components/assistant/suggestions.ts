@@ -23,7 +23,7 @@ const ask = (q: string, tool: AssistantToolName): Suggestion => ({ q, tool });
 const GENERAL: Suggestion[] = [
   ask("How much did we spend on fuel last month, and what's our fleet MPG?", "fuel_report"),
   ask("Which drivers have the worst MPG this quarter?", "fuel_ranking"),
-  ask("How many high or critical theft alerts in the last 30 days?", "fleet_summary"),
+  ask("How many high or critical theft cases are open right now?", "fleet_overview"),
   ask("Idle hours and cost this month — who are the worst idlers?", "idling_summary"),
   ask("How many trucks, trailers and drivers are active right now?", "fleet_roster"),
   ask("How many drivers are moving right now?", "fleet_now"),
@@ -35,13 +35,13 @@ const BY_SURFACE: Record<string, Suggestion[]> = {
     ask("Show me the high-risk declines from the last 7 days", "open_view"),
     ask("Top 5 fuel stations by spend in the last 30 days", "fuel_ranking"),
     ask("Fuel spend and MPG by month this year so far", "fuel_report"),
-    ask("Is fuel spend going up week by week this quarter?", "spend_trend"),
+    ask("Is fuel spend going up week by week this quarter?", "fuel_report"),
     ask("What's our average price per gallon this month?", "fuel_report"),
   ],
   "fuel.spend": [
     ask("Fuel cost per mile last quarter, compared with the quarter before", "fuel_report"),
     ask("Fuel spend and MPG for each month of last quarter", "fuel_report"),
-    ask("Is fuel spend going up week by week this quarter?", "spend_trend"),
+    ask("Is fuel spend going up week by week this quarter?", "fuel_report"),
     ask("Which trucks spent the most on fuel last month?", "fuel_ranking"),
     ask("How much did we spend on reefer fuel this month?", "fuel_report"),
   ],
@@ -53,7 +53,7 @@ const BY_SURFACE: Record<string, Suggestion[]> = {
     // F21 Step 5: filters this page behind the dock (`open_view`, view `fuel_cards`).
     ask("Show me the cards with an active override", "open_view"),
     ask("Which fuel cards are on hold or on a fraud hold right now?", "card_holds"),
-    ask("How many declined card attempts this month, and how many look suspicious?", "declined_summary"),
+    ask("How many declined card attempts this month?", "fleet_overview"),
     ask("Which drivers have the most open theft cases right now?", "fleet_overview"),
   ],
   "fuel.exceptions": [
@@ -63,7 +63,7 @@ const BY_SURFACE: Record<string, Suggestion[]> = {
   "safety.alerts": [
     // F21 Step 5: filters this page behind the dock (`open_view`, view `fuel_alerts`).
     ask("Show me the critical alerts that are still open", "open_view"),
-    ask("How many high or critical theft alerts in the last 30 days?", "fleet_summary"),
+    ask("How many high or critical theft cases are open right now?", "fleet_overview"),
     ask("Which trucks have the most open theft cases right now?", "fleet_overview"),
     ask("How many open cases show a fill bigger than the tank?", "count_signal"),
   ],
