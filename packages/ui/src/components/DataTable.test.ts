@@ -425,3 +425,29 @@ describe("DataTable row checkbox names", () => {
     expect(w.find("tbody input[type=checkbox]").attributes("aria-label")).toBe("Select row 3f1c-uuid");
   });
 });
+
+/**
+ * A list beside an open row (WARNING-DESK-V2-PLAN D-WD31, `ListDetailLayout`): `cards` draws cards on a
+ * wide screen, because the list's pane is ~40% of the page and four columns would scroll sideways;
+ * `currentKey` marks the open row in either form, so the list says which row the detail shows.
+ */
+describe("DataTable beside an open row", () => {
+  const columns: DataTableColumn[] = [{ key: "unit", label: "Unit" }, { key: "driver", label: "Driver" }];
+  const rows = [{ unit: "Unit 204", driver: "Maya Chen" }, { unit: "Unit 118", driver: "Ana" }];
+  const mountWide = (props = {}) =>
+    mount(DataTable, { props: { columns, rows, rowKey: "unit", ...props }, global: { stubs: { RouterLink: true, AppIcon: true, TableSkeleton: true, ErrorState: true } } });
+
+  it("draws cards on a wide screen when asked, and a table when not", () => {
+    setViewport(true);
+    expect(mountWide().find("table").exists()).toBe(true);
+    expect(mountWide({ cards: true }).find("table").exists()).toBe(false);
+  });
+
+  it("marks the open row as current, in the table and in the cards, and no other", () => {
+    setViewport(true);
+    const table = mountWide({ currentKey: "Unit 118" }).findAll("[aria-current='true']");
+    expect(table.map((r) => r.text())).toEqual([expect.stringContaining("Unit 118")]);
+    const cards = mountWide({ currentKey: "Unit 118", cards: true }).findAll("[aria-current='true']");
+    expect(cards.map((r) => r.text())).toEqual([expect.stringContaining("Unit 118")]);
+  });
+});

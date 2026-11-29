@@ -73,4 +73,18 @@ describe("AppDecisionForm", () => {
     expect((landed.w.get("textarea").element as HTMLTextAreaElement).value).toBe("");
     expect((landed.w.get("[data-decision-action]").element as HTMLSelectElement).value).toBe("");
   });
+
+  it("opens on the record's next step when told one, so the key act is one tap on Save (D-WD33)", async () => {
+    const save = vi.fn(async () => true);
+    const w = mount(AppDecisionForm, { props: { actions: ACTIONS, outcomes: OUTCOMES, save, initialAction: "called" } });
+    expect((w.get("[data-decision-action]").element as HTMLSelectElement).value).toBe("called");
+    await w.get("form").trigger("submit");
+    await flushPromises();
+    expect(save).toHaveBeenCalledWith({ action: "called", outcome: null, note: "" });
+  });
+
+  it("ignores a next step that is not one of its choices", () => {
+    const w = mount(AppDecisionForm, { props: { actions: ACTIONS, save: vi.fn(), initialAction: "deleted" as never } });
+    expect((w.get("[data-decision-action]").element as HTMLSelectElement).value).toBe("");
+  });
 });

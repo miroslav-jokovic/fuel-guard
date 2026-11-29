@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { flushPromises, mount } from "@vue/test-utils";
+import { flushPromises, mount, RouterLinkStub } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { computed, ref } from "vue";
 import type { FollowUpDetail } from "@silvicom/shared";
@@ -32,7 +32,11 @@ vi.mock("./useFollowUps", () => ({
 }));
 import FollowUpDrawer from "./FollowUpDrawer.vue";
 
-const mountDrawer = () => mount(FollowUpDrawer, { props: { id: detail.line.id }, global: { stubs: { SlideOver: { template: "<div><slot /><slot name='footer' /></div>" } } } });
+const mountDrawer = () =>
+  mount(FollowUpDrawer, {
+    props: { id: detail.line.id },
+    global: { stubs: { RouterLink: RouterLinkStub, SlideOver: { template: "<div><div data-test='body'><slot /></div><footer data-test='footer'><slot name='footer' /></footer></div>" } } },
+  });
 
 beforeEach(() => {
   setActivePinia(createPinia());
@@ -75,3 +79,55 @@ describe("the follow-up drawer's call script (D-WD28)", () => {
     }
   });
 });
+
+/**
+ * WARNING-DESK-V2-PLAN C1: the decision is the drawer's pinned footer, opened on the line's next step
+ * (D-WD33, §6a); the body links out to the records the line is about and lists the same problem's
+ * earlier closes (D-WD29).
+ */
+describe("the follow-up drawer's footer and links (C1)", () => {
+  it("records in the footer, not the body, opened on the line's next step", () => {
+    const w = mountDrawer();
+    expect(w.get("[data-test='footer']").find("[data-decision-action]").exists()).toBe(true);
+    expect(w.get("[data-test='body']").find("[data-decision-action]").exists()).toBe(false);
+    expect((w.get("[data-decision-action]").element as HTMLSelectElement).value).toBe("called");
+  });
+
+  it("draws no footer on a closed line", () => {
+    const before = detail.line;
+    detail.line = { ...before, status: "closed", outcome: "fixed", closedAt: "2026-11-28T11:00:00Z" };
+    try {
+      expect(mountDrawer().get("[data-test='footer']").find("form").exists()).toBe(false);
+    } finally {
+      detail.line = before;
+    }
+  });
+
+  it("links to the driver's and the truck's pages when the roster knows them, and to nothing it does not", () => {
+    const before = detail.line;
+    detail.line = { ...before, truck: { id: "11111111-1111-4111-8111-111111111111", number: "1201" }, driver: { ...before.driver!, id: "22222222-2222-4222-8222-222222222222" } };
+    try {
+      const links = mountDrawer().findAllComponents(RouterLinkStub).map((l) => l.props("to"));
+      expect(links).toEqual(["/drivers/22222222-2222-4222-8222-222222222222", "/vehicles/11111111-1111-4111-8111-111111111111"]);
+    } finally {
+      detail.line = before;
+    }
+    expect(mountDrawer().find("[data-test='links-out']").exists()).toBe(false);
+  });
+
+  it("says how many times the problem was open here before, and what was done each time", () => {
+    detail.history = [
+      { id: "00000000-0000-4000-8000-0000000000a1", closedAt: "2026-11-20T10:00:00Z", outcome: "fixed", outcomeCode: "part_replaced", warningCount: 3 },
+      { id: "00000000-0000-4000-8000-0000000000a2", closedAt: "2026-09-01T10:00:00Z", outcome: "not_a_problem", outcomeCode: null, warningCount: 4 },
+    ];
+    try {
+      const text = mountDrawer().get("[data-test='history-on-unit']").text();
+      expect(text).toContain("The 3rd time this problem is open here since");
+      expect(text).toContain("Part replaced");
+      expect(text).toContain("Not a problem");
+    } finally {
+      detail.history = [];
+    }
+  });
+});
+

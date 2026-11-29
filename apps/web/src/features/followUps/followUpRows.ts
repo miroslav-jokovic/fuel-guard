@@ -10,6 +10,7 @@ import {
   FOLLOW_UP_STATUS_LABELS,
   followUpTimesLabel,
   matchesRecordSearch,
+  type FollowUpAction,
   type FollowUpLine,
   type FollowUpSeverity,
 } from "@silvicom/shared";
@@ -154,3 +155,22 @@ export function warningsByDay<T extends { happenedAt: string }>(warnings: readon
   }
   return out;
 }
+
+/**
+ * The act a line's form opens on — its NEXT step (WARNING-DESK-V2-PLAN D-WD33, §6a). The person can
+ * still choose anything; this only makes the usual act one tap on Save (R7: a set-apart key action is
+ * found up to 4× faster). Read in the order the state badge reads, because the badge says why:
+ * - warned again after the call → call again: the call did not fix it;
+ * - looks fixed → close it as fixed: the quiet day is what the line was waiting for;
+ * - called, or at the shop → close as fixed: the work is done or under way;
+ * - new → call the driver.
+ * A closed line has no next step and no form.
+ */
+export function nextStep(line: Pick<FollowUpLine, "status" | "warnedAgain" | "looksFixed">): FollowUpAction | null {
+  if (line.status === "closed") return null;
+  if (line.warnedAgain) return "called";
+  if (line.looksFixed) return "closed_fixed";
+  if (line.status === "called" || line.status === "sent_to_shop") return "closed_fixed";
+  return "called";
+}
+

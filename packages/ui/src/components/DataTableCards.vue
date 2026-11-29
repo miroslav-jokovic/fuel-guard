@@ -50,6 +50,8 @@ const props = defineProps<{
   keyOf: (row: Row) => string;
   selectable: boolean;
   selected?: Set<string>;
+  /** The row open beside the list (DataTable's `currentKey`). */
+  currentKey?: string | null;
   sort?: SortState | null;
   expanded?: Set<string>;
   hasActions: boolean;
@@ -241,7 +243,8 @@ function onCardSort(key: string) {
         :key="keyOf(row)"
         v-bind="boxed ? { as: 'li', padding: 'sm' } : {}"
         class="relative"
-        :class="boxed ? '' : 'px-4 py-3.5'"
+        :class="[boxed ? '' : 'px-4 py-3.5', currentKey != null && keyOf(row) === currentKey ? 'outline-2 -outline-offset-2 outline-brand-500' : '']"
+        :aria-current="currentKey != null && keyOf(row) === currentKey ? 'true' : undefined"
         data-card
         @click="emit('row-click', row)"
       >
