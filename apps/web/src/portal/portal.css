@@ -232,7 +232,7 @@ video {
 
 /* The player (D-TR20): no scrub bar. Play/Pause, a line that cannot be dragged, Full screen. */
 .vwrap { position: relative; }
-.vwrap video { display: block; width: 100%; border-radius: 12px; background: #000; }
+.vwrap video { display: block; width: 100%; border-radius: 12px; background: var(--color-neutral-900); }
 .tapplay { position: absolute; inset: 0; margin: auto; width: 140px; height: 64px; border: 0; border-radius: 999px; background: var(--color-ink); color: var(--color-surface); font: inherit; font-size: 1.15rem; font-weight: 700; }
 .tapplay[hidden] { display: none; }
 .ctl { display: flex; align-items: center; gap: 10px; margin: 10px 0 4px; }
