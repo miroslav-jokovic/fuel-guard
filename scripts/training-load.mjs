@@ -267,7 +267,7 @@ async function putFilm(url, bytes, name) {
     } catch (e) {
       const why = [e.cause?.code, e.cause?.message ?? e.message].filter(Boolean).join(" ");
       console.log(`  ${name}: upload to ${new URL(url).host} failed (${why})${i < 3 ? "; trying again" : ""}`);
-      if (i >= 3) throw new Error(`${name} did not upload: ${why}`);
+      if (i >= 3) throw new Error(`${name} did not upload: ${why}`, { cause: e });
       await sleep(5_000 * i);
     }
   }
