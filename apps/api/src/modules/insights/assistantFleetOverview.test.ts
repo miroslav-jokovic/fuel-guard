@@ -21,7 +21,7 @@ describe("assistantFleetOverview", () => {
   it("reads the Dashboard's summary for the carrier's calendar days and says cases are open now", async () => {
     readDashboardSummary.mockResolvedValueOnce(SUMMARY);
     // 22:00 Central on 10/31 is still October for the carrier, though UTC has moved to 11/01.
-    const out = (await assistantFleetOverview(rec().client, "org-1", { period: "this_month" }, new Date("2026-11-01T03:00:00Z"))) as Record<string, any>;
+    const out = (await assistantFleetOverview(rec().client, "org-1", { period: "this_month" }, new Date("2026-11-01T03:00:00Z"))) as { window: object; open_cases_now: { total: number; note: string; top_trucks: unknown[]; top_drivers: unknown[] }; link: unknown };
     expect(readDashboardSummary).toHaveBeenCalledWith(expect.anything(), "org-1", "2026-10-01", "2026-10-31");
     expect(out.window).toMatchObject({ from: "2026-10-01", to: "2026-10-31" });
     expect(out.open_cases_now).toMatchObject({ total: 7, by_severity: { critical: 2, high: 3 } });
