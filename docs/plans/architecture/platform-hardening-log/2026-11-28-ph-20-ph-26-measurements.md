@@ -62,3 +62,17 @@ Fixing it changes idle attribution, which feeds driver scores, so it needs its o
   tables (`set local role anon` in a read-only transaction). PH-40 is about removing the grants, not a leak.
 - App image (ECR scan of the newest tag): 4 critical + 88 high. **ffmpeg is 3 of the 4 critical and 72 of the
   88 high** (tiff is the 4th critical). PH-13 (ffmpeg into its own `media` image) is the largest single cut.
+
+## 2026-11-29 — PH-20 done
+
+The owner ran `vacuum (full, analyze) public.scoring_attempts` through `supabase db query --linked`.
+
+| | Before (2026-11-28) | After |
+|---|---|---|
+| Heap | 679 MB | **21 MB** |
+| Indexes | 400 MB | **7 MB** |
+| Table total | 1,079 MB | **28 MB** |
+| Rows | 64,323 | 64,019 (a day of retention in between) |
+| **Whole database** | **4,784 MB** | **3,735 MB (−1,049 MB, −22 %)** |
+
+It needs no repeat: at ~1,400 rows a day under the 45-day rule the table holds steady near this size.
