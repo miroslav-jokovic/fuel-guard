@@ -131,11 +131,13 @@ async function submit(): Promise<void> {
 }
 
 const columns: DataTableColumn[] = [
-  { key: "occurred_on", label: "Obtained" },
-  { key: "source", label: "Source" },
-  { key: "findings", label: "Findings" },
-  { key: "reference", label: "Reference" },
-  { key: "report", label: "Report" },
+  // A PSP record has no name but the day it was obtained, so the date is the card's title (Q-SM6), and
+  // the report's link stays on the card face rather than behind "show details".
+  { key: "occurred_on", label: "Obtained", card: "title" },
+  { key: "source", label: "Source", card: "status" },
+  { key: "findings", label: "Findings", card: "sentence" },
+  { key: "reference", label: "Reference", card: "detail" },
+  { key: "report", label: "Report", card: "figure" },
 ];
 
 /**

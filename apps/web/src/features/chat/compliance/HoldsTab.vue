@@ -88,10 +88,10 @@ async function release(h: ChatHold) {
 }
 
 const columns: DataTableColumn[] = [
-  { key: "target", label: "On", width: "xl" },
-  { key: "matter", label: "Matter", width: "xl" },
-  { key: "set_at", label: "Placed", width: "xl" },
-  { key: "released_at", label: "Status", width: "xl" },
+  { key: "target", label: "On", width: "xl", card: "title" },
+  { key: "matter", label: "Matter", width: "xl", card: "sentence" },
+  { key: "set_at", label: "Placed", width: "xl", card: "meta" },
+  { key: "released_at", label: "Status", width: "xl", card: "status" },
 ];
 const targetLabel = (h: ChatHold) =>
   h.scope === "person" ? h.user_name ?? "A person" : h.thread_subject?.trim() || `${h.thread_kind ?? "A"} conversation`;

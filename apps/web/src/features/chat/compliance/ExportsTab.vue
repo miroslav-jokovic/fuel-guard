@@ -26,10 +26,10 @@ async function files(e: ChatExport) {
 }
 
 const columns: DataTableColumn[] = [
-  { key: "created_at", label: "Made", width: "xl" },
-  { key: "scope", label: "Of", width: "xl" },
-  { key: "reason", label: "Why", width: "2xl" },
-  { key: "status", label: "Files", width: "xl" },
+  { key: "created_at", label: "Made", width: "xl", card: "meta" },
+  { key: "scope", label: "Of", width: "xl", card: "title" },
+  { key: "reason", label: "Why", width: "2xl", card: "sentence" },
+  { key: "status", label: "Files", width: "xl", card: "status" },
 ];
 const what = (e: ChatExport) => {
   if (e.scope === "conversation") return e.thread_subject?.trim() || "One conversation";

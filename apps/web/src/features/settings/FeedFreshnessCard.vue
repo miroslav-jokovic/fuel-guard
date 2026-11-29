@@ -74,11 +74,11 @@ const bound = (f: SamsaraFeedHealth) => {
 };
 
 const columns: DataTableColumn[] = [
-  { key: "label", label: "Feed", cellClass: "font-medium text-ink" },
-  { key: "state", label: "Status" },
-  { key: "ageMinutes", label: "Last arrived", numeric: true },
-  { key: "targetMinutes", label: "Held to", numeric: true },
-  { key: "targetSource", label: "Bound" },
+  { key: "label", label: "Feed", cellClass: "font-medium text-ink", card: "title" },
+  { key: "state", label: "Status", card: "status" },
+  { key: "ageMinutes", label: "Last arrived", numeric: true, card: "figure" },
+  { key: "targetMinutes", label: "Held to", numeric: true, card: "figure" },
+  { key: "targetSource", label: "Bound", card: "figure" },
 ];
 </script>
 

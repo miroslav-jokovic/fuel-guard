@@ -22,11 +22,14 @@ function older() {
   beforeSeq.value = next;
 }
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
+// The reason is the sentence, not a detail: it is the control this log exists for (Q-CHAT11), so a
+// phone reader sees it without opening the card.
 const columns: DataTableColumn[] = [
-  { key: "occurred_at", label: "When", width: "lg" },
-  { key: "actor_name", label: "Who", width: "lg" },
-  { key: "action", label: "Did what", width: "lg" },
-  { key: "detail", label: "Why, and what for", width: "3xl" },
+  { key: "occurred_at", label: "When", width: "lg", card: "meta" },
+  { key: "actor_name", label: "Who", width: "lg", card: "title" },
+  { key: "action", label: "Did what", width: "lg", card: "status" },
+  { key: "detail", label: "Why, and what for", width: "3xl", card: "sentence" },
 ];
 const what = (r: ChatComplianceAccessRow): string => {
   const d = r.detail as { scope?: string; filters?: Record<string, unknown>; before_seq?: number | null; matter?: string; message_count?: number };

@@ -21,16 +21,17 @@ const SHORT: Record<AdPlatform, string> = { meta: "Meta", tiktok: "TikTok", x: "
 const STATE: Record<string, string> = { paused: "Paused", launching: "Launching", live: "Live", pausing: "Pausing", archived: "Archived", failed: "Failed" };
 const TONE: Record<Tone, string> = { ok: "text-ink-muted", warn: "text-warning-700", stop: "text-danger-700" };
 
-// No `card` markers: on a phone every figure stays on the row's card. The contract's three-fact card sends the
-// rest to the row's own page, and a campaign has none until E3 — marking them would hide the lifetime spend.
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
+// Every column has a visible place and none is a detail: a campaign has no page of its own until E3,
+// so a figure behind "show details" would be the only way to reach the lifetime spend on a phone.
 const columns: DataTableColumn[] = [
-  { key: "name", label: "Campaign" },
-  { key: "platform", label: "On" },
-  { key: "state", label: "State" },
-  { key: "today", label: "Today", numeric: true },
-  { key: "lifetime", label: "So far", numeric: true },
-  { key: "leads", label: "Leads", numeric: true },
-  { key: "cpl", label: "Per lead", numeric: true },
+  { key: "name", label: "Campaign", card: "title" },
+  { key: "platform", label: "On", card: "sentence" },
+  { key: "state", label: "State", card: "status" },
+  { key: "today", label: "Today", numeric: true, card: "meta" },
+  { key: "lifetime", label: "So far", numeric: true, card: "figure" },
+  { key: "leads", label: "Leads", numeric: true, card: "figure" },
+  { key: "cpl", label: "Per lead", numeric: true, card: "figure" },
 ];
 const of = (spent: number, cap: number | null) => (cap === null ? usd(spent) : `${usd(spent)} of ${usd(cap)}`);
 const rows = computed(() => (view.value?.campaigns ?? []).map((c: AdsSpendCampaign) => ({

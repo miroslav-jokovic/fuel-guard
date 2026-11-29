@@ -30,11 +30,13 @@ const session = useSessionStore();
 const toast = useToastStore();
 const resolveException = useResolveException();
 
+// On a phone card the load's summary is the title, not "What happened": that cell is a badge, and a
+// badge never names a row (Q-SM6) — it takes the status slot beside the time instead.
 const COLUMNS: DataTableColumn[] = [
-  { key: "kind", label: "What happened", width: "lg" },
-  { key: "summary", label: "Detail", width: "3xl" },
-  { key: "driver_name", label: "Driver", width: "lg" },
-  { key: "occurred_at", label: "When", width: "lg" },
+  { key: "kind", label: "What happened", width: "lg", card: "status" },
+  { key: "summary", label: "Detail", width: "3xl", card: "title" },
+  { key: "driver_name", label: "Driver", width: "lg", card: "sentence" },
+  { key: "occurred_at", label: "When", width: "lg", card: "meta" },
 ];
 
 /**

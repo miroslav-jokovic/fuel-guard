@@ -100,22 +100,22 @@ const FIELD_REFERENCE: Array<{ column: string; need: Need; notes: string }> = [
   { column: "has_optimized_idle", need: "no", notes: "yes / no — OEM optimized idle (e.g. Freightliner Cascadia)" },
 ];
 const referenceColumns: DataTableColumn[] = [
-  { key: "column", label: "Column", cellClass: "font-mono text-ink" },
-  { key: "need", label: "Required" },
-  { key: "notes", label: "Notes" },
+  { key: "column", label: "Column", cellClass: "font-mono text-ink", card: "title" },
+  { key: "need", label: "Required", card: "status" },
+  { key: "notes", label: "Notes", card: "sentence" },
 ];
 
 const PREVIEW_LIMIT = 50;
 const createColumns: DataTableColumn[] = [
-  { key: "unit_number", label: "Unit", cellClass: "font-medium text-ink" },
-  { key: "fuel_type", label: "Fuel type", cellClass: "capitalize" },
-  { key: "make_model_year", label: "Make / Model / Year" },
-  { key: "plate_vin", label: "Plate / VIN" },
-  { key: "tank", label: "Tank (gal)", numeric: true },
-  { key: "baseline_mpg", label: "MPG", numeric: true },
-  { key: "odometer", label: "Odometer", numeric: true },
-  { key: "status", label: "Status", cellClass: "capitalize" },
-  { key: "idle", label: "Idle equipment" },
+  { key: "unit_number", label: "Unit", cellClass: "font-medium text-ink", card: "title" },
+  { key: "fuel_type", label: "Fuel type", cellClass: "capitalize", card: "detail" },
+  { key: "make_model_year", label: "Make / Model / Year", card: "sentence" },
+  { key: "plate_vin", label: "Plate / VIN", card: "detail" },
+  { key: "tank", label: "Tank (gal)", numeric: true, card: "figure" },
+  { key: "baseline_mpg", label: "MPG", numeric: true, card: "figure" },
+  { key: "odometer", label: "Odometer", numeric: true, card: "figure" },
+  { key: "status", label: "Status", cellClass: "capitalize", card: "status" },
+  { key: "idle", label: "Idle equipment", card: "detail" },
 ];
 const createRows = computed(() =>
   (preview.value?.toCreate ?? []).slice(0, PREVIEW_LIMIT).map((r) => ({
@@ -129,10 +129,10 @@ const createRows = computed(() =>
 );
 
 const updateColumns: DataTableColumn[] = [
-  { key: "unit_number", label: "Unit", cellClass: "font-medium text-ink" },
-  { key: "tank", label: "Tank (gal)", numeric: true },
-  { key: "mpg", label: "Baseline MPG", numeric: true },
-  { key: "idle", label: "Idle equipment", cellClass: "font-medium text-ink" },
+  { key: "unit_number", label: "Unit", cellClass: "font-medium text-ink", card: "title" },
+  { key: "tank", label: "Tank (gal)", numeric: true, card: "figure" },
+  { key: "mpg", label: "Baseline MPG", numeric: true, card: "figure" },
+  { key: "idle", label: "Idle equipment", cellClass: "font-medium text-ink", card: "sentence" },
 ];
 const updateRows = computed(() =>
   (preview.value?.toUpdate ?? []).slice(0, PREVIEW_LIMIT).map((c) => ({

@@ -46,7 +46,7 @@ const MATCH = { matched: "Matched to a driver", unmatched: "No driver here" } as
 const match = qs.param("match", Object.keys(MATCH));
 const matchOptions = Object.entries(MATCH).map(([value, label]) => ({ value, label }));
 
-const columns: DataTableColumn[] = [{ key: "name", label: "Driver", sortable: true, cellClass: "font-medium text-ink" }];
+const columns: DataTableColumn[] = [{ key: "name", label: "Driver", sortable: true, cellClass: "font-medium text-ink", card: "title" }];
 const tableRows = computed(() =>
   (show.value === "left" ? props.leftButInPool : props.notInPool).map((p) => ({ ...p, key: p.driverId ?? p.medstopId ?? p.name })),
 );

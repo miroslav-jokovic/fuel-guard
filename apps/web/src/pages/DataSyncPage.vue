@@ -75,12 +75,13 @@ const covTone = (p: number) =>
 
 /** Each state gets its own column because each needs a different action — see the block comment above. */
 const coverageColumns: DataTableColumn[] = [
-  { key: "month", label: "Month", cellClass: "font-medium text-ink" },
-  { key: "fills", label: "Fills", numeric: true, cellClass: "text-ink-secondary" },
-  { key: "reconciled", label: "Checked", numeric: true, cellClass: "text-ink-secondary" },
-  { key: "noData", label: "No history", numeric: true },
-  { key: "pending", label: "To fetch", numeric: true },
-  { key: "coveragePct", label: "Covered", numeric: true },
+  { key: "month", label: "Month", cellClass: "font-medium text-ink", card: "title" },
+  { key: "fills", label: "Fills", numeric: true, cellClass: "text-ink-secondary", card: "figure" },
+  { key: "reconciled", label: "Checked", numeric: true, cellClass: "text-ink-secondary", card: "figure" },
+  { key: "noData", label: "No history", numeric: true, card: "figure" },
+  { key: "pending", label: "To fetch", numeric: true, card: "detail" },
+  // The month's verdict, on the top line where a scan finds it (Q-SM6 marking pass).
+  { key: "coveragePct", label: "Covered", numeric: true, card: "meta" },
 ];
 
 /** Plain word first, mechanism second — the state an operator has to act on, in one line. */

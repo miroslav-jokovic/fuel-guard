@@ -130,10 +130,10 @@ const applicationQ = useDriverApplicationQuery(driverId);
 const stateBadge = (row: ApplicationInvitation) => applicationInviteBadge(stateOf(row));
 
 const columns: DataTableColumn[] = [
-  { key: "created_at", label: "Sent" },
-  { key: "email", label: "To" },
-  { key: "expires_at", label: "Expires" },
-  { key: "state", label: "State" },
+  { key: "created_at", label: "Sent", card: "meta" },
+  { key: "email", label: "To", card: "title" },
+  { key: "expires_at", label: "Expires", card: "figure" },
+  { key: "state", label: "State", card: "status" },
 ];
 </script>
 

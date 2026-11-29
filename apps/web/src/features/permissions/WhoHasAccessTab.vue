@@ -125,10 +125,10 @@ const activeCount = computed(() =>
 );
 
 const columns: DataTableColumn[] = [
-  { key: "name", label: "Name", width: "lg" },
-  { key: "role", label: "Role", width: "md" },
-  { key: "answer", label: "Answer", width: "sm" },
-  { key: "layer", label: "Answered by", width: "md" },
+  { key: "name", label: "Name", width: "lg", card: "title" },
+  { key: "role", label: "Role", width: "md", card: "sentence" },
+  { key: "answer", label: "Answer", width: "sm", card: "figure" },
+  { key: "layer", label: "Answered by", width: "md", card: "status" },
 ];
 
 const toRows = (rows: ReviewRow[]) =>

@@ -102,11 +102,11 @@ const summary = computed(() =>
 );
 
 const columns: DataTableColumn[] = [
-  { key: "line", label: "Line", numeric: true, cellClass: "text-ink-tertiary" },
-  { key: "unit", label: "Truck", cellClass: "font-medium text-ink" },
-  { key: "tag", label: "Tag" },
-  { key: "status", label: "" },
-  { key: "what", label: "What happens", cellClass: "min-w-64 text-ink-secondary" },
+  { key: "line", label: "Line", numeric: true, cellClass: "text-ink-tertiary", card: "figure" },
+  { key: "unit", label: "Truck", cellClass: "font-medium text-ink", card: "title" },
+  { key: "tag", label: "Tag", card: "figure" },
+  { key: "status", label: "", card: "status" },
+  { key: "what", label: "What happens", cellClass: "min-w-64 text-ink-secondary", card: "sentence" },
 ];
 
 async function download() {

@@ -46,14 +46,15 @@ const fmtUsd = (n: number) =>
 // to divide by, and prints as a dash rather than as 0.0% (D-FIN10).
 const fmtPct = (n: number | null) => (n == null ? "—" : `${n.toFixed(1)}%`);
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns = computed<DataTableColumn[]>(() => [
-  { key: "descr", label: "Account" },
-  { key: "amount", label: "This period", numeric: true },
-  { key: "pctOfRevenue", label: "% of revenue", numeric: true },
+  { key: "descr", label: "Account", card: "title" },
+  { key: "amount", label: "This period", numeric: true, card: "meta" },
+  { key: "pctOfRevenue", label: "% of revenue", numeric: true, card: "figure" },
   ...(props.showToDate
     ? [
-        { key: "toDateAmount", label: compareLabel.value, numeric: true },
-        { key: "toDatePctOfRevenue", label: "% of revenue", numeric: true },
+        { key: "toDateAmount", label: compareLabel.value, numeric: true, card: "figure" as const },
+        { key: "toDatePctOfRevenue", label: "% of revenue", numeric: true, card: "figure" as const },
       ]
     : []),
 ]);

@@ -130,10 +130,10 @@ async function retire(p: PrinterDto) {
 }
 
 const printerColumns: DataTableColumn[] = [
-  { key: "name", label: "Printer", cellClass: "font-medium text-ink" },
-  { key: "stationName", label: "Station" },
-  { key: "online", label: "Status", width: "sm" },
-  { key: "isDefault", label: "Prints labels for" },
+  { key: "name", label: "Printer", cellClass: "font-medium text-ink", card: "title" },
+  { key: "stationName", label: "Station", card: "sentence" },
+  { key: "online", label: "Status", width: "sm", card: "status" },
+  { key: "isDefault", label: "Prints labels for", card: "figure" },
 ];
 const printerRows = computed(() =>
   livePrinters.value.map((p) => ({
@@ -146,9 +146,9 @@ const printerRows = computed(() =>
 );
 
 const jobColumns: DataTableColumn[] = [
-  { key: "createdAt", label: "When", width: "md" },
-  { key: "description", label: "What" },
-  { key: "status", label: "Outcome" },
+  { key: "createdAt", label: "When", width: "md", card: "meta" },
+  { key: "description", label: "What", card: "title" },
+  { key: "status", label: "Outcome", card: "status" },
 ];
 const recentJobs = computed(() => (jobs.data.value ?? []).slice(0, 10));
 const JOB_TONE = { queued: "neutral", sent: "info", printed: "success", failed: "danger", unknown: "caution", cancelled: "neutral" } as const;

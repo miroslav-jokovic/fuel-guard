@@ -97,12 +97,12 @@ const actionDescription = computed(() =>
  * real page: text, quantities, a sortable quantity and a control column.
  */
 const shippedColumns: DataTableColumn[] = [
-  { key: "unit", label: "Unit", width: "sm" },
-  { key: "driver", label: "Driver", width: "lg" },
-  { key: "gallons", label: "Gallons", numeric: true, sortable: true, width: "md" },
-  { key: "amount", label: "Amount", numeric: true, width: "md" },
-  { key: "mpg", label: "MPG", numeric: true, width: "xs" },
-  { key: "status", label: "Status", width: "sm" },
+  { key: "unit", label: "Unit", width: "sm", card: "title" },
+  { key: "driver", label: "Driver", width: "lg", card: "sentence" },
+  { key: "gallons", label: "Gallons", numeric: true, sortable: true, width: "md", card: "figure" },
+  { key: "amount", label: "Amount", numeric: true, width: "md", card: "meta" },
+  { key: "mpg", label: "MPG", numeric: true, width: "xs", card: "figure" },
+  { key: "status", label: "Status", width: "sm", card: "status" },
 ];
 
 /** Every tone the badge vocabulary defines, so a re-theme can be read rather than inferred. */

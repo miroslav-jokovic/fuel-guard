@@ -147,10 +147,10 @@ const OUTCOME_TONE: Record<string, string> = {
 };
 
 const columns: DataTableColumn[] = [
-  { key: "employer_name", label: "Employer" },
-  { key: "contacted_on", label: "Contacted" },
-  { key: "method", label: "How" },
-  { key: "outcome", label: "Outcome" },
+  { key: "employer_name", label: "Employer", card: "title" },
+  { key: "contacted_on", label: "Contacted", card: "meta" },
+  { key: "method", label: "How", card: "sentence" },
+  { key: "outcome", label: "Outcome", card: "status" },
 ];
 
 const FORM_ID = "employer-inquiry-form";

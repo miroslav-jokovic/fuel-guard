@@ -60,11 +60,11 @@ async function archiveTeam(t: ChatTeamDirectoryEntry) {
 }
 
 const columns: DataTableColumn[] = [
-  { key: "name", label: "Team", width: "xl" },
-  { key: "owners", label: "Owners", width: "xl" },
-  { key: "member_count", label: "People", width: "sm", align: "right" },
-  { key: "channel_count", label: "Channels", width: "sm", align: "right" },
-  { key: "created_at", label: "Made", width: "md" },
+  { key: "name", label: "Team", width: "xl", card: "title" },
+  { key: "owners", label: "Owners", width: "xl", card: "sentence" },
+  { key: "member_count", label: "People", width: "sm", align: "right", card: "figure" },
+  { key: "channel_count", label: "Channels", width: "sm", align: "right", card: "figure" },
+  { key: "created_at", label: "Made", width: "md", card: "detail" },
 ];
 const rows = computed(() => teams.data.value ?? []);
 const ownerNames = (t: ChatTeamDirectoryEntry) => t.owners.map((o) => o.name ?? "Unnamed member").join(", ") || "Nobody";

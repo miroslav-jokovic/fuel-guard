@@ -52,26 +52,30 @@ const rows = computed<Row[]>(() =>
   })),
 );
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
   {
     key: "label",
     label: "Certification",
     width: "xl",
     cellClass: "font-medium text-ink",
+    card: "title",
   },
   {
     key: "identifier",
     label: "Identifier",
     width: "lg",
     cellClass: "text-ink-secondary",
+    card: "detail",
   },
   {
     key: "covered",
     label: "Covered",
     width: "xl",
     cellClass: "text-ink-secondary",
+    card: "sentence",
   },
-  { key: "standing", label: "Standing", headerClass: "w-40" },
+  { key: "standing", label: "Standing", headerClass: "w-40", card: "status" },
 ];
 </script>
 

@@ -73,11 +73,11 @@ async function retire(s: ScannerDto) {
 }
 
 const columns: DataTableColumn[] = [
-  { key: "name", label: "Scanner", cellClass: "font-medium text-ink" },
-  { key: "stationName", label: "Station" },
-  { key: "status", label: "Status" },
-  { key: "holder", label: "Used by" },
-  { key: "lastReadAt", label: "Last scan" },
+  { key: "name", label: "Scanner", cellClass: "font-medium text-ink", card: "title" },
+  { key: "stationName", label: "Station", card: "sentence" },
+  { key: "status", label: "Status", card: "status" },
+  { key: "holder", label: "Used by", card: "detail" },
+  { key: "lastReadAt", label: "Last scan", card: "meta" },
 ];
 const rows = computed(() => scanners.data.value ?? []);
 const heldHere = (s: ScannerDto) => relay.held?.id === s.id;
