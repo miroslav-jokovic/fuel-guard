@@ -106,8 +106,8 @@ describe("env defaults have exactly one source", () => {
    * Three outcomes, because "is it optional" is the wrong question on its own.
    *
    *   "absent"    the key is not in the schema at all, so it is not a validated env key. Out of
-   *               scope: `buildInfo.ts` aliases `const env = process.env` and reads Railway's
-   *               RAILWAY_GIT_* variables through it. Those never pass through zod, have no default
+   *               scope: `buildInfo.ts` aliases `const env = process.env` and reads the image's
+   *               GIT_COMMIT_SHA / GIT_BRANCH through it. Those never pass through zod, have no default
    *               to duplicate, and genuinely can be undefined. Matching on syntax rather than on
    *               schema membership flagged all five of them — this classification is what
    *               distinguishes a real duplicate default from a variable zod has never heard of.
@@ -124,7 +124,7 @@ describe("env defaults have exactly one source", () => {
   it("reads the schema it is asserting against", () => {
     expect(classify("HERE_API_KEY")).toBe("optional");
     expect(classify("EFS_CARD_SYNC_HOURS")).toBe("provided");
-    expect(classify("RAILWAY_GIT_COMMIT_SHA")).toBe("absent");
+    expect(classify("GIT_COMMIT_SHA")).toBe("absent");
   });
 
   it("no call site falls back on a key that already carries a schema default", () => {
@@ -147,7 +147,7 @@ describe("env defaults have exactly one source", () => {
         //                                  (Sentry must initialise on the first import), so raw and
         //                                  possibly undefined.
         //   `classify(key) === absent`   → `buildInfo.ts` does `const env = process.env` and reads
-        //                                  RAILWAY_GIT_*, which the lookbehind cannot see through.
+        //                                  GIT_COMMIT_SHA, which the lookbehind cannot see through.
         for (const match of line.matchAll(/(?<!process\.)\benv\.([A-Z][A-Z_0-9]*)\s*\?\?/g)) {
           const key = match[1]!;
           if (classify(key) === "provided") offenders.push(`${file}:${i + 1} ${key}`);

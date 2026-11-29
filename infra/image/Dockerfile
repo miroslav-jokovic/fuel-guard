@@ -48,6 +48,9 @@ ARG VITE_SENTRY_DSN
 ARG VITE_SENTRY_ENVIRONMENT
 ARG VITE_SENTRY_TRACES_SAMPLE_RATE
 ARG VITE_SUPPORT_EMAIL
+# Before the Vite build: vite.config.ts names the bundle (/version.json) by this commit.
+ARG GIT_COMMIT_SHA
+ARG GIT_BRANCH
 RUN test -n "$VITE_SUPABASE_URL" && test -n "$VITE_SUPABASE_ANON_KEY" \
  || { echo "VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are required build arguments"; exit 1; }
 RUN rm -rf apps/web/dist && pnpm --filter ./apps/web exec vite build
@@ -61,9 +64,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && ffmpeg -hide_banner -encoders | grep -q libx264 \
  && ffmpeg -hide_banner -encoders | grep -qw aac
-ARG GIT_COMMIT_SHA
-ARG GIT_BRANCH
-# buildInfo.ts reads these when RAILWAY_GIT_* are absent, so /api/version still names the commit.
+# buildInfo.ts reads these, so /api/version names the commit and branch.
 ENV NODE_ENV=production GIT_COMMIT_SHA=${GIT_COMMIT_SHA} GIT_BRANCH=${GIT_BRANCH}
 USER node
 EXPOSE 8080

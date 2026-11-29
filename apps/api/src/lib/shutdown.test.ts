@@ -23,15 +23,15 @@ const deferred = () => {
 };
 
 describe("drainBudgetMs", () => {
-  it("is Railway's draining window less ten seconds for the hand-back", () => {
-    expect(drainBudgetMs({ RAILWAY_DEPLOYMENT_DRAINING_SECONDS: "45" })).toBe(35_000);
+  it("is the host's grace period less ten seconds for the hand-back", () => {
+    expect(drainBudgetMs({ DRAIN_SECONDS: "45" })).toBe(35_000);
   });
 
-  it("is zero when Railway gives no window — it would SIGKILL mid-wait anyway", () => {
+  it("is zero when the host gives no grace period — it would SIGKILL mid-wait anyway", () => {
     expect(drainBudgetMs({})).toBe(0);
-    expect(drainBudgetMs({ RAILWAY_DEPLOYMENT_DRAINING_SECONDS: "0" })).toBe(0);
-    expect(drainBudgetMs({ RAILWAY_DEPLOYMENT_DRAINING_SECONDS: "5" })).toBe(0);
-    expect(drainBudgetMs({ RAILWAY_DEPLOYMENT_DRAINING_SECONDS: "nonsense" })).toBe(0);
+    expect(drainBudgetMs({ DRAIN_SECONDS: "0" })).toBe(0);
+    expect(drainBudgetMs({ DRAIN_SECONDS: "5" })).toBe(0);
+    expect(drainBudgetMs({ DRAIN_SECONDS: "nonsense" })).toBe(0);
   });
 });
 

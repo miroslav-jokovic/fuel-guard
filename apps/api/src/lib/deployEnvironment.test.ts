@@ -4,9 +4,10 @@ import { FakeClock } from "../testing/fakeClock.js";
 import { deployEnvironmentName, isPositivelyNonProduction } from "./deployEnvironment.js";
 import { processHolderMeta } from "./schedulerLease.js";
 
-describe("deployEnvironmentName — one expression, Railway first", () => {
-  it("reads Railway's name, then AWS's, and null when neither is set or both are blank", () => {
-    expect(deployEnvironmentName({ RAILWAY_ENVIRONMENT_NAME: "uat", DEPLOY_ENVIRONMENT: "production" })).toBe("uat");
+describe("deployEnvironmentName — one expression", () => {
+  it("reads DEPLOY_ENVIRONMENT only — a leftover Railway name is ignored — and null when unset or blank", () => {
+    expect(deployEnvironmentName({ RAILWAY_ENVIRONMENT_NAME: "uat", DEPLOY_ENVIRONMENT: "production" })).toBe("production");
+    expect(deployEnvironmentName({ RAILWAY_ENVIRONMENT_NAME: "uat" })).toBeNull();
     expect(deployEnvironmentName({ DEPLOY_ENVIRONMENT: "staging" })).toBe("staging");
     expect(deployEnvironmentName({})).toBeNull();
     expect(deployEnvironmentName({ DEPLOY_ENVIRONMENT: "  " })).toBeNull();
@@ -21,15 +22,13 @@ describe("deployEnvironmentName — one expression, Railway first", () => {
 describe("isPositivelyNonProduction / simulatorGate — fail closed", () => {
   const cases: Array<[string, Record<string, string>, boolean]> = [
     ["AWS staging (NODE_ENV is production there too)", { DEPLOY_ENVIRONMENT: "staging", NODE_ENV: "production" }, true],
-    ["Railway uat", { RAILWAY_ENVIRONMENT_NAME: "uat", NODE_ENV: "production" }, true],
     ["a laptop", { NODE_ENV: "development" }, true],
     ["CI / tests", { NODE_ENV: "test" }, true],
     ["AWS production", { DEPLOY_ENVIRONMENT: "production", NODE_ENV: "production" }, false],
-    ["Railway production", { RAILWAY_ENVIRONMENT_NAME: "production", NODE_ENV: "production" }, false],
+    ["a built server carrying only a leftover Railway name", { RAILWAY_ENVIRONMENT_NAME: "uat", NODE_ENV: "production" }, false],
     ["a name nobody listed", { DEPLOY_ENVIRONMENT: "preview-42", NODE_ENV: "development" }, false],
     ["a near miss", { DEPLOY_ENVIRONMENT: "Staging", NODE_ENV: "production" }, false],
     ["a built server with no name", { NODE_ENV: "production" }, false],
-    ["Railway production beside a stray staging DEPLOY_ENVIRONMENT", { RAILWAY_ENVIRONMENT_NAME: "production", DEPLOY_ENVIRONMENT: "staging" }, false],
   ];
   it.each(cases)("%s", (_label, env, allowed) => {
     expect(isPositivelyNonProduction(env)).toBe(allowed);

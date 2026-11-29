@@ -232,7 +232,7 @@ describe("connectSimulator — only where the gate allows", () => {
   });
 
   it("in production, under an unknown name, or on a nameless built server it is refused with the reason, writing nothing", async () => {
-    for (const processEnv of [{ RAILWAY_ENVIRONMENT_NAME: "production", NODE_ENV: "production" }, { DEPLOY_ENVIRONMENT: "Staging", NODE_ENV: "production" }, { NODE_ENV: "production" }]) {
+    for (const processEnv of [{ DEPLOY_ENVIRONMENT: "production", NODE_ENV: "production" }, { DEPLOY_ENVIRONMENT: "Staging", NODE_ENV: "production" }, { NODE_ENV: "production" }]) {
       const out = await connectSimulator(deps({ processEnv }), ORG, ADMIN);
       expect(out).toMatchObject({ kind: "refused", error_code: "simulator_not_allowed" });
     }

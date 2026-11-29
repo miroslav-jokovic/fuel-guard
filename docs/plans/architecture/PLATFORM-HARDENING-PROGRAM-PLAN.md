@@ -261,6 +261,29 @@ Parallel chats share one working tree and one migration sequence, so lanes are s
 - **Q-PH11 — CloudFront + WAF (~$10–15/month)?** **Recommend yes**, after PH-03 so its effect is
   measured.
 
+### 8.1 Rulings — owner, 2026-11-28
+
+Owner, the same evening: *"Ok proceed with recommended steps and proposed solutions, also use Supabase CLI
+and finish this as proposed."* Every recommendation in §8 is therefore ruled as written:
+
+| Q | Ruling |
+|---|---|
+| Q-PH1 | §0 targets accepted as written |
+| Q-PH2 | (b) PITR on trigger (carrier #2 signs, or un-re-sendable in-app evidence grows); PH-02 nightly dump **now** |
+| Q-PH3 | (a) export the ~4.7M actor-less sync rows to S3 Parquet, then delete them as one audited act |
+| Q-PH4 | Yes — Sign in with Microsoft for office staff; one complete request to IT |
+| Q-PH5 | Yes — GuardDuty |
+| Q-PH6 | Phase 5 starts after Phase 2 regardless; onboarding carrier #2 waits for PH-51 on its modules |
+| Q-PH7 | Owner names one person per role after Claude's seed — **still open: the names** |
+| Q-PH8 | Yes — no new module until Phase 2 is done; features inside existing modules continue |
+| Q-PH9 | Route 53 health checks + SMS now; Better Stack only if a customer asks for a status page |
+| Q-PH10 | Maintenance window Sunday 02:00–04:00 CT |
+| Q-PH11 | Yes — CloudFront + WAF, after PH-03 |
+
+"Use Supabase CLI" — every database read, measurement and rolled-back test in this programme goes through
+`supabase db query --linked` (production) / `--project-ref` (staging); migrations still ship only through
+the numbered files and `migrate.yml`, never applied by hand (CLAUDE.md hard rule).
+
 ## 9. Runbooks (filled in as items land)
 
 - Server rebuild (PH-04) — *to be written by PH-04 with its measured time.*
@@ -270,3 +293,7 @@ Parallel chats share one working tree and one migration sequence, so lanes are s
 ## 10. Progress log
 
 - 2026-11-28 — plan written from the measurements in §2. Nothing built.
+- 2026-11-28 — owner ruled every §8 recommendation (§8.1). PH-05 part 1 (RAILWAY-REMOVAL-PLAN §3 steps 1
+  and 3): R1 release name, R2 console approval, R3 web build id fixed; every `RAILWAY_*` read in `apps/`
+  and `infra/` renamed to the AWS names (`GIT_COMMIT_SHA`, `GIT_BRANCH`, `DEPLOY_ENVIRONMENT`,
+  `SERVICE_NAME`, `DEPLOY_REGION`, `DRAIN_SECONDS`), each with a test that fails on the Railway name.
