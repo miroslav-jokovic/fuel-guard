@@ -133,10 +133,16 @@ export function subjectIdsOf(rows: readonly FollowUpRow[]): { vehicleSamsaraIds:
  *  · a truck's — the driver Samsara has on the truck NOW, else the one Samsara named on the warning;
  *  · a trailer's — the truck it is paired with now, then that truck's driver ("trailer pairing").
  * A Samsara name the roster cannot match is still shown, with no phone — never a guess dressed as a fact.
+ * A login the roster marks as shared (0667, Q-WD17) is nobody to call: a truck whose current driver is
+ * the shop's login falls back to the person Samsara named on the warning, and when that is the shared
+ * login too — or the warning's name is unmatched text, which is then most likely that same login — the
+ * line names nobody rather than a person who does not exist.
  */
 function whoToCall(r: FollowUpRow, s: SamsaraSubjects): Pick<FollowUpLine, "truck" | "trailer" | "driver" | "inRoster"> {
   if (r.subject_kind === "driver") {
     const d = s.driversBySamsaraId.get(r.subject_samsara_id);
+    // A driver line opened before the login was flagged (evaluateFollowUps opens none after) names nobody.
+    if (d?.sharedLogin) return { inRoster: true, truck: null, trailer: null, driver: null };
     return {
       inRoster: !!d,
       truck: null,
@@ -150,13 +156,16 @@ function whoToCall(r: FollowUpRow, s: SamsaraSubjects): Pick<FollowUpLine, "truc
   }
   const trailer = r.subject_kind === "trailer" ? s.trailersBySamsaraId.get(r.subject_samsara_id) : undefined;
   const truck = r.subject_kind === "truck" ? s.trucksBySamsaraId.get(r.subject_samsara_id) : trailer?.vehicleId ? s.trucksById.get(trailer.vehicleId) : undefined;
-  const holder = truck?.driverId ? s.driversById.get(truck.driverId) : undefined;
-  const named = r.driver_samsara_id ? s.driversBySamsaraId.get(r.driver_samsara_id) : undefined;
+  const heldBy = truck?.driverId ? s.driversById.get(truck.driverId) : undefined;
+  const namedBy = r.driver_samsara_id ? s.driversBySamsaraId.get(r.driver_samsara_id) : undefined;
+  const holder = heldBy?.sharedLogin ? undefined : heldBy;
+  const named = namedBy?.sharedLogin ? undefined : namedBy;
+  const sawSharedLogin = !!heldBy?.sharedLogin || !!namedBy?.sharedLogin;
   const source = r.subject_kind === "trailer" ? ("trailer_pairing" as const) : ("samsara" as const);
   let driver: FollowUpLine["driver"] = null;
   if (holder) driver = { id: holder.id, name: holder.name, phone: holder.phone, source };
   else if (r.subject_kind === "truck" && named) driver = { id: named.id, name: named.name, phone: named.phone, source: "samsara" };
-  else if (r.subject_kind === "truck" && r.driver_name) driver = { id: null, name: r.driver_name, phone: null, source: "samsara" };
+  else if (r.subject_kind === "truck" && r.driver_name && !sawSharedLogin) driver = { id: null, name: r.driver_name, phone: null, source: "samsara" };
   return {
     inRoster: r.subject_kind === "trailer" ? !!trailer : !!truck,
     truck: truck ? { id: truck.id, number: truck.unitNumber } : null,
@@ -218,7 +227,7 @@ export function toLine(
 /** The workflow half of a line (0665): owner, call back, snooze, outcome, and the person a call reaches. */
 function workflowOf(
   r: FollowUpRow,
-  who: Pick<FollowUpLine, "driver">,
+  who: Pick<FollowUpLine, "driver" | "inRoster">,
   lastAt: string,
   open: boolean,
   nowMs: number,
@@ -234,8 +243,16 @@ function workflowOf(
     snoozeReason: open ? (r.snooze_reason ?? null) : null,
     snoozed: isSnoozed({ snoozedUntil: r.snoozed_until, snoozedAt: r.snoozed_at, severity: r.severity, lastAt, status: r.status }, nowMs),
     outcomeCode: r.outcome_code ?? null,
-    // The By driver view's key (D-WD26): the roster driver when known, else Samsara's id for them.
-    personKey: who.driver?.id ? `driver:${who.driver.id}` : r.driver_samsara_id && who.driver ? `samsara:${r.driver_samsara_id}` : r.subject_kind === "driver" ? `samsara:${r.subject_samsara_id}` : null,
+    // The By driver view's key (D-WD26): the roster driver when known, else Samsara's id for them. A line
+    // that names nobody — a shared login among them (0667) — groups under no person: a driver line the
+    // roster matched but `whoToCall` refused is a shared login, so it never falls through to Samsara's id.
+    personKey: who.driver?.id
+      ? `driver:${who.driver.id}`
+      : r.driver_samsara_id && who.driver
+        ? `samsara:${r.driver_samsara_id}`
+        : r.subject_kind === "driver" && !who.inRoster
+          ? `samsara:${r.subject_samsara_id}`
+          : null,
   };
 }
 
