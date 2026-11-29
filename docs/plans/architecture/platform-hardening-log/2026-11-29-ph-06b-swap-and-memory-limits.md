@@ -22,3 +22,14 @@ read); the first staging day after merge is the check: no container near its lim
 no `OOMKilled: true` in `docker inspect`.
 
 **Undo.** Revert the PR; `swapoff /swapfile` and drop its fstab line if swap itself is the problem.
+
+## Measured on staging after merge (2026-11-29, ~16:30 CT)
+
+- Swap on at 12:40 CT. Host memory steady at **50–51%**, against 57–58% all morning under tsx; deploy
+  peaks before were 85–87%. No container OOM-killed.
+- Per container (`docker stats`, `/proc/<pid>/status` VmSwap): api 533 MiB / 2 GiB, **web 490 MiB / 768 MiB
+  plus 201 MiB in swap**, console 79 MiB / 512 MiB, caddy 29 MiB / 256 MiB. The 327 MiB of host swap
+  in use is almost all web's.
+- Cause: web warmed the OCR engine at boot (index.ts) although it never reads a document (Caddy sends
+  every /api request to api), and with no `DOC_OCR_CACHE_DIR` it put the ~139 MB of models in its /tmp
+  tmpfs. Fixed by `DOC_OCR_WITNESS: "off"` on web (compose.yml), the setting that already exists for it.
