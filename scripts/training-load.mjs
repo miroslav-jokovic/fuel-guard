@@ -22,7 +22,7 @@
  * Production (D-TR18, owner 2026-11-27: a pilot with real drivers, the safety review of all 84 done in
  * production, corrections as new cuts) needs `--yes-production` as well as the target, so a staging
  * command edited by one word cannot write there. Run it in a Terminal, by the member who signs in: it
- * asks for the password and, for an account with a second factor, the 6-digit code, with typing hidden,
+ * asks for the password and, for an office account, the 6-digit code it emails, with typing hidden,
  * so neither sits in shell history, a file or a chat. On staging the password may come from the
  * environment instead (a test member's, from the Keychain).
  */
@@ -138,31 +138,43 @@ async function signIn() {
 }
 
 /**
- * An account with a verified authenticator signs in at `aal1` and the API answers 403
- * `second_factor_required` until the same session is raised to `aal2` (middleware/auth.ts). This does
- * what the sign-in page does: challenge the verified TOTP factor and verify the code the member types.
- */
-async function raiseToAal2(aal1) {
-  const auth = { apikey: target.anonKey, authorization: `Bearer ${aal1}`, "content-type": "application/json" };
-  const user = await (await fetch(`${target.supabase}/auth/v1/user`, { headers: auth })).json();
-  const factor = (user.factors ?? []).find((f) => f.factor_type === "totp" && f.status === "verified");
-  if (!factor) return aal1;
-  const challenge = await (await fetch(`${target.supabase}/auth/v1/factors/${factor.id}/challenge`, { method: "POST", headers: auth, body: "{}" })).json();
-  if (!challenge.id) throw new Error(`Second-step challenge refused: ${challenge.msg ?? challenge.error_description ?? "no challenge"}`);
-  const code = (await askHidden("6-digit code from your authenticator: ")).trim();
-  const r = await fetch(`${target.supabase}/auth/v1/factors/${factor.id}/verify`, { method: "POST", headers: auth, body: JSON.stringify({ challenge_id: challenge.id, code }) });
-  const j = await r.json();
-  if (!r.ok || !j.access_token) throw new Error(`Code refused (${r.status}): ${j.msg ?? j.error_description ?? "no token"}`);
-  return j.access_token;
-}
-const token = await raiseToAal2(await signIn());
-/**
  * One device name for every run (0620's device key, `DEVICE_KEY_HEADER`), and a sign-out at the end:
  * each password sign-in is a new session, and a member holds at most `DEVICE_LIMIT` (3) devices, so a
  * loader that left its sessions behind locked its own login out after three runs (measured 2026-11-27,
- * `403 device_limit`).
+ * `403 device_limit`). The same name is what the emailed code trusts for a week, so a second run inside
+ * that week asks for no code.
  */
 const DEVICE = { "x-silvicom-device": "training-loader-script" };
+
+/**
+ * The second step is a 6-digit code EMAILED to the member, and a device that gave one is trusted for a
+ * week (INSTALLED-APP-PLAN IA-S1 rev 2, migration 0662; `/api/me/second-factor`). Until the device gives
+ * it, every other route answers 403 `second_factor_required`. This does what the sign-in page does: ask
+ * whether this device owes its code, have one emailed, and send back what the member types.
+ *
+ * Revision 1 of this script raised the session to Supabase's authenticator-app `aal2`; the owner replaced
+ * authenticator apps with the emailed code on 2026-11-27, and an account that still had an old app
+ * enrolled was asked for an app code no API reads any more (seen 2026-11-28, the first production load).
+ */
+async function giveEmailedCode(token) {
+  const call = async (path, method = "GET", body) => {
+    const r = await fetch(`${target.api}/api/me/second-factor${path}`, {
+      method,
+      headers: { authorization: `Bearer ${token}`, ...DEVICE, ...(body ? { "content-type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(`Two-step ${method} ${path || "/"} refused (${r.status}): ${j.error?.message ?? j.error?.code ?? "no answer"}`);
+    return j;
+  };
+  const status = await call("");
+  if (!status.required || status.satisfied) return;
+  await call("/code", "POST");
+  const code = (await askHidden(`6-digit code emailed to ${status.email_hint ?? email}: `)).trim();
+  await call("/verify", "POST", { code });
+}
+const token = await signIn();
+await giveEmailedCode(token);
 const signOut = () => fetch(`${target.supabase}/auth/v1/logout?scope=local`, { method: "POST", headers: { apikey: target.anonKey, authorization: `Bearer ${token}` } }).catch(() => {});
 
 /**
@@ -218,12 +230,15 @@ async function ensureLesson(courseId, f) {
   return id;
 }
 
-/** A film's version to load: a prepared one if there is one, else the newest still in progress. */
+/**
+ * A film's version to load: a prepared one if there is one, else the newest still in progress. Newest by
+ * number, so a draft a failed upload left behind is never picked over the upload that replaced it.
+ */
 const versionOf = async (lessonId) => {
   for (const c of await catalogue())
     for (const l of c.lessons)
       if (l.id === lessonId) {
-        const live = l.versions.filter((v) => v.state !== "withdrawn" && v.state !== "failed");
+        const live = l.versions.filter((v) => v.state !== "withdrawn" && v.state !== "failed").sort((x, y) => y.versionNo - x.versionNo);
         return live.find((v) => v.state === "ready" || v.state === "published") ?? live[0] ?? null;
       }
   return null;
@@ -234,18 +249,37 @@ async function upload(lessonId, f) {
   const bytes = readFileSync(path);
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const place = await api("/uploads", { method: "POST", body: { lessonId, fileName: basename(path), bytes: bytes.length, sha256 } });
-  const put = await fetch(place.uploadUrl, { method: "PUT", headers: { "content-type": "video/mp4" }, body: bytes });
+  const put = await putFilm(place.uploadUrl, bytes, basename(path));
   if (!put.ok) throw new Error(`${basename(path)} did not upload: ${put.status} ${(await put.text()).slice(0, 200)}`);
   await api(`/versions/${place.versionId}/uploaded`, { method: "POST" });
   console.log(`  ${filmTitle(f)}: uploaded ${basename(path)} (${(bytes.length / 1e6).toFixed(1)} MB); preparing for phones`);
 }
 
+/**
+ * The PUT to the signed storage URL, asked up to three times. A network-level failure arrives as a bare
+ * "fetch failed" whose reason is in `cause` (seen 2026-11-28, the first production load: a 10.7 MB film,
+ * no status at all), so the reason and the host are printed — never the URL, which carries the token.
+ */
+async function putFilm(url, bytes, name) {
+  for (let i = 1; ; i++) {
+    try {
+      return await fetch(url, { method: "PUT", headers: { "content-type": "video/mp4" }, body: bytes, signal: AbortSignal.timeout(10 * 60_000) });
+    } catch (e) {
+      const why = [e.cause?.code, e.cause?.message ?? e.message].filter(Boolean).join(" ");
+      console.log(`  ${name}: upload to ${new URL(url).host} failed (${why})${i < 3 ? "; trying again" : ""}`);
+      if (i >= 3) throw new Error(`${name} did not upload: ${why}`, { cause: e });
+      await sleep(5_000 * i);
+    }
+  }
+}
+
 async function ensureUpload(lessonId, f) {
   const have = await versionOf(lessonId);
-  // A draft is an upload that was given a place but never confirmed (a run stopped mid-PUT): confirm it,
-  // and if the bytes never arrived the API refuses and says so.
-  if (have?.state === "draft") await api(`/versions/${have.id}/uploaded`, { method: "POST" });
-  else if (!have) await upload(lessonId, f);
+  // ⚠ A draft is an upload that was given a place but never confirmed (a run stopped mid-PUT). It is NOT
+  // confirmed here: `/uploaded` does not look for the bytes, so confirming a draft whose PUT failed queues a
+  // conversion of nothing, which fails and leaves the film with no live version. A new upload is started
+  // instead; the old draft stays a draft, which drivers never see.
+  if (!have || have.state === "draft") await upload(lessonId, f);
 }
 
 /**
