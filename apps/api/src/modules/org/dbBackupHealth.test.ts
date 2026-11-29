@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import type { Env } from "../../env.js";
 import { testEnv } from "../../testing/testEnv.js";
 import { FRESH_MS, storageBackupHealthy } from "./storageBackupHealth.js";
-import { getDbBackupHealth, manifestKeys, resetDbBackupHealthCache, toDbBackupHealth } from "./dbBackupHealth.js";
+import { getDbBackupHealth, manifestsFromListing, resetDbBackupHealthCache, toDbBackupHealth, windowStartAfter } from "./dbBackupHealth.js";
 
 /**
  * PH-02 — the nightly database backup as `/api/version` reports it. The host writes a manifest on
@@ -41,14 +41,29 @@ describe("toDbBackupHealth", () => {
   });
 });
 
-describe("manifestKeys", () => {
-  it("names the last four UTC days, newest first, under the environment's prefix", () => {
-    expect(manifestKeys("production", NOW)).toEqual([
-      "db/production/2026-11-29.json",
-      "db/production/2026-11-28.json",
-      "db/production/2026-11-27.json",
-      "db/production/2026-11-26.json",
+describe("manifestsFromListing / windowStartAfter — the outcome is read from the KEY, never the body", () => {
+  const at = (iso: string) => new Date(iso);
+  it("takes <day>.ok.json and <day>.failed.json with LastModified as the time, and nothing else", () => {
+    expect(
+      manifestsFromListing([
+        { Key: "db/production/2026-11-29.ok.json", LastModified: at("2026-11-29T09:41:00Z") },
+        { Key: "db/production/2026-11-28.failed.json", LastModified: at("2026-11-28T09:34:31Z") },
+        { Key: "db/production/2026-11-29.dump", LastModified: at("2026-11-29T09:40:00Z") },
+        // the first night's shape (read with GetObject, which the put-only user is refused) does not count
+        { Key: "db/production/2026-11-29.json", LastModified: at("2026-11-29T09:34:31Z") },
+        { Key: "db/production/2026-11-27.ok.json" },
+      ]),
+    ).toEqual([
+      { status: "ok", finished_at: "2026-11-29T09:41:00.000Z" },
+      { status: "failed", finished_at: "2026-11-28T09:34:31.000Z" },
     ]);
+  });
+
+  it("starts the listing so the last four UTC days, and their dumps, are after it", () => {
+    const start = windowStartAfter("production", NOW);
+    expect(start).toBe("db/production/2026-11-26");
+    expect("db/production/2026-11-26.ok.json" > start && "db/production/2026-11-26.dump" > start).toBe(true);
+    expect("db/production/2026-11-25.ok.json" > start).toBe(false);
   });
 });
 
@@ -83,7 +98,7 @@ describe("getDbBackupHealth", () => {
     expect(calls).toBe(2);
   });
 
-  it("reads an S3 failure or a malformed manifest as unknown — never healthy", async () => {
+  it("reads an S3 listing failure as unknown — never healthy", async () => {
     const broken = async () => {
       throw new Error("AccessDenied");
     };

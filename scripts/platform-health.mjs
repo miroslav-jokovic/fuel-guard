@@ -91,7 +91,7 @@ const WHAT = {
     "The nightly backup of uploaded files to AWS S3 has not succeeded for over 36 hours, and no run is failing — the runs stopped.",
   "storageBackup:unknown": "The API could not read the backup's job ledger — the database may be unreachable.",
   "dbBackup:failing":
-    "The nightly database backup to AWS S3 failed and no copy has succeeded for over 36 hours; the error is in s3://…/db/production/<day>.json and `journalctl -u silvicom-db-backup` on the server.",
+    "The nightly database backup to AWS S3 failed and no copy has succeeded for over 36 hours; the error is in s3://…/db/production/<day>.failed.json and `journalctl -u silvicom-db-backup` on the server.",
   "dbBackup:stale":
     "The nightly database backup to AWS S3 has not run for over 36 hours — the server's silvicom-db-backup.timer stopped or the server was off.",
   "dbBackup:unknown": "The API could not read the database backup's manifests in S3 (credentials or S3 refused).",
