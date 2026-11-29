@@ -105,6 +105,9 @@ services:
       # ⚠ A lane no process holds reads `missing` on /api/version, so the lane list and schedulerLanes.ts ship together.
       RUN_SCHEDULERS_IN_PROCESS: "true"
       SCHEDULER_LANES: ${API_LANES:?API_LANES must be set in <env>.env}
+    # PH-06b: a ceiling per container, so one process that grows is OOM-killed and restarted alone
+    # instead of the kernel choosing among every container on the host. Sizes in <env>.env say why.
+    mem_limit: ${API_MEM:?API_MEM must be set in <env>.env}
     deploy:
       replicas: ${API_REPLICAS:?}
 
@@ -157,6 +160,7 @@ services:
       # Belt and braces from the runbook: the SOAP poller is `egress`, which this process never
       # competes for, and this keeps it off even if the lane list is ever edited wrongly.
       EFS_SOAP_ENABLED: "false"
+    mem_limit: ${WORKER_MEM:?WORKER_MEM must be set in <env>.env} # PH-06b, as for api
     deploy:
       replicas: ${WORKER_REPLICAS:?WORKER_REPLICAS is set by deploy.sh from RUN_SCHEDULERS}
 
@@ -178,6 +182,7 @@ services:
       PORT: "8080"
       DRAIN_SECONDS: ${DRAIN_SECONDS}
       RUN_SCHEDULERS_IN_PROCESS: "false" # the front door never runs schedulers (DEPLOYMENT.md)
+    mem_limit: ${WEB_MEM:?WEB_MEM must be set in <env>.env} # PH-06b, as for api
 
   console:
     image: ${CONSOLE_IMAGE:?CONSOLE_IMAGE is set by deploy.sh}
@@ -201,6 +206,7 @@ services:
       DOTENV_CONFIG_PATH: /run/settings.env
       DOTENV_CONFIG_QUIET: "true"
       PORT: "8090"
+    mem_limit: ${CONSOLE_MEM:?CONSOLE_MEM must be set in <env>.env} # PH-06b, as for api
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8090/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 15s
@@ -229,6 +235,7 @@ services:
     # before the first hardened start — the certificates in them were written by root until then,
     # and Caddy must be able to read and renew them.
     user: "10001:10001"
+    mem_limit: ${CADDY_MEM:?CADDY_MEM must be set in <env>.env} # PH-06b, as for api
     cap_add:
       - NET_BIND_SERVICE
     ports:
