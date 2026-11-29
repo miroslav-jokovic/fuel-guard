@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import type { Env } from "../../env.js";
+import { testEnv } from "../../testing/testEnv.js";
 import { FRESH_MS, storageBackupHealthy } from "./storageBackupHealth.js";
 import { getDbBackupHealth, manifestKeys, resetDbBackupHealthCache, toDbBackupHealth } from "./dbBackupHealth.js";
 
@@ -52,19 +53,19 @@ describe("manifestKeys", () => {
 });
 
 describe("getDbBackupHealth", () => {
-  const configured = {
+  const configured = testEnv({
     STORAGE_BACKUP_S3_BUCKET: "b",
     STORAGE_BACKUP_S3_REGION: "us-east-2",
     STORAGE_BACKUP_AWS_ACCESS_KEY_ID: "k",
     STORAGE_BACKUP_AWS_SECRET_ACCESS_KEY: "s",
-  } as unknown as Env;
+  });
   beforeEach(() => resetDbBackupHealthCache());
 
   it("is off without the bucket, or without a deployment name, and reads nothing", async () => {
     const never = async () => {
       throw new Error("must not read");
     };
-    expect((await getDbBackupHealth({} as Env, NOW, never, "production")).state).toBe("off");
+    expect((await getDbBackupHealth(testEnv(), NOW, never, "production")).state).toBe("off");
     expect((await getDbBackupHealth(configured, NOW, never, null)).state).toBe("off");
   });
 
