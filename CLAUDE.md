@@ -180,10 +180,11 @@ So, when the honest fix is out of scope:
   label is applied from the files by `pr-area.yml` (rules: `AREAS` in `scripts/release-train.mjs`).
 - Background work runs in the worker (`WORKER_ROLE=scheduler|consumer|both`); schedulers must run in
   exactly ONE process fleet-wide — never add one without checking `docs/WORKER-DEPLOYMENT.md`.
-  `RUN_SCHEDULERS_IN_PROCESS` defaults to **true**, so a service never given it runs them: `api`
-  owns the egress lane (it is the WEX-whitelisted host) and the `scheduler` worker the general lane;
-  `infra/server/compose.yml` gives `web` and `console` `false`, and any new Compose service gets
-  `false` too. Who holds each lane right now: `platform_scheduler_leases`.
+  The api containers run NO lane (D-PH6): `worker-egress` holds `egress` + `mail`, the `scheduler`
+  worker holds `general` (`infra/server/compose.yml`; every container leaves from the one Elastic IP
+  WEX and Med-Stop allowlist). `RUN_SCHEDULERS_IN_PROCESS` defaults to **false** since 2026-11-28
+  (PH-11): only a local `apps/api/.env` sets it true. Who holds each lane right now:
+  `platform_scheduler_leases`.
 
 ## graphify
 
