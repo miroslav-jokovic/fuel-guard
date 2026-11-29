@@ -6,27 +6,7 @@ auto-ingest, posted-price refresh) used to run inside the single API process. Th
 lane's lease — see "Lanes and leases" below. `RUN_SCHEDULERS_IN_PROCESS=false` keeps a process out
 entirely.
 
-## Current topology (AWS, since 2026-11-28 — PLATFORM-HARDENING-PROGRAM-PLAN D-PH6, PH-10, PH-11)
-
-This section is the current truth. The Railway-era sections below are kept for their history and
-measurements; where they disagree with it, this section wins.
-
-| Container (`infra/server/compose.yml`) | Lanes | Why there |
-|---|---|---|
-| `api` ×2 | **none** (`RUN_SCHEDULERS_IN_PROCESS: "false"`) | Serves people only. Its event loop p99 was 814 ms a minute while it held `egress` + `mail` (24 h, 2026-11-28) |
-| `worker-egress` ×1 | `EGRESS_LANES` from `<env>.env`: production `egress,mail`, staging `mail` | Everything that dials EFS, plus broker mail's texts. Apart from `general` so card control never waits behind a Samsara rollup; one process owns the per-process EFS login breaker |
-| `worker` ×1 (production) / ×0 (staging) | `general` | Samsara, scoring, digests, rollups, FleetPal, Med-Stop |
-| `web`, `console` | none | Front doors |
-
-Every container on a server leaves through that server's one Elastic IP, so WEX's card-management
-allowlist and Med-Stop's IP-bound key (D-MS3) match whichever container calls. The Railway reason for
-keeping EFS on `api` (per-service static IPs) does not exist on AWS.
-
-**`RUN_SCHEDULERS_IN_PROCESS` defaults to `false` since 2026-11-28 (PH-11).** Only the literal `true`
-turns it on (envScheduling.ts); a local one-process run sets it in `apps/api/.env`. The worker never
-reads it: `WORKER_ROLE` + `SCHEDULER_LANES` decide there.
-
-## The default was `true`, and production is NOT a single service (history, until 2026-11-28)
+## The default is `true`, and production is NOT a single service
 
 `RUN_SCHEDULERS_IN_PROCESS` defaults to `true`, so a process that is never told otherwise runs the
 schedulers. That was written when this repo deployed one web-facing service. It has deployed **two

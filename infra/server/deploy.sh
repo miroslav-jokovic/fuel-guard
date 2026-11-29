@@ -66,16 +66,11 @@ case "$run_schedulers" in true) worker_replicas=1 ;; false) worker_replicas=0 ;;
 # What silvicom-boot.service brings back after a reboot: this release, nothing newer or older.
 # CADDYFILE_HASH labels the caddy container (compose.yml): the Caddyfile is a bind-mounted file, which
 # Caddy reads once at start, so a release that changes it must recreate the container to be heard.
-# worker-egress (D-PH6) runs where <env>.env names lanes for it, and nowhere else.
-egress_lanes=$(sed -n 's/^EGRESS_LANES=//p' "$STACK/$ENV_NAME.env")
-if [ -n "$egress_lanes" ]; then egress_replicas=1; else egress_replicas=0; fi
-
 cat > "$STACK/release.env" <<EOF
 ENV_NAME=$ENV_NAME
 APP_IMAGE=$APP_IMAGE
 CONSOLE_IMAGE=$CONSOLE_IMAGE
 WORKER_REPLICAS=$worker_replicas
-EGRESS_WORKER_REPLICAS=$egress_replicas
 CADDYFILE_HASH=$(sha256sum "$STACK/Caddyfile" | cut -c1-16)
 EOF
 install -m 0644 "$STACK/silvicom-boot.service" /etc/systemd/system/silvicom-boot.service
