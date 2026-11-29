@@ -27,9 +27,9 @@ const session = useSessionStore();
  */
 
 const columns: DataTableColumn[] = [
-  { key: "label", label: "Document" },
-  { key: "group", label: "Stage" },
-  { key: "when", label: "When it is signed" },
+  { key: "label", label: "Document", card: "title" },
+  { key: "group", label: "Stage", card: "figure" },
+  { key: "when", label: "When it is signed", card: "sentence" },
 ];
 
 const rows = computed(() =>

@@ -40,12 +40,12 @@ async function onPricing(v: string | number) {
 }
 
 const columns: DataTableColumn[] = [
-  { key: "equipment", label: "Equipment" },
-  { key: "temperature", label: "Outside temperature" },
-  { key: "trucks", label: "Trucks", numeric: true },
-  { key: "runningHours", label: "Hours parked, engine on", numeric: true },
-  { key: "measured", label: "Gallons per hour, measured", numeric: true },
-  { key: "learned", label: "Rate used" },
+  { key: "equipment", label: "Equipment", card: "title" },
+  { key: "temperature", label: "Outside temperature", card: "sentence" },
+  { key: "trucks", label: "Trucks", numeric: true, card: "figure" },
+  { key: "runningHours", label: "Hours parked, engine on", numeric: true, card: "figure" },
+  { key: "measured", label: "Gallons per hour, measured", numeric: true, card: "figure" },
+  { key: "learned", label: "Rate used", card: "status" },
 ];
 </script>
 

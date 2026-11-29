@@ -57,12 +57,13 @@ const rows = computed<Row[]>(() =>
   })),
 );
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "period", label: "Week" },
-  { key: "loadsText", label: "Loads", numeric: true },
-  { key: "revenueText", label: "Earned", numeric: true },
-  { key: "milesText", label: "Miles billed", numeric: true },
-  { key: "rateText", label: "Earned / billed mile", numeric: true },
+  { key: "period", label: "Week", card: "title" },
+  { key: "loadsText", label: "Loads", numeric: true, card: "figure" },
+  { key: "revenueText", label: "Earned", numeric: true, card: "meta" },
+  { key: "milesText", label: "Miles billed", numeric: true, card: "figure" },
+  { key: "rateText", label: "Earned / billed mile", numeric: true, card: "figure" },
 ];
 
 const unposted = computed(() => data.value?.unpostedBills ?? 0);

@@ -31,8 +31,9 @@ import { useTruckPapersRows } from "./useTruckPapersRows";
 // names come from. Every figure is still its own door (D-FM9), to the same filtered list as before.
 const { grid } = useTruckPapersRows();
 const COLUMNS: DataTableColumn[] = [
-  { key: "label", label: "State", cellClass: "text-ink-secondary" },
-  ...PAPERS.map((paper) => ({ key: paper.key, label: paper.label, numeric: true })),
+  { key: "label", label: "State", cellClass: "text-ink-secondary", card: "title" },
+  // Two papers, so two figures — each count side by side on a phone card, as in the desk grid.
+  ...PAPERS.map((paper) => ({ key: paper.key, label: paper.label, numeric: true, card: "figure" as const })),
 ];
 const fmt = (n: number | null) => (n == null ? "—" : n.toLocaleString("en-US"));
 </script>

@@ -25,10 +25,10 @@ const query = computed(() => ({ name: term.value }));
 const search = useEfsLocationSearch(query);
 
 const columns: DataTableColumn[] = [
-  { key: "name", label: "Location" },
-  { key: "city", label: "City" },
-  { key: "state", label: "State" },
-  { key: "locId", label: "EFS id" },
+  { key: "name", label: "Location", card: "title" },
+  { key: "city", label: "City", card: "sentence" },
+  { key: "state", label: "State", card: "figure" },
+  { key: "locId", label: "EFS id", card: "figure" },
 ];
 
 const rows = computed(() => search.data.value?.locations ?? []);

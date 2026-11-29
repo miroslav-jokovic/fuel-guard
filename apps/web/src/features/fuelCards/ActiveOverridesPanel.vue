@@ -58,11 +58,11 @@ const query = useEfsCards({ search: ref(""), status: ref("") });
 const router = useRouter();
 
 const COLUMNS: DataTableColumn[] = [
-  { key: "maskedRef", label: "Card" },
-  { key: "identity", label: "Unit and driver" },
-  { key: "uses", label: "Override" },
-  { key: "scopeLabel", label: "Where" },
-  { key: "freshness", label: "Read" },
+  { key: "maskedRef", label: "Card", card: "title" },
+  { key: "identity", label: "Unit and driver", card: "sentence" },
+  { key: "uses", label: "Override", card: "status" },
+  { key: "scopeLabel", label: "Where", card: "detail" },
+  { key: "freshness", label: "Read", card: "meta" },
 ];
 
 const rows = computed(() =>

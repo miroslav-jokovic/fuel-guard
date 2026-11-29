@@ -44,12 +44,12 @@ function suggestedLogin(code: string): string | null {
 }
 
 const fleetColumns: DataTableColumn[] = [
-  { key: "code", label: "McLeod fleet", width: "md", cellClass: "font-medium text-ink" },
-  { key: "login", label: "Run by (McLeod login)", width: "xl" },
+  { key: "code", label: "McLeod fleet", width: "md", cellClass: "font-medium text-ink", card: "title" },
+  { key: "login", label: "Run by (McLeod login)", width: "xl", card: "sentence" },
 ];
 const loginColumns: DataTableColumn[] = [
-  { key: "id", label: "McLeod login", width: "md", cellClass: "font-medium text-ink" },
-  { key: "user", label: "Person in Silvicom 360", width: "xl" },
+  { key: "id", label: "McLeod login", width: "md", cellClass: "font-medium text-ink", card: "title" },
+  { key: "user", label: "Person in Silvicom 360", width: "xl", card: "sentence" },
 ];
 
 async function onFleet(code: string, dispatcherId: string | null) {

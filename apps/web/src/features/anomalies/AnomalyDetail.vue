@@ -39,14 +39,15 @@ const {
 } = useAnomalyDetail(props, emit);
 
 // D-US4: the same-card fills are a DataTable; a blank price, odometer or place shows its em dash.
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const siblingColumns: DataTableColumn[] = [
-  { key: "vehicle", label: "Vehicle" },
-  { key: "when", label: "When" },
-  { key: "gallons", label: "Gallons", numeric: true, cellClass: "font-medium text-ink" },
-  { key: "price", label: "$/gal", numeric: true },
-  { key: "odo", label: "Odometer", numeric: true },
-  { key: "driver", label: "Driver" },
-  { key: "place", label: "Location", cellClass: "text-ink-muted" },
+  { key: "vehicle", label: "Vehicle", card: "title" },
+  { key: "when", label: "When", card: "meta" },
+  { key: "gallons", label: "Gallons", numeric: true, cellClass: "font-medium text-ink", card: "figure" },
+  { key: "price", label: "$/gal", numeric: true, card: "figure" },
+  { key: "odo", label: "Odometer", numeric: true, card: "figure" },
+  { key: "driver", label: "Driver", card: "sentence" },
+  { key: "place", label: "Location", cellClass: "text-ink-muted", card: "detail" },
 ];
 const siblingRows = computed(() =>
   (siblingFills.value ?? []).map((f) => ({

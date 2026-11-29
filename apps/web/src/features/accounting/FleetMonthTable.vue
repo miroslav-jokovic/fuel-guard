@@ -50,17 +50,20 @@ const rows = computed<Row[]>(() => {
     }));
 });
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
+// Kept is the top-line amount and earned, spent and kept per mile are the three a reader compares
+// month to month; the other rates and the fleet's size sit behind details.
 const columns: DataTableColumn[] = [
-  { key: "label", label: "Month" },
-  { key: "revenue", label: "Earned", numeric: true },
-  { key: "expenses", label: "Spent", numeric: true },
-  { key: "net", label: "Kept", numeric: true },
-  { key: "miles", label: "Miles driven", numeric: true },
-  { key: "trucks", label: "Trucks", numeric: true },
-  { key: "revenuePerMile", label: "Earned / mi", numeric: true },
-  { key: "costPerMile", label: "Spent / mi", numeric: true },
-  { key: "netPerMile", label: "Kept / mi", numeric: true },
-  { key: "emptyPct", label: "Empty", numeric: true },
+  { key: "label", label: "Month", card: "title" },
+  { key: "revenue", label: "Earned", numeric: true, card: "figure" },
+  { key: "expenses", label: "Spent", numeric: true, card: "figure" },
+  { key: "net", label: "Kept", numeric: true, card: "meta" },
+  { key: "miles", label: "Miles driven", numeric: true, card: "detail" },
+  { key: "trucks", label: "Trucks", numeric: true, card: "detail" },
+  { key: "revenuePerMile", label: "Earned / mi", numeric: true, card: "detail" },
+  { key: "costPerMile", label: "Spent / mi", numeric: true, card: "detail" },
+  { key: "netPerMile", label: "Kept / mi", numeric: true, card: "figure" },
+  { key: "emptyPct", label: "Empty", numeric: true, card: "detail" },
 ];
 
 const rowClass = (row: Row) => (row.isCurrent ? "bg-brand-50/60 font-semibold" : "");

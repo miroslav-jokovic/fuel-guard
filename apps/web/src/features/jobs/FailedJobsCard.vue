@@ -66,11 +66,11 @@ const rows = computed(() =>
 );
 
 const columns: DataTableColumn[] = [
-  { key: "what", label: "What failed", width: "xl" },
-  { key: "when", label: "When", cellClass: "whitespace-nowrap" },
-  { key: "attempts", label: "Tries", numeric: true, cellClass: "whitespace-nowrap" },
+  { key: "what", label: "What failed", width: "xl", card: "title" },
+  { key: "when", label: "When", cellClass: "whitespace-nowrap", card: "meta" },
+  { key: "attempts", label: "Tries", numeric: true, cellClass: "whitespace-nowrap", card: "figure" },
   // The why is sentences: it wraps, so the table never scrolls sideways to hide what to do (browser pass, 1280 px).
-  { key: "error", label: "Why", width: "2xl" },
+  { key: "error", label: "Why", width: "2xl", card: "sentence" },
 ];
 </script>
 

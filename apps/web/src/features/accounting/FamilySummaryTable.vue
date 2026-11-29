@@ -55,12 +55,13 @@ const widestShare = computed(() =>
 );
 const shareWidth = (pct: number | null) => `${Math.max(0, Math.min(100, ((pct ?? 0) / widestShare.value) * 100))}%`;
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns = computed<DataTableColumn[]>(() => [
-  { key: "label", label: "Where it goes" },
-  { key: "amountText", label: "This period", numeric: true },
-  { key: "pctText", label: "% of revenue", numeric: true },
-  { key: "perMileText", label: "Per mile", numeric: true },
-  ...(props.showToDate ? [{ key: "toDateText", label: "Year to date", numeric: true }] : []),
+  { key: "label", label: "Where it goes", card: "title" },
+  { key: "amountText", label: "This period", numeric: true, card: "meta" },
+  { key: "pctText", label: "% of revenue", numeric: true, card: "figure" },
+  { key: "perMileText", label: "Per mile", numeric: true, card: "figure" },
+  ...(props.showToDate ? [{ key: "toDateText", label: "Year to date", numeric: true, card: "figure" as const }] : []),
 ]);
 const revenueColumns = computed<DataTableColumn[]>(() =>
   columns.value.map((c) => (c.key === "label" ? { ...c, label: "Where it comes from" } : c)),

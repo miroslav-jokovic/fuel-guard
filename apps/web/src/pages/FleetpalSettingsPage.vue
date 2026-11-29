@@ -95,9 +95,9 @@ async function onInstant(on: boolean) {
 
 // D-US4: the per-collection table is a DataTable inside the section's card.
 const resourceColumns: DataTableColumn[] = [
-  { key: "resource", label: "Collection", cellClass: "font-medium text-ink" },
-  { key: "rowsSeen", label: "Rows read", numeric: true },
-  { key: "lastRunAt", label: "Last run", cellClass: "text-ink-muted" },
+  { key: "resource", label: "Collection", cellClass: "font-medium text-ink", card: "title" },
+  { key: "rowsSeen", label: "Rows read", numeric: true, card: "figure" },
+  { key: "lastRunAt", label: "Last run", cellClass: "text-ink-muted", card: "meta" },
 ];
 
 function when(at: string | null): string {

@@ -42,10 +42,12 @@ const routes = computed(() => toRoutes(rows.value, props.alert.routes, channels.
 const problem = computed(() => alertRoutesProblem(alertKey.value, routes.value, new Set(props.members.map((m) => m.userId)), new Set(props.alert.roles.map((r) => r.key))));
 
 const columns = computed<DataTableColumn[]>(() => [
-  { key: "recipient", label: "Who", width: "xl" },
-  { key: "bell", label: "Dashboard", align: "center", width: "sm" },
-  { key: "email", label: "Email", align: "center", width: "sm" },
-  ...(props.textsAvailable ? [{ key: "sms", label: "Text", align: "center" as const, width: "sm" as const }] : []),
+  // The three channel switches are the card's figures: the reader compares them across rows, and three
+  // is exactly what a phone card holds (D-SM1).
+  { key: "recipient", label: "Who", width: "xl", card: "title" },
+  { key: "bell", label: "Dashboard", align: "center", width: "sm", card: "figure" },
+  { key: "email", label: "Email", align: "center", width: "sm", card: "figure" },
+  ...(props.textsAvailable ? [{ key: "sms", label: "Text", align: "center" as const, width: "sm" as const, card: "figure" as const }] : []),
 ]);
 
 function set(row: RecipientRow, channel: EditedChannel, on: boolean): void {

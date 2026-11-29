@@ -246,9 +246,9 @@ const statusUnchanged = computed(() =>
   props.operation?.id === "status" && rows.value.some((r) => r.current && r.value === draft.value.targetStatus));
 
 const diffColumns: DataTableColumn[] = [
-  { key: "label", label: "Setting", cellClass: "font-medium text-ink" },
-  { key: "before", label: "Now", cellClass: "text-ink-secondary" },
-  { key: "after", label: "After", cellClass: "text-ink" },
+  { key: "label", label: "Setting", cellClass: "font-medium text-ink", card: "title" },
+  { key: "before", label: "Now", cellClass: "text-ink-secondary", card: "figure" },
+  { key: "after", label: "After", cellClass: "text-ink", card: "figure" },
 ];
 
 const blockedBy = computed(() =>

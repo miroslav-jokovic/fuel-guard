@@ -130,22 +130,24 @@ const totalNewRows = computed(() =>
 
 // ── preview tables (first 10 lines, faithful to the uploaded file) ────────────
 const txnColumns: DataTableColumn[] = [
-  { key: "tran_date", label: "Tran Date", cellClass: "text-ink-secondary" },
-  { key: "card_num", label: "Card #", cellClass: "text-ink-secondary" },
-  { key: "unit", label: "Unit", cellClass: "font-medium text-ink" },
-  { key: "driver_name", label: "Driver", cellClass: "text-ink-secondary" },
-  { key: "odometer", label: "Odometer", numeric: true, cellClass: "text-ink-secondary" },
-  { key: "location_name", label: "Location", cellClass: "text-ink-secondary" },
-  { key: "item", label: "Item", cellClass: "text-ink-secondary" },
-  { key: "qty", label: "Qty", numeric: true, cellClass: "text-ink-secondary" },
-  { key: "amt", label: "Amt", numeric: true, cellClass: "text-ink-secondary" },
+  { key: "tran_date", label: "Tran Date", cellClass: "text-ink-secondary", card: "meta" },
+  { key: "card_num", label: "Card #", cellClass: "text-ink-secondary", card: "detail" },
+  { key: "unit", label: "Unit", cellClass: "font-medium text-ink", card: "title" },
+  { key: "driver_name", label: "Driver", cellClass: "text-ink-secondary", card: "sentence" },
+  { key: "odometer", label: "Odometer", numeric: true, cellClass: "text-ink-secondary", card: "detail" },
+  { key: "location_name", label: "Location", cellClass: "text-ink-secondary", card: "figure" },
+  { key: "item", label: "Item", cellClass: "text-ink-secondary", card: "detail" },
+  { key: "qty", label: "Qty", numeric: true, cellClass: "text-ink-secondary", card: "figure" },
+  { key: "amt", label: "Amt", numeric: true, cellClass: "text-ink-secondary", card: "figure" },
 ];
+// The rejects preview has no status column of its own: the error code is the row's state, and its
+// description is the line a reader needs under the unit, so the driver goes behind "show details".
 const rejColumns: DataTableColumn[] = [
-  { key: "card_ref", label: "Card #", cellClass: "text-ink-secondary" },
-  { key: "unit", label: "Unit", cellClass: "font-medium text-ink" },
-  { key: "driver_name", label: "Driver", cellClass: "text-ink-secondary" },
-  { key: "error_code", label: "Error", cellClass: "text-ink-secondary" },
-  { key: "error_description", label: "Description", cellClass: "text-ink-secondary" },
+  { key: "card_ref", label: "Card #", cellClass: "text-ink-secondary", card: "detail" },
+  { key: "unit", label: "Unit", cellClass: "font-medium text-ink", card: "title" },
+  { key: "driver_name", label: "Driver", cellClass: "text-ink-secondary", card: "detail" },
+  { key: "error_code", label: "Error", cellClass: "text-ink-secondary", card: "status" },
+  { key: "error_description", label: "Description", cellClass: "text-ink-secondary", card: "sentence" },
 ];
 const previewRows = (p: ImportPreview) =>
   (p.kind === "transaction" ? (p.previewLines ?? []) : (p.newDeclined ?? []))

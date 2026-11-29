@@ -75,13 +75,13 @@ const exceptionRows = computed(() =>
   })),
 );
 const exceptionCols: DataTableColumn[] = [
-  { key: "date", label: "Date", width: "sm" },
-  { key: "site", label: "Site", width: "xl" },
-  { key: "unit", label: "Unit", width: "xs" },
-  { key: "gallons", label: "Gallons", numeric: true, width: "sm" },
-  { key: "quoted", label: "Quoted / gal", numeric: true, width: "sm" },
-  { key: "billed", label: "Billed / gal", numeric: true, width: "sm" },
-  { key: "variance", label: "Over contract", numeric: true, width: "md" },
+  { key: "date", label: "Date", width: "sm", card: "meta" },
+  { key: "site", label: "Site", width: "xl", card: "title" },
+  { key: "unit", label: "Unit", width: "xs", card: "sentence" },
+  { key: "gallons", label: "Gallons", numeric: true, width: "sm", card: "detail" },
+  { key: "quoted", label: "Quoted / gal", numeric: true, width: "sm", card: "figure" },
+  { key: "billed", label: "Billed / gal", numeric: true, width: "sm", card: "figure" },
+  { key: "variance", label: "Over contract", numeric: true, width: "md", card: "figure" },
 ];
 
 const worstSites = computed(() => capture.value.bySite.filter((r) => r.variance > 0));
@@ -92,11 +92,11 @@ const siteRows = computed(() =>
   })),
 );
 const siteCols: DataTableColumn[] = [
-  { key: "site", label: "Site", width: "xl" },
-  { key: "lines", label: "Fills", numeric: true, width: "xs" },
-  { key: "gallons", label: "Gallons", numeric: true, width: "sm" },
-  { key: "perGal", label: "Over / gal", numeric: true, width: "sm" },
-  { key: "variance", label: "Over contract", numeric: true, width: "md" },
+  { key: "site", label: "Site", width: "xl", card: "title" },
+  { key: "lines", label: "Fills", numeric: true, width: "xs", card: "figure" },
+  { key: "gallons", label: "Gallons", numeric: true, width: "sm", card: "detail" },
+  { key: "perGal", label: "Over / gal", numeric: true, width: "sm", card: "figure" },
+  { key: "variance", label: "Over contract", numeric: true, width: "md", card: "figure" },
 ];
 
 function exportLines() {

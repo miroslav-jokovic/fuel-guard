@@ -196,64 +196,15 @@ function renderSet(pages) {
  * columns. Measured 2026-11-28: 99 files carried unmarked columns; the list pages and every partly
  * marked table were marked that day.
  *
- * The rest stand below and may only SHRINK: a file here that is fully marked must leave the list (a
- * stale entry fails), and a file not here with an unmarked column fails. Mark a table when you next
- * touch it, with real rows on a phone, and take it off.
+ * The rest stood below and could only SHRINK: a file here that is fully marked must leave the list
+ * (a stale entry fails), and a file not here with an unmarked column fails.
+ *
+ * 2026-11-29: the last 52 were marked (owner: "proceed with next steps as proposed"), so the list is
+ * EMPTY and stays empty: every web table carries its marks the day it is written. The Set and
+ * cardlessOutsideList stay because the self-tests exercise them; a new entry here would be a
+ * workaround and needs the owner's ruling in SMALL-SCREENS-PLAN §5, not a line in this file.
  */
-export const CARDLESS_GRANDFATHERED = new Set([
-  "apps/web/src/components/files/CertificationHistory.vue",
-  "apps/web/src/dev/DesignSystemLabPage.vue",
-  "apps/web/src/features/accounting/ActivityTable.vue",
-  "apps/web/src/features/accounting/CpmOwnerOperatorTable.vue",
-  "apps/web/src/features/accounting/FamilySummaryTable.vue",
-  "apps/web/src/features/accounting/FleetMonthTable.vue",
-  "apps/web/src/features/accounting/IncomeStatementTable.vue",
-  "apps/web/src/features/accounting/cpmTruckColumns.ts",
-  "apps/web/src/features/ads/AdsCampaignConcepts.vue",
-  "apps/web/src/features/ads/AdsSpendCard.vue",
-  "apps/web/src/features/anomalies/AnomalyDetail.vue",
-  "apps/web/src/features/chat/compliance/AccessLogTab.vue",
-  "apps/web/src/features/chat/compliance/ConversationsTab.vue",
-  "apps/web/src/features/chat/compliance/ExportsTab.vue",
-  "apps/web/src/features/chat/compliance/HoldsTab.vue",
-  "apps/web/src/features/compliance/ExportHistory.vue",
-  "apps/web/src/features/devices/ScannersSection.vue",
-  "apps/web/src/features/dispatch/LoadExceptionsTable.vue",
-  "apps/web/src/features/drugAlcohol/RosterTab.vue",
-  "apps/web/src/features/fuelCards/ActiveOverridesPanel.vue",
-  "apps/web/src/features/fuelCards/CardEffectiveConfig.vue",
-  "apps/web/src/features/fuelCards/CardOperationDrawer.vue",
-  "apps/web/src/features/fuelCards/EfsLocationPicker.vue",
-  "apps/web/src/features/idle/IdleBurnRatesPanel.vue",
-  "apps/web/src/features/ifta/DriverFuelUploadDialog.vue",
-  "apps/web/src/features/import/EfsImportDrawer.vue",
-  "apps/web/src/features/jobs/FailedJobsCard.vue",
-  "apps/web/src/features/permissions/WhoHasAccessTab.vue",
-  "apps/web/src/features/reconcile/BuyDisciplineTab.vue",
-  "apps/web/src/features/reconcile/BuyingHabitsTable.vue",
-  "apps/web/src/features/reconcile/DiscountCaptureTab.vue",
-  "apps/web/src/features/reconcile/ExceptionsTab.vue",
-  "apps/web/src/features/reconcile/WeeklyBillCard.vue",
-  "apps/web/src/features/recruitment/ApplicationInviteCard.vue",
-  "apps/web/src/features/recruitment/EmployerInquirySection.vue",
-  "apps/web/src/features/recruitment/PspRecordsSection.vue",
-  "apps/web/src/features/roster/TruckPapersWidget.vue",
-  "apps/web/src/features/roster/VehicleSetupImport.vue",
-  "apps/web/src/features/settings/AlertRoutesEditor.vue",
-  "apps/web/src/features/settings/FeedFreshnessCard.vue",
-  "apps/web/src/features/tolls/TollTagImportDrawer.vue",
-  "apps/web/src/features/training/TrainingVideos.vue",
-  "apps/web/src/pages/AdsAutomationPage.vue",
-  "apps/web/src/pages/AdsOverviewPage.vue",
-  "apps/web/src/pages/ChatTeamsPage.vue",
-  "apps/web/src/pages/DataSyncPage.vue",
-  "apps/web/src/pages/DevicesSettingsPage.vue",
-  "apps/web/src/pages/DriverPaperIntakePage.vue",
-  "apps/web/src/pages/FleetpalSettingsPage.vue",
-  "apps/web/src/pages/McleodFleetsSettingsPage.vue",
-  "apps/web/src/pages/RecruitmentTemplatesPage.vue",
-  "apps/web/src/pages/VehicleDetailPage.vue",
-]);
+export const CARDLESS_GRANDFATHERED = new Set([]);
 
 /** Every `.vue`/`.ts` under apps/web/src that is not a test, for the office-wide rule 3. */
 function webFiles(dir = WEB_SRC) {

@@ -556,3 +556,16 @@ Table layout at desk widths. New data on any card.
   - **Seen** at 390 px with fixture rows: the dispatch board, Users. Not seen with real rows — the
     owner's phone on staging is the check.
 
+- **2026-11-29, the last 52 marked** (owner: "proceed with next steps as proposed"; branch
+  `claude/card-marks-rest`). Every file on `CARDLESS_GRANDFATHERED` now marks every column, so the
+  list is empty and `check-phone-rules.mjs` holds rule 3 on every web table with no exceptions.
+  - **Marked:** the drawers, report sub-tables and settings panels — Fleet report and income
+    statement tables, reconcile tabs (buy discipline, buying habits, discount capture, exceptions,
+    weekly bill), the EFS and toll-tag import drawers, card overrides and operations, chat
+    compliance tabs, recruiting's invite, inquiry and PSP sections, vehicle setup import, alert
+    routes, devices, data sync, ads, training videos, paper intake, and Vehicle detail's fills.
+  - **Choices worth a look on a phone:** a row with no name but its date takes the date as its
+    title (Vehicle detail's fills, the weekly bill's days, PSP records); an unlabelled control holds
+    the status place where it is the row's only way in (Chat compliance's Open, Paper intake's
+    "Check and file"); Alert routes' three switches are its figures.
+  - **Seen:** gates and the tests beside each file. Not seen with real rows.

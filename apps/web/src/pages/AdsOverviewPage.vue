@@ -67,11 +67,11 @@ const toNewer = () => qs.set({ before: undefined, after: view.value?.ledger.newe
 const toOlder = () => qs.set({ after: undefined, before: view.value?.ledger.older ?? undefined });
 
 const columns: DataTableColumn[] = [
-  { key: "started_at", label: "When", width: "lg", cellClass: "text-ink-muted" },
-  { key: "what", label: "What" },
-  { key: "campaign_name", label: "Campaign" },
-  { key: "actor_name", label: "By" },
-  { key: "status", label: "Outcome" },
+  { key: "started_at", label: "When", width: "lg", cellClass: "text-ink-muted", card: "meta" },
+  { key: "what", label: "What", card: "title" },
+  { key: "campaign_name", label: "Campaign", card: "sentence" },
+  { key: "actor_name", label: "By", card: "detail" },
+  { key: "status", label: "Outcome", card: "status" },
 ];
 const rows = computed(() => entries.value.map((e) => ({ ...e, what: ledgerWhat(e) })));
 </script>

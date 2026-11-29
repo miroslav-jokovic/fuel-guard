@@ -74,10 +74,11 @@ const columns: DataTableColumn[] = [
     label: "Exported",
     width: "xl",
     cellClass: "font-medium text-ink",
+    card: "title",
   },
   // When and by whom, stacked in one column: the reader asks "who sent this out, and when" as one question.
-  { key: "when", label: "Requested", width: "lg", cellClass: "text-ink-secondary" },
-  { key: "status", label: "Status", width: "sm" },
+  { key: "when", label: "Requested", width: "lg", cellClass: "text-ink-secondary", card: "meta" },
+  { key: "status", label: "Status", width: "sm", card: "status" },
 ];
 
 async function open(row: Row): Promise<void> {

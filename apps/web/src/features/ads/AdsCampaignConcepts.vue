@@ -16,14 +16,15 @@ const REACHED_PLATFORM: ReadonlySet<CampaignState> = new Set<CampaignState>(["pa
 const show = computed(() => REACHED_PLATFORM.has(props.state));
 const concepts = useCampaignConcepts(toRef(props, "campaignId"), show);
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
 const columns: DataTableColumn[] = [
-  { key: "preset", label: "Concept" },
-  { key: "ads", label: "Ads", numeric: true },
-  { key: "spend", label: "Spent", numeric: true },
-  { key: "leads", label: "Leads", numeric: true },
-  { key: "cpl", label: "Per lead", numeric: true },
-  { key: "en", label: "English, per lead", numeric: true },
-  { key: "es", label: "Spanish, per lead", numeric: true },
+  { key: "preset", label: "Concept", card: "title" },
+  { key: "ads", label: "Ads", numeric: true, card: "figure" },
+  { key: "spend", label: "Spent", numeric: true, card: "meta" },
+  { key: "leads", label: "Leads", numeric: true, card: "figure" },
+  { key: "cpl", label: "Per lead", numeric: true, card: "figure" },
+  { key: "en", label: "English, per lead", numeric: true, card: "detail" },
+  { key: "es", label: "Spanish, per lead", numeric: true, card: "detail" },
 ];
 const cpl = (c: number | null) => (c === null ? "—" : usd(c));
 const rows = computed(() => (concepts.data.value?.concepts ?? []).map((c: ConceptPerformance) => ({

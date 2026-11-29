@@ -27,18 +27,21 @@ const fmtUsd = (n: number) => n.toLocaleString(undefined, { style: "currency", c
 const unitLabel = (units: string[]) =>
   units.length === 0 ? "—" : units.length <= 3 ? units.join(", ") : `${units.length} trucks`;
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
+// "We keep" is the top-line amount because it is the answer this tab exists for; the three figures
+// are the arithmetic behind it (hauled, their share, paid to them), and the rest sits behind details.
 const columns: DataTableColumn[] = [
   // McLeod's own payee code. It is what the settlement and the cheque say, so it is the name to
   // quote back at the office — a friendlier one would not match anything they can look up.
-  { key: "payeeId", label: "Contractor", cellClass: "font-mono text-xs" },
-  { key: "units", label: "Trucks", cellClass: "text-ink-tertiary" },
-  { key: "settlements", label: "Payments", numeric: true, cellClass: "text-ink-tertiary" },
-  { key: "revenue", label: "Hauled", numeric: true },
-  { key: "dealPct", label: "Their share", numeric: true },
-  { key: "pay", label: "Paid to them", numeric: true },
-  { key: "grossMargin", label: "Kept on loads", numeric: true },
-  { key: "deductionIncome", label: "Rental + fees", numeric: true },
-  { key: "netMargin", label: "We keep", numeric: true },
+  { key: "payeeId", label: "Contractor", cellClass: "font-mono text-xs", card: "title" },
+  { key: "units", label: "Trucks", cellClass: "text-ink-tertiary", card: "sentence" },
+  { key: "settlements", label: "Payments", numeric: true, cellClass: "text-ink-tertiary", card: "detail" },
+  { key: "revenue", label: "Hauled", numeric: true, card: "figure" },
+  { key: "dealPct", label: "Their share", numeric: true, card: "figure" },
+  { key: "pay", label: "Paid to them", numeric: true, card: "figure" },
+  { key: "grossMargin", label: "Kept on loads", numeric: true, card: "detail" },
+  { key: "deductionIncome", label: "Rental + fees", numeric: true, card: "detail" },
+  { key: "netMargin", label: "We keep", numeric: true, card: "meta" },
 ];
 </script>
 

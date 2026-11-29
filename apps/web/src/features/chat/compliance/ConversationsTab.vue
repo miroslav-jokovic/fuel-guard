@@ -48,12 +48,15 @@ async function search(older = false) {
   });
 }
 
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
+// "Open" takes the status slot: a marked card draws no unlabelled control column of its own, and the
+// button is the only way into the thread.
 const columns: DataTableColumn[] = [
-  { key: "last_message_at", label: "Last message", width: "lg" },
-  { key: "kind", label: "Kind", width: "sm" },
-  { key: "subject", label: "Conversation", width: "3xl" },
-  { key: "message_count", label: "Messages", numeric: true, width: "sm" },
-  { key: "open", label: "", width: "sm", align: "center" },
+  { key: "last_message_at", label: "Last message", width: "lg", card: "meta" },
+  { key: "kind", label: "Kind", width: "sm", card: "sentence" },
+  { key: "subject", label: "Conversation", width: "3xl", card: "title" },
+  { key: "message_count", label: "Messages", numeric: true, width: "sm", card: "figure" },
+  { key: "open", label: "", width: "sm", align: "center", card: "status" },
 ];
 const title = (c: ChatComplianceConversation) =>
   c.subject?.trim() || c.members.map((m) => m.name ?? "Someone").join(", ") || "Conversation";

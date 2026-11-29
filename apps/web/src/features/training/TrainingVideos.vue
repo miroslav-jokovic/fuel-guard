@@ -26,12 +26,12 @@ const openFilm = computed<TrainingLessonSummary | null>(() => {
 const openCourse = computed<TrainingCourseSummary | null>(() => courses.value.find((c) => c.lessons.some((l) => l.id === filmId.value)) ?? null);
 
 const columns: DataTableColumn[] = [
-  { key: "title", label: "Video" },
-  { key: "length", label: "Length", numeric: true },
-  { key: "chapters", label: "Chapters", numeric: true },
-  { key: "questions", label: "Questions per stop", numeric: true },
-  { key: "version", label: "Version" },
-  { key: "state", label: "State" },
+  { key: "title", label: "Video", card: "title" },
+  { key: "length", label: "Length", numeric: true, card: "figure" },
+  { key: "chapters", label: "Chapters", numeric: true, card: "figure" },
+  { key: "questions", label: "Questions per stop", numeric: true, card: "figure" },
+  { key: "version", label: "Version", card: "detail" },
+  { key: "state", label: "State", card: "status" },
 ];
 const rowsOf = (c: TrainingCourseSummary) =>
   c.lessons

@@ -39,9 +39,9 @@ const props = defineProps<{
 }>();
 
 const columns: DataTableColumn[] = [
-  { key: "label", label: "Setting", width: "xl", cellClass: "font-medium text-ink" },
-  { key: "detail", label: "Applies", width: "xl", cellClass: "text-ink-secondary" },
-  { key: "origin", label: "Source", width: "lg" },
+  { key: "label", label: "Setting", width: "xl", cellClass: "font-medium text-ink", card: "title" },
+  { key: "detail", label: "Applies", width: "xl", cellClass: "text-ink-secondary", card: "sentence" },
+  { key: "origin", label: "Source", width: "lg", card: "status" },
 ];
 
 const sections = computed(() => [

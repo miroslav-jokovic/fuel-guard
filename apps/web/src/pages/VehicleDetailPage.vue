@@ -180,9 +180,11 @@ const recent = computed(() => [...(txns.value ?? [])].reverse().slice(0, 15));
 const fmt = (iso: string, state: string | null) => stationDate(iso, state);
 
 const fillColumns: DataTableColumn[] = [
-  { key: "fueled_at", label: "Date", cellClass: "text-ink-muted" },
-  { key: "gallons", label: "Gallons", numeric: true },
-  { key: "computed_mpg", label: "MPG", numeric: true, cellClass: "text-ink-secondary" },
+  // The fill's date names the row: on a truck's own page there is nothing else that tells one fill
+  // from the next (Q-SM6 marking pass).
+  { key: "fueled_at", label: "Date", cellClass: "text-ink-muted", card: "title" },
+  { key: "gallons", label: "Gallons", numeric: true, card: "figure" },
+  { key: "computed_mpg", label: "MPG", numeric: true, cellClass: "text-ink-secondary", card: "figure" },
 ];
 </script>
 

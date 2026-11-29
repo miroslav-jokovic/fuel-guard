@@ -85,12 +85,14 @@ const kindLabel = (i: PaperIntakeItemDto): string =>
   i.kind ? (DQ_KIND_LABELS[i.kind] ?? i.kind) : i.unread ? "Could not be read" : "Not identified";
 
 const columns: DataTableColumn[] = [
-  { key: "driver", label: "Driver", width: "xl" },
-  { key: "paper", label: "Paper", width: "xl" },
-  { key: "pages", label: "Pages", headerClass: "w-40", cellClass: "text-ink-secondary" },
-  { key: "dates", label: "Dates", headerClass: "w-48", cellClass: "text-ink-secondary" },
-  { key: "view", label: "Scan", headerClass: "w-24" },
-  { key: "review", label: "", headerClass: "w-36" },
+  { key: "driver", label: "Driver", width: "xl", card: "title" },
+  { key: "paper", label: "Paper", width: "xl", card: "sentence" },
+  { key: "pages", label: "Pages", headerClass: "w-40", cellClass: "text-ink-secondary", card: "figure" },
+  { key: "dates", label: "Dates", headerClass: "w-48", cellClass: "text-ink-secondary", card: "figure" },
+  { key: "view", label: "Scan", headerClass: "w-24", card: "figure" },
+  // The row's one control, on the top line where a marked card has room for it: it is the act this
+  // page exists for, and behind "show details" it would be a second tap (Q-SM6 marking pass).
+  { key: "review", label: "", headerClass: "w-36", card: "status" },
 ];
 
 const reviewing = ref<PaperIntakeItemDto | null>(null);

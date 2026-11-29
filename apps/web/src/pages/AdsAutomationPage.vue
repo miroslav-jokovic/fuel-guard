@@ -25,18 +25,20 @@ const { canOpenSettings } = useAdsTabs();
 const view = computed(() => health.data.value);
 
 const jobColumns: DataTableColumn[] = [
-  { key: "label", label: "Job" },
-  { key: "done", label: "Done", numeric: true },
-  { key: "failed", label: "Failed", numeric: true },
-  { key: "running", label: "Waiting", numeric: true },
-  { key: "last", label: "Last failure" },
+  { key: "label", label: "Job", card: "title" },
+  { key: "done", label: "Done", numeric: true, card: "figure" },
+  { key: "failed", label: "Failed", numeric: true, card: "figure" },
+  { key: "running", label: "Waiting", numeric: true, card: "figure" },
+  { key: "last", label: "Last failure", card: "detail" },
 ];
+// "Refused by budget" goes behind the details: the three a reader compares across agents are how
+// often each ran, how often its answer parsed, and what it cost (Q-SM6 marking pass).
 const agentColumns: DataTableColumn[] = [
-  { key: "agent", label: "Agent" },
-  { key: "calls", label: "Calls", numeric: true },
-  { key: "share", label: "In shape", numeric: true },
-  { key: "budget_refused", label: "Refused by budget", numeric: true },
-  { key: "units", label: "Used", numeric: true },
+  { key: "agent", label: "Agent", card: "title" },
+  { key: "calls", label: "Calls", numeric: true, card: "figure" },
+  { key: "share", label: "In shape", numeric: true, card: "figure" },
+  { key: "budget_refused", label: "Refused by budget", numeric: true, card: "detail" },
+  { key: "units", label: "Used", numeric: true, card: "figure" },
 ];
 const agents = computed(() => (view.value?.agents ?? []).map((a) => ({ ...a, label: AGENT_LABEL[a.agent] })));
 </script>

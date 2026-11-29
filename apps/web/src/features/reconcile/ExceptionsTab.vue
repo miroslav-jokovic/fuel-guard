@@ -139,15 +139,15 @@ const taxLine = computed(() => {
 const sort = ref<SortState>({ key: "date", dir: "desc" });
 const sortedRows = computed(() => sortRows(rows.value, sort.value, (r, k) => r.sortBy[k]));
 const cols: DataTableColumn[] = [
-  { key: "date", label: "Date", width: "sm", sortable: true, cellClass: "text-ink-secondary" },
-  { key: "site", label: "Site", width: "xl", sortable: true, cellClass: "text-ink-secondary" },
-  { key: "brand", label: "Network", width: "sm", sortable: true, cellClass: "text-ink-secondary" },
-  { key: "unit", label: "Unit", width: "xs", sortable: true, cellClass: "text-ink-secondary" },
-  { key: "gallons", label: "Gallons", numeric: true, width: "sm", sortable: true },
-  { key: "perGal", label: "Paid / gal", numeric: true, width: "sm", sortable: true },
-  { key: "premium", label: "vs fleet", numeric: true, width: "sm", sortable: true },
-  { key: "discount", label: "Discount / gal", numeric: true, width: "sm", sortable: true },
-  { key: "excess", label: "Excess", numeric: true, width: "sm", sortable: true },
+  { key: "date", label: "Date", width: "sm", sortable: true, cellClass: "text-ink-secondary", card: "meta" },
+  { key: "site", label: "Site", width: "xl", sortable: true, cellClass: "text-ink-secondary", card: "title" },
+  { key: "brand", label: "Network", width: "sm", sortable: true, cellClass: "text-ink-secondary", card: "detail" },
+  { key: "unit", label: "Unit", width: "xs", sortable: true, cellClass: "text-ink-secondary", card: "sentence" },
+  { key: "gallons", label: "Gallons", numeric: true, width: "sm", sortable: true, card: "figure" },
+  { key: "perGal", label: "Paid / gal", numeric: true, width: "sm", sortable: true, card: "detail" },
+  { key: "premium", label: "vs fleet", numeric: true, width: "sm", sortable: true, card: "figure" },
+  { key: "discount", label: "Discount / gal", numeric: true, width: "sm", sortable: true, card: "detail" },
+  { key: "excess", label: "Excess", numeric: true, width: "sm", sortable: true, card: "figure" },
 ];
 
 /**
@@ -172,12 +172,12 @@ const siteRows = computed(() =>
   })),
 );
 const groupCols = (first: string): DataTableColumn[] => [
-  { key: "unit", label: first, width: "xl", cellClass: "text-ink-secondary" },
-  { key: "fills", label: "Fills", numeric: true, width: "xs" },
-  { key: "gallons", label: "Gallons", numeric: true, width: "sm" },
-  { key: "spend", label: "Paid", numeric: true, width: "sm" },
-  { key: "perGal", label: "Paid / gal", numeric: true, width: "sm" },
-  { key: "excess", label: "Excess", numeric: true, width: "sm" },
+  { key: "unit", label: first, width: "xl", cellClass: "text-ink-secondary", card: "title" },
+  { key: "fills", label: "Fills", numeric: true, width: "xs", card: "figure" },
+  { key: "gallons", label: "Gallons", numeric: true, width: "sm", card: "detail" },
+  { key: "spend", label: "Paid", numeric: true, width: "sm", card: "detail" },
+  { key: "perGal", label: "Paid / gal", numeric: true, width: "sm", card: "figure" },
+  { key: "excess", label: "Excess", numeric: true, width: "sm", card: "figure" },
 ];
 const unitCols = groupCols("Unit");
 const siteCols = groupCols("Site");

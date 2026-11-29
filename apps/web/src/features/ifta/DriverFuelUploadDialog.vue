@@ -125,13 +125,13 @@ const previewRows = computed(() =>
   })),
 );
 const previewCols: DataTableColumn[] = [
-  { key: "line", label: "Line", numeric: true, width: "xs" },
-  { key: "date", label: "Date", width: "sm" },
-  { key: "state", label: "State", width: "sm" },
-  { key: "gallons", label: "Gallons", numeric: true, width: "sm" },
-  { key: "station", label: "Station", width: "lg" },
-  { key: "truck", label: "Truck", width: "md" },
-  { key: "status", label: "", width: "sm" },
+  { key: "line", label: "Line", numeric: true, width: "xs", card: "detail" },
+  { key: "date", label: "Date", width: "sm", card: "meta" },
+  { key: "state", label: "State", width: "sm", card: "figure" },
+  { key: "gallons", label: "Gallons", numeric: true, width: "sm", card: "figure" },
+  { key: "station", label: "Station", width: "lg", card: "sentence" },
+  { key: "truck", label: "Truck", width: "md", card: "title" },
+  { key: "status", label: "", width: "sm", card: "status" },
 ];
 
 const undoing = ref<string | null>(null);
@@ -160,12 +160,12 @@ const uploadRows = computed(() =>
   })),
 );
 const uploadCols: DataTableColumn[] = [
-  { key: "file", label: "File", width: "lg" },
-  { key: "when", label: "Uploaded", width: "md" },
-  { key: "fills", label: "Fills", numeric: true, width: "xs" },
-  { key: "gallons", label: "Gallons", numeric: true, width: "sm" },
-  { key: "span", label: "Fill dates", width: "md" },
-  { key: "state", label: "", width: "md" },
+  { key: "file", label: "File", width: "lg", card: "title" },
+  { key: "when", label: "Uploaded", width: "md", card: "meta" },
+  { key: "fills", label: "Fills", numeric: true, width: "xs", card: "figure" },
+  { key: "gallons", label: "Gallons", numeric: true, width: "sm", card: "figure" },
+  { key: "span", label: "Fill dates", width: "md", card: "sentence" },
+  { key: "state", label: "", width: "md", card: "status" },
 ];
 </script>
 

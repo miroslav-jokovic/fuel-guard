@@ -33,21 +33,22 @@ const printedDiffers = computed(() => {
 });
 
 const columns: DataTableColumn[] = [
-  { key: "date", label: "Date", width: "sm", cellClass: "text-ink-secondary" },
-  { key: "store", label: "Store", width: "md", cellClass: "text-ink-secondary" },
-  { key: "unit", label: "Unit", width: "sm", cellClass: "text-ink-secondary" },
-  { key: "units", label: "Gallons", numeric: true, width: "sm" },
-  { key: "billed", label: "Billed $/gal", numeric: true, width: "sm" },
-  { key: "quote", label: "Pilot quote $/gal", numeric: true, width: "sm" },
-  { key: "over", label: "Over the quote", numeric: true, width: "md" },
+  { key: "date", label: "Date", width: "sm", cellClass: "text-ink-secondary", card: "meta" },
+  { key: "store", label: "Store", width: "md", cellClass: "text-ink-secondary", card: "title" },
+  { key: "unit", label: "Unit", width: "sm", cellClass: "text-ink-secondary", card: "sentence" },
+  { key: "units", label: "Gallons", numeric: true, width: "sm", card: "detail" },
+  { key: "billed", label: "Billed $/gal", numeric: true, width: "sm", card: "figure" },
+  { key: "quote", label: "Pilot quote $/gal", numeric: true, width: "sm", card: "figure" },
+  { key: "over", label: "Over the quote", numeric: true, width: "md", card: "figure" },
 ];
+// A day names its own row, so the date is the title here and the invoice total the one amount on its top line.
 const dayColumns: DataTableColumn[] = [
-  { key: "date", label: "Date", width: "sm", cellClass: "text-ink-secondary" },
-  { key: "units", label: "Gallons", numeric: true, width: "sm" },
-  { key: "amount", label: "Fuel amount", numeric: true, width: "md" },
-  { key: "avg", label: "Avg $/gal", numeric: true, width: "sm" },
-  { key: "invoice", label: "Invoice total", numeric: true, width: "md" },
-  { key: "savings", label: "Savings", numeric: true, width: "md" },
+  { key: "date", label: "Date", width: "sm", cellClass: "text-ink-secondary", card: "title" },
+  { key: "units", label: "Gallons", numeric: true, width: "sm", card: "figure" },
+  { key: "amount", label: "Fuel amount", numeric: true, width: "md", card: "detail" },
+  { key: "avg", label: "Avg $/gal", numeric: true, width: "sm", card: "figure" },
+  { key: "invoice", label: "Invoice total", numeric: true, width: "md", card: "meta" },
+  { key: "savings", label: "Savings", numeric: true, width: "md", card: "figure" },
 ];
 const gal = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const perGal = (n: number | null) => (n == null ? "—" : `$${n.toFixed(4)}`);

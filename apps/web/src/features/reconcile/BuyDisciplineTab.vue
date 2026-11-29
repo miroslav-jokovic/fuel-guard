@@ -150,11 +150,11 @@ const monthRows = computed(() =>
   })),
 );
 const monthCols: DataTableColumn[] = [
-  { key: "month", label: "Month", width: "sm", cellClass: "text-ink-secondary" },
-  { key: "gallons", label: "Gallons in avoided states", numeric: true, width: "sm" },
-  { key: "target", label: `Ceiling / ${AVOIDED_STATE_TARGET_PERIOD}`, numeric: true, width: "sm", cellClass: "text-ink-tertiary" },
-  { key: "against", label: "Against it", numeric: true, width: "sm" },
-  { key: "coverage", label: "Window covers", width: "md", cellClass: "text-ink-tertiary" },
+  { key: "month", label: "Month", width: "sm", cellClass: "text-ink-secondary", card: "title" },
+  { key: "gallons", label: "Gallons in avoided states", numeric: true, width: "sm", card: "figure" },
+  { key: "target", label: `Ceiling / ${AVOIDED_STATE_TARGET_PERIOD}`, numeric: true, width: "sm", cellClass: "text-ink-tertiary", card: "figure" },
+  { key: "against", label: "Against it", numeric: true, width: "sm", card: "figure" },
+  { key: "coverage", label: "Window covers", width: "md", cellClass: "text-ink-tertiary", card: "sentence" },
 ];
 
 /**
@@ -194,13 +194,13 @@ const stateRows = computed(() =>
   })),
 );
 const stateCols: DataTableColumn[] = [
-  { key: "state", label: "State", width: "lg", cellClass: "text-ink-secondary" },
-  { key: "gallons", label: "Gallons", numeric: true, width: "sm" },
-  { key: "pump", label: "Paid / gal", numeric: true, width: "sm" },
-  { key: "tax", label: "State tax / gal", numeric: true, width: "sm" },
-  { key: "preTax", label: "Fuel / gal", numeric: true, width: "sm" },
-  { key: "vsFleet", label: "vs fleet", numeric: true, width: "sm" },
-  { key: "listed", label: "Policy", width: "sm", cellClass: "text-ink-tertiary" },
+  { key: "state", label: "State", width: "lg", cellClass: "text-ink-secondary", card: "title" },
+  { key: "gallons", label: "Gallons", numeric: true, width: "sm", card: "figure" },
+  { key: "pump", label: "Paid / gal", numeric: true, width: "sm", card: "detail" },
+  { key: "tax", label: "State tax / gal", numeric: true, width: "sm", card: "detail" },
+  { key: "preTax", label: "Fuel / gal", numeric: true, width: "sm", card: "figure" },
+  { key: "vsFleet", label: "vs fleet", numeric: true, width: "sm", card: "figure" },
+  { key: "listed", label: "Policy", width: "sm", cellClass: "text-ink-tertiary", card: "status" },
 ];
 
 // ── every leg ──────────────────────────────────────────────────────────────────────────────────
@@ -233,15 +233,15 @@ const PER_PAGE = 25;
 watch(rows, () => { page.value = 1; });
 const pageRows = computed(() => sortedRows.value.slice((page.value - 1) * PER_PAGE, page.value * PER_PAGE));
 const cols: DataTableColumn[] = [
-  { key: "date", label: "Bought", width: "sm", sortable: true, cellClass: "text-ink-secondary" },
-  { key: "unit", label: "Unit", width: "xs", sortable: true, cellClass: "text-ink-secondary" },
-  { key: "leg", label: "Trip between fuel stops", width: "sm", sortable: true, cellClass: "text-ink-secondary" },
-  { key: "bought", label: "Gallons bought", numeric: true, width: "sm", sortable: true },
-  { key: "carried", label: "Fuel left in tank (gal)", numeric: true, width: "sm", sortable: true },
-  { key: "basis", label: "Measured by", width: "sm", sortable: true, cellClass: "text-ink-tertiary" },
-  { key: "fromPer", label: "Fuel / gal there", numeric: true, width: "sm", sortable: true },
-  { key: "toPer", label: "…and here", numeric: true, width: "sm", sortable: true },
-  { key: "excess", label: "Cost", numeric: true, width: "sm", sortable: true },
+  { key: "date", label: "Bought", width: "sm", sortable: true, cellClass: "text-ink-secondary", card: "meta" },
+  { key: "unit", label: "Unit", width: "xs", sortable: true, cellClass: "text-ink-secondary", card: "title" },
+  { key: "leg", label: "Trip between fuel stops", width: "sm", sortable: true, cellClass: "text-ink-secondary", card: "sentence" },
+  { key: "bought", label: "Gallons bought", numeric: true, width: "sm", sortable: true, card: "figure" },
+  { key: "carried", label: "Fuel left in tank (gal)", numeric: true, width: "sm", sortable: true, card: "figure" },
+  { key: "basis", label: "Measured by", width: "sm", sortable: true, cellClass: "text-ink-tertiary", card: "detail" },
+  { key: "fromPer", label: "Fuel / gal there", numeric: true, width: "sm", sortable: true, card: "detail" },
+  { key: "toPer", label: "…and here", numeric: true, width: "sm", sortable: true, card: "detail" },
+  { key: "excess", label: "Cost", numeric: true, width: "sm", sortable: true, card: "figure" },
 ];
 
 function exportRows() {

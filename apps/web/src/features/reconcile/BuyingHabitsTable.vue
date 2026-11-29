@@ -31,13 +31,15 @@ const page = ref(1);
 watch(() => props.table, () => { page.value = 1; });
 
 const columns: DataTableColumn[] = [
-  { key: "month", label: "Month", width: "xs", cellClass: "text-ink-secondary" },
-  { key: "unit", label: "Unit", width: "xs" },
-  { key: "drivers", label: "Drivers", width: "md", cellClass: "text-ink-secondary" },
-  { key: "state", label: FUEL_EXCEPTION_KIND_LABELS.avoided_state_premium, numeric: true, width: "sm" },
-  { key: "network", label: FUEL_EXCEPTION_KIND_LABELS.off_network_premium, numeric: true, width: "sm" },
-  { key: "brand", label: FUEL_EXCEPTION_KIND_LABELS.avoided_brand_premium, numeric: true, width: "sm" },
-  { key: "total", label: "Total", numeric: true, width: "sm" },
+  { key: "month", label: "Month", width: "xs", cellClass: "text-ink-secondary", card: "meta" },
+  { key: "unit", label: "Unit", width: "xs", card: "title" },
+  { key: "drivers", label: "Drivers", width: "md", cellClass: "text-ink-secondary", card: "sentence" },
+  // Four amounts and room for three figures (D-SM1): the total and the two premiums that carry most of it
+  // on a phone, the brand premium one tap away in the details.
+  { key: "state", label: FUEL_EXCEPTION_KIND_LABELS.avoided_state_premium, numeric: true, width: "sm", card: "figure" },
+  { key: "network", label: FUEL_EXCEPTION_KIND_LABELS.off_network_premium, numeric: true, width: "sm", card: "figure" },
+  { key: "brand", label: FUEL_EXCEPTION_KIND_LABELS.avoided_brand_premium, numeric: true, width: "sm", card: "detail" },
+  { key: "total", label: "Total", numeric: true, width: "sm", card: "figure" },
 ];
 
 // To the cent, like the stored amounts the accept is checked against. A zero is a dash: "nothing paid this way" reads at a glance, and a column of $0.00 hides the ones that matter.
