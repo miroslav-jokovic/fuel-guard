@@ -184,6 +184,12 @@ services:
       PORT: "8080"
       DRAIN_SECONDS: ${DRAIN_SECONDS}
       RUN_SCHEDULERS_IN_PROCESS: "false" # the front door never runs schedulers (DEPLOYMENT.md)
+      # The front door never reads a document either: Caddy sends every /api request to api (Caddyfile), so
+      # this container serves only the SPA. Without this it warmed the OCR engine at boot like api
+      # (index.ts) — and with no DOC_OCR_CACHE_DIR, downloaded the ~139 MB of models into its /tmp tmpfs,
+      # which is memory. Measured on staging 2026-11-29 after PH-06b: web 490 MiB resident + 200 MiB pushed
+      # to swap against its 768 MiB ceiling, while api, which does the reads, held 533 MiB.
+      DOC_OCR_WITNESS: "off"
     mem_limit: ${WEB_MEM:?WEB_MEM must be set in <env>.env} # PH-06b, as for api
 
   console:
