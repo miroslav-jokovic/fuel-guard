@@ -34,7 +34,7 @@
  * condition fails here, in CI, and not on a server at 01:07.
  */
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -171,21 +171,32 @@ function importable({ dir }) {
 }
 
 function importCheck(urls) {
-  const probe = `
+  // The list goes in a file, never on the command line: 1,451 absolute URLs are ~160 KB on a CI runner's
+  // long paths, over Linux's 128 KB limit for ONE argument (MAX_ARG_STRLEN) — node then never starts and
+  // says nothing (CI, 2026-11-29). macOS has no such limit, which is why a local run passed.
+  const dir = mkdtempSync(join(tmpdir(), "build-server-"));
+  const probe = join(dir, "probe.mjs");
+  writeFileSync(probe, `
     const urls = ${JSON.stringify(urls)};
     const failed = [];
     for (const url of urls) { try { await import(url); } catch (e) { failed.push(url + "\\n    " + (e && e.message || e)); } }
     if (failed.length) { console.error(failed.join("\\n")); process.exit(1); }
-    process.exit(0);`;
-  const run = spawnSync(process.execPath, [...NODE_FLAGS, "--input-type=module", "-e", probe], {
-    // Not the repository root: index.js imports dotenv/config, and a local checkout's .env holds real keys.
-    cwd: tmpdir(),
-    encoding: "utf8",
-    // An empty environment: importing must not need a secret, and must not reach a real service.
-    env: { PATH: process.env.PATH, NODE_ENV: "production", HOME: process.env.HOME ?? "/tmp" },
-    timeout: 300_000,
-  });
-  return { ok: run.status === 0, output: `${run.stdout ?? ""}${run.stderr ?? ""}`.trim() };
+    process.exit(0);`);
+  try {
+    const run = spawnSync(process.execPath, [...NODE_FLAGS, probe], {
+      // Not the repository root: index.js imports dotenv/config, and a local checkout's .env holds real keys.
+      cwd: dir,
+      encoding: "utf8",
+      // An empty environment: importing must not need a secret, and must not reach a real service.
+      env: { PATH: process.env.PATH, NODE_ENV: "production", HOME: process.env.HOME ?? "/tmp" },
+      timeout: 300_000,
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    const output = `${run.error ? `could not run node: ${run.error.message}\n` : ""}${run.stdout ?? ""}${run.stderr ?? ""}`.trim();
+    return { ok: run.status === 0, output: output || `node exited ${run.status ?? run.signal} with no output` };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 async function main() {
