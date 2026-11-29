@@ -8,10 +8,10 @@ import { orgsWithFleetpal } from "./credentials.js";
  * The FleetPal poller (FLEETPAL-INTEGRATION-PLAN.md F8).
  *
  * ── ⚠ THIS MUST RUN IN EXACTLY ONE PROCESS FLEET-WIDE ─────────────────────────────────────────
- * `docs/WORKER-DEPLOYMENT.md` is the register and now names this scheduler. Production runs two
- * services from one `railway.json`; `RUN_SCHEDULERS_IN_PROCESS` defaults to **true**, so a service
- * that is never given the variable runs the whole scheduler set — which is how `@fleetguard/web`
- * came to run every poller alongside the api until 2026-09-05. Two processes polling FleetPal would
+ * `docs/WORKER-DEPLOYMENT.md` is the register and now names this scheduler. On Railway,
+ * `RUN_SCHEDULERS_IN_PROCESS` defaulted to **true**, so a service never given the variable ran the
+ * whole scheduler set — which is how `@fleetguard/web` came to run every poller alongside the api
+ * until 2026-09-05. The default is false since 2026-11-28 (PH-11), and the lease (0506) is the guard. Two processes polling FleetPal would
  * double the request rate against a vendor that publishes no limit and sends no limiter headers
  * (F4), and the second copy would be invisible: the jobs ledger refuses the overlapping run, so the
  * only symptom is a request count nobody is watching.
