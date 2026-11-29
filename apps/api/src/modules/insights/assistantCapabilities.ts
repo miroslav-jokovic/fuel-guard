@@ -11,6 +11,7 @@ import { fleetNowCapability } from "../livemap/index.js";
 import { loadsByTruckCapability } from "../loads/index.js";
 import { annualDueCapability } from "../maintenance/index.js";
 import { recruitingCapability } from "../recruiting/index.js";
+import { fleetOverviewCapability } from "./assistantFleetOverview.js";
 
 /**
  * The capabilities the assistant composes (AIN-1, D-AIN3). Each is declared by its module, beside the
@@ -34,6 +35,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
   maintenanceCostCapability,
   financeReportCapability,
   incomeStatementCapability,
+  fleetOverviewCapability,
 ] as readonly AssistantCapability[];
 
 const BY_NAME = new Map<string, AssistantCapability>(ASSISTANT_CAPABILITIES.map((c) => [c.name, c]));

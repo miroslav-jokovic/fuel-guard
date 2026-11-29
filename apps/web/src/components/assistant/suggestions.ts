@@ -54,17 +54,17 @@ const BY_SURFACE: Record<string, Suggestion[]> = {
     ask("Show me the cards with an active override", "open_view"),
     ask("Which fuel cards are on hold or on a fraud hold right now?", "card_holds"),
     ask("How many declined card attempts this month, and how many look suspicious?", "declined_summary"),
-    ask("Which drivers have the most flagged fills this month?", "top_risk"),
+    ask("Which drivers have the most open theft cases right now?", "fleet_overview"),
   ],
   "fuel.exceptions": [
-    ask("Which drivers have the most flagged fills this month?", "top_risk"),
+    ask("Which drivers have the most open theft cases right now?", "fleet_overview"),
     ask("How many open cases have a location mismatch?", "count_signal"),
   ],
   "safety.alerts": [
     // F21 Step 5: filters this page behind the dock (`open_view`, view `fuel_alerts`).
     ask("Show me the critical alerts that are still open", "open_view"),
     ask("How many high or critical theft alerts in the last 30 days?", "fleet_summary"),
-    ask("Which trucks have the most flagged fills this month?", "top_risk"),
+    ask("Which trucks have the most open theft cases right now?", "fleet_overview"),
     ask("How many open cases show a fill bigger than the tank?", "count_signal"),
   ],
   "safety.idling": [
@@ -79,7 +79,7 @@ const BY_SURFACE: Record<string, Suggestion[]> = {
   ],
   "fleet.odometer": [
     ask("Which drivers enter odometers least accurately?", "odometer_accuracy"),
-    ask("What % of our fills are corroborated by telematics?", "telematics_coverage"),
+    ask("What % of our fills are corroborated by telematics?", "fleet_overview"),
   ],
   // F21 R6a: the finance tools (`accounting: view`: admin, accountant, auditor); a person without
   // them never sees these (`suggestionsFor` filters by tool).

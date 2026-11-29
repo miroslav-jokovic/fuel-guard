@@ -29,7 +29,7 @@ describe("assistant capabilities", () => {
     // tool is a capability in its own module.
     expect(LEGACY_TOOLS.map((t) => t.name).sort()).toEqual([
       "count_signal", "declined_summary", "driver_performance", "fleet_roster", "fleet_summary",
-      "fuel_ranking", "idling_summary", "odometer_accuracy", "spend_trend", "telematics_coverage", "top_risk",
+      "fuel_ranking", "idling_summary", "odometer_accuracy", "spend_trend",
     ]);
   });
 
@@ -73,6 +73,7 @@ describe("assistant capabilities", () => {
       maintenance_cost: { units: ["748"], days: 90, period: "last_n_days" },
       finance_report: { period: "last_quarter", by: "contractor" },
       income_statement: { compare: "ytd", detail: "lines" },
+      fleet_overview: { period: "this_month" },
     };
     for (const c of ASSISTANT_CAPABILITIES) expect(c.input.safeParse(ok[c.name]).success, c.name).toBe(true);
     expect(assistantCapabilityFor("maintenance_cost")!.input.safeParse({}).success).toBe(false);

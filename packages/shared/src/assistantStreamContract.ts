@@ -39,7 +39,7 @@ export const ASSISTANT_STREAM_TYPE = "text/event-stream";
  */
 export const ASSISTANT_TOOL_STEP: Record<AssistantToolName, string> = {
   fleet_summary: "Reading the fleet's alerts",
-  top_risk: "Reading flagged fills",
+  fleet_overview: "Reading the Dashboard",
   odometer_accuracy: "Checking odometer readings",
   count_signal: "Counting alerts",
   fuel_report: "Reading the fuel report",
@@ -48,7 +48,6 @@ export const ASSISTANT_TOOL_STEP: Record<AssistantToolName, string> = {
   ifta_report: "Reading the IFTA report",
   declined_summary: "Reading declined fills",
   card_holds: "Reading fuel card holds",
-  telematics_coverage: "Checking telematics coverage",
   driver_performance: "Reading driver performance",
   idling_summary: "Reading idling",
   idle_report: "Reading the idling report",

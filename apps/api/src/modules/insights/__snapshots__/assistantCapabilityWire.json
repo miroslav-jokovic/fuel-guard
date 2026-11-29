@@ -409,5 +409,39 @@
         }
       }
     }
+  },
+  {
+    "name": "fleet_overview",
+    "description": "The Dashboard's fleet figures: theft cases OPEN RIGHT NOW (every rule, not limited to the period) in total and by severity, the top 5 trucks and top 5 drivers by open cases (critical first); and for the period: the share of fills corroborated by Samsara telematics (and the all-time share), declined card attempts, and idle hours. Use for 'how many open alerts', 'which trucks or drivers have the most flagged fills', telematics coverage, or a fleet overview. ALWAYS say that case counts are open now, not counted inside the period. No dollars here: fuel spend is fuel_report's.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "enum": [
+            "this_month",
+            "last_month",
+            "this_quarter",
+            "last_quarter",
+            "year_to_date",
+            "last_year",
+            "last_n_days"
+          ],
+          "description": "Calendar period on the carrier's clock (default last 30 days). Ignored when from/to are given."
+        },
+        "days": {
+          "type": "integer",
+          "description": "Only for period=last_n_days (default 30)."
+        },
+        "from": {
+          "type": "string",
+          "description": "First day, YYYY-MM-DD (with to)."
+        },
+        "to": {
+          "type": "string",
+          "description": "Last day, YYYY-MM-DD, inclusive."
+        }
+      }
+    }
   }
 ]
