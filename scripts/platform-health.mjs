@@ -46,6 +46,9 @@ export function classify(read) {
   // drift heals at the next deploy, and a backup that stopped copying stays stopped.
   const backup = v.storageBackup?.state;
   if (backup && !OK_BACKUP.has(backup)) return `storageBackup:${backup}`;
+  // The nightly copy of the DATABASE outside Supabase (PH-02, modules/org/dbBackupHealth.ts): the same states.
+  const db = v.dbBackup?.state;
+  if (db && !OK_BACKUP.has(db)) return `dbBackup:${db}`;
   // Chat notifications (CHAT-WEB-PUSH-PLAN D-WP12): only the key pair being refused pages — every phone is
   // silent and only a person can fix it. `degraded` (one phone dropped off) is published, not paged, and
   // `unknown` is the database unreadable, which the checks above already name. Above drift: it does not heal.
@@ -87,6 +90,11 @@ const WHAT = {
   "storageBackup:stale":
     "The nightly backup of uploaded files to AWS S3 has not succeeded for over 36 hours, and no run is failing — the runs stopped.",
   "storageBackup:unknown": "The API could not read the backup's job ledger — the database may be unreachable.",
+  "dbBackup:failing":
+    "The nightly database backup to AWS S3 failed and no copy has succeeded for over 36 hours; the error is in s3://…/db/production/<day>.json and `journalctl -u silvicom-db-backup` on the server.",
+  "dbBackup:stale":
+    "The nightly database backup to AWS S3 has not run for over 36 hours — the server's silvicom-db-backup.timer stopped or the server was off.",
+  "dbBackup:unknown": "The API could not read the database backup's manifests in S3 (credentials or S3 refused).",
   "webPush:key_rejected":
     "Chat notifications to phones are being refused (401/403) by the push services for more devices than still receive them — the Web Push key pair in Parameter Store (/silvicom/production/api/WEB_PUSH_VAPID_*) does not match what the devices subscribed with. docs/DEPLOYMENT.md, \"Office chat on the phone\".",
 };
@@ -225,6 +233,7 @@ function selfTest() {
   eq("a backup that is off or pending is healthy", classify(v({ storageBackup: { state: "off" } })) + classify(v({ storageBackup: { state: "pending" } })), "");
   eq("a failing backup is a problem", classify(v({ storageBackup: { state: "failing" } })), "storageBackup:failing");
   eq("a stale backup outranks drift", classify(v({ storageBackup: { state: "stale" }, schema: { state: "ahead", drift: true } })), "storageBackup:stale");
+  eq("a failing database backup is a problem, an off or pending one is not", classify(v({ dbBackup: { state: "failing" } })) + "|" + classify(v({ dbBackup: { state: "pending" } })), "dbBackup:failing|");
   eq("a failing backup's alert names S3", compose("alert", "storageBackup:failing", { url: "u" }).text.includes("S3"), true);
   eq("chat push with its key refused is a problem", classify(v({ webPush: { state: "key_rejected" } })), "webPush:key_rejected");
   eq("chat push off, pending, degraded or unknown pages nothing", ["off", "pending", "degraded", "unknown"].map((state) => classify(v({ webPush: { state } }))).join(""), "");

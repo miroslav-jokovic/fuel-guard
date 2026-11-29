@@ -89,6 +89,17 @@ else
   systemctl daemon-reload
 fi
 
+# The nightly database backup (PH-02) runs on one server only: the one holding the production data.
+if grep -qx 'DB_BACKUP=true' "$STACK/$ENV_NAME.env"; then
+  install -m 0644 "$STACK/silvicom-db-backup.service" "$STACK/silvicom-db-backup.timer" /etc/systemd/system/
+  systemctl daemon-reload
+  systemctl enable --now silvicom-db-backup.timer >/dev/null 2>&1
+else
+  systemctl disable --now silvicom-db-backup.timer >/dev/null 2>&1 || true
+  rm -f /etc/systemd/system/silvicom-db-backup.service /etc/systemd/system/silvicom-db-backup.timer
+  systemctl daemon-reload
+fi
+
 cd "$STACK"
 # --wait returns only when every container reports healthy, so a bad commit fails this command
 # (and the CI job that ran it) instead of being discovered by a person.

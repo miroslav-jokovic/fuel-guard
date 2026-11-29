@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   maintenance: vi.fn(),
   schedulers: vi.fn(),
   storageBackup: vi.fn(),
+  dbBackup: vi.fn(),
   realtime: vi.fn(),
   mailGateway: vi.fn(),
 }));
@@ -30,6 +31,11 @@ vi.mock("./schedulerHealth.js", async (importOriginal) => ({
 vi.mock("../modules/org/storageBackupHealth.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../modules/org/storageBackupHealth.js")>()),
   getStorageBackupHealth: mocks.storageBackup,
+}));
+// Beside it (dbBackupHealth.ts, PH-02): the off-provider copy of the DATABASE. `off` unless a case says otherwise.
+vi.mock("../modules/org/dbBackupHealth.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../modules/org/dbBackupHealth.js")>()),
+  getDbBackupHealth: mocks.dbBackup,
 }));
 // The fifth (modules/messaging/realtimeHealth.ts): the Realtime probe. `pending` unless a case says otherwise.
 vi.mock("../modules/messaging/realtimeHealth.js", async (importOriginal) => ({
@@ -123,6 +129,7 @@ describe("GET /api/version folds maintenance into ok", () => {
     mocks.schema.mockResolvedValue(CURRENT);
     mocks.schedulers.mockResolvedValue(LANES_HELD);
     mocks.storageBackup.mockResolvedValue(BACKUP_OFF);
+    mocks.dbBackup.mockResolvedValue(BACKUP_OFF);
     mocks.realtime.mockResolvedValue(REALTIME_PENDING);
     mocks.mailGateway.mockResolvedValue(GATEWAY_OFF);
   });
@@ -169,6 +176,17 @@ describe("GET /api/version folds maintenance into ok", () => {
     const body = (await (await fetch(`${baseUrl}/api/version`)).json()) as { ok: boolean; storageBackup: { state: string } };
     expect(body.ok).toBe(false);
     expect(body.storageBackup.state).toBe("failing");
+  });
+
+  it("is NOT ok when the nightly database copy failed or went stale, and stays ok while it is off, pending or ok", async () => {
+    mocks.maintenance.mockResolvedValue(health("ok"));
+    for (const [state, ok] of [["off", true], ["pending", true], ["ok", true], ["failing", false], ["stale", false], ["unknown", false]] as const) {
+      mocks.dbBackup.mockResolvedValue({ state, lastSucceededAt: null });
+      const body = (await (await fetch(`${baseUrl}/api/version`)).json()) as { ok: boolean; dbBackup: { state: string } };
+      expect([state, body.ok, body.dbBackup.state]).toEqual([state, ok, state]);
+      const ready = await (await fetch(`${baseUrl}/api/version/ready`)).json() as { dbBackup: string };
+      expect(ready.dbBackup).toBe(state);
+    }
   });
 
   it("is NOT ok when the mail gateway's heartbeat stopped or the canary switched it off, and stays ok while it is off or running", async () => {

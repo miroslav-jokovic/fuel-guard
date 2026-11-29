@@ -51,6 +51,7 @@ export { startStorageReconcileScheduler } from "./storageReconcileScheduler.js";
 export { startMemberMailUnblockScheduler } from "./memberMailUnblock.js";
 export { startStorageBackupScheduler } from "./storageBackupScheduler.js";
 export { getStorageBackupHealth, storageBackupHealthy, type StorageBackupHealth } from "./storageBackupHealth.js";
+export { getDbBackupHealth, type DbBackupHealth } from "./dbBackupHealth.js";
 // The chat ledger's nightly anchor (CHA4) rides on the same bucket; messaging may not import org, so
 // `schedulers.ts` hands the target across at the composition root.
 export { storageBackupTarget } from "./storageBackupS3.js";

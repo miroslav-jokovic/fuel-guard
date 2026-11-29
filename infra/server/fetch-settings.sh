@@ -25,6 +25,9 @@ umask 077
 # The key watcher sends its alerts with the app's own mail and SMS credentials. They are read from
 # api's path, not copied into keywatch's, so a rotation (AWS0) changes one value, not two.
 KEYWATCH_FROM_API=(BREVO_API_KEY MAIL_FROM TELNYX_API_KEY TELNYX_FROM)
+# The database backup (db-backup.sh) writes into the storage backup's bucket with its put-only IAM user:
+# the same four values the api's storage backup uses, read from there for the same reason.
+DBBACKUP_FROM_API=(STORAGE_BACKUP_S3_BUCKET STORAGE_BACKUP_S3_REGION STORAGE_BACKUP_AWS_ACCESS_KEY_ID STORAGE_BACKUP_AWS_SECRET_ACCESS_KEY)
 
 params() { # <service> → one JSON array of {Name, Value}
   local svc=$1
@@ -35,17 +38,21 @@ params() { # <service> → one JSON array of {Name, Value}
     aws ssm get-parameters --region "$REGION" --with-decryption --query Parameters --output json \
       --names "${KEYWATCH_FROM_API[@]/#//silvicom/$ENV_NAME/api/}"
   fi
+  if [ "$svc" = dbbackup ]; then
+    aws ssm get-parameters --region "$REGION" --with-decryption --query Parameters --output json \
+      --names "${DBBACKUP_FROM_API[@]/#//silvicom/$ENV_NAME/api/}"
+  fi
 }
 
 services=("${@:2}")
 [ "${#services[@]}" -gt 0 ] || services=(api web console)
 for svc in "${services[@]}"; do
-  case "$svc" in api|web|console|keywatch) ;; *) echo "unknown service: $svc" >&2; exit 2 ;; esac
+  case "$svc" in api|web|console|keywatch|dbbackup) ;; *) echo "unknown service: $svc" >&2; exit 2 ;; esac
   tmp="$SECRETS/.$svc.env.new"
   params "$svc" | python3 -c '
 import json, sys
 out = []
-# One JSON array per aws call (keywatch makes two), so read every array on stdin.
+# One JSON array per aws call (keywatch and dbbackup make two), so read every array on stdin.
 text, i, found = sys.stdin.read(), 0, []
 while text[i:].strip():
     i += len(text[i:]) - len(text[i:].lstrip())
