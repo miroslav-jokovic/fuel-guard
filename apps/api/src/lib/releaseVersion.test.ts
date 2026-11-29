@@ -14,7 +14,7 @@ const { RELEASE_TAG, compareReleaseTags, releaseTagFor, getReleaseVersion, reset
   "./releaseVersion.js"
 );
 
-const ENV = { RAILWAY_GIT_REPO_OWNER: "o", RAILWAY_GIT_REPO_NAME: "r" } as NodeJS.ProcessEnv;
+const ENV = { GITHUB_REPOSITORY: "o/r" } as NodeJS.ProcessEnv;
 const ref = (tag: string, sha: string, type = "commit") => ({ ref: `refs/tags/${tag}`, object: { sha, type } });
 const C = "c".repeat(40);
 
@@ -90,8 +90,11 @@ describe("getReleaseVersion", () => {
     expect(await getReleaseVersion(ENV, 2_000_000)).toBeNull();
   });
 
-  it("does not ask without Railway's repository name", async () => {
-    expect(await getReleaseVersion({} as NodeJS.ProcessEnv, 1_000_000)).toBeNull();
-    expect(fetchMock).not.toHaveBeenCalled();
+  it("asks this repository when no override is set — AWS sets no repository variable", async () => {
+    answer([ref("v2026.10.06", C)]);
+    expect(await getReleaseVersion({} as NodeJS.ProcessEnv, 1_000_000)).toBe("v2026.10.06");
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "https://api.github.com/repos/miroslav-jokovic/fuel-guard/git/matching-refs/tags/v",
+    );
   });
 });

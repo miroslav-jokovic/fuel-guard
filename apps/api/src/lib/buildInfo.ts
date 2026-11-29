@@ -67,14 +67,14 @@ function readGitHead(): { commit: string | null; branch: string | null } {
 
 function resolveBuildInfo(): BuildInfo {
   const env = process.env;
-  const fallback =
-    env.RAILWAY_GIT_COMMIT_SHA || env.GIT_COMMIT_SHA ? { commit: null, branch: null } : readGitHead();
-  const commit = env.RAILWAY_GIT_COMMIT_SHA ?? env.GIT_COMMIT_SHA ?? fallback.commit;
+  // The image bakes GIT_COMMIT_SHA / GIT_BRANCH (infra/image/Dockerfile); a laptop reads .git.
+  const fallback = env.GIT_COMMIT_SHA ? { commit: null, branch: null } : readGitHead();
+  const commit = env.GIT_COMMIT_SHA ?? fallback.commit;
   return {
     commit,
     commitShort: commit ? commit.slice(0, 7) : null,
-    branch: env.RAILWAY_GIT_BRANCH ?? env.GIT_BRANCH ?? fallback.branch,
-    deploymentId: env.RAILWAY_DEPLOYMENT_ID ?? null,
+    branch: env.GIT_BRANCH ?? fallback.branch,
+    deploymentId: env.DEPLOYMENT_ID ?? null,
     startedAt: new Date().toISOString(),
     expectedSchemaVersion: readExpectedSchemaVersion(),
   };

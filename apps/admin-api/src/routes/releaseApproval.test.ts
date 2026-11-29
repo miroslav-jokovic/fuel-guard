@@ -99,7 +99,7 @@ afterEach(async () => {
 
 async function start(opts: { who?: PlatformAdmin; token?: () => PlatformToken; branch?: string; pulls?: unknown[]; githubStatus?: number } = {}) {
   const store: Store = { rows: [], audit: [] };
-  const env = loadEnv({ NODE_ENV: "test", RAILWAY_GIT_BRANCH: opts.branch ?? "production" } as NodeJS.ProcessEnv);
+  const env = loadEnv({ NODE_ENV: "test", GIT_BRANCH: opts.branch ?? "production" } as NodeJS.ProcessEnv);
   const app = createApp(env);
   const pulls = { current: opts.pulls ?? [pull()] };
   setAppLocals(app, {

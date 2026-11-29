@@ -28,10 +28,9 @@ x-hardened: &hardened
 x-app: &app
   image: ${APP_IMAGE:?APP_IMAGE is set by deploy.sh}
   restart: unless-stopped
-  # Railway gives each deploy RAILWAY_DEPLOYMENT_DRAINING_SECONDS between SIGTERM and SIGKILL and
-  # lib/shutdown.ts reads the same variable for its drain budget, so the two cannot disagree. Here
-  # Docker's grace period plays Railway's part, set from the same number. The variable keeps
-  # Railway's name because that is what the code reads; renaming it is AWS12's clean-up.
+  # Docker's grace period between SIGTERM and SIGKILL, and lib/shutdown.ts's drain budget (the
+  # DRAIN_SECONDS each service receives below), come from the one DRAIN_SECONDS in <env>.env, so the
+  # two cannot disagree. (Railway's name for it, RAILWAY_DEPLOYMENT_DRAINING_SECONDS, went 2026-11-28.)
   stop_grace_period: ${DRAIN_SECONDS:?}s
   # Changed settings recreate the container; without this a rotated secret waited for the next
   # commit (fetch-settings.sh says why).
@@ -85,7 +84,7 @@ services:
       # The OCR models (~139 MB, downloaded once and verified by hash) outlive the container here
       # instead of filling the /tmp tmpfs with memory — host.sh creates the directory for uid 1000.
       DOC_OCR_CACHE_DIR: /var/cache/silvicom/ocr-models
-      RAILWAY_DEPLOYMENT_DRAINING_SECONDS: ${DRAIN_SECONDS}
+      DRAIN_SECONDS: ${DRAIN_SECONDS}
       # Who holds a scheduler lane, in the lease row (lib/schedulerLease.ts processHolderMeta) — what
       # Railway's own variables said there before AWS11. The region is the awslogs one above.
       SERVICE_NAME: api
@@ -146,7 +145,7 @@ services:
     environment:
       DOTENV_CONFIG_PATH: /run/settings.env
       DOTENV_CONFIG_QUIET: "true"
-      RAILWAY_DEPLOYMENT_DRAINING_SECONDS: ${DRAIN_SECONDS}
+      DRAIN_SECONDS: ${DRAIN_SECONDS}
       SERVICE_NAME: worker # the lease row's holder, as for api
       DEPLOY_ENVIRONMENT: ${ENV_NAME}
       DEPLOY_REGION: us-west-2
@@ -177,7 +176,7 @@ services:
       DOTENV_CONFIG_PATH: /run/settings.env
       DOTENV_CONFIG_QUIET: "true"
       PORT: "8080"
-      RAILWAY_DEPLOYMENT_DRAINING_SECONDS: ${DRAIN_SECONDS}
+      DRAIN_SECONDS: ${DRAIN_SECONDS}
       RUN_SCHEDULERS_IN_PROCESS: "false" # the front door never runs schedulers (DEPLOYMENT.md)
 
   console:

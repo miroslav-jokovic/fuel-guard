@@ -20,13 +20,12 @@ import * as Sentry from "@sentry/node";
  *     Every job kind is idempotent (queue/types.ts), so a released run is simply run again.
  *
  * ── THE PLATFORM HALF, WITHOUT WHICH NONE OF THIS RUNS ──────────────────────────────────────────
- * Railway sends SIGKILL immediately after SIGTERM unless the service sets
- * `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` ("By default, it is given 0 seconds to gracefully shutdown",
- * docs.railway.com/reference/deployments). And the signal has to reach node: measured 2026-09-30,
- * `pnpm` forwards SIGTERM to its child but EXITS AT ONCE with 143 rather than waiting for it, and in
- * a container the first process exiting stops the container. So `railway.json` starts node directly
- * (`exec node --import tsx`), and the drain budget is read from the same Railway variable, so the two
- * cannot disagree.
+ Docker sends SIGKILL `stop_grace_period` after SIGTERM. `infra/server/compose.yml` sets that grace
+ * period AND this process's `DRAIN_SECONDS` from the one `DRAIN_SECONDS` value deploy.sh exports, so
+ * the two cannot disagree. (On Railway it was `RAILWAY_DEPLOYMENT_DRAINING_SECONDS`, read until
+ * 2026-11-28.) And the signal has to reach node: measured 2026-09-30, `pnpm` forwards SIGTERM to its
+ * child but EXITS AT ONCE with 143 rather than waiting for it, and in a container the first process
+ * exiting stops the container. So the image starts node directly, never through pnpm.
  */
 
 /** Written on a job this process let go of at shutdown. Alerting reads it; see financialFreshness. */
@@ -67,9 +66,9 @@ export function trackJob(id: string, job: TrackedJob): () => void {
   };
 }
 
-/** How long to wait for running jobs, from Railway's own draining variable. Exported for its test. */
+/** How long to wait for running jobs, from the host's grace period (`DRAIN_SECONDS`). Exported for its test. */
 export function drainBudgetMs(env: NodeJS.ProcessEnv = process.env): number {
-  const draining = Number(env.RAILWAY_DEPLOYMENT_DRAINING_SECONDS ?? 0);
+  const draining = Number(env.DRAIN_SECONDS ?? 0);
   if (!Number.isFinite(draining) || draining <= 0) return 0;
   return Math.max(0, draining - RELEASE_MARGIN_SECONDS) * 1000;
 }

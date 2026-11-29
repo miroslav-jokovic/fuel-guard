@@ -232,10 +232,10 @@ describe("processHolderMeta", () => {
     expect(processHolderId(env).startsWith(`worker:${hostname()}:`)).toBe(true);
   });
 
-  it("still prefers Railway's own variables while Railway runs", () => {
+  it("ignores a leftover Railway variable — the AWS names are the only source", () => {
     const env = { RAILWAY_SERVICE_NAME: "fleetguardapi", RAILWAY_REPLICA_ID: "r1", SERVICE_NAME: "api" };
-    expect(processHolderMeta(env)).toMatchObject({ service: "fleetguardapi", replicaId: "r1" });
-    expect(processHolderId(env).startsWith("fleetguardapi:r1:")).toBe(true);
+    expect(processHolderMeta(env)).toMatchObject({ service: "api", replicaId: hostname() });
+    expect(processHolderId(env).startsWith(`api:${hostname()}:`)).toBe(true);
   });
 
   it("leaves a local process unnamed rather than guessing", () => {
