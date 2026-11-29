@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { AppCard as BaseCard, AppIcon } from "@silvicom/ui";
+import { AppCard as BaseCard, AppIcon, useTouchTargets } from "@silvicom/ui";
 import { ChevronRightIcon } from "@silvicom/ui/icons";
 
 /**
@@ -61,11 +61,17 @@ const props = withDefaults(
 const wrapper = computed(() => (props.variant === "card" ? BaseCard : "div"));
 const wrapperProps = computed(() => (props.variant === "card" ? { padding: "sm" as const } : {}));
 
-const summaryClass = computed(() =>
+/**
+ * A `<summary>` is a control, and under the touch floor (DESIGN-SYSTEM-CONTRACT.md §9 rule 1; Q-IA21) it
+ * is 48 px tall: D3's crawl measured every report page's "How this is calculated" at 20 px on a phone.
+ */
+const touch = useTouchTargets();
+const summaryClass = computed(() => [
   props.variant === "card"
     ? "gap-1.5 text-sm font-semibold text-ink"
     : "gap-1 text-2xs text-ink-tertiary",
-);
+  touch.value ? "min-h-12" : "",
+]);
 const chevronClass = computed(() => (props.variant === "card" ? "size-4" : "size-3"));
 /** `text-xs` and not `text-2xs`: this is material meant to be READ, which D-DS6 starts at `text-xs`. */
 const bodyClass = computed(() =>

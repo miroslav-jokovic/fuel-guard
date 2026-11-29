@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from "vue";
-import { AppIcon, AppButton as BaseButton, AppInput } from "@silvicom/ui";
+import { AppIcon, AppButton as BaseButton, AppInput, useTouchTargets } from "@silvicom/ui";
 import { BookmarkIcon, TrashIcon } from "@silvicom/ui/icons";
 import { useFloating, offset, flip, shift, autoUpdate } from "@floating-ui/vue";
 import type { BuiltInView, SavedView } from "@silvicom/shared";
@@ -34,6 +34,8 @@ const props = defineProps<{
   activeName: string | null;
   busy: boolean;
 }>();
+/** A hand-drawn trigger, so it reads the touch floor itself (DESIGN-SYSTEM-CONTRACT.md §9 rule 1; Q-IA21). */
+const touch = useTouchTargets();
 
 const emit = defineEmits<{
   apply: [query: string];
@@ -84,6 +86,7 @@ function onApply(view: { query: string }) {
       ref="triggerRef"
       type="button"
       class="inline-flex items-center gap-x-1.5 rounded-control bg-surface px-2.5 py-1.5 text-sm font-medium text-ink-secondary ring-1 ring-inset ring-edge hover:bg-surface-subtle"
+      :class="{ 'min-h-12': touch }"
       :aria-expanded="open"
       aria-haspopup="dialog"
       @click.stop="open = !open"

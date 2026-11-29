@@ -203,7 +203,8 @@ function submit() {
       <BaseButton variant="ghost" size="sm" type="button" @click="addWaypoint">
         <AppIcon :icon="PlusIcon" class="-ml-0.5 size-4" aria-hidden="true" /> Add stop
       </BaseButton>
-      <div class="flex items-center gap-3">
+      <!-- Wraps: on a 360 px phone the 48 px "Generate plan" (Q-IA21) no longer fits beside the load box. -->
+      <div class="flex flex-wrap items-center gap-3">
         <FormField v-slot="{ id }" label="" class="w-40">
           <BaseInput :id="id" v-model="form.loadGrossLb" inputmode="numeric" placeholder="Load lb (opt.)" />
         </FormField>
