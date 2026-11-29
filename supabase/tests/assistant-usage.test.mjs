@@ -93,6 +93,23 @@ await record(ORG_B, { input: 0, read: 0, write: 0, output: 0, cost: 0, rounds: 0
 ok("an answer that spent nothing writes its row and no counter row",
   (await one(`select count(*)::int n from ai_assistant_usage where org_id=$1`, [ORG_B])).n === 1 && (await counter(ORG_B)) === undefined);
 
+console.log("0669 — the request and each tool call's time, with old callers unchanged");
+ok("exactly one record_assistant_answer exists, so an old named-argument call is never ambiguous",
+  (await one(`select count(*)::int n from pg_proc where proname='record_assistant_answer'`)).n === 1);
+ok("a row written by the old 12-argument call has no request and an empty call list",
+  row.request_id === null && Array.isArray(row.tool_calls) && row.tool_calls.length === 0, JSON.stringify(row));
+// A third carrier, so the spend sums below keep counting only the rows they were written for.
+const ORG_C = (await one(`insert into organizations (id,name) values (gen_random_uuid(),'Third carrier') returning id`)).id;
+const REQ = "7d3c1a52-9a7e-4a55-8f0e-2b1c6a9e0f11";
+const traced = (await one(
+  `select public.record_assistant_answer($1,$2,'claude-haiku-5-5',2,10,0,0,5,7,900,$3,'answered',$4,$5::jsonb) id`,
+  [ORG_C, ANA, ["fuel_report", "open_view"], REQ, JSON.stringify([{ name: "fuel_report", ms: 412, ok: true }, { name: "open_view", ms: 3, ok: false }])])).id;
+const t = await one(`select request_id, tool_calls from ai_assistant_usage where id=$1`, [traced]);
+ok("the new call stores the request id and every call's name, ms and ok in order",
+  t.request_id === REQ && t.tool_calls.length === 2 && t.tool_calls[0].ms === 412 && t.tool_calls[1].ok === false, JSON.stringify(t));
+ok("a tool_calls value that is not a JSON array is refused (23514)", (await sqlstate(
+  `select public.record_assistant_answer($1,$2,'m',1,1,0,0,1,1,1,'{}','answered',null,'{"name":"x"}'::jsonb)`, [ORG_C, ANA])) === "23514");
+
 console.log("assistant_month_spend — per carrier, from an instant");
 const spend = (org, since) => one(`select cost_micro_usd::int c, answers from public.assistant_month_spend($1, $2)`, [org, since]);
 const s = await spend(ORG, new Date(Date.now() - 3600_000).toISOString());

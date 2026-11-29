@@ -1,6 +1,6 @@
 # AI-native platform — one capability layer, many callers (2026-11-28)
 
-**Status: PLAN — nothing built.** Decision log per house convention: decisions `D-AIN*`, owner
+**Status: ACCEPTED 2026-11-28 (Q-AIN1: owner, "proceed with approach A as proposed"); AIN-0 in progress.** Decision log per house convention: decisions `D-AIN*`, owner
 questions `Q-AIN*`, work items `AIN-*`. Progress log at the END (append there, never into tables).
 
 Opened 2026-11-28 by the owner with an external brief: assess the platform and propose how it
@@ -160,8 +160,8 @@ rewrite D-ARC1 and D-PH1 already ruled against.
 | **D-AIN7** | **Autonomy ladder.** L0 manual · L1 AI answers/explains · L2 AI recommends, person acts · L3 AI prepares (draft/proposal), person confirms in their own session (D-AI5) · L4 a **deterministic policy** acts within owner-set limits under a named policy principal, through the outbox, with kill switch · L5 L4 with exception-only review. **An LLM never decides an L4/L5 action in this plan's horizon**: autonomy is deterministic rules the model may *draft* and a person *approves as policy*. Writes remain blocked for the assistant until the owner revisits Q-AI6 (Q-AIN2). | Regulated domains (HOS, hazmat, DQ, card control, money) need auditable, repeatable decisions. "AI decides, humans supervise" is achievable for *selection and drafting*; for *execution* the reliable form is "AI proposes the rule, a person signs it, software executes it". |
 | **D-AIN8** | **Untrusted text is read by a reader that holds no write tools.** Email bodies, documents, applicant answers, broker messages go to a reader whose output is a strict schema; facts in any downstream draft must be among the reader's validated facts (D-BMR11 generalised). A reader's output never reaches the assistant's tool-calling loop as instructions (D-AI8). | OWASP ASI01/LLM01: indirect injection is the realistic attack on a trucking back office (broker mail, scanned BOLs). |
 | **D-AIN9** | **No workflow engine.** Multi-step runs are job chains on the existing queue with a run ledger; approvals are rows a person resolves. Trigger to evaluate DBOS: a run that must survive restart mid-step **and** cannot be split into idempotent jobs. | D-PH1; WORKER-DEPLOYMENT's one-scheduler rule; the queue already has leases/retries/dedup. |
-| **D-AIN10** | **One `ai_runs` trace per model-involving request**: request id, caller, org, capability calls (key, version, args hash, rows, ms, refused?), model, tokens, cost, latency, outcome. No question/answer text beyond `audit_logs` policy (Q-AI4). Column names follow OTel GenAI. Structured logging with a request id lands first (AIN-0), because the trace hangs off it. | Removes G7; answers "why did it say that". |
-| **D-AIN11** | **AI off = product works.** Every capability is a plain function the page calls; the assistant and readers degrade to "unavailable" and manual entry; no page waits on a model. A single org switch disables all model calls (kill switch, AIN-0). | Provider outage, cost cap, or incident. |
+| **D-AIN10** | **One trace per model-involving request** (*amended 2026-11-28 at AIN-0: it is `ai_assistant_usage`, 0584, extended by 0669 — not a new `ai_runs` table, which would have restated 0584's row*): request id, caller, org, capability calls (key, version, args hash, rows, ms, refused?), model, tokens, cost, latency, outcome. No question/answer text beyond `audit_logs` policy (Q-AI4). Column names follow OTel GenAI. Structured logging with a request id lands first (AIN-0), because the trace hangs off it. | Removes G7; answers "why did it say that". |
+| **D-AIN11** | **AI off = product works.** Every capability is a plain function the page calls; the assistant and readers degrade to "unavailable" and manual entry; no page waits on a model. Kill switches already exist and are not rebuilt (*amended at AIN-0, measured*): per role/person the `ask-ai` surface (`routes/ai.ts`, `requireSurface`); per org the document-reading entitlement and kill switch (0451 `reading_disabled`) and ads' `kill_switch` (0537); platform-wide, unsetting `ANTHROPIC_API_KEY` — every caller goes through `anthropicClient(env)` and the request paths already degrade on a missing key. An `AI_DISABLED` variable would need the same redeploy, so it would add nothing. | Provider outage, cost cap, or incident. |
 | **D-AIN12** | **Sequenced behind the platform lane (D-PH11).** AIN-0–AIN-3 are refactors inside existing modules + `packages/shared` (no new module, no new table except `ai_runs`), so they may run beside Phases 0–2. AIN-4+ (writes, policies, outbox) waits for PH-62 and, for anything reachable by an external client, D-PH4. | Respect the owner's ordering ruling. |
 
 ## 7. Target architecture
@@ -306,7 +306,7 @@ Lane time assumes one Claude lane alongside the platform lane; "done when" is th
 
 | # | Item | Done when | Depends |
 |---|---|---|---|
-| **AIN-0** | Request id on every API request + structured log line; `ai_runs` table (RLS on, deny-all) written by `/api/ai/ask`; org "AI off" switch | An answer's tool calls, ms and cost can be read by request id; switch refuses with the documented sentence | — (~3 days) |
+| **AIN-0** | Request id on every API request (`X-Request-Id` header + Sentry tag; no per-request log line — `requestMetrics.ts` aggregates on purpose, C7); `ai_assistant_usage` gains `request_id` + `tool_calls` `{name, ms, ok}` (0669), written by `/api/ai/ask` in the next merge | An answer's tool calls, ms and cost can be read by request id | — (~3 days) |
 | **AIN-1** | Capability registry type + generator in `packages/shared`; move the 11 page-backed assistant tools into their modules' `capabilities.ts`; wire schemas derived + `strict`; role-pin fixture generated; registry gate added to `ci.yml` `gates` | `askTools.ts` holds no schema literal for those 11; adding a capability touches 1 module file + 0 test pin files; eval set unchanged at ≥ 21/23 | AIN-0 (~1.5 weeks) |
 | **AIN-2** | The 13 raw-sum tools: each moved onto a page's read or retired, with an eval case each; D-AIN4 gate with a shrink-only list | `ASSISTANT_TOOL_PAGE` has no `null` except listed, commented exceptions; spot-check 10 answers = page figures | AIN-1 (~2 weeks) |
 | **AIN-3** | URL contracts for Vehicles, Units, Trailers, Maintenance (+ Parts, Annual inspections); `open_view` entries | `open_view` reaches 11 pages; contract tests | parallel to AIN-2 (~1.5 weeks) |
@@ -357,7 +357,7 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
 
 ## 15. Open questions — owner rulings required
 
-- **Q-AIN1 — accept Approach A+ and D-AIN1–12?** **Recommend: yes.**
+- **Q-AIN1 — accept Approach A+ and D-AIN1–12?** **RULED 2026-11-28: yes** ("proceed with approach A as proposed").
 - **Q-AIN2 — reopen Q-AI6 (first assistant writes) after AIN-4?** Candidates: assign a follow-up,
   dismiss a fuel problem with a reason, send papers to a driver (already a page action). **Recommend:
   yes, one capability, after AIN-4 ships**, because confirm cards render as blocks.
@@ -392,3 +392,8 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
 
 - 2026-11-28 — plan written from measurements in §1 (three parallel read-only audits of origin/main +
   web research, sources in §4). Nothing built.
+- 2026-11-28 — **Q-AIN1 ruled: A+ accepted.** AIN-0 measured before building: `ai_assistant_usage` (0584)
+  already holds model, rounds, tokens, cost, latency, tool names and outcome, so D-AIN10's `ai_runs` became
+  two columns on it (0669: `request_id`, `tool_calls`); the kill switch D-AIN11 asked for already exists in
+  four forms (amended above). PR 1 = 0669 + matrix cases; PR 2 = request-id middleware + the writer, after
+  0669 is on staging.
