@@ -230,12 +230,15 @@ async function ensureLesson(courseId, f) {
   return id;
 }
 
-/** A film's version to load: a prepared one if there is one, else the newest still in progress. */
+/**
+ * A film's version to load: a prepared one if there is one, else the newest still in progress. Newest by
+ * number, so a draft a failed upload left behind is never picked over the upload that replaced it.
+ */
 const versionOf = async (lessonId) => {
   for (const c of await catalogue())
     for (const l of c.lessons)
       if (l.id === lessonId) {
-        const live = l.versions.filter((v) => v.state !== "withdrawn" && v.state !== "failed");
+        const live = l.versions.filter((v) => v.state !== "withdrawn" && v.state !== "failed").sort((x, y) => y.versionNo - x.versionNo);
         return live.find((v) => v.state === "ready" || v.state === "published") ?? live[0] ?? null;
       }
   return null;
@@ -246,18 +249,37 @@ async function upload(lessonId, f) {
   const bytes = readFileSync(path);
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const place = await api("/uploads", { method: "POST", body: { lessonId, fileName: basename(path), bytes: bytes.length, sha256 } });
-  const put = await fetch(place.uploadUrl, { method: "PUT", headers: { "content-type": "video/mp4" }, body: bytes });
+  const put = await putFilm(place.uploadUrl, bytes, basename(path));
   if (!put.ok) throw new Error(`${basename(path)} did not upload: ${put.status} ${(await put.text()).slice(0, 200)}`);
   await api(`/versions/${place.versionId}/uploaded`, { method: "POST" });
   console.log(`  ${filmTitle(f)}: uploaded ${basename(path)} (${(bytes.length / 1e6).toFixed(1)} MB); preparing for phones`);
 }
 
+/**
+ * The PUT to the signed storage URL, asked up to three times. A network-level failure arrives as a bare
+ * "fetch failed" whose reason is in `cause` (seen 2026-11-28, the first production load: a 10.7 MB film,
+ * no status at all), so the reason and the host are printed — never the URL, which carries the token.
+ */
+async function putFilm(url, bytes, name) {
+  for (let i = 1; ; i++) {
+    try {
+      return await fetch(url, { method: "PUT", headers: { "content-type": "video/mp4" }, body: bytes, signal: AbortSignal.timeout(10 * 60_000) });
+    } catch (e) {
+      const why = [e.cause?.code, e.cause?.message ?? e.message].filter(Boolean).join(" ");
+      console.log(`  ${name}: upload to ${new URL(url).host} failed (${why})${i < 3 ? "; trying again" : ""}`);
+      if (i >= 3) throw new Error(`${name} did not upload: ${why}`);
+      await sleep(5_000 * i);
+    }
+  }
+}
+
 async function ensureUpload(lessonId, f) {
   const have = await versionOf(lessonId);
-  // A draft is an upload that was given a place but never confirmed (a run stopped mid-PUT): confirm it,
-  // and if the bytes never arrived the API refuses and says so.
-  if (have?.state === "draft") await api(`/versions/${have.id}/uploaded`, { method: "POST" });
-  else if (!have) await upload(lessonId, f);
+  // ⚠ A draft is an upload that was given a place but never confirmed (a run stopped mid-PUT). It is NOT
+  // confirmed here: `/uploaded` does not look for the bytes, so confirming a draft whose PUT failed queues a
+  // conversion of nothing, which fails and leaves the film with no live version. A new upload is started
+  // instead; the old draft stays a draft, which drivers never see.
+  if (!have || have.state === "draft") await upload(lessonId, f);
 }
 
 /**
