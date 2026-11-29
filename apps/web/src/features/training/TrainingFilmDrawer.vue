@@ -9,6 +9,7 @@ import TrainingQuestionDialog from "./TrainingQuestionDialog.vue";
 import {
   useDeleteQuestion,
   usePublishVersion,
+  useRetireLesson,
   useTrainingPreview,
   useTrainingQuestions,
   useUpdateVersion,
@@ -27,6 +28,7 @@ const props = defineProps<{ film: TrainingLessonSummary | null; courseTitle: str
 const emit = defineEmits<{ close: [] }>();
 const toast = useToastStore();
 const ask = useConfirm();
+const retireLesson = useRetireLesson();
 
 const version = computed(() => (props.film ? workingVersion(props.film) : null));
 const versionId = computed(() => version.value?.id ?? null);
@@ -127,6 +129,26 @@ async function doPublish() {
     toast.error("Video not published", e instanceof Error ? e.message : undefined);
   }
 }
+/** Remove the film from its course: retired, never deleted (`useRetireLesson`). */
+async function doRemoveFilm() {
+  const f = props.film;
+  if (!f) return;
+  const ok = await ask({
+    title: `Remove "${f.title}"?`,
+    message: "It leaves this course and can no longer be sent. Links already sent keep working, and who watched and passed it stays on Progress.",
+    confirmLabel: "Remove video",
+    tone: "danger",
+  });
+  if (!ok) return;
+  try {
+    await retireLesson.mutateAsync(f.id);
+    toast.success("Video removed");
+    emit("close");
+  } catch (e) {
+    toast.error("Video not removed", e instanceof Error ? e.message : undefined);
+  }
+}
+
 async function doWithdraw() {
   const v = live.value;
   if (!v) return;
@@ -228,6 +250,7 @@ async function doWithdraw() {
       </section>
     </div>
     <template #footer>
+      <AppButton v-if="canManage" variant="ghost" :disabled="retireLesson.isPending.value" data-test="film-remove" @click="doRemoveFilm">Remove video</AppButton>
       <AppButton v-if="canManage && live" data-test="film-withdraw" @click="doWithdraw">Withdraw</AppButton>
       <AppButton v-if="canManage && version && version.state !== 'published'" variant="primary" :disabled="blockers.length > 0 || publish.isPending.value" data-test="film-publish" @click="doPublish">Publish version {{ version.versionNo }}</AppButton>
     </template>

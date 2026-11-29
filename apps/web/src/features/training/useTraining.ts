@@ -88,6 +88,13 @@ function useWrite<A, R>(fn: (a: A) => Promise<R>) {
 }
 
 export const useCreateCourse = () => useWrite((b: TrainingCourseCreate) => call<{ id: string }>("/courses", { method: "POST", body: b }));
+/**
+ * Remove a course or a film from the Videos and Send tabs: it is RETIRED, never deleted (`retire: true` on
+ * the PATCH the API already had). Who watched and passed it stays on Progress, and a link already sent keeps
+ * working, so a driver halfway through can finish. Nothing new can be sent from it.
+ */
+export const useRetireCourse = () => useWrite((id: string) => call(`/courses/${id}`, { method: "PATCH", body: { retire: true } }));
+export const useRetireLesson = () => useWrite((id: string) => call(`/lessons/${id}`, { method: "PATCH", body: { retire: true } }));
 export const useCreateLesson = () => useWrite((b: { courseId: string; title: string }) => call<{ id: string }>("/lessons", { method: "POST", body: b }));
 export const useUpdateVersion = () => useWrite(({ id, ...b }: TrainingVersionUpdate & { id: string }) => call(`/versions/${id}`, { method: "PATCH", body: b }));
 export const usePublishVersion = () => useWrite((id: string) => call<{ withdrew: string | null }>(`/versions/${id}/publish`, { method: "POST" }));

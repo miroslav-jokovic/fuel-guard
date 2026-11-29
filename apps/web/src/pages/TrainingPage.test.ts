@@ -37,6 +37,7 @@ const state = vi.hoisted(() => ({
   courses: [] as unknown[],
   assignments: [] as unknown[],
   published: [] as string[],
+  retired: [] as string[],
   sendReturns: [] as unknown[],
   sentBodies: [] as unknown[],
   phoneBodies: [] as unknown[],
@@ -57,6 +58,8 @@ vi.mock("@/features/training/useTraining", async (orig) => {
     useUpdateVersion: () => m(),
     usePublishVersion: () => m((id) => void state.published.push(id as string)),
     useWithdrawVersion: () => m(),
+    useRetireCourse: () => m((id) => void state.retired.push(`course:${id as string}`)),
+    useRetireLesson: () => m((id) => void state.retired.push(`film:${id as string}`)),
     useDeleteQuestion: () => m(),
     useSaveQuestion: () => m(),
     useUploadFilm: () => m(),
@@ -127,6 +130,26 @@ describe("TrainingPage › Videos", () => {
     await flushPromises();
     expect(state.published).toEqual(["v2"]);
     w2.unmount();
+  });
+});
+
+describe("TrainingPage › removing", () => {
+  it("removes a course, and a film from its drawer, by retiring them — and offers neither to a viewer", async () => {
+    state.retired.length = 0;
+    const { w } = await mountPage();
+    await w.find('[data-test="training-remove-course-c1"]').trigger("click");
+    await flushPromises();
+    w.unmount();
+    const { w: w2 } = await mountPage("/training?film=l2");
+    (body().querySelector('[data-test="film-remove"]') as HTMLButtonElement).click();
+    await flushPromises();
+    expect(state.retired).toEqual(["course:c1", "film:l2"]);
+    w2.unmount();
+    state.manage = false;
+    const { w: w3 } = await mountPage();
+    expect(w3.find('[data-test="training-remove-course-c1"]').exists()).toBe(false);
+    w3.unmount();
+    state.manage = true;
   });
 });
 
