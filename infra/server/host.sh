@@ -111,4 +111,28 @@ if ! cmp -s "$cwa_want" "$cwa_have" || [ "$("$cwa" -a status | jq -r .status)" !
   note "cloudwatch agent configured and running"; changed=1
 fi
 
+# 5. A 2 GB swap file, used only under pressure (PLATFORM-HARDENING-PROGRAM-PLAN PH-06b).
+# Neither server had swap. On 2026-11-29 one more container (PH-10's first attempt) pushed staging's
+# 3.8 GB past its RAM; the kernel OOM-killed Node at 04:03 and 04:12 UTC and every request hung for
+# ~1.5 h. With swap, a short peak (a deploy starts new containers before the old ones stop) is slow
+# for a minute instead of fatal; compose.yml's per-container `mem_limit` keeps a runaway process to
+# itself. swappiness 10: the kernel swaps out only what it must, never the working set by choice.
+# Written with dd, not fallocate: a swap file must have no holes, and dd guarantees it on any
+# filesystem. ~16 s once on gp3; 2 GB of a 30 GB root disk. CloudWatch reads swap_used_percent.
+if ! swapon --show=NAME --noheadings | grep -qx /swapfile; then
+  if [ ! -f /swapfile ]; then
+    dd if=/dev/zero of=/swapfile bs=1M count=2048 status=none
+    chmod 0600 /swapfile
+    mkswap /swapfile >/dev/null
+  fi
+  swapon /swapfile
+  note "swap on: /swapfile 2 GB"; changed=1
+fi
+grep -q '^/swapfile ' /etc/fstab || { echo '/swapfile none swap defaults 0 0' >> /etc/fstab; note "swap in /etc/fstab"; changed=1; }
+if [ "$(cat /proc/sys/vm/swappiness)" != 10 ]; then
+  echo 'vm.swappiness = 10' > /etc/sysctl.d/90-silvicom-swap.conf
+  sysctl -q -p /etc/sysctl.d/90-silvicom-swap.conf
+  note "vm.swappiness = 10"; changed=1
+fi
+
 [ "$changed" = 1 ] || note "nothing to change"
