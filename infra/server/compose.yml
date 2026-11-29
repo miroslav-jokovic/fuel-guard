@@ -28,10 +28,9 @@ x-hardened: &hardened
 x-app: &app
   image: ${APP_IMAGE:?APP_IMAGE is set by deploy.sh}
   restart: unless-stopped
-  # Railway gives each deploy RAILWAY_DEPLOYMENT_DRAINING_SECONDS between SIGTERM and SIGKILL and
-  # lib/shutdown.ts reads the same variable for its drain budget, so the two cannot disagree. Here
-  # Docker's grace period plays Railway's part, set from the same number. The variable keeps
-  # Railway's name because that is what the code reads; renaming it is AWS12's clean-up.
+  # Docker's grace period between SIGTERM and SIGKILL, and lib/shutdown.ts's drain budget (the
+  # DRAIN_SECONDS each service receives below), come from the one DRAIN_SECONDS in <env>.env, so the
+  # two cannot disagree. (Railway's name for it, RAILWAY_DEPLOYMENT_DRAINING_SECONDS, went 2026-11-28.)
   stop_grace_period: ${DRAIN_SECONDS:?}s
   # Changed settings recreate the container; without this a rotated secret waited for the next
   # commit (fetch-settings.sh says why).
@@ -85,7 +84,7 @@ services:
       # The OCR models (~139 MB, downloaded once and verified by hash) outlive the container here
       # instead of filling the /tmp tmpfs with memory — host.sh creates the directory for uid 1000.
       DOC_OCR_CACHE_DIR: /var/cache/silvicom/ocr-models
-      RAILWAY_DEPLOYMENT_DRAINING_SECONDS: ${DRAIN_SECONDS}
+      DRAIN_SECONDS: ${DRAIN_SECONDS}
       # Who holds a scheduler lane, in the lease row (lib/schedulerLease.ts processHolderMeta) — what
       # Railway's own variables said there before AWS11. The region is the awslogs one above.
       SERVICE_NAME: api
@@ -95,22 +94,18 @@ services:
       # shows and the hostname the robot check must report (applyChecks.ts `careersOrigin`). The api only: nothing
       # the worker runs builds a careers link.
       CAREERS_URL: https://${CAREERS_HOST:?}
-      # The api containers always compete for the lanes <env>.env lists in API_LANES, and only those.
-      # D-RLY2's production shape: they take `egress` (the EFS work) and the worker below takes `general`,
-      # so the HTTP processes carry no general scheduler work. On one server every container leaves from
-      # the same Elastic IP, so WEX and Med-Stop (D-MS3) see one address whichever container runs a lane —
-      # the split is about load, not about IPs. BROKER-MAIL-READER-PLAN P3 (B-1 (c)) adds `mail`, broker
-      # mail's minute tick and its text drain: production `egress,mail`; staging `mail` ALONE, so staging
-      # proves the broker-mail texts while every feed (egress, general) stays off there (RUN_SCHEDULERS=false
-      # still keeps the worker at zero). Until 2026-11-25 this was `${RUN_SCHEDULERS}` and a fixed `egress`.
-      # ⚠ A lane no process holds reads `missing` on /api/version, so the lane list and schedulerLanes.ts ship together.
-      RUN_SCHEDULERS_IN_PROCESS: "true"
-      SCHEDULER_LANES: ${API_LANES:?API_LANES must be set in <env>.env}
+      # The api containers run NO scheduler lane (PLATFORM-HARDENING-PROGRAM-PLAN D-PH6, PH-10): they serve
+      # people. Until 2026-11-28 they held `egress` and `mail` (API_LANES) because Railway gave static IPs
+      # per SERVICE (D-RLY2); on one server every container leaves from the same Elastic IP, so WEX and
+      # Med-Stop (D-MS3) see one address whichever container dials them — Med-Stop has been called from the
+      # worker since AWS11. Measured before the move (24 h, 2026-11-28): the api's event loop p99 was 814 ms
+      # a minute, which every request waited behind. The lanes are worker-egress's and worker's below.
+      RUN_SCHEDULERS_IN_PROCESS: "false"
     deploy:
       replicas: ${API_REPLICAS:?}
 
-  # The `general` lane (RLY6/RLY7's @fleetguard/worker, railway.worker.json). Same image and settings
-  # file as api (the runbook's "copy api's variables"), its own start command.
+  # The `general` lane (RLY6/RLY7's @fleetguard/worker, railway.worker.json): Samsara, scoring, digests,
+  # rollups, FleetPal, Med-Stop — the heavy work. Same image and settings file as api, its own command.
   #
   # ⚠ worker.ts does not read RUN_SCHEDULERS_IN_PROCESS: a `scheduler` worker competes for its lanes
   # from the moment it starts. So the switch is how many copies run — deploy.sh derives
@@ -146,7 +141,7 @@ services:
     environment:
       DOTENV_CONFIG_PATH: /run/settings.env
       DOTENV_CONFIG_QUIET: "true"
-      RAILWAY_DEPLOYMENT_DRAINING_SECONDS: ${DRAIN_SECONDS}
+      DRAIN_SECONDS: ${DRAIN_SECONDS}
       SERVICE_NAME: worker # the lease row's holder, as for api
       DEPLOY_ENVIRONMENT: ${ENV_NAME}
       DEPLOY_REGION: us-west-2
@@ -160,6 +155,47 @@ services:
       EFS_SOAP_ENABLED: "false"
     deploy:
       replicas: ${WORKER_REPLICAS:?WORKER_REPLICAS is set by deploy.sh from RUN_SCHEDULERS}
+
+  # The `egress` and `mail` lanes (D-PH6, PH-10): everything that dials EFS (the SOAP feeds, the card
+  # mirror sync and status poll, the mTLS watcher, the re-fetch drain) and broker mail's minute tick and
+  # its texts. Its OWN container, not the `general` worker's: card control must not wait behind a 5-minute
+  # Samsara rollup (sync_hos froze one process that long every 6 h until 2026-10-06), and the EFS login
+  # breaker and session cache are per process (efsSoapSession.ts), so one process owns the feeds.
+  # Which lanes come from <env>.env's EGRESS_LANES — production `egress,mail`, staging `mail` alone (staging
+  # proves the broker-mail texts while every feed stays off, BROKER-MAIL-READER-PLAN P3) — and deploy.sh
+  # runs one copy when the list is not empty, none when it is.
+  # ⚠ A lane no process holds reads `missing` on /api/version, so the lane list and schedulerLanes.ts ship together.
+  worker-egress:
+    <<: *app
+    command: ["node", "--import", "tsx", "apps/api/src/worker.ts"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "process.kill(1, 0)"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    volumes:
+      - type: bind
+        source: /run/silvicom/api.env
+        target: /run/settings.env
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      DOTENV_CONFIG_PATH: /run/settings.env
+      DOTENV_CONFIG_QUIET: "true"
+      DRAIN_SECONDS: ${DRAIN_SECONDS}
+      SERVICE_NAME: worker-egress
+      DEPLOY_ENVIRONMENT: ${ENV_NAME}
+      DEPLOY_REGION: us-west-2
+      WORKER_ROLE: scheduler
+      # EFS_SOAP_ENABLED is NOT overridden here: this is the one process meant to poll, and it reads the
+      # switch from the api's settings exactly as the api containers did.
+      # `none` is not a lane, so a copy started without a list fails its boot instead of running every
+      # lane (an empty SCHEDULER_LANES means all) — deploy.sh starts zero copies then anyway.
+      SCHEDULER_LANES: ${EGRESS_LANES:-none}
+    deploy:
+      replicas: ${EGRESS_WORKER_REPLICAS:?EGRESS_WORKER_REPLICAS is set by deploy.sh from EGRESS_LANES}
 
   web:
     <<: *app
@@ -177,7 +213,7 @@ services:
       DOTENV_CONFIG_PATH: /run/settings.env
       DOTENV_CONFIG_QUIET: "true"
       PORT: "8080"
-      RAILWAY_DEPLOYMENT_DRAINING_SECONDS: ${DRAIN_SECONDS}
+      DRAIN_SECONDS: ${DRAIN_SECONDS}
       RUN_SCHEDULERS_IN_PROCESS: "false" # the front door never runs schedulers (DEPLOYMENT.md)
 
   console:

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import type { TrainingCourseSummary, TrainingLessonSummary } from "@silvicom/shared";
-import { AppBadge, AppButton, AppCard as BaseCard, AppFormField, AppInput, BaseModal, DataTable, DIALOG_FOOTER_CLASS, QueryState, useQueryState, type DataTableColumn } from "@silvicom/ui";
+import { AppBadge, AppButton, AppCard as BaseCard, AppFormField, AppInput, BaseModal, DataTable, DIALOG_FOOTER_CLASS, QueryState, useConfirm, useQueryState, type DataTableColumn } from "@silvicom/ui";
 import { useToastStore } from "@/stores/toast";
 import TrainingFilmDrawer from "./TrainingFilmDrawer.vue";
-import { useCreateCourse, useCreateLesson, useTrainingCatalogue } from "./useTraining";
+import { useCreateCourse, useCreateLesson, useRetireCourse, useTrainingCatalogue } from "./useTraining";
 import { clock, publishedVersion, questionsPerSegment, VERSION_STATE, workingVersion } from "./trainingRows";
 
 /**
@@ -46,6 +46,26 @@ const courseLine = (c: TrainingCourseSummary) => {
   const minutes = Math.round(live.reduce((t, v) => t + (v.durationMs ?? 0), 0) / 60000);
   return `${live.length} published ${live.length === 1 ? "video" : "videos"}, about ${minutes} min`;
 };
+
+// ── removing a course (retired, never deleted: `useRetireCourse`) ─────────────────────────────────
+const ask = useConfirm();
+const retireCourse = useRetireCourse();
+async function removeCourse(c: TrainingCourseSummary) {
+  const films = c.lessons.filter((l) => !l.retiredAt).length;
+  const ok = await ask({
+    title: `Remove "${c.title}"?`,
+    message: `It and its ${films} ${films === 1 ? "video" : "videos"} leave this page and can no longer be sent. Links already sent keep working, and who watched and passed stays on Progress.`,
+    confirmLabel: "Remove course",
+    tone: "danger",
+  });
+  if (!ok) return;
+  try {
+    await retireCourse.mutateAsync(c.id);
+    toast.success("Course removed");
+  } catch (e) {
+    toast.error("Course not removed", e instanceof Error ? e.message : undefined);
+  }
+}
 
 // ── new course / new video ───────────────────────────────────────────────────────────────────
 const dialog = ref<{ kind: "course" } | { kind: "film"; courseId: string } | null>(null);
@@ -90,7 +110,10 @@ async function save() {
             <h2 class="text-lg font-semibold text-ink">{{ c.title }}</h2>
             <p class="text-xs text-ink-tertiary">{{ courseLine(c) }}</p>
           </div>
-          <AppButton v-if="canManage" variant="primary" size="sm" :data-test="`training-add-video-${c.id}`" @click="open({ kind: 'film', courseId: c.id })">Add video</AppButton>
+          <div v-if="canManage" class="flex gap-2">
+            <AppButton size="sm" variant="ghost" :disabled="retireCourse.isPending.value" :data-test="`training-remove-course-${c.id}`" @click="removeCourse(c)">Remove course</AppButton>
+            <AppButton variant="primary" size="sm" :data-test="`training-add-video-${c.id}`" @click="open({ kind: 'film', courseId: c.id })">Add video</AppButton>
+          </div>
         </div>
         <BaseCard padding="none">
           <DataTable :columns="columns" :rows="rowsOf(c)" embedded row-key="id" @row-click="(row) => (filmId = row.id)">

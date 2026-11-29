@@ -72,10 +72,9 @@ describe("GET /api/version", () => {
   });
 
   it("names the deployment in `environment`, because `env` is NODE_ENV and says production on staging", async () => {
-    const saved = { railway: process.env.RAILWAY_ENVIRONMENT_NAME, deploy: process.env.DEPLOY_ENVIRONMENT };
+    const saved = { deploy: process.env.DEPLOY_ENVIRONMENT };
     try {
-      delete process.env.RAILWAY_ENVIRONMENT_NAME;
-      process.env.DEPLOY_ENVIRONMENT = "staging";
+        process.env.DEPLOY_ENVIRONMENT = "staging";
       const named = (await (await fetch(`${baseUrl}/api/version`)).json()) as { env: string; environment: string | null };
       expect(named.environment).toBe("staging");
       expect(named.env).toBe("test");
@@ -83,8 +82,6 @@ describe("GET /api/version", () => {
       const unnamed = (await (await fetch(`${baseUrl}/api/version`)).json()) as { environment: string | null };
       expect(unnamed.environment).toBeNull();
     } finally {
-      if (saved.railway === undefined) delete process.env.RAILWAY_ENVIRONMENT_NAME;
-      else process.env.RAILWAY_ENVIRONMENT_NAME = saved.railway;
       if (saved.deploy === undefined) delete process.env.DEPLOY_ENVIRONMENT;
       else process.env.DEPLOY_ENVIRONMENT = saved.deploy;
     }

@@ -133,7 +133,7 @@ describe("G-launch-gate — the simulator is exempt only where its own gate allo
 
   it.each([
     ["production", { DEPLOY_ENVIRONMENT: "production" }],
-    ["a built server with no deployment name", { NODE_ENV: "production", DEPLOY_ENVIRONMENT: "", RAILWAY_ENVIRONMENT_NAME: "" }],
+    ["a built server with no deployment name", { NODE_ENV: "production", DEPLOY_ENVIRONMENT: "" }],
   ])("on %s, a simulator campaign is refused at the door and stays paused", async (_name, envs) => {
     for (const [k, v] of Object.entries(envs)) vi.stubEnv(k, v);
     world({ provider: "simulator", is_sandbox: true });

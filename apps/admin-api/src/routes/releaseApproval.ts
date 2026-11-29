@@ -49,7 +49,7 @@ export function releaseApprovalRouter(): Router {
     cached = { at: Date.now(), candidate: c };
     return c;
   }
-  const isProduction = (req: Request) => getAppLocals(req).env.RAILWAY_GIT_BRANCH === "production";
+  const isProduction = (req: Request) => getAppLocals(req).env.GIT_BRANCH === "production";
 
   function productionOnly(req: Request, res: Response, next: NextFunction): void {
     if (!isProduction(req)) {

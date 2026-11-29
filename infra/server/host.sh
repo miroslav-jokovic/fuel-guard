@@ -91,4 +91,24 @@ for vol in silvicom_caddy_data silvicom_caddy_config; do
   fi
 done
 
+# 4. The CloudWatch agent: memory and root-disk use, once a minute (PLATFORM-HARDENING-PROGRAM-PLAN PH-06).
+# EC2 itself reports CPU and network but never memory or disk, and both have hurt here: the 30 GB staging
+# disk filled after six deploys (ssm-deploy.sh, 2026-10-23), and one api process held 1.2 GB on Railway.
+# Both roles already carry CloudWatchAgentServerPolicy; the package was on the image but never configured
+# (measured on staging 2026-11-28: "configstatus": "not configured"). Two metrics per server, ~$0.60 a
+# month each; the alarms on them are infra/monitoring.sh's (owner-run). Re-applied only when the
+# checked-in config differs from the installed one, or the agent is not running.
+cwa=/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl
+if ! rpm -q amazon-cloudwatch-agent >/dev/null 2>&1; then
+  dnf install -q -y amazon-cloudwatch-agent >/dev/null
+  note "installed amazon-cloudwatch-agent"; changed=1
+fi
+cwa_want="$(dirname "$0")/cloudwatch-agent.json"
+cwa_have=/opt/aws/amazon-cloudwatch-agent/etc/silvicom.json
+if ! cmp -s "$cwa_want" "$cwa_have" || [ "$("$cwa" -a status | jq -r .status)" != running ]; then
+  install -m 0644 "$cwa_want" "$cwa_have"
+  "$cwa" -a fetch-config -m ec2 -c "file:$cwa_have" -s >/dev/null
+  note "cloudwatch agent configured and running"; changed=1
+fi
+
 [ "$changed" = 1 ] || note "nothing to change"

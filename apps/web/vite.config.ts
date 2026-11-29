@@ -6,10 +6,12 @@ import { readFileSync } from "node:fs";
 import { portalTokens } from "./src/portal/rootBlock";
 import { Features } from "lightningcss";
 
-// One id per BUILD: the Railway commit SHA when deployed, else the build instant. It is baked into the
-// bundle (__APP_VERSION__) AND emitted as /version.json, so a running tab can detect that a newer build
-// has shipped and offer a refresh (see composables/useAppUpdate.ts).
-const buildId = process.env.RAILWAY_GIT_COMMIT_SHA ?? `local-${Date.now()}`;
+// One id per BUILD: the commit SHA when deployed (`GIT_COMMIT_SHA`, a build argument the image passes in
+// before `vite build` — infra/image/Dockerfile), else the build instant. It is baked into the bundle
+// (__APP_VERSION__) AND emitted as /version.json, so a running tab can detect that a newer build has
+// shipped and offer a refresh (see composables/useAppUpdate.ts). It read Railway's RAILWAY_GIT_COMMIT_SHA
+// until 2026-11-28, so every AWS build was named by its timestamp (RAILWAY-REMOVAL-PLAN R3).
+const buildId = process.env.GIT_COMMIT_SHA || `local-${Date.now()}`;
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {

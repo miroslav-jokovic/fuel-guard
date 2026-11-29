@@ -4,11 +4,11 @@
  * they are.
  *
  * ── WHERE THE NAME COMES FROM (measured 2026-11-02) ─────────────────────────────────────────────────
- *   · Railway sets `RAILWAY_ENVIRONMENT_NAME`: `production` and `uat` (`railway environment list`).
  *   · AWS sets `DEPLOY_ENVIRONMENT` from `infra/server/<env>.env`'s `ENV_NAME`, which `deploy.sh`
  *     restricts to `staging` or `production` (compose.yml passes it to every service).
- *   · A laptop and CI set neither.
- * Railway first, until AWS12 removes Railway — the order `schedulerLease.ts` already used.
+ *   · A laptop and CI set none.
+ * Railway's `RAILWAY_ENVIRONMENT_NAME` was read first until 2026-11-28 (RAILWAY-REMOVAL-PLAN §3 step 3);
+ * `uat`, Railway's staging name, stays on the non-production list so a leftover can never read as production.
  *
  * ⚠ `NODE_ENV` is NOT the environment. Every deployed host runs `NODE_ENV=production`, staging
  * included: `GET /api/version`'s `env` field (which `verify:live` prints) says `production` on staging,
@@ -19,7 +19,7 @@
 export type ProcessEnv = Record<string, string | undefined>;
 
 export function deployEnvironmentName(env: ProcessEnv = process.env): string | null {
-  const name = env.RAILWAY_ENVIRONMENT_NAME ?? env.DEPLOY_ENVIRONMENT;
+  const name = env.DEPLOY_ENVIRONMENT;
   return name && name.trim() !== "" ? name.trim() : null;
 }
 

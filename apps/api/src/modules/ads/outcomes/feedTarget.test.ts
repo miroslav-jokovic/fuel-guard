@@ -15,8 +15,8 @@ import { CONN, lead, ORG, outcome, world } from "./outcomeWorld.js";
  * `SIMULATOR_DATASET_ID`.
  */
 
-const STAGING = { RAILWAY_ENVIRONMENT_NAME: "uat", NODE_ENV: "production" };
-const PRODUCTION = { RAILWAY_ENVIRONMENT_NAME: "production", NODE_ENV: "production" };
+const STAGING = { DEPLOY_ENVIRONMENT: "staging", NODE_ENV: "production" };
+const PRODUCTION = { DEPLOY_ENVIRONMENT: "production", NODE_ENV: "production" };
 const on = (dataset_id: string): AdsSettings => ({ ...ADS_SETTINGS_UNSET, outcome_feed: { enabled: true, dataset_id } });
 const ACTOR = { id: "00000000-0000-4000-8000-0000000000d1", name: "Owner" };
 

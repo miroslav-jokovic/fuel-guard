@@ -10,8 +10,7 @@ import { getBuildInfo } from "./buildInfo.js";
  * credential, and a copy of the tag in our database (a `releases` table written by the workflow)
  * would have been a second record of a fact git already holds.
  *
- * Bounded on purpose. GitHub allows an unauthenticated caller 60 requests an hour per IP, and
- * Railway's egress IPs are shared, so:
+ * Bounded on purpose. GitHub allows an unauthenticated caller 60 requests an hour per IP, so:
  *   - only a process deployed from the `production` branch asks. Staging (main) is never tagged,
  *     so it would ask for ever and find nothing;
  *   - a found version is kept for the life of the process — a commit's tag does not change;
@@ -25,6 +24,14 @@ import { getBuildInfo } from "./buildInfo.js";
 export const RELEASE_TAG = /^v(\d{4})\.(\d{2})\.(\d{2})(?:\.(\d+))?$/;
 
 const RETRY_MS = 5 * 60_000;
+
+/**
+ * The repository whose tags name a release. Until 2026-10-28 it came from Railway's
+ * `RAILWAY_GIT_REPO_OWNER`/`_NAME`; AWS sets no such pair, so from that day every production
+ * `/api/version.version` read null (RAILWAY-REMOVAL-PLAN R1). There is one repository, so it is a
+ * constant, overridable by `GITHUB_REPOSITORY` (`owner/name`, the variable GitHub Actions sets) for a fork.
+ */
+export const RELEASE_REPOSITORY = "miroslav-jokovic/fuel-guard";
 const TIMEOUT_MS = 3_000;
 
 /** Later release first: by date, then by the same-day hotfix counter. Pure. */
@@ -86,8 +93,7 @@ async function ask(owner: string, repo: string, commit: string): Promise<string 
 export async function getReleaseVersion(env: NodeJS.ProcessEnv = process.env, now = Date.now()): Promise<string | null> {
   if (found) return found;
   const { commit, branch } = getBuildInfo();
-  const owner = env.RAILWAY_GIT_REPO_OWNER;
-  const repo = env.RAILWAY_GIT_REPO_NAME;
+  const [owner, repo] = (env.GITHUB_REPOSITORY?.trim() || RELEASE_REPOSITORY).split("/");
   if (branch !== "production" || !commit || !owner || !repo) return null;
   if (inFlight) return inFlight;
   if (now - lastAskedAt < RETRY_MS) return null;

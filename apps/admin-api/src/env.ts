@@ -21,9 +21,11 @@ const EnvSchema = z.object({
   // Absolute path to the built admin SPA to serve (single-service deploy for the platform plane).
   ADMIN_DIST: z.string().optional(),
 
-  // Tonight's release (D-REL14). Railway sets RAILWAY_GIT_BRANCH on a git deploy; only the console
-  // that follows `production` writes the database release.yml reads, so only it may approve.
-  RAILWAY_GIT_BRANCH: z.string().optional(),
+  // Tonight's release (D-REL14): only the console that follows `production` writes the database
+  // release.yml reads, so only it may approve. The image sets GIT_BRANCH (infra/image/Dockerfile,
+  // `production` from aws-production.yml). It read Railway's RAILWAY_GIT_BRANCH until 2026-11-28, so on
+  // AWS every approval answered 409 not_production (RAILWAY-REMOVAL-PLAN R2).
+  GIT_BRANCH: z.string().optional(),
   GITHUB_REPOSITORY: z.string().default("miroslav-jokovic/fuel-guard"),
   // Optional: lifts GitHub's anonymous rate limit on the release PR read. Read-only scope is enough.
   GITHUB_TOKEN: z.string().optional(),
