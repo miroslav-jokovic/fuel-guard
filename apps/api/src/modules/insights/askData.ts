@@ -6,7 +6,7 @@ import type { Env } from "../../env.js";
 import { anthropicClient } from "../../lib/anthropic.js";
 import { runCapability } from "../../lib/assistantCapability.js";
 import { assistantCapabilityFor } from "./assistantCapabilities.js";
-import { getFleetMpg, getFleetMpgSeries } from "../fuel-spend/index.js";
+import { getFleetMpgSeries } from "../fuel-spend/index.js";
 import { fetchAllPaged, nameMaps } from "./askReads.js";
 import { toolsFor } from "./askTools.js";
 import { openAssistantView } from "./openAssistantView.js";
@@ -56,33 +56,6 @@ async function runFuelTool(
   ctx: { period: number; since: string; limit: number },
 ): Promise<unknown> {
   const { period, since, limit } = ctx;
-
-  if (name === "fuel_economics") {
-    const [rows, fleet] = await Promise.all([
-      fetchAllPaged<FuelRow>((lo, hi) =>
-        admin.from("fuel_transactions").select("gallons, total_cost, tank_type").eq("org_id", orgId).gte("fueled_at", since).order("fueled_at", { ascending: true }).range(lo, hi)),
-      // The ONE definition (M4, D-MPG1). The assistant used to compute a gallon-weighted mean here —
-      // the fourth copy — and it answered a question the Dashboard answered differently, which is how
-      // an assistant loses a user's trust in one exchange.
-      getFleetMpg(admin, orgId, since.slice(0, 10), new Date().toISOString().slice(0, 10)),
-    ]);
-    let gallons = 0, spend = 0, reeferSpend = 0, reeferGal = 0;
-    for (const r of rows) {
-      const g = Number(r.gallons) || 0, c = n(r.total_cost) ?? 0;
-      gallons += g; spend += c;
-      if (r.tank_type === "reefer") { reeferSpend += c; reeferGal += g; }
-    }
-    return {
-      period_days: period, fills: rows.length, gallons: Math.round(gallons), spend: Math.round(spend),
-      avg_price_per_gal: gallons > 0 ? Math.round((spend / gallons) * 1000) / 1000 : null,
-      fleet_mpg: fleet.mpg,
-      // Handed to the model, not dropped: a withheld figure with its reason lets the assistant say
-      // "we cannot measure that yet, because…", where a bare null invites it to guess.
-      fleet_mpg_unavailable_because: fleet.reason,
-      fleet_mpg_measured_share: fleet.measuredShare,
-      reefer_spend: Math.round(reeferSpend), reefer_gallons: Math.round(reeferGal),
-    };
-  }
 
   if (name === "fuel_ranking") {
     const by = input.by === "vehicle" ? "vehicle" : input.by === "station" ? "station" : "driver";
@@ -163,7 +136,7 @@ async function runTool(admin: SupabaseClient, orgId: string, name: string, input
   // AIN-1: a page-backed read is its module's capability — arguments parsed with its own Zod, then run.
   const capability = assistantCapabilityFor(name);
   if (capability) return runCapability(capability, admin, orgId, input);
-  if (name === "fuel_economics" || name === "fuel_ranking" || name === "spend_trend") {
+  if (name === "fuel_ranking" || name === "spend_trend") {
     return runFuelTool(admin, orgId, name, input, { period, since, limit });
   }
 
@@ -285,13 +258,6 @@ async function runTool(admin: SupabaseClient, orgId: string, name: string, input
     ]);
     const total = tot.count ?? 0, covered = cov.count ?? 0;
     return { period_days: period, fills: total, corroborated: covered, coverage_pct: total > 0 ? Math.round((covered / total) * 100) : null };
-  }
-
-  if (name === "import_activity") {
-    const { data } = await admin
-      .from("imports").select("source, kind, filename, status, total_rows, inserted_rows, duplicate_rows, created_at")
-      .eq("org_id", orgId).gte("created_at", since).order("created_at", { ascending: false }).limit(limit);
-    return { period_days: period, imports: data ?? [] };
   }
 
   if (name === "fleet_roster") {

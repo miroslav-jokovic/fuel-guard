@@ -51,7 +51,6 @@ export const ASSISTANT_TOOL_ACCESS = {
   odometer_accuracy: [view("fuel")],
   count_signal: [view("fuel")],
   fuel_report: [view("fuel")],
-  fuel_economics: [view("fuel")],
   fuel_ranking: [view("fuel")],
   spend_trend: [view("fuel")],
   // IFTA ledger (`fuel.ifta`; `/api/ifta/period` asks `requireSection("fuel", "view")`, no module).
@@ -60,7 +59,6 @@ export const ASSISTANT_TOOL_ACCESS = {
   // Fuel cards (`fuel.cards`; `GET /api/fuel-cards` asks `requireSection("fuel", "view")`, no module).
   card_holds: [view("fuel")],
   telematics_coverage: [view("fuel")],
-  import_activity: [view("fuel")],
   // Driver performance and Idling are safety pages (`safety.driver-performance`, `safety.idling`;
   // `/api/idle/*` asks `requireSection("safety", "view")`).
   driver_performance: [view("safety")],
@@ -114,14 +112,12 @@ export const ASSISTANT_TOOL_PAGE: Record<AssistantToolName, string | null> = {
   odometer_accuracy: null,
   count_signal: null,
   fuel_report: "fuel.spend",
-  fuel_economics: null,
   fuel_ranking: null,
   spend_trend: null,
   ifta_report: "fuel.ifta",
   declined_summary: null,
   card_holds: "fuel.cards",
   telematics_coverage: null,
-  import_activity: null,
   driver_performance: null,
   idling_summary: null,
   idle_report: "safety.idling",

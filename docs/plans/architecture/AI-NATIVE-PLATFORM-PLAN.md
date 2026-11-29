@@ -370,6 +370,16 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
 - **Q-AIN6 — first L4 policy candidate (AIN-7)?** (a) compliance reminders to drivers (blocked on
   Q-TR9 texting); (b) narrow card hold on a high-severity anomaly; (c) ad budget moves within caps.
   **Recommend (c)** — `ads_approvals` already models it and the blast radius is money already capped.
+- **Q-AIN8 — figures the assistant states that NO page shows (found at AIN-2, 2026-11-29).** D-AIN4 says
+  every AI figure is a page's. Measured: these legacy figures have no page — siphoning-event count
+  (`fleet_summary`), fuel spend/MPG ranked **by driver** and station **spend** (`fuel_ranking`), worst
+  idlers **by driver** (`idling_summary`), declines split by suspicion level (`declined_summary`, the Fuel
+  log counts them in the browser), cases by signal (`count_signal`, the Alerts page has no signal filter).
+  Candidates: (a) build the page view first, then the tool reads it; (b) drop that part of the tool;
+  (c) keep it on a named, shrink-only exception list. **Recommend (a) for driver MPG ranking** (asked ×4 in
+  production, eval `worst-mpg-drivers-q`) and worst idlers by driver; **(b) for the siphon count and the
+  per-level decline split** (no page and no ask in production); **(c) for `count_signal` until the Alerts
+  page grows a signal filter** (Q-AI14's sibling).
 - **Q-AIN7 — the HOS-availability and hazmat-eligibility capabilities (§8): plan them now?**
   **Recommend: one plan each, after PH-60 shows dispatch minutes justify them.**
 
@@ -407,3 +417,17 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   the owner's go. The "4 hand-edited pin files" in §3 G3 were measured: per-TOOL pins are only
   `askTools.test.ts`'s name check; the rest are per-VIEW and per-role owner rulings, which stay hand-written
   on purpose (they pin decisions, not lists). Next: AIN-2 (the 13 legacy tools).
+
+- 2026-11-29 — **AIN-1 slice 1 merged (#2751). AIN-2 mapped** (read-only audit of origin/main): of the 13
+  legacy tools, **2 retire** — `fuel_economics` (every field is `fuel_report`'s, from `readFuelReport`, with
+  the page's tractor/reefer split instead of a mixed total) and `import_activity` (`/import` was retired;
+  no page reads `imports`) — done in this slice; **5 move onto the Dashboard's own read**
+  `readDashboardSummary(admin, orgId, from, to)` (`insights/dashboardSummary.ts:71`) or
+  `countDeclinedAttempts` — `fleet_summary` (minus siphons), `top_risk` (becomes "open cases now, top 5",
+  the Dashboard's definition), `telematics_coverage`, `declined_summary`'s total, and `spend_trend` (becomes
+  `fuel_report by=week`); **the rest are blocked by browser-only page reads** — `odometer_accuracy`
+  (`useOdometerMismatches.ts`), `driver_performance` (`useDriverPerformance*.ts`), `fleet_roster`
+  (`useVehicles/useDrivers/useTrailers`), `count_signal` (`useAnomalies.ts`) — each needs its page's query
+  moved to an API read first, which D-PH2/PH-52 already want. Partial figures with no page: Q-AIN8.
+  `idling_summary` stays until `readFleetIdleVerdict` returns its `trucks` (F21 ruled it the only
+  worst-idler tool). Eval cases updated; **re-running the eval waits on the owner's go** (≈ $0.06).

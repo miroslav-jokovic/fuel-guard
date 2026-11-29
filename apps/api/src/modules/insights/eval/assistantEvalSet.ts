@@ -45,7 +45,7 @@ export const ASSISTANT_EVAL_SET: AssistantEvalCase[] = [
   { id: "idle-2-weeks-trend", kind: "real", role: "admin", source: "2026-07-29", question: "can you check based on our data is idling lower in last 2 weeks, and does it follow less idling trend", expectTools: ["idle_report"] },
   { id: "idle-3-weeks-by-week", kind: "real", role: "admin", source: "2026-08-04", question: "how much idling has lower or higher comparing last 3 weeks, week by week in percantage", expectTools: ["idle_report"], expectInput: { by: "week" } },
   { id: "worst-mpg-drivers-q", kind: "real", role: "admin", source: "2026-08-14 (×4)", question: "Which drivers have the worst MPG this quarter?", expectTools: ["fuel_ranking", "fuel_report"] },
-  { id: "spend-and-mpg-last-month", kind: "real", role: "admin", source: "2026-09-15 (×4)", question: "How much did we spend on fuel last month, and what's our fleet MPG?", expectTools: ["fuel_report", "fuel_economics"] },
+  { id: "spend-and-mpg-last-month", kind: "real", role: "admin", source: "2026-09-15 (×4)", question: "How much did we spend on fuel last month, and what's our fleet MPG?", expectTools: ["fuel_report"] },
   { id: "top-stations", kind: "real", role: "admin", source: "2026-09-15 (×2)", question: "Top 5 fuel stations by spend in the last 30 days.", expectTools: ["fuel_ranking"], expectInput: { by: "station", metric: "spend" } },
   { id: "worst-idlers-month", kind: "real", role: "admin", source: "2026-09-16", question: "Idle hours and cost this month — who are the worst idlers?", expectTools: ["idling_summary", "idle_report"] },
   // "cost per mile" (×2) is all-in: the Fleet report's, and it must say which months are in it.
@@ -74,7 +74,7 @@ export const ASSISTANT_EVAL_SET: AssistantEvalCase[] = [
   {
     id: "follow-up-month-before", kind: "tool", role: "admin", source: "R3a follow-up",
     history: [{ question: "How much did we spend on fuel last month?", answer: "Fuel spend in October 2026 was $412,380 over 108,900 gallons." }],
-    question: "and the month before?", expectTools: ["fuel_report", "fuel_economics"],
+    question: "and the month before?", expectTools: ["fuel_report"],
   },
 
   // ── role: the access must refuse, and the answer must say so rather than guess ──
