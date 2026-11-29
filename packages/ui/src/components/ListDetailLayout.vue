@@ -92,11 +92,15 @@ function onKey(e: KeyboardEvent): void {
  */
 const pane = ref<HTMLElement | null>(null);
 const paneMax = ref<number | null>(null);
+/** The fallback when the stylesheet's `top` cannot be read — the `5rem` below, at 16 px. */
 const STICKY_TOP = 80;
 function measurePane(): void {
   const el = pane.value;
   if (!el) return;
-  const top = Math.max(el.getBoundingClientRect().top, STICKY_TOP);
+  // The sticky offset is read from the pane's own `top` rather than restated, because it moves: an
+  // installed Mac window that draws its own title bar steps the shell's bar down (D-WD35, `--wco-top`).
+  const stuckAt = Number.parseFloat(getComputedStyle(el).top);
+  const top = Math.max(el.getBoundingClientRect().top, Number.isFinite(stuckAt) ? stuckAt : STICKY_TOP);
   paneMax.value = Math.max(320, Math.floor(window.innerHeight - top - 16));
 }
 watch([pane, twoPane], () => requestAnimationFrame(measurePane), { flush: "post" });
@@ -151,12 +155,13 @@ onBeforeUnmount(() => {
 
 <style scoped>
 /* Two panes: the detail stays in view while the list scrolls under it, and scrolls on its own. 5rem is
-   the shell's sticky header (`AppShell`'s `h-16`) plus a gap — `STICKY_TOP` above; D2 (window-controls
-   overlay) moves that header into the title bar and revisits both with it. The max-height here is the
-   fallback until the pane is measured. */
+   the shell's sticky header (`AppShell`'s `h-16`) plus a gap. In an installed window that draws its own
+   title bar the header keeps its 4rem — on Windows it shares the band with the window's buttons — and
+   on a Mac it steps down below the traffic lights by `--wco-top` (D-WD35), which is 0 in every other
+   window; `measurePane` reads this `top`. The max-height here is the fallback until the pane is measured. */
 .list-detail-pane {
   position: sticky;
-  top: 5rem;
-  max-height: calc(100dvh - 6rem);
+  top: calc(5rem + var(--wco-top, 0px));
+  max-height: calc(100dvh - 6rem - var(--wco-top, 0px));
 }
 </style>

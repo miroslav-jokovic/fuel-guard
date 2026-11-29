@@ -19,7 +19,7 @@ const ready = computed(() => distance.value >= PULL_THRESHOLD_PX);
     role="status"
     data-testid="pull-to-refresh"
   >
-    <div class="flex items-center gap-2 rounded-full border border-ink-inverse/10 bg-surface-inverse/80 px-4 py-2 text-xs text-ink-inverse shadow-overlay backdrop-blur-md">
+    <div class="flex items-center gap-2 float-pill rounded-full border border-ink-inverse/10 bg-surface-inverse/80 px-4 py-2 text-xs text-ink-inverse shadow-overlay backdrop-blur-md">
       <span class="relative flex size-2" aria-hidden="true">
         <span v-if="refreshing || ready" class="absolute inline-flex h-full w-full animate-ping rounded-full bg-success-400 opacity-60 motion-reduce:animate-none" />
         <span class="relative inline-flex size-2 rounded-full" :class="refreshing || ready ? 'bg-success-400' : 'bg-ink-inverse/40'" />

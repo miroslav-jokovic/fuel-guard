@@ -145,4 +145,14 @@ const panelWidth = computed(() => WIDTHS[props.size]);
     padding-bottom: env(safe-area-inset-bottom);
   }
 }
+/* An installed window on a PC that draws its own title bar (D-WD35): the drawer runs to the window's
+   top, and its Close button sat exactly under the window's minimise / maximise / close. The panel
+   starts below the band instead; `--wco-height` is the band (`useWindowControlsOverlay`), absent —
+   so 0 — in every other window. */
+@media (display-mode: window-controls-overlay) {
+  .slide-over-panel {
+    padding-top: var(--wco-height, 0px);
+    background: var(--surface);
+  }
+}
 </style>

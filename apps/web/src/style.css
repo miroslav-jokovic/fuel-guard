@@ -132,6 +132,9 @@ body {
     position: relative;
     z-index: 1;
     min-width: 0;
+    /* Below a Mac's traffic lights in an installed window that draws its own title bar (D-WD35,
+       `lib/titlebar.ts`); 0 everywhere else, `useWindowControlsOverlay` sets it. */
+    padding-top: var(--wco-top, 0px);
   }
 
   .sidebar-divider {
@@ -573,16 +576,72 @@ body {
 @media (prefers-reduced-transparency: reduce) {
   .map-panel {
     background: var(--surface);
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* ── the shell's other translucent surfaces (WARNING-DESK-V2-PLAN D-WD36) ─────────────────────────
+   The same request as the map panels' above, answered for every surface that is see-through today:
+   the top bar's 95 % material once the page scrolls (`shell-bar-material`), the bell's float on a
+   plate (`bar-float`), the update and pull-to-refresh pills (`float-pill`), and the blur behind the
+   phone's sidebar drawer (`scrim-blur` — the scrim stays: it is dimming, not material, and a dim
+   with no blur reads the same to a person who asked for less transparency). Solid, and the blur off
+   rather than left under an opaque fill, for the map panels' reason. Unlayered, so it outranks the
+   Tailwind utilities on the same elements.
+   ⚠ `-webkit-backdrop-filter` BEFORE `backdrop-filter`, here and in the map panels' blocks. The other
+   order is minified to the prefixed line alone (measured in the built CSS, 2026-11-29), and Chromium
+   then keeps the utility's unprefixed blur: the map panels' reduced-transparency rule had been a
+   no-op in Chrome and Edge since it shipped. `shell.viewports.spec.ts` reads the computed value. */
+@media (prefers-reduced-transparency: reduce) {
+  .shell-bar-material {
+    background-color: var(--canvas);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .bar-float {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .float-pill {
+    background-color: var(--surface-inverse);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .scrim-blur {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* ── the installed window's title bar is the app's (D-WD35) ──────────────────────────────────────
+   Only in `display-mode: window-controls-overlay` — an installed window on a PC or a Mac whose person
+   has not switched back to the classic title bar; every phone and every browser tab skip the block.
+   The top bar's empty part drags the window, as the operating system's bar did; its controls stay
+   clickable. Everything that opens OVER the bar — Headless UI's portal (drawers, dialogs, the
+   palette) and the shell's fixed pills and banners, all on `z-dialog` or above — is `no-drag`, or a
+   click on a drawer's scrim where the bar lies underneath would move the window instead of closing
+   the drawer: Chromium sums the drag regions under a point, whatever is painted on top of them. */
+@media (display-mode: window-controls-overlay) {
+  .shell-titlebar {
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+  .shell-titlebar-control,
+  #headlessui-portal-root,
+  .z-dialog,
+  .z-toast {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
   }
 }
 
 @media (prefers-contrast: more) {
   .map-panel {
     background: var(--surface);
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     border-color: var(--ink-secondary);
   }
 }

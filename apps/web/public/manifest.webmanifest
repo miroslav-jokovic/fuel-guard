@@ -6,6 +6,7 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "display_override": ["window-controls-overlay"],
   "background_color": "#18274d",
   "theme_color": "#18274d",
   "launch_handler": { "client_mode": ["navigate-existing", "auto"] },
