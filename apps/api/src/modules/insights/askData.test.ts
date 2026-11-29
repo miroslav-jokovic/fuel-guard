@@ -33,6 +33,14 @@ vi.mock("../fuel-spend/index.js", () => ({
   REPORT_PERIODS: ["last_month"],
 }));
 vi.mock("../fuel/index.js", () => ({ FUEL_EVENT_DROP: "drop" }));
+// AIN-1: the page-backed reads are module capabilities now. The loop's tests need only one, `fuel_report`,
+// wired to the mock above with a pass-through schema; the real capabilities' schemas and parsing are
+// `assistantCapabilities.test.ts`'s.
+const passthrough = await vi.hoisted(async () => (await import("zod")).z.object({}).passthrough());
+vi.mock("./assistantCapabilities.js", () => {
+  const fuel = { name: "fuel_report", description: "Fuel costs.", input: passthrough, run: (...a: unknown[]) => assistantFuelReport(...a) };
+  return { ASSISTANT_CAPABILITIES: [fuel], assistantCapabilityFor: (n: string) => (n === "fuel_report" ? fuel : undefined) };
+});
 vi.mock("../idle/index.js", () => ({ assistantIdleReport: vi.fn() }));
 vi.mock("../recruiting/index.js", () => ({ assistantRecruiting: vi.fn(), RECRUITING_WAITING: ["us", "them"] }));
 vi.mock("../efs/index.js", () => ({ assistantCardHolds: vi.fn(), CARD_HOLD_STATUSES: ["Hold", "Fraud"] }));

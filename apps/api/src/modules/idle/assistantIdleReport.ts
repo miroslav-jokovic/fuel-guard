@@ -1,4 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import { assistantCapability } from "../../lib/assistantCapability.js";
+import { ASSISTANT_REPORT_PERIODS } from "@silvicom/shared";
 import {
   ASSISTANT_TOOL_PAGE,
   assistantMonthsIn,
@@ -126,3 +129,25 @@ export async function assistantIdleReport(
   }
   return result;
 }
+
+// ── AIN-1 (D-AIN3, F21 D-AI2): the assistant's capability for this read, declared beside it ──────────
+// The words the model is shown and the Zod its arguments are parsed with; the wire schema is derived
+// (`lib/assistantCapability.ts`). Moved verbatim from `insights/askTools.ts`, where it was hand-written.
+export const idleReportCapability = assistantCapability({
+  name: "idle_report",
+  description:
+    "The Idling page's fleet figures for a calendar period: engine-on, drive and idle hours, idle % of engine-on, " +
+      "AVOIDABLE idle hours and cost (trucks with no APU or optimized idle, judged only when observed long enough; the " +
+      "page's headline), reducible idle (every covered truck), how many trucks were judged or left out, and the day the " +
+      "figures reach through. Always includes the previous period of equal length. by=week gives Monday-to-Sunday " +
+      "weeks (week over week); by=month gives calendar months. Use for idling trends, 'this week vs last week', or any " +
+      "idle question naming a month, quarter or dates. no_idle_data means nothing was recorded: say so, never estimate.",
+  input: z.object({
+    period: z.enum(ASSISTANT_REPORT_PERIODS).describe("Calendar period on the carrier's clock. Ignored when from/to are given.").optional(),
+    days: z.number().int().describe("Only for period=last_n_days (default 30).").optional(),
+    from: z.string().describe("First day, YYYY-MM-DD (with to).").optional(),
+    to: z.string().describe("Last day, YYYY-MM-DD, inclusive.").optional(),
+    by: z.enum(["total", "week", "month"]).optional(),
+  }),
+  run: (admin, orgId, input) => assistantIdleReport(admin, orgId, input),
+});

@@ -1,4 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import { assistantCapability } from "../../lib/assistantCapability.js";
+import { ASSISTANT_REPORT_PERIODS } from "@silvicom/shared";
 import {
   assistantUnitKey,
   coverageIsPrintable,
@@ -166,3 +169,25 @@ export async function assistantMaintenanceCost(
     fleetpal_units_not_matched_to_our_equipment: coverage.unmatchedUnits,
   };
 }
+
+// ── AIN-1 (D-AIN3, F21 D-AI2): the assistant's capability for this read, declared beside it ──────────
+// The words the model is shown and the Zod its arguments are parsed with; the wire schema is derived
+// (`lib/assistantCapability.ts`). Moved verbatim from `insights/askTools.ts`, where it was hand-written.
+export const maintenanceCostCapability = assistantCapability({
+  name: "maintenance_cost",
+  description:
+    "Repair bills for named trucks or trailers over a period (default: the last 12 full months, as the truck page): " +
+      "FleetPal's cost per unit with parts, labour, labour hours, services, fees and tax, repairs, days in the shop, " +
+      "miles and cost per mile. TWO SOURCES, never mixed: fleetpal_cost includes the shop's own labour, which McLeod " +
+      "books as wages; McLeod's maintenance accounts are FLEET-WIDE per month only (mcleod_by_month), with no truck on " +
+      "them, so never give a McLeod figure for one unit or divide McLeod by trucks. share_of_ledger_seen_through_fleetpal " +
+      "is a lower bound: say 'at least'. If cost_unavailable is present, there is NO figure: give the reason and the months.",
+  input: z.object({
+    units: z.array(z.string()).describe(`Truck or trailer unit numbers exactly as written (at most ${MAX_MAINTENANCE_UNITS}).`),
+    period: z.enum(ASSISTANT_REPORT_PERIODS).describe("Calendar period on the carrier's clock. Leave out for the last 12 full months.").optional(),
+    days: z.number().int().describe("Only for period=last_n_days.").optional(),
+    from: z.string().describe("First day, YYYY-MM-DD (with to).").optional(),
+    to: z.string().describe("Last day, YYYY-MM-DD, inclusive.").optional(),
+  }),
+  run: (admin, orgId, input) => assistantMaintenanceCost(admin, orgId, input),
+});

@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import { assistantCapability } from "../../lib/assistantCapability.js";
 import {
   ASSISTANT_TOOL_PAGE,
   assistantMonthsIn,
@@ -294,3 +296,46 @@ export async function assistantIncomeStatement(
     })),
   };
 }
+
+// ── AIN-1 (D-AIN3, F21 D-AI2): the assistant's capability for this read, declared beside it ──────────
+// The words the model is shown and the Zod its arguments are parsed with; the wire schema is derived
+// (`lib/assistantCapability.ts`). Moved verbatim from `insights/askTools.ts`, where it was hand-written.
+export const financeReportCapability = assistantCapability({
+  name: "finance_report",
+  description:
+    "The Fleet report from the McLeod ledger, for whole calendar months: ALL-IN revenue, expenses and net, and each " +
+      "per measured mile (cost_per_mile here is total operating cost per mile, not fuel only), split into company trucks " +
+      "and owner-operators, plus empty miles and expense families (driver pay, fuel, leases, insurance…). Use this for " +
+      "'cost per mile', profit, margin, revenue or 'what did a mile cost us'; NOT for fuel spend, gallons or fuel price, " +
+      "which are fuel_report's (the ledger's fuel family is the accounting view, posted late). by=truck gives loads, miles and revenue per " +
+      "truck (name units, or get the top trucks by revenue). There is NO per-truck cost or profit: say so, never estimate one. " +
+      "by=contractor gives each owner-operator's revenue, pay and margin; by=month splits the period by month. " +
+      "ALWAYS state the provenance: which months are in the figures; any month not swept or left out, and why; any month " +
+      "still open in McLeod, which can change, so never call it final; and when McLeod was last synced. " +
+      "A null per-mile figure is withheld: give per_mile_unavailable_because. Figures equal the Fleet report page.",
+  input: z.object({
+    period: z.enum(FINANCE_PERIODS).describe("Calendar period on the carrier's clock (default last_month). Ignored when from/to are given.").optional(),
+    from: z.string().describe("First day, YYYY-MM-DD (with to). Widened to whole months: the ledger is monthly.").optional(),
+    to: z.string().describe("Last day, YYYY-MM-DD, inclusive.").optional(),
+    by: z.enum(["total", "truck", "contractor", "month"]).optional(),
+    units: z.array(z.string()).describe("For by=truck: unit numbers exactly as the user wrote them.").optional(),
+    limit: z.number().int().describe(`For by=truck without units: how many top trucks by revenue (at most ${MAX_FINANCE_TRUCKS}).`).optional(),
+  }),
+  run: (admin, orgId, input) => assistantFinanceReport(admin, orgId, input),
+});
+export const incomeStatementCapability = assistantCapability({
+  name: "income_statement",
+  description:
+    "The income statement (P&L) from the McLeod ledger for whole calendar months, in the owner's printed statement's " +
+      "sections, with a comparison column: the previous period of equal length (default), the fiscal year to date (ytd), " +
+      "or none. detail=lines lists every GL account; the default gives section totals. Use for P&L, a line of the " +
+      "statement, or 'compared with last month/quarter'. State the provenance exactly as for finance_report.",
+  input: z.object({
+    period: z.enum(FINANCE_PERIODS).describe("Calendar period on the carrier's clock (default last_month).").optional(),
+    from: z.string().describe("First day, YYYY-MM-DD (with to). Widened to whole months.").optional(),
+    to: z.string().describe("Last day, YYYY-MM-DD, inclusive.").optional(),
+    compare: z.enum(["previous", "ytd", "none"]).optional(),
+    detail: z.enum(["sections", "lines"]).optional(),
+  }),
+  run: (admin, orgId, input) => assistantIncomeStatement(admin, orgId, input),
+});

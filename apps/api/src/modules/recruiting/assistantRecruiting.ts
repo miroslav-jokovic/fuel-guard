@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import { assistantCapability } from "../../lib/assistantCapability.js";
 import { applicantsToQuery, ASSISTANT_TOOL_PAGE, HIRING_PHASE_LABELS, type HiringPhase } from "@silvicom/shared";
 import { readApplicantPipeline } from "./routes/employmentPipeline.js";
 
@@ -81,3 +83,20 @@ export async function assistantRecruiting(admin: SupabaseClient, orgId: string, 
     link: { surfaceKey: ASSISTANT_TOOL_PAGE.recruiting_counts, query: applicantsToQuery({ waiting: waiting as "us" | "them" | null, phase }) },
   };
 }
+
+// ── AIN-1 (D-AIN3, F21 D-AI2): the assistant's capability for this read, declared beside it ──────────
+// The words the model is shown and the Zod its arguments are parsed with; the wire schema is derived
+// (`lib/assistantCapability.ts`). Moved verbatim from `insights/askTools.ts`, where it was hand-written.
+export const recruitingCapability = assistantCapability({
+  name: "recruiting_counts",
+  description:
+    "The Applicants board: how many applicants are on it, waiting on us (the office) or on them (the applicant), ready to " +
+      "screen, in each stage (Application, Screening, Orientation, Office day, Hire), and how many were declined or withdrew; " +
+      "plus applicants longest-waiting first with their stage, who it waits on, the next step and days waiting. " +
+      "waiting_on and phase narrow the list. Statuses only: never give a reason for a decision, or anything from an application.",
+  input: z.object({
+    waiting_on: z.enum(RECRUITING_WAITING).describe("us = the office, them = the applicant.").optional(),
+    phase: z.enum(Object.keys(HIRING_PHASE_LABELS) as [HiringPhase, ...HiringPhase[]]).optional(),
+  }),
+  run: (admin, orgId, input) => assistantRecruiting(admin, orgId, input),
+});

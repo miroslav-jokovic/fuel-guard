@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import { assistantCapability } from "../../lib/assistantCapability.js";
 import { ASSISTANT_TOOL_PAGE, compareAttention, driversToQuery, type DqAttentionItem, type DqItemState } from "@silvicom/shared";
 import { getComplianceOverview } from "./complianceOverview.js";
 import { orgToday } from "../org/index.js";
@@ -103,3 +105,20 @@ export async function assistantDriverFiles(
   }
   return result;
 }
+
+// ── AIN-1 (D-AIN3, F21 D-AI2): the assistant's capability for this read, declared beside it ──────────
+// The words the model is shown and the Zod its arguments are parsed with; the wire schema is derived
+// (`lib/assistantCapability.ts`). Moved verbatim from `insights/askTools.ts`, where it was hand-written.
+export const driverFilesCapability = assistantCapability({
+  name: "driver_file_expirations",
+  description:
+    "Driver qualification files (DQF) from the Drivers page: how many files are complete, incomplete or not started, " +
+      "how many drivers have each item expired, expiring or missing (CDL, medical card, MVR review, application…), and " +
+      "each driver's items, worst first, with the good-until date and days remaining. state narrows to one state; " +
+      "drivers names drivers (part of a name is enough). Give as_of_day. Statuses only: never a licence number.",
+  input: z.object({
+    state: z.enum(DRIVER_FILE_STATES).optional(),
+    drivers: z.array(z.string()).describe("Driver names, or part of a name.").optional(),
+  }),
+  run: (admin, orgId, input) => assistantDriverFiles(admin, orgId, input),
+});
