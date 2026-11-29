@@ -10,7 +10,7 @@ import type { NavGroup } from "@/lib/nav";
  * (Samsara-style). Opens on hover with a short close delay to bridge the rail↔panel gap, and toggles
  * on click for keyboard/touch. Active state highlights both the rail icon and the current page.
  */
-const props = defineProps<{ group: NavGroup; isCurrent: (to: string) => boolean }>();
+const props = defineProps<{ group: NavGroup; isCurrent: (to: string) => boolean; touch?: boolean }>();
 
 const open = ref(false);
 const triggerRef = ref<HTMLElement | null>(null);
@@ -59,8 +59,8 @@ const sectionActive = () => props.group.items.some((i) => props.isCurrent(i.to))
       :id="`${sectionId}-trigger`"
       ref="triggerRef"
       type="button"
-      class="sidebar-nav-item flex min-h-9 w-full items-center justify-center rounded-surface p-2"
-      :class="sectionActive() ? 'sidebar-nav-active' : 'sidebar-nav-inactive'"
+      class="sidebar-nav-item flex w-full items-center justify-center rounded-surface p-2"
+      :class="[touch ? 'min-h-12' : 'min-h-9', sectionActive() ? 'sidebar-nav-active' : 'sidebar-nav-inactive']"
       :aria-label="group.label ?? undefined"
       :aria-expanded="open"
       :aria-controls="`${sectionId}-panel`"
@@ -98,8 +98,8 @@ const sectionActive = () => props.group.items.some((i) => props.isCurrent(i.to))
             v-for="item in group.items"
             :key="item.name"
             :to="item.to"
-            class="sidebar-nav-item group flex min-h-9 items-center gap-x-2.5 rounded-surface px-2.5 py-1.5 text-sm font-medium leading-5"
-            :class="isCurrent(item.to) ? 'sidebar-nav-active' : 'sidebar-nav-inactive'"
+            class="sidebar-nav-item group flex items-center gap-x-2.5 rounded-surface px-2.5 py-1.5 text-sm font-medium leading-5"
+            :class="[touch ? 'min-h-12' : 'min-h-9', isCurrent(item.to) ? 'sidebar-nav-active' : 'sidebar-nav-inactive']"
             :aria-current="isCurrent(item.to) ? 'page' : undefined"
             @click="open = false"
           >

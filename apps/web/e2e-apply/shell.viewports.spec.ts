@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { stubFollowUpsDesk } from "./fixtures/followUpsDesk";
+import { measureTargets } from "./measureTargets";
 
 /**
  * The signed-in shell — sidebar, top bar, bell — at D-WD38's nine viewports, and in an installed window
@@ -52,6 +53,14 @@ for (const vp of VIEWPORTS) {
       // No overlay outside an installed window: nothing the title-bar rule writes is set.
       expect(await page.evaluate(() => document.documentElement.style.getPropertyValue("--wco-top"))).toBe("");
     });
+
+    if (vp.touch) {
+      test("on a phone-first page the shell's own targets — top bar and sidebar — are 48 px under the touch floor", async ({ page }) => {
+        await open(page);
+        // The sidebar is on screen from `lg`; below it the drawer is closed and the top bar is the shell.
+        expect(await measureTargets(page, 48, "header.shell-titlebar, .sidebar-glass")).toEqual([]);
+      });
+    }
   });
 }
 

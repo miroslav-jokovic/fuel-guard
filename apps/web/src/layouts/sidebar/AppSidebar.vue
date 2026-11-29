@@ -67,7 +67,8 @@ const shortcut = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navi
 
 const railLinkClass = (to: string) => [
   props.isCurrent(to) ? "sidebar-nav-active" : "sidebar-nav-inactive",
-  "sidebar-nav-item flex min-h-9 items-center justify-center rounded-control p-2",
+  props.touch ? "min-h-12" : "min-h-9",
+  "sidebar-nav-item flex items-center justify-center rounded-control p-2",
 ];
 </script>
 
@@ -88,7 +89,8 @@ const railLinkClass = (to: string) => [
         <button
           v-if="collapsed"
           type="button"
-          class="sidebar-shell-toggle group flex size-10 items-center justify-center rounded-control"
+          class="sidebar-shell-toggle group flex items-center justify-center rounded-control"
+          :class="touch ? 'size-12' : 'size-10'"
           aria-label="Expand sidebar"
           title="Expand sidebar"
           :aria-expanded="false"
@@ -104,7 +106,8 @@ const railLinkClass = (to: string) => [
           <button
             v-if="!drawer"
             type="button"
-            class="sidebar-shell-toggle flex size-9 shrink-0 items-center justify-center rounded-control text-ink-tertiary transition-colors hover:bg-surface-muted hover:text-ink"
+            class="sidebar-shell-toggle flex shrink-0 items-center justify-center rounded-control text-ink-tertiary transition-colors hover:bg-surface-muted hover:text-ink"
+            :class="touch ? 'size-12' : 'size-9'"
             aria-label="Collapse sidebar"
             title="Collapse sidebar"
             :aria-expanded="true"
@@ -120,7 +123,8 @@ const railLinkClass = (to: string) => [
         <button
           v-if="collapsed"
           type="button"
-          class="sidebar-nav-item sidebar-nav-inactive flex min-h-9 w-full items-center justify-center rounded-control p-2"
+          class="sidebar-nav-item sidebar-nav-inactive flex w-full items-center justify-center rounded-control p-2"
+          :class="touch ? 'min-h-12' : 'min-h-9'"
           :aria-label="`Search pages and records (${shortcut})`"
           :title="`Search pages and records (${shortcut})`"
           @click="emit('openSearch')"
@@ -131,7 +135,7 @@ const railLinkClass = (to: string) => [
           v-else
           type="button"
           class="sidebar-search flex w-full items-center gap-2 rounded-control px-2.5 text-left text-sm"
-          :class="touch ? 'min-h-11' : 'min-h-9'"
+          :class="touch ? 'min-h-12' : 'min-h-9'"
           @click="emit('openSearch')"
         >
           <AppIcon :icon="MagnifyingGlassIcon" class="size-4 shrink-0" aria-hidden="true" />
@@ -168,7 +172,7 @@ const railLinkClass = (to: string) => [
             </RouterLink>
           </li>
           <li v-for="group in sections" :key="group.key">
-            <SidebarFlyoutSection :group="group" :is-current="isCurrent" />
+            <SidebarFlyoutSection :group="group" :is-current="isCurrent" :touch="touch" />
           </li>
         </ul>
 
