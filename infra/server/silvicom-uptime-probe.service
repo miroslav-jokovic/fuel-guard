@@ -1,0 +1,11 @@
+# One uptime probe pass (uptime-probe.sh, PH-03). Started by silvicom-uptime-probe.timer; installed by
+# deploy.sh only where <env>.env names UPTIME_TARGETS.
+[Unit]
+Description=Silvicom 360: check the other environment answers from outside it
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/silvicom/uptime-probe.sh
+TimeoutStartSec=50
