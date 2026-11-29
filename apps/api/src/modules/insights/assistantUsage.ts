@@ -68,7 +68,11 @@ export async function readAssistantBudget(admin: SupabaseClient, orgId: string, 
  */
 export async function recordAssistantAnswer(
   admin: SupabaseClient,
-  a: { orgId: string; userId: string | null; usage: AnswerUsage; latencyMs: number; tools: string[]; outcome: AnswerOutcome },
+  a: {
+    orgId: string; userId: string | null; usage: AnswerUsage; latencyMs: number; tools: string[]; outcome: AnswerOutcome;
+    /** AIN-0 (0669): the request that asked, and each tool call's own time and success, in call order. */
+    requestId?: string; toolCalls?: Array<{ name: string; ms: number; ok: boolean }>;
+  },
 ): Promise<void> {
   const u = a.usage;
   const { error } = await admin.rpc("record_assistant_answer", {
@@ -84,6 +88,8 @@ export async function recordAssistantAnswer(
     p_latency_ms: Math.round(a.latencyMs),
     p_tools: a.tools,
     p_outcome: a.outcome,
+    p_request_id: a.requestId ?? null,
+    p_tool_calls: (a.toolCalls ?? []).map((c) => ({ name: c.name, ms: Math.round(c.ms), ok: c.ok })),
   });
   if (error) console.error(`[ai] org ${a.orgId}: usage not recorded: ${error.message}`);
 }
