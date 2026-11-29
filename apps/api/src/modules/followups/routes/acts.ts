@@ -62,10 +62,6 @@ export function followUpActsRouter(): Router {
     validateBody(followUpBulkActionRequestSchema),
     asyncHandler(async (req, res) => {
       const body = res.locals.body as FollowUpBulkActionRequest;
-      if ((body.action === "closed_fixed" || body.action === "closed_not_a_problem") && !body.outcomeCode) {
-        res.status(422).json(apiError("outcome_required", "Choose what was done."));
-        return;
-      }
       const access = await deskAccess(req);
       const orgId = req.auth!.orgId!;
       const admin = adminOf(req);

@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
-import { FOLLOW_UP_CATEGORIES, FOLLOW_UP_CATEGORY_LABELS, FOLLOW_UP_SEVERITIES, type FollowUpCategory, type FollowUpLine } from "@silvicom/shared";
+import { useMediaQuery } from "@vueuse/core";
+import { FOLLOW_UP_CATEGORIES, FOLLOW_UP_CATEGORY_LABELS, FOLLOW_UP_SEVERITIES, FOLLOW_UP_SNOOZE_REASON_LABELS, formatDisplayDate, formatDisplayDateTime, type FollowUpCategory, type FollowUpLine } from "@silvicom/shared";
 import {
   AppBadge,
+  AppButton,
   AppTabs,
+  BulkActionBar,
   DataTable,
   DataWorkspace,
   FilterBar,
@@ -21,7 +23,10 @@ import FilterSelect from "@/components/ui/FilterSelect.vue";
 import { formatPhone, phoneDialString } from "@/lib/format";
 import { useFollowUpsQuery } from "@/features/followUps/useFollowUps";
 import FollowUpDrawer from "@/features/followUps/FollowUpDrawer.vue";
+import FollowUpGroupDrawer from "@/features/followUps/FollowUpGroupDrawer.vue";
 import FollowUpPane from "@/features/followUps/FollowUpPane.vue";
+import { useHistoryStep } from "@/features/followUps/useHistoryStep";
+import { DESK_VIEW_LABELS, DESK_VIEWS, linesByPerson, linesOfView, TODAY_GROUP_LABELS, todayGroup, todaySummary } from "@/features/followUps/deskViews";
 import {
   agoLabel,
   driverLabel,
@@ -36,44 +41,49 @@ import {
 
 /**
  * Follow-ups — the warning desk (WARNING-DESK-PLAN §4, D-WD1/D-WD13). Samsara's warnings, one line per
- * problem that keeps happening on the same truck, trailer or driver, opened at the rule's Nth time. A
- * person calls the driver, sends the unit to the shop, and closes it with a note.
+ * problem that keeps happening on the same truck, trailer or driver, opened at the rule's Nth time.
  *
  * ONE component, two screens: Maintenance › Follow-ups (`/shop/follow-ups`, every category) and Loads ›
- * Route follow-ups (`/loads/follow-ups`, `routeOnly`, category fixed to Route). Out of route is one record
- * both show, so whoever acts first closes it for both. Which categories arrive is the API's answer.
+ * Route follow-ups (`/loads/follow-ups`, `routeOnly`, category fixed to Route). Which categories arrive
+ * is the API's answer. Tab, view, filters, search, sort, page and the open line are in the URL (D-US2).
  *
- * Phone and tablet first: DataTable turns into cards under 768 px. Tab, filters, search, sort, page and the
- * open line (`open=`, the bell's deep link) are in the URL (D-US2).
+ * ── VIEWS (V2 C2, D-WD27) ────────────────────────────────────────────────────────────────────────
+ * Today (the default: what needs somebody now, by group) · All open · By driver (one call per person,
+ * D-WD26) · Snoozed · Closed. One `?view=` and one table on screen, so contract §9 rule 9 holds. Today's
+ * three groups are said above the table with their counts and their oldest line, and order the rows; the
+ * row says which group it is in. DataTable has no section rows, and adding them to a shared table for one
+ * page is the wrong trade — the order plus the count carry the same reading.
  *
- * One pane or two by the page's OWN width (WARNING-DESK-V2-PLAN D-WD31, `ListDetailLayout`): from 840 px
- * of content the open line sits beside the list (`FollowUpPane`, non-modal, `j`/`k` to move, `Esc` to
- * close); below it, the drawer opens over the list — the whole screen on a phone (D-WD32). One `open=`
- * drives both, so a window resized across 840 px keeps the same line open.
+ * ── PANES (V2 C1, D-WD31) ────────────────────────────────────────────────────────────────────────
+ * From 840 px of content the open line sits beside the list (`FollowUpPane`, `j`/`k`, `Esc`); below it the
+ * drawer opens over the list — the whole screen on a phone. Opening a line or a driver is a history step
+ * (`useHistoryStep`), so Back closes it.
  *
- * Newest activity first (D-WD18, owner 2026-11-27): the line whose last warning is the most recent leads,
- * as on every list of records (design contract §5.3). Severity no longer orders the list — it is the
- * line's badge, and the Severity filter pulls the urgent and high lines out when that is the question.
+ * ── SEVERAL AT ONCE (D-WD30) ─────────────────────────────────────────────────────────────────────
+ * Tick rows (checkboxes from `md`; on a phone after "Select") and record one act for all of them, all saved
+ * or none (`FollowUpGroupDrawer`).
  */
 const props = withDefaults(defineProps<{ routeOnly?: boolean }>(), { routeOnly: false });
 
 const PAGE_SIZE = 20;
 const qs = useQueryState();
 const search = qs.param("search");
-const show = qs.param("show", ["closed"]);
+const view = qs.param("view", DESK_VIEWS.filter((v) => v !== "today"));
 const whose = qs.param("whose", ["mine"]);
 const severity = qs.param("severity", FOLLOW_UP_SEVERITIES);
-const openId = qs.param("open");
+const openId = useHistoryStep(qs.param("open"), "open", qs.set);
+const personKey = useHistoryStep(qs.param("person"), "person", qs.set);
 const page = qs.page();
+const currentView = computed(() => (view.value || "today") as (typeof DESK_VIEWS)[number]);
 
 type Tab = FollowUpCategory | "all";
 const tab = computed<Tab>({
   get: () => (props.routeOnly ? "route" : ((["all", ...FOLLOW_UP_CATEGORIES] as const).find((t) => t === qs.one("category")) ?? "all")),
   set: (v) => qs.set({ category: v === "all" ? undefined : v }),
 });
-const closed = computed(() => show.value === "closed");
+const closed = computed(() => currentView.value === "closed");
 const mine = computed(() => whose.value === "mine");
-watch([search, show, whose, severity, tab], () => (page.value = 1));
+watch([search, view, whose, severity, tab], () => (page.value = 1));
 
 const { data, isLoading, isError, isFetching, refetch } = useFollowUpsQuery(tab, closed, mine);
 
@@ -87,25 +97,57 @@ const columns: DataTableColumn[] = [
   { key: "lastAt", label: "Last time", sortable: true, card: "meta" },
   { key: "state", label: "State", card: "status" },
 ];
-const { sort: urlSort, onSort } = useUrlSort(
-  qs.param("sort", columns.filter((c) => c.sortable).map((c) => c.key)),
-  qs.param("dir", SORT_DIRECTIONS),
-);
+const sortParam = qs.param("sort", columns.filter((c) => c.sortable).map((c) => c.key));
+const { sort: urlSort, onSort } = useUrlSort(sortParam, qs.param("dir", SORT_DIRECTIONS));
 const sort = computed(() => followUpListSort(urlSort.value, closed.value));
 
-const rows = computed(() =>
-  sortRows(
-    (data.value?.lines ?? []).filter((l) => (!severity.value || l.severity === severity.value) && matchesFollowUpSearch(l, search.value)),
-    sort.value,
-    followUpSortValue,
-  ),
+const filtered = computed(() =>
+  (data.value?.lines ?? []).filter((l) => (!severity.value || l.severity === severity.value) && matchesFollowUpSearch(l, search.value)),
 );
+/** Today keeps its group order until a header is clicked; every other view reads the URL's sort. */
+const rows = computed(() => {
+  const inView = linesOfView(filtered.value, currentView.value);
+  // The URL's own `sort`, not `urlSort`: that one answers a default when the URL names none.
+  return currentView.value === "today" && !sortParam.value ? inView : sortRows(inView, sort.value, followUpSortValue);
+});
 const pageRows = computed(() => rows.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE));
+const summary = computed(() => (currentView.value === "today" ? todaySummary(filtered.value) : []));
+
+// ── By driver (D-WD26) ──
+const people = computed(() => (currentView.value === "driver" ? linesByPerson(rows.value) : []));
+const pagePeople = computed(() => people.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE));
+const nobodyToCall = computed(() => (currentView.value === "driver" ? rows.value.filter((l) => !l.personKey).length : 0));
+/** By driver counts people; every other view counts lines (listed in `plural.test.ts`'s FROM_SCRIPT). */
+const countLabel = computed(() => (currentView.value === "driver" ? "drivers" : "follow-ups"));
+const listLength = computed(() => (currentView.value === "driver" ? people.value.length : rows.value.length));
 // A pasted `?page=9` or a line closed by a colleague never leaves the desk on an empty page.
-watch([() => rows.value.length, () => Boolean(data.value)], ([n, loaded]) => {
+watch([() => listLength.value, () => Boolean(data.value)], ([n, loaded]) => {
   const maxPage = Math.max(1, Math.ceil(n / PAGE_SIZE));
   if (loaded && page.value > maxPage) page.value = maxPage;
 });
+const personColumns: DataTableColumn[] = [
+  { key: "name", label: "Driver", card: "title" },
+  { key: "problems", label: "Problems", card: "sentence" },
+  { key: "count", label: "Lines", card: "meta" },
+];
+const openPerson = computed(() => people.value.find((p) => p.key === personKey.value) ?? linesByPerson(linesOfView(filtered.value, "driver")).find((p) => p.key === personKey.value) ?? null);
+type Person = (typeof people.value)[number];
+const personOf = (r: unknown) => r as Person;
+
+// ── several at once (D-WD30) ──
+const wide = useMediaQuery("(min-width: 768px)");
+const selecting = ref(false);
+const ticked = ref(new Set<string>());
+const canTick = computed(() => currentView.value !== "closed" && currentView.value !== "driver");
+const selectable = computed(() => canTick.value && (wide.value || selecting.value));
+const tickedLines = computed(() => (data.value?.lines ?? []).filter((l) => ticked.value.has(l.id)));
+const bulkOpen = ref(false);
+watch([view, tab, whose], () => (ticked.value = new Set()));
+function bulkDone() {
+  bulkOpen.value = false;
+  ticked.value = new Set();
+  selecting.value = false;
+}
 
 const tabItems = computed(() => {
   const visible: readonly FollowUpCategory[] = data.value?.categories ?? FOLLOW_UP_CATEGORIES;
@@ -118,20 +160,23 @@ const tabItems = computed(() => {
 });
 const showTabs = computed(() => !props.routeOnly && (data.value?.categories.length ?? 4) > 1);
 
-const SHOW_OPTIONS = [{ value: "closed", label: "Closed" }];
+// Today is "" — the view a plain link opens — so it stays out of the URL (useQueryState's fallback rule).
+const VIEW_OPTIONS = DESK_VIEWS.map((v) => ({ value: v === "today" ? "" : v, label: DESK_VIEW_LABELS[v] }));
 const WHOSE_OPTIONS = [{ value: "mine", label: "Mine" }];
 // The badge's own words, so the filter and the line cannot name a severity differently.
 const SEVERITY_OPTIONS = FOLLOW_UP_SEVERITIES.map((s) => ({ value: s, label: SEVERITY_BADGE[s]?.text ?? "Normal" }));
 const activeFilterCount = computed(
-  () => (search.value.trim() ? 1 : 0) + (show.value ? 1 : 0) + (whose.value ? 1 : 0) + (severity.value ? 1 : 0),
+  () => (search.value.trim() ? 1 : 0) + (view.value ? 1 : 0) + (whose.value ? 1 : 0) + (severity.value ? 1 : 0),
 );
-/** Clears what narrows the list and keeps the sort (contract §5.5 rule 5). */
+/** Clears what narrows the list and keeps the sort (contract §5.5 rule 5). Back to Today. */
 function resetFilters() {
-  qs.set({ search: undefined, show: undefined, whose: undefined, severity: undefined });
+  qs.set({ search: undefined, view: undefined, whose: undefined, severity: undefined });
 }
 
 const emptyText = computed(() => {
   if (closed.value) return "No follow-up was closed recently.";
+  if (currentView.value === "today") return "Nothing needs a call right now. The rest of the open lines are under All open.";
+  if (currentView.value === "snoozed") return "Nothing is set aside.";
   if (props.routeOnly) return "No truck is repeatedly out of route. A follow-up opens when Samsara warns about the same truck again and again.";
   return "Nothing to follow up. A line opens when Samsara warns about the same truck, trailer or driver again and again.";
 });
@@ -142,45 +187,26 @@ const description = computed(() =>
 );
 
 const lineOf = (r: unknown) => r as FollowUpLine;
-
-/**
- * The open line is a STEP in the reader's history, not a filter (D-WD32): the system Back — the phone's
- * gesture, the installed window's only way back — must close it, not leave the page. `useQueryState`
- * replaces on purpose (a filter is not a navigation), so the open line is written here instead:
- * - opening a line from none PUSHES, so Back pops it;
- * - moving to another line (a click, `j`/`k`) replaces — walking the list is not twenty Backs;
- * - closing a line opened here goes BACK, so ✕ and Back leave the same history behind. A line that
- *   arrived open (the bell's link, a reload) has no entry of ours to pop, and is closed by replace.
- */
-const router = useRouter();
-const route = useRoute();
-let pushedOpen = false;
-watch(openId, (v) => {
-  if (!v) pushedOpen = false;
-});
-function setOpen(id: string | null): void {
-  const current = openId.value || null;
-  if (id === current) return;
-  if (id && !current) {
-    pushedOpen = true;
-    void router.push({ query: { ...route.query, open: id } });
-  } else if (!id && pushedOpen) {
-    pushedOpen = false;
-    router.back();
-  } else {
-    qs.set({ open: id ?? undefined });
+/** The one sentence under the state: whose it is, when to call back, why it is aside. */
+function workflowNote(l: FollowUpLine): string | null {
+  const parts: string[] = [];
+  if (currentView.value === "today") {
+    const g = todayGroup(l);
+    if (g) parts.push(TODAY_GROUP_LABELS[g]);
   }
-}
-function openLine(r: unknown) {
-  setOpen(lineOf(r).id);
+  if (l.cantReach) parts.push("Can't reach the driver");
+  if (l.dueAt && !closed.value) parts.push(`${l.callBackDue ? "Call back now" : "Call back"} ${formatDisplayDateTime(l.dueAt)}`);
+  if (l.snoozed && l.snoozedUntil) parts.push(`Aside until ${formatDisplayDate(l.snoozedUntil)}${l.snoozeReason ? ` · ${FOLLOW_UP_SNOOZE_REASON_LABELS[l.snoozeReason]}` : ""}`);
+  if (l.assignee && !closed.value) parts.push(l.mine ? "Yours" : l.assignee.name);
+  return parts.length ? parts.join(" · ") : null;
 }
 const twoPane = ref(false);
-const selected = computed<string | null>({
-  get: () => openId.value || null,
-  set: setOpen,
-});
 const pageKeys = computed(() => pageRows.value.map((l) => l.id));
-
+/** A line opened from a driver's or the ticked list takes that drawer's place — one in-place step, not a race of Back and push. */
+function openFromGroup(id: string) {
+  bulkOpen.value = false;
+  qs.set({ person: undefined, open: id });
+}
 </script>
 
 <template>
@@ -189,26 +215,74 @@ const pageKeys = computed(() => pageRows.value.map((l) => l.id));
 
     <AppTabs v-if="showTabs" v-model="tab" :tabs="tabItems" label="Follow-up category" scrollable />
 
-    <ListDetailLayout v-model:selected="selected" v-model:two-pane="twoPane" :keys="pageKeys" list-label="Follow-ups" detail-label="The open follow-up">
+    <ListDetailLayout v-model:selected="openId" v-model:two-pane="twoPane" :keys="pageKeys" list-label="Follow-ups" detail-label="The open follow-up">
       <template #list>
         <DataWorkspace>
           <FilterBar
             v-model:search="search"
             embedded
             search-placeholder="Search unit, driver, problem…"
-            :count="rows.length"
-            count-label="follow-ups"
+            :count="listLength"
+            :count-label="countLabel"
             :active-count="activeFilterCount"
             @clear-all="resetFilters"
           >
             <template #filters>
+              <FilterSelect v-model="view" label="View" :options="VIEW_OPTIONS" />
               <FilterSelect v-model="severity" label="Severity" :options="SEVERITY_OPTIONS" />
               <FilterSelect v-model="whose" label="Whose" :options="WHOSE_OPTIONS" />
-              <FilterSelect v-model="show" label="Show" :options="SHOW_OPTIONS" />
+            </template>
+            <template v-if="canTick && !wide" #actions>
+              <AppButton size="sm" variant="secondary" data-test="select-toggle" @click="selecting = !selecting; ticked = new Set()">{{ selecting ? "Done" : "Select" }}</AppButton>
             </template>
           </FilterBar>
 
+          <p v-if="summary.length" class="px-4 pb-3 text-sm text-ink-secondary sm:px-6" data-test="today-summary">
+            <template v-for="(s, i) in summary" :key="s.group">
+              <span v-if="i > 0" aria-hidden="true"> · </span>
+              <span class="font-medium text-ink">{{ TODAY_GROUP_LABELS[s.group] }} {{ s.count }}</span>
+              <span v-if="s.oldestSince" class="text-ink-tertiary"> (oldest {{ agoLabel(s.oldestSince, now) }})</span>
+            </template>
+          </p>
+
+          <BulkActionBar :count="ticked.size" @clear="ticked = new Set()">
+            <AppButton size="sm" variant="primary" data-test="bulk-record" @click="bulkOpen = true">Record for {{ ticked.size }}…</AppButton>
+          </BulkActionBar>
+
           <DataTable
+            v-if="currentView === 'driver'"
+            :columns="personColumns"
+            :rows="pagePeople"
+            embedded
+            row-key="key"
+            :loading="isLoading"
+            :error="isError ? 'Could not load the follow-ups.' : null"
+            :retrying="isFetching"
+            :cards="twoPane"
+            @retry="refetch"
+            @row-click="personKey = personOf($event).key"
+          >
+            <template #empty><p>No driver has an open follow-up.</p></template>
+            <!-- No link in the title: a card stretches its title's link over the whole card (contract §9 rule 3),
+                 so a phone number there turned a tap on the driver into a call (followUps.desk.spec, 2026-11-29). -->
+            <template #cell-name="{ row }">
+              <span class="block font-medium text-ink">{{ personOf(row).name }}</span>
+            </template>
+            <template #cell-problems="{ row }">
+              <span class="block text-ink-secondary">{{ [...new Set(personOf(row).lines.map((l) => l.ruleLabel))].join(" · ") }}</span>
+              <a v-if="phoneDialString(personOf(row).phone)" :href="`tel:${phoneDialString(personOf(row).phone)}`" class="inline-flex min-h-12 items-center text-sm font-medium text-link hover:text-link-hover" @click.stop>{{ formatPhone(personOf(row).phone) }}</a>
+            </template>
+            <template #cell-count="{ row }">
+              <span class="text-ink-secondary">{{ personOf(row).lines.length === 1 ? "1 line" : `${personOf(row).lines.length} lines` }}</span>
+            </template>
+            <template #footer>
+              <p v-if="nobodyToCall" class="px-4 pt-3 text-xs text-ink-tertiary sm:px-6">{{ nobodyToCall }} open {{ nobodyToCall === 1 ? "line has" : "lines have" }} nobody on the unit to call — they are under All open.</p>
+              <TablePagination :page="page" :page-size="PAGE_SIZE" :total="people.length" :loading="isFetching" @update:page="page = $event" />
+            </template>
+          </DataTable>
+
+          <DataTable
+            v-else
             :columns="columns"
             :rows="pageRows"
             embedded
@@ -217,14 +291,17 @@ const pageKeys = computed(() => pageRows.value.map((l) => l.id));
             :loading="isLoading"
             :error="isError ? 'Could not load the follow-ups.' : null"
             :retrying="isFetching"
+            :selectable="selectable"
+            :selected="ticked"
+            :current-key="twoPane ? openId : null"
+            :cards="twoPane"
+            @update:selected="ticked = $event"
             @retry="refetch"
             @sort="onSort"
-            :current-key="twoPane ? openId || null : null"
-            :cards="twoPane"
-            @row-click="openLine"
+            @row-click="openId = lineOf($event).id"
           >
             <template #empty>
-              <p v-if="activeFilterCount">No follow-up matches these filters.</p>
+              <p v-if="activeFilterCount && currentView !== 'today'">No follow-up matches these filters.</p>
               <p v-else>{{ emptyText }}</p>
             </template>
             <template #cell-problem="{ row }">
@@ -251,7 +328,7 @@ const pageKeys = computed(() => pageRows.value.map((l) => l.id));
             </template>
             <template #cell-state="{ row }">
               <AppBadge :tone="stateBadge(lineOf(row)).tone">{{ stateBadge(lineOf(row)).text }}</AppBadge>
-              <span v-if="lineOf(row).mine && !closed" class="block text-xs text-ink-tertiary">yours</span>
+              <span v-if="workflowNote(lineOf(row))" class="block text-xs text-ink-tertiary" data-test="workflow-note">{{ workflowNote(lineOf(row)) }}</span>
             </template>
             <template #footer>
               <TablePagination :page="page" :page-size="PAGE_SIZE" :total="rows.length" :loading="isFetching" @update:page="page = $event" />
@@ -267,6 +344,25 @@ const pageKeys = computed(() => pageRows.value.map((l) => l.id));
       </template>
     </ListDetailLayout>
 
-    <FollowUpDrawer :id="twoPane ? null : openId || null" @close="setOpen(null)" />
+    <FollowUpDrawer :id="twoPane ? null : openId" @close="openId = null" />
+    <FollowUpGroupDrawer
+      :open="openPerson !== null"
+      :title="openPerson?.name ?? 'Driver'"
+      description="Every open follow-up this driver is the call for."
+      :lines="openPerson?.lines ?? []"
+      :phone="openPerson?.phone"
+      @close="personKey = null"
+      @done="personKey = null"
+      @open-line="openFromGroup"
+    />
+    <FollowUpGroupDrawer
+      :open="bulkOpen && tickedLines.length > 0"
+      :title="`${tickedLines.length} follow-ups`"
+      description="One act for every follow-up ticked — all saved, or none."
+      :lines="tickedLines"
+      @close="bulkOpen = false"
+      @done="bulkDone"
+      @open-line="openFromGroup"
+    />
   </div>
 </template>

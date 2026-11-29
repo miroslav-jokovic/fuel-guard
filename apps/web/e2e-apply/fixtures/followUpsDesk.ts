@@ -24,10 +24,12 @@ const line = (id: string, i: number) => ({
   category: i % 2 ? "maintenance" : "safety", severity: i === 0 ? "high" : "normal", status: "new", outcome: null,
   subjectKind: i % 2 ? "trailer" : "driver", subjectName: i % 2 ? `R53597${i}` : `Driver ${i}`, inRoster: true,
   truck: { id: null, number: String(1200 + i) }, trailer: i % 2 ? { id: null, number: `R53597${i}` } : null,
-  driver: { id: null, name: `MIKE JOHNSON ${i}`, phone: "+15555550123", source: "samsara" },
+  driver: { id: null, name: `MIKE JOHNSON ${i % 4}`, phone: "+15555550123", source: "samsara" },
   warningCount: 3 + i, firstAt: "2026-11-27T10:00:00Z", lastAt: new Date(Date.parse("2026-11-28T20:00:00Z") - i * 3_600_000).toISOString(),
   contactedAt: null, closedAt: null, mine: false, looksFixed: false, warnedAgain: false, version: 1,
-  assignee: null, dueAt: null, callBackDue: false, cantReach: false, snoozedUntil: null, snoozeReason: null, snoozed: false, outcomeCode: null, personKey: null,
+  assignee: null, dueAt: null, callBackDue: false, cantReach: false, snoozedUntil: null, snoozeReason: null, snoozed: false, outcomeCode: null,
+  // Four drivers, three lines each, so By driver has one call that covers several problems (D-WD26).
+  personKey: `samsara:driver-${i % 4}`,
 });
 const LINES = LINE_IDS.map(line);
 
@@ -61,6 +63,7 @@ export async function stubFollowUpsDesk(page: Page): Promise<{ unstubbed: string
     if (url.pathname === "/api/follow-ups") {
       return route.fulfill({ json: { lines: LINES, categories: ["maintenance", "safety", "compliance", "route"], counts: { maintenance: 6, safety: 6, compliance: 0, route: 0 }, closedLimit: 200 } });
     }
+    if (url.pathname === "/api/follow-ups/assignees") return route.fulfill({ json: { people: [{ id: "00000000-0000-4000-8000-0000000000b1", name: "Mira Desk" }] } });
     if (url.pathname === "/api/me") return route.fulfill({ json: { fullName: "E2E Admin", surfaces: {}, permissions: null } });
     if (url.pathname === "/rest/v1/org_modules") {
       return route.fulfill({ json: ["maintenance", "dispatch"].map((module_key) => ({ module_key, enabled: true, config: {} })) });

@@ -20,9 +20,9 @@ const line = (id: string, o: Partial<FollowUpLine> = {}): FollowUpLine => ({
 });
 
 const lines = [
-  line("red-light", { ruleKey: "safety_serious", ruleLabel: "Serious driving event", severity: "high", lastAt: "2026-11-27T21:31:36Z" }),
-  line("following", { lastAt: "2026-11-28T00:23:57Z" }),
-  line("braking", { lastAt: "2026-11-28T00:14:23Z" }),
+  line("red-light", { ruleKey: "safety_serious", ruleLabel: "Serious driving event", severity: "high", lastAt: "2026-11-27T21:31:36Z", personKey: "driver:ana" }),
+  line("following", { lastAt: "2026-11-28T00:23:57Z", personKey: "driver:ana" }),
+  line("braking", { lastAt: "2026-11-28T00:14:23Z", looksFixed: true, status: "called", personKey: "driver:bo" }),
 ];
 
 vi.mock("@/features/followUps/useFollowUps", () => ({
@@ -37,6 +37,7 @@ vi.mock("@vueuse/core", async (orig) => ({ ...((await orig()) as object), useMed
 
 import FollowUpsPage from "./FollowUpsPage.vue";
 import FollowUpDrawer from "@/features/followUps/FollowUpDrawer.vue";
+import FollowUpGroupDrawer from "@/features/followUps/FollowUpGroupDrawer.vue";
 
 async function mountAt(url: string) {
   const router: Router = createRouter({
@@ -45,7 +46,7 @@ async function mountAt(url: string) {
   });
   await router.push(url);
   await router.isReady();
-  const w = mount(FollowUpsPage, { global: { plugins: [router, createPinia()], stubs: { FollowUpDrawer: true } } });
+  const w = mount(FollowUpsPage, { global: { plugins: [router, createPinia()], stubs: { FollowUpDrawer: true, FollowUpGroupDrawer: true } } });
   await flushPromises();
   const order = () => w.findAll("tbody tr").map((tr) => tr.text());
   return { w, router, order, query: () => router.currentRoute.value.query };
@@ -53,7 +54,7 @@ async function mountAt(url: string) {
 
 describe("FollowUpsPage — newest activity first", () => {
   it("opens with the line warned most recently on top, the high-severity one from earlier last", async () => {
-    const { order } = await mountAt("/shop/follow-ups");
+    const { order } = await mountAt("/shop/follow-ups?view=all");
     const rows = order();
     expect(rows).toHaveLength(3);
     expect(rows[0]).toContain("Driver following");
@@ -62,12 +63,12 @@ describe("FollowUpsPage — newest activity first", () => {
   });
 
   it("lets a header in the URL override the opening order", async () => {
-    const { order } = await mountAt("/shop/follow-ups?sort=lastAt&dir=asc");
+    const { order } = await mountAt("/shop/follow-ups?view=all&sort=lastAt&dir=asc");
     expect(order()[0]).toContain("Driver red-light");
   });
 
   it("narrows to one severity from the URL", async () => {
-    const { order } = await mountAt("/shop/follow-ups?severity=high");
+    const { order } = await mountAt("/shop/follow-ups?view=all&severity=high");
     expect(order()).toHaveLength(1);
     expect(order()[0]).toContain("Driver red-light");
   });
@@ -81,7 +82,7 @@ describe("FollowUpsPage — newest activity first", () => {
  */
 describe("the open line and the Back button (D-WD32)", () => {
   it("opens a clicked line as a new step, so Back closes it and the list stays", async () => {
-    const { w, router, query } = await mountAt("/shop/follow-ups?severity=high");
+    const { w, router, query } = await mountAt("/shop/follow-ups?view=all&severity=high");
     await w.get("tbody tr").trigger("click");
     await flushPromises();
     expect(query().open).toBe("red-light");
@@ -89,11 +90,11 @@ describe("the open line and the Back button (D-WD32)", () => {
     await flushPromises();
     await new Promise((r) => setTimeout(r, 0));
     await flushPromises();
-    expect(query()).toEqual({ severity: "high" });
+    expect(query()).toEqual({ view: "all", severity: "high" });
   });
 
   it("closes a line opened here by going back, so ✕ and Back leave the same history", async () => {
-    const { w, router } = await mountAt("/shop/follow-ups");
+    const { w, router } = await mountAt("/shop/follow-ups?view=all");
     const back = vi.spyOn(router, "back");
     await w.get("tbody tr").trigger("click");
     await flushPromises();
@@ -102,12 +103,45 @@ describe("the open line and the Back button (D-WD32)", () => {
   });
 
   it("closes a line that arrived open (the bell's link) in place — there is no step of ours to go back to", async () => {
-    const { w, router, query } = await mountAt("/shop/follow-ups?open=braking");
+    const { w, router, query } = await mountAt("/shop/follow-ups?view=all&open=braking");
     const back = vi.spyOn(router, "back");
     w.findComponent(FollowUpDrawer).vm.$emit("close");
     await flushPromises();
     expect(back).not.toHaveBeenCalled();
     expect(query().open).toBeUndefined();
+  });
+});
+
+/** C2: the desk's views (D-WD27), one call per driver (D-WD26), several lines at once (D-WD30). */
+describe("the desk's views (C2)", () => {
+  it("opens on Today: what needs a call first, then what to confirm, and says each group's count", async () => {
+    const { w, order } = await mountAt("/shop/follow-ups");
+    expect(order().map((r) => r.split(" ")[0])).toEqual(["Serious", "Repeated"]);
+    expect(order()[0]).toContain("Needs a call");
+    expect(order()[1]).toContain("Confirm & close");
+    expect(w.get("[data-test='today-summary']").text()).toMatch(/Needs a call 1.*Call back 0.*Confirm & close 1/);
+  });
+
+  it("groups By driver into one row per person, and opens that person's lines together", async () => {
+    const { w, order, query } = await mountAt("/shop/follow-ups?view=driver");
+    expect(order()).toHaveLength(2);
+    expect(order()[0]).toContain("2 lines");
+    await w.get("tbody tr").trigger("click");
+    await flushPromises();
+    expect(query().person).toBe("driver:ana");
+    const drawer = w.findAllComponents(FollowUpGroupDrawer).find((d) => d.props("open"));
+    expect(drawer?.props("lines").map((l: FollowUpLine) => l.id)).toEqual(["following", "red-light"]);
+  });
+
+  it("records one act for the ticked lines", async () => {
+    const { w } = await mountAt("/shop/follow-ups?view=all");
+    const boxes = w.findAll("tbody input[type='checkbox']");
+    await boxes[0]!.setValue(true);
+    await boxes[2]!.setValue(true);
+    await w.get("[data-test='bulk-record']").trigger("click");
+    await flushPromises();
+    const drawer = w.findAllComponents(FollowUpGroupDrawer).find((d) => d.props("open"));
+    expect(drawer?.props("lines")).toHaveLength(2);
   });
 });
 

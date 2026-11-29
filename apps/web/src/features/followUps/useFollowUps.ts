@@ -2,6 +2,8 @@ import type { Ref } from "vue";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import type {
   FollowUpActionRequest,
+  FollowUpAssignees,
+  FollowUpBulkActionRequest,
   FollowUpCategory,
   FollowUpDetail,
   FollowUpList,
@@ -61,6 +63,39 @@ export function useFollowUpAction() {
       return v;
     },
     onSettled: () => qc.invalidateQueries({ queryKey: KEY }),
+  });
+}
+
+/**
+ * One act on several lines at once, all or none (D-WD26 a driver's lines, D-WD30 the bulk bar) — the
+ * same values on every line, each at the version the person saw.
+ */
+export function useFollowUpBulkAction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: FollowUpBulkActionRequest) => {
+      const r = await apiFetch(`/api/follow-ups/actions`, { method: "POST", body });
+      if (!r.ok) throw new Error(r.error?.message ?? "Could not save that");
+      return body;
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: KEY }),
+  });
+}
+
+/**
+ * Who a line of this category can be given to — the holders of its screen (D-WD22, B2). Asked only when
+ * the person picks "Give it to…"; the list changes when somebody's permissions do, so five minutes.
+ */
+export function useFollowUpAssigneesQuery(category: Ref<FollowUpCategory | null>, enabled: Ref<boolean>) {
+  return useQuery({
+    queryKey: [...KEY, "assignees", category] as const,
+    enabled: () => enabled.value && category.value !== null,
+    staleTime: 5 * 60_000,
+    queryFn: async (): Promise<FollowUpAssignees> => {
+      const r = await apiFetch<FollowUpAssignees>(`/api/follow-ups/assignees?category=${category.value}`);
+      if (!r.ok || !r.data) throw new Error(r.error?.message ?? "Could not load who can take it");
+      return r.data;
+    },
   });
 }
 

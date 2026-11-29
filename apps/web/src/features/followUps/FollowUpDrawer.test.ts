@@ -29,7 +29,11 @@ vi.mock("./useFollowUps", () => ({
   useFollowUpDetailQuery: () => ({ data: computed(() => detail), isLoading: ref(false), isError: ref(false), error: ref(null), isFetching: ref(false), refetch: vi.fn() }),
   useFollowUpAction: () => ({ mutateAsync: async (v: unknown) => void state.calls.push(v), isPending: ref(false) }),
   useFollowUpVideo: () => ({ mutateAsync: vi.fn(), isPending: ref(false) }),
+  useFollowUpBulkAction: () => ({ mutateAsync: async (v: unknown) => void state.calls.push(v), isPending: ref(false) }),
+  useFollowUpAssigneesQuery: () => ({ data: ref({ people: [{ id: "00000000-0000-4000-8000-0000000000b1", name: "Mira Desk" }] }), isError: ref(false) }),
 }));
+vi.mock("@/composables/useOrgTimezone", () => ({ useOrgTimezone: () => ({ zone: computed(() => "America/Chicago"), isResolved: computed(() => true) }) }));
+vi.mock("@/stores/session", () => ({ useSessionStore: () => ({ userId: "00000000-0000-4000-8000-0000000000c1" }) }));
 import FollowUpDrawer from "./FollowUpDrawer.vue";
 
 const mountDrawer = () =>
@@ -47,7 +51,10 @@ describe("the follow-up drawer's decision", () => {
   it("offers what a person does as one choice, not a row of buttons", () => {
     const w = mountDrawer();
     const options = w.get("[data-decision-action]").findAll("option").map((o) => o.text());
-    expect(options).toEqual(["Choose…", "Called the driver", "Called — no answer", "Sent to the shop", "Closed — fixed", "Closed — not a problem", "Only add a note"]);
+    expect(options).toEqual([
+      "Choose…", "Called the driver", "Called — no answer", "Sent to the shop", "Take it — it is mine", "Give it to…",
+      "Closed — fixed", "Closed — not a problem", "Snooze — set it aside", "Only add a note",
+    ]);
     expect(w.find("[data-test^='act-']").exists()).toBe(false);
   });
 
@@ -59,9 +66,12 @@ describe("the follow-up drawer's decision", () => {
     expect(state.calls).toEqual([]);
     expect(w.text()).toContain("Say why it is not a problem");
     await w.get("textarea").setValue("Sensor fault, the shop confirmed it");
+    // C2 (D-WD24): a close also says WHY it is not a problem, from that family's codes.
+    expect(w.text()).toContain("Choose why it is not a problem.");
+    await w.get("[data-decision-outcome]").setValue("false_alert");
     await w.get("form").trigger("submit");
     await flushPromises();
-    expect(state.calls).toEqual([{ id: detail.line.id, action: "closed_not_a_problem", note: "Sensor fault, the shop confirmed it", version: 7 }]);
+    expect(state.calls).toEqual([{ id: detail.line.id, action: "closed_not_a_problem", outcomeCode: "false_alert", note: "Sensor fault, the shop confirmed it", version: 7 }]);
     expect(w.emitted("close")).toHaveLength(1);
   });
 });
@@ -128,6 +138,56 @@ describe("the follow-up drawer's footer and links (C1)", () => {
     } finally {
       detail.history = [];
     }
+  });
+});
+
+/**
+ * C2: every act the desk records, from the one form (D-WD22–D-WD25) — what each sends to the API.
+ */
+describe("the follow-up drawer's workflow acts (C2)", () => {
+  const choose = async (w: ReturnType<typeof mountDrawer>, action: string, outcome?: string) => {
+    await w.get("[data-decision-action]").setValue(action);
+    if (outcome) await w.get("[data-decision-outcome]").setValue(outcome);
+    await w.get("form").trigger("submit");
+    await flushPromises();
+  };
+
+  it("takes the line for the person saving, and gives it to whoever they pick", async () => {
+    const w = mountDrawer();
+    await choose(w, "take");
+    expect(state.calls.at(-1)).toMatchObject({ action: "assigned", assigneeId: "00000000-0000-4000-8000-0000000000c1", version: 7 });
+    await choose(mountDrawer(), "give", "00000000-0000-4000-8000-0000000000b1");
+    expect(state.calls.at(-1)).toMatchObject({ action: "assigned", assigneeId: "00000000-0000-4000-8000-0000000000b1" });
+  });
+
+  it("asks when to call back on No answer, and sends that moment", async () => {
+    await choose(mountDrawer(), "no_answer", "1h");
+    const sent = state.calls.at(-1) as { action: string; dueAt: string };
+    expect(sent.action).toBe("no_answer");
+    expect(Math.abs(Date.parse(sent.dueAt) - (Date.now() + 3_600_000))).toBeLessThan(60_000);
+  });
+
+  it("refuses a picked call-back time in the past, beside the field", async () => {
+    const w = mountDrawer();
+    await w.get("[data-decision-action]").setValue("no_answer");
+    await w.get("[data-decision-outcome]").setValue("pick");
+    expect(w.find("[data-test='call-back-at']").exists()).toBe(true);
+    const before = state.calls.length;
+    await w.get("form").trigger("submit");
+    await flushPromises();
+    expect(state.calls.length).toBe(before);
+    expect(w.text()).toContain("Pick a time later than now.");
+  });
+
+  it("snoozes for a reason and a length, and wants a note for Other", async () => {
+    const w = mountDrawer();
+    await w.get("[data-decision-action]").setValue("snoozed");
+    await w.get("[data-decision-outcome]").setValue("other");
+    await w.get("form").trigger("submit");
+    await flushPromises();
+    expect(w.text()).toContain("Say why it is set aside");
+    await choose(mountDrawer(), "snoozed", "unit_in_shop");
+    expect(state.calls.at(-1)).toMatchObject({ action: "snoozed", snoozeReason: "unit_in_shop", snoozedUntil: expect.any(String) });
   });
 });
 

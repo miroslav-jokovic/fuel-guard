@@ -68,34 +68,3 @@ export async function actOn(
   }
   return { ok: true, data };
 }
-
-/**
- * ⚠ A WORKAROUND, labelled (CLAUDE.md "No workarounds"): a close with no outcome code, from the page as it
- * stands before lane C's C2 asks for one (D-WD24). `act_on_follow_ups` refuses it (WD016), and inventing a
- * code would put a false fact in the record, so it goes through 0653's `transition_follow_up`, which still
- * exists for exactly one release. It comes out in C2 (the page always sends the code, and
- * `followUpActionRequestSchema` then requires it on a close) and B3 drops the old function.
- */
-export async function legacyClose(
-  admin: SupabaseClient,
-  orgId: string,
-  actorId: string,
-  row: Pick<FollowUpRow, "id">,
-  body: { action: "closed_fixed" | "closed_not_a_problem"; note?: string | null; version: number },
-): Promise<ActResult> {
-  const { data, error } = await admin.rpc("transition_follow_up", {
-    p_org_id: orgId,
-    p_follow_up_id: row.id,
-    p_actor_id: actorId,
-    p_action: body.action,
-    p_note: body.note?.trim() || null,
-    p_expected_version: body.version,
-  });
-  if (error) {
-    const mapped = ACT_ERRORS[(error as { code?: string }).code ?? ""];
-    if (mapped) return { ok: false, ...mapped };
-    throw new Error(`transition_follow_up: ${error.message}`);
-  }
-  // 0653's function answers one object; the new door answers a list. The page reads neither shape.
-  return { ok: true, data };
-}

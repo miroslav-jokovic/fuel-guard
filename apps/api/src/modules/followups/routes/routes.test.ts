@@ -274,11 +274,10 @@ describe("POST /api/follow-ups/:id/actions — one act through act_on_follow_ups
     ]);
   });
 
-  it("closes through 0653's door when the page sends no outcome code — the labelled workaround until C2", async () => {
+  it("refuses a close that does not say what was done, and never asks 0653's old door (C2 removed the workaround)", async () => {
     const r = await call("technician", "POST", `/api/follow-ups/${FU_ATIS}/actions`, { action: "closed_fixed", version: 3 });
-    expect(r.status).toBe(200);
-    expect(acts()).toHaveLength(0);
-    expect(rec.rpcs().find((c) => c.fn === "transition_follow_up")?.args).toMatchObject({ p_follow_up_id: FU_ATIS, p_action: "closed_fixed", p_expected_version: 3 });
+    expect(r.status).toBe(400);
+    expect(asksTheDatabase()).toBe(false);
   });
 
   it("gives a line only to somebody who can open it", async () => {
@@ -347,7 +346,7 @@ describe("POST /api/follow-ups/actions — one act on several lines, all or none
   });
 
   it("refuses a bulk close with no outcome code, the same line twice, and more than 200 lines", async () => {
-    expect((await call("technician", "POST", "/api/follow-ups/actions", { action: "closed_fixed", items: [{ id: FU_ATIS, version: 3 }] })).status).toBe(422);
+    expect((await call("technician", "POST", "/api/follow-ups/actions", { action: "closed_fixed", items: [{ id: FU_ATIS, version: 3 }] })).status).toBe(400);
     expect((await call("technician", "POST", "/api/follow-ups/actions", { action: "called", items: [{ id: FU_ATIS, version: 3 }, { id: FU_ATIS, version: 3 }] })).status).toBe(400);
     const many = Array.from({ length: 201 }, (_, k) => ({ id: `00000000-0000-4000-8000-${String(k).padStart(12, "0")}`, version: 1 }));
     expect((await call("technician", "POST", "/api/follow-ups/actions", { action: "called", items: many })).status).toBe(400);

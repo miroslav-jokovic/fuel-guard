@@ -30,12 +30,26 @@ export interface DecisionAction<T extends string = string> {
   needsOutcome?: boolean;
   /** The sentence shown when the note is empty and this choice needs one. Absent: the note is optional. */
   noteRequired?: string;
+  /**
+   * This choice's OWN second list, in place of the form's `outcomes` (WARNING-DESK-V2-PLAN C2): a close
+   * asks what was done, "No answer" when to call back, "Give it to…" whom. Implies `needsOutcome`.
+   */
+  outcomes?: { value: string; label: string }[];
+  /** The second list's label for this choice ("Call back", "Give it to", "What was done"). */
+  outcomeLabel?: string;
+  /** The sentence shown when this choice's second list is left empty. */
+  outcomeRequired?: string;
 }
 
 const props = withDefaults(
   defineProps<{
     actions: DecisionAction<A>[];
     outcomes?: { value: V; label: string }[];
+    /**
+     * Saves the decision; resolves true when it landed, which clears the form. A field the parent draws in
+     * `#fields` (a time it picks, a length) is the parent's to read and refuse — answer false and say why
+     * beside that field.
+     */
     save: (decision: { action: A; outcome: V | null; note: string }) => Promise<boolean>;
     busy?: boolean;
     actionLabel?: string;
@@ -66,6 +80,9 @@ const props = withDefaults(
   },
 );
 
+/** The choice as it changes — a parent that loads something only one choice needs (a list of people) asks then. */
+const emit = defineEmits<{ choose: [action: A | null] }>();
+
 // shallowRef: a plain `ref` of a generic type unwraps it, which vue-tsc cannot check against `A`.
 const action = shallowRef<A | null>(props.actions.some((a) => a.value === props.initialAction) ? props.initialAction : null);
 const outcome = shallowRef<V | null>(null);
@@ -74,21 +91,24 @@ const errors = ref<{ action?: string; outcome?: string; note?: string }>({});
 
 function setAction(v: SelectValue) {
   action.value = (v as A | null) ?? null;
+  outcome.value = null;
   errors.value = {};
+  emit("choose", action.value);
 }
 function setOutcome(v: SelectValue) {
   outcome.value = (v as V | null) ?? null;
 }
 
 const chosen = computed(() => props.actions.find((a) => a.value === action.value) ?? null);
-const showOutcome = computed(() => Boolean(chosen.value?.needsOutcome) && props.outcomes.length > 0);
+const choiceOutcomes = computed(() => (chosen.value?.outcomes as { value: V; label: string }[] | undefined) ?? props.outcomes);
+const showOutcome = computed(() => Boolean(chosen.value?.outcomes?.length || chosen.value?.needsOutcome) && choiceOutcomes.value.length > 0);
 
 async function submit() {
   const a = chosen.value;
   const next: typeof errors.value = {};
   if (!a) next.action = "Choose what you did.";
   else {
-    if (showOutcome.value && !outcome.value) next.outcome = "Choose the outcome — it is what the record is closed with.";
+    if (showOutcome.value && !outcome.value) next.outcome = a.outcomeRequired ?? "Choose the outcome — it is what the record is closed with.";
     if (a.noteRequired && !note.value.trim()) next.note = a.noteRequired;
   }
   errors.value = next;
@@ -115,17 +135,19 @@ async function submit() {
         @update:model-value="setAction"
       />
     </AppFormField>
-    <AppFormField v-if="showOutcome" v-slot="field" :label="outcomeLabel" :hint="outcomeHint" :error="errors.outcome" required>
+    <AppFormField v-if="showOutcome" v-slot="field" :label="chosen?.outcomeLabel ?? outcomeLabel" :hint="outcomeHint" :error="errors.outcome" required>
       <AppSelect
         v-bind="field"
         :model-value="outcome"
-        :options="outcomes"
+        :options="choiceOutcomes"
         placeholder="Choose…"
         :invalid="Boolean(errors.outcome)"
         data-decision-outcome
         @update:model-value="setOutcome"
       />
     </AppFormField>
+    <!-- A field only one choice needs (a picked time, how long), drawn and checked by the parent. -->
+    <slot name="fields" :action="chosen?.value ?? null" :outcome="outcome" />
     <AppFormField v-slot="field" label="Note" :error="errors.note" :required="Boolean(chosen?.noteRequired)">
       <AppTextarea v-bind="field" v-model="note" :rows="noteRows" maxlength="2000" :invalid="Boolean(errors.note)" :placeholder="notePlaceholder" />
     </AppFormField>
