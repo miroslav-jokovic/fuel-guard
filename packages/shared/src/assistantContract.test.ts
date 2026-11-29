@@ -59,7 +59,7 @@ describe("assistantToolsFor — every role, every tool, from the section matrix"
     const dispatcher = assistantToolsFor("dispatcher", null, ALL_MODULES);
     expect(dispatcher).toContain("fuel_report");
     expect(dispatcher).toContain("fleet_roster");
-    expect(dispatcher).not.toContain("idling_summary");
+    expect(dispatcher).not.toContain("idle_report");
     expect(dispatcher).not.toContain("driver_performance");
   });
 
@@ -138,7 +138,7 @@ describe("assistantToolsFor — every role, every tool, from the section matrix"
   it("follows the org's overrides on the token: taking fuel away from a fleet manager takes the fuel tools with it", () => {
     const narrowed = assistantToolsFor("fleet_manager", { fuel: "none" }, ALL_MODULES);
     expect(narrowed.some((t) => reqs(t).some((r) => "section" in r && r.section === "fuel"))).toBe(false);
-    expect(narrowed).toContain("idling_summary");
+    expect(narrowed).toContain("idle_report");
     expect(resolveSectionAccess("fleet_manager", "fuel", { fuel: "none" })).toBe("none");
   });
 

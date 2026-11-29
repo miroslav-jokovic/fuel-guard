@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { assistantPreviousRange, assistantWeeksIn, idlingToQuery, type FleetIdleVerdict } from "@silvicom/shared";
+import { assistantPreviousRange, assistantWeeksIn, idlingToQuery, type DriverIdleRow, type FleetIdleVerdict, type TruckIdleVerdict } from "@silvicom/shared";
 import { createSupabaseRecorder, expectOrgScoped } from "../../testing/supabaseRecorder.js";
 
 /** The tool's answer is `unknown` to its caller (it goes to the model as JSON); tests read named fields. */
@@ -12,7 +12,13 @@ type Out = Record<string, any>; // eslint-disable-line @typescript-eslint/no-exp
  * would differ from the window's own read).
  */
 const readFleetIdleVerdict = vi.fn();
-vi.mock("./fuelIdleVerdict.js", () => ({ readFleetIdleVerdict: (...a: unknown[]) => readFleetIdleVerdict(...a) }));
+const readIdleBreakdown = vi.fn();
+const readIdleDriverBoard = vi.fn();
+vi.mock("./fuelIdleVerdict.js", () => ({
+  readFleetIdleVerdict: (...a: unknown[]) => readFleetIdleVerdict(...a),
+  readIdleBreakdown: (...a: unknown[]) => readIdleBreakdown(...a),
+  readIdleDriverBoard: (...a: unknown[]) => readIdleDriverBoard(...a),
+}));
 const { assistantIdleReport, IDLE_SOURCE } = await import("./assistantIdleReport.js");
 
 const ORG = "org-1";
@@ -31,8 +37,18 @@ const verdict = (from: string, to: string): FleetIdleVerdict =>
 
 const recorder = () => createSupabaseRecorder({ tables: { organizations: [{ operating_hours: { tz: "America/Chicago" } }] } });
 
+const truckRow = (unit: string, avoidableUsd: number, idleH: number) =>
+  ({ unit, engineOnH: 100, idleH, idlePct: 12.5, avoidableH: avoidableUsd / 10, avoidableUsd, alternative: "apu", confident: true }) as unknown as TruckIdleVerdict;
+const driverRow = (driverName: string, avoidableUsd: number, idleH: number): DriverIdleRow =>
+  ({ driverId: driverName, driverName, engineOnH: 90, idleH, avoidableH: avoidableUsd / 10, avoidableUsd, idlePct: 11.1, score: 4.2 });
+
 beforeEach(() => {
   readFleetIdleVerdict.mockReset();
+  readIdleBreakdown.mockReset();
+  readIdleDriverBoard.mockReset();
+  // The page's order: largest avoidable cost first.
+  readIdleBreakdown.mockResolvedValue({ trucks: [truckRow("748", 900, 20), truckRow("751", 500, 80), truckRow("762", 100, 40)], fleet: {} });
+  readIdleDriverBoard.mockResolvedValue([driverRow("Ana", 700, 15), driverRow("Bo", 300, 60)]);
   readFleetIdleVerdict.mockImplementation((_a: unknown, _o: unknown, from: string, to: string) => Promise.resolve(verdict(from, to)));
 });
 
@@ -107,5 +123,20 @@ describe("idle_report — the Idling page's verdict for the days asked", () => {
     const out = (await assistantIdleReport(recorder().client, ORG, { period: "year_to_date", by: "week" }, NOV_10)) as Out;
     expect(out.error).toMatch(/at most 26 weeks/);
     expect(readFleetIdleVerdict).not.toHaveBeenCalled();
+  });
+
+  it("by=truck: the Trucks tab's rows for the whole period, in the page's order, cut to the limit, linked to that tab", async () => {
+    const out = (await assistantIdleReport(recorder().client, ORG, { period: "last_month", by: "truck", limit: 2 }, NOV_10)) as Out;
+    expect(readIdleBreakdown.mock.calls.map((c) => c.slice(1))).toEqual([[ORG, "2026-10-01", "2026-10-31"]]);
+    expect(out.trucks_listed).toBe(3);
+    expect(out.by_truck.map((t: Out) => [t.unit, t.avoidable_idle_cost])).toEqual([["748", 900], ["751", 500]]);
+    expect(out.link.query).toEqual(idlingToQuery({ from: "2026-10-01", to: "2026-10-31" }, "trucks"));
+  });
+
+  it("by=driver ranked by idle hours: the Drivers tab sorted by its Idle column, linked to that tab", async () => {
+    const out = (await assistantIdleReport(recorder().client, ORG, { period: "last_month", by: "driver", rank_by: "idle_hours" }, NOV_10)) as Out;
+    expect(out.by_driver.map((d: Out) => [d.driver, d.idle_hours, d.avoidable_idle_cost])).toEqual([["Bo", 60, 300], ["Ana", 15, 700]]);
+    expect(out.link.query).toEqual({ from: "2026-10-01", to: "2026-10-31", tab: "drivers" });
+    expect(readIdleBreakdown).not.toHaveBeenCalled();
   });
 });

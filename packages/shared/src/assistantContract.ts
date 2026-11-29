@@ -61,7 +61,6 @@ export const ASSISTANT_TOOL_ACCESS = {
   // Driver performance and Idling are safety pages (`safety.driver-performance`, `safety.idling`;
   // `/api/idle/*` asks `requireSection("safety", "view")`).
   driver_performance: [view("safety")],
-  idling_summary: [view("safety")],
   idle_report: [view("safety")],
   // The live map (`/api/livemap/positions`: `requireModule("dispatch")` then
   // `requireSection("dispatch", "view")`, the Dashboard's Dispatch tab).
@@ -114,7 +113,6 @@ export const ASSISTANT_TOOL_PAGE: Record<AssistantToolName, string | null> = {
   ifta_report: "fuel.ifta",
   card_holds: "fuel.cards",
   driver_performance: null,
-  idling_summary: null,
   idle_report: "safety.idling",
   fleet_now: "dashboard",
   loads_by_truck: "dispatch.loads",

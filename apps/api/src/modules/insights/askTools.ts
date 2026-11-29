@@ -49,7 +49,7 @@ export const LEGACY_TOOLS: Anthropic.Tool[] = [
       required: ["by", "metric"],
     },
   },
-  // ── Drivers & idling ──
+  // ── Drivers ──
   {
     name: "driver_performance",
     description: "Driver performance scores over the period, averaged per driver and ranked. metric=safety|efficiency. order=desc (best first, default) or asc (worst first).",
@@ -57,14 +57,6 @@ export const LEGACY_TOOLS: Anthropic.Tool[] = [
       type: "object",
       properties: { metric: { type: "string", enum: ["safety", "efficiency"] }, order: { type: "string", enum: ["desc", "asc"] }, period_days: { type: "integer" }, limit: { type: "integer" } },
     },
-  },
-  {
-    name: "idling_summary",
-    description:
-      "Raw idle event totals for the last N days: idle hours and the cost of every idle minute, optionally the worst " +
-      "idlers by driver or vehicle (set `by`). For the Idling page's figures (avoidable idle, calendar periods, week " +
-      "over week, compared with before) use idle_report.",
-    input_schema: { type: "object", properties: { by: { type: "string", enum: ["driver", "vehicle"] }, period_days: { type: "integer" }, limit: { type: "integer" } } },
   },
   // ── Integrity, coverage & fleet ──
   {

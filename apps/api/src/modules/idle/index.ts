@@ -34,7 +34,7 @@ export { syncIdleEngine } from "./idleEngineSync.js";
  */
 export { IDLE_SOURCE_WINDOW_DAYS, idleCalendarStartIso } from "./idleWindow.js";
 export { organizationTimezone } from "./idleCapabilitySync.js";
-export { readFleetIdleVerdict } from "./fuelIdleVerdict.js";
+export { readFleetIdleVerdict, readIdleBreakdown, readIdleDriverBoard } from "./fuelIdleVerdict.js";
 /** Ask AI's `idle_report` (F21 R6b): the Idling page's verdict per period, week or month. */
 export { assistantIdleReport, idleReportCapability } from "./assistantIdleReport.js";
 /**

@@ -46,7 +46,6 @@ export const ASSISTANT_TOOL_STEP: Record<AssistantToolName, string> = {
   ifta_report: "Reading the IFTA report",
   card_holds: "Reading fuel card holds",
   driver_performance: "Reading driver performance",
-  idling_summary: "Reading idling",
   idle_report: "Reading the idling report",
   fleet_now: "Reading the live fleet",
   loads_by_truck: "Reading loads",

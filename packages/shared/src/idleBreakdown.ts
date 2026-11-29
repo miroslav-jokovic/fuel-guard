@@ -322,7 +322,7 @@ export interface FleetIdleVerdict {
 
 const hrs = (sec: number) => Math.round(sec / 360) / 10; // seconds → hours, 0.1h
 
-function envelopeFor(s: VehicleRollupSums, hasOptimizedIdle: boolean | null) {
+export function envelopeFor(s: VehicleRollupSums, hasOptimizedIdle: boolean | null) {
   if (hasOptimizedIdle !== true || s.continuous <= 0) return undefined;
   return {
     status: s.optimizedEnvelopeStatus === "not_applicable" ? ("unavailable" as const) : s.optimizedEnvelopeStatus,
@@ -334,7 +334,7 @@ function envelopeFor(s: VehicleRollupSums, hasOptimizedIdle: boolean | null) {
   };
 }
 
-function dutyEvidenceFor(s: VehicleRollupSums) {
+export function dutyEvidenceFor(s: VehicleRollupSums) {
   if (s.continuous <= 0) return undefined;
   return {
     status: s.hosEvidenceStatus === "not_applicable" ? ("unavailable" as const) : s.hosEvidenceStatus,

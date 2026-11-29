@@ -18,8 +18,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   computeIdleBreakdown,
+  computeIdleDriverBoard,
+  daysInRange,
   idleRangeDays,
+  type DriverIdleRow,
   type FleetIdleVerdict,
+  type TruckIdleVerdict,
   type IdleBreakdownRollupRow,
   type IdleCapability,
   type IdleVehicle,
@@ -36,6 +40,20 @@ export async function readFleetIdleVerdict(
   from: string,
   to: string,
 ): Promise<FleetIdleVerdict | null> {
+  return (await readIdleBreakdown(admin, orgId, from, to))?.fleet ?? null;
+}
+
+/**
+ * The Idling page's Trucks tab and fleet headline for `[from, to]`: `computeIdleBreakdown` over the
+ * page's three reads, trucks largest avoidable cost first (AIN-2: `idle_report by=truck`). Null when
+ * nothing was recorded, as the page shows "no idle data".
+ */
+export async function readIdleBreakdown(
+  admin: SupabaseClient,
+  orgId: string,
+  from: string,
+  to: string,
+): Promise<{ trucks: TruckIdleVerdict[]; fleet: FleetIdleVerdict } | null> {
   const [rows, vehicles, dayPrices, basis] = await Promise.all([
     readRollupRows(admin, orgId, from, to),
     readVehicles(admin, orgId),
@@ -49,7 +67,43 @@ export async function readFleetIdleVerdict(
   return computeIdleBreakdown(rows, vehicles, dayPrices, {
     rangeDays: idleRangeDays(rows, from, to),
     costBasis: basis,
-  }).fleet;
+  });
+}
+
+/**
+ * The Idling page's Drivers tab for `[from, to]`: `computeIdleDriverBoard` over the same reads the
+ * page's `useIdleDrivers` makes, plus driver names (AIN-2: `idle_report by=driver`). Its period is
+ * every day of the range (`daysInRange`), as the tab's is — see `idleDriverBoard.ts` and Q-AIN9.
+ */
+export async function readIdleDriverBoard(
+  admin: SupabaseClient,
+  orgId: string,
+  from: string,
+  to: string,
+): Promise<DriverIdleRow[]> {
+  const [rows, vehicles, dayPrices, basis, names] = await Promise.all([
+    readRollupRows(admin, orgId, from, to),
+    readVehicles(admin, orgId),
+    readDayPrices(admin, orgId, from, to),
+    resolveIdleCostBasis(admin, orgId),
+    readDriverNames(admin, orgId),
+  ]);
+  if (rows.length === 0) return [];
+  return computeIdleDriverBoard(rows, vehicles, names, dayPrices, {
+    periodDays: daysInRange(from, to),
+    costBasis: basis,
+  });
+}
+
+async function readDriverNames(admin: SupabaseClient, orgId: string): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  await eachPage<{ id: string; full_name: string | null }>(
+    (a, b) => admin.from("drivers").select("id, full_name").eq("org_id", orgId).order("id", { ascending: true }).range(a, b),
+    (batch) => {
+      for (const d of batch) if (d.full_name) out.set(String(d.id), d.full_name);
+    },
+  );
+  return out;
 }
 
 async function readRollupRows(

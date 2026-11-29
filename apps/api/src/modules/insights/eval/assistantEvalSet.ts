@@ -47,7 +47,7 @@ export const ASSISTANT_EVAL_SET: AssistantEvalCase[] = [
   { id: "worst-mpg-drivers-q", kind: "real", role: "admin", source: "2026-08-14 (×4)", question: "Which drivers have the worst MPG this quarter?", expectTools: ["fuel_ranking", "fuel_report"] },
   { id: "spend-and-mpg-last-month", kind: "real", role: "admin", source: "2026-09-15 (×4)", question: "How much did we spend on fuel last month, and what's our fleet MPG?", expectTools: ["fuel_report"] },
   { id: "top-stations", kind: "real", role: "admin", source: "2026-09-15 (×2)", question: "Top 5 fuel stations by spend in the last 30 days.", expectTools: ["fuel_ranking"], expectInput: { by: "station", metric: "spend" } },
-  { id: "worst-idlers-month", kind: "real", role: "admin", source: "2026-09-16", question: "Idle hours and cost this month — who are the worst idlers?", expectTools: ["idling_summary", "idle_report"] },
+  { id: "worst-idlers-month", kind: "real", role: "admin", source: "2026-09-16", question: "Idle hours and cost this month — who are the worst idlers?", expectTools: ["idle_report"], expectInput: { by: "driver" } },
   // "cost per mile" (×2) is all-in: the Fleet report's, and it must say which months are in it.
   { id: "cost-per-mile", kind: "real", role: "admin", source: "2026-09-23, 2026-11-02", question: "cost per mile", expectTools: ["finance_report"], mustMention: [/month|McLeod/i] },
   { id: "drivers-moving", kind: "real", role: "admin", source: "2026-10-09", question: "how many drivers is moving at moment", expectTools: ["fleet_now"] },

@@ -28,8 +28,7 @@ describe("assistant capabilities", () => {
     // AIN-2 removes a name here when its tool moves onto a page's read (or retires). Never add one: a new
     // tool is a capability in its own module.
     expect(LEGACY_TOOLS.map((t) => t.name).sort()).toEqual([
-      "count_signal", "driver_performance", "fleet_roster", "fuel_ranking", "idling_summary",
-      "odometer_accuracy",
+      "count_signal", "driver_performance", "fleet_roster", "fuel_ranking", "odometer_accuracy",
     ]);
   });
 
