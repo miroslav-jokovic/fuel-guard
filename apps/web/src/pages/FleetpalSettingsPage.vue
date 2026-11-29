@@ -39,6 +39,28 @@ const setEnabled = useSetFleetpalEnabled();
 const setInstant = useSetFleetpalInstantUpdates();
 const toast = useToastStore();
 const { stepUpFor, holdForStepUp, confirmed, cancel } = useStepUpRetry();
+/**
+ * Which card asked for the password, so the prompt is drawn IN that card, beside the button pressed.
+ *
+ * Until 2026-11-29 the prompt always replaced the API key card, near the top of the page. The Instant
+ * updates button sits three cards below it, so from the button a click looked dead: production logged
+ * four `POST /instant-updates` refused with `step_up_required` in two minutes (17:23–17:24Z) and no
+ * `auth.step_up_verified` after them — the owner was asked for a password and never saw the question.
+ */
+const stepUpAt = ref<"key" | "instant" | null>(null);
+function holdHere(where: "key" | "instant", e: unknown, retry: () => Promise<void>): boolean {
+  if (!holdForStepUp(e, retry)) return false;
+  stepUpAt.value = where;
+  return true;
+}
+async function onStepUpConfirmed() {
+  stepUpAt.value = null;
+  await confirmed();
+}
+function onStepUpCancel() {
+  stepUpAt.value = null;
+  cancel();
+}
 
 const apiKey = ref("");
 const keyError = ref("");
@@ -61,7 +83,7 @@ async function onSaveKey() {
     apiKey.value = ""; // not left in the DOM once stored
     toast.success("FleetPal key saved", "FleetPal accepted it. Switch the sweep on when you are ready.");
   } catch (e) {
-    if (holdForStepUp(e, onSaveKey)) return;
+    if (holdHere("key", e, onSaveKey)) return;
     keyError.value = e instanceof Error ? e.message : "Could not save the key";
   }
 }
@@ -71,7 +93,7 @@ async function onToggle(enabled: boolean) {
     await setEnabled.mutateAsync(enabled);
     toast.info(enabled ? "Sweep switched on" : "Sweep switched off");
   } catch (e) {
-    if (holdForStepUp(e, () => onToggle(enabled))) return;
+    if (holdHere("key", e, () => onToggle(enabled))) return;
     toast.error("Could not change the sweep", e instanceof Error ? e.message : undefined);
   }
 }
@@ -88,7 +110,7 @@ async function onInstant(on: boolean) {
     if (r.failed.length) toast.error(r.activated.length ? "Some updates were not registered" : "No update was registered", [...new Set(r.failed.map((f) => f.error))].join(" "));
     else toast.success(on ? "Instant updates on" : "Instant updates off");
   } catch (e) {
-    if (holdForStepUp(e, () => onInstant(on))) return;
+    if (holdHere("instant", e, () => onInstant(on))) return;
     toast.error("Could not change instant updates", e instanceof Error ? e.message : undefined);
   }
 }
@@ -153,8 +175,8 @@ function when(at: string | null): string {
         </div>
       </BaseCard>
 
-      <BaseCard v-if="stepUpFor" as="section">
-        <StepUpPrompt :reason="stepUpFor" @confirmed="confirmed" @cancel="cancel" />
+      <BaseCard v-if="stepUpFor && stepUpAt !== 'instant'" as="section">
+        <StepUpPrompt :reason="stepUpFor" @confirmed="onStepUpConfirmed" @cancel="onStepUpCancel" />
       </BaseCard>
 
       <BaseCard v-else as="section">
@@ -223,7 +245,10 @@ function when(at: string | null): string {
             they change.
           </template>
         </p>
-        <div class="mt-4 flex justify-end">
+        <div v-if="stepUpFor && stepUpAt === 'instant'" class="mt-4" data-testid="instant-updates-step-up">
+          <StepUpPrompt :reason="stepUpFor" @confirmed="onStepUpConfirmed" @cancel="onStepUpCancel" />
+        </div>
+        <div v-else class="mt-4 flex justify-end">
           <BaseButton
             v-if="s!.instantUpdates.on"
             variant="secondary"

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { ref } from "vue";
 
 /**
@@ -33,9 +33,6 @@ vi.mock("@/features/settings/useFleetpalConnection", () => ({
   useSaveFleetpalKey: () => ({ isPending: ref(false), mutateAsync: vi.fn() }),
   useSetFleetpalEnabled: () => ({ isPending: ref(false), mutateAsync: vi.fn() }),
   useSetFleetpalInstantUpdates: () => ({ isPending: ref(false), mutateAsync: fetch.setInstant }),
-}));
-vi.mock("@/composables/useStepUpRetry", () => ({
-  useStepUpRetry: () => ({ stepUpFor: ref(null), holdForStepUp: vi.fn(), confirmed: vi.fn(), cancel: vi.fn() }),
 }));
 vi.mock("@/stores/toast", () => ({ useToastStore: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }) }));
 
@@ -88,6 +85,27 @@ describe("instant updates", () => {
     const w = mountPage();
     expect(w.get('[data-testid="instant-updates"]').text()).toContain("PUBLIC_API_URL");
     expect(w.text()).not.toContain("Turn instant updates on");
+  });
+
+  it("⚠ asks for the password IN the Instant updates card, beside the button pressed, and retries on confirm", async () => {
+    // 2026-11-29: the prompt replaced the API key card three cards up, so the button looked dead.
+    fetch.instant = { on: false, events: [], publicUrlConfigured: true, lastDeliveryAt: null };
+    fetch.setInstant.mockClear();
+    fetch.setInstant.mockRejectedValueOnce(Object.assign(new Error("Confirm it's you to continue."), { code: "step_up_required" }));
+    const w = mount(FleetpalSettingsPage, {
+      global: { stubs: { PageHeader: true, JobActionCard: true, StepUpPrompt: { template: '<div data-test="prompt"><button data-test="ok" @click="$emit(\'confirmed\')">ok</button></div>' } } },
+    });
+    await w.findAll("button").find((b) => b.text() === "Turn instant updates on")!.trigger("click");
+    await flushPromises();
+    const card = w.get('[data-testid="instant-updates"]');
+    expect(card.find('[data-test="prompt"]').exists()).toBe(true);
+    expect(w.findAll('[data-test="prompt"]')).toHaveLength(1);
+    // The key card is still there, untouched.
+    expect(w.text()).toContain("FleetPal API key");
+    await card.get('[data-test="ok"]').trigger("click");
+    await flushPromises();
+    expect(fetch.setInstant).toHaveBeenCalledTimes(2);
+    expect(w.find('[data-test="prompt"]').exists()).toBe(false);
   });
 
   it("offers to turn them off when on", () => {
