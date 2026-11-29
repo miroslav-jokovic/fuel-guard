@@ -1,0 +1,20 @@
+# One nightly database backup (db-backup.sh, PLATFORM-HARDENING-PROGRAM-PLAN PH-02). Started by
+# silvicom-db-backup.timer; installed by deploy.sh only on the server whose <env>.env says
+# DB_BACKUP=true (production). Its output goes to the journal: `journalctl -u silvicom-db-backup`.
+[Unit]
+Description=Silvicom 360: nightly database backup to the owner's S3
+Requires=docker.service
+After=docker.service network-online.target silvicom-boot.service
+Wants=network-online.target
+RequiresMountsFor=/run/silvicom
+
+[Service]
+Type=oneshot
+ExecStart=/opt/silvicom/db-backup.sh
+# A dump of today's ~5 GB database takes minutes; one that runs an hour is stuck, and the next
+# night must not wait behind it. The manifest of a killed run is missing, which the API reads as
+# `stale` the next day — an alarm, as it should be.
+TimeoutStartSec=3600
+# Below the app's containers if the host is ever short of CPU.
+Nice=10
+IOSchedulingClass=idle

@@ -101,6 +101,8 @@ describe("GET /api/version", () => {
     const body = (await res.json()) as Record<string, unknown>;
     // A state and one timestamp — never which org, how many files or which bucket (storageBackupHealth.ts).
     expect(Object.keys(body.storageBackup as object).sort()).toEqual(["lastSucceededAt", "state"]);
+    // The same two for the database's nightly copy (dbBackupHealth.ts, PH-02) — no bucket, key, size or error.
+    expect(Object.keys(body.dbBackup as object).sort()).toEqual(["lastSucceededAt", "state"]);
     // A state, one timestamp, one latency and one platform-wide count (realtimeHealth.ts) — no org, no topic.
     expect(Object.keys(body.realtime as object).sort()).toEqual(["lastProbeAt", "latencyMs", "sendFailures24h", "state"]);
     // A state and three platform-wide device counts (pushHealth.ts) — no org, no person, no endpoint.
@@ -112,6 +114,8 @@ describe("GET /api/version", () => {
       "branch",
       "commit",
       "commitShort",
+      // The nightly database copy outside Supabase (PH-02): a state and one timestamp.
+      "dbBackup",
       "deploymentId",
       "env",
       // The deployment's own name ("production", "uat", "staging") — the same word for every tenant.

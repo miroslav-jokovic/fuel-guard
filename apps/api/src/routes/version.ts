@@ -8,7 +8,7 @@ import { getSchemaStatus } from "../lib/schemaVersion.js";
 import { getMaintenanceHealth, maintenanceHealthy } from "../lib/maintenanceHealth.js";
 import { getReleaseVersion } from "../lib/releaseVersion.js";
 import { getSchedulerHealth, laneHealthy } from "../lib/schedulerHealth.js";
-import { getStorageBackupHealth, storageBackupHealthy } from "../modules/org/index.js";
+import { getDbBackupHealth, getStorageBackupHealth, storageBackupHealthy } from "../modules/org/index.js";
 import { getPushHealth, getRealtimeHealth, pushHealthy, realtimeHealthy } from "../modules/messaging/index.js";
 import { stepUpReadiness } from "../envAuth.js";
 import { gatewayHealthy, getGatewayHealth } from "../modules/broker-mail/index.js";
@@ -29,6 +29,8 @@ import { gatewayHealthy, getGatewayHealth } from "../modules/broker-mail/index.j
  * lane has had no live holder for two minutes — the background work has stopped (lib/schedulerHealth.ts).
  * And whenever the nightly off-provider copy of the org's files is more than a night and a half old
  * (`storageBackup`, modules/org/storageBackupHealth.ts) — Supabase's own backups do not include them.
+ * And since PH-02 (2026-11-28), whenever the nightly copy of the DATABASE outside Supabase is as old, or its
+ * last night failed (`dbBackup`, modules/org/dbBackupHealth.ts) — Supabase's backups live in Supabase.
  * And since CHA4 (0515), whenever Supabase Realtime has stopped delivering: the quarter-hourly probe's
  * broadcast did not reach its subscriber, or the probe itself stopped (`realtime`,
  * modules/messaging/realtimeHealth.ts) — office chat's "instant" falls back to its poll without a word.
@@ -51,11 +53,12 @@ export function versionRouter(): Router {
   const router = Router();
 
   const read = async (env: Parameters<typeof getSchemaStatus>[0] & Parameters<typeof stepUpReadiness>[0]) => {
-    const [schema, maintenance, schedulers, storageBackup, realtime, webPush, version, mailGateway] = await Promise.all([
+    const [schema, maintenance, schedulers, storageBackup, dbBackup, realtime, webPush, version, mailGateway] = await Promise.all([
       getSchemaStatus(env),
       getMaintenanceHealth(env),
       getSchedulerHealth(env),
       getStorageBackupHealth(env),
+      getDbBackupHealth(env),
       getRealtimeHealth(env),
       getPushHealth(env),
       getReleaseVersion(),
@@ -67,11 +70,12 @@ export function versionRouter(): Router {
       maintenanceHealthy(maintenance.state) &&
       schedulers.every((l) => laneHealthy(l.state)) &&
       storageBackupHealthy(storageBackup.state) &&
+      storageBackupHealthy(dbBackup.state) &&
       realtimeHealthy(realtime.state) &&
       pushHealthy(webPush.state) &&
       gatewayHealthy(mailGateway.state) &&
       stepUp === "ready";
-    return { schema, maintenance, schedulers, storageBackup, realtime, webPush, version, mailGateway, stepUp, ok };
+    return { schema, maintenance, schedulers, storageBackup, dbBackup, realtime, webPush, version, mailGateway, stepUp, ok };
   };
 
   router.get(
@@ -79,7 +83,8 @@ export function versionRouter(): Router {
     asyncHandler(async (req, res) => {
       const { env } = getAppLocals(req);
       const build = getBuildInfo();
-      const { schema, maintenance, schedulers, storageBackup, realtime, webPush, version, mailGateway, stepUp, ok } = await read(env);
+      const { schema, maintenance, schedulers, storageBackup, dbBackup, realtime, webPush, version, mailGateway, stepUp, ok } =
+        await read(env);
       res.setHeader("Cache-Control", "no-store");
       res.json({
         service: `${APP_NAME} API`,
@@ -101,6 +106,7 @@ export function versionRouter(): Router {
         maintenance,
         schedulers,
         storageBackup,
+        dbBackup,
         realtime,
         webPush,
         mailGateway,
@@ -114,7 +120,7 @@ export function versionRouter(): Router {
     "/ready",
     asyncHandler(async (req, res) => {
       const { env } = getAppLocals(req);
-      const { schema, maintenance, schedulers, storageBackup, realtime, webPush, mailGateway, stepUp, ok } = await read(env);
+      const { schema, maintenance, schedulers, storageBackup, dbBackup, realtime, webPush, mailGateway, stepUp, ok } = await read(env);
       res.setHeader("Cache-Control", "no-store");
       // The body names what failed, for the person who opens the alert; the status is the verdict.
       res.status(ok ? 200 : 503).json({
@@ -124,6 +130,7 @@ export function versionRouter(): Router {
         maintenance: maintenance.state,
         schedulers: Object.fromEntries(schedulers.map((l) => [l.lane, l.state])),
         storageBackup: storageBackup.state,
+        dbBackup: dbBackup.state,
         realtime: realtime.state,
         webPush: webPush.state,
         mailGateway: mailGateway.state,

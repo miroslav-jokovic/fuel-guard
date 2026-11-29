@@ -1,0 +1,13 @@
+# 03:30 Central every night: after the 01:07 release train, so a release's migration never queues
+# behind the dump's locks, and hours before the office starts (db-backup.sh says why).
+[Unit]
+Description=Silvicom 360: run the database backup nightly
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 America/Chicago
+# A server that was off at 03:30 runs the missed backup when it comes back.
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target
