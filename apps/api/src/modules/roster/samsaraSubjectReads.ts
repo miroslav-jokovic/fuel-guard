@@ -29,6 +29,11 @@ export interface SubjectDriver {
   id: string;
   name: string;
   phone: string | null;
+  /**
+   * The roster marks this login as shared — a yard or shop account, not a person (0667, Q-WD17). The
+   * desk never names it as the person to call: a call to "Shop Login" reaches nobody.
+   */
+  sharedLogin: boolean;
 }
 
 export interface SamsaraSubjects {
@@ -48,10 +53,17 @@ function displayName(d: { first_name: string | null; last_name: string | null })
 
 type VehicleRow = { id: string; samsara_vehicle_id: string | null; unit_number: string | null; assigned_driver_id: string | null };
 type TrailerRow = { id: string; samsara_asset_id: string | null; unit_number: string; assigned_vehicle_id: string | null };
-type DriverRow = { id: string; samsara_driver_id: string | null; first_name: string | null; last_name: string | null; phone: string | null };
+type DriverRow = {
+  id: string;
+  samsara_driver_id: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  phone: string | null;
+  is_shared_login: boolean | null;
+};
 
 const truckOf = (v: VehicleRow): SubjectTruck => ({ id: v.id, unitNumber: v.unit_number?.trim() || "—", driverId: v.assigned_driver_id });
-const driverOf = (d: DriverRow): SubjectDriver => ({ id: d.id, name: displayName(d), phone: d.phone?.trim() || null });
+const driverOf = (d: DriverRow): SubjectDriver => ({ id: d.id, name: displayName(d), phone: d.phone?.trim() || null, sharedLogin: d.is_shared_login === true });
 
 export async function readSamsaraSubjects(
   admin: SupabaseClient,
@@ -99,7 +111,7 @@ export async function readSamsaraSubjects(
     addTrucks((data ?? []) as VehicleRow[]);
   }
 
-  const driverColumns = "id, samsara_driver_id, first_name, last_name, phone";
+  const driverColumns = "id, samsara_driver_id, first_name, last_name, phone, is_shared_login";
   const addDrivers = (rows: DriverRow[]) => {
     for (const d of rows) {
       const driver = driverOf(d);

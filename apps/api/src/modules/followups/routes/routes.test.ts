@@ -114,11 +114,17 @@ const WARNINGS = [
 const ROUTE_WARNING = "00000000-0000-4000-8000-0000000000e3";
 
 let lampRows: Record<string, unknown>[] = [];
+/** Roster drivers marked "Shared login, not a person" (0667) for one test. */
+let sharedLogins = new Set<string>();
+/** Per-test changes to a follow-up row, by id. */
+let rowPatch: Record<string, Record<string, unknown>> = {};
 const code = (spn: number, module = 0) => ({ module, moduleName: "Engine #1", spn, fmi: 3, description: "Engine Coolant Level 1", fmiDescription: null, makerSpecific: false, occurrences: 2 });
 
 beforeEach(() => {
   surfaceGrants = {};
   lampRows = [];
+  sharedLogins = new Set();
+  rowPatch = {};
   samsara.codes.mockReset();
   offRoute.view.mockReset();
   rpcResult = { follow_up_id: FU_ROUTE, from_status: "new", to_status: "called", version: 4 };
@@ -134,7 +140,7 @@ beforeEach(() => {
         return Object.entries(surfaceGrants[role] ?? {}).map(([surface_key, allowed]) => ({ role, surface_key, allowed }));
       },
       user_surface_access: [],
-      follow_ups: (q) => filtered(FOLLOW_UPS, q),
+      follow_ups: (q) => filtered(FOLLOW_UPS.map((r) => ({ ...r, ...rowPatch[r.id] })), q),
       follow_up_rules: [],
       follow_up_actions: [{ id: "00000000-0000-4000-8000-0000000000a1", action: "called", note: "Driver checked the tire", actor_id: USER, created_at: "2026-11-26T12:00:00Z" }],
       samsara_warnings: (q) => filtered([...WARNINGS, ...lampRows], q),
@@ -145,7 +151,7 @@ beforeEach(() => {
           [
             { id: DRIVER, samsara_driver_id: "s-d1", first_name: "Angel", last_name: "Perez", phone: "512-555-0134" },
             { id: SAFE_DRIVER, samsara_driver_id: "s-d2", first_name: "Ana", last_name: "Safe", phone: null },
-          ],
+          ].map((d) => ({ ...d, is_shared_login: sharedLogins.has(d.id) })),
           q,
         ),
     },
@@ -216,6 +222,36 @@ describe("GET /api/follow-ups — the desk's list", () => {
 
   it("refuses a role with neither screen at the door", async () => {
     expect((await call("recruiter", "GET", "/api/follow-ups")).status).toBe(403);
+  });
+
+  it("never names a shared login as the person to call, nor groups its lines under it as a person", async () => {
+    sharedLogins = new Set([DRIVER, SAFE_DRIVER]);
+    const r = await call("technician", "GET", "/api/follow-ups");
+    expect(r.status).toBe(200);
+    expect(followUpListSchema.safeParse(r.json).success).toBe(true);
+    const line = (id: string) => r.json.lines.find((l: { id: string }) => l.id === id);
+    // The truck the shop's login holds, and the trailer paired with it: the unit stays, the person does not.
+    expect(line(FU_ROUTE).truck).toEqual({ id: TRUCK, number: "847" });
+    expect(line(FU_ROUTE).driver).toBeNull();
+    expect(line(FU_ROUTE).personKey).toBeNull();
+    expect(line(FU_ATIS).trailer).toEqual({ id: TRAILER, number: "R535973" });
+    expect(line(FU_ATIS).driver).toBeNull();
+    expect(line(FU_ATIS).personKey).toBeNull();
+    // A driver line opened before the login was flagged names nobody, and never falls back to Samsara's id.
+    expect(line(FU_SAFETY).inRoster).toBe(true);
+    expect(line(FU_SAFETY).driver).toBeNull();
+    expect(line(FU_SAFETY).personKey).toBeNull();
+    expectOrgScoped(rec, ORG, { exempt: SURFACE_TABLES });
+  });
+
+  it("falls back from a shared login on the truck to the person Samsara named on the warning", async () => {
+    sharedLogins = new Set([DRIVER]);
+    rowPatch = { [FU_ROUTE]: { driver_samsara_id: "s-d2", driver_name: "Ana Safe" } };
+    const r = await call("technician", "GET", "/api/follow-ups");
+    const route = r.json.lines.find((l: { id: string }) => l.id === FU_ROUTE);
+    expect(route.driver).toEqual({ id: SAFE_DRIVER, name: "Ana Safe", phone: null, source: "samsara" });
+    expect(route.personKey).toBe(`driver:${SAFE_DRIVER}`);
+    expectOrgScoped(rec, ORG, { exempt: SURFACE_TABLES });
   });
 
   it("filters Mine on the caller's own id", async () => {
