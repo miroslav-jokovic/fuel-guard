@@ -99,7 +99,7 @@
   },
   {
     "name": "idle_report",
-    "description": "The Idling page's fleet figures for a calendar period: engine-on, drive and idle hours, idle % of engine-on, AVOIDABLE idle hours and cost (trucks with no APU or optimized idle, judged only when observed long enough; the page's headline), reducible idle (every covered truck), how many trucks were judged or left out, and the day the figures reach through. Always includes the previous period of equal length. by=week gives Monday-to-Sunday weeks (week over week); by=month gives calendar months. Use for idling trends, 'this week vs last week', or any idle question naming a month, quarter or dates. no_idle_data means nothing was recorded: say so, never estimate.",
+    "description": "The Idling page's figures for a calendar period: engine-on, drive and idle hours, idle % of engine-on, AVOIDABLE idle hours and cost (idle on trucks that HAVE an APU or optimized idle, judged only when observed long enough; a truck with no alternative is never counted; the page's headline), reducible idle (every covered truck), how many trucks were judged or left out, and the day the figures reach through. Always includes the previous period of equal length. by=week gives Monday-to-Sunday weeks (week over week); by=month gives calendar months; by=truck and by=driver list the worst trucks or drivers for the period (the page's Trucks and Drivers tabs; rank_by avoidable_cost by default, or idle_hours for 'who idled the most'). Use for idling trends, worst idlers, 'this week vs last week', or any idle question naming a month, quarter or dates. no_idle_data means nothing was recorded: say so, never estimate.",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -133,8 +133,22 @@
           "enum": [
             "total",
             "week",
-            "month"
+            "month",
+            "truck",
+            "driver"
           ]
+        },
+        "rank_by": {
+          "type": "string",
+          "enum": [
+            "avoidable_cost",
+            "idle_hours"
+          ],
+          "description": "Only for by=truck or by=driver."
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Only for by=truck or by=driver: rows to list (default 10, at most 25)."
         }
       }
     }

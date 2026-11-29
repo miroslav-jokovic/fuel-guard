@@ -12,10 +12,17 @@
  * The answer's `previous_period` and `by_week`/`by_month` are not on the page; the link opens the
  * answer's whole period, the figure the page shows.
  */
-export const IDLING_QUERY_KEYS = { from: "from", to: "to" } as const;
+export const IDLING_QUERY_KEYS = { from: "from", to: "to", tab: "tab" } as const;
 
-/** The page's query for an inclusive window of calendar days (`2026-10-01` … `2026-10-31`). */
-export const idlingToQuery = (w: { from: string; to: string }): Record<string, string> => ({
+/** The page's tabs a link may open on (`useIdlingPage`'s `TAB_KEYS`, less the equipment tab). */
+export type IdlingLinkTab = "trucks" | "drivers";
+
+/**
+ * The page's query for an inclusive window of calendar days (`2026-10-01` … `2026-10-31`), and the
+ * tab its rows are on when the answer listed trucks or drivers (AIN-2, `idle_report by=truck|driver`).
+ */
+export const idlingToQuery = (w: { from: string; to: string }, tab?: IdlingLinkTab): Record<string, string> => ({
   [IDLING_QUERY_KEYS.from]: w.from.slice(0, 10),
   [IDLING_QUERY_KEYS.to]: w.to.slice(0, 10),
+  ...(tab ? { [IDLING_QUERY_KEYS.tab]: tab } : {}),
 });

@@ -148,7 +148,7 @@ const sourceLabel = (s: string | null) =>
 // had (design verdict, E8). `AppTabs` emits a plain string, so the key is one. A count shows once its read has
 // answered: a pending or failed read is not zero trucks.
 const TAB_KEYS = ["trucks", "drivers", "capability"];
-const activeTab = qs.param("tab", TAB_KEYS, "trucks");
+const activeTab = qs.param(IDLING_QUERY_KEYS.tab, TAB_KEYS, "trucks");
 /** Which reads have answered — the result counts above each table wait on the same thing. */
 const answered = computed(() => ({ trucks: breakdown.value != null, drivers: driverRows.value != null, capability: caps.value != null }));
 const tabs = computed(() => [

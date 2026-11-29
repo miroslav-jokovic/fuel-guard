@@ -382,6 +382,16 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   page grows a signal filter** (Q-AI14's sibling).
   **RULED 2026-11-29 (owner: "proceed as recommended"): (a) for driver MPG ranking and worst idlers by
   driver, (b) for the siphon count and the per-level decline split, (c) for `count_signal`.**
+- **Q-AIN9 — the Idling page's two tabs judge a truck over different day counts (found at AIN-2,
+  2026-11-29).** The Trucks tab (`computeIdleBreakdown`) measures coverage over `idleRangeDays`, the days
+  the rollup HAS data for; the Drivers tab (`computeIdleDriverBoard`, moved verbatim from
+  `useIdleDrivers.ts`) over `daysInRange`, every day asked. Over a range reaching before rollup history
+  (or across a feed gap), a truck can be "judged" on one tab and "too little data" on the other, so a
+  driver's avoidable dollars stop summing to their trucks'. Candidates: (a) the Drivers tab takes
+  `idleRangeDays` too, one rule for both; (b) keep both and say so on the page. **Recommend (a)**: the
+  production finding that introduced `idleRangeDays` (a 3-month range zeroing the fleet card) applies to
+  drivers unchanged. A one-line change in `idleDriverBoard.ts`, but it changes figures people already
+  see, so it waits on the owner.
 - **Q-AIN7 — the HOS-availability and hazmat-eligibility capabilities (§8): plan them now?**
   **Recommend: one plan each, after PH-60 shows dispatch minutes justify them.**
 
@@ -455,3 +465,16 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   `declines-this-month`). Legacy tools left: 6 — `fuel_ranking` and `idling_summary` wait on their (a) page
   views, `count_signal` is the (c) exception, and `odometer_accuracy`, `driver_performance` and
   `fleet_roster` wait on their pages' browser-only reads moving to the API.
+- 2026-11-29 — **AIN-2 slice 4: worst idlers are the Idling page's (Q-AIN8 (a)).** The Drivers tab's
+  arithmetic moved verbatim from `apps/web/src/features/idle/useIdleDrivers.ts` to
+  `@silvicom/shared` `computeIdleDriverBoard` (`idleDriverBoard.ts`); the hook keeps its reads and calls
+  it, so the page's figures are unchanged. Pinned by "one driver on one truck all week carries exactly
+  that truck's avoidable hours and dollars". The API reads both tabs server-side (`readIdleBreakdown`,
+  `readIdleDriverBoard` in `idle/fuelIdleVerdict.ts`, org-scoped on every read), and `idle_report` gains
+  `by=truck|driver` (the page's order, or `rank_by=idle_hours`, the same table sorted by its Idle
+  column; at most 25 rows), linking the page on that tab (`idlingToQuery` grew `tab`, and the page now
+  reads that key from the contract). `idling_summary` retires: it ranked raw `idle_events` seconds priced
+  minute by minute, APU trucks included, a figure no page showed. Also corrected `idle_report`'s
+  description, which told the model avoidable idle counted "trucks with no APU or optimized idle" — the
+  opposite of `computeAvoidable` (a truck with no alternative is never blamed). Found while moving:
+  Q-AIN9. Legacy tools left: 5.

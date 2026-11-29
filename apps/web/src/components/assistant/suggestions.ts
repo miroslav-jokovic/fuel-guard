@@ -6,8 +6,8 @@ import { surfaceForPath, type AssistantToolName } from "@silvicom/shared";
  * ⚠ Every question here must be one the assistant's tools CAN answer today — and since R5, one THIS
  * person's tools can answer (each names its tool; `suggestionsFor` filters). The tools are
  * still fuel-shaped (`modules/insights/askTools.ts`: spend, MPG, rankings, the Fuel Costs report for
- * named trucks and calendar periods, theft cases, idling, driver scores, declines, telematics
- * coverage, roster counts) plus, since R6a, the Fleet report and income statement for
+ * named trucks and calendar periods, the Dashboard's open cases and declines, idling by period, truck
+ * and driver, driver scores, telematics coverage, roster counts) plus, since R6a, the Fleet report and income statement for
  * whoever can open that page. Offering a dispatcher
  * "which loads are late?" before a loads tool exists would be a button that produces an apology.
  * When Step 4 of the plan adds a section's tools, that section's questions are added here with them.
@@ -24,7 +24,7 @@ const GENERAL: Suggestion[] = [
   ask("How much did we spend on fuel last month, and what's our fleet MPG?", "fuel_report"),
   ask("Which drivers have the worst MPG this quarter?", "fuel_ranking"),
   ask("How many high or critical theft cases are open right now?", "fleet_overview"),
-  ask("Idle hours and cost this month — who are the worst idlers?", "idling_summary"),
+  ask("Idle hours and cost this month — who are the worst idlers?", "idle_report"),
   ask("How many trucks, trailers and drivers are active right now?", "fleet_roster"),
   ask("How many drivers are moving right now?", "fleet_now"),
 ];
@@ -70,8 +70,8 @@ const BY_SURFACE: Record<string, Suggestion[]> = {
   "safety.idling": [
     ask("Avoidable idling week by week over the last 8 weeks", "idle_report"),
     ask("Avoidable idle cost last month compared with the month before", "idle_report"),
-    ask("Idle hours and cost this month — who are the worst idlers?", "idling_summary"),
-    ask("Which trucks idled the most in the last 2 weeks?", "idling_summary"),
+    ask("Idle hours and cost this month — who are the worst idlers?", "idle_report"),
+    ask("Which trucks idled the most in the last 2 weeks?", "idle_report"),
   ],
   "safety.driver-performance": [
     ask("Best and worst drivers by safety score this month", "driver_performance"),

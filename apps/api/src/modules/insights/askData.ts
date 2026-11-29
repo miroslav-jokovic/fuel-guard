@@ -141,27 +141,6 @@ async function runTool(admin: SupabaseClient, orgId: string, name: string, input
     return { metric, order, period_days: period, rows: ranked.slice(0, limit) };
   }
 
-  if (name === "idling_summary") {
-    const by = input.by === "vehicle" ? "vehicle" : input.by === "driver" ? "driver" : null;
-    const rows = await fetchAllPaged<{ driver_id: string | null; vehicle_id: string | null; duration_sec: number | string | null; cost_usd: number | string | null }>((lo, hi) =>
-      admin.from("idle_events").select("driver_id, vehicle_id, duration_sec, cost_usd").eq("org_id", orgId).gte("started_at", since).order("started_at", { ascending: true }).range(lo, hi));
-    let totalSec = 0, totalCost = 0;
-    const agg = new Map<string, { sec: number; cost: number }>();
-    const maps = by ? await nameMaps(admin, orgId) : null;
-    for (const r of rows) {
-      const s = Number(r.duration_sec) || 0, c = n(r.cost_usd) ?? 0;
-      totalSec += s; totalCost += c;
-      if (by && maps) {
-        const id = by === "vehicle" ? r.vehicle_id : r.driver_id;
-        const key = id ? ((by === "vehicle" ? maps.unit : maps.driver).get(id) ?? "—") : "Unattributed";
-        const a = agg.get(key) ?? { sec: 0, cost: 0 }; a.sec += s; a.cost += c; agg.set(key, a);
-      }
-    }
-    const res: Record<string, unknown> = { period_days: period, events: rows.length, idle_hours: Math.round(totalSec / 3600), idle_cost: Math.round(totalCost) };
-    if (by) res.worst = [...agg.entries()].map(([nm, a]) => ({ name: nm, idle_hours: Math.round(a.sec / 3600), idle_cost: Math.round(a.cost) })).sort((a, b) => b.idle_hours - a.idle_hours).slice(0, limit);
-    return res;
-  }
-
   if (name === "fleet_roster") {
     const [vTot, vAct, dTot, dAct, tTot, tAct] = await Promise.all([
       admin.from("vehicles").select("id", { count: "exact", head: true }).eq("org_id", orgId),
