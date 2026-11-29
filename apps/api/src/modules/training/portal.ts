@@ -93,6 +93,7 @@ export async function portalHome(admin: SupabaseClient, link: Link): Promise<Tra
       durationMs: f.version.duration_ms,
       posterUrl: posters.get(f.version.poster_path) ?? "",
       status: f.status,
+      positionMs: f.progress?.position_ms ?? 0,
     })),
   };
 }

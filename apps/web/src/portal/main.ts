@@ -2,7 +2,7 @@ import "virtual:portal-tokens.css";
 import "./portal.css";
 import type { TrainingAnswerFeedback, TrainingPortalFilm, TrainingPortalHome, TrainingPortalQuiz } from "@silvicom/shared";
 import { createApi, LinkError, type PortalApi } from "./api";
-import { allowedSeek, clock, megabytes, pickHeight, type ConnectionHint, type DataMode } from "./signal";
+import { clock, megabytes, pickHeight, resumeAt, seekIsOurs, type ConnectionHint, type DataMode } from "./signal";
 
 /**
  * The driver's safety-training page, `/t/:token` (SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS §8–§9, D-TR2/4/7/8).
@@ -28,10 +28,14 @@ const dataMode = (): DataMode => (localStorage.getItem("training:data") === "low
 
 let home: TrainingPortalHome | null = null;
 let stopFilm: (() => void) | null = null;
+/** The result screen's countdown back into the film; any new screen cancels it. */
+let countdown: number | null = null;
 
 function render(html: string): void {
   stopFilm?.();
   stopFilm = null;
+  if (countdown !== null) window.clearInterval(countdown);
+  countdown = null;
   app.innerHTML = `<header class="top"><span class="co">${esc(home?.carrier ?? "")}</span><span class="sig" id="sig" role="status"></span></header><main class="body">${html}</main>`;
   showSignal();
   window.scrollTo(0, 0);
@@ -59,9 +63,15 @@ function problem(e: unknown): void {
 }
 
 const STATUS: Record<string, string> = { locked: "🔒 After the video before", watch: "▶ Start", rewatch: "↺ Watch a part again", quiz: "✎ Questions waiting", passed: "✓ Passed" };
+/** A film half watched says where it picks up (D-TR20), so a driver coming back knows nothing was lost. */
+const statusOf = (l: TrainingPortalHome["lessons"][number]) => (l.status === "watch" && (l.positionMs ?? 0) > 5000 ? `▶ Continue from ${clock(l.positionMs)}` : (STATUS[l.status] ?? ""));
 
 async function showHome(): Promise<void> {
   try {
+    // Work saved on the phone with no signal goes FIRST (D-TR20): the list and the film's resume point are the
+    // server's, and before this they were read with that work still waiting — a driver who lost signal and
+    // came back later started from where the server last heard, until the phone happened to go "online".
+    await api.flushSpans().catch(() => undefined);
     home = await api.home();
   } catch (e) {
     return problem(e);
@@ -80,7 +90,7 @@ async function showHome(): Promise<void> {
       .map(
         (l, i) => `<button class="lesson" data-v="${esc(l.versionId)}" ${l.status === "locked" ? "disabled" : ""}>
           <img src="${esc(l.posterUrl)}" alt="" width="92" height="52" loading="lazy">
-          <span><span class="t">${i + 1}. ${esc(l.title)}</span><br><span class="m">${clock(l.durationMs)} · ${STATUS[l.status] ?? ""}</span></span>
+          <span><span class="t">${i + 1}. ${esc(l.title)}</span><br><span class="m">${clock(l.durationMs)} · ${statusOf(l)}</span></span>
         </button>`,
       )
       .join("")}
@@ -94,12 +104,43 @@ async function showHome(): Promise<void> {
 }
 
 /**
+ * The one video element of the visit (D-TR20). A phone lets a page start a film by itself only on an
+ * element the driver has already started once by a tap (iOS Safari counts per element), so the page
+ * keeps this one for the whole visit: the questions take its place on screen, and "Go on" puts it back
+ * and carries on with no second tap. A new film is a new `src` on the same element.
+ */
+let player: HTMLVideoElement | null = null;
+function playerFor(f: TrainingPortalFilm, url: string): HTMLVideoElement {
+  if (!player) {
+    player = document.createElement("video");
+    player.id = "vid";
+    player.playsInline = true;
+    player.preload = "metadata";
+    player.disablePictureInPicture = true;
+    player.setAttribute("playsinline", "");
+    player.setAttribute("controlslist", "nodownload noplaybackrate");
+  }
+  // A fresh signed URL every time (they live minutes): the same film keeps the same element, and the
+  // element is what the phone remembers as started by the driver.
+  if (player.getAttribute("src") !== url) player.src = url;
+  player.poster = f.posterUrl;
+  player.querySelectorAll("track").forEach((t) => t.remove());
+  if (f.captionsUrl) player.insertAdjacentHTML("beforeend", `<track kind="captions" src="${esc(f.captionsUrl)}" srclang="en" label="English" default>`);
+  return player;
+}
+
+/**
  * One film, played toward its next stop (SEGMENT-QUIZ D-TR13): at the end of each segment the film
  * pauses and that segment's questions are asked. The server decides where the stop is (`f.stop`) and
  * whether its questions are open (`f.status` "quiz"); the page only plays toward it.
  *
  * What counts as watching (§3.1): on screen, sound on, normal speed, nothing skipped. The film pauses
  * when the page is hidden and while it is muted; the server caps every span to the clock.
+ *
+ * D-TR20 (owner, 2026-11-28): the film starts by itself — on opening, after the questions, and for a part
+ * to watch again — and the driver cannot move it back or forward. There is no scrub bar: Play/Pause, a
+ * progress line that cannot be dragged, and Full screen. "Watch this part again" on the questions is the
+ * one way back. A phone whose own full-screen player is dragged is put back where it was.
  */
 async function showFilm(versionId: string, replayFrom?: number): Promise<void> {
   let f: TrainingPortalFilm;
@@ -120,28 +161,78 @@ async function showFilm(versionId: string, replayFrom?: number): Promise<void> {
     <h1>${esc(f.title)}</h1>
     ${again ? `<p class="note" data-test="rewatch-note">Watch “${esc(stop.title)}” again. Then you get new questions on what you missed.</p>` : ""}
     ${stop && !again ? `<p class="small" data-test="next-stop">The video stops after “${esc(stop.title)}” for 3 short questions.</p>` : ""}
-    <video id="vid" src="${esc(r.url)}" poster="${esc(f.posterUrl)}" controls playsinline preload="metadata" controlslist="nodownload noplaybackrate" disablepictureinpicture>
-      ${f.captionsUrl ? `<track kind="captions" src="${esc(f.captionsUrl)}" srclang="en" label="English" default>` : ""}
-    </video>
+    <div class="vwrap"><div id="vslot"></div><button class="tapplay" id="tapplay" data-test="tap-play" hidden>▶ Play</button></div>
+    <div class="ctl">
+      <button class="pp" id="pp" data-test="play-pause">Pause</button>
+      <div class="track" aria-hidden="true"><i id="prog"></i></div>
+      <span class="small" id="time" data-test="time"></span>
+      <button class="pp" id="fs">Full screen</button>
+    </div>
     <p class="note" id="snd" data-test="sound-note" hidden>Turn the sound on: this video is spoken.</p>
     <p class="small">${r.height}p · ${megabytes(r.bytes)} for the whole video</p>
     <div id="stopnote" aria-live="polite"></div>
     <button class="big ghost" id="back">Back to my videos</button>`);
 
-  const v = document.getElementById("vid") as HTMLVideoElement;
+  const v = playerFor(f, r.url);
+  document.getElementById("vslot")!.replaceWith(v);
+  const off = new AbortController();
+  const on = <K extends keyof HTMLVideoElementEventMap>(k: K, fn: (e: HTMLVideoElementEventMap[K]) => void) => v.addEventListener(k, fn, { signal: off.signal });
   const snd = document.getElementById("snd") as HTMLElement;
-  const watched = f.watched.map(([a, b]) => [a, b] as [number, number]);
-  const startAt = replayFrom ?? (again ? stop.startMs : f.positionMs);
-  let playedTo = f.positionMs;
+  const pp = document.getElementById("pp") as HTMLButtonElement;
+  const tapPlay = document.getElementById("tapplay") as HTMLButtonElement;
+  const prog = document.getElementById("prog") as HTMLElement;
+  const time = document.getElementById("time") as HTMLElement;
+  // Where it starts: a part to watch again from its start, else where the driver stopped, a moment early —
+  // but not back into a part already passed (straight after "Go on" the position is that part's end).
+  const floor = stop ? Math.min(stop.startMs, f.positionMs) : 0;
+  const startAt = replayFrom ?? (again ? stop.startMs : resumeAt(f.positionMs, floor, f.durationMs));
   let spanStart: number | null = null;
   let lastOk = startAt;
+  let asked: number | null = null;
   let atStop = false;
-  const rewatchStarts = again || replayFrom !== undefined ? [startAt] : [];
 
-  v.addEventListener("loadedmetadata", () => {
-    if (startAt > 0 && startAt < f.durationMs - 1000) v.currentTime = startAt / 1000;
-  });
-  v.addEventListener("ratechange", () => (v.playbackRate = 1)); // a span reported is a span watched at 1×
+  /** Move the film — only the page does — and close the span at the old place first. */
+  const jump = (ms: number) => {
+    void flush(true);
+    asked = ms;
+    lastOk = ms;
+    v.currentTime = ms / 1000;
+  };
+  /** Start it. A phone that will not start a film without a tap gets one big Play button, once. */
+  const start = () => {
+    if (soundOff()) return void checkSound();
+    v.play().then(
+      () => (tapPlay.hidden = true),
+      () => (tapPlay.hidden = false),
+    );
+  };
+  tapPlay.onclick = () => {
+    tapPlay.hidden = true;
+    start();
+  };
+  pp.onclick = () => (v.paused ? start() : v.pause());
+  v.onclick = () => (v.paused ? start() : v.pause());
+  (document.getElementById("fs") as HTMLButtonElement).onclick = () => {
+    const el = v as HTMLVideoElement & { webkitEnterFullscreen?: () => void };
+    if (el.requestFullscreen) void el.requestFullscreen().catch(() => el.webkitEnterFullscreen?.());
+    else el.webkitEnterFullscreen?.();
+  };
+  const show = () => {
+    const now = v.currentTime * 1000;
+    prog.style.width = `${Math.min(100, (now / f.durationMs) * 100)}%`;
+    time.textContent = `${clock(now)} / ${clock(f.durationMs)}`;
+    pp.textContent = v.paused ? "▶ Play" : "Pause";
+  };
+
+  const begin = () => {
+    jump(startAt);
+    show();
+    start();
+  };
+  // The same element may already hold this film's metadata (back from the questions): start at once.
+  if (v.readyState >= 1) begin();
+  else on("loadedmetadata", begin);
+  on("ratechange", () => (v.playbackRate = 1)); // a span reported is a span watched at 1×
   // Sound on (§3.1): a muted film does not count, so it does not play. (An iPhone's hardware volume
   // cannot be read by a page; the questions catch a phone turned all the way down.)
   const soundOff = () => v.muted || v.volume === 0;
@@ -149,33 +240,41 @@ async function showFilm(versionId: string, replayFrom?: number): Promise<void> {
     snd.hidden = !soundOff();
     if (soundOff() && !v.paused) v.pause();
   };
-  v.addEventListener("volumechange", checkSound);
-  v.addEventListener("play", checkSound);
-  v.addEventListener("seeking", () => {
+  on("volumechange", checkSound);
+  on("play", () => (checkSound(), show()));
+  on("pause", () => (void flush(), show()));
+  on("seeking", () => {
     const to = v.currentTime * 1000;
-    if (!allowedSeek(to, watched, playedTo, rewatchStarts) || (stop && !atStop && to > stop.endMs)) v.currentTime = lastOk / 1000;
-    else flush();
+    if (seekIsOurs(to, asked)) {
+      asked = null;
+      return;
+    }
+    // Moved by the phone's own player, not by the page: back to where it was (D-TR20).
+    asked = lastOk;
+    v.currentTime = lastOk / 1000;
   });
-  v.addEventListener("timeupdate", () => {
+  on("timeupdate", () => {
     const now = v.currentTime * 1000;
-    if (!v.seeking) {
+    if (!v.seeking && asked === null) {
       lastOk = now;
-      playedTo = Math.max(playedTo, now);
       if (spanStart === null && !v.paused) spanStart = now;
     }
+    show();
     if (stop && !atStop && now >= stop.endMs - 250) {
       atStop = true;
       v.pause();
       void reachStop();
     }
   });
-  /** Send what played since the last report (every 10 s, on pause, seek, end and leaving). */
-  const flush = (): Promise<string | null> | null => {
+  /**
+   * Send what played since the last report (every 10 s, on pause, end and leaving). `cut` ends the span
+   * here — before the page moves the film — instead of carrying it on from the same place.
+   */
+  const flush = (cut = false): Promise<string | null> | null => {
     if (spanStart === null) return null;
     const span = { versionId: f.versionId, fromMs: Math.round(spanStart), toMs: Math.round(lastOk), positionMs: Math.round(lastOk) };
-    spanStart = v.paused ? null : lastOk;
+    spanStart = cut || v.paused ? null : lastOk;
     if (span.toMs - span.fromMs < 500) return null;
-    watched.push([span.fromMs, span.toMs]);
     return api.progress(span).then((sent) => (showSignal(), sent));
   };
   /** The segment's end: the server decides whether its questions open (they need signal: it grades). */
@@ -190,23 +289,26 @@ async function showFilm(versionId: string, replayFrom?: number): Promise<void> {
       // The server did not count enough of this part (reports lost on weak signal): play it again.
       box.innerHTML = `<p class="note">Part of “${esc(stop!.title)}” didn't count. Play it again from its start.</p><button class="big" id="retry">Play it again</button>`;
     }
-    (document.getElementById("retry") as HTMLButtonElement).onclick = () => void showFilm(f.versionId);
+    (document.getElementById("retry") as HTMLButtonElement).onclick = () => void showFilm(f.versionId, stop?.startMs);
   };
-  const timer = window.setInterval(flush, 10_000);
-  v.addEventListener("pause", flush);
-  v.addEventListener("ended", flush);
-  // On screen (§3.1): a hidden page does not count, so the film pauses with it.
+  const timer = window.setInterval(() => void flush(), 10_000);
+  on("ended", () => void flush());
+  // On screen (§3.1): a hidden page does not count, so the film pauses with it — and what played is sent
+  // with `keepalive`, so closing the tab or locking the phone does not lose the last seconds (D-TR20).
   const onHide = () => {
     if (document.visibilityState === "hidden") {
       v.pause();
       void flush();
     }
   };
-  document.addEventListener("visibilitychange", onHide);
+  document.addEventListener("visibilitychange", onHide, { signal: off.signal });
+  window.addEventListener("pagehide", () => void flush(), { signal: off.signal });
   stopFilm = () => {
     void flush();
+    v.pause();
     window.clearInterval(timer);
-    document.removeEventListener("visibilitychange", onHide);
+    off.abort();
+    v.onclick = null;
   };
   (document.getElementById("back") as HTMLButtonElement).onclick = () => void showHome();
 }
@@ -216,6 +318,9 @@ async function showFilm(versionId: string, replayFrom?: number): Promise<void> {
  * one shows nothing more, because the segment is watched again and the OTHER version of the question
  * asked. "Watch this part again" goes back to the segment before answering, and is not a miss.
  */
+/** How long the score shows before the film carries on by itself (D-TR20). */
+const RESULT_SECONDS = 4;
+
 async function showQuiz(f: TrainingPortalFilm): Promise<void> {
   let q: TrainingPortalQuiz;
   try {
@@ -295,7 +400,18 @@ async function showQuiz(f: TrainingPortalFilm): Promise<void> {
           : `<p class="note" data-test="rewatch-plan">Watch “${esc(q.chapterTitle)}” again. Then you get ${missed === 1 ? "a new question" : `${missed} new questions`} on what you missed.</p>`
       }
       <button class="big" id="cont" data-test="continue">${r.passed ? "Go on" : "Watch it again"}</button>`);
-    (document.getElementById("cont") as HTMLButtonElement).onclick = () => void showFilm(f.versionId);
+    // Back into the film by itself after a few seconds, pass or miss (D-TR20); the button goes at once.
+    const cont = document.getElementById("cont") as HTMLButtonElement;
+    const label = cont.textContent ?? "";
+    const go = () => void showFilm(f.versionId);
+    let left = RESULT_SECONDS;
+    cont.textContent = `${label} (${left})`;
+    cont.onclick = go;
+    countdown = window.setInterval(() => {
+      left -= 1;
+      if (left <= 0) return go();
+      cont.textContent = `${label} (${left})`;
+    }, 1000);
   };
 
   ask();

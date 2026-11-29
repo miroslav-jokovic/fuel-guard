@@ -261,6 +261,8 @@ export interface TrainingPortalLesson {
   durationMs: number;
   posterUrl: string;
   status: LessonStatus;
+  /** Where the driver stopped, so the list can say "Continue from 1:24" (D-TR20). 0 = not started. */
+  positionMs: number;
 }
 
 /** `GET /api/public/training/:token` — the list. */

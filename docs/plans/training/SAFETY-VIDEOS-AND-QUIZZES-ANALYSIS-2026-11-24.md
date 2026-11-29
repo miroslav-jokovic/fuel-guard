@@ -445,3 +445,28 @@ the office sends by email or copies the link. The films themselves go to product
 - 2026-11-28 — D-TR19 built (0666, driver-operations line, office Send box, terms section). Buying the number was
   refused to Claude by the permission check (a purchase), so the owner runs it; the number, its own messaging
   profile (same webhook) and the verification filing follow.
+
+## 11. The film carries on by itself, cannot be moved, and picks up where it stopped (owner, 2026-11-28)
+
+After testing the link on production: "when we finish one segment of questions, regardless of correct or wrong, the
+video starts by itself … we don't allow the user to move the video back and forward … double-check that the user
+proceeds from where he stopped if the link is closed".
+
+**D-TR20.**
+- **It starts by itself** on opening a film, after the questions (pass or miss: the score shows for 4 s, then the
+  film goes on, or the button goes at once), and for a part to watch again. The page keeps ONE video element for the
+  whole visit, because a phone lets a page start a film by itself only on an element the driver already started
+  by a tap (iOS Safari counts per element). A phone that still refuses shows one big "▶ Play", once.
+- **No moving it.** The phone's own controls are gone: Play/Pause, a progress line that cannot be dragged, and Full
+  screen. The only way back is "Watch this part again" on the questions. A phone's own full-screen player that is
+  dragged is put back where it was. This replaces §3.1's "back anywhere, forward only into what was watched".
+- **Picking up again.** The server already kept the position; two gaps were found and closed. (1) Work the phone
+  saved with no signal was sent only when the phone went "online" during the visit, never when the link was
+  opened again, so a driver who lost signal came back to where the server last heard. It now goes first, before the
+  list is read. (2) The last seconds before closing the tab or locking the phone were lost; reports now go with
+  `keepalive`. The film resumes 3 s before where it stopped, never back into a part already passed, and the list
+  says "▶ Continue from 1:24".
+
+Measured while testing it: the browser spec's stub served the film without byte ranges, so Chromium marked it
+unseekable (`seekable` 0–0) and every move landed on 0:00; the earlier "skipping ahead is undone" check passed for
+that reason, not because of the page. The stub now answers ranges as Supabase Storage does.
