@@ -4,6 +4,7 @@ import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { AppButton } from "@silvicom/ui";
 import { buildNavGroups } from "@/lib/nav";
+import TouchFloor from "@/components/TouchFloor.vue";
 import { usePhoneFirst } from "./usePhoneFirst";
 
 /**
@@ -24,8 +25,9 @@ function setPointer({ coarse, narrow }: { coarse: boolean; narrow: boolean }) {
   });
 }
 
-async function buttonAt(path: string) {
-  const page = { render: () => h(AppButton, {}, { default: () => "Go" }) };
+/** Mounts a shell shaped like `AppShell`: its own button, then the page inside the page's floor. */
+async function mountAt(path: string) {
+  const page = { render: () => h(AppButton, { "data-test": "page" }, { default: () => "Go" }) };
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -35,14 +37,25 @@ async function buttonAt(path: string) {
   });
   const Shell = defineComponent({
     setup() {
-      usePhoneFirst(ref(buildNavGroups("admin", null)));
-      return () => h(RouterView);
+      const { pageTouch } = usePhoneFirst(ref(buildNavGroups("admin", null)));
+      return () => [
+        h(AppButton, { "data-test": "shell" }, { default: () => "Bell" }),
+        h(TouchFloor, { when: pageTouch.value }, { default: () => h(RouterView) }),
+      ];
     },
   });
   await router.push(path);
   const w = mount(Shell, { global: { plugins: [router] } });
   await flushPromises();
-  return w.find("button").classes();
+  return w;
+}
+
+async function buttonAt(path: string) {
+  return (await mountAt(path)).find('[data-test="page"]').classes();
+}
+
+async function shellButtonAt(path: string) {
+  return (await mountAt(path)).find('[data-test="shell"]').classes();
 }
 
 describe("the shop's touch floor", () => {
@@ -61,5 +74,19 @@ describe("the shop's touch floor", () => {
     expect(await buttonAt("/shop/units")).toContain("h-9");
     setPointer({ coarse: true, narrow: true });
     expect(await buttonAt("/vehicles")).toContain("h-9");
+  });
+});
+
+describe("the shell's touch floor", () => {
+  it("is 48 px on every page under a touched window — the sidebar, the bell and Back are the same controls everywhere", async () => {
+    setPointer({ coarse: true, narrow: false });
+    expect(await shellButtonAt("/vehicles")).toContain("h-12");
+    expect(await shellButtonAt("/shop/units")).toContain("h-12");
+  });
+
+  it("keeps the desk's 36 px with a mouse in a wide window, on a shop page too", async () => {
+    setPointer({ coarse: false, narrow: false });
+    expect(await shellButtonAt("/vehicles")).toContain("h-9");
+    expect(await shellButtonAt("/shop/units")).toContain("h-9");
   });
 });

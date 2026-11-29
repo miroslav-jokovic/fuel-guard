@@ -13,6 +13,7 @@ import { useColorScheme } from "@/composables/useColorScheme";
 import { useModulesQuery } from "@/composables/useModules";
 import { useNavCounts } from "@/composables/useNavCounts";
 import NotificationBell from "@/components/NotificationBell.vue";
+import TouchFloor from "@/components/TouchFloor.vue";
 import AppSidebar from "@/layouts/sidebar/AppSidebar.vue";
 import CommandPalette from "@/layouts/sidebar/CommandPalette.vue";
 import { useRecordSidebarVisits } from "@/composables/useSidebarShortcuts";
@@ -84,8 +85,9 @@ const navGroups = computed<NavGroup[]>(() =>
   ),
 );
 
-// The shop's touch floor and tab row (DESIGN-SYSTEM-CONTRACT.md §9): `usePhoneFirst` has the why.
-const { touch, tabs, currentTab } = usePhoneFirst(navGroups);
+// The touch floors — the shell's and the page's — and the tab row (DESIGN-SYSTEM-CONTRACT.md §9):
+// `usePhoneFirst` has the why.
+const { touch, pageTouch, tabs, currentTab } = usePhoneFirst(navGroups);
 
 /**
  * Back takes the reader's real previous step, and the declared parent only on a cold load
@@ -410,9 +412,9 @@ async function signOut() {
               backdrop, and giving the live map an extra static wrapper would break the `h-full`
               chain its outlet depends on. A page without a plate keeps exactly the DOM it had.
             -->
-            <div class="relative"><slot /></div>
+            <div class="relative"><TouchFloor :when="pageTouch"><slot /></TouchFloor></div>
           </template>
-          <slot v-else />
+          <TouchFloor v-else :when="pageTouch"><slot /></TouchFloor>
         </div>
       </main>
     </div>

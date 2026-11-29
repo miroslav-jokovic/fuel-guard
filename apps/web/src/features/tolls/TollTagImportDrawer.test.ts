@@ -11,11 +11,12 @@ import TollTagImportDrawer from "./TollTagImportDrawer.vue";
  * The toll-tag import drawer (TOLLS-PER-TRUCK-PLAN.md TL2b): a dropped sheet is shown line by line —
  * what each will do, and what to fix — before anything is written; only the lines that change
  * something are sent, in parts; and the API's answer per line replaces the preview's guess. `useMediaQuery`
- * is stubbed so DataTable renders a table, not cards.
+ * is stubbed to a desk-wide window so DataTable renders a table, not cards: every `min-width` holds and no
+ * `max-width` does (a blanket `true` would also say "phone", and `SlideOver` floors a phone drawer to touch).
  */
 vi.mock("@vueuse/core", async (orig) => {
   const actual = (await orig()) as Record<string, unknown>;
-  return { ...actual, useMediaQuery: () => ref(true) };
+  return { ...actual, useMediaQuery: (q: string) => ref(!String(q).includes("max-width")) };
 });
 const state = vi.hoisted(() => ({
   grid: [] as unknown[][],

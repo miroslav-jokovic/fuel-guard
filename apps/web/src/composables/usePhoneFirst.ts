@@ -6,23 +6,35 @@ import type { NavGroup } from "@/lib/nav";
 import { isPhoneFirst, phoneTabFor, phoneTabs } from "@/lib/phoneFirst";
 
 /**
- * What the shell does differently on a phone-first section's page (DESIGN-SYSTEM-CONTRACT.md §9).
+ * What the shell does differently on a touched window and on a phone-first section's page
+ * (DESIGN-SYSTEM-CONTRACT.md §9).
  *
- * Two answers, both from `lib/phoneFirst.ts`. The touch floor (rule 1) holds while the page is
- * touched — a coarse pointer, which is a tablet at any width, or a window below `md` — so the office
- * at a desk with a mouse keeps its density on the very same page. The tab row (rule 7) is the
- * section's sidebar rows below `md`. Called from `AppShell`'s setup so `provideTouchTargets` reaches
- * every page it renders; `touch` is returned for the shell's own Back, which no provide reaches.
+ * TWO FLOORS, because the shell and the page are different surfaces (INSTALLED-APP-PLAN §3a, batch 2):
+ *
+ * - `touch` — the SHELL's: the sidebar, the bell, Back. It holds whenever the window is touched (a
+ *   coarse pointer, which is a tablet at any width, or a window below `md`), on EVERY page. These are
+ *   the same controls on every page, and a person on a tablet uses them on all of them; D3's crawl
+ *   (2026-11-29) measured the whole office sidebar and the bell under 48 px on a touched 1024 px
+ *   tablet, because this floor used to follow the page. Provided here, in `AppShell`'s setup, so it
+ *   reaches the bell and everything else the shell draws; returned for the sidebar and Back, which
+ *   take it as a prop.
+ * - `pageTouch` — the PAGE's own controls. On a phone-first page it is the same touched window, so the
+ *   office at a desk with a mouse keeps its density on the very same page. On an office page it stays
+ *   off (Q-IA21 rules whether it should follow). `AppShell` provides it again around the page
+ *   (`TouchFloor`), which shadows the shell's answer for everything rendered inside.
+ *
+ * The tab row (rule 7) is the section's sidebar rows below `md`.
  */
 export function usePhoneFirst(navGroups: Ref<NavGroup[]>) {
   const route = useRoute();
   /** The DECLARED path (`/shop/units/:kind/:id`), which is what the catalogue is keyed on. */
   const declared = computed(() => route.matched[0]?.path ?? route.path);
-  const touched = useTouchedWindow();
-  const touch = computed(() => isPhoneFirst(declared.value) && touched.value);
+  const touch = useTouchedWindow();
+  const pageTouch = computed(() => isPhoneFirst(declared.value) && touch.value);
   provideTouchTargets(touch);
   return {
     touch,
+    pageTouch,
     tabs: computed(() => phoneTabs(declared.value, navGroups.value)),
     currentTab: computed(() => phoneTabFor(declared.value)),
   };

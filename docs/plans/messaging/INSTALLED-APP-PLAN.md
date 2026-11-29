@@ -95,7 +95,7 @@ drawers, and real data. The touch floor is 48 px (contract §9 rule 1).
   `shell.viewports.spec.ts` "on a phone-first page the shell's own targets — top bar and sidebar — are 48 px
   under the touch floor"; it fails with the old sidebar.
 
-**Batch 2: decided here, not built.** The shell follows the touched window on every page, not only on
+**Batch 2: decided here, built 2026-11-29 (progress log).** The shell follows the touched window on every page, not only on
 phone-first ones: the sidebar, the bell and Back are the same controls on every page, and a person on a
 tablet uses them on all of them. A full-screen drawer (below `sm`) does the same; the handoff asked whether
 it should. It exists only in a window that §9 already counts as touched, so a 36 px Close in it is a phone
@@ -241,3 +241,4 @@ release lanes):
   list has no removal endpoint. An address that truly bounces returns to the list after its next send, and the audit
   rows show it hourly. The owner's own address was unblocked by hand on 11-28 and the code then arrived.
 - 2026-11-29: **D3's crawl (§3a).** All 83 static signed-in routes at nine viewports. Batch 1 (shell sidebar to 48 px on phone-first pages, the invisible pin, tab width, `/shop/labels` overflow) merged with it. Batch 2 decided in §3a, not built. Office pages' own floor is Q-IA21, with a recommendation.
+- 2026-11-29: **Batch 2 (§3a) built.** The shell has its own floor now: on a touched window the sidebar, the bell, Back and the collapsed rail are 48 px on every page, and a drawer below `sm` is 48 px whichever page opened it. On an office page, the page's own controls keep the desk's size, pending Q-IA21. `usePhoneFirst` returns two floors, and `TouchFloor.vue` re-provides the page's floor around the page. The re-crawl at 390, 768 and 1024 touched shows 0 shell findings and 0 overflow. Two more targets turned up: the collapsed rail was 43 px wide (the rail is 60 px less its `px-2`; now `px-1` under touch) and the rail's avatar was 36. The crawl's shell selector also counted page headers as shell (now `header.shell-titlebar`).
