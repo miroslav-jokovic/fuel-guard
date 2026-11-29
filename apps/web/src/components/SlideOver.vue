@@ -47,7 +47,21 @@ const slots = useSlots();
  * "Passing props on template!" and takes every drawer in the app down with it. This note is here
  * rather than there for that reason.
  */
-const WIDTHS = { md: "max-w-md", lg: "max-w-lg", xl: "max-w-4xl" } as const;
+/**
+ * ⚠⚠⚠ On a phone the drawer IS the screen (WARNING-DESK-V2-PLAN D-WD32, measured 2026-11-28, M11).
+ * Below `sm` the width cap and the 40 px scrim strip on the left go: at 390 px the strip left a 350 px
+ * drawer whose rows wrapped, beside a sliver of page nobody could use. Full width, the header's Close and
+ * the system Back (a drawer whose record is in the URL pops on Back) are the two ways out — no
+ * swipe-down, which would fight a scrolling body (D-WD32, R3).
+ *
+ * `sm` (640 px) rather than the plan's 600 px: the design system's breakpoints are Tailwind's, and D-DT5
+ * refuses a new one for one component. No phone in portrait sits between 600 and 640 px.
+ *
+ * Full screen means the panel's top edge is the phone's: the standalone app draws under the status bar
+ * (`index.html`'s `viewport-fit=cover`), so the header and the footer clear the safe-area insets
+ * (`.slide-over-panel` below) — a Close button under the clock cannot be pressed.
+ */
+const WIDTHS = { md: "sm:max-w-md", lg: "sm:max-w-lg", xl: "sm:max-w-4xl" } as const;
 const panelWidth = computed(() => WIDTHS[props.size]);
 </script>
 
@@ -68,7 +82,7 @@ const panelWidth = computed(() => WIDTHS[props.size]);
 
       <div class="fixed inset-0 overflow-hidden">
         <div class="absolute inset-0 overflow-hidden">
-          <div class="pointer-events-none fixed inset-y-0 right-0 flex max-w-full pl-10">
+          <div class="pointer-events-none fixed inset-y-0 right-0 flex max-w-full sm:pl-10">
             <TransitionChild
               as="template"
               enter="transform transition ease-in-out duration-300"
@@ -78,7 +92,7 @@ const panelWidth = computed(() => WIDTHS[props.size]);
               leave-from="translate-x-0"
               leave-to="translate-x-full"
             >
-              <DialogPanel class="pointer-events-auto w-screen min-w-0" :class="panelWidth">
+              <DialogPanel class="slide-over-panel pointer-events-auto w-screen min-w-0" :class="panelWidth">
                 <div class="flex h-full flex-col bg-surface shadow-dialog">
                   <div
                     class="flex items-start justify-between gap-4 border-b border-edge px-4 py-4 sm:px-6"
@@ -121,3 +135,14 @@ const panelWidth = computed(() => WIDTHS[props.size]);
     </Dialog>
   </TransitionRoot>
 </template>
+
+<style scoped>
+/* Full screen below `sm` (D-WD32): clear the status bar and the home bar of a phone that draws under
+   them. `env()` is 0 everywhere else, so a desk drawer is unchanged. */
+@media (max-width: 639.98px) {
+  .slide-over-panel {
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+</style>

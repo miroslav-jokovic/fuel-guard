@@ -689,7 +689,8 @@ Always toast; never render an inline "saved!" banner. Title is the human sentenc
 ```
 TransitionRoot → Dialog (z-50)
   scrim:  fixed inset-0 bg-neutral-900/60          (fade 300ms)
-  panel:  right, max-w-md | max-w-lg, translate-x  (slide 300ms)
+  panel:  right, sm:max-w-md | sm:max-w-lg | sm:max-w-4xl, translate-x  (slide 300ms)
+          below `sm`: full width, no scrim strip, safe-area insets cleared (D-WD32)
     flex h-full flex-col bg-surface shadow-xl
     ├ HEADER  flex items-start justify-between gap-4 border-b border-edge px-4 py-4 sm:px-6
     │   DialogTitle       text-base font-semibold text-ink
@@ -711,6 +712,12 @@ TransitionRoot → Dialog (z-50)
   The label is the act's verb, never "OK"; `tone: "danger"` for anything that removes or cannot be undone.
   `window.confirm` / `alert` / `prompt` are refused by `lint:ui-adoption`.
 - `size="lg"` when the drawer holds a real form or a two-panel flow; `md` otherwise.
+- **On a phone the drawer is the screen** (WARNING-DESK-V2-PLAN D-WD32, 2026-11-29). Below `sm` every
+  size opens full width with no strip of page beside it, and the header and footer clear the phone's
+  safe-area insets. The ways out are the header's Close and the system Back, so a drawer that opens a
+  record keeps it in the URL (`?open=`) and Back pops it. No swipe-down to close: a scrolling body
+  would fight it. `SlideOver.test.ts` "on a phone" pins it; a width cap without `sm:` brings back
+  the 350 px drawer.
 
 ### 6.3 The best example — `features/roster/DriverAccessModal.vue`
 
