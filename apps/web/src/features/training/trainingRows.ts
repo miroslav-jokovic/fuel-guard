@@ -41,10 +41,17 @@ export const VERSION_STATE: Record<TrainingVersionState, { label: string; tone: 
 /**
  * The version the office works on: the newest one still being edited, else the published one, else the
  * newest. A new upload is the newest, so "edit" always lands on it; with none, the live cut.
+ *
+ * Only an unfinished version NEWER than the live cut counts. One older than it was abandoned: the
+ * 2026-11-28 production load left film 01's version 1 a draft when its upload failed ("fetch failed"),
+ * version 2 replaced it and was published, and the page then showed "Version 1 · Uploading" over the
+ * live video because the draft was the first unfinished version it found. Such a draft stays in the
+ * database (withdrawing applies to published cuts only), and drivers never see it.
  */
 export function workingVersion(lesson: TrainingLessonSummary): TrainingVersionSummary | null {
-  const editing = lesson.versions.find((v) => v.state !== "published" && v.state !== "withdrawn");
-  return editing ?? lesson.versions.find((v) => v.state === "published") ?? lesson.versions[0] ?? null;
+  const live = lesson.versions.find((v) => v.state === "published");
+  const editing = lesson.versions.find((v) => v.state !== "published" && v.state !== "withdrawn" && (!live || v.versionNo > live.versionNo));
+  return editing ?? live ?? lesson.versions[0] ?? null;
 }
 
 export const publishedVersion = (lesson: TrainingLessonSummary): TrainingVersionSummary | null => lesson.versions.find((v) => v.state === "published") ?? null;

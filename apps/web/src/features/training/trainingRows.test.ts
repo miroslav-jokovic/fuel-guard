@@ -21,7 +21,10 @@ describe("times on the page", () => {
 describe("which version the office works on", () => {
   const lesson = (versions: TrainingVersionSummary[]): TrainingLessonSummary => ({ id: "l", title: "Backing", position: 0, retiredAt: null, versions });
   it("is a new upload still being edited, ahead of the live cut", () => {
-    expect(workingVersion(lesson([version({ id: "v2", state: "processing" }), version({ id: "v1", state: "published" })]))?.id).toBe("v2");
+    expect(workingVersion(lesson([version({ id: "v2", versionNo: 2, state: "processing" }), version({ id: "v1", state: "published" })]))?.id).toBe("v2");
+  });
+  it("is the live cut over an older upload that never finished", () => {
+    expect(workingVersion(lesson([version({ id: "v2", versionNo: 2, state: "published" }), version({ id: "v1", versionNo: 1, state: "draft" })]))?.id).toBe("v2");
   });
   it("is the live cut when nothing newer is being edited, and none for a film never uploaded", () => {
     expect(workingVersion(lesson([version({ id: "v1", state: "published" }), version({ id: "v0", state: "withdrawn" })]))?.id).toBe("v1");
