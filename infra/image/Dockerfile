@@ -7,9 +7,9 @@
 # name BuildKit reads for a Dockerfile outside the context root, so Railway sees neither.
 #
 # The app-tier image for the AWS move (docs/plans/architecture/AWS-MIGRATION-PLAN.md, D-AWS6, AWS5).
-# It reproduces railway.json / railway.worker.json / railway.admin.json — same install, same Vite
-# build, same `node --import tsx` start — so the code the EC2 servers run is the code Railway runs
-# today, and a difference between the two hosts can only be the host.
+# It began as a copy of railway.json / railway.worker.json / railway.admin.json — same install, same Vite
+# build, same `node --import tsx` start — so the first EC2 servers ran the code Railway ran. Since PH-12 it
+# starts compiled JavaScript instead (below); Railway is gone (AWS only since 2026-11-15).
 #
 # Two targets:
 #   app      — api, worker and web (railway.json + railway.worker.json). Which role a container plays
@@ -37,6 +37,12 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm install --frozen-lockfile --prod=false \
       --filter "@silvicom/api..." --filter "@silvicom/web..." \
       --filter "@silvicom/admin..." --filter "@silvicom/admin-api..."
+# The servers run compiled JavaScript (PLATFORM-HARDENING-PROGRAM-PLAN PH-12, D-PH7): every package api and
+# admin-api reach is compiled into its sibling dist-server/, then every compiled module is imported once with
+# the servers' flags, so a module only tsx could load fails this build and not a container at 01:07. Before,
+# each container compiled the whole API in memory with tsx at every start. scripts/build-server.mjs says why
+# it is file by file and not one bundle.
+RUN node scripts/build-server.mjs
 
 # ---- app: api / worker / web --------------------------------------------------------------------
 FROM source AS app
@@ -68,9 +74,11 @@ RUN apt-get update \
 ENV NODE_ENV=production GIT_COMMIT_SHA=${GIT_COMMIT_SHA} GIT_BRANCH=${GIT_BRANCH}
 USER node
 EXPOSE 8080
-# railway.json's startCommand. The worker runs this image with
-# `node --import tsx apps/api/src/worker.ts` (railway.worker.json).
-CMD ["node", "--import", "tsx", "apps/api/src/index.ts"]
+# The compiled API (PH-12). `--conditions=silvicom-server` makes each workspace package resolve to its
+# dist-server/ file instead of the .ts its exports name for vite, vitest and Metro; `--enable-source-maps`
+# keeps stack traces (and Sentry's) on the TypeScript lines, as tsx's did. The worker runs this image with
+# the same flags and `apps/api/dist-server/worker.js` (compose.yml).
+CMD ["node", "--conditions=silvicom-server", "--enable-source-maps", "apps/api/dist-server/index.js"]
 
 # ---- console ------------------------------------------------------------------------------------
 FROM source AS console
@@ -86,7 +94,6 @@ USER node
 WORKDIR /app/apps/admin-api
 # admin-api's own default port; Railway injects PORT, and the server's compose file will too.
 EXPOSE 8090
-# railway.admin.json starts `pnpm --filter @silvicom/admin-api start` = `tsx src/index.ts` in this
-# directory. Calling node with the tsx loader directly does the same without pnpm at run time, which
-# as a non-root user would try to download itself through corepack on every start.
-CMD ["node", "--import", "tsx", "src/index.ts"]
+# The compiled console API (PH-12), with the app target's flags. Node itself, never pnpm: pnpm as a
+# non-root user would try to download itself through corepack on every start.
+CMD ["node", "--conditions=silvicom-server", "--enable-source-maps", "dist-server/index.js"]

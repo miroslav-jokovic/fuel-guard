@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "QR encoding and label-sheet geometry — pure, deterministic, zero workspace deps.",
-  "exports": { ".": { "types": "./src/index.ts", "default": "./src/index.ts" } },
+  "exports": { ".": { "types": "./src/index.ts", "silvicom-server": "./dist-server/index.js", "default": "./src/index.ts" } },
   "types": "./src/index.ts",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",

@@ -1,5 +1,9 @@
 import sharp from "sharp";
 import { Worker } from "node:worker_threads";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { ocrEngine, ocrPages, workerBootstrap, type RecognisePage } from "./pageOcr.js";
 
@@ -46,6 +50,22 @@ describe("workerBootstrap", () => {
       expect(answer).toBe("loaded");
     } finally {
       await w.terminate();
+    }
+  });
+
+  // The servers run the compiled build (PH-12): a .js worker is imported as it is, with no tsx in the thread.
+  it("imports a compiled .js worker directly, without registering tsx", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ocr-boot-"));
+    const file = join(dir, "compiledProbeWorker.js");
+    writeFileSync(file, `import { parentPort } from "node:worker_threads"; parentPort.postMessage("compiled");\n`);
+    const bootstrap = workerBootstrap(pathToFileURL(file));
+    expect(bootstrap).not.toContain("tsx");
+    const w = new Worker(bootstrap, { eval: true, execArgv: [] });
+    try {
+      expect(await new Promise((resolve, reject) => { w.once("message", resolve); w.once("error", reject); })).toBe("compiled");
+    } finally {
+      await w.terminate();
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

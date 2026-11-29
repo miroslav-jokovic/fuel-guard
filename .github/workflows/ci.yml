@@ -456,6 +456,8 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Typecheck
         run: pnpm typecheck
+      - name: The servers' compiled build loads
+        run: pnpm lint:server-build
 
   # The rest stay together because they need the build's output: lint:light-dark and the browser
   # tests read apps/web/dist, which only exists after a build. This is the only job that builds.

@@ -60,8 +60,16 @@ export type OcrEngine = RecognisePage & { warm: () => Promise<boolean> };
  * run there — on 24.22 and 26 the loader carries over, which is why no local run saw it. Registering tsx in
  * the thread itself works on every release. Its URL is resolved here, from this module, as the main thread
  * resolved it, so the thread does not depend on its working directory.
+ *
+ * COMPILED BUILD (PLATFORM-HARDENING-PROGRAM-PLAN PH-12, D-PH7). The servers run `scripts/build-server.mjs`'s
+ * output: this module is then `pageOcr.js` beside a compiled `ocrWorker.js`, there is no TypeScript left to
+ * load, and the thread imports the worker directly — no loader to register. Which build this is comes from
+ * this module's own file name, never from an environment variable that could disagree with it.
  */
-export function workerBootstrap(workerUrl: URL = new URL("./ocrWorker.ts", import.meta.url)): string {
+const COMPILED = import.meta.url.endsWith(".js");
+
+export function workerBootstrap(workerUrl: URL = new URL(COMPILED ? "./ocrWorker.js" : "./ocrWorker.ts", import.meta.url)): string {
+  if (workerUrl.pathname.endsWith(".js")) return `import(${JSON.stringify(workerUrl.href)});`;
   const tsxApi = import.meta.resolve("tsx/esm/api");
   return `import(${JSON.stringify(tsxApi)}).then((m) => { m.register(); return import(${JSON.stringify(workerUrl.href)}); });`;
 }
