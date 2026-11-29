@@ -7,17 +7,14 @@ import { parseSchedulerLanes } from "./schedulerLanes.js";
  * sits at its 500-line budget. Spread into the one schema, so a deployment still gets one parse.
  */
 export const schedulingEnvFields = {
-  // Whether the API process (index.ts) also runs background schedulers. Default FALSE since 2026-11-28
-  // (PLATFORM-HARDENING-PROGRAM-PLAN PH-11): a forgotten variable must run NOTHING — visible at once as a
-  // `missing` lane on /api/version — rather than a second copy of every scheduler. Until then the default
-  // was true, and it is how `@fleetguard/web` ran the whole scheduler fleet beside the api on Railway
-  // (requestMetrics.ts). Only the literal `true` turns it on; local development sets it in apps/api/.env.
-  // The workers (worker.ts) never read it: their WORKER_ROLE and SCHEDULER_LANES decide. Since D-RLY2 a
-  // process that runs a lane must also hold that lane's database lease (0506).
+  // Whether THIS process also runs background schedulers in-process (default true, single-service
+  // deploy). Set RUN_SCHEDULERS_IN_PROCESS=false on a service that must run none (`@fleetguard/web`).
+  // Since D-RLY2 it no longer has to be the only guard: a process that runs a lane must also hold that
+  // lane's database lease (0506), so two copies of a service cannot both run the same schedulers.
   RUN_SCHEDULERS_IN_PROCESS: z
     .string()
-    .default("false")
-    .transform((s) => s.trim().toLowerCase() === "true"),
+    .default("true")
+    .transform((s) => s.toLowerCase() !== "false"),
 
   // Which scheduler lanes this process competes for (schedulerLanes.ts): "all" (default — the
   // single-service deploy, unchanged), or a comma list. Production since D-RLY2: `@fleetguard/api`

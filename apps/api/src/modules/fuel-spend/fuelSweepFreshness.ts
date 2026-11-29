@@ -27,17 +27,17 @@ import { SWEEP_CRITICAL_AFTER_MS, SWEEP_STALE_AFTER_MS } from "./fuelSweepCadenc
  *     own error text. It retries within six hours, so it is a warning and says so.
  *   • **the marker is STALE** — nothing has completed in `SWEEP_STALE_AFTER_MS`. This is the one
  *     that catches a failure with no error text at all: a process that never started the scheduler
- *     (no process holding the lane — `RUN_SCHEDULERS_IN_PROCESS` is false by default everywhere since PH-11), a sweep hung on
+ *     (`RUN_SCHEDULERS_IN_PROCESS` is false by default on every service but `api`), a sweep hung on
  *     an await, a slot wedged by a crashed run. No job row can express those; only the absence of a
  *     completion can.
  *
  * ⚠ The residual hole, stated rather than discovered later: this pass rides the fuel-spend
  * scheduler's own timer, so a scheduler that is not running cannot report that it is not running.
- * That is survivable here for one measured reason — "the scheduler process is gone" is not a silent
- * state: the lane it runs in (`general`, on the worker since PH-10) has a lease, and a lane nobody holds
- * reads `missing` on `/api/version` and pages (lib/schedulerHealth.ts, D-RLY3). The reader-facing half
- * is covered too: since queue item 2 the MPG card clamps its window to the roll-up's watermark and
- * prints the dates it actually measured.
+ * That is survivable here for one measured reason — the schedulers live in the `api` service, which
+ * is also the thing serving `/api/version`, so "the scheduler process is gone" is not a silent
+ * state. The case it genuinely cannot see is `RUN_SCHEDULERS_IN_PROCESS=false` on `api` itself, and
+ * the reader-facing half of THAT is already covered: since queue item 2 the MPG card clamps its
+ * window to the roll-up's watermark and prints the dates it actually measured.
  *
  * ── WHY THE OFFICE AND NOT AN OPS CHANNEL ──────────────────────────────────────────────────────
  * The consequence of a dead rollup is a WRONG NUMBER on a carrier's fuel pages, and the person who
