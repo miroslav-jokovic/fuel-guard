@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowedSeek, clock, megabytes, mergeQueued, pickHeight, type QueuedSpan } from "./signal";
+import { clock, megabytes, mergeQueued, pickHeight, resumeAt, seekIsOurs, type QueuedSpan } from "./signal";
 
 /** The driver page's weak-signal rules (SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS §8.2, D-TR4). */
 describe("which rendition a phone plays", () => {
@@ -40,16 +40,24 @@ describe("spans played with no signal", () => {
   });
 });
 
-describe("seeking on a first watch", () => {
-  it("goes back anywhere, and forward only into what was watched", () => {
-    expect(allowedSeek(5_000, [], 60_000, [])).toBe(true);
-    expect(allowedSeek(61_000, [], 60_000, [])).toBe(true); // a tap a little ahead
-    expect(allowedSeek(90_000, [], 60_000, [])).toBe(false);
-    expect(allowedSeek(90_000, [[80_000, 100_000]], 60_000, [])).toBe(true);
+describe("the driver never moves the film (D-TR20)", () => {
+  it("lets a seek stand only where the page itself asked, within a frame's slack", () => {
+    expect(seekIsOurs(120_400, 120_000)).toBe(true);
+    expect(seekIsOurs(5_000, 120_000)).toBe(false); // dragged back in the phone's own player
+    expect(seekIsOurs(150_000, 120_000)).toBe(false); // dragged forward
+    expect(seekIsOurs(120_000, null)).toBe(false); // the page asked for nothing
   });
-  it("may jump straight to a chapter a failed quiz reopened", () => {
-    expect(allowedSeek(120_000, [], 0, [120_000])).toBe(true);
-    expect(allowedSeek(125_000, [], 0, [120_000])).toBe(false);
+});
+
+describe("picking up where the driver stopped (D-TR20)", () => {
+  it("starts 3 s early so the cut-off sentence is heard again, but never before the part being watched", () => {
+    expect(resumeAt(64_000, 0, 200_000)).toBe(61_000);
+    expect(resumeAt(64_000, 62_500, 200_000)).toBe(62_500);
+    expect(resumeAt(1_000, 0, 200_000)).toBe(0);
+  });
+  it("still starts 3 s early near the end, and never on the last frame", () => {
+    expect(resumeAt(199_800, 150_000, 200_000)).toBe(196_000); // 3 s early, held 4 s clear of the end
+    expect(resumeAt(200_000, 199_500, 200_000)).toBeLessThan(199_000);
   });
 });
 

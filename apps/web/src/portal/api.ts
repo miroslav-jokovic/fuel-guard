@@ -39,7 +39,8 @@ export function createApi(token: string, store: Storage = localStorage) {
   const answerKey = `training:${token}:answers`;
 
   async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
-    const res = await fetch(`${base}${path}`, { ...init, headers: { "content-type": "application/json" }, cache: "no-store" });
+    // `keepalive` lets a report leave while the tab closes or the phone locks (D-TR20); bodies here are tiny.
+    const res = await fetch(`${base}${path}`, { ...init, headers: { "content-type": "application/json" }, cache: "no-store", keepalive: init.method === "POST" });
     const body = (await res.json().catch(() => null)) as (T & { error?: { code?: string; message?: string } }) | null;
     if (!res.ok) throw new LinkError(body?.error?.message ?? "Something went wrong. Try again.", body?.error?.code ?? "error", res.status);
     return body as T;

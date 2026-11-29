@@ -60,14 +60,22 @@ export function mergeQueued(spans: readonly QueuedSpan[]): QueuedSpan[] {
 }
 
 /**
- * Where a first watch may seek to: back anywhere, forward only into what was already watched (plus a
- * 2 s slack for a tap that lands a little ahead). A rewatch after a failed quiz may also jump straight
- * to the start of a chapter it must watch again.
+ * The driver never moves the film (owner, 2026-11-28, D-TR20): no scrubbing back or forward. The page
+ * itself moves it in three cases — where it resumes, the start of a part to watch again, and putting it
+ * back after the phone's own full-screen player was dragged — and only a seek to where the page asked
+ * stands. 1 s of slack, because a browser lands on the nearest frame, not the exact millisecond.
  */
-export function allowedSeek(target: number, watched: ReadonlyArray<[number, number]>, playedTo: number, rewatchStarts: readonly number[]): boolean {
-  if (target <= playedTo + 2000) return true;
-  if (rewatchStarts.some((s) => Math.abs(s - target) < 1000)) return true;
-  return watched.some(([a, b]) => target >= a && target <= b + 2000);
+export const seekIsOurs = (landedMs: number, askedMs: number | null): boolean => askedMs !== null && Math.abs(landedMs - askedMs) < 1000;
+
+/**
+ * Where a film picks up when the driver comes back (D-TR20): a few seconds before where it stopped, so
+ * the sentence that was cut off is heard again, but never before the part being watched (`floorMs`) and
+ * never so near the end that the page lands on the last frame.
+ */
+export const RESUME_BACK_MS = 3000;
+export function resumeAt(positionMs: number, floorMs: number, durationMs: number): number {
+  const at = Math.max(floorMs, positionMs - RESUME_BACK_MS, 0);
+  return Math.min(at, Math.max(0, durationMs - RESUME_BACK_MS - 1000));
 }
 
 /** "3:24" from milliseconds. */

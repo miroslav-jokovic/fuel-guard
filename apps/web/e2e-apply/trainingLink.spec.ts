@@ -32,6 +32,8 @@ const FILM = readFileSync(new URL("./fixtures/training-film.webm", import.meta.u
 const FILM_PATH = `/storage/v1/object/sign/training-media/${V1}/360.mp4`;
 /** The test film's segment: 0:00–0:03, then the closing to 0:08. */
 const STOP = { chapter: 0, title: "Get out and look", startMs: 0, endMs: 3000 };
+/** The second segment, for a film that goes on after the first stop is passed. */
+const STOP2 = { chapter: 1, title: "Closing", startMs: 3000, endMs: 7500 };
 
 interface Stub {
   status: "watch" | "quiz" | "rewatch" | "passed";
@@ -39,10 +41,18 @@ interface Stub {
   progress: Array<{ fromMs: number; toMs: number }>;
   filmRequests: string[];
   cutAnswers: boolean;
+  /** Where the server says the driver stopped (`positionMs`). */
+  position: number;
+  /** Passing the first stop leads on to a second segment instead of finishing the film. */
+  goesOn: boolean;
+  /** Which stop is next once past the first: set when the second segment is the one being watched. */
+  second: boolean;
+  /** The order the page asked the server, to see what went first. */
+  calls: string[];
 }
 
 async function stubTraining(page: Page, status: Stub["status"] = "watch"): Promise<Stub> {
-  const stub: Stub = { status, answers: [], progress: [], filmRequests: [], cutAnswers: false };
+  const stub: Stub = { status, answers: [], progress: [], filmRequests: [], cutAnswers: false, position: 0, goesOn: false, second: false, calls: [] };
   const base = `/api/public/training/${TOKEN}`;
   const poster = (v: string) => `${STORAGE_ORIGIN}/storage/v1/object/sign/training-media/${v}/poster.jpg`;
 
@@ -51,7 +61,18 @@ async function stubTraining(page: Page, status: Stub["status"] = "watch"): Promi
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith(".mp4")) {
       stub.filmRequests.push(path);
-      return route.fulfill({ status: 200, contentType: "video/webm", body: FILM });
+      // Byte ranges, as Supabase Storage answers them. Without them Chromium marks the film unseekable
+      // (`seekable` 0–0, measured 2026-11-28), and every move the page makes lands on 0:00.
+      const range = /bytes=(\d+)-(\d*)/.exec(route.request().headers()["range"] ?? "");
+      if (!range) return route.fulfill({ status: 200, contentType: "video/webm", headers: { "accept-ranges": "bytes" }, body: FILM });
+      const from = Number(range[1]);
+      const to = range[2] ? Math.min(Number(range[2]), FILM.length - 1) : FILM.length - 1;
+      return route.fulfill({
+        status: 206,
+        contentType: "video/webm",
+        headers: { "accept-ranges": "bytes", "content-range": `bytes ${from}-${to}/${FILM.length}` },
+        body: FILM.subarray(from, to + 1),
+      });
     }
     await route.fulfill({ status: 200, contentType: "image/jpeg", body: "" });
   });
@@ -59,30 +80,31 @@ async function stubTraining(page: Page, status: Stub["status"] = "watch"): Promi
     const req = route.request();
     const path = new URL(req.url()).pathname;
     const json = (body: unknown, code = 200) => route.fulfill({ status: code, contentType: "application/json", body: JSON.stringify(body) });
+    stub.calls.push(path.slice(base.length) || "/");
     if (path === base) {
       return json({
         carrier: "Silvicom Inc", firstName: "Dana", courseTitle: "Safety basics", dueOn: "2026-12-09", complete: false,
         lessons: [
-          { lessonId: V1, versionId: V1, title: "Backing up", durationMs: 8000, posterUrl: poster(V1), status: stub.status },
-          { lessonId: V2, versionId: V2, title: "Winter driving", durationMs: 8000, posterUrl: poster(V2), status: "locked" },
+          { lessonId: V1, versionId: V1, title: "Backing up", durationMs: 8000, posterUrl: poster(V1), status: stub.status, positionMs: stub.position },
+          { lessonId: V2, versionId: V2, title: "Winter driving", durationMs: 8000, posterUrl: poster(V2), status: "locked", positionMs: 0 },
         ],
       });
     }
     if (path === `${base}/films/${V1}`) {
       return json({
-        versionId: V1, title: "Backing up", durationMs: 8000, posterUrl: poster(V1), captionsUrl: null, positionMs: 0,
+        versionId: V1, title: "Backing up", durationMs: 8000, posterUrl: poster(V1), captionsUrl: null, positionMs: stub.position,
         watched: stub.status === "watch" ? [] : [[0, 3000]], status: stub.status,
         chapters: [{ title: STOP.title, startMs: 0 }, { title: "Closing", startMs: 3000 }],
         renditions: [360, 540, 720].map((height) => ({ height, url: `${STORAGE_ORIGIN}/storage/v1/object/sign/training-media/${V1}/${height}.mp4?token=t`, bytes: 10_000 })),
         rewatch: stub.status === "rewatch" ? [0] : [],
-        stop: stub.status === "passed" ? null : STOP,
+        stop: stub.status === "passed" ? null : stub.second ? STOP2 : STOP,
       });
     }
     if (path === `${base}/progress`) {
       const p = req.postDataJSON() as { fromMs: number; toMs: number };
       stub.progress.push(p);
       // The server's rule: the segment's questions open once 90 % of it has played.
-      if (stub.status === "watch" && p.toMs >= STOP.endMs * 0.9) stub.status = "quiz";
+      if (stub.status === "watch" && !stub.second && p.toMs >= STOP.endMs * 0.9) stub.status = "quiz";
       return json({ status: stub.status });
     }
     if (path === `${base}/films/${V1}/quiz`) {
@@ -99,7 +121,8 @@ async function stubTraining(page: Page, status: Stub["status"] = "watch"): Promi
       const right = a.choiceId === RIGHT;
       const done = Q.every((q) => stub.answers.some((x) => x.questionId === q));
       const correct = Q.filter((q) => stub.answers.find((x) => x.questionId === q)?.choiceId === RIGHT).length;
-      if (done) stub.status = correct === Q.length ? "passed" : "rewatch";
+      if (done && correct === Q.length && stub.goesOn) Object.assign(stub, { status: "watch", second: true, position: STOP.endMs });
+      else if (done) stub.status = correct === Q.length ? "passed" : "rewatch";
       return json({
         // D-TR15: a wrong answer is told nothing more.
         feedback: right ? { right, answer: RIGHT, why: "Because the film says so.", chapter: 0 } : { right, answer: null, why: null, chapter: 0 },
@@ -134,7 +157,7 @@ test("the film pauses at the end of the segment, reports what played, and the qu
   await page.goto(`/t/${TOKEN}`);
   await page.getByRole("button", { name: /Backing up/ }).click();
   await expect(video(page)).toHaveJSProperty("readyState", 4, { timeout: 10_000 });
-  await play(page);
+  // No play pressed: the film starts by itself (D-TR20).
   await expect(page.getByText("Questions about “Get out and look” · all 3 right to go on")).toBeVisible({ timeout: 10_000 });
   expect(stub.progress.at(-1)!.toMs).toBeGreaterThanOrEqual(2700);
   expect(stub.progress.at(-1)!.toMs).toBeLessThanOrEqual(3300); // stopped at the segment's end, not played on
@@ -199,4 +222,56 @@ test("“Watch this part again” goes back to the segment before answering", as
   await byTest(page, "watch-again").click();
   await expect(video(page)).toBeVisible();
   await expect(page.getByText("Question 1 of 3")).toHaveCount(0);
+});
+
+test("the driver cannot move the film back or forward: there is no scrub bar, and a drag is undone (D-TR20)", async ({ page }) => {
+  await stubTraining(page);
+  await page.goto(`/t/${TOKEN}`);
+  await page.getByRole("button", { name: /Backing up/ }).click();
+  await expect(video(page)).toHaveJSProperty("readyState", 4, { timeout: 10_000 });
+  await expect(video(page)).toHaveJSProperty("controls", false);
+  await expect.poll(() => video(page).evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 10_000 }).toBeGreaterThan(1.5);
+  await byTest(page, "play-pause").click();
+  await expect(video(page)).toHaveJSProperty("paused", true);
+  const at = await video(page).evaluate((v: HTMLVideoElement) => v.currentTime);
+  await video(page).evaluate((v: HTMLVideoElement) => (v.currentTime = 0)); // dragged back
+  await expect.poll(() => video(page).evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(at - 0.5);
+});
+
+test("after the questions the film carries on by itself, from where the passed part ended (D-TR20)", async ({ page }) => {
+  const stub = await stubTraining(page, "quiz");
+  stub.goesOn = true;
+  await page.goto(`/t/${TOKEN}`);
+  await page.getByRole("button", { name: /Backing up/ }).click();
+  for (const n of [1, 2, 3]) {
+    await page.getByRole("button", { name: `Choice B of ${n}` }).click();
+    await page.getByRole("button", { name: n === 3 ? "See how you did" : "Next question" }).click();
+  }
+  await expect(byTest(page, "score")).toHaveText("3 / 3");
+  // Nothing pressed: the score shows, counts down, and the film plays on.
+  await expect(video(page)).toBeVisible({ timeout: 10_000 });
+  await expect(video(page)).toHaveJSProperty("paused", false, { timeout: 10_000 });
+  await expect(byTest(page, "tap-play")).toBeHidden();
+  expect(await video(page).evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThanOrEqual(2.9);
+});
+
+test("a driver who comes back picks up a moment before where they stopped, and work saved offline goes first (D-TR20)", async ({ page }) => {
+  const stub = await stubTraining(page);
+  Object.assign(stub, { position: 6000, second: true });
+  // A span the phone saved while it had no signal, from an earlier visit.
+  await page.addInitScript((key) => {
+    if (!sessionStorage.getItem("seeded")) {
+      localStorage.setItem(key, JSON.stringify([{ versionId: "11111111-1111-4111-8111-111111111111", fromMs: 3000, toMs: 6000, positionMs: 6000 }]));
+      sessionStorage.setItem("seeded", "1");
+    }
+  }, `training:${TOKEN}:spans`);
+  await page.goto(`/t/${TOKEN}`);
+  await expect(page.getByRole("button", { name: /Backing up/ })).toContainText("▶ Continue from 0:06");
+  expect(stub.calls.slice(0, 2)).toEqual(["/progress", "/"]);
+  expect(stub.progress[0]).toMatchObject({ fromMs: 3000, toMs: 6000 });
+  await page.getByRole("button", { name: /Backing up/ }).click();
+  await expect(video(page)).toHaveJSProperty("readyState", 4, { timeout: 10_000 });
+  const t = await video(page).evaluate((v: HTMLVideoElement) => v.currentTime);
+  expect(t).toBeGreaterThanOrEqual(2.9); // 0:06 less 3 s, and never back before the part being watched
+  expect(t).toBeLessThan(4.5);
 });
