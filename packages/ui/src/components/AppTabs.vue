@@ -335,7 +335,10 @@ onBeforeUnmount(() => {
   if (frame) cancelAnimationFrame(frame);
   observer?.disconnect();
 });
-/** A tab is 48 px tall under the touch floor (DESIGN-SYSTEM-CONTRACT.md §9 rule 1); the pill follows it. */
+/**
+ * A tab is 48 × 48 under the touch floor (DESIGN-SYSTEM-CONTRACT.md §9 rule 1); the pill follows it. Wide as
+ * well as tall: a one-word tab ("All") was 41 px wide on the follow-up desk (D3's crawl, 2026-11-29).
+ */
 const touch = useTouchTargets();
 </script>
 
@@ -394,7 +397,7 @@ const touch = useTouchTargets();
       class="relative py-1.5"
       :class="[
         SEGMENTED_SEGMENT,
-        touch && 'min-h-12',
+        touch && 'min-h-12 min-w-12',
         orientation === 'vertical' ? 'flex w-full items-center justify-between gap-2 text-left' : 'shrink-0 whitespace-nowrap',
         tab.value === modelValue
           ? orientation === 'vertical'

@@ -47,7 +47,7 @@ const hiddenBadgeTotal = computed(() =>
     <button
       type="button"
       class="sidebar-section-toggle group flex w-full items-center gap-x-2 rounded-control px-2.5 text-left text-xs font-medium"
-      :class="touch ? 'min-h-11' : 'min-h-8'"
+      :class="touch ? 'min-h-12' : 'min-h-8'"
       :aria-expanded="open"
       :aria-controls="listId"
       @click="emit('toggle')"

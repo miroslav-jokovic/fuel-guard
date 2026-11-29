@@ -20,7 +20,7 @@ import type { NavItem } from "@/lib/nav";
 const props = defineProps<{
   item: NavItem;
   current: boolean;
-  /** A coarse pointer or a narrow window: the 44 px floor rather than the desk's 36 (D-SB6). */
+  /** A coarse pointer or a narrow window: the touch floor's 48 px rather than the desk's 36 (contract §9 rule 1). */
   touch?: boolean;
   pinned: boolean;
   /** Six pins already: offering a seventh would do nothing, so the control says why instead. */
@@ -44,8 +44,8 @@ const pinLabel = computed(() =>
       :to="item.to"
       :class="[
         current ? 'sidebar-nav-active' : 'sidebar-nav-inactive',
-        touch ? 'min-h-11' : 'min-h-9',
-        'sidebar-nav-item flex items-center gap-x-2.5 rounded-control py-1.5 pl-2.5 pr-9 text-sm font-medium leading-5',
+        touch ? 'min-h-12 pr-14' : 'min-h-9 pr-9',
+        'sidebar-nav-item flex items-center gap-x-2.5 rounded-control py-1.5 pl-2.5 text-sm font-medium leading-5',
       ]"
       :aria-current="current ? 'page' : undefined"
       @click="emit('navigate')"
@@ -58,10 +58,17 @@ const pinLabel = computed(() =>
         >{{ item.badge }}</span
       >
     </RouterLink>
+    <!--
+      Under the touch floor the pin is a visible 48 px target, and only on the row you are on (to pin it)
+      and on pinned rows (to unpin them). The hover-revealed pin has no hover to reveal it on a tablet:
+      it was an INVISIBLE 28 px target over the row's right edge, so a tap there pinned or unpinned the
+      page instead of opening it (D3's crawl, 2026-11-29, 1024×768 touched).
+    -->
     <button
+      v-if="!touch || current || pinned"
       type="button"
-      class="sidebar-pin absolute inset-y-0 right-1 my-auto flex size-7 items-center justify-center rounded-control opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100"
-      :class="{ 'sidebar-pin-on': pinned }"
+      class="sidebar-pin absolute inset-y-0 right-1 my-auto flex items-center justify-center rounded-control"
+      :class="[touch ? 'size-12' : 'size-7 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100', { 'sidebar-pin-on': pinned }]"
       :aria-label="pinLabel"
       :aria-pressed="pinned"
       :title="pinLabel"

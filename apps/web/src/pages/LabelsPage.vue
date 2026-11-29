@@ -324,7 +324,9 @@ const actions = computed<WalkAction[]>(() => [
       <template v-else>Print opens a PDF. To print straight to a label printer from any device, set one up in Settings → Printers &amp; scanners.</template>
     </p>
 
-    <div class="grid gap-6 lg:grid-cols-[1fr_22rem]">
+    <!-- `minmax(0, 1fr)`, not `1fr`: a bare `1fr` cannot shrink below its content, and at 1024 px with the
+         sidebar open the 22rem column was pushed 8 px past the window (D3's crawl, 2026-11-29). -->
+    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div class="space-y-4">
         <DataWorkspace>
         <!-- "What to label" switches between two lists (shelves read from stock, assets from the asset

@@ -63,6 +63,44 @@ API routes sit beside `/api/chat/push/devices`. "Sign out everywhere else" needs
 answers and a larger loss when a phone is lost) and an app-store listing (store review and per-platform builds
 for a team reached by a link).
 
+## 3a. Touch targets and overflow, crawled 2026-11-29 (WARNING-DESK-V2-PLAN D3, D-WD38)
+
+**How it was measured.** `apps/web/e2e-apply/crawl.viewports.spec.ts`, a local tool and not a gate (`CRAWL=1`;
+the header says why). It visits all 83 static signed-in routes at D-WD38's nine viewports, built, in Chromium,
+signed in as an admin with every module on. Every API call answers 503 and every table read answers an empty
+list, so each page is measured in its empty or error state: its chrome, tabs, filters and empty-state actions.
+The plan asked for staging, but the stub was used instead: staging's data would change what the pages show,
+not the shell or the controls, and the stub needs no shared login. Not seen: pages behind a `:param`, open
+drawers, and real data. The touch floor is 48 px (contract §9 rule 1).
+
+**Findings.** The crawl measured these before batch 1 (1024 and 390 were measured again after it).
+
+| Where | 360–430 touched | 768–834 touched | 1024×768 touched | 1280–1920 mouse |
+|---|---|---|---|---|
+| Page wider than the window | 0 of 83 | 0 | **1** — `/shop/labels`, 1032 px on 1024 | 0 |
+| Shell on the 9 phone-first pages | 0 | 0 | **every page**: sidebar rows 44 px (the old floor), pin buttons 28, Collapse 36 | n/a (no floor) |
+| Page targets on the 9 phone-first pages | 1 — the desk's "All" tab, 41 px wide | 1 | 1 | n/a |
+| Shell on the 74 office pages | every page: bell 36, Back 36 | every page | every page: the whole sidebar (rows 36, section toggles 32, pins 28, Collapse 36), bell 36 | n/a |
+| Page targets on the 74 office pages | 66 pages, 416 targets: tabs and segments 32, buttons 36, search fields 36 | 75 pages, 536 | 74 pages, 533 | n/a |
+
+**Batch 1, this merge.** The fixes are for what §9 already requires, on the pages it covers:
+- The sidebar under the floor is 48 px: rows, section toggles, Search, the collapsed rail and its flyouts,
+  Collapse and Expand. Before, it was 44 px, the floor before 48 replaced it.
+- **The pin button on a touched tablet was an invisible target.** It appears on hover, and a tablet has no
+  hover, so 28 px over each row's right edge pinned or unpinned the page with nothing on screen to show it.
+  Under touch it is now a visible 48 px button, on the row you are on and on pinned rows only.
+- A touched tab (`AppTabs`) is at least 48 px wide as well as tall.
+- `/shop/labels` uses `minmax(0, 1fr)` and no longer scrolls sideways at 1024.
+- After the fix, phone-first pages show 0 shell findings at 390 and 1024 touched. The pin is
+  `shell.viewports.spec.ts` "on a phone-first page the shell's own targets — top bar and sidebar — are 48 px
+  under the touch floor"; it fails with the old sidebar.
+
+**Batch 2: decided here, not built.** The shell follows the touched window on every page, not only on
+phone-first ones: the sidebar, the bell and Back are the same controls on every page, and a person on a
+tablet uses them on all of them. A full-screen drawer (below `sm`) does the same; the handoff asked whether
+it should. It exists only in a window that §9 already counts as touched, so a 36 px Close in it is a phone
+control drawn at desk size. Neither changes an office page's own content, which is Q-IA21.
+
 ## 4. Decisions
 
 | ID | Decision |
@@ -98,6 +136,7 @@ for a team reached by a link).
 | Q-IA18 | What does "remember" do? | (a) record and show; (b) also email the person when a new device signs in; (c) a remembered device skips the two-step code for 30 days | **RULED 2026-11-16: as recommended** — (a) now, (b) next; never (c), it would weaken two-step sign-in |
 | Q-IA19 | A place name beside each address (city from IP)? | Yes, through a lookup service / no | **RULED 2026-11-16: as recommended** — no; it needs an outside vendor and is approximate |
 | Q-IA20 | The owner, 2026-11-27: the authenticator-app sign-in "is too complicated and not really what we want". Replace it with what? | (a) a 6-digit code emailed to the sign-in address, asked again after one week; (b) keep the authenticator app, ask weekly instead of every sign-in; (c) passkeys | **RULED 2026-11-27 by the owner: (a)** — "6 digit code sent in email", "after 1 week". Built as: every office role (not drivers, `isRosterIssuedRole`), the week trusted per DEVICE (0620's key) not per session — sessions end at the 12 h idle sign-out (Q-IA2), so per session would ask nearly every morning; code 10 min, single use, 5 wrong entries, 5 sent per hour. **Supersedes** Q-IA1 (b), Q-IA11 (no phone to lose), Q-IA12 (nothing to set up, so no notice) and Q-IA13; reverses Q-IA18's "never (c)" — a device that gave its code now skips it for seven days. Email is no weaker a floor than before: the mailbox can already take the account through the password reset (0363). The platform console keeps its authenticator app — not part of the ruling |
+| Q-IA21 | The touch floor reaches the shop's nine pages only (`usePhoneFirst`; `usePhoneFirst.test.ts` pins `/vehicles` at 36 px even on a touched phone). On the 74 office pages at phone width, 66 have targets under 48 px (416 at 390 px: tabs 32, buttons 36, search fields 36; §3a). Should an office page's own controls follow the floor? | (a) every page below `md`, the shop also on a touched tablet at any width; (b) every page whenever touched, a tablet included; (c) the shop only, as today | **(a).** Below `md` no desk is losing density: a window that narrow is already "touched" by §9's own definition, and the people there are on phones. A tablet on an office page is not obviously a touch task. An office tablet in landscape keeps its density until someone asks for it, which (b) would remove. Cost: one line in `usePhoneFirst`, the pinned test reversed, then a crawl of the 66 pages for layouts that break when controls grow 12 px, likely the filter rows and the tab strips. Batch 2 (§3a) goes first either way |
 
 ## 5a. Security audit, 2026-11-15
 
@@ -201,3 +240,4 @@ release lanes):
   has them), one audit row each. `lib/mailBlocklist.ts`. Brevo only: production's provider; Resend's suppression
   list has no removal endpoint. An address that truly bounces returns to the list after its next send, and the audit
   rows show it hourly. The owner's own address was unblocked by hand on 11-28 and the code then arrived.
+- 2026-11-29: **D3's crawl (§3a).** All 83 static signed-in routes at nine viewports. Batch 1 (shell sidebar to 48 px on phone-first pages, the invisible pin, tab width, `/shop/labels` overflow) merged with it. Batch 2 decided in §3a, not built. Office pages' own floor is Q-IA21, with a recommendation.
