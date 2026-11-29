@@ -39,7 +39,7 @@ const canRecord = computed(() => Boolean(data.value?.canAct && line.value && lin
       </QueryState>
     </div>
     <div v-if="canRecord && line" class="sticky bottom-0 border-t border-edge bg-surface px-4 py-4 sm:px-6" data-test="pane-footer">
-      <FollowUpDecision :line="line" @closed="emit('close')" />
+      <FollowUpDecision :lines="[line]" @closed="emit('close')" />
     </div>
   </div>
 </template>

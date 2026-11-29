@@ -34,7 +34,7 @@ const title = computed(() => line.value?.ruleLabel ?? "Follow-up");
       <FollowUpDetailBody v-if="data" :detail="data" />
     </QueryState>
     <template v-if="canRecord && line" #footer>
-      <FollowUpDecision :line="line" @closed="emit('close')" />
+      <FollowUpDecision :lines="[line]" @closed="emit('close')" />
     </template>
   </SlideOver>
 </template>

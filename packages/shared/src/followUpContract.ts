@@ -84,6 +84,12 @@ export const FOLLOW_UP_OUTCOME_CODE_LABELS: Record<FollowUpOutcomeCode, string> 
 /** Why a line is set aside, and for how long at most (D-WD25) — mirrors 0665's snooze-reason CHECK. */
 export const FOLLOW_UP_SNOOZE_REASONS = ["unit_in_shop", "home_time", "waiting_parts", "other"] as const;
 export type FollowUpSnoozeReason = (typeof FOLLOW_UP_SNOOZE_REASONS)[number];
+export const FOLLOW_UP_SNOOZE_REASON_LABELS: Record<FollowUpSnoozeReason, string> = {
+  unit_in_shop: "Unit in the shop",
+  home_time: "Driver on home time",
+  waiting_parts: "Waiting on parts",
+  other: "Other (say why)",
+};
 export const FOLLOW_UP_SNOOZE_MAX_DAYS = 30;
 /** One call to `act_on_follow_ups` at most this many lines — the bulk bar's ceiling (D-WD30). */
 export const FOLLOW_UP_BATCH_MAX = 200;
@@ -268,6 +274,11 @@ function actProblems(b: ActFields): { path: string; message: string }[] {
     if (!b.snoozedUntil) out.push({ path: "snoozedUntil", message: "Choose until when." });
     if (!b.snoozeReason) out.push({ path: "snoozeReason", message: "Choose why." });
     else if (b.snoozeReason === "other" && !note) out.push({ path: "note", message: "Say why it is set aside." });
+  }
+  // Every close says what was done (D-WD24). Required since C2 (2026-11-29), when the page began asking;
+  // until then a close without one went through 0653's function (`legacyClose`, removed with this rule).
+  if ((b.action === "closed_fixed" || b.action === "closed_not_a_problem") && !b.outcomeCode) {
+    out.push({ path: "outcomeCode", message: "Choose what was done." });
   }
   if (b.outcomeCode) {
     const family = b.action === "closed_fixed" ? "fixed" : b.action === "closed_not_a_problem" ? "not_a_problem" : null;

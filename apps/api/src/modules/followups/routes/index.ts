@@ -38,7 +38,7 @@ import {
   toLine,
   type FollowUpRow,
 } from "../lines.js";
-import { actOn, legacyClose } from "../acts.js";
+import { actOn } from "../acts.js";
 import { resolvedRules } from "../ruleViews.js";
 import { hasTruckCodes, readFollowUpTruckCodes } from "../truckCodes.js";
 import { followUpActsRouter, memberNames } from "./acts.js";
@@ -270,10 +270,7 @@ export function followUpsRouter(): Router {
       }
       const body = res.locals.body as FollowUpActionRequest;
       const orgId = req.auth!.orgId!;
-      const result =
-        (body.action === "closed_fixed" || body.action === "closed_not_a_problem") && !body.outcomeCode
-          ? await legacyClose(adminOf(req), orgId, req.auth!.userId, found.row, { action: body.action, note: body.note, version: body.version })
-          : await actOn(adminOf(req), orgId, req.auth!.userId, [{ ...found.row, version: body.version }], body);
+      const result = await actOn(adminOf(req), orgId, req.auth!.userId, [{ ...found.row, version: body.version }], body);
       if (!result.ok) {
         res.status(result.status).json(apiError(result.code, result.message));
         return;

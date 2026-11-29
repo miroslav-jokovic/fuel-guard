@@ -41,7 +41,7 @@ for (const vp of VIEWPORTS) {
 
     test("an open line fits, its Save is on screen, its panes follow the page's width, and the way out restores the list", async ({ page }) => {
       const stub = await stubFollowUpsDesk(page);
-      await page.goto("/shop/follow-ups");
+      await page.goto("/shop/follow-ups?view=all");
       const firstRow = page.getByText("MIKE JOHNSON 0").first();
       await expect(firstRow).toBeVisible();
 

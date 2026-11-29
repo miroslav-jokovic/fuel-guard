@@ -41,7 +41,10 @@ const APP_SOURCES = ["apps/web/src", "apps/admin/src"].map((dir) => path.join(RE
  * detector that quietly skips what it cannot parse is worse than no detector (`check-surfaces.mjs`
  * records the same reasoning about its own parser).
  */
-const FROM_SCRIPT: Record<string, string[]> = {};
+const FROM_SCRIPT: Record<string, string[]> = {
+  // By driver counts people, every other view lines (WARNING-DESK-V2-PLAN C2).
+  "apps/web/src/pages/FollowUpsPage.vue": ["drivers", "follow-ups"],
+};
 
 interface Scan {
   labels: Set<string>;

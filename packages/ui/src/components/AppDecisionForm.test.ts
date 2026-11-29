@@ -87,4 +87,37 @@ describe("AppDecisionForm", () => {
     const w = mount(AppDecisionForm, { props: { actions: ACTIONS, save: vi.fn(), initialAction: "deleted" as never } });
     expect((w.get("[data-decision-action]").element as HTMLSelectElement).value).toBe("");
   });
+
+  it("asks a choice's own second list, with its own label, and clears it when the choice changes (C2)", async () => {
+    const save = vi.fn(async () => true);
+    const actions = [
+      { value: "no_answer", label: "No answer", outcomes: [{ value: "1h", label: "In 1 hour" }], outcomeLabel: "Call back", outcomeRequired: "Choose when to call back." },
+      { value: "called", label: "Called" },
+    ];
+    const w = mount(AppDecisionForm, { props: { actions, save } });
+    await w.get("[data-decision-action]").setValue("no_answer");
+    expect(w.text()).toContain("Call back");
+    await w.get("form").trigger("submit");
+    await flushPromises();
+    expect(w.text()).toContain("Choose when to call back.");
+    await w.get("[data-decision-outcome]").setValue("1h");
+    await w.get("[data-decision-action]").setValue("called");
+    await w.get("[data-decision-action]").setValue("no_answer");
+    expect((w.get("[data-decision-outcome]").element as HTMLSelectElement).value).toBe("");
+    await w.get("[data-decision-outcome]").setValue("1h");
+    await w.get("form").trigger("submit");
+    await flushPromises();
+    expect(save).toHaveBeenCalledWith({ action: "no_answer", outcome: "1h", note: "" });
+  });
+
+  it("draws the parent's field for the chosen choice only", async () => {
+    const w = mount(AppDecisionForm, {
+      props: { actions: [{ value: "a", label: "A" }, { value: "b", label: "B" }], save: vi.fn() },
+      slots: { fields: `<template #fields="{ action }"><p v-if="action === 'b'" data-test="extra">extra</p></template>` },
+    });
+    await w.get("[data-decision-action]").setValue("a");
+    expect(w.find("[data-test='extra']").exists()).toBe(false);
+    await w.get("[data-decision-action]").setValue("b");
+    expect(w.find("[data-test='extra']").exists()).toBe(true);
+  });
 });

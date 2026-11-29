@@ -39,8 +39,16 @@ describe("followUpActionRequestSchema", () => {
   it("requires a note to close as not a problem, and for a note", () => {
     expect(followUpActionRequestSchema.safeParse({ action: "closed_not_a_problem", version: 1 }).success).toBe(false);
     expect(followUpActionRequestSchema.safeParse({ action: "note", note: "  ", version: 1 }).success).toBe(false);
-    expect(followUpActionRequestSchema.safeParse({ action: "closed_not_a_problem", note: "Sensor fault, shop knows", version: 1 }).success).toBe(true);
+    expect(followUpActionRequestSchema.safeParse({ action: "closed_not_a_problem", note: "Sensor fault, shop knows", outcomeCode: "false_alert", version: 1 }).success).toBe(true);
     expect(followUpActionRequestSchema.safeParse({ action: "called", version: 1 }).success).toBe(true);
+  });
+
+  it("requires every close to say what was done, from its own family (D-WD24, since C2)", () => {
+    const close = (o: object) => followUpActionRequestSchema.safeParse({ action: "closed_fixed", version: 1, ...o });
+    expect(close({}).success).toBe(false);
+    expect(close({ outcomeCode: "false_alert" }).success).toBe(false);
+    expect(close({ outcomeCode: "part_replaced" }).success).toBe(true);
+    expect(followUpActionRequestSchema.safeParse({ action: "closed_not_a_problem", note: "Sensor", version: 1 }).success).toBe(false);
   });
 
   it("refuses an action the database does not know", () => {
