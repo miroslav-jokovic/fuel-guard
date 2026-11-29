@@ -1,6 +1,7 @@
 import type { AddressInfo } from "node:net";
 import express from "express";
 import { describe, expect, it } from "vitest";
+import { closeTestServer } from "../testing/httpServer.js";
 import { requestId } from "./requestId.js";
 
 /** AIN-0: one id per request, minted here, never the caller's (see the middleware's header). */
@@ -20,7 +21,7 @@ describe("requestId", () => {
       expect(idA).not.toBe("forged-by-the-caller");
       expect(b.headers.get("x-request-id")).not.toBe(idA);
     } finally {
-      await new Promise<void>((r) => server.close(() => r()));
+      await closeTestServer(server);
     }
   });
 });
