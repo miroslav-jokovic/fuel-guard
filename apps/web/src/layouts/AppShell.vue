@@ -2,7 +2,7 @@
 import { AppIcon } from "@silvicom/ui";
 import { Bars3Icon, ChevronLeftIcon, XMarkIcon } from "@silvicom/ui/icons";
 import { computed, ref, watch } from "vue";
-import { onKeyStroke, useWindowScroll } from "@vueuse/core";
+import { onKeyStroke, useMediaQuery, useWindowScroll } from "@vueuse/core";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { useQueryClient } from "@tanstack/vue-query";
 import { Dialog, DialogPanel, TransitionRoot, TransitionChild } from "@headlessui/vue";
@@ -26,6 +26,8 @@ import { useOpens } from "@/composables/useOpens";
 import { usePhoneFirst } from "@/composables/usePhoneFirst";
 import { bottomChromeHeight } from "@/composables/bottomChrome";
 import { shellBack } from "@/lib/shellBack";
+import { titlebarPadding } from "@/lib/titlebar";
+import { useWindowControlsOverlay } from "@/composables/useWindowControlsOverlay";
 
 const session = useSessionStore();
 const opens = useOpens(); // SP5: Back goes only where the guard opens it (hazmat load → Loads).
@@ -192,6 +194,29 @@ function toggleSidebar() {
   }
 }
 
+/**
+ * The installed window's title bar is the app's (D-WD35): the top bar keeps its controls clear of the
+ * window's own buttons, and on a Mac steps down below the traffic lights with the sidebar's top row.
+ * `lib/titlebar.ts` has the rule. Outside that mode `titlebar` is null and none of this applies — the
+ * bar's classes are the whole layout, as before. The padding mirrors `px-4 sm:px-6 lg:px-8`, and the
+ * sidebar widths mirror the column's `3.75rem` / `17rem` below.
+ */
+const titlebar = useWindowControlsOverlay();
+const isLg = useMediaQuery("(min-width: 1024px)");
+const isSm = useMediaQuery("(min-width: 640px)");
+const headerStyle = computed(() => {
+  const t = titlebar.value;
+  if (!t) return undefined;
+  const start = isLg.value ? (sidebarCollapsed.value ? 60 : 272) : 0;
+  const pad = titlebarPadding(t, start, isLg.value ? 32 : isSm.value ? 24 : 16);
+  return { paddingLeft: `${pad.left}px`, paddingRight: `${pad.right}px`, paddingTop: `${t.top}px`, height: `calc(4rem + ${t.top}px)` };
+});
+/** A full-bleed outlet fills the window below the bar, so it gives up what the bar took on a Mac. */
+const mainStyle = computed(() => ({
+  "--bottom-chrome": `${bottomChromeHeight.value}px`,
+  ...(fullBleed.value && titlebar.value?.top ? { height: `calc(100dvh - 4rem - ${titlebar.value.top}px)` } : {}),
+}));
+
 async function signOut() {
   await session.signOut();
   queryClient.clear(); // drop cached data so nothing leaks to the next session
@@ -213,7 +238,7 @@ async function signOut() {
           leave-from="opacity-100"
           leave-to="opacity-0"
         >
-          <div class="fixed inset-0 bg-scrim/80 backdrop-blur-sm" />
+          <div class="scrim-blur fixed inset-0 bg-scrim/80 backdrop-blur-sm" />
         </TransitionChild>
         <div class="fixed inset-0 flex">
           <TransitionChild
@@ -279,16 +304,20 @@ async function signOut() {
       class="transition-[padding] duration-300 ease-out motion-reduce:transition-none"
       :class="sidebarCollapsed ? 'lg:pl-[3.75rem]' : 'lg:pl-[17rem]'"
     >
-      <!-- Sticky header ensures the hamburger toggle is always reachable on mobile. -->
+      <!-- Sticky header ensures the hamburger toggle is always reachable on mobile. In an installed
+           window that draws its own title bar it IS the title bar (D-WD35): `shell-titlebar` makes its
+           empty part drag the window and its controls clickable (style.css), `headerStyle` clears
+           the window's buttons. -->
       <header
-        class="sticky top-0 z-chrome flex h-16 shrink-0 items-center px-4 transition-colors duration-200 ease-out sm:px-6 lg:px-8"
+        class="shell-titlebar sticky top-0 z-chrome flex h-16 shrink-0 items-center px-4 transition-colors duration-200 ease-out sm:px-6 lg:px-8"
         :class="
           barAtRest
             ? 'bg-transparent'
-            : 'border-b border-edge-subtle bg-canvas/95 backdrop-blur'
+            : 'shell-bar-material border-b border-edge-subtle bg-canvas/95 backdrop-blur'
         "
+        :style="headerStyle"
       >
-        <div class="flex items-center gap-x-3">
+        <div class="shell-titlebar-control flex items-center gap-x-3">
           <button
             type="button"
             class="sidebar-shell-toggle -m-3 rounded-control p-3 text-ink-secondary lg:hidden"
@@ -317,7 +346,7 @@ async function signOut() {
         <!-- The office bell (DQF plan C6): the web reader of the same per-user inbox the driver
              app renders. -->
         <!-- `bar-float` while the bar is at rest on a plate (D-DT22): see style.css. -->
-        <div class="ml-auto flex items-center rounded-control" :class="{ 'bar-float': barAtRest }">
+        <div class="shell-titlebar-control ml-auto flex items-center rounded-control" :class="{ 'bar-float': barAtRest }">
           <NotificationBell />
         </div>
       </header>
@@ -340,7 +369,7 @@ async function signOut() {
         of every page in the product to buy 28px in the two environments a banner appears in. Named
         in DESIGN-REFRESH-2026-09.md §7 rather than traded for that.
       -->
-      <main id="main-content" tabindex="-1" class="outline-none" :class="fullBleed ? 'h-[calc(100dvh-4rem)] overflow-hidden' : 'shell-main-padding'" :style="{ '--bottom-chrome': `${bottomChromeHeight}px` }">
+      <main id="main-content" tabindex="-1" class="outline-none" :class="fullBleed ? 'h-[calc(100dvh-4rem)] overflow-hidden' : 'shell-main-padding'" :style="mainStyle">
         <!-- Full-width content: tables use the whole screen; small gutters only. -->
         <div
           class="relative"
