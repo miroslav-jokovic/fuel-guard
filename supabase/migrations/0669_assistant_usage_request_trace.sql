@@ -25,6 +25,9 @@
 -- passes `p_request_id` / `p_tool_calls` ships in the NEXT merge (lint:migration-ordering). The body is
 -- 0584's, plus the two columns.
 --
+-- cross-module-waiver: the one write outside insights is org's `org_usage_month`, the org-wide token
+-- counter, inside the re-created function exactly as 0584 wrote it (unchanged body, same counter rule).
+--
 -- ADDITIVE. Two nullable/defaulted columns; one function re-created with a superset signature; grants
 -- restated for the new signature. Rollback: re-run 0584's function and grants; drop the two columns.
 
