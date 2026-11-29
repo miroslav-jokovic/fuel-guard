@@ -90,11 +90,17 @@ dump() {
 }
 
 if [ "$MODE" = --check ]; then
-  dump | docker run --rm -i --network none --log-driver none "$PG_IMAGE" pg_restore --list > "$WORK/toc"
+  # The archive is read back WHOLE: `pg_restore --file=/dev/null` decodes every table's data, so a
+  # truncated or corrupt stream fails here, and `--verbose` names each table it read. Until 2026-11-29
+  # this was `pg_restore --list`, which on a pipe reads only the table of contents at the head of a
+  # custom-format archive and exits — pg_dump then died "write /dev/stdout: broken pipe" on its first
+  # table's data, so the check could never pass (SSM 3b158c2d, production, the first time it was run).
+  dump | docker run --rm -i --network none --log-driver none "$PG_IMAGE" \
+    pg_restore --verbose --file=/dev/null 2> "$WORK/restore.log"
   rc=("${PIPESTATUS[@]}")
   [ "${rc[0]}" -eq 0 ] || { log "pg_dump failed: $(tail -3 "$WORK/pg_dump.err" | tr '\n' ' ')"; exit 1; }
-  [ "${rc[1]}" -eq 0 ] || { log "pg_restore could not read the archive back"; exit 1; }
-  log "check ok: $(grep -c ' TABLE DATA ' "$WORK/toc") tables' data in the archive, $(( $(date +%s) - t0 )) s; nothing written"
+  [ "${rc[1]}" -eq 0 ] || { log "pg_restore could not read the archive back: $(tail -3 "$WORK/restore.log" | tr '\n' ' ')"; exit 1; }
+  log "check ok: $(grep -c 'processing data for table' "$WORK/restore.log") tables' data read back, $(( $(date +%s) - t0 )) s; nothing written"
   exit 0
 fi
 
