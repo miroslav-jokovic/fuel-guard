@@ -1,12 +1,10 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AI_MODELS, ASSISTANT_MODEL_PRICES, assistantStepLabel, type AssistantStreamEvent, type AssistantView, SURFACES, splitAssistantLink, stripNeverExposed, type AssistantAnswerLink, type AssistantHistoryTurn, type AssistantToolName, CASE_RULE_ID, computeSubjectMpg, IN_SERVICE_VEHICLE_STATUSES, odometerAccuracy, organizationTimezone, requestCostMicroUsd, todayInZone, type OdoRow, type SubjectFill } from "@silvicom/shared";
-import { FUEL_EVENT_DROP } from "../fuel/index.js";
 import type { Env } from "../../env.js";
 import { anthropicClient } from "../../lib/anthropic.js";
 import { runCapability } from "../../lib/assistantCapability.js";
 import { assistantCapabilityFor } from "./assistantCapabilities.js";
-import { getFleetMpgSeries } from "../fuel-spend/index.js";
 import { fetchAllPaged, nameMaps } from "./askReads.js";
 import { toolsFor } from "./askTools.js";
 import { openAssistantView } from "./openAssistantView.js";
@@ -41,7 +39,7 @@ interface FuelRow {
 }
 
 /**
- * The three FUEL tools, lifted out of `runTool` when it passed the 200-line function budget (M4).
+ * The FUEL tools, lifted out of `runTool` when it passed the 200-line function budget (M4).
  *
  * The seam is not arbitrary: these are the three answers that now come from the fuel-spend module's
  * one definition of MPG rather than from an aggregation over the fills this file fetched, so they
@@ -85,46 +83,6 @@ async function runFuelTool(
     return { by, metric, order, period_days: period, rows: ranked.slice(0, limit) };
   }
 
-  if (name === "spend_trend") {
-    const bucket = input.bucket === "day" ? "day" : "week";
-    const rows = await fetchAllPaged<FuelRow>((lo, hi) =>
-      admin.from("fuel_transactions").select("fueled_at, gallons, total_cost").eq("org_id", orgId).gte("fueled_at", since).order("fueled_at", { ascending: true }).range(lo, hi));
-    const agg = new Map<string, { spend: number; gallons: number }>();
-    for (const r of rows) {
-      if (!r.fueled_at) continue;
-      const d = new Date(r.fueled_at);
-      let key = d.toISOString().slice(0, 10);
-      if (bucket === "week") { const wd = new Date(d); wd.setUTCDate(wd.getUTCDate() - ((wd.getUTCDay() + 6) % 7)); key = wd.toISOString().slice(0, 10); } // ISO Monday
-      const a = agg.get(key) ?? { spend: 0, gallons: 0 };
-      a.spend += (n(r.total_cost) ?? 0); a.gallons += Number(r.gallons) || 0;
-      agg.set(key, a);
-    }
-    // MPG only at WEEK grain (D-MPG6), and from the one definition. A day's fuel purchases are not
-    // that day's consumption: 1–3 September 2026 read 7.46, 6.90 and 6.38 over almost identical
-    // distances, purely because the fleet filled more tanks on the third. The daily series this
-    // replaced hid that — its miles and its gallons had been spread across the same interval together
-    // — and a smooth line that is not measuring the day is worse than a jagged one that is.
-    const mpgByWeek = new Map<string, number | null>();
-    if (bucket === "week") {
-      const s = await getFleetMpgSeries(admin, orgId, since.slice(0, 10), new Date().toISOString().slice(0, 10), "week");
-      for (const p of s.periods) mpgByWeek.set(p.from, p.mpg);
-    }
-    const series = [...agg.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([date, a]) => ({
-      date,
-      spend: Math.round(a.spend),
-      gallons: Math.round(a.gallons),
-      ...(bucket === "week" ? { fleet_mpg: mpgByWeek.get(date) ?? null } : {}),
-    }));
-    return {
-      bucket,
-      period_days: period,
-      series,
-      ...(bucket === "day"
-        ? { fleet_mpg_note: "MPG is not reported at day grain: a day's fuel purchases are not that day's consumption. Ask with bucket=week." }
-        : {}),
-    };
-  }
-
   return null;
 }
 
@@ -136,33 +94,8 @@ async function runTool(admin: SupabaseClient, orgId: string, name: string, input
   // AIN-1: a page-backed read is its module's capability — arguments parsed with its own Zod, then run.
   const capability = assistantCapabilityFor(name);
   if (capability) return runCapability(capability, admin, orgId, input);
-  if (name === "fuel_ranking" || name === "spend_trend") {
+  if (name === "fuel_ranking") {
     return runFuelTool(admin, orgId, name, input, { period, since, limit });
-  }
-
-  if (name === "fleet_summary") {
-    const [fuel, alerts, siphons, declines] = await Promise.all([
-      fetchAllPaged<FuelRow>((lo, hi) =>
-        admin.from("fuel_transactions").select("gallons, total_cost").eq("org_id", orgId).gte("fueled_at", since).order("fueled_at", { ascending: true }).range(lo, hi)),
-      admin.from("anomalies").select("id", { count: "exact", head: true }).eq("org_id", orgId).eq("rule_id", CASE_RULE_ID).in("severity", ["high", "critical"]).in("status", ["open", "investigating"]).gte("fueled_at", since),
-      admin
-        .from("fuel_events")
-        .select("id", { count: "exact", head: true })
-        .eq("org_id", orgId)
-        // Believed drops only — see `fuel/fuelEventTypes.ts`.
-        .eq("event_type", FUEL_EVENT_DROP)
-        .gte("happened_at", since),
-      admin.from("declined_transactions").select("id", { count: "exact", head: true }).eq("org_id", orgId).eq("suspicion_level", "alert").gte("declined_at", since),
-    ]);
-    return {
-      period_days: period,
-      fills: fuel.length,
-      gallons: Math.round(fuel.reduce((s, r) => s + Number(r.gallons), 0)),
-      spend: Math.round(fuel.reduce((s, r) => s + (n(r.total_cost) ?? 0), 0)),
-      high_critical_alerts: alerts.count ?? 0,
-      siphoning_events: siphons.count ?? 0,
-      suspicious_declines: declines.count ?? 0,
-    };
   }
 
   if (name === "odometer_accuracy") {
@@ -227,14 +160,6 @@ async function runTool(admin: SupabaseClient, orgId: string, name: string, input
     const res: Record<string, unknown> = { period_days: period, events: rows.length, idle_hours: Math.round(totalSec / 3600), idle_cost: Math.round(totalCost) };
     if (by) res.worst = [...agg.entries()].map(([nm, a]) => ({ name: nm, idle_hours: Math.round(a.sec / 3600), idle_cost: Math.round(a.cost) })).sort((a, b) => b.idle_hours - a.idle_hours).slice(0, limit);
     return res;
-  }
-
-  if (name === "declined_summary") {
-    const rows = await fetchAllPaged<{ suspicion_level: string | null }>((lo, hi) =>
-      admin.from("declined_transactions").select("suspicion_level").eq("org_id", orgId).gte("declined_at", since).order("declined_at", { ascending: true }).range(lo, hi));
-    const byLevel: Record<string, number> = {};
-    for (const r of rows) { const k = r.suspicion_level ?? "unknown"; byLevel[k] = (byLevel[k] ?? 0) + 1; }
-    return { period_days: period, total: rows.length, by_level: byLevel };
   }
 
   if (name === "fleet_roster") {

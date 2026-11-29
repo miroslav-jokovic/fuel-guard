@@ -116,7 +116,7 @@ export const assistantUnitKey = (u: string): string =>
 
 /**
  * The Monday-to-Sunday weeks `[from, to]` touches, each clipped to the range (F21 R6b). Monday is
- * the week the office plans in and the one `spend_trend`'s weekly buckets start on, so "week over
+ * the week the office plans in and the one `fuel_report`'s and `idle_report`'s by=week start on, so "week over
  * week" means the same seven days in every tool.
  */
 export function assistantWeeksIn(from: string, to: string): Array<{ from: string; to: string }> {

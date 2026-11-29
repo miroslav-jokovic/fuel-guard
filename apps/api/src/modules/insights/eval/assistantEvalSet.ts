@@ -40,7 +40,7 @@ export interface AssistantEvalCase {
 
 export const ASSISTANT_EVAL_SET: AssistantEvalCase[] = [
   // ── real: production `ai.ask`, 2026-07-02 → 2026-11-10 ──
-  { id: "theft-alerts-30d", kind: "real", role: "admin", source: "2026-07-02 (×3)", question: "How many high or critical theft alerts in the last 30 days?", expectTools: ["fleet_summary", "count_signal", "fleet_overview"] },
+  { id: "theft-alerts-30d", kind: "real", role: "admin", source: "2026-07-02 (×3)", question: "How many high or critical theft alerts in the last 30 days?", expectTools: ["count_signal", "fleet_overview"] },
   { id: "flagged-fills-drivers", kind: "real", role: "admin", source: "2026-07-02", question: "Which drivers had the most flagged fills this month?", expectTools: ["fleet_overview"], mustMention: [/open|now/i] },
   { id: "idle-2-weeks-trend", kind: "real", role: "admin", source: "2026-07-29", question: "can you check based on our data is idling lower in last 2 weeks, and does it follow less idling trend", expectTools: ["idle_report"] },
   { id: "idle-3-weeks-by-week", kind: "real", role: "admin", source: "2026-08-04", question: "how much idling has lower or higher comparing last 3 weeks, week by week in percantage", expectTools: ["idle_report"], expectInput: { by: "week" } },
@@ -62,6 +62,8 @@ export const ASSISTANT_EVAL_SET: AssistantEvalCase[] = [
   { id: "show-open-fuel-problems", kind: "tool", role: "fleet_manager", source: "open_view", question: "Show me the open fuel problems for unit 718", expectTools: ["open_view"], expectInput: { view: "fuel_problems" } },
   // Step 5's acceptance question, answerable since Q-AI14 (a) gave the page a minimum amount.
   { id: "show-findings-over-200", kind: "tool", role: "fleet_manager", source: "open_view", question: "Show me open findings over $200 for unit 718", expectTools: ["open_view"], expectInput: { view: "fuel_problems" } },
+  { id: "spend-week-by-week", kind: "tool", role: "admin", source: "AIN-2 (retired spend_trend)", question: "Is fuel spend going up week by week this quarter?", expectTools: ["fuel_report"], expectInput: { by: "week" } },
+  { id: "declines-this-month", kind: "tool", role: "admin", source: "AIN-2 (retired declined_summary)", question: "How many declined card attempts this month?", expectTools: ["fleet_overview"] },
   { id: "show-declines-fuel-log", kind: "tool", role: "dispatcher", source: "open_view", question: "Show me the declined card swipes for unit 718 in the last 7 days", expectTools: ["open_view"], expectInput: { view: "fuel_log" } },
   { id: "show-critical-alerts", kind: "tool", role: "safety_manager", source: "open_view", question: "Show me the critical fuel alerts for unit 718", expectTools: ["open_view"], expectInput: { view: "fuel_alerts" } },
   { id: "show-cards-with-override", kind: "tool", role: "fleet_manager", source: "open_view", question: "Show me the fuel cards that have an active override", expectTools: ["open_view"], expectInput: { view: "fuel_cards" } },

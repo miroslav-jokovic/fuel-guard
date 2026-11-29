@@ -46,7 +46,6 @@ const bought = (module: ModuleKey): ToolRequirement => ({ module });
 /** Every assistant tool and what it needs. The API's tool definitions must match these names exactly. */
 export const ASSISTANT_TOOL_ACCESS = {
   // Fuel pages: Fuel log, Fuel costs, Findings/Alerts, Fuel cards, Odometer mismatches — all `section("fuel")`.
-  fleet_summary: [view("fuel")],
   // The Dashboard's non-money figures (AIN-2, `insights/assistantFleetOverview.ts`). The page is `gate: ALWAYS`;
   // the tool keeps the `fuel` view the two tools it replaced (top_risk, telematics_coverage) asked, so no
   // role gains a figure by the move.
@@ -55,10 +54,8 @@ export const ASSISTANT_TOOL_ACCESS = {
   count_signal: [view("fuel")],
   fuel_report: [view("fuel")],
   fuel_ranking: [view("fuel")],
-  spend_trend: [view("fuel")],
   // IFTA ledger (`fuel.ifta`; `/api/ifta/period` asks `requireSection("fuel", "view")`, no module).
   ifta_report: [view("fuel")],
-  declined_summary: [view("fuel")],
   // Fuel cards (`fuel.cards`; `GET /api/fuel-cards` asks `requireSection("fuel", "view")`, no module).
   card_holds: [view("fuel")],
   // Driver performance and Idling are safety pages (`safety.driver-performance`, `safety.idling`;
@@ -103,21 +100,18 @@ export const ASSISTANT_TOOL_NAMES = Object.keys(ASSISTANT_TOOL_ACCESS) as Assist
  * The page each tool's figure IS, by surface key (F21 R4a, D-AI3's `source.surfaceKey`), for the
  * "Open in …" link under an answer. A link says "this is that page's figure", so only the tools built
  * on a page's OWN read (R1, R6a, R6b) have one. The older tools sum raw tables themselves
- * (`fleet_summary`, `fuel_ranking`…), so their figure is not any page's, and they get
+ * (`fuel_ranking`, `odometer_accuracy`…), so their figure is not any page's, and they get
  * `null` until they are rebuilt on one. Pinned by "every page a tool names is a real surface, gated by
  * one of the tool's own sections". A link a person cannot open is never drawn (the web asks
  * `canReachSurface` first).
  */
 export const ASSISTANT_TOOL_PAGE: Record<AssistantToolName, string | null> = {
-  fleet_summary: null,
   fleet_overview: "dashboard",
   odometer_accuracy: null,
   count_signal: null,
   fuel_report: "fuel.spend",
   fuel_ranking: null,
-  spend_trend: null,
   ifta_report: "fuel.ifta",
-  declined_summary: null,
   card_holds: "fuel.cards",
   driver_performance: null,
   idling_summary: null,
