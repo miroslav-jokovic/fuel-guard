@@ -108,8 +108,9 @@ describe("askData", () => {
     expect(out.answer).toBe("Unit 748 ran 6.4 MPG in October.");
     expect(out.outcome).toBe("answered");
     expect(out.tools).toEqual([
-      { name: "fuel_report", input: { units: ["748"], period: "last_month" } },
-      { name: "fuel_report", input: { units: ["751"] }, error: "statement timeout" },
+      // AIN-0: each call carries its own run time, failed or not.
+      { name: "fuel_report", input: { units: ["748"], period: "last_month" }, ms: expect.any(Number) },
+      { name: "fuel_report", input: { units: ["751"] }, ms: expect.any(Number), error: "statement timeout" },
     ]);
     expect(out.usage).toMatchObject({ model: "claude-haiku-5-5", rounds: 3, inputTokens: 1200, cacheReadTokens: 6000, cacheWriteTokens: 3000, outputTokens: 300 });
     // 1,200 in × 0.1 + 6,000 read × 0.01 + 3,000 write × 0.125 + 300 out × 0.5 µ$
@@ -184,8 +185,8 @@ describe("askData", () => {
     const out = await askData(rec().client, env, "org-1", "q", ["fuel_report"]);
     expect(create.mock.calls[0]![0].tools.map((t: { name: string }) => t.name)).toEqual(["fuel_report"]);
     expect(out.tools).toEqual([
-      { name: "fleet_roster", input: {}, error: "That tool is not available with this person's access." },
-      { name: "fuel_report", input: {} },
+      { name: "fleet_roster", input: {}, ms: expect.any(Number), error: "That tool is not available with this person's access." },
+      { name: "fuel_report", input: {}, ms: expect.any(Number) },
     ]);
     const results = create.mock.calls[1]![0].messages.at(-1).content;
     expect(results[0]).toMatchObject({ tool_use_id: "t1", is_error: true });

@@ -101,9 +101,14 @@ describe("POST /api/ai/ask — the meter", () => {
   it("answers under the cap, records one ledger row and keeps the outcome and cost on the audit row", async () => {
     setup(1_000_000);
     const link = { surfaceKey: "fuel.spend", query: { from: "2026-10-01", to: "2026-10-31", trucks: "v748" } };
-    askData.mockResolvedValueOnce({ answer: "Unit 748 ran 6.4 MPG.", tools: [{ name: "fuel_report", input: {} }], usage: USAGE, outcome: "answered", links: [link] });
+    askData.mockResolvedValueOnce({
+      answer: "Unit 748 ran 6.4 MPG.", usage: USAGE, outcome: "answered", links: [link],
+      tools: [{ name: "fuel_report", input: {}, ms: 412.6 }, { name: "open_view", input: {}, ms: 3, error: "no such page" }],
+    });
     const res = await post("mpg on 748 last month");
     expect(res.status).toBe(200);
+    const requestId = res.headers.get("x-request-id");
+    expect(requestId).toMatch(/^[0-9a-f-]{36}$/);
     // R4a: the page behind the answer travels with it, as a surface key; R4b: with the answer's filters.
     expect(await res.json()).toEqual({ answer: "Unit 748 ran 6.4 MPG.", pages: ["fuel.spend"], links: [link] });
     // The link's vehicle ids are for the browser, not the audit record of what was asked and said.
@@ -112,9 +117,12 @@ describe("POST /api/ai/ask — the meter", () => {
     expect(records).toHaveLength(1);
     expect(records[0]!.args).toMatchObject({
       p_org: ORG, p_user: "u-admin", p_model: "claude-haiku-5-5", p_rounds: 2, p_input_tokens: 900, p_cache_read_tokens: 8000,
-      p_output_tokens: 300, p_cost_micro_usd: 320, p_tools: ["fuel_report"], p_outcome: "answered",
+      p_output_tokens: 300, p_cost_micro_usd: 320, p_tools: ["fuel_report", "open_view"], p_outcome: "answered",
+      // AIN-0 (0669): the row names its request, and each call's own time and success, in call order.
+      p_request_id: requestId,
+      p_tool_calls: [{ name: "fuel_report", ms: 413, ok: true }, { name: "open_view", ms: 3, ok: false }],
     });
-    expect(audit()?.meta).toMatchObject({ question: "mpg on 748 last month", outcome: "answered", cost_micro_usd: 320 });
+    expect(audit()?.meta).toMatchObject({ question: "mpg on 748 last month", outcome: "answered", cost_micro_usd: 320, request_id: requestId });
     expectOrgScoped(rec, ORG);
   });
 

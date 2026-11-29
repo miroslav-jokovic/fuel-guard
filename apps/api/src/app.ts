@@ -8,6 +8,7 @@ import { securityMiddleware, mountBodyParsers, mountCompression, mountGeneralRat
 import { setAppLocals } from "./lib/appLocals.js";
 import { requireAuth } from "./middleware/auth.js";
 import { requestMetrics } from "./middleware/requestMetrics.js";
+import { requestId } from "./middleware/requestId.js";
 import { applicationIntakeLimiter, isApplicationLink, packetCeremonyLimiter } from "./middleware/applicationLimits.js";
 import { errorResponder } from "./middleware/errorResponder.js";
 import { registerAllHandlers } from "./queue/handlers/index.js";
@@ -350,6 +351,7 @@ export function createApp(env: Env): Express {
    * ordering it does not separately hold, and why.
    */
   app.use(requestMetrics());
+  app.use(requestId()); // AIN-0: before every limiter too, so a refused request also carries one
   app.use(securityMiddleware(env));
   app.use(cors({ origin: env.ALLOWED_ORIGINS, credentials: true }));
   mountCompression(app);

@@ -97,14 +97,15 @@ export function aiRouter(): Router {
       const latencyMs = Date.now() - started;
       const toolNames = tools.map((t) => t.name);
       console.log(assistantLogLine(orgId, usage, latencyMs, toolNames, outcome));
-      await recordAssistantAnswer(admin, { orgId, userId, usage, latencyMs, tools: toolNames, outcome });
+      const toolCalls = tools.map((t) => ({ name: t.name, ms: t.ms, ok: !t.error }));
+      await recordAssistantAnswer(admin, { orgId, userId, usage, latencyMs, tools: toolNames, outcome, requestId: req.requestId, toolCalls });
       await alertAssistantBudget(admin, orgId, { beforeMicroUsd: budget.spentMicroUsd, costMicroUsd: usage.costMicroUsd }, now);
       // The answer and the tools behind it, not only the question (AUDIT P4): on 2026-11-09 the owner
       // asked for nine units' MPG and nobody could see what the assistant had said back, or which tool
       // it had tried. Capped so one long table cannot bloat the audit log; retention stays Q-AI4's.
       await writeAudit(admin, {
         orgId, actorId: userId, action: "ai.ask",
-        meta: { question, answer: answer.slice(0, ASSISTANT_ANSWER_MAX), tools, outcome, cost_micro_usd: Math.round(usage.costMicroUsd), history_turns: history.length },
+        meta: { question, answer: answer.slice(0, ASSISTANT_ANSWER_MAX), tools, outcome, cost_micro_usd: Math.round(usage.costMicroUsd), history_turns: history.length, request_id: req.requestId ?? null },
       });
       if (streaming) {
         send(outcome === "error" ? { type: "error", message: answer } : { type: "done", answer, pages: assistantAnswerPages(tools, links), links });
