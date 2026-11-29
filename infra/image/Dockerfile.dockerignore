@@ -9,6 +9,7 @@ docs/psp-docs/
 
 **/node_modules
 **/dist
+**/dist-server
 .git
 .github
 .claude

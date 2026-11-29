@@ -49,7 +49,8 @@ x-app: &app
   # the whole filesystem). So /tmp is a bounded tmpfs and the rest of the root is read-only. The one
   # other writer, the OCR model cache (~139 MB, ocr/ocrModels.ts), gets a disk directory below rather
   # than RAM, and anything that still asks os.tmpdir() lands here. The size is a ceiling, not a
-  # reservation — a tmpfs takes memory only for what is written.
+  # reservation — a tmpfs takes memory only for what is written. Since PH-12 (compiled build) there is
+  # no tsx cache: 5.7 MB of /tmp after start, against 36 MB under tsx (local image, 2026-11-29).
   tmpfs:
     - /tmp:size=256m,mode=1777
   logging: &logs
@@ -117,7 +118,8 @@ services:
   # `general` from Railway and call Med-Stop from an address Med-Stop has not bound the key to.
   worker:
     <<: *app
-    command: ["node", "--import", "tsx", "apps/api/src/worker.ts"]
+    # The image's CMD flags (Dockerfile, PH-12), on the compiled worker entry.
+    command: ["node", "--conditions=silvicom-server", "--enable-source-maps", "apps/api/dist-server/worker.js"]
     # No HTTP server, so no /healthz to ask: the check is that PID 1 is alive. That is the whole
     # signal — a worker that loses its lease exits (exitOnLostLease), and a crash restarts it
     # (restart: unless-stopped), as Railway's restartPolicyType ALWAYS did. It must be a real check,

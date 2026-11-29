@@ -45,6 +45,7 @@ export default tseslint.config(
       ".claude/**",
       "tools/**", // standalone on-prem agent (own Node runtime; not app-linted)
       "**/dist/**",
+      "**/dist-server/**", // scripts/build-server.mjs output (PH-12), compiled from src/ beside it
       "**/node_modules/**",
       "**/coverage/**",
       "TemplatesTailwind/**",
