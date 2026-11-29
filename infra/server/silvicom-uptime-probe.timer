@@ -1,0 +1,11 @@
+# Every minute: an alarm reads two missed minutes as an outage (infra/monitoring.sh).
+[Unit]
+Description=Silvicom 360: run the uptime probe every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

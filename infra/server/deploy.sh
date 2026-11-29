@@ -100,6 +100,17 @@ else
   systemctl daemon-reload
 fi
 
+# The uptime probe (PH-03): each server checks the OTHER environment from outside it (uptime-probe.sh).
+if grep -q '^UPTIME_TARGETS=.' "$STACK/$ENV_NAME.env"; then
+  install -m 0644 "$STACK/silvicom-uptime-probe.service" "$STACK/silvicom-uptime-probe.timer" /etc/systemd/system/
+  systemctl daemon-reload
+  systemctl enable --now silvicom-uptime-probe.timer >/dev/null 2>&1
+else
+  systemctl disable --now silvicom-uptime-probe.timer >/dev/null 2>&1 || true
+  rm -f /etc/systemd/system/silvicom-uptime-probe.service /etc/systemd/system/silvicom-uptime-probe.timer
+  systemctl daemon-reload
+fi
+
 cd "$STACK"
 # --wait returns only when every container reports healthy, so a bad commit fails this command
 # (and the CI job that ran it) instead of being discovered by a person.

@@ -34,3 +34,21 @@ Progress entry for `PLATFORM-HARDENING-PROGRAM-PLAN.md`. Owner ruling Q-PH9: Rou
 Then click "Confirm subscription" in the AWS email. Drill (PH-03 "done when"): stop the staging web container
 for 3 minutes, which needs a staging check. The script checks production only, so the first real proof is
 the status output showing every checker up and both alarms `OK`.
+
+## 2026-11-29 — Route 53 replaced by a cross-server probe
+
+The owner ran `monitoring.sh apply` and it stopped at `SNS:CreateTopic` in us-east-1: **explicit deny in the
+organisation's service control policy p-5g9gv5mm**. CloudWatch reads work in us-east-1 and SNS works in us-east-2 and
+us-west-2. Route 53 health-check metrics exist only in us-east-1, and a CloudWatch alarm can notify only an SNS topic in its
+own region, so that design cannot tell anybody. (The SCP itself cannot be read from the member account.)
+
+Replacement, all in us-west-2, no new permission:
+- `infra/server/uptime-probe.sh` + `silvicom-uptime-probe.{service,timer}`: every minute each server fetches the
+  OTHER environment over the internet (staging checks production's API and web app; production checks staging's
+  API) and writes `Silvicom/Uptime Up` = 1/0 per host. The instance roles' CloudWatchAgentServerPolicy already
+  allows `cloudwatch:PutMetricData`. Installed by `deploy.sh` where `<env>.env` sets `UPTIME_TARGETS`. Staging gets it at
+  merge, so **production is watched from the moment staging deploys**, with no release needed.
+- The API check matches `"service":"Silvicom 360 API"`, not `"status":"ok"`: production's `/healthz` answered
+  `degraded` at 05:55Z, the normal minutes of a release between its migration (0669) and its deploy.
+- `monitoring.sh apply`: alarms `silvicom-uptime-<host>` (2 min below 1, or 2 min with no data) → `silvicom-alarms`.
+- Limit: a whole-region outage takes both servers and CloudWatch down at once. Detection now ~2–3 minutes.
