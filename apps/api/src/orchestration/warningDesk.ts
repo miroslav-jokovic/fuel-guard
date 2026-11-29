@@ -16,6 +16,7 @@ import {
   type WarningsSyncResult,
 } from "../modules/samsara/index.js";
 import { evaluateFollowUps, readRuleOverrides, type EvaluateResult } from "../modules/followups/index.js";
+import { readSharedLoginSamsaraIds } from "../modules/roster/index.js";
 import { finishJob, lastDoneJob, startJob, startJobHeartbeat, JobConflictError } from "../modules/org/index.js";
 import { enqueueJob } from "../queue/enqueue.js";
 import { orgsToSync } from "../modules/samsara/lib/tierRunner.js";
@@ -64,6 +65,7 @@ export async function runWarningDesk(admin: SupabaseClient, env: Env, orgId: str
     now,
     rules,
     sinceIso: new Date(sinceMs).toISOString(),
+    sharedLogins: await readSharedLoginSamsaraIds(admin, orgId),
     readers: {
       updatedSince: (since) => listWarningsUpdatedSince(admin, orgId, since),
       active: (kinds) => listActiveWarnings(admin, orgId, kinds),
