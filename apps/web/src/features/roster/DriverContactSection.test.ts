@@ -18,6 +18,8 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 
 vi.mock("@/composables/useDrivers", () => ({ useUpdateDriverProfile: () => save }));
 vi.mock("@/stores/toast", () => ({ useToastStore: () => toast }));
+// The shared-login switch inside the card asks the session (Q-WD17); a reader who cannot manage the roster sees none.
+vi.mock("@/stores/session", () => ({ useSessionStore: () => ({ can: () => false }) }));
 
 const driver = (over: Record<string, unknown> = {}) =>
   ({

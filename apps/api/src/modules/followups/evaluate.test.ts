@@ -109,6 +109,20 @@ describe("evaluateFollowUps", () => {
     expect(rec.writtenRows("follow_ups")).toMatchObject([{ rule_key: "safety_serious", severity: "urgent", subject_name: "Dante", driver_name: "Dante" }]);
   });
 
+  it("opens nothing for a shared login the roster marks as not a person (Q-WD17), and still opens for a driver", async () => {
+    const crash = (id: string): EvaluatedWarning => ({ ...episode(1), kind: "safety_serious", subjectKind: "driver", subjectId: id, driverSamsaraId: id, driverName: id, trailerSamsaraId: null, label: "Crash", endedAt: at(1) });
+    const rec = recorder();
+    const r = await evaluateFollowUps(rec.client, ORG, { now: NOW, rules, sinceIso: at(1), readers: readers([crash("MECH"), crash("D1")]), sharedLogins: new Set(["MECH"]) });
+    expect(r).toMatchObject({ problems: 1, opened: 1 });
+    expect(rec.writtenRows("follow_ups")).toMatchObject([{ subject_samsara_id: "D1" }]);
+  });
+
+  it("does not skip a truck whose Samsara id equals a shared login's — the flag is about drivers", async () => {
+    const lamp: EvaluatedWarning = { ...episode(1), kind: "lamp_stop", subjectKind: "truck", subjectId: "MECH", vehicleSamsaraId: "MECH", trailerSamsaraId: null, stillActive: true, endedAt: null };
+    const r = await evaluateFollowUps(recorder().client, ORG, { now: NOW, rules, sinceIso: at(1), readers: readers([lamp]), sharedLogins: new Set(["MECH"]) });
+    expect(r.opened).toBe(1);
+  });
+
   it("opens a defect only after it has stayed open two days", async () => {
     const defect = (hoursAgo: number): EvaluatedWarning => ({ ...episode(hoursAgo), kind: "dvir_open", subjectKind: "truck", subjectId: "V1", vehicleSamsaraId: "V1", trailerSamsaraId: null, stillActive: true, endedAt: null });
     expect((await run(recorder(), [defect(40)])).opened).toBe(0);

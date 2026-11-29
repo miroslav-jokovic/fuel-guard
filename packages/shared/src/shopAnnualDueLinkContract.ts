@@ -3,8 +3,8 @@
  * Ask AI's `annual_inspections_due` link (F21 R4b, D-AI6). See `fuelCostsLinkContract.ts` for why a
  * query string gets a contract.
  *
- * Two facts make the link: the tab (`tab=annual`; with no tab the page opens on the first list with
- * rows, often Roadside repairs or Defects, a different list from the answer's) and the kind. The page
+ * Two facts make the link: the tab (`tab=annual`; with no tab the page opens on its Summary, since
+ * 2026-11-28 — before that on the first list with rows — either way not the answer's list) and the kind. The page
  * says `tractor` where the tool's input says `truck` — the assistant's word is the reader's, the page's
  * is the roster's `subject_type` — so a link written with the tool's word would be dropped by the
  * panel's allow-list and show trucks AND trailers beside an answer about trucks. The mapping lives

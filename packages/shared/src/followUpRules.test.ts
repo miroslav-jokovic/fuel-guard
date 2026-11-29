@@ -67,6 +67,37 @@ describe("alertRuleDefault — derived from Samsara trigger ids", () => {
   });
 });
 
+describe("call scripts (D-WD28)", () => {
+  const cfg = (triggerTypeIds: number[], name = "Battery low") => ({ id: "c1", name, isEnabled: true, triggerTypeIds });
+
+  it("gives every fixed kind a Say and an Ask, each a short sentence or two", () => {
+    for (const r of FIXED_RULES) {
+      expect(r.script.say.length, r.key).toBeGreaterThan(20);
+      expect(r.script.ask, r.key).toMatch(/\?$/);
+      expect(r.script.say.length + r.script.ask.length, r.key).toBeLessThan(260);
+    }
+  });
+
+  it("derives an alert kind's script from its triggers, the most pressing first", () => {
+    expect(alertRuleDefault(cfg([1034, 1027])).script.ask).toMatch(/Are you safe/);
+    expect(alertRuleDefault(cfg([1012])).script.say).toMatch(/dash camera/);
+    expect(alertRuleDefault(cfg([1027])).script.say).toMatch(/off the planned route/);
+    expect(alertRuleDefault(cfg([5022])).script.say).toMatch(/speed limit/);
+    expect(alertRuleDefault(cfg([1005])).script.say).toMatch(/low on fuel/);
+  });
+
+  it("reads any other alert back by its own Samsara name", () => {
+    expect(alertRuleDefault(cfg([1007, 1022], "Battery below 12 V")).script.say).toContain('"Battery below 12 V"');
+  });
+
+  it("keeps the catalogue's script under an admin's override — the override has no words to change", () => {
+    const rules = resolveFollowUpRules([], [
+      { ruleKey: "atis", enabled: true, thresholdCount: 2, windowDays: 3, minActiveHours: 0, category: "maintenance", severity: "high" },
+    ]);
+    expect(rules.find((r) => r.key === "atis")?.script).toEqual(FIXED_RULES.find((r) => r.key === "atis")?.script);
+  });
+});
+
 describe("resolveFollowUpRules", () => {
   it("applies an admin override and keeps every other default", () => {
     const rules = resolveFollowUpRules([], [

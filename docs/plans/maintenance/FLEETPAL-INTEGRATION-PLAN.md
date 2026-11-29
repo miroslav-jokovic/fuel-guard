@@ -2016,3 +2016,24 @@ out-of-order retry does not overwrite newer state — each proved by a test, and
   `fleetpalPoInvoiceSchema`, so a vendor rename of `attachments` fails `lint:fleetpal-contract`. A new test
   pins that the invoice sweep never carries a signed link into a row; mutation: mapping `attachments` into
   the staged row turned it red.
+- **2026-11-28 · Audit: "as a regular user I have no clue what is going on" → built as proposed.**
+  Measured on production: all 17 resources syncing without error, 545 units (2 unmatched), 5,979 work
+  orders. The data was there and no page said what it added up to. Four findings, two PRs:
+  - **Ghost defects (#2727).** 92 held open against FleetPal's 69. All 23 extra came back from
+    `GET /v1/defects/{id}/` as resolved (most 2026-10-24, detected as early as 2022). The two-halves
+    sweep could not see a defect found long ago and resolved later. Added a third half: re-read by id
+    every defect still held open that the open walk left out (`rereadHeldOpen`, ≤ 100 a run, a 404 left
+    as it is).
+  - **Shop Summary tab (this PR).** The Shop page opens on it: counts of every list, each opening that
+    list; the newest two SWEPT months of repair cost, each with its McLeod share (D-FP4, never
+    month-to-date) and the waiting month named; the ten costliest units with cost per mile. Cost per
+    mile is now on the roll-up's returned page only (`fillCostPerMile`), whole-month windows only,
+    labour in, the same IFTA read as `readUnitCost`.
+  - **FleetPal cleanup tab (this PR).** `GET /api/maintenance/fleetpal-cleanup`: COMPLETED orders older
+    than 7 days that were never CLOSED (90) and OPEN/COMPLETED orders with no description (31). The
+    224 repairs without an odometer looked like a third category and were all trailers, so they are not one.
+  - **Repair cost in plain words.** "Repair cost" (labour in, D-FP18's headline) leads; "Without shop
+    labour" appears under its own name behind Figures → Compare with McLeod; "Ledger seen" is now "Bills
+    found in McLeod" and stays on screen either way (D-FP4).
+  - **Not done, needs the owner:** webhooks (F15) are still off. 0 subscriptions on production.
+    Confirm `PUBLIC_API_URL`, then Settings → FleetPal → Turn instant updates on.

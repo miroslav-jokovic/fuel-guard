@@ -48,31 +48,67 @@ export interface FollowUpRule {
   minDurationMinutes: number;
   category: FollowUpCategory;
   severity: FollowUpSeverity;
+  /** What to say and ask on the call (D-WD28) — the catalogue's, never an admin's (see `CallScript`). */
+  script: CallScript;
+}
+
+/**
+ * The two lines at the top of a line's drawer (WARNING-DESK-V2-PLAN D-WD28): *Say* is what the office
+ * tells the driver the warning is, *Ask* is the question that turns the call into an answer.
+ *
+ * Why in the catalogue and not a table: the words are part of the rule, like its threshold, and one
+ * carrier uses them. Q-WD14 (owner ruling 2026-11-28): Claude drafts them from the rule and Samsara's own
+ * wording, the safety manager approves them in one review, and a correction is an edit here. Admin
+ * editing waits until a second carrier needs different words — `FollowUpRuleOverride` deliberately has
+ * no script.
+ *
+ * Register: short sentences a driver understands on a bad phone line, and that a reader whose first
+ * language is not English can say aloud. No blame in *Say*; *Ask* is open, never yes/no alone.
+ */
+export interface CallScript {
+  say: string;
+  ask: string;
 }
 
 /** The fixed kinds — the sources that are not Samsara alert configurations. */
 export const FIXED_RULES: readonly FollowUpRule[] = [
   // Trailer tire losing air: 20 follow-ups / 30 days at 3 in 7 (§1.2). Samsara: lamp on > 10 min.
   { key: "atis", label: "Trailer tire losing air (ATIS lamp)", source: "atis", subject: "trailer", enabled: true,
-    thresholdCount: 3, windowDays: 7, minActiveHours: 0, minDurationMinutes: 10, category: "maintenance", severity: "normal" },
+    thresholdCount: 3, windowDays: 7, minActiveHours: 0, minDurationMinutes: 10, category: "maintenance", severity: "normal",
+    script: { say: "Samsara shows the tire-pressure lamp on your trailer keeps coming on. A tire may be losing air.",
+      ask: "At your next stop, can you check the trailer tires and tell me which one is low? Do you need a tire shop on your route?" } },
   { key: "safety_serious", label: "Serious driving event", source: "safety", subject: "driver", enabled: true,
-    thresholdCount: 1, windowDays: 1, minActiveHours: 0, minDurationMinutes: 0, category: "safety", severity: "high" },
+    thresholdCount: 1, windowDays: 1, minActiveHours: 0, minDurationMinutes: 0, category: "safety", severity: "high",
+    script: { say: "The camera recorded a serious driving event on your truck. I am calling to hear what happened.",
+      ask: "Are you and the truck OK? What happened at that moment?" } },
   { key: "safety_other", label: "Repeated driving events", source: "safety", subject: "driver", enabled: true,
-    thresholdCount: 3, windowDays: 7, minActiveHours: 0, minDurationMinutes: 0, category: "safety", severity: "normal" },
+    thresholdCount: 3, windowDays: 7, minActiveHours: 0, minDurationMinutes: 0, category: "safety", severity: "normal",
+    script: { say: "The camera recorded several driving events for you this week, like following too close or hard braking.",
+      ask: "What is making the drive hard right now — traffic, the route, the schedule? What can you do differently on this trip?" } },
   { key: "hos_driving", label: "Hours of service — driving limit broken", source: "hos", subject: "driver", enabled: true,
-    thresholdCount: 1, windowDays: 1, minActiveHours: 0, minDurationMinutes: 0, category: "compliance", severity: "high" },
+    thresholdCount: 1, windowDays: 1, minActiveHours: 0, minDurationMinutes: 0, category: "compliance", severity: "high",
+    script: { say: "Your logs show you went over a driving-hours limit.",
+      ask: "What kept you driving past the limit? Do you need help planning your next break or your stops?" } },
   // One warning per driver-DAY (D-WD19), so 5 means "5 of the last 7 days not certified". Measured
   // 2026-11-28 once the duplicates were counted out: 3 in 7 is 83 drivers, 5 in 7 is 33 — a day's calls
   // beside every other rule (Q-WD13, owner ruling 2026-11-28: as recommended).
   { key: "hos_unsubmitted", label: "Hours of service — logs not submitted", source: "hos", subject: "driver", enabled: true,
-    thresholdCount: 5, windowDays: 7, minActiveHours: 0, minDurationMinutes: 0, category: "compliance", severity: "normal" },
+    thresholdCount: 5, windowDays: 7, minActiveHours: 0, minDurationMinutes: 0, category: "compliance", severity: "normal",
+    script: { say: "Your logs for several days this week are not certified in the ELD.",
+      ask: "Can you certify them today? Is something stopping you — the app, the tablet, or a log you think is wrong?" } },
   // 44 of 46 open defects were older than 3 days on 2026-11-26 — "reported and never fixed".
   { key: "dvir_open", label: "Defect reported and not fixed", source: "dvir", subject: "truck", enabled: true,
-    thresholdCount: 1, windowDays: 30, minActiveHours: 48, minDurationMinutes: 0, category: "maintenance", severity: "normal" },
+    thresholdCount: 1, windowDays: 30, minActiveHours: 48, minDurationMinutes: 0, category: "maintenance", severity: "normal",
+    script: { say: "An inspection report shows a defect on this unit that is still not marked fixed.",
+      ask: "Is the defect still there? If it was repaired, who repaired it and when?" } },
   { key: "lamp_stop", label: "Red STOP lamp on", source: "lamp", subject: "truck", enabled: true,
-    thresholdCount: 1, windowDays: 30, minActiveHours: 0, minDurationMinutes: 0, category: "maintenance", severity: "urgent" },
+    thresholdCount: 1, windowDays: 30, minActiveHours: 0, minDurationMinutes: 0, category: "maintenance", severity: "urgent",
+    script: { say: "Samsara shows the red STOP lamp on your truck. That lamp means a serious engine problem.",
+      ask: "Where are you now, and can you pull over safely? What does the dash show?" } },
   { key: "lamp_amber", label: "Check-engine lamp on for days", source: "lamp", subject: "truck", enabled: true,
-    thresholdCount: 1, windowDays: 30, minActiveHours: 72, minDurationMinutes: 0, category: "maintenance", severity: "normal" },
+    thresholdCount: 1, windowDays: 30, minActiveHours: 72, minDurationMinutes: 0, category: "maintenance", severity: "normal",
+    script: { say: "Samsara shows the check-engine lamp on your truck has been on for several days.",
+      ask: "Does the truck drive normally — power, temperature, no smoke or new noise? When can it come to the shop?" } },
 ];
 
 /**
@@ -121,14 +157,19 @@ export const OUT_OF_ROUTE_TRIGGER = 1027;
  * submitted (read directly as defects), 1013/1021/1022 engine on/off and movement on their own.
  */
 const OFF_BY_DEFAULT = new Set([1019, 1003, 5016, 5017, 5033, 5039, 1023, 5005, 1013, 1021, 1022]);
-/** Trigger ids that are about the driver rather than the truck: speed (1000, 5022), low fuel (1005). */
-const DRIVER_TRIGGERS = new Set([1000, 5022, 1005]);
+/** Named trigger ids: speed (1000, 5022), critically low fuel (1005), panic button (1034), dashcam disconnected (1012/1046/1045). */
+const SPEED_TRIGGERS = new Set([1000, 5022]);
+const LOW_FUEL_TRIGGERS = new Set([1005]);
+const PANIC_TRIGGERS = new Set([1034]);
+const DASHCAM_TRIGGERS = new Set([1012, 1046, 1045]);
+/** Trigger ids that are about the driver rather than the truck: speed and low fuel. */
+const DRIVER_TRIGGERS = new Set([...SPEED_TRIGGERS, ...LOW_FUEL_TRIGGERS]);
 /** Out of route (1027) is the dispatch-shared category (D-WD13). */
 const ROUTE_TRIGGERS = new Set([OUT_OF_ROUTE_TRIGGER]);
-const SAFETY_TRIGGERS = new Set([1000, 5022]);
-/** Panic button (1034) is urgent the first time; a disconnected dashcam (1012/1046/1045) once. */
-const URGENT_ONCE = new Set([1034]);
-const ONCE = new Set([1034, 1012, 1046, 1045]);
+const SAFETY_TRIGGERS = SPEED_TRIGGERS;
+/** The panic button is urgent the first time; a disconnected dashcam is followed up once. */
+const URGENT_ONCE = PANIC_TRIGGERS;
+const ONCE = new Set([...PANIC_TRIGGERS, ...DASHCAM_TRIGGERS]);
 
 export function alertRuleKey(configurationId: string): string {
   return `alert:${configurationId}`;
@@ -156,7 +197,41 @@ export function alertRuleDefault(config: AlertConfigurationSummary): FollowUpRul
     minDurationMinutes: 0,
     category: any(ROUTE_TRIGGERS) ? "route" : any(SAFETY_TRIGGERS) ? "safety" : "maintenance",
     severity: any(URGENT_ONCE) ? "urgent" : "normal",
+    script: alertScript(config.name, ids),
   };
+}
+
+/**
+ * The call script for an alert kind (D-WD28), DERIVED from its trigger type ids like every other default
+ * here, so a configuration added in Samsara tomorrow arrives with words to say. The most pressing trigger
+ * wins (a panic button before anything else); a configuration with none of the named triggers (battery,
+ * cranking, fault codes) is read back by its own Samsara name, which is the wording the driver's dash
+ * and Samsara's app already use.
+ */
+function alertScript(name: string, ids: readonly number[]): CallScript {
+  const any = (set: Set<number>) => ids.some((id) => set.has(id));
+  if (any(PANIC_TRIGGERS)) {
+    return { say: "The panic button was pressed in your truck.",
+      ask: "Are you safe right now? Do you need police, an ambulance or roadside help?" };
+  }
+  if (any(DASHCAM_TRIGGERS)) {
+    return { say: "The dash camera in your truck is disconnected.",
+      ask: "Is the camera cable plugged in and is its light on? Can you reconnect it now, or does the truck need the shop?" };
+  }
+  if (any(ROUTE_TRIGGERS)) {
+    return { say: "Samsara shows your truck off the planned route several times.",
+      ask: "Are you on a detour, at a fuel stop or at a shop? Do you need the route sent to you again?" };
+  }
+  if (any(SPEED_TRIGGERS)) {
+    return { say: "Samsara recorded your truck over our fleet's speed limit several times this week.",
+      ask: "What is pushing the speed — the appointment time, the road, the truck's governor? What do you need to keep it under the limit?" };
+  }
+  if (any(LOW_FUEL_TRIGGERS)) {
+    return { say: "Samsara shows your truck ran very low on fuel several times this week.",
+      ask: "Where will you fuel next? Do you need a fuel stop added to your route, or is the fuel card working?" };
+  }
+  return { say: `Samsara sent the alert "${name}" for your truck several times this week.`,
+    ask: "Did you see a warning on the dash? Does the truck drive normally, and when can it come to the shop?" };
 }
 
 /** An admin's stored override, as `follow_up_rules` holds it. */

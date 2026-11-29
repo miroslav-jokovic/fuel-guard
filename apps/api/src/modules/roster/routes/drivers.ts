@@ -48,7 +48,7 @@ import { createDriverRecord, DRIVER_LIST_COLS } from "../driverCreate.js";
 /** The full profile — every column 0098 added, minus the ones another surface owns (app credentials,
  *  telematics HOS snapshots, the EFS card link). Same one-literal rule as above. */
 const DRIVER_DETAIL_COLS =
-  "id, full_name, first_name, middle_name, last_name, status, driver_type, employee_id, email, phone, phone_alt, date_of_birth, hire_date, termination_date, address_line1, address_line2, city, state, postal_code, emergency_contact_name, emergency_contact_phone, emergency_contact_relation, cdl_number, cdl_state, cdl_class, cdl_issued_at, cdl_expires_at, cdl_restrictions, medical_card_expires_at, medical_examiner_name, medical_registry_number, pay_type, pay_rate, per_diem, settlement_company, eld_id, identity_source, app_access_enabled, user_id, samsara_driver_id, return_to_duty_required, created_at, updated_at";
+  "id, full_name, first_name, middle_name, last_name, status, driver_type, employee_id, email, phone, phone_alt, date_of_birth, hire_date, termination_date, address_line1, address_line2, city, state, postal_code, emergency_contact_name, emergency_contact_phone, emergency_contact_relation, cdl_number, cdl_state, cdl_class, cdl_issued_at, cdl_expires_at, cdl_restrictions, medical_card_expires_at, medical_examiner_name, medical_registry_number, pay_type, pay_rate, per_diem, settlement_company, eld_id, identity_source, app_access_enabled, user_id, samsara_driver_id, return_to_duty_required, is_shared_login, created_at, updated_at";
 
 /** The compliance-relevant fields, whose BEFORE and AFTER values go into the audit row rather than
  *  just the field name. A DOT auditor asks when a medical card expiry changed and to what; they do
@@ -56,6 +56,9 @@ const DRIVER_DETAIL_COLS =
  *  would turn the audit trail into a second, less protected copy of the driver's personal file. */
 const AUDITED_VALUE_FIELDS = [
   "status", "termination_date", "cdl_number", "cdl_expires_at", "medical_card_expires_at", "driver_type",
+  // Marking a record "not a person" stops the follow-up desk calling it (Q-WD17) — who did that, and
+  // when, is the question a missed safety call raises.
+  "is_shared_login",
 ] as const;
 
 export function rosterDriversRouter(): Router {
@@ -181,6 +184,13 @@ export function rosterDriversRouter(): Router {
         res
           .status(403)
           .json(apiError("forbidden", "Changing a driver's employment status is a fleet action."));
+        return;
+      }
+
+      // A shared login silences the follow-up desk for the record (Q-WD17), so it is the fleet's call,
+      // asked of the same roster answer as the lifecycle above — a recruiter edits applicants, not that.
+      if ("is_shared_login" in body && !callerCanManage(req.auth!.role, "roster", req.auth!.sections)) {
+        res.status(403).json(apiError("forbidden", "Marking a record as a shared login is a fleet action."));
         return;
       }
 

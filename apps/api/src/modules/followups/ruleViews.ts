@@ -88,6 +88,7 @@ export async function ruleViews(admin: SupabaseClient, env: Env, orgId: string, 
       overridden: overridden.has(r.key),
       defaults: settings(defaults.get(r.key) ?? r),
       samsara: c ? { id: c.id, name: c.name, isEnabled: c.isEnabled } : null,
+      script: r.script,
     };
   });
   return { rules, samsaraUnavailable: unavailable };

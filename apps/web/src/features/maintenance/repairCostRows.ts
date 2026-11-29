@@ -6,8 +6,11 @@ import { fmtMoney } from "@/lib/chartTheme";
  * figures honest are tested once, here, and not re-read off a rendered table.
  *
  * ── TWO FIGURES, ALWAYS NAMED (D-FP18) ────────────────────────────────────────────────────────
- * "with shop labour" is FleetPal's total; "without labour" is the one comparable to the ledger,
- * because shop labour is payroll in McLeod. Neither is ever printed bare.
+ * "Repair cost" is FleetPal's total, the shop's own labour in — D-FP18's headline on a maintenance
+ * surface, and the only figure the tab shows until the reader asks to compare. "Without shop labour"
+ * is the one comparable to McLeod, because shop labour is payroll there; it appears under its own
+ * name behind "Compare with McLeod" (audit of 2026-11-28: two side-by-side totals with "ledger" in
+ * their names told a shop manager nothing). Neither is ever printed bare or swapped for the other.
  *
  * ── "AT LEAST", PER MONTH (D-FP15, Q10 (a)) ───────────────────────────────────────────────────
  * The bound is a lower bound and monthly. A month prints its own; a week prints the month it falls
@@ -15,8 +18,10 @@ import { fmtMoney } from "@/lib/chartTheme";
  * row prints the lowest — "at least X% every month" is true of all twelve and fits a cell.
  */
 
-export const WITH_LABOUR = "With shop labour";
-export const WITHOUT_LABOUR = "Without labour (comparable to the ledger)";
+export const WITH_LABOUR = "Repair cost";
+export const WITHOUT_LABOUR = "Without shop labour";
+/** The coverage column and card: how much of FleetPal's vendor bills were found, by number, in McLeod. */
+export const FOUND_IN_MCLEOD = "Bills found in McLeod";
 
 /** A null figure is "nothing priced", never $0 — `—`, with the unpriced count saying why. */
 export function money(n: number | null): string {
@@ -65,4 +70,13 @@ export function unitPath(u: Pick<RollupUnitRow, "kind" | "vehicleId" | "trailerI
   if (u.kind === "tractor" && u.vehicleId) return `/shop/units/tractor/${u.vehicleId}`;
   if (u.kind === "trailer" && u.trailerId) return `/shop/units/trailer/${u.trailerId}`;
   return null;
+}
+
+/**
+ * A truck's cost per mile in dollars and cents, or "—". `undefined` is handled as well as `null`: an
+ * API from before cost per mile existed sends no field at all, and in the deploy window (new web, old
+ * API) that must read as "not known", never throw.
+ */
+export function perMileLabel(v: number | null | undefined): string {
+  return v == null ? "—" : `$${v.toFixed(2)}`;
 }

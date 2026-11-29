@@ -120,3 +120,20 @@ export async function readSamsaraSubjects(
   }
   return out;
 }
+
+/**
+ * The Samsara driver ids the roster marks as a shared login, not a person (0667, Q-WD17) — the follow-up
+ * desk opens no line for them. Read whole per pass: a handful of rows at most, and the desk needs the
+ * answer before it knows which drivers a pass touches.
+ */
+export async function readSharedLoginSamsaraIds(admin: SupabaseClient, orgId: string): Promise<Set<string>> {
+  const { data, error } = await admin
+    .from("drivers")
+    .select("samsara_driver_id")
+    .eq("org_id", orgId)
+    .eq("is_shared_login", true)
+    .not("samsara_driver_id", "is", null)
+    .limit(LIMIT);
+  if (error) throw new Error(`drivers (shared logins): ${error.message}`);
+  return new Set(((data ?? []) as { samsara_driver_id: string }[]).map((d) => d.samsara_driver_id));
+}

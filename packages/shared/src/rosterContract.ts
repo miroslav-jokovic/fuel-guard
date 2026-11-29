@@ -277,6 +277,11 @@ export const driverDetailSchema = driverListItemSchema.extend({
    */
   return_to_duty_required: z.boolean().nullable().default(false),
   samsara_driver_id: z.string().nullable(),
+  /**
+   * A shared login ("Mechanic On The Road"), not a person — the follow-up desk opens no line for it
+   * (0667, WARNING-DESK-V2-PLAN Q-WD17). Defaulted, so a response from before 0667 still parses.
+   */
+  is_shared_login: z.boolean().default(false),
   updated_at: z.string(),
 });
 export type DriverDetail = z.infer<typeof driverDetailSchema>;
@@ -332,6 +337,11 @@ export const driverUpdateSchema = z
     per_diem: z.boolean().nullish(),
     settlement_company: z.string().max(200).nullish(),
     eld_id: z.string().max(120).nullish(),
+    /**
+     * A shared login ("Mechanic On The Road"), not a person: the follow-up desk opens no line for it
+     * (WARNING-DESK-V2-PLAN Q-WD17, 0667). A fleet act, like the lifecycle fields: it silences the desk.
+     */
+    is_shared_login: z.boolean().optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, { message: "Send at least one field to update" });

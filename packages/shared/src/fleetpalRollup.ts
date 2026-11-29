@@ -78,6 +78,26 @@ export interface RollupUnitRow {
   trailerId: string | null;
   total: Money;
   buckets: Record<string, Money>;
+  /**
+   * The truck's IFTA miles over the window, and its repair cost (labour in) per mile — filled by the
+   * API for the page it returns, never by `rollUp`, which is pure and has no mileage. Both null for a
+   * trailer (the IFTA feed is per vehicle), for a truck with no miles recorded, and for any window
+   * that is not whole calendar months: Samsara publishes miles per month, so a mid-month window would
+   * divide a part-month's cost by a whole month's miles (`costPerMileOf`, `isWholeMonths`).
+   */
+  miles: number | null;
+  costPerMile: number | null;
+}
+
+/** Whether `[from, to)` starts and ends on the first of a month — the only windows monthly miles fit. */
+export function isWholeMonths(from: CalendarDay, to: CalendarDay): boolean {
+  return from.endsWith("-01") && to.endsWith("-01") && from < to;
+}
+
+/** Cost per mile, or null — never a zero or an infinity standing in for "no miles" or "not priced". */
+export function costPerMileOf(cost: number | null, miles: number | null): number | null {
+  if (cost === null || miles === null || miles <= 0) return null;
+  return Math.round((cost / miles) * 10_000) / 10_000;
 }
 
 const emptyMoney = (): Money => ({ operational: null, external: null, repairs: 0, unpriced: 0 });
@@ -198,6 +218,8 @@ export function rollUp(
         trailerId: kind === "trailer" ? unit!.trailerId : null,
         total: emptyMoney(),
         buckets: {},
+        miles: null,
+        costPerMile: null,
       };
       rows.set(rowKey, row);
     }

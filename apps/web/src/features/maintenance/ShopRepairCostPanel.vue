@@ -6,7 +6,7 @@ import { AppSegmentedControl, DataTable, DataWorkspace, FilterBar, QueryState, S
 import DateRangeFilter from "@/components/DateRangeFilter.vue";
 import FilterSelect from "@/components/ui/FilterSelect.vue";
 import { REPAIR_COST_PAGE_SIZE, useRepairCostDefaultWindow, useRepairCostQuery, type RepairCostFilter } from "./useRepairCost";
-import { boundLabel, KIND_WORD, money, periodLabel, repairsLabel, unitPath, WITH_LABOUR, WITHOUT_LABOUR } from "./repairCostRows";
+import { boundLabel, FOUND_IN_MCLEOD, KIND_WORD, perMileLabel, money, periodLabel, repairsLabel, unitPath, WITH_LABOUR, WITHOUT_LABOUR } from "./repairCostRows";
 
 /**
  * Repair cost — what FleetPal's repairs cost, by week, month or year, and per truck and trailer
@@ -14,8 +14,10 @@ import { boundLabel, KIND_WORD, money, periodLabel, repairsLabel, unitPath, WITH
  * Maintenance and never in Finance (D-FP3), and Repair bills is the ledger's side of the same money.
  *
  * ── WHAT EVERY FIGURE CARRIES ─────────────────────────────────────────────────────────────────
- * Both values, named (D-FP18). The ledger's "at least X%" per month, beside the money and never behind
- * a tooltip (D-FP15, F10's wording). The truck / trailer / not-matched split and how many FleetPal
+ * The repair cost with shop labour, named (D-FP18's headline); the figure without it, under its own
+ * name, once the reader picks "Compare with McLeod" (`?figures=compare`, in the URL like every choice
+ * here). McLeod's "at least X%" per month, beside the money and never behind a tooltip or a switch
+ * (D-FP4, D-FP15, F10's wording) — it is the bound, not the comparison, so it is always on screen. The truck / trailer / not-matched split and how many FleetPal
  * units are not matched (D-FP14) — a total whose missing equipment is invisible reads as the fleet's.
  *
  * ── THE WINDOW OPENS WHERE THE LEDGER HAS BEEN SWEPT ──────────────────────────────────────────
@@ -43,6 +45,12 @@ const VIEW_OPTIONS = [
   { value: "units", label: "By truck or trailer" },
 ];
 const viewParam = qs.param("view", VIEWS, "periods");
+const FIGURE_OPTIONS = [
+  { value: "", label: "Repair cost" },
+  { value: "compare", label: "Compare with McLeod" },
+];
+const figuresParam = qs.param("figures", FIGURE_OPTIONS.map((o) => o.value));
+const compare = computed(() => figuresParam.value === "compare");
 const view = computed(() => viewParam.value as (typeof VIEWS)[number]);
 
 const def = useRepairCostDefaultWindow();
@@ -62,9 +70,9 @@ const answer = computed(() => q.data.value?.answer ?? null);
 const unavailable = computed(() => q.data.value?.unavailable ?? null);
 
 const moved = computed(() => Boolean(fromParam.value || toParam.value) || bucket.value !== "month" || kind.value !== "all");
-const activeFilterCount = computed(() => [Boolean(fromParam.value || toParam.value), bucket.value !== "month", kind.value !== "all"].filter(Boolean).length);
+const activeFilterCount = computed(() => [Boolean(fromParam.value || toParam.value), bucket.value !== "month", kind.value !== "all", compare.value].filter(Boolean).length);
 function resetFilters() {
-  qs.set({ from: undefined, to: undefined, bucket: undefined, kind: undefined });
+  qs.set({ from: undefined, to: undefined, bucket: undefined, kind: undefined, figures: undefined });
 }
 
 const BUCKET_OPTIONS = [
@@ -98,12 +106,12 @@ const periodRows = computed(() =>
     bound: boundLabel(b.months, answer.value!.coverage),
   })),
 );
-const PERIOD_COLUMNS: DataTableColumn[] = [
+const ALL_PERIOD_COLUMNS: DataTableColumn[] = [
   { key: "period", label: "Period", card: "title", cellClass: "font-medium text-ink" },
   // `figure`, not `meta`: a card labels a figure, and both values must be named on every row (D-FP18).
   { key: "operational", label: WITH_LABOUR, card: "figure", numeric: true },
   { key: "external", label: WITHOUT_LABOUR, card: "figure", numeric: true, headerClass: "max-w-40" },
-  { key: "bound", label: "Ledger seen", card: "figure", cellClass: "text-ink-secondary" },
+  { key: "bound", label: FOUND_IN_MCLEOD, card: "figure", cellClass: "text-ink-secondary" },
   { key: "repairs", label: "Repairs", card: "sentence", cellClass: "text-ink-secondary" },
 ];
 
@@ -115,16 +123,23 @@ const unitRows = computed(() =>
     operational: u.total.operational,
     external: u.total.external,
     repairs: repairsLabel(u.total),
+    perMile: u.costPerMile,
     to: unitPath(u as RollupUnitRow),
   })),
 );
-const UNIT_COLUMNS: DataTableColumn[] = [
+const ALL_UNIT_COLUMNS: DataTableColumn[] = [
   { key: "label", label: "Unit", card: "title", cellClass: "font-medium text-ink" },
   { key: "kindWord", label: "Type", card: "meta", cellClass: "text-ink-secondary" },
   { key: "operational", label: WITH_LABOUR, card: "figure", numeric: true },
   { key: "external", label: WITHOUT_LABOUR, card: "figure", numeric: true, headerClass: "max-w-40" },
+  // The truck's repair cost over its IFTA miles — whole-month windows only, trucks only (`isWholeMonths`).
+  { key: "perMile", label: "Per mile", card: "figure", numeric: true },
   { key: "repairs", label: "Repairs", card: "sentence", cellClass: "text-ink-secondary" },
 ];
+/** "Without shop labour" is drawn only when the reader compares with McLeod; nothing else moves. */
+const shownColumns = (cols: DataTableColumn[]) => (compare.value ? cols : cols.filter((c) => c.key !== "external"));
+const PERIOD_COLUMNS = computed(() => shownColumns(ALL_PERIOD_COLUMNS));
+const UNIT_COLUMNS = computed(() => shownColumns(ALL_UNIT_COLUMNS));
 function openUnit(row: { to: string | null }) {
   if (row.to) void router.push(row.to);
 }
@@ -134,8 +149,9 @@ const unmatchedUnits = computed(() => answer.value?.unmatchedUnits ?? 0);
 <template>
   <div class="space-y-4">
     <p class="text-sm text-ink-tertiary">
-      What FleetPal's repairs cost, by period and by truck or trailer. Each figure is shown with shop labour, and without it — the
-      one to compare with the ledger, where shop labour is payroll.
+      What FleetPal's repairs cost, by month and by truck or trailer, including the shop's own labour. "Bills found in McLeod" is
+      how much of FleetPal's vendor bills we could find in McLeod's books for the same month. Pick "Compare with McLeod" to also see
+      the cost without shop labour — the part McLeod's maintenance accounts should show, because shop labour is payroll there.
     </p>
 
     <DataWorkspace>
@@ -150,6 +166,7 @@ const unmatchedUnits = computed(() => answer.value?.unmatchedUnits ?? 0);
           />
           <FilterSelect v-model="bucketParam" label="Period" :options="BUCKET_OPTIONS" />
           <FilterSelect v-model="kindParam" label="Units" :options="KIND_OPTIONS" />
+          <FilterSelect v-model="figuresParam" label="Figures" :options="FIGURE_OPTIONS" />
         </template>
       </FilterBar>
 
@@ -169,9 +186,9 @@ const unmatchedUnits = computed(() => answer.value?.unmatchedUnits ?? 0);
         <template v-else-if="answer">
           <section aria-label="Repair cost for the window" class="grid grid-cols-1 divide-y divide-edge-subtle sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
             <StatCard embedded class="px-5 py-4" :label="WITH_LABOUR" :value="money(totals.fleet.operational)" :sub="repairsLabel(totals.fleet)" />
-            <StatCard embedded class="px-5 py-4" :label="WITHOUT_LABOUR" :value="money(totals.fleet.external)" sub="what the ledger's maintenance should show" />
+            <StatCard v-if="compare" embedded class="px-5 py-4" :label="WITHOUT_LABOUR" :value="money(totals.fleet.external)" sub="what McLeod's maintenance accounts should show" />
             <StatCard embedded class="px-5 py-4" label="Trucks · Trailers" :value="`${money(totals.tractor.operational)} · ${money(totals.trailer.operational)}`"
-              :sub="`without labour ${money(totals.tractor.external)} · ${money(totals.trailer.external)}`" />
+              :sub="compare ? `without shop labour ${money(totals.tractor.external)} · ${money(totals.trailer.external)}` : 'repair cost of each'" />
             <StatCard embedded class="px-5 py-4" label="Not matched to a unit" :value="money(totals.unmatched.operational)"
               :sub="`${unmatchedUnits.toLocaleString()} FleetPal unit${unmatchedUnits === 1 ? '' : 's'} not matched to a truck or trailer`" />
           </section>
@@ -204,6 +221,7 @@ const unmatchedUnits = computed(() => answer.value?.unmatchedUnits ?? 0);
             </template>
             <template #cell-operational="{ value }"><span class="font-semibold">{{ money(value) }}</span></template>
             <template #cell-external="{ value }">{{ money(value) }}</template>
+            <template #cell-perMile="{ value }">{{ perMileLabel(value) }}</template>
             <template #empty><p>No FleetPal repairs in this window.</p></template>
             <template #footer>
               <TablePagination :page="page" :page-size="REPAIR_COST_PAGE_SIZE" :total="answer.unitTotal" @update:page="page = $event" />
