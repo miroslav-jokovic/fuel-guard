@@ -40,4 +40,4 @@ export type { FleetpalPartCandidate, PartSyncOutcome } from "./inventory/partsSy
 export { getFleetpalShelf, partIdsByFleetpalId, recordFleetpalMovement } from "./inventory/fleetpalShelf.js";
 export type { FleetpalMovement, FleetpalMovementOutcome, FleetpalShelf } from "./inventory/fleetpalShelf.js";
 // Ask AI's `annual_inspections_due` (F21 R6b): the Shop worklist's annual inspection group.
-export { assistantAnnualDue, ANNUAL_DUE_KINDS } from "./assistantAnnualDue.js";
+export { annualDueCapability, assistantAnnualDue, ANNUAL_DUE_KINDS } from "./assistantAnnualDue.js";

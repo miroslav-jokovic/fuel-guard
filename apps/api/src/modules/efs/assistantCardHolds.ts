@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import { assistantCapability } from "../../lib/assistantCapability.js";
 import { ASSISTANT_TOOL_PAGE, canonicalEfsStatus, EFS_CARD_STATUS_LABELS, efsStatusEquals, fuelCardsToQuery, reachableSyncFloor, type EfsCardStatus, type EfsCardSummary } from "@silvicom/shared";
 import { listEfsCards } from "./services/efsCardList.js";
 
@@ -91,3 +93,17 @@ export async function assistantCardHolds(admin: SupabaseClient, orgId: string, i
     ...(only ? { link: { surfaceKey: ASSISTANT_TOOL_PAGE.card_holds, query: fuelCardsToQuery({ status: only as EfsCardStatus }) } } : {}),
   };
 }
+
+// ── AIN-1 (D-AIN3, F21 D-AI2): the assistant's capability for this read, declared beside it ──────────
+// The words the model is shown and the Zod its arguments are parsed with; the wire schema is derived
+// (`lib/assistantCapability.ts`). Moved verbatim from `insights/askTools.ts`, where it was hand-written.
+export const cardHoldsCapability = assistantCapability({
+  name: "card_holds",
+  description:
+    "Fuel cards on hold or on a FRAUD hold right now, from the Fuel cards page: counts by status, and each held card " +
+      "by truck, driver and last four (never a full number), fraud first. Set status to list only Hold or only Fraud. " +
+      "Say cards_checked_at (when the cards were last checked with EFS). Cards in no_longer_listed_by_efs show the last " +
+      "status EFS reported before it dropped them: never call them held now.",
+  input: z.object({ status: z.enum(CARD_HOLD_STATUSES).optional() }),
+  run: (admin, orgId, input) => assistantCardHolds(admin, orgId, input),
+});

@@ -397,3 +397,13 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   two columns on it (0669: `request_id`, `tool_calls`); the kill switch D-AIN11 asked for already exists in
   four forms (amended above). PR 1 = 0669 + matrix cases; PR 2 = request-id middleware + the writer, after
   0669 is on staging.
+- 2026-11-29 — **AIN-0 merged** (#2745 0669 applied on staging; #2749 request id + writer). **AIN-1 slice 1:**
+  the 12 page-backed tools (the plan's "11" was a miscount: 26 − 13 legacy − `open_view`) are capabilities
+  declared in their own modules (`assistantCapability()` in `lib/assistantCapability.ts`, collected by
+  `insights/assistantCapabilities.ts`); schemas derived from Zod with `io: "input"` and Zod's ±2^53 integer
+  bounds removed, so each equals the hand literal it replaced — compared tool by tool before deletion, then
+  recorded as a wire snapshot; arguments are now parsed before the read. **Strict tool use is NOT on yet**:
+  it needs `additionalProperties: false`, which changes what the model sees, so it waits for an eval run on
+  the owner's go. The "4 hand-edited pin files" in §3 G3 were measured: per-TOOL pins are only
+  `askTools.test.ts`'s name check; the rest are per-VIEW and per-role owner rulings, which stay hand-written
+  on purpose (they pin decisions, not lists). Next: AIN-2 (the 13 legacy tools).

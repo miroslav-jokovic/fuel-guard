@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import { assistantCapability } from "../../lib/assistantCapability.js";
 import {
   ASSISTANT_REPORT_PERIODS,
   ASSISTANT_TOOL_PAGE,
@@ -182,3 +184,29 @@ export async function assistantFuelReport(
   }
   return result;
 }
+
+// ── AIN-1 (D-AIN3, F21 D-AI2): the assistant's capability for this read, declared beside it ──────────
+// The words the model is shown and the Zod its arguments are parsed with; the wire schema is derived
+// (`lib/assistantCapability.ts`). Moved verbatim from `insights/askTools.ts`, where it was hand-written.
+export const fuelReportCapability = assistantCapability({
+  name: "fuel_report",
+  description:
+    "The Fuel Costs report for named trucks and/or calendar periods: fills, gallons, spend, price per gallon, " +
+      "fleet MPG measured from odometers over exactly those trucks, miles, FUEL cost per mile (fuel only, not total " +
+      "operating cost), reefer fuel, and the previous period of equal length for comparison. Use this for fuel spend, " +
+      "gallons or price per gallon (the fuel cards' own figures), and for any fuel question naming unit numbers, a " +
+      "calendar month/quarter/year or exact dates, FUEL cost per mile, or 'compared with before'. " +
+      "All-in cost per mile (every expense, not only fuel) is finance_report's, when this person has that tool. " +
+      "Figures equal the Fuel Costs page. by=truck gives one row per named unit (default when units are given); " +
+      "by=month splits the range by calendar month; by=total gives the combined figure only. If a unit is not found or " +
+      "MPG is withheld, say so with the given reason — never estimate.",
+  input: z.object({
+    units: z.array(z.string()).describe(`Truck unit numbers exactly as the user wrote them, at most ${MAX_REPORT_UNITS}. Omit for the whole fleet.`).optional(),
+    period: z.enum(REPORT_PERIODS).describe("Calendar period on the carrier's clock. Ignored when from/to are given.").optional(),
+    days: z.number().int().describe("Only for period=last_n_days (default 30).").optional(),
+    from: z.string().describe("First day, YYYY-MM-DD (with to). Use for a named month, e.g. October 2026 = 2026-10-01..2026-10-31.").optional(),
+    to: z.string().describe("Last day, YYYY-MM-DD, inclusive.").optional(),
+    by: z.enum(["total", "truck", "month"]).optional(),
+  }),
+  run: (admin, orgId, input) => assistantFuelReport(admin, orgId, input),
+});

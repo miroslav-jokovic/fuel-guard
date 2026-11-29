@@ -1,4 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import { assistantCapability } from "../../lib/assistantCapability.js";
+import { ASSISTANT_REPORT_PERIODS } from "@silvicom/shared";
 import {
   ASSISTANT_TOOL_PAGE,
   assistantUnitKey,
@@ -185,3 +188,26 @@ export async function assistantLoadsByTruck(
   result.link = link(null);
   return result;
 }
+
+// ── AIN-1 (D-AIN3, F21 D-AI2): the assistant's capability for this read, declared beside it ──────────
+// The words the model is shown and the Zod its arguments are parsed with; the wire schema is derived
+// (`lib/assistantCapability.ts`). Moved verbatim from `insights/askTools.ts`, where it was hand-written.
+export const loadsByTruckCapability = assistantCapability({
+  name: "loads_by_truck",
+  description:
+    "Delivered loads per truck for a calendar period, from the Loads page's Delivered tab (a load counts on the day " +
+      "the truck left its last delivery stop), with each truck's empty moves and McLeod's dispatched miles for those " +
+      "loads. Name units to get those trucks (0 is a real zero for a unit of this fleet); otherwise the trucks with the " +
+      "most deliveries. Miles here are McLeod's load miles, NOT measured miles (fuel_report) or billed miles " +
+      "(finance_report): say which. Say mcleod_synced_at, and give history_note when present: days before the history " +
+      "begins hold no loads, so never call them a zero.",
+  input: z.object({
+    period: z.enum(ASSISTANT_REPORT_PERIODS).describe("Calendar period on the carrier's clock. Ignored when from/to are given.").optional(),
+    days: z.number().int().describe("Only for period=last_n_days (default 30).").optional(),
+    from: z.string().describe("First day, YYYY-MM-DD (with to).").optional(),
+    to: z.string().describe("Last day, YYYY-MM-DD, inclusive.").optional(),
+    units: z.array(z.string()).describe(`Unit numbers exactly as the user wrote them (at most ${MAX_LOADS_UNITS}).`).optional(),
+    limit: z.number().int().describe(`Without units: how many trucks to list (at most ${MAX_LOADS_TRUCKS}).`).optional(),
+  }),
+  run: (admin, orgId, input) => assistantLoadsByTruck(admin, orgId, input),
+});

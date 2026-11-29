@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import { assistantCapability } from "../../lib/assistantCapability.js";
 import type { LiveMapVehicle, VehicleMapState } from "@silvicom/shared";
 import { readLiveMapBoardCached } from "./liveMapBoardCache.js";
 
@@ -76,3 +78,20 @@ export async function assistantFleetNow(admin: SupabaseClient, orgId: string, in
   }
   return result;
 }
+
+// ── AIN-1 (D-AIN3, F21 D-AI2): the assistant's capability for this read, declared beside it ──────────
+// The words the model is shown and the Zod its arguments are parsed with; the wire schema is derived
+// (`lib/assistantCapability.ts`). Moved verbatim from `insights/askTools.ts`, where it was hand-written.
+export const fleetNowCapability = assistantCapability({
+  name: "fleet_now",
+  description:
+    "Right now, from the live map: how many trucks are moving, stopped (engine on, not moving), parked or offline, " +
+      "how many of each have a driver assigned ('how many drivers are moving'), how many are in the shop, and how many " +
+      "trucks have never sent a position. Set state to list those trucks (unit, driver, speed, location, load, next " +
+      "stop, position age). Always say the as_of time. The states are the live map's own; never re-judge them from speed.",
+  input: z.object({
+    state: z.enum(FLEET_NOW_STATES).describe("List the trucks in this state.").optional(),
+    limit: z.number().int().describe(`How many trucks to list (at most ${MAX_FLEET_NOW_TRUCKS}).`).optional(),
+  }),
+  run: (admin, orgId, input) => assistantFleetNow(admin, orgId, input),
+});

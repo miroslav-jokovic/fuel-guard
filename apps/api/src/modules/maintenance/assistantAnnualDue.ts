@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import { assistantCapability } from "../../lib/assistantCapability.js";
 import { annualDuePageKind, ASSISTANT_TOOL_PAGE, INSPECTION_EXPIRY_WARNING_DAYS, shopAnnualDueToQuery } from "@silvicom/shared";
 import { readAnnualDue } from "./inspections/annualDue.js";
 
@@ -57,3 +59,16 @@ export async function assistantAnnualDue(admin: SupabaseClient, orgId: string, i
       "'Dates FleetPal disagrees on' page). 'Nothing due' does not mean every unit has been inspected.",
   };
 }
+
+// ── AIN-1 (D-AIN3, F21 D-AI2): the assistant's capability for this read, declared beside it ──────────
+// The words the model is shown and the Zod its arguments are parsed with; the wire schema is derived
+// (`lib/assistantCapability.ts`). Moved verbatim from `insights/askTools.ts`, where it was hand-written.
+export const annualDueCapability = assistantCapability({
+  name: "annual_inspections_due",
+  description:
+    "Trucks and trailers whose annual (§396.17) inspection is overdue or due within the warning window, from our own " +
+      "inspection records: each unit with its expiry date and days remaining, overdue first. kind narrows to trucks or " +
+      "trailers. ALWAYS say not_included: a unit with no recorded inspection is not on this list.",
+  input: z.object({ kind: z.enum(ANNUAL_DUE_KINDS).optional() }),
+  run: (admin, orgId, input) => assistantAnnualDue(admin, orgId, input),
+});

@@ -47,6 +47,8 @@ export { earningsByDispatcher, dispatcherNamesForEntries, type DispatcherEarning
 export {
   assistantFinanceReport,
   assistantIncomeStatement,
+  financeReportCapability,
+  incomeStatementCapability,
   FINANCE_PERIODS,
   MAX_FINANCE_TRUCKS,
 } from "./assistantFinanceReport.js";

@@ -4,17 +4,9 @@ import { AI_MODELS, ASSISTANT_MODEL_PRICES, assistantStepLabel, type AssistantSt
 import { FUEL_EVENT_DROP } from "../fuel/index.js";
 import type { Env } from "../../env.js";
 import { anthropicClient } from "../../lib/anthropic.js";
-import { assistantFinanceReport, assistantIncomeStatement } from "../financial/index.js";
-import { assistantFuelReport, getFleetMpg, getFleetMpgSeries } from "../fuel-spend/index.js";
-import { assistantIdleReport } from "../idle/index.js";
-import { assistantIftaReport } from "../ifta/index.js";
-import { assistantFleetNow } from "../livemap/index.js";
-import { assistantDriverFiles } from "../evidence/index.js";
-import { assistantAnnualDue } from "../maintenance/index.js";
-import { assistantRecruiting } from "../recruiting/index.js";
-import { assistantMaintenanceCost } from "../fleetpal/index.js";
-import { assistantCardHolds } from "../efs/index.js";
-import { assistantLoadsByTruck } from "../loads/index.js";
+import { runCapability } from "../../lib/assistantCapability.js";
+import { assistantCapabilityFor } from "./assistantCapabilities.js";
+import { getFleetMpg, getFleetMpgSeries } from "../fuel-spend/index.js";
 import { fetchAllPaged, nameMaps } from "./askReads.js";
 import { toolsFor } from "./askTools.js";
 import { openAssistantView } from "./openAssistantView.js";
@@ -168,18 +160,9 @@ async function runTool(admin: SupabaseClient, orgId: string, name: string, input
   const since = new Date(Date.now() - period * 86400_000).toISOString();
   const limit = Math.min(Math.max(Number(input.limit) || 5, 1), 25);
 
-  if (name === "fuel_report") return assistantFuelReport(admin, orgId, input);
-  if (name === "finance_report") return assistantFinanceReport(admin, orgId, input);
-  if (name === "income_statement") return assistantIncomeStatement(admin, orgId, input);
-  if (name === "idle_report") return assistantIdleReport(admin, orgId, input);
-  if (name === "fleet_now") return assistantFleetNow(admin, orgId, input);
-  if (name === "driver_file_expirations") return assistantDriverFiles(admin, orgId, input);
-  if (name === "annual_inspections_due") return assistantAnnualDue(admin, orgId, input);
-  if (name === "recruiting_counts") return assistantRecruiting(admin, orgId, input);
-  if (name === "maintenance_cost") return assistantMaintenanceCost(admin, orgId, input);
-  if (name === "card_holds") return assistantCardHolds(admin, orgId, input);
-  if (name === "loads_by_truck") return assistantLoadsByTruck(admin, orgId, input);
-  if (name === "ifta_report") return assistantIftaReport(admin, orgId, input);
+  // AIN-1: a page-backed read is its module's capability — arguments parsed with its own Zod, then run.
+  const capability = assistantCapabilityFor(name);
+  if (capability) return runCapability(capability, admin, orgId, input);
   if (name === "fuel_economics" || name === "fuel_ranking" || name === "spend_trend") {
     return runFuelTool(admin, orgId, name, input, { period, since, limit });
   }

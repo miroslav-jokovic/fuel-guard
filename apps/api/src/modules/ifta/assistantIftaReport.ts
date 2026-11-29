@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import { assistantCapability } from "../../lib/assistantCapability.js";
 import { ASSISTANT_TOOL_PAGE, iftaToQuery, ledgerPosition, milesFromMeters, organizationTimezone, tieOutMiles, todayInZone } from "@silvicom/shared";
 import { readIftaPeriod } from "./periodReads.js";
 
@@ -141,3 +143,24 @@ export async function assistantIftaReport(
   }
   return result;
 }
+
+// ── AIN-1 (D-AIN3, F21 D-AI2): the assistant's capability for this read, declared beside it ──────────
+// The words the model is shown and the Zod its arguments are parsed with; the wire schema is derived
+// (`lib/assistantCapability.ts`). Moved verbatim from `insights/askTools.ts`, where it was hand-written.
+export const iftaReportCapability = assistantCapability({
+  name: "ifta_report",
+  description:
+    "IFTA for one calendar quarter, from the IFTA ledger page: per state (jurisdiction) the taxable miles, gallons " +
+      "burned (miles ÷ the fleet MPG used), gallons bought (cards plus receipts), the rate, tax owed, tax paid at the " +
+      "pump and the net; and the quarter's totals. Use for 'IFTA by state', 'what do we owe Texas', or miles per state. " +
+      "Default is last quarter. ALWAYS state completeness: months pulled from Samsara (a quarter in progress or a month " +
+      "Samsara has not finished is incomplete: give incomplete_note and never call it the return), jurisdictions not " +
+      "priced (never tax them at zero), and the fleet MPG verdict and concern (every liability rests on it).",
+  input: z.object({
+    period: z.enum(IFTA_QUARTER_PERIODS).describe("Ignored when year and quarter are given.").optional(),
+    year: z.number().int().describe("With quarter.").optional(),
+    quarter: z.number().int().describe("1-4, with year.").optional(),
+    jurisdictions: z.array(z.string()).describe("Two-letter state or province codes, to list only those.").optional(),
+  }),
+  run: (admin, orgId, input) => assistantIftaReport(admin, orgId, input),
+});
