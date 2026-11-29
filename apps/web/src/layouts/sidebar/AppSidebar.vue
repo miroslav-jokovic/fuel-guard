@@ -70,6 +70,15 @@ const railLinkClass = (to: string) => [
   props.touch ? "min-h-12" : "min-h-9",
   "sidebar-nav-item flex items-center justify-center rounded-control p-2",
 ];
+
+/**
+ * The rail's side padding. The rail is 3.75rem (60 px, `AppShell`) less its 1 px border, so `px-2` leaves
+ * 43 px for every icon: under the 48 px touch floor in width however tall the row is, which D3's crawl
+ * measured on a touched 1024 px tablet on the full-bleed pages that open collapsed (Chat, the map —
+ * INSTALLED-APP-PLAN §3a, batch 2). `px-1` leaves 51. The rail keeps its width, because `AppShell`'s
+ * gutter and the hero plate are measured against it.
+ */
+const railPad = computed(() => (props.touch ? "px-1" : "px-2"));
 </script>
 
 <template>
@@ -84,7 +93,7 @@ const railLinkClass = (to: string) => [
       -->
       <div
         class="sidebar-divider flex h-16 shrink-0 items-center border-b"
-        :class="collapsed ? 'justify-center px-2' : 'justify-between gap-2 pl-3 pr-2'"
+        :class="collapsed ? ['justify-center', railPad] : 'justify-between gap-2 pl-3 pr-2'"
       >
         <button
           v-if="collapsed"
@@ -119,7 +128,7 @@ const railLinkClass = (to: string) => [
         </template>
       </div>
 
-      <div class="shrink-0 pt-3" :class="collapsed ? 'px-2' : 'px-3'">
+      <div class="shrink-0 pt-3" :class="collapsed ? railPad : 'px-3'">
         <button
           v-if="collapsed"
           type="button"
@@ -148,7 +157,7 @@ const railLinkClass = (to: string) => [
         :id="drawer ? undefined : 'desktop-sidebar-navigation'"
         aria-label="Primary navigation"
         class="flex min-h-0 flex-1 flex-col overflow-y-auto pb-3 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        :class="collapsed ? 'px-2' : 'px-3'"
+        :class="collapsed ? railPad : 'px-3'"
       >
         <!-- ── The rail: icons, pins first, sections as flyouts ───────────────────────── -->
         <ul v-if="collapsed" class="flex flex-col gap-y-1">
@@ -242,7 +251,7 @@ const railLinkClass = (to: string) => [
       </nav>
 
       <!-- The footer never scrolls: Settings and the account are always one click away (D-SB4). -->
-      <div class="sidebar-divider shrink-0 border-t py-2" :class="collapsed ? 'px-2' : 'px-2.5'">
+      <div class="sidebar-divider shrink-0 border-t py-2" :class="collapsed ? railPad : 'px-2.5'">
         <nav v-if="footerItems.length" aria-label="Administration" class="pb-1.5">
           <ul v-if="collapsed" class="flex flex-col gap-y-1">
             <li v-for="item in footerItems" :key="item.key">
@@ -271,7 +280,7 @@ const railLinkClass = (to: string) => [
             />
           </ul>
         </nav>
-        <SidebarProfileMenu :email="email" :name="name" :role="role" :collapsed="collapsed" @sign-out="emit('signOut')" />
+        <SidebarProfileMenu :email="email" :name="name" :role="role" :collapsed="collapsed" :touch="touch" @sign-out="emit('signOut')" />
       </div>
     </div>
   </div>

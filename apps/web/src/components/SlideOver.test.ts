@@ -89,3 +89,33 @@ describe("the drawer's footer", () => {
     expect(await footer({})).toBeNull();
   });
 });
+
+/**
+ * A drawer that is the screen is pressed like one (INSTALLED-APP-PLAN §3a, batch 2): below `sm` its
+ * Close meets the 48 px floor whatever page opened it; wider, it keeps the desk's size.
+ */
+describe("a full-screen drawer's touch floor", () => {
+  const closeAt = async (phone: boolean): Promise<string> => {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      configurable: true,
+      value: (media: string) => ({
+        matches: media.includes("max-width: 639.98px") ? phone : false,
+        media, onchange: null, addListener: () => {}, removeListener: () => {},
+        addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
+      }),
+    });
+    open = mount(SlideOver, { props: { open: true, title: "A drawer" }, attachTo: document.body });
+    await nextTick();
+    await nextTick();
+    return document.querySelector('[aria-label="Close drawer"]')?.className ?? "";
+  };
+
+  it("is 48 px below sm, where the drawer is the whole phone screen", async () => {
+    expect(await closeAt(true)).toContain("h-12");
+  });
+
+  it("keeps the desk's size on a wider window", async () => {
+    expect(await closeAt(false)).not.toContain("h-12");
+  });
+});

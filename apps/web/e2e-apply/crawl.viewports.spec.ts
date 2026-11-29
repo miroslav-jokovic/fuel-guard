@@ -97,7 +97,7 @@ for (const vp of VIEWPORTS) {
         const d = document.documentElement;
         return d.scrollWidth > d.clientWidth ? `${d.scrollWidth} wide on ${d.clientWidth}` : null;
       });
-      const shell = vp.touch ? (await measureTargets(page, 48, "header, .sidebar-glass, nav:not(main nav)")).filter((m) => !m.startsWith("the page")) : [];
+      const shell = vp.touch ? (await measureTargets(page, 48, "header.shell-titlebar, .sidebar-glass, nav:not(main nav)")).filter((m) => !m.startsWith("the page")) : [];
       const own = vp.touch ? (await measureTargets(page, 48, "main")).filter((m) => !m.startsWith("the page")) : [];
       findings.push({ path, phoneFirst: isPhoneFirst(path), overflow, shell: [...new Set(shell)], page: own });
     }

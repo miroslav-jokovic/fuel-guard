@@ -21,6 +21,8 @@ const props = defineProps<{
   name?: string | null;
   role: UserRole | null;
   collapsed?: boolean;
+  /** 48 px under the touch floor (DESIGN-SYSTEM-CONTRACT.md §9 rule 1): the rail's avatar was 36 (D3's crawl). */
+  touch?: boolean;
 }>();
 
 /**
@@ -75,7 +77,8 @@ const subline = computed(() => (props.name && props.email ? `${props.email} · $
     <template #trigger>
       <div
         v-if="collapsed"
-        class="flex size-9 items-center justify-center rounded-surface transition-colors hover:bg-surface-muted"
+        class="flex items-center justify-center rounded-surface transition-colors hover:bg-surface-muted"
+        :class="touch ? 'size-12' : 'size-9'"
         :title="headline ?? undefined"
       >
         <AppAvatar :label="headline" size="sm" />

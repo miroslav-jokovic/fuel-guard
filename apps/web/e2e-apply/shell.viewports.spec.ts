@@ -27,6 +27,8 @@ const VIEWPORTS = [
 ] as const;
 
 const PAGE = "/shop/follow-ups?view=all";
+/** An office page, outside the phone-first group: its own controls keep the desk's density (Q-IA21). */
+const OFFICE_PAGE = "/dispatch";
 
 async function open(page: Page): Promise<void> {
   const stub = await stubFollowUpsDesk(page);
@@ -58,6 +60,17 @@ for (const vp of VIEWPORTS) {
       test("on a phone-first page the shell's own targets — top bar and sidebar — are 48 px under the touch floor", async ({ page }) => {
         await open(page);
         // The sidebar is on screen from `lg`; below it the drawer is closed and the top bar is the shell.
+        expect(await measureTargets(page, 48, "header.shell-titlebar, .sidebar-glass")).toEqual([]);
+      });
+
+      // INSTALLED-APP-PLAN §3a, batch 2: the shell is the same controls on every page, so it follows the
+      // touched window on an office page too. D3's crawl measured the whole office sidebar and the bell
+      // under 48 px on a touched 1024 px tablet before this.
+      test("on an office page the shell's own targets — top bar and sidebar — are 48 px under the touch floor too", async ({ page }) => {
+        const stub = await stubFollowUpsDesk(page);
+        await page.goto(OFFICE_PAGE);
+        await expect(header(page)).toBeVisible();
+        expect(stub.unstubbed).toEqual([]);
         expect(await measureTargets(page, 48, "header.shell-titlebar, .sidebar-glass")).toEqual([]);
       });
     }

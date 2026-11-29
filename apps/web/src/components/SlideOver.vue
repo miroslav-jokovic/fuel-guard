@@ -10,7 +10,13 @@ import {
   TransitionChild,
 } from "@headlessui/vue";
 import { computed, useSlots } from "vue";
-import { AppButton as BaseButton, DIALOG_FOOTER_CLASS } from "@silvicom/ui";
+import { useMediaQuery } from "@vueuse/core";
+import {
+  AppButton as BaseButton,
+  DIALOG_FOOTER_CLASS,
+  provideTouchTargets,
+  useTouchTargets,
+} from "@silvicom/ui";
 
 const props = withDefaults(
   defineProps<{
@@ -63,6 +69,17 @@ const slots = useSlots();
  */
 const WIDTHS = { md: "sm:max-w-md", lg: "sm:max-w-lg", xl: "sm:max-w-4xl" } as const;
 const panelWidth = computed(() => WIDTHS[props.size]);
+
+/**
+ * And a drawer that is the screen is pressed like one: below `sm` its Close, its footer and its fields
+ * meet the 48 px touch floor (DESIGN-SYSTEM-CONTRACT.md §9 rule 1) whatever page opened it
+ * (INSTALLED-APP-PLAN §3a, batch 2). A window that narrow is already "touched" by §9's own definition;
+ * D3's crawl (2026-11-29) still found a 36 px Close in every phone drawer opened from an office page,
+ * because the floor followed the page. Wider, the drawer keeps the floor it was opened under.
+ */
+const inherited = useTouchTargets();
+const fullScreen = useMediaQuery("(max-width: 639.98px)");
+provideTouchTargets(() => inherited.value || fullScreen.value);
 </script>
 
 <template>
