@@ -25,6 +25,33 @@ beforeEach(() => {
 });
 
 describe("CollectionSitePicker", () => {
+  it("sorts closest first on the map listing's miles, filters by distance, and shows the phone and hours", async () => {
+    const near: MedstopSite[] = [
+      site(1, { miles: 8, phone: "+17732831881", hours: ["Mon-Fri: 09:00 - 18:00"] }),
+      site(2, { miles: 3.2 }),
+      site(3, { miles: null }),
+      site(4, { miles: 14.3 }),
+    ];
+    const w = mount(CollectionSitePicker, { props: { sites: near, modelValue: "" }, attachTo: document.body });
+    await flushPromises();
+    expect(rows()).toEqual(["LOC-2", "LOC-1", "LOC-4", "LOC-3"]);
+    expect(document.body.textContent).toContain("(773) 283-1881");
+    const within = document.body.querySelector("select") as HTMLSelectElement;
+    within.value = [...within.options].find((o) => o.textContent?.includes("Within 10"))!.value;
+    within.dispatchEvent(new Event("change"));
+    await flushPromises();
+    expect(rows()).toEqual(["LOC-2", "LOC-1"]);
+    button("Med-Stop's order")!.click();
+    await flushPromises();
+    expect(rows()).toEqual(["LOC-1", "LOC-2"]);
+    (document.body.querySelector('[data-site="LOC-1"]') as HTMLButtonElement).click();
+    await flushPromises();
+    expect(document.body.querySelector('a[href^="tel:"]')?.textContent?.trim()).toBe("(773) 283-1881");
+    expect(document.body.textContent).toContain("Mon-Fri: 09:00 - 18:00");
+    expect(document.body.textContent).toContain("not from Med-Stop");
+    w.unmount();
+  });
+
   it("shows ten sites a page, in Med-Stop's order", async () => {
     await render();
     expect(rows()).toEqual(sites.slice(0, 10).map((s) => s.id));
@@ -41,7 +68,7 @@ describe("CollectionSitePicker", () => {
     const text = document.body.textContent ?? "";
     expect(text).toContain("4 Main St, Chicago, IL 60601");
     expect(text).toContain("4 of 23");
-    expect(text).toContain("does not send the phone number or opening hours");
+    expect(text).toContain("Not listed for this address");
     button("Select this site")!.click();
     await flushPromises();
     expect(w.emitted("update:modelValue")).toEqual([["LOC-4"]]);

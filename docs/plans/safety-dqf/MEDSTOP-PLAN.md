@@ -1338,3 +1338,11 @@ The request to send: `docs/plans/safety-dqf/MEDSTOP-SITE-SEARCH-REQUEST-2026-11-
   called by our code. The dashboard reads data the API key does not reach, so Q-MSO5 stays with Med-Stop.
   **Trap:** `curl` from the workstation gets Med-Stop's Cloudflare "Access Denied" page (403) with or without a key,
   from an allowed IP; Node's `fetch` (what the api uses) gets 200. A 403 HTML page is not always the IP list.
+- 2026-11-30 (evening) — **Q-MSO5 worked around, owner-ruled: phone, hours and miles from HERE (no migration).** The owner:
+  "we just need better filtering and the phone displayed for the locations we get". `siteDetails.ts` looks each
+  site up in HERE `/discover` around the search's centre (Med-Stop echoes the ZIP's `lat`/`lng` in `data`) and
+  takes a phone and hours only from a business at the same street number and ZIP whose name carries the site's
+  brand. Measured near 60601: 15 of 30 phones, 30 of 30 distances; "MED-STOP O`HARE" (building "O'Hare Tech
+  Center") rightly gets none. The drawer sorts closest first (or Med-Stop's order), filters Within 5/10/25/50
+  miles, and the site's details show the phone (tap to call), hours, miles and a Google Maps link, labelled as
+  the map listing's, not Med-Stop's. Cached a week per site in the api process. Med-Stop sending these removes it.

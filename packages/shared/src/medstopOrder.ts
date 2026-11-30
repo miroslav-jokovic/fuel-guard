@@ -304,9 +304,15 @@ export interface MedstopSite {
   preferred: boolean;
   /** Med-Stop's `rating` (a string such as "5" on the wire); null when absent or not a number. */
   rating: number | null;
-  // No phone and no opening hours either: neither is in the row, and the spec has no read of one site
-  // (v4.9.31, 101 paths). Asked of Med-Stop 2026-11-30 (Q-MSO5) — the office sees them on Med-Stop's
-  // own dashboard, which reads more than the API gives us.
+  // Phone, hours and miles are NOT Med-Stop's: its search sends none of them (live 5.0.1, 2026-11-30). They are
+  // HERE's listing of the place at the site's address, matched strictly (`apps/api/.../medstop/siteDetails.ts`,
+  // a labelled workaround for MEDSTOP-PLAN.md Q-MSO5). Each is empty when the match is not certain.
+  /** The site's phone from its HERE listing, E.164 ("+17732831881"); null when not certainly the same place. */
+  phone?: string | null;
+  /** Opening hours as HERE writes them ("Mon-Fri: 09:00 - 18:00"); empty when unknown. */
+  hours?: string[];
+  /** Straight-line miles from the search's centre (the ZIP, or the truck); null when the address was not found. */
+  miles?: number | null;
 }
 
 /** A person the drawer may order for: on the reason's Med-Stop roster, matched by licence or name+DOB (R3). */
