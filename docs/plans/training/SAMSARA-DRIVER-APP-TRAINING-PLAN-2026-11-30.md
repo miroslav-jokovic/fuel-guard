@@ -181,3 +181,20 @@ Consequences:
 - **Q-ST10 → 649 again.** 649 was still driving at 12:53 (57 mph, engine on), so the vehicle
   steps of L1 wait until `tools/parked.mjs 649` passes. A watcher polls it. Everything in L1 that
   needs no vehicle is recorded first.
+
+**2026-11-30, L1 screens mapped without a vehicle** (screens and dumps in
+`~/Projects/Silvicom-360-Samsara-Training/scout/`, outside the repo):
+- Home → **Assets** sheet (`action-button-assets`): Vehicle · Trailers / the trailer · Shipping IDs.
+  With nothing attached, Home reads "Add vehicles, trailers, shipping IDs".
+- **Trailer:** the × asks "Remove 530109? It's OK to remove a trailer if you are dropping it off."
+  Select Trailer has Bobtail / no trailer · Deselect all trailers · Suggested · Other · Search →
+  Continue. 530109 was removed and put back; the account is as it was.
+- **Shipping ID:** a free-text page with suggestions ("12345") and Save. Not saved.
+- **Pin vehicle to device:** Settings (gear) → "Pin vehicle to device", which reads "You don't
+  have a vehicle selected" until a vehicle is on, so it waits for 649.
+- **Vehicle:** list → Confirm Vehicle Selection (unit, make/model, "Incorrect vehicle selection will
+  cause inaccurate driver logs") → Confirm; coming off is the vehicle row → **Leave**.
+- **Samsara updates over the air:** the Play package is 2643.100.533255, but Settings shows
+  2643.101.566665 a few minutes after an update. Freezing Play updates does not freeze the
+  screens, so each take records the version Settings shows, and the quiz screens are re-checked
+  against it before a lesson ships.
