@@ -209,3 +209,7 @@ AS-1 merges alone; AS-2 waits for it to be on staging AND in a release before an
   orientation videos drawer — an attestation row signed by the office user (`recorded_by`, `signer_name` = their name),
   so the checklist reads it as it reads the applicant's tick. The optional medical card (D-AS5) needed nothing: the
   applicant's Documents section already lets the recruitment section upload "Medical examiner's certificate".
+- 2026-11-30 — AS-5b merged (#2821). AS-5c: the paper handbook — a `handbook` record citing the scan,
+  `detail.source = 'paper'`, uploaded from the Handbook step while the driver has signed nothing on the link; refused
+  once a handbook is signed on the link. The application and handbook uploads share `SignedPaperUpload.vue`. Left in AS-5:
+  Part 1 at the desk (Q-AS3) and D-AS11 (a filed MVR stores no structured "medically certified" yet — see §6a).

@@ -1,12 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { acceptFor, DOCUMENT_CONTENT_TYPES } from "@silvicom/shared";
-import { AppButton as BaseButton, AppDateField, AppFormField as FormField } from "@silvicom/ui";
-import FileDropzone from "@/components/ui/FileDropzone.vue";
+import { AppButton as BaseButton } from "@silvicom/ui";
 import { formatDate } from "@/lib/format";
-import { useToastStore } from "@/stores/toast";
 import type { ApplicationInvitation } from "@/features/recruitment/useApplicationInvites";
-import { useRecordPaperApplication } from "@/features/recruitment/usePaperApplication";
+import SignedPaperUpload from "@/features/recruitment/SignedPaperUpload.vue";
 
 /**
  * "Signed on paper" — the office uploads the applicant's application signed in ink (ADD-AND-SEND-PLAN.md
@@ -17,28 +14,8 @@ import { useRecordPaperApplication } from "@/features/recruitment/usePaperApplic
  * checklist points at; the earlier one stays in the driver's file.
  */
 const props = defineProps<{ invitation: ApplicationInvitation }>();
-const toast = useToastStore();
-const record = useRecordPaperApplication();
-
-const signedOn = ref("");
-const scan = ref<File | null>(null);
 const replacing = ref(false);
 const onFile = computed(() => props.invitation.paper_application_recorded_at ?? null);
-const ready = computed(() => signedOn.value !== "" && scan.value !== null);
-const uploadAccept = acceptFor(DOCUMENT_CONTENT_TYPES);
-
-async function save(): Promise<void> {
-  if (!scan.value) return;
-  try {
-    await record.mutateAsync({ driverId: props.invitation.driver_id, signedOn: signedOn.value, file: scan.value });
-    toast.success("Paper application recorded");
-    signedOn.value = "";
-    scan.value = null;
-    replacing.value = false;
-  } catch (e) {
-    toast.error("Could not record the paper application", e instanceof Error ? e.message : undefined);
-  }
-}
 </script>
 
 <template>
@@ -55,21 +32,14 @@ async function save(): Promise<void> {
       </p>
     </div>
     <BaseButton v-if="onFile && !replacing" size="sm" @click="replacing = true">Upload a better copy</BaseButton>
-    <template v-else>
-      <FormField v-slot="{ id }" label="Date they signed">
-        <AppDateField :id="id" v-model="signedOn" />
-      </FormField>
-      <FileDropzone
-        :accept="uploadAccept"
-        :busy="record.isPending.value"
-        busy-label="Uploading…"
-        :label="scan ? scan.name : 'Drag & drop the signed application'"
-        hint="PDF or photos of every page in one file. Stored privately in the driver's file."
-        @files="scan = $event[0] ?? null"
-      />
-      <BaseButton variant="primary" size="sm" :disabled="!ready || record.isPending.value" data-paper-application-save @click="save">
-        Upload paper application
-      </BaseButton>
-    </template>
+    <SignedPaperUpload
+      v-else
+      paper="application"
+      :driver-id="invitation.driver_id"
+      drop-label="Drag & drop the signed application"
+      button-label="Upload paper application"
+      done-toast="Paper application recorded"
+      @saved="replacing = false"
+    />
   </div>
 </template>

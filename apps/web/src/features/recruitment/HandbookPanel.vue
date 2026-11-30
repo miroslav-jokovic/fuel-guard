@@ -9,6 +9,7 @@ import {
 } from "@silvicom/ui";
 import { useToastStore } from "@/stores/toast";
 import SignatoryRegister from "@/features/recruitment/SignatoryRegister.vue";
+import SignedPaperUpload from "@/features/recruitment/SignedPaperUpload.vue";
 import {
   useCountersignHandbook,
   useExtendHandbookLink,
@@ -36,6 +37,11 @@ import {
  * a handbook cannot be removed — the server says so, and that sentence is what the toast shows. The
  * list and its form are `SignatoryRegister`, the same one Settings → Recruiting shows (Q-AW42), so a
  * Representative can be added before any driver reaches this step and still be added here.
+ *
+ * ── ON PAPER INSTEAD (ADD-AND-SEND-PLAN.md AS-5, D-AS3) ───────────────────────────────────────
+ * An applicant who did the application on paper never reaches the link's handbook (it opens after an
+ * application filed there), so the office uploads the handbook they signed in ink. `done` without `filedAt`
+ * is that paper — the step's own fold says done, and the link's filing stamp says nothing was signed there.
  */
 const props = defineProps<{ driverId: string; done: boolean }>();
 
@@ -97,7 +103,11 @@ async function countersignAndFile(): Promise<void> {
       @retry="statusQ.refetch()"
     >
       <template v-if="status">
-        <p v-if="status.filedAt" class="text-sm text-ink">
+        <p v-if="!status.filedAt && done" class="text-sm text-ink" data-testid="handbook-on-paper">
+          A handbook signed on paper is in the driver's file.
+        </p>
+
+        <p v-else-if="status.filedAt" class="text-sm text-ink">
           Signed and filed on {{ formatDisplayDate(status.filedAt, "") }}. The signed handbook and the countersigned
           application are in the driver's file.
         </p>
@@ -147,6 +157,23 @@ async function countersignAndFile(): Promise<void> {
       >
         {{ countersign.isPending.value ? "Filing…" : "Countersign and file" }}
       </BaseButton>
+    </div>
+
+    <!-- AS-5 (D-AS3): or they signed the handbook on paper — while the step is open and they have signed nothing on the link. -->
+    <div v-if="!done && !status?.filedAt && signedCount === 0" class="space-y-3 border-t border-edge pt-4" data-testid="handbook-paper">
+      <div>
+        <h3 class="text-sm font-semibold text-ink">Signed on paper</h3>
+        <p class="mt-1 text-xs text-ink-secondary">
+          Did they sign a printed handbook? Upload the scan. It marks this step done and goes in the driver's file.
+        </p>
+      </div>
+      <SignedPaperUpload
+        paper="handbook"
+        :driver-id="driverId"
+        drop-label="Drag & drop the signed handbook"
+        button-label="Upload paper handbook"
+        done-toast="Paper handbook recorded"
+      />
     </div>
 
     <!-- The Representatives, managed here like the maintenance inspectors (D-HB3). -->
