@@ -1,6 +1,6 @@
 import { computed, type Ref } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
-import { applicationProgress, type ApplicationInviteTextOutcome } from "@silvicom/shared";
+import { applicationProgress, type ApplicationInviteTextOutcome, type FirstSendPart } from "@silvicom/shared";
 import { apiFetch } from "@/lib/api";
 
 /** `/api/recruitment/application-invites` — the link that carries an applicant to the form (H5). */
@@ -44,6 +44,8 @@ export interface ApplicationInvitation {
   handbook_filed_at?: string | null;
   revoked_at: string | null;
   created_at: string;
+  /** AS-4 (0671): what the link was sent for. NULL/absent = the full application; `[]` = added, nothing sent. */
+  requested_parts?: string[] | null;
   /**
    * Has the applicant typed anything (F5)?
    *
@@ -119,9 +121,12 @@ export interface ApplicationInviteDelivery {
 
 /** What the api answers a new invitation with. `text` is absent from an api older than Q-AW55. */
 export interface ApplicationInviteCreated {
-  link: string;
+  /** Null only when the applicant was ADDED and nothing was sent (AS-2, `parts: []`). */
+  link: string | null;
   delivery: ApplicationInviteDelivery;
   text?: ApplicationInviteTextOutcome | null;
+  /** `added` (nothing sent) | `created` (sent). Absent from an API older than AS-2. */
+  mode?: "added" | "created";
 }
 
 export function useCreateApplicationInvite() {
@@ -138,6 +143,8 @@ export function useCreateApplicationInvite() {
        * `applicant_asked: true`, so this hook never carries a number the recruiter did not vouch for.
        */
       textPhone?: string;
+      /** AS-4 (D-AS1): absent = the full application; `[]` = add only, send nothing; else these first parts. */
+      parts?: readonly FirstSendPart[];
     }): Promise<ApplicationInviteCreated> => {
       const res = await apiFetch<ApplicationInviteCreated>("/api/recruitment/application-invites", {
         method: "POST",
@@ -146,6 +153,7 @@ export function useCreateApplicationInvite() {
           email: input.email,
           ...(input.expiresInDays === undefined ? {} : { expires_in_days: input.expiresInDays }),
           ...(input.textPhone === undefined ? {} : { text_invite: { phone: input.textPhone, applicant_asked: true } }),
+          ...(input.parts === undefined ? {} : { parts: [...input.parts] }),
         },
       });
       if (!res.ok || !res.data) throw new Error(res.error?.message ?? "Could not create the invitation.");

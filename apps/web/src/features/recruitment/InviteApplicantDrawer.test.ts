@@ -62,6 +62,10 @@ vi.mock("@/lib/api", () => ({
       if (fail.invite) return { ok: false, error: { message: "Invitation service is down" } };
       // Q-AW55: the text's outcome, when a number travelled — scripted per test.
       const body = init?.body as { text_invite?: unknown } | undefined;
+      // AS-4: "Add" sends `parts: []` and the api answers no link, nothing sent.
+      if (Array.isArray((body as { parts?: unknown[] } | undefined)?.parts) && (body as { parts: unknown[] }).parts.length === 0) {
+        return { ok: true, data: { link: null, delivery: { sent: false, email: null, reason: "not_sent" }, mode: "added" } };
+      }
       return { ok: true, data: { link: "https://fuelguard.test/apply/tok-123", ...(body?.text_invite ? { text: textAnswer.value } : {}) } };
     }
     return { ok: true, data: {} };
@@ -96,7 +100,7 @@ const fillAndSubmit = async (w: ReturnType<typeof mountWith>) => {
   const inputs = w.findAll("input");
   await inputs[0]!.setValue("Dana");
   await inputs[1]!.setValue("Reyes");
-  await w.findAll("button").find((b) => b.text() === "Add and create the link")!.trigger("click");
+  await w.findAll("button").find((b) => b.text() === "Add and send now")!.trigger("click");
   await settle(w);
 };
 
@@ -220,7 +224,7 @@ describe("inviting an applicant from the board", () => {
     };
     const mobile = (w: ReturnType<typeof mountWith>) => w.findAll("input")[3]!;
     const box = (w: ReturnType<typeof mountWith>) => w.find("input[type='checkbox']");
-    const submit = (w: ReturnType<typeof mountWith>) => w.findAll("button").find((b) => b.text() === "Add and create the link")!;
+    const submit = (w: ReturnType<typeof mountWith>) => w.findAll("button").find((b) => b.text() === "Add and send now")!;
     const inviteBody = () =>
       calls.find((c) => c.path === "/api/recruitment/application-invites")!.init!.body as Record<string, unknown>;
     const driverBody = () => calls.find((c) => c.path === "/api/roster/drivers")!.init!.body as Record<string, unknown>;
@@ -314,7 +318,7 @@ describe("inviting an applicant from the board", () => {
       const w = mountWith("recruiter");
       await settle(w);
       await fill(w, "30");
-      await w.findAll("button").find((b) => b.text() === "Add and create the link")!.trigger("click");
+      await w.findAll("button").find((b) => b.text() === "Add and send now")!.trigger("click");
       await settle(w);
       expect(inviteBody()).toEqual({ driver_id: "d-new", email: null, expires_in_days: 30 });
     });
@@ -325,7 +329,7 @@ describe("inviting an applicant from the board", () => {
         const w = mountWith("recruiter");
         await settle(w);
         await fill(w, bad);
-        const submit = w.findAll("button").find((b) => b.text() === "Add and create the link")!;
+        const submit = w.findAll("button").find((b) => b.text() === "Add and send now")!;
         expect(submit.attributes("disabled"), bad).toBeDefined();
         expect(w.text()).toContain("Between 1 and 60 days.");
         w.unmount();
@@ -338,7 +342,7 @@ describe("inviting an applicant from the board", () => {
       await settle(w);
       calls.length = 0;
       await fill(w, "2");
-      const submit = w.findAll("button").find((b) => b.text() === "Add and create the link")!;
+      const submit = w.findAll("button").find((b) => b.text() === "Add and send now")!;
       expect(submit.attributes("disabled")).toBeDefined();
       expect(w.text()).toContain("At least 3 days: a driver counts as stopped after 48 hours");
       await submit.trigger("click");
@@ -347,14 +351,14 @@ describe("inviting an applicant from the board", () => {
       expect(calls.filter((c) => c.init?.method === "POST")).toHaveLength(0);
       await fill(w, "3");
       await settle(w);
-      expect(w.findAll("button").find((b) => b.text() === "Add and create the link")!.attributes("disabled")).toBeUndefined();
+      expect(w.findAll("button").find((b) => b.text() === "Add and send now")!.attributes("disabled")).toBeUndefined();
     });
   });
 
   it("refuses to submit without both names", async () => {
     const w = mountWith("recruiter");
     await w.findAll("input")[0]!.setValue("Dana");
-    const submit = w.findAll("button").find((b) => b.text() === "Add and create the link")!;
+    const submit = w.findAll("button").find((b) => b.text() === "Add and send now")!;
     expect(submit.attributes("disabled")).toBeDefined();
     expect(calls).toHaveLength(0);
   });
@@ -363,7 +367,71 @@ describe("inviting an applicant from the board", () => {
     const w = mountWith("dispatcher");
     await settle(w);
     expect(w.text()).toContain("Your role can read the applicant board but not add to it");
-    const submit = w.findAll("button").find((b) => b.text() === "Add and create the link");
+    const submit = w.findAll("button").find((b) => b.text() === "Add and send now");
     expect(submit?.attributes("disabled")).toBeDefined();
+  });
+});
+
+/** AS-4 (D-AS1, D-AS8): "Add" sends nothing; "Add and send now" sends the full application or chosen parts. */
+describe("Add, or Add and send now", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    calls.length = 0;
+    fail.invite = false;
+    board.matches = [];
+    role.value = "recruiter";
+  });
+
+  const fillNames = async (w: ReturnType<typeof mountWith>) => {
+    const inputs = w.findAll("input");
+    await inputs[0]!.setValue("Dana");
+    await inputs[1]!.setValue("Reyes");
+  };
+  const inviteBody = () => calls.find((c) => c.path === "/api/recruitment/application-invites")?.init?.body as Record<string, unknown>;
+
+  it("Add puts them on the board with nothing sent, shows no link, and points to their page", async () => {
+    const w = mountWith("recruiter");
+    await fillNames(w);
+    await w.find("[data-add-only]").trigger("click");
+    await settle(w);
+    expect(inviteBody()).toMatchObject({ driver_id: "d-new", parts: [] });
+    expect(w.find("[data-added]").text()).toContain("nothing was sent");
+    expect(w.text()).not.toContain("tok-");
+    expect(w.find("[data-added] a").attributes("href")).toBe("/recruitment/d-new");
+  });
+
+  it("Add never texts, even with a number and the box ticked — there is no link to text", async () => {
+    const w = mountWith("recruiter");
+    await fillNames(w);
+    await w.findAll("input").find((i) => i.attributes("type") === "tel")!.setValue("312 555 0100");
+    await w.findAll("input[type='checkbox']")[0]!.setValue(true);
+    await w.find("[data-add-only]").trigger("click");
+    await settle(w);
+    expect(inviteBody()).toMatchObject({ parts: [] });
+    expect(inviteBody()).not.toHaveProperty("text_invite");
+  });
+
+  it("Add and send now sends the full application by default — no parts, exactly as before", async () => {
+    const w = mountWith("recruiter");
+    await fillNames(w);
+    await w.find("[data-add-and-send]").trigger("click");
+    await settle(w);
+    expect(inviteBody()).toBeDefined();
+    expect(inviteBody()).not.toHaveProperty("parts");
+  });
+
+  it("Only some parts sends the ticked ones, and holds the permissions without Part 1", async () => {
+    const w = mountWith("recruiter");
+    await fillNames(w);
+    await w.find("input[type='radio'][value='parts']").setValue(true);
+    const box = (part: string) => w.find(`[data-part="${part}"] input[type='checkbox']`);
+    await box("permissions").setValue(true);
+    expect(w.find("[data-add-and-send]").attributes("disabled")).toBeDefined();
+    expect(w.text()).toContain("signed after Part 1");
+    await box("part1").setValue(true);
+    expect(w.find("[data-add-and-send]").attributes("disabled")).toBeUndefined();
+    await w.find("[data-add-and-send]").trigger("click");
+    await settle(w);
+    expect(inviteBody()).toMatchObject({ parts: ["permissions", "part1"] });
   });
 });
