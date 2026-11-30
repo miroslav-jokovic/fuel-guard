@@ -62,6 +62,15 @@ test("at a desk the list is a table until a line opens in a column docked at the
   const closed = await layout(page);
   expect(closed.column.width, "closed, the column takes no room").toBe(0);
   expect(closed.list.width).toBe(before);
+
+  // ✕ does the same: the column goes, the table takes the full width back, and no "choose a line" pane is left.
+  await page.getByText("MIKE JOHNSON 0").first().click();
+  await expect(page.locator("[data-side-column='follow-up'] [data-decision-submit]")).toBeVisible();
+  await page.getByRole("button", { name: "Close follow-up" }).click();
+  await expect(page).not.toHaveURL(/open=/);
+  await settled(page);
+  expect((await layout(page)).list.width, "✕ gives the table its full width back").toBe(before);
+  await expect(page.getByText("Choose a follow-up")).toHaveCount(0);
   expect(stub.unstubbed).toEqual([]);
 });
 
