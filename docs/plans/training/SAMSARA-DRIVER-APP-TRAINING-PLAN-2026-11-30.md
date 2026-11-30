@@ -1,0 +1,118 @@
+# Samsara Driver app training — screen-recorded lessons with tap-the-screen quizzes
+
+Status: PROPOSED 2026-11-30 — waits on the owner's answers in §7 before the pilot lesson is recorded.
+Builds on: `SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS-2026-11-24.md` (portal, texted link, D-TR1..19) and
+`SEGMENT-QUIZ-2026-11-25.md` (segment stops, D-TR13..17). Nothing here replaces either; it adds one
+lesson source (screen recordings) and one question kind (a tap on a screen).
+
+## 1. The ask
+
+The owner (2026-11-30): a set of training videos for the Samsara Driver app, where the quiz is not
+only multiple choice — the driver taps on a simulated screen, so we test whether they can actually
+do what they watched. Enterprise grade. The task list is the owner's document "Samsara Tasks"
+(16 items, §3), and it includes vehicle selection.
+
+## 2. What was measured on the tablet (2026-11-30)
+
+Device: Galaxy Tab A9 (SM-X115, Android 16), USB, adb authorised. Samsara Driver app
+`com.samsara.driver` **2643.100.533255**, signed in as the Orientation/Safety account
+("Safety T.", trailer 530109 assigned, no vehicle, Off Duty).
+
+| Question | Answer |
+|---|---|
+| Can the screen be recorded? | Yes — `adb screenrecord`, H.264, native resolution. Samsara sets no secure-window flag on the screens tried (Assignments, Home, Inbox, Routes, You, Duty status). |
+| Can a tap target be read instead of drawn? | Yes — `uiautomator dump` gives every element's bounds, and Samsara ships **stable test ids** on them (`action-button-hos`, `action-button-assets`, `driver-assignments-page-select-shipping-id-row`, `global-floating-bottom-nav-tab-Inbox` …). A quiz target is the element's id + bounds at capture time. |
+| Can the app be driven from the Mac? | Yes — `input tap` on an element's centre, found by its id (`tapid.sh`). A take is a script, so it can be re-shot identically when Samsara changes. |
+| Orientation | The tablet rotates (Android 16 ignores app locks on ≥600 dp). The same session produced landscape and portrait screens. Every take must pin rotation (§7 Q-ST3). |
+| Traps found | BACK on Samsara's Home leaves the app. Tapping **Status** opens the duty-status picker with a live **Save** — a stray tap there writes a legal ELD record (§4). |
+
+## 3. The 16 tasks, as lessons
+
+Grouped into six lessons so each film stays short (target 3–5 min, one stop per task, D-TR13 rules):
+
+| Lesson | Tasks from the document | Recorded live, or simulated? |
+|---|---|---|
+| L1 Start of shift | Checking their name is on Samsara · Entering truck · Entering trailer · Entering BOL (Shipping ID) · Pin vehicle to the device | Live on a parked yard truck (Q-ST2) |
+| L2 Duty statuses | Statuses · Logging out | Off/On/SB live on the training account; **Driving and auto-driving simulated** (needs a moving truck) |
+| L3 Hours | Hours (clocks: drive, shift, cycle, break) | Live (read-only) |
+| L4 Logs | Checking trailer and BOL on logs · Changing logs (edit) · Certifying logs | Live on the training account (Q-ST1) |
+| L5 Roadside inspection | Sending logs to police — with and without the PIN | Inspection-mode screens live; **the final "send to FMCSA" step simulated, never sent** |
+| L6 Trip | DVIR (truck and trailer) · Documents · Accepting the load · Navigation | DVIR up to the signature live, submit only as "no defects" on a test unit (Q-ST4); load needs a test route (Q-ST5) |
+
+## 4. What a real tap does — the safety line for recording
+
+Samsara on this account is production Samsara. Some taps are records, not demonstrations:
+
+- **Duty status, log edits, certification** create or change ELD records for "Safety T." in the
+  org's Samsara. Acceptable only if that account is a non-driving training account (Q-ST1); they
+  will also appear in anything that reads Samsara HOS for every driver.
+- **Vehicle selection** makes Safety T. the driver of that truck in Samsara. If the truck moves
+  while assigned, its drive time is attributed to Safety T. Use a parked yard truck and unassign at
+  the end of each take (Q-ST2).
+- **DVIR with a defect** opens a real maintenance item. Takes submit "no defects" only, on a unit
+  the shop agrees to (Q-ST4); the defect path is shown up to Submit and then simulated.
+- **Send logs to FMCSA (eRODS)** is an outbound transfer to the government. Never performed; the
+  last screen is a simulation built from the real confirm screen.
+
+Rule for every take script: it may not tap an element whose id is on a deny-list (Save on duty
+status, Submit on DVIR, Send on transfer) unless the take is explicitly marked as a live write.
+
+## 5. Production method
+
+1. **Capture** — a take script per lesson drives the app by element id, records with
+   `screenrecord`, and at each step saves a clean screenshot + the UI dump (ids and bounds) + the
+   tapped point. Rotation pinned, notifications silenced, the tablet's own status bar cropped.
+2. **Edit** — `ffmpeg`: crop to the app, zoom toward the tapped element, a tap ring where the finger
+   lands, burned-in step captions; English voice-over (Q-ST6) and Spanish captions/voice. Chapters
+   come from the take script's step times, so they are derived, not typed.
+3. **Quiz screens** — from the same take: the screenshot is the question, the tapped element's
+   bounds are the right area. Nothing is drawn by hand.
+4. **Publish** — through the existing training loader and Storage bucket (D-TR1), staging first.
+   Screens of company Samsara data never go into the repo (it is public); they live with the films.
+5. **Re-shoot on Samsara updates** — each lesson stores the Samsara app version it was shot on; a
+   version change re-runs the take scripts, and a missing element id fails the take instead of
+   producing a wrong quiz.
+
+## 6. The new question kind — a tap on a screen
+
+Today a question is multiple choice only (`trainingQuestionSchema.choices`, 2–5). Added:
+
+- **Tap** — a screenshot, a prompt ("Add your trailer"), and one or more right areas as
+  rectangles in image-relative coordinates (0–1), each padded to at least 48 dp so a correct
+  finger is not refused for being a few pixels off.
+- **Tap flow** — 2–5 tap steps in order; a right tap shows the next real screen, like using the
+  app. A wrong tap ends the question (no reveal — D-TR15 still holds: the segment replays and the
+  other version is asked).
+- **Stored per answer**: the tapped point and time, so the office can see *where* a driver tapped,
+  not only right/wrong.
+- Cost: a migration (question kind + image + areas), the shared contract, the portal renderer
+  (one `<img>` + hit test, works offline once loaded — images are tens of KB, D-TR4 holds), the
+  office question editor showing the areas. Tap and multiple choice can mix in one stop.
+
+## 7. Open questions (owner)
+
+- **Q-ST1 — Is "Safety T." a training-only account?** It shows 34 uncertified logs and a harsh-brake
+  review, so it has history. Recommendation: yes, keep it training-only and accept that status/log/
+  certify takes write records on it; otherwise create a dedicated "Training Driver" in Samsara.
+- **Q-ST2 — Which truck may the training account select?** A parked yard unit, unassigned at the
+  end of each take. Recommendation: one named spare truck for all takes.
+- **Q-ST3 — How are tablets mounted in the trucks: landscape or portrait?** The films and quiz
+  screens should match what drivers see. Recommendation: landscape if mounted on the dash.
+- **Q-ST4 — DVIR:** which truck and trailer may receive "no defects" DVIRs from takes, and does the
+  shop want the defect path shown live (one real item opened and closed by them) or simulated?
+  Recommendation: simulated after Submit.
+- **Q-ST5 — Accepting the load:** do drivers receive loads as Samsara routes/dispatch? If yes,
+  someone in dispatch creates one test route for Safety T. on the recording day.
+- **Q-ST6 — Voice:** synthetic voice (consistent, re-recordable when Samsara changes) or a person
+  from the office? Recommendation: synthetic, English + Spanish.
+- **Q-ST7 — Who signs off the content?** Same as the safety films: a safety person reviews each
+  lesson's steps and quiz before production.
+
+## 8. Order of work
+
+1. Owner answers §7.
+2. Pilot = **L1 Start of shift**: one film + 5 stops, at least one tap flow (select truck → pick
+   unit → Done). Owner judges it on a phone.
+3. Tap question kind built (migration, contract, portal, office) — two merges per
+   `lint:migration-ordering`.
+4. L2–L6 recorded, reviewed, published on staging, then production by the loader.
