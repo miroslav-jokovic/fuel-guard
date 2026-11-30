@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
-import { AppIcon } from "@silvicom/ui";
+import { AppIcon, useTouchTargets } from "@silvicom/ui";
 import { ArrowUpIcon } from "@silvicom/ui/icons";
 import { QUESTION_MAX } from "@/stores/assistant";
 
@@ -51,6 +51,8 @@ function prefill(q: string) {
 }
 
 defineExpose({ focus: () => box.value?.focus(), prefill });
+/** The box and Send are 48 px under the touch floor (DESIGN-SYSTEM-CONTRACT.md §9 rule 1; Q-IA21): hand-drawn, so they read it here. */
+const touch = useTouchTargets();
 </script>
 
 <template>
@@ -67,14 +69,16 @@ defineExpose({ focus: () => box.value?.focus(), prefill });
         rows="1"
         :maxlength="QUESTION_MAX"
         placeholder="Ask about fuel, MPG, idling or drivers…"
-        class="block max-h-40 min-h-8 flex-1 resize-none border-0 bg-transparent py-1.5 text-base text-ink placeholder:text-ink-disabled focus:outline-none sm:text-sm"
+        :class="touch ? 'min-h-12 py-3' : 'min-h-8 py-1.5'"
+        class="block max-h-40 flex-1 resize-none border-0 bg-transparent text-base text-ink placeholder:text-ink-disabled focus:outline-none sm:text-sm"
         @keydown="onKeydown"
       />
       <button
         type="submit"
         :disabled="!canSend"
         :aria-label="busy ? 'Waiting for the answer' : 'Send question'"
-        class="inline-flex size-8 shrink-0 items-center justify-center rounded-control bg-action-primary text-action-primary-foreground transition-colors hover:bg-action-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-ink-disabled"
+        :class="touch ? 'size-12' : 'size-8'"
+        class="inline-flex shrink-0 items-center justify-center rounded-control bg-action-primary text-action-primary-foreground transition-colors hover:bg-action-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-ink-disabled"
       >
         <AppIcon :icon="ArrowUpIcon" class="size-4" aria-hidden="true" />
       </button>

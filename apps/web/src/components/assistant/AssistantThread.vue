@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from "vue";
-import { AppIcon } from "@silvicom/ui";
+import { AppIcon, useTouchTargets } from "@silvicom/ui";
 import { ArrowPathIcon, ChevronRightIcon, CopyIcon } from "@silvicom/ui/icons";
 import { useAssistantStore } from "@/stores/assistant";
 import { useToastStore } from "@/stores/toast";
@@ -37,6 +37,8 @@ async function copy(answer: string) {
 }
 
 defineExpose({ focus: () => composer.value?.focus() });
+/** A suggestion is 48 px under the touch floor (DESIGN-SYSTEM-CONTRACT.md §9 rule 1; Q-IA21); it measured 40. */
+const touch = useTouchTargets();
 </script>
 
 <template>
@@ -57,6 +59,7 @@ defineExpose({ focus: () => composer.value?.focus() });
           <li v-for="q in suggestions" :key="q">
             <button
               type="button"
+              :class="{ 'min-h-12': touch }"
               class="group flex w-full items-center gap-3 rounded-control bg-surface px-3 py-2.5 text-left text-sm text-ink-secondary ring-1 ring-edge-subtle transition hover:bg-surface-subtle hover:text-ink hover:ring-edge focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
               @click="store.ask(q)"
             >
