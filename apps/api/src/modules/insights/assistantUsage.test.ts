@@ -67,10 +67,10 @@ describe("alertAssistantBudget — the 80% and 100% bells (R2b)", () => {
     const made = await alertAssistantBudget(rec.client, ORG, { beforeMicroUsd: 39.9 * M, costMicroUsd: 0.2 * M }, new Date("2026-11-01T03:00:00Z"));
     expect(made).toBe(2);
     expect(bells(rec)).toEqual([
-      expect.objectContaining({ p_user: "u-admin", p_category: "ai_assistant_budget", p_title: "Ask AI is near this month's spending cap", p_severity: "warning", p_deep_link: "/ask", p_dedupe_key: `ai_assistant_budget:warn:${ORG}:2026-10` }),
+      expect.objectContaining({ p_user: "u-admin", p_category: "ai_assistant_budget", p_title: "Ask 360 is near this month's spending cap", p_severity: "warning", p_deep_link: "/ask", p_dedupe_key: `ai_assistant_budget:warn:${ORG}:2026-10` }),
       expect.objectContaining({ p_user: "u-admin2", p_dedupe_key: `ai_assistant_budget:warn:${ORG}:2026-10` }),
     ]);
-    expect(String(bells(rec)[0]!.p_body)).toBe("Ask AI has used $40 of its $50 for this month. At $50 it stops answering until the 1st.");
+    expect(String(bells(rec)[0]!.p_body)).toBe("Ask 360 has used $40 of its $50 for this month. At $50 it stops answering until the 1st.");
     const members = rec.forTable("memberships")[0]!;
     // The roles are the section matrix's answer for "admin", never a list written here.
     expect(members.filters()).toEqual(expect.arrayContaining([{ col: "org_id", val: ORG }, { col: "role", val: [...rolesThatManage("admin")] }]));
@@ -80,7 +80,7 @@ describe("alertAssistantBudget — the 80% and 100% bells (R2b)", () => {
   it("says the cap is reached on the answer that crosses $50, and rings nothing below a line", async () => {
     const rec = setup([{ user_id: "u-admin" }]);
     await alertAssistantBudget(rec.client, ORG, { beforeMicroUsd: 49.99 * M, costMicroUsd: 0.05 * M }, new Date("2026-11-10T15:00:00Z"));
-    expect(bells(rec)).toEqual([expect.objectContaining({ p_title: "Ask AI has reached this month's spending cap", p_dedupe_key: `ai_assistant_budget:reached:${ORG}:2026-11` })]);
+    expect(bells(rec)).toEqual([expect.objectContaining({ p_title: "Ask 360 has reached this month's spending cap", p_dedupe_key: `ai_assistant_budget:reached:${ORG}:2026-11` })]);
     const quiet = setup();
     expect(await alertAssistantBudget(quiet.client, ORG, { beforeMicroUsd: 5 * M, costMicroUsd: 0.01 * M }, new Date())).toBe(0);
     expect(quiet.queries).toHaveLength(0);

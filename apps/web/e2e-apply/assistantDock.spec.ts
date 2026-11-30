@@ -66,11 +66,11 @@ test.describe("desktop, keyboard only", () => {
     await page.goto("/settings");
     await expect(page.getByRole("heading", { name: "Settings" }).first()).toBeVisible();
     // Ask AI's door is the top bar's pill on every page, and no longer a sidebar entry (D-AI10).
-    await expect(page.getByRole("button", { name: /^Ask AI \(/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Ask AI" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Ask 360 \(/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Ask 360" })).toHaveCount(0);
 
     await page.keyboard.press("Control+j");
-    const dock = page.getByRole("complementary", { name: "Ask AI" });
+    const dock = page.getByRole("complementary", { name: "Ask 360" });
     await expect(dock).toBeVisible();
     const question = dock.getByRole("textbox");
     await expect(question).toBeFocused();
@@ -84,7 +84,7 @@ test.describe("desktop, keyboard only", () => {
     await question.focus();
     await page.keyboard.press("Escape");
     await expect(dock).toBeHidden();
-    await expect(page.getByRole("button", { name: /^Ask AI \(/ })).toBeFocused();
+    await expect(page.getByRole("button", { name: /^Ask 360 \(/ })).toBeFocused();
   });
 
   test("at desk width the column sits beside the page and narrows it, covering none of it", async ({ page }) => {
@@ -93,8 +93,8 @@ test.describe("desktop, keyboard only", () => {
     const main = page.locator("#main-content");
     await expect(main).toBeVisible();
     const before = (await main.boundingBox())!;
-    await page.getByRole("button", { name: /^Ask AI \(/ }).click();
-    const column = page.getByRole("complementary", { name: "Ask AI" });
+    await page.getByRole("button", { name: /^Ask 360 \(/ }).click();
+    const column = page.getByRole("complementary", { name: "Ask 360" });
     await expect(column.getByRole("textbox")).toBeFocused();
     // Past its 300 ms slide — at its full default 26rem — so both boxes are the settled ones.
     await expect.poll(async () => (await column.boundingBox())?.width).toBe(416);
@@ -107,12 +107,12 @@ test.describe("desktop, keyboard only", () => {
 
   test("a spent budget says so and when it resets, with no Try again to be refused the same way", async ({ page }) => {
     await signedIn(page, (route) =>
-      route.fulfill({ status: 429, json: { error: { code: "ai_budget_exhausted", message: "Ask AI has reached this month's spending cap. It resets on the 1st." } } }),
+      route.fulfill({ status: 429, json: { error: { code: "ai_budget_exhausted", message: "Ask 360 has reached this month's spending cap. It resets on the 1st." } } }),
     );
     await page.goto("/settings");
     await expect(page.getByRole("heading", { name: "Settings" }).first()).toBeVisible();
     await page.keyboard.press("Control+j");
-    const dock = page.getByRole("complementary", { name: "Ask AI" });
+    const dock = page.getByRole("complementary", { name: "Ask 360" });
     await dock.getByRole("textbox").fill("fuel spend");
     await page.keyboard.press("Enter");
     await expect(dock.getByText("It resets on the 1st.")).toBeVisible();
@@ -126,8 +126,8 @@ test.describe("a 390 px phone, reduced motion", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await signedIn(page, (route) => route.fulfill(sse(ANSWER)));
     await page.goto("/");
-    await page.getByRole("button", { name: /^Ask AI \(/ }).click();
-    const dock = page.getByRole("complementary", { name: "Ask AI" });
+    await page.getByRole("button", { name: /^Ask 360 \(/ }).click();
+    const dock = page.getByRole("complementary", { name: "Ask 360" });
     // Read at once, while Vue's enter classes (`duration-200`) are still on the element: that is the
     // motion the rule must still. Read after the entrance, any duration would pass.
     const duration = await dock.evaluate((el) => getComputedStyle(el).transitionDuration);

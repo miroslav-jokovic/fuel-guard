@@ -783,7 +783,7 @@ Body swaps between three states, footer swaps with them:
 Note the `<form :id>` + `<BaseButton :form type="submit">` bridge, the busy-label swap, and validation as computed strings fed to `FormField :error`.
 
 
-### 6.4 The one non-modal panel — Ask AI's column (F21 Step 3a, Q-AI7 2026-11-11; a column since D-AI10, 2026-11-30)
+### 6.4 The one non-modal panel — Ask 360's column (F21 Step 3a, Q-AI7 2026-11-11; a column since D-AI10, 2026-11-30)
 
 `components/assistant/AssistantTopBarButton.vue` is the door: a pill in the top bar, left of the bell.
 `AssistantColumn.vue` is the panel it opens (`#assistant-column`), laid out by `AppShell` beside the
@@ -804,11 +804,12 @@ dialog still `BaseModal`.
 - **Size.** 26rem by default, resizable from its left edge between 320 and 640 px when docked (drag, or
   arrow keys on the focused edge; Shift for larger steps), remembered per browser (`useColumnWidth`).
   Its header is `h-16`, level with the top bar. The question box stays above the fold at 390 px.
-- **The pill.** `AssistantMark` (the Silvicom S with a spark), "Ask AI" and the shortcut, in a white
-  pill whose border is a brand → accent ring. Open, it fills `brand-600` with an inverse mark. Below
+- **The pill.** `AssistantMark` (the Silvicom S with a spark), "Ask 360" and the shortcut, in a white
+  pill whose border is the mockup's ring: `brand-400`, `info-400` (teal), `brand-600`, `warning-400`
+  (amber) — decoration on the AI control, not a status. Open, it fills `brand-600` with an inverse mark. Below
   `sm` it is the mark alone in a round ring. `h-9`, and `h-12` under the touch floor (§9 rule 1). Shown
   for exactly the people the `ask-ai` surface admits (`useAssistantAccess`), and not on `/ask`.
-- **Header.** `AssistantMark`, the title "Ask AI", and the line "Answers from your fleet data". Then
+- **Header.** `AssistantMark`, the title "Ask 360", and the line "Answers from your fleet data". Then
   icon buttons, in this order: New chat (only when there are turns), Open full page (`/ask`), Close. No
   other action belongs here.
 - **Keyboard.** Ctrl/⌘J toggles from anywhere. Opening puts focus in the question. Escape closes only
@@ -823,7 +824,7 @@ dialog still `BaseModal`.
   - refused for good: a spent budget (429) or access (403). The API's sentence in
     `text-ink-secondary`, no "Try again", because asking again is refused the same way.
 - **Motion.** The column slides (width when docked, translate as a sheet) over 300 ms. The pill's ring
-  turns only on hover and, faster, while an answer is pending — never at rest, since the pill is on
+  turns only on hover (owner, 2026-11-30); a pending answer twinkles the spark instead — never at rest, since the pill is on
   every page (and an endless animation keeps `document.getAnimations()` from settling). The app-wide
   reduced-motion rule (`style.css`) stills all of it.
 - **Pinned by** `e2e-apply/assistantDock.spec.ts`: "opens on the shortcut with focus in the question,

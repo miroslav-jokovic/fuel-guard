@@ -138,12 +138,12 @@ export async function alertAssistantBudget(
       const alert =
         line === "warn"
           ? {
-              title: "Ask AI is near this month's spending cap",
-              body: `Ask AI has used ${dollars(ASSISTANT_MONTHLY_CAP_MICRO_USD * 0.8)} of its ${cap} for this month. At ${cap} it stops answering until the 1st.`,
+              title: "Ask 360 is near this month's spending cap",
+              body: `Ask 360 has used ${dollars(ASSISTANT_MONTHLY_CAP_MICRO_USD * 0.8)} of its ${cap} for this month. At ${cap} it stops answering until the 1st.`,
             }
           : {
-              title: "Ask AI has reached this month's spending cap",
-              body: `Ask AI has used its ${cap} for this month and stops answering until the 1st.`,
+              title: "Ask 360 has reached this month's spending cap",
+              body: `Ask 360 has used its ${cap} for this month and stops answering until the 1st.`,
             };
       const ids = await Promise.all(users.map((userId) => notify(admin, {
         orgId, userId, category: "ai_assistant_budget", severity: "warning", ...alert,

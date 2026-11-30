@@ -58,7 +58,7 @@ export const SURFACES: readonly Surface[] = [
    * `requireSurface("ask-ai")` too, so a denial reaches it, not just the link. Its door is the top
    * bar's pill, not a sidebar entry (`door`, F21 D-AI10, owner 2026-11-30).
    */
-  { key: "ask-ai", label: "Ask AI", path: "/ask", group: "top", gate: STAFF, startsOnFor: [], door: "topbar" },
+  { key: "ask-ai", label: "Ask 360", path: "/ask", group: "top", gate: STAFF, startsOnFor: [], door: "topbar" },
   // Office chat is everyone's, not a section's data, so STAFF (OFFICE-CHAT-PLAN D-CHAT9; D-CHAT1 for the module).
   { key: "chat", label: "Chat", path: "/chat", group: "top", gate: STAFF, module: "messages", badge: "chatUnread" },
   // Unit notes are office-wide like chat, so STAFF (UNIT-NOTES-PLAN D-UN4).
