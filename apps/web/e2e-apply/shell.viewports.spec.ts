@@ -100,7 +100,7 @@ test.describe("an installed window that draws its own title bar (D-WD35)", () =>
     await open(page);
     const bar = (await header(page).boundingBox())!;
     expect(bar.height, "the top bar shares the band, it does not grow").toBe(64);
-    await expect.poll(async () => { const b = (await bell(page).boundingBox())!; return b.x + b.width; }).toBeLessThanOrEqual(1280 - 138);
+    await expect.poll(async () => { const b = (await bell(page).boundingBox())!; return b.x + b.width; }).toBeLessThanOrEqual(1280 - 138 - 32);
 
     // The person switches back to the classic title bar from the window menu.
     await page.evaluate(() => (window as unknown as { __wco: (v: boolean) => void }).__wco(false));

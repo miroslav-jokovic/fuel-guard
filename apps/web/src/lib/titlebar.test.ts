@@ -19,8 +19,8 @@ describe("titlebarInsets — the installed window's buttons (D-WD35)", () => {
 });
 
 describe("titlebarPadding — the top bar's sides in the overlay mode", () => {
-  it("pads past the Windows buttons and leaves the left side alone", () => {
-    expect(titlebarPadding({ left: 0, right: 138, height: 33, top: 0 }, 272, 32)).toEqual({ left: 32, right: 146 });
+  it("pads past the Windows buttons by the bar's whole gutter and leaves the left side alone", () => {
+    expect(titlebarPadding({ left: 0, right: 138, height: 33, top: 0 }, 272, 32)).toEqual({ left: 32, right: 170 });
   });
 
   it("asks nothing of the bar for traffic lights the sidebar already covers", () => {
