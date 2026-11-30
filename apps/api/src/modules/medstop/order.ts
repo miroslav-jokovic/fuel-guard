@@ -106,6 +106,11 @@ export async function truckPositionOf(admin: SupabaseClient, orgId: string, driv
 }
 
 const text = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
+// Med-Stop sends `rating` as a string ("5", measured 2026-11-19); a number is taken as it comes.
+const ratingOf = (v: unknown): number | null => {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
+  return Number.isFinite(n) ? n : null;
+};
 
 /**
  * The donor's gender from Med-Stop's own employee record (`GET /Employee/{id}`, `gender` in capitals —
@@ -169,6 +174,7 @@ export async function findSites(
     .map((r) => ({
       id: text(r.id)!, name: text(r.name) ?? "Unnamed site", address: text(r.address), city: text(r.city), state: text(r.state),
       zip: text(r.zip), booked: typeof r.requests === "number" ? r.requests : null,
+      preferred: text(r.pref)?.toUpperCase() === "Y", rating: ratingOf(r.rating),
     }));
 }
 
