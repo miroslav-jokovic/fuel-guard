@@ -58,7 +58,6 @@ export { default as BulkActionBar } from "./components/BulkActionBar.vue";
 export { default as QueryState } from "./components/QueryState.vue";
 export { default as FactList } from "./components/FactList.vue";
 // A queue page's list and its open row, one pane or two by the layout's own width (WARNING-DESK-V2-PLAN D-WD31).
-export { default as ListDetailLayout } from "./components/ListDetailLayout.vue";
 export { default as StatCard } from "./components/StatCard.vue";
 export type { Fact } from "./components/FactList.vue";
 export { default as ErrorState } from "./components/ErrorState.vue";
@@ -82,4 +81,4 @@ export { DIALOG_FOOTER_CLASS } from "./components/dialogFooter";
 export { default as ConfirmHost } from "./components/ConfirmHost.vue";
 export { useConfirm, useConfirmStore } from "./lists/confirm";
 export type { ConfirmRequest } from "./lists/confirm";
-
+export { useListKeys } from "./lists/useListKeys";
