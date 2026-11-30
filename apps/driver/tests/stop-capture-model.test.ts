@@ -100,6 +100,7 @@ describe('stopFooter (D-DV27, Q-DV8 a)', () => {
 
   it('scans a document slot rather than photographing it', () => {
     expect(stopFooter(at('arrived', ['bol']), []).primary).toEqual({ kind: 'take', label: 'Scan BOL', slot: 'bol' });
+    expect(stopFooter(at('arrived', ['pod']), []).primary).toEqual({ kind: 'take', label: 'Scan POD', slot: 'pod' });
   });
 
   it('moves to the next missing photo as each is taken, then to Complete', () => {

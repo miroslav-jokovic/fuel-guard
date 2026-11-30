@@ -4,6 +4,7 @@ import {
   loadSchema,
   missingPhotoSlots,
   photoSlotLabel,
+  PHOTO_SLOT_ACRONYMS,
   isDocumentSlot,
   PHOTO_SLOTS,
   REQUIRED_PHOTOS_BY_STOP_KIND,
@@ -159,6 +160,14 @@ describe("the required-photo rule (MCLEOD-API-KIT-PLAN D-MKN5.1)", () => {
       expect(slots.length).toBeGreaterThan(0);
       for (const slot of slots) expect(PHOTO_SLOTS as readonly string[]).toContain(slot);
     }
+  });
+
+  it("a pickup needs the BOL and a delivery needs the POD, each a scanned document (LOAD-WIZARD-PLAN D-LW6)", () => {
+    expect(requiredPhotosFor("pickup")).toContain("bol");
+    expect(requiredPhotosFor("dropoff")).toEqual(["pod"]);
+    expect(isDocumentSlot("pod")).toBe(true);
+    expect(photoSlotLabel("pod")).toBe("Proof of delivery");
+    for (const slot of Object.keys(PHOTO_SLOT_ACRONYMS)) expect(PHOTO_SLOTS as readonly string[]).toContain(slot);
   });
 
   it("requiredPhotosFor returns a copy, so a writer cannot change the rule", () => {

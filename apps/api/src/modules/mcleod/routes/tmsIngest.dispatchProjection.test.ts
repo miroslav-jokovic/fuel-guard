@@ -191,7 +191,7 @@ describe("LR4 — the projection, raw → core", () => {
     const stops = rpcStops(rec);
     expect(stops.length).toBeGreaterThan(0);
     for (const s of stops) {
-      expect(s.required_photos).toEqual(s.kind === "pickup" ? ["trailer", "bol"] : ["bol"]);
+      expect(s.required_photos).toEqual(s.kind === "pickup" ? ["trailer", "bol"] : ["pod"]);
     }
     expect(new Set(stops.map((s) => s.kind))).toEqual(new Set(["pickup", "dropoff"]));
   });
