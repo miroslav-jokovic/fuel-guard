@@ -9,8 +9,8 @@ type AskJson = { answer: string; pages?: string[]; links?: AssistantAnswerLink[]
 /**
  * The assistant's conversation, one per tab (F21 redesign, PLAN D-AI9).
  *
- * A store rather than component state because the SAME thread has two hosts: the docked panel the
- * floating launcher opens over any page, and `/ask`, which shows it full width. Expanding the dock
+ * A store rather than component state because the SAME thread has two hosts: the column beside any
+ * page (F21 D-AI10), and `/ask`, which shows it full width. Expanding the column
  * into the page must not lose what was asked, and it would if each host kept its own list.
  *
  * ── FOLLOW-UPS (F21 R3a, 2026-11-10) ──────────────────────────────────────────────────────────────

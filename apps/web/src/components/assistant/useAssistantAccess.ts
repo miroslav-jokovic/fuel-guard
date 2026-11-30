@@ -8,9 +8,9 @@ import { useModulesQuery } from "@/composables/useModules";
  * asks it (`lib/nav.ts`): the role gate and the org's modules (`canReachSurface`), then the org's
  * and the person's screen grants (`surfaceAllowed`).
  *
- * ⚠ Derived, never restated. The floating launcher is a second door onto the same screen, so it has
- * to open for exactly the people the `/ask` link and `POST /api/ai/ask` (`requireSurface("ask-ai")`)
- * open for — today the admin, plus anyone an admin granted it (Q-SET15, Q-PR2). A launcher with its
+ * ⚠ Derived, never restated. The top bar's Ask AI pill is the screen's door (F21 D-AI10), so it
+ * has to open for exactly the people the `/ask` route and `POST /api/ai/ask` (`requireSurface("ask-ai")`)
+ * open for — today the admin, plus anyone an admin granted it (Q-SET15, Q-PR2). A pill with its
  * own role list would drift from that the first time a grant changed.
  */
 const ASK_AI = SURFACES.find((s) => s.key === "ask-ai")!;

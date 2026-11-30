@@ -19,9 +19,9 @@ import { useMentionTypeahead } from "@/components/mentions/useMentionTypeahead";
  * keeps it on screen until the server has it. The counter appears only inside the last tenth of the
  * limit, because a limit nobody is near is noise.
  *
- * The form registers as bottom chrome (D-CHATUI14): the Ask AI launcher parks bottom-right, over
- * exactly where Send sits on a page that fills the window, and `bottomChrome.ts`'s rule is that a bar
- * says how tall it is and the launcher keeps itself above the tallest.
+ * The form registers as bottom chrome (D-CHATUI14): `bottomChrome.ts`'s rule is that a bar says how
+ * tall it is and the shell keeps the page above the tallest. It was written for the Ask AI launcher,
+ * which parked bottom-right over exactly where Send sits; that launcher is gone (F21 D-AI10).
  *
  * Up in an EMPTY field hands focus to the log (`up`, D-CHATUI16): Slack's way into the lines without a
  * mouse. With words in the field Up is the caret's, as ever.

@@ -13,6 +13,9 @@ import { useColorScheme } from "@/composables/useColorScheme";
 import { useModulesQuery } from "@/composables/useModules";
 import { useNavCounts } from "@/composables/useNavCounts";
 import NotificationBell from "@/components/NotificationBell.vue";
+import AssistantColumn from "@/components/assistant/AssistantColumn.vue";
+import AssistantTopBarButton from "@/components/assistant/AssistantTopBarButton.vue";
+import { assistantColumnInset } from "@/components/assistant/useColumnWidth";
 import TouchFloor from "@/components/TouchFloor.vue";
 import AppSidebar from "@/layouts/sidebar/AppSidebar.vue";
 import CommandPalette from "@/layouts/sidebar/CommandPalette.vue";
@@ -302,9 +305,12 @@ async function signOut() {
     </div>
 
     <!-- ── Main content area ─────────────────────────────────────────────── -->
+    <!-- Right padding makes room for Ask AI's column when it is docked open (F21 D-AI10), the way the
+         left padding makes room for the sidebar: both are fixed, and the page between them narrows. -->
     <div
       class="transition-[padding] duration-300 ease-out motion-reduce:transition-none"
       :class="sidebarCollapsed ? 'lg:pl-[3.75rem]' : 'lg:pl-[17rem]'"
+      :style="{ paddingRight: `${assistantColumnInset}px` }"
     >
       <!-- Sticky header ensures the hamburger toggle is always reachable on mobile. In an installed
            window that draws its own title bar it IS the title bar (D-WD35): `shell-titlebar` makes its
@@ -348,7 +354,9 @@ async function signOut() {
         <!-- The office bell (DQF plan C6): the web reader of the same per-user inbox the driver
              app renders. -->
         <!-- `bar-float` while the bar is at rest on a plate (D-DT22): see style.css. -->
-        <div class="shell-titlebar-control ml-auto flex items-center rounded-control" :class="{ 'bar-float': barAtRest }">
+        <!-- Ask AI's door sits left of the bell (F21 D-AI10): it opens the column beside the page. -->
+        <div class="shell-titlebar-control ml-auto flex items-center gap-2 rounded-control" :class="{ 'bar-float': barAtRest }">
+          <AssistantTopBarButton />
           <NotificationBell />
         </div>
         <!-- Ground for Windows' caption buttons (D-WD35): Windows paints them on the theme colour, which
@@ -422,6 +430,7 @@ async function signOut() {
         </div>
       </main>
     </div>
+    <AssistantColumn />
     <SectionTabBar v-if="tabs" :group="tabs" :current="currentTab" />
     <CommandPalette :open="paletteOpen" :entries="palette" @close="paletteOpen = false" />
     <!-- Opened from the account menu, which is mounted in both sidebars (`useMyAlertsPanel`). -->

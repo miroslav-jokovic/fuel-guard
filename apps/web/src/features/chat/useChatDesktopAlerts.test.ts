@@ -61,7 +61,7 @@ async function setup() {
   return { w, router, inbox, control: () => control };
 }
 
-/** The repo's jsdom has no `localStorage` (AssistantLauncher.test.ts installs one the same way). */
+/** The repo's jsdom has no `localStorage` (AssistantColumn.test.ts installs one the same way). */
 function installStorage() {
   const map = new Map<string, string>();
   const storage = {

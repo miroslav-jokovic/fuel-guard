@@ -28,8 +28,10 @@ const CHILDREN = SURFACES.filter((s) => s.parent && (TIER_C as readonly string[]
 const ALL = [...TIER_C.map(surface), ...CHILDREN];
 
 describe("Tier C starts hidden for every role but the admin (Q-PR2)", () => {
-  it("names real sidebar screens and their detail pages, so the cases below are not vacuous", () => {
-    for (const key of TIER_C) expect(NAV_SURFACES.map((s) => s.key)).toContain(key);
+  it("names real screens with a door — the sidebar, or the top bar — and their detail pages, so the cases below are not vacuous", () => {
+    // Ask AI's door is the top bar's pill since F21 D-AI10 (`door: "topbar"`); the rest are sidebar entries.
+    const doors = [...NAV_SURFACES, ...SURFACES.filter((s) => s.door === "topbar")].map((s) => s.key);
+    for (const key of TIER_C) expect(doors).toContain(key);
     expect(CHILDREN.map((s) => s.key)).toEqual(["safety.hazmat-load.detail"]);
   });
 

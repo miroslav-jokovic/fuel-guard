@@ -3,8 +3,9 @@ import { encodeAssistantEvent, type AssistantStreamEvent } from "@silvicom/share
 import { ORIGIN } from "./stubApi";
 
 /**
- * Ask AI's dock in a real browser (F21 Step 3a's acceptance, PLAN §4): keyboard only, a 390 px phone,
- * reduced motion, and the states a reader can meet — the streamed answer, a spent budget.
+ * Ask AI's column in a real browser (F21 Step 3a's acceptance, PLAN §4; a column since D-AI10): keyboard
+ * only, a desk-width window where it sits beside the page, a 390 px phone, reduced motion, and the
+ * states a reader can meet — the streamed answer, a spent budget.
  *
  * ── SIGNED IN, WITHOUT A SIGN-IN ────────────────────────────────────────────────────────────────
  * The app only DECODES its access token (`lib/jwt.ts`), never verifies it — the API does. So a session
@@ -55,9 +56,7 @@ const ANSWER: AssistantStreamEvent[] = [
 test.describe("desktop, keyboard only", () => {
   test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
 
-  // Owner, 2026-11-16: the orb floats over the main pages only (`meta.assistantLauncher`). Settings is
-  // not one, so this is the shortcut's path; the orb's own path is the phone test below, on the dashboard.
-  test("opens on the shortcut where there is no orb, with focus in the question, answers, and closes on Escape", async ({ page }) => {
+  test("opens on the shortcut with focus in the question, answers, and closes on Escape back to the pill", async ({ page }) => {
     let asked: unknown = null;
     await signedIn(page, async (route) => {
       asked = route.request().postDataJSON();
@@ -66,13 +65,13 @@ test.describe("desktop, keyboard only", () => {
     });
     await page.goto("/settings");
     await expect(page.getByRole("heading", { name: "Settings" }).first()).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Ask AI \(/ })).toHaveCount(0);
+    // Ask AI's door is the top bar's pill on every page, and no longer a sidebar entry (D-AI10).
+    await expect(page.getByRole("button", { name: /^Ask AI \(/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Ask AI" })).toHaveCount(0);
 
     await page.keyboard.press("Control+j");
-    const dock = page.getByRole("dialog", { name: "Ask AI" });
+    const dock = page.getByRole("complementary", { name: "Ask AI" });
     await expect(dock).toBeVisible();
-    // Non-modal: the page behind stays in the accessibility tree and nothing traps it.
-    await expect(dock).toHaveAttribute("aria-modal", "false");
     const question = dock.getByRole("textbox");
     await expect(question).toBeFocused();
 
@@ -85,18 +84,25 @@ test.describe("desktop, keyboard only", () => {
     await question.focus();
     await page.keyboard.press("Escape");
     await expect(dock).toBeHidden();
+    await expect(page.getByRole("button", { name: /^Ask AI \(/ })).toBeFocused();
   });
 
-  test("on a main page the orb is drawn, opens the dock, and takes focus back when it closes", async ({ page }) => {
+  test("at desk width the column sits beside the page and narrows it, covering none of it", async ({ page }) => {
     await signedIn(page, (route) => route.fulfill(sse(ANSWER)));
-    await page.goto("/");
-    const launcher = page.getByRole("button", { name: /^Ask AI \(/ });
-    await launcher.click();
-    const dock = page.getByRole("dialog", { name: "Ask AI" });
-    await expect(dock.getByRole("textbox")).toBeFocused();
-    await page.keyboard.press("Escape");
-    await expect(dock).toBeHidden();
-    await expect(launcher).toBeFocused();
+    await page.goto("/settings");
+    const main = page.locator("#main-content");
+    await expect(main).toBeVisible();
+    const before = (await main.boundingBox())!;
+    await page.getByRole("button", { name: /^Ask AI \(/ }).click();
+    const column = page.getByRole("complementary", { name: "Ask AI" });
+    await expect(column.getByRole("textbox")).toBeFocused();
+    // Past its 300 ms slide — at its full default 26rem — so both boxes are the settled ones.
+    await expect.poll(async () => (await column.boundingBox())?.width).toBe(416);
+    const after = (await main.boundingBox())!;
+    const box = (await column.boundingBox())!;
+    expect(after.width).toBeLessThan(before.width);
+    expect(after.x + after.width).toBeLessThanOrEqual(box.x + 1);
+    expect(box.x + box.width).toBeLessThanOrEqual(1280);
   });
 
   test("a spent budget says so and when it resets, with no Try again to be refused the same way", async ({ page }) => {
@@ -106,7 +112,7 @@ test.describe("desktop, keyboard only", () => {
     await page.goto("/settings");
     await expect(page.getByRole("heading", { name: "Settings" }).first()).toBeVisible();
     await page.keyboard.press("Control+j");
-    const dock = page.getByRole("dialog", { name: "Ask AI" });
+    const dock = page.getByRole("complementary", { name: "Ask AI" });
     await dock.getByRole("textbox").fill("fuel spend");
     await page.keyboard.press("Enter");
     await expect(dock.getByText("It resets on the 1st.")).toBeVisible();
@@ -115,13 +121,13 @@ test.describe("desktop, keyboard only", () => {
 });
 
 test.describe("a 390 px phone, reduced motion", () => {
-  test("the dock fits the screen, opens without motion, and the question box stays above the fold", async ({ page }) => {
+  test("the column fits the screen, opens without motion, and the question box stays above the fold", async ({ page }) => {
     // On the page, not `test.use`: the config's options do not carry `reducedMotion` to the context.
     await page.emulateMedia({ reducedMotion: "reduce" });
     await signedIn(page, (route) => route.fulfill(sse(ANSWER)));
     await page.goto("/");
     await page.getByRole("button", { name: /^Ask AI \(/ }).click();
-    const dock = page.getByRole("dialog", { name: "Ask AI" });
+    const dock = page.getByRole("complementary", { name: "Ask AI" });
     // Read at once, while Vue's enter classes (`duration-200`) are still on the element: that is the
     // motion the rule must still. Read after the entrance, any duration would pass.
     const duration = await dock.evaluate((el) => getComputedStyle(el).transitionDuration);
@@ -135,7 +141,7 @@ test.describe("a 390 px phone, reduced motion", () => {
     const q = (await question.boundingBox())!;
     expect(q.y + q.height).toBeLessThanOrEqual(844);
 
-    // The app-wide reduced-motion rule (`style.css`) stills the dock's entrance.
+    // The app-wide reduced-motion rule (`style.css`) stills the column's slide.
     const seconds = duration.split(",").map((d) => (d.trim().endsWith("ms") ? parseFloat(d) / 1000 : parseFloat(d)));
     expect(seconds.every((sec) => sec <= 0.001), duration).toBe(true);
 

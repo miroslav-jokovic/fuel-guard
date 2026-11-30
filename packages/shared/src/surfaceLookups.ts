@@ -28,10 +28,13 @@ export function surfaceForPath(path: string): Surface | undefined {
 export const ADMIN_ONLY_SURFACES: readonly Surface[] = SURFACES.filter((s) => s.gate.kind === "admin");
 
 /**
- * The surfaces that render in the sidebar — everything except the detail routes (D-SURF8) and the
- * screens a directory links to instead (`reachedFrom`, SP1).
+ * The surfaces that render in the sidebar — everything except the detail routes (D-SURF8), the
+ * screens a directory links to instead (`reachedFrom`, SP1), and the screens whose door is in the
+ * top bar (`door`, F21 D-AI10).
  */
-export const NAV_SURFACES: readonly Surface[] = SURFACES.filter((s) => s.parent === undefined && s.reachedFrom === undefined);
+export const NAV_SURFACES: readonly Surface[] = SURFACES.filter(
+  (s) => s.parent === undefined && s.reachedFrom === undefined && s.door === undefined,
+);
 
 /**
  * The screens an organisation may answer for, per role and per person: a section gate (Q-SURF3 —

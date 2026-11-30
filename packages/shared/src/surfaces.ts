@@ -99,6 +99,20 @@ export interface Surface {
    */
   reachedFrom?: string;
   /**
+   * A screen whose door is a control in the shell's TOP BAR rather than a sidebar entry. Today only
+   * `ask-ai`: its door is the Ask AI pill beside the bell, which opens the assistant's column on
+   * whatever page the person is on (F21 D-AI10, owner 2026-11-30: "we will then not need a separate
+   * menu item in sidebar"). `/ask` stays a route — the column's "Open full page", and the link a
+   * notification carries — but no sidebar entry, and so no ⌘K entry either, since the palette is
+   * built from the sidebar's groups; ⌘J is that screen's keyboard door.
+   *
+   * ⚠ A fact about the screen, kept with the screen, so `NAV_SURFACES`, the Permissions page's
+   * sidebar preview and `lint:surfaces` all read it. Filtering `ask-ai` out of the sidebar by key
+   * would be a second list of what the sidebar shows. Its grant is untouched: the pill is drawn for
+   * exactly the people this surface admits (`useAssistantAccess`).
+   */
+  door?: "topbar";
+  /**
    * Q-SET2 (owner's ruling 2026-09-30): the screen starts OFF for every editable role not named here,
    * and the admin turns it on per role or per person. Absent means the section decides, as it always
    * has for every other screen.

@@ -32,7 +32,6 @@ import {
   TollRoadIcon,
   ShieldExclamationIcon,
   HazmatPlacardIcon,
-  SparklesIcon,
   ToolboxIcon,
   UnitKitIcon,
   TrailerIcon,
@@ -66,7 +65,6 @@ import {
  */
 export const SURFACE_ICONS: Record<string, Icon> = {
   dashboard: HomeIcon,
-  "ask-ai": SparklesIcon,
   chat: ChatIcon,
   notes: PencilSquareIcon,
 

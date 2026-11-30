@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Ask AI in the header — five button options + side column (mockup)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --brand-50: oklch(98.7% 0.0061 258);
+    --brand-100: oklch(95.7% 0.0205 279);
+    --brand-400: oklch(71.2% 0.1496 283);
+    --brand-500: oklch(63.7% 0.192 284);
+    --brand-600: oklch(57.5% 0.224 285.2);
+    --brand-700: oklch(49.2% 0.217 285.4);
+    --teal: oklch(72% 0.13 190);
+    --amber: oklch(80% 0.15 75);
+    --canvas: oklch(98.4% 0.003 260);
+    --surface: #fff;
+    --muted: oklch(96.5% 0.004 260);
+    --edge: oklch(91.5% 0.006 260);
+    --ink: oklch(22% 0.02 265);
+    --ink-2: oklch(42% 0.015 265);
+    --ink-3: oklch(50% 0.014 265);
+    --danger: oklch(58% 0.21 25);
+    --ok: oklch(62% 0.15 155);
+    --r: 10px;
+    --col: 400px;
+    font-family: "Hanken Grotesk", system-ui, sans-serif;
+    color: var(--ink);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--canvas); }
+  button { font: inherit; color: inherit; }
+  kbd { font: 600 11px/1 "Hanken Grotesk", system-ui; padding: 3px 5px; border-radius: 5px; border: 1px solid var(--edge); background: var(--surface); color: var(--ink-3); }
+
+  /* ── Picker strip (not part of the product) ─────────────────────── */
+  .picker { position: sticky; top: 0; z-index: 50; background: oklch(20% 0.02 265); color: #fff; padding: 10px 16px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+  .picker b { margin-right: 6px; }
+  .picker button { background: oklch(30% 0.02 265); border: 1px solid oklch(38% 0.02 265); color: #fff; border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+  .picker button[aria-pressed="true"] { background: var(--brand-600); border-color: var(--brand-400); }
+  .picker .sep { width: 1px; height: 20px; background: oklch(40% 0.02 265); margin: 0 6px; }
+
+  /* ── Shell ───────────────────────────────────────────────────────── */
+  .shell { display: grid; grid-template-columns: 240px 1fr 0px; height: calc(100vh - 52px); transition: grid-template-columns .32s cubic-bezier(.2,.8,.2,1); }
+  .shell.open { grid-template-columns: 240px 1fr var(--col); }
+  .shell.overlay.open { grid-template-columns: 240px 1fr 0px; }
+  @media (prefers-reduced-motion: reduce) { .shell { transition: none; } }
+
+  .sidebar { background: var(--surface); border-right: 1px solid var(--edge); padding: 14px 10px; display: flex; flex-direction: column; gap: 2px; overflow: auto; }
+  .logo { display: flex; align-items: center; gap: 8px; font-weight: 700; padding: 4px 8px 14px; }
+  .logo i { width: 26px; height: 26px; border-radius: 8px; background: linear-gradient(135deg, var(--brand-400), var(--brand-700)); }
+  .search { display: flex; justify-content: space-between; align-items: center; border: 1px solid var(--edge); border-radius: var(--r); padding: 7px 10px; color: var(--ink-3); font-size: 13px; margin-bottom: 10px; }
+  .nav { padding: 7px 10px; border-radius: 8px; font-size: 14px; color: var(--ink-2); display: flex; align-items: center; gap: 10px; }
+  .nav.cur { background: var(--brand-50); color: var(--brand-700); font-weight: 600; }
+  .nav.gone { text-decoration: line-through; color: var(--danger); opacity: .8; }
+  .nav.gone small { text-decoration: none; margin-left: auto; font-size: 11px; }
+  .nav .dot { width: 16px; height: 16px; border-radius: 4px; background: var(--muted); border: 1px solid var(--edge); }
+  .group { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); padding: 14px 10px 4px; }
+
+  .main { overflow: auto; display: flex; flex-direction: column; min-width: 0; }
+  header.bar { position: sticky; top: 0; z-index: 5; height: 64px; display: flex; align-items: center; gap: 10px; padding: 0 24px; background: color-mix(in oklch, var(--canvas) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--edge); }
+  header.bar .title { font-weight: 600; }
+  header.bar .right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .bell { position: relative; width: 36px; height: 36px; border-radius: 8px; border: 0; background: transparent; display: grid; place-items: center; color: var(--ink-3); cursor: pointer; }
+  .bell:hover { background: var(--muted); color: var(--ink); }
+  .bell .n { position: absolute; top: -3px; right: -3px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 600; min-width: 16px; height: 16px; border-radius: 99px; display: grid; place-items: center; padding: 0 4px; }
+  .center-slot { flex: 1; display: flex; justify-content: center; }
+
+  .content { padding: 24px; display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); align-content: start; }
+  .card { background: var(--surface); border: 1px solid var(--edge); border-radius: 14px; padding: 16px; }
+  .card h4 { margin: 0 0 6px; font-size: 13px; color: var(--ink-3); font-weight: 500; }
+  .card .v { font-size: 26px; font-weight: 700; letter-spacing: -.01em; }
+  .card .d { font-size: 12px; color: var(--ok); margin-top: 4px; }
+  .card.wide { grid-column: 1 / -1; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--edge); }
+  th { color: var(--ink-3); font-weight: 500; }
+
+  /* ── The column ──────────────────────────────────────────────────── */
+  .col { overflow: hidden; background: var(--surface); border-left: 1px solid var(--edge); display: flex; flex-direction: column; min-width: 0; position: relative; }
+  .shell.overlay .col { position: fixed; right: 0; top: 52px; bottom: 0; width: var(--col); transform: translateX(100%); transition: transform .32s cubic-bezier(.2,.8,.2,1); box-shadow: -24px 0 48px -24px oklch(20% 0.05 285 / .25); z-index: 20; }
+  .shell.overlay.open .col { transform: none; }
+  .col-inner { width: var(--col); height: 100%; display: flex; flex-direction: column; }
+  .resize { position: absolute; left: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 2; }
+  .resize:hover { background: var(--brand-100); }
+  .col-head { height: 64px; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--edge); }
+  .col-head .t { font-weight: 600; }
+  .col-head .t small { display: block; font-weight: 400; color: var(--ink-3); font-size: 12px; }
+  .col-head .acts { margin-left: auto; display: flex; gap: 2px; }
+  .ib { width: 32px; height: 32px; border: 0; background: transparent; border-radius: 8px; display: grid; place-items: center; color: var(--ink-3); cursor: pointer; }
+  .ib:hover { background: var(--muted); color: var(--ink); }
+  .thread { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; font-size: 14px; }
+  .ctx { font-size: 12px; color: var(--ink-3); display: flex; align-items: center; gap: 6px; }
+  .ctx span { background: var(--brand-50); color: var(--brand-700); border: 1px solid var(--brand-100); border-radius: 99px; padding: 2px 8px; font-weight: 500; }
+  .q { align-self: flex-end; background: var(--brand-600); color: #fff; padding: 9px 12px; border-radius: 14px 14px 4px 14px; max-width: 85%; }
+  .a { line-height: 1.5; }
+  .a .steps { font-size: 12px; color: var(--ink-3); margin-bottom: 6px; }
+  .a table { margin: 8px 0; font-size: 12.5px; }
+  .a .links { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--edge); background: var(--surface); border-radius: 99px; padding: 5px 10px; font-size: 12.5px; cursor: pointer; color: var(--ink-2); }
+  .chip:hover { border-color: var(--brand-400); color: var(--brand-700); }
+  .sugs { display: flex; flex-direction: column; gap: 6px; }
+  .composer { border-top: 1px solid var(--edge); padding: 12px; }
+  .box { border: 1px solid var(--edge); border-radius: 12px; padding: 10px 10px 8px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .box:focus-within { border-color: var(--brand-500); box-shadow: 0 0 0 3px color-mix(in oklch, var(--brand-500) 18%, transparent); }
+  .box textarea { border: 0; outline: 0; resize: none; font: inherit; font-size: 14px; min-height: 22px; }
+  .box .row { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--ink-3); }
+  .send { width: 30px; height: 30px; border-radius: 8px; border: 0; background: var(--brand-600); color: #fff; display: grid; place-items: center; cursor: pointer; }
+
+  /* ── Mark: the Silvicom 360 glyph ─────────────────────────────────
+     A 360° dial ring with a gap at the bottom (a gauge — fuel, the product's origin) and a
+     four-point spark inside. The ring traces once when the column opens. */
+  .mark360 .ring { stroke-dasharray: 52 60; stroke-dashoffset: 0; transition: stroke-dashoffset .6s ease; }
+  .is-open .mark360 .ring { stroke-dashoffset: -112; }
+  .mark360 .spark { transform-origin: 12px 12px; transition: transform .4s cubic-bezier(.3,1.6,.5,1); }
+  button:hover .mark360 .spark, .is-open .mark360 .spark { transform: rotate(45deg) scale(1.08); }
+
+  /* ── Option A: gradient-ring pill ────────────────────────────────── */
+  @property --ang { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+  .optA { position: relative; height: 36px; padding: 0 10px 0 9px; border-radius: 999px; border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13.5px; color: var(--brand-700); background:
+      linear-gradient(var(--surface), var(--surface)) padding-box,
+      conic-gradient(from var(--ang), var(--brand-400), var(--teal), var(--brand-600), var(--amber), var(--brand-400)) border-box;
+    border: 1.5px solid transparent; animation: spin 6s linear infinite; }
+  .optA:hover { background: linear-gradient(var(--brand-50), var(--brand-50)) padding-box, conic-gradient(from var(--ang), var(--brand-400), var(--teal), var(--brand-600), var(--amber), var(--brand-400)) border-box; }
+  .optA.is-open { background: linear-gradient(var(--brand-600), var(--brand-600)) padding-box, conic-gradient(from var(--ang), var(--brand-400), var(--teal), var(--brand-600), var(--amber), var(--brand-400)) border-box; color: #fff; }
+  .optA.is-open kbd { background: transparent; color: #fff; border-color: oklch(100% 0 0 / .35); }
+  @keyframes spin { to { --ang: 360deg; } }
+  @media (prefers-reduced-motion: reduce) { .optA { animation: none; } }
+
+  /* ── Option B: icon twin of the bell ─────────────────────────────── */
+  .optB { width: 36px; height: 36px; border-radius: 8px; border: 0; background: transparent; display: grid; place-items: center; cursor: pointer; color: var(--brand-600); }
+  .optB:hover { background: var(--brand-50); }
+  .optB.is-open { background: var(--brand-600); color: #fff; }
+
+  /* ── Option C: the ask field ─────────────────────────────────────── */
+  .optC { width: min(440px, 100%); height: 38px; border-radius: 10px; border: 1px solid var(--edge); background: var(--surface); display: flex; align-items: center; gap: 8px; padding: 0 8px 0 10px; color: var(--ink-3); cursor: text; font-size: 14px; text-align: left; transition: border-color .15s, box-shadow .15s; }
+  .optC:hover { border-color: var(--brand-400); box-shadow: 0 0 0 4px color-mix(in oklch, var(--brand-500) 10%, transparent); }
+  .optC .ph { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .optC.is-open { border-color: var(--brand-500); color: var(--brand-700); }
+
+  /* ── Option D: solid brand chip with shimmer ─────────────────────── */
+  .optD { position: relative; overflow: hidden; height: 36px; padding: 0 12px 0 10px; border-radius: 10px; border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; color: #fff; font-weight: 600; font-size: 13.5px; background: linear-gradient(135deg, var(--brand-500), var(--brand-700)); box-shadow: 0 1px 0 oklch(100% 0 0 / .25) inset, 0 4px 14px -4px color-mix(in oklch, var(--brand-600) 60%, transparent); }
+  .optD::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, oklch(100% 0 0 / .35) 50%, transparent 65%); transform: translateX(-120%); }
+  .optD:hover::after { transition: transform .7s ease; transform: translateX(120%); }
+  .optD.is-open { background: var(--brand-700); box-shadow: 0 0 0 3px var(--brand-100); }
+
+  /* ── Option E: segmented with the bell ───────────────────────────── */
+  .optE-wrap { display: inline-flex; align-items: center; border: 1px solid var(--edge); border-radius: 10px; background: var(--surface); padding: 2px; gap: 2px; }
+  .optE-wrap .bell { width: 34px; height: 32px; }
+  .optE { height: 32px; padding: 0 10px 0 8px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13.5px; color: var(--ink-2); }
+  .optE:hover { background: var(--muted); color: var(--brand-700); }
+  .optE.is-open { background: var(--brand-50); color: var(--brand-700); box-shadow: inset 0 0 0 1px var(--brand-100); }
+  .optE .live { width: 6px; height: 6px; border-radius: 99px; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in oklch, var(--ok) 25%, transparent); }
+
+  .tip { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); background: oklch(20% 0.02 265); color: #fff; font-size: 13px; padding: 8px 14px; border-radius: 99px; z-index: 60; opacity: .92; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div class="picker" role="toolbar" aria-label="Mockup controls">
+  <b>Button</b>
+  <button data-opt="A" aria-pressed="true">A · Gradient-ring pill</button>
+  <button data-opt="B" aria-pressed="false">B · 360 mark, icon only</button>
+  <button data-opt="C" aria-pressed="false">C · Ask field</button>
+  <button data-opt="D" aria-pressed="false">D · Brand chip</button>
+  <button data-opt="E" aria-pressed="false">E · Paired with bell</button>
+  <span class="sep"></span>
+  <b>Column</b>
+  <button data-mode="push" aria-pressed="true">Pushes page (Samsara)</button>
+  <button data-mode="overlay" aria-pressed="false">Slides over page</button>
+</div>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="m360" viewBox="0 0 24 24">
+    <g class="mark360" fill="none">
+      <circle class="ring" cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" transform="rotate(120 12 12)" />
+      <path class="spark" d="M12 6.2c.5 3 2.8 5.3 5.8 5.8-3 .5-5.3 2.8-5.8 5.8-.5-3-2.8-5.3-5.8-5.8 3-.5 5.3-2.8 5.8-5.8Z" fill="currentColor" />
+    </g>
+  </symbol>
+  <symbol id="bell" viewBox="0 0 24 24"><path d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<div class="shell" id="shell">
+  <aside class="sidebar">
+    <div class="logo"><i></i>Silvicom 360</div>
+    <div class="search">Search <kbd>⌘K</kbd></div>
+    <div class="nav cur"><span class="dot"></span>Dashboard</div>
+    <div class="nav"><span class="dot"></span>Chat</div>
+    <div class="nav gone"><span class="dot"></span>Ask AI <small>removed</small></div>
+    <div class="group">Fuel</div>
+    <div class="nav"><span class="dot"></span>Fuel costs</div>
+    <div class="nav"><span class="dot"></span>Fuel log</div>
+    <div class="nav"><span class="dot"></span>Fuel cards</div>
+    <div class="group">Fleet</div>
+    <div class="nav"><span class="dot"></span>Live map</div>
+    <div class="nav"><span class="dot"></span>Drivers</div>
+    <div class="nav"><span class="dot"></span>Dispatch</div>
+    <div class="group">Shop</div>
+    <div class="nav"><span class="dot"></span>Maintenance</div>
+  </aside>
+
+  <div class="main">
+    <header class="bar">
+      <span class="title">Fleet overview</span>
+      <div class="center-slot" id="slotC"></div>
+      <div class="right" id="right"></div>
+    </header>
+    <section class="content">
+      <div class="card"><h4>Fuel spend · Nov</h4><div class="v">$412,880</div><div class="d">−3.1% vs Oct</div></div>
+      <div class="card"><h4>Fleet MPG</h4><div class="v">6.84</div><div class="d">+0.12 on band</div></div>
+      <div class="card"><h4>Open cases</h4><div class="v">17</div><div class="d" style="color:var(--danger)">5 critical</div></div>
+      <div class="card"><h4>Idle hours</h4><div class="v">1,206</div><div class="d">−8% vs Oct</div></div>
+      <div class="card wide">
+        <h4>Biggest savings this month</h4>
+        <table>
+          <thead><tr><th>Truck</th><th>Driver</th><th>Gallons</th><th>MPG</th><th>Saved</th></tr></thead>
+          <tbody>
+            <tr><td>1142</td><td>R. Alvarez</td><td>1,284</td><td>7.41</td><td>$1,920</td></tr>
+            <tr><td>1087</td><td>D. Kovač</td><td>1,190</td><td>7.22</td><td>$1,610</td></tr>
+            <tr><td>1203</td><td>T. Nguyen</td><td>1,402</td><td>7.05</td><td>$1,388</td></tr>
+            <tr><td>0978</td><td>M. Petrović</td><td>1,111</td><td>6.98</td><td>$1,204</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <aside class="col" id="col" aria-label="Ask AI" aria-hidden="true">
+    <div class="resize" title="Drag to resize"></div>
+    <div class="col-inner">
+      <div class="col-head">
+        <svg width="22" height="22" style="color:var(--brand-600)"><use href="#m360"/></svg>
+        <div class="t">Ask 360<small>Reads only the pages you can open</small></div>
+        <div class="acts">
+          <button class="ib" title="New conversation">＋</button>
+          <button class="ib" title="Open full page">⤢</button>
+          <button class="ib" id="close" title="Close (Esc)">✕</button>
+        </div>
+      </div>
+      <div class="thread">
+        <div class="ctx">Asking about <span>Fleet overview · Nov</span></div>
+        <div class="q">Which trucks burned the most fuel idling this week?</div>
+        <div class="a">
+          <div class="steps">✓ Read idle report · ✓ Ranked by vehicle</div>
+          Three trucks account for 41% of this week's idle fuel. <b>1203</b> leads with 38 idle hours, mostly overnight in Joliet.
+          <table>
+            <thead><tr><th>Truck</th><th>Idle h</th><th>Gal</th></tr></thead>
+            <tbody><tr><td>1203</td><td>38.2</td><td>31.4</td></tr><tr><td>1087</td><td>29.7</td><td>24.1</td></tr><tr><td>0978</td><td>22.0</td><td>18.3</td></tr></tbody>
+          </table>
+          <div class="links"><button class="chip">Open in Idling →</button><button class="chip">Download CSV</button></div>
+        </div>
+        <div class="sugs">
+          <button class="chip">Cards with an override this month</button>
+          <button class="chip">Drivers with a medical due in 30 days</button>
+        </div>
+      </div>
+      <div class="composer">
+        <div class="box">
+          <textarea rows="1" placeholder="Ask about your fleet…"></textarea>
+          <div class="row"><span>Enter to send · Shift+Enter new line</span><button class="send">↑</button></div>
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<div class="tip" id="tip">Click the Ask button in the header, or press ⌘J / Ctrl J. Esc closes.</div>
+
+<script>
+  const bell = `<button class="bell" title="Notifications"><svg width="20" height="20"><use href="#bell"/></svg><span class="n">3</span></button>`;
+  const mark = (s = 18) => `<svg width="${s}" height="${s}"><use href="#m360"/></svg>`;
+  const OPTIONS = {
+    A: { right: `<button class="optA ask">${mark()}<span>Ask AI</span><kbd>⌘J</kbd></button>${bell}` },
+    B: { right: `<button class="optB ask" title="Ask AI (⌘J)" aria-label="Ask AI">${mark(22)}</button>${bell}` },
+    C: { center: `<button class="optC ask">${mark()}<span class="ph">Ask about trucks, fuel, drivers…</span><kbd>⌘J</kbd></button>`, right: bell },
+    D: { right: `<button class="optD ask">${mark()}<span>Ask 360</span></button>${bell}` },
+    E: { right: `<span class="optE-wrap"><button class="optE ask">${mark()}<span>Ask</span><span class="live" title="Ready"></span></button>${bell}</span>` },
+  };
+  const shell = document.getElementById("shell"), col = document.getElementById("col");
+  const right = document.getElementById("right"), slotC = document.getElementById("slotC");
+  let open = false;
+
+  function setOpen(v) {
+    open = v;
+    shell.classList.toggle("open", v);
+    col.setAttribute("aria-hidden", String(!v));
+    document.querySelectorAll(".ask").forEach(b => { b.classList.toggle("is-open", v); b.setAttribute("aria-expanded", String(v)); });
+    if (v) setTimeout(() => col.querySelector("textarea").focus(), 200);
+  }
+  function render(opt) {
+    const o = OPTIONS[opt];
+    right.innerHTML = o.right || "";
+    slotC.innerHTML = o.center || "";
+    document.querySelectorAll(".ask").forEach(b => b.addEventListener("click", () => setOpen(!open)));
+    setOpen(open);
+  }
+  document.querySelectorAll("[data-opt]").forEach(b => b.addEventListener("click", () => {
+    document.querySelectorAll("[data-opt]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    render(b.dataset.opt);
+  }));
+  document.querySelectorAll("[data-mode]").forEach(b => b.addEventListener("click", () => {
+    document.querySelectorAll("[data-mode]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    shell.classList.toggle("overlay", b.dataset.mode === "overlay");
+  }));
+  document.getElementById("close").addEventListener("click", () => setOpen(false));
+  addEventListener("keydown", e => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") { e.preventDefault(); setOpen(!open); }
+    if (e.key === "Escape" && open) setOpen(false);
+  });
+
+  // Drag-to-resize the column (320–640px), as Samsara's panel does.
+  const handle = col.querySelector(".resize");
+  handle.addEventListener("pointerdown", e => {
+    handle.setPointerCapture(e.pointerId);
+    shell.style.transition = "none";
+    const move = ev => {
+      const w = Math.min(640, Math.max(320, innerWidth - ev.clientX));
+      document.documentElement.style.setProperty("--col", w + "px");
+    };
+    const up = () => { handle.removeEventListener("pointermove", move); shell.style.transition = ""; };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up, { once: true });
+  });
+
+  render("A");
+  setTimeout(() => document.getElementById("tip").classList.add("hidden"), 6000);
+</script>
+</body>
+</html>
