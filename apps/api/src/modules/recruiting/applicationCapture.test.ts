@@ -356,6 +356,19 @@ describe("every document, as a photo or a PDF, and several training certificates
     expect(result).toMatchObject({ code: "application_not_sent" });
   });
 
+  /**
+   * AS-3 (D-AS9): a link the office sent FOR the document photos takes them before any form is sent — the
+   * office asked for the papers now. A link sent for anything else, or the full link, keeps AF4's wait.
+   */
+  it("takes the papers before the form when the office sent the link for them, and only then", async () => {
+    const ask = (requested_parts: string[] | null) =>
+      startCapture(seed({ application_sent_at: null, requested_parts }).client, TOKEN, { slot: "passport", content_type: "application/pdf" }, NOW);
+    expect(await ask(["documents"])).toHaveProperty("captureId");
+    expect(await ask(["part1", "documents"])).toHaveProperty("captureId");
+    expect(await ask(["part1"])).toMatchObject({ code: "application_not_sent" });
+    expect(await ask(null)).toMatchObject({ code: "application_not_sent" });
+  });
+
   it("files every staged paper under its own kind — the SSN card as `ssn_card`, two certificates as two", async () => {
     const rows = [
       { id: "c1", slot: "ssn_card", ordinal: 0, content_type: "image/webp" },

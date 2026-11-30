@@ -5,6 +5,7 @@ import {
   captureSlotOffered,
   APPLICATION_CAPTURES_BUCKET,
   APPLICATION_ONLY_CAPTURE_SLOTS,
+  documentsSentOnTheirOwn,
   APPLICATION_CAPTURE_DOCUMENT_KIND,
   APPLICATION_CAPTURE_PAGE,
   DOCUMENTS_BUCKET,
@@ -101,7 +102,12 @@ async function openSession(
   // AF4: the medical certificate and the Social Security card are the application's documents, so
   // they wait for the office to send it. The licence photographs belong to the permissions visit
   // (AF3), and the marks to the ceremonies that stage them, so those stay open from consent onward.
-  if (APPLICATION_ONLY_CAPTURE_SLOTS.includes(slot) && !invitation.application_sent_at) {
+  // AS-3 (D-AS9): unless the office sent this link FOR the document photos — then the papers are what it
+  // asked for now (`documentsSentOnTheirOwn`). A full link keeps AF4's rule unchanged.
+  if (
+    APPLICATION_ONLY_CAPTURE_SLOTS.includes(slot) && !invitation.application_sent_at
+    && !documentsSentOnTheirOwn(invitation.requested_parts)
+  ) {
     return APPLICATION_NOT_SENT;
   }
   // §11 D-RS6: a document the carrier stopped asking for is not taken — the page no longer offers it, so

@@ -74,6 +74,9 @@ export interface ApplyPhases {
    * does not send it, and under that API approval DID open signing.
    */
   signingOpenedAt?: string | null;
+  intakeCompletedAt?: string | null;
+  /** AS-3 (0671, D-AS9): what the office sent this link for; NULL/absent = the full application. */
+  requestedParts?: string[] | null;
 }
 
 /**

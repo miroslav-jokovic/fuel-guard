@@ -26,6 +26,7 @@ import { applyPartOne } from "@/features/apply/partOneFacts";
 import { useEsignConsentStep } from "@/features/apply/useEsignConsentStep";
 import { usePartOneStep } from "@/features/apply/partOne/usePartOneStep";
 import { draftStatusLabel, useApplicationDraft } from "@/features/apply/useApplicationDraft";
+import { partsLinkScreens } from "@/features/apply/partsLink";
 import DraftNotice from "@/features/apply/DraftNotice.vue";
 import { provideLocalCopy } from "@/features/apply/deviceCopies";
 import { useApplicationSending } from "@/features/apply/useApplicationSending";
@@ -179,7 +180,7 @@ const autosave = useApplicationDraft(token, draft, {
   enabled: computed(
     () =>
       autosaveEnabled.value && !consentNeeded.value && !partOneNeeded.value && !ceremonyNeeded.value
-      && !waitingForApplication.value,
+      && !waitingForApplication.value && !parts.value.partial,
   ),
   section: computed(() => wizard.furthestSection.value),
   revision: draftRevision,
@@ -277,6 +278,13 @@ const waitingForApplication = computed(() => {
   const phases = invitation.data.value?.phases;
   return phases?.applicationSentAt === null && Boolean(phases.releasesCompletedAt || ceremonyDone.value);
 });
+// AS-3 (D-AS9): a link sent for chosen parts narrows the chain (`partsLink.ts`); a full link passes through.
+const photosFinished = ref(false);
+const parts = computed(() => partsLinkScreens({
+  requestedParts: invitation.data.value?.phases?.requestedParts, applicationSentAt: invitation.data.value?.phases?.applicationSentAt,
+  partOneNeeded: partOneNeeded.value, ceremonyNeeded: ceremonyNeeded.value, expectationsNeeded: expectationsNeeded.value,
+  photosFinished: photosFinished.value,
+}));
 /** U1: the stage the bar marks, from the phases the link serves (`stages.ts`). */
 const stageFacts = computed(() => ({
   applicationSent: Boolean(invitation.data.value?.phases?.applicationSentAt),
@@ -329,16 +337,18 @@ watch(
     :submitted="submitted"
     :awaiting-review="awaitingReview && !ask.answering.value"
     :ask="ask"
-    :expectations-needed="expectationsNeeded"
+    :expectations-needed="parts.expectationsNeeded"
     :ceremony-available="ceremonyAvailable"
     :esign-consent="esignConsent"
     :consent-needed="consentNeeded"
     :consenting="consenting"
     :consent-failed="consentFailed"
-    :part-one-needed="partOneNeeded"
+    :part-one-needed="parts.partOneNeeded"
     :part-one-inputs="partOneInputs"
     :refresh-part-one="refreshPartOne"
-    :ceremony-needed="ceremonyNeeded"
+    :ceremony-needed="parts.ceremonyNeeded"
+    :photos-needed="parts.photosNeeded"
+    :parts-done="parts.partsDone"
     :releases="releases"
     :waiting-for-application="waitingForApplication"
     :awaiting-office="awaitingOffice"
@@ -353,6 +363,7 @@ watch(
     @agree="agree"
     @part-one-done="partOneFinished"
     @ceremony-done="ceremonyDone = true"
+    @photos-done="photosFinished = true"
     @unlocked="released = $event"
     @send="send"
   >

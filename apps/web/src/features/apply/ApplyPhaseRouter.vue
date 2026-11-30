@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, toRef } from "vue";
-import { AppCard as BaseCard } from "@silvicom/ui";
+import { AppButton as BaseButton, AppCard as BaseCard } from "@silvicom/ui";
+import DocumentCaptureFields from "@/features/apply/DocumentCaptureFields.vue";
 import ApplicationFiledCard from "@/features/apply/ApplicationFiledCard.vue";
 import AskAgainScreen from "@/features/apply/AskAgainScreen.vue";
 import { askAgainIssue, type useAskAgain } from "@/features/apply/askAgain";
@@ -88,6 +89,10 @@ const props = defineProps<{
   partOneInputs: PartOneInputs | null;
   refreshPartOne: () => Promise<PartOneInputs | null>;
   ceremonyNeeded: boolean;
+  /** AS-3 (D-AS9): a link sent for the document photos, still on them (`partsLink.ts`). */
+  photosNeeded: boolean;
+  /** AS-3: everything a parts link was sent for is done, and no form has been sent. */
+  partsDone: boolean;
   releases: ApplyRelease[];
   waitingForApplication: boolean;
   awaitingOffice: boolean;
@@ -112,6 +117,7 @@ const emit = defineEmits<{
   agree: [];
   partOneDone: [];
   ceremonyDone: [];
+  photosDone: [];
   unlocked: [released: Released];
   send: [];
 }>();
@@ -212,6 +218,30 @@ const emit = defineEmits<{
       :adoptions="invitation.data.value?.adoptions"
       @done="emit('ceremonyDone')"
     />
+  </BaseCard>
+
+  <!-- AS-3 (D-AS9): a link the office sent for the document photos. The application's own list, under
+       its own heading; "I'm done" ends the visit, never an upload — each photo is sent as it is confirmed. -->
+  <template v-else-if="photosNeeded">
+    <ApplyScreenMark name="documents" />
+    <div>
+      <h1 class="text-2xl font-semibold text-ink">{{ APPLY_COPY.partsLink.photosHeading(invitation.data.value?.carrier ?? '') }}</h1>
+      <p class="mt-1 text-sm text-ink-muted">{{ APPLY_COPY.partsLink.photosIntro }}</p>
+    </div>
+    <BaseCard>
+      <DocumentCaptureFields :token="token" :captures="invitation.data.value?.captures ?? []" bare />
+    </BaseCard>
+    <div class="flex justify-end">
+      <BaseButton variant="primary" data-photos-done @click="emit('photosDone')">{{ APPLY_COPY.partsLink.photosDone }}</BaseButton>
+    </div>
+  </template>
+
+  <!-- AS-3: everything this link was sent for is done. Ahead of the permissions wait below, whose words
+       promise an application link that a parts link may never be sent. -->
+  <BaseCard v-else-if="partsDone">
+    <ApplyScreenMark name="parts.done" />
+    <ApplyWaitScreen :token="token" :carrier="invitation.data.value?.carrier ?? ''" :phases="invitation.data.value?.phases ?? null" :owes="invitation.data.value?.owes ?? []" :heading="APPLY_COPY.partsLink.doneHeading" :note="APPLY_COPY.partsLink.doneNote"
+      :body="APPLY_COPY.partsLink.doneBody(invitation.data.value?.carrier ?? '')" />
   </BaseCard>
 
   <!-- AF4 (plan §3.1 row 5): permissions in, form not sent. Before the unlock gate: nothing is shown. -->

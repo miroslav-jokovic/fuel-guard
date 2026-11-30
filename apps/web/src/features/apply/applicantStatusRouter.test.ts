@@ -17,7 +17,7 @@ const invitation = { isLoading: ref(false), isError: ref(false), data: ref({ car
 const OFF = {
   submitted: false, awaitingReview: false, expectationsNeeded: false, ceremonyAvailable: false, esignConsent: null,
   consentNeeded: false, consenting: false, consentFailed: false, partOneNeeded: false, partOneInputs: null,
-  refreshPartOne: async () => null, ceremonyNeeded: false, releases: [],
+  refreshPartOne: async () => null, ceremonyNeeded: false, photosNeeded: false, partsDone: false, releases: [],
   waitingForApplication: false, awaitingOffice: false, locked: false, awaitingSignature: false, packetStops: [],
   packetAdopted: null, sending: false, sendError: null, sendIssues: [],
   // F5: no question from the office is open, which is nearly every application.
@@ -34,6 +34,28 @@ describe("the phase chain's wait screens", () => {
     expect(screen.exists()).toBe(true);
     expect(screen.props("phases")).toEqual(PHASES);
     expect(screen.props("owes")).toEqual(["videos"]);
+  });
+
+  /** AS-3 (D-AS9): the end of a parts link is a wait screen too, and it never promises an application. */
+  it("partsDone is handed the phases, and says everything is done rather than that a form is coming", () => {
+    const w = shallowMount(ApplyPhaseRouter, {
+      props: { token: "tok", invitation: invitation as never, draft: {} as never, ...OFF, partsDone: true, waitingForApplication: true },
+      global: { renderStubDefaultSlot: true },
+    });
+    const screen = w.findComponent(ApplyWaitScreen);
+    expect(screen.props("phases")).toEqual(PHASES);
+    expect(screen.props("heading")).toBe("That's everything for now");
+  });
+
+  it("photosNeeded shows the document list and hands the finish press back to the page", async () => {
+    const w = shallowMount(ApplyPhaseRouter, {
+      props: { token: "tok", invitation: invitation as never, draft: {} as never, ...OFF, photosNeeded: true, partsDone: true },
+      global: { renderStubDefaultSlot: true },
+    });
+    expect(w.findComponent({ name: "DocumentCaptureFields" }).props("token")).toBe("tok");
+    expect(w.findComponent(ApplyWaitScreen).exists()).toBe(false);
+    await w.find("[data-photos-done]").trigger("click");
+    expect(w.emitted("photosDone")).toHaveLength(1);
   });
 
   /** F5 (0607): while the office waits on an answer, the wait screen is its questions. */
