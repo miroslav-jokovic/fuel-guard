@@ -113,6 +113,14 @@ later without the features above noticing.
 - **Financial store** — McLeod settlements/AP/billing ingestion into `financial_entries`
   (schema shipped 0257; ingestion is the work).
 - **Toll expense collection** — manual upload first (D-S360-3).
+- **Breakdowns and repair search** — the owner's go, 2026-11-30 ("proceed as recommended"). A truck or
+  trailer that cannot finish its trip opens a breakdown case. The case shows shops we have used before for
+  that kind of repair near that spot, truck-care chain stores, and other truck shops, mobile mechanics and
+  tows from open map data. The dispatcher calls, records the answer, and sends the shop to the driver.
+  Measured: about 147 outside repairs a month, 52 % at four chains, and FleetPal already records the exact
+  store for each one. **D-S360-9: a breakdown is its own case, reachable from Dispatch and Maintenance; it
+  ranks only on data Silvicom may keep and puts no AI in the critical path.** Plan:
+  `docs/plans/maintenance/REPAIR-SEARCH-PLAN.md`; provider and licence research beside it.
 - **Roadside inspection challenges (DataQs)** — the owner's go, 2026-10-10. FMCSA's public open data
   holds **1,390** roadside inspections for USDOT 1864495 (2023-10-11 → 2026-10-07): 1,422 violations,
   230 out-of-service inspections, and 741 violations in the current SMS snapshot. Nothing in the

@@ -186,7 +186,11 @@ every one resolved live [M].
 
 ---
 
-## 3. Decisions (proposed, D-IRS*; each becomes binding when the owner rules its Q)
+## 3. Decisions (D-IRS*)
+
+**Ruled 2026-11-30 by the owner, "proceed as recommended":** D-IRS1–D-IRS11 are binding. Q-IRS1, 3, 10, 12
+and 13 are answered as their recommendations in §11. Q-IRS11 is the owner's Samsara console step; until it is
+done, the interim send in §7.6 is what ships.
 
 - **D-IRS1 — repair shops' business contact data is ours to keep** (Q-IRS3).
   - What is kept, for vendor *locations* of type REPAIR_SERVICES only: phone, street, city, state, ZIP and website.
@@ -783,12 +787,12 @@ and error states, with the module switched on for the staging org. The CI browse
 
 | Q | Question | Recommendation | Blocks | Ships without it? |
 |---|---|---|---|---|
-| **Q-IRS1** | Add "Breakdowns and repair search" to `docs/SILVICOM-360.md` scope (required by :138) | Yes, under Maintenance, also reachable from Dispatch | All build | No |
-| **Q-IRS3 (D-IRS1)** | Keep repair shops' business phone and address | Yes, for REPAIR_SERVICES locations only | RS1, RS2 | No |
-| **Q-IRS10 (D-IRS2)** | A breakdown is its own case; amend D-DA6 | Yes | RS5 | No |
-| **Q-IRS11** | Give the Samsara token "Write Messages" (Driver Workflow), in the Samsara console | Yes; the token already reads everything else | RS8 automatic send | **Yes**: Copy for Samsara (§7.6) |
-| **Q-IRS12** | Who may open and act on breakdowns by default | Admin, fleet manager, dispatcher; technician via the Permissions page if wanted | RS5 surfaces | No (needs a default) |
-| **Q-IRS13** | Publish the monthly Overture extract as a release asset of this public repo | Yes (open data, attribution in notes) | RS4 | No |
+| **Q-IRS1** ✅ ruled yes, D-S360-9 | Add "Breakdowns and repair search" to `docs/SILVICOM-360.md` scope (required by :138) | Yes, under Maintenance, also reachable from Dispatch | All build | No |
+| **Q-IRS3 (D-IRS1)** ✅ ruled yes | Keep repair shops' business phone and address | Yes, for REPAIR_SERVICES locations only | RS1, RS2 | No |
+| **Q-IRS10 (D-IRS2)** ✅ ruled yes; D-DA6 amended | A breakdown is its own case; amend D-DA6 | Yes | RS5 | No |
+| **Q-IRS11** (owner's console step; the owner said proceed, 2026-11-30) | Give the Samsara token "Write Messages" (Driver Workflow), in the Samsara console | Yes; the token already reads everything else | RS8 automatic send | **Yes**: Copy for Samsara (§7.6) |
+| **Q-IRS12** ✅ ruled: admin, fleet manager, dispatcher | Who may open and act on breakdowns by default | Admin, fleet manager, dispatcher; technician via the Permissions page if wanted | RS5 surfaces | No (needs a default) |
+| **Q-IRS13** ✅ ruled yes | Publish the monthly Overture extract as a release asset of this public repo | Yes (open data, attribution in notes) | RS4 | No |
 | **Q-IRS14** | How the breakdown links to the FleetPal work order | Suggest + confirm (read-only); creating the WO in FleetPal waits for a write-scope test | RS10 | Yes (link stays manual) |
 | **Q-IRS15** | Wrench on the live-map truck card | Decide on a mock | Map entry only | Yes |
 | **Q-IRS16** | Go-live thresholds | recall@10 ≥ 70 % (backtest), false eligibility ≤ 5 % (truth set) | GA | Shadow can run |
@@ -828,7 +832,7 @@ Each RS is one PR, merged green.
 
 | Step | Contents | Depends on | Exit (must be true to merge) |
 |---|---|---|---|
-| **RS0** | This plan; the Silvicom 360 scope line; rulings recorded | Owner | Q-IRS1/3/10/12/13 ruled |
+| **RS0** ✅ | This plan; the Silvicom 360 scope line; rulings recorded | Owner | Q-IRS1/3/10/12/13 ruled (2026-11-30) |
 | **RS1** | `fleetpal_vendor_locations` (migration) + schema + manifest regen + ingest + readers; fix `shelf.ts:44` | RS0 | S4 done; contract gate both ways; matrix + `expectOrgScoped` |
 | **RS2a** | `repair_shops` + `repair_shop_claims` migration (new tables, exempt from ordering) | RS0 | RLS matrix, append-only matrix |
 | **RS2b** | Locate ladder (pure) + nightly builder job (fleetpal locations → shops) + Census batch + staff pin route | RS1, RS2a, S3 | Ladder tests per rung; shop count = repair locations; precision mix as in §1.3 ± sync drift |
@@ -875,3 +879,7 @@ A cross-module chain goes in `apps/api/src/orchestration/`, as `warningDesk.ts` 
 ## 15. Progress log
 
 Append one entry per merged step, at the end, with the PR number and date.
+
+- **2026-11-30 — RS0.** The owner ruled every recommendation ("proceed as recommended"). D-S360-9 added to
+  `docs/SILVICOM-360.md`. D-DA6 amended in `drivers-app/DRIVER-APP-ENTERPRISE-PLAN.md` (a breakdown opens a
+  breakdown case). Q-IRS11 waits on the owner's Samsara console step; the interim send ships until then.
