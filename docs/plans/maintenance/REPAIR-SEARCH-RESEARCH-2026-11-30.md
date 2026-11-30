@@ -1,5 +1,8 @@
 # Intelligent Repair Search — research and architecture (2026-11-30)
 
+> **Superseded as the build plan by `REPAIR-SEARCH-PLAN.md`** (same day, after a code audit and FleetPal
+> vendor-location measurements). Keep this file for the provider, price and licence research (§3).
+
 Owner's brief, 2026-11-30: research and propose an enterprise-grade, low-cost search that finds a verified
 heavy-duty repair shop, mobile mechanic or tow for a broken-down truck or trailer, ranks it, and keeps an
 internal vendor database. **Research only — nothing here is built, no code or schema changed.**
