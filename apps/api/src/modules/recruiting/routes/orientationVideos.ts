@@ -1,8 +1,10 @@
 import { Router } from "express";
 import {
   orientationVideoCreateSchema,
+  orientationVideoOfficeSchema,
   orientationVideoUpdateSchema,
   type OrientationVideoCreate,
+  type OrientationVideoOffice,
   type OrientationVideoUpdate,
 } from "@silvicom/shared";
 import { requireAuth, requireOrg, requireSection } from "../../../middleware/auth.js";
@@ -17,6 +19,7 @@ import {
   updateOrientationVideo,
 } from "../orientationVideos.js";
 import { applicantOrientationVideos, sendOrientationVideos } from "../orientationVideosApplicant.js";
+import { recordVideosWatchedInOffice } from "../orientationVideosOffice.js";
 
 /**
  * The orientation videos, the office's side (HW8a, 0539; HIRING-WORKFLOW-AUDIT-2026-10-31 §4.8).
@@ -115,6 +118,32 @@ export function recruitmentOrientationVideosRouter(): Router {
         return;
       }
       res.json(sent);
+    }),
+  );
+
+  // AS-5 (D-AS3): the applicant watched them at the desk, and the office says so (`orientationVideosOffice.ts`).
+  router.post(
+    "/applicants/:driverId/orientation-videos/watched-in-office",
+    requireOrg,
+    canManage,
+    validateBody(orientationVideoOfficeSchema),
+    asyncHandler(async (req, res) => {
+      const admin = getSupabaseAdmin(getAppLocals(req).env);
+      const orgId = req.auth!.orgId!;
+      const driverId = String(req.params.driverId ?? "");
+      const { videoIds } = res.locals.body as OrientationVideoOffice;
+      const recorded = await recordVideosWatchedInOffice(
+        admin, orgId, driverId, { userId: req.auth!.userId, email: req.auth!.email ?? null, role: req.auth!.role ?? null }, videoIds,
+      );
+      if (isOrientationVideoError(recorded)) {
+        res.status(recorded.status).json(apiError(recorded.code, recorded.message));
+        return;
+      }
+      await writeAudit(admin, {
+        orgId, actorId: req.auth!.userId, action: "recruitment.orientation_videos_recorded_in_office",
+        entity: "drivers", entityId: driverId, meta: { videoIds },
+      });
+      res.status(201).json(recorded);
     }),
   );
 

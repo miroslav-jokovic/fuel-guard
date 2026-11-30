@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { computed, toRef } from "vue";
+import { computed, ref, toRef, watch } from "vue";
 import { formatDisplayDate, formatDisplayDateTime } from "@silvicom/shared";
-import { AppButton as BaseButton, AppCallout, QueryState } from "@silvicom/ui";
+import { AppButton as BaseButton, AppCallout, AppCheckbox, QueryState } from "@silvicom/ui";
 import { useSessionStore } from "@/stores/session";
 import { useToastStore } from "@/stores/toast";
-import { useApplicantOrientationVideos, useSendOrientationVideos } from "@/features/recruitment/useOrientationVideos";
+import {
+  useApplicantOrientationVideos,
+  useRecordVideosInOffice,
+  useSendOrientationVideos,
+} from "@/features/recruitment/useOrientationVideos";
 
 /**
  * The orientation videos step's drawer (HW8a, 0539; HIRING-WORKFLOW-AUDIT-2026-10-31 §4.8) — it was
@@ -21,6 +25,10 @@ import { useApplicantOrientationVideos, useSendOrientationVideos } from "@/featu
  * "send the link again", and the button says that before it is pressed.
  *
  * An empty list is the state this ships in (Q-WF8 is the owner's): it says where to add the videos.
+ *
+ * ── WATCHED IN THE OFFICE (AS-5, D-AS3) ──────────────────────────────────────────────────────
+ * Or they watched them at the desk: the office ticks which, and the row is signed in the office user's name
+ * (`recorded_by`), so the line under the list says who recorded it rather than "ticked I watched these".
  */
 const props = defineProps<{ driverId: string }>();
 const session = useSessionStore();
@@ -42,6 +50,24 @@ const TEXT_WORDS: Record<string, string> = {
   held: "— not by text: they have not agreed to texts",
   failed: "— the text could not be sent",
 };
+
+// AS-5: the videos not yet covered by any tick, preselected; the office unticks any they did not watch.
+const record = useRecordVideosInOffice();
+const watched = ref<string[]>([]);
+const unwatched = computed(() => (view.value?.videos ?? []).filter((v) => !v.attestedAt));
+watch(unwatched, (list) => (watched.value = list.map((v) => v.id)), { immediate: true });
+const toggle = (id: string, on: boolean): void => {
+  watched.value = on ? [...new Set([...watched.value, id])] : watched.value.filter((w) => w !== id);
+};
+
+async function recordInOffice(): Promise<void> {
+  try {
+    await record.mutateAsync({ driverId: props.driverId, videoIds: watched.value });
+    toast.success("Videos recorded", "Recorded as watched in the office.");
+  } catch (e) {
+    toast.error("Could not record the videos", e instanceof Error ? e.message : undefined);
+  }
+}
 
 async function sendVideos(): Promise<void> {
   try {
@@ -83,7 +109,12 @@ async function sendVideos(): Promise<void> {
         </ul>
 
         <p v-if="view.lastAttestation" class="text-xs text-ink-secondary" data-testid="last-attestation">
-          {{ view.lastAttestation.signerName }} ticked “I watched these” on {{ formatDisplayDateTime(view.lastAttestation.attestedAt) }}.
+          <template v-if="view.lastAttestation.inOffice">
+            {{ view.lastAttestation.signerName }} recorded them as watched in the office on {{ formatDisplayDateTime(view.lastAttestation.attestedAt) }}.
+          </template>
+          <template v-else>
+            {{ view.lastAttestation.signerName }} ticked “I watched these” on {{ formatDisplayDateTime(view.lastAttestation.attestedAt) }}.
+          </template>
         </p>
         <p class="text-xs text-ink-muted" data-testid="sent-at">
           {{ view.sentAt ? `Last sent ${formatDisplayDateTime(view.sentAt)}.` : "Not sent yet." }}
@@ -100,6 +131,24 @@ async function sendVideos(): Promise<void> {
             <p class="text-xs text-ink-muted">
               Goes by email, and by text if they agreed to texts. It replaces their application link; the old one stops working.
             </p>
+          </div>
+
+          <div v-if="unwatched.length > 0" class="space-y-2 border-t border-edge pt-4" data-testid="watched-in-office">
+            <h4 class="text-sm font-semibold text-ink">Done in the office</h4>
+            <p class="text-xs text-ink-muted">Did they watch them here? Tick the ones they watched. It is recorded in your name.</p>
+            <ul class="space-y-1">
+              <li v-for="v in unwatched" :key="v.id">
+                <AppCheckbox
+                  :model-value="watched.includes(v.id)"
+                  :label="v.title"
+                  :disabled="record.isPending.value"
+                  @update:model-value="(on: boolean) => toggle(v.id, on)"
+                />
+              </li>
+            </ul>
+            <BaseButton size="sm" :disabled="watched.length === 0 || record.isPending.value" data-testid="record-in-office" @click="recordInOffice">
+              {{ record.isPending.value ? "Recording…" : "Record as watched" }}
+            </BaseButton>
           </div>
         </template>
       </template>

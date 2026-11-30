@@ -12,13 +12,15 @@ import OrientationVideosPanel from "@/features/recruitment/OrientationVideosPane
 const state = vi.hoisted(() => ({
   view: null as unknown,
   requests: [] as Array<{ url: string; method: string }>,
+  bodies: [] as unknown[],
   canManage: true,
 }));
 vi.mock("@/lib/api", () => ({
-  apiFetch: vi.fn(async (url: string, opts?: { method?: string }) => {
+  apiFetch: vi.fn(async (url: string, opts?: { method?: string; body?: unknown }) => {
     const method = opts?.method ?? "GET";
     if (method !== "GET") {
       state.requests.push({ url, method });
+      state.bodies.push(opts?.body);
       return { ok: true, data: { sentAt: "2026-10-31T15:00:00Z", email: { sent: true, email: "ana@x.test", reason: null }, text: { state: "held", reason: "no_consent" } } };
     }
     return { ok: true, data: state.view };
@@ -49,6 +51,7 @@ beforeEach(() => {
   setActivePinia(createPinia());
   state.view = VIEW;
   state.requests = [];
+  state.bodies = [];
   state.canManage = true;
 });
 
@@ -94,5 +97,35 @@ describe("OrientationVideosPanel", () => {
     await settle(w);
     expect(w.get('[data-testid="no-videos"]').text()).toContain("Add your videos in Settings → Recruiting");
     expect(w.find('[data-testid="send-videos"]').exists()).toBe(false);
+  });
+});
+
+describe("watched in the office (AS-5, D-AS3)", () => {
+  it("offers only the videos no tick covers, preselected, and records the ones still ticked", async () => {
+    const w = mountPanel();
+    await settle(w);
+    const section = w.get('[data-testid="watched-in-office"]');
+    expect(section.text()).toContain("Using the ELD");
+    expect(section.text()).toContain("Coupling");
+    expect(section.text()).not.toContain("Pre-trip");
+    await section.findAll("input[type='checkbox']")[0]!.setValue(false);
+    await w.get('[data-testid="record-in-office"]').trigger("click");
+    await settle(w);
+    expect(state.requests).toEqual([{ url: "/api/recruitment/applicants/d1/orientation-videos/watched-in-office", method: "POST" }]);
+    expect(state.bodies).toEqual([{ videoIds: ["v3"] }]);
+  });
+
+  it("says the office recorded them, in the office user's name, rather than that the applicant ticked", async () => {
+    state.view = { ...VIEW, lastAttestation: { signerName: "Rita Recruiter", attestedAt: "2026-10-21T10:00:00Z", inOffice: true } };
+    const w = mountPanel();
+    await settle(w);
+    expect(w.get('[data-testid="last-attestation"]').text()).toContain("Rita Recruiter recorded them as watched in the office");
+  });
+
+  it("is not offered to somebody who cannot manage recruitment", async () => {
+    state.canManage = false;
+    const w = mountPanel();
+    await settle(w);
+    expect(w.find('[data-testid="watched-in-office"]').exists()).toBe(false);
   });
 });
