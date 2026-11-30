@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { formatDisplayDateTime, type FollowUpVideo, type FollowUpWarning } from "@silvicom/shared";
-import { AppBadge, AppButton, AppCallout, AppLinkArrow } from "@silvicom/ui";
+import { AppBadge, AppButton, AppCallout, AppLinkArrow, useTouchTargets } from "@silvicom/ui";
 import { useToastStore } from "@/stores/toast";
 import { useFollowUpVideo } from "./useFollowUps";
 import FollowUpRouteMap from "./FollowUpRouteMap.vue";
@@ -58,6 +58,12 @@ const CAMERA: Record<string, string> = {
   dashcamForwardFacing: "Road",
   dashcamDriverFacing: "Driver",
 };
+/**
+ * Links and rows here are 48 px under the touch floor only (DESIGN-SYSTEM-CONTRACT.md §9 rule 1). They were
+ * written `min-h-12` unconditionally, so at a desk with a mouse every phone number and link stood 48 px tall:
+ * a desk card was 164 px and a 1419 px window showed 2½ follow-ups (owner's screenshot, 2026-11-29).
+ */
+const touch = useTouchTargets();
 </script>
 
 <template>
@@ -81,7 +87,7 @@ const CAMERA: Record<string, string> = {
             <template v-if="w.coachingState"> · Samsara: {{ coachingLabel(w.coachingState) }}</template>
           </p>
           <div class="flex flex-wrap items-center gap-3">
-            <a v-if="w.samsaraUrl" :href="w.samsaraUrl" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-12 items-center gap-1 text-sm text-link hover:text-link-hover">Open in Samsara <AppLinkArrow external /></a>
+            <a v-if="w.samsaraUrl" :href="w.samsaraUrl" target="_blank" rel="noopener noreferrer" :class="{ 'min-h-12': touch }" class="inline-flex items-center gap-1 text-sm text-link hover:text-link-hover">Open in Samsara <AppLinkArrow external /></a>
             <AppButton v-if="w.videoEventId && !videos[w.id]" variant="secondary" size="sm" :disabled="video.isPending.value" @click="playVideo(w)">Play video</AppButton>
           </div>
           <FollowUpRouteMap v-if="w.routeMap" :follow-up-id="followUpId" :warning-id="w.id" />

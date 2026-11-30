@@ -17,6 +17,7 @@ import {
   useQueryState,
   useUrlSort,
   type DataTableColumn,
+  useTouchTargets,
 } from "@silvicom/ui";
 import PageHeader from "@/components/ui/PageHeader.vue";
 import FilterSelect from "@/components/ui/FilterSelect.vue";
@@ -202,11 +203,30 @@ function workflowNote(l: FollowUpLine): string | null {
 }
 const twoPane = ref(false);
 const pageKeys = computed(() => pageRows.value.map((l) => l.id));
+/**
+ * With two panes, the first line opens by itself (D-WD31; the owner's screenshot, 2026-11-29). Otherwise a
+ * desk opened on 60 % of empty pane beside a cramped list. Opening a line only READS it: every write is a
+ * button in the pane. It is written in place, so Back still leaves the page in one step. Once per visit:
+ * a reader who clears the pane with `Esc` keeps it clear. By driver opens a person's drawer, not a
+ * line, so it is left alone.
+ */
+let autoOpened = false;
+watch([twoPane, pageKeys], ([two, keys]) => {
+  if (autoOpened || !two || openId.value || currentView.value === "driver" || !keys.length) return;
+  autoOpened = true;
+  qs.set({ open: keys[0] });
+});
 /** A line opened from a driver's or the ticked list takes that drawer's place — one in-place step, not a race of Back and push. */
 function openFromGroup(id: string) {
   bulkOpen.value = false;
   qs.set({ person: undefined, open: id });
 }
+/**
+ * Links and rows here are 48 px under the touch floor only (DESIGN-SYSTEM-CONTRACT.md §9 rule 1). They were
+ * written `min-h-12` unconditionally, so at a desk with a mouse every phone number and link stood 48 px tall:
+ * a desk card was 164 px and a 1419 px window showed 2½ follow-ups (owner's screenshot, 2026-11-29).
+ */
+const touch = useTouchTargets();
 </script>
 
 <template>
@@ -270,7 +290,7 @@ function openFromGroup(id: string) {
             </template>
             <template #cell-problems="{ row }">
               <span class="block text-ink-secondary">{{ [...new Set(personOf(row).lines.map((l) => l.ruleLabel))].join(" · ") }}</span>
-              <a v-if="phoneDialString(personOf(row).phone)" :href="`tel:${phoneDialString(personOf(row).phone)}`" class="inline-flex min-h-12 items-center text-sm font-medium text-link hover:text-link-hover" @click.stop>{{ formatPhone(personOf(row).phone) }}</a>
+              <a v-if="phoneDialString(personOf(row).phone)" :href="`tel:${phoneDialString(personOf(row).phone)}`" :class="{ 'min-h-12': touch }" class="inline-flex items-center text-sm font-medium text-link hover:text-link-hover" @click.stop>{{ formatPhone(personOf(row).phone) }}</a>
             </template>
             <template #cell-count="{ row }">
               <span class="text-ink-secondary">{{ personOf(row).lines.length === 1 ? "1 line" : `${personOf(row).lines.length} lines` }}</span>
@@ -313,15 +333,19 @@ function openFromGroup(id: string) {
             </template>
             <template #cell-unit="{ row }">
               <span class="block text-ink-secondary">{{ unitLabel(lineOf(row)) }}</span>
-              <span v-if="driverLabel(lineOf(row))" class="block text-ink-secondary">{{ driverLabel(lineOf(row)) }}</span>
-              <a
-                v-if="phoneDialString(lineOf(row).driver?.phone)"
-                :href="`tel:${phoneDialString(lineOf(row).driver?.phone)}`"
-                class="inline-flex min-h-12 items-center text-sm font-medium text-link hover:text-link-hover"
-                @click.stop
-              >
-                {{ formatPhone(lineOf(row).driver?.phone) }}
-              </a>
+              <!-- The phone sits on the driver's line at a desk; under the touch floor it takes its own 48 px line. -->
+              <span class="flex flex-wrap items-center gap-x-2">
+                <span v-if="driverLabel(lineOf(row))" class="text-ink-secondary">{{ driverLabel(lineOf(row)) }}</span>
+                <a
+                  v-if="phoneDialString(lineOf(row).driver?.phone)"
+                  :href="`tel:${phoneDialString(lineOf(row).driver?.phone)}`"
+                  :class="touch ? 'min-h-12 basis-full' : ''"
+                  class="inline-flex items-center text-sm font-medium text-link hover:text-link-hover"
+                  @click.stop
+                >
+                  {{ formatPhone(lineOf(row).driver?.phone) }}
+                </a>
+              </span>
             </template>
             <template #cell-lastAt="{ value }">
               <span class="text-ink-secondary">{{ agoLabel(String(value), now) }}</span>
