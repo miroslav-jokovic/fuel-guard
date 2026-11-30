@@ -1424,4 +1424,7 @@ audit row is the endpoint's own.
   - The ring is the mockup's: `brand-400 → info-400 (teal) → brand-600 → warning-400 (amber)`, still at
     rest, turning on hover only; it no longer speeds up while an answer is pending (the spark twinkles).
   - ⌘K needed nothing: it lists the sidebar, which Ask 360 left in #2794.
+  - Same day, owner: the open pill's solid purple fill goes — "background should be transparent and maybe
+    10% visible". Open is now a 10% brand tint mixed into the surface (not translucent: the ring is
+    painted under the whole pill and would show through), with the label and mark in their resting colours.
 
