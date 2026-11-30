@@ -4,11 +4,9 @@ exports[`DataTable rendering, pinned across the R3b extraction > renders the nar
 "<div class="rounded-surface bg-transparent" data-card-list="">
   <!--Narrow: one card per row. Same slots, same data, no table.-->
   <!--The sort is one compact control at the list's edge, not a bar across it (D-SM7): the bar read as a second toolbar under the first, and its select stretched to the screen for a five-word option.-->
-  <div class="flex items-center justify-end gap-2 pb-2"><label class="text-xs font-medium text-ink-muted" for="dt-test-sort">Sort</label><select id="dt-test-sort" class="max-w-[60%] rounded-control bg-surface py-1.5 pr-7 pl-2 text-sm text-ink-secondary ring-1 ring-inset ring-edge-control" value="unit">
-      <option value="">Default order</option>
-      <option value="unit">Unit</option>
-      <option value="gallons">Gallons</option>
-    </select><button type="button" class="rounded-control bg-surface px-2 py-1.5 text-sm font-medium text-ink-secondary ring-1 ring-inset ring-edge-control" aria-label="Sorted ascending, switch to descending">↑</button></div>
+  <div class="flex items-center justify-end gap-2 pb-2"><label class="text-xs font-medium text-ink-muted" for="dt-test-sort">Sort</label>
+    <!--Our chevron, not the browser's: the native arrow sat flush on the right edge whatever the padding said (2026-11-29). Same icon and placement as \`AppSelect\` and \`FilterSelect\`.--><span class="relative max-w-[60%]"><select id="dt-test-sort" class="block w-full appearance-none rounded-control bg-surface py-1.5 pr-8 pl-2 text-sm text-ink-secondary ring-1 ring-inset ring-edge-control" value="unit"><option value="">Default order</option><option value="unit">Unit</option><option value="gallons">Gallons</option></select><app-icon-stub icon="path,[object Object]" strokewidth="1.5" class="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-tertiary" aria-hidden="true"></app-icon-stub></span><button type="button" class="rounded-control bg-surface px-2 py-1.5 text-sm font-medium text-ink-secondary ring-1 ring-inset ring-edge-control" aria-label="Sorted ascending, switch to descending">↑</button>
+  </div>
   <!--Two-up once the LIST has 40rem, whatever the window is (D-SM6): phone landscape and the bay's tablet get two columns, a 390 px phone and a narrow drawer get one. Only boxed cards pair up — two columns of flat rows share their hairlines and read as a broken table.-->
   <div class="@container">
     <ul class="grid grid-cols-1 items-start gap-2 @[40rem]:grid-cols-2">
