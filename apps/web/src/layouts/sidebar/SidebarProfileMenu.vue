@@ -8,6 +8,7 @@ import {
   SchemeSystemIcon,
 } from "@silvicom/ui/icons";
 import { useColorScheme, type ColorScheme } from "@/composables/useColorScheme";
+import { useTextSize, type TextSize } from "@/composables/useTextSize";
 import { USER_ROLE_LABELS, type UserRole } from "@silvicom/shared";
 import KebabMenu from "@/components/KebabMenu.vue";
 import { useServedRelease } from "@/composables/useServedRelease";
@@ -44,6 +45,17 @@ const SCHEME_OPTIONS: { value: ColorScheme; label: string; icon: typeof SchemeSy
   { value: "system", label: "System", icon: SchemeSystemIcon },
   { value: "light", label: "Light", icon: SchemeLightIcon },
   { value: "dark", label: "Dark", icon: SchemeDarkIcon },
+];
+
+/**
+ * Text size (TEXT-SIZE-PLAN.md D-TS4), beside the colour scheme for the same per-device reason. The
+ * glyph above each label is drawn at that size's own step, so the choice is visible before it is made.
+ */
+const textSize = useTextSize();
+const TEXT_SIZE_OPTIONS: { value: TextSize; label: string; glyph: string }[] = [
+  { value: "compact", label: "Compact", glyph: "text-xs" },
+  { value: "standard", label: "Standard", glyph: "text-sm" },
+  { value: "large", label: "Large", glyph: "text-base" },
 ];
 
 /**
@@ -124,6 +136,28 @@ const subline = computed(() => (props.name && props.email ? `${props.email} · $
         @click.stop="set(option.value)"
       >
         <AppIcon :icon="option.icon" class="size-4" aria-hidden="true" />
+        {{ option.label }}
+      </button>
+    </div>
+    <p class="sidebar-section-label px-3 pb-1 pt-1.5 text-2xs font-semibold uppercase tracking-wide">
+      Text size
+    </p>
+    <div class="flex gap-1 px-2 pb-1.5" role="radiogroup" aria-label="Text size" data-testid="text-size">
+      <button
+        v-for="option in TEXT_SIZE_OPTIONS"
+        :key="option.value"
+        type="button"
+        role="radio"
+        :aria-checked="textSize.size.value === option.value"
+        class="flex flex-1 flex-col items-center gap-1 rounded-control px-2 py-1.5 text-2xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        :class="
+          textSize.size.value === option.value
+            ? 'bg-selected-surface text-ink'
+            : 'text-ink-muted hover:bg-surface-muted hover:text-ink-secondary'
+        "
+        @click.stop="textSize.set(option.value)"
+      >
+        <span class="flex h-4 items-end font-semibold leading-none" :class="option.glyph" aria-hidden="true">A</span>
         {{ option.label }}
       </button>
     </div>
