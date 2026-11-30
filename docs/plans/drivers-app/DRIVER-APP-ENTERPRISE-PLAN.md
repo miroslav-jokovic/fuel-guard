@@ -215,7 +215,10 @@ and late photos (§11 [F]).
   - **Permission refused or no fix:** locked, with an "I've parked" attestation tap that is never a dead end (D58, O17).
   - **Built as one shared, tested motion service** (NAV-16). Training's "watch only while parked" will also read it.
 - **D-DA6, report a problem** (DF-11): breakdown, damage or shortage, refused load.
-  - Breakdown lands in the roadside-repair flow (`safety-dqf/ROADSIDE-REPAIR-FLOW-PLAN.md`), never a second ticket system.
+  - ~~Breakdown lands in the roadside-repair flow (`safety-dqf/ROADSIDE-REPAIR-FLOW-PLAN.md`), never a second ticket system.~~
+    **Amended 2026-11-30 (owner, Q-IRS10 / D-IRS2):** a breakdown opens a **breakdown case**
+    (`maintenance/REPAIR-SEARCH-PLAN.md`). The roadside-repair flow is for roadside-INSPECTION violations, a
+    different object. It is still one system: follow-ups, the truck page and this report all open the same case.
   - DVIR is X7.
 - **D-DA7, training.** The training module and its texted portal stay the channel (D-TR2). No app work unless the owner
   reopens DF-23.
@@ -536,7 +539,7 @@ Each item is its own chat, its own pure `*Model.ts` and one named DESIGN.md patt
 
 - **S8a, DF-11 Report a problem** (D-DA6). Pick the load, then the kind: breakdown, damage or shortage, or refused load. Then
   photos through the one scanner and a sentence.
-  - A breakdown becomes an intake in `ROADSIDE-REPAIR-FLOW-PLAN.md`; read that plan first.
+  - A breakdown opens a breakdown case (`maintenance/REPAIR-SEARCH-PLAN.md`, D-IRS2, amended 2026-11-30); read that plan first.
 - **S8b, DF-12 HOS** (D-DA8). `GET /api/me/hos` reads `driver_hos_clocks` by `drivers.samsara_driver_id`, shows "as of
   HH:MM", and feeds Today and the lock-screen widget.
 - **S8c, DF-8 one-tap call.** Dispatch is the load's dispatcher (`tms_dispatchers` via `movement.dispatcher_user_id`). Safety
