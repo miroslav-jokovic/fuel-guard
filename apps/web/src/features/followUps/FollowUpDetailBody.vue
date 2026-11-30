@@ -9,7 +9,7 @@ import {
   formatDisplayDateTime,
   type FollowUpDetail,
 } from "@silvicom/shared";
-import { AppBadge, AppButton } from "@silvicom/ui";
+import { AppBadge, AppButton, useTouchTargets } from "@silvicom/ui";
 import { phoneDialString, formatPhone } from "@/lib/format";
 import { useToastStore } from "@/stores/toast";
 import FollowUpTruckCodes from "./FollowUpTruckCodes.vue";
@@ -66,6 +66,12 @@ async function copyPhone() {
     toast.error("Could not copy", "Select the number and copy it by hand.");
   }
 }
+/**
+ * Links and rows here are 48 px under the touch floor only (DESIGN-SYSTEM-CONTRACT.md §9 rule 1). They were
+ * written `min-h-12` unconditionally, so at a desk with a mouse every phone number and link stood 48 px tall:
+ * a desk card was 164 px and a 1419 px window showed 2½ follow-ups (owner's screenshot, 2026-11-29).
+ */
+const touch = useTouchTargets();
 </script>
 
 <template>
@@ -79,14 +85,14 @@ async function copyPhone() {
       <h3 id="fu-who" class="text-sm font-semibold text-ink">{{ unitLabel(line) || line.subjectName }}</h3>
       <p v-if="line.driver" class="text-sm text-ink-secondary">{{ driverLabel(line) }}</p>
       <div v-if="line.driver?.phone" class="flex flex-wrap items-center gap-3">
-        <a v-if="dial" :href="`tel:${dial}`" class="inline-flex min-h-12 items-center text-sm font-medium text-link hover:text-link-hover" data-test="tel">{{ formatPhone(line.driver.phone) }}</a>
+        <a v-if="dial" :href="`tel:${dial}`" :class="{ 'min-h-12': touch }" class="inline-flex items-center text-sm font-medium text-link hover:text-link-hover" data-test="tel">{{ formatPhone(line.driver.phone) }}</a>
         <span v-else class="text-sm text-ink-secondary">{{ line.driver.phone }}</span>
         <AppButton size="sm" variant="secondary" @click="copyPhone">Copy</AppButton>
       </div>
       <p v-else-if="line.driver" class="text-xs text-ink-tertiary">No phone number on the driver's record.</p>
       <p v-else class="text-xs text-ink-tertiary">Nobody is on this unit in Samsara right now.</p>
       <nav v-if="linksOut.length" aria-label="Open the records" class="flex flex-wrap gap-x-4" data-test="links-out">
-        <RouterLink v-for="l in linksOut" :key="l.to" :to="l.to" class="inline-flex min-h-12 items-center text-sm font-medium text-link hover:text-link-hover">{{ l.label }}</RouterLink>
+        <RouterLink v-for="l in linksOut" :key="l.to" :to="l.to" :class="{ 'min-h-12': touch }" class="inline-flex items-center text-sm font-medium text-link hover:text-link-hover">{{ l.label }}</RouterLink>
       </nav>
     </section>
 
