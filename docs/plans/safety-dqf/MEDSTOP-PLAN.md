@@ -1327,3 +1327,14 @@ data exists on their side. *Candidates if they decline:* (a) wait, and the offic
 distance — a second ranking beside Med-Stop's, only over the ≤30 rows Med-Stop already chose, so a radius
 wider than their cut finds nothing new; it would ship labelled as a workaround. *Recommend (a) until they answer.*
 The request to send: `docs/plans/safety-dqf/MEDSTOP-SITE-SEARCH-REQUEST-2026-11-30.md`.
+
+- 2026-11-30 (later) — **Q-MSO5 re-measured on the live API (5.0.1), read-only.** The office's belief was that the API
+  search carries the phone and hours the dashboard shows. It does not: `/Request/location` (ZIP 60601) answered 30
+  rows of the same ten fields; `page=2&pagesize=10&radius=10` were ignored (30 rows again); `GET /Request/new/{site id}`
+  answers the empty request form, no site details. The 5.0.1 spec (now with response schemas) gives the site's
+  `phone1` only on a placed request (`Response.Request`), and says `requesttime` is used "to check site opening
+  hours" — so the search already leaves out sites closed at the Go-by time. The key's spec is 56 paths, down from
+  101 on 2026-09-29 (Address, Branch, Contact, Employer, Transaction and parts of Alert/Compliance gone); none is
+  called by our code. The dashboard reads data the API key does not reach, so Q-MSO5 stays with Med-Stop.
+  **Trap:** `curl` from the workstation gets Med-Stop's Cloudflare "Access Denied" page (403) with or without a key,
+  from an allowed IP; Node's `fetch` (what the api uses) gets 200. A 403 HTML page is not always the IP list.
