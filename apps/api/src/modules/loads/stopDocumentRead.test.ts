@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseRecorder, expectOrgScoped } from "../../testing/supabaseRecorder.js";
-import type { Env } from "../../env.js";
+import { testEnv } from "../../testing/testEnv.js";
 
 /**
  * LOAD-WIZARD-PLAN W1: a driver's stop document reaches the reader. What this can get wrong that nothing
@@ -23,7 +23,7 @@ const { dispatchStopDocumentReads, documentSlotsPosted, runStopDocumentRead, sto
 const ORG = "org-1";
 const STOP = "stop-1";
 const USER = "user-1";
-const env = {} as Env;
+const env = testEnv();
 
 function world(photos: { id: string; storage_path: string; driver_id?: string | null }[], download?: () => unknown) {
   return createSupabaseRecorder({

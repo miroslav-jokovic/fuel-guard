@@ -20,8 +20,7 @@ export type JobKind =
   | "rescore_declined"
   | "score_txn" // one-fill score+cascade (POST /transactions/:id/score) — P0-3 serialization
   | "efs_store_sync" // repair from the faithful EFS store (POST /transactions/sync-from-efs)
-  | "sync_vehicles"
-  | "sync_trailers"
+  | "sync_vehicles" | "sync_trailers"
   | "sync_idle"
   /**
    * The idle_events twin clean-up (FUEL-SAVINGS-AND-IDLE-ENGINE-PLAN.md I0): key every row written before
