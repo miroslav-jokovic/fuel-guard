@@ -76,6 +76,8 @@ async function showHome(): Promise<void> {
   } catch (e) {
     return problem(e);
   }
+  // Full screen is for the film and its questions; the list of videos is the page as it was.
+  if (pageFull()) void document.exitFullscreen().catch(() => undefined);
   const h = home;
   const done = h.lessons.filter((l) => l.status === "passed").length;
   const pct = h.lessons.length ? Math.round((done / h.lessons.length) * 100) : 0;
@@ -130,6 +132,40 @@ function playerFor(f: TrainingPortalFilm, url: string): HTMLVideoElement {
 }
 
 /**
+ * Full screen is the PAGE's, not the video element's (owner, 2026-11-30: "when questions are done and the
+ * driver goes back to the video, it should be full screen again"). A video element in full screen leaves it
+ * the moment the questions take its place, and a page may only go INTO full screen on a tap — the score's
+ * countdown back into the film has none, and "Go on" is spent on a network round-trip first. So the page
+ * itself goes full screen: the questions show in it, the film fills it again when it comes back
+ * (`:root:fullscreen` in portal.css), and nothing has to be asked for twice.
+ *
+ * An iPhone cannot put a page in full screen, only a video in its own player, and that player would hide
+ * the questions — so at a stop the page closes it and remembers (`backToNative`), and opens it again when
+ * the film comes back. That needs a tap still fresh enough to count; when it isn't, the phone refuses
+ * quietly and the film plays on in the page.
+ */
+type PhoneVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitExitFullscreen?: () => void; webkitDisplayingFullscreen?: boolean };
+const root = document.documentElement;
+const pageFull = () => document.fullscreenElement === root;
+let backToNative = false;
+function enterFull(v: PhoneVideo): void {
+  const native = () => {
+    try {
+      v.webkitEnterFullscreen?.();
+    } catch {
+      /* no fresh tap: it plays on in the page */
+    }
+  };
+  if (document.fullscreenEnabled && root.requestFullscreen) void root.requestFullscreen({ navigationUI: "hide" }).catch(native);
+  else native();
+}
+const fsLabel = () => (pageFull() ? "Exit full screen" : "Full screen");
+document.addEventListener("fullscreenchange", () => {
+  const b = document.getElementById("fs");
+  if (b) b.textContent = fsLabel();
+});
+
+/**
  * One film, played toward its next stop (SEGMENT-QUIZ D-TR13): at the end of each segment the film
  * pauses and that segment's questions are asked. The server decides where the stop is (`f.stop`) and
  * whether its questions are open (`f.status` "quiz"); the page only plays toward it.
@@ -166,7 +202,7 @@ async function showFilm(versionId: string, replayFrom?: number): Promise<void> {
       <button class="pp" id="pp" data-test="play-pause">Pause</button>
       <div class="track" aria-hidden="true"><i id="prog"></i></div>
       <span class="small" id="time" data-test="time"></span>
-      <button class="pp" id="fs">Full screen</button>
+      <button class="pp" id="fs" data-test="full-screen">${fsLabel()}</button>
     </div>
     <p class="note" id="snd" data-test="sound-note" hidden>Turn the sound on: this video is spoken.</p>
     <p class="small">${r.height}p · ${megabytes(r.bytes)} for the whole video</p>
@@ -212,11 +248,7 @@ async function showFilm(versionId: string, replayFrom?: number): Promise<void> {
   };
   pp.onclick = () => (v.paused ? start() : v.pause());
   v.onclick = () => (v.paused ? start() : v.pause());
-  (document.getElementById("fs") as HTMLButtonElement).onclick = () => {
-    const el = v as HTMLVideoElement & { webkitEnterFullscreen?: () => void };
-    if (el.requestFullscreen) void el.requestFullscreen().catch(() => el.webkitEnterFullscreen?.());
-    else el.webkitEnterFullscreen?.();
-  };
+  (document.getElementById("fs") as HTMLButtonElement).onclick = () => (pageFull() ? void document.exitFullscreen().catch(() => undefined) : enterFull(v));
   const show = () => {
     const now = v.currentTime * 1000;
     prog.style.width = `${Math.min(100, (now / f.durationMs) * 100)}%`;
@@ -228,10 +260,11 @@ async function showFilm(versionId: string, replayFrom?: number): Promise<void> {
     jump(startAt);
     show();
     start();
+    if (backToNative) {
+      backToNative = false;
+      enterFull(v);
+    }
   };
-  // The same element may already hold this film's metadata (back from the questions): start at once.
-  if (v.readyState >= 1) begin();
-  else on("loadedmetadata", begin);
   on("ratechange", () => (v.playbackRate = 1)); // a span reported is a span watched at 1×
   // Sound on (§3.1): a muted film does not count, so it does not play. (An iPhone's hardware volume
   // cannot be read by a page; the questions catch a phone turned all the way down.)
@@ -263,6 +296,12 @@ async function showFilm(versionId: string, replayFrom?: number): Promise<void> {
     if (stop && !atStop && now >= stop.endMs - 250) {
       atStop = true;
       v.pause();
+      // An iPhone's own player would sit over the questions: close it, and open it again after them.
+      const pv = v as PhoneVideo;
+      if (pv.webkitDisplayingFullscreen) {
+        backToNative = true;
+        pv.webkitExitFullscreen?.();
+      }
       void reachStop();
     }
   });
@@ -311,6 +350,13 @@ async function showFilm(versionId: string, replayFrom?: number): Promise<void> {
     v.onclick = null;
   };
   (document.getElementById("back") as HTMLButtonElement).onclick = () => void showHome();
+  // The same element may already hold this film's metadata (back from the questions): start at once.
+  // LAST, after everything `begin` reaches is defined: it was above `flush`, so on the way back from the
+  // questions — the one time it runs at once rather than on `loadedmetadata` — `jump` hit `flush` before
+  // its `const` was initialised, threw, and the film sat paused where the stop left it, neither moved to
+  // the part that follows nor started (found 2026-11-30 by the e2e full-screen spec).
+  if (v.readyState >= 1) begin();
+  else on("loadedmetadata", begin);
 }
 
 /**

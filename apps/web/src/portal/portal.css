@@ -239,3 +239,14 @@ video {
 .pp { min-height: 48px; padding: 0 14px; border: 1px solid var(--color-edge); border-radius: 10px; background: var(--color-surface); color: var(--color-ink); font: inherit; font-weight: 600; }
 .track { flex: 1; height: 6px; background: var(--color-surface-muted); border-radius: 99px; overflow: hidden; }
 .track i { display: block; height: 100%; width: 0; background: var(--color-ink-secondary); }
+
+/*
+ * Full screen is the page's (main.ts, enterFull): on the film the video fills it with the controls along
+ * the bottom; the questions show in it as they are, and the film fills it again when it comes back. The
+ * notes the film can raise (sound off, a stop that didn't count) sit over the picture, not behind it.
+ */
+:root:fullscreen .vwrap { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; background: var(--color-neutral-900); }
+:root:fullscreen .vwrap video { width: 100%; height: 100%; object-fit: contain; border-radius: 0; }
+:root:fullscreen .ctl { position: fixed; left: 0; right: 0; bottom: 0; z-index: 11; margin: 0; padding: 10px 14px; background: var(--color-surface); }
+:root:fullscreen #snd:not([hidden]) { position: fixed; top: 14px; left: 14px; right: 14px; z-index: 12; margin: 0; }
+:root:fullscreen #stopnote:not(:empty) { position: fixed; left: 14px; right: 14px; bottom: 82px; z-index: 12; padding: 2px 14px 14px; border-radius: 14px; background: var(--color-surface); }
