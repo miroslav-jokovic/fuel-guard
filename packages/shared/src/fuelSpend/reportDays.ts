@@ -56,6 +56,8 @@ export interface FuelReportLine {
   netAmount: number | null;
   retailAmount: number | null;
   contractAmount: number | null;
+  /** The driver's full name (0674's Drivers table); null when the fill carries no driver. */
+  driver?: string | null;
 }
 
 /** One `fuel_report_days()` row. Every money and gallon figure is a SUM; nothing here is a ratio. */
@@ -88,6 +90,8 @@ export interface FuelReportFilters {
   /** `fuel_stations.id`; null = all. An unknown-station fill has no id and so never matches a site filter. */
   stationIds: readonly string[] | null;
   networks: readonly FuelNetwork[] | null;
+  /** 0674: `fuel_stations.brand` values (`one9`, `loves`…); null or absent = every brand. */
+  brands?: readonly string[] | null;
 }
 
 /** The filters `fuel_report_days` applies on top of `fuel_spend_lines` (the truck filter is passed through to it). */
@@ -96,12 +100,67 @@ export function filterFuelReportLines(
   f: FuelReportFilters,
   inNetworkBrands: readonly string[],
 ): FuelReportLine[] {
-  return lines.filter(
-    (l) =>
-      (f.states == null || (l.state != null && f.states.includes(l.state))) &&
-      (f.stationIds == null || (l.stationId != null && f.stationIds.includes(l.stationId))) &&
-      (f.networks == null || f.networks.includes(fuelNetworkOf(l.brand, inNetworkBrands))),
+  return lines.filter((l) => fuelReportLineMatches(l, f, inNetworkBrands));
+}
+
+/** One line against every station-side filter; the truck filter is `fuel_spend_lines`' own. */
+function fuelReportLineMatches(l: FuelReportLine, f: FuelReportFilters, inNetworkBrands: readonly string[]): boolean {
+  return (
+    (f.states == null || (l.state != null && f.states.includes(l.state))) &&
+    (f.stationIds == null || (l.stationId != null && f.stationIds.includes(l.stationId))) &&
+    (f.networks == null || f.networks.includes(fuelNetworkOf(l.brand, inNetworkBrands))) &&
+    // 0674: a fill with no station has no brand, so a brand filter never matches it.
+    (f.brands == null || (l.brand != null && f.brands.includes(l.brand)))
   );
+}
+
+/**
+ * One `fuel_report_drivers()` row (0674): a driver's TRACTOR fills that match every filter, and beside
+ * them all of that driver's tractor fills on the same trucks and days at any station — "14 of 27".
+ * `driver` is null for fills that carry no driver; they are a row of their own, never dropped.
+ */
+export interface FuelReportDriver {
+  driver: string | null;
+  fills: number;
+  gallons: number;
+  spend: number;
+  allFills: number;
+}
+
+/**
+ * The executable spec of `fuel_report_drivers` (0674), asserted row for row by
+ * `supabase/tests/fuel-report-days.test.mjs`. `lines` are `fuel_spend_lines`' output for the range and
+ * trucks — unfiltered by station, because `allFills` counts every station.
+ */
+export function foldFuelReportDrivers(
+  lines: readonly FuelReportLine[],
+  f: FuelReportFilters,
+  inNetworkBrands: readonly string[],
+): FuelReportDriver[] {
+  const out = new Map<string | null, FuelReportDriver>();
+  for (const l of lines) {
+    if (l.tank !== "tractor") continue;
+    const key = l.driver ?? null;
+    let d = out.get(key);
+    if (!d) out.set(key, (d = { driver: key, fills: 0, gallons: 0, spend: 0, allFills: 0 }));
+    d.allFills += 1;
+    if (!fuelReportLineMatches(l, f, inNetworkBrands)) continue;
+    d.fills += 1;
+    d.gallons += l.gallons;
+    d.spend += l.netAmount ?? 0;
+  }
+  // SQL: most matching fills, then most spend, then name with the no-driver row last.
+  return [...out.values()]
+    .filter((d) => d.fills > 0)
+    .sort((a, b) =>
+      b.fills - a.fills || b.spend - a.spend ||
+      (a.driver == null ? 1 : b.driver == null ? -1 : a.driver < b.driver ? -1 : a.driver > b.driver ? 1 : 0),
+    );
+}
+
+/** The share of a driver's fills that the filters select, 0–1; null when they have none. */
+export function fuelReportDriverShare(d: Pick<FuelReportDriver, "fills" | "allFills">): number | null {
+  return d.allFills > 0 ? d.fills / d.allFills : null;
 }
 
 /** Sum fills per (day, network, tank), ordered the way the SQL orders them. */
