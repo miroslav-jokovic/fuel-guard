@@ -108,6 +108,37 @@ Today a question is multiple choice only (`trainingQuestionSchema.choices`, 2–
 - **Q-ST7 — Who signs off the content?** Same as the safety films: a safety person reviews each
   lesson's steps and quiz before production.
 
+## 7a. Owner's answers (2026-11-30)
+
+- **D-ST1 (Q-ST1)** — "Safety T." is training-only. Takes may write status, log, certify and
+  Shipping-ID records on it.
+- **D-ST2 (Q-ST2)** — takes use truck **649**. Every take that selects it unselects it at the end,
+  so no drive time from 649 can be attributed to the training account.
+- **D-ST3 (Q-ST3)** — films and quiz screens are **portrait**. Takes pin rotation
+  (`accelerometer_rotation 0`, `user_rotation 0`) and restore it afterwards.
+- **D-ST4 (Q-ST4)** — DVIR policy changed: drivers file a DVIR **only when they have a defect to
+  report**, no longer every day. L6's DVIR part therefore teaches "report a defect" (truck and
+  trailer), not a daily inspection, and must not imply a daily duty. Submitting a defect opens a
+  real maintenance item, so the take is live up to Submit and the confirmation is simulated (§4),
+  unless the shop asks otherwise.
+- **D-ST5 (Q-ST5)** — loads come through Samsara today, but the Silvicom 360 driver app replaces
+  that in ~3 weeks (around 2026-12-21). A Samsara lesson on accepting loads would be obsolete about
+  when it went live (production + owner review ≈ 1–2 weeks), so **"Accepting the load" is not
+  produced**; load acceptance is taught in the Silvicom 360 app's own training. Navigation is
+  produced only if drivers keep using Samsara navigation after the switch (Q-ST8).
+- **D-ST6 (Q-ST6)** — narration on Higgsfield `seed_audio`, the same as the safety films: the
+  Grady preset (`e2a2d2e6-…`, D-35 in Silvicom-360-Videos), `speech_rate -1`, 48 kHz WAV, 0.2
+  credits a line. Spanish: Q-ST9.
+- **D-ST7 (Q-ST7)** — the owner reviews each lesson's content before production.
+
+New open questions:
+
+- **Q-ST8** — after the switch to the Silvicom 360 app, do drivers still use Samsara for
+  navigation? If not, Navigation goes the same way as loads.
+- **Q-ST9** — Spanish: Spanish narration (a Spanish preset voice, auditioned before use), or
+  English narration with Spanish captions? Recommendation: captions first, since they cost no
+  credits and don't need a second voice review.
+
 ## 8. Order of work
 
 1. Owner answers §7.
