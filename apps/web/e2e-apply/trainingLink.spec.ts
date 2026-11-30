@@ -275,3 +275,31 @@ test("a driver who comes back picks up a moment before where they stopped, and w
   expect(t).toBeGreaterThanOrEqual(2.9); // 0:06 less 3 s, and never back before the part being watched
   expect(t).toBeLessThan(4.5);
 });
+
+test("a driver in full screen is still in full screen when the film comes back after the questions (owner, 2026-11-30)", async ({ page }) => {
+  const stub = await stubTraining(page);
+  stub.goesOn = true;
+  await page.goto(`/t/${TOKEN}`);
+  await page.getByRole("button", { name: /Backing up/ }).click();
+  await expect(video(page)).toHaveJSProperty("readyState", 4, { timeout: 10_000 });
+  await byTest(page, "full-screen").click();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === document.documentElement)).toBe(true);
+  await expect(byTest(page, "full-screen")).toHaveText("Exit full screen");
+  // The film plays to its stop by itself; the questions show in full screen.
+  await expect(page.getByText("Question 1 of 3")).toBeVisible({ timeout: 10_000 });
+  for (const n of [1, 2, 3]) {
+    await page.getByRole("button", { name: `Choice B of ${n}` }).click();
+    await page.getByRole("button", { name: n === 3 ? "See how you did" : "Next question" }).click();
+  }
+  await expect(byTest(page, "score")).toHaveText("3 / 3");
+  // Nothing pressed: the countdown carries on into the film, which fills the screen again with no tap.
+  await expect(video(page)).toHaveJSProperty("paused", false, { timeout: 10_000 });
+  // The same element that stopped, carried on past the stop: it used to sit paused where it stopped.
+  expect(await video(page).evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThanOrEqual(2.9);
+  expect(await page.evaluate(() => document.fullscreenElement === document.documentElement)).toBe(true);
+  const fills = await video(page).evaluate((v: HTMLVideoElement) => {
+    const r = v.getBoundingClientRect();
+    return r.width === window.innerWidth && r.height === window.innerHeight;
+  });
+  expect(fills).toBe(true);
+});
