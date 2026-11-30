@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ASSEMBLY_MAX_PAGES } from "@silvicom/shared";
 import { createSupabaseRecorder, expectOrgScoped } from "../../../testing/supabaseRecorder.js";
 import { MANY_IMAGES_THRESHOLD } from "../model/visionTier.js";
-import { createAssembly } from "./assemblies.js";
+import { createAssembly, senderAssemblyFor } from "./assemblies.js";
 
 /**
  * `createAssembly` (D-DR14): the order a person gives is the order the document is read in. The mistakes
@@ -79,6 +79,42 @@ describe("createAssembly — a reviewer's edit", () => {
     for (const [pg, code] of table) {
       const rec = world({ rpc: { error: { code: pg, message: "refused" } } });
       expect(await createAssembly(rec.client, ORG, USER, { supersedes: V1, pageIds: ["a1"] })).toMatchObject({ code });
+    }
+  });
+});
+
+describe("senderAssemblyFor — one document per set of pages, however often a job runs", () => {
+  const withAssemblies = (assemblies: { id: string; made_by: string; pages: string[] }[]) =>
+    createSupabaseRecorder({
+      tables: {
+        document_sources: [A, B].map((id) => ({ id, page_count: id === A ? 1 : 2 })),
+        document_pages: [
+          { id: "a1", source_id: A, page_number: 1 },
+          { id: "b2", source_id: B, page_number: 2 },
+          { id: "b1", source_id: B, page_number: 1 },
+        ],
+        document_assembly_pages: assemblies.flatMap((a) => a.pages.map((page_id, i) => ({ assembly_id: a.id, position: i + 1, page_id }))),
+        document_assemblies: (q) => assemblies.filter((a) => q.filters().some((f) => f.col === "made_by" && f.val === a.made_by)).map((a) => ({ id: a.id })),
+      },
+      rpc: { document_assembly_create: { id: "new-assembly" } },
+    });
+
+  it("returns the sender's assembly that already holds exactly these pages in this order, writing nothing", async () => {
+    const rec = withAssemblies([{ id: "earlier", made_by: "sender", pages: ["b1", "b2", "a1"] }]);
+    expect(await senderAssemblyFor(rec.client, ORG, USER, [B, A])).toEqual({ assemblyId: "earlier", pageCount: 3 });
+    expect(rpcArgs(rec)).toBeUndefined();
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("makes a new one when the pages differ, are in another order, or were only a reviewer's", async () => {
+    for (const prior of [
+      { id: "fewer", made_by: "sender", pages: ["b1", "b2"] },
+      { id: "reordered", made_by: "sender", pages: ["b1", "a1", "b2"] },
+      { id: "reviewed", made_by: "reviewer", pages: ["b1", "b2", "a1"] },
+    ]) {
+      const rec = withAssemblies([prior]);
+      expect(await senderAssemblyFor(rec.client, ORG, USER, [B, A])).toEqual({ assemblyId: "new-assembly", pageCount: 3 });
+      expect(rpcArgs(rec)).toMatchObject({ p_pages: ["b1", "b2", "a1"], p_made_by: "sender" });
     }
   });
 });

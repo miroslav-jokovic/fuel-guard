@@ -48,6 +48,7 @@ export type JobKind =
   | "hazmat_extract"
   | "hazmat_analyze"
   | "document_read" // one document read: pages → model → document_read_transition (DOCUMENT-READER-PLAN Step 1.6)
+  | "stop_document_read" // one stop slot's scanned pages → driver_scan sources → one assembly → its read (LOAD-WIZARD-PLAN W1)
   | "document_intake" // one uploaded file → canonical pages → document_sources + document_pages (Step 1.6b)
   | "training_transcode" // an uploaded safety film → phone-sized MP4s + a poster (SAFETY-VIDEOS §8.2)
   | "pattern_sweep" // entity-intelligence Phase 2: read-only retrospective analysis of a flagged case

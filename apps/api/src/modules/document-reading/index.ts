@@ -44,6 +44,8 @@ export { documentsRouter } from "./routes/documents.js";
 export { readDispatcher } from "./dispatch.js";
 export { runIntake, registerUpload, sourceStatus, intakeDedupKey, type IntakeJob, type IntakeOutcome } from "./intake/intake.js";
 export { intakeStoredBytes, type StoredBytesOutcome } from "./intake/storedBytes.js";
+export { intakeDriverScan, type DriverScanIntake } from "./intake/driverScan.js";
+export { senderAssemblyFor } from "./read/assemblies.js";
 export { readOfBytes, type ReadOfBytes } from "./read/readOfBytes.js";
 export { requestRead, getRead, recordReviews, reviewEntryProblem, readDedupKey } from "./read/requests.js";
 export { DOCUMENT_BUCKET } from "./storage.js";

@@ -65,6 +65,12 @@ export interface IntakeJob {
   sha256: string;
   profile: DocumentProfileId | null;
   requestedBy: string | null;
+  /**
+   * Where the bytes came from, when not an office upload. A driver's scan (LOAD-WIZARD-PLAN D-LW1) names
+   * the `load_stop_photos` row it was filed as and the driver, so a source is traced back to its stop by
+   * a join, never by a second link table. Absent = `upload`, as every caller before 2026-11-29 meant.
+   */
+  origin?: { kind: "driver_scan"; ref: string; driverId: string | null };
 }
 
 /** The `document_intake` job's stats — what `sourceStatus` reads back while no source row exists. */
@@ -147,7 +153,9 @@ export async function runIntake(admin: SupabaseClient, orgId: string, job: Intak
       const { error: iErr } = await admin.from("document_sources").insert({
         id: sourceId,
         org_id: orgId,
-        origin: "upload",
+        origin: job.origin?.kind ?? "upload",
+        origin_ref: job.origin?.ref ?? null,
+        matched_driver_id: job.origin?.driverId ?? null,
         storage_path: key,
         sha256: job.sha256,
         // The sniffed format's canonical mime: the bytes, not the sender's label (D-DR13).

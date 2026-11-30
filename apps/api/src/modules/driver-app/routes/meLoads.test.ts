@@ -14,6 +14,8 @@ import { closeTestServer } from "../../../testing/httpServer.js";
  */
 const holder = vi.hoisted(() => ({ client: null as unknown }));
 vi.mock("../../../lib/supabaseAdmin.js", () => ({ getSupabaseAdmin: () => holder.client }));
+const queue = vi.hoisted(() => ({ dispatchJob: vi.fn(async () => ({ jobId: "job-1" })) }));
+vi.mock("../../../queue/dispatch.js", () => queue);
 
 const ORG = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 const DRIVER = "11111111-2222-4333-8444-555555555555";
@@ -96,5 +98,33 @@ describe("/api/me/loads actions (T1 N-9)", () => {
     const res = await post(`/loads/${LOAD}/stops/${STOP}`, { status: "completed", action_id: ACTION });
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("late_evidence");
+  });
+
+  it("a recorded stop with a BOL page queues that stop's read; a refused one, or one with only a trailer photo, queues nothing (LOAD-WIZARD W1)", async () => {
+    const photo = (id: string, slot: string) => ({ id, slot, storage_path: `${ORG}/${DRIVER}/${id}.jpg` });
+    const BOL = "77777777-2222-4333-8444-000000000001";
+    const TRAILER = "77777777-2222-4333-8444-000000000002";
+
+    queue.dispatchJob.mockClear();
+    seed({ driver_complete_stop: { status: "recorded" } });
+    const ok = await post(`/loads/${LOAD}/stops/${STOP}`, { status: "completed", action_id: ACTION, photos: [photo(BOL, "bol"), photo(TRAILER, "trailer")] });
+    expect(ok.status).toBe(200);
+    expect(queue.dispatchJob).toHaveBeenCalledTimes(1);
+    expect(queue.dispatchJob.mock.calls[0]).toEqual([
+      expect.anything(), expect.anything(), "stop_document_read",
+      expect.objectContaining({ orgId: ORG, payload: { stopId: STOP, slot: "bol", requestedBy: "u-driver" } }),
+    ]);
+
+    queue.dispatchJob.mockClear();
+    seed({ driver_add_stop_photos: { status: "photos_added" } });
+    expect((await post(`/loads/${LOAD}/stops/${STOP}/photos`, { photos: [photo(BOL, "bol")] })).status).toBe(200);
+    expect(queue.dispatchJob).toHaveBeenCalledTimes(1);
+
+    queue.dispatchJob.mockClear();
+    seed({ driver_complete_stop: { error: { code: "DL012", message: "x" } } });
+    expect((await post(`/loads/${LOAD}/stops/${STOP}`, { status: "completed", action_id: ACTION, photos: [photo(BOL, "bol")] })).status).toBeGreaterThanOrEqual(400);
+    seed({ driver_complete_stop: { status: "recorded" } });
+    await post(`/loads/${LOAD}/stops/${STOP}`, { status: "completed", action_id: ACTION, photos: [photo(TRAILER, "trailer")] });
+    expect(queue.dispatchJob).not.toHaveBeenCalled();
   });
 });
