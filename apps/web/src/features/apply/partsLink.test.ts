@@ -49,3 +49,22 @@ describe("a link sent for chosen parts (AS-3, D-AS9)", () => {
     expect(s).toMatchObject({ partOneNeeded: false, ceremonyNeeded: false, photosNeeded: true });
   });
 });
+
+describe("a link whose application the office holds on paper (AS-5, D-AS6)", () => {
+  it("a full link asks Part 1 and the permissions, then says everything is done instead of waiting for a form", () => {
+    expect(partsLinkScreens(facts({ paperApplicationOnFile: true }))).toMatchObject({
+      partial: true, expectationsNeeded: false, partOneNeeded: true, partsDone: false,
+    });
+    expect(partsLinkScreens(facts({ paperApplicationOnFile: true, partOneNeeded: false, ceremonyNeeded: false })))
+      .toMatchObject({ partial: true, photosNeeded: false, partsDone: true });
+  });
+
+  it("a parts link keeps exactly the parts it was sent for", () => {
+    expect(partsLinkScreens(facts({ paperApplicationOnFile: true, requestedParts: ["documents"] })))
+      .toMatchObject({ partOneNeeded: false, ceremonyNeeded: false, photosNeeded: true });
+  });
+
+  it("a form the office sent anyway is the application's link again", () => {
+    expect(partsLinkScreens(facts({ paperApplicationOnFile: true, applicationSentAt: "2026-12-01T00:00:00Z" })).partial).toBe(false);
+  });
+});

@@ -50,6 +50,14 @@ export interface HiringChecklistInputs {
   travelBooked?: boolean;
   /** Has the applicant typed anything? The only evidence that exists before they send it (F5). */
   hasDraft?: boolean;
+  /**
+   * AS-5 (D-AS6, 0671): when the office recorded the scan of THIS invitation's §391.21 application signed
+   * in ink (`paper_application_recorded_at`). Set = the application steps are done on paper (D-AS14).
+   *
+   * ⚠ The invitation's column, never "an `employment_application` record exists": that record kind is the
+   * driver's, and a driver re-hired years later has an old one that says nothing about this hire.
+   */
+  paperApplicationAt?: string | null;
   authorizations?: readonly AuthorizationRow[];
   /**
    * The `kind` values present in this driver's `qualification_records`.

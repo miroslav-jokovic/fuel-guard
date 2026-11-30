@@ -20,8 +20,15 @@ import { linkOpensPart } from "@silvicom/shared";
  *   · The "what this involves" screen is skipped: it describes the whole application's time and papers,
  *     which is not what a parts link asks for. It writes nothing (B7), so skipping it changes no record.
  *
+ * A link of EITHER kind whose application the office already holds on paper (AS-5, D-AS6) reads as a parts
+ * link while no form is sent: it asks for what it was sent for — Part 1 and the permissions, for a full
+ * link — and then says "That's everything for now" instead of waiting for a form the office will not send.
+ *
  * ⚠ The e-sign consent is never narrowed: it is what makes any photo or signature on the link lawful.
  */
+/** What a FULL link asks before the form — all that is left of it once the application is on paper. */
+const BEFORE_THE_FORM = ["part1", "permissions"] as const;
+
 export interface PartsLinkFacts {
   /** `phases.requestedParts`: NULL/absent = the full application. */
   requestedParts: readonly string[] | null | undefined;
@@ -32,6 +39,8 @@ export interface PartsLinkFacts {
   expectationsNeeded: boolean;
   /** The applicant pressed "I'm done" on the photos screen in this tab. */
   photosFinished: boolean;
+  /** `phases.paperApplicationAt` is set: the office recorded the application signed in ink (AS-5). */
+  paperApplicationOnFile?: boolean;
 }
 
 export interface PartsLinkScreens {
@@ -45,7 +54,7 @@ export interface PartsLinkScreens {
 }
 
 export function partsLinkScreens(f: PartsLinkFacts): PartsLinkScreens {
-  const requested = f.requestedParts ?? null;
+  const requested = f.requestedParts ?? (f.paperApplicationOnFile ? BEFORE_THE_FORM : null);
   const partial = requested !== null && f.applicationSentAt === null;
   if (!partial) {
     return {

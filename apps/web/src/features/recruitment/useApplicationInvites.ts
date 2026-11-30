@@ -46,6 +46,8 @@ export interface ApplicationInvitation {
   created_at: string;
   /** AS-4 (0671): what the link was sent for. NULL/absent = the full application; `[]` = added, nothing sent. */
   requested_parts?: string[] | null;
+  /** AS-5 (0671, D-AS6): when the office recorded the signed paper application. Absent from an older API. */
+  paper_application_recorded_at?: string | null;
   /**
    * Has the applicant typed anything (F5)?
    *

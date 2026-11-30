@@ -197,6 +197,11 @@ function evidenceFor(
   input: HiringChecklistInputs,
 ): { done: boolean; inFlight: boolean; outstandingJurisdictions?: string[]; paperOnlyPurposes?: AuthorizationPurpose[] } {
   const review = input.phases ? applicationReviewState(input.phases) : null;
+  // AS-5 (D-AS6, D-AS14): the office recorded this invitation's application signed in ink. It is the
+  // form sent, filled, read and signed all at once — the four application steps — and nothing else:
+  // `employment_investigation` still waits for a history somebody TYPED, because a scan declares no
+  // employer the queue can count, and zero read off nothing is the vacuous "complete" that case refuses.
+  const onPaper = Boolean(input.paperApplicationAt);
   switch (key) {
     case "invitation_sent":
       return { done: Boolean(input.invitedAt), inFlight: false };
@@ -238,15 +243,16 @@ function evidenceFor(
     case "application_sent":
       // 0365's stamp, set the first time the office presses Send (AF4). Backfilled for everybody who
       // was already past their permissions on 2026-09-24, because the old order opened the form then.
-      return { done: Boolean(input.phases?.applicationSentAt), inFlight: false };
+      return { done: onPaper || Boolean(input.phases?.applicationSentAt), inFlight: false };
     case "application_filled":
       // Sent to the office, or anything after that. `filling` is not done, however much is typed.
       return {
-        done: review !== null && review !== "filling",
+        done: onPaper || (review !== null && review !== "filling"),
         inFlight: input.hasDraft === true,
       };
     case "office_approved":
-      return { done: review === "approved" || review === "certified", inFlight: false };
+      // D-AS14: the scan is uploaded by the office that read the paper — the act approving is (D-OF2).
+      return { done: onPaper || review === "approved" || review === "certified", inFlight: false };
     case "mvr": {
       // ⚠ §391.23(a)(1): one record per state that licensed the driver, not one record (AF7). Before
       // anything is declared the list is empty and the rule is what it always was — one MVR. An MVR
@@ -306,7 +312,7 @@ function evidenceFor(
       // and that packet cannot take another mark until somebody in the office opens it, so reading
       // those marks as "waiting on them" would tell the office to wait for a signer who is refused.
       return {
-        done: (input.packetMarks ?? 0) >= packetDriverMarkCount(input.applyingAs ?? null),
+        done: onPaper || (input.packetMarks ?? 0) >= packetDriverMarkCount(input.applyingAs ?? null),
         inFlight: Boolean(input.phases?.signingOpenedAt),
       };
     case "employment_investigation": {

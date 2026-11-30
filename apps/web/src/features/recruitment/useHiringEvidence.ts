@@ -59,7 +59,14 @@ const recordsBase = (driverId: string, step: HiringRecordedActStep) =>
  * Register a scan through this door and PUT its bytes — the first half of recording an act, and the whole of
  * what the MVR's AI check needs before it reads (§14 OF6b). Returns the document id the record will cite.
  */
-export async function uploadHiringEvidenceScan(driverId: string, step: HiringRecordedActStep, file: File): Promise<string> {
+export const uploadHiringEvidenceScan = (driverId: string, step: HiringRecordedActStep, file: File): Promise<string> =>
+  uploadScanThrough(recordsBase(driverId, step), file);
+
+/**
+ * The two-call upload every recruitment door shares (`<base>/document`, then the signed PUT) — D1's, and the
+ * paper application's (AS-5). Returns the registered document id.
+ */
+export async function uploadScanThrough(base: string, file: File): Promise<string> {
   const contentType = await uploadContentType(file, DOCUMENT_CONTENT_TYPES);
   if (!contentType) {
     throw new Error("Upload a PDF or an image (JPEG, PNG, WebP or HEIC).");
@@ -69,7 +76,7 @@ export async function uploadHiringEvidenceScan(driverId: string, step: HiringRec
   // Register first, then PUT, then file — the order every document path in this product uses.
   // A scan in the bucket that no row points at is an orphan the reconciler sweeps; a row citing
   // bytes that never arrived is a citation to nothing.
-  const registered = await apiFetch<RegisterResponse>(`${recordsBase(driverId, step)}/document`, {
+  const registered = await apiFetch<RegisterResponse>(`${base}/document`, {
     method: "POST",
     body: {
       document_id: crypto.randomUUID(),

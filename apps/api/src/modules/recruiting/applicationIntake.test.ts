@@ -406,6 +406,7 @@ describe("the link is a session, not a fuse", () => {
       submittedAt: null,
       // AS-2: what the link was sent for — NULL, the full application, for every link before 0671.
       requestedParts: null,
+      paperApplicationAt: null,
     });
   });
 
