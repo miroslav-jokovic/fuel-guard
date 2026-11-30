@@ -173,3 +173,11 @@ Consequences:
 
 - **Q-ST10** — which truck is parked and stays parked during recording sessions? Or can 649 be
   kept parked for one session?
+
+**2026-11-30, owner's second answers.**
+- **D-ST8 (Q-ST8)** — the Silvicom 360 app gets its own navigation, so **Navigation is not
+  produced** for Samsara. With D-ST5, L6 becomes "Report a defect (DVIR) + Documents".
+- **D-ST9 (Q-ST9)** — **English only**: no Spanish narration and no Spanish captions.
+- **Q-ST10 → 649 again.** 649 was still driving at 12:53 (57 mph, engine on), so the vehicle
+  steps of L1 wait until `tools/parked.mjs 649` passes. A watcher polls it. Everything in L1 that
+  needs no vehicle is recorded first.
