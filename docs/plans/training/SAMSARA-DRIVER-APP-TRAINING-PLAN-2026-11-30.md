@@ -351,3 +351,113 @@ added to the lesson when P4 lands.
 - **Q-ST14 — Samsara pronunciation.** `output/SAMSARA-PRONUNCIATION-CHOICES.mp3` has four
   spellings, each after a count of beeps (1–4). v2 uses option 2 ("Sum-sar-uh") until the owner
   picks one.
+
+## 11. Build plan — the Samsara Course with tap questions and a practice Samsara (owner, 2026-11-30: "plan this flow and replica and build it to be really good and enterprise grade")
+
+Owner's go covers §10's recommendations. **D-ST11:** the practice comes after the film's last stop and
+is required to pass the lesson. **D-ST12:** only critical errors fail. **D-ST13:** no help beyond Start
+over. Q-ST14 (pronunciation) is still open; option 2 is used until the owner picks.
+
+### 11.1 One engine, two uses
+
+A tap question and a practice are the same thing at two sizes: screens, hit areas on them, and
+what each tap does. Building them as one engine means one renderer, one hit test, one tap log and one
+set of tests, instead of two systems that drift apart.
+
+- **Screen** — an image (captured, cropped to the app), its size, and its elements. An element is
+  `{ id, box: [x1,y1,x2,y2] }` in screen pixels, read from the UI dump, plus what tapping it does:
+  `go: <screen>`, `set: { key: value }`, `input: <field>`, `critical: "<reason>"`, or nothing.
+- **Tap question** (`kind: 'tap'` on `training_questions`) — 1–5 steps, each `{ screen, target }`.
+  A tap on the target goes to the next step; any other tap is a miss. It is scored and versioned
+  exactly like a choice question (point, two versions, D-TR14/15).
+- **Practice** (`training_practices`) — a whole screen graph plus **task versions**: each version
+  is a start state, the text the driver reads ("You're taking truck 683 with trailer 530109…"), the
+  goal state, and any per-version overrides (which truck row is right). Two or more versions are
+  required, so a retry is a different task (D-TR15).
+- **State** — a flat map (`vehicle`, `trailers`, `shippingIds`, `status`, `lock`, `screen`). A
+  screen can have variants keyed by state ("home with 683", "home with nothing"), chosen by the
+  engine. Typed text lives in state and is drawn over its field.
+- **Pure engine** `packages/shared/src/training/sim.ts`: `step(def, state, tap) → { state, event }`
+  where `event` is `none | move | input | critical | goal`. It has no DOM, clock or randomness, so
+  the API re-runs a submitted tap log and decides pass or fail itself. **The page never tells the
+  server it passed; the server replays the taps.**
+
+### 11.2 Data model (one migration, merge 1)
+
+- `training_questions`: `kind text not null default 'choice'` (`choice | tap`) and `steps jsonb`.
+  The shape check becomes per kind: a choice question keeps 2–5 choices and an answer; a tap question
+  has no choices or answer and 1–5 steps. `answer` loses NOT NULL. Existing rows are all `choice`
+  and unchanged.
+- `training_attempts.taps jsonb`: per question, the taps given (`[{s, x, y, ms}]`), so the office sees
+  where a driver tapped. It is frozen with the attempt (the existing attempt guard).
+- `training_practices` (new): `org_id, version_id, after_chapter, graph jsonb, tasks jsonb,
+  source_app_version text, assets_prefix text`. It is frozen once its version is published (the same
+  guard pattern as questions, TR010), and a version cannot be published with fewer than two tasks.
+- `training_practice_runs` (new): `org_id, assignment_id, practice_id, task_no, started_at, taps jsonb,
+  outcome (passed | failed), critical text, finished_at`. Append-only: a run can only be finished
+  once, and never deleted (evidence, like attempts).
+- RLS on every new table, with no client policies (the API uses the service role and org-filters every
+  query). Screens go in the private `training-media` bucket under
+  `<org>/<lesson>/<version>/sim/<sha256>.jpg`, served by signed URL like the films.
+
+### 11.3 Authoring pipeline (outside the repo, in the videos workspace)
+
+1. **Crawl** (`tools/crawl.mjs`). It drives the tablet, and at each screen saves the screenshot,
+   the UI dump and the Samsara version from Settings. It taps each safe element in turn, records the
+   edge (element → next screen), and returns with the in-app back arrow. A deny-list of write elements
+   (Save on duty status, Certify, Send, Submit, Review Segments, Confirm on a vehicle not cleared by
+   `parked.mjs`) is never tapped. The same screen is recognised by its element-id set, not its pixels,
+   so a clock change is not a new screen.
+2. **Compose** (`tools/compose-practice.mjs`). It turns the crawl and a short task file (start state,
+   goal, critical elements, two or more task versions) into `graph` + `tasks` JSON and the images
+   (JPEG q80, ≈30 KB each). Unreachable screens and dangling edges are build errors.
+3. **Verify.** A headless run plays every task's correct path and its listed critical paths through
+   the pure engine. The pack ships only if each one ends where it should.
+4. **Load.** `scripts/training-load.mjs` gains `--practice <pack>` and uses the same office API as the
+   page, so every check runs.
+
+### 11.4 Driver's page (portal `/t/<token>`)
+
+- After the last stop, a task card and the replica: one `<img>`, absolutely placed hit areas, and one
+  native `<input>` over a field when it is tapped, so the phone's keyboard appears.
+- Hit areas are padded to ≥ 44 CSS px. A tap on a dead spot does nothing, as in the real app. Back
+  works where the real app has a back arrow.
+- No reveal (D-TR15): after a critical error the page shows one sentence on what went wrong, replays
+  the segment that teaches it, then serves the other task version.
+- Weak signal (D-TR4): the practice's images are prefetched while the film plays, so the practice
+  works offline once loaded. The tap log is kept in the page's outbox and sent with keepalive, like
+  progress.
+- Budget: the renderer and engine add ≤ 6 KB gzipped to the 100 KB `lint:training-page` budget.
+- Accessibility: every element carries the label from the dump (`content-desc`/`text`), so a screen
+  reader can name the buttons. Input is plain HTML with a label.
+
+### 11.5 Office (Safety › Training)
+
+- The question editor shows a tap question as its screen with the right area drawn, read-only. Tap
+  questions come only from the loader (they are made from a take, not by hand).
+- The practice preview plays each task version, with critical elements outlined.
+- Progress: per driver, practice runs with the outcome, the critical reason, and the tap path drawn
+  on the screens (where a driver went wrong).
+
+### 11.6 Gate before production — permission to show Samsara's screens
+
+The replica and the films show Samsara's own app screens to our drivers. Training our own drivers on
+software we license is the ordinary purpose of such material, but the screens are Samsara's work and
+their customer terms decide what we may reproduce. **Q-ST15:** the owner (or the Samsara account
+manager) confirms that captured Driver-app screens may be used in our internal, login-gated driver
+training. Until then, packs load on **staging only**. The loader refuses `--practice` with
+`--target production` without `--samsara-ok`. The screens are never public: each asset is behind a
+per-driver signed URL, and nothing goes in the repo (it is public).
+
+### 11.7 Slices and merges
+
+| # | Merge | Contents | Gates |
+|---|---|---|---|
+| S1 | migration | 0674-or-next: `kind`/`steps`, `taps`, `training_practices`, `training_practice_runs`, guards, RLS | `lint:migrations`, `check-rls`, `supabase/tests/training.test.mjs` grows TR040–TR049 |
+| S2 | code | `sim.ts` engine + tests; contract (`trainingQuestionSchema` union, practice schemas); API: questions read `kind`/`steps`, attempts score tap answers by replay, practice routes (serve task, submit taps → server replay); signed URLs for screens | api + shared unit tests, `expectOrgScoped` on every new query |
+| S3 | code | Portal: tap question renderer, practice step, prefetch, outbox; office: tap preview, practice preview, progress view | `lint:training-page`, web tests, `e2e:apply` spec: a tap question and a practice (correct and critical paths) against the stub API |
+| S4 | tools (workspace) | crawl, compose, verify; L1 pack: 30 questions (15 + 15 second versions), the 683 practice with 2 tasks | Owner reviews the questions |
+| S5 | content | Staging load of the Samsara Course L1 → owner walk on a phone → L2–L4 the same way | Q-ST15 before production |
+
+Each merge is shippable on its own: S1 adds nothing anyone reads, S2 serves tap questions and
+practices to a page that does not show them yet, and S3 turns them on.
