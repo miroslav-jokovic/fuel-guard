@@ -901,3 +901,17 @@ Append one entry per merged step, at the end, with the PR number and date.
     (never overwrites a staff pin) and `record_repair_shop_claims` (tenant and person from parameters).
   - The matrix caught a CHECK that passed on a null coordinate; it is fixed.
   - Spike S3 settled the Census rule, and the `pilot_email` stations are city-precision (§5.2).
+- **2026-11-30 — RS2b.**
+  - **Location rules.** `packages/shared/src/roadRepair/locate.ts` holds the pure ladder rules: chain store by
+    number, shop kind, the address key, and placement.
+  - **Readers.** `fleetpal` exports `readRepairVendorLocations` and `fuel` exports `readChainStations` (exact
+    only for `exact_export` stations).
+  - **Census client.** `lib/censusGeocoder.ts` batches up to 10,000 addresses with a 3-minute timeout. A failed
+    call throws and is never recorded as "no match".
+  - **Builder.** `roadrepair/shopBuilder.ts` places each store and writes only changed rows. It sends each
+    address to the geocoder once (the 0673 `geocoded_address` memo).
+  - **Cadence (changed from §5.2).** The builder runs at the end of every FleetPal sweep job, through
+    `orchestration/repairShops.ts`, the same way the PM-due projection runs. That means hourly with no new
+    scheduler, job kind or lane. A failure lands in the sweep's result and never costs the sweep its watermarks.
+  - The Overture rungs (2, 3, 5) join with RS4.
+
