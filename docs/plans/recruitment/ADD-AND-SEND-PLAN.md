@@ -1,0 +1,146 @@
+# Add an applicant, then send only what they owe (2026-11-30)
+
+Decision IDs `D-AS*`, owner questions `Q-AS*` (prefix unused elsewhere as of 2026-11-30). Measured against
+`main` `ce55370fa`.
+
+## 1. Goal
+
+The owner (2026-11-30): *"Instead of immediately Invite Applicant, we should have 2 steps: Create applicant,
+Invite applicant … sometimes we don't need the applicant to fill all things and all steps because some steps
+are done here in office directly. Not all applicants are contacted and hired over standard process. We still
+need tracking of the steps … but we need the option to select each step separately and send it."*
+
+When this plan is done, each of these is true and a test pins it:
+
+1. **Adding an applicant sends nothing.** "Add" puts them on the board; "Add and send now" opens the send choice.
+2. **The office chooses what the link opens.** Part 1, permissions, document photos, the full application, packet
+   signing, the handbook, orientation videos — any subset, and more can be added to the same link later.
+3. **Every step can be done in the office instead**, by uploading its paper or recording the act. The upload IS
+   the step's evidence, so the checklist turns it done by itself (no separate tick that could disagree).
+4. **The link never asks for something already on file.** A step done in the office disappears from the link,
+   live, without anybody re-sending.
+5. **Reminders and "stopped" alerts follow only what was sent.**
+
+## 2. Owner rulings (2026-11-30)
+
+- **D-AS1 — two steps.** "Invite an applicant" becomes "Add applicant", with two buttons: **Add** and **Add and
+  send now**. The duplicate check (Q-AX6) stays in front of both.
+- **D-AS2 — permissions first, everything else separately.** The office may upload the signed paper permissions
+  while adding the applicant; after that every other part can be sent on its own.
+- **D-AS3 — a manual upload marks the step done.** Every step gets the upload the MVR, Clearinghouse, drug test,
+  PSP, road test and paper permissions already have.
+- **D-AS4 — who.** Anyone with the `recruitment` section can add, send and upload. The one exception is not a new
+  rule: drug test and Clearinghouse records stay §382.401(a)-restricted (`canReadRestrictedKind`), unchanged.
+- **D-AS5 — the medical card is an optional document.** A photo by the applicant in the wizard (as today, with
+  "I don't have one yet") or an office upload. It is offered and tracked, never required. The owner: *"this will
+  soon not be mandatory to have a physical medical card"* — the examiner's certificate is moving to electronic
+  transmission to the state, so the proof becomes the driving record. See Q-AS1 for what this does to the hire gate.
+- **D-AS6 — a paper application is a scan.** The office uploads the signed paper application; that marks
+  "Application filled in" and "Application signed". Typing its facts in is NOT part of this plan — the owner
+  wants to reach that through the digital application later.
+- **D-AS7 — office-done removes the part from the link.** Derived live from the evidence, not stored.
+- **D-AS8 — the default send is the full application**, which is exactly today's link.
+
+## 3. What the code does today (measured)
+
+| Fact | Where | Consequence for this plan |
+|---|---|---|
+| The drawer already makes TWO calls: `POST /api/roster/drivers` then `POST /application-invites` | `InviteApplicantDrawer.vue` | "Add" alone already works in the API |
+| The link's screen is a `v-if` chain over the bundle's phase stamps | `ApplyPhaseRouter.vue`, `ApplyPage.vue`, `phasesOf` (`applicationIntake.ts:198`) | There is no notion of "parts requested"; every link walks the whole chain |
+| `application_invitations` has no column saying what a link was sent for | migrations 0220…0608 | **Needs a migration** |
+| One live invitation per driver is a convention (newest non-revoked), not an index | `applicationLink.ts:254`, `applicantChecklist.ts:112` | Adding parts = updating that row; "send again" already rotates it |
+| A paper permission attaches to the newest live invitation, else `invitation_id = null` | `routes/authorizations.ts:160-172` | **Permissions uploaded before any invitation exists are invisible to a later link** — it would ask again |
+| A paper permission never stamps `releases_completed_at` — only the applicant's e-sign RPC does | 0376 `record_driver_release` | **Existing defect:** all-paper permissions leave the stamp null forever; the nudge treats the link as "Part 1 stopped" and the checklist's `paperOnly` misreads it |
+| The office can correct identity but cannot finish Part 1 — `complete_applicant_intake` is token-only | `applicantIntake.ts:201`, 0605 | **Needs an office completion path** |
+| Medical card: Part 1 already accepts "I don't have one yet" (`medical_card_pending`) | 0605 | D-AS5 is already true on the link side |
+| Handbook has no paper path; `handbook` is `CEREMONY_OWNED_KINDS`, paper intake refuses it | `complianceContract.ts:305`, `paperIntakeContract.ts:211` | **Needs a paper path** (owner-ruled exception, D-AS3) |
+| `employment_application` is also `CEREMONY_OWNED_KINDS` (with `handbook`, `psp_report`, `road_test`) | `complianceContract.ts`, its test pins the four | The paper application upload is the same owner-ruled exception as the handbook; the pinning test changes on purpose, with D-AS3/D-AS6 cited |
+| Orientation videos are attested only by the applicant's token route; `invitation_id`, `signer_name` NOT NULL, append-only | 0539, `orientationVideosApplicant.ts:186` | **Needs an office record** |
+| `application_filled` reads `review_requested_at`/`approved_at`/`submitted_at`; `application_signed` counts packet marks | `hiringChecklist.ts:242,299` | A paper scan has nothing to stamp — **needs evidence of its own** |
+| `live_orientation` is `listed: false`, never emitted (§14 D-OF3) | `hiringSteps.ts:262` | Out of scope; stays off the list |
+| The nudge sweep folds on `consented_at`/`releases_completed_at`/`application_sent_at` and rotates `token_hash` | `applicationNudge.ts:113-205` | **Must read the requested parts**, or a photos-only link is nudged as a stalled Part 1 |
+| A documents-only link already exists on its own token and end date | `applicationDocumentsLink.ts`, 0608 | Kept as is (it outlives the application, D from Q-AM19); the new "Document photos" part uses the MAIN link |
+
+## 4. Design
+
+### 4.1 The parts (D-AS9)
+
+One catalogue in `packages/shared/src/applicationParts.ts`, read by the API, the link, the office and the nudge:
+
+| Part | Opens on the link | Done when (existing evidence, read — never restated) |
+|---|---|---|
+| `part1` | Part 1 screens | `intake_completed_at` |
+| `permissions` | the ceremony | every expected purpose has a live `driver_authorizations` row (any method) |
+| `documents` | the photo list (`offeredCaptureSlots`) | never "done" — optional list; the part closes when the applicant presses Done |
+| `application` | Part 2 form → sign-off | `application_filled` evidence (incl. paper, §4.4) |
+| `packet` | packet signing | `application_signed` evidence (incl. paper) |
+| `handbook` | handbook signing | `handbook` qualification record |
+| `videos` | `/apply/:token/videos` | `orientation_videos` evidence |
+
+The e-sign consent (7001(c)) always opens the link first, once — it is what makes any photo or signature lawful.
+
+**Order and prerequisites stay the regulation's and the owner's** (`hiringSteps.ts` `requires`): the send panel
+greys a part whose prerequisite is not done, with the reason (e.g. packet needs the office's approval). It never
+reorders `HIRING_STEPS`.
+
+### 4.2 Storage (D-AS10)
+
+`application_invitations.requested_parts text[]` — **null = legacy/full** (every existing row keeps working
+unchanged), `'{}'` = added but nothing sent yet. A CHECK limits values to the catalogue. Updated only through a
+set-based RPC `add_invitation_parts(p_org, p_invitation, p_parts)` that unions the array (no upsert, no
+partial-payload write).
+
+**Add creates the invitation row** (with `requested_parts = '{}'` and no delivery), so permissions uploaded on
+paper at creation attach to it — this closes the `invitation_id = null` gap above. Consequence: the
+`invitation_sent` step must read "a part was sent" (`requested_parts` non-empty or null), not "a row exists".
+
+### 4.3 The link honours the parts
+
+`phasesOf` gains `requestedParts`; `ApplyPage.vue` adds `requested(part) && !done(part)` to each branch of the
+chain. A part done in the office is skipped live (D-AS7). When every requested part is done the link shows a
+"Nothing left — thank you" screen instead of the form.
+
+### 4.4 Office uploads for the steps that lack one
+
+| Step | New office act | Evidence it writes |
+|---|---|---|
+| Part 1 | "Done in the office": identity from the CDL in hand (existing `correctApplicantIdentity`) + CDL front/back + optional medical card upload → `complete_applicant_intake_by_office` | `intake_completed_at` + `intake_completed_by` |
+| Application filled + signed | Upload the signed paper application | `documents` row (`employment_application`) + `paper_application_document_id` on the invitation |
+| Handbook | Upload the signed paper handbook | `handbook` qualification record citing the scan, `recorded_by` |
+| Orientation videos | "Watched in the office" | attestation row with `recorded_by` (office) instead of the applicant's name |
+| Medical card | Upload (optional) | `application_captures`/`documents` as today's slot |
+| Permissions (exists) | + stamp `releases_completed_at` when the last purpose lands | fixes the defect in §3 |
+
+Every row is append-only evidence (`RETENTION_FORBIDDEN` tables unchanged); corrections are new rows.
+
+### 4.5 Checklist says how
+
+Each done step shows "On the link · date" or "Uploaded by <name> · date · view". Derived from the same rows.
+
+## 5. Stages (each one PR; migrations split per `lint:migration-ordering`)
+
+| Stage | What | Migration |
+|---|---|---|
+| **AS-0** | Paper permissions stamp `releases_completed_at` when complete; backfill rows already all-paper. Test: all-paper → stamp set, nudge skips, checklist `paperOnly` right | data-only fix in the next migration (backfill) |
+| **AS-1** | Columns: `requested_parts`, `intake_completed_by`, `paper_application_document_id`, attestation `recorded_by` (+ CHECKs), RPCs `add_invitation_parts`, `complete_applicant_intake_by_office`. **No reader yet** | yes |
+| **AS-2** | API: send with parts / add parts; bundle carries `requestedParts`; nudge folds on parts; `invitation_sent` reads parts; `applicationParts.ts` catalogue + tests | no |
+| **AS-3** | Link honours parts (§4.3); `e2e-apply` specs: photos-only link, permissions-on-paper link, full link unchanged | no |
+| **AS-4** | Office: "Add applicant" drawer (Add / Add and send now, optional paper permissions upload) + "Send to applicant" panel on the applicant page | no |
+| **AS-5** | Office uploads (§4.4): Part 1, paper application, handbook, videos, medical card | no |
+| **AS-6** | Checklist "how done" display; walk the whole flow on staging with a real link | no |
+
+AS-1 merges alone; AS-2 waits for it to be on staging AND in a release before any reader ships to production
+(`docs/MIGRATION-DISCIPLINE.md`).
+
+## 6. Open questions (owner)
+
+- **Q-AS1 — does the hire still refuse without a medical certificate?** `medical_certificate` is one of the six
+  federal gates `HIRE_REFUSES_WITHOUT` reads, and Q-HM11 (does the registry check apply to a CDL holder) is still
+  open. D-AS5 makes the card optional. Candidates: **(a)** the gate is satisfied by the driving record showing
+  "medically certified" (the MVR is already a gate); (b) keep refusing until a card or registry check is on file;
+  (c) warn, never refuse. **Recommendation: (a)** — it matches where the proof is moving, and keeps a real check
+  in front of the hire. Until ruled, the gate is unchanged.
+
+## 7. Progress log
+
+- 2026-11-30 — plan written from the owner's three answers; facts measured on `main` `ce55370fa`.
