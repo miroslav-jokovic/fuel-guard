@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import { AppTabs, type TabItem } from "@silvicom/ui";
+import { AppTabs, useTouchTargets, type TabItem } from "@silvicom/ui";
 import { ADMIN_ONLY_CAPABILITIES, ADMIN_ONLY_SURFACES } from "@silvicom/shared";
 import PageHeader from "@/components/ui/PageHeader.vue";
 import RolesTab from "@/features/permissions/RolesTab.vue";
@@ -70,6 +70,8 @@ const tab = ref("roles");
  * its write re-runs as it was — the same `useStepUpRetry` MemberPasswordResetDrawer uses.
  */
 const { stepUpFor, holdForStepUp, confirmed, cancel } = useStepUpRetry();
+/** The disclosure's summary is 48 px under the touch floor (DESIGN-SYSTEM-CONTRACT.md §9 rule 1; Q-IA21); it measured 20. */
+const touch = useTouchTargets();
 </script>
 
 <template>
@@ -95,7 +97,7 @@ const { stepUpFor, holdForStepUp, confirmed, cancel } = useStepUpRetry();
     </SlideOver>
 
     <details class="border-t border-edge-subtle pt-4">
-      <summary class="cursor-pointer text-sm font-medium text-ink-muted">What this page does not decide</summary>
+      <summary class="flex cursor-pointer items-center text-sm font-medium text-ink-muted" :class="{ 'min-h-12': touch }">What this page does not decide</summary>
       <p class="mt-2 max-w-prose text-sm text-ink-muted">
         A few acts are granted by name rather than by section — issuing a driver's app login, merging
         two driver records — because taking them away from one person should not depend on a whole
