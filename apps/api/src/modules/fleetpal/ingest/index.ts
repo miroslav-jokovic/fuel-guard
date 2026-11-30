@@ -3,6 +3,7 @@ import { ingestPmSchedules, ingestUnits, metersIngest } from "./equipment.js";
 import { jobItemsIngest, jobsIngest, serviceHistoryIngest, workOrdersIngest } from "./repair.js";
 import { poInvoicesIngest, poItemsIngest, poPaymentsIngest, purchaseOrdersIngest } from "./purchasing.js";
 import { ingestShops, vendorsIngest } from "./reference.js";
+import { vendorLocationsIngest } from "./vendorLocations.js";
 import { ingestParts } from "./parts.js";
 import { ingestShelf } from "./shelf.js";
 import { runIngest } from "./run.js";
@@ -31,6 +32,9 @@ export async function sweepRepairRecord(ctx: IngestContext): Promise<IngestResul
   // unit row, and `resolveStagedUnits`, after the sweep, sees every unit this one brought in.
   results.push(await ingestUnits(ctx));
   results.push(await runIngest(ctx, vendorsIngest));
+  // REPAIR-SEARCH-PLAN RS1: the stores, right after the vendors they belong to and before the purchase
+  // orders that name them, so a new store and its first order land in the same sweep.
+  results.push(await runIngest(ctx, vendorLocationsIngest));
   results.push(await ingestShops(ctx));
   // F12: the catalogue, written through maintenance's own writer rather than a mirror.
   results.push(await ingestParts(ctx));
@@ -67,6 +71,7 @@ export { ingestDefects, ingestExpirations, issuesIngest } from "./condition.js";
 export { ingestPmSchedules, ingestUnits, metersIngest } from "./equipment.js";
 export { jobItemsIngest, jobsIngest, serviceHistoryIngest, workOrdersIngest } from "./repair.js";
 export { ingestShops, vendorsIngest } from "./reference.js";
+export { vendorLocationsIngest } from "./vendorLocations.js";
 export type { IngestContext, IngestResult, ResourceIngest } from "./types.js";
 export { ingestParts, toCandidate as toFleetpalPartCandidate } from "./parts.js";
 export { ingestShelf, SHELF_RESOURCE } from "./shelf.js";

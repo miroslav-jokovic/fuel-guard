@@ -32,8 +32,10 @@ vi.mock("@/features/followUps/useFollowUps", () => ({
   }),
 }));
 vi.mock("@/stores/session", () => ({ useSessionStore: () => ({ can: () => true, canView: () => true, canManage: true }) }));
-// DataTable swaps cards below 768px and jsdom has no matchMedia; the desktop breakpoint is stubbed.
-vi.mock("@vueuse/core", async (orig) => ({ ...((await orig()) as object), useMediaQuery: () => ref(true) }));
+// DataTable swaps to cards below 768px and jsdom has no matchMedia, so the breakpoints are stubbed: a
+// window above `md` (a table) but under the 1280 px where the open line docks as a column
+// (`SIDE_COLUMN_DOCKED`), so a line opens in the drawer these Back tests are about.
+vi.mock("@vueuse/core", async (orig) => ({ ...((await orig()) as object), useMediaQuery: (q: string) => ref(!q.includes("1280px")) }));
 
 import FollowUpsPage from "./FollowUpsPage.vue";
 import FollowUpDrawer from "@/features/followUps/FollowUpDrawer.vue";

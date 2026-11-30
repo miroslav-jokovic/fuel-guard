@@ -15,7 +15,7 @@ import { useNavCounts } from "@/composables/useNavCounts";
 import NotificationBell from "@/components/NotificationBell.vue";
 import AssistantColumn from "@/components/assistant/AssistantColumn.vue";
 import AssistantTopBarButton from "@/components/assistant/AssistantTopBarButton.vue";
-import { assistantColumnInset } from "@/components/assistant/useColumnWidth";
+import { sideColumnsInset } from "@/components/sideColumn/sideColumns";
 import TouchFloor from "@/components/TouchFloor.vue";
 import AppSidebar from "@/layouts/sidebar/AppSidebar.vue";
 import CommandPalette from "@/layouts/sidebar/CommandPalette.vue";
@@ -305,12 +305,13 @@ async function signOut() {
     </div>
 
     <!-- ── Main content area ─────────────────────────────────────────────── -->
-    <!-- Right padding makes room for Ask AI's column when it is docked open (F21 D-AI10), the way the
-         left padding makes room for the sidebar: both are fixed, and the page between them narrows. -->
+    <!-- Right padding makes room for the columns docked open at the right edge — Ask AI's (F21 D-AI10)
+         and a queue page's open row (D-WD31) — the way the left padding makes room for the sidebar:
+         all are fixed, and the page between them narrows (`sideColumns.ts`). -->
     <div
       class="transition-[padding] duration-300 ease-out motion-reduce:transition-none"
       :class="sidebarCollapsed ? 'lg:pl-[3.75rem]' : 'lg:pl-[17rem]'"
-      :style="{ paddingRight: `${assistantColumnInset}px` }"
+      :style="{ paddingRight: `${sideColumnsInset}px` }"
     >
       <!-- Sticky header ensures the hamburger toggle is always reachable on mobile. In an installed
            window that draws its own title bar it IS the title bar (D-WD35): `shell-titlebar` makes its

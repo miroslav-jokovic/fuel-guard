@@ -719,22 +719,26 @@ TransitionRoot → Dialog (z-50)
   would fight it. `SlideOver.test.ts` "on a phone" pins it; a width cap without `sm:` brings back
   the 350 px drawer.
 
-### 6.2a A queue page: the list and its open row (`ListDetailLayout`, D-WD31, 2026-11-29)
+### 6.2a A queue page: the list and its open row (docked side column, D-WD31, amended 2026-11-30)
 
 A list whose rows open a detail a person works through one after another — Follow-ups first, then
-Anomalies and Inspections — lays out with `ListDetailLayout` (`@silvicom/ui`):
-- **By the page's own width**, never the window's: from 840 px of content the open row sits BESIDE the
-  list (~40/60, non-modal, `j`/`k` and ↓/↑ walk the list, `Esc` closes); below it the list stands alone
-  and the open row is the page's `SlideOver` — the whole screen on a phone (§6.2).
-- **One `?open=` drives both**, so a window resized across 840 px keeps the row open. Opening a row from
+Anomalies and Inspections — opens the row the way Ask AI's column opens (F21 D-AI10; owner, 2026-11-30:
+"the same way Samsara solves this column"):
+- **From a 1280 px window** (`SIDE_COLUMN_DOCKED`) the open row is a `SideColumn`
+  (`apps/web/src/components/sideColumn/`): fixed at the window's right edge, full height, non-modal,
+  pushing the page by its width (the shell pads the content by every docked column, `sideColumns.ts`),
+  resizable from its edge and remembered per screen. Nothing open, no column: the list has the page.
+  `j`/`k` and ↓/↑ walk the list, `Esc` closes (`useListKeys`, `@silvicom/ui`). With Ask AI open too,
+  Ask AI keeps the edge and the page's column opens beside it.
+- **Below 1280 px** the open row is the page's `SlideOver` — the whole screen on a phone (§6.2).
+- **One `?open=` drives both**, so a window resized across 1280 px keeps the row open. Opening a row from
   none PUSHES a history entry and moving between rows replaces it, so the system Back closes the row
   (an installed window has no other Back). `useQueryState` replaces by design; the page writes `open`.
-- **The list in the narrow pane is cards** (`DataTable :cards`), and the open row is marked
-  (`DataTable :current-key`, `aria-current`).
-- **The pane draws the drawer's anatomy** (§6.1): a header with the title and Close, a body that scrolls,
-  the record's actions pinned at its foot, its height measured from where it stands to the window's foot
-  so that footer is on screen without scrolling the page.
-- Proven by `apps/web/e2e-apply/followUps.viewports.spec.ts` at nine viewports.
+- **The list is a table wherever its columns fit**, measured on the list itself, and ONE column of cards
+  below that (`DataTable :cards`); the open row is marked (`DataTable :current-key`, `aria-current`).
+- **The column draws the drawer's anatomy** (§6.1): a 64 px header (the top bar's height) with the title
+  and Close, a body that scrolls, the record's actions pinned at its foot.
+- Proven by `apps/web/e2e-apply/followUps.atDesk.spec.ts` and `followUps.viewports.spec.ts` (nine viewports).
 
 ### 6.3 The best example — `features/roster/DriverAccessModal.vue`
 
@@ -806,7 +810,7 @@ dialog still `BaseModal`.
   Its header is `h-16`, level with the top bar. The question box stays above the fold at 390 px.
 - **The pill.** `AssistantMark` (the Silvicom S with a spark), "Ask 360" and the shortcut, in a white
   pill whose border is the mockup's ring: `brand-400`, `info-400` (teal), `brand-600`, `warning-400`
-  (amber) — decoration on the AI control, not a status. Open, it fills `brand-600` with an inverse mark. Below
+  (amber) — decoration on the AI control, not a status. Open, its face is a 10% `brand-600` tint over `surface` (no solid fill; owner 2026-11-30), mark and label unchanged. Below
   `sm` it is the mark alone in a round ring. `h-9`, and `h-12` under the touch floor (§9 rule 1). Shown
   for exactly the people the `ask-ai` surface admits (`useAssistantAccess`), and not on `/ask`.
 - **Header.** `AssistantMark`, the title "Ask 360", and the line "Answers from your fleet data". Then

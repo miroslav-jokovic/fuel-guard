@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch, watchEffect } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useEventListener, useMediaQuery } from "@vueuse/core";
 import { AppIconButton } from "@silvicom/ui";
@@ -10,7 +10,9 @@ import AssistantThread from "./AssistantThread.vue";
 import { assistantShortcut, isAssistantChord } from "./assistantShortcut";
 import { suggestionsFor } from "./suggestions";
 import { useAssistantAccess, useAssistantTools } from "./useAssistantAccess";
-import { assistantColumnInset, useColumnWidth, COLUMN_MAX, COLUMN_MIN } from "./useColumnWidth";
+import { useColumnWidth, COLUMN_MAX, COLUMN_MIN } from "./useColumnWidth";
+import ColumnResizeHandle from "@/components/sideColumn/ColumnResizeHandle.vue";
+import { SIDE_COLUMN_DOCKED, useSideColumnRoom } from "@/components/sideColumn/sideColumns";
 import { useOpenView } from "./useOpenView";
 
 /**
@@ -23,7 +25,7 @@ import { useOpenView } from "./useOpenView";
  * about the page behind it, and when the assistant filters that page (`useOpenView`, D-AI5) the page
  * must be visible. A floating dock still covered the right edge of every table — which is where the
  * amounts are. So on a desk-width window (`xl`, 1280 px and up) the column is fixed to the window's
- * right edge, full height, and the shell pads the page by its width (`assistantColumnInset`), as it
+ * right edge, full height, and the shell pads the page by its width (`sideColumnsInset`, `sideColumns.ts`), as it
  * pads the page by the sidebar's on the left: the page and its top bar narrow, nothing is covered,
  * and the pill stays reachable. (Why padding and not a flex row: `useColumnWidth.ts`.)
  *
@@ -61,10 +63,10 @@ const tools = useAssistantTools();
 const suggestions = computed(() => suggestionsFor(route.matched.at(-1)?.path ?? route.path, tools.value));
 
 /** Desk width: the column sits beside the page. Below it, a sheet over the page's right edge. */
-const docked = useMediaQuery("(min-width: 1280px)");
+const docked = useMediaQuery(SIDE_COLUMN_DOCKED);
 const { width, set: setWidth } = useColumnWidth();
-watchEffect(() => (assistantColumnInset.value = visible.value && docked.value && store.open ? width.value : 0));
-onBeforeUnmount(() => (assistantColumnInset.value = 0));
+// Order 0: the outermost column — it follows the person across pages, so it keeps one place (`sideColumns.ts`).
+useSideColumnRoom("assistant", 0, () => (visible.value && docked.value && store.open ? width.value : 0));
 
 const panel = ref<HTMLElement | null>(null);
 const thread = ref<InstanceType<typeof AssistantThread> | null>(null);
@@ -124,34 +126,8 @@ function expand() {
   void router.push({ name: "ask" });
 }
 
-/**
- * The resize edge (docked only), as Samsara's panel has: drag, or arrow keys on the focused edge.
- * The width animates when the column opens and closes, never under a drag — a transition chasing
- * the pointer reads as lag.
- */
+/** The width animates when the column opens and closes, never under a drag (`ColumnResizeHandle`). */
 const resizing = ref(false);
-function startResize(e: PointerEvent) {
-  const handle = e.currentTarget as HTMLElement;
-  handle.setPointerCapture(e.pointerId);
-  resizing.value = true;
-  const startX = e.clientX;
-  const startWidth = width.value;
-  const move = (ev: PointerEvent) => setWidth(startWidth + (startX - ev.clientX));
-  const end = () => {
-    resizing.value = false;
-    handle.removeEventListener("pointermove", move);
-  };
-  handle.addEventListener("pointermove", move);
-  handle.addEventListener("pointerup", end, { once: true });
-  handle.addEventListener("pointercancel", end, { once: true });
-}
-function resizeByKey(e: KeyboardEvent) {
-  const step = e.shiftKey ? 64 : 16;
-  if (e.key === "ArrowLeft") setWidth(width.value + step);
-  else if (e.key === "ArrowRight") setWidth(width.value - step);
-  else return;
-  e.preventDefault();
-}
 
 const asideStyle = computed(() =>
   docked.value ? { width: store.open ? `${width.value}px` : "0px" } : { width: `min(${width.value}px, 100vw)` },
@@ -186,21 +162,15 @@ const asideStyle = computed(() =>
     data-test="assistant-column"
   >
     <div class="relative flex h-full flex-col" :style="{ width: docked ? `${width}px` : '100%' }">
-      <!-- A focusable `role="separator"` with a value IS the ARIA window-splitter widget (WAI-ARIA APG),
-           so it is interactive; the rule reads the element as a static div and cannot see the role. -->
-      <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
-      <div
+      <ColumnResizeHandle
         v-if="docked"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize Ask 360"
-        :aria-valuenow="width"
-        :aria-valuemin="COLUMN_MIN"
-        :aria-valuemax="COLUMN_MAX"
-        tabindex="0"
-        class="absolute inset-y-0 -left-1 z-raised w-2 cursor-col-resize touch-none transition-colors hover:bg-brand-100 focus-visible:bg-brand-100 focus-visible:outline-none"
-        @pointerdown="startResize"
-        @keydown="resizeByKey"
+        :width="width"
+        :min="COLUMN_MIN"
+        :max="COLUMN_MAX"
+        label="Resize Ask 360"
+        @resize="setWidth"
+        @step="setWidth(width + $event)"
+        @resizing="resizing = $event"
       />
       <header class="flex h-16 shrink-0 items-center gap-3 border-b border-edge-subtle px-4">
         <AssistantMark size="md" :active="store.open" />

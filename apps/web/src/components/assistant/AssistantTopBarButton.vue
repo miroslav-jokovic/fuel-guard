@@ -18,7 +18,7 @@ import { useTouchTargets } from "@silvicom/ui";
  * option A) and the S + spark mark (`ASK-AI-ICON-OPTIONS.html`, concept 1), and named it "Ask 360"
  * (2026-11-30). A white pill whose border is the mockup's ring — violet, teal, violet, amber — so it
  * reads as the AI control without a solid fill that would out-shout every page's own primary action.
- * Open, it fills solid brand, so whether the column is on is visible from across the room.
+ * Open, its face takes a 10% brand tint (owner, 2026-11-30: no solid fill), with `aria-expanded`.
  *
  * ⚠ The ring is still at rest and turns only on HOVER (owner, 2026-11-30). The mockup turned it
  * forever; on a pill drawn on every page that is a compositor frame per tick all day for decoration,
@@ -46,7 +46,7 @@ const touch = useTouchTargets();
     id="assistant-toggle"
     type="button"
     class="assistant-pill group inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring sm:pr-2 sm:pl-2.5"
-    :class="[touch ? 'h-12 max-sm:w-12' : 'h-9 max-sm:w-9', store.open ? 'is-open text-ink-inverse' : 'text-brand-700']"
+    :class="[touch ? 'h-12 max-sm:w-12' : 'h-9 max-sm:w-9', store.open && 'is-open', 'text-brand-700']"
     :aria-expanded="store.open"
     aria-controls="assistant-column"
     :aria-label="`Ask 360 (${assistantShortcut})`"
@@ -54,11 +54,10 @@ const touch = useTouchTargets();
     data-test="assistant-toggle"
     @click="store.open = !store.open"
   >
-    <AssistantMark size="xs" :tone="store.open ? 'inverse' : 'brand'" :active="store.open" :thinking="busy" />
+    <AssistantMark size="xs" tone="brand" :active="store.open" :thinking="busy" />
     <span class="max-sm:sr-only" aria-hidden="true">Ask 360</span>
     <kbd
-      class="rounded-detail border px-1.5 py-0.5 font-sans text-2xs leading-none font-semibold max-sm:hidden"
-      :class="store.open ? 'border-ink-inverse/40 text-ink-inverse' : 'border-edge-subtle bg-surface text-ink-tertiary'"
+      class="rounded-detail border border-edge-subtle bg-surface px-1.5 py-0.5 font-sans text-2xs leading-none font-semibold text-ink-tertiary max-sm:hidden"
       aria-hidden="true"
     >{{ assistantShortcut }}</kbd>
   </button>
@@ -101,7 +100,11 @@ const touch = useTouchTargets();
   animation: assistant-ring-turn 3s linear infinite;
 }
 .assistant-pill.is-open {
-  --face: var(--color-brand-600);
+  /* Open: a 10% brand tint, not a solid fill (owner, 2026-11-30: "we don't need that, background should be
+     transparent and maybe 10% visible"). Mixed into the surface rather than made translucent, because the
+     ring is painted under the whole pill (border-box) and a see-through face would show the ring's
+     colours across it. */
+  --face: color-mix(in oklab, var(--color-brand-600) 10%, var(--color-surface));
 }
 .assistant-pill:active {
   scale: 0.97;

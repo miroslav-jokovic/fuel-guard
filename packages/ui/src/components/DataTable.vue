@@ -123,7 +123,7 @@ const props = withDefaults(
     selectable?: boolean;
     selected?: Set<string>;
     /**
-     * The row open beside the list (a queue page's two panes, `ListDetailLayout`, D-WD31): tinted and
+     * The row open beside the list (a queue page's docked side column, D-WD31): tinted and
      * `aria-current`, in the table and in the cards, so the list says which row the detail is showing.
      */
     currentKey?: string | null;

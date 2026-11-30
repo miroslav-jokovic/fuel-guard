@@ -9,7 +9,7 @@ import FollowUpDetailBody from "./FollowUpDetailBody.vue";
 /**
  * One follow-up in a drawer — the page's detail in ONE pane (WARNING-DESK-V2-PLAN D-WD31): below 840 px
  * of content the list stays where it was and this opens over it, the whole screen on a phone (D-WD32).
- * In two panes `FollowUpPane` draws the same body inline. What it says is `FollowUpDetailBody`'s; what a
+ * In the docked column (from a 1280 px window) `FollowUpPane` draws the same body inline. What it says is `FollowUpDetailBody`'s; what a
  * person records is `FollowUpDecision`, in the drawer's pinned footer (D-WD33, contract §6.2).
  */
 const props = defineProps<{ id: string | null }>();

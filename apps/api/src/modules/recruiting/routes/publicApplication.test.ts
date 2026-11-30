@@ -400,6 +400,8 @@ describe("opening the link", () => {
       applicationSentAt: "2026-09-14T09:00:00Z",
       // AF5: the office's fourth, and the one the page's "you sign it in their office" screen reads.
       signingOpenedAt: "2026-09-12T09:00:00Z",
+      // AS-2: what the office sent the link for — the page (AS-3) opens only these. NULL = everything.
+      requestedParts: null,
     });
   });
 

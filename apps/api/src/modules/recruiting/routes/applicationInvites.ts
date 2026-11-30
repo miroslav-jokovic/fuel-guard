@@ -1,7 +1,9 @@
 import { Router } from "express";
 import {
   applicationInviteCreateSchema,
+  applicationPartsSendSchema,
   type ApplicationInviteCreate,
+  type ApplicationPartsSend,
 } from "@silvicom/shared";
 import { requireAuth, requireOrg, requireSection } from "../../../middleware/auth.js";
 import { apiError, asyncHandler, validateBody } from "../../../lib/http.js";
@@ -13,8 +15,8 @@ import {
   createApplicationInvite,
   findExistingApplicants,
   isApplicationLinkError,
-  sendApplicationLinkAgain,
 } from "../applicationLink.js";
+import { sendApplicationParts, sendLinkAgainHonouringParts } from "../applicationPartsSend.js";
 import { ensureApplicationPdf } from "../applicationPdf/file.js";
 import { DOCUMENTS_BUCKET } from "@silvicom/shared";
 
@@ -153,12 +155,42 @@ export function recruitmentApplicationInvitesRouter(): Router {
         text: body.text_invite
           ? { phone: body.text_invite.phone, ip: req.ip ?? null, userAgent: req.get("user-agent") ?? null }
           : null,
+        // AS-2: absent = the full application, as before; `[]` = "Add" only; else these first parts.
+        ...(body.parts !== undefined ? { parts: body.parts } : {}),
       });
       if (isApplicationLinkError(result)) {
         res.status(result.status).json(apiError(result.code, result.message));
         return;
       }
-      res.status(201).json({ invitation: result.invitation, link: result.link, delivery: result.delivery, text: result.text });
+      res.status(201).json({
+        invitation: result.invitation, link: result.link, delivery: result.delivery, text: result.text, mode: result.mode,
+      });
+    }),
+  );
+
+  /**
+   * Send parts of the application on the applicant's live link (AS-2, D-AS1, D-AS12) — the "Send" after
+   * "Add", or more parts later. `applicationPartsSend.ts` has what it refuses and the order it writes in.
+   */
+  router.post(
+    "/application-invites/:id/parts",
+    requireOrg,
+    canInvite,
+    validateBody(applicationPartsSendSchema),
+    asyncHandler(async (req, res) => {
+      const { env } = getAppLocals(req);
+      const body = res.locals.body as ApplicationPartsSend;
+      const result = await sendApplicationParts(getSupabaseAdmin(env), env, {
+        orgId: req.auth!.orgId!,
+        userId: req.auth!.userId,
+        invitationId: String(req.params.id ?? ""),
+        parts: body.parts,
+      }, new Date());
+      if (isApplicationLinkError(result)) {
+        res.status(result.status).json(apiError(result.code, result.message));
+        return;
+      }
+      res.status(200).json(result);
     }),
   );
 
@@ -172,7 +204,8 @@ export function recruitmentApplicationInvitesRouter(): Router {
     canInvite,
     asyncHandler(async (req, res) => {
       const { env } = getAppLocals(req);
-      const result = await sendApplicationLinkAgain(getSupabaseAdmin(env), env, {
+      // AS-2: an applicant added at the desk has never had a link — their "again" is the first send.
+      const result = await sendLinkAgainHonouringParts(getSupabaseAdmin(env), env, {
         orgId: req.auth!.orgId!,
         userId: req.auth!.userId,
         driverId: String(req.params.driverId ?? ""),

@@ -139,6 +139,12 @@ on a phone it is a full-screen pane (R1 compact).
     detail ~60% (**amended 2026-11-30**: the detail is half the width held to 416–672 px, the list the
     rest, and the list is a table from 600 px of its own width — log `2026-11-30-table-at-desk.md`),
     **non-modal**, the selected row highlighted, `j`/`k` or ↑/↓ to move, `Esc` to clear.
+  - **Superseded 2026-11-30 (owner: "the same solution as Ask AI, the way Samsara solves this column"):**
+    from a 1280 px WINDOW the open line is a column docked at the window's right edge, full height,
+    pushing the page — Ask AI's column, `SideColumn` (`sideColumns.ts` holds the breakpoint, the stored
+    width and the inset both columns share); nothing open, no column, so nothing opens by itself any more.
+    Below 1280 px, the drawer. `ListDetailLayout` is gone; its keys are `useListKeys`. Contract §6.2a;
+    log `2026-11-30-side-column.md`.
   - Why the content and not the window: the sidebar takes 272 px (60 collapsed), so a 1024 px window
     has a medium-sized content area. R1's thresholds apply to the space the layout actually gets.
   - The two-pane primitive is `ListDetailLayout` in `@silvicom/ui` (lane D), so the next queue page
