@@ -140,6 +140,50 @@ export const fleetpalShopSchema = z.looseObject({
 });
 export type FleetpalShop = z.infer<typeof fleetpalShopSchema>;
 
+/**
+ * What a vendor location supplies. Not an enum in the spec — `type` is declared as a string array and
+ * its description names these two — so the list is the description's, read 2026-11-30, and a member
+ * we have not seen is kept as sent rather than refused (the same posture as `FLEETPAL_PART_TYPES`).
+ */
+export const FLEETPAL_VENDOR_LOCATION_KINDS = ["REPAIR_SERVICES", "PARTS_SUPPLY"] as const;
+
+/**
+ * ONE STORE of a vendor (REPAIR-SEARCH-PLAN D-IRS3, RS1) — "Love's 0595 Gulfport", not "Love's".
+ *
+ * Every purchase order names one in `vendor_location`, which is why staging POs against
+ * `fleetpal_vendors` matched 0 of 4,416: it is a different id space, and `/v1/vendor-locations` is
+ * where it resolves. Measured 2026-11-30 on the live account: 2,795 locations, 797 used on a PO since
+ * March and all 797 resolve; 2,664 carry a phone, 2,156 a street and ZIP.
+ *
+ * Unlike `Vendor`, the contact fields ARE kept for locations that supply repair services: the owner
+ * ruled on 2026-11-30 (Q-IRS3 / D-IRS1) that a repair shop's business phone and address are ours to
+ * hold, because "call this shop" is the feature. Vendor-level contacts stay dropped.
+ */
+export const fleetpalVendorLocationSchema = z.looseObject({
+  url: z.string(),
+  id: fleetpalId,
+  /** The `/v1/vendors` id. Financial vendors have no locations. */
+  vendor: fleetpalId,
+  /** Unique per company, compared case-insensitively. Chains put the store number here. */
+  name: z.string(),
+  /** `FLEETPAL_VENDOR_LOCATION_KINDS` members; at least one. */
+  type: z.array(z.string()),
+  email: z.string(),
+  website: z.string(),
+  /** Stored as the shop typed it, not normalised. */
+  phone: z.string(),
+  address: z.string(),
+  address_2: z.string(),
+  city: z.string(),
+  state: z.string().nullable(),
+  zip_code: z.string(),
+  country: z.string().nullable(),
+  archived: timestamp.nullable(),
+  created: timestamp,
+  updated: timestamp,
+});
+export type FleetpalVendorLocation = z.infer<typeof fleetpalVendorLocationSchema>;
+
 // ── the paperwork ───────────────────────────────────────────────────────────────────────────────
 
 /**

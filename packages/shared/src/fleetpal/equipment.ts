@@ -67,6 +67,10 @@ export const fleetpalUnitSchema = z.looseObject({
   status: z.string().nullable().optional(),
   tracked_meters: z.looseObject({}).nullable().optional(),
   vmrs_equipment_category_data: z.looseObject({}).nullable().optional(),
+  // ── Added 2026-11-30, found by `lint:fleetpal-contract` when REPAIR-SEARCH-PLAN RS1 regenerated the
+  // manifest from the live spec. `/v1/tags` ids, not names. Optional for the same reason as above, and
+  // nothing stores it. ──
+  tags: z.array(z.string()).optional(),
 });
 export type FleetpalUnit = z.infer<typeof fleetpalUnitSchema>;
 
