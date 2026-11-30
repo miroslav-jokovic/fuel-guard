@@ -668,6 +668,31 @@ body {
   }
 }
 
+/* ── the ground under Windows' caption buttons (D-WD35) ───────────────────────────────────────────
+   In the overlay mode Windows still paints minimise / maximise / close (and the browser's "…") itself,
+   on a solid block of the theme colour — not transparently over the page, and nothing in CSS changes
+   that. The theme colour is the canvas (`index.html`, kept in step with the scheme by
+   `syncThemeColor`), so over plain canvas the block is invisible; over the dashboard's photograph,
+   which runs up behind the transparent top bar, it showed as a pale square stuck on the sky (owner's
+   screenshot, Windows Edge installed, 2026-11-30). The answer is to make the page match the block,
+   not the block match the page: a theme colour tuned to the photograph would be wrong on every other
+   page and in dark mode. So the top bar lays the canvas exactly under the buttons and feathers it out
+   by its shadow, and the photograph fades into it the way its left edge already fades into the veil.
+   Rendered only while the buttons are on the right (`AppShell`), sized from the overlay's own
+   geometry, so a Mac, a phone or a browser tab never draws it. The feather is a 0.75rem spread under
+   a 3rem blur: 1rem + 1.5rem left a visible box edge in the mock against the dawn plate; this one
+   reads as haze in the sky. On a wide window it veils the trailer's back corner faintly where that
+   rises into the band — the price of the buttons not standing in a box. */
+.shell-caption-ground {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--canvas);
+  box-shadow: 0 0 3rem 0.75rem var(--canvas);
+}
+
 @media (prefers-contrast: more) {
   .map-panel {
     background: var(--surface);

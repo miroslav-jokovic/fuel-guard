@@ -351,6 +351,10 @@ async function signOut() {
         <div class="shell-titlebar-control ml-auto flex items-center rounded-control" :class="{ 'bar-float': barAtRest }">
           <NotificationBell />
         </div>
+        <!-- Ground for Windows' caption buttons (D-WD35): Windows paints them on the theme colour, which
+             is the canvas, so over the dashboard's photograph they stood in a pale box. This lays the
+             canvas under them, feathered (style.css). -->
+        <span v-if="titlebar && titlebar.right > 0" class="shell-caption-ground" aria-hidden="true" :style="{ width: `${titlebar.right}px`, height: `${titlebar.height}px` }" />
       </header>
       <!--
         Two outlets, one shell (D-DR5). A full-bleed route keeps the sidebar, the top bar and the
