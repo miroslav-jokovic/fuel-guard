@@ -1,0 +1,157 @@
+# Idle texts — a text to the driver when a parked truck idles 15 minutes for no reason · 2026-11-30
+
+**Status:** plan, waiting on the owner's rulings in §6. Decision IDs **D-IT1–D-IT12**, questions **Q-IT1–Q-IT9**.
+Builds on the warning desk (`WARNING-DESK-PLAN.md`, `WARNING-DESK-V2-PLAN.md`), the idle engine
+(`docs/plans/fuel/FUEL-SAVINGS-AND-IDLE-ENGINE-PLAN.md`), and the driver texting line (D-TR19, 0666 `driver_text_numbers`).
+
+**The ask (owner, 2026-11-30):**
+- Samsara already has idling alerts. Bring them into our system, and use our database to text the driver on that truck automatically when a parked truck idles more than 15 minutes.
+- Build it now. A setting turns texting on once the driver number (+1 877 503 0525) is approved.
+- It must be reliable and precise. Our system decides, and a driver is never texted for idling that has a reason: waiting at a pickup or delivery, a traffic light, or a 30-minute break.
+
+## 1. Measured (production, read-only, 2026-11-30 ~21:00 UTC)
+
+| Fact | Number | How |
+|---|---|---|
+| Samsara alert "Silvicom \| Unproductive Idling \| Driver App" | trigger 1019, **15 min**, all trucks; already pushes the driver-app message *"…please shut it off"* | `GET /alerts/configurations`. Created 11-30 02:28Z, changed 15:55Z |
+| Samsara alert "Excessive Idling Alert – Temp (50–78 degrees)" | trigger 1019, **30 min**, e-mails/pushes the office; 362 incidents in 7 days (52/day) | same; the 50–78 °F band is not in the API's trigger, so it lives in Samsara's UI or the name only |
+| Neither alert is collected by us today | the desk turns trigger 1019 off by default (`followUpRules.ts` `OFF_BY_DEFAULT`: "idling — the idle module's") | `samsara_warnings` has no idle incidents |
+| **How quickly the 15-min alert can be read** | an OPEN incident appeared in `/alerts/incidents/stream` **16.2 min after its `happenedAtTime`** (one live sample, polling each minute); `happenedAtTime` ≈ when idling began | 25-min poll |
+| **What the 15-min alert misses** | 15:56–17:20Z: Samsara's own idle report (`idle_events`) has **23** episodes ≥ 15 min, not PTO. The alert fired for **3** of them (678, 671, 656). It missed 685 (76 min), 688 (41), 675 (39), 731 (36) and 663 (31) | matched by truck and start time |
+| An incident's "resolved" is not the end of idling | 678: incident 16:08–16:41, idle report 16:06–17:01 | same |
+| Fleet idle episodes ≥ 15 min, parked, not PTO | **~299/day** on ~111 trucks; mean 98 min; 84% of all idle hours | 13 full days of `idle_events` |
+| …of which start 9 am–8 pm CT / 9 pm–6 am CT | ~155 / ~86 per day | same |
+| …within 800 m of a stop of the truck's own load, in that stop's window | **6%** (260 of 4,108) | `load_stops` × `loads.vehicle_id`; 92% of episodes have a load on that truck within ±2 days, so this is coverage, not a gap |
+| …in Samsara geofences | 29 "riskZone", 8 "yard", 4,073 none | `idle_events.geofence_types`: our addresses are not tagged, so geofences cannot judge |
+| …classified `justified` (no APU and air below 20 °F or above 85 °F) | 61 of 4,118 (1.5%) | `classifyIdleEvent` |
+| Live engine state on our side | 247 of 247 trucks carry the ECU's own On / Idle / Off (`vehicle_positions.engine_state`, 0394), read every 5 s; 17 trucks Idle at 21:00Z | `vehicle_positions` |
+| Live HOS duty status | every driver, every 5 minutes (`driver_hos_clocks`): 975 off duty, 65 driving, 58 sleeper, 51 on duty | `driver_hos_clocks` |
+| Load stops with coordinates / McLeod arrival / departure | 1,625 / 1,309 / 1,306 in 14 days; dwell p50 60 min, p90 180 min | `load_stops` |
+| Drivers who can be texted | 189 of 196 active have a phone; **0** have agreed (`driver_text_numbers`) | consent table |
+
+**What the numbers say.**
+- Samsara's 15-minute alert is fast enough: about a minute behind the moment it fires.
+- But it fired for 3 of 23 real episodes, and its "resolved" is not when idling stopped.
+- A text that depends on it alone would reach about one idling driver in eight. A gate built on it would be precise about the wrong set.
+- So the alert comes in as **evidence and a second trigger**. The episode itself, and the decision to text, come from the engine state we already read every 5 seconds (D-IT1).
+
+## 2. Research the decisions rest on
+
+- **Samsara engine states** (`/fleet/vehicles/stats?types=engineStates`): Off / On / Idle, where Idle means engine running and the vehicle not moving, from the ECU. Each state carries its own time. We store the newest state with its start time (`engine_state_at`), so "Idle since" is read, not guessed.
+- **Samsara alert incidents** (`/alerts/incidents/stream`): incident keyed by `incidentUrl`; vehicle and driver in `conditions[].details.engineIdle`. A driver is missing on some incidents (4 of 22, measured).
+- **Texting rules already in force** (D-TR19, `smsQuietHours.ts`): a text only between 9 am and 8 pm in the driver's local time, or 1–6 pm CT when the zone is unknown; STOP ends, HELP answers, consent recorded per number.
+- **Carrier filing** (toll-free verification 927fc6df…, use case "Career Training"): the filing describes training links. Sending operational alerts from a number filed for training is the classic cause of carrier filtering and suspension. The filing is still "Waiting For Telnyx", so it can be amended before approval (D-IT10).
+
+## 3. Decisions
+
+### What an idle episode is (D-IT1–D-IT3)
+
+- **D-IT1. Our engine state is the episode; Samsara's alert is evidence.**
+  - An episode starts when a truck's live engine state turns Idle with speed 0. It is keyed by truck plus `engine_state_at`, so one stop is one episode however often we look.
+  - It ends when the state leaves Idle or the truck moves more than 150 m.
+  - A Samsara idle incident for the same truck and time is attached to the episode: its link, its driver, the minute it fired. A Samsara incident with no live episode (our feed was stale) opens one, so neither source can hide an episode from the other.
+- **D-IT2. A one-minute detector in the scheduler, `general` lane.**
+  - It reads the 5-second position table, not Samsara, so it adds no Samsara calls.
+  - It runs every minute beside the positions tier, in exactly one process (`docs/WORKER-DEPLOYMENT.md`).
+  - Like the positions tier, it writes no job-ledger row per tick. Its freshness stamp is the newest episode check.
+- **D-IT3. One table, `idle_episodes` (new, RLS on, no client policies).**
+  - Columns: truck, driver (Samsara id and our id), start and end, start point, last check, minutes idle, Samsara incident link.
+  - The decision: `watching | would_text | texted | held`, with the held reason and the evidence behind it, and the SMS message id.
+  - Evidence of a decision; corrections are new rows, as with every evidence table.
+
+### The precision gate — "our harness in control" (D-IT4–D-IT6)
+
+- **D-IT4. A text goes out only when EVERY check passes. A missing fact HOLDS; it never sends.**
+  - One pure function, `idleTextDecision(facts) → { send } | { hold: reason }`, in `@silvicom/shared`, with a test per reason. Each held episode shows its reason on the Idling tab.
+
+  | # | Check | Evidence | Held as |
+  |---|---|---|---|
+  | 1 | Idle 15 min straight: state Idle since `engine_state_at`, speed 0 at every check, within 150 m of where it stopped | `vehicle_positions` | — (still counting) |
+  | 2 | Our data is fresh: position sampled ≤ 2 min ago | `sampled_at` | "No live data from the truck" |
+  | 3 | Not at a pickup or delivery: no stop of this truck's current or next load within 800 m, in the stop's window (arrival − 6 h … departure + 2 h), and no McLeod arrival without a departure there | `loads`, `load_stops` | "Waiting at a pickup or delivery" |
+  | 4 | Not in a break (rule in Q-IT1) | `driver_hos_clocks`, ≤ 10 min old | "In a 30-minute break" / "HOS status unknown" |
+  | 5 | Weather does not justify it: the idle engine's own rule (`classifyIdleEvent`): a truck with no APU in air below 20 °F or above 85 °F is justified | air temperature read for that one truck at decision time | "Extreme temperature" / "Temperature unknown" |
+  | 6 | Not working equipment: PTO off | Samsara stats for that truck | "PTO running" |
+  | 7 | Not at our own yard or shop (Q-IT3) | the yard list | "At our yard" |
+  | 8 | We know who is driving: the driver HOS has on this truck now, agreeing with the Samsara incident's driver when there is one | `driver_hos_clocks`, incident | "No driver on the truck" / "Drivers disagree" |
+  | 9 | We may text them: phone on the roster, consent recorded and not stopped, quiet hours allow it | `drivers`, `driver_text_numbers`, `canSendSmsAt` | "No phone" / "No consent" / "Quiet hours" |
+  | 10 | Not too many: one text per episode; at most one per driver per 2 h and 4 per day | `idle_episodes` | "Already texted" |
+
+  - Traffic lights and creeping lines fail check 1: they never reach 15 minutes still and in one place.
+  - Fueling with the engine on is not excused (Q-IT4).
+- **D-IT5. Re-check at the moment of sending.** Seconds before the send, the live state is read again. If the engine is off or the truck has moved, nothing is sent and the episode says "Stopped before the text".
+- **D-IT6. Derived, not restated.**
+  - Temperature rule and APU flags: the idle engine's `classifyIdleEvent` and `vehicles.has_apu`.
+  - Quiet hours, consent and STOP: the driver line's.
+  - Stop windows: the dispatch board's stop reads (`truckLoadPlanReads`).
+  - A second copy of any of these is a workaround (CLAUDE.md).
+
+### Turning it on (D-IT7–D-IT9)
+
+- **D-IT7. A setting in Settings › Notifications: "Idle texts to drivers — Off / Watch / On". Default Watch once built.**
+  - Watch runs the same detector and gate and records "would text" with the message it would have sent; nothing goes to a phone.
+  - On sends. Off stops detection.
+  - The switch is audited. On is refused while the driver line is not configured on the server (`smsConfigured(env, "drivers")`).
+- **D-IT8. The text** (English; Q-IT6 for Spanish), naming the carrier and STOP as the carriers require:
+  *"Silvicom: truck 816 has been idling 15 min while parked. If you don't need the engine, please turn it off. Reply STOP to end."*
+- **D-IT9. Proof before On.**
+  - Watch for 7 days. The Idling tab shows every episode, its decision and its evidence.
+  - The owner or the safety manager reviews 30 "would text" and 30 "held". The target is ≤ 1 in 20 would-texts that the reviewer calls wrong.
+  - Compare the three sources daily: our episodes, Samsara's idle report and Samsara's alert. Each miss is named in the log.
+  - On is switched only after that review and the carrier approval.
+
+### The number and consent (D-IT10)
+
+- **D-IT10. One driver number, filed for both.**
+  - Amend the pending toll-free verification to cover "driver operations alerts (idle engine reminders) and safety training links", with this sample message added.
+  - Bump the consent to a new version that names operational texts (`DRIVER_TEXT_CONSENT` v2026-12). Consents recorded before it re-ask at the next send (today there are none).
+  - The `/sms-terms#driver-texts` section names idle reminders.
+
+### The Idling tab (D-IT11–D-IT12)
+
+- **D-IT11. Follow-ups gets an "Idling" tab.**
+  - It lists today's and past episodes: truck, driver, place, started, minutes, decision ("Texted 2:14 pm", "Held: waiting at a delivery", "Would text"), and the Samsara link.
+  - Same table, filters and right-hand column as the other tabs.
+  - A new category, `idling`, needs a migration on the category check (0654's pattern).
+- **D-IT12. A follow-up line to CALL opens only when the text did not work (Q-IT5):** still idling 30 min after the text, or 3 texted episodes for one driver in 7 days.
+  - Every episode becoming a line would put ~299 a day on a desk built for ~22.
+
+## 4. Steps (one PR each, in order)
+
+| Step | What | Waits on |
+|---|---|---|
+| **IT0** | This plan | — |
+| **IT1** | `idleTextDecision` (pure, `@silvicom/shared`) + its contract + a test per hold reason | Q-IT1–Q-IT4 |
+| **IT2** | Migration: `idle_episodes` (new table, RLS) + the `idling` category | IT1 |
+| **IT3** | Detector tier (1 min, general lane), episodes written, Watch only; Samsara idle incidents ingested and attached (their desk rule stays off) | IT2 in staging |
+| **IT4** | Idling tab on Follow-ups | IT3 |
+| **IT5** | Setting Off / Watch / On + the send path (D-IT5 re-check, D-IT7) + consent v2 + terms section | IT3; Q-IT6 |
+| **IT6** | 7-day Watch review (D-IT9), then the owner switches On | carrier approval |
+
+The schema ships before its first reader, in a separate merge (`lint:migration-ordering`).
+
+## 5. What this does not do
+
+- It does not change Samsara's alerts. The driver-app message Samsara sends at 15 min stays unless the owner turns it off (Q-IT7).
+- It does not score drivers. Idle scores stay the idle engine's.
+- It does not text at night (quiet hours). Night idling is on the tab for the morning.
+
+## 6. Questions for the owner
+
+- **Q-IT1. The 30-minute break.** A break shows in HOS as off duty or sleeper, and a driver often idles through it.
+  - (a) No text while HOS says off duty or sleeper, until the stop has lasted 35 min; then the normal rule.
+  - (b) Never text a driver who is off duty or sleeper.
+  - (c) Ignore duty status.
+  - **Recommend (a):** the break is excused, and an hour of idling "on break" is not.
+- **Q-IT2. Waiting at a pickup or delivery:** excuse it however long, or text after a limit (e.g. 2 h at the dock)? **Recommend:** excuse it, but show it on the tab so the office sees long dwell.
+- **Q-IT3. Our yards and shops:** which addresses (terminal, shop)? Excuse idling there? **Recommend:** excuse it; the shop warms engines.
+- **Q-IT4. Fuel stops:** text a driver idling 15+ min at a fuel island? **Recommend:** yes; fueling does not need the engine on.
+- **Q-IT5. When a call line opens:** still idling 30 min after the text, or 3 texted in 7 days, or both? **Recommend:** both.
+- **Q-IT6. Language:** English only, or English + Spanish in one text? **Recommend:** English now; Spanish once the roster records a driver's language.
+- **Q-IT7. Samsara's own driver-app push at 15 min:** keep it as well, or let our text replace it? **Recommend:** keep it, and send our text at **20 min** so the app message gets 5 minutes to work first.
+- **Q-IT8. Temperature band:** the idle engine's 20–85 °F, or the 50–78 °F in the 30-min alert's name? **Recommend:** 20–85, the idle engine's rule, so the tab and the fuel report agree.
+- **Q-IT9. Amend the carrier filing** (D-IT10) for driver operations alerts? **Recommend:** yes, now, while it is still pending.
+
+## 7. Log
+
+- 2026-11-30 — plan written from the measurements in §1 (read-only production queries and a 25-minute live poll of Samsara's incident stream).
