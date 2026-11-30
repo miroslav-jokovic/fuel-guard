@@ -244,3 +244,110 @@ Traps found (each is now handled in the tools):
 Next: the owner judges the pilot. Then the tap question kind (§6) is built into the portal — the
 migration first, then the code (`lint:migration-ordering`) — and L1 is published on staging,
 followed by L2–L4.
+
+## 10. Same platform as the safety films, plus a practice Samsara (owner, 2026-11-30 evening)
+
+The owner: "check training videos we already have … match flow and settings and everything else for
+questions … same platform for distribution … this will be the second course, Samsara Course … maybe
+create an interactive Samsara page where drivers in a practical exercise click on buttons and
+simulate real work in Samsara? Analyze and let's see whether we can build this training like that."
+
+### 10.1 What "the same platform" means, checked against the code
+
+| Safety films today (rule, where it lives) | Samsara Course |
+|---|---|
+| A course is an ordered list of films; each opens when the one before is passed (`training/course.ts`, D-TR7) | Course "Samsara Course": L1 Start of shift → L2 Duty statuses → L3 Hours and logs → L4 Roadside, DVIR, documents |
+| A segment = a chapter with questions; **3 points per segment** (`SEGMENT_POINTS`), all must be right (D-TR14) | Unchanged — L1's pilot already has 5 segments × 3 points |
+| **2 versions per point** (`POINT_VERSIONS`); a miss replays the segment and asks the OTHER version, with no reveal (D-TR15) | **The pilot has one version per point.** L1 needs 15 more questions before it can be published (`publishBlockers` refuses otherwise) |
+| The film carries on by itself, cannot be moved, resumes 3 s before where it stopped (D-TR20) | Unchanged — the pilot page's own player is replaced by the portal's |
+| Texted link `/t/<token>`, office Send / Progress, Storage bucket, loader `scripts/training-load.mjs` reading a question bank document | The same. The loader reads a second bank (a Samsara bank document) the same way |
+| Questions are multiple choice only (`trainingQuestionSchema.choices` 2–5) | Needs the **tap** kind (§6). Without it, 10 of L1's 15 questions cannot be loaded |
+
+So the Samsara course reuses everything and adds two things: the tap question kind (§6) and, if
+approved, the practice step below.
+
+### 10.2 The practice step: a working Samsara the driver uses for real, but on fake data
+
+**Why it can't be the real app.** On this account the real app writes legal records: duty status,
+certification, the FMCSA transfer, a DVIR's defect, and drive time from a moving truck (measured:
+the 649 incident, §9). Samsara has no sandbox mode. Practising in the real app therefore means
+practising on real logs. A replica is the only safe place to make mistakes.
+
+**What the driver gets.** After the film's last stop, a task card, for example: *"You're taking
+truck 683 with trailer 530109, BOL 7781234. Start your shift."* Below it, a phone-sized Samsara that
+works:
+- every button that exists on that real screen responds and leads to the real next screen; Back works;
+- the driver can wander: open Team, back out, take a wrong turn and correct it, as in real life;
+- text fields take real typing with the phone's own keyboard;
+- the replica remembers state: the chosen truck, trailers, Shipping IDs, duty status and lock, so
+  the home screen shows what the driver did.
+
+The exercise ends when the replica's state matches the task. Hours, logs and inspection lessons get
+their own tasks: "change to On Duty and add a remark", "certify yesterday's log", "show the officer
+your logs and send them" (the send ends in a simulated confirmation).
+
+**How it is built: captured, not drawn.** The same adb tooling as the films:
+1. **Crawl.** A script drives the real app on the tablet. On every screen it saves the screenshot
+   and the UI dump (every element's id, label and bounds), taps each safe element, and records which
+   screen it led to. The result is a screen graph: screens × elements → next screen.
+2. **Write actions are never crawled.** Save on duty status, Certify, Send, Submit a defect, Review
+   segments / claim: the crawler stops at them (deny-list by element id). Their result screens come
+   from the controlled takes (683 parked, Leave at the end), or are simulated from the real
+   confirmation screen.
+3. **State variants.** The home and assets screens are captured in each state the tasks need (no
+   truck / 683 / 683+trailer / with a Shipping ID). Typed text is drawn over the field in the app's
+   own font.
+4. **Version check.** Each graph records the Samsara version shown in Settings. Samsara updates
+   over the air (§9), so a re-crawl diff names the screens that changed, and a lesson is not
+   republished until its graph is current.
+
+**Scoring (proposed, in the D-TR14/15 spirit):**
+- **Pass** = the task's end state is reached with no critical error. Wrong-but-harmless taps
+  (opening Team, backing out) are allowed and counted, not failed: real use has them too.
+- **Critical errors fail at once:** confirming the wrong truck, claiming unclaimed drive time,
+  setting a status the task didn't ask for, sending logs when the task said only "show". A fail
+  replays the film segment that teaches that step, then gives the **other version of the task**
+  (different truck, trailer and BOL numbers), with no reveal (D-TR15).
+- Stored per attempt: every tap (screen, point, time). The office sees *where* a driver went wrong,
+  not only that they did.
+
+**Weak signal (D-TR4).** A screen is ~25–35 KB as JPEG. L1's practice is about 20 screens ≈ 0.6 MB,
+fetched while the film plays, so the practice opens instantly at the end even with no signal. The
+renderer is an image, absolutely placed hit areas and one text input: a few KB gzipped, well inside
+`lint:training-page`'s 100 KB budget (today ~9 KB).
+
+**Limits, stated up front.**
+- Animations are not reproduced; a screen changes like a slide.
+- Long lists scroll as one tall captured image.
+- Live numbers (HOS clocks, dates) are frozen at capture.
+- Nothing that needs a moving truck can be crawled (the Driving screen, auto-duty changes). Those
+  screens are captured once during a controlled moment, or left out.
+- The replica shows Samsara's screens to our own drivers behind a per-driver token. It is never a
+  public page.
+
+### 10.3 Cost and order
+
+| Step | What | Size |
+|---|---|---|
+| P1 | Tap question kind: migration (question kind, image, areas), shared contract + pure hit test, portal renderer, office editor showing the areas, attempts storing the tap point | ~1 day, two merges (`lint:migration-ordering`) |
+| P2 | L1 second versions (15 questions) + the Samsara bank document + loader support for tap questions | ~½ day + owner review |
+| P3 | Crawler + screen-graph builder (in the videos workspace, outside the repo, like the take scripts) | ~1 day |
+| P4 | Practice step in the platform: table for the practice (graph JSON + assets in the training bucket), pure scoring in `packages/shared/training/practice.ts`, portal renderer, office preview, attempt log; the lesson counts as passed only when film stops AND practice are passed | ~2–3 days, two merges |
+| P5 | Practice content per lesson: L1 Start of shift, L2 status + remark, L3 certify / edit, L4 roadside show-and-send | ~½ day each |
+
+P1–P2 publish L1 as a normal lesson (film + stops) without waiting for P3–P5. The practice is
+added to the lesson when P4 lands.
+
+### 10.4 Open questions
+
+- **Q-ST11 — Where does the practice go?** (a) After the film's last stop, required to pass the
+  lesson; (b) instead of the tap questions; (c) a separate lesson at the end of the course.
+  Recommendation (a): the stops check that the driver followed the film; the practice checks that
+  they can do it alone.
+- **Q-ST12 — The fail rule.** Recommendation as in 10.2: only critical errors fail; harmless wrong
+  taps are counted, not failed; a fail replays the segment and gives the other task version.
+- **Q-ST13 — Help inside the practice?** Recommendation: none beyond a "Start over" button, the
+  same "no reveal" as D-TR15; the office sees the tap log.
+- **Q-ST14 — Samsara pronunciation.** `output/SAMSARA-PRONUNCIATION-CHOICES.mp3` has four
+  spellings, each after a count of beeps (1–4). v2 uses option 2 ("Sum-sar-uh") until the owner
+  picks one.
