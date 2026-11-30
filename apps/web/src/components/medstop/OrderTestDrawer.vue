@@ -296,7 +296,7 @@ const reviewFacts = computed((): Fact[] => {
           <BaseButton v-if="!applicant" :disabled="off || searching || !person" @click="find('truck')">Near the truck</BaseButton>
         </div>
         <p v-if="near" class="text-xs text-ink-muted">
-          {{ sites.length }} {{ sites.length === 1 ? "site" : "sites" }} near {{ near }}, in Med-Stop's order: its own first, then distance and rating.
+          {{ sites.length }} {{ sites.length === 1 ? "site" : "sites" }} near {{ near }}.
           {{ sites.length ? (siteId ? "" : "Open a site to see its details and select it.") : "" }}
         </p>
         <CollectionSitePicker v-if="sites.length" v-model="siteId" :sites="sites" :disabled="off" />

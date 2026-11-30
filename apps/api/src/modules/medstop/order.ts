@@ -151,15 +151,15 @@ export async function siteObservedFor(
 export async function findSites(
   client: MedstopClient,
   q: { service: MedstopOrderInput["service"]; requestDate: string; requestTime: string; observed: "N" | "M" | "F"; eeid?: string } & ({ zip: string } | { lat: number; lng: number }),
-): Promise<MedstopSite[] | { refusal: OrderRefusal }> {
+): Promise<{ sites: MedstopSite[]; origin: { lat: number; lng: number } | null } | { refusal: OrderRefusal }> {
   const params = new URLSearchParams({
     service: MEDSTOP_ORDER_SERVICE_CODE[q.service], dotstatus: "Y", observed: q.observed, requestdate: q.requestDate, requesttime: medstopWireTime(q.requestTime),
     ...(q.eeid ? { eeid: q.eeid } : {}),
     ...("zip" in q ? { zip: q.zip } : { lat: String(q.lat), lng: String(q.lng) }),
   });
-  let body: { rows?: unknown[][] } | null;
+  let body: { rows?: unknown[][]; data?: { lat?: unknown; lng?: unknown } } | null;
   try {
-    body = (await client.read(`/Request/location?${params}`)) as { rows?: unknown[][] } | null;
+    body = (await client.read(`/Request/location?${params}`)) as typeof body;
   } catch (e) {
     if (e instanceof MedstopError && e.kind === "validation") return refuse(502, "medstop_sites_refused", `Med-Stop refused the site search: ${e.message}`);
     throw e;
@@ -169,13 +169,18 @@ export async function findSites(
   // 2026-11-19, ZIP 00000 and 99950) — said as such, not as "0 sites near ZIP 00000".
   if (rows.length > 0 && rows.every((r) => !text(r.id)) && rows.some((r) => /location not found/i.test(text(r.text) ?? "")))
     return refuse(404, "medstop_location_not_found", "Med-Stop could not find that place. Check the ZIP, or search near the driver's truck.");
-  return rows
+  // The search's centre: Med-Stop resolves a ZIP and echoes its `lat`/`lng` in `data` (strings, measured
+  // 2026-11-30 — ZIP 60601 → "41.8858", "-87.6181"); a truck search already knows its point.
+  const lat = Number("lat" in q ? q.lat : body?.data?.lat), lng = Number("lng" in q ? q.lng : body?.data?.lng);
+  const origin = Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0) ? { lat, lng } : null;
+  const sites = rows
     .filter((r) => text(r.id))
     .map((r) => ({
       id: text(r.id)!, name: text(r.name) ?? "Unnamed site", address: text(r.address), city: text(r.city), state: text(r.state),
       zip: text(r.zip), booked: typeof r.requests === "number" ? r.requests : null,
       preferred: text(r.pref)?.toUpperCase() === "Y", rating: ratingOf(r.rating),
     }));
+  return { sites, origin };
 }
 
 /** Checks 2–6, and the exact payload. Shared by preview and place, so they cannot disagree. */

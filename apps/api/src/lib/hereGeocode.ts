@@ -50,6 +50,41 @@ export async function hereDiscover(env: Env, q: string, at: { lat: number; lng: 
   return pos && Number.isFinite(pos.lat) && Number.isFinite(pos.lng) ? { lat: pos.lat!, lng: pos.lng! } : null;
 }
 
+/** One place HERE's /discover answers, with what the Med-Stop site details read (contacts, opening hours). */
+export interface HerePlace {
+  title: string;
+  resultType: string | null;
+  position: { lat: number; lng: number } | null;
+  houseNumber: string | null;
+  postalCode: string | null;
+  phone: string | null;
+  hours: string[];
+}
+
+/** Up to `limit` places for a free-text query ranked around `at`. Best-effort: [] on failure or without a key. */
+export async function hereDiscoverPlaces(env: Env, q: string, at: { lat: number; lng: number }, limit = 5): Promise<HerePlace[]> {
+  if (!env.HERE_API_KEY) return [];
+  const url =
+    `https://discover.search.hereapi.com/v1/discover?q=${encodeURIComponent(q)}` +
+    `&at=${at.lat},${at.lng}&limit=${limit}&apiKey=${encodeURIComponent(env.HERE_API_KEY)}`;
+  type Item = {
+    title?: string; resultType?: string; position?: { lat?: number; lng?: number };
+    address?: { houseNumber?: string; postalCode?: string };
+    contacts?: Array<{ phone?: Array<{ value?: string }> }>;
+    openingHours?: Array<{ text?: string[] }>;
+  };
+  const body = (await hereGet(url)) as { items?: Item[] } | null;
+  return (body?.items ?? []).map((i) => ({
+    title: i.title ?? "",
+    resultType: i.resultType ?? null,
+    position: Number.isFinite(i.position?.lat) && Number.isFinite(i.position?.lng) ? { lat: i.position!.lat!, lng: i.position!.lng! } : null,
+    houseNumber: i.address?.houseNumber ?? null,
+    postalCode: i.address?.postalCode ?? null,
+    phone: i.contacts?.flatMap((c) => c.phone ?? []).map((p) => p.value).find((v): v is string => Boolean(v)) ?? null,
+    hours: i.openingHours?.[0]?.text?.filter(Boolean) ?? [],
+  }));
+}
+
 /** Reverse-geocode a coordinate to a human address label via HERE. Best-effort. */
 export async function hereReverseGeocode(env: Env, lat: number, lng: number): Promise<string | null> {
   if (!env.HERE_API_KEY) return null;

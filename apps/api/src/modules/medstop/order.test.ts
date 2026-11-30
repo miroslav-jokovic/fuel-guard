@@ -312,9 +312,20 @@ describe("findSites — what Med-Stop's rows really hold (measured 2026-11-19)",
 
   it("keeps a real site and never reads its `text` (the address again) as a distance", async () => {
     const row = { id: "6AF9D85C", text: "5356 W DIVERSEY AVE CHICAGO IL 60639", pref: "Y", name: "MED-STOP DIVERSEY", address: "5356 W DIVERSEY AVE", city: "CHICAGO", state: "IL", zip: "60639", rating: "5", requests: 2 };
-    expect(await findSites(answering([row]), { ...q, zip: "60601" })).toEqual([
-      { id: "6AF9D85C", name: "MED-STOP DIVERSEY", address: "5356 W DIVERSEY AVE", city: "CHICAGO", state: "IL", zip: "60639", booked: 2, preferred: true, rating: 5 },
-    ]);
+    expect(await findSites(answering([row]), { ...q, zip: "60601" })).toEqual({
+      sites: [{ id: "6AF9D85C", name: "MED-STOP DIVERSEY", address: "5356 W DIVERSEY AVE", city: "CHICAGO", state: "IL", zip: "60639", booked: 2, preferred: true, rating: 5 }],
+      origin: null,
+    });
+  });
+});
+
+describe("findSites — the search's centre (measured 2026-11-30)", () => {
+  it("reads the point Med-Stop resolved the ZIP to, for the miles to each site", async () => {
+    const fetchImpl = (async () =>
+      new Response(JSON.stringify({ data: { zip: "60601", lat: "41.8858", lng: "-87.6181" }, rows: [[{ id: "S1", name: "A", address: "1 Main St", zip: "60601" }]] }), { status: 200 })) as unknown as typeof fetch;
+    const client = new MedstopClient({ apiKey: "k", baseUrl: "https://api.med-stop.com", fetchImpl, maxRetries: 0, sleep: async () => {} });
+    const found = await findSites(client, { service: "drug", requestDate: "2026-12-01", requestTime: "16:00", observed: "N", zip: "60601" });
+    expect(found).toMatchObject({ origin: { lat: 41.8858, lng: -87.6181 } });
   });
 });
 

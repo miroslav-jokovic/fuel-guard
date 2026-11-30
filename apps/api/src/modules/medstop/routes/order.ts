@@ -9,6 +9,7 @@ import { getAppLocals } from "../../../lib/appLocals.js";
 import { writeAudit } from "../../../lib/audit.js";
 import { getCredential } from "../credentials.js";
 import { findSites, orderablePeople, orderClient, placeOrder, prepareOrder, siteObservedFor, truckPositionOf, type OrderRefusal } from "../order.js";
+import { withSiteDetails } from "../siteDetails.js";
 import { followUpPlacedOrder, type FillOrderedAppointment } from "../orderFollowUp.js";
 
 /**
@@ -97,8 +98,10 @@ export function registerOrderRoutes(router: Router, deps: OrderRouteDeps): void 
       }
       const observed = await siteObservedFor(admin, opened.client, orgId, q.data);
       if ("refusal" in observed) return void refused(res, observed.refusal);
-      const sites = await findSites(opened.client, { service: q.data.service, requestDate: q.data.requestDate, requestTime: q.data.requestTime, ...observed, ...near });
-      if ("refusal" in sites) return void refused(res, sites.refusal);
+      const found = await findSites(opened.client, { service: q.data.service, requestDate: q.data.requestDate, requestTime: q.data.requestTime, ...observed, ...near });
+      if ("refusal" in found) return void refused(res, found.refusal);
+      // Phone, hours and miles from HERE (a labelled workaround, `siteDetails.ts`); the list itself is Med-Stop's.
+      const sites = await withSiteDetails(env, found.sites, found.origin);
       res.json({ ok: true, data: { sites, near: where } });
     }),
   );
