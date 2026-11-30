@@ -92,6 +92,26 @@ Enter opens the record's own page.
 - Each result wears its list page's icon and name ("Vehicles", "Loads") rather than a new word for a
   truck while Q-SB4 is open.
 
+**D-SB9 — Section titles stop reading as rows; page names get easier to find (2026-11-30).** The owner:
+"section titles are all caps and that is ok, they have icons and that is ok, but they are the same size
+as menu items… all items look a little small and not easy to see when searching", with Finder's sidebar
+as the reference. Measured on origin/main 68a5278: titles were 12 px caps in `--ink-tertiary` with a
+16 px icon; page names 14 px in `--ink-secondary` with a 20 px icon — and those two inks are 51.5 % and
+47.8 % lightness, which nobody can tell apart. A title also sat only 4 px below the row above it, so
+nothing grouped the list. Finder separates the two by doing the opposite on every axis: titles small,
+grey and iconless with air above; rows in full ink with blue icons. What shipped, keeping caps and icons:
+- **Titles:** 11 px (`text-2xs`) semibold caps at 0.08em tracking, a 14 px icon that stays grey, 16 px
+  above each section. Pinned, Recent and the rail flyout's heading share the one `.sidebar-caps` rule.
+- **Rows:** page names in full `--ink` at 15 px — a new eighth type size, `text-nav`, for this job only
+  (token source `packages/tokens/src/theme.json`, gate `check-design-tokens.mjs`, `apps/web/CLAUDE.md`).
+- **Blue page icons:** `--sidebar-icon`, an azure near Finder's (#0d7dd4 light, #5cabf2 dark; 4.1:1 and
+  7.2:1 non-text contrast on the sidebar). The info ramp was tried first and rendered teal (hue 208)
+  beside the lavender selected row. Every page icon wears it: open sidebar, Pinned, Recent, the rail and
+  its flyout. The active row's edge marker moved from brand purple to the same blue so the sidebar has
+  one accent; count badges keep the brand's soft purple. Forced-colours mode hands the icons back to the
+  system palette.
+Row heights are unchanged (36 px desk, 48 px touch).
+
 ## 3. Open questions
 
 - **Q-SB1 — Search records, not just pages?** Typing a unit number, a driver name or a load number
@@ -129,3 +149,5 @@ Enter opens the record's own page.
   reads): "1042" listed a truck, a driver and a load under no pages; Enter opened `/drivers/d1`; with
   the load search answering 500 the other kinds still listed and the palette said "Couldn't search
   loads just now"; with no Dispatch module the placeholder dropped "load" and no load request was made.
+- **2026-11-30, D-SB9** — Built on `claude/sidebar-legibility` after the owner's "proceed and make updates as
+  proposed" (option (a): blue icons and a blue active marker).

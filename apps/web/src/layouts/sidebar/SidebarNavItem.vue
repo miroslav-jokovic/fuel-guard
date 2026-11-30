@@ -45,12 +45,12 @@ const pinLabel = computed(() =>
       :class="[
         current ? 'sidebar-nav-active' : 'sidebar-nav-inactive',
         touch ? 'min-h-12 pr-14' : 'min-h-9 pr-9',
-        'sidebar-nav-item flex items-center gap-x-2.5 rounded-control py-1.5 pl-2.5 text-sm font-medium leading-5',
+        'sidebar-nav-item flex items-center gap-x-2.5 rounded-control py-1.5 pl-2.5 text-nav font-medium leading-5',
       ]"
       :aria-current="current ? 'page' : undefined"
       @click="emit('navigate')"
     >
-      <AppIcon :icon="item.icon" class="size-5 shrink-0" aria-hidden="true" />
+      <AppIcon :icon="item.icon" class="sidebar-nav-icon size-5 shrink-0" aria-hidden="true" />
       <span class="min-w-0 flex-1 truncate">{{ item.name }}</span>
       <span
         v-if="item.badge"
