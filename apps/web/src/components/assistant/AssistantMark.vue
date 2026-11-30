@@ -53,9 +53,9 @@ const SPARK = "M213 -6C221 36 221 36 263 44C221 52 221 52 213 94C205 52 205 52 1
   >
     <defs v-if="tone === 'brand'">
       <linearGradient :id="gradient" x1="0" y1="0" x2="256" y2="221" gradientUnits="userSpaceOnUse">
-        <stop offset="0" style="stop-color: var(--color-brand-400)" />
-        <stop offset="0.55" style="stop-color: var(--color-brand-600)" />
-        <stop offset="1" style="stop-color: var(--color-brand-700)" />
+        <stop offset="0" class="assistant-mark__stop-400" />
+        <stop offset="0.55" class="assistant-mark__stop-600" />
+        <stop offset="1" class="assistant-mark__stop-700" />
       </linearGradient>
     </defs>
     <path
@@ -68,6 +68,16 @@ const SPARK = "M213 -6C221 36 221 36 263 44C221 52 221 52 213 94C205 52 205 52 1
 </template>
 
 <style scoped>
+/* The gradient's stops read the brand ramp, so the mark follows the theme (light-dark ramps). */
+.assistant-mark__stop-400 {
+  stop-color: var(--color-brand-400);
+}
+.assistant-mark__stop-600 {
+  stop-color: var(--color-brand-600);
+}
+.assistant-mark__stop-700 {
+  stop-color: var(--color-brand-700);
+}
 .assistant-mark__spark {
   transform-box: view-box;
   transform-origin: 213px 44px;
