@@ -129,8 +129,16 @@ function expand() {
 /** The width animates when the column opens and closes, never under a drag (`ColumnResizeHandle`). */
 const resizing = ref(false);
 
+/**
+ * Both tops add `--wco-top`, the band an installed window's own buttons sit in (D-WD35,
+ * `lib/titlebar.ts`), because the shell's bar steps down by it: docked, the column would otherwise
+ * start under Windows' minimise / maximise / close at the top right; floating, it would ride up over
+ * the bar it hangs from. 0 in every other window.
+ */
 const asideStyle = computed(() =>
-  docked.value ? { width: store.open ? `${width.value}px` : "0px" } : { width: `min(${width.value}px, 100vw)` },
+  docked.value
+    ? { width: store.open ? `${width.value}px` : "0px", top: "var(--wco-top, 0px)" }
+    : { width: `min(${width.value}px, 100vw)`, top: "calc(4rem + var(--wco-top, 0px))" },
 );
 </script>
 
@@ -145,8 +153,8 @@ const asideStyle = computed(() =>
     class="z-chrome shrink-0 overflow-hidden bg-surface motion-reduce:transition-none"
     :class="[
       docked
-        ? 'fixed top-0 right-0 bottom-0 border-edge-subtle'
-        : 'fixed top-16 right-0 bottom-0 shadow-dialog ring-1 ring-edge-subtle',
+        ? 'fixed right-0 bottom-0 border-edge-subtle'
+        : 'fixed right-0 bottom-0 shadow-dialog ring-1 ring-edge-subtle',
       docked && store.open && 'border-l',
       !resizing && 'duration-300 ease-out',
       /*
