@@ -283,6 +283,13 @@ export const APPLICATION_RELEASE_ORDER: readonly AuthorizationPurpose[] = [
 ];
 
 /**
+ * Does a link hold every permission the application needs, by whatever method each was given? The
+ * office's paper path closes the ceremony on this (AS-0, `closeReleasesIfAllOnFile`).
+ */
+export const allReleasesOnFile = (purposes: readonly string[]): boolean =>
+  APPLICATION_RELEASE_ORDER.every((p) => purposes.includes(p));
+
+/**
  * Is any wording the APPLICANT'S PATH depends on still unreviewed? (2026-08-23.)
  *
  * ── WHY THIS IS NOT `disclosuresAreDraft()` ───────────────────────────────────────────────────
