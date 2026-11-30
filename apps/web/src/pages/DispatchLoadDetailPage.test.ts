@@ -125,6 +125,15 @@ describe("DispatchLoadDetailPage — a stop removed in McLeod", () => {
     expect(items[0]!.find('[data-testid="stop-removed-in-mcleod"]').exists()).toBe(false);
     expect(items[1]!.get('[data-testid="stop-removed-in-mcleod"]').text()).toBe("Removed in McLeod");
   });
+  it("names each required document the way the driver app does, not by its code (LOAD-WIZARD W2)", async () => {
+    setActivePinia(createPinia());
+    load.value = tmsLoad({ stops: [stop({ required_photos: ["trailer", "bol"] }), stop({ id: "s-2", seq: 2, kind: "dropoff", required_photos: ["pod"] })] });
+    const w = mount(Page, { global: { stubs } });
+    await flushPromises();
+    expect(w.text()).toContain("Bill of lading");
+    expect(w.text()).toContain("Proof of delivery");
+    expect(w.text()).not.toMatch(/\bpod\b/);
+  });
 });
 
 /** T1 N-9: the dispatch fact says who has seen the load, why nobody can, and when a phone went quiet. */
