@@ -392,6 +392,14 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   production finding that introduced `idleRangeDays` (a 3-month range zeroing the fleet card) applies to
   drivers unchanged. A one-line change in `idleDriverBoard.ts`, but it changes figures people already
   see, so it waits on the owner.
+  **RULED 2026-11-29: (a)** (owner delegated: "make ruling based on analysis"). Reasons: (1) one truck,
+  one verdict — a driver's avoidable figure is defined as a share of their trucks' (`avoidableDaySeconds`),
+  so the two tabs must judge each truck alike or the shares stop summing; (2) the `idleRangeDays` rule
+  is the measured one (production, the zeroed fleet card), while the Drivers tab's was inherited, never
+  chosen; (3) (b) would print two verdicts about one truck and ask the reader to reconcile them. Only
+  ranges reaching outside rollup history or across a feed gap change; the default 30 days, once history
+  covers it, does not. The rule is now derived from the rows inside `computeIdleDriverBoard`, so no
+  caller can pass a different denominator.
 - **Q-AIN7 — the HOS-availability and hazmat-eligibility capabilities (§8): plan them now?**
   **Recommend: one plan each, after PH-60 shows dispatch minutes justify them.**
 
@@ -478,3 +486,7 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   description, which told the model avoidable idle counted "trucks with no APU or optimized idle" — the
   opposite of `computeAvoidable` (a truck with no alternative is never blamed). Found while moving:
   Q-AIN9. Legacy tools left: 5.
+- 2026-11-29 — **Q-AIN9 ruled (a) and built.** `computeIdleDriverBoard` takes `{ from, to }` and judges
+  each truck over `idleRangeDays(rows, from, to)`, as `computeIdleBreakdown` does; the page hook and
+  `readIdleDriverBoard` pass the range, not a day count. Pinned by "judges a truck over the days with
+  data, as the Trucks tab does — never confident on one tab and thin on the other".

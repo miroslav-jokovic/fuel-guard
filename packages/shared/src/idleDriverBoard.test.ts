@@ -28,7 +28,7 @@ const apuTruck = (id: string): IdleVehicle => ({ id, unitNumber: id, hasApu: tru
 const bareTruck = (id: string): IdleVehicle => ({ id, unitNumber: id, hasApu: null, hasOptimizedIdle: null, learnedCapability: "unknown" });
 const NAMES = new Map([["d1", "Ana"], ["d2", "Bo"]]);
 const board = (rows: IdleBreakdownRollupRow[], vehicles: IdleVehicle[], prices = new Map<string, number>()) =>
-  computeIdleDriverBoard(rows, vehicles, NAMES, prices, { periodDays: 7, costBasis: COST });
+  computeIdleDriverBoard(rows, vehicles, NAMES, prices, { from: DAYS[0]!, to: DAYS[6]!, costBasis: COST });
 
 describe("computeIdleDriverBoard — the Idling page's Drivers tab", () => {
   it("one driver on one truck all week carries exactly that truck's avoidable hours and dollars", () => {
@@ -68,5 +68,20 @@ describe("computeIdleDriverBoard — the Idling page's Drivers tab", () => {
   it("a driver whose name is not on the roster reads Unknown driver, never an id", () => {
     const out = board([row({ vehicle_id: "t1", day: DAYS[0]!, attributed_driver_id: "d9" })], [apuTruck("t1")]);
     expect(out[0]!.driverName).toBe("Unknown driver");
+  });
+
+  it("judges a truck over the days with data, as the Trucks tab does — never confident on one tab and thin on the other", () => {
+    // A 90-day range with one week of rollup history: the Trucks tab counts 7 days, so the truck is
+    // fully covered and confident. Counting all 90 would leave it at 8% coverage and blame-free.
+    const rows = DAYS.map((day) => row({ vehicle_id: "t1", day, attributed_driver_id: "d1" }));
+    const wide = { from: "2026-06-01", to: "2026-08-29" };
+    const truck = computeIdleBreakdown(rows, [apuTruck("t1")], new Map(), {
+      rangeDays: idleRangeDays(rows, wide.from, wide.to),
+      costBasis: COST,
+    }).trucks[0]!;
+    const [d1] = computeIdleDriverBoard(rows, [apuTruck("t1")], NAMES, new Map(), { ...wide, costBasis: COST });
+    expect(truck.confident).toBe(true);
+    expect(d1!.avoidableH).toBe(truck.avoidableH);
+    expect(d1!.avoidableUsd).toBe(truck.avoidableUsd);
   });
 });

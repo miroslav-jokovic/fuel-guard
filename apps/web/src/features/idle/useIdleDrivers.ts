@@ -5,7 +5,6 @@ import {
   type DriverIdleRow,
   type IdleCapability,
   todayInZone,
-  daysInRange,
   IN_SERVICE_VEHICLE_STATUSES,
   idleWindow,
 } from "@silvicom/shared";
@@ -32,7 +31,7 @@ function bounds(f: IdleDateFilter, zone: string) {
    * default window end tomorrow (D-PREC6).
    */
   const { from: fromDate, to: toDate } = idleWindow(f, todayInZone(new Date(), zone));
-  return { fromDate, toDate, days: daysInRange(fromDate, toDate) };
+  return { fromDate, toDate };
 }
 
 /**
@@ -51,7 +50,7 @@ export function useIdleDrivers(filters: Ref<IdleDateFilter>, costBasis?: Ref<Idl
     queryKey: ["idle_drivers", filters, zone, computed(() => toValue(costBasis) ?? DEFAULT_COST_BASIS)],
     refetchInterval: 120_000,
     queryFn: async (): Promise<DriverIdleRow[]> => {
-      const { fromDate, toDate, days } = bounds(toValue(filters), zone.value);
+      const { fromDate, toDate } = bounds(toValue(filters), zone.value);
       const cb = toValue(costBasis) ?? DEFAULT_COST_BASIS;
 
       const [rows, dayPrices] = await Promise.all([
@@ -88,7 +87,7 @@ export function useIdleDrivers(filters: Ref<IdleDateFilter>, costBasis?: Ref<Idl
         })),
         nameById,
         dayPrices,
-        { periodDays: days, costBasis: cb },
+        { from: fromDate, to: toDate, costBasis: cb },
       );
     },
   });
