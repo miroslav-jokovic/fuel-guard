@@ -6,6 +6,7 @@ import {
   resolveStagedUnits,
   sweepRepairRecord,
 } from "../../modules/fleetpal/index.js";
+import { rebuildRepairShops } from "../../orchestration/repairShops.js";
 import type { JobHandler } from "../types.js";
 
 /**
@@ -52,6 +53,16 @@ export const fleetpalSyncHandler: JobHandler = async (ctx, job) => {
   } catch (e) {
     pmDue = { error: e instanceof Error ? e.message : String(e) };
   }
+  // REPAIR-SEARCH-PLAN RS2b: the breakdown search's shop list follows the stores this sweep staged. Same
+  // rule as the PM projection above — a failure is recorded in the result, never thrown, so a Census
+  // outage cannot cost the sweep its watermarks. Cheap on a quiet hour: only changed shops are written,
+  // and only addresses never sent before go to the geocoder.
+  let shops: Awaited<ReturnType<typeof rebuildRepairShops>> | { error: string };
+  try {
+    shops = await rebuildRepairShops(admin, orgId);
+  } catch (e) {
+    shops = { error: e instanceof Error ? e.message : String(e) };
+  }
 
   const failed = results.filter((r) => r.error !== null);
   const fetched = results.reduce((n, r) => n + r.fetched, 0);
@@ -81,5 +92,6 @@ export const fleetpalSyncHandler: JobHandler = async (ctx, job) => {
     unitsResolved: "error" in resolved ? 0 : resolved.updated,
     unmatched: "error" in resolved ? null : resolved.stillUnmatched,
     pmDue,
+    shops,
   };
 };

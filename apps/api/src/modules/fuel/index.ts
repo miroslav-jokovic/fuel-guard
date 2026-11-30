@@ -25,6 +25,8 @@ export { backfillFillWeather } from "./fillWeather.js";
 export { syncCardAssignments, lookupCardAssignment } from "./cardAssignments.js";
 export { attributeDrivers } from "./driverAttribution.js";
 export { learnStationGeocodes } from "./stationGeocodeLearning.js";
+// REPAIR-SEARCH-PLAN RS2b: chain stores by number, the location ladder's first rung.
+export { readChainStations, type ChainStation } from "./chainStationReads.js";
 export { registerDiscountRuleRoutes } from "./routes/discountRules.js";
 export { registerFuelExportRoutes } from "./routes/exports.js";
 export { FUEL_EVENT_DROP, FUEL_EVENT_DROP_UNVERIFIED } from "./fuelEventTypes.js";

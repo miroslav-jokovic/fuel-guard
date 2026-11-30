@@ -153,6 +153,7 @@ export * from "./lumperReminder.js";
 export * from "./mcleodLoadProjection.js";
 export * from "./tmsCost/index.js";
 export * from "./tolls/index.js";
+export * from "./roadRepair/index.js";
 export * from "./financialContract.js";
 export * from "./fuelDiscount.js";
 export * from "./accountClosureContract.js";

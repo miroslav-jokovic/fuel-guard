@@ -88,6 +88,8 @@ export { downloadInvoiceFiles, fetchInvoiceFile, listWorkOrderFiles, readWorkOrd
 export { findPurchaseOrders, purchaseOrderRefs, PURCHASE_ORDER_CHOICES_MAX } from "./purchaseOrderRefs.js";
 export { describeComponents, clearComponentCache, type ComponentLabel } from "./vmrs.js";
 export { readComponentCodes } from "./componentCodes.js";
+// REPAIR-SEARCH-PLAN RS2b: the repair stores the breakdown search builds its shop list from.
+export { readRepairVendorLocations, type RepairVendorLocation } from "./vendorLocationReads.js";
 export { labelRepairs } from "./componentLabels.js";
 export {
   sweepRepairRecord,
