@@ -1,0 +1,21 @@
+# 2026-11-30 — The open line is Ask AI's column (owner: "the same way Samsara solves this column")
+
+- Owner, after #2796 (table beside a 416–672 px pane): use for Follow-ups' right side the same solution as Ask AI (#2794, D-AI10), which is Samsara's.
+- Built as ONE side-column kit both use, not a copy (`apps/web/src/components/sideColumn/`):
+  - `sideColumns.ts`: the 1280 px docked breakpoint, a stored width per column (clamped, per screen), and a register of docked columns. The shell pads the page by their sum, in place of Ask AI's own `assistantColumnInset`.
+  - `ColumnResizeHandle.vue`: the drag edge. Arrow keys emit a step, so a held key counts every press.
+  - `SideColumn.vue`: a page's column, fixed at the right edge, full height, inert and 0 px when closed.
+  - Ask AI is order 0 at the edge. A page's column is order 1, beside it when both are open.
+- Follow-ups:
+  - From 1280 px a clicked line opens in the column: 480 px by default, 400–720 when dragged. Below 1280 px, the drawer.
+  - The list is a table wherever it fits (600 px, measured on the list), and one column of cards below.
+  - The column's header is 64 px, the top bar's height.
+- The first line no longer opens by itself (D-WD31's auto-open, 2026-11-29). It existed because the old pane sat empty; a column that appears only on a click cannot.
+- `ListDetailLayout` is removed (Follow-ups was its only user). Its keys moved to `useListKeys` (`@silvicom/ui`) with their tests.
+- Measured: at 2,480 px the list is a ~1,340 px table beside the column. At 1440 the table still fits. At 1280 it is one column of cards.
+- Tests:
+  - `followUps.atDesk.spec.ts` "at a desk the list is a table until a line opens in a column docked at the right edge; j walks, Esc gives the page back". Mutation-checked: it fails when the shell stops padding for the column.
+  - `followUps.atDesk.spec.ts` "at 1280 px the list beside the column is one column of cards, not a zigzag".
+  - `sideColumns.test.ts` "pad the page by every open column's width, and stack inwards from the edge by order".
+  - `useListKeys.test.ts` (ported).
+  - `followUps.viewports.spec.ts` at nine viewports.

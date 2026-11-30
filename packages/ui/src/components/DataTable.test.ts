@@ -427,8 +427,8 @@ describe("DataTable row checkbox names", () => {
 });
 
 /**
- * A list beside an open row (WARNING-DESK-V2-PLAN D-WD31, `ListDetailLayout`): `cards` draws cards on a
- * wide screen, because the list's pane is ~40% of the page and four columns would scroll sideways;
+ * A list beside an open row (WARNING-DESK-V2-PLAN D-WD31, a docked side column): `cards` draws cards on a
+ * wide screen, where the list beside the column is too narrow for its columns and they would scroll sideways;
  * `currentKey` marks the open row in either form, so the list says which row the detail shows.
  */
 describe("DataTable beside an open row", () => {

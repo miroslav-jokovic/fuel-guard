@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { useMediaQuery } from "@vueuse/core";
+import { useElementSize, useMediaQuery } from "@vueuse/core";
 import { FOLLOW_UP_CATEGORIES, FOLLOW_UP_CATEGORY_LABELS, FOLLOW_UP_SEVERITIES, FOLLOW_UP_SNOOZE_REASON_LABELS, formatDisplayDate, formatDisplayDateTime, type FollowUpCategory, type FollowUpLine } from "@silvicom/shared";
 import {
   AppBadge,
@@ -10,16 +10,18 @@ import {
   DataTable,
   DataWorkspace,
   FilterBar,
-  ListDetailLayout,
   SORT_DIRECTIONS,
   sortRows,
   TablePagination,
   useQueryState,
   useUrlSort,
   type DataTableColumn,
+  useListKeys,
   useTouchTargets,
 } from "@silvicom/ui";
 import PageHeader from "@/components/ui/PageHeader.vue";
+import SideColumn from "@/components/sideColumn/SideColumn.vue";
+import { SIDE_COLUMN_DOCKED, type ColumnWidthSpec } from "@/components/sideColumn/sideColumns";
 import FilterSelect from "@/components/ui/FilterSelect.vue";
 import { formatPhone, phoneDialString } from "@/lib/format";
 import { useFollowUpsQuery } from "@/features/followUps/useFollowUps";
@@ -55,10 +57,12 @@ import {
  * row says which group it is in. DataTable has no section rows, and adding them to a shared table for one
  * page is the wrong trade — the order plus the count carry the same reading.
  *
- * ── PANES (V2 C1, D-WD31) ────────────────────────────────────────────────────────────────────────
- * From 840 px of content the open line sits beside the list (`FollowUpPane`, `j`/`k`, `Esc`); below it the
- * drawer opens over the list — the whole screen on a phone. Opening a line or a driver is a history step
- * (`useHistoryStep`), so Back closes it.
+ * ── THE OPEN LINE (V2 C1, D-WD31 amended 2026-11-30) ─────────────────────────────────────────────
+ * From a 1280 px window the open line is a column docked at the window's right edge, full height, pushing
+ * the page — Ask AI's column (`SideColumn`, `sideColumns.ts`; owner, 2026-11-30: "the same way Samsara
+ * solves this column"). `j`/`k` walk the list, `Esc` closes. Below 1280 px the drawer opens over the list —
+ * the whole screen on a phone. Opening a line or a driver is a history step (`useHistoryStep`), so Back
+ * closes it.
  *
  * ── SEVERAL AT ONCE (D-WD30) ─────────────────────────────────────────────────────────────────────
  * Tick rows (checkboxes from `md`; on a phone after "Select") and record one act for all of them, all saved
@@ -201,32 +205,34 @@ function workflowNote(l: FollowUpLine): string | null {
   if (l.assignee && !closed.value) parts.push(l.mine ? "Yours" : l.assignee.name);
   return parts.length ? parts.join(" · ") : null;
 }
-const twoPane = ref(false);
+/** A desk-width window: the open line is the docked column. Below it, the drawer. */
+const docked = useMediaQuery(SIDE_COLUMN_DOCKED);
+const columnOpen = computed(() => docked.value && openId.value !== null);
 /**
- * Beside an open line the list is a TABLE once its pane can hold the four columns, and cards only below
- * that (D-WD31 amended 2026-11-30). It drew cards in every two-pane case, and from 640 px the card list
- * splits in two columns (`DataTableCards`, `@[40rem]`), so a wide monitor showed a zigzag of cards with
- * the time and state floating mid-card (owner's screenshot, 2026-11-30: "on larger screens we should have
- * tables"). The table's cells wrap (`:nowrap="false"`) over the columns' minimum widths, which puts its
- * narrowest at 592 px (measured 2026-11-30); 600 is that, and it sits under the 640 px where cards would
- * split, so the zigzag cannot come back. The pane's width is `ListDetailLayout`'s, not the window's.
+ * The column's width (`SideColumn`): 480 px by default — the call script and the two-field form read whole
+ * there — 400 to 720 when dragged, remembered per screen. At 480 a 1440 px window with the sidebar open
+ * keeps the list a table (below).
+ */
+const COLUMN: ColumnWidthSpec = { storageKey: "fg.follow-up-column-width", initial: 480, min: 400, max: 720 };
+const pageKeys = computed(() => pageRows.value.map((l) => l.id));
+useListKeys({ keys: pageKeys, selected: openId, select: (k) => (openId.value = k), enabled: docked });
+/**
+ * The list is a TABLE wherever its four columns fit, and cards only below that (D-WD31 amended
+ * 2026-11-30, owner: "on larger screens we should have tables"). The table's cells wrap
+ * (`:nowrap="false"`) over the columns' minimum widths, which puts its narrowest at 592 px (measured
+ * 2026-11-30); 600 is that, and it sits under the 640 px where the card list splits into two columns
+ * (`DataTableCards`, `@[40rem]`), so a zigzag of cards cannot come back. Measured on the list itself:
+ * the docked columns take their room from the page, whatever the window says.
  */
 const TABLE_AT = 600;
-const asCards = (listWidth: number) => twoPane.value && listWidth < TABLE_AT;
-const pageKeys = computed(() => pageRows.value.map((l) => l.id));
-/**
- * With two panes, the first line opens by itself (D-WD31; the owner's screenshot, 2026-11-29). Otherwise a
- * desk opened on 60 % of empty pane beside a cramped list. Opening a line only READS it: every write is a
- * button in the pane. It is written in place, so Back still leaves the page in one step. Once per visit:
- * a reader who clears the pane with `Esc` keeps it clear. By driver opens a person's drawer, not a
- * line, so it is left alone.
- */
-let autoOpened = false;
-watch([twoPane, pageKeys], ([two, keys]) => {
-  if (autoOpened || !two || openId.value || currentView.value === "driver" || !keys.length) return;
-  autoOpened = true;
-  qs.set({ open: keys[0] });
-});
+const listEl = ref<HTMLElement | null>(null);
+const { width: listWidth } = useElementSize(listEl);
+/** The line the column shows — kept while it slides shut, so it does not empty mid-slide. */
+const shownId = ref<string | null>(null);
+watch(openId, (id) => {
+  if (id) shownId.value = id;
+}, { immediate: true });
+const asCards = computed(() => columnOpen.value && listWidth.value > 0 && listWidth.value < TABLE_AT);
 /** A line opened from a driver's or the ticked list takes that drawer's place — one in-place step, not a race of Back and push. */
 function openFromGroup(id: string) {
   bulkOpen.value = false;
@@ -246,8 +252,7 @@ const touch = useTouchTargets();
 
     <AppTabs v-if="showTabs" v-model="tab" :tabs="tabItems" label="Follow-up category" scrollable />
 
-    <ListDetailLayout v-model:selected="openId" v-model:two-pane="twoPane" :keys="pageKeys" list-label="Follow-ups" detail-label="The open follow-up">
-      <template #list="{ listWidth }">
+    <section ref="listEl" aria-label="Follow-ups" class="min-w-0" data-follow-up-list>
         <DataWorkspace>
           <FilterBar
             v-model:search="search"
@@ -289,7 +294,7 @@ const touch = useTouchTargets();
             :loading="isLoading"
             :error="isError ? 'Could not load the follow-ups.' : null"
             :retrying="isFetching"
-            :cards="asCards(listWidth)"
+            :cards="asCards"
             :nowrap="false"
             @retry="refetch"
             @row-click="personKey = personOf($event).key"
@@ -325,8 +330,8 @@ const touch = useTouchTargets();
             :retrying="isFetching"
             :selectable="selectable"
             :selected="ticked"
-            :current-key="twoPane ? openId : null"
-            :cards="asCards(listWidth)"
+            :current-key="columnOpen ? openId : null"
+            :cards="asCards"
             :nowrap="false"
             @update:selected="ticked = $event"
             @retry="refetch"
@@ -372,16 +377,12 @@ const touch = useTouchTargets();
             </template>
           </DataTable>
         </DataWorkspace>
-      </template>
-      <template #detail="{ selected: id, close }">
-        <FollowUpPane :key="id" :id="id" @close="close" />
-      </template>
-      <template #empty>
-        <p class="p-6 text-sm text-ink-muted" data-test="pane-empty">Choose a follow-up to see it here. <kbd>j</kbd> and <kbd>k</kbd> move through the list.</p>
-      </template>
-    </ListDetailLayout>
+    </section>
 
-    <FollowUpDrawer :id="twoPane ? null : openId" @close="openId = null" />
+    <SideColumn v-if="docked" id="follow-up" label="The open follow-up" :spec="COLUMN" :open="columnOpen" @close="openId = null">
+      <FollowUpPane v-if="shownId" :key="shownId" :id="shownId" @close="openId = null" />
+    </SideColumn>
+    <FollowUpDrawer :id="docked ? null : openId" @close="openId = null" />
     <FollowUpGroupDrawer
       :open="openPerson !== null"
       :title="openPerson?.name ?? 'Driver'"
