@@ -20,7 +20,7 @@
  *    the bar sharing the band, the dashboard's photograph ran up behind that block, so the buttons
  *    stood in a pale box on the sky, and the bar's own controls (Ask 360, the bell) hung half into the
  *    band beside them: the owner's screenshots of 2026-11-30, twice ("really bad thing on header" —
- *    "on Mac it is ok"). A wider gap (#2793) and a feathered ground under the buttons (#2797) were
+ *    "on Mac it is ok"). A wider gap (PR 2793) and a feathered ground under the buttons (PR 2797) were
  *    both tried and both still showed the block's edge over a dark photograph. The Mac rule had been
  *    right all along, so it is now the rule: the bar steps down below the band, the page's photograph
  *    starts below it too (`--backdrop-lift` is the bar plus `<main>`'s padding, measured from the
