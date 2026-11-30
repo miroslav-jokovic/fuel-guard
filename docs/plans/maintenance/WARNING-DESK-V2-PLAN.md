@@ -136,7 +136,9 @@ on a phone it is a full-screen pane (R1 compact).
 - **D-WD31. Panes follow the CONTENT width, not the window.**
   - The Follow-ups page lays out with a container query on its own root: **< 840 px of content**, one
     pane (the list; the detail replaces it, R1 compact/medium); **≥ 840 px**, two panes: list ~40%,
-    detail ~60%, **non-modal**, the selected row highlighted, `j`/`k` or ↑/↓ to move, `Esc` to clear.
+    detail ~60% (**amended 2026-11-30**: the detail is half the width held to 416–672 px, the list the
+    rest, and the list is a table from 600 px of its own width — log `2026-11-30-table-at-desk.md`),
+    **non-modal**, the selected row highlighted, `j`/`k` or ↑/↓ to move, `Esc` to clear.
   - Why the content and not the window: the sidebar takes 272 px (60 collapsed), so a 1024 px window
     has a medium-sized content area. R1's thresholds apply to the space the layout actually gets.
   - The two-pane primitive is `ListDetailLayout` in `@silvicom/ui` (lane D), so the next queue page

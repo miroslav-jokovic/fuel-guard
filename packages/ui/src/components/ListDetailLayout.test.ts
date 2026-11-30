@@ -29,7 +29,7 @@ function layout(selected: string | null = null, width = 1000) {
   const w = mount(ListDetailLayout, {
     props: { selected, keys: KEYS, "onUpdate:selected": (k: string | null) => w.setProps({ selected: k }) },
     slots: {
-      list: `<ul data-test="rows"><li>a</li><li>b</li><li>c</li></ul>`,
+      list: `<template #list="{ listWidth }"><ul data-test="rows" :data-width="listWidth"><li>a</li><li>b</li><li>c</li></ul></template>`,
       detail: `<template #detail="{ selected, close }"><p data-test="open">{{ selected }}</p><button data-test="x" @click="close">x</button></template>`,
       empty: `<p data-test="none">Pick a row</p>`,
     },
@@ -73,6 +73,24 @@ describe("ListDetailLayout — how many panes", () => {
     await nextTick();
     expect(w.attributes("data-panes")).toBe("one");
     expect(w.emitted("update:twoPane")?.at(-1)).toEqual([false]);
+  });
+});
+
+describe("ListDetailLayout — the list's width", () => {
+  it("gives the detail half the width held to 416–672 px, the list the rest, and tells the list; all of it in one pane", async () => {
+    const w = layout("a", 2132);
+    await nextTick();
+    expect(w.get("[data-test='rows']").attributes("data-width")).toBe(String(2132 - 24 - 672));
+    expect(w.get("[data-panes='two'] > div").attributes("style")).toContain("672px");
+    observed?.(1100);
+    await nextTick();
+    expect(w.get("[data-test='rows']").attributes("data-width")).toBe(String(1100 - 24 - 538));
+    observed?.(850);
+    await nextTick();
+    expect(w.get("[data-test='rows']").attributes("data-width")).toBe(String(850 - 24 - 416));
+    observed?.(700);
+    await nextTick();
+    expect(w.get("[data-test='rows']").attributes("data-width")).toBe("700");
   });
 });
 

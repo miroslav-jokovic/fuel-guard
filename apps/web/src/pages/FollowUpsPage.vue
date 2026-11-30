@@ -93,10 +93,10 @@ const now = ref(Date.now());
 watch(data, () => (now.value = Date.now()));
 
 const columns: DataTableColumn[] = [
-  { key: "problem", label: "Problem", sortable: true, card: "title" },
-  { key: "unit", label: "Unit / driver", sortable: true, card: "sentence" },
-  { key: "lastAt", label: "Last time", sortable: true, card: "meta" },
-  { key: "state", label: "State", card: "status" },
+  { key: "problem", label: "Problem", sortable: true, card: "title", width: "lg" },
+  { key: "unit", label: "Unit / driver", sortable: true, card: "sentence", width: "lg" },
+  { key: "lastAt", label: "Last time", sortable: true, card: "meta", width: "sm" },
+  { key: "state", label: "State", card: "status", width: "sm" },
 ];
 const sortParam = qs.param("sort", columns.filter((c) => c.sortable).map((c) => c.key));
 const { sort: urlSort, onSort } = useUrlSort(sortParam, qs.param("dir", SORT_DIRECTIONS));
@@ -202,6 +202,17 @@ function workflowNote(l: FollowUpLine): string | null {
   return parts.length ? parts.join(" · ") : null;
 }
 const twoPane = ref(false);
+/**
+ * Beside an open line the list is a TABLE once its pane can hold the four columns, and cards only below
+ * that (D-WD31 amended 2026-11-30). It drew cards in every two-pane case, and from 640 px the card list
+ * splits in two columns (`DataTableCards`, `@[40rem]`), so a wide monitor showed a zigzag of cards with
+ * the time and state floating mid-card (owner's screenshot, 2026-11-30: "on larger screens we should have
+ * tables"). The table's cells wrap (`:nowrap="false"`) over the columns' minimum widths, which puts its
+ * narrowest at 592 px (measured 2026-11-30); 600 is that, and it sits under the 640 px where cards would
+ * split, so the zigzag cannot come back. The pane's width is `ListDetailLayout`'s, not the window's.
+ */
+const TABLE_AT = 600;
+const asCards = (listWidth: number) => twoPane.value && listWidth < TABLE_AT;
 const pageKeys = computed(() => pageRows.value.map((l) => l.id));
 /**
  * With two panes, the first line opens by itself (D-WD31; the owner's screenshot, 2026-11-29). Otherwise a
@@ -236,7 +247,7 @@ const touch = useTouchTargets();
     <AppTabs v-if="showTabs" v-model="tab" :tabs="tabItems" label="Follow-up category" scrollable />
 
     <ListDetailLayout v-model:selected="openId" v-model:two-pane="twoPane" :keys="pageKeys" list-label="Follow-ups" detail-label="The open follow-up">
-      <template #list>
+      <template #list="{ listWidth }">
         <DataWorkspace>
           <FilterBar
             v-model:search="search"
@@ -278,7 +289,8 @@ const touch = useTouchTargets();
             :loading="isLoading"
             :error="isError ? 'Could not load the follow-ups.' : null"
             :retrying="isFetching"
-            :cards="twoPane"
+            :cards="asCards(listWidth)"
+            :nowrap="false"
             @retry="refetch"
             @row-click="personKey = personOf($event).key"
           >
@@ -314,7 +326,8 @@ const touch = useTouchTargets();
             :selectable="selectable"
             :selected="ticked"
             :current-key="twoPane ? openId : null"
-            :cards="twoPane"
+            :cards="asCards(listWidth)"
+            :nowrap="false"
             @update:selected="ticked = $event"
             @retry="refetch"
             @sort="onSort"
