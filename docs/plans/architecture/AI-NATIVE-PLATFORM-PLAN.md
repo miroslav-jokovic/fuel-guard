@@ -99,7 +99,7 @@ Rule: adopt only what removes code or risk we have today (D-PH1's "right-sized, 
 
 | Technology | State (2026-11) | Verdict | Why |
 |---|---|---|---|
-| Anthropic strict tool use / structured outputs | GA (no beta header) | **Adopt** with AIN-1 | Free once schemas are derived from Zod; removes malformed-argument rounds. Mind `anthropic.ts:31` — strict refuses `minLength`/`maximum`; document reading's `toWireSchema` already handles that. https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use |
+| Anthropic strict tool use / structured outputs | GA (no beta header) | **Deferred** (measured 2026-11-29, Q-AIN10) | Was "adopt with AIN-1". The API caps strict tools at 24 optional parameters per request; the admin tool set has 60, so it needs every argument rewritten required-and-nullable, to remove malformed-argument rounds no trace or eval has shown. Mind `anthropic.ts:31` — strict refuses `minLength`/`maximum`; document reading's `toWireSchema` already handles that. https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use |
 | Anthropic tool search | GA, header-less | **Already used** | Its 5-result cap is the open support question (F21 `flagged-fills-drivers`). |
 | Google A2UI | v1.0 (Nov 2026, date from secondary sources), Apache-2.0; renderers React/Angular/Lit/Flutter/SwiftUI — **no Vue** | **Evaluate later** | Same job as our typed blocks (D-AIN5); adopting means writing a Vue renderer for a spec still moving. Our block schema is kept A2UI-shaped (flat component list + data model) so a later adapter is cheap. https://github.com/a2ui-project/a2ui · https://a2ui.org/specification/v1.0-a2ui/ |
 | AG-UI | 1.0, MIT, framework-agnostic event stream | **Evaluate later** | Our SSE contract (`step/text/done/error`) is a subset; switch only if we adopt a client that speaks it. https://github.com/ag-ui-protocol/ag-ui |
@@ -400,6 +400,18 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   ranges reaching outside rollup history or across a feed gap change; the default 30 days, once history
   covers it, does not. The rule is now derived from the rows inside `computeIdleDriverBoard`, so no
   caller can pass a different denominator.
+- **Q-AIN10 — strict tool use: turn it on? (measured 2026-11-29).** Built and run against the eval:
+  every question failed with a 400, *"Schemas contains too many optional parameters (60) … (limit: 24)"*
+  — a limit the published docs do not state; it counts optional parameters summed over a request's
+  strict tools (admin 60, dispatcher 31, accountant 37). Candidates: (a) make every argument required
+  and nullable (`anyOf [T, null]`), mapping null to absent before Zod — ~60 schema changes, the model
+  writing every null on every call, a second wire snapshot; (b) strict on a hand-picked subset under 24
+  — an arbitrary split with no rule behind it; (c) defer, with a trigger. Evidence on the benefit: the
+  11-29 eval's failures were all tool CHOICE or wording, none an argument; production's 22 answers since
+  11-10 carry no tool trace yet (0669's `tool_calls` started with the 11-29 release), and every
+  capability already parses its arguments with Zod and returns a correctable error. **RULED 2026-11-29:
+  (c)** (owner delegated). Trigger: `ai_assistant_usage.tool_calls` shows "Invalid arguments" on 2% or
+  more of 200+ calls; then (a), whose cost is known. The code was not merged: no unused path ships.
 - **Q-AIN7 — the HOS-availability and hazmat-eligibility capabilities (§8): plan them now?**
   **Recommend: one plan each, after PH-60 shows dispatch minutes justify them.**
 
@@ -490,3 +502,7 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   each truck over `idleRangeDays(rows, from, to)`, as `computeIdleBreakdown` does; the page hook and
   `readIdleDriverBoard` pass the range, not a day count. Pinned by "judges a truck over the days with
   data, as the Trucks tab does — never confident on one tab and thin on the other".
+- 2026-11-29 — **Strict tool use measured and deferred (Q-AIN10).** `strict: true` with every object
+  closed was built and run on the full eval set (cost $0.001: each request was refused before the model
+  ran): 400 on every question with more than 24 optional parameters across its tools. Ruled (c), with a
+  trigger on the production trace; the branch was dropped.
