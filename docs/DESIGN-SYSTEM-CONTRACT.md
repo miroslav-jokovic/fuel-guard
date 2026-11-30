@@ -806,7 +806,7 @@ dialog still `BaseModal`.
   Its header is `h-16`, level with the top bar. The question box stays above the fold at 390 px.
 - **The pill.** `AssistantMark` (the Silvicom S with a spark), "Ask 360" and the shortcut, in a white
   pill whose border is the mockup's ring: `brand-400`, `info-400` (teal), `brand-600`, `warning-400`
-  (amber) — decoration on the AI control, not a status. Open, it fills `brand-600` with an inverse mark. Below
+  (amber) — decoration on the AI control, not a status. Open, its face is a 10% `brand-600` tint over `surface` (no solid fill; owner 2026-11-30), mark and label unchanged. Below
   `sm` it is the mark alone in a round ring. `h-9`, and `h-12` under the touch floor (§9 rule 1). Shown
   for exactly the people the `ask-ai` surface admits (`useAssistantAccess`), and not on `/ask`.
 - **Header.** `AssistantMark`, the title "Ask 360", and the line "Answers from your fleet data". Then
