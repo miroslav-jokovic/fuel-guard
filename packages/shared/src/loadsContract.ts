@@ -98,6 +98,33 @@ export function isDocumentSlot(slot: string): boolean {
   return DOCUMENT_PHOTO_SLOTS.includes(slot);
 }
 
+/**
+ * The most pages a driver may say one stop document has (LOAD-WIZARD-PLAN D-LW3). A stop post carries at
+ * most 12 photos (`completeStopRequestSchema`), and a pickup also needs its trailer photo, so 8 leaves room
+ * for the trailer, a seal and a damage photo in the same post. The office BOLs measured 2026-10-10 ran to
+ * three pages; a longer paper is sent in two posts as late pages.
+ */
+export const MAX_DOCUMENT_PAGES = 8;
+
+/**
+ * The ways out of a document the driver cannot scan (LOAD-WIZARD-PLAN D-LW4): Complete waits for the
+ * scan, but never strands a driver at a dock (D58). Each answer is said to the office in these words, as
+ * the stop's reason; "other" asks the driver for a sentence. A slot not listed here keeps the free-text
+ * reason every other missing photo has (D21).
+ */
+export const DOCUMENT_WAY_OUT_REASONS: Readonly<Record<string, readonly { value: string; label: string }[]>> = {
+  bol: [
+    { value: "no_paper", label: "The shipper gave me no paper" },
+    { value: "paper_later", label: "The shipper will send the paper to the office" },
+    { value: "other", label: "Something else" },
+  ],
+  pod: [
+    { value: "receiver_refused", label: "The receiver will not sign" },
+    { value: "no_paper", label: "There is no paper at the receiver" },
+    { value: "other", label: "Something else" },
+  ],
+};
+
 // ── read shapes ───────────────────────────────────────────────────────────────
 export const loadStopPhotoSchema = z.object({
   id: recordId(),

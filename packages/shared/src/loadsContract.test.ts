@@ -5,6 +5,10 @@ import {
   missingPhotoSlots,
   photoSlotLabel,
   PHOTO_SLOT_ACRONYMS,
+  DOCUMENT_PHOTO_SLOTS,
+  DOCUMENT_WAY_OUT_REASONS,
+  MAX_DOCUMENT_PAGES,
+  completeStopRequestSchema,
   isDocumentSlot,
   PHOTO_SLOTS,
   REQUIRED_PHOTOS_BY_STOP_KIND,
@@ -168,6 +172,20 @@ describe("the required-photo rule (MCLEOD-API-KIT-PLAN D-MKN5.1)", () => {
     expect(isDocumentSlot("pod")).toBe(true);
     expect(photoSlotLabel("pod")).toBe("Proof of delivery");
     for (const slot of Object.keys(PHOTO_SLOT_ACRONYMS)) expect(PHOTO_SLOTS as readonly string[]).toContain(slot);
+  });
+
+  it("every document slot has a way out ending in 'Something else', so a driver is never stranded (LOAD-WIZARD-PLAN D-LW4)", () => {
+    for (const slot of DOCUMENT_PHOTO_SLOTS) {
+      const reasons = DOCUMENT_WAY_OUT_REASONS[slot];
+      expect(reasons, slot).toBeDefined();
+      expect(reasons!.at(-1)?.value).toBe("other");
+    }
+  });
+
+  it("a document at its page limit still fits one stop post with its trailer, seal and damage photos", () => {
+    const photo = (i: number) => ({ id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, slot: "bol", storage_path: "p" });
+    const photos = Array.from({ length: MAX_DOCUMENT_PAGES + 3 }, (_, i) => photo(i));
+    expect(completeStopRequestSchema.safeParse({ status: "completed", photos }).success).toBe(true);
   });
 
   it("requiredPhotosFor returns a copy, so a writer cannot change the rule", () => {

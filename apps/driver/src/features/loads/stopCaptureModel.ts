@@ -1,4 +1,4 @@
-import { isDocumentSlot, latePhotoOpen, PHOTO_SLOT_ACRONYMS, stopPhotoPath, type LoadStop } from '@silvicom/shared';
+import { DOCUMENT_WAY_OUT_REASONS, isDocumentSlot, latePhotoOpen, PHOTO_SLOT_ACRONYMS, stopPhotoPath, type LoadStop } from '@silvicom/shared';
 
 /**
  * Stop-capture view logic (Phase 3C). Pure and unit-tested — the screen holds captured photos in
@@ -16,23 +16,48 @@ export interface SessionCapture {
   capturedAt: string;
 }
 
-/** Slots already satisfied — a photo synced on a previous pass OR captured in this session. */
+/**
+ * How many pages the driver said each document has (LOAD-WIZARD-PLAN D-LW3): asked BEFORE the scanner
+ * opens — "How many pages did the shipper give you?" — because counting first is what makes a driver
+ * count, and the scan then needs that many. Held by the screen for the visit; a slot not in it has not
+ * been asked yet.
+ */
+export type DeclaredPages = Readonly<Record<string, number>>;
+
+/** Pages of `slot` the stop already holds — synced on a previous pass plus taken this session. */
+export function pagesTaken(stop: Pick<LoadStop, 'photos'>, captures: readonly SessionCapture[], slot: string): number {
+  return stop.photos.filter((p) => p.slot === slot).length + captures.filter((c) => c.slot === slot).length;
+}
+
+/**
+ * Pages a slot needs: what the driver declared for a document, else one. A document synced before the
+ * driver was ever asked (an older build, or a stop reopened later) counts as complete at one page — the
+ * question is asked of a scan, not retro-fitted onto one already sent.
+ */
+function pagesNeeded(slot: string, declared: DeclaredPages): number {
+  return isDocumentSlot(slot) ? (declared[slot] ?? 1) : 1;
+}
+
+/** Slots already satisfied — every page needed is synced on a previous pass OR captured this session. */
 export function satisfiedSlots(
   stop: Pick<LoadStop, 'photos'>,
   captures: readonly SessionCapture[],
+  declared: DeclaredPages = {},
 ): Set<string> {
   const set = new Set<string>();
-  for (const p of stop.photos) set.add(p.slot);
-  for (const c of captures) set.add(c.slot);
+  for (const slot of new Set([...stop.photos.map((p) => p.slot), ...captures.map((c) => c.slot)])) {
+    if (pagesTaken(stop, captures, slot) >= pagesNeeded(slot, declared)) set.add(slot);
+  }
   return set;
 }
 
-/** Required slots that still have no photo — drives the checklist and the reason gate. */
+/** Required slots still short of a photo or a page — drives the checklist and the reason gate. */
 export function outstandingSlots(
   stop: Pick<LoadStop, 'required_photos' | 'photos'>,
   captures: readonly SessionCapture[],
+  declared: DeclaredPages = {},
 ): string[] {
-  const have = satisfiedSlots(stop, captures);
+  const have = satisfiedSlots(stop, captures, declared);
   return stop.required_photos.filter((slot) => !have.has(slot));
 }
 
@@ -43,8 +68,31 @@ export function outstandingSlots(
 export function reasonRequiredToComplete(
   stop: Pick<LoadStop, 'required_photos' | 'photos'>,
   captures: readonly SessionCapture[],
+  declared: DeclaredPages = {},
 ): boolean {
-  return outstandingSlots(stop, captures).length > 0;
+  return outstandingSlots(stop, captures, declared).length > 0;
+}
+
+/**
+ * What "Complete" asks first (LOAD-WIZARD-PLAN D-LW4). A missing DOCUMENT is not waved through with a
+ * free sentence: the driver picks why from the slot's way-out list, which the office reads as the stop's
+ * reason ("The receiver will not sign"), and only "Something else" asks for words. Any other missing photo
+ * keeps D21's free-text reason; nothing missing asks nothing.
+ */
+export type CompleteGate =
+  | { kind: 'none' }
+  | { kind: 'document'; slot: string; choices: readonly { value: string; label: string }[] }
+  | { kind: 'reason' };
+
+export function completeGate(
+  stop: Pick<LoadStop, 'required_photos' | 'photos'>,
+  captures: readonly SessionCapture[],
+  declared: DeclaredPages = {},
+): CompleteGate {
+  const missing = outstandingSlots(stop, captures, declared);
+  if (missing.length === 0) return { kind: 'none' };
+  const document = missing.find((slot) => DOCUMENT_WAY_OUT_REASONS[slot] !== undefined);
+  return document ? { kind: 'document', slot: document, choices: DOCUMENT_WAY_OUT_REASONS[document]! } : { kind: 'reason' };
 }
 
 /** What the Stop screen's pinned footer offers (Visual 2026 D-DV27, Q-DV8 a). */
@@ -55,7 +103,8 @@ export interface StopFooter {
    */
   primary:
     | { kind: 'arrive'; label: string }
-    | { kind: 'take'; label: string; slot: string }
+    | { kind: 'take'; label: string; slot: string; pages: number }
+    | { kind: 'count'; label: string; slot: string }
     | { kind: 'complete'; label: string }
     | { kind: 'send'; label: string }
     | null;
@@ -77,13 +126,18 @@ function slotNoun(slot: string): string {
  *   which still asks D21's reason;
  * - nothing missing: "Complete stop".
  * Skip is always quiet and always asks a reason.
+ *
+ * A DOCUMENT (LOAD-WIZARD-PLAN D-LW3/D-LW4): the first "Scan BOL" is a `count` — the screen asks how many
+ * pages before the scanner opens — and then a `take` for the pages still missing ("Scan BOL · page 2 of
+ * 3"). Its way out is named for what it is, "Can't scan the BOL", never "Complete without photo".
  */
 export function stopFooter(
   stop: Pick<LoadStop, 'required_photos' | 'photos' | 'status' | 'completed_at'>,
   captures: readonly SessionCapture[],
   now: number = Date.now(),
+  declared: DeclaredPages = {},
 ): StopFooter {
-  const missing = outstandingSlots(stop, captures);
+  const missing = outstandingSlots(stop, captures, declared);
   if (stop.status === 'completed' || stop.status === 'skipped') return finishedStopFooter(stop, missing, captures, now);
   const skip = { kind: 'skip' as const, label: 'Skip stop' };
   if (stop.status === 'pending') {
@@ -91,15 +145,31 @@ export function stopFooter(
   }
   const next = missing[0];
   if (next !== undefined) {
-    const label = takeLabel(next);
-    const anyway = missing.length === 1 ? 'Complete without photo' : `Complete without ${missing.length} photos`;
-    return { primary: { kind: 'take', label, slot: next }, quiet: [{ kind: 'complete', label: anyway }, skip] };
+    const document = missing.find((slot) => DOCUMENT_WAY_OUT_REASONS[slot] !== undefined);
+    const anyway = document
+      ? `Can't scan the ${slotNoun(document)}`
+      : missing.length === 1 ? 'Complete without photo' : `Complete without ${missing.length} photos`;
+    return { primary: nextCapture(stop, captures, declared, next), quiet: [{ kind: 'complete', label: anyway }, skip] };
   }
   return { primary: { kind: 'complete', label: 'Complete stop' }, quiet: [skip] };
 }
 
 function takeLabel(slot: string): string {
   return isDocumentSlot(slot) ? `Scan ${slotNoun(slot)}` : `Take ${slotNoun(slot)} photo`;
+}
+
+/** The capture the primary opens for `slot`: ask the page count first, else the pages still missing. */
+function nextCapture(
+  stop: Pick<LoadStop, 'photos'>,
+  captures: readonly SessionCapture[],
+  declared: DeclaredPages,
+  slot: string,
+): Extract<StopFooter['primary'], { kind: 'take' | 'count' }> {
+  const taken = pagesTaken(stop, captures, slot);
+  if (isDocumentSlot(slot) && declared[slot] === undefined && taken === 0) return { kind: 'count', label: takeLabel(slot), slot };
+  const needed = pagesNeeded(slot, declared);
+  const label = needed > 1 ? `${takeLabel(slot)} · page ${taken + 1} of ${needed}` : takeLabel(slot);
+  return { kind: 'take', label, slot, pages: Math.max(1, needed - taken) };
 }
 
 function photoCount(n: number): string {
@@ -122,7 +192,7 @@ function finishedStopFooter(
   const next = missing[0];
   if (next !== undefined) {
     const quiet = captures.length > 0 ? [{ kind: 'send' as const, label: `Send ${photoCount(captures.length)} now` }] : [];
-    return { primary: { kind: 'take', label: takeLabel(next), slot: next }, quiet };
+    return { primary: { kind: 'take', label: takeLabel(next), slot: next, pages: 1 }, quiet };
   }
   if (captures.length > 0) return { primary: { kind: 'send', label: `Send ${photoCount(captures.length)}` }, quiet: [] };
   return { primary: null, quiet: [] };
