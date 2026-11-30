@@ -147,3 +147,29 @@ New open questions:
 3. Tap question kind built (migration, contract, portal, office) — two merges per
    `lint:migration-ordering`.
 4. L2–L6 recorded, reviewed, published on staging, then production by the loader.
+
+## 9. Progress log
+
+**2026-11-30, first walk of L1 on the tablet (portrait).** Assets sheet → Vehicle → the list
+(Suggested "Nearby" + Other Vehicles (78)) → 649 → **Confirm Vehicle Selection** ("Incorrect
+vehicle selection will cause inaccurate driver logs") → Confirm. Samsara then raised a blocking
+**"Unclaimed drive time"** prompt (649 has unassigned driving segments) with only "Review
+Segments". It was not opened: claiming segments that are not the training account's would
+falsify a log. After an app restart, Safety T.'s status read **D / Driving** — 649 was moving, so
+Samsara put its driving on the training account. 649 was left with **Leave** (Select Vehicle →
+the current vehicle → Leave) about four minutes later, and the status returned to Off Duty.
+
+Consequences:
+- **Record to correct:** a Driving segment of about 4 minutes (≈12:46–12:50 local, 2026-11-30) on
+  "Safety T." that belongs to whoever was driving 649. An office user with HOS edit rights
+  reassigns it in the Samsara dashboard. A driver-side edit is not the fix, and takes do not
+  touch it.
+- **D-ST2 amended:** a take may select a truck only after its live state is checked as parked
+  (engine off, speed 0) right before the take. 649 was moving at 12:46, so it is not a training
+  truck unless it is parked for the session (Q-ST10).
+- **Lesson content found:** the confirm screen, the "Leave" button (how a driver comes off a
+  truck) and the unclaimed-drive-time prompt ("claim only what is yours") are all L1 material.
+  The prompt needs a simulated screen: on a live truck it comes with real segments.
+
+- **Q-ST10** — which truck is parked and stays parked during recording sessions? Or can 649 be
+  kept parked for one session?
