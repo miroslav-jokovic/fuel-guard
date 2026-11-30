@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseRecorder } from "../../testing/supabaseRecorder.js";
-import type { Env } from "../../env.js";
+import { testEnv } from "../../testing/testEnv.js";
 
 /**
  * The "used before" reader (REPAIR-SEARCH-PLAN RS3). 0674's matrix proves what the function returns;
@@ -14,7 +14,7 @@ vi.mock("./componentCodes.js", () => ({ readComponentCodes: (..._a: unknown[]) =
 const { readUsedBefore } = await import("./usedBeforeReads.js");
 
 const ORG = "11111111-1111-1111-1111-111111111111";
-const env = {} as Env;
+const env = testEnv();
 const ROW = {
   vendor_location_id: "LOC_KNI", work_order_id: "WOa", reference_number: "WO-1", completed: "2026-10-01T12:00:00Z",
   amount: "640.00", component_ids: ["COMP_BRAKE"], later_component_ids: ["COMP_BRAKE"],
