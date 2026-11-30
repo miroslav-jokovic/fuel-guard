@@ -18,15 +18,19 @@
  * the same dollars — and each day is charged at that day's diesel price. The score's denominator
  * counts confident trucks only, so nobody is scored on thin data.
  *
- * ── ONE KNOWN DIFFERENCE FROM THE TRUCKS TAB, KEPT ───────────────────────────────────────────────
- * `periodDays` is every day of the asked range (`daysInRange`), where `computeIdleBreakdown` uses
- * `idleRangeDays` (days the rollup HAS data for). Over a range reaching before rollup history began,
- * a truck can be confident on the Trucks tab and not here. This move keeps the page exactly as it
- * was; whether the two tabs should agree is recorded as Q-AIN9 in the AI-native plan.
+ * ── ONE DAY COUNT FOR BOTH TABS (Q-AIN9, ruled 2026-11-29) ──────────────────────────────────────
+ * A truck is judged over `idleRangeDays` — the days the rollup HAS data for, capped by the span asked —
+ * exactly as `computeIdleBreakdown` judges it for the Trucks tab. Until this ruling the Drivers tab
+ * divided by every day asked (`daysInRange`), so over a range reaching before rollup history (or across
+ * a feed gap) a truck could be judged on one tab and "too little data" on the other, and a driver's
+ * avoidable dollars stopped summing to their trucks'. That is the same production finding that
+ * introduced `idleRangeDays` (a 3-month range zeroed the fleet card), so the rule is taken here from
+ * the rows, never passed in: a caller cannot hand the two tabs different denominators again.
  */
 import { avoidableCostByDay, computeAvoidable, idleScore } from "./idleAvoidable.js";
 import {
   avoidableDaySeconds,
+  idleRangeDays,
   dutyEvidenceFor,
   envelopeFor,
   groupRollupByVehicle,
@@ -58,12 +62,12 @@ export function computeIdleDriverBoard(
   vehicles: readonly IdleVehicle[],
   driverNames: ReadonlyMap<string, string>,
   dayPrices: Map<string, number>,
-  opts: { periodDays: number; costBasis: IdleCostBasisInput },
+  opts: { from: string; to: string; costBasis: IdleCostBasisInput },
 ): DriverIdleRow[] {
   const sums = sumRollupByVehicle(rows);
   const rowsByVehicle = groupRollupByVehicle(rows);
   const vehById = new Map(vehicles.map((v) => [v.id, v]));
-  const periodSec = opts.periodDays * 86_400;
+  const periodSec = idleRangeDays(rows, opts.from, opts.to) * 86_400;
 
   // Truck verdict over the whole range (confident + hasAlternative) — only confident trucks feed scoring.
   const verdict = new Map<string, { confident: boolean; hasAlternative: boolean; byDay: Map<string, number> }>();

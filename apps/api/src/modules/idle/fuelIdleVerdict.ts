@@ -19,7 +19,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   computeIdleBreakdown,
   computeIdleDriverBoard,
-  daysInRange,
   idleRangeDays,
   type DriverIdleRow,
   type FleetIdleVerdict,
@@ -72,8 +71,8 @@ export async function readIdleBreakdown(
 
 /**
  * The Idling page's Drivers tab for `[from, to]`: `computeIdleDriverBoard` over the same reads the
- * page's `useIdleDrivers` makes, plus driver names (AIN-2: `idle_report by=driver`). Its period is
- * every day of the range (`daysInRange`), as the tab's is — see `idleDriverBoard.ts` and Q-AIN9.
+ * page's `useIdleDrivers` makes, plus driver names (AIN-2: `idle_report by=driver`). A truck is judged over the
+ * days with data, as on the Trucks tab (Q-AIN9, `idleDriverBoard.ts`).
  */
 export async function readIdleDriverBoard(
   admin: SupabaseClient,
@@ -90,7 +89,8 @@ export async function readIdleDriverBoard(
   ]);
   if (rows.length === 0) return [];
   return computeIdleDriverBoard(rows, vehicles, names, dayPrices, {
-    periodDays: daysInRange(from, to),
+    from,
+    to,
     costBasis: basis,
   });
 }
