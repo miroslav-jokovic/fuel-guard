@@ -1,6 +1,6 @@
 # Samsara Driver app training — screen-recorded lessons with tap-the-screen quizzes
 
-Status: PROPOSED 2026-11-30 — waits on the owner's answers in §7 before the pilot lesson is recorded.
+Status: ANSWERED 2026-11-30 (§7a) — pilot L1 in production.
 Builds on: `SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS-2026-11-24.md` (portal, texted link, D-TR1..19) and
 `SEGMENT-QUIZ-2026-11-25.md` (segment stops, D-TR13..17). Nothing here replaces either; it adds one
 lesson source (screen recordings) and one question kind (a tap on a screen).
@@ -108,6 +108,37 @@ Today a question is multiple choice only (`trainingQuestionSchema.choices`, 2–
 - **Q-ST7 — Who signs off the content?** Same as the safety films: a safety person reviews each
   lesson's steps and quiz before production.
 
+## 7a. Owner's answers (2026-11-30)
+
+- **D-ST1 (Q-ST1)** — "Safety T." is training-only. Takes may write status, log, certify and
+  Shipping-ID records on it.
+- **D-ST2 (Q-ST2)** — takes use truck **649**. Every take that selects it unselects it at the end,
+  so no drive time from 649 can be attributed to the training account.
+- **D-ST3 (Q-ST3)** — films and quiz screens are **portrait**. Takes pin rotation
+  (`accelerometer_rotation 0`, `user_rotation 0`) and restore it afterwards.
+- **D-ST4 (Q-ST4)** — DVIR policy changed: drivers file a DVIR **only when they have a defect to
+  report**, no longer every day. L6's DVIR part therefore teaches "report a defect" (truck and
+  trailer), not a daily inspection, and must not imply a daily duty. Submitting a defect opens a
+  real maintenance item, so the take is live up to Submit and the confirmation is simulated (§4),
+  unless the shop asks otherwise.
+- **D-ST5 (Q-ST5)** — loads come through Samsara today, but the Silvicom 360 driver app replaces
+  that in ~3 weeks (around 2026-12-21). A Samsara lesson on accepting loads would be obsolete about
+  when it went live (production + owner review ≈ 1–2 weeks), so **"Accepting the load" is not
+  produced**; load acceptance is taught in the Silvicom 360 app's own training. Navigation is
+  produced only if drivers keep using Samsara navigation after the switch (Q-ST8).
+- **D-ST6 (Q-ST6)** — narration on Higgsfield `seed_audio`, the same as the safety films: the
+  Grady preset (`e2a2d2e6-…`, D-35 in Silvicom-360-Videos), `speech_rate -1`, 48 kHz WAV, 0.2
+  credits a line. Spanish: Q-ST9.
+- **D-ST7 (Q-ST7)** — the owner reviews each lesson's content before production.
+
+New open questions:
+
+- **Q-ST8** — after the switch to the Silvicom 360 app, do drivers still use Samsara for
+  navigation? If not, Navigation goes the same way as loads.
+- **Q-ST9** — Spanish: Spanish narration (a Spanish preset voice, auditioned before use), or
+  English narration with Spanish captions? Recommendation: captions first, since they cost no
+  credits and don't need a second voice review.
+
 ## 8. Order of work
 
 1. Owner answers §7.
@@ -116,3 +147,100 @@ Today a question is multiple choice only (`trainingQuestionSchema.choices`, 2–
 3. Tap question kind built (migration, contract, portal, office) — two merges per
    `lint:migration-ordering`.
 4. L2–L6 recorded, reviewed, published on staging, then production by the loader.
+
+## 9. Progress log
+
+**2026-11-30, first walk of L1 on the tablet (portrait).** Assets sheet → Vehicle → the list
+(Suggested "Nearby" + Other Vehicles (78)) → 649 → **Confirm Vehicle Selection** ("Incorrect
+vehicle selection will cause inaccurate driver logs") → Confirm. Samsara then raised a blocking
+**"Unclaimed drive time"** prompt (649 has unassigned driving segments) with only "Review
+Segments". It was not opened: claiming segments that are not the training account's would
+falsify a log. After an app restart, Safety T.'s status read **D / Driving** — 649 was moving, so
+Samsara put its driving on the training account. 649 was left with **Leave** (Select Vehicle →
+the current vehicle → Leave) about four minutes later, and the status returned to Off Duty.
+
+Consequences:
+- **Record to correct:** a Driving segment of about 4 minutes (≈12:46–12:50 local, 2026-11-30) on
+  "Safety T." that belongs to whoever was driving 649. An office user with HOS edit rights
+  reassigns it in the Samsara dashboard. A driver-side edit is not the fix, and takes do not
+  touch it.
+- **D-ST2 amended:** a take may select a truck only after its live state is checked as parked
+  (engine off, speed 0) right before the take. 649 was moving at 12:46, so it is not a training
+  truck unless it is parked for the session (Q-ST10).
+- **Lesson content found:** the confirm screen, the "Leave" button (how a driver comes off a
+  truck) and the unclaimed-drive-time prompt ("claim only what is yours") are all L1 material.
+  The prompt needs a simulated screen: on a live truck it comes with real segments.
+
+- **Q-ST10** — which truck is parked and stays parked during recording sessions? Or can 649 be
+  kept parked for one session?
+
+**2026-11-30, owner's second answers.**
+- **D-ST8 (Q-ST8)** — the Silvicom 360 app gets its own navigation, so **Navigation is not
+  produced** for Samsara. With D-ST5, L6 becomes "Report a defect (DVIR) + Documents".
+- **D-ST9 (Q-ST9)** — **English only**: no Spanish narration and no Spanish captions.
+- **Q-ST10 → 649 again.** 649 was still driving at 12:53 (57 mph, engine on), so the vehicle
+  steps of L1 wait until `tools/parked.mjs 649` passes. A watcher polls it. Everything in L1 that
+  needs no vehicle is recorded first.
+
+**2026-11-30, L1 screens mapped without a vehicle** (screens and dumps in
+`~/Projects/Silvicom-360-Samsara-Training/scout/`, outside the repo):
+- Home → **Assets** sheet (`action-button-assets`): Vehicle · Trailers / the trailer · Shipping IDs.
+  With nothing attached, Home reads "Add vehicles, trailers, shipping IDs".
+- **Trailer:** the × asks "Remove 530109? It's OK to remove a trailer if you are dropping it off."
+  Select Trailer has Bobtail / no trailer · Deselect all trailers · Suggested · Other · Search →
+  Continue. 530109 was removed and put back; the account is as it was.
+- **Shipping ID:** a free-text page with suggestions ("12345") and Save. Not saved.
+- **Pin vehicle to device:** Settings (gear) → "Pin vehicle to device", which reads "You don't
+  have a vehicle selected" until a vehicle is on, so it waits for 649.
+- **Vehicle:** list → Confirm Vehicle Selection (unit, make/model, "Incorrect vehicle selection will
+  cause inaccurate driver logs") → Confirm; coming off is the vehicle row → **Leave**.
+- **Samsara updates over the air:** the Play package is 2643.100.533255, but Settings shows
+  2643.101.566665 a few minutes after an update. Freezing Play updates does not freeze the
+  screens, so each take records the version Settings shows, and the quiz screens are re-checked
+  against it before a lesson ships.
+
+**2026-11-30, D-ST10 — the training truck is 683** (owner: "use a truck that is parked in the
+shop"). Chosen from our data: FleetPal open work orders (70) joined to Samsara's live stats, keeping
+trucks with speed 0, engine off, at the Melrose Park yard. 683 has been off since 2026-11-25 17:05Z,
+has WO #5360 "abs and also pm service" open since 2026-09-23, and no driver assigned in the last 7
+days. 821 (also parked, at the yard) was passed over because "New truck preparation" means the shop is
+working on it now. Still binding: `tools/parked.mjs 683` passes right before each take, and every take
+ends with **Leave**. If the ABS repair finishes, the shop may test-drive it, which is why a take never
+leaves it selected. Selected 13:05–13:07 for mapping, with no unclaimed-drive-time prompt and the
+status unchanged, then left. Pin screen mapped: "Lock this Device to Current Vehicle — … (683) for
+all drivers who login on this device", a switch, left off.
+
+**2026-11-30, L1 pilot built** (owner: "proceed as proposed and solve the open questions based on
+analysis").
+- **Open questions resolved:**
+  - Wrong name on the home screen → sign out and sign in as yourself, and call the office if you
+    can't. 49 CFR 395.8(e)(1): no false report of duty status.
+  - Shipping ID → the BOL number, or the shipper's name and commodity. 49 CFR 395.8(d)(11). Our own
+    logs for Nov 27–29 have one on only 47 of 96 driver-days, and the entries are mixed.
+  - Pin → tablets follow the driver (D-DE1), so the lesson teaches turning the lock off before
+    changing trucks.
+- **Take** `takes/L1-20261130-132644` on 683: the parked check passed, segments 1–5 recorded, the lock
+  was turned on and off, then **Leave**. The account ends Off Duty with no vehicle, trailer 530109,
+  and Shipping ID 1234567 on the training log.
+- **Film** `output/L1-start-of-shift-v1.mp4`: 2:47, 3.4 MB, 800×1226. Fira Sans titles in the
+  safety-film palette, and an orange ring on each tapped element for 1 s before its tap. Ring boxes
+  come from the take's UI dumps. Ring times come from measuring where the element's own area changes
+  in the clip.
+- **Narration:** 12 Grady lines (≈2.6 credits, plus 0.6 for retakes), each checked by transcribing it
+  with whisper-large-v3-turbo.
+- **Pilot page** `pilot/index.html`: the film pauses after each part; 15 questions (10 tap, 2 of them
+  two-tap flows, 5 multiple choice); a miss replays the part and asks only what was missed; results
+  show where each tap landed. 457 KB of question screens. Tested in WebKit at 390×844 (tap right,
+  MC wrong, tap missed, replay from the part's start, re-ask) with no page errors.
+
+Traps found (each is now handled in the tools):
+- `screenrecord` writes frames only when the screen changes, so a cut must not be re-zeroed with
+  `PTS-STARTPTS`.
+- The Higgsfield CLI's printed URLs include the voice's preview clip, so the audio comes from the
+  job's `result_url` (`tools/vo-line.sh`).
+- Seed-audio can add a stray word at the start of a line ("and your tablet…").
+- The Samsara button reads "Select 1 trailer", not "Continue", once a trailer is picked.
+
+Next: the owner judges the pilot. Then the tap question kind (§6) is built into the portal — the
+migration first, then the code (`lint:migration-ordering`) — and L1 is published on staging,
+followed by L2–L4.
