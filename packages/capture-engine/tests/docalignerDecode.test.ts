@@ -38,7 +38,16 @@ describe("docaligner decode fixture", () => {
   it("re-derives the synthetic cases, including a missing corner and a second blob", () => {
     expect(fixture.synthetic.map((s) => s.name)).toEqual(SYNTHETIC_CASES.map((c) => c.name));
     for (const [i, c] of SYNTHETIC_CASES.entries()) {
-      const planes: HeatmapPlane[] = [0, 1, 2, 3].map((ch) => (x, y) => syntheticHeatmap(c, ch, x, y));
+      // Each plane is drawn ONCE into a Float32Array and read back, as the real heatmaps above are. Calling
+      // `syntheticHeatmap` per lookup re-walked every blob on each of the decoder's passes. That took 0.4 s
+      // alone but 5.1 s and 5.6 s on CI on 2026-11-30, where every workspace's suites share the runner.
+      // That was past vitest's 5 s limit, and it failed main's CI and held a staging migration. The values
+      // are identical: `syntheticHeatmap` already returns `Math.fround`, which is what a Float32Array holds.
+      const planes: HeatmapPlane[] = [0, 1, 2, 3].map((ch) => {
+        const grid = new Float32Array(128 * 128);
+        for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) grid[y * 128 + x] = syntheticHeatmap(c, ch, x, y);
+        return (x, y) => grid[y * 128 + x]!;
+      });
       for (const e of fixture.synthetic[i]!.expected) expect(docalignerQuad(planes, 128, 128, e.W, e.H), c.name).toEqual(e.quad);
     }
     expect(fixture.synthetic.find((s) => s.name === "one corner too weak")!.expected.every((e) => e.quad === null)).toBe(true);
