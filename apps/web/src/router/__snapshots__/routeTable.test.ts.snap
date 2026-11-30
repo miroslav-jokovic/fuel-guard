@@ -913,7 +913,7 @@ exports[`the route table survives being split by area > route table 1`] = `
   {
     "meta": {
       "requiresAuth": true,
-      "title": "Ask AI",
+      "title": "Ask 360",
     },
     "name": "ask",
     "path": "/ask",

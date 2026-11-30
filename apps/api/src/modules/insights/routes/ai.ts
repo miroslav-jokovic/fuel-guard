@@ -39,7 +39,7 @@ export function aiRouter(): Router {
       });
       const allowed = assistantToolsFor(req.auth!.role, req.auth!.sections ?? null, modules);
       if (allowed.length === 0) {
-        res.status(403).json(apiError("ai_no_tools", "Ask AI has no questions for your role's areas yet."));
+        res.status(403).json(apiError("ai_no_tools", "Ask 360 has no questions for your role's areas yet."));
         return;
       }
       const env = getAppLocals(req).env;

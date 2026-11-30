@@ -37,7 +37,7 @@ export const coreRoutes: RouteRecordRaw[] = [
     path: "/ask",
     name: "ask",
     component: () => import("@/pages/AskAiPage.vue"),
-    meta: { requiresAuth: true, title: "Ask AI" },
+    meta: { requiresAuth: true, title: "Ask 360" },
   },
   {
     path: "/reports",

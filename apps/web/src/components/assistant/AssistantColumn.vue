@@ -193,7 +193,7 @@ const asideStyle = computed(() =>
         v-if="docked"
         role="separator"
         aria-orientation="vertical"
-        aria-label="Resize Ask AI"
+        aria-label="Resize Ask 360"
         :aria-valuenow="width"
         :aria-valuemin="COLUMN_MIN"
         :aria-valuemax="COLUMN_MAX"
@@ -205,7 +205,7 @@ const asideStyle = computed(() =>
       <header class="flex h-16 shrink-0 items-center gap-3 border-b border-edge-subtle px-4">
         <AssistantMark size="md" :active="store.open" />
         <div class="min-w-0 flex-1">
-          <h2 id="assistant-column-title" class="text-sm font-semibold text-ink">Ask AI</h2>
+          <h2 id="assistant-column-title" class="text-sm font-semibold text-ink">Ask 360</h2>
           <p class="truncate text-xs text-ink-muted">Answers from your fleet data</p>
         </div>
         <AppIconButton v-if="store.turns.length" :icon="PencilSquareIcon" label="New chat" size="sm" @click="store.clear()" />

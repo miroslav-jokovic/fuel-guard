@@ -93,7 +93,7 @@ export function assistantBudgetVerdict(state: {
     return {
       open: false,
       reason: "assistant_cap",
-      message: "Ask AI has reached this month's spending cap. It resets on the 1st.",
+      message: "Ask 360 has reached this month's spending cap. It resets on the 1st.",
     };
   }
   return { open: true, spentMicroUsd: state.spentMicroUsd, capMicroUsd: cap };

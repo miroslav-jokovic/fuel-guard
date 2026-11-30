@@ -1413,3 +1413,15 @@ audit row is the endpoint's own.
   - Tests: `AssistantColumn.test.ts`; `e2e-apply/assistantDock.spec.ts` adds "at desk width the column
     sits beside the page and narrows it, covering none of it"; `tierCSurfaces.test.ts` accepts a
     top-bar door.
+
+- 2026-11-30 — **D-AI10 follow-up: "Ask 360", the mockup's ring, hover-only motion (owner's answers).**
+  - **The answers** to the four build choices: "we will proceed with Ask 360", "keep cutoff" (the
+    column pushes the page from 1280 px), "Ring should be gradient as on example and animation is turned
+    on hover", "no need for Ask AI in K search anymore".
+  - **Built:** every name a user reads is "Ask 360" — the pill, the column, the `/ask` page title, the
+    Permissions page (the surface's `label`), the spending-cap messages, notifications and their
+    category. The surface KEY stays `ask-ai`: overrides are stored against it (`surfaceCatalogue.ts`).
+  - The ring is the mockup's: `brand-400 → info-400 (teal) → brand-600 → warning-400 (amber)`, still at
+    rest, turning on hover only; it no longer speeds up while an answer is pending (the spark twinkles).
+  - ⌘K needed nothing: it lists the sidebar, which Ask 360 left in #2794.
+

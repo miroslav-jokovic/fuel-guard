@@ -252,7 +252,7 @@ export const NOTIFICATION_CATEGORY_LABELS: Record<NotificationCategory, string> 
   lead_intake_failing: "Ad leads not arriving",
   ads_lead_quality: "Ad leads that are unreachable or do not qualify",
   ads_creative_retired: "An ad retired for fatigue; the next concept is due",
-  ai_assistant_budget: "Ask AI is near or at this month's spending cap",
+  ai_assistant_budget: "Ask 360 is near or at this month's spending cap",
   ads_creative_refresh: "A new ad awaits approval on a running campaign",
   unit_note_mention: "Mentions in unit notes",
   home_time_return_due: "Home time ending",
