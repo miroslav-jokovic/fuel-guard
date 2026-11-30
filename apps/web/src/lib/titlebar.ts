@@ -9,16 +9,26 @@
  * (`navigator.windowControlsOverlay.getTitlebarAreaRect()`); everything outside it, in the band, is a
  * window button. This turns that rectangle into the three numbers the shell lays out with.
  *
- *  · `left` / `right` — how far from each window edge the shell's top bar must keep its controls.
- *  · `top` — how far the shell's top bar and the sidebar's top row move DOWN. Zero on Windows: the
- *    buttons sit at the right end of the band, the top bar's own padding clears them, and the 32–40 px
- *    the operating system's bar used to take is the page's. On macOS it is the band's height: the
- *    traffic lights sit over the sidebar's wordmark and collapse control, which a 60 px collapsed
- *    sidebar cannot pad sideways around, and the sidebar's top row and the top bar are one rule across
- *    the app (`AppSidebar`'s comment: move both or neither). So on a Mac the gain is the native window,
- *    not the height.
+ *  · `left` / `right` — how far from each window edge the window's buttons reach.
+ *  · `top` — how far the shell's top bar and the sidebar's top row move DOWN: the band's height, on
+ *    both systems. The band is then plain canvas across the window, and the buttons sit on it the way
+ *    they sit on the operating system's own bar.
  *
- * Pure, so the rule is tested without a browser that has the API; `useWindowControlsOverlay` is the
+ *    ⚠ Windows used to answer 0 here, keeping the band for the page (the first cut, 2026-11-29), and
+ *    it cannot work. Windows paints minimise / maximise / close (and the browser's "…") ITSELF, on a
+ *    solid block of the theme colour the whole band tall — never transparently over the page. With
+ *    the bar sharing the band, the dashboard's photograph ran up behind that block, so the buttons
+ *    stood in a pale box on the sky, and the bar's own controls (Ask 360, the bell) hung half into the
+ *    band beside them: the owner's screenshots of 2026-11-30, twice ("really bad thing on header" —
+ *    "on Mac it is ok"). A wider gap (#2793) and a feathered ground under the buttons (#2797) were
+ *    both tried and both still showed the block's edge over a dark photograph. The Mac rule had been
+ *    right all along, so it is now the rule: the bar steps down below the band, the page's photograph
+ *    starts below it too (`--backdrop-lift` is the bar plus `<main>`'s padding, measured from the
+ *    bar's top edge), and the block meets canvas it is the colour of. The 33 px is the price, the same
+ *    price the operating system's title bar charged; what the overlay still buys is one native-looking
+ *    window with a draggable bar instead of a browser-grey strip.
+ *
+  * Pure, so the rule is tested without a browser that has the API; `useWindowControlsOverlay` is the
  * listener. A window that is not in the overlay mode — every phone, Safari's "Add to Dock", a browser
  * tab, or a person who switched back to the classic title bar — answers `null`, and the shell is
  * exactly what it was.
@@ -42,24 +52,19 @@ export function titlebarInsets(visible: boolean, rect: TitlebarRect | null, view
   const left = Math.max(0, Math.round(rect.x));
   const right = Math.max(0, Math.round(viewportWidth - (rect.x + rect.width)));
   const height = Math.round(rect.height);
-  return { left, right, height, top: left > 0 ? height : 0 };
+  return { left, right, height, top: height };
 }
 
 /**
  * The top bar's horizontal padding in the overlay mode, in px. `start` is where the bar's own box
  * begins (the sidebar's width at `lg` and up, else 0); `basePad` is the padding it has anyway
- * (`px-4` / `sm:px-6` / `lg:px-8`). A window button that is already behind the sidebar asks nothing.
- *
- * On the RIGHT (Windows' caption buttons, which share the bar's row) a control keeps the bar's whole
- * gutter (`basePad`) from a window button, the same distance it keeps from the window's edge without
- * one. The first cut kept 8 px, and in Edge installed on Windows (2026-11-30, the owner's screenshot)
- * the bell sat 8 px from the "…" button and hung 20 px below the 33 px caption strip, so the two read
- * as one overlapping cluster — the Windows hand check D-WD35 left open. On the LEFT (a Mac's traffic
- * lights) the bar has already stepped down below them (`top`), so 8 px stays there.
+ * (`px-4` / `sm:px-6` / `lg:px-8`). The bar sits below the band (`top`), so Windows' buttons on the
+ * right ask nothing of it. A Mac's traffic lights on the left, with no sidebar beside the bar to sit
+ * on, still get their 8 px — kept as it was because the Mac layout was the one that was right.
  */
 export function titlebarPadding(insets: TitlebarInsets, start: number, basePad: number): { left: number; right: number } {
   return {
     left: insets.left > start ? Math.max(basePad, insets.left - start + 8) : basePad,
-    right: insets.right > 0 ? insets.right + basePad : basePad,
+    right: basePad,
   };
 }

@@ -8,9 +8,9 @@ describe("titlebarInsets — the installed window's buttons (D-WD35)", () => {
     expect(titlebarInsets(true, { x: 0, width: 0, height: 0 }, 1280)).toBeNull();
   });
 
-  it("on Windows keeps the bar clear of the buttons on the right and moves nothing down", () => {
+  it("on Windows moves the top row below the band, because Windows paints its buttons on a solid block the band tall", () => {
     // Edge at 100 %: 138 px of caption buttons, 33 px tall.
-    expect(titlebarInsets(true, { x: 0, width: 1142, height: 33 }, 1280)).toEqual({ left: 0, right: 138, height: 33, top: 0 });
+    expect(titlebarInsets(true, { x: 0, width: 1142, height: 33 }, 1280)).toEqual({ left: 0, right: 138, height: 33, top: 33 });
   });
 
   it("on a Mac moves the top row below the traffic lights on the left", () => {
@@ -19,8 +19,8 @@ describe("titlebarInsets — the installed window's buttons (D-WD35)", () => {
 });
 
 describe("titlebarPadding — the top bar's sides in the overlay mode", () => {
-  it("pads past the Windows buttons by the bar's whole gutter and leaves the left side alone", () => {
-    expect(titlebarPadding({ left: 0, right: 138, height: 33, top: 0 }, 272, 32)).toEqual({ left: 32, right: 170 });
+  it("asks nothing of the bar for Windows' buttons, which sit in the band above it", () => {
+    expect(titlebarPadding({ left: 0, right: 138, height: 33, top: 33 }, 272, 32)).toEqual({ left: 32, right: 32 });
   });
 
   it("asks nothing of the bar for traffic lights the sidebar already covers", () => {

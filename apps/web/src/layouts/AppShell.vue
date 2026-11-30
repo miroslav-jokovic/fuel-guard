@@ -200,8 +200,8 @@ function toggleSidebar() {
 }
 
 /**
- * The installed window's title bar is the app's (D-WD35): the top bar keeps its controls clear of the
- * window's own buttons, and on a Mac steps down below the traffic lights with the sidebar's top row.
+ * The installed window's title bar is the app's (D-WD35): the top bar steps down below the band the
+ * window's own buttons sit in, on Windows and on a Mac alike, with the sidebar's top row.
  * `lib/titlebar.ts` has the rule. Outside that mode `titlebar` is null and none of this applies — the
  * bar's classes are the whole layout, as before. The padding mirrors `px-4 sm:px-6 lg:px-8`, and the
  * sidebar widths mirror the column's `3.75rem` / `17rem` below.
@@ -216,7 +216,7 @@ const headerStyle = computed(() => {
   const pad = titlebarPadding(t, start, isLg.value ? 32 : isSm.value ? 24 : 16);
   return { paddingLeft: `${pad.left}px`, paddingRight: `${pad.right}px`, paddingTop: `${t.top}px`, height: `calc(4rem + ${t.top}px)` };
 });
-/** A full-bleed outlet fills the window below the bar, so it gives up what the bar took on a Mac. */
+/** A full-bleed outlet fills the window below the bar, so it gives up the band the bar stepped down by. */
 const mainStyle = computed(() => ({
   "--bottom-chrome": `${bottomChromeHeight.value}px`,
   ...(fullBleed.value && titlebar.value?.top ? { height: `calc(100dvh - 4rem - ${titlebar.value.top}px)` } : {}),
@@ -359,10 +359,6 @@ async function signOut() {
           <AssistantTopBarButton />
           <NotificationBell />
         </div>
-        <!-- Ground for Windows' caption buttons (D-WD35): Windows paints them on the theme colour, which
-             is the canvas, so over the dashboard's photograph they stood in a pale box. This lays the
-             canvas under them, feathered (style.css). -->
-        <span v-if="titlebar && titlebar.right > 0" class="shell-caption-ground" aria-hidden="true" :style="{ width: `${titlebar.right}px`, height: `${titlebar.height}px` }" />
       </header>
       <!--
         Two outlets, one shell (D-DR5). A full-bleed route keeps the sidebar, the top bar and the
