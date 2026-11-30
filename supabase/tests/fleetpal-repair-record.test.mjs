@@ -1,4 +1,5 @@
-// Silvicom 360 — the FleetPal repair record (migration 0349, FLEETPAL-INTEGRATION-PLAN F6).
+// Silvicom 360 — the FleetPal repair record (migration 0349, FLEETPAL-INTEGRATION-PLAN F6), and the
+// vendor locations a purchase order names (0672, REPAIR-SEARCH-PLAN RS1).
 //
 // 0334's matrix pinned the ground: the credential, the watermark, the identity resolution. This one
 // pins what stands on it — eight staging tables and the nine set-based functions that fill them —
@@ -106,6 +107,8 @@ const STAGING = [
   // The money control's payments and order lines (migration 0424, MAINTENANCE-MONEY-CONTROL C1).
   "fleetpal_po_payments",
   "fleetpal_po_items",
+  // Vendor locations (migration 0672, REPAIR-SEARCH-PLAN RS1) — the store a purchase order names.
+  "fleetpal_vendor_locations",
 ];
 
 const stage = (fn, org, rows) => db.query(`select ${fn}($1::uuid, $2::jsonb) as n`, [org, JSON.stringify(rows)]);
@@ -475,6 +478,57 @@ ok("a FEE line with no part and no component stages with those columns null",
 ok("forbid_org_change guards the payments table like every other fleetpal_* table",
   (await sqlstate(`update fleetpal_po_payments set org_id=$1 where org_id=$2 and fleetpal_id='dqTnnTMB'`, [OTHER, ORG])) !== null);
 
+// ── 12. vendor LOCATIONS (0672, REPAIR-SEARCH-PLAN RS1, D-IRS1) ─────────────────────────────────
+// The store a purchase order names. The owner's ruling (Q-IRS3) keeps a repair shop's phone, street
+// and website and nothing more, and only for a store that does repairs; the schema holds it to that.
+const LOC = {
+  fleetpal_id: "LovGulf1", vendor_fleetpal_id: "Vlove001", name: "Love's 0595 Gulfport",
+  kinds: ["REPAIR_SERVICES", "PARTS_SUPPLY"], phone: " (228) 555-0100 ", address: "9351 Canal Rd",
+  address_2: "", website: "https://www.loves.com", city: "Gulfport", state: "MS", zip_code: "39503",
+  country: "USA", archived_at: null, vendor_created_at: "2025-01-02T10:00:00Z",
+  vendor_updated_at: "2026-11-20T10:00:00Z",
+};
+const PARTS_ONLY = {
+  ...LOC, fleetpal_id: "FpPart01", vendor_fleetpal_id: "Vparts01", name: "FleetPride Chicago",
+  kinds: ["PARTS_SUPPLY"], phone: "773-555-0101", address: "1 Parts Way", website: "https://parts.example",
+  city: "Chicago", state: "IL", zip_code: "60601",
+};
+await stage("stage_fleetpal_vendor_locations", ORG, [LOC, PARTS_ONLY]);
+await stage("stage_fleetpal_vendor_locations", ORG, [LOC, PARTS_ONLY]);
+ok("⚠ re-staging the same stores leaves one row each — the sweep is at-least-once",
+  (await count("fleetpal_vendor_locations", ORG)) === 2);
+
+const repairStore = await one(`select phone, address, address_2, website, city, kinds from fleetpal_vendor_locations where org_id=$1 and fleetpal_id='LovGulf1'`, [ORG]);
+ok("a repair store keeps its business phone, street and website (D-IRS1) — trimmed, a blank second line is null",
+  repairStore?.phone === "(228) 555-0100" && repairStore?.address === "9351 Canal Rd" &&
+  repairStore?.address_2 === null && repairStore?.website === "https://www.loves.com" &&
+  repairStore?.city === "Gulfport", JSON.stringify(repairStore));
+
+const partsStore = await one(`select phone, address, website, city, state from fleetpal_vendor_locations where org_id=$1 and fleetpal_id='FpPart01'`, [ORG]);
+ok("⚠ a parts-only store keeps its name and town but NOT its phone, street or website — the ruling is for repair shops",
+  partsStore?.phone === null && partsStore?.address === null && partsStore?.website === null &&
+  partsStore?.city === "Chicago" && partsStore?.state === "IL", JSON.stringify(partsStore));
+
+ok("⚠ the schema refuses a phone on a parts-only store written by hand — the CHECK holds the ruling, not just the stager",
+  (await sqlstate(`insert into fleetpal_vendor_locations (org_id, fleetpal_id, kinds, phone) values ($1, 'Hand0001', '{PARTS_SUPPLY}', '555')`, [ORG])) === "23514");
+
+await stage("stage_fleetpal_vendor_locations", ORG, [{ ...LOC, kinds: ["PARTS_SUPPLY"] }]);
+const demoted = await one(`select phone, address, website from fleetpal_vendor_locations where org_id=$1 and fleetpal_id='LovGulf1'`, [ORG]);
+ok("a store that stops doing repairs loses the contact data on its next sweep — nothing outlives the ruling's reason",
+  demoted?.phone === null && demoted?.address === null && demoted?.website === null, JSON.stringify(demoted));
+
+await stage("stage_fleetpal_vendor_locations", ORG, [{ ...LOC, archived_at: "2026-11-29T00:00:00Z" }]);
+ok("an archived store updates in place with its archive date — kept, because an old purchase order still names it",
+  (await one(`select archived_at is not null a from fleetpal_vendor_locations where org_id=$1 and fleetpal_id='LovGulf1'`, [ORG]))?.a === true);
+
+await stage("stage_fleetpal_vendor_locations", OTHER, [{ ...LOC, org_id: ORG }]);
+ok("⚠ an org_id inside the payload is ignored — the tenant is the parameter",
+  (await count("fleetpal_vendor_locations", OTHER)) === 1 && (await count("fleetpal_vendor_locations", ORG)) === 2);
+ok("forbid_org_change guards vendor locations like every other fleetpal_* table",
+  (await sqlstate(`update fleetpal_vendor_locations set org_id=$1 where org_id=$2`, [OTHER, ORG])) !== null);
+ok("an empty page stages nothing and is not an error",
+  (await stage("stage_fleetpal_vendor_locations", ORG, [])).rows[0]?.n === 0);
+
 // ── 8. no client may call the ingest or read what it wrote ─────────────────────────────────────
 // ⚠ Inside a transaction, because `set local role` lasts for the transaction and PGlite runs each
 // statement in its own when there is none — which silently leaves the query running as the OWNER.
@@ -503,7 +557,7 @@ for (const role of ["anon", "authenticated"]) {
     "stage_fleetpal_meters", "stage_fleetpal_pm_schedules", "stage_fleetpal_pm_intervals",
     "stage_fleetpal_defects", "stage_fleetpal_issues", "stage_fleetpal_expirations",
     "stage_fleetpal_purchase_orders", "stage_fleetpal_po_invoices",
-    "stage_fleetpal_po_payments", "stage_fleetpal_po_items",
+    "stage_fleetpal_po_payments", "stage_fleetpal_po_items", "stage_fleetpal_vendor_locations",
   ]) {
     const r = await asClient(role, `select ${fn}($1::uuid, '[]'::jsonb)`, [ORG]);
     ok(`⚠ ${role} cannot call ${fn} — EXECUTE is granted to PUBLIC by default, so the revoke is the whole defence`,

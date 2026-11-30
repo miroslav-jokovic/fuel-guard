@@ -50,3 +50,9 @@ the manifest surfaced 28 fields the contracts did not model; all 28 are now mode
 none is stored. **To refresh again:** fetch the URL above into this file, run
 `node scripts/gen-fleetpal-manifest.mjs`, then `pnpm lint:fleetpal-contract` lists what to model. Do it
 before concluding FleetPal cannot do something.
+
+## 2026-11-30 — refreshed again (REPAIR-SEARCH-PLAN RS1)
+
+Fetched from the URL above (174 paths). `VendorLocation` added to the manifest's resources for the breakdown
+search's "used before" (D-IRS3), and the regeneration found one more vendor addition, `Unit.tags`, now modelled
+as optional and not stored.

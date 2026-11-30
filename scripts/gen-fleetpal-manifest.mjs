@@ -67,6 +67,8 @@ const RESOURCES = [
   // MAINTENANCE-MONEY-CONTROL-PLAN.md C1: how each invoice was paid, and what each order bought.
   "POPayment",
   "POItem",
+  // REPAIR-SEARCH-PLAN RS1: one store of a vendor, the id every purchase order's `vendor_location` holds.
+  "VendorLocation",
 ];
 
 /**

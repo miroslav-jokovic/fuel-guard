@@ -23,6 +23,7 @@
       "ownership",
       "serial_number",
       "status",
+      "tags",
       "tire_size",
       "tracked_meters",
       "transmission_gears",
@@ -394,6 +395,25 @@
       "universal_product_code",
       "updated",
       "url"
+    ],
+    "VendorLocation": [
+      "address",
+      "address_2",
+      "archived",
+      "city",
+      "country",
+      "created",
+      "email",
+      "id",
+      "name",
+      "phone",
+      "state",
+      "type",
+      "updated",
+      "url",
+      "vendor",
+      "website",
+      "zip_code"
     ]
   },
   "enums": {

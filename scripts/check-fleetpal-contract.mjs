@@ -58,6 +58,7 @@ const SCHEMA_OF = {
   CodeKey33: "fleetpalVmrsComponentSchema",
   POPayment: "fleetpalPoPaymentSchema",
   POItem: "fleetpalPoItemSchema",
+  VendorLocation: "fleetpalVendorLocationSchema",
 };
 
 /**

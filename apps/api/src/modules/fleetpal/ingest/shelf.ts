@@ -41,8 +41,10 @@ import type { IngestContext, IngestResult } from "./types.js";
  *   - a fractional quantity (gallons of oil): the shelf counts whole units;
  *   - a line whose part is not in our catalogue (FleetPal's numberless quote lines, which F12 skips);
  *   - a `CANCEL` receipt line: it reduces what is still on order, it never arrived (D-FP12).
- * The supplier stays null: `vendor_location` matched 0 of 4,416 purchase orders to a staged vendor
- * and FleetPal has no vendor-location endpoint, so the note names the purchase order instead.
+ * The supplier stays null, and the note names the purchase order instead. `vendor_location` matched 0
+ * of 4,416 purchase orders to a staged VENDOR because it is a vendor-LOCATION id, a different list.
+ * That list does exist (`/v1/vendor-locations`, staged from 0672 by REPAIR-SEARCH-PLAN RS1, 2026-11-30),
+ * so a later change could name the store here; nothing in this ingest depends on it yet.
  *
  * ── WHAT A LATER EDIT IN FLEETPAL DOES NOT DO ─────────────────────────────────────────────────
  * The ledger is append-only (IV011). A line FleetPal edits or deletes after it was recorded keeps
