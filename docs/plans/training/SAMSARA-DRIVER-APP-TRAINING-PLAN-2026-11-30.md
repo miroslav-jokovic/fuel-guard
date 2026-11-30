@@ -198,3 +198,14 @@ Consequences:
   2643.101.566665 a few minutes after an update. Freezing Play updates does not freeze the
   screens, so each take records the version Settings shows, and the quiz screens are re-checked
   against it before a lesson ships.
+
+**2026-11-30, D-ST10 — the training truck is 683** (owner: "use a truck that is parked in the
+shop"). Chosen from our data: FleetPal open work orders (70) joined to Samsara's live stats, keeping
+trucks with speed 0, engine off, at the Melrose Park yard. 683 has been off since 2026-11-25 17:05Z,
+has WO #5360 "abs and also pm service" open since 2026-09-23, and no driver assigned in the last 7
+days. 821 (also parked, at the yard) was passed over because "New truck preparation" means the shop is
+working on it now. Still binding: `tools/parked.mjs 683` passes right before each take, and every take
+ends with **Leave**. If the ABS repair finishes, the shop may test-drive it, which is why a take never
+leaves it selected. Selected 13:05–13:07 for mapping, with no unclaimed-drive-time prompt and the
+status unchanged, then left. Pin screen mapped: "Lock this Device to Current Vehicle — … (683) for
+all drivers who login on this device", a switch, left off.
