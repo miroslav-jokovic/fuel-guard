@@ -317,13 +317,17 @@ open → shop_chosen → driver_sent → in_repair → closed
 A pure function in `packages/shared/src/roadRepair/locate.ts` takes the candidate evidence and returns
 `{lat, lng, precision, source}`. Rungs, first hit wins (coverage in §1.3):
 
-1. **Chain store number → `fuel_stations`.**
+1. **Chain store number → `fuel_stations`.** Only rows with `coord_source = 'exact_export'` give
+   `exact`. The 58 Pilot rows from `pilot_email` are `geocoded_city`, which gives `city` [M 2026-11-30].
    - Love's and Pilot / Flying J / One9, store number parsed from the location name.
    - The state must agree, which it did 590/590 and 774/774 [M].
 2. **Overture phone + ZIP** (exact).
 3. **Overture phone only** (exact) — only if exactly one Overture place carries that phone; otherwise go to the
    next rung.
-4. **US Census geocoder** (`approximate`).
+4. **US Census geocoder.** Spike S3 (2026-11-30, 1,541 of our repair addresses against their known exact point):
+   - **exact** match → `approximate`: median 124 m off, 484 m at p90, 853 m at p95, 1 % beyond 3 km;
+   - **non-exact** match → `city`: 2.3 km at p90, 5.8 km at p95;
+   - 32 % unmatched or tied → next rung.
    - Free, no key, 10,000 rows per batch, results storable [V].
    - Attribution notice: "This product uses the Census Bureau Data API but is not endorsed or certified by the
      Census Bureau" [V].
@@ -777,8 +781,8 @@ and error states, with the module switched on for the staging org. The CI browse
 |---|---|---|---|---|
 | S1 | Does a Samsara message reach the driver app, and are phone and link tappable? | After Q-IRS11: one message to a test driver; photo of the phone | D-IRS8 wording, link format | RS8 |
 | S2 | Real size and load time of the Overture tables in Postgres | First workflow run → staging load; `pg_total_relation_size` | `table-modules.json` growth; the 100 MB bound | RS4 merge |
-| S3 | Census geocoder error profile on our addresses | Batch the street addresses of the 431 exact-placed locations; compare with their exact point | Precision label thresholds: ≤ 300 m → `approximate` shown as a pin; worse → a ring | RS2 merge |
-| S4 | Vendor-location ingest volume and update rate | Run the new ingest in the smoke script (`apps/api/src/scripts/fleetpalSmoke.ts`) read-only | Sync interval cost | RS1 merge |
+| S3 ✅ 2026-11-30 | Census geocoder error profile on our addresses (exact → approximate, non-exact → city; §5.2) | Batch the street addresses of the 431 exact-placed locations; compare with their exact point | Precision label thresholds: ≤ 300 m → `approximate` shown as a pin; worse → a ring | RS2 merge |
+| S4 ✅ 2026-11-30 | Vendor-location ingest volume and update rate (2,795 first walk; 34 changed in November) | Run the new ingest in the smoke script (`apps/api/src/scripts/fleetpalSmoke.ts`) read-only | Sync interval cost | RS1 merge |
 | S5 | Samsara defect types for the DVIR → chip table | Read `/defects/stream` 180 days, distinct types | Chip table coverage | RS6 merge |
 
 ---
@@ -835,7 +839,7 @@ Each RS is one PR, merged green.
 | **RS0** ✅ | This plan; the Silvicom 360 scope line; rulings recorded | Owner | Q-IRS1/3/10/12/13 ruled (2026-11-30) |
 | **RS1** | `fleetpal_vendor_locations` (migration) + schema + manifest regen + ingest + readers; fix `shelf.ts:44` | RS0 | S4 done; contract gate both ways; matrix + `expectOrgScoped` |
 | **RS2a** | `repair_shops` + `repair_shop_claims` migration (new tables, exempt from ordering) | RS0 | RLS matrix, append-only matrix |
-| **RS2b** | Locate ladder (pure) + nightly builder job (fleetpal locations → shops) + Census batch + staff pin route | RS1, RS2a, S3 | Ladder tests per rung; shop count = repair locations; precision mix as in §1.3 ± sync drift |
+| **RS2b** | Locate ladder (pure) + nightly builder job (fleetpal locations → shops) + Census batch. Overture rungs (2, 3, 5) join when RS4 lands; the staff pin route moves to RS5b, where the breakdown routes and their permissions are built | RS1, RS2a, S3 | Ladder tests per rung; shop count = repair locations; precision mix as in §1.3 ± sync drift |
 | **RS3** | "Used before" reader (view + RPC + export) | RS1 | Tests on fixtures incl. the Oct-2026 vendor gap; comeback rule test |
 | **RS4** | Overture workflow + `overture_places`/`overture_localities` + loader job + freshness alarm | Q-IRS13 | S2 measured; release flip atomic in a matrix test |
 | **RS5a** | `breakdowns` + `breakdown_events` + RPCs `open_breakdown` / `act_on_breakdown` + module `roadrepair` + surfaces (module switch off) | RS0 | One-open-per-unit, version conflict, transitions matrix |
@@ -883,3 +887,17 @@ Append one entry per merged step, at the end, with the PR number and date.
 - **2026-11-30 — RS0.** The owner ruled every recommendation ("proceed as recommended"). D-S360-9 added to
   `docs/SILVICOM-360.md`. D-DA6 amended in `drivers-app/DRIVER-APP-ENTERPRISE-PLAN.md` (a breakdown opens a
   breakdown case). Q-IRS11 waits on the owner's Samsara console step; the interim send ships until then.
+
+- **2026-11-30 — RS1 merged.**
+  - #2803 (0672): `fleetpal_vendor_locations`, plus a staging function that keeps contact data only for repair
+    stores, held by a CHECK.
+  - #2804: the sweep fills it.
+  - Spike S4 measured 2,795 rows on the first walk and 34 changed in November.
+  - The manifest regeneration also found `Unit.tags`.
+  - Main's CI went red on the merge from a flaky capture-engine timeout, so `migrate-staging` refused 0672.
+    The next migration merge carries it. The test is fixed in #2808.
+- **2026-11-30 — RS2a.**
+  - 0673 adds `repair_shops` and `repair_shop_claims` (append-only), plus `sync_repair_shops_from_fleetpal`
+    (never overwrites a staff pin) and `record_repair_shop_claims` (tenant and person from parameters).
+  - The matrix caught a CHECK that passed on a null coordinate; it is fixed.
+  - Spike S3 settled the Census rule, and the `pilot_email` stations are city-precision (§5.2).
