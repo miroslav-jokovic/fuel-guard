@@ -22,6 +22,7 @@ import {
   addStopPhotos,
   completeStop,
   declineLoad,
+  dispatchStopDocumentReads,
   getDriverLoads,
   getDriverType,
   startLoad,
@@ -150,8 +151,9 @@ export function meLoadsRouter(): Router {
   );
 
   // Advance a stop + record its already-uploaded photos. Idempotent on the action id and the photo UUIDs.
-  action("/loads/:id/stops/:stopId", completeStopRequestSchema, "load.stop_recorded", (admin, orgId, driverId, req, body) =>
-    completeStop(admin, orgId, driverId, pathParam(req, "id"), pathParam(req, "stopId"), req.auth!.userId, body),
+  // A recorded document photo (the BOL) is then sent to the reader (LOAD-WIZARD-PLAN W1).
+  action("/loads/:id/stops/:stopId", completeStopRequestSchema, "load.stop_recorded", async (admin, orgId, driverId, req, body) =>
+    readDocumentsAfter(admin, req, orgId, body.photos, await completeStop(admin, orgId, driverId, pathParam(req, "id"), pathParam(req, "stopId"), req.auth!.userId, body)),
   );
 
   // A late photo for a stop the driver already finished (D-DV30, 0645). Photos only; the stop stays as
@@ -160,11 +162,30 @@ export function meLoadsRouter(): Router {
     "/loads/:id/stops/:stopId/photos",
     addStopPhotosRequestSchema,
     "load.stop_photos_added",
-    (admin, orgId, driverId, req, body) =>
-      addStopPhotos(admin, orgId, driverId, pathParam(req, "id"), pathParam(req, "stopId"), req.auth!.userId, body),
+    async (admin, orgId, driverId, req, body) =>
+      readDocumentsAfter(admin, req, orgId, body.photos, await addStopPhotos(admin, orgId, driverId, pathParam(req, "id"), pathParam(req, "stopId"), req.auth!.userId, body)),
   );
 
   return router;
+}
+
+/**
+ * After a stop action the database accepted, queue the reads of the document photos it carried. Only on
+ * success: a refused action recorded no photo. Every 200 status counts, replays included — the job's key
+ * makes a replay the same job, and a replay is how a read lost to a crash between the two steps comes
+ * back.
+ */
+async function readDocumentsAfter(
+  admin: SupabaseClient,
+  req: Request,
+  orgId: string,
+  photos: readonly { id: string; slot: string }[] | undefined,
+  result: LoadResult,
+): Promise<LoadResult> {
+  if (result.ok && photos && photos.length > 0) {
+    await dispatchStopDocumentReads(admin, getAppLocals(req).env, orgId, pathParam(req, "stopId"), photos, req.auth!.userId);
+  }
+  return result;
 }
 
 /** Express 5 types a path param as `string | string[]`; every route here declares exactly one. */

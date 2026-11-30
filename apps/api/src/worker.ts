@@ -78,6 +78,9 @@ const KIND_CAPS: Record<string, number> = {
   // Two: a render holds pdf.js on the event loop (≈0.25–0.64 s per office BOL, measured 2026-10-10) and
   // ~34 MB of RGBA per 300-DPI page, one page at a time (pdf.ts); two at once is a bounded cost.
   document_intake: 2,
+  // One stop's pages rendered and filed in turn (≤ 12 photos a post), then one read queued: the same
+  // render cost as `document_intake` per page, so the same cap.
+  stop_document_read: 2,
   hazmat_analyze: 4,
   dq_binder: 2,
   // ONE: a stack is up to 50 MB held whole by pdf-lib while its pieces are cut, plus one 150-dpi page

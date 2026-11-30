@@ -109,6 +109,20 @@ describe("runIntake", () => {
     expectOrgScoped(rec, ORG);
   });
 
+  it("files a driver's scan as origin driver_scan naming its stop photo and driver; an upload names neither", async () => {
+    const bytes = await pagesPdf(1);
+    const scan = intakeWorld({ bytes });
+    await runIntake(scan.rec.client, ORG, scan.job({ origin: { kind: "driver_scan", ref: "photo-9", driverId: "driver-7" } }), scan.deps);
+    expect(scan.rec.writtenRows("document_sources")).toEqual([
+      expect.objectContaining({ origin: "driver_scan", origin_ref: "photo-9", matched_driver_id: "driver-7" }),
+    ]);
+    const upload = intakeWorld({ bytes });
+    await runIntake(upload.rec.client, ORG, upload.job(), upload.deps);
+    expect(upload.rec.writtenRows("document_sources")).toEqual([
+      expect.objectContaining({ origin: "upload", origin_ref: null, matched_driver_id: null }),
+    ]);
+  });
+
   it("refuses bytes whose sha is not the one announced, writing nothing", async () => {
     const bytes = await pagesPdf(1);
     const { rec, deps, job } = intakeWorld({ bytes });

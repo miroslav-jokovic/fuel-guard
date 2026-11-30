@@ -74,3 +74,49 @@ export async function createAssembly(
   if (!row?.id) return fail("insert_failed", "The document's pages were not recorded.");
   return { assemblyId: row.id, pageCount: pages.length };
 }
+
+/**
+ * The sender's assembly of exactly these files, in this order — the one already made, or a new one. A
+ * driver's stop scan is assembled by a background job (LOAD-WIZARD-PLAN D-LW1) that can run twice (a
+ * lease that expires on a slow-but-alive job, queue plan Q9), and `document_assembly_create` makes a new
+ * row every call. Reusing the identical assembly keeps one document per set of pages, so the read that
+ * `requestRead({ reuseDone })` finds for it is the read already paid for. A different set of pages (a late
+ * page the driver added) is a different document and gets its own assembly, as an office re-upload does.
+ */
+export async function senderAssemblyFor(
+  admin: SupabaseClient,
+  orgId: string,
+  actor: string,
+  sourceIds: readonly string[],
+): Promise<CreateAssemblyResponse | ReaderError> {
+  const pages = await pagesOfSources(admin, orgId, sourceIds);
+  if (!Array.isArray(pages)) return pages;
+  const { data: firsts, error } = await admin
+    .from("document_assembly_pages").select("assembly_id")
+    .eq("org_id", orgId).eq("page_id", pages[0]).eq("position", 1);
+  if (error) return fail("query_failed", error.message);
+  const candidates = [...new Set(((firsts ?? []) as { assembly_id: string }[]).map((r) => r.assembly_id))];
+  if (candidates.length > 0) {
+    const { data: senders, error: aErr } = await admin
+      .from("document_assemblies").select("id").eq("org_id", orgId).eq("made_by", "sender").in("id", candidates);
+    if (aErr) return fail("query_failed", aErr.message);
+    const senderIds = ((senders ?? []) as { id: string }[]).map((r) => r.id);
+    if (senderIds.length > 0) {
+      const { data: rows, error: pErr } = await admin
+        .from("document_assembly_pages").select("assembly_id, position, page_id")
+        .eq("org_id", orgId).in("assembly_id", senderIds);
+      if (pErr) return fail("query_failed", pErr.message);
+      const byAssembly = new Map<string, { position: number; page_id: string }[]>();
+      for (const r of (rows ?? []) as { assembly_id: string; position: number; page_id: string }[]) {
+        byAssembly.set(r.assembly_id, [...(byAssembly.get(r.assembly_id) ?? []), r]);
+      }
+      for (const [assemblyId, list] of byAssembly) {
+        const ordered = [...list].sort((a, b) => a.position - b.position).map((r) => r.page_id);
+        if (ordered.length === pages.length && ordered.every((id, i) => id === pages[i])) {
+          return { assemblyId, pageCount: pages.length };
+        }
+      }
+    }
+  }
+  return createAssembly(admin, orgId, actor, { sourceIds: [...sourceIds] });
+}

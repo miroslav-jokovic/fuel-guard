@@ -558,6 +558,11 @@ const API_ALLOW = new Set([
   //   `intakeStoredBytes` from the composition root (queue/handlers/paperIntakeSplit.ts), so this edge carries
   //   only the read-back. document-reading imports nothing of evidence's.
   "evidence -> document-reading",
+  // · loads -> document-reading — LOAD-WIZARD-PLAN D-LW1 (W1): a BOL the driver scans at a stop is filed as a
+  //   `driver_scan` source through `intakeDriverScan`, its pages assembled with `senderAssemblyFor`, and read
+  //   under the `shipping_document` profile with `requestRead` — the IC10 shape, one pipeline (D-DR1).
+  //   document-reading imports nothing of loads'; the read gate is wired at the composition root.
+  "loads -> document-reading",
   // · inspections -> fleetpal — IC11 (INSPECTION-CHALLENGE-PLAN D-IC14): the repair record proposes the
   //   FleetPal work orders on an inspected unit; FleetPal's tables are read through its index
   //   (`readWorkOrdersOnUnits`), as the dispatch board reads `readUnitMaintenance`.

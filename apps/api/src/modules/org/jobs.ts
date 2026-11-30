@@ -20,8 +20,7 @@ export type JobKind =
   | "rescore_declined"
   | "score_txn" // one-fill score+cascade (POST /transactions/:id/score) — P0-3 serialization
   | "efs_store_sync" // repair from the faithful EFS store (POST /transactions/sync-from-efs)
-  | "sync_vehicles"
-  | "sync_trailers"
+  | "sync_vehicles" | "sync_trailers"
   | "sync_idle"
   /**
    * The idle_events twin clean-up (FUEL-SAVINGS-AND-IDLE-ENGINE-PLAN.md I0): key every row written before
@@ -48,6 +47,7 @@ export type JobKind =
   | "hazmat_extract"
   | "hazmat_analyze"
   | "document_read" // one document read: pages → model → document_read_transition (DOCUMENT-READER-PLAN Step 1.6)
+  | "stop_document_read" // one stop slot's scanned pages → driver_scan sources → one assembly → its read (LOAD-WIZARD-PLAN W1)
   | "document_intake" // one uploaded file → canonical pages → document_sources + document_pages (Step 1.6b)
   | "training_transcode" // an uploaded safety film → phone-sized MP4s + a poster (SAFETY-VIDEOS §8.2)
   | "pattern_sweep" // entity-intelligence Phase 2: read-only retrospective analysis of a flagged case
