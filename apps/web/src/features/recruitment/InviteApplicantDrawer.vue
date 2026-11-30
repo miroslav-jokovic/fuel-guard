@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { INVITE_TTL_DAYS_MAX, normaliseUsPhone, stoppedBeforeLinkExpires, type ApplicationInviteTextOutcome } from "@silvicom/shared";
-import { AppButton as BaseButton, AppCheckbox as BaseCheckbox, AppInput as BaseInput, AppFormField as FormField } from "@silvicom/ui";
+import {
+  FIRST_SEND_PARTS, INVITE_TTL_DAYS_MAX, normaliseUsPhone, permissionsNeedPartOne, stoppedBeforeLinkExpires,
+  type ApplicationInviteTextOutcome, type FirstSendPart,
+} from "@silvicom/shared";
+import { AppButton as BaseButton, AppCheckbox as BaseCheckbox, AppInput as BaseInput, AppFormField as FormField, AppRadioGroup } from "@silvicom/ui";
 import SlideOver from "@/components/SlideOver.vue";
 import { useSessionStore } from "@/stores/session";
 import { useToastStore } from "@/stores/toast";
@@ -101,6 +104,31 @@ const mobile = ref("");
 const askedForText = ref(false);
 /** Blank = the carrier's lifetime. */
 const linkDays = ref("");
+/**
+ * AS-4 (D-AS1, D-AS8): what the press does. `add` — on the board, nothing sent; `full` — the whole
+ * application, as this drawer always did; `parts` — only the first parts ticked below.
+ */
+const sendMode = ref<"full" | "parts">("full");
+/** Set by the press: "Add" puts them on the board and sends nothing, whatever is chosen below. */
+const addOnly = ref(false);
+const pickedParts = ref<FirstSendPart[]>([]);
+const added = ref<{ name: string; driverId: string } | null>(null);
+const partsRefusal = computed(() => {
+  if (sendMode.value !== "parts") return null;
+  if (pickedParts.value.length === 0) return "Choose at least one thing to send.";
+  return permissionsNeedPartOne(pickedParts.value, { partOneFinished: false })
+    ? "The permissions are signed after Part 1. Send Part 1 with them, or add them and finish Part 1 in the office first."
+    : null;
+});
+const SEND_OPTIONS = [
+  { value: "full", label: "The full application" },
+  { value: "parts", label: "Only some parts" },
+];
+const PART_LABELS: Record<FirstSendPart, string> = {
+  part1: "Part 1 — license, address, medical card, selfie",
+  permissions: "Permissions to read and sign",
+  documents: "Document photos",
+};
 const link = ref<string | null>(null);
 const delivery = ref<ApplicationInviteDelivery | null>(null);
 const text = ref<ApplicationInviteTextOutcome | null>(null);
@@ -125,6 +153,9 @@ watch(
     text.value = null;
     orphaned.value = null;
     matches.value = null;
+    sendMode.value = "full";
+    pickedParts.value = [];
+    added.value = null;
   },
 );
 // A changed name or email is a different question; the old answer must not stand for it.
@@ -168,9 +199,13 @@ const working = computed(
   () => checking.value || createApplicant.isPending.value || createInvite.isPending.value || sendAgain.isPending.value,
 );
 
-/** The press: ask the board first, and add only when nobody matches (or the office says it is not them). */
-async function submit(): Promise<void> {
-  if (!ready.value) return;
+/**
+ * The press: ask the board first, and add only when nobody matches (or the office says it is not them).
+ * AS-4: "Add" (`only`) sends nothing; "Add and send now" sends what is chosen, which must be sendable.
+ */
+async function submit(only: boolean): Promise<void> {
+  addOnly.value = only;
+  if (!ready.value || (!only && partsRefusal.value !== null)) return;
   const fullName = `${firstName.value.trim()} ${lastName.value.trim()}`;
   checking.value = true;
   try {
@@ -217,13 +252,21 @@ async function addNew(): Promise<void> {
   emit("created");
 
   try {
+    const sending = !addOnly.value;
     const result = await createInvite.mutateAsync({
       driverId,
       email: email.value.trim() || null,
       expiresInDays: overrideDays.value,
-      // The number travels only under the attestation; `ready` has already required both or neither.
-      ...(textPhone.value && askedForText.value ? { textPhone: textPhone.value } : {}),
+      // The number travels only under the attestation; `ready` has already required both or neither. Adding
+      // only sends nothing, so there is no link to text — the number is still on their row, from above.
+      ...(sending && textPhone.value && askedForText.value ? { textPhone: textPhone.value } : {}),
+      // AS-4: `[]` = add only; the chosen first parts; or nothing, which is the full application (D-AS8).
+      ...(addOnly.value ? { parts: [] } : sendMode.value === "parts" ? { parts: pickedParts.value } : {}),
     });
+    if (!result.link) {
+      added.value = { name: fullName, driverId };
+      return;
+    }
     link.value = result.link;
     delivery.value = result.delivery;
     text.value = result.text ?? null;
@@ -235,15 +278,14 @@ async function addNew(): Promise<void> {
 </script>
 
 <template>
-  <SlideOver :open="open" size="lg" title="Invite an applicant" @close="emit('close')">
+  <SlideOver :open="open" size="lg" title="Add an applicant" @close="emit('close')">
     <div class="space-y-6">
       <p class="text-sm text-ink-muted">
-        This adds them to the applicant board and creates the link that carries them to their own
-        driver application. They fill it in and certify it themselves; their answers become the
-        employment history and the record their qualification file is built from.
+        Add them to the applicant board. Send them their application now, or only the parts they still need
+        to do — or send nothing yet and do the steps here in the office.
       </p>
 
-      <template v-if="!link && !orphaned">
+      <template v-if="!link && !orphaned && !added">
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FormField v-slot="{ id }" label="First name">
             <BaseInput :id="id" v-model="firstName" autocomplete="off" />
@@ -292,10 +334,24 @@ async function addNew(): Promise<void> {
             class="max-w-32"
           />
         </FormField>
+        <!-- AS-4 (D-AS1, D-AS8): what "Add and send now" sends. "Add" ignores it and sends nothing. -->
+        <div class="space-y-2" data-send-choice>
+          <AppRadioGroup v-model="sendMode" legend="If you send now, send" :options="SEND_OPTIONS" />
+          <ul v-if="sendMode === 'parts'" class="ml-6 space-y-2">
+            <li v-for="p in FIRST_SEND_PARTS" :key="p" :data-part="p">
+              <BaseCheckbox
+                :model-value="pickedParts.includes(p)"
+                :label="PART_LABELS[p]"
+                @update:model-value="(v: boolean) => (pickedParts = v ? [...new Set([...pickedParts, p])] : pickedParts.filter((x) => x !== p))"
+              />
+            </li>
+          </ul>
+          <p v-if="partsRefusal && pickedParts.length > 0" class="text-sm text-ink-secondary" role="status">{{ partsRefusal }}</p>
+        </div>
       </template>
 
       <!-- Q-AX6: the person may already be here. Their record, not a second one. -->
-      <div v-if="!link && !orphaned && matches?.length" class="space-y-3 rounded-surface bg-surface-muted p-3" role="status">
+      <div v-if="!link && !orphaned && !added && matches?.length" class="space-y-3 rounded-surface bg-surface-muted p-3" role="status">
         <p class="text-xs font-medium text-ink-secondary">Already on the applicant board?</p>
         <ul class="space-y-2">
           <li v-for="m in matches" :key="m.id" class="flex flex-wrap items-center justify-between gap-2">
@@ -321,6 +377,19 @@ async function addNew(): Promise<void> {
 
       <ApplicationLinkOnce v-if="link" :link="link" :delivery="delivery" :text="text" />
 
+      <!-- AS-4 (D-AS1): added, nothing sent. Their page is where the office records what is done here and
+           sends what is not. -->
+      <div v-else-if="added" class="rounded-surface bg-surface-muted p-3" role="status" data-added>
+        <p class="text-xs font-medium text-ink-secondary">Added — nothing was sent</p>
+        <p class="mt-1 text-sm text-ink-secondary">
+          {{ added.name }} is on the applicant board. Open their page to record what you have done in the
+          office, such as permissions signed on paper, and to send them what they still need to do.
+        </p>
+        <div class="mt-3">
+          <BaseButton size="sm" :to="`/recruitment/${added.driverId}`">Open {{ added.name }}</BaseButton>
+        </div>
+      </div>
+
       <!-- The halfway state, named rather than hidden. The applicant is on the board and their own
            Application card is where the link is minted, so the recovery is one click and is said. -->
       <div v-else-if="orphaned" class="rounded-surface bg-surface-muted p-3">
@@ -343,16 +412,21 @@ async function addNew(): Promise<void> {
 
     <template #footer>
       <BaseButton variant="ghost" :disabled="working" @click="emit('close')">
-        {{ link || orphaned ? "Done" : "Cancel" }}
+        {{ link || orphaned || added ? "Done" : "Cancel" }}
       </BaseButton>
-      <BaseButton
-        v-if="!link && !orphaned && !matches?.length"
-        variant="primary"
-        :disabled="!ready || working || !canInvite"
-        @click="submit"
-      >
-        {{ working ? "Creating…" : "Add and create the link" }}
-      </BaseButton>
+      <template v-if="!link && !orphaned && !added && !matches?.length">
+        <BaseButton variant="secondary" :disabled="!ready || working || !canInvite" data-add-only @click="submit(true)">
+          {{ working && addOnly ? "Adding…" : "Add" }}
+        </BaseButton>
+        <BaseButton
+          variant="primary"
+          :disabled="!ready || partsRefusal !== null || working || !canInvite"
+          data-add-and-send
+          @click="submit(false)"
+        >
+          {{ working && !addOnly ? "Sending…" : "Add and send now" }}
+        </BaseButton>
+      </template>
     </template>
   </SlideOver>
 </template>

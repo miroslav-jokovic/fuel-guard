@@ -11,6 +11,7 @@ import {
 import { canResendApplicationLink } from "@silvicom/shared";
 import KebabMenu from "@/components/KebabMenu.vue";
 import ApplicationLinkOnce from "@/features/recruitment/ApplicationLinkOnce.vue";
+import SendPartsPanel from "@/features/recruitment/SendPartsPanel.vue";
 import { BADGE_BASE, toneClass } from "@/lib/badges";
 import { applicationInviteBadge } from "@/lib/badges.recruiting";
 import { useSessionStore } from "@/stores/session";
@@ -72,6 +73,9 @@ const resendable = computed(() => {
   const current = liveApplicationInvitation(invitesQ.data.value ?? []);
   return current && canResendApplicationLink(current) ? current : null;
 });
+
+/** AS-4: the live link was made by "Add" and nothing has been sent on it yet. */
+const addedOnly = computed(() => (resendable.value?.requested_parts ?? null)?.length === 0);
 
 // SP5: the ORG'S answer (the `sections` claim), the one `requireSection("recruitment")` reads — not
 // the shipped matrix, which an org's grant or narrowing of the section never reached.
@@ -151,7 +155,10 @@ const columns: DataTableColumn[] = [
         </div>
       </div>
 
-      <div v-if="canInvite && driverStatus === 'applicant' && resendable" class="mt-4 space-y-2">
+      <!-- AS-4 (D-AS1): an applicant added at the desk has a link nobody has received — "Lost the link?" would
+           be false, so only the choice of what to send is offered. -->
+      <SendPartsPanel v-if="canInvite && driverStatus === 'applicant' && resendable" class="mt-4" :invitation="resendable" />
+      <div v-if="canInvite && driverStatus === 'applicant' && resendable && !addedOnly" class="mt-4 space-y-2">
         <p class="text-sm text-ink-muted">
           Lost the link? Sending it again replaces the one sent before — that one stops working — and keeps
           everything they have done.
@@ -162,7 +169,7 @@ const columns: DataTableColumn[] = [
         </BaseButton>
       </div>
       <!-- Not while the invitations load: "Create" flashing first is a press that opens a second link. -->
-      <div v-else-if="canInvite && driverStatus === 'applicant' && !invitesQ.isLoading.value" class="mt-4 flex flex-wrap items-end gap-3">
+      <div v-else-if="canInvite && driverStatus === 'applicant' && !resendable && !invitesQ.isLoading.value" class="mt-4 flex flex-wrap items-end gap-3">
         <FormField v-slot="{ id }" label="Their email" hint="Optional — the link is emailed to this address. Leave it blank and you send the link yourself.">
           <BaseInput :id="id" v-model="email" type="email" placeholder="Optional" />
         </FormField>
