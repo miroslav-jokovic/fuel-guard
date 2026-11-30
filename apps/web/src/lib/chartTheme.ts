@@ -1,6 +1,7 @@
 import type { ChartOptions, TooltipItem } from "chart.js";
 import { niceScale } from "./niceScale";
 import { formatDisplayDayShort } from "@silvicom/shared";
+import { textScale } from "@/composables/useTextSize";
 
 /**
  * Shared chart look, driven by the design tokens in
@@ -279,10 +280,24 @@ export function lastPointRadius(lastIndex: number, radius = 4) {
   return (ctx: { dataIndex: number }) => (ctx.dataIndex === lastIndex ? radius : 0);
 }
 
-const FONT = {
-  family: "'Hanken Grotesk', system-ui, sans-serif",
-  size: 11,
-};
+/**
+ * Chart text, in px because Chart.js draws on a canvas and rem cannot reach it — so it is multiplied
+ * by the person's text size here (TEXT-SIZE-PLAN.md D-TS3), or the axis labels would stay at 11 px
+ * while every word around them grew. A getter, not a value: some cards build their options once,
+ * outside any `computed`, and Chart.js reads `size` again each time it resolves the options, which
+ * `BaseChart` triggers by rebuilding the chart when the size changes.
+ */
+export function chartFont(px = 11, weight?: number) {
+  return {
+    family: "'Hanken Grotesk', system-ui, sans-serif",
+    get size() {
+      return px * textScale.value;
+    },
+    ...(weight === undefined ? {} : { weight }),
+  };
+}
+
+const FONT = chartFont();
 
 /** "2026-07-04" → "Jul 4" (labels arrive pre-bucketed in the org timezone). */
 export function fmtDay(iso: string): string {
@@ -390,8 +405,8 @@ export function trendOptions({
         backgroundColor: resolve("--surface-inverse"),
         titleColor: resolve("--ramp-neutral-50"),
         bodyColor: resolve("--ramp-neutral-200"),
-        titleFont: { ...FONT, size: 12, weight: 600 },
-        bodyFont: { ...FONT, size: 12 },
+        titleFont: chartFont(12, 600),
+        bodyFont: chartFont(12),
         padding: 10,
         cornerRadius: 8,
         displayColors: series === undefined,

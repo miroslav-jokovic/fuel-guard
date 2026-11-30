@@ -10,6 +10,25 @@ html {
   background: var(--canvas);
 }
 
+/* Text size (TEXT-SIZE-PLAN.md D-TS1, D-TS5). Every rem in the product hangs off the root font size,
+   so this scales text, controls and spacing together, the way browser zoom does. Office users found
+   the 14 px body and 12 px captions too small to read (November 2026), so at a desk the default is
+   112.5 %. Below 64rem (Tailwind's `lg`, where the sidebar becomes a drawer) it stays 100 %: those
+   pages are already built at touch sizes, and 112.5 % made the applicant's form scroll sideways at
+   320 px (329 px of content, `tapTargets.spec.ts`). Large is honoured at every width — a person chose
+   it. Percentages, so a browser whose default font size was raised keeps that too. The factors are
+   restated in `useTextSize.ts` for the canvas charts — its test compares the two. A media query's
+   rem is the browser's default, not this one, so the breakpoint does not move with the setting. */
+@media (min-width: 64rem) {
+  html:not([data-text-size="compact"]) {
+    font-size: 112.5%;
+  }
+}
+
+html[data-text-size="large"] {
+  font-size: 125%;
+}
+
 body {
   font-family: theme(--font-sans);
   /* Sideways phone: keep the page out of the notch now that index.html asks for viewport-fit=cover. 0 elsewhere. */

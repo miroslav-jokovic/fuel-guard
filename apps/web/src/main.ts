@@ -1,4 +1,5 @@
 import { initColorScheme } from "@/composables/useColorScheme";
+import { initTextSize } from "@/composables/useTextSize";
 import { createApp } from "vue";
 import * as Sentry from "@sentry/vue";
 import { createPinia } from "pinia";
@@ -13,6 +14,8 @@ import "@/style.css"; // after the datepicker CSS so token overrides win
 
 // Replay the stored colour-scheme override before first paint (D-DS2b).
 initColorScheme();
+// …and the stored text size (TEXT-SIZE-PLAN.md D-TS1); the 112.5 % default needs no script.
+initTextSize();
 // A tapped chat notification while the app is open goes there through the router (public/sw.js, CH10).
 listenForNotificationTaps(router);
 // Before the app mounts: the browser offers an install once per load, early (lib/installApp.ts, D-WP15).

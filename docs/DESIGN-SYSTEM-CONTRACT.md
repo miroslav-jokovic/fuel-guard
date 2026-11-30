@@ -200,6 +200,18 @@ body { font-family: theme(--font-sans); }
 
 ### 2.2 Size scale — the whole app uses six sizes
 
+**Every size below is a rem, and the rem is the person's (2026-11-30, `docs/plans/design-system/TEXT-SIZE-PLAN.md`).**
+The root font size is 112.5 % at a desk (≥ 64rem) and 100 % below it, and the account menu's
+*Text size* sets Compact (100 %) or Large (125 %). So `text-sm` is 15.75 px at a desk by default, not
+14 — say "text-sm", never "14 px", when deciding something. What follows from that:
+
+- **Never size type, controls or layout in px** — a px value stays put while everything around it
+  grows. Arbitrary `[…px]` values are the place to look first when a page misbehaves at Large.
+- **Canvas does not see rem.** Chart text and plot heights come from `chartFont()` and `BaseChart`,
+  which multiply by `textScale`; a new canvas reads `textScale` the same way.
+- **Breakpoints do not move** — a media query's rem is the browser's default. At a desk the content
+  is ~34 px narrower per step, so a layout that only just fits at Compact is checked at Large.
+
 Census across `pages/ features/ components/ layouts/`:
 
 ```

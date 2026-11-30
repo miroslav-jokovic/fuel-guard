@@ -37,6 +37,12 @@ async function open(page: Page): Promise<void> {
   expect(stub.unstubbed).toEqual([]);
 }
 
+/**
+ * The top bar is 4rem, and a rem is whatever the person's text size makes it — 18 px at a desk by
+ * default since TEXT-SIZE-PLAN.md D-TS1, 16 px on a phone (D-TS5). Read from the page, never assumed.
+ */
+const rem = (page: Page) => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+
 const header = (page: Page) => page.locator("header.shell-titlebar");
 const bell = (page: Page) => page.locator("header.shell-titlebar .shell-titlebar-control").last();
 
@@ -49,7 +55,7 @@ for (const vp of VIEWPORTS) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
       const bar = (await header(page).boundingBox())!;
       expect(bar.y).toBe(0);
-      expect(bar.height).toBe(64);
+      expect(bar.height).toBe(4 * (await rem(page)));
       const b = (await bell(page).boundingBox())!;
       expect(b.x + b.width).toBeLessThanOrEqual(vp.width);
       // No overlay outside an installed window: nothing the title-bar rule writes is set.
@@ -99,7 +105,8 @@ test.describe("an installed window that draws its own title bar (D-WD35)", () =>
     await fakeOverlay(page, { left: 0, right: 138, height: 33 });
     await open(page);
     // Windows paints its buttons on a solid block the band tall, so nothing of the bar may share the band.
-    await expect.poll(async () => (await header(page).boundingBox())!.height).toBe(64 + 33);
+    const bar = 4 * (await rem(page));
+    await expect.poll(async () => (await header(page).boundingBox())!.height).toBe(bar + 33);
     const b = (await bell(page).boundingBox())!;
     expect(b.y).toBeGreaterThanOrEqual(33);
     const firstRow = page.locator(".sidebar-glass-content").last();
@@ -109,14 +116,14 @@ test.describe("an installed window that draws its own title bar (D-WD35)", () =>
 
     // The person switches back to the classic title bar from the window menu.
     await page.evaluate(() => (window as unknown as { __wco: (v: boolean) => void }).__wco(false));
-    await expect.poll(async () => (await header(page).boundingBox())!.height).toBe(64);
+    await expect.poll(async () => (await header(page).boundingBox())!.height).toBe(bar);
     expect(await page.evaluate(() => document.documentElement.style.getPropertyValue("--wco-height"))).toBe("");
   });
 
   test("on a Mac the top bar and the sidebar's top row step down below the traffic lights, together", async ({ page }) => {
     await fakeOverlay(page, { left: 78, right: 0, height: 28 });
     await open(page);
-    await expect.poll(async () => (await header(page).boundingBox())!.height).toBe(64 + 28);
+    await expect.poll(async () => (await header(page).boundingBox())!.height).toBe(4 * (await rem(page)) + 28);
     const firstRow = page.locator(".sidebar-glass-content").last();
     expect(await firstRow.evaluate((el) => getComputedStyle(el).paddingTop)).toBe("28px");
     // The same rule ends both: the sidebar's top row and the bar's bottom edge stay one line.

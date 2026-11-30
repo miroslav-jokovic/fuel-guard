@@ -1,5 +1,6 @@
 import type { Chart, Plugin } from "chart.js";
 import { resolve, resolveAlpha } from "./chartTheme";
+import { textScale } from "@/composables/useTextSize";
 
 /**
  * Two marks a bar chart needs and Chart.js does not draw: a value written over each bar, and a band
@@ -17,9 +18,10 @@ import { resolve, resolveAlpha } from "./chartTheme";
  * (a long range on a phone) rather than drawn over its neighbour; hovering still shows it.
  */
 
-const LABEL_FONT = "600 11px 'Hanken Grotesk', system-ui, sans-serif";
-/** The narrowest bar slot "6.6" fits over with air either side — measured, 11px semibold is ~18px. */
-const MIN_SLOT_FOR_LABEL = 26;
+/** 11 px at Compact, scaled with the person's text size like every other chart word (TEXT-SIZE-PLAN.md D-TS3). */
+const labelFont = () => `600 ${11 * textScale.value}px 'Hanken Grotesk', system-ui, sans-serif`;
+/** The narrowest bar slot "6.6" fits over with air either side — measured, 11px semibold is ~18px; it widens with the label. */
+const minSlotForLabel = () => 26 * textScale.value;
 
 export function barValueLabels(format: (v: number) => string): Plugin<"bar"> {
   return {
@@ -29,10 +31,10 @@ export function barValueLabels(format: (v: number) => string): Plugin<"bar"> {
       const data = chart.data.datasets[0]?.data ?? [];
       if (!meta?.data.length) return;
       const slot = chart.chartArea.width / meta.data.length;
-      if (slot < MIN_SLOT_FOR_LABEL) return;
+      if (slot < minSlotForLabel()) return;
       const { ctx } = chart;
       ctx.save();
-      ctx.font = LABEL_FONT;
+      ctx.font = labelFont();
       ctx.textAlign = "center";
       ctx.textBaseline = "bottom";
       ctx.fillStyle = resolve("--ink-secondary");
