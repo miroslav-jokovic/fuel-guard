@@ -67,7 +67,7 @@ const sectionActive = () => props.group.items.some((i) => props.isCurrent(i.to))
       @click="toggleFromClick"
       @keydown.escape="open = false"
     >
-      <AppIcon v-if="group.icon" :icon="group.icon" class="size-5 shrink-0" aria-hidden="true" />
+      <AppIcon v-if="group.icon" :icon="group.icon" class="sidebar-nav-icon size-5 shrink-0" aria-hidden="true" />
     </button>
 
     <Teleport to="body">
@@ -90,7 +90,7 @@ const sectionActive = () => props.group.items.some((i) => props.isCurrent(i.to))
         <div class="sidebar-glass-material" aria-hidden="true" />
         <div class="sidebar-glass-content">
           <p
-            class="sidebar-section-label px-2.5 pb-1.5 pt-1.5 text-xs font-medium"
+            class="sidebar-section-label sidebar-caps px-2.5 pb-1.5 pt-1.5 text-2xs font-semibold"
           >
             {{ group.label }}
           </p>
@@ -98,12 +98,12 @@ const sectionActive = () => props.group.items.some((i) => props.isCurrent(i.to))
             v-for="item in group.items"
             :key="item.name"
             :to="item.to"
-            class="sidebar-nav-item group flex items-center gap-x-2.5 rounded-surface px-2.5 py-1.5 text-sm font-medium leading-5"
+            class="sidebar-nav-item group flex items-center gap-x-2.5 rounded-surface px-2.5 py-1.5 text-nav font-medium leading-5"
             :class="[touch ? 'min-h-12' : 'min-h-9', isCurrent(item.to) ? 'sidebar-nav-active' : 'sidebar-nav-inactive']"
             :aria-current="isCurrent(item.to) ? 'page' : undefined"
             @click="open = false"
           >
-            <AppIcon :icon="item.icon" class="size-5 shrink-0" aria-hidden="true" />
+            <AppIcon :icon="item.icon" class="sidebar-nav-icon size-5 shrink-0" aria-hidden="true" />
             {{ item.name }}
           </RouterLink>
         </div>

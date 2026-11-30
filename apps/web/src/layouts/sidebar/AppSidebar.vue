@@ -164,7 +164,7 @@ const railPad = computed(() => (props.touch ? "px-1" : "px-2"));
           <template v-if="pinned.length">
             <li v-for="item in pinned" :key="`pin-${item.key}`">
               <RouterLink :to="item.to" :class="railLinkClass(item.to)" :title="`${item.name} (pinned)`" :aria-label="`${item.name} (pinned)`">
-                <AppIcon :icon="item.icon" class="size-5 shrink-0" aria-hidden="true" />
+                <AppIcon :icon="item.icon" class="sidebar-nav-icon size-5 shrink-0" aria-hidden="true" />
               </RouterLink>
             </li>
             <li class="sidebar-divider mx-2 my-1 border-t" aria-hidden="true" />
@@ -177,7 +177,7 @@ const railPad = computed(() => (props.touch ? "px-1" : "px-2"));
               :aria-label="item.name"
               :aria-current="isCurrent(item.to) ? 'page' : undefined"
             >
-              <AppIcon :icon="item.icon" class="size-5 shrink-0" aria-hidden="true" />
+              <AppIcon :icon="item.icon" class="sidebar-nav-icon size-5 shrink-0" aria-hidden="true" />
             </RouterLink>
           </li>
           <li v-for="group in sections" :key="group.key">
@@ -188,7 +188,7 @@ const railPad = computed(() => (props.touch ? "px-1" : "px-2"));
         <!-- ── The open sidebar ───────────────────────────────────────────────────────── -->
         <template v-else>
           <template v-if="pinned.length">
-            <p class="sidebar-section-label px-2.5 pb-1 pt-1 text-2xs font-semibold uppercase tracking-wide">Pinned</p>
+            <p class="sidebar-section-label sidebar-caps px-2.5 pb-1 pt-1 text-2xs font-semibold">Pinned</p>
             <ul class="flex flex-col gap-y-0.5" aria-label="Pinned pages">
               <SidebarNavItem
                 v-for="item in pinned"
@@ -204,7 +204,7 @@ const railPad = computed(() => (props.touch ? "px-1" : "px-2"));
             </ul>
           </template>
           <template v-if="recent.length">
-            <p class="sidebar-section-label px-2.5 pb-1 pt-3 text-2xs font-semibold uppercase tracking-wide">Recent</p>
+            <p class="sidebar-section-label sidebar-caps px-2.5 pb-1 pt-4 text-2xs font-semibold">Recent</p>
             <ul class="flex flex-col gap-y-0.5" aria-label="Recent pages">
               <SidebarNavItem
                 v-for="item in recent"
@@ -262,7 +262,7 @@ const railPad = computed(() => (props.touch ? "px-1" : "px-2"));
                 :aria-label="item.name"
                 :aria-current="isCurrent(item.to) ? 'page' : undefined"
               >
-                <AppIcon :icon="item.icon" class="size-5 shrink-0" aria-hidden="true" />
+                <AppIcon :icon="item.icon" class="sidebar-nav-icon size-5 shrink-0" aria-hidden="true" />
               </RouterLink>
             </li>
           </ul>

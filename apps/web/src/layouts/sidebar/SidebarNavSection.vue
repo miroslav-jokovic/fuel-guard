@@ -43,16 +43,16 @@ const hiddenBadgeTotal = computed(() =>
 </script>
 
 <template>
-  <li class="mt-1">
+  <li class="mt-4 first:mt-1">
     <button
       type="button"
-      class="sidebar-section-toggle group flex w-full items-center gap-x-2 rounded-control px-2.5 text-left text-xs font-medium"
+      class="sidebar-section-toggle sidebar-caps group flex w-full items-center gap-x-2 rounded-control px-2.5 text-left text-2xs font-semibold"
       :class="touch ? 'min-h-12' : 'min-h-8'"
       :aria-expanded="open"
       :aria-controls="listId"
       @click="emit('toggle')"
     >
-      <AppIcon v-if="group.icon" :icon="group.icon" class="size-4 shrink-0" aria-hidden="true" />
+      <AppIcon v-if="group.icon" :icon="group.icon" class="size-3.5 shrink-0" aria-hidden="true" />
       <span class="flex-1">{{ group.label }}</span>
       <span
         v-if="!open && hiddenBadgeTotal > 0"

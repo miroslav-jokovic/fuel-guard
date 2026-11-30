@@ -82,24 +82,28 @@ const LAYER_ROLES = new Set([
 ]);
 
 /**
- * The type scale (D-DS6). Seven sizes, and this list is the enforcement point.
+ * The type scale (D-DS6). Eight sizes, and this list is the enforcement point.
  *
  * ── Why this one is a literal and the others are read from tokens.css ───────────────────────────
  * The rules above derive their vocabulary from the token file because the token file DEFINES it.
  * Type is the opposite case: Tailwind ships thirteen sizes whether we want them or not, and the
- * contract is that we use seven of them. There is nowhere in `tokens.css` to express "these seven
+ * contract is that we use seven of them plus two of our own. There is nowhere in `tokens.css` to express "these
  * and not the other six" — `--text-2xs` adds our one addition, but it cannot subtract Tailwind's.
  * So the subtraction lives here, next to the check that enforces it, rather than in prose that
- * nothing reads. `apps/web/CLAUDE.md` states the same seven for humans; if they ever disagree, this
+ * nothing reads. `apps/web/CLAUDE.md` states the same eight for humans; if they ever disagree, this
  * file is the one that fails the build.
  *
  * `text-2xs` (11px) is for dense secondary metadata that is glanced at — chart legends, stage
  * labels, timestamps. Anything meant to be READ belongs at `text-xs` or above; that is why the
  * certificate fingerprints moved up rather than into this tier.
+ *
+ * `text-nav` (15px, 2026-11-30, SIDEBAR-REDESIGN-PLAN.md D-SB9) is the eighth and has exactly one
+ * job: the sidebar's page names, which are hunted for among thirty rows. It is not a body size —
+ * a page's own text stays at `text-sm`.
  */
-const TEXT_SIZES = new Set(["2xs", "xs", "sm", "base", "lg", "2xl", "3xl"]);
+const TEXT_SIZES = new Set(["2xs", "xs", "sm", "nav", "base", "lg", "2xl", "3xl"]);
 /** Every size Tailwind emits, so the rule can tell a SIZE from a colour role sharing the prefix. */
-const TEXT_SIZE_PATTERN = "(?:2xs|xs|sm|base|lg|[2-9]xl|xl)";
+const TEXT_SIZE_PATTERN = "(?:2xs|xs|sm|nav|base|lg|[2-9]xl|xl)";
 
 /**
  * Tailwind's own structural suffixes for these prefixes — widths, sides, styles and offsets, none of
@@ -111,7 +115,7 @@ const STRUCTURAL = new Set([
   "t", "r", "b", "l", "x", "y", "s", "e", "none", "solid", "dashed", "dotted", "double", "hidden",
   "collapse", "separate", "inset", "offset", "reverse", "current", "transparent", "inherit",
   // text-* utilities that are about SIZE or ALIGNMENT and merely share the prefix.
-  "xs", "sm", "base", "lg", "xl", "2xl", "3xl", "4xl", "5xl", "6xl", "7xl", "8xl", "9xl",
+  "xs", "sm", "nav", "base", "lg", "xl", "2xl", "3xl", "4xl", "5xl", "6xl", "7xl", "8xl", "9xl",
   "left", "center", "right", "justify", "start", "end", "wrap", "nowrap", "balance", "pretty",
   "ellipsis", "clip",
 ]);
@@ -157,7 +161,7 @@ const RULES = [
     violates: (m) => !ELEVATION_ROLES.has(m[1]),
   },
   {
-    name: "text size outside the scale (use text-2xs/xs/sm/base/lg/2xl/3xl)",
+    name: "text size outside the scale (use text-2xs/xs/sm/nav/base/lg/2xl/3xl)",
     classesOnly: true,
     re: new RegExp(`\\btext-(\\[[^\\]]*\\]|${TEXT_SIZE_PATTERN})(?![\\w-])`, "g"),
     violates: (m) => !TEXT_SIZES.has(m[1]),

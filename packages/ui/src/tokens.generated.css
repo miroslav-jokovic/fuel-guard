@@ -432,6 +432,13 @@
      Anything that must be READ rather than glanced at belongs at text-xs or above. */
   --text-2xs: 0.6875rem;
 
+  /* An eighth text size, for one job: the sidebar's page names (2026-11-30,
+     docs/plans/design-system/SIDEBAR-REDESIGN-PLAN.md D-SB9). They are read while hunting for a
+     page, at arm's length, among thirty rows; at 14 px in secondary ink the owner found them small
+     and hard to spot. 15 px is the step between text-sm and text-base that every desktop sidebar
+     reader settles on; naming it keeps it out of arbitrary values. Nothing else uses it. */
+  --text-nav: 0.9375rem;
+
   /* ── stacking order (D-DS4a) ───────────────────────────────────────────────────────────────────
      Eight tiers, because the app genuinely has eight. They replace a ladder that had grown to
      z-scrim, z-popover and z-toast — numbers chosen to win an argument rather than to describe a
