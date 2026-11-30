@@ -1,0 +1,177 @@
+# Load Wizard, forced BOL and POD, automatic placards, in-app truck navigation (2026-11-29)
+
+**Status:** plan, owner-approved 2026-11-29 ("proceed as proposed and plan and start building"). Decisions are D-LW1
+onwards, owner questions Q-LW1 onwards. Progress is one file per entry in `docs/plans/drivers-app/wizard-progress/`
+(`YYYY-MM-DD-HHMM-<step>.md`), never edits to the tables below (parallel chats conflict on adjacent rows).
+
+**What outranks this file:** owner rulings (§1); `DRIVER-APP-ENTERPRISE-PLAN.md` for everything this plan does not
+re-decide (segments S1–S9, D-DA1–14); `docs/plans/document-reading/DOCUMENT-READER-PLAN.md` for how the reader works;
+`docs/plans/mcleod/MCLEOD-API-KIT-PLAN-V2.md` (T3, MK4) for every McLeod image write; `@hazmat/engine` is ruled precise
+(owner 2026-09-08) and is not changed by this plan.
+
+**Where this plan sits.** It turns three enterprise-plan rows into one driver flow: DF-4/DF-5 (one button per step,
+the scanner inside the step), DF-15 (hazmat placards, now automatic) and DF-21 (navigation, now full in-app guidance
+instead of Option A first). Enterprise plan D-DA4 (Option A first) is superseded by D-LW12 below, by name.
+
+---
+
+## 1. Owner rulings (2026-11-29, chat)
+
+1. **The driver must scan the BOL at pickup.** Once scanned and saved it is sent to 360, read, and the placard
+   calculator runs immediately. It proposes the placards for a hazmat load; **dispatch or safety approves**; the driver's
+   app then shows the placards needed for the current load. Automated end to end.
+2. **"Zero mistake tolerance"** for the scanner and reader. Ruled as proposed: zero UNCHECKED mistakes (D-LW2).
+3. **Every page must be scanned** — the system must make sure the driver has scanned all the pages they hold.
+4. **Proof of delivery must be scanned after delivery, and forced.**
+5. **A Load Wizard:** the driver fills a form and scans documents, step by step (J.B. Hunt as the reference).
+6. **Full in-app navigation** on HERE ("we have paid a Pro HERE licence"), kept simple: semi-truck routes with distance,
+   tolls, weight, hazmat, height and the other filters a truck needs.
+
+## 2. What exists (code read on origin/main `609171bf1`, 2026-11-29)
+
+| Piece | Where | State |
+|---|---|---|
+| Our scanner, iOS + Android | `app/scan.tsx`, `modules/capture-native` (#2626, #2697) | Built; opened by the stop BOL slot and hazmat capture |
+| Stop photo slots | `packages/shared/src/loadsContract.ts:44` (`PHOTO_SLOTS`), `:69` (`REQUIRED_PHOTOS_BY_STOP_KIND`) | `bol` is the only document slot (`:85`); **no `pod`** |
+| Stop photos storage | `load_stop_photos` (0085), bucket `load-photos` | Never read by anything |
+| Hazmat capture | `hazmat_documents` (0092), bucket `hazmat`, `/api/me/hazmat/...` | A second pipeline, with its own extraction job |
+| The reader | `apps/api/src/modules/document-reading/` | Built: sources, pages, assemblies (0454), reads (0455), profile `shipping_document` |
+| Reader intake of bytes another module holds | `intake/storedBytes.ts` (`intakeStoredBytes`) | Built for inspections (IC10); always writes origin `upload` |
+| `driver_scan` origin | `0448` `document_sources_origin_check` | Allowed by the schema, **written by nothing** |
+| Placard engine | `packages/hazmat-engine` | Built, ruled precise |
+| Office hazmat review | `hazmat/routes/index.ts:223` (`/loads/:id/review`, `canReview`), `HazmatReviewPage.vue` | Built |
+| HERE truck routing | `packages/shared/src/smartFueling/hereRoute.ts:40-58` | Live; returns `instructions`. Load routes pass `grossWeightLb: null`, `hazmat: []` (`livemap/liveMapLoadRoute.ts:62-66`) |
+| Stop footer | `app/loads/[id]/stop/[stopId].tsx:154-177` (`stopFooter`) | One primary action at a time; becomes the wizard's first version |
+| Driver outbox | `apps/driver/src/data/policy.ts:24,100` | Still dead-letters after 8 attempts (enterprise S1.4/N-17, not this plan) |
+
+## 3. Decisions
+
+### The document pipeline
+
+- **D-LW1, one pipeline.** Every driver document (stop BOL, POD, hazmat BOL) becomes a reader source with origin
+  `driver_scan`, `origin_ref` = the `load_stop_photos.id`, `matched_driver_id` = the driver. One stop's pages of one
+  slot become one **assembly** in capture order (D-DR14: a document is an ordered set of pages). `load_stop_photos`
+  stays the driver-facing record (it is what the app syncs and the office load page shows); the reader source is the
+  read side. The hazmat capture path (`hazmat_documents`) moves onto the same intake in W5 and its separate extraction
+  job retires there — never a third pipeline.
+- **D-LW2, zero unchecked mistakes, fail closed.** No reader misreads nothing (vendors claim 95–99 % on printed fields;
+  a model's own confidence is not a usable signal, arXiv 2606.24420 — already our rule, DOCUMENT-READER-PLAN). So a
+  placard proposal exists only when every layer passes; any failure means "needs a person", never a guess:
+  1. the scanner gate (built);
+  2. **two independent reads** must agree on every critical field (UN number, class, packing group, quantity, weight);
+     agreement between independent readers is the confidence signal (arXiv 2608.30616: 98.7 % correct when all agree);
+  3. **the 49 CFR 172.101 table**: UN number, proper shipping name, class and packing group must be one real row;
+  4. **the McLeod tie-out**: BOL number, shipper, pieces and weight against the order;
+  5. **arithmetic**: line items sum to the totals line;
+  6. **required content**: every hazmat line's elements, the emergency response phone (172.604), the shipper's
+     certification (172.204);
+  7. **a person approves** (dispatch or safety), with the page images beside the proposal.
+- **D-LW3, every page.** Five checks together, because none is enough alone:
+  1. before the camera opens, the driver answers **"How many pages did the shipper give you?"**, and the scan needs
+     that many;
+  2. **"Page n of N"**: a multi-page hazmat shipping paper must number every page and state the total on page 1
+     (49 CFR 172.201(c)); the reader reads the numbers, and a gap or a missing last page asks for that page by number
+     before the driver leaves the dock;
+  3. the certification/signature block (normally the last page) must be present;
+  4. duplicates and order (reader P6/P7);
+  5. the McLeod tie-out disagreeing asks "did you miss a page?". Late pages stay possible (0645 late photos).
+  Non-hazmat BOLs often carry no page numbers; for them checks 1, 3, 4 and 5 apply.
+- **D-LW4, forced, never a dead end.** "Complete pickup" waits for an accepted BOL scan; "Complete delivery" waits for
+  an accepted POD with a signature found. Every lock has a way out that becomes an office exception, never a stuck
+  driver (D58): "the shipper gave me no paper", "the receiver will not sign" — a reason, a photo, and a Follow-ups line.
+- **D-LW5, POD missed after leaving.** Leaving the delivery geofence without a POD: a push to the driver at once, a
+  Follow-ups desk line after 30 min. **The hard block on the next pickup is OFF by default** and is an org setting in
+  `driver_app_features` (D-DA13), because a block that strands a truck costs more than a late POD the desk chases.
+- **D-LW6, POD slot.** `pod` joins `PHOTO_SLOTS` and `DOCUMENT_PHOTO_SLOTS`; a dropoff requires `pod` instead of `bol`
+  (`REQUIRED_PHOTOS_BY_STOP_KIND`). `load_stop_photos.slot` is free-form text with no CHECK (`0085_driver_loads.sql:220`), so no migration.
+  McLeod's later image write maps pickup+bol → BOL and dropoff+pod → POD (T3 D-3) without guessing from the stop kind.
+
+### Placards
+
+- **D-LW7, the closed loop.** read passes D-LW2 → the engine proposes → push to the approvers → approve or correct in
+  360 with the images beside it → the driver's load shows the placards → the driver photographs the placarded truck on
+  **all four sides** (172.504: each side and each end) → the office sees it. The carrier carries the placard duty
+  (172.506(a)(1)); the photo makes it evidence instead of a hope.
+- **D-LW8, approval time.** Unapproved after 10 min → safety is pushed and the driver's screen offers one-tap call.
+  Who approves at night and on weekends is **Q-LW1**.
+- **D-LW9, the approved placard feeds the route.** The approved hazmat classes and the read gross weight become the
+  load's HERE truck profile, which closes `liveMapLoadRoute.ts:62-66`'s open TC4 for every load with a read BOL.
+
+### The wizard
+
+- **D-LW10, server-defined steps over a fixed catalogue.** The app ships a fixed, tested set of step types; which steps
+  a stop gets is data on the server. Why: OTA is retired (D-AWS16), so every hard-coded form change would wait for a
+  store release; the enterprise trucking apps (Omnitracs, Trimble/PeopleNet, Platform Science, Samsara) all work this
+  way. Catalogue: Got it · Navigate · Arrived (offered at the geofence) · Checked in · Trailer and seal · Scan BOL (page
+  count first) · Placards (wait for approval + 4-side photo) · Depart · Scan POD (signature check) · Shortage/damage ·
+  Odometer. Rules choose by stop kind, hazmat and customer; the first rule set is today's `REQUIRED_PHOTOS_BY_STOP_KIND`
+  plus D-LW6, stated once in `packages/shared`.
+- **D-LW11, one big button at a time** (D-DV27, built). Required steps are marked; Complete unlocks only when they are
+  done. While the truck moves only the next-stop view, Got it and a call work (D-DA5).
+
+### Navigation
+
+- **D-LW12, full in-app guidance, on an engine we do not write.** Snapping, off-route detection, re-routing, voice and
+  offline are the hard part, and mature engines exist. Supersedes D-DA4 (Option A first).
+  - **If our HERE contract includes the HERE SDK *Navigate* licence** (HERE's docs: Navigate is contract-only; the
+    self-serve plans are Limited and Base): **HERE SDK Navigate** in a native full-screen view, the `capture-native`
+    pattern. Truck guidance, restriction warnings ahead (WarnerEngine), truck speed limits, lane guidance, offline
+    maps with offline truck routing (since 4.26 the truck layer must be enabled explicitly).
+  - **If not:** Ferrostar on the phone following our server's HERE Routing v8 truck routes, re-route through the server,
+    `expo-speech` for voice — and HERE's written confirmation that Routing v8 may feed live guidance.
+  - Which one is **Q-LW2** (owner reads the contract).
+- **D-LW13, the truck profile is the office's; the driver's choices are bounded.** Height, width, length, gross weight,
+  axle weight, axles, trailers, hazmat classes and tunnel category come from the truck and the load (D-LW9) and the
+  driver cannot change them — a driver can never take hazmat off a route. Fastest/shortest, avoid tolls, avoid ferries,
+  avoid unpaved are driver choices only where the org allows them (`driver_app_features`, D-DA13); the default is
+  **Q-LW3**. Shown: toll cost (`return=tolls`), miles and time left on the route (Q-DA1 is answered by this ruling:
+  the route's own figures, labelled as the route's), restrictions ahead, the next stop.
+- **D-LW14, location comes back.** Foreground location while the app is in use, for guidance, the geofence and the
+  driving lock; background only during active guidance. Supersedes D-PR6/D-PR7 by name; the iOS purpose strings, the
+  privacy manifest and Play's Data Safety form change with it (enterprise S6 owns the files).
+
+## 4. Build order
+
+Each W row is one PR (or two where the rule "a column and its first reader ship in separate merges" demands it).
+
+| # | Step | Needs |
+|---|---|---|
+| W0 | This plan | — |
+| W1 | **Driver scans reach the reader**: `intakeStoredBytes` takes an origin; a synced stop document photo is intaken as `driver_scan`; a stop slot's pages become one assembly; the read is requested with `shipping_document` | — |
+| W2 | **POD slot** (D-LW6) in shared, API and app; dropoff requires `pod` | — |
+| W3 | **Page count + Complete locks** (D-LW3.1, D-LW4) in the stop screen, with the way-out reasons | W2 |
+| W4 | **Read checks** D-LW2 2–6 and D-LW3 2–5 as pure, tested functions over a read result; the read's verdict is `accepted` / `retake page n` / `needs a person` | W1 |
+| W5 | Hazmat capture onto the same intake; its extraction job retires | W1, W4 |
+| W6 | **Placard proposal + approval push + driver placard screen + 4-side photo** (D-LW7, D-LW8) | W4 |
+| W7 | Wizard step catalogue and server rules (D-LW10); the stop screen renders from them | W3 |
+| W8 | POD-missed reminder + Follow-ups line (D-LW5); needs location (D-LW14) | W2, enterprise S6 |
+| W9 | Navigation (D-LW12–14) | Q-LW2 |
+| W10 | McLeod BOL/POD images (T3 MK4) | API Kit, Alex's written OK, T3's quality gate |
+
+Not in this plan, but needed before any driver uses it: enterprise S1.4/N-17 (the outbox never gives up, "Got it" in the
+app), S7 (Firebase for Android push, logins), S5 (device gate).
+
+## 5. Owner questions
+
+- **Q-LW1. Who approves placards at night and on weekends?** The 10-minute escalation (D-LW8) needs a named on-call
+  person or role; a driver cannot leave a shipper unplacarded. Recommend: dispatch on shift, then the safety on-call
+  phone.
+- **Q-LW2. Does our HERE contract include the HERE SDK Navigate licence, and for how many devices?** HERE's public
+  self-serve plans are Limited and Base; a "Pro" plan appears only in one third-party source and could not be confirmed.
+  Answer decides D-LW12's branch. Recommend: read the contract, and if absent ask HERE for a per-device quote.
+- **Q-LW3. May drivers choose "avoid tolls" and "shortest" themselves?** Recommend: avoid tolls yes, shortest no
+  (shortest is rarely truck-cheapest), both as org settings.
+- **Q-LW4. Does billing / do customers accept a signature on the tablet's glass as a POD?** Until answered the POD is a
+  scanned paper.
+
+## 6. Sources
+
+- 49 CFR 172.201(c) (continuation pages), 172.504 (placards on each side and end), 172.506 (shipper provides, carrier
+  affixes), 172.604, 172.204 — https://www.law.cornell.edu/cfr/text/49/
+- HERE SDK licences: https://docs.here.com/here-sdk/docs/android-introduction-editions ; truck navigation:
+  https://docs.here.com/here-sdk/docs/android-navigation-truck ; changelog (4.26 truck layer):
+  https://docs.here.com/here-sdk/docs/here-sdk-for-ios-navigate-changelog-1
+- Ferrostar React Native, unpublished: https://github.com/stadiamaps/ferrostar/pull/883
+- Confidence signals: https://arxiv.org/abs/2606.24420 ; agreement as confidence: https://arxiv.org/pdf/2608.30616
+- J.B. Hunt Carrier 360 driver overview:
+  https://www.jbhunt.com/content/dam/jbhunt/technology/carrier-360/carrier-360-dray-help-center/pdfs/Carrier%20360%20Mobile%20-%20Driver%20Overview.pdf
