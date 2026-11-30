@@ -86,6 +86,8 @@ interface InvitationRow {
   sms_token_hash?: string | null;
   expires_at: string;
   revoked_at: string | null;
+  /** AS-2 (0671): what the link was sent for. NULL = the full application; otherwise only these parts. */
+  requested_parts?: string[] | null;
   /** 15 U.S.C. 7001(c) consent recorded (A4 sets it; nothing sets it yet). */
   consented_at: string | null;
   /** All four APPLICATION_RELEASE_ORDER instruments signed (A5 sets it). */
@@ -193,9 +195,15 @@ export interface InvitationPhases {
   applicationSentAt: string | null;
   /** AF5: the office opened signing. The page shows "you sign in our office" until it has. */
   signingOpenedAt: string | null;
+  /**
+   * AS-2 (0671, D-AS9): what the office sent this link for. NULL = the full application. The page (AS-3)
+   * opens only these parts, and skips any whose step is already done in the office (D-AS7).
+   */
+  requestedParts: string[] | null;
 }
 
 export const phasesOf = (row: {
+  requested_parts?: string[] | null;
   consented_at: string | null;
   intake_completed_at?: string | null;
   releases_completed_at: string | null;
@@ -213,6 +221,7 @@ export const phasesOf = (row: {
   approvedAt: row.approved_at ?? null,
   signingOpenedAt: row.signing_opened_at ?? null,
   submittedAt: row.submitted_at,
+  requestedParts: row.requested_parts ?? null,
 });
 
 /**
@@ -297,7 +306,7 @@ export async function resolveInvitation(
   const { data } = await admin
     .from("application_invitations")
     .select(
-      "id, org_id, driver_id, token_hash, sign_token_hash, sms_token_hash, expires_at, revoked_at, consented_at, "
+      "id, org_id, driver_id, token_hash, sign_token_hash, sms_token_hash, expires_at, revoked_at, requested_parts, consented_at, "
       + "intake_completed_at, releases_completed_at, application_sent_at, review_requested_at, approved_at, signing_opened_at, "
       + "submitted_at, handbook_filed_at, sign_link_expires_at, unlock_failures, required_questions, carrier_questions",
     )

@@ -184,6 +184,22 @@ describe("the endpoint answers exactly what the fold answers", () => {
     expect(result).toEqual(hiringChecklist(asInputs()));
   });
 
+  /**
+   * AS-2 (D-AS1): an applicant added at the desk has a live invitation that records no parts — nothing was
+   * sent, so "Invitation sent" must not read done. The same rows with the link sent read it done.
+   */
+  it("an applicant added with nothing sent is not invited; the same link once sent is", async () => {
+    const row = { id: INVITE, driver_id: DRIVER, created_at: "2026-09-01T00:00:00Z", application_sent_at: null, review_requested_at: null, approved_at: null, signing_opened_at: null, submitted_at: null };
+    const stateOf = async (requested_parts: string[] | null) => {
+      const result = await applicantChecklist(seed({ application_invitations: [{ ...row, requested_parts }] }).client, ORG, DRIVER, TODAY);
+      if (isChecklistError(result)) throw new Error(JSON.stringify(result));
+      return result.steps.find((s) => s.key === "invitation_sent")?.state;
+    };
+    expect(await stateOf([])).not.toBe("done");
+    expect(await stateOf(["documents"])).toBe("done");
+    expect(await stateOf(null)).toBe("done");
+  });
+
   /** And it must keep matching as the evidence changes, or the comparison above proves one case. */
   it("matches the fold for an applicant nobody has invited", async () => {
     const rec = seed({

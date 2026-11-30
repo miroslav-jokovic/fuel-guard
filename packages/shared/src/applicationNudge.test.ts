@@ -250,3 +250,29 @@ describe("waiting for the office to send the application", () => {
   });
 });
 });
+
+describe("a link sent for chosen parts is reminded only about those parts (AS-2)", () => {
+  const plan = (over: Partial<NudgeCandidate>) => planApplicationNudges([partOne(over)], NOW);
+
+  it("a full link (NULL) is reminded exactly as before", () => {
+    expect(plan({ requested_parts: null })[0]?.part).toBe("part_one");
+  });
+
+  it("an applicant added at the desk, with nothing sent, is never reminded", () => {
+    expect(plan({ requested_parts: [] })).toEqual([]);
+  });
+
+  it("a photos-only link is never \"stopped\" — the list is optional and has no end", () => {
+    expect(plan({ requested_parts: ["documents"] })).toEqual([]);
+  });
+
+  it("a Part 1 link is reminded while Part 1 is open, and not once it is finished", () => {
+    expect(plan({ requested_parts: ["part1"], intake_completed_at: null })[0]?.part).toBe("part_one");
+    expect(plan({ requested_parts: ["part1"], intake_completed_at: hoursAgo(85) })).toEqual([]);
+  });
+
+  it("a permissions link is reminded until the permissions close, on paper or on the link", () => {
+    expect(plan({ requested_parts: ["permissions"] })[0]?.part).toBe("part_one");
+    expect(plan({ requested_parts: ["permissions"], releases_completed_at: hoursAgo(85) })).toEqual([]);
+  });
+});

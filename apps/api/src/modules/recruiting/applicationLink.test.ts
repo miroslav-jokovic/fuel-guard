@@ -67,7 +67,7 @@ describe("sending the link again", () => {
     const update = rec.writes().find((q) => q.table === "application_invitations")!;
     const patch = update.write!.payload as { token_hash: string; expires_at: string };
     // The link returned is the one whose hash was written, and the old link is not it.
-    expect(patch.token_hash).toBe(hashInvitationToken(out.link.split("/apply/")[1]!));
+    expect(patch.token_hash).toBe(hashInvitationToken(out.link!.split("/apply/")[1]!));
     expect(patch.expires_at).toBe("2026-10-11T12:00:00.000Z");
     // Conditional on still being re-sendable, so a revoke that lands first wins.
     expect(update.filters()).toEqual(expect.arrayContaining([
@@ -150,7 +150,7 @@ describe("sending the link again", () => {
     const [audit] = rec.writtenRows("audit_logs");
     expect(audit).toMatchObject({ action: "compliance.application_link_resent", entity_id: INV });
     expect(audit!.meta).toEqual({ driverId: DRIVER, expiresAt: "2026-10-11T12:00:00.000Z" });
-    const token = "link" in out ? out.link.split("/apply/")[1]! : "";
+    const token = "link" in out ? out.link!.split("/apply/")[1]! : "";
     expect(JSON.stringify(audit)).not.toContain(token);
     expect(JSON.stringify(audit)).not.toContain(hashInvitationToken(token));
   });

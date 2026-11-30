@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 /**
  * The parts of an application the office can send on their own (ADD-AND-SEND-PLAN.md D-AS9, owner
  * 2026-11-30: *"we need option to select each step separately and to send it to applicant"*).
@@ -32,10 +34,29 @@ export type ApplicationPart = (typeof APPLICATION_PARTS)[number];
 const PART_SET: ReadonlySet<string> = new Set(APPLICATION_PARTS);
 export const isApplicationPart = (v: string): v is ApplicationPart => PART_SET.has(v);
 
-/** Does this link open `part`? NULL — the full application — opens every part. */
-export const linkOpensPart = (requested: readonly string[] | null, part: ApplicationPart): boolean =>
-  requested === null || requested.includes(part);
+/**
+ * The parts only the MAIN link's first send can open (D-AS12). The later ones each already have their own
+ * office act with its own legal checks — the form (`sendApplication`, 0365's questions stamp), packet
+ * signing (`sendForSigning`, its own 72-hour sign token and the office-completes refusal), the videos
+ * (`sendOrientationVideos`) — and the handbook is signed on the packet's link (D-AW16). Re-implementing
+ * those inside one combined send would be a second copy of each rule; the Send panel calls them instead.
+ */
+export const FIRST_SEND_PARTS = ["part1", "permissions", "documents"] as const satisfies readonly ApplicationPart[];
+export type FirstSendPart = (typeof FIRST_SEND_PARTS)[number];
+
+/** Does this link open `part`? NULL — the full application — opens every part. Absent (a row read without the column) is NULL. */
+export const linkOpensPart = (requested: readonly string[] | null | undefined, part: ApplicationPart): boolean =>
+  requested == null || requested.includes(part);
 
 /** Has anything been sent on this link? `[]` is an applicant added at the desk with nothing sent yet. */
-export const linkWasSent = (requested: readonly string[] | null): boolean =>
-  requested === null || requested.length > 0;
+export const linkWasSent = (requested: readonly string[] | null | undefined): boolean =>
+  requested == null || requested.length > 0;
+
+/**
+ * The office adds first-send parts to an applicant's live link (D-AS1's "Send" after "Add", or more parts
+ * later). At least one; the link is rotated and the new one sent, so the earlier link stops working.
+ */
+export const applicationPartsSendSchema = z.object({
+  parts: z.array(z.enum(FIRST_SEND_PARTS)).min(1).max(FIRST_SEND_PARTS.length),
+});
+export type ApplicationPartsSend = z.infer<typeof applicationPartsSendSchema>;

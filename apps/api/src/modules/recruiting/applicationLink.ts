@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   canResendApplicationLink,
+  type FirstSendPart,
   renderApplicantEmail,
   renderApplicationLinkResentEmail,
   stoppedBeforeLinkExpires,
@@ -40,13 +41,19 @@ import { messageInputs } from "./messageWording.js";
 
 export interface ApplicationLinkResult {
   invitation: Record<string, unknown>;
-  /** The only copy of the link that will ever exist outside the applicant's inbox. */
-  link: string;
+  /**
+   * The only copy of the link that will ever exist outside the applicant's inbox. Null only for `added`:
+   * nothing was sent, and a link shown on the office's screen would be a send by another name.
+   */
+  link: string | null;
   delivery: ApplicationInviteDelivery;
   /** Q-AW55: what became of the invitation by text. `null` when none was asked for. */
   text: ApplicationInviteTextOutcome | null;
-  /** `resent` — the same invitation, a new link; `created` — a new invitation, an empty application. */
-  mode: "resent" | "created";
+  /**
+   * `resent` — the same invitation, a new link; `created` — a new invitation, an empty application, sent;
+   * `added` — a new invitation and nothing sent (AS-2, D-AS1's "Add").
+   */
+  mode: "resent" | "created" | "added";
 }
 
 /** The drawer's text half (Q-AW55): the number the recruiter typed, under the attestation the schema required. */
@@ -68,7 +75,7 @@ export const isApplicationLinkError = (v: unknown): v is ApplicationLinkError =>
 
 // ⚠ ONE string literal, as the route's own `INVITE_COLS` explains.
 export const INVITE_COLS =
-  "id, driver_id, email, expires_at, consented_at, intake_completed_at, releases_completed_at, application_sent_at, review_requested_at, approved_at, signing_opened_at, submitted_at, handbook_filed_at, revoked_at, created_at, sign_link_expires_at, unlock_failures";
+  "id, driver_id, email, expires_at, requested_parts, consented_at, intake_completed_at, releases_completed_at, application_sent_at, review_requested_at, approved_at, signing_opened_at, submitted_at, handbook_filed_at, revoked_at, created_at, sign_link_expires_at, unlock_failures";
 
 const applyLink = (env: Env, token: string): string => `${env.WEB_APP_URL}/apply/${token}`;
 
@@ -118,7 +125,11 @@ export const linkShorterThanDelay = (hours: number): ApplicationLinkError => ({
 export async function createApplicationInvite(
   admin: SupabaseClient,
   env: Env,
-  input: { orgId: string; userId: string; driverId: string; email: string | null; days?: number; text?: InviteTextRequest | null },
+  input: {
+    orgId: string; userId: string; driverId: string; email: string | null; days?: number; text?: InviteTextRequest | null;
+    /** AS-2 (D-AS1, D-AS8): absent = the full application; `[]` = add only, send nothing; else these parts. */
+    parts?: readonly FirstSendPart[];
+  },
 ): Promise<ApplicationLinkResult | ApplicationLinkError> {
   const applicant = await applicantOf(admin, input.orgId, input.driverId);
   if (isApplicationLinkError(applicant)) return applicant;
@@ -139,6 +150,8 @@ export async function createApplicationInvite(
       email: input.email,
       expires_at: expiresAt,
       created_by: input.userId,
+      // 0671: NULL keeps meaning the full application, which is every send that names no parts.
+      requested_parts: input.parts === undefined ? null : [...input.parts].sort(),
     })
     .select(INVITE_COLS)
     .single();
@@ -163,8 +176,15 @@ export async function createApplicationInvite(
     action: "compliance.application_invited",
     entity: "application_invitations",
     entityId: invitation.id,
-    meta: { driverId: input.driverId, expiresAt, email: input.email },
+    meta: { driverId: input.driverId, expiresAt, email: input.email, parts: input.parts ?? null },
   });
+
+  // AS-2 (D-AS1): "Add" — the invitation exists so paper permissions recorded at the desk attach to it,
+  // and nothing leaves the building. Only the token's hash is stored and the token is dropped here, so this
+  // link can never be used; the first send rotates it (`sendApplicationParts`).
+  if (input.parts?.length === 0) {
+    return { invitation, link: null, delivery: { sent: false, email: input.email, reason: "not_sent" }, text: null, mode: "added" };
+  }
 
   const link = applyLink(env, token);
   // §12 MT2: the carrier's wording for the invitation, with the applicant's first name (D-MT3).
@@ -191,6 +211,8 @@ export interface LinkRotation {
   path?: (token: string) => string;
   email?: (carrier: string, link: string, days: number) => RenderedEmail;
   auditAction?: string;
+  /** More of what the act was, for its audit row (AS-2: which parts were sent). Never a token. */
+  auditMeta?: Record<string, unknown>;
 }
 
 /**
@@ -233,7 +255,7 @@ export async function resendOnInvitation(
     entity: "application_invitations",
     entityId: invitation.id,
     // The ids and the expiry (Q-AX5). Never the token or its hash.
-    meta: { driverId: invitation.driver_id, expiresAt },
+    meta: { ...how.auditMeta, driverId: invitation.driver_id, expiresAt },
   });
 
   const link = how.path ? `${env.WEB_APP_URL}${how.path(token)}` : applyLink(env, token);

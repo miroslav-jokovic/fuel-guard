@@ -184,3 +184,18 @@ describe("allReleasesOnFile (AS-0)", () => {
     expect(allReleasesOnFile([])).toBe(false);
   });
 });
+
+describe("applicationInviteCreateSchema parts (AS-2)", () => {
+  const base = { driver_id: "11111111-2222-4333-8444-555555555555" };
+  it("takes no parts (the full application), none sent (add only), or chosen first parts", () => {
+    expect(applicationInviteCreateSchema.safeParse(base).success).toBe(true);
+    expect(applicationInviteCreateSchema.safeParse({ ...base, parts: [] }).success).toBe(true);
+    expect(applicationInviteCreateSchema.safeParse({ ...base, parts: ["documents", "part1"] }).success).toBe(true);
+  });
+  it("refuses a part only its own act may send, and a text when nothing is sent", () => {
+    expect(applicationInviteCreateSchema.safeParse({ ...base, parts: ["packet"] }).success).toBe(false);
+    expect(applicationInviteCreateSchema.safeParse({
+      ...base, parts: [], text_invite: { phone: "+13125550100", applicant_asked: true },
+    }).success).toBe(false);
+  });
+});

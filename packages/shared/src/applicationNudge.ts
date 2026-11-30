@@ -1,4 +1,5 @@
 import { isApplicationSection, type ApplicationSection } from "./applicationSections.js";
+import { linkOpensPart, linkWasSent } from "./applicationParts.js";
 
 /**
  * Abandonment recovery — who walked away, and who may be asked back (A10, D-APP15).
@@ -70,6 +71,13 @@ export interface NudgeCandidate {
    * — or null when there is none. The sweep reads these three tables; the fold only compares.
    */
   part_one_activity_at: string | null;
+  /**
+   * AS-2 (0671): what the link was sent for. NULL or absent = the full application, folded exactly as
+   * before. `[]` = added, never sent — nothing to come back to.
+   */
+  requested_parts?: string[] | null;
+  /** Part 1's own end (`complete_applicant_intake`), for a link sent for Part 1 without the permissions. */
+  intake_completed_at?: string | null;
 }
 
 /** Which visit the driver stopped in. Each gets its own reminder and its own office alert. */
@@ -115,8 +123,24 @@ function partOf(c: NudgeCandidate): NudgePart | null {
     const spent = c.nudged_at !== null && Date.parse(c.nudged_at) >= Date.parse(c.application_sent_at);
     return spent ? null : "part_two";
   }
-  if (!c.consented_at || c.releases_completed_at) return null;
-  return c.nudged_at ? null : "part_one";
+  if (!c.consented_at || c.nudged_at) return null;
+  return firstVisitOutstanding(c) ? "part_one" : null;
+}
+
+/**
+ * Is anything the first visit was SENT for still undone (AS-2)?
+ *
+ * A full link's first visit ends with the permissions, as it always has. A link sent for chosen parts owes
+ * only those: Part 1 ends on its own stamp, the permissions on theirs, and the document photos are an
+ * optional list with no end — so a photos-only link is never "stopped", and its applicant is never told so
+ * nor has their link rotated (the sweep's rotation is what made a wrong reminder harmful, A1).
+ */
+function firstVisitOutstanding(c: NudgeCandidate): boolean {
+  const requested = c.requested_parts ?? null;
+  if (requested === null) return !c.releases_completed_at;
+  if (!linkWasSent(requested)) return false;
+  return (linkOpensPart(requested, "part1") && !c.intake_completed_at)
+    || (linkOpensPart(requested, "permissions") && !c.releases_completed_at);
 }
 
 /**

@@ -37,6 +37,11 @@ describe("applicationParts", () => {
     expect(linkWasSent(null)).toBe(true);
   });
 
+  it("a row read without the column is a full link, never a throw", () => {
+    expect(linkWasSent(undefined)).toBe(true);
+    expect(linkOpensPart(undefined, "documents")).toBe(true);
+  });
+
   it("an added-only link ([]) opens nothing and was not sent", () => {
     expect(linkOpensPart([], "part1")).toBe(false);
     expect(linkWasSent([])).toBe(false);

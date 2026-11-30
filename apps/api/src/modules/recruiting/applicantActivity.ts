@@ -60,6 +60,8 @@ type Invitation = {
   id: string; created_at: string; created_by: string | null; intake_completed_at: string | null;
   application_sent_at: string | null; review_requested_at: string | null; approved_at: string | null;
   submitted_at: string | null; revoked_at: string | null;
+  /** AS-2 (0671): NULL = a full link sent at creation; otherwise the applicant was ADDED, and parts sent later. */
+  requested_parts: string[] | null;
 };
 /** A table, as `admin.from("<literal>")` — see `byDriver`. */
 type Table = () => ReturnType<SupabaseClient["from"]>;
@@ -82,7 +84,7 @@ export async function applicantActivity(
 
   const invitations = await byDriver<Invitation>(
     () => admin.from("application_invitations"),
-    "id, created_at, created_by, intake_completed_at, application_sent_at, review_requested_at, approved_at, submitted_at, revoked_at",
+    "id, created_at, created_by, requested_parts, intake_completed_at, application_sent_at, review_requested_at, approved_at, submitted_at, revoked_at",
   );
   const invitationIds = invitations.map((i) => i.id);
   const byInvitation = <T>(table: Table, cols: string) =>
@@ -123,7 +125,9 @@ export async function applicantActivity(
   };
 
   for (const i of invitations) {
-    add(i.created_at, "invited", "Invited to apply", who(i.created_by));
+    // AS-2: a link that records its parts was CREATED by "Add" — the send is a later act with its own audit
+    // row, so the creation must not claim an invitation. Legacy and full links were sent as they were made.
+    add(i.created_at, "invited", i.requested_parts === null ? "Invited to apply" : "Added to the applicant board", who(i.created_by));
     add(i.intake_completed_at, "part_one_finished", "Finished Part 1 of the application");
     add(i.application_sent_at, "application_sent", "Was sent the full application");
     add(i.review_requested_at, "application_finished", "Finished the application and sent it for review");
