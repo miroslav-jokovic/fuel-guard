@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { recordId } from "./recordId.js";
+import { FIRST_SEND_PARTS } from "./applicationParts.js";
 import { driverApplicationSchema, type ApplicationEmployer, type DriverApplication } from "./applicationContract.js";
 import {
   AUTHORIZATION_PURPOSES,
@@ -48,6 +49,15 @@ export const applicationInviteCreateSchema = z.object({
     phone: z.string().min(7).max(40),
     applicant_asked: z.literal(true),
   }).optional(),
+  /**
+   * What the link opens (ADD-AND-SEND-PLAN D-AS1, D-AS8, D-AS12). Absent = the full application, exactly
+   * as before. `[]` = "Add" only: the invitation exists, so paper permissions recorded at the desk attach
+   * to it, and nothing is sent — no email, no text, no link on screen. Otherwise exactly these first parts.
+   */
+  parts: z.array(z.enum(FIRST_SEND_PARTS)).max(FIRST_SEND_PARTS.length).optional(),
+}).refine((b) => !(b.parts?.length === 0 && b.text_invite), {
+  message: "Nothing is sent when only adding the applicant, so there is no link to text.",
+  path: ["text_invite"],
 });
 export type ApplicationInviteCreate = z.infer<typeof applicationInviteCreateSchema>;
 

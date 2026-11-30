@@ -51,7 +51,7 @@ const applyLink = (env: Env, token: string): string => `${env.WEB_APP_URL}/apply
  * compiling. One `const` keeps the literal and the margin both.
  */
 const CANDIDATE_COLS =
-  "id, driver_id, email, expires_at, revoked_at, submitted_at, nudged_at, review_requested_at, approved_at, application_sent_at, consented_at, releases_completed_at";
+  "id, driver_id, email, expires_at, revoked_at, submitted_at, nudged_at, review_requested_at, approved_at, application_sent_at, consented_at, releases_completed_at, requested_parts, intake_completed_at";
 
 /**
  * Part 1's writes outside the draft — the intake row, the photographs, the signed permissions — as one

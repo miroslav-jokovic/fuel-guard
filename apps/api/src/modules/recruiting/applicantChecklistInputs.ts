@@ -3,6 +3,7 @@ import {
   countedPacketMarks,
   driverInquiryQueue,
   handbookStatus,
+  linkWasSent,
   mvrFreshSince,
   roadTestCounts,
   type AuthorizationRow,
@@ -59,6 +60,8 @@ import { recruitingSettings } from "./recruitingSettings.js";
 export interface ChecklistInvitation {
   id: string;
   created_at: string;
+  /** AS-2: what the link was sent for (0671). NULL or absent = the full application; `[]` = nothing sent yet. */
+  requested_parts?: string[] | null;
   /** A-4: when the link's permission ceremony closed. Optional for a row selected without it. */
   releases_completed_at?: string | null;
   /** §7: `complete_applicant_intake`'s stamp. Optional for a row selected without it. */
@@ -152,7 +155,9 @@ export async function checklistInputs(
       // §10 D-CE3: the built-in steps this carrier does not run; the fold honours only hideable keys.
       hiddenSteps: settings.hidden_hiring_steps,
       carrierSteps: carrierSteps.get(s.driverId) ?? null,
-      invitedAt: inv?.created_at ?? null,
+      // AS-2 (D-AS1): an applicant added at the desk has an invitation and nothing sent on it ('{}'); the
+      // step is "Invitation sent", so only a sent link counts. A row selected without the column is a full link.
+      invitedAt: inv && linkWasSent(inv.requested_parts ?? null) ? inv.created_at : null,
       phases: inv
         ? {
             applicationSentAt: inv.application_sent_at,

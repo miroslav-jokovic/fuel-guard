@@ -139,8 +139,38 @@ AS-1 merges alone; AS-2 waits for it to be on staging AND in a release before an
   open. D-AS5 makes the card optional. Candidates: **(a)** the gate is satisfied by the driving record showing
   "medically certified" (the MVR is already a gate); (b) keep refusing until a card or registry check is on file;
   (c) warn, never refuse. **Recommendation: (a)** — it matches where the proof is moving, and keeps a real check
-  in front of the hire. Until ruled, the gate is unchanged.
+  in front of the hire. **RULED (a) by the owner, 2026-11-30 → D-AS11.**
+- **Q-AS2 — when was a part SENT?** An applicant added at the desk and sent parts later has no column holding the
+  send's time: the activity timeline says "Added to the applicant board" at creation (true in every case) and the
+  checklist's "Invitation sent" is dated at creation, while the send itself is in the audit log
+  (`compliance.application_parts_sent`). Candidates: (a) a `parts_sent_at` column, first-send only, in a later
+  migration; (b) read the audit log in the timeline; (c) leave it. **Recommendation: (a)**, in AS-6 — the audit log
+  is evidence, not a read model. Not the owner's to answer unless they disagree; recorded so it is not lost.
+
+## 6a. Decisions taken while building
+
+- **D-AS11 (owner, 2026-11-30, Q-AS1 (a)).** The `medical_certificate` federal gate is satisfied by a driving record
+  showing the driver medically certified, as well as by a card or registry check. Built in AS-5 with the card upload,
+  where the MVR's recorded result is read; until then the gate is unchanged.
+- **D-AS12 (AS-2).** Only Part 1, the permissions and the document photos are sent through the new parts send
+  (`FIRST_SEND_PARTS`). The form, packet signing and the orientation videos each already have an office act with
+  rules of its own — the form stamps the questions the applicant is held to (0365), signing runs on its own
+  72-hour token with the office-completes refusal (0369), the videos have their own page — and the handbook is
+  signed on the packet's link (D-AW16). The Send panel (AS-4) calls those acts; re-implementing them inside one
+  combined send would be a second copy of each rule. ⚠ AS-4 must not fire two acts that rotate the MAIN token in
+  one press (the form and the videos both do), or the first email's link dies; it sequences them or sends one.
+- **D-AS13 (AS-2).** "Send the link again" on an applicant who was only added is their FIRST send — every first part,
+  in the carrier's invitation wording — never a rotation of a link nobody received.
 
 ## 7. Progress log
 
 - 2026-11-30 — plan written from the owner's three answers; facts measured on `main` `ce55370fa`.
+- 2026-11-30 — AS-0 merged (#2795): paper permissions close the link; 0670 repaired links already stuck. The
+  `lint:table-writers` gate needs a new writer file registered AND the regenerated `supabase/schema.generated.sql`
+  committed with any migration.
+- 2026-11-30 — AS-1 merged (#2800): 0671, schema only. `APPLICATION_PARTS` moved to AS-2 because
+  `lint:migration-ordering` refuses code that names a column in the merge adding it (it reads committed changes only,
+  so it passes locally until you commit). Staging applied 0671 the same hour.
+- 2026-11-30 — AS-2 built: parts on the invite (`[]` = Add only), `POST /application-invites/:id/parts`, send-again
+  on an added link (D-AS13), reminders by part, "Invitation sent" only once something was sent, the bundle carries
+  `requestedParts`. Owner ruled Q-AS1 (a).
