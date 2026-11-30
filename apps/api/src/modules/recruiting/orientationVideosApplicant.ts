@@ -39,7 +39,7 @@ import { messageInputs } from "./messageWording.js";
 type LiveInvitation = { id: string; driver_id: string; email: string | null; expires_at: string; revoked_at: string | null; handbook_filed_at: string | null; orientation_videos_sent_at: string | null };
 
 /** The newest unrevoked invitation — `readLiveInvitation`'s rule — with what the send needs. */
-async function liveInvitation(admin: SupabaseClient, orgId: string, driverId: string): Promise<LiveInvitation | null> {
+export async function liveInvitation(admin: SupabaseClient, orgId: string, driverId: string): Promise<LiveInvitation | null> {
   const { data } = await admin
     .from("application_invitations")
     .select("id, driver_id, email, expires_at, revoked_at, handbook_filed_at, orientation_videos_sent_at")
@@ -58,7 +58,7 @@ async function driverEvidence(admin: SupabaseClient, orgId: string, driverId: st
   const [ticks, opens] = await Promise.all([
     admin
       .from("orientation_video_attestations")
-      .select("video_ids, signer_name, attested_at")
+      .select("video_ids, signer_name, attested_at, recorded_by")
       .eq("org_id", orgId)
       .eq("driver_id", driverId)
       .order("attested_at", { ascending: false }),
@@ -72,7 +72,7 @@ async function driverEvidence(admin: SupabaseClient, orgId: string, driverId: st
   if (ticks.error) throw new Error(`Could not read the videos watched: ${ticks.error.message}`);
   if (opens.error) throw new Error(`Could not read the videos opened: ${opens.error.message}`);
   const attestedAt = new Map<string, string>();
-  const tickRows = (ticks.data ?? []) as Array<{ video_ids: string[]; signer_name: string; attested_at: string }>;
+  const tickRows = (ticks.data ?? []) as Array<{ video_ids: string[]; signer_name: string; attested_at: string; recorded_by: string | null }>;
   // Ticks arrive newest first, so each video keeps the newest tick that covered it.
   for (const t of tickRows) for (const id of t.video_ids) if (!attestedAt.has(id)) attestedAt.set(id, t.attested_at);
   const openedAt = new Map<string, string>();
@@ -83,7 +83,8 @@ async function driverEvidence(admin: SupabaseClient, orgId: string, driverId: st
   return {
     attestedAt,
     openedAt,
-    lastAttestation: last ? { signerName: last.signer_name, attestedAt: last.attested_at } : null,
+    // AS-5: `recorded_by` set = the office recorded it at the desk, and `signer_name` is the office user's.
+    lastAttestation: last ? { signerName: last.signer_name, attestedAt: last.attested_at, inOffice: last.recorded_by !== null } : null,
   };
 }
 

@@ -205,3 +205,7 @@ AS-1 merges alone; AS-2 waits for it to be on staging AND in a release before an
   (Add / Add and send now) and `SendPartsPanel.vue` sits on the Application card.
 - 2026-11-30 — AS-5 started. Part 1 at the desk waits on the owner (does the office hand applicants the FCRA
   "Summary of Your Rights" on paper?). AS-5a: the signed paper application upload (D-AS14), on the Application card.
+- 2026-11-30 — AS-5a merged (#2817): the signed paper application upload. AS-5b: "Done in the office" on the
+  orientation videos drawer — an attestation row signed by the office user (`recorded_by`, `signer_name` = their name),
+  so the checklist reads it as it reads the applicant's tick. The optional medical card (D-AS5) needed nothing: the
+  applicant's Documents section already lets the recruitment section upload "Medical examiner's certificate".

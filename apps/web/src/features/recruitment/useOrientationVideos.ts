@@ -93,3 +93,23 @@ export function useSendOrientationVideos() {
     },
   });
 }
+
+/** AS-5 (D-AS3): the applicant watched these at the desk; the office records it, signed in its own name. */
+export function useRecordVideosInOffice() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { driverId: string; videoIds: string[] }): Promise<{ attestedAt: string }> => {
+      const res = await apiFetch<{ attestedAt: string }>(`/api/recruitment/applicants/${v.driverId}/orientation-videos/watched-in-office`, {
+        method: "POST",
+        body: { videoIds: v.videoIds },
+      });
+      if (!res.ok || !res.data) throw new Error(res.error?.message ?? "Could not record the videos.");
+      return res.data;
+    },
+    onSuccess: (_r, v) => {
+      void qc.invalidateQueries({ queryKey: applicantVideosKey(v.driverId) });
+      void qc.invalidateQueries({ queryKey: applicantChecklistKey(v.driverId) });
+      void qc.invalidateQueries({ queryKey: pipelineKey });
+    },
+  });
+}

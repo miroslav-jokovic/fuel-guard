@@ -633,7 +633,8 @@
     "apps/api/src/modules/org/routes/orgSettings.ts"
   ],
   "orientation_video_attestations": [
-    "apps/api/src/modules/recruiting/orientationVideosApplicant.ts"
+    "apps/api/src/modules/recruiting/orientationVideosApplicant.ts",
+    "apps/api/src/modules/recruiting/orientationVideosOffice.ts"
   ],
   "orientation_video_opens": [
     "apps/api/src/modules/recruiting/orientationVideosApplicant.ts"

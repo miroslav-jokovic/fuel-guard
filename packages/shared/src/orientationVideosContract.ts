@@ -91,6 +91,15 @@ export const orientationVideoAttestSchema = z.object({
 export type OrientationVideoAttest = z.infer<typeof orientationVideoAttestSchema>;
 
 /**
+ * "Watched in the office" (ADD-AND-SEND-PLAN.md AS-5, D-AS3): the videos the applicant watched at the desk.
+ * No name in the body — the row is signed by the office user pressing it, named server-side (`recorded_by`).
+ */
+export const orientationVideoOfficeSchema = z.object({
+  videoIds: z.array(recordId()).min(1, "Choose the videos they watched.").max(100),
+});
+export type OrientationVideoOffice = z.infer<typeof orientationVideoOfficeSchema>;
+
+/**
  * What the fold is given about one applicant (`HiringChecklistInputs.orientationVideos`): the carrier's
  * required, live video ids, every video this driver has attested, and the office's last send.
  */
@@ -123,8 +132,11 @@ export interface ApplicantOrientationVideos {
   videos: ApplicantOrientationVideo[];
   /** The office's last send on the live invitation; null when never sent (or no invitation). */
   sentAt: string | null;
-  /** The newest tick: the name the applicant typed and when. */
-  lastAttestation: { signerName: string; attestedAt: string } | null;
+  /**
+   * The newest tick: the name typed and when. `inOffice` (AS-5): the office recorded it at the desk, so the
+   * name is the office user's, not the applicant's. Optional: absent from an API before AS-5.
+   */
+  lastAttestation: { signerName: string; attestedAt: string; inOffice?: boolean } | null;
   /** False with no live invitation — there is no link to send the videos on. */
   canSend: boolean;
 }
