@@ -12,7 +12,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
  * (`ResizeObserver`) and switches at `twoPaneAt` (840 px, R1's expanded class).
  *
  * ── WHAT EACH MODE DOES ──────────────────────────────────────────────────────────────────────────
- * - **Two panes** (≥ `twoPaneAt`): list ~40%, detail ~60%, side by side and NON-modal — the list stays
+ * - **Two panes** (≥ `twoPaneAt`): the detail half the width between 416 and 672 px, the list the rest
+ *   (see `split` below), side by side and NON-modal — the list stays
  *   readable and clickable, nothing traps focus. With nothing open the detail pane shows `#empty`.
  * - **One pane**: the list alone. The open row is the PAGE's drawer (`SlideOver`, the whole screen on a
  *   phone — D-WD32), told by `v-model:two-pane`. Why not draw the detail in the list's place here: a
@@ -52,6 +53,28 @@ const emit = defineEmits<{ "update:selected": [key: string | null]; "update:twoP
 const root = ref<HTMLElement | null>(null);
 const width = ref(0);
 const twoPane = computed(() => width.value >= props.twoPaneAt);
+/**
+ * How the two panes share the width (D-WD31 amended 2026-11-30). The detail is half of it, held between
+ * 26rem and 42rem; the list takes the rest. It was a fixed 40/60, and 60% of a wide monitor is a 1,270 px
+ * pane for a call script and a two-field form, while the list beside it got 690 px and fell back to cards
+ * — two columns of them (owner's screenshot, 2026-11-30: "on larger screens we should have tables"). The
+ * detail's content is a column of text and one form: 672 px reads it whole (the 1440 px screenshot of
+ * 2026-11-29 had it at ~600 px), and every pixel past that is the list's, where rows are compared.
+ *
+ * The list's width is also told to the `#list` slot, so the list chooses its form for the space it
+ * really has: a table where its columns fit, cards where they would scroll sideways. `DataTable` by
+ * itself reads the WINDOW, which in two panes is wrong both ways. Computed here, not observed, because
+ * this component sets the columns: one number drives the grid and the slot. One pane: the whole width.
+ */
+const GAP = 24;
+const DETAIL_MIN = 416;
+const DETAIL_MAX = 672;
+const split = computed(() => {
+  if (!twoPane.value) return { list: width.value, detail: 0 };
+  const detail = Math.round(Math.min(DETAIL_MAX, Math.max(DETAIL_MIN, (width.value - GAP) / 2)));
+  return { list: Math.floor(width.value - GAP - detail), detail };
+});
+const listWidth = computed(() => split.value.list);
 watch(twoPane, (v) => emit("update:twoPane", v));
 
 function select(key: string | null): void {
@@ -132,15 +155,15 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="root" class="min-w-0" :data-panes="twoPane ? 'two' : 'one'">
-    <div v-if="twoPane" class="grid grid-cols-5 items-start gap-6">
-      <section :aria-label="listLabel" class="col-span-2 min-w-0" data-pane="list">
-        <slot name="list" :two-pane="true" :selected="selected" :select="select" />
+    <div v-if="twoPane" class="grid items-start gap-6" :style="{ gridTemplateColumns: `minmax(0, 1fr) ${split.detail}px` }">
+      <section :aria-label="listLabel" class="min-w-0" data-pane="list">
+        <slot name="list" :two-pane="true" :list-width="listWidth" :selected="selected" :select="select" />
       </section>
       <section
         ref="pane"
         :aria-label="detailLabel"
         :style="paneMax ? { maxHeight: `${paneMax}px` } : undefined"
-        class="list-detail-pane col-span-3 min-w-0 overflow-y-auto rounded-surface border border-edge bg-surface"
+        class="list-detail-pane min-w-0 overflow-y-auto rounded-surface border border-edge bg-surface"
         data-pane="detail"
       >
         <slot v-if="selected !== null" name="detail" :selected="selected" :close="close" />
@@ -148,7 +171,7 @@ onBeforeUnmount(() => {
       </section>
     </div>
     <section v-else :aria-label="listLabel" class="min-w-0" data-pane="list">
-      <slot name="list" :two-pane="false" :selected="selected" :select="select" />
+      <slot name="list" :two-pane="false" :list-width="listWidth" :selected="selected" :select="select" />
     </section>
   </div>
 </template>
