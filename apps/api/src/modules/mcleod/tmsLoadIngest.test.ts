@@ -138,7 +138,7 @@ describe("a new load from the feed", () => {
     }[];
     expect(stops.map((s) => [s.kind, s.required_photos])).toEqual([
       ["pickup", ["trailer", "bol"]],
-      ["dropoff", ["bol"]],
+      ["dropoff", ["pod"]],
     ]);
   });
 

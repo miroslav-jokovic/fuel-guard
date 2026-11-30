@@ -1,4 +1,4 @@
-import { latePhotoOpen, missingPhotoSlots, nextStop, photoSlotLabel, stopProgress, type Load, type LoadStop } from '@silvicom/shared';
+import { latePhotoOpen, missingPhotoSlots, nextStop, PHOTO_SLOT_ACRONYMS, photoSlotLabel, stopProgress, type Load, type LoadStop } from '@silvicom/shared';
 import type { Tone } from '@/components/tone';
 import type { MaterialSymbolName } from '@/theme/materialSymbols.generated';
 import { countdownLabel } from './todayModel';
@@ -415,7 +415,7 @@ function firstStop(load: Load): LoadStop | null {
 
 /** "BOL and seal", "trailer, BOL and seal": lower case, because it sits mid-sentence. */
 function photoList(slots: readonly string[]): string {
-  const words = slots.map((s) => (s === 'bol' ? 'BOL' : photoSlotLabel(s).toLowerCase()));
+  const words = slots.map((s) => PHOTO_SLOT_ACRONYMS[s] ?? photoSlotLabel(s).toLowerCase());
   if (words.length <= 1) return words.join('');
   return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
 }

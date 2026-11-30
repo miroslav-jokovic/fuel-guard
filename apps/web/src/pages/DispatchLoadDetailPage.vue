@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useRoute } from "vue-router";
-import { isDispatchable, loadBoardState, LOAD_EVENT_LABELS } from "@silvicom/shared";
+import { isDispatchable, loadBoardState, LOAD_EVENT_LABELS, photoSlotLabel } from "@silvicom/shared";
 import PageHeader from "@/components/ui/PageHeader.vue";
 import ChatAboutCard from "@/features/chat/ChatAboutCard.vue";
 import LumperOnLoadCard from "@/features/lumper/LumperOnLoadCard.vue";
@@ -320,7 +320,7 @@ function markBroken(id: string) {
                         : 'bg-warning-50 text-warning-700',
                     ]"
                   >
-                    {{ group.slot }}<span v-if="!group.required" class="pl-1 opacity-70">· extra</span>
+                    {{ photoSlotLabel(group.slot) }}<span v-if="!group.required" class="pl-1 opacity-70">· extra</span>
                   </span>
 
                   <a

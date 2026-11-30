@@ -1,5 +1,5 @@
 import { durationWords } from '@/lib/duration';
-import { missingPhotoSlots, nextStop, type Load, type LoadStop } from '@silvicom/shared';
+import { missingPhotoSlots, nextStop, PHOTO_SLOT_ACRONYMS, type Load, type LoadStop } from '@silvicom/shared';
 
 /**
  * The itinerary's rules, kept out of the component so a node's colour and a window's verdict can be
@@ -181,7 +181,7 @@ export function verdictTone(verdict: WindowVerdict): 'live' | 'act' | 'done' {
 }
 
 function slotWord(slot: string): string {
-  return slot === 'bol' ? 'BOL' : slot.replace(/_/g, ' ');
+  return PHOTO_SLOT_ACRONYMS[slot] ?? slot.replace(/_/g, ' ');
 }
 
 export interface PhotoRowView {

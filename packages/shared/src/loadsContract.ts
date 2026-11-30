@@ -41,17 +41,25 @@ export const DRIVER_DONE_STOP_STATUSES: readonly StopStatus[] = ["completed", "s
  * The photo slots a stop can require. Free-form `text[]` in the DB so dispatch can add one without a
  * migration; this list is what the app knows how to label and prompt for.
  */
-export const PHOTO_SLOTS = ["trailer", "seal", "bol", "damage", "load_secured", "other"] as const;
+export const PHOTO_SLOTS = ["trailer", "seal", "bol", "pod", "damage", "load_secured", "other"] as const;
 export type PhotoSlot = (typeof PHOTO_SLOTS)[number];
 
 export const PHOTO_SLOT_LABELS: Record<string, string> = {
   trailer: "Trailer",
   seal: "Seal",
   bol: "Bill of lading",
+  pod: "Proof of delivery",
   damage: "Damage / condition",
   load_secured: "Load secured",
   other: "Other",
 };
+
+/**
+ * The slots a driver says as letters, mid-sentence ("BOL and seal"). One list, read by every driver-app
+ * phrase that names a slot; three of them each tested `slot === 'bol'` until the POD slot (LOAD-WIZARD-PLAN
+ * D-LW6) would have made it six.
+ */
+export const PHOTO_SLOT_ACRONYMS: Readonly<Record<string, string>> = { bol: "BOL", pod: "POD" };
 
 /** Human label for a slot, falling back to the raw value so an unknown slot still renders. */
 export function photoSlotLabel(slot: string): string {
@@ -69,7 +77,9 @@ export function photoSlotLabel(slot: string): string {
  */
 export const REQUIRED_PHOTOS_BY_STOP_KIND: Readonly<Record<StopKind, readonly PhotoSlot[]>> = {
   pickup: ["trailer", "bol"],
-  dropoff: ["bol"],
+  // The signed delivery copy is its own document (LOAD-WIZARD-PLAN D-LW6, 2026-11-29): McLeod files a POD
+  // and a BOL apart (T3 D-3), and a slot named for what the paper IS needs no guess from the stop kind.
+  dropoff: ["pod"],
 };
 
 /** A fresh array: the value is written into a `text[]` column and must not alias the constant. */
@@ -82,7 +92,7 @@ export function requiredPhotosFor(kind: StopKind): PhotoSlot[] {
  * finds the page, straightens it and checks it can be read (owner, 2026-11-23: one scanner for every
  * document); a trailer, a seal or damage is photographed as it is.
  */
-export const DOCUMENT_PHOTO_SLOTS: readonly string[] = ["bol"] satisfies readonly PhotoSlot[];
+export const DOCUMENT_PHOTO_SLOTS: readonly string[] = ["bol", "pod"] satisfies readonly PhotoSlot[];
 
 export function isDocumentSlot(slot: string): boolean {
   return DOCUMENT_PHOTO_SLOTS.includes(slot);

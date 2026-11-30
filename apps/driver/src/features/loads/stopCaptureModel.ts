@@ -1,4 +1,4 @@
-import { isDocumentSlot, latePhotoOpen, stopPhotoPath, type LoadStop } from '@silvicom/shared';
+import { isDocumentSlot, latePhotoOpen, PHOTO_SLOT_ACRONYMS, stopPhotoPath, type LoadStop } from '@silvicom/shared';
 
 /**
  * Stop-capture view logic (Phase 3C). Pure and unit-tested — the screen holds captured photos in
@@ -64,7 +64,7 @@ export interface StopFooter {
 }
 
 function slotNoun(slot: string): string {
-  return slot === 'bol' ? 'BOL' : slot.replace(/_/g, ' ');
+  return PHOTO_SLOT_ACRONYMS[slot] ?? slot.replace(/_/g, ' ');
 }
 
 /**
