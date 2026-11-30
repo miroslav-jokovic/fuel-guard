@@ -86,6 +86,7 @@
     "apps/api/src/modules/recruiting/applicationReview.ts",
     "apps/api/src/modules/recruiting/applicationSendForSigning.ts",
     "apps/api/src/modules/recruiting/handbookSigning.ts",
+    "apps/api/src/modules/recruiting/paperAuthorization.ts",
     "apps/api/src/modules/recruiting/routes/applicationInvites.ts",
     "apps/api/src/modules/recruiting/signLinkUnlock.ts"
   ],

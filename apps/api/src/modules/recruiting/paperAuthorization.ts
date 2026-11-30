@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { DOCUMENT_CONTENT_TYPES, type DocumentContentType, type HiringEvidenceUpload } from "@silvicom/shared";
+import { DOCUMENT_CONTENT_TYPES, allReleasesOnFile, type DocumentContentType, type HiringEvidenceUpload } from "@silvicom/shared";
 import { registerDocument } from "../evidence/index.js";
 
 /**
@@ -96,4 +96,47 @@ export async function paperScanRefusal(
     return { code: "invalid_request", message: "That scan belongs to a different driver." };
   }
   return null;
+}
+
+/**
+ * The office's paper grant closes the permissions on the link, as the applicant's last e-signature does
+ * (ADD-AND-SEND-PLAN.md AS-0, D-AS2).
+ *
+ * ── WHY, MEASURED ON 2026-11-30 ───────────────────────────────────────────────────────────────
+ * `releases_completed_at` was stamped ONLY by `record_driver_release` (0376), the applicant's e-sign RPC.
+ * A link whose every permission the office filed on paper kept the stamp null for good: the page's
+ * ceremony finished on the client only, the nudge sweep read the link as "stopped in Part 1" and rotated
+ * its token, and the checklist's `paperOnlyPurposes` could not tell paper-complete from not started. Mixed
+ * links were fine — the applicant's last e-signature counted the paper rows too (`v_signed` counts every
+ * method) — so the hole was exactly "all on paper", which D-AS2 makes the normal case.
+ *
+ * ── WHY EVERY PURPOSE AND NOT A COUNT ─────────────────────────────────────────────────────────
+ * The RPC compares a row count with `APPLICATION_RELEASE_ORDER.length`. Here the purposes themselves are
+ * compared (`allReleasesOnFile`), so a roster-only purpose filed against the link cannot stand in for one
+ * the application needs. The stricter test is the honest one for the office's path, which has no ceremony
+ * order to lean on.
+ *
+ * ⚠ Conditional on `releases_completed_at is null`: never moves a stamp already set, and a race with the
+ * applicant's own last signature leaves the first writer's time.
+ */
+export async function closeReleasesIfAllOnFile(
+  admin: SupabaseClient,
+  orgId: string,
+  invitationId: string,
+): Promise<boolean> {
+  const { data } = await admin
+    .from("driver_authorizations")
+    .select("purpose")
+    .eq("org_id", orgId)
+    .eq("invitation_id", invitationId)
+    .is("revokes", null);
+  const purposes = ((data ?? []) as Array<{ purpose: string }>).map((r) => r.purpose);
+  if (!allReleasesOnFile(purposes)) return false;
+  const { error } = await admin
+    .from("application_invitations")
+    .update({ releases_completed_at: new Date().toISOString() })
+    .eq("org_id", orgId)
+    .eq("id", invitationId)
+    .is("releases_completed_at", null);
+  return !error;
 }

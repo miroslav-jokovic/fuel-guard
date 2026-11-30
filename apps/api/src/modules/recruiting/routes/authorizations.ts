@@ -17,6 +17,7 @@ import { writeAudit } from "../../../lib/audit.js";
 import { loadCarrierWording } from "../carrierWording.js";
 import { carrierZone } from "../carrierClock.js";
 import {
+  closeReleasesIfAllOnFile,
   isPaperAuthorizationError,
   paperScanRefusal,
   registerPaperAuthorizationScan,
@@ -229,7 +230,11 @@ export function recruitmentAuthorizationsRouter(): Router {
         },
       });
 
-      res.status(201).json({ authorization: data });
+      // AS-0: the paper grant that completes the set closes the link's permissions, as the applicant's
+      // own last e-signature does (`closeReleasesIfAllOnFile`). Reported, never raised — the grant is filed.
+      const releasesCompleted = invitationId ? await closeReleasesIfAllOnFile(admin, orgId, invitationId) : false;
+
+      res.status(201).json({ authorization: data, releasesCompleted });
     }),
   );
 

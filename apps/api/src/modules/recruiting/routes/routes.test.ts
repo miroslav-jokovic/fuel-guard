@@ -573,6 +573,37 @@ describe("authorizations (0215) — the legal basis for a screening pull", () =>
     expect(link.filters()).toEqual(expect.arrayContaining([{ col: "org_id", val: ORG }, { col: "driver_id", val: DRIVER }]));
   });
 
+  it("closes the link's permissions when the office's paper grant completes the set (AS-0)", async () => {
+    const INV = "44444444-5555-4666-8777-888888888888";
+    rec = seed({
+      invitations: [{ id: INV }],
+      auths: APPLICATION_RELEASE_ORDER.map((purpose) => ({ id: ROW, driver_id: DRIVER, purpose, revokes: null })),
+    });
+    holder.client = rec.client;
+    const res = await call("/authorizations", { method: "POST", token: "admin", body: JSON.stringify(grant) });
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as { releasesCompleted: boolean }).releasesCompleted).toBe(true);
+    const stamp = rec.forTable("application_invitations").find((q) => q.write?.method === "update")!;
+    expect(stamp.write!.payload).toMatchObject({ releases_completed_at: expect.any(String) });
+    // Never moves a stamp already set, and never another org's link.
+    expect(stamp.filters()).toEqual(expect.arrayContaining([
+      { col: "org_id", val: ORG }, { col: "id", val: INV }, { col: "releases_completed_at", val: null },
+    ]));
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("leaves the link's permissions open while one is still missing (AS-0)", async () => {
+    rec = seed({
+      invitations: [{ id: "44444444-5555-4666-8777-888888888888" }],
+      auths: APPLICATION_RELEASE_ORDER.slice(1).map((purpose) => ({ id: ROW, driver_id: DRIVER, purpose, revokes: null })),
+    });
+    holder.client = rec.client;
+    const res = await call("/authorizations", { method: "POST", token: "admin", body: JSON.stringify(grant) });
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as { releasesCompleted: boolean }).releasesCompleted).toBe(false);
+    expect(rec.forTable("application_invitations").some((q) => q.write?.method === "update")).toBe(false);
+  });
+
   it("answers 409 with words when the link already holds that permission (A-7)", async () => {
     rec = seed({ invitations: [{ id: "44444444-5555-4666-8777-888888888888" }], auths: { writeError: { code: "23505", message: "dup" } } });
     holder.client = rec.client;

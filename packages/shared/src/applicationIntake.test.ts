@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   canResendApplicationLink,
   APPLICATION_RELEASE_ORDER,
+  allReleasesOnFile,
   INVITE_TTL_DAYS_MAX,
   applicationInviteCreateSchema,
   applicationReleaseSchema,
@@ -173,5 +174,13 @@ describe("canResendApplicationLink", () => {
     expect(canResendApplicationLink({ revoked_at: null, handbook_filed_at: null })).toBe(true);
     expect(canResendApplicationLink({ revoked_at: "2026-09-01T00:00:00Z", handbook_filed_at: null })).toBe(false);
     expect(canResendApplicationLink({ revoked_at: null, handbook_filed_at: "2026-09-01T00:00:00Z" })).toBe(false);
+  });
+});
+
+describe("allReleasesOnFile (AS-0)", () => {
+  it("is true only when every application permission is on file, by any method", () => {
+    expect(allReleasesOnFile([...APPLICATION_RELEASE_ORDER])).toBe(true);
+    expect(allReleasesOnFile(APPLICATION_RELEASE_ORDER.slice(1))).toBe(false);
+    expect(allReleasesOnFile([])).toBe(false);
   });
 });
