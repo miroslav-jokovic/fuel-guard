@@ -229,3 +229,25 @@ describe("when the handbook read fails (D-US5)", () => {
     }
   });
 });
+
+describe("signed on paper (AS-5, D-AS3)", () => {
+  it("offers the paper upload while the step is open, and not once the link has filed the handbook", async () => {
+    state.handbook = status({ canOpen: false });
+    let w = mountPanel();
+    await settle(w);
+    expect(w.find('[data-testid="handbook-paper"]').exists()).toBe(true);
+    state.handbook = status({ driverComplete: true, filedAt: "2026-09-30T10:00:00Z" });
+    w = mountPanel();
+    await settle(w);
+    expect(w.find('[data-testid="handbook-paper"]').exists()).toBe(false);
+  });
+
+  it("a done step with nothing filed on the link says the handbook is on paper, not that it opens later", async () => {
+    state.handbook = status({ canOpen: false });
+    const w = mount(HandbookPanel, { props: { driverId: "d1", done: true }, global: { plugins: [VueQueryPlugin] } });
+    await settle(w);
+    expect(w.get('[data-testid="handbook-on-paper"]').text()).toContain("signed on paper");
+    expect(w.text()).not.toContain("signed after the application");
+    expect(w.find('[data-testid="handbook-paper"]').exists()).toBe(false);
+  });
+});
