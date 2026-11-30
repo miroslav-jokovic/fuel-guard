@@ -1,6 +1,6 @@
 # Samsara Driver app training — screen-recorded lessons with tap-the-screen quizzes
 
-Status: PROPOSED 2026-11-30 — waits on the owner's answers in §7 before the pilot lesson is recorded.
+Status: ANSWERED 2026-11-30 (§7a) — pilot L1 in production.
 Builds on: `SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS-2026-11-24.md` (portal, texted link, D-TR1..19) and
 `SEGMENT-QUIZ-2026-11-25.md` (segment stops, D-TR13..17). Nothing here replaces either; it adds one
 lesson source (screen recordings) and one question kind (a tap on a screen).
