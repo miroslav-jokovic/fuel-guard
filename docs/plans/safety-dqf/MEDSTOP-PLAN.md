@@ -1302,3 +1302,28 @@ SQL, counts only). Nothing was ordered.
   open, so a single open one is ours. Otherwise `requestId: null`: the order is reported placed, nothing is
   read back or filled, and the office is told to check Med-Stop. The form still goes back with its `id`, as
   issued. Whether Med-Stop reads that `id` is the one thing left for the first real order to show.
+
+- 2026-11-30 — **The order drawer's site list: ten a page, and a site opens before it is chosen (no migration).**
+  The office's review of the drawer asked for five things against Med-Stop's own dashboard and wizard:
+  "Random" in Reason, a site's phone and opening hours, nearest-first, a search radius, paging, and a site's
+  details in a dialog before it is selected. Ruled the same day: Random stays as it is (ordered from its
+  selection's row, `medstopOrderInputSchema`'s refine). Built: `CollectionSitePicker` (ten sites a page in
+  Med-Stop's order, a click opens the site's details in a `BaseModal`, "Select this site" picks it) and
+  nothing pre-picked — until now the first site was selected for the office, so an order could go to a site
+  nobody had opened. `MedstopSite` gains `preferred` (`pref` = "Y") and `rating`, both already in the row.
+  **Not built, because Med-Stop's API does not carry them (Q-MSO5):** the phone, the hours, the distance, a
+  radius and paging. Checked against our spec copy (v4.9.31, 101 paths): `/Request/location` takes service,
+  dotstatus, observed, provider, requestdate/time, zip | city+state | lat+lng and eeid — no radius, page or
+  size; no path reads one site. The live row (measured 2026-11-19) is `id, text, pref, name, address, city,
+  state, zip, rating, requests` — no distance, though the spec's prose promises "its approximate distance".
+  A phone appears only on a placed order (`GET /Request/{id}`). The live API could not be re-read today: the
+  workstation's address is off the key (403).
+
+**Question for Med-Stop (Q-MSO5, open — blocks phone, hours, distance, radius):** add to `/Request/location`
+the site's phone, opening hours and distance in miles, and accept `radius` (miles), `page` and `pagesize`; or
+give a read of one site (`GET /Location/{id}`) with its phone and hours. Their dashboard shows all of it, so the
+data exists on their side. *Candidates if they decline:* (a) wait, and the office reads the phone after the order
+(it is copied into the appointment today); (b) geocode each row's address with HERE and sort/filter on our own
+distance — a second ranking beside Med-Stop's, only over the ≤30 rows Med-Stop already chose, so a radius
+wider than their cut finds nothing new; it would ship labelled as a workaround. *Recommend (a) until they answer.*
+The request to send: `docs/plans/safety-dqf/MEDSTOP-SITE-SEARCH-REQUEST-2026-11-30.md`.

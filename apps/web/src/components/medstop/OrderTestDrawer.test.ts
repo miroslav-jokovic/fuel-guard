@@ -31,8 +31,8 @@ vi.mock("@/composables/useMedstopOrder", () => ({
     return { data: computed(() => live.context!.value), isLoading: ref(false) };
   },
   searchSites: async (q: Record<string, unknown>) => (api.searched.push(q), { sites: [
-    { id: "LOC-1", name: "Med-Stop Loop", address: "1 Main St", city: "Chicago", state: "IL", zip: "60601", booked: 0 },
-    { id: "LOC-2", name: "Concentra Joliet", address: "1051 Essington Rd", city: "Joliet", state: "IL", zip: "60435", booked: 0 },
+    { id: "LOC-1", name: "Med-Stop Loop", address: "1 Main St", city: "Chicago", state: "IL", zip: "60601", booked: 0, preferred: true, rating: 5 },
+    { id: "LOC-2", name: "Concentra Joliet", address: "1051 Essington Rd", city: "Joliet", state: "IL", zip: "60435", booked: 0, preferred: false, rating: 4 },
   ], near: null }),
   useOrderPreview: () => ({
     isPending: ref(false),
@@ -79,9 +79,33 @@ async function pickSite() {
   await flushPromises();
   button("Search")!.click();
   await flushPromises();
+  await selectSite("LOC-1");
+}
+/** A site is opened, then selected from its details — nothing is pre-picked (review 2026-11-30). */
+async function selectSite(id: string) {
+  (document.body.querySelector(`[data-site="${id}"]`) as HTMLButtonElement).click();
+  await flushPromises();
+  button("Select this site")!.click();
+  await flushPromises();
 }
 
 describe("OrderTestDrawer", () => {
+  it("picks no site for the office: Review order waits until a site is opened and selected", async () => {
+    await render();
+    const zip = field('input[placeholder="60601"]');
+    zip.value = "60601";
+    zip.dispatchEvent(new Event("input"));
+    await flushPromises();
+    button("Search")!.click();
+    await flushPromises();
+    expect(button("Review order")!.disabled).toBe(true);
+    await selectSite("LOC-2");
+    expect(button("Review order")!.disabled).toBe(false);
+    button("Review order")!.click();
+    await flushPromises();
+    expect(api.previewed[0]).toMatchObject({ locationId: "LOC-2" });
+  });
+
   it("reviews before it orders, and the review says the driver is not texted or e-mailed", async () => {
     await render();
     expect(button("Place order")).toBeUndefined();
@@ -150,6 +174,7 @@ describe("OrderTestDrawer", () => {
     button("Search")!.click();
     await flushPromises();
     expect(api.searched[0]).toMatchObject({ reason: "RETURN TO DUTY", medstopId: "EE-ANN", service: "drug", zip: "60601" });
+    await selectSite("LOC-1");
     button("Review order")!.click();
     await flushPromises();
     expect(api.previewed[0]).toMatchObject({ reason: "RETURN TO DUTY", medstopId: "EE-ANN" });
@@ -226,6 +251,7 @@ describe("OrderTestDrawer", () => {
       const w = await render({ kind: "applicant", medstopId: "EE-APP", name: "Al Applicant", zip: "60601" });
       button("Search")!.click();
       await flushPromises();
+      await selectSite("LOC-1");
       button("Review order")!.click();
       await flushPromises();
       button("Place order")!.click();
@@ -244,7 +270,7 @@ describe("OrderTestDrawer", () => {
     await render({ kind: "applicant", medstopId: "EE-APP", name: "Al Applicant", zip: "60601", locationId: "LOC-2" });
     await flushPromises();
     expect(api.searched[0]).toMatchObject({ zip: "60601", reason: "PRE-EMPLOYMENT" });
-    expect((document.body.querySelector('input[type="radio"][value="LOC-2"]') as HTMLInputElement | null)?.checked).toBe(true);
+    expect(document.body.querySelector('[data-site="LOC-2"]')?.getAttribute("aria-current")).toBe("true");
   });
 
   it("orders a recollection of the dilute test, unobserved unless the switch is turned on — then observed and searched for this donor (MSO3)", async () => {
@@ -256,6 +282,7 @@ describe("OrderTestDrawer", () => {
     button("Search")!.click();
     await flushPromises();
     expect(api.searched[0]).not.toHaveProperty("observed");
+    await selectSite("LOC-1");
     button("Review order")!.click();
     await flushPromises();
     expect(api.previewed[0]).toMatchObject({ reason: "PRE-EMPLOYMENT", service: "drug", recollectionOf: "T-DIL", observed: false });
@@ -268,6 +295,7 @@ describe("OrderTestDrawer", () => {
     button("Search")!.click();
     await flushPromises();
     expect(api.searched[1]).toMatchObject({ observed: true, medstopId: "EE-APP" });
+    await selectSite("LOC-1");
     button("Review order")!.click();
     await flushPromises();
     expect(api.previewed[1]).toMatchObject({ recollectionOf: "T-DIL", observed: true });

@@ -313,7 +313,7 @@ describe("findSites — what Med-Stop's rows really hold (measured 2026-11-19)",
   it("keeps a real site and never reads its `text` (the address again) as a distance", async () => {
     const row = { id: "6AF9D85C", text: "5356 W DIVERSEY AVE CHICAGO IL 60639", pref: "Y", name: "MED-STOP DIVERSEY", address: "5356 W DIVERSEY AVE", city: "CHICAGO", state: "IL", zip: "60639", rating: "5", requests: 2 };
     expect(await findSites(answering([row]), { ...q, zip: "60601" })).toEqual([
-      { id: "6AF9D85C", name: "MED-STOP DIVERSEY", address: "5356 W DIVERSEY AVE", city: "CHICAGO", state: "IL", zip: "60639", booked: 2 },
+      { id: "6AF9D85C", name: "MED-STOP DIVERSEY", address: "5356 W DIVERSEY AVE", city: "CHICAGO", state: "IL", zip: "60639", booked: 2, preferred: true, rating: 5 },
     ]);
   });
 });

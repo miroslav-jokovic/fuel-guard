@@ -29,7 +29,6 @@ import {
   AppDateField,
   AppFormField as FormField,
   AppInput as BaseInput,
-  AppRadioGroup,
   AppSegmentedControl,
   AppSelect,
   AppSwitch,
@@ -38,6 +37,7 @@ import SlideOver from "@/components/SlideOver.vue";
 import { FactList, type Fact } from "@silvicom/ui";
 import { useToastStore } from "@/stores/toast";
 import { searchSites, useOrderContext, useOrderPreview, usePlaceOrder } from "@/composables/useMedstopOrder";
+import CollectionSitePicker from "@/components/medstop/CollectionSitePicker.vue";
 
 /**
  * "Order a test" (MEDSTOP-PLAN.md §7A.4, UX3/UX4) — one drawer, three entry points: Safety's page
@@ -142,13 +142,6 @@ const title = computed(() =>
 );
 const notifyOptions = MEDSTOP_NOTIFY_BY.map((n) => ({ value: n, label: MEDSTOP_NOTIFY_BY_LABEL[n] }));
 const serviceOptions = [{ value: "drug", label: "Drug" }, { value: "alcohol", label: "Alcohol" }];
-const siteOptions = computed(() =>
-  sites.value.map((s) => ({
-    value: s.id,
-    label: s.name,
-    description: [s.address, [s.city, s.state].filter(Boolean).join(", "), s.booked ? `${s.booked} booked then` : null].filter(Boolean).join(" · "),
-  })),
-);
 
 const input = computed((): MedstopOrderInput | null =>
   medstopId.value && siteId.value && requestDate.value && /^\d{2}:\d{2}$/.test(requestTime.value)
@@ -188,7 +181,9 @@ async function find(by: "zip" | "truck"): Promise<void> {
     const found = await searchSites(by === "zip" ? { ...base, zip: zip.value.trim() } : { ...base, driverId: person.value!.driverId });
     sites.value = found.sites;
     near.value = by === "truck" ? (found.near ?? "the truck's last position") : `ZIP ${zip.value.trim()}`;
-    siteId.value = found.sites[0]?.id ?? "";
+    // Nothing is picked for the office (review 2026-11-30): a site is opened, read, then selected. Until
+    // 2026-11-30 the first site was pre-picked, so an order could go to a place nobody had looked at.
+    siteId.value = "";
   } catch (e) {
     toast.error("Could not search for sites", e instanceof Error ? e.message : undefined);
   } finally {
@@ -300,8 +295,11 @@ const reviewFacts = computed((): Fact[] => {
           <BaseButton :disabled="off || searching || !/^\d{5}$/.test(zip.trim()) || (observed && !medstopId)" @click="find('zip')">Search</BaseButton>
           <BaseButton v-if="!applicant" :disabled="off || searching || !person" @click="find('truck')">Near the truck</BaseButton>
         </div>
-        <p v-if="near" class="text-xs text-ink-muted">{{ sites.length }} {{ sites.length === 1 ? "site" : "sites" }} near {{ near }}, Med-Stop's own first.</p>
-        <AppRadioGroup v-if="sites.length" v-model="siteId" :options="siteOptions" legend="Collection site" />
+        <p v-if="near" class="text-xs text-ink-muted">
+          {{ sites.length }} {{ sites.length === 1 ? "site" : "sites" }} near {{ near }}, in Med-Stop's order: its own first, then distance and rating.
+          {{ sites.length ? (siteId ? "" : "Open a site to see its details and select it.") : "" }}
+        </p>
+        <CollectionSitePicker v-if="sites.length" v-model="siteId" :sites="sites" :disabled="off" />
       </div>
 
       <FormField v-slot="{ id }" :label="applicant ? 'How the applicant was told to go' : 'How the driver was told to go'">

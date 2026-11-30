@@ -297,6 +297,16 @@ export interface MedstopSite {
   // 2026-11-19, ZIP 60601, 73301 and a lat/lng search). The order of the list is Med-Stop's distance ranking.
   /** Requests already booked in the chosen slot. */
   booked: number | null;
+  /**
+   * Med-Stop's `pref` = "Y" — a site Med-Stop ranks first (its own, per the spec's "Med-Stop sites first").
+   * Shown as a fact in the site's details, never used to re-order: the list keeps Med-Stop's ranking.
+   */
+  preferred: boolean;
+  /** Med-Stop's `rating` (a string such as "5" on the wire); null when absent or not a number. */
+  rating: number | null;
+  // No phone and no opening hours either: neither is in the row, and the spec has no read of one site
+  // (v4.9.31, 101 paths). Asked of Med-Stop 2026-11-30 (Q-MSO5) — the office sees them on Med-Stop's
+  // own dashboard, which reads more than the API gives us.
 }
 
 /** A person the drawer may order for: on the reason's Med-Stop roster, matched by licence or name+DOB (R3). */
