@@ -11896,6 +11896,7 @@ END)
   location_precision  text
   location_source  text
   located_at  timestamp with time zone
+  geocoded_address  text
   fleetpal_location_id  text
   overture_id  text
   fuel_station_id  uuid

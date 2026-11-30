@@ -78,7 +78,7 @@ const LOVES = {
   fleetpal_location_id: "LovGulf1", display_name: "Love's 0595 Gulfport", kind: "chain_store",
   phone_e164: "+12285550100", street: "9351 Canal Rd", city: "Gulfport", region: "MS", zip: "39503",
   lat: 30.43, lng: -89.09, location_precision: "exact", location_source: "fuel_station",
-  fuel_station_id: STATION, overture_id: null, fleetpal_archived_at: null,
+  fuel_station_id: STATION, overture_id: null, fleetpal_archived_at: null, geocoded_address: null,
 };
 const INDIE = {
   ...LOVES, fleetpal_location_id: "KniMelr1", display_name: "KNI Truck Repair", kind: "shop",
@@ -127,6 +127,10 @@ await db.query(`update repair_shops set preferred = true where org_id=$1 and fle
 await sync(ORG, [LOVES]);
 ok("the builder never touches `preferred` — that is a person's decision",
   (await one(`select preferred from repair_shops where org_id=$1 and fleetpal_location_id='LovGulf1'`, [ORG])).preferred === true);
+
+await sync(ORG, [{ ...LOVES, geocoded_address: "9351 canal rd|gulfport|ms|39503" }]);
+ok("the builder's geocoding memo is stored — an unmatched address is not re-sent every night (S3: 32 % unmatched)",
+  (await one(`select geocoded_address from repair_shops where org_id=$1 and fleetpal_location_id='LovGulf1'`, [ORG])).geocoded_address === "9351 canal rd|gulfport|ms|39503");
 
 ok("an empty page writes nothing and is not an error", (await sync(ORG, [])).rows[0]?.n === 0);
 

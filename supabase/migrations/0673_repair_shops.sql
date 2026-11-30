@@ -49,6 +49,11 @@ create table if not exists public.repair_shops (
                           'fuel_station', 'overture_phone', 'census_exact', 'census_non_exact',
                           'city_centre', 'staff')),
   located_at            timestamptz,
+  -- The address, normalised, that the builder last sent to the US Census geocoder — whatever came back,
+  -- including no match. Measured 2026-11-30 (spike S3): 32 % of our repair addresses do not match, and
+  -- without this memo every nightly run would re-send them. A changed address re-geocodes; an unchanged
+  -- one never does.
+  geocoded_address      text,
   fleetpal_location_id  text,
   overture_id           text,
   fuel_station_id       uuid references public.fuel_stations(id) on delete set null,
@@ -158,18 +163,18 @@ declare written int;
 begin
   insert into public.repair_shops as t (
     org_id, fleetpal_location_id, display_name, kind, phone_e164, street, city, region, zip,
-    lat, lng, location_precision, location_source, located_at, fuel_station_id, overture_id,
-    fleetpal_archived_at
+    lat, lng, location_precision, location_source, located_at, geocoded_address, fuel_station_id,
+    overture_id, fleetpal_archived_at
   )
   select p_org, r.fleetpal_location_id, r.display_name, r.kind, r.phone_e164, r.street, r.city,
          r.region, r.zip, r.lat, r.lng, r.location_precision, r.location_source,
          case when r.lat is null then null else now() end,
-         r.fuel_station_id, r.overture_id, r.fleetpal_archived_at
+         r.geocoded_address, r.fuel_station_id, r.overture_id, r.fleetpal_archived_at
     from jsonb_to_recordset(coalesce(p_rows, '[]'::jsonb)) as r(
            fleetpal_location_id text, display_name text, kind text, phone_e164 text, street text,
            city text, region text, zip text, lat double precision, lng double precision,
-           location_precision text, location_source text, fuel_station_id uuid, overture_id text,
-           fleetpal_archived_at timestamptz)
+           location_precision text, location_source text, geocoded_address text,
+           fuel_station_id uuid, overture_id text, fleetpal_archived_at timestamptz)
   on conflict (org_id, fleetpal_location_id) where fleetpal_location_id is not null do update
     set display_name = excluded.display_name,
         kind = excluded.kind,
@@ -178,6 +183,7 @@ begin
         fuel_station_id = excluded.fuel_station_id,
         overture_id = excluded.overture_id,
         fleetpal_archived_at = excluded.fleetpal_archived_at,
+        geocoded_address = excluded.geocoded_address,
         lat = case when t.location_source = 'staff' then t.lat else excluded.lat end,
         lng = case when t.location_source = 'staff' then t.lng else excluded.lng end,
         location_precision = case when t.location_source = 'staff' then t.location_precision else excluded.location_precision end,
