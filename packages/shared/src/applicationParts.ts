@@ -60,3 +60,19 @@ export const applicationPartsSendSchema = z.object({
   parts: z.array(z.enum(FIRST_SEND_PARTS)).min(1).max(FIRST_SEND_PARTS.length),
 });
 export type ApplicationPartsSend = z.infer<typeof applicationPartsSendSchema>;
+
+/**
+ * Would this send open a part the applicant cannot get through (AS-2)?
+ *
+ * The permissions are signed against the identity Part 1 records, and the server refuses a permission
+ * before Part 1 is finished (`recordRelease` → `intake_incomplete`, D-AW2). So a link sent for the
+ * permissions alone, to somebody whose Part 1 is not finished — on the link or at the desk — would open a
+ * ceremony that refuses every signature. Refused before anything is written or sent.
+ */
+export function permissionsNeedPartOne(
+  parts: readonly string[],
+  state: { partOneFinished: boolean; alreadyRequested?: readonly string[] | null },
+): boolean {
+  if (!parts.includes("permissions") || state.partOneFinished) return false;
+  return !parts.includes("part1") && !linkOpensPart(state.alreadyRequested ?? [], "part1");
+}

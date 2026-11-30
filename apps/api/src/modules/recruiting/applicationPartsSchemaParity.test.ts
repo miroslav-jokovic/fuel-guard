@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { APPLICATION_PARTS, isApplicationPart, linkOpensPart, linkWasSent } from "@silvicom/shared";
+import { APPLICATION_PARTS, isApplicationPart, linkOpensPart, linkWasSent, permissionsNeedPartOne } from "@silvicom/shared";
 
 /**
  * `APPLICATION_PARTS` (packages/shared/src/applicationParts.ts) and 0671's CHECK on
@@ -51,5 +51,15 @@ describe("applicationParts", () => {
     expect(linkOpensPart(["documents"], "documents")).toBe(true);
     expect(linkOpensPart(["documents"], "permissions")).toBe(false);
     expect(linkWasSent(["documents"])).toBe(true);
+  });
+});
+
+describe("permissionsNeedPartOne (AS-2)", () => {
+  it("refuses the permissions alone while Part 1 is unfinished, and nothing else", () => {
+    expect(permissionsNeedPartOne(["permissions"], { partOneFinished: false })).toBe(true);
+    expect(permissionsNeedPartOne(["permissions"], { partOneFinished: true })).toBe(false);
+    expect(permissionsNeedPartOne(["part1", "permissions"], { partOneFinished: false })).toBe(false);
+    expect(permissionsNeedPartOne(["permissions"], { partOneFinished: false, alreadyRequested: ["part1"] })).toBe(false);
+    expect(permissionsNeedPartOne(["documents"], { partOneFinished: false })).toBe(false);
   });
 });

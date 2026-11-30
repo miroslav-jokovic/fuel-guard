@@ -80,10 +80,17 @@ describe("Add — the applicant is on the board and nothing is sent (D-AS1)", ()
     expect(mailer.fn).toHaveBeenCalledTimes(1);
   });
 
+  it("a new link for the permissions without Part 1 is refused before anything is written", async () => {
+    const rec = seed([]);
+    const out = await createApplicationInvite(rec.client, env, { orgId: ORG, userId: USER, driverId: DRIVER, email: null, parts: ["permissions"] });
+    expect(isApplicationLinkError(out) && out.code).toBe("part_one_first");
+    expect(rec.writtenRows("application_invitations")).toEqual([]);
+  });
+
   it("chosen parts are stored in one order whatever order they were ticked in", async () => {
     const rec = seed([]);
-    await createApplicationInvite(rec.client, env, { orgId: ORG, userId: USER, driverId: DRIVER, email: null, parts: ["permissions", "documents"] });
-    expect(rec.writtenRows("application_invitations")[0]).toMatchObject({ requested_parts: ["documents", "permissions"] });
+    await createApplicationInvite(rec.client, env, { orgId: ORG, userId: USER, driverId: DRIVER, email: null, parts: ["permissions", "documents", "part1"] });
+    expect(rec.writtenRows("application_invitations")[0]).toMatchObject({ requested_parts: ["documents", "part1", "permissions"] });
   });
 });
 
@@ -130,6 +137,18 @@ describe("sending parts on the live link (D-AS9)", () => {
       expect(rec.rpcs()).toEqual([]);
     }
     expect(mailer.fn).not.toHaveBeenCalled();
+  });
+
+  it("refuses the permissions alone while Part 1 is unfinished, writing and sending nothing", async () => {
+    const rec = seed([invitation({ intake_completed_at: null })]);
+    const out = await sendApplicationParts(rec.client, env, { orgId: ORG, userId: USER, invitationId: INV, parts: ["permissions"] }, NOW);
+    expect(isApplicationLinkError(out) && out.code).toBe("part_one_first");
+    expect(rec.rpcs()).toEqual([]);
+    expect(mailer.fn).not.toHaveBeenCalled();
+    // Finished at the desk (or on the link), the same send goes.
+    const done = seed([invitation({ intake_completed_at: "2026-11-30T10:00:00Z" })], ["permissions"]);
+    const ok = await sendApplicationParts(done.client, env, { orgId: ORG, userId: USER, invitationId: INV, parts: ["permissions"] }, NOW);
+    expect(isApplicationLinkError(ok)).toBe(false);
   });
 
   it("answers the database's own refusal in words (AS005: revoked under the lock)", async () => {

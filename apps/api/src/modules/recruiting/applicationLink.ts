@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   canResendApplicationLink,
+  permissionsNeedPartOne,
   type FirstSendPart,
   renderApplicantEmail,
   renderApplicationLinkResentEmail,
@@ -133,6 +134,14 @@ export async function createApplicationInvite(
 ): Promise<ApplicationLinkResult | ApplicationLinkError> {
   const applicant = await applicantOf(admin, input.orgId, input.driverId);
   if (isApplicationLinkError(applicant)) return applicant;
+  // AS-2: a new link has no Part 1 behind it, so the permissions alone would open a ceremony that refuses
+  // every signature (`permissionsNeedPartOne`). Same answer as the parts send gives.
+  if (input.parts && permissionsNeedPartOne(input.parts, { partOneFinished: false })) {
+    return {
+      status: 422, code: "part_one_first",
+      message: "The permissions are signed after Part 1. Send Part 1 with them, or finish Part 1 in the office first.",
+    };
+  }
 
   const settings = await recruitingSettings(admin, input.orgId);
   if (input.days !== undefined && !stoppedBeforeLinkExpires(input.days, settings.reminder_after_hours)) {

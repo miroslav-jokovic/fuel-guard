@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { FIRST_SEND_PARTS, canResendApplicationLink, linkWasSent, renderApplicantEmail, type FirstSendPart } from "@silvicom/shared";
+import { FIRST_SEND_PARTS, canResendApplicationLink, linkWasSent, permissionsNeedPartOne, renderApplicantEmail, type FirstSendPart } from "@silvicom/shared";
 import type { Env } from "../../env.js";
 import { intakeState } from "./applicantIntake.js";
 import { type ApplicationLinkError, type ApplicationLinkResult, resendOnInvitation, sendApplicationLinkAgain } from "./applicationLink.js";
@@ -29,6 +29,7 @@ import { messageInputs } from "./messageWording.js";
 const NOT_FOUND: ApplicationLinkError = { status: 404, code: "application_not_found", message: "That application is not in this organization." };
 const REVOKED: ApplicationLinkError = { status: 409, code: "invitation_revoked", message: "This application was ended, so nothing can be sent on it." };
 const FINISHED: ApplicationLinkError = { status: 409, code: "application_finished", message: "This application is finished. Send them a new one from their page." };
+export const PART_ONE_FIRST: ApplicationLinkError = { status: 422, code: "part_one_first", message: "The permissions are signed after Part 1. Send Part 1 with them, or finish Part 1 in the office first." };
 const LEGACY: ApplicationLinkError = { status: 409, code: "legacy_link", message: "This is an older link that opens nothing now. Send them the link again to open a new application." };
 
 export interface ApplicationPartsSent extends ApplicationLinkResult {
@@ -44,6 +45,7 @@ interface LiveInvitation {
   revoked_at: string | null;
   handbook_filed_at: string | null;
   requested_parts: string[] | null;
+  intake_completed_at: string | null;
 }
 
 export async function sendApplicationParts(
@@ -54,7 +56,7 @@ export async function sendApplicationParts(
 ): Promise<ApplicationPartsSent | ApplicationLinkError> {
   const { data } = await admin
     .from("application_invitations")
-    .select("id, driver_id, email, expires_at, revoked_at, handbook_filed_at, requested_parts")
+    .select("id, driver_id, email, expires_at, revoked_at, handbook_filed_at, requested_parts, intake_completed_at")
     .eq("org_id", input.orgId)
     .eq("id", input.invitationId)
     .maybeSingle();
@@ -63,6 +65,9 @@ export async function sendApplicationParts(
   if (inv.revoked_at) return REVOKED;
   if (!canResendApplicationLink(inv)) return FINISHED;
   if (!(await intakeState(admin, input.orgId, inv.id)).v2) return LEGACY;
+  if (permissionsNeedPartOne(input.parts, { partOneFinished: Boolean(inv.intake_completed_at), alreadyRequested: inv.requested_parts })) {
+    return PART_ONE_FIRST;
+  }
 
   const { data: parts, error } = await admin.rpc("add_invitation_parts", {
     p_org: input.orgId,
