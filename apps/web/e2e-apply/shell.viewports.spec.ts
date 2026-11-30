@@ -108,6 +108,23 @@ test.describe("an installed window that draws its own title bar (D-WD35)", () =>
     expect(await page.evaluate(() => document.documentElement.style.getPropertyValue("--wco-height"))).toBe("");
   });
 
+  test("on Windows the canvas is laid under the window's buttons, so they never stand in a pale box on a photograph", async ({ page }) => {
+    await fakeOverlay(page, { left: 0, right: 138, height: 33 });
+    await open(page);
+    const ground = page.locator("header.shell-titlebar .shell-caption-ground");
+    const box = (await ground.boundingBox())!;
+    expect(box.y).toBe(0);
+    expect(box.width).toBe(138);
+    expect(box.height).toBe(33);
+    // The colour Windows paints the buttons on is the theme colour, which `syncThemeColor` reads from the root.
+    expect(await ground.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(
+      await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor),
+    );
+
+    await page.evaluate(() => (window as unknown as { __wco: (v: boolean) => void }).__wco(false));
+    await expect(ground).toHaveCount(0);
+  });
+
   test("on a Mac the top bar and the sidebar's top row step down below the traffic lights, together", async ({ page }) => {
     await fakeOverlay(page, { left: 78, right: 0, height: 28 });
     await open(page);
@@ -117,6 +134,8 @@ test.describe("an installed window that draws its own title bar (D-WD35)", () =>
     // The same rule ends both: the sidebar's top row and the bar's bottom edge stay one line.
     const b = (await bell(page).boundingBox())!;
     expect(b.y).toBeGreaterThanOrEqual(28);
+    // The traffic lights sit over the sidebar, on the sidebar's own ground: nothing is laid under them.
+    await expect(page.locator(".shell-caption-ground")).toHaveCount(0);
   });
 
   test("writes the band where the drawers portalled outside the shell can read it", async ({ page }) => {
