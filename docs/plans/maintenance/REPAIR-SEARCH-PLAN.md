@@ -927,4 +927,18 @@ Append one entry per merged step, at the end, with the PR number and date.
   - Nothing is stored.
   - The matrix fixture first let a missing 30-day window pass, because the dedupe hid it. It now uses a
     distinct component.
+- **2026-11-30 — RS5a.**
+  - **Tables.** 0675 adds `breakdowns` (one open case per truck or trailer, by partial unique index) and
+    `breakdown_events` (append-only, BD005, 4 KB per payload).
+  - **Opening.** `open_breakdown` opens a case or lands on the unit's open one, including when two people
+    press at once (`unique_violation` lands too).
+  - **Acting.** `act_on_breakdown` is versioned, with SQLSTATEs BD001 to BD004.
+    - Any open case can be located, described, searched, called or noted.
+    - Choose is allowed until closed. Send needs a chosen shop. Linking moves the case to in_repair. Close
+      needs a reason.
+    - Status and the close fields move in one statement.
+  - **Bug caught.** The matrix caught a second NULL trap: `null not in (...)` does not raise in an IF.
+  - **Tests.** Mutation checks: version check, append-only, cross-tenant shop. The two "land on the open case"
+    paths each cover the other, and removing both aborts the matrix.
+  - The RLS seeder pins a list-opened truck case.
 

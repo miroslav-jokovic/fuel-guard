@@ -323,6 +323,10 @@ const FORMAT_PINNED = {
   // 0673: a claim's CHECK requires a person unless it came from repair feedback; the seeder leaves the nullable
   // recorded_by empty, so the seeded claim is a feedback one.
   "repair_shop_claims.source": "'repair_feedback'",
+  // 0675: a case is opened from a follow-up only WITH that follow-up (a CHECK), so the seeded case is a list one;
+  // and a truck case carries its truck, a nullable column the CHECK makes required — seeded through its FK below.
+  "breakdowns.opened_from": "'list'",
+  "breakdowns.unit_kind": "'truck'",
   "recruiting_careers_pages.handle": "('p' || substr(md5(gen_random_uuid()::text), 1, 12))",
 };
 
@@ -332,7 +336,7 @@ const FORMAT_PINNED = {
  * the same org. 0641's `sms_consents_one_subject` (exactly one of driver_id, lead_id) is the first; the driver is
  * the subject every row before 0641 had.
  */
-const SEEDED_NULLABLE_FKS = new Set(["sms_consents.driver_id"]);
+const SEEDED_NULLABLE_FKS = new Set(["sms_consents.driver_id", "breakdowns.vehicle_id"]);
 
 /**
  * Polymorphic subjects: a `<kind>` + `<id>` pair with no foreign key, whose insert guard checks the id
