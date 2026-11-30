@@ -61,6 +61,13 @@ export const RETENTION_FORBIDDEN = [
   "training_versions",
   "training_questions",
   /**
+   * 0675 (SAMSARA-DRIVER-APP-TRAINING-PLAN §11): a practice is graded against its frozen graph, and a run
+   * is a driver's go at it, with every tap. A run is append-only by trigger (TR045/TR046); a prune would
+   * leave a lesson "passed" with no practice behind it.
+   */
+  "training_practices",
+  "training_practice_runs",
+  /**
    * §10 CE1 (0545): each done / undone act on a carrier's own hiring step. Append-only by trigger; a
    * step the carrier switched to hold the hire stands on it, and a prune would turn a done step back
    * into an open one with nothing to say why. Removed only with a never-hired applicant, by the purge.
