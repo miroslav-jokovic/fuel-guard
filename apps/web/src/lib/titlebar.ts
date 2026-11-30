@@ -45,17 +45,21 @@ export function titlebarInsets(visible: boolean, rect: TitlebarRect | null, view
   return { left, right, height, top: left > 0 ? height : 0 };
 }
 
-/** A control's clearance from a window button: it should not touch it. */
-const CLEARANCE = 8;
-
 /**
  * The top bar's horizontal padding in the overlay mode, in px. `start` is where the bar's own box
  * begins (the sidebar's width at `lg` and up, else 0); `basePad` is the padding it has anyway
  * (`px-4` / `sm:px-6` / `lg:px-8`). A window button that is already behind the sidebar asks nothing.
+ *
+ * On the RIGHT (Windows' caption buttons, which share the bar's row) a control keeps the bar's whole
+ * gutter (`basePad`) from a window button, the same distance it keeps from the window's edge without
+ * one. The first cut kept 8 px, and in Edge installed on Windows (2026-11-30, the owner's screenshot)
+ * the bell sat 8 px from the "…" button and hung 20 px below the 33 px caption strip, so the two read
+ * as one overlapping cluster — the Windows hand check D-WD35 left open. On the LEFT (a Mac's traffic
+ * lights) the bar has already stepped down below them (`top`), so 8 px stays there.
  */
 export function titlebarPadding(insets: TitlebarInsets, start: number, basePad: number): { left: number; right: number } {
   return {
-    left: insets.left > start ? Math.max(basePad, insets.left - start + CLEARANCE) : basePad,
-    right: insets.right > 0 ? Math.max(basePad, insets.right + CLEARANCE) : basePad,
+    left: insets.left > start ? Math.max(basePad, insets.left - start + 8) : basePad,
+    right: insets.right > 0 ? insets.right + basePad : basePad,
   };
 }
