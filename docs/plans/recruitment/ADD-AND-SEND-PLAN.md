@@ -147,6 +147,15 @@ AS-1 merges alone; AS-2 waits for it to be on staging AND in a release before an
   migration; (b) read the audit log in the timeline; (c) leave it. **Recommendation: (a)**, in AS-6 — the audit log
   is evidence, not a read model. Not the owner's to answer unless they disagree; recorded so it is not lost.
 
+- **Q-AS3 — does the office hand applicants the FCRA "Summary of Your Rights" on paper?** FCRA §604(b)(2)(B)
+  requires it before any report is pulled. On the link it is Part 1's last screen; "Finish Part 1 at the desk"
+  (AS-5) records it as given on paper (`fcra_summary_paper_at`, 0671) and `complete_applicant_intake_by_office`
+  refuses without it (AS002). Candidates: (a) yes, today — build the desk path with a required "I handed them the
+  Summary of Your Rights" box; (b) not today — the office starts handing it out (a printable blank in Recruitment →
+  Templates) before the desk path is used; (c) the desk path shows the summary on screen for the applicant to read
+  at the desk. **Recommendation: (b) then (a)** — the box must state a fact, so the paper has to exist first.
+  **Blocks AS-5's Part 1 at the desk; nothing else.**
+
 ## 6a. Decisions taken while building
 
 - **D-AS11 (owner, 2026-11-30, Q-AS1 (a)).** The `medical_certificate` federal gate is satisfied by a driving record
@@ -162,6 +171,23 @@ AS-1 merges alone; AS-2 waits for it to be on staging AND in a release before an
 - **D-AS13 (AS-2).** "Send the link again" on an applicant who was only added is their FIRST send — every first part,
   in the carrier's invitation wording — never a rotation of a link nobody received.
 
+- **D-AS14 (AS-5).** The signed paper application marks FOUR steps done, not two: "Application sent", "filled in",
+  "Office approved it" and "Application signed". Approval is shown inside the "Application filled in" row (D-OF2), so
+  a scan that left it open would hold that row open with no act able to close it (approval reads a digital form the
+  applicant never filled in); "Application sent" left open would make the checklist's next action "Send the
+  application" for an applicant whose application is already on file. Nothing else moves: the previous-employer
+  investigation still waits for a typed history (a scan declares no employer the queue can count). One upload writes
+  three rows, each read by its own reader: the `documents` scan, a `qualification_records.employment_application`
+  with `detail.source = 'paper'` (the DQ file's §391.51(b)(1) item reads that kind, as it does the signed PDF's
+  filing), and the invitation's `paper_application_*` (what the checklist and the link read, scoped to this hire).
+  The office can still send the digital form afterwards; the link then is the application's again.
+- **D-AS11, measured (AS-5).** A filed MVR does NOT hold "medically certified" today. `qualification_records.mvr`
+  keeps a free-text `result` (≤ 200 characters, whatever the office typed); the AI check (`mvrCheck.ts`,
+  `mvrReportContract.ts` `medicalCertificationStatus`) reads the status off the PDF but only as advice on the drawer —
+  nothing it reads is stored. So the gate cannot be satisfied from what is on file; D-AS11 needs a structured fact
+  on the MVR filing (the recruiter confirms "the record shows the driver medically certified", prefilled from the
+  read when there is one), written into the record's `detail`, and the `medical_certificate` case reading it.
+
 ## 7. Progress log
 
 - 2026-11-30 — plan written from the owner's three answers; facts measured on `main` `ce55370fa`.
@@ -174,3 +200,8 @@ AS-1 merges alone; AS-2 waits for it to be on staging AND in a release before an
 - 2026-11-30 — AS-2 built: parts on the invite (`[]` = Add only), `POST /application-invites/:id/parts`, send-again
   on an added link (D-AS13), reminders by part, "Invitation sent" only once something was sent, the bundle carries
   `requestedParts`. Owner ruled Q-AS1 (a).
+- 2026-11-30 — AS-2 merged (#2807). AS-3 merged (#2813): the link opens only the requested parts, a photos screen
+  and "That's everything for now" (`partsLink.ts`). AS-4 merged (#2815): the board drawer is "Add an applicant"
+  (Add / Add and send now) and `SendPartsPanel.vue` sits on the Application card.
+- 2026-11-30 — AS-5 started. Part 1 at the desk waits on the owner (does the office hand applicants the FCRA
+  "Summary of Your Rights" on paper?). AS-5a: the signed paper application upload (D-AS14), on the Application card.

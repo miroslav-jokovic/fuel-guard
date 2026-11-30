@@ -71,6 +71,8 @@ export interface ChecklistInvitation {
   approved_at: string | null;
   signing_opened_at: string | null;
   submitted_at: string | null;
+  /** AS-5 (D-AS6, 0671): the office recorded the signed paper application. Optional for a row selected without it. */
+  paper_application_recorded_at?: string | null;
 }
 
 export interface ChecklistSubject {
@@ -172,6 +174,7 @@ export async function checklistInputs(
       identityOnFile: row?.identityWhole === true,
       travelBooked: inv ? travel.has(inv.id) : false,
       hasDraft: draft !== undefined,
+      paperApplicationAt: inv?.paper_application_recorded_at ?? null,
       authorizations: s.authorizations,
       releasesCompletedAt: inv?.releases_completed_at ?? null,
       qualificationKinds: kinds,

@@ -283,7 +283,7 @@ const photosFinished = ref(false);
 const parts = computed(() => partsLinkScreens({
   requestedParts: invitation.data.value?.phases?.requestedParts, applicationSentAt: invitation.data.value?.phases?.applicationSentAt,
   partOneNeeded: partOneNeeded.value, ceremonyNeeded: ceremonyNeeded.value, expectationsNeeded: expectationsNeeded.value,
-  photosFinished: photosFinished.value,
+  photosFinished: photosFinished.value, paperApplicationOnFile: Boolean(invitation.data.value?.phases?.paperApplicationAt),
 }));
 /** U1: the stage the bar marks, from the phases the link serves (`stages.ts`). */
 const stageFacts = computed(() => ({

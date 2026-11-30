@@ -12,6 +12,7 @@ import { canResendApplicationLink } from "@silvicom/shared";
 import KebabMenu from "@/components/KebabMenu.vue";
 import ApplicationLinkOnce from "@/features/recruitment/ApplicationLinkOnce.vue";
 import SendPartsPanel from "@/features/recruitment/SendPartsPanel.vue";
+import PaperApplicationPanel from "@/features/recruitment/PaperApplicationPanel.vue";
 import { BADGE_BASE, toneClass } from "@/lib/badges";
 import { applicationInviteBadge } from "@/lib/badges.recruiting";
 import { useSessionStore } from "@/stores/session";
@@ -158,6 +159,8 @@ const columns: DataTableColumn[] = [
       <!-- AS-4 (D-AS1): an applicant added at the desk has a link nobody has received — "Lost the link?" would
            be false, so only the choice of what to send is offered. -->
       <SendPartsPanel v-if="canInvite && driverStatus === 'applicant' && resendable" class="mt-4" :invitation="resendable" />
+      <!-- AS-5 (D-AS6): or the whole application was done in the office, on paper. -->
+      <PaperApplicationPanel v-if="canInvite && driverStatus === 'applicant' && resendable" class="mt-4 border-t border-edge pt-4" :invitation="resendable" />
       <div v-if="canInvite && driverStatus === 'applicant' && resendable && !addedOnly" class="mt-4 space-y-2">
         <p class="text-sm text-ink-muted">
           Lost the link? Sending it again replaces the one sent before — that one stops working — and keeps

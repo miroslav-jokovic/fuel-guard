@@ -402,6 +402,7 @@ describe("opening the link", () => {
       signingOpenedAt: "2026-09-12T09:00:00Z",
       // AS-2: what the office sent the link for — the page (AS-3) opens only these. NULL = everything.
       requestedParts: null,
+      paperApplicationAt: null,
     });
   });
 

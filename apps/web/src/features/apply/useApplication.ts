@@ -76,7 +76,7 @@ export interface ApplyPhases {
   signingOpenedAt?: string | null;
   intakeCompletedAt?: string | null;
   /** AS-3 (0671, D-AS9): what the office sent this link for; NULL/absent = the full application. */
-  requestedParts?: string[] | null;
+  requestedParts?: string[] | null; /** AS-5 (D-AS6): the office recorded the application signed in ink. */ paperApplicationAt?: string | null;
 }
 
 /**

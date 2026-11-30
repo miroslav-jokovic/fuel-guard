@@ -306,7 +306,7 @@ export const CEREMONY_OWNED_KINDS = {
   psp_report: "File a PSP record from the driver's Employment tab — import the PDF you bought, or order one",
   handbook: "The handbook is signed on the applicant's link and countersigned from their Handbook step",
   road_test: "Record a road test from the applicant's Road test step, where the examiner signs the certificate",
-  employment_application: "The application is filed by the applicant's own signing, never typed in here",
+  employment_application: "The application is filed by the applicant's own signing, or by uploading the signed paper on their Application card — never typed in here",
 } as const satisfies Partial<Record<QualificationRecordKind, string>>;
 
 export const qualificationRecordCreateSchema = z.object({

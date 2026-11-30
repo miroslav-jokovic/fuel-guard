@@ -200,6 +200,11 @@ export interface InvitationPhases {
    * opens only these parts, and skips any whose step is already done in the office (D-AS7).
    */
   requestedParts: string[] | null;
+  /**
+   * AS-5 (D-AS6, D-AS7): when the office recorded the applicant's application signed in ink. The page ends
+   * the link after Part 1 and the permissions instead of waiting for a form nobody will send.
+   */
+  paperApplicationAt: string | null;
 }
 
 export const phasesOf = (row: {
@@ -212,6 +217,7 @@ export const phasesOf = (row: {
   approved_at?: string | null;
   signing_opened_at?: string | null;
   submitted_at: string | null;
+  paper_application_recorded_at?: string | null;
 }): InvitationPhases => ({
   consentedAt: row.consented_at,
   intakeCompletedAt: row.intake_completed_at ?? null,
@@ -222,6 +228,7 @@ export const phasesOf = (row: {
   signingOpenedAt: row.signing_opened_at ?? null,
   submittedAt: row.submitted_at,
   requestedParts: row.requested_parts ?? null,
+  paperApplicationAt: row.paper_application_recorded_at ?? null,
 });
 
 /**
