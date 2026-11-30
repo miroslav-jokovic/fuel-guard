@@ -209,16 +209,25 @@ function onCardSort(key: string) {
     :class="boxed ? 'pb-2' : 'border-b border-edge-subtle px-4 py-2.5'"
   >
     <label class="text-xs font-medium text-ink-muted" :for="`${listId}-sort`">Sort</label>
-    <select
-      :id="`${listId}-sort`"
-      class="max-w-[60%] rounded-control bg-surface py-1.5 pr-7 pl-2 text-sm text-ink-secondary ring-1 ring-inset ring-edge-control"
-      :class="touch && 'h-12'"
-      :value="sortedColumn?.key ?? ''"
-      @change="onCardSort(($event.target as HTMLSelectElement).value)"
-    >
-      <option value="">Default order</option>
-      <option v-for="col in sortableColumns" :key="col.key" :value="col.key">{{ col.label }}</option>
-    </select>
+    <!-- Our chevron, not the browser's: the native arrow sat flush on the right edge whatever the
+         padding said (2026-11-29). Same icon and placement as `AppSelect` and `FilterSelect`. -->
+    <span class="relative max-w-[60%]">
+      <select
+        :id="`${listId}-sort`"
+        class="block w-full appearance-none rounded-control bg-surface py-1.5 pr-8 pl-2 text-sm text-ink-secondary ring-1 ring-inset ring-edge-control"
+        :class="touch && 'h-12'"
+        :value="sortedColumn?.key ?? ''"
+        @change="onCardSort(($event.target as HTMLSelectElement).value)"
+      >
+        <option value="">Default order</option>
+        <option v-for="col in sortableColumns" :key="col.key" :value="col.key">{{ col.label }}</option>
+      </select>
+      <AppIcon
+        :icon="ChevronDownIcon"
+        class="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-tertiary"
+        aria-hidden="true"
+      />
+    </span>
     <button
       v-if="sortedColumn"
       type="button"
