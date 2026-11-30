@@ -40,6 +40,21 @@ export const APPLY_FLOW_COPY = {
   },
 
   /**
+   * AS-3 (D-AS9): a link the office sent for chosen parts only. The photos screen ends with a press, because
+   * the list is optional and has no end of its own; "done" ends the visit, never the upload — each photo is
+   * already sent. The last screen says what happened, then what comes next, and promises no new link the
+   * office may never send.
+   */
+  partsLink: {
+    photosHeading: (carrier: string): string => `Photos for ${carrier}`,
+    photosIntro: "Photograph the documents you have with you. Each photo is sent as soon as you confirm it.",
+    photosDone: "I'm done",
+    doneHeading: "That's everything for now",
+    doneBody: (carrier: string): string => `Thank you. ${sentenceCase(carrier)} has what it asked you for on this link.`,
+    doneNote: "Nothing more to do. If the carrier needs anything else, they will contact you.",
+  },
+
+  /**
    * F5 (0607): the office sent a question back. In place of the wait screen while one is open.
    * ⚠ "question" and not "problem": most of these are a date or a name the office could not read.
    */

@@ -64,6 +64,9 @@ export const APPLY_PHASE_SCREENS = [
   "signoff",
   "filed",
   "handbook",
+  /** AS-3 (D-AS9): a link sent for the document photos, and the end of a parts link. */
+  "documents",
+  "parts.done",
 ] as const;
 export type ApplyPhaseScreen = (typeof APPLY_PHASE_SCREENS)[number];
 

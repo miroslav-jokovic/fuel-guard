@@ -15,6 +15,15 @@ export const APPLY_FLOW_COPY_ES = {
     note: "Por ahora no hay nada más que hacer. Le enviaremos por correo electrónico un enlace nuevo para la solicitud; este dejará de funcionar cuando llegue.",
   },
 
+  partsLink: {
+    photosHeading: (carrier: string): string => `Fotos para ${carrier}`,
+    photosIntro: "Tome fotos de los documentos que tenga con usted. Cada foto se envía en cuanto la confirma.",
+    photosDone: "Terminé",
+    doneHeading: "Eso es todo por ahora",
+    doneBody: (carrier: string): string => `Gracias. ${sentenceCase(carrier)} ya tiene lo que le pidió en este enlace.`,
+    doneNote: "No hay nada más que hacer. Si el transportista necesita algo más, se comunicará con usted.",
+  },
+
   askAgain: {
     heading: (carrier: string, n: number): string =>
       n === 1 ? `${sentenceCase(carrier)} tiene una pregunta para usted` : `${sentenceCase(carrier)} tiene ${n} preguntas para usted`,

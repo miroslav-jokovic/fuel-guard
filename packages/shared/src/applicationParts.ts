@@ -48,6 +48,17 @@ export type FirstSendPart = (typeof FIRST_SEND_PARTS)[number];
 export const linkOpensPart = (requested: readonly string[] | null | undefined, part: ApplicationPart): boolean =>
   requested == null || requested.includes(part);
 
+/**
+ * May an application-only photograph (SSN card, TWIC, passport…) be taken before the form is sent (AS-3)?
+ *
+ * AF4 holds those slots until the office sends the application, because on a FULL link they belong to the
+ * form's visit. A link the office sent FOR the document photos (D-AS9) is that visit: the office chose to
+ * ask for the papers now, so refusing them until a form nobody sent would make the part it sent unusable.
+ * Only an explicit choice opens them — a full link (NULL) keeps AF4's rule exactly.
+ */
+export const documentsSentOnTheirOwn = (requested: readonly string[] | null | undefined): boolean =>
+  requested != null && requested.includes("documents");
+
 /** Has anything been sent on this link? `[]` is an applicant added at the desk with nothing sent yet. */
 export const linkWasSent = (requested: readonly string[] | null | undefined): boolean =>
   requested == null || requested.length > 0;
