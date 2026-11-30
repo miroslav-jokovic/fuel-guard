@@ -320,6 +320,9 @@ const FORMAT_PINNED = {
   "tenstreet_posts.reply_reason": "'seed'", // check (reply_reason ~ '^[a-z_]{1,40}$')
   // 0641: the public careers page's handle is a typed path segment (3–40 lower-case letters, digits, inner hyphens)
   // and unique across carriers, so it is random per row.
+  // 0673: a claim's CHECK requires a person unless it came from repair feedback; the seeder leaves the nullable
+  // recorded_by empty, so the seeded claim is a feedback one.
+  "repair_shop_claims.source": "'repair_feedback'",
   "recruiting_careers_pages.handle": "('p' || substr(md5(gen_random_uuid()::text), 1, 12))",
 };
 

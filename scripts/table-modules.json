@@ -1025,6 +1025,28 @@
         "why": "no rows in production 2026-09-21; bounded by the number of orgs."
       }
     },
+    "repair_shop_claims": {
+      "module": "roadrepair",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": 200,
+        "why": "append-only evidence about a shop: what a dispatcher heard on a call and what the repair feedback said (REPAIR-SEARCH-PLAN RS2a, D-IRS7). ~150 breakdowns a month x ~3 calls x ~3 claims is ~45 rows a day; 200 is the ceiling. Kept: corrections are new claims, never deletions."
+      }
+    },
+    "repair_shops": {
+      "module": "roadrepair",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "fleet",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": null,
+        "why": "one row per repair shop the carrier can send a unit to: its FleetPal repair stores (2,740 on 2026-11-30) plus shops staff add; grows with the vendor network, not with time (REPAIR-SEARCH-PLAN RS2a)."
+      }
+    },
     "fleetpal_vendor_locations": {
       "module": "fleetpal",
       "layer": "raw",

@@ -87,6 +87,9 @@ const MODULE_SECTIONS = {
   maintenance: "maintenance", // P5.3 harness — same
   // WARNING-DESK-PLAN (0653): the desk sits in Maintenance (D-WD1). Its tables carry no client policy.
   followups: "maintenance",
+  // REPAIR-SEARCH-PLAN (0673, D-IRS6): breakdowns serve TWO sections — Maintenance and Dispatch — so no one
+  // section owns the policy. Its tables carry no client policy (deny-all); the API checks either section.
+  roadrepair: null,
   messaging: null,
   "driver-app": null,
   recruiting: "recruitment",
