@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Ask AI — Silvicom 360 icon options (mockup)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --brand-50: oklch(98.7% 0.0061 258);
+    --brand-100: oklch(95.7% 0.0205 279);
+    --brand-400: oklch(71.2% 0.1496 283);
+    --brand-500: oklch(63.7% 0.192 284);
+    --brand-600: oklch(57.5% 0.224 285.2);
+    --brand-700: oklch(49.2% 0.217 285.4);
+    --navy: #18274d;
+    --teal: oklch(72% 0.13 190);
+    --amber: oklch(80% 0.15 75);
+    --canvas: oklch(98.4% 0.003 260);
+    --edge: oklch(91.5% 0.006 260);
+    --ink: oklch(22% 0.02 265);
+    --ink-2: oklch(40% 0.015 265);
+    --ink-3: oklch(48% 0.014 265);
+    font-family: "Hanken Grotesk", system-ui, sans-serif;
+    color: var(--ink);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--canvas); padding: 32px clamp(16px, 4vw, 48px) 64px; }
+  h1 { font-size: 24px; margin: 0 0 6px; letter-spacing: -.01em; }
+  .lede { color: var(--ink-2); max-width: 70ch; margin: 0 0 24px; line-height: 1.5; }
+  button { font: inherit; color: inherit; }
+  kbd { font: 600 11px/1 "Hanken Grotesk", system-ui; padding: 3px 6px; border-radius: 5px; border: 1px solid var(--edge); background: #fff; color: var(--ink-3); }
+
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; align-items: center; }
+  .controls button { border: 1px solid var(--edge); background: #fff; border-radius: 999px; padding: 7px 14px; cursor: pointer; font-size: 13px; }
+  .controls button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .controls span { font-size: 13px; color: var(--ink-3); margin-right: 4px; }
+
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+  .opt { background: #fff; border: 1px solid var(--edge); border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+  .opt header { display: flex; align-items: baseline; gap: 10px; }
+  .opt header b { font-size: 13px; color: var(--brand-700); background: var(--brand-50); border: 1px solid var(--brand-100); border-radius: 6px; padding: 2px 8px; }
+  .opt h2 { margin: 0; font-size: 17px; }
+  .opt p { margin: 0; color: var(--ink-2); font-size: 14px; line-height: 1.5; }
+  .opt.pick { outline: 2px solid var(--brand-500); outline-offset: 2px; }
+  .badge { margin-left: auto; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #fff; background: var(--brand-600); border-radius: 99px; padding: 3px 9px; }
+
+  .sizes { display: flex; align-items: end; gap: 18px; padding: 16px; border-radius: 12px; background: var(--canvas); border: 1px solid var(--edge); }
+  .sizes.dark { background: oklch(21% 0.025 270); border-color: oklch(30% 0.02 270); color: #fff; }
+  .sizes figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .sizes figcaption { font-size: 11px; color: var(--ink-3); }
+  .sizes.dark figcaption { color: oklch(78% 0.01 270); }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .label { font-size: 12px; color: var(--ink-3); width: 100%; margin-bottom: -4px; }
+
+  /* ── The pill (option A, chosen) ─────────────────────────────────── */
+  @property --ang { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+  .pill { position: relative; height: 36px; padding: 0 10px 0 9px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13.5px; color: var(--brand-700);
+    --ring: conic-gradient(from var(--ang), var(--brand-400), var(--teal), var(--brand-600), var(--amber), var(--brand-400));
+    background: linear-gradient(#fff, #fff) padding-box, var(--ring) border-box; border: 1.5px solid transparent; animation: spin 6s linear infinite; }
+  .pill:hover, .pill.hover { background: linear-gradient(var(--brand-50), var(--brand-50)) padding-box, var(--ring) border-box; }
+  .pill.is-open { background: linear-gradient(var(--brand-600), var(--brand-600)) padding-box, var(--ring) border-box; color: #fff; }
+  .pill.is-open kbd { background: transparent; color: #fff; border-color: oklch(100% 0 0 / .4); }
+  .pill.thinking { animation-duration: 1.4s; }
+  @keyframes spin { to { --ang: 360deg; } }
+
+  /* Icon fill: brand gradient on light, white when the pill is solid, on dark, or at 16px (gradients mush). */
+  .ico { display: block; overflow: visible; }
+  .ico .f { fill: url(#sg); }
+  .ico .s { stroke: url(#sg); fill: none; }
+  .is-open .ico .f, .dark .ico .f { fill: #fff; }
+  .is-open .ico .s, .dark .ico .s { stroke: #fff; }
+  .navy .ico .f { fill: var(--navy); }
+  .navy .ico .s { stroke: var(--navy); }
+
+  /* ── Motion, per concept ─────────────────────────────────────────── */
+  .ico * { transform-box: view-box; }
+  /* 1 · S + spark: the spark turns a quarter on hover, twinkles while thinking. */
+  .c1 .spark { transform-origin: 213px 44px; transition: transform .45s cubic-bezier(.3,1.6,.5,1); }
+  :is(.pill:hover, .pill.hover, .is-open, .hov) .c1 .spark { transform: rotate(90deg) scale(1.12); }
+  .thinking .c1 .spark { animation: twinkle 1s ease-in-out infinite; }
+  @keyframes twinkle { 0%,100% { transform: scale(1) rotate(0); } 50% { transform: scale(.55) rotate(45deg); } }
+  /* 2 · Slash of light: a band of light runs down the S's own cut. */
+  .c2 .beam { transform: translate(-60px, -90px); opacity: 0; }
+  :is(.pill:hover, .pill.hover, .hov) .c2 .beam { animation: beam .8s ease-out 1; }
+  .thinking .c2 .beam { animation: beam 1.1s ease-in-out infinite; }
+  @keyframes beam { 0% { transform: translate(-60px,-90px); opacity: 0; } 20% { opacity: 1; } 100% { transform: translate(60px, 90px); opacity: 0; } }
+  /* 3 · 360 orbit: the two triangles travel once round the body — literally 360°. */
+  .c3 .tris { transform-origin: 128px 110px; transition: transform .7s cubic-bezier(.5,0,.2,1); }
+  :is(.pill:hover, .pill.hover, .hov) .c3 .tris { transform: rotate(180deg); }
+  .is-open .c3 .tris { transform: rotate(360deg); }
+  .thinking .c3 .tris { animation: orbit 1.2s linear infinite; }
+  @keyframes orbit { to { transform: rotate(360deg); } }
+  /* 4 · Bubble: the spark inside nods. */
+  .c4 .spark { transform-origin: 140px 105px; transition: transform .4s cubic-bezier(.3,1.6,.5,1); }
+  :is(.pill:hover, .pill.hover, .is-open, .hov) .c4 .spark { transform: rotate(45deg) scale(1.1); }
+  .thinking .c4 .spark { animation: twinkle 1s ease-in-out infinite; }
+  /* 5 · 360 dial: the ring traces round once. */
+  .c5 .ring { stroke-dasharray: 560 800; stroke-dashoffset: 0; transition: stroke-dashoffset .7s ease; }
+  :is(.pill:hover, .pill.hover, .is-open, .hov) .c5 .ring { stroke-dashoffset: -680; }
+  .thinking .c5 .ring { animation: trace 1.2s linear infinite; }
+  @keyframes trace { to { stroke-dashoffset: -680; } }
+  @media (prefers-reduced-motion: reduce) { .pill, .ico *, .ico { animation: none !important; transition: none !important; } }
+
+  /* ── 3·6·0 thinking dots (the wordmark's three circles) ──────────── */
+  .dots { display: inline-flex; gap: 5px; align-items: center; font: 700 10px/1 "Hanken Grotesk"; }
+  .dots i { font-style: normal; width: 18px; height: 18px; border-radius: 99px; background: oklch(88% 0.005 260); color: var(--navy); display: grid; place-items: center; animation: bob 1.2s ease-in-out infinite; }
+  .dots i:nth-child(2) { animation-delay: .15s; }
+  .dots i:nth-child(3) { animation-delay: .3s; }
+  @keyframes bob { 0%,60%,100% { transform: none; background: oklch(88% 0.005 260); } 30% { transform: translateY(-4px); background: var(--brand-100); } }
+
+  .header-demo { display: flex; align-items: center; gap: 8px; height: 64px; padding: 0 16px; border: 1px solid var(--edge); border-radius: 12px; background: #fff; }
+  .header-demo .t { font-weight: 600; font-size: 14px; }
+  .header-demo .r { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+  .bell { position: relative; width: 36px; height: 36px; border: 0; background: transparent; display: grid; place-items: center; color: var(--ink-3); border-radius: 8px; }
+  .bell i { position: absolute; top: -3px; right: -3px; background: oklch(58% 0.21 25); color: #fff; font: 600 11px/16px "Hanken Grotesk"; font-style: normal; min-width: 16px; height: 16px; border-radius: 99px; padding: 0 4px; }
+
+  .note { margin-top: 32px; background: #fff; border: 1px solid var(--edge); border-radius: 16px; padding: 20px 24px; max-width: 900px; }
+  .note h2 { margin: 0 0 8px; font-size: 16px; }
+  .note p, .note li { color: var(--ink-2); font-size: 14px; line-height: 1.55; }
+</style>
+</head>
+<body>
+
+<!-- Shared defs. The S geometry is copied verbatim from apps/web/public/SilvicomLogo360.svg
+     (viewBox 0 0 256 221): body + the two triangles. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="sg" x1="0" y1="0" x2="256" y2="221" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="oklch(71.2% 0.1496 283)" />
+      <stop offset=".55" stop-color="oklch(57.5% 0.224 285.2)" />
+      <stop offset="1" stop-color="oklch(45% 0.2 280)" />
+    </linearGradient>
+    <linearGradient id="beamg" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff" stop-opacity="0" /><stop offset=".5" stop-color="#fff" stop-opacity=".95" /><stop offset="1" stop-color="#fff" stop-opacity="0" />
+    </linearGradient>
+    <path id="sBody" d="M182.61,205.58c-21.79,12.97-46.33,16.56-70.59,14.57,9.28-6.52,12.36-15.9,6.56-24.37l-56.09-81.95c-14.25-20.82-16.28-43.08-2.13-65.58C78.26,19.81,110.79,2.17,145.96,0c-7.94,5.09-16.1,15.31-10.27,24.01l66.98,99.96c19.06,28.45,10.08,63.67-20.05,81.6Z"/>
+    <polygon id="sTriTop" points="255.05 .1 218.18 95.99 152.48 .63 255.05 .1"/>
+    <polygon id="sTriBot" points="100.25 219.68 0 220.21 36.29 128.04 100.25 219.68"/>
+    <clipPath id="sClip"><use href="#sBody"/></clipPath>
+  </defs>
+</svg>
+
+<h1>Ask AI — a Silvicom 360 icon for the gradient pill</h1>
+<p class="lede">All five start from the real Silvicom “S” (<code>SilvicomLogo360.svg</code>): its rounded slanted body, the diagonal cut and the two triangles. A generic ✦ sparkle is what every other product uses. These read as ours first and as AI second. Hover a card to see its hover motion, or use the controls to see every option open or thinking at the same time.</p>
+
+<div class="controls" role="toolbar" aria-label="State">
+  <span>Show pills as</span>
+  <button data-state="" aria-pressed="true">Resting</button>
+  <button data-state="hover" aria-pressed="false">Hover</button>
+  <button data-state="is-open" aria-pressed="false">Column open</button>
+  <button data-state="thinking" aria-pressed="false">Thinking</button>
+  <span style="margin-left:12px">Pill label</span>
+  <button data-label="Ask AI" aria-pressed="true">Ask AI</button>
+  <button data-label="Ask 360" aria-pressed="false">Ask 360</button>
+</div>
+
+<div class="grid" id="grid"></div>
+
+<div class="note">
+  <h2>Thinking state inside the column: the wordmark's three circles</h2>
+  <p>The logo's “3 · 6 · 0” circles become the loading indicator while an answer is on its way, so even the wait is branded:</p>
+  <p><span class="dots" aria-label="Thinking"><i>3</i><i>6</i><i>0</i></span> <span style="color:var(--ink-3);font-size:13px;margin-left:8px">Reading the idle report…</span></p>
+  <h2 style="margin-top:20px">My pick: 1 · S + spark</h2>
+  <ul>
+    <li><b>It is the logo, with one change.</b> The top-right triangle becomes a spark. Anyone who knows the Silvicom S sees it at once, and the spark is the one signal people already read as “AI”.</li>
+    <li><b>It holds up at 16 px.</b> The body and spark stay separate shapes. Concepts 2 and 4 lose their detail below 20 px (see the size rows).</li>
+    <li><b>The motion explains the state.</b> The spark turns on hover and twinkles while thinking. Concept 3 is the cleverest (a literal 360° turn), but at rest it is just the logo and doesn't say “ask”.</li>
+    <li>The same mark replaces today's sparkle tile (<code>AssistantMark.vue</code>) in the column header and beside every answer. One edit restyles all of them.</li>
+  </ul>
+</div>
+
+<script>
+  // A four-point spark centred on (cx, cy), radius r, with slightly rounded waists.
+  const spark = (cx, cy, r, k = 0.16) => {
+    const w = r * k;
+    return `M${cx} ${cy - r}C${cx + w} ${cy - w} ${cx + w} ${cy - w} ${cx + r} ${cy}C${cx + w} ${cy + w} ${cx + w} ${cy + w} ${cx} ${cy + r}C${cx - w} ${cy + w} ${cx - w} ${cy + w} ${cx - r} ${cy}C${cx - w} ${cy - w} ${cx - w} ${cy - w} ${cx} ${cy - r}Z`;
+  };
+
+  const CONCEPTS = [
+    {
+      id: 1, cls: "c1", vb: "0 -8 262 232", title: "S + spark", pick: true,
+      body: "The Silvicom S, with the top-right triangle turned into a four-point spark. Closest to the logo, clearest “AI” signal.",
+      svg: `<use class="f" href="#sBody"/><use class="f" href="#sTriBot"/><path class="f spark" d="${spark(213, 44, 50)}"/>`,
+    },
+    {
+      id: 2, cls: "c2", vb: "-4 -4 264 229", title: "Slash of light",
+      body: "The full logo, unchanged. A band of light runs down the S's own diagonal cut on hover and loops while thinking. The most premium look, but at rest the pill label carries all the meaning.",
+      svg: `<use class="f" href="#sBody"/><use class="f" href="#sTriTop"/><use class="f" href="#sTriBot"/>
+            <g clip-path="url(#sClip)"><rect class="beam" x="40" y="-40" width="70" height="320" fill="url(#beamg)" transform="rotate(-34 128 110)"/></g>`,
+    },
+    {
+      id: 3, cls: "c3", vb: "-14 -24 284 269", title: "360 orbit",
+      body: "The logo, whose two triangles swing round the body. Half a turn on hover, a full 360° when the column opens, and a continuous orbit while it thinks. Literal to the product name.",
+      svg: `<use class="f" href="#sBody"/><g class="tris"><use class="f" href="#sTriTop"/><use class="f" href="#sTriBot"/></g>`,
+    },
+    {
+      id: 4, cls: "c4", vb: "-6 -10 268 240", title: "S as a speech bubble",
+      body: "The body drawn as an outline that becomes a chat bubble, with the bottom triangle as its tail and a spark inside. Says “ask” most directly, but the outline thins out at small sizes.",
+      svg: `<use class="s" href="#sBody" stroke-width="20" stroke-linejoin="round"/><use class="f" href="#sTriBot"/><path class="f spark" d="${spark(140, 105, 46)}"/>`,
+    },
+    {
+      id: 5, cls: "c5", vb: "-20 -20 296 296", title: "S in a 360 dial",
+      body: "A smaller S inside an open gauge ring (the earlier mockup's ring, now around our letter). The ring traces round on hover and open. Reads well, but it is the busiest of the five.",
+      svg: `<circle class="s ring" cx="128" cy="128" r="122" stroke-width="20" stroke-linecap="round" transform="rotate(115 128 128)"/>
+            <g transform="translate(58 66) scale(.55)"><use class="f" href="#sBody"/><use class="f" href="#sTriTop"/><use class="f" href="#sTriBot"/></g>`,
+    },
+  ];
+
+  const icon = (c, px) => `<svg class="ico ${c.cls}" viewBox="${c.vb}" width="${px}" height="${px}" aria-hidden="true">${c.svg}</svg>`;
+  const pill = (c, label, state = "") => `<button class="pill ${state}">${icon(c, 18)}<span>${label}</span><kbd>⌘J</kbd></button>`;
+  const bell = `<button class="bell" aria-label="Notifications"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" stroke-linecap="round" stroke-linejoin="round"/></svg><i>3</i></button>`;
+
+  let state = "", label = "Ask AI";
+  function render() {
+    document.getElementById("grid").innerHTML = CONCEPTS.map(c => `
+      <article class="opt ${c.pick ? "pick" : ""}">
+        <header><b>${c.id}</b><h2>${c.title}</h2>${c.pick ? '<span class="badge">Recommended</span>' : ""}</header>
+        <p>${c.body}</p>
+        <div class="header-demo"><span class="t">Fleet overview</span><div class="r">${pill(c, label, state)}${bell}</div></div>
+        <div class="row">
+          <span class="label">Pill states</span>
+          ${pill(c, label, "")}${pill(c, label, "hover")}${pill(c, label, "is-open")}${pill(c, label, "thinking")}
+        </div>
+        <div class="sizes">${[16, 20, 24, 32, 48].map(px => `<figure>${icon(c, px)}<figcaption>${px}px</figcaption></figure>`).join("")}
+          <figure class="navy">${icon(c, 48)}<figcaption>navy</figcaption></figure></div>
+        <div class="sizes dark">${[16, 20, 24, 32, 48].map(px => `<figure>${icon(c, px)}<figcaption>${px}px</figcaption></figure>`).join("")}</div>
+      </article>`).join("");
+    // Hovering a card plays its hover motion on every icon in it.
+    document.querySelectorAll(".opt").forEach(card => {
+      card.addEventListener("mouseenter", () => card.querySelectorAll(".sizes figure").forEach(f => f.classList.add("hov")));
+      card.addEventListener("mouseleave", () => card.querySelectorAll(".sizes figure").forEach(f => f.classList.remove("hov")));
+    });
+  }
+  document.querySelectorAll("[data-state]").forEach(b => b.addEventListener("click", () => {
+    document.querySelectorAll("[data-state]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    state = b.dataset.state; render();
+  }));
+  document.querySelectorAll("[data-label]").forEach(b => b.addEventListener("click", () => {
+    document.querySelectorAll("[data-label]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    label = b.dataset.label; render();
+  }));
+  render();
+</script>
+</body>
+</html>

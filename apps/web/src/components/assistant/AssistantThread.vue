@@ -76,7 +76,7 @@ const touch = useTouchTargets();
             <p class="max-w-[85%] whitespace-pre-wrap rounded-surface bg-surface-muted px-3.5 py-2 text-sm text-ink">{{ t.question }}</p>
           </div>
           <div class="flex gap-3">
-            <AssistantMark size="sm" class="mt-0.5" />
+            <AssistantMark size="sm" class="mt-0.5" :thinking="t.status === 'pending'" />
             <div class="min-w-0 flex-1">
               <template v-if="t.status === 'pending'">
                 <!-- F21 Step 2d: the words as they arrive. aria-busy keeps a screen reader from reading

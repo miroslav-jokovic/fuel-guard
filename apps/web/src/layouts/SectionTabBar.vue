@@ -26,7 +26,7 @@ import { useBottomChrome } from "@/composables/bottomChrome";
  * from the top, and a label that still needs two lines hangs below its icon instead of lifting it.
  *
  * It is the BASE layer of the bottom chrome: a page's verbs (`WalkActions`) stand on top of it, read
- * its height from `bottomChrome.ts`, and the Ask AI launcher and the page's bottom padding clear both.
+ * its height from `bottomChrome.ts`, and the page's bottom padding clears both.
  * The safe-area inset is padding here because this is the element on the edge — and it only has a
  * value because `index.html` asks for `viewport-fit=cover` (INSTALLED-APP-PLAN Q-IA6).
  */

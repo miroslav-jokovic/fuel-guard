@@ -100,17 +100,16 @@ body {
 
 @layer components {
   /*
-   * The shell's content ends far enough above the Ask AI launcher to scroll clear of it. The launcher
-   * floats over the page, so a list's last row or its pager (the Audit log's Older, every table's
-   * Next) sat under it once the page was scrolled to its end (seen in Chromium 2026-10-15, US8).
-   * `--assistant-clearance` is written by the launcher from its own measured position and size, and
-   * is 0 when it is not drawn (AssistantLauncher.vue). 1.5rem is the gutter the page had before.
-   * `--bottom-chrome` is the shop's tab row plus a page's verb bar (`bottomChrome.ts`), set on `<main>`
-   * by `AppShell`, for a role or a page where no launcher is drawn to clear them already.
+   * The shell's content ends far enough above the chrome fixed along the window's bottom to scroll
+   * clear of it: `--bottom-chrome` is the shop's tab row plus a page's verb bar (`bottomChrome.ts`),
+   * set on `<main>` by `AppShell`, so a list's last row or its pager (the Audit log's Older, every
+   * table's Next) is never under a bar once the page is scrolled to its end (Chromium 2026-10-15,
+   * US8). 1.5rem is the gutter the page had before. The Ask AI orb once added its own clearance here;
+   * it is gone since the assistant became a column beside the page (F21 D-AI10, 2026-11-30).
    */
   .shell-main-padding {
     padding-top: 1.5rem;
-    padding-bottom: max(1.5rem, var(--assistant-clearance, 0px), var(--bottom-chrome, 0px));
+    padding-bottom: max(1.5rem, var(--bottom-chrome, 0px));
   }
 
   .sidebar-glass {

@@ -55,7 +55,13 @@ enterprise grade, cheap to run, and stay on the Anthropic API.
   from structured `source.href` / navigate proposals, never from model-written markdown links. The
   markdown renderer allows no raw HTML.
 - **D-AI9. One assistant component, two hosts.** A launcher and a docked panel on every page, and
-  `/ask` as the same conversation at full width with history. See §2.
+  `/ask` as the same conversation at full width with history. See §2. ⚠ The launcher and dock are superseded by D-AI10.
+- **D-AI10. Ask AI's door is a pill in the top bar, and it opens a column beside the page** (owner,
+  2026-11-30). The floating orb, its drag, and the sidebar's "Ask AI" entry are gone; `/ask` stays as
+  the column's "Open full page". The `ask-ai` surface carries `door: "topbar"`, so the sidebar, its
+  permissions preview and `lint:surfaces` all derive "not in the sidebar" from the catalogue. At desk
+  width the column pushes the page (Samsara's layout), below it a sheet. The mark is the Silvicom S
+  with a spark. Rules: DESIGN-SYSTEM-CONTRACT.md §6.4. Log: §6, 2026-11-30.
 
 ## 2. The surface (research summary and proposal)
 
@@ -1379,3 +1385,26 @@ audit row is the endpoint's own.
   - Tests: `AssistantLauncher.test.ts` (no orb and no clearance off the main pages, ⌘J still opens with
     that page's suggestions, an open dock survives the navigation, focus returns);
     `e2e-apply/assistantDock.spec.ts` runs the shortcut on Settings and the orb on the dashboard.
+
+- 2026-11-30 — **D-AI10: the pill in the top bar and the column beside the page (owner's ruling).**
+  - **The ruling**, in the owner's words: move the floating button "in header next to notification
+    button", make it "custom for Silvicom 360", and "when we click on that new button … open one more
+    column on page (similar as Samsara solved this) and we will then not need a separate menu item in
+    sidebar". Five button drafts and five icon drafts were shown first; the owner picked the
+    gradient-ring pill (`ASK-AI-HEADER-BUTTON-MOCKUP.html`, A) and the S + spark mark
+    (`ASK-AI-ICON-OPTIONS.html`, concept 1). Both drafts are in this folder.
+  - **Built:** `AssistantTopBarButton` (the pill), `AssistantColumn` (was `AssistantLauncher`),
+    `AssistantMark` (the S + spark), `useColumnWidth` (320–640 px, remembered), and `door: "topbar"` on
+    the `ask-ai` surface (read by `NAV_SURFACES` and `lint:surfaces`). Removed: the orb,
+    `useLauncherPosition`, `--assistant-clearance`, `meta.assistantLauncher`, the sidebar's icon for
+    `ask-ai`.
+  - **Choices made in the build, for the owner to overrule:** the label stays "Ask AI" (not "Ask 360");
+    the column pushes the page only at 1280 px and wider, and is a sheet below that, because the
+    sidebar plus a 26rem column leaves too little page on a laptop; the ring turns on hover and while
+    answering, not at rest as in the mockup (23 browser specs that wait for motion to settle timed
+    out, and it ran on every page); Ask AI leaves the ⌘K palette with the sidebar, ⌘J being its key.
+  - **What did not change:** who sees it (`useAssistantAccess`), ⌘J, Escape only from inside, an open
+    column surviving a navigation and `open_view` opening a page beside it, the thread and its states.
+  - Tests: `AssistantColumn.test.ts`; `e2e-apply/assistantDock.spec.ts` adds "at desk width the column
+    sits beside the page and narrows it, covering none of it"; `tierCSurfaces.test.ts` accepts a
+    top-bar door.

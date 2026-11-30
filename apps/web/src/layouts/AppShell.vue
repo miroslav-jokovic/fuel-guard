@@ -13,6 +13,8 @@ import { useColorScheme } from "@/composables/useColorScheme";
 import { useModulesQuery } from "@/composables/useModules";
 import { useNavCounts } from "@/composables/useNavCounts";
 import NotificationBell from "@/components/NotificationBell.vue";
+import AssistantColumn from "@/components/assistant/AssistantColumn.vue";
+import AssistantTopBarButton from "@/components/assistant/AssistantTopBarButton.vue";
 import TouchFloor from "@/components/TouchFloor.vue";
 import AppSidebar from "@/layouts/sidebar/AppSidebar.vue";
 import CommandPalette from "@/layouts/sidebar/CommandPalette.vue";
@@ -302,121 +304,129 @@ async function signOut() {
     </div>
 
     <!-- ── Main content area ─────────────────────────────────────────────── -->
+    <!-- A row: the page, then Ask AI's column, which at desk width sits beside the page and narrows
+         it rather than covering it (F21 D-AI10; AssistantColumn.vue has why). `min-w-0` lets the
+         page shrink past its content's width instead of pushing the column off screen. -->
     <div
-      class="transition-[padding] duration-300 ease-out motion-reduce:transition-none"
+      class="flex transition-[padding] duration-300 ease-out motion-reduce:transition-none"
       :class="sidebarCollapsed ? 'lg:pl-[3.75rem]' : 'lg:pl-[17rem]'"
     >
-      <!-- Sticky header ensures the hamburger toggle is always reachable on mobile. In an installed
-           window that draws its own title bar it IS the title bar (D-WD35): `shell-titlebar` makes its
-           empty part drag the window and its controls clickable (style.css), `headerStyle` clears
-           the window's buttons. -->
-      <header
-        class="shell-titlebar sticky top-0 z-chrome flex h-16 shrink-0 items-center px-4 transition-colors duration-200 ease-out sm:px-6 lg:px-8"
-        :class="
-          barAtRest
-            ? 'bg-transparent'
-            : 'shell-bar-material border-b border-edge-subtle bg-canvas/95 backdrop-blur'
-        "
-        :style="headerStyle"
-      >
-        <div class="shell-titlebar-control flex items-center gap-x-3">
-          <button
-            type="button"
-            class="sidebar-shell-toggle -m-3 rounded-control p-3 text-ink-secondary lg:hidden"
-            @click="mobileOpen = true"
-          >
-            <span class="sr-only">Open sidebar</span>
-            <AppIcon :icon="Bars3Icon" class="size-6" aria-hidden="true" />
-          </button>
-          <template v-if="back">
-            <!-- The rule separates Back from the hamburger, which only exists below lg. -->
-            <span class="h-5 w-px bg-edge-subtle lg:hidden" aria-hidden="true" />
-            <RouterLink v-slot="{ href, navigate }" :to="back.to" custom>
-              <a
-                :href="href"
-                data-test="shell-back"
-                :class="touch ? 'h-12 px-3' : 'h-9 px-2'"
-                class="inline-flex items-center gap-1.5 rounded-control text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-                @click="onBack($event, navigate)"
-              >
-                <AppIcon :icon="ChevronLeftIcon" class="size-4" aria-hidden="true" />
-                Back
-              </a>
-            </RouterLink>
-          </template>
-        </div>
-        <!-- The office bell (DQF plan C6): the web reader of the same per-user inbox the driver
-             app renders. -->
-        <!-- `bar-float` while the bar is at rest on a plate (D-DT22): see style.css. -->
-        <div class="shell-titlebar-control ml-auto flex items-center rounded-control" :class="{ 'bar-float': barAtRest }">
-          <NotificationBell />
-        </div>
-      </header>
-      <!--
-        Two outlets, one shell (D-DR5). A full-bleed route keeps the sidebar, the top bar and the
-        bell, and changes only what is inside `<main>`: no vertical rhythm, no gutters, and a
-        HEIGHT, so a page that wants to fill the viewport can — `h-full` inside a `<main>` with no
-        height resolves to nothing at all, which is the failure this class exists to prevent.
-
-        `100dvh` rather than `100vh`: on mobile Safari `vh` is the tallest the viewport ever gets,
-        so a map sized against it hides its bottom edge under the browser's own chrome. `4rem` is
-        the header above, which is `h-16` and sticky — a literal, because a CSS variable for a
-        number that appears twice in one file would be indirection rather than derivation.
-
-        ⚠ KNOWN, MEASURED, AND LEFT: `EnvironmentBanner` and `UpdateBanner` are siblings of this
-        whole shell in `App.vue`, above it in the document, so when either is showing the page
-        scrolls by exactly that banner's height — 28px, measured 2026-09-16 on the UAT banner. The
-        map is not clipped and nothing is lost; the document simply gains a short scrollbar. Fixing
-        it properly means a flex chain from `#app` down, which would restyle the layout container
-        of every page in the product to buy 28px in the two environments a banner appears in. Named
-        in DESIGN-REFRESH-2026-09.md §7 rather than traded for that.
-      -->
-      <main id="main-content" tabindex="-1" class="outline-none" :class="fullBleed ? 'h-[calc(100dvh-4rem)] overflow-hidden' : 'shell-main-padding'" :style="mainStyle">
-        <!-- Full-width content: tables use the whole screen; small gutters only. -->
-        <div
-          class="relative"
-          :class="fullBleed ? 'h-full' : ['w-full', PAGE_GUTTER_CLASS]"
-          :style="heroStyle"
+      <div class="min-w-0 flex-1">
+        <!-- Sticky header ensures the hamburger toggle is always reachable on mobile. In an installed
+             window that draws its own title bar it IS the title bar (D-WD35): `shell-titlebar` makes its
+             empty part drag the window and its controls clickable (style.css), `headerStyle` clears
+             the window's buttons. -->
+        <header
+          class="shell-titlebar sticky top-0 z-chrome flex h-16 shrink-0 items-center px-4 transition-colors duration-200 ease-out sm:px-6 lg:px-8"
+          :class="
+            barAtRest
+              ? 'bg-transparent'
+              : 'shell-bar-material border-b border-edge-subtle bg-canvas/95 backdrop-blur'
+          "
+          :style="headerStyle"
         >
-          <!--
-            ⚠ The layer is a SIBLING of the page, first in the document and inside the gutter's own
-            box. First, so everything the page draws paints over it without a single band knowing it
-            is there — one `position: relative` above, no z-index ladder, and no page needing to opt
-            in. Inside the gutter's box, because an absolute layer sits on that box's PADDING edge,
-            so `right: 0` reaches the window edge at every breakpoint (a bleed that negated the
-            gutter again scrolled every plated page sideways until 2026-10-05). The classes are in
-            `style.css` — see that block for the measurement and the crop arithmetic.
-
-            Decorative, so `aria-hidden` and no `alt` text: a screen reader announcing "a truck on a
-            highway" before the day's numbers is noise. The words that sit on it stay legible by the
-            veil rather than by a scrim, measured in DASHBOARD-TEMPLATE-V2.md §4.0.
-          -->
-          <template v-if="plate">
-            <div
-              class="page-backdrop [--backdrop-lift:5.5rem]"
-              aria-hidden="true"
+          <div class="shell-titlebar-control flex items-center gap-x-3">
+            <button
+              type="button"
+              class="sidebar-shell-toggle -m-3 rounded-control p-3 text-ink-secondary lg:hidden"
+              @click="mobileOpen = true"
             >
-              <div class="page-backdrop__plate"></div>
-              <div class="page-backdrop__veil"></div>
-            </div>
-            <!--
-              ⚠ This wrapper is not decoration, and the bug it fixes is invisible in a unit test.
-              CSS paints a POSITIONED descendant above an in-flow non-positioned one whatever the
-              document order says, so a `z-index: 0` layer drawn first still covers the page: probed
-              in the built stylesheet 2026-09-20, a white KPI card under a plate simply disappeared,
-              with the truck rendered over the top of it. Making the page content positioned puts it
-              back on top — this is the prototype's `.page > .band { position: relative }` rule,
-              applied once by the shell so that not one band has to know the layer exists.
+              <span class="sr-only">Open sidebar</span>
+              <AppIcon :icon="Bars3Icon" class="size-6" aria-hidden="true" />
+            </button>
+            <template v-if="back">
+              <!-- The rule separates Back from the hamburger, which only exists below lg. -->
+              <span class="h-5 w-px bg-edge-subtle lg:hidden" aria-hidden="true" />
+              <RouterLink v-slot="{ href, navigate }" :to="back.to" custom>
+                <a
+                  :href="href"
+                  data-test="shell-back"
+                  :class="touch ? 'h-12 px-3' : 'h-9 px-2'"
+                  class="inline-flex items-center gap-1.5 rounded-control text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                  @click="onBack($event, navigate)"
+                >
+                  <AppIcon :icon="ChevronLeftIcon" class="size-4" aria-hidden="true" />
+                  Back
+                </a>
+              </RouterLink>
+            </template>
+          </div>
+          <!-- The office bell (DQF plan C6): the web reader of the same per-user inbox the driver
+               app renders. -->
+          <!-- `bar-float` while the bar is at rest on a plate (D-DT22): see style.css. -->
+          <!-- Ask AI's door sits left of the bell (F21 D-AI10): it opens the column beside the page. -->
+          <div class="shell-titlebar-control ml-auto flex items-center gap-2 rounded-control" :class="{ 'bar-float': barAtRest }">
+            <AssistantTopBarButton />
+            <NotificationBell />
+          </div>
+        </header>
+        <!--
+          Two outlets, one shell (D-DR5). A full-bleed route keeps the sidebar, the top bar and the
+          bell, and changes only what is inside `<main>`: no vertical rhythm, no gutters, and a
+          HEIGHT, so a page that wants to fill the viewport can — `h-full` inside a `<main>` with no
+          height resolves to nothing at all, which is the failure this class exists to prevent.
 
-              ⚠ And it is inside `v-if` rather than always present: a full-bleed route has no
-              backdrop, and giving the live map an extra static wrapper would break the `h-full`
-              chain its outlet depends on. A page without a plate keeps exactly the DOM it had.
+          `100dvh` rather than `100vh`: on mobile Safari `vh` is the tallest the viewport ever gets,
+          so a map sized against it hides its bottom edge under the browser's own chrome. `4rem` is
+          the header above, which is `h-16` and sticky — a literal, because a CSS variable for a
+          number that appears twice in one file would be indirection rather than derivation.
+
+          ⚠ KNOWN, MEASURED, AND LEFT: `EnvironmentBanner` and `UpdateBanner` are siblings of this
+          whole shell in `App.vue`, above it in the document, so when either is showing the page
+          scrolls by exactly that banner's height — 28px, measured 2026-09-16 on the UAT banner. The
+          map is not clipped and nothing is lost; the document simply gains a short scrollbar. Fixing
+          it properly means a flex chain from `#app` down, which would restyle the layout container
+          of every page in the product to buy 28px in the two environments a banner appears in. Named
+          in DESIGN-REFRESH-2026-09.md §7 rather than traded for that.
+        -->
+        <main id="main-content" tabindex="-1" class="outline-none" :class="fullBleed ? 'h-[calc(100dvh-4rem)] overflow-hidden' : 'shell-main-padding'" :style="mainStyle">
+          <!-- Full-width content: tables use the whole screen; small gutters only. -->
+          <div
+            class="relative"
+            :class="fullBleed ? 'h-full' : ['w-full', PAGE_GUTTER_CLASS]"
+            :style="heroStyle"
+          >
+            <!--
+              ⚠ The layer is a SIBLING of the page, first in the document and inside the gutter's own
+              box. First, so everything the page draws paints over it without a single band knowing it
+              is there — one `position: relative` above, no z-index ladder, and no page needing to opt
+              in. Inside the gutter's box, because an absolute layer sits on that box's PADDING edge,
+              so `right: 0` reaches the window edge at every breakpoint (a bleed that negated the
+              gutter again scrolled every plated page sideways until 2026-10-05). The classes are in
+              `style.css` — see that block for the measurement and the crop arithmetic.
+
+              Decorative, so `aria-hidden` and no `alt` text: a screen reader announcing "a truck on a
+              highway" before the day's numbers is noise. The words that sit on it stay legible by the
+              veil rather than by a scrim, measured in DASHBOARD-TEMPLATE-V2.md §4.0.
             -->
-            <div class="relative"><TouchFloor :when="pageTouch"><slot /></TouchFloor></div>
-          </template>
-          <TouchFloor v-else :when="pageTouch"><slot /></TouchFloor>
-        </div>
-      </main>
+            <template v-if="plate">
+              <div
+                class="page-backdrop [--backdrop-lift:5.5rem]"
+                aria-hidden="true"
+              >
+                <div class="page-backdrop__plate"></div>
+                <div class="page-backdrop__veil"></div>
+              </div>
+              <!--
+                ⚠ This wrapper is not decoration, and the bug it fixes is invisible in a unit test.
+                CSS paints a POSITIONED descendant above an in-flow non-positioned one whatever the
+                document order says, so a `z-index: 0` layer drawn first still covers the page: probed
+                in the built stylesheet 2026-09-20, a white KPI card under a plate simply disappeared,
+                with the truck rendered over the top of it. Making the page content positioned puts it
+                back on top — this is the prototype's `.page > .band { position: relative }` rule,
+                applied once by the shell so that not one band has to know the layer exists.
+
+                ⚠ And it is inside `v-if` rather than always present: a full-bleed route has no
+                backdrop, and giving the live map an extra static wrapper would break the `h-full`
+                chain its outlet depends on. A page without a plate keeps exactly the DOM it had.
+              -->
+              <div class="relative"><TouchFloor :when="pageTouch"><slot /></TouchFloor></div>
+            </template>
+            <TouchFloor v-else :when="pageTouch"><slot /></TouchFloor>
+          </div>
+        </main>
+      </div>
+      <AssistantColumn />
     </div>
     <SectionTabBar v-if="tabs" :group="tabs" :current="currentTab" />
     <CommandPalette :open="paletteOpen" :entries="palette" @close="paletteOpen = false" />

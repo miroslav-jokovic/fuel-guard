@@ -783,43 +783,54 @@ Body swaps between three states, footer swaps with them:
 Note the `<form :id>` + `<BaseButton :form type="submit">` bridge, the busy-label swap, and validation as computed strings fed to `FormField :error`.
 
 
-### 6.4 The one non-modal panel — Ask AI's dock (F21 Step 3a, Q-AI7 ruled 2026-11-11)
+### 6.4 The one non-modal panel — Ask AI's column (F21 Step 3a, Q-AI7 2026-11-11; a column since D-AI10, 2026-11-30)
 
-`components/assistant/AssistantLauncher.vue` draws the launcher and the panel it opens
-(`#assistant-dock`) over any page; `AssistantThread` is the panel's body, and `/ask` shows the same
-thread full width. It is the product's **only** non-modal overlay, and the rules below are why it may be.
-Nothing else copies it: a drawer is still `SlideOver` (§6.1), a centred dialog still `BaseModal`.
+`components/assistant/AssistantTopBarButton.vue` is the door: a pill in the top bar, left of the bell.
+`AssistantColumn.vue` is the panel it opens (`#assistant-column`), laid out by `AppShell` beside the
+page; `AssistantThread` is its body, and `/ask` shows the same thread full width. Ask AI has no sidebar
+entry (`door: "topbar"` on the `ask-ai` surface). It is the product's **only** non-modal panel, and the
+rules below are why it may be. Nothing else copies it: a drawer is still `SlideOver` (§6.1), a centred
+dialog still `BaseModal`.
 
-- **Why non-modal.** An answer is about the page behind it ("which trucks are due?" while looking at
-  the Shop), so the page stays readable, scrollable and clickable. There is no scrim, focus is not
-  trapped, and the panel is `role="dialog" aria-modal="false"`, labelled by its title.
+- **Why non-modal, and why beside.** An answer is about the page next to it ("which trucks are due?"
+  while looking at the Shop), so the page stays readable, scrollable and clickable. There is no scrim and
+  focus is not trapped. At `xl` (1280 px) and wider the column is a flex sibling of the page and the
+  page narrows, so it covers nothing — the floating dock it replaced covered the right edge of every
+  table. Below `xl` it is a sheet over the page's right edge, from under the top bar to the bottom,
+  full width on a phone. It is a labelled `<aside>` (complementary landmark), not a dialog; closed, it
+  is `invisible` and `inert`.
 - **Layer.** `z-chrome`, below every dialog, scrim, popover and toast, so a modal the page opens covers
-  the dock and never the reverse.
-- **Size and place.** `w-[min(26rem,calc(100vw-3rem))]`, `h-[min(40rem,calc(100dvh-7rem))]`,
-  `rounded-dialog shadow-dialog ring-1 ring-edge-subtle`. It opens from the launcher's corner
-  (`useLauncherPosition`). Below `sm` it is the full width less `inset-x-2`, from `top-20` to `bottom-2`.
-  The question box stays above the fold at 390 px.
+  the sheet and never the reverse.
+- **Size.** 26rem by default, resizable from its left edge between 320 and 640 px when docked (drag, or
+  arrow keys on the focused edge; Shift for larger steps), remembered per browser (`useColumnWidth`).
+  Its header is `h-16`, level with the top bar. The question box stays above the fold at 390 px.
+- **The pill.** `AssistantMark` (the Silvicom S with a spark), "Ask AI" and the shortcut, in a white
+  pill whose border is a brand → accent ring. Open, it fills `brand-600` with an inverse mark. Below
+  `sm` it is the mark alone in a round ring. `h-9`, and `h-12` under the touch floor (§9 rule 1). Shown
+  for exactly the people the `ask-ai` surface admits (`useAssistantAccess`), and not on `/ask`.
 - **Header.** `AssistantMark`, the title "Ask AI", and the line "Answers from your fleet data". Then
-  icon buttons, in this order: New chat (only when there are turns), Open full page (`/ask`, the same
-  thread full width), Close. No other action belongs here.
-- **Keyboard.** Ctrl/⌘J toggles. Opening puts focus in the question. Escape closes only when focus is
-  inside the dock (the page keeps its own Escape) and returns focus to the launcher.
+  icon buttons, in this order: New chat (only when there are turns), Open full page (`/ask`), Close. No
+  other action belongs here.
+- **Keyboard.** Ctrl/⌘J toggles from anywhere. Opening puts focus in the question. Escape closes only
+  when focus is inside the column (the page keeps its own Escape) and returns focus to the pill.
 - **States**, each drawn by `AssistantThread`:
   - empty: the questions this person's tools can answer, as buttons;
   - pending: the report being read ("Reading the fuel report…"), then the streamed words under
-    `aria-busy` (Step 2d), so a screen reader reads the finished answer once;
+    `aria-busy` (Step 2d), so a screen reader reads the finished answer once; the answer's mark
+    twinkles;
   - answered: the answer, its "Open in …" links, Copy;
   - failed: the sentence in `text-danger-text` with "Try again";
   - refused for good: a spent budget (429) or access (403). The API's sentence in
     `text-ink-secondary`, no "Try again", because asking again is refused the same way.
-
-  No permission at all means no launcher (`useAssistantAccess`, the same answer as the route's).
-- **Motion.** The entrance is a 200 ms rise and fade, and the orb turns only on hover or drag. The
-  app-wide reduced-motion rule (`style.css`) stills both.
+- **Motion.** The column slides (width when docked, translate as a sheet) over 300 ms. The pill's ring
+  turns only on hover and, faster, while an answer is pending — never at rest, since the pill is on
+  every page (and an endless animation keeps `document.getAnimations()` from settling). The app-wide
+  reduced-motion rule (`style.css`) stills all of it.
 - **Pinned by** `e2e-apply/assistantDock.spec.ts`: "opens on the shortcut with focus in the question,
-  answers, and closes on Escape back to the launcher", "a spent budget says so and when it resets, with
-  no Try again to be refused the same way", and "the dock fits the screen, opens without motion, and
-  the question box stays above the fold".
+  answers, and closes on Escape back to the pill", "at desk width the column sits beside the page and
+  narrows it, covering none of it", "a spent budget says so and when it resets, with no Try again to be
+  refused the same way", and "the column fits the screen, opens without motion, and the question box
+  stays above the fold".
 
 ---
 

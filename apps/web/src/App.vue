@@ -12,7 +12,6 @@ import ErrorBoundary from "@/components/ErrorBoundary.vue";
 import UpdateBanner from "@/components/UpdateBanner.vue";
 import EnvironmentBanner from "@/components/EnvironmentBanner.vue";
 import SkipLink from "@/components/SkipLink.vue";
-import AssistantLauncher from "@/components/assistant/AssistantLauncher.vue";
 import ScannerRelayBar from "@/components/ScannerRelayBar.vue";
 import InstallAppBar from "@/components/InstallAppBar.vue";
 import PullToRefresh from "@/components/PullToRefresh.vue";
@@ -42,7 +41,7 @@ void router.isReady().then(() => (routerReady.value = true));
 /**
  * G1 — one route can render in two shells depending on the session; the rule is in `lib/layout.ts`.
  * `null` until the router is ready, so no layout — and no `isShellLayout` reader, the skip link and
- * the assistant launcher included — acts on the start location.
+ * the scanner relay bar included — acts on the start location.
  */
 const layout = computed(() => (routerReady.value ? resolveLayout(route.meta, session.isAuthenticated) : null));
 /** The page knows the carrier's name only after the invitation resolves; the header shows it then. */
@@ -127,10 +126,6 @@ const isShellLayout = computed(() => layout.value === undefined);
       <RouterView />
     </ErrorBoundary>
   </AppShell>
-  <!-- The assistant's launcher and dock (F21). Here rather than in `AppShell` because it floats over
-       the shell rather than living in it, beside the toasts; it renders only for a signed-in shell
-       page, and only for someone the `ask-ai` surface admits. -->
-  <AssistantLauncher v-if="isShellLayout && session.isAuthenticated" />
   <ToastContainer />
   <!-- D-US7: the one "are you sure?", drawn for every layout in place of window.confirm. -->
   <ConfirmHost />

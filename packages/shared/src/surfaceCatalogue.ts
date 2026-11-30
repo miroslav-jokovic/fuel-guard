@@ -54,10 +54,11 @@ export const SURFACES: readonly Surface[] = [
    * and a STAFF screen since F21 R5 (owner's Q-AI2 ruling 2026-11-10: "AI will be related to their
    * features"). WHAT a person may ask is decided per tool by the section matrix (`assistantContract.ts`,
    * D-AI1), not by this gate; someone it is on for with no tool their access allows is refused by
-   * `POST /api/ai/ask` (`ai_no_tools`) and not shown the launcher. The endpoint asks
-   * `requireSurface("ask-ai")` too, so a denial reaches it, not just the link.
+   * `POST /api/ai/ask` (`ai_no_tools`) and not shown the Ask AI pill. The endpoint asks
+   * `requireSurface("ask-ai")` too, so a denial reaches it, not just the link. Its door is the top
+   * bar's pill, not a sidebar entry (`door`, F21 D-AI10, owner 2026-11-30).
    */
-  { key: "ask-ai", label: "Ask AI", path: "/ask", group: "top", gate: STAFF, startsOnFor: [] },
+  { key: "ask-ai", label: "Ask AI", path: "/ask", group: "top", gate: STAFF, startsOnFor: [], door: "topbar" },
   // Office chat is everyone's, not a section's data, so STAFF (OFFICE-CHAT-PLAN D-CHAT9; D-CHAT1 for the module).
   { key: "chat", label: "Chat", path: "/chat", group: "top", gate: STAFF, module: "messages", badge: "chatUnread" },
   // Unit notes are office-wide like chat, so STAFF (UNIT-NOTES-PLAN D-UN4).

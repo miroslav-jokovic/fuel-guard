@@ -94,6 +94,7 @@ export function surfaces(src) {
       group: line.match(/group:\s*"([^"]+)"/)?.[1],
       parent: line.match(/parent:\s*"([^"]+)"/)?.[1] ?? null,
       reachedFrom: line.match(/reachedFrom:\s*"([^"]+)"/)?.[1] ?? null,
+      door: line.match(/door:\s*"([^"]+)"/)?.[1] ?? null,
       // `null` when absent — which is not the same as `[]`, "starts off for every editable role".
       startsOnFor: /startsOnFor:/.test(line)
         ? [...(line.match(/startsOnFor:\s*\[([^\]]*)\]/)?.[1] ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1])
@@ -172,7 +173,8 @@ export function requireSurfaceKeys(files) {
 export function findViolations({ cat, icons, routes, sections, roles = null, authRoutes = null, apiGates = null }) {
   const errors = [];
   const keys = new Set(cat.map((s) => s.key));
-  const navKeys = new Set(cat.filter((s) => !s.parent && !s.reachedFrom).map((s) => s.key));
+  // A top-bar door (`door`, F21 D-AI10) is not a sidebar entry: no icon here, and no directory behind it.
+  const navKeys = new Set(cat.filter((s) => !s.parent && !s.reachedFrom && !s.door).map((s) => s.key));
 
   for (const s of cat) {
     if (!routes.has(s.path))
@@ -473,7 +475,7 @@ if (errors.length) {
   process.exit(1);
 }
 console.log(
-  `✓ surfaces ok — ${cat.length} surfaces (${cat.filter((s) => !s.parent && !s.reachedFrom).length} in the sidebar, ` +
+  `✓ surfaces ok — ${cat.length} surfaces (${cat.filter((s) => !s.parent && !s.reachedFrom && !s.door).length} in the sidebar, ${cat.filter((s) => s.door).length} in the top bar, ` +
     `${cat.filter((s) => s.reachedFrom).length} reached from a directory, ` +
     `${cat.filter((s) => s.parent).length} detail routes) all resolve to real routes; ` +
     `${icons.size} icons match the nav surfaces exactly; ` +

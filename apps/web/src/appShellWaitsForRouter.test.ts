@@ -25,7 +25,8 @@ vi.mock("@/stores/session", () => ({ useSessionStore: () => ({ isAuthenticated: 
 for (const c of ["UpdateBanner", "EnvironmentBanner", "ToastContainer", "SkipLink", "ErrorBoundary"]) {
   vi.doMock(`@/components/${c}.vue`, () => ({ default: defineComponent({ render: () => null }) }));
 }
-vi.mock("@/components/assistant/AssistantLauncher.vue", () => ({ default: defineComponent({ render: () => null }) }));
+vi.mock("@/components/assistant/AssistantColumn.vue", () => ({ default: defineComponent({ render: () => null }) }));
+vi.mock("@/components/assistant/AssistantTopBarButton.vue", () => ({ default: defineComponent({ render: () => null }) }));
 
 const App = (await import("@/App.vue")).default;
 

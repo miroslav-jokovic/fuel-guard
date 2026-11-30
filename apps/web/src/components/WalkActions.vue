@@ -38,7 +38,7 @@ defineProps<{
   bar?: boolean;
 }>();
 
-/** The bar tells the shell how tall it is, so the Ask AI launcher parks above it (bottomChrome.ts). */
+/** The bar tells the shell how tall it is, so the page ends above it (bottomChrome.ts). */
 const barEl = ref<HTMLElement | null>(null);
 useBottomChrome(barEl);
 /** Where the bar stands: on the tab row when one is drawn, else on the edge with the inset. */
