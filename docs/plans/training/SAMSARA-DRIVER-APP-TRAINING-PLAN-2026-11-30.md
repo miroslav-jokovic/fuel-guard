@@ -209,3 +209,38 @@ ends with **Leave**. If the ABS repair finishes, the shop may test-drive it, whi
 leaves it selected. Selected 13:05–13:07 for mapping, with no unclaimed-drive-time prompt and the
 status unchanged, then left. Pin screen mapped: "Lock this Device to Current Vehicle — … (683) for
 all drivers who login on this device", a switch, left off.
+
+**2026-11-30, L1 pilot built** (owner: "proceed as proposed and solve the open questions based on
+analysis").
+- **Open questions resolved:**
+  - Wrong name on the home screen → sign out and sign in as yourself, and call the office if you
+    can't. 49 CFR 395.8(e)(1): no false report of duty status.
+  - Shipping ID → the BOL number, or the shipper's name and commodity. 49 CFR 395.8(d)(11). Our own
+    logs for Nov 27–29 have one on only 47 of 96 driver-days, and the entries are mixed.
+  - Pin → tablets follow the driver (D-DE1), so the lesson teaches turning the lock off before
+    changing trucks.
+- **Take** `takes/L1-20261130-132644` on 683: the parked check passed, segments 1–5 recorded, the lock
+  was turned on and off, then **Leave**. The account ends Off Duty with no vehicle, trailer 530109,
+  and Shipping ID 1234567 on the training log.
+- **Film** `output/L1-start-of-shift-v1.mp4`: 2:47, 3.4 MB, 800×1226. Fira Sans titles in the
+  safety-film palette, and an orange ring on each tapped element for 1 s before its tap. Ring boxes
+  come from the take's UI dumps. Ring times come from measuring where the element's own area changes
+  in the clip.
+- **Narration:** 12 Grady lines (≈2.6 credits, plus 0.6 for retakes), each checked by transcribing it
+  with whisper-large-v3-turbo.
+- **Pilot page** `pilot/index.html`: the film pauses after each part; 15 questions (10 tap, 2 of them
+  two-tap flows, 5 multiple choice); a miss replays the part and asks only what was missed; results
+  show where each tap landed. 457 KB of question screens. Tested in WebKit at 390×844 (tap right,
+  MC wrong, tap missed, replay from the part's start, re-ask) with no page errors.
+
+Traps found (each is now handled in the tools):
+- `screenrecord` writes frames only when the screen changes, so a cut must not be re-zeroed with
+  `PTS-STARTPTS`.
+- The Higgsfield CLI's printed URLs include the voice's preview clip, so the audio comes from the
+  job's `result_url` (`tools/vo-line.sh`).
+- Seed-audio can add a stray word at the start of a line ("and your tablet…").
+- The Samsara button reads "Select 1 trailer", not "Continue", once a trailer is picked.
+
+Next: the owner judges the pilot. Then the tap question kind (§6) is built into the portal — the
+migration first, then the code (`lint:migration-ordering`) — and L1 is published on staging,
+followed by L2–L4.
