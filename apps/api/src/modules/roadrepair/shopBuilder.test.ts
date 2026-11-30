@@ -21,7 +21,7 @@ const stations = new Map<string, ChainStationInput>([["loves:595", { id: "st-595
 function recorder(existing: Record<string, unknown>[] = []) {
   return createSupabaseRecorder({
     tables: { repair_shops: () => ({ data: existing, error: null }) },
-    rpc: (_fn: string, args: unknown) => ({ data: (args as { p_rows: unknown[] }).p_rows.length, error: null }),
+    rpc: (_fn: string, args: unknown) => (args as { p_rows: unknown[] }).p_rows.length,
   });
 }
 const written = (rec: ReturnType<typeof recorder>) =>

@@ -529,6 +529,69 @@ ok("forbid_org_change guards vendor locations like every other fleetpal_* table"
 ok("an empty page stages nothing and is not an error",
   (await stage("stage_fleetpal_vendor_locations", ORG, [])).rows[0]?.n === 0);
 
+// ── 13. "used before near here" (0674, REPAIR-SEARCH-PLAN RS3, D-IRS3) ─────────────────────────────
+// Its own org, so the repairs it counts are exactly the ones staged here. A repair belongs to a store when a
+// WORK_ORDER purchase order at that store points at it — the service history stopped naming the vendor in
+// November 2026 (0674's header), so the purchase order is the only place the store is recorded.
+const SHOPORG = (await one(`insert into organizations (id,name) values (gen_random_uuid(),'Used before') returning id`)).id;
+const wo = (id, unit, completed, status = "CLOSED") => ({
+  fleetpal_id: id, number: 1, reference_number: `WO-${id}`, status, priority: "LOW", repair_priority_class: "EMERGENCY",
+  unit_fleetpal_id: unit, shop_fleetpal_id: "shop1", description: "", scheduled_start: null, expected_completion: null,
+  started: null, completed, cancellation_reason: "", vendor_created_at: "2026-01-01T00:00:00Z", vendor_updated_at: "2026-01-01T00:00:00Z",
+});
+const job = (id, woId, component) => ({
+  fleetpal_id: id, work_order_fleetpal_id: woId, name: "job", description: "", component, complaint: null,
+  reason_for_repair: null, source: "MANUAL", defect_fleetpal_id: null, issue_fleetpal_id: null, pm_schedule_fleetpal_id: null,
+  billable: false, items_count: 1, total: 10, vendor_created_at: "2026-01-01T00:00:00Z", vendor_updated_at: "2026-01-01T00:00:00Z",
+});
+const po = (id, loc, woId, invoices, items = 0) => ({
+  fleetpal_id: id, number: 1, reference_number: `PO-${id}`, po_type: "WORK_ORDER", status: "CLOSED", shop_fleetpal_id: "shop1",
+  vendor_location_fleetpal_id: loc, payable_to_fleetpal_id: null, work_order_fleetpal_id: woId, invoices_count: 1,
+  total_invoices: invoices, payments_count: 0, total_payments: null, total_items: items,
+});
+await stage("stage_fleetpal_work_orders", SHOPORG, [
+  wo("WOa", "UNIT1", "2026-10-01T12:00:00Z"),       // brakes at KNI
+  wo("WOb", "UNIT1", "2026-10-20T12:00:00Z"),       // brakes again 19 days later, our own shop — a comeback
+  wo("WOc", "UNIT2", "2026-09-01T12:00:00Z"),       // tires at KNI, nothing after
+  wo("WOd", "UNIT1", "2026-12-15T12:00:00Z"),       // 75 days later — outside the window
+  wo("WOe", "UNIT2", "2025-01-01T12:00:00Z"),       // before `since`
+  wo("WOf", "UNIT3", null, "OPEN"),                 // not finished
+]);
+await stage("stage_fleetpal_jobs", SHOPORG, [
+  job("Ja", "WOa", "COMP_BRAKE"), job("Ja2", "WOa", "COMP_LAMP"),
+  job("Jb", "WOb", "COMP_BRAKE"),
+  job("Jc", "WOc", "COMP_TIRE"),
+  job("Jd", "WOd", "COMP_HUB"),   // a different component, so a missing window shows up as an extra one
+  job("Je", "WOe", "COMP_TIRE"),
+  job("Jf", "WOf", "COMP_TIRE"),
+]);
+await stage("stage_fleetpal_purchase_orders", SHOPORG, [
+  po("Pa1", "LOC_KNI", "WOa", 400), po("Pa2", "LOC_KNI", "WOa", 240),  // two orders, one repair
+  po("Pc", "LOC_KNI", "WOc", null, 310),                              // no invoice yet: the ordered items
+  po("Pe", "LOC_KNI", "WOe", 99),
+  po("Pf", "LOC_KNI", "WOf", 50),
+  po("Pz", "LOC_OTHER", "WOd", 70),
+]);
+const used = (await db.query(
+  `select * from fleetpal_repairs_at_locations($1::uuid, $2::text[], $3::timestamptz, $4)`,
+  [SHOPORG, ["LOC_KNI"], "2026-03-01T00:00:00Z", 30],
+)).rows;
+ok("only finished repairs at the asked store, since the asked date — not the open one, not last year's, not another store's",
+  used.map((r) => r.work_order_id).sort().join(",") === "WOa,WOc", JSON.stringify(used.map((r) => r.work_order_id)));
+const a = used.find((r) => r.work_order_id === "WOa");
+ok("⚠ two purchase orders on one repair are ONE repair, and its money is both invoices (what we paid that store)",
+  Number(a?.amount) === 640, JSON.stringify(a));
+ok("a repair carries every component worked on it",
+  JSON.stringify(a?.component_ids) === JSON.stringify(["COMP_BRAKE", "COMP_LAMP"]));
+ok("⚠ the unit's work in the next 30 days is returned so the caller can tell a comeback — and only within 30 days",
+  JSON.stringify(a?.later_component_ids) === JSON.stringify(["COMP_BRAKE"]), JSON.stringify(a?.later_component_ids));
+const c = used.find((r) => r.work_order_id === "WOc");
+ok("no invoice yet → the ordered items are the amount", Number(c?.amount) === 310, JSON.stringify(c));
+ok("nothing after a repair → no later components", JSON.stringify(c?.later_component_ids) === "[]");
+ok("⚠ another org's store id answers nothing — the tenant is the parameter",
+  (await db.query(`select * from fleetpal_repairs_at_locations($1::uuid, $2::text[], $3::timestamptz, $4)`,
+    [ORG, ["LOC_KNI"], "2026-03-01T00:00:00Z", 30])).rows.length === 0);
+
 // ── 8. no client may call the ingest or read what it wrote ─────────────────────────────────────
 // ⚠ Inside a transaction, because `set local role` lasts for the transaction and PGlite runs each
 // statement in its own when there is none — which silently leaves the query running as the OWNER.
@@ -563,6 +626,8 @@ for (const role of ["anon", "authenticated"]) {
     ok(`⚠ ${role} cannot call ${fn} — EXECUTE is granted to PUBLIC by default, so the revoke is the whole defence`,
       r.error === "42501", JSON.stringify(r));
   }
+  const fn = await asClient(role, `select * from fleetpal_repairs_at_locations($1::uuid, '{}'::text[], now(), 30)`, [ORG]);
+  ok(`⚠ ${role} cannot call fleetpal_repairs_at_locations — it reads a carrier's repair history`, fn.error === "42501", JSON.stringify(fn));
   for (const t of STAGING) {
     const sel = await asClient(role, `select count(*)::int n from ${t} where org_id=$1`, [ORG]);
     ok(`${role} reads nothing from ${t} — the web goes through the maintenance endpoints`,
