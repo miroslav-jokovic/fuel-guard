@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch, watchEffect } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useEventListener, useMediaQuery } from "@vueuse/core";
 import { AppIconButton } from "@silvicom/ui";
@@ -10,7 +10,7 @@ import AssistantThread from "./AssistantThread.vue";
 import { assistantShortcut, isAssistantChord } from "./assistantShortcut";
 import { suggestionsFor } from "./suggestions";
 import { useAssistantAccess, useAssistantTools } from "./useAssistantAccess";
-import { useColumnWidth, COLUMN_MAX, COLUMN_MIN } from "./useColumnWidth";
+import { assistantColumnInset, useColumnWidth, COLUMN_MAX, COLUMN_MIN } from "./useColumnWidth";
 import { useOpenView } from "./useOpenView";
 
 /**
@@ -22,9 +22,10 @@ import { useOpenView } from "./useOpenView";
  * The reason the dock was non-modal (PLAN §2, Q-AI7) holds and is now kept by geometry: an answer is
  * about the page behind it, and when the assistant filters that page (`useOpenView`, D-AI5) the page
  * must be visible. A floating dock still covered the right edge of every table — which is where the
- * amounts are. So on a desk-width window (`xl`, 1280 px and up) the shell lays the column out as a
- * flex sibling of the page (`AppShell.vue`): the page narrows, nothing is covered, the top bar and
- * its pill stay reachable. It is sticky and one viewport tall, so it stays put while the page scrolls.
+ * amounts are. So on a desk-width window (`xl`, 1280 px and up) the column is fixed to the window's
+ * right edge, full height, and the shell pads the page by its width (`assistantColumnInset`), as it
+ * pads the page by the sidebar's on the left: the page and its top bar narrow, nothing is covered,
+ * and the pill stays reachable. (Why padding and not a flex row: `useColumnWidth.ts`.)
  *
  * Narrower than `xl`, the sidebar plus a column would leave a page too narrow to read a table, so it
  * is a sheet over the right edge below the top bar instead, full width on a phone. Same component,
@@ -62,6 +63,8 @@ const suggestions = computed(() => suggestionsFor(route.matched.at(-1)?.path ?? 
 /** Desk width: the column sits beside the page. Below it, a sheet over the page's right edge. */
 const docked = useMediaQuery("(min-width: 1280px)");
 const { width, set: setWidth } = useColumnWidth();
+watchEffect(() => (assistantColumnInset.value = visible.value && docked.value && store.open ? width.value : 0));
+onBeforeUnmount(() => (assistantColumnInset.value = 0));
 
 const panel = ref<HTMLElement | null>(null);
 const thread = ref<InstanceType<typeof AssistantThread> | null>(null);
@@ -166,7 +169,7 @@ const asideStyle = computed(() =>
     class="z-chrome shrink-0 overflow-hidden bg-surface motion-reduce:transition-none"
     :class="[
       docked
-        ? 'sticky top-0 h-dvh self-start border-edge-subtle'
+        ? 'fixed top-0 right-0 bottom-0 border-edge-subtle'
         : 'fixed top-16 right-0 bottom-0 shadow-dialog ring-1 ring-edge-subtle',
       docked && store.open && 'border-l',
       !resizing && 'duration-300 ease-out',
@@ -183,6 +186,9 @@ const asideStyle = computed(() =>
     data-test="assistant-column"
   >
     <div class="relative flex h-full flex-col" :style="{ width: docked ? `${width}px` : '100%' }">
+      <!-- A focusable `role="separator"` with a value IS the ARIA window-splitter widget (WAI-ARIA APG),
+           so it is interactive; the rule reads the element as a static div and cannot see the role. -->
+      <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
       <div
         v-if="docked"
         role="separator"

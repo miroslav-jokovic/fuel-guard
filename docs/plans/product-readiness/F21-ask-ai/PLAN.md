@@ -1405,6 +1405,11 @@ audit row is the endpoint's own.
     out, and it ran on every page); Ask AI leaves the ⌘K palette with the sidebar, ⌘J being its key.
   - **What did not change:** who sees it (`useAssistantAccess`), ⌘J, Escape only from inside, an open
     column surviving a navigation and `open_view` opening a page beside it, the thread and its states.
+  - **Found in CI:** the mark's hover rule was written `:global(.group:hover) .spark`, which Vue
+    compiles to a bare `.group:hover` — every hovered `.group` in the product turned 90°. The dispatch
+    board's tutorial check caught it: the row turned under the pointer and the truck drawer never
+    opened. Fixed, and pinned by `AssistantMark.test.ts`. The column also moved from a flex row to a
+    fixed panel the shell pads for, the sidebar's own arrangement, so no page's layout changes.
   - Tests: `AssistantColumn.test.ts`; `e2e-apply/assistantDock.spec.ts` adds "at desk width the column
     sits beside the page and narrows it, covering none of it"; `tierCSurfaces.test.ts` accepts a
     top-bar door.

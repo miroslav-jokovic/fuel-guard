@@ -73,7 +73,14 @@ const SPARK = "M213 -6C221 36 221 36 263 44C221 52 221 52 213 94C205 52 205 52 1
   transform-origin: 213px 44px;
   transition: transform 450ms cubic-bezier(0.3, 1.6, 0.5, 1);
 }
-:global(.group:hover) .assistant-mark__spark,
+/*
+ * ⚠ A plain descendant selector, never `:global(.group:hover) …`: Vue compiles `:global(x)` to `x`
+ * ALONE and drops the rest, so that form became a bare `.group:hover { transform: rotate(90deg) }` —
+ * every hovered `.group` in the product turned a quarter, and a dispatch board row turned away from
+ * the pointer before the click landed (caught by the tutorial check in CI, 2026-11-30). Scoping only
+ * marks the last compound, so the ancestor `.group:hover` already matches outside this component.
+ */
+.group:hover .assistant-mark__spark,
 .is-active .assistant-mark__spark {
   transform: rotate(90deg) scale(1.12);
 }

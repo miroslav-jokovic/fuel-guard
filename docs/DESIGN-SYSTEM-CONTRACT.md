@@ -794,8 +794,8 @@ dialog still `BaseModal`.
 
 - **Why non-modal, and why beside.** An answer is about the page next to it ("which trucks are due?"
   while looking at the Shop), so the page stays readable, scrollable and clickable. There is no scrim and
-  focus is not trapped. At `xl` (1280 px) and wider the column is a flex sibling of the page and the
-  page narrows, so it covers nothing — the floating dock it replaced covered the right edge of every
+  focus is not trapped. At `xl` (1280 px) and wider the column is fixed to the window's right edge and
+  the shell pads the page by its width (as it pads for the sidebar; `useColumnWidth.ts`), so the page narrows and it covers nothing — the floating dock it replaced covered the right edge of every
   table. Below `xl` it is a sheet over the page's right edge, from under the top bar to the bottom,
   full width on a phone. It is a labelled `<aside>` (complementary landmark), not a dialog; closed, it
   is `invisible` and `inert`.

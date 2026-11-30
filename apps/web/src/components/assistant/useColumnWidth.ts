@@ -40,3 +40,15 @@ export function useColumnWidth() {
   }
   return { width, set };
 }
+
+/**
+ * How much room the column takes at the window's right edge now, in px: its width while it is docked
+ * open, else 0. Written by `AssistantColumn`, read by `AppShell` as the content's right padding — the
+ * same arrangement as the fixed sidebar and the content's left padding, and `bottomChrome.ts`'s for a
+ * bar the shell cannot see.
+ *
+ * Padding rather than a flex row of page + column (the first build): with padding every page's own
+ * DOM and layout are exactly what they were before the column existed, which a flex row around
+ * `<main>` cannot promise for full-bleed pages and their `h-full` chain.
+ */
+export const assistantColumnInset = ref(0);
