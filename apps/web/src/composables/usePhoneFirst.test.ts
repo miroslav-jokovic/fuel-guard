@@ -69,10 +69,25 @@ describe("the shop's touch floor", () => {
     expect(await buttonAt("/shop/units")).toContain("h-12");
   });
 
-  it("keeps the desk's 36 px on a shop page with a mouse, and everywhere outside the shop", async () => {
+  it("keeps the desk's 36 px on a shop page with a mouse", async () => {
     setPointer({ coarse: false, narrow: false });
     expect(await buttonAt("/shop/units")).toContain("h-9");
+  });
+});
+
+/** Q-IA21 (a), ruled 2026-11-29: an office page's own controls follow the floor below `md` only. */
+describe("an office page's touch floor", () => {
+  it("is 48 px in a phone-wide window, whatever the pointer", async () => {
     setPointer({ coarse: true, narrow: true });
+    expect(await buttonAt("/vehicles")).toContain("h-12");
+    setPointer({ coarse: false, narrow: true });
+    expect(await buttonAt("/vehicles")).toContain("h-12");
+  });
+
+  it("keeps the desk's 36 px on a touched tablet in a wider window, and with a mouse", async () => {
+    setPointer({ coarse: true, narrow: false });
+    expect(await buttonAt("/vehicles")).toContain("h-9");
+    setPointer({ coarse: false, narrow: false });
     expect(await buttonAt("/vehicles")).toContain("h-9");
   });
 });

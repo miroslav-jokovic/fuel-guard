@@ -5,6 +5,9 @@ import { provideTouchTargets } from "@silvicom/ui";
 import type { NavGroup } from "@/lib/nav";
 import { isPhoneFirst, phoneTabFor, phoneTabs } from "@/lib/phoneFirst";
 
+/** Below `md`: a phone, by DESIGN-SYSTEM-CONTRACT.md §9's own definition of a touched window. */
+const NARROW = "(max-width: 767.98px)";
+
 /**
  * What the shell does differently on a touched window and on a phone-first section's page
  * (DESIGN-SYSTEM-CONTRACT.md §9).
@@ -19,9 +22,12 @@ import { isPhoneFirst, phoneTabFor, phoneTabs } from "@/lib/phoneFirst";
  *   reaches the bell and everything else the shell draws; returned for the sidebar and Back, which
  *   take it as a prop.
  * - `pageTouch` — the PAGE's own controls. On a phone-first page it is the same touched window, so the
- *   office at a desk with a mouse keeps its density on the very same page. On an office page it stays
- *   off (Q-IA21 rules whether it should follow). `AppShell` provides it again around the page
- *   (`TouchFloor`), which shadows the shell's answer for everything rendered inside.
+ *   office at a desk with a mouse keeps its density on the very same page. On an office page it holds
+ *   below `md` only (Q-IA21 (a), ruled 2026-11-29): a window that narrow is a phone, and nobody at a desk
+ *   loses density there. D3's crawl measured 416 targets under 48 px on 66 office pages at 390 px. An
+ *   office tablet in landscape keeps the desk's density, because an office page on a tablet is not
+ *   obviously a touch task. `AppShell` provides it again around the page (`TouchFloor`), which shadows
+ *   the shell's answer for everything rendered inside.
  *
  * The tab row (rule 7) is the section's sidebar rows below `md`.
  */
@@ -30,7 +36,8 @@ export function usePhoneFirst(navGroups: Ref<NavGroup[]>) {
   /** The DECLARED path (`/shop/units/:kind/:id`), which is what the catalogue is keyed on. */
   const declared = computed(() => route.matched[0]?.path ?? route.path);
   const touch = useTouchedWindow();
-  const pageTouch = computed(() => isPhoneFirst(declared.value) && touch.value);
+  const narrow = useMediaQuery(NARROW);
+  const pageTouch = computed(() => narrow.value || (isPhoneFirst(declared.value) && touch.value));
   provideTouchTargets(touch);
   return {
     touch,
@@ -48,6 +55,6 @@ export function usePhoneFirst(navGroups: Ref<NavGroup[]>) {
  */
 export function useTouchedWindow(): ComputedRef<boolean> {
   const coarse = useMediaQuery("(pointer: coarse)");
-  const narrow = useMediaQuery("(max-width: 767.98px)");
+  const narrow = useMediaQuery(NARROW);
   return computed(() => coarse.value || narrow.value);
 }

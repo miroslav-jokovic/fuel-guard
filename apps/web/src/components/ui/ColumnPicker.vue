@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from "vue";
-import { AppIcon } from "@silvicom/ui";
+import { AppIcon, useTouchTargets } from "@silvicom/ui";
 import { TableCellsIcon } from "@silvicom/ui/icons";
 import { useFloating, offset, flip, shift, autoUpdate } from "@floating-ui/vue";
 import type { TableColumns } from "@/composables/useTableColumns";
@@ -21,6 +21,8 @@ import type { TableColumns } from "@/composables/useTableColumns";
  * answered.
  */
 const props = defineProps<{ columns: TableColumns; label?: string }>();
+/** A hand-drawn trigger, so it reads the touch floor itself (DESIGN-SYSTEM-CONTRACT.md §9 rule 1; Q-IA21). */
+const touch = useTouchTargets();
 
 const open = ref(false);
 const triggerRef = ref<HTMLElement | null>(null);
@@ -61,6 +63,7 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKey));
       ref="triggerRef"
       type="button"
       class="inline-flex items-center gap-x-1.5 rounded-control bg-surface px-2.5 py-1.5 text-sm font-medium text-ink-secondary ring-1 ring-inset ring-edge hover:bg-surface-subtle"
+      :class="{ 'min-h-12': touch }"
       :aria-expanded="open"
       aria-haspopup="dialog"
       @click.stop="open = !open"

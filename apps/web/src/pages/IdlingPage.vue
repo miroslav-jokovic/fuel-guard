@@ -101,7 +101,8 @@ const truckFacts = (row: Parameters<typeof trkDetail>[0]): Fact[] => [
          reader need (design verdict, E8). A disclosure names its region only while it exists. -->
     <div class="flex flex-wrap items-center justify-between gap-3">
       <AppTabs v-model="activeTab" :tabs="tabs" label="Idling views" id-prefix="idling" />
-      <div class="flex items-center gap-4">
+      <!-- Wraps: at 360–390 px the two disclosures are 48 px touch buttons (Q-IA21) and no longer fit one line. -->
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <BaseButton
           variant="ghost"
           size="sm"
