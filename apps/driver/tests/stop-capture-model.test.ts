@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { LoadStop, LoadStopPhoto } from '@silvicom/shared';
 import {
   buildStopPhotos,
+  completeGate,
+  pagesTaken,
   outstandingSlots,
   reasonRequiredToComplete,
   satisfiedSlots,
@@ -93,19 +95,19 @@ describe('stopFooter (D-DV27, Q-DV8 a)', () => {
 
   it('once arrived, the one primary takes the missing photo instead of naming it as a blocker', () => {
     const footer = stopFooter(at('arrived', ['seal', 'trailer']), []);
-    expect(footer.primary).toEqual({ kind: 'take', label: 'Take seal photo', slot: 'seal' });
+    expect(footer.primary).toEqual({ kind: 'take', label: 'Take seal photo', slot: 'seal', pages: 1 });
     expect(footer.quiet[0]).toEqual({ kind: 'complete', label: 'Complete without 2 photos' });
     expect(footer.primary?.label).not.toMatch(/missing/);
   });
 
   it('scans a document slot rather than photographing it', () => {
-    expect(stopFooter(at('arrived', ['bol']), []).primary).toEqual({ kind: 'take', label: 'Scan BOL', slot: 'bol' });
-    expect(stopFooter(at('arrived', ['pod']), []).primary).toEqual({ kind: 'take', label: 'Scan POD', slot: 'pod' });
+    expect(stopFooter(at('arrived', ['bol']), []).primary).toEqual({ kind: 'count', label: 'Scan BOL', slot: 'bol' });
+    expect(stopFooter(at('arrived', ['pod']), []).primary).toEqual({ kind: 'count', label: 'Scan POD', slot: 'pod' });
   });
 
   it('moves to the next missing photo as each is taken, then to Complete', () => {
     const required = ['seal', 'trailer'];
-    expect(stopFooter(at('arrived', required), [cap('seal')]).primary).toEqual({ kind: 'take', label: 'Take trailer photo', slot: 'trailer' });
+    expect(stopFooter(at('arrived', required), [cap('seal')]).primary).toEqual({ kind: 'take', label: 'Take trailer photo', slot: 'trailer', pages: 1 });
     expect(stopFooter(at('arrived', required), [cap('seal')]).quiet[0]?.label).toBe('Complete without photo');
     expect(stopFooter(at('arrived', required, [photo('trailer')]), [cap('seal')])).toEqual({
       primary: { kind: 'complete', label: 'Complete stop' },
@@ -125,14 +127,14 @@ describe('stopFooter on a finished stop (D-DV30, late photos)', () => {
 
   it('takes a missing photo late, then sends it, inside the window', () => {
     const stop = done('completed', ['seal'], '2026-11-24T09:00:00Z');
-    expect(stopFooter(stop, [], NOW)).toEqual({ primary: { kind: 'take', label: 'Take seal photo', slot: 'seal' }, quiet: [] });
+    expect(stopFooter(stop, [], NOW)).toEqual({ primary: { kind: 'take', label: 'Take seal photo', slot: 'seal', pages: 1 }, quiet: [] });
     expect(stopFooter(stop, [cap('seal')], NOW)).toEqual({ primary: { kind: 'send', label: 'Send photo' }, quiet: [] });
   });
 
   it('lets part of them go now, quietly, while another is still missing', () => {
     const stop = done('completed', ['seal', 'bol'], '2026-11-24T09:00:00Z');
     expect(stopFooter(stop, [cap('seal')], NOW)).toEqual({
-      primary: { kind: 'take', label: 'Scan BOL', slot: 'bol' },
+      primary: { kind: 'take', label: 'Scan BOL', slot: 'bol', pages: 1 },
       quiet: [{ kind: 'send', label: 'Send photo now' }],
     });
   });
@@ -141,5 +143,38 @@ describe('stopFooter on a finished stop (D-DV30, late photos)', () => {
     expect(stopFooter(done('completed', ['seal'], '2026-11-09T09:00:00Z'), [], NOW)).toEqual({ primary: null, quiet: [] });
     expect(stopFooter(done('skipped', ['seal'], '2026-11-24T09:00:00Z'), [], NOW)).toEqual({ primary: null, quiet: [] });
     expect(stopFooter(done('completed', ['seal'], '2026-11-24T09:00:00Z', [photo('seal')]), [], NOW)).toEqual({ primary: null, quiet: [] });
+  });
+});
+
+describe('a document counted, scanned to the last page, and its way out (LOAD-WIZARD-PLAN D-LW3/D-LW4)', () => {
+  const at = (required: string[], photos: LoadStopPhoto[] = []) => ({ status: 'arrived' as const, required_photos: required, photos, completed_at: null });
+  const page = (n: number) => cap('bol', { photoId: `bol-${n}` });
+
+  it('asks how many pages first, then scans the pages still missing, and only then offers Complete', () => {
+    const s = at(['bol']);
+    expect(stopFooter(s, [], 0, {}).primary).toEqual({ kind: 'count', label: 'Scan BOL', slot: 'bol' });
+    expect(stopFooter(s, [], 0, { bol: 3 }).primary).toEqual({ kind: 'take', label: 'Scan BOL · page 1 of 3', slot: 'bol', pages: 3 });
+    expect(stopFooter(s, [page(1)], 0, { bol: 3 }).primary).toEqual({ kind: 'take', label: 'Scan BOL · page 2 of 3', slot: 'bol', pages: 2 });
+    expect(stopFooter(s, [page(1), page(2), page(3)], 0, { bol: 3 }).primary).toEqual({ kind: 'complete', label: 'Complete stop' });
+    expect(stopFooter(s, [], 0, { bol: 1 }).primary).toEqual({ kind: 'take', label: 'Scan BOL', slot: 'bol', pages: 1 });
+  });
+
+  it('holds a document short of its declared pages as outstanding, and counts synced pages with this session', () => {
+    expect(outstandingSlots(at(['bol']), [page(1)], { bol: 2 })).toEqual(['bol']);
+    expect(outstandingSlots(at(['bol'], [photo('bol')]), [page(2)], { bol: 2 })).toEqual([]);
+    expect(pagesTaken(at(['bol'], [photo('bol')]), [page(2)], 'bol')).toBe(2);
+    // Sent before the driver was ever asked: one page is the document, not a gap.
+    expect(outstandingSlots(at(['bol'], [photo('bol')]), [], {})).toEqual([]);
+  });
+
+  it("names the way out for what it is, and Complete offers the document's reasons, not a free sentence", () => {
+    expect(stopFooter(at(['bol']), [], 0, {}).quiet[0]).toEqual({ kind: 'complete', label: "Can't scan the BOL" });
+    expect(stopFooter(at(['pod']), [], 0, {}).quiet[0]).toEqual({ kind: 'complete', label: "Can't scan the POD" });
+    const gate = completeGate(at(['pod']), []);
+    expect(gate).toMatchObject({ kind: 'document', slot: 'pod' });
+    expect(gate.kind === 'document' && gate.choices.map((c) => c.label)).toContain('The receiver will not sign');
+    expect(completeGate(at(['seal']), [])).toEqual({ kind: 'reason' });
+    expect(completeGate(at(['bol']), [page(1)], { bol: 1 })).toEqual({ kind: 'none' });
+    expect(completeGate(at(['bol']), [page(1)], { bol: 2 })).toMatchObject({ kind: 'document', slot: 'bol' });
   });
 });

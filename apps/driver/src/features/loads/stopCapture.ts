@@ -26,7 +26,7 @@ const MAX_WIDTH = 1600;
 const JPEG_QUALITY = 0.6;
 
 export type CaptureResult =
-  | { ok: true; capture: SessionCapture }
+  | { ok: true; captures: SessionCapture[] }
   | { ok: false; reason: 'cancelled' | 'permission' | 'error'; message?: string };
 
 /**
@@ -35,30 +35,42 @@ export type CaptureResult =
  * straightened and checked readable before it is kept; a refused page says why, in the scanner's words,
  * and the driver scans again. Every other slot (trailer, seal, damage) is a plain photo of a thing.
  */
-export async function capturePhotoForSlot(slot: string): Promise<CaptureResult> {
-  return isDocumentSlot(slot) ? scanDocumentForSlot(slot) : photographSlot(slot);
+export async function capturePhotoForSlot(slot: string, pages = 1): Promise<CaptureResult> {
+  return isDocumentSlot(slot) ? scanDocumentForSlot(slot, pages) : photographSlot(slot);
 }
 
-async function scanDocumentForSlot(slot: string): Promise<CaptureResult> {
+/**
+ * A document's pages in ONE scanner session (LOAD-WIZARD-PLAN D-LW3): the driver said how many pages the
+ * shipper gave, and the scanner is opened for the pages still missing. Fewer pages than asked is kept —
+ * the footer then asks for the next page by number — never thrown away; more than asked is refused by
+ * `decideCapture`'s limit, because a count the driver gave and a scan that disagrees is the mistake the
+ * question exists to catch.
+ */
+async function scanDocumentForSlot(slot: string, pages: number): Promise<CaptureResult> {
   let scan: Awaited<ReturnType<typeof scanDocument>>;
   try {
-    scan = await scanDocument(1);
+    scan = await scanDocument(pages);
   } catch (e) {
     return { ok: false, reason: 'error', message: e instanceof Error ? e.message : String(e) };
   }
   // A close is a close, not an error with a sentence.
   if (!scan.ok && scan.reason === 'CAPTURE_CANCELLED') return { ok: false, reason: 'cancelled' };
-  const decision = decideCapture(scan, 1);
+  const decision = decideCapture(scan, pages);
   if (!decision.accepted) {
     discardScannerTempFiles(decision.discardUris);
     return { ok: false, reason: 'error', message: decision.reasons.join(' ') };
   }
-  const page = decision.pages[0]!;
-  // The straightened page at full resolution goes through the same re-encode as a photo: it strips any
-  // metadata and sizes it for a truck-stop upload, so the slot's file is what it has always been.
-  const result = await encodeForSlot(page.originalOfRecord.uri, slot);
-  discardScannerTempFiles([...new Set([page.originalOfRecord.uri, page.enhancedColor.uri])]);
-  return result;
+  // Each straightened page at full resolution goes through the same re-encode as a photo: it strips any
+  // metadata and sizes it for a truck-stop upload, so the slot's files are what they have always been.
+  // In page order, one at a time: the scanner's pipeline is bounded to two pages in flight (Step 1.4).
+  const captures: SessionCapture[] = [];
+  for (const page of decision.pages) {
+    const result = await encodeForSlot(page.originalOfRecord.uri, slot);
+    discardScannerTempFiles([...new Set([page.originalOfRecord.uri, page.enhancedColor.uri])]);
+    if (!result.ok) return result;
+    captures.push(...result.captures);
+  }
+  return { ok: true, captures };
 }
 
 async function photographSlot(slot: string): Promise<CaptureResult> {
@@ -87,12 +99,12 @@ async function encodeForSlot(uri: string, slot: string): Promise<CaptureResult> 
     const out = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: JPEG_QUALITY });
     return {
       ok: true,
-      capture: {
+      captures: [{
         photoId: newClientId(),
         slot,
         localUri: out.uri,
         capturedAt: new Date().toISOString(),
-      },
+      }],
     };
   } catch (e) {
     return { ok: false, reason: 'error', message: e instanceof Error ? e.message : String(e) };

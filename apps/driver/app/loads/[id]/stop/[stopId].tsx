@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Linking, Platform, View, useWindowDimensions } from 'react-native';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { photoSlotLabel } from '@silvicom/shared';
+import { isDocumentSlot, MAX_DOCUMENT_PAGES, PHOTO_SLOT_ACRONYMS, photoSlotLabel } from '@silvicom/shared';
 import {
   ActionBar,
   AppText,
   Banner,
   Button,
   Card,
+  ChoiceSheet,
   GroupedList,
   Icon,
   Input,
@@ -25,9 +26,12 @@ import { layout } from '@/theme/tokens';
 import { useAddStopPhotos, useCompleteStop, useLoad } from '@/features/loads/useLoads';
 import { capturePhotoForSlot } from '@/features/loads/stopCapture';
 import {
+  completeGate,
   outstandingSlots,
-  reasonRequiredToComplete,
+  pagesTaken,
   stopFooter,
+  type CompleteGate,
+  type DeclaredPages,
   type SessionCapture,
 } from '@/features/loads/stopCaptureModel';
 import { messagePreview, sortThreads } from '@silvicom/shared';
@@ -60,6 +64,11 @@ export default function StopCapture() {
   const [error, setError] = useState<string | null>(null);
   const [reasonMode, setReasonMode] = useState<'completed' | 'skipped' | null>(null);
   const [reason, setReason] = useState('');
+  // LOAD-WIZARD-PLAN D-LW3/D-LW4: the page count each document was declared at, the document whose count
+  // is being asked, and the document whose way out is being asked.
+  const [declared, setDeclared] = useState<DeclaredPages>({});
+  const [countSlot, setCountSlot] = useState<string | null>(null);
+  const [wayOut, setWayOut] = useState<Extract<CompleteGate, { kind: 'document' }> | null>(null);
   const { fontScale } = useWindowDimensions();
 
   if (features.isLoaded && !loadsEnabled) return <Redirect href="/home" />;
@@ -81,7 +90,7 @@ export default function StopCapture() {
     );
   }
 
-  const outstanding = outstandingSlots(stop, captures);
+  const outstanding = outstandingSlots(stop, captures, declared);
   const verdict = windowVerdict(stop);
   const window = windowText(stop);
   // The stop's OWN place in the run. `stopProgress` counts finished stops, so it said "stop 1 of 2"
@@ -94,13 +103,15 @@ export default function StopCapture() {
 
   // Arrow consts (not hoisted `function`s) so TS keeps the non-null narrowing of `load`/`stop` from
   // the guard above inside these closures.
-  const takePhoto = async (slot: string) => {
+  const takePhoto = async (slot: string, pages = 1) => {
     setError(null);
     setBusySlot(slot);
     try {
-      const result = await capturePhotoForSlot(slot);
+      const result = await capturePhotoForSlot(slot, pages);
       if (result.ok) {
-        setCaptures((prev) => [...prev.filter((c) => c.slot !== slot), result.capture]);
+        // A document's pages ADD up to its declared count (a second scan is the next page); a photo of a
+        // thing replaces the last one taken for its slot, as it always has.
+        setCaptures((prev) => [...(isDocumentSlot(slot) ? prev : prev.filter((c) => c.slot !== slot)), ...result.captures]);
         haptics.success();
       } else if (result.reason === 'permission') {
         setError('Camera access is off. Enable it for Silvicom 360 in Settings to add photos.');
@@ -138,12 +149,24 @@ export default function StopCapture() {
   };
 
   const onComplete = () => {
-    // D21: completing with an outstanding required photo is allowed, but needs a reason first.
-    if (reasonRequiredToComplete(stop, captures)) {
-      setReasonMode('completed');
-      return;
-    }
-    void submit('completed');
+    // D21: completing with an outstanding required photo is allowed, but needs a reason first — for a
+    // document, one of its way-out answers (LOAD-WIZARD-PLAN D-LW4).
+    const gate = completeGate(stop, captures, declared);
+    if (gate.kind === 'document') setWayOut(gate);
+    else if (gate.kind === 'reason') setReasonMode('completed');
+    else void submit('completed');
+  };
+
+  /**
+   * A row's capture button goes the footer's way: a document not yet counted asks its page count first;
+   * a counted one opens the scanner for the pages still missing.
+   */
+  const startCapture = (slot: string) => {
+    if (!isDocumentSlot(slot)) return void takePhoto(slot);
+    const taken = pagesTaken(stop, captures, slot);
+    const needed = declared[slot];
+    if (needed === undefined && taken === 0) return setCountSlot(slot);
+    void takePhoto(slot, Math.max(1, (needed ?? 1) - taken));
   };
 
   const reasonTitle =
@@ -153,7 +176,7 @@ export default function StopCapture() {
 
   // ONE amber action, one thing at a time (D-DV5, D-DV27): arrive, then take what is missing, then
   // complete. What it says is `stopFooter`, which is tested; completing anyway stays a quiet button.
-  const footer = stopFooter(stop, captures);
+  const footer = stopFooter(stop, captures, Date.now(), declared);
   const primary = footer.primary;
   // A late photo for a finished stop (D-DV30): queued like any capture, and the stop is not moved.
   const sendLate = async () => {
@@ -171,7 +194,8 @@ export default function StopCapture() {
   const onPrimary = () => {
     if (!primary) return;
     if (primary.kind === 'arrive') void submit('arrived');
-    else if (primary.kind === 'take') void takePhoto(primary.slot);
+    else if (primary.kind === 'take') void takePhoto(primary.slot, primary.pages);
+    else if (primary.kind === 'count') setCountSlot(primary.slot);
     else if (primary.kind === 'send') void sendLate();
     else onComplete();
   };
@@ -215,9 +239,9 @@ export default function StopCapture() {
                     label={primary.label}
                     size="lg"
                     variant="primary"
-                    icon={primary.kind === 'take' ? 'photo_camera' : primary.kind === 'complete' ? 'check_circle' : primary.kind === 'send' ? 'cloud_sync' : undefined}
-                    haptic={primary.kind === 'take' ? undefined : 'success'}
-                    loading={primary.kind === 'take' ? busySlot === primary.slot : primary.kind === 'send' ? addLate.isPending : complete.isPending}
+                    icon={primary.kind === 'take' || primary.kind === 'count' ? 'photo_camera' : primary.kind === 'complete' ? 'check_circle' : primary.kind === 'send' ? 'cloud_sync' : undefined}
+                    haptic={primary.kind === 'take' || primary.kind === 'count' ? undefined : 'success'}
+                    loading={primary.kind === 'take' || primary.kind === 'count' ? busySlot === primary.slot : primary.kind === 'send' ? addLate.isPending : complete.isPending}
                     onPress={onPrimary}
                   />
                 </View>
@@ -271,6 +295,36 @@ export default function StopCapture() {
         </Section>
       ) : null}
 
+      <ChoiceSheet
+        visible={countSlot !== null}
+        title={countSlot ? `How many pages is the ${PHOTO_SLOT_ACRONYMS[countSlot] ?? photoSlotLabel(countSlot)}?` : ''}
+        message="Count every page you were given. The scanner then asks for each one."
+        choices={Array.from({ length: MAX_DOCUMENT_PAGES }, (_, i) => ({ value: String(i + 1), label: i === 0 ? '1 page' : `${i + 1} pages` }))}
+        onChoose={(value) => {
+          const slot = countSlot!;
+          const pages = Number(value);
+          setCountSlot(null);
+          setDeclared((prev) => ({ ...prev, [slot]: pages }));
+          void takePhoto(slot, pages);
+        }}
+        onCancel={() => setCountSlot(null)}
+      />
+      <ChoiceSheet
+        visible={wayOut !== null}
+        title={wayOut ? `Why can't you scan the ${PHOTO_SLOT_ACRONYMS[wayOut.slot] ?? photoSlotLabel(wayOut.slot)}?` : ''}
+        message="Dispatch sees your answer with the stop and follows up."
+        choices={wayOut?.choices ?? []}
+        onChoose={(value) => {
+          const choice = wayOut?.choices.find((c) => c.value === value);
+          setWayOut(null);
+          if (value === 'other' || !choice) {
+            setReason('');
+            setReasonMode('completed');
+          } else void submit('completed', choice.label);
+        }}
+        onCancel={() => setWayOut(null)}
+      />
+
       {reasonMode ? (
         <Section>
           <Card>
@@ -302,7 +356,7 @@ export default function StopCapture() {
         <>
           <Section title="Photos for this stop">
             {stop.required_photos.length > 0 ? (
-              <PhotoRows stop={stop} captures={captures} busySlot={busySlot} onCapture={(slot) => void takePhoto(slot)} />
+              <PhotoRows stop={stop} captures={captures} busySlot={busySlot} onCapture={startCapture} />
             ) : (
               <AppText variant="supporting" tone="secondary">No photos are needed here. Complete the stop when you are done.</AppText>
             )}
