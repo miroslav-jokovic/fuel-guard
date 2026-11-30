@@ -35,7 +35,12 @@ useEventListener(panel, "keydown", (e: KeyboardEvent) => {
   }
 });
 
-const style = computed(() => ({ width: props.open ? `${width.value}px` : "0px", right: `${right.value}px` }));
+/**
+ * `--wco-top` starts the column below the band an installed window's own buttons sit in (D-WD35,
+ * `lib/titlebar.ts`): on Windows those buttons are painted on a solid block at the window's top RIGHT,
+ * exactly where this column's header and close button would otherwise be. 0 in every other window.
+ */
+const style = computed(() => ({ width: props.open ? `${width.value}px` : "0px", right: `${right.value}px`, top: "var(--wco-top, 0px)" }));
 </script>
 
 <template>
@@ -44,7 +49,7 @@ const style = computed(() => ({ width: props.open ? `${width.value}px` : "0px", 
     :aria-label="label"
     :inert="open ? undefined : true"
     :style="style"
-    class="fixed top-0 bottom-0 z-chrome overflow-hidden border-edge-subtle bg-surface motion-reduce:transition-none"
+    class="fixed bottom-0 z-chrome overflow-hidden border-edge-subtle bg-surface motion-reduce:transition-none"
     :class="[
       open && 'border-l',
       !resizing && 'duration-300 ease-out',

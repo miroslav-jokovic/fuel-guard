@@ -63,8 +63,11 @@ async function runAction(t: Toast) {
 
 <template>
   <Teleport to="body">
+    <!-- `top` clears the band an installed window's own buttons sit in (D-WD35, `lib/titlebar.ts`):
+         on Windows they are painted at the top right, where the first toast lands. 0 elsewhere. -->
     <div
       aria-live="assertive"
+      :style="{ top: 'var(--wco-top, 0px)' }"
       class="pointer-events-none fixed inset-0 z-toast flex flex-col items-end justify-start gap-2 p-4 sm:p-6"
     >
       <TransitionGroup

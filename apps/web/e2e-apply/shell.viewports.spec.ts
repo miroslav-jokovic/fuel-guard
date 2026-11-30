@@ -104,6 +104,8 @@ test.describe("an installed window that draws its own title bar (D-WD35)", () =>
     expect(b.y).toBeGreaterThanOrEqual(33);
     const firstRow = page.locator(".sidebar-glass-content").last();
     expect(await firstRow.evaluate((el) => getComputedStyle(el).paddingTop)).toBe("33px");
+    // The other things fixed to the window's top right start below the band too.
+    expect(await page.locator("[aria-live=assertive].z-toast").evaluate((el) => el.getBoundingClientRect().top)).toBe(33);
 
     // The person switches back to the classic title bar from the window menu.
     await page.evaluate(() => (window as unknown as { __wco: (v: boolean) => void }).__wco(false));
