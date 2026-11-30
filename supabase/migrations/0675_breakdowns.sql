@@ -23,6 +23,16 @@
 -- RLS on both with no client policy: the web reads through the API (`roadrepair`), which checks the
 -- Dispatch OR Maintenance section (D-IRS6).
 
+-- ── THE SWITCH (plan §9.4) ───────────────────────────────────────────────────────────────────────────
+-- A module of its own, `roadrepair`, off until the platform console turns it on for a carrier: the shadow
+-- and pilot run on one carrier first, and switching it off hides every Breakdowns screen again. The CHECK is
+-- widened here, in the same merge as `MODULE_KEYS` (`moduleKeysCheck.test.ts` holds the two equal); widening
+-- it cannot refuse anything old code writes.
+alter table public.org_modules drop constraint if exists org_modules_key_check;
+alter table public.org_modules add constraint org_modules_key_check check (module_key = any (array[
+  'hazmatguard', 'training', 'messages', 'notifications', 'dispatch', 'navigation', 'chat_ai', 'roadrepair'
+]));
+
 create table if not exists public.breakdowns (
   id                      uuid primary key default gen_random_uuid(),
   org_id                  uuid not null references public.organizations(id) on delete cascade,

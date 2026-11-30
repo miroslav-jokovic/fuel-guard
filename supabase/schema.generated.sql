@@ -10387,7 +10387,7 @@ END)
   constraint org_modules_enabled_at_not_null: NOT NULL enabled_at
   constraint org_modules_enabled_by_fkey: FOREIGN KEY (enabled_by) REFERENCES auth.users(id) ON DELETE SET NULL
   constraint org_modules_enabled_not_null: NOT NULL enabled
-  constraint org_modules_key_check: CHECK ((module_key = ANY (ARRAY['hazmatguard'::text, 'training'::text, 'messages'::text, 'notifications'::text, 'dispatch'::text, 'navigation'::text, 'chat_ai'::text])))
+  constraint org_modules_key_check: CHECK ((module_key = ANY (ARRAY['hazmatguard'::text, 'training'::text, 'messages'::text, 'notifications'::text, 'dispatch'::text, 'navigation'::text, 'chat_ai'::text, 'roadrepair'::text])))
   constraint org_modules_module_key_not_null: NOT NULL module_key
   constraint org_modules_org_id_fkey: FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE CASCADE
   constraint org_modules_org_id_not_null: NOT NULL org_id
