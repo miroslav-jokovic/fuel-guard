@@ -1,5 +1,6 @@
 import { computed, type ComputedRef } from "vue";
 import { useQuery } from "@tanstack/vue-query";
+import { todayInZone } from "@silvicom/shared";
 import { supabase } from "@/lib/supabase";
 
 /**
@@ -66,4 +67,17 @@ export function useOrgTimezone(): OrgTimezone {
     zone: computed(() => data.value ?? FALLBACK_ZONE),
     isResolved: computed(() => isSuccess.value),
   };
+}
+
+/**
+ * Today, as the carrier's calendar day — the default for a form's "date it happened" box.
+ *
+ * ⚠ Never `new Date().toISOString().slice(0, 10)`: that is the UTC day, which in Chicago turns into
+ * TOMORROW at 6 PM (7 PM in summer), so an evening hire, call or outcome was defaulted to the next day
+ * on a driver-qualification record (audit 2026-12-01). A function, not a value, so a drawer reopened
+ * after midnight asks again.
+ */
+export function useOrgToday(): () => string {
+  const { zone } = useOrgTimezone();
+  return () => todayInZone(new Date(), zone.value);
 }

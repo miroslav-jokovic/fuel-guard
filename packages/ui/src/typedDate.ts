@@ -235,3 +235,50 @@ export function typedDateText(iso: string | null | undefined): string {
   const month = /^(\d{4})-(\d{2})$/.exec(iso ?? "");
   return month ? `${month[2]}/${month[1]}` : "";
 }
+
+export type TypedDateTimeProblem = TypedDateProblem | "needsTime" | "badTime";
+
+export type TypedDateTime =
+  | { ok: true; iso: string; year: number; month: number; day: number; hour: number; minute: number }
+  | { ok: false; problem: TypedDateTimeProblem };
+
+/**
+ * A date AND a time as an office user types one: "01/19/2026 13:30", "1/19/26 1:30", "01192026 1330",
+ * "011920261330". The date half is `parseTypedDate`'s reading, so it means what the date box means;
+ * the time is 24-hour `H:mm`, `HH:mm` or `HHmm`. `iso` is `yyyy-MM-ddTHH:mm`, the wall clock, which is
+ * the string `AppDateTimeField` emits.
+ *
+ * ── WHY IT EXISTS (audit 2026-12-01) ──────────────────────────────────────────────────────────
+ * The date-and-time box handed its text to the calendar library's `MM/dd/yyyy HH:mm` parser, which
+ * read "01192026 1330" as January 1 at midnight and "01/19/2026" with no time as midnight, both
+ * without a word. A drug-test collection or a travel booking saved at the wrong day and hour is worse
+ * than one refused, so a missing time is a problem here ("needsTime"), never midnight.
+ */
+export function parseTypedDateTime(text: string, today: string): TypedDateTime {
+  const raw = text.trim();
+  if (raw === "") return { ok: false, problem: "empty" };
+  let datePart: string;
+  let timePart: string;
+  const glued = /^(\d{8})(\d{3,4})$/.exec(raw);
+  if (glued) {
+    datePart = glued[1]!;
+    timePart = glued[2]!;
+  } else {
+    const at = raw.lastIndexOf(" ");
+    if (at < 0) {
+      const date = parseTypedDate(raw, "any", today);
+      return date.ok ? { ok: false, problem: "needsTime" } : date;
+    }
+    datePart = raw.slice(0, at).trim();
+    timePart = raw.slice(at + 1).trim();
+  }
+  const date = parseTypedDate(datePart, "any", today);
+  if (!date.ok) return date;
+  const time = /^(\d{1,2}):?(\d{2})$/.exec(timePart);
+  if (!time) return { ok: false, problem: timePart === "" ? "needsTime" : "badTime" };
+  const hour = Number(time[1]);
+  const minute = Number(time[2]);
+  if (hour > 23 || minute > 59) return { ok: false, problem: "badTime" };
+  const iso = `${date.iso}T${pad2(hour)}:${pad2(minute)}`;
+  return { ok: true, iso, year: date.year, month: date.month, day: date.day!, hour, minute };
+}

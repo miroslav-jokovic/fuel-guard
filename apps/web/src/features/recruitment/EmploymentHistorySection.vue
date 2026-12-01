@@ -44,6 +44,9 @@ import {
   useRemoveEmployment,
   useUpdateEmployment,
 } from "@/features/recruitment/useEmployment";
+import { useOrgToday } from "@/composables/useOrgTimezone";
+
+const orgToday = useOrgToday();
 
 /**
  * One driver's §391.21(b)(10) employment history, as a section of the driver page (D1) — since HW5b
@@ -78,7 +81,7 @@ const copy = {
 const canEdit = computed(() => session.can("recruitment"));
 
 const asOf = computed(
-  () => driverQ.data.value?.hire_date ?? new Date().toISOString().slice(0, 10),
+  () => driverQ.data.value?.hire_date ?? orgToday(),
 );
 
 const rows = computed(() => historyQ.data.value ?? []);

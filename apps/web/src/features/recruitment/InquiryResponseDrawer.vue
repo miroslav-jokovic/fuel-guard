@@ -18,6 +18,9 @@ import {
   useUploadInquiryDocument,
   type EmployerInquiry,
 } from "@/features/recruitment/useEmployerInquiries";
+import { useOrgToday } from "@/composables/useOrgTimezone";
+
+const orgToday = useOrgToday();
 
 /**
  * Recording what a previous employer said (EMPLOYER-INQUIRY-PLAN E4).
@@ -64,7 +67,7 @@ watch(
       reports_no_accidents: true,
       accidents: [],
       note: "",
-      outcome_on: new Date().toISOString().slice(0, 10),
+      outcome_on: orgToday(),
     });
     letter.value = null;
   },
