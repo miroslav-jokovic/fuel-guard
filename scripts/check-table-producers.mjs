@@ -133,6 +133,12 @@ const WAIVERS = new Map([
   // broker-mail/brokerMailAdmin.ts writes it from Settings › Broker mail. Pinned for the schema-only P2-a only.
   // broker_mail_backups (0651, BROKER-MAIL-READER-PLAN P3-a) left on 2026-11-25 in P3-b:
   // broker-mail/brokerMailBackups.ts writes it from Settings › Broker mail. Pinned for the schema-only P3-a only.
+  // IDLE-TEXTS-PLAN.md IT2 (0677) ships schema-only: the migration and its first writer never share a merge
+  // (lint:migration-ordering). All three leave in IT3, whose detector (idle/idleTextsDetector) writes the
+  // episodes and texts and reads the switch.
+  ["idle_episodes", "IDLE-TEXTS IT2 (0677) schema-only; IT3's detector writes it"],
+  ["idle_texts", "IDLE-TEXTS IT2 (0677) schema-only; IT3's detector writes it"],
+  ["idle_text_settings", "IDLE-TEXTS IT2 (0677) schema-only; IT3's detector reads it, IT5's settings route writes it"],
 ]);
 
 const files = readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort();
