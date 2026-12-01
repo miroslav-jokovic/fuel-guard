@@ -2,7 +2,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { ASSISTANT_TOOL_NAMES, type AssistantDataset, type AssistantToolName, type AssistantView } from "@silvicom/shared";
 import { capabilityTool } from "../../lib/assistantCapability.js";
 import { ASSISTANT_CAPABILITIES } from "./assistantCapabilities.js";
-import { queryDataCapabilityFor } from "./assistantQueryData.js";
+import { queryDataCapabilityFor, type HeldPermissions } from "./assistantQueryData.js";
 import { openViewTool } from "./openAssistantView.js";
 
 /**
@@ -80,12 +80,14 @@ export function toolsFor(
   allowed: readonly AssistantToolName[],
   views: readonly AssistantView[] = [],
   datasets: readonly AssistantDataset[] = [],
+  /** Q-AIN12 (b): the caller's named permissions, which cut each dataset's permission-gated fields. */
+  held: HeldPermissions = {},
 ): Anthropic.Tool[] {
   // `open_view`'s definition lists the caller's own pages (F21 Step 5) and `query_data`'s their own
   // datasets (D-AIN13, per dataset since 2026-12-01), so both are built per caller; with nothing to
   // offer, each is left out whatever `allowed` says. Stable per role, as the cache needs.
   const byName = new Map(TOOLS.filter((t) => t.name !== "query_data").map((t) => [t.name, t]));
   if (views.length) byName.set("open_view", openViewTool(views));
-  if (datasets.length) byName.set("query_data", capabilityTool(queryDataCapabilityFor(datasets)));
+  if (datasets.length) byName.set("query_data", capabilityTool(queryDataCapabilityFor(datasets, held)));
   return ASSISTANT_TOOL_NAMES.filter((n) => allowed.includes(n)).map((n) => byName.get(n)!).filter(Boolean);
 }

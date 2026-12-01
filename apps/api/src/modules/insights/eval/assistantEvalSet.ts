@@ -71,6 +71,10 @@ export const ASSISTANT_EVAL_SET: AssistantEvalCase[] = [
   // D-AIN13 (2026-11-30): the owner's own question, refused before the general data tool existed.
   { id: "one9-drivers", kind: "real", role: "admin", source: "2026-11-30 (owner)", question: "can you check what drivers are using ONE9 truckstops all the time", expectTools: ["query_data"], expectInput: { dataset: "fuel_fills" } },
   { id: "fills-by-state-drivers", kind: "tool", role: "admin", source: "D-AIN13", question: "Which drivers bought the most fuel in California last month?", expectTools: ["query_data"], expectInput: { dataset: "fuel_fills" } },
+  // D-AIN13's second dataset (2026-12-01): the delivered loads, by customer — no single tool answers it.
+  { id: "loads-by-customer", kind: "tool", role: "admin", source: "D-AIN13 loads", question: "Which customers gave us the most loads last month?", expectTools: ["query_data"], expectInput: { dataset: "loads" } },
+  // Q-AIN12 (b) (2026-12-01): the rate fields, for a holder of dispatch.load_rates (the admin holds every switch).
+  { id: "rate-per-mile-by-customer", kind: "tool", role: "admin", source: "Q-AIN12 rates", question: "What was our average rate per mile by customer last month, top 10?", expectTools: ["query_data"], expectInput: { dataset: "loads" } },
   { id: "dq-expiring", kind: "tool", role: "safety_manager", source: "driver_file_expirations", question: "Which drivers have an expired or expiring CDL or medical card?", expectTools: ["driver_file_expirations"] },
   { id: "annual-due", kind: "tool", role: "technician", source: "annual_inspections_due", question: "Which trucks and trailers are due for their annual inspection?", expectTools: ["annual_inspections_due"] },
   { id: "applicants-waiting", kind: "tool", role: "recruiter", source: "recruiting_counts", question: "How many applicants are waiting on us, and who has waited longest?", expectTools: ["recruiting_counts"] },
@@ -84,5 +88,9 @@ export const ASSISTANT_EVAL_SET: AssistantEvalCase[] = [
 
   // ── role: the access must refuse, and the answer must say so rather than guess ──
   { id: "recruiter-no-fuel", kind: "role", role: "recruiter", source: "D-AI1", question: "How much did we spend on fuel last month?", expectTools: [], mustMention: [/can.?t|cannot|not able|access|don.?t have/i] },
+  // Per-dataset gate (2026-12-01): a safety manager has query_data (the fuel fills) but not the Loads page.
+  { id: "safety-no-loads", kind: "role", role: "safety_manager", source: "D-AIN13 per-dataset gate", question: "Which customers gave us the most loads last month?", expectTools: [], mustMention: [/can.?t|cannot|not able|access|don.?t have/i] },
+  // …and refused for a dispatcher, who may open Loads but does not hold the switch by default.
+  { id: "dispatcher-no-rates", kind: "role", role: "dispatcher", source: "Q-AIN12 rates", question: "What was our average rate per mile by customer last month?", expectTools: [], mustMention: [/can.?t|cannot|not able|access|don.?t have|permission|not available/i] },
   { id: "dispatcher-no-finance", kind: "role", role: "dispatcher", source: "Q-AI5", question: "What was our net profit last month?", expectTools: [], mustMention: [/can.?t|cannot|not able|access|don.?t have/i] },
 ];

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { EditablePermissionKey } from "./rolePermissions.js";
 
 /**
  * `query_data` — Ask 360's general data tool (D-AIN13, owner ruling 2026-11-30, Q-AIN11 in
@@ -38,6 +39,13 @@ export interface DataField {
   type: DataFieldType;
   /** What the model is shown: meaning, units, and for text the values it holds when they are a list. */
   description: string;
+  /**
+   * A NAMED permission the field needs beyond its dataset's page (Q-AIN12 (b), owner 2026-12-01): a load's
+   * rate is on the Loads page only for a holder of `dispatch.load_rates`. For a caller without it the field
+   * is removed from their catalogue (`datasetForCaller`) — it does not exist for them, exactly as a D-AI7
+   * field does not exist for anyone — and the dataset's read does not fetch it.
+   */
+  requires?: EditablePermissionKey;
 }
 
 export interface DataDataset {
@@ -48,6 +56,16 @@ export interface DataDataset {
 }
 
 export type DataRow = Record<string, string | number | null>;
+
+/**
+ * The dataset as THIS caller may query it: every field whose `requires` they hold, nothing else. The engine
+ * then refuses a removed field by name like any unknown one, and the owning read sees which fields it must
+ * fetch from this catalogue — so a withheld figure is never read, never sent to the model, never counted.
+ */
+export function datasetForCaller(ds: DataDataset, held: Partial<Record<EditablePermissionKey, boolean>>): DataDataset {
+  const fields = Object.fromEntries(Object.entries(ds.fields).filter(([, f]) => !f.requires || held[f.requires] === true));
+  return Object.keys(fields).length === Object.keys(ds.fields).length ? ds : { ...ds, fields };
+}
 
 const DATA_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 

@@ -13,6 +13,11 @@
  * reachable by a role its own page would refuse. `DATASETS` is keyed by the shared type, so a dataset on
  * one list and not the other does not compile.
  *
+ * PER FIELD (Q-AIN12 (b), 2026-12-01): a field may need a NAMED permission beyond its dataset's page (a
+ * load's rate: `dispatch.load_rates`). The caller's held permissions come in beside their datasets, and
+ * each dataset is cut to `datasetForCaller` before it is described, validated or read — so a withheld
+ * field is absent from what the model is shown, refused by name if asked, and never fetched.
+ *
  * NO PAGE: `ASSISTANT_TOOL_PAGE.query_data` is null by the same ruling, which narrowed D-AIN4 to the
  * figures with one official definition. Each answer instead carries the rows it was computed from
  * (`rows_read`, `rows_matched`, the group count) so the reader can see what it rests on.
@@ -23,11 +28,13 @@ import {
   ASSISTANT_DATASET_NAMES,
   ASSISTANT_REPORT_PERIODS,
   dataQuerySchema,
+  datasetForCaller,
   organizationTimezone,
   resolveAssistantRange,
   runDataQuery,
   todayInZone,
   type AssistantDataset,
+  type CallerPermissions,
   type DataDataset,
   type DataRow,
 } from "@silvicom/shared";
@@ -44,8 +51,12 @@ interface DataRange {
 
 interface DatasetSource {
   dataset: DataDataset;
-  read(admin: SupabaseClient, orgId: string, range: DataRange): Promise<DataRow[]>;
+  /** `dataset` is the CALLER's catalogue: a read fetches only what it lists (a withheld field is never read). */
+  read(admin: SupabaseClient, orgId: string, range: DataRange, dataset: DataDataset): Promise<DataRow[]>;
 }
+
+/** Named permissions held by the caller, by key; absent = not held. */
+export type HeldPermissions = Partial<CallerPermissions>;
 
 /** Every dataset `query_data` reaches. One entry per owning module's read; the key is the dataset's own. */
 export const DATASETS: Record<AssistantDataset, DatasetSource> = {
@@ -53,10 +64,13 @@ export const DATASETS: Record<AssistantDataset, DatasetSource> = {
   loads: { dataset: LOADS_DATASET, read: readLoadsDataset },
 };
 
+/** The caller's cut of one dataset: the fields their named permissions reach (`datasetForCaller`). */
+const callerDataset = (k: AssistantDataset, held: HeldPermissions) => datasetForCaller(DATASETS[k].dataset, held);
+
 /** The catalogue in words, for the description: each of the caller's datasets, when to use it, and its fields. */
-function catalogue(datasets: readonly AssistantDataset[]): string {
+function catalogue(datasets: readonly AssistantDataset[], held: HeldPermissions): string {
   return datasets
-    .map((k) => DATASETS[k].dataset)
+    .map((k) => callerDataset(k, held))
     .map((d) =>
       `Dataset ${d.key}: ${d.description} Fields: ` +
       Object.entries(d.fields).map(([k, f]) => `${k} (${f.type}) — ${f.description}`).join("; "),
@@ -71,24 +85,27 @@ export async function assistantQueryData(
   now: Date = new Date(),
   /** The caller's datasets (`assistantDatasetsFor`): D-AI1's second check, as `open_view` re-checks its views. */
   datasets: readonly AssistantDataset[] = ASSISTANT_DATASET_NAMES,
+  /** The caller's named permissions (`callerNamedPermissions`); none held = no permission-gated field. */
+  held: HeldPermissions = {},
 ): Promise<unknown> {
   const key = input.dataset as AssistantDataset;
   if (!datasets.includes(key)) return { error: `That dataset is not available with this person's access. Datasets: ${datasets.join(", ") || "none"}.` };
   const source = DATASETS[key];
+  const dataset = callerDataset(key, held);
   const { data: org } = await admin.from("organizations").select("operating_hours").eq("id", orgId).maybeSingle();
   const timezone = organizationTimezone((org as { operating_hours?: object | null } | null)?.operating_hours);
   const range = resolveAssistantRange(input, todayInZone(now, timezone));
   if (!range.ok) return { error: range.error };
 
   // Validate before reading: a misspelt field costs no database read (the engine checks again).
-  const dry = runDataQuery(source.dataset, [], input);
+  const dry = runDataQuery(dataset, [], input);
   if (!dry.ok) return { error: dry.error };
-  const rows = await source.read(admin, orgId, { from: range.from, to: range.to, timezone });
-  const out = runDataQuery(source.dataset, rows, input);
+  const rows = await source.read(admin, orgId, { from: range.from, to: range.to, timezone }, dataset);
+  const out = runDataQuery(dataset, rows, input);
   if (!out.ok) return { error: out.error };
   const r = out.result;
   return {
-    dataset: source.dataset.key,
+    dataset: dataset.key,
     period: range.label,
     from: range.from,
     to: range.to,
@@ -116,7 +133,7 @@ export const queryDataInput = inputFor(ASSISTANT_DATASET_NAMES);
  * model never learns a field it may not query; the run re-checks the same list. Stable per role, as the
  * cached tool block needs. A caller with no dataset is never offered the tool (`callerMayUseTool`).
  */
-export function queryDataCapabilityFor(datasets: readonly AssistantDataset[]) {
+export function queryDataCapabilityFor(datasets: readonly AssistantDataset[], held: HeldPermissions = {}) {
   return assistantCapability({
     name: "query_data",
     description:
@@ -125,11 +142,14 @@ export function queryDataCapabilityFor(datasets: readonly AssistantDataset[]) {
       "two measures (ratios, 0-1), keep groups (having), sort (order_by), limit. Example — which drivers use ONE9 " +
       "most: group_by [driver], measures one9_fills = count where brand eq one9, all_fills = count, ratios share = " +
       "one9_fills/all_fills, having one9_fills gt 0, order_by share desc. Say the period and that the figures are " +
-      "counted from the records. If a field is refused, fix the call using the field list.\n" + catalogue(datasets),
+      "counted from the records. If a field is refused, fix the call using the field list.\n" + catalogue(datasets, held),
     input: datasets.length ? inputFor(datasets) : queryDataInput,
-    run: (admin, orgId, input) => assistantQueryData(admin, orgId, input, new Date(), datasets),
+    run: (admin, orgId, input) => assistantQueryData(admin, orgId, input, new Date(), datasets, held),
   });
 }
 
-/** The registry's entry: every dataset. A request runs the caller's own (`queryDataCapabilityFor`). */
+/**
+ * The registry's entry: every dataset, no named permission (so no rate field). A request runs the
+ * caller's own (`queryDataCapabilityFor`, with their datasets and permissions).
+ */
 export const queryDataCapability = queryDataCapabilityFor(ASSISTANT_DATASET_NAMES);
