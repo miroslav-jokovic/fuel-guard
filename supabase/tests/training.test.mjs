@@ -230,6 +230,80 @@ ok("…only as an object", (await refuses(`update training_attempts set answered
 await db.query(`update training_attempts set submitted_at = now(), correct = 0, passed = false, missed_chapters = '{0}' where id = $1`, [T2]);
 ok("…and frozen with the quiz", (await refuses(`update training_attempts set answered_at = '{}' where id = $1`, [T2])) === "TR032");
 
+// ── 7: tap questions and practices (0678, SAMSARA-DRIVER-APP-TRAINING-PLAN §11) ─────────────────
+const VT = await version(30);
+const tapQ = (steps, extra = "") =>
+  refuses(
+    `insert into training_questions (org_id, version_id, kind, prompt, choices, answer, steps, why, created_by)
+     values ($1, $2, 'tap', 'Tap where you start adding your truck.', '[]', ${extra || "null"}, $3, 'The Vehicles button.', $4)`,
+    [ORG, VT, steps, USER],
+  );
+const STEP = JSON.stringify([{ screen: "home", target: "action-button-assets" }]);
+ok("a tap question with one step is kept", (await tapQ(STEP)) === null);
+ok("…but not with no steps", (await tapQ("[]")) === "23514");
+ok("…nor with six", (await tapQ(JSON.stringify(Array(6).fill({ screen: "s", target: "t" })))) === "23514");
+ok("…nor with an answer letter", (await tapQ(STEP, "'a'")) === "23514");
+ok("…nor with choices", (await refuses(
+  `insert into training_questions (org_id, version_id, kind, prompt, choices, steps, why, created_by)
+   values ($1, $2, 'tap', 'Tap it.', '[{"id":"a","text":"x"},{"id":"b","text":"y"}]', $3, 'why', $4)`, [ORG, VT, STEP, USER])) === "23514");
+ok("a choice question still needs its answer", (await refuses(
+  `insert into training_questions (org_id, version_id, prompt, choices, why, created_by)
+   values ($1, $2, 'Q?', '[{"id":"a","text":"x"},{"id":"b","text":"y"}]', 'why', $3)`, [ORG, VT, USER])) === "23514");
+ok("…and may not carry steps", (await refuses(
+  `insert into training_questions (org_id, version_id, prompt, choices, answer, steps, why, created_by)
+   values ($1, $2, 'Q?', '[{"id":"a","text":"x"},{"id":"b","text":"y"}]', 'a', $3, 'why', $4)`, [ORG, VT, STEP, USER])) === "23514");
+ok("a kind other than choice or tap is refused", (await refuses(
+  `insert into training_questions (org_id, version_id, kind, prompt, choices, answer, why, created_by)
+   values ($1, $2, 'drag', 'Q?', '[{"id":"a","text":"x"},{"id":"b","text":"y"}]', 'a', 'why', $3)`, [ORG, VT, USER])) === "23514");
+const oldRows = await one(`select count(*)::int n from training_questions where kind <> 'choice' and version_id <> $1`, [VT]);
+ok("every question from before 0678 is a choice question", oldRows.n === 0);
+
+const GRAPH = JSON.stringify({ start: "home", screens: { home: { img: "a.jpg", els: [] } } });
+const practice = (v, tasks, over = {}) =>
+  refuses(
+    `insert into training_practices (org_id, version_id, after_chapter, title, graph, tasks, assets_prefix, created_by)
+     values ($1, $2, 4, $3, $4, $5, $6, $7)`,
+    [over.org ?? ORG, v, over.title ?? "Put truck 683 on Samsara", over.graph ?? GRAPH, tasks, over.prefix ?? "o/l/v/sim", USER],
+  );
+const ONE_TASK = JSON.stringify([{ text: "Take 683." }]);
+const TWO_TASKS = JSON.stringify([{ text: "Take 683." }, { text: "Take 712." }]);
+ok("a practice is kept on a draft version", (await practice(VT, ONE_TASK)) === null);
+ok("…one per version", (await practice(VT, TWO_TASKS)) === "23505");
+const VP = await version(31);
+ok("a practice graph without a start screen is refused", (await practice(VP, TWO_TASKS, { graph: JSON.stringify({ screens: {} }) })) === "23514");
+ok("…an assets path climbing out of its folder is refused", (await practice(VP, TWO_TASKS, { prefix: "o/../x" })) === "23514");
+ok("…with no tasks is refused", (await practice(VP, "[]")) === "23514");
+for (let i = 0; i < 3; i++) await question(VT);
+await db.query(`update training_versions set ${READY} where id = $1`, [VT]);
+ok("a version whose practice has one task is not published (a retry needs another, D-TR15)",
+  (await refuses(`update training_versions set state = 'published', published_at = now(), published_by = $2 where id = $1`, [VT, USER])) === "TR052");
+await db.query(`update training_practices set tasks = $2 where version_id = $1`, [VT, TWO_TASKS]);
+await db.query(`update training_versions set state = 'withdrawn', withdrawn_at = now(), withdrawn_by = $2 where state = 'published' and lesson_id = $1`, [L, USER]);
+ok("…with two it is", (await refuses(`update training_versions set state = 'published', published_at = now(), published_by = $2 where id = $1`, [VT, USER])) === null);
+ok("a published version's practice cannot be changed", (await refuses(`update training_practices set title = 'Other task' where version_id = $1`, [VT])) === "TR050");
+ok("…or deleted", (await refuses(`delete from training_practices where version_id = $1`, [VT])) === "TR050");
+ok("…nor a new one added", (await practice(VT, TWO_TASKS)) === "TR050");
+ok("…nor its tap questions", (await refuses(`update training_questions set steps = $2 where version_id = $1 and kind = 'tap'`, [VT, STEP])) === "TR010");
+const P = (await one(`select id from training_practices where version_id = $1`, [VT])).id;
+
+const run = (task = 0) =>
+  refuses(`insert into training_practice_runs (org_id, assignment_id, practice_id, task_no) values ($1, $2, $3, $4)`, [ORG, A, P, task]);
+ok("a driver starts a practice", (await run(0)) === null);
+ok("…one open run at a time", (await run(1)) === "23505");
+const R1 = (await one(`select id from training_practice_runs where practice_id = $1 and finished_at is null`, [P])).id;
+const TAPS = JSON.stringify([{ s: "home", x: 184, y: 266, ms: 1200 }]);
+ok("taps are kept while it is open", (await refuses(`update training_practice_runs set taps = $2 where id = $1`, [R1, TAPS])) === null);
+ok("the task it served is fixed", (await refuses(`update training_practice_runs set task_no = 1 where id = $1`, [R1])) === "TR053");
+ok("a failed run must say what went wrong", (await refuses(`update training_practice_runs set finished_at = now(), outcome = 'failed' where id = $1`, [R1])) === "23514");
+ok("…a passed run carries no critical error", (await refuses(`update training_practice_runs set finished_at = now(), outcome = 'passed', critical = 'x' where id = $1`, [R1])) === "23514");
+ok("…an outcome needs its taps", (await refuses(`update training_practice_runs set taps = null, finished_at = now(), outcome = 'passed' where id = $1`, [R1])) === "23514");
+ok("a run is finished with its outcome", (await refuses(`update training_practice_runs set finished_at = now(), outcome = 'failed', critical = 'Confirmed truck 512' where id = $1`, [R1])) === null);
+ok("a finished run is never changed", (await refuses(`update training_practice_runs set outcome = 'passed', critical = null where id = $1`, [R1])) === "TR055");
+ok("a run is never deleted", (await refuses(`delete from training_practice_runs where id = $1`, [R1])) === "TR054");
+ok("after a finished run the other task may start", (await run(1)) === null);
+ok("where a driver tapped is kept on the attempt, as an object", (await refuses(
+  `insert into training_attempts (org_id, assignment_id, version_id, served, taps) values ($1, $2, $3, $4, '[1]')`, [ORG, A, VT, SERVED])) === "23514");
+
 // ── 4: an organisation going away takes its catalogue ─────────────────────────────────────────
 // (Its drivers, and so its assignments and quizzes, go only through account closure: 0235's DR010
 // refuses a plain driver delete, so an org with drivers is never removed by a bare DELETE.)
@@ -249,7 +323,7 @@ const left = await one(
 ok("…and none of them is left", Number(left.n) === 0);
 
 // ── 5: closed to clients ──────────────────────────────────────────────────────────────────────
-for (const t of ["training_courses", "training_lessons", "training_versions", "training_questions", "training_assignments", "training_progress", "training_attempts"]) {
+for (const t of ["training_courses", "training_lessons", "training_versions", "training_questions", "training_assignments", "training_progress", "training_attempts", "training_practices", "training_practice_runs"]) {
   const r = await one(`select relrowsecurity as on, (select count(*)::int from pg_policies where tablename = $1) as policies from pg_class where relname = $1`, [t]);
   ok(`${t}: RLS on, no client policy`, r.on === true && r.policies === 0);
 }
