@@ -131,6 +131,15 @@ describe("the blank templates", () => {
     expect(text).not.toMatch(/\bX\b/);
   });
 
+  it("prints the FCRA summary in the Bureau's words, the same text the link serves (Q-AS3)", async () => {
+    holder.client = seed().client;
+    const text = flat(await pdfText(await bytes(await get("fcra-summary"))));
+    expect(text).toContain("A Summary of Your Rights Under the Fair Credit Reporting Act");
+    expect(text).toContain("You have the right to know what is in your file.");
+    expect(text).toContain("Federal Trade Commission");
+    expect(text).not.toContain("Silvicom");
+  });
+
   it("prints the handbook with no name, no SSN and no countersignature", async () => {
     holder.client = seed().client;
     const text = flat(await pdfText(await bytes(await get("handbook"))));

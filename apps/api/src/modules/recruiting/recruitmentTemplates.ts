@@ -6,6 +6,7 @@ import { permissionInstrumentPdf } from "./applicationPdf/permissionInstrument.j
 import { renderPacketOverlay } from "./applicationPdf/packet/packetOverlay.js";
 import { handbookPdf } from "./applicationPdf/handbook/handbookPdf.js";
 import { roadTestBlankFormPdf } from "./applicationPdf/roadTest.js";
+import { fcraSummaryPdf } from "./applicationPdf/fcraSummaryPdf.js";
 
 /**
  * One blank document, for the office to print (MV2, D-MVR2; `recruitmentTemplatesContract.ts`).
@@ -60,6 +61,8 @@ export async function recruitmentTemplatePdf(
       });
       return { pdf, filename };
     }
+    case "fcra-summary":
+      return { pdf: await fcraSummaryPdf(), filename };
     case "road-test":
       return { pdf: await roadTestBlankFormPdf(await carrierOf(admin, orgId)), filename };
     default:

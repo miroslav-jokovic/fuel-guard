@@ -58,6 +58,14 @@ export const RECRUITMENT_TEMPLATE_GROUP_LABELS: Record<RecruitmentTemplateGroup,
 };
 
 export const RECRUITMENT_TEMPLATES: readonly RecruitmentTemplate[] = [
+  // Q-AS3 (ADD-AND-SEND-PLAN.md, ruled 2026-11-30): the FCRA §604(b)(2)(B) summary, HANDED OVER at the desk before
+  // any report is pulled — the one paper here that is given, not signed. "Finish Part 1 at the desk" records it.
+  {
+    key: "fcra-summary",
+    group: "permission",
+    label: "Summary of Your Rights Under the FCRA",
+    when: "Handed to the applicant before any report is pulled. Not signed — they keep it.",
+  },
   ...APPLICATION_RELEASE_ORDER.map(
     (purpose): RecruitmentTemplate => ({
       key: `permission-${purpose}`,
