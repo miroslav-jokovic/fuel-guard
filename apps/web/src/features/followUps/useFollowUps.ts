@@ -12,6 +12,8 @@ import type {
   FollowUpTruckCodes,
   OffRouteView,
   FollowUpVideo,
+  IdleEpisodeList,
+  IdleEpisodeRange,
 } from "@silvicom/shared";
 import { apiFetch } from "@/lib/api";
 
@@ -173,5 +175,22 @@ export function useResetFollowUpRule() {
       return key;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: [...KEY, "rules"] }),
+  });
+}
+
+/**
+ * Follow-ups › Idling (IDLE-TEXTS-PLAN IT4): the idle-text episodes from `/api/idle/episodes`. Refreshed each
+ * minute, the detector's own pace, so a stop's minutes and decision move while the tab is open.
+ */
+export function useIdleEpisodesQuery(range: Ref<IdleEpisodeRange>) {
+  return useQuery({
+    queryKey: [...KEY, "idle-episodes", range] as const,
+    placeholderData: keepPreviousData,
+    refetchInterval: REFRESH_MS,
+    queryFn: async (): Promise<IdleEpisodeList> => {
+      const r = await apiFetch<IdleEpisodeList>(`/api/idle/episodes?range=${range.value}`);
+      if (!r.ok || !r.data) throw new Error(r.error?.message ?? "Could not load the idling stops");
+      return r.data;
+    },
   });
 }

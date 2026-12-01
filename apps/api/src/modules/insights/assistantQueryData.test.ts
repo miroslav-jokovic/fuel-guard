@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSupabaseRecorder, expectOrgScoped } from "../../testing/supabaseRecorder.js";
-import { NEVER_EXPOSED_FIELDS } from "@silvicom/shared";
-import { assistantQueryData, DATASETS, queryDataCapability } from "./assistantQueryData.js";
+import { ASSISTANT_DATASET_NAMES, NEVER_EXPOSED_FIELDS } from "@silvicom/shared";
+import { assistantQueryData, DATASETS, queryDataCapability, queryDataCapabilityFor } from "./assistantQueryData.js";
 import { runCapability } from "../../lib/assistantCapability.js";
 
 /**
@@ -25,7 +25,7 @@ const rec = () =>
   });
 
 const ONE9_DRIVERS = {
-  dataset: "fuel_fills",
+  dataset: "fuel_fills" as const,
   period: "last_n_days" as const,
   days: 90,
   where: [{ field: "tank", op: "eq" as const, value: "tractor" }],
@@ -83,6 +83,28 @@ describe("assistantQueryData", () => {
     const d = queryDataCapability.description;
     for (const f of ["driver", "brand", "truck", "state", "gallons", "cost", "one9 (ONE9)"]) expect(d).toContain(f);
     expect(d).toMatch(/NOT for fleet totals of fuel spend, price per gallon, MPG or cost per mile/);
+  });
+
+  it("every dataset has a gate and a reader: the shared gate list and the readers here are the same keys", () => {
+    expect(Object.keys(DATASETS).sort()).toEqual([...ASSISTANT_DATASET_NAMES].sort());
+    for (const [k, { dataset }] of Object.entries(DATASETS)) expect(dataset.key).toBe(k);
+  });
+
+  it("refuses a dataset outside the caller's own, before reading anything (a safety manager asking for loads)", async () => {
+    const r = rec();
+    const out = await assistantQueryData(r.client, ORG, { dataset: "loads" }, new Date(), ["fuel_fills"]);
+    expect(out).toEqual({ error: "That dataset is not available with this person's access. Datasets: fuel_fills." });
+    expect(r.rpcs()).toEqual([]);
+    expect(r.forTable("organizations")).toEqual([]);
+  });
+
+  it("shows a caller only their datasets: the enum and the field list hold nothing else", async () => {
+    const fuelOnly = queryDataCapabilityFor(["fuel_fills"]);
+    expect(fuelOnly.description).toContain("Dataset fuel_fills");
+    expect(fuelOnly.description).not.toContain("Dataset loads");
+    expect(fuelOnly.description).not.toContain("customer");
+    await expect(runCapability(fuelOnly, rec().client, ORG, { dataset: "loads" })).rejects.toThrow(/Invalid arguments for query_data: dataset/);
+    expect(queryDataCapability.description).toContain("Dataset loads");
   });
 
   it("no dataset carries a never-exposed field (D-AI7), whatever it is named in the catalogue", () => {

@@ -12,6 +12,8 @@
 export { dispatchRouter } from "./routes/dispatch.js";
 // Ask AI's `loads_by_truck` (F21 R6b): the Loads page's Delivered tab, counted per truck.
 export { assistantLoadsByTruck, loadsByTruckCapability, MAX_LOADS_TRUCKS, MAX_LOADS_UNITS } from "./assistantLoadsByTruck.js";
+// Ask 360's `query_data` dataset `loads` (D-AIN13): the Delivered tab's rows, one per load.
+export { LOADS_DATASET, readLoadsDataset } from "./assistantLoadsDataset.js";
 // What each truck is hauling right now, for the live map (LM6). Which loads count is shared
 // `isLoadOnTruck` (D-MCC12 for McLeod); an empty answer before the first sync is correct, not broken.
 export {

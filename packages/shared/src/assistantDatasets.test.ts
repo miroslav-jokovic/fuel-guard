@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+import { ASSISTANT_DATASET_MODULES, ASSISTANT_DATASETS, ASSISTANT_DATASET_NAMES, assistantDatasetsFor } from "./assistantDatasets.js";
+import { ASSISTANT_TOOL_MODULES, assistantToolsFor } from "./assistantContract.js";
+import { MODULE_KEYS, type ModuleSet } from "./entitlements.js";
+import { canReachSurface } from "./surfaces.js";
+import { SURFACES } from "./surfaceCatalogue.js";
+import type { UserRole } from "./constants.js";
+
+/**
+ * `query_data`'s per-dataset gate (D-AIN13, 2026-12-01): a dataset is offered exactly when its PAGE is.
+ * The owner's facts are pinned by role so a matrix change that moves one shows up here by name.
+ */
+const ALL = new Set(MODULE_KEYS) as ModuleSet;
+const NONE = new Set() as ModuleSet;
+
+describe("assistantDatasetsFor", () => {
+  it("every dataset names a real page, and offers it to exactly the roles that page's gate lets in", () => {
+    for (const d of ASSISTANT_DATASET_NAMES) {
+      const page = SURFACES.find((s) => s.key === ASSISTANT_DATASETS[d].surfaceKey);
+      expect(page, d).toBeDefined();
+      for (const role of ["admin", "fleet_manager", "dispatcher", "safety_manager", "accountant", "recruiter", "technician"] as UserRole[]) {
+        expect(assistantDatasetsFor(role, null, ALL).includes(d), `${role} ${d}`).toBe(canReachSurface(page!, role, ALL, null));
+      }
+    }
+  });
+
+  it("the loads go to whoever may open Loads, and not to a safety manager or accountant who may not", () => {
+    expect(assistantDatasetsFor("dispatcher", null, ALL)).toContain("loads");
+    expect(assistantDatasetsFor("fleet_manager", null, ALL)).toContain("loads");
+    expect(assistantDatasetsFor("safety_manager", null, ALL)).toEqual(["fuel_fills"]);
+    expect(assistantDatasetsFor("accountant", null, ALL)).toEqual(["fuel_fills"]);
+  });
+
+  it("a carrier that never bought Dispatch gets no loads, as its Loads page refuses", () => {
+    expect(assistantDatasetsFor("admin", null, NONE)).toEqual(["fuel_fills"]);
+    expect(ASSISTANT_DATASET_MODULES).toContain("dispatch");
+    for (const m of ASSISTANT_DATASET_MODULES) expect(ASSISTANT_TOOL_MODULES).toContain(m);
+  });
+
+  it("a driver, and a role with no dataset page, is never offered query_data", () => {
+    expect(assistantDatasetsFor("driver", null, ALL)).toEqual([]);
+    expect(assistantDatasetsFor("recruiter", null, ALL)).toEqual([]);
+    expect(assistantToolsFor("recruiter", null, ALL)).not.toContain("query_data");
+    expect(assistantToolsFor("safety_manager", null, ALL)).toContain("query_data");
+  });
+});

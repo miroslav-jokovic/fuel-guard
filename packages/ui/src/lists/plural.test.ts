@@ -134,6 +134,8 @@ const EXPECTED: Record<string, string> = {
   entries: "entry",
   // DB-UX 2026-10-10: the Loads page's Exceptions tab keeps the toolbar, so it counts its rows.
   exceptions: "exception",
+  // Follow-ups › Idling: one idle stop per row — "1 stop" (IDLE-TEXTS-PLAN IT4).
+  stops: "stop",
   // The warning desk: one follow-up per row (WARNING-DESK-PLAN WD5).
   "follow-ups": "follow-up",
   files: "file",
