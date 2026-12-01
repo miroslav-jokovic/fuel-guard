@@ -125,6 +125,7 @@ export * from "./recon/truckPosition.js";
 export * from "./recon/trailerPairing.js";
 export * from "./recon/stationCoord.js";
 export * from "./idleScoring.js";
+export * from "./idleTexts.js";
 export * from "./idleEventKey.js";
 export * from "./idleSessions.js";
 export * from "./idleTelemetry.js";
