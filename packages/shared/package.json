@@ -11,6 +11,7 @@
     },
     "./sim": {
       "types": "./src/training/sim.ts",
+      "silvicom-server": "./dist-server/training/sim.js",
       "default": "./src/training/sim.ts"
     }
   },
