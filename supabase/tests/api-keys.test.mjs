@@ -88,7 +88,26 @@ ok("it cannot move to another member", (await sqlstate(`update api_keys set memb
 ok("a revoker without a revocation is refused", (await sqlstate(`update api_keys set revoked_by=$2 where id=$1`, [ID, ADMIN])) === "23514");
 ok("it can be revoked", (await sqlstate(`update api_keys set revoked_at=now(), revoked_by=$2, revoked_reason='rotated' where id=$1`, [ID, ADMIN])) === null);
 ok("a revoked key cannot be un-revoked", (await sqlstate(`update api_keys set revoked_at=null, revoked_by=null where id=$1`, [ID])) === "AK001");
-ok("a revocation cannot be re-dated", (await sqlstate(`update api_keys set revoked_at=now() - interval '1 day' where id=$1`, [ID])) === "AK001");
+ok("a revocation cannot be pushed later", (await sqlstate(`update api_keys set revoked_at=now() + interval '1 day' where id=$1`, [ID])) === "AK001");
+ok("a revocation may be brought forward (0683: a Replace grace cut short)", (await sqlstate(`update api_keys set revoked_at=revoked_at - interval '1 hour' where id=$1`, [ID])) === null);
+
+// ── 0683: a system token's own principal ──
+const SYSU = (await one(`insert into auth.users (email) values ('system+acme@api.silvicom.invalid') returning id`)).id;
+const OTHERU = (await one(`insert into auth.users (email) values ('system+other@api.silvicom.invalid') returning id`)).id;
+ok("a system token carries its principal without a membership", (await sqlstate(
+  `insert into api_keys (org_id, kind, acts_as_role, name, environment, key_hash, key_prefix, expires_at, system_user_id)
+   values ($1,'system','admin','Acme','test',$2,'s360_test_acme',now() + interval '30 days',$3)`, [ORG, "f".repeat(64), SYSU])) === null);
+ok("a personal token never carries one", (await sqlstate(
+  `insert into api_keys (org_id, kind, acts_as_role, name, environment, key_hash, key_prefix, expires_at, system_user_id)
+   values ($1,'personal','admin','Me','test',$2,'s360_test_mine',now() + interval '30 days',$3)`, [ORG, "9".repeat(64), SYSU])) === "23514");
+const SKEY = (await one(`select id from api_keys where key_hash=$1`, ["f".repeat(64)])).id;
+ok("its principal cannot be re-pointed", (await sqlstate(`update api_keys set system_user_id=$2 where id=$1`, [SKEY, OTHERU])) === "AK001");
+ok("deleting its user clears the principal (the token then resolves to nobody)",
+  (await sqlstate(`delete from auth.users where id=$1`, [SYSU])) === null &&
+  (await one(`select system_user_id from api_keys where id=$1`, [SKEY])).system_user_id === null);
+ok("a cleared principal cannot be set again", (await sqlstate(`update api_keys set system_user_id=$2 where id=$1`, [SKEY, OTHERU])) === "AK001");
+ok("a scheduled revocation cannot be undone", (await sqlstate(`update api_keys set revoked_at=now() + interval '1 day' where id=$1`, [SKEY])) === null &&
+  (await sqlstate(`update api_keys set revoked_at=null where id=$1`, [SKEY])) === "AK001");
 
 // ── api_key_requests (D-API19) ──
 const KEY2 = (await one(`select id from api_keys where key_hash=$1`, ["c".repeat(64)])).id;
@@ -122,7 +141,7 @@ for (const t of ["api_key_requests", "api_key_usage_daily"]) {
 }
 
 await db.query(`delete from memberships where id=$1`, [MEMBER]);
-const after = await one(`select count(*)::int n, count(membership_id)::int m from api_keys where org_id=$1`, [ORG]);
+const after = await one(`select count(*)::int n, count(membership_id)::int m from api_keys where org_id=$1 and kind='system' and system_user_id is null and name <> 'Acme'`, [ORG]);
 ok("removing the member keeps the keys and clears their member", after.n === 2 && after.m === 0, JSON.stringify(after));
 
 const rls = await one(`select c.relrowsecurity r, (select count(*)::int from pg_policies p where p.tablename='api_keys') n

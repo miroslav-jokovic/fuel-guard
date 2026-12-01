@@ -334,6 +334,34 @@ approval under step-up:
 - Thirty days before a token expires, its creator and the org's admins get the notice through the
   existing notifications path. Expiry is never silent.
 
+**D-API22 — A system token is NOT a membership (amends D-API1; ruled by measurement 2026-12-01).**
+D-API1 made a system token's principal a member. Before building issuance, I measured what a
+membership drags in. Every list of PEOPLE is built from `memberships`:
+- alert and digest recipients (`usersWhoManage`, `usersInRoles`);
+- assignees and pickers;
+- the member directory.
+
+On origin/main that is 16 direct reads, 8 `org_member_directory` calls, and helpers used in 31 API
+files. A system member with the admin role would be emailed digests at an address nobody reads, and
+auto-assigned cases nobody works. Excluding it in each place is a sweep whose first miss loses real
+work: the restated-fact trap.
+
+So a system token's principal is instead an `auth.users` row that can never sign in (created banned,
+no password), stored as `api_keys.system_user_id` (0683), with **no membership**:
+- The token row already carries the org and `acts_as_role`, so the API resolves it without a
+  membership.
+- It appears in no list of people.
+- `audit_logs.actor_id`, `created_by` and every "who did this" column still point at a real user id,
+  whose display name (`user_profiles.full_name`) is the partner's.
+- Personal tokens are unchanged: they belong to a member and die with the membership.
+- "Remove the partner" = revoke its tokens.
+- The "System" badge in Members (API-3) is dropped: there is no member to badge. The Tokens tab is
+  where system principals live.
+
+0683 also lets a scheduled revocation be brought forward. **Replace** sets the old token's
+`revoked_at` to the end of its grace period, and **Revoke** during the grace moves it to now; never
+later, never undone.
+
 **D-API21 — Tag access (Samsara's "limit to tagged vehicles") is not offered now.** We have no
 general row-scoping by a unit group; every list would need a second filter, and a filter missed is a
 leak *inside* the org. Recorded as **Q-API8**, not routed around.
@@ -529,3 +557,7 @@ build straight through. (c) Wait for Phase 2 for all of it.
     - `apiTokenScope.test.ts` 9;
     - API middleware/org/route-gate suites 696;
     - shared 6,323.
+- 2026-12-01 — D-API22: system tokens get their own non-member principal (0683, `api_keys.system_user_id`),
+  because a system membership would be picked by the 31 files that list people (recipients,
+  assignees). 0683 also lets a scheduled revocation come sooner (Replace grace). Schema-only merge;
+  issuance (API-2b) reads it in the next merge.
