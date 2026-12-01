@@ -359,16 +359,17 @@ body {
     background: var(--sidebar-hover);
   }
 
-  /* A control standing on the photograph while the top bar is at rest (D-DT22). With the bar's own
-     material gone, the bell's `ink-tertiary` glyph sat directly on the plate, and at 1440 the plate's
-     top-right corner is snow and bright sky — the bell simply vanished (measured 2026-09-22, light).
-     The map panels' 82% surface and blur, for the map panels' reason: the control carries its own
-     ground, so its legibility no longer depends on which hour or which crop is behind it. */
-  .bar-float {
-    background: color-mix(in oklab, var(--surface) 82%, transparent);
-    backdrop-filter: blur(20px) saturate(180%);
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
-    box-shadow: 0 1px 2px color-mix(in oklab, var(--ink) 12%, transparent);
+  /* The top bar's controls standing on the photograph while the bar is at rest (D-DT22). They used
+     to stand on a plate of the map panels' 82 % material, because without one the bell's
+     `ink-tertiary` glyph vanished against the plate's snow at 1440 in light (measured 2026-09-22).
+     The owner ruled the plate out on 2026-11-30 ("remove pill background behind notification button
+     and AI button"): two frosted lozenges on a photograph read as stickers. So the controls keep no
+     ground of their own, and the glyphs carry a soft canvas halo instead — `drop-shadow` follows the
+     icon's strokes and Ask 360's ring, not a box, so on canvas it is invisible and on snow it is the
+     few pixels of contrast the bell needs. No translucency is left, so the reduced-transparency
+     block below has nothing to answer for it. */
+  .bar-on-plate {
+    filter: drop-shadow(0 0 0.375rem color-mix(in oklab, var(--canvas) 85%, transparent));
   }
 
   /* ── The page backdrop (D-DT18, D-DT19) ───────────────────────────────────────────────────────
@@ -632,8 +633,8 @@ body {
 
 /* ── the shell's other translucent surfaces (WARNING-DESK-V2-PLAN D-WD36) ─────────────────────────
    The same request as the map panels' above, answered for every surface that is see-through today:
-   the top bar's 95 % material once the page scrolls (`shell-bar-material`), the bell's float on a
-   plate (`bar-float`), the update and pull-to-refresh pills (`float-pill`), and the blur behind the
+   the top bar's 95 % material once the page scrolls (`shell-bar-material`), the update and
+   pull-to-refresh pills (`float-pill`), and the blur behind the
    phone's sidebar drawer (`scrim-blur` — the scrim stays: it is dimming, not material, and a dim
    with no blur reads the same to a person who asked for less transparency). Solid, and the blur off
    rather than left under an opaque fill, for the map panels' reason. Unlayered, so it outranks the
@@ -645,11 +646,6 @@ body {
 @media (prefers-reduced-transparency: reduce) {
   .shell-bar-material {
     background-color: var(--canvas);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-  .bar-float {
-    background: var(--surface);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }

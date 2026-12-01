@@ -31,7 +31,7 @@ const invitation = (over: Record<string, unknown> = {}) => ({
 });
 const mountWith = (over: Record<string, unknown> = {}) =>
   mount(PaperApplicationPanel, { props: { invitation: invitation(over) as never }, global: { plugins: [VueQueryPlugin] } });
-const save = (w: ReturnType<typeof mountWith>) => w.find("[data-paper-application-save]");
+const save = (w: ReturnType<typeof mountWith>) => w.find("[data-signed-paper-save]");
 const settle = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); };
 
 beforeEach(() => {
@@ -68,8 +68,8 @@ describe("Signed on paper", () => {
   it("an application already on paper says so, and offers a better copy rather than the upload form", async () => {
     const w = mountWith({ paper_application_recorded_at: "2026-11-30T15:00:00Z" });
     expect(w.text()).toContain("was uploaded");
-    expect(w.find("[data-paper-application-save]").exists()).toBe(false);
+    expect(w.find("[data-signed-paper-save]").exists()).toBe(false);
     await w.findAll("button").find((b) => b.text() === "Upload a better copy")!.trigger("click");
-    expect(w.find("[data-paper-application-save]").exists()).toBe(true);
+    expect(w.find("[data-signed-paper-save]").exists()).toBe(true);
   });
 });

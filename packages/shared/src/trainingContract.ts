@@ -7,6 +7,7 @@ export * from "./training/watching.js";
 export * from "./training/quiz.js";
 export * from "./training/course.js";
 export * from "./training/segments.js";
+export * from "./training/sim.js";
 
 /**
  * Driver safety training — the API's contract with the office's Training page and the driver's link

@@ -5,42 +5,47 @@ import { applicantChecklistKey } from "@/features/recruitment/useApplicantCheckl
 import { inviteKey } from "@/features/recruitment/useApplicationInvites";
 
 /**
- * The applicant's application signed in ink, uploaded in the office (ADD-AND-SEND-PLAN.md AS-5, D-AS6).
+ * Papers the applicant signed in ink, uploaded in the office (ADD-AND-SEND-PLAN.md AS-5, D-AS3, D-AS6): the
+ * §391.21 application (`/paper-application`) and the driver handbook (`/paper-handbook`). Both doors take the
+ * same two calls and the same body — the scan, then the date written on the paper.
  *
- * `/api/recruitment/applicants/:id/paper-application` — the recruitment section's door, because a recruiter
- * is `roster: view` and every `/api/compliance` write refuses them (`useHiringEvidence.ts`' reason).
+ * The recruitment section's doors, because a recruiter is `roster: view` and every `/api/compliance` write
+ * refuses them (`useHiringEvidence.ts`' reason).
  */
-export interface PaperApplicationInput {
+export type SignedPaper = "application" | "handbook";
+
+export interface SignedPaperInput {
   driverId: string;
   /** The date the applicant signed, as written on the paper. */
   signedOn: string;
   file: File;
 }
-export interface PaperApplicationResult {
+export interface SignedPaperResult {
   recordId: string;
   documentId: string;
-  invitationId: string;
-  replacedDocumentId: string | null;
+  /** Application only: the invitation the scan now stands for, and the copy it replaced. */
+  invitationId?: string;
+  replacedDocumentId?: string | null;
 }
 
-export const paperApplicationBase = (driverId: string) =>
-  `/api/recruitment/applicants/${encodeURIComponent(driverId)}/paper-application`;
+export const signedPaperBase = (paper: SignedPaper, driverId: string) =>
+  `/api/recruitment/applicants/${encodeURIComponent(driverId)}/paper-${paper}`;
 
-export function useRecordPaperApplication() {
+export function useRecordSignedPaper(paper: SignedPaper) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (input: PaperApplicationInput): Promise<PaperApplicationResult> => {
-      const base = paperApplicationBase(input.driverId);
+    mutationFn: async (input: SignedPaperInput): Promise<SignedPaperResult> => {
+      const base = signedPaperBase(paper, input.driverId);
       const documentId = await uploadScanThrough(base, input.file);
-      const filed = await apiFetch<PaperApplicationResult>(base, {
+      const filed = await apiFetch<SignedPaperResult>(base, {
         method: "POST",
         body: { document_id: documentId, signed_on: input.signedOn },
       });
-      if (!filed.ok || !filed.data) throw new Error(filed.error?.message ?? "Could not record the application.");
+      if (!filed.ok || !filed.data) throw new Error(filed.error?.message ?? "Could not record the paper.");
       return filed.data;
     },
     onSuccess: (_r, input) => {
-      // The scan moves four checklist steps, the invitation row and the DQ file at once (D-AS14).
+      // The scan moves checklist steps, the DQ file and (for the application) the invitation row (D-AS14).
       void qc.invalidateQueries({ queryKey: inviteKey(input.driverId) });
       void qc.invalidateQueries({ queryKey: applicantChecklistKey(input.driverId) });
       void qc.invalidateQueries({ queryKey: ["compliance"] });

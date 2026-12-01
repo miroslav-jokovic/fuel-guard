@@ -154,7 +154,7 @@ AS-1 merges alone; AS-2 waits for it to be on staging AND in a release before an
   Summary of Your Rights" box; (b) not today — the office starts handing it out (a printable blank in Recruitment →
   Templates) before the desk path is used; (c) the desk path shows the summary on screen for the applicant to read
   at the desk. **Recommendation: (b) then (a)** — the box must state a fact, so the paper has to exist first.
-  **Blocks AS-5's Part 1 at the desk; nothing else.**
+  **RULED (b) then (a) by the owner, 2026-11-30.**
 
 ## 6a. Decisions taken while building
 
@@ -187,6 +187,9 @@ AS-1 merges alone; AS-2 waits for it to be on staging AND in a release before an
   nothing it reads is stored. So the gate cannot be satisfied from what is on file; D-AS11 needs a structured fact
   on the MVR filing (the recruiter confirms "the record shows the driver medically certified", prefilled from the
   read when there is one), written into the record's `detail`, and the `medical_certificate` case reading it.
+  **Built (AS-5d, owner approved 2026-11-30):** a tick on the MVR filing, "The record shows them medically certified, and
+  not expired", prefilled by `mvrShowsMedicallyCertified` (a status read and no `medical_*` finding), stored as
+  `detail.medically_certified: true` on an MVR only. The gate counts only an MVR on or after G-3's freshness floor.
 
 ## 7. Progress log
 
@@ -209,3 +212,9 @@ AS-1 merges alone; AS-2 waits for it to be on staging AND in a release before an
   orientation videos drawer — an attestation row signed by the office user (`recorded_by`, `signer_name` = their name),
   so the checklist reads it as it reads the applicant's tick. The optional medical card (D-AS5) needed nothing: the
   applicant's Documents section already lets the recruitment section upload "Medical examiner's certificate".
+- 2026-11-30 — AS-5b merged (#2821). AS-5c: the paper handbook — a `handbook` record citing the scan,
+  `detail.source = 'paper'`, uploaded from the Handbook step while the driver has signed nothing on the link; refused
+  once a handbook is signed on the link. The application and handbook uploads share `SignedPaperUpload.vue`. Left in AS-5:
+  Part 1 at the desk (Q-AS3) and D-AS11 (a filed MVR stores no structured "medically certified" yet — see §6a).
+- 2026-11-30 — AS-5c merged (#2822). Owner approved the proposals: D-AS11 as above (AS-5d), and Q-AS3 (b) then (a) —
+  the FCRA summary as a printable template first, then Part 1 at the desk with the required "handed on paper" box.
