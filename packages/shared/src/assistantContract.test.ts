@@ -120,6 +120,13 @@ describe("assistantToolsFor — every role, every tool, from the section matrix"
     expect(callerMayUseTool("recruiter", null, ALL_MODULES, "card_holds")).toBe(false);
   });
 
+  it("query_data is gated as its one dataset's page is (the fuel fills: fuel view), and has no page of its own", () => {
+    expect(ASSISTANT_TOOL_ACCESS.query_data).toEqual([{ section: "fuel", level: "view" }]);
+    expect(callerMayUseTool("recruiter", null, ALL_MODULES, "query_data")).toBe(false);
+    expect(callerMayUseTool("accountant", { fuel: "none" }, ALL_MODULES, "query_data")).toBe(false);
+    expect(ASSISTANT_TOOL_PAGE.query_data).toBeNull();
+  });
+
   it("the expiry tools are gated as their pages are: the Drivers page (roster) and the Shop worklist (maintenance)", () => {
     expect(ASSISTANT_TOOL_ACCESS.driver_file_expirations).toEqual([{ section: "roster", level: "view" }]);
     expect(ASSISTANT_TOOL_ACCESS.annual_inspections_due).toEqual([{ section: "maintenance", level: "view" }]);

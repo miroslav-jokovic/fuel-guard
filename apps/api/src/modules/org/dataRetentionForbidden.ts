@@ -208,6 +208,11 @@ export const RETENTION_FORBIDDEN = [
    */
   "driver_text_numbers",
   /**
+   * IDLE-TEXTS D-IT3 (0677): every idle text decided for a driver — what was sent, to which number, and
+   * the provider's answer. The same TCPA question as the two above: proof of what a number was sent.
+   */
+  "idle_texts",
+  /**
    * The hazmat BOL images a §172 verdict was reached from (0092, and the original-of-record columns
    * 0326 adds to them).
    *
