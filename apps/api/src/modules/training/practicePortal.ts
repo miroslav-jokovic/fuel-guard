@@ -7,7 +7,7 @@ import { RUN_COLS, standings, type FilmStanding, type PracticeRunRow } from "./s
 import type { Link } from "./portal.js";
 
 /**
- * The driver's practice step (0675, SAMSARA-DRIVER-APP-TRAINING-PLAN §11.4, D-ST11–D-ST13): after every
+ * The driver's practice step (0678, SAMSARA-DRIVER-APP-TRAINING-PLAN §11.4, D-ST11–D-ST13): after every
  * stop of the film is passed, the lesson's task on the app replica.
  *
  * ── THE SERVER DECIDES (§11.1) ─────────────────────────────────────────────────────────────────

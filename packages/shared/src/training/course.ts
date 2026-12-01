@@ -7,7 +7,7 @@ import type { FilmState } from "./segments.js";
  */
 
 /**
- * "practice" (0675, SAMSARA-DRIVER-APP-TRAINING-PLAN §11, D-ST11): every stop of the film is passed and
+ * "practice" (0678, SAMSARA-DRIVER-APP-TRAINING-PLAN §11, D-ST11): every stop of the film is passed and
  * the lesson's practice — finishing a task on the app replica — is still to do. A lesson with a practice
  * is passed only when both are.
  */

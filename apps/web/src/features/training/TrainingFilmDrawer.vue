@@ -229,7 +229,7 @@ async function doWithdraw() {
                 <span class="min-w-0">
                   <span class="block text-xs text-ink-tertiary">Point {{ p.point + 1 }} · version {{ k + 1 }}</span>
                   <span class="block text-ink">{{ q.prompt }}</span>
-                  <!-- A tap question (0675): its screens with the right area drawn, as captured from the take. -->
+                  <!-- A tap question (0678): its screens with the right area drawn, as captured from the take. -->
                   <span v-if="q.kind === 'tap' && q.steps" class="mt-1 flex gap-2" data-test="tap-question-screens">
                     <span v-for="(st, n) in q.steps" :key="n" class="relative block w-20 overflow-hidden rounded-control ring-1 ring-edge" :style="{ aspectRatio: `${st.w} / ${st.h}` }">
                       <img :src="st.imgUrl" :alt="`Screen ${n + 1}${st.label ? `: ${st.label}` : ''}`" class="block h-full w-full" />

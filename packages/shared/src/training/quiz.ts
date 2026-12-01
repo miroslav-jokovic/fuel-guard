@@ -17,7 +17,7 @@ export interface PoolQuestion {
   /** Which of its segment's points it tests; two questions with one point are two versions of it (0650). */
   point: number;
   prompt: string;
-  /** 0675: a TAP question is answered by tapping its steps' screens (SAMSARA-DRIVER-APP-TRAINING-PLAN §11). */
+  /** 0678: a TAP question is answered by tapping its steps' screens (SAMSARA-DRIVER-APP-TRAINING-PLAN §11). */
   kind?: "choice" | "tap";
   choices: ReadonlyArray<{ id: string; text: string }>;
   /** The right choice's id; null on a tap question, whose right answer is its steps' targets. */
@@ -29,7 +29,7 @@ export interface PoolQuestion {
 /** The marker kept in `answers` for an answered tap question; where the driver tapped is in `taps`. */
 export const TAP_ANSWERED = "tap";
 
-/** Where a driver tapped, per tap question (`training_attempts.taps`, 0675). */
+/** Where a driver tapped, per tap question (`training_attempts.taps`, 0678). */
 export type QuizTaps = Readonly<Record<string, readonly TapPoint[]>>;
 
 /** Is this question answered right? A choice by its letter, a tap question by where each step was tapped. */

@@ -216,7 +216,7 @@ export async function saveQuestion(
   const wrong = checkQuestion(q, (v.chapters ?? []).length);
   if (wrong) return refuse(422, "question", wrong);
   if (questionId) {
-    // A tap question (0675) comes from a take; it is deleted and loaded again, never edited into a choice.
+    // A tap question (0678) comes from a take; it is deleted and loaded again, never edited into a choice.
     const { data: k } = await admin.from("training_questions").select("kind").eq("org_id", orgId).eq("version_id", versionId).eq("id", questionId).maybeSingle();
     if ((k as { kind: string } | null)?.kind === "tap") return refuse(409, "tap_question", "A tap-the-screen question is replaced from its take, not edited here.");
     const { data, error } = await admin.from("training_questions").update(stored(q)).eq("org_id", orgId).eq("version_id", versionId).eq("id", questionId).select("id");

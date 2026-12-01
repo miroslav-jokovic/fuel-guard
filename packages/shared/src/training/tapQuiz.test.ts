@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { lessonStatuses } from "./course.js";
 import { answeredRight, drawSegment, gradeQuiz, TAP_ANSWERED, type PoolQuestion } from "./quiz.js";
 
-/** SAMSARA-DRIVER-APP-TRAINING-PLAN §11 (0675): tap questions in a stop, and the practice step of a lesson. */
+/** SAMSARA-DRIVER-APP-TRAINING-PLAN §11 (0678): tap questions in a stop, and the practice step of a lesson. */
 const TAP: PoolQuestion = {
   id: "t1",
   chapter: 1,

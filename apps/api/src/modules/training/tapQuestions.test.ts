@@ -5,7 +5,7 @@ import { answer, startQuiz, type Link } from "./portal.js";
 import { addTapQuestion, savePractice, signAssetUpload } from "./practices.js";
 
 /**
- * Tap-the-screen questions (0675, SAMSARA-DRIVER-APP-TRAINING-PLAN §11): the phone gets the screens and
+ * Tap-the-screen questions (0678, SAMSARA-DRIVER-APP-TRAINING-PLAN §11): the phone gets the screens and
  * never the right area; the server grades where the driver tapped and the first answer counts; a tap
  * question is answered with taps and a choice question with a letter. The office side: screens live in
  * the version's own folder and must be uploaded first, and a practice is checked by the engine's rules.

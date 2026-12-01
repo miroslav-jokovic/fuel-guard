@@ -80,7 +80,7 @@ export interface AttemptRow {
   answers: Record<string, string> | null;
   /** When each answer reached the server (0650); null on a quiz from before it. */
   answered_at: Record<string, string> | null;
-  /** Where the driver tapped, per tap question (0675); null when the quiz had none. */
+  /** Where the driver tapped, per tap question (0678); null when the quiz had none. */
   taps: Record<string, Array<{ x: number; y: number }>> | null;
   correct: number | null;
   passed: boolean | null;
@@ -97,13 +97,13 @@ export interface BankRow {
   chapter: number;
   point: number;
   kind: "choice" | "tap";
-  /** Null on a tap question (0675): its right answer is its steps' targets. */
+  /** Null on a tap question (0678): its right answer is its steps' targets. */
   answer: string | null;
   steps: TapStep[] | null;
 }
 export const BANK_COLS = "id, version_id, chapter, point, kind, answer, steps";
 
-/** A lesson cut's practice (0675), as the standing and the portal need it. */
+/** A lesson cut's practice (0678), as the standing and the portal need it. */
 export interface PracticeRow {
   id: string;
   version_id: string;
@@ -140,7 +140,7 @@ export interface FilmStanding {
   bank: BankRow[];
   state: FilmState;
   status: LessonStatus;
-  /** The cut's practice (0675), or null when the lesson has none. */
+  /** The cut's practice (0678), or null when the lesson has none. */
   practice: PracticeRow | null;
   /** This driver's runs at it, oldest first. */
   runs: PracticeRunRow[];
@@ -191,7 +191,7 @@ export async function standings(admin: SupabaseClient, orgId: string, assignment
     if (error) fail("questions not read", error);
     bank.push(...((data ?? []) as BankRow[]));
   }
-  // Practices of the CURRENT cuts (0675) and the drivers' runs at them. A practice belongs to a cut; a
+  // Practices of the CURRENT cuts (0678) and the drivers' runs at them. A practice belongs to a cut; a
   // pass on an older cut (before a remaster) stands as the film's pass does, so runs are read per practice.
   const currentIds = [...versions.values()].map((x) => x.id);
   const practices: PracticeRow[] = [];

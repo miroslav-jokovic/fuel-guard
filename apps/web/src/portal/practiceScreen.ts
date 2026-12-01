@@ -4,7 +4,7 @@ import type { PortalApi } from "./api";
 import { practice, prefetch } from "./tapScreens";
 
 /**
- * The lesson's practice step on the driver's page (0675, SAMSARA-DRIVER-APP-TRAINING-PLAN §11.4,
+ * The lesson's practice step on the driver's page (0678, SAMSARA-DRIVER-APP-TRAINING-PLAN §11.4,
  * D-ST11–D-ST13): the task to do, the working replica, and the server's verdict. The phone stops at a
  * critical error at once, but only the server's replay of the log decides pass or fail.
  *

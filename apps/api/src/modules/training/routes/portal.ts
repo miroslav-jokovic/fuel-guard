@@ -72,7 +72,7 @@ export function publicTrainingRouter(): Router {
     res.json({ ok: true, ...out });
   }));
 
-  // The practice step (0675, SAMSARA-DRIVER-APP-TRAINING-PLAN §11.4): start or resume, then the tap log.
+  // The practice step (0678, SAMSARA-DRIVER-APP-TRAINING-PLAN §11.4): start or resume, then the tap log.
   router.post("/:token/films/:versionId/practice", asyncHandler(async (req, res) => {
     const l = await link(req, res);
     if (!l) return;

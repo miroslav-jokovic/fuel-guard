@@ -1,7 +1,7 @@
 import { initialState, screenOf, step, type SimGraph, type SimInput, type SimState, type SimTask } from "@silvicom/shared/sim";
 
 /**
- * Captured app screens the driver taps (0675, SAMSARA-DRIVER-APP-TRAINING-PLAN §11.4): one screen of a
+ * Captured app screens the driver taps (0678, SAMSARA-DRIVER-APP-TRAINING-PLAN §11.4): one screen of a
  * tap question, or the practice replica. Plain DOM — this page has no framework (D-TR12) — and the ONE
  * engine import is `@silvicom/shared/sim`, which has no imports of its own, so the page stays small.
  *

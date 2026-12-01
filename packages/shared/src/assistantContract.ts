@@ -54,6 +54,10 @@ export const ASSISTANT_TOOL_ACCESS = {
   count_signal: [view("fuel")],
   fuel_report: [view("fuel")],
   fuel_ranking: [view("fuel")],
+  // D-AIN13 (2026-11-30): the general data tool. Its only dataset today is the fuel fills, read by the
+  // Fuel Costs report (`fuel_spend_lines`), so it asks that page's gate. A dataset behind another gate
+  // moves this check per dataset (`insights/assistantQueryData.ts`), as `open_view` checks per page.
+  query_data: [view("fuel")],
   // IFTA ledger (`fuel.ifta`; `/api/ifta/period` asks `requireSection("fuel", "view")`, no module).
   ifta_report: [view("fuel")],
   // Fuel cards (`fuel.cards`; `GET /api/fuel-cards` asks `requireSection("fuel", "view")`, no module).
@@ -110,6 +114,8 @@ export const ASSISTANT_TOOL_PAGE: Record<AssistantToolName, string | null> = {
   count_signal: null,
   fuel_report: "fuel.spend",
   fuel_ranking: null,
+  // D-AIN13: no page — D-AIN4 was narrowed to the figures with one official definition (2026-11-30).
+  query_data: null,
   ifta_report: "fuel.ifta",
   card_holds: "fuel.cards",
   driver_performance: null,
@@ -126,6 +132,14 @@ export const ASSISTANT_TOOL_PAGE: Record<AssistantToolName, string | null> = {
   // Its pages are `ASSISTANT_VIEWS`', one per call; its link is checked against those (`splitAssistantLink`).
   open_view: null,
 };
+
+/**
+ * Capabilities whose figures are deliberately no page's (D-AIN13, owner ruling 2026-11-30 narrowing
+ * D-AIN4): the general data tool composes its own counts and sums over a dataset, and shows the rows it
+ * read instead of a page link. Every OTHER capability must name its page — pinned by "every capability's
+ * figure is a page's, except the general data tool".
+ */
+export const ASSISTANT_PAGELESS_CAPABILITIES: readonly AssistantToolName[] = ["query_data"];
 
 /** The pages behind one answer: each successful tool's page, once, in the order they were called. */
 export function assistantAnswerPages(

@@ -251,7 +251,7 @@ video {
 :root:fullscreen #snd:not([hidden]) { position: fixed; top: 14px; left: 14px; right: 14px; z-index: 12; margin: 0; }
 :root:fullscreen #stopnote:not(:empty) { position: fixed; left: 14px; right: 14px; bottom: 82px; z-index: 12; padding: 2px 14px 14px; border-radius: 14px; background: var(--color-surface); }
 
-/* ── Captured app screens: tap questions and the practice (0675, SAMSARA-DRIVER-APP-TRAINING-PLAN §11.4) ── */
+/* ── Captured app screens: tap questions and the practice (0678, SAMSARA-DRIVER-APP-TRAINING-PLAN §11.4) ── */
 .shot {
   position: relative;
   width: 100%;

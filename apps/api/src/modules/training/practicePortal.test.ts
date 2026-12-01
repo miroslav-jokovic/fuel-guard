@@ -5,7 +5,7 @@ import { nextTask, startPractice, submitPractice } from "./practicePortal.js";
 import type { Link } from "./portal.js";
 
 /**
- * The practice step on the driver's link page (0675, SAMSARA-DRIVER-APP-TRAINING-PLAN §11.4, D-ST11–13):
+ * The practice step on the driver's link page (0678, SAMSARA-DRIVER-APP-TRAINING-PLAN §11.4, D-ST11–13):
  * it opens only once the film is done; a run serves the task version given least; the server replays the
  * tap log itself and writes the outcome; a failed run names what went wrong and nothing more; a finished
  * run is never reopened. Every query names the link's org.

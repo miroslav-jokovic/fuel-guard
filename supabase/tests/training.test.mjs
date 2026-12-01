@@ -230,7 +230,7 @@ ok("…only as an object", (await refuses(`update training_attempts set answered
 await db.query(`update training_attempts set submitted_at = now(), correct = 0, passed = false, missed_chapters = '{0}' where id = $1`, [T2]);
 ok("…and frozen with the quiz", (await refuses(`update training_attempts set answered_at = '{}' where id = $1`, [T2])) === "TR032");
 
-// ── 7: tap questions and practices (0675, SAMSARA-DRIVER-APP-TRAINING-PLAN §11) ─────────────────
+// ── 7: tap questions and practices (0678, SAMSARA-DRIVER-APP-TRAINING-PLAN §11) ─────────────────
 const VT = await version(30);
 const tapQ = (steps, extra = "") =>
   refuses(
@@ -256,7 +256,7 @@ ok("a kind other than choice or tap is refused", (await refuses(
   `insert into training_questions (org_id, version_id, kind, prompt, choices, answer, why, created_by)
    values ($1, $2, 'drag', 'Q?', '[{"id":"a","text":"x"},{"id":"b","text":"y"}]', 'a', 'why', $3)`, [ORG, VT, USER])) === "23514");
 const oldRows = await one(`select count(*)::int n from training_questions where kind <> 'choice' and version_id <> $1`, [VT]);
-ok("every question from before 0675 is a choice question", oldRows.n === 0);
+ok("every question from before 0678 is a choice question", oldRows.n === 0);
 
 const GRAPH = JSON.stringify({ start: "home", screens: { home: { img: "a.jpg", els: [] } } });
 const practice = (v, tasks, over = {}) =>

@@ -1608,6 +1608,39 @@
         "why": "raw ELD duty segments. The 29,819/day measured at L1 was almost entirely a writer artefact, not ELD volume: 72.5% of the last 45 days sat at 334 shared instants, one row per driver per sync run, stranded below the next run's window start where the orphan sweep could not see it (L4, 2026-09-22). Genuine rate is ~3,100/day \u2014 ~2,000 duty transitions plus ~1,100 daily-boundary logs \u2014 which is why the 5,000 budget set at L1 is the right ceiling and was already the right ceiling. 400 days is the window IN FORCE and stays: the scoring attribution check reads segments around any fill it rescores, and 9,406 of 17,297 fills are older than 120 days (L4 declined the 400\u2192120 leg; see the plan's §8)."
       }
     },
+    "idle_episodes": {
+      "module": "idle",
+      "layer": "derived",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": 600,
+        "why": "IDLE-TEXTS D-IT3 (0677): one row per stop at which a truck idled 20+ min (~299/day measured 2026-11-30 at 15 min). Kept: the Idling tab's history and the parent of idle_texts' evidence."
+      }
+    },
+    "idle_texts": {
+      "module": "idle",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": 600,
+        "why": "IDLE-TEXTS D-IT3 (0677): every idle text decided \u2014 watched, sent or failed; at most 3 per stop. Evidence of what a driver was sent (append-only, RETENTION_FORBIDDEN), so no window."
+      }
+    },
+    "idle_text_settings": {
+      "module": "idle",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "static",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": null,
+        "why": "IDLE-TEXTS D-IT7 (0677): one row per org, the off | watch | on switch."
+      }
+    },
     "idle_events": {
       "module": "idle",
       "layer": "derived",
@@ -4080,7 +4113,7 @@
         "retention_days": null,
         "partition": null,
         "budget_rows_per_day": 5,
-        "why": "new in 0675 (2026-11-30, SAMSARA-DRIVER-APP-TRAINING-PLAN §11): at most one practice per film version, written by the office when a lesson is loaded; frozen with its published version, never pruned (RETENTION_FORBIDDEN). Grows with the catalogue, not with drivers."
+        "why": "new in 0678 (2026-11-30, SAMSARA-DRIVER-APP-TRAINING-PLAN §11): at most one practice per film version, written by the office when a lesson is loaded; frozen with its published version, never pruned (RETENTION_FORBIDDEN). Grows with the catalogue, not with drivers."
       }
     },
     "training_practice_runs": {
@@ -4091,7 +4124,7 @@
         "retention_days": null,
         "partition": null,
         "budget_rows_per_day": 200,
-        "why": "new in 0675 (2026-11-30, SAMSARA-DRIVER-APP-TRAINING-PLAN §11): one row per go at a lesson's practice (~1.3 per lesson per driver, since only critical errors fail); the record of a hands-on test with every tap, append-only once finished, never pruned (RETENTION_FORBIDDEN). Budgeted 200 a day."
+        "why": "new in 0678 (2026-11-30, SAMSARA-DRIVER-APP-TRAINING-PLAN §11): one row per go at a lesson's practice (~1.3 per lesson per driver, since only critical errors fail); the record of a hands-on test with every tap, append-only once finished, never pruned (RETENTION_FORBIDDEN). Budgeted 200 a day."
       }
     },
     "broker_mail_settings": {

@@ -256,7 +256,7 @@ export async function answer(admin: SupabaseClient, link: Link, a: TrainingAnswe
   const pool = await poolOf(admin, link.orgId, attempt.version_id);
   const q = pool.find((x) => x.id === a.questionId);
   if (!q) return refuse(404, "not_found", "That question is gone.");
-  // A tap question is answered with taps, one per step; a choice question with a letter (0675).
+  // A tap question is answered with taps, one per step; a choice question with a letter (0678).
   if ((q.kind === "tap") !== (a.taps !== undefined)) return refuse(422, "wrong_kind", q.kind === "tap" ? "Tap the screen to answer." : "Pick an answer.");
   if (q.kind === "tap" && a.taps!.length !== (q.steps ?? []).length) return refuse(422, "wrong_steps", "Answer every screen of this question.");
   const prior = attempt.answers ?? {};

@@ -190,7 +190,7 @@ async function showFilm(versionId: string, replayFrom?: number): Promise<void> {
   // Open questions are asked at once — unless the driver chose to watch the part again first.
   if (f.status === "quiz" && replayFrom === undefined) return void showQuiz(f);
   if (f.status === "passed") return void showHome();
-  // Every stop passed, the lesson's practice still to do (0675, §11.4).
+  // Every stop passed, the lesson's practice still to do (0678, §11.4).
   if (f.status === "practice") return void showPractice(f, practiceDeps);
   const chosen = pickHeight(f.renditions.map((r) => r.height), dataMode(), conn());
   const r = f.renditions.find((x) => x.height === chosen) ?? f.renditions[0];
@@ -394,7 +394,7 @@ async function showQuiz(f: TrainingPortalFilm): Promise<void> {
       <div id="fb" aria-live="polite"></div>
       <button class="big ghost" id="again" data-test="watch-again">Watch this part again</button>`);
     app.querySelectorAll<HTMLButtonElement>(".ans").forEach((b) => (b.onclick = () => void choose({ choiceId: b.dataset.c! })));
-    // A tap question (0675): the driver taps each captured screen; the server grades where.
+    // A tap question (0678): the driver taps each captured screen; the server grades where.
     if (x.kind === "tap") tapQuestion(document.getElementById("taps")!, (x.steps ?? []).map((st) => ({ img: st.imgUrl, w: st.w, h: st.h, ...(st.label ? { label: st.label } : {}) })), (taps) => void choose({ taps }));
     (document.getElementById("again") as HTMLButtonElement).onclick = () => void replay();
   };

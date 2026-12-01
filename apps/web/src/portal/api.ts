@@ -85,7 +85,7 @@ export function createApi(token: string, store: Storage = localStorage) {
     },
 
     /**
-     * Answer one question — a letter, or (a tap question, 0675) one tap per screen in the screen's own
+     * Answer one question — a letter, or (a tap question, 0678) one tap per screen in the screen's own
      * pixels. `null` = no signal; the answer waits and goes with `flushAnswers`.
      */
     async answer(attemptId: string, questionId: string, given: { choiceId: string } | { taps: Array<{ x: number; y: number }> }): Promise<TrainingAnswerResult | null> {
@@ -99,7 +99,7 @@ export function createApi(token: string, store: Storage = localStorage) {
       }
     },
 
-    /** Start or resume the lesson's practice (0675, SAMSARA-DRIVER-APP-TRAINING-PLAN §11.4). */
+    /** Start or resume the lesson's practice (0678, SAMSARA-DRIVER-APP-TRAINING-PLAN §11.4). */
     practice: (versionId: string) => call<TrainingPortalPractice>(`/films/${versionId}/practice`, { method: "POST" }),
 
     /**

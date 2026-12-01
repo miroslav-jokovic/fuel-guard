@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { ORIGIN, STORAGE_ORIGIN } from "./stubApi";
 
 /**
- * Tap-the-screen questions and the practice step on the driver's training link (0675,
+ * Tap-the-screen questions and the practice step on the driver's training link (0678,
  * SAMSARA-DRIVER-APP-TRAINING-PLAN §11.4), the BUILT page against a stubbed API.
  *
  * What only a browser shows:

@@ -24,5 +24,6 @@ export { readPilotBillMails, type PilotBillMail } from "./pilotBillMail.js";
 export { runFuelReconciliation } from "./fuelReconRun.js";
 export { getFleetMpg, getFleetMpgSeries, type FleetMpgResult, type FleetMpgSeries } from "./fleetMpg.js";
 export { assistantFuelReport, fuelReportCapability, MAX_REPORT_UNITS, REPORT_PERIODS } from "./assistantFuelReport.js";
+export { FUEL_FILLS_DATASET, readFuelFills } from "./assistantFillsDataset.js";
 export { getMileageAgreement, type MileageAgreementResult } from "./mileageAgreement.js";
 export { ingestFuelStatement, STATEMENT_BUCKET } from "./fuelStatementIngest.js";

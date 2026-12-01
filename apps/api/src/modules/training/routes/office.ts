@@ -194,7 +194,7 @@ export function trainingRouter(deps: { texter: TrainingTexter }): Router {
     res.json({ ok: true });
   }));
 
-  // ── tap questions and the practice (0675, SAMSARA-DRIVER-APP-TRAINING-PLAN §11.3/§11.5) ─────────
+  // ── tap questions and the practice (0678, SAMSARA-DRIVER-APP-TRAINING-PLAN §11.3/§11.5) ─────────
   // Built from a take by the authoring tools and loaded by scripts/training-load.mjs, never drawn here.
   router.post("/versions/:id/sim-assets", manage, validateBody(trainingSimAssetSchema), asyncHandler(async (req, res) => {
     const p = ids(req, res, "id");

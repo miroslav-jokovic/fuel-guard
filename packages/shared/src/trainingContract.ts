@@ -88,7 +88,7 @@ export const trainingQuestionSchema = z.object({
 });
 export type TrainingQuestionInput = z.infer<typeof trainingQuestionSchema>;
 
-// ── tap questions and practices (0675, SAMSARA-DRIVER-APP-TRAINING-PLAN §11) ─────────────────────
+// ── tap questions and practices (0678, SAMSARA-DRIVER-APP-TRAINING-PLAN §11) ─────────────────────
 
 const px = z.number().min(0).max(4000);
 const box = z.tuple([px, px, px, px]).refine(([x1, y1, x2, y2]) => x2 > x1 && y2 > y1, "An area has no size.");
@@ -284,7 +284,7 @@ export interface TrainingQuestionView {
   chapter: number;
   point: number;
   prompt: string;
-  /** 0675: a tap question has no choices (answerIndex -1); its steps carry signed screen URLs and the right area. */
+  /** 0678: a tap question has no choices (answerIndex -1); its steps carry signed screen URLs and the right area. */
   kind: "choice" | "tap";
   steps: Array<{ imgUrl: string; w: number; h: number; target: [number, number, number, number]; label?: string }> | null;
   choices: string[];
@@ -386,7 +386,7 @@ export interface TrainingPortalQuiz {
   chapter: number;
   chapterTitle: string;
   /**
-   * A tap question (0675) has no choices and carries its screens instead — never the right area: the
+   * A tap question (0678) has no choices and carries its screens instead — never the right area: the
    * server grades where the driver tapped.
    */
   questions: Array<{ id: string; prompt: string; kind: "choice" | "tap"; choices: Array<{ id: string; text: string }>; steps: Array<{ imgUrl: string; w: number; h: number; label?: string }> | null }>;
@@ -399,7 +399,7 @@ export const trainingAnswerSchema = z
     attemptId: recordId(),
     questionId: recordId(),
     choiceId: z.enum(["a", "b", "c", "d", "e"]).optional(),
-    /** A tap question's answer: one tap per step, in the screen's own pixels (0675). */
+    /** A tap question's answer: one tap per step, in the screen's own pixels (0678). */
     taps: z.array(z.object({ x: px, y: px })).min(1).max(5).optional(),
   })
   .refine((a) => (a.choiceId === undefined) !== (a.taps === undefined), { message: "Answer with a choice or with taps." });
@@ -420,7 +420,7 @@ export interface TrainingAnswerResult {
   result: { correct: number; total: number; passed: boolean; missedChapters: number[] } | null;
 }
 
-// ── the practice step (0675, §11.4) ────────────────────────────────────────────────────────────
+// ── the practice step (0678, §11.4) ────────────────────────────────────────────────────────────
 
 /**
  * `POST …/films/:versionId/practice` — start (or resume) the lesson's practice. The graph's images are

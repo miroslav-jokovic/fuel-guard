@@ -4,10 +4,10 @@ import { signPaths, TRAINING_BUCKET } from "./media.js";
 import { refuse, refusalFromDb, type TrainingRefusal } from "./refusal.js";
 
 /**
- * The office side of tap questions and practices (0675, SAMSARA-DRIVER-APP-TRAINING-PLAN §11). Both are
+ * The office side of tap questions and practices (0678, SAMSARA-DRIVER-APP-TRAINING-PLAN §11). Both are
  * built by the authoring tools from a take on the tablet and loaded through these calls by
  * `scripts/training-load.mjs` — never drawn on a page (§11.3). A version accepts them only while it is
- * not published; 0675's triggers hold that even if this file forgets (TR010, TR040).
+ * not published; 0678's triggers hold that even if this file forgets (TR010, TR040).
  *
  * ── WHERE THE SCREENS LIVE ─────────────────────────────────────────────────────────────────────
  * A captured screen is uploaded under the version's own folder, `<org>/<lesson>/<version>/sim/<name>`,
