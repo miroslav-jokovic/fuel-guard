@@ -390,6 +390,10 @@ export interface AuthorizationRow {
   purpose: string;
   accepted_at: string;
   revokes: string | null;
+  /** AS-6 (§4.5): `esign` on the link, else the office's paper door. Absent on a row selected without it. */
+  method?: string;
+  /** AS-6: the office user who recorded a paper permission. Absent on a row selected without it. */
+  recorded_by?: string | null;
 }
 
 /**

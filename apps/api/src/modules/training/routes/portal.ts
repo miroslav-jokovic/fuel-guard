@@ -1,9 +1,10 @@
 import { Router, type Request, type Response } from "express";
-import { recordId, trainingAnswerSchema, trainingProgressSchema } from "@silvicom/shared";
+import { recordId, trainingAnswerSchema, trainingPracticeSubmitSchema, trainingProgressSchema } from "@silvicom/shared";
 import { apiError, asyncHandler, validateBody } from "../../../lib/http.js";
 import { getSupabaseAdmin } from "../../../lib/supabaseAdmin.js";
 import { getAppLocals } from "../../../lib/appLocals.js";
 import { answer, portalFilm, portalHome, recordProgress, resolveLink, startQuiz, type Link } from "../portal.js";
+import { startPractice, submitPractice } from "../practicePortal.js";
 import { isRefusal, type TrainingRefusal } from "../refusal.js";
 
 /**
@@ -67,6 +68,27 @@ export function publicTrainingRouter(): Router {
     const l = await link(req, res);
     if (!l) return;
     const out = await answer(adminOf(req), l, res.locals.body);
+    if (isRefusal(out)) return void send(res, out);
+    res.json({ ok: true, ...out });
+  }));
+
+  // The practice step (0678, SAMSARA-DRIVER-APP-TRAINING-PLAN §11.4): start or resume, then the tap log.
+  router.post("/:token/films/:versionId/practice", asyncHandler(async (req, res) => {
+    const l = await link(req, res);
+    if (!l) return;
+    const v = versionId.safeParse(req.params.versionId);
+    if (!v.success) return void res.status(400).json(apiError("bad_request", "That is not a video of yours."));
+    const out = await startPractice(adminOf(req), l, v.data);
+    if (isRefusal(out)) return void send(res, out);
+    res.json({ ok: true, ...out });
+  }));
+
+  router.post("/:token/practice-runs/:runId", validateBody(trainingPracticeSubmitSchema), asyncHandler(async (req, res) => {
+    const l = await link(req, res);
+    if (!l) return;
+    const r = versionId.safeParse(req.params.runId);
+    if (!r.success) return void res.status(400).json(apiError("bad_request", "That is not a practice of yours."));
+    const out = await submitPractice(adminOf(req), l, r.data, res.locals.body);
     if (isRefusal(out)) return void send(res, out);
     res.json({ ok: true, ...out });
   }));

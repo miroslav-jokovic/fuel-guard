@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { driverPlacementIds, hiringChecklist, packetDriverMarkCount, APPLICATION_RELEASE_ORDER } from "@silvicom/shared";
+import { driverPlacementIds, hiringChecklist, packetDriverMarkCount, withHow, APPLICATION_RELEASE_ORDER, type HiringChecklistInputs } from "@silvicom/shared";
 import { createSupabaseRecorder, expectOrgScoped } from "../../testing/supabaseRecorder.js";
 import { postgrestFixture } from "../../testing/postgrestFixture.js";
 import { applicantChecklist, isChecklistError } from "./applicantChecklist.js";
@@ -33,6 +33,12 @@ const INVITE = "11111111-2222-4333-8444-555555555555";
  * assertions that proved nothing before it existed.
  */
 const table = postgrestFixture;
+
+/**
+ * What the endpoint answers for these inputs: the fold, plus how each finished step was done (AS-6, §4.5) —
+ * both pure functions of the same inputs, so "the endpoint IS the fold" still holds, now for both halves.
+ */
+const fold = (inputs: HiringChecklistInputs) => withHow(hiringChecklist(inputs), inputs);
 
 const own = (row: Record<string, unknown>) => ({ org_id: ORG, ...row });
 
@@ -110,7 +116,7 @@ const record = (kind: string, extra: Record<string, unknown> = {}) => ({
 });
 
 /** One applicant, mid-flow: approved, three screening records in, packet half-signed. */
-const seed = (over: Record<string, Array<Record<string, unknown>>> = {}) => {
+const seed = (over: Record<string, Array<Record<string, unknown>>> = {}, rpc?: (fn: string, args: unknown) => unknown) => {
   const rows: Record<string, Array<Record<string, unknown>>> = {
     // §7's legacy rule: no Part 1 row, and the identity 0365's screen took is on the driver's row.
     drivers: [{ id: DRIVER, hire_date: null, date_of_birth: "1985-04-12", cdl_number: "D1234567", cdl_state: "IL" }],
@@ -139,6 +145,7 @@ const seed = (over: Record<string, Array<Record<string, unknown>>> = {}) => {
     tables: Object.fromEntries(
       Object.entries(rows).map(([name, list]) => [name, table(list.map(own))]),
     ),
+    ...(rpc ? { rpc } : {}),
   });
 };
 
@@ -181,7 +188,7 @@ describe("the endpoint answers exactly what the fold answers", () => {
     const rec = seed();
     const result = await applicantChecklist(rec.client, ORG, DRIVER, TODAY);
     expect(isChecklistError(result)).toBe(false);
-    expect(result).toEqual(hiringChecklist(asInputs()));
+    expect(result).toEqual(fold(asInputs()));
   });
 
   /**
@@ -212,7 +219,7 @@ describe("the endpoint answers exactly what the fold answers", () => {
     });
     const result = await applicantChecklist(rec.client, ORG, DRIVER, TODAY);
     expect(result).toEqual(
-      hiringChecklist({
+      fold({
         invitedAt: null,
         // The identity on the driver's row is read, and must not finish a Part 1 nobody was sent.
         identityOnFile: true,
@@ -243,12 +250,41 @@ describe("the endpoint answers exactly what the fold answers", () => {
     });
     const result = await applicantChecklist(rec.client, ORG, DRIVER, TODAY);
     expect(result).toEqual(
-      hiringChecklist(asInputs({
+      fold(asInputs({
         qualificationKinds: kinds,
         packetMarks: packetDriverMarkCount(null),
         hiredAt: "2026-09-10",
       })),
     );
+  });
+});
+
+describe("names the office user beside 'In the office' (AS-6, §4.5)", () => {
+  const OFFICE = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+  const paperInvite = (by: string) => [{
+    id: INVITE, driver_id: DRIVER, created_at: "2026-09-01T00:00:00Z", application_sent_at: null, review_requested_at: null,
+    approved_at: null, signing_opened_at: null, submitted_at: null,
+    paper_application_recorded_at: "2026-11-30T09:00:00Z", paper_application_recorded_by: by,
+  }];
+
+  it("looks the name up in this org's directory and never sends the user id on", async () => {
+    const rec = seed({ application_invitations: paperInvite(OFFICE) }, (fn, args) =>
+      fn === "org_member_directory" && (args as { p_org_id: string }).p_org_id === ORG
+        ? [{ user_id: OFFICE, email: "dana@example.com", full_name: "Dana Office" }]
+        : []);
+    const result = await applicantChecklist(rec.client, ORG, DRIVER, TODAY);
+    if (isChecklistError(result)) throw new Error(JSON.stringify(result));
+    expect(result.how.application_filled).toEqual({ via: "office", at: "2026-11-30T09:00:00Z", by: "Dana Office" });
+    expect(JSON.stringify(result.how)).not.toContain(OFFICE);
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("still names somebody who has left the org, through memberLabels' per-person lookup", async () => {
+    const rec = seed({ application_invitations: paperInvite(OFFICE) }, () => []);
+    const result = await applicantChecklist(rec.client, ORG, DRIVER, TODAY);
+    if (isChecklistError(result)) throw new Error(JSON.stringify(result));
+    // The recorder's auth fake answers `<id>@example.test`: a departed user is named, never left blank.
+    expect(result.how.application_filled?.by).toBe(`${OFFICE}@example.test`);
   });
 });
 
@@ -371,7 +407,7 @@ describe("what it reads, and from where", () => {
       application_packet_marks: [...markRows(2), ...markRows(packetDriverMarkCount(null), "old-invite")],
     });
     const result = await applicantChecklist(rec.client, ORG, DRIVER, TODAY);
-    expect(result).toEqual(hiringChecklist(asInputs({ packetMarks: 2 })));
+    expect(result).toEqual(fold(asInputs({ packetMarks: 2 })));
   });
 
   /**
@@ -451,7 +487,7 @@ describe("what it reads, and from where", () => {
       application_packet_marks: [...twenty, { id: "mark-p04", invitation_id: INVITE, placement_id: "p04" }],
     });
     const result = await applicantChecklist(rec.client, ORG, DRIVER, TODAY);
-    expect(result).toEqual(hiringChecklist(asInputs({ packetMarks: packetDriverMarkCount(null) - 1 })));
+    expect(result).toEqual(fold(asInputs({ packetMarks: packetDriverMarkCount(null) - 1 })));
   });
 
   /**

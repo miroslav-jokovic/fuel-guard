@@ -1,6 +1,6 @@
 # Idle texts — a text to the driver when a parked truck idles 15 minutes for no reason · 2026-11-30
 
-**Status:** plan, waiting on the owner's rulings in §6. Decision IDs **D-IT1–D-IT12**, questions **Q-IT1–Q-IT9**.
+**Status:** plan; **owner ruling 2026-11-30: §6a "as recommended"** (the recommendations re-made for the goal of LESS idling). IT1 and IT2 merged; IT3 built (Watch: nothing is sent). Decision IDs **D-IT1–D-IT12**, questions **Q-IT1–Q-IT9**.
 Builds on the warning desk (`WARNING-DESK-PLAN.md`, `WARNING-DESK-V2-PLAN.md`), the idle engine
 (`docs/plans/fuel/FUEL-SAVINGS-AND-IDLE-ENGINE-PLAN.md`), and the driver texting line (D-TR19, 0666 `driver_text_numbers`).
 
@@ -152,6 +152,36 @@ The schema ships before its first reader, in a separate merge (`lint:migration-o
 - **Q-IT8. Temperature band:** the idle engine's 20–85 °F, or the 50–78 °F in the 30-min alert's name? **Recommend:** 20–85, the idle engine's rule, so the tab and the fuel report agree.
 - **Q-IT9. Amend the carrier filing** (D-IT10) for driver operations alerts? **Recommend:** yes, now, while it is still pending.
 
+## 6a. Rulings (owner, 2026-11-30: "as recommended", aimed at lowering idling)
+
+Measured first (13 days, parked idle ≥ 15 min, not PTO): ~511 idle h/day; **67%** of those hours are in stops of 2 h or more; 20% are in a stop's first 20 min; 48% start 9 am–8 pm CT; **98%** of hours are at 20–85 °F and only **52%** at 50–78 °F.
+
+| Q | Ruling | Why, for less idling |
+|---|---|---|
+| Q-IT1 | Off duty or sleeper excuses the first **35 min** of a stop only | "Never while resting" would excuse the overnight idling that is most of the 67% |
+| Q-IT2 | A stop of the truck's own load excuses the first **60 min**, then the normal text | dwell p50 is 60 min, p90 180 min; the engine is not needed for a 3-hour dock wait in mild weather |
+| Q-IT3 | Our yards (Samsara addresses tagged `yard`: 1301 Armitage Ave, Melrose Park; 70 Airport Rd, Elgin) excuse **30 min** | warm-up and pre-trip; a yard is tagged in Samsara, not in code |
+| Q-IT4 | Fuel stops get no excuse | fueling does not need the engine |
+| Q-IT5 | A **second text at 60 min** (at most 3 per stop with the evening one); a call line at 30 min after the second text, or 3 texted stops in 7 days | the long stops hold the hours |
+| Q-IT6 | English now; Spanish in the same text once the owner confirms a meaningful share read Spanish better | — |
+| Q-IT7 | Keep Samsara's 15-min app message; our first text at **20 min**; the Watch week counts stops that end between 15 and 20, and the text moves to 15 if the app message does little | 5 min × ~299 stops ≈ 25 idle h/day is the price of waiting |
+| Q-IT8 | **20–85 °F** (the idle engine's rule); plus no text to a driver in the **sleeper below 35 °F in a truck with no APU** | 50–78 °F would excuse 48% of all idle hours |
+| Q-IT9 | Amend the pending carrier filing now | — |
+| added | An **evening text** in the last 15 min of the texting window to a stop idling past 20 min | half the idle hours start outside 9–20, where no text may go |
+
+The gate is `packages/shared/src/idleTexts.ts` (`idleTextDecision`), pinned by `idleTexts.test.ts`, every hold reason with its own case.
+
 ## 7. Log
 
 - 2026-11-30 — plan written from the measurements in §1 (read-only production queries and a 25-minute live poll of Samsara's incident stream).
+- 2026-11-30 — owner ruled §6a "as recommended". IT1 built: `idleTextDecision`, 23 hold reasons, 18 tests; mutation-checked (removing the stop, break, weather, quiet-hours or consent check each fails a test).
+- 2026-11-30 — IT2 merged (#2832): migration 0677, applied to staging.
+- 2026-12-01 — IT3 built: the minute detector (`orchestration/idleTexts.ts`, `general` lane), Watch only. Pure half in `@silvicom/shared` `idleTextsDetect.ts` (episode open/continue/end, the row's decision, and each raw fact turned into the gate's), pinned by `idleTextsDetect.test.ts`; the tick by `orchestration/idleTexts.test.ts` (mutation-checked: dropping the Watch consent rule fails it). Measured first (production, read-only, 2026-12-01 ~14:00Z), and five calls the plan had not made, each failing closed:
+  - **Live facts come from live stats, not `/idling/events`.** That endpoint lists an idle only once it has ended (newest of a day's 200 events ended 19 h before; none in the last 90 min while 27 trucks idled). Air temperature is `ambientAirTemperatureMilliC`, fresh for 23 of 25 idling trucks; a reading older than 30 min is unknown and holds.
+  - **PTO: a truck with no PTO input has PTO off.** None of 254 trucks reports any auxiliary input, and Samsara's own idle report said `ptoState: inactive` for all 200 events of the day. Holding "unknown" would hold every stop in the fleet; a truck wired later reports its input by name and that decides (`ptoFromAuxInputs`).
+  - **Watch judges as if the number had agreed.** No driver number has driver-line consent yet (it waits on D-IT10's filing), so judged for real every Watch episode would stop at "no consent" and D-IT9's review would have nothing to read. In Watch a number with no consent counts as agreed, a STOP still holds, and the `idle_texts` row keeps the phone only when the consent is real (0677's own comment). On mode (IT5) judges the real consent.
+  - **New hold `two_drivers`:** a team truck (two drivers logged in) is held; which one idles it is not a fact we have. **A stop with no coordinates** excuses only when McLeod says the truck arrived and has not left.
+  - **Per-driver day = the last 24 hours**, not the calendar day: it can only hold a text the calendar would have let go.
+  - Episodes are recorded from 15 min (Samsara's threshold) so the Watch week can count stops ending 15–20 (Q-IT7). Samsara's idle incidents (trigger 1019, both configurations) are collected by the warning desk's existing pass as evidence only — their rule stays off, so no follow-up opens — and attached to the episode they fall in; `samsara_warnings`' budget 400 → 1,500 rows/day for them.
+- 2026-12-01 — IT4 built: Follow-ups › **Idling** tab (`features/followUps/IdleEpisodesTab.vue`), served by `GET /api/idle/episodes` (`idle/idleEpisodeReads.ts`, contract `idleEpisodesContract.ts`). Today (the carrier's calendar day) or the last 7 days; each stop with truck, driver, phone, when it started, a map link, minutes, the decision and its reason in the gate's own words, how it ended, and Samsara's alert link. Watch says plainly that nothing is sent. Gate: the desk's own screen (`maintenance.follow-ups`, with the section read from its catalogue entry), so Route follow-ups never shows it and a person the Permissions page turned the desk off for does not see it (pinned in `FollowUpsPage.test.ts`, mutation-checked). **No migration and no `idling` follow-up category in IT4:** a stop is listed, not opened as a line (D-IT12); the category and its migration ride with the call lines, which need sent texts (IT5) to judge "the text did not work".
+- 2026-12-01 — **D-IT10's filing was rejected and is being refiled.** Telnyx rejected toll-free verification 927fc6df… at 15:16Z: "Verbal Consent Script Must Be Provided for Approval" (the filing described the office's verbal opt-in but not the words said). Owner ruled it fixed properly and refiled with Q-IT9's scope. Built: `@silvicom/shared` `driverTexts.ts` holds the script (`driverTextVerbalScript`) beside the consent, link text and HELP answer (moved out of `trainingContract.ts`). The script names the carrier, training links AND idle-engine reminders, frequency, cost, STOP/HELP, "not a condition of your job" and the terms address, and asks the question last. It is printed on the office's Send box ("Read this to them first, word for word") and on `/sms-terms#driver-texts`, which also names idle reminders and the per-day cap. `DRIVER_TEXT_CONSENT` → `driver-texts-2026-12-01`, naming the script and idle-engine reminders; production held 0 `driver_text_numbers` rows (read 2026-12-01), so nobody is re-asked. The filing is PATCHed from the same function once the terms page is in production.

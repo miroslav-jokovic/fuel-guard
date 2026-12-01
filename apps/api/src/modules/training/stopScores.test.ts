@@ -23,6 +23,7 @@ const attempt = (chapter: number, versions: Array<[number, number]>, wrong: numb
     served: ids.map((questionId) => ({ questionId, order: ["a", "b", "c", "d"] })),
     answers: Object.fromEntries(ids.map((id, i) => [id, wrong.includes(i) ? "a" : "b"])),
     answered_at: times ? Object.fromEntries(ids.map((id, i) => [id, new Date(start + times[i]!).toISOString()])) : null,
+    taps: null,
     correct: ids.length - wrong.length,
     passed: wrong.length === 0,
     missed_chapters: wrong.length ? [chapter] : [],

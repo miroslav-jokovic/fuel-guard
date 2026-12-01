@@ -1,3 +1,5 @@
+import { tapAnswerRight, type TapPoint, type TapStep } from "./sim.js";
+
 /**
  * Drawing one stop's questions from a film's bank and grading them (SEGMENT-QUIZ D-TR14/D-TR15; the
  * July plan's R5/R6). Pure; the API persists what was served (`training_attempts.served`) so a record
@@ -15,9 +17,25 @@ export interface PoolQuestion {
   /** Which of its segment's points it tests; two questions with one point are two versions of it (0650). */
   point: number;
   prompt: string;
+  /** 0678: a TAP question is answered by tapping its steps' screens (SAMSARA-DRIVER-APP-TRAINING-PLAN §11). */
+  kind?: "choice" | "tap";
   choices: ReadonlyArray<{ id: string; text: string }>;
-  answer: string;
+  /** The right choice's id; null on a tap question, whose right answer is its steps' targets. */
+  answer: string | null;
+  steps?: readonly TapStep[] | null;
   why: string;
+}
+
+/** The marker kept in `answers` for an answered tap question; where the driver tapped is in `taps`. */
+export const TAP_ANSWERED = "tap";
+
+/** Where a driver tapped, per tap question (`training_attempts.taps`, 0678). */
+export type QuizTaps = Readonly<Record<string, readonly TapPoint[]>>;
+
+/** Is this question answered right? A choice by its letter, a tap question by where each step was tapped. */
+export function answeredRight(q: Pick<PoolQuestion, "kind" | "answer" | "steps">, given: string | undefined, taps: readonly TapPoint[] | undefined): boolean {
+  if (q.kind === "tap") return given === TAP_ANSWERED && !!q.steps && !!taps && tapAnswerRight(q.steps, taps);
+  return given !== undefined && given === q.answer;
 }
 
 /** One served question: which, and the order its choices were shown in. */
@@ -59,7 +77,8 @@ export function drawSegment(
     if (!versions.length) return [];
     const least = Math.min(...versions.map((v) => served.get(v.id) ?? 0));
     const pick = shuffled(versions.filter((v) => (served.get(v.id) ?? 0) === least), rnd)[0]!;
-    return [{ questionId: pick.id, order: shuffled(pick.choices.map((c) => c.id), rnd) }];
+    // A tap question has no choices to order; its screens are shown as captured.
+    return [{ questionId: pick.id, order: pick.kind === "tap" ? [] : shuffled(pick.choices.map((c) => c.id), rnd) }];
   });
 }
 
@@ -76,6 +95,7 @@ export function gradeQuiz(
   served: readonly ServedQuestion[],
   pool: readonly PoolQuestion[],
   answers: Readonly<Record<string, string>>,
+  taps: QuizTaps = {},
 ): GradedQuiz {
   const byId = new Map(pool.map((q) => [q.id, q]));
   let correct = 0;
@@ -83,7 +103,7 @@ export function gradeQuiz(
   for (const s of served) {
     const q = byId.get(s.questionId);
     if (!q) continue;
-    if (answers[s.questionId] === q.answer) correct++;
+    if (answeredRight(q, answers[s.questionId], taps[s.questionId])) correct++;
     else missed.add(q.chapter);
   }
   return { correct, total: served.length, passed: correct === served.length, missedChapters: [...missed].sort((a, b) => a - b) };

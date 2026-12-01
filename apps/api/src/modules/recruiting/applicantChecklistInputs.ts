@@ -62,6 +62,8 @@ export interface ChecklistInvitation {
   created_at: string;
   /** AS-2: what the link was sent for (0671). NULL or absent = the full application; `[]` = nothing sent yet. */
   requested_parts?: string[] | null;
+  /** AS-6 (0679, Q-AS2): when the link was FIRST sent. Absent on a row selected without it. */
+  parts_sent_at?: string | null;
   /** A-4: when the link's permission ceremony closed. Optional for a row selected without it. */
   releases_completed_at?: string | null;
   /** §7: `complete_applicant_intake`'s stamp. Optional for a row selected without it. */
@@ -73,6 +75,8 @@ export interface ChecklistInvitation {
   submitted_at: string | null;
   /** AS-5 (D-AS6, 0671): the office recorded the signed paper application. Optional for a row selected without it. */
   paper_application_recorded_at?: string | null;
+  /** AS-6: who recorded it. Optional for a row selected without it. */
+  paper_application_recorded_by?: string | null;
 }
 
 export interface ChecklistSubject {
@@ -159,7 +163,9 @@ export async function checklistInputs(
       carrierSteps: carrierSteps.get(s.driverId) ?? null,
       // AS-2 (D-AS1): an applicant added at the desk has an invitation and nothing sent on it ('{}'); the
       // step is "Invitation sent", so only a sent link counts. A row selected without the column is a full link.
-      invitedAt: inv && linkWasSent(inv.requested_parts ?? null) ? inv.created_at : null,
+      // AS-6 (Q-AS2): dated by the FIRST send (0679), not by the day the applicant was added; `created_at` is
+      // the fallback for a row selected without the column, where the link was sent as it was made.
+      invitedAt: inv && linkWasSent(inv.requested_parts ?? null) ? (inv.parts_sent_at ?? inv.created_at) : null,
       phases: inv
         ? {
             applicationSentAt: inv.application_sent_at,
@@ -175,12 +181,22 @@ export async function checklistInputs(
       travelBooked: inv ? travel.has(inv.id) : false,
       hasDraft: draft !== undefined,
       paperApplicationAt: inv?.paper_application_recorded_at ?? null,
+      paperApplicationBy: inv?.paper_application_recorded_by ?? null,
       authorizations: s.authorizations,
       releasesCompletedAt: inv?.releases_completed_at ?? null,
       qualificationKinds: kinds,
+      // AS-6 (§4.5): the newest handbook record, and whether it is the paper scan (AS-5c).
+      handbookRecord: (() => {
+        const h = own.filter((r) => r.kind === "handbook").sort((a, b) => a.created_at.localeCompare(b.created_at)).at(-1);
+        return h ? { at: h.created_at, onPaper: h.source === "paper", by: h.created_by ?? null } : null;
+      })(),
       mvrs: own
         .filter((r) => r.kind === "mvr")
-        .map((r) => ({ jurisdiction: r.jurisdiction ?? null, occurredOn: r.occurred_on })),
+        .map((r) => ({
+          jurisdiction: r.jurisdiction ?? null,
+          occurredOn: r.occurred_on,
+          medicallyCertified: r.medically_certified === "true",
+        })),
       // G-3: thirty days before Part 1 finished — or, on a legacy link, before it was sent. A v2 link
       // whose Part 1 is still open has no floor yet, and its MVR is not orderable before Part 1 anyway.
       mvrFreshSince: mvrFreshSince(v2 ? inv?.intake_completed_at : inv?.created_at, zone),

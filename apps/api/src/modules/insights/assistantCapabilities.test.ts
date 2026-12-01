@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ASSISTANT_TOOL_NAMES, ASSISTANT_TOOL_PAGE } from "@silvicom/shared";
+import { ASSISTANT_PAGELESS_CAPABILITIES, ASSISTANT_TOOL_NAMES, ASSISTANT_TOOL_PAGE } from "@silvicom/shared";
 import { z } from "zod";
 import { assistantCapability, capabilityTool, runCapability } from "../../lib/assistantCapability.js";
 import { ASSISTANT_CAPABILITIES, assistantCapabilityFor } from "./assistantCapabilities.js";
@@ -19,8 +19,13 @@ describe("assistant capabilities", () => {
     for (const t of wire) expect(JSON.stringify(t.input_schema)).not.toMatch(/9007199254740991|\$schema/);
   });
 
-  it("every capability's figure is a page's, and every legacy tool's is not", () => {
-    for (const c of ASSISTANT_CAPABILITIES) expect(ASSISTANT_TOOL_PAGE[c.name], c.name).not.toBeNull();
+  it("every capability's figure is a page's, except the general data tool, and every legacy tool's is not", () => {
+    for (const c of ASSISTANT_CAPABILITIES) {
+      if (ASSISTANT_PAGELESS_CAPABILITIES.includes(c.name)) expect(ASSISTANT_TOOL_PAGE[c.name], c.name).toBeNull();
+      else expect(ASSISTANT_TOOL_PAGE[c.name], c.name).not.toBeNull();
+    }
+    // The exception list names only the general data tool; widening it is an owner ruling, not a test edit.
+    expect(ASSISTANT_PAGELESS_CAPABILITIES).toEqual(["query_data"]);
     for (const t of LEGACY_TOOLS) expect(ASSISTANT_TOOL_PAGE[t.name as keyof typeof ASSISTANT_TOOL_PAGE], t.name).toBeNull();
   });
 
@@ -73,6 +78,7 @@ describe("assistant capabilities", () => {
       finance_report: { period: "last_quarter", by: "contractor" },
       income_statement: { compare: "ytd", detail: "lines" },
       fleet_overview: { period: "this_month" },
+      query_data: { dataset: "fuel_fills", period: "last_n_days", days: 90, group_by: ["driver"], measures: [{ as: "n", fn: "count" }] },
     };
     for (const c of ASSISTANT_CAPABILITIES) expect(c.input.safeParse(ok[c.name]).success, c.name).toBe(true);
     expect(assistantCapabilityFor("maintenance_cost")!.input.safeParse({}).success).toBe(false);

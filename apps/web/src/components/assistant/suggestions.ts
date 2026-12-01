@@ -34,6 +34,8 @@ const BY_SURFACE: Record<string, Suggestion[]> = {
     // F21 Step 5: a navigation, filtering this page behind the dock (`open_view`, view `fuel_log`).
     ask("Show me the high-risk declines from the last 7 days", "open_view"),
     ask("Top 5 fuel stations by spend in the last 30 days", "fuel_ranking"),
+    // D-AIN13: a question no report tool answers, composed by the general data tool.
+    ask("Which drivers fuel at ONE9 most often?", "query_data"),
     ask("Fuel spend and MPG by month this year so far", "fuel_report"),
     ask("Is fuel spend going up week by week this quarter?", "fuel_report"),
     ask("What's our average price per gallon this month?", "fuel_report"),

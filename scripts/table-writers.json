@@ -412,6 +412,9 @@
   "hos_duty_segments": [
     "apps/api/src/modules/samsara/hosSync.ts"
   ],
+  "idle_episodes": [
+    "apps/api/src/modules/idle/idleTextsStore.ts"
+  ],
   "idle_events": [
     "apps/api/src/modules/idle/idleSync.ts"
   ],
@@ -427,6 +430,9 @@
   ],
   "idle_telemetry_windows": [
     "apps/api/src/modules/idle/idleTelemetrySync.ts"
+  ],
+  "idle_texts": [
+    "apps/api/src/modules/idle/idleTextsStore.ts"
   ],
   "ifta_fuel_receipt_uploads": [
     "apps/api/src/modules/ifta/uploadedReceipts.ts"
@@ -845,7 +851,8 @@
   ],
   "training_assignments": [
     "apps/api/src/modules/training/assignments.ts",
-    "apps/api/src/modules/training/portal.ts"
+    "apps/api/src/modules/training/portal.ts",
+    "apps/api/src/modules/training/practicePortal.ts"
   ],
   "training_attempts": [
     "apps/api/src/modules/training/portal.ts"
@@ -860,7 +867,14 @@
     "apps/api/src/modules/training/portal.ts"
   ],
   "training_questions": [
-    "apps/api/src/modules/training/versions.ts"
+    "apps/api/src/modules/training/versions.ts",
+    "apps/api/src/modules/training/practices.ts"
+  ],
+  "training_practices": [
+    "apps/api/src/modules/training/practices.ts"
+  ],
+  "training_practice_runs": [
+    "apps/api/src/modules/training/practicePortal.ts"
   ],
   "training_versions": [
     "apps/api/src/modules/training/transcode.ts",

@@ -73,13 +73,20 @@ export interface HiringChecklistInputs {
    */
   handbook?: { openedAt: string | null; driverComplete: boolean } | null;
   /**
+   * AS-6 (§4.5): the newest filed `handbook` record — when, and whether it cites a paper scan (AS-5c,
+   * `detail.source = 'paper'`). Read only for "how it was done"; the step's "done" stays `qualificationKinds`.
+   */
+  handbookRecord?: { at: string; onPaper: boolean; by?: string | null } | null;
+  /** AS-6: who recorded the signed paper application (`paper_application_recorded_by`, 0671). */
+  paperApplicationBy?: string | null;
+  /**
    * Every MVR on file: the jurisdiction it was recorded for (`detail.jurisdiction`, null where none
    * was written — AF7) and the date on the record (`occurred_on`). One entry per row, not deduped.
    *
    * ⚠ Absent reads as the evidence before this field existed: an `mvr` KIND, covering no declared
    * jurisdiction. A caller that forgets it leaves a declared state outstanding, the failure that shows.
    */
-  mvrs?: readonly { jurisdiction: string | null; occurredOn: string }[];
+  mvrs?: readonly { jurisdiction: string | null; occurredOn: string; /** D-AS11 */ medicallyCertified?: boolean }[];
   /**
    * G-3 (APPLICATION-FLOW-V2-PLAN §7, C2b3): the first calendar day an MVR may be dated and still
    * count — thirty days before Part 1 finished (a legacy link: before the invitation), on the

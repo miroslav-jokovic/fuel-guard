@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { USER_ROLES } from "./constants.js";
 import { resolveSectionAccess, rolesThatCanView } from "./auth.js";
 import { MODULE_KEYS, type ModuleSet } from "./entitlements.js";
+import { ASSISTANT_DATASETS } from "./assistantDatasets.js";
 import {
   ASSISTANT_TOOL_ACCESS,
   ASSISTANT_TOOL_PAGE,
@@ -39,8 +40,15 @@ describe("assistantToolsFor — every role, every tool, from the section matrix"
         const gate = SURFACES.find((s) => s.key === v.surfaceKey)?.gate as { section?: Parameters<typeof rolesThatCanView>[0] } | undefined;
         return !!gate?.section && viewable(gate.section);
       });
+      // `query_data` (D-AIN13) likewise: per dataset, by each dataset's page gate (`assistantDatasets.test.ts`).
+      const anyDataset = Object.values(ASSISTANT_DATASETS).some((d) => {
+        const gate = SURFACES.find((s) => s.key === d.surfaceKey)?.gate as { section?: Parameters<typeof rolesThatCanView>[0] } | undefined;
+        return !!gate?.section && viewable(gate.section);
+      });
       const want = ASSISTANT_TOOL_NAMES.filter(
-        (t) => role !== "driver" && (t === "open_view" ? anyView : reqs(t).every((r) => "module" in r || viewable(r.section))),
+        (t) =>
+          role !== "driver" &&
+          (t === "open_view" ? anyView : t === "query_data" ? anyDataset : reqs(t).every((r) => "module" in r || viewable(r.section))),
       );
       expect(assistantToolsFor(role, null, ALL_MODULES)).toEqual(want);
     });
@@ -118,6 +126,13 @@ describe("assistantToolsFor — every role, every tool, from the section matrix"
     expect(ASSISTANT_TOOL_ACCESS.card_holds).toEqual([{ section: "fuel", level: "view" }]);
     expect(callerMayUseTool("dispatcher", null, NO_MODULES, "card_holds")).toBe(rolesThatCanView("fuel").includes("dispatcher"));
     expect(callerMayUseTool("recruiter", null, ALL_MODULES, "card_holds")).toBe(false);
+  });
+
+  it("query_data is gated per dataset, by each dataset's page, and has no page of its own", () => {
+    expect(ASSISTANT_TOOL_ACCESS.query_data).toEqual([]);
+    expect(callerMayUseTool("recruiter", null, ALL_MODULES, "query_data")).toBe(false);
+    expect(callerMayUseTool("accountant", { fuel: "none" }, ALL_MODULES, "query_data")).toBe(false);
+    expect(ASSISTANT_TOOL_PAGE.query_data).toBeNull();
   });
 
   it("the expiry tools are gated as their pages are: the Drivers page (roster) and the Shop worklist (maintenance)", () => {

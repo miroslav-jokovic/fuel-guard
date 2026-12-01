@@ -10,6 +10,7 @@ import {
 } from "@silvicom/shared";
 import {
   AppButton as BaseButton,
+  AppCheckbox,
   AppIcon,
   AppInput as BaseInput,
   AppCombobox as ComboSelect,
@@ -90,22 +91,22 @@ const filed = computed<QualificationRecordRow[]>(() =>
   (recordsQ.data.value ?? []).filter((r) => r.kind === kind.value),
 );
 
-const form = reactive({ occurredOn: "", result: "", performedBy: "", reference: "", jurisdiction: "" });
+const form = reactive({ occurredOn: "", result: "", performedBy: "", reference: "", jurisdiction: "", medicallyCertified: false });
 const scan = ref<File | null>(null);
 /** §14 OF6b: the MVR the AI check read, already uploaded — the record cites it instead of a second upload. */
 const checkedScan = ref<string | null>(null);
 const adding = ref(false);
 
 function reset(): void {
-  Object.assign(form, { occurredOn: "", result: "", performedBy: "", reference: "", jurisdiction: "" });
+  Object.assign(form, { occurredOn: "", result: "", performedBy: "", reference: "", jurisdiction: "", medicallyCertified: false });
   scan.value = null;
   checkedScan.value = null;
   adding.value = false;
 }
 
 /** "Use these values below": the form is filled from what was read and is still the recruiter's to correct. */
-function useChecked(v: { documentId: string; occurredOn: string; jurisdiction: string; result: string; performedBy: string; reference: string }): void {
-  Object.assign(form, { occurredOn: v.occurredOn, jurisdiction: v.jurisdiction, result: v.result, performedBy: v.performedBy, reference: v.reference });
+function useChecked(v: { documentId: string; occurredOn: string; jurisdiction: string; result: string; performedBy: string; reference: string; medicallyCertified: boolean }): void {
+  Object.assign(form, { occurredOn: v.occurredOn, jurisdiction: v.jurisdiction, result: v.result, performedBy: v.performedBy, reference: v.reference, medicallyCertified: v.medicallyCertified });
   checkedScan.value = v.documentId;
   scan.value = null;
 }
@@ -151,6 +152,7 @@ async function save(): Promise<void> {
       performedBy: form.performedBy.trim() || null,
       reference: form.reference.trim() || null,
       jurisdiction: asksJurisdiction.value ? form.jurisdiction.trim() || null : null,
+      medicallyCertified: asksJurisdiction.value ? form.medicallyCertified : undefined,
       file: scan.value,
       documentId: checkedScan.value,
     });
@@ -249,6 +251,11 @@ const uploadAccept = acceptFor(DOCUMENT_CONTENT_TYPES);
       <FormField v-if="asksJurisdiction" v-slot="{ id }" label="State or authority" :hint="jurisdictionHint">
         <ComboSelect :id="id" v-model="form.jurisdiction" :options="jurisdictionOptions" />
       </FormField>
+      <!-- D-AS11: the driving record as the medical proof — the Medical certificate step closes on this tick. -->
+      <div v-if="asksJurisdiction" data-testid="mvr-medically-certified">
+        <AppCheckbox v-model="form.medicallyCertified" label="The record shows them medically certified, and not expired" />
+        <p class="ml-6 text-xs text-ink-muted">Ticked, this record also completes the Medical certificate step. Check it on the record itself.</p>
+      </div>
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <FormField v-slot="{ id }" label="Date" hint="The date on the record itself.">
           <AppDateField :id="id" v-model="form.occurredOn" />

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { hiringChecklist, type AuthorizationRow, type HiringChecklist } from "@silvicom/shared";
+import { hiringChecklist, withHow, type AuthorizationRow, type HiringChecklistWithHow, type HiringStepHowMap } from "@silvicom/shared";
+import { labelOf, memberLabels } from "../../lib/memberLabels.js";
 import { checklistInputs, type ChecklistInvitation } from "./applicantChecklistInputs.js";
 import { carrierToday } from "./carrierClock.js";
 
@@ -38,7 +39,7 @@ export const isChecklistError = (v: unknown): v is ChecklistError =>
 /** Just enough of the invitation to answer phases — the token hash is never selected. */
 const INVITE_COLS =
   // ⚠ One literal: supabase-js types a select by parsing it, and a `+` makes it a plain string.
-  "id, created_at, requested_parts, releases_completed_at, intake_completed_at, application_sent_at, review_requested_at, approved_at, signing_opened_at, submitted_at, paper_application_recorded_at, revoked_at";
+  "id, created_at, requested_parts, parts_sent_at, releases_completed_at, intake_completed_at, application_sent_at, review_requested_at, approved_at, signing_opened_at, submitted_at, paper_application_recorded_at, paper_application_recorded_by, revoked_at";
 
 export async function applicantChecklist(
   admin: SupabaseClient,
@@ -49,7 +50,7 @@ export async function applicantChecklist(
   // — so a function that read the clock itself could only be tested at a particular hour. Omitted,
   // it is the CARRIER's today (`carrierClock.ts`), never the UTC day.
   today?: string,
-): Promise<HiringChecklist | ChecklistError> {
+): Promise<HiringChecklistWithHow | ChecklistError> {
   // ⚠ First, and it is a membership check rather than a lookup: the service role would happily read
   // another org's rows for this id, so the 404 below is what makes every read after it safe to
   // believe. `hire_date` comes back in the same round trip because step 14 is the only thing that
@@ -75,7 +76,9 @@ export async function applicantChecklist(
     [{ driverId, hiredAt: (driver as { hire_date: string | null }).hire_date, invitation, authorizations }],
     asOf,
   );
-  return hiringChecklist(evidence.get(driverId)!.inputs);
+  // AS-6 (§4.5): plus how each finished step was done, read from the same inputs.
+  const inputs = evidence.get(driverId)!.inputs;
+  return nameTheOffice(admin, orgId, withHow(hiringChecklist(inputs), inputs));
 }
 
 /**
@@ -130,8 +133,26 @@ async function readAuthorizations(
 ): Promise<AuthorizationRow[]> {
   const { data } = await admin
     .from("driver_authorizations")
-    .select("id, purpose, accepted_at, revokes")
+    .select("id, purpose, accepted_at, revokes, method, recorded_by")
     .eq("org_id", orgId)
     .eq("driver_id", driverId);
   return (data ?? []) as AuthorizationRow[];
+}
+
+
+/**
+ * AS-6 (§4.5): "In the office · <date> · <name>". The fold says WHICH office user (an id off the evidence row);
+ * the name is I/O, so it is looked up here, once for the whole checklist, and the id is not sent on. An unknown
+ * or departed user reads "An office user" — the step stays done whatever the directory answers (`memberLabels`
+ * is fail-open per person).
+ */
+async function nameTheOffice(admin: SupabaseClient, orgId: string, checklist: HiringChecklistWithHow): Promise<HiringChecklistWithHow> {
+  const ids = Object.values(checklist.how).map((h) => h?.byUserId).filter((id): id is string => Boolean(id));
+  const people = await memberLabels(admin, orgId, ids);
+  const how: HiringStepHowMap = {};
+  for (const [key, h] of Object.entries(checklist.how) as Array<[keyof HiringStepHowMap, NonNullable<HiringStepHowMap[keyof HiringStepHowMap]>]>) {
+    const { byUserId, ...rest } = h;
+    how[key] = byUserId ? { ...rest, by: labelOf(people.get(byUserId)) ?? "An office user" } : rest;
+  }
+  return { ...checklist, how };
 }

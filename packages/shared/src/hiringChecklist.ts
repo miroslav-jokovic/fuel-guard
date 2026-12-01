@@ -293,8 +293,13 @@ function evidenceFor(
       // to the site), an appointment arranged outside the product is as good as one recorded in it, and
       // the evidence is the result, never the booking. The drawer shows the appointment instead.
       return { done: hasKind(input, "drug_test"), inFlight: false };
-    case "medical_certificate":
-      return { done: hasKind(input, "medical_registry_verification"), inFlight: false };
+    case "medical_certificate": {
+      // D-AS11 (owner, 2026-11-30): the registry check, OR an MVR the recruiter confirmed shows the driver medically
+      // certified (the certificate is moving to the state). ⚠ Fresh for THIS application only (G-3's floor).
+      const floor = input.mvrFreshSince ?? null;
+      const certifiedOnRecord = (input.mvrs ?? []).some((m) => m.medicallyCertified === true && (floor === null || m.occurredOn >= floor));
+      return { done: hasKind(input, "medical_registry_verification") || certifiedOnRecord, inFlight: false };
+    }
     case "road_test":
       // ⚠ `cdl_equivalency` counts, and `dqCatalogue.ts` already says so: §391.51(b)(4) accepts a
       // road test OR the §391.33 licence equivalency. One requirement, two lawful evidences.

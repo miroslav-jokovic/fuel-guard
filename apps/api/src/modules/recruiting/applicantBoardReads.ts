@@ -46,6 +46,10 @@ export interface QualificationRow {
   /** A-8: `detail.source` and `detail.passed`, by path — whether a road test was PASSED (`roadTestCounts`). */
   source?: string | null;
   passed?: string | null;
+  /** D-AS11: `detail.medically_certified`, by path — "true" on an MVR the recruiter confirmed. */
+  medically_certified?: string | null;
+  /** AS-6: who filed it — the name beside "In the office" (`hiringStepHow`). */
+  created_by?: string | null;
 }
 
 /** What the draft says, by path — never the payload (`applicantApplyingAs.ts`, `applicantLicences.ts`). */
@@ -76,7 +80,7 @@ export async function readQualificationRecords(
   const rows = await pagedIn<QualificationRow>(driverIds, (chunk) => (from, to) =>
     admin
       .from("qualification_records")
-      .select(`driver_id, kind, created_at, occurred_on, ${RECORD_JURISDICTION_SELECT}, source:detail->>source, passed:detail->>passed`)
+      .select(`driver_id, kind, created_at, occurred_on, ${RECORD_JURISDICTION_SELECT}, source:detail->>source, passed:detail->>passed, medically_certified:detail->>medically_certified, created_by`)
       .eq("org_id", orgId)
       .in("driver_id", chunk)
       .order("id")

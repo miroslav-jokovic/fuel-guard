@@ -30,8 +30,22 @@ vi.mock("@/features/followUps/useFollowUps", () => ({
     data: ref({ lines, categories: ["maintenance", "safety", "compliance", "route"], counts: { maintenance: 0, safety: 3, compliance: 0, route: 0 } }),
     isLoading: ref(false), isError: ref(false), isFetching: ref(false), refetch: vi.fn(),
   }),
+  // Follow-ups › Idling (IDLE-TEXTS IT4): one held stop and one the gate would text.
+  useIdleEpisodesQuery: () => ({
+    data: ref({
+      mode: "watch",
+      truncated: false,
+      episodes: [
+        { id: "i1", unit: "816", driverName: "Ana Diaz", driverPhone: null, state: "IL", lat: 42, lng: -88, idleSince: "2026-12-01T18:00:00Z", endedAt: null, endReason: null, idleMinutes: 40, decision: "held", holdReason: "at_stop", samsaraIncidentUrl: null, texts: [] },
+        { id: "i2", unit: "731", driverName: "Bo Lee", driverPhone: null, state: "IN", lat: 41, lng: -87, idleSince: "2026-12-01T17:00:00Z", endedAt: null, endReason: null, idleMinutes: 65, decision: "would_text", holdReason: "not_due", samsaraIncidentUrl: null, texts: [{ kind: "first", mode: "watch", at: "2026-12-01T17:20:00Z", body: "x" }] },
+      ],
+    }),
+    isLoading: ref(false), isError: ref(false), isFetching: ref(false), refetch: vi.fn(),
+  }),
 }));
-vi.mock("@/stores/session", () => ({ useSessionStore: () => ({ can: () => true, canView: () => true, canManage: true }) }));
+// An office admin: the desk's screen is on for them, so the Idling tab shows (surfaceAllowed, as the API asks it).
+const session = { can: () => true, canView: () => true, canManage: true, role: "admin", sections: null, surfaces: null as Record<string, boolean> | null };
+vi.mock("@/stores/session", () => ({ useSessionStore: () => session }));
 // DataTable swaps to cards below 768px and jsdom has no matchMedia, so the breakpoints are stubbed: a
 // window above `md` (a table) but under the 1280 px where the open line docks as a column
 // (`SIDE_COLUMN_DOCKED`), so a line opens in the drawer these Back tests are about.
@@ -147,3 +161,34 @@ describe("the desk's views (C2)", () => {
   });
 });
 
+describe("FollowUpsPage — Idling tab (IDLE-TEXTS IT4, D-IT11)", () => {
+  it("lists idle stops with the gate's decision and reason, and says Watch sends nothing", async () => {
+    const { w, order } = await mountAt("/shop/follow-ups?category=idling");
+    expect(w.text()).toContain("Idling");
+    expect(w.find("[data-test=idle-mode-note]").text()).toContain("nothing is sent to drivers");
+    const rows = order();
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain("Truck 816");
+    expect(rows[0]).toContain("Waiting at a pickup or delivery");
+    expect(rows[1]).toContain("Would text");
+  });
+
+  it("is not offered to a person the Permissions page turned the desk off for", async () => {
+    session.surfaces = { "maintenance.follow-ups": false };
+    try {
+      const { w } = await mountAt("/shop/follow-ups?category=idling");
+      expect(w.find("[data-test=idle-mode-note]").exists()).toBe(false);
+    } finally {
+      session.surfaces = null;
+    }
+  });
+
+  it("is never offered on dispatch's Route follow-ups screen", async () => {
+    const router: Router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/loads/follow-ups", component: { template: "<div/>" } }] });
+    await router.push("/loads/follow-ups?category=idling");
+    await router.isReady();
+    const w = mount(FollowUpsPage, { props: { routeOnly: true }, global: { plugins: [router, createPinia()], stubs: { FollowUpDrawer: true, FollowUpGroupDrawer: true } } });
+    await flushPromises();
+    expect(w.find("[data-test=idle-mode-note]").exists()).toBe(false);
+  });
+});

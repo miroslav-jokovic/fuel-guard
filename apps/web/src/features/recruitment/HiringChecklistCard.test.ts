@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { mount } from "@vue/test-utils";
 import { createRouter, createMemoryHistory } from "vue-router";
-import { hiringChecklist, type HiringChecklistInputs } from "@silvicom/shared";
+import { hiringChecklist, withHow, type HiringChecklistInputs } from "@silvicom/shared";
 import { APPLICATION_RELEASE_ORDER } from "@silvicom/shared";
 import { packetDriverMarkCount } from "@silvicom/shared";
 import HiringChecklistCard from "@/features/recruitment/HiringChecklistCard.vue";
@@ -25,12 +25,12 @@ const routes = [
 
 const DRIVER = "driver-1";
 
-async function mountWith(input: HiringChecklistInputs) {
+async function mountWith(input: HiringChecklistInputs, how = false) {
   const router = createRouter({ history: createMemoryHistory(), routes });
   await router.push(`/recruitment/${DRIVER}`);
   await router.isReady();
   return mount(HiringChecklistCard, {
-    props: { driverId: DRIVER, checklist: hiringChecklist(input), loading: false, error: null },
+    props: { driverId: DRIVER, checklist: how ? withHow(hiringChecklist(input), input) : hiringChecklist(input), loading: false, error: null },
     global: { plugins: [router] },
   });
 }
@@ -66,6 +66,33 @@ const COMPLETE: HiringChecklistInputs = {
   packetMarks: packetDriverMarkCount(null),
   hiredAt: "2026-09-10",
 };
+
+describe("a finished row says how it was done (AS-6, §4.5)", () => {
+  it("names the link or the office, with the date, from the same evidence as the tick", async () => {
+    const paper: HiringChecklistInputs = { ...COMPLETE, paperApplicationAt: "2026-11-30T09:00:00Z" };
+    const wrapper = await mountWith(paper, true);
+    const lines = wrapper.findAll("[data-step-how]").map((n) => n.text());
+    expect(lines.some((t) => t.startsWith("In the office"))).toBe(true);
+    expect(lines.some((t) => t.startsWith("On the link"))).toBe(true);
+  });
+
+  it("adds the office user's name when the API sends one", async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes });
+    await router.push(`/recruitment/${DRIVER}`);
+    await router.isReady();
+    const input: HiringChecklistInputs = { ...COMPLETE, paperApplicationAt: "2026-11-30T09:00:00Z" };
+    const checklist = withHow(hiringChecklist(input), input);
+    checklist.how.application_filled = { via: "office", at: "2026-11-30T09:00:00Z", by: "Dana Office" };
+    const wrapper = mount(HiringChecklistCard, { props: { driverId: DRIVER, checklist, loading: false, error: null }, global: { plugins: [router] } });
+    const line = wrapper.findAll("[data-step-how]").map((n) => n.text()).find((t) => t.startsWith("In the office"));
+    expect(line).toMatch(/· Dana Office$/);
+  });
+
+  it("says nothing when the checklist carries no 'how' (the fold alone)", async () => {
+    const wrapper = await mountWith(COMPLETE);
+    expect(wrapper.findAll("[data-step-how]")).toHaveLength(0);
+  });
+});
 
 describe("a row answers D-HUI3's three questions", () => {
   /**

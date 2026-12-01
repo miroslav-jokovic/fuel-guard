@@ -1,6 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { AI_MODELS, ASSISTANT_MODEL_PRICES, assistantStepLabel, type AssistantStreamEvent, type AssistantView, SURFACES, splitAssistantLink, stripNeverExposed, type AssistantAnswerLink, type AssistantHistoryTurn, type AssistantToolName, CASE_RULE_ID, computeSubjectMpg, IN_SERVICE_VEHICLE_STATUSES, odometerAccuracy, organizationTimezone, requestCostMicroUsd, todayInZone, type OdoRow, type SubjectFill } from "@silvicom/shared";
+import { AI_MODELS, ASSISTANT_MODEL_PRICES, assistantStepLabel, type AssistantStreamEvent, type AssistantDataset, type AssistantView, SURFACES, splitAssistantLink, stripNeverExposed, type AssistantAnswerLink, type AssistantHistoryTurn, type AssistantToolName, CASE_RULE_ID, computeSubjectMpg, IN_SERVICE_VEHICLE_STATUSES, odometerAccuracy, organizationTimezone, requestCostMicroUsd, todayInZone, type OdoRow, type SubjectFill } from "@silvicom/shared";
 import type { Env } from "../../env.js";
 import { anthropicClient } from "../../lib/anthropic.js";
 import { runCapability } from "../../lib/assistantCapability.js";
@@ -8,6 +8,7 @@ import { assistantCapabilityFor } from "./assistantCapabilities.js";
 import { fetchAllPaged, nameMaps } from "./askReads.js";
 import { toolsFor } from "./askTools.js";
 import { openAssistantView } from "./openAssistantView.js";
+import { queryDataCapabilityFor, type HeldPermissions } from "./assistantQueryData.js";
 import type { AnswerOutcome, AnswerUsage } from "./assistantUsage.js";
 
 const n = (v: unknown): number | null => (v == null ? null : Number(v));
@@ -165,7 +166,8 @@ async function runTool(admin: SupabaseClient, orgId: string, name: string, input
 const SYSTEM = `You answer an office user's questions about their fleet operations data by calling the
 tools provided in this request (never guess numbers). The tools are exactly what this person's access
 allows; if a question needs data none of them provide, say you can't answer that with their access,
-and say what you can answer instead. Pick the fewest tools needed, then give a short, direct
+and say what you can answer instead. When no report tool fits but the data is in a query_data dataset,
+compose the question with query_data before saying you can't. Pick the fewest tools needed, then give a short, direct
 plain-language answer with the concrete figures (use compact tables when listing several trucks,
 drivers or periods). Show dates as MM/DD/YYYY. Earlier turns of the conversation, when present, are
 context for a follow-up ("and last month?", "what about 751?"): carry the subject over, but call a tool
@@ -223,10 +225,16 @@ export async function askData(
   history: readonly AssistantHistoryTurn[] = [],
   /** Step 2d: told of each tool read and each piece of text as it happens (the streamed route). */
   onEvent?: (e: Extract<AssistantStreamEvent, { type: "step" | "text" }>) => void,
-  /** Step 5: the pages `open_view` may open for this caller, and the surface the reader is looking at. */
-  context: { views?: readonly AssistantView[]; page?: string } = {},
+  /**
+   * Step 5: the pages `open_view` may open for this caller, the datasets `query_data` may read for them
+   * (`assistantDatasetsFor`, D-AIN13) with the named permissions that cut their fields (Q-AIN12 (b)), and
+   * the surface the reader is looking at.
+   */
+  context: { views?: readonly AssistantView[]; datasets?: readonly AssistantDataset[]; held?: HeldPermissions; page?: string } = {},
 ): Promise<AskTrace> {
   const views = context.views ?? [];
+  const datasets = context.datasets ?? [];
+  const held = context.held ?? {};
   const client = anthropicClient(env);
   // "Last month" and "October" need today's date, on the carrier's clock (D-PREC6) — without it the
   // model guesses the year from its training data.
@@ -266,7 +274,7 @@ export async function askData(
         output_config: { effort: "medium" },
         cache_control: { type: "ephemeral" },
         system,
-        tools: toolsFor(allowed, views),
+        tools: toolsFor(allowed, views, datasets, held),
         messages,
       });
       if (onEvent) stream.on("text", (delta) => onEvent({ type: "text", delta }));
@@ -306,7 +314,12 @@ export async function askData(
         if (!(allowed as readonly string[]).includes(tu.name)) throw new Error("That tool is not available with this person's access.");
         // R4b (D-AI8): the page link is lifted off BEFORE the model sees the result — it carries ids.
         const input = (tu.input ?? {}) as Record<string, unknown>;
-        const raw = tu.name === "open_view" ? await openAssistantView(admin, orgId, input, views) : await runTool(admin, orgId, tu.name, input);
+        const raw =
+          tu.name === "open_view"
+            ? await openAssistantView(admin, orgId, input, views)
+            : tu.name === "query_data"
+              ? await runCapability(queryDataCapabilityFor(datasets, held), admin, orgId, input)
+              : await runTool(admin, orgId, tu.name, input);
         const split = splitAssistantLink(tu.name, raw);
         out = stripNeverExposed(split.result);
         tools.push({ name: tu.name, input: tu.input, ms: Date.now() - startedAt });

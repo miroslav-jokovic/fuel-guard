@@ -1,9 +1,15 @@
+import { readFileSync } from "node:fs";
 // Flat ESLint config (ESLint 10). Root config applies to all workspaces.
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 import pluginVue from "eslint-plugin-vue";
 import pluginVueA11y from "eslint-plugin-vuejs-accessibility";
 import prettier from "eslint-config-prettier";
+
+/** Subpaths `@silvicom/shared` declares in its package.json `exports` (besides "."), e.g. "sim". */
+const SHARED_SUBPATHS = Object.keys(JSON.parse(readFileSync(new URL("./packages/shared/package.json", import.meta.url), "utf8")).exports ?? {})
+  .filter((k) => k !== ".")
+  .map((k) => k.replace(/^\.\//, ""));
 
 // Browser globals used by the web app (dependency-free; avoids the `globals` package).
 const browserGlobals = {
@@ -111,7 +117,11 @@ export default tseslint.config(
         {
           patterns: [
             {
-              group: ["@silvicom/shared/*"],
+              // Entry points the package DECLARES in its exports map are public, not internal: read from
+              // the map, so the rule and the package cannot disagree. `./sim` (0675) is the tap engine with
+              // no imports of its own — the driver's training page runs it without pulling in the barrel's
+              // contracts and Zod, which would break its size budget (lint:training-page, D-TR12).
+              group: ["@silvicom/shared/*", ...SHARED_SUBPATHS.map((p) => `!@silvicom/shared/${p}`)],
               message: "Import from the @silvicom/shared barrel (its index), not deep internal paths.",
             },
           ],

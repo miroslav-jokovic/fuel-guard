@@ -163,6 +163,7 @@ rewrite D-ARC1 and D-PH1 already ruled against.
 | **D-AIN10** | **One trace per model-involving request** (*amended 2026-11-28 at AIN-0: it is `ai_assistant_usage`, 0584, extended by 0669 — not a new `ai_runs` table, which would have restated 0584's row*): request id, caller, org, capability calls (key, version, args hash, rows, ms, refused?), model, tokens, cost, latency, outcome. No question/answer text beyond `audit_logs` policy (Q-AI4). Column names follow OTel GenAI. Structured logging with a request id lands first (AIN-0), because the trace hangs off it. | Removes G7; answers "why did it say that". |
 | **D-AIN11** | **AI off = product works.** Every capability is a plain function the page calls; the assistant and readers degrade to "unavailable" and manual entry; no page waits on a model. Kill switches already exist and are not rebuilt (*amended at AIN-0, measured*): per role/person the `ask-ai` surface (`routes/ai.ts`, `requireSurface`); per org the document-reading entitlement and kill switch (0451 `reading_disabled`) and ads' `kill_switch` (0537); platform-wide, unsetting `ANTHROPIC_API_KEY` — every caller goes through `anthropicClient(env)` and the request paths already degrade on a missing key. An `AI_DISABLED` variable would need the same redeploy, so it would add nothing. | Provider outage, cost cap, or incident. |
 | **D-AIN12** | **Sequenced behind the platform lane (D-PH11).** AIN-0–AIN-3 are refactors inside existing modules + `packages/shared` (no new module, no new table except `ai_runs`), so they may run beside Phases 0–2. AIN-4+ (writes, policies, outbox) waits for PH-62 and, for anything reachable by an external client, D-PH4. | Respect the owner's ordering ruling. |
+| **D-AIN13** | **A general data tool: the model composes its own query over a dataset (owner ruling 2026-11-30, Q-AIN11).** `query_data`: filter, group, count/sum/avg/min/max/count-distinct (each optionally conditioned), ratios, having, sort, ≤50 rows, ≤366 days. The model sends a STRUCTURE, never SQL; fields are checked against the dataset's catalogue before any read; each dataset is its owning module's org-scoped read of rows; a field not in a catalogue does not exist (D-AI7's list pinned out). Engine pure in shared (`assistantDataQuery.ts`); first dataset `fuel_fills` = `fuel_spend_lines`. **Amends D-AIN4:** the page rule now binds only figures with ONE official definition (fuel spend totals, price per gallon, MPG, cost per mile, IFTA) — those stay their page tools' and the dataset says so; `ASSISTANT_PAGELESS_CAPABILITIES = [query_data]` is the one exception and widening it is an owner ruling. | The owner: "answer all questions it can reach in our database", "without hardcoded rules". One tool per question shape never gets there. |
 
 ## 7. Target architecture
 
@@ -412,6 +413,28 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   capability already parses its arguments with Zod and returns a correctable error. **RULED 2026-11-29:
   (c)** (owner delegated). Trigger: `ai_assistant_usage.tool_calls` shows "Invalid arguments" on 2% or
   more of 200+ calls; then (a), whose cost is known. The code was not merged: no unused path ships.
+- **Q-AIN11 — a general data tool instead of a tool per question? (2026-11-30).** The owner asked Ask 360
+  "which drivers are using ONE9 truckstops all the time"; it refused ("no tool combines station and
+  driver") though every fill carries both (production, 90 days: one driver 14 of 27 fills at ONE9, the
+  next 27% of 11). A first fix — a Brand filter and Drivers table on Fuel costs, then a tool reading them
+  (#2828, closed) — was D-AIN4 working as written: a page per question shape, built by a developer. The
+  owner: "you're hardcoding the rules instead of letting the AI do these reports". Candidates: (a) keep
+  D-AIN4, a page + tool per question; (b) a general query tool over curated, org-scoped datasets, D-AIN4
+  narrowed to official-definition figures; (c) raw SQL through a read-only role — rejected: org scope
+  would rest on the model's SQL or on RLS the service role bypasses, and every table's every column
+  would be reachable. **RULED 2026-11-30: (b)** — D-AIN13.
+- **Q-AIN12 — a per-FIELD gate for `query_data`: may a dataset carry a field its page shows only to some
+  (2026-12-01)?** The `loads` dataset is gated by the Loads page (`dispatch` bought + `dispatch` view),
+  but a load's rate sits behind the NAMED permission `dispatch.load_rates` (admin by default), so "revenue
+  per customer" or "average rate per mile by lane" cannot be offered without handing rates to every
+  dispatcher who may open Loads. Built without the field; the dataset says rates and revenue are the Fleet
+  report's (`finance_report`). Candidates: (a) leave rates out of every dataset, answer revenue only from
+  `finance_report`; (b) a field may declare a requirement beyond its dataset's page (a named grant or a
+  section), and `queryDataCapabilityFor` drops it from the catalogue for a caller without it — the field
+  then does not exist for them, as D-AI7's do for everyone; (c) a separate `load_rates` dataset gated by
+  the grant. **Recommend (b):** one rule in the shared catalogue type, the same "not in your catalogue =
+  does not exist" refusal the engine already gives, and it serves the next such field (driver pay on a
+  driver-files dataset) without a second dataset per grant. **RULED 2026-12-01: (b)** ("proceed as proposed").
 - **Q-AIN7 — the HOS-availability and hazmat-eligibility capabilities (§8): plan them now?**
   **Recommend: one plan each, after PH-60 shows dispatch minutes justify them.**
 
@@ -506,3 +529,40 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   closed was built and run on the full eval set (cost $0.001: each request was refused before the model
   ran): 400 on every question with more than 24 optional parameters across its tools. Ruled (c), with a
   trigger on the production trace; the branch was dropped.
+- 2026-11-30 — **Q-AIN11 ruled (b); D-AIN13 built: `query_data`, the general data tool.** Engine
+  `packages/shared/src/assistantDataQuery.ts` (pure, 9 tests: the ONE9 question, null groups summing to
+  the whole, zero denominators null, unknown fields refused by name); first dataset `fuel_fills`
+  (`fuel-spend/assistantFillsDataset.ts`, `fuel_spend_lines` paged with `p_org`; a year = 21,674 fills,
+  459 ms per call, measured on production); capability `insights/assistantQueryData.ts` gated `fuel` view
+  (one dataset, one gate — the first dataset behind another gate moves the check per dataset, as
+  `open_view` does per page). The system prompt tells the model to compose with `query_data` before
+  refusing. Eval cases `one9-drivers` (the owner's words) and `fills-by-state-drivers`, unrun (owner's go).
+  Next datasets, each its module's read: loads, idle events, inspections, alerts, driver files.
+- 2026-12-01 — **`query_data` is gated per dataset, and the loads are its second dataset.** Each dataset
+  names the PAGE its rows are read for (`packages/shared/src/assistantDatasets.ts`: `fuel_fills` → Fuel
+  costs, `loads` → Loads) and a caller is offered exactly the datasets whose page `canReachSurface` lets
+  them open (`assistantDatasetsFor`, as `open_view` per page); `ASSISTANT_TOOL_ACCESS.query_data` is now
+  `[]` and `callerMayUseTool` asks the datasets. The definition is built per caller
+  (`queryDataCapabilityFor`): only their datasets in the enum and the field list, and the run refuses any
+  other before a read. Measured by role with every module: admin, fleet manager, dispatcher, auditor get
+  both; safety manager and accountant fuel fills only (Loads refuses them); recruiter, technician none
+  (tool not offered); without Dispatch bought, nobody gets loads. `loads`
+  (`loads/assistantLoadsDataset.ts`) is the Delivered tab — `listLoads` with the page's delivery instants,
+  `delivered` queue — one row per load dated by the carrier's delivery day: truck, trailer, driver,
+  co-driver, dispatcher, customer, commodity, type, hazmat, loaded/empty, McLeod's dispatched miles (none
+  stays empty), stops, origin and destination city/state, pickup day. No rate or revenue: Q-AIN12.
+  `month`/`week`/`weekday` now come from one shared `dataCalendarFields`, so a week is the same Monday in
+  every dataset. No eval run (owner's go). Next datasets: idle events, inspections, alerts, driver files.
+- 2026-12-01 — **Q-AIN12 ruled (b); built: a dataset field may need a named permission.**
+  `DataField.requires` + shared `datasetForCaller` cut a dataset to the fields the caller's named
+  permissions reach; the route passes `callerNamedPermissions` (the resolver every named gate asks) beside
+  the datasets, and the catalogue, the validation and the READ all take the cut — so a withheld field is
+  not shown, is refused by name, and is never fetched. `loads` gains `rate`, `linehaul`, `billed_miles`,
+  `rate_per_mile` (`loadRatePerMile`: order total over BILLED miles) and `split_trips`, each `requires:
+  dispatch.load_rates`, read by `readLoadCharges` only when the cut holds `rate`;
+  `loadRatesRoutes.test.ts`'s reader list names the dataset on purpose. A split order carries its whole
+  total on every leg (D-RATE4), and the field words tell the model a sum counts it once per leg. Eval on
+  production 2026-12-01 (Silvicom, read-only), 9 cases over two runs, all passed, $0.013: `one9-drivers`
+  (Devante Seals 14 of 26 fills at ONE9), `fills-by-state-drivers`, `loads-by-customer` (1,494 loaded
+  deliveries in November, 216 customers), `rate-per-mile-by-customer` (admin), and refused as they should
+  be: `safety-no-loads`, `dispatcher-no-rates`, `recruiter-no-fuel`.

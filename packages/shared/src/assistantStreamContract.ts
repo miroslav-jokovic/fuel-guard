@@ -43,6 +43,7 @@ export const ASSISTANT_TOOL_STEP: Record<AssistantToolName, string> = {
   count_signal: "Counting alerts",
   fuel_report: "Reading the fuel report",
   fuel_ranking: "Ranking fuel figures",
+  query_data: "Querying the records",
   ifta_report: "Reading the IFTA report",
   card_holds: "Reading fuel card holds",
   driver_performance: "Reading driver performance",

@@ -349,7 +349,7 @@ added to the lesson when P4 lands.
 - **Q-ST13 — Help inside the practice?** Recommendation: none beyond a "Start over" button, the
   same "no reveal" as D-TR15; the office sees the tap log.
 - **Q-ST14 — Samsara pronunciation.** `output/SAMSARA-PRONUNCIATION-CHOICES.mp3` has four
-  spellings, each after a count of beeps (1–4). v2 uses option 2 ("Sum-sar-uh") until the owner
+  spellings, each after a count of beeps (1–4). v2 used option 2 ("Sum-sar-uh") until the owner
   picks one.
 
 ## 11. Build plan — the Samsara Course with tap questions and a practice Samsara (owner, 2026-11-30: "plan this flow and replica and build it to be really good and enterprise grade")
@@ -461,3 +461,16 @@ per-driver signed URL, and nothing goes in the repo (it is public).
 
 Each merge is shippable on its own: S1 adds nothing anyone reads, S2 serves tap questions and
 practices to a page that does not show them yet, and S3 turns them on.
+
+### 2026-12-01 — Q-ST14 ruled; S2 + S3 merged
+
+- **D-ST14 (Q-ST14)** — the owner chose **option 3**, so the narration says the brand as
+  "Sam-sahra". The four options in `output/SAMSARA-PRONUNCIATION-CHOICES.mp3` were 1 "Samsara",
+  2 "Sum-sar-uh", 3 "Sam-sahra", 4 "Samm-sarah" (read back from the Higgsfield job prompts of
+  2026-11-30). The current L1 film (v2, built 2026-11-30 16:06) already has lines 01 and 06 in
+  option 3, so it is not re-narrated. Every later lesson runs `tools/vo-v3.py "Sam-sahra"`.
+- **S2b + S3 merged (#2838)** — driver links can ask tap questions and run the practice step, and
+  the server replays the taps. It's code only: no Samsara pack is loaded yet.
+- Drafted for the owner's review (D-ST7), in the videos workspace, not the repo: the L2 script
+  (statuses and signing out; Driving is simulated and never recorded on a moving truck) and the 15
+  B versions of L1's questions. The L2 take waits on the tablet being connected over USB.

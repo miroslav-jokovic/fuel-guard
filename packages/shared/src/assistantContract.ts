@@ -2,6 +2,7 @@ import { resolveSectionAccess, type AppSection, type SectionAccess, type Section
 import type { UserRole } from "./constants.js";
 import { moduleEnabled, type ModuleKey, type ModuleSet } from "./entitlements.js";
 import { ASSISTANT_VIEW_SURFACES, assistantViewsFor } from "./assistantViews.js";
+import { ASSISTANT_DATASET_MODULES, assistantDatasetsFor } from "./assistantDatasets.js";
 
 /**
  * Which assistant tools a caller may use (F21 R5; PLAN.md D-AI1/D-AI3; owner's rulings 2026-11-10).
@@ -54,6 +55,10 @@ export const ASSISTANT_TOOL_ACCESS = {
   count_signal: [view("fuel")],
   fuel_report: [view("fuel")],
   fuel_ranking: [view("fuel")],
+  // D-AIN13 (2026-11-30): the general data tool. Its gate is PER DATASET since the loads joined the fuel
+  // fills (2026-12-01): each dataset's own page gate (`assistantDatasetsFor`), as `open_view` per page, so
+  // it declares nothing here and `callerMayUseTool` asks the datasets.
+  query_data: [],
   // IFTA ledger (`fuel.ifta`; `/api/ifta/period` asks `requireSection("fuel", "view")`, no module).
   ifta_report: [view("fuel")],
   // Fuel cards (`fuel.cards`; `GET /api/fuel-cards` asks `requireSection("fuel", "view")`, no module).
@@ -110,6 +115,8 @@ export const ASSISTANT_TOOL_PAGE: Record<AssistantToolName, string | null> = {
   count_signal: null,
   fuel_report: "fuel.spend",
   fuel_ranking: null,
+  // D-AIN13: no page — D-AIN4 was narrowed to the figures with one official definition (2026-11-30).
+  query_data: null,
   ifta_report: "fuel.ifta",
   card_holds: "fuel.cards",
   driver_performance: null,
@@ -126,6 +133,14 @@ export const ASSISTANT_TOOL_PAGE: Record<AssistantToolName, string | null> = {
   // Its pages are `ASSISTANT_VIEWS`', one per call; its link is checked against those (`splitAssistantLink`).
   open_view: null,
 };
+
+/**
+ * Capabilities whose figures are deliberately no page's (D-AIN13, owner ruling 2026-11-30 narrowing
+ * D-AIN4): the general data tool composes its own counts and sums over a dataset, and shows the rows it
+ * read instead of a page link. Every OTHER capability must name its page — pinned by "every capability's
+ * figure is a page's, except the general data tool".
+ */
+export const ASSISTANT_PAGELESS_CAPABILITIES: readonly AssistantToolName[] = ["query_data"];
 
 /** The pages behind one answer: each successful tool's page, once, in the order they were called. */
 export function assistantAnswerPages(
@@ -190,11 +205,13 @@ const RANK: Record<SectionAccess, number> = { none: 0, view: 1, manage: 2 };
  * `assistantToolsFor`. The API reads only these (cached, `org_module_enabled`), not the whole list.
  */
 export const ASSISTANT_TOOL_MODULES: readonly ModuleKey[] = [
-  ...new Set(
-    Object.values(ASSISTANT_TOOL_ACCESS as Record<string, readonly ToolRequirement[]>)
+  ...new Set([
+    ...Object.values(ASSISTANT_TOOL_ACCESS as Record<string, readonly ToolRequirement[]>)
       .flat()
       .flatMap((r) => ("module" in r ? [r.module] : [])),
-  ),
+    // `query_data` is gated per dataset, by each dataset's page — whose module the caller must have read.
+    ...ASSISTANT_DATASET_MODULES,
+  ]),
 ];
 
 /**
@@ -210,6 +227,7 @@ export function callerMayUseTool(
   tool: AssistantToolName,
 ): boolean {
   if (tool === "open_view") return assistantViewsFor(role, claim, modules).length > 0;
+  if (tool === "query_data") return assistantDatasetsFor(role, claim, modules).length > 0;
   return (ASSISTANT_TOOL_ACCESS[tool] as readonly ToolRequirement[]).every((r) =>
     "module" in r ? moduleEnabled(modules, r.module) : RANK[resolveSectionAccess(role, r.section, claim)] >= RANK[r.level],
   );

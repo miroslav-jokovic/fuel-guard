@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { ALERT_TEXT_QUIET_DEFAULT, DRIVER_TEXT_CONSENT, SMS_STOP_KEYWORDS, alertTextClock, alertTextHelpReply, driverTextHelpReply, smsHelpReply } from "@silvicom/shared";
+import { ALERT_TEXT_QUIET_DEFAULT, DRIVER_TEXT_CONSENT, IDLE_TEXT_MAX_PER_DRIVER_DAY, SMS_STOP_KEYWORDS, alertTextClock, alertTextHelpReply, driverTextHelpReply, driverTextVerbalScript, smsHelpReply } from "@silvicom/shared";
 import LegalDocument from "@/features/legal/LegalDocument.vue";
 import LegalSection from "@/features/legal/LegalSection.vue";
 import { COMPANY_ADDRESS, COMPANY_NAME, PRODUCT_NAME, supportEmail } from "@/features/legal/legalMeta";
@@ -56,6 +56,7 @@ const helpReply = computed(() => smsHelpReply(typeof window === "undefined" ? ""
  */
 const alertHelpReply = computed(() => alertTextHelpReply(typeof window === "undefined" ? "" : window.location.host));
 const driverHelpReply = computed(() => driverTextHelpReply(typeof window === "undefined" ? "" : window.location.host));
+const driverScript = computed(() => driverTextVerbalScript(COMPANY_NAME, typeof window === "undefined" ? "" : window.location.host));
 const alertQuiet = `${alertTextClock(ALERT_TEXT_QUIET_DEFAULT.startMin)} to ${alertTextClock(ALERT_TEXT_QUIET_DEFAULT.endMin)}`;
 </script>
 
@@ -199,18 +200,23 @@ const alertQuiet = `${alertTextClock(ALERT_TEXT_QUIET_DEFAULT.startMin)} to ${al
         <span class="text-ink">Silvicom 360 texts for drivers</span> are a separate programme, sent from a
         separate number, to the drivers of a trucking company that uses {{ PRODUCT_NAME }} and to people
         that company asks to take its training. They carry a private link to the person's own safety
-        training videos, and notices about their work for that company. They are not marketing, and carry
-        no third-party content.
+        training videos, and notices about their work for that company, such as a reminder to turn the
+        engine off when their truck is parked and idling. They are not marketing, and carry no third-party
+        content.
       </p>
       <p>
         You receive them only after you tell the company's office, by phone or in person, that you agree
-        to get them at your number. Before the first text, the office member confirms this, in these
-        words, and we keep who confirmed it and when: "{{ DRIVER_TEXT_CONSENT.text }}" Agreeing is optional
-        and is not a condition of your work: the office can send the same link by email or give it to you
-        another way.
+        to get them at your number. Before the first text, the office member reads you this script, word
+        for word:
+      </p>
+      <p class="rounded-surface bg-surface-muted p-3" data-test="driver-texts-script">{{ driverScript }}</p>
+      <p>
+        Only if you say yes does the office member confirm it in our software, in these words, and we keep
+        who confirmed it and when: "{{ DRIVER_TEXT_CONSENT.text }}" Agreeing is optional and is not a
+        condition of your work: the office can send a training link by email or give it to you another way.
       </p>
       <p>
-        Message frequency varies: usually a few texts a month, when training is sent to you. We text
+        Message frequency varies: a training link when training is sent to you, and an idle-engine reminder when your parked truck idles, at most {{ IDLE_TEXT_MAX_PER_DRIVER_DAY }} reminders a day. We text
         between 9 am and 8 pm on the company's clock. Message and data rates may apply. Mobile carriers are
         not liable for delayed or undelivered messages.
       </p>

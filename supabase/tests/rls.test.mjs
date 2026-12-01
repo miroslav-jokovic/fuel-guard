@@ -2467,6 +2467,19 @@ async function main() {
         `insert into training_attempts (org_id, assignment_id, version_id, served) ` +
         `select '${org}', (select id from training_assignments where org_id = '${org}' order by created_at desc limit 1), ` +
         `(select id from training_versions where org_id = '${org}' order by created_at desc limit 1), '[{"questionId":"q","order":["a","b"]}]';`,
+      // 0678: a practice's graph is shape-checked (a start screen and a screens object), and a run hangs
+      // off an assignment and a practice.
+      training_practices: (org) => trainingVersionSeed(org) +
+        `insert into training_practices (org_id, version_id, after_chapter, title, graph, tasks, assets_prefix, created_by) ` +
+        `select '${org}', id, 0, 'rls practice', '{"start":"home","screens":{}}', '[{"text":"rls"}]', 'rls/sim', gen_random_uuid() ` +
+        `from training_versions where org_id = '${org}' order by created_at desc limit 1;`,
+      training_practice_runs: (org) => trainingVersionSeed(org) + trainingAssignmentSeed(org) +
+        `insert into training_practices (org_id, version_id, after_chapter, title, graph, tasks, assets_prefix, created_by) ` +
+        `select '${org}', id, 0, 'rls practice', '{"start":"home","screens":{}}', '[{"text":"rls"}]', 'rls/sim', gen_random_uuid() ` +
+        `from training_versions where org_id = '${org}' order by created_at desc limit 1;` +
+        `insert into training_practice_runs (org_id, assignment_id, practice_id, task_no) ` +
+        `select '${org}', (select id from training_assignments where org_id = '${org}' order by created_at desc limit 1), ` +
+        `(select id from training_practices where org_id = '${org}' order by created_at desc limit 1), 0;`,
       mail_gateway_cursors: (org) =>
         `insert into mail_gateway_mailboxes (org_id, mailbox) values ('${org}', 'rls@example.com') on conflict do nothing;` +
         `insert into mail_gateway_cursors (org_id, mailbox, folder_id, folder_role, delta_link) ` +

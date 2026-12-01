@@ -116,16 +116,17 @@ export async function readOrientationVideoFacts(
   // Chunked and paged like every board read (`applicantBoardReads.ts`): a whole board's ids in one `.in()`
   // overflows the URL, and PostgREST caps a page at 1,000 rows.
   type Page<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
+  type Attestation = { driver_id: string; video_ids: string[]; attested_at: string | null; recorded_by: string | null };
   const [live, attested, sent] = await Promise.all([
     listOrientationVideos(admin, orgId),
-    fetchAllPagedIn<{ driver_id: string; video_ids: string[] }>(driverIds, (chunk) => (from, to) =>
+    fetchAllPagedIn<Attestation>(driverIds, (chunk) => (from, to) =>
       admin
         .from("orientation_video_attestations")
-        .select("id, driver_id, video_ids")
+        .select("id, driver_id, video_ids, attested_at, recorded_by")
         .eq("org_id", orgId)
         .in("driver_id", chunk)
         .order("id")
-        .range(from, to) as unknown as Page<{ driver_id: string; video_ids: string[] }>),
+        .range(from, to) as unknown as Page<Attestation>),
     fetchAllPagedIn<{ id: string; orientation_videos_sent_at: string | null }>(invitationIds, (chunk) => (from, to) =>
       admin
         .from("application_invitations")
@@ -138,10 +139,14 @@ export async function readOrientationVideoFacts(
 
   const required = live.filter((v) => v.required).map((v) => v.id);
   const byDriver = new Map<string, Set<string>>();
+  // AS-6 (§4.5): the newest attestation per driver, and whether the office recorded it (AS-5b).
+  const lastOf = new Map<string, { at: string; inOffice: boolean; by: string | null }>();
   for (const r of attested) {
     const set = byDriver.get(r.driver_id) ?? new Set<string>();
     for (const id of r.video_ids ?? []) set.add(id);
     byDriver.set(r.driver_id, set);
+    const prev = lastOf.get(r.driver_id);
+    if (r.attested_at && (!prev || r.attested_at > prev.at)) lastOf.set(r.driver_id, { at: r.attested_at, inOffice: r.recorded_by != null, by: r.recorded_by });
   }
   const sentAt = new Map(
     sent.map((r) => [r.id, r.orientation_videos_sent_at] as const),
@@ -151,6 +156,7 @@ export async function readOrientationVideoFacts(
       required,
       attested: [...(byDriver.get(s.driverId) ?? [])],
       sentAt: s.invitationId ? (sentAt.get(s.invitationId) ?? null) : null,
+      lastAttestation: lastOf.get(s.driverId) ?? null,
     });
   }
   return out;

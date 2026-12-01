@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { assistantToolsFor, assistantUnitKey, assistantViewsFor, MODULE_KEYS, type ModuleSet } from "@silvicom/shared";
+import { assistantDatasetsFor, assistantToolsFor, callerPermissions, assistantUnitKey, assistantViewsFor, MODULE_KEYS, type ModuleSet } from "@silvicom/shared";
 import type { Env } from "../../../env.js";
 import { askData, type AskTrace } from "../askData.js";
 import type { AssistantEvalCase } from "./assistantEvalSet.js";
@@ -103,11 +103,15 @@ export async function runAssistantEval(
     const allowed = assistantToolsFor(c.role, null, ALL_MODULES);
     // The pages `open_view` may open for the role, as the route computes them (Step 5).
     const views = assistantViewsFor(c.role, null, ALL_MODULES);
+    // And the datasets `query_data` may read for it (D-AIN13), the same way.
+    const datasets = assistantDatasetsFor(c.role, null, ALL_MODULES);
+    // …with the role's shipped named permissions (no carrier switches): the admin holds every one (Q-AIN12).
+    const held = callerPermissions(c.role, {});
     const started = Date.now();
     let firstEventMs: number | undefined;
     const trace = await askData(admin, env, orgId, c.question, allowed, new Date(), c.history ?? [], () => {
       firstEventMs ??= Date.now() - started;
-    }, { views });
+    }, { views, datasets, held });
     const v: EvalVerdict = { ...scoreCase(c, trace), latencyMs: Date.now() - started, ...(firstEventMs === undefined ? {} : { firstEventMs }) };
     verdicts.push(v);
     onCase?.(v, trace.answer);

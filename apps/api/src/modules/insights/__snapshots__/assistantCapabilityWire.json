@@ -458,5 +458,297 @@
         }
       }
     }
+  },
+  {
+    "name": "query_data",
+    "description": "Answer a question no other tool answers by querying a dataset yourself: filter rows (where), group them (group_by), count/sum/avg/min/max/count_distinct (measures, each optionally limited by its own where), divide two measures (ratios, 0-1), keep groups (having), sort (order_by), limit. Example — which drivers use ONE9 most: group_by [driver], measures one9_fills = count where brand eq one9, all_fills = count, ratios share = one9_fills/all_fills, having one9_fills gt 0, order_by share desc. Say the period and that the figures are counted from the records. If a field is refused, fix the call using the field list.\nDataset fuel_fills: Every fuel fill (EFS card purchase), one row each: date, truck, driver, station brand/state/city/store, tank, gallons, cost. Use it for questions that combine these freely — which drivers buy at a brand, who fuels most in a state, how often a truck fills, fills per weekday. NOT for fleet totals of fuel spend, price per gallon, MPG or cost per mile: those have one official figure, use fuel_report. Fields: date (date) — The fill's business date at the station, YYYY-MM-DD.; month (text) — YYYY-MM of date.; week (date) — The Monday starting date's week, YYYY-MM-DD.; weekday (text) — Mon, Tue, Wed, Thu, Fri, Sat or Sun.; truck (text) — Truck unit number as the fleet writes it, e.g. 748.; driver (text) — Driver's full name; empty when the fill carries no driver.; brand (text) — Station chain: pilot (Pilot), flying_j (Flying J), one9 (ONE9), mr_fuel (Mr. Fuel), ez_trip (EZ Trip), xpress_fuel (Xpress Fuel), pride (Pride), stamart (Stamart), arco (ARCO), kwik_trip (Kwik Trip / Kwik Star), road_ranger (Road Ranger), loves (Love's). Empty when the station was not identified.; state (text) — Two-letter state of the purchase.; city (text) — Station city (the vendor's text when the station was not identified).; store (text) — The chain's store number, e.g. 340.; tank (text) — tractor or reefer. Most questions mean tractor fuel: filter tank = tractor.; gallons (number) — Gallons bought.; cost (number) — Dollars paid for the fill (net).\nDataset loads: Every load DELIVERED in the period, one row each (the Loads page's Delivered tab, all dispatchers): delivery day, truck, trailer, driver, dispatcher, customer, origin and destination city/state, McLeod's dispatched miles, loaded or empty, reefer, hazmat, and — only when the rate fields are listed below — what the order pays. Use it for loads per customer, driver, dispatcher, lane or state, and rates by customer or lane. Open (not yet delivered) loads are not in it. With no rate field listed, this person may not see load rates: say so. Rates are McLeod's order figures, not booked revenue (Fleet report: finance_report). Miles are dispatched miles, not measured (fuel_report): say which. Fields: date (date) — Delivery day on the carrier's clock (when the truck left the last delivery stop), YYYY-MM-DD.; month (text) — YYYY-MM of date.; week (date) — The Monday starting date's week, YYYY-MM-DD.; weekday (text) — Mon, Tue, Wed, Thu, Fri, Sat or Sun.; pickup_date (date) — Day the truck left the first pickup, YYYY-MM-DD; empty when not recorded.; load (text) — The load's reference (McLeod order number).; truck (text) — Truck unit number; empty when no truck was assigned.; trailer (text) — Trailer unit number; empty when none.; driver (text) — Driver's full name; empty when none.; co_driver (text) — Team load's second driver; empty on a solo load.; dispatcher (text) — Dispatcher as the dispatch screens name them (fleet in capitals, else login).; customer (text) — McLeod customer (shipper/broker) name; empty on a manual load.; commodity (text) — Commodity as entered on the load.; type (text) — Regular or Reefer (trailer type).; hazmat (text) — yes or no.; loaded (text) — loaded, or empty for an empty move (still a delivered row: filter loaded = loaded to count paid loads).; miles (number) — McLeod's dispatched miles for the move; empty when McLeod gave none (never a zero).; stops (number) — How many stops the load has (pickups + deliveries).; origin_city (text) — City of the first pickup.; origin_state (text) — Two-letter state of the first pickup.; destination_city (text) — City of the last delivery.; destination_state (text) — Two-letter state of the last delivery.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "where": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "field": {
+                "type": "string",
+                "description": "A field of the dataset (or, in having, an output column)."
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "eq",
+                  "neq",
+                  "in",
+                  "not_in",
+                  "gt",
+                  "gte",
+                  "lt",
+                  "lte",
+                  "contains",
+                  "is_empty",
+                  "not_empty"
+                ],
+                "description": "Text compares ignore case. in/not_in take a list in value; is_empty/not_empty take none."
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": [
+                        "string",
+                        "number"
+                      ]
+                    }
+                  }
+                ],
+                "description": "A string, number or list. Dates are YYYY-MM-DD."
+              }
+            },
+            "required": [
+              "field",
+              "op"
+            ]
+          },
+          "description": "Keep only rows matching ALL of these, before grouping."
+        },
+        "group_by": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Up to 3 fields; omit for one total row."
+        },
+        "measures": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "as": {
+                "type": "string",
+                "description": "The output column's name, e.g. one9_fills."
+              },
+              "fn": {
+                "type": "string",
+                "enum": [
+                  "count",
+                  "sum",
+                  "avg",
+                  "min",
+                  "max",
+                  "count_distinct"
+                ]
+              },
+              "field": {
+                "type": "string",
+                "description": "Required for every fn except count."
+              },
+              "where": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "description": "A field of the dataset (or, in having, an output column)."
+                    },
+                    "op": {
+                      "type": "string",
+                      "enum": [
+                        "eq",
+                        "neq",
+                        "in",
+                        "not_in",
+                        "gt",
+                        "gte",
+                        "lt",
+                        "lte",
+                        "contains",
+                        "is_empty",
+                        "not_empty"
+                      ],
+                      "description": "Text compares ignore case. in/not_in take a list in value; is_empty/not_empty take none."
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": [
+                            "string",
+                            "number"
+                          ]
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": [
+                              "string",
+                              "number"
+                            ]
+                          }
+                        }
+                      ],
+                      "description": "A string, number or list. Dates are YYYY-MM-DD."
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "op"
+                  ]
+                },
+                "description": "Count/sum only rows matching these too — e.g. fills at one brand beside all fills."
+              }
+            },
+            "required": [
+              "as",
+              "fn"
+            ]
+          },
+          "description": "Up to 8. Default: count as rows."
+        },
+        "ratios": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "as": {
+                "type": "string"
+              },
+              "numerator": {
+                "type": "string",
+                "description": "A measure's `as`."
+              },
+              "denominator": {
+                "type": "string",
+                "description": "A measure's `as`. A zero denominator gives null."
+              }
+            },
+            "required": [
+              "as",
+              "numerator",
+              "denominator"
+            ]
+          },
+          "description": "numerator ÷ denominator per group, 0-1 — e.g. a share of fills."
+        },
+        "having": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "field": {
+                "type": "string",
+                "description": "A field of the dataset (or, in having, an output column)."
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "eq",
+                  "neq",
+                  "in",
+                  "not_in",
+                  "gt",
+                  "gte",
+                  "lt",
+                  "lte",
+                  "contains",
+                  "is_empty",
+                  "not_empty"
+                ],
+                "description": "Text compares ignore case. in/not_in take a list in value; is_empty/not_empty take none."
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": [
+                        "string",
+                        "number"
+                      ]
+                    }
+                  }
+                ],
+                "description": "A string, number or list. Dates are YYYY-MM-DD."
+              }
+            },
+            "required": [
+              "field",
+              "op"
+            ]
+          },
+          "description": "Keep only groups whose output columns match, after grouping."
+        },
+        "order_by": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "column": {
+                "type": "string"
+              },
+              "desc": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "column"
+            ]
+          },
+          "description": "Output columns to sort by; default the first measure, highest first."
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Rows to return, at most 50 (default 25)."
+        },
+        "dataset": {
+          "type": "string",
+          "enum": [
+            "fuel_fills",
+            "loads"
+          ]
+        },
+        "period": {
+          "type": "string",
+          "enum": [
+            "this_month",
+            "last_month",
+            "this_quarter",
+            "last_quarter",
+            "year_to_date",
+            "last_year",
+            "last_n_days"
+          ],
+          "description": "Calendar period on the carrier's clock (default last 30 days). Ignored when from/to are given."
+        },
+        "days": {
+          "type": "integer",
+          "description": "Only for period=last_n_days (default 30)."
+        },
+        "from": {
+          "type": "string",
+          "description": "First day, YYYY-MM-DD (with to)."
+        },
+        "to": {
+          "type": "string",
+          "description": "Last day, YYYY-MM-DD, inclusive. At most 366 days."
+        }
+      },
+      "required": [
+        "dataset"
+      ]
+    }
   }
 ]

@@ -187,7 +187,8 @@ describe("TrainingPage › Send to drivers", () => {
     await w.findAll('tbody input[type="checkbox"]')[0]!.setValue(true);
     await flushPromises();
     const box = w.find('[data-test="send-agreed"]');
-    expect(box.text()).toContain("They agreed to get texts from us at this number");
+    expect(box.text()).toContain("they agreed to get texts from us at this number");
+    expect(box.find('[data-test="send-script"]').text()).toContain("Do you agree?");
     expect(w.findAll("tbody tr")[0]!.text()).toContain("You send the link");
     await box.find('input[type="checkbox"]').setValue(true);
     await flushPromises();

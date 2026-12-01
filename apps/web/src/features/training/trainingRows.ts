@@ -93,6 +93,7 @@ export const LESSON_STATUS: Record<LessonStatus, { label: string; tone: BadgeTon
   watch: { label: "Watching", tone: "info" },
   rewatch: { label: "Watching again", tone: "warning" },
   quiz: { label: "Quiz open", tone: "info" },
+  practice: { label: "Practice open", tone: "info" },
   passed: { label: "Passed", tone: "success" },
 };
 
