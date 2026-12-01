@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseRecorder, expectOrgScoped, type RecordedQuery } from "../testing/supabaseRecorder.js";
-import type { Env } from "../env.js";
+import { testEnv } from "../testing/testEnv.js";
 
 /**
  * The idle-text detector's minute (IDLE-TEXTS-PLAN IT3, D-IT1–D-IT3, D-IT7). Samsara's two live reads are
@@ -20,7 +20,7 @@ const ORG = "org-1";
 const NOW = new Date("2026-12-01T18:00:00Z"); // noon in Illinois, inside the texting window
 const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
 const ELGIN = { lat: 42.0372, lng: -88.2812 };
-const env = {} as Env;
+const env = testEnv();
 
 const position = (vehicle: string, over: Record<string, unknown> = {}) => ({
   vehicle_id: vehicle, ...ELGIN, heading_degrees: 0, speed_mph: 0, is_ecu_speed: true, formatted_location: "Airport Rd, Elgin, IL, 60123",
