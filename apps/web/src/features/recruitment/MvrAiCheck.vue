@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { acceptFor, DOCUMENT_CONTENT_TYPES, toJurisdictionCode, printedDay, type MvrReport } from "@silvicom/shared";
+import { acceptFor, DOCUMENT_CONTENT_TYPES, mvrShowsMedicallyCertified, toJurisdictionCode, printedDay, type MvrReport } from "@silvicom/shared";
 import { AppButton as BaseButton, AppCallout, FactList, type Fact } from "@silvicom/ui";
 import FileDropzone from "@/components/ui/FileDropzone.vue";
 import { useToastStore } from "@/stores/toast";
@@ -19,7 +19,7 @@ import { useMvrCheck } from "@/features/recruitment/useMvrCheck";
  */
 const props = defineProps<{ driverId: string }>();
 const emit = defineEmits<{
-  use: [values: { documentId: string; occurredOn: string; jurisdiction: string; result: string; performedBy: string; reference: string }];
+  use: [values: { documentId: string; occurredOn: string; jurisdiction: string; result: string; performedBy: string; reference: string; medicallyCertified: boolean }];
 }>();
 
 const toast = useToastStore();
@@ -61,6 +61,8 @@ function use(): void {
     result: summary(d.report),
     performedBy: d.report.issuer ?? "",
     reference: "",
+    // D-AS11: a prefill only — the tick stays the recruiter's to confirm against the PDF.
+    medicallyCertified: mvrShowsMedicallyCertified(d.report, d.findings),
   });
 }
 

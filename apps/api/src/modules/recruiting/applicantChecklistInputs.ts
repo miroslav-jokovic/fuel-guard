@@ -180,7 +180,11 @@ export async function checklistInputs(
       qualificationKinds: kinds,
       mvrs: own
         .filter((r) => r.kind === "mvr")
-        .map((r) => ({ jurisdiction: r.jurisdiction ?? null, occurredOn: r.occurred_on })),
+        .map((r) => ({
+          jurisdiction: r.jurisdiction ?? null,
+          occurredOn: r.occurred_on,
+          medicallyCertified: r.medically_certified === "true",
+        })),
       // G-3: thirty days before Part 1 finished — or, on a legacy link, before it was sent. A v2 link
       // whose Part 1 is still open has no floor yet, and its MVR is not orderable before Part 1 anyway.
       mvrFreshSince: mvrFreshSince(v2 ? inv?.intake_completed_at : inv?.created_at, zone),
