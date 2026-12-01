@@ -70,3 +70,40 @@ describe("adding another licence", () => {
     expect(w.text()).toContain(copy.kindOptions.clp);
   });
 });
+
+/** Phone audit 2026-12-01: every box filled, then Continue, held the driver with the only way on a second button. */
+describe("Continue with a licence typed in and not yet added", () => {
+  async function fill(w: ReturnType<typeof mount>, expiry: string | null) {
+    await button(w, copy.add).trigger("click");
+    w.findComponent(AppCombobox).vm.$emit("update:modelValue", "OH");
+    await w.find("#p1-other-number").setValue("OH-555");
+    await kindGroup(w).vm.$emit("update:modelValue", "non_cdl");
+    if (expiry) await w.findComponent(AppTypedDate).vm.$emit("update:modelValue", expiry);
+  }
+  const commit = (w: ReturnType<typeof mount>) => (w.vm as unknown as { commitPending: () => boolean }).commitPending();
+
+  it("adds a complete entry itself, so Continue goes on", async () => {
+    const { w, answers } = mountIt();
+    await fill(w, "2020-12-31");
+    expect(commit(w)).toBe(true);
+    expect(answers.others).toHaveLength(1);
+  });
+
+  it("holds an incomplete entry, with its own reason", async () => {
+    const { w, answers } = mountIt();
+    await fill(w, null);
+    expect(commit(w)).toBe(false);
+    await w.vm.$nextTick();
+    expect(answers.others).toEqual([]);
+    expect(w.text()).toContain(copy.missingExpiry);
+  });
+
+  it("no longer shows 'Add the license, or answer No.' once a licence is listed", async () => {
+    const answers: PartOneAnswers = { ...emptyPartOneAnswers(), otherHeld: true };
+    const w = mount(PartOneOtherLicences, { props: { errors: { otherHeld: copy.needOne }, answers, "onUpdate:answers": () => {} } });
+    expect(w.text()).toContain(copy.needOne);
+    answers.others.push({ state_code: "OH", agency: "", licence_number: "OH-555", expires_on: "2020-12-31", kind: "non_cdl" });
+    await w.setProps({ answers: { ...answers } });
+    expect(w.text()).not.toContain(copy.needOne);
+  });
+});

@@ -145,8 +145,11 @@ useHandoffPoll(
   },
 );
 
+const otherLicences = ref<InstanceType<typeof PartOneOtherLicences> | null>(null);
+
 function onContinue(): void {
   if (flow.kept.value) return flow.acknowledgeKept();
+  if (flow.screen.value === "otherLicences" && otherLicences.value && !otherLicences.value.commitPending()) return;
   if (isPhotoScreen(flow.screen.value) && holding.value) {
     unsent.value = true;
     return;
@@ -177,6 +180,7 @@ function onContinue(): void {
       />
       <PartOneOtherLicences
         v-else-if="flow.screen.value === 'otherLicences'"
+        ref="otherLicences"
         v-model:answers="answers"
         :errors="flow.errors.value"
       />
