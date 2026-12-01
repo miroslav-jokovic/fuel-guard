@@ -51,6 +51,16 @@ export interface IdleTextsResult {
 type Live = { episode: OpenEpisodeRow; position: VehiclePositionRow; state: string | null };
 
 /**
+ * When each open stop's engine blip began (Q-IT10), from the minute that saw it On to the minute it idles
+ * again. In memory, as the yard cache is: the tick runs in one process (the `general` lease). A restart
+ * forgets it, and `episodeStep` then bounds the blip from the last Idle minute instead — shorter, so it
+ * may leave a stop split, never join one the rule would not.
+ */
+const blipOnSince = new Map<string, string>();
+/** Tests only: forget the blips, as a restart does. */
+export const __resetBlipMemory = () => blipOnSince.clear();
+
+/**
  * Step every open episode and every idling truck: end what stopped, open what qualifies, keep the rest.
  * Returns the episodes still open with the position that kept them open.
  */
@@ -69,7 +79,18 @@ async function stepEpisodes(admin: SupabaseClient, orgId: string, positions: Map
     }
     withEpisode.add(ep.vehicle_id);
     const pos = positions.get(ep.vehicle_id) ?? null;
-    const step = episodeStep({ idleSince: ep.idle_since, startedLat: ep.started_lat, startedLng: ep.started_lng }, pos ? asIdlePosition(pos) : null, now);
+    const step = episodeStep(
+      { idleSince: ep.idle_since, startedLat: ep.started_lat, startedLng: ep.started_lng, lastCheckedAt: ep.last_checked_at, blipOnSince: blipOnSince.get(ep.id) ?? null },
+      pos ? asIdlePosition(pos) : null,
+      now,
+    );
+    // A blip seen this minute keeps its Samsara On instant for the minute the engine idles again (Q-IT10);
+    // the stop is neither judged nor recorded meanwhile, so `last_checked_at` stays the last Idle minute.
+    if (step.kind === "pause") {
+      if (pos?.engine_state_at) blipOnSince.set(ep.id, pos.engine_state_at);
+      continue;
+    }
+    blipOnSince.delete(ep.id);
     if (step.kind === "continue" && pos) live.push({ episode: ep, position: pos, state: stateFromFormattedLocation(pos.formatted_location) });
     if (step.kind === "end") {
       await endEpisode(admin, orgId, ep.id, step.reason, nowIso);

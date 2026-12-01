@@ -37,12 +37,14 @@ export interface OpenEpisodeRow {
   started_lat: number;
   started_lng: number;
   samsara_incident_url: string | null;
+  /** The last minute that saw the truck idling on a live sample (`episodeStep`'s blip bound, Q-IT10). */
+  last_checked_at: string;
 }
 
 export async function readOpenEpisodes(admin: SupabaseClient, orgId: string): Promise<OpenEpisodeRow[]> {
   const { data, error } = await admin
     .from("idle_episodes")
-    .select("id, vehicle_id, idle_since, started_lat, started_lng, samsara_incident_url")
+    .select("id, vehicle_id, idle_since, started_lat, started_lng, samsara_incident_url, last_checked_at")
     .eq("org_id", orgId)
     .is("ended_at", null)
     .limit(1000);
@@ -73,7 +75,7 @@ export async function openEpisode(admin: SupabaseClient, orgId: string, e: NewEp
       last_checked_at: e.now,
       idle_minutes: Math.max(0, Math.floor((Date.parse(e.now) - Date.parse(e.idleSince)) / 60_000)),
     })
-    .select("id, vehicle_id, idle_since, started_lat, started_lng, samsara_incident_url")
+    .select("id, vehicle_id, idle_since, started_lat, started_lng, samsara_incident_url, last_checked_at")
     .single();
   if (isUniqueViolation(error)) return null;
   if (error || !data) throw new Error(`idle_episodes open: ${error?.message ?? "no row"}`);
@@ -87,7 +89,7 @@ export async function openEpisode(admin: SupabaseClient, orgId: string, e: NewEp
 export async function readEndedEpisode(admin: SupabaseClient, orgId: string, vehicleId: string, idleSince: string): Promise<OpenEpisodeRow | null> {
   const { data, error } = await admin
     .from("idle_episodes")
-    .select("id, vehicle_id, idle_since, started_lat, started_lng, samsara_incident_url")
+    .select("id, vehicle_id, idle_since, started_lat, started_lng, samsara_incident_url, last_checked_at")
     .eq("org_id", orgId)
     .eq("vehicle_id", vehicleId)
     .eq("idle_since", idleSince)
@@ -135,7 +137,9 @@ export async function recordEpisodeCheck(admin: SupabaseClient, orgId: string, i
   const { error } = await admin
     .from("idle_episodes")
     .update({
-      last_checked_at: c.now,
+      // Advanced only by a minute that saw the truck on a live sample: it is what bounds an engine blip no
+      // minute saw (Q-IT10, `episodeStep`), and a stale sample says nothing about when the engine was idling.
+      ...(c.holdReason === "stale_position" ? {} : { last_checked_at: c.now }),
       idle_minutes: Math.max(0, Math.floor(c.idleMinutes)),
       decision: c.decision,
       hold_reason: c.holdReason,

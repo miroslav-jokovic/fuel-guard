@@ -40,7 +40,7 @@ describe("idle episodes — open, continue, end (D-IT1)", () => {
   it("ends when the engine stops or leaves idle, the truck moves, or the truck goes silent", () => {
     const open = { idleSince: ago(16), startedLat: ELGIN.lat, startedLng: ELGIN.lng };
     expect(episodeStep(open, pos({ engineState: "Off", engineStateAt: ago(1) }), NOW)).toEqual({ kind: "end", reason: "engine_off", thenOpen: false });
-    expect(episodeStep(open, pos({ engineState: "On", engineStateAt: ago(1) }), NOW)).toEqual({ kind: "end", reason: "engine_on", thenOpen: false });
+    expect(episodeStep(open, pos({ engineState: "On", engineStateAt: ago(6) }), NOW)).toEqual({ kind: "end", reason: "engine_on", thenOpen: false });
     expect(episodeStep(open, pos({ lat: ELGIN.lat + 0.003 }), NOW)).toEqual({ kind: "end", reason: "moved", thenOpen: false });
     expect(episodeStep(open, pos({ speedMph: 4 }), NOW)).toEqual({ kind: "end", reason: "moved", thenOpen: false });
     expect(episodeStep(open, pos({ sampledAt: ago(31) }), NOW)).toEqual({ kind: "end", reason: "stale", thenOpen: false });
@@ -78,6 +78,33 @@ describe("idle episodes — what production's first minute taught (2026-12-01)",
     expect(resumesEndedEpisode(ended, pos({ engineStateAt: ago(20) }), NOW)).toBe(false);
     expect(resumesEndedEpisode(ended, pos({ engineStateAt: ago(40), lat: ELGIN.lat + 0.003 }), NOW)).toBe(false);
     expect(resumesEndedEpisode(ended, pos({ engineStateAt: ago(40), sampledAt: ago(5) }), NOW)).toBe(false);
+  });
+});
+
+describe("idle episodes — a short On inside one stop (Q-IT10)", () => {
+  const open = { idleSince: ago(40), startedLat: ELGIN.lat, startedLng: ELGIN.lng, lastCheckedAt: ago(4) };
+
+  it("keeps the stop through an On shorter than 5 minutes that a minute saw, timed by Samsara, and ends it at 5", () => {
+    expect(episodeStep(open, pos({ engineState: "On", engineStateAt: ago(4.9) }), NOW)).toEqual({ kind: "pause" });
+    expect(episodeStep(open, pos({ engineState: "On", engineStateAt: ago(5) }), NOW)).toEqual({ kind: "end", reason: "engine_on", thenOpen: false });
+    // Idle again: 4.5 minutes of On by Samsara's two instants is the same stop; 5 is a new one.
+    expect(episodeStep({ ...open, blipOnSince: ago(5) }, pos({ engineStateAt: ago(0.5) }), NOW)).toEqual({ kind: "continue" });
+    expect(episodeStep({ ...open, blipOnSince: ago(5.5) }, pos({ engineStateAt: ago(0.5) }), NOW)).toMatchObject({ kind: "end", reason: "engine_on" });
+  });
+
+  it("joins an On no minute saw only when it cannot have reached 5 minutes", () => {
+    // Last live Idle minute 2 min ago; its sample at most 2 min older: an On of at most 3.5 min.
+    expect(episodeStep({ ...open, lastCheckedAt: ago(2) }, pos({ engineStateAt: ago(0.5) }), NOW)).toEqual({ kind: "continue" });
+    // Idle again 3.5 min after that minute: the On may have been 5.5 min — a new stop.
+    expect(episodeStep({ ...open, lastCheckedAt: ago(4) }, pos({ engineStateAt: ago(0.5) }), NOW)).toMatchObject({ kind: "end", reason: "engine_on" });
+    // No last minute known: never joined.
+    expect(episodeStep({ ...open, lastCheckedAt: null }, pos({ engineStateAt: ago(0.5) }), NOW)).toMatchObject({ kind: "end", reason: "engine_on" });
+  });
+
+  it("still ends a blip that moved the truck, and keeps a joined stop on the minutes after", () => {
+    expect(episodeStep(open, pos({ engineState: "On", engineStateAt: ago(1), lat: ELGIN.lat + 0.003 }), NOW)).toEqual({ kind: "end", reason: "moved", thenOpen: false });
+    // The minute after a join: the Idle instant is older than the last Idle minute.
+    expect(episodeStep({ ...open, lastCheckedAt: ago(1) }, pos({ engineStateAt: ago(3) }), NOW)).toEqual({ kind: "continue" });
   });
 });
 
