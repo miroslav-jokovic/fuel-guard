@@ -23,6 +23,9 @@ export const MODULE_KEYS = [
   // INTEGRATION-API-PLAN D-API4 (0680): Silvicom turns API access on per organization from the platform
   // console; only then may that org's admin issue API tokens. Off by default, like every module here.
   "api_access",
+  // REPAIR-SEARCH-PLAN §9.4 (0681): Breakdowns. Off by default — the production shadow and pilot switch it on
+  // for one carrier before anyone else sees it, and switching it off hides every Breakdowns screen again.
+  "roadrepair",
 ] as const;
 export type ModuleKey = (typeof MODULE_KEYS)[number];
 
@@ -35,6 +38,7 @@ export const MODULE_LABELS: Record<ModuleKey, string> = {
   navigation: "Navigation",
   chat_ai: "Chat AI catch-up",
   api_access: "API access",
+  roadrepair: "Breakdowns",
 };
 
 /**

@@ -1025,6 +1025,28 @@
         "why": "no rows in production 2026-09-21; bounded by the number of orgs."
       }
     },
+    "breakdowns": {
+      "module": "roadrepair",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": 20,
+        "why": "one case per broken-down truck or trailer (REPAIR-SEARCH-PLAN RS5a, D-IRS2). Measured: ~147 outside repairs a month (~5 a day); 20 is the ceiling. Kept: the operational record of every breakdown and what was done."
+      }
+    },
+    "breakdown_events": {
+      "module": "roadrepair",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": 300,
+        "why": "append-only acts on a breakdown (open, locate, describe, search, call, choose, send, link, close): ~10 per case x ~5 cases a day is ~50 a day; 300 is the ceiling. Kept with its case (RS5a)."
+      }
+    },
     "repair_shop_claims": {
       "module": "roadrepair",
       "layer": "core",
