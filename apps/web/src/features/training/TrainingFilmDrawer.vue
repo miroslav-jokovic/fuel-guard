@@ -229,10 +229,22 @@ async function doWithdraw() {
                 <span class="min-w-0">
                   <span class="block text-xs text-ink-tertiary">Point {{ p.point + 1 }} · version {{ k + 1 }}</span>
                   <span class="block text-ink">{{ q.prompt }}</span>
-                  <span class="block text-xs text-ink-tertiary">Right: {{ q.choices[q.answerIndex] }}</span>
+                  <!-- A tap question (0675): its screens with the right area drawn, as captured from the take. -->
+                  <span v-if="q.kind === 'tap' && q.steps" class="mt-1 flex gap-2" data-test="tap-question-screens">
+                    <span v-for="(st, n) in q.steps" :key="n" class="relative block w-20 overflow-hidden rounded-control ring-1 ring-edge" :style="{ aspectRatio: `${st.w} / ${st.h}` }">
+                      <img :src="st.imgUrl" :alt="`Screen ${n + 1}${st.label ? `: ${st.label}` : ''}`" class="block h-full w-full" />
+                      <span
+                        class="absolute rounded-sm ring-2 ring-success-600"
+                        :style="{ left: `${(st.target[0] / st.w) * 100}%`, top: `${(st.target[1] / st.h) * 100}%`, width: `${((st.target[2] - st.target[0]) / st.w) * 100}%`, height: `${((st.target[3] - st.target[1]) / st.h) * 100}%` }"
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </span>
+                  <span v-else class="block text-xs text-ink-tertiary">Right: {{ q.choices[q.answerIndex] }}</span>
                 </span>
                 <span v-if="editable" class="flex shrink-0 gap-1">
-                  <AppButton size="sm" variant="ghost" @click="editing = { question: q }">Edit</AppButton>
+                  <!-- A tap question comes from its take and is replaced from it, never edited here (the API refuses). -->
+                  <AppButton v-if="q.kind !== 'tap'" size="sm" variant="ghost" @click="editing = { question: q }">Edit</AppButton>
                   <AppButton size="sm" variant="ghost" @click="remove(q)">Remove</AppButton>
                 </span>
               </li>

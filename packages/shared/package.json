@@ -8,6 +8,10 @@
       "types": "./src/index.ts",
       "silvicom-server": "./dist-server/index.js",
       "default": "./src/index.ts"
+    },
+    "./sim": {
+      "types": "./src/training/sim.ts",
+      "default": "./src/training/sim.ts"
     }
   },
   "types": "./src/index.ts",

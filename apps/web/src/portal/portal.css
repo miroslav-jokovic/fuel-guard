@@ -250,3 +250,60 @@ video {
 :root:fullscreen .ctl { position: fixed; left: 0; right: 0; bottom: 0; z-index: 11; margin: 0; padding: 10px 14px; background: var(--color-surface); }
 :root:fullscreen #snd:not([hidden]) { position: fixed; top: 14px; left: 14px; right: 14px; z-index: 12; margin: 0; }
 :root:fullscreen #stopnote:not(:empty) { position: fixed; left: 14px; right: 14px; bottom: 82px; z-index: 12; padding: 2px 14px 14px; border-radius: 14px; background: var(--color-surface); }
+
+/* ── Captured app screens: tap questions and the practice (0675, SAMSARA-DRIVER-APP-TRAINING-PLAN §11.4) ── */
+.shot {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  border: 1px solid var(--color-edge);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--color-surface);
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.shot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+}
+.shot .dot {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border-radius: 50%;
+  border: 3px solid var(--color-surface);
+  box-shadow: 0 0 0 2px var(--color-ink);
+  pointer-events: none;
+}
+.shot .field {
+  position: absolute;
+  border: 2px solid var(--color-ink);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 16px; /* 16px stops an iPhone zooming the page when the field takes focus */
+  padding: 0 8px;
+}
+.task {
+  background: var(--color-surface-muted);
+  border-left: 4px solid var(--color-ink);
+  border-radius: 8px;
+  padding: 12px 14px;
+  font-weight: 600;
+  font-size: 18px;
+  line-height: 1.35;
+}
+.row {
+  display: flex;
+  gap: 10px;
+}
+.row > .big {
+  flex: 1;
+}

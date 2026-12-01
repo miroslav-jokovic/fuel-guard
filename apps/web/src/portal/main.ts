@@ -2,7 +2,9 @@ import "virtual:portal-tokens.css";
 import "./portal.css";
 import type { TrainingAnswerFeedback, TrainingPortalFilm, TrainingPortalHome, TrainingPortalQuiz } from "@silvicom/shared";
 import { createApi, LinkError, type PortalApi } from "./api";
+import { showPractice, type PracticeDeps } from "./practiceScreen";
 import { clock, megabytes, pickHeight, resumeAt, seekIsOurs, type ConnectionHint, type DataMode } from "./signal";
+import { tapQuestion } from "./tapScreens";
 
 /**
  * The driver's safety-training page, `/t/:token` (SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS §8–§9, D-TR2/4/7/8).
@@ -62,7 +64,7 @@ function problem(e: unknown): void {
   render(`<p class="lead" data-test="problem">${esc(msg)}</p>`);
 }
 
-const STATUS: Record<string, string> = { locked: "🔒 After the video before", watch: "▶ Start", rewatch: "↺ Watch a part again", quiz: "✎ Questions waiting", passed: "✓ Passed" };
+const STATUS: Record<string, string> = { locked: "🔒 After the video before", watch: "▶ Start", rewatch: "↺ Watch a part again", quiz: "✎ Questions waiting", practice: "✎ Practice waiting", passed: "✓ Passed" };
 /** A film half watched says where it picks up (D-TR20), so a driver coming back knows nothing was lost. */
 const statusOf = (l: TrainingPortalHome["lessons"][number]) => (l.status === "watch" && (l.positionMs ?? 0) > 5000 ? `▶ Continue from ${clock(l.positionMs)}` : (STATUS[l.status] ?? ""));
 
@@ -188,6 +190,8 @@ async function showFilm(versionId: string, replayFrom?: number): Promise<void> {
   // Open questions are asked at once — unless the driver chose to watch the part again first.
   if (f.status === "quiz" && replayFrom === undefined) return void showQuiz(f);
   if (f.status === "passed") return void showHome();
+  // Every stop passed, the lesson's practice still to do (0675, §11.4).
+  if (f.status === "practice") return void showPractice(f, practiceDeps);
   const chosen = pickHeight(f.renditions.map((r) => r.height), dataMode(), conn());
   const r = f.renditions.find((x) => x.height === chosen) ?? f.renditions[0];
   if (!r) return problem(new LinkError("This video is not ready yet. Try again later.", "not_ready", 409));
@@ -386,23 +390,25 @@ async function showQuiz(f: TrainingPortalFilm): Promise<void> {
       <div class="dots" aria-hidden="true">${q.questions.map((_, k) => `<i class="${k <= i ? "on" : ""}"></i>`).join("")}</div>
       <p class="small">Question ${i + 1} of ${total}</p>
       <h2 class="q">${esc(x.prompt)}</h2>
-      ${x.choices.map((c) => `<button class="ans" data-c="${esc(c.id)}">${esc(c.text)}</button>`).join("")}
+      ${x.kind === "tap" ? `<div id="taps" data-test="tap-question"></div>` : x.choices.map((c) => `<button class="ans" data-c="${esc(c.id)}">${esc(c.text)}</button>`).join("")}
       <div id="fb" aria-live="polite"></div>
       <button class="big ghost" id="again" data-test="watch-again">Watch this part again</button>`);
-    app.querySelectorAll<HTMLButtonElement>(".ans").forEach((b) => (b.onclick = () => void choose(b.dataset.c!)));
+    app.querySelectorAll<HTMLButtonElement>(".ans").forEach((b) => (b.onclick = () => void choose({ choiceId: b.dataset.c! })));
+    // A tap question (0675): the driver taps each captured screen; the server grades where.
+    if (x.kind === "tap") tapQuestion(document.getElementById("taps")!, (x.steps ?? []).map((st) => ({ img: st.imgUrl, w: st.w, h: st.h, ...(st.label ? { label: st.label } : {}) })), (taps) => void choose({ taps }));
     (document.getElementById("again") as HTMLButtonElement).onclick = () => void replay();
   };
 
   /** Back to the start of this segment; the open questions wait for when it ends again. */
   const replay = () => void showFilm(f.versionId, f.stop?.startMs ?? 0);
 
-  const choose = async (choiceId: string) => {
+  const choose = async (given: { choiceId: string } | { taps: Array<{ x: number; y: number }> }) => {
     const x = q.questions[i]!;
     app.querySelectorAll<HTMLButtonElement>(".ans").forEach((b) => (b.disabled = true));
     (document.getElementById("again") as HTMLButtonElement).hidden = true;
     let out;
     try {
-      out = await api.answer(q.attemptId, x.id, choiceId);
+      out = await api.answer(q.attemptId, x.id, given);
     } catch (e) {
       return problem(e);
     }
@@ -412,7 +418,7 @@ async function showQuiz(f: TrainingPortalFilm): Promise<void> {
       box.innerHTML = `<p class="note">No signal. Your answer is saved on this phone and will be checked when signal is back.</p>`;
     } else {
       fb[x.id] = out.feedback;
-      const mine = app.querySelector<HTMLButtonElement>(`.ans[data-c="${CSS.escape(choiceId)}"]`);
+      const mine = "choiceId" in given ? app.querySelector<HTMLButtonElement>(`.ans[data-c="${CSS.escape(given.choiceId)}"]`) : null;
       mine?.classList.add(out.feedback.right ? "right" : "wrong");
       box.innerHTML = out.feedback.right
         ? `<div class="why" data-test="why"><b>✓ Right.</b> ${esc(out.feedback.why ?? "")}</div>`
@@ -462,6 +468,8 @@ async function showQuiz(f: TrainingPortalFilm): Promise<void> {
 
   ask();
 }
+
+const practiceDeps: PracticeDeps = { api, render, esc, problem, home: () => void showHome(), film: (id) => void showFilm(id), showSignal };
 
 window.addEventListener("online", () => {
   void api.flushSpans().then(showSignal);
