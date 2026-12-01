@@ -30,6 +30,8 @@ export interface HiringEvidenceInput {
   reference: string | null;
   /** An MVR's state or licensing authority (AF7); null for the other two acts. */
   jurisdiction?: string | null;
+  /** D-AS11: the record shows the driver medically certified. MVR only. */
+  medicallyCertified?: boolean;
   /** Optional: an act is recordable before its printout is to hand. */
   file: File | null;
   /**
@@ -116,6 +118,7 @@ export function useRecordHiringAct() {
           performed_by: input.performedBy,
           reference: input.reference,
           jurisdiction: input.jurisdiction ?? null,
+          medically_certified: input.medicallyCertified ?? null,
         },
       });
       if (!filed.ok || !filed.data) {

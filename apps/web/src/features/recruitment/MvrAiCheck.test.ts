@@ -91,6 +91,8 @@ describe("MvrAiCheck", () => {
     expect(w.emitted("use")![0]![0]).toEqual({
       documentId: "doc-mvr", occurredOn: "2026-11-01", jurisdiction: "IL",
       result: "SUSPENDED · class A · 1 violation", performedBy: "SambaSafety", reference: "",
+      // D-AS11: the record reads CERTIFIED with no medical finding, so the tick is prefilled.
+      medicallyCertified: true,
     });
   });
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DOCUMENT_PROFILES } from "./documentReadingContract.js";
 import { emptyMvrReport, mvrReportFieldCriticality, mvrReportSchema, type MvrReport } from "./mvrReportContract.js";
-import { mvrReportFindings, printedDay, type MvrApplicantFacts } from "./mvrReportFindings.js";
+import { mvrReportFindings, mvrShowsMedicallyCertified, printedDay, type MvrApplicantFacts } from "./mvrReportFindings.js";
 
 /**
  * The checking layer over a read MVR (HIRING-WORKFLOW-AUDIT §14, OF6, Q-OF5). Each case is one rule, against a
@@ -123,5 +123,17 @@ describe("the profile", () => {
   it("never asks for a date of birth or an address", () => {
     const keys = JSON.stringify(Object.keys(mvrReportSchema.shape)).toLowerCase();
     expect(keys).not.toMatch(/birth|dob|address|ssn/);
+  });
+});
+
+describe("the medically-certified prefill (D-AS11)", () => {
+  const shows = (r: MvrReport) => mvrShowsMedicallyCertified(r, mvrReportFindings(r, ANA, TODAY));
+  it("is ticked for a record that reads certified and in date", () => {
+    expect(shows(clean())).toBe(true);
+  });
+  it("is left unticked when the status is unread, not certified, or expired", () => {
+    expect(shows(clean({ medicalCertificationStatus: null }))).toBe(false);
+    expect(shows(clean({ medicalCertificationStatus: "NOT CERTIFIED" }))).toBe(false);
+    expect(shows(clean({ medicalExpires: "01/01/2026" }))).toBe(false);
   });
 });
