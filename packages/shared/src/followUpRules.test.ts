@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  alertRuleKey,
+  isEvidenceOnlyAlert,
   alertRuleDefault,
   decideOpen,
   FIXED_RULES,
@@ -187,5 +189,15 @@ describe("severity and derived states", () => {
     expect(warnedAfterContact(iso(NOW), iso(NOW - H))).toBe(true);
     expect(warnedAfterContact(iso(NOW - 2 * H), iso(NOW - H))).toBe(false);
     expect(warnedAfterContact(iso(NOW), null)).toBe(false);
+  });
+});
+
+describe("idle alerts are collected as evidence, never counted (IDLE-TEXTS D-IT1)", () => {
+  const config = (triggerTypeIds: number[], isEnabled = true) => ({ id: "c1", name: "Idling", isEnabled, triggerTypeIds });
+  it("collects an enabled idling configuration's incidents while its desk rule stays off", () => {
+    expect(isEvidenceOnlyAlert(config([1019]))).toBe(true);
+    expect(resolveFollowUpRules([config([1019])], []).find((r) => r.key === alertRuleKey("c1"))!.enabled).toBe(false);
+    expect(isEvidenceOnlyAlert(config([1019], false))).toBe(false);
+    expect(isEvidenceOnlyAlert(config([1000]))).toBe(false);
   });
 });

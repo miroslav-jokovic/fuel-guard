@@ -150,13 +150,24 @@ export interface AlertConfigurationSummary {
 export const OUT_OF_ROUTE_TRIGGER = 1027;
 
 /**
+ * Samsara's idling trigger type. Its rule stays off on the desk (below), but its incidents are still
+ * COLLECTED: the idle-text detector attaches each to its own episode as evidence (IDLE-TEXTS D-IT1).
+ */
+export const IDLE_ALERT_TRIGGER = 1019;
+
+/** Alert configurations whose incidents are collected though no desk rule counts them: the idle ones (D-IT1). */
+export function isEvidenceOnlyAlert(config: AlertConfigurationSummary): boolean {
+  return config.isEnabled && config.triggerTypeIds.includes(IDLE_ALERT_TRIGGER);
+}
+
+/**
  * Trigger ids whose alerts are OFF by default, each with the reason (plan §1.6):
  * 1019 idling (owner ruling — the idle module's), 1003 temperature (reefer, 0 incidents), 5016
  * towing-zone geofence (real-time, already pushed to the driver and the role), 5033/5039/1023 safety
  * behaviours (read directly as safety events — counting the alert too would double them), 5005 DVIR
  * submitted (read directly as defects), 1013/1021/1022 engine on/off and movement on their own.
  */
-const OFF_BY_DEFAULT = new Set([1019, 1003, 5016, 5017, 5033, 5039, 1023, 5005, 1013, 1021, 1022]);
+const OFF_BY_DEFAULT = new Set([IDLE_ALERT_TRIGGER, 1003, 5016, 5017, 5033, 5039, 1023, 5005, 1013, 1021, 1022]);
 /** Named trigger ids: speed (1000, 5022), critically low fuel (1005), panic button (1034), dashcam disconnected (1012/1046/1045). */
 const SPEED_TRIGGERS = new Set([1000, 5022]);
 const LOW_FUEL_TRIGGERS = new Set([1005]);
