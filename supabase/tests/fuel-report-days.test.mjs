@@ -1,4 +1,4 @@
-// FuelGuard — fuel_report_days / fuel_report_drivers / fuel_report_sites matrix (migrations 0405, 0674; FS1 of
+// FuelGuard — fuel_report_days / fuel_report_drivers / fuel_report_sites matrix (migrations 0405, 0675; FS1 of
 // docs/plans/fuel/FUEL-SAVINGS-AND-IDLE-ENGINE-PLAN.md).
 //
 // The Fuel Costs report filters fuel by truck, state, station and network and shows it per day. The
@@ -68,7 +68,7 @@ const ONE9 = await station("one9", "1251", "TX", "Dallas");
 const LOVES = await station("loves", "88", "CA", "Barstow");
 const V1 = (await one(`insert into vehicles (org_id,unit_number,tank_capacity_gal) values ($1,'754',150) returning id`, [ORG])).id;
 const V2 = (await one(`insert into vehicles (org_id,unit_number,tank_capacity_gal) values ($1,'612',150) returning id`, [ORG])).id;
-// 0674: drivers, so the Drivers table has names to group by. Amy drives 754, Ben 612; a fill with no
+// 0675: drivers, so the Drivers table has names to group by. Amy drives 754, Ben 612; a fill with no
 // driver stays a row of its own.
 const AMY = (await one(`insert into drivers (org_id,full_name) values ($1,'Amy Able') returning id`, [ORG])).id;
 const BEN = (await one(`insert into drivers (org_id,full_name) values ($1,'Ben Baker') returning id`, [ORG])).id;
@@ -156,7 +156,7 @@ const CASES = [
   ["in + unknown in TX", { networks: ["in", "unknown"], states: ["TX"] }],
   ["ONE9 counted in by a carrier that says so", { brands: ["pilot", "flying_j", "one9"] }],
   ["a one-day window", { from: "2026-09-02", to: "2026-09-02" }],
-  ["one brand (0674)", { only: ["one9"] }],
+  ["one brand (0675)", { only: ["one9"] }],
   ["two brands in one state", { only: ["pilot", "loves"], states: ["TX", "CA"] }],
   ["a brand and a truck", { only: ["one9"], vehicles: [V2] }],
 ];
@@ -225,7 +225,7 @@ ok("the truck filter keeps only that truck's fuel", r.reduce((s, x) => s + x.spe
 r = (await days({ networks: ["out"] })).map(shape);
 ok("the network filter keeps only that side", r.every((x) => x.network === "out") && r.length === 4);
 r = (await days({ only: ["one9"] })).map(shape);
-ok("the brand filter keeps only that chain (0674)", r.reduce((s, x) => s + x.spend, 0) === 470 + 440 + 350 && r.every((x) => x.network === "out"));
+ok("the brand filter keeps only that chain (0675)", r.reduce((s, x) => s + x.spend, 0) === 470 + 440 + 350 && r.every((x) => x.network === "out"));
 r = (await days({ only: ["one9"], networks: ["in"] })).map(shape);
 ok("brand and network filters both apply: ONE9 is out, so ONE9 ∩ in is nothing", r.length === 0);
 r = (await days({ only: ["one9"], brands: ["pilot", "flying_j", "one9"] })).map(shape);
@@ -239,7 +239,7 @@ ok(
 );
 ok("and there is exactly one fuel_report_days, so PostgREST never sees two", (await rows(`select oid from pg_proc where proname='fuel_report_days'`)).length === 1);
 
-// ── 4b. the Drivers table (0674) ────────────────────────────────────────────────────────────────
+// ── 4b. the Drivers table (0675) ────────────────────────────────────────────────────────────────
 let dr = (await driverRows({ only: ["one9"] })).map(driverShape);
 const ben = dr.find((x) => x.driver === "Ben Baker");
 const amy = dr.find((x) => x.driver === "Amy Able");

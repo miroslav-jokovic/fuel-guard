@@ -56,7 +56,7 @@ export interface FuelReportLine {
   netAmount: number | null;
   retailAmount: number | null;
   contractAmount: number | null;
-  /** The driver's full name (0674's Drivers table); null when the fill carries no driver. */
+  /** The driver's full name (0675's Drivers table); null when the fill carries no driver. */
   driver?: string | null;
 }
 
@@ -90,7 +90,7 @@ export interface FuelReportFilters {
   /** `fuel_stations.id`; null = all. An unknown-station fill has no id and so never matches a site filter. */
   stationIds: readonly string[] | null;
   networks: readonly FuelNetwork[] | null;
-  /** 0674: `fuel_stations.brand` values (`one9`, `loves`…); null or absent = every brand. */
+  /** 0675: `fuel_stations.brand` values (`one9`, `loves`…); null or absent = every brand. */
   brands?: readonly string[] | null;
 }
 
@@ -109,13 +109,13 @@ function fuelReportLineMatches(l: FuelReportLine, f: FuelReportFilters, inNetwor
     (f.states == null || (l.state != null && f.states.includes(l.state))) &&
     (f.stationIds == null || (l.stationId != null && f.stationIds.includes(l.stationId))) &&
     (f.networks == null || f.networks.includes(fuelNetworkOf(l.brand, inNetworkBrands))) &&
-    // 0674: a fill with no station has no brand, so a brand filter never matches it.
+    // 0675: a fill with no station has no brand, so a brand filter never matches it.
     (f.brands == null || (l.brand != null && f.brands.includes(l.brand)))
   );
 }
 
 /**
- * One `fuel_report_drivers()` row (0674): a driver's TRACTOR fills that match every filter, and beside
+ * One `fuel_report_drivers()` row (0675): a driver's TRACTOR fills that match every filter, and beside
  * them all of that driver's tractor fills on the same trucks and days at any station — "14 of 27".
  * `driver` is null for fills that carry no driver; they are a row of their own, never dropped.
  */
@@ -128,7 +128,7 @@ export interface FuelReportDriver {
 }
 
 /**
- * The executable spec of `fuel_report_drivers` (0674), asserted row for row by
+ * The executable spec of `fuel_report_drivers` (0675), asserted row for row by
  * `supabase/tests/fuel-report-days.test.mjs`. `lines` are `fuel_spend_lines`' output for the range and
  * trucks — unfiltered by station, because `allFills` counts every station.
  */

@@ -914,4 +914,17 @@ Append one entry per merged step, at the end, with the PR number and date.
     `orchestration/repairShops.ts`, the same way the PM-due projection runs. That means hourly with no new
     scheduler, job kind or lane. A failure lands in the sweep's result and never costs the sweep its watermarks.
   - The Overture rungs (2, 3, 5) join with RS4.
+- **2026-11-30 — RS3.**
+  - **Reader.** 0674 `fleetpal_repairs_at_locations` returns a store's finished repairs since a date in one round
+    trip, plus each unit's work in the next N days. A new index serves it:
+    `fleetpal_purchase_orders (org_id, vendor_location_fleetpal_id)`.
+  - **Summary.** The pure `summariseUsedBefore` in `shared` groups by VMRS system using the existing
+    `vmrsSystem` from `roadsideRepairMatch.ts`. That keeps FleetPal's `TOW`, `OCH` and `MI6`, so there is no
+    second definition.
+  - **Comeback rule.** Same unit, same system, within 30 days.
+  - **Export.** `fleetpal` exports `readUsedBefore`. A VMRS code outage still shows the repairs, under
+    "unknown", flagged `codesUnavailable`.
+  - Nothing is stored.
+  - The matrix fixture first let a missing 30-day window pass, because the dedupe hid it. It now uses a
+    distinct component.
 
