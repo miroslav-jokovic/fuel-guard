@@ -32,6 +32,13 @@ export interface HiringStepHow {
   via: HiringStepVia;
   /** When it was done — the last act that finished it. Null when the evidence carries no time. */
   at: string | null;
+  /**
+   * The office user who did the office half (§4.5's "Uploaded by <name>"), as a user id — read from the same
+   * row's `recorded_by` / `created_by`. The API turns it into `by` (a name) and never sends the id on.
+   */
+  byUserId?: string | null;
+  /** The office user's name, filled by the API from `byUserId`. Absent for the link. */
+  by?: string | null;
 }
 
 export type HiringStepHowMap = Partial<Record<HiringStepKey, HiringStepHow>>;
@@ -46,6 +53,13 @@ const latest = (dates: readonly (string | null | undefined)[]): string | null =>
 
 /** How one step was done, or null for a step that is not done or is never anything but one way. */
 export function hiringStepHow(key: HiringStepKey, input: HiringChecklistInputs): HiringStepHow | null {
+  const how = howOf(key, input);
+  // `byUserId` only when there is somebody to name, so a link answer carries no empty key.
+  if (how && !how.byUserId) delete how.byUserId;
+  return how;
+}
+
+function howOf(key: HiringStepKey, input: HiringChecklistInputs): HiringStepHow | null {
   const paper = input.paperApplicationAt ?? null;
   switch (key) {
     case "intake_completed":
@@ -58,21 +72,26 @@ export function hiringStepHow(key: HiringStepKey, input: HiringChecklistInputs):
       // link writes — never guessed as paper.
       const onPaper = live.map((r) => (r!.method ?? "esign") !== "esign");
       const via: HiringStepVia = onPaper.every(Boolean) ? "office" : onPaper.some(Boolean) ? "both" : "link";
-      return { via, at: latest(live.map((r) => r!.accepted_at)) };
+      // The office half's latest recorder — one name, the person who closed the step on paper.
+      const office = live.filter((_, i) => onPaper[i]).sort((a, b) => a!.accepted_at.localeCompare(b!.accepted_at)).at(-1);
+      return { via, at: latest(live.map((r) => r!.accepted_at)), byUserId: office?.recorded_by ?? null };
     }
     case "application_filled":
-      if (paper) return { via: "office", at: paper };
+      if (paper) return { via: "office", at: paper, byUserId: input.paperApplicationBy ?? null };
       return input.phases?.reviewRequestedAt ? { via: "link", at: input.phases.reviewRequestedAt } : null;
     case "application_signed":
-      if (paper) return { via: "office", at: paper };
+      if (paper) return { via: "office", at: paper, byUserId: input.paperApplicationBy ?? null };
       return input.phases?.submittedAt ? { via: "link", at: input.phases.submittedAt } : null;
     case "handbook":
       return input.handbookRecord
-        ? { via: input.handbookRecord.onPaper ? "office" : "link", at: input.handbookRecord.at }
+        ? input.handbookRecord.onPaper
+          ? { via: "office", at: input.handbookRecord.at, byUserId: input.handbookRecord.by ?? null }
+          : { via: "link", at: input.handbookRecord.at }
         : null;
     case "orientation_videos": {
       const last = input.orientationVideos?.lastAttestation;
-      return last ? { via: last.inOffice ? "office" : "link", at: last.at } : null;
+      if (!last) return null;
+      return last.inOffice ? { via: "office", at: last.at, byUserId: last.by ?? null } : { via: "link", at: last.at };
     }
     default:
       return null;

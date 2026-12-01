@@ -75,6 +75,8 @@ export interface ChecklistInvitation {
   submitted_at: string | null;
   /** AS-5 (D-AS6, 0671): the office recorded the signed paper application. Optional for a row selected without it. */
   paper_application_recorded_at?: string | null;
+  /** AS-6: who recorded it. Optional for a row selected without it. */
+  paper_application_recorded_by?: string | null;
 }
 
 export interface ChecklistSubject {
@@ -179,13 +181,14 @@ export async function checklistInputs(
       travelBooked: inv ? travel.has(inv.id) : false,
       hasDraft: draft !== undefined,
       paperApplicationAt: inv?.paper_application_recorded_at ?? null,
+      paperApplicationBy: inv?.paper_application_recorded_by ?? null,
       authorizations: s.authorizations,
       releasesCompletedAt: inv?.releases_completed_at ?? null,
       qualificationKinds: kinds,
       // AS-6 (§4.5): the newest handbook record, and whether it is the paper scan (AS-5c).
       handbookRecord: (() => {
         const h = own.filter((r) => r.kind === "handbook").sort((a, b) => a.created_at.localeCompare(b.created_at)).at(-1);
-        return h ? { at: h.created_at, onPaper: h.source === "paper" } : null;
+        return h ? { at: h.created_at, onPaper: h.source === "paper", by: h.created_by ?? null } : null;
       })(),
       mvrs: own
         .filter((r) => r.kind === "mvr")

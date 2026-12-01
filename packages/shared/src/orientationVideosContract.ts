@@ -108,7 +108,7 @@ export interface OrientationVideoFacts {
   attested: readonly string[];
   sentAt: string | null;
   /** AS-6 (§4.5): the newest attestation — when, and whether the office recorded it (`recorded_by`, AS-5b). */
-  lastAttestation?: { at: string; inOffice: boolean } | null;
+  lastAttestation?: { at: string; inOffice: boolean; by?: string | null } | null;
 }
 
 /** Can the step be measured for this carrier? Only with at least one required video on the list. */

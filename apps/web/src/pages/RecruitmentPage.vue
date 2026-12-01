@@ -314,7 +314,7 @@ async function setArchived(applicant: PipelineApplicant, archived: boolean) {
     <PageHeader description="Everyone you are hiring, and the one thing each of them is waiting on">
       <template #actions>
         <BaseButton v-if="canInvite" variant="primary" @click="inviting = true">
-          Invite an applicant
+          Add an applicant
         </BaseButton>
       </template>
     </PageHeader>
@@ -388,7 +388,7 @@ async function setArchived(applicant: PipelineApplicant, archived: boolean) {
               drivers and their qualification files live under Driver Qualification.
             </p>
             <div v-if="canInvite" class="mt-4">
-              <BaseButton variant="primary" @click="inviting = true">Invite an applicant</BaseButton>
+              <BaseButton variant="primary" @click="inviting = true">Add an applicant</BaseButton>
             </div>
           </template>
         </template>
