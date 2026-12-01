@@ -59,8 +59,8 @@ const HASH = "a".repeat(64);
 const key = (over = {}) => {
   const k = { hash: HASH, prefix: "s360_live_AbC-", env: "live", expires: "now() + interval '365 days'", kind: "system", ...over };
   return sqlstate(
-    `insert into api_keys (org_id, membership_id, kind, name, environment, key_hash, key_prefix, expires_at, created_by)
-     values ($1,$2,$3,'Parallel system',$4,$5,$6,${k.expires},$7)`,
+    `insert into api_keys (org_id, membership_id, kind, acts_as_role, name, environment, key_hash, key_prefix, expires_at, created_by)
+     values ($1,$2,$3,'dispatcher','Parallel system',$4,$5,$6,${k.expires},$7)`,
     [ORG, MEMBER, k.kind, k.env, k.hash, k.prefix, ADMIN],
   );
 };
@@ -82,12 +82,44 @@ ok("its name, ceiling, IP list, step-up flag and limit may change",
 ok("a ceiling that is not an object is refused", (await sqlstate(`update api_keys set section_ceiling='[]' where id=$1`, [ID])) === "23514");
 ok("its hash cannot change", (await sqlstate(`update api_keys set key_hash=$2 where id=$1`, [ID, "e".repeat(64)])) === "AK001");
 ok("its expiry cannot be extended", (await sqlstate(`update api_keys set expires_at=expires_at + interval '1 day' where id=$1`, [ID])) === "AK001");
+ok("the role it was approved to act as cannot change", (await sqlstate(`update api_keys set acts_as_role='admin' where id=$1`, [ID])) === "AK001");
 ok("its environment cannot change", (await sqlstate(`update api_keys set environment='test', key_prefix='s360_test_AbC-' where id=$1`, [ID])) === "AK001");
 ok("it cannot move to another member", (await sqlstate(`update api_keys set membership_id=$2 where id=$1`, [ID, OTHER_MEMBER])) === "AK001");
 ok("a revoker without a revocation is refused", (await sqlstate(`update api_keys set revoked_by=$2 where id=$1`, [ID, ADMIN])) === "23514");
 ok("it can be revoked", (await sqlstate(`update api_keys set revoked_at=now(), revoked_by=$2, revoked_reason='rotated' where id=$1`, [ID, ADMIN])) === null);
 ok("a revoked key cannot be un-revoked", (await sqlstate(`update api_keys set revoked_at=null, revoked_by=null where id=$1`, [ID])) === "AK001");
 ok("a revocation cannot be re-dated", (await sqlstate(`update api_keys set revoked_at=now() - interval '1 day' where id=$1`, [ID])) === "AK001");
+
+// ── api_key_requests (D-API19) ──
+const KEY2 = (await one(`select id from api_keys where key_hash=$1`, ["c".repeat(64)])).id;
+const ask = (over = "") => sqlstate(
+  `insert into api_key_requests (org_id, requested_by, integration_name, for_company, purpose, requested_role, environment${over ? ", " + over.split("=")[0] : ""})
+   values ($1,$2,'Acme TMS sync','Acme Logistics','Read loads and trucks for the Acme dispatch board','dispatcher','test'${over ? ", " + over.split("=")[1] : ""})`,
+  [ORG, ADMIN],
+);
+ok("a request lands pending", (await ask()) === null);
+const REQ = (await one(`select id from api_key_requests order by created_at desc limit 1`)).id;
+ok("a request with nobody asking is refused", (await sqlstate(
+  `insert into api_key_requests (org_id, integration_name, purpose, requested_role, environment) values ($1,'x','a purpose long enough','auditor','test')`, [ORG])) === "23514");
+ok("approved without a key is refused", (await sqlstate(`update api_key_requests set status='approved', decided_at=now(), decided_by=$2 where id=$1`, [REQ, ADMIN])) === "23514");
+ok("declined without a reason is refused", (await sqlstate(`update api_key_requests set status='declined', decided_at=now(), decided_by=$2 where id=$1`, [REQ, ADMIN])) === "23514");
+ok("while pending its scopes may be edited", (await sqlstate(`update api_key_requests set requested_ceiling='{"billing":"none"}' where id=$1`, [REQ])) === null);
+ok("who asked cannot change", (await sqlstate(`update api_key_requests set requested_by=null, contact_email='x@example.com' where id=$1`, [REQ])) === "AK002");
+ok("it can be approved with its key", (await sqlstate(`update api_key_requests set status='approved', decided_at=now(), decided_by=$2, api_key_id=$3 where id=$1`, [REQ, ADMIN, KEY2])) === null);
+ok("a decided request cannot be re-decided", (await sqlstate(`update api_key_requests set status='declined', decision_reason='changed my mind', api_key_id=null where id=$1`, [REQ])) === "AK002");
+ok("a decided request's purpose cannot be rewritten", (await sqlstate(`update api_key_requests set purpose='something else entirely' where id=$1`, [REQ])) === "AK002");
+
+// ── api_key_usage_daily (D-API20) ──
+await db.query(`select api_key_usage_add($1, '2026-12-01', 10, 8, 1, 1, 0)`, [KEY2]);
+await db.query(`select api_key_usage_add($1, '2026-12-01', 5, 4, 0, 0, 1)`, [KEY2]);
+const u = await one(`select org_id, calls, ok, unauthorized, forbidden, rate_limited from api_key_usage_daily where api_key_id=$1`, [KEY2]);
+ok("usage adds up in one row per key per day, with the key's own org",
+  u.calls === 15 && u.ok === 12 && u.unauthorized === 1 && u.forbidden === 1 && u.rate_limited === 1 && u.org_id === ORG, JSON.stringify(u));
+await db.query(`select api_key_usage_add(gen_random_uuid(), '2026-12-01', 1, 1, 0, 0, 0)`);
+ok("usage for an unknown key writes nothing", (await one(`select count(*)::int n from api_key_usage_daily`)).n === 1);
+for (const t of ["api_key_requests", "api_key_usage_daily"]) {
+  ok(`${t} has RLS on`, (await one(`select relrowsecurity r from pg_class where relname=$1`, [t])).r === true);
+}
 
 await db.query(`delete from memberships where id=$1`, [MEMBER]);
 const after = await one(`select count(*)::int n, count(membership_id)::int m from api_keys where org_id=$1`, [ORG]);

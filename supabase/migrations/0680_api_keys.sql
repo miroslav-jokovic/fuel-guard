@@ -47,13 +47,25 @@
 -- ⚠ DEPLOY WINDOW: a new table, read by nothing until API-2a (a later merge); a constraint WIDENED
 -- (old code never writes the new value). Exempt from the column-then-reader rule.
 --
--- Rollback: drop table api_keys and its function; restore 0549's org_modules_key_check list.
+-- ALSO (added the same day, before merge — owner: "a settings page for approving API, Samsara's UX";
+-- plan §2c D-API17–20): `api_key_requests` (asking and approving), `api_key_usage_daily` (the
+-- Activity tab) with its increment function, and on `api_keys` the approved role snapshot and the
+-- Replace link.
+--
+-- Rollback: drop api_key_usage_daily, api_key_requests, api_keys and their functions; restore
+-- 0549's org_modules_key_check list.
 
 create table if not exists public.api_keys (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references public.organizations(id) on delete cascade,
   membership_id uuid references public.memberships(id) on delete set null,
   kind text not null check (kind in ('personal', 'system')),
+  -- D-API18: the role the token was APPROVED to act as — a snapshot, checked on every request against
+  -- the membership's current role. Not a copy of it: it is what the admin saw and approved, so a
+  -- re-roled member's tokens stop (access_changed) instead of silently gaining the new role's reach.
+  acts_as_role public.user_role not null,
+  -- D-API20 Replace: the token this one succeeds. The old one is revoked when its grace ends.
+  replaces_key_id uuid references public.api_keys(id) on delete set null,
   name text not null check (length(btrim(name)) between 1 and 80),
   environment text not null check (environment in ('live', 'test')),
   key_hash text not null check (key_hash ~ '^[0-9a-f]{64}$'),
@@ -92,6 +104,8 @@ begin
   if new.id is distinct from old.id
      or new.org_id is distinct from old.org_id
      or new.kind is distinct from old.kind
+     or new.acts_as_role is distinct from old.acts_as_role
+     or new.replaces_key_id is distinct from old.replaces_key_id and new.replaces_key_id is not null
      or new.environment is distinct from old.environment
      or new.key_hash is distinct from old.key_hash
      or new.key_prefix is distinct from old.key_prefix
@@ -116,6 +130,110 @@ create trigger api_keys_guard before update on public.api_keys
 
 -- A trigger function, not callable on its own; stated anyway (supabase/CLAUDE.md, 0412).
 revoke all on function public.api_keys_guard() from public, anon, authenticated;
+
+-- ── api_key_requests (D-API19): asking for a token is a step, and the answer is given once ──────────
+-- A member asks (integration, company, purpose, the role + scopes needed); an admin approves — with
+-- the scopes they chose, which may differ — or declines with a reason. Approval creates the key and
+-- points at it. A decided request never changes again (AK002): the record of who asked for what and
+-- who said yes is the approval trail. `requested_by` is null for a request that arrives from the
+-- developer portal later (D-API15), whose contact fields then carry who asked.
+create table if not exists public.api_key_requests (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organizations(id) on delete cascade,
+  requested_by uuid references auth.users(id) on delete set null,
+  contact_name text check (contact_name is null or length(contact_name) <= 120),
+  contact_email text check (contact_email is null or contact_email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+  integration_name text not null check (length(btrim(integration_name)) between 1 and 80),
+  for_company text check (for_company is null or length(btrim(for_company)) between 1 and 120),
+  purpose text not null check (length(btrim(purpose)) between 10 and 2000),
+  requested_role public.user_role not null,
+  requested_ceiling jsonb not null default '{}'::jsonb check (jsonb_typeof(requested_ceiling) = 'object'),
+  environment text not null check (environment in ('live', 'test')),
+  status text not null default 'pending' check (status in ('pending', 'approved', 'declined', 'withdrawn')),
+  decided_by uuid references auth.users(id) on delete set null,
+  decided_at timestamptz,
+  decision_reason text check (decision_reason is null or length(decision_reason) <= 1000),
+  api_key_id uuid references public.api_keys(id) on delete set null,
+  created_at timestamptz not null default now(),
+  constraint api_key_requests_someone_asked check (requested_by is not null or contact_email is not null),
+  constraint api_key_requests_decided_shape check (
+    (status = 'pending' and decided_at is null and decided_by is null and api_key_id is null)
+    or (status = 'approved' and decided_at is not null and api_key_id is not null)
+    or (status = 'declined' and decided_at is not null and decision_reason is not null and api_key_id is null)
+    or (status = 'withdrawn' and decided_at is not null and api_key_id is null)
+  )
+);
+
+create index if not exists idx_api_key_requests_pending on public.api_key_requests (org_id, created_at desc) where status = 'pending';
+
+alter table public.api_key_requests enable row level security;
+comment on table public.api_key_requests is
+  'INTEGRATION-API D-API19 (0680): requests for an API token and their one-time decision. Service-role only (RLS, no policies).';
+
+create or replace function public.api_key_requests_guard() returns trigger
+language plpgsql as $$
+begin
+  if old.status <> 'pending' then
+    -- The one change a decided row accepts: its key's deletion cascading to null.
+    if (to_jsonb(new) - 'api_key_id') = (to_jsonb(old) - 'api_key_id') and new.api_key_id is null then
+      return new;
+    end if;
+    raise exception 'a decided API access request does not change: make a new request' using errcode = 'AK002';
+  end if;
+  if new.id is distinct from old.id or new.org_id is distinct from old.org_id
+     or new.requested_by is distinct from old.requested_by or new.created_at is distinct from old.created_at then
+    raise exception 'an API access request keeps who asked, where and when' using errcode = 'AK002';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists api_key_requests_guard on public.api_key_requests;
+create trigger api_key_requests_guard before update on public.api_key_requests
+  for each row execute function public.api_key_requests_guard();
+revoke all on function public.api_key_requests_guard() from public, anon, authenticated;
+
+-- ── api_key_usage_daily (D-API20 Activity tab) ───────────────────────────────────────────────────
+-- One row per key per UTC day: calls and the refusals an admin needs to see (401 / 403 / 429). The
+-- API batches its counts in memory and flushes through api_key_usage_add — a set-based increment, not
+-- a client `.upsert()` (lint:upserts). Kept 400 days (table-modules.json), long enough to answer
+-- "what did this partner do last quarter" next to the audit rows.
+create table if not exists public.api_key_usage_daily (
+  org_id uuid not null references public.organizations(id) on delete cascade,
+  api_key_id uuid not null references public.api_keys(id) on delete cascade,
+  day date not null,
+  calls integer not null default 0 check (calls >= 0),
+  ok integer not null default 0 check (ok >= 0),
+  unauthorized integer not null default 0 check (unauthorized >= 0),
+  forbidden integer not null default 0 check (forbidden >= 0),
+  rate_limited integer not null default 0 check (rate_limited >= 0),
+  updated_at timestamptz not null default now(),
+  primary key (api_key_id, day)
+);
+
+create index if not exists idx_api_key_usage_daily_org on public.api_key_usage_daily (org_id, day desc);
+
+alter table public.api_key_usage_daily enable row level security;
+comment on table public.api_key_usage_daily is
+  'INTEGRATION-API D-API20 (0680): per key per UTC day, calls and refusals for the Activity tab. Written only by api_key_usage_add. Service-role only (RLS, no policies).';
+
+create or replace function public.api_key_usage_add(
+  p_key uuid, p_day date, p_calls integer, p_ok integer, p_unauthorized integer, p_forbidden integer, p_rate_limited integer
+) returns void
+language sql set search_path = '' as $$
+  insert into public.api_key_usage_daily (org_id, api_key_id, day, calls, ok, unauthorized, forbidden, rate_limited)
+  select k.org_id, k.id, p_day, p_calls, p_ok, p_unauthorized, p_forbidden, p_rate_limited
+    from public.api_keys k where k.id = p_key
+  on conflict (api_key_id, day) do update
+    set calls        = public.api_key_usage_daily.calls        + excluded.calls,
+        ok           = public.api_key_usage_daily.ok           + excluded.ok,
+        unauthorized = public.api_key_usage_daily.unauthorized + excluded.unauthorized,
+        forbidden    = public.api_key_usage_daily.forbidden    + excluded.forbidden,
+        rate_limited = public.api_key_usage_daily.rate_limited + excluded.rate_limited,
+        updated_at   = now();
+$$;
+-- Service-role only: the org is read from the key, never taken from the caller.
+revoke all on function public.api_key_usage_add(uuid, date, integer, integer, integer, integer, integer) from public, anon, authenticated;
 
 -- D-API4: the platform switch. 0549's list plus `api_access`.
 alter table public.org_modules drop constraint if exists org_modules_key_check;

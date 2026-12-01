@@ -926,6 +926,89 @@
   trigger: create trigger trg_anomaly_transitions_org_immutable before update on public.anomaly_transitions for each row execute function forbid_org_change()
 
 -- ============================================================================
+-- table api_key_requests  [RLS]
+--   INTEGRATION-API D-API19 (0680): requests for an API token and their one-time decision.
+--   Service-role only (RLS, no policies).
+  id  uuid  not null  default gen_random_uuid()
+  org_id  uuid  not null
+  requested_by  uuid
+  contact_name  text
+  contact_email  text
+  integration_name  text  not null
+  for_company  text
+  purpose  text  not null
+  requested_role  USER-DEFINED  not null
+  requested_ceiling  jsonb  not null  default '{}'::jsonb
+  environment  text  not null
+  status  text  not null  default 'pending'::text
+  decided_by  uuid
+  decided_at  timestamp with time zone
+  decision_reason  text
+  api_key_id  uuid
+  created_at  timestamp with time zone  not null  default now()
+  constraint api_key_requests_api_key_id_fkey: FOREIGN KEY (api_key_id) REFERENCES api_keys(id) ON DELETE SET NULL
+  constraint api_key_requests_contact_email_check: CHECK (((contact_email IS NULL) OR (contact_email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'::text)))
+  constraint api_key_requests_contact_name_check: CHECK (((contact_name IS NULL) OR (length(contact_name) <= 120)))
+  constraint api_key_requests_created_at_not_null: NOT NULL created_at
+  constraint api_key_requests_decided_by_fkey: FOREIGN KEY (decided_by) REFERENCES auth.users(id) ON DELETE SET NULL
+  constraint api_key_requests_decided_shape: CHECK ((((status = 'pending'::text) AND (decided_at IS NULL) AND (decided_by IS NULL) AND (api_key_id IS NULL)) OR ((status = 'approved'::text) AND (decided_at IS NOT NULL) AND (api_key_id IS NOT NULL)) OR ((status = 'declined'::text) AND (decided_at IS NOT NULL) AND (decision_reason IS NOT NULL) AND (api_key_id IS NULL)) OR ((status = 'withdrawn'::text) AND (decided_at IS NOT NULL) AND (api_key_id IS NULL))))
+  constraint api_key_requests_decision_reason_check: CHECK (((decision_reason IS NULL) OR (length(decision_reason) <= 1000)))
+  constraint api_key_requests_environment_check: CHECK ((environment = ANY (ARRAY['live'::text, 'test'::text])))
+  constraint api_key_requests_environment_not_null: NOT NULL environment
+  constraint api_key_requests_for_company_check: CHECK (((for_company IS NULL) OR ((length(btrim(for_company)) >= 1) AND (length(btrim(for_company)) <= 120))))
+  constraint api_key_requests_id_not_null: NOT NULL id
+  constraint api_key_requests_integration_name_check: CHECK (((length(btrim(integration_name)) >= 1) AND (length(btrim(integration_name)) <= 80)))
+  constraint api_key_requests_integration_name_not_null: NOT NULL integration_name
+  constraint api_key_requests_org_id_fkey: FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE CASCADE
+  constraint api_key_requests_org_id_not_null: NOT NULL org_id
+  constraint api_key_requests_pkey: PRIMARY KEY (id)
+  constraint api_key_requests_purpose_check: CHECK (((length(btrim(purpose)) >= 10) AND (length(btrim(purpose)) <= 2000)))
+  constraint api_key_requests_purpose_not_null: NOT NULL purpose
+  constraint api_key_requests_requested_by_fkey: FOREIGN KEY (requested_by) REFERENCES auth.users(id) ON DELETE SET NULL
+  constraint api_key_requests_requested_ceiling_check: CHECK ((jsonb_typeof(requested_ceiling) = 'object'::text))
+  constraint api_key_requests_requested_ceiling_not_null: NOT NULL requested_ceiling
+  constraint api_key_requests_requested_role_not_null: NOT NULL requested_role
+  constraint api_key_requests_someone_asked: CHECK (((requested_by IS NOT NULL) OR (contact_email IS NOT NULL)))
+  constraint api_key_requests_status_check: CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'declined'::text, 'withdrawn'::text])))
+  constraint api_key_requests_status_not_null: NOT NULL status
+  index: unique index api_key_requests_pkey on public.api_key_requests using btree (id)
+  index: index idx_api_key_requests_pending on public.api_key_requests using btree (org_id, created_at desc) where (status = 'pending'::text)
+  trigger: create trigger api_key_requests_guard before update on public.api_key_requests for each row execute function api_key_requests_guard()
+
+-- ============================================================================
+-- table api_key_usage_daily  [RLS]
+--   INTEGRATION-API D-API20 (0680): per key per UTC day, calls and refusals for the Activity tab.
+--   Written only by api_key_usage_add. Service-role only (RLS, no policies).
+  org_id  uuid  not null
+  api_key_id  uuid  not null
+  day  date  not null
+  calls  integer  not null  default 0
+  ok  integer  not null  default 0
+  unauthorized  integer  not null  default 0
+  forbidden  integer  not null  default 0
+  rate_limited  integer  not null  default 0
+  updated_at  timestamp with time zone  not null  default now()
+  constraint api_key_usage_daily_api_key_id_fkey: FOREIGN KEY (api_key_id) REFERENCES api_keys(id) ON DELETE CASCADE
+  constraint api_key_usage_daily_api_key_id_not_null: NOT NULL api_key_id
+  constraint api_key_usage_daily_calls_check: CHECK ((calls >= 0))
+  constraint api_key_usage_daily_calls_not_null: NOT NULL calls
+  constraint api_key_usage_daily_day_not_null: NOT NULL day
+  constraint api_key_usage_daily_forbidden_check: CHECK ((forbidden >= 0))
+  constraint api_key_usage_daily_forbidden_not_null: NOT NULL forbidden
+  constraint api_key_usage_daily_ok_check: CHECK ((ok >= 0))
+  constraint api_key_usage_daily_ok_not_null: NOT NULL ok
+  constraint api_key_usage_daily_org_id_fkey: FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE CASCADE
+  constraint api_key_usage_daily_org_id_not_null: NOT NULL org_id
+  constraint api_key_usage_daily_pkey: PRIMARY KEY (api_key_id, day)
+  constraint api_key_usage_daily_rate_limited_check: CHECK ((rate_limited >= 0))
+  constraint api_key_usage_daily_rate_limited_not_null: NOT NULL rate_limited
+  constraint api_key_usage_daily_unauthorized_check: CHECK ((unauthorized >= 0))
+  constraint api_key_usage_daily_unauthorized_not_null: NOT NULL unauthorized
+  constraint api_key_usage_daily_updated_at_not_null: NOT NULL updated_at
+  index: unique index api_key_usage_daily_pkey on public.api_key_usage_daily using btree (api_key_id, day)
+  index: index idx_api_key_usage_daily_org on public.api_key_usage_daily using btree (org_id, day desc)
+
+-- ============================================================================
 -- table api_keys  [RLS]
 --   INTEGRATION-API D-API1/D-API6 (0680): API keys — SHA-256 only, one membership each, access = the
 --   membership's role narrowed by section_ceiling. Revocation is final. Service-role only (RLS, no
@@ -934,6 +1017,8 @@
   org_id  uuid  not null
   membership_id  uuid
   kind  text  not null
+  acts_as_role  USER-DEFINED  not null
+  replaces_key_id  uuid
   name  text  not null
   environment  text  not null
   key_hash  text  not null
@@ -950,6 +1035,7 @@
   revoked_at  timestamp with time zone
   revoked_by  uuid
   revoked_reason  text
+  constraint api_keys_acts_as_role_not_null: NOT NULL acts_as_role
   constraint api_keys_created_at_not_null: NOT NULL created_at
   constraint api_keys_created_by_fkey: FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL
   constraint api_keys_environment_check: CHECK ((environment = ANY (ARRAY['live'::text, 'test'::text])))
@@ -975,6 +1061,7 @@
   constraint api_keys_prefix_matches_environment: CHECK ((key_prefix ~~ (('s360_'::text || environment) || '_%'::text)))
   constraint api_keys_rate_limit_per_minute_check: CHECK (((rate_limit_per_minute >= 1) AND (rate_limit_per_minute <= 6000)))
   constraint api_keys_rate_limit_per_minute_not_null: NOT NULL rate_limit_per_minute
+  constraint api_keys_replaces_key_id_fkey: FOREIGN KEY (replaces_key_id) REFERENCES api_keys(id) ON DELETE SET NULL
   constraint api_keys_revoked_by_fkey: FOREIGN KEY (revoked_by) REFERENCES auth.users(id) ON DELETE SET NULL
   constraint api_keys_revoked_reason_check: CHECK (((revoked_reason IS NULL) OR (length(revoked_reason) <= 300)))
   constraint api_keys_revoker_needs_revocation: CHECK (((revoked_by IS NULL) OR (revoked_at IS NOT NULL)))
@@ -14916,6 +15003,8 @@ END)
   admin_table_stats()
   ads_refuse_change()
   anomalies_reviewed_cannot_be_deleted()
+  api_key_requests_guard()
+  api_key_usage_add(p_key uuid, p_day date, p_calls integer, p_ok integer, p_unauthorized integer, p_forbidden integer, p_rate_limited integer)
   api_keys_guard()
   application_invitations_handbook_filed_guard()
   application_packet_countersignatures_guard()

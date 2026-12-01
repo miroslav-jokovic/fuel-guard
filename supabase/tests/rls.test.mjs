@@ -2522,9 +2522,19 @@ async function main() {
       // 0680: the hash is 64 hex, the prefix names the environment it must match, and the expiry
       // must fall within a year of creation — three shapes the generic seeder's placeholders miss.
       api_keys: (org) =>
-        `insert into api_keys (org_id, kind, name, environment, key_hash, key_prefix, expires_at) ` +
-        `values ('${org}', 'system', 'rls', 'test', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), ` +
+        `insert into api_keys (org_id, kind, acts_as_role, name, environment, key_hash, key_prefix, expires_at) ` +
+        `values ('${org}', 'system', 'auditor', 'rls', 'test', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), ` +
         `'s360_test_rlsk', now() + interval '30 days')`,
+      // 0680: someone must have asked (a member or a contact email), and the purpose has a minimum length.
+      api_key_requests: (org) =>
+        `insert into api_key_requests (org_id, contact_email, integration_name, purpose, requested_role, environment) ` +
+        `values ('${org}', 'rls@example.com', 'rls', 'rls isolation seed row', 'auditor', 'test')`,
+      // 0680: usage hangs off a key of the same org.
+      api_key_usage_daily: (org) =>
+        `with k as (insert into api_keys (org_id, kind, acts_as_role, name, environment, key_hash, key_prefix, expires_at) ` +
+        `values ('${org}', 'system', 'auditor', 'rls', 'test', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), ` +
+        `'s360_test_rlsk', now() + interval '30 days') returning id) ` +
+        `insert into api_key_usage_daily (org_id, api_key_id, day, calls) select '${org}', id, current_date, 1 from k`,
       toll_transponders: (org) =>
         `insert into toll_transponders (org_id, provider, tag_number) ` +
         `values ('${org}', 'ezpass', upper(substr(md5(gen_random_uuid()::text), 1, 12)))`,
