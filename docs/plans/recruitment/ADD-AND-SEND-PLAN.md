@@ -249,3 +249,13 @@ AS-1 merges alone; AS-2 waits for it to be on staging AND in a release before an
 - 2026-12-01 — AS-5d merged (#2831), Q-AS3 (b) merged (#2833). Owner ruled Q-AS4 (a) → D-AS15 and approved Q-AS2 (a).
   AS-6 started: 0679 `parts_sent_at` (schema + backfill from the audit log's first send), then its writer and
   readers with **Open it here**, then the checklist's "how done" line.
+- 2026-12-01 — 0679 merged (#2836). The writer and readers (#2839): "Invitation sent" and the timeline's "Was sent the
+  application link" read `parts_sent_at`; **Open it here** sits beside "Copy the link" after a send (D-AS15). The
+  write lives in `applicationLink.ts`, the table's registered writer (`lint:table-writers`).
+- 2026-12-01 — §4.5 built: `hiringStepHow.ts` (shared) derives "On the link" / "In the office" / "Link and office"
+  with the date for the six steps that can be done either way — Part 1, permissions (`method`), application
+  filled and signed (the paper stamp), handbook (`detail.source`), videos (`recorded_by`). Done rows only.
+  The applicant's checklist endpoint returns it as `how`; the board does not need it. **Not built:** the office
+  user's NAME beside "In the office" (§4.5 said "Uploaded by <name>"); the audit log and each row's
+  `recorded_by`/`created_by` hold it, and it is one `memberLabels` read away if the owner wants it.
+  **Left in AS-6:** the staging walk with a real link.

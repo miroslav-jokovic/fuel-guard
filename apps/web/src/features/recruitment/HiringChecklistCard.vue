@@ -2,8 +2,10 @@
 import { computed } from "vue";
 import {
   hiringStep,
+  HIRING_STEP_VIA_LABELS,
   type CarrierChecklistRow,
   type HiringChecklist,
+  type HiringStepHowMap,
   type HiringChecklistRow,
   type HiringStep,
   type HiringStepKey,
@@ -13,6 +15,7 @@ import { AppButton as BaseButton, AppCard as BaseCard, AppIcon, AppLinkArrow, Qu
 import { BADGE_BASE, toneClass } from "@/lib/badges";
 import { hiringStepStateBadge } from "@/lib/badges.recruiting";
 import { hiringArtifactLink } from "@/features/recruitment/hiringArtifacts";
+import { formatDate } from "@/lib/format";
 
 /**
  * Where one applicant has got to, a row at a time (B5, `HIRING-UI-PLAN.md` §5, mockup screen 2).
@@ -43,7 +46,8 @@ import { hiringArtifactLink } from "@/features/recruitment/hiringArtifacts";
  */
 const props = defineProps<{
   driverId: string;
-  checklist: HiringChecklist | null;
+  /** AS-6 (§4.5): `how` arrives with the applicant's own checklist; other callers pass the fold alone. */
+  checklist: (HiringChecklist & { how?: HiringStepHowMap }) | null;
   loading?: boolean;
   error?: string | null;
   /** The page's query is fetching again — the failure's Retry spins while it does (D-US5). */
@@ -168,6 +172,17 @@ const artifactOf = (row: HiringChecklistRow) => {
   if (!step?.artifact) return null;
   return { ...step.artifact, ...hiringArtifactLink(step.artifact.table, props.driverId) };
 };
+
+/**
+ * AS-6 (ADD-AND-SEND-PLAN.md §4.5): how a finished row was done — "On the link · 30 Nov" or "In the office ·
+ * 30 Nov". Read from the host step (the row's first), as its artifact is, and only once the whole row is done.
+ */
+const howOf = (row: HiringChecklistRow): string | null => {
+  if (row.state !== "done") return null;
+  const how = props.checklist?.how?.[row.steps[0]!.key];
+  if (!how) return null;
+  return how.at ? `${HIRING_STEP_VIA_LABELS[how.via]} · ${formatDate(how.at)}` : HIRING_STEP_VIA_LABELS[how.via];
+};
 </script>
 
 <template>
@@ -288,6 +303,7 @@ const artifactOf = (row: HiringChecklistRow) => {
                      names the four artifacts that have no address yet and why; three of them are on
                      this page and the fourth is the open Q-HUI6. -->
                 <span v-else class="text-ink-secondary">{{ artifactOf(item.row)!.label }}</span>
+                <span v-if="howOf(item.row)" class="block text-ink-muted" data-step-how>{{ howOf(item.row) }}</span>
               </template>
               <!-- ⚠ `Needs: <Label>` and not `needs <label>`, which is what shipped for an hour and
                    was found by looking at the page at 1440 on 2026-09-18. The step labels are not one

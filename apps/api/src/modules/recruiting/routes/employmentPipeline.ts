@@ -126,7 +126,7 @@ async function pipelineRows(admin: SupabaseClient, orgId: string, showArchived: 
       .in("driver_id", ids),
     admin
       .from("driver_authorizations")
-      .select("id, driver_id, purpose, accepted_at, revokes")
+      .select("id, driver_id, purpose, accepted_at, revokes, method")
       .eq("org_id", orgId)
       .in("driver_id", ids),
     // 0238. A decided applicant stays on the board — they are still `status = applicant`, and

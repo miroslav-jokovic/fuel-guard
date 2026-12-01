@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { hiringChecklist, type AuthorizationRow, type HiringChecklist } from "@silvicom/shared";
+import { hiringChecklist, withHow, type AuthorizationRow, type HiringChecklistWithHow } from "@silvicom/shared";
 import { checklistInputs, type ChecklistInvitation } from "./applicantChecklistInputs.js";
 import { carrierToday } from "./carrierClock.js";
 
@@ -49,7 +49,7 @@ export async function applicantChecklist(
   // — so a function that read the clock itself could only be tested at a particular hour. Omitted,
   // it is the CARRIER's today (`carrierClock.ts`), never the UTC day.
   today?: string,
-): Promise<HiringChecklist | ChecklistError> {
+): Promise<HiringChecklistWithHow | ChecklistError> {
   // ⚠ First, and it is a membership check rather than a lookup: the service role would happily read
   // another org's rows for this id, so the 404 below is what makes every read after it safe to
   // believe. `hire_date` comes back in the same round trip because step 14 is the only thing that
@@ -75,7 +75,9 @@ export async function applicantChecklist(
     [{ driverId, hiredAt: (driver as { hire_date: string | null }).hire_date, invitation, authorizations }],
     asOf,
   );
-  return hiringChecklist(evidence.get(driverId)!.inputs);
+  // AS-6 (§4.5): plus how each finished step was done, read from the same inputs.
+  const inputs = evidence.get(driverId)!.inputs;
+  return withHow(hiringChecklist(inputs), inputs);
 }
 
 /**
@@ -130,7 +132,7 @@ async function readAuthorizations(
 ): Promise<AuthorizationRow[]> {
   const { data } = await admin
     .from("driver_authorizations")
-    .select("id, purpose, accepted_at, revokes")
+    .select("id, purpose, accepted_at, revokes, method")
     .eq("org_id", orgId)
     .eq("driver_id", driverId);
   return (data ?? []) as AuthorizationRow[];

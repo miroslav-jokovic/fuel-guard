@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { driverPlacementIds, hiringChecklist, packetDriverMarkCount, APPLICATION_RELEASE_ORDER } from "@silvicom/shared";
+import { driverPlacementIds, hiringChecklist, packetDriverMarkCount, withHow, APPLICATION_RELEASE_ORDER, type HiringChecklistInputs } from "@silvicom/shared";
 import { createSupabaseRecorder, expectOrgScoped } from "../../testing/supabaseRecorder.js";
 import { postgrestFixture } from "../../testing/postgrestFixture.js";
 import { applicantChecklist, isChecklistError } from "./applicantChecklist.js";
@@ -33,6 +33,12 @@ const INVITE = "11111111-2222-4333-8444-555555555555";
  * assertions that proved nothing before it existed.
  */
 const table = postgrestFixture;
+
+/**
+ * What the endpoint answers for these inputs: the fold, plus how each finished step was done (AS-6, §4.5) —
+ * both pure functions of the same inputs, so "the endpoint IS the fold" still holds, now for both halves.
+ */
+const fold = (inputs: HiringChecklistInputs) => withHow(hiringChecklist(inputs), inputs);
 
 const own = (row: Record<string, unknown>) => ({ org_id: ORG, ...row });
 
@@ -181,7 +187,7 @@ describe("the endpoint answers exactly what the fold answers", () => {
     const rec = seed();
     const result = await applicantChecklist(rec.client, ORG, DRIVER, TODAY);
     expect(isChecklistError(result)).toBe(false);
-    expect(result).toEqual(hiringChecklist(asInputs()));
+    expect(result).toEqual(fold(asInputs()));
   });
 
   /**
@@ -212,7 +218,7 @@ describe("the endpoint answers exactly what the fold answers", () => {
     });
     const result = await applicantChecklist(rec.client, ORG, DRIVER, TODAY);
     expect(result).toEqual(
-      hiringChecklist({
+      fold({
         invitedAt: null,
         // The identity on the driver's row is read, and must not finish a Part 1 nobody was sent.
         identityOnFile: true,
@@ -243,7 +249,7 @@ describe("the endpoint answers exactly what the fold answers", () => {
     });
     const result = await applicantChecklist(rec.client, ORG, DRIVER, TODAY);
     expect(result).toEqual(
-      hiringChecklist(asInputs({
+      fold(asInputs({
         qualificationKinds: kinds,
         packetMarks: packetDriverMarkCount(null),
         hiredAt: "2026-09-10",
@@ -371,7 +377,7 @@ describe("what it reads, and from where", () => {
       application_packet_marks: [...markRows(2), ...markRows(packetDriverMarkCount(null), "old-invite")],
     });
     const result = await applicantChecklist(rec.client, ORG, DRIVER, TODAY);
-    expect(result).toEqual(hiringChecklist(asInputs({ packetMarks: 2 })));
+    expect(result).toEqual(fold(asInputs({ packetMarks: 2 })));
   });
 
   /**
@@ -451,7 +457,7 @@ describe("what it reads, and from where", () => {
       application_packet_marks: [...twenty, { id: "mark-p04", invitation_id: INVITE, placement_id: "p04" }],
     });
     const result = await applicantChecklist(rec.client, ORG, DRIVER, TODAY);
-    expect(result).toEqual(hiringChecklist(asInputs({ packetMarks: packetDriverMarkCount(null) - 1 })));
+    expect(result).toEqual(fold(asInputs({ packetMarks: packetDriverMarkCount(null) - 1 })));
   });
 
   /**

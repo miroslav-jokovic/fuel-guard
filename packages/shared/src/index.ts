@@ -268,6 +268,7 @@ export * from "./hireHandoff.js";
 export * from "./hiringSteps.js";
 export * from "./hiringVendorPortals.js";
 export * from "./hiringChecklist.js";
+export * from "./hiringStepHow.js";
 export * from "./hiringEvidence.js";
 export * from "./paperApplicationContract.js";
 export * from "./mvrJurisdictions.js";
