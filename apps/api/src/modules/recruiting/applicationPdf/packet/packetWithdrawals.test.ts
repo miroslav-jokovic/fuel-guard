@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { PACKET_WITHDRAWALS, formatDisplayDate, packetPlacementById, type DriverApplication } from "@silvicom/shared";
 import { renderPacketDocument } from "../packetDocument.js";
 import { pageText, readPacketTemplate } from "./packetTemplate.js";
+import { NOT_AN_OWNER_OPERATOR_NOTICE } from "./packetWithdrawals.js";
 
 /**
  * Page 4 prints unsigned, and says why (L-1, owner 2026-09-24; memorandum Q1).
@@ -62,5 +63,29 @@ describe("a line withdrawn from signing", () => {
       expect(text, id).toContain(withdrawal.notice);
       expect(text, id).not.toContain(`${withdrawal.notice.split(" ")[0]}\u2026`);
     }
+  });
+});
+
+/**
+ * Page 31's owner-operator line, for a company driver (Q-HM14; phone audit 2026-12-01): not asked of them,
+ * and said so on the line — it printed blank under a blank `Owner Operator Name:` on the page they sign.
+ */
+describe("the owner-operator line for a company driver", () => {
+  async function page31(applyingAs: string | null) {
+    const application = { ...APPLICATION, ...(applyingAs ? { questionnaire_answers: { applying_as: applyingAs } } : {}) } as unknown as DriverApplication;
+    const pdf = await renderPacketDocument({ marks: [], application, certifiedAt: "", signedName: ADOPTED });
+    const dir = await mkdtemp(join(tmpdir(), "packet-p31-"));
+    const path = join(dir, "packet.pdf");
+    await writeFile(path, pdf);
+    return pageText((await readPacketTemplate(path))[30]!).replace(/\s+/g, " ");
+  }
+
+  it("says why it is blank for a company driver, whole", async () => {
+    expect(await page31("company_driver")).toContain(NOT_AN_OWNER_OPERATOR_NOTICE);
+  });
+
+  it("asks nothing of an owner-operator, and an application filed before the question prints the paper as it was", async () => {
+    expect(await page31("owner_operator")).not.toContain(NOT_AN_OWNER_OPERATOR_NOTICE);
+    expect(await page31(null)).not.toContain(NOT_AN_OWNER_OPERATOR_NOTICE);
   });
 });
