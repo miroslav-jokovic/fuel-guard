@@ -76,6 +76,12 @@ function openItem(n: OfficeNotification): void {
 }
 /** 48 px under the touch floor (DESIGN-SYSTEM-CONTRACT.md §9 rule 1); M4's pass measured it smaller. */
 const touch = useTouchTargets();
+// The glyph is full `ink`, not `ink-tertiary`. Since the plate behind the top bar's controls went
+// (owner, 2026-11-30) the bell stands straight on the page photograph with only a canvas halo, and
+// a mid-grey 1.5px outline over a pale photo was what the owner reported on 2026-12-01 as "not
+// visible enough" in light mode on Windows, whose thinner stroke rendering loses it first. A light
+// halo cannot darken a grey line; a dark line is the contrast. Ask 360 beside it reads in
+// `brand-700`, so the pair now carry equal weight.
 </script>
 
 <template>
@@ -83,7 +89,7 @@ const touch = useTouchTargets();
     <button
       type="button"
       :class="touch ? 'size-12' : 'size-9'"
-      class="relative inline-flex items-center justify-center rounded-control text-ink-tertiary transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+      class="relative inline-flex items-center justify-center rounded-control text-ink transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
       :aria-label="unread > 0 ? `Notifications — ${unread} unread` : 'Notifications'"
       @click="open = true"
     >

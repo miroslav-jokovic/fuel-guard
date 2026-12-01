@@ -4178,8 +4178,8 @@
         "growth": "time",
         "retention_days": 90,
         "partition": null,
-        "budget_rows_per_day": 400,
-        "why": "new in 0653 (WARNING-DESK-PLAN D-WD4): one row per Samsara warning the desk counts \u2014 measured 2026-11-26 at ~150/day after idling is excluded (alerts ~95, safety ~44, ATIS episodes before merging ~150, HOS ~25, defects ~1.5); refreshed in place; RETENTION_RULES 90 days."
+        "budget_rows_per_day": 1500,
+        "why": "new in 0653 (WARNING-DESK-PLAN D-WD4): one row per Samsara warning the desk counts \u2014 measured 2026-11-26 at ~150/day after idling is excluded (alerts ~95, safety ~44, ATIS episodes before merging ~150, HOS ~25, defects ~1.5); refreshed in place; RETENTION_RULES 90 days. IDLE-TEXTS IT3 (2026-12-01): Samsara's idle alerts (trigger 1019) are now collected too, as evidence only (their rule stays off): ~300/day for the 15-minute driver-app alert (one per parked idle of 15+ min, ~299/day measured 2026-11-30) plus ~52/day for the 30-minute office alert, so ~500/day in all; budget x3."
       }
     },
     "follow_up_rules": {

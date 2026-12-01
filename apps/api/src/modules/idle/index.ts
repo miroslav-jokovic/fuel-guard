@@ -44,3 +44,19 @@ export { assistantIdleReport, idleReportCapability } from "./assistantIdleReport
 export { resolveIdleCostBasis, __resetIdleCostBasisCache } from "./idleCostBasis.js";
 export { idleRouter } from "./routes/index.js";
 export { backfillTemperatures } from "./weatherBackfill.js";
+/** Idle texts (IDLE-TEXTS-PLAN IT3): the switch, the episodes, the texts, and the truck/driver facts they need. */
+export {
+  endEpisode,
+  openEpisode,
+  readDriverTextTimes,
+  readEpisodeTexts,
+  readIdleDrivers,
+  readIdleTextMode,
+  readIdleTrucks,
+  readOpenEpisodes,
+  recordEpisodeCheck,
+  recordWatchText,
+  type IdleTextMode,
+  type IdleTruck,
+  type OpenEpisodeRow,
+} from "./idleTextsStore.js";

@@ -86,6 +86,6 @@ async function submit(): Promise<void> {
     <p class="text-xs text-ink-muted">
       The application form, packet signing and orientation videos are sent from their own steps on the checklist.
     </p>
-    <ApplicationLinkOnce v-if="result" :link="result.link" :delivery="result.delivery" />
+    <ApplicationLinkOnce v-if="result" :link="result.link" :delivery="result.delivery" open-here />
   </div>
 </template>

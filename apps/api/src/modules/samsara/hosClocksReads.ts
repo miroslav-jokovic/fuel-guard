@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { DispatchBoardHos } from "@silvicom/shared";
+import type { DispatchBoardHos, HosSeat } from "@silvicom/shared";
 
 /**
  * samsara's read interface for every driver's remaining HOS clocks (DISPATCH-BOARD-PLAN DB3/DB4).
@@ -71,4 +71,25 @@ export async function readHosClocks(
     });
   }
   return { byDriverId, newestAt };
+}
+
+/**
+ * Every HOS row with the truck Samsara says its driver is logged into, keyed by SAMSARA's ids — the
+ * idle-text detector's "who is in this truck" (IDLE-TEXTS-PLAN D-IT4 check 8). `readHosClocks` above
+ * answers per OUR driver for the board and drops the truck; this keeps it, and leaves the judging
+ * (`hosOnTruck` in `@silvicom/shared`) to the caller. Org-scoped: the service role bypasses RLS.
+ */
+export async function readHosSeats(admin: SupabaseClient, orgId: string): Promise<HosSeat[]> {
+  const { data, error } = await admin
+    .from("driver_hos_clocks")
+    .select("samsara_driver_id, samsara_vehicle_id, duty_status, fetched_at")
+    .eq("org_id", orgId)
+    .limit(PAGE_CAP);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as { samsara_driver_id: string; samsara_vehicle_id: string | null; duty_status: string; fetched_at: string }[]).map((r) => ({
+    samsaraDriverId: r.samsara_driver_id,
+    samsaraVehicleId: r.samsara_vehicle_id,
+    dutyStatus: r.duty_status,
+    fetchedAt: r.fetched_at,
+  }));
 }

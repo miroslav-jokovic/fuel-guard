@@ -122,6 +122,16 @@ describe("idle texts — what is excused (fail closed)", () => {
     expect(hold(facts({ hos: { dutyStatus: "on_duty", fetchedAt: ago(2), samsaraDriverId: "d1", onThisTruck: false } }))).toBe("no_driver");
   });
 
+  it("holds a team truck: two drivers logged in, and which one idles it is not known", () => {
+    expect(hold(facts({ hos: { dutyStatus: "on_duty", fetchedAt: ago(2), samsaraDriverId: "d1", onThisTruck: true, othersOnTruck: 1 } }))).toBe("two_drivers");
+  });
+
+  it("excuses a stop with no coordinates only when McLeod says the truck is there", () => {
+    const here = { lat: null, lng: null, arrivedOrDueAt: ago(30), leftOrEndsAt: null, arrivedNotDeparted: true };
+    expect(hold(facts({ stops: [here] }, 40))).toBe("at_stop");
+    expect(idleTextDecision(facts({ stops: [{ ...here, arrivedNotDeparted: false }] }, 40))).toEqual({ send: "first" });
+  });
+
   it("does not text a driver sleeping in the cold in a truck with no APU (Q-IT8)", () => {
     const cold = (hasApu: boolean) => facts({ airTempF: 30, hasApu, hos: { dutyStatus: "sleeper", fetchedAt: ago(2), samsaraDriverId: "d1", onThisTruck: true } }, 50);
     expect(hold(cold(false))).toBe("sleeper_cold");

@@ -46,6 +46,11 @@ describe("Send to applicant", () => {
     await settle();
     expect(calls).toEqual([{ path: "/api/recruitment/application-invites/inv-1/parts", body: { parts: ["documents"] } }]);
     expect(w.text()).toContain("tok-parts");
+    // D-AS15: the applicant at the desk fills Part 1 on their own link, opened on the office's device.
+    const open = w.find("[data-open-here]");
+    expect(open.text()).toBe("Open it here");
+    expect(open.attributes("href")).toContain("tok-parts");
+    expect(open.attributes("rel")).toContain("noopener");
   });
 
   it("holds the permissions alone before Part 1, in the server's words, and sends nothing", async () => {

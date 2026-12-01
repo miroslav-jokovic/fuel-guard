@@ -161,6 +161,8 @@ export async function createApplicationInvite(
       created_by: input.userId,
       // 0671: NULL keeps meaning the full application, which is every send that names no parts.
       requested_parts: input.parts === undefined ? null : [...input.parts].sort(),
+      // AS-6 (0679, Q-AS2): a link that opens anything is sent in this same request; "Add" sends nothing.
+      parts_sent_at: input.parts === undefined || input.parts.length > 0 ? new Date().toISOString() : null,
     })
     .select(INVITE_COLS)
     .single();
@@ -394,4 +396,22 @@ export async function findExistingApplicants(
     }
   }
   return [...found.values()];
+}
+
+/**
+ * AS-6 (0679, Q-AS2): when the link was FIRST sent — the date "Invitation sent" and the timeline read.
+ *
+ * Written only after the rotation succeeded, so a failed send leaves no send time (the parts are already
+ * written by then, which the column's CHECK allows on purpose). `is null` keeps it the first send even
+ * if two sends race. A failed stamp is logged, not raised: the email has gone, and refusing now would tell
+ * the office a send failed that did not; the checklist falls back to the day the link was made.
+ */
+export async function stampFirstSend(admin: SupabaseClient, orgId: string, invitationId: string, now: Date): Promise<void> {
+  const { error } = await admin
+    .from("application_invitations")
+    .update({ parts_sent_at: now.toISOString() })
+    .eq("org_id", orgId)
+    .eq("id", invitationId)
+    .is("parts_sent_at", null);
+  if (error) console.error("[applicationLink] could not record the first send time", { invitationId, message: error.message });
 }

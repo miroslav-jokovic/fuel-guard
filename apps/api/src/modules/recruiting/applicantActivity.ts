@@ -62,6 +62,8 @@ type Invitation = {
   submitted_at: string | null; revoked_at: string | null;
   /** AS-2 (0671): NULL = a full link sent at creation; otherwise the applicant was ADDED, and parts sent later. */
   requested_parts: string[] | null;
+  /** AS-6 (0679, Q-AS2): when the link was first sent. NULL = added, nothing sent yet. */
+  parts_sent_at: string | null;
 };
 /** A table, as `admin.from("<literal>")` — see `byDriver`. */
 type Table = () => ReturnType<SupabaseClient["from"]>;
@@ -84,7 +86,7 @@ export async function applicantActivity(
 
   const invitations = await byDriver<Invitation>(
     () => admin.from("application_invitations"),
-    "id, created_at, created_by, requested_parts, intake_completed_at, application_sent_at, review_requested_at, approved_at, submitted_at, revoked_at",
+    "id, created_at, created_by, requested_parts, parts_sent_at, intake_completed_at, application_sent_at, review_requested_at, approved_at, submitted_at, revoked_at",
   );
   const invitationIds = invitations.map((i) => i.id);
   const byInvitation = <T>(table: Table, cols: string) =>
@@ -128,6 +130,9 @@ export async function applicantActivity(
     // AS-2: a link that records its parts was CREATED by "Add" — the send is a later act with its own audit
     // row, so the creation must not claim an invitation. Legacy and full links were sent as they were made.
     add(i.created_at, "invited", i.requested_parts === null ? "Invited to apply" : "Added to the applicant board", who(i.created_by));
+    // AS-6 (Q-AS2): an added applicant's first send is its own line, at its own time (0679). Later sends
+    // replace the link and stay in the audit log; the timeline names the first, the one the board dates by.
+    if (i.requested_parts !== null) add(i.parts_sent_at, "invited", "Was sent the application link");
     add(i.intake_completed_at, "part_one_finished", "Finished Part 1 of the application");
     add(i.application_sent_at, "application_sent", "Was sent the full application");
     add(i.review_requested_at, "application_finished", "Finished the application and sent it for review");

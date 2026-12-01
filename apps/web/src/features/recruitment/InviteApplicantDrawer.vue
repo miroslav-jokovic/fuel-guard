@@ -375,7 +375,7 @@ async function addNew(): Promise<void> {
         </BaseButton>
       </div>
 
-      <ApplicationLinkOnce v-if="link" :link="link" :delivery="delivery" :text="text" />
+      <ApplicationLinkOnce v-if="link" :link="link" :delivery="delivery" :text="text" open-here />
 
       <!-- AS-4 (D-AS1): added, nothing sent. Their page is where the office records what is done here and
            sends what is not. -->

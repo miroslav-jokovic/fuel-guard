@@ -145,7 +145,7 @@ AS-1 merges alone; AS-2 waits for it to be on staging AND in a release before an
   checklist's "Invitation sent" is dated at creation, while the send itself is in the audit log
   (`compliance.application_parts_sent`). Candidates: (a) a `parts_sent_at` column, first-send only, in a later
   migration; (b) read the audit log in the timeline; (c) leave it. **Recommendation: (a)**, in AS-6 — the audit log
-  is evidence, not a read model. Not the owner's to answer unless they disagree; recorded so it is not lost.
+  is evidence, not a read model. **Owner approved (a), 2026-12-01** — 0679, AS-6.
 
 - **Q-AS3 — does the office hand applicants the FCRA "Summary of Your Rights" on paper?** FCRA §604(b)(2)(B)
   requires it before any report is pulled. On the link it is Part 1's last screen; "Finish Part 1 at the desk"
@@ -169,7 +169,7 @@ AS-1 merges alone; AS-2 waits for it to be on staging AND in a release before an
   author of a sworn statement); (c) keep Part 1 link-only. **Recommendation: (a)** — it keeps the applicant the
   author of their own statements, which is what §40.25(j) asks for, and needs no new writer. The FCRA
   template (Q-AS3 (b)) still serves a desk where the link is opened on the office's device.
-  **Blocks AS-5's Part 1 at the desk.**
+  **RULED (a) by the owner, 2026-12-01 → D-AS15.**
 
 ## 6a. Decisions taken while building
 
@@ -206,6 +206,17 @@ AS-1 merges alone; AS-2 waits for it to be on staging AND in a release before an
   not expired", prefilled by `mvrShowsMedicallyCertified` (a status read and no `medical_*` finding), stored as
   `detail.medically_certified: true` on an MVR only. The gate counts only an MVR on or after G-3's freshness floor.
 
+- **D-AS15 (owner, 2026-12-01, Q-AS4 (a)).** Part 1 at the desk is the applicant filling Part 1 on THEIR link, on
+  an office tablet or computer. Nothing is typed in by the office: §40.25(j) and the DOT-testing answers stay the
+  applicant's own statements, and the FCRA summary is Part 1's own screen. The office sends Part 1 from "Send to
+  applicant" and opens the link shown once with **Open it here**. This supersedes Q-AS3's (a) half: no "handed on
+  paper" box is built, because the applicant reads the summary on screen. The printed template (Q-AS3 (b)) stays
+  for an applicant who asks for a copy.
+  ⚠ **Left in the schema, unused:** 0671's `complete_applicant_intake_by_office`, `intake_completed_by` and
+  `application_intakes.fcra_summary_paper_at/_by` have no caller and no reader (only the `add-and-send` matrix).
+  They are harmless (service-role only) and dropping them is a migration of its own; **recommendation:** drop them
+  in one migration once a release has passed with D-AS15 in use, so a reversal of the ruling costs nothing.
+
 ## 7. Progress log
 
 - 2026-11-30 — plan written from the owner's three answers; facts measured on `main` `ce55370fa`.
@@ -235,3 +246,6 @@ AS-1 merges alone; AS-2 waits for it to be on staging AND in a release before an
   the FCRA summary as a printable template first, then Part 1 at the desk with the required "handed on paper" box.
 - 2026-11-30 — Q-AS3 (b): "Summary of Your Rights Under the FCRA" is a printable template in Recruitment → Templates,
   drawn from `FCRA_SUMMARY` (the text the link serves) on request.
+- 2026-12-01 — AS-5d merged (#2831), Q-AS3 (b) merged (#2833). Owner ruled Q-AS4 (a) → D-AS15 and approved Q-AS2 (a).
+  AS-6 started: 0679 `parts_sent_at` (schema + backfill from the audit log's first send), then its writer and
+  readers with **Open it here**, then the checklist's "how done" line.
