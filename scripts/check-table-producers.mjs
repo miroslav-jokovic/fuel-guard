@@ -133,6 +133,11 @@ const WAIVERS = new Map([
   // broker-mail/brokerMailAdmin.ts writes it from Settings › Broker mail. Pinned for the schema-only P2-a only.
   // broker_mail_backups (0651, BROKER-MAIL-READER-PLAN P3-a) left on 2026-11-25 in P3-b:
   // broker-mail/brokerMailBackups.ts writes it from Settings › Broker mail. Pinned for the schema-only P3-a only.
+  // api_keys and api_key_requests (0680, INTEGRATION-API-PLAN API-1) are schema-only by the deploy rule: the
+  // writer ships in the merge AFTER the migration is on staging. api_key_usage_daily needs no entry — its
+  // own RPC (api_key_usage_add) writes it.
+  ["api_keys", "INTEGRATION-API-PLAN API-2b — org/apiKeys issuance writes it from Settings › API access (schema-only, 0680; leaves in API-2b's merge)"],
+  ["api_key_requests", "INTEGRATION-API-PLAN API-2b — org/apiKeys request + approval writes it (schema-only, 0680; leaves in API-2b's merge)"],
 ]);
 
 const files = readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort();

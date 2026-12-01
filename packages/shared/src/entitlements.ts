@@ -20,6 +20,9 @@ export const MODULE_KEYS = [
   // OFFICE-CHAT-PLAN D-CHAT37 (0549): "Catch me up" in Chat. A module of its own rather than a screen,
   // because it spends model tokens: the platform console turns it on for the carrier who pays for it.
   "chat_ai",
+  // INTEGRATION-API-PLAN D-API4 (0680): Silvicom turns API access on per organization from the platform
+  // console; only then may that org's admin issue API tokens. Off by default, like every module here.
+  "api_access",
   // REPAIR-SEARCH-PLAN §9.4 (0681): Breakdowns. Off by default — the production shadow and pilot switch it on
   // for one carrier before anyone else sees it, and switching it off hides every Breakdowns screen again.
   "roadrepair",
@@ -34,6 +37,7 @@ export const MODULE_LABELS: Record<ModuleKey, string> = {
   dispatch: "Dispatch",
   navigation: "Navigation",
   chat_ai: "Chat AI catch-up",
+  api_access: "API access",
   roadrepair: "Breakdowns",
 };
 
