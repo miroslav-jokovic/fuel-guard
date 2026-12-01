@@ -131,7 +131,7 @@ describe("sending parts on the live link (D-AS9)", () => {
   });
 
   it("a later send on a link already sent is the replacement wording, not a second invitation", async () => {
-    const rec = seed([invitation({ requested_parts: ["part1"] })], ["documents", "part1"]);
+    const rec = seed([invitation({ requested_parts: ["part1"], parts_sent_at: "2026-11-30T10:00:00Z" })], ["documents", "part1"]);
     const out = await send(rec);
     if (isApplicationLinkError(out)) throw new Error(JSON.stringify(out));
     expect((rec.writtenRows("audit_logs")[0]!.meta as Record<string, unknown>).firstSend).toBe(false);
@@ -184,7 +184,7 @@ describe("send again on an applicant who was only added", () => {
   });
 
   it("on a link already sent, is today's send-again unchanged", async () => {
-    const rec = seed([invitation({ requested_parts: null })]);
+    const rec = seed([invitation({ requested_parts: null, parts_sent_at: "2026-11-30T09:00:00Z" })]);
     const out = await sendLinkAgainHonouringParts(rec.client, env, { orgId: ORG, userId: USER, driverId: DRIVER }, NOW);
     if (isApplicationLinkError(out)) throw new Error(JSON.stringify(out));
     expect(out.mode).toBe("resent");
@@ -212,5 +212,24 @@ describe("sending the application form from the same panel (owner 2026-12-01)", 
     const rec = seed([invitation({ intake_completed_at: null })], ["documents", "part1", "permissions"]);
     const out = await sendApplicationParts(rec.client, env, { orgId: ORG, userId: USER, invitationId: INV, parts: ["permissions", "application"] }, NOW);
     expect(isApplicationLinkError(out)).toBe(false);
+  });
+});
+
+describe("a send that failed after its parts were written is still the first send (review 2026-12-01)", () => {
+  it("parts on record but no first-send stamp: the retry is the invitation, and dates the first send", async () => {
+    const rec = seed([invitation({ requested_parts: ["documents", "part1", "permissions"], parts_sent_at: null })], ["documents", "part1", "permissions"]);
+    const out = await sendApplicationParts(rec.client, env, { orgId: ORG, userId: USER, invitationId: INV, parts: ["part1"] }, NOW);
+    if (isApplicationLinkError(out)) throw new Error(JSON.stringify(out));
+    expect(mailSubject()).not.toBe(RESENT_SUBJECT);
+    expect((rec.writtenRows("audit_logs")[0]!.meta as Record<string, unknown>).firstSend).toBe(true);
+    expect(sentStamps(rec)).toEqual([{ parts_sent_at: NOW.toISOString() }]);
+  });
+
+  it("Send the link again on it is the first send too, never a replacement", async () => {
+    const rec = seed([invitation({ requested_parts: ["part1"], parts_sent_at: null })], ["documents", "part1", "permissions"]);
+    const out = await sendLinkAgainHonouringParts(rec.client, env, { orgId: ORG, userId: USER, driverId: DRIVER }, NOW);
+    if (isApplicationLinkError(out)) throw new Error(JSON.stringify(out));
+    expect(rec.rpcs().find((r) => r.fn === "add_invitation_parts")).toBeDefined();
+    expect(mailSubject()).not.toBe(RESENT_SUBJECT);
   });
 });

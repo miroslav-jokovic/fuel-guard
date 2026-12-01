@@ -96,11 +96,12 @@ function retry(): void {
   void modules.refetch();
 }
 
-const today = orgToday();
+// A computed, so it is the carrier's day once the zone loads rather than the fallback's at setup.
+const today = computed(() => orgToday());
 
 const file = computed(() =>
   buildDqFile({
-    today,
+    today: today.value,
     includeHazmat: moduleEnabled(modules.data.value ?? null, "hazmatguard"),
     // §391.51(b)(8) applies to non-CDL drivers only (D8) — same derivation the overview uses,
     // so the fleet queue and this page cannot disagree about the registry note.
@@ -128,7 +129,7 @@ const file = computed(() =>
 );
 
 const groups = computed(() => dqGroups(file.value));
-const attentionKeys = computed(() => new Set(dqAttention(file.value, today).map((a) => a.key)));
+const attentionKeys = computed(() => new Set(dqAttention(file.value, today.value).map((a) => a.key)));
 
 // The requirement list's state lives in the URL (D-US2), so Back from a document returns to the
 // same narrowed list. Scoped `dq.`: this section shares the driver page's route with the page's own
@@ -262,7 +263,7 @@ async function release(row: Row): Promise<void> {
       driverId: driverId.value,
       requirementKey: row.key,
       asAt: null,
-      filename: `${slug(driverQ.data.value?.full_name ?? "driver")}-${slug(row.label)}-${today}.pdf`,
+      filename: `${slug(driverQ.data.value?.full_name ?? "driver")}-${slug(row.label)}-${today.value}.pdf`,
     });
     toast.success("Document released", "It is stamped with today's date and this driver's name.");
   } catch (e) {
