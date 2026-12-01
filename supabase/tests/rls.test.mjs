@@ -2519,6 +2519,12 @@ async function main() {
         `translate(upper(substr(md5(gen_random_uuid()::text), 1, 6)), 'ILOU', '1100') from v`,
       // 0622: the tag number must be normalised alphanumerics and the provider one of three, which the
       // generic seeder's placeholder text is not; an assignment needs a same-org tag AND truck (TL003).
+      // 0680: the hash is 64 hex, the prefix names the environment it must match, and the expiry
+      // must fall within a year of creation — three shapes the generic seeder's placeholders miss.
+      api_keys: (org) =>
+        `insert into api_keys (org_id, kind, name, environment, key_hash, key_prefix, expires_at) ` +
+        `values ('${org}', 'system', 'rls', 'test', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), ` +
+        `'s360_test_rlsk', now() + interval '30 days')`,
       toll_transponders: (org) =>
         `insert into toll_transponders (org_id, provider, tag_number) ` +
         `values ('${org}', 'ezpass', upper(substr(md5(gen_random_uuid()::text), 1, 12)))`,

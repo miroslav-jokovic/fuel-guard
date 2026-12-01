@@ -2642,6 +2642,17 @@
         "why": "bounded by fleet/org size, not by elapsed time; it cannot run away."
       }
     },
+    "api_keys": {
+      "module": "org",
+      "layer": "infra",
+      "lifecycle": {
+        "growth": "fleet",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": null,
+        "why": "INTEGRATION-API D-API1/D-API6 (0680): one row per API key issued; bounded by the members an admin approves, never by elapsed time. Revoked keys are kept: audit rows name them by meta.api_key_id."
+      }
+    },
     "org_modules": {
       "module": "org",
       "layer": "core",
