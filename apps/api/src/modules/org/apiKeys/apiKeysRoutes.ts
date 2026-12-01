@@ -209,53 +209,56 @@ export function apiKeysRouter(): Router {
     requireAdminOnly("api.tokens"),
     requireFreshAuth(),
     validateBody(replaceTokenSchema),
-    asyncHandler(async (req, res) => {
-      const id = idParam.safeParse(req.params.id);
-      if (!id.success) {
-        res.status(400).json(apiError("invalid_request", "Not a token id"));
-        return;
-      }
-      const admin = getSupabaseAdmin(getAppLocals(req).env);
-      const orgId = req.auth!.orgId!;
-      const actorId = req.auth!.userId;
-      const body = res.locals.body as { graceHours: number; expiresInDays: number };
-      try {
-        const old = await loadKey(admin, orgId, id.data);
-        const status = tokenStatus(old);
-        if (status !== "active" && status !== "ending") {
-          res.status(409).json(apiError("already_stopped", "Only a working token can be replaced; issue a new one."));
-          return;
-        }
-        const issued = await issueToken(admin, {
-          orgId,
-          actorId,
-          // Unused with `reuse` (the principal is the old token's); kept for the audit row's shape.
-          who: old.kind === "system" ? { kind: "system", partnerName: old.name, role: old.acts_as_role } : { kind: "personal", userId: old.memberships?.user_id ?? "" },
-          settings: {
-            name: old.name,
-            ceiling: old.section_ceiling ?? {},
-            ipAllowlist: old.ip_allowlist ?? [],
-            rateLimitPerMinute: old.rate_limit_per_minute,
-            mayStepUp: old.may_step_up,
-            expiresInDays: body.expiresInDays,
-          },
-          replacesKeyId: old.id,
-          reuse: { kind: old.kind, membershipId: old.membership_id, systemUserId: old.system_user_id, role: old.acts_as_role },
-        });
-        await revokeToken(admin, {
-          orgId,
-          actorId,
-          keyId: old.id,
-          reason: `Replaced by ${issued.key.prefix}…`,
-          at: new Date(Date.now() + body.graceHours * 3_600_000),
-          action: "api_key.replacement_scheduled",
-        });
-        res.status(201).json(issued);
-      } catch (e) {
-        sendIssuanceError(res, e);
-      }
-    }),
+    asyncHandler(replaceHandler),
   );
 
   return router;
+}
+
+/** Replace (D-API20): the successor is issued first, then the old token is set to stop after the grace. */
+async function replaceHandler(req: Request, res: Response): Promise<void> {
+  const id = idParam.safeParse(req.params.id);
+  if (!id.success) {
+    res.status(400).json(apiError("invalid_request", "Not a token id"));
+    return;
+  }
+  const admin = getSupabaseAdmin(getAppLocals(req).env);
+  const orgId = req.auth!.orgId!;
+  const actorId = req.auth!.userId;
+  const body = res.locals.body as { graceHours: number; expiresInDays: number };
+  try {
+    const old = await loadKey(admin, orgId, id.data);
+    const status = tokenStatus(old);
+    if (status !== "active" && status !== "ending") {
+      res.status(409).json(apiError("already_stopped", "Only a working token can be replaced; issue a new one."));
+      return;
+    }
+    const issued = await issueToken(admin, {
+      orgId,
+      actorId,
+      // Unused with `reuse` (the principal is the old token's); kept for the audit row's shape.
+      who: old.kind === "system" ? { kind: "system", partnerName: old.name, role: old.acts_as_role } : { kind: "personal", userId: old.memberships?.user_id ?? "" },
+      settings: {
+        name: old.name,
+        ceiling: old.section_ceiling ?? {},
+        ipAllowlist: old.ip_allowlist ?? [],
+        rateLimitPerMinute: old.rate_limit_per_minute,
+        mayStepUp: old.may_step_up,
+        expiresInDays: body.expiresInDays,
+      },
+      replacesKeyId: old.id,
+      reuse: { kind: old.kind, membershipId: old.membership_id, systemUserId: old.system_user_id, role: old.acts_as_role },
+    });
+    await revokeToken(admin, {
+      orgId,
+      actorId,
+      keyId: old.id,
+      reason: `Replaced by ${issued.key.prefix}…`,
+      at: new Date(Date.now() + body.graceHours * 3_600_000),
+      action: "api_key.replacement_scheduled",
+    });
+    res.status(201).json(issued);
+  } catch (e) {
+    sendIssuanceError(res, e);
+  }
 }
