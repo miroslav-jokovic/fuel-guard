@@ -182,6 +182,11 @@ export async function checklistInputs(
       authorizations: s.authorizations,
       releasesCompletedAt: inv?.releases_completed_at ?? null,
       qualificationKinds: kinds,
+      // AS-6 (§4.5): the newest handbook record, and whether it is the paper scan (AS-5c).
+      handbookRecord: (() => {
+        const h = own.filter((r) => r.kind === "handbook").sort((a, b) => a.created_at.localeCompare(b.created_at)).at(-1);
+        return h ? { at: h.created_at, onPaper: h.source === "paper" } : null;
+      })(),
       mvrs: own
         .filter((r) => r.kind === "mvr")
         .map((r) => ({

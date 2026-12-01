@@ -1,6 +1,6 @@
 import { computed, type Ref } from "vue";
 import { useQuery } from "@tanstack/vue-query";
-import type { HiringChecklist } from "@silvicom/shared";
+import type { HiringChecklistWithHow } from "@silvicom/shared";
 import { apiFetch } from "@/lib/api";
 
 /**
@@ -24,8 +24,8 @@ export function useApplicantChecklistQuery(driverId: Ref<string>) {
   return useQuery({
     queryKey: computed(() => applicantChecklistKey(driverId.value)),
     enabled: computed(() => Boolean(driverId.value)),
-    queryFn: async (): Promise<HiringChecklist> => {
-      const res = await apiFetch<{ checklist: HiringChecklist }>(
+    queryFn: async (): Promise<HiringChecklistWithHow> => {
+      const res = await apiFetch<{ checklist: HiringChecklistWithHow }>(
         `/api/recruitment/applicants/${encodeURIComponent(driverId.value)}/checklist`,
       );
       if (!res.ok || !res.data) {
