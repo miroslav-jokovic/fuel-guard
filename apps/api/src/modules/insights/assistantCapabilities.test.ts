@@ -37,8 +37,10 @@ describe("assistant capabilities", () => {
     ]);
   });
 
-  it("each tool name is declared once, and legacy + capabilities + open_view are the whole contract", () => {
-    const names = [...LEGACY_TOOLS.map((t) => t.name), ...ASSISTANT_CAPABILITIES.map((c) => c.name), "open_view"];
+  it("each tool name is declared once, and legacy + capabilities + open_view + find_documents are the whole contract", () => {
+    // `find_documents` runs with the caller (each paper checked as the download route checks it), so it is
+    // a definition beside its read (`evidence/assistantFindDocuments.ts`), not a capability.
+    const names = [...LEGACY_TOOLS.map((t) => t.name), ...ASSISTANT_CAPABILITIES.map((c) => c.name), "open_view", "find_documents"];
     expect(new Set(names).size).toBe(names.length);
     expect([...names].sort()).toEqual([...ASSISTANT_TOOL_NAMES].sort());
     for (const c of ASSISTANT_CAPABILITIES) expect(assistantCapabilityFor(c.name)).toBe(c);

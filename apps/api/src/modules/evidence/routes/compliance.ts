@@ -1,7 +1,6 @@
 import { Router } from "express";
 import type { Request, Response } from "express";
 import {
-  COMPLIANCE_DOCUMENT_SUBJECT_TYPES,
   certificationCreateSchema,
   type CertificationCreateRequest,
   certificationListQuerySchema,
@@ -12,6 +11,7 @@ import {
   type QualificationRecordCreateRequest,
   canReadRestrictedKind,
   canSeePaperImage,
+  documentDownloadRefusal,
   dispatchHoldForReader,
   filterRestrictedRows,
   shouldDerive,
@@ -338,19 +338,15 @@ export function complianceRouter(): Router {
         res.status(result.code === "not_found" ? 404 : 500).json(apiError(result.code, result.error));
         return;
       }
-      // A roadside inspection's paper is the `safety` section's (0476, D-IC12), not a file this route
-      // serves: answered as not on file here, as the list and the register already refuse that subject.
-      if (!(COMPLIANCE_DOCUMENT_SUBJECT_TYPES as readonly string[]).includes(result.subjectType)) {
-        res.status(404).json(apiError("not_found", "That document is not on file."));
-        return;
-      }
-      if (!mayFile(req, "view", result.subjectType, result.kind)) return void refuse(res);
-      if (!canReadRestrictedKind(result.kind, req.auth!.role)) {
-        res.status(403).json(apiError("forbidden", "Downloading restricted records requires a safety manager or admin."));
-        return;
-      }
-      if (!canSeePaperImage(result.kind, req.auth!.role, await loadPermissionGrants(admin, orgId))) {
-        res.status(403).json(apiError("forbidden", "Your role cannot open SSN-card or passport pictures. An administrator can change that in Settings → Permissions."));
+      // The four questions — a file this route serves (a roadside inspection's paper is `safety`'s, D-IC12),
+      // the paper's section (D-UF5), a restricted kind (Phase G), an identity picture (Q-WF4b) — are
+      // `documentDownloadRefusal`'s, shared with Ask 360's `find_documents` so it lists exactly what this serves.
+      const refusal = documentDownloadRefusal(
+        { role: req.auth!.role, claim: req.auth!.sections ?? null, grants: await loadPermissionGrants(admin, orgId) },
+        { subjectType: result.subjectType, kind: result.kind },
+      );
+      if (refusal) {
+        res.status(refusal.status).json(apiError(refusal.code, refusal.message));
         return;
       }
       await writeAudit(admin, {

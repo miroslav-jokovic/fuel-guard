@@ -1,10 +1,10 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
-import { ASSISTANT_QUESTION_MAX, assistantHistoryForRequest, readAssistantEvents, type AssistantAnswerLink, type AssistantStreamEvent } from "@silvicom/shared";
+import { ASSISTANT_QUESTION_MAX, assistantHistoryForRequest, readAssistantEvents, type AssistantAnswerDocument, type AssistantAnswerLink, type AssistantStreamEvent } from "@silvicom/shared";
 import { apiFetch, type ApiResult } from "@/lib/api";
 
 /** The JSON answer, from an API that does not stream (or a refusal's shape). */
-type AskJson = { answer: string; pages?: string[]; links?: AssistantAnswerLink[] };
+type AskJson = { answer: string; pages?: string[]; links?: AssistantAnswerLink[]; documents?: AssistantAnswerDocument[] };
 
 /**
  * The assistant's conversation, one per tab (F21 redesign, PLAN D-AI9).
@@ -40,6 +40,8 @@ export interface AssistantTurn {
   pages?: string[];
   /** F21 R4b: the same pages with the answer's filters (`splitAssistantLink`). Absent from an older API. */
   links?: AssistantAnswerLink[];
+  /** The papers `find_documents` found, each a Download button (owner 2026-12-01). Absent from an older API. */
+  documents?: AssistantAnswerDocument[];
   /**
    * Set on an error that asking again cannot fix: the month's Ask AI budget is spent (429
    * `ai_budget_exhausted`), or this person's access has no questions or no Ask AI (403). The thread
@@ -106,6 +108,7 @@ export const useAssistantStore = defineStore("assistant", () => {
         if (e.type === "done") {
           t.pages = Array.isArray(e.pages) ? e.pages : [];
           t.links = Array.isArray(e.links) ? e.links : [];
+          t.documents = Array.isArray(e.documents) ? e.documents : [];
         }
       }
     };
@@ -144,6 +147,7 @@ export const useAssistantStore = defineStore("assistant", () => {
       live.answer = res.data.answer;
       live.pages = Array.isArray(res.data.pages) ? res.data.pages : [];
       live.links = Array.isArray(res.data.links) ? res.data.links : [];
+      live.documents = Array.isArray(res.data.documents) ? res.data.documents : [];
     } else {
       live.status = "error";
       live.answer = res.error?.message ?? "Could not get an answer. Try again.";

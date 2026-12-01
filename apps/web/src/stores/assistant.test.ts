@@ -33,7 +33,7 @@ describe("assistant store", () => {
     await pending;
     expect(status.value).toBe("done");
     expect(apiFetch).toHaveBeenCalledWith("/api/ai/ask", { method: "POST", body: { question: "How much did we spend?", history: [] }, stream: expect.any(Function) });
-    expect(s.turns).toEqual([{ id: 1, question: "How much did we spend?", status: "done", answer: "Spend was $41,200.", pages: [], links: [] }]);
+    expect(s.turns).toEqual([{ id: 1, question: "How much did we spend?", status: "done", answer: "Spend was $41,200.", pages: [], links: [], documents: [] }]);
   });
 
   it("refuses a blank question and a second question while one is pending", async () => {

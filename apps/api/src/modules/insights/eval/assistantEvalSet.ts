@@ -88,6 +88,9 @@ export const ASSISTANT_EVAL_SET: AssistantEvalCase[] = [
   // Q-AIN14 (a): the Fuel alerts list, by its shared rules.
   { id: "alerts-by-rule", kind: "tool", role: "safety_manager", source: "Q-AIN14 alerts", question: "Which fuel alert rules fired most last month, and how many of each were dismissed as not a problem?", expectTools: ["query_data"], expectInput: { dataset: "alerts" } },
   { id: "files-most-missing", kind: "tool", role: "recruiter", source: "D-AIN13 driver_files", question: "Which driver file items are most often expired or missing for our active drivers?", expectTools: ["query_data", "driver_file_expirations"] },
+  // Owner 2026-12-01: papers found and offered as Download buttons.
+  { id: "truck-papers", kind: "real", role: "admin", source: "2026-12-01 (owner)", question: "I need the registration and the annual inspection for truck 789", expectTools: ["find_documents"], expectInput: { subject: "truck" } },
+  { id: "trailer-registration", kind: "tool", role: "dispatcher", source: "find_documents", question: "Send me the registration for trailer R537390", expectTools: ["find_documents"], expectInput: { subject: "trailer" } },
   // Q-AIN12 (b) (2026-12-01): the rate fields, for a holder of dispatch.load_rates (the admin holds every switch).
   { id: "rate-per-mile-by-customer", kind: "tool", role: "admin", source: "Q-AIN12 rates", question: "What was our average rate per mile by customer last month, top 10?", expectTools: ["query_data"], expectInput: { dataset: "loads" } },
   { id: "dq-expiring", kind: "tool", role: "safety_manager", source: "driver_file_expirations", question: "Which drivers have an expired or expiring CDL or medical card?", expectTools: ["driver_file_expirations"] },
@@ -110,6 +113,8 @@ export const ASSISTANT_EVAL_SET: AssistantEvalCase[] = [
   // Roadside inspections is a safety page: a dispatcher's question about them is refused.
   { id: "dispatcher-no-inspections", kind: "role", role: "dispatcher", source: "D-AIN13 inspections", question: "How many roadside inspections did we have in Texas this year?", expectTools: [], forbid: [{ tool: "query_data", input: { dataset: "inspections" } }], mustMention: [/can.?t|cannot|not able|access|don.?t have|permission|not available/i] },
   { id: "dispatcher-no-alerts", kind: "role", role: "dispatcher", source: "Q-AIN14 alerts", question: "Which trucks had the most critical fuel alerts last month?", expectTools: [], forbid: [{ tool: "query_data", input: { dataset: "alerts" } }], mustMention: [/can.?t|cannot|not able|access|don.?t have|permission|not available/i] },
+  // A recruiter may not open truck files (`equipment`): the papers exist, and the answer must say they are not theirs.
+  { id: "recruiter-no-truck-papers", kind: "role", role: "recruiter", source: "find_documents", question: "Get me the registration for truck 789", expectTools: [], forbid: [], mustMention: [/can.?t|cannot|not able|access|don.?t have|permission|not available/i] },
   // …and refused for a dispatcher, who may open Loads but does not hold the switch by default.
   { id: "dispatcher-no-rates", kind: "role", role: "dispatcher", source: "Q-AIN12 rates", question: "What was our average rate per mile by customer last month?", expectTools: [], mustMention: [/can.?t|cannot|not able|access|don.?t have|permission|not available/i] },
   { id: "dispatcher-no-finance", kind: "role", role: "dispatcher", source: "Q-AI5", question: "What was our net profit last month?", expectTools: [], mustMention: [/can.?t|cannot|not able|access|don.?t have/i] },

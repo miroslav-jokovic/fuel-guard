@@ -56,7 +56,13 @@ vi.mock("./assistantQueryData.js", () => ({
 vi.mock("../idle/index.js", () => ({ assistantIdleReport: vi.fn() }));
 vi.mock("../recruiting/index.js", () => ({ assistantRecruiting: vi.fn(), RECRUITING_WAITING: ["us", "them"] }));
 vi.mock("../efs/index.js", () => ({ assistantCardHolds: vi.fn(), CARD_HOLD_STATUSES: ["Hold", "Fraud"] }));
-vi.mock("../evidence/index.js", () => ({ assistantDriverFiles: vi.fn(), DRIVER_FILE_STATES: ["expired", "expiring", "missing"] }));
+const findDocuments = vi.fn();
+vi.mock("../evidence/index.js", () => ({
+  assistantDriverFiles: vi.fn(),
+  DRIVER_FILE_STATES: ["expired", "expiring", "missing"],
+  findDocumentsTool: { name: "find_documents", description: "Papers.", input_schema: { type: "object", properties: {} } },
+  assistantFindDocuments: (...a: unknown[]) => findDocuments(...a),
+}));
 vi.mock("../maintenance/index.js", () => ({ assistantAnnualDue: vi.fn(), ANNUAL_DUE_KINDS: ["truck", "trailer"] }));
 vi.mock("../ifta/index.js", () => ({ assistantIftaReport: vi.fn(), IFTA_QUARTER_PERIODS: ["this_quarter", "last_quarter"] }));
 vi.mock("../fleetpal/index.js", () => ({ assistantMaintenanceCost: vi.fn(), MAX_MAINTENANCE_UNITS: 10 }));
@@ -246,6 +252,19 @@ describe("askData", () => {
     create.mockResolvedValueOnce(msg([{ type: "text", text: "ok" }]));
     await askData(rec().client, env, "org-1", "q", ALL, LATE_OCT_31_CENTRAL, [], undefined, {});
     expect(create.mock.calls[0]![0].tools.map((t: { name: string }) => t.name)).not.toContain("query_data");
+  });
+
+  it("find_documents runs with the caller, and its papers come off as buttons before the model sees an id", async () => {
+    const paper = { id: "doc-secret-id", label: "Vehicle registration", subject: "Truck 748", date: "2026-03-01" };
+    findDocuments.mockReset().mockResolvedValue({ found: [{ for: "Truck 748", paper: "Vehicle registration" }], attach: [paper] });
+    create
+      .mockResolvedValueOnce(msg([{ type: "tool_use", id: "t1", name: "find_documents", input: { subject: "truck", names: ["748"] } }], "tool_use"))
+      .mockResolvedValueOnce(msg([{ type: "text", text: "Here is 748's registration." }]));
+    const caller = { role: "dispatcher", claim: null, grants: {} };
+    const out = await askData(rec().client, env, "org-1", "748 registration", ALL, LATE_OCT_31_CENTRAL, [], undefined, { caller: caller as never });
+    expect(findDocuments).toHaveBeenCalledWith(expect.anything(), "org-1", { subject: "truck", names: ["748"] }, caller);
+    expect(out.documents).toEqual([paper]);
+    expect(JSON.stringify(create.mock.calls.map((c) => c[0].messages))).not.toContain("doc-secret-id");
   });
 
   it("an unknown page is not described to the model, and without pages open_view is not offered", async () => {

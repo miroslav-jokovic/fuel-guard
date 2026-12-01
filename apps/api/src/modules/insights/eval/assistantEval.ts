@@ -116,7 +116,7 @@ export async function runAssistantEval(
     let firstEventMs: number | undefined;
     const trace = await askData(admin, env, orgId, c.question, allowed, new Date(), c.history ?? [], () => {
       firstEventMs ??= Date.now() - started;
-    }, { views, datasets, held });
+    }, { views, datasets, held, caller: { role: c.role, claim: null, grants: {} } });
     const v: EvalVerdict = { ...scoreCase(c, trace), latencyMs: Date.now() - started, ...(firstEventMs === undefined ? {} : { firstEventMs }) };
     verdicts.push(v);
     onCase?.(v, trace.answer);

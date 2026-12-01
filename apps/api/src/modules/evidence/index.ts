@@ -60,3 +60,5 @@ export { complianceExportsRouter } from "./routes/complianceExports.js";
 export { assistantDriverFiles, driverFilesCapability, DRIVER_FILE_STATES } from "./assistantDriverFiles.js";
 // Ask 360's `query_data` dataset `driver_files` (D-AIN13): the Drivers page's open file items, as of today.
 export { DRIVER_FILES_DATASET, readDriverFilesDataset } from "./assistantDriverFilesDataset.js";
+// Ask 360's `find_documents` (owner 2026-12-01): papers on file, offered as Download buttons in the chat.
+export { assistantFindDocuments, findDocumentsTool, type DocumentCaller } from "./assistantFindDocuments.js";

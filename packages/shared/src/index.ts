@@ -69,6 +69,7 @@ export * from "./assistantViews.js";
 export * from "./assistantDataQuery.js";
 export * from "./assistantDatasets.js";
 export * from "./fuelAlertsList.js";
+export * from "./documentDownloadAccess.js";
 export * from "./fuelProblemsLinkContract.js";
 export * from "./fuelLogLinkContract.js";
 export * from "./fuelAlertsLinkContract.js";

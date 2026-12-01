@@ -644,3 +644,20 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   recurse past TypeScript's depth limit (TS2589), so the call names its query type. Production, November:
   12 alerts, all "possible theft", 11 confirmed, 1 false positive, none dismissed. Datasets now:
   fuel_fills, loads, idle_days, inspections, driver_files, alerts.
+- 2026-12-01 — **`find_documents`: Ask 360 finds papers and offers them as Download buttons (owner: "AI
+  will find and in chat add asked documents that user can download from chat"; papers uploaded by
+  year-end).** Within Q-AI6 (reports and downloads, no writes). The model sees only what was found in
+  words; each paper's id rides `attach`, lifted off before the model (`splitAssistantDocuments`, as D-AI8
+  lifts links), and reaches the web as `documents` on the answer. The button calls the EXISTING `GET
+  /api/compliance/documents/:id/download` in the person's own session — re-checked, audited
+  (`compliance.document_downloaded`), five-minute signed URL — so the chat is one more door to the route
+  every Files cell uses, not a second way out. That route's four checks moved into shared
+  `documentDownloadRefusal`, which the route now answers with and the tool filters by, so a listed paper
+  is always a button that works and a refused one is never named (a recruiter asking for a truck's papers
+  is told they are not theirs, not that none exist). Subjects: truck, trailer, driver, company; newest per
+  kind by default; a kind asked is widened to every kind that proves the same file requirement
+  (`EQUIPMENT_ITEMS`/`DQ_ITEMS` `evidenceKinds`) — the eval found truck 789's registration filed as `irp`
+  and answered "none" before that. Offered to whoever may view a file section (`FILE_SECTIONS`): admin,
+  fleet/safety manager, dispatcher, auditor, recruiter (driver papers), technician (truck and trailer
+  papers); not the accountant. Eval on production, 3 of 3, $0.004. Driver papers work the moment they are
+  filed — nothing more to build for the year-end upload.
