@@ -8,8 +8,11 @@
 -- widened in the same merge as `MODULE_KEYS` (`moduleKeysCheck.test.ts` holds the two equal). Widening it
 -- cannot refuse anything old code writes.
 --
--- Rollback: delete any `roadrepair` module rows, then restore 0549's list.
+-- The list is 0680's (0549's plus `api_access`, INTEGRATION-API-PLAN D-API4) plus `roadrepair`: a CHECK is
+-- replaced whole, so dropping `api_access` here would refuse every row the API-access switch writes.
+--
+-- Rollback: delete any `roadrepair` module rows, then restore 0680's list (0549's plus `api_access`).
 alter table public.org_modules drop constraint if exists org_modules_key_check;
 alter table public.org_modules add constraint org_modules_key_check check (module_key = any (array[
-  'hazmatguard', 'training', 'messages', 'notifications', 'dispatch', 'navigation', 'chat_ai', 'roadrepair'
+  'hazmatguard', 'training', 'messages', 'notifications', 'dispatch', 'navigation', 'chat_ai', 'api_access', 'roadrepair'
 ]));
