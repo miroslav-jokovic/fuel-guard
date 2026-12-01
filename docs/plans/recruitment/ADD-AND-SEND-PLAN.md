@@ -156,6 +156,21 @@ AS-1 merges alone; AS-2 waits for it to be on staging AND in a release before an
   at the desk. **Recommendation: (b) then (a)** — the box must state a fact, so the paper has to exist first.
   **RULED (b) then (a) by the owner, 2026-11-30.**
 
+- **Q-AS4 — who records the applicant's own Part 1 answers at the desk?** Found building the desk path
+  (2026-11-30, after Q-AS3): `complete_applicant_intake_by_office` refuses without an `application_intakes` row
+  (AS001), and the one writer of that row, `record_applicant_intake`, refuses until the applicant has answered
+  §40.25(j) — "tested positive on, or refused, a DOT pre-employment test in the past two years" (AI009). An
+  applicant added at the desk has no row. So "identity + CDL scans + a checkbox" (what §4.4 assumed) cannot
+  finish Part 1: somebody has to record the applicant's own sworn answers (§40.25(j), the three DOT-testing
+  questions, phone, address, licence list). Candidates: **(a)** the applicant fills Part 1 on THEIR link on an
+  office tablet or computer at the desk — nothing new to build, the summary is shown on screen, every answer
+  is theirs; **(b)** an office form that types the applicant's answers in from what they say or from the paper
+  application, recorded as given at the desk by the office user (a new act, and the office is then the
+  author of a sworn statement); (c) keep Part 1 link-only. **Recommendation: (a)** — it keeps the applicant the
+  author of their own statements, which is what §40.25(j) asks for, and needs no new writer. The FCRA
+  template (Q-AS3 (b)) still serves a desk where the link is opened on the office's device.
+  **Blocks AS-5's Part 1 at the desk.**
+
 ## 6a. Decisions taken while building
 
 - **D-AS11 (owner, 2026-11-30, Q-AS1 (a)).** The `medical_certificate` federal gate is satisfied by a driving record
@@ -218,3 +233,5 @@ AS-1 merges alone; AS-2 waits for it to be on staging AND in a release before an
   Part 1 at the desk (Q-AS3) and D-AS11 (a filed MVR stores no structured "medically certified" yet — see §6a).
 - 2026-11-30 — AS-5c merged (#2822). Owner approved the proposals: D-AS11 as above (AS-5d), and Q-AS3 (b) then (a) —
   the FCRA summary as a printable template first, then Part 1 at the desk with the required "handed on paper" box.
+- 2026-11-30 — Q-AS3 (b): "Summary of Your Rights Under the FCRA" is a printable template in Recruitment → Templates,
+  drawn from `FCRA_SUMMARY` (the text the link serves) on request.
