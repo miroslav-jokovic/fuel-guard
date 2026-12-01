@@ -119,6 +119,7 @@ export async function renderPacketDocument(input: PacketDocumentInput): Promise<
   const a = input.application;
   return renderPacketOverlay({
     marks: marks.map((m) => ({ placementId: m.placement_id, signedName: m.signed_name })),
+    applyingAs: applyingAsOf(a),
     fields: placed,
     overflow,
     // ⚠ The name off the PAYLOAD, not the adopted signature. The sheet's job is to be re-attachable

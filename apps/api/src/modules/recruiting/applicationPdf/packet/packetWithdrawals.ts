@@ -1,5 +1,5 @@
 import { rgb, type PDFDocument, type PDFFont } from "pdf-lib";
-import { PACKET_WITHDRAWALS } from "@silvicom/shared";
+import { PACKET_PLACEMENTS, PACKET_WITHDRAWALS, signsAsOwnerOperator, type ApplyingAs } from "@silvicom/shared";
 import { MARK_BASELINE_LIFT, markLineFor } from "./packetMarkGeometry.js";
 import { fitAtSize, fitGroupSize, fitText } from "./packetFit.js";
 
@@ -51,11 +51,28 @@ function noticeLines(font: PDFFont, notice: string, width: number): { lines: str
   return { lines: halves.map((h) => fitAtSize(font, h, width, size).text), size };
 }
 
-export function drawWithdrawalNotices(doc: PDFDocument, font: PDFFont): void {
-  for (const [placementId, withdrawal] of Object.entries(PACKET_WITHDRAWALS)) {
+/**
+ * Page 31's owner-operator line, for an applicant applying as a company driver (Q-HM14): not asked of them,
+ * and said so on the line, for L-1's reason — a blank signature line on a filed packet with nothing near it
+ * reads as a signature that failed to record (phone audit, 2026-12-01).
+ */
+export const NOT_AN_OWNER_OPERATOR_NOTICE = "Not signed. Applying as a company driver, not as an owner-operator.";
+
+/** The capacity lines this applicant is not asked to sign, each with its sentence. */
+function capacityNotices(applyingAs: ApplyingAs | null): Array<[string, string]> {
+  if (applyingAs === null || signsAsOwnerOperator(applyingAs)) return [];
+  return PACKET_PLACEMENTS.filter((p) => p.capacity === "owner_operator").map((p) => [p.id, NOT_AN_OWNER_OPERATOR_NOTICE]);
+}
+
+export function drawWithdrawalNotices(doc: PDFDocument, font: PDFFont, applyingAs: ApplyingAs | null = null): void {
+  const notices: Array<[string, string]> = [
+    ...Object.entries(PACKET_WITHDRAWALS).map(([id, w]): [string, string] => [id, w.notice]),
+    ...capacityNotices(applyingAs),
+  ];
+  for (const [placementId, notice] of notices) {
     const line = markLineFor(placementId);
     if (!line) continue;
-    const { lines, size } = noticeLines(font, withdrawal.notice, line.x2 - line.x1 - 4);
+    const { lines, size } = noticeLines(font, notice, line.x2 - line.x1 - 4);
     // The first line highest, so the notice reads top to bottom and a text extractor reads it in order.
     lines.forEach((text, i) => {
       doc.getPage(line.page - 1).drawText(text, {

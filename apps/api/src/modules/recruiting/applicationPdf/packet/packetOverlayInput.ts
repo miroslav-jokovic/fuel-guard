@@ -1,3 +1,4 @@
+import type { ApplyingAs } from "@silvicom/shared";
 import type { AnswerSheetSection } from "./packetAnswerSheet.js";
 import type { PacketFieldOverflow, PlacedFieldValue } from "./packetGrid.js";
 
@@ -28,6 +29,15 @@ export interface PacketOverlayInput {
    * a driver is about to sign by hand, each one is a false statement printed on the carrier's form.
    */
   blankTemplate?: boolean;
+  /**
+   * What the applicant said they are applying as (Q-HM14), for page 31's owner-operator line.
+   *
+   * A company driver is not asked to sign `p31b` ("as the owner-operator"), so it prints with a sentence
+   * saying why — the 2026-12-01 phone audit found it blank, under `Owner Operator Name:` left blank too, on
+   * the very page the driver signs. `null`/absent is the paper as printed: no notice (an application filed
+   * before the question, or the office's blank copy).
+   */
+  applyingAs?: ApplyingAs | null;
   /**
    * The applicant's answers, already matched to measured positions by `packetFieldValues.ts`.
    *
