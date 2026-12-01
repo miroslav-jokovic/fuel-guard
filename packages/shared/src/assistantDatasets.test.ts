@@ -27,14 +27,19 @@ describe("assistantDatasetsFor", () => {
   it("the loads go to whoever may open Loads, and not to a safety manager or accountant who may not", () => {
     expect(assistantDatasetsFor("dispatcher", null, ALL)).toContain("loads");
     expect(assistantDatasetsFor("fleet_manager", null, ALL)).toContain("loads");
-    expect(assistantDatasetsFor("safety_manager", null, ALL)).toEqual(["fuel_fills"]);
-    expect(assistantDatasetsFor("accountant", null, ALL)).toEqual(["fuel_fills"]);
+    expect(assistantDatasetsFor("safety_manager", null, ALL)).not.toContain("loads");
+    expect(assistantDatasetsFor("accountant", null, ALL)).not.toContain("loads");
   });
 
   it("a carrier that never bought Dispatch gets no loads, as its Loads page refuses", () => {
-    expect(assistantDatasetsFor("admin", null, NONE)).toEqual(["fuel_fills"]);
+    expect(assistantDatasetsFor("admin", null, NONE)).not.toContain("loads");
     expect(ASSISTANT_DATASET_MODULES).toContain("dispatch");
     for (const m of ASSISTANT_DATASET_MODULES) expect(ASSISTANT_TOOL_MODULES).toContain(m);
+  });
+
+  it("the idle days go to whoever may open Idling (safety view): a safety manager yes, a dispatcher no", () => {
+    expect(assistantDatasetsFor("safety_manager", null, ALL)).toContain("idle_days");
+    expect(assistantDatasetsFor("dispatcher", null, ALL)).not.toContain("idle_days");
   });
 
   it("a driver, and a role with no dataset page, is never offered query_data", () => {

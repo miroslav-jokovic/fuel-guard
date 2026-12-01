@@ -25,6 +25,8 @@ export const ASSISTANT_DATASETS = {
   fuel_fills: { surfaceKey: "fuel.spend" },
   // The Loads page's Delivered tab (`loads/assistantLoadsDataset.ts`): `dispatch` bought, `dispatch` view.
   loads: { surfaceKey: "dispatch.loads" },
+  // The Idling page's rollup days (`idle/assistantIdleDataset.ts`): `safety` view, as `/api/idle/*` asks.
+  idle_days: { surfaceKey: "safety.idling" },
 } as const satisfies Record<string, { surfaceKey: string }>;
 
 export type AssistantDataset = keyof typeof ASSISTANT_DATASETS;

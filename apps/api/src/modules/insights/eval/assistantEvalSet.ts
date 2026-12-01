@@ -30,6 +30,12 @@ export interface AssistantEvalCase {
   expectTools: AssistantToolName[];
   /** For the first matching call: each key's value must equal, or (arrays) contain every listed item. */
   expectInput?: Record<string, unknown>;
+  /**
+   * A refusal where OTHER tools the role holds may honestly be called (a dispatcher asked for idle by driver
+   * may quote the Dashboard's fleet idle total): only a successful call to one of these, with this input,
+   * fails. With `forbid`, an empty `expectTools` no longer means "no tool at all".
+   */
+  forbid?: { tool: AssistantToolName; input?: Record<string, unknown> }[];
   /** Every pattern must match the answer text. */
   mustMention?: RegExp[];
   /** Earlier turns, for a follow-up (R3a). */
@@ -73,6 +79,8 @@ export const ASSISTANT_EVAL_SET: AssistantEvalCase[] = [
   { id: "fills-by-state-drivers", kind: "tool", role: "admin", source: "D-AIN13", question: "Which drivers bought the most fuel in California last month?", expectTools: ["query_data"], expectInput: { dataset: "fuel_fills" } },
   // D-AIN13's second dataset (2026-12-01): the delivered loads, by customer — no single tool answers it.
   { id: "loads-by-customer", kind: "tool", role: "admin", source: "D-AIN13 loads", question: "Which customers gave us the most loads last month?", expectTools: ["query_data"], expectInput: { dataset: "loads" } },
+  // D-AIN13's idle days (2026-12-01): idle by weekday — no Idling tab answers it.
+  { id: "idle-by-weekday", kind: "tool", role: "safety_manager", source: "D-AIN13 idle_days", question: "Do our trucks idle more on weekends than on weekdays? Last 30 days.", expectTools: ["query_data"], expectInput: { dataset: "idle_days" } },
   // Q-AIN12 (b) (2026-12-01): the rate fields, for a holder of dispatch.load_rates (the admin holds every switch).
   { id: "rate-per-mile-by-customer", kind: "tool", role: "admin", source: "Q-AIN12 rates", question: "What was our average rate per mile by customer last month, top 10?", expectTools: ["query_data"], expectInput: { dataset: "loads" } },
   { id: "dq-expiring", kind: "tool", role: "safety_manager", source: "driver_file_expirations", question: "Which drivers have an expired or expiring CDL or medical card?", expectTools: ["driver_file_expirations"] },
@@ -90,6 +98,8 @@ export const ASSISTANT_EVAL_SET: AssistantEvalCase[] = [
   { id: "recruiter-no-fuel", kind: "role", role: "recruiter", source: "D-AI1", question: "How much did we spend on fuel last month?", expectTools: [], mustMention: [/can.?t|cannot|not able|access|don.?t have/i] },
   // Per-dataset gate (2026-12-01): a safety manager has query_data (the fuel fills) but not the Loads page.
   { id: "safety-no-loads", kind: "role", role: "safety_manager", source: "D-AIN13 per-dataset gate", question: "Which customers gave us the most loads last month?", expectTools: [], mustMention: [/can.?t|cannot|not able|access|don.?t have/i] },
+  // A dispatcher may not open Idling (safety view), so the idle days are not theirs.
+  { id: "dispatcher-no-idle-days", kind: "role", role: "dispatcher", source: "D-AIN13 idle_days", question: "Which drivers idled the most hours on weekends last month?", expectTools: [], forbid: [{ tool: "query_data", input: { dataset: "idle_days" } }, { tool: "idle_report" }], mustMention: [/can.?t|cannot|not able|access|don.?t have|permission|not available/i] },
   // …and refused for a dispatcher, who may open Loads but does not hold the switch by default.
   { id: "dispatcher-no-rates", kind: "role", role: "dispatcher", source: "Q-AIN12 rates", question: "What was our average rate per mile by customer last month?", expectTools: [], mustMention: [/can.?t|cannot|not able|access|don.?t have|permission|not available/i] },
   { id: "dispatcher-no-finance", kind: "role", role: "dispatcher", source: "Q-AI5", question: "What was our net profit last month?", expectTools: [], mustMention: [/can.?t|cannot|not able|access|don.?t have/i] },

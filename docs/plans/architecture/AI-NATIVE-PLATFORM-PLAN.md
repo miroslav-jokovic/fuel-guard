@@ -566,3 +566,15 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   (Devante Seals 14 of 26 fills at ONE9), `fills-by-state-drivers`, `loads-by-customer` (1,494 loaded
   deliveries in November, 216 customers), `rate-per-mile-by-customer` (admin), and refused as they should
   be: `safety-no-loads`, `dispatcher-no-rates`, `recruiter-no-fuel`.
+- 2026-12-01 — **Third dataset `idle_days`: the Idling page's rollup, one row per in-service truck per
+  day.** Read by the page's own three reads (`readRollupRows`, `readVehicles`, `readDriverNames`, exported
+  from `fuelIdleVerdict.ts`, never restated); gated by the Idling page (`safety.idling`, `safety` view).
+  Fields are MEASURED hours only — idle, drive, engine-on (= idle + drive, the driver board's definition),
+  rest-idle and work-idle by duty status — plus the truck's APU and optimised-idle flags. Avoidable idle,
+  its cost and the score are NOT fields: the page's avoidable figure is a per-truck verdict over the whole
+  period (coverage, APU excused, each day's price), so per-day pieces would sum to a second definition;
+  the dataset points at `idle_report`. Eval on production (read-only): `idle-by-weekday` (safety manager)
+  answered — weekends 40.8% idle vs ~33% on weekdays, Sunday 47.2%; `dispatcher-no-idle-days` passes once
+  scored right: the eval's role cases could only say "call no tool", and the dispatcher honestly quoted
+  the Dashboard's fleet idle total (`fleet_overview`, theirs) while refusing the per-driver split, so a
+  role case may now name what it must not reach (`forbid`). $0.004.
