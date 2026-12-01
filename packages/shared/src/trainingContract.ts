@@ -88,6 +88,76 @@ export const trainingQuestionSchema = z.object({
 });
 export type TrainingQuestionInput = z.infer<typeof trainingQuestionSchema>;
 
+// ── tap questions and practices (0675, SAMSARA-DRIVER-APP-TRAINING-PLAN §11) ─────────────────────
+
+const px = z.number().min(0).max(4000);
+const box = z.tuple([px, px, px, px]).refine(([x1, y1, x2, y2]) => x2 > x1 && y2 > y1, "An area has no size.");
+/** A path inside the version's own folder of the training bucket: no climbing out, no absolute path. */
+const assetPath = z.string().trim().min(3).max(300).regex(/^[A-Za-z0-9][A-Za-z0-9._/-]*$/, "Not a file of this video.").refine((p) => !p.includes(".."), "Not a file of this video.");
+
+export const trainingTapStepSchema = z
+  .object({ img: assetPath, w: z.number().int().min(100).max(4000), h: z.number().int().min(100).max(4000), target: box, label: z.string().trim().max(120).optional() })
+  .refine((st) => st.target[2] <= st.w && st.target[3] <= st.h, "The right area is outside the screen.");
+
+/**
+ * A tap question, as the loader sends it: its screens come from a take, never drawn on the page (§11.5).
+ * Images are paths in the version's folder, uploaded first.
+ */
+export const trainingTapQuestionSchema = z.object({
+  kind: z.literal("tap"),
+  chapter: z.number().int().min(0).max(50),
+  point: z.number().int().min(0).max(9),
+  prompt: z.string().trim().min(3, "Write the question.").max(400),
+  steps: z.array(trainingTapStepSchema).min(1).max(5),
+  why: z.string().trim().min(3, "Say why it is right.").max(400),
+});
+export type TrainingTapQuestionInput = z.infer<typeof trainingTapQuestionSchema>;
+
+const simValue = z.union([z.string().max(64), z.number(), z.boolean(), z.null()]);
+const simVars = z.record(z.string().min(1).max(40), simValue);
+const simElement = z.object({
+  id: z.string().min(1).max(200),
+  box,
+  label: z.string().max(120).optional(),
+  go: z.string().min(1).max(60).optional(),
+  set: simVars.optional(),
+  input: z.object({ field: z.string().min(1).max(40), on: z.record(z.string().max(64), z.string().min(1).max(60)).optional() }).optional(),
+  critical: z.string().min(3).max(200).optional(),
+});
+const simScreen = z.object({
+  img: assetPath,
+  w: z.number().int().min(100).max(4000),
+  h: z.number().int().min(100).max(4000),
+  els: z.array(simElement).max(80),
+  variants: z.array(z.object({ when: simVars, img: assetPath, els: z.array(simElement).max(80).optional() })).max(10).optional(),
+});
+export const simGraphSchema = z.object({
+  start: z.string().min(1).max(60),
+  screens: z.record(z.string().min(1).max(60), simScreen).refine((x) => Object.keys(x).length >= 1 && Object.keys(x).length <= 120, "A practice has 1 to 120 screens."),
+});
+export const simTaskSchema = z.object({
+  text: z.string().trim().min(3).max(300),
+  start: simVars.optional(),
+  goal: simVars.refine((g) => Object.keys(g).length > 0, "A task needs a goal."),
+  forbid: z.array(z.object({ key: z.string().min(1).max(40), equals: simValue.optional(), not: simValue.optional(), reason: z.string().trim().min(3).max(200) })).max(20).optional(),
+});
+
+/** `POST /training/versions/:id/sim-assets` — a signed upload URL for one captured screen (`sim/<name>`). */
+export const trainingSimAssetSchema = z.object({
+  name: z.string().trim().regex(/^sim\/[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.(jpg|jpeg|png|webp)$/, "A screen is named sim/<name>.jpg, .png or .webp."),
+  bytes: z.number().int().min(1).max(1024 * 1024, "A screen is at most 1 MB."),
+});
+
+/** `PUT /training/versions/:id/practice` — the lesson's practice, built by the authoring tools (§11.3). */
+export const trainingPracticeSchema = z.object({
+  afterChapter: z.number().int().min(0).max(50),
+  title: z.string().trim().min(3).max(120),
+  graph: simGraphSchema,
+  tasks: z.array(simTaskSchema).min(2, "A practice needs 2 task versions, so a retry is a different task.").max(10),
+  sourceAppVersion: z.string().trim().max(60).optional(),
+});
+export type TrainingPracticeInput = z.infer<typeof trainingPracticeSchema>;
+
 // ── the office: sending ────────────────────────────────────────────────────────────────────────
 
 export const TRAINING_SEND_VIA = ["sms", "email", "copy"] as const;
@@ -214,6 +284,9 @@ export interface TrainingQuestionView {
   chapter: number;
   point: number;
   prompt: string;
+  /** 0675: a tap question has no choices (answerIndex -1); its steps carry signed screen URLs and the right area. */
+  kind: "choice" | "tap";
+  steps: Array<{ imgUrl: string; w: number; h: number; target: [number, number, number, number]; label?: string }> | null;
   choices: string[];
   answerIndex: number;
   why: string;
@@ -312,16 +385,24 @@ export interface TrainingPortalQuiz {
   /** The stop these questions are about (D-TR13). */
   chapter: number;
   chapterTitle: string;
-  questions: Array<{ id: string; prompt: string; choices: Array<{ id: string; text: string }> }>;
+  /**
+   * A tap question (0675) has no choices and carries its screens instead — never the right area: the
+   * server grades where the driver tapped.
+   */
+  questions: Array<{ id: string; prompt: string; kind: "choice" | "tap"; choices: Array<{ id: string; text: string }>; steps: Array<{ imgUrl: string; w: number; h: number; label?: string }> | null }>;
   /** Already answered on this attempt (a resumed quiz), with their feedback. */
   answered: Record<string, TrainingAnswerFeedback>;
 }
 
-export const trainingAnswerSchema = z.object({
-  attemptId: recordId(),
-  questionId: recordId(),
-  choiceId: z.enum(["a", "b", "c", "d", "e"]),
-});
+export const trainingAnswerSchema = z
+  .object({
+    attemptId: recordId(),
+    questionId: recordId(),
+    choiceId: z.enum(["a", "b", "c", "d", "e"]).optional(),
+    /** A tap question's answer: one tap per step, in the screen's own pixels (0675). */
+    taps: z.array(z.object({ x: px, y: px })).min(1).max(5).optional(),
+  })
+  .refine((a) => (a.choiceId === undefined) !== (a.taps === undefined), { message: "Answer with a choice or with taps." });
 export type TrainingAnswer = z.infer<typeof trainingAnswerSchema>;
 
 /** The answer to one question, after it is given. */
@@ -337,4 +418,41 @@ export interface TrainingAnswerFeedback {
 export interface TrainingAnswerResult {
   feedback: TrainingAnswerFeedback;
   result: { correct: number; total: number; passed: boolean; missedChapters: number[] } | null;
+}
+
+// ── the practice step (0675, §11.4) ────────────────────────────────────────────────────────────
+
+/**
+ * `POST …/films/:versionId/practice` — start (or resume) the lesson's practice. The graph's images are
+ * signed URLs. The whole task is sent, rules included: the page runs the same engine to draw the next
+ * screen and stop at a critical error, and the SERVER replays the taps to decide (§11.1).
+ */
+export interface TrainingPortalPractice {
+  runId: string;
+  title: string;
+  task: { text: string; start?: Record<string, string | number | boolean | null>; goal: Record<string, string | number | boolean | null>; forbid?: Array<{ key: string; equals?: string | number | boolean | null; not?: string | number | boolean | null; reason: string }> };
+  graph: z.infer<typeof simGraphSchema>;
+  /** The run's taps so far (a driver who lost signal mid-practice continues where they were). */
+  inputs: z.infer<typeof simInputSchema>[];
+}
+
+export const simInputSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("tap"), s: z.string().min(1).max(60), x: px, y: px }),
+  z.object({ kind: z.literal("type"), s: z.string().min(1).max(60), field: z.string().min(1).max(40), text: z.string().max(64) }),
+  z.object({ kind: z.literal("back"), s: z.string().min(1).max(60) }),
+]);
+
+/** `POST …/practice-runs/:runId` — the whole tap log so far; `finish` asks for the verdict. */
+export const trainingPracticeSubmitSchema = z.object({
+  inputs: z.array(simInputSchema).max(400),
+  finish: z.boolean(),
+});
+export type TrainingPracticeSubmit = z.infer<typeof trainingPracticeSubmitSchema>;
+
+/** The server's verdict on a run, from its own replay. `open` = not finished yet (the log is kept). */
+export interface TrainingPracticeResult {
+  outcome: "open" | "passed" | "failed";
+  /** One sentence on what went wrong — the reason, never the fix (D-TR15, D-ST13). */
+  reason: string | null;
+  status: LessonStatus;
 }

@@ -7,7 +7,10 @@ import {
   trainingCourseUpdateSchema,
   trainingLessonCreateSchema,
   trainingLessonUpdateSchema,
+  trainingPracticeSchema,
   trainingQuestionSchema,
+  trainingSimAssetSchema,
+  trainingTapQuestionSchema,
   trainingSendToPhoneSchema,
   trainingUploadStartSchema,
   trainingVersionUpdateSchema,
@@ -24,6 +27,7 @@ import { pgQueueDriver } from "../../../queue/pgDriver.js";
 import { drainKindNow } from "../../../queue/inprocessDrain.js";
 import { assign, assignToPhone, progressRows, reachOf, resend, revoke, type TrainingTexter } from "../assignments.js";
 import { createCourse, createLesson, listCatalogue, updateCourse, updateLesson } from "../catalogue.js";
+import { addTapQuestion, practiceOf, savePractice, signAssetUpload } from "../practices.js";
 import { isRefusal, type TrainingRefusal } from "../refusal.js";
 import { confirmUpload, deleteQuestion, listQuestions, previewVersion, publishVersion, saveQuestion, startUpload, updateVersion, withdrawVersion } from "../versions.js";
 
@@ -188,6 +192,46 @@ export function trainingRouter(deps: { texter: TrainingTexter }): Router {
     const out = await deleteQuestion(adminOf(req), org(req), p[0]!, p[1]!);
     if (isRefusal(out)) return void send(res, out);
     res.json({ ok: true });
+  }));
+
+  // ── tap questions and the practice (0675, SAMSARA-DRIVER-APP-TRAINING-PLAN §11.3/§11.5) ─────────
+  // Built from a take by the authoring tools and loaded by scripts/training-load.mjs, never drawn here.
+  router.post("/versions/:id/sim-assets", manage, validateBody(trainingSimAssetSchema), asyncHandler(async (req, res) => {
+    const p = ids(req, res, "id");
+    if (!p) return;
+    const out = await signAssetUpload(adminOf(req), org(req), p[0]!, res.locals.body.name, res.locals.body.bytes);
+    if (isRefusal(out)) return void send(res, out);
+    res.json({ ok: true, ...out });
+  }));
+
+  router.post("/versions/:id/tap-questions", manage, validateBody(trainingTapQuestionSchema), asyncHandler(async (req, res) => {
+    const p = ids(req, res, "id");
+    if (!p) return;
+    const out = await addTapQuestion(adminOf(req), org(req), user(req), p[0]!, res.locals.body);
+    if (isRefusal(out)) return void send(res, out);
+    await audit(req, "tap_question_added", "training_question", out.id, { versionId: p[0], steps: res.locals.body.steps.length });
+    res.status(201).json({ ok: true, ...out });
+  }));
+
+  router.get("/versions/:id/practice", view, asyncHandler(async (req, res) => {
+    const p = ids(req, res, "id");
+    if (!p) return;
+    res.json({ ok: true, practice: await practiceOf(adminOf(req), org(req), p[0]!) });
+  }));
+
+  router.put("/versions/:id/practice", manage, validateBody(trainingPracticeSchema), asyncHandler(async (req, res) => {
+    const p = ids(req, res, "id");
+    if (!p) return;
+    const body = res.locals.body as { tasks: unknown[]; graph: { screens: Record<string, unknown> }; sourceAppVersion?: string };
+    const out = await savePractice(adminOf(req), org(req), user(req), p[0]!, res.locals.body);
+    if (isRefusal(out)) return void send(res, out);
+    await audit(req, "practice_saved", "training_practice", out.id, {
+      versionId: p[0],
+      tasks: body.tasks.length,
+      screens: Object.keys(body.graph.screens).length,
+      sourceAppVersion: body.sourceAppVersion ?? null,
+    });
+    res.json({ ok: true, ...out });
   }));
 
   // ── sending and progress ───────────────────────────────────────────────────────────────────

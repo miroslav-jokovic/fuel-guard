@@ -1,11 +1,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  answeredRight,
   assignedLessons,
   filmState,
   lessonStatuses,
   type FilmState,
   type LessonStatus,
   type PointResult,
+  type SimGraph,
+  type SimInput,
+  type SimTask,
+  type TapStep,
   type TrainingChapter,
   type WatchedRanges,
 } from "@silvicom/shared";
@@ -18,7 +23,7 @@ export function pointResults(attempts: readonly AttemptRow[], bank: readonly Ban
     .flatMap((x) =>
       x.served.flatMap((s) => {
         const q = byId.get(s.questionId);
-        return q ? [{ chapter: q.chapter, point: q.point, right: x.answers?.[s.questionId] === q.answer }] : [];
+        return q ? [{ chapter: q.chapter, point: q.point, right: answeredRight(q, x.answers?.[s.questionId], x.taps?.[s.questionId]) }] : [];
       }),
     );
 }
@@ -75,16 +80,53 @@ export interface AttemptRow {
   answers: Record<string, string> | null;
   /** When each answer reached the server (0650); null on a quiz from before it. */
   answered_at: Record<string, string> | null;
+  /** Where the driver tapped, per tap question (0675); null when the quiz had none. */
+  taps: Record<string, Array<{ x: number; y: number }>> | null;
   correct: number | null;
   passed: boolean | null;
   missed_chapters: number[] | null;
   started_at: string;
   submitted_at: string | null;
 }
-export const ATTEMPT_COLS = "id, assignment_id, version_id, served, answers, answered_at, correct, passed, missed_chapters, started_at, submitted_at";
+export const ATTEMPT_COLS = "id, assignment_id, version_id, served, answers, answered_at, taps, correct, passed, missed_chapters, started_at, submitted_at";
 
 /** A question as the standing needs it: where it belongs and its answer (server-side only). */
-export interface BankRow { id: string; version_id: string; chapter: number; point: number; answer: string }
+export interface BankRow {
+  id: string;
+  version_id: string;
+  chapter: number;
+  point: number;
+  kind: "choice" | "tap";
+  /** Null on a tap question (0675): its right answer is its steps' targets. */
+  answer: string | null;
+  steps: TapStep[] | null;
+}
+export const BANK_COLS = "id, version_id, chapter, point, kind, answer, steps";
+
+/** A lesson cut's practice (0675), as the standing and the portal need it. */
+export interface PracticeRow {
+  id: string;
+  version_id: string;
+  after_chapter: number;
+  title: string;
+  graph: SimGraph;
+  tasks: SimTask[];
+  assets_prefix: string;
+}
+export const PRACTICE_COLS = "id, version_id, after_chapter, title, graph, tasks, assets_prefix";
+
+export interface PracticeRunRow {
+  id: string;
+  assignment_id: string;
+  practice_id: string;
+  task_no: number;
+  taps: SimInput[] | null;
+  outcome: "passed" | "failed" | null;
+  critical: string | null;
+  started_at: string;
+  finished_at: string | null;
+}
+export const RUN_COLS = "id, assignment_id, practice_id, task_no, taps, outcome, critical, started_at, finished_at";
 
 export interface ProgressRow { assignment_id: string; version_id: string; watched: WatchedRanges; watched_since: WatchedRanges; position_ms: number; updated_at: string }
 
@@ -98,6 +140,10 @@ export interface FilmStanding {
   bank: BankRow[];
   state: FilmState;
   status: LessonStatus;
+  /** The cut's practice (0675), or null when the lesson has none. */
+  practice: PracticeRow | null;
+  /** This driver's runs at it, oldest first. */
+  runs: PracticeRunRow[];
 }
 
 const fail = (what: string, e: { message: string }): never => {
@@ -141,9 +187,24 @@ export async function standings(admin: SupabaseClient, orgId: string, assignment
   const bankIds = [...cuts.keys()];
   const bank: BankRow[] = [];
   if (bankIds.length) {
-    const { data, error } = await admin.from("training_questions").select("id, version_id, chapter, point, answer").eq("org_id", orgId).in("version_id", bankIds);
+    const { data, error } = await admin.from("training_questions").select(BANK_COLS).eq("org_id", orgId).in("version_id", bankIds);
     if (error) fail("questions not read", error);
     bank.push(...((data ?? []) as BankRow[]));
+  }
+  // Practices of the CURRENT cuts (0675) and the drivers' runs at them. A practice belongs to a cut; a
+  // pass on an older cut (before a remaster) stands as the film's pass does, so runs are read per practice.
+  const currentIds = [...versions.values()].map((x) => x.id);
+  const practices: PracticeRow[] = [];
+  const runs: PracticeRunRow[] = [];
+  if (currentIds.length) {
+    const { data, error } = await admin.from("training_practices").select(PRACTICE_COLS).eq("org_id", orgId).in("version_id", currentIds);
+    if (error) fail("practices not read", error);
+    practices.push(...((data ?? []) as PracticeRow[]));
+    if (practices.length) {
+      const r = await admin.from("training_practice_runs").select(RUN_COLS).eq("org_id", orgId).in("assignment_id", ids).in("practice_id", practices.map((x) => x.id)).order("started_at");
+      if (r.error) fail("practice runs not read", r.error);
+      runs.push(...((r.data ?? []) as PracticeRunRow[]));
+    }
   }
   const stateOn = (cut: FilmVersion, a: string): FilmState => {
     const prog = progress.find((x) => x.assignment_id === a && x.version_id === cut.id);
@@ -172,6 +233,8 @@ export async function standings(admin: SupabaseClient, orgId: string, assignment
         .some((cut) => !!cut && cut.id !== version.id && cut.lesson_id === lesson.id && stateOn(cut, a.id).kind === "passed");
       const prog = progress.find((x) => x.assignment_id === a.id && x.version_id === version.id) ?? null;
       const state: FilmState = olderPass ? { kind: "passed" } : stateOn(version, a.id);
+      const practice = olderPass ? null : (practices.find((x) => x.version_id === version.id) ?? null);
+      const myRuns = practice ? runs.filter((x) => x.assignment_id === a.id && x.practice_id === practice.id) : [];
       films.push({
         lessonId: lesson.id,
         title: lesson.title,
@@ -181,9 +244,13 @@ export async function standings(admin: SupabaseClient, orgId: string, assignment
         bank: bank.filter((q) => q.version_id === version.id),
         state,
         status: "locked",
+        practice,
+        runs: myRuns,
       });
     }
-    const statuses = lessonStatuses(films.map((f) => ({ lessonId: f.lessonId, film: f.state })));
+    const statuses = lessonStatuses(
+      films.map((f) => ({ lessonId: f.lessonId, film: f.state, practice: f.practice ? (f.runs.some((r) => r.outcome === "passed") ? "passed" : "open") : null })),
+    );
     films.forEach((f, i) => (f.status = statuses[i]?.status ?? "locked"));
     out.set(a.id, films);
   }

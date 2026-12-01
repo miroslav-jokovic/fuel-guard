@@ -845,7 +845,8 @@
   ],
   "training_assignments": [
     "apps/api/src/modules/training/assignments.ts",
-    "apps/api/src/modules/training/portal.ts"
+    "apps/api/src/modules/training/portal.ts",
+    "apps/api/src/modules/training/practicePortal.ts"
   ],
   "training_attempts": [
     "apps/api/src/modules/training/portal.ts"
@@ -860,7 +861,14 @@
     "apps/api/src/modules/training/portal.ts"
   ],
   "training_questions": [
-    "apps/api/src/modules/training/versions.ts"
+    "apps/api/src/modules/training/versions.ts",
+    "apps/api/src/modules/training/practices.ts"
+  ],
+  "training_practices": [
+    "apps/api/src/modules/training/practices.ts"
+  ],
+  "training_practice_runs": [
+    "apps/api/src/modules/training/practicePortal.ts"
   ],
   "training_versions": [
     "apps/api/src/modules/training/transcode.ts",

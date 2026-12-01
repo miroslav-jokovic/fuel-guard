@@ -4,6 +4,7 @@ import {
   checkQuestion,
   CHOICE_IDS,
   publishBlockers,
+  type TapStep,
   type TrainingQuestionInput,
   type TrainingQuestionView,
   type TrainingUploadStart,
@@ -153,24 +154,40 @@ export async function previewVersion(admin: SupabaseClient, orgId: string, versi
 
 // ── questions ──────────────────────────────────────────────────────────────────────────────────
 
-interface QuestionRow { id: string; chapter: number; point: number; prompt: string; choices: Array<{ id: string; text: string }>; answer: string; why: string; position: number }
+interface QuestionRow {
+  id: string;
+  chapter: number;
+  point: number;
+  prompt: string;
+  kind: "choice" | "tap";
+  choices: Array<{ id: string; text: string }>;
+  answer: string | null;
+  steps: TapStep[] | null;
+  why: string;
+  position: number;
+}
 
 export async function listQuestions(admin: SupabaseClient, orgId: string, versionId: string): Promise<TrainingQuestionView[]> {
   const { data, error } = await admin
     .from("training_questions")
-    .select("id, chapter, point, prompt, choices, answer, why, position")
+    .select("id, chapter, point, prompt, kind, choices, answer, steps, why, position")
     .eq("org_id", orgId)
     .eq("version_id", versionId)
     .order("position")
     .order("created_at");
   if (error) fail("questions not read", error);
-  return ((data ?? []) as QuestionRow[]).map((q) => ({
+  const rows = (data ?? []) as QuestionRow[];
+  // A tap question's screens, signed so the office sees the screen with its right area (§11.5).
+  const signed = await signPaths(admin, rows.flatMap((q) => (q.kind === "tap" ? (q.steps ?? []).map((st) => st.img) : [])));
+  return rows.map((q) => ({
     id: q.id,
     chapter: q.chapter,
     point: q.point,
     prompt: q.prompt,
+    kind: q.kind,
+    steps: q.kind === "tap" ? (q.steps ?? []).map((st) => ({ imgUrl: signed.get(st.img) ?? "", w: st.w, h: st.h, target: st.target, ...(st.label ? { label: st.label } : {}) })) : null,
     choices: q.choices.map((c) => c.text),
-    answerIndex: Math.max(0, q.choices.findIndex((c) => c.id === q.answer)),
+    answerIndex: q.kind === "tap" ? -1 : Math.max(0, q.choices.findIndex((c) => c.id === q.answer)),
     why: q.why,
     position: q.position,
   }));
@@ -199,6 +216,9 @@ export async function saveQuestion(
   const wrong = checkQuestion(q, (v.chapters ?? []).length);
   if (wrong) return refuse(422, "question", wrong);
   if (questionId) {
+    // A tap question (0675) comes from a take; it is deleted and loaded again, never edited into a choice.
+    const { data: k } = await admin.from("training_questions").select("kind").eq("org_id", orgId).eq("version_id", versionId).eq("id", questionId).maybeSingle();
+    if ((k as { kind: string } | null)?.kind === "tap") return refuse(409, "tap_question", "A tap-the-screen question is replaced from its take, not edited here.");
     const { data, error } = await admin.from("training_questions").update(stored(q)).eq("org_id", orgId).eq("version_id", versionId).eq("id", questionId).select("id");
     const r = refusalFromDb(error);
     if (r) return r;
