@@ -7,9 +7,14 @@ import { IDLE_TEXT_HOLDS, type IdleTextHold } from "./idleTexts.js";
  * reason, and the texts decided for it. One contract for the API that serves it and the tab that reads it.
  */
 
-/** The days the tab can show. Today is the carrier's calendar day; the week is the last seven. */
-export const IDLE_EPISODE_RANGES = ["today", "week"] as const;
-export type IdleEpisodeRange = (typeof IDLE_EPISODE_RANGES)[number];
+/**
+ * The days the tab shows: the house date filter's From/To (`DateRangeFilter`), calendar days of the
+ * carrier's zone, both ends included; no days picked is today. Until 2026-12-01 it was a "Today / Last 7
+ * days" choice of its own, the one list on the app that did not filter dates the way every other does.
+ * A month at most: ~300 stops a day were measured (plan §1), and the read says when it hit its cap.
+ */
+export const IDLE_EPISODE_MAX_DAYS = 31;
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 export const IDLE_EPISODE_DECISIONS = ["watching", "would_text", "texted", "held"] as const;
 export type IdleEpisodeDecisionValue = (typeof IDLE_EPISODE_DECISIONS)[number];
@@ -67,9 +72,10 @@ export const idleEpisodeListSchema = z.object({
 });
 export type IdleEpisodeList = z.infer<typeof idleEpisodeListSchema>;
 
-export const idleEpisodeQuerySchema = z.object({
-  range: z.enum(IDLE_EPISODE_RANGES).default("today"),
-});
+export const idleEpisodeQuerySchema = z
+  .object({ from: day.optional(), to: day.optional() })
+  .refine((q) => !q.from || !q.to || q.from <= q.to, { message: "from is after to" });
+export type IdleEpisodeQuery = z.infer<typeof idleEpisodeQuerySchema>;
 
 /** A hold reason in the tab's words; an unknown key (a newer server) is shown as itself rather than hidden. */
 export function idleHoldLabel(reason: string | null): string | null {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createSupabaseRecorder, expectOrgScoped } from "../../testing/supabaseRecorder.js";
-import { readIdleEpisodeList } from "./idleEpisodeReads.js";
+import { IdleRangeTooLongError, readIdleEpisodeList } from "./idleEpisodeReads.js";
 
 /** Follow-ups › Idling's read (IDLE-TEXTS-PLAN IT4, D-IT11). */
 const ORG = "org-1";
@@ -26,7 +26,7 @@ function recorder() {
 describe("readIdleEpisodeList", () => {
   it("lists the carrier's today with unit, driver, decision and the texts decided, all org-scoped", async () => {
     const rec = recorder();
-    const list = await readIdleEpisodeList(rec.client, ORG, "today", EVENING);
+    const list = await readIdleEpisodeList(rec.client, ORG, {}, EVENING);
     expect(list.mode).toBe("watch");
     expect(list.truncated).toBe(false);
     expect(list.episodes[0]).toMatchObject({
@@ -39,10 +39,18 @@ describe("readIdleEpisodeList", () => {
     expectOrgScoped(rec, ORG);
   });
 
-  it("reaches back seven carrier days for the week", async () => {
+  it("reads the picked From/To as the carrier's days, both ends included", async () => {
     const rec = recorder();
-    await readIdleEpisodeList(rec.client, ORG, "week", EVENING);
-    const since = rec.forTable("idle_episodes")[0]!.filters().find((f) => f.col === "idle_since");
-    expect(since?.val).toBe("2026-11-25T06:00:00.000Z");
+    await readIdleEpisodeList(rec.client, ORG, { from: "2026-11-25", to: "2026-12-01" }, EVENING);
+    const ops = rec.forTable("idle_episodes")[0]!.ops;
+    expect(ops).toEqual(expect.arrayContaining([{ method: "gte", args: ["idle_since", "2026-11-25T06:00:00.000Z"] }, { method: "lt", args: ["idle_since", "2026-12-02T06:00:00.000Z"] }]));
+    // The stops' texts are read by date from the window's start, not by a list of every episode id.
+    expect(rec.forTable("idle_texts")[0]!.filters()).toEqual(expect.arrayContaining([{ col: "org_id", val: ORG }, { col: "decided_at", val: "2026-11-25T06:00:00.000Z" }]));
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("refuses more than a month at a time rather than truncating it", async () => {
+    await expect(readIdleEpisodeList(recorder().client, ORG, { from: "2026-10-01", to: "2026-12-01" }, EVENING)).rejects.toBeInstanceOf(IdleRangeTooLongError);
+    await expect(readIdleEpisodeList(recorder().client, ORG, { from: "2026-11-01", to: "2026-12-01" }, EVENING)).resolves.toBeTruthy();
   });
 });

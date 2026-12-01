@@ -173,6 +173,12 @@ describe("FollowUpsPage — Idling tab (IDLE-TEXTS IT4, D-IT11)", () => {
     expect(rows[1]).toContain("Would text");
   });
 
+  it("counts the stops by decision above the list, as the desk counts its lines", async () => {
+    const { w } = await mountAt("/shop/follow-ups?category=idling");
+    expect(w.get("[data-test=idle-summary]").text()).toMatch(/Would text 1.*Held 1/);
+    expect(w.text()).toContain("Still idling");
+  });
+
   it("is not offered to a person the Permissions page turned the desk off for", async () => {
     session.surfaces = { "maintenance.follow-ups": false };
     try {

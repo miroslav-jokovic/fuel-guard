@@ -80,6 +80,36 @@ export async function openEpisode(admin: SupabaseClient, orgId: string, e: NewEp
   return data as OpenEpisodeRow;
 }
 
+/**
+ * The ended episode of this truck's idle instant, if one exists — the row an `openEpisode` unique
+ * violation collided with. The caller decides whether the stop resumes (`resumesEndedEpisode`).
+ */
+export async function readEndedEpisode(admin: SupabaseClient, orgId: string, vehicleId: string, idleSince: string): Promise<OpenEpisodeRow | null> {
+  const { data, error } = await admin
+    .from("idle_episodes")
+    .select("id, vehicle_id, idle_since, started_lat, started_lng, samsara_incident_url")
+    .eq("org_id", orgId)
+    .eq("vehicle_id", vehicleId)
+    .eq("idle_since", idleSince)
+    .not("ended_at", "is", null)
+    .maybeSingle();
+  if (error) throw new Error(`idle_episodes ended: ${error.message}`);
+  return (data as OpenEpisodeRow | null) ?? null;
+}
+
+/** The same stop taken up again: its end is undone (0677 keeps `ended_at` and `end_reason` null together). */
+export async function reopenEpisode(admin: SupabaseClient, orgId: string, id: string, now: string): Promise<boolean> {
+  const { data, error } = await admin
+    .from("idle_episodes")
+    .update({ ended_at: null, end_reason: null, last_checked_at: now, updated_at: now })
+    .eq("org_id", orgId)
+    .eq("id", id)
+    .not("ended_at", "is", null)
+    .select("id");
+  if (error) throw new Error(`idle_episodes reopen: ${error.message}`);
+  return (data ?? []).length > 0;
+}
+
 export async function endEpisode(admin: SupabaseClient, orgId: string, id: string, reason: IdleEpisodeEndReason, now: string): Promise<void> {
   const { error } = await admin
     .from("idle_episodes")

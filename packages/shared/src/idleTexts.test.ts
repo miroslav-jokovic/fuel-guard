@@ -55,6 +55,25 @@ describe("idle texts — what goes", () => {
     expect(hold(g)).toBe("not_due");
   });
 
+  it("spaces the second text 40 minutes after the first, however long the truck had idled when first judged", () => {
+    // Production's first minute, 2026-12-01: trucks first judged past 60 minutes got "second" a minute after "first".
+    const f = facts({}, 73);
+    f.episode.textsSent = [{ kind: "first", at: ago(1) }];
+    expect(hold(f)).toBe("not_due");
+    f.episode.textsSent = [{ kind: "first", at: ago(39) }];
+    expect(hold(f)).toBe("not_due");
+    f.episode.textsSent = [{ kind: "first", at: ago(40) }];
+    expect(idleTextDecision(f)).toEqual({ send: "second" });
+  });
+
+  it("holds a parked truck whose GPS speed jitters as idling, and a truck rolling past the map's stopped speed as moved", () => {
+    const f = facts({}, 30);
+    f.episode.latest.speedMph = 0.4;
+    expect(idleTextDecision(f)).toEqual({ send: "first" });
+    f.episode.latest.speedMph = 3.1;
+    expect(hold(f)).toBe("moved");
+  });
+
   it("sends the evening text in the window's last 15 minutes for a stop idling into the night", () => {
     const evening = new Date("2026-12-02T01:50:00Z"); // 19:50 in Chicago
     const f = facts({}, 90, evening);

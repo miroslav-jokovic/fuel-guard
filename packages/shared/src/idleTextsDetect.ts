@@ -1,7 +1,7 @@
 import type { DispatchBoardStop } from "./dispatchBoardContract.js";
 import { normalizeHosStatus } from "./hos.js";
 import { metersBetween } from "./idleEngine/timeline.js";
-import { SAME_PLACE_METERS, type DutyStatus, type IdleTextDecision, type IdleTextFacts, type LoadStopFact, type YardFence } from "./idleTexts.js";
+import { isRolling, POSITION_FRESH_MS, SAME_PLACE_METERS, type DutyStatus, type IdleTextDecision, type IdleTextFacts, type LoadStopFact, type YardFence } from "./idleTexts.js";
 
 /**
  * Idle texts IT3 — the detector's pure half (docs/plans/maintenance/IDLE-TEXTS-PLAN.md D-IT1–D-IT3).
@@ -55,11 +55,28 @@ export type IdleEpisodeStep =
 
 const sameInstant = (a: string | null, b: string | null) => a !== null && b !== null && Date.parse(a) === Date.parse(b);
 
-/** Idle long enough, standing still, by the ECU's own clock — what opens an episode. */
+/**
+ * Idle long enough, standing still, by the ECU's own clock — what opens an episode — and said by a LIVE
+ * sample. A truck whose gateway went quiet keeps its last row in `vehicle_positions` forever, "Idle since"
+ * whenever it fell silent: production's first minute (2026-12-01) opened trucks 563 (silent since
+ * 2026-09-17, so "idling 107,830 min"), 723 (since the evening before) and 742, and ended all three
+ * `stale` a minute later. The newest sample must be as fresh as the gate itself requires.
+ */
 export function qualifiesAsIdle(pos: IdlePosition | null, now: Date): boolean {
   if (!pos || pos.engineState !== "Idle" || !pos.engineStateAt) return false;
-  if ((pos.speedMph ?? 0) > 0) return false;
+  if (isRolling(pos.speedMph)) return false;
+  if (now.getTime() - Date.parse(pos.sampledAt) > POSITION_FRESH_MS) return false;
   return now.getTime() - Date.parse(pos.engineStateAt) >= IDLE_EPISODE_OPEN_MIN * 60_000;
+}
+
+/**
+ * An ended stop the same idle instant may take up again: the ECU says the engine never left Idle since
+ * `idleSince`, and the truck still stands where the stop began. That is the same stop, ended by a gap in
+ * the data (`stale`) — not a new one, and not one to lose: the episode key is the instant, so a new row
+ * for it cannot exist. Away from the start it stays ended, or it would end "moved" again every minute.
+ */
+export function resumesEndedEpisode(ended: OpenIdleEpisode, pos: IdlePosition, now: Date): boolean {
+  return qualifiesAsIdle(pos, now) && sameInstant(pos.engineStateAt, ended.idleSince) && metersBetween({ lat: ended.startedLat, lng: ended.startedLng }, pos) <= SAME_PLACE_METERS;
 }
 
 /**
@@ -76,7 +93,7 @@ export function episodeStep(open: OpenIdleEpisode | null, pos: IdlePosition | nu
   if (!pos || now.getTime() - Date.parse(pos.sampledAt) > IDLE_EPISODE_STALE_MIN * 60_000) return { kind: "end", reason: "stale", thenOpen: false };
   if (pos.engineState === "Off") return { kind: "end", reason: "engine_off", thenOpen: false };
   if (pos.engineState !== "Idle") return { kind: "end", reason: pos.engineState === "On" ? "engine_on" : "stale", thenOpen: false };
-  if ((pos.speedMph ?? 0) > 0 || metersBetween({ lat: open.startedLat, lng: open.startedLng }, pos) > SAME_PLACE_METERS) {
+  if (isRolling(pos.speedMph) || metersBetween({ lat: open.startedLat, lng: open.startedLng }, pos) > SAME_PLACE_METERS) {
     return { kind: "end", reason: "moved", thenOpen: false };
   }
   // Idle again from a new instant: the engine left Idle and came back between two looks.

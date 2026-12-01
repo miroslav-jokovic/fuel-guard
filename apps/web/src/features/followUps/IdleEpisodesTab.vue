@@ -1,11 +1,21 @@
 <script setup lang="ts">
 import { computed, watch } from "vue";
-import { formatDisplayDateTime, IDLE_EPISODE_DECISION_LABELS, IDLE_EPISODE_DECISIONS, IDLE_EPISODE_RANGES, type IdleEpisodeLine } from "@silvicom/shared";
-import { AppBadge, DataTable, DataWorkspace, FilterBar, SORT_DIRECTIONS, sortRows, TablePagination, useQueryState, useUrlSort, type DataTableColumn } from "@silvicom/ui";
+import { formatDisplayDateTime, IDLE_EPISODE_DECISION_LABELS, IDLE_EPISODE_DECISIONS, IDLE_EPISODE_MAX_DAYS, shiftDay, type IdleEpisodeLine, type IdleEpisodeQuery } from "@silvicom/shared";
+import { AppBadge, DataTable, DataWorkspace, FilterBar, SORT_DIRECTIONS, sortRows, TablePagination, useQueryState, useTouchTargets, useUrlSort, type DataTableColumn } from "@silvicom/ui";
+import DateRangeFilter from "@/components/DateRangeFilter.vue";
 import FilterSelect from "@/components/ui/FilterSelect.vue";
 import { formatPhone, phoneDialString } from "@/lib/format";
 import { useIdleEpisodesQuery } from "./useFollowUps";
-import { idleDecisionBadge, idleDecisionNote, idleMinutesLabel, idlePlaceHref, idleSortValue, matchesIdleSearch } from "./idleEpisodeRows";
+import {
+  idleDecisionBadge,
+  idleDecisionNote,
+  idleDecisionSummary,
+  idleMinutesLabel,
+  idlePlaceHref,
+  idleRunningLabel,
+  idleSortValue,
+  matchesIdleSearch,
+} from "./idleEpisodeRows";
 
 /**
  * Follow-ups › Idling (IDLE-TEXTS-PLAN IT4, D-IT11): every stop at which a parked truck idled 15+ minutes,
@@ -15,42 +25,58 @@ import { idleDecisionBadge, idleDecisionNote, idleMinutesLabel, idlePlaceHref, i
  * call opens on the desk only when a text did not work — which needs texts that were sent (IT5). Until
  * then this is what the Watch week is reviewed from (D-IT9).
  *
- * Its own range, decision, search, sort and page are in the URL beside the desk's (D-US2); the desk's
- * `category=idling` is what selected it.
+ * ── READS AS THE DESK BESIDE IT (2026-12-01 polish) ─────────────────────────────────────────────────
+ * The days are the house date filter (`DateRangeFilter`, From/To in the URL as every dated list keeps
+ * them), the counts line is the desk's "today" line, and the card title carries no link: a card
+ * stretches its title's link over the whole card (contract §9 rule 3), so the phone that sat in the
+ * title turned a tap on a stop into a call — the desk's own lesson (followUps.desk.spec, 2026-11-29).
  */
 const PAGE_SIZE = 20;
 const qs = useQueryState();
-const range = qs.param("range", IDLE_EPISODE_RANGES.filter((r) => r !== "today"));
+/** A hand-edited date that is not a calendar day reads as unset (the Odometer page's rule). */
+const isoDay = (key: string) => {
+  const p = qs.param(key);
+  return computed<string | undefined>({
+    get: () => (/^\d{4}-\d{2}-\d{2}$/.test(p.value) ? p.value : undefined),
+    set: (v) => (p.value = v ?? ""),
+  });
+};
+const from = isoDay("from");
+const to = isoDay("to");
 const decision = qs.param("decision", IDLE_EPISODE_DECISIONS);
 const search = qs.param("search");
 const page = qs.page();
-const rangeValue = computed(() => (range.value || "today") as (typeof IDLE_EPISODE_RANGES)[number]);
-watch([range, decision, search], () => (page.value = 1));
+const days = computed<IdleEpisodeQuery>(() => ({ from: from.value, to: to.value }));
+watch([from, to, decision, search], () => (page.value = 1));
 
-const { data, isLoading, isError, isFetching, refetch } = useIdleEpisodesQuery(rangeValue);
+const { data, isLoading, isError, isFetching, refetch } = useIdleEpisodesQuery(days);
+/** The API refuses more than a month (a "Last 90 days" preset is one click away); the page says why in its own words. */
+const tooManyDays = computed(() => !!from.value && !!to.value && from.value < shiftDay(to.value, -(IDLE_EPISODE_MAX_DAYS - 1)));
+const loadError = computed(() => (tooManyDays.value ? `Pick at most ${IDLE_EPISODE_MAX_DAYS} days at a time.` : "Could not load the idling stops."));
 
 const columns: DataTableColumn[] = [
-  { key: "unit", label: "Truck / driver", sortable: true, card: "title", width: "lg" },
+  { key: "unit", label: "Truck", sortable: true, card: "title", width: "sm" },
+  { key: "driver", label: "Driver", sortable: true, card: "sentence", width: "lg" },
   { key: "started", label: "Started", sortable: true, card: "meta", width: "sm" },
   { key: "minutes", label: "Idle", sortable: true, numeric: true, card: "meta", width: "sm" },
   { key: "decision", label: "Decision", card: "status", width: "lg" },
 ];
-const { sort: urlSort, onSort } = useUrlSort(qs.param("sort", ["unit", "started", "minutes"]), qs.param("dir", SORT_DIRECTIONS));
+const { sort: urlSort, onSort } = useUrlSort(qs.param("sort", ["unit", "driver", "started", "minutes"]), qs.param("dir", SORT_DIRECTIONS));
 /** Newest stop first until a header is clicked. */
 const sort = computed(() => (urlSort.value.key ? urlSort.value : { key: "started", dir: "desc" as const }));
 
-const rows = computed(() => {
-  const list = (data.value?.episodes ?? []).filter((e) => (!decision.value || e.decision === decision.value) && matchesIdleSearch(e, search.value));
-  return sortRows(list, sort.value, idleSortValue);
-});
+const searched = computed(() => (data.value?.episodes ?? []).filter((e) => matchesIdleSearch(e, search.value)));
+const rows = computed(() => sortRows(searched.value.filter((e) => !decision.value || e.decision === decision.value), sort.value, idleSortValue));
 const pageRows = computed(() => rows.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE));
+/** Counted before the decision filter, so picking "Held" does not make the other counts read 0. */
+const summary = computed(() => idleDecisionSummary(searched.value));
 
-const RANGE_OPTIONS = [{ value: "week", label: "Last 7 days" }];
 const DECISION_OPTIONS = IDLE_EPISODE_DECISIONS.map((d) => ({ value: d, label: IDLE_EPISODE_DECISION_LABELS[d] }));
-const activeFilterCount = computed(() => (search.value.trim() ? 1 : 0) + (range.value ? 1 : 0) + (decision.value ? 1 : 0));
+const activeFilterCount = computed(() => (search.value.trim() ? 1 : 0) + (from.value || to.value ? 1 : 0) + (decision.value ? 1 : 0));
 function resetFilters() {
-  qs.set({ search: undefined, range: undefined, decision: undefined });
+  qs.set({ search: undefined, from: undefined, to: undefined, decision: undefined });
 }
+const daysLabel = computed(() => (from.value || to.value ? "on these days" : "today"));
 
 /** Watch says plainly that nothing went to a phone; Off says the check is not running. */
 const modeNote = computed(() => {
@@ -59,6 +85,7 @@ const modeNote = computed(() => {
   return null;
 });
 
+const touch = useTouchTargets();
 const line = (r: unknown) => r as IdleEpisodeLine;
 </script>
 
@@ -74,12 +101,18 @@ const line = (r: unknown) => r as IdleEpisodeLine;
       @clear-all="resetFilters"
     >
       <template #filters>
-        <FilterSelect v-model="range" label="Today" :options="RANGE_OPTIONS" />
+        <DateRangeFilter v-model:from="from" v-model:to="to" />
         <FilterSelect v-model="decision" label="Decision" :options="DECISION_OPTIONS" />
       </template>
     </FilterBar>
 
-    <p v-if="modeNote" class="px-4 pb-3 text-sm text-ink-secondary sm:px-6" data-test="idle-mode-note">{{ modeNote }}</p>
+    <p v-if="summary.length || modeNote" class="px-4 pb-3 text-sm text-ink-secondary sm:px-6" data-test="idle-summary">
+      <template v-for="(s, i) in summary" :key="s.decision">
+        <span v-if="i > 0" aria-hidden="true"> · </span>
+        <span class="font-medium text-ink">{{ s.label }} {{ s.count }}</span>
+      </template>
+      <span v-if="modeNote" class="block text-ink-tertiary" data-test="idle-mode-note">{{ modeNote }}</span>
+    </p>
 
     <DataTable
       :columns="columns"
@@ -88,23 +121,27 @@ const line = (r: unknown) => r as IdleEpisodeLine;
       row-key="id"
       :sort="sort"
       :loading="isLoading"
-      :error="isError ? 'Could not load the idling stops.' : null"
+      :error="isError ? loadError : null"
       :retrying="isFetching"
       :nowrap="false"
       @retry="refetch"
       @sort="onSort"
     >
       <template #empty>
-        <p v-if="activeFilterCount">No idling stop matches these filters.</p>
-        <p v-else>No truck has idled 15 minutes while parked {{ rangeValue === "week" ? "in the last 7 days" : "today" }}.</p>
+        <p v-if="search.trim() || decision">No idling stop matches these filters.</p>
+        <p v-else>No truck idled 15 minutes while parked {{ daysLabel }}.</p>
       </template>
+      <!-- No link in the title: a card stretches its title's link over the whole card (contract §9 rule 3). -->
       <template #cell-unit="{ row }">
         <span class="block font-medium text-ink">Truck {{ line(row).unit ?? "—" }}</span>
+      </template>
+      <template #cell-driver="{ row }">
         <span class="flex flex-wrap items-center gap-x-2">
           <span class="text-ink-secondary">{{ line(row).driverName ?? "No driver named" }}</span>
           <a
             v-if="phoneDialString(line(row).driverPhone)"
             :href="`tel:${phoneDialString(line(row).driverPhone)}`"
+            :class="touch ? 'min-h-12 basis-full' : ''"
             class="inline-flex items-center text-sm font-medium text-link hover:text-link-hover"
             @click.stop
           >{{ formatPhone(line(row).driverPhone) }}</a>
@@ -112,10 +149,18 @@ const line = (r: unknown) => r as IdleEpisodeLine;
       </template>
       <template #cell-started="{ row }">
         <span class="block text-ink-secondary">{{ formatDisplayDateTime(line(row).idleSince) }}</span>
-        <a :href="idlePlaceHref(line(row))" target="_blank" rel="noopener" class="text-xs font-medium text-link hover:text-link-hover" @click.stop>{{ line(row).state ? `Map · ${line(row).state}` : "Map" }}</a>
+        <a
+          :href="idlePlaceHref(line(row))"
+          target="_blank"
+          rel="noopener"
+          :class="touch ? 'min-h-12' : ''"
+          class="inline-flex items-center text-xs font-medium text-link hover:text-link-hover"
+          @click.stop
+        >{{ line(row).state ? `Map · ${line(row).state}` : "Map" }}</a>
       </template>
       <template #cell-minutes="{ row }">
-        <span class="text-ink-secondary">{{ idleMinutesLabel(line(row).idleMinutes) }}</span>
+        <span class="block text-ink-secondary">{{ idleMinutesLabel(line(row).idleMinutes) }}</span>
+        <span v-if="idleRunningLabel(line(row))" class="block text-xs text-ink-tertiary">{{ idleRunningLabel(line(row)) }}</span>
       </template>
       <template #cell-decision="{ row }">
         <AppBadge :tone="idleDecisionBadge(line(row)).tone">{{ idleDecisionBadge(line(row)).text }}</AppBadge>
@@ -125,12 +170,13 @@ const line = (r: unknown) => r as IdleEpisodeLine;
           :href="line(row).samsaraIncidentUrl!"
           target="_blank"
           rel="noopener"
-          class="text-xs font-medium text-link hover:text-link-hover"
+          :class="touch ? 'min-h-12' : ''"
+          class="inline-flex items-center text-xs font-medium text-link hover:text-link-hover"
           @click.stop
         >Samsara alert</a>
       </template>
       <template #footer>
-        <p v-if="data?.truncated" class="px-4 pt-3 text-xs text-ink-tertiary sm:px-6">Only the newest stops are listed. Pick Today to see the rest of today.</p>
+        <p v-if="data?.truncated" class="px-4 pt-3 text-xs text-ink-tertiary sm:px-6">Only the newest stops are listed. Pick fewer days to see the rest.</p>
         <TablePagination :page="page" :page-size="PAGE_SIZE" :total="rows.length" :loading="isFetching" @update:page="page = $event" />
       </template>
     </DataTable>

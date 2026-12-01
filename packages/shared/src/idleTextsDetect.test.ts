@@ -7,6 +7,7 @@ import {
   liveAirTempF,
   ptoFromAuxInputs,
   qualifiesAsIdle,
+  resumesEndedEpisode,
   yardFencesFromAddresses,
   type IdlePosition,
 } from "./idleTextsDetect.js";
@@ -24,7 +25,7 @@ describe("idle episodes — open, continue, end (D-IT1)", () => {
   it("opens an episode at 15 minutes of idle by the ECU's own clock, standing still", () => {
     expect(qualifiesAsIdle(pos({ engineStateAt: ago(14) }), NOW)).toBe(false);
     expect(episodeStep(null, pos(), NOW)).toEqual({ kind: "open" });
-    expect(episodeStep(null, pos({ speedMph: 3 }), NOW)).toEqual({ kind: "none" });
+    expect(episodeStep(null, pos({ speedMph: 3.5 }), NOW)).toEqual({ kind: "none" });
     expect(episodeStep(null, pos({ engineState: "On" }), NOW)).toEqual({ kind: "none" });
     expect(episodeStep(null, null, NOW)).toEqual({ kind: "none" });
   });
@@ -52,6 +53,31 @@ describe("idle episodes — open, continue, end (D-IT1)", () => {
     const open = { idleSince: ago(60), startedLat: ELGIN.lat, startedLng: ELGIN.lng };
     expect(episodeStep(open, pos({ engineStateAt: ago(16) }), NOW)).toEqual({ kind: "end", reason: "engine_on", thenOpen: true });
     expect(episodeStep(open, pos({ engineStateAt: ago(2) }), NOW)).toEqual({ kind: "end", reason: "engine_on", thenOpen: false });
+  });
+});
+
+describe("idle episodes — what production's first minute taught (2026-12-01)", () => {
+  it("never opens on a silent truck's last row, however long ago it said Idle", () => {
+    // Truck 563's row: Idle since 2026-09-17, its gateway silent since.
+    expect(qualifiesAsIdle(pos({ engineStateAt: ago(107_830), sampledAt: ago(107_824) }), NOW)).toBe(false);
+    expect(episodeStep(null, pos({ sampledAt: ago(3) }), NOW)).toEqual({ kind: "none" });
+    expect(episodeStep(null, pos({ sampledAt: ago(1.5) }), NOW)).toEqual({ kind: "open" });
+  });
+
+  it("does not end a stop on a parked truck's GPS speed jitter, only on the map's moving speed", () => {
+    const open = { idleSince: ago(16), startedLat: ELGIN.lat, startedLng: ELGIN.lng };
+    // Truck 699: 0.4 mph by GPS, standing at the same spot.
+    expect(episodeStep(open, pos({ speedMph: 0.425 }), NOW)).toEqual({ kind: "continue" });
+    expect(episodeStep(open, pos({ speedMph: 3 }), NOW)).toEqual({ kind: "continue" });
+    expect(episodeStep(open, pos({ speedMph: 3.1 }), NOW)).toEqual({ kind: "end", reason: "moved", thenOpen: false });
+  });
+
+  it("resumes an ended stop of the same idle instant at the same place, and only that", () => {
+    const ended = { idleSince: ago(40), startedLat: ELGIN.lat, startedLng: ELGIN.lng };
+    expect(resumesEndedEpisode(ended, pos({ engineStateAt: ago(40) }), NOW)).toBe(true);
+    expect(resumesEndedEpisode(ended, pos({ engineStateAt: ago(20) }), NOW)).toBe(false);
+    expect(resumesEndedEpisode(ended, pos({ engineStateAt: ago(40), lat: ELGIN.lat + 0.003 }), NOW)).toBe(false);
+    expect(resumesEndedEpisode(ended, pos({ engineStateAt: ago(40), sampledAt: ago(5) }), NOW)).toBe(false);
   });
 });
 

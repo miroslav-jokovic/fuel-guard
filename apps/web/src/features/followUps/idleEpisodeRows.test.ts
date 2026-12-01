@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { IdleEpisodeLine } from "@silvicom/shared";
-import { idleDecisionBadge, idleDecisionNote, idleMinutesLabel, idlePlaceHref, matchesIdleSearch } from "./idleEpisodeRows";
+import { idleDecisionBadge, idleDecisionSummary, idleRunningLabel, idleDecisionNote, idleMinutesLabel, idlePlaceHref, matchesIdleSearch } from "./idleEpisodeRows";
 
 /** Follow-ups › Idling — how one stop reads (IDLE-TEXTS-PLAN IT4, D-IT11). */
 const line = (over: Partial<IdleEpisodeLine> = {}): IdleEpisodeLine => ({
@@ -40,5 +40,18 @@ describe("Follow-ups › Idling rows", () => {
     expect(matchesIdleSearch(line(), "diaz")).toBe(true);
     expect(matchesIdleSearch(line(), "pickup")).toBe(true);
     expect(matchesIdleSearch(line(), "texas")).toBe(false);
+  });
+
+  it("counts decisions in the contract's order and leaves out the ones with none", () => {
+    const list = [line({ decision: "held" }), line({ decision: "would_text" }), line({ decision: "held" })];
+    expect(idleDecisionSummary(list)).toEqual([
+      { decision: "would_text", label: "Would text", count: 1 },
+      { decision: "held", label: "Held", count: 2 },
+    ]);
+  });
+
+  it("says a stop still going is still idling, and an ended one nothing more", () => {
+    expect(idleRunningLabel(line({ endedAt: null }))).toBe("Still idling");
+    expect(idleRunningLabel(line({ endedAt: "2026-12-01T19:00:00Z", endReason: "engine_off" }))).toBeNull();
   });
 });

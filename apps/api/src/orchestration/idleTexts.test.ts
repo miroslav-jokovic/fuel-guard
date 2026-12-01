@@ -27,17 +27,19 @@ const position = (vehicle: string, over: Record<string, unknown> = {}) => ({
   sampled_at: ago(0.2), received_at: ago(0.2), engine_state: "Idle", engine_state_at: ago(25), ...over,
 });
 
-function recorder(over: { mode?: string; openEpisodes?: unknown[]; numbers?: unknown[] } = {}) {
+const HOS_D1 = { samsara_driver_id: "d1", samsara_vehicle_id: "s1", duty_status: "onDuty", fetched_at: ago(3) };
+
+function recorder(over: { mode?: string; openEpisodes?: unknown[]; numbers?: unknown[]; hos?: unknown; episodes?: (q: RecordedQuery) => unknown } = {}) {
   const newEpisode = { id: "ep-new", vehicle_id: "v1", idle_since: ago(25), started_lat: ELGIN.lat, started_lng: ELGIN.lng, samsara_incident_url: null };
   return createSupabaseRecorder({
     tables: {
       idle_text_settings: over.mode ? [{ mode: over.mode }] : [],
       vehicle_positions: [position("v1"), position("v2", { engine_state: "Off", engine_state_at: ago(2) })],
-      idle_episodes: (q: RecordedQuery) => (q.write?.method === "insert" ? [newEpisode] : q.write ? [] : (over.openEpisodes ?? [])),
+      idle_episodes: (over.episodes as never) ?? ((q: RecordedQuery) => (q.write?.method === "insert" ? [newEpisode] : q.write ? [] : (over.openEpisodes ?? []))),
       idle_texts: [],
       vehicles: [{ id: "v1", unit_number: "816", samsara_vehicle_id: "s1", has_apu: false }],
       loads: [],
-      driver_hos_clocks: [{ samsara_driver_id: "d1", samsara_vehicle_id: "s1", duty_status: "onDuty", fetched_at: ago(3) }],
+      driver_hos_clocks: (over.hos ?? [HOS_D1]) as never,
       drivers: [{ id: "drv-1", phone: "(708) 555-0123", samsara_driver_id: "d1" }],
       driver_text_numbers: over.numbers ?? [],
       samsara_warnings: [],
@@ -99,5 +101,34 @@ describe("idle texts — the minute tick (Watch)", () => {
     const r = await runIdleTexts(rec.client, env, ORG, NOW);
     expect(r.wouldText).toBe(1);
     expect(rec.writtenRows("idle_texts")[0]).toMatchObject({ mode: "watch" });
+  });
+
+  it("finds the truck's driver past the database's first 1,000 HOS rows (production holds 1,151)", async () => {
+    // Page 1 is 1,000 other drivers, logged into no truck; the truck's driver is on page 2.
+    const others = Array.from({ length: 1000 }, (_, i) => ({ samsara_driver_id: `x${i}`, samsara_vehicle_id: null, duty_status: "offDuty", fetched_at: ago(3) }));
+    const hos = (q: RecordedQuery) => {
+      const range = q.ops.find((o) => o.method === "range");
+      return range && range.args[0] === 0 ? others : [HOS_D1];
+    };
+    const rec = recorder({ hos });
+    const r = await runIdleTexts(rec.client, env, ORG, NOW);
+    expect(r.wouldText).toBe(1);
+    expect(rec.writtenRows("idle_episodes").find((row) => row.decision)).toMatchObject({ decision: "would_text", driver_id: "drv-1" });
+  });
+
+  it("resumes a stop ended by a gap in the data when the truck is back, idling from the same instant at the same place", async () => {
+    const ended = { id: "ep-old", vehicle_id: "v1", idle_since: ago(25), started_lat: ELGIN.lat, started_lng: ELGIN.lng, samsara_incident_url: null };
+    const rec = recorder({
+      episodes: (q) => {
+        if (q.write?.method === "insert") return { data: null, writeError: { code: "23505", message: "duplicate key" } };
+        if (q.write) return q.write.method === "update" && (q.write.payload as { ended_at?: unknown }).ended_at === null ? [{ id: "ep-old" }] : [];
+        return q.ops.some((o) => o.method === "not") ? [ended] : [];
+      },
+    });
+    const r = await runIdleTexts(rec.client, env, ORG, NOW);
+    expect(r).toMatchObject({ opened: 0, resumed: 1, checked: 1 });
+    const reopen = rec.forTable("idle_episodes").find((q) => q.write?.method === "update" && (q.write.payload as { ended_at?: unknown }).ended_at === null);
+    expect(reopen?.filters()).toEqual(expect.arrayContaining([{ col: "org_id", val: ORG }, { col: "id", val: "ep-old" }]));
+    expectOrgScoped(rec, ORG);
   });
 });

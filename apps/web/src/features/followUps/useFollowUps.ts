@@ -13,7 +13,7 @@ import type {
   OffRouteView,
   FollowUpVideo,
   IdleEpisodeList,
-  IdleEpisodeRange,
+  IdleEpisodeQuery,
 } from "@silvicom/shared";
 import { apiFetch } from "@/lib/api";
 
@@ -182,13 +182,17 @@ export function useResetFollowUpRule() {
  * Follow-ups › Idling (IDLE-TEXTS-PLAN IT4): the idle-text episodes from `/api/idle/episodes`. Refreshed each
  * minute, the detector's own pace, so a stop's minutes and decision move while the tab is open.
  */
-export function useIdleEpisodesQuery(range: Ref<IdleEpisodeRange>) {
+export function useIdleEpisodesQuery(days: Ref<IdleEpisodeQuery>) {
   return useQuery({
-    queryKey: [...KEY, "idle-episodes", range] as const,
+    queryKey: [...KEY, "idle-episodes", days] as const,
     placeholderData: keepPreviousData,
     refetchInterval: REFRESH_MS,
     queryFn: async (): Promise<IdleEpisodeList> => {
-      const r = await apiFetch<IdleEpisodeList>(`/api/idle/episodes?range=${range.value}`);
+      const params = new URLSearchParams();
+      if (days.value.from) params.set("from", days.value.from);
+      if (days.value.to) params.set("to", days.value.to);
+      const qs = params.toString();
+      const r = await apiFetch<IdleEpisodeList>(`/api/idle/episodes${qs ? `?${qs}` : ""}`);
       if (!r.ok || !r.data) throw new Error(r.error?.message ?? "Could not load the idling stops");
       return r.data;
     },
