@@ -61,6 +61,13 @@ export const RETENTION_FORBIDDEN = [
   "training_versions",
   "training_questions",
   /**
+   * 0678 (SAMSARA-DRIVER-APP-TRAINING-PLAN §11): a practice is graded against its frozen graph, and a run
+   * is a driver's go at it, with every tap. A run is append-only by trigger (TR054/TR055); a prune would
+   * leave a lesson "passed" with no practice behind it.
+   */
+  "training_practices",
+  "training_practice_runs",
+  /**
    * §10 CE1 (0545): each done / undone act on a carrier's own hiring step. Append-only by trigger; a
    * step the carrier switched to hold the hire stands on it, and a prune would turn a done step back
    * into an open one with nothing to say why. Removed only with a never-hired applicant, by the purge.
@@ -200,6 +207,11 @@ export const RETENTION_FORBIDDEN = [
    * the person's STOP, by number. The same four-year TCPA answer as `sms_consents` above.
    */
   "driver_text_numbers",
+  /**
+   * IDLE-TEXTS D-IT3 (0677): every idle text decided for a driver — what was sent, to which number, and
+   * the provider's answer. The same TCPA question as the two above: proof of what a number was sent.
+   */
+  "idle_texts",
   /**
    * The hazmat BOL images a §172 verdict was reached from (0092, and the original-of-record columns
    * 0326 adds to them).

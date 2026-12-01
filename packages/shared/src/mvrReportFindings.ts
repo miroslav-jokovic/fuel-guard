@@ -30,6 +30,15 @@ export interface MvrFinding {
   message: string;
 }
 
+/**
+ * D-AS11: does the read show the driver medically certified? Only when a status was read AND none of the
+ * medical findings (`medical_unread`, `medical_not_certified`, `medical_expired`) fired. It PREFILLS the
+ * recruiter's tick on the MVR filing and never files anything itself — the recruiter confirms on the PDF.
+ */
+export function mvrShowsMedicallyCertified(report: MvrReport, findings: readonly MvrFinding[]): boolean {
+  return report.medicalCertificationStatus !== null && !findings.some((f) => f.code.startsWith("medical_"));
+}
+
 /** The words states print for a licence that may be used. Anything else is read as a stop for a person to check. */
 const VALID_STATUS = /^(VALID|ACTIVE|LICENSED|LICENCED|CLEAR|ELIGIBLE|IN FORCE|CURRENT)\b/;
 

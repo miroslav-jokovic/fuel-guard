@@ -1,6 +1,6 @@
 # Idle texts — a text to the driver when a parked truck idles 15 minutes for no reason · 2026-11-30
 
-**Status:** plan, waiting on the owner's rulings in §6. Decision IDs **D-IT1–D-IT12**, questions **Q-IT1–Q-IT9**.
+**Status:** plan; **owner ruling 2026-11-30: §6a "as recommended"** (the recommendations re-made for the goal of LESS idling). IT1 built. Decision IDs **D-IT1–D-IT12**, questions **Q-IT1–Q-IT9**.
 Builds on the warning desk (`WARNING-DESK-PLAN.md`, `WARNING-DESK-V2-PLAN.md`), the idle engine
 (`docs/plans/fuel/FUEL-SAVINGS-AND-IDLE-ENGINE-PLAN.md`), and the driver texting line (D-TR19, 0666 `driver_text_numbers`).
 
@@ -152,6 +152,26 @@ The schema ships before its first reader, in a separate merge (`lint:migration-o
 - **Q-IT8. Temperature band:** the idle engine's 20–85 °F, or the 50–78 °F in the 30-min alert's name? **Recommend:** 20–85, the idle engine's rule, so the tab and the fuel report agree.
 - **Q-IT9. Amend the carrier filing** (D-IT10) for driver operations alerts? **Recommend:** yes, now, while it is still pending.
 
+## 6a. Rulings (owner, 2026-11-30: "as recommended", aimed at lowering idling)
+
+Measured first (13 days, parked idle ≥ 15 min, not PTO): ~511 idle h/day; **67%** of those hours are in stops of 2 h or more; 20% are in a stop's first 20 min; 48% start 9 am–8 pm CT; **98%** of hours are at 20–85 °F and only **52%** at 50–78 °F.
+
+| Q | Ruling | Why, for less idling |
+|---|---|---|
+| Q-IT1 | Off duty or sleeper excuses the first **35 min** of a stop only | "Never while resting" would excuse the overnight idling that is most of the 67% |
+| Q-IT2 | A stop of the truck's own load excuses the first **60 min**, then the normal text | dwell p50 is 60 min, p90 180 min; the engine is not needed for a 3-hour dock wait in mild weather |
+| Q-IT3 | Our yards (Samsara addresses tagged `yard`: 1301 Armitage Ave, Melrose Park; 70 Airport Rd, Elgin) excuse **30 min** | warm-up and pre-trip; a yard is tagged in Samsara, not in code |
+| Q-IT4 | Fuel stops get no excuse | fueling does not need the engine |
+| Q-IT5 | A **second text at 60 min** (at most 3 per stop with the evening one); a call line at 30 min after the second text, or 3 texted stops in 7 days | the long stops hold the hours |
+| Q-IT6 | English now; Spanish in the same text once the owner confirms a meaningful share read Spanish better | — |
+| Q-IT7 | Keep Samsara's 15-min app message; our first text at **20 min**; the Watch week counts stops that end between 15 and 20, and the text moves to 15 if the app message does little | 5 min × ~299 stops ≈ 25 idle h/day is the price of waiting |
+| Q-IT8 | **20–85 °F** (the idle engine's rule); plus no text to a driver in the **sleeper below 35 °F in a truck with no APU** | 50–78 °F would excuse 48% of all idle hours |
+| Q-IT9 | Amend the pending carrier filing now | — |
+| added | An **evening text** in the last 15 min of the texting window to a stop idling past 20 min | half the idle hours start outside 9–20, where no text may go |
+
+The gate is `packages/shared/src/idleTexts.ts` (`idleTextDecision`), pinned by `idleTexts.test.ts`, every hold reason with its own case.
+
 ## 7. Log
 
 - 2026-11-30 — plan written from the measurements in §1 (read-only production queries and a 25-minute live poll of Samsara's incident stream).
+- 2026-11-30 — owner ruled §6a "as recommended". IT1 built: `idleTextDecision`, 23 hold reasons, 18 tests; mutation-checked (removing the stop, break, weather, quiet-hours or consent check each fails a test).
