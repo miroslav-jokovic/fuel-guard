@@ -64,6 +64,9 @@
   "anomaly_thresholds": [
     "apps/api/src/modules/anomalies/thresholdSettings.ts"
   ],
+  "api_keys": [
+    "apps/api/src/modules/org/apiKeys/apiKeyUsage.ts"
+  ],
   "applicant_dispositions": [
     "apps/api/src/modules/recruiting/routes/dispositions.ts"
   ],
