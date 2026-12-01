@@ -1,6 +1,9 @@
-import { Router } from "express";
+import { Router, type Request } from "express";
 import { requireAuth, requireOrg, requireSection } from "../../../middleware/auth.js";
-import { apiError, asyncHandler } from "../../../lib/http.js";
+import { apiError, asyncHandler, validateBody } from "../../../lib/http.js";
+import { writeAudit } from "../../../lib/audit.js";
+import { smsConfigured } from "../../../lib/sms.js";
+import { readIdleTextSetting, saveIdleTextMode } from "../idleTextsStore.js";
 import { parseYmd, windowDays } from "@silvicom/shared";
 import { getSupabaseAdmin } from "../../../lib/supabaseAdmin.js";
 import { getAppLocals } from "../../../lib/appLocals.js";
@@ -10,7 +13,7 @@ import { readIdleEngineAvoidable } from "../idleEngineAvoidable.js";
 import { readIdleBurnRates } from "../idleBurnRates.js";
 import { IdleRangeTooLongError, readIdleEpisodeList } from "../idleEpisodeReads.js";
 import { requireSurface } from "../../../middleware/requireSurface.js";
-import { idleEpisodeQuerySchema, SURFACES, type SurfaceGate } from "@silvicom/shared";
+import { idleEpisodeQuerySchema, idleTextSettingsSchema, SURFACES, type IdleTextSettings, type IdleTextStatus, type SurfaceGate } from "@silvicom/shared";
 
 /** A year, like the fuel report: each park row is small, but the bound keeps a URL from asking for all time. */
 const MAX_AVOIDABLE_DAYS = 366;
@@ -128,6 +131,53 @@ export function idleRouter(): Router {
         if (!(e instanceof IdleRangeTooLongError)) throw e;
         res.status(400).json(apiError("bad_request", e.message));
       }
+    }),
+  );
+
+  // IDLE-TEXTS IT5 (D-IT7): the Off / Watch / On switch, saved on Settings › Notifications — so gated as that
+  // screen is (`settings: manage`, then `admin.settings.notifications`, D-SURF5), as the lumper reminder
+  // switch beside it. Every change is on the Audit page with the old and the new mode.
+  const NOTIFICATIONS = "admin.settings.notifications";
+  const textStatus = async (req: Request): Promise<IdleTextStatus> => {
+    const { env } = getAppLocals(req);
+    const s = await readIdleTextSetting(getSupabaseAdmin(env), req.auth!.orgId!);
+    return { ...s, lineReady: smsConfigured(env, "drivers") };
+  };
+  router.get(
+    "/text-settings",
+    requireSection("settings"),
+    requireSurface(NOTIFICATIONS),
+    asyncHandler(async (req, res) => {
+      res.json(await textStatus(req));
+    }),
+  );
+  router.put(
+    "/text-settings",
+    requireSection("settings"),
+    requireSurface(NOTIFICATIONS),
+    validateBody(idleTextSettingsSchema),
+    asyncHandler(async (req, res) => {
+      const { env } = getAppLocals(req);
+      const admin = getSupabaseAdmin(env);
+      const orgId = req.auth!.orgId!;
+      const next = res.locals.body as IdleTextSettings;
+      // D-IT7: On only once the driver number is set up — which happens only after the carriers approve its
+      // filing (D-IT10). Until then a driver could not be texted, and "On" would say they were.
+      if (next.mode === "on" && !smsConfigured(env, "drivers")) {
+        res.status(409).json(apiError("conflict", "Texting drivers is not set up yet: the driver number waits on the carriers' approval. Keep Watch until then."));
+        return;
+      }
+      const before = await readIdleTextSetting(admin, orgId);
+      await saveIdleTextMode(admin, orgId, next.mode, req.auth!.userId, new Date());
+      await writeAudit(admin, {
+        orgId,
+        actorId: req.auth!.userId,
+        action: "settings.idle_texts_saved",
+        entity: "idle_text_settings",
+        entityId: orgId,
+        meta: { before: { mode: before.mode }, after: next },
+      });
+      res.json(await textStatus(req));
     }),
   );
 

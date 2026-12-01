@@ -434,6 +434,9 @@
   "idle_telemetry_windows": [
     "apps/api/src/modules/idle/idleTelemetrySync.ts"
   ],
+  "idle_text_settings": [
+    "apps/api/src/modules/idle/idleTextsStore.ts"
+  ],
   "idle_texts": [
     "apps/api/src/modules/idle/idleTextsStore.ts"
   ],

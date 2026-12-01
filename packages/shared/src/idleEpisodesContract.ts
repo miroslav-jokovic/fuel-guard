@@ -66,7 +66,7 @@ export type IdleEpisodeLine = z.infer<typeof idleEpisodeLineSchema>;
 export const idleEpisodeListSchema = z.object({
   episodes: z.array(idleEpisodeLineSchema),
   /** off | watch | on — the tab says plainly that Watch sends nothing. */
-  mode: z.enum(["off", "watch", "on"]),
+  mode: z.enum(["off", "watch", "on"] as const),
   /** True when the read hit its cap, so the tab says the list is not complete rather than looking short. */
   truncated: z.boolean(),
 });
@@ -85,3 +85,25 @@ export function idleHoldLabel(reason: string | null): string | null {
 
 /** Re-exported so the tab names a reason by the gate's own key type. */
 export type { IdleTextHold };
+
+/**
+ * The switch (D-IT7), on Settings › Notifications. Watch runs the detector and records what it would text;
+ * On sends; Off stops detection. On is refused while the driver number is not set up on the server —
+ * which it is only once the carriers approved its filing (D-IT10), so the switch cannot outrun it.
+ */
+export const IDLE_TEXT_MODES = ["off", "watch", "on"] as const;
+export type IdleTextModeValue = (typeof IDLE_TEXT_MODES)[number];
+export const IDLE_TEXT_MODE_LABELS: Record<IdleTextModeValue, string> = { off: "Off", watch: "Watch", on: "On" };
+
+export const idleTextSettingsSchema = z.object({ mode: z.enum(IDLE_TEXT_MODES) });
+export type IdleTextSettings = z.infer<typeof idleTextSettingsSchema>;
+
+export const idleTextStatusSchema = z.object({
+  mode: z.enum(IDLE_TEXT_MODES),
+  updatedAt: z.string().nullable(),
+  updatedByName: z.string().nullable(),
+  /** The driver number is set up on this server: On can be chosen. */
+  lineReady: z.boolean(),
+});
+export type IdleTextStatus = z.infer<typeof idleTextStatusSchema>;
+

@@ -18,7 +18,7 @@
  * Every database read is org-scoped: the service role bypasses RLS.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { IDLE_ALERT_TRIGGER } from "@silvicom/shared";
+import { IDLE_ALERT_TRIGGER, type VehicleNowFact } from "@silvicom/shared";
 import type { Env } from "../../env.js";
 import { listAllPages } from "./lib/samsaraPaging.js";
 import { loadSamsaraToken } from "./lib/samsaraToken.js";
@@ -64,6 +64,29 @@ export async function readIdleLiveStats(
     out.set(String(v.id), { ambient, auxInputs });
   }
   return out;
+}
+
+/**
+ * One truck as Samsara says it is NOW — engine state and GPS — for the re-check seconds before an idle
+ * text goes (IDLE-TEXTS D-IT5). Live, not `vehicle_positions`: the stored row is up to a poll old, and
+ * the point is the minute between the decision and the send.
+ */
+export async function readVehicleNow(admin: SupabaseClient, env: Env, orgId: string, samsaraVehicleId: string): Promise<VehicleNowFact | null> {
+  const token = await loadSamsaraToken(admin, env, orgId);
+  if (!token) throw new NoSamsaraTokenError();
+  const data = await listAllPages(env, token, "/fleet/vehicles/stats", { types: "engineStates,gps", vehicleIds: samsaraVehicleId });
+  const v = data.map(obj).find((x) => x && String(x.id) === samsaraVehicleId);
+  if (!v) return null;
+  const engine = obj(v.engineState);
+  const gps = obj(v.gps);
+  const state = engine?.value;
+  return {
+    engineState: state === "On" || state === "Idle" || state === "Off" ? state : null,
+    lat: typeof gps?.latitude === "number" ? gps.latitude : null,
+    lng: typeof gps?.longitude === "number" ? gps.longitude : null,
+    speedMph: typeof gps?.speedMilesPerHour === "number" ? gps.speedMilesPerHour : null,
+    at: typeof gps?.time === "string" ? gps.time : null,
+  };
 }
 
 /** Every Samsara address, raw — `yardFencesFromAddresses` picks the ones tagged `yard`. */

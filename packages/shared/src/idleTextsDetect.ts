@@ -139,6 +139,28 @@ export function episodeStep(open: OpenIdleEpisode | null, pos: IdlePosition | nu
   return { kind: "end", reason: "engine_on", thenOpen: qualifies };
 }
 
+/** The truck as Samsara says it is at the moment of sending (D-IT5), read live, not from the stored row. */
+export interface VehicleNowFact {
+  engineState: "On" | "Idle" | "Off" | null;
+  lat: number | null;
+  lng: number | null;
+  speedMph: number | null;
+  /** When the GPS fix was taken. */
+  at: string | null;
+}
+
+/**
+ * D-IT5: re-checked seconds before a text goes. Sent only when Samsara says, now, that the engine idles,
+ * the truck stands where the stop began and the fix is live — any doubt is "stopped before the text",
+ * never a text to a driver who has just turned the engine off.
+ */
+export function stillIdlingAtSend(startedAt: { lat: number; lng: number }, live: VehicleNowFact | null, now: Date): boolean {
+  if (!live || live.engineState !== "Idle" || live.lat === null || live.lng === null || !live.at) return false;
+  if (now.getTime() - Date.parse(live.at) > POSITION_FRESH_MS) return false;
+  if (isRolling(live.speedMph)) return false;
+  return metersBetween(startedAt, { lat: live.lat, lng: live.lng }) <= SAME_PLACE_METERS;
+}
+
 export type IdleEpisodeDecision = "watching" | "would_text" | "texted" | "held";
 
 /**

@@ -7,8 +7,14 @@ import { testEnv } from "../testing/testEnv.js";
  * the only fakes beside the database recorder: everything the tick decides runs for real, through the
  * shared gate.
  */
+/** The driver line's provider and the live re-check (D-IT5): what On's send meets, faked at the edge. */
+const sms = vi.hoisted(() => ({ configured: true, send: vi.fn(async () => ({ ok: true, detail: null as string | null })) }));
+const liveNow = vi.hoisted(() => ({ value: null as null | Record<string, unknown> }));
+vi.mock("../lib/sms.js", async (orig) => ({ ...(await orig<object>()), sendSms: sms.send, smsConfigured: (_env: unknown, line?: string) => line === "drivers" && sms.configured }));
+
 vi.mock("../modules/samsara/index.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../modules/samsara/index.js")>()),
+  readVehicleNow: vi.fn(async () => liveNow.value),
   readIdleLiveStats: vi.fn(async () => new Map([["s1", { ambient: { value: 12_800, time: new Date("2026-12-01T17:59:00Z").toISOString() }, auxInputs: [] }]])),
   readSamsaraAddresses: vi.fn(async () => []),
 }));
@@ -52,6 +58,10 @@ describe("idle texts — the minute tick (Watch)", () => {
   beforeEach(() => {
     __resetYardCache();
     __resetBlipMemory();
+    sms.send.mockClear();
+    sms.send.mockResolvedValue({ ok: true, detail: null });
+    sms.configured = true;
+    liveNow.value = { engineState: "Idle", lat: ELGIN.lat, lng: ELGIN.lng, speedMph: 0, at: ago(0.1) };
   });
 
   it("opens the episode of a truck idling 25 minutes and records the text it would send, sending nothing", async () => {
@@ -99,11 +109,9 @@ describe("idle texts — the minute tick (Watch)", () => {
     expect(rec.writes()).toEqual([]);
   });
 
-  it("never sends in IT3: a hand-set 'on' still only records what Watch would", async () => {
-    const rec = recorder({ mode: "on" });
-    const r = await runIdleTexts(rec.client, env, ORG, NOW);
-    expect(r.wouldText).toBe(1);
-    expect(rec.writtenRows("idle_texts")[0]).toMatchObject({ mode: "watch" });
+  it("Watch never reaches the provider", async () => {
+    await runIdleTexts(recorder().client, env, ORG, NOW);
+    expect(sms.send).not.toHaveBeenCalled();
   });
 
   it("finds the truck's driver past the database's first 1,000 HOS rows (production holds 1,151)", async () => {
@@ -155,5 +163,67 @@ describe("idle texts — the minute tick (Watch)", () => {
     const check = rec.writtenRows("idle_episodes").find((row) => row.decision);
     expect(check).toMatchObject({ hold_reason: "stale_position" });
     expect(check).not.toHaveProperty("last_checked_at");
+  });
+
+});
+
+describe("idle texts — On sends (IT5, D-IT5, D-IT7)", () => {
+  beforeEach(() => {
+    __resetYardCache();
+    __resetBlipMemory();
+    sms.send.mockClear();
+    sms.send.mockResolvedValue({ ok: true, detail: null });
+    sms.configured = true;
+    liveNow.value = { engineState: "Idle", lat: ELGIN.lat, lng: ELGIN.lng, speedMph: 0, at: ago(0.1) };
+  });
+  const AGREED = [{ id: "n1", stopped_at: null }];
+
+  it("texts an agreed driver after the live re-check, and records it sent with the number", async () => {
+    const rec = recorder({ mode: "on", numbers: AGREED });
+    const r = await runIdleTexts(rec.client, env, ORG, NOW);
+    expect(r).toMatchObject({ texted: 1, wouldText: 0, failed: 0 });
+    expect(sms.send).toHaveBeenCalledTimes(1);
+    expect((sms.send.mock.calls[0] as unknown[])[1]).toMatchObject({ to: "+17085550123", line: "drivers" });
+    expect(rec.writtenRows("idle_texts")[0]).toMatchObject({ mode: "sent", kind: "first", phone: "+17085550123", error: null });
+    expect(rec.writtenRows("idle_episodes").find((row) => row.decision)).toMatchObject({ decision: "texted", hold_reason: null });
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("judges the real consent: a number that never agreed is held, and nothing is sent", async () => {
+    const rec = recorder({ mode: "on" });
+    await runIdleTexts(rec.client, env, ORG, NOW);
+    expect(sms.send).not.toHaveBeenCalled();
+    expect(rec.writtenRows("idle_texts")).toEqual([]);
+    expect(rec.writtenRows("idle_episodes").find((row) => row.decision)).toMatchObject({ decision: "held", hold_reason: "no_consent" });
+  });
+
+  it("does not text a driver who turned the engine off since the decision, or when Samsara cannot say", async () => {
+    liveNow.value = { engineState: "Off", lat: ELGIN.lat, lng: ELGIN.lng, speedMph: 0, at: ago(0.1) };
+    const off = recorder({ mode: "on", numbers: AGREED });
+    expect(await runIdleTexts(off.client, env, ORG, NOW)).toMatchObject({ texted: 0, stoppedBeforeText: 1 });
+    expect(off.writtenRows("idle_episodes").find((row) => row.decision)).toMatchObject({ decision: "held", hold_reason: "stopped_before_text" });
+
+    liveNow.value = null;
+    const unknown = recorder({ mode: "on", numbers: AGREED });
+    await runIdleTexts(unknown.client, env, ORG, NOW);
+    expect(unknown.writtenRows("idle_episodes").find((row) => row.decision)).toMatchObject({ hold_reason: "stopped_before_text" });
+    expect(sms.send).not.toHaveBeenCalled();
+  });
+
+  it("records a text the line refused as failed, and never calls the stop Texted for it", async () => {
+    sms.send.mockResolvedValue({ ok: false, detail: "carrier blocked" });
+    const rec = recorder({ mode: "on", numbers: AGREED });
+    expect(await runIdleTexts(rec.client, env, ORG, NOW)).toMatchObject({ texted: 0, failed: 1 });
+    expect(rec.writtenRows("idle_texts")[0]).toMatchObject({ mode: "failed", kind: "first" });
+    expect(String(rec.writtenRows("idle_texts")[0]!.error)).toContain("carrier blocked");
+    expect(rec.writtenRows("idle_episodes").find((row) => row.decision)).toMatchObject({ decision: "held", hold_reason: "send_failed" });
+  });
+
+  it("records a failure, never a text, when On was hand-set without the driver number set up", async () => {
+    sms.configured = false;
+    const rec = recorder({ mode: "on", numbers: AGREED });
+    await runIdleTexts(rec.client, env, ORG, NOW);
+    expect(sms.send).not.toHaveBeenCalled();
+    expect(rec.writtenRows("idle_texts")[0]).toMatchObject({ mode: "failed" });
   });
 });
