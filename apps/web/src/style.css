@@ -367,7 +367,8 @@ body {
      ground of their own, and the glyphs carry a soft canvas halo instead — `drop-shadow` follows the
      icon's strokes and Ask 360's ring, not a box, so on canvas it is invisible and on snow it is the
      few pixels of contrast the bell needs. No translucency is left, so the reduced-transparency
-     block below has nothing to answer for it. */
+     block below has nothing to answer for it. The halo alone proved too little on Windows in light
+     (owner, 2026-12-01), so the bell's glyph is full `ink` now too — see NotificationBell.vue. */
   .bar-on-plate {
     filter: drop-shadow(0 0 0.375rem color-mix(in oklab, var(--canvas) 85%, transparent));
   }
