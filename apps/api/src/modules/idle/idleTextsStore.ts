@@ -30,6 +30,29 @@ export async function readIdleTextMode(admin: SupabaseClient, orgId: string): Pr
   return mode === "off" || mode === "on" ? mode : "watch";
 }
 
+/** The switch for Settings › Notifications: the mode, and who set it when (D-IT7). No row is Watch, never set. */
+export async function readIdleTextSetting(admin: SupabaseClient, orgId: string): Promise<{ mode: IdleTextMode; updatedAt: string | null; updatedByName: string | null }> {
+  const { data, error } = await admin.from("idle_text_settings").select("mode, updated_by, updated_at").eq("org_id", orgId).maybeSingle();
+  if (error) throw new Error(`idle_text_settings: ${error.message}`);
+  const row = data as { mode: string; updated_by: string | null; updated_at: string } | null;
+  let updatedByName: string | null = null;
+  if (row?.updated_by) {
+    // `user_profiles` is keyed by the person; the id comes from this org's own row.
+    const { data: p } = await admin.from("user_profiles").select("full_name").eq("user_id", row.updated_by).maybeSingle();
+    updatedByName = (p as { full_name: string | null } | null)?.full_name ?? null;
+  }
+  const mode = row?.mode === "off" || row?.mode === "on" ? row.mode : "watch";
+  return { mode, updatedAt: row ? row.updated_at : null, updatedByName };
+}
+
+/** The switch, as a whole row on its primary key (every column written: never a partial upsert). */
+export async function saveIdleTextMode(admin: SupabaseClient, orgId: string, mode: IdleTextMode, actorId: string, now: Date): Promise<void> {
+  const { error } = await admin
+    .from("idle_text_settings")
+    .upsert({ org_id: orgId, mode, updated_by: actorId, updated_at: now.toISOString() }, { onConflict: "org_id" });
+  if (error) throw new Error(`idle_text_settings: ${error.message}`);
+}
+
 export interface OpenEpisodeRow {
   id: string;
   vehicle_id: string;
@@ -153,24 +176,27 @@ export async function recordEpisodeCheck(admin: SupabaseClient, orgId: string, i
   if (error) throw new Error(`idle_episodes check: ${error.message}`);
 }
 
-/** Texts already decided for these episodes (every mode: Watch sequences its would-texts as On would). */
+/**
+ * Texts already decided for these episodes, every mode. A FAILED one counts for the sequence too: its kind
+ * is spent (one row per kind, 0677), so the next minute never sends it again — a text the carrier refused
+ * is shown as failed on the tab, not retried into a second message the driver may already have.
+ */
 export async function readEpisodeTexts(
   admin: SupabaseClient,
   orgId: string,
   episodeIds: readonly string[],
-): Promise<Map<string, { kind: IdleTextKind; at: string }[]>> {
-  const out = new Map<string, { kind: IdleTextKind; at: string }[]>();
+): Promise<Map<string, { kind: IdleTextKind; at: string; mode: IdleTextRowMode }[]>> {
+  const out = new Map<string, { kind: IdleTextKind; at: string; mode: IdleTextRowMode }[]>();
   if (episodeIds.length === 0) return out;
   const { data, error } = await admin
     .from("idle_texts")
-    .select("episode_id, kind, decided_at")
+    .select("episode_id, kind, decided_at, mode")
     .eq("org_id", orgId)
     .in("episode_id", [...episodeIds])
-    .neq("mode", "failed")
     .limit(1000);
   if (error) throw new Error(`idle_texts by episode: ${error.message}`);
-  for (const r of (data ?? []) as { episode_id: string; kind: IdleTextKind; decided_at: string }[]) {
-    out.set(r.episode_id, [...(out.get(r.episode_id) ?? []), { kind: r.kind, at: r.decided_at }]);
+  for (const r of (data ?? []) as { episode_id: string; kind: IdleTextKind; decided_at: string; mode: IdleTextRowMode }[]) {
+    out.set(r.episode_id, [...(out.get(r.episode_id) ?? []), { kind: r.kind, at: r.decided_at, mode: r.mode }]);
   }
   return out;
 }
@@ -203,33 +229,40 @@ export async function readDriverTextTimes(
   return out;
 }
 
-export interface WatchText {
+export type IdleTextRowMode = "watch" | "sent" | "failed";
+
+export interface IdleTextRow {
   episodeId: string;
   driverId: string | null;
   kind: IdleTextKind;
+  /** watch: what Watch WOULD have sent; sent / failed: what On sent, and the line's answer. */
+  mode: IdleTextRowMode;
   phone: string | null;
   body: string;
+  /** Why a send failed, in the line's words. */
+  error?: string | null;
   now: string;
 }
 
 /**
- * Record the text Watch mode WOULD have sent (D-IT7). False when this episode already has that kind —
- * a repeated decision is a no-op. Nothing reaches a phone from here; sending is IT5's.
+ * Record a text decided for a stop (D-IT7): watched, sent or failed. False when this episode already has
+ * that kind — a repeated decision is a no-op.
  */
-export async function recordWatchText(admin: SupabaseClient, orgId: string, t: WatchText): Promise<boolean> {
+export async function recordIdleText(admin: SupabaseClient, orgId: string, t: IdleTextRow): Promise<boolean> {
   const { error } = await admin.from("idle_texts").insert({
     org_id: orgId,
     episode_id: t.episodeId,
     driver_id: t.driverId,
     kind: t.kind,
-    mode: "watch",
+    mode: t.mode,
     // idle_texts.phone holds a US number or nothing (0677's CHECK); a number we could not text is not one.
     phone: t.phone && /^\+1[2-9]\d{9}$/.test(t.phone) ? t.phone : null,
     body: t.body,
+    error: t.mode === "failed" ? (t.error ?? "Not sent.").slice(0, 500) : null,
     decided_at: t.now,
   });
   if (isUniqueViolation(error)) return false;
-  if (error) throw new Error(`idle_texts watch: ${error.message}`);
+  if (error) throw new Error(`idle_texts ${t.mode}: ${error.message}`);
   return true;
 }
 

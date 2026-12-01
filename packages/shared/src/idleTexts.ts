@@ -91,6 +91,10 @@ export const IDLE_TEXT_HOLDS = {
   driver_cap: "Driver reached today's text limit",
   driver_gap: "Driver was texted less than an hour ago",
   not_due: "Next text not due yet",
+  /** D-IT5: the live re-check seconds before the send found the engine off, not idling, or the truck gone. */
+  stopped_before_text: "Stopped before the text",
+  /** The carrier's line refused or failed it; the tab shows it rather than a "Texted" that never arrived. */
+  send_failed: "The text could not be sent",
 } as const;
 export type IdleTextHold = keyof typeof IDLE_TEXT_HOLDS;
 

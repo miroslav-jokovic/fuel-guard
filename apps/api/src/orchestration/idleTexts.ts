@@ -27,11 +27,12 @@ import {
   readOpenEpisodes,
   reopenEpisode,
   recordEpisodeCheck,
-  recordWatchText,
+  recordIdleText,
   type OpenEpisodeRow,
 } from "../modules/idle/index.js";
 import { getCarrierIdentity } from "../modules/org/index.js";
 import { gatherIdleFacts } from "./idleTextsFacts.js";
+import { sendIdleText } from "./idleTextsSend.js";
 
 /** Once a minute (D-IT2): the first text is due at 20 minutes, and a minute late is the precision asked for. */
 export const IDLE_TEXTS_INTERVAL_MS = 60_000;
@@ -46,6 +47,10 @@ export interface IdleTextsResult {
   ended: number;
   checked: number;
   wouldText: number;
+  /** On: texts the line accepted, texts it refused, and texts the live re-check stopped (D-IT5). */
+  texted: number;
+  failed: number;
+  stoppedBeforeText: number;
 }
 
 type Live = { episode: OpenEpisodeRow; position: VehiclePositionRow; state: string | null };
@@ -167,12 +172,14 @@ function watchFacts(f: IdleTextFacts): IdleTextFacts {
 }
 
 /**
- * One org's minute. IT3 NEVER SENDS: "on" is answered as "watch" until IT5 adds the send path with its
- * re-check (D-IT5) — no route can set "on" before then, and if a hand-edit does, nothing reaches a phone.
+ * One org's minute. Watch records the text it would send; On sends it, after the live re-check (D-IT5),
+ * through the driver line — and judges the number's REAL consent (`watchFacts` is Watch's only). On can be
+ * set only while the driver number is set up on the server (the switch's route refuses it otherwise), and
+ * the line refuses a send when it is not, so a hand-edited "on" without a line records failures, not texts.
  */
 export async function runIdleTexts(admin: SupabaseClient, env: Env, orgId: string, now: Date): Promise<IdleTextsResult> {
   const mode = await readIdleTextMode(admin, orgId);
-  const r: IdleTextsResult = { mode, opened: 0, resumed: 0, ended: 0, checked: 0, wouldText: 0 };
+  const r: IdleTextsResult = { mode, opened: 0, resumed: 0, ended: 0, checked: 0, wouldText: 0, texted: 0, failed: 0, stoppedBeforeText: 0 };
   if (mode === "off") return r;
 
   const { rows } = await readVehiclePositions(admin, orgId);
@@ -189,18 +196,39 @@ export async function runIdleTexts(admin: SupabaseClient, env: Env, orgId: strin
   for (const l of live) {
     const sent = texts.get(l.episode.id) ?? [];
     const f = facts.get(l.episode.id);
-    const answer = idleTextDecision(f ? watchFacts(f.facts) : countingFacts(l, sent, now));
-    let decided = sent.length;
+    let answer = idleTextDecision(f ? (mode === "on" ? f.facts : watchFacts(f.facts)) : countingFacts(l, sent, now));
+    // A failed text spent its kind but reached nobody: the stop is not "Texted" on its account.
+    let decided = sent.filter((t) => t.mode !== "failed").length;
     if ("send" in answer && f) {
       const body = idleTextMessage(carrier, f.truck?.unitNumber ?? "", minutes(l), answer.send);
-      // The number is kept only when it really agreed (0677: null in Watch while no consent exists).
-      const phone = f.facts.driver?.consent === "agreed" ? f.facts.driver.phone : null;
-      if (await recordWatchText(admin, orgId, { episodeId: l.episode.id, driverId: f.driverId, kind: answer.send, phone, body, now: now.toISOString() })) {
-        decided += 1;
-        r.wouldText += 1;
+      if (mode === "on" && f.facts.driver?.phone) {
+        const out = await sendIdleText(
+          admin,
+          env,
+          orgId,
+          { episodeId: l.episode.id, startedAt: { lat: l.episode.started_lat, lng: l.episode.started_lng }, samsaraVehicleId: f.truck?.samsaraVehicleId ?? null, driverId: f.driverId, phone: f.facts.driver.phone, kind: answer.send, body },
+          now,
+        );
+        if (out.kind === "held") {
+          answer = { hold: out.hold };
+          if (out.hold === "stopped_before_text") r.stoppedBeforeText += 1;
+        } else if (out.kind === "failed") {
+          answer = { hold: "send_failed" };
+          if (out.recorded) r.failed += 1;
+        } else if (out.recorded) {
+          decided += 1;
+          r.texted += 1;
+        }
+      } else {
+        // The number is kept only when it really agreed (0677: null in Watch while no consent exists).
+        const phone = f.facts.driver?.consent === "agreed" ? f.facts.driver.phone : null;
+        if (await recordIdleText(admin, orgId, { episodeId: l.episode.id, driverId: f.driverId, kind: answer.send, mode: "watch", phone, body, now: now.toISOString() })) {
+          decided += 1;
+          r.wouldText += 1;
+        }
       }
     }
-    const { decision, holdReason } = episodeDecision(answer, decided, "watch");
+    const { decision, holdReason } = episodeDecision(answer, decided, mode);
     await recordEpisodeCheck(admin, orgId, l.episode.id, {
       now: now.toISOString(),
       idleMinutes: minutes(l),

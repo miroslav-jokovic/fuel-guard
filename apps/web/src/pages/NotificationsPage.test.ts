@@ -31,6 +31,23 @@ vi.mock("@/composables/useOrgSettings", () => ({
 // has no Dispatch module, so the page is the form alone, as it was.
 vi.mock("@/composables/useModules", () => ({ useModulesQuery: () => ({ data: ref(new Set<string>()) }) }));
 
+// Idle texts to drivers (IDLE-TEXTS IT5, D-IT7): the switch's read and save, faked at the composable.
+const idle = vi.hoisted(() => ({ mode: "watch", lineReady: false, saved: [] as string[] }));
+vi.mock("@/features/settings/useIdleTextSwitch", async () => {
+  const { ref: r } = await import("vue");
+  return {
+    useIdleTextStatus: () => ({
+      data: r({ mode: idle.mode, updatedAt: null, updatedByName: null, lineReady: idle.lineReady }),
+      isLoading: r(false),
+      isError: r(false),
+      isFetching: r(false),
+      error: r(null),
+      refetch: vi.fn(),
+    }),
+    useSaveIdleTextMode: () => ({ mutateAsync: vi.fn(async (m: string) => void idle.saved.push(m)), isPending: r(false) }),
+  };
+});
+
 const NotificationsPage = (await import("@/pages/NotificationsPage.vue")).default;
 
 describe("the carrier's alert switch", () => {
@@ -73,3 +90,33 @@ describe("saving", () => {
     expect(saved).toEqual([{ notifications_enabled: true, notification_emails: ["ops@silvicominc.com"] }]);
   });
 });
+
+describe("idle texts to drivers (D-IT7)", () => {
+  it("offers Off, Watch and On, and keeps On closed while the driver number waits on the carriers", async () => {
+    setActivePinia(createPinia());
+    idle.lineReady = false;
+    const w = mount(NotificationsPage, { global: { stubs: { PageHeader: true } } });
+    await flushPromises();
+    const card = w.get("[data-testid=idle-texts-switch]");
+    expect(card.text()).toContain("Idle texts to drivers");
+    expect(card.text()).toContain("waits on the carriers' approval");
+    const radios = card.findAll("input[type=radio]");
+    expect(radios).toHaveLength(3);
+    expect((radios[2]!.element as HTMLInputElement).disabled).toBe(true);
+    expect((radios[1]!.element as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("saves the mode picked once the number is set up", async () => {
+    setActivePinia(createPinia());
+    idle.lineReady = true;
+    idle.saved.length = 0;
+    const w = mount(NotificationsPage, { global: { stubs: { PageHeader: true } } });
+    await flushPromises();
+    const on = w.get("[data-testid=idle-texts-switch]").findAll("input[type=radio]")[2]!;
+    expect((on.element as HTMLInputElement).disabled).toBe(false);
+    await on.setValue(true);
+    await flushPromises();
+    expect(idle.saved).toEqual(["on"]);
+  });
+});
+

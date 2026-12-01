@@ -8,6 +8,7 @@ import {
   ptoFromAuxInputs,
   qualifiesAsIdle,
   resumesEndedEpisode,
+  stillIdlingAtSend,
   yardFencesFromAddresses,
   type IdlePosition,
 } from "./idleTextsDetect.js";
@@ -172,3 +173,22 @@ describe("idle episodes — facts for the gate (D-IT4, fail closed)", () => {
     expect(ptoFromAuxInputs([{ name: "PTO", value: null }])).toBeNull();
   });
 });
+
+describe("idle texts — the re-check seconds before a send (D-IT5)", () => {
+  const live = (over: Record<string, unknown> = {}) => ({ engineState: "Idle" as const, lat: ELGIN.lat, lng: ELGIN.lng, speedMph: 0, at: ago(0.2), ...over });
+
+  it("sends only while Samsara says, now, that the engine idles where the stop began", () => {
+    expect(stillIdlingAtSend(ELGIN, live(), NOW)).toBe(true);
+    expect(stillIdlingAtSend(ELGIN, live({ engineState: "Off" }), NOW)).toBe(false);
+    expect(stillIdlingAtSend(ELGIN, live({ engineState: "On" }), NOW)).toBe(false);
+    expect(stillIdlingAtSend(ELGIN, live({ lat: ELGIN.lat + 0.003 }), NOW)).toBe(false);
+    expect(stillIdlingAtSend(ELGIN, live({ speedMph: 12 }), NOW)).toBe(false);
+  });
+
+  it("holds when Samsara cannot say: no answer, no fix, or a fix older than two minutes", () => {
+    expect(stillIdlingAtSend(ELGIN, null, NOW)).toBe(false);
+    expect(stillIdlingAtSend(ELGIN, live({ lat: null }), NOW)).toBe(false);
+    expect(stillIdlingAtSend(ELGIN, live({ at: ago(3) }), NOW)).toBe(false);
+  });
+});
+

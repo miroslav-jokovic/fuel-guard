@@ -14,6 +14,7 @@ import {
 import PageHeader from "@/components/ui/PageHeader.vue";
 import { useModulesQuery } from "@/composables/useModules";
 import AlertRoutingSection from "@/features/settings/AlertRoutingSection.vue";
+import IdleTextsSwitch from "@/features/settings/IdleTextsSwitch.vue";
 
 const { data, isLoading, isError, error, isFetching, refetch } = useOrgSettingsQuery();
 const save = useSaveOrgNotifications();
@@ -123,6 +124,7 @@ async function onSave() {
         </div>
       </form>
     </QueryState>
+    <IdleTextsSwitch />
     <AlertRoutingSection v-if="modules.data.value?.has('dispatch')" />
   </div>
 </template>
