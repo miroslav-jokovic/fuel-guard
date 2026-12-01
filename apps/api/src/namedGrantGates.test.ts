@@ -236,9 +236,11 @@ describe("Ask AI: a screen that starts admin-only, then the person's tools (Q-SE
     // R6b's recruiting counts are theirs by `recruitment`; with roster and recruitment gone, nothing is left.
     expect(await gate(token("recruiter", { roster: "none" }))).toBe(null);
     expect(await gate(token("recruiter", { roster: "none", recruitment: "none" }))).toBe("tools");
-    // The technician has the shop's two (repair bills, annual inspections due); without maintenance, none.
+    // The technician has the shop's two (repair bills, annual inspections due) and, since 2026-12-01, the truck
+    // and trailer papers (`find_documents`, by `equipment` view); without maintenance AND equipment, none.
     expect(await gate(token("technician"))).toBe(null);
-    expect(await gate(token("technician", { maintenance: "none" }))).toBe("tools");
+    expect(await gate(token("technician", { maintenance: "none" }))).toBe(null);
+    expect(await gate(token("technician", { maintenance: "none", equipment: "none" }))).toBe("tools");
     // HazmatGuard grants no tool (the coincidence the old hand list equalled); Fuel does.
     expect(await gate(token("recruiter", { roster: "none", recruitment: "none", hazmat: "manage" }))).toBe("tools");
     expect(await gate(token("recruiter", { roster: "none", recruitment: "none", fuel: "view" }))).toBe(null);
