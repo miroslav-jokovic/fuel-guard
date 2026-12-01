@@ -87,6 +87,18 @@ describe("the box as it is typed in", () => {
     expect(maskTypedDate("10/0", "any")).toBe("10/0");
   });
 
+  it("draws every slash when the date is typed one digit at a time, as the box receives it", () => {
+    // The box re-masks after each keystroke, so it is handed its own last drawing plus one digit.
+    const typeIn = (digits: string, kind: TypedDateKind): string =>
+      [...digits].reduce((box, digit) => maskTypedDate(box + digit, kind), "");
+    expect(typeIn("01191985", "dob")).toBe("01/19/1985");
+    expect(typeIn("10011985", "dob")).toBe("10/01/1985");
+    expect(typeIn("3151985", "dob")).toBe("3/15/1985");
+    expect(typeIn("152019", "past")).toBe("1/5/2019");
+    expect(typeIn("032019", "month")).toBe("03/2019");
+    expect(read(typeIn("01191985", "dob"), "dob")).toBe("1985-01-19");
+  });
+
   it("leaves separators the driver typed alone", () => {
     expect(maskTypedDate("10/1/85", "dob")).toBe("10/1/85");
     expect(maskTypedDate("10-1-85", "dob")).toBe("10-1-85");
