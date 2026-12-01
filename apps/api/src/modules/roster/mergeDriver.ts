@@ -25,6 +25,8 @@ export const DRIVER_REASSIGNMENTS: ReadonlyArray<{ table: string; column: string
   { table: "fuel_cards", column: "driver_id" },
   { table: "declined_transactions", column: "driver_id" },
   { table: "idle_events", column: "driver_id" },
+  { table: "idle_episodes", column: "driver_id" },
+  { table: "idle_texts", column: "driver_id" },
   { table: "hos_duty_segments", column: "driver_id" },
   { table: "driver_time_off", column: "driver_id" },
   { table: "loads", column: "driver_id" },
