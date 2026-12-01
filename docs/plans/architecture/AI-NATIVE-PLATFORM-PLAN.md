@@ -454,7 +454,7 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   the web hook and an API reader both call; (b) move the list to an API route the page and the dataset
   both use; (c) leave alerts out of `query_data` (the `count_signal` tool already counts them).
   **Recommend (a):** the smallest change that leaves one definition, no new route for the page to adopt.
-  Cost: about a day with the hook's tests.
+  Cost: about a day with the hook's tests. **RULED 2026-12-01: (a).**
 - **Q-AIN7 — the HOS-availability and hazmat-eligibility capabilities (§8): plan them now?**
   **Recommend: one plan each, after PH-60 shows dispatch minutes justify them.**
 
@@ -630,3 +630,17 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   person | report), `csa_points` (today, verified categories), `categories` (BASIC names) and `next_step`.
   Eval on production: `drivers-most-inspected` — Francisco Escobedo and Rocky Hurtado 7 each this year,
   180 drivers inspected at least once.
+- 2026-12-01 — **Q-AIN14 ruled (a), built: the Fuel alerts list's rules are one shared builder, and
+  `alerts` is the sixth dataset.** `packages/shared/src/fuelAlertsList.ts` `applyFuelAlertsList` adds the
+  list's filters to any PostgREST query — superseded hidden unless asked by name, the detection start date
+  (D-CF9, `detectionEpochOrFilter`), the reefer tab (`only` / `exclude` / `any`), the window of FUELING
+  time on the carrier's clock — and `compareFuelAlerts` is the list's order. The page's
+  `useAnomaliesQuery` now calls it (only its order and 500-row cap stay its own);
+  `anomalies/assistantAlertsDataset.ts` calls it with the service role, its own `org_id` filter, `reefer:
+  "any"` and a `reefer` field. Gated by Fuel alerts (`safety`). The eval caught what the recorded fake
+  could not: `fuel_transactions` has two foreign keys to `drivers`, so the unnamed embed failed every call
+  on production; named `drivers!fuel_transactions_driver_id_fkey`, as `reports.ts` does. A second trap for
+  the next builder of this kind: the API's typed client makes inference against a structural builder
+  recurse past TypeScript's depth limit (TS2589), so the call names its query type. Production, November:
+  12 alerts, all "possible theft", 11 confirmed, 1 false positive, none dismissed. Datasets now:
+  fuel_fills, loads, idle_days, inspections, driver_files, alerts.
