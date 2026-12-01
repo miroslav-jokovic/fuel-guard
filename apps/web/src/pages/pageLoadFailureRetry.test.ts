@@ -61,6 +61,7 @@ vi.mock("@/composables/useOrgSettings", () => ({
   useSaveOrgProfile: mutation,
   useSaveOrgNotifications: mutation,
 }));
+vi.mock("@/features/settings/useIdleTextSwitch", () => ({ useIdleTextStatus: () => failed(), useSaveIdleTextMode: mutation }));
 vi.mock("@/features/settings/useThresholds", () => ({ useThresholdsQuery: () => failed(), useSaveThresholds: mutation }));
 vi.mock("@/features/drivers/useDriverPerformanceSettings", () => ({
   useDriverPerformanceSettings: () => failed(),
