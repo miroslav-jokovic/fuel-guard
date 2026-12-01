@@ -110,7 +110,25 @@ export function maskTypedDate(text: string, kind: TypedDateKind): string {
 function isOurMask(text: string, kind: TypedDateKind): boolean {
   if (!text.includes("/")) return true;
   const digits = text.replace(/\//g, "");
-  return maskTypedDate(digits, kind) === text;
+  // Every slash in the text must sit where the mask would draw one; the mask may draw MORE. The box
+  // hands this the text one keystroke after the mask last drew it: "01/19" plus the year's first digit
+  // is "01/191", whose second slash is not drawn yet. Asking for an exact match called that
+  // driver-typed, so the second slash never came and no date with a two-digit day could be typed
+  // (owner's phone, 2026-12-01: "01/191985" refused as unreadable). A slash the mask would NOT draw
+  // there ("10/1/85") is still the driver's own, and left alone.
+  const drawn = slashPlaces(maskTypedDate(digits, kind));
+  return [...slashPlaces(text)].every((place) => drawn.has(place));
+}
+
+/** How many digits come before each slash. */
+function slashPlaces(text: string): Set<number> {
+  const places = new Set<number>();
+  let digits = 0;
+  for (const ch of text) {
+    if (ch === "/") places.add(digits);
+    else digits += 1;
+  }
+  return places;
 }
 
 /** Read what was typed (see the header). `today` is `YYYY-MM-DD`. */
