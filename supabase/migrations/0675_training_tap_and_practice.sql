@@ -16,11 +16,11 @@
 --    (TR032 — the guard refuses any change to a submitted attempt, this column included).
 -- 3. training_practices: one practice per film version, after a chapter, holding its screen graph and
 --    two or more task versions (a retry is a different task, D-TR15). Frozen once its version is
---    published (TR040), like questions (TR010); a version with a practice of fewer than 2 tasks is not
---    published (TR043).
+--    published (TR050), like questions (TR010); a version with a practice of fewer than 2 tasks is not
+--    published (TR052).
 -- 4. training_practice_runs: one driver's go at a practice. The API replays the tap log through the
 --    engine and writes the outcome; the page never reports its own pass. A finished run is never
---    changed (TR046) and no run is deleted while its carrier exists (TR045) — it is a training record,
+--    changed (TR055) and no run is deleted while its carrier exists (TR054) — it is a training record,
 --    like an attempt.
 -- 5. RLS on, no client policy, on both new tables (the API uses the service role and org-filters
 --    every query itself).
@@ -99,10 +99,10 @@ begin
   end if;
   select state into v_state from training_versions where id = v_version;
   if v_state in ('published', 'withdrawn') then
-    raise exception 'the practice of a published training video is never changed; upload a new version' using errcode = 'TR040';
+    raise exception 'the practice of a published training video is never changed; upload a new version' using errcode = 'TR050';
   end if;
   if tg_op = 'UPDATE' and (old.version_id is distinct from new.version_id or old.org_id is distinct from new.org_id) then
-    raise exception 'a practice stays with its video' using errcode = 'TR041';
+    raise exception 'a practice stays with its video' using errcode = 'TR051';
   end if;
   if tg_op = 'DELETE' then return old; end if;
   return new;
@@ -121,7 +121,7 @@ as $$
 begin
   if new.state = 'published' and old.state <> 'published' then
     if exists (select 1 from training_practices p where p.version_id = new.id and jsonb_array_length(p.tasks) < 2) then
-      raise exception 'this video''s practice needs at least 2 task versions before it is published' using errcode = 'TR043';
+      raise exception 'this video''s practice needs at least 2 task versions before it is published' using errcode = 'TR052';
     end if;
   end if;
   return new;
@@ -165,17 +165,17 @@ as $$
 begin
   if tg_op = 'DELETE' then
     if exists (select 1 from organizations o where o.id = old.org_id) then
-      raise exception 'a practice run is a record and is never deleted' using errcode = 'TR045';
+      raise exception 'a practice run is a record and is never deleted' using errcode = 'TR054';
     end if;
     return old;
   end if;
   if new.id is distinct from old.id or new.org_id is distinct from old.org_id or new.assignment_id is distinct from old.assignment_id
      or new.practice_id is distinct from old.practice_id or new.task_no is distinct from old.task_no
      or new.started_at is distinct from old.started_at then
-    raise exception 'a practice run keeps what it served' using errcode = 'TR044';
+    raise exception 'a practice run keeps what it served' using errcode = 'TR053';
   end if;
   if old.finished_at is not null then
-    raise exception 'a finished practice run is never changed' using errcode = 'TR046';
+    raise exception 'a finished practice run is never changed' using errcode = 'TR055';
   end if;
   return new;
 end;
