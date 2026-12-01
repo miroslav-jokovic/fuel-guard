@@ -49,6 +49,11 @@ describe("assistantDatasetsFor", () => {
     expect(assistantDatasetsFor("dispatcher", null, ALL)).not.toContain("inspections");
   });
 
+  it("the alerts follow Fuel alerts (safety view): a safety manager yes, a dispatcher no", () => {
+    expect(assistantDatasetsFor("safety_manager", null, ALL)).toContain("alerts");
+    expect(assistantDatasetsFor("dispatcher", null, ALL)).not.toContain("alerts");
+  });
+
   it("a driver, and a role with no dataset page (the technician), is never offered query_data", () => {
     expect(assistantDatasetsFor("driver", null, ALL)).toEqual([]);
     expect(assistantDatasetsFor("technician", null, ALL)).toEqual([]);

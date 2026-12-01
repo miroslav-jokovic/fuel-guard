@@ -34,6 +34,8 @@ export { markPatternSweepOutcome } from "./patternSweepRequests.js";
 export { reconcileAnomalyFlags } from "./anomalyFlagReconcile.js";
 export { assignAnomalies, assignCardFraudIncidents } from "./assignAnomalies.js";
 export { anomaliesRouter } from "./routes/anomalies.js";
+// Ask 360's `query_data` dataset `alerts` (D-AIN13, Q-AIN14 (a)): the Fuel alerts list, by its shared rules.
+export { ALERTS_DATASET, readAlertsDataset } from "./assistantAlertsDataset.js";
 export { cardFraudIncidentsRouter } from "./routes/cardFraudIncidents.js";
 export { runPatternSweep } from "./entityRisk.js";
 export { affectedVehicleIds } from "./scoring/index.js";

@@ -4,11 +4,14 @@ import { NEVER_EXPOSED_FIELDS, roadsideStats, runDataQuery } from "@silvicom/sha
 /**
  * `query_data`'s `inspections` dataset (D-AIN13). Its header promises the page's own list read with units,
  * the Roadside card's own predicates for clean and out-of-service (so the card's rates come back out of the
- * engine exactly), the power unit's and first trailer's company numbers with the match shown, and no
- * driver field (the attribution is the inspection page's).
+ * engine exactly), the power unit's and first trailer's company numbers with the match shown, and the
+ * driver, CSA points and categories from the inbox's own work read (`readInspectionsWork`, Q-AIN13 (b)).
  */
 const readRoadsideInspections = vi.fn();
 vi.mock("./inspectionsList.js", () => ({ readRoadsideInspections: (...a: unknown[]) => readRoadsideInspections(...a) }));
+const readInspectionsWork = vi.fn();
+vi.mock("./inspectionsWork.js", () => ({ readInspectionsWork: (...a: unknown[]) => readInspectionsWork(...a) }));
+vi.mock("../../org/index.js", () => ({ orgToday: async () => "2026-12-01" }));
 const { INSPECTIONS_DATASET, readInspectionsDataset } = await import("./assistantInspectionsDataset.js");
 
 const insp = (o: Record<string, unknown>) => ({
@@ -21,7 +24,15 @@ const insp = (o: Record<string, unknown>) => ({
   ...o,
 });
 
+const workLine = (id: string, o: Record<string, unknown> = {}) => ({
+  id, driver: null, open: { total: 0, byOwner: { safety: 0, maintenance: 0 } }, next: null, points: null, awaitsReport: false, categories: [], ...o,
+});
+
 beforeEach(() => {
+  readInspectionsWork.mockReset().mockResolvedValue([
+    workLine("i1", { driver: { name: "Ana Diaz", by: "samsara" }, points: 0 }),
+    workLine("i2", { driver: { name: "Ben Cole", by: "person" }, points: 12, categories: [3, 1], next: { title: "Upload the officer's report", owner: "safety", dueOn: null, clock: null } }),
+  ]);
   readRoadsideInspections.mockReset().mockResolvedValue([
     insp({}),
     insp({ id: "i2", reportState: "OK", level: 1, violations: 3, vehicleOos: 1, units: [{ seq: 1, kind: "tractor", companyNumber: "751", plate: null, plateState: null, matched: false }] }),
@@ -33,6 +44,7 @@ describe("readInspectionsDataset", () => {
   it("reads the page's list with units, one row each; a blank violation count is not clean (Q-FM8 (a))", async () => {
     const rows = await readInspectionsDataset({} as never, "org-1", { from: "2026-11-01", to: "2026-11-30" });
     expect(readRoadsideInspections).toHaveBeenCalledWith({}, "org-1", { from: "2026-11-01", to: "2026-11-30", withUnits: true });
+    expect(readInspectionsWork).toHaveBeenCalledWith({}, "org-1", { from: "2026-11-01", to: "2026-11-30", today: "2026-12-01" });
     expect(rows.map((r) => [r.state, r.level, r.truck, r.unit_matched, r.trailer, r.clean, r.vehicle_oos, r.oos_violations])).toEqual([
       ["TX", 2, "748", "yes", "5301", "yes", "no", 0],
       ["OK", 1, "751", "no", null, "no", "yes", 1],
@@ -61,11 +73,22 @@ describe("readInspectionsDataset", () => {
     expect(card.vehicleOos.of).not.toBe(card.clean.of); // the wholes differ — one OOS rate over all would be wrong
   });
 
-  it("fails the question rather than answer from a failed read, and has no driver or never-exposed field", async () => {
+  it("names the driver as the inbox does, with whose word it is; an unsettled inspection names nobody (Q-AIN13 (b))", async () => {
+    const rows = await readInspectionsDataset({} as never, "org-1", { from: "2026-11-01", to: "2026-11-30" });
+    expect(rows.map((r) => [r.driver, r.driver_by, r.csa_points, r.next_step])).toEqual([
+      ["Ana Diaz", "samsara", 0, null],
+      ["Ben Cole", "person", 12, "Upload the officer's report"],
+      [null, null, null, null],
+    ]);
+    expect(String(rows[1]!.categories)).toMatch(/,/);
+  });
+
+  it("fails the question rather than answer from a failed read, and has no never-exposed field", async () => {
     readRoadsideInspections.mockResolvedValue({ error: { message: "boom" } });
     await expect(readInspectionsDataset({} as never, "org-1", { from: "2026-11-01", to: "2026-11-30" })).rejects.toThrow("boom");
-    const fields = Object.keys(INSPECTIONS_DATASET.fields);
-    expect(fields).not.toContain("driver");
-    for (const f of fields) expect(NEVER_EXPOSED_FIELDS).not.toContain(f);
+    readRoadsideInspections.mockResolvedValue([]);
+    readInspectionsWork.mockResolvedValue({ error: { message: "work boom" } });
+    await expect(readInspectionsDataset({} as never, "org-1", { from: "2026-11-01", to: "2026-11-30" })).rejects.toThrow("work boom");
+    for (const f of Object.keys(INSPECTIONS_DATASET.fields)) expect(NEVER_EXPOSED_FIELDS).not.toContain(f);
   });
 });

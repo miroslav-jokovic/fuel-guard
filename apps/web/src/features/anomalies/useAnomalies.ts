@@ -1,12 +1,11 @@
 import { type Ref, computed, toValue } from "vue";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/vue-query";
 import type { Anomaly, AnomalyTransition, FuelTransaction } from "@silvicom/shared";
-import { cardIsIdentifiable, isFullCardNumber, sameCardFill } from "@silvicom/shared";
-import { dayRangeInstants } from "@silvicom/shared";
+import { applyFuelAlertsList, cardIsIdentifiable, compareFuelAlerts, isFullCardNumber, sameCardFill } from "@silvicom/shared";
 import { supabase } from "@/lib/supabase";
 import { useOrgTimezone } from "@/composables/useOrgTimezone";
 import { apiFetch } from "@/lib/api";
-import { afterReset, epochGated, useDetectionEpoch } from "./useDetectionEpoch";
+import { epochGated, useDetectionEpoch } from "./useDetectionEpoch";
 
 /** Extended transaction row for the anomaly detail view (includes card/geo + fueling-event audit fields). */
 export interface AnomalyTxnDetail extends FuelTransaction {
@@ -53,8 +52,6 @@ export interface SiblingFill {
 const ANOMALY_COLS =
   "id, org_id, transaction_id, vehicle_id, rule_id, severity, status, message, evidence, source, assigned_to, resolved_by, resolved_at, resolution_note, disposition, disposition_by, disposition_at, version, fueled_at, created_at, updated_at";
 
-const SEV_RANK: Record<string, number> = { critical: 4, high: 3, medium: 2, low: 1 };
-
 export interface AnomalyFilters {
   status?: string;
   severity?: string;
@@ -89,35 +86,16 @@ export function useAnomaliesQuery(filters: Ref<AnomalyFilters>) {
     refetchInterval: 120_000,
     queryFn: async (): Promise<Anomaly[]> => {
       const f = toValue(filters);
-      let q = supabase
-        .from("anomalies")
-        .select(ANOMALY_COLS)
-        .order("fueled_at", { ascending: false, nullsFirst: false })
-        .limit(500);
-      q = f.status ? q.eq("status", f.status) : q.neq("status", "superseded");
-      q = afterReset(q, epoch.value);
-      if (f.severity) q = q.eq("severity", f.severity);
-      if (f.vehicleIds?.length) q = q.in("vehicle_id", f.vehicleIds);
-      if (f.ruleId) q = q.eq("rule_id", f.ruleId);
-      // Reefer alerts live on their OWN tab: include ONLY reefer-axis cases there, and EXCLUDE them from the
-      // main list (they're mostly false until the McLeod reefer-load feed lands, so they'd just be noise here).
-      if (f.reeferOnly) q = q.contains("evidence", { axes: ["reefer"] });
-      else q = q.not("evidence", "cs", '{"axes":["reefer"]}');
-      // Filter by the FUELING date (not detection time, which a rebuild resets to "today").
-      if (f.from || f.to) {
-        const { start, endExclusive } = dayRangeInstants(f.from ?? f.to!, f.to ?? f.from!, zone.value);
-        if (f.from) q = q.gte("fueled_at", start);
-        // `.lt` against the day AFTER `to`, never `.lte` against a T23:59:59 that drops a second.
-        if (f.to) q = q.lt("fueled_at", endExclusive);
-      }
+      // Which cases the list holds is shared with Ask 360's `alerts` dataset (`fuelAlertsList.ts`, Q-AIN14 (a)):
+      // superseded hidden, the detection start date, the reefer tab, the fueling day on the carrier's clock.
+      // Only the order and the page's 500-row cap are this page's.
+      const q = applyFuelAlertsList(
+        supabase.from("anomalies").select(ANOMALY_COLS).order("fueled_at", { ascending: false, nullsFirst: false }).limit(500),
+        { ...f, reefer: f.reeferOnly ? "only" : "exclude", zone: zone.value, epoch: epoch.value },
+      );
       const { data, error } = await q;
       if (error) throw new Error(error.message);
-      const when = (a: Anomaly) => a.fueled_at ?? a.created_at;
-      return ((data ?? []) as Anomaly[]).sort(
-        (a, b) =>
-          (SEV_RANK[b.severity] ?? 0) - (SEV_RANK[a.severity] ?? 0) ||
-          +new Date(when(b)) - +new Date(when(a)),
-      );
+      return ((data ?? []) as Anomaly[]).sort(compareFuelAlerts);
     },
   });
   // The date's read failing is this list failing, and Retry asks for the one that failed (`epochGated`).

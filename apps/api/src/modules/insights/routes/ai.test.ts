@@ -287,6 +287,6 @@ describe("POST /api/ai/ask — open_view (F21 Step 5)", () => {
     expect(await res.json()).toEqual({ answer: "Opened.", pages: ["fuel.exceptions"], links: [link] });
     // D-AIN13: and the datasets `query_data` may read, each by its page's gate (no Dispatch bought here: no loads),
     // with the named permissions that cut their fields (Q-AIN12 (b)): the admin holds every one.
-    expect(askData.mock.calls[0]![8]).toEqual({ views: ["fuel_problems", "fuel_log", "fuel_alerts", "fuel_cards", "drivers"], datasets: ["fuel_fills", "idle_days", "inspections", "driver_files"], held: expect.objectContaining({ "dispatch.load_rates": true }), page: "fuel.spend" });
+    expect(askData.mock.calls[0]![8]).toEqual({ views: ["fuel_problems", "fuel_log", "fuel_alerts", "fuel_cards", "drivers"], datasets: ["fuel_fills", "idle_days", "inspections", "driver_files", "alerts"], held: expect.objectContaining({ "dispatch.load_rates": true }), page: "fuel.spend" });
   });
 });
