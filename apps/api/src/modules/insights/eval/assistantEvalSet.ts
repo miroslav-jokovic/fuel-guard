@@ -68,6 +68,9 @@ export const ASSISTANT_EVAL_SET: AssistantEvalCase[] = [
   { id: "show-critical-alerts", kind: "tool", role: "safety_manager", source: "open_view", question: "Show me the critical fuel alerts for unit 718", expectTools: ["open_view"], expectInput: { view: "fuel_alerts" } },
   { id: "show-cards-with-override", kind: "tool", role: "fleet_manager", source: "open_view", question: "Show me the fuel cards that have an active override", expectTools: ["open_view"], expectInput: { view: "fuel_cards" } },
   { id: "show-medical-due-drivers", kind: "tool", role: "safety_manager", source: "open_view", question: "Show me the drivers whose medical card is due in the next 30 days", expectTools: ["open_view"], expectInput: { view: "drivers" } },
+  // D-AIN13 (2026-11-30): the owner's own question, refused before the general data tool existed.
+  { id: "one9-drivers", kind: "real", role: "admin", source: "2026-11-30 (owner)", question: "can you check what drivers are using ONE9 truckstops all the time", expectTools: ["query_data"], expectInput: { dataset: "fuel_fills" } },
+  { id: "fills-by-state-drivers", kind: "tool", role: "admin", source: "D-AIN13", question: "Which drivers bought the most fuel in California last month?", expectTools: ["query_data"], expectInput: { dataset: "fuel_fills" } },
   { id: "dq-expiring", kind: "tool", role: "safety_manager", source: "driver_file_expirations", question: "Which drivers have an expired or expiring CDL or medical card?", expectTools: ["driver_file_expirations"] },
   { id: "annual-due", kind: "tool", role: "technician", source: "annual_inspections_due", question: "Which trucks and trailers are due for their annual inspection?", expectTools: ["annual_inspections_due"] },
   { id: "applicants-waiting", kind: "tool", role: "recruiter", source: "recruiting_counts", question: "How many applicants are waiting on us, and who has waited longest?", expectTools: ["recruiting_counts"] },

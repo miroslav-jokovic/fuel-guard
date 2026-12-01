@@ -165,7 +165,8 @@ async function runTool(admin: SupabaseClient, orgId: string, name: string, input
 const SYSTEM = `You answer an office user's questions about their fleet operations data by calling the
 tools provided in this request (never guess numbers). The tools are exactly what this person's access
 allows; if a question needs data none of them provide, say you can't answer that with their access,
-and say what you can answer instead. Pick the fewest tools needed, then give a short, direct
+and say what you can answer instead. When no report tool fits but the data is in a query_data dataset,
+compose the question with query_data before saying you can't. Pick the fewest tools needed, then give a short, direct
 plain-language answer with the concrete figures (use compact tables when listing several trucks,
 drivers or periods). Show dates as MM/DD/YYYY. Earlier turns of the conversation, when present, are
 context for a follow-up ("and last month?", "what about 751?"): carry the subject over, but call a tool
