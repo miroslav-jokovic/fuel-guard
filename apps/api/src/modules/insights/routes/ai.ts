@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { requireAuth, requireOrg } from "../../../middleware/auth.js";
-import { ASSISTANT_ANSWER_MAX, ASSISTANT_QUESTION_MAX, ASSISTANT_STREAM_TYPE, ASSISTANT_TOOL_MODULES, encodeAssistantEvent, type AssistantStreamEvent, assistantAnswerPages, assistantHistoryForRequest, assistantToolsFor, assistantViewsFor } from "@silvicom/shared";
+import { ASSISTANT_ANSWER_MAX, ASSISTANT_QUESTION_MAX, ASSISTANT_STREAM_TYPE, ASSISTANT_TOOL_MODULES, encodeAssistantEvent, type AssistantStreamEvent, assistantAnswerPages, assistantHistoryForRequest, assistantDatasetsFor, assistantToolsFor, assistantViewsFor } from "@silvicom/shared";
 import { apiError, asyncHandler } from "../../../lib/http.js";
 import { getSupabaseAdmin } from "../../../lib/supabaseAdmin.js";
 import { getAppLocals } from "../../../lib/appLocals.js";
@@ -53,6 +53,8 @@ export function aiRouter(): Router {
       // F21 Step 5: the pages `open_view` may open for this person (each page's own surface gate), and the
       // page they are on, for "filter this to 718". Unknown to an older web: absent, and nothing changes.
       const views = assistantViewsFor(req.auth!.role, req.auth!.sections ?? null, modules);
+      // D-AIN13: the datasets `query_data` may read for them, each by its own page's gate, the same way.
+      const datasets = assistantDatasetsFor(req.auth!.role, req.auth!.sections ?? null, modules);
       const page = typeof body.page === "string" ? body.page.slice(0, 100) : undefined;
       const question = String(body.question ?? "").slice(0, ASSISTANT_QUESTION_MAX).trim();
       // F21 R3a: the conversation so far, trimmed by the one shared rule. Absent from an older web:
@@ -93,7 +95,7 @@ export function aiRouter(): Router {
       const started = Date.now();
       // A reader who closes the tab mid-answer does not stop it: the model's cost is already spent, and
       // the ledger and the audit row below must still count it.
-      const { answer, tools, usage, outcome, links } = await askData(admin, env, orgId, question, allowed, now, history, streaming ? send : undefined, { views, page });
+      const { answer, tools, usage, outcome, links } = await askData(admin, env, orgId, question, allowed, now, history, streaming ? send : undefined, { views, datasets, page });
       const latencyMs = Date.now() - started;
       const toolNames = tools.map((t) => t.name);
       console.log(assistantLogLine(orgId, usage, latencyMs, toolNames, outcome));

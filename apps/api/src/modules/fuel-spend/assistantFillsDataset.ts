@@ -16,10 +16,8 @@
  * (quotes, staleness, station id) is not reachable through `query_data`.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { BRAND_LABELS, type DataDataset, type DataRow } from "@silvicom/shared";
+import { BRAND_LABELS, DATA_CALENDAR_FIELDS, dataCalendarFields, type DataDataset, type DataRow } from "@silvicom/shared";
 import { fetchAllPaged } from "../../lib/paging.js";
-
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
 export const FUEL_FILLS_DATASET: DataDataset = {
   key: "fuel_fills",
@@ -30,9 +28,7 @@ export const FUEL_FILLS_DATASET: DataDataset = {
     "price per gallon, MPG or cost per mile: those have one official figure, use fuel_report.",
   fields: {
     date: { type: "date", description: "The fill's business date at the station, YYYY-MM-DD." },
-    month: { type: "text", description: "YYYY-MM of date." },
-    week: { type: "date", description: "The Monday starting date's week, YYYY-MM-DD." },
-    weekday: { type: "text", description: "Mon, Tue, Wed, Thu, Fri, Sat or Sun." },
+    ...DATA_CALENDAR_FIELDS,
     truck: { type: "text", description: "Truck unit number as the fleet writes it, e.g. 748." },
     driver: { type: "text", description: "Driver's full name; empty when the fill carries no driver." },
     brand: {
@@ -48,14 +44,6 @@ export const FUEL_FILLS_DATASET: DataDataset = {
   },
 };
 
-/** Monday of a YYYY-MM-DD's week, as a calendar day (no clock: the date is already the station's). */
-function mondayOf(ymd: string): { monday: string; weekday: string } {
-  const d = new Date(`${ymd}T12:00:00Z`);
-  const dow = d.getUTCDay();
-  const m = new Date(d.getTime() - ((dow + 6) % 7) * 86_400_000);
-  return { monday: m.toISOString().slice(0, 10), weekday: WEEKDAYS[dow]! };
-}
-
 const num = (v: unknown): number | null => (v == null ? null : Number(v));
 const text = (v: unknown): string | null => (v == null || String(v).trim() === "" ? null : String(v));
 
@@ -65,12 +53,9 @@ export async function readFuelFills(admin: SupabaseClient, orgId: string, from: 
   );
   return rows.map((r) => {
     const date = String(r.tran_date).slice(0, 10);
-    const { monday, weekday } = mondayOf(date);
     return {
       date,
-      month: date.slice(0, 7),
-      week: monday,
-      weekday,
+      ...dataCalendarFields(date),
       truck: text(r.unit),
       driver: text(r.driver),
       brand: text(r.brand),
