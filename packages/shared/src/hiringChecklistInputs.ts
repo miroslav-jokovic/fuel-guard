@@ -76,7 +76,9 @@ export interface HiringChecklistInputs {
    * AS-6 (§4.5): the newest filed `handbook` record — when, and whether it cites a paper scan (AS-5c,
    * `detail.source = 'paper'`). Read only for "how it was done"; the step's "done" stays `qualificationKinds`.
    */
-  handbookRecord?: { at: string; onPaper: boolean } | null;
+  handbookRecord?: { at: string; onPaper: boolean; by?: string | null } | null;
+  /** AS-6: who recorded the signed paper application (`paper_application_recorded_by`, 0671). */
+  paperApplicationBy?: string | null;
   /**
    * Every MVR on file: the jurisdiction it was recorded for (`detail.jurisdiction`, null where none
    * was written — AF7) and the date on the record (`occurred_on`). One entry per row, not deduped.

@@ -116,7 +116,7 @@ const record = (kind: string, extra: Record<string, unknown> = {}) => ({
 });
 
 /** One applicant, mid-flow: approved, three screening records in, packet half-signed. */
-const seed = (over: Record<string, Array<Record<string, unknown>>> = {}) => {
+const seed = (over: Record<string, Array<Record<string, unknown>>> = {}, rpc?: (fn: string, args: unknown) => unknown) => {
   const rows: Record<string, Array<Record<string, unknown>>> = {
     // §7's legacy rule: no Part 1 row, and the identity 0365's screen took is on the driver's row.
     drivers: [{ id: DRIVER, hire_date: null, date_of_birth: "1985-04-12", cdl_number: "D1234567", cdl_state: "IL" }],
@@ -145,6 +145,7 @@ const seed = (over: Record<string, Array<Record<string, unknown>>> = {}) => {
     tables: Object.fromEntries(
       Object.entries(rows).map(([name, list]) => [name, table(list.map(own))]),
     ),
+    ...(rpc ? { rpc } : {}),
   });
 };
 
@@ -255,6 +256,35 @@ describe("the endpoint answers exactly what the fold answers", () => {
         hiredAt: "2026-09-10",
       })),
     );
+  });
+});
+
+describe("names the office user beside 'In the office' (AS-6, §4.5)", () => {
+  const OFFICE = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+  const paperInvite = (by: string) => [{
+    id: INVITE, driver_id: DRIVER, created_at: "2026-09-01T00:00:00Z", application_sent_at: null, review_requested_at: null,
+    approved_at: null, signing_opened_at: null, submitted_at: null,
+    paper_application_recorded_at: "2026-11-30T09:00:00Z", paper_application_recorded_by: by,
+  }];
+
+  it("looks the name up in this org's directory and never sends the user id on", async () => {
+    const rec = seed({ application_invitations: paperInvite(OFFICE) }, (fn, args) =>
+      fn === "org_member_directory" && (args as { p_org_id: string }).p_org_id === ORG
+        ? [{ user_id: OFFICE, email: "dana@example.com", full_name: "Dana Office" }]
+        : []);
+    const result = await applicantChecklist(rec.client, ORG, DRIVER, TODAY);
+    if (isChecklistError(result)) throw new Error(JSON.stringify(result));
+    expect(result.how.application_filled).toEqual({ via: "office", at: "2026-11-30T09:00:00Z", by: "Dana Office" });
+    expect(JSON.stringify(result.how)).not.toContain(OFFICE);
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("still names somebody who has left the org, through memberLabels' per-person lookup", async () => {
+    const rec = seed({ application_invitations: paperInvite(OFFICE) }, () => []);
+    const result = await applicantChecklist(rec.client, ORG, DRIVER, TODAY);
+    if (isChecklistError(result)) throw new Error(JSON.stringify(result));
+    // The recorder's auth fake answers `<id>@example.test`: a departed user is named, never left blank.
+    expect(result.how.application_filled?.by).toBe(`${OFFICE}@example.test`);
   });
 });
 

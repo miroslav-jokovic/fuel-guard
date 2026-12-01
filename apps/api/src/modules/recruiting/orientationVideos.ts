@@ -140,13 +140,13 @@ export async function readOrientationVideoFacts(
   const required = live.filter((v) => v.required).map((v) => v.id);
   const byDriver = new Map<string, Set<string>>();
   // AS-6 (§4.5): the newest attestation per driver, and whether the office recorded it (AS-5b).
-  const lastOf = new Map<string, { at: string; inOffice: boolean }>();
+  const lastOf = new Map<string, { at: string; inOffice: boolean; by: string | null }>();
   for (const r of attested) {
     const set = byDriver.get(r.driver_id) ?? new Set<string>();
     for (const id of r.video_ids ?? []) set.add(id);
     byDriver.set(r.driver_id, set);
     const prev = lastOf.get(r.driver_id);
-    if (r.attested_at && (!prev || r.attested_at > prev.at)) lastOf.set(r.driver_id, { at: r.attested_at, inOffice: r.recorded_by != null });
+    if (r.attested_at && (!prev || r.attested_at > prev.at)) lastOf.set(r.driver_id, { at: r.attested_at, inOffice: r.recorded_by != null, by: r.recorded_by });
   }
   const sentAt = new Map(
     sent.map((r) => [r.id, r.orientation_videos_sent_at] as const),

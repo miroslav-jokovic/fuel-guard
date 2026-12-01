@@ -76,6 +76,18 @@ describe("a finished row says how it was done (AS-6, §4.5)", () => {
     expect(lines.some((t) => t.startsWith("On the link"))).toBe(true);
   });
 
+  it("adds the office user's name when the API sends one", async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes });
+    await router.push(`/recruitment/${DRIVER}`);
+    await router.isReady();
+    const input: HiringChecklistInputs = { ...COMPLETE, paperApplicationAt: "2026-11-30T09:00:00Z" };
+    const checklist = withHow(hiringChecklist(input), input);
+    checklist.how.application_filled = { via: "office", at: "2026-11-30T09:00:00Z", by: "Dana Office" };
+    const wrapper = mount(HiringChecklistCard, { props: { driverId: DRIVER, checklist, loading: false, error: null }, global: { plugins: [router] } });
+    const line = wrapper.findAll("[data-step-how]").map((n) => n.text()).find((t) => t.startsWith("In the office"));
+    expect(line).toMatch(/· Dana Office$/);
+  });
+
   it("says nothing when the checklist carries no 'how' (the fold alone)", async () => {
     const wrapper = await mountWith(COMPLETE);
     expect(wrapper.findAll("[data-step-how]")).toHaveLength(0);

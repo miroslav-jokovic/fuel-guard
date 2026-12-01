@@ -181,7 +181,7 @@ const howOf = (row: HiringChecklistRow): string | null => {
   if (row.state !== "done") return null;
   const how = props.checklist?.how?.[row.steps[0]!.key];
   if (!how) return null;
-  return how.at ? `${HIRING_STEP_VIA_LABELS[how.via]} · ${formatDate(how.at)}` : HIRING_STEP_VIA_LABELS[how.via];
+  return [HIRING_STEP_VIA_LABELS[how.via], how.at ? formatDate(how.at) : null, how.by ?? null].filter(Boolean).join(" · ");
 };
 </script>
 

@@ -259,3 +259,14 @@ AS-1 merges alone; AS-2 waits for it to be on staging AND in a release before an
   user's NAME beside "In the office" (§4.5 said "Uploaded by <name>"); the audit log and each row's
   `recorded_by`/`created_by` hold it, and it is one `memberLabels` read away if the owner wants it.
   **Left in AS-6:** the staging walk with a real link.
+- 2026-12-01 — §4.5 merged (#2843). Owner said proceed: the office user's NAME now follows "In the office · date"
+  (from each row's own `recorded_by` / `created_by` / `paper_application_recorded_by`, named by `memberLabels` in
+  the API, the id never sent on), and the board's button reads "Add an applicant" as D-AS1 ruled (it still said
+  "Invite an applicant"; the drawer was already renamed).
+- 2026-12-01 — **Staging walk BLOCKED.** Sign-in on staging (`staging.360.silvicominc.com`, since 11-17) stops at
+  the emailed two-step code — "Sign-in codes can't be sent right now" — because staging's API has no mail
+  provider key (`/silvicom/staging/api` holds `MAIL_*` but no `BREVO_API_KEY`, measured 11-27). Needs the owner to
+  add the Brevo key to staging's Parameter Store and redeploy staging; then the walk is: Add → send Part 1 →
+  Open it here → paper application upload → checklist dates and "how" lines → link skips office-done parts.
+- **Cleanup, after the next release (D-AS15):** drop 0671's `complete_applicant_intake_by_office`,
+  `intake_completed_by`, `application_intakes.fcra_summary_paper_at/_by` in one migration.
