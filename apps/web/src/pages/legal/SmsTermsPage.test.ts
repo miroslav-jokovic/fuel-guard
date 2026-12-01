@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { mount, RouterLinkStub } from "@vue/test-utils";
-import { DRIVER_TEXT_CONSENT, SMS_STOP_KEYWORDS, alertTextHelpReply, driverTextHelpReply, smsHelpReply } from "@silvicom/shared";
+import { DRIVER_TEXT_CONSENT, SMS_STOP_KEYWORDS, alertTextHelpReply, driverTextHelpReply, driverTextVerbalScript, smsHelpReply } from "@silvicom/shared";
 import SmsTermsPage from "@/pages/legal/SmsTermsPage.vue";
 import PrivacyPolicyPage from "@/pages/legal/PrivacyPolicyPage.vue";
 import { CAREERS_PRIVACY_ANCHOR, CAREERS_PRIVACY_PATH, SMS_PRIVACY_ANCHOR, SMS_DRIVER_TEXTS_ANCHOR, SMS_PRIVACY_PATH, SMS_STAFF_ALERTS_ANCHOR } from "@/lib/legalPaths";
@@ -52,6 +52,12 @@ describe("the text message terms", () => {
     expect(text).toContain("between 9 am and 8 pm");
     expect(text).toContain("the office cannot turn them back on for you");
     expect(text).toContain(driverTextHelpReply(window.location.host));
+  });
+
+  it("prints the verbal consent script the toll-free filing quotes, naming idle-engine reminders (D-IT10)", () => {
+    const page = mountPage(SmsTermsPage);
+    expect(page.find('[data-test="driver-texts-script"]').text()).toBe(driverTextVerbalScript("Silvicom Inc", window.location.host));
+    expect(page.text()).toContain("reminders a day");
   });
 
   it("names the programme, says it is not marketing, and carries the no-sharing sentence", () => {
