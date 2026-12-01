@@ -219,25 +219,7 @@ export interface TrainingSendOutcome {
   link: string | null;
 }
 
-// ── the driver-operations texting line (D-TR19) ─────────────────────────────────────────────────
-
-/**
- * What the office member confirms on the person's behalf before the first text, stored word for word
- * with the agreement (`driver_text_numbers.consent_text`, 0666). The person is told the same on the
- * phone; the first text repeats who it is from and how to stop. Changing a word means a new version.
- */
-export const DRIVER_TEXT_CONSENT = {
-  version: "driver-texts-2026-11-28",
-  text: "They agreed to get texts from us at this number about their safety training and driving work. Message frequency varies. Message and data rates may apply. They can reply STOP to end, HELP for help.",
-} as const;
-
-/** A training link, as texted on the driver-operations number. Names the carrier and how to stop (the carriers require both). */
-export const trainingLinkText = (carrier: string, link: string): string =>
-  `${carrier.trim() || "Your carrier"}: your safety videos are ready. Watch them only when you are parked: ${link} Reply STOP to end.`;
-
-/** The answer to HELP on the driver-operations number: the programme, where the terms are, how to stop. */
-export const driverTextHelpReply = (siteHost: string): string =>
-  `Silvicom 360 texts for drivers: safety training and work notices. Help: ${siteHost}/sms-terms. Msg & data rates may apply. Reply STOP to end.`;
+// The driver-operations texting line's words (consent, script, link text, HELP) live in driverTexts.ts.
 
 // ── the office: reading ────────────────────────────────────────────────────────────────────────
 

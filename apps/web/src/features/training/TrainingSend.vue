@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { DRIVER_TEXT_CONSENT, matchesRecordSearch, type TrainingSendOutcome } from "@silvicom/shared";
+import { DRIVER_TEXT_CONSENT, driverTextVerbalScript, matchesRecordSearch, type TrainingSendOutcome } from "@silvicom/shared";
 import { AppBadge, AppButton, AppCallout, AppCard as BaseCard, AppCheckbox, AppDateField, AppFormField, AppInput, AppRadioGroup, AppSelect, DataTable, DataWorkspace, FilterBar, TablePagination, useQueryState, type DataTableColumn } from "@silvicom/ui";
 import { useDriversQuery } from "@/composables/useDrivers";
 import { useToastStore } from "@/stores/toast";
@@ -69,6 +69,8 @@ const phoneNumber = ref("");
 /** The office's word that the person agreed to texts (D-TR19). Asked again for every send: never remembered. */
 const textsAgreed = ref(false);
 watch(to, () => (textsAgreed.value = false));
+/** The office says its own company's name: the session holds no org name, so the script leaves a blank for it. */
+const verbalScript = driverTextVerbalScript("", typeof window === "undefined" ? "" : window.location.host);
 const askAgreement = computed(() => to.value === "phone" || picked.value.some((id) => reach.data.value?.[id]?.smsIfAgreed));
 
 const send = useSendTraining();
@@ -132,7 +134,7 @@ async function copy(link: string) {
 <template>
   <div class="space-y-6">
     <AppCallout tone="info" data-test="send-texting-note">
-      We text a driver only after they agree. Ask them first, then tick that they agreed when you send. Anyone who replies STOP is not texted
+      We text a driver only after they agree. Read them the script on the right first, then tick that they agreed when you send. Anyone who replies STOP is not texted
       again. If we cannot text someone, the link goes by email, or you copy it and send it yourself.
     </AppCallout>
 
@@ -219,6 +221,9 @@ async function copy(link: string) {
             <AppDateField :id="id" v-model="dueOn" data-test="send-due" />
           </AppFormField>
           <div v-if="askAgreement" class="space-y-1" data-test="send-agreed">
+            <!-- The script the toll-free filing quotes (driverTexts.ts): read out before the box is ticked. -->
+            <p class="text-xs font-medium text-ink">Read this to them first, word for word:</p>
+            <p class="rounded-surface bg-surface-muted p-3 text-sm text-ink" data-test="send-script">{{ verbalScript }}</p>
             <AppCheckbox v-model="textsAgreed" :label="to === 'phone' ? 'They agreed to get our texts' : 'The drivers picked agreed to get our texts'" />
             <p class="pl-6 text-xs text-ink-tertiary">{{ DRIVER_TEXT_CONSENT.text }} Without this, the link goes by email or you copy it.</p>
           </div>
