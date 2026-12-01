@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useElementSize, useMediaQuery } from "@vueuse/core";
-import { FOLLOW_UP_CATEGORIES, FOLLOW_UP_CATEGORY_LABELS, FOLLOW_UP_SEVERITIES, FOLLOW_UP_SNOOZE_REASON_LABELS, formatDisplayDate, formatDisplayDateTime, type FollowUpCategory, type FollowUpLine } from "@silvicom/shared";
+import { FOLLOW_UP_CATEGORIES, FOLLOW_UP_CATEGORY_LABELS, surfaceAllowed, SURFACES, FOLLOW_UP_SEVERITIES, FOLLOW_UP_SNOOZE_REASON_LABELS, formatDisplayDate, formatDisplayDateTime, type FollowUpCategory, type FollowUpLine } from "@silvicom/shared";
 import {
   AppBadge,
   AppButton,
@@ -29,6 +29,8 @@ import FollowUpDrawer from "@/features/followUps/FollowUpDrawer.vue";
 import FollowUpGroupDrawer from "@/features/followUps/FollowUpGroupDrawer.vue";
 import FollowUpPane from "@/features/followUps/FollowUpPane.vue";
 import { useHistoryStep } from "@/features/followUps/useHistoryStep";
+import IdleEpisodesTab from "@/features/followUps/IdleEpisodesTab.vue";
+import { useSessionStore } from "@/stores/session";
 import { DESK_VIEW_LABELS, DESK_VIEWS, linesByPerson, linesOfView, TODAY_GROUP_LABELS, todayGroup, todaySummary } from "@/features/followUps/deskViews";
 import {
   agoLabel,
@@ -81,16 +83,29 @@ const personKey = useHistoryStep(qs.param("person"), "person", qs.set);
 const page = qs.page();
 const currentView = computed(() => (view.value || "today") as (typeof DESK_VIEWS)[number]);
 
-type Tab = FollowUpCategory | "all";
+/**
+ * Idling (IDLE-TEXTS IT4, D-IT11) is a tab beside the categories, not one of them: it lists idle stops, not
+ * follow-up lines. It shows to whoever holds the desk's own screen — the catalogue's answer, as the API's
+ * `/api/idle/episodes` gate asks it — so a dispatcher on Route follow-ups never sees it.
+ */
+const session = useSessionStore();
+const DESK = SURFACES.find((s) => s.key === "maintenance.follow-ups");
+const seesIdling = computed(() => !props.routeOnly && !!DESK && surfaceAllowed(DESK, session.role, session.sections, session.surfaces));
+type Tab = FollowUpCategory | "all" | "idling";
 const tab = computed<Tab>({
-  get: () => (props.routeOnly ? "route" : ((["all", ...FOLLOW_UP_CATEGORIES] as const).find((t) => t === qs.one("category")) ?? "all")),
+  get: () => {
+    if (props.routeOnly) return "route";
+    if (seesIdling.value && qs.one("category") === "idling") return "idling";
+    return (["all", ...FOLLOW_UP_CATEGORIES] as const).find((t) => t === qs.one("category")) ?? "all";
+  },
   set: (v) => qs.set({ category: v === "all" ? undefined : v }),
 });
 const closed = computed(() => currentView.value === "closed");
 const mine = computed(() => whose.value === "mine");
 watch([search, view, whose, severity, tab], () => (page.value = 1));
 
-const { data, isLoading, isError, isFetching, refetch } = useFollowUpsQuery(tab, closed, mine);
+const deskTab = computed<FollowUpCategory | "all">(() => (tab.value === "idling" ? "all" : tab.value));
+const { data, isLoading, isError, isFetching, refetch } = useFollowUpsQuery(deskTab, closed, mine);
 
 // "2 h ago" is read against a clock that moves with each minute's refresh.
 const now = ref(Date.now());
@@ -161,6 +176,7 @@ const tabItems = computed(() => {
   return [
     { value: "all", label: "All", badge: data.value ? total : undefined },
     ...FOLLOW_UP_CATEGORIES.filter((c) => visible.includes(c)).map((c) => ({ value: c, label: FOLLOW_UP_CATEGORY_LABELS[c], badge: data.value?.counts[c] })),
+    ...(seesIdling.value ? [{ value: "idling", label: "Idling", badge: undefined }] : []),
   ];
 });
 const showTabs = computed(() => !props.routeOnly && (data.value?.categories.length ?? 4) > 1);
@@ -252,7 +268,8 @@ const touch = useTouchTargets();
 
     <AppTabs v-if="showTabs" v-model="tab" :tabs="tabItems" label="Follow-up category" scrollable />
 
-    <section ref="listEl" aria-label="Follow-ups" class="min-w-0" data-follow-up-list>
+    <IdleEpisodesTab v-if="tab === 'idling'" />
+    <section v-else ref="listEl" aria-label="Follow-ups" class="min-w-0" data-follow-up-list>
         <DataWorkspace>
           <FilterBar
             v-model:search="search"
