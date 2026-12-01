@@ -41,7 +41,10 @@ export {
   type VehiclePositionsResult,
 } from "./vehiclePositionReads.js";
 // The owner's read for `driver_hos_clocks` (raw, sealed here) — the dispatch board's HOS column (DB4).
-export { readHosClocks } from "./hosClocksReads.js";
+export { readHosClocks, readHosSeats } from "./hosClocksReads.js";
+// The idle-text detector's live Samsara facts: air, PTO inputs, yards, and the idle incidents the desk
+// collected (IDLE-TEXTS-PLAN IT3).
+export { listIdleIncidents, readIdleLiveStats, readSamsaraAddresses, type IdleIncident, type IdleLiveStats } from "./idleLiveFacts.js";
 // One truck's GPS history on demand: the live map's driven path (DISPATCH-BOARD-V2-PLAN DBV6).
 export { readVehicleTrail, type TrailPoint, type VehicleTrail } from "./vehicleTrailReads.js";
 export {

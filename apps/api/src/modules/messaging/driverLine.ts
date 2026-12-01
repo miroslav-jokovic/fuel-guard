@@ -55,15 +55,21 @@ async function readNumber(admin: SupabaseClient, orgId: string, phone: string): 
 const stateOf = (row: NumberRow | null): DriverNumberState => (row ? (row.stopped_at ? "stopped" : "agreed") : "none");
 
 /**
+ * A number's standing on the driver line, for a reader that does not text (the idle-text detector asks it
+ * every minute for the drivers it would text, IDLE-TEXTS D-IT4 check 9). The same row the texter reads.
+ */
+export async function driverNumberState(admin: SupabaseClient, orgId: string, phone: string): Promise<DriverNumberState> {
+  return stateOf(await readNumber(admin, orgId, phone));
+}
+
+/**
  * The texter, given how to read a carrier's zone. Handed in, not imported: messaging may not import org
  * (lint:boundaries), so app.ts passes `orgTimezone` — the shape `drainAlertTexts(…, zoneOf)` already has.
  */
 export const driverLineTexter = (zoneOf: (admin: SupabaseClient, orgId: string) => Promise<string>): DriverLineTexter => ({
   available: (env) => smsConfigured(env, DRIVER_TEXT_LINE),
 
-  async state(admin, orgId, phone) {
-    return stateOf(await readNumber(admin, orgId, phone));
-  },
+  state: driverNumberState,
 
   async agree(admin, orgId, phone, actorId, now) {
     const existing = await readNumber(admin, orgId, phone);

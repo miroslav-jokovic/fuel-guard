@@ -28,6 +28,11 @@ export interface VehiclePositionRow {
   received_at: string | null;
   /** The ECU's newest engine state (0394, D-LM29). Null until the feed has reported one. */
   engine_state: "On" | "Idle" | "Off" | null;
+  /**
+   * When the ECU's state turned what it is (0394) — so "Idle since" is read, not guessed. Null exactly
+   * when `engine_state` is (0394's CHECK). The idle-text detector keys an episode by it (IDLE-TEXTS D-IT1).
+   */
+  engine_state_at: string | null;
 }
 
 export interface VehiclePositionsResult {
@@ -61,7 +66,7 @@ export async function readVehiclePositions(
     .from("vehicle_positions")
     .select(
       "vehicle_id, lat, lng, heading_degrees, speed_mph, is_ecu_speed, formatted_location, sampled_at, received_at, " +
-        "engine_state",
+        "engine_state, engine_state_at",
     )
     .eq("org_id", orgId)
     .order("sampled_at", { ascending: false })

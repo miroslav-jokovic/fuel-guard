@@ -138,12 +138,6 @@ const WAIVERS = new Map([
   // training/practices.ts writes the practice from the office API and the portal writes each run.
   ["training_practices", "SAMSARA-DRIVER-APP-TRAINING-PLAN §11.7 S2b — training/practices.ts writes it from the office API (schema-only, 0678; leaves in S2b's merge)"],
   ["training_practice_runs", "SAMSARA-DRIVER-APP-TRAINING-PLAN §11.7 S2b — the portal's practice routes write each run (schema-only, 0678; leaves in S2b's merge)"],
-  // IDLE-TEXTS-PLAN.md IT2 (0677) ships schema-only: the migration and its first writer never share a merge
-  // (lint:migration-ordering). All three leave in IT3, whose detector (idle/idleTextsDetector) writes the
-  // episodes and texts and reads the switch.
-  ["idle_episodes", "IDLE-TEXTS IT2 (0677) schema-only; IT3's detector writes it"],
-  ["idle_texts", "IDLE-TEXTS IT2 (0677) schema-only; IT3's detector writes it"],
-  ["idle_text_settings", "IDLE-TEXTS IT2 (0677) schema-only; IT3's detector reads it, IT5's settings route writes it"],
 ]);
 
 const files = readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort();

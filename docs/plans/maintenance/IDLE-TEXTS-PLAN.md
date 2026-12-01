@@ -1,6 +1,6 @@
 # Idle texts — a text to the driver when a parked truck idles 15 minutes for no reason · 2026-11-30
 
-**Status:** plan; **owner ruling 2026-11-30: §6a "as recommended"** (the recommendations re-made for the goal of LESS idling). IT1 built. Decision IDs **D-IT1–D-IT12**, questions **Q-IT1–Q-IT9**.
+**Status:** plan; **owner ruling 2026-11-30: §6a "as recommended"** (the recommendations re-made for the goal of LESS idling). IT1 and IT2 merged; IT3 built (Watch: nothing is sent). Decision IDs **D-IT1–D-IT12**, questions **Q-IT1–Q-IT9**.
 Builds on the warning desk (`WARNING-DESK-PLAN.md`, `WARNING-DESK-V2-PLAN.md`), the idle engine
 (`docs/plans/fuel/FUEL-SAVINGS-AND-IDLE-ENGINE-PLAN.md`), and the driver texting line (D-TR19, 0666 `driver_text_numbers`).
 
@@ -175,3 +175,11 @@ The gate is `packages/shared/src/idleTexts.ts` (`idleTextDecision`), pinned by `
 
 - 2026-11-30 — plan written from the measurements in §1 (read-only production queries and a 25-minute live poll of Samsara's incident stream).
 - 2026-11-30 — owner ruled §6a "as recommended". IT1 built: `idleTextDecision`, 23 hold reasons, 18 tests; mutation-checked (removing the stop, break, weather, quiet-hours or consent check each fails a test).
+- 2026-11-30 — IT2 merged (#2832): migration 0677, applied to staging.
+- 2026-12-01 — IT3 built: the minute detector (`orchestration/idleTexts.ts`, `general` lane), Watch only. Pure half in `@silvicom/shared` `idleTextsDetect.ts` (episode open/continue/end, the row's decision, and each raw fact turned into the gate's), pinned by `idleTextsDetect.test.ts`; the tick by `orchestration/idleTexts.test.ts` (mutation-checked: dropping the Watch consent rule fails it). Measured first (production, read-only, 2026-12-01 ~14:00Z), and five calls the plan had not made, each failing closed:
+  - **Live facts come from live stats, not `/idling/events`.** That endpoint lists an idle only once it has ended (newest of a day's 200 events ended 19 h before; none in the last 90 min while 27 trucks idled). Air temperature is `ambientAirTemperatureMilliC`, fresh for 23 of 25 idling trucks; a reading older than 30 min is unknown and holds.
+  - **PTO: a truck with no PTO input has PTO off.** None of 254 trucks reports any auxiliary input, and Samsara's own idle report said `ptoState: inactive` for all 200 events of the day. Holding "unknown" would hold every stop in the fleet; a truck wired later reports its input by name and that decides (`ptoFromAuxInputs`).
+  - **Watch judges as if the number had agreed.** No driver number has driver-line consent yet (it waits on D-IT10's filing), so judged for real every Watch episode would stop at "no consent" and D-IT9's review would have nothing to read. In Watch a number with no consent counts as agreed, a STOP still holds, and the `idle_texts` row keeps the phone only when the consent is real (0677's own comment). On mode (IT5) judges the real consent.
+  - **New hold `two_drivers`:** a team truck (two drivers logged in) is held; which one idles it is not a fact we have. **A stop with no coordinates** excuses only when McLeod says the truck arrived and has not left.
+  - **Per-driver day = the last 24 hours**, not the calendar day: it can only hold a text the calendar would have let go.
+  - Episodes are recorded from 15 min (Samsara's threshold) so the Watch week can count stops ending 15–20 (Q-IT7). Samsara's idle incidents (trigger 1019, both configurations) are collected by the warning desk's existing pass as evidence only — their rule stays off, so no follow-up opens — and attached to the episode they fall in; `samsara_warnings`' budget 400 → 1,500 rows/day for them.

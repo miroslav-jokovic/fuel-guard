@@ -73,6 +73,7 @@ export const IDLE_TEXT_HOLDS = {
   pto_running: "PTO running",
   pto_unknown: "PTO status unknown",
   no_driver: "No driver on the truck",
+  two_drivers: "Two drivers logged into the truck",
   drivers_disagree: "Samsara and HOS name different drivers",
   no_phone: "No phone number",
   no_consent: "The driver has not agreed to texts",
@@ -87,8 +88,16 @@ export type IdleTextHold = keyof typeof IDLE_TEXT_HOLDS;
 
 export type DutyStatus = "off_duty" | "sleeper" | "driving" | "on_duty" | "yard_move" | "personal_conveyance";
 
-/** A stop of the truck's current or next load, with the window the plan gives it (D-IT4 check 3). */
-export interface LoadStopFact extends LatLng {
+/**
+ * A stop of the truck's current or next load, with the window the plan gives it (D-IT4 check 3).
+ *
+ * Coordinates may be missing: McLeod sends a stop before it is geocoded. Such a stop cannot be measured
+ * against, so it excuses the truck only when McLeod says the truck arrived there and has not left —
+ * then the truck is at it whatever the map would say, and a missing fact must hold, never send (IT3).
+ */
+export interface LoadStopFact {
+  lat: number | null;
+  lng: number | null;
   /** McLeod's arrival, else the appointment start. */
   arrivedOrDueAt: string | null;
   /** McLeod's departure, else the appointment end, else start. */
@@ -115,7 +124,11 @@ export interface IdleTextFacts {
     /** The truck's state, from its newest position (", IL, 60160"), for the recipient's time zones. */
     state: string | null;
   };
-  hos: { dutyStatus: DutyStatus; fetchedAt: string; samsaraDriverId: string; onThisTruck: boolean } | null;
+  /**
+   * `othersOnTruck`: more drivers Samsara says are logged into the same truck (a team). Which of them
+   * idles it is not a fact we have, so the stop is held rather than one of them texted at a guess.
+   */
+  hos: { dutyStatus: DutyStatus; fetchedAt: string; samsaraDriverId: string; onThisTruck: boolean; othersOnTruck?: number } | null;
   /** The Samsara idle incident's driver, when an incident is attached. */
   incidentDriverId: string | null;
   stops: LoadStopFact[];
@@ -152,7 +165,8 @@ function atOwnStop(p: LatLng, stops: readonly LoadStopFact[], now: Date): boolea
   const before = 6 * 60 * 60_000;
   const after = 2 * 60 * 60_000;
   return stops.some((s) => {
-    if (metersBetween(p, s) > AT_STOP_METERS) return false;
+    if (s.lat === null || s.lng === null) return s.arrivedNotDeparted;
+    if (metersBetween(p, { lat: s.lat, lng: s.lng }) > AT_STOP_METERS) return false;
     if (s.arrivedNotDeparted) return true;
     const start = s.arrivedOrDueAt ? Date.parse(s.arrivedOrDueAt) : NaN;
     const end = s.leftOrEndsAt ? Date.parse(s.leftOrEndsAt) : start;
@@ -194,6 +208,7 @@ export function idleTextDecision(f: IdleTextFacts): IdleTextDecision {
 
   if (!f.hos || now.getTime() - Date.parse(f.hos.fetchedAt) > HOS_FRESH_MS) return { hold: "hos_unknown" };
   if (!f.hos.onThisTruck) return { hold: "no_driver" };
+  if ((f.hos.othersOnTruck ?? 0) > 0) return { hold: "two_drivers" };
   const resting = f.hos.dutyStatus === "off_duty" || f.hos.dutyStatus === "sleeper";
   if (resting && idleMin < BREAK_EXCUSED_MIN) return { hold: "on_break" };
   if (f.hos.dutyStatus === "sleeper" && f.hasApu !== true && f.airTempF !== null && f.airTempF < SLEEPER_COLD_F) return { hold: "sleeper_cold" };

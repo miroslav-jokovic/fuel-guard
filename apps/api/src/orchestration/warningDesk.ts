@@ -3,7 +3,7 @@
 // collector reads, the collector writes its staging, and the desk turns it into follow-ups. Composed
 // from each owner's exported interface; no table is named here.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { alertRuleKey, resolveFollowUpRules, type WarningSource } from "@silvicom/shared";
+import { alertRuleKey, isEvidenceOnlyAlert, resolveFollowUpRules, type WarningSource } from "@silvicom/shared";
 import type { Env } from "../env.js";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
 import {
@@ -43,7 +43,11 @@ export async function runWarningDesk(admin: SupabaseClient, env: Env, orgId: str
   const rules = resolveFollowUpRules(configs, await readRuleOverrides(admin, orgId));
   const enabled = rules.filter((r) => r.enabled);
   const sources = new Set<WarningSource>(enabled.map((r) => r.source));
-  const alertConfigs = configs.filter((c) => enabled.some((r) => r.key === alertRuleKey(c.id)));
+  // Samsara's idle alerts are collected though their desk rule is off: the idle-text detector attaches
+  // each incident to its own episode as evidence (IDLE-TEXTS D-IT1). With the rule off, `decideOpen`
+  // opens no follow-up for them, so collecting them changes nothing on the desk.
+  const alertConfigs = configs.filter((c) => isEvidenceOnlyAlert(c) || enabled.some((r) => r.key === alertRuleKey(c.id)));
+  if (alertConfigs.length > 0) sources.add("alert");
 
   let sync: WarningsSyncResult;
   let syncError: Error | null = null;
