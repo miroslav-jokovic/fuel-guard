@@ -211,7 +211,7 @@ export const PAPER_FILE_HIRED_ONLY_KINDS = ["employment_application", "road_test
  */
 export const PAPER_FILE_ELSEWHERE: Readonly<Record<string, string>> = {
   psp_report: "File a PSP report from the driver's Employment tab, which records where it came from.",
-  handbook: "The handbook is signed on the applicant's link; a scanned one can be kept as an other paper.",
+  handbook: "Upload a signed paper handbook from the applicant's Handbook step, which marks the step done.",
   endorsement: "Record an endorsement from the driver's qualification file, where its letter is chosen.",
   hazmat_training: "Record hazmat training from the driver's qualification file, which asks for its provider.",
   return_to_duty: "Record return-to-duty paperwork from the driver's qualification file.",

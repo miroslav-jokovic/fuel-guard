@@ -354,9 +354,9 @@ async function signOut() {
         </div>
         <!-- The office bell (DQF plan C6): the web reader of the same per-user inbox the driver
              app renders. -->
-        <!-- `bar-float` while the bar is at rest on a plate (D-DT22): see style.css. -->
+        <!-- `bar-on-plate` while the bar is at rest on a photograph (D-DT22): a halo, no pill — see style.css. -->
         <!-- Ask AI's door sits left of the bell (F21 D-AI10): it opens the column beside the page. -->
-        <div class="shell-titlebar-control ml-auto flex items-center gap-2 rounded-control" :class="{ 'bar-float': barAtRest }">
+        <div class="shell-titlebar-control ml-auto flex items-center gap-2 rounded-control" :class="{ 'bar-on-plate': barAtRest }">
           <AssistantTopBarButton />
           <NotificationBell />
         </div>

@@ -749,4 +749,5 @@ ridge, same truck, same lane lines — so dark mode is the same place after sund
 picture. Written over the old filenames (the route table, its snapshot and the prototype all name
 them), 1920 wide, webp q82: 72 KB day, 50 KB night. Framing moved to `right bottom`, mask solid to 82%.
 The bell vanished against the new plate's snow at 1440 in light, so while the bar is at rest it stands
-on `.bar-float`, the map panels' 82% material.
+on `.bar-float`, the map panels' 82% material. (Superseded 2026-11-30: the owner ruled the plate out;
+the controls now stand bare with a canvas halo on their glyphs, `.bar-on-plate`.)
