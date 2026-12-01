@@ -234,7 +234,7 @@ async function doWithdraw() {
                     <span v-for="(st, n) in q.steps" :key="n" class="relative block w-20 overflow-hidden rounded-control ring-1 ring-edge" :style="{ aspectRatio: `${st.w} / ${st.h}` }">
                       <img :src="st.imgUrl" :alt="`Screen ${n + 1}${st.label ? `: ${st.label}` : ''}`" class="block h-full w-full" />
                       <span
-                        class="absolute rounded-sm ring-2 ring-success-600"
+                        class="absolute rounded-detail ring-2 ring-success-600"
                         :style="{ left: `${(st.target[0] / st.w) * 100}%`, top: `${(st.target[1] / st.h) * 100}%`, width: `${((st.target[2] - st.target[0]) / st.w) * 100}%`, height: `${((st.target[3] - st.target[1]) / st.h) * 100}%` }"
                         aria-hidden="true"
                       />
