@@ -6,12 +6,19 @@ import type { FilmState } from "./segments.js";
  * the course's order the same way. Pure.
  */
 
-export type LessonStatus = "locked" | "watch" | "rewatch" | "quiz" | "passed";
+/**
+ * "practice" (0678, SAMSARA-DRIVER-APP-TRAINING-PLAN §11, D-ST11): every stop of the film is passed and
+ * the lesson's practice — finishing a task on the app replica — is still to do. A lesson with a practice
+ * is passed only when both are.
+ */
+export type LessonStatus = "locked" | "watch" | "rewatch" | "quiz" | "practice" | "passed";
 
 export interface CourseLesson {
   lessonId: string;
   /** The film's state for this driver, or null when the film has no published version (skipped). */
   film: FilmState | null;
+  /** The lesson's practice, if its cut has one: passed by a run the server replayed, or not yet. */
+  practice?: "open" | "passed" | null;
 }
 
 /** Each lesson's status, in order. A lesson with no published version is left out. */
@@ -20,7 +27,8 @@ export function lessonStatuses(lessons: readonly CourseLesson[]): Array<{ lesson
   let open = true;
   for (const l of lessons) {
     if (!l.film) continue;
-    const status: LessonStatus = !open ? "locked" : l.film.kind;
+    const filmDone = l.film.kind === "passed";
+    const status: LessonStatus = !open ? "locked" : filmDone && l.practice === "open" ? "practice" : l.film.kind;
     out.push({ lessonId: l.lessonId, status });
     if (status !== "passed") open = false;
   }

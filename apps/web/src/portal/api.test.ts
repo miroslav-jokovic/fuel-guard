@@ -95,7 +95,7 @@ describe("an answer with no signal", () => {
   it("waits, then goes with the next flush and brings back its result", async () => {
     const api = createApi(TOKEN, new MemoryStorage());
     replies.push("offline");
-    expect(await api.answer("a1", "q1", "c1")).toBeNull();
+    expect(await api.answer("a1", "q1", { choiceId: "c1" })).toBeNull();
     expect(api.pending()).toBe(1);
     replies.push({ status: 200, body: { correct: true } });
     expect(await api.flushAnswers()).toEqual([{ questionId: "q1", result: { correct: true } }]);
@@ -106,7 +106,7 @@ describe("an answer with no signal", () => {
   it("is not kept when the server refuses it, and the page hears why", async () => {
     const api = createApi(TOKEN, new MemoryStorage());
     replies.push({ status: 409, body: { error: { code: "answered", message: "Already answered." } } });
-    await expect(api.answer("a1", "q1", "c1")).rejects.toMatchObject({ code: "answered", status: 409 });
+    await expect(api.answer("a1", "q1", { choiceId: "c1" })).rejects.toMatchObject({ code: "answered", status: 409 });
     expect(api.pending()).toBe(0);
   });
 });

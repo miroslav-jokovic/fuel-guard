@@ -2,8 +2,11 @@ import type {
   TrainingAnswerResult,
   TrainingPortalFilm,
   TrainingPortalHome,
+  TrainingPortalPractice,
   TrainingPortalQuiz,
+  TrainingPracticeResult,
 } from "@silvicom/shared";
+import type { SimInput } from "@silvicom/shared/sim";
 import { mergeQueued, type QueuedSpan } from "./signal";
 
 /**
@@ -81,20 +84,52 @@ export function createApi(token: string, store: Storage = localStorage) {
       return read<QueuedSpan>(spanKey).length ? null : "sent";
     },
 
-    /** Answer one question. `null` = no signal; the answer waits and goes with `flushAnswers`. */
-    async answer(attemptId: string, questionId: string, choiceId: string): Promise<TrainingAnswerResult | null> {
+    /**
+     * Answer one question — a letter, or (a tap question, 0678) one tap per screen in the screen's own
+     * pixels. `null` = no signal; the answer waits and goes with `flushAnswers`.
+     */
+    async answer(attemptId: string, questionId: string, given: { choiceId: string } | { taps: Array<{ x: number; y: number }> }): Promise<TrainingAnswerResult | null> {
+      const body = { attemptId, questionId, ...given };
       try {
-        return await call<TrainingAnswerResult>("/answers", { method: "POST", body: JSON.stringify({ attemptId, questionId, choiceId }) });
+        return await call<TrainingAnswerResult>("/answers", { method: "POST", body: JSON.stringify(body) });
       } catch (e) {
         if (!isOffline(e)) throw e;
-        write(answerKey, [...read(answerKey), { attemptId, questionId, choiceId }]);
+        write(answerKey, [...read(answerKey), body]);
+        return null;
+      }
+    },
+
+    /** Start or resume the lesson's practice (0678, SAMSARA-DRIVER-APP-TRAINING-PLAN §11.4). */
+    practice: (versionId: string) => call<TrainingPortalPractice>(`/films/${versionId}/practice`, { method: "POST" }),
+
+    /**
+     * The practice's whole tap log so far. It is saved on the phone first (`practiceKey`), so a driver
+     * who loses signal mid-task loses nothing; the server answers with its own verdict from a replay.
+     * `null` = no signal: the log waits and goes with the next call.
+     */
+    async practiceLog(runId: string, inputs: SimInput[], finish: boolean): Promise<TrainingPracticeResult | null> {
+      store.setItem(`training:${token}:practice:${runId}`, JSON.stringify({ inputs, finish }));
+      try {
+        const out = await call<TrainingPracticeResult>(`/practice-runs/${runId}`, { method: "POST", body: JSON.stringify({ inputs, finish }) });
+        store.removeItem(`training:${token}:practice:${runId}`);
+        return out;
+      } catch (e) {
+        if (!isOffline(e)) throw e;
+        return null;
+      }
+    },
+    /** A practice log saved on this phone and not yet sent, if any. */
+    savedPracticeLog: (runId: string): { inputs: SimInput[]; finish: boolean } | null => {
+      try {
+        return JSON.parse(store.getItem(`training:${token}:practice:${runId}`) ?? "null");
+      } catch {
         return null;
       }
     },
 
     /** Send waiting answers; returns each one's result, in order, for those that went. */
     async flushAnswers(): Promise<Array<{ questionId: string; result: TrainingAnswerResult }>> {
-      const waiting = read<{ attemptId: string; questionId: string; choiceId: string }>(answerKey);
+      const waiting = read<{ attemptId: string; questionId: string; choiceId?: string; taps?: Array<{ x: number; y: number }> }>(answerKey);
       const done: Array<{ questionId: string; result: TrainingAnswerResult }> = [];
       while (waiting.length) {
         const a = waiting[0]!;

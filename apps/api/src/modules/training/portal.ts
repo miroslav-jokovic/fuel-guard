@@ -8,6 +8,8 @@ import {
   drawSegment,
   gradeQuiz,
   segmentsOf,
+  TAP_ANSWERED,
+  answeredRight,
   type PoolQuestion,
   type TrainingAnswer,
   type TrainingAnswerFeedback,
@@ -166,14 +168,20 @@ export async function recordProgress(admin: SupabaseClient, link: Link, p: Train
 }
 
 async function poolOf(admin: SupabaseClient, orgId: string, versionId: string): Promise<PoolQuestion[]> {
-  const { data, error } = await admin.from("training_questions").select("id, chapter, point, prompt, choices, answer, why").eq("org_id", orgId).eq("version_id", versionId);
+  const { data, error } = await admin.from("training_questions").select("id, chapter, point, prompt, kind, choices, answer, steps, why").eq("org_id", orgId).eq("version_id", versionId);
   if (error) fail("questions not read", error);
   return (data ?? []) as PoolQuestion[];
 }
 
-/** A right answer learns why; a wrong one learns nothing until its retry is right (D-TR15). */
-const feedbackOf = (q: PoolQuestion, choice: string): TrainingAnswerFeedback =>
-  q.answer === choice ? { right: true, answer: q.answer, why: q.why, chapter: q.chapter } : { right: false, answer: null, why: null, chapter: q.chapter };
+/**
+ * A right answer learns why; a wrong one learns nothing until its retry is right (D-TR15). A tap question's
+ * "answer" is never sent at all — not even after a right tap: the page already showed where the driver
+ * tapped, and the right area of a step is the retry's answer key.
+ */
+const feedbackOf = (q: PoolQuestion, given: string | undefined, taps: ReadonlyArray<{ x: number; y: number }> | undefined): TrainingAnswerFeedback =>
+  answeredRight(q, given, taps)
+    ? { right: true, answer: q.kind === "tap" ? null : q.answer, why: q.why, chapter: q.chapter }
+    : { right: false, answer: null, why: null, chapter: q.chapter };
 
 /** Start the open stop's questions, or return the open attempt (a driver who lost signal mid-stop continues). */
 export async function startQuiz(admin: SupabaseClient, link: Link, versionId: string): Promise<TrainingPortalQuiz | TrainingRefusal> {
@@ -206,20 +214,27 @@ export async function startQuiz(admin: SupabaseClient, link: Link, versionId: st
   const byId = new Map(pool.map((q) => [q.id, q]));
   const chapter = byId.get(attempt.served[0]?.questionId ?? "")?.chapter ?? 0;
   const answered: TrainingPortalQuiz["answered"] = {};
-  for (const [qid, choice] of Object.entries(attempt.answers ?? {})) {
+  for (const [qid, given] of Object.entries(attempt.answers ?? {})) {
     const q = byId.get(qid);
-    if (q) answered[qid] = feedbackOf(q, choice);
+    if (q) answered[qid] = feedbackOf(q, given, attempt.taps?.[qid]);
   }
+  // A tap question's screens, signed for minutes; its right area stays on the server.
+  const servedQs = attempt.served.map((x) => byId.get(x.questionId)).filter((q): q is PoolQuestion => !!q);
+  const signed = await signPaths(admin, servedQs.flatMap((q) => (q.kind === "tap" ? (q.steps ?? []).map((st) => st.img) : [])));
   return {
     attemptId: attempt.id,
     chapter,
     chapterTitle: chapterSpans(film.version.chapters ?? [], film.version.duration_ms)[chapter]?.title ?? "Whole video",
     answered,
-    questions: attempt.served.flatMap((s) => {
+    questions: attempt.served.flatMap((s): TrainingPortalQuiz["questions"] => {
       const q = byId.get(s.questionId);
       if (!q) return [];
+      if (q.kind === "tap") {
+        const steps = (q.steps ?? []).map((st) => ({ imgUrl: signed.get(st.img) ?? "", w: st.w, h: st.h, ...(st.label ? { label: st.label } : {}) }));
+        return [{ id: q.id, prompt: q.prompt, kind: "tap", choices: [], steps }];
+      }
       const text = new Map(q.choices.map((c) => [c.id, c.text]));
-      return [{ id: q.id, prompt: q.prompt, choices: s.order.map((id) => ({ id, text: text.get(id) ?? "" })) }];
+      return [{ id: q.id, prompt: q.prompt, kind: "choice", choices: s.order.map((id) => ({ id, text: text.get(id) ?? "" })), steps: null }];
     }),
   };
 }
@@ -241,17 +256,22 @@ export async function answer(admin: SupabaseClient, link: Link, a: TrainingAnswe
   const pool = await poolOf(admin, link.orgId, attempt.version_id);
   const q = pool.find((x) => x.id === a.questionId);
   if (!q) return refuse(404, "not_found", "That question is gone.");
+  // A tap question is answered with taps, one per step; a choice question with a letter (0678).
+  if ((q.kind === "tap") !== (a.taps !== undefined)) return refuse(422, "wrong_kind", q.kind === "tap" ? "Tap the screen to answer." : "Pick an answer.");
+  if (q.kind === "tap" && a.taps!.length !== (q.steps ?? []).length) return refuse(422, "wrong_steps", "Answer every screen of this question.");
   const prior = attempt.answers ?? {};
+  const priorTaps = attempt.taps ?? {};
   // The first answer counts: answering again after seeing the right one would grade the reveal, not the driver.
-  const choice = prior[a.questionId] ?? a.choiceId;
-  const answers = { ...prior, [a.questionId]: choice };
+  const given = prior[a.questionId] ?? (q.kind === "tap" ? TAP_ANSWERED : a.choiceId!);
+  const answers: Record<string, string> = { ...prior, [a.questionId]: given };
+  const taps = q.kind === "tap" ? { ...priorTaps, [a.questionId]: priorTaps[a.questionId] ?? a.taps! } : priorTaps;
   // When each answer arrived (0650, §3.1): the office's "answered too fast" flag. The first one stands.
   const answeredAt = { ...(attempt.answered_at ?? {}), [a.questionId]: attempt.answered_at?.[a.questionId] ?? new Date().toISOString() };
   const done = attempt.served.every((s) => answers[s.questionId]);
   const { data: version } = await admin.from("training_versions").select("duration_ms, chapters").eq("org_id", link.orgId).eq("id", attempt.version_id).maybeSingle();
   const v = version as { duration_ms: number; chapters: Array<{ title: string; startMs: number }> } | null;
-  const graded = done ? gradeQuiz(attempt.served, pool, answers) : null;
-  const patch: Record<string, unknown> = { answers, answered_at: answeredAt };
+  const graded = done ? gradeQuiz(attempt.served, pool, answers, taps) : null;
+  const patch: Record<string, unknown> = { answers, answered_at: answeredAt, ...(q.kind === "tap" ? { taps } : {}) };
   if (graded) Object.assign(patch, { submitted_at: new Date().toISOString(), correct: graded.correct, passed: graded.passed, missed_chapters: graded.missedChapters });
   const { error: ue } = await admin.from("training_attempts").update(patch).eq("org_id", link.orgId).eq("id", attempt.id).is("submitted_at", null);
   if (ue) fail("answer not kept", ue);
@@ -263,7 +283,7 @@ export async function answer(admin: SupabaseClient, link: Link, a: TrainingAnswe
   if (graded?.passed) await markCompleteIfDone(admin, link);
   // Chapter indexes are clamped to the film's chapters, so the page never names a chapter that is not there.
   const chapterCount = v ? chapterSpans(v.chapters ?? [], v.duration_ms).length : 1;
-  const fb = feedbackOf(q, choice);
+  const fb = feedbackOf(q, given, taps[a.questionId]);
   return {
     feedback: { ...fb, chapter: Math.min(fb.chapter, chapterCount - 1) },
     result: graded ? { correct: graded.correct, total: graded.total, passed: graded.passed, missedChapters: graded.missedChapters } : null,
