@@ -8,6 +8,9 @@ import { resolveIdleCostBasis } from "../idleCostBasis.js";
 import { readIdleEquipment } from "../idleEquipment.js";
 import { readIdleEngineAvoidable } from "../idleEngineAvoidable.js";
 import { readIdleBurnRates } from "../idleBurnRates.js";
+import { readIdleEpisodeList } from "../idleEpisodeReads.js";
+import { requireSurface } from "../../../middleware/requireSurface.js";
+import { idleEpisodeQuerySchema, SURFACES, type SurfaceGate } from "@silvicom/shared";
 
 /** A year, like the fuel report: each park row is small, but the bound keeps a URL from asking for all time. */
 const MAX_AVOIDABLE_DAYS = 366;
@@ -35,6 +38,19 @@ const MAX_AVOIDABLE_DAYS = 366;
  * ── NO AUDIT ROW ───────────────────────────────────────────────────────────────────────────────
  * `writeAudit` is for state changes. This is a read of two numbers the page already displays.
  */
+/**
+ * The Follow-ups desk's own section gate, read from its catalogue entry rather than written here. It goes in
+ * front of `requireSurface` as the desk's router puts its section gate in front: the section is the
+ * matrix's answer the route ledger sees, the surface the Permissions page's per-screen answer on top.
+ */
+const DESK_KEY = "maintenance.follow-ups";
+function deskSectionGate(): Extract<SurfaceGate, { kind: "section" }> {
+  const gate = SURFACES.find((s) => s.key === DESK_KEY)?.gate;
+  if (gate?.kind !== "section") throw new Error(`${DESK_KEY} is no longer a section-gated screen — re-derive the idle episodes gate`);
+  return gate;
+}
+const DESK_GATE = deskSectionGate();
+
 export function idleRouter(): Router {
   const router = Router();
   router.use(requireAuth, requireOrg);
@@ -89,6 +105,24 @@ export function idleRouter(): Router {
     asyncHandler(async (req, res) => {
       const admin = getSupabaseAdmin(getAppLocals(req).env);
       res.json({ ok: true, data: await readIdleBurnRates(admin, req.auth!.orgId!) });
+    }),
+  );
+
+  // IDLE-TEXTS IT4 (D-IT11): the idle-text episodes for Follow-ups › Idling. Gated on the DESK's screen,
+  // not on `safety: view`: the tab lives on Follow-ups, so whoever the Permissions page lets work the desk
+  // reads it, and nobody else (the catalogue's answer, D-SURF2 — never a role list here). Nothing writes.
+  router.get(
+    "/episodes",
+    requireSection(DESK_GATE.section, DESK_GATE.level),
+    requireSurface(DESK_KEY),
+    asyncHandler(async (req, res) => {
+      const q = idleEpisodeQuerySchema.safeParse(req.query);
+      if (!q.success) {
+        res.status(400).json(apiError("bad_request", "Expected range=today or range=week."));
+        return;
+      }
+      const admin = getSupabaseAdmin(getAppLocals(req).env);
+      res.json(await readIdleEpisodeList(admin, req.auth!.orgId!, q.data.range));
     }),
   );
 

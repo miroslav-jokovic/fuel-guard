@@ -1,6 +1,8 @@
 # Integration API — plan (2026-12-01)
 
-**Status: PROPOSED — waiting on the owner's rulings Q-API1–Q-API7 (§7).** Decision IDs `D-API*`,
+**Status: ACCEPTED 2026-12-01 — Q-API1–7 ruled "as recommended", with the revision D-API12–16 (§2b):
+outside parties the owner approves are the primary consumer, not our own parallel system.** API-1 is
+next. Decision IDs `D-API*`,
 questions `Q-API*`, steps `API-*`. Related, and read before building:
 `architecture/PLATFORM-HARDENING-PROGRAM-PLAN.md` (D-PH4 tenant isolation, D-PH11 lane order),
 `architecture/AI-NATIVE-PLATFORM-PLAN.md` (D-AIN3 capability registry, AIN-8 MCP),
@@ -75,7 +77,8 @@ each with a test:
 - the `driver` role — keys are not issued to drivers or to system members with that role (the driver
   app's device flows are the driver's door).
 
-**D-API3 — Two tiers, labelled honestly.**
+**D-API3 — Two tiers, labelled honestly.** *(Amended by D-API12: the Stable tier is no longer
+trigger-gated; it is the main line.)*
 - **Complete tier — `/api/*`, now.** Everything, unversioned: a route may change in any release, as it
   does for the web today. It is for **first-party** systems. It is safe for the parallel system *if*
   that system builds against `@silvicom/shared` contracts in this monorepo, where CI fails the PR that
@@ -162,7 +165,9 @@ It covers EFS card control, overrides and permission edits — the 38 files that
 - The Developers page links the index and a "first call" example (curl + TypeScript using
   `@silvicom/shared`).
 
-**D-API10 — What may ship before PH-50, and what may not.**
+**D-API10 — What may ship before PH-50, and what may not.** *(Amended by D-API12: the Stable tier
+joins the "does not wait" list. Its credentials are the same single-org keys, so the argument below
+holds for it unchanged. Only credentials that serve many orgs — OAuth apps, MCP — wait.)*
 A key is bound to exactly one org (never switchable by a header) and has at most the reach of a member
 with the same role. Its blast radius is therefore that of a stolen browser session, only longer-lived
 — which the expiry, IP allowlist, ceiling and instant revoke answer. So **the complete tier, system
@@ -178,6 +183,74 @@ is no new obligation, only a reason not to loosen it.
 already is one; a second hop adds a deploy and no control); keys in query strings (they end up in
 logs); per-customer endpoints; a Zapier/Make app before the Stable tier (until then they use
 webhooks + the complete tier through their generic HTTP steps); exposing the platform console.
+
+---
+
+## 2b. Revision 2026-12-01 — built for anyone we approve, not for our own project
+
+The owner, ruling Q-API1–7: *"As recommended, but don't focus on our project — we need this to be
+accessible from anyone we approve."* The parallel system is one consumer among many. The design
+centre is an **outside company** that Silvicom approves, that does not live in this repository, and
+that CI cannot protect. Consequences:
+
+**D-API12 — The Stable tier `/v1` is the main line, built right after keys; it is not trigger-gated.**
+An outside developer cannot build on routes that change every release (D-API3's complete tier), so
+`/v1` is what we hand an approved party. The complete tier still answers a key — that is the "really
+full access" — but it is documented as *unversioned, may change in any release*. Every key call to
+`/api/*` is counted per route (`requestMetrics`, principal kind = key). Those counts decide which
+`/v1` resource is built next: usage, not guesses, orders the coverage.
+
+**D-API13 — How `/v1` looks — one set of rules for every resource.**
+- **Paths:** `/v1/<resource>` and `/v1/<resource>/{id}`, plural nouns (`/v1/trucks`,
+  `/v1/fuel-transactions`). Actions that are not create/update are sub-resources
+  (`POST /v1/fuel-cards/{id}/lock`).
+- **Lists:**
+  - cursor paging: `?limit=` (max 500, default 100), `?cursor=`, with `next_cursor` in the response;
+  - `?updated_since=<ISO-8601>` on every list, so a partner can sync changes instead of re-reading
+    everything;
+  - filters only where the page shows the same filter.
+- **Values:** IDs are our existing UUIDs. Times are ISO-8601 UTC. Calendar days are `YYYY-MM-DD`, with
+  the org's time zone named in the field description (the "day ≠ instant" rule). Money is a decimal
+  string plus `currency`.
+- **Errors:** the existing `apiErrorSchema` envelope, plus `request_id`.
+- **Writes** accept `Idempotency-Key`, and on `/v1` it is required for POST. This pulls API-4b's
+  replay store forward into the `/v1` foundation.
+- **Contracts:** each resource's request and response is a Zod schema in
+  `packages/shared/src/publicApi/`. It is **derived** from the module's existing contract
+  (`.pick`/`.extend`), never retyped. The router uses the same `requireSection`/`requireSurface`
+  gates, and the handlers call the same module services the pages call. `/v1` adds no second
+  permission or business logic.
+- **OpenAPI 3.1** is generated from those schemas with Zod 4's built-in `z.toJSONSchema` into
+  `docs/api/openapi.v1.json`.
+
+**D-API14 — Compatibility is enforced by a gate, not by memory.**
+`lint:api-compat` regenerates `openapi.v1.json` and compares it with the committed copy. Additions
+pass. A removed path, a removed or renamed field, a narrowed type, or a newly required input fails —
+unless the PR also adds a line to `docs/api/CHANGELOG.md` *and* marks the old shape with `Deprecation`
+and a `Sunset` date at least 6 months out. The gate is added to `ci.yml`'s `gates` job in the same PR.
+A breaking change that is truly necessary becomes `/v2` beside `/v1`, never an edit of `/v1`.
+
+**D-API15 — Outside developers get a portal, a sandbox, and terms.**
+- **Portal:** a public page `/developers`. It has no sign-in and holds no data, only docs. It renders
+  `openapi.v1.json` with our own components rather than a new dependency, plus a "first call" guide,
+  the webhook signature recipe, the changelog, and request limits.
+- **Sandbox:** staging. It is a separate database holding only the demo org from `seed.sql`, so it has
+  no real customer data. Partners get `s360_test_` keys there, issued by Silvicom, and they integrate
+  against the demo org before a production key exists.
+- **Access request:** for now, a partner asks Silvicom (an email address on the portal). Silvicom turns
+  on `api_access` and the org admin issues the key (Q-API1 (a)). A self-service request form is later
+  and only if volume asks for it.
+- **Terms:** an API terms-of-use document (permitted use, no resale of data, suspension on abuse, data
+  protection). **This is an owner/counsel action, and no outside party gets a production key before
+  it exists** (§7, new item A-API1).
+
+**D-API16 — An outside company's key starts narrower than "admin".**
+An approved partner is a *system member* named after the partner. Its role is chosen by the admin; the
+create form proposes the role that covers the sections the partner asked for, with a ceiling of
+`none` on `settings` and `admin`. Those two sections hold the keys, the permission matrix and the
+members list, and a partner reaching them can widen its own access. The admin may lift that default,
+but only explicitly and under step-up, and the act is audited. A personal key (Q-API6) is for a
+person inside the org and is not offered to outside companies.
 
 ---
 
@@ -203,20 +276,23 @@ caller ── Authorization: Bearer s360_live_… ──▶ requireAuth
 
 Each step is one PR unless noted; each lands on staging by merge and on production with a release.
 
+*Renumbered by the 2026-12-01 revision (D-API12). Nothing had been built under the old numbers.*
+
 | Step | What ships | Done when (check on staging) |
 |---|---|---|
-| **API-0** | This plan; owner rulings on Q-API1–7 recorded in §7 | Rulings written in |
-| **API-1** | Migration (next number): `api_keys`; `webhook_endpoints`, `webhook_events`, `webhook_deliveries`; `api_access` entry for `org_modules`; RLS on all four; matrix `supabase/tests/api-keys.test.mjs` (deny-all for clients, one key per hash, `webhook_events` append-only, retention rules). New tables → no reader-ordering hold, but the reader still ships in the NEXT merge (CLAUDE.md) | `migrate-staging` applied; matrix prints `RESULT` |
-| **API-2a** | `lib/apiKey.ts`; the key branch in `authenticate()`; `membershipVerdict` key mode; D-API2 exclusions; D-API5 step-up refusal; per-key limiter; `meta.api_key_id` in audit | Tests: key reads a `view` route; key refused on a `none` section; ceiling narrows; revoked → 401 within 15 s; suspended owner → 401; expired → 401; wrong-env prefix → 401; `/api/me/devices` refuses a key; step-up route → 403 without exemption, 200 with; route-auth fitness test covers the key path |
-| **API-2b** | Issuance API under `/api/settings/api-keys` (admin + step-up + `api_access` on): create system member, issue, list, revoke, set ceiling/IP/expiry/step-up exemption; platform console toggle for `api_access` | On staging: platform turns it on for the Silvicom org; an admin issues a system key; `curl` with it lists trucks; revoke; the same `curl` gets 401 |
-| **API-3** | Web **Settings → Developers**: Keys tab (list, create drawer with one-time reveal, revoke), "System" badge in Members; gate tags + `scripts/api-route-index.mjs` + `docs/api/ROUTES.generated.md` + `lint:api-route-index` in `ci.yml`. ⚠ New page requests need answers in `apps/web/tutorials/stub.ts` if a recorded scenario visits Settings | Page works on staging at desk and phone width; gate goes red when a route is added without regenerating |
-| **API-4a** | `webhookEventsContract.ts`; `emitEvent`; `webhook_deliver` queue kind (registered in `queue/registry.ts`, runs on the consumer — `docs/WORKER-DEPLOYMENT.md`); signing; retries; SSRF guard; the events ruled in Q-API4 wired into their modules; Developers → Webhooks tab (endpoints, secret reveal once, "send test event", delivery log, replay) | A test endpoint (e.g. a request bin the owner controls) receives a signed `test.ping` and a real event; signature verifies with the documented recipe; a 500 from the receiver retries on schedule |
-| **API-4b** | `Idempotency-Key` replay store; nightly event reconciliation (D-API8 gap) | Same write twice with one key → one row, same answer |
-| **API-5** *(trigger: first outside consumer)* | Stable `/v1` over the capability registry, OpenAPI 3.1 from Zod, compatibility policy, served through PH-50's `withOrg` | Requires PH-50 merged for the modules `/v1` reads |
-| **API-6** *(trigger: outside app or AI client)* | OAuth 2.1 (authorization code + PKCE, client credentials) and the MCP adapter (= AIN-8) | Requires API-5 and PH-51's ratchet |
+| **API-0** | This plan; rulings Q-API1–7 and the D-API12–16 revision | ✅ 2026-12-01 |
+| **API-1** | Migration (next number): `api_keys` (D-API6 columns + section ceiling, IP allowlist, expiry, step-up exemption, revoked) and the `api_access` entry for `org_modules`. RLS on, deny-all; matrix `supabase/tests/api-keys.test.mjs` (clients denied, hash unique, a revoked key cannot be un-revoked by UPDATE). Webhook tables are NOT here: they arrive with their `events` module in API-6 (Q-API7 (a)). New table → exempt from reader ordering, but the reader still ships in the NEXT merge | `migrate-staging` applied; matrix prints `RESULT` |
+| **API-2a** | `lib/apiKey.ts`; the key branch in `authenticate()`; `membershipVerdict` key mode; D-API2 exclusions; D-API5 step-up refusal; per-key limiter; `meta.api_key_id` in audit; principal kind in `requestMetrics` | Tests: key reads a `view` route; key refused on a `none` section; ceiling narrows; revoked → 401 within 15 s; suspended owner → 401; expired → 401; wrong-env prefix → 401; `/api/me/devices` refuses a key; step-up route → 403 without exemption, 200 with; the route-auth fitness test covers the key path |
+| **API-2b** | Issuance API under `/api/settings/api-keys` (admin + step-up + `api_access` on): create system member (D-API16 default ceiling), issue, list, revoke, set ceiling/IP/expiry/step-up exemption; platform console toggle for `api_access` | On staging: platform turns it on for the demo org; admin issues a system key; `curl` lists trucks; revoke; same `curl` → 401 |
+| **API-3** | Web **Settings → Developers** (Keys tab, one-time reveal, revoke, "System" badge in Members); gate tags + `scripts/api-route-index.mjs` + `docs/api/ROUTES.generated.md` + `lint:api-route-index` in `ci.yml`. ⚠ If a recorded tutorial scenario visits Settings, the new request needs an answer in `apps/web/tutorials/stub.ts` | Page works at desk and phone width; gate goes red when a route is added without regenerating |
+| **API-4** | **`/v1` foundation** (D-API13/14): `/v1` router + envelope + cursor paging + `updated_since`; `packages/shared/src/publicApi/`; `Idempotency-Key` replay store (24 h); OpenAPI generator → `docs/api/openapi.v1.json`; `lint:api-compat` in `ci.yml`; first resources, read-only: `trucks`, `trailers`, `drivers`, `loads`, `fuel-transactions` | A `s360_test_` key pages through all five on staging with `updated_since`; a PR that renames a field goes red on `lint:api-compat` |
+| **API-5** | **Developer portal** `/developers` (D-API15): renders the OpenAPI file, first-call guide, limits, changelog, access-request address | Opens without sign-in on staging; every `/v1` path in the spec appears |
+| **API-5w** *(waves, one PR per section)* | `/v1` coverage, ordered by the key-usage counts of D-API12: per section, list/get plus the writes its pages offer (with idempotency). Sections: fuel, dispatch, safety, hazmat, roster, equipment, recruitment, accounting, billing, maintenance. A generated coverage table in the portal shows what `/v1` has per section | Each wave: the compat gate is green, resources are in the spec, and a test proves the section's `requireSection` refuses a key without access |
+| **API-6** *(after platform Phase 2, Q-API7 (a))* | Outgoing webhooks (D-API8): the `events` module, its three tables (migration), `webhookEventsContract.ts`, `emitEvent`, `webhook_deliver` queue kind (consumer — `docs/WORKER-DEPLOYMENT.md`), signing, retries, SSRF guard, the eight events of Q-API4, Developers → Webhooks tab, nightly reconciliation | A test endpoint receives a signed `test.ping` and a real event; the signature verifies with the portal's recipe; a 500 retries on schedule |
+| **API-7** *(trigger: a partner app serving many carriers, or an AI client)* | OAuth 2.1 (authorization code + PKCE, client credentials) and the MCP adapter (= AIN-8) | Requires PH-50/PH-51 for the modules it reads |
 
-Rough size: API-1 to API-4b are about 7 PRs. The parallel system can make its first real call at the
-end of **API-2b**.
+An outside partner can integrate against the sandbox at the end of **API-4** (reads) and read the
+docs at **API-5**. Before a **production** key goes to an outside company, A-API1 (terms) must exist.
 
 ---
 
@@ -229,6 +305,8 @@ end of **API-2b**.
 | The parallel system breaks when an internal route changes | D-API3 + Q-API2: in the monorepo, CI catches it; outside it, the Stable tier is the answer and becomes the trigger for API-5 |
 | Webhook storms (backfills emit thousands of events) | Backfill paths call `emitEvent` with `{ quiet: true }` (no event) unless the event type says otherwise; per-endpoint concurrency 4 |
 | Webhook delivery used to probe our network | `ssrfGuard`, no redirects, HTTPS only on production |
+| An outside partner widens its own access | D-API16: system members start with a `none` ceiling on `settings` and `admin`; keys can never manage keys (D-API2) |
+| An outside partner's integration breaks on our release | `/v1` + `lint:api-compat` (D-API14); the complete tier is documented as unversioned |
 | `api_access` turned on for an org by mistake | Off by default; only the platform console turns it on, audited in `platform_audit_log` |
 
 ---
@@ -244,6 +322,16 @@ end of **API-2b**.
 ---
 
 ## 7. Open questions (owner)
+
+**Ruled 2026-12-01 by the owner: all seven "as recommended" — Q-API1 (a), Q-API2 superseded by
+D-API12 (the consumer is anyone approved, so the Stable tier is built regardless of where our own
+system lives), Q-API3 (a), Q-API4 the eight events, Q-API5 (a), Q-API6 (a) for people inside the org
+(D-API16), Q-API7 (a).** The question texts below are kept as asked.
+
+**A-API1 — Owner/counsel action, open:** API terms of use (permitted use, no resale or onward
+disclosure of the carrier's data, suspension on abuse, data protection, liability). No production key
+goes to an outside company before it exists; sandbox keys may. Route it with the other counsel items
+(`counsel-review` package).
 
 **Q-API1 — Who may approve?**
 (a) Silvicom turns on `api_access` per org, and that org's admin issues keys. (b) Only a Silvicom
@@ -294,3 +382,8 @@ build straight through. (c) Wait for Phase 2 for all of it.
 
 - 2026-12-01 — Plan written from the owner's ask; baseline measured on origin/main `0b9a454e9`.
   Waiting on Q-API1–7.
+- 2026-12-01 — Owner ruled Q-API1–7 "as recommended", adding: *don't focus on our project — accessible
+  from anyone we approve.* Revision D-API12–16 (§2b): `/v1` moves to the main line right after keys;
+  the D-API10 argument extended to it; portal + staging sandbox + terms (A-API1); outside partners
+  start narrower than admin; steps renumbered (API-4 `/v1` foundation, API-5 portal, API-5w coverage
+  waves, API-6 webhooks after Phase 2, API-7 OAuth/MCP). Next: API-1.

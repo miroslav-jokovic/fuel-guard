@@ -1,7 +1,8 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import { ASSISTANT_TOOL_NAMES, type AssistantToolName, type AssistantView } from "@silvicom/shared";
+import { ASSISTANT_TOOL_NAMES, type AssistantDataset, type AssistantToolName, type AssistantView } from "@silvicom/shared";
 import { capabilityTool } from "../../lib/assistantCapability.js";
 import { ASSISTANT_CAPABILITIES } from "./assistantCapabilities.js";
+import { queryDataCapabilityFor } from "./assistantQueryData.js";
 import { openViewTool } from "./openAssistantView.js";
 
 /**
@@ -75,9 +76,16 @@ export const TOOLS: Anthropic.Tool[] = [...LEGACY_TOOLS, ...ASSISTANT_CAPABILITI
  * one question to the next. A name in the contract with no definition here, or the reverse, is a test
  * failure (`askTools.test.ts`), so the two lists cannot drift.
  */
-export function toolsFor(allowed: readonly AssistantToolName[], views: readonly AssistantView[] = []): Anthropic.Tool[] {
-  // `open_view`'s definition lists the caller's own pages (F21 Step 5), so it is built per caller; with
-  // no page to offer it is left out, whatever `allowed` says. Stable per role, as the cache needs.
-  const byName = new Map([...TOOLS, ...(views.length ? [openViewTool(views)] : [])].map((t) => [t.name, t]));
+export function toolsFor(
+  allowed: readonly AssistantToolName[],
+  views: readonly AssistantView[] = [],
+  datasets: readonly AssistantDataset[] = [],
+): Anthropic.Tool[] {
+  // `open_view`'s definition lists the caller's own pages (F21 Step 5) and `query_data`'s their own
+  // datasets (D-AIN13, per dataset since 2026-12-01), so both are built per caller; with nothing to
+  // offer, each is left out whatever `allowed` says. Stable per role, as the cache needs.
+  const byName = new Map(TOOLS.filter((t) => t.name !== "query_data").map((t) => [t.name, t]));
+  if (views.length) byName.set("open_view", openViewTool(views));
+  if (datasets.length) byName.set("query_data", capabilityTool(queryDataCapabilityFor(datasets)));
   return ASSISTANT_TOOL_NAMES.filter((n) => allowed.includes(n)).map((n) => byName.get(n)!).filter(Boolean);
 }

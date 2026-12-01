@@ -2,6 +2,7 @@ import { resolveSectionAccess, type AppSection, type SectionAccess, type Section
 import type { UserRole } from "./constants.js";
 import { moduleEnabled, type ModuleKey, type ModuleSet } from "./entitlements.js";
 import { ASSISTANT_VIEW_SURFACES, assistantViewsFor } from "./assistantViews.js";
+import { ASSISTANT_DATASET_MODULES, assistantDatasetsFor } from "./assistantDatasets.js";
 
 /**
  * Which assistant tools a caller may use (F21 R5; PLAN.md D-AI1/D-AI3; owner's rulings 2026-11-10).
@@ -54,10 +55,10 @@ export const ASSISTANT_TOOL_ACCESS = {
   count_signal: [view("fuel")],
   fuel_report: [view("fuel")],
   fuel_ranking: [view("fuel")],
-  // D-AIN13 (2026-11-30): the general data tool. Its only dataset today is the fuel fills, read by the
-  // Fuel Costs report (`fuel_spend_lines`), so it asks that page's gate. A dataset behind another gate
-  // moves this check per dataset (`insights/assistantQueryData.ts`), as `open_view` checks per page.
-  query_data: [view("fuel")],
+  // D-AIN13 (2026-11-30): the general data tool. Its gate is PER DATASET since the loads joined the fuel
+  // fills (2026-12-01): each dataset's own page gate (`assistantDatasetsFor`), as `open_view` per page, so
+  // it declares nothing here and `callerMayUseTool` asks the datasets.
+  query_data: [],
   // IFTA ledger (`fuel.ifta`; `/api/ifta/period` asks `requireSection("fuel", "view")`, no module).
   ifta_report: [view("fuel")],
   // Fuel cards (`fuel.cards`; `GET /api/fuel-cards` asks `requireSection("fuel", "view")`, no module).
@@ -204,11 +205,13 @@ const RANK: Record<SectionAccess, number> = { none: 0, view: 1, manage: 2 };
  * `assistantToolsFor`. The API reads only these (cached, `org_module_enabled`), not the whole list.
  */
 export const ASSISTANT_TOOL_MODULES: readonly ModuleKey[] = [
-  ...new Set(
-    Object.values(ASSISTANT_TOOL_ACCESS as Record<string, readonly ToolRequirement[]>)
+  ...new Set([
+    ...Object.values(ASSISTANT_TOOL_ACCESS as Record<string, readonly ToolRequirement[]>)
       .flat()
       .flatMap((r) => ("module" in r ? [r.module] : [])),
-  ),
+    // `query_data` is gated per dataset, by each dataset's page — whose module the caller must have read.
+    ...ASSISTANT_DATASET_MODULES,
+  ]),
 ];
 
 /**
@@ -224,6 +227,7 @@ export function callerMayUseTool(
   tool: AssistantToolName,
 ): boolean {
   if (tool === "open_view") return assistantViewsFor(role, claim, modules).length > 0;
+  if (tool === "query_data") return assistantDatasetsFor(role, claim, modules).length > 0;
   return (ASSISTANT_TOOL_ACCESS[tool] as readonly ToolRequirement[]).every((r) =>
     "module" in r ? moduleEnabled(modules, r.module) : RANK[resolveSectionAccess(role, r.section, claim)] >= RANK[r.level],
   );
