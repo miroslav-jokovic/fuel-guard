@@ -13,6 +13,8 @@ vi.mock("@/stores/session", async () => {
   const s = fakeSession("admin");
   return { useSessionStore: () => s };
 });
+// The carrier's calendar day (`useOrgToday`), fixed: the real one reads the org row through vue-query.
+vi.mock("@/composables/useOrgTimezone", () => ({ useOrgToday: () => () => "2026-12-01" }));
 vi.mock("@/composables/useDrivers", () => ({ useDriverQuery: () => ({ data: ref({ hire_date: "2026-01-15" }) }) }));
 const DRIVER = "11111111-1111-4111-8111-111111111111";
 const ROW = {

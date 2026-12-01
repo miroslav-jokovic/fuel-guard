@@ -34,6 +34,9 @@ import type { FileSubject } from "@/components/files/fileSubject";
 import { useExportDocument } from "@/composables/useDqExports";
 import { useDriverDropItems } from "@/composables/useFileDropItems";
 import { openPdf } from "@/lib/documentDownload";
+import { useOrgToday } from "@/composables/useOrgTimezone";
+
+const orgToday = useOrgToday();
 
 /**
  * One driver's §391.51 file (DQ redesign, D-DQ7).
@@ -93,7 +96,7 @@ function retry(): void {
   void modules.refetch();
 }
 
-const today = new Date().toISOString().slice(0, 10);
+const today = orgToday();
 
 const file = computed(() =>
   buildDqFile({

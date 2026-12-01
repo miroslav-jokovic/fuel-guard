@@ -77,6 +77,38 @@ describe("the seam between the caller and the picker", () => {
     expect(w.emitted("update:modelValue")?.at(-1)).toEqual([`${new Date().getFullYear()}-10-01`]);
   });
 
+  /** Audit 2026-12-01: the office box kept "01191985" as typed, never said what it read, and dropped an impossible date silently. */
+  it("draws the slashes as a date is typed, and says the date it read", async () => {
+    const w = await field({ modelValue: "" });
+    await w.find("input").setValue("1001");
+    expect(shown(w)).toBe("10/01");
+    expect(w.find("[data-testid=date-reading]").text()).toBe(`October 1, ${new Date().getFullYear()}`);
+    await w.find("input").setValue("01191985");
+    expect(shown(w)).toBe("01/19/1985");
+    // The plain MM/DD/YYYY says itself; no sentence under it.
+    expect(w.find("[data-testid=date-reading]").exists()).toBe(false);
+  });
+
+  it("says why a date that cannot exist is not taken, and turns red", async () => {
+    const w = await field({ modelValue: "" });
+    await w.find("input").setValue("02302024");
+    expect(w.find("[data-testid=date-reading]").text()).toBe("That month does not have that day.");
+    expect(w.find("input").attributes("aria-invalid")).toBe("true");
+    expect(w.find("input").attributes("aria-describedby")).toBe(w.find("[data-testid=date-reading]").attributes("id"));
+  });
+
+  it("asks the date-and-time box for the time rather than saving midnight", async () => {
+    const w = mount(AppDateTimeField, { props: { modelValue: "" } });
+    await flush();
+    await w.find("input").setValue("01/19/2026");
+    expect(w.find("[data-testid=date-reading]").text()).toBe("Add the time, like 01/19/2026 13:30.");
+    await w.find("input").setValue("01192026 1330");
+    await w.find("input").trigger("keydown.enter");
+    await flush();
+    expect(w.emitted("update:modelValue")?.at(-1)).toEqual(["2026-01-19T13:30"]);
+    expect(w.find("[data-testid=date-reading]").text()).toBe("January 19, 2026 at 13:30");
+  });
+
   it("takes an ISO value and shows it the way this product writes dates", async () => {
     expect(shown(await field())).toBe("06/16/2026");
   });

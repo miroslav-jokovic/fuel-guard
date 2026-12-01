@@ -18,6 +18,8 @@ vi.mock("@/composables/useCompliance", () => ({
   useQualificationRecordsQuery: () => query([]),
   useDispatchHoldQuery: () => query({ held: false, cause: null, violationOn: null }),
 }));
+// The carrier's calendar day (`useOrgToday`), fixed: the real one reads the org row through vue-query.
+vi.mock("@/composables/useOrgTimezone", () => ({ useOrgToday: () => () => "2026-12-01" }));
 vi.mock("@/composables/useModules", () => ({ useModulesQuery: () => query(null) }));
 /** F10: the driver read refused. */
 const driverRead = vi.hoisted(() => ({ fails: false }));

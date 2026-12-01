@@ -13,6 +13,9 @@ import { useSessionStore } from "@/stores/session";
 import { useToastStore } from "@/stores/toast";
 import { useUpdateDriverProfile } from "@/composables/useDrivers";
 import { formatDate } from "@/lib/format";
+import { useOrgToday } from "@/composables/useOrgTimezone";
+
+const orgToday = useOrgToday();
 
 /**
  * The four values a driver-screening lookup matches on (PSP-PLAN.md P0).
@@ -53,7 +56,7 @@ watch(
   { immediate: true },
 );
 
-const today = new Date().toISOString().slice(0, 10);
+const today = orgToday();
 const error = computed(() => (dob.value ? dateOfBirthIssue(dob.value, today) : null));
 
 /** What is still missing before this driver can be screened at all. Named, not counted. */

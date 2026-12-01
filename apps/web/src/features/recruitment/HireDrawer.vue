@@ -13,6 +13,9 @@ import { BADGE_BASE, toneClass } from "@/lib/badges";
 import { useToastStore } from "@/stores/toast";
 import { useHireApplicant, useHirePreviewQuery } from "@/features/recruitment/useHire";
 import { useApplicantChecklistQuery } from "@/features/recruitment/useApplicantChecklist";
+import { useOrgToday } from "@/composables/useOrgTimezone";
+
+const orgToday = useOrgToday();
 
 /**
  * Hiring an applicant, with the file shown before the button is pressed (H8).
@@ -65,11 +68,11 @@ const carrierRules = computed(() => federalChecks.value.some((c) => !c.federal))
 const checksDone = computed(() => checklistQ.data.value !== undefined && federalChecks.value.every((c) => c.done));
 const hire = useHireApplicant();
 
-const hireDate = ref(new Date().toISOString().slice(0, 10));
+const hireDate = ref(orgToday());
 watch(
   () => props.open,
   (open) => {
-    if (open) hireDate.value = new Date().toISOString().slice(0, 10);
+    if (open) hireDate.value = orgToday();
   },
 );
 

@@ -31,6 +31,9 @@ import {
   useRecordInquiryOutcome,
   type EmployerInquiry,
 } from "@/features/recruitment/useEmployerInquiries";
+import { useOrgToday } from "@/composables/useOrgTimezone";
+
+const orgToday = useOrgToday();
 
 /**
  * The §391.23 previous-employer inquiry record (EMPLOYER-INQUIRY-PLAN E3).
@@ -85,7 +88,7 @@ watch(composeFor, (id) => {
   if (!id) return;
   Object.assign(form, {
     method: "email" as InquiryMethod,
-    contacted_on: new Date().toISOString().slice(0, 10),
+    contacted_on: orgToday(),
     sent_to: "",
     note: "",
   });
@@ -126,7 +129,7 @@ async function close(row: EmployerInquiry, outcome: "responded" | "no_response" 
     await recordOutcome.mutateAsync({
       id: row.id,
       driverId: driverId.value,
-      input: { outcome, outcome_on: new Date().toISOString().slice(0, 10) },
+      input: { outcome, outcome_on: orgToday() },
     });
     toast.success(
       outcome === "no_response" ? "Non-response documented" : "Recorded",

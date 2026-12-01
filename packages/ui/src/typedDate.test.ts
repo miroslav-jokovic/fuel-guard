@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { maskTypedDate, parseTypedDate, spellTypedDate, typedDateText, type TypedDateKind } from "./typedDate";
+import { maskTypedDate, parseTypedDate, parseTypedDateTime, spellTypedDate, typedDateText, type TypedDateKind } from "./typedDate";
 
 /**
  * APPLICATION-SCREEN-MAP §9 (D-AM6): the owner's examples first. "1001" is October 1 of this year,
@@ -119,5 +119,24 @@ describe("the date in words", () => {
     expect(spellTypedDate("1985-10-01", "es")).toBe("1 de octubre de 1985");
     expect(spellTypedDate("2019-03")).toBe("March 2019");
     expect(spellTypedDate("2019-03", "es")).toBe("marzo de 2019");
+  });
+});
+
+describe("a date and a time typed into the office's date-and-time box", () => {
+  const at = (text: string) => {
+    const r = parseTypedDateTime(text, TODAY);
+    return r.ok ? r.iso : r.problem;
+  };
+  it("reads every way the office types one", () => {
+    expect(at("01/19/2026 13:30")).toBe("2026-01-19T13:30");
+    expect(at("1/19/26 1:30")).toBe("2026-01-19T01:30");
+    expect(at("01192026 1330")).toBe("2026-01-19T13:30");
+    expect(at("011920261330")).toBe("2026-01-19T13:30");
+  });
+  it("asks for the time rather than saving midnight, and refuses a time that cannot be", () => {
+    expect(at("01/19/2026")).toBe("needsTime");
+    expect(at("01/19/2026 25:00")).toBe("badTime");
+    expect(at("01/19/2026 13:3")).toBe("badTime");
+    expect(at("02/30/2026 10:00")).toBe("badDay");
   });
 });

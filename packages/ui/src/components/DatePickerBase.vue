@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, useAttrs, watch } from "vue";
 import { VueDatePicker } from "@vuepic/vue-datepicker";
 import AppIcon from "./AppIcon.vue";
 import { CalendarIcon, XMarkIcon } from "../icons";
 import { useTouchTargets } from "../touchTargets";
-import { parseTypedDate } from "../typedDate";
+import { maskTypedDate, parseTypedDate, parseTypedDateTime, spellTypedDate, type TypedDateTimeProblem } from "../typedDate";
 
 /**
  * The one date control. Not exported from the barrel — `AppDateField` and `AppDateTimeField` are the
@@ -87,6 +87,7 @@ const props = withDefaults(
   },
 );
 const emit = defineEmits<{ "update:modelValue": [value: string] }>();
+const attrs = useAttrs();
 
 const DATE = "MM/dd/yyyy";
 const DATE_TIME = "MM/dd/yyyy HH:mm";
@@ -119,13 +120,91 @@ const noun = "date";
  * that parser, because a typed time is not something `typedDate.ts` reads. A Date is built from local
  * parts, never from a string, because a calendar day is not an instant.
  */
-function readTyped(text: string): Date | null {
+function deviceToday(): string {
   const d = new Date();
-  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  const r = parseTypedDate(text, "any", today);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function readTyped(text: string): Date | null {
+  if (props.withTime) {
+    const r = parseTypedDateTime(text, deviceToday());
+    return r.ok ? new Date(r.year, r.month - 1, r.day, r.hour, r.minute) : null;
+  }
+  const r = parseTypedDate(text, "any", deviceToday());
   return r.ok ? new Date(r.year, r.month - 1, r.day ?? 1) : null;
 }
-const textInput = computed(() => ({ format: props.withTime ? displayFormat.value : readTyped }));
+/**
+ * ⚠ The date-and-time shape reads through `parseTypedDateTime` too since the 2026-12-01 audit. The
+ * library's own `MM/dd/yyyy HH:mm` parser read "01192026 1330" as January 1 at midnight and a date
+ * with no time as midnight, both silently — a drug-test collection saved at the wrong day and hour.
+ */
+const textInput = computed(() => ({ format: readTyped }));
+
+/**
+ * ── WHAT WAS TYPED, AND WHAT IT WAS READ AS (audit 2026-12-01) ─────────────────────────────────
+ * Until this, the office box kept whatever was typed — "01191985" stayed "01191985" — never said which
+ * date it had taken, and threw away a date that cannot exist ("02302024") without a word: nothing
+ * turned red and nothing was saved, so the office found out from a "required" refusal later, or never.
+ * Now, like the applicant's `AppTypedDate`: the slashes draw themselves while a date is typed, the
+ * date is spelled out under the box whenever what is in the box is not already the plain
+ * `MM/DD/YYYY` of it, and a date that cannot be read says why and turns the ring red.
+ *
+ * `typed` is only what the person typed; it clears when the calendar or the caller sets the value,
+ * so a date picked from the calendar shows no sentence.
+ */
+const typed = ref("");
+watch(
+  () => props.modelValue,
+  (value) => {
+    const r = readTyped(typed.value);
+    const reads = r ? (props.withTime ? isoDateTime(r) : isoDate(r)) : "";
+    if ((value ?? "") !== reads) typed.value = "";
+  },
+);
+const pad = (n: number): string => String(n).padStart(2, "0");
+const isoDate = (d: Date): string => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const isoDateTime = (d: Date): string => `${isoDate(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+const PROBLEMS: Partial<Record<TypedDateTimeProblem, string>> = {
+  badMonth: "There is no such month. Type the month first, then the day.",
+  badDay: "That month does not have that day.",
+  unreadable: "Type it in numbers, like 01/19/2026.",
+  needsTime: "Add the time, like 01/19/2026 13:30.",
+  badTime: "Type the time as hours and minutes, like 13:30.",
+};
+
+const reading = computed<{ tone: "ok" | "problem"; words: string } | null>(() => {
+  const text = typed.value.trim();
+  if (!text) return null;
+  if (props.withTime) {
+    const r = parseTypedDateTime(text, deviceToday());
+    if (r.ok) {
+      const plain = `${pad(r.month)}/${pad(r.day)}/${r.year} ${pad(r.hour)}:${pad(r.minute)}`;
+      return text === plain ? null : { tone: "ok", words: `${spellTypedDate(r.iso.slice(0, 10))} at ${pad(r.hour)}:${pad(r.minute)}` };
+    }
+    const words = PROBLEMS[r.problem];
+    return words ? { tone: "problem", words } : null;
+  }
+  const r = parseTypedDate(text, "any", deviceToday());
+  if (r.ok) return text === `${pad(r.month)}/${pad(r.day ?? 1)}/${r.year}` ? null : { tone: "ok", words: spellTypedDate(r.iso) };
+  const words = PROBLEMS[r.problem];
+  return words ? { tone: "problem", words } : null;
+});
+const readingId = `date-reading-${Math.random().toString(36).slice(2, 10)}`;
+/** The caller's own `aria-describedby` (an `AppFormField` hint or error) plus the reading's, when shown. */
+const describedBy = computed(() => {
+  const own = attrs["aria-describedby"] as string | undefined;
+  return [own, reading.value ? readingId : undefined].filter(Boolean).join(" ") || undefined;
+});
+const showsProblem = computed(() => props.invalid || reading.value?.tone === "problem");
+
+/** Masks a typed date (not the date-and-time shape, whose time has no slashes) and hands it on. */
+function onTyped(event: Event, libraryInput: (value: string | Event) => void): void {
+  const input = event.target as HTMLInputElement;
+  const text = props.withTime ? input.value : maskTypedDate(input.value, "any");
+  if (input.value !== text) input.value = text;
+  typed.value = text;
+  libraryInput(text);
+}
 
 /** An empty string is not a date; VueDatePicker wants `null` for "nothing chosen". */
 const value = computed(() => props.modelValue || null);
@@ -151,88 +230,103 @@ const INPUT_CLASS =
 </script>
 
 <template>
-  <VueDatePicker
-    :model-value="value"
-    :model-type="modelFormat"
-    :formats="{ input: displayFormat }"
-    :time-config="{ enableTimePicker: withTime, is24: true }"
-    :text-input="textInput"
-    :min-date="minDate || undefined"
-    :max-date="maxDate || undefined"
-    :disabled="disabled"
-    auto-apply
-    teleport
-    :input-attrs="{ clearable: false }"
-    :ui="touchTargets ? { menu: 'app-date-touch' } : undefined"
-    @update:model-value="onChange"
-  >
-    <template
-      #dp-input="{ value: shown, onInput, onEnter, onTab, onClear, onBlur, onKeypress, onPaste, openMenu, toggleMenu, isMenuOpen }"
+  <div>
+    <VueDatePicker
+      :model-value="value"
+      :model-type="modelFormat"
+      :formats="{ input: displayFormat }"
+      :time-config="{ enableTimePicker: withTime, is24: true }"
+      :text-input="textInput"
+      :min-date="minDate || undefined"
+      :max-date="maxDate || undefined"
+      :disabled="disabled"
+      auto-apply
+      teleport
+      :input-attrs="{ clearable: false }"
+      :ui="touchTargets ? { menu: 'app-date-touch' } : undefined"
+      @update:model-value="onChange"
     >
-      <div class="relative">
-        <input
-          v-bind="$attrs"
-          :value="shown"
-          :disabled="disabled"
-          :placeholder="placeholder"
-          :class="[
-            INPUT_CLASS,
-            touchTargets ? 'h-12' : 'h-9',
-            touchTargets ? (shown ? 'pr-24' : 'pr-12') : shown ? 'pr-16' : 'pr-9',
-            invalid ? 'ring-danger-600 focus:ring-danger-600' : 'ring-edge-control focus:ring-focus-ring',
-          ]"
-          autocomplete="off"
-          @input="onInput"
-          @keydown.enter="onEnter"
-          @keydown.tab="onTab"
-          @keydown.down.prevent="openMenu"
-          @keypress="onKeypress"
-          @paste="onPaste"
-          @blur="onBlur"
-          @click="openMenu"
-        />
-        <!-- ── THE WAI-ARIA DATE-PICKER-DIALOG SHAPE: A PLAIN INPUT, PLUS A BUTTON ──────────────
-             The input is a text field and nothing more. It carried `aria-expanded` for one commit,
-             which `aria-allowed-attr` fails on the spot — that attribute is only legal on a role
-             that has a popup, and giving a date field `role="combobox"` would then owe an
-             `aria-controls` pointing at a menu the library teleports and does not name. The APG
-             pattern the 2026-08-11 audit cites puts the state on a sibling BUTTON instead, which is
-             what this is.
+      <template
+        #dp-input="{ value: shown, onInput, onEnter, onTab, onClear, onBlur, onKeypress, onPaste, openMenu, toggleMenu, isMenuOpen }"
+      >
+        <div class="relative">
+          <input
+            v-bind="$attrs"
+            :value="shown"
+            :disabled="disabled"
+            :placeholder="placeholder"
+            :class="[
+              INPUT_CLASS,
+              touchTargets ? 'h-12' : 'h-9',
+              touchTargets ? (shown ? 'pr-24' : 'pr-12') : shown ? 'pr-16' : 'pr-9',
+              showsProblem ? 'ring-danger-600 focus:ring-danger-600' : 'ring-edge-control focus:ring-focus-ring',
+            ]"
+            autocomplete="off"
+            :aria-invalid="showsProblem ? 'true' : undefined"
+            :aria-describedby="describedBy"
+            @input="onTyped($event, onInput)"
+            @keydown.enter="onEnter"
+            @keydown.tab="onTab"
+            @keydown.down.prevent="openMenu"
+            @keypress="onKeypress"
+            @paste="onPaste"
+            @blur="onBlur"
+            @click="openMenu"
+          />
+          <!-- ── THE WAI-ARIA DATE-PICKER-DIALOG SHAPE: A PLAIN INPUT, PLUS A BUTTON ──────────────
+               The input is a text field and nothing more. It carried `aria-expanded` for one commit,
+               which `aria-allowed-attr` fails on the spot — that attribute is only legal on a role
+               that has a popup, and giving a date field `role="combobox"` would then owe an
+               `aria-controls` pointing at a menu the library teleports and does not name. The APG
+               pattern the 2026-08-11 audit cites puts the state on a sibling BUTTON instead, which is
+               what this is.
 
-             Clear sits to the LEFT of the calendar, and both are real siblings rather than
-             something inside the input's own hit area — the audit's §6.2 objection to `FilterSelect`
-             and `DateRangeFilter` is that they nest a `role="button"` inside their trigger button.
+               Clear sits to the LEFT of the calendar, and both are real siblings rather than
+               something inside the input's own hit area — the audit's §6.2 objection to `FilterSelect`
+               and `DateRangeFilter` is that they nest a `role="button"` inside their trigger button.
 
-             `mousedown.prevent` keeps focus on the input: without it the button takes focus, the
-             input blurs, VueDatePicker commits the half-typed text, and the click lands on a value
-             that changed underneath it. -->
-        <button
-          v-if="shown && !disabled"
-          type="button"
-          class="absolute inset-y-0 flex items-center justify-center rounded-control text-ink-tertiary hover:text-ink-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-          :class="touchTargets ? 'right-12 w-12' : 'right-9 w-7'"
-          :aria-label="`Clear ${noun}`"
-          @mousedown.prevent
-          @click="onClear"
-        >
-          <AppIcon :icon="XMarkIcon" class="size-4" />
-        </button>
-        <button
-          type="button"
-          :disabled="disabled"
-          class="absolute inset-y-0 right-0 flex items-center justify-center rounded-r-control text-ink-tertiary hover:text-ink-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:text-ink-disabled"
-          :class="touchTargets ? 'w-12' : 'w-9'"
-          aria-haspopup="dialog"
-          :aria-expanded="isMenuOpen"
-          :aria-label="`Choose a ${noun}`"
-          @mousedown.prevent
-          @click="toggleMenu"
-        >
-          <AppIcon :icon="CalendarIcon" class="size-4" />
-        </button>
-      </div>
-    </template>
-  </VueDatePicker>
+               `mousedown.prevent` keeps focus on the input: without it the button takes focus, the
+               input blurs, VueDatePicker commits the half-typed text, and the click lands on a value
+               that changed underneath it. -->
+          <button
+            v-if="shown && !disabled"
+            type="button"
+            class="absolute inset-y-0 flex items-center justify-center rounded-control text-ink-tertiary hover:text-ink-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+            :class="touchTargets ? 'right-12 w-12' : 'right-9 w-7'"
+            :aria-label="`Clear ${noun}`"
+            @mousedown.prevent
+            @click="onClear"
+          >
+            <AppIcon :icon="XMarkIcon" class="size-4" />
+          </button>
+          <button
+            type="button"
+            :disabled="disabled"
+            class="absolute inset-y-0 right-0 flex items-center justify-center rounded-r-control text-ink-tertiary hover:text-ink-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:text-ink-disabled"
+            :class="touchTargets ? 'w-12' : 'w-9'"
+            aria-haspopup="dialog"
+            :aria-expanded="isMenuOpen"
+            :aria-label="`Choose a ${noun}`"
+            @mousedown.prevent
+            @click="toggleMenu"
+          >
+            <AppIcon :icon="CalendarIcon" class="size-4" />
+          </button>
+        </div>
+      </template>
+    </VueDatePicker>
+    <!-- What the typed text was read as, or why it cannot be (audit 2026-12-01). Only while something
+         typed differs from the plain MM/DD/YYYY of it, so a date picked from the calendar adds no line. -->
+    <p
+      v-if="reading"
+      :id="readingId"
+      aria-live="polite"
+      :class="['mt-1 text-sm', reading.tone === 'problem' ? 'text-danger-700' : 'text-ink-secondary']"
+      data-testid="date-reading"
+    >
+      {{ reading.words }}
+    </p>
+  </div>
 </template>
 
 <!-- Unscoped: the calendar is TELEPORTED to <body>, outside this component and outside the layout that
