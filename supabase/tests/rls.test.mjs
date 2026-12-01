@@ -2467,7 +2467,7 @@ async function main() {
         `insert into training_attempts (org_id, assignment_id, version_id, served) ` +
         `select '${org}', (select id from training_assignments where org_id = '${org}' order by created_at desc limit 1), ` +
         `(select id from training_versions where org_id = '${org}' order by created_at desc limit 1), '[{"questionId":"q","order":["a","b"]}]';`,
-      // 0675: a practice's graph is shape-checked (a start screen and a screens object), and a run hangs
+      // 0678: a practice's graph is shape-checked (a start screen and a screens object), and a run hangs
       // off an assignment and a practice.
       training_practices: (org) => trainingVersionSeed(org) +
         `insert into training_practices (org_id, version_id, after_chapter, title, graph, tasks, assets_prefix, created_by) ` +

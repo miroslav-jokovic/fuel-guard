@@ -61,7 +61,7 @@ export const RETENTION_FORBIDDEN = [
   "training_versions",
   "training_questions",
   /**
-   * 0675 (SAMSARA-DRIVER-APP-TRAINING-PLAN §11): a practice is graded against its frozen graph, and a run
+   * 0678 (SAMSARA-DRIVER-APP-TRAINING-PLAN §11): a practice is graded against its frozen graph, and a run
    * is a driver's go at it, with every tap. A run is append-only by trigger (TR054/TR055); a prune would
    * leave a lesson "passed" with no practice behind it.
    */

@@ -133,11 +133,11 @@ const WAIVERS = new Map([
   // broker-mail/brokerMailAdmin.ts writes it from Settings › Broker mail. Pinned for the schema-only P2-a only.
   // broker_mail_backups (0651, BROKER-MAIL-READER-PLAN P3-a) left on 2026-11-25 in P3-b:
   // broker-mail/brokerMailBackups.ts writes it from Settings › Broker mail. Pinned for the schema-only P3-a only.
-  // The two below are SAMSARA-DRIVER-APP-TRAINING-PLAN.md §11.7's schema-only S1 (0675): a migration and its
+  // The two below are SAMSARA-DRIVER-APP-TRAINING-PLAN.md §11.7's schema-only S1 (0678): a migration and its
   // first reader never share a merge (lint:migration-ordering). Each leaves in S2b's merge, where
   // training/practices.ts writes the practice from the office API and the portal writes each run.
-  ["training_practices", "SAMSARA-DRIVER-APP-TRAINING-PLAN §11.7 S2b — training/practices.ts writes it from the office API (schema-only, 0675; leaves in S2b's merge)"],
-  ["training_practice_runs", "SAMSARA-DRIVER-APP-TRAINING-PLAN §11.7 S2b — the portal's practice routes write each run (schema-only, 0675; leaves in S2b's merge)"],
+  ["training_practices", "SAMSARA-DRIVER-APP-TRAINING-PLAN §11.7 S2b — training/practices.ts writes it from the office API (schema-only, 0678; leaves in S2b's merge)"],
+  ["training_practice_runs", "SAMSARA-DRIVER-APP-TRAINING-PLAN §11.7 S2b — the portal's practice routes write each run (schema-only, 0678; leaves in S2b's merge)"],
   // IDLE-TEXTS-PLAN.md IT2 (0677) ships schema-only: the migration and its first writer never share a merge
   // (lint:migration-ordering). All three leave in IT3, whose detector (idle/idleTextsDetector) writes the
   // episodes and texts and reads the switch.
