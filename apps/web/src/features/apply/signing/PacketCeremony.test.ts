@@ -86,15 +86,33 @@ describe("page 28 gives the drug and alcohol policy", () => {
     const link = walk.find("[data-test=policy] a");
     expect(link.attributes("href")).toBe(`/api/public/application/${TOKEN}/drug-alcohol-policy.pdf`);
     expect(link.attributes("target")).toBe("_blank");
-    expect(signButtons(walk).length).toBeGreaterThan(0);
     expect(signButtons(walk).every((b) => b.attributes("disabled") !== undefined)).toBe(true);
+    // On the line itself, where the driver is looking: the way to open Sign, not a greyed-out Sign
+    // (owner's phone, 2026-12-01 — the link below the page was off screen and the walk read as stuck).
+    const onLine = walk.find("[data-test=policy-on-line]");
+    expect(onLine.attributes("href")).toBe(`/api/public/application/${TOKEN}/drug-alcohol-policy.pdf`);
+    expect(onLine.attributes("target")).toBe("_blank");
 
     await link.trigger("click");
+    expect(walk.find("[data-test=policy-on-line]").exists()).toBe(false);
+    expect(signButtons(walk).length).toBeGreaterThan(0);
     expect(signButtons(walk).every((b) => b.attributes("disabled") === undefined)).toBe(true);
     await signButtons(walk)[0]!.trigger("click");
     await flushPromises();
     const marks = fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/mark"));
     expect(JSON.parse(String((marks[0]![1] as RequestInit).body)).placement_id).toBe("p28");
+  });
+
+  it("keeps Sign open on the policy already opened when the phone reloads the walk", async () => {
+    sessionStorage.clear();
+    const first = await mountAtPolicy();
+    await first.find("[data-test=policy-on-line]").trigger("click");
+    first.unmount();
+
+    const reloaded = await mountAtPolicy();
+    expect(reloaded.find("[data-test=policy-on-line]").exists()).toBe(false);
+    expect(signButtons(reloaded).every((b) => b.attributes("disabled") === undefined)).toBe(true);
+    sessionStorage.clear();
   });
 
   it("asks for nothing to be opened at any other place", async () => {
