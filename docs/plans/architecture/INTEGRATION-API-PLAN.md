@@ -254,6 +254,116 @@ person inside the org and is not offered to outside companies.
 
 ---
 
+## 2c. The Settings page — approving API access, in Samsara's pattern (2026-12-01)
+
+The owner, 2026-12-01: *"We can create settings page for approving API and with control what is
+approved. We can use same solution for UX for this as Samsara have for it."*
+
+**What Samsara does** (developers.samsara.com/docs/authentication, read 2026-12-01; the carrier's
+office already uses this screen for our own Samsara token):
+- Settings → **API Tokens** → *Add an API Token*. A token has a **name** (one token per
+  integration), **tag access** (default: the whole organization), and **granular scopes**.
+- Scopes are listed **by data category** (Drivers, Vehicles, Assignments, Webhooks…), each with
+  **Read and Write as separate scopes**.
+- The token text is shown **once**. Losing it means regenerating, which stops the old token.
+  Samsara's advice is to create a new token, move the integration over, then delete the old one.
+- OAuth is a separate door, for marketplace apps.
+
+**Our version — `/settings/api` ("API access"), admin only, appears only when `api_access` is on.**
+
+**D-API17 — Same screen, our vocabulary: section × Read/Write is the scope grid.** Samsara's
+"category × Read/Write" is our `AppSection` × `view`/`manage`, which already exists
+(`SECTION_ACCESS`, `resolveSectionAccess`). The grid is **derived from `APP_SECTIONS` and
+`SECTION_LABELS`**, never listed by hand. A new section appears in the grid by itself.
+- `Read` = `view`. `Write` = `manage`, and ticking Write ticks Read, as in Samsara.
+- The `admin` section is never offered: it is uneditable (D-PERM8). The `settings` section is
+  offered, but starts unticked for an outside company (D-API16).
+
+**D-API18 — "Full access", "Read-only" and "Custom" are presets over a ROLE, because ~40 API files
+check the role, not the section.** Measured 2026-12-01: `requireRole(…)` in 40 non-test API files
+(37 of them `requireRole("admin")`), plus role reads inside handlers in 27 more (`isAdmin`,
+restricted testing records, `isReadOnly`). A token that were "admin with some boxes unticked" would
+pass all of those regardless of its boxes. So:
+- Each token **acts as a role** — the system member's role, or the person's own for a personal token.
+  The presets choose that role:
+  - **Full access** → `admin`, nothing narrowed.
+  - **Read-only** → `auditor`, which reads every section it is allowed and writes nothing — the
+    product's own definition (`isReadOnly`).
+  - **Custom** → any office role, *then* the grid. The grid is pre-filled from the role's access and
+    can only **untick**; a box above the role's access is disabled, with "Dispatcher cannot write
+    Billing" as its reason.
+- **A narrowed token is refused on every role-only route** (`requireRole`) with 403
+  `token_scope_too_narrow`. Such a route asks "is this an admin?", and a narrowed token's honest
+  answer is "partly". Fail closed: only a token with no unticked box passes a role-only route.
+- The generated route index (D-API9) lists these routes as "role-gated: full-access tokens only".
+  **That list may only shrink.** Moving a route from `requireRole` to `requireSection` takes it off
+  the list and opens it to scoped tokens; that is the removal path.
+- *This is the honest limit, not a workaround:* the permission model already speaks sections, and
+  the remaining role-only routes are a known debt (the `session.canManage` story in CLAUDE.md is its
+  web twin).
+
+**D-API19 — Approving is a step, not a side effect.** Two ways to a token, both ending in an admin's
+approval under step-up:
+1. **An admin creates one** (the Samsara flow): *Create token* → name, who it is for (a person in
+   the org, or a new system member named after the company), preset/grid, environment, expiry
+   (≤ 365 days), optional IP list, optional "may perform confirmed actions" (D-API5) → **Approve and
+   create**. The approval and the creation are one act, audited as `api_key.created`.
+2. **Someone asks for one:** any office member can *Request API access* from the same page. They give
+   the integration's name, its purpose, the company it is for, and the scopes it needs.
+   - The request appears in the admin's **Requests** tab with a count badge.
+   - The admin opens it, can change the scopes (never wider than the requester asked without a
+     visible "widened" mark), and approves or declines with a reason.
+   - Approving creates the token. It is revealed once — to the **admin**, who hands it over. A token
+     never travels by email.
+   - Requests are kept, decided once, never edited after decision (`api_key_requests`, 0680).
+   - An outside company's own request from the developer portal lands in the same tab later, when
+     the portal's form exists (D-API15 — volume decides).
+
+**D-API20 — The page has four tabs, the same list kit as every Settings list (DESIGN-SYSTEM-CONTRACT
+§5.2b, §6.2a):**
+
+| Tab | Rows | Row opens (drawer) |
+|---|---|---|
+| **Tokens** | name · for (person / system, company) · access (preset name, or "Custom: 6 read, 2 write") · environment · last used (time + address) · expires (amber within 30 days, red when expired) · status | Detail: the scope grid read-only, the role it acts as, "Edit name / scopes / IP list / limit" (can only narrow without re-approval; widening is a new approval under step-up), **Revoke** (reason required), **Replace** (issues a new token with the same settings; the old one keeps working for a grace period the admin picks — 0, 24 h or 7 days, then is revoked: Samsara's "migrate, then delete" built in) |
+| **Requests** | requester · integration · company · scopes asked · asked at · status | Approve (with editable grid) / Decline (reason) |
+| **Activity** | per token: calls today / 7 days, refusals (401/403/429), last 50 requests (method, path, status, time, request id) | — |
+| **Webhooks** | arrives with API-6, not before (no dead tab) | — |
+
+- The token reveal is a one-time panel: copy button, "I have stored it" to close. Closing without
+  copying asks once.
+- Thirty days before a token expires, its creator and the org's admins get the notice through the
+  existing notifications path. Expiry is never silent.
+
+**D-API21 — Tag access (Samsara's "limit to tagged vehicles") is not offered now.** We have no
+general row-scoping by a unit group; every list would need a second filter, and a filter missed is a
+leak *inside* the org. Recorded as **Q-API8**, not routed around.
+
+**Schema for this (in 0680, still unmerged when this was written):**
+- `api_key_requests`:
+  - requester, `for_company`, integration name, purpose, requested role + ceiling;
+  - status `pending | approved | declined | withdrawn`;
+  - `decided_by` / `decided_at` / `decision_reason`, and the `api_key_id` it produced;
+  - decided once (trigger), RLS deny-all.
+- `api_key_usage_daily`: per key per day, counts of calls / 2xx / 401 / 403 / 429. Written by an
+  upsert-free increment RPC, never `.upsert()` (`lint:upserts`). The Activity tab reads it. The last
+  50 requests come from the request log the API already keeps (`requestMetrics`) — API-2a decides
+  whether that log is enough or a small ring table is needed.
+- `api_keys` gains `replaces_key_id` (the Replace flow) and `acts_as_role`. That column is a
+  **snapshot** of the role at issuance, checked at every request against the membership's role: a
+  re-roled member's tokens stop (`access_changed`), the same rule `membershipVerdict` applies to a
+  person.
+
+**Steps change:** API-3 becomes this page (it was "Developers → Keys tab"), and the platform
+console switch stays in API-2b.
+
+**Q-API8 — Tag access.** Should a token be limitable to a group of trucks, trailers or drivers, as in
+Samsara?
+(a) Not now; revisit when a partner asks.
+(b) Build unit groups first, then token tag access.
+**Recommend (a):** no consumer has asked, and it touches every list query.
+
+---
+
 ## 3. Shape
 
 ```
@@ -284,7 +394,7 @@ Each step is one PR unless noted; each lands on staging by merge and on producti
 | **API-1** | Migration (next number): `api_keys` (D-API6 columns + section ceiling, IP allowlist, expiry, step-up exemption, revoked) and the `api_access` entry for `org_modules`. RLS on, deny-all; matrix `supabase/tests/api-keys.test.mjs` (clients denied, hash unique, a revoked key cannot be un-revoked by UPDATE). Webhook tables are NOT here: they arrive with their `events` module in API-6 (Q-API7 (a)). New table → exempt from reader ordering, but the reader still ships in the NEXT merge | `migrate-staging` applied; matrix prints `RESULT` |
 | **API-2a** | `lib/apiKey.ts`; the key branch in `authenticate()`; `membershipVerdict` key mode; D-API2 exclusions; D-API5 step-up refusal; per-key limiter; `meta.api_key_id` in audit; principal kind in `requestMetrics` | Tests: key reads a `view` route; key refused on a `none` section; ceiling narrows; revoked → 401 within 15 s; suspended owner → 401; expired → 401; wrong-env prefix → 401; `/api/me/devices` refuses a key; step-up route → 403 without exemption, 200 with; the route-auth fitness test covers the key path |
 | **API-2b** | Issuance API under `/api/settings/api-keys` (admin + step-up + `api_access` on): create system member (D-API16 default ceiling), issue, list, revoke, set ceiling/IP/expiry/step-up exemption; platform console toggle for `api_access` | On staging: platform turns it on for the demo org; admin issues a system key; `curl` lists trucks; revoke; same `curl` → 401 |
-| **API-3** | Web **Settings → Developers** (Keys tab, one-time reveal, revoke, "System" badge in Members); gate tags + `scripts/api-route-index.mjs` + `docs/api/ROUTES.generated.md` + `lint:api-route-index` in `ci.yml`. ⚠ If a recorded tutorial scenario visits Settings, the new request needs an answer in `apps/web/tutorials/stub.ts` | Page works at desk and phone width; gate goes red when a route is added without regenerating |
+| **API-3** | **Settings → API access** (D-API17–20): Tokens / Requests / Activity tabs, create-and-approve drawer with the derived scope grid and presets, one-time reveal, Replace with grace period, Revoke, request-access flow, expiry notices, "System" badge in Members; gate tags + `scripts/api-route-index.mjs` + `docs/api/ROUTES.generated.md` (incl. the shrink-only "role-gated: full-access tokens only" list, D-API18) + `lint:api-route-index` in `ci.yml`. ⚠ If a recorded tutorial scenario visits Settings, its new requests need answers in `apps/web/tutorials/stub.ts` | On staging: a dispatcher requests a token; the admin narrows a scope and approves; the token reads an allowed section, gets 403 on an unticked one and 403 `token_scope_too_narrow` on a role-only route; Replace keeps the old token alive for the chosen grace; the page works at desk and phone width |
 | **API-4** | **`/v1` foundation** (D-API13/14): `/v1` router + envelope + cursor paging + `updated_since`; `packages/shared/src/publicApi/`; `Idempotency-Key` replay store (24 h); OpenAPI generator → `docs/api/openapi.v1.json`; `lint:api-compat` in `ci.yml`; first resources, read-only: `trucks`, `trailers`, `drivers`, `loads`, `fuel-transactions` | A `s360_test_` key pages through all five on staging with `updated_since`; a PR that renames a field goes red on `lint:api-compat` |
 | **API-5** | **Developer portal** `/developers` (D-API15): renders the OpenAPI file, first-call guide, limits, changelog, access-request address | Opens without sign-in on staging; every `/v1` path in the spec appears |
 | **API-5w** *(waves, one PR per section)* | `/v1` coverage, ordered by the key-usage counts of D-API12: per section, list/get plus the writes its pages offer (with idempotency). Sections: fuel, dispatch, safety, hazmat, roster, equipment, recruitment, accounting, billing, maintenance. A generated coverage table in the portal shows what `/v1` has per section | Each wave: the compat gate is green, resources are in the spec, and a test proves the section's `requireSection` refuses a key without access |
@@ -387,3 +497,8 @@ build straight through. (c) Wait for Phase 2 for all of it.
   the D-API10 argument extended to it; portal + staging sandbox + terms (A-API1); outside partners
   start narrower than admin; steps renumbered (API-4 `/v1` foundation, API-5 portal, API-5w coverage
   waves, API-6 webhooks after Phase 2, API-7 OAuth/MCP). Next: API-1.
+- 2026-12-01 — Owner: a Settings page for approving API access, in Samsara's pattern. Added §2c
+  (D-API17–21, Q-API8): section × Read/Write grid derived from APP_SECTIONS; presets over a role
+  because 40 API files gate on `requireRole` (narrowed tokens refused there, shrink-only list);
+  create-and-approve or request-then-approve; Tokens/Requests/Activity tabs; Replace with grace.
+  Schema folded into the still-unmerged 0680. API-3 rewritten.

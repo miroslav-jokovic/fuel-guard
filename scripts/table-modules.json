@@ -2642,6 +2642,39 @@
         "why": "bounded by fleet/org size, not by elapsed time; it cannot run away."
       }
     },
+    "api_keys": {
+      "module": "org",
+      "layer": "infra",
+      "lifecycle": {
+        "growth": "fleet",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": null,
+        "why": "INTEGRATION-API D-API1/D-API6 (0680): one row per API key issued; bounded by the members an admin approves, never by elapsed time. Revoked keys are kept: audit rows name them by meta.api_key_id."
+      }
+    },
+    "api_key_requests": {
+      "module": "org",
+      "layer": "infra",
+      "lifecycle": {
+        "growth": "fleet",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": null,
+        "why": "INTEGRATION-API D-API19 (0680): one row per request for an API token and its one-time decision; a handful per org per year. Kept: the approval trail."
+      }
+    },
+    "api_key_usage_daily": {
+      "module": "org",
+      "layer": "derived",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": 400,
+        "partition": null,
+        "budget_rows_per_day": 200,
+        "why": "INTEGRATION-API D-API20 (0680): one row per active key per UTC day for the Activity tab. 400 days answers 'last quarter' beside the audit rows; the budget is 200 keys active in one day."
+      }
+    },
     "org_modules": {
       "module": "org",
       "layer": "core",
