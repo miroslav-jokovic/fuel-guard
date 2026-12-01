@@ -333,6 +333,21 @@ describe("what gets written", () => {
     });
   });
 
+  it("writes the recruiter's medically-certified tick onto an MVR only, and only a yes (D-AS11)", async () => {
+    let rec = seed();
+    holder.client = rec.client;
+    await call(`/applicants/${DRIVER}/records/mvr`, { token: "admin", body: { ...FILING, jurisdiction: "IL", medically_certified: true } });
+    expect(rec.writtenRows("qualification_records")[0]?.detail).toMatchObject({ medically_certified: true });
+    rec = seed();
+    holder.client = rec.client;
+    await call(`/applicants/${DRIVER}/records/mvr`, { token: "admin", body: { ...FILING, jurisdiction: "IL", medically_certified: false } });
+    expect(rec.writtenRows("qualification_records")[0]?.detail).not.toHaveProperty("medically_certified");
+    rec = seed();
+    holder.client = rec.client;
+    await call(`/applicants/${DRIVER}/records/drug_test`, { token: "admin", body: { ...FILING, medically_certified: true } });
+    expect(rec.writtenRows("qualification_records")[0]?.detail).not.toHaveProperty("medically_certified");
+  });
+
   it("scopes every read and write to the caller's org", async () => {
     const rec = seed({ documents: [doc()] });
     holder.client = rec.client;

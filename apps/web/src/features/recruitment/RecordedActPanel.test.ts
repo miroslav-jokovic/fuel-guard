@@ -452,6 +452,7 @@ describe("the MVR's AI check", () => {
     await settle(w);
     w.findComponent({ name: "MvrAiCheck" }).vm.$emit("use", {
       documentId: "doc-mvr", occurredOn: "2026-11-01", jurisdiction: "IL", result: "VALID · class A · 0 violations", performedBy: "SambaSafety", reference: "",
+      medicallyCertified: true,
     });
     await settle(w);
     await button(w, "Record it")!.trigger("click");
@@ -459,7 +460,19 @@ describe("the MVR's AI check", () => {
     expect(calls.list.some((c) => c.url.endsWith("/document"))).toBe(false);
     expect(calls.list.at(-1)).toEqual({
       url: "/api/recruitment/applicants/00000000-0000-4000-8000-0000000000d1/records/mvr",
-      body: { occurred_on: "2026-11-01", document_id: "doc-mvr", result: "VALID · class A · 0 violations", performed_by: "SambaSafety", reference: null, jurisdiction: "IL" },
+      body: {
+        occurred_on: "2026-11-01", document_id: "doc-mvr", result: "VALID · class A · 0 violations", performed_by: "SambaSafety",
+        reference: null, jurisdiction: "IL", medically_certified: true,
+      },
     });
+  });
+
+  it("offers the medically-certified tick on the driving record only (D-AS11)", async () => {
+    const mvr = mountPanel("mvr");
+    await settle(mvr);
+    expect(mvr.find("[data-testid=mvr-medically-certified]").exists()).toBe(true);
+    const dt = mountPanel("clearinghouse");
+    await settle(dt);
+    expect(dt.find("[data-testid=mvr-medically-certified]").exists()).toBe(false);
   });
 });

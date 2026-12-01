@@ -79,7 +79,7 @@ export interface HiringChecklistInputs {
    * ⚠ Absent reads as the evidence before this field existed: an `mvr` KIND, covering no declared
    * jurisdiction. A caller that forgets it leaves a declared state outstanding, the failure that shows.
    */
-  mvrs?: readonly { jurisdiction: string | null; occurredOn: string }[];
+  mvrs?: readonly { jurisdiction: string | null; occurredOn: string; /** D-AS11 */ medicallyCertified?: boolean }[];
   /**
    * G-3 (APPLICATION-FLOW-V2-PLAN §7, C2b3): the first calendar day an MVR may be dated and still
    * count — thirty days before Part 1 finished (a legacy link: before the invitation), on the

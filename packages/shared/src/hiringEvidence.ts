@@ -170,6 +170,13 @@ export const hiringEvidenceFileSchema = z.object({
    * step stays open and names what is missing. The office's form asks for it.
    */
   jurisdiction: z.string().max(LICENSING_AUTHORITY_MAX_LENGTH).nullish(),
+  /**
+   * D-AS11 (ADD-AND-SEND-PLAN.md, owner 2026-11-30): the recruiter confirms the driving record shows the
+   * driver medically certified, and not expired. Written into `detail.medically_certified` on an MVR only,
+   * and only when true — it is what lets the `medical_certificate` step close without a card. Absent or
+   * false files the MVR exactly as before.
+   */
+  medically_certified: z.boolean().nullish(),
 });
 export type HiringEvidenceFiling = z.infer<typeof hiringEvidenceFileSchema>;
 
@@ -231,6 +238,7 @@ export function hiringEvidenceDetail(
   step: HiringRecordedActStep,
   recordedBy: string,
   jurisdiction?: string | null,
+  medicallyCertified?: boolean | null,
 ): Record<string, unknown> {
   // ⚠ An MVR's only. A drug test or a Clearinghouse query has no licensing jurisdiction, and a key
   // on those rows would be a fact nobody was asked for, sitting where a later reader would trust it.
@@ -241,5 +249,7 @@ export function hiringEvidenceDetail(
     hiring_step: step,
     recorded_by: recordedBy,
     ...(where ? { jurisdiction: where } : {}),
+    // D-AS11: an MVR's only, and only a yes — the same reason as the jurisdiction above.
+    ...(step === "mvr" && medicallyCertified === true ? { medically_certified: true } : {}),
   };
 }
