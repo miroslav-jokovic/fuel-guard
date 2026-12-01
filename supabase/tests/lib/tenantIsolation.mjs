@@ -323,7 +323,7 @@ const FORMAT_PINNED = {
   // 0673: a claim's CHECK requires a person unless it came from repair feedback; the seeder leaves the nullable
   // recorded_by empty, so the seeded claim is a feedback one.
   "repair_shop_claims.source": "'repair_feedback'",
-  // 0675: a case is opened from a follow-up only WITH that follow-up (a CHECK), so the seeded case is a list one;
+  // 0681: a case is opened from a follow-up only WITH that follow-up (a CHECK), so the seeded case is a list one;
   // and a truck case carries its truck, a nullable column the CHECK makes required — seeded through its FK below.
   "breakdowns.opened_from": "'list'",
   "breakdowns.unit_kind": "'truck'",

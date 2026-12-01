@@ -928,7 +928,7 @@ Append one entry per merged step, at the end, with the PR number and date.
   - The matrix fixture first let a missing 30-day window pass, because the dedupe hid it. It now uses a
     distinct component.
 - **2026-11-30 — RS5a.**
-  - **Tables.** 0675 adds `breakdowns` (one open case per truck or trailer, by partial unique index) and
+  - **Tables.** 0681 adds `breakdowns` (one open case per truck or trailer, by partial unique index) and
     `breakdown_events` (append-only, BD005, 4 KB per payload).
   - **Opening.** `open_breakdown` opens a case or lands on the unit's open one, including when two people
     press at once (`unique_violation` lands too).

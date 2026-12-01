@@ -1,4 +1,4 @@
--- 0675 — Breakdowns: the case a broken-down truck or trailer opens (REPAIR-SEARCH-PLAN.md RS5a, D-IRS2, D-S360-9)
+-- 0681 — Breakdowns: the case a broken-down truck or trailer opens (REPAIR-SEARCH-PLAN.md RS5a, D-IRS2, D-S360-9)
 --
 -- ── WHY ITS OWN CASE (owner ruling Q-IRS10, 2026-11-30) ─────────────────────────────────────────────
 -- A breakdown is not a follow-up line: a follow-up is born from repeating Samsara warnings and its rule
@@ -21,7 +21,7 @@
 -- page pasted in whole would not fit.
 --
 -- RLS on both with no client policy: the web reads through the API (`roadrepair`), which checks the
--- Dispatch OR Maintenance section (D-IRS6). Its module switch (`roadrepair`, plan §9.4) is 0676, in the `org`
+-- Dispatch OR Maintenance section (D-IRS6). Its module switch (`roadrepair`, plan §9.4) is 0682, in the `org`
 -- module's own migration.
 
 create table if not exists public.breakdowns (

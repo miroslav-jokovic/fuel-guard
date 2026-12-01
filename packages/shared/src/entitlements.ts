@@ -20,7 +20,7 @@ export const MODULE_KEYS = [
   // OFFICE-CHAT-PLAN D-CHAT37 (0549): "Catch me up" in Chat. A module of its own rather than a screen,
   // because it spends model tokens: the platform console turns it on for the carrier who pays for it.
   "chat_ai",
-  // REPAIR-SEARCH-PLAN §9.4 (0675): Breakdowns. Off by default — the production shadow and pilot switch it on
+  // REPAIR-SEARCH-PLAN §9.4 (0681): Breakdowns. Off by default — the production shadow and pilot switch it on
   // for one carrier before anyone else sees it, and switching it off hides every Breakdowns screen again.
   "roadrepair",
 ] as const;

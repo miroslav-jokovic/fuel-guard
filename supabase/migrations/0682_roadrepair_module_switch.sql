@@ -1,7 +1,7 @@
--- 0676 — The Breakdowns module switch (REPAIR-SEARCH-PLAN.md §9.4, D-S360-9)
+-- 0682 — The Breakdowns module switch (REPAIR-SEARCH-PLAN.md §9.4, D-S360-9)
 --
 -- `org_modules` belongs to the `org` module, so widening its CHECK is its own migration rather than part of
--- 0675's breakdown tables (`lint:table-writers` holds one module per migration).
+-- 0681's breakdown tables (`lint:table-writers` holds one module per migration).
 --
 -- A module of its own, `roadrepair`, off until the platform console turns it on for a carrier: the shadow and
 -- pilot run on one carrier first, and switching it off hides every Breakdowns screen again. The CHECK is
