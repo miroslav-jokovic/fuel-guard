@@ -37,6 +37,8 @@ export { organizationTimezone } from "./idleCapabilitySync.js";
 export { readFleetIdleVerdict, readIdleBreakdown, readIdleDriverBoard } from "./fuelIdleVerdict.js";
 /** Ask AI's `idle_report` (F21 R6b): the Idling page's verdict per period, week or month. */
 export { assistantIdleReport, idleReportCapability } from "./assistantIdleReport.js";
+// Ask 360's `query_data` dataset `idle_days` (D-AIN13): the Idling page's rollup days, one row per truck-day.
+export { IDLE_DAYS_DATASET, readIdleDataset } from "./assistantIdleDataset.js";
 /**
  * Q9's one basis. Exported because three readers need the SAME answer: this module's fleet verdict,
  * the Idling endpoint below it, and the Dashboard endpoint §7.2c step 3 adds.

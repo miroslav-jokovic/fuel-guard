@@ -489,6 +489,11 @@ const API_ALLOW = new Set([
   // F21 R6b rides the same arrow: Ask AI's `idle_report` is idle's `assistantIdleReport`, the
   // Idling page's own verdict (`readFleetIdleVerdict`) per week or month.
   "insights -> idle",
+  // · insights -> inspections — Ask 360's `query_data` dataset `inspections` (D-AIN13, 2026-12-01) is
+  //   inspections' `readInspectionsDataset` over `readRoadsideInspections`, the Roadside inspections page's
+  //   own list read, called through inspections' index, so a count equals the page's list by construction.
+  //   inspections imports nothing of insights'.
+  "insights -> inspections",
   // ── FleetPal's two edges (FLEETPAL-INTEGRATION-PLAN.md F5, D-FP1/D-FP2) ──────────────────────
   //   · fleetpal -> roster — the matcher needs the candidate set, and `vehicles`/`trailers` are
   //     roster's. It reads them through `listEquipmentIdentities`, which is the same door the

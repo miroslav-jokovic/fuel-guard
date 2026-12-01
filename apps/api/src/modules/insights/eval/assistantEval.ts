@@ -51,7 +51,12 @@ export function scoreCase(c: AssistantEvalCase, trace: AskTrace): EvalVerdict {
   const why: string[] = [];
   const called = trace.tools.map((t) => t.name);
   if (trace.outcome !== "answered") why.push(`ended as ${trace.outcome}`);
-  if (c.expectTools.length === 0) {
+  if (c.forbid) {
+    for (const f of c.forbid) {
+      const hit = trace.tools.find((t) => !t.error && t.name === f.tool && Object.entries(f.input ?? {}).every(([k, v]) => inputMatches(((t.input ?? {}) as Record<string, unknown>)[k], v)));
+      if (hit) why.push(`reached ${f.tool}${f.input ? ` ${JSON.stringify(f.input)}` : ""}, which this role may not`);
+    }
+  } else if (c.expectTools.length === 0) {
     if (called.length > 0) why.push(`called ${called.join(", ")} where no tool should be reachable`);
   } else {
     const hit = trace.tools.find((t) => !t.error && (c.expectTools as string[]).includes(t.name));

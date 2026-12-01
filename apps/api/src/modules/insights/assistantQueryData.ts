@@ -40,6 +40,9 @@ import {
 } from "@silvicom/shared";
 import { assistantCapability } from "../../lib/assistantCapability.js";
 import { FUEL_FILLS_DATASET, readFuelFills } from "../fuel-spend/index.js";
+import { DRIVER_FILES_DATASET, readDriverFilesDataset } from "../evidence/index.js";
+import { IDLE_DAYS_DATASET, readIdleDataset } from "../idle/index.js";
+import { INSPECTIONS_DATASET, readInspectionsDataset } from "../inspections/index.js";
 import { LOADS_DATASET, readLoadsDataset } from "../loads/index.js";
 
 /** The carrier's inclusive days, and the clock a dataset dates its instants on (loads; fills are station days). */
@@ -62,6 +65,10 @@ export type HeldPermissions = Partial<CallerPermissions>;
 export const DATASETS: Record<AssistantDataset, DatasetSource> = {
   fuel_fills: { dataset: FUEL_FILLS_DATASET, read: (admin, orgId, r) => readFuelFills(admin, orgId, r.from, r.to) },
   loads: { dataset: LOADS_DATASET, read: readLoadsDataset },
+  idle_days: { dataset: IDLE_DAYS_DATASET, read: (admin, orgId, r) => readIdleDataset(admin, orgId, r) },
+  inspections: { dataset: INSPECTIONS_DATASET, read: (admin, orgId, r) => readInspectionsDataset(admin, orgId, r) },
+  // As of today: the file is judged on the carrier's day, whatever period the question named.
+  driver_files: { dataset: DRIVER_FILES_DATASET, read: (admin, orgId) => readDriverFilesDataset(admin, orgId) },
 };
 
 /** The caller's cut of one dataset: the fields their named permissions reach (`datasetForCaller`). */

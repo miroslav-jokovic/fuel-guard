@@ -26,4 +26,6 @@ export { syncFmcsaFeed, type DatasetOutcome } from "./feed/sync.js";
 export { projectRoadside, type ProjectionCounts } from "./feed/project.js";
 export { SocrataClient, SocrataError, scopeWhere, type SocrataClientOptions } from "./feed/socrata.js";
 export { roadsideInspectionsRouter } from "./routes/roadside.js";
+// Ask 360's `query_data` dataset `inspections` (D-AIN13): the Roadside inspections page's list, one row each.
+export { INSPECTIONS_DATASET, readInspectionsDataset } from "./read/assistantInspectionsDataset.js";
 export { roadsideReportReadGate } from "./report/readGate.js";

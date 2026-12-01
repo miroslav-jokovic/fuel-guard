@@ -435,6 +435,26 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   the grant. **Recommend (b):** one rule in the shared catalogue type, the same "not in your catalogue =
   does not exist" refusal the engine already gives, and it serves the next such field (driver pay on a
   driver-files dataset) without a second dataset per grant. **RULED 2026-12-01: (b)** ("proceed as proposed").
+- **Q-AIN13 — the driver on a roadside inspection, for `query_data` (2026-12-01).** "Which drivers get
+  inspected most" needs who was driving at each inspection. That is the inspection page's attribution —
+  the engine's Samsara reading under a person's or the officer's report's decision
+  (`inspections/read/inspectionAttribution.ts`), read ONE inspection at a time (three queries each, plus a
+  roster resolve). The `inspections` dataset ships without a driver rather than restate that precedence in
+  a bulk loop beside it. Candidates: (a) leave it out; (b) a batch read beside `readInspectionAttribution`
+  in the same file — the latest engine/person/report rows for many inspections in one query each, the same
+  `decisionRow`/`currentRow` precedence, roster resolved once — used by the dataset and by any list that
+  later shows the driver; (c) store the decided driver on the inspection row (a migration and a writer on
+  every decision). **Recommend (b):** the precedence stays in one file, and 437 inspections a year is
+  three paged reads. Cost: about half a day.
+- **Q-AIN14 — the Fuel alerts list for `query_data` (2026-12-01).** The Fuel alerts page (`/anomalies`)
+  reads `anomalies` from the BROWSER (`apps/web/src/features/anomalies/useAnomalies.ts`): superseded rows
+  hidden, the reset epoch applied (`afterReset`), 500 newest. There is no API read to reuse, and a dataset
+  that re-wrote those three rules on the server would be the second source of truth CLAUDE.md "No
+  workarounds" names. Candidates: (a) move the list's rules into a shared builder (`packages/shared`) that
+  the web hook and an API reader both call; (b) move the list to an API route the page and the dataset
+  both use; (c) leave alerts out of `query_data` (the `count_signal` tool already counts them).
+  **Recommend (a):** the smallest change that leaves one definition, no new route for the page to adopt.
+  Cost: about a day with the hook's tests.
 - **Q-AIN7 — the HOS-availability and hazmat-eligibility capabilities (§8): plan them now?**
   **Recommend: one plan each, after PH-60 shows dispatch minutes justify them.**
 
@@ -566,3 +586,38 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   (Devante Seals 14 of 26 fills at ONE9), `fills-by-state-drivers`, `loads-by-customer` (1,494 loaded
   deliveries in November, 216 customers), `rate-per-mile-by-customer` (admin), and refused as they should
   be: `safety-no-loads`, `dispatcher-no-rates`, `recruiter-no-fuel`.
+- 2026-12-01 — **Third dataset `idle_days`: the Idling page's rollup, one row per in-service truck per
+  day.** Read by the page's own three reads (`readRollupRows`, `readVehicles`, `readDriverNames`, exported
+  from `fuelIdleVerdict.ts`, never restated); gated by the Idling page (`safety.idling`, `safety` view).
+  Fields are MEASURED hours only — idle, drive, engine-on (= idle + drive, the driver board's definition),
+  rest-idle and work-idle by duty status — plus the truck's APU and optimised-idle flags. Avoidable idle,
+  its cost and the score are NOT fields: the page's avoidable figure is a per-truck verdict over the whole
+  period (coverage, APU excused, each day's price), so per-day pieces would sum to a second definition;
+  the dataset points at `idle_report`. Eval on production (read-only): `idle-by-weekday` (safety manager)
+  answered — weekends 40.8% idle vs ~33% on weekdays, Sunday 47.2%; `dispatcher-no-idle-days` passes once
+  scored right: the eval's role cases could only say "call no tool", and the dispatcher honestly quoted
+  the Dashboard's fleet idle total (`fleet_overview`, theirs) while refusing the per-driver split, so a
+  role case may now name what it must not reach (`forbid`). $0.004.
+- 2026-12-01 — **Datasets four and five: `inspections` and `driver_files`; alerts held (Q-AIN14).**
+  `inspections` (`inspections/read/assistantInspectionsDataset.ts`) is the Roadside inspections page's
+  list read with units (`readRoadsideInspections`): one row per FMCSA inspection still served, the
+  report's own day, FMCSA's counts as given (a blank stays unknown, never "clean"), the power unit's and
+  first trailer's company numbers with `unit_matched`; gated by Roadside inspections (`safety`). No
+  driver: Q-AIN13. `driver_files` (`evidence/assistantDriverFilesDataset.ts`) is `getComplianceOverview`
+  on the carrier's today — the derivation the roster, binder and `driver_file_expirations` share —
+  flattened to one row per item not current; as of today, the question's period ignored; no Med-Stop or
+  papers asked (D-AI7, as the tool). Gated by Drivers (`roster`), so the recruiter now holds `query_data`
+  (for `driver_files` only), pinned in `assistantContract.test.ts`. Eval on production (read-only), all
+  passed, $0.004: `inspections-by-state` (437 this year), `files-most-missing` (195 active drivers missing
+  the same pre-hire items — likely drivers made active before their files were complete or files kept on
+  paper; reported to the owner), `dispatcher-no-inspections` refused. Datasets now: fuel_fills, loads,
+  idle_days, inspections, driver_files.
+- 2026-12-01 — **`inspections` corrected before merge: its rates are the Roadside card's, by the card's
+  own predicates.** Built first with `clean` leaving a blank count unknown and ONE out-of-service flag
+  over every inspection — a second definition of the card's figures (Q-FM8 (a), owner 2026-10-19: a blank
+  count is NOT clean; `roadsideStats` counts vehicle OOS over vehicle-level inspections and driver OOS
+  over driver-level ones). Now `clean`, `vehicle_inspection`, `driver_inspection`, `vehicle_oos`,
+  `driver_oos`, `hazmat_oos` are `isCleanInspection`, `isInspectionOfKind` and `hasOosOf` themselves, and
+  the test runs the card's `roadsideStats` beside the engine on the same rows and requires equal counts
+  and wholes. Re-run on production: California 15 of 47 vehicle inspections out of service (31.9%), as the
+  card would say.

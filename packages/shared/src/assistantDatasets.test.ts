@@ -27,20 +27,32 @@ describe("assistantDatasetsFor", () => {
   it("the loads go to whoever may open Loads, and not to a safety manager or accountant who may not", () => {
     expect(assistantDatasetsFor("dispatcher", null, ALL)).toContain("loads");
     expect(assistantDatasetsFor("fleet_manager", null, ALL)).toContain("loads");
-    expect(assistantDatasetsFor("safety_manager", null, ALL)).toEqual(["fuel_fills"]);
-    expect(assistantDatasetsFor("accountant", null, ALL)).toEqual(["fuel_fills"]);
+    expect(assistantDatasetsFor("safety_manager", null, ALL)).not.toContain("loads");
+    expect(assistantDatasetsFor("accountant", null, ALL)).not.toContain("loads");
   });
 
   it("a carrier that never bought Dispatch gets no loads, as its Loads page refuses", () => {
-    expect(assistantDatasetsFor("admin", null, NONE)).toEqual(["fuel_fills"]);
+    expect(assistantDatasetsFor("admin", null, NONE)).not.toContain("loads");
     expect(ASSISTANT_DATASET_MODULES).toContain("dispatch");
     for (const m of ASSISTANT_DATASET_MODULES) expect(ASSISTANT_TOOL_MODULES).toContain(m);
   });
 
-  it("a driver, and a role with no dataset page, is never offered query_data", () => {
+  it("the idle days go to whoever may open Idling (safety view): a safety manager yes, a dispatcher no", () => {
+    expect(assistantDatasetsFor("safety_manager", null, ALL)).toContain("idle_days");
+    expect(assistantDatasetsFor("dispatcher", null, ALL)).not.toContain("idle_days");
+  });
+
+  it("the roadside inspections follow Roadside inspections (safety), the driver files follow Drivers (roster)", () => {
+    expect(assistantDatasetsFor("safety_manager", null, ALL)).toEqual(expect.arrayContaining(["inspections", "driver_files"]));
+    // A recruiter may open Drivers (roster view) and nothing else here: the data tool is now theirs, for the files.
+    expect(assistantDatasetsFor("recruiter", null, ALL)).toEqual(["driver_files"]);
+    expect(assistantDatasetsFor("dispatcher", null, ALL)).not.toContain("inspections");
+  });
+
+  it("a driver, and a role with no dataset page (the technician), is never offered query_data", () => {
     expect(assistantDatasetsFor("driver", null, ALL)).toEqual([]);
-    expect(assistantDatasetsFor("recruiter", null, ALL)).toEqual([]);
-    expect(assistantToolsFor("recruiter", null, ALL)).not.toContain("query_data");
+    expect(assistantDatasetsFor("technician", null, ALL)).toEqual([]);
+    expect(assistantToolsFor("technician", null, ALL)).not.toContain("query_data");
     expect(assistantToolsFor("safety_manager", null, ALL)).toContain("query_data");
   });
 });

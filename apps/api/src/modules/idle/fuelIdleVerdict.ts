@@ -95,7 +95,8 @@ export async function readIdleDriverBoard(
   });
 }
 
-async function readDriverNames(admin: SupabaseClient, orgId: string): Promise<Map<string, string>> {
+/** Also `query_data`'s `idle_days` read (`assistantIdleDataset.ts`): the page's rows, never a second read. */
+export async function readDriverNames(admin: SupabaseClient, orgId: string): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   await eachPage<{ id: string; full_name: string | null }>(
     (a, b) => admin.from("drivers").select("id, full_name").eq("org_id", orgId).order("id", { ascending: true }).range(a, b),
@@ -106,7 +107,8 @@ async function readDriverNames(admin: SupabaseClient, orgId: string): Promise<Ma
   return out;
 }
 
-async function readRollupRows(
+/** Also `query_data`'s `idle_days` read (`assistantIdleDataset.ts`): the page's rows, never a second read. */
+export async function readRollupRows(
   admin: SupabaseClient,
   orgId: string,
   from: string,
@@ -166,7 +168,8 @@ async function readRollupRows(
  * Equipment is the SOURCE OF TRUTH for avoidability, so this reads the admin flags and never infers
  * them. Retired trucks are excluded, matching the page.
  */
-async function readVehicles(admin: SupabaseClient, orgId: string): Promise<IdleVehicle[]> {
+/** Also `query_data`'s `idle_days` read (`assistantIdleDataset.ts`): the page's rows, never a second read. */
+export async function readVehicles(admin: SupabaseClient, orgId: string): Promise<IdleVehicle[]> {
   const out: IdleVehicle[] = [];
   await eachPage<Record<string, unknown>>(
     (a, b) =>
