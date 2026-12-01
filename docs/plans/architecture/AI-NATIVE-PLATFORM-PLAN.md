@@ -434,7 +434,7 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   then does not exist for them, as D-AI7's do for everyone; (c) a separate `load_rates` dataset gated by
   the grant. **Recommend (b):** one rule in the shared catalogue type, the same "not in your catalogue =
   does not exist" refusal the engine already gives, and it serves the next such field (driver pay on a
-  driver-files dataset) without a second dataset per grant.
+  driver-files dataset) without a second dataset per grant. **RULED 2026-12-01: (b)** ("proceed as proposed").
 - **Q-AIN7 — the HOS-availability and hazmat-eligibility capabilities (§8): plan them now?**
   **Recommend: one plan each, after PH-60 shows dispatch minutes justify them.**
 
@@ -553,3 +553,16 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   stays empty), stops, origin and destination city/state, pickup day. No rate or revenue: Q-AIN12.
   `month`/`week`/`weekday` now come from one shared `dataCalendarFields`, so a week is the same Monday in
   every dataset. No eval run (owner's go). Next datasets: idle events, inspections, alerts, driver files.
+- 2026-12-01 — **Q-AIN12 ruled (b); built: a dataset field may need a named permission.**
+  `DataField.requires` + shared `datasetForCaller` cut a dataset to the fields the caller's named
+  permissions reach; the route passes `callerNamedPermissions` (the resolver every named gate asks) beside
+  the datasets, and the catalogue, the validation and the READ all take the cut — so a withheld field is
+  not shown, is refused by name, and is never fetched. `loads` gains `rate`, `linehaul`, `billed_miles`,
+  `rate_per_mile` (`loadRatePerMile`: order total over BILLED miles) and `split_trips`, each `requires:
+  dispatch.load_rates`, read by `readLoadCharges` only when the cut holds `rate`;
+  `loadRatesRoutes.test.ts`'s reader list names the dataset on purpose. A split order carries its whole
+  total on every leg (D-RATE4), and the field words tell the model a sum counts it once per leg. Eval on
+  production 2026-12-01 (Silvicom, read-only), 9 cases over two runs, all passed, $0.013: `one9-drivers`
+  (Devante Seals 14 of 26 fills at ONE9), `fills-by-state-drivers`, `loads-by-customer` (1,494 loaded
+  deliveries in November, 216 customers), `rate-per-mile-by-customer` (admin), and refused as they should
+  be: `safety-no-loads`, `dispatcher-no-rates`, `recruiter-no-fuel`.

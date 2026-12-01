@@ -145,7 +145,8 @@ describe("load rates are withheld by the server (D-RATE7)", () => {
 
 /**
  * D-RATE7's other half — the readers that must NEVER carry a price (the driver app's `/api/me/loads`,
- * hazmat loads, ⌘K search, Exceptions, Activity, Ask AI, the live map's positions) — held by who may
+ * hazmat loads, ⌘K search, Exceptions, Activity, Ask 360 for a caller without the switch, the live map's
+ * positions) — held by who may
  * touch the figures at all: `load_charges` is named, and its reader called, only in these files.
  * Adding a reader means adding it here, on purpose, with its permission check.
  */
@@ -158,6 +159,10 @@ describe("only the three readers touch a load's price", () => {
     "modules/loads/index.ts", // the export
     "modules/loads/routes/dispatch.ts", // Loads list + one load
     "modules/livemap/dispatchBoard.ts", // the board, per reader after its cache
+    // Ask 360's `loads` dataset (Q-AIN12 (b), owner 2026-12-01): reads prices only when the caller's catalogue
+    // holds `rate`, which `datasetForCaller` leaves only for a holder of `dispatch.load_rates` (pinned by
+    // "without dispatch.load_rates the price fields do not exist and load_charges is never read (D-RATE7)").
+    "modules/loads/assistantLoadsDataset.ts",
   ]);
   const files = (dir: string): string[] =>
     readdirSync(dir).flatMap((f) => {

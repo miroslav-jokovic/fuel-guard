@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { NEVER_EXPOSED_FIELDS, runDataQuery } from "@silvicom/shared";
+import { datasetForCaller, LOAD_RATES_PERMISSION, NEVER_EXPOSED_FIELDS, runDataQuery } from "@silvicom/shared";
 
 /**
  * `query_data`'s `loads` dataset (D-AIN13). Its header promises the rows are the Loads page's Delivered
@@ -10,6 +10,8 @@ import { NEVER_EXPOSED_FIELDS, runDataQuery } from "@silvicom/shared";
  */
 const listLoads = vi.fn();
 vi.mock("./dispatchLoads/queries.js", () => ({ listLoads: (...a: unknown[]) => listLoads(...a) }));
+const readLoadCharges = vi.fn();
+vi.mock("./loadCharges.js", () => ({ readLoadCharges: (...a: unknown[]) => readLoadCharges(...a) }));
 const { LOADS_DATASET, readLoadsDataset } = await import("./assistantLoadsDataset.js");
 
 const ORG = "org-1";
@@ -17,6 +19,7 @@ const stop = (seq: number, kind: "pickup" | "dropoff", city: string, state: stri
   seq, kind, city, state, actual_departure_at: left, completed_at: null,
 });
 const load = (o: Record<string, unknown>) => ({
+  id: String(o.ref ?? "L1"),
   status: "delivered", source: "tms", external_status: "D", ref: "L1", equipment: "Van", commodity: "Paper",
   hazmat: false, loaded: true, total_miles: 500, customer_name: "Acme", driver_name: "Ana Diaz", co_driver_name: null,
   dispatcher_name: "EAST", vehicle_unit: "748", trailer_unit: "5301",
@@ -24,7 +27,14 @@ const load = (o: Record<string, unknown>) => ({
   ...o,
 });
 
-beforeEach(() => listLoads.mockReset());
+beforeEach(() => {
+  listLoads.mockReset();
+  readLoadCharges.mockReset();
+});
+const NOV = { from: "2026-11-01", to: "2026-11-30", timezone: "America/Chicago" };
+const charge = (total: number, billed: number | null, legs = 1) => ({
+  total_charge: total, linehaul: total - 100, other_charges: 100, currency: "USD", billed_miles: billed, order_loaded_movements: legs,
+});
 
 describe("readLoadsDataset", () => {
   it("reads the Delivered tab's rows with the page's instants, one row per delivered load, dated on the carrier's clock", async () => {
@@ -65,9 +75,41 @@ describe("readLoadsDataset", () => {
     expect(out).toMatchObject({ ok: true, result: { rows: [{ customer: "Acme", loads: 2, avg_miles: 500 }, { customer: "Beta", loads: 1, avg_miles: 300 }] } });
   });
 
-  it("offers no rate, revenue or never-exposed field (rates sit behind dispatch.load_rates)", () => {
-    const fields = Object.keys(LOADS_DATASET.fields);
-    for (const f of fields) expect(NEVER_EXPOSED_FIELDS).not.toContain(f);
-    expect(fields.filter((f) => /rate|revenue|pay|charge|amount/i.test(f))).toEqual([]);
+  it("every price field needs dispatch.load_rates, and no field is a never-exposed one (D-AI7)", () => {
+    const fields = Object.entries(LOADS_DATASET.fields);
+    for (const [f] of fields) expect(NEVER_EXPOSED_FIELDS).not.toContain(f);
+    const priced = fields.filter(([f]) => /rate|linehaul|billed|split|revenue|charge/i.test(f));
+    expect(priced.map(([f]) => f)).toEqual(["rate", "linehaul", "billed_miles", "rate_per_mile", "split_trips"]);
+    for (const [, d] of priced) expect(d.requires).toBe(LOAD_RATES_PERMISSION);
+  });
+
+  it("without dispatch.load_rates the price fields do not exist and load_charges is never read (D-RATE7)", async () => {
+    listLoads.mockResolvedValue([load({})]);
+    const cut = datasetForCaller(LOADS_DATASET, {});
+    expect(Object.keys(cut.fields)).not.toContain("rate");
+    const rows = await readLoadsDataset({} as never, ORG, NOV, cut);
+    expect(readLoadCharges).not.toHaveBeenCalled();
+    expect(Object.keys(rows[0]!)).not.toContain("rate");
+    expect(runDataQuery(cut, rows, { measures: [{ as: "r", fn: "sum", field: "rate" }] })).toEqual({ ok: false, error: expect.stringMatching(/Unknown field "rate"/) });
+  });
+
+  it("with dispatch.load_rates: the order's figures from load_charges, per-mile on BILLED miles, a split order marked, no price left empty", async () => {
+    listLoads.mockResolvedValue([load({ ref: "A" }), load({ ref: "B", customer_name: "Beta" }), load({ ref: "C", loaded: false })]);
+    readLoadCharges.mockResolvedValue(new Map([["A", charge(2000, 800)], ["B", charge(3000, null, 2)]]));
+    const cut = datasetForCaller(LOADS_DATASET, { [LOAD_RATES_PERMISSION]: true });
+    const rows = await readLoadsDataset({} as never, ORG, NOV, cut);
+    expect(readLoadCharges).toHaveBeenCalledWith({}, ORG, ["A", "B", "C"]);
+    expect(rows.map((r) => [r.load, r.rate, r.linehaul, r.billed_miles, r.rate_per_mile, r.split_trips])).toEqual([
+      ["A", 2000, 1900, 800, 2.5, 1],
+      ["B", 3000, 2900, null, null, 2],
+      ["C", null, null, null, null, null],
+    ]);
+    // "Revenue per customer, split orders left out" — the words the model is given, run through the engine.
+    const out = runDataQuery(cut, rows, {
+      where: [{ field: "split_trips", op: "lte", value: 1 }],
+      group_by: ["customer"],
+      measures: [{ as: "revenue", fn: "sum", field: "rate" }],
+    });
+    expect(out).toMatchObject({ ok: true, result: { rows: [{ customer: "Acme", revenue: 2000 }] } });
   });
 });

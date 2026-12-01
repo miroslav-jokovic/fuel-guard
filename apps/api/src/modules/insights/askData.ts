@@ -8,7 +8,7 @@ import { assistantCapabilityFor } from "./assistantCapabilities.js";
 import { fetchAllPaged, nameMaps } from "./askReads.js";
 import { toolsFor } from "./askTools.js";
 import { openAssistantView } from "./openAssistantView.js";
-import { queryDataCapabilityFor } from "./assistantQueryData.js";
+import { queryDataCapabilityFor, type HeldPermissions } from "./assistantQueryData.js";
 import type { AnswerOutcome, AnswerUsage } from "./assistantUsage.js";
 
 const n = (v: unknown): number | null => (v == null ? null : Number(v));
@@ -227,12 +227,14 @@ export async function askData(
   onEvent?: (e: Extract<AssistantStreamEvent, { type: "step" | "text" }>) => void,
   /**
    * Step 5: the pages `open_view` may open for this caller, the datasets `query_data` may read for them
-   * (`assistantDatasetsFor`, D-AIN13), and the surface the reader is looking at.
+   * (`assistantDatasetsFor`, D-AIN13) with the named permissions that cut their fields (Q-AIN12 (b)), and
+   * the surface the reader is looking at.
    */
-  context: { views?: readonly AssistantView[]; datasets?: readonly AssistantDataset[]; page?: string } = {},
+  context: { views?: readonly AssistantView[]; datasets?: readonly AssistantDataset[]; held?: HeldPermissions; page?: string } = {},
 ): Promise<AskTrace> {
   const views = context.views ?? [];
   const datasets = context.datasets ?? [];
+  const held = context.held ?? {};
   const client = anthropicClient(env);
   // "Last month" and "October" need today's date, on the carrier's clock (D-PREC6) — without it the
   // model guesses the year from its training data.
@@ -272,7 +274,7 @@ export async function askData(
         output_config: { effort: "medium" },
         cache_control: { type: "ephemeral" },
         system,
-        tools: toolsFor(allowed, views, datasets),
+        tools: toolsFor(allowed, views, datasets, held),
         messages,
       });
       if (onEvent) stream.on("text", (delta) => onEvent({ type: "text", delta }));
@@ -316,7 +318,7 @@ export async function askData(
           tu.name === "open_view"
             ? await openAssistantView(admin, orgId, input, views)
             : tu.name === "query_data"
-              ? await runCapability(queryDataCapabilityFor(datasets), admin, orgId, input)
+              ? await runCapability(queryDataCapabilityFor(datasets, held), admin, orgId, input)
               : await runTool(admin, orgId, tu.name, input);
         const split = splitAssistantLink(tu.name, raw);
         out = stripNeverExposed(split.result);

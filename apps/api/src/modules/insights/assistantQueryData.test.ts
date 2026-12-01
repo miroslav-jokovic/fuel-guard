@@ -107,6 +107,14 @@ describe("assistantQueryData", () => {
     expect(queryDataCapability.description).toContain("Dataset loads");
   });
 
+  it("shows a load's rate only to a holder of dispatch.load_rates (Q-AIN12 (b))", () => {
+    const without = queryDataCapabilityFor(["loads"]).description;
+    const holder = queryDataCapabilityFor(["loads"], { "dispatch.load_rates": true }).description;
+    expect(without).not.toMatch(/rate_per_mile|split_trips|\brate \(number\)/);
+    expect(holder).toMatch(/rate \(number\)/);
+    expect(holder).toContain("split_trips");
+  });
+
   it("no dataset carries a never-exposed field (D-AI7), whatever it is named in the catalogue", () => {
     for (const { dataset } of Object.values(DATASETS)) {
       for (const f of Object.keys(dataset.fields)) expect(NEVER_EXPOSED_FIELDS, `${dataset.key}.${f}`).not.toContain(f.toLowerCase());
