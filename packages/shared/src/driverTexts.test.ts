@@ -7,16 +7,20 @@ describe("driver-operations line wording (D-TR19, D-IT10)", () => {
   it("speaks every element a toll-free reviewer looks for in a verbal consent script", () => {
     for (const part of [
       "from Silvicom Inc",
-      "safety training videos",
-      "turn the engine off when your truck is parked and idling",
+      "safety training links",
+      "turn off your engine when parked and idling",
       "Message frequency varies.",
       "Message and data rates may apply.",
-      "reply STOP",
+      "Reply STOP to end",
       "HELP for help",
       "not a condition of your job",
       "360.silvicominc.com/sms-terms",
-      "Do you agree to receive these texts?",
+      "Do you agree?",
     ]) expect(script).toContain(part);
+  });
+
+  it("fits the filing's 500-character field word for word, with room to introduce it", () => {
+    expect(script.length).toBeLessThanOrEqual(440);
   });
 
   it("leaves a blank for the company when the caller has no name to give", () => {

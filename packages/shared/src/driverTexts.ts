@@ -18,15 +18,14 @@
  * The words the office member says to the person, by phone or in person, before the first text. Every
  * element a carrier reviewer looks for is spoken: who is texting, what about, how often, the cost, STOP
  * and HELP, that saying no changes nothing, and where the terms are. The question comes last, so the
- * answer is to all of it.
+ * answer is to all of it. It fits the filing's 500-character `optInWorkflow` field word for word, with room
+ * for the sentence that introduces it (Telnyx caps every free-text field at 500, error 10025).
  */
 export const driverTextVerbalScript = (carrier: string, siteHost: string): string =>
-  `"This is [your name] from ${carrier.trim() || "[your company name]"}. May we send you text messages at [their mobile number]? ` +
-  "The texts are about your work with us: links to your safety training videos, and driving work notices, such as a " +
-  "reminder to turn the engine off when your truck is parked and idling. Message frequency varies. Message and data " +
-  "rates may apply. You can reply STOP at any time to end them, or HELP for help. Agreeing is optional and is not a " +
-  `condition of your job. Our text message terms and privacy policy are at ${siteHost}/sms-terms. ` +
-  'Do you agree to receive these texts?"';
+  `"This is [your name] from ${carrier.trim() || "[your company name]"}. May we text you at [their mobile number] about ` +
+  "your work: safety training links and driving notices, like a reminder to turn off your engine when parked and " +
+  "idling? Message frequency varies. Message and data rates may apply. Reply STOP to end, HELP for help. Agreeing is " +
+  `optional, not a condition of your job. Terms and privacy: ${siteHost}/sms-terms. Do you agree?"`;
 
 /**
  * What the office member confirms on the person's behalf, after the person said yes to the script, stored
