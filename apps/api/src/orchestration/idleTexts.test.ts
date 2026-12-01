@@ -13,7 +13,7 @@ vi.mock("../modules/samsara/index.js", async (importOriginal) => ({
   readSamsaraAddresses: vi.fn(async () => []),
 }));
 
-const { runIdleTexts } = await import("./idleTexts.js");
+const { runIdleTexts, __resetBlipMemory } = await import("./idleTexts.js");
 const { __resetYardCache } = await import("./idleTextsFacts.js");
 
 const ORG = "org-1";
@@ -29,12 +29,12 @@ const position = (vehicle: string, over: Record<string, unknown> = {}) => ({
 
 const HOS_D1 = { samsara_driver_id: "d1", samsara_vehicle_id: "s1", duty_status: "onDuty", fetched_at: ago(3) };
 
-function recorder(over: { mode?: string; openEpisodes?: unknown[]; numbers?: unknown[]; hos?: unknown; episodes?: (q: RecordedQuery) => unknown } = {}) {
+function recorder(over: { v1?: Record<string, unknown>; mode?: string; openEpisodes?: unknown[]; numbers?: unknown[]; hos?: unknown; episodes?: (q: RecordedQuery) => unknown } = {}) {
   const newEpisode = { id: "ep-new", vehicle_id: "v1", idle_since: ago(25), started_lat: ELGIN.lat, started_lng: ELGIN.lng, samsara_incident_url: null };
   return createSupabaseRecorder({
     tables: {
       idle_text_settings: over.mode ? [{ mode: over.mode }] : [],
-      vehicle_positions: [position("v1"), position("v2", { engine_state: "Off", engine_state_at: ago(2) })],
+      vehicle_positions: [position("v1", over.v1), position("v2", { engine_state: "Off", engine_state_at: ago(2) })],
       idle_episodes: (over.episodes as never) ?? ((q: RecordedQuery) => (q.write?.method === "insert" ? [newEpisode] : q.write ? [] : (over.openEpisodes ?? []))),
       idle_texts: [],
       vehicles: [{ id: "v1", unit_number: "816", samsara_vehicle_id: "s1", has_apu: false }],
@@ -49,7 +49,10 @@ function recorder(over: { mode?: string; openEpisodes?: unknown[]; numbers?: unk
 }
 
 describe("idle texts — the minute tick (Watch)", () => {
-  beforeEach(() => __resetYardCache());
+  beforeEach(() => {
+    __resetYardCache();
+    __resetBlipMemory();
+  });
 
   it("opens the episode of a truck idling 25 minutes and records the text it would send, sending nothing", async () => {
     const rec = recorder();
@@ -130,5 +133,27 @@ describe("idle texts — the minute tick (Watch)", () => {
     const reopen = rec.forTable("idle_episodes").find((q) => q.write?.method === "update" && (q.write.payload as { ended_at?: unknown }).ended_at === null);
     expect(reopen?.filters()).toEqual(expect.arrayContaining([{ col: "org_id", val: ORG }, { col: "id", val: "ep-old" }]));
     expectOrgScoped(rec, ORG);
+  });
+
+  it("keeps a stop open through a 3-minute engine blip, judging nothing meanwhile, and carries on from its first idle instant (Q-IT10)", async () => {
+    const ep = { id: "ep-b", vehicle_id: "v1", idle_since: ago(40), started_lat: ELGIN.lat, started_lng: ELGIN.lng, samsara_incident_url: null, last_checked_at: ago(3) };
+    const during = recorder({ openEpisodes: [ep], v1: { engine_state: "On", engine_state_at: ago(1.5) } });
+    expect(await runIdleTexts(during.client, env, ORG, NOW)).toMatchObject({ ended: 0, checked: 0 });
+    expect(during.writes()).toEqual([]);
+
+    // A minute and a half later the engine idles again: 3 minutes of On by Samsara's instants.
+    const later = new Date(NOW.getTime() + 90_000);
+    const after = recorder({ openEpisodes: [ep], v1: { engine_state: "Idle", engine_state_at: new Date(NOW.getTime() + 30_000).toISOString(), sampled_at: later.toISOString() } });
+    expect(await runIdleTexts(after.client, env, ORG, later)).toMatchObject({ ended: 0, opened: 0, checked: 1 });
+    expect(after.writtenRows("idle_episodes").find((row) => row.decision)).toMatchObject({ idle_minutes: 41 });
+  });
+
+  it("does not count a minute on a stale sample as one that saw the truck idling", async () => {
+    const ep = { id: "ep-s", vehicle_id: "v1", idle_since: ago(40), started_lat: ELGIN.lat, started_lng: ELGIN.lng, samsara_incident_url: null, last_checked_at: ago(6) };
+    const rec = recorder({ openEpisodes: [ep], v1: { sampled_at: ago(5) } });
+    await runIdleTexts(rec.client, env, ORG, NOW);
+    const check = rec.writtenRows("idle_episodes").find((row) => row.decision);
+    expect(check).toMatchObject({ hold_reason: "stale_position" });
+    expect(check).not.toHaveProperty("last_checked_at");
   });
 });

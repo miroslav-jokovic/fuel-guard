@@ -44,12 +44,33 @@ export interface OpenIdleEpisode {
   idleSince: string;
   startedLat: number;
   startedLng: number;
+  /**
+   * The detector's last minute that saw the truck idling on a LIVE sample (`last_checked_at`: a blip's
+   * minute and a stale sample's minute do not advance it). Bounds a blip no minute saw (Q-IT10).
+   */
+  lastCheckedAt?: string | null;
+  /** When a blip seen at a minute began, by Samsara's own `engineStateAt` — kept by the tick between minutes. */
+  blipOnSince?: string | null;
 }
+
+/**
+ * Q-IT10 (owner, 2026-12-01: "as recommended"): an engine "On" shorter than this, with the truck still
+ * where the stop began, does not end the stop. Samsara reads a parked truck's revving or a few feet's
+ * creep as On; measured over the fleet's last 24 h (175 trucks, 2026-12-01), 94 of 277 stops were one
+ * stop split by such blips (259 of them, median 2.5 min, 90th percentile 4.3 min), and 32 of those
+ * never reached 20 minutes in any one piece, so their drivers would never have been texted.
+ *
+ * Measured at the detector's minute (D-IT2): a blip seen at a tick is timed from Samsara's own
+ * `engineStateAt`; one that began and ended between two ticks, from the last tick that saw Idle.
+ */
+export const IDLE_BLIP_MAX_MIN = 5;
 
 export type IdleEpisodeStep =
   | { kind: "none" }
   | { kind: "open" }
   | { kind: "continue" }
+  /** A short On inside the stop (Q-IT10): the stop stays open, and this minute is neither judged nor recorded. */
+  | { kind: "pause" }
   /** `thenOpen`: the same position already qualifies as a NEW episode (the state turned Idle again). */
   | { kind: "end"; reason: IdleEpisodeEndReason; thenOpen: boolean };
 
@@ -92,13 +113,30 @@ export function episodeStep(open: OpenIdleEpisode | null, pos: IdlePosition | nu
   if (!open) return qualifies ? { kind: "open" } : { kind: "none" };
   if (!pos || now.getTime() - Date.parse(pos.sampledAt) > IDLE_EPISODE_STALE_MIN * 60_000) return { kind: "end", reason: "stale", thenOpen: false };
   if (pos.engineState === "Off") return { kind: "end", reason: "engine_off", thenOpen: false };
-  if (pos.engineState !== "Idle") return { kind: "end", reason: pos.engineState === "On" ? "engine_on" : "stale", thenOpen: false };
+  if (pos.engineState !== "Idle" && pos.engineState !== "On") return { kind: "end", reason: "stale", thenOpen: false };
   if (isRolling(pos.speedMph) || metersBetween({ lat: open.startedLat, lng: open.startedLng }, pos) > SAME_PLACE_METERS) {
     return { kind: "end", reason: "moved", thenOpen: false };
   }
-  // Idle again from a new instant: the engine left Idle and came back between two looks.
-  if (!sameInstant(pos.engineStateAt, open.idleSince)) return { kind: "end", reason: "engine_on", thenOpen: qualifies };
-  return { kind: "continue" };
+  const blipMs = IDLE_BLIP_MAX_MIN * 60_000;
+  if (pos.engineState === "On") {
+    // A blip in progress, timed by Samsara: shorter than the limit keeps the stop; longer ends it.
+    const onSince = pos.engineStateAt ? Date.parse(pos.engineStateAt) : NaN;
+    return Number.isFinite(onSince) && now.getTime() - onSince < blipMs ? { kind: "pause" } : { kind: "end", reason: "engine_on", thenOpen: false };
+  }
+  if (sameInstant(pos.engineStateAt, open.idleSince)) return { kind: "continue" };
+  // Idle from a new instant: the engine left Idle and came back. The same stop when the On was shorter than
+  // the limit — timed exactly when a minute saw it (Samsara's On instant to its Idle instant); else bounded
+  // from the last minute that saw Idle on a live sample, whose sample was at most POSITION_FRESH_MS older,
+  // so the bound is shortened by that much and never joins an On that could have reached the limit.
+  const back = pos.engineStateAt ? Date.parse(pos.engineStateAt) : NaN;
+  const onSince = open.blipOnSince ? Date.parse(open.blipOnSince) : NaN;
+  const lastIdle = open.lastCheckedAt ? Date.parse(open.lastCheckedAt) : NaN;
+  if (Number.isFinite(back) && Number.isFinite(onSince)) {
+    if (back - onSince < blipMs) return { kind: "continue" };
+  } else if (Number.isFinite(back) && Number.isFinite(lastIdle) && back - lastIdle < blipMs - POSITION_FRESH_MS) {
+    return { kind: "continue" };
+  }
+  return { kind: "end", reason: "engine_on", thenOpen: qualifies };
 }
 
 export type IdleEpisodeDecision = "watching" | "would_text" | "texted" | "held";
