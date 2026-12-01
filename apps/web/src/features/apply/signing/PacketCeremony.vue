@@ -203,7 +203,28 @@ const packetSrc = computed(() => `/api/public/application/${encodeURIComponent(p
  * text it stamps is the text this link serves (0565, DR039). A driver who reloads opens it again.
  */
 const givesPolicy = computed(() => ceremony.current.value?.gives === "drug_alcohol_policy");
-const policyOpened = ref(false);
+/**
+ * Kept for this tab's session, per link: a phone that drops the walk's tab while the policy is open in
+ * another one (iOS does, under memory pressure, and the walk holds a 635 KB PDF) reloads it on return,
+ * and a plain ref would shut Sign again on the policy the driver has just read.
+ */
+const policyKey = computed(() => `apply:policy-opened:${props.token}`);
+const policyOpened = ref(readPolicyOpened());
+function readPolicyOpened(): boolean {
+  try {
+    return sessionStorage.getItem(`apply:policy-opened:${props.token}`) === "1";
+  } catch {
+    return false;
+  }
+}
+function openedPolicy(): void {
+  policyOpened.value = true;
+  try {
+    sessionStorage.setItem(policyKey.value, "1");
+  } catch {
+    // Private mode with storage refused: the ref still opens Sign for this visit.
+  }
+}
 const policySrc = computed(() => `/api/public/application/${encodeURIComponent(props.token)}/drug-alcohol-policy.pdf`);
 
 async function signCurrent(): Promise<void> {
@@ -239,6 +260,17 @@ async function signCurrent(): Promise<void> {
     :sign-blocked="givesPolicy && !policyOpened"
     @sign="signCurrent"
   >
+    <!-- On the line itself while Sign is shut: the way to open it, where the driver is looking. -->
+    <template #blocked>
+      <a
+        :href="policySrc"
+        target="_blank"
+        rel="noopener"
+        class="inline-flex min-h-11 items-center rounded-control bg-action-primary px-3 text-sm font-medium text-action-primary-foreground hover:bg-action-primary-hover"
+        data-test="policy-on-line"
+        @click="openedPolicy"
+      >{{ copy.readPolicy }}</a>
+    </template>
     <template #header>
       <div class="flex items-baseline justify-between gap-4">
         <span class="text-xs font-medium text-ink-tertiary">
@@ -264,7 +296,7 @@ async function signCurrent(): Promise<void> {
         target="_blank"
         rel="noopener"
         class="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-action-primary underline"
-        @click="policyOpened = true"
+        @click="openedPolicy"
       >{{ copy.readPolicy }}</a>
     </div>
 

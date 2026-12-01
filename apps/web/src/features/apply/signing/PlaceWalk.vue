@@ -119,7 +119,12 @@ function onLocated(places: LocatedPlaces): void {
           @failed="viewer = 'failed'; emit('failed')"
         >
           <template #tag>
-            <BaseButton variant="primary" size="sm" class="sign-here-tag" :disabled="working || signBlocked" @click="emit('sign')">
+            <!-- A place the caller holds shut shows the caller's way to open it HERE, on the line, not a
+                 greyed-out Sign. The owner's phone, 2026-12-01: page 28's Sign sat disabled on the page
+                 while the policy link that unlocks it was below the page, off screen, so the walk read as
+                 stuck. -->
+            <div v-if="signBlocked && $slots.blocked" class="sign-here-tag"><slot name="blocked" /></div>
+            <BaseButton v-else variant="primary" size="sm" class="sign-here-tag" :disabled="working || signBlocked" @click="emit('sign')">
               {{ working ? workingLabel : tagLabel }}
             </BaseButton>
           </template>
@@ -147,7 +152,8 @@ function onLocated(places: LocatedPlaces): void {
     <slot />
 
     <div v-if="needsButton" class="flex justify-end">
-      <BaseButton variant="primary" :disabled="working || signBlocked" @click="emit('sign')">
+      <slot v-if="signBlocked && $slots.blocked" name="blocked" />
+      <BaseButton v-else variant="primary" :disabled="working || signBlocked" @click="emit('sign')">
         {{ working ? workingLabel : tagLabel }}
       </BaseButton>
     </div>
