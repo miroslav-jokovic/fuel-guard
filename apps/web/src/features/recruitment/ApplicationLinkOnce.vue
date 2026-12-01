@@ -31,6 +31,13 @@ const props = defineProps<{
    * applicant" would be exactly the wrong instruction.
    */
   heading?: string;
+  /**
+   * D-AS15 (owner, 2026-12-01, Q-AS4 (a)): an applicant at the desk fills Part 1 on THEIR link, on the
+   * office's tablet or computer — their own sworn answers (§40.25(j)), the FCRA summary on its own screen.
+   * This is the one moment the office holds that link, so it is where "open it on this device" lives.
+   * Not offered for AF5's sign link, which has its own office ceremony.
+   */
+  openHere?: boolean;
 }>();
 
 const toast = useToastStore();
@@ -105,11 +112,22 @@ async function copyLink(link: string): Promise<void> {
     <p class="mt-1 break-all font-mono text-xs text-ink">{{ link }}</p>
     <div class="mt-3 flex items-center gap-3">
       <BaseButton size="sm" @click="copyLink(link)">Copy the link</BaseButton>
+      <a
+        v-if="openHere"
+        :href="link"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="text-sm font-medium text-link hover:text-link-hover"
+        data-open-here
+      >Open it here</a>
       <p class="text-xs text-ink-muted">
         <template v-if="delivery?.sent">Their copy is in the email. </template>It is shown once here.
         We keep only a fingerprint of it, so it cannot be shown again —
         {{ ifLost ?? "create a new invitation if it is lost." }}
       </p>
     </div>
+    <p v-if="openHere" class="mt-2 text-xs text-ink-muted">
+      Applicant at the desk? Open it here and hand them the tablet or screen — they answer Part 1 themselves.
+    </p>
   </div>
 </template>

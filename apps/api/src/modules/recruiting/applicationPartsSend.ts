@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { FIRST_SEND_PARTS, canResendApplicationLink, linkWasSent, permissionsNeedPartOne, renderApplicantEmail, type FirstSendPart } from "@silvicom/shared";
 import type { Env } from "../../env.js";
 import { intakeState } from "./applicantIntake.js";
-import { type ApplicationLinkError, type ApplicationLinkResult, resendOnInvitation, sendApplicationLinkAgain } from "./applicationLink.js";
+import { type ApplicationLinkError, type ApplicationLinkResult, resendOnInvitation, sendApplicationLinkAgain, stampFirstSend } from "./applicationLink.js";
 import { messageInputs } from "./messageWording.js";
 
 /**
@@ -96,6 +96,7 @@ export async function sendApplicationParts(
       : {}),
   });
   if ("status" in sent) return sent;
+  if (firstSend) await stampFirstSend(admin, input.orgId, inv.id, now);
   return { ...sent, requestedParts };
 }
 
