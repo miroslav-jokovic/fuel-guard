@@ -5,6 +5,7 @@ export * from "./fillConfidence.js";
 export * from "./fillAttribution.js";
 export * from "./auth.js";
 export * from "./apiTokenScope.js";
+export * from "./apiKeysContract.js";
 export * from "./emailDomain.js";
 export * from "./inviteLink.js";
 export * from "./apiContract.js";

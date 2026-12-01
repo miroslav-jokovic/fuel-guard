@@ -14,7 +14,7 @@ import {
 import { toOverrides, toUserSectionClaim } from "../routes/sectionAccess.js";
 
 /**
- * Who an API token is (INTEGRATION-API-PLAN D-API1, D-API2, D-API4, D-API18; migration 0680).
+ * Who an API token is (INTEGRATION-API-PLAN D-API1, D-API2, D-API4, D-API18, D-API22; migrations 0680, 0683).
  *
  * A token resolves to the SAME `AuthContext` a signed-in person's JWT does — the member it belongs to,
  * the role it was approved to act as, and that member's section claim built exactly as the sign-in
@@ -63,11 +63,12 @@ interface KeyRow {
   rate_limit_per_minute: number;
   expires_at: string;
   revoked_at: string | null;
+  system_user_id: string | null;
   memberships: { user_id: string; org_id: string; role: string; suspended_at: string | null } | null;
 }
 
 const KEY_COLS =
-  "id, org_id, kind, acts_as_role, section_ceiling, ip_allowlist, may_step_up, rate_limit_per_minute, expires_at, revoked_at, " +
+  "id, org_id, kind, acts_as_role, section_ceiling, ip_allowlist, may_step_up, rate_limit_per_minute, expires_at, revoked_at, system_user_id, " +
   "memberships(user_id, org_id, role, suspended_at)";
 
 const cache = new Map<string, { until: number; verdict: Extract<ApiKeyVerdict, { ok: true }> }>();
@@ -102,15 +103,11 @@ async function memberSectionClaim(
   return mergedSectionClaim(roleClaim, userClaim);
 }
 
+/** The platform switch (D-API4), asked through the same `org_module_enabled` every module gate asks. */
 async function apiAccessOn(admin: SupabaseClient, orgId: string): Promise<boolean | null> {
-  const res = await admin
-    .from("org_modules")
-    .select("enabled")
-    .eq("org_id", orgId)
-    .eq("module_key", "api_access")
-    .maybeSingle();
+  const res = await admin.rpc("org_module_enabled", { p_org: orgId, p_module: "api_access" });
   if (res.error) return null;
-  return (res.data as { enabled: boolean } | null)?.enabled === true;
+  return res.data === true;
 }
 
 /** Is `ip` inside one of the token's networks? An empty list admits every address. */
@@ -130,6 +127,22 @@ export function addressAllowed(ip: string | undefined, allowlist: readonly strin
   return list.check(addr, family === 4 ? "ipv4" : "ipv6");
 }
 
+/**
+ * Whom the token acts as. A personal token: its member, still in this org, not suspended, and still in
+ * the role the token was approved for (a re-roled member's tokens stop, D-API18). A system token
+ * (D-API22, 0683): its own sign-in-disabled principal, in the role it was approved for — it has no
+ * membership to drift. A system token issued with a membership (possible before 0683, never done) is
+ * held to the personal rule.
+ */
+function principalOf(row: KeyRow): { userId: string; role: UserRole } | null {
+  if (row.kind === "system" && row.system_user_id) {
+    return isUserRole(row.acts_as_role) ? { userId: row.system_user_id, role: row.acts_as_role } : null;
+  }
+  const m = row.memberships;
+  if (!m || m.org_id !== row.org_id || m.suspended_at !== null || m.role !== row.acts_as_role || !isUserRole(m.role)) return null;
+  return { userId: m.user_id, role: m.role };
+}
+
 export async function resolveApiKey(admin: SupabaseClient, hash: string, now: number = Date.now()): Promise<ApiKeyVerdict> {
   const hit = cache.get(hash);
   if (hit && hit.until > now) return hit.verdict;
@@ -138,24 +151,23 @@ export async function resolveApiKey(admin: SupabaseClient, hash: string, now: nu
   if (res.error) return { ok: false, reason: "unavailable" };
   const row = res.data as KeyRow | null;
   if (!row) return { ok: false, reason: "unknown" };
-  if (row.revoked_at !== null) return { ok: false, reason: "revoked", keyId: row.id };
+  // A Replace schedules revocation in the future (D-API20, 0683): revoked FROM that moment on.
+  if (row.revoked_at !== null && Date.parse(row.revoked_at) <= now) return { ok: false, reason: "revoked", keyId: row.id };
   if (Date.parse(row.expires_at) <= now) return { ok: false, reason: "expired", keyId: row.id };
 
-  const m = row.memberships;
-  if (!m || m.org_id !== row.org_id || m.suspended_at !== null || m.role !== row.acts_as_role || !isUserRole(m.role)) {
-    return { ok: false, reason: "access_changed", keyId: row.id };
-  }
-  const role = m.role;
+  const principal = principalOf(row);
+  if (!principal) return { ok: false, reason: "access_changed", keyId: row.id };
+  const { userId, role } = principal;
   if (role === "driver") return { ok: false, reason: "not_allowed", keyId: row.id };
 
-  const [on, claim] = await Promise.all([apiAccessOn(admin, row.org_id), memberSectionClaim(admin, row.org_id, m.user_id, role)]);
+  const [on, claim] = await Promise.all([apiAccessOn(admin, row.org_id), memberSectionClaim(admin, row.org_id, userId, role)]);
   if (on === null || claim === null) return { ok: false, reason: "unavailable", keyId: row.id };
   if (!on) return { ok: false, reason: "api_access_off", keyId: row.id };
 
   const sections = withTokenScope(claim, row.section_ceiling ?? {}, APP_SECTIONS, (s) => resolveSectionAccess(role, s, claim));
   const verdict: Extract<ApiKeyVerdict, { ok: true }> = {
     ok: true,
-    auth: { userId: m.user_id, email: null, orgId: row.org_id, role, sections, issuedAt: null, sessionId: null, aal: null },
+    auth: { userId, email: null, orgId: row.org_id, role, sections, issuedAt: null, sessionId: null, aal: null },
     key: {
       id: row.id,
       kind: row.kind,
@@ -165,7 +177,9 @@ export async function resolveApiKey(admin: SupabaseClient, hash: string, now: nu
     },
     ipAllowlist: row.ip_allowlist ?? [],
   };
-  cache.set(hash, { until: now + API_KEY_CACHE_MS, verdict });
+  // Never cached past a scheduled revocation.
+  const until = Math.min(now + API_KEY_CACHE_MS, row.revoked_at ? Date.parse(row.revoked_at) : Infinity);
+  cache.set(hash, { until, verdict });
   return verdict;
 }
 

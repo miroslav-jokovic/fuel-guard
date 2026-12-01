@@ -43,6 +43,10 @@ interface KeyState {
   limit?: number;
   apiAccess?: boolean;
   roleOverrides?: Array<{ role: string; section: string; access: string }>;
+  /** A system token's own principal (D-API22, 0683): no membership. */
+  systemUser?: string | null;
+  /** A scheduled stop (Replace grace, 0683). */
+  revokedAt?: string;
 }
 
 function world(k: KeyState = {}): SupabaseRecorder {
@@ -60,15 +64,16 @@ function world(k: KeyState = {}): SupabaseRecorder {
           may_step_up: k.mayStepUp ?? false,
           rate_limit_per_minute: k.limit ?? 300,
           expires_at: k.expired ? "2020-01-01T00:00:00Z" : "2099-01-01T00:00:00Z",
-          revoked_at: k.revoked ? "2026-12-01T00:00:00Z" : null,
-          memberships: k.member === false ? null : { user_id: USER, org_id: ORG, role, suspended_at: k.suspended ? "2026-11-30T00:00:00Z" : null },
+          revoked_at: k.revokedAt ?? (k.revoked ? "2026-12-01T00:00:00Z" : null),
+          system_user_id: k.systemUser ?? null,
+          memberships: k.member === false || k.systemUser !== undefined ? null : { user_id: USER, org_id: ORG, role, suspended_at: k.suspended ? "2026-11-30T00:00:00Z" : null },
         },
       ],
-      org_modules: k.apiAccess === false ? [] : [{ enabled: true }],
       org_section_access: k.roleOverrides ?? [],
       user_section_access: [],
       audit_logs: [],
     },
+    rpc: (fn) => (fn === "org_module_enabled" ? k.apiAccess !== false : undefined),
   });
 }
 
@@ -282,5 +287,31 @@ describe("limits, counts, audit and cache (D-API7, D-API20)", () => {
     forgetApiKey(KEY);
     await call("/fuel");
     expect(rec.forTable("api_keys").filter((q) => q.write === null)).toHaveLength(2);
+  });
+});
+
+describe("a partner's token and a scheduled stop (D-API22, D-API20; 0683)", () => {
+  const SYSTEM_USER = "00000000-0000-4000-8000-0000000000d1";
+
+  it("a system token is let in as its own principal, with no membership, in its approved role", async () => {
+    rec = world({ role: "dispatcher", systemUser: SYSTEM_USER });
+    const who = (await call("/who")).body;
+    expect(who.auth).toMatchObject({ userId: SYSTEM_USER, orgId: ORG, role: "dispatcher" });
+    expect((await call("/billing")).status).toBe(403);
+  });
+
+  it("a system token that has lost its principal resolves to nobody", async () => {
+    rec = world({ systemUser: null, member: false });
+    expect(await call("/fuel")).toMatchObject({ status: 401, code: "access_changed" });
+  });
+
+  it("a token in its Replace grace still works until the moment it was set to stop", async () => {
+    rec = world({ revokedAt: new Date(Date.now() + 3_600_000).toISOString() });
+    expect((await call("/fuel")).status).toBe(200);
+  });
+
+  it("and stops once that moment has passed", async () => {
+    rec = world({ revokedAt: new Date(Date.now() - 1_000).toISOString() });
+    expect(await call("/fuel")).toMatchObject({ status: 401, code: "token_revoked" });
   });
 });

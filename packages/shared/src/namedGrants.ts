@@ -107,6 +107,12 @@ export const ADMIN_ONLY_CAPABILITIES = [
     why: "Uploads the logo and equipment photos every generated ad is built from, and saves new versions of the brand kit and of the concept presets the ads agent composes into. Every version is kept and names who saved it.",
   },
   {
+    // INTEGRATION-API-PLAN D-API4/D-API19 (API-2b): Settings › API access.
+    key: "api.tokens",
+    label: "API tokens and API access requests",
+    why: "Issues, narrows, replaces and revokes the tokens other systems use to read and change this organisation's data, and approves or declines members' requests for one. A token can act as any role, including an administrator, so every change also asks for a fresh sign-in.",
+  },
+  {
     key: "hazmat.policy",
     label: "HazmatGuard policy",
     why: "Sets the organisation-wide rules every hazmat load is analysed against; the database's own write policy is admin-only too.",

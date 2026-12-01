@@ -64,8 +64,13 @@
   "anomaly_thresholds": [
     "apps/api/src/modules/anomalies/thresholdSettings.ts"
   ],
+  "api_key_requests": [
+    "apps/api/src/modules/org/apiKeys/apiKeyRequestsRoutes.ts"
+  ],
   "api_keys": [
-    "apps/api/src/modules/org/apiKeys/apiKeyUsage.ts"
+    "apps/api/src/modules/org/apiKeys/apiKeyIssuance.ts",
+    "apps/api/src/modules/org/apiKeys/apiKeyUsage.ts",
+    "apps/api/src/modules/org/apiKeys/apiKeysRoutes.ts"
   ],
   "applicant_dispositions": [
     "apps/api/src/modules/recruiting/routes/dispositions.ts"
@@ -893,6 +898,7 @@
     "apps/api/src/modules/org/routes/dashboardLayout.ts"
   ],
   "user_profiles": [
+    "apps/api/src/modules/org/apiKeys/apiKeyIssuance.ts",
     "apps/api/src/modules/org/inviteRedemption.ts",
     "apps/api/src/modules/org/routes/members.ts"
   ],

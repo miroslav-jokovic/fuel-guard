@@ -14,7 +14,7 @@ import { errorResponder } from "./middleware/errorResponder.js";
 import { registerAllHandlers } from "./queue/handlers/index.js";
 import { drainKindNow } from "./queue/inprocessDrain.js";
 import { leadRecipientsFor } from "./queue/handlers/leadSinkFor.js";
-import { accessReviewRouter, invitesRouter, memberPasswordResetRouter, publicInvitesRouter, publicPasswordResetRouter, rolePermissionsRouter, sectionAccessRouter, surfaceAccessRouter } from "./modules/org/index.js";
+import { accessReviewRouter, apiKeysRouter, invitesRouter, memberPasswordResetRouter, publicInvitesRouter, publicPasswordResetRouter, rolePermissionsRouter, sectionAccessRouter, surfaceAccessRouter } from "./modules/org/index.js";
 import {
   memberDevicesRouter,
   membersRouter,
@@ -224,6 +224,7 @@ function mountApiRouters(app: Express, env: Env): void {
   app.use("/api/members", memberDevicesRouter());
   // The per-org permission overrides (D-PERM1). Admin-only inside the router; every write audits.
   app.use("/api/section-access", sectionAccessRouter());
+  app.use("/api/api-keys", apiKeysRouter()); // Settings › API access (INTEGRATION-API-PLAN API-2b)
   app.use("/api/surface-access", surfaceAccessRouter());
   app.use("/api/role-permissions", rolePermissionsRouter());
   // SP10 (Q-SET10): who has access, per screen and section, and the audited access-review CSV.
