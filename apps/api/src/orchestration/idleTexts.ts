@@ -10,6 +10,7 @@ import {
   IDLE_TEXT_FIRST_AT_MIN,
   idleTextDecision,
   idleTextMessage,
+  resumesEndedEpisode,
   stateFromFormattedLocation,
   type IdleTextFacts,
 } from "@silvicom/shared";
@@ -21,8 +22,10 @@ import {
   endEpisode,
   openEpisode,
   readEpisodeTexts,
+  readEndedEpisode,
   readIdleTextMode,
   readOpenEpisodes,
+  reopenEpisode,
   recordEpisodeCheck,
   recordWatchText,
   type OpenEpisodeRow,
@@ -38,6 +41,8 @@ const FIRST_DELAY_MS = 6 * 60_000;
 export interface IdleTextsResult {
   mode: "off" | "watch" | "on";
   opened: number;
+  /** Ended stops taken up again: same idle instant, same place (`resumesEndedEpisode`). */
+  resumed: number;
   ended: number;
   checked: number;
   wouldText: number;
@@ -78,9 +83,18 @@ async function stepEpisodes(admin: SupabaseClient, orgId: string, positions: Map
   for (const pos of toOpen) {
     const state = stateFromFormattedLocation(pos.formatted_location);
     const row = await openEpisode(admin, orgId, { vehicleId: pos.vehicle_id, idleSince: pos.engine_state_at!, lat: pos.lat, lng: pos.lng, state, now: nowIso });
-    if (!row) continue; // another tick opened it first
-    r.opened += 1;
-    live.push({ episode: row, position: pos, state });
+    if (row) {
+      r.opened += 1;
+      live.push({ episode: row, position: pos, state });
+      continue;
+    }
+    // The instant already has a row. Open, another tick has it; ended by a gap in the data with the truck
+    // still standing there, it is the same stop and resumes (`resumesEndedEpisode`).
+    const ended = await readEndedEpisode(admin, orgId, pos.vehicle_id, pos.engine_state_at!);
+    if (!ended || !resumesEndedEpisode({ idleSince: ended.idle_since, startedLat: ended.started_lat, startedLng: ended.started_lng }, asIdlePosition(pos), now)) continue;
+    if (!(await reopenEpisode(admin, orgId, ended.id, nowIso))) continue;
+    r.resumed += 1;
+    live.push({ episode: ended, position: pos, state });
   }
   return live;
 }
@@ -137,7 +151,7 @@ function watchFacts(f: IdleTextFacts): IdleTextFacts {
  */
 export async function runIdleTexts(admin: SupabaseClient, env: Env, orgId: string, now: Date): Promise<IdleTextsResult> {
   const mode = await readIdleTextMode(admin, orgId);
-  const r: IdleTextsResult = { mode, opened: 0, ended: 0, checked: 0, wouldText: 0 };
+  const r: IdleTextsResult = { mode, opened: 0, resumed: 0, ended: 0, checked: 0, wouldText: 0 };
   if (mode === "off") return r;
 
   const { rows } = await readVehiclePositions(admin, orgId);

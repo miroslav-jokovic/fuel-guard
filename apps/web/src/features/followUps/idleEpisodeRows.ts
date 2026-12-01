@@ -1,5 +1,6 @@
 import {
   IDLE_EPISODE_DECISION_LABELS,
+  IDLE_EPISODE_DECISIONS,
   IDLE_EPISODE_END_LABELS,
   idleHoldLabel,
   matchesRecordSearch,
@@ -71,6 +72,20 @@ export function matchesIdleSearch(e: IdleEpisodeLine, needle: string): boolean {
 
 export function idleSortValue(e: IdleEpisodeLine, key: string): unknown {
   if (key === "unit") return e.unit ?? "";
+  if (key === "driver") return e.driverName ?? "";
   if (key === "minutes") return e.idleMinutes;
   return e.idleSince;
+}
+
+/**
+ * The line above the list, as the desk's "Needs call 3 · Call back 1": each decision with its count, in
+ * the contract's order, the ones with none left out. "Would text 6 · Held 4 · Idling 2".
+ */
+export function idleDecisionSummary(episodes: readonly Pick<IdleEpisodeLine, "decision">[]): { decision: IdleEpisodeDecisionValue; label: string; count: number }[] {
+  return IDLE_EPISODE_DECISIONS.map((d) => ({ decision: d, label: IDLE_EPISODE_DECISION_LABELS[d], count: episodes.filter((e) => e.decision === d).length })).filter((s) => s.count > 0);
+}
+
+/** Under the minutes: a stop still going says so, so "45 min" is not read as how long it lasted. */
+export function idleRunningLabel(e: Pick<IdleEpisodeLine, "endedAt">): string | null {
+  return e.endedAt ? null : "Still idling";
 }

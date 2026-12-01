@@ -1,5 +1,6 @@
 import { metersBetween } from "./idleEngine/timeline.js";
 import { classifyIdleEvent } from "./idleScoring.js";
+import { STOPPED_SPEED_MPH } from "./livemap.js";
 import type { LatLng } from "./smartFueling/flexPolyline.js";
 import { canSendSmsInZones, SEND_WINDOW_END_HOUR, smsZonesFor } from "./smsQuietHours.js";
 
@@ -29,6 +30,13 @@ import { canSendSmsInZones, SEND_WINDOW_END_HOUR, smsZonesFor } from "./smsQuiet
 export const IDLE_TEXT_FIRST_AT_MIN = 20;
 /** The second text, if the truck is still idling (Q-IT5: 67% of idle hours are in stops of 2 h or more). */
 export const IDLE_TEXT_SECOND_AT_MIN = 60;
+/**
+ * …and never sooner than this after the stop's previous text: the gap the two marks above leave (20 → 60).
+ * Measured from idle start alone, a truck first judged past 60 minutes — at the detector's first minute
+ * after a deploy, or after a hold lifts — earned its "first" and its "second" one minute apart: production's
+ * first tick, 2026-12-01 18:46–18:47 CT, recorded that for trucks 675, 699, 706 and 781.
+ */
+export const IDLE_TEXT_SECOND_GAP_MIN = IDLE_TEXT_SECOND_AT_MIN - IDLE_TEXT_FIRST_AT_MIN;
 /** At most this many texts in one stop: first, second, and the evening one. */
 export const IDLE_TEXT_MAX_PER_EPISODE = 3;
 /** At most this many texts to one driver in a day, across every stop. */
@@ -147,6 +155,13 @@ export interface IdleTextFacts {
 
 export type IdleTextDecision = { send: IdleTextKind } | { hold: IdleTextHold };
 
+/**
+ * Rolling, as the live map's "stopped" rule has it (`STOPPED_SPEED_MPH`), never "any speed above 0": a GPS
+ * speed jitters on a parked truck — truck 699, idling at a Georgia stop, reported 0.4 mph by GPS on
+ * 2026-12-01 and had its stop ended "moved" while it stood still. Real movement is also caught by distance.
+ */
+export const isRolling = (speedMph: number | null) => (speedMph ?? 0) > STOPPED_SPEED_MPH;
+
 const minutesBetween = (from: string, to: Date) => (to.getTime() - Date.parse(from)) / 60_000;
 
 function insideFence(p: LatLng, f: YardFence): boolean {
@@ -185,7 +200,7 @@ function dueText(idleMin: number, sent: IdleTextFacts["episode"]["textsSent"], n
   const closingSoon = canSendSmsInZones(now, zones) && !canSendSmsInZones(new Date(now.getTime() + IDLE_TEXT_EVENING_LEAD_MIN * 60_000), zones);
   if (closingSoon && idleMin >= IDLE_TEXT_FIRST_AT_MIN && !has("evening") && (lastAt === null || now.getTime() - lastAt >= 30 * 60_000)) return "evening";
   if (!has("first") && !has("evening")) return idleMin >= IDLE_TEXT_FIRST_AT_MIN ? "first" : "counting";
-  if (!has("second") && idleMin >= IDLE_TEXT_SECOND_AT_MIN) return "second";
+  if (!has("second") && idleMin >= IDLE_TEXT_SECOND_AT_MIN && lastAt !== null && now.getTime() - lastAt >= IDLE_TEXT_SECOND_GAP_MIN * 60_000) return "second";
   return "not_due";
 }
 
@@ -196,7 +211,7 @@ function dueText(idleMin: number, sent: IdleTextFacts["episode"]["textsSent"], n
 export function idleTextDecision(f: IdleTextFacts): IdleTextDecision {
   const { now, episode: e } = f;
   if (e.latest.engineState !== "Idle") return { hold: "not_idle" };
-  if ((e.latest.speedMph ?? 0) > 0 || metersBetween(e.startedAt, e.latest) > SAME_PLACE_METERS) return { hold: "moved" };
+  if (isRolling(e.latest.speedMph) || metersBetween(e.startedAt, e.latest) > SAME_PLACE_METERS) return { hold: "moved" };
   if (now.getTime() - Date.parse(e.latest.sampledAt) > POSITION_FRESH_MS) return { hold: "stale_position" };
 
   const idleMin = minutesBetween(e.idleSince, now);

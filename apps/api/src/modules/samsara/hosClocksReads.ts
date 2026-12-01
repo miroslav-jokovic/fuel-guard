@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { DispatchBoardHos, HosSeat } from "@silvicom/shared";
+import { fetchAllPaged, type DispatchBoardHos, type HosSeat } from "@silvicom/shared";
 
 /**
  * samsara's read interface for every driver's remaining HOS clocks (DISPATCH-BOARD-PLAN DB3/DB4).
@@ -14,7 +14,13 @@ import type { DispatchBoardHos, HosSeat } from "@silvicom/shared";
  *
  * Org-scoped on both reads — the service role bypasses RLS, so these filters are the tenant boundary.
  */
-const PAGE_CAP = 2000;
+/*
+ * Every read here pages (`fetchAllPaged`). Until 2026-12-01 they asked for `.limit(2000)`, but PostgREST
+ * answers at most 1,000 rows (`max_rows`), and production's `driver_hos_clocks` holds 1,151 — every driver
+ * Samsara ever had. So ~150 drivers, a different 150 each read (no order), had no HOS: the board showed
+ * them without clocks, and the idle-text detector held trucks 646 and 662 as "No driver on the truck" while
+ * Samsara had Reginald Jones and Tyler Edwards logged in (production, 2026-12-01 18:46 CT).
+ */
 
 type ClockRow = {
   samsara_driver_id: string;
@@ -37,24 +43,27 @@ export async function readHosClocks(
   admin: SupabaseClient,
   orgId: string,
 ): Promise<{ byDriverId: Map<string, DispatchBoardHos>; newestAt: string | null }> {
-  const { data, error } = await admin
-    .from("driver_hos_clocks")
-    .select("samsara_driver_id, duty_status, drive_remaining_ms, shift_remaining_ms, cycle_remaining_ms, break_remaining_ms, fetched_at")
-    .eq("org_id", orgId)
-    .limit(PAGE_CAP);
-  if (error) throw new Error(error.message);
-  const rows = (data ?? []) as unknown as ClockRow[];
+  const rows = await fetchAllPaged<ClockRow>((from, to) =>
+    admin
+      .from("driver_hos_clocks")
+      .select("samsara_driver_id, duty_status, drive_remaining_ms, shift_remaining_ms, cycle_remaining_ms, break_remaining_ms, fetched_at")
+      .eq("org_id", orgId)
+      .order("samsara_driver_id", { ascending: true })
+      .range(from, to),
+  );
   const byDriverId = new Map<string, DispatchBoardHos>();
   if (rows.length === 0) return { byDriverId, newestAt: null };
 
-  const { data: ds, error: dErr } = await admin
-    .from("drivers")
-    .select("id, samsara_driver_id")
-    .eq("org_id", orgId)
-    .not("samsara_driver_id", "is", null)
-    .limit(PAGE_CAP);
-  if (dErr) throw new Error(dErr.message);
-  const ours = new Map(((ds ?? []) as Array<{ id: string; samsara_driver_id: string }>).map((d) => [d.samsara_driver_id, d.id]));
+  const ds = await fetchAllPaged<{ id: string; samsara_driver_id: string }>((from, to) =>
+    admin
+      .from("drivers")
+      .select("id, samsara_driver_id")
+      .eq("org_id", orgId)
+      .not("samsara_driver_id", "is", null)
+      .order("id", { ascending: true })
+      .range(from, to),
+  );
+  const ours = new Map(ds.map((d) => [d.samsara_driver_id, d.id]));
 
   let newestAt: string | null = null;
   for (const r of rows) {
@@ -80,13 +89,15 @@ export async function readHosClocks(
  * (`hosOnTruck` in `@silvicom/shared`) to the caller. Org-scoped: the service role bypasses RLS.
  */
 export async function readHosSeats(admin: SupabaseClient, orgId: string): Promise<HosSeat[]> {
-  const { data, error } = await admin
-    .from("driver_hos_clocks")
-    .select("samsara_driver_id, samsara_vehicle_id, duty_status, fetched_at")
-    .eq("org_id", orgId)
-    .limit(PAGE_CAP);
-  if (error) throw new Error(error.message);
-  return ((data ?? []) as { samsara_driver_id: string; samsara_vehicle_id: string | null; duty_status: string; fetched_at: string }[]).map((r) => ({
+  const rows = await fetchAllPaged<{ samsara_driver_id: string; samsara_vehicle_id: string | null; duty_status: string; fetched_at: string }>((from, to) =>
+    admin
+      .from("driver_hos_clocks")
+      .select("samsara_driver_id, samsara_vehicle_id, duty_status, fetched_at")
+      .eq("org_id", orgId)
+      .order("samsara_driver_id", { ascending: true })
+      .range(from, to),
+  );
+  return rows.map((r) => ({
     samsaraDriverId: r.samsara_driver_id,
     samsaraVehicleId: r.samsara_vehicle_id,
     dutyStatus: r.duty_status,

@@ -8,7 +8,7 @@ import { resolveIdleCostBasis } from "../idleCostBasis.js";
 import { readIdleEquipment } from "../idleEquipment.js";
 import { readIdleEngineAvoidable } from "../idleEngineAvoidable.js";
 import { readIdleBurnRates } from "../idleBurnRates.js";
-import { readIdleEpisodeList } from "../idleEpisodeReads.js";
+import { IdleRangeTooLongError, readIdleEpisodeList } from "../idleEpisodeReads.js";
 import { requireSurface } from "../../../middleware/requireSurface.js";
 import { idleEpisodeQuerySchema, SURFACES, type SurfaceGate } from "@silvicom/shared";
 
@@ -118,11 +118,16 @@ export function idleRouter(): Router {
     asyncHandler(async (req, res) => {
       const q = idleEpisodeQuerySchema.safeParse(req.query);
       if (!q.success) {
-        res.status(400).json(apiError("bad_request", "Expected range=today or range=week."));
+        res.status(400).json(apiError("bad_request", "Expected from and to as YYYY-MM-DD, from not after to."));
         return;
       }
       const admin = getSupabaseAdmin(getAppLocals(req).env);
-      res.json(await readIdleEpisodeList(admin, req.auth!.orgId!, q.data.range));
+      try {
+        res.json(await readIdleEpisodeList(admin, req.auth!.orgId!, q.data));
+      } catch (e) {
+        if (!(e instanceof IdleRangeTooLongError)) throw e;
+        res.status(400).json(apiError("bad_request", e.message));
+      }
     }),
   );
 

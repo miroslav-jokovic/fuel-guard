@@ -50,6 +50,8 @@ export { backfillTemperatures } from "./weatherBackfill.js";
 export {
   endEpisode,
   openEpisode,
+  readEndedEpisode,
+  reopenEpisode,
   readDriverTextTimes,
   readEpisodeTexts,
   readIdleDrivers,
