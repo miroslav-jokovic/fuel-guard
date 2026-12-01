@@ -561,3 +561,18 @@ build straight through. (c) Wait for Phase 2 for all of it.
   because a system membership would be picked by the 31 files that list people (recipients,
   assignees). 0683 also lets a scheduled revocation come sooner (Replace grace). Schema-only merge;
   issuance (API-2b) reads it in the next merge.
+- 2026-12-01 — API-2b built: `/api/api-keys`, gated in order requireAuth → requireOrg → refuseApiTokens →
+  `requireModule("api_access")`, then `requireAdminOnly("api.tokens")`. `api.tokens` is a new
+  ADMIN_ONLY capability, so it shows on the Permissions page as "Admin only", per routeGateLedger.
+  Every write also needs `requireFreshAuth()`.
+  - Endpoints: list, usage, create (system or personal), PATCH, revoke, replace (grace 0/24/168 h via a
+    future `revoked_at`); requests list/ask/withdraw for office members, approve/decline for admin.
+  - System principal: GoTrue user, banned, no password, `@api.silvicom.invalid`, named
+    "<partner> (API)" in `user_profiles`, no membership (D-API22). It is removed again if the key
+    insert fails.
+  - Approve issues first, then decides `where status = pending`. A lost race revokes the new token
+    and answers 409.
+  - The `api_access` switch now reads `org_module_enabled`, the same function `requireModule` asks.
+  - Caught by a test before merge: the edit schema reused `ipAllowlist.default([])`, so any PATCH
+    would have emptied a token's IP list. Edit fields now carry no defaults (contract test pins it).
+  - Tests: routes 22, contract 7, apiKeyAuth 30+4 (system/scheduled). API suites 970.
