@@ -190,6 +190,37 @@ ok("the office can record videos watched, and who recorded it", ATT.recorded_by 
 ok("and who recorded it can never be edited (OV021)",
   (await code(() => db.query(`update orientation_video_attestations set recorded_by = null where id = $1`, [ATT.id]))) === "OV021");
 
+// ── 0679: when a link was first SENT (AS-6, Q-AS2 (a)) ────────────────────────────────────────────
+// The backfill runs once in production; here the rows are made after every migration, so the file is
+// applied a second time to run it against them — which also proves it idempotent.
+const sentRow = async (parts, createdAgo) =>
+  (await one(
+    `insert into application_invitations (org_id, driver_id, token_hash, expires_at, requested_parts, created_at)
+       values ($1, (select id from drivers where org_id = $1 limit 1), $2, now() + interval '14 days', $3, now() - $4::interval)
+     returning id`,
+    [ORG, `hash-sent-${++n}`, parts, createdAgo],
+  )).id;
+const ADDED_ONLY = await sentRow("{}", "3 days");
+const FULL_LINK = await sentRow(null, "3 days");
+const ADDED_THEN_SENT = await sentRow("{part1}", "3 days");
+await db.query(
+  `insert into audit_logs (org_id, action, entity, entity_id, meta, created_at) values
+     ($1, 'compliance.application_parts_sent', 'application_invitations', $2, '{"firstSend":true}', now() - interval '1 day'),
+     ($1, 'compliance.application_parts_sent', 'application_invitations', $2, '{"firstSend":false}', now() - interval '2 hours')`,
+  [ORG, ADDED_THEN_SENT],
+);
+await db.exec(read("migrations/0679_application_parts_sent_at.sql"));
+const sentAt = async (id) =>
+  one(`select parts_sent_at, created_at from application_invitations where id = $1`, [id]);
+ok("0679: an applicant only added has no send time", (await sentAt(ADDED_ONLY)).parts_sent_at === null);
+const full = await sentAt(FULL_LINK);
+ok("0679: a full link was sent when it was made", full.parts_sent_at?.getTime() === full.created_at.getTime());
+const later = await sentAt(ADDED_THEN_SENT);
+ok("0679: added then sent reads the FIRST send's time, not the day added nor a later send",
+  Math.abs(later.parts_sent_at.getTime() - (Date.now() - 86_400_000)) < 60_000);
+ok("0679: nothing sent cannot carry a send time (CHECK)",
+  (await code(() => db.query(`update application_invitations set parts_sent_at = now() where id = $1`, [ADDED_ONLY]))) === "23514");
+
 await db.close();
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 if (fail > 0) process.exitCode = 1;
