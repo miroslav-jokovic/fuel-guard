@@ -72,6 +72,15 @@ function hasStepUpToken(req: Request): boolean {
 
 export function requireFreshAuth(maxAgeSec: number = DEFAULT_STEP_UP_MAX_AGE_SEC) {
   const handler = (req: Request, res: Response, next: NextFunction): void => {
+    // An API token cannot type a code (D-API5): refused unless an admin, under step-up, allowed it.
+    if (req.apiKey) {
+      if (req.apiKey.mayStepUp) return next();
+      res.status(403).json({
+        ...apiError(STEP_UP_CODE, "This API token is not allowed to perform confirmed actions. An administrator can allow it."),
+        maxAgeSec,
+      });
+      return;
+    }
     if (!hasStepUpToken(req)) {
       res.status(403).json({
         ...apiError(

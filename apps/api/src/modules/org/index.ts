@@ -57,3 +57,6 @@ export { getDbBackupHealth, type DbBackupHealth } from "./dbBackupHealth.js";
 export { storageBackupTarget } from "./storageBackupS3.js";
 export { sectionManagerIds, surfaceHolders } from "./surfaceHolders.js";
 export { stampIntegrationSynced } from "./integrationSync.js";
+// INTEGRATION-API-PLAN API-2a: who an API token is, and what it did today.
+export { resolveApiKey, forgetApiKey, resetApiKeyCache, addressAllowed, API_KEY_CACHE_MS, type ApiKeyVerdict, type ApiKeyInfo } from "./apiKeys/apiKeyPrincipal.js";
+export { recordApiKeyCall, flushApiKeyUsage, resetApiKeyUsage } from "./apiKeys/apiKeyUsage.js";

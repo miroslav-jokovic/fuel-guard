@@ -1,4 +1,5 @@
 import { USER_ROLES, isApplicantStatus, type UserRole } from "./constants.js";
+import { capByTokenScope } from "./apiTokenScope.js";
 
 /**
  * Claims Silvicom 360 reads from a verified Supabase JWT.
@@ -468,10 +469,9 @@ export type SectionClaim = Partial<Record<AppSection, SectionAccess>>;
  * NOT to denial. Every token in existence on the day 0292 applies is in that state, so the opposite
  * reading would lock the whole product out for one token lifetime.
  *
- * The two locks are re-applied rather than trusted (D-PERM7/D-PERM8): a claim naming the `admin`
- * section, or any claim at all for `admin`/`driver`, cannot be minted — the hook drops it, the
- * endpoint refuses it and 0291's CHECK constraints refuse the row behind it — so seeing one here
- * means something upstream is wrong, and honouring it would be an escalation rather than a bad read.
+ * The two locks are re-applied rather than trusted (D-PERM7/D-PERM8): a claim naming the `admin` section,
+ * or any claim at all for `admin`/`driver`, cannot be minted (the hook drops it, the endpoint and 0291's
+ * CHECKs refuse it), so seeing one means something upstream is wrong; honouring it would escalate.
  */
 export const resolveSectionAccess = (
   role: UserRole | null | undefined,
@@ -480,8 +480,8 @@ export const resolveSectionAccess = (
 ): SectionAccess => {
   const shipped = sectionAccess(role, section);
   if (!role || !claim) return shipped;
-  if (!isEditableRole(role) || !isEditableSection(section)) return shipped;
-  return claim[section] ?? shipped;
+  if (!isEditableRole(role) || !isEditableSection(section)) return capByTokenScope(claim, section, shipped);
+  return capByTokenScope(claim, section, claim[section] ?? shipped); // a token's cap (D-API18) only lowers
 };
 
 /** Can this caller WRITE in the section, given their org's overrides? */

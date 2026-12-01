@@ -1,5 +1,6 @@
 import { isRecordId } from "@silvicom/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { currentApiKeyId } from "./apiKeyContext.js";
 
 export interface AuditEntry {
   orgId: string;
@@ -57,7 +58,7 @@ export async function writeAudit(admin: SupabaseClient, entry: AuditEntry): Prom
     action: entry.action,
     entity: entry.entity ?? null,
     entity_id: rejected ? null : (entry.entityId ?? null),
-    meta: rejected ? { ...(entry.meta ?? {}), entityIdRejected: entry.entityId } : (entry.meta ?? {}),
+    meta: withApiKey(rejected ? { ...(entry.meta ?? {}), entityIdRejected: entry.entityId } : (entry.meta ?? {})),
   };
   let lastError: string | null = null;
   for (let attempt = 1; attempt <= 2; attempt++) {
@@ -67,4 +68,10 @@ export async function writeAudit(admin: SupabaseClient, entry: AuditEntry): Prom
   }
   console.error(`[audit] write failed after retry`, { action: entry.action, orgId: entry.orgId, error: lastError });
   return false;
+}
+
+/** A row written under an API token names it (D-API7, apiKeyContext.ts); a caller's own value wins. */
+function withApiKey(meta: Record<string, unknown>): Record<string, unknown> {
+  const id = currentApiKeyId();
+  return id && meta.api_key_id === undefined ? { ...meta, api_key_id: id } : meta;
 }

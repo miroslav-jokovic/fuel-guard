@@ -1,6 +1,7 @@
 import type { AppSection, SectionAccess, SectionClaim } from "./auth.js";
 import type { UserRole } from "./constants.js";
 import { callerCanView, callerCanManage, EDITABLE_ROLES } from "./auth.js";
+import { isNarrowedToken } from "./apiTokenScope.js";
 import type { ModuleKey, ModuleSet } from "./entitlements.js";
 import { moduleEnabled } from "./entitlements.js";
 
@@ -219,7 +220,8 @@ export function surfaceGateAllows(s: Gated, role: UserRole | null, sections: Sec
     case "always":
       return true;
     case "admin":
-      return role === "admin";
+      // A narrowed API token is not "an admin" for a screen kept for admins (D-API18, apiTokenScope.ts).
+      return role === "admin" && !isNarrowedToken(sections);
     // A driver never renders the web sidebar, so this reads as "any signed-in office user". It is
     // written as a role test rather than assumed, because the API will ask the same question.
     case "staff":
