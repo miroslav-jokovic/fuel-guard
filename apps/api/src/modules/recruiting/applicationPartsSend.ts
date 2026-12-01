@@ -2,7 +2,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   FIRST_SEND_PARTS,
   canResendApplicationLink,
-  linkWasSent,
   permissionsNeedPartOne,
   renderApplicantEmail,
   type FirstSendPart,
@@ -62,6 +61,7 @@ interface LiveInvitation {
   handbook_filed_at: string | null;
   requested_parts: string[] | null;
   intake_completed_at: string | null;
+  parts_sent_at: string | null;
 }
 
 export async function sendApplicationParts(
@@ -76,7 +76,7 @@ export async function sendApplicationParts(
     : input.parts.filter((p): p is FirstSendPart => p !== "application");
   const { data } = await admin
     .from("application_invitations")
-    .select("id, driver_id, email, expires_at, revoked_at, handbook_filed_at, requested_parts, intake_completed_at")
+    .select("id, driver_id, email, expires_at, revoked_at, handbook_filed_at, requested_parts, intake_completed_at, parts_sent_at")
     .eq("org_id", input.orgId)
     .eq("id", input.invitationId)
     .maybeSingle();
@@ -103,7 +103,14 @@ export async function sendApplicationParts(
 
   // The first send of a link made by "Add" is an invitation, not a replacement — the applicant never had a
   // link, and the "your earlier link no longer works" wording would be false.
-  const firstSend = !linkWasSent(inv.requested_parts);
+  // ⚠ Read from the SEND's own stamp (0679), never from `requested_parts`: the parts are written before the
+  // link goes out, so a send that failed after `add_invitation_parts` (the form's act reads the checklist,
+  // the settings and the carrier's questions in between) left them non-empty with nothing sent — and every
+  // retry then mailed "your earlier link no longer works" to somebody who never had one, and never dated
+  // the first send. `parts_sent_at` is written only after a link really went (review, 2026-12-01).
+  // A full link (`requested_parts` NULL) was sent the moment it was made, so only a chosen-parts link can
+  // still be unsent.
+  const firstSend = inv.parts_sent_at == null && Array.isArray(inv.requested_parts);
   if (withForm) return sendWithForm(admin, env, input, inv.id, firstSend, requestedParts, now);
   const invitationMail = firstSend
     ? await messageInputs(admin, input.orgId, inv.driver_id, "invitation", null)
@@ -160,14 +167,16 @@ export async function sendLinkAgainHonouringParts(
 ): Promise<ApplicationLinkResult | ApplicationLinkError> {
   const { data } = await admin
     .from("application_invitations")
-    .select("id, requested_parts")
+    .select("id, requested_parts, parts_sent_at")
     .eq("org_id", input.orgId)
     .eq("driver_id", input.driverId)
     .is("revoked_at", null)
     .order("created_at", { ascending: false })
     .limit(1);
-  const live = ((data ?? []) as Array<{ id: string; requested_parts: string[] | null }>)[0];
-  if (live && !linkWasSent(live.requested_parts)) {
+  const live = ((data ?? []) as Array<{ id: string; requested_parts: string[] | null; parts_sent_at: string | null }>)[0];
+  // Never sent = no first-send stamp (see `sendApplicationParts`): a send that failed after its parts were
+  // written is still the applicant's FIRST send, so "again" here must be the invitation, not a replacement.
+  if (live && live.parts_sent_at == null && Array.isArray(live.requested_parts)) {
     return sendApplicationParts(admin, env, { ...input, invitationId: live.id, parts: FIRST_SEND_PARTS }, now);
   }
   return sendApplicationLinkAgain(admin, env, input, now);

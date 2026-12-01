@@ -56,8 +56,8 @@ watch(
   { immediate: true },
 );
 
-const today = orgToday();
-const error = computed(() => (dob.value ? dateOfBirthIssue(dob.value, today) : null));
+// Inside the computed, so it is the carrier's day once the zone loads, and tomorrow's after midnight.
+const error = computed(() => (dob.value ? dateOfBirthIssue(dob.value, orgToday()) : null));
 
 /** What is still missing before this driver can be screened at all. Named, not counted. */
 const missing = computed(() => {
