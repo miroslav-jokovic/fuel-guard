@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { AppButton as BaseButton, AppCheckbox } from "@silvicom/ui";
-import type { FirstSendPart } from "@silvicom/shared";
+import type { OfficeSendPart } from "@silvicom/shared";
 import ApplicationLinkOnce from "@/features/recruitment/ApplicationLinkOnce.vue";
 import { useToastStore } from "@/stores/toast";
 import type { ApplicationInvitation } from "@/features/recruitment/useApplicationInvites";
@@ -11,9 +11,11 @@ import { partChoices, sendRefusal, useSendApplicationParts, type PartsSent } fro
  * "Send to applicant" — choose what goes on the applicant's link (ADD-AND-SEND-PLAN.md AS-4, D-AS1, D-AS9).
  *
  * ── WHAT IT OFFERS, AND WHAT IT DOES NOT ──────────────────────────────────────────────────────
- * Part 1, the permissions and the document photos — the parts the applicant does BEFORE the form. The
- * application form, packet signing and the orientation videos are sent from their own steps on the
- * checklist, each with rules of its own (D-AS12); they are named at the foot so nobody looks for them here.
+ * Part 1, the permissions, the document photos and the application form (owner 2026-12-01: "we are missing
+ * in selection part an Application to select and send"). The form goes through its own act, which the API
+ * calls in place of the parts' rotation, so ticking it with other parts still sends ONE link. Packet signing
+ * and the orientation videos are sent from their own steps on the checklist, each with rules of its own
+ * (D-AS12); they are named at the foot so nobody looks for them here.
  *
  * A part already done — on the link or in the office — cannot be ticked and says so: there is nothing to
  * ask the applicant for (D-AS7). A part already sent can be ticked again; that sends a fresh link.
@@ -25,19 +27,23 @@ const props = defineProps<{ invitation: ApplicationInvitation }>();
 const toast = useToastStore();
 const send = useSendApplicationParts();
 
-const LABELS: Record<FirstSendPart, { label: string; hint: string }> = {
+const LABELS: Record<OfficeSendPart, { label: string; hint: string }> = {
   part1: { label: "Part 1", hint: "Their license, address, medical card and a selfie." },
   permissions: { label: "Permissions to read and sign", hint: "The releases for the driving record, PSP, previous employers and drug testing." },
   documents: { label: "Document photos", hint: "Photos of the papers they have: SSN card, TWIC, passport and the rest you ask for." },
+  application: {
+    label: "Application form",
+    hint: "Their history, jobs and answers. The link also opens anything above they have not done yet.",
+  },
 };
 
 const choices = computed(() => partChoices(props.invitation));
-const picked = ref<FirstSendPart[]>([]);
+const picked = ref<OfficeSendPart[]>([]);
 const result = ref<PartsSent | null>(null);
 const refusal = computed(() => sendRefusal(picked.value, props.invitation));
 const nothingSentYet = computed(() => (props.invitation.requested_parts ?? null)?.length === 0);
 
-function toggle(part: FirstSendPart, on: boolean): void {
+function toggle(part: OfficeSendPart, on: boolean): void {
   picked.value = on ? [...new Set([...picked.value, part])] : picked.value.filter((p) => p !== part);
 }
 
@@ -84,7 +90,7 @@ async function submit(): Promise<void> {
       <span class="text-xs text-ink-muted">A new link replaces the one sent before; that one stops working.</span>
     </div>
     <p class="text-xs text-ink-muted">
-      The application form, packet signing and orientation videos are sent from their own steps on the checklist.
+      Packet signing and orientation videos are sent from their own steps on the checklist.
     </p>
     <ApplicationLinkOnce v-if="result" :link="result.link" :delivery="result.delivery" open-here />
   </div>
