@@ -276,13 +276,13 @@ ok("…with no tasks is refused", (await practice(VP, "[]")) === "23514");
 for (let i = 0; i < 3; i++) await question(VT);
 await db.query(`update training_versions set ${READY} where id = $1`, [VT]);
 ok("a version whose practice has one task is not published (a retry needs another, D-TR15)",
-  (await refuses(`update training_versions set state = 'published', published_at = now(), published_by = $2 where id = $1`, [VT, USER])) === "TR043");
+  (await refuses(`update training_versions set state = 'published', published_at = now(), published_by = $2 where id = $1`, [VT, USER])) === "TR052");
 await db.query(`update training_practices set tasks = $2 where version_id = $1`, [VT, TWO_TASKS]);
 await db.query(`update training_versions set state = 'withdrawn', withdrawn_at = now(), withdrawn_by = $2 where state = 'published' and lesson_id = $1`, [L, USER]);
 ok("…with two it is", (await refuses(`update training_versions set state = 'published', published_at = now(), published_by = $2 where id = $1`, [VT, USER])) === null);
-ok("a published version's practice cannot be changed", (await refuses(`update training_practices set title = 'Other task' where version_id = $1`, [VT])) === "TR040");
-ok("…or deleted", (await refuses(`delete from training_practices where version_id = $1`, [VT])) === "TR040");
-ok("…nor a new one added", (await practice(VT, TWO_TASKS)) === "TR040");
+ok("a published version's practice cannot be changed", (await refuses(`update training_practices set title = 'Other task' where version_id = $1`, [VT])) === "TR050");
+ok("…or deleted", (await refuses(`delete from training_practices where version_id = $1`, [VT])) === "TR050");
+ok("…nor a new one added", (await practice(VT, TWO_TASKS)) === "TR050");
 ok("…nor its tap questions", (await refuses(`update training_questions set steps = $2 where version_id = $1 and kind = 'tap'`, [VT, STEP])) === "TR010");
 const P = (await one(`select id from training_practices where version_id = $1`, [VT])).id;
 
@@ -293,13 +293,13 @@ ok("…one open run at a time", (await run(1)) === "23505");
 const R1 = (await one(`select id from training_practice_runs where practice_id = $1 and finished_at is null`, [P])).id;
 const TAPS = JSON.stringify([{ s: "home", x: 184, y: 266, ms: 1200 }]);
 ok("taps are kept while it is open", (await refuses(`update training_practice_runs set taps = $2 where id = $1`, [R1, TAPS])) === null);
-ok("the task it served is fixed", (await refuses(`update training_practice_runs set task_no = 1 where id = $1`, [R1])) === "TR044");
+ok("the task it served is fixed", (await refuses(`update training_practice_runs set task_no = 1 where id = $1`, [R1])) === "TR053");
 ok("a failed run must say what went wrong", (await refuses(`update training_practice_runs set finished_at = now(), outcome = 'failed' where id = $1`, [R1])) === "23514");
 ok("…a passed run carries no critical error", (await refuses(`update training_practice_runs set finished_at = now(), outcome = 'passed', critical = 'x' where id = $1`, [R1])) === "23514");
 ok("…an outcome needs its taps", (await refuses(`update training_practice_runs set taps = null, finished_at = now(), outcome = 'passed' where id = $1`, [R1])) === "23514");
 ok("a run is finished with its outcome", (await refuses(`update training_practice_runs set finished_at = now(), outcome = 'failed', critical = 'Confirmed truck 512' where id = $1`, [R1])) === null);
-ok("a finished run is never changed", (await refuses(`update training_practice_runs set outcome = 'passed', critical = null where id = $1`, [R1])) === "TR046");
-ok("a run is never deleted", (await refuses(`delete from training_practice_runs where id = $1`, [R1])) === "TR045");
+ok("a finished run is never changed", (await refuses(`update training_practice_runs set outcome = 'passed', critical = null where id = $1`, [R1])) === "TR055");
+ok("a run is never deleted", (await refuses(`delete from training_practice_runs where id = $1`, [R1])) === "TR054");
 ok("after a finished run the other task may start", (await run(1)) === null);
 ok("where a driver tapped is kept on the attempt, as an object", (await refuses(
   `insert into training_attempts (org_id, assignment_id, version_id, served, taps) values ($1, $2, $3, $4, '[1]')`, [ORG, A, VT, SERVED])) === "23514");
