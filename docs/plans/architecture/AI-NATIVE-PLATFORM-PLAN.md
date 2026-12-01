@@ -612,3 +612,12 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   the same pre-hire items — likely drivers made active before their files were complete or files kept on
   paper; reported to the owner), `dispatcher-no-inspections` refused. Datasets now: fuel_fills, loads,
   idle_days, inspections, driver_files.
+- 2026-12-01 — **`inspections` corrected before merge: its rates are the Roadside card's, by the card's
+  own predicates.** Built first with `clean` leaving a blank count unknown and ONE out-of-service flag
+  over every inspection — a second definition of the card's figures (Q-FM8 (a), owner 2026-10-19: a blank
+  count is NOT clean; `roadsideStats` counts vehicle OOS over vehicle-level inspections and driver OOS
+  over driver-level ones). Now `clean`, `vehicle_inspection`, `driver_inspection`, `vehicle_oos`,
+  `driver_oos`, `hazmat_oos` are `isCleanInspection`, `isInspectionOfKind` and `hasOosOf` themselves, and
+  the test runs the card's `roadsideStats` beside the engine on the same rows and requires equal counts
+  and wholes. Re-run on production: California 15 of 47 vehicle inspections out of service (31.9%), as the
+  card would say.

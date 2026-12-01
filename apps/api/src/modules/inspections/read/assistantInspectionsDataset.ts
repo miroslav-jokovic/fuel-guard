@@ -1,5 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { DATA_CALENDAR_FIELDS, dataCalendarFields, type DataDataset, type DataRow, type RoadsideInspectionUnitDto } from "@silvicom/shared";
+import {
+  DATA_CALENDAR_FIELDS,
+  dataCalendarFields,
+  hasOosOf,
+  isCleanInspection,
+  isInspectionOfKind,
+  type DataDataset,
+  type DataRow,
+  type RoadsideInspectionUnitDto,
+} from "@silvicom/shared";
 import { readRoadsideInspections } from "./inspectionsList.js";
 
 /**
@@ -11,6 +20,16 @@ import { readRoadsideInspections } from "./inspectionsList.js";
  * It is the page's list read (and the Roadside card counts that list, D-FM7): FMCSA records still served
  * (`vanished_at` null), the report's own calendar day (never shifted by a zone), FMCSA's counts as FMCSA
  * gave them. A blank count stays empty, never 0 — a "clean" filter must not count it (the DTO's rule).
+ *
+ * ── THE RATES ARE THE CARD'S, BY ITS OWN PREDICATES ─────────────────────────────────────────────
+ * The Roadside card's rates (`roadsideStats`) have one definition each, and the flags below are those
+ * predicates, never restated: clean is `isCleanInspection` (Q-FM8 (a), owner 2026-10-19: no violation at
+ * all; a count FMCSA left blank is NOT clean), and the out-of-service rates count over the inspections that
+ * could find one — vehicle OOS over vehicle-level inspections, driver OOS over driver-level ones
+ * (`isInspectionOfKind`, FMCSA's levels) — with `hasOosOf` saying whether one was found. So "vehicle OOS
+ * rate in Texas" is `count(vehicle_oos = yes) / count(vehicle_inspection = yes)` in Texas, the card's
+ * arithmetic over a filter, and the field words tell the model so. (Built first with one combined OOS flag
+ * over every inspection, caught before merge: a second definition of the card's figure.)
  *
  * ── UNITS, AND WHY NO DRIVER ─────────────────────────────────────────────────────────────────────
  * `truck` and `trailer` are the officer's company numbers for the report's power unit and first trailer,
@@ -27,8 +46,10 @@ export const INSPECTIONS_DATASET: DataDataset = {
   description:
     "Every FMCSA roadside inspection of our trucks, one row each (the Roadside inspections page): date, state, " +
     "level, location, the truck and trailer numbers the officer wrote, violations and out-of-service counts. Use " +
-    "it for inspections per state/month/truck, clean-inspection rates, out-of-service rates by level. A blank " +
-    "count is unknown, not zero. No driver: who was driving is on each inspection's page. Not the CSA scores.",
+    "it for inspections per state/month/truck and the Roadside card's rates, filtered: clean rate = count(clean = " +
+    "yes) / count(all); vehicle OOS rate = count(vehicle_oos = yes) / count(vehicle_inspection = yes); driver OOS rate " +
+    "= count(driver_oos = yes) / count(driver_inspection = yes). Never one OOS rate over all inspections. No driver: " +
+    "who was driving is on each inspection's page. Not the CSA scores.",
   fields: {
     date: { type: "date", description: "Inspection day on the report, YYYY-MM-DD." },
     ...DATA_CALENDAR_FIELDS,
@@ -41,11 +62,13 @@ export const INSPECTIONS_DATASET: DataDataset = {
     trailer: { type: "text", description: "The first trailer's company number; empty when none." },
     hazmat_placard: { type: "text", description: "yes, no, or empty when FMCSA left it blank." },
     violations: { type: "number", description: "Violations on the report; empty when FMCSA left it blank." },
-    driver_oos: { type: "number", description: "Driver out-of-service violations." },
-    vehicle_oos: { type: "number", description: "Vehicle out-of-service violations." },
-    hazmat_oos: { type: "number", description: "Hazmat out-of-service violations." },
-    clean: { type: "text", description: "yes when violations = 0, no when above, empty when unknown." },
-    out_of_service: { type: "text", description: "yes when any out-of-service count is above 0, no when all are 0, empty when unknown." },
+    clean: { type: "text", description: "yes when the report has no violation at all; no otherwise, including a blank count (the Roadside card's rule)." },
+    vehicle_inspection: { type: "text", description: "yes when the level examines the vehicle (1, 2, 5, 6): the vehicle OOS rate's whole." },
+    driver_inspection: { type: "text", description: "yes when the level examines the driver (1, 2, 3, 6): the driver OOS rate's whole." },
+    vehicle_oos: { type: "text", description: "yes when the vehicle was put out of service." },
+    driver_oos: { type: "text", description: "yes when the driver was put out of service." },
+    hazmat_oos: { type: "text", description: "yes when a hazmat out-of-service violation was found." },
+    oos_violations: { type: "number", description: "Out-of-service violations of every kind on the report, summed; empty when FMCSA left all blank." },
   },
 };
 
@@ -61,7 +84,8 @@ export async function readInspectionsDataset(admin: SupabaseClient, orgId: strin
       const units = r.units ?? [];
       const tractor = unitOf(units, "tractor");
       const trailer = unitOf(units, "trailer");
-      const oos = [r.driverOos, r.vehicleOos, r.hazmatOos];
+      const oosCounts = [r.driverOos, r.vehicleOos, r.hazmatOos];
+      const flag = (b: boolean) => (b ? "yes" : "no");
       return {
         date: r.inspectionDate!,
         ...dataCalendarFields(r.inspectionDate!),
@@ -74,11 +98,13 @@ export async function readInspectionsDataset(admin: SupabaseClient, orgId: strin
         trailer: trailer?.companyNumber ?? null,
         hazmat_placard: yesNo(r.hazmatPlacardRequired),
         violations: r.violations,
-        driver_oos: r.driverOos,
-        vehicle_oos: r.vehicleOos,
-        hazmat_oos: r.hazmatOos,
-        clean: r.violations == null ? null : r.violations === 0 ? "yes" : "no",
-        out_of_service: oos.some((n) => n != null && n > 0) ? "yes" : oos.every((n) => n === 0) ? "no" : null,
+        clean: flag(isCleanInspection(r)),
+        vehicle_inspection: flag(isInspectionOfKind(r, "vehicle")),
+        driver_inspection: flag(isInspectionOfKind(r, "driver")),
+        vehicle_oos: flag(hasOosOf(r, "vehicle")),
+        driver_oos: flag(hasOosOf(r, "driver")),
+        hazmat_oos: flag(hasOosOf(r, "hazmat")),
+        oos_violations: oosCounts.every((n) => n == null) ? null : oosCounts.reduce<number>((a, n) => a + (n ?? 0), 0),
       };
     });
 }
