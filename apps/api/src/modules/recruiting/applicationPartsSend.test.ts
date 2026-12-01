@@ -65,7 +65,7 @@ describe("Add — the applicant is on the board and nothing is sent (D-AS1)", ()
     expect(out.mode).toBe("added");
     expect(out.link).toBeNull();
     expect(out.delivery).toMatchObject({ sent: false, reason: "not_sent" });
-    expect(rec.writtenRows("application_invitations")[0]).toMatchObject({ requested_parts: [] });
+    expect(rec.writtenRows("application_invitations")[0]).toMatchObject({ requested_parts: [], parts_sent_at: null });
     expect(mailer.fn).not.toHaveBeenCalled();
     expect(text.fn).not.toHaveBeenCalled();
     expectOrgScoped(rec, ORG);
@@ -77,6 +77,7 @@ describe("Add — the applicant is on the board and nothing is sent (D-AS1)", ()
     if (isApplicationLinkError(out)) throw new Error(JSON.stringify(out));
     expect(out.mode).toBe("created");
     expect(rec.writtenRows("application_invitations")[0]).toMatchObject({ requested_parts: null });
+    expect(rec.writtenRows("application_invitations")[0]!.parts_sent_at).toEqual(expect.any(String));
     expect(mailer.fn).toHaveBeenCalledTimes(1);
   });
 
@@ -93,6 +94,12 @@ describe("Add — the applicant is on the board and nothing is sent (D-AS1)", ()
     expect(rec.writtenRows("application_invitations")[0]).toMatchObject({ requested_parts: ["documents", "part1", "permissions"] });
   });
 });
+
+/** The writes that date the first send (0679) — the rotation's own update carries no such key. */
+const sentStamps = (rec: ReturnType<typeof seed>) =>
+  rec.queries
+    .filter((q) => q.table === "application_invitations" && q.write?.method === "update" && "parts_sent_at" in (q.write.payload as object))
+    .map((q) => q.write!.payload);
 
 describe("sending parts on the live link (D-AS9)", () => {
   const send = (rec: ReturnType<typeof seed>, invitationId = INV) =>
@@ -113,6 +120,8 @@ describe("sending parts on the live link (D-AS9)", () => {
     expect(audit).toMatchObject({ action: "compliance.application_parts_sent" });
     expect(audit.meta).toMatchObject({ parts: ["documents"], firstSend: true });
     expect(JSON.stringify(audit)).not.toMatch(/token/);
+    // AS-6 (Q-AS2): the first send is dated, once, after the link went out.
+    expect(sentStamps(rec)).toEqual([{ parts_sent_at: NOW.toISOString() }]);
     expectOrgScoped(rec, ORG);
   });
 
@@ -122,6 +131,7 @@ describe("sending parts on the live link (D-AS9)", () => {
     if (isApplicationLinkError(out)) throw new Error(JSON.stringify(out));
     expect((rec.writtenRows("audit_logs")[0]!.meta as Record<string, unknown>).firstSend).toBe(false);
     expect(mailSubject()).toBe(RESENT_SUBJECT);
+    expect(sentStamps(rec)).toEqual([]);
   });
 
   it("refuses another org's invitation, a revoked one, a finished one and a legacy one, sending nothing", async () => {
