@@ -31,6 +31,8 @@ export const ASSISTANT_DATASETS = {
   inspections: { surfaceKey: "safety.roadside-inspections" },
   // The Drivers page's file columns (`evidence/assistantDriverFilesDataset.ts`): `roster` view.
   driver_files: { surfaceKey: "fleet.drivers" },
+  // The Fuel alerts page (`anomalies/assistantAlertsDataset.ts`): `safety` view, its rules `fuelAlertsList.ts`.
+  alerts: { surfaceKey: "safety.alerts" },
 } as const satisfies Record<string, { surfaceKey: string }>;
 
 export type AssistantDataset = keyof typeof ASSISTANT_DATASETS;

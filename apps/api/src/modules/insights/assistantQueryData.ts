@@ -40,6 +40,7 @@ import {
 } from "@silvicom/shared";
 import { assistantCapability } from "../../lib/assistantCapability.js";
 import { FUEL_FILLS_DATASET, readFuelFills } from "../fuel-spend/index.js";
+import { ALERTS_DATASET, readAlertsDataset } from "../anomalies/index.js";
 import { DRIVER_FILES_DATASET, readDriverFilesDataset } from "../evidence/index.js";
 import { IDLE_DAYS_DATASET, readIdleDataset } from "../idle/index.js";
 import { INSPECTIONS_DATASET, readInspectionsDataset } from "../inspections/index.js";
@@ -69,6 +70,7 @@ export const DATASETS: Record<AssistantDataset, DatasetSource> = {
   inspections: { dataset: INSPECTIONS_DATASET, read: (admin, orgId, r) => readInspectionsDataset(admin, orgId, r) },
   // As of today: the file is judged on the carrier's day, whatever period the question named.
   driver_files: { dataset: DRIVER_FILES_DATASET, read: (admin, orgId) => readDriverFilesDataset(admin, orgId) },
+  alerts: { dataset: ALERTS_DATASET, read: (admin, orgId, r) => readAlertsDataset(admin, orgId, r) },
 };
 
 /** The caller's cut of one dataset: the fields their named permissions reach (`datasetForCaller`). */
