@@ -42,10 +42,17 @@ describe("assistantDatasetsFor", () => {
     expect(assistantDatasetsFor("dispatcher", null, ALL)).not.toContain("idle_days");
   });
 
-  it("a driver, and a role with no dataset page, is never offered query_data", () => {
+  it("the roadside inspections follow Roadside inspections (safety), the driver files follow Drivers (roster)", () => {
+    expect(assistantDatasetsFor("safety_manager", null, ALL)).toEqual(expect.arrayContaining(["inspections", "driver_files"]));
+    // A recruiter may open Drivers (roster view) and nothing else here: the data tool is now theirs, for the files.
+    expect(assistantDatasetsFor("recruiter", null, ALL)).toEqual(["driver_files"]);
+    expect(assistantDatasetsFor("dispatcher", null, ALL)).not.toContain("inspections");
+  });
+
+  it("a driver, and a role with no dataset page (the technician), is never offered query_data", () => {
     expect(assistantDatasetsFor("driver", null, ALL)).toEqual([]);
-    expect(assistantDatasetsFor("recruiter", null, ALL)).toEqual([]);
-    expect(assistantToolsFor("recruiter", null, ALL)).not.toContain("query_data");
+    expect(assistantDatasetsFor("technician", null, ALL)).toEqual([]);
+    expect(assistantToolsFor("technician", null, ALL)).not.toContain("query_data");
     expect(assistantToolsFor("safety_manager", null, ALL)).toContain("query_data");
   });
 });

@@ -58,3 +58,5 @@ export { complianceRouter } from "./routes/compliance.js";
 export { complianceExportsRouter } from "./routes/complianceExports.js";
 // Ask AI's `driver_file_expirations` (F21 R6b): the Drivers page's qualification files.
 export { assistantDriverFiles, driverFilesCapability, DRIVER_FILE_STATES } from "./assistantDriverFiles.js";
+// Ask 360's `query_data` dataset `driver_files` (D-AIN13): the Drivers page's open file items, as of today.
+export { DRIVER_FILES_DATASET, readDriverFilesDataset } from "./assistantDriverFilesDataset.js";

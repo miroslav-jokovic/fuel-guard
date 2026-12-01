@@ -27,6 +27,10 @@ export const ASSISTANT_DATASETS = {
   loads: { surfaceKey: "dispatch.loads" },
   // The Idling page's rollup days (`idle/assistantIdleDataset.ts`): `safety` view, as `/api/idle/*` asks.
   idle_days: { surfaceKey: "safety.idling" },
+  // The Roadside inspections page's list (`inspections/read/assistantInspectionsDataset.ts`): `safety` view.
+  inspections: { surfaceKey: "safety.roadside-inspections" },
+  // The Drivers page's file columns (`evidence/assistantDriverFilesDataset.ts`): `roster` view.
+  driver_files: { surfaceKey: "fleet.drivers" },
 } as const satisfies Record<string, { surfaceKey: string }>;
 
 export type AssistantDataset = keyof typeof ASSISTANT_DATASETS;

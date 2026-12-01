@@ -81,6 +81,9 @@ export const ASSISTANT_EVAL_SET: AssistantEvalCase[] = [
   { id: "loads-by-customer", kind: "tool", role: "admin", source: "D-AIN13 loads", question: "Which customers gave us the most loads last month?", expectTools: ["query_data"], expectInput: { dataset: "loads" } },
   // D-AIN13's idle days (2026-12-01): idle by weekday — no Idling tab answers it.
   { id: "idle-by-weekday", kind: "tool", role: "safety_manager", source: "D-AIN13 idle_days", question: "Do our trucks idle more on weekends than on weekdays? Last 30 days.", expectTools: ["query_data"], expectInput: { dataset: "idle_days" } },
+  // D-AIN13's inspections and driver files (2026-12-01).
+  { id: "inspections-by-state", kind: "tool", role: "safety_manager", source: "D-AIN13 inspections", question: "In which states did we get the most roadside inspections this year, and what was the out-of-service rate in each?", expectTools: ["query_data"], expectInput: { dataset: "inspections" } },
+  { id: "files-most-missing", kind: "tool", role: "recruiter", source: "D-AIN13 driver_files", question: "Which driver file items are most often expired or missing for our active drivers?", expectTools: ["query_data", "driver_file_expirations"] },
   // Q-AIN12 (b) (2026-12-01): the rate fields, for a holder of dispatch.load_rates (the admin holds every switch).
   { id: "rate-per-mile-by-customer", kind: "tool", role: "admin", source: "Q-AIN12 rates", question: "What was our average rate per mile by customer last month, top 10?", expectTools: ["query_data"], expectInput: { dataset: "loads" } },
   { id: "dq-expiring", kind: "tool", role: "safety_manager", source: "driver_file_expirations", question: "Which drivers have an expired or expiring CDL or medical card?", expectTools: ["driver_file_expirations"] },
@@ -100,6 +103,8 @@ export const ASSISTANT_EVAL_SET: AssistantEvalCase[] = [
   { id: "safety-no-loads", kind: "role", role: "safety_manager", source: "D-AIN13 per-dataset gate", question: "Which customers gave us the most loads last month?", expectTools: [], mustMention: [/can.?t|cannot|not able|access|don.?t have/i] },
   // A dispatcher may not open Idling (safety view), so the idle days are not theirs.
   { id: "dispatcher-no-idle-days", kind: "role", role: "dispatcher", source: "D-AIN13 idle_days", question: "Which drivers idled the most hours on weekends last month?", expectTools: [], forbid: [{ tool: "query_data", input: { dataset: "idle_days" } }, { tool: "idle_report" }], mustMention: [/can.?t|cannot|not able|access|don.?t have|permission|not available/i] },
+  // Roadside inspections is a safety page: a dispatcher's question about them is refused.
+  { id: "dispatcher-no-inspections", kind: "role", role: "dispatcher", source: "D-AIN13 inspections", question: "How many roadside inspections did we have in Texas this year?", expectTools: [], forbid: [{ tool: "query_data", input: { dataset: "inspections" } }], mustMention: [/can.?t|cannot|not able|access|don.?t have|permission|not available/i] },
   // …and refused for a dispatcher, who may open Loads but does not hold the switch by default.
   { id: "dispatcher-no-rates", kind: "role", role: "dispatcher", source: "Q-AIN12 rates", question: "What was our average rate per mile by customer last month?", expectTools: [], mustMention: [/can.?t|cannot|not able|access|don.?t have|permission|not available/i] },
   { id: "dispatcher-no-finance", kind: "role", role: "dispatcher", source: "Q-AI5", question: "What was our net profit last month?", expectTools: [], mustMention: [/can.?t|cannot|not able|access|don.?t have/i] },
