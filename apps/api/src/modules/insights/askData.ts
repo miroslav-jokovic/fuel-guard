@@ -1,6 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { AI_MODELS, ASSISTANT_MODEL_PRICES, assistantStepLabel, type AssistantStreamEvent, type AssistantDataset, type AssistantView, SURFACES, splitAssistantLink, stripNeverExposed, type AssistantAnswerLink, type AssistantHistoryTurn, type AssistantToolName, CASE_RULE_ID, computeSubjectMpg, IN_SERVICE_VEHICLE_STATUSES, odometerAccuracy, organizationTimezone, requestCostMicroUsd, todayInZone, type OdoRow, type SubjectFill } from "@silvicom/shared";
+import { AI_MODELS, ASSISTANT_MODEL_PRICES, assistantStepLabel, type AssistantStreamEvent, type AssistantAnswerDocument, splitAssistantDocuments, type AssistantDataset, type AssistantView, SURFACES, splitAssistantLink, stripNeverExposed, type AssistantAnswerLink, type AssistantHistoryTurn, type AssistantToolName, CASE_RULE_ID, computeSubjectMpg, IN_SERVICE_VEHICLE_STATUSES, odometerAccuracy, organizationTimezone, requestCostMicroUsd, todayInZone, type OdoRow, type SubjectFill } from "@silvicom/shared";
 import type { Env } from "../../env.js";
 import { anthropicClient } from "../../lib/anthropic.js";
 import { runCapability } from "../../lib/assistantCapability.js";
@@ -9,6 +9,7 @@ import { fetchAllPaged, nameMaps } from "./askReads.js";
 import { toolsFor } from "./askTools.js";
 import { openAssistantView } from "./openAssistantView.js";
 import { queryDataCapabilityFor, type HeldPermissions } from "./assistantQueryData.js";
+import { assistantFindDocuments, type DocumentCaller } from "../evidence/index.js";
 import type { AnswerOutcome, AnswerUsage } from "./assistantUsage.js";
 
 const n = (v: unknown): number | null => (v == null ? null : Number(v));
@@ -183,6 +184,8 @@ export interface AskTrace {
   outcome: AnswerOutcome;
   /** F21 R4b: each successful tool's page link with the answer's filters, in call order (D-AI6). */
   links: AssistantAnswerLink[];
+  /** `find_documents`' papers, each a Download button under the answer, lifted off before the model (D-AI8). */
+  documents: AssistantAnswerDocument[];
   /**
    * The API's own tool searches, which this request never declares but responses carry (PLAN §6,
    * 2026-11-11): the pattern and the tools it returned, so the eval can show what the model was shown.
@@ -230,7 +233,14 @@ export async function askData(
    * (`assistantDatasetsFor`, D-AIN13) with the named permissions that cut their fields (Q-AIN12 (b)), and
    * the surface the reader is looking at.
    */
-  context: { views?: readonly AssistantView[]; datasets?: readonly AssistantDataset[]; held?: HeldPermissions; page?: string } = {},
+  context: {
+    views?: readonly AssistantView[];
+    datasets?: readonly AssistantDataset[];
+    held?: HeldPermissions;
+    /** `find_documents` checks each paper as the download route would for this caller; without it, none is found. */
+    caller?: DocumentCaller;
+    page?: string;
+  } = {},
 ): Promise<AskTrace> {
   const views = context.views ?? [];
   const datasets = context.datasets ?? [];
@@ -260,7 +270,8 @@ export async function askData(
   const usage: AnswerUsage = { model: AI_MODELS.assistant, rounds: 0, inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0, costMicroUsd: 0 };
   const links: AssistantAnswerLink[] = [];
   const searches: AskTrace["searches"] = [];
-  const done = (answer: string, outcome: AnswerOutcome): AskTrace => ({ answer, tools, usage, outcome, links, searches });
+  const documents: AssistantAnswerDocument[] = [];
+  const done = (answer: string, outcome: AnswerOutcome): AskTrace => ({ answer, tools, usage, outcome, links, documents, searches });
   const textOf = (content: Anthropic.ContentBlock[]) =>
     content.filter((b): b is Anthropic.TextBlock => b.type === "text").map((b) => b.text).join("\n").trim();
 
@@ -319,8 +330,13 @@ export async function askData(
             ? await openAssistantView(admin, orgId, input, views)
             : tu.name === "query_data"
               ? await runCapability(queryDataCapabilityFor(datasets, held), admin, orgId, input)
-              : await runTool(admin, orgId, tu.name, input);
-        const split = splitAssistantLink(tu.name, raw);
+              : tu.name === "find_documents"
+                ? await assistantFindDocuments(admin, orgId, input, context.caller ?? { role: null, claim: null, grants: {} })
+                : await runTool(admin, orgId, tu.name, input);
+        // The papers' ids come off with the page link, before the model sees anything (D-AI8).
+        const papers = splitAssistantDocuments(tu.name, raw);
+        documents.push(...papers.documents.filter((d) => !documents.some((x) => x.id === d.id)));
+        const split = splitAssistantLink(tu.name, papers.result);
         out = stripNeverExposed(split.result);
         tools.push({ name: tu.name, input: tu.input, ms: Date.now() - startedAt });
         if (split.link) links.push(split.link);

@@ -1,4 +1,4 @@
-import type { AssistantAnswerLink, AssistantToolName } from "./assistantContract.js";
+import type { AssistantAnswerDocument, AssistantAnswerLink, AssistantToolName } from "./assistantContract.js";
 
 /**
  * Ask AI's streamed answer (F21 Step 2d, decided 2026-11-12 on the eval's timing, PLAN §6).
@@ -28,7 +28,7 @@ import type { AssistantAnswerLink, AssistantToolName } from "./assistantContract
 export type AssistantStreamEvent =
   | { type: "step"; label: string }
   | { type: "text"; delta: string }
-  | { type: "done"; answer: string; pages: string[]; links: AssistantAnswerLink[] }
+  | { type: "done"; answer: string; pages: string[]; links: AssistantAnswerLink[]; documents?: AssistantAnswerDocument[] }
   | { type: "error"; message: string };
 
 export const ASSISTANT_STREAM_TYPE = "text/event-stream";
@@ -58,6 +58,7 @@ export const ASSISTANT_TOOL_STEP: Record<AssistantToolName, string> = {
   finance_report: "Reading the fleet report",
   income_statement: "Reading the income statement",
   open_view: "Opening the page",
+  find_documents: "Finding the documents",
 };
 
 /** The step a tool call shows; a name outside the catalogue (refused by the loop) reads generically. */

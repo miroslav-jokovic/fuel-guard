@@ -3,6 +3,7 @@ import type { UserRole } from "./constants.js";
 import { moduleEnabled, type ModuleKey, type ModuleSet } from "./entitlements.js";
 import { ASSISTANT_VIEW_SURFACES, assistantViewsFor } from "./assistantViews.js";
 import { ASSISTANT_DATASET_MODULES, assistantDatasetsFor } from "./assistantDatasets.js";
+import { FILE_SECTIONS } from "./fileSections.js";
 
 /**
  * Which assistant tools a caller may use (F21 R5; PLAN.md D-AI1/D-AI3; owner's rulings 2026-11-10).
@@ -95,6 +96,10 @@ export const ASSISTANT_TOOL_ACCESS = {
   // F21 Step 5: opens a page filtered, reading nothing. Its gate is PER PAGE, each page's own surface
   // gate (`assistantViewsFor`), so it declares nothing here and `callerMayUseTool` asks the views.
   open_view: [],
+  // Owner 2026-12-01: papers found and offered as Download buttons. Gated PER PAPER by the download
+  // route's own four checks (`documentDownloadRefusal`); offered to whoever may view any file section,
+  // the route's own coarse door (`FILE_SECTIONS`), so `callerMayUseTool` asks that and it declares nothing.
+  find_documents: [],
 } as const satisfies Record<string, readonly ToolRequirement[]>;
 
 export type AssistantToolName = keyof typeof ASSISTANT_TOOL_ACCESS;
@@ -132,6 +137,8 @@ export const ASSISTANT_TOOL_PAGE: Record<AssistantToolName, string | null> = {
   income_statement: "finance.fleet-report",
   // Its pages are `ASSISTANT_VIEWS`', one per call; its link is checked against those (`splitAssistantLink`).
   open_view: null,
+  // Its result is papers, not a figure: each is a Download button to the paper's own route.
+  find_documents: null,
 };
 
 /**
@@ -141,6 +148,36 @@ export const ASSISTANT_TOOL_PAGE: Record<AssistantToolName, string | null> = {
  * figure is a page's, except the general data tool".
  */
 export const ASSISTANT_PAGELESS_CAPABILITIES: readonly AssistantToolName[] = ["query_data"];
+
+/**
+ * A paper `find_documents` offers under an answer (owner 2026-12-01): a Download button. `id` is the paper's,
+ * lifted off the tool's result before the model sees it (`splitAssistantDocuments`, as a page link is, D-AI8);
+ * the button asks the download route, which checks the paper again and audits the download.
+ */
+export interface AssistantAnswerDocument {
+  id: string;
+  /** The paper's kind in words, e.g. "Vehicle registration". */
+  label: string;
+  /** Whose paper: "Truck 748", "Trailer 5301", a driver's name, or "Company". */
+  subject: string;
+  /** The day the paper is dated (captured, else filed), YYYY-MM-DD. */
+  date: string;
+}
+
+/**
+ * Lift `find_documents`' papers (`attach`) off its result before the model sees it. Kept only from that tool,
+ * and only entries of the right shape — no other tool can put a button under an answer.
+ */
+export function splitAssistantDocuments(tool: string, result: unknown): { documents: AssistantAnswerDocument[]; result: unknown } {
+  if (!result || typeof result !== "object" || Array.isArray(result) || !("attach" in result)) return { documents: [], result };
+  const { attach, ...rest } = result as { attach?: unknown } & Record<string, unknown>;
+  if (tool !== "find_documents" || !Array.isArray(attach)) return { documents: [], result: rest };
+  const documents = attach.filter(
+    (d): d is AssistantAnswerDocument =>
+      !!d && typeof d === "object" && ["id", "label", "subject", "date"].every((k) => typeof (d as Record<string, unknown>)[k] === "string"),
+  );
+  return { documents: documents.map((d) => ({ id: d.id, label: d.label, subject: d.subject, date: d.date })), result: rest };
+}
 
 /** The pages behind one answer: each successful tool's page, once, in the order they were called. */
 export function assistantAnswerPages(
@@ -228,6 +265,7 @@ export function callerMayUseTool(
 ): boolean {
   if (tool === "open_view") return assistantViewsFor(role, claim, modules).length > 0;
   if (tool === "query_data") return assistantDatasetsFor(role, claim, modules).length > 0;
+  if (tool === "find_documents") return FILE_SECTIONS.some((s) => resolveSectionAccess(role, s, claim) !== "none");
   return (ASSISTANT_TOOL_ACCESS[tool] as readonly ToolRequirement[]).every((r) =>
     "module" in r ? moduleEnabled(modules, r.module) : RANK[resolveSectionAccess(role, r.section, claim)] >= RANK[r.level],
   );

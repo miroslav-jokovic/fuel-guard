@@ -4,6 +4,7 @@ import { capabilityTool } from "../../lib/assistantCapability.js";
 import { ASSISTANT_CAPABILITIES } from "./assistantCapabilities.js";
 import { queryDataCapabilityFor, type HeldPermissions } from "./assistantQueryData.js";
 import { openViewTool } from "./openAssistantView.js";
+import { findDocumentsTool } from "../evidence/index.js";
 
 /**
  * The assistant's tool DEFINITIONS — what the model is shown.
@@ -68,7 +69,9 @@ export const LEGACY_TOOLS: Anthropic.Tool[] = [
 ];
 
 /** Every static definition the model can be shown: the legacy tools and the derived capabilities. */
-export const TOOLS: Anthropic.Tool[] = [...LEGACY_TOOLS, ...ASSISTANT_CAPABILITIES.map(capabilityTool)];
+// `find_documents` runs with the CALLER (each paper is checked as the download route checks it), which a
+// capability's (admin, orgId, input) cannot carry — so it is declared beside the read and run by `askData`.
+export const TOOLS: Anthropic.Tool[] = [...LEGACY_TOOLS, ...ASSISTANT_CAPABILITIES.map(capabilityTool), findDocumentsTool];
 
 /**
  * The definitions this caller's model request carries (F21 R5, D-AI1): exactly `allowed`, in the

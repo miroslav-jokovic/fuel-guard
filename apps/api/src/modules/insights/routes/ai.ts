@@ -7,7 +7,7 @@ import { getAppLocals } from "../../../lib/appLocals.js";
 import { requireSurface } from "../../../middleware/requireSurface.js";
 import { orgModuleSet } from "../../../middleware/requireModule.js";
 import { writeAudit } from "../../../lib/audit.js";
-import { callerNamedPermissions } from "../../org/index.js";
+import { callerNamedPermissions, loadPermissionGrants } from "../../org/index.js";
 import { askData } from "../askData.js";
 import { alertAssistantBudget, assistantLogLine, readAssistantBudget, recordAssistantAnswer } from "../assistantUsage.js";
 
@@ -59,6 +59,11 @@ export function aiRouter(): Router {
       // Q-AIN12 (b): and the named permissions that cut a dataset's fields (a load's rate needs
       // `dispatch.load_rates`), from the resolver every named gate asks. It never throws: closed on failure.
       const held = await callerNamedPermissions(req, req.auth!.orgId ?? null, req.auth!.role ?? null);
+      // `find_documents` lists only the papers the download route would hand this caller: their role, their
+      // section claim, and the org's named grants (SSN-card / passport pictures), the route's own inputs.
+      // A failed grants read closes the gated kinds only: no grants is the shipped default, admin keeps all.
+      const grants = await loadPermissionGrants(getSupabaseAdmin(getAppLocals(req).env), req.auth!.orgId!).catch(() => ({}));
+      const caller = { role: req.auth!.role, claim: req.auth!.sections ?? null, grants };
       const page = typeof body.page === "string" ? body.page.slice(0, 100) : undefined;
       const question = String(body.question ?? "").slice(0, ASSISTANT_QUESTION_MAX).trim();
       // F21 R3a: the conversation so far, trimmed by the one shared rule. Absent from an older web:
@@ -99,7 +104,7 @@ export function aiRouter(): Router {
       const started = Date.now();
       // A reader who closes the tab mid-answer does not stop it: the model's cost is already spent, and
       // the ledger and the audit row below must still count it.
-      const { answer, tools, usage, outcome, links } = await askData(admin, env, orgId, question, allowed, now, history, streaming ? send : undefined, { views, datasets, held, page });
+      const { answer, tools, usage, outcome, links, documents } = await askData(admin, env, orgId, question, allowed, now, history, streaming ? send : undefined, { views, datasets, held, caller, page });
       const latencyMs = Date.now() - started;
       const toolNames = tools.map((t) => t.name);
       console.log(assistantLogLine(orgId, usage, latencyMs, toolNames, outcome));
@@ -114,7 +119,7 @@ export function aiRouter(): Router {
         meta: { question, answer: answer.slice(0, ASSISTANT_ANSWER_MAX), tools, outcome, cost_micro_usd: Math.round(usage.costMicroUsd), history_turns: history.length, request_id: req.requestId ?? null },
       });
       if (streaming) {
-        send(outcome === "error" ? { type: "error", message: answer } : { type: "done", answer, pages: assistantAnswerPages(tools, links), links });
+        send(outcome === "error" ? { type: "error", message: answer } : { type: "done", answer, pages: assistantAnswerPages(tools, links), links, documents });
         res.end();
         return;
       }
@@ -126,7 +131,7 @@ export function aiRouter(): Router {
       // never parsed out of the model's text (D-AI8). Additive: an older web ignores it. R4b adds
       // `links`, the same pages with the answer's filters; an older web ignores that too, and the new
       // web falls back to `pages` for a page with no link.
-      res.json({ answer, pages: assistantAnswerPages(tools, links), links });
+      res.json({ answer, pages: assistantAnswerPages(tools, links), links, documents });
     }),
   );
 

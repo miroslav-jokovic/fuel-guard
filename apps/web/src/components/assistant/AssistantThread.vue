@@ -6,6 +6,7 @@ import { useAssistantStore } from "@/stores/assistant";
 import { useToastStore } from "@/stores/toast";
 import AssistantAnswer from "./AssistantAnswer.vue";
 import AssistantComposer from "./AssistantComposer.vue";
+import AssistantDocuments from "./AssistantDocuments.vue";
 import AssistantMark from "./AssistantMark.vue";
 import { useAnswerPages } from "./useAnswerPages";
 
@@ -110,6 +111,8 @@ const touch = useTouchTargets();
               </template>
               <template v-else-if="t.answer">
                 <AssistantAnswer :text="t.answer" />
+                <!-- The papers `find_documents` found, each downloaded through its own route (owner 2026-12-01). -->
+                <AssistantDocuments v-if="t.documents?.length" :documents="t.documents" />
                 <!-- F21 R4a: the pages the figures came from, from the API's structured list (D-AI8). -->
                 <!-- R4b: the link carries the answer's filters when its tool returned them (`links`). -->
                 <ul v-if="pagesOf(t.pages, t.links).length" class="mt-2 flex flex-wrap gap-x-3 gap-y-1" aria-label="Where these figures come from">

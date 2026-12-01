@@ -3,6 +3,7 @@ import { USER_ROLES } from "./constants.js";
 import { resolveSectionAccess, rolesThatCanView } from "./auth.js";
 import { MODULE_KEYS, type ModuleSet } from "./entitlements.js";
 import { ASSISTANT_DATASETS } from "./assistantDatasets.js";
+import { FILE_SECTIONS } from "./fileSections.js";
 import {
   ASSISTANT_TOOL_ACCESS,
   ASSISTANT_TOOL_PAGE,
@@ -45,10 +46,18 @@ describe("assistantToolsFor — every role, every tool, from the section matrix"
         const gate = SURFACES.find((s) => s.key === d.surfaceKey)?.gate as { section?: Parameters<typeof rolesThatCanView>[0] } | undefined;
         return !!gate?.section && viewable(gate.section);
       });
+      // `find_documents` (owner 2026-12-01): per paper, behind the download route's coarse door — any file section.
+      const anyFile = FILE_SECTIONS.some((s) => viewable(s));
       const want = ASSISTANT_TOOL_NAMES.filter(
         (t) =>
           role !== "driver" &&
-          (t === "open_view" ? anyView : t === "query_data" ? anyDataset : reqs(t).every((r) => "module" in r || viewable(r.section))),
+          (t === "open_view"
+            ? anyView
+            : t === "query_data"
+              ? anyDataset
+              : t === "find_documents"
+                ? anyFile
+                : reqs(t).every((r) => "module" in r || viewable(r.section))),
       );
       expect(assistantToolsFor(role, null, ALL_MODULES)).toEqual(want);
     });
@@ -61,9 +70,11 @@ describe("assistantToolsFor — every role, every tool, from the section matrix"
     // …and the Applicants board's queues, theirs by `recruitment`. Since Step 5's Drivers view, `open_view`
     // too: the roster is a page the recruiter can open (`assistantViewsFor`), so it can be opened filtered.
     // D-AIN13 (2026-12-01): and `query_data`, for its `driver_files` dataset, gated by that same Drivers page.
-    expect(assistantToolsFor("recruiter", null, ALL_MODULES)).toEqual(["query_data", "driver_file_expirations", "recruiting_counts", "open_view"]);
+    // Owner 2026-12-01: and `find_documents`, for the driver papers the Drivers page's file lets them open.
+    expect(assistantToolsFor("recruiter", null, ALL_MODULES)).toEqual(["query_data", "driver_file_expirations", "recruiting_counts", "open_view", "find_documents"]);
     // R6b: the technician's first tool is the truck page's repair bills, because the matrix lets them open it.
-    expect(assistantToolsFor("technician", null, ALL_MODULES)).toEqual(["annual_inspections_due", "maintenance_cost"]);
+    // …and the truck's and trailer's papers (`equipment` view), the annual inspection a shop reprints.
+    expect(assistantToolsFor("technician", null, ALL_MODULES)).toEqual(["annual_inspections_due", "maintenance_cost", "find_documents"]);
     // A dispatcher sees fuel (view) and roster/equipment (view) but not safety: no idling or driver scores.
     const dispatcher = assistantToolsFor("dispatcher", null, ALL_MODULES);
     expect(dispatcher).toContain("fuel_report");
