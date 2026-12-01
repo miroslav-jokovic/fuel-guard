@@ -8,8 +8,11 @@ import {
   type DataDataset,
   type DataRow,
   type RoadsideInspectionUnitDto,
+  VIOLATION_CATEGORY_NAMES,
 } from "@silvicom/shared";
+import { orgToday } from "../../org/index.js";
 import { readRoadsideInspections } from "./inspectionsList.js";
+import { readInspectionsWork } from "./inspectionsWork.js";
 
 /**
  * `query_data`'s `inspections` dataset (D-AIN13, 2026-12-01): one row per FMCSA roadside inspection of ours,
@@ -31,13 +34,19 @@ import { readRoadsideInspections } from "./inspectionsList.js";
  * arithmetic over a filter, and the field words tell the model so. (Built first with one combined OOS flag
  * over every inspection, caught before merge: a second definition of the card's figure.)
  *
- * ── UNITS, AND WHY NO DRIVER ─────────────────────────────────────────────────────────────────────
+ * ── UNITS, AND THE DRIVER (Q-AIN13 (b), owner 2026-12-01) ──────────────────────────────────────────
  * `truck` and `trailer` are the officer's company numbers for the report's power unit and first trailer,
  * with `unit_matched` saying whether the projection tied the power unit to one truck of ours (D-IC7: an
- * unmatched unit is shown, never guessed). The DRIVER is not a field: who was driving is the inspection
- * page's attribution — the engine's Samsara reading under a person's or the report's decision, resolved
- * per inspection (`inspectionAttribution.ts`) — and a bulk copy of that rule here would be a second one.
- * AI-NATIVE-PLATFORM-PLAN Q-AIN13 asks for a batch read of the decided driver.
+ * unmatched unit is shown, never guessed). The DRIVER is the inbox's Driver column: `readInspectionsWork`
+ * already reads every inspection's attributions in one paged query, resolves the roster once, and builds
+ * each through the inspection page's own `attributionDto` and `attributionAnswer` — so the batch read
+ * Q-AIN13 asked for existed, and this reuses it rather than writing a second. `driver_by` says whose word
+ * it is (Samsara's reading, a person's decision, the officer's report); empty when nobody is settled — an
+ * unread or ambiguous reading names no one, as the page does not.
+ *
+ * The same work line carries the inspection's CSA points today (verified categories, D-IC6) and its
+ * violation categories, by `VIOLATION_CATEGORY_NAMES` — the Roadside card's own top-categories source.
+ * Read alongside the list, exactly as the card's `/summary` route reads the two (with `orgToday`).
  *
  * ORG-SCOPED: `readRoadsideInspections` filters `org_id` on both of its reads.
  */
@@ -48,8 +57,9 @@ export const INSPECTIONS_DATASET: DataDataset = {
     "level, location, the truck and trailer numbers the officer wrote, violations and out-of-service counts. Use " +
     "it for inspections per state/month/truck and the Roadside card's rates, filtered: clean rate = count(clean = " +
     "yes) / count(all); vehicle OOS rate = count(vehicle_oos = yes) / count(vehicle_inspection = yes); driver OOS rate " +
-    "= count(driver_oos = yes) / count(driver_inspection = yes). Never one OOS rate over all inspections. No driver: " +
-    "who was driving is on each inspection's page. Not the CSA scores.",
+    "= count(driver_oos = yes) / count(driver_inspection = yes). Never one OOS rate over all inspections. driver is " +
+    "who was driving as the inspection page settles it (empty when not settled: say so). csa_points is what the " +
+    "inspection adds to the CSA measures today, not the carrier's percentile.",
   fields: {
     date: { type: "date", description: "Inspection day on the report, YYYY-MM-DD." },
     ...DATA_CALENDAR_FIELDS,
@@ -69,6 +79,11 @@ export const INSPECTIONS_DATASET: DataDataset = {
     driver_oos: { type: "text", description: "yes when the driver was put out of service." },
     hazmat_oos: { type: "text", description: "yes when a hazmat out-of-service violation was found." },
     oos_violations: { type: "number", description: "Out-of-service violations of every kind on the report, summed; empty when FMCSA left all blank." },
+    driver: { type: "text", description: "Who was driving, as the inspection page settles it; empty when not settled." },
+    driver_by: { type: "text", description: "Whose word names the driver: samsara (the ELD reading), person (the office decided), report (the officer's report)." },
+    csa_points: { type: "number", description: "CSA points the inspection adds today (verified categories); empty when no CSA edition is in force." },
+    categories: { type: "text", description: "The inspection's violation categories (BASICs), comma-separated, e.g. Vehicle Maintenance, HOS Compliance. Use contains to filter." },
+    next_step: { type: "text", description: "The inspection's first open step on its page (e.g. Say who was driving); empty when nothing is open." },
   },
 };
 
@@ -76,8 +91,14 @@ const unitOf = (units: readonly RoadsideInspectionUnitDto[], kind: RoadsideInspe
 const yesNo = (v: boolean | null | undefined): string | null => (v == null ? null : v ? "yes" : "no");
 
 export async function readInspectionsDataset(admin: SupabaseClient, orgId: string, range: { from: string; to: string }): Promise<DataRow[]> {
-  const read = await readRoadsideInspections(admin, orgId, { from: range.from, to: range.to, withUnits: true });
+  const today = await orgToday(admin, orgId);
+  const [read, work] = await Promise.all([
+    readRoadsideInspections(admin, orgId, { from: range.from, to: range.to, withUnits: true }),
+    readInspectionsWork(admin, orgId, { from: range.from, to: range.to, today }),
+  ]);
   if ("error" in read) throw new Error(read.error.message);
+  if ("error" in work) throw new Error(work.error.message);
+  const workOf = new Map(work.map((w) => [w.id, w]));
   return read
     .filter((r) => r.inspectionDate)
     .map((r) => {
@@ -85,6 +106,7 @@ export async function readInspectionsDataset(admin: SupabaseClient, orgId: strin
       const tractor = unitOf(units, "tractor");
       const trailer = unitOf(units, "trailer");
       const oosCounts = [r.driverOos, r.vehicleOos, r.hazmatOos];
+      const w = workOf.get(r.id);
       const flag = (b: boolean) => (b ? "yes" : "no");
       return {
         date: r.inspectionDate!,
@@ -105,6 +127,11 @@ export async function readInspectionsDataset(admin: SupabaseClient, orgId: strin
         driver_oos: flag(hasOosOf(r, "driver")),
         hazmat_oos: flag(hasOosOf(r, "hazmat")),
         oos_violations: oosCounts.every((n) => n == null) ? null : oosCounts.reduce<number>((a, n) => a + (n ?? 0), 0),
+        driver: w?.driver?.name ?? null,
+        driver_by: w?.driver?.by ?? null,
+        csa_points: w?.points ?? null,
+        categories: w?.categories.length ? w.categories.map((c) => VIOLATION_CATEGORY_NAMES[c] ?? String(c)).join(", ") : null,
+        next_step: w?.next?.title ?? null,
       };
     });
 }

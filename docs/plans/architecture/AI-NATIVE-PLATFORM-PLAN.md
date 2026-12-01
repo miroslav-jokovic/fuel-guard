@@ -445,7 +445,7 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   `decisionRow`/`currentRow` precedence, roster resolved once — used by the dataset and by any list that
   later shows the driver; (c) store the decided driver on the inspection row (a migration and a writer on
   every decision). **Recommend (b):** the precedence stays in one file, and 437 inspections a year is
-  three paged reads. Cost: about half a day.
+  three paged reads. Cost: about half a day. **RULED 2026-12-01: (b)** — and the batch read already existed: `readInspectionsWork` (the inbox), see the log.
 - **Q-AIN14 — the Fuel alerts list for `query_data` (2026-12-01).** The Fuel alerts page (`/anomalies`)
   reads `anomalies` from the BROWSER (`apps/web/src/features/anomalies/useAnomalies.ts`): superseded rows
   hidden, the reset epoch applied (`afterReset`), 500 newest. There is no API read to reuse, and a dataset
@@ -621,3 +621,12 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   the test runs the card's `roadsideStats` beside the engine on the same rows and requires equal counts
   and wholes. Re-run on production: California 15 of 47 vehicle inspections out of service (31.9%), as the
   card would say.
+- 2026-12-01 — **Q-AIN13 ruled (b), built with no new read.** The batch read the question asked for
+  already existed: `readInspectionsWork` — the Roadside inbox's work lines — reads every inspection's
+  attributions in one paged query, resolves the roster once and builds each through the page's own
+  `attributionDto` and `attributionAnswer`; its `driver` is the inbox's Driver column. The question was
+  written before that file was read, which is the cost of recommending from a map. `inspections` now reads
+  it beside the list, as the card's `/summary` route does, and gains `driver`, `driver_by` (samsara |
+  person | report), `csa_points` (today, verified categories), `categories` (BASIC names) and `next_step`.
+  Eval on production: `drivers-most-inspected` — Francisco Escobedo and Rocky Hurtado 7 each this year,
+  180 drivers inspected at least once.

@@ -83,6 +83,8 @@ export const ASSISTANT_EVAL_SET: AssistantEvalCase[] = [
   { id: "idle-by-weekday", kind: "tool", role: "safety_manager", source: "D-AIN13 idle_days", question: "Do our trucks idle more on weekends than on weekdays? Last 30 days.", expectTools: ["query_data"], expectInput: { dataset: "idle_days" } },
   // D-AIN13's inspections and driver files (2026-12-01).
   { id: "inspections-by-state", kind: "tool", role: "safety_manager", source: "D-AIN13 inspections", question: "In which states did we get the most roadside inspections this year, and what was the out-of-service rate in each?", expectTools: ["query_data"], expectInput: { dataset: "inspections" } },
+  // Q-AIN13 (b): the inspection's driver, as the inbox's Driver column settles it.
+  { id: "drivers-most-inspected", kind: "tool", role: "safety_manager", source: "Q-AIN13 inspection driver", question: "Which drivers had the most roadside inspections this year, and how many of those found a violation?", expectTools: ["query_data"], expectInput: { dataset: "inspections" } },
   { id: "files-most-missing", kind: "tool", role: "recruiter", source: "D-AIN13 driver_files", question: "Which driver file items are most often expired or missing for our active drivers?", expectTools: ["query_data", "driver_file_expirations"] },
   // Q-AIN12 (b) (2026-12-01): the rate fields, for a holder of dispatch.load_rates (the admin holds every switch).
   { id: "rate-per-mile-by-customer", kind: "tool", role: "admin", source: "Q-AIN12 rates", question: "What was our average rate per mile by customer last month, top 10?", expectTools: ["query_data"], expectInput: { dataset: "loads" } },
