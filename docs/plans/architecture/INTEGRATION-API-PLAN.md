@@ -502,3 +502,30 @@ build straight through. (c) Wait for Phase 2 for all of it.
   because 40 API files gate on `requireRole` (narrowed tokens refused there, shrink-only list);
   create-and-approve or request-then-approve; Tokens/Requests/Activity tabs; Replace with grace.
   Schema folded into the still-unmerged 0680. API-3 rewritten.
+- 2026-12-01 — API-2a built (no migration; 0680 on staging since 18:06Z). `requireAuth` takes an
+  `s360_` token beside a JWT: `middleware/apiKeyAuth.ts` → `org/apiKeys/apiKeyPrincipal.ts` resolves it to the
+  member's AuthContext. The member's section claim is built with the hook's own rule
+  (`toOverrides`/`toUserSectionClaim`/`mergedSectionClaim`). Key lookup **fails closed** (503), unlike
+  `membershipVerdict`.
+  - **Scopes:** the token's scopes ride on the claim under a Symbol (`packages/shared/src/apiTokenScope.ts`),
+    applied inside `resolveSectionAccess`. Every section and surface check, including in-handler
+    `callerCan*`, honours them. A plain claim key was not enough, because the admin role ignores claims (D-PERM7).
+  - **Narrowed tokens** are refused (403 `token_scope_too_narrow`) at `requireRole`, `requireAdminOnly`,
+    `requireNamedPermission` and the `admin` surface gate.
+  - **Step-up:** routes refuse a token unless `may_step_up`.
+  - **Device routes:** `requireAuthFirstStep`/`requireAuthOverLimit` refuse every token.
+  - **Limits, usage, audit:**
+    - per-token limiter, per process;
+    - usage counted in memory and flushed each minute via `api_key_usage_add`, with last-used stamped;
+    - `writeAudit` adds `meta.api_key_id` from an AsyncLocalStorage set by the token branch.
+  - **Known limits, stated:**
+    - audit rows written inside SQL functions (e.g. 0395's access-cell writer) do not get `api_key_id`;
+    - handler code that reads the ROLE rather than a section (e.g. `isAdmin`) answers by `acts_as_role`;
+    - the rate limit is per process (×2 across the two API services).
+  - The `api_keys` producer waiver ratcheted off (last-used writer); `api_key_requests` stays until issuance.
+  - Tests:
+    - `apiKeyAuth.test.ts` 30, mutation-checked: removing the cap or the step-up rule fails 4;
+    - `apiKey.test.ts`;
+    - `apiTokenScope.test.ts` 9;
+    - API middleware/org/route-gate suites 696;
+    - shared 6,323.

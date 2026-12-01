@@ -7,6 +7,7 @@ import {
   callerCanManage,
   callerCanView,
   isAdmin,
+  isNarrowedToken,
   type AdminOnlyCapability,
   type AppSection,
   type SectionAccess,
@@ -17,6 +18,8 @@ import { verifyAccessToken, getProjectJwks, projectTokenAudience } from "../lib/
 import { getAppLocals } from "../lib/appLocals.js";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
 import { membershipVerdict } from "./membershipCurrent.js";
+import { authenticateApiKey } from "./apiKeyAuth.js";
+import { API_KEY_MARKER } from "../lib/apiKey.js";
 import * as Sentry from "@sentry/node";
 
 /** The token is genuine but names a membership that was removed, re-roled or suspended since (SP7). */
@@ -67,6 +70,11 @@ function authenticate(req: Request, res: Response, next: NextFunction, waive: Wa
   const token = header.startsWith("Bearer ") ? header.slice(7).trim() : null;
   if (!token) {
     res.status(401).json(apiError("unauthorized", "Missing bearer token"));
+    return;
+  }
+  // An API token, not a JWT (INTEGRATION-API-PLAN D-API1): it resolves to the same AuthContext.
+  if (token.startsWith(API_KEY_MARKER)) {
+    authenticateApiKey(req, res, next, token, waive);
     return;
   }
 
@@ -214,6 +222,7 @@ export function requireAdminOnly(capability: AdminOnlyCapability) {
       res.status(403).json(apiError("forbidden", "Insufficient role"));
       return;
     }
+    if (refuseNarrowedToken(req, res)) return;
     next();
   };
   return Object.assign(handler, { gateKind: "role" as const, adminOnly: capability });
@@ -227,9 +236,24 @@ export function requireRole(...roles: UserRole[]) {
       res.status(403).json(apiError("forbidden", "Insufficient role"));
       return;
     }
+    if (refuseNarrowedToken(req, res)) return;
     next();
   };
   // Runtime marker for routeGates.test.ts (P4.2, D-SEP10): the role-coverage fitness function
   // walks the mounted middleware stacks and can only see a gate that declares itself.
   return Object.assign(handler, { gateKind: "role" as const, roles });
+}
+
+/**
+ * A role gate asks "is this an admin / a dispatcher?", and an API token whose scopes were narrowed
+ * below its role can only answer "partly" — so it is refused here and admitted only where a route asks
+ * for a SECTION (INTEGRATION-API-PLAN D-API18; `apiTokenScope.ts`). A full-access token and every
+ * signed-in person pass straight through. Moving a route to `requireSection` is what opens it.
+ */
+function refuseNarrowedToken(req: Request, res: Response): boolean {
+  if (!isNarrowedToken(req.auth?.sections)) return false;
+  res.status(403).json(
+    apiError("token_scope_too_narrow", "This API token's scopes are narrower than its role; this route needs a full-access token."),
+  );
+  return true;
 }

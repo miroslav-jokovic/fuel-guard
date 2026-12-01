@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 import {
   callerPermissions,
   effectivePermission,
+  isNarrowedToken,
   type CallerPermissions,
   type EditablePermissionKey,
   type UserRole,
@@ -28,6 +29,11 @@ export function requireNamedPermission(key: EditablePermissionKey) {
   const handler = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const role = (req.auth?.role ?? null) as UserRole | null;
     const orgId = req.auth?.orgId ?? null;
+    // A named permission is a ROLE's grant; a token narrowed below its role is refused (D-API18).
+    if (isNarrowedToken(req.auth?.sections)) {
+      res.status(403).json(apiError("token_scope_too_narrow", "This API token's scopes are narrower than its role; this route needs a full-access token."));
+      return;
+    }
     let allowed = false;
     if (orgId) {
       try {
@@ -55,7 +61,7 @@ export function requireNamedPermission(key: EditablePermissionKey) {
 export async function holdsNamedPermission(req: Request, key: EditablePermissionKey): Promise<boolean> {
   const role = (req.auth?.role ?? null) as UserRole | null;
   const orgId = req.auth?.orgId ?? null;
-  if (!orgId) return false;
+  if (!orgId || isNarrowedToken(req.auth?.sections)) return false;
   try {
     return effectivePermission(role, key, await loadPermissionGrants(getSupabaseAdmin(getAppLocals(req).env), orgId));
   } catch {
