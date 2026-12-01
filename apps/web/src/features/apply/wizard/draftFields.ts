@@ -1,5 +1,5 @@
 import {
-  applicationAddressSchema, applicationEmploymentGaps, earliestResidenceMonth, EQUIPMENT_CLASS_LABELS, rowListOf, WIZARD_SCREENS,
+  applicationAccidentSchema, applicationAddressSchema, applicationEmploymentGaps, applicationViolationSchema, sectionOwningPath, earliestResidenceMonth, EQUIPMENT_CLASS_LABELS, rowListOf, WIZARD_SCREENS,
   type ApplicationEmployer, type FactPath, type RowKind, type WizardScreenId,
 } from "@silvicom/shared";
 import {
@@ -305,6 +305,24 @@ export function draftBinding(
       if (list === "employers") {
         const job = rows(list)[row] as unknown as DraftEmployer | undefined;
         return job ? checkEmployer(job, row, v2AsOf()) : [];
+      }
+      // One accident or conviction, by the contract's own row schema (phone audit, 2026-12-01): a row's first
+      // screen is its date, and while the rest of the row was blank the task's check dropped the whole row,
+      // so a missing "When were you convicted?" went on to the next screen unrefused. Only the issues of
+      // the screen on show reach the driver (`problemsOn` keeps what the screen owns).
+      if (list === "accidents" || list === "violations") {
+        const r = rows(list)[row];
+        if (!r) return [];
+        const schema = list === "accidents" ? applicationAccidentSchema : applicationViolationSchema;
+        const parsed = schema.safeParse(r);
+        return parsed.success ? [] : parsed.error.issues.filter((issue) => issue.code !== "unrecognized_keys").map((issue) => {
+          const path = [list, row, ...(issue.path as (string | number)[])];
+          return {
+            path, key: list, message: issue.message, label: describeField(path),
+            say: messageFor({ ...issue, path }, valueAt(r, issue.path as (string | number)[])),
+            fieldId: fieldId(path), section: sectionOwningPath(path),
+          };
+        });
       }
       const address = list === "addresses" ? (rows(list)[row] as unknown as DraftAddress | undefined) : undefined;
       if (!address) return [];

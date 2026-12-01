@@ -71,7 +71,15 @@ describe("the open task, one screen at a time", () => {
     const { w, walk, draft } = await walking();
     walk.binding.write("application.declares_no_accidents", false);
     walk.binding.write("application.declares_no_violations", true);
-    walk.next(); walk.next(); walk.next();
+    walk.next(); walk.next();
+    await nextTick();
+    // The conviction's date is its first screen, and a blank one is refused there (phone audit, 2026-12-01).
+    expect(walk.current.value?.screen?.id).toBe("safety.violation_date");
+    walk.next();
+    await nextTick();
+    expect(walk.current.value?.screen?.id).toBe("safety.violation_date");
+    draft.violations[0]!.occurred_on = "2025-03-01";
+    walk.next();
     await nextTick();
     expect(walk.current.value?.screen?.id).toBe("safety.violation_offence");
     const pick = w.findAllComponents(AppButton).find((b) => b.text() === APPLY_COPY.quickPicks.violation_offence.Speeding);

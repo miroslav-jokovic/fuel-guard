@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref } from "vue";
+import { computed, reactive, ref } from "vue";
 import ApplyDate from "@/features/apply/ApplyDate.vue";
 import {
   AppButton as BaseButton,
@@ -26,7 +26,7 @@ import { APPLY_COPY } from "@/features/apply/strings";
  * | EXPIRATION DATE), between the number and the date in the paper's own order. Four answers
  * (`LICENCE_KINDS`), so every packet prints the same words whatever language this page was read in.
  */
-defineProps<{ errors: ScreenErrors }>();
+const props = defineProps<{ errors: ScreenErrors }>();
 const answers = defineModel<PartOneAnswers>("answers", { required: true });
 const copy = APPLY_COPY.partOne.otherLicences;
 const JURISDICTIONS = jurisdictionOptions();
@@ -37,14 +37,37 @@ const entry = reactive(blankEntry());
 const adding = ref(false);
 const entryErrors = ref<ScreenErrors>({});
 
-function add(): void {
+function add(): boolean {
   const found = validateOtherLicence(entry, answers.value);
   entryErrors.value = found;
-  if (Object.keys(found).length > 0) return;
+  if (Object.keys(found).length > 0) return false;
   answers.value.others.push({ ...entry });
   Object.assign(entry, blankEntry());
   adding.value = false;
+  return true;
 }
+
+/**
+ * Continue with a licence typed in and not yet added (phone audit, 2026-12-01): a driver who filled every
+ * box and pressed Continue was held by "Add the license, or answer No." with the only way on a secondary
+ * button. The flow asks this first; a complete entry is added as "Add this license" would add it, an
+ * incomplete one shows its own errors, and an untouched form is left to the screen's own check.
+ */
+function commitPending(): boolean {
+  if (!adding.value) return true;
+  const touched = Object.values(entry).some((v) => String(v).trim() !== "");
+  return touched ? add() : true;
+}
+defineExpose({ commitPending });
+
+/**
+ * The screen's refusal, until it is answered: "Add the license, or answer No." stayed under a list that
+ * already held the licence (phone audit, 2026-12-01), because the error is the flow's from the last
+ * Continue. A Yes with a licence listed has answered it.
+ */
+const heldError = computed(() =>
+  answers.value.otherHeld && answers.value.others.length > 0 ? undefined : props.errors.otherHeld,
+);
 
 function remove(i: number): void {
   answers.value.others.splice(i, 1);
@@ -58,7 +81,7 @@ function cancel(): void {
 
 <template>
   <div class="space-y-4">
-    <YesNoField v-model="answers.otherHeld" :legend="copy.question" :hint="copy.hint" :error="errors.otherHeld" />
+    <YesNoField v-model="answers.otherHeld" :legend="copy.question" :hint="copy.hint" :error="heldError" />
 
     <template v-if="answers.otherHeld">
       <div v-if="answers.others.length > 0">

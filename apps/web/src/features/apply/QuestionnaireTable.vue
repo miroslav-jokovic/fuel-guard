@@ -74,7 +74,8 @@ const options = (column: { options?: readonly string[] }) =>
           v-else
           :id="`q-${question.id}-${index}-${column.id}`"
           :model-value="(row[column.id] as string) ?? ''"
-          :inputmode="column.kind === 'number' ? 'numeric' : undefined"
+          :inputmode="column.kind === 'number' ? 'numeric' : column.keyboard === 'tel' ? 'tel' : undefined"
+          :type="column.keyboard === 'tel' ? 'tel' : undefined"
           @update:model-value="set(index, column.id, $event)"
         />
       </div>

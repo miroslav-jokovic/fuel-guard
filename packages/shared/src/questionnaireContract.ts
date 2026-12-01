@@ -73,6 +73,12 @@ export interface QuestionColumn {
   kind: ColumnKind;
   /** Required for `select`, meaningless otherwise. */
   options?: readonly string[];
+  /**
+   * The phone keyboard a `text` column opens, where its answer is a phone number (phone audit, 2026-12-01:
+   * a reference's "Phone number" opened the letters keyboard). A keyboard only — the answer is still text,
+   * so nothing stored or printed moves.
+   */
+  keyboard?: "tel";
 }
 
 export interface QuestionnaireQuestion {
@@ -287,7 +293,7 @@ export const SILVICOM_DRIVER_V1: QuestionnaireDefinition = {
       columns: [
         { id: "full_name", label: "Full name", kind: "text" },
         { id: "years_known", label: "Years known", kind: "number" },
-        { id: "phone", label: "Phone number", kind: "text" },
+        { id: "phone", label: "Phone number", kind: "text", keyboard: "tel" },
       ],
       maxRows: 3,
     },
