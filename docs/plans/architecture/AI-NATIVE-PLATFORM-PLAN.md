@@ -423,6 +423,18 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   narrowed to official-definition figures; (c) raw SQL through a read-only role — rejected: org scope
   would rest on the model's SQL or on RLS the service role bypasses, and every table's every column
   would be reachable. **RULED 2026-11-30: (b)** — D-AIN13.
+- **Q-AIN12 — a per-FIELD gate for `query_data`: may a dataset carry a field its page shows only to some
+  (2026-12-01)?** The `loads` dataset is gated by the Loads page (`dispatch` bought + `dispatch` view),
+  but a load's rate sits behind the NAMED permission `dispatch.load_rates` (admin by default), so "revenue
+  per customer" or "average rate per mile by lane" cannot be offered without handing rates to every
+  dispatcher who may open Loads. Built without the field; the dataset says rates and revenue are the Fleet
+  report's (`finance_report`). Candidates: (a) leave rates out of every dataset, answer revenue only from
+  `finance_report`; (b) a field may declare a requirement beyond its dataset's page (a named grant or a
+  section), and `queryDataCapabilityFor` drops it from the catalogue for a caller without it — the field
+  then does not exist for them, as D-AI7's do for everyone; (c) a separate `load_rates` dataset gated by
+  the grant. **Recommend (b):** one rule in the shared catalogue type, the same "not in your catalogue =
+  does not exist" refusal the engine already gives, and it serves the next such field (driver pay on a
+  driver-files dataset) without a second dataset per grant.
 - **Q-AIN7 — the HOS-availability and hazmat-eligibility capabilities (§8): plan them now?**
   **Recommend: one plan each, after PH-60 shows dispatch minutes justify them.**
 
@@ -526,3 +538,18 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   `open_view` does per page). The system prompt tells the model to compose with `query_data` before
   refusing. Eval cases `one9-drivers` (the owner's words) and `fills-by-state-drivers`, unrun (owner's go).
   Next datasets, each its module's read: loads, idle events, inspections, alerts, driver files.
+- 2026-12-01 — **`query_data` is gated per dataset, and the loads are its second dataset.** Each dataset
+  names the PAGE its rows are read for (`packages/shared/src/assistantDatasets.ts`: `fuel_fills` → Fuel
+  costs, `loads` → Loads) and a caller is offered exactly the datasets whose page `canReachSurface` lets
+  them open (`assistantDatasetsFor`, as `open_view` per page); `ASSISTANT_TOOL_ACCESS.query_data` is now
+  `[]` and `callerMayUseTool` asks the datasets. The definition is built per caller
+  (`queryDataCapabilityFor`): only their datasets in the enum and the field list, and the run refuses any
+  other before a read. Measured by role with every module: admin, fleet manager, dispatcher, auditor get
+  both; safety manager and accountant fuel fills only (Loads refuses them); recruiter, technician none
+  (tool not offered); without Dispatch bought, nobody gets loads. `loads`
+  (`loads/assistantLoadsDataset.ts`) is the Delivered tab — `listLoads` with the page's delivery instants,
+  `delivered` queue — one row per load dated by the carrier's delivery day: truck, trailer, driver,
+  co-driver, dispatcher, customer, commodity, type, hazmat, loaded/empty, McLeod's dispatched miles (none
+  stays empty), stops, origin and destination city/state, pickup day. No rate or revenue: Q-AIN12.
+  `month`/`week`/`weekday` now come from one shared `dataCalendarFields`, so a week is the same Monday in
+  every dataset. No eval run (owner's go). Next datasets: idle events, inspections, alerts, driver files.

@@ -49,6 +49,27 @@ export interface DataDataset {
 
 export type DataRow = Record<string, string | number | null>;
 
+const DATA_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+
+/**
+ * The calendar fields every dated dataset offers beside its day (`month`, `week`, `weekday`), from a
+ * YYYY-MM-DD that is ALREADY the right calendar day (a fill's station date, a load's carrier delivery
+ * day) — no clock here. One definition, so "per week" means the same Monday in every dataset.
+ */
+export function dataCalendarFields(ymd: string): { month: string; week: string; weekday: string } {
+  const d = new Date(`${ymd}T12:00:00Z`);
+  const dow = d.getUTCDay();
+  const monday = new Date(d.getTime() - ((dow + 6) % 7) * 86_400_000);
+  return { month: ymd.slice(0, 7), week: monday.toISOString().slice(0, 10), weekday: DATA_WEEKDAYS[dow]! };
+}
+
+/** The field descriptions that go with `dataCalendarFields`, worded once for every dataset. */
+export const DATA_CALENDAR_FIELDS: Record<"month" | "week" | "weekday", DataField> = {
+  month: { type: "text", description: "YYYY-MM of date." },
+  week: { type: "date", description: "The Monday starting date's week, YYYY-MM-DD." },
+  weekday: { type: "text", description: "Mon, Tue, Wed, Thu, Fri, Sat or Sun." },
+};
+
 // ── the query ──────────────────────────────────────────────────────────────────────────────────
 
 export const DATA_QUERY_LIMITS = { groupBy: 3, measures: 8, ratios: 4, conditions: 8, rows: 50, defaultRows: 25 } as const;

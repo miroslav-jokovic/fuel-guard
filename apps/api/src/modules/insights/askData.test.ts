@@ -41,6 +41,18 @@ vi.mock("./assistantCapabilities.js", () => {
   const fuel = { name: "fuel_report", description: "Fuel costs.", input: passthrough, run: (...a: unknown[]) => assistantFuelReport(...a) };
   return { ASSISTANT_CAPABILITIES: [fuel], assistantCapabilityFor: (n: string) => (n === "fuel_report" ? fuel : undefined) };
 });
+// D-AIN13: `query_data` is built per caller from their datasets; the mock records which it was built for
+// and what it ran, so the loop's half (offer the caller's own, run the caller's own) is pinned here and the
+// datasets' reads and refusals are `assistantQueryData.test.ts`'s.
+const queryDataRun = vi.fn();
+vi.mock("./assistantQueryData.js", () => ({
+  queryDataCapabilityFor: (datasets: string[]) => ({
+    name: "query_data",
+    description: `Datasets: ${datasets.join(", ")}`,
+    input: passthrough,
+    run: (_a: unknown, _o: unknown, input: unknown) => queryDataRun(datasets, input),
+  }),
+}));
 vi.mock("../idle/index.js", () => ({ assistantIdleReport: vi.fn() }));
 vi.mock("../recruiting/index.js", () => ({ assistantRecruiting: vi.fn(), RECRUITING_WAITING: ["us", "them"] }));
 vi.mock("../efs/index.js", () => ({ assistantCardHolds: vi.fn(), CARD_HOLD_STATUSES: ["Hold", "Fraud"] }));
@@ -218,6 +230,22 @@ describe("askData", () => {
     expect(first.tools.find((t: { name: string }) => t.name === "open_view").input_schema.properties.view.enum).toEqual(["fuel_problems"]);
     expect(out.links).toEqual([{ surfaceKey: "fuel.exceptions", query: { state: "open", trucks: "v718-uuid" }, navigate: true }]);
     expect(JSON.stringify(create.mock.calls.map((c) => c[0].messages))).not.toContain("v718-uuid");
+  });
+
+  it("offers query_data built from the caller's own datasets and runs it with exactly those (D-AIN13)", async () => {
+    queryDataRun.mockReset().mockResolvedValue({ dataset: "fuel_fills", rows: [] });
+    create
+      .mockResolvedValueOnce(msg([{ type: "tool_use", id: "t1", name: "query_data", input: { dataset: "fuel_fills" } }], "tool_use"))
+      .mockResolvedValueOnce(msg([{ type: "text", text: "None." }]));
+    await askData(rec().client, env, "org-1", "q", ALL, LATE_OCT_31_CENTRAL, [], undefined, { datasets: ["fuel_fills"] });
+    expect(create.mock.calls[0]![0].tools.find((t: { name: string }) => t.name === "query_data").description).toBe("Datasets: fuel_fills");
+    expect(queryDataRun).toHaveBeenCalledWith(["fuel_fills"], { dataset: "fuel_fills" });
+  });
+
+  it("without datasets query_data is not offered, whatever the tool list says", async () => {
+    create.mockResolvedValueOnce(msg([{ type: "text", text: "ok" }]));
+    await askData(rec().client, env, "org-1", "q", ALL, LATE_OCT_31_CENTRAL, [], undefined, {});
+    expect(create.mock.calls[0]![0].tools.map((t: { name: string }) => t.name)).not.toContain("query_data");
   });
 
   it("an unknown page is not described to the model, and without pages open_view is not offered", async () => {
