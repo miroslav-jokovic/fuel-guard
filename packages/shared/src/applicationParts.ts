@@ -67,8 +67,17 @@ export const linkWasSent = (requested: readonly string[] | null | undefined): bo
  * The office adds first-send parts to an applicant's live link (D-AS1's "Send" after "Add", or more parts
  * later). At least one; the link is rotated and the new one sent, so the earlier link stops working.
  */
+/**
+ * What the office's Send panel offers: the first-send parts, and the application form (owner 2026-12-01,
+ * "we are missing in selection part an Application to select and send"). The form is not a first-send part
+ * — it is sent by its OWN act (`applicationSend.ts`, D-AS12), which the parts send calls when it is picked,
+ * so the panel offers it without copying that act's rules.
+ */
+export const OFFICE_SEND_PARTS = [...FIRST_SEND_PARTS, "application"] as const satisfies readonly ApplicationPart[];
+export type OfficeSendPart = (typeof OFFICE_SEND_PARTS)[number];
+
 export const applicationPartsSendSchema = z.object({
-  parts: z.array(z.enum(FIRST_SEND_PARTS)).min(1).max(FIRST_SEND_PARTS.length),
+  parts: z.array(z.enum(OFFICE_SEND_PARTS)).min(1).max(OFFICE_SEND_PARTS.length),
 });
 export type ApplicationPartsSend = z.infer<typeof applicationPartsSendSchema>;
 

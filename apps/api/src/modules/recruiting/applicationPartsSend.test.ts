@@ -13,6 +13,11 @@ const mailer = vi.hoisted(() => ({ fn: vi.fn(async (_env: unknown, _m: unknown) 
 vi.mock("../../lib/mailer.js", () => ({ sendEmail: mailer.fn }));
 const text = vi.hoisted(() => ({ fn: vi.fn(async () => ({ outcome: "sent", phoneLast4: "5732", notBefore: null, reason: null })) }));
 vi.mock("./applicationInviteText.js", () => ({ inviteByText: text.fn }));
+// The form's own act reads the checklist for its warnings and may queue a text; both are its business,
+// pinned in its own tests — here they only have to answer.
+vi.mock("./applicantChecklist.js", () => ({ applicantChecklist: async () => ({ steps: [] }), isChecklistError: () => false }));
+const sms = vi.hoisted(() => ({ fn: vi.fn(async () => ({ sent: false, held: "no_consent" })) }));
+vi.mock("./smsOutbox.js", () => ({ sendOrQueueSms: sms.fn }));
 
 const { createApplicationInvite, isApplicationLinkError } = await import("./applicationLink.js");
 const { sendApplicationParts, sendLinkAgainHonouringParts } = await import("./applicationPartsSend.js");
@@ -45,7 +50,7 @@ const seed = (invitations: Record<string, unknown>[], rpcAnswer: unknown = ["doc
       application_intakes: (q: RecordedQuery) =>
         q.write ? [] : invitations.filter((i) => !i.legacy && q.filters().some((f) => f.col === "invitation_id" && f.val === i.id)).map((i) => ({ id: `intake-${String(i.id)}` })),
     },
-    rpc: (fn) => (fn === "add_invitation_parts" ? rpcAnswer : null),
+    rpc: (fn) => (fn === "add_invitation_parts" ? rpcAnswer : fn === "send_application_invitation" ? NOW.toISOString() : null),
   });
 
 /** `renderApplicationLinkResentEmail`'s subject for this carrier — the wording a FIRST send must not use. */
@@ -184,5 +189,28 @@ describe("send again on an applicant who was only added", () => {
     if (isApplicationLinkError(out)) throw new Error(JSON.stringify(out));
     expect(out.mode).toBe("resent");
     expect(rec.rpcs()).toEqual([]);
+  });
+});
+
+describe("sending the application form from the same panel (owner 2026-12-01)", () => {
+  it("is the form's own send: one rotation, one email, every first part recorded, the first send dated", async () => {
+    const rec = seed([invitation()], ["documents", "part1", "permissions"]);
+    const out = await sendApplicationParts(rec.client, env, { orgId: ORG, userId: USER, invitationId: INV, parts: ["part1", "application"] }, NOW);
+    if (isApplicationLinkError(out)) throw new Error(JSON.stringify(out));
+    expect(out.link).toMatch(/^https:\/\/app\.test\/apply\//);
+    // The form's link opens every part still to do, so every first part is recorded with it.
+    expect(rec.rpcs().find((r) => r.fn === "add_invitation_parts")?.args).toMatchObject({ p_parts: ["part1", "permissions", "documents"] });
+    // ONE rotation — the form's — never a parts rotation as well, which would kill the emailed link.
+    expect(rec.rpcs().filter((r) => r.fn === "send_application_invitation")).toHaveLength(1);
+    expect(rec.writtenRows("audit_logs").map((a) => a.action)).toEqual(["compliance.application_sent"]);
+    expect(mailer.fn).toHaveBeenCalledTimes(1);
+    expect(sentStamps(rec)).toEqual([{ parts_sent_at: NOW.toISOString() }]);
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("does not ask for Part 1 first when the form is picked with the permissions", async () => {
+    const rec = seed([invitation({ intake_completed_at: null })], ["documents", "part1", "permissions"]);
+    const out = await sendApplicationParts(rec.client, env, { orgId: ORG, userId: USER, invitationId: INV, parts: ["permissions", "application"] }, NOW);
+    expect(isApplicationLinkError(out)).toBe(false);
   });
 });

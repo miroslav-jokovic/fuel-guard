@@ -1,8 +1,18 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { FIRST_SEND_PARTS, canResendApplicationLink, linkWasSent, permissionsNeedPartOne, renderApplicantEmail, type FirstSendPart } from "@silvicom/shared";
+import {
+  FIRST_SEND_PARTS,
+  canResendApplicationLink,
+  linkWasSent,
+  permissionsNeedPartOne,
+  renderApplicantEmail,
+  type FirstSendPart,
+  type HiringStepKey,
+  type OfficeSendPart,
+} from "@silvicom/shared";
 import type { Env } from "../../env.js";
 import { intakeState } from "./applicantIntake.js";
 import { type ApplicationLinkError, type ApplicationLinkResult, resendOnInvitation, sendApplicationLinkAgain, stampFirstSend } from "./applicationLink.js";
+import { isApplicationSendError, sendApplication } from "./applicationSend.js";
 import { messageInputs } from "./messageWording.js";
 
 /**
@@ -19,8 +29,12 @@ import { messageInputs } from "./messageWording.js";
  *      the first time anything is sent (an applicant added at the desk has never had a link) and the
  *      "new link" wording after that.
  *
- * ⚠ Only the first-send parts (`FIRST_SEND_PARTS`). The form, packet signing and the videos are sent by
- * their own acts, which hold rules this must not copy (D-AS12, `applicationParts.ts`).
+ * ⚠ The form is sent by ITS OWN act (`sendApplication`, D-AS12), never re-implemented here. When the office
+ * picks it (owner 2026-12-01), step 3 is that act instead of `resendOnInvitation`: it rotates the main token
+ * too, and two rotations in one press would kill the first email's link (D-AS12's ⚠). One press, one link,
+ * one email. A link the form has been sent on opens every part still to do (`partsLinkScreens`: not
+ * partial once `applicationSentAt` is set), so every first-send part is recorded with it — `requested_parts`
+ * then says what the link really opens. Packet signing and the videos keep their own panels.
  *
  * ⚠ The parts are written BEFORE the link is rotated. If the rotation then fails (`link_changed`), the
  * link the applicant already holds opens the new parts too, which is the office's intent; the reverse
@@ -33,6 +47,8 @@ export const PART_ONE_FIRST: ApplicationLinkError = { status: 422, code: "part_o
 const LEGACY: ApplicationLinkError = { status: 409, code: "legacy_link", message: "This is an older link that opens nothing now. Send them the link again to open a new application." };
 
 export interface ApplicationPartsSent extends ApplicationLinkResult {
+  /** Only when the form was sent: the screening steps still open, which the form's act warns on (D-AF5). */
+  warnings?: HiringStepKey[];
   /** What the link opens now — NULL for the full application. */
   requestedParts: string[] | null;
 }
@@ -51,9 +67,13 @@ interface LiveInvitation {
 export async function sendApplicationParts(
   admin: SupabaseClient,
   env: Env,
-  input: { orgId: string; userId: string; invitationId: string; parts: readonly FirstSendPart[] },
+  input: { orgId: string; userId: string; invitationId: string; parts: readonly OfficeSendPart[] },
   now: Date,
 ): Promise<ApplicationPartsSent | ApplicationLinkError> {
+  const withForm = input.parts.includes("application");
+  const firstParts: readonly FirstSendPart[] = withForm
+    ? FIRST_SEND_PARTS
+    : input.parts.filter((p): p is FirstSendPart => p !== "application");
   const { data } = await admin
     .from("application_invitations")
     .select("id, driver_id, email, expires_at, revoked_at, handbook_filed_at, requested_parts, intake_completed_at")
@@ -65,14 +85,14 @@ export async function sendApplicationParts(
   if (inv.revoked_at) return REVOKED;
   if (!canResendApplicationLink(inv)) return FINISHED;
   if (!(await intakeState(admin, input.orgId, inv.id)).v2) return LEGACY;
-  if (permissionsNeedPartOne(input.parts, { partOneFinished: Boolean(inv.intake_completed_at), alreadyRequested: inv.requested_parts })) {
+  if (permissionsNeedPartOne(firstParts, { partOneFinished: Boolean(inv.intake_completed_at), alreadyRequested: inv.requested_parts })) {
     return PART_ONE_FIRST;
   }
 
   const { data: parts, error } = await admin.rpc("add_invitation_parts", {
     p_org: input.orgId,
     p_invitation: inv.id,
-    p_parts: [...input.parts],
+    p_parts: [...firstParts],
   });
   if (error) {
     if (error.code === "AS001") return NOT_FOUND;
@@ -84,6 +104,7 @@ export async function sendApplicationParts(
   // The first send of a link made by "Add" is an invitation, not a replacement — the applicant never had a
   // link, and the "your earlier link no longer works" wording would be false.
   const firstSend = !linkWasSent(inv.requested_parts);
+  if (withForm) return sendWithForm(admin, env, input, inv.id, firstSend, requestedParts, now);
   const invitationMail = firstSend
     ? await messageInputs(admin, input.orgId, inv.driver_id, "invitation", null)
     : null;
@@ -98,6 +119,29 @@ export async function sendApplicationParts(
   if ("status" in sent) return sent;
   if (firstSend) await stampFirstSend(admin, input.orgId, inv.id, now);
   return { ...sent, requestedParts };
+}
+
+/** Step 3 when the form is picked: the form's own act sends the one link (see the header). */
+async function sendWithForm(
+  admin: SupabaseClient,
+  env: Env,
+  input: { orgId: string; userId: string },
+  invitationId: string,
+  firstSend: boolean,
+  requestedParts: string[] | null,
+  now: Date,
+): Promise<ApplicationPartsSent | ApplicationLinkError> {
+  const sent = await sendApplication(admin, env, input.orgId, invitationId, input.userId);
+  if (isApplicationSendError(sent)) {
+    if (sent.code === "application_not_found") return NOT_FOUND;
+    if (sent.code === "invitation_revoked") return REVOKED;
+    if (sent.code === "already_filed") return FINISHED;
+    return { status: 500, code: "send_failed", message: "Could not send the application." };
+  }
+  if (firstSend) await stampFirstSend(admin, input.orgId, invitationId, now);
+  // `text: null`: the form's act texts only an applicant who agreed to texts, in its own outbox shape
+  // (`sent.text`), which this panel does not show — the email and the link on screen are what it reads.
+  return { invitation: { id: invitationId }, link: sent.link, delivery: sent.delivery, text: null, mode: "resent", requestedParts, warnings: sent.warnings };
 }
 
 /**
