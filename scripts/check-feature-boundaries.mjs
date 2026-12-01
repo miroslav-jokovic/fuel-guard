@@ -232,6 +232,10 @@ const API_ALLOW = new Set([
   //     the drawer needs, and owns no table, so the drawer asks it rather than a fourth copy of that join.
   // None of the four imports anything of followups'.
   "followups -> samsara",
+  // REPAIR-SEARCH-PLAN RS5b: a breakdown case is placed where Samsara last saw the unit (`readVehiclePositions`),
+  // and labelled and paired through the roster (`getEquipmentIdentities`, `readTrailerPairedVehicle`).
+  "roadrepair -> samsara",
+  "roadrepair -> roster",
   "followups -> roster",
   "followups -> org",
   "followups -> livemap",

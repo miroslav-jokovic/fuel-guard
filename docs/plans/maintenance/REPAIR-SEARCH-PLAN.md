@@ -928,4 +928,17 @@ Append one entry per merged step, at the end, with the PR number and date.
   - **Tests.** Mutation checks: version check, append-only, cross-tenant shop. The two "land on the open case"
     paths each cover the other, and removing both aborts the matrix.
   - The RLS seeder pins a list-opened truck case.
+- **2026-11-30 — RS5b.**
+  - **API.** `/api/breakdowns` adds list (paged, open, closed or all), read (with events), open (lands on an open
+    case; placed from Samsara's stored position, a trailer at its paired truck), act, and shop edits (pin,
+    preferred, block with reason, unblock; audited).
+  - **Gates.** The routes sit behind the new `roadrepair` module switch (0676, off by default). Reading needs
+    view on dispatch or maintenance; acting needs manage on either, from the matrix.
+  - **Changed from §6.4.** There is no live Samsara read for an old position. The stored row *is* Samsara's
+    5-second feed, so an old point means the device went silent. A live read would return the same point. The
+    age is shown instead.
+  - **Contract.** `breakdownContract.ts` holds the contract; an API test holds its vocabularies equal to 0675's
+    CHECKs.
+  - **Moved to RS7.** The two screen surfaces and Q-IRS12's default roles arrive with the screens, because a
+    surface must name a real route (`lint:surfaces`).
 

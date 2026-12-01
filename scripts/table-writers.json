@@ -310,6 +310,9 @@
   "follow_up_rules": [
     "apps/api/src/modules/followups/rules.ts"
   ],
+  "repair_shops": [
+    "apps/api/src/modules/roadrepair/shopEdits.ts"
+  ],
   "follow_ups": [
     "apps/api/src/modules/followups/evaluate.ts"
   ],

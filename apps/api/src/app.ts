@@ -40,6 +40,7 @@ import { integrationsRouter } from "./routes/integrations.js";
 import { dispatchLinksRouter, lumperCasesRouter, lumperReminderSettingsRouter, tmsIngestRouter, tmsRosterMasterRouter } from "./modules/mcleod/index.js";
 import { brokerMailRouter } from "./modules/broker-mail/index.js";
 import { followUpsRouter } from "./modules/followups/index.js";
+import { breakdownsRouter } from "./modules/roadrepair/index.js";
 import { fuelingRouter } from "./routes/fueling.js";
 import { fuelCardCapabilityRouter } from "./modules/efs/router.js";
 import { fuelCardEchoScanRouter } from "./modules/efs/routes/echoScan.js";
@@ -266,6 +267,7 @@ function mountApiRouters(app: Express, env: Env): void {
   app.use("/api/lumper-reminders/settings", lumperReminderSettingsRouter()); // the daily reminder's switch, on Settings › Notifications (LRC4, D-LRC9)
   app.use("/api/broker-mail", brokerMailRouter()); // the Broker mail page and Settings › Broker mail (BROKER-MAIL-READER-PLAN P2)
   app.use("/api/follow-ups", followUpsRouter()); // Maintenance › Follow-ups, Loads › Route follow-ups, Settings › Follow-up rules (WARNING-DESK-PLAN WD4)
+  app.use("/api/breakdowns", breakdownsRouter()); // Breakdowns and repair search (REPAIR-SEARCH-PLAN RS5b); off unless the org's `roadrepair` module is on
   app.use("/api/transactions", transactionsRouter());
   app.use("/api/anomalies", anomaliesRouter());
   app.use("/api/card-fraud-incidents", cardFraudIncidentsRouter());

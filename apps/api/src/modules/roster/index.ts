@@ -64,6 +64,8 @@ export type { EquipmentIdentity, EquipmentListOptions } from "./equipmentInspect
 export { listUnitFileFacts, type UnitFileFacts } from "./unitFileFacts.js";
 // The truck's page (M3): one unit's identity and meter for the shop, read through the owner.
 export { getUnitShopFacts, type UnitShopFacts } from "./unitShopFacts.js";
+// REPAIR-SEARCH-PLAN RS5b: a broken-down trailer is placed at the truck it is paired with.
+export { readTrailerPairedVehicle } from "./trailerPairedVehicle.js";
 // F11: FleetPal's collector computes the next PM due point and this module writes it (D-FP2).
 export { recordVehiclePmDue, type PmDuePlacement } from "./vehiclePmDue.js";
 // The attribution trail (DISPATCH-LOADS-COUNTS-PLAN D-DLC5): Samsara's driver↔vehicle segments, the

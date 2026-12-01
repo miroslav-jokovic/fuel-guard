@@ -3,9 +3,10 @@
  * harness module: owns `repair_shops` and `repair_shop_claims` (0673), and later `breakdowns` and
  * `breakdown_events` (RS5).
  *
- * It imports no other module. Its inputs from FleetPal (the repair stores) and fuel (chain stations by
- * store number) are handed in by `orchestration/repairShops.ts`, which wires each owner's exported reader
- * (docs/ARCHITECTURE.md D-ARC3).
+ * The shop builder imports no other module: FleetPal's repair stores and fuel's chain stations are handed in by
+ * `orchestration/repairShops.ts`. The breakdown routes read two owners' exports directly, as the follow-up
+ * desk does: Samsara's stored positions (where the unit is) and the roster's unit identities and trailer
+ * pairing (D-ARC3; declared in `scripts/check-feature-boundaries.mjs`).
  */
 export {
   buildRepairShops,
@@ -14,3 +15,4 @@ export {
   type ShopBuildResult,
   type ShopBuilderDeps,
 } from "./shopBuilder.js";
+export { breakdownsRouter } from "./routes/index.js";
