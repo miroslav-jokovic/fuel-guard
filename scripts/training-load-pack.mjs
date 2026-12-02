@@ -21,6 +21,7 @@
  *   node scripts/training-load-pack.mjs --check <pack> [<pack>…]
  *   TRAINING_LOAD_EMAIL=… TRAINING_LOAD_PASSWORD=… node scripts/training-load-pack.mjs --target staging [--publish] <pack>…
  *   TRAINING_LOAD_EMAIL=you@… node scripts/training-load-pack.mjs --target production --yes-production --samsara-ok --publish <pack>…
+ *   … add --prepare-again to make an unpublished film's phone copies again with the current encode
  *
  * `--samsara-ok` is plan §11.6's gate (Q-ST15): the packs show Samsara's own app screens, so production needs
  * the carrier's confirmation that it may — the owner, as the org's Samsara admin, gave it on 2026-12-01
@@ -182,6 +183,16 @@ try {
     const lessonId = await ensureLesson(courseId, p.lesson.title);
     await ensureUpload(lessonId, p);
     lessons.push({ p, lessonId, label: p.lesson.title });
+  }
+  // `--prepare-again`: a film prepared before the 2026-12-02 encode (sized by height, softer) is made again
+  // from the upload it has. Unpublished only — the API refuses a published one, as drivers saw it.
+  if (flag("--prepare-again")) {
+    for (const { lessonId, label } of lessons) {
+      const v = await versionOf(lessonId);
+      if (v?.state !== "ready") continue;
+      await api(`/versions/${v.id}/prepare-again`, { method: "POST" });
+      console.log(`  ${label}: preparing again`);
+    }
   }
   await waitAllReady(api, versionOf, lessons);
   for (const { p, lessonId } of lessons) {

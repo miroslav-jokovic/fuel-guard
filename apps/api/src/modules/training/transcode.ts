@@ -12,9 +12,12 @@ import { posterPath, renditionPath, TRAINING_BUCKET } from "./media.js";
  * and a poster, made once on upload by the `training_transcode` job.
  *
  * ── THE NUMBERS ARE MEASURED, NOT CHOSEN ───────────────────────────────────────────────────────
- * Film 01 (3:24) at these settings, 2026-11-24: 360p 2.1 MB (84 kbps), 540p 3.0 MB (115 kbps), 720p
- * 4.4 MB (170 kbps), and the board text stays readable at 360p. The films are flat drawn boards, so a
- * constant-quality encode lands far below a fixed bitrate's size. Mono audio: the films are one voice.
+ * Film 01 (3:24), 2026-12-02, sized by the SHORT side: 480 at CRF 24 1.2 MB (48 kbps), 720 at CRF 22
+ * 2.2 MB (88 kbps), 1080 at CRF 22 4.4 MB (180 kbps). The 2026-11-24 ladder (360/540/720 by height,
+ * CRF 26/26/25) looked fine on a laptop at phone size but the owner saw production's films as blurry:
+ * zoomed, its 540p — what Safari plays — smeared the cars, and a portrait film's 720p was 470 px wide.
+ * The films are flat drawn boards (or app screens), so a constant-quality encode stays small even sharp.
+ * Mono audio: the films are one voice.
  * `+faststart` puts the index first, so a phone starts playing before the file has arrived.
  *
  * ── IT RUNS ON THE API'S HOST ──────────────────────────────────────────────────────────────────
@@ -25,14 +28,19 @@ import { posterPath, renditionPath, TRAINING_BUCKET } from "./media.js";
  */
 
 const TIMEOUT_MS = 15 * 60_000;
-const QUALITY: Record<number, { crf: number; audioKbps: number }> = { 360: { crf: 26, audioKbps: 48 }, 540: { crf: 26, audioKbps: 64 }, 720: { crf: 25, audioKbps: 96 } };
+/** The smallest rendition is for weak signal and gives a little sharpness for bytes; the rest are sharp. */
+const quality = (size: number): { crf: number; audioKbps: number } =>
+  size <= 480 ? { crf: 24, audioKbps: 48 } : size <= 720 ? { crf: 22, audioKbps: 64 } : { crf: 22, audioKbps: 96 };
 
-/** ffmpeg's arguments for one rendition. Pure, so the encode is read and tested without running it. */
-export function renditionArgs(input: string, output: string, height: number): string[] {
-  const q = QUALITY[height] ?? { crf: 26, audioKbps: 64 };
+/**
+ * ffmpeg's arguments for one rendition: `size` is the SHORT side, so a portrait film is scaled by its
+ * width. Pure, so the encode is read and tested without running it.
+ */
+export function renditionArgs(input: string, output: string, size: number, portrait = false): string[] {
+  const q = quality(size);
   return [
     "-hide_banner", "-loglevel", "error", "-y", "-i", input,
-    "-vf", `scale=-2:${height}`, "-c:v", "libx264", "-preset", "medium", "-crf", String(q.crf),
+    "-vf", portrait ? `scale=${size}:-2` : `scale=-2:${size}`, "-c:v", "libx264", "-preset", "medium", "-crf", String(q.crf),
     "-profile:v", "main", "-pix_fmt", "yuv420p", "-threads", "2",
     "-c:a", "aac", "-b:a", `${q.audioKbps}k`, "-ac", "1", "-movflags", "+faststart", output,
   ];
@@ -44,25 +52,36 @@ export function posterArgs(input: string, output: string, durationMs: number): s
   return ["-hide_banner", "-loglevel", "error", "-y", "-ss", at, "-i", input, "-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "6", output];
 }
 
-/** The heights to make: every standard height not above the source's own (an upscale only costs bytes). */
-export const heightsFor = (sourceHeight: number): number[] => {
-  const hs = TRAINING_RENDITION_HEIGHTS.filter((h) => h <= sourceHeight);
-  return hs.length ? [...hs] : [TRAINING_RENDITION_HEIGHTS[0]];
+/**
+ * The sizes to make, from the source's short side: every standard size not above it (an upscale only
+ * costs bytes), and the source's own size when it falls between two — a phone-screen recording is 800
+ * wide, and its sharpest copy should be 800, not 720. Even, because H.264's 4:2:0 needs it.
+ */
+export const heightsFor = (sourceShortSide: number): number[] => {
+  const own = sourceShortSide - (sourceShortSide % 2);
+  const hs: number[] = TRAINING_RENDITION_HEIGHTS.filter((h) => h <= own);
+  const largest = TRAINING_RENDITION_HEIGHTS[TRAINING_RENDITION_HEIGHTS.length - 1]!;
+  if (own < largest && !hs.includes(own)) hs.push(own);
+  return hs;
 };
 
 export interface Probe {
   durationMs: number;
+  width: number;
   height: number;
 }
 
-/** Read ffprobe's JSON: the first video stream's height and the container's duration, or null. */
+/** The short side, and whether the film stands up (a phone-screen recording). */
+export const shape = (p: Probe): { shortSide: number; portrait: boolean } => ({ shortSide: Math.min(p.width, p.height), portrait: p.height > p.width });
+
+/** Read ffprobe's JSON: the first video stream's size and the container's duration, or null. */
 export function parseProbe(json: string): Probe | null {
   try {
-    const p = JSON.parse(json) as { streams?: Array<{ codec_type?: string; height?: number }>; format?: { duration?: string } };
+    const p = JSON.parse(json) as { streams?: Array<{ codec_type?: string; width?: number; height?: number }>; format?: { duration?: string } };
     const video = p.streams?.find((s) => s.codec_type === "video");
     const durationMs = Math.round(Number(p.format?.duration) * 1000);
-    if (!video?.height || !Number.isFinite(durationMs) || durationMs < 1000) return null;
-    return { durationMs, height: video.height };
+    if (!video?.height || !video.width || !Number.isFinite(durationMs) || durationMs < 1000) return null;
+    return { durationMs, width: video.width, height: video.height };
   } catch {
     return null;
   }
@@ -137,9 +156,10 @@ export async function transcodeVersion(admin: SupabaseClient, orgId: string, ver
     if (!probe) return await fail("That file is not a video, or it is shorter than a second.");
 
     const renditions: Array<{ height: number; path: string; bytes: number }> = [];
-    for (const h of heightsFor(probe.height)) {
+    const { shortSide, portrait } = shape(probe);
+    for (const h of heightsFor(shortSide)) {
       const out = join(dir, `${h}.mp4`);
-      const r = await run("ffmpeg", renditionArgs(src, out, h));
+      const r = await run("ffmpeg", renditionArgs(src, out, h, portrait));
       if (!r.ok) return await fail(`The ${h}p version could not be made: ${r.detail}`);
       const path = renditionPath(orgId, v.lesson_id, versionId, h);
       await put(admin, path, await readFile(out), "video/mp4");

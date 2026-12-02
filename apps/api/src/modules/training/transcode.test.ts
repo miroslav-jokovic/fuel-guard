@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createSupabaseRecorder, expectOrgScoped } from "../../testing/supabaseRecorder.js";
-import { heightsFor, parseProbe, posterArgs, renditionArgs, transcodeVersion } from "./transcode.js";
+import { heightsFor, parseProbe, posterArgs, renditionArgs, shape, transcodeVersion } from "./transcode.js";
 
 /**
  * Making the phone versions (§8.2): the encode's arguments, the probe, and one REAL run of ffmpeg on a
@@ -18,19 +18,28 @@ const V = "77777777-7777-4777-8777-777777777777";
 const HAS_FFMPEG = spawnSync("ffmpeg", ["-version"]).status === 0 && spawnSync("ffprobe", ["-version"]).status === 0;
 
 describe("the encode", () => {
-  it("is H.264 main, mono AAC, index first — the settings measured on film 01", () => {
-    const a = renditionArgs("in.mp4", "out.mp4", 360);
-    expect(a.join(" ")).toContain("scale=-2:360");
-    expect(a.join(" ")).toContain("-crf 26");
+  it("is H.264 main, mono AAC, index first — the settings measured on film 01 (2026-12-02)", () => {
+    const a = renditionArgs("in.mp4", "out.mp4", 480);
+    expect(a.join(" ")).toContain("scale=-2:480");
+    expect(a.join(" ")).toContain("-crf 24");
+    expect(renditionArgs("in.mp4", "out.mp4", 1080).join(" ")).toContain("-crf 22");
     expect(a.join(" ")).toContain("-profile:v main");
     expect(a.join(" ")).toContain("-ac 1");
     expect(a.join(" ")).toContain("-movflags +faststart");
   });
 
-  it("never upscales, and always makes the smallest", () => {
-    expect(heightsFor(1080)).toEqual([360, 540, 720]);
-    expect(heightsFor(540)).toEqual([360, 540]);
-    expect(heightsFor(240)).toEqual([360]);
+  it("sizes by the short side, never upscales, and adds the source's own size between two steps", () => {
+    expect(heightsFor(1080)).toEqual([480, 720, 1080]);
+    expect(heightsFor(2160)).toEqual([480, 720, 1080]);
+    expect(heightsFor(720)).toEqual([480, 720]);
+    expect(heightsFor(800)).toEqual([480, 720, 800]);
+    expect(heightsFor(241)).toEqual([240]);
+  });
+
+  it("scales a portrait film by its width, so a phone-screen recording stays sharp across a phone", () => {
+    expect(renditionArgs("in.mp4", "out.mp4", 720, true).join(" ")).toContain("scale=720:-2");
+    expect(shape({ durationMs: 1, width: 800, height: 1226 })).toEqual({ shortSide: 800, portrait: true });
+    expect(shape({ durationMs: 1, width: 1920, height: 1080 })).toEqual({ shortSide: 1080, portrait: false });
   });
 
   it("takes the poster past the title card, never more than 30 s in", () => {
@@ -38,8 +47,8 @@ describe("the encode", () => {
     expect(posterArgs("i", "o", 204_400)).toContain("30.00");
   });
 
-  it("reads ffprobe's height and duration, and refuses what is not a video", () => {
-    expect(parseProbe(JSON.stringify({ streams: [{ codec_type: "audio" }, { codec_type: "video", height: 1080 }], format: { duration: "204.42" } }))).toEqual({ height: 1080, durationMs: 204_420 });
+  it("reads ffprobe's size and duration, and refuses what is not a video", () => {
+    expect(parseProbe(JSON.stringify({ streams: [{ codec_type: "audio" }, { codec_type: "video", width: 1920, height: 1080 }], format: { duration: "204.42" } }))).toEqual({ width: 1920, height: 1080, durationMs: 204_420 });
     expect(parseProbe(JSON.stringify({ streams: [{ codec_type: "audio" }], format: { duration: "10" } }))).toBeNull();
     expect(parseProbe("not json")).toBeNull();
   });
@@ -62,8 +71,8 @@ describe.skipIf(!HAS_FFMPEG)("a real upload", () => {
       const ready = rec.writtenRows("training_versions").at(-1) as { state: string; duration_ms: number; renditions: Array<{ height: number; bytes: number }> };
       expect(ready.state).toBe("ready");
       expect(ready.duration_ms).toBeGreaterThanOrEqual(1900);
-      expect(ready.renditions.map((r) => r.height)).toEqual([360, 540, 720]);
-      expect(rec.storageCalls().filter((c) => c.fn === "upload").map((c) => String(c.args[0]).split("/").pop())).toEqual(["360.mp4", "540.mp4", "720.mp4", "poster.jpg"]);
+      expect(ready.renditions.map((r) => r.height)).toEqual([480, 720]);
+      expect(rec.storageCalls().filter((c) => c.fn === "upload").map((c) => String(c.args[0]).split("/").pop())).toEqual(["480.mp4", "720.mp4", "poster.jpg"]);
       expectOrgScoped(rec, ORG);
     } finally {
       rmSync(dir, { recursive: true, force: true });
