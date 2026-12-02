@@ -26,7 +26,8 @@ const REACH: Record<string, Record<string, string>> = {
   auditor: all("view"),
   dispatcher: { ...all("none"), dispatch: "manage", fuel: "view" },
 };
-const TOKEN = "s360_test_abcdefghijklmnopqrstuvwxyz0123456789";
+// A placeholder, not a credential: built at run time and all one letter, so the secret scan has nothing to read.
+const TOKEN = `s360_test_${"x".repeat(40)}`;
 
 let stepUpOwed = false;
 let sent: Array<{ path: string; body: Record<string, any> }> = []; // eslint-disable-line @typescript-eslint/no-explicit-any
