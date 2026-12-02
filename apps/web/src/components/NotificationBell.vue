@@ -82,6 +82,10 @@ const touch = useTouchTargets();
 // visible enough" in light mode on Windows, whose thinner stroke rendering loses it first. A light
 // halo cannot darken a grey line; a dark line is the contrast. Ask 360 beside it reads in
 // `brand-700`, so the pair now carry equal weight.
+// Full ink still read as lost on the photographed pages, so the owner asked (2026-12-02) for the
+// sidebar's page-icon blue instead. The glyph wears `.sidebar-nav-icon` itself rather than a copy of
+// its colour: one `--sidebar-icon` token (D-SB9) for both, and the forced-colors block in style.css
+// hands it back to the system palette in the same place it does for the sidebar.
 </script>
 
 <template>
@@ -93,7 +97,7 @@ const touch = useTouchTargets();
       :aria-label="unread > 0 ? `Notifications — ${unread} unread` : 'Notifications'"
       @click="open = true"
     >
-      <AppIcon :icon="BellIcon" class="size-5" aria-hidden="true" />
+      <AppIcon :icon="BellIcon" class="sidebar-nav-icon size-5" aria-hidden="true" />
       <span
         v-if="unread > 0"
         class="absolute -right-1 -top-1 inline-flex min-w-4 items-center justify-center rounded-full bg-danger-600 px-1 text-xs font-semibold text-ink-inverse"
