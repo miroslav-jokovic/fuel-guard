@@ -439,6 +439,10 @@ Each step is one PR unless noted; each lands on staging by merge and on producti
 | **API-2b** | Issuance API under `/api/settings/api-keys` (admin + step-up + `api_access` on): create system member (D-API16 default ceiling), issue, list, revoke, set ceiling/IP/expiry/step-up exemption; platform console toggle for `api_access` | On staging: platform turns it on for the demo org; admin issues a system key; `curl` lists trucks; revoke; same `curl` → 401 |
 | **API-3** | **Settings → API access** (D-API17–20): Tokens / Requests / Activity tabs, create-and-approve drawer with the derived scope grid and presets, one-time reveal, Replace with grace period, Revoke, request-access flow, expiry notices, "System" badge in Members; gate tags + `scripts/api-route-index.mjs` + `docs/api/ROUTES.generated.md` (incl. the shrink-only "role-gated: full-access tokens only" list, D-API18) + `lint:api-route-index` in `ci.yml`. ⚠ If a recorded tutorial scenario visits Settings, its new requests need answers in `apps/web/tutorials/stub.ts` | On staging: a dispatcher requests a token; the admin narrows a scope and approves; the token reads an allowed section, gets 403 on an unticked one and 403 `token_scope_too_narrow` on a role-only route; Replace keeps the old token alive for the chosen grace; the page works at desk and phone width |
 | **API-4** | **`/v1` foundation** (D-API13/14): `/v1` router + envelope + cursor paging + `updated_since`; `packages/shared/src/publicApi/`; `Idempotency-Key` replay store (24 h); OpenAPI generator → `docs/api/openapi.v1.json`; `lint:api-compat` in `ci.yml`; first resources, read-only: `trucks`, `trailers`, `drivers`, `loads`, `fuel-transactions` | A `s360_test_` key pages through all five on staging with `updated_since`; a PR that renames a field goes red on `lint:api-compat` |
+| **API-4a** *(split 2026-12-02)* | The `/v1` foundation with one resource, `drivers`: `routes/v1.ts` mounted from the `V1_RESOURCES` catalogue, cursor paging over `(updated_at, id)`, `updated_since`, the v1 error body with `request_id`, the route walk and gate tests seeing `/v1`, `docs/api/openapi.v1.json` + `lint:api-compat` in `ci.yml`, `docs/api/CHANGELOG.md` | A staging `s360_test_` token pages `/v1/drivers` with `limit=2` to the end and resumes with `updated_since`; a token without Drivers gets 403 |
+| **API-4t** | Migration: `trailers` gets the `set_updated_at` trigger every other API-4 table has (measured: it has the column and no trigger, so `updated_since` would miss every edit). Its own merge, before trailers' reader | `migrate-staging` applied; editing a trailer moves its `updated_at` |
+| **API-4b** | `trucks`, `trailers`, `loads`, `fuel-transactions`: each gets a shared Zod row contract (none exists today: the web reads three of them straight from PostgREST with a local TS type, and dispatch's row is typed only in the web) and a `/v1` read in its owning module | The API-4 "done when" above, all five |
+| **API-4i** | The `Idempotency-Key` replay store (migration, then middleware): before the first `/v1` write, so it ships with API-5w's first write wave, not with the reads | A retried POST with the same key and body gets the first answer |
 | **API-5** | **Developer portal** `/developers` (D-API15): renders the OpenAPI file, first-call guide, limits, changelog, access-request address | Opens without sign-in on staging; every `/v1` path in the spec appears |
 | **API-5w** *(waves, one PR per section)* | `/v1` coverage, ordered by the key-usage counts of D-API12: per section, list/get plus the writes its pages offer (with idempotency). Sections: fuel, dispatch, safety, hazmat, roster, equipment, recruitment, accounting, billing, maintenance. A generated coverage table in the portal shows what `/v1` has per section | Each wave: the compat gate is green, resources are in the spec, and a test proves the section's `requireSection` refuses a key without access |
 | **API-6** *(after platform Phase 2, Q-API7 (a))* | Outgoing webhooks (D-API8): the `events` module, its three tables (migration), `webhookEventsContract.ts`, `emitEvent`, `webhook_deliver` queue kind (consumer — `docs/WORKER-DEPLOYMENT.md`), signing, retries, SSRF guard, the eight events of Q-API4, Developers → Webhooks tab, nightly reconciliation | A test endpoint receives a signed `test.ping` and a real event; the signature verifies with the portal's recipe; a 500 retries on schedule |
@@ -638,3 +642,30 @@ build straight through. (c) Wait for Phase 2 for all of it.
   `webhookEventsContract.ts` becomes `domainEventsContract.ts`, `emitEvent` keeps its name;
   `webhook_endpoints` and `webhook_deliveries` are unchanged. It is still built in API-6's slot, after platform
   Phase 2; playbooks poll core tables until then (D-ORC5).
+
+- 2026-12-02 — **API-3c merged (#2893)**: the expiry notice reads 0689 (renumbered from 0687 by a parallel merge).
+- 2026-12-02 — **API-4 split into 4a / 4t / 4b / 4i, measured on origin/main `40955597f`.** Only drivers
+  (`GET /api/roster/drivers`) and loads (`GET /api/dispatch/loads`) have an API list today; the web reads
+  trucks, trailers and fuel transactions straight from PostgREST, and none of the three — nor dispatch's
+  load row — has a shared Zod contract. `/v1` derives from contracts (D-API13), so writing those contracts
+  is API-4b's work, not a `/v1` shortcut. And `trailers.updated_at` has no `set_updated_at` trigger, so
+  `updated_since` there would silently miss edits: API-4t, a migration in its own merge.
+- 2026-12-02 — **API-4a built.**
+  - `packages/shared/src/publicApi/`: the list query (`limit` 1–500, default 100; `cursor`;
+    `updated_since`, which must carry a zone), the list envelope `{ data, next_cursor }`, the error body
+    (`apiErrorSchema` extended with `request_id`), the `V1_RESOURCES` catalogue, `v1DriverSchema` derived
+    from `driverListItemSchema` (drops `user_id`, `app_access_enabled`, `identity_source`; adds
+    `updated_at`), and `buildOpenApiV1()`.
+  - `/v1/drivers` includes archived drivers (with `archived_at`), unlike the roster page's list: a sync by
+    `updated_since` must see a driver leave.
+  - Paging (`lib/v1Paging.ts`) orders by `(updated_at, id)` and carries the database's own instant in the
+    cursor, microseconds included. `updated_since` is inclusive: a boundary row may come twice, never zero times.
+  - The route walk, `routeAuth.test.ts` and `routeGates.test.ts` read `/v1` mounts as well as `/api` ones;
+    `/v1` shares `/api`'s general rate limits and is kept off the SPA fallback (a JSON 404 instead).
+  - The OpenAPI file publishes response objects open (no `additionalProperties: false`), or a strict
+    partner client would reject the first field we add, the thing D-API14 promises is safe.
+  - `lint:api-compat` compares the generated spec with MAIN's committed copy at the base
+    `scripts/lib/gitBaseRef.mjs` finds (moved there from `check-migration-ordering.mjs` so both gates ask
+    one question one way). Deprecation is machine-checked: `deprecated` + `x-sunset` ≥ 183 days + a
+    CHANGELOG line, and removal only after the sunset.
+

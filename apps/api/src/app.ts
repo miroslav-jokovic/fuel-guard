@@ -75,6 +75,7 @@ import { unitNotesRouter } from "./modules/roster/notes/routes.js";
 import { authRouter } from "./routes/auth.js";
 import { authStepUpRouter } from "./routes/authStepUp.js";
 import { versionRouter } from "./routes/version.js";
+import { v1Router } from "./routes/v1.js";
 import { mePrincipalHandler } from "./routes/mePrincipal.js";
 import { stepUpBootWarning } from "./envAuth.js";
 
@@ -198,6 +199,9 @@ function mountFinanceRouters(app: express.Express): void {
 function mountApiRouters(app: Express, env: Env): void {
   // Deploy truth (ship-pipeline D0.3). Public by design — see routes/version.ts.
   app.use("/api/version", versionRouter());
+  // The Stable tier for approved partners (INTEGRATION-API-PLAN D-API12, API-4a): versioned, paged, documented
+  // in docs/api/openapi.v1.json. Same requireAuth and section gates as /api; routes/v1.ts says what it adds.
+  app.use("/v1", v1Router());
   app.use("/api/invites", invitesRouter());
   // Phase 6: the notification centre. Written for this prefix all along ("Mounted under
   // /api/me/notifications" in its header) but never wired — the whole API was dead code until

@@ -70,7 +70,9 @@ function mountedApiRouters(): string[] {
   // A router factory may take its dependencies (`adsRouter({ briefSourcesFor })`, `drugAlcoholRouter({ … })`):
   // matching only an empty `Router()` made both mounts invisible here, every route under them unaudited
   // (found 2026-11-04, Track S S1b, when /api/ads gained an argument and its admin-only keys went "unused").
-  const re = /app\.use\("(\/api[^"]*)"\s*,[^\n]*?\w+Router\([^\n]*\)/g;
+  // `/v1` (the partner tier, INTEGRATION-API-PLAN API-4a) is walked exactly like `/api`: a mount this
+  // regex cannot see is a mount no gate test, ledger or route index can see.
+  const re = /app\.use\("(\/(?:api|v1)[^"]*)"\s*,[^\n]*?\w+Router\([^\n]*\)/g;
   return [...new Set([...src.matchAll(re)].map((m) => m[1]!))];
 }
 

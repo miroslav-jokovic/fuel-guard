@@ -318,6 +318,14 @@ jobs:
       - name: API route index
         run: pnpm lint:api-route-index
 
+      # The /v1 promise to partners (INTEGRATION-API-PLAN D-API14): docs/api/openapi.v1.json is regenerated
+      # from the Zod contracts and must match, and must not break main's copy (scripts/lib/openapiCompat.mjs).
+      # The base is pinned on a PR for the reason migration ordering pins it; on a push the helper finds it.
+      - name: API compatibility (/v1)
+        env:
+          API_COMPAT_BASE: ${{ github.event.pull_request.base.sha }}
+        run: pnpm lint:api-compat
+
       # `lint:comment-claims` has existed in package.json since the comment discipline was written
       # and has never been run by CI — a gate nobody executes is a gate that is not there. It was
       # found on 2026-09-02 by running it by hand: the repo was clean except for one comment added
