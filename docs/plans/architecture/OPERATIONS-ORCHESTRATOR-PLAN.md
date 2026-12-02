@@ -2,7 +2,7 @@
 
 **Status:** PLAN, written 2026-12-02 against `origin/main` `6974764f3` (migrations end at
 `0688_equipment_items.sql`). Nothing below is built. **All twelve questions RULED 2026-12-02 by Miki:
-"as recommended"** (§7). One owner action is still open: granting the Samsara scope (Q-ORC3). Decision IDs **D-ORC1–D-ORC30**, questions
+"as recommended"** (§7). **Amended 2026-12-02 (owner ruling): drivers are messaged through our own driver app and SMS, never Samsara's in-cab messages** — D-ORC15, D-ORC18, Q-ORC3, Q-ORC4, ORC-M2 and ORC-P2 rewritten (log `orchestrator-log/2026-12-02-driver-channel-ruling.md`). No owner action blocks driver messaging any more. Decision IDs **D-ORC1–D-ORC30**, questions
 **Q-ORC1–Q-ORC12**, steps **ORC-K\*, ORC-M\*, ORC-C\*, ORC-P\*, ORC-R\*** (lanes, §8).
 Progress goes in `docs/plans/architecture/orchestrator-log/` — one file per entry, never into this file's
 body (two chats appending one log conflict; memory "plan progress log").
@@ -48,9 +48,9 @@ these is wrong.
 | **Run** | One playbook working one subject once | `ops_playbook_runs` | truck 765, idle since 14:02 |
 | **Step** | One thing a run did, recorded once, never edited | `ops_playbook_steps` (append-only) | `verify` → held "At a pickup" |
 | **Gate** | The pure verify function: facts in, `{ act }` or `{ hold: reason }` out | `packages/shared` | `idleTextDecision` |
-| **Capability** | One typed action on an outside system or on our own data, with its risk class | Registry in `packages/shared/src/capabilities/` (D-AIN3) | `samsara.message_driver`, `fleetpal.open_work_order` |
+| **Capability** | One typed action on an outside system or on our own data, with its risk class | Registry in `packages/shared/src/capabilities/` (D-AIN3) | `messaging.message_driver`, `fleetpal.open_work_order` |
 | **Action** | One attempt to perform a capability, with its idempotency key | The capability's ledger (D-ORC14) | message to driver 4411, key `run:…:notify:1` |
-| **Communication** | One message to or from a person outside the office user's screen, any channel | `communications` + `communication_events` (D-ORC17) | Samsara app message, read 14:31 |
+| **Communication** | One message to or from a person outside the office user's screen, any channel | `communications` + `communication_events` (D-ORC17) | Driver app message, read 14:31 |
 | **Mode** | How far a playbook may go for one org: `off · watch · confirm · act` | `ops_playbook_settings` (D-ORC11) | idling = `watch` |
 | **Pilot** | The vehicles a playbook in `confirm`/`act` may touch; everything else stays `watch` | same | 20 trucks |
 | **Holdout** | Matched vehicles kept in `watch` on purpose, to measure the effect | same | 20 trucks |
@@ -71,7 +71,8 @@ these is wrong.
 | Capability contract (writes, EFS only) | `packages/shared/src/efs/types.ts:54` `CapabilityContract` | Generalised by D-ORC13 |
 | Assistant read registry (AIN-1) | `apps/api/src/lib/assistantCapability.ts`, `packages/shared/src/assistantContract.ts` | Same registry, read half (D-AIN3) |
 | Notifications, push, alert routing | `notify()` (`messaging/notify.ts:62`), `sendAlerts` (0598 routes/contacts/deliveries) | Escalation delivery (D-ORC22) |
-| SMS (Telnyx), consent, suppression, quiet hours | `lib/sms.ts`, `sms_outbox` (0376), `driver_text_numbers` (0666), `smsQuietHours.ts` | SMS channel adapter (D-ORC18) |
+| SMS (Telnyx), consent, suppression, quiet hours | `lib/sms.ts`, `sms_outbox` (0376), `driver_text_numbers` (0666), `messaging/driverLine.ts`, `smsQuietHours.ts` | SMS channel adapter (D-ORC18) |
+| Driver app messages: office↔driver threads, read markers, private Realtime, push | `messages`, `message_threads`, `thread_participants.read_seq/last_read_at` (0096, 0514), `messaging/messages.ts`, `notify()` push | App channel adapter (D-ORC18) |
 | E-mail (Brevo) | `lib/mailer.ts:77` | Briefing delivery |
 | Feed freshness | `samsara_feed_alerts` (0321), `samsaraFeedHealth.ts`, `/samsara/feed-pulse` | Stale-data rule (D-ORC6) + connector health |
 | AI client, usage ledger, request id, `query_data` | `lib/anthropic.ts`, `ai_assistant_usage` (0584/0669), `middleware/requestId.ts`, `assistantDataQuery.ts` | AI steps (D-ORC23) |
@@ -79,7 +80,7 @@ these is wrong.
 | Truck tire pressure | Samsara Readings API `axle{1-6}tirefromleft{1-4}pressure`; 61 trucks (all MY2027 International + 5 Freightliner); 0 psi = sensor dropout | Tires playbook (ORC-P3) |
 | Trailer tires | ATIS lamp only (`atisLamp`), 120+ trailers; **0 trailers report pressure** | same |
 
-**Not built anywhere:** Samsara write calls (the token is read-only); a write registry beyond EFS (D-AIN3's
+**Not built anywhere:** a write registry beyond EFS (D-AIN3's
 sideEffect/approval/idempotency fields); PH-62's outbox; D-API8's event catalogue (`events` module, API-6);
 McLeod write pipeline (D-MK6); server-side "call after text" for idling (D-IT12); escalation columns on
 `follow_ups`; any management e-mail report.
@@ -103,7 +104,7 @@ McLeod write pipeline (D-MK6); server-side "call after text" for idling (D-IT12)
 | Evals | Regression evals ~100% pass, 20–50 real cases to start, grade outcomes; LLM judges validated against expert labels by precision/recall | https://www.anthropic.com/research/demystifying-evals-for-ai-agents · https://hamel.dev/blog/posts/llm-judge/ |
 | AI telemetry | OpenTelemetry `gen_ai.*` conventions still "Development" (2026-11) → our own ledger is the record | https://opentelemetry.io/docs/specs/semconv/gen-ai/ |
 | MCP / A2A | MCP spec 2026-07-28, under the Linux Foundation's Agentic AI Foundation; A2A v1.0 (2026-03). Neither inside one product; MCP later as an outside read surface | https://modelcontextprotocol.io/specification/2026-07-28 |
-| Samsara messaging | `POST /v1/fleet/messages` (legacy, `driverIds[]`, ≤2,500 chars, scope Write Messages) **returns no id**; `GET /v1/fleet/messages` has `isRead`, `sender.type`; no webhook — poll; driver app hides messages while Driving | https://developers.samsara.com/docs/driver-dispatch-messaging |
+| Samsara messaging *(not used — D-ORC18 amended 2026-12-02; kept as the research behind that choice)* | `POST /v1/fleet/messages` (legacy, `driverIds[]`, ≤2,500 chars, scope Write Messages) **returns no id**; `GET /v1/fleet/messages` has `isRead`, `sender.type`; no webhook — poll; driver app hides messages while Driving | https://developers.samsara.com/docs/driver-dispatch-messaging |
 | Samsara limits | 150 req/s per token, 200 per org; per-endpoint tiers (writes ~100/min, most GETs 5/s) **shared with every integration on the account**; 429 + Retry-After | https://developers.samsara.com/docs/rate-limits |
 | Samsara webhooks | At-least-once, ~5 retries then dropped, no replay → poll + reconcile | https://developers.samsara.com/docs/webhooks |
 | Samsara agents | Agent Studio GA 2026-10-13 (no-code, templates, voice); Samsara MCP GA 2026-09 (40+ read-only tools) | https://www.freightwaves.com/news/samsara-makes-ai-agent-platform-generally-available-reports-7x-adoption-growth · https://www.samsara.com/blog/introducing-samsara-mcp |
@@ -236,16 +237,24 @@ McLeod write pipeline (D-MK6); server-side "call after text" for idling (D-IT12)
   settle`). Storage:
   - EFS keeps `efs_card_mutations`; McLeod keeps `mcleod_write_requests/_events` (D-MK6 — the register
     outranks this plan on McLeod).
-  - Everything else (Samsara messages, FleetPal work orders, Outlook drafts, SMS, e-mail) uses one generic
+  - Everything else (driver app messages, FleetPal work orders, Outlook drafts, SMS, e-mail) uses one generic
     outbox `ops_actions` + `ops_action_events` — this IS PH-62's outbox, built here (Q-ORC9).
   - The idempotency key is deterministic: `run:<run_id>:<step_key>:<attempt>`, written before the call.
-- **D-ORC15. Samsara messages are reconciled, because the send returns no id.** Before `POST
-  /v1/fleet/messages`, the action row stores driver id, text hash and send time; a `samsara_messages` tier
-  (every 2 min, `GET /v1/fleet/messages`) matches `(driverId, text, sentAtMs ± 60 s)` to the row, then keeps
-  `isRead` and driver replies flowing into `communication_events`. A send with no match after 10 min is
-  marked `unverified` (EFS's "Unverified" outcome), never re-sent automatically.
+- **D-ORC15. Delivery and read state come from our own channels, not a vendor poll** (amended 2026-12-02;
+  the first version reconciled Samsara's `POST /v1/fleet/messages`, which returns no id — dropped with the
+  channel, see D-ORC18).
+  - **App:** the message is a row in the driver's thread (`messages`), so it has our own id at once;
+    `read` is the participant's `read_seq` passing that message's `seq`; a reply is the next driver row.
+    Push delivery outcome comes from the push send.
+  - **SMS:** Telnyx's message id is stored on the action row before the call returns, and its delivery
+    webhook (read with `GET /v2/messages/{id}`, not `detail_records`) settles `delivered`/`failed`.
+    SMS has no `read`; a reply arrives on the driver line's inbound webhook.
+  - A send whose outcome is unknown after 10 min is marked `unverified` (EFS's "Unverified" outcome) and is
+    never re-sent automatically.
 - **D-ORC16. A Samsara rate governor in the collector.** One per-org token bucket per endpoint tier in front
-  of every Samsara call (reads and writes), honouring 429 Retry-After. The account's budget is shared with
+  of every Samsara call, honouring 429 Retry-After. Since the 2026-12-02 channel ruling Samsara is read-only
+  for the orchestrator, so the governor protects the READS playbooks add (positions, readings, faults); it is
+  no longer on the messaging path. The account's budget is shared with
   every other integration (FleetPal reads Samsara too), so we stay under half of each tier by default.
 
 ### Communication (D-ORC17–D-ORC19)
@@ -261,14 +270,21 @@ McLeod write pipeline (D-MK6); server-side "call after text" for idling (D-IT12)
     dropped (evidence).
   - The boss's §7 list (truck, driver, phone, issue, time, message, delivery/read, follow-up, resolution) is
     a join of `communications` × `follow_ups` × run steps — a view, not copied columns.
-- **D-ORC18. Channel order for drivers: Samsara driver app first, SMS second, call last.**
-  - Samsara app: no carrier filing, read receipts, already the driver's work tool; hidden while Driving, which
-    is right for a parked-truck playbook.
-  - SMS (Telnyx driver line) only to drivers with recorded consent, quiet hours (D-TR19 9 am–8 pm local),
-    STOP family honoured; only when the playbook allows a fallback and the app message is unread after its
-    wait.
-  - Call: a desk line with the phone and script (D-WD16/D-WD28), never automated.
-  - In-app messages being outside TCPA is an inference; counsel confirms before `act` (Q-ORC4).
+- **D-ORC18. Drivers are messaged through Silvicom 360's own channels only: our driver app, then SMS, then a
+  call by a person** (owner ruling 2026-12-02, replacing "Samsara driver app first"). Samsara stays a data
+  source; the orchestrator never sends through Samsara.
+  - **Driver app:** a message in the driver's own thread plus a push. Ours end to end: our id, our read
+    marker, our audit, no vendor scope or vendor rate limit, the same thread the office already uses. The
+    driver app's motion lock (enterprise plan S6, above 5 mph) holds composing while moving, which is right
+    for a parked-truck playbook. Used when the driver has a live device in the app.
+  - **SMS** (Telnyx driver line, `messaging/driverLine.ts`, D-TR19) only to drivers whose number is `agreed`,
+    quiet hours (9 am–8 pm local), STOP family honoured. Sent when the driver has no live app device, or the
+    app message is unread after the playbook's wait and the playbook allows the fallback.
+  - **Call:** a desk line with the phone and script (D-WD16/D-WD28), never automated.
+  - *Why our own channels:* every message, read and reply is already in our tables, so D-ORC17's ledger needs
+    no reconciliation; and one channel set serves every playbook and the office's own messages.
+  - The order app → SMS is the ruled order of Q-ORC4 carried over to our own app. Counsel confirms in-app
+    messages are outside TCPA before `act` (Q-ORC4); SMS already runs on recorded consent.
 - **D-ORC19. Driver text is data, never instructions.** Replies are stored and shown; a reply never chooses
   a step, a tool or an action. A playbook may classify a reply with a fixed label set (`ok · will_fix ·
   disputes · other`) through a schema-validated model call, and a label only moves the case to a person.
@@ -282,7 +298,7 @@ McLeod write pipeline (D-MK6); server-side "call after text" for idling (D-IT12)
   `severityOf(signal)`, `weeklyReport` spec, and its `limits`. A playbook PR without a gate test per hold
   reason and a recorded replay of real signals is not done.
 - **D-ORC21. The first five playbooks, in order:**
-  1. **`idling`** — port of IDLE-TEXTS (D-IT1–12), channel switched to Samsara app first (D-ORC18), recheck
+  1. **`idling`** — port of IDLE-TEXTS (D-IT1–12), channel switched to our driver app first, SMS second (D-ORC18), recheck
      at 15 min, call line at 30 min (D-IT12), weekly repeat-idler report by truck and driver, $ from the idle
      engine's burn rates (`idleBurnRates.ts`, `idleCostBasis.ts`).
   2. **`tires`** — trucks: TPMS on the 61 equipped trucks; ignore 0/near-0 (dropout), require ≥ 2 low
@@ -340,7 +356,7 @@ McLeod write pipeline (D-MK6); server-side "call after text" for idling (D-IT12)
 - **D-ORC29. The boss's phases map onto this plan, not the other way round.**
   | Boss phase | This plan |
   |---|---|
-  | 1 API integration, verification, sync | ORC-K (engine), ORC-M2 (Samsara governor + messages), D-ORC6/27 (freshness), McLeod API Kit (its own plan) |
+  | 1 API integration, verification, sync | ORC-K (engine), ORC-M2 (driver app + SMS actions), D-ORC6/27 (freshness), McLeod API Kit (its own plan) |
   | 2 Idling + tires, messaging, follow-up | ORC-P1, ORC-P3, ORC-M |
   | 3 Fuel, maintenance, escalation | ORC-P4, ORC-P5, ORC-P6, ORC-C3 |
   | 4 AI dispatch, load optimisation | LOAD-SOURCES (LS0–LS5) + BROKER-MAIL; playbooks added on this engine afterwards |
@@ -372,7 +388,7 @@ McLeod write pipeline (D-MK6); server-side "call after text" for idling (D-IT12)
 - **AI:** briefings + message drafting + reply classification ≈ 50–150 model calls/day with Haiku-class
   models ≈ **$1–5/month**; a Sonnet-class weekly briefing adds cents. Measured on the step rows (D-ORC23).
 - **Samsara:** API use is inside the existing licence; Agent Studio pricing unknown (Q-ORC10).
-- **SMS fallback:** Telnyx per-message fees on a minority of cases; the app channel is free.
+- **Driver messages:** our driver app is free; SMS is Telnyx per-message fees, only for drivers without a live app device or an unread app message.
 - **Build time (estimate, 3 parallel chats):** engine + messaging + cases ≈ 2–3 weeks; idling live on the
   pilot ≈ week 3–4 (blocked on the Samsara scope); tires, fuel, faults ≈ weeks 4–7; briefings + Operations
   page ≈ weeks 5–7. Then each playbook spends ≥ 1 week in `watch` and ≥ 1 in `confirm` before `act`.
@@ -391,10 +407,10 @@ recommendation. The question texts are kept as asked; the **Ruling** line under 
 - **Q-ORC2 → (a).** One event catalogue (`events` module, table `domain_events`), webhooks and playbooks are
   two consumers; built in API-6's slot after platform Phase 2; playbooks poll until then (D-ORC5). Recorded in
   `INTEGRATION-API-PLAN.md` §8.
-- **Q-ORC3 → grant.** **Owner action, not yet done:** Samsara → Settings → API Tokens → the production token →
-  Driver Workflow → Read Messages + Write Messages. Blocks ORC-M2 and ORC-P2 only. Verify with the empty-body
-  probe (`POST /v1/fleet/messages` `{}` → 400 means the scope is there, 401 means not; it sends nothing).
-- **Q-ORC4 → (a).** App → SMS (consented, quiet hours) → call by a person. Counsel confirms in-app messages are
+- **Q-ORC3 → withdrawn 2026-12-02.** Drivers are not messaged through Samsara (D-ORC18 amended), so the
+  Samsara Read + Write Messages scope is not needed and blocks nothing. The production token stays read-only.
+- **Q-ORC4 → (a), app = OUR driver app (amended 2026-12-02).** Our driver app → SMS (consented, quiet hours) →
+  call by a person. Counsel confirms in-app messages are
   outside TCPA before `idling` reaches `act` — one review covering app and SMS together.
 - **Q-ORC5 → 20 pilot + 20 matched holdout**, matched by model year and lane, including MY2027 trucks. Claude
   proposes the list from data in ORC-P1 (log entry); the owner confirms it before ORC-P2.
@@ -415,7 +431,7 @@ The questions as asked:
 |---|---|---|---|
 | **Q-ORC1** | Q-PH8 says no new module until platform Phase 2 is done. The engine needs one (`ops`). | (a) wait for Phase 2; (b) exception for `ops` only, its tables partitioned + lifecycle-declared from birth so Phase 2 never migrates them; (c) put engine tables in `followups` | **(b)** — the boss's directive moves priority; (c) is a workaround (an engine owned by a desk) |
 | **Q-ORC2** | One event catalogue for outgoing webhooks (D-API8) and playbook triggers? | (a) yes — `events` module built once, table named `domain_events` (D-API8 amended), webhooks and playbooks are two consumers; (b) separate | **(a)**, built in API-6's slot after Phase 2; playbooks poll until then (D-ORC5) |
-| **Q-ORC3** | Samsara token: grant **Write Messages** + **Read Messages** (Driver Workflow) | owner action in Samsara | **Grant now** — blocks ORC-M2/P2 only |
+| **Q-ORC3** | Samsara token: grant **Write Messages** + **Read Messages** (Driver Workflow) | owner action in Samsara | **Grant now** — blocks ORC-M2/P2 only *(withdrawn 2026-12-02: drivers are not messaged through Samsara)* |
 | **Q-ORC4** | Driver channel order app → SMS → call (D-ORC18), counsel to confirm in-app messages are outside TCPA | (a) as written; (b) SMS first | **(a)** |
 | **Q-ORC5** | Pilot and holdout trucks | owner picks | **20 pilot + 20 matched holdout** (same model years and lanes), mixed MY2027 so tires can join |
 | **Q-ORC6** | Promotion thresholds | as D-ORC11 / stricter / looser | **As D-ORC11** (95% / 98% + zero harmful, ≥ 100 each) |
@@ -445,7 +461,7 @@ The questions as asked:
 | Lane | Owns (edits) | Reads, never edits |
 |---|---|---|
 | **K · Engine** | `packages/shared/src/ops/**` (except `ops/playbooks/**`), `packages/shared/src/capabilities/**`, `apps/api/src/modules/ops/**`, migrations K2, `supabase/tests/ops-engine*.test.mjs`, `docs/ARCHITECTURE.md` (K0 only) | everything else |
-| **M · Messaging + Samsara actions** | `apps/api/src/modules/messaging/communications*.ts` (+ tests), `packages/shared/src/communicationsContract.ts`, `apps/api/src/modules/samsara/actions/**`, `apps/api/src/modules/samsara/messages/**`, the Samsara HTTP client's governor (one file, named in M2's PR), migrations M1, `supabase/tests/ops-communications*.test.mjs` | `lib/sms.ts`, `messaging/driverLine.ts` (calls `recordCommunication` added by a one-line edit in M3) |
+| **M · Messaging** | `apps/api/src/modules/messaging/communications*.ts` (+ tests), `apps/api/src/modules/messaging/actions/**` (driver app + SMS actions), `packages/shared/src/communicationsContract.ts`, the Samsara HTTP client's governor (one file, named in its PR; reads only), migrations M1, `supabase/tests/ops-communications*.test.mjs` | `lib/sms.ts`, `messaging/driverLine.ts`, `messaging/messages.ts`, `notify.ts` (each calls `recordCommunication` through a one-line edit in M3) |
 | **C · Cases** | `apps/api/src/modules/followups/**`, `packages/shared/src/followUp*.ts`, `packages/shared/src/followUpCaseColour.ts`, `apps/web/src/features/followUps/**`, `apps/web/src/pages/FollowUp*.vue`, `apps/web/e2e-apply/followUps*`, migrations C1 | `ops` contracts |
 | **P · Playbooks** | `apps/api/src/orchestration/playbooks/**`, `apps/api/src/orchestration/idleTexts*.ts` (port), `packages/shared/src/ops/playbooks/**`, `packages/shared/src/idleTexts.ts`, `packages/shared/src/ops/evals/**`, `supabase/tests/ops-playbook*.test.mjs` | engine, messaging, cases |
 | **R · Reporting + pages** | `apps/api/src/modules/insights/briefings/**`, `apps/api/src/modules/insights/assistantQueryData*.ts` (datasets), `apps/web/src/features/operations/**`, `apps/web/src/pages/Operations*.vue`, `apps/web/src/pages/settings/Operations*.vue`, `apps/web/e2e-apply/operations*` | everything else |
@@ -455,7 +471,7 @@ The questions as asked:
 ```
 ORC-K0 ─► ORC-K1 contracts ─► ORC-K2 tables ─► ORC-K3 runner ─► ORC-K4 settings/promotion API
                                │                  │
-                               ├─► ORC-M1 tables (after K2 on main: number) ─► ORC-M2 Samsara (needs Q-ORC3) ─► ORC-M3 senders record
+                               ├─► ORC-M1 tables (after K2 on main: number) ─► ORC-M2 driver app + SMS actions ─► ORC-M3 senders record
                                ├─► ORC-C1 columns (after M1 on main: number) ─► ORC-C2 colour + API ─► ORC-C3 escalation + desk UI
                                └─► ORC-R1 briefings v0 (no new tables; reads today's data)
 ORC-P1 idling port in watch (after K3 + C2) ─► ORC-P2 idling confirm→act on pilot (after M2 + IT6 Watch week + Q-ORC5)
@@ -471,13 +487,13 @@ ORC-R2 Operations page (after C2 + K4) ─► ORC-R3 Ask 360 datasets `cases`, `
 | **ORC-K3** | K | Runner scheduler (`general`, 30 s), kill switches read per action, limits, policy-principal audit, stale-fact hold (D-ORC6), `watch` recording | K2 applied on staging | Recorder tests: kill switch mid-run stops the next action; a restart replays nothing |
 | **ORC-K4** | K | Settings + promotion API, admin-only; evidence numbers for promotion | K3 | Route ledger + gate tests |
 | **ORC-M1** | M | Migration: `communications`, `communication_events` (append-only, RETENTION_FORBIDDEN); `recordCommunication()` | K2 on main (number) | Matrix |
-| **ORC-M2** | M | Samsara governor (D-ORC16); action `samsara.message_driver`; `samsara_messages` poll tier → `communication_events` (read, replied); reconcile (D-ORC15) | M1 on staging; **Q-ORC3 granted** | Fixture tests from Samsara's documented payloads; a 429 waits Retry-After; unmatched send → `unverified` |
+| **ORC-M2** | M | Actions `messaging.message_driver` (thread row + push) and `messaging.text_driver` (driver line, consent + quiet hours); channel choice per D-ORC18; `communication_events` from our read marker, push outcome, Telnyx delivery webhook and inbound replies (D-ORC15). Samsara governor (D-ORC16) for reads may ship here or with the first playbook that adds Samsara reads. *Amended 2026-12-02: was `samsara.message_driver`.* | M1 on staging | Recorder tests: no live device → SMS; unread after wait → SMS only when allowed; `stopped` number never texted; outside quiet hours held; unknown outcome → `unverified`, never re-sent |
 | **ORC-M3** | M | Existing senders (driver line, applicant SMS, notify push, alert routing, mailer) write `communications` rows | M1 | One query lists every channel for one driver |
 | **ORC-C1** | C | Migration: `follow_ups.source_kind/source_id/run_id/escalation_level/escalated_at` (severity exists, D-ORC7); `subject_kind` + `card`, `connector`. **Not** `FOLLOW_UP_CATEGORIES` += `idling`: that is IDLE-TEXTS D-IT12's merge (the call-line rule is the CHECK's first writer, after 0684 reaches production) — owned by the idle-texts work, amended 2026-12-02 | M1 on main (number) | Matrix; subject_kind CHECK equals the shared list (test) |
 | **ORC-C2** | C | `caseColour()` (D-ORC9), API returns colour + source + run; dedup/grouping rules (D-ORC8) | C1 on staging | Table test per colour; re-open rules |
 | **ORC-C3** | C | Escalation ladder step + derived recipients (D-ORC22); desk shows colour, source, run timeline, communications | C2 + K3 | e2e-apply spec on the desk |
 | **ORC-P1** | P | `idling` playbook in `watch`, reusing `idleTextDecision`; parity check vs `idle_episodes` decisions for 7 days | K3 + C2 | Parity: same decisions as IDLE-TEXTS on recorded days |
-| **ORC-P2** | P | `idling` confirm → act on pilot, Samsara channel, 15-min recheck, 30-min call line, weekly repeat-idler report; freeze `idle_texts` writes | P1 + M2 + IT6 + Q-ORC5 | Pilot week: D-ORC26 numbers |
+| **ORC-P2** | P | `idling` confirm → act on pilot, our driver app then SMS (D-ORC18), 15-min recheck, 30-min call line, weekly repeat-idler report; freeze `idle_texts` writes | P1 + M2 + IT6 + Q-ORC5 | Pilot week: D-ORC26 numbers |
 | **ORC-P3** | P | `tires` (D-ORC21.2) | P1 | Replay of 30 days of readings: dropouts never fire |
 | **ORC-P4** | P | `low_fuel` | P1 | Replay; untrusted sensor never fires |
 | **ORC-P5** | P | `fuel_exception` (card fraud + out of network → cases) | P1 + C2 | Replay of CF incidents |
@@ -513,11 +529,11 @@ sweet spot (2–4, research §3); a fourth only once P opens.
 
 1. Can an Agent Studio agent call an outside HTTPS API (ours) with our credentials, and receive data we push? Or only Samsara data?
 2. Pricing for Agent Studio and voice agents — per agent, per run, per minute? Included in our licence tier?
-3. Is `POST /v1/fleet/messages` staying on the legacy API, is a v2 with a message id planned, and how quickly does `isRead` update?
+3. Is `POST /v1/fleet/messages` staying on the legacy API, is a v2 with a message id planned, and how quickly does `isRead` update? *(No longer needed: drivers are not messaged through Samsara, D-ORC18 amended 2026-12-02.)*
 4. Can the API create or edit an alert configuration's temperature band (the 50–78 °F idling alert lives in the UI only)?
 5. Do any of our trailer gateways support tire-pressure sensors, or is the ATIS lamp all we can get?
 6. Rate limits for `/alerts/incidents/stream` and `/readings/history` (a 30-day window answers 504 today); can our tier be raised?
-7. Can a token be scoped to Write Messages only, without wider write rights?
+7. Can a token be scoped to Write Messages only, without wider write rights? *(No longer needed: drivers are not messaged through Samsara, D-ORC18 amended 2026-12-02.)*
 8. Does Samsara MCP expose messages, alerts and readings, and under which user's rights?
 9. How does Agent Studio log and audit what an agent did, and can we export that log?
 
