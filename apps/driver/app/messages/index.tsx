@@ -22,6 +22,7 @@ import {
 import { useMarkThreadRead, useMessagesRealtime, useStartThread, useThreads } from '@/features/messages/useMessages';
 import { useFeatures } from '@/session/useFeatures';
 import { useSession } from '@/session/SessionProvider';
+import { DrivingLock } from '@/features/motion/DrivingLock';
 
 /**
  * Messages inbox (Phase 7, D54/D-PM4). Unread-first thread list; "Message dispatch" starts a new
@@ -29,7 +30,16 @@ import { useSession } from '@/session/SessionProvider';
  * Works offline end-to-end: the list renders from the persisted cache and a new conversation rides
  * the outbox.
  */
+/** Reading a message is texting under 49 CFR 390.5, so the inbox locks while moving (D-DA5, replacing D58 by name). */
 export default function MessagesInbox() {
+  return (
+    <DrivingLock>
+      <MessagesInboxScreen />
+    </DrivingLock>
+  );
+}
+
+function MessagesInboxScreen() {
   const router = useRouter();
   const features = useFeatures();
   const { userId } = useSession();

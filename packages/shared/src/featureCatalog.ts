@@ -46,7 +46,22 @@ export type OdometerMode = z.infer<typeof odometerModeSchema>;
 export const featureConfigSchemas = {
   "duty.odometer": z.object({ mode: odometerModeSchema.default("optional") }),
   /** Kill-switch/ops config (4.6): app versions below minVersion get the blocking update screen. */
-  "core.app": z.object({ minVersion: z.string().nullable().default(null) }),
+  "core.app": z.object({
+    minVersion: z.string().nullable().default(null),
+    /**
+     * The driving lock's tunables (enterprise plan S6.2, D-DA5, D-DA13). They live on `core.app`, not on a
+     * feature of their own, ON PURPOSE: every other catalog feature can be switched off, and a lock the
+     * carrier is required to have (49 CFR 392.80 bars a carrier from allowing texting while driving) must
+     * have no off switch. An org tunes the numbers, within bounds that keep it a lock; it cannot remove it.
+     * 5 mph and 3 s are what Motive, Samsara and J.B. Hunt use (plan §11 [L1–L3]).
+     */
+    motionLock: z
+      .object({
+        lockAboveMph: z.number().min(3).max(15).default(5),
+        unlockAfterSeconds: z.number().int().min(1).max(30).default(3),
+      })
+      .default({ lockAboveMph: 5, unlockAfterSeconds: 3 }),
+  }),
   /**
    * D-PM7 org governance: null = every category the catalog knows; a non-empty list pins the
    * fleet-active categories (drivers then narrow within via their own mutes). Enforced
@@ -282,6 +297,23 @@ export function minAppVersion(features: FeatureMap | undefined | null): string |
   if (!raw) return null;
   const parsed = featureConfigSchemas["core.app"].safeParse(raw.config);
   return parsed.success ? parsed.data.minVersion : null;
+}
+
+export interface MotionLockTunables {
+  lockAboveMph: number;
+  unlockAfterSeconds: number;
+}
+
+/**
+ * The driving lock's tunables (S6.2). Absent, malformed or out-of-bounds config gives the catalog
+ * defaults — never "no lock": a parse failure must fail toward the safe behaviour.
+ */
+export function motionLockTunables(features: FeatureMap | undefined | null): MotionLockTunables {
+  const fallback = { lockAboveMph: 5, unlockAfterSeconds: 3 };
+  const raw = features?.get("core.app");
+  if (!raw) return fallback;
+  const parsed = featureConfigSchemas["core.app"].safeParse(raw.config);
+  return parsed.success ? parsed.data.motionLock : fallback;
 }
 
 /**

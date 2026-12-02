@@ -191,7 +191,7 @@ const config: ExpoConfig = {
      * The collected-data list below is the driver half of the data matrix in DIRECTION-B-PLAN §6
      * P3.1 — the SAME matrix that P3 turns into the policy page and the Play Data Safety form, so a
      * disagreement between the three is a disagreement with one document rather than a guess.
-     * Precise location is absent because it is not collected (D-PR6 removes expo-location).
+     * Location is absent: S6's driving lock reads GPS speed on the phone and never stores or sends it.
      *
      * NSPrivacyAccessedAPITypes carried only the three categories Expo's own template declares
      * until 2026-09-08, on the plan that Xcode's privacy report at the first archive would name the
@@ -266,7 +266,7 @@ const config: ExpoConfig = {
     /**
      * DECLARED permissions — the whole list, not additions to a template's. Camera for stop proof,
      * notifications for dispatch, and the two network permissions React Native and NetInfo need.
-     * VIBRATE is expo-haptics.
+     * VIBRATE is expo-haptics. Both location permissions are S6's lock, while in use (Android 12+ wants both).
      */
     permissions: [
       'android.permission.CAMERA',
@@ -274,13 +274,14 @@ const config: ExpoConfig = {
       'android.permission.VIBRATE',
       'android.permission.POST_NOTIFICATIONS',
       'android.permission.ACCESS_NETWORK_STATE',
+      'android.permission.ACCESS_COARSE_LOCATION',
+      'android.permission.ACCESS_FINE_LOCATION',
     ],
     /**
-     * BLOCKED permissions (D-PR7). A library's manifest merges its own permissions into ours whether
-     * we want them or not: MapLibre asks for both location permissions, expo-image-picker's older
-     * template asks for external storage, and a Play listing that requests location it never uses is
-     * a Data Safety declaration we would have to make and could not justify. `blockedPermissions`
-     * emits `tools:node="remove"`, so the merge drops them.
+     * BLOCKED permissions (D-PR7, amended by S6). A library's manifest merges its own permissions into
+     * ours: expo-image-picker's older template asks for storage; expo-location can add background
+     * location, a location foreground service and activity recognition, none of which a while-in-use
+     * lock needs. `blockedPermissions` emits `tools:node="remove"`, so the merge drops them.
      *
      * ci.yml's native-android job asserts every one of these is absent from the MERGED manifest —
      * this list is a request to the manifest merger, and only the merged output is evidence.
@@ -289,8 +290,9 @@ const config: ExpoConfig = {
       'android.permission.SYSTEM_ALERT_WINDOW',
       'android.permission.READ_EXTERNAL_STORAGE',
       'android.permission.WRITE_EXTERNAL_STORAGE',
-      'android.permission.ACCESS_COARSE_LOCATION',
-      'android.permission.ACCESS_FINE_LOCATION',
+      'android.permission.ACCESS_BACKGROUND_LOCATION',
+      'android.permission.FOREGROUND_SERVICE_LOCATION',
+      'android.permission.ACTIVITY_RECOGNITION',
       'android.permission.RECORD_AUDIO',
     ],
   },
@@ -309,6 +311,11 @@ const config: ExpoConfig = {
     // SQLCipher compiles encryption INTO SQLite — without it `PRAGMA key` is silently ignored and
     // the offline outbox (unsynced driver work) would sit in plaintext on the device (D12/§21).
     ['expo-sqlite', { useSQLCipher: true }],
+    // S6 driving lock (D-DA5; supersedes D-PR6): while-in-use location only. The options file sets the one
+    // purpose string and switches every always / background / motion / foreground-service option off by
+    // name, so the plugin's defaults can never add a purpose the app does not have. Speed is read on the
+    // phone and never stored or sent (src/features/motion/), so no location is declared COLLECTED.
+    ['expo-location', readJsonFromDriverDir<Record<string, unknown>>('plugins/expo-location.options.json')],
     // Camera for per-stop proof-of-work photos (Phase 3C). Photos are re-encoded (EXIF stripped, D12)
     // before they ever touch disk or the network. Only the camera permission is declared — no photo
     // library, no microphone — least-privilege (§21).
@@ -321,7 +328,7 @@ const config: ExpoConfig = {
       },
     ],
     // MapLibre native map SDK (NAV NP0) — free/open vector tiles, no access token. The map hero in
-    // B4.4 is a picture, not navigation: it needs no location permission, and both are blocked above.
+    // B4.4 is a picture, not navigation: it reads no location (S6's lock is expo-location's alone).
     '@maplibre/maplibre-react-native',
     /**
      * Visual 2026 V9 (D-DV25): the glance surfaces. One widget, `StopWidget`, is the Lock Screen's

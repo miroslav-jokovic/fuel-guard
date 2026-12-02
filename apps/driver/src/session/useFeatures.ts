@@ -3,6 +3,7 @@ import {
   FEATURE_CATALOG,
   featureEnabled,
   minAppVersion,
+  motionLockTunables,
   odometerMode,
   scoreDetailTabEnabled,
   scoreLeaderboardEnabled,
@@ -10,6 +11,7 @@ import {
   toFeatureMap,
   type FeatureKey,
   type FeatureMap,
+  type MotionLockTunables,
   type OdometerMode,
 } from '@silvicom/shared';
 import { useDriverContext } from './useDriverContext';
@@ -42,6 +44,8 @@ export interface FeaturesView {
   /** Home's fleet leaderboard (D-DB18): the org's `tab.score.leaderboard` opt-out, default on. */
   scoreLeaderboard: boolean;
   minAppVersion: string | null;
+  /** The driving lock's thresholds (S6.2), from `core.app` — never absent, never off. */
+  motionLock: MotionLockTunables;
 }
 
 /**
@@ -69,6 +73,7 @@ export function useFeatures(): FeaturesView {
       scoreDetailTab: scoreDetailTabEnabled(features),
       scoreLeaderboard: scoreLeaderboardEnabled(features),
       minAppVersion: minAppVersion(features),
+      motionLock: motionLockTunables(features),
     }),
     [features, data, standIn],
   );

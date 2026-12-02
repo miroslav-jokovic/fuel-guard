@@ -47,6 +47,7 @@ import {
 } from '@/features/duty/checkInModel';
 import { readLastEquipment, writeLastEquipment } from '@/lib/lastEquipment';
 import { useFeatures } from '@/session/useFeatures';
+import { DrivingLock } from '@/features/motion/DrivingLock';
 import { haptics } from '@/lib/haptics';
 
 function unitSubtitle(o: EquipmentOption): string | undefined {
@@ -407,9 +408,13 @@ export default function CheckIn() {
               <SectionLabel>
                 {odometerMode === 'required' ? 'Odometer' : 'Odometer (optional)'}
               </SectionLabel>
-              <Field label="Starting odometer" hint="Anchors your MPG and idle numbers for the shift">
-                <NumericField value={odometer} onChangeText={setOdometer} unit="mi" placeholder="412003" />
-              </Field>
+              {/* The odometer is typing, so it locks while moving (D58); starting a shift without it does
+                  not, which is why only the field is wrapped (an optional reading can be skipped). */}
+              <DrivingLock mode="inline">
+                <Field label="Starting odometer" hint="Anchors your MPG and idle numbers for the shift">
+                  <NumericField value={odometer} onChangeText={setOdometer} unit="mi" placeholder="412003" />
+                </Field>
+              </DrivingLock>
             </>
           ) : null}
         </>

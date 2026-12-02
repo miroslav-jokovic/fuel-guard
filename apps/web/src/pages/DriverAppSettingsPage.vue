@@ -160,7 +160,8 @@ async function saveMinVersion() {
     await saveFeature.mutateAsync({
       featureKey: "core.app",
       enabled: true,
-      config: { minVersion: version || null },
+      // `core.app` also holds the driving lock's tunables (S6.2); keep them when the version changes.
+      config: { ...(rowByKey.value.get("core.app")?.config ?? {}), minVersion: version || null },
     });
     toast.success(version ? `Drivers below ${version} will be asked to update` : "Minimum version cleared");
     minVersionInput.value = "";

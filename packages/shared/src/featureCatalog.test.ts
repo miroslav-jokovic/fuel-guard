@@ -6,7 +6,9 @@ import {
   featureEnabled,
   isVersionBelow,
   minAppVersion,
+  motionLockTunables,
   odometerMode,
+  validateFeatureConfig,
   resolveFeatures,
   scoreLeaderboardEnabled,
   takeoverAllowed,
@@ -141,5 +143,29 @@ describe("scoreLeaderboardEnabled (D-DB18)", () => {
     expect(scoreLeaderboardEnabled(withScore(true, { leaderboard: false }))).toBe(false);
     expect(scoreLeaderboardEnabled(withScore(false, { leaderboard: true }))).toBe(false);
     expect(scoreLeaderboardEnabled(undefined)).toBe(false);
+  });
+});
+
+// Enterprise plan S6.2 (D-DA5, D-DA13): the driving lock's tunables live on `core.app`, which no row can
+// switch off, so an org can tune the lock but never remove it.
+describe("motionLockTunables (S6.2)", () => {
+  it("defaults to 5 mph and 3 s with no data, no row, or a row without the key", () => {
+    expect(motionLockTunables(undefined)).toEqual({ lockAboveMph: 5, unlockAfterSeconds: 3 });
+    expect(motionLockTunables(resolve(mods()))).toEqual({ lockAboveMph: 5, unlockAfterSeconds: 3 });
+    const minOnly = resolve(mods(), [{ feature_key: "core.app", enabled: true, config: { minVersion: "1.0.0" } }]);
+    expect(motionLockTunables(minOnly)).toEqual({ lockAboveMph: 5, unlockAfterSeconds: 3 });
+  });
+
+  it("reads an org's tuned numbers, and a core.app row switched off still locks", () => {
+    const tuned = resolve(mods(), [
+      { feature_key: "core.app", enabled: false, config: { motionLock: { lockAboveMph: 8, unlockAfterSeconds: 5 } } },
+    ]);
+    expect(motionLockTunables(tuned)).toEqual({ lockAboveMph: 8, unlockAfterSeconds: 5 });
+  });
+
+  it("falls back to the defaults, never to no lock, on an out-of-bounds value", () => {
+    const bad = resolve(mods(), [{ feature_key: "core.app", enabled: true, config: { motionLock: { lockAboveMph: 90 } } }]);
+    expect(motionLockTunables(bad)).toEqual({ lockAboveMph: 5, unlockAfterSeconds: 3 });
+    expect(validateFeatureConfig("core.app", { motionLock: { lockAboveMph: 90 } }).ok).toBe(false);
   });
 });

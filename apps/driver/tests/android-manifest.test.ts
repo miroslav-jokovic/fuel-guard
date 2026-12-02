@@ -137,13 +137,13 @@ describe('auditManifest', () => {
       manifest({
         permissions: [
           ...MUST_BE_PRESENT,
-          'android.permission.ACCESS_FINE_LOCATION',
+          'android.permission.ACCESS_BACKGROUND_LOCATION',
           'android.permission.RECORD_AUDIO',
         ],
       }),
     );
     expect(problems).toHaveLength(2);
-    expect(problems.join('\n')).toContain('ACCESS_FINE_LOCATION');
+    expect(problems.join('\n')).toContain('ACCESS_BACKGROUND_LOCATION');
     expect(problems.join('\n')).toContain('RECORD_AUDIO');
   });
 
@@ -176,7 +176,7 @@ describe('auditManifest', () => {
     expect(
       auditManifest(
         manifest({
-          permissions: ['android.permission.ACCESS_FINE_LOCATION'],
+          permissions: ['android.permission.ACCESS_BACKGROUND_LOCATION'],
           targetSdk: 34,
           predictiveBack: false,
         }),

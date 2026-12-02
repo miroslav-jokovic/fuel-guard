@@ -19,6 +19,7 @@ import { HAZMAT_CAPTURE_KIND } from '@/data/handlers';
 import { scanBol } from '@/capture/engine';
 import { buildCapturePayloads, decideCapture } from '@/features/hazmat/hazmatCaptureModel';
 import { useFeatures } from '@/session/useFeatures';
+import { DrivingLock } from '@/features/motion/DrivingLock';
 
 /** Matches the server's MAX_BOL_PAGES (D19 spend cap): 10 pages x 2 models is the ceiling one load
  *  may cost. Passed to both the scanner and the decision so one number governs both — iOS cannot
@@ -32,7 +33,16 @@ const CAPTURE_GUIDANCE = [
   ['check_circle', 'Keep printed text sharp and readable'],
 ] as const;
 
+/** The hazmat step locks while moving (D58, D-DA5). */
 export default function HazmatCaptureScreen() {
+  return (
+    <DrivingLock>
+      <HazmatCapture />
+    </DrivingLock>
+  );
+}
+
+function HazmatCapture() {
   const router = useRouter();
   const features = useFeatures();
   const [busy, setBusy] = useState(false);

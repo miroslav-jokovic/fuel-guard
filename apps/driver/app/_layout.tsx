@@ -12,6 +12,7 @@ import { DISPLAY_FACE, DISPLAY_FACE_BOLD } from "@/theme/typography";
 import { ICON_FACE, ICON_FACE_FILL } from "@/theme/iconFont";
 import { SessionProvider, useSession } from "@/session/SessionProvider";
 import { useFeatures } from "@/session/useFeatures";
+import { useMotionService } from "@/features/motion/useMotion";
 import { UpdateRequired } from "@/components/UpdateRequired";
 import { ToastProvider } from "@/components/ToastHost";
 import { queryClient } from "@/lib/queryClient";
@@ -131,7 +132,10 @@ function RootNavigator() {
   useProtectedRoute();
   useDataSpine();
   usePushNotifications();
-  const { minAppVersion } = useFeatures();
+  const { minAppVersion, motionLock } = useFeatures();
+  const { status } = useSession();
+  // The driving lock's one GPS watch (S6), while a driver session is ready and the app is open.
+  useMotionService(status === "ready", motionLock);
 
   // Force-upgrade gate (4.6): the org's `core.app` minVersion vs this build. Rendered INSTEAD of
   // the navigator so no stale surface is reachable underneath. isVersionBelow fails OPEN on any
