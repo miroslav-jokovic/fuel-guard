@@ -33,6 +33,21 @@ export const FOLLOW_UP_ACTIONS = [
 ] as const;
 export type FollowUpAction = (typeof FOLLOW_UP_ACTIONS)[number];
 
+/**
+ * What only a PLAYBOOK records, through `act_on_follow_up_as_policy` (0695, D-ORC8/D-ORC22) — never a person's
+ * act, so they are not in `FOLLOW_UP_ACTIONS` (the act request's list). A playbook's close is `closed_fixed`.
+ * `follow_up_actions.action`'s CHECK is exactly the two lists together (pinned by the warning-desk matrix).
+ */
+export const FOLLOW_UP_POLICY_ACTIONS = ["escalated", "reopened"] as const;
+export type FollowUpPolicyAction = (typeof FOLLOW_UP_POLICY_ACTIONS)[number];
+export const FOLLOW_UP_RECORDED_ACTIONS = [...FOLLOW_UP_ACTIONS, ...FOLLOW_UP_POLICY_ACTIONS] as const;
+
+/** How the history reads a playbook's act — past tense, the playbook did it. */
+export const FOLLOW_UP_POLICY_ACTION_LABELS: Record<FollowUpPolicyAction, string> = {
+  escalated: "Escalated",
+  reopened: "Opened again — it came back",
+};
+
 /** Actions that need a note (WD015): a note is its text; "not a problem" must say why (D-WD6). */
 export const FOLLOW_UP_NOTE_REQUIRED: readonly FollowUpAction[] = ["note", "closed_not_a_problem"];
 

@@ -29,6 +29,25 @@ export type WarningSource = (typeof WARNING_SOURCES)[number];
 export const WARNING_SUBJECTS = ["truck", "trailer", "driver"] as const;
 export type WarningSubject = (typeof WARNING_SUBJECTS)[number];
 
+/**
+ * What a CASE may be about (`follow_ups.subject_kind`, 0653 widened by 0695 — OPERATIONS-ORCHESTRATOR-PLAN
+ * D-ORC7): Samsara's three warning subjects, plus a fuel `card` and a `connector` (a data feed gone stale —
+ * one case for the office, not one per truck, D-ORC6). A warning is still only ever about the first three
+ * (`WARNING_SUBJECTS`, `samsara_warnings`' CHECK). The warning-desk matrix pins this list to the CHECK.
+ */
+export const FOLLOW_UP_SUBJECTS = [...WARNING_SUBJECTS, "card", "connector"] as const;
+export type FollowUpSubject = (typeof FOLLOW_UP_SUBJECTS)[number];
+
+/**
+ * The signal table a playbook's case points at (the case's source kind, 0695, D-ORC7). The signal keeps its
+ * own lifecycle there; the case is the thing people work. Null on a rule line: its source is its rule's
+ * warnings. Pinned to the CHECK by the warning-desk matrix.
+ */
+export const FOLLOW_UP_SOURCE_KINDS = [
+  "samsara_warning", "idle_episode", "card_fraud_incident", "fuel_exception", "tpms_episode", "connector",
+] as const;
+export type FollowUpSourceKind = (typeof FOLLOW_UP_SOURCE_KINDS)[number];
+
 export interface FollowUpRule {
   key: string;
   label: string;
