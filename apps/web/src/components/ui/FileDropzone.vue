@@ -103,9 +103,12 @@ function browse() {
     @dragleave.prevent="dragging = Math.max(0, dragging - 1)"
     @drop.prevent="onDrop"
   >
+    <!-- ⚠ No `outline-none` beside the focus outline: in Tailwind 4 it sets the outline STYLE to none, which the
+         `focus-visible:outline-2` that follows inherits, so a keyboard user tabbing here saw no ring at all
+         (Applicants audit, 2026-12-01). -->
     <button
       type="button"
-      class="w-full rounded-surface px-6 py-12 outline-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring"
+      class="w-full rounded-surface px-6 py-12 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring"
       :disabled="disabled || busy"
       @click="browse"
     >

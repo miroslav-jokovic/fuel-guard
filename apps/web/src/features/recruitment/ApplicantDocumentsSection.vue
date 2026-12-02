@@ -185,7 +185,9 @@ async function photograph(): Promise<void> {
               <AppIcon :icon="EyeIcon" class="size-4" aria-hidden="true" />
               View
             </BaseButton>
-            <p v-else-if="d.imageWithheld" class="text-xs text-ink-muted" data-image-withheld>
+            <!-- Capped and allowed to wrap: uncapped it took the row's width at 768–1024 px and squeezed the
+                 document's name to ~60 px (Applicants audit, 2026-12-01). -->
+            <p v-else-if="d.imageWithheld" class="max-w-56 shrink-0 text-xs text-ink-muted" data-image-withheld>
               Your role cannot open this picture. An administrator can change that in Settings → Permissions.
             </p>
             <!-- After the pair above, never between them (the v-if / v-else-if are one chain). -->

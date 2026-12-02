@@ -26,7 +26,7 @@ export const recruitmentRoutes: RouteRecordRaw[] = [
     path: "/recruitment/screening",
     name: "screening-readiness",
     component: () => import("@/pages/ScreeningReadinessPage.vue"),
-    meta: { requiresAuth: true, title: "Screening Readiness", parent: "/recruitment" },
+    meta: { requiresAuth: true, title: "Screening readiness", parent: "/recruitment" },
   },
   {
     // R7 (D-ROS6). The destination recruiting needed before it could leave the driver page: five
@@ -42,7 +42,7 @@ export const recruitmentRoutes: RouteRecordRaw[] = [
     path: "/recruitment/inquiries",
     name: "inquiry-queue",
     component: () => import("@/pages/InquiryQueuePage.vue"),
-    meta: { requiresAuth: true, title: "Inquiry Queue", parent: "/recruitment" },
+    meta: { requiresAuth: true, title: "Safety-history inquiries", parent: "/recruitment" },
   },
   {
     // MV2 (D-MVR2): blank documents to print when the electronic path fails.

@@ -134,13 +134,17 @@ const personName = (row: LeadQueueRow) => row.full_name ?? (row.phone_e164 || ro
         :retrying="query.isFetching.value"
         :empty-text="disqualifiedRows.length > 0 ? 'Every lead on this page said they miss a requirement — see below.' : emptyText"
       >
+        <!-- The person and the match's reasons wrap (Applicants audit, 2026-12-01): on the table's no-wrap
+             default the queue was 1038 px at 768 and the Status column was off the edge. -->
         <template #cell-person="{ row }">
-          <RouterLink :to="linkTo(row.id)" class="font-medium text-ink hover:underline">{{ personName(row) }}</RouterLink>
-          <p class="text-xs text-ink-muted">
-            <PhoneContact v-if="row.phone_e164" :phone="row.phone_e164" :name="personName(row)" :contactable="!row.do_not_contact" />
-            <template v-else>{{ row.email_lower }}</template>
-            <span v-if="phoneLineBadge(row.phone_line)" :class="[BADGE_BASE, toneClass(phoneLineBadge(row.phone_line)!.tone), 'ml-2']" data-test="phone-line">{{ phoneLineBadge(row.phone_line)!.label }}</span>
-          </p>
+          <div class="min-w-40 max-w-xs whitespace-normal">
+            <RouterLink :to="linkTo(row.id)" class="font-medium text-ink hover:underline">{{ personName(row) }}</RouterLink>
+            <p class="text-xs text-ink-muted">
+              <PhoneContact v-if="row.phone_e164" :phone="row.phone_e164" :name="personName(row)" :contactable="!row.do_not_contact" />
+              <template v-else>{{ row.email_lower }}</template>
+              <span v-if="phoneLineBadge(row.phone_line)" :class="[BADGE_BASE, toneClass(phoneLineBadge(row.phone_line)!.tone), 'ml-2']" data-test="phone-line">{{ phoneLineBadge(row.phone_line)!.label }}</span>
+            </p>
+          </div>
         </template>
         <template #cell-source="{ row }">
           {{ leadChannelLabel(row.channel) }}
@@ -149,7 +153,7 @@ const personName = (row: LeadQueueRow) => row.full_name ?? (row.phone_e164 || ro
         <template #cell-match="{ row }">
           <span :class="[BADGE_BASE, toneClass(leadMatchBadge(row.summary).tone)]">{{ leadMatchBadge(row.summary).label }}</span>
           <span v-if="leadStanding(row).standing === 'check_first'" :class="[BADGE_BASE, toneClass('warning'), 'ml-2']" data-test="standing">{{ LEAD_STANDING_LABELS.check_first }}</span>
-          <p v-if="leadStanding(row).reasons.length > 0" class="mt-1 text-xs text-ink-muted" data-test="standing-why">{{ leadStanding(row).reasons.join(" · ") }}</p>
+          <p v-if="leadStanding(row).reasons.length > 0" class="mt-1 max-w-60 whitespace-normal text-xs text-ink-muted" data-test="standing-why">{{ leadStanding(row).reasons.join(" · ") }}</p>
         </template>
         <template #cell-status="{ row }">
           <span :class="[BADGE_BASE, leadStatusTone(row.status)]">{{ LEAD_STATUS_LABELS[row.status] }}</span>
