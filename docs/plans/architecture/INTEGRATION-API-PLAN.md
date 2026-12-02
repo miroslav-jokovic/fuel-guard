@@ -399,6 +399,15 @@ last used. (a) Leave it at that until someone asks for single requests. (b) A sm
 (`api_key_recent`, 50 rows per token, written by the usage flush). **Recommend (a):** a partner's
 failing call already returns a `request_id`, and the daily refusal counts show which token is failing.
 
+**Q-API10 — Fuel money has no currency (2026-12-02, API-4b).** D-API13 publishes money as a decimal
+string plus its currency. `fuel_transactions.total_cost` / `price_per_gal` carry none; only the raw
+`efs_transactions.currency` does, and manual or imported fills have none at all. `/v1/fuel-transactions`
+therefore ships WITHOUT the two money fields (an addition later breaks nobody). Options: (a) a
+`currency` column on `fuel_transactions`, filled from the EFS row and `USD` for manual entry by the form
+that writes it, then publish — **recommended**: the fact is recorded where it is born; (b) publish now
+with a constant "USD" — refused: a value copied instead of derived, wrong the day a Canadian fill
+arrives; (c) leave money out of `/v1` until a partner asks. Owner to rule.
+
 **Q-API8 — Tag access.** Should a token be limitable to a group of trucks, trailers or drivers, as in
 Samsara?
 (a) Not now; revisit when a partner asks.
@@ -668,4 +677,21 @@ build straight through. (c) Wait for Phase 2 for all of it.
     `scripts/lib/gitBaseRef.mjs` finds (moved there from `check-migration-ordering.mjs` so both gates ask
     one question one way). Deprecation is machine-checked: `deprecated` + `x-sunset` ≥ 183 days + a
     CHANGELOG line, and removal only after the sunset.
+- 2026-12-02 — **API-4a merged (#2897).** API-4t (#2894, 0691) open.
+- 2026-12-02 — **API-4b built** (stacked on 4a): `/v1/trucks`, `/v1/trailers`, `/v1/loads`, `/v1/load-stops`,
+  `/v1/fuel-transactions`.
+  - Trucks, trailers and fills have no Zod contract in the product (the web reads PostgREST into TS
+    interfaces), so their `/v1` schemas are tied to `Vehicle`, `Trailer` and `FuelTransaction` at compile
+    time: a renamed or retyped field fails `tsc` (mutation-checked). The interfaces gained the real columns
+    they lacked (`Trailer.registration_expires_at`, `FuelTransaction.business_date`, `fueled_at_precision`,
+    `is_canonical`, `updated_at`) rather than the tie routing around them. Loads and stops `.pick` from
+    `loadSchema` / `loadStopSchema`.
+  - Enums only where the database holds one: `trailers.status` and `fuel_transactions.tank_type` have no
+    CHECK, so they are published as strings.
+  - Stops are their own resource: `load_stops` has its own `updated_at` and a stop change does not move
+    the load's, so nested stops would be invisible to `updated_since`.
+  - Fills: duplicates listed with `is_canonical: false` (a fill that BECOMES a duplicate must reach a sync);
+    `fueled_at_precision` published because a date-only fill stores a noon placeholder; `card_ref` not
+    published; money held back (Q-API10).
+  - `V1Resource.module`: loads and stops also pass `requireModule("dispatch")`, as `/api/dispatch` does.
 

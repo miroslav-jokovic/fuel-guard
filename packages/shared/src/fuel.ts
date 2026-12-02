@@ -55,6 +55,13 @@ export interface FuelTransaction {
   vehicle_id: string | null;
   driver_id: string | null;
   fueled_at: string;
+  /** The fill's calendar day in the carrier's time zone (`set_fuel_transaction_business_date` stamps it
+   *  from `fueled_at`); the day reports group by. Optional: not every read selects it. */
+  business_date?: string | null;
+  /** `date` when the source gave no time of day: `fueled_at` then holds a noon placeholder (0124), not an instant. */
+  fueled_at_precision?: "instant" | "date";
+  /** False on a duplicate record of a fill already stored; the fuel log and its export read only canonical rows. */
+  is_canonical?: boolean;
   odometer: number | null;
   gallons: number;
   price_per_gal: number | null;
@@ -91,6 +98,8 @@ export interface FuelTransaction {
   /** When telematics corroborated this fill (null = uncorroborated). Powers coverage %. */
   samsara_recon_at?: string | null;
   created_at: string;
+  /** Moved by `trg_ftxn_updated` on every edit. Optional: the fuel log's read does not select it. */
+  updated_at?: string;
 }
 
 /** A transaction's at-a-glance verification status — so a normal fill reads as "clear/verified", not as

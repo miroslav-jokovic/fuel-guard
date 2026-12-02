@@ -2,5 +2,7 @@
 export * from "./envelope.js";
 export * from "./drivers.js";
 export * from "./equipment.js";
+export * from "./loads.js";
+export * from "./fuel.js";
 export * from "./resources.js";
 export * from "./openapi.js";

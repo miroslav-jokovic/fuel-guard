@@ -25,6 +25,15 @@
     },
     {
       "name": "Trailers"
+    },
+    {
+      "name": "Loads"
+    },
+    {
+      "name": "Load stops"
+    },
+    {
+      "name": "Fuel transactions"
     }
   ],
   "paths": {
@@ -275,6 +284,300 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TrailerList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The query is not valid (a bad `limit`, `cursor` or `updated_since`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or a token that is unknown, revoked, expired, or used from an address its allow-list refuses.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token is valid but its scopes do not include this section.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests for this token. Wait for `Retry-After` seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loads": {
+      "get": {
+        "operationId": "listLoads",
+        "tags": [
+          "Loads"
+        ],
+        "summary": "List the carrier's loads",
+        "description": "Oldest change first. Keep the newest `updated_at` you have seen and send it as `updated_since` next time to read only what changed.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Rows per page, 1–500.",
+            "schema": {
+              "default": 100,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "The `next_cursor` of the previous page. Omit for the first page.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "description": "Only rows changed at or after this instant (inclusive). ISO-8601 with `Z` or an offset.",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of rows.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoadList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The query is not valid (a bad `limit`, `cursor` or `updated_since`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or a token that is unknown, revoked, expired, or used from an address its allow-list refuses.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token is valid but its scopes do not include this section.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests for this token. Wait for `Retry-After` seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/load-stops": {
+      "get": {
+        "operationId": "listLoad stops",
+        "tags": [
+          "Load stops"
+        ],
+        "summary": "List the stops of the carrier's loads",
+        "description": "Oldest change first. Keep the newest `updated_at` you have seen and send it as `updated_since` next time to read only what changed.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Rows per page, 1–500.",
+            "schema": {
+              "default": 100,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "The `next_cursor` of the previous page. Omit for the first page.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "description": "Only rows changed at or after this instant (inclusive). ISO-8601 with `Z` or an offset.",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of rows.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoadStopList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The query is not valid (a bad `limit`, `cursor` or `updated_since`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or a token that is unknown, revoked, expired, or used from an address its allow-list refuses.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token is valid but its scopes do not include this section.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests for this token. Wait for `Retry-After` seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/fuel-transactions": {
+      "get": {
+        "operationId": "listFuel transactions",
+        "tags": [
+          "Fuel transactions"
+        ],
+        "summary": "List the carrier's fuel fills",
+        "description": "Oldest change first. Keep the newest `updated_at` you have seen and send it as `updated_since` next time to read only what changed.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Rows per page, 1–500.",
+            "schema": {
+              "default": 100,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "The `next_cursor` of the previous page. Omit for the first page.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "description": "Only rows changed at or after this instant (inclusive). ISO-8601 with `Z` or an offset.",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of rows.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FuelTransactionList"
                 }
               }
             }
@@ -880,6 +1183,565 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Trailer"
+            }
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` for the next page; null when this is the last.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "Load": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "pending_approval",
+              "approved",
+              "offered",
+              "accepted",
+              "in_transit",
+              "delivered",
+              "canceled"
+            ]
+          },
+          "equipment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "commodity": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hazmat": {
+            "type": "boolean"
+          },
+          "total_miles": {
+            "description": "Planned miles; null when not known.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "customer_name": {
+            "description": "The customer, by name, as the TMS records it; null on a load entered by hand.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "loaded": {
+            "description": "false for an empty move; null when not reported.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "driver_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`/v1/drivers` id; null until assigned."
+          },
+          "co_driver_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A team load's second driver; null when solo."
+          },
+          "vehicle_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`/v1/trucks` id; null until assigned."
+          },
+          "trailer_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`/v1/trailers` id; null until assigned."
+          },
+          "accepted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "An instant, ISO-8601 in UTC."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "An instant, ISO-8601 in UTC."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "An instant, ISO-8601 in UTC."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "An instant, ISO-8601 in UTC."
+          }
+        },
+        "required": [
+          "id",
+          "ref",
+          "status",
+          "equipment",
+          "commodity",
+          "hazmat",
+          "total_miles",
+          "customer_name",
+          "loaded",
+          "driver_id",
+          "co_driver_id",
+          "vehicle_id",
+          "trailer_id",
+          "accepted_at",
+          "completed_at",
+          "created_at",
+          "updated_at"
+        ],
+        "description": "A load. Its stops are `/v1/load-stops`, joined by `load_id`."
+      },
+      "LoadList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Load"
+            }
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` for the next page; null when this is the last.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "LoadStop": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "pickup",
+              "dropoff"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "address_line": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "postal_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "arrived",
+              "completed",
+              "skipped"
+            ]
+          },
+          "load_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+            "description": "The `/v1/loads` id this stop belongs to."
+          },
+          "lat": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "lon": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "appointment_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "An instant, ISO-8601 in UTC."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "appointment_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "An instant, ISO-8601 in UTC."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "arrived_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "An instant, ISO-8601 in UTC."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the driver marked arrival in the driver app."
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "An instant, ISO-8601 in UTC."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the driver finished the stop in the driver app."
+          },
+          "actual_arrival_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "An instant, ISO-8601 in UTC."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Arrival as the TMS recorded it; kept beside the driver's, never merged."
+          },
+          "actual_departure_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "An instant, ISO-8601 in UTC."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Departure as the TMS recorded it."
+          },
+          "mcleod_removed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "An instant, ISO-8601 in UTC."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the TMS stopped listing this stop; null while it is part of the load. Removed stops stay listed so a sync sees them go."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "An instant, ISO-8601 in UTC."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "An instant, ISO-8601 in UTC."
+          }
+        },
+        "required": [
+          "id",
+          "seq",
+          "kind",
+          "name",
+          "address_line",
+          "city",
+          "state",
+          "postal_code",
+          "status",
+          "load_id",
+          "lat",
+          "lon",
+          "appointment_start",
+          "appointment_end",
+          "arrived_at",
+          "completed_at",
+          "actual_arrival_at",
+          "actual_departure_at",
+          "mcleod_removed_at",
+          "created_at",
+          "updated_at"
+        ],
+        "description": "One pickup or drop-off of a load."
+      },
+      "LoadStopList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LoadStop"
+            }
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` for the next page; null when this is the last.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "FuelTransaction": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "vehicle_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`/v1/trucks` id; null when the fill is not matched to a truck."
+          },
+          "driver_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`/v1/drivers` id; null when not matched to a driver."
+          },
+          "fueled_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When fuel was dispensed. Read `fueled_at_precision` first: for a `date` fill the time of day is a placeholder."
+          },
+          "fueled_at_precision": {
+            "type": "string",
+            "enum": [
+              "instant",
+              "date"
+            ],
+            "description": "`instant`: fueled_at is the real time. `date`: the source gave only the day; use business_date and ignore fueled_at's time."
+          },
+          "is_canonical": {
+            "type": "boolean",
+            "description": "false on a duplicate record of a fill listed under another id: leave it out of totals. A fill can become a duplicate later, which moves its updated_at."
+          },
+          "business_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date",
+                "description": "A calendar day, YYYY-MM-DD, in the carrier's time zone."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The fill's day in the carrier's time zone, the day reports group it under."
+          },
+          "gallons": {
+            "type": "number",
+            "description": "US gallons."
+          },
+          "odometer": {
+            "description": "Odometer at the fill, miles; null when not reported.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "location_text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "Two-letter state or province of the station.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "description": "Where the fill came from: a fuel-card feed, an import, or entered by hand."
+          },
+          "tank_type": {
+            "type": "string",
+            "description": "`tractor` (the truck's own tank) or `reefer` (a reefer trailer's)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "An instant, ISO-8601 in UTC."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "An instant, ISO-8601 in UTC."
+          }
+        },
+        "required": [
+          "id",
+          "vehicle_id",
+          "driver_id",
+          "fueled_at",
+          "fueled_at_precision",
+          "is_canonical",
+          "business_date",
+          "gallons",
+          "odometer",
+          "location_text",
+          "state",
+          "source",
+          "tank_type",
+          "created_at",
+          "updated_at"
+        ],
+        "description": "One fuel fill."
+      },
+      "FuelTransactionList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FuelTransaction"
             }
           },
           "next_cursor": {

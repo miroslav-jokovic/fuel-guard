@@ -1,7 +1,10 @@
 import type { z } from "zod";
 import type { AppSection } from "../auth.js";
+import type { ModuleKey } from "../entitlements.js";
 import { v1DriverSchema } from "./drivers.js";
 import { v1TrailerSchema, v1TruckSchema } from "./equipment.js";
+import { v1FuelTransactionSchema } from "./fuel.js";
+import { v1LoadSchema, v1LoadStopSchema } from "./loads.js";
 
 /**
  * The `/v1` catalogue: every resource the Stable tier serves (INTEGRATION-API-PLAN D-API13, API-4).
@@ -13,11 +16,14 @@ import { v1TrailerSchema, v1TruckSchema } from "./equipment.js";
  *
  * `section` is the permission matrix's section, the same one the web page for that data checks. A
  * token whose grid does not tick it is refused with 403 (`requireSection`), exactly as on `/api`.
+ * `module`, when set, is the per-carrier switch the page's own router checks (`requireModule`): a carrier
+ * without Dispatch has no loads to serve, on `/api` or here.
  */
 export interface V1Resource {
   /** Path under `/v1`, plural noun (`/drivers`). */
   path: `/${string}`;
   section: AppSection;
+  module?: ModuleKey;
   /** OpenAPI tag and summary. */
   tag: string;
   summary: string;
@@ -50,5 +56,31 @@ export const V1_RESOURCES = [
     summary: "List the carrier's trailers",
     schemaName: "Trailer",
     item: v1TrailerSchema,
+  },
+  {
+    path: "/loads",
+    section: "dispatch",
+    module: "dispatch",
+    tag: "Loads",
+    summary: "List the carrier's loads",
+    schemaName: "Load",
+    item: v1LoadSchema,
+  },
+  {
+    path: "/load-stops",
+    section: "dispatch",
+    module: "dispatch",
+    tag: "Load stops",
+    summary: "List the stops of the carrier's loads",
+    schemaName: "LoadStop",
+    item: v1LoadStopSchema,
+  },
+  {
+    path: "/fuel-transactions",
+    section: "fuel",
+    tag: "Fuel transactions",
+    summary: "List the carrier's fuel fills",
+    schemaName: "FuelTransaction",
+    item: v1FuelTransactionSchema,
   },
 ] as const satisfies readonly V1Resource[];
