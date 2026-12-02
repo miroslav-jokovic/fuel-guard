@@ -212,6 +212,8 @@ export const RETENTION_FORBIDDEN = [
    * the provider's answer. The same TCPA question as the two above: proof of what a number was sent.
    */
   "idle_texts",
+  /** OPS D-ORC11 (0691): every owner decision to let a playbook act — who, from, to, and the evidence shown. */
+  "ops_promotions",
   /**
    * The hazmat BOL images a §172 verdict was reached from (0092, and the original-of-record columns
    * 0326 adds to them).

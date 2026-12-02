@@ -4280,6 +4280,72 @@
         "budget_rows_per_day": 100,
         "why": "new in 0653 (D-WD9): append-only, one row per action on a follow-up (call, no answer, shop, close); a few per follow-up. Kept: who told which driver what."
       }
+    },
+    "ops_playbook_settings": {
+      "module": "ops",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "fleet",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": null,
+        "why": "OPS 0691 (ORC-K2, D-ORC4/11/14): one row per org x playbook (plus one org cap); bounded by orgs times playbooks."
+      }
+    },
+    "ops_playbook_runs": {
+      "module": "ops",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": "month",
+        "budget_rows_per_day": 1000,
+        "why": "OPS 0691 (ORC-K2, D-ORC4/11/14): one row per playbook working one subject once, ~300-600/day at today's idle volume (plan section 6). Partitioned by month from birth (Q-ORC1); retention is a DETACH of an old month after its S3 export (D-PH8), decided when Phase 2 builds the export, so no window yet."
+      }
+    },
+    "ops_playbook_steps": {
+      "module": "ops",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": "month",
+        "budget_rows_per_day": 5000,
+        "why": "OPS 0691 (ORC-K2, D-ORC4/11/14): append-only, several steps per run. Partitioned by month on the run's created_at (Q-ORC1); old months leave by DETACH after export (D-PH8), never by DELETE, so append-only stays true."
+      }
+    },
+    "ops_actions": {
+      "module": "ops",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": 1000,
+        "why": "OPS 0691 (ORC-K2, D-ORC4/11/14): PH-62's generic outbox, one row per capability call. NOT partitioned: its idempotency key must be unique across all time, which a partitioned table can only enforce within a month."
+      }
+    },
+    "ops_action_events": {
+      "module": "ops",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": "month",
+        "budget_rows_per_day": 3000,
+        "why": "OPS 0691 (ORC-K2, D-ORC4/11/14): append-only status history of each action, 2-4 rows per action. Partitioned by month (Q-ORC1); old months leave by DETACH after export (D-PH8)."
+      }
+    },
+    "ops_promotions": {
+      "module": "ops",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": 10,
+        "why": "OPS 0691 (ORC-K2, D-ORC4/11/14): append-only, one row per owner decision to change a playbook's mode, with the evidence shown. A handful a month. Evidence of who allowed automation to act, so RETENTION_FORBIDDEN and no window."
+      }
     }
   }
 }

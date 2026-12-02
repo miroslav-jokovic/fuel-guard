@@ -27,6 +27,7 @@
  * is not a gate).
  */
 import { readdirSync, readFileSync } from "node:fs";
+import { partitionParentOf } from "./lib/partitions.mjs";
 import { join } from "node:path";
 
 const ROOT = new URL("..", import.meta.url).pathname;
@@ -115,13 +116,25 @@ const stripSql = (sql) => sql.replace(/--[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\/
 const CREATE_RE = /create\s+table\s+(?:if\s+not\s+exists\s+)?(?:[a-z_][a-z0-9_]*\.)?([a-z_][a-z0-9_]*)/gi;
 const DROP_RE = /drop\s+table\s+(?:if\s+exists\s+)?(?:[a-z_][a-z0-9_]*\.)?([a-z_][a-z0-9_]*)/gi;
 
+/**
+ * Partition children (`<parent>_yYYYYmMM`, `<parent>_default` — scripts/lib/partitions.mjs) fold into
+ * their parent: a child is storage of the parent, never a table with an owner of its own (Q-ORC1
+ * amendment, 2026-12-02). A parent is a `create table … partition by range` statement.
+ */
 function liveTables(migrationsDir) {
   const live = new Map();
+  const parents = new Set();
   for (const f of readdirSync(migrationsDir).filter((x) => x.endsWith(".sql")).sort()) {
     const sql = stripSql(readFileSync(join(migrationsDir, f), "utf8"));
     for (const m of sql.matchAll(CREATE_RE)) if (!live.has(m[1].toLowerCase())) live.set(m[1].toLowerCase(), f);
     for (const m of sql.matchAll(DROP_RE)) live.delete(m[1].toLowerCase());
+    for (const stmt of sql.split(";")) {
+      if (!/partition\s+by\s+range/i.test(stmt)) continue;
+      const m = new RegExp(CREATE_RE.source, "i").exec(stmt);
+      if (m) parents.add(m[1].toLowerCase());
+    }
   }
+  for (const t of [...live.keys()]) if (partitionParentOf(t, parents)) live.delete(t);
   return live;
 }
 

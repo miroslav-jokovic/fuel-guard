@@ -22,9 +22,21 @@
  * LAST few versions is reported as "staging is ahead", and the fingerprint diff is skipped — a
  * migration in flight would otherwise read as drift.
  *
+ * ── PARTITIONED TABLES (Q-ORC1 amendment, 2026-12-02) ─────────────────────────────────────────────
+ * A partitioned parent fingerprints as a table line ending `partitioned=RANGE (<key>)`; its children
+ * (`<parent>_yYYYYmMM`, `<parent>_default`, scripts/lib/partitions.mjs) are folded into the parent on
+ * BOTH sides and the duplicates removed before the diff (`foldFingerprint`). The runner creates months
+ * ahead in each database on its own clock, so production holding a month staging does not (or the
+ * reverse) is never drift; a column, index, policy or trigger that differs on the parent or on every
+ * child still is. Proven against Postgres's own catalog by the ops matrix
+ * (supabase/tests/ops-engine-partitions.test.mjs: creates next month, fingerprints, compares).
+ *
  * Run:  SUPABASE_ACCESS_TOKEN=… node scripts/schema-drift.mjs <production-ref> <staging-ref>
  *       node scripts/schema-drift.mjs --self-test
  */
+
+import { pathToFileURL } from "node:url";
+import { foldFingerprint, partitionRuleSelfTest } from "./lib/partitions.mjs";
 
 export const FINGERPRINT_SQL = `
 with fp(k, v) as (
@@ -36,7 +48,8 @@ with fp(k, v) as (
   union all
   select 'table', relname || ' rls=' || relrowsecurity || ' force=' || relforcerowsecurity
          || ' acl=' || coalesce(array_to_string(array(select unnest(relacl)::text order by 1), ','), '')
-    from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r'
+         || case when relkind = 'p' then ' partitioned=' || pg_get_partkeydef(oid) else '' end
+    from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'p')
   union all
   select 'index', indexname || ' ' || indexdef from pg_indexes where schemaname = 'public'
   union all
@@ -62,6 +75,25 @@ with fp(k, v) as (
 select k, v from fp order by 1, 2`;
 
 export const VERSIONS_SQL = `select version from supabase_migrations.schema_migrations order by 1`;
+
+/** Partitioned parents named in a fingerprint (`table  <name> … partitioned=…`). Pure. */
+export function partitionedParents(lines) {
+  const out = new Set();
+  for (const l of lines) {
+    const m = /^table {2}([a-z_][a-z0-9_]*) .* partitioned=/.exec(l);
+    if (m) out.add(m[1]);
+  }
+  return out;
+}
+
+/**
+ * One side's fingerprint lines with partition children folded into their parents and de-duplicated.
+ * Parents are read from BOTH sides, so a parent one side lacks still folds its children. Pure.
+ */
+export function foldSides(a, b) {
+  const parents = new Set([...partitionedParents(a), ...partitionedParents(b)]);
+  return { a: foldFingerprint(a, parents), b: foldFingerprint(b, parents) };
+}
 
 /** Lines only `a` has, and lines only `b` has. Pure. */
 export function diffLines(a, b) {
@@ -147,7 +179,25 @@ function selfTest() {
     platformDifferences({ postgres: "17.6", postgrest: "PostgREST 14.5" }, { postgres: "17.11", postgrest: "PostgREST 14.18" }).length, 2);
   eq("a build that could not be read is said, not passed over",
     platformDifferences({ postgres: "17.6", postgrest: null }, { postgres: "17.6", postgrest: "PostgREST 14.18" }).map((l) => l.includes("could not be compared")), [true]);
-  console.log(`\nRESULT: ${9 - fail} passed, ${fail} failed`);
+  // Partitions (Q-ORC1 amendment). Lines in the shape FINGERPRINT_SQL renders for a partitioned table.
+  const parentLine = "table  ops_action_events rls=true force=false acl= partitioned=RANGE (created_at)";
+  const month = (ym) => [
+    `table  ops_action_events_${ym} rls=true force=false acl=`,
+    `index  ops_action_events_${ym}_action_id_created_at_idx CREATE INDEX ops_action_events_${ym}_action_id_created_at_idx ON public.ops_action_events_${ym} USING btree (action_id, created_at)`,
+    `trigger  ops_action_events_${ym}.ops_action_events_append_only BEFORE UPDATE EXECUTE FUNCTION ops_append_only()`,
+  ];
+  const base = [parentLine, ...month("default"), ...month("y2026m12")];
+  const withNext = [...base, ...month("y2027m01")];
+  const folded = foldSides(withNext, base);
+  eq("production holding next month is not drift", diffLines(folded.a, folded.b), { onlyA: [], onlyB: [] });
+  const childDrift = foldSides([...withNext, "column  ops_action_events_y2027m01.extra text null=YES default="], base);
+  eq("a column on a child is still drift, named on its parent",
+    diffLines(childDrift.a, childDrift.b).onlyA, ["column  ops_action_events.extra text null=YES default="]);
+  eq("an unpartitioned table's lines are untouched by the fold",
+    foldSides(["table  fuel_prices_default rls=true force=false acl="], []).a, ["table  fuel_prices_default rls=true force=false acl="]);
+  const ruleFails = partitionRuleSelfTest();
+  eq("the partition naming rule (scripts/lib/partitions.mjs)", ruleFails, []);
+  console.log(`\nRESULT: ${13 - fail} passed, ${fail} failed`);
   process.exitCode = fail ? 1 : 0;
 }
 
@@ -176,8 +226,10 @@ async function main() {
   if (v.state === "ahead") { console.log(`… ${v.detail} — a release is in flight; schema comparison skipped.`); return; }
 
   const lines = (rows) => rows.map((r) => `${r.k}  ${r.v}`);
-  const prod = lines(await query(prodRef, FINGERPRINT_SQL, token));
-  const staging = lines(await query(stagingRef, FINGERPRINT_SQL, token));
+  const { a: prod, b: staging } = foldSides(
+    lines(await query(prodRef, FINGERPRINT_SQL, token)),
+    lines(await query(stagingRef, FINGERPRINT_SQL, token)),
+  );
   const { onlyA: onlyProd, onlyB: onlyStaging } = diffLines(prod, staging);
   if (!onlyProd.length && !onlyStaging.length) {
     console.log(`✓ no schema drift — ${v.detail}, ${prod.length} fingerprint lines identical.`);
@@ -193,4 +245,5 @@ async function main() {
   process.exit(1);
 }
 
-await main();
+// Imported by the ops matrix for FINGERPRINT_SQL and foldSides; runs only when invoked directly.
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await main();
