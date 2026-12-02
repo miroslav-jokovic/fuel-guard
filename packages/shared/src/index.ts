@@ -342,6 +342,7 @@ export * from "./inventoryCountSessionContract.js";
 export * from "./inventoryAssetContract.js";
 export * from "./inventoryDriverHeld.js";
 export * from "./inventoryPurchaseContract.js";
+export * from "./equipmentItemContract.js";
 export * from "./deviceSticker.js";
 export * from "./inventoryKitCatalogue.js";
 export * from "./inventoryKitShown.js";

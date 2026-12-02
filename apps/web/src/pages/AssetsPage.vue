@@ -7,6 +7,7 @@ import PageHeader from "@/components/ui/PageHeader.vue";
 import WalkActions, { type WalkAction } from "@/components/WalkActions.vue";
 import AssetDrawer from "@/features/inventory/AssetDrawer.vue";
 import AssetTypesDrawer from "@/features/inventory/AssetTypesDrawer.vue";
+import ItemsDrawer from "@/features/inventory/ItemsDrawer.vue";
 import KitRulesDrawer from "@/features/inventory/KitRulesDrawer.vue";
 import EquipmentOnTrucksPanel from "@/features/inventory/EquipmentOnTrucksPanel.vue";
 import EquipmentInventoryPanel from "@/features/inventory/EquipmentInventoryPanel.vue";
@@ -78,6 +79,7 @@ const tab = computed<TabKey>({
 });
 
 const typesOpen = ref(false);
+const itemsOpen = ref(false);
 const rulesOpen = ref(false);
 // `?new=1` opens the drawer (a link may carry it). It is a flag in the same query buffer as the
 // filters (D-US2): closing the drawer removes `new` alone and keeps the reader's filters.
@@ -117,6 +119,10 @@ const actions = computed<WalkAction[]>(() => {
         <BaseButton v-if="session.can('maintenance')" @click="typesOpen = true">
           <AppIcon :icon="Cog6ToothIcon" class="-ml-0.5 size-5" aria-hidden="true" /> Types of equipment
         </BaseButton>
+        <!-- EI2 (owner 2026-12-01): the saved items Add equipment picks from — renamed, priced, archived here. -->
+        <BaseButton v-if="session.can('maintenance')" data-test="items-button" @click="itemsOpen = true">
+          <AppIcon :icon="Cog6ToothIcon" class="-ml-0.5 size-5" aria-hidden="true" /> Items
+        </BaseButton>
         <!-- SP5: shown when Labels opens. It is `maintenance` view and answers to the shop home's screen
              (`maintenance.repair-spend`, D-SURF8), which is switchable per person apart from this page —
              not `maintenance` manage, which hid it from a viewer the Labels page admits. -->
@@ -138,6 +144,7 @@ const actions = computed<WalkAction[]>(() => {
 
     <AssetDrawer :open="creating" @close="creating = false" />
     <AssetTypesDrawer :open="typesOpen" @close="typesOpen = false" />
+    <ItemsDrawer v-if="itemsOpen" :open="true" @close="itemsOpen = false" />
     <KitRulesDrawer v-if="KIT_RULES_SHOWN" :open="rulesOpen" @close="rulesOpen = false" />
     <!-- Mounted while open, as the detail drawer is: neither has anything to keep between openings. -->
     <InvoiceDrawer v-if="addingInvoice" :open="true" @close="addingInvoice = false" @saved="invoice = $event.id" />

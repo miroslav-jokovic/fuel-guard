@@ -93,7 +93,7 @@ const ASSET: AssetDto = {
   purchasedAt: null,
   purchaseCost: null,
   warrantyExpiresAt: null,
-  purchaseId: null,
+  purchaseId: null, itemId: null,
   imagePath: null,
   notes: null,
 };

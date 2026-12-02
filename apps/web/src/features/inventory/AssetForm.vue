@@ -4,7 +4,7 @@ export const ASSET_FORM_ID = "asset-form";
 
 /** Values a new item starts with: a code from the Scan page, or "Save and add another"'s carry. */
 export type AssetFormSeed = Partial<
-  Record<"assetTypeId" | "name" | "serialNumber" | "imei" | "model" | "manufacturer" | "locationId" | "purchasedAt" | "purchaseCost" | "warrantyExpiresAt", string>
+  Record<"itemId" | "assetTypeId" | "name" | "serialNumber" | "imei" | "model" | "manufacturer" | "locationId" | "purchasedAt" | "purchaseCost" | "warrantyExpiresAt", string>
 >;
 </script>
 
@@ -20,6 +20,10 @@ import {
   type AssetCreateInput,
   type AssetDto,
   type AssetTypeDto,
+  type EquipmentItemDto,
+  itemForImei,
+  pieceDefaultsFromItem,
+  tacOf,
   type StickerCode,
   type StockLocationDto,
 } from "@silvicom/shared";
@@ -34,6 +38,7 @@ import {
 import StickerScanField from "./StickerScanField.vue";
 import { fillFromSticker } from "./stickerFill";
 import { findSameModel } from "./tacMatch";
+import type { ItemSeed } from "./ItemsDrawer.vue";
 
 /**
  * What an asset IS — never where it is (INVENTORY-PLAN.md I8, D-INV3).
@@ -70,6 +75,15 @@ import { findSameModel } from "./tacMatch";
  * or once an IMEI is in it. Enter in any field is NOT a submit: the scanner ends every read with
  * Enter, and one trigger pull into the IMEI field would otherwise have saved a half-filled tablet —
  * so the form saves only from its button.
+ *
+ * ── THE ITEM COMES FIRST (EI2, owner 2026-12-01) ──────────────────────────────────────────────
+ * "Item" is the saved product — "TCL 8189R Tablet (AT&T)" (EQUIPMENT-ITEMS-PLAN.md D-EI1). Picking one
+ * fills type, maker, model, cost and the warranty date through `pieceDefaultsFromItem`, the one
+ * statement of that rule; the fields stay editable, because the piece is the record of what THIS one
+ * was (D-EI5). A scanned IMEI whose first 8 digits are an item's model code picks that item (D-EI6).
+ * "Create new item" hands what this form already holds to the Items drawer, which hands the new item
+ * back (`pickItem`) — nothing is typed twice. On an EDIT the picker only files the piece under an
+ * item; it never overwrites the piece's own values.
  */
 
 
@@ -81,13 +95,16 @@ const props = defineProps<{
   active?: boolean;
   /** Active locations only: 0333 refuses a placement into a bay that has been closed (`IV012`). */
   locations: StockLocationDto[];
+  /** Saved items, live and archived (an archived one is still shown on a piece filed under it). */
+  items?: EquipmentItemDto[];
 }>();
-const emit = defineEmits<{ submit: [input: AssetCreateInput]; "manage-types": [] }>();
+const emit = defineEmits<{ submit: [input: AssetCreateInput]; "manage-types": []; "new-item": [seed: ItemSeed] }>();
 
 const editing = computed(() => Boolean(props.asset));
 
 const seed = props.initial ?? {};
 const form = reactive({
+  itemId: props.asset?.itemId ?? seed.itemId ?? "",
   assetTypeId: props.asset?.assetTypeId ?? seed.assetTypeId ?? "",
   name: props.asset?.name ?? seed.name ?? "",
   serialNumber: props.asset?.serialNumber ?? seed.serialNumber ?? "",
@@ -120,7 +137,88 @@ function onSticker(code: StickerCode) {
   Object.assign(form, patch);
   stickerNote.value = note;
   if (patch.imei) delete errors.value.imei;
+  // D-EI6: the IMEI's model code names a saved item — pick it, and its make and model come with it.
+  const byTac = code.kind === "imei" && patch.imei && !form.itemId ? itemForImei(props.items ?? [], patch.imei) : null;
+  if (byTac) {
+    pickItem(byTac.id);
+    return;
+  }
   if (code.kind === "imei" && patch.imei && (!form.manufacturer || !form.model)) void fillMakerFromImei(code.imei);
+}
+
+// ── the item ──────────────────────────────────────────────────────────────────────────────────
+const itemById = (id: string) => (props.items ?? []).find((i) => i.id === id) ?? null;
+/** The live items, plus the one this piece is already filed under even if it has since been archived. */
+const itemOptions = computed(() =>
+  (props.items ?? [])
+    .filter((i) => !i.archived || i.id === form.itemId)
+    .map((i) => ({ value: i.id, label: i.archived ? `${i.name} (archived)` : i.name })),
+);
+/** The warranty date the item last derived — recomputed with the purchase date only while untouched. */
+let derivedWarranty = seed.itemId ? (seed.warrantyExpiresAt ?? "") : "";
+
+function applyItem(id: string) {
+  const item = itemById(id);
+  if (!item) return;
+  if (editing.value) {
+    form.assetTypeId = item.assetTypeId;
+    return;
+  }
+  const d = pieceDefaultsFromItem(item, form.purchasedAt);
+  form.assetTypeId = d.assetTypeId;
+  form.manufacturer = d.manufacturer ?? "";
+  form.model = d.model ?? "";
+  form.purchaseCost = d.purchaseCost === null ? "" : String(d.purchaseCost);
+  if (d.warrantyExpiresAt) form.warrantyExpiresAt = derivedWarranty = d.warrantyExpiresAt;
+  if (!form.name.trim() || form.name === autoName) form.name = autoName = item.name;
+  stickerNote.value = null;
+  tacNote.value = null;
+  delete errors.value.assetTypeId;
+}
+/** Select an item — the picker, an IMEI's model code, or one just made in the Items drawer. */
+function pickItem(id: string) {
+  form.itemId = id;
+  applyItem(id);
+}
+defineExpose({ pickItem });
+
+watch(
+  () => form.itemId,
+  (id, was) => {
+    if (id && id !== was) applyItem(id);
+  },
+);
+// A type that is not the item's means the person changed their mind about what this is.
+watch(
+  () => form.assetTypeId,
+  (type) => {
+    const item = itemById(form.itemId);
+    if (item && type && item.assetTypeId !== type) form.itemId = "";
+  },
+);
+// A later purchase date moves a warranty the item derived; one typed by hand stays.
+watch(
+  () => form.purchasedAt,
+  (date) => {
+    const item = itemById(form.itemId);
+    if (editing.value || !item || form.warrantyExpiresAt !== derivedWarranty) return;
+    const next = pieceDefaultsFromItem(item, date).warrantyExpiresAt;
+    if (next) form.warrantyExpiresAt = derivedWarranty = next;
+  },
+);
+
+/** "Create new item", carrying what this form already holds. */
+function newItem() {
+  const type = props.types.find((t) => t.id === form.assetTypeId);
+  const suggested = [form.manufacturer, form.model, type?.name].map((v) => v?.trim()).filter(Boolean).join(" ");
+  emit("new-item", {
+    assetTypeId: form.assetTypeId,
+    name: suggested,
+    manufacturer: form.manufacturer,
+    model: form.model,
+    defaultCost: form.purchaseCost,
+    tac: tacOf(form.imei.replace(/\s/g, "")) ?? "",
+  });
 }
 
 /**
@@ -152,6 +250,7 @@ const errors = ref<Record<string, string>>({});
 
 function onSubmit() {
   const base = {
+    itemId: blankToNull(form.itemId),
     assetTypeId: form.assetTypeId,
     name: form.name,
     serialNumber: blankToNull(form.serialNumber),
@@ -213,6 +312,25 @@ watch(
       <h3 id="asset-form-what" class="text-sm font-semibold text-ink">What it is</h3>
       <p class="mt-1 text-sm text-ink-muted">The number is issued when it is saved; a tag comes from the label sheet.</p>
       <div class="mt-4 space-y-4">
+        <FormField
+          v-slot="{ id }"
+          label="Item"
+          :hint="editing ? 'Which saved item this is. Choosing one does not change what is on this piece.' : 'Pick what you bought — its make, model, cost and warranty fill in.'"
+          :error="errors.itemId"
+        >
+          <ComboSelect
+            :id="id"
+            v-model="form.itemId"
+            :options="itemOptions"
+            placeholder="TCL 8189R Tablet, ratchet strap…"
+            empty-text="No saved items yet. Create one with the button below."
+            data-test="item-picker"
+          />
+          <BaseButton variant="ghost" size="sm" class="mt-1 -ml-2" data-test="new-item" @click="newItem">
+            Create new item
+          </BaseButton>
+        </FormField>
+
         <FormField v-slot="{ id }" label="Type" :error="errors.assetTypeId">
           <ComboSelect
             :id="id"

@@ -48,7 +48,7 @@ const asset = (over: Partial<AssetDto> = {}): AssetDto => ({
   purchasedAt: "2025-11-02",
   purchaseCost: 429,
   warrantyExpiresAt: null,
-  purchaseId: null,
+  purchaseId: null, itemId: null,
   imagePath: null,
   notes: null,
   ...over,
@@ -89,6 +89,11 @@ vi.mock("@/features/inventory/useAssets", async () => {
     useAssetTypesQuery: () => ({ data: r([]) }),
     useMoveAsset: () => ({ mutateAsync: vi.fn(), isPending: r(false) }),
   };
+});
+// EI2: the Item picker's saved items — none here; `ItemsDrawer`/`AssetForm.items` tests own them.
+vi.mock("@/features/inventory/useItems", async () => {
+  const { ref: r } = await import("vue");
+  return { useItemsQuery: () => ({ data: r([]) }) };
 });
 vi.mock("@/features/inventory/useInventory", async () => {
   const { ref: r } = await import("vue");

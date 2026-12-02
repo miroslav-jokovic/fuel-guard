@@ -24,6 +24,11 @@ vi.mock("./useAssets", async () => {
     useUpdateAsset: () => ({ isPending: r(false), mutateAsync: vi.fn() }),
   };
 });
+// EI2: the Item picker's saved items — none here; `ItemsDrawer`/`AssetForm.items` tests own them.
+vi.mock("./useItems", async () => {
+  const { ref: r } = await import("vue");
+  return { useItemsQuery: () => ({ data: r([]) }) };
+});
 vi.mock("./useInventory", async () => ({ useLocationsQuery: () => ({ data: ref([]) }) }));
 // The types drawer opened from the Type field is its own component, pinned by its own tests.
 vi.mock("./AssetTypesDrawer.vue", () => ({ default: { name: "AssetTypesDrawer", props: ["open"], template: "<div data-test='types-drawer' />" } }));
@@ -57,7 +62,7 @@ describe("Save and add another", () => {
     expect(created).toHaveLength(1);
     expect(w.emitted("close")).toBeUndefined();
     expect(w.findComponent(AssetForm).props("initial")).toEqual({
-      assetTypeId: TABLET, model: "SM-T575", manufacturer: "Samsung", locationId: "",
+      itemId: "", assetTypeId: TABLET, model: "SM-T575", manufacturer: "Samsung", locationId: "",
       purchasedAt: "2026-10-20", purchaseCost: "389", warrantyExpiresAt: "",
     });
   });
