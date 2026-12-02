@@ -143,8 +143,9 @@ action has to arrive as a shared selection-bar component, not as markup on each 
   title), or an imported paper whose accepted or proposed dates match (UR1's rows). The flag offers
   **Set aside — already on file** first and names the paper it matches; "File anyway" stays possible
   (a clearer copy), and with D-UR3 the two records tie and history shows both.
-- **D-UPI6 — Annual expiry is derived, said, and editable.** When an annual paper prints no expiry, review
-  proposes `nextInspectionDueDate(inspected on)` and labels it "worked out from the inspection date".
+- **D-UPI6 — Annual expiry is derived, said, and editable.** Review proposes `nextInspectionDueDate(inspected
+  on)` for every annual (revised 2026-12-02 from "when it prints none", to match 360's finalize and UR1) and
+  labels it "worked out from the inspection date".
 - **D-UPI7 — One page per section, one component.** Drivers › Upload scanned files stays (`roster`
   manage). Equipment gets **Unit papers** (`equipment` manage) — the page UR2 plans as "Unit papers to
   check", with the upload on top — reached from both Vehicles and Trailers. Both render one moved
@@ -302,4 +303,19 @@ The questions are kept as asked.
   Not in this step, deliberately: the Company sheet's print button (the Company sheet is printable through the
   route; its button belongs on the Unit papers page, UPI4), and the driver page saying "N papers belong to
   Unit papers" in words (the count is in the API; the words come with UPI4's page, which is where they point).
+- 2026-12-01 — **UPI2 merged** (#2882). CI caught two gates the local set had not run: `lint:api-route-index`
+  (the generated route index must list a new route) and `lint:release-train` (a new web feature directory
+  must be named by exactly one release-notes area — `paper-intake` is under Drivers, hiring and compliance).
+- 2026-12-01 — **UPI3 built.** `compliance_paper` 1.2.0: `permit` described, a permit's state/kind read into
+  `qualifier`, an annual's `issuedOn` said to be its inspection date, and "never calculate a date that is not
+  printed". Review rows: the matcher is given every truck and trailer (retired ones too — an old cab card is
+  still that unit's), so an unsheeted paper is placed by VIN, plate or unit number; a permit's qualifier
+  becomes `proposed_qualifier`; an annual with no printed expiry proposes `nextInspectionDueDate(inspected)`
+  and marks the row `expiryDerived` (D-UPI6). No migration: the version is a cache key, not a CHECK.
+  Seen on main the same night: UNIT-RECORDS-PLAN's chat recorded Q-UR1–Q-UR4 ruled and a UR1/UR2 prototype
+  (`claude/unit-records-ur1`, unmerged) with its own `proposeFromRead`, which derives an annual's expiry the
+  almost the same way — it ALWAYS derives an annual's expiry, where UPI3 first kept a printed one. Two rules
+  for one date is the drift this plan exists to avoid, so UPI3 now always derives too (360's finalize ignores a
+  printed date the same way; §396.17 is twelve months from the inspection). When UR1 lands, the two become one
+  function — the review row's (`proposedExpiry`, `paperIntakeItems.ts`) and the imported paper's.
 

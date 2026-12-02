@@ -34,11 +34,17 @@ const str = () => z.string().nullable().default(null);
 const strList = () => z.array(z.string()).default([]);
 
 /**
+ * 1.2.0 (UNIT-PAPER-INTAKE-PLAN UPI3, Q-UPI6 (a), 2026-12-01): `permit` is described (it was in the enum with
+ * no meaning given), a permit's state or kind is read into `qualifier`, and an annual inspection's
+ * `issuedOn` is said to be the inspection date — what such a report prints; its expiry is worked out in code
+ * (`nextInspectionDueDate`), never by the model. Bumped before UR1 reads the 1,359 McLeod-imported unit
+ * papers, so they are read once, by the version the office's scans use.
+ *
  * 1.1.0 (DRIVER-PAPER-INTAKE-PLAN PI3, 2026-11-06): the kind list names a paper driver file's papers, not
  * only a vehicle's and a licence, and `issuedOn` also carries the date a dated record HAPPENED (a test, a
  * review, an inquiry). A version bump is a new cache key: nothing read under 1.0.0 is reused as 1.1.0.
  */
-export const COMPLIANCE_PAPER_PROFILE_VERSION = "compliance_paper-1.1.0";
+export const COMPLIANCE_PAPER_PROFILE_VERSION = "compliance_paper-1.2.0";
 
 export const compliancePaperSchema = z.object({
   pageFrom: z.number().int().nullable().default(null).describe("The first page of this paper in the file, counting from 1."),
@@ -49,7 +55,8 @@ export const compliancePaperSchema = z.object({
     .default(null)
     .describe(
       "Which paper this is. registration = a state registration card; irp = an IRP apportioned cab card; " +
-        "annual_inspection = an annual / periodic vehicle inspection report; insurance = an insurance policy or " +
+        "annual_inspection = an annual / periodic vehicle inspection report; permit = a state, oversize / overweight, " +
+        "fuel or hazardous-materials permit issued for one vehicle; insurance = an insurance policy or " +
         "certificate; ifta = an IFTA licence; title = a vehicle title; lease = an equipment lease; " +
         "medical_card = a DOT medical examiner's certificate; cdl = a driver's licence; " +
         "employment_application = a driver's application for employment; mvr = a motor vehicle record (driving " +
@@ -64,6 +71,11 @@ export const compliancePaperSchema = z.object({
         "report. other = none of the list.",
     ),
   title: z.string().nullable().default(null).describe("The paper's own printed title or heading, as printed."),
+  qualifier: z
+    .string()
+    .nullable()
+    .default(null)
+    .describe("For a permit only: the state and kind it is for, as printed (for example \"TX oversize\"). Null for every other paper."),
   issuer: z.string().nullable().default(null).describe("Who issued it — the state, agency, insurer or inspector — as printed."),
   unitNumbers: strList().describe("Every unit or fleet number printed on this paper, as printed."),
   vins: strList().describe("Every vehicle identification number printed on this paper, every character as printed."),
@@ -77,8 +89,15 @@ export const compliancePaperSchema = z.object({
     .string()
     .nullable()
     .default(null)
-    .describe("The date the paper was issued, signed, or the thing it records happened (an inspection, a test, a review), exactly as printed."),
-  expiresOn: z.string().nullable().default(null).describe("The date the paper expires or is valid until, exactly as printed."),
+    .describe(
+      "The date the paper was issued, signed, or the thing it records happened, exactly as printed. For an annual " +
+        "inspection report this is the date of the inspection.",
+    ),
+  expiresOn: z
+    .string()
+    .nullable()
+    .default(null)
+    .describe("The date the paper expires or is valid until, exactly as printed. Null when the paper prints none — do not work one out."),
 });
 export type CompliancePaper = z.infer<typeof compliancePaperSchema>;
 

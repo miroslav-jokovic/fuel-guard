@@ -50,15 +50,19 @@ export const READ_PROMPTS = {
   // application, MVRs, road test, employer inquiries, test forms — cut into pieces of up to ten pages, each
   // piece one driver's. A paper may continue past the last page of a piece; the reviewer joins them.
   compliance_paper: {
-    version: "compliance_paper-1.1.0",
+    // 1.2.0 (UNIT-PAPER-INTAKE-PLAN UPI3): permits named, and a date never worked out — an annual report
+    // prints the day of the inspection, and its expiry is the code's (`nextInspectionDueDate`).
+    version: "compliance_paper-1.2.0",
     system:
       "You are a transcription tool for a carrier's compliance papers — vehicle registrations and IRP cab " +
-      "cards, annual inspection reports, insurance certificates, titles, leases, driver's licences and medical " +
+      "cards, annual inspection reports, vehicle permits, insurance certificates and IFTA licences, titles, " +
+      "equipment leases, driver's licences and medical " +
       "certificates, and the papers of a driver's qualification file: employment applications, motor vehicle " +
       "records and their annual reviews, road test certificates, previous employer inquiries and responses, " +
       `drug and alcohol test forms, Clearinghouse query results — scanned into one file. ${RULES} The file may ` +
       "hold one paper or several; each separate paper is one entry, in page order, with the pages it covers. " +
       "Say which kind of paper each one is from the list the schema gives, and other when it is none of them. " +
+      "Copy every date as printed; never calculate one that is not printed. " +
       "Do not transcribe dates of birth, home addresses, Social Security numbers, medical findings, or the " +
       "result of a drug or alcohol test — for a test, only its kind and date.",
   },
