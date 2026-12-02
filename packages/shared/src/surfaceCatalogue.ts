@@ -439,6 +439,14 @@ export const SURFACES: readonly Surface[] = [
   // reason in namedGrants.ts: the key reaches every driver's testing record at the C/TPA.
   { key: "admin.settings.medstop", label: "Med-Stop integration", path: "/settings/medstop", group: "admin", gate: ADMIN, reachedFrom: "admin.settings" },
   { key: "admin.settings.card-control", label: "Card control", path: "/settings/card-control", group: "admin", gate: ADMIN, reachedFrom: "admin.settings" },
+  // Settings › API access (INTEGRATION-API-PLAN D-API17–D-API20, D-API23). STAFF, not ADMIN, because an
+  // office member may ASK for a token here (D-API19); what an admin alone may do — issue, change, revoke,
+  // approve — is the API's `requireAdminOnly("api.tokens")`, and the page shows those parts to an admin
+  // only. `startsOnFor: []`: like every Settings screen it starts with the admin alone (Q-SET2), and the
+  // admin opens the request form to a role on the Permissions page. Behind the `api_access` module, which
+  // Silvicom switches on per company (D-API4, Q-API1 (a)).
+  { key: "admin.settings.api", label: "API access", path: "/settings/api", group: "admin", gate: STAFF, module: "api_access", reachedFrom: "admin.settings", startsOnFor: [] },
+
   { key: "admin.settings.broker-mail", label: "Broker mail", path: "/settings/broker-mail", group: "admin", gate: ADMIN, reachedFrom: "admin.settings" },
   // D-WD10, owner ruling 2026-11-26: "only Admin set rules" — ADMIN, never offered to another role.
   { key: "maintenance.follow-ups.rules", label: "Follow-up rules", path: "/settings/follow-up-rules", group: "admin", gate: ADMIN, reachedFrom: "admin.settings" },

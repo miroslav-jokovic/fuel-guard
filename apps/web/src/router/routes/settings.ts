@@ -35,6 +35,15 @@ export const settingsRoutes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, title: "Follow-up rules", parent: "/settings" },
   },
   {
+    // Tokens for approved systems and companies (INTEGRATION-API-PLAN D-API17–D-API20). No section meta:
+    // `admin.settings.api` in the surface catalogue says STAFF + the `api_access` module.
+    path: "/settings/api",
+    name: "api-access-settings",
+    component: () => import("@/pages/ApiAccessSettingsPage.vue"),
+    meta: { requiresAuth: true, title: "API access", parent: "/settings" },
+  },
+
+  {
     // Whose Outlook is read and why not, who is left out, the answer-by time (BROKER-MAIL-READER-PLAN
     // P2). The catalogue's ADMIN gate decides it (Q-BM9); the guard reads it from there.
     path: "/settings/broker-mail",

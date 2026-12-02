@@ -55,6 +55,8 @@ function world(opts: { apiAccess?: boolean; key?: Record<string, unknown>; reque
   rec = createSupabaseRecorder({
     tables: {
       api_keys: echo("00000000-0000-4000-8000-0000000000e2", () => keyRow(opts.key)),
+      org_section_access: [{ role: "dispatcher", section: "billing", access: "view" }],
+      user_section_access: [{ user_id: PERSON, section: "billing", access: "none" }],
       memberships: opts.member === null ? [] : [{ id: "m1", role: "dispatcher", suspended_at: null, ...opts.member }],
       user_profiles: [],
       audit_logs: [],
@@ -303,5 +305,30 @@ describe("asking and answering (D-API19)", () => {
     expect((await call("POST", `/requests/${REQ}/withdraw`)).status).toBe(200);
     const upd = rec.forTable("api_key_requests").find((q) => q.write)!;
     expect(upd.filters()).toEqual(expect.arrayContaining([{ col: "requested_by", val: CLERK }, { col: "status", val: "pending" }]));
+  });
+});
+
+describe("the scope grid's ceiling (GET /access, D-API18)", () => {
+  it("answers a role's reach in this org, by the rule the token is held to, with the org's own change applied", async () => {
+    asClerk();
+    const res = await call("GET", "/access?role=dispatcher");
+    expect(res.status).toBe(200);
+    expect(res.body.role).toBe("dispatcher");
+    expect(res.body.access.billing).toBe("view");
+    expect(res.body.access).not.toHaveProperty("admin");
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("an admin may ask about one member, whose own answers lower the role's; nobody else may", async () => {
+    const res = await call("GET", `/access?role=dispatcher&userId=${PERSON}`);
+    expect(res.status).toBe(200);
+    expect(res.body.access.billing).toBe("none");
+    expectOrgScoped(rec, ORG);
+    asClerk();
+    expect((await call("GET", `/access?role=dispatcher&userId=${PERSON}`)).status).toBe(403);
+  });
+
+  it("refuses a role a token may not act as", async () => {
+    expect((await call("GET", "/access?role=driver")).status).toBe(400);
   });
 });

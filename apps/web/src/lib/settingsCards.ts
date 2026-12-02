@@ -22,7 +22,7 @@ import {
   TrophyIcon,
   type Icon,
 } from "@silvicom/ui/icons";
-import { SURFACES, surfaceAllowed, type SectionClaim, type SurfaceClaim, type UserRole } from "@silvicom/shared";
+import { SURFACES, moduleEnabled, surfaceAllowed, type ModuleSet, type SectionClaim, type SurfaceClaim, type UserRole } from "@silvicom/shared";
 
 /**
  * The Settings directory's cards — what each LOOKS like, and nothing about who sees it
@@ -71,6 +71,11 @@ export const SETTINGS_CARDS: readonly SettingsCard[] = [
   { key: "admin.settings.medstop", icon: ConnectIcon, desc: "The Med-Stop API key and its expiry, and the hourly read of the drug and alcohol roster and random pools.", block: "config" },
   { key: "admin.settings.card-control", icon: LockIcon, desc: "Who may put cards on hold and grant fuel overrides, and the EFS write-access check.", block: "config" },
 
+  // Who may call the API, and what with (INTEGRATION-API-PLAN D-API17–D-API20). Only where Silvicom has
+  // switched `api_access` on; an office member who is not an admin finds the request form here.
+
+  { key: "admin.settings.api", icon: ConnectIcon, desc: "Tokens for the systems and companies you approve, what each may read and change, requests for access, and every token's calls.", block: "config" },
+
   { key: "admin.settings.broker-mail", icon: AtIcon, desc: "Whose Outlook the broker mail reader reads and why not, who is left out, and when an unanswered broker email is overdue.", block: "config" },
   // The warning desk's rules (WARNING-DESK-PLAN D-WD10): admin only, by the owner's ruling of 2026-11-26.
   { key: "maintenance.follow-ups.rules", icon: AdjustmentsHorizontalIcon, desc: "Which Samsara warnings open a follow-up for the shop, and how many times a problem must repeat first.", block: "config" },
@@ -92,15 +97,22 @@ export const SETTINGS_CARDS: readonly SettingsCard[] = [
  * `SettingsPage.vue` when the ⌘K palette became the second reader (SIDEBAR-REDESIGN-PLAN.md D-SB1).
  * The page and the palette ask this one function, so a screen cannot be on the directory and missing
  * from search, or the other way round: the same `surfaceAllowed` the router guard asks.
+ *
+ * And the org's modules, as the sidebar asks them (`canReachSurface`): a screen whose catalogue entry
+ * names a module is not offered to a company that does not have it. Until API-3 (INTEGRATION-API-PLAN
+ * D-API20, "appears only when `api_access` is on") no Settings card named a module but Chat teams,
+ * which is why this filter never needed them; `modules` null — still loading — offers none of those.
  */
 export function visibleSettingsScreens(
   role: UserRole | null,
   sections: SectionClaim | null,
   surfaces: SurfaceClaim | null,
+  modules: ModuleSet | null,
 ): (SettingsCard & { name: string; to: string })[] {
   return SETTINGS_CARDS.flatMap((c) => {
     const s = SURFACES.find((x) => x.key === c.key);
     if (!s || !surfaceAllowed(s, role, sections, surfaces)) return [];
+    if (s.module && !moduleEnabled(modules, s.module)) return [];
     return [{ ...c, name: s.label, to: s.path }];
   });
 }

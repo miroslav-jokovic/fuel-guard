@@ -252,6 +252,7 @@ export async function toViews(admin: SupabaseClient, orgId: string, rows: readon
     kind: r.kind,
     actsAsRole: r.acts_as_role,
     forName: name(who(r)),
+    forUserId: r.kind === "personal" ? (r.memberships?.user_id ?? null) : null,
     environment: r.environment,
     prefix: r.key_prefix,
     ceiling: r.section_ceiling ?? {},

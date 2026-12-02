@@ -584,6 +584,11 @@ exports[`the route table survives being split by area > resolution 1`] = `
     "url": "/settings/follow-up-rules",
   },
   {
+    "name": "api-access-settings",
+    "params": {},
+    "url": "/settings/api",
+  },
+  {
     "name": "anomalies",
     "params": {},
     "url": "/anomalies",
@@ -1582,6 +1587,16 @@ exports[`the route table survives being split by area > route table 1`] = `
     },
     "name": "settings",
     "path": "/settings",
+    "redirect": null,
+  },
+  {
+    "meta": {
+      "parent": "/settings",
+      "requiresAuth": true,
+      "title": "API access",
+    },
+    "name": "api-access-settings",
+    "path": "/settings/api",
     "redirect": null,
   },
   {

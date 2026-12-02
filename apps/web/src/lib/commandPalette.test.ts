@@ -13,7 +13,7 @@ const allModules = new Set(MODULE_KEYS) as unknown as ModuleSet;
  * and nothing else — because a search box that lists pages you cannot open is worse than none.
  */
 const entriesFor = (role: "admin" | "dispatcher") =>
-  paletteEntries(buildNavGroups(role, allModules), visibleSettingsScreens(role, null, null));
+  paletteEntries(buildNavGroups(role, allModules), visibleSettingsScreens(role, null, null, allModules));
 
 describe("what the palette lists", () => {
   it("is the caller's sidebar plus the Settings screens their Settings page shows, once each", () => {
