@@ -47,10 +47,13 @@ import { pieceSubject, type PieceSubjectType } from "./paperIntake.js";
  * `proposed_issued_on` carries the day it HAPPENED — the record's `occurred_on` when PI5 files it; the
  * table has no separate column and the meaning per kind is the catalogue's.
  *
- * An annual inspection report prints the day of the inspection, rarely an expiry. When it prints none, the
- * proposal is `nextInspectionDueDate` of that day — the 360 finalize's own function (`finalize.ts`), not
- * arithmetic of our own — and the row says so (`read_identifiers.expiryDerived`), so review shows "worked
- * out from the inspection date" rather than passing it off as printed (D-UPI6).
+ * An annual inspection's expiry is never the printed one: §396.17 makes it twelve months from the
+ * inspection, so the proposal is always `nextInspectionDueDate` of the inspection day — the 360 finalize's
+ * own function (`finalize.ts`), not arithmetic of our own — and the row says so
+ * (`read_identifiers.expiryDerived`), so review shows "worked out from the inspection date" (D-UPI6). The
+ * same rule as UNIT-RECORDS-PLAN's imported-paper proposal (`proposeFromRead`, prototype 293e3cce8), so a
+ * scanned annual and an imported one are dated alike; a printed "next due" that disagrees is a reviewer's
+ * catch, never a second rule.
  */
 
 const PROFILE = "compliance_paper" as const;
@@ -96,10 +99,9 @@ function uncoveredRuns(covered: ReadonlySet<number>, pageCount: number): Array<[
   return runs;
 }
 
-/** The expiry a paper proposes: printed, or — for an annual report that prints none — derived from its date. */
+/** The expiry a paper proposes: printed — or, for an annual, always derived from its inspection date. */
 export function proposedExpiry(paper: CompliancePaper | null): { expiresOn: string | null; derived: boolean } {
-  const printed = parsePrintedDate(paper?.expiresOn);
-  if (printed || paper?.kind !== "annual_inspection") return { expiresOn: printed, derived: false };
+  if (paper?.kind !== "annual_inspection") return { expiresOn: parsePrintedDate(paper?.expiresOn), derived: false };
   const inspected = parsePrintedDate(paper.issuedOn);
   return inspected ? { expiresOn: nextInspectionDueDate(inspected), derived: true } : { expiresOn: null, derived: false };
 }

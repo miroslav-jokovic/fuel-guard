@@ -143,8 +143,9 @@ action has to arrive as a shared selection-bar component, not as markup on each 
   title), or an imported paper whose accepted or proposed dates match (UR1's rows). The flag offers
   **Set aside — already on file** first and names the paper it matches; "File anyway" stays possible
   (a clearer copy), and with D-UR3 the two records tie and history shows both.
-- **D-UPI6 — Annual expiry is derived, said, and editable.** When an annual paper prints no expiry, review
-  proposes `nextInspectionDueDate(inspected on)` and labels it "worked out from the inspection date".
+- **D-UPI6 — Annual expiry is derived, said, and editable.** Review proposes `nextInspectionDueDate(inspected
+  on)` for every annual (revised 2026-12-02 from "when it prints none", to match 360's finalize and UR1) and
+  labels it "worked out from the inspection date".
 - **D-UPI7 — One page per section, one component.** Drivers › Upload scanned files stays (`roster`
   manage). Equipment gets **Unit papers** (`equipment` manage) — the page UR2 plans as "Unit papers to
   check", with the upload on top — reached from both Vehicles and Trailers. Both render one moved
@@ -313,6 +314,8 @@ The questions are kept as asked.
   and marks the row `expiryDerived` (D-UPI6). No migration: the version is a cache key, not a CHECK.
   Seen on main the same night: UNIT-RECORDS-PLAN's chat recorded Q-UR1–Q-UR4 ruled and a UR1/UR2 prototype
   (`claude/unit-records-ur1`, unmerged) with its own `proposeFromRead`, which derives an annual's expiry the
-  same way. When UR1 lands, the two must become one function — the review row's (`proposedExpiry`,
-  `paperIntakeItems.ts`) and the imported paper's — not two that agree today.
+  almost the same way — it ALWAYS derives an annual's expiry, where UPI3 first kept a printed one. Two rules
+  for one date is the drift this plan exists to avoid, so UPI3 now always derives too (360's finalize ignores a
+  printed date the same way; §396.17 is twelve months from the inspection). When UR1 lands, the two become one
+  function — the review row's (`proposedExpiry`, `paperIntakeItems.ts`) and the imported paper's.
 

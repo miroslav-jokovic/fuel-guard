@@ -101,13 +101,16 @@ describe("itemsForPiece", () => {
     expect(two).toMatchObject({ proposed_subject_id: null });
   });
 
-  it("works out an annual's expiry from its inspection date when none is printed, and says so (D-UPI6)", () => {
+  it("always works out an annual's expiry from its inspection date, as 360's finalize does, and says so (D-UPI6)", () => {
     const [derived] = itemsForPiece(base(null, 1), [paper({ kind: "annual_inspection", issuedOn: "02/29/2024" })], NOBODY);
     expect(derived).toMatchObject({ proposed_issued_on: "2024-02-29", proposed_expires_on: "2025-02-28" });
     expect((derived!.read_identifiers as Record<string, unknown>).expiryDerived).toBe(true);
+    // A printed date does not make a second rule: the proposal is still twelve months from the inspection.
     const [printed] = itemsForPiece(base(null, 1), [paper({ kind: "annual_inspection", issuedOn: "03/01/2025", expiresOn: "03/31/2026" })], NOBODY);
-    expect(printed).toMatchObject({ proposed_expires_on: "2026-03-31" });
-    expect((printed!.read_identifiers as Record<string, unknown>).expiryDerived).toBeUndefined();
+    expect(printed).toMatchObject({ proposed_expires_on: "2026-03-01" });
+    expect((printed!.read_identifiers as Record<string, unknown>).expiryDerived).toBe(true);
+    // No inspection date read: nothing is proposed.
+    expect(itemsForPiece(base(null, 1), [paper({ kind: "annual_inspection", expiresOn: "03/31/2026" })], NOBODY)[0]).toMatchObject({ proposed_expires_on: null });
     // Only an annual: a cab card with no printed expiry proposes none.
     expect(itemsForPiece(base(null, 1), [paper({ kind: "irp", issuedOn: "01/01/2026" })], NOBODY)[0]).toMatchObject({ proposed_expires_on: null });
   });
