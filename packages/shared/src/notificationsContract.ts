@@ -199,6 +199,12 @@ export const NOTIFICATION_CATEGORIES = [
    * the CHECK (0654); nothing writes it until WD6-b.
    */
   "follow_up_urgent",
+  /**
+   * An API token nears its expiry, or has just expired (INTEGRATION-API-PLAN D-API20: "expiry is never
+   * silent"). To its creator and the org's admins, at 30, 7 and 1 day(s) left; the fix is Replace on
+   * Settings › API access. Mirrored in the CHECK (0687); nothing writes it until API-3c's scheduler merges.
+   */
+  "api_token_expiring",
 ] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
 
@@ -264,6 +270,7 @@ export const NOTIFICATION_CATEGORY_LABELS: Record<NotificationCategory, string> 
   broker_mail_waiting: "Broker email unanswered",
   broker_mail_backup: "Broker email unanswered (backup)",
   follow_up_urgent: "Urgent follow-ups",
+  api_token_expiring: "API tokens expiring",
 };
 
 /**

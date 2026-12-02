@@ -101,6 +101,8 @@ function destination(category: string, entityType: string | null, entityId: stri
   }
   // A key about to expire, or a sweep that stopped (§7A.20): the fix — a new key, the sweep's error — is on Settings › Med-Stop.
   if (category === "medstop_connection") return "/settings/medstop";
+  // An API token near its expiry (INTEGRATION-API-PLAN D-API20): Replace is on Settings › API access.
+  if (category === "api_token_expiring") return "/settings/api";
   if (category.startsWith("hazmat_") && entityType === "load" && entityId) {
     return `/hazmat/loads/${entityId}`;
   }
