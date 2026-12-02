@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, watch } from "vue";
 import { formatDisplayDateTime, IDLE_CALL_AFTER_TEXT_MIN, IDLE_EPISODE_DECISION_LABELS, IDLE_EPISODE_DECISIONS, IDLE_EPISODE_MAX_DAYS, shiftDay, type IdleEpisodeLine, type IdleEpisodeQuery } from "@silvicom/shared";
-import { DataTable, DataWorkspace, FilterBar, SORT_DIRECTIONS, sortRows, TablePagination, useQueryState, useTouchTargets, useUrlSort, type DataTableColumn } from "@silvicom/ui";
+import { AppBadge, DataTable, DataWorkspace, FilterBar, SORT_DIRECTIONS, sortRows, TablePagination, useQueryState, useTouchTargets, useUrlSort, type DataTableColumn } from "@silvicom/ui";
 import DateRangeFilter from "@/components/DateRangeFilter.vue";
 import FilterSelect from "@/components/ui/FilterSelect.vue";
 import { formatPhone, phoneDialString } from "@/lib/format";
@@ -14,7 +14,8 @@ import {
   idlePlaceHref,
   idleRunningLabel,
   idleSortValue,
-  idleUrgency,
+  idleOverdue,
+  idleRowTone,
   idleUrgencyNote,
   matchesIdleSearch,
 } from "./idleEpisodeRows";
@@ -33,11 +34,11 @@ import {
  * stretches its title's link over the whole card (contract §9 rule 3), so the phone that sat in the
  * title turned a tap on a stop into a call — the desk's own lesson (followUps.desk.spec, 2026-11-29).
  *
- * ── URGENCY IS THE ROW'S COLOUR (2026-12-01, the office's feedback on the release) ──────────────────
- * A badge per row made every row look alike at a glance. The whole row is tinted instead (`idleUrgency`):
- * red when the truck is still idling 30 minutes after the text, gold when it is idling now with no
- * reason found; everything else stays plain. The decision stays in words in its column, and the legend
- * above the list says what the colours mean, so colour is never the only cue.
+ * ── THE ROW CARRIES THE COLOUR (2026-12-01, the office's feedback on the release) ───────────────────
+ * A badge per row made every row look alike at a glance. The whole row is tinted instead, in the badge's
+ * own soft colours (`idleRowTone`): Would text blue, Texted green, Held orange, Idling plain — and red,
+ * over any of them, for a truck still idling 30 minutes after its text. The decision stays in words in
+ * its column, and the counts line above the list is the key: each count wears its rows' colour.
  */
 const PAGE_SIZE = 20;
 const qs = useQueryState();
@@ -60,7 +61,7 @@ watch([from, to, decision, search], () => (page.value = 1));
 const { data, dataUpdatedAt, isLoading, isError, isFetching, refetch } = useIdleEpisodesQuery(days);
 /** Urgency is judged at the read's own instant, so a row turns red with the minute's refresh, not mid-render. */
 const readAt = computed(() => dataUpdatedAt?.value || Date.now());
-const tone = (r: unknown) => idleUrgency(line(r), readAt.value);
+const tone = (r: unknown) => idleRowTone(line(r), readAt.value);
 /** The API refuses more than a month (a "Last 90 days" preset is one click away); the page says why in its own words. */
 const tooManyDays = computed(() => !!from.value && !!to.value && from.value < shiftDay(to.value, -(IDLE_EPISODE_MAX_DAYS - 1)));
 const loadError = computed(() => (tooManyDays.value ? `Pick at most ${IDLE_EPISODE_MAX_DAYS} days at a time.` : "Could not load the idling stops."));
@@ -81,18 +82,8 @@ const rows = computed(() => sortRows(searched.value.filter((e) => !decision.valu
 const pageRows = computed(() => rows.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE));
 /** Counted before the decision filter, so picking "Held" does not make the other counts read 0. */
 const summary = computed(() => idleDecisionSummary(searched.value));
-/** The legend names only the colours on the list, with how many rows wear each. */
-const legend = computed(() => {
-  const n = { danger: 0, warning: 0 };
-  for (const e of searched.value) {
-    const t = idleUrgency(e, readAt.value);
-    if (t) n[t] += 1;
-  }
-  return [
-    { tone: "danger" as const, count: n.danger, text: `still idling ${IDLE_CALL_AFTER_TEXT_MIN}+ min after the text`, swatch: "bg-danger-100 ring-danger-300" },
-    { tone: "warning" as const, count: n.warning, text: "idling now, no reason found", swatch: "bg-warning-100 ring-warning-300" },
-  ].filter((l) => l.count > 0);
-});
+/** Red rows, counted for the key: the one colour no decision owns. */
+const overdue = computed(() => searched.value.filter((e) => idleOverdue(e, readAt.value)).length);
 
 const DECISION_OPTIONS = IDLE_EPISODE_DECISIONS.map((d) => ({ value: d, label: IDLE_EPISODE_DECISION_LABELS[d] }));
 const activeFilterCount = computed(() => (search.value.trim() ? 1 : 0) + (from.value || to.value ? 1 : 0) + (decision.value ? 1 : 0));
@@ -129,19 +120,14 @@ const line = (r: unknown) => r as IdleEpisodeLine;
       </template>
     </FilterBar>
 
-    <p v-if="summary.length || legend.length || modeNote" class="px-4 pb-3 text-sm text-ink-secondary sm:px-6" data-test="idle-summary">
-      <template v-for="(s, i) in summary" :key="s.decision">
-        <span v-if="i > 0" aria-hidden="true"> · </span>
-        <span class="font-medium text-ink">{{ s.label }} {{ s.count }}</span>
-      </template>
-      <span v-if="legend.length" class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-secondary" data-test="idle-legend">
-        <span v-for="l in legend" :key="l.tone" class="inline-flex items-center gap-1.5">
-          <span class="size-3 rounded-detail ring-1 ring-inset" :class="l.swatch" aria-hidden="true" />
-          {{ l.count }} {{ l.text }}
-        </span>
-      </span>
-      <span v-if="modeNote" class="block text-ink-tertiary" data-test="idle-mode-note">{{ modeNote }}</span>
-    </p>
+    <!-- The counts are the key: each wears the colour its rows wear (neutral is the plain row). -->
+    <div v-if="summary.length || modeNote" class="px-4 pb-3 text-sm sm:px-6" data-test="idle-summary">
+      <p v-if="summary.length" class="flex flex-wrap items-center gap-2">
+        <AppBadge v-for="s in summary" :key="s.decision" :tone="s.tone ?? 'neutral'">{{ s.label }} {{ s.count }}</AppBadge>
+        <AppBadge v-if="overdue" tone="danger" data-test="idle-overdue">Still idling {{ IDLE_CALL_AFTER_TEXT_MIN }}+ min after the text {{ overdue }}</AppBadge>
+      </p>
+      <p v-if="modeNote" class="mt-1 text-ink-tertiary" data-test="idle-mode-note">{{ modeNote }}</p>
+    </div>
 
     <DataTable
       :columns="columns"

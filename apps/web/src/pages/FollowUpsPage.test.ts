@@ -181,16 +181,18 @@ describe("FollowUpsPage — Idling tab (IDLE-TEXTS IT4, D-IT11)", () => {
     expect(w.text()).toContain("Still idling");
   });
 
-  it("colours the whole row by urgency instead of a badge, and says why in words and in the legend", async () => {
+  it("colours the whole row in the badge's colours instead of a badge, red when the text did not work", async () => {
     const { w } = await mountAt("/shop/follow-ups?category=idling");
     const rowOf = (unit: string) => w.findAll("tr, [data-card]").find((r) => r.text().includes(`Truck ${unit}`))!;
     // 731: still idling 40 min after the (would-be) text at 17:20 — red, and the reason in words.
-    expect(rowOf("731").classes()).toContain("bg-danger-50");
+    expect(rowOf("731").classes()).toContain("bg-danger-50/60");
     expect(rowOf("731").text()).toContain("Still idling 30+ min after the text would have gone");
-    // 816: waiting at a delivery — excused, plain.
-    expect(rowOf("816").classes().some((c) => c.startsWith("bg-danger") || c.startsWith("bg-warning"))).toBe(false);
-    expect(w.get("[data-test=idle-legend]").text()).toContain("1 still idling 30+ min after the text");
-    expect(w.findAll(".ring-inset").filter((b) => b.text() === "Would text")).toHaveLength(0);
+    // 816: held at a delivery — Held's orange, as its badge was.
+    expect(rowOf("816").classes()).toContain("bg-caution-50/60");
+    // The counts are the key, each in its rows' colour; no badge is left in a row.
+    expect(w.get("[data-test=idle-overdue]").text()).toBe("Still idling 30+ min after the text 1");
+    expect(w.get("[data-test=idle-overdue]").classes()).toContain("bg-danger-50");
+    expect(rowOf("731").findAll(".ring-inset")).toHaveLength(0);
   });
 
   it("is not offered to a person the Permissions page turned the desk off for", async () => {
