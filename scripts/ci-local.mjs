@@ -56,6 +56,8 @@ const EXPRESSIONS = {
   "vars.CI_RUNNER && '3' || ''": "",
   "runner.os == 'Linux' && '--with-deps' || ''": process.platform === "linux" ? "--with-deps" : "",
   "github.event.pull_request.base.sha": () => git("merge-base", "HEAD", "origin/main"),
+  // API compatibility's base: a laptop run is a pull request, so the PR half of the `||` is the answer.
+  "github.event.pull_request.base.sha || github.event.before": () => git("merge-base", "HEAD", "origin/main"),
   "github.base_ref == 'production' && github.event.pull_request.head.sha || ''": "",
 };
 
