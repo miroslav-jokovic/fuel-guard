@@ -34,6 +34,7 @@ import {
 import { useSession } from '@/session/SessionProvider';
 import { haptics } from '@/lib/haptics';
 import { useFeatures } from '@/session/useFeatures';
+import { DrivingLock } from '@/features/motion/DrivingLock';
 
 function MessageBubble({
   message,
@@ -93,7 +94,19 @@ function MessageBubble({
  * (Apple 1.2 UGC affordance) — reasons from the shared vocabulary, recorded and audited for the
  * fleet to act on. Messages can't be deleted; a retracted one renders as "Message removed".
  */
+/**
+ * Reading and composing both lock while moving (D-DA5). The draft survives a red light: the lock covers
+ * the thread rather than unmounting it.
+ */
 export default function ThreadScreen() {
+  return (
+    <DrivingLock>
+      <Thread />
+    </DrivingLock>
+  );
+}
+
+function Thread() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { userId } = useSession();

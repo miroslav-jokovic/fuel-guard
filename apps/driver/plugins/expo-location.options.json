@@ -1,0 +1,11 @@
+{
+  "locationWhenInUsePermission": "Silvicom 360 uses your location only while the app is open, to pause typing, photos and messages while the truck is moving. Your location is not saved or sent anywhere.",
+  "locationAlwaysAndWhenInUsePermission": false,
+  "locationAlwaysPermission": false,
+  "motionUsagePermission": false,
+  "locationFullAccuracyPermission": false,
+  "isIosBackgroundLocationEnabled": false,
+  "isAndroidBackgroundLocationEnabled": false,
+  "isAndroidForegroundServiceEnabled": false,
+  "isAndroidMotionActivityEnabled": false
+}

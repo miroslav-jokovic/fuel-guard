@@ -12,6 +12,7 @@ import {
   type LiveEdgeCameraState,
   type LiveEdgeDetection,
 } from '../modules/capture-native/LiveEdgeCameraView';
+import { DrivingLock } from '@/features/motion/DrivingLock';
 
 /**
  * The scanner (D-LED6, owner 2026-11-23) — every document in the app is scanned here, on both phones: a
@@ -30,7 +31,16 @@ import {
 const CAMERA_STYLE = { flex: 1 } as const;
 const CAMERA_FILL = roleColors.dark.accent.replace('rgb(', 'rgba(').replace(')', ', 0.12)');
 
+/** Framing a page is photo capture, locked while moving (D-DA5); pages already taken survive the lock. */
 export default function Scanner() {
+  return (
+    <DrivingLock>
+      <ScannerScreen />
+    </DrivingLock>
+  );
+}
+
+function ScannerScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const request = useRef(currentScanRequest()).current;

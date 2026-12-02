@@ -27,8 +27,9 @@ export const MUST_BE_ABSENT = [
   'android.permission.SYSTEM_ALERT_WINDOW',
   'android.permission.READ_EXTERNAL_STORAGE',
   'android.permission.WRITE_EXTERNAL_STORAGE',
-  'android.permission.ACCESS_COARSE_LOCATION',
-  'android.permission.ACCESS_FINE_LOCATION',
+  'android.permission.ACCESS_BACKGROUND_LOCATION',
+  'android.permission.FOREGROUND_SERVICE_LOCATION',
+  'android.permission.ACTIVITY_RECOGNITION',
   'android.permission.RECORD_AUDIO',
 ];
 
@@ -39,6 +40,8 @@ export const MUST_BE_PRESENT = [
   'android.permission.VIBRATE',
   'android.permission.POST_NOTIFICATIONS',
   'android.permission.ACCESS_NETWORK_STATE',
+  'android.permission.ACCESS_COARSE_LOCATION',
+  'android.permission.ACCESS_FINE_LOCATION',
 ];
 
 export const REQUIRED_TARGET_SDK = 36;

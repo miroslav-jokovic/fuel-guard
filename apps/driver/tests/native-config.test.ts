@@ -185,20 +185,24 @@ describe('app.config.ts — the store variant (D-PR10)', () => {
 });
 
 describe('app.config.ts — Android permissions (D-PR7)', () => {
-  it('declares exactly the five permissions the app uses', async () => {
+  it('declares exactly the seven permissions the app uses (S6 adds while-in-use location)', async () => {
     expect((await store()).android?.permissions).toEqual([
       'android.permission.CAMERA',
       'android.permission.INTERNET',
       'android.permission.VIBRATE',
       'android.permission.POST_NOTIFICATIONS',
       'android.permission.ACCESS_NETWORK_STATE',
+      'android.permission.ACCESS_COARSE_LOCATION',
+      'android.permission.ACCESS_FINE_LOCATION',
     ]);
   });
 
-  it('blocks both location permissions, which MapLibre merges in unasked', async () => {
+  it('blocks background location, a location foreground service and activity recognition (S6.1)', async () => {
     const blocked = (await store()).android?.blockedPermissions ?? [];
-    expect(blocked).toContain('android.permission.ACCESS_FINE_LOCATION');
-    expect(blocked).toContain('android.permission.ACCESS_COARSE_LOCATION');
+    expect(blocked).toContain('android.permission.ACCESS_BACKGROUND_LOCATION');
+    expect(blocked).toContain('android.permission.FOREGROUND_SERVICE_LOCATION');
+    expect(blocked).toContain('android.permission.ACTIVITY_RECOGNITION');
+    expect(blocked).not.toContain('android.permission.ACCESS_FINE_LOCATION');
   });
 
   it('blocks external storage, audio and overlay too', async () => {
@@ -277,7 +281,7 @@ describe('app.config.ts — the privacy manifest (§6.0, P3.1 data matrix)', () 
     }
   });
 
-  it('collects nothing that would be a location declaration (D-PR6)', async () => {
+  it('collects no location: the S6 lock reads GPS speed on the phone and neither stores nor sends it', async () => {
     const types = ((await store()).ios?.privacyManifests?.NSPrivacyCollectedDataTypes ?? []).map(
       (t) => t.NSPrivacyCollectedDataType,
     );
@@ -433,19 +437,33 @@ describe('app.config.ts — chrome colours come from the theme (D-DB2)', () => {
   });
 });
 
-describe('app.config.ts — expo-location is gone (D-PR6)', () => {
-  it('is not in the plugin list', async () => {
-    expect(pluginNames(await store())).not.toContain('expo-location');
-    expect(pluginNames(await dev())).not.toContain('expo-location');
+describe('app.config.ts — expo-location, while in use only (S6, supersedes D-PR6)', () => {
+  it('is a dependency and a plugin in both variants', async () => {
+    expect(Object.keys(packageJson.dependencies)).toContain('expo-location');
+    expect(pluginNames(await store())).toContain('expo-location');
+    expect(pluginNames(await dev())).toContain('expo-location');
   });
 
-  it('is not a dependency', () => {
-    expect(Object.keys(packageJson.dependencies)).not.toContain('expo-location');
+  it('switches off every background, always, motion and foreground-service option by name', async () => {
+    const options = pluginOptions(await store(), 'expo-location');
+    expect(options.locationWhenInUsePermission).toMatch(/only while the app is open/);
+    for (const key of [
+      'locationAlwaysAndWhenInUsePermission',
+      'locationAlwaysPermission',
+      'motionUsagePermission',
+      'locationFullAccuracyPermission',
+      'isIosBackgroundLocationEnabled',
+      'isAndroidBackgroundLocationEnabled',
+      'isAndroidForegroundServiceEnabled',
+      'isAndroidMotionActivityEnabled',
+    ]) {
+      expect(options[key], key).toBe(false);
+    }
   });
 
-  it('declares no location purpose string, which would be a label with nothing behind it', async () => {
-    const plist = (await store()).ios?.infoPlist ?? {};
-    expect(Object.keys(plist).some((key) => key.includes('Location'))).toBe(false);
+  it('declares no background location mode on iOS', async () => {
+    const modes = ((await store()).ios?.infoPlist?.UIBackgroundModes ?? []) as string[];
+    expect(modes).not.toContain('location');
   });
 });
 

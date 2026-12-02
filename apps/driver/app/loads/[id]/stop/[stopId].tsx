@@ -39,6 +39,8 @@ import { messagePreview, sortThreads } from '@silvicom/shared';
 import { useThreads } from '@/features/messages/useMessages';
 import { haptics } from '@/lib/haptics';
 import { useFeatures } from '@/session/useFeatures';
+import { LockCard } from '@/features/motion/DrivingLock';
+import { useMotion } from '@/features/motion/useMotion';
 
 /**
  * Stop capture (Phase 3C, D21). The driver works one stop: photograph each required slot, then
@@ -77,6 +79,9 @@ export default function StopCapture() {
   const [countSlot, setCountSlot] = useState<string | null>(null);
   const [wayOut, setWayOut] = useState<Extract<CompleteGate, { kind: 'document' }> | null>(null);
   const { fontScale } = useWindowDimensions();
+  // While moving (D-DA5): the stop, its map and Navigate stay; photos, the reason note and the stop's
+  // actions wait for a stop. The screen's state (captures, page counts) is kept across the lock.
+  const { locked } = useMotion();
   const gone = !(listed && listedStop) && captures.length > 0 && lastSeen.current !== null;
   const load = gone ? lastSeen.current!.load : listed;
   const stop = gone ? lastSeen.current!.stop : listedStop;
@@ -172,6 +177,7 @@ export default function StopCapture() {
    * a counted one opens the scanner for the pages still missing.
    */
   const startCapture = (slot: string) => {
+    if (locked) return; // the footer shows the lock card; a row's camera must not open around it
     if (!isDocumentSlot(slot)) return void takePhoto(slot);
     const taken = pagesTaken(stop, captures, slot);
     const needed = declared[slot];
@@ -233,7 +239,7 @@ export default function StopCapture() {
       // Pinned, so the primary action is under the thumb without scrolling past the photos (D-DV10).
       // Hidden while the reason card is up, where its own confirm is the one decision.
       footer={
-        reasonMode ? undefined : (
+        reasonMode && !locked ? undefined : (
           <ActionBar>
             <View className={fontScale >= layout.largeTextBreakpoint ? 'gap-2' : 'flex-row gap-2'}>
               {navigateTo ? (
@@ -247,7 +253,7 @@ export default function StopCapture() {
                   />
                 </View>
               ) : null}
-              {primary ? (
+              {primary && !locked ? (
                 <View className={fontScale >= layout.largeTextBreakpoint ? '' : 'flex-[1.4]'}>
                   <Button
                     label={primary.label}
@@ -261,8 +267,9 @@ export default function StopCapture() {
                 </View>
               ) : null}
             </View>
+            {locked ? <LockCard /> : null}
             <View className={fontScale >= layout.largeTextBreakpoint ? 'gap-1' : 'flex-row gap-2'}>
-              {footer.quiet.map((action) => (
+              {(locked ? [] : footer.quiet).map((action) => (
                 <View key={action.kind} className={fontScale >= layout.largeTextBreakpoint ? '' : 'flex-1'}>
                   <Button label={action.label} variant="ghost" size="sm" onPress={() => onQuiet(action.kind)} />
                 </View>
@@ -345,7 +352,7 @@ export default function StopCapture() {
         onCancel={() => setWayOut(null)}
       />
 
-      {reasonMode ? (
+      {reasonMode && !locked ? (
         <Section>
           <Card>
             <AppText variant="navigationTitle">{reasonTitle}</AppText>
