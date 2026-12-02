@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { deepLinkFor, type NotificationCategory, type NotificationSeverity } from "@silvicom/shared";
 import { fetchAllPagedIn } from "../../lib/paging.js";
+import { recordPushAttempts } from "./communicationsSenders.js";
 
 /**
  * Notification emission + Expo Push delivery (Phase 5N, D53).
@@ -234,6 +235,7 @@ export async function deliverPending(
   interface Message { to: string; title: string; body: string; data: Record<string, unknown>; priority: string }
   const messages: Message[] = [];
   const tokenOf: string[] = [];
+  const rowOf: string[] = []; // ORC-M3: which notification each message carries, for the ledger
   for (const row of rows) {
     for (const token of byUser.get(row.audience_user_id) ?? []) {
       messages.push({
@@ -245,6 +247,7 @@ export async function deliverPending(
         priority: row.severity === "critical" ? "high" : "default",
       });
       tokenOf.push(token);
+      rowOf.push(row.id);
     }
   }
 
@@ -252,6 +255,7 @@ export async function deliverPending(
   let failed = 0;
   const failureReasons = new Set<string>();
   const deadTokens = new Set<string>();
+  const okRows = new Set<string>();
 
   for (let i = 0; i < messages.length; i += BATCH) {
     const slice = messages.slice(i, i + BATCH);
@@ -266,6 +270,7 @@ export async function deliverPending(
       tickets.forEach((ticket, n) => {
         if (ticket.status === "ok") {
           sent += 1;
+          if (rowOf[i + n]) okRows.add(rowOf[i + n]!);
           return;
         }
         failed += 1;
@@ -288,6 +293,9 @@ export async function deliverPending(
   const ids = rows.map((r) => r.id);
   const pushError = failureReasons.size ? [...failureReasons].slice(0, 5).join("; ").slice(0, 2000) : null;
   await admin.from("notification_events").update({ pushed_at: new Date().toISOString(), push_error: pushError }).in("id", ids);
+  // ORC-M3 (D-ORC17): the pushes that went to a driver, one ledger row per notification.
+  const attempted = new Set(rowOf);
+  await recordPushAttempts(admin, rows.filter((r) => attempted.has(r.id)), okRows);
 
   if (deadTokens.size > 0) {
     await admin

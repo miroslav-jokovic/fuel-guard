@@ -12,6 +12,7 @@ import {
 import type { Env } from "../../env.js";
 import { redactNumber, sendSms } from "../../lib/sms.js";
 import { ALERT_TEXT_LINE } from "./alertContacts.js";
+import { recordSmsSend } from "./communicationsSenders.js";
 
 /**
  * Alert texts: queued, held overnight, sent, and their outcome recorded (HOME-TIME-PLAN HT6, D-HT16,
@@ -103,7 +104,9 @@ async function sendQueuedText(admin: SupabaseClient, env: Env, orgId: string, ro
     return "skipped";
   }
 
-  const sent = await sendSms(env, { to: row.destination, body: alertTextBody(row.title, row.items.map((i) => i.line)), line: ALERT_TEXT_LINE });
+  const body = alertTextBody(row.title, row.items.map((i) => i.line));
+  const sent = await sendSms(env, { to: row.destination, body, line: ALERT_TEXT_LINE });
+  await recordSmsSend(admin, { orgId, to: row.destination, body, ok: sent.ok, messageId: sent.messageId, userId: row.user_id, sourceKey: `notification_deliveries:${row.id}` }); // ORC-M3
   if (sent.ok) {
     await settle({ status: "sent", sent_at: now.toISOString(), attempts: 1, provider_message_id: sent.messageId ?? null });
     return "sent";

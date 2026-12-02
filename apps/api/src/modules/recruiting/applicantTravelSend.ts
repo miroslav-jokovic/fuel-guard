@@ -75,6 +75,7 @@ export async function sendTravel(
   }, now);
   const email = await deliverApplicationMail(
     env, invitation.email, renderApplicantEmail("travel", vars, "", wording, { trip: tripLinesFor(trip, zone) }),
+    { admin, orgId, driverId }, // ORC-M3
   );
   return { email, text: textOutcome(text) };
 }

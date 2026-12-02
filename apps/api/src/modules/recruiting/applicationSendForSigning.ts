@@ -152,6 +152,7 @@ export async function sendForSigning(
   const carrier = await carrierName(admin, orgId);
   const email = await deliverApplicationMail(
     env, invitation.email, renderSigningLinkEmail(carrier, link, SIGN_LINK_LIFETIME_HOURS),
+    { admin, orgId, driverId: invitation.driver_id }, // ORC-M3
   );
   const text = await sendOrQueueSms(admin, env, {
     orgId, driverId: invitation.driver_id, invitationId: invitation.id, template: "signing_link", params: {},
