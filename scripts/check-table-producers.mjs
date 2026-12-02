@@ -136,6 +136,12 @@ const WAIVERS = new Map([
   // api_keys left on 2026-12-01 in API-2a: org/apiKeys/apiKeyUsage.ts stamps last_used_at/last_used_ip.
   // api_key_requests left on 2026-12-01 in API-2b: org/apiKeys/apiKeyRequestsRoutes.ts writes it. api_key_usage_daily
   // needs no entry — its own RPC (api_key_usage_add) writes it.
+  //
+  // OPERATIONS-ORCHESTRATOR-PLAN ORC-K2 (0691) is schema-only: a migration and its first reader never share a merge.
+  // Runs, steps, actions and action events need no entry — 0691's own RPCs write them. These two are written by
+  // ORC-K4's admin-only settings + promotion API (modules/ops/), and leave in that merge.
+  ["ops_playbook_settings", "OPERATIONS-ORCHESTRATOR-PLAN ORC-K4 — /settings/operations writes mode, pilot, holdout, limits"],
+  ["ops_promotions", "OPERATIONS-ORCHESTRATOR-PLAN ORC-K4 — the promotion route records each owner decision"],
 ]);
 
 const files = readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort();

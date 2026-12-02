@@ -40,6 +40,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { partitionParentOf, partitionRuleSelfTest } from "./lib/partitions.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const MANIFEST = join(ROOT, "scripts", "table-modules.json");
@@ -125,14 +126,21 @@ export function checkLifecycle(manifest, { rules, forbidden }, partitionedTables
 
     // 5. partition claim
     if (l.partition && !partitionedTables.has(t)) errors.push(`${t}: declares partition "${l.partition}" but is not partitioned in supabase/schema.generated.sql`);
+    // 6. a partition child is storage of its parent (scripts/lib/partitions.mjs), never a manifest entry
+    if (partitionParentOf(t, partitionedTables)) errors.push(`${t}: is a partition child of ${partitionParentOf(t, partitionedTables)} — declare the parent only`);
   }
   return errors;
 }
 
-/** Tables declared `partition by` in the applied-state snapshot. */
+/**
+ * Tables partitioned by range in the applied-state snapshot. `gen-schema-snapshot.mjs` marks a
+ * partitioned parent's header `[PARTITIONED: RANGE (<key>)]` (Q-ORC1 amendment, 2026-12-02); the
+ * DDL form is still recognised for any SQL text handed in.
+ */
 export function partitionedIn(sql) {
   const out = new Set();
   for (const m of sql.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?(?:public\.)?([a-z_][a-z0-9_]*)[\s\S]*?partition\s+by\s+range/gi)) out.add(m[1].toLowerCase());
+  for (const m of sql.matchAll(/^-- table ([a-z_][a-z0-9_]*)\s.*\[PARTITIONED: RANGE \(/gim)) out.add(m[1].toLowerCase());
   return out;
 }
 
@@ -164,6 +172,12 @@ function selfTest(manifest, retention) {
 
   // partitionedIn must actually recognise a partitioned table
   if (!partitionedIn("create table public.foo (id uuid, created_at timestamptz) partition by range (created_at);").has("foo")) fails.push("partitionedIn did not recognise a partitioned table");
+  if (!partitionedIn("-- table foo  [RLS]  [PARTITIONED: RANGE (created_at)]\n  id  uuid").has("foo")) fails.push("partitionedIn did not recognise the snapshot's partitioned-table header");
+  if (partitionedIn("-- table foo  [RLS]\n  id  uuid").size) fails.push("partitionedIn claimed an unpartitioned snapshot table");
+  // a child named in the manifest is refused
+  const childManifest = { tables: { [`${anyTable}_y2026m12`]: manifest.tables[anyTable] } };
+  if (!run(childManifest, new Set([anyTable])).some((e) => e.includes("partition child"))) fails.push("partition-child detector did not fire on a manifest entry for a child");
+  fails.push(...partitionRuleSelfTest().map((f) => `partition naming rule — ${f}`));
   return fails;
 }
 
@@ -173,7 +187,7 @@ const retention = parseRetention(`${readFileSync(RETENTION_TS, "utf8")}\n${readF
 if (process.argv.includes("--self-test")) {
   const fails = selfTest(manifest, retention);
   if (fails.length) { for (const f of fails) console.error(`✗ self-test: ${f}`); process.exit(1); }
-  console.log("✓ table-lifecycle self-test — all eight detectors fire on synthetic violations.");
+  console.log("✓ table-lifecycle self-test — all nine detectors and the partition naming rule fire on synthetic violations.");
   process.exit(0);
 }
 

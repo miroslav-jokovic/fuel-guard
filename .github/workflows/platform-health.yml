@@ -23,6 +23,7 @@ on:
   pull_request:
     paths:
       - "scripts/platform-health.mjs"
+      - "scripts/lib/partitions.mjs"
       - "scripts/release-notify.mjs"
       - ".github/workflows/platform-health.yml"
 

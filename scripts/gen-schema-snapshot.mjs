@@ -11,6 +11,13 @@
  * chained onto `lint:migrations` fails when someone edits the snapshot by hand or forgets to
  * regenerate — the `lint:codegen` convention.
  *
+ * PARTITIONED TABLES (Q-ORC1 amendment, 2026-12-02): a partitioned parent (relkind 'p') is rendered
+ * as a table, its header marked `[PARTITIONED: RANGE (<key>)]` — which is what check-table-lifecycle's
+ * `partitionedIn` reads. Its children (`<parent>_yYYYYmMM`, `<parent>_default`, scripts/lib/partitions.mjs)
+ * are NOT rendered: they are storage of the parent, and the months a database holds depend on the
+ * date it was built, so rendering them would change this file every month. With no partitioned table
+ * the output is byte-identical to the version before partitions existed.
+ *
  * NOT a drift guard against production: that needs `supabase db diff --linked` and a DB secret
  * in CI (MIGRATION-DISCIPLINE §4, still optional). This guards the REPO's own coherence.
  */
@@ -18,6 +25,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { partitionParentOf } from "./lib/partitions.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const MIG = join(ROOT, "supabase", "migrations");
@@ -69,15 +77,18 @@ lines.push("-- diffs. Migrations remain the single source of truth; this is thei
 lines.push(`-- Migrations applied: ${files.length} (through ${files[files.length - 1]})`);
 lines.push("");
 
-const tables = await q(`
-  select c.relname as name, obj_description(c.oid) as comment, c.relrowsecurity as rls
+const allTables = await q(`
+  select c.relname as name, obj_description(c.oid) as comment, c.relrowsecurity as rls,
+         case when c.relkind = 'p' then pg_get_partkeydef(c.oid) end as partkey
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
-   where n.nspname = 'public' and c.relkind = 'r'
+   where n.nspname = 'public' and c.relkind in ('r', 'p')
    order by c.relname`);
+const parents = new Set(allTables.filter((t) => t.partkey).map((t) => t.name));
+const tables = allTables.filter((t) => partitionParentOf(t.name, parents) === null);
 
 for (const t of tables) {
   lines.push(`-- ============================================================================`);
-  lines.push(`-- table ${t.name}${t.rls ? "  [RLS]" : "  [NO RLS]"}`);
+  lines.push(`-- table ${t.name}${t.rls ? "  [RLS]" : "  [NO RLS]"}${t.partkey ? `  [PARTITIONED: ${t.partkey}]` : ""}`);
   if (t.comment) for (const cl of String(t.comment).match(/.{1,96}(\s|$)/g) ?? []) lines.push(`--   ${cl.trim()}`);
   const cols = await q(`
     select column_name, data_type, is_nullable, column_default

@@ -20,6 +20,13 @@
  * cache is one extra 15-minute delay, never a missed alarm and never a repeat.
  *
  * Recipients, providers and fallback secrets are release-notify.mjs's, unchanged (0427).
+ *
+ * Since 2026-12-02 (Q-ORC1 amendment, ORC-K2) also the PARTITIONED tables, read straight from the
+ * database with the same read-only management-API token the recipient list uses: a row in a
+ * catch-all (`<parent>_default`) means a month was never created — the runner missed its job — and
+ * next month missing means it is about to. `partition_health()` (0691) answers both for every
+ * partitioned table, so PH-23's tables inherit the alarm. Before 0691 reaches production the read
+ * fails; that is logged and gives no verdict, never a page.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -55,6 +62,38 @@ export function classify(read) {
   if (v.webPush?.state === "key_rejected") return "webPush:key_rejected";
   if (v.schema?.drift === true) return `schema:${v.schema.state ?? "drift"}`;
   return "";
+}
+
+/**
+ * The partitioned tables' verdict from `partition_health()` rows ("" = healthy, or rows unreadable). Pure.
+ * A row in a catch-all outranks a month not yet created: rows are already in the wrong place.
+ */
+export function classifyPartitions(rows) {
+  if (!Array.isArray(rows)) return "";
+  const full = rows.find((r) => Number(r.default_rows) > 0);
+  if (full) return `partitions:${full.parent}:default_rows`;
+  const unready = rows.find((r) => r.next_month_ready === false);
+  if (unready) return `partitions:${unready.parent}:next_month_missing`;
+  return "";
+}
+
+/** `partition_health()` in production, or null when it cannot be read (no token, or 0691 not applied). */
+async function readPartitions(env) {
+  if (!env.SUPABASE_ACCESS_TOKEN || !env.SUPABASE_PROJECT_REF) return null;
+  try {
+    const res = await fetch(`https://api.supabase.com/v1/projects/${env.SUPABASE_PROJECT_REF}/database/query`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${env.SUPABASE_ACCESS_TOKEN}`, "content-type": "application/json" },
+      body: JSON.stringify({ query: "select parent, default_rows, next_month_ready from public.partition_health()", read_only: true }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rows = await res.json();
+    return Array.isArray(rows) ? rows : null;
+  } catch (e) {
+    console.log(`::warning::Platform health: could not read partition_health() (${e.message}) — no partition verdict this run.`);
+    return null;
+  }
 }
 
 /**
@@ -99,6 +138,15 @@ const WHAT = {
     "Chat notifications to phones are being refused (401/403) by the push services for more devices than still receive them — the Web Push key pair in Parameter Store (/silvicom/production/api/WEB_PUSH_VAPID_*) does not match what the devices subscribed with. docs/DEPLOYMENT.md, \"Office chat on the phone\".",
 };
 
+/** A partitioned table's alarm (Q-ORC1 amendment). Pure. */
+function partitionWhat(problem) {
+  const [, table, kind] = problem.split(":");
+  if (kind === "default_rows") {
+    return `Rows of ${table} are landing in its catch-all partition (${table}_default): a month was never created, so the orchestrator's runner has stopped creating months (ops_ensure_partitions). Nothing is lost, but that month cannot be created until those rows are moved — a person's job, not a retry.`;
+  }
+  return `Next month's partition of ${table} does not exist yet: the orchestrator's runner has not created it (ops_ensure_partitions). From the 1st, rows will land in the catch-all.`;
+}
+
 /** A scheduler lane's alarm, in words an owner can act on at night (D-RLY3). Pure. */
 function laneWhat(problem) {
   const [, lane, state] = problem.split(":");
@@ -119,9 +167,11 @@ export function compose(send, problem, e) {
     WHAT[problem] ??
     (problem.startsWith("schedulers:")
       ? laneWhat(problem)
-      : problem.startsWith("schema:")
-        ? `Production's schema does not match its code (schema.state = ${problem.slice(7)}).`
-        : `Platform check: ${problem}.`);
+      : problem.startsWith("partitions:")
+        ? partitionWhat(problem)
+        : problem.startsWith("schema:")
+          ? `Production's schema does not match its code (schema.state = ${problem.slice(7)}).`
+          : `Platform check: ${problem}.`);
   if (send === "recovered") {
     return {
       subject: `Recovered: production platform check is healthy again`,
@@ -161,7 +211,8 @@ async function check() {
   if (!env.API_URL) throw new Error("API_URL is not set");
   const file = env.STATE_FILE || "platform-health-state.json";
   const read = await readVersion(env.API_URL);
-  const problem = classify(read);
+  // The API's own verdict first (an unreachable API outranks everything); partitions after it.
+  const problem = classify(read) || classifyPartitions(await readPartitions(env));
   const prev = readState(file);
   const { next, send } = decide(prev, problem);
   writeFileSync(file, JSON.stringify(next));
@@ -239,6 +290,12 @@ function selfTest() {
   eq("chat push off, pending, degraded or unknown pages nothing", ["off", "pending", "degraded", "unknown"].map((state) => classify(v({ webPush: { state } }))).join(""), "");
   eq("a refused key outranks drift", classify(v({ webPush: { state: "key_rejected" }, schema: { state: "ahead", drift: true } })), "webPush:key_rejected");
   eq("a refused key's alert names the setting", compose("alert", "webPush:key_rejected", { url: "u" }).text.includes("WEB_PUSH_VAPID"), true);
+  eq("empty catch-alls with next month ready are healthy", classifyPartitions([{ parent: "ops_playbook_runs", default_rows: "0", next_month_ready: true }]), "");
+  eq("a row in a catch-all is a problem, named by table", classifyPartitions([{ parent: "ops_playbook_runs", default_rows: 0, next_month_ready: true }, { parent: "ops_action_events", default_rows: "3", next_month_ready: true }]), "partitions:ops_action_events:default_rows");
+  eq("a missing next month is a problem", classifyPartitions([{ parent: "ops_playbook_steps", default_rows: 0, next_month_ready: false }]), "partitions:ops_playbook_steps:next_month_missing");
+  eq("rows in a catch-all outrank a missing month", classifyPartitions([{ parent: "a", default_rows: 0, next_month_ready: false }, { parent: "b", default_rows: 1, next_month_ready: true }]), "partitions:b:default_rows");
+  eq("an unreadable partition read gives no verdict", classifyPartitions(null), "");
+  eq("a catch-all alert names the table and the function", ["ops_action_events_default", "ops_ensure_partitions"].every((w) => compose("alert", "partitions:ops_action_events:default_rows", { url: "u" }).text.includes(w)), true);
   eq("a stale lane's alert says what stopped", compose("alert", "schedulers:general:stale", { url: "u" }).text.includes("Samsara"), true);
 
   const one = decide(null, "schema:ahead");

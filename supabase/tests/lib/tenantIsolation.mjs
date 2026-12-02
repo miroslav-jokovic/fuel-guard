@@ -21,6 +21,7 @@
  * pass (no row to see) is the thing to avoid above all — an empty table trivially returns 0 and would
  * report as isolation it never tested — so a table this module cannot seed is a FAILURE, not a skip.
  */
+import { partitionParentOf } from "../../../scripts/lib/partitions.mjs";
 
 /** RLS tables that legitimately have no org_id. Each entry is a decision, not an oversight. */
 const NO_ORG_COLUMN = {
@@ -69,7 +70,7 @@ async function introspect(db) {
       join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
       join pg_type t on t.oid = a.atttypid
       left join pg_attrdef d on d.adrelid = c.oid and d.adnum = a.attnum
-     where n.nspname = 'public' and c.relkind = 'r'
+     where n.nspname = 'public' and c.relkind in ('r', 'p')
      order by c.relname, a.attnum`)
   ).rows;
 
@@ -135,16 +136,21 @@ async function introspect(db) {
      order by e.enumsortorder`)
   ).rows;
 
-  const tables = (
+  // Partitioned tables (Q-ORC1 amendment, 2026-12-02): the PARENT (relkind 'p') is the table a client
+  // queries and the one RLS is checked on; its children (`<parent>_yYYYYmMM`, `<parent>_default`) fold
+  // into it by the one naming rule in scripts/lib/partitions.mjs, exactly as in the schema tooling.
+  const allTables = (
     await db.query(`
-    select c.relname as tbl, c.relrowsecurity as rls,
+    select c.relname as tbl, c.relrowsecurity as rls, c.relkind = 'p' as partitioned,
            exists(select 1 from pg_attribute a
                    where a.attrelid = c.oid and a.attname = 'org_id'
                      and a.attnum > 0 and not a.attisdropped) as has_org
       from pg_class c join pg_namespace n on n.oid = c.relnamespace
-     where n.nspname = 'public' and c.relkind = 'r'
+     where n.nspname = 'public' and c.relkind in ('r', 'p')
      order by 1`)
   ).rows;
+  const parents = new Set(allTables.filter((t) => t.partitioned).map((t) => t.tbl));
+  const tables = allTables.filter((t) => partitionParentOf(t.tbl, parents) === null);
 
   const byTable = new Map();
   for (const c of cols) {

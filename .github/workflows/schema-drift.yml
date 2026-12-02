@@ -23,6 +23,7 @@ on:
   pull_request:
     paths:
       - "scripts/schema-drift.mjs"
+      - "scripts/lib/partitions.mjs"
       - ".github/workflows/schema-drift.yml"
 
 jobs:
