@@ -4,6 +4,7 @@ import { PDFDocument } from "pdf-lib";
 import {
   PAPER_STACK_MAX_PAGES,
   planParts,
+  type CoverSheetSubject,
   type PaperStackFailure,
   type PaperStackRegisterRequest,
   type PaperStackRegisterResponse,
@@ -13,8 +14,9 @@ import { chunks } from "../../../lib/paging.js";
 import { scanStack } from "./findCoverSheets.js";
 
 /**
- * Scanned stacks of paper driver files: register the upload, split it, read it back
- * (DRIVER-PAPER-INTAKE-PLAN PI2; tables 0572). THE ONE FILE THAT WRITES `paper_intake_stacks` and
+ * Scanned stacks of paper files: register the upload, split it, read it back (DRIVER-PAPER-INTAKE-PLAN
+ * PI2; tables 0572). Since UNIT-PAPER-INTAKE-PLAN UPI2 (0686) a stack may hold drivers', trucks', trailers'
+ * and the Company's papers, each run under its own cover sheet (D-UPI1). THE ONE FILE THAT WRITES `paper_intake_stacks` and
  * `paper_intake_parts` (`lint:table-writers`).
  *
  * ── THE THREE STEPS ──────────────────────────────────────────────────────────────────────────────
@@ -37,6 +39,18 @@ import { scanStack } from "./findCoverSheets.js";
 export const PAPER_INTAKE_BUCKET = "paper-intake";
 const stackPath = (orgId: string, stackId: string) => `${orgId}/${stackId}/stack.pdf`;
 const partPath = (orgId: string, stackId: string, index: number) => `${orgId}/${stackId}/part-${String(index).padStart(3, "0")}.pdf`;
+
+/** Whose pages a piece holds (0686). */
+export type PieceSubjectType = "driver" | "tractor" | "trailer" | "organization";
+
+/**
+ * Whose a piece is: its subject, or — for a piece written by code older than 0686, which knew only
+ * drivers — its driver; null when nobody's. Every reader of a piece asks this, never `driver_id` alone.
+ */
+export function pieceSubject(part: { subject_type: PieceSubjectType | null; subject_id: string | null; driver_id: string | null }): { type: PieceSubjectType; id: string } | null {
+  if (part.subject_type && part.subject_id) return { type: part.subject_type, id: part.subject_id };
+  return part.driver_id ? { type: "driver", id: part.driver_id } : null;
+}
 
 export type PaperIntakeError = { code: "query_failed" | "sign_failed" | "not_found" | "not_uploadable"; error: string };
 const fail = (code: PaperIntakeError["code"], error: string): PaperIntakeError => ({ code, error });
@@ -120,14 +134,33 @@ async function setStatus(admin: SupabaseClient, orgId: string, stackId: string, 
 const failWith = (admin: SupabaseClient, orgId: string, stackId: string, code: PaperStackFailure) =>
   setStatus(admin, orgId, stackId, { status: "failed", failure_code: code }).then(() => ({ outcome: "failed" as const, failure: code }));
 
-/** Of the driver ids the cover sheets name, the ones on this org's roster. A sheet naming anyone else owns nothing. */
-async function rosterIds(admin: SupabaseClient, orgId: string, ids: string[]): Promise<Set<string>> {
+const subjectKey = (s: CoverSheetSubject) => `${s.subjectType}:${s.id}`;
+
+/**
+ * Of the subjects the cover sheets name, the ones that are this organization's own: a driver on its
+ * roster, a truck or trailer in its fleet, or the organization itself (UPI2). A sheet naming anything
+ * else owns nothing. Each type is checked against its own table — a truck's id is never looked for among
+ * trailers, so a uuid that happens to exist in the wrong table cannot claim pages.
+ */
+async function ownSubjects(admin: SupabaseClient, orgId: string, subjects: CoverSheetSubject[]): Promise<Set<string>> {
   const found = new Set<string>();
-  for (const part of chunks([...new Set(ids)])) {
+  const idsOf = (type: CoverSheetSubject["subjectType"]) => [...new Set(subjects.filter((s) => s.subjectType === type).map((s) => s.id))];
+  for (const part of chunks(idsOf("driver"))) {
     const { data, error } = await admin.from("drivers").select("id").eq("org_id", orgId).in("id", part);
     if (error) throw new Error(`drivers: ${error.message}`);
-    for (const d of (data ?? []) as Array<{ id: string }>) found.add(d.id);
+    for (const d of (data ?? []) as Array<{ id: string }>) found.add(`driver:${d.id}`);
   }
+  for (const part of chunks(idsOf("tractor"))) {
+    const { data, error } = await admin.from("vehicles").select("id").eq("org_id", orgId).in("id", part);
+    if (error) throw new Error(`vehicles: ${error.message}`);
+    for (const d of (data ?? []) as Array<{ id: string }>) found.add(`tractor:${d.id}`);
+  }
+  for (const part of chunks(idsOf("trailer"))) {
+    const { data, error } = await admin.from("trailers").select("id").eq("org_id", orgId).in("id", part);
+    if (error) throw new Error(`trailers: ${error.message}`);
+    for (const d of (data ?? []) as Array<{ id: string }>) found.add(`trailer:${d.id}`);
+  }
+  if (idsOf("organization").includes(orgId)) found.add(`organization:${orgId}`);
   return found;
 }
 
@@ -165,17 +198,16 @@ export async function splitStack(
   const scan = await scanStack(bytes, PAPER_STACK_MAX_PAGES);
   if (!scan.ok) return failWith(admin, orgId, stackId, scan.code);
 
-  const onRoster = await rosterIds(admin, orgId, scan.sheets.map((s) => s.driverId));
-  const known = scan.sheets.filter((s) => onRoster.has(s.driverId));
-  // A sheet naming a driver not on this roster (merged away, or another carrier's sheet) still ENDS the
-  // previous driver's run: its pages become nobody's, never the previous driver's. So it stays in the
-  // plan as a boundary, under a driver id the plan then treats as unknown.
-  const UNKNOWN = "00000000-0000-0000-0000-000000000000";
-  const plan = planParts(
+  const own = await ownSubjects(admin, orgId, scan.sheets.map((s) => s.subject));
+  const known = scan.sheets.filter((s) => own.has(subjectKey(s.subject)));
+  // A sheet naming a subject that is not this organization's (a driver merged away, another carrier's
+  // sheet) still ENDS the previous run: its pages become nobody's, never the previous subject's. So it
+  // stays in the plan as a boundary, under a marker the plan then turns into "no owner".
+  const plan = planParts<CoverSheetSubject | "unknown">(
     scan.pageCount,
-    scan.sheets.map((s) => (onRoster.has(s.driverId) ? s : { page: s.page, driverId: UNKNOWN })),
+    scan.sheets.map((s) => ({ page: s.page, subject: own.has(subjectKey(s.subject)) ? s.subject : ("unknown" as const) })),
     new Set(scan.blankPages),
-  ).map((p) => (p.driverId === UNKNOWN ? { ...p, driverId: null, basis: "none" as const } : p));
+  ).map((p) => (p.subject === "unknown" ? { ...p, subject: null, basis: "none" as const } : { ...p, subject: p.subject }));
 
   const source = await PDFDocument.load(bytes, { ignoreEncryption: true });
   const rows: Array<Record<string, unknown>> = [];
@@ -192,7 +224,10 @@ export async function splitStack(
       org_id: orgId,
       stack_id: stackId,
       part_index: index,
-      driver_id: part.driverId,
+      subject_type: part.subject?.subjectType ?? null,
+      subject_id: part.subject?.id ?? null,
+      // Kept beside the subject until its last reader is gone (0686): a driver's piece still says so here.
+      driver_id: part.subject?.subjectType === "driver" ? part.subject.id : null,
       basis: part.basis,
       stack_pages: part.pages,
       object_path: path,

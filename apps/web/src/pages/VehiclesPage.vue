@@ -41,6 +41,7 @@ import PageHeader from "@/components/ui/PageHeader.vue";
 import VehicleForm from "@/features/roster/VehicleForm.vue";
 import VehicleSetupImport from "@/features/roster/VehicleSetupImport.vue";
 import { useToastStore } from "@/stores/toast";
+import UnitCoverSheetButton from "@/features/paper-intake/UnitCoverSheetButton.vue";
 import { BADGE_BASE, toneClass } from "@/lib/badges";
 import { formatDate } from "@/lib/format";
 import { useOrgTimezone } from "@/composables/useOrgTimezone";
@@ -308,6 +309,7 @@ async function onRetire(v: Vehicle) {
 
     <!-- Bulk idle-reduction capability: select trucks, then set APU / Optimized-Idle on all of them at once. -->
     <BulkActionBar v-if="session.can('equipment')" :count="selectedCount" @clear="selected = new Set()">
+      <UnitCoverSheetButton subject="tractor" :ids="[...selected]" />
       <template #note>Set idle-reduction capability:</template>
       <BaseButton size="sm" :disabled="bulkUpdate.isPending.value" @click="bulkSetCapability({ has_apu: true }, 'Marked as having an APU')">Has APU</BaseButton>
       <BaseButton size="sm" :disabled="bulkUpdate.isPending.value" @click="bulkSetCapability({ has_apu: false, apu_type: 'none' }, 'Marked as no APU')">No APU</BaseButton>

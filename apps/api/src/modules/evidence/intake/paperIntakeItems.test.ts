@@ -14,7 +14,7 @@ const base = (driverId: string | null, pages: number) => ({
   orgId: ORG,
   batchId: "batch-1",
   sourceId: "src-1",
-  part: { part_index: 0, driver_id: driverId, stack_pages: Array.from({ length: pages }, (_, i) => i + 10), sha256: "a".repeat(64) },
+  part: { part_index: 0, subject_type: null, subject_id: null, driver_id: driverId, stack_pages: Array.from({ length: pages }, (_, i) => i + 10), sha256: "a".repeat(64) },
 });
 const paper = (over: Record<string, unknown>) => ({
   pageFrom: null, pageTo: null, kind: null, title: null, issuer: null, unitNumbers: [], vins: [], plates: [],
@@ -26,6 +26,22 @@ const readOf = vi.hoisted(() => ({ fn: vi.fn() }));
 vi.mock("../../document-reading/index.js", () => ({ readOfBytes: (...a: unknown[]) => readOf.fn(...a) }));
 
 describe("itemsForPiece", () => {
+  it("scopes a piece under a truck's or the Company's cover sheet to that subject (UPI2)", () => {
+    const TRUCK = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+    const truckPiece = { ...base(null, 2), part: { ...base(null, 2).part, subject_type: "tractor" as const, subject_id: TRUCK } };
+    const rows = itemsForPiece(truckPiece, [paper({ pageFrom: 1, pageTo: 1, kind: "irp", unitNumbers: ["789"] })], []);
+    expect(rows.map((r) => [r.scope_subject_type, r.scope_subject_id, r.proposed_subject_type, r.proposed_subject_id, r.match_basis])).toEqual([
+      ["tractor", TRUCK, "tractor", TRUCK, "scope"],
+      ["tractor", TRUCK, "tractor", TRUCK, "scope"],
+    ]);
+    const company = { ...base(null, 1), part: { ...base(null, 1).part, subject_type: "organization" as const, subject_id: ORG } };
+    expect(itemsForPiece(company, [paper({ kind: "insurance" })], [])[0]).toMatchObject({ scope_subject_type: "organization", proposed_subject_type: "organization" });
+  });
+
+  it("reads a piece written before 0686 — driver_id alone — as that driver's", () => {
+    expect(itemsForPiece(base(A, 1), null, [])[0]).toMatchObject({ scope_subject_type: "driver", scope_subject_id: A });
+  });
+
   it("makes one row per paper, dated from what is printed, owned by the cover sheet's driver", () => {
     const rows = itemsForPiece(base(A, 4), [
       paper({ pageFrom: 1, pageTo: 2, kind: "employment_application", issuedOn: "03/01/2019" }),

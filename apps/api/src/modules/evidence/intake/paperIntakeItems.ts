@@ -9,6 +9,7 @@ import {
   type DriverCandidate,
 } from "@silvicom/shared";
 import { readOfBytes } from "../../document-reading/index.js";
+import { pieceSubject, type PieceSubjectType } from "./paperIntake.js";
 
 /**
  * A stack's pieces, read, become review rows (DRIVER-PAPER-INTAKE-PLAN PI3). THE FILE THAT WRITES
@@ -31,8 +32,8 @@ import { readOfBytes } from "../../document-reading/index.js";
  * thing that cannot be got back.
  *
  * ── WHOSE ────────────────────────────────────────────────────────────────────────────────────────
- * A piece cut after a driver's cover sheet is that driver's (`scope`, basis `scope`) — the sheet is the
- * office's word, not a guess. A piece with no sheet asks the matcher (`proposeFileSubject`) with the
+ * A piece cut after a cover sheet is that sheet's subject's — a driver, a truck, a trailer or the Company
+ * (`scope`, basis `scope`, UPI2) — the sheet is the office's word, not a guess. A piece with no sheet asks the matcher (`proposeFileSubject`) with the
  * licence number and name the reader printed; two equal candidates propose nobody (UF7b1).
  *
  * ── DATES ────────────────────────────────────────────────────────────────────────────────────────
@@ -46,6 +47,9 @@ const KINDS = new Set<string>(COMPLIANCE_DOCUMENT_KINDS);
 
 interface PartRow {
   part_index: number;
+  /** The cover sheet's subject (0686). A piece written by code older than 0686 names a driver in `driver_id` only. */
+  subject_type: PieceSubjectType | null;
+  subject_id: string | null;
   driver_id: string | null;
   stack_pages: number[];
   sha256: string;
@@ -87,7 +91,7 @@ export function itemsForPiece(
   roster: readonly DriverCandidate[],
 ): ItemRow[] {
   const pageCount = base.part.stack_pages.length;
-  const scope = base.part.driver_id ? { type: "driver" as const, id: base.part.driver_id } : null;
+  const scope = pieceSubject(base.part);
   const row = (from: number, to: number, paper: CompliancePaper | null): ItemRow => {
     const proposal = scope
       ? { subject: scope, basis: "scope" as const }
@@ -103,9 +107,9 @@ export function itemsForPiece(
       source_id: base.sourceId,
       page_from: from,
       page_to: to,
-      scope_subject_type: scope ? "driver" : null,
+      scope_subject_type: scope?.type ?? null,
       scope_subject_id: scope?.id ?? null,
-      proposed_subject_type: proposal.subject ? "driver" : null,
+      proposed_subject_type: proposal.subject?.type ?? null,
       proposed_subject_id: proposal.subject?.id ?? null,
       proposed_kind: paper?.kind && KINDS.has(paper.kind) && paper.kind !== "other" ? paper.kind : null,
       proposed_issued_on: parsePrintedDate(paper?.issuedOn),
@@ -143,7 +147,7 @@ async function rosterOf(admin: SupabaseClient, orgId: string): Promise<DriverCan
 export async function syncStackItems(admin: SupabaseClient, orgId: string, stack: { id: string; batchId: string }): Promise<StackReading> {
   const parts = await admin
     .from("paper_intake_parts")
-    .select("part_index, driver_id, stack_pages, sha256")
+    .select("part_index, subject_type, subject_id, driver_id, stack_pages, sha256")
     .eq("org_id", orgId)
     .eq("stack_id", stack.id)
     .order("part_index");
@@ -167,7 +171,7 @@ export async function syncStackItems(admin: SupabaseClient, orgId: string, stack
 
     const parsed = read.status === "done" ? compliancePaperBatchSchema.safeParse(read.result) : null;
     const papers = parsed?.success ? parsed.data.papers : null;
-    if (!part.driver_id && papers?.length) roster ??= await rosterOf(admin, orgId);
+    if (!pieceSubject(part) && papers?.length) roster ??= await rosterOf(admin, orgId);
     const rows = itemsForPiece({ orgId, batchId: stack.batchId, sourceId, part }, papers, roster ?? []);
     const ins = await admin.from("file_intake_items").insert(rows);
     // 0573's index: another request turned this piece into rows a moment ago — the answer we wanted.

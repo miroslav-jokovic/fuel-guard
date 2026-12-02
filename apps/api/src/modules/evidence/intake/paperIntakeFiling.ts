@@ -49,6 +49,7 @@ interface ItemRow {
   page_from: number;
   page_to: number;
   status: string;
+  scope_subject_type: string | null;
   proposed_subject_id: string | null;
   proposed_kind: string | null;
   proposed_issued_on: string | null;
@@ -58,7 +59,7 @@ interface ItemRow {
 async function loadPending(admin: SupabaseClient, orgId: string, itemId: string): Promise<ItemRow | FilingError> {
   const { data, error } = await admin
     .from("file_intake_items")
-    .select("id, batch_id, source_id, page_from, page_to, status, proposed_subject_id, proposed_kind, proposed_issued_on, proposed_expires_on")
+    .select("id, batch_id, source_id, page_from, page_to, status, scope_subject_type, proposed_subject_id, proposed_kind, proposed_issued_on, proposed_expires_on")
     .eq("org_id", orgId)
     .eq("id", itemId)
     .maybeSingle();
@@ -106,6 +107,11 @@ export async function fileIntakeItem(
 ): Promise<FilingOutcome | FilingError> {
   const item = await loadPending(admin, orgId, itemId);
   if ("code" in item) return item;
+  // A paper under a truck's, trailer's or the Company's cover sheet is the equipment section's to file
+  // (UNIT-PAPER-INTAKE-PLAN D-UPI7); this door is `roster: manage`, so it must not be a way onto a unit's file.
+  if (item.scope_subject_type && item.scope_subject_type !== "driver") {
+    return fail("refused", "This paper was scanned under a unit's cover sheet. File it from Unit papers.");
+  }
 
   const driver = await admin.from("drivers").select("id, status").eq("org_id", orgId).eq("id", req.driverId).maybeSingle();
   if (driver.error) return fail("failed", driver.error.message);
