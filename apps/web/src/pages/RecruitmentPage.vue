@@ -197,9 +197,9 @@ watch([search, phase, waitingOn], () => {
 });
 
 const columns: DataTableColumn[] = [
-  { key: "full_name", label: "Applicant", card: "title" },
+  { key: "full_name", label: "Applicant", card: "title", width: "lg", cellClass: "whitespace-normal max-w-sm" }, // wraps: audit 2026-12-01
   { key: "stage", label: "Stage", card: "status" },
-  { key: "next", label: "Next action", card: "sentence" },
+  { key: "next", label: "Next action", card: "sentence", width: "xl", cellClass: "whitespace-normal max-w-72" },
   { key: "waiting_on", label: "Waiting on", card: "figure" },
   { key: "days_waiting", label: "Days waiting", numeric: true, sortable: true, card: "figure" },
 ];
@@ -355,11 +355,8 @@ async function setArchived(applicant: PipelineApplicant, archived: boolean) {
           <FilterSelect v-model="view" label="Show" :options="VIEW_FILTERS" />
         </template>
       </FilterBar>
-      <!-- `cards-below`: the five columns need ~860 px with the name and next action wrapped; under that
-           (a 1024 px window with the sidebar open leaves the card 646 px) the rows are cards. -->
       <DataTable
-        embedded
-        :cards-below="880"
+        embedded :cards-below="880"
         :columns="columns"
         :rows="paged"
         row-key="driver_id"
@@ -396,17 +393,11 @@ async function setArchived(applicant: PipelineApplicant, archived: boolean) {
           </template>
         </template>
 
-        <!-- ⚠ This cell WRAPS, and it is the only one that does (Applicants audit, 2026-12-01). The table's
-             no-wrap default held a long name, "invited …" and the last note on one line, so at 1280 px the
-             table was 1259 px inside a 902 px card and "Days waiting" — the board's own sort — sat off the
-             right edge. The name keeps its line, the date goes under it, and the note may wrap. -->
         <template #cell-full_name="{ row }">
-          <div class="min-w-40 max-w-sm whitespace-normal">
-            <span class="font-medium text-ink">{{ row.full_name }}</span>
-            <span v-if="showArchived" :class="[BADGE_BASE, toneClass('neutral'), 'ml-2']">Archived</span>
-            <span class="block whitespace-nowrap text-2xs text-ink-tertiary">invited {{ formatDate(row.applied_on) }}</span>
-            <span v-if="row.last_note" class="block text-2xs text-ink-tertiary">{{ lastNoteLine(row.last_note) }}</span>
-          </div>
+          <span class="font-medium text-ink">{{ row.full_name }}</span>
+          <span v-if="showArchived" :class="[BADGE_BASE, toneClass('neutral'), 'ml-2']">Archived</span>
+          <span class="block whitespace-nowrap text-2xs text-ink-tertiary">invited {{ formatDate(row.applied_on) }}</span>
+          <span v-if="row.last_note" class="block text-2xs text-ink-tertiary">{{ lastNoteLine(row.last_note) }}</span>
         </template>
 
         <!--
@@ -432,14 +423,11 @@ async function setArchived(applicant: PipelineApplicant, archived: boolean) {
         <!-- §4.1: the column that makes this a board rather than a list. The words are the fold's,
              resolved from the step catalogue server-side, so this page never names a step. -->
         <template #cell-next="{ row }">
-          <!-- Wraps too, for the name cell's reason: a step's sentence must not push the waiting columns off. -->
-          <div class="min-w-32 max-w-72 whitespace-normal">
-            <span v-if="row.disposition" class="text-ink-muted">Nothing — this one is closed</span>
-            <span v-else-if="row.checklist?.next_label" class="font-medium text-ink">
-              {{ row.checklist.next_label }}
-            </span>
-            <span v-else class="text-ink-muted">Nothing left to do</span>
-          </div>
+          <span v-if="row.disposition" class="text-ink-muted">Nothing — this one is closed</span>
+          <span v-else-if="row.checklist?.next_label" class="font-medium text-ink">
+            {{ row.checklist.next_label }}
+          </span>
+          <span v-else class="text-ink-muted">Nothing left to do</span>
         </template>
 
         <!-- ⚠ Icon AND word (D-HUI4), brought into line with the checklist in B5's PR. It was
