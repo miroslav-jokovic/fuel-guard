@@ -43,6 +43,32 @@ harness feature never imports a collector's internals or reads its staging table
 features never import each other's internals — coupling between features goes through core or
 through `packages/shared`.
 
+**Amended 2026-12-02 — a fourth layer, the ORCHESTRATOR (D-ORC1,
+`docs/plans/architecture/OPERATIONS-ORCHESTRATOR-PLAN.md`).** It sits below the harness in the
+diagram because it depends on everything above it and nothing depends on it:
+
+```
+  COLLECTORS        …as above; each also owns its WRITE capabilities (D-ORC13) — the
+      │             vendor credential and the vendor call stay in the collector
+      ▼
+  CORE STORE        …as above; signals (samsara_warnings, idle_episodes, …) live here
+      ▼
+  HARNESS           …as above; the Follow-ups desk is the one case desk (D-ORC7)
+      ▼
+  ORCHESTRATOR      playbooks: detect → verify → act → wait → recheck → resolve | escalate.
+                    Reads core through module interfaces; acts ONLY through capabilities
+                    (typed, idempotent, audited, risk-classed); never imports a collector's
+                    internals or calls a vendor SDK.
+```
+
+Code decides; AI drafts, classifies, summarises and explains, and never chooses an action
+(D-AIN7, D-ORC23). The orchestrator is still this monolith — TypeScript, same repo, same
+contracts (D-ORC2), no workflow engine (D-ORC4: a 30-second runner tick over a run table, timers
+as rows). Its two homes: the engine is the `ops` module (§4); playbooks compose several modules,
+so they live in `apps/api/src/orchestration/playbooks/<key>/` with their pure gate logic in
+`packages/shared/src/ops/playbooks/` — `orchestration/` was already the one place cross-module
+chains are allowed (SEPARATION P1.8), and the warning desk and idle texts are its first tenants.
+
 **This is a modular monolith, not microservices, on purpose.** One deploy, one Postgres, one
 transaction boundary — but each module is shaped as if it could be extracted: own tables, own
 interface, no reaching into a sibling. The EFS module (`apps/api/src/efs/` —
@@ -135,6 +161,7 @@ Harness modules read core through owners' interfaces, own their feature-specific
 | `billing` (planned 2026-08-27, D-SEP6/7; program steps P3–P5) | the AR/invoice surfaces it creates — reads `financial` + `mcleod_billing` through owner interfaces; projects revenue onto `loads` | billing |
 | `followups` (built 2026-11-26, `apps/api/src/modules/followups/`, `docs/plans/maintenance/WARNING-DESK-PLAN.md`) | `follow_up_rules`, `follow_ups`, `follow_up_actions` (0653) — the warning desk: one follow-up per repeating Samsara warning, worked by a person in Maintenance. Reads `samsara_warnings` only through the collector's exported reads, composed in `orchestration/warningDesk.ts`; `follow_up_actions` is append-only (WD011) and written only by `transition_follow_up`. | maintenance |
 | `roadrepair` (built 2026-11-30, D-S360-9; `apps/api/src/modules/roadrepair/`, `docs/plans/maintenance/REPAIR-SEARCH-PLAN.md`) | `repair_shops`, `repair_shop_claims` (0673); `breakdowns`, `breakdown_events` at RS5 — breakdowns and repair search. Imports no other module: FleetPal's repair stores (`fleetpal`'s `readRepairVendorLocations`) and chain stores by number (`fuel`'s `readChainStations`) are wired in by `orchestration/repairShops.ts`, which the FleetPal sweep job calls after each sweep. `repair_shop_claims` is append-only (RS001). | maintenance + dispatch |
+| `ops` (planned 2026-12-02, D-ORC3; `apps/api/src/modules/ops/`, lane K of `docs/plans/architecture/OPERATIONS-ORCHESTRATOR-PLAN.md`) — **layer 4, the orchestrator's engine, not a harness feature**; listed here because it is a module like these. The one exception to Q-PH8's module freeze (Q-ORC1, ruled 2026-12-02, `platform-hardening-log/2026-12-02-q-orc1-ops-module-exception.md`), on condition that every table declares its lifecycle in `scripts/table-modules.json` from birth and the high-growth ones are partitioned by month from their first migration | planned at ORC-K2: `ops_playbook_settings` (mode `off · watch · confirm · act` per org × playbook, pilot, holdout, limits — D-ORC11), `ops_playbook_runs` (one playbook working one subject; claimed by the runner with `FOR UPDATE SKIP LOCKED` + a lease), `ops_playbook_steps` (append-only — each step written BEFORE its effect, unique per run × step × attempt), `ops_actions` + `ops_action_events` (append-only) — **PH-62's generic outbox** (Q-ORC9 (a)) for every target that has no ruled ledger of its own; EFS keeps `efs_card_mutations` and McLeod keeps D-MK6's tables, both behind one `LedgerAdapter` interface (D-ORC14) — and `ops_promotions` (append-only — each mode promotion is an owner act with its evidence, D-ORC11). Contracts (playbook contract, modes + promotion rules, run state machine, `defineAction`) in `packages/shared/src/ops/` and `packages/shared/src/capabilities/` (ORC-K1). | operations (lane R), settings › operations |
 | `maintenance` (built 2026-08-27, D-SEP8; program step P5.3, `apps/api/src/modules/maintenance/`) | **Four tables today:** `maintenance_inspectors`, `vehicle_inspections`, `vehicle_inspection_items`, `maintenance_print_profiles` (plus, since 0526 on 2026-10-28, `print_stations`, `printers`, `print_defaults` and `print_jobs` — printers chosen once in Settings and the server-side print queue behind every Print button, `docs/plans/maintenance/PRINTERS-AND-SCANNERS-PLAN.md`; written only by `modules/maintenance/printing/`, and read by the print station program through `/api/print-station`) — the §396.17 annual inspection (D-S360-6, `docs/plans/maintenance/ANNUAL-INSPECTION-PLAN.md`), its first owned tables. The print-profiles hedge this row carried ("only if the office keeps printing onto pre-printed stock") is retired: A8 was ruled against, then reversed when the owner used the page — the truck copy IS printed onto the pre-printed pads, and 0283 shipped (that plan's §8 B5). **Four of inventory's ten have ARRIVED** (D-S360-7, `docs/plans/maintenance/INVENTORY-PLAN.md`): `stock_locations`, `parts`, `part_stock` and `part_movements` shipped at step I2 (migration 0331, 2026-09-09), and step I3 mounted `/api/maintenance/inventory/…` over them, so the module owns **eight tables today**. `part_movements` is append-only by trigger (`IV011`) and is the ledger `part_stock.quantity_on_hand` projects from — `record_part_movement` is its only writer (D-INV4). Six still to come: `stock_count_sessions` (I5), `asset_types`, `inventory_assets`, `asset_movements`, `kit_expectations` (I7), `inventory_settings` (I11). That plan's step text says "nine", counting the nine that land through I7; the tenth is I11's settings row on `idle_settings`' shape. Repair spend still arrives as McLeod AP via `financial` (`category='maintenance'`) — and stays the only door: the `fleetpal` collector is operational-only (D-INV10) and parts cost never reaches Finance (D-INV11). ⚠ The inspection feature writes NO table it does not own: the report PDF is filed through `evidence`'s interface, the expiry through `roster`'s (D-AVI10). Inventory holds the same line — equipment is read through `roster`'s interface (I9 adds `listEquipmentIdentities` there first), and no inventory table takes a `drivers` FK at all (D-INV3: an asset's holder is a unit, never a person). | maintenance |
 
 † Known-dead or near-dead per the 2026-08-26 audit (`ai_verifications` was dropped at 0260;
