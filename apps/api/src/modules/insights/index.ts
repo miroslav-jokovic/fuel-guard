@@ -16,3 +16,10 @@ export { aiRouter } from "./routes/ai.js";
  */
 export { dashboardRouter } from "./routes/dashboard.js";
 export { readDashboardSummary } from "./dashboardSummary.js";
+/**
+ * The operations briefings (OPERATIONS-ORCHESTRATOR-PLAN ORC-R1, D-ORC25): the daily and weekly management
+ * email, computed from the pages' own readers and written around by a model, and the page that lists them.
+ * Still a writer of none of its own tables: what was sent lives in messaging's delivery ledger.
+ */
+export { briefingsRouter } from "./briefings/routes.js";
+export { startBriefingScheduler } from "./briefings/scheduler.js";

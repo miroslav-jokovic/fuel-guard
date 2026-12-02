@@ -1,0 +1,176 @@
+import { describe, expect, it } from "vitest";
+import {
+  briefingDue,
+  briefingFacts,
+  briefingPeriod,
+  briefingViewFor,
+  briefingViewSignature,
+  proseQuotesOnlyFacts,
+  type BriefingOrgFigures,
+} from "./briefings.js";
+import { renderBriefingEmail } from "./briefingEmail.js";
+import { alertDefinition, resolveAlertRecipients, type AlertMember } from "./alertRouting.js";
+import type { FleetIdleVerdict } from "./idleBreakdown.js";
+import type { BriefingRecord } from "./briefingsContract.js";
+
+/**
+ * ORC-R1 — the pure half of the operations briefing: which days, what each reader may see, and that the
+ * prose quotes nothing that is not a figure.
+ */
+
+const verdict = (over: Partial<FleetIdleVerdict> = {}): FleetIdleVerdict =>
+  ({
+    engineOnH: 900, driveH: 600, idleH: 412.3, offH: 0, drivePct: 66, idlePct: 31, avoidableH: 120.5, avoidableUsd: 8210.55,
+    reducibleH: 200, reducibleUsd: 12000, reducibleTrucks: 40, confidentTrucks: 151, totalTrucks: 195, rangeDays: 1, thinTrucks: 44,
+    throughDay: "2026-12-01", avoidablePricing: { pricedDays: 1, unpricedDays: 0 }, reduciblePricing: { pricedDays: 1, unpricedDays: 0 },
+    ...over,
+  }) as FleetIdleVerdict;
+
+const FIGURES: BriefingOrgFigures = {
+  idle: { current: verdict(), previous: verdict({ idleH: 380.1, avoidableH: 99.9, avoidableUsd: 7001.2 }) },
+  fuelProblemsByRole: {
+    admin: { open: 23, recoveredThisQuarter: 1450, quarterFrom: "2026-10-01" },
+    fleet_manager: { open: 21, recoveredThisQuarter: 1450, quarterFrom: "2026-10-01" },
+    dispatcher: { open: 9, recoveredThisQuarter: null, quarterFrom: "2026-10-01" },
+  },
+  followUpsOpen: { maintenance: 12, safety: 3, compliance: 0, route: 5 },
+  connectors: [
+    { id: "stats", label: "Vehicle stats", state: "fresh", ageMinutes: 4, targetMinutes: 60, targetSource: "ruling", needsAttention: false, lead: "Vehicle stats are current." },
+    { id: "identity", label: "Vehicles and drivers", state: "late", ageMinutes: 1600, targetMinutes: 1440, targetSource: "ruling", needsAttention: true, lead: "Vehicles and drivers last arrived 26 hours ago." },
+  ],
+};
+
+const member = (role: AlertMember["role"], over: Partial<AlertMember> = {}): AlertMember => ({ userId: `u-${role}`, role, ...over });
+
+describe("briefingPeriod — the carrier's calendar", () => {
+  it("daily is yesterday, with the day before it", () => {
+    expect(briefingPeriod("daily", "2026-12-02")).toMatchObject({ from: "2026-12-01", to: "2026-12-01", previous: { from: "2026-11-30", to: "2026-11-30" }, label: "Tuesday 12/01/2026" });
+  });
+
+  it("weekly is the last whole Monday-to-Sunday week, on any day it is asked", () => {
+    for (const today of ["2026-11-30", "2026-12-02", "2026-12-06"]) {
+      expect(briefingPeriod("weekly", today), today).toMatchObject({ from: "2026-11-23", to: "2026-11-29", previous: { from: "2026-11-16", to: "2026-11-22" } });
+    }
+    expect(briefingPeriod("weekly", "2026-11-30").label).toBe("Week of 11/23/2026 – 11/29/2026");
+  });
+});
+
+describe("briefingDue — 07:00 to 11:59, the weekly on Mondays (Q-ORC11)", () => {
+  it("is due from 7 through 11 and not outside", () => {
+    expect(briefingDue("daily", { hour: 6 }, "2026-12-02")).toBe(false);
+    expect(briefingDue("daily", { hour: 7 }, "2026-12-02")).toBe(true);
+    expect(briefingDue("daily", { hour: 11 }, "2026-12-02")).toBe(true);
+    expect(briefingDue("daily", { hour: 12 }, "2026-12-02")).toBe(false);
+  });
+
+  it("sends the weekly only on Monday", () => {
+    expect(briefingDue("weekly", { hour: 7 }, "2026-11-30")).toBe(true);
+    expect(briefingDue("weekly", { hour: 7 }, "2026-12-01")).toBe(false);
+  });
+});
+
+describe("briefingViewFor — what one reader's own sign-in may see", () => {
+  it("copies the page figures for an admin, dollars included", () => {
+    const v = briefingViewFor(member("admin"), FIGURES);
+    expect(v.idle).toMatchObject({ idleHours: 412.3, avoidableHours: 120.5, avoidableUsd: 8211, trucksJudged: 151, trucksTotal: 195, previous: { idleHours: 380.1, avoidableUsd: 7001 } });
+    expect(v.fuelProblems).toEqual({ open: 23, recoveredThisQuarter: 1450, quarterFrom: "2026-10-01" });
+    expect(v.followUps).toEqual({ total: 20, byCategory: { maintenance: 12, safety: 3, compliance: 0, route: 5 } });
+    expect(v.connectors.needingAttention).toBe(1);
+  });
+
+  it("shows no dollars to a reader who cannot view accounting — hours and counts stay (Q-LM-F1)", () => {
+    const v = briefingViewFor(member("fleet_manager", { sections: { accounting: "none" } }), FIGURES);
+    expect(v.idle?.avoidableUsd).toBeNull();
+    expect(v.idle?.previous?.avoidableUsd).toBeNull();
+    expect(v.idle?.idleHours).toBe(412.3);
+    expect(v.fuelProblems?.recoveredThisQuarter).toBeNull();
+    expect(v.fuelProblems?.open).toBe(21);
+  });
+
+  it("leaves out a block whose page the reader cannot open, rather than showing a zero", () => {
+    const v = briefingViewFor(member("fleet_manager", { sections: { maintenance: "none", safety: "none" } }), FIGURES);
+    expect(v.followUps).toBeNull();
+    expect(v.idle).toBeNull();
+    expect(briefingFacts(briefingPeriod("daily", "2026-12-02"), v).join(" ")).not.toMatch(/Follow-ups|Idling/);
+  });
+
+  it("says 'no idle data' when the Idling page would, never 0 h", () => {
+    const v = briefingViewFor(member("admin"), { ...FIGURES, idle: { current: null, previous: null } });
+    expect(v.idle?.noData).toBe(true);
+    expect(briefingFacts(briefingPeriod("daily", "2026-12-02"), v).find((f) => f.startsWith("Idling"))).toBe("Idling: no idle data for that day.");
+  });
+
+  it("gives two readers shown the same figures the same signature, and different figures different ones", () => {
+    const a = briefingViewSignature(briefingViewFor(member("admin"), FIGURES));
+    expect(briefingViewSignature(briefingViewFor({ ...member("admin"), userId: "other" }, FIGURES))).toBe(a);
+    expect(briefingViewSignature(briefingViewFor(member("fleet_manager", { sections: { accounting: "none" } }), FIGURES))).not.toBe(a);
+  });
+});
+
+describe("briefingFacts and proseQuotesOnlyFacts — prose around the figures, never new ones", () => {
+  const facts = briefingFacts(briefingPeriod("daily", "2026-12-02"), briefingViewFor(member("admin"), FIGURES));
+
+  it("states each figure once, in words a page uses", () => {
+    expect(facts).toEqual([
+      "Period: Tuesday 12/01/2026.",
+      "Idling: 412.3 h idle, of which 120.5 h avoidable, $8,211, on 151 of 195 trucks judged.",
+      "Idling the day before: 380.1 h idle, 99.9 h avoidable, $7,001.",
+      "Fuel problems: 23 open. $1,450 recovered since 10/01/2026.",
+      "Follow-ups: 20 open (12 maintenance, 3 safety, 5 route).",
+      "Samsara data feeds: 1 need attention — Vehicles and drivers last arrived 26 hours ago.",
+    ]);
+  });
+
+  it("accepts prose that copies the facts' numbers", () => {
+    expect(proseQuotesOnlyFacts(["Idling rose to 412.3 h, with $8,211 avoidable. 20 follow-ups are open."], facts)).toBe(true);
+  });
+
+  it("refuses a number the model worked out — a difference, a percentage, a rounding", () => {
+    expect(proseQuotesOnlyFacts(["Idle hours rose by 32.2 h."], facts)).toBe(false);
+    expect(proseQuotesOnlyFacts(["Avoidable idle was 29% of idle."], facts)).toBe(false);
+    expect(proseQuotesOnlyFacts(["About 412 hours idle."], facts)).toBe(false);
+  });
+});
+
+describe("the briefing alerts — routed, not listed", () => {
+  it("defaults the daily to admins and fleet managers by email, and reaches nobody who cannot open Briefings", () => {
+    const members: AlertMember[] = [member("admin"), member("fleet_manager"), member("dispatcher"), member("safety_manager")];
+    const out = resolveAlertRecipients("ops_briefing_daily", [], members, {});
+    expect([...out.keys()].sort()).toEqual(["u-admin", "u-fleet_manager"]);
+    expect([...out.get("u-admin")!]).toEqual(["email"]);
+    expect(alertDefinition("ops_briefing_daily").surface).toBe("ops.briefings");
+  });
+
+  it("lets the carrier name the owner on the weekly and switch the role off (Q-ORC11)", () => {
+    const members: AlertMember[] = [member("admin"), { userId: "owner", role: "admin" }, { userId: "miki", role: "admin" }];
+    const saved = [
+      { recipientKind: "role" as const, recipientKey: "admin", channel: "email" as const, enabled: false },
+      { recipientKind: "user" as const, recipientKey: "owner", channel: "email" as const, enabled: true },
+      { recipientKind: "user" as const, recipientKey: "miki", channel: "email" as const, enabled: true },
+    ];
+    expect([...resolveAlertRecipients("ops_briefing_weekly", saved, members, {}).keys()].sort()).toEqual(["miki", "owner"]);
+  });
+});
+
+describe("renderBriefingEmail", () => {
+  const view = briefingViewFor(member("fleet_manager", { sections: { maintenance: "none" } }), FIGURES);
+  const record: BriefingRecord = {
+    version: 1, kind: "daily", period: { from: "2026-12-01", to: "2026-12-01", label: "Tuesday 12/01/2026" }, view,
+    facts: briefingFacts(briefingPeriod("daily", "2026-12-02"), view), paragraphs: ["Idling <rose> a little."],
+    prose: { source: "model", promptVersion: "v", model: "m", inputHash: null, requestId: null, inputTokens: null, outputTokens: null, fallbackReason: null },
+    generatedAt: "2026-12-02T13:00:00Z",
+  };
+  const email = renderBriefingEmail(record, "https://app.example.com/", "/operations/briefings");
+
+  it("links only the pages the reader was shown figures from, and the Briefings page", () => {
+    expect(email.text).toContain("Idling: https://app.example.com/idling");
+    expect(email.text).toContain("Fuel problems: https://app.example.com/fuel-problems");
+    expect(email.text).not.toContain("/shop/follow-ups");
+    expect(email.text).toContain("Past briefings: https://app.example.com/operations/briefings");
+  });
+
+  it("escapes the prose in the HTML and names the period in the subject", () => {
+    expect(email.html).toContain("Idling &lt;rose&gt; a little.");
+    expect(email.subject).toBe("Daily operations briefing — Tuesday 12/01/2026");
+  });
+});

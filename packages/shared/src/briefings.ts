@@ -1,0 +1,235 @@
+import { resolveSectionAccess } from "./auth.js";
+import { shiftDay, type CalendarDay, type WallClock } from "./calendarDay.js";
+import type { UserRole } from "./constants.js";
+import { formatDisplayDate } from "./displayDate.js";
+import { FOLLOW_UP_CATEGORY_LABELS } from "./followUpContract.js";
+import { FOLLOW_UP_CATEGORIES, type FollowUpCategory } from "./followUpRules.js";
+import type { FleetIdleVerdict } from "./idleBreakdown.js";
+import type { SamsaraFeedPulse } from "./samsara/feedHealth.js";
+import { SURFACES } from "./surfaceCatalogue.js";
+import { surfaceAllowed } from "./surfaces.js";
+import type { AlertMember } from "./alertRouting.js";
+import type { BriefingView } from "./briefingsContract.js";
+
+/**
+ * Operations briefings — the pure half (OPERATIONS-ORCHESTRATOR-PLAN D-ORC25, ORC-R1).
+ *
+ * ── COMPUTED, THEN WRITTEN ────────────────────────────────────────────────────────────────────────────
+ * Every figure comes from the function the page it describes is served from (D-AIN4: an AI figure is a
+ * page figure), read once per org by `apps/api/src/modules/insights/briefings/figures.ts`. This file
+ * decides only three things, none of which a page decides for it:
+ *  · WHICH DAYS a briefing covers, on the carrier's calendar (`briefingPeriod`);
+ *  · WHAT ONE PERSON may be shown of those figures (`briefingViewFor`) — the same screen and section
+ *    answers their own sign-in would get, so an email never carries a number its reader could not open;
+ *  · the FACT LINES the model writes around, and the check that its prose quotes no number that is not
+ *    in them (`proseQuotesOnlyFacts`). A model that invents or rounds a figure is replaced by the plain
+ *    text, never shown (D-ORC23).
+ */
+
+export const BRIEFING_KINDS = ["daily", "weekly"] as const;
+export type BriefingKind = (typeof BRIEFING_KINDS)[number];
+
+/** The alert route each briefing is sent on (briefingAlerts.ts) — its key is also its bell category. */
+export const BRIEFING_ALERT = { daily: "ops_briefing_daily", weekly: "ops_briefing_weekly" } as const satisfies Record<BriefingKind, string>;
+export type BriefingAlertKey = (typeof BRIEFING_ALERT)[BriefingKind];
+export const BRIEFING_ALERT_KEYS: readonly BriefingAlertKey[] = [BRIEFING_ALERT.daily, BRIEFING_ALERT.weekly];
+
+/** The Briefings page; the alerts above reach only people who can open it. */
+export const BRIEFING_SURFACE = "ops.briefings";
+
+/**
+ * Q-ORC11: 07:00 on the carrier's clock. Every hour from 07:00 to 11:59, not once at 07:00, so a deploy
+ * or a crash in that hour delays the briefing and never loses it (the ads brief's rule, F1b). Past noon a
+ * "morning" briefing is not sent at all: the office has started its day without it, and the failure bell
+ * already told them why.
+ */
+export const BRIEFING_FIRST_HOUR = 7;
+export const BRIEFING_LAST_HOUR = 11;
+
+/** Monday, as `Date.getUTCDay()` counts. */
+const MONDAY = 1;
+
+export interface BriefingPeriod {
+  kind: BriefingKind;
+  from: CalendarDay;
+  to: CalendarDay;
+  /** The window before it, of equal length: yesterday's day before, last week's week before. */
+  previous: { from: CalendarDay; to: CalendarDay };
+  /** "Tuesday 12/01/2026" or "Week of 11/23/2026 – 11/29/2026". */
+  label: string;
+}
+
+const weekday = (day: CalendarDay): number => {
+  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+};
+
+const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
+
+/**
+ * The days a briefing sent on `today` covers. Daily: yesterday, a whole carrier day, so its figures are
+ * the Idling page's for that one day. Weekly: the last whole Monday-to-Sunday week before `today` — the
+ * weeks Ask 360's `by=week` and the Idling page's week view use (`assistantWeeksIn`).
+ */
+export function briefingPeriod(kind: BriefingKind, today: CalendarDay): BriefingPeriod {
+  if (kind === "daily") {
+    const day = shiftDay(today, -1);
+    return { kind, from: day, to: day, previous: { from: shiftDay(day, -1), to: shiftDay(day, -1) }, label: `${WEEKDAY_NAMES[weekday(day)]} ${formatDisplayDate(day)}` };
+  }
+  const dow = weekday(today);
+  const lastSunday = shiftDay(today, -(dow === 0 ? 7 : dow));
+  const from = shiftDay(lastSunday, -6);
+  return {
+    kind,
+    from,
+    to: lastSunday,
+    previous: { from: shiftDay(from, -7), to: shiftDay(from, -1) },
+    label: `Week of ${formatDisplayDate(from)} – ${formatDisplayDate(lastSunday)}`,
+  };
+}
+
+/** Is `kind` due at this wall-clock moment on the carrier's calendar day `today`? */
+export function briefingDue(kind: BriefingKind, clock: Pick<WallClock, "hour">, today: CalendarDay): boolean {
+  if (clock.hour < BRIEFING_FIRST_HOUR || clock.hour > BRIEFING_LAST_HOUR) return false;
+  return kind === "daily" || weekday(today) === MONDAY;
+}
+
+/**
+ * The once-per-period key the delivery ledger claims for each person (`queue_notification_delivery`
+ * stores it as `email:<key>`), so the hourly repeats from 07:00 to 11:59 send nothing twice.
+ */
+export const briefingDedupeKey = (kind: BriefingKind, orgId: string, period: Pick<BriefingPeriod, "from" | "to">): string =>
+  `ops_briefing:${kind}:${orgId}:${period.from}:${period.to}`;
+
+// ── what is read once per org (figures.ts) ─────────────────────────────────────────────────────────────
+
+export interface BriefingFuelProblems {
+  open: number | null;
+  recoveredThisQuarter: number | null;
+  quarterFrom: string;
+}
+
+export interface BriefingOrgFigures {
+  /** The Idling page's fleet verdict for the period and the one before; null where it shows "no idle data". */
+  idle: { current: FleetIdleVerdict | null; previous: FleetIdleVerdict | null };
+  /** Fuel problems' summary tiles, per role: `readFindingsSummary` answers per role, as its route does. */
+  fuelProblemsByRole: Partial<Record<UserRole, BriefingFuelProblems>>;
+  /** The Follow-ups desk's tab badges: open follow-ups per category (`countOpenByCategory`). */
+  followUpsOpen: Record<FollowUpCategory, number>;
+  /** Samsara's feed pulse — the projection every member may read (`/samsara/feed-pulse`, Q-SAM7). */
+  connectors: readonly SamsaraFeedPulse[];
+}
+
+const surface = (key: string) => {
+  const s = SURFACES.find((x) => x.key === key);
+  if (!s) throw new Error(`briefings: no screen "${key}" in the catalogue`);
+  return s;
+};
+
+/** The screens whose figures a briefing carries — the page each block's link opens. */
+export const BRIEFING_PAGES = {
+  idle: "safety.idling",
+  fuelProblems: "fuel.exceptions",
+  followUps: "maintenance.follow-ups",
+} as const;
+
+const opens = (m: AlertMember, key: string): boolean => surfaceAllowed(surface(key), m.role, m.sections ?? null, m.surfaces ?? null);
+/** Dollars only to a reader who can view `accounting` — the Dashboard's rule for the same figures (Q-LM-F1, `moneyGate.ts`). */
+const seesMoney = (m: AlertMember): boolean => resolveSectionAccess(m.role, "accounting", m.sections ?? null) !== "none";
+
+const round1 = (n: number): number => Math.round(n * 10) / 10;
+
+/**
+ * What one person is shown. Each block is null when they cannot open the page it comes from; a figure
+ * inside a block is null when it is money they may not see. Never a zero for "not yours to see".
+ */
+export function briefingViewFor(member: AlertMember, org: BriefingOrgFigures): BriefingView {
+  const money = seesMoney(member);
+  const { current, previous } = org.idle;
+  const fuel = org.fuelProblemsByRole[member.role] ?? null;
+  return {
+    idle: opens(member, BRIEFING_PAGES.idle)
+      ? {
+          noData: current === null,
+          idleHours: round1(current?.idleH ?? 0),
+          avoidableHours: round1(current?.avoidableH ?? 0),
+          avoidableUsd: money && current ? Math.round(current.avoidableUsd) : null,
+          trucksJudged: current?.confidentTrucks ?? 0,
+          trucksTotal: current?.totalTrucks ?? 0,
+          throughDay: current?.throughDay ?? null,
+          previous: previous
+            ? { idleHours: round1(previous.idleH), avoidableHours: round1(previous.avoidableH), avoidableUsd: money ? Math.round(previous.avoidableUsd) : null }
+            : null,
+        }
+      : null,
+    fuelProblems:
+      opens(member, BRIEFING_PAGES.fuelProblems) && fuel && fuel.open !== null
+        ? { open: fuel.open, recoveredThisQuarter: money ? fuel.recoveredThisQuarter : null, quarterFrom: fuel.quarterFrom }
+        : null,
+    followUps: opens(member, BRIEFING_PAGES.followUps)
+      ? { total: FOLLOW_UP_CATEGORIES.reduce((sum, c) => sum + (org.followUpsOpen[c] ?? 0), 0), byCategory: { ...org.followUpsOpen } }
+      : null,
+    connectors: {
+      needingAttention: org.connectors.filter((c) => c.needsAttention).length,
+      feeds: org.connectors.map((c) => ({ label: c.label, state: c.state, ageMinutes: c.ageMinutes, targetMinutes: c.targetMinutes, lead: c.lead })),
+    },
+  };
+}
+
+/** One signature per distinct view, so people shown the same figures share one model call. */
+export const briefingViewSignature = (v: BriefingView): string => JSON.stringify(v);
+
+// ── the fact lines: the model's whole input, and the plain text when there is no model ───────────────
+
+const hours = (n: number): string => `${n.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} h`;
+const usd = (n: number): string => `$${Math.round(n).toLocaleString("en-US")}`;
+const whole = (n: number): string => n.toLocaleString("en-US");
+
+/**
+ * The figures as sentences, one fact each. The model is given exactly these and nothing else, and the
+ * email lists them under its prose, so every number the reader sees is on this list.
+ */
+export function briefingFacts(period: BriefingPeriod, view: BriefingView): string[] {
+  const before = period.kind === "daily" ? "the day before" : "the week before";
+  // The period is a fact too, so prose may name the day without that being a number it made up.
+  const out: string[] = [`Period: ${period.label}.`];
+  const idle = view.idle;
+  if (idle) {
+    if (idle.noData) out.push(`Idling: no idle data for ${period.kind === "daily" ? "that day" : "that week"}.`);
+    else {
+      const money = idle.avoidableUsd !== null ? `, ${usd(idle.avoidableUsd)}` : "";
+      out.push(`Idling: ${hours(idle.idleHours)} idle, of which ${hours(idle.avoidableHours)} avoidable${money}, on ${whole(idle.trucksJudged)} of ${whole(idle.trucksTotal)} trucks judged.`);
+      if (idle.previous) {
+        const prevMoney = idle.previous.avoidableUsd !== null ? `, ${usd(idle.previous.avoidableUsd)}` : "";
+        out.push(`Idling ${before}: ${hours(idle.previous.idleHours)} idle, ${hours(idle.previous.avoidableHours)} avoidable${prevMoney}.`);
+      }
+    }
+  }
+  if (view.fuelProblems) {
+    const recovered = view.fuelProblems.recoveredThisQuarter !== null ? ` ${usd(view.fuelProblems.recoveredThisQuarter)} recovered since ${formatDisplayDate(view.fuelProblems.quarterFrom)}.` : "";
+    out.push(`Fuel problems: ${whole(view.fuelProblems.open)} open.${recovered}`);
+  }
+  if (view.followUps) {
+    const parts = FOLLOW_UP_CATEGORIES.filter((c) => (view.followUps!.byCategory[c] ?? 0) > 0).map((c) => `${whole(view.followUps!.byCategory[c] ?? 0)} ${FOLLOW_UP_CATEGORY_LABELS[c].toLowerCase()}`);
+    out.push(`Follow-ups: ${whole(view.followUps.total)} open${parts.length ? ` (${parts.join(", ")})` : ""}.`);
+  }
+  const late = view.connectors.feeds.filter((f) => f.state !== "fresh" && f.state !== "disabled");
+  out.push(late.length === 0 ? "Samsara data feeds: all on time." : `Samsara data feeds: ${whole(late.length)} need attention — ${late.map((f) => f.lead).join(" ")}`);
+  return out;
+}
+
+/** The plain text: the facts, one paragraph. What the reader gets when the model is off, fails or strays. */
+export const briefingFallbackProse = (facts: readonly string[]): string[] => [facts.join(" ")];
+
+const NUMBER = /\d[\d,]*(?:\.\d+)?/g;
+const numbersIn = (s: string): string[] => (s.match(NUMBER) ?? []).map((n) => n.replace(/,/g, ""));
+
+/**
+ * True when every number in the prose is one of the facts' numbers, character for character. The model
+ * writes AROUND the figures (D-ORC23); a sum, a percentage or a rounding it made up is a figure no page
+ * shows, so the prose is refused and the plain text is sent instead.
+ */
+export function proseQuotesOnlyFacts(paragraphs: readonly string[], facts: readonly string[]): boolean {
+  const allowed = new Set(facts.flatMap(numbersIn));
+  return paragraphs.every((p) => numbersIn(p).every((n) => allowed.has(n)));
+}

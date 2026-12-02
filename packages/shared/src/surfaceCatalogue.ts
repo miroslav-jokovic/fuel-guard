@@ -3,6 +3,7 @@ import {
   ALWAYS,
   STAFF,
   directory,
+  linkSurfaces,
   manage,
   section,
   type Surface,
@@ -63,6 +64,11 @@ export const SURFACES: readonly Surface[] = [
   { key: "chat", label: "Chat", path: "/chat", group: "top", gate: STAFF, module: "messages", badge: "chatUnread" },
   // Unit notes are office-wide like chat, so STAFF (UNIT-NOTES-PLAN D-UN4).
   { key: "notes", label: "Notes", path: "/notes", group: "top", gate: STAFF },
+  // Operations briefings (OPERATIONS-ORCHESTRATOR-PLAN ORC-R1, D-ORC25): each reader's OWN past briefing emails.
+  // STAFF + startsOnFor, because Q-ORC7 names three roles and no section holds them: admin always, fleet and
+  // safety managers from the start, any other role only when the carrier turns it on. The briefing alerts are
+  // routed by this screen, so the page and the email reach the same people.
+  { key: "ops.briefings", label: "Briefings", path: "/operations/briefings", group: "top", gate: STAFF, startsOnFor: ["fleet_manager", "safety_manager"] },
 
   // ── fuel ──────────────────────────────────────────────────────────────────────────────────────
   /**
@@ -482,18 +488,6 @@ export const SURFACES: readonly Surface[] = [
   { key: "safety.hazmat-load.detail", label: "Hazmat Load", path: "/hazmat/loads/:id", group: "safety", gate: section("hazmat"), module: "hazmatguard", parent: "safety.hazmat-review" },
 ];
 
-// A directory's screens are the ones that name it — filled from `reachedFrom`, the one place it is
-// written, so the Settings entry cannot drift from the cards behind it.
-for (const s of SURFACES) {
-  const dir = s.reachedFrom ? SURFACES.find((d) => d.key === s.reachedFrom) : undefined;
-  if (dir?.gate.kind === "directory") (dir.gate.screens as Surface[]).push(s);
-}
-
-// A child answers to its parent's key (D-SURF8), so it must also START as its parent does — or
-// hiding Hazmat review (Q-PR2) would leave `/hazmat/loads/:id` open. Copied from the parent here
-// rather than written on the child, which `lint:surfaces` refuses: nobody can answer for a child.
-for (const s of SURFACES) {
-  const parent = s.parent ? SURFACES.find((p) => p.key === s.parent) : undefined;
-  if (parent?.startsOnFor) s.startsOnFor = parent.startsOnFor;
-}
+// Directory screens and children's start state are DERIVED from the entries above, here, at load (`linkSurfaces`).
+linkSurfaces(SURFACES);
 // The sidebar list and the grantable set are derived from this one in `surfaceLookups.ts` (BROKER-MAIL-READER-PLAN P2 moved them).

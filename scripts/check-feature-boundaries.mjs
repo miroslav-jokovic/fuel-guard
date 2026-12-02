@@ -494,6 +494,12 @@ const API_ALLOW = new Set([
   //   own list read, called through inspections' index, so a count equals the page's list by construction.
   //   inspections imports nothing of insights'.
   "insights -> inspections",
+  // · insights -> followups, insights -> samsara — the operations briefing (OPERATIONS-ORCHESTRATOR-PLAN ORC-R1,
+  //   D-ORC25, D-AIN4): its follow-up figure is followups' `countOpenByCategory` (the desk's tab badges) and its
+  //   data-feed figure is samsara's `readSamsaraFeedHealth` (what `/samsara/feed-pulse` serves), each through
+  //   the owner's index so the email and the page cannot disagree. Neither imports anything of insights'.
+  "insights -> followups",
+  "insights -> samsara",
   // ── FleetPal's two edges (FLEETPAL-INTEGRATION-PLAN.md F5, D-FP1/D-FP2) ──────────────────────
   //   · fleetpal -> roster — the matcher needs the candidate set, and `vehicles`/`trailers` are
   //     roster's. It reads them through `listEquipmentIdentities`, which is the same door the

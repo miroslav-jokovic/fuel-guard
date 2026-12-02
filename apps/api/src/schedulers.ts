@@ -4,6 +4,7 @@ import { reclaimInterruptedJobs } from "./modules/org/index.js";
 import { startSamsaraScheduler } from "./modules/samsara/index.js";
 import { startRebuildOnBoot } from "./modules/anomalies/index.js";
 import { startDigestScheduler } from "./modules/org/index.js";
+import { startBriefingScheduler } from "./modules/insights/index.js";
 import { startDqAlertScheduler } from "./modules/evidence/index.js";
 import { startNightlyReconcileScheduler } from "./orchestration/nightlyReconcile.js";
 import { startWarningDeskScheduler } from "./orchestration/warningDesk.js";
@@ -63,6 +64,7 @@ export const SCHEDULERS: readonly ScheduledTask[] = [
   { name: "idle-texts", lane: "general", start: startIdleTextsScheduler }, // IDLE-TEXTS-PLAN IT3: every minute, idle episodes and the gate's decision; Watch records would-texts, nothing is sent
   { name: "rebuild-on-boot", lane: "general", start: startRebuildOnBoot }, // one-time anomaly rebuild with current rules (rules-only, idempotent)
   { name: "digest", lane: "general", start: startDigestScheduler }, // weekly AI theft digest email
+  { name: "ops-briefings", lane: "general", start: startBriefingScheduler }, // ORC-R1: hourly 07:00–11:59 carrier time, daily + Monday weekly operations briefing email; once per period via the delivery ledger
   { name: "dq-alerts", lane: "general", start: startDqAlertScheduler }, // DQ expiry threshold alerts: ledger rows + one office email per run (C3)
   { name: "nightly-reconcile", lane: "general", start: startNightlyReconcileScheduler }, // per-org 03:00 self-heal: EFS repair (our own store, no SOAP) -> rescore -> rebuild
   { name: "efs-ingest", lane: "general", start: startEfsIngestScheduler }, // per-org auto-ingest of EFS reports (XLSX/CSV — Storage or the M365 mailbox, never WEX)

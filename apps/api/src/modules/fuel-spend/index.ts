@@ -27,3 +27,6 @@ export { assistantFuelReport, fuelReportCapability, MAX_REPORT_UNITS, REPORT_PER
 export { FUEL_FILLS_DATASET, readFuelFills } from "./assistantFillsDataset.js";
 export { getMileageAgreement, type MileageAgreementResult } from "./mileageAgreement.js";
 export { ingestFuelStatement, STATEMENT_BUCKET } from "./fuelStatementIngest.js";
+// Fuel problems' summary tiles (`GET /fueling/findings/summary`), per role: the operations briefing reads the
+// figure the page shows rather than counting the ledger again (ORC-R1, D-AIN4).
+export { readFindingsSummary, type FindingsSummary } from "./findingsRead.js";

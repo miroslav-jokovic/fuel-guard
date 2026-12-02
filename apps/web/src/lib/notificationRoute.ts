@@ -80,6 +80,9 @@ function destination(category: string, entityType: string | null, entityId: stri
   // (`?email=`, BrokerMailPage). A backup cannot open a colleague's email, so their notice opens the list.
   if (category === "broker_mail_waiting" && entityType === "broker_mail_message" && entityId) return brokerMailEmailPath(entityId);
   if (category === "broker_mail_backup") return "/broker-mail";
+  // OPERATIONS-ORCHESTRATOR-PLAN ORC-R1: "your briefing is ready" and "a briefing was not sent" both open the
+  // Briefings page — the reader's own list, where the sent one is and the missing one would have been.
+  if (category === "ops_briefing_daily" || category === "ops_briefing_weekly") return "/operations/briefings";
   // A10. The applicant board IS the queue for a stalled application — there is no per-applicant page
   // to land on, and "an alert that cannot deep-link to its queue is half an alert".
   if (category === "application_stalled") return "/recruitment";

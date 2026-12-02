@@ -180,6 +180,10 @@ export * from "./dispatchContract.js";
 export * from "./homeTimeContract.js";
 export * from "./homeTime.js";
 export * from "./alertRouting.js";
+// OPERATIONS-ORCHESTRATOR-PLAN ORC-R1: the operations briefings (D-ORC25).
+export * from "./briefings.js";
+export * from "./briefingsContract.js";
+export * from "./briefingEmail.js";
 export * from "./alertTexts.js";
 export * from "./dispatchBoardContract.js";
 export * from "./trailerLinkContract.js";

@@ -623,7 +623,8 @@
   ],
   "notification_deliveries": [
     "apps/api/src/modules/messaging/alertRouting.ts",
-    "apps/api/src/modules/messaging/alertTexts.ts"
+    "apps/api/src/modules/messaging/alertTexts.ts",
+    "apps/api/src/modules/messaging/routedEmail.ts"
   ],
   "notification_events": [
     "apps/api/src/modules/messaging/notify.ts"

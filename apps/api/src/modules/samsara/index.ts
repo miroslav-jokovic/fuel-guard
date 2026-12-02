@@ -109,3 +109,6 @@ export { fetchSafetyEventVideo, type SafetyEventMedia } from "./warnings/safetyV
 // A maintenance follow-up's truck: its fault codes now and those that came and went, read on open and
 // never stored (OUT-OF-ROUTE-MAP-ANALYSIS D-ORM9).
 export { readTruckFaultCodes, type TruckFaultCodesRead } from "./warnings/faultCodes.js";
+// Every Samsara tier's staleness (SAM-S5): the operations briefing's connector figures (ORC-R1) read the
+// same reader `/samsara/feed-freshness` and `/samsara/feed-pulse` serve, never a second heartbeat (D-ORC27).
+export { readSamsaraFeedHealth, type SamsaraFeedHealthResult } from "./samsaraFeedHealth.js";

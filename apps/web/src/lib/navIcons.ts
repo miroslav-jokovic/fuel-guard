@@ -26,6 +26,7 @@ import {
   OdometerIcon,
   PetrolPumpIcon,
   ReconciliationIcon,
+  ReportChartIcon,
   FuelCardIcon,
   ShieldCheckIcon,
   RoadIcon,
@@ -67,6 +68,8 @@ export const SURFACE_ICONS: Record<string, Icon> = {
   dashboard: HomeIcon,
   chat: ChatIcon,
   notes: PencilSquareIcon,
+  // ORC-R1: past operations briefings — a report of figures. (Billing wears the document, Fleet report the average.)
+  "ops.briefings": ReportChartIcon,
 
   "fuel.log": PetrolPumpIcon,
   "fuel.cards": FuelCardIcon,
