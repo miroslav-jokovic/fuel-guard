@@ -677,7 +677,7 @@ build straight through. (c) Wait for Phase 2 for all of it.
     `scripts/lib/gitBaseRef.mjs` finds (moved there from `check-migration-ordering.mjs` so both gates ask
     one question one way). Deprecation is machine-checked: `deprecated` + `x-sunset` ≥ 183 days + a
     CHANGELOG line, and removal only after the sunset.
-- 2026-12-02 — **API-4a merged (#2897).** API-4t (#2894, 0691) open.
+- 2026-12-02 — **API-4a merged (#2897).** API-4t open as #2901, migration 0693 (#2894 got no CI runs; 0691 and 0692 were taken by parallel merges).
 - 2026-12-02 — **API-4b built** (stacked on 4a): `/v1/trucks`, `/v1/trailers`, `/v1/loads`, `/v1/load-stops`,
   `/v1/fuel-transactions`.
   - Trucks, trailers and fills have no Zod contract in the product (the web reads PostgREST into TS

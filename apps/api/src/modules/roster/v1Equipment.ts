@@ -10,7 +10,7 @@ import { pageByChange, type ChangeOrderedQuery, type V1Page } from "../../lib/v1
  * `status`, and a partner syncing by `updated_since` must see a truck leave service, which a filter
  * would hide. The org filter is the tenancy (the service role bypasses RLS).
  *
- * ⚠ `trailers.updated_at` only moves on edit since 0691 (API-4t). Edits made before it never moved the
+ * ⚠ `trailers.updated_at` only moves on edit since 0693 (API-4t). Edits made before it never moved the
  * column, so a first full read is what a partner starts from; `updated_since` is right from then on.
  */
 export function listTrucksV1(admin: SupabaseClient, orgId: string, page: V1ListQuery): Promise<V1Page<V1Truck>> {
