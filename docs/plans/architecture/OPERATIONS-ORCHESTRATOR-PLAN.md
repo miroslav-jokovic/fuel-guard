@@ -1,7 +1,8 @@
 # Operations orchestrator — the fourth layer that watches, verifies, acts, follows up and reports · 2026-12-02
 
 **Status:** PLAN, written 2026-12-02 against `origin/main` `6974764f3` (migrations end at
-`0688_equipment_items.sql`). Nothing below is built. Decision IDs **D-ORC1–D-ORC30**, questions
+`0688_equipment_items.sql`). Nothing below is built. **All twelve questions RULED 2026-12-02 by Miki:
+"as recommended"** (§7). One owner action is still open: granting the Samsara scope (Q-ORC3). Decision IDs **D-ORC1–D-ORC30**, questions
 **Q-ORC1–Q-ORC12**, steps **ORC-K\*, ORC-M\*, ORC-C\*, ORC-P\*, ORC-R\*** (lanes, §8).
 Progress goes in `docs/plans/architecture/orchestrator-log/` — one file per entry, never into this file's
 body (two chats appending one log conflict; memory "plan progress log").
@@ -375,7 +376,36 @@ McLeod write pipeline (D-MK6); server-side "call after text" for idling (D-IT12)
   trusted on many trucks; APUs invisible to telematics; Samsara token write scopes are the owner's to grant;
   DAT terms forbid bots on its portal; drivers cannot read app messages while Driving.
 
-## 7. Questions for the owner (with recommendations)
+## 7. Questions — all ruled 2026-12-02 ("as recommended")
+
+Miki, 2026-12-02: *"update plans with recommended proposals"* — every question below takes its
+recommendation. The question texts are kept as asked; the **Ruling** line under the table is the decision.
+
+- **Q-ORC1 → (b).** `ops` is the one exception to Q-PH8. Its tables declare lifecycle and monthly partitions
+  from birth (PH-28, D-PH8) so Phase 2 never migrates them. Recorded in
+  `platform-hardening-log/2026-12-02-q-orc1-ops-module-exception.md`.
+- **Q-ORC2 → (a).** One event catalogue (`events` module, table `domain_events`), webhooks and playbooks are
+  two consumers; built in API-6's slot after platform Phase 2; playbooks poll until then (D-ORC5). Recorded in
+  `INTEGRATION-API-PLAN.md` §8.
+- **Q-ORC3 → grant.** **Owner action, not yet done:** Samsara → Settings → API Tokens → the production token →
+  Driver Workflow → Read Messages + Write Messages. Blocks ORC-M2 and ORC-P2 only. Verify with the empty-body
+  probe (`POST /v1/fleet/messages` `{}` → 400 means the scope is there, 401 means not; it sends nothing).
+- **Q-ORC4 → (a).** App → SMS (consented, quiet hours) → call by a person. Counsel confirms in-app messages are
+  outside TCPA before `idling` reaches `act` — one review covering app and SMS together.
+- **Q-ORC5 → 20 pilot + 20 matched holdout**, matched by model year and lane, including MY2027 trucks. Claude
+  proposes the list from data in ORC-P1 (log entry); the owner confirms it before ORC-P2.
+- **Q-ORC6 → as D-ORC11:** watch→confirm ≥ 100 reviewed at ≥ 95%; confirm→act ≥ 100 confirmed at ≥ 98%
+  approved unchanged and zero harmful sends; every promotion is an owner act.
+- **Q-ORC7 →** `/operations` viewed by admin, fleet_manager, safety_manager; `/settings/operations` admin only.
+- **Q-ORC8 → derived** recipients (section × role + notification routes); the owner sets the minutes per rung
+  on `/settings/operations`.
+- **Q-ORC9 → (a).** `ops_actions` is PH-62's outbox; EFS and McLeod keep their ledgers behind one
+  `LedgerAdapter`. Recorded in `platform-hardening-log/2026-12-02-q-orc1-ops-module-exception.md`.
+- **Q-ORC10 →** decided after the 2026-12-08 training; candidate for driver policy Q&A only (D-ORC30).
+- **Q-ORC11 →** daily 07:00 CT to admins + fleet managers; weekly Monday 07:00 CT to the owner and Miki.
+- **Q-ORC12 → derived** from safety_manager + admin, phones from the roster.
+
+The questions as asked:
 
 | ID | Question | Options | Recommendation |
 |---|---|---|---|
@@ -419,7 +449,7 @@ McLeod write pipeline (D-MK6); server-side "call after text" for idling (D-IT12)
 ### 8.3 Steps, waits, and why
 
 ```
-ORC-K0 (after Q-ORC1) ─► ORC-K1 contracts ─► ORC-K2 tables ─► ORC-K3 runner ─► ORC-K4 settings/promotion API
+ORC-K0 ─► ORC-K1 contracts ─► ORC-K2 tables ─► ORC-K3 runner ─► ORC-K4 settings/promotion API
                                │                  │
                                ├─► ORC-M1 tables (after K2 on main: number) ─► ORC-M2 Samsara (needs Q-ORC3) ─► ORC-M3 senders record
                                ├─► ORC-C1 columns (after M1 on main: number) ─► ORC-C2 colour + API ─► ORC-C3 escalation + desk UI
@@ -431,7 +461,7 @@ ORC-R2 Operations page (after C2 + K4) ─► ORC-R3 Ask 360 datasets `cases`, `
 
 | Step | Lane | Content | Waits on | Proven by |
 |---|---|---|---|---|
-| **ORC-K0** | K | `ARCHITECTURE.md` layer 4 + `ops` module row; `orchestrator-log/README.md` | Q-ORC1 | Docs PR merged |
+| **ORC-K0** | K | `ARCHITECTURE.md` layer 4 + `ops` module row (`orchestrator-log/README.md` already landed with this plan) | — (Q-ORC1 ruled) | Docs PR merged |
 | **ORC-K1** | K | **Contracts only, no migration:** `playbookContract.ts` (D-ORC20), modes + promotion rules (D-ORC11), `defineAction` + risk/approval (D-ORC13), `LedgerAdapter` generalised (D-ORC14), step/run state machine as a pure reducer with tests | K0 | Unit tests for the reducer: every illegal transition refused |
 | **ORC-K2** | K | Migration: `ops_playbook_settings`, `ops_playbook_runs`, `ops_playbook_steps` (append-only), `ops_actions`, `ops_action_events` (append-only), `ops_promotions` (append-only); claim/settle RPCs with SKIP LOCKED + lease; partitions | K1 merged | PGlite matrix: two claimers never get one run; a replayed step key is refused; append-only triggers fire for service role |
 | **ORC-K3** | K | Runner scheduler (`general`, 30 s), kill switches read per action, limits, policy-principal audit, stale-fact hold (D-ORC6), `watch` recording | K2 applied on staging | Recorder tests: kill switch mid-run stops the next action; a restart replays nothing |
@@ -453,13 +483,13 @@ ORC-R2 Operations page (after C2 + K4) ─► ORC-R3 Ask 360 datasets `cases`, `
 | **ORC-R3** | R | Ask 360 datasets `cases`, `communications` | C2 + M1 | query_data tests, org-scoped |
 | **ORC-R4** | R | Briefings v1 with playbook health (D-ORC26) and holdout comparison | P2 | Weekly briefing shows pilot vs holdout |
 
-**Earliest safe start, in parallel:** K0/K1 (lane K) and R1 (lane R) today; M and C start as soon as K1 is on
+**Earliest safe start, in parallel (rulings in, 2026-12-02):** K0/K1 (lane K) and R1 (lane R) now; M and C start as soon as K1 is on
 main (contracts first, research §3 "contract-first"); P starts after K3 + C2. Three chats at once is the
 sweet spot (2–4, research §3); a fourth only once P opens.
 
 ### 8.4 Kick-off message per chat (paste as the first message)
 
-- **Lane K:** "Build OPERATIONS-ORCHESTRATOR-PLAN lane K: ORC-K0 once Q-ORC1 is ruled, then K1, K2 (after K1 merged), K3 (after K2 on staging), K4. Own only lane K's files (§8.2). Follow §8.1. Merge when CI is green."
+- **Lane K:** "Build OPERATIONS-ORCHESTRATOR-PLAN lane K: ORC-K0 now (Q-ORC1 ruled), then K1, K2 (after K1 merged), K3 (after K2 on staging), K4. Own only lane K's files (§8.2). Follow §8.1. Merge when CI is green."
 - **Lane M:** "Build OPERATIONS-ORCHESTRATOR-PLAN lane M: ORC-M1 once ORC-K2 is on main (check §8.1's migration name), M3, then M2 when Q-ORC3 is granted. Own only lane M's files. Merge when CI is green."
 - **Lane C:** "Build OPERATIONS-ORCHESTRATOR-PLAN lane C: ORC-C1 once ORC-M1 is on main, C2 once C1 is applied on staging, C3 after K3. Own only lane C's files. Merge when CI is green."
 - **Lane P:** "Build OPERATIONS-ORCHESTRATOR-PLAN lane P: ORC-P1 once K3 and C2 are on main; P2 when M2, IT6 and Q-ORC5 are done; then P3–P6. Own only lane P's files. Merge when CI is green."

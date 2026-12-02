@@ -623,3 +623,9 @@ build straight through. (c) Wait for Phase 2 for all of it.
   - Deferred to API-4: request/response schemas per route. `validateBody` carries no schema marker yet; the
     OpenAPI generator is where it is needed.
 
+- **2026-12-02 — D-API8 amended by OPERATIONS-ORCHESTRATOR-PLAN Q-ORC2 (a), ruled by Miki "as recommended".**
+  One event catalogue serves two consumers: outgoing webhooks (this plan) and orchestrator playbooks. The
+  `events` module's append-only event table is named **`domain_events`** (was `webhook_events`);
+  `webhookEventsContract.ts` becomes `domainEventsContract.ts`, `emitEvent` keeps its name;
+  `webhook_endpoints` and `webhook_deliveries` are unchanged. It is still built in API-6's slot, after platform
+  Phase 2; playbooks poll core tables until then (D-ORC5).
