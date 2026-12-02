@@ -97,12 +97,12 @@ export async function requestUnlockCode(
   const carrier = await carrierName(admin, invitation.org_id);
   let to: string;
   if (channel === "email") {
-    const delivery = await deliverApplicationMail(env, email, renderUnlockCodeEmail(carrier, code, language));
+    const delivery = await deliverApplicationMail(env, email, renderUnlockCodeEmail(carrier, code, language), { admin, orgId: invitation.org_id, driverId: invitation.driver_id, secret: "unlock code" });
     if (!delivery.sent) return CODE_NOT_SENT;
     to = maskEmail(email!);
   } else {
     const sent = await sendApplicationSms(
-      admin, env, invitation.org_id, invitation.driver_id, renderUnlockCodeText(carrier, code, language), now,
+      admin, env, invitation.org_id, invitation.driver_id, renderUnlockCodeText(carrier, code, language), now, null, { secret: "unlock code" },
     );
     if ("failed" in sent) return CODE_NOT_SENT;
     if (!sent.sent) return { outcome: "held", channel, held: sent.held };

@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { RenderedEmail } from "@silvicom/shared";
 import type { Env } from "../../env.js";
 import { sendEmail } from "../../lib/mailer.js";
+import { recordEmailSend } from "../messaging/index.js";
 
 /**
  * Sending an applicant their link — the one mailer for every email that carries one (AF4, D-AF7).
@@ -43,6 +44,11 @@ export async function deliverApplicationMail(
   env: Env,
   email: string | null,
   mail: RenderedEmail,
+  /**
+   * ORC-M3 (D-ORC17): who the mail is to, so it lands in the communication ledger beside the texts.
+   * Optional so a caller without a driver still sends; `secret` names a body the ledger must not keep.
+   */
+  ledger?: { admin: SupabaseClient; orgId: string; driverId: string; secret?: string },
 ): Promise<ApplicationInviteDelivery> {
   if (!email) return { sent: false, email: null, reason: "no_address" };
   // Checked here rather than left to the mailer so the UI can distinguish "we are not configured to
@@ -51,6 +57,7 @@ export async function deliverApplicationMail(
   if (env.MAIL_PROVIDER === "none") return { sent: false, email, reason: "mail_disabled" };
 
   const result = await sendEmail(env, { to: [email], subject: mail.subject, html: mail.html, text: mail.text, replyTo: "recruiting" });
+  if (ledger) await recordEmailSend(ledger.admin, { orgId: ledger.orgId, driverId: ledger.driverId, to: email, subject: mail.subject, text: mail.text, ok: result.ok, secret: ledger.secret });
   if (!result.ok) {
     // Loud: the recruiter sees "could not send" and can act, but nobody sees WHY without this.
     console.error("[application-mail] could not send", { subject: mail.subject, detail: result.detail });
