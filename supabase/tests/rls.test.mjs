@@ -2541,6 +2541,10 @@ async function main() {
         `values ('${org}', 'system', 'auditor', 'rls', 'test', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), ` +
         `'s360_test_rlsk', now() + interval '30 days') returning id) ` +
         `insert into api_key_usage_daily (org_id, api_key_id, day, calls) select '${org}', id, current_date, 1 from k`,
+      // 0698: the request hash is 64 hex and the method a write — shapes the generic seeder's placeholders miss.
+      api_idempotency_keys: (org) =>
+        `insert into api_idempotency_keys (org_id, principal_kind, principal_id, idempotency_key, request_method, request_path, request_hash) ` +
+        `values ('${org}', 'api_key', gen_random_uuid(), 'rls', 'POST', '/v1/rls', encode(sha256(gen_random_uuid()::text::bytea), 'hex'))`,
       toll_transponders: (org) =>
         `insert into toll_transponders (org_id, provider, tag_number) ` +
         `values ('${org}', 'ezpass', upper(substr(md5(gen_random_uuid()::text), 1, 12)))`,
