@@ -279,3 +279,9 @@ The questions are kept as asked.
   UNIT-RECORDS-PLAN Q-UR3 (a) and Q-UPI2 (a) is D-UR1/D-UR2, so those stand ruled there too; Q-UR1, Q-UR2 and
   Q-UR4 were not part of this ruling and stay open. Building in Q-UPI7 (a)'s order, starting with UR0.
 - 2026-12-01 — **UR0 built** (migration 0685, matrix `certification-order.test.mjs`): see UNIT-RECORDS-PLAN §7.
+- 2026-12-01 — **UR0 merged** (#2875).
+- 2026-12-01 — **UPI1 built** (migration 0686, matrix `paper-intake-subjects.test.mjs`, 17 cases). Deviation from §4:
+  the basis CHECK is written over `coalesce(subject_id, driver_id)`, not `subject_id` alone, because code older
+  than 0686 keeps writing driver pieces with `driver_id` only during the deploy window; it tightens when
+  `driver_id` is dropped. A CHECK also refuses `driver_id` beside a unit, or naming a different driver.
+
