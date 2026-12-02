@@ -1,8 +1,8 @@
 <script setup lang="ts" generic="Row extends Record<string, any>">
 import AppIcon from "./AppIcon.vue";
 import { ChevronUpIcon, ChevronDownIcon, ChevronUpDownIcon } from "../icons";
-import { computed, useSlots } from "vue";
-import { useMediaQuery } from "@vueuse/core";
+import { computed, ref, useSlots } from "vue";
+import { useElementSize, useMediaQuery } from "@vueuse/core";
 import BaseCard from "./AppCard.vue";
 import TableSkeleton from "./TableSkeleton.vue";
 import DataTableCards from "./DataTableCards.vue";
@@ -130,6 +130,13 @@ const props = withDefaults(
     currentKey?: string | null;
     /** Cards at any width — a list in a narrow pane, where four columns would scroll sideways (D-WD31). */
     cards?: boolean;
+    /**
+     * Cards while the TABLE'S OWN width is under this many px. The window's width cannot see the sidebar:
+     * at a 1024 px window with the sidebar open the Applicants board's card is 646 px and its columns need
+     * 842, so the `md` switch kept a table whose "Days waiting" and row menu were off the edge (Applicants
+     * audit, 2026-12-01). A page whose columns cannot shrink further names the width they need.
+     */
+    cardsBelow?: number;
     /** Controlled sort state (lib/sort). Emits `sort` with the column key. */
     sort?: SortState | null;
     /** text-xs density for audit/sub tables. */
@@ -192,6 +199,7 @@ const props = withDefaults(
     rowTone: undefined,
     currentKey: null,
     cards: false,
+    cardsBelow: undefined,
     embedded: false,
     expanded: undefined,
     pinFirstColumn: false,
@@ -312,7 +320,13 @@ const isExpanded = (row: Row) => props.expanded?.has(keyOf(row)) ?? false;
  * weight bug, and on the pages that carry these tables the row count is exactly what is large.
  */
 const isWide = useMediaQuery("(min-width: 768px)");
-const asCards = computed(() => !props.loading && !props.error && props.rows.length > 0 && (!isWide.value || touch.value || props.cards));
+const root = ref<HTMLElement | null>(null);
+const { width: ownWidth } = useElementSize(root);
+/** Measured only when asked for; 0 is "not laid out yet" (jsdom, first paint), never "narrow". */
+const tooNarrow = computed(() => props.cardsBelow !== undefined && ownWidth.value > 0 && ownWidth.value < props.cardsBelow);
+const asCards = computed(
+  () => !props.loading && !props.error && props.rows.length > 0 && (!isWide.value || touch.value || props.cards || tooNarrow.value),
+);
 const isCurrent = (row: Row) => props.currentKey != null && keyOf(row) === props.currentKey;
 /** The selected row's tint wins over an urgency tint: it is what the reader just did. */
 const rowBg = (row: Row) => {
@@ -335,6 +349,7 @@ const boxed = computed(() => asCards.value && (!props.embedded || inWorkspace));
 <template>
   <component
     :is="embedded ? 'div' : BaseCard"
+    ref="root"
     :padding="embedded ? undefined : 'none'"
     :variant="embedded ? undefined : boxed ? 'flat' : 'bordered'"
     :data-card-list="boxed ? '' : undefined"

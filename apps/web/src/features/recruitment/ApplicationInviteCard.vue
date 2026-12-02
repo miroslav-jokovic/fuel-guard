@@ -211,8 +211,11 @@ const columns: DataTableColumn[] = [
     </BaseCard>
 
     <BaseCard padding="none">
+      <!-- `cards`: this card is opened inside a step drawer, a narrow pane whose 400–450 px held a
+           943 px table, Review and Revoke off the right edge (Applicants audit, 2026-12-01; D-WD31's rule). -->
       <DataTable
         embedded
+        cards
         :columns="columns"
         :rows="invitesQ.data.value ?? []"
         row-key="id"

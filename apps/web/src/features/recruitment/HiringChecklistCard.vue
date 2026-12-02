@@ -295,7 +295,7 @@ const howOf = (row: HiringChecklistRow): string | null => {
                 <router-link
                   v-if="artifactOf(item.row)!.to"
                   :to="artifactOf(item.row)!.to!"
-                  class="group inline-flex items-center gap-1 text-brand-700 underline underline-offset-2"
+                  class="group inline-flex min-h-11 items-center gap-1 text-brand-700 underline underline-offset-2 sm:min-h-0"
                 >
                   {{ artifactOf(item.row)!.label }} <AppLinkArrow />
                 </router-link>

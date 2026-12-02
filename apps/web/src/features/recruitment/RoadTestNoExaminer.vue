@@ -53,7 +53,7 @@ function added(examiner: { id: string }): void {
     </p>
     <template v-if="canAddExaminer">
       <SignatoryAddForm v-if="adding" kind="examiner" cancellable :on-added="added" @cancel="adding = false" />
-      <BaseButton v-else variant="link" size="sm" data-testid="add-examiner" @click="adding = true">
+      <BaseButton v-else variant="link" size="sm" class="min-h-11 sm:min-h-0" data-testid="add-examiner" @click="adding = true">
         Or add a road-test examiner
       </BaseButton>
     </template>

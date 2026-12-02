@@ -1478,7 +1478,7 @@ exports[`the route table survives being split by area > route table 1`] = `
     "meta": {
       "parent": "/recruitment",
       "requiresAuth": true,
-      "title": "Inquiry Queue",
+      "title": "Safety-history inquiries",
     },
     "name": "inquiry-queue",
     "path": "/recruitment/inquiries",
@@ -1508,7 +1508,7 @@ exports[`the route table survives being split by area > route table 1`] = `
     "meta": {
       "parent": "/recruitment",
       "requiresAuth": true,
-      "title": "Screening Readiness",
+      "title": "Screening readiness",
     },
     "name": "screening-readiness",
     "path": "/recruitment/screening",

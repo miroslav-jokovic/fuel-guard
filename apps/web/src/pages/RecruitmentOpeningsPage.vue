@@ -108,6 +108,7 @@ const columns: DataTableColumn[] = [
       <DataTable
         :columns="columns"
         :rows="openings.data.value ?? []"
+        :cards-below="860"
         embedded
         row-key="id"
         :loading="openings.isLoading.value"
@@ -115,17 +116,22 @@ const columns: DataTableColumn[] = [
         :retrying="openings.isFetching.value"
         empty-text="No openings yet. Add one to start a campaign."
       >
+        <!-- The title keeps a width and wraps whole words; "Last saved" wraps too. At 768 px the title was
+             squeezed to one word a line while Recruiter was cut off (Applicants audit, 2026-12-01). -->
         <template #cell-title="{ row }">
-          <BaseButton variant="link" class="font-medium" :data-test="`open-${row.id}`" @click="openParam = row.id">{{ row.current?.title ?? "Untitled" }}</BaseButton>
+          <div class="min-w-48 max-w-xs whitespace-normal">
+          <BaseButton variant="link" class="whitespace-normal text-left font-medium" :data-test="`open-${row.id}`" @click="openParam = row.id">{{ row.current?.title ?? "Untitled" }}</BaseButton>
           <!-- APPLY-PAGE-PLAN D-AP2: an OPEN opening the careers page leaves out says so, from the server's one rule.
                A paused or closed one needs no line: its status already says it. -->
           <p v-if="careersGap(row as OpeningView)" class="text-xs text-ink-muted" :data-test="`careers-gap-${row.id}`">{{ careersGap(row as OpeningView) }}</p>
+          </div>
         </template>
         <template #cell-status="{ row }">
           <span :class="[BADGE_BASE, toneClass(OPENING_STATUS_TONE[row.status as OpeningStatus])]">{{ OPENING_STATUS_LABEL[row.status as OpeningStatus] }}</span>
         </template>
         <template #cell-recruiter="{ row }">
           <AppSelect
+            class="min-w-36"
             v-if="canManage && recruiters.data.value"
             :model-value="(row as OpeningView).recruiter_id"
             :options="recruiterOptions((row as OpeningView).recruiter_id)"
@@ -139,7 +145,7 @@ const columns: DataTableColumn[] = [
         </template>
         <template #cell-version="{ row }">{{ row.current?.version ?? "" }}</template>
         <template #cell-saved="{ row }">
-          <span v-if="row.current">{{ row.current.created_by_name }} · {{ formatDateTime(row.current.created_at) }}</span>
+          <span v-if="row.current" class="block min-w-32 whitespace-normal">{{ row.current.created_by_name }} · {{ formatDateTime(row.current.created_at) }}</span>
         </template>
         <template #actions="{ row }">
           <KebabMenu v-if="canManage">

@@ -499,3 +499,40 @@ describe("DataTable row tint in the badge colours (rowTone, 2026-12-01)", () => 
     expect(classesOf(trs, "Unit 204")).not.toContain("bg-danger-50/60");
   });
 });
+
+/** Applicants audit 2026-12-01: the window's width cannot see the sidebar, so a table can name the width it needs. */
+describe("cards while the table itself is narrower than its columns need", () => {
+  it("draws cards under `cardsBelow`, and a table once it is wide enough", async () => {
+    const { mount } = await import("@vue/test-utils");
+    const { nextTick } = await import("vue");
+    const DataTable = (await import("./DataTable.vue")).default;
+    let width = 646;
+    const proto = HTMLElement.prototype as unknown as { getBoundingClientRect: () => DOMRect };
+    const original = proto.getBoundingClientRect;
+    const observers: Array<() => void> = [];
+    (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
+      constructor(private cb: (e: unknown[]) => void) {}
+      observe(el: Element) {
+        const fire = () => this.cb([{ target: el, contentRect: { width, height: 10 }, contentBoxSize: [{ inlineSize: width, blockSize: 10 }] }]);
+        observers.push(fire);
+        fire();
+      }
+      unobserve() {}
+      disconnect() {}
+    };
+    try {
+      const w = mount(DataTable, {
+        props: { columns: [{ key: "a", label: "A", card: "title" }], rows: [{ id: "1", a: "x" }], rowKey: "id", cardsBelow: 880 },
+      });
+      await nextTick();
+      expect(w.find("table").exists()).toBe(false);
+      width = 1000;
+      observers.forEach((f) => f());
+      await nextTick();
+      expect(w.find("table").exists()).toBe(true);
+    } finally {
+      proto.getBoundingClientRect = original;
+      delete (globalThis as unknown as { ResizeObserver?: unknown }).ResizeObserver;
+    }
+  });
+});

@@ -197,9 +197,9 @@ watch([search, phase, waitingOn], () => {
 });
 
 const columns: DataTableColumn[] = [
-  { key: "full_name", label: "Applicant", card: "title" },
+  { key: "full_name", label: "Applicant", card: "title", width: "lg", cellClass: "whitespace-normal max-w-sm" }, // wraps: audit 2026-12-01
   { key: "stage", label: "Stage", card: "status" },
-  { key: "next", label: "Next action", card: "sentence" },
+  { key: "next", label: "Next action", card: "sentence", width: "xl", cellClass: "whitespace-normal max-w-72" },
   { key: "waiting_on", label: "Waiting on", card: "figure" },
   { key: "days_waiting", label: "Days waiting", numeric: true, sortable: true, card: "figure" },
 ];
@@ -356,7 +356,7 @@ async function setArchived(applicant: PipelineApplicant, archived: boolean) {
         </template>
       </FilterBar>
       <DataTable
-        embedded
+        embedded :cards-below="880"
         :columns="columns"
         :rows="paged"
         row-key="driver_id"
@@ -395,8 +395,8 @@ async function setArchived(applicant: PipelineApplicant, archived: boolean) {
 
         <template #cell-full_name="{ row }">
           <span class="font-medium text-ink">{{ row.full_name }}</span>
-          <span class="ml-2 text-2xs text-ink-tertiary">invited {{ formatDate(row.applied_on) }}</span>
           <span v-if="showArchived" :class="[BADGE_BASE, toneClass('neutral'), 'ml-2']">Archived</span>
+          <span class="block whitespace-nowrap text-2xs text-ink-tertiary">invited {{ formatDate(row.applied_on) }}</span>
           <span v-if="row.last_note" class="block text-2xs text-ink-tertiary">{{ lastNoteLine(row.last_note) }}</span>
         </template>
 

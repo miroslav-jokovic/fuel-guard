@@ -67,7 +67,9 @@ async function submit(): Promise<void> {
         Pick only what they still need to do — anything done in the office is left out of their link.
       </p>
     </div>
-    <ul class="space-y-2">
+    <!-- space-y-4 and the hint pulled up: each hint sat closer to the NEXT checkbox than to its own
+         (Applicants audit, 2026-12-01). -->
+    <ul class="space-y-4">
       <li v-for="c in choices" :key="c.part" :data-part="c.part">
         <AppCheckbox
           :model-value="picked.includes(c.part)"
@@ -75,7 +77,7 @@ async function submit(): Promise<void> {
           :disabled="c.done || send.isPending.value"
           @update:model-value="(v: boolean) => toggle(c.part, v)"
         />
-        <p class="ml-6 text-xs text-ink-muted">
+        <p class="-mt-1 ml-6 text-xs text-ink-muted">
           <template v-if="c.done">Done — nothing to send.</template>
           <template v-else-if="c.alreadySent">Already on their link. Sending it again sends a new link.</template>
           <template v-else>{{ LABELS[c.part].hint }}</template>

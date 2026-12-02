@@ -102,7 +102,8 @@ async function submit(): Promise<void> {
 
 <template>
   <BaseCard v-if="applies">
-    <div class="flex items-start justify-between gap-4">
+    <!-- Stacks on a phone: beside the button the heading and its sentence had ~150 px (Applicants audit, 2026-12-01). -->
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
       <div>
         <h3 class="text-sm font-semibold text-ink">How this application ended</h3>
         <p class="mt-1 max-w-2xl text-sm text-ink-muted">
@@ -110,7 +111,7 @@ async function submit(): Promise<void> {
           for the applications that stop.
         </p>
       </div>
-      <BaseButton v-if="canDecide" class="shrink-0" @click="open = true">Record a decision</BaseButton>
+      <BaseButton v-if="canDecide" class="shrink-0 self-start" @click="open = true">Record a decision</BaseButton>
     </div>
 
     <!-- D-US5: a failed read is said, with a retry, rather than falling through to "Still open" — which

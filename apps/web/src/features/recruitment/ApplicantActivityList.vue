@@ -55,7 +55,8 @@ function sentence(item: ApplicantActivityItem): string {
             class="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2"
             data-test="activity"
           >
-            <span class="w-40 shrink-0 text-xs tabular-nums text-ink-muted">{{ formatDisplayDateTime(item.at) }}</span>
+            <!-- Its own line on a phone: a fixed 160 px date left the sentence ~150 px (Applicants audit, 2026-12-01). -->
+            <span class="w-full shrink-0 text-xs tabular-nums text-ink-muted sm:w-40">{{ formatDisplayDateTime(item.at) }}</span>
             <span class="min-w-0 flex-1 text-sm text-ink-secondary">{{ sentence(item) }}</span>
           </li>
         </ol>

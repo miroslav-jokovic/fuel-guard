@@ -88,15 +88,19 @@ export interface HiringProfileList {
  * Profile v1 exactly as the owner ruled it on 2026-10-26 (RECRUITER-AUTOMATION-PLAN §3a): the values a
  * carrier's first save starts from. It is not seeded in the database (0553 header): until somebody saves,
  * there is no profile, and nothing claims one.
+ *
+ * ⚠ The reasons are shown to the office as written (the New opening drawer), so they carry no decision ids:
+ * "Carrier policy (Q-RA7a)" printed an internal code to recruiters (Applicants audit, 2026-12-01). The rulings
+ * are Q-RA7a (age), Q-RA7b (years), Q-RA7c (Class A, hazmat) and Q-RA7d (disqualifiers).
  */
 export const HIRING_PROFILE_V1: HiringRequirements = {
-  min_age: { years: 23, reason: "Carrier policy (Q-RA7a); the federal interstate minimum is 21." },
-  class_a: { reason: "A Class A CDL is required by law for the tractor-trailers we run (Q-RA7c)." },
+  min_age: { years: 23, reason: "Carrier policy. The federal interstate minimum is 21." },
+  class_a: { reason: "A Class A CDL is required by law for the tractor-trailers we run." },
   min_class_a_years: {
     years: 2,
-    reason: "Two years of Class A experience an employer or the MVR can confirm (Q-RA7b).",
+    reason: "Two years of Class A experience an employer or the MVR can confirm.",
   },
-  hazmat: { mode: "preferred", reason: "Hazmat (H) is preferred, not required (Q-RA7c)." },
+  hazmat: { mode: "preferred", reason: "Hazmat (H) is preferred, not required." },
   home_time: HOME_TIME_OFF,
   disqualifiers: {
     dui_any_vehicle_years: 5,
@@ -105,6 +109,6 @@ export const HIRING_PROFILE_V1: HiringRequirements = {
     drug_alcohol_without_return_to_duty: true,
     reason:
       "DUI/DWI in a CMV ever or in any vehicle within 5 years; a preventable DOT-recordable accident within 3 years; " +
-      "Clearinghouse prohibited status; a positive or refused test without return-to-duty (Q-RA7d).",
+      "Clearinghouse prohibited status; a positive or refused test without return-to-duty.",
   },
 };
