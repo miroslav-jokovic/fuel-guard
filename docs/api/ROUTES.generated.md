@@ -7,12 +7,12 @@ These routes are the **complete tier**: unversioned, and they may change in any 
 
 | What a token may do | Routes |
 |---|---:|
-| within its scopes | 564 |
+| within its scopes | 565 |
 | any signed-in token | 43 |
 | full-access only | 271 |
 | refused | 18 |
 | not by token | 88 |
-| **all** | **984** |
+| **all** | **985** |
 
 - **within its scopes** — the route asks for sections; a token's Read/Write grid narrows them.
 - **any signed-in token** — no section or role gate in front of the route; the handler may still decide.
@@ -299,7 +299,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | PUT | `/api/surface-access/user` | `role[admin]` `step-up` | full-access only · confirmed action |
 | GET | `/api/surface-access/user/:userId` | `role[admin]` | full-access only |
 
-## Every route (984)
+## Every route (985)
 
 | Method | Path | Gates | Token |
 |---|---|---|---|
@@ -419,6 +419,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/compliance/paper-intake/stacks/:id/parts/:index` | `section(roster/manage)` | within its scopes |
 | GET | `/api/compliance/qualification-records` | `section(roster/view)` | within its scopes |
 | POST | `/api/compliance/qualification-records` | `section(roster/manage)` | within its scopes |
+| POST | `/api/compliance/unit-cover-sheets` | `section(equipment/manage)` | within its scopes |
 | GET | `/api/compliance/unit-files` | `section(equipment/view)` | within its scopes |
 | DELETE | `/api/dashboard-layout/` | — | any signed-in token |
 | GET | `/api/dashboard-layout/` | — | any signed-in token |
