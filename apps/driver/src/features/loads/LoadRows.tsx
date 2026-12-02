@@ -15,7 +15,16 @@ const GLYPH: Record<LoadRowView['state'], { icon: MaterialSymbolName; disc?: Ton
  * The appointment is the trailing figure, in tabular digits so a column of times lines up, and only
  * the load being driven is cyan (D-DV5). The words are `loadsListModel`; this draws them.
  */
-export function LoadRows({ rows, onOpen }: { rows: readonly LoadRowView[]; onOpen: (loadId: string) => void }) {
+export function LoadRows({
+  rows,
+  onOpen,
+  selectedId,
+}: {
+  rows: readonly LoadRowView[];
+  onOpen: (loadId: string) => void;
+  /** The load open in the detail pane on an expanded window (S4.2). */
+  selectedId?: string | null;
+}) {
   return (
     <GroupedList>
       {rows.map((row) => (
@@ -26,6 +35,7 @@ export function LoadRows({ rows, onOpen }: { rows: readonly LoadRowView[]; onOpe
           title={row.title}
           subtitle={row.subtitle}
           onPress={() => onOpen(row.loadId)}
+          selected={row.loadId === selectedId}
           right={
             row.figure ? (
               <View className="items-end">

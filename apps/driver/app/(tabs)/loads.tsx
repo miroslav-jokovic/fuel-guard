@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useWindowDimensions } from 'react-native';
 import { Redirect, useRouter } from 'expo-router';
 import type { DeclineReason, Load } from '@silvicom/shared';
 import {
@@ -6,6 +7,7 @@ import {
   ChoiceSheet,
   ConfirmSheet,
   EmptyState,
+  ListDetail,
   OfflineBanner,
   Screen,
   ScreenHeader,
@@ -17,6 +19,8 @@ import { LoadRows } from '@/features/loads/LoadRows';
 import { loadsListView } from '@/features/loads/loadsListModel';
 import { useAcceptLoad, useAcceptance, useDeclineLoad, useLoads } from '@/features/loads/useLoads';
 import { useFeatures } from '@/session/useFeatures';
+import { showsTwoPanes } from '@/lib/windowClass';
+import { LoadDetailView } from '../loads/[id]';
 
 /**
  * Loads (D51 — the tab reads "Loads", the page reads Assignments). Only loads dispatch approved and
@@ -39,14 +43,17 @@ export default function Loads() {
   const [decliningLoad, setDecliningLoad] = useState<Load | null>(null);
   const [reason, setReason] = useState<DeclineReason | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // S4.2: on an expanded window the load opens beside the list instead of over it.
+  const twoPanes = showsTwoPanes(useWindowDimensions().width);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   if (features.isLoaded && !enabled) return <Redirect href="/home" />;
 
   const view = loadsListView(data?.loads ?? []);
-  const open = (id: string) => router.push(`/loads/${id}` as never);
+  const open = (id: string) => (twoPanes ? setSelectedId(id) : router.push(`/loads/${id}` as never));
   const nothing = view.offers.length === 0 && view.groups.length === 0;
 
-  return (
+  const list = (
     <Screen
       flow="sections"
       refreshing={refreshing}
@@ -91,7 +98,7 @@ export default function Loads() {
 
       {view.groups.map((group) => (
         <Section key={group.key} title={group.title}>
-          <LoadRows rows={group.rows} onOpen={open} />
+          <LoadRows rows={group.rows} onOpen={open} selectedId={twoPanes ? selectedId : null} />
         </Section>
       ))}
 
@@ -134,5 +141,16 @@ export default function Loads() {
         onCancel={() => setReason(null)}
       />
     </Screen>
+  );
+
+  if (!twoPanes) return list;
+  return (
+    <ListDetail
+      list={list}
+      // Keyed, so switching loads starts the pane fresh (its sheets and drafts belong to one load).
+      detail={selectedId ? <LoadDetailView key={selectedId} id={selectedId} /> : null}
+      emptyIcon="local_shipping"
+      emptyTitle="Pick a load to see its stops"
+    />
   );
 }

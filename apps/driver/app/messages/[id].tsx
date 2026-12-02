@@ -109,6 +109,11 @@ export default function ThreadScreen() {
 function Thread() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
+  return <ThreadView id={id} onBack={() => router.back()} />;
+}
+
+/** One conversation, as a route on a phone and as the inbox's detail pane on an expanded window (S4.2). */
+export function ThreadView({ id, onBack }: { id: string | undefined; onBack?: () => void }) {
   const { userId } = useSession();
   const features = useFeatures();
   const messagesEnabled = features.enabled('messages');
@@ -137,7 +142,7 @@ function Thread() {
   if (!features.isLoaded) {
     return (
       <Screen padTop={false}>
-        <ScreenHeader title="Conversation" onBack={() => router.back()} />
+        <ScreenHeader title="Conversation" onBack={onBack} />
         <Skeleton className="h-12 w-3/4 rounded-xl" />
       </Screen>
     );
@@ -190,7 +195,7 @@ function Thread() {
       <ScreenHeader
         title={thread ? threadTitle(thread, userId ?? '') : 'Conversation'}
         subtitle={thread?.load_ref ? `About load ${thread.load_ref}` : undefined}
-        onBack={() => router.back()}
+        onBack={onBack}
       />
       <OfflineBanner />
 

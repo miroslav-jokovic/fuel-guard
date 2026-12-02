@@ -36,3 +36,4 @@ export { OfflineBanner } from './OfflineBanner';
 export { SyncStatus, PendingBadge, NeedsAttentionNote } from './SyncStatus';
 export { StatusBlock } from './StatusBlock';
 export { NextStep } from './NextStep';
+export { ListDetail } from './ListDetail';
