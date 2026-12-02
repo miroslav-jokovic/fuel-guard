@@ -32,6 +32,19 @@ export const samsaraEnvFields = {
   // otherwise get us rate-limited across every other tier that shares the token.
   //
   // 0 disables the tier outright, the same kill switch shape as IFTA and odometer.
+  // ORC-M2 (D-ORC15): the Samsara driver-app messages poll — reconciles our sends (the POST returns no id),
+  // records reads and driver replies, and brings dashboard-typed messages into the communication ledger.
+  // Two minutes is the plan's cadence: a reply should reach the desk before the playbook's 15-minute
+  // recheck. One GET per org per tick against a 5/s endpoint. 0 = off.
+  SAMSARA_MESSAGES_SYNC_MINUTES: z.coerce.number().min(0).default(2),
+  // ORC-M2: the orchestrator's driver-app SEND (`samsara.message_driver`). Default OFF, and only "true"
+  // turns it on: the production token lacks Write Messages (Q-ORC3, probed 2026-12-02: 401), and the owner
+  // ruled live sending stays off until the scope is granted AND re-probed (empty-body POST → 400). Off means
+  // `messageDriver` refuses before writing anything. Reading (the poll above) is unaffected.
+  SAMSARA_MESSAGE_SEND_ENABLED: z
+    .string()
+    .default("false")
+    .transform((s) => s.toLowerCase() === "true"),
   SAMSARA_POSITIONS_SYNC_SECONDS: z.coerce.number().min(0).refine((n) => n === 0 || n >= 5, {
     message: "SAMSARA_POSITIONS_SYNC_SECONDS must be 0 (off) or at least 5 — Samsara's stated floor",
   }).default(5),

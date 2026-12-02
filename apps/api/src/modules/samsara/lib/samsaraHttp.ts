@@ -1,4 +1,5 @@
 import type { Env } from "../../../env.js";
+import { __resetSamsaraGovernor, governorPenalize, governorReserve, samsaraEndpointKey } from "./samsaraGovernor.js";
 
 /**
  * Central Samsara HTTP client. EVERY Samsara call (sync, recon, diagnostics) goes through here so a
@@ -15,6 +16,9 @@ import type { Env } from "../../../env.js";
  *    fetchers issue two paginated sequences per batch, so one wedged batch could burn ~50 minutes
  *    before throwing — long enough that a deploy restart reclaimed the job first and the ledger
  *    recorded "interrupted (lease expired)" instead of the real cause (incident 2026-08-10).
+ *  - **The endpoint governor** (D-ORC16, `samsaraGovernor.ts`) — half of Samsara's per-endpoint limit for
+ *    the endpoints it classifies, closed for Retry-After after a 429 so the NEXT caller waits too, not
+ *    only this call's retry loop. Unclassified endpoints pass straight through it.
  */
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -92,8 +96,11 @@ export async function samsaraFetch(
   // Per ATTEMPT, not per call: a timed-out attempt is a network error, so it flows into the same
   // retry/backoff path as any other. An aborted attempt therefore costs seconds, not five minutes.
   const timeoutMs = opts.timeoutMs ?? env.SAMSARA_REQUEST_TIMEOUT_MS;
+  const endpoint = samsaraEndpointKey(opts.init?.method ?? "GET", url);
   let attempt = 0;
   for (;;) {
+    const gate = governorReserve(token, endpoint);
+    if (gate > 0) await sleep(gate);
     const wait = reserveSlot(slotKey, rps);
     if (wait > 0) await sleep(wait);
     let res: Response;
@@ -108,6 +115,9 @@ export async function samsaraFetch(
       await sleep(backoffMs(attempt++));
       continue;
     }
+    // `headers?.` because a 429 now reaches this line even with retries off, and the fakes in
+    // samsara.test.ts are bare `{ ok, status }` — the header is optional to the governor (1 s default).
+    if (res.status === 429) governorPenalize(token, endpoint, parseRetryAfter(res.headers?.get("retry-after") ?? null));
     if ((res.status === 429 || res.status >= 500) && attempt < maxRetries) {
       const ra = parseRetryAfter(res.headers.get("retry-after"));
       await sleep(ra ?? backoffMs(attempt));
@@ -121,4 +131,5 @@ export async function samsaraFetch(
 /** Test helper — clears per-token pacing state so tests don't leak reserved slots into each other. */
 export function __resetSamsaraPacing(): void {
   nextFreeAt.clear();
+  __resetSamsaraGovernor();
 }

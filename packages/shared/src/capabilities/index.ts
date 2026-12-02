@@ -1,5 +1,6 @@
 import { buildActionRegistry } from "./action.js";
 import { efsCardActions } from "./efs.js";
+import { samsaraActions } from "../samsaraMessagesContract.js";
 
 export * from "./action.js";
 export * from "./ledger.js";
@@ -14,4 +15,5 @@ export { EFS_CARD_ACTION_RISK, efsCardActions } from "./efs.js";
  */
 export const ACTION_REGISTRY = buildActionRegistry([
   ...efsCardActions(),
+  ...samsaraActions(),
 ]);

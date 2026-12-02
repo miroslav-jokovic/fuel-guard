@@ -358,6 +358,10 @@ const API_ALLOW = new Set([
   // D-FIN3: a stale McLeod financial sweep or a failed finance job becomes a finding the office
   // sees — the same notify() fabric, the dqAlertScheduler shape, through messaging's index.
   "financial -> messaging",
+  // ORC-M2 (OPERATIONS-ORCHESTRATOR-PLAN D-ORC17): the Samsara driver-message action and the messages
+  // poll write the communication ledger through messaging's ONE writer, `recordCommunication` — the
+  // ledger is messaging's, the vendor credential is samsara's (D-ORC13). Messaging imports nothing samsara's.
+  "samsara -> messaging",
   // The fuel half of the same ruling (DATA-PRECISION-AUDIT queue item 3): a nightly `fuel_spend_days`
   // rebuild that throws, or a sweep marker that stops moving, becomes a finding the fuel manager
   // sees. It earned the edge the hard way — the rebuild failed every six hours for seven days in

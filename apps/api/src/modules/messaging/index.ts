@@ -20,6 +20,7 @@ export { chatRouter } from "./routes/chat.js";
 export { chatRouters } from "./routes/chatMount.js";
 export { notificationsRouter } from "./routes/notifications.js";
 export { keysAlreadySent, notify, revokePushTokens } from "./notify.js";
+export { recordCommunication, recordCommunicationEvent, type RecordOptions } from "./communications.js";
 // Alert routing (NOTIFICATION-ROUTING-PLAN D-NR3/D-NR4): who hears an alert, and the one sender.
 export { sendAlerts, recipientsFor, readAlertAudience, readAlertRoutes, type AlertAudience, type AlertEvent, type AlertSendResult } from "./alertRouting.js";
 // A composed email on an alert's route, and the caller's own deliveries (OPERATIONS-ORCHESTRATOR-PLAN ORC-R1).
