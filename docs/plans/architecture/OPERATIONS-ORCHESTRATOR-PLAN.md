@@ -167,8 +167,12 @@ McLeod write pipeline (D-MK6); server-side "call after text" for idling (D-IT12)
   of truth (CLAUDE.md "No workarounds"). Additions (ORC-C1, one migration):
   - `source_kind` + `source_id` (the signal row: `samsara_warning · idle_episode · card_fraud_incident ·
     fuel_exception · tpms_episode · connector`), `run_id` (the playbook run), `escalation_level` smallint,
-    `escalated_at`, `severity` (`critical · high · normal`).
-  - `subject_kind` gains `card` and `connector`; Samsara-id subjects stay as they are (D-WD4/D-WD15).
+    `escalated_at`. **No new severity column** (amended 2026-12-02): `follow_ups.severity` already exists
+    (0653, CHECK `urgent · high · normal`); D-ORC12's "critical" IS `urgent` — one word, the existing one.
+  - `subject_kind` gains `card` and `connector`; Samsara-id subjects stay as they are (D-WD4/D-WD15). The
+    existing `subject_samsara_id` text column carries the subject key for the new kinds (card = the canonical
+    card id, connector = the source key, e.g. `samsara`); renaming it is a four-step dance and not part of
+    this plan. Its comment says so in C1's migration.
   - `card_fraud_incidents`, `fuel_exceptions`, `idle_episodes` keep their own lifecycle as SIGNAL detail;
     the case is the thing people work. A signal table never grows assignee/snooze columns again.
 - **D-ORC8. Dedup and grouping.** One open case per `(org, rule_key, subject_kind, subject id)` — the
@@ -211,7 +215,7 @@ McLeod write pipeline (D-MK6); server-side "call after text" for idling (D-IT12)
   - **Policy principal:** an `act` writes audit rows naming `policy:<key>`, playbook version, and the hash of
     the facts it decided on (AI-NATIVE §10). No playbook acts with a user's rights.
 - **D-ORC12. Critical safety skips the wait, never the person.** A playbook's gate may classify a signal
-  `critical` (e.g. crash, tire pressure below the critical floor confirmed by two readings, fuel theft
+  `critical` — stored as the existing severity `urgent` (D-ORC7) — (e.g. crash, tire pressure below the critical floor confirmed by two readings, fuel theft
   confirmed by GPS + fill mismatch). Critical skips grouping windows and quiet hours for the **office**
   (urgent bell + SMS to the on-call list), opens RED immediately, and still never auto-acts on the driver or
   a card beyond what the mode allows. *Why:* the boss's §2 "critical alerts without verification delays" —
@@ -469,7 +473,7 @@ ORC-R2 Operations page (after C2 + K4) ─► ORC-R3 Ask 360 datasets `cases`, `
 | **ORC-M1** | M | Migration: `communications`, `communication_events` (append-only, RETENTION_FORBIDDEN); `recordCommunication()` | K2 on main (number) | Matrix |
 | **ORC-M2** | M | Samsara governor (D-ORC16); action `samsara.message_driver`; `samsara_messages` poll tier → `communication_events` (read, replied); reconcile (D-ORC15) | M1 on staging; **Q-ORC3 granted** | Fixture tests from Samsara's documented payloads; a 429 waits Retry-After; unmatched send → `unverified` |
 | **ORC-M3** | M | Existing senders (driver line, applicant SMS, notify push, alert routing, mailer) write `communications` rows | M1 | One query lists every channel for one driver |
-| **ORC-C1** | C | Migration: `follow_ups.source_kind/source_id/run_id/severity/escalation_level/escalated_at`; `subject_kind` + `card`, `connector`; fix `FOLLOW_UP_CATEGORIES` to include `idling` (matches 0684) | M1 on main (number) | Matrix; CHECK equals shared list (test) |
+| **ORC-C1** | C | Migration: `follow_ups.source_kind/source_id/run_id/escalation_level/escalated_at` (severity exists, D-ORC7); `subject_kind` + `card`, `connector`. **Not** `FOLLOW_UP_CATEGORIES` += `idling`: that is IDLE-TEXTS D-IT12's merge (the call-line rule is the CHECK's first writer, after 0684 reaches production) — owned by the idle-texts work, amended 2026-12-02 | M1 on main (number) | Matrix; subject_kind CHECK equals the shared list (test) |
 | **ORC-C2** | C | `caseColour()` (D-ORC9), API returns colour + source + run; dedup/grouping rules (D-ORC8) | C1 on staging | Table test per colour; re-open rules |
 | **ORC-C3** | C | Escalation ladder step + derived recipients (D-ORC22); desk shows colour, source, run timeline, communications | C2 + K3 | e2e-apply spec on the desk |
 | **ORC-P1** | P | `idling` playbook in `watch`, reusing `idleTextDecision`; parity check vs `idle_episodes` decisions for 7 days | K3 + C2 | Parity: same decisions as IDLE-TEXTS on recorded days |
