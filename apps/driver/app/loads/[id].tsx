@@ -47,6 +47,15 @@ import { useFeatures } from '@/session/useFeatures';
 export default function LoadDetail() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
+  return <LoadDetailView id={id} onBack={() => router.back()} />;
+}
+
+/**
+ * The load itself, hosted by its own route on a phone and by the Loads tab's detail pane on an expanded
+ * window (S4.2, `showsTwoPanes`). In a pane there is no back: the list beside it is the way out.
+ */
+export function LoadDetailView({ id, onBack }: { id: string | undefined; onBack?: () => void }) {
+  const router = useRouter();
   const features = useFeatures();
   const loadsEnabled = features.enabled('tab.loads');
   const load = useLoad(id, loadsEnabled);
@@ -64,7 +73,7 @@ export default function LoadDetail() {
   if (!features.isLoaded) {
     return (
       <Screen padTop={false}>
-        <ScreenHeader title="Load" onBack={() => router.back()} />
+        <ScreenHeader title="Load" onBack={onBack} />
         <Skeleton className="w-full rounded-xl" style={{ height: 176 }} />
       </Screen>
     );
@@ -73,7 +82,7 @@ export default function LoadDetail() {
   if (!load) {
     return (
       <Screen padTop={false}>
-        <ScreenHeader title="Load" onBack={() => router.back()} />
+        <ScreenHeader title="Load" onBack={onBack} />
         <Banner tone="info" message="This load is no longer available. Return to Loads and refresh your assignments." />
       </Screen>
     );
@@ -190,7 +199,7 @@ export default function LoadDetail() {
           load.total_miles == null ? null : `${Math.round(load.total_miles).toLocaleString()} mi`,
           load.commodity,
         ].filter(Boolean).join(' · ')}
-        onBack={() => router.back()}
+        onBack={onBack}
         right={load.vehicle_unit ? <AppText variant="supporting" tone="secondary">{`Unit ${load.vehicle_unit}`}</AppText> : undefined}
       />
 

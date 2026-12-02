@@ -30,6 +30,7 @@ export function ListRow({
   disabled = false,
   destructive = false,
   swipeAction,
+  selected = false,
 }: {
   title: string;
   subtitle?: string;
@@ -46,6 +47,8 @@ export function ListRow({
    * named action, since nobody can find a swipe by ear.
    */
   swipeAction?: RowSwipeAction;
+  /** The row whose item is open in the detail pane beside the list (S4.2 `ListDetail`). */
+  selected?: boolean;
 }) {
   const tone = destructive ? 'danger' : disabled ? 'disabled' : 'primary';
   const discAppearance = disc ? TONE_SOFT[disc] : null;
@@ -84,7 +87,7 @@ export function ListRow({
     <SwipeAction action={swipeAction}>
       <Pressable
         accessibilityRole="button"
-        accessibilityState={{ disabled }}
+        accessibilityState={{ disabled, selected }}
         accessibilityActions={swipeAction ? [{ name: 'swipeAction', label: swipeAction.label }] : undefined}
         onAccessibilityAction={(event) => {
           if (event.nativeEvent.actionName === 'swipeAction') swipeAction?.onAction();
@@ -95,7 +98,7 @@ export function ListRow({
           onPress();
         }}
         // The row is opaque so it covers the action it slides off (bg-canvas, the ground it sits on).
-        className={`${className} ${swipeAction ? 'bg-canvas' : ''} active:bg-surface-selected`}
+        className={`${className} ${selected ? 'bg-surface-selected' : swipeAction ? 'bg-canvas' : ''} active:bg-surface-selected`}
       >
         {content}
       </Pressable>

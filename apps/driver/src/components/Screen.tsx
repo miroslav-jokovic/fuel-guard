@@ -7,6 +7,7 @@ import { heroTopPadding, screenBottomPadding, screenTopPadding } from '@/theme/s
 import { useTheme } from '@/theme/ThemeProvider';
 import { roleColors } from '@/theme/colors';
 import { ui } from '@/theme/classes';
+import { columnMaxWidth } from '@/lib/windowClass';
 
 /**
  * Safe-area + canvas wrapper. Scrolls by default; `scroll={false}` gives a fixed flex column
@@ -80,9 +81,11 @@ export function Screen({
   /**
    * Android 16 ignores the portrait lock on displays this wide for apps targeting API 36 (§6 P1),
    * so a foldable or tablet WILL render this app in landscape whatever the manifest says. Content
-   * is centred in a readable column rather than stretched into a 900pt line length.
+   * is centred in a readable column rather than stretched into a 900pt line length. The column's
+   * width comes from the window class (S4.1, D-DA11), never from "is this a tablet".
    */
-  const columnStyle = width >= 600 ? ({ maxWidth: 560, width: '100%', alignSelf: 'center' } as const) : undefined;
+  const maxWidth = columnMaxWidth(width);
+  const columnStyle = maxWidth ? ({ maxWidth, width: '100%', alignSelf: 'center' } as const) : undefined;
 
   const statusBar = <StatusBar style={hero || isDark ? 'light' : 'dark'} />;
 

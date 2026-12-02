@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { Redirect, useRouter } from 'expo-router';
 import { messagePreview, sortThreads, threadTitle } from '@silvicom/shared';
 import {
@@ -10,6 +10,7 @@ import {
   GroupedList,
   EmptyState,
   IconButton,
+  ListDetail,
   Input,
   ListRow,
   OfflineBanner,
@@ -23,6 +24,8 @@ import { useMarkThreadRead, useMessagesRealtime, useStartThread, useThreads } fr
 import { useFeatures } from '@/session/useFeatures';
 import { useSession } from '@/session/SessionProvider';
 import { DrivingLock } from '@/features/motion/DrivingLock';
+import { showsTwoPanes } from '@/lib/windowClass';
+import { ThreadView } from './[id]';
 
 /**
  * Messages inbox (Phase 7, D54/D-PM4). Unread-first thread list; "Message dispatch" starts a new
@@ -48,6 +51,11 @@ function MessagesInboxScreen() {
   const startThread = useStartThread();
   const [composing, setComposing] = useState(false);
   const [draft, setDraft] = useState('');
+  // S4.2: on an expanded window the thread opens beside the inbox instead of over it.
+  const twoPanes = showsTwoPanes(useWindowDimensions().width);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const openThread = (threadId: string) =>
+    twoPanes ? setSelectedId(threadId) : router.push(`/messages/${threadId}` as never);
   useMessagesRealtime(undefined, features.enabled('messages'));
 
   if (features.isLoaded && !features.enabled('messages')) return <Redirect href="/home" />;
@@ -69,10 +77,10 @@ function MessagesInboxScreen() {
     const threadId = await startThread.mutateAsync({ body });
     setDraft('');
     setComposing(false);
-    router.push(`/messages/${threadId}` as never);
+    openThread(threadId);
   };
 
-  return (
+  const list = (
     <Screen
       padTop={false}
       flow="sections"
@@ -144,7 +152,8 @@ function MessagesInboxScreen() {
                   // The sender is who a driver is looking for; the thread title is the fallback.
                   title={t.last_message?.sender_name ?? threadTitle(t, userId ?? '')}
                   subtitle={messagePreview(t.last_message)}
-                  onPress={() => router.push(`/messages/${t.id}` as never)}
+                  onPress={() => openThread(t.id)}
+                  selected={twoPanes && t.id === selectedId}
                 // Swipe-to-act (V8 plan): opening a conversation already marks it read; this does it without opening.
                 swipeAction={t.unread > 0 ? { label: 'Mark read', icon: 'done', onAction: () => markRead.mutate(t.id) } : undefined}
                   right={
@@ -165,6 +174,16 @@ function MessagesInboxScreen() {
         </Section>
       ) : null}
     </Screen>
+  );
+
+  if (!twoPanes) return list;
+  return (
+    <ListDetail
+      list={list}
+      detail={selectedId ? <ThreadView key={selectedId} id={selectedId} /> : null}
+      emptyIcon="mail"
+      emptyTitle="Pick a conversation to read it"
+    />
   );
 }
 
