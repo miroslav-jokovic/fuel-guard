@@ -7,12 +7,12 @@ These routes are the **complete tier**: unversioned, and they may change in any 
 
 | What a token may do | Routes |
 |---|---:|
-| within its scopes | 565 |
+| within its scopes | 569 |
 | any signed-in token | 43 |
 | full-access only | 271 |
 | refused | 18 |
 | not by token | 88 |
-| **all** | **985** |
+| **all** | **989** |
 
 - **within its scopes** — the route asks for sections; a token's Read/Write grid narrows them.
 - **any signed-in token** — no section or role gate in front of the route; the handler may still decide.
@@ -299,7 +299,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | PUT | `/api/surface-access/user` | `role[admin]` `step-up` | full-access only · confirmed action |
 | GET | `/api/surface-access/user/:userId` | `role[admin]` | full-access only |
 
-## Every route (985)
+## Every route (989)
 
 | Method | Path | Gates | Token |
 |---|---|---|---|
@@ -705,6 +705,10 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/maintenance/inventory/count-sessions/:id` | `section(maintenance/view)` | within its scopes |
 | POST | `/api/maintenance/inventory/count-sessions/:id/close` | `section(maintenance/manage)` | within its scopes |
 | POST | `/api/maintenance/inventory/issue` | `section(maintenance/manage)` | within its scopes |
+| GET | `/api/maintenance/inventory/items/` | `section(maintenance/view)` | within its scopes |
+| POST | `/api/maintenance/inventory/items/` | `section(maintenance/manage)` | within its scopes |
+| DELETE | `/api/maintenance/inventory/items/:id` | `section(maintenance/manage)` | within its scopes |
+| PATCH | `/api/maintenance/inventory/items/:id` | `section(maintenance/manage)` | within its scopes |
 | GET | `/api/maintenance/inventory/kit-expectations/` | `section(maintenance/view)` | within its scopes |
 | PUT | `/api/maintenance/inventory/kit-expectations/` | `section(maintenance/manage)` | within its scopes |
 | DELETE | `/api/maintenance/inventory/kit-expectations/:id` | `section(maintenance/manage)` | within its scopes |
