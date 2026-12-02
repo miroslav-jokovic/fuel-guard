@@ -345,9 +345,10 @@ const FORMAT_PINNED = {
  * Nullable foreign keys seeded as if NOT NULL, because a CHECK demands one of a set be present and the seeder
  * otherwise leaves every nullable column empty. Seeded through the foreign key, so the parent is a real row of
  * the same org. 0641's `sms_consents_one_subject` (exactly one of driver_id, lead_id) is the first; the driver is
- * the subject every row before 0641 had.
+ * the subject every row before 0641 had. 0691's `follow_up_actions_one_actor` (exactly one of actor_id, policy)
+ * seeds the person, as every row before 0691 had one.
  */
-const SEEDED_NULLABLE_FKS = new Set(["sms_consents.driver_id", "breakdowns.vehicle_id"]);
+const SEEDED_NULLABLE_FKS = new Set(["sms_consents.driver_id", "breakdowns.vehicle_id", "follow_up_actions.actor_id"]);
 
 /**
  * Polymorphic subjects: a `<kind>` + `<id>` pair with no foreign key, whose insert guard checks the id

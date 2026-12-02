@@ -19,7 +19,8 @@
      twice), close as fixed only a case no person touched, re-open only the playbook's own close within the
      rule's window. Each refusal is WD018.
 - **Measured:** new matrix `supabase/tests/follow-up-cases.test.mjs` 44/44. A mutation that disables the two
-  person guards turns 3 rows red. `warning-desk-workflow` 34/34 (its action-CHECK pin now compares against
+  person guards turns 3 rows red. `rls` 986/986: its seeder now fills `follow_up_actions.actor_id` (the new one-actor
+  CHECK), `supabase/tests/lib/tenantIsolation.mjs`. `warning-desk-workflow` 34/34 (its action-CHECK pin now compares against
   person + policy actions). `warning-desk` 24/24. `lint:migrations`, `lint:migration-ordering`, table
   writers/modules, RLS: green.
 - **Next (C2b, after C1 is applied on staging):** the API returns `colour` (`caseColour`, #2895), `source` and `run`.
