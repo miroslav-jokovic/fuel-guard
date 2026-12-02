@@ -302,4 +302,17 @@ The questions are kept as asked.
   Not in this step, deliberately: the Company sheet's print button (the Company sheet is printable through the
   route; its button belongs on the Unit papers page, UPI4), and the driver page saying "N papers belong to
   Unit papers" in words (the count is in the API; the words come with UPI4's page, which is where they point).
+- 2026-12-01 — **UPI2 merged** (#2882). CI caught two gates the local set had not run: `lint:api-route-index`
+  (the generated route index must list a new route) and `lint:release-train` (a new web feature directory
+  must be named by exactly one release-notes area — `paper-intake` is under Drivers, hiring and compliance).
+- 2026-12-01 — **UPI3 built.** `compliance_paper` 1.2.0: `permit` described, a permit's state/kind read into
+  `qualifier`, an annual's `issuedOn` said to be its inspection date, and "never calculate a date that is not
+  printed". Review rows: the matcher is given every truck and trailer (retired ones too — an old cab card is
+  still that unit's), so an unsheeted paper is placed by VIN, plate or unit number; a permit's qualifier
+  becomes `proposed_qualifier`; an annual with no printed expiry proposes `nextInspectionDueDate(inspected)`
+  and marks the row `expiryDerived` (D-UPI6). No migration: the version is a cache key, not a CHECK.
+  Seen on main the same night: UNIT-RECORDS-PLAN's chat recorded Q-UR1–Q-UR4 ruled and a UR1/UR2 prototype
+  (`claude/unit-records-ur1`, unmerged) with its own `proposeFromRead`, which derives an annual's expiry the
+  same way. When UR1 lands, the two must become one function — the review row's (`proposedExpiry`,
+  `paperIntakeItems.ts`) and the imported paper's — not two that agree today.
 

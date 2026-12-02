@@ -17,9 +17,10 @@ const base = (driverId: string | null, pages: number) => ({
   part: { part_index: 0, subject_type: null, subject_id: null, driver_id: driverId, stack_pages: Array.from({ length: pages }, (_, i) => i + 10), sha256: "a".repeat(64) },
 });
 const paper = (over: Record<string, unknown>) => ({
-  pageFrom: null, pageTo: null, kind: null, title: null, issuer: null, unitNumbers: [], vins: [], plates: [],
+  pageFrom: null, pageTo: null, kind: null, title: null, qualifier: null, issuer: null, unitNumbers: [], vins: [], plates: [],
   driverName: null, licenseNumber: null, issuedOn: null, expiresOn: null, ...over,
 }) as Parameters<typeof itemsForPiece>[1] extends readonly (infer P)[] | null ? P : never;
+const NOBODY = { drivers: [], units: [] };
 const ranges = (rows: Array<Record<string, unknown>>) => rows.map((r) => [r.page_from, r.page_to, r.proposed_kind]);
 
 const readOf = vi.hoisted(() => ({ fn: vi.fn() }));
@@ -29,61 +30,99 @@ describe("itemsForPiece", () => {
   it("scopes a piece under a truck's or the Company's cover sheet to that subject (UPI2)", () => {
     const TRUCK = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
     const truckPiece = { ...base(null, 2), part: { ...base(null, 2).part, subject_type: "tractor" as const, subject_id: TRUCK } };
-    const rows = itemsForPiece(truckPiece, [paper({ pageFrom: 1, pageTo: 1, kind: "irp", unitNumbers: ["789"] })], []);
+    const rows = itemsForPiece(truckPiece, [paper({ pageFrom: 1, pageTo: 1, kind: "irp", unitNumbers: ["789"] })], NOBODY);
     expect(rows.map((r) => [r.scope_subject_type, r.scope_subject_id, r.proposed_subject_type, r.proposed_subject_id, r.match_basis])).toEqual([
       ["tractor", TRUCK, "tractor", TRUCK, "scope"],
       ["tractor", TRUCK, "tractor", TRUCK, "scope"],
     ]);
     const company = { ...base(null, 1), part: { ...base(null, 1).part, subject_type: "organization" as const, subject_id: ORG } };
-    expect(itemsForPiece(company, [paper({ kind: "insurance" })], [])[0]).toMatchObject({ scope_subject_type: "organization", proposed_subject_type: "organization" });
+    expect(itemsForPiece(company, [paper({ kind: "insurance" })], NOBODY)[0]).toMatchObject({ scope_subject_type: "organization", proposed_subject_type: "organization" });
   });
 
   it("reads a piece written before 0686 — driver_id alone — as that driver's", () => {
-    expect(itemsForPiece(base(A, 1), null, [])[0]).toMatchObject({ scope_subject_type: "driver", scope_subject_id: A });
+    expect(itemsForPiece(base(A, 1), null, NOBODY)[0]).toMatchObject({ scope_subject_type: "driver", scope_subject_id: A });
   });
 
   it("makes one row per paper, dated from what is printed, owned by the cover sheet's driver", () => {
     const rows = itemsForPiece(base(A, 4), [
       paper({ pageFrom: 1, pageTo: 2, kind: "employment_application", issuedOn: "03/01/2019" }),
       paper({ pageFrom: 3, pageTo: 4, kind: "medical_card", issuedOn: "June 1, 2026", expiresOn: "06/30/27" }),
-    ], []);
+    ], NOBODY);
     expect(ranges(rows)).toEqual([[1, 2, "employment_application"], [3, 4, "medical_card"]]);
     expect(rows[1]).toMatchObject({ proposed_issued_on: "2026-06-01", proposed_expires_on: "2027-06-30" });
     expect(rows.every((r) => r.scope_subject_id === A && r.proposed_subject_id === A && r.match_basis === "scope")).toBe(true);
   });
 
   it("puts pages no paper covers in a row of their own rather than dropping them", () => {
-    const rows = itemsForPiece(base(A, 6), [paper({ pageFrom: 2, pageTo: 3, kind: "mvr" })], []);
+    const rows = itemsForPiece(base(A, 6), [paper({ pageFrom: 2, pageTo: 3, kind: "mvr" })], NOBODY);
     expect(ranges(rows)).toEqual([[1, 1, null], [2, 3, "mvr"], [4, 6, null]]);
   });
 
   it("gives an overlapping page to the first paper that claims it, so no page is in two rows", () => {
-    const rows = itemsForPiece(base(A, 4), [paper({ pageFrom: 1, pageTo: 3, kind: "mvr" }), paper({ pageFrom: 3, pageTo: 4, kind: "road_test" })], []);
+    const rows = itemsForPiece(base(A, 4), [paper({ pageFrom: 1, pageTo: 3, kind: "mvr" }), paper({ pageFrom: 3, pageTo: 4, kind: "road_test" })], NOBODY);
     expect(ranges(rows)).toEqual([[1, 3, "mvr"], [4, 4, "road_test"]]);
   });
 
   it("clamps a range past the piece and puts a backwards one right", () => {
-    expect(ranges(itemsForPiece(base(A, 3), [paper({ pageFrom: 3, pageTo: 1, kind: "mvr" })], []))).toEqual([[1, 3, "mvr"]]);
-    expect(ranges(itemsForPiece(base(A, 3), [paper({ pageFrom: 2, pageTo: 9, kind: "mvr" })], []))).toEqual([[1, 1, null], [2, 3, "mvr"]]);
+    expect(ranges(itemsForPiece(base(A, 3), [paper({ pageFrom: 3, pageTo: 1, kind: "mvr" })], NOBODY))).toEqual([[1, 3, "mvr"]]);
+    expect(ranges(itemsForPiece(base(A, 3), [paper({ pageFrom: 2, pageTo: 9, kind: "mvr" })], NOBODY))).toEqual([[1, 1, null], [2, 3, "mvr"]]);
   });
 
   it("turns a failed read into one row over the whole piece, to classify by hand", () => {
-    const rows = itemsForPiece(base(A, 5), null, []);
+    const rows = itemsForPiece(base(A, 5), null, NOBODY);
     expect(ranges(rows)).toEqual([[1, 5, null]]);
     expect(rows[0]!.read_identifiers).toEqual({ unread: true });
   });
 
   it("asks the matcher for a piece with no cover sheet, and proposes nobody between two equal names", () => {
-    const roster = [{ id: A, fullName: "Ann Driver", cdlNumber: "D123" }, { id: B, fullName: "Bo Hauler", cdlNumber: null }];
+    const roster = { units: [], drivers: [{ id: A, fullName: "Ann Driver", cdlNumber: "D123" }, { id: B, fullName: "Bo Hauler", cdlNumber: null }] };
     const [byCdl] = itemsForPiece(base(null, 1), [paper({ pageFrom: 1, pageTo: 1, kind: "cdl", licenseNumber: "D123" })], roster);
     expect(byCdl).toMatchObject({ scope_subject_id: null, proposed_subject_id: A, match_basis: "cdl" });
-    const twins = [{ id: A, fullName: "Sam Lee", cdlNumber: null }, { id: B, fullName: "Sam Lee", cdlNumber: null }];
+    const twins = { units: [], drivers: [{ id: A, fullName: "Sam Lee", cdlNumber: null }, { id: B, fullName: "Sam Lee", cdlNumber: null }] };
     const [ambiguous] = itemsForPiece(base(null, 1), [paper({ pageFrom: 1, pageTo: 1, kind: "mvr", driverName: "Sam Lee" })], twins);
     expect(ambiguous).toMatchObject({ proposed_subject_id: null, match_basis: null });
   });
 
+  it("proposes an unsheeted cab card's truck by VIN, plate or unit number, and nobody when two units answer (UPI3)", () => {
+    const TRUCK = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+    const TRAILER = "6f5e4d3c-2b1a-4c9d-8e7f-6a5b4c3d2e1f";
+    const fleet = {
+      drivers: [],
+      units: [
+        { type: "tractor" as const, id: TRUCK, unitNumber: "789", vin: "1XKYD49X0LJ123456", plate: "P123456", plateState: "IL" },
+        { type: "trailer" as const, id: TRAILER, unitNumber: "R537390", vin: "1JJV532D8KL000001", plate: "T99", plateState: "IL" },
+      ],
+    };
+    const [byVin] = itemsForPiece(base(null, 1), [paper({ pageFrom: 1, pageTo: 1, kind: "irp", vins: ["1XKYD49X0LJ123456"] })], fleet);
+    expect(byVin).toMatchObject({ proposed_subject_type: "tractor", proposed_subject_id: TRUCK, match_basis: "vin" });
+    const [byNumber] = itemsForPiece(base(null, 1), [paper({ pageFrom: 1, pageTo: 1, kind: "registration", unitNumbers: ["R537390"] })], fleet);
+    expect(byNumber).toMatchObject({ proposed_subject_type: "trailer", proposed_subject_id: TRAILER, match_basis: "unit_number" });
+    const [two] = itemsForPiece(base(null, 1), [paper({ pageFrom: 1, pageTo: 1, kind: "insurance", unitNumbers: ["789", "R537390"] })], fleet);
+    expect(two).toMatchObject({ proposed_subject_id: null });
+  });
+
+  it("works out an annual's expiry from its inspection date when none is printed, and says so (D-UPI6)", () => {
+    const [derived] = itemsForPiece(base(null, 1), [paper({ kind: "annual_inspection", issuedOn: "02/29/2024" })], NOBODY);
+    expect(derived).toMatchObject({ proposed_issued_on: "2024-02-29", proposed_expires_on: "2025-02-28" });
+    expect((derived!.read_identifiers as Record<string, unknown>).expiryDerived).toBe(true);
+    const [printed] = itemsForPiece(base(null, 1), [paper({ kind: "annual_inspection", issuedOn: "03/01/2025", expiresOn: "03/31/2026" })], NOBODY);
+    expect(printed).toMatchObject({ proposed_expires_on: "2026-03-31" });
+    expect((printed!.read_identifiers as Record<string, unknown>).expiryDerived).toBeUndefined();
+    // Only an annual: a cab card with no printed expiry proposes none.
+    expect(itemsForPiece(base(null, 1), [paper({ kind: "irp", issuedOn: "01/01/2026" })], NOBODY)[0]).toMatchObject({ proposed_expires_on: null });
+  });
+
+  it("carries a permit's state and kind as its qualifier, and nobody else's", () => {
+    const [permit, reg] = itemsForPiece(base(null, 2), [
+      paper({ pageFrom: 1, pageTo: 1, kind: "permit", qualifier: " TX oversize " }),
+      paper({ pageFrom: 2, pageTo: 2, kind: "registration", qualifier: "IL" }),
+    ], NOBODY);
+    expect(permit).toMatchObject({ proposed_qualifier: "TX oversize" });
+    expect(reg).toMatchObject({ proposed_qualifier: null });
+  });
+
   it("keeps a kind outside the catalogue, or other, out of the proposal", () => {
-    const rows = itemsForPiece(base(A, 2), [paper({ pageFrom: 1, pageTo: 1, kind: "other" }), paper({ pageFrom: 2, pageTo: 2, kind: "unicorn" })], []);
+    const rows = itemsForPiece(base(A, 2), [paper({ pageFrom: 1, pageTo: 1, kind: "other" }), paper({ pageFrom: 2, pageTo: 2, kind: "unicorn" })], NOBODY);
     expect(rows.map((r) => r.proposed_kind)).toEqual([null, null]);
   });
 });
@@ -91,9 +130,9 @@ describe("itemsForPiece", () => {
 describe("syncStackItems", () => {
   beforeEach(() => readOf.fn.mockReset());
   const parts = [
-    { part_index: 0, driver_id: A, stack_pages: [2, 3], sha256: "1".repeat(64) },
-    { part_index: 1, driver_id: B, stack_pages: [5], sha256: "2".repeat(64) },
-    { part_index: 2, driver_id: B, stack_pages: [6], sha256: "3".repeat(64) },
+    { part_index: 0, subject_type: null, subject_id: null, driver_id: A, stack_pages: [2, 3], sha256: "1".repeat(64) },
+    { part_index: 1, subject_type: null, subject_id: null, driver_id: B, stack_pages: [5], sha256: "2".repeat(64) },
+    { part_index: 2, subject_type: null, subject_id: null, driver_id: B, stack_pages: [6], sha256: "3".repeat(64) },
   ];
 
   it("turns finished reads into rows, counts the rest, and inserts nothing for a piece already turned", async () => {

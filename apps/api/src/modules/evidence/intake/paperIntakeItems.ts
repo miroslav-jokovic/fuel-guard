@@ -3,10 +3,13 @@ import {
   COMPLIANCE_DOCUMENT_KINDS,
   compliancePaperBatchSchema,
   fetchAllPaged,
+  nextInspectionDueDate,
   parsePrintedDate,
   proposeFileSubject,
   type CompliancePaper,
   type DriverCandidate,
+  type MatchRoster,
+  type UnitCandidate,
 } from "@silvicom/shared";
 import { readOfBytes } from "../../document-reading/index.js";
 import { pieceSubject, type PieceSubjectType } from "./paperIntake.js";
@@ -36,10 +39,18 @@ import { pieceSubject, type PieceSubjectType } from "./paperIntake.js";
  * (`scope`, basis `scope`, UPI2) — the sheet is the office's word, not a guess. A piece with no sheet asks the matcher (`proposeFileSubject`) with the
  * licence number and name the reader printed; two equal candidates propose nobody (UF7b1).
  *
+ * Since UPI3 the matcher is also given the fleet's trucks and trailers, so an unsheeted cab card is proposed
+ * by its VIN, plate or unit number — every one unique across both tables (UNIT-PAPER-INTAKE-PLAN §1.3).
+ *
  * ── DATES ────────────────────────────────────────────────────────────────────────────────────────
  * Read as printed, parsed here (`parsePrintedDate`, month first). For a dated record (a test, a review)
  * `proposed_issued_on` carries the day it HAPPENED — the record's `occurred_on` when PI5 files it; the
  * table has no separate column and the meaning per kind is the catalogue's.
+ *
+ * An annual inspection report prints the day of the inspection, rarely an expiry. When it prints none, the
+ * proposal is `nextInspectionDueDate` of that day — the 360 finalize's own function (`finalize.ts`), not
+ * arithmetic of our own — and the row says so (`read_identifiers.expiryDerived`), so review shows "worked
+ * out from the inspection date" rather than passing it off as printed (D-UPI6).
  */
 
 const PROFILE = "compliance_paper" as const;
@@ -85,20 +96,29 @@ function uncoveredRuns(covered: ReadonlySet<number>, pageCount: number): Array<[
   return runs;
 }
 
+/** The expiry a paper proposes: printed, or — for an annual report that prints none — derived from its date. */
+export function proposedExpiry(paper: CompliancePaper | null): { expiresOn: string | null; derived: boolean } {
+  const printed = parsePrintedDate(paper?.expiresOn);
+  if (printed || paper?.kind !== "annual_inspection") return { expiresOn: printed, derived: false };
+  const inspected = parsePrintedDate(paper.issuedOn);
+  return inspected ? { expiresOn: nextInspectionDueDate(inspected), derived: true } : { expiresOn: null, derived: false };
+}
+
 export function itemsForPiece(
   base: { orgId: string; batchId: string; sourceId: string; part: PartRow },
   papers: readonly CompliancePaper[] | null,
-  roster: readonly DriverCandidate[],
+  roster: MatchRoster,
 ): ItemRow[] {
   const pageCount = base.part.stack_pages.length;
   const scope = pieceSubject(base.part);
   const row = (from: number, to: number, paper: CompliancePaper | null): ItemRow => {
+    const expiry = proposedExpiry(paper);
     const proposal = scope
       ? { subject: scope, basis: "scope" as const }
       : paper
         ? proposeFileSubject(
-            { vins: [], plates: [], unitNumbers: [], cdlNumber: paper.licenseNumber, driverName: paper.driverName, filename: null },
-            { units: [], drivers: roster },
+            { vins: paper.vins, plates: paper.plates, unitNumbers: paper.unitNumbers, cdlNumber: paper.licenseNumber, driverName: paper.driverName, filename: null },
+            roster,
           )
         : { subject: null, basis: null };
     return {
@@ -112,10 +132,16 @@ export function itemsForPiece(
       proposed_subject_type: proposal.subject?.type ?? null,
       proposed_subject_id: proposal.subject?.id ?? null,
       proposed_kind: paper?.kind && KINDS.has(paper.kind) && paper.kind !== "other" ? paper.kind : null,
+      // A permit's state or kind (1.2.0) — `certifications.qualifier`, which keeps one chain per permit.
+      proposed_qualifier: paper?.kind === "permit" && paper.qualifier?.trim() ? paper.qualifier.trim().slice(0, 80) : null,
       proposed_issued_on: parsePrintedDate(paper?.issuedOn),
-      proposed_expires_on: parsePrintedDate(paper?.expiresOn),
+      proposed_expires_on: expiry.expiresOn,
       read_identifiers: paper
-        ? { title: paper.title, issuer: paper.issuer, driverName: paper.driverName, licenseNumber: paper.licenseNumber, issuedOn: paper.issuedOn, expiresOn: paper.expiresOn }
+        ? {
+            title: paper.title, issuer: paper.issuer, driverName: paper.driverName, licenseNumber: paper.licenseNumber,
+            unitNumbers: paper.unitNumbers, vins: paper.vins, plates: paper.plates,
+            issuedOn: paper.issuedOn, expiresOn: paper.expiresOn, ...(expiry.derived ? { expiryDerived: true } : {}),
+          }
         : { unread: true },
       match_basis: proposal.subject ? proposal.basis : null,
     };
@@ -136,11 +162,28 @@ export function itemsForPiece(
   return rows.sort((a, b) => (a.page_from as number) - (b.page_from as number));
 }
 
-async function rosterOf(admin: SupabaseClient, orgId: string): Promise<DriverCandidate[]> {
-  const rows = await fetchAllPaged<{ id: string; full_name: string; cdl_number: string | null }>((from, to) =>
+type UnitRow = { id: string; unit_number: string; vin: string | null; plate: string | null; plate_state: string | null };
+
+/**
+ * Everyone an unsheeted paper could belong to: the roster and, since UPI3, every truck and trailer — retired
+ * ones too, because an old cab card is still that unit's paper and unit numbers are never reused.
+ */
+async function rosterOf(admin: SupabaseClient, orgId: string): Promise<MatchRoster> {
+  const drivers = await fetchAllPaged<{ id: string; full_name: string; cdl_number: string | null }>((from, to) =>
     admin.from("drivers").select("id, full_name, cdl_number").eq("org_id", orgId).order("id").range(from, to),
   );
-  return rows.map((d) => ({ id: d.id, fullName: d.full_name, cdlNumber: d.cdl_number }));
+  const trucks = await fetchAllPaged<UnitRow>((from, to) =>
+    admin.from("vehicles").select("id, unit_number, vin, plate, plate_state").eq("org_id", orgId).order("id").range(from, to),
+  );
+  const trailers = await fetchAllPaged<UnitRow>((from, to) =>
+    admin.from("trailers").select("id, unit_number, vin, plate, plate_state").eq("org_id", orgId).order("id").range(from, to),
+  );
+  const unit = (type: UnitCandidate["type"]) => (u: UnitRow): UnitCandidate =>
+    ({ type, id: u.id, unitNumber: u.unit_number, vin: u.vin, plate: u.plate, plateState: u.plate_state });
+  return {
+    drivers: drivers.map((d): DriverCandidate => ({ id: d.id, fullName: d.full_name, cdlNumber: d.cdl_number })),
+    units: [...trucks.map(unit("tractor")), ...trailers.map(unit("trailer"))],
+  };
 }
 
 /** Turn every finished read of this stack's pieces into review rows, once. Returns where its reading stands. */
@@ -153,7 +196,7 @@ export async function syncStackItems(admin: SupabaseClient, orgId: string, stack
     .order("part_index");
   if (parts.error) throw new Error(`paper_intake_parts: ${parts.error.message}`);
   const reading: StackReading = { done: 0, pending: 0, failed: 0, sources: new Map() };
-  let roster: DriverCandidate[] | null = null;
+  let roster: MatchRoster | null = null;
 
   for (const part of (parts.data ?? []) as PartRow[]) {
     const read = await readOfBytes(admin, orgId, part.sha256, PROFILE);
@@ -172,7 +215,7 @@ export async function syncStackItems(admin: SupabaseClient, orgId: string, stack
     const parsed = read.status === "done" ? compliancePaperBatchSchema.safeParse(read.result) : null;
     const papers = parsed?.success ? parsed.data.papers : null;
     if (!pieceSubject(part) && papers?.length) roster ??= await rosterOf(admin, orgId);
-    const rows = itemsForPiece({ orgId, batchId: stack.batchId, sourceId, part }, papers, roster ?? []);
+    const rows = itemsForPiece({ orgId, batchId: stack.batchId, sourceId, part }, papers, roster ?? { drivers: [], units: [] });
     const ins = await admin.from("file_intake_items").insert(rows);
     // 0573's index: another request turned this piece into rows a moment ago — the answer we wanted.
     if (ins.error && ins.error.code !== "23505") throw new Error(`file_intake_items: ${ins.error.message}`);
