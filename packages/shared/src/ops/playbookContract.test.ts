@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import { decide, definePlaybook, freshnessHold, limitHold, type PlaybookContract } from "./playbookContract.js";
+
+interface Facts {
+  position: { idle: boolean };
+  hos: { onDuty: boolean };
+}
+type Hold = "not_idle" | "off_duty";
+
+const valid: PlaybookContract<Facts, Hold> = {
+  key: "test_idling",
+  version: 1,
+  signals: ["idle_episodes"],
+  facts: [
+    { key: "position", maxAgeMs: 2 * 60_000, source: "samsara" },
+    { key: "hos", maxAgeMs: 10 * 60_000, source: "samsara" },
+  ],
+  holdReasons: ["not_idle", "off_duty"],
+  gate: (f) => (!f.position.idle ? { hold: "not_idle" } : !f.hos.onDuty ? { hold: "off_duty" } : { act: true }),
+  actions: ["samsara.message_driver"],
+  recheckAfterMin: 15,
+  maxAttempts: 2,
+  escalation: [{ afterMin: 30, toRole: "fleet_manager" }, { afterMin: 60, toRole: "admin" }],
+  caseCategory: "maintenance",
+  severityOf: () => "normal",
+  weeklyReport: { metrics: ["idle_hours"] },
+  limits: { perDriverPerDay: 3, perOrgPerDay: 200 },
+};
+
+describe("definePlaybook (D-ORC20)", () => {
+  it("accepts a consistent declaration", () => {
+    expect(definePlaybook(valid)).toBe(valid);
+  });
+
+  it.each<[string, Partial<PlaybookContract<Facts, Hold>>]>([
+    ["a bad key", { key: "Idling!" }],
+    ["version 0", { version: 0 }],
+    ["no signals", { signals: [] }],
+    ["duplicate facts", { facts: [valid.facts[0]!, valid.facts[0]!] }],
+    ["a fact with no max age", { facts: [{ key: "position", maxAgeMs: 0, source: "samsara" }] }],
+    ["a fact with no source", { facts: [{ key: "position", maxAgeMs: 1, source: " " }] }],
+    ["an engine hold reused", { holdReasons: ["not_idle", "stale_fact" as Hold] }],
+    ["duplicate actions", { actions: ["a.b", "a.b"] }],
+    ["recheck 0", { recheckAfterMin: 0 }],
+    ["maxAttempts 0", { maxAttempts: 0 }],
+    ["escalation not rising", { escalation: [{ afterMin: 30, toRole: "admin" }, { afterMin: 30, toRole: "admin" }] }],
+    ["a zero limit", { limits: { perDriverPerDay: 0, perOrgPerDay: 1 } }],
+  ])("refuses %s", (_name, patch) => {
+    expect(() => definePlaybook({ ...valid, ...patch })).toThrow(/Playbook/);
+  });
+});
+
+describe("freshness first (D-ORC6)", () => {
+  const now = new Date("2026-12-02T15:00:00Z");
+  const fresh = { position: "2026-12-02T14:59:00Z", hos: "2026-12-02T14:55:00Z" };
+
+  it("passes fresh facts", () => {
+    expect(freshnessHold(valid.facts, fresh, now)).toBeNull();
+  });
+
+  it("holds on a missing fact before a stale one, in declaration order", () => {
+    expect(freshnessHold(valid.facts, { hos: "2026-12-02T10:00:00Z" }, now)).toEqual({ hold: "missing_fact", fact: "position" });
+    expect(freshnessHold(valid.facts, { ...fresh, position: "2026-12-02T14:57:59Z" }, now)).toEqual({ hold: "stale_fact", fact: "position" });
+    expect(freshnessHold(valid.facts, { ...fresh, hos: "garbage" }, now)).toEqual({ hold: "missing_fact", fact: "hos" });
+  });
+
+  it("a stale fact never reaches the gate, even when the gate would act", () => {
+    let gateCalls = 0;
+    const p = { ...valid, gate: () => { gateCalls++; return { act: true } as const; } };
+    const facts = { position: { idle: true }, hos: { onDuty: true } };
+    expect(decide(p, facts, { ...fresh, hos: "2026-12-02T14:00:00Z" }, now)).toEqual({ hold: "stale_fact", fact: "hos" });
+    expect(gateCalls).toBe(0);
+    expect(decide(p, facts, fresh, now)).toEqual({ act: true });
+    expect(gateCalls).toBe(1);
+  });
+
+  it("passes the gate's own hold through", () => {
+    expect(decide(valid, { position: { idle: false }, hos: { onDuty: true } }, fresh, now)).toEqual({ hold: "not_idle" });
+  });
+});
+
+describe("limits (D-ORC11)", () => {
+  it("holds at the limit, org before driver; no driver means only the org limit applies", () => {
+    expect(limitHold(valid.limits, { driverToday: 2, orgToday: 199 })).toBeNull();
+    expect(limitHold(valid.limits, { driverToday: 3, orgToday: 0 })).toBe("driver_limit");
+    expect(limitHold(valid.limits, { driverToday: 3, orgToday: 200 })).toBe("org_limit");
+    expect(limitHold(valid.limits, { driverToday: null, orgToday: 5 })).toBeNull();
+  });
+});

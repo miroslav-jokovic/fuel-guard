@@ -1,0 +1,152 @@
+import type { UserRole } from "../constants.js";
+import type { FollowUpCategory } from "../followUpRules.js";
+
+/**
+ * What every playbook declares (OPERATIONS-ORCHESTRATOR-PLAN D-ORC20). A playbook is code that handles one
+ * kind of case start to finish; this is the shape the engine runs, so the runner (ORC-K3), the settings page
+ * (ORC-K4) and the weekly health numbers (D-ORC26) read one declaration instead of each guessing.
+ *
+ * The gate stays the playbook's own pure function (`idleTextDecision` is the model: facts in, send or a
+ * named hold out). What the engine adds around it is the part every playbook would otherwise re-implement
+ * and get subtly different: the freshness check that runs FIRST (D-ORC6), and the limits (D-ORC11).
+ */
+
+export const OPS_SEVERITIES = ["critical", "high", "normal"] as const;
+export type OpsSeverity = (typeof OPS_SEVERITIES)[number];
+
+/**
+ * One fact a gate reads, and how old it may be (D-ORC6). `source` names the connector whose feed-pulse
+ * pauses this playbook when stale — `samsara`, `mcleod`, `efs` … — so one stale feed opens ONE
+ * `connector_stale` case, not one per truck.
+ */
+export interface OpsFactSpec<K extends string = string> {
+  key: K;
+  maxAgeMs: number;
+  source: string;
+}
+
+export type OpsGateResult<H extends string> = { act: true } | { hold: H };
+
+/** One rung of the escalation ladder; recipients are DERIVED from the role (D-ORC22, Q-ORC8). */
+export interface OpsEscalationRung {
+  afterMin: number;
+  toRole: UserRole;
+}
+
+export interface OpsLimits {
+  /** Most actions one driver may receive from this playbook per local day. */
+  perDriverPerDay: number;
+  /** Most actions this playbook may take for one org per day. A breach holds and opens one case (OWASP ASI08). */
+  perOrgPerDay: number;
+}
+
+export interface PlaybookContract<TFacts, THold extends string, TSignal = unknown> {
+  /** Lower snake case, unique; also the policy principal's name (`policy:<key>`). */
+  key: string;
+  /** Bumped on any change to the gate or actions; recorded on every step and audit row. */
+  version: number;
+  /** Source tables it reads signals from (`samsara_warnings`, `idle_episodes`, …). */
+  signals: readonly string[];
+  facts: readonly OpsFactSpec<Extract<keyof TFacts, string>>[];
+  /** Every hold reason the gate can return. Each needs a gate test (D-ORC20 "a test per hold reason"). */
+  holdReasons: readonly THold[];
+  gate(facts: TFacts): OpsGateResult<THold>;
+  /** Action keys from the capability registry (`ACTION_REGISTRY`). */
+  actions: readonly string[];
+  recheckAfterMin: number;
+  maxAttempts: number;
+  escalation: readonly OpsEscalationRung[];
+  caseCategory: FollowUpCategory;
+  severityOf(signal: TSignal): OpsSeverity;
+  /** The figures its weekly section reports, by name — computed by shared functions the pages use (D-ORC25). */
+  weeklyReport: { metrics: readonly string[] };
+  limits: OpsLimits;
+}
+
+const KEY_RE = /^[a-z][a-z0-9_]{1,40}$/;
+
+/** Hold reasons the ENGINE emits before or after the gate. A playbook may not reuse them for its own. */
+export const OPS_ENGINE_HOLDS = ["stale_fact", "missing_fact", "driver_limit", "org_limit"] as const;
+export type OpsEngineHold = (typeof OPS_ENGINE_HOLDS)[number];
+
+export class PlaybookContractError extends Error {
+  constructor(key: string, problem: string) {
+    super(`Playbook "${key}": ${problem}`);
+    this.name = "PlaybookContractError";
+  }
+}
+
+/** Declares a playbook, refusing an inconsistent declaration at module load. */
+export function definePlaybook<TFacts, THold extends string, TSignal = unknown>(
+  p: PlaybookContract<TFacts, THold, TSignal>,
+): PlaybookContract<TFacts, THold, TSignal> {
+  const fail = (problem: string): never => {
+    throw new PlaybookContractError(p.key, problem);
+  };
+  if (!KEY_RE.test(p.key)) fail("key must be lower snake case, 2–41 characters");
+  if (!Number.isInteger(p.version) || p.version < 1) fail("version must be an integer ≥ 1");
+  if (p.signals.length === 0) fail("must read at least one signal");
+  const factKeys = p.facts.map((f) => f.key);
+  if (new Set(factKeys).size !== factKeys.length) fail("fact keys must be unique");
+  for (const f of p.facts) {
+    if (!Number.isFinite(f.maxAgeMs) || f.maxAgeMs <= 0) fail(`fact "${f.key}" needs a positive maxAgeMs`);
+    if (!f.source.trim()) fail(`fact "${f.key}" needs a source`);
+  }
+  if (new Set(p.holdReasons).size !== p.holdReasons.length) fail("hold reasons must be unique");
+  for (const h of p.holdReasons) if ((OPS_ENGINE_HOLDS as readonly string[]).includes(h)) fail(`hold "${h}" is the engine's`);
+  if (new Set(p.actions).size !== p.actions.length) fail("actions must be unique");
+  if (!Number.isInteger(p.recheckAfterMin) || p.recheckAfterMin < 1) fail("recheckAfterMin must be an integer ≥ 1");
+  if (!Number.isInteger(p.maxAttempts) || p.maxAttempts < 1) fail("maxAttempts must be an integer ≥ 1");
+  for (let i = 0; i < p.escalation.length; i++) {
+    const rung = p.escalation[i]!;
+    if (!Number.isInteger(rung.afterMin) || rung.afterMin < 1) fail("escalation afterMin must be an integer ≥ 1");
+    if (i > 0 && rung.afterMin <= p.escalation[i - 1]!.afterMin) fail("escalation rungs must rise in afterMin");
+  }
+  for (const n of ["perDriverPerDay", "perOrgPerDay"] as const) {
+    if (!Number.isInteger(p.limits[n]) || p.limits[n] < 1) fail(`limits.${n} must be an integer ≥ 1`);
+  }
+  return p;
+}
+
+// ─── The engine's checks around the gate ───────────────────────────────────────────────────────
+
+/**
+ * D-ORC6: every gate's first check is the freshness of each fact it reads. `observedAt` is when each fact
+ * was true at its source (sample time, not fetch time); null or absent = missing. Returns the FIRST failing
+ * fact in declaration order, so the hold names the most basic one, as `idleTextDecision` does.
+ */
+export function freshnessHold(
+  facts: readonly OpsFactSpec[],
+  observedAt: Readonly<Record<string, string | null | undefined>>,
+  now: Date,
+): { hold: "stale_fact" | "missing_fact"; fact: string } | null {
+  for (const f of facts) {
+    const at = observedAt[f.key];
+    const t = at ? Date.parse(at) : NaN;
+    if (!Number.isFinite(t)) return { hold: "missing_fact", fact: f.key };
+    if (now.getTime() - t > f.maxAgeMs) return { hold: "stale_fact", fact: f.key };
+  }
+  return null;
+}
+
+/** D-ORC11 limits, checked immediately before an action. Counts are actions already taken today. */
+export function limitHold(limits: OpsLimits, counts: { driverToday: number | null; orgToday: number }): "driver_limit" | "org_limit" | null {
+  if (counts.orgToday >= limits.perOrgPerDay) return "org_limit";
+  if (counts.driverToday !== null && counts.driverToday >= limits.perDriverPerDay) return "driver_limit";
+  return null;
+}
+
+/**
+ * The verify step as the engine runs it: freshness first, then the playbook's own gate. A stale fact never
+ * reaches the gate, so no gate can forget D-ORC6.
+ */
+export function decide<TFacts, THold extends string>(
+  p: PlaybookContract<TFacts, THold, unknown>,
+  facts: TFacts,
+  observedAt: Readonly<Record<string, string | null | undefined>>,
+  now: Date,
+): { act: true } | { hold: THold | "stale_fact" | "missing_fact"; fact?: string } {
+  const stale = freshnessHold(p.facts, observedAt, now);
+  if (stale) return stale;
+  return p.gate(facts);
+}

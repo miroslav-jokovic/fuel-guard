@@ -1,0 +1,5 @@
+/** Operations orchestrator — engine contracts (OPERATIONS-ORCHESTRATOR-PLAN lane K, ORC-K1). */
+export * from "./modes.js";
+export * from "./runState.js";
+export * from "./actionState.js";
+export * from "./playbookContract.js";
