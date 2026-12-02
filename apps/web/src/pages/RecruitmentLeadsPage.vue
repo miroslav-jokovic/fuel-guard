@@ -127,6 +127,7 @@ const personName = (row: LeadQueueRow) => row.full_name ?? (row.phone_e164 || ro
       <DataTable
         :columns="columns"
         :rows="qualifyingRows"
+        :cards-below="760"
         embedded
         row-key="id"
         :loading="query.isLoading.value"
@@ -181,7 +182,7 @@ const personName = (row: LeadQueueRow) => row.full_name ?? (row.phone_e164 || ro
         </summary>
         <!-- ui-adoption: never-empty — the lane renders only when the page has such rows (v-if above). -->
         <!-- ui-adoption: unpaged — a slice of the page the table above already pages; its pagination is theirs. -->
-        <DataTable :columns="columns" :rows="disqualifiedRows" embedded row-key="id" class="mt-2">
+        <DataTable :columns="columns" :rows="disqualifiedRows" :cards-below="760" embedded row-key="id" class="mt-2">
           <template #cell-person="{ row }">
             <RouterLink :to="linkTo(row.id)" class="font-medium text-ink hover:underline">{{ personName(row) }}</RouterLink>
             <p class="text-xs text-ink-muted">

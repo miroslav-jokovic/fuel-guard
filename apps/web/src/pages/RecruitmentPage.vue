@@ -355,8 +355,11 @@ async function setArchived(applicant: PipelineApplicant, archived: boolean) {
           <FilterSelect v-model="view" label="Show" :options="VIEW_FILTERS" />
         </template>
       </FilterBar>
+      <!-- `cards-below`: the five columns need ~860 px with the name and next action wrapped; under that
+           (a 1024 px window with the sidebar open leaves the card 646 px) the rows are cards. -->
       <DataTable
         embedded
+        :cards-below="880"
         :columns="columns"
         :rows="paged"
         row-key="driver_id"
@@ -430,7 +433,7 @@ async function setArchived(applicant: PipelineApplicant, archived: boolean) {
              resolved from the step catalogue server-side, so this page never names a step. -->
         <template #cell-next="{ row }">
           <!-- Wraps too, for the name cell's reason: a step's sentence must not push the waiting columns off. -->
-          <div class="min-w-32 max-w-56 whitespace-normal">
+          <div class="min-w-32 max-w-72 whitespace-normal">
             <span v-if="row.disposition" class="text-ink-muted">Nothing — this one is closed</span>
             <span v-else-if="row.checklist?.next_label" class="font-medium text-ink">
               {{ row.checklist.next_label }}

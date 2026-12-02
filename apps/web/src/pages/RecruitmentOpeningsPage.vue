@@ -108,6 +108,7 @@ const columns: DataTableColumn[] = [
       <DataTable
         :columns="columns"
         :rows="openings.data.value ?? []"
+        :cards-below="860"
         embedded
         row-key="id"
         :loading="openings.isLoading.value"
@@ -130,6 +131,7 @@ const columns: DataTableColumn[] = [
         </template>
         <template #cell-recruiter="{ row }">
           <AppSelect
+            class="min-w-36"
             v-if="canManage && recruiters.data.value"
             :model-value="(row as OpeningView).recruiter_id"
             :options="recruiterOptions((row as OpeningView).recruiter_id)"
