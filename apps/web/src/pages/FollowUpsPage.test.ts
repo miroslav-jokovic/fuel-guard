@@ -40,6 +40,8 @@ vi.mock("@/features/followUps/useFollowUps", () => ({
         { id: "i2", unit: "731", driverName: "Bo Lee", driverPhone: null, state: "IN", lat: 41, lng: -87, idleSince: "2026-12-01T17:00:00Z", endedAt: null, endReason: null, idleMinutes: 65, decision: "would_text", holdReason: "not_due", samsaraIncidentUrl: null, texts: [{ kind: "first", mode: "watch", at: "2026-12-01T17:20:00Z", body: "x" }] },
       ],
     }),
+    // Read at 18:00: 731's text (would-be, 17:20) is 40 minutes old and the truck still idles.
+    dataUpdatedAt: ref(Date.parse("2026-12-01T18:00:00Z")),
     isLoading: ref(false), isError: ref(false), isFetching: ref(false), refetch: vi.fn(),
   }),
 }));
@@ -177,6 +179,18 @@ describe("FollowUpsPage — Idling tab (IDLE-TEXTS IT4, D-IT11)", () => {
     const { w } = await mountAt("/shop/follow-ups?category=idling");
     expect(w.get("[data-test=idle-summary]").text()).toMatch(/Would text 1.*Held 1/);
     expect(w.text()).toContain("Still idling");
+  });
+
+  it("colours the whole row by urgency instead of a badge, and says why in words and in the legend", async () => {
+    const { w } = await mountAt("/shop/follow-ups?category=idling");
+    const rowOf = (unit: string) => w.findAll("tr, [data-card]").find((r) => r.text().includes(`Truck ${unit}`))!;
+    // 731: still idling 40 min after the (would-be) text at 17:20 — red, and the reason in words.
+    expect(rowOf("731").classes()).toContain("bg-danger-50");
+    expect(rowOf("731").text()).toContain("Still idling 30+ min after the text would have gone");
+    // 816: waiting at a delivery — excused, plain.
+    expect(rowOf("816").classes().some((c) => c.startsWith("bg-danger") || c.startsWith("bg-warning"))).toBe(false);
+    expect(w.get("[data-test=idle-legend]").text()).toContain("1 still idling 30+ min after the text");
+    expect(w.findAll(".ring-inset").filter((b) => b.text() === "Would text")).toHaveLength(0);
   });
 
   it("is not offered to a person the Permissions page turned the desk off for", async () => {

@@ -451,3 +451,38 @@ describe("DataTable beside an open row", () => {
     expect(cards.map((r) => r.text())).toEqual([expect.stringContaining("Unit 118")]);
   });
 });
+
+describe("DataTable urgency tint (rowTone, 2026-12-01)", () => {
+  const columns: DataTableColumn[] = [{ key: "unit", label: "Unit" }, { key: "driver", label: "Driver" }];
+  const rows = [{ unit: "Unit 204", driver: "Maya Chen" }, { unit: "Unit 118", driver: "Ana" }, { unit: "Unit 7", driver: "Bo" }];
+  const rowTone = (r: Record<string, unknown>) => (r.unit === "Unit 204" ? "danger" : r.unit === "Unit 118" ? "warning" : null);
+  const mountWide = (props = {}) =>
+    mount(DataTable, { props: { columns, rows, rowKey: "unit", rowTone, ...props }, global: { stubs: { RouterLink: true, AppIcon: true, TableSkeleton: true, ErrorState: true } } });
+  const classesOf = (els: { text(): string; classes(): string[] }[], unit: string) => els.find((e) => e.text().includes(unit))!.classes();
+
+  it("tints the whole table row, and leaves an untoned row on the plain hover", () => {
+    setViewport(true);
+    const trs = mountWide().findAll("tbody tr");
+    expect(classesOf(trs, "Unit 204")).toEqual(expect.arrayContaining(["bg-danger-50", "hover:bg-danger-100"]));
+    expect(classesOf(trs, "Unit 118")).toContain("bg-warning-50");
+    expect(classesOf(trs, "Unit 7")).toContain("hover:bg-surface-subtle");
+    expect(classesOf(trs, "Unit 7").some((c) => c.startsWith("bg-danger") || c.startsWith("bg-warning"))).toBe(false);
+  });
+
+  it("gives a phone's card the same colour as the desk's row, boxed or flat", () => {
+    setViewport(false);
+    const boxed = mountWide().findAll("[data-card]");
+    expect(classesOf(boxed, "Unit 204")).toContain("bg-danger-50");
+    expect(classesOf(boxed, "Unit 204")).not.toContain("bg-surface");
+    expect(classesOf(boxed, "Unit 7")).toContain("bg-surface");
+    const flat = mountWide({ embedded: true }).findAll("[data-card]");
+    expect(classesOf(flat, "Unit 118")).toContain("bg-warning-50");
+  });
+
+  it("lets the selected row's tint win over an urgency tint", () => {
+    setViewport(true);
+    const trs = mountWide({ currentKey: "Unit 204" }).findAll("tbody tr");
+    expect(classesOf(trs, "Unit 204")).toContain("bg-brand-50/40");
+    expect(classesOf(trs, "Unit 204")).not.toContain("bg-danger-50");
+  });
+});

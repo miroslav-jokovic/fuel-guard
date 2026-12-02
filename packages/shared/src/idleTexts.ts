@@ -37,6 +37,11 @@ export const IDLE_TEXT_SECOND_AT_MIN = 60;
  * first tick, 2026-12-01 18:46–18:47 CT, recorded that for trucks 675, 699, 706 and 781.
  */
 export const IDLE_TEXT_SECOND_GAP_MIN = IDLE_TEXT_SECOND_AT_MIN - IDLE_TEXT_FIRST_AT_MIN;
+/**
+ * D-IT12: a text "did not work" when the truck is still idling this long after it — the mark at which a
+ * follow-up line to call opens, and at which the Idling tab paints the stop red (2026-12-01).
+ */
+export const IDLE_CALL_AFTER_TEXT_MIN = 30;
 /** At most this many texts in one stop: first, second, and the evening one. */
 export const IDLE_TEXT_MAX_PER_EPISODE = 3;
 /** At most this many texts to one driver in a day, across every stop. */

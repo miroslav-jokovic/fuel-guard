@@ -53,6 +53,7 @@ export { default as FilterBar } from "./components/FilterBar.vue";
 export type { FilterChip } from "./components/FilterBar.vue";
 export { default as DataTable } from "./components/DataTable.vue";
 export type { DataTableColumn } from "./components/DataTable.vue";
+export type { RowTone } from "./components/rowTone";
 export { default as TablePagination } from "./components/TablePagination.vue";
 export { default as BulkActionBar } from "./components/BulkActionBar.vue";
 export { default as QueryState } from "./components/QueryState.vue";

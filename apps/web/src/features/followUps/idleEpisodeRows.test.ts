@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { IdleEpisodeLine } from "@silvicom/shared";
-import { idleDecisionBadge, idleDecisionSummary, idleRunningLabel, idleDecisionNote, idleMinutesLabel, idlePlaceHref, matchesIdleSearch } from "./idleEpisodeRows";
+import { idleDecisionLabel, idleUrgency, idleUrgencyNote, idleDecisionSummary, idleRunningLabel, idleDecisionNote, idleMinutesLabel, idlePlaceHref, matchesIdleSearch } from "./idleEpisodeRows";
 
 /** Follow-ups › Idling — how one stop reads (IDLE-TEXTS-PLAN IT4, D-IT11). */
 const line = (over: Partial<IdleEpisodeLine> = {}): IdleEpisodeLine => ({
@@ -11,10 +11,10 @@ const line = (over: Partial<IdleEpisodeLine> = {}): IdleEpisodeLine => ({
 
 describe("Follow-ups › Idling rows", () => {
   it("names the decision in the contract's words, and why it is held", () => {
-    expect(idleDecisionBadge(line())).toEqual({ tone: "caution", text: "Held" });
+    expect(idleDecisionLabel(line())).toBe("Held");
     expect(idleDecisionNote(line())).toBe("Waiting at a pickup or delivery");
-    expect(idleDecisionBadge(line({ decision: "would_text" })).text).toBe("Would text");
-    expect(idleDecisionBadge(line({ decision: "watching", holdReason: "counting" })).text).toBe("Idling");
+    expect(idleDecisionLabel(line({ decision: "would_text" }))).toBe("Would text");
+    expect(idleDecisionLabel(line({ decision: "watching", holdReason: "counting" }))).toBe("Idling");
     expect(idleDecisionNote(line({ decision: "watching", holdReason: "counting" }))).toBeNull();
   });
 
@@ -53,5 +53,36 @@ describe("Follow-ups › Idling rows", () => {
   it("says a stop still going is still idling, and an ended one nothing more", () => {
     expect(idleRunningLabel(line({ endedAt: null }))).toBe("Still idling");
     expect(idleRunningLabel(line({ endedAt: "2026-12-01T19:00:00Z", endReason: "engine_off" }))).toBeNull();
+  });
+});
+
+describe("the row's urgency colour (2026-12-01, in place of the badge)", () => {
+  const at = (iso: string) => Date.parse(iso);
+  const text = (mode: "watch" | "sent" | "failed", iso: string) => ({ kind: "first" as const, mode, at: iso, body: "x" });
+
+  it("paints red a stop still idling 30 minutes after the text, and says so in words", () => {
+    const e = line({ decision: "texted", holdReason: "not_due", texts: [text("sent", "2026-12-01T18:20:00Z")] });
+    expect(idleUrgency(e, at("2026-12-01T18:49:59Z"))).toBe("warning");
+    expect(idleUrgency(e, at("2026-12-01T18:50:00Z"))).toBe("danger");
+    expect(idleUrgencyNote(e, at("2026-12-01T18:50:00Z"))).toBe("Still idling 30+ min after the text");
+    expect(idleUrgencyNote(e, at("2026-12-01T18:49:59Z"))).toBeNull();
+  });
+
+  it("reads Watch's would-be text the same way, in words that say nothing was sent", () => {
+    const e = line({ decision: "would_text", texts: [text("watch", "2026-12-01T18:20:00Z")] });
+    expect(idleUrgency(e, at("2026-12-01T19:00:00Z"))).toBe("danger");
+    expect(idleUrgencyNote(e, at("2026-12-01T19:00:00Z"))).toBe("Still idling 30+ min after the text would have gone");
+  });
+
+  it("does not start the 30 minutes from a text the line could not deliver, and marks the failure gold", () => {
+    expect(idleUrgency(line({ decision: "texted", texts: [text("failed", "2026-12-01T18:20:00Z")] }), at("2026-12-01T20:00:00Z"))).toBe("warning");
+    expect(idleUrgency(line({ decision: "held", holdReason: "send_failed" }), at("2026-12-01T20:00:00Z"))).toBe("warning");
+  });
+
+  it("leaves plain a stop that ended, one that is excused, and one still counting", () => {
+    const late = at("2026-12-01T23:00:00Z");
+    expect(idleUrgency(line({ decision: "texted", endedAt: "2026-12-01T19:00:00Z", texts: [text("sent", "2026-12-01T18:20:00Z")] }), late)).toBeNull();
+    expect(idleUrgency(line({ decision: "held", holdReason: "at_stop" }), late)).toBeNull();
+    expect(idleUrgency(line({ decision: "watching", holdReason: "counting" }), late)).toBeNull();
   });
 });
