@@ -1,0 +1,76 @@
+import { isRecordId, type V1ListQuery } from "@silvicom/shared";
+
+/**
+ * Cursor paging for `/v1` lists (INTEGRATION-API-PLAN D-API13; the rule is in
+ * `packages/shared/src/publicApi/envelope.ts`): oldest change first, `(updated_at, id)` as the order
+ * and as the cursor.
+ *
+ * Here and not in `@silvicom/shared` because it is server-only: the cursor is base64url (Node's
+ * `Buffer`, which the driver app's React Native build of shared does not have), and it writes a
+ * PostgREST filter.
+ */
+
+export interface V1Cursor {
+  updatedAt: string;
+  id: string;
+}
+
+/**
+ * `YYYY-MM-DDTHH:MM:SS[.ffffff](Z|±HH:MM)`, as PostgREST writes a `timestamptz`. Strict because the
+ * value goes into an `or()` filter string: only a time and an id can ever reach it.
+ */
+const PG_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/;
+
+/** Opaque to a partner on purpose: the shape may change, the promise is only "send it back". */
+export function encodeV1Cursor(c: V1Cursor): string {
+  return Buffer.from(JSON.stringify({ u: c.updatedAt, i: c.id }), "utf8").toString("base64url");
+}
+
+/** Null for anything that is not a cursor this API wrote. */
+export function decodeV1Cursor(raw: string): V1Cursor | null {
+  try {
+    const v = JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as { u?: unknown; i?: unknown };
+    if (typeof v.u !== "string" || !PG_INSTANT.test(v.u) || !isRecordId(v.i)) return null;
+    return { updatedAt: v.u, id: v.i as string };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The slice of a PostgREST query this helper drives. The caller builds the query (its table, its
+ * columns, its org filter, its own row rules) and hands it here; paging never sees the table, so it
+ * cannot widen what the caller chose to read.
+ */
+export interface ChangeOrderedQuery extends PromiseLike<{ data: unknown; error: { message: string } | null }> {
+  gte(column: string, value: string): ChangeOrderedQuery;
+  or(filters: string): ChangeOrderedQuery;
+  order(column: string, options: { ascending: boolean }): ChangeOrderedQuery;
+  limit(count: number): ChangeOrderedQuery;
+}
+
+export type V1Page<T> = { ok: true; data: T[]; next_cursor: string | null } | { ok: false; code: "invalid_cursor" | "db_error"; message: string };
+
+type Changed = { id: string; updated_at: string };
+
+/**
+ * One page. Reads `limit + 1` rows so "is there another page" needs no second count query; the extra
+ * row is dropped and the last KEPT row becomes the cursor.
+ */
+export async function pageByChange<T extends Changed>(query: ChangeOrderedQuery, page: V1ListQuery): Promise<V1Page<T>> {
+  let q = query;
+  if (page.updated_since) q = q.gte("updated_at", page.updated_since);
+  if (page.cursor !== undefined) {
+    const c = decodeV1Cursor(page.cursor);
+    if (!c) return { ok: false, code: "invalid_cursor", message: "cursor is not one this API returned" };
+    // Values are quoted: an instant holds `:` and `.`, which PostgREST's or() grammar reserves.
+    q = q.or(`updated_at.gt."${c.updatedAt}",and(updated_at.eq."${c.updatedAt}",id.gt.${c.id})`);
+  }
+  const { data, error } = await q.order("updated_at", { ascending: true }).order("id", { ascending: true }).limit(page.limit + 1);
+  if (error) return { ok: false, code: "db_error", message: error.message };
+  const rows = (data ?? []) as T[];
+  const more = rows.length > page.limit;
+  const kept = more ? rows.slice(0, page.limit) : rows;
+  const last = kept.at(-1);
+  return { ok: true, data: kept, next_cursor: more && last ? encodeV1Cursor({ updatedAt: last.updated_at, id: last.id }) : null };
+}

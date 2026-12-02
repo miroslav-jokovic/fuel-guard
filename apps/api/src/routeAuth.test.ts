@@ -58,7 +58,8 @@ const PUBLIC_PREFIXES = new Set([
  */
 function mountedApiRouters(): string[] {
   const src = readFileSync(new URL("./app.ts", import.meta.url), "utf8");
-  const re = /app\.use\("(\/api\/[^"]+)"\s*,[^\n]*?\w+Router\([^\n]*\)/g;
+  // `/v1` too (API-4a): the partner tier must answer 401 and carry its gates like every /api mount.
+  const re = /app\.use\("(\/(?:api\/[^"]+|v1))"\s*,[^\n]*?\w+Router\([^\n]*\)/g;
   return [...src.matchAll(re)].map((m) => m[1]!);
 }
 

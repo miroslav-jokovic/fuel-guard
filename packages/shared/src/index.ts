@@ -9,6 +9,7 @@ export * from "./apiKeysContract.js";
 export * from "./emailDomain.js";
 export * from "./inviteLink.js";
 export * from "./apiContract.js";
+export * from "./publicApi/index.js";
 export * from "./recordId.js";
 export * from "./auditLogContract.js";
 export * from "./hazmatApi.js";

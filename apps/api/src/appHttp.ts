@@ -286,7 +286,7 @@ export function mountGeneralRateLimits(app: Express): void {
     standardHeaders: false,
     legacyHeaders: false,
   });
-  app.use("/api", apiAddressCeiling);
+  app.use(["/api", "/v1"], apiAddressCeiling);
 
   const apiLimiter = rateLimit({
     windowMs: 15 * 60_000,
@@ -296,7 +296,7 @@ export function mountGeneralRateLimits(app: Express): void {
     standardHeaders: "draft-7",
     legacyHeaders: false,
   });
-  app.use("/api", apiLimiter);
+  app.use(["/api", "/v1"], apiLimiter);
 }
 
 /**
@@ -400,7 +400,8 @@ export function mountWebSpa(app: Express, env: Env): void {
     // SPA history fallback: only for navigation paths (no file extension). A request for a missing
     // asset (…/foo.js, …/bar.css) must 404 — never fall back to index.html, or the browser rejects
     // the HTML as the wrong MIME type. Keeps deploy hash-mismatches from silently breaking the app.
-    app.get(/^\/(?!api\/|healthz).*/, (req: Request, res: Response, next: NextFunction) => {
+    // `/v1` is the partner API (routes/v1.ts): a wrong path there is a JSON 404, never the web app's page.
+    app.get(/^\/(?!api\/|v1(?:\/|$)|healthz).*/, (req: Request, res: Response, next: NextFunction) => {
       if (path.extname(req.path)) return next(); // asset-like but not found → real 404
       res.setHeader("Cache-Control", "no-cache");
       res.sendFile(path.join(webDist, "index.html"));

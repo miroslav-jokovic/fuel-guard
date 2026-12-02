@@ -31,7 +31,8 @@ import { AUTH_ONLY_MOUNTS } from "./testing/routeLedger.js";
 function mountedApiRouters(): string[] {
   const src = readFileSync(new URL("./app.ts", import.meta.url), "utf8");
   // Matches a factory with arguments too (`xRouter({ … })`), as routeAuth.test.ts does and says why (2026-11-20).
-  const re = /app\.use\("(\/api\/[^"]+)"\s*,[^\n]*?\w+Router\([^\n]*\)/g;
+  // `/v1` too (API-4a): the partner tier must answer 401 and carry its gates like every /api mount.
+  const re = /app\.use\("(\/(?:api\/[^"]+|v1))"\s*,[^\n]*?\w+Router\([^\n]*\)/g;
   return [...new Set([...src.matchAll(re)].map((m) => m[1]!))];
 }
 
