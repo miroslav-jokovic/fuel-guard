@@ -50,6 +50,8 @@ const canAdd = computed(() => session.can("recruitment"));
 
 const SLOT_OPTIONS = APPLICANT_DOCUMENT_SLOTS.map((value) => ({ value, label: APPLICANT_DOCUMENT_OFFICE_LABELS[value] }));
 const slot = ref<PromotedCaptureSlot | null>(null);
+/** The add form is open (Applicants redesign, 2026-12-01). It closes itself once a document is on file. */
+const adding = ref(false);
 
 // A row with no slot is a paper the packet filed — the signed policy (§15.2) — named as the driver's file names it.
 const labelOf = (d: ApplicantDocument): string =>
@@ -75,6 +77,7 @@ async function add(files: File[]): Promise<void> {
     await upload.mutateAsync({ driverId: props.driverId, slot: slot.value, file });
     toast.success("Document added", `${APPLICANT_DOCUMENT_OFFICE_LABELS[slot.value]} is on file.`);
     slot.value = null;
+    adding.value = false;
   } catch (e) {
     toast.error("Could not add the document", e instanceof Error ? e.message : "Try again.");
   }
@@ -103,13 +106,20 @@ async function photograph(): Promise<void> {
 
 <template>
   <BaseCard>
-    <h3 class="text-sm font-semibold text-ink">Documents</h3>
-    <p class="mt-1 max-w-2xl text-sm text-ink-muted">
-      What the applicant sent from their link, and papers the office adds. Each is filed in the driver's file;
-      a photo that arrives after the application is filed waits here for you to file it.
-    </p>
+    <!-- "Add a document" is a button that opens the form, as every other "Add" in the app is: a "What is
+         it?" dropdown above the list read as a filter, not as the way to add (Applicants redesign, 2026-12-01). -->
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h3 class="text-sm font-semibold text-ink">Documents</h3>
+        <p class="mt-1 max-w-2xl text-sm text-ink-muted">
+          What the applicant sent from their link, and papers the office adds. Each is filed in the driver's file;
+          a photo that arrives after the application is filed waits here for you to file it.
+        </p>
+      </div>
+      <BaseButton v-if="canAdd && !adding" variant="secondary" data-documents-add-open @click="adding = true">Add a document</BaseButton>
+    </div>
 
-    <div v-if="canAdd" class="mt-4 space-y-3" data-documents-add>
+    <div v-if="canAdd && adding" class="mt-4 space-y-3 rounded-surface bg-surface-muted p-4" data-documents-add>
       <FormField v-slot="{ id }" label="What is it?">
         <AppSelect :id="id" v-model="slot" :options="SLOT_OPTIONS" placeholder="Choose the document" />
       </FormField>
@@ -125,6 +135,9 @@ async function photograph(): Promise<void> {
           Take a photo
         </BaseButton>
       </template>
+      <div class="flex justify-end">
+        <BaseButton variant="ghost" :disabled="upload.isPending.value" @click="adding = false; slot = null">Cancel</BaseButton>
+      </div>
     </div>
 
     <div class="mt-4">
@@ -138,7 +151,7 @@ async function photograph(): Promise<void> {
         @retry="documentsQ.refetch()"
       >
         <p v-if="(documentsQ.data.value ?? []).length === 0" class="text-sm text-ink-muted">
-          No documents yet. The applicant can send them from their link, or add one above.
+          No documents yet. The applicant can send them from their link, or you can add one.
         </p>
         <ul v-else class="divide-y divide-edge">
           <li

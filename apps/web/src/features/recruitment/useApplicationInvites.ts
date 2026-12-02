@@ -44,6 +44,8 @@ export interface ApplicationInvitation {
   handbook_filed_at?: string | null;
   revoked_at: string | null;
   created_at: string;
+  /** AS-6 (0679): when the link was first SENT — later than `created_at` for an applicant added at the desk. */
+  parts_sent_at?: string | null;
   /** AS-4 (0671): what the link was sent for. NULL/absent = the full application; `[]` = added, nothing sent. */
   requested_parts?: string[] | null;
   /** AS-5 (0671, D-AS6): when the office recorded the signed paper application. Absent from an older API. */
