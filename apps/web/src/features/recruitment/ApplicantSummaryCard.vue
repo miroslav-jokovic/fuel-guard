@@ -64,7 +64,9 @@ const facts = computed<Fact[]>(() => [
     <!-- Two a row: four put the email in a quarter of the card, where it broke mid-word (screenshots, 2026-12-02). -->
     <FactList class="mt-4" :facts="facts" :columns="2">
       <template #value-phone>
-        <span v-if="driver?.phone" class="whitespace-nowrap"><PhoneContact :phone="driver.phone" :name="driver.full_name" /></span>
+        <!-- The number never breaks; on a phone the call and text icons wrap under it instead of running into
+             the email beside it in a ~170 px column (screenshots, 2026-12-02). -->
+        <PhoneContact v-if="driver?.phone" class="flex-wrap whitespace-nowrap" :phone="driver.phone" :name="driver.full_name" />
         <span v-else class="text-ink-muted">—</span>
       </template>
       <template #value-email>
