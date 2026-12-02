@@ -249,7 +249,7 @@ update the function nor read the gateway's parameters.
 |---|---|
 | Build | `pnpm --filter @silvicom/mail-gateway bundle`: esbuild → one `index.mjs` → zip. No build-time values, so production runs the bytes staging ran. |
 | Artifact | `s3://<artifacts bucket>/mail-gateway/<commit>.zip`, written once on merge to main. |
-| Runtime | Lambda `nodejs22.x`, arm64, 512 MB, timeout 50 s, reserved concurrency 1, no VPC. |
+| Runtime | Lambda `nodejs24.x`, arm64, 512 MB, timeout 50 s, reserved concurrency 1, no VPC. |
 | Schedule | EventBridge Scheduler `rate(1 minute)` → alias `live`. The database lease also refuses an overlap. |
 | Staging deploy | New job in `image.yml` (role `silvicom-github-deploy`): upload zip, `update-function-code`, `publish-version`, move `live`. |
 | Production deploy | New job in `aws-production.yml` beside the server deploy (role `silvicom-github-release`), for the released commit, after migrations; skips with `RELEASE_TRAIN` like its siblings. Hotfix: builds the zip if S3 has none. Rollback: the same job with the older commit; a commit from before the gateway existed leaves the function as it is and says so in the summary. |
