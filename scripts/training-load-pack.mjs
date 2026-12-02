@@ -21,6 +21,7 @@
  *   node scripts/training-load-pack.mjs --check <pack> [<pack>…]
  *   TRAINING_LOAD_EMAIL=… TRAINING_LOAD_PASSWORD=… node scripts/training-load-pack.mjs --target staging [--publish] <pack>…
  *   TRAINING_LOAD_EMAIL=you@… node scripts/training-load-pack.mjs --target production --yes-production --samsara-ok --publish <pack>…
+ *   … add --prepare-again to make an unpublished film's phone copies again with the current encode
  *
  * `--samsara-ok` is plan §11.6's gate (Q-ST15): the packs show Samsara's own app screens, so production needs
  * the carrier's confirmation that it may — the owner, as the org's Samsara admin, gave it on 2026-12-01
@@ -34,6 +35,8 @@ import { catalogueOf, connect, putSigned, resolveTarget, waitAllReady } from "./
 // The engine the API and the driver's page play by, so a practice the API would refuse fails here, offline.
 // `sim.ts` imports nothing; Node strips its types (Node >= 22.18, the repo's floor is 22).
 import { graphProblems } from "../packages/shared/src/training/sim.ts";
+// Imports nothing either: the API's own chapter rule (in order, at least 5 s apart, at most 20).
+import { checkChapters } from "../packages/shared/src/training/watching.ts";
 
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(n);
@@ -56,7 +59,14 @@ function readPack(dir) {
   const problems = [];
   if (!existsSync(film)) problems.push(`film missing: ${film}`);
   if (!p.course?.title || !p.lesson?.title) problems.push("course.title and lesson.title are required");
-  if (!Array.isArray(p.chapters) || p.chapters.length < 2) problems.push("chapters: at least an opening and one segment");
+  if (!Array.isArray(p.chapters) || p.chapters.length < 2) problems.push("chapters: at least one segment and the closing");
+  // The film's length is known only once the server has prepared it; `load` checks the last chapter
+  // against it. Everything else the PATCH would refuse is caught here, before an upload: on 2026-12-02 an
+  // "Opening" chapter 3.2 s before the first segment passed this check and all six lessons stopped at 422.
+  else {
+    const wrong = checkChapters(p.chapters, Number.MAX_SAFE_INTEGER);
+    if (wrong) problems.push(`chapters: ${wrong}`);
+  }
   const images = new Set();
   for (const q of p.questions ?? []) {
     if (q.kind !== "mc" && q.kind !== "tap") problems.push(`"${q.prompt}": kind must be mc or tap`);
@@ -182,6 +192,16 @@ try {
     const lessonId = await ensureLesson(courseId, p.lesson.title);
     await ensureUpload(lessonId, p);
     lessons.push({ p, lessonId, label: p.lesson.title });
+  }
+  // `--prepare-again`: a film prepared before the 2026-12-02 encode (sized by height, softer) is made again
+  // from the upload it has. Unpublished only — the API refuses a published one, as drivers saw it.
+  if (flag("--prepare-again")) {
+    for (const { lessonId, label } of lessons) {
+      const v = await versionOf(lessonId);
+      if (v?.state !== "ready") continue;
+      await api(`/versions/${v.id}/prepare-again`, { method: "POST" });
+      console.log(`  ${label}: preparing again`);
+    }
   }
   await waitAllReady(api, versionOf, lessons);
   for (const { p, lessonId } of lessons) {

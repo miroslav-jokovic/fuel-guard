@@ -81,6 +81,21 @@ export async function confirmUpload(admin: SupabaseClient, orgId: string, versio
   return true;
 }
 
+/**
+ * Make a prepared, unpublished film's phone versions again from the upload it already has — after the
+ * encode changed (2026-12-02: sized by the short side, sharper), so a film loaded before then is not
+ * left blurry and does not need re-uploading. A published film stays as drivers were shown it (0648
+ * freezes it); a sharper copy of one is a new upload and a new publish.
+ */
+export async function prepareAgain(admin: SupabaseClient, orgId: string, versionId: string): Promise<true | TrainingRefusal> {
+  const v = await editable(admin, orgId, versionId);
+  if ("refused" in v) return v;
+  if (v.state !== "ready" && v.state !== "failed") return refuse(409, "not_ready", "Only a prepared video can be prepared again.");
+  const { error } = await admin.from("training_versions").update({ state: "processing", process_error: null }).eq("org_id", orgId).eq("id", versionId).eq("state", v.state);
+  if (error) fail("version not queued", error);
+  return true;
+}
+
 export async function updateVersion(admin: SupabaseClient, orgId: string, versionId: string, body: TrainingVersionUpdate): Promise<true | TrainingRefusal> {
   const v = await editable(admin, orgId, versionId);
   if ("refused" in v) return v;

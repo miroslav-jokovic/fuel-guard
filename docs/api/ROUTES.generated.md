@@ -7,12 +7,12 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 
 | What a token may do | Routes |
 |---|---:|
-| within its scopes | 577 |
+| within its scopes | 578 |
 | any signed-in token | 43 |
 | full-access only | 271 |
 | refused | 18 |
 | not by token | 88 |
-| **all** | **997** |
+| **all** | **998** |
 
 - **within its scopes** — the route asks for sections; a token's Read/Write grid narrows them.
 - **any signed-in token** — no section or role gate in front of the route; the handler may still decide.
@@ -299,7 +299,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | PUT | `/api/surface-access/user` | `role[admin]` `step-up` | full-access only · confirmed action |
 | GET | `/api/surface-access/user/:userId` | `role[admin]` | full-access only |
 
-## Every route (997)
+## Every route (998)
 
 | Method | Path | Gates | Token |
 |---|---|---|---|
@@ -1269,6 +1269,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | PATCH | `/api/training/versions/:id` | `module` `section(safety/manage)` | within its scopes |
 | GET | `/api/training/versions/:id/practice` | `module` `section(safety/view)` | within its scopes |
 | PUT | `/api/training/versions/:id/practice` | `module` `section(safety/manage)` | within its scopes |
+| POST | `/api/training/versions/:id/prepare-again` | `module` `section(safety/manage)` | within its scopes |
 | GET | `/api/training/versions/:id/preview` | `module` `section(safety/view)` | within its scopes |
 | POST | `/api/training/versions/:id/publish` | `module` `section(safety/manage)` | within its scopes |
 | GET | `/api/training/versions/:id/questions` | `module` `section(safety/view)` | within its scopes |
