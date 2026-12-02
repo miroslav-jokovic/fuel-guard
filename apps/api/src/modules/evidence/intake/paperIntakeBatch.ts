@@ -8,7 +8,7 @@ import {
   type PaperStackStatus,
 } from "@silvicom/shared";
 import { chunks } from "../../../lib/paging.js";
-import { PAPER_INTAKE_BUCKET } from "./paperIntake.js";
+import { PAPER_INTAKE_BUCKET, pieceSubject, type PieceSubjectType } from "./paperIntake.js";
 import { syncStackItems, type StackReading } from "./paperIntakeItems.js";
 
 /**
@@ -24,7 +24,21 @@ type StackRow = {
   id: string; batch_id: string; file_name: string; status: PaperStackStatus; failure_code: string | null;
   page_count: number | null; cover_sheet_count: number | null; blank_page_count: number | null; created_at: string;
 };
-type PartRow = { stack_id: string; part_index: number; driver_id: string | null; basis: "cover_sheet" | "none"; stack_pages: number[] };
+type PartRow = {
+  stack_id: string; part_index: number; subject_type: PieceSubjectType | null; subject_id: string | null;
+  driver_id: string | null; basis: "cover_sheet" | "none"; stack_pages: number[];
+};
+
+/**
+ * The Drivers page's share of a stack (UNIT-PAPER-INTAKE-PLAN D-UPI7): drivers' pieces and pieces nobody
+ * owns yet. A truck's, trailer's or the Company's piece belongs to the equipment section's page and is
+ * only COUNTED here — "3 pieces belong to Unit papers" — so a person who manages the roster but not
+ * equipment never sees, or files, a unit's paper through this door.
+ */
+const isDriversShare = (p: PartRow): boolean => {
+  const subject = pieceSubject(p);
+  return subject === null || subject.type === "driver";
+};
 type ItemRow = {
   id: string; source_id: string; page_from: number; page_to: number; proposed_subject_id: string | null; match_basis: string | null;
   proposed_kind: string | null; proposed_issued_on: string | null; proposed_expires_on: string | null;
@@ -54,12 +68,13 @@ export async function listBatch(admin: SupabaseClient, orgId: string, batchId: s
 
   const parts = await admin
     .from("paper_intake_parts")
-    .select("stack_id, part_index, driver_id, basis, stack_pages")
+    .select("stack_id, part_index, subject_type, subject_id, driver_id, basis, stack_pages")
     .eq("org_id", orgId)
     .in("stack_id", list.map((s) => s.id))
     .order("part_index");
   if (parts.error) throw new Error(`paper_intake_parts: ${parts.error.message}`);
-  const partRows = (parts.data ?? []) as PartRow[];
+  const allParts = (parts.data ?? []) as PartRow[];
+  const partRows = allParts.filter(isDriversShare);
 
   const reading = new Map<string, StackReading>();
   for (const s of list.filter((x) => x.status === "split")) {
@@ -86,7 +101,7 @@ export async function listBatch(admin: SupabaseClient, orgId: string, batchId: s
   }
 
   const names = await driverNames(admin, orgId, [
-    ...partRows.flatMap((p) => (p.driver_id ? [p.driver_id] : [])),
+    ...partRows.flatMap((p) => { const subject = pieceSubject(p); return subject ? [subject.id] : []; }),
     ...itemRows.flatMap((i) => (i.proposed_subject_id ? [i.proposed_subject_id] : [])),
   ]);
 
@@ -105,7 +120,11 @@ export async function listBatch(admin: SupabaseClient, orgId: string, batchId: s
       reading: r ? { done: r.done, pending: r.pending, failed: r.failed } : null,
       parts: partRows
         .filter((p) => p.stack_id === s.id)
-        .map((p) => ({ partIndex: p.part_index, driverId: p.driver_id, driverName: p.driver_id ? (names.get(p.driver_id) ?? null) : null, basis: p.basis, stackPages: p.stack_pages })),
+        .map((p) => {
+          const driverId = pieceSubject(p)?.id ?? null;
+          return { partIndex: p.part_index, driverId, driverName: driverId ? (names.get(driverId) ?? null) : null, basis: p.basis, stackPages: p.stack_pages };
+        }),
+      elsewherePieces: allParts.filter((p) => p.stack_id === s.id && !isDriversShare(p)).length,
     };
   });
 

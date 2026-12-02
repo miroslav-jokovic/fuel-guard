@@ -284,4 +284,22 @@ The questions are kept as asked.
   the basis CHECK is written over `coalesce(subject_id, driver_id)`, not `subject_id` alone, because code older
   than 0686 keeps writing driver pieces with `driver_id` only during the deploy window; it tightens when
   `driver_id` is dropped. A CHECK also refuses `driver_id` beside a unit, or naming a different driver.
+- 2026-12-01 — **UPI1 merged** (#2881).
+- 2026-12-01 — **UPI2 built.** `fileCoverSheet.ts` (shared): `SILFILE1:<tractor|trailer|organization>:<uuid>` and one
+  parser for every sheet (`SILDQF1` driver sheets keep reading). `scanStack` names each sheet's subject;
+  `splitStack` checks each against its own table (`drivers`, `vehicles`, `trailers`, or the org itself) and
+  writes `subject_type`/`subject_id` (and `driver_id` for drivers while that column lives); `planParts` no
+  longer knows what a subject is. `POST /api/compliance/unit-cover-sheets` (`equipment: manage`, ≤ 100 a
+  print) prints a truck's or trailer's sheet with its unit number large, the VIN's last six and the plate,
+  and an optional Company sheet; Vehicles and Trailers gain "Print scan cover sheets" on their bulk bars as one
+  shared component (`features/paper-intake/UnitCoverSheetButton.vue`). Proved end to end on rendered pages:
+  a stack of driver sheet, paper, truck sheet, paper, trailer sheet, paper, Company sheet, paper is found as
+  four subjects; a foreign trailer's and another organization's Company sheet each end the run before them
+  and own nothing. Review rows are scoped to the piece's subject. Until UPI4 the only review page is the
+  Drivers one, so that page now lists only drivers' and unowned pieces and COUNTS the rest
+  (`elsewherePieces`), and its filing door refuses a row under a unit's or the Company's sheet — a roster
+  manager cannot file onto a unit through it (D-UPI7).
+  Not in this step, deliberately: the Company sheet's print button (the Company sheet is printable through the
+  route; its button belongs on the Unit papers page, UPI4), and the driver page saying "N papers belong to
+  Unit papers" in words (the count is in the API; the words come with UPI4's page, which is where they point).
 

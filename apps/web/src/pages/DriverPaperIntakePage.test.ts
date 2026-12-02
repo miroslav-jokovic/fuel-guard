@@ -38,7 +38,7 @@ const STACK = "5a5a5a5a-1111-4222-8333-444444444444";
 const batch = (over: Partial<PaperBatchResponse> = {}): PaperBatchResponse => ({
   stacks: [{
     id: STACK, batchId: "b", fileName: "monday-stack.pdf", status: "split", failure: null, pageCount: 12, coverSheetCount: 2, blankPageCount: 3,
-    createdAt: "2026-11-06T18:00:00Z", reading: { done: 2, pending: 1, failed: 0 },
+    createdAt: "2026-11-06T18:00:00Z", reading: { done: 2, pending: 1, failed: 0 }, elsewherePieces: 0,
     parts: [
       { partIndex: 0, driverId: A, driverName: "Ann Driver", basis: "cover_sheet", stackPages: [2, 3, 5] },
       { partIndex: 1, driverId: null, driverName: null, basis: "none", stackPages: [11, 12] },

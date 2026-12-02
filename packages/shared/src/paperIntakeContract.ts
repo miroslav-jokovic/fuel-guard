@@ -103,12 +103,18 @@ export interface PaperStackDto {
   /** Once split: how many of its pieces the reader has finished, is still on, or could not read (PI3). */
   reading: { done: number; pending: number; failed: number } | null;
   parts: PaperStackPartDto[];
+  /**
+   * Pieces under another section's cover sheet — a truck's, trailer's or the Company's on the Drivers page
+   * (UNIT-PAPER-INTAKE-PLAN D-UPI7). Counted, never listed: they are reviewed on that section's page.
+   */
+  elsewherePieces: number;
 }
 
 // ── the planner: which pages go to whom, in pieces the reader takes ──────────────────────────────────
 
-export interface PlannedPart {
-  driverId: string | null;
+/** One planned piece. `subject` is whatever the cover sheet named — a driver, a unit, the Company (UPI2). */
+export interface PlannedPart<S> {
+  subject: S | null;
   basis: "cover_sheet" | "none";
   /** 1-based stack page numbers, ascending, at most `PAPER_PART_MAX_PAGES`. */
   pages: number[];
@@ -117,31 +123,31 @@ export interface PlannedPart {
 /**
  * Cut a stack of `pageCount` pages into pieces. Pure, so every rule is pinned by a test rather than by a
  * scanned file:
- * - a cover sheet starts a driver; its own page is never part of anything;
+ * - a cover sheet starts its subject's run; its own page is never part of anything;
  * - pages before the first sheet (or in a stack with none) belong to nobody yet (`basis: "none"`);
  * - blank pages are left out wherever they fall — a duplex scan's backs;
- * - a driver's pages are cut into consecutive pieces of at most `maxPages`;
- * - two sheets for the same driver in one stack are two runs, not merged — the office scanned that
+ * - a run's pages are cut into consecutive pieces of at most `maxPages`;
+ * - two sheets for the same subject in one stack are two runs, not merged — the office scanned that
  *   folder twice, and review should see both.
  * A sheet with nothing after it before the next sheet yields no piece: a folder with no papers.
+ * The planner never looks inside `subject`: whose a sheet is, and whether it is one of ours, is the caller's.
  */
-export function planParts(
+export function planParts<S>(
   pageCount: number,
-  sheets: ReadonlyArray<{ page: number; driverId: string }>,
+  sheets: ReadonlyArray<{ page: number; subject: S }>,
   blankPages: ReadonlySet<number>,
   maxPages: number = PAPER_PART_MAX_PAGES,
-): PlannedPart[] {
-  const sheetAt = new Map(sheets.map((s) => [s.page, s.driverId]));
-  const runs: Array<{ driverId: string | null; pages: number[] }> = [{ driverId: null, pages: [] }];
+): PlannedPart<S>[] {
+  const sheetAt = new Map(sheets.map((s) => [s.page, s.subject]));
+  const runs: Array<{ subject: S | null; pages: number[] }> = [{ subject: null, pages: [] }];
   for (let page = 1; page <= pageCount; page++) {
-    const driverId = sheetAt.get(page);
-    if (driverId) runs.push({ driverId, pages: [] });
+    if (sheetAt.has(page)) runs.push({ subject: sheetAt.get(page)!, pages: [] });
     else if (!blankPages.has(page)) runs[runs.length - 1]!.pages.push(page);
   }
-  const parts: PlannedPart[] = [];
+  const parts: PlannedPart<S>[] = [];
   for (const run of runs) {
     for (let i = 0; i < run.pages.length; i += maxPages) {
-      parts.push({ driverId: run.driverId, basis: run.driverId ? "cover_sheet" : "none", pages: run.pages.slice(i, i + maxPages) });
+      parts.push({ subject: run.subject, basis: run.subject != null ? "cover_sheet" : "none", pages: run.pages.slice(i, i + maxPages) });
     }
   }
   return parts;

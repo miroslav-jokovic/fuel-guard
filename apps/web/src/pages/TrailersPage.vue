@@ -49,6 +49,7 @@ import RosterFreshnessLine from "@/components/RosterFreshnessLine.vue";
 import PageHeader from "@/components/ui/PageHeader.vue";
 import TrailerForm from "@/features/roster/TrailerForm.vue";
 import { useToastStore } from "@/stores/toast";
+import UnitCoverSheetButton from "@/features/paper-intake/UnitCoverSheetButton.vue";
 import { BADGE_BASE, toneClass } from "@/lib/badges";
 
 const PAGE_SIZE = 20;
@@ -299,6 +300,7 @@ async function onRetire(t: Trailer) {
 
     <!-- Bulk action bar -->
     <BulkActionBar v-if="session.can('equipment')" :count="selectedCount" @clear="selected = new Set()">
+      <UnitCoverSheetButton subject="trailer" :ids="[...selected]" />
       <BaseButton size="sm" :disabled="bulkUpdate.isPending.value" @click="bulkSet({ is_reefer: true })">Mark as reefer</BaseButton>
       <BaseButton size="sm" :disabled="bulkUpdate.isPending.value" @click="bulkSet({ is_reefer: false })">Unmark reefer</BaseButton>
       <BaseButton size="sm" :disabled="bulkUpdate.isPending.value" @click="bulkSet({ status: 'retired' })">Retire</BaseButton>

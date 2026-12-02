@@ -63,6 +63,15 @@ describe("fileIntakeItem (PI5)", () => {
     rec = recorder();
   });
 
+  it("refuses a paper scanned under a truck's or the Company's cover sheet, and writes nothing (UPI2)", async () => {
+    for (const scope of ["tractor", "trailer", "organization"]) {
+      const unit = recorder({ item: { scope_subject_type: scope } });
+      expect(await fileIntakeItem(unit.client, ORG, user(), ITEM, { driverId: A, kind: "mvr", date: "2026-01-05", expiresOn: null }, NOW)).toMatchObject({ code: "refused" });
+      expect(unit.storageCalls()).toEqual([]);
+      expect(writes(unit, "file_intake_items", "update")).toEqual([]);
+    }
+  });
+
   it("files an MVR: the scan cut from the original stack's pages, then the dated record citing it, then the row", async () => {
     const out = await fileIntakeItem(rec.client, ORG, user(), ITEM, { driverId: A, kind: "mvr", date: "2026-01-05", expiresOn: null }, NOW);
     expect(out).toEqual({ status: "filed", documentId: ITEM, certificationId: null, recordId: ITEM });

@@ -28,6 +28,7 @@ export * from "./qualificationGate.js";
 export * from "./complianceContract.js";
 export * from "./dqExportContract.js";
 export * from "./driverCoverSheet.js";
+export * from "./fileCoverSheet.js";
 export * from "./paperIntakeContract.js";
 export * from "./printedDate.js";
 export * from "./driverDobCsv.js";

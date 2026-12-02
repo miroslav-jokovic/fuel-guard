@@ -51,6 +51,30 @@ describe("listBatch (PI4)", () => {
   });
 });
 
+describe("listBatch — the Drivers page's share (UNIT-PAPER-INTAKE-PLAN D-UPI7)", () => {
+  it("lists drivers' and unowned pieces, and only counts a truck's or the Company's", async () => {
+    sync.mockResolvedValue({ done: 3, pending: 0, failed: 0, sources: new Map([[0, "src-0"], [1, "src-1"], [2, "src-2"]]) });
+    const TRUCK = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+    const row = (id: string, source: string, subject: string | null) => ({ id, source_id: source, page_from: 1, page_to: 1, proposed_subject_id: subject, match_basis: subject ? "scope" : null, proposed_kind: null, proposed_issued_on: null, proposed_expires_on: null, read_identifiers: {}, status: "pending" });
+    const rec = createSupabaseRecorder({
+      tables: {
+        paper_intake_stacks: [{ id: STACK, batch_id: "b", file_name: "stack.pdf", status: "split", failure_code: null, page_count: 6, cover_sheet_count: 2, blank_page_count: 0, created_at: "2026-12-01T18:00:00Z" }],
+        paper_intake_parts: [
+          { stack_id: STACK, part_index: 0, subject_type: "driver", subject_id: A, driver_id: A, basis: "cover_sheet", stack_pages: [2] },
+          { stack_id: STACK, part_index: 1, subject_type: "tractor", subject_id: TRUCK, driver_id: null, basis: "cover_sheet", stack_pages: [4] },
+          { stack_id: STACK, part_index: 2, subject_type: null, subject_id: null, driver_id: null, basis: "none", stack_pages: [6] },
+        ],
+        file_intake_items: [row("i0", "src-0", A), row("i1", "src-1", TRUCK), row("i2", "src-2", null)],
+        drivers: [{ id: A, full_name: "Ann Driver" }],
+      },
+    });
+    const out = await listBatch(rec.client, ORG, "b");
+    expect(out.items.map((i) => i.id)).toEqual(["i0", "i2"]);
+    expect(out.stacks[0]!.parts.map((p) => p.partIndex)).toEqual([0, 2]);
+    expect(out.stacks[0]!.elsewherePieces).toBe(1);
+  });
+});
+
 describe("pieceUrl (PI4)", () => {
   it("signs this org's piece for five minutes, and answers null for one that is not on file", async () => {
     const rec = createSupabaseRecorder({

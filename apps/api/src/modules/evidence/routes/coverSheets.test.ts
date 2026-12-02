@@ -11,9 +11,11 @@ import { pdfPageTexts } from "../../../testing/pdfText.js";
  * organization only, the sheets come back in the order asked, a driver from anywhere else refuses
  * the whole print, and the section gate is `roster: manage`.
  */
-const ORG = "org-1";
+const ORG = "86d6b3ea-4361-4f71-877f-e8373615769b";
 const A = "3f2b9c1e-8d4a-4b6f-9e21-5c7a0d1e2f34";
 const B = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
+const T1 = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+const R1 = "6f5e4d3c-2b1a-4c9d-8e7f-6a5b4c3d2e1f";
 let rec: SupabaseRecorder;
 const gates = vi.hoisted(() => [] as Array<[string, string]>);
 
@@ -30,7 +32,7 @@ vi.mock("../../../middleware/auth.js", () => ({
   },
 }));
 
-async function post(body: unknown): Promise<{ status: number; type: string | null; bytes: Buffer }> {
+async function post(body: unknown, path = "cover-sheets"): Promise<{ status: number; type: string | null; bytes: Buffer }> {
   const { coverSheetsRouter } = await import("./coverSheets.js");
   const app = express();
   app.use(express.json());
@@ -40,7 +42,7 @@ async function post(body: unknown): Promise<{ status: number; type: string | nul
   });
   try {
     const port = (server.address() as AddressInfo).port;
-    const res = await fetch(`http://127.0.0.1:${port}/api/compliance/cover-sheets`, {
+    const res = await fetch(`http://127.0.0.1:${port}/api/compliance/${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -54,11 +56,13 @@ async function post(body: unknown): Promise<{ status: number; type: string | nul
 beforeEach(() => {
   rec = createSupabaseRecorder({
     tables: {
-      organizations: [{ operating_hours: { tz: "America/Chicago" } }],
+      organizations: [{ name: "Silvicom Inc.", operating_hours: { tz: "America/Chicago" } }],
       drivers: [
         { id: A, full_name: "Marko Petrović", employee_id: "E-104", hire_date: "2019-03-01" },
         { id: B, full_name: "Ann Driver", employee_id: null, hire_date: null },
       ],
+      vehicles: [{ id: T1, unit_number: "789", vin: "1XKYD49X0LJ123456", plate: "P123456", plate_state: "IL" }],
+      trailers: [{ id: R1, unit_number: "R537390", vin: null, plate: null, plate_state: null }],
     },
   });
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -91,3 +95,30 @@ describe("POST /api/compliance/cover-sheets", () => {
     expect((await post({ driverIds: [] })).status).toBe(400);
   });
 });
+
+describe("POST /api/compliance/unit-cover-sheets (UNIT-PAPER-INTAKE-PLAN UPI2)", () => {
+  it("prints this organization's trucks, then trailers, then the Company, dated on the carrier's day", async () => {
+    const res = await post({ tractorIds: [T1], trailerIds: [R1], company: true }, "unit-cover-sheets");
+    expect(res.status).toBe(200);
+    expect(res.type).toBe("application/pdf");
+    const pages = await pdfPageTexts(res.bytes);
+    expect(pages.map((p) => (p.includes("Truck 789") ? "T" : p.includes("Trailer R537390") ? "R" : p.includes("Silvicom Inc.") ? "C" : "?"))).toEqual(["T", "R", "C"]);
+    expect(pages[0]).toContain("Printed 11/06/2026");
+    expectOrgScoped(rec, ORG);
+  }, 30_000);
+
+  it("is gated on managing equipment, the section a unit's papers belong to", async () => {
+    await import("./coverSheets.js").then((m) => m.coverSheetsRouter());
+    expect(gates).toContainEqual(["equipment", "manage"]);
+  });
+
+  it("refuses the whole print when a unit is not in this organization's fleet", async () => {
+    rec = createSupabaseRecorder({ tables: { vehicles: [], trailers: [], organizations: [{ name: "x", operating_hours: null }] } });
+    expect((await post({ tractorIds: [T1] }, "unit-cover-sheets")).status).toBe(404);
+  });
+
+  it("refuses a request that names nothing", async () => {
+    expect((await post({}, "unit-cover-sheets")).status).toBe(400);
+  });
+});
+

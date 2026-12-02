@@ -4,7 +4,7 @@ import PDFDocument from "pdfkit";
 import { PDFDocument as LibDocument } from "pdf-lib";
 import { createSupabaseRecorder, expectOrgScoped } from "../../../testing/supabaseRecorder.js";
 import { pdfPageTexts } from "../../../testing/pdfText.js";
-import { renderCoverSheets } from "../coverSheetPdf.js";
+import { renderCoverSheets, renderUnitCoverSheets } from "../coverSheetPdf.js";
 import { markQueued, PAPER_INTAKE_BUCKET, registerStack, splitStack } from "./paperIntake.js";
 
 /**
@@ -78,6 +78,8 @@ describe("splitStack (PI2)", () => {
       [B, "cover_sheet", [6]],
       [null, "none", [8]],
     ]);
+    // 0686: a driver's piece names its subject, and keeps `driver_id` beside it until that column's last reader goes.
+    expect(rows!.map((r) => [r.subject_type, r.subject_id])).toEqual([["driver", A], ["driver", B], [null, null]]);
     // Each piece is its own PDF holding exactly its pages, stored under the stack's own key.
     expect(uploads.map((u) => u.path)).toEqual([`${ORG}/${STACK}/part-000.pdf`, `${ORG}/${STACK}/part-001.pdf`, `${ORG}/${STACK}/part-002.pdf`]);
     expect(await pdfPageTexts(uploads[0]!.bytes)).toEqual([expect.stringContaining("A application"), expect.stringContaining("A road test")]);
@@ -122,6 +124,62 @@ describe("splitStack (PI2)", () => {
     expect(await splitStack(rec.client, ORG, STACK)).toEqual({ outcome: "skipped", reason: "already split" });
     expect(rec.storageCalls()).toEqual([]);
   });
+});
+
+describe("splitStack — units and the Company (UNIT-PAPER-INTAKE-PLAN UPI2)", () => {
+  const ORG_ID = "86d6b3ea-4361-4f71-877f-e8373615769b";
+  const OTHER_ORG = "0d0d0d0d-1111-4222-8333-444444444444";
+  const TRUCK = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+  const FOREIGN_TRAILER = "6f5e4d3c-2b1a-4c9d-8e7f-6a5b4c3d2e1f"; // not in this fleet
+
+  /** driver A · A-1 · truck · T-1 · Company · C-1 · foreign trailer · X-1 · another org's Company · Y-1 */
+  async function mixed(): Promise<Buffer> {
+    const d = await LibDocument.load(await renderCoverSheets([sheet(A, "Ann")], "2026-12-01"));
+    const u = await LibDocument.load(await renderUnitCoverSheets([
+      { subjectType: "tractor", id: TRUCK, unitNumber: "789", vin: null, plate: null, plateState: null },
+      { subjectType: "organization", id: ORG_ID, name: "Silvicom" },
+      { subjectType: "trailer", id: FOREIGN_TRAILER, unitNumber: "X1", vin: null, plate: null, plateState: null },
+      { subjectType: "organization", id: OTHER_ORG, name: "Someone else" },
+    ], "2026-12-01"));
+    const p = await LibDocument.load(await papers(["A application", "T cab card", "C policy", "X registration", "Y policy"]));
+    const out = await LibDocument.create();
+    const [sd] = await out.copyPages(d, [0]);
+    const [st, sc, sx, sy] = await out.copyPages(u, [0, 1, 2, 3]);
+    const [a1, t1, c1, x1, y1] = await out.copyPages(p, [0, 1, 2, 3, 4]);
+    for (const pg of [sd!, a1!, st!, t1!, sc!, c1!, sx!, x1!, sy!, y1!]) out.addPage(pg);
+    return Buffer.from(await out.save());
+  }
+
+  it("gives each run to the subject its sheet names, checked against that subject's own table", async () => {
+    const bytes = await mixed();
+    const rec = createSupabaseRecorder({
+      tables: {
+        paper_intake_stacks: [{ id: STACK, status: "queued", sha256: createHash("sha256").update(bytes).digest("hex") }],
+        drivers: [{ id: A }],
+        vehicles: [{ id: TRUCK }],
+        trailers: [],
+      },
+      storage: {
+        download: async () => ({ data: new Blob([new Uint8Array(bytes)]), error: null }),
+        upload: async (path: string) => ({ data: { path }, error: null }),
+      },
+    });
+    const outcome = await splitStack(rec.client, ORG_ID, STACK, { now: () => new Date("2026-12-01T18:00:00Z") });
+    expect(outcome).toMatchObject({ outcome: "split", pageCount: 10, coverSheets: 3, parts: 5, unknownSheets: 2 });
+    const [rows] = writesTo(rec, "paper_intake_parts", "insert") as Array<Array<Record<string, unknown>>>;
+    expect(rows!.map((r) => [r.subject_type, r.subject_id, r.driver_id, r.basis, r.stack_pages])).toEqual([
+      ["driver", A, A, "cover_sheet", [2]],
+      ["tractor", TRUCK, null, "cover_sheet", [4]],
+      ["organization", ORG_ID, null, "cover_sheet", [6]],
+      // A trailer not in this fleet, and another organization's Company sheet: each still ENDS the run before it.
+      [null, null, null, "none", [8]],
+      [null, null, null, "none", [10]],
+    ]);
+    // Each type was looked for in its own table, scoped to this organization.
+    expect(rec.forTable("vehicles").length).toBe(1);
+    expect(rec.forTable("trailers").length).toBe(1);
+    expectOrgScoped(rec, ORG_ID);
+  }, 120_000);
 });
 
 describe("registerStack / markQueued (PI2)", () => {
