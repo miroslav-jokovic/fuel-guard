@@ -30,7 +30,7 @@ import type { ServiceError } from "./types.js";
 const WRITE_COLUMNS =
   "id, tag_code, display_seq, asset_type_id, name, serial_number, imei, model, manufacturer, status, " +
   "condition, location_id, vehicle_id, trailer_id, purchased_at, purchase_cost, warranty_expires_at, " +
-  "image_path, notes, asset_types(name), stock_locations(name), vehicles(unit_number, assigned_driver_id), " +
+  "image_path, notes, item_id, asset_types(name), stock_locations(name), vehicles(unit_number, assigned_driver_id), " +
   "trailers(unit_number)";
 
 const row = (input: Partial<AssetInput>) => {
@@ -47,6 +47,7 @@ const row = (input: Partial<AssetInput>) => {
   if (input.purchaseCost !== undefined) out.purchase_cost = input.purchaseCost;
   if (input.warrantyExpiresAt !== undefined) out.warranty_expires_at = input.warrantyExpiresAt;
   if (input.notes !== undefined) out.notes = input.notes;
+  if (input.itemId !== undefined) out.item_id = input.itemId;
   return out;
 };
 
@@ -83,6 +84,10 @@ const failure = (error: { code?: string; message?: string }): ServiceError | nul
       error: "That IMEI is already on another tablet. Scan its sticker on the Scan page to find that one.",
       code: "duplicate_imei",
     };
+  }
+  // 23503 on 0688's `inventory_assets_item_fk`: the item is of another type, or not this org's.
+  if (error.code === "23503" && /inventory_assets_item_fk/.test(error.message ?? "")) {
+    return { error: "That item is a different type of equipment. Pick the item again.", code: "item_mismatch" };
   }
   // 23505 on `idx_inventory_assets_tag`: the same collision under concurrency, where both writers
   // passed the trigger's check and the unique index caught the loser. Same sentence, because it is

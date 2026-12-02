@@ -48,6 +48,14 @@ const STATUS: Record<string, number> = {
   IV028: 409, // purchase_superseded — open the newest one
   IV029: 409, // asset_on_another_purchase
   duplicate_invoice: 409, // the live-bill index, mapped by name in `purchases.ts`
+  // 0688 (EI2), saved items: a name or IMEI model code already taken, a type change under pieces,
+  // a delete of an item in use, a piece naming an item of another type.
+  duplicate_item: 409,
+  duplicate_item_tac: 409,
+  item_type_in_use: 409,
+  item_in_use: 409,
+  item_mismatch: 422,
+  unknown_asset_type: 422,
   // The payload names something unusable.
   IV012: 422, // unknown_location
   IV013: 422, // part_inactive

@@ -169,7 +169,6 @@ export const assetHolderSchema = z.object({
 });
 export type AssetHolder = z.infer<typeof assetHolderSchema>;
 
-
 // ── asset types ──────────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -247,6 +246,7 @@ export const assetDtoSchema = z.object({
   warrantyExpiresAt: z.string().nullable(),
   /** 0530, M10b: the live bill that paid for it (`inventoryPurchaseContract.ts`); set only by recording one. */
   purchaseId: recordId().nullable(),
+  itemId: recordId().nullable(), // 0688 (EI2): the saved item it is one of — equipmentItemContract.ts
   imagePath: optionalText(400),
   notes: optionalText(2000),
 });
@@ -267,6 +267,7 @@ export const assetInputSchema = z.object({
   purchaseCost: z.number().nonnegative().nullable().optional(),
   warrantyExpiresAt: z.string().nullable().optional(),
   notes: optionalText(2000).optional(),
+  itemId: recordId().nullable().optional(), // must be of assetTypeId's type (0688's composite key)
 });
 export type AssetInput = z.infer<typeof assetInputSchema>;
 

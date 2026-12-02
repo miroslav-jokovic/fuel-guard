@@ -5,6 +5,8 @@ import { AppButton as BaseButton } from "@silvicom/ui";
 import SlideOver from "@/components/SlideOver.vue";
 import AssetForm, { ASSET_FORM_ID, type AssetFormSeed } from "./AssetForm.vue";
 import AssetTypesDrawer from "./AssetTypesDrawer.vue";
+import ItemsDrawer, { type ItemSeed } from "./ItemsDrawer.vue";
+import { useItemsQuery } from "./useItems";
 import { useCreateAsset, useUpdateAsset, useAssetTypesQuery } from "./useAssets";
 import { useLocationsQuery } from "./useInventory";
 import { useToastStore } from "@/stores/toast";
@@ -41,6 +43,8 @@ const update = useUpdateAsset();
 const { data: types } = useAssetTypesQuery();
 /** Active only: 0333 refuses a placement into a closed bay, so offering one is an error the form can prevent. */
 const { data: locations } = useLocationsQuery();
+// Archived too: a piece filed under an archived item still names it (the form shows live ones to pick).
+const { data: items } = useItemsQuery(computed(() => true));
 const submitting = computed(() => create.isPending.value || update.isPending.value);
 
 /**
@@ -50,6 +54,18 @@ const submitting = computed(() => create.isPending.value || update.isPending.val
  * `["inventory"]` invalidation the create hook already does.
  */
 const typesOpen = ref(false);
+
+/**
+ * "Create new item" (EI2): the Items drawer opens over this one, on its form, filled with what this
+ * form holds; the item it saves is picked here (`pickItem`) so the person goes straight on to the
+ * sticker. Nested for the same Escape reason as Types of equipment above.
+ */
+const itemSeed = ref<ItemSeed | null>(null);
+const formRef = ref<{ pickItem: (id: string) => void } | null>(null);
+function onItemCreated(item: { id: string }) {
+  itemSeed.value = null;
+  formRef.value?.pickItem(item.id);
+}
 
 const another = ref(false);
 const carry = ref<AssetFormSeed | undefined>(props.initial);
@@ -79,6 +95,7 @@ async function onSubmit(input: AssetCreateInput) {
     emit("saved", asset);
     if (again && !props.asset) {
       carry.value = {
+        itemId: input.itemId ?? "",
         assetTypeId: input.assetTypeId,
         model: input.model ?? "",
         manufacturer: input.manufacturer ?? "",
@@ -103,16 +120,20 @@ async function onSubmit(input: AssetCreateInput) {
 <template>
   <SlideOver :open="open" :title="asset ? 'Edit equipment' : 'Add equipment'" size="lg" @close="emit('close')">
     <AssetForm
+      ref="formRef"
       :key="formKey"
       :asset="asset"
       :types="types ?? []"
       :locations="locations ?? []"
       :initial="carry"
-      :active="open && !typesOpen"
+      :items="items ?? []"
+      :active="open && !typesOpen && !itemSeed"
       @submit="onSubmit"
       @manage-types="typesOpen = true"
+      @new-item="itemSeed = $event"
     />
     <AssetTypesDrawer v-if="typesOpen" :open="true" @close="typesOpen = false" />
+    <ItemsDrawer v-if="itemSeed" :open="true" :seed="itemSeed" @close="itemSeed = null" @created="onItemCreated" />
     <template #footer>
       <BaseButton variant="ghost" :disabled="submitting" @click="emit('close')">Cancel</BaseButton>
       <BaseButton v-if="!asset" :form="ASSET_FORM_ID" type="submit" :disabled="submitting" data-test="save-another" @click="another = true">

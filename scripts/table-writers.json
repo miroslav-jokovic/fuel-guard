@@ -287,6 +287,9 @@
   "employer_verification_calls": [
     "apps/api/src/modules/recruiting/applicantEmployerCalls.ts"
   ],
+  "equipment_items": [
+    "apps/api/src/modules/maintenance/inventory/items.ts"
+  ],
   "file_intake_items": [
     "apps/api/src/modules/evidence/intake/paperIntakeFiling.ts",
     "apps/api/src/modules/evidence/intake/paperIntakeItems.ts"
