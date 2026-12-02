@@ -55,7 +55,13 @@ await db.exec(`
 for (const f of MIGRATIONS) await db.exec(read(join("migrations", f)).replace(/create extension if not exists pgcrypto;?/gi, ""));
 
 const ORG = (await one(`insert into organizations (id,name) values (gen_random_uuid(),'Silvicom') returning id`)).id;
-const PARENTS = ["ops_action_events", "ops_playbook_runs", "ops_playbook_steps"];
+// The tables declared `"partition": "month"` in scripts/table-modules.json — DERIVED, never typed, so a new
+// partitioned table (ORC-M1's `communication_events`, PH-23's) is checked here the day it is declared, and a
+// declaration the database does not honour fails the first assertion below. (Plan author's ruling, 2026-12-02,
+// made in lane M's PR #2906.)
+const PARENTS = Object.entries(JSON.parse(readFileSync(join(SUPA, "..", "scripts", "table-modules.json"), "utf8")).tables)
+  .filter(([, t]) => t.lifecycle?.partition === "month").map(([name]) => name).sort();
+const OPS_PARENTS = PARENTS.filter((p) => p.startsWith("ops_"));
 const ym = (d) => `y${d.getUTCFullYear()}m${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 const monthAhead = (n) => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1)); };
 const children = async () => (await all(`
@@ -65,7 +71,7 @@ const children = async () => (await all(`
 
 // ── what the migration built ────────────────────────────────────────────────────────────────────────
 const parents = (await all(`select relname from pg_class where relkind='p' and relnamespace='public'::regnamespace order by 1`)).map((r) => r.relname);
-ok("the three high-growth ops tables are partitioned, and nothing else is", JSON.stringify(parents) === JSON.stringify(PARENTS), JSON.stringify(parents));
+ok("exactly the tables table-modules.json declares partitioned are partitioned", JSON.stringify(parents) === JSON.stringify(PARENTS), JSON.stringify(parents));
 const built = await children();
 ok("each has its catch-all, this month and at least one month ahead",
   PARENTS.every((p) => ["default", ym(monthAhead(0)), ym(monthAhead(1))].every((s) => built.some((c) => c.child === `${p}_${s}`))));
@@ -84,7 +90,7 @@ await db.exec(`set timezone = 'America/Chicago'`);
 const before = (await all(FINGERPRINT_SQL)).map((r) => `${r.k}  ${r.v}`);
 const created = (await all(`select * from ops_ensure_partitions((now() at time zone 'utc')::date, 3)`)).map((r) => Object.values(r)[0]);
 ok("the runner's call creates the missing month for every parent, and only that",
-  JSON.stringify(created.sort()) === JSON.stringify(PARENTS.map((p) => `${p}_${next3}`).sort()), JSON.stringify(created));
+  JSON.stringify(created.sort()) === JSON.stringify(OPS_PARENTS.map((p) => `${p}_${next3}`).sort()), JSON.stringify(created));
 ok("calling it again creates nothing", (await all(`select * from ops_ensure_partitions((now() at time zone 'utc')::date, 3)`)).length === 0);
 const m3 = monthAhead(3);
 const at = new Date(m3.getTime()).toISOString();
@@ -112,7 +118,7 @@ await db.exec(`alter table ops_action_events_${next3} drop constraint stray`);
 // ── 3. the catch-all is watched ─────────────────────────────────────────────────────────────────────
 let health = await all(`select * from partition_health()`);
 ok("partition_health lists every partitioned table, catch-alls empty and next month ready",
-  health.length === 3 && health.every((h) => Number(h.default_rows) === 0 && h.next_month_ready === true), JSON.stringify(health));
+  health.length === PARENTS.length && health.every((h) => Number(h.default_rows) === 0 && h.next_month_ready === true), JSON.stringify(health));
 ok("platform health is quiet when every catch-all is empty", classifyPartitions(health) === "");
 await db.query(`insert into ops_action_events (org_id, action_id, event, status, created_at) values ($1, gen_random_uuid(), 'opened', 'pending', '2031-06-01T00:00:00Z')`, [ORG]);
 health = await all(`select * from partition_health()`);

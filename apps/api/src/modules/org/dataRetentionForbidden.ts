@@ -367,4 +367,14 @@ export const RETENTION_FORBIDDEN = [
   "ads_settings_versions",
   "ad_generations",
   "ads_outcome_events",
+  /**
+   * ORC-M1 (OPERATIONS-ORCHESTRATOR-PLAN D-ORC17): every message to or from a driver, applicant, lead or
+   * contact on any channel, and the facts about it (sent, delivered, read, replied, opted out). Append-only
+   * by trigger (CM010–CM012). A playbook escalates on "the driver was told and did not act", and the
+   * office answers "we texted him at 14:02 and he read it at 14:31" from these rows; a prune would leave a
+   * case that says it messaged somebody with nothing to show what was said. Removed only with a
+   * never-hired applicant, by the purge.
+   */
+  "communications",
+  "communication_events",
 ] as const;

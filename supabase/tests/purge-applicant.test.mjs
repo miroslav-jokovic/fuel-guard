@@ -287,6 +287,15 @@ async function seedApplicant(org, name) {
   await db.query(
     `insert into lead_conversions (org_id, lead_id, driver_id, converted_by, converted_by_name)
      values ($1,$2,$3,$4,'Dana')`, [org, lead, d, ADMIN]);
+  // ORC-M1 (D-ORC17): a text to the applicant, with a fact about it — the purge owns both.
+  const msg = (await one(
+    `select record_communication(p_org => $1, p_channel => 'sms', p_direction => 'outbound', p_counterpart_kind => 'driver',
+       p_counterpart_id => null, p_counterpart_address => '+13125550100', p_driver_id => $2, p_vehicle_id => null,
+       p_case_id => null, p_run_id => null, p_action_id => null, p_template_key => null, p_template_version => null,
+       p_subject => null, p_body => 'Your application link', p_provider => 'telnyx', p_provider_message_id => null,
+       p_dedup_key => $3, p_author_kind => 'system', p_author_ref => null, p_first_event => 'sent',
+       p_occurred_at => null, p_in_reply_to => null) as id`, [org, d, `sms_outbox:${randomUUID()}`])).id;
+  await db.query(`select record_communication_event($1, $2, 'delivered', null, 'telnyx:r', null, null)`, [org, msg]);
   return { d, inv, adoption, lead };
 }
 
@@ -332,7 +341,7 @@ ok(
 const ownedByDriver = ["application_invitations", "driver_applications", "driver_authorizations", "esign_consents",
   "application_drafts", "application_captures", "driver_employment_history", "employer_inquiries", "psp_requests",
   "qualification_records", "applicant_dispositions", "sms_consents", "sms_outbox", "sms_suppressions", "applicant_notes", "driver_employment_gaps",
-  "orientation_video_attestations", "orientation_video_opens", "hiring_carrier_step_records", "lead_conversions"];
+  "orientation_video_attestations", "orientation_video_opens", "hiring_carrier_step_records", "lead_conversions", "communications"];
 ok(
   "and in every drivers-referencing table the purge owns",
   ownedByDriver.every((t) => before[`${t}.driver_id`] > 0),
