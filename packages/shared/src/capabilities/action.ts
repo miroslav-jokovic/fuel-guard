@@ -8,7 +8,7 @@ import type { AppSection } from "../auth.js";
  * ── Why this is a declaration and not a function ─────────────────────────────────────────────────
  * Browser-safe by construction, like EFS's `CapabilityContract` (`efs/types.ts`), which this generalises:
  * Zod and plain data, nothing that reaches a vendor. The behaviour — the vendor call — lives in the
- * collector module that owns the credential (`modules/samsara/actions/messageDriver.ts`), so a playbook
+ * collector module that owns the credential (`modules/messaging/actions/messageDriver.ts`), so a playbook
  * can name an action and the runner can check its risk, approval and mode ceiling without ever being
  * able to import the SDK that performs it (D-ORC1; OWASP LLM06: authorisation enforced in code, below
  * the decision).

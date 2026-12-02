@@ -216,6 +216,16 @@ ok("a Samsara-app channel is refused (0699: nothing is sent through Samsara)",
   (await sqlstate(`insert into communications (org_id, channel, direction, counterpart_kind, driver_id, body, dedup_key, author_kind)
                    values ($1, 'samsara_app', 'outbound', 'driver', $2, 'x', 'run:samsara-refused', 'policy')`, [ORG, D1])) === "23514");
 
+// ── ORC-M2: the orchestrator's app message is a thread row with no human sender ──────────────────
+// `postPolicyMessage` (messaging/actions/driverThread.ts) writes the driver's standing thread with its
+// driver_id and a message whose sender is null. The thread triggers (sequence, ledger chain, words-or-files)
+// must accept exactly that, and a replay on the same id must collide rather than post twice.
+const TH = (await one(`insert into message_threads (id, org_id, kind, driver_id) values (gen_random_uuid(), $1, 'driver', $2) returning id`, [ORG, D1])).id;
+const PM = (await one(`insert into messages (id, thread_id, org_id, sender_user_id, body) values (gen_random_uuid(), $1, $2, null, 'Truck 765 has idled 40 min.') returning id, seq`, [TH, ORG]));
+ok("a policy message with no human sender posts into the driver's thread and gets a sequence number", !!PM?.id && Number(PM.seq) >= 1, JSON.stringify(PM));
+ok("the same message id again collides (a replay posts nothing)",
+  (await sqlstate(`insert into messages (id, thread_id, org_id, sender_user_id, body) values ($1, $2, $3, null, 'again')`, [PM.id, TH, ORG])) === "23505");
+
 await db.close();
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 if (fail > 0) process.exitCode = 1;

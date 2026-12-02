@@ -28,6 +28,7 @@ export * from "./documentScoring.js";
 export * from "./qualificationGate.js";
 export * from "./complianceContract.js";
 export * from "./communicationsContract.js";
+export * from "./driverMessagingContract.js";
 export * from "./dqExportContract.js";
 export * from "./driverCoverSheet.js";
 export * from "./fileCoverSheet.js";

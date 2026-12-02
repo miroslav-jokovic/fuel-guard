@@ -126,6 +126,7 @@ describe("parseTelnyxInboundSms", () => {
       text: "STOP",
       to: "+15550001111",
       messagingProfileId: "",
+      id: "",
     });
   });
 
@@ -206,7 +207,7 @@ describe("parseTelnyxDeliveryReceipt (A-11, C2d)", () => {
   const finalized = (to: unknown, id: unknown = "tx-1") => ({ data: { event_type: "message.finalized", payload: { id, to } } });
 
   it("reads the message id and the first recipient's final status", () => {
-    expect(parseTelnyxDeliveryReceipt(finalized([{ status: "delivered" }]))).toEqual({ messageId: "tx-1", status: "delivered" });
+    expect(parseTelnyxDeliveryReceipt(finalized([{ status: "delivered" }]))).toEqual({ messageId: "tx-1", status: "delivered", to: "" });
   });
 
   it("is not a receipt for any other event, or without an id or a status", () => {

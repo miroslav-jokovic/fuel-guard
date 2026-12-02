@@ -169,12 +169,14 @@ export interface ParsedInboundSms {
   /** OUR number the person texted, and the messaging profile it sits on: which line the reply is about. */
   to: string;
   messagingProfileId: string;
+  /** Telnyx's id for the inbound message — what keeps a retried webhook from recording a reply twice (ORC-M2). */
+  id: string;
 }
 
 export function parseTelnyxInboundSms(body: unknown): ParsedInboundSms {
   const data = (body as { data?: Record<string, unknown> } | null)?.data;
   const payload = data?.payload as
-    | { from?: { phone_number?: unknown }; to?: Array<{ phone_number?: unknown }>; messaging_profile_id?: unknown; text?: unknown }
+    | { id?: unknown; from?: { phone_number?: unknown }; to?: Array<{ phone_number?: unknown }>; messaging_profile_id?: unknown; text?: unknown }
     | undefined;
   const from = typeof payload?.from?.phone_number === "string" ? payload.from.phone_number : "";
   const text = typeof payload?.text === "string" ? payload.text : "";
@@ -183,7 +185,8 @@ export function parseTelnyxInboundSms(body: unknown): ParsedInboundSms {
   const messagingProfileId = typeof payload?.messaging_profile_id === "string" ? payload.messaging_profile_id : "";
   // The event type is the gate, not the presence of a `from`: `message.sent` carries one too, and
   // treating our OWN outbound message as an inbound STOP would revoke the consent we just used.
-  return { isInbound: data?.event_type === "message.received" && from !== "", from, text, to, messagingProfileId };
+  const id = typeof payload?.id === "string" ? payload.id : "";
+  return { isInbound: data?.event_type === "message.received" && from !== "", from, text, to, messagingProfileId, id };
 }
 
 const digitsOf = (phone: string): string => phone.replace(/\D/g, "");
@@ -218,11 +221,13 @@ export function inboundSmsLine(env: Env, inbound: Pick<ParsedInboundSms, "to" | 
  * recipient, so the first status is the message's. Anything else — `message.sent`, an inbound
  * message, a malformed body — is not a receipt and returns null.
  */
-export function parseTelnyxDeliveryReceipt(body: unknown): { messageId: string; status: string } | null {
+export function parseTelnyxDeliveryReceipt(body: unknown): { messageId: string; status: string; to: string } | null {
   const data = (body as { data?: Record<string, unknown> } | null)?.data;
   if (data?.event_type !== "message.finalized") return null;
-  const payload = data.payload as { id?: unknown; to?: Array<{ status?: unknown }> } | undefined;
+  const payload = data.payload as { id?: unknown; to?: Array<{ status?: unknown; phone_number?: unknown }> } | undefined;
   const messageId = typeof payload?.id === "string" ? payload.id : "";
   const status = typeof payload?.to?.[0]?.status === "string" ? payload.to[0].status : "";
-  return messageId && status ? { messageId, status } : null;
+  // The number it went to (ORC-M2): the ledger's index is per org, and the driver line finds the org by number.
+  const to = typeof payload?.to?.[0]?.phone_number === "string" ? payload.to[0].phone_number : "";
+  return messageId && status ? { messageId, status, to } : null;
 }

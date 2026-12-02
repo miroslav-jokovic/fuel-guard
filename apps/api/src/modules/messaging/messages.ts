@@ -20,8 +20,8 @@ import { notify } from "./notify.js";
 
 const OFFICE_ROLES = rolesThatManage("dispatch");
 
-/** Every office user who should see a driver's thread. Resolved server-side, always. */
-async function officeAudience(admin: SupabaseClient, orgId: string): Promise<string[]> {
+/** Every office user who should see a driver's thread. Resolved server-side, always (also by ORC-M2's policy messages). */
+export async function officeAudience(admin: SupabaseClient, orgId: string): Promise<string[]> {
   const { data } = await admin
     .from("memberships")
     .select("user_id, role")
@@ -86,7 +86,7 @@ async function nameMap(admin: SupabaseClient, orgId: string, userIds: string[]):
  * (measured 2026-11-04: production's only four threads were office DMs). The value is 0511's
  * `message_threads_kind_check` literal.
  */
-const DRIVER_THREAD_KIND = "driver";
+export const DRIVER_THREAD_KIND = "driver";
 
 /**
  * Whether `threadId` is a driver thread of this org. The write paths ask it before anything else,
