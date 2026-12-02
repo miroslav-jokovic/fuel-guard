@@ -1,3 +1,5 @@
+import { isRecordId } from "../recordId.js";
+
 /**
  * One attempt to perform a capability — its status on `ops_actions` — and the step rows a run writes.
  *
@@ -42,14 +44,13 @@ export function transitionAction(status: OpsActionStatus, event: OpsActionEventT
 // ─── Idempotency ───────────────────────────────────────────────────────────────────────────────
 
 const STEP_KEY_RE = /^[a-z][a-z0-9_]{0,62}$/;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * `run:<run_id>:<step_key>:<attempt>` — deterministic, so a replayed step computes the same key and finds
  * the row instead of repeating the call (D-ORC14; brandur.org, Stripe). Written BEFORE the outside call.
  */
 export function opsIdempotencyKey(runId: string, stepKey: string, attempt: number): string {
-  if (!UUID_RE.test(runId)) throw new Error(`runId must be a uuid, got "${runId}"`);
+  if (!isRecordId(runId)) throw new Error(`runId must be a uuid, got "${runId}"`);
   if (!STEP_KEY_RE.test(stepKey)) throw new Error(`stepKey must be lower snake case, got "${stepKey}"`);
   if (!Number.isInteger(attempt) || attempt < 1) throw new Error(`attempt must be an integer ≥ 1, got ${attempt}`);
   return `run:${runId.toLowerCase()}:${stepKey}:${attempt}`;
@@ -57,7 +58,7 @@ export function opsIdempotencyKey(runId: string, stepKey: string, attempt: numbe
 
 export function parseOpsIdempotencyKey(key: string): { runId: string; stepKey: string; attempt: number } | null {
   const m = /^run:([0-9a-f-]{36}):([a-z][a-z0-9_]{0,62}):([1-9][0-9]*)$/.exec(key);
-  if (!m || !UUID_RE.test(m[1]!)) return null;
+  if (!m || !isRecordId(m[1]!)) return null;
   return { runId: m[1]!, stepKey: m[2]!, attempt: Number(m[3]) };
 }
 
