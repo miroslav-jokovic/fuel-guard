@@ -9,6 +9,14 @@ export const fleetRoutes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, title: "Vehicles" },
   },
   {
+    // UNIT-RECORDS-PLAN UR2: truck and trailer papers on file waiting for their dates. Before
+    // `/vehicles/:id` for the reader's sake; vue-router ranks a static segment first anyway.
+    path: "/vehicles/papers",
+    name: "unit-papers",
+    component: () => import("@/pages/UnitPapersPage.vue"),
+    meta: { requiresAuth: true, title: "Papers to check", parent: "/vehicles" },
+  },
+  {
     path: "/vehicles/:id",
     name: "vehicle-detail",
     component: () => import("@/pages/VehicleDetailPage.vue"),

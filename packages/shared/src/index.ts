@@ -361,6 +361,7 @@ export * from "./roadsideAttributionContract.js";
 export * from "./roadsideDocumentsContract.js";
 export * from "./roadsideInspectionReportContract.js";
 export * from "./compliancePaperContract.js";
+export * from "./unitPaperReviewContract.js";
 export * from "./mvrReportContract.js";
 export * from "./mvrReportFindings.js";
 export * from "./mvrCheckContract.js";

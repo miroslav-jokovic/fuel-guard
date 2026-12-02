@@ -73,6 +73,10 @@ export const JOB_KIND_CATALOGUE = {
     label: "Splitting a scanned stack of driver files", area: "documents", item: { key: "stackId", noun: "Scanned file" },
     hint: "The scanned PDF could not be split into drivers. Upload it again; if it fails twice, save it from the scanner as a plain PDF without a password.",
   },
+  unit_paper_propose: {
+    label: "Reading truck and trailer papers for their dates", area: "documents",
+    hint: "Some papers on file could not be handed to the reader — usually a file that never finished uploading. The rest carry on; press \"Read the papers on file\" again on Vehicles › Papers to check.",
+  },
   financial_projection: { label: "Loading McLeod financials", area: "finance" },
   fuel_spend_rollup: { label: "Totalling daily fuel spend", area: "fuel" },
   fleetpal_sync: { label: "Syncing repairs from FleetPal", area: "maintenance" },

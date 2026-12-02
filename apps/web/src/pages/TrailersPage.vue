@@ -272,6 +272,7 @@ async function onRetire(t: Trailer) {
     >
       <template #actions>
         <template v-if="session.can('equipment')">
+          <BaseButton :to="{ name: 'unit-papers' }">Papers to check</BaseButton>
           <BaseButton variant="primary" @click="openNew">
             <AppIcon :icon="PlusIcon" class="-ml-0.5 size-5" aria-hidden="true" /> New trailer
           </BaseButton>

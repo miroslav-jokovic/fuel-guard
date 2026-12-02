@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { DocumentProfileId, FieldEvidence, ReadFailureCode, ReadStatus } from "@silvicom/shared";
+import { chunks, IN_LIST_CHUNK, type DocumentProfileId, type FieldEvidence, type ReadFailureCode, type ReadStatus } from "@silvicom/shared";
 import { sourceBySha } from "../intake/intake.js";
 
 /**
@@ -39,4 +39,35 @@ export async function readOfBytes(admin: SupabaseClient, orgId: string, sha256: 
   const row = data as { id: string; status: ReadStatus; failure_code: ReadFailureCode | null; result: unknown; evidence: FieldEvidence[] | null } | null;
   if (!row) return { status: "no_read", sourceId: source.id };
   return { status: row.status, sourceId: source.id, readId: row.id, failureCode: row.failure_code, result: row.result, evidence: row.evidence ?? [] };
+}
+
+/**
+ * The newest read under `profile` of each of many sources, in a few queries rather than two per source
+ * (UNIT-RECORDS-PLAN UR1: a review page over ~1,400 papers on file, each handed over by
+ * `intakeStoredBytes` with its `sourceId` kept). A source with no read yet is absent from the map — the
+ * caller's "still reading". Chunked: an `.in()` list past a few hundred ids overflows Node's header limit.
+ */
+export async function readsOfSources(
+  admin: SupabaseClient,
+  orgId: string,
+  sourceIds: readonly string[],
+  profile: DocumentProfileId,
+): Promise<Map<string, { status: ReadStatus; failureCode: ReadFailureCode | null; result: unknown }>> {
+  const out = new Map<string, { status: ReadStatus; failureCode: ReadFailureCode | null; result: unknown; createdAt: string }>();
+  for (const part of chunks([...new Set(sourceIds)], IN_LIST_CHUNK)) {
+    const { data, error } = await admin
+      .from("document_reads")
+      .select("source_id, status, failure_code, result, created_at")
+      .eq("org_id", orgId)
+      .eq("profile", profile)
+      .in("source_id", part);
+    if (error) throw new Error(`document_reads: ${error.message}`);
+    for (const r of (data ?? []) as Array<{ source_id: string; status: ReadStatus; failure_code: ReadFailureCode | null; result: unknown; created_at: string }>) {
+      const seen = out.get(r.source_id);
+      if (!seen || r.created_at > seen.createdAt) {
+        out.set(r.source_id, { status: r.status, failureCode: r.failure_code, result: r.result, createdAt: r.created_at });
+      }
+    }
+  }
+  return new Map([...out].map(([k, v]) => [k, { status: v.status, failureCode: v.failureCode, result: v.result }]));
 }

@@ -55,6 +55,7 @@ export type JobKind =
   | "dq_binder" // assemble an auditor's sample of §391.51 files into one PDF (DQ-BINDER-PLAN)
   | "document_derive" // thumb + normalized WebP for one compliance document (DQF plan B2/B3)
   | "paper_intake_split" // cut one scanned stack of paper driver files at its cover sheets (DRIVER-PAPER-INTAKE-PLAN PI2)
+  | "unit_paper_propose" // hand truck/trailer papers on file with no record to the reader, a few minutes a round (UNIT-RECORDS-PLAN UR1)
   | "financial_projection" // project staging into financial_entries; payload.full = the 2024-01-01 backfill (D-FS3)
   /**
    * Nightly `fuel_spend_days` rebuild (DATA-PRECISION-AUDIT queue item 3). It ran outside the ledger

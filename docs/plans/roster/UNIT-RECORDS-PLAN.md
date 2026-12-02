@@ -242,3 +242,20 @@ except the McLeod sweep.
   migration 0685 (`insert_certification` keeps the newest-dated row current; a retried id returns its row)
   and 0686 (`file_intake_items.on_file_document_id`, UR1's schema, shipped here so its first reader is a
   later merge). Matrix `certification-newest-by-date.test.mjs`, 28 checks; 10 fail with 0685 removed.
+- 2026-12-01 — **UR1 + UR2 built** (`claude/unit-records-ur1`, stacked on UR0). Vehicles › **Papers to check**
+  (`/vehicles/papers`, `equipment: manage`, linked from Vehicles and Trailers): "Read the papers on file" queues
+  the `unit_paper_propose` job, which hands every in-service unit's uncited annual / registration / IRP paper
+  to the `compliance_paper` reader in four-minute rounds and opens one review row each (0686). The page
+  turns a finished read into a proposal once, groups it (`groupUnitPapers`, shared), offers **Accept all
+  that agree** (refused server-side for anything not `agree` as proposed), and checks the rest one at a
+  time. Accepting writes the certification citing the paper; 0685 puts older papers in history.
+  *Scope decided while building:* papers of SOLD units are not read (their dates drive nothing); a sold
+  unit's papers stay on its file. *Not yet:* the unit-row date columns still feed the Vehicles/Trailers
+  cells and Shop's due list until UR4 — an accepted annual shows on the unit's FILE at once, and on those
+  lists only after UR4. *Open (Q-UR5, below):* the "Older papers" group cannot be checked against McLeod.
+- **Q-UR5 — May the "Older papers" group be accepted in bulk too?** Found building UR2: McLeod knows only a
+  unit's latest date, so a history paper can never "agree" and Q-UR1's ruling leaves every one to a person —
+  likely the largest group (726 IRP cab cards on 206 trucks is ~3.5 a truck). They change no current date
+  (0685 files them straight into history). *Candidates:* (a) one at a time, as ruled; (b) "Accept all older
+  papers as read" where the reader found both dates. *Recommendation:* (b) once the agreeing group has shown
+  the reader's dates hold (D-UF8's `changed` rate on accepted rows is the measurement).

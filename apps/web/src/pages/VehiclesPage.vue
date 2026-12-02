@@ -275,6 +275,7 @@ async function onRetire(v: Vehicle) {
     <PageHeader description="Fleet vehicles and their fuel parameters.">
       <template #actions>
         <template v-if="session.can('equipment')">
+          <BaseButton :to="{ name: 'unit-papers' }">Papers to check</BaseButton>
           <BaseButton
             title="Import vehicles from CSV — download a blank template, fill it in, and upload"
             @click="setupOpen = true"

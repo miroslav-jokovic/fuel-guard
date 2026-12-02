@@ -39,6 +39,7 @@ import { anyFileSection, mayFile } from "./fileAccess.js";
 import { unitFilesRouter } from "./unitFiles.js";
 import { coverSheetsRouter } from "./coverSheets.js";
 import { paperIntakeRouter } from "./paperIntake.js";
+import { unitPapersRouter } from "./unitPapers.js";
 
 /**
  * Compliance master data API — /api/compliance/* (PLAN §3 / M1.5, Silvicom 360 slice).
@@ -368,6 +369,8 @@ export function complianceRouter(): Router {
   // Scan cover sheets for the paper-file intake (DRIVER-PAPER-INTAKE-PLAN PI1).
   router.use(coverSheetsRouter());
   router.use(paperIntakeRouter());
+  // Truck and trailer papers on file waiting for their dates (UNIT-RECORDS-PLAN UR2).
+  router.use(unitPapersRouter());
 
   return router;
 }
