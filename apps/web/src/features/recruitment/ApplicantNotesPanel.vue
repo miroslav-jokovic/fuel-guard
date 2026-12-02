@@ -65,7 +65,11 @@ async function togglePin(note: ApplicantNote): Promise<void> {
         aria-label="Add a note"
         placeholder="Called 10/30, sends the SSN card Monday"
       />
-      <BaseButton variant="primary" :disabled="!ready || add.isPending.value" @click="submit">Add a note</BaseButton>
+      <!-- Secondary: the page's one primary action is the next step's (`ApplicantSummaryCard`); a second
+           primary here, washed out while disabled, read as broken (Applicants redesign, 2026-12-01). -->
+      <div class="flex justify-end">
+        <BaseButton variant="secondary" :disabled="!ready || add.isPending.value" @click="submit">Add a note</BaseButton>
+      </div>
     </div>
 
     <div class="mt-4">

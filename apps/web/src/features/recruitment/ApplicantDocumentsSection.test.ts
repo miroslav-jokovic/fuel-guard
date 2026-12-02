@@ -79,6 +79,9 @@ describe("the office's upload on the applicant record", () => {
   it("files a dropped PDF for this driver through the recruitment door, by slot, and PUTs it to the signed URL", async () => {
     const w = mountSection();
     await settle(w);
+    // The form opens from its button (Applicants redesign, 2026-12-01).
+    expect(w.find("[data-documents-add]").exists()).toBe(false);
+    await w.find("[data-documents-add-open]").trigger("click");
     w.findComponent(AppSelect).vm.$emit("update:modelValue", "twic");
     await settle(w);
     const pdf = new File(["%PDF-1.7\n%%EOF\n"], "twic.pdf", { type: "application/pdf" });

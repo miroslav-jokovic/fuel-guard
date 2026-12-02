@@ -17,6 +17,8 @@ import ApplicationReviewDrawer from "@/features/apply/ApplicationReviewDrawer.vu
 import { describeOfficeEdit } from "@/features/apply/fieldLabels";
 import ApplicantNotesPanel from "@/features/recruitment/ApplicantNotesPanel.vue";
 import ApplicantActivityList from "@/features/recruitment/ApplicantActivityList.vue";
+import ApplicantSummaryCard from "@/features/recruitment/ApplicantSummaryCard.vue";
+import { AppButton as BaseButton } from "@silvicom/ui";
 import OrderTestDrawer, { type OrderSeed } from "@/components/medstop/OrderTestDrawer.vue";
 import CloseOrderDrawer from "@/components/medstop/CloseOrderDrawer.vue";
 import type { MedstopCloseStatus } from "@silvicom/shared";
@@ -71,9 +73,8 @@ const invitesQ = useApplicationInvitesQuery(id);
  * server too and the two must agree; before B4 they did not, and the same driver could be described
  * by two different applications on two adjacent surfaces.
  */
-const invitationId = computed(
-  () => liveApplicationInvitation(invitesQ.data.value ?? [])?.id ?? null,
-);
+const live = computed(() => liveApplicationInvitation(invitesQ.data.value ?? []));
+const invitationId = computed(() => live.value?.id ?? null);
 
 const driverQ = useQuery({
   queryKey: ["driver-detail", id],
@@ -218,7 +219,13 @@ function openClose(request: { requestId: string; status: MedstopCloseStatus }): 
     <PageHeader
       :title="driver?.full_name ?? 'Applicant'"
       description="Everything needed before this application can be closed, and who owes the next move."
-    />
+    >
+      <!-- The Send panel lives in the invitation step (`SendPartsPanel`); the header opens that step, as the
+           Drivers page's header opens its own drawers (Applicants redesign, 2026-12-01). -->
+      <template v-if="driver?.status === 'applicant' && !missing" #actions>
+        <BaseButton data-test="send-to-applicant" @click="openStepKey = 'invitation_sent'">Send to applicant</BaseButton>
+      </template>
+    </PageHeader>
 
     <!-- The applicant's own read: loading, failure with a Retry, or the not-found answer that
          replaces the page (F21). The checklist below has its own read and its own states. -->
@@ -233,12 +240,26 @@ function openClose(request: { requestId: string; status: MedstopCloseStatus }): 
     />
 
     <template v-if="!missing">
-      <!-- §9 P10: the office's notes and what has happened, above the work. The activity names an
-           office correction in the applicant form's own words, which only this page may import. -->
-      <ApplicantNotesPanel :driver-id="id" />
-      <ApplicantActivityList :driver-id="id" :describe-edit="describeOfficeEdit" />
+      <!--
+        Applicants redesign (owner, 2026-12-01, "build it"): the work and the record side by side on a wide
+        screen, the summary and its next step first. ⚠ This moves §9 P10's notes-above-the-work: on a wide
+        screen the notes and the activity are still at the top, in the side column; on a narrow one they
+        come after the work, because two screens of notes before the step that is waiting was the audit's
+        finding. The other record pages keep one column; this one splits only from `xl`, where a 22rem
+        column still leaves the checklist the width it had.
+      -->
+      <div class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
+      <div class="min-w-0 space-y-6">
+      <ApplicantSummaryCard
+        :driver="driver ?? null"
+        :checklist="checklistQ.data.value ?? null"
+        :invited-at="live?.parts_sent_at ?? live?.created_at ?? null"
+        :email="(driver as { email?: string | null } | undefined)?.email ?? live?.email ?? null"
+        @open="openRow($event)"
+      />
 
       <HiringChecklistCard
+        :lead-action="false"
         :driver-id="id"
         :checklist="checklistQ.data.value ?? null"
         :loading="checklistQ.isLoading.value"
@@ -258,6 +279,15 @@ function openClose(request: { requestId: string; status: MedstopCloseStatus }): 
       <!-- Not a step: how an application ENDS without a hire (0238). See the header for why it did not
            go behind a row. -->
       <DispositionSection :driver-id="id" :driver-status="driver?.status ?? ''" />
+      </div>
+
+      <!-- The record: what the office knows and what has happened. The activity names an office correction
+           in the applicant form's own words, which only this page may import. -->
+      <aside class="min-w-0 space-y-6" aria-label="Notes and activity">
+        <ApplicantNotesPanel :driver-id="id" />
+        <ApplicantActivityList :driver-id="id" :describe-edit="describeOfficeEdit" />
+      </aside>
+      </div>
 
       <HiringStepDrawer
         :open="openRowOf !== null"

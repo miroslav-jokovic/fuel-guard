@@ -44,7 +44,7 @@ import { formatDate } from "@/lib/format";
  * component** — checklist plus `SlideOver`, the five sections becoming drawer bodies — so the rows
  * deliberately do not invent navigation of their own beyond the artifact link.
  */
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   driverId: string;
   /** AS-6 (§4.5): `how` arrives with the applicant's own checklist; other callers pass the fold alone. */
   checklist: (HiringChecklist & { how?: HiringStepHowMap }) | null;
@@ -52,7 +52,12 @@ const props = defineProps<{
   error?: string | null;
   /** The page's query is fetching again — the failure's Retry spins while it does (D-US5). */
   retrying?: boolean;
-}>();
+  /**
+   * The "Next: …" line under the heading. Off where the page already leads with the next step
+   * (`ApplicantSummaryCard`, Applicants redesign 2026-12-01): the same action twice, a screen apart, is noise.
+   */
+  leadAction?: boolean;
+}>(), { leadAction: true, loading: false, error: null, retrying: false });
 
 /**
  * The row is where the work starts (B6).
@@ -204,13 +209,13 @@ const howOf = (row: HiringChecklistRow): string | null => {
                board, and the reason §4.2's done-when is about doing the thing rather than seeing
                it. `variant="link"` because it reads as part of the sentence it is in; the variant
                exists for exactly this and its own header says why. -->
-          <p v-if="nextAction && nextStep" class="mt-1 text-xs text-ink-secondary">
+          <p v-if="leadAction && nextAction && nextStep" class="mt-1 text-xs text-ink-secondary">
             Next:
             <BaseButton variant="link" class="font-medium text-brand-700" @click="emit('open', nextStep)">
               {{ nextAction }}
             </BaseButton>
           </p>
-          <p v-else-if="checklist" class="mt-1 text-xs text-ink-secondary">Nothing left to do.</p>
+          <p v-else-if="leadAction && checklist" class="mt-1 text-xs text-ink-secondary">Nothing left to do.</p>
         </div>
         <div v-if="checklist" class="flex shrink-0 items-center gap-2" aria-hidden="true">
           <span class="text-xs tabular-nums text-ink-secondary">{{ percent }}%</span>
