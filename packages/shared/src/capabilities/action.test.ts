@@ -6,16 +6,16 @@ import { EFS_CARD_ACTION_RISK, efsCardActions } from "./efs.js";
 import { ACTION_REGISTRY } from "./index.js";
 
 const message: ActionContract = {
-  key: "samsara.message_driver",
-  module: "samsara",
-  target: "samsara.driver",
+  key: "messaging.message_driver",
+  module: "messaging",
+  target: "messaging.driver",
   intent: "message_driver",
   input: z.object({ driverId: z.string(), text: z.string().max(2500) }),
   risk: "reversible",
   approval: "user_confirm",
   idempotency: "required",
   timeoutMs: 15_000,
-  auditAction: "samsara.driver_messaged",
+  auditAction: "messaging.driver_messaged",
   sectionRequired: "maintenance",
 };
 

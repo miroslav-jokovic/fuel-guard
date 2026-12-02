@@ -4,11 +4,14 @@ import {
   FOLLOW_UP_CATEGORIES,
   FOLLOW_UP_SEVERITIES,
   FOLLOW_UP_SEVERITY_RANK,
+  FOLLOW_UP_SOURCE_KINDS,
+  FOLLOW_UP_SUBJECTS,
   WARNING_SOURCES,
   WARNING_SUBJECTS,
   type FollowUpCategory,
   type FollowUpSeverity,
 } from "./followUpRules.js";
+import { CASE_COLOUR_REASONS, CASE_COLOURS } from "./followUpCaseColour.js";
 import { truckFaultCodeSchema, truckLampStateSchema } from "./truckFaultCodes.js";
 
 /**
@@ -33,6 +36,24 @@ export const FOLLOW_UP_ACTIONS = [
 ] as const;
 export type FollowUpAction = (typeof FOLLOW_UP_ACTIONS)[number];
 
+/**
+ * What only a PLAYBOOK records, through `act_on_follow_up_as_policy` (0695, D-ORC8/D-ORC22) — never a person's
+ * act, so they are not in `FOLLOW_UP_ACTIONS` (the act request's list). A playbook's close is `closed_fixed`.
+ * `follow_up_actions.action`'s CHECK is exactly the two lists together (pinned by the warning-desk matrix).
+ */
+export const FOLLOW_UP_POLICY_ACTIONS = ["escalated", "reopened"] as const;
+export type FollowUpPolicyAction = (typeof FOLLOW_UP_POLICY_ACTIONS)[number];
+export const FOLLOW_UP_RECORDED_ACTIONS = [...FOLLOW_UP_ACTIONS, ...FOLLOW_UP_POLICY_ACTIONS] as const;
+export type FollowUpRecordedAction = (typeof FOLLOW_UP_RECORDED_ACTIONS)[number];
+
+/**
+ * How the record names a playbook that acted (`policy:low_fuel` → "Automatic check · low fuel"): the office
+ * reads who did it, and a playbook is no person (AI-NATIVE §10). Its key is shown, never dressed as a name.
+ */
+export function policyActorName(policy: string): string {
+  return `Automatic check · ${policy.replace(/^policy:/, "").replace(/_/g, " ")}`;
+}
+
 /** Actions that need a note (WD015): a note is its text; "not a problem" must say why (D-WD6). */
 export const FOLLOW_UP_NOTE_REQUIRED: readonly FollowUpAction[] = ["note", "closed_not_a_problem"];
 
@@ -43,8 +64,8 @@ export const FOLLOW_UP_STATUS_LABELS: Record<FollowUpStatus, string> = {
   closed: "Closed",
 };
 
-/** How the history reads each action — past tense, a person did it. */
-export const FOLLOW_UP_ACTION_LABELS: Record<FollowUpAction, string> = {
+/** How the history reads each action — past tense; the row says who (a person, or a playbook by name). */
+export const FOLLOW_UP_ACTION_LABELS: Record<FollowUpRecordedAction, string> = {
   called: "Called the driver",
   no_answer: "Called — no answer",
   sent_to_shop: "Sent to the shop",
@@ -54,6 +75,8 @@ export const FOLLOW_UP_ACTION_LABELS: Record<FollowUpAction, string> = {
   closed_not_a_problem: "Closed — not a problem",
   snoozed: "Snoozed",
   unsnoozed: "Back on the desk",
+  escalated: "Escalated",
+  reopened: "Opened again — it came back",
 };
 
 /**
@@ -125,7 +148,7 @@ export const followUpLineSchema = z.object({
   severity: z.enum(FOLLOW_UP_SEVERITIES),
   status: z.enum(FOLLOW_UP_STATUSES),
   outcome: z.enum(FOLLOW_UP_OUTCOMES).nullable(),
-  subjectKind: z.enum(WARNING_SUBJECTS),
+  subjectKind: z.enum(FOLLOW_UP_SUBJECTS),
   /** Samsara's name for the unit or driver — shown when the roster does not know it. */
   subjectName: z.string().nullable(),
   /** False when Samsara names a unit or driver the roster has no row for ("not in roster"). */
@@ -169,6 +192,19 @@ export const followUpLineSchema = z.object({
    * `samsara:<Samsara driver id>`, else null when nobody is on the unit. Two lines with one key are one call.
    */
   personKey: z.string().nullable(),
+  // ── the case (OPERATIONS-ORCHESTRATOR-PLAN D-ORC7–D-ORC9, migration 0695) ──
+  /** `caseColour()` with its reason — derived when the line is drawn, never stored (D-ORC9). */
+  colour: z.enum(CASE_COLOURS),
+  colourReason: z.enum(CASE_COLOUR_REASONS),
+  /** The signal row a playbook opened the case from; null on a rule line (its source is its warnings). */
+  source: z.object({ kind: z.enum(FOLLOW_UP_SOURCE_KINDS), id: z.string() }).nullable(),
+  /** The playbook run working the case. */
+  runId: recordId().nullable(),
+  /** The escalation ladder's rung, 0 = never escalated (D-ORC22). */
+  escalationLevel: z.number().int().min(0),
+  escalatedAt: z.string().nullable(),
+  /** `policy:<playbook>` when a playbook closed it; null when a person did or it is open (D-ORC8). */
+  closedByPolicy: z.string().nullable(),
 });
 export type FollowUpLine = z.infer<typeof followUpLineSchema>;
 
@@ -204,9 +240,12 @@ export type FollowUpWarning = z.infer<typeof followUpWarningSchema>;
 
 export const followUpActionRowSchema = z.object({
   id: recordId(),
-  action: z.enum(FOLLOW_UP_ACTIONS),
+  action: z.enum(FOLLOW_UP_RECORDED_ACTIONS),
   note: z.string().nullable(),
+  /** The person's name, or the playbook's for a policy row (`policy` set). */
   actorName: z.string(),
+  /** `policy:<playbook>` when a playbook acted (0695); null when a person did. */
+  policy: z.string().nullable(),
   at: z.string(),
   /** What the act set (0665): who it was given to, when to call back, what was done, the snooze. */
   assigneeName: z.string().nullable(),

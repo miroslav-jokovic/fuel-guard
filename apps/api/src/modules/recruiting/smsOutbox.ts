@@ -16,6 +16,7 @@ import { drugTestStillLive, markDrugTestSent } from "./applicantDrugTest.js";
 import { mintInvitationToken } from "./applicationIntake.js";
 import { isSuppressed } from "./smsSuppressions.js";
 import { readTrip } from "./applicantTrip.js";
+import { recordSmsSend } from "../messaging/index.js";
 
 /**
  * Texts that may wait — the outbox (A-11, D-AW12, C2d).
@@ -173,6 +174,7 @@ async function transmit(
   }
   const body = await renderOutboxText(admin, row.org_id, row.driver_id, row.template, row.params, link);
   const result = await sendSms(env, { to: row.phone, body });
+  await recordSmsSend(admin, { orgId: row.org_id, to: row.phone, body, ok: result.ok, messageId: result.messageId, driverId: row.driver_id, sourceKey: `sms_outbox:${row.id}:${row.attempts + 1}`, templateKey: row.template }); // ORC-M3
   const stamp = now.toISOString();
   await admin
     .from("sms_outbox")

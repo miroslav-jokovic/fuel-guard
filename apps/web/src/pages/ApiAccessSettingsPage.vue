@@ -66,6 +66,10 @@ const asking = ref(false);
           : 'Ask for an API token for an integration. An administrator approves or declines it here.'
       "
     >
+      <!-- API-5: the public portal is where the partner on the other end of a token reads how to use it. -->
+      <template #more>
+        <BaseButton variant="soft" to="/developers">Developer guide</BaseButton>
+      </template>
       <template #actions>
         <BaseButton v-if="admin" variant="primary" @click="creating = true">Create token</BaseButton>
         <BaseButton v-else variant="primary" @click="asking = true">Request API access</BaseButton>

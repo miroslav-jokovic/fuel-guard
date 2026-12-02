@@ -10,7 +10,8 @@ const line = (o: Partial<FollowUpLine> = {}): FollowUpLine => ({
   truck: { id: null, number: "847" }, trailer: { id: null, number: "R535973" }, driver: { id: "d", name: "Angel Perez", phone: null, source: "trailer_pairing" },
   warningCount: 5, firstAt: "2026-11-24T10:00:00Z", lastAt: "2026-11-26T10:00:00Z", contactedAt: null, closedAt: null, mine: false,
   looksFixed: false, warnedAgain: false, version: 1,
-  assignee: null, dueAt: null, callBackDue: false, cantReach: false, snoozedUntil: null, snoozeReason: null, snoozed: false, outcomeCode: null, personKey: null, ...o,
+  assignee: null, dueAt: null, callBackDue: false, cantReach: false, snoozedUntil: null, snoozeReason: null, snoozed: false, outcomeCode: null, personKey: null,
+    colour: "yellow", colourReason: "waiting", source: null, runId: null, escalationLevel: 0, escalatedAt: null, closedByPolicy: null, ...o,
 });
 
 describe("stateBadge", () => {

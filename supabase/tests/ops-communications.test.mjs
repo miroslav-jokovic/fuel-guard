@@ -203,6 +203,15 @@ ok("another driver's messages are untouched",
 ok("outside a purge the guard still refuses a delete (CM011)",
   (await sqlstate(`delete from communications where id = $1`, [LEADALONEMSG])) === "CM011");
 
+// ── ORC-M3's proof: one query lists every channel for one driver ─────────────────────────────────
+await rec({ channel: "push", provider: "expo", dedup_key: "notification_events:p1", first_event: "sent" });
+await rec({ channel: "email", provider: "brevo", subject: "Your papers", dedup_key: "email:e1" });
+await rec({ channel: "samsara_app", provider: "samsara", dedup_key: "run:00000000-0000-4000-8000-000000000001:notify:1", first_event: "queued" });
+const history = (await db.query(
+  `select c.channel, count(*) n from communications c where c.org_id = $1 and c.driver_id = $2 group by 1 order by 1`, [ORG, D1])).rows;
+ok("one query lists every channel for one driver (sms, push, email, Samsara app)",
+  JSON.stringify(history.map((r) => r.channel)) === JSON.stringify(["email", "push", "samsara_app", "sms"]), JSON.stringify(history));
+
 await db.close();
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 if (fail > 0) process.exitCode = 1;

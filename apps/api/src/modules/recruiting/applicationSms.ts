@@ -18,6 +18,7 @@ import {
 import type { Env } from "../../env.js";
 import { redactNumber, sendSms } from "../../lib/sms.js";
 import { isSuppressed, liftStopSuppressions, suppressNumber } from "./smsSuppressions.js";
+import { recordSmsSend } from "../messaging/index.js";
 
 /**
  * Whether a text may be sent, and to whom (A11b, D-APP13).
@@ -87,6 +88,8 @@ export async function sendApplicationSms(
   body: string,
   now: Date,
   timeZone: string | null = null,
+  /** ORC-M3: names a secret body (an unlock code) so the communication ledger keeps that it went, not what. */
+  ledger: { secret?: string } = {},
 ): Promise<SmsOutcome> {
   // ⚠ Draft wording gates the SEND and not just the grant. A consent recorded under placeholder text
   // is not consent to anything, so a row that predates counsel's pass must not authorise a message —
@@ -101,6 +104,7 @@ export async function sendApplicationSms(
   if (!canSendSmsAt(now, timeZone)) return { sent: false, held: "quiet_hours" };
 
   const result = await sendSms(env, { to: phone, body });
+  await recordSmsSend(admin, { orgId, to: phone, body, ok: result.ok, messageId: result.messageId, driverId, secret: ledger.secret }); // ORC-M3
   if (!result.ok) {
     console.error("[application-sms] send failed", { to: redactNumber(phone), detail: result.detail });
     return { sent: false, failed: result.detail ?? "send failed" };

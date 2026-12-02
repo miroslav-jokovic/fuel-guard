@@ -14,7 +14,8 @@ const row = (o: Partial<FollowUpRow> = {}): FollowUpRow => ({
   id: "f1", rule_key: "lamp_stop", category: "maintenance", severity: "urgent", subject_kind: "truck", subject_samsara_id: "s-v",
   subject_name: "847", driver_samsara_id: null, driver_name: null, status: "new", outcome: null, warning_count: 1, active_count: 1,
   first_at: "2026-11-26T11:00:00Z", last_at: "2026-11-26T11:00:00Z", contacted_at: null, closed_at: null, assignee_id: null, version: 1,
-  due_at: null, snoozed_until: null, snoozed_at: null, snooze_reason: null, outcome_code: null, ...o,
+  due_at: null, snoozed_until: null, snoozed_at: null, snooze_reason: null, outcome_code: null,
+  source_kind: null, source_id: null, run_id: null, escalation_level: 0, escalated_at: null, closed_by_policy: null, ...o,
 });
 
 type Sent = Parameters<BellDeps["send"]>[1];

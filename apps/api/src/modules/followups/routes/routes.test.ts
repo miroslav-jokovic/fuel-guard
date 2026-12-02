@@ -70,6 +70,7 @@ const base = {
   org_id: ORG, status: "new", outcome: null, active_count: 0, contacted_at: null, closed_at: null, assignee_id: null, version: 3,
   driver_samsara_id: null, driver_name: null,
   due_at: null, snoozed_until: null, snoozed_at: null, snooze_reason: null, outcome_code: null,
+  source_kind: null, source_id: null, run_id: null, escalation_level: 0, escalated_at: null, closed_by_policy: null,
 };
 const FOLLOW_UPS = [
   // A trailer: the driver is reached through the trailer's truck (D-WD15, "trailer pairing").
@@ -142,7 +143,11 @@ beforeEach(() => {
       user_surface_access: [],
       follow_ups: (q) => filtered(FOLLOW_UPS.map((r) => ({ ...r, ...rowPatch[r.id] })), q),
       follow_up_rules: [],
-      follow_up_actions: [{ id: "00000000-0000-4000-8000-0000000000a1", action: "called", note: "Driver checked the tire", actor_id: USER, created_at: "2026-11-26T12:00:00Z" }],
+      follow_up_actions: [
+        { id: "00000000-0000-4000-8000-0000000000a1", action: "called", note: "Driver checked the tire", actor_id: USER, policy: null, created_at: "2026-11-26T12:00:00Z" },
+        // 0695: a playbook's rung — no person, the policy principal named (D-ORC22, AI-NATIVE §10).
+        { id: "00000000-0000-4000-8000-0000000000a2", action: "escalated", note: null, actor_id: null, policy: "policy:low_fuel", created_at: "2026-11-26T12:30:00Z" },
+      ],
       samsara_warnings: (q) => filtered([...WARNINGS, ...lampRows], q),
       trailers: [{ id: TRAILER, samsara_asset_id: "s-tr", unit_number: "R535973", assigned_vehicle_id: TRUCK }],
       vehicles: [{ id: TRUCK, samsara_vehicle_id: "s-v", unit_number: "847", assigned_driver_id: DRIVER }],
@@ -261,6 +266,34 @@ describe("GET /api/follow-ups — the desk's list", () => {
   });
 });
 
+describe("GET /api/follow-ups — every line carries its case colour (OPERATIONS-ORCHESTRATOR-PLAN D-ORC9)", () => {
+  it("colours each line by the shared rule, with its reason, its source and its ladder", async () => {
+    rowPatch = {
+      [FU_ATIS]: { escalation_level: 2, escalated_at: "2026-11-26T12:00:00Z" },
+      [FU_ROUTE]: { source_kind: "samsara_warning", source_id: ROUTE_WARNING },
+    };
+    const r = await call("technician", "GET", "/api/follow-ups");
+    expect(followUpListSchema.safeParse(r.json).success).toBe(true);
+    const by = (id: string) => r.json.lines.find((l: { id: string }) => l.id === id);
+    expect(by(FU_STOP)).toMatchObject({ colour: "red", colourReason: "critical" }); // urgent = critical (D-ORC12)
+    expect(by(FU_ATIS)).toMatchObject({ colour: "red", colourReason: "escalated", escalationLevel: 2, escalatedAt: "2026-11-26T12:00:00.000Z" });
+    expect(by(FU_ROUTE)).toMatchObject({ colour: "yellow", colourReason: "waiting", source: { kind: "samsara_warning", id: ROUTE_WARNING }, runId: null });
+    expect(by(FU_SAFETY).source).toBeNull(); // a rule line: its source is its warnings
+    expectOrgScoped(rec, ORG, { exempt: SURFACE_TABLES });
+  });
+
+  it("names a playbook's close, and colours a person's close by its outcome", async () => {
+    rowPatch = {
+      [FU_ROUTE]: { status: "closed", outcome: "fixed", closed_at: "2026-11-26T13:00:00Z", closed_by_policy: "policy:out_of_route" },
+      [FU_ATIS]: { status: "closed", outcome: "not_a_problem", closed_at: "2026-11-26T12:00:00Z", outcome_code: "false_alert" },
+    };
+    const r = await call("technician", "GET", "/api/follow-ups?status=closed");
+    const by = (id: string) => r.json.lines.find((l: { id: string }) => l.id === id);
+    expect(by(FU_ROUTE)).toMatchObject({ colour: "green", colourReason: "closed_fixed", closedByPolicy: "policy:out_of_route" });
+    expect(by(FU_ATIS)).toMatchObject({ colour: "gray", colourReason: "closed_not_a_problem", closedByPolicy: null });
+  });
+});
+
 describe("GET /api/follow-ups/:id — one line", () => {
   it("answers a dispatcher's request for a safety line as missing, so categories cannot be probed", async () => {
     expect((await call("dispatcher", "GET", `/api/follow-ups/${FU_SAFETY}`)).status).toBe(404);
@@ -277,6 +310,13 @@ describe("GET /api/follow-ups/:id — one line", () => {
     expect(r.json.warnings[1].coachingState).toBe("needsCoaching");
     expect(r.json.actions[0]).toMatchObject({ action: "called", actorName: "Mira Desk", note: "Driver checked the tire" });
     expectOrgScoped(rec, ORG, { exempt: SURFACE_TABLES });
+  });
+
+  it("names a playbook's act by the playbook, never as a person (0695)", async () => {
+    const r = await call("technician", "GET", `/api/follow-ups/${FU_SAFETY}`);
+    expect(followUpDetailSchema.safeParse(r.json).success).toBe(true);
+    expect(r.json.actions[1]).toMatchObject({ action: "escalated", actorName: "Automatic check · low fuel", policy: "policy:low_fuel" });
+    expect(r.json.actions[0].policy).toBeNull();
   });
 
   it("lets the auditor read and says it cannot act", async () => {

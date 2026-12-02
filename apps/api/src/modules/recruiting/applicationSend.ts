@@ -146,6 +146,7 @@ export async function sendApplication(
   }, new Date());
   const delivery = await deliverApplicationMail(
     env, invitation.email, renderApplicantEmail("application_ready", vars, link, wording),
+    { admin, orgId, driverId: invitation.driver_id }, // ORC-M3
   );
   return { link, warnings, applicationSentAt: String(sentAt), delivery, text: textOutcome(texted) };
 }
