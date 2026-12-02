@@ -1,4 +1,4 @@
-# Truck and trailer papers, scanned in stacks. Plan (2026-12-01), **OPEN — waits on Q-UPI1..Q-UPI7**
+# Truck and trailer papers, scanned in stacks. Plan (2026-12-01), **RULED 2026-12-01 (all recommendations, §5) — building**
 
 Owner's goal, 2026-12-01: the office uploads all papers by the end of the year. Driver papers can already
 be scanned in stacks (DRIVER-PAPER-INTAKE-PLAN, PI1–PI5). Truck and trailer papers cannot. This plan makes
@@ -220,7 +220,11 @@ minutes per unit. Then the fleet. Run together with PI6 (5 driver folders) so th
 
 ---
 
-## 5. Open questions (owner)
+## 5. Open questions (owner) — ANSWERED 2026-12-01
+
+Owner, 2026-12-01: *"proceed as proposed and recommended"* — every question below is ruled as its
+recommendation: Q-UPI1 (a), Q-UPI2 (a), Q-UPI3 (b), Q-UPI4 (a), Q-UPI5 (a), Q-UPI6 (a), Q-UPI7 (a).
+The questions are kept as asked.
 
 - **Q-UPI1 — How are stacks separated?** (a) a cover sheet per unit, plus a Company sheet for fleet
   papers, sheets optional (a stack without them is matched by VIN, plate, unit number); one stack may mix
@@ -271,3 +275,7 @@ minutes per unit. Then the fleet. Run together with PI6 (5 driver folders) so th
   Nothing built. Facts carried from the handoff, not re-measured here: trailer R537390's newest
   registration on file is dated 08/04/2022 (probably a missing upload — UPI6 should include it); truck 789's
   registration is filed as kind `irp`, which the catalogue accepts.
+- 2026-12-01 — Owner ruled Q-UPI1–Q-UPI7 as recommended (§5). Q-UPI4 (a) is the same answer as
+  UNIT-RECORDS-PLAN Q-UR3 (a) and Q-UPI2 (a) is D-UR1/D-UR2, so those stand ruled there too; Q-UR1, Q-UR2 and
+  Q-UR4 were not part of this ruling and stay open. Building in Q-UPI7 (a)'s order, starting with UR0.
+- 2026-12-01 — **UR0 built** (migration 0685, matrix `certification-order.test.mjs`): see UNIT-RECORDS-PLAN §7.

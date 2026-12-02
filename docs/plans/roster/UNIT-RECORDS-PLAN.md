@@ -238,3 +238,14 @@ except the McLeod sweep.
 
 - 2026-12-01 — Plan written after the owner's question; measurements in §1 taken read-only on production
   the same day. Nothing built.
+- 2026-12-01 — UNIT-PAPER-INTAKE-PLAN ruled (all recommendations). Through it Q-UR3 (a) is ruled (its Q-UPI4 (a)
+  is the same answer) and the step order interleaves both plans (Q-UPI7 (a)). Q-UR1, Q-UR2, Q-UR4 stay open.
+- 2026-12-01 — **UR0 built** (migration 0685). `insert_certification` keeps its signature; an older paper filed
+  late is inserted already superseded by the current row. "Older" is decided by paper date (`issued_at`, else an
+  `effective_from` somebody gave), then expiry, then entry order. Deviation from §4's wording ("by
+  `effective_from`, then `issued_at`"): `effective_from` defaults to the entry day and almost no caller sets it,
+  so ordering by it first would have kept "entered last wins"; an `effective_from` equal to the row's entry
+  day therefore counts as no date. Paper date before expiry so a failed annual (expires the day it was done)
+  still replaces the pass before it. Found by the matrix: the entry day must be read in the session's time
+  zone, as `current_date` is, or a row entered on a Chicago evening looks dated. 19 cases.
+
