@@ -1,4 +1,4 @@
-# Truck and trailer records: one source of truth, full history, live dates. Plan (2026-12-01), **OPEN — waits on Q-UR1..Q-UR4**
+# Truck and trailer records: one source of truth, full history, live dates. Plan (2026-12-01), **RULED 2026-12-01 — building, interleaved with UNIT-PAPER-INTAKE-PLAN (Q-UPI7 (a))**
 
 Owner's ask, 2026-12-01: *"Based on the truck and trailer list, our collectors have all documents for each
 truck and trailer collected, and this is the main source of truth; on top of it we build the alerts and
@@ -206,21 +206,27 @@ except the McLeod sweep.
 
 ---
 
-## 5. Open questions (owner)
+## 5. Questions (owner) — Q-UR1–Q-UR4 ANSWERED 2026-12-01; Q-UR5 open
 
-- **Q-UR1 — Accept the ~1,359 imported papers one by one, or in bulk where the reader and McLeod agree?**
+- **Q-UR1 — Accept the ~1,359 imported papers one by one, or in bulk where the reader and McLeod agree?** **Answered: the recommendation, owner 2026-12-01 ("as recommended").**
   (a) one by one; (b) one "accept all that agree" action, a person still deciding, disagreements and
   unreadable papers one by one. *Recommendation:* (b). It keeps Q-UF2's rule (a person accepts every date) at
   a cost of minutes rather than days.
-- **Q-UR2 — While a paper waits for review, which date drives alerts?** (a) McLeod's typed date, marked
+- **Q-UR2 — While a paper waits for review, which date drives alerts?** **Answered: the recommendation, owner 2026-12-01 ("as recommended").** (a) McLeod's typed date, marked
   "from McLeod"; (b) none — the unit reads "date not recorded" and alerts on that. *Recommendation:* (a): an
   alarm never disappears because a review is pending, and the mark keeps it honest.
-- **Q-UR3 — Who reviews and accepts unit papers?** (a) holders of `equipment` manage (the shop manager and
+- **Q-UR3 — Who reviews and accepts unit papers?** **Answered: the recommendation, owner 2026-12-01 ("as recommended").** (a) holders of `equipment` manage (the shop manager and
   whoever else the matrix grants); (b) the office (`roster`). *Recommendation:* (a) — the people equipment
   alerts already go to, read from the permissions matrix rather than a new role list.
-- **Q-UR4 — Annual inspections page: one list or two tabs?** (a) one list with a source column; (b) "Done in
+- **Q-UR4 — Annual inspections page: one list or two tabs?** **Answered: the recommendation, owner 2026-12-01 ("as recommended").** (a) one list with a source column; (b) "Done in
   360" and "Papers" tabs. *Recommendation:* (a): the question the page answers is "is this truck covered",
   not "who inspected it".
+- **Q-UR5 — May the "Older papers" group be accepted in bulk too?** Found prototyping UR2 (§7): McLeod knows
+  only a unit's LATEST date, so an older paper can never "agree" and Q-UR1's ruling leaves every one to a
+  person — likely the largest group (726 IRP cab cards on 206 trucks is ~3.5 a truck). They change no current
+  date (0685 files them straight into history). *Candidates:* (a) one at a time, as Q-UR1 rules; (b) "Accept
+  all older papers as read" where the reader found both dates. *Recommendation:* (b), once the agreeing group
+  has shown the reader's dates hold — D-UF8's `changed` rate on accepted rows is the measurement.
 
 ---
 
@@ -248,4 +254,24 @@ except the McLeod sweep.
   day therefore counts as no date. Paper date before expiry so a failed annual (expires the day it was done)
   still replaces the pass before it. Found by the matrix: the entry day must be read in the session's time
   zone, as `current_date` is, or a row entered on a Chicago evening looks dated. 19 cases.
-
+- 2026-12-01 — **Owner ruled Q-UR1–Q-UR4 "as recommended"** (in the chat that wrote this plan; the UNIT-PAPER-INTAKE
+  entry above predates it). Q-UR5 opened.
+- 2026-12-01 — **UR1 + UR2 prototyped, not merged:** branch `claude/unit-records-ur1` (commit 293e3cce8), built
+  before UNIT-PAPER-INTAKE-PLAN was seen and stopped because merging it would break Q-UPI7 (a): it reads the
+  1,359 papers with reader 1.1.0 before UPI3's 1.2.0 (a second read), adds a review page and a filing path
+  beside UPI4/UPI5's ("not a second review page"), and its 0686 collides with UPI1's. Its UR0 PR (#2879) was
+  closed as superseded by #2875. Reusable as written when UR1/UPI4/UPI5 are built:
+  - `packages/shared/src/unitPaperReviewContract.ts` + test (15) — the Q-UR1 groups (`groupUnitPapers`:
+    agree / disagree / history / unread / reading), `proposeFromRead` (annual expiry via
+    `nextInspectionDueDate`; a reader kind of the SAME item wins, another item's proposes nothing), the
+    accept schema with server-checked `bulk`, item keys read from `EQUIPMENT_ITEMS`.
+  - `apps/api/src/modules/evidence/intake/unitPaperQueue.ts` — UR1's backlog: in-service units only, uncited
+    originals, bytes via `downloadDocumentBytes`, `intakeStoredBytes`, the row written last; job
+    `unit_paper_propose` in four-minute rounds that requeue themselves. Needs a column naming the paper on
+    file (`on_file_document_id`, unique) because 0505 forbids `filed_document_id` on a pending row — the
+    prototype's 0686, to renumber.
+  - `unitPaperReview.ts` + test (9, `expectOrgScoped`) — a finished read becomes the proposal once; accept
+    files `insertCertification` citing the paper, id = row id; `readsOfSources` (document-reading) reads
+    many sources' reads in chunks instead of two queries a paper.
+  - `apps/web/src/pages/UnitPapersPage.vue` + test (4) — the Q-UR1 flow (bulk accept of agreeing papers,
+    check one in a drawer); to be folded into UPI4's shared component, not shipped as its own page.
