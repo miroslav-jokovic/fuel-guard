@@ -76,5 +76,8 @@ export function baseRef({ root, pinnedEnv }) {
   const dirty = git(["status", "--porcelain"]).trim().length > 0;
   if (dirty) return head;
   const parents = git(["rev-list", "--parents", "-n", "1", "HEAD"]).trim().split(/\s+/);
-  return parents.length > 2 ? parents[1] : null;
+  // A single-parent HEAD on main is a squash or rebase merge: its one parent is main as it stood before,
+  // the same answer a merge commit's first parent gives. Returning null here failed every check that
+  // asks for a base on such a commit (api-compat on 2026-12-02, three times).
+  return parents.length >= 2 ? parents[1] : null;
 }

@@ -320,10 +320,14 @@ jobs:
 
       # The /v1 promise to partners (INTEGRATION-API-PLAN D-API14): docs/api/openapi.v1.json is regenerated
       # from the Zod contracts and must match, and must not break main's copy (scripts/lib/openapiCompat.mjs).
-      # The base is pinned on a PR for the reason migration ordering pins it; on a push the helper finds it.
+      # The base is pinned on a PR for the reason migration ordering pins it. On a push to main it is pinned
+      # to the commit main pointed at before the push (`github.event.before`): the helper's own fallback
+      # reads a merge commit's first parent and finds nothing on a single-parent squash commit, which turned
+      # main red three times on 2026-12-02 (K2, R1a, R1b — orchestrator-log/2026-12-02-process-v2.md) and
+      # made migrate-staging refuse to apply 0690/0691 for 2.5 h.
       - name: API compatibility (/v1)
         env:
-          API_COMPAT_BASE: ${{ github.event.pull_request.base.sha }}
+          API_COMPAT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: pnpm lint:api-compat
 
       # `lint:comment-claims` has existed in package.json since the comment discipline was written
