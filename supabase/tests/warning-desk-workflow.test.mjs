@@ -11,7 +11,7 @@ import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { FOLLOW_UP_ACTIONS, FOLLOW_UP_OUTCOME_CODES, FOLLOW_UP_SNOOZE_REASONS } from "../../packages/shared/dist/index.js";
+import { FOLLOW_UP_RECORDED_ACTIONS, FOLLOW_UP_OUTCOME_CODES, FOLLOW_UP_SNOOZE_REASONS } from "../../packages/shared/dist/index.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SUPA = join(HERE, "..");
@@ -68,7 +68,7 @@ const inHours = (h) => new Date(Date.now() + h * 3_600_000).toISOString();
 const checkOf = async (name) => (await one(`select pg_get_constraintdef(oid) d from pg_constraint where conname = $1`, [name])).d;
 const quoted = (d) => [...d.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
 ok("every action in the contract is in the CHECK, and nothing else",
-  JSON.stringify(quoted(await checkOf("follow_up_actions_action_check")).sort()) === JSON.stringify([...FOLLOW_UP_ACTIONS].sort()));
+  JSON.stringify(quoted(await checkOf("follow_up_actions_action_check")).sort()) === JSON.stringify([...FOLLOW_UP_RECORDED_ACTIONS].sort()));
 const codes = quoted(await checkOf("follow_ups_outcome_code_family")).filter((c) => c !== "fixed" && c !== "not_a_problem");
 ok("every outcome code in the contract is in the CHECK, and nothing else",
   JSON.stringify(codes.sort()) === JSON.stringify([...FOLLOW_UP_OUTCOME_CODES.fixed, ...FOLLOW_UP_OUTCOME_CODES.not_a_problem].sort()));
