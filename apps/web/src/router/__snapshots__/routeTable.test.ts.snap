@@ -674,6 +674,11 @@ exports[`the route table survives being split by area > resolution 1`] = `
     "url": "/notes",
   },
   {
+    "name": "ops-briefings",
+    "params": {},
+    "url": "/operations/briefings",
+  },
+  {
     "name": "driver-app-settings",
     "params": {},
     "url": "/settings/driver-app",
@@ -1404,6 +1409,15 @@ exports[`the route table survives being split by area > route table 1`] = `
     },
     "name": "odometer",
     "path": "/odometer",
+    "redirect": null,
+  },
+  {
+    "meta": {
+      "requiresAuth": true,
+      "title": "Briefings",
+    },
+    "name": "ops-briefings",
+    "path": "/operations/briefings",
     "redirect": null,
   },
   {

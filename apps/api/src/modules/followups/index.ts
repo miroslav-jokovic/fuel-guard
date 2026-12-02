@@ -12,3 +12,6 @@ export { readRuleOverrides, saveRuleOverride, clearRuleOverride } from "./rules.
 export { followUpsRouter } from "./routes/index.js";
 // The urgent bell names the follow-ups it rings for (WD6, orchestration/warningDeskBell.ts).
 export { readFollowUpsByIds, type FollowUpRow } from "./lines.js";
+// The desk's tab badges — open follow-ups per category: the operations briefing's follow-up figure is this
+// one function, so the email and the desk cannot disagree (OPERATIONS-ORCHESTRATOR-PLAN ORC-R1, D-AIN4).
+export { countOpenByCategory } from "./lines.js";

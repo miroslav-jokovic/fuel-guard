@@ -7,6 +7,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > a null modu
     "items": [
       "Dashboard → /",
       "Notes → /notes",
+      "Briefings → /operations/briefings",
     ],
   },
   {
@@ -263,6 +264,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > admin · al
       "Dashboard → /",
       "Chat → /chat",
       "Notes → /notes",
+      "Briefings → /operations/briefings",
     ],
   },
   {
@@ -359,6 +361,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > admin · de
     "items": [
       "Dashboard → /",
       "Notes → /notes",
+      "Briefings → /operations/briefings",
     ],
   },
   {
@@ -451,6 +454,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > admin · no
     "items": [
       "Dashboard → /",
       "Notes → /notes",
+      "Briefings → /operations/briefings",
     ],
   },
   {
@@ -784,6 +788,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > badges are 
       "Dashboard → /",
       "Chat → /chat",
       "Notes → /notes",
+      "Briefings → /operations/briefings",
     ],
   },
   {
@@ -1040,6 +1045,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > fleet_manag
       "Dashboard → /",
       "Chat → /chat",
       "Notes → /notes",
+      "Briefings → /operations/briefings",
     ],
   },
   {
@@ -1123,6 +1129,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > fleet_manag
     "items": [
       "Dashboard → /",
       "Notes → /notes",
+      "Briefings → /operations/briefings",
     ],
   },
   {
@@ -1205,6 +1212,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > fleet_manag
     "items": [
       "Dashboard → /",
       "Notes → /notes",
+      "Briefings → /operations/briefings",
     ],
   },
   {
@@ -1375,6 +1383,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > safety_mana
       "Dashboard → /",
       "Chat → /chat",
       "Notes → /notes",
+      "Briefings → /operations/briefings",
     ],
   },
   {
@@ -1436,6 +1445,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > safety_mana
     "items": [
       "Dashboard → /",
       "Notes → /notes",
+      "Briefings → /operations/briefings",
     ],
   },
   {
@@ -1496,6 +1506,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > safety_mana
     "items": [
       "Dashboard → /",
       "Notes → /notes",
+      "Briefings → /operations/briefings",
     ],
   },
   {
@@ -1678,6 +1689,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > the org's S
       "Dashboard → /",
       "Chat → /chat",
       "Notes → /notes",
+      "Briefings → /operations/briefings",
     ],
   },
   {

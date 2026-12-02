@@ -1,0 +1,105 @@
+import { z } from "zod";
+
+/**
+ * The operations briefing's stored shape and its API (OPERATIONS-ORCHESTRATOR-PLAN D-ORC25, ORC-R1).
+ *
+ * ── WHERE A SENT BRIEFING LIVES ───────────────────────────────────────────────────────────────────────
+ * In the delivery ledger every routed email already writes (`notification_deliveries`, 0598): one row per
+ * person per email, with its outcome. The row's one item carries `briefing` — the figures that person was
+ * shown and the prose around them — so the Briefings page reads exactly what was sent, to whom, and
+ * whether it left, without a second table. Each person sees only their own rows: two readers shown
+ * different figures (one without the dollars) each read back what THEY were sent.
+ *
+ * ⚠ That ledger is pruned at 90 days (DATA-LIFECYCLE, 0598's comment), so the page is the last three
+ * months. The durable home for every message is the communication ledger (D-ORC17, lane M's ORC-M1/M3);
+ * when the mailer writes there, this page reads there and keeps its history.
+ */
+
+const hoursSchema = z.number().nonnegative();
+const moneySchema = z.number().nullable();
+
+export const briefingViewSchema = z.object({
+  idle: z
+    .object({
+      noData: z.boolean(),
+      idleHours: hoursSchema,
+      avoidableHours: hoursSchema,
+      /** Null: the reader cannot view `accounting`, so no dollars (Q-LM-F1). */
+      avoidableUsd: moneySchema,
+      trucksJudged: z.number().int().nonnegative(),
+      trucksTotal: z.number().int().nonnegative(),
+      throughDay: z.string().nullable(),
+      previous: z.object({ idleHours: hoursSchema, avoidableHours: hoursSchema, avoidableUsd: moneySchema }).nullable(),
+    })
+    .nullable(),
+  fuelProblems: z
+    .object({ open: z.number().int().nonnegative(), recoveredThisQuarter: moneySchema, quarterFrom: z.string() })
+    .nullable(),
+  followUps: z.object({ total: z.number().int().nonnegative(), byCategory: z.record(z.string(), z.number().int().nonnegative()) }).nullable(),
+  connectors: z.object({
+    needingAttention: z.number().int().nonnegative(),
+    feeds: z.array(
+      z.object({ label: z.string(), state: z.string(), ageMinutes: z.number().nullable(), targetMinutes: z.number().nullable(), lead: z.string() }),
+    ),
+  }),
+});
+export type BriefingView = z.infer<typeof briefingViewSchema>;
+
+/** What the model must return: up to three short paragraphs, nothing else (D-ORC23). */
+export const briefingProseSchema = z.object({
+  paragraphs: z.array(z.string().trim().min(1).max(700)).min(1).max(3),
+});
+export type BriefingProse = z.infer<typeof briefingProseSchema>;
+
+/** How the prose was made — recorded with every briefing in place of an `ai_runs` row (D-AIN10, D-ORC23). */
+export const briefingProseSourceSchema = z.object({
+  source: z.enum(["model", "template"]),
+  promptVersion: z.string(),
+  model: z.string().nullable(),
+  /** sha256 of the facts the model was given; the same facts always hash the same. */
+  inputHash: z.string().nullable(),
+  requestId: z.string().nullable(),
+  inputTokens: z.number().int().nonnegative().nullable(),
+  outputTokens: z.number().int().nonnegative().nullable(),
+  /** Why the plain text was sent instead: `no_key`, `refused`, `off_schema`, `no_tool_use`, `quoted_a_number_not_in_the_facts`, `error`. */
+  fallbackReason: z.string().nullable(),
+});
+export type BriefingProseSource = z.infer<typeof briefingProseSourceSchema>;
+
+export const briefingRecordSchema = z.object({
+  version: z.literal(1),
+  kind: z.enum(["daily", "weekly"]),
+  period: z.object({ from: z.string(), to: z.string(), label: z.string() }),
+  view: briefingViewSchema,
+  facts: z.array(z.string()),
+  paragraphs: z.array(z.string()),
+  prose: briefingProseSourceSchema,
+  generatedAt: z.string(),
+});
+export type BriefingRecord = z.infer<typeof briefingRecordSchema>;
+
+export const briefingStatusSchema = z.enum(["queued", "sent", "failed", "skipped"]);
+
+/** `GET /api/briefings` — the caller's own briefings, newest first. */
+export const briefingListItemSchema = z.object({
+  id: z.string(),
+  kind: z.enum(["daily", "weekly"]),
+  title: z.string(),
+  periodLabel: z.string(),
+  status: briefingStatusSchema,
+  sentAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type BriefingListItem = z.infer<typeof briefingListItemSchema>;
+export const briefingListSchema = z.object({ briefings: z.array(briefingListItemSchema) });
+export type BriefingList = z.infer<typeof briefingListSchema>;
+
+/** `GET /api/briefings/:id` — one of the caller's own, as it was sent. */
+export const briefingDetailSchema = z.object({
+  id: z.string(),
+  status: briefingStatusSchema,
+  sentAt: z.string().nullable(),
+  createdAt: z.string(),
+  record: briefingRecordSchema,
+});
+export type BriefingDetail = z.infer<typeof briefingDetailSchema>;

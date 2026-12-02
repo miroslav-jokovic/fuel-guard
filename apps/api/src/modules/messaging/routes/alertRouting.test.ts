@@ -129,6 +129,8 @@ describe("GET /api/alert-routing", () => {
       // Broker mail's two are about a screen that starts OFF for every role (BROKER-MAIL-READER-PLAN P2), so
       // until an admin turns it on only the admin can be offered them.
       if (a.key.startsWith("broker_mail_")) expect(a.roles.map((x) => x.key)).toEqual(["admin"]);
+      // The operations briefings go to who can open the Briefings screen — Q-ORC7's three roles, never dispatch.
+      else if (a.key.startsWith("ops_briefing_")) expect(a.roles.map((x) => x.key).sort()).toEqual(["admin", "fleet_manager", "safety_manager"]);
       else if (a.key !== "roadside_repair_due") expect(a.roles.map((x) => x.key)).toContain("dispatcher");
       expect(a.roles.map((x) => x.key)).not.toContain("recruiter");
     }

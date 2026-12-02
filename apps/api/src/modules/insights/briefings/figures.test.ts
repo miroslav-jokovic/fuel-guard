@@ -1,0 +1,92 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { briefingFacts, briefingPeriod, briefingViewFor, samsaraFeedPulse, type FleetIdleVerdict } from "@silvicom/shared";
+import { loadEnv } from "../../../env.js";
+
+/**
+ * ORC-R1 / D-AIN4 — "a briefing figure must equal the page figure".
+ *
+ * Each page's figure is mocked at its ONE reader (the function its route serves it from), and the test
+ * asserts two things: the briefing asks that reader the page's own question (same days, same role, every
+ * category), and what reaches the email is that reader's answer, unchanged. A briefing that recomputed a
+ * figure — summed rollup rows itself, counted `follow_ups` with its own filter — would have to stop
+ * calling these readers, and these tests would fail.
+ */
+const readers = vi.hoisted(() => ({
+  readFleetIdleVerdict: vi.fn(),
+  readFindingsSummary: vi.fn(),
+  countOpenByCategory: vi.fn(),
+  readSamsaraFeedHealth: vi.fn(),
+}));
+vi.mock("../../idle/index.js", () => ({ readFleetIdleVerdict: readers.readFleetIdleVerdict }));
+vi.mock("../../fuel-spend/index.js", () => ({ readFindingsSummary: readers.readFindingsSummary }));
+vi.mock("../../followups/index.js", () => ({ countOpenByCategory: readers.countOpenByCategory }));
+vi.mock("../../samsara/index.js", () => ({ readSamsaraFeedHealth: readers.readSamsaraFeedHealth }));
+const { readBriefingFigures, BriefingFiguresError } = await import("./figures.js");
+
+const env = loadEnv({ NODE_ENV: "test", SECRETS_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64") } as NodeJS.ProcessEnv);
+const admin = {} as never;
+const ORG = "org-1";
+const NOW = new Date("2026-12-02T13:05:00Z");
+const period = briefingPeriod("daily", "2026-12-02");
+
+const IDLE_PAGE = { idleH: 412.3, avoidableH: 120.5, avoidableUsd: 8210, confidentTrucks: 151, totalTrucks: 195, throughDay: "2026-12-01" } as FleetIdleVerdict;
+const IDLE_BEFORE = { idleH: 380.1, avoidableH: 99.9, avoidableUsd: 7001, confidentTrucks: 150, totalTrucks: 195, throughDay: "2026-11-30" } as FleetIdleVerdict;
+const FEEDS = [
+  { id: "stats", label: "Vehicle stats", what: "", cadenceMs: 0, targetMs: 0, targetSource: "ruling", lastSuccessAt: null, ageMinutes: 4, targetMinutes: 60, cadenceMinutes: 1, lastError: "secret vendor text", state: "fresh", targetUnreachable: false, alertable: true, needsAttention: false, lead: "Vehicle stats are current." },
+];
+
+beforeEach(() => {
+  for (const fn of Object.values(readers)) fn.mockReset();
+  readers.readFleetIdleVerdict.mockImplementation(async (_a: unknown, _o: string, from: string) => (from === period.from ? IDLE_PAGE : IDLE_BEFORE));
+  readers.readFindingsSummary.mockImplementation(async (_a: unknown, _o: string, role: string) => ({ open: role === "admin" ? 23 : 21, recoveredThisQuarter: 1450, quarterFrom: "2026-10-01", oldestOpenOn: null }));
+  readers.countOpenByCategory.mockResolvedValue({ maintenance: 12, safety: 3, compliance: 0, route: 5 });
+  readers.readSamsaraFeedHealth.mockResolvedValue({ feeds: FEEDS, alerting: [], error: null });
+});
+
+describe("readBriefingFigures — each figure is its page's reader, asked the page's question", () => {
+  it("asks the Idling page's verdict for the period and the window before it", async () => {
+    await readBriefingFigures(admin, env, ORG, period, ["admin"], NOW);
+    expect(readers.readFleetIdleVerdict).toHaveBeenCalledWith(admin, ORG, "2026-12-01", "2026-12-01");
+    expect(readers.readFleetIdleVerdict).toHaveBeenCalledWith(admin, ORG, "2026-11-30", "2026-11-30");
+  });
+
+  it("asks Fuel problems' summary once per recipient ROLE, as its route answers per role", async () => {
+    const f = await readBriefingFigures(admin, env, ORG, period, ["admin", "fleet_manager", "admin"], NOW);
+    expect(readers.readFindingsSummary).toHaveBeenCalledTimes(2);
+    expect(readers.readFindingsSummary).toHaveBeenCalledWith(admin, ORG, "admin", NOW);
+    expect(readers.readFindingsSummary).toHaveBeenCalledWith(admin, ORG, "fleet_manager", NOW);
+    expect(f.fuelProblemsByRole.admin?.open).toBe(23);
+    expect(f.fuelProblemsByRole.fleet_manager?.open).toBe(21);
+  });
+
+  it("asks the desk's badge counts over every category, and the feed pulse without the vendor's error text", async () => {
+    const f = await readBriefingFigures(admin, env, ORG, period, ["admin"], NOW);
+    expect(readers.countOpenByCategory).toHaveBeenCalledWith(admin, ORG, ["maintenance", "safety", "compliance", "route"]);
+    expect(f.connectors).toEqual(samsaraFeedPulse(FEEDS as never));
+    expect(JSON.stringify(f.connectors)).not.toContain("secret vendor text");
+  });
+
+  it("puts the page's own numbers in the email, unchanged", async () => {
+    const f = await readBriefingFigures(admin, env, ORG, period, ["admin"], NOW);
+    const view = briefingViewFor({ userId: "u", role: "admin" }, f);
+    expect(view.idle).toMatchObject({ idleHours: IDLE_PAGE.idleH, avoidableHours: IDLE_PAGE.avoidableH, avoidableUsd: IDLE_PAGE.avoidableUsd, trucksJudged: 151, trucksTotal: 195 });
+    expect(view.fuelProblems?.open).toBe(23);
+    expect(view.followUps?.byCategory).toEqual({ maintenance: 12, safety: 3, compliance: 0, route: 5 });
+    const facts = briefingFacts(period, view).join("\n");
+    for (const shown of ["412.3 h", "120.5 h", "$8,210", "23 open", "20 open"]) expect(facts).toContain(shown);
+  });
+});
+
+describe("readBriefingFigures — a figure that fails stops the briefing, and says which", () => {
+  it.each([
+    ["idle", () => readers.readFleetIdleVerdict.mockRejectedValue(new Error("timeout"))],
+    ["fuel problems", () => readers.readFindingsSummary.mockRejectedValue(new Error("timeout"))],
+    ["follow-ups", () => readers.countOpenByCategory.mockRejectedValue(new Error("follow_ups counts: boom"))],
+    ["data feeds", () => readers.readSamsaraFeedHealth.mockResolvedValue({ feeds: [], alerting: [], error: "jobs: permission denied" })],
+  ])("%s", async (figure, breakIt) => {
+    breakIt();
+    const err = await readBriefingFigures(admin, env, ORG, period, ["admin"], NOW).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BriefingFiguresError);
+    expect((err as InstanceType<typeof BriefingFiguresError>).figure).toBe(figure);
+  });
+});

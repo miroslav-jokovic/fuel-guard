@@ -284,3 +284,26 @@ export function surfaceAllowed(
   return surfaces?.[key] ?? surfaceStartsOn(s, role);
 }
 
+
+/**
+ * The two facts the catalogue derives from its own entries, run once by `surfaceCatalogue.ts` as it loads
+ * (so every importer of `SURFACES` sees them). Logic, so it lives here, beside the gates, rather than in
+ * the catalogue, which is the DATA (the seam named in that file's header; moved here when Operations
+ * briefings, ORC-R1, took the catalogue to its 500-line budget).
+ *
+ * 1. A directory's screens are the ones that name it — filled from `reachedFrom`, the one place it is
+ *    written, so the Settings entry cannot drift from the cards behind it.
+ * 2. A child answers to its parent's key (D-SURF8), so it must also START as its parent does — or hiding
+ *    Hazmat review (Q-PR2) would leave `/hazmat/loads/:id` open. Copied from the parent here rather than
+ *    written on the child, which `lint:surfaces` refuses: nobody can answer for a child.
+ */
+export function linkSurfaces(surfaces: readonly Surface[]): void {
+  for (const s of surfaces) {
+    const dir = s.reachedFrom ? surfaces.find((d) => d.key === s.reachedFrom) : undefined;
+    if (dir?.gate.kind === "directory") (dir.gate.screens as Surface[]).push(s);
+  }
+  for (const s of surfaces) {
+    const parent = s.parent ? surfaces.find((p) => p.key === s.parent) : undefined;
+    if (parent?.startsOnFor) s.startsOnFor = parent.startsOnFor;
+  }
+}

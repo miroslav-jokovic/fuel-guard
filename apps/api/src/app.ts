@@ -28,7 +28,7 @@ import { transactionsRouter } from "./modules/fuel/index.js";
 import { tollsRouter } from "./modules/tolls/index.js";
 import { publicTrainingRouter, trainingRouter } from "./modules/training/index.js";
 import { anomaliesRouter, cardFraudIncidentsRouter } from "./modules/anomalies/index.js";
-import { reportsRouter, aiRouter, dashboardRouter } from "./modules/insights/index.js";
+import { reportsRouter, aiRouter, dashboardRouter, briefingsRouter } from "./modules/insights/index.js";
 import { iftaRouter } from "./modules/ifta/index.js";
 import { accountingRouter } from "./modules/accounting/index.js";
 import { billingRouter } from "./modules/billing/index.js";
@@ -245,6 +245,7 @@ function mountApiRouters(app: Express, env: Env): void {
   // The fleet Dashboard's own figures (queue item 5 step 3), beside the arrangement above: ten
   // browser reads become one call. Mounted AFTER the longer prefix, the /api/me precedent.
   app.use("/api/dashboard", dashboardRouter());
+  app.use("/api/briefings", briefingsRouter()); // OPERATIONS-ORCHESTRATOR-PLAN ORC-R1: the caller's own briefings
   app.use("/api/auth", authRouter()); // PUBLIC driver-login exchange (its own throttles + uniform errors)
   // Step-up password re-verification (audit P0-4). Behind requireAuth internally; shares the
   // /api/auth strictLimiter above, which is the right budget for a password oracle.

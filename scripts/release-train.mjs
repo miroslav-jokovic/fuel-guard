@@ -94,7 +94,7 @@ export const AREAS = [
     // "tolls" is TOLLS-PER-TRUCK-PLAN (docs/plans/financial): toll tags on trucks now, per-truck toll cost next.
     api: ["financial", "accounting", "billing", "mcleod", "ifta", "tolls"], web: ["accounting", "billing", "ifta", "tolls"],
     plans: ["financial", "mcleod"] },
-  { id: "reports", title: "Reports and dashboard", api: ["insights"], web: ["reports", "dashboard"] },
+  { id: "reports", title: "Reports and dashboard", api: ["insights"], web: ["reports", "dashboard", "operations"] },
   { id: "driver-app", title: "Driver app",
     api: ["driver-app"], apps: ["driver"], packages: ["capture-engine"], plans: ["drivers-app"] },
   // Everything a person does not see as a feature: org and permissions, settings, the admin console,

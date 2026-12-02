@@ -4,6 +4,7 @@ import type { UserRole } from "./constants.js";
 import type { NotificationCategory } from "./notificationsContract.js";
 import { alertTextQuietSchema } from "./alertTexts.js";
 import { BROKER_MAIL_ALERTS } from "./brokerMailAlerts.js";
+import { BRIEFING_ALERTS } from "./briefingAlerts.js";
 import { SURFACES } from "./surfaceCatalogue.js";
 import { surfaceAllowed, type SurfaceClaim, type SurfaceOverrides } from "./surfaces.js";
 
@@ -220,6 +221,7 @@ export const ALERT_CATALOGUE = [
   },
   // BROKER-MAIL-READER-PLAN P3: broker mail's two, written beside the module (brokerMailAlerts.ts).
   ...BROKER_MAIL_ALERTS,
+  ...BRIEFING_ALERTS, // OPERATIONS-ORCHESTRATOR-PLAN ORC-R1 (briefingAlerts.ts)
 ] as const satisfies readonly AlertDefinition[];
 
 export type AlertKey = (typeof ALERT_CATALOGUE)[number]["key"];

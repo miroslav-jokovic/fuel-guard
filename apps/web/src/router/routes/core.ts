@@ -73,4 +73,12 @@ export const coreRoutes: RouteRecordRaw[] = [
     component: () => import("@/pages/NotesPage.vue"),
     meta: { requiresAuth: true, title: "Notes" },
   },
+  {
+    // Operations briefings (OPERATIONS-ORCHESTRATOR-PLAN ORC-R1, D-ORC25): the reader's own past briefing
+    // emails, as sent. Under /operations because the Operations page (ORC-R2) is its parent when it lands.
+    path: "/operations/briefings",
+    name: "ops-briefings",
+    component: () => import("@/pages/OperationsBriefingsPage.vue"),
+    meta: { requiresAuth: true, title: "Briefings" },
+  },
 ];
