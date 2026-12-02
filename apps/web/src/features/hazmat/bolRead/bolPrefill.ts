@@ -1,21 +1,12 @@
 import {
-  arithmeticBacks,
-  classifyLineLoadState,
+  hmtRefsOfEvidence,
   isVehiclePackaging,
-  packageTypeFromPrinted,
   packageTypeSpec,
-  readersAgree,
-  rowWitnessesBack,
-  settledReading,
-  shippingDocumentSchema,
-  valueAtPath,
-  witnessedReading,
+  readBolLines,
   valuesAgree,
-  type FieldEvidence,
-  type FieldStatus,
   type HazmatProduct,
-  type OtherLine,
-  type PrintedHazmatLine,
+  type ReadBolLine,
+  type ReadFieldJudgement,
   type ReadResponse,
 } from "@silvicom/shared";
 import { declaresLimitedQuantity } from "@hazmat/engine";
@@ -55,23 +46,10 @@ import { changedFrom, fieldPending, readingChoices, type Acted } from "./bolRevi
 /** The calculator fields a read can fill. */
 export type PrefillKey = "product" | "packageType" | "packageCount" | "grossWeight" | "limitedQuantity";
 
-export interface PrefillField {
-  /** The acceptance rule's verdict (`FieldEvidence.status`); `check` when the read recorded no evidence. */
-  state: FieldStatus;
-  /** Both model readers read the same value (true), different values (false), or only one read it (null). */
-  agree: boolean | null;
-  /** Where the readers disagree: what each read, pass A first, one pair per disagreeing path. */
-  readings: [unknown, unknown][];
-  /** The OCR engine found this value on the line's own printed row (true), judged the row and did not (false), or did not judge (null). */
-  rowBacked: boolean | null;
-  /** The paper's totals back this value (true), back another reading or fit none (false), or did not judge (null). */
-  sumBacked: boolean | null;
-  /** The reading every printed witness that judged the field shows, when one reader read it (`witnessedReading`). */
-  witnessed: unknown;
+/** One field as the shared reader judged it (`ReadFieldJudgement`), plus the reason the screen gives. */
+export interface PrefillField extends ReadFieldJudgement {
   /** Why the field is blank or needs a person, in words for the screen; null when there is nothing to say. */
   reason: string | null;
-  /** The evidence paths behind the field — what a Calculate press confirms or corrects (plan §6). */
-  paths: string[];
 }
 
 export interface PrefillLine {
@@ -110,13 +88,6 @@ export interface BolPrefill {
   otherLines: string[];
 }
 
-const LINE_PATH_RX = /^hazmat\.lines\[(\d+)\]\./;
-
-/** The table's verdict, as `shippingEvidence.ts` records it on a line's judged fields. */
-type OneVerdict = { consistent: true; hmtRef: string } | { consistent: false; reason: string };
-/** `passB`: the table's verdict on pass B's reading of the line, where the readers read it differently (RC3). */
-type TableVerdict = OneVerdict & { passB?: OneVerdict };
-
 /**
  * The words for `resolveHmtLine`'s refusal reasons (`ResolveLineFailureReason`, @hazmat/data — which the
  * web cannot import, hence the plain record). A reason added there and not here is shown as its code.
@@ -133,204 +104,87 @@ const TABLE_REASONS: Record<string, string> = {
 
 /** The `hmtRef` the table named for each line — what the calculator asks `GET /hazmat/products?refs=` for. */
 export function hmtRefsOf(read: ReadResponse): string[] {
-  const refs = read.evidence.flatMap((e) => {
-    const v = tableVerdictOf(e);
-    return [v, v?.passB].flatMap((x) => (x?.consistent ? [x.hmtRef] : []));
-  });
-  return [...new Set(refs)];
+  return hmtRefsOfEvidence(read.evidence);
 }
-
-function tableVerdictOf(e: FieldEvidence | undefined): TableVerdict | null {
-  const v = e?.sources.find((s) => s.reader === "table")?.value as TableVerdict | null | undefined;
-  return v && typeof v === "object" && "consistent" in v ? v : null;
-}
-
-/** Null when the read is not finished or its document does not parse — the caller shows the read failed. */
-export function bolPrefill(read: ReadResponse, products: readonly HazmatProduct[], equipmentType: string): BolPrefill | null {
-  if (read.status !== "done") return null;
-  const parsed = shippingDocumentSchema.safeParse(read.result);
-  if (!parsed.success) return null;
-  const doc = parsed.data;
-  const byPath = new Map(read.evidence.map((e) => [e.path, e]));
-  const byRef = new Map(products.map((p) => [p.hmtRef, p]));
-
-  // Pass A's lines, then any only pass B saw (shippingEvidence.ts puts them after A's last).
-  const evidenceLines = read.evidence.map((e) => LINE_PATH_RX.exec(e.path)).filter((m) => m !== null).map((m) => Number(m[1]));
-  const count = Math.max(doc.hazmat.lines.length, ...evidenceLines.map((i) => i + 1));
-
-  const lines: PrefillLine[] = [];
-  const notLoaded: string[] = [];
-  for (let i = 0; i < count; i++) {
-    const at = <K extends keyof PrintedHazmatLine>(key: K): PrintedHazmatLine[K] => {
-      const path = `hazmat.lines[${i}].${key}`;
-      const e = byPath.get(path);
-      return (e ? e.value : valueAtPath(doc, path)) as PrintedHazmatLine[K];
-    };
-    const line = {
-      idText: at("idText"), psn: at("psn"), hazardClass: at("hazardClass"), pg: at("pg"), descriptionText: at("descriptionText"),
-      quantity: { value: valueOf(byPath, doc, `hazmat.lines[${i}].quantity.value`) as number | null, unit: valueOf(byPath, doc, `hazmat.lines[${i}].quantity.unit`) as string | null },
-      packageCount: at("packageCount"), grossWeightLb: at("grossWeightLb"), packaging: at("packaging"), marks: at("marks") ?? [],
-    };
-    const printed = line.descriptionText ?? [line.idText, line.psn, line.hazardClass, line.pg].filter(Boolean).join(", ");
-    if (classifyLineLoadState(line) === "preprinted_not_loaded") {
-      notLoaded.push(printed);
-      continue;
-    }
-    lines.push(prefillLine(i, line, printed, byPath, byRef, equipmentType, i >= doc.hazmat.lines.length));
-  }
-
-  const otherLines = otherDescriptions(read.evidence, doc.otherLines);
-  const bothReaders = read.evidence.some((e) => e.sources.some((s) => s.reader === "passB"));
-  return { lines, notLoaded, otherFreight: otherLines.length > 0 ? "yes" : "", noHazmat: count === 0, bothReaders,
-    noHazmatEvidence: count === 0 ? noHazmatEvidence(read) : null, otherLines };
-}
-
-const OTHER_DESCRIPTION_RX = /^otherLines\[(\d+)\]\.description$/;
 
 /**
- * The non-hazmat lines' descriptions, from the evidence when it holds them — so a line only pass B saw is
- * listed too, as shippingEvidence.ts records it after pass A's last — else from the document. A read made
- * under profile 1.2.0 recorded `otherLines` as one leaf list of strings; it is read the same way.
+ * Null when the read is not finished or its document does not parse — the caller shows the read failed. The
+ * reading itself is `readBolLines` (packages/shared, W6): the same one the driver-stop placard proposal uses,
+ * so the calculator and the proposal cannot disagree on a line's product or its Limited Quantity. What stays
+ * here is the calculator's: its form, and the words under each field.
  */
-function otherDescriptions(evidence: readonly FieldEvidence[], doc: readonly OtherLine[]): string[] {
-  const rows = evidence
-    .map((e) => [OTHER_DESCRIPTION_RX.exec(e.path), e.value] as const)
-    .filter(([m, v]) => m !== null && typeof v === "string")
-    .sort(([a], [b]) => Number(a![1]) - Number(b![1]))
-    .map(([, v]) => v as string);
-  if (rows.length > 0) return rows;
-  const legacy = evidence.find((e) => e.path === "otherLines")?.value;
-  if (Array.isArray(legacy) && legacy.length > 0) return legacy.filter((l): l is string => typeof l === "string");
-  return doc.map((l) => l.description);
+export function bolPrefill(read: ReadResponse, products: readonly HazmatProduct[], equipmentType: string): BolPrefill | null {
+  const lines = readBolLines(read, { declaresLimitedQuantity });
+  if (!lines) return null;
+  const byRef = new Map(products.map((p) => [p.hmtRef, p]));
+  return {
+    lines: lines.lines.map((l) => prefillLine(l, byRef, equipmentType)),
+    notLoaded: lines.notLoaded,
+    otherFreight: lines.otherLines.length > 0 ? "yes" : "",
+    noHazmat: lines.noHazmat,
+    bothReaders: lines.bothReaders,
+    noHazmatEvidence: lines.noHazmat ? noHazmatEvidence(read) : null,
+    otherLines: lines.otherLines,
+  };
 }
 
-function valueOf(byPath: Map<string, FieldEvidence>, doc: unknown, path: string): unknown {
-  const e = byPath.get(path);
-  return e ? e.value : valueAtPath(doc, path) ?? null;
-}
-
-type ReadLine = Pick<PrintedHazmatLine, "idText" | "psn" | "hazardClass" | "pg" | "quantity" | "packageCount" | "grossWeightLb" | "packaging" | "marks">;
-
-function prefillLine(
-  i: number, line: ReadLine, printed: string, byPath: Map<string, FieldEvidence>,
-  byRef: Map<string, HazmatProduct>, equipmentType: string, onlyPassB: boolean,
-): PrefillLine {
-  const p = (key: string) => `hazmat.lines[${i}].${key}`;
-  const field = (paths: string[], reason: string | null = null): PrefillField => judged(paths.map((x) => byPath.get(x)), paths, reason);
+function prefillLine(l: ReadBolLine, byRef: Map<string, HazmatProduct>, equipmentType: string): PrefillLine {
   const form = emptyLine(equipmentType);
   const notes: string[] = [];
-  if (onlyPassB) notes.push("Only one of the two readers saw this line. Check it against the page.");
+  if (l.onlyPassB) notes.push("Only one of the two readers saw this line. Check it against the page.");
 
-  // Product: the table's own row for what was printed, or nothing.
-  const verdict = tableVerdictOf(byPath.get(p("idText")));
-  // The readers read the line differently and only pass B's reading fits the table (RC3, e.g. UN3254 / UN3264
-  // under one printed name): that product is filled, and the field still waits on a person (its reason).
-  const onlyB = verdict && !verdict.consistent && verdict.passB?.consistent ? verdict.passB : null;
-  const product = verdict?.consistent ? byRef.get(verdict.hmtRef) ?? null : onlyB ? byRef.get(onlyB.hmtRef) ?? null : null;
+  // Product: the table's own row for what was printed, or nothing. Where only pass B's reading fits the table
+  // (RC3, e.g. UN3254 / UN3264 under one printed name), that product is filled and still waits on a person.
+  const product = l.product ? byRef.get(l.product.hmtRef) ?? null : null;
   form.product = product;
-  const ids = byPath.get(p("idText"))?.sources.filter((s) => s.reader === "passA" || s.reader === "passB").map((s) => s.value);
+  const { ids, verdict } = l;
   // Q-RC7: the page itself settled the split (idWitness.ts) — the printed row shows the number the table fits. The
   // paper audit then judges the line as that number; the form still asks for one click, as for a count the page's
   // figures back (owner, 2026-10-15: "keep the click").
-  const settled = settledReading(byPath.get(p("idText")) ?? { path: "", sources: [] });
-  const pageShows = typeof settled === "string" && product && valuesAgree(settled, product.idLabel);
+  const pageShows = l.settledId !== null && product && valuesAgree(l.settledId, product.idLabel);
   const productReason = pageShows
-    ? `The two readers read the number as ${String(ids?.[0] ?? "?")} and ${String(ids?.[1] ?? "?")}; the page scan shows ${product.idLabel} on this line, and only it fits the printed name and class in the Hazardous Materials Table. Check the number on the page.`
-    : onlyB && product
-    ? `The two readers read the number as ${String(ids?.[0] ?? "?")} and ${String(ids?.[1] ?? "?")}; only ${product.idLabel} fits the printed name and class in the Hazardous Materials Table, so it is filled in. Check the number on the page.`
+    ? `The two readers read the number as ${String(ids[0] ?? "?")} and ${String(ids[1] ?? "?")}; the page scan shows ${product.idLabel} on this line, and only it fits the printed name and class in the Hazardous Materials Table. Check the number on the page.`
+    : l.product?.via === "passB_only" && product
+    ? `The two readers read the number as ${String(ids[0] ?? "?")} and ${String(ids[1] ?? "?")}; only ${product.idLabel} fits the printed name and class in the Hazardous Materials Table, so it is filled in. Check the number on the page.`
     : product ? null
     : verdict && !verdict.consistent ? TABLE_REASONS[verdict.reason] ?? verdict.reason
     : verdict?.consistent ? "The calculator's hazmat dataset does not hold this table entry; choose the product."
     : "No UN/NA number was checked against the table; choose the product.";
-  if (/combustible/i.test(line.hazardClass ?? "")) {
+  if (l.saysCombustible) {
     notes.push("The paper says Combustible liquid. Tick the §173.150(f) reclassification only if the shipper made that election.");
   }
 
   // Package type: the shared reading of the printed phrase; an unknown phrase leaves the equipment's default.
-  const packageType = packageTypeFromPrinted(line.packaging);
-  if (packageType) form.packageType = packageType;
-  const packageReason = line.packaging && !packageType ? `"${line.packaging}" is not a package type the calculator knows; choose one.` : null;
+  if (l.packageType) form.packageType = l.packageType;
+  const packageReason = l.packaging && !l.packageType ? `"${l.packaging}" is not a package type the calculator knows; choose one.` : null;
 
   // A tank is the packaging itself: the form hides the count there and the engine never takes one
   // (`buildEngineLine`), so a printed "1 cargo tank" would only sit unseen behind a per-package weight note.
-  if (line.packageCount != null && !isVehiclePackaging(form.packageType)) form.packageCount = String(line.packageCount);
+  if (l.packageCount != null && !isVehiclePackaging(form.packageType)) form.packageCount = String(l.packageCount);
 
-  if (line.grossWeightLb != null) {
-    form.grossWeightValue = String(line.grossWeightLb);
+  if (l.grossWeightLb != null) {
+    form.grossWeightValue = String(l.grossWeightLb);
     form.grossWeightUnit = "lb";
   }
 
-  // Limited Quantity: both readers must have read the notation.
-  const lqOf = (reader: "passA" | "passB") => {
-    const v = (key: string) => byPath.get(p(key))?.sources.find((s) => s.reader === reader)?.value;
-    if (v("marks") === undefined && v("psn") === undefined && v("packaging") === undefined) return null;
-    return declaresLimitedQuantity({ marks: (v("marks") as string[] | null) ?? [], psn: (v("psn") as string | null) ?? null, packaging: (v("packaging") as string | null) ?? null });
-  };
-  const lqA = lqOf("passA");
-  const lqB = lqOf("passB");
-  form.isLimitedQuantity = lqA === true && lqB === true;
-  const lqPaths = [p("marks"), p("psn"), p("packaging")];
-  const lq = field(lqPaths, lqA !== lqB && (lqA || lqB) ? "Only one reader read a Limited Quantity notation, so it is not ticked." : null);
-  lq.agree = lqA === null || lqB === null ? null : lqA === lqB;
+  // Limited Quantity: both readers must have read the notation (the shared rule).
+  form.isLimitedQuantity = l.limitedQuantity.declared;
+  const { passA: lqA, passB: lqB } = l.limitedQuantity;
+  const lqReason = lqA !== lqB && (lqA || lqB) ? "Only one reader read a Limited Quantity notation, so it is not ticked." : null;
 
   return {
-    index: i,
-    printed,
+    index: l.index,
+    printed: l.printed,
     form,
     notes,
     fields: {
-      product: field([p("idText"), p("psn"), p("hazardClass"), p("pg")], productReason),
-      packageType: packageTypeField(field([p("packaging")], packageReason), byPath.get(p("packaging"))),
-      packageCount: field([p("packageCount")]),
-      grossWeight: field([p("grossWeightLb")]),
-      limitedQuantity: lq,
+      product: { ...l.fields.product, reason: productReason },
+      packageType: { ...l.fields.packageType, reason: packageReason },
+      packageCount: { ...l.fields.packageCount, reason: null },
+      grossWeight: { ...l.fields.grossWeight, reason: null },
+      limitedQuantity: { ...l.fields.limitedQuantity, reason: lqReason },
     },
   };
-}
-
-/**
- * The package type field is the calculator's READING of the printed phrase (`packageTypeFromPrinted`), so the
- * readers agree on it when their phrases read as the same type — "2 DRUM" and "2 Steel Drums" are one drum
- * line. The count inside the phrase is not this field's to judge: `packageCount` is, from its own path, so a
- * count the readers split on is still disputed there. When either phrase reads as no known type, the raw
- * comparison stands (an unknown phrase already carries the reason that asks a person to choose).
- */
-function packageTypeField(f: PrefillField, e: FieldEvidence | undefined): PrefillField {
-  const of = (r: string) => e?.sources.find((s) => s.reader === r);
-  const a = of("passA");
-  const b = of("passB");
-  if (!a || !b || f.agree !== false) return f;
-  const ta = packageTypeFromPrinted(a.value as string | null);
-  const tb = packageTypeFromPrinted(b.value as string | null);
-  if (!ta || !tb || ta !== tb) return f;
-  return { ...f, agree: true, readings: [] };
-}
-
-/**
- * One form field from the evidence of the paths behind it. The state is the weakest of theirs, except that
- * a field is *Not read* only when every path behind it is (one legible part makes it something to check).
- * No evidence at all — a read from before the acceptance rule — is *Check*, never *Read*.
- */
-function judged(es: (FieldEvidence | undefined)[], paths: string[], reason: string | null): PrefillField {
-  const known = es.filter((e): e is FieldEvidence => e !== undefined);
-  const legible = known.filter((e) => e.status !== "not_read");
-  const state: FieldStatus = known.length === 0 ? "check"
-    : legible.length === 0 ? "not_read"
-    : legible.every((e) => e.status === "read") ? "read" : "check";
-  const agreements = known.map(readersAgree);
-  const agree = agreements.includes(false) ? false : agreements.length > 0 && agreements.every((a) => a === true) ? true : null;
-  const rows = known.map(rowWitnessesBack).filter((r): r is boolean => r !== null);
-  const rowBacked = rows.length === 0 ? null : rows.every(Boolean);
-  const sums = known.map(arithmeticBacks).filter((r): r is boolean => r !== null);
-  const sumBacked = sums.length === 0 ? null : sums.every(Boolean);
-  // One path only: a field made of several (the product) has no single reading to put first.
-  const witnessed = known.length === 1 ? witnessedReading(known[0]!) : null;
-  const readings = known.flatMap((e): [unknown, unknown][] => {
-    if (readersAgree(e) !== false) return [];
-    const of = (r: string) => e.sources.find((x) => x.reader === r)?.value ?? null;
-    return [[of("passA"), of("passB")]];
-  });
-  return { state, agree, readings, rowBacked, sumBacked, witnessed, reason, paths };
 }
 
 // ── what the form shows under each filled field ───────────────────────────────────────────────────────
