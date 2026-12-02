@@ -4368,6 +4368,17 @@
         "budget_rows_per_day": 10,
         "why": "OPS 0691 (ORC-K2, D-ORC4/11/14): append-only, one row per owner decision to change a playbook's mode, with the evidence shown. A handful a month. Evidence of who allowed automation to act, so RETENTION_FORBIDDEN and no window."
       }
+    },
+    "ops_global_switch": {
+      "module": "ops",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "static",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": null,
+        "why": "OPS 0696 (ORC-K3, D-ORC11): exactly one row, the platform-wide orchestrator kill switch. Never grows; a primary key that can only be true keeps it one row."
+      }
     }
   }
 }

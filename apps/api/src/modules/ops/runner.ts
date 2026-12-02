@@ -1,0 +1,225 @@
+// The orchestrator's runner (OPERATIONS-ORCHESTRATOR-PLAN ORC-K3; D-ORC4, D-ORC6, D-ORC11, D-ORC14, D-ORC15).
+//
+// A 30-second tick in the `general` lane — one process fleet-wide (docs/WORKER-DEPLOYMENT.md) — claims due
+// runs (0691 `ops_claim_runs`: FOR UPDATE SKIP LOCKED + a lease) and walks each one cycle:
+//
+//   switches → facts fresh? (D-ORC6) → problem gone? → gate → for each planned action:
+//       switches AGAIN (D-ORC11: read before every action, never cached from run start)
+//       → already decided this cycle? (replay repeats nothing) → limits → watch | confirm | act
+//   → wait for the recheck.
+//
+// What makes a restart safe is the ORDER of writes, not the process: a step row is written before its effect;
+// an action's outbox row is opened `pending` and moved to `sent` BEFORE the outside call. So a process that
+// dies anywhere leaves either "never called" (pending — safe to call) or "maybe called" (sent — recorded
+// `unverified` for the reconcile, never resent, D-ORC15). The cycle number, not the claim count, is the
+// attempt in every action key: a run re-claimed after a crash computes the same key and finds its row.
+import { createHash } from "node:crypto";
+import {
+  ACTION_REGISTRY,
+  effectiveMode,
+  freshnessHold,
+  orgPlaybookMode,
+  opsIdempotencyKey,
+  policyPrincipal,
+  type ActionContract,
+  type OpsMode,
+  type OpsStepOutcome,
+} from "@silvicom/shared";
+import type { AuditEntry } from "../../lib/audit.js";
+import type { AnyPlaybookRuntime, OpsActionExecutor, OpsPlannedAction } from "./runtime.js";
+import type { OpsRunRow, OpsStore } from "./store.js";
+
+export interface OpsRunnerDeps {
+  store: OpsStore;
+  playbooks: ReadonlyMap<string, AnyPlaybookRuntime>;
+  executors: Readonly<Record<string, OpsActionExecutor>>;
+  /** ACTION_REGISTRY in production; a test passes its own. */
+  registry?: Readonly<Record<string, ActionContract>>;
+  audit(entry: AuditEntry): Promise<boolean>;
+  /** First instant of the org's local day (D-ORC11 limits are per carrier day, never the UTC day). */
+  dayStart(orgId: string, now: Date): Promise<string>;
+  worker: string;
+  now(): Date;
+}
+
+export type OpsRunVerdict = "waiting" | "awaiting_confirm" | "resolved" | "held" | "cancelled" | "failed";
+
+/** The engine's own hold reasons beyond OPS_ENGINE_HOLDS' fact and limit holds. */
+const KILL_SWITCH = "kill_switch";
+
+/** sha256 of the facts with keys sorted, so the same facts always hash the same (AI-NATIVE §10). */
+export function factsHash(facts: unknown): string {
+  const stable = (v: unknown): unknown =>
+    Array.isArray(v) ? v.map(stable) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, stable((v as Record<string, unknown>)[k])])) : v;
+  return createHash("sha256").update(JSON.stringify(stable(facts)) ?? "null").digest("hex");
+}
+
+/** Walks one claimed run one cycle. Every exit settles the run exactly once. */
+export async function runOne(d: OpsRunnerDeps, run: OpsRunRow): Promise<OpsRunVerdict> {
+  const settle = async (v: OpsRunVerdict, s: Parameters<OpsStore["settleRun"]>[2]) => (await d.store.settleRun(run, d.worker, s), v);
+  const pb = d.playbooks.get(run.playbook_key);
+  if (!pb) return settle("failed", { event: "fail", reason: `no playbook "${run.playbook_key}" is loaded in this runner` });
+  const c = pb.contract;
+  const now = d.now();
+
+  // A playbook switched off ends its open runs rather than leaving them to wake and stop again each cycle.
+  const sw = await d.store.readSwitches(run.org_id, c.key);
+  if (sw.globalDisabled || orgPlaybookMode(sw.playbookMode, sw.orgCap) === "off") return settle("cancelled", { event: "cancel", reason: KILL_SWITCH });
+
+  const cycle = (await d.store.countWaits(run.org_id, run, now)) + 1;
+  const step = (stepKey: string, attempt: number, kind: "verify" | "resolve" | "wait" | "escalate", outcome: OpsStepOutcome, extra: { holdReason?: string; detail?: Record<string, unknown>; factsHash?: string } = {}) =>
+    d.store.recordStep({ orgId: run.org_id, run, stepKey, attempt, kind, outcome, principal: policyPrincipal(c.key), detail: { playbook: c.key, ...extra.detail }, holdReason: extra.holdReason ?? null, factsHash: extra.factsHash ?? null });
+
+  if (cycle > c.maxAttempts) {
+    // The playbook did what it may and the problem is still there: a person's turn (D-ORC22's ladder is lane C's).
+    await step("escalate", cycle, "escalate", "held", { holdReason: "attempts_exhausted" });
+    return settle("held", { event: "hold", reason: "attempts_exhausted" });
+  }
+
+  const read = await pb.gather(run.org_id, run, now);
+  const hash = factsHash(read.facts);
+  // The verify step is keyed per CLAIM: every decision the runner made is on the record, including a re-claim's.
+  const attempt = Math.max(1, run.attempts);
+  const stale = freshnessHold(c.facts, read.observedAt, now);
+  if (stale) {
+    await step("verify", attempt, "verify", "held", { holdReason: stale.hold, detail: { fact: stale.fact }, factsHash: hash });
+    return settle("held", { event: "hold", reason: `${stale.hold}: ${stale.fact}` });
+  }
+  const outcome = pb.resolved(read.facts);
+  if (outcome) {
+    await step("resolve", attempt, "resolve", "done", { detail: { outcome }, factsHash: hash });
+    return settle("resolved", { event: "resolve", outcome });
+  }
+  const gate = c.gate(read.facts);
+  if ("hold" in gate) {
+    await step("verify", attempt, "verify", "held", { holdReason: gate.hold, factsHash: hash });
+    return settle("held", { event: "hold", reason: gate.hold });
+  }
+  await step("verify", attempt, "verify", "done", { factsHash: hash });
+
+  for (const a of pb.plan(read.facts, run)) {
+    const r = await actOne(d, run, pb, a, cycle, hash, now);
+    if (r !== "next") return settle(r.verdict, r.settle);
+  }
+
+  const dueAt = new Date(now.getTime() + c.recheckAfterMin * 60_000).toISOString();
+  await step("wait", cycle, "wait", "done", { detail: { dueAt } });
+  return settle("waiting", { event: "wait", dueAt });
+}
+
+type ActResult = "next" | { verdict: OpsRunVerdict; settle: Parameters<OpsStore["settleRun"]>[2] };
+
+/** One planned action under the mode read for it NOW. "next" = carry on to the run's next action. */
+async function actOne(d: OpsRunnerDeps, run: OpsRunRow, pb: AnyPlaybookRuntime, a: OpsPlannedAction, cycle: number, hash: string, now: Date): Promise<ActResult> {
+  const c = pb.contract;
+  const registry = d.registry ?? ACTION_REGISTRY;
+  const contract = registry[a.capability];
+  if (!contract || !c.actions.includes(a.capability)) return { verdict: "failed", settle: { event: "fail", reason: `action "${a.capability}" is not declared by ${c.key} or not in the registry` } };
+
+  const sw = await d.store.readSwitches(run.org_id, c.key);
+  const mode = effectiveMode({
+    globalDisabled: sw.globalDisabled,
+    orgMode: orgPlaybookMode(sw.playbookMode, sw.orgCap),
+    pilotVehicleIds: sw.pilotVehicleIds,
+    holdoutVehicleIds: sw.holdoutVehicleIds,
+    vehicleId: run.vehicle_id,
+    actionRisk: contract.risk,
+  });
+  const principal = policyPrincipal(c.key);
+  const record = (outcome: OpsStepOutcome, extra: { holdReason?: string; actionId?: string; why?: string } = {}) =>
+    d.store.recordStep({
+      orgId: run.org_id, run, stepKey: a.stepKey, attempt: cycle, kind: "act", outcome, mode, principal, factsHash: hash,
+      holdReason: extra.holdReason ?? null, actionId: extra.actionId ?? null,
+      detail: { playbook: c.key, capability: a.capability, driverId: a.driverId, ...(extra.why ? { why: extra.why } : {}) },
+    });
+
+  // Read immediately before the action: a switch thrown between two actions stops the second (D-ORC11).
+  if (mode === "off") {
+    await record("skipped", { why: KILL_SWITCH });
+    return { verdict: "cancelled", settle: { event: "cancel", reason: KILL_SWITCH } };
+  }
+
+  const prior = await d.store.readStep(run.org_id, run, a.stepKey, cycle);
+  if (prior) return resumeAction(d, run, c.key, a, contract, mode, prior, cycle);
+
+  const limits = { ...c.limits, ...(sw.limits ?? {}) };
+  const counted: OpsStepOutcome[] = mode === "watch" ? ["would_act"] : ["acted", "awaiting_confirm"];
+  const since = await d.dayStart(run.org_id, now);
+  const orgToday = await d.store.countSteps(run.org_id, c.key, counted, since, null);
+  const driverToday = a.driverId ? await d.store.countSteps(run.org_id, c.key, counted, since, a.driverId) : null;
+  const limit = orgToday >= limits.perOrgPerDay ? "org_limit" : driverToday !== null && driverToday >= limits.perDriverPerDay ? "driver_limit" : null;
+  if (limit) {
+    await record("held", { holdReason: limit });
+    return { verdict: "held", settle: { event: "hold", reason: limit } };
+  }
+
+  if (mode === "watch") {
+    // Watch: what it WOULD do is the evidence promotion reads (D-ORC11). Nothing is opened, nothing is sent.
+    await record("would_act");
+    return "next";
+  }
+  if (!d.executors[a.capability]) {
+    await record("held", { holdReason: "no_executor" });
+    return { verdict: "held", settle: { event: "hold", reason: `no_executor: ${a.capability}` } };
+  }
+  const opened = await d.store.openAction({ orgId: run.org_id, run, stepKey: a.stepKey, attempt: cycle, capability: a.capability, principal, request: a.request });
+  if (mode === "confirm") {
+    await record("awaiting_confirm", { actionId: opened.actionId });
+    return { verdict: "awaiting_confirm", settle: { event: "request_confirm" } };
+  }
+  await record("acted", { actionId: opened.actionId });
+  await execute(d, run, c.key, a, contract, mode, opened.actionId, null, cycle);
+  return "next";
+}
+
+/**
+ * The step for this key was already written — by this cycle before a crash, or before a person confirmed.
+ * Nothing is decided again; only an action that provably never started may run.
+ */
+async function resumeAction(d: OpsRunnerDeps, run: OpsRunRow, key: string, a: OpsPlannedAction, contract: ActionContract, mode: OpsMode, prior: { outcome: OpsStepOutcome; actionId: string | null }, cycle: number): Promise<ActResult> {
+  if (!prior.actionId) return "next"; // would_act, held or skipped: decided, recorded, done
+  const action = await d.store.readAction(run.org_id, prior.actionId);
+  if (!action) return { verdict: "failed", settle: { event: "fail", reason: `step names action ${prior.actionId}, which does not exist` } };
+  if (action.status === "sent") {
+    // Marked sent, then the process died: the call may have reached the vendor. Never resent (D-ORC15).
+    await d.store.actionTransition(run.org_id, prior.actionId, "mark_unverified", null, "runner restarted mid-call");
+    return "next";
+  }
+  if (action.status !== "pending") return "next";
+  if (action.approvedBy === null && mode !== "act") return { verdict: "awaiting_confirm", settle: { event: "request_confirm" } };
+  await execute(d, run, key, a, contract, mode, prior.actionId, action.approvedBy, cycle);
+  return "next";
+}
+
+async function execute(d: OpsRunnerDeps, run: OpsRunRow, key: string, a: OpsPlannedAction, contract: ActionContract, mode: OpsMode, actionId: string, approvedBy: string | null, cycle: number): Promise<void> {
+  const executor = d.executors[a.capability]!;
+  const idempotencyKey = opsIdempotencyKey(run.id, a.stepKey, cycle);
+  // BEFORE the call: from here a crash means "maybe sent", which is reconciled, never retried.
+  await d.store.actionTransition(run.org_id, actionId, "mark_sent");
+  let out: Awaited<ReturnType<OpsActionExecutor["execute"]>>;
+  try {
+    out = await withTimeout(executor.execute({ orgId: run.org_id, actionId, idempotencyKey, request: a.request }), contract.timeoutMs);
+  } catch (e) {
+    out = { kind: "unknown", error: e instanceof Error ? e.message : String(e) };
+  }
+  const status =
+    out.kind === "succeeded"
+      ? await d.store.actionTransition(run.org_id, actionId, "succeed", out.result)
+      : out.kind === "failed"
+        ? await d.store.actionTransition(run.org_id, actionId, "fail", null, out.error)
+        : await d.store.actionTransition(run.org_id, actionId, "mark_unverified", null, out.error);
+  // The policy acted, not a person: actor null, principal named (AI-NATIVE §10). A confirmer is named too.
+  await d.audit({
+    orgId: run.org_id,
+    actorId: null,
+    action: `ops.action.${status}`,
+    entity: "ops_action",
+    entityId: actionId,
+    meta: { principal: policyPrincipal(key), playbook: key, playbookVersion: run.playbook_version, capability: a.capability, runId: run.id, mode, approvedBy },
+  });
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout;
+  return Promise.race([p, new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms)))]).finally(() => clearTimeout(timer));
+}

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   OPS_PROMOTION_RULES,
   effectiveMode,
+  orgPlaybookMode,
   playbookCeiling,
   policyPrincipal,
   promotionVerdict,
@@ -106,4 +107,16 @@ describe("playbookCeiling", () => {
 
 it("names the policy principal policy:<key>", () => {
   expect(policyPrincipal("idling")).toBe("policy:idling");
+});
+
+describe("orgPlaybookMode — the playbook's row under the org cap", () => {
+  it("defaults to watch with no row, and no cap leaves the row as it is", () => {
+    expect(orgPlaybookMode(null, null)).toBe("watch");
+    expect(orgPlaybookMode("act", null)).toBe("act");
+  });
+  it("the cap only ever lowers", () => {
+    expect(orgPlaybookMode("act", "off")).toBe("off");
+    expect(orgPlaybookMode("act", "confirm")).toBe("confirm");
+    expect(orgPlaybookMode("watch", "act")).toBe("watch");
+  });
 });

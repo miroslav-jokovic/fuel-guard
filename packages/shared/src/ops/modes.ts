@@ -61,6 +61,15 @@ export function effectiveMode(i: ModeInputs): OpsMode {
   return lower(mode, modeCeilingForRisk(i.actionRisk));
 }
 
+/**
+ * The org's own mode for one playbook: its row (no row = `watch`, D-ORC11) under the org's cap row `'*'`
+ * (no row = no cap). The cap only ever lowers — it is the org-wide kill switch (0691).
+ */
+export function orgPlaybookMode(playbookMode: OpsMode | null, orgCap: OpsMode | null): OpsMode {
+  const own = playbookMode ?? OPS_DEFAULT_MODE;
+  return orgCap === null ? own : lower(own, orgCap);
+}
+
 // ─── Promotion ─────────────────────────────────────────────────────────────────────────────────
 
 /**
