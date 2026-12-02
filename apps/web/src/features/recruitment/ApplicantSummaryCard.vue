@@ -61,13 +61,14 @@ const facts = computed<Fact[]>(() => [
       <h2 class="text-sm font-semibold text-ink">Applicant summary</h2>
       <span v-if="stage" :class="[BADGE_BASE, toneClass(stage.tone)]" data-test="applicant-stage">{{ stage.label }}</span>
     </div>
-    <FactList class="mt-4" :facts="facts">
+    <!-- Two a row: four put the email in a quarter of the card, where it broke mid-word (screenshots, 2026-12-02). -->
+    <FactList class="mt-4" :facts="facts" :columns="2">
       <template #value-phone>
-        <PhoneContact v-if="driver?.phone" :phone="driver.phone" :name="driver.full_name" />
+        <span v-if="driver?.phone" class="whitespace-nowrap"><PhoneContact :phone="driver.phone" :name="driver.full_name" /></span>
         <span v-else class="text-ink-muted">—</span>
       </template>
       <template #value-email>
-        <a v-if="email" :href="`mailto:${email}`" class="break-all text-link hover:text-link-hover">{{ email }}</a>
+        <a v-if="email" :href="`mailto:${email}`" class="break-words text-link hover:text-link-hover [overflow-wrap:anywhere]">{{ email }}</a>
         <span v-else class="text-ink-muted">—</span>
       </template>
     </FactList>

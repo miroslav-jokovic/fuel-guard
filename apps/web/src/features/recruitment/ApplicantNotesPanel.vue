@@ -90,12 +90,14 @@ async function togglePin(note: ApplicantNote): Promise<void> {
             class="rounded-surface bg-surface-muted p-3"
             data-test="note"
           >
-            <div class="flex flex-wrap items-baseline justify-between gap-2">
-              <p class="text-xs text-ink-muted">
+            <!-- The byline wraps in its own space and Pin stays on its line: wrapping the ROW put "Unpin" alone
+                 under a long byline in a narrow column (screenshots, 2026-12-02). -->
+            <div class="flex items-start justify-between gap-2">
+              <p class="min-w-0 flex-1 text-xs text-ink-muted">
                 <span v-if="note.pinned" class="font-medium text-ink">Pinned · </span>
                 {{ note.author_name }} · {{ formatDisplayDateTime(note.created_at) }}
               </p>
-              <BaseButton v-if="canWrite" size="sm" variant="ghost" :disabled="pin.isPending.value" @click="togglePin(note)">
+              <BaseButton v-if="canWrite" size="sm" variant="ghost" class="ml-auto shrink-0" :disabled="pin.isPending.value" @click="togglePin(note)">
                 {{ note.pinned ? "Unpin" : "Pin to top" }}
               </BaseButton>
             </div>

@@ -245,10 +245,11 @@ function openClose(request: { requestId: string; status: MedstopCloseStatus }): 
         screen, the summary and its next step first. ⚠ This moves §9 P10's notes-above-the-work: on a wide
         screen the notes and the activity are still at the top, in the side column; on a narrow one they
         come after the work, because two screens of notes before the step that is waiting was the audit's
-        finding. The other record pages keep one column; this one splits only from `xl`, where a 22rem
-        column still leaves the checklist the width it had.
+        finding. The other record pages keep one column; this one splits only from 1400 px, measured: at a
+        1280 px window with the sidebar open the work column was 479 px and the checklist's step names clipped
+        under their badges, at 1440 it is 639 px and every row reads (screenshots, 2026-12-02).
       -->
-      <div class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
+      <div class="grid grid-cols-1 gap-6 min-[1400px]:grid-cols-[minmax(0,1fr)_22rem] min-[1400px]:items-start">
       <div class="min-w-0 space-y-6">
       <ApplicantSummaryCard
         :driver="driver ?? null"
