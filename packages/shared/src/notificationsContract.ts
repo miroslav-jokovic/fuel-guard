@@ -205,6 +205,14 @@ export const NOTIFICATION_CATEGORIES = [
    * Settings › API access. Mirrored in the CHECK (0687); nothing writes it until API-3c's scheduler merges.
    */
   "api_token_expiring",
+  /**
+   * Operations briefings (OPERATIONS-ORCHESTRATOR-PLAN D-ORC25, ORC-R1, Q-ORC11): the daily and the weekly
+   * management email. Each is an alert route (briefingAlerts.ts), so the key is also its bell category:
+   * "your briefing is ready" for a carrier that adds the bell, and the bell that says a briefing was NOT
+   * sent because a figure failed. Mirrored in the CHECK (0690); nothing writes them until ORC-R1b's scheduler merges.
+   */
+  "ops_briefing_daily",
+  "ops_briefing_weekly",
 ] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
 
@@ -271,6 +279,8 @@ export const NOTIFICATION_CATEGORY_LABELS: Record<NotificationCategory, string> 
   broker_mail_backup: "Broker email unanswered (backup)",
   follow_up_urgent: "Urgent follow-ups",
   api_token_expiring: "API tokens expiring",
+  ops_briefing_daily: "Daily operations briefing",
+  ops_briefing_weekly: "Weekly operations briefing",
 };
 
 /**
