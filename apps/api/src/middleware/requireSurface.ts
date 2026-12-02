@@ -69,7 +69,9 @@ export function requireSurface(key: string) {
   const surface = catalogued(key, "requireSurface");
   const holds = holdsSurface(key);
 
-  return (req: Request, res: Response, next: NextFunction): void => {
+  // `surface` names the screen for the API route index (INTEGRATION-API-PLAN D-API9). Deliberately not a
+  // `gateKind`: that marker is the route-gate ledger's, and this gate's coverage is pinned there already.
+  const gate = (req: Request, res: Response, next: NextFunction): void => {
     if (!req.auth?.orgId) {
       res.status(403).json(apiError("no_membership", "Account is not linked to an organization yet"));
       return;
@@ -86,4 +88,5 @@ export function requireSurface(key: string) {
       }
     })();
   };
+  return Object.assign(gate, { surface: key });
 }

@@ -1,3 +1,4 @@
+import "./recordMountPaths.js";
 import { createApp } from "../app.js";
 import { loadEnv } from "../env.js";
 import { readFileSync } from "node:fs";
@@ -18,9 +19,14 @@ export type Layer = {
     specs?: unknown;
     adminOnly?: string;
     roles?: string[];
+    permission?: string;
+    /** `requireSurface(key)`'s screen — read by the API route index, not a gate marker (D-API9). */
+    surface?: string;
   };
   route?: { path?: string; stack: Layer[]; methods?: Record<string, boolean> };
   matchers?: Array<(p: string) => unknown>;
+  /** Set by `recordMountPaths.ts`: the path a nested router was mounted at. */
+  mountPath?: string;
 };
 
 /**
@@ -37,29 +43,26 @@ export const gateLabel = (h?: Layer["handle"]): string | null => {
   return h.gateKind;
 };
 
-/** Every route reachable under `prefix`, with the gates that stand in front of it. */
-function walkRoutes(stack: Layer[], prefix: string, inherited: string[], out: Map<string, string[]>): void {
+/** Every route reachable under `prefix`, with every handler that runs before it (gates and the rest). */
+function walkHandlers(stack: Layer[], prefix: string, inherited: Handle[], out: Map<string, Handle[]>, nested: boolean): void {
   const pending = [...inherited];
   for (const layer of stack) {
     if (layer.route) {
-      const gates = [...pending];
-      for (const l of layer.route.stack) {
-        const g = gateLabel(l.handle);
-        if (g) gates.push(g);
-      }
       const methods = Object.keys(layer.route.methods ?? {}).join(",").toUpperCase();
-      out.set(`${methods} ${prefix}${layer.route.path ?? ""}`, gates);
+      out.set(`${methods} ${prefix}${layer.route.path ?? ""}`, [...pending, ...layer.route.stack.map((l) => l.handle).filter((h): h is Handle => !!h)]);
       continue;
     }
-    const g = gateLabel(layer.handle);
-    // A gate mounted with `router.use` guards everything declared after it in the same router.
-    if (g) {
-      pending.push(g);
-      continue;
-    }
-    if (Array.isArray(layer.handle?.stack)) walkRoutes(layer.handle.stack, prefix, pending, out);
+    // A handler mounted with `router.use` runs before everything declared after it in the same router.
+    if (Array.isArray(layer.handle?.stack)) walkHandlers(layer.handle.stack, nested ? prefix + (layer.mountPath ?? "") : prefix, pending, out, nested);
+    else if (layer.handle) pending.push(layer.handle);
   }
 }
+
+type Handle = NonNullable<Layer["handle"]>;
+
+/** The gates in front of each route, from its handlers: those that declare themselves (`gateKind`). */
+const toGates = (handlers: Map<string, Handle[]>): Map<string, string[]> =>
+  new Map([...handlers].map(([k, hs]) => [k, hs.map(gateLabel).filter((g): g is string => g !== null)]));
 
 /** Discover mounts from app.ts source — the same detector routeGates.test.ts uses, same reason. */
 function mountedApiRouters(): string[] {
@@ -71,7 +74,7 @@ function mountedApiRouters(): string[] {
   return [...new Set([...src.matchAll(re)].map((m) => m[1]!))];
 }
 
-export function everyRoute(): Map<string, string[]> {
+function createWalkedApp(): Layer[] {
   const env = loadEnv({
     ...process.env,
     SUPABASE_URL: "https://example.supabase.co",
@@ -79,13 +82,22 @@ export function everyRoute(): Map<string, string[]> {
     SUPABASE_JWT_SECRET: "test-secret-test-secret-test-secret!!",
   });
   const app = createApp(env);
-  const stack: Layer[] = (app as unknown as { router: { stack: Layer[] } }).router.stack;
-  const out = new Map<string, string[]>();
+  return (app as unknown as { router: { stack: Layer[] } }).router.stack;
+}
+
+/**
+ * Every route with every handler in front of it — what the API route index reads (INTEGRATION-API-PLAN
+ * D-API9). `withMount` adds the handlers `app.use` puts beside a router at its mount (`requireAuth`,
+ * `requireAuthFirstStep`, …); the gate walk below leaves them out, as it always has.
+ */
+export function everyRouteHandlers(withMount = false, nested = false): Map<string, Handle[]> {
+  const stack = createWalkedApp();
+  const out = new Map<string, Handle[]>();
   for (const mount of mountedApiRouters()) {
-    for (const layer of stack) {
-      if (layer.route) continue;
-      if (!(layer.matchers ?? []).some((m) => Boolean(m(mount)))) continue;
-      if (Array.isArray(layer.handle?.stack)) walkRoutes(layer.handle.stack, mount, [], out);
+    const atMount = stack.filter((l) => !l.route && (l.matchers ?? []).some((m) => Boolean(m(mount))));
+    const beside = withMount ? atMount.filter((l) => !Array.isArray(l.handle?.stack)).map((l) => l.handle).filter((h): h is Handle => !!h) : [];
+    for (const layer of atMount) {
+      if (Array.isArray(layer.handle?.stack)) walkHandlers(layer.handle.stack, mount, beside, out, nested);
     }
   }
   /**
@@ -94,11 +106,16 @@ export function everyRoute(): Map<string, string[]> {
    * endpoint a walker that only looked at mounts would never report. `mountedApiRouters()` reads
    * `app.use(...)` lines, so an `app.get("/api/…")` is invisible to it by construction.
    */
-  walkRoutes(
+  walkHandlers(
     stack.filter((l) => typeof l.route?.path === "string" && l.route.path.startsWith("/api")),
     "",
     [],
     out,
+    nested,
   );
   return out;
+}
+
+export function everyRoute(): Map<string, string[]> {
+  return toGates(everyRouteHandlers(false, true));
 }
