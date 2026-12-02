@@ -168,7 +168,7 @@ export default function Home() {
             haptics.select();
             setAlertsExpanded(true);
           }}
-          className="min-h-11 justify-center"
+          className="min-h-12 justify-center"
         >
           <AppText variant="caption" tone="muted">{`+${alerts.length - 1} more · tap to show`}</AppText>
         </Pressable>

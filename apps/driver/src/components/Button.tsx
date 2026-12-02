@@ -55,7 +55,7 @@ const LABEL_TONE_ON_HERO: Partial<Record<Variant, TextTone>> = {
 };
 /** Pills at the three driver targets: 44 reachable, 48 routine, 56 driving-critical. */
 const SIZE: Record<Size, { view: string; icon: number; gap: number }> = {
-  sm: { view: 'min-h-11 rounded-full px-4', icon: 18, gap: 8 },
+  sm: { view: 'min-h-12 rounded-full px-4', icon: 18, gap: 8 },
   md: { view: 'min-h-12 rounded-full px-5', icon: 20, gap: 8 },
   lg: { view: 'min-h-14 rounded-full px-6', icon: 22, gap: 10 },
 };

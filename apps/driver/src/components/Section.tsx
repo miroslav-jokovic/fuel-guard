@@ -38,7 +38,7 @@ export function Section({
             <Pressable
               accessibilityRole="button"
               onPress={action.onPress}
-              className="min-h-11 justify-center"
+              className="min-h-12 justify-center"
               hitSlop={8}
             >
               <AppText weight="medium" variant="supporting" tone="action" >{action.label}</AppText>
