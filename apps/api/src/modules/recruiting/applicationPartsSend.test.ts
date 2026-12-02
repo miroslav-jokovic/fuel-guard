@@ -188,7 +188,8 @@ describe("send again on an applicant who was only added", () => {
     const out = await sendLinkAgainHonouringParts(rec.client, env, { orgId: ORG, userId: USER, driverId: DRIVER }, NOW);
     if (isApplicationLinkError(out)) throw new Error(JSON.stringify(out));
     expect(out.mode).toBe("resent");
-    expect(rec.rpcs()).toEqual([]);
+    // The resent mail's communication-ledger row (ORC-M3, D-ORC17) is the one RPC; nothing about the parts moves.
+    expect(rec.rpcs().filter((r) => r.fn !== "record_communication")).toEqual([]);
   });
 });
 

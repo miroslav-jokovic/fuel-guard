@@ -90,6 +90,7 @@ export async function sendDocumentsLink(
   const link = `${env.WEB_APP_URL}/apply/${token}`;
   const delivery = await deliverApplicationMail(
     env, inv.email, renderDocumentsLinkEmail(await carrierName(admin, orgId), link, DOCUMENTS_LINK_TTL_DAYS),
+    { admin, orgId, driverId: inv.driver_id }, // ORC-M3
   );
   return { link, expiresAt, delivery };
 }

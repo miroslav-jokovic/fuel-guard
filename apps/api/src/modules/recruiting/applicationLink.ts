@@ -200,7 +200,7 @@ export async function createApplicationInvite(
   const link = applyLink(env, token);
   // §12 MT2: the carrier's wording for the invitation, with the applicant's first name (D-MT3).
   const { vars, wording } = await messageInputs(admin, input.orgId, input.driverId, "invitation", days);
-  const delivery = await deliverApplicationMail(env, input.email, renderApplicantEmail("invitation", vars, link, wording));
+  const delivery = await deliverApplicationMail(env, input.email, renderApplicantEmail("invitation", vars, link, wording), { admin, orgId: input.orgId, driverId: input.driverId }); // ORC-M3
   const text = input.text
     ? await inviteByText(admin, env, {
       orgId: input.orgId, userId: input.userId, driverId: input.driverId, invitationId: invitation.id, days,
@@ -272,7 +272,7 @@ export async function resendOnInvitation(
   const link = how.path ? `${env.WEB_APP_URL}${how.path(token)}` : applyLink(env, token);
   const carrier = await carrierName(admin, input.orgId);
   const days = Math.max(1, Math.round((Date.parse(expiresAt) - now.getTime()) / 86_400_000));
-  const delivery = await deliverApplicationMail(env, invitation.email, (how.email ?? renderApplicationLinkResentEmail)(carrier, link, days));
+  const delivery = await deliverApplicationMail(env, invitation.email, (how.email ?? renderApplicationLinkResentEmail)(carrier, link, days), { admin, orgId: input.orgId, driverId: invitation.driver_id }); // ORC-M3
   return { invitation: rows[0]!, link, delivery, text: null, mode: "resent" };
 }
 

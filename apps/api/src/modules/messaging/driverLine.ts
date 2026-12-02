@@ -3,6 +3,7 @@ import { canSendSmsAt, DRIVER_TEXT_CONSENT, driverTextHelpReply, isHelpMessage, 
 import type { Env } from "../../env.js";
 import { writeAudit } from "../../lib/audit.js";
 import { redactNumber, sendSms, smsConfigured, type SmsLine } from "../../lib/sms.js";
+import { recordSmsSend } from "./communicationsSenders.js";
 
 /**
  * The driver-operations texting line (D-TR19; SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS Q-TR9 (a), 0666).
@@ -105,6 +106,7 @@ export const driverLineTexter = (zoneOf: (admin: SupabaseClient, orgId: string) 
     const zone = await zoneOf(admin, orgId);
     if (!canSendSmsAt(now, zone)) return { ok: false, detail: "Not texted: we text between 9 am and 8 pm. Send again then, or copy the link." };
     const r = await sendSms(env, { to: phone, body, line: DRIVER_TEXT_LINE });
+    await recordSmsSend(admin, { orgId, to: phone, body, ok: r.ok, messageId: r.messageId }); // ORC-M3, D-ORC17
     return r.ok ? { ok: true, detail: null } : { ok: false, detail: `Not texted${r.detail ? `: ${r.detail}` : "."}` };
   },
 });
