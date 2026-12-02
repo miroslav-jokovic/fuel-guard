@@ -21,6 +21,7 @@ export { memberDevicesRouter, myDevicesRouter } from "./routes/memberDevices.js"
 export { secondFactorRouter } from "./routes/secondFactor.js";
 export { deliverInvite, type InviteDelivery } from "./inviteDelivery.js";
 export { membersRouter } from "./routes/members.js";
+export { startApiTokenExpiryScheduler } from "./apiKeys/apiKeyExpiry.js";
 export { usersWhoManage, usersInRoles, lookupMemberRole, listOfficeMembers, type OfficeMember } from "./memberLookup.js";
 export { savedViewsRouter } from "./routes/savedViews.js";
 export { orgSettingsRouter } from "./routes/orgSettings.js";
