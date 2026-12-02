@@ -17,7 +17,7 @@ const valid: PlaybookContract<Facts, Hold> = {
   ],
   holdReasons: ["not_idle", "off_duty"],
   gate: (f) => (!f.position.idle ? { hold: "not_idle" } : !f.hos.onDuty ? { hold: "off_duty" } : { act: true }),
-  actions: ["samsara.message_driver"],
+  actions: ["messaging.message_driver"],
   recheckAfterMin: 15,
   maxAttempts: 2,
   escalation: [{ afterMin: 30, toRole: "fleet_manager" }, { afterMin: 60, toRole: "admin" }],

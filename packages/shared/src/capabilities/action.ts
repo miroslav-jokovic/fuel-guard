@@ -46,7 +46,7 @@ const ACTION_KEY_RE = /^[a-z][a-z0-9_-]*\.[a-z][a-z0-9_]*$/;
 export const ACTION_MAX_TIMEOUT_MS = 120_000;
 
 export interface ActionContract<TInput extends z.ZodType = z.ZodType> {
-  /** Unique across the registry, `<module>.<verb>` — e.g. `samsara.message_driver`, `efs.card_lock`. */
+  /** Unique across the registry, `<module>.<verb>` — e.g. `messaging.message_driver`, `efs.card_lock`. */
   key: string;
   /** The module that owns the credential and implements the call. */
   module: string;
