@@ -34,24 +34,31 @@ if (process.argv.includes("--self-test")) {
   process.exit(0);
 }
 
-const fresh = join(mkdtempSync(join(tmpdir(), "api-openapi-")), "openapi.v1.json");
-execFileSync("pnpm", ["--silent", "--filter", "@silvicom/api", "exec", "tsx", "src/scripts/apiOpenApi.ts", fresh], {
+const freshDir = mkdtempSync(join(tmpdir(), "api-openapi-"));
+const fresh = join(freshDir, "openapi.v1.json");
+const freshChangelog = join(freshDir, "CHANGELOG.md");
+execFileSync("pnpm", ["--silent", "--filter", "@silvicom/api", "exec", "tsx", "src/scripts/apiOpenApi.ts", fresh, freshChangelog], {
   cwd: ROOT,
   stdio: ["ignore", "ignore", "inherit"],
   env: { ...process.env, NODE_ENV: "test" },
 });
 const next = readFileSync(fresh, "utf8");
+const nextChangelog = readFileSync(freshChangelog, "utf8");
 
 if (!process.argv.includes("--check")) {
   mkdirSync(join(ROOT, "docs/api"), { recursive: true });
   writeFileSync(TARGET, next);
-  console.log(`✓ wrote ${REL}`);
+  writeFileSync(CHANGELOG, nextChangelog);
+  console.log(`✓ wrote ${REL} and docs/api/CHANGELOG.md`);
   process.exit(0);
 }
 
 const problems = [];
 if (!existsSync(TARGET) || readFileSync(TARGET, "utf8") !== next) {
   problems.push(`${REL} is stale: run \`pnpm gen:api-openapi\` and commit it.`);
+}
+if (!existsSync(CHANGELOG) || readFileSync(CHANGELOG, "utf8") !== nextChangelog) {
+  problems.push("docs/api/CHANGELOG.md is stale or hand-edited: edit packages/shared/src/publicApi/changelog.ts, then `pnpm gen:api-openapi`.");
 }
 
 const base = baseRef({ root: ROOT, pinnedEnv: "API_COMPAT_BASE" });
@@ -67,7 +74,7 @@ try {
 }
 if (mainSpec) {
   const today = new Date().toISOString().slice(0, 10);
-  const changelog = existsSync(CHANGELOG) ? readFileSync(CHANGELOG, "utf8") : "";
+  const changelog = nextChangelog;
   for (const p of compatProblems(mainSpec, JSON.parse(next), { today, changelog })) problems.push(`breaks /v1 for partners — ${p}`);
 }
 

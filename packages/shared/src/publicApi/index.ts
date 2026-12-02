@@ -6,3 +6,4 @@ export * from "./loads.js";
 export * from "./fuel.js";
 export * from "./resources.js";
 export * from "./openapi.js";
+export * from "./changelog.js";
