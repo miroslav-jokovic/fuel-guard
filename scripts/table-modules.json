@@ -1916,6 +1916,17 @@
         "why": "equipment bills typed by the shop (0530, M10a): a handful a month \u2014 tablets and truck gear bought outside FleetPal, plus a link per FleetPal purchase order (33 measured 2026-10-28). RETENTION_FORBIDDEN: it is the record of what was paid."
       }
     },
+    "equipment_items": {
+      "module": "maintenance",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "static",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": null,
+        "why": "saved equipment items (0688, EI1): one row per product the shop buys \u2014 a tablet model, an extinguisher, a strap size. Tens per org; grows when a new product is bought, never with time or fleet size (1 on production after the backfill, 2026-12-01)."
+      }
+    },
     "inventory_assets": {
       "module": "maintenance",
       "layer": "core",
