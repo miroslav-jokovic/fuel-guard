@@ -1,4 +1,4 @@
-# Truck and trailer records: one source of truth, full history, live dates. Plan (2026-12-01), **OPEN — waits on Q-UR1..Q-UR4**
+# Truck and trailer records: one source of truth, full history, live dates. Plan (2026-12-01), **RULED 2026-12-01 (owner: "as recommended") — building UR0–UR2**
 
 Owner's ask, 2026-12-01: *"Based on the truck and trailer list, our collectors have all documents for each
 truck and trailer collected, and this is the main source of truth; on top of it we build the alerts and
@@ -106,8 +106,9 @@ paper filed at 09:00 clears its alert in the afternoon, not at 09:00.
   record (the 360 finalize does, because 360 made the paper), or it leaves a proposal a person accepts (McLeod
   import, office upload, any future collector). Q-UF2 stands: a date read by a machine is never written
   without a person accepting it.
-- **D-UR3 — The newest by date is current, whatever order things were entered in.** Ordered by
-  `effective_from`, then `issued_at`; on a tie, the later entry wins (today's behaviour). An older paper filed
+- **D-UR3 — The newest by date is current, whatever order things were entered in.** A row's date is the
+  paper's own: `issued_at`, else `effective_from` (built in 0685, which records why `issued_at` comes first
+  and why `expires_at` was rejected); on a tie, the later entry wins (today's behaviour). An older paper filed
   late goes straight into history. This applies to every subject, drivers included — a late-filed old
   medical card has the same problem.
 - **D-UR4 — The unit-row date columns become McLeod's claim, not the answer.** One reader resolves each unit's
@@ -160,9 +161,8 @@ unit-papers:propose -- --org <uuid> [--apply]` (dry run default, prints the pape
 every original unit paper of a dated kind (`annual_inspection`, `registration`, `irp`) that no current or
 superseded certification cites, run the `compliance_paper` reader and write one `file_intake_items` row:
 scope = the unit, `filed_document_id` = the paper, proposed kind and dates, plus McLeod's date for the
-comparison. Idempotent by document id. *Prerequisite:* 0505's decision constraint must allow a `pending`
-row that already names its document; if it does not, UR1 starts with a migration relaxing it for unit
-scope. *Done when* a dry run on production lists ~1,359 papers and `--apply` on staging writes one row each.
+comparison. Idempotent by document id. *Schema:* 0505's checks do not let a pending row carry
+`filed_document_id`, so 0686 adds `on_file_document_id` (one row per paper, unique) and ships in UR0's merge. *Done when* a dry run on production lists ~1,359 papers and `--apply` on staging writes one row each.
 
 **UR2 — Unit papers to check (web + API).** Reuse the driver intake filing path for units:
 `paperIntakeFiling.ts` accepts tractor/trailer scope and files a certification through
@@ -206,19 +206,19 @@ except the McLeod sweep.
 
 ---
 
-## 5. Open questions (owner)
+## 5. Questions: all answered 2026-12-01
 
-- **Q-UR1 — Accept the ~1,359 imported papers one by one, or in bulk where the reader and McLeod agree?**
+- **Q-UR1 — Accept the ~1,359 imported papers one by one, or in bulk where the reader and McLeod agree?** **Answered: the recommendation, owner 2026-12-01 ("as recommended").**
   (a) one by one; (b) one "accept all that agree" action, a person still deciding, disagreements and
   unreadable papers one by one. *Recommendation:* (b). It keeps Q-UF2's rule (a person accepts every date) at
   a cost of minutes rather than days.
-- **Q-UR2 — While a paper waits for review, which date drives alerts?** (a) McLeod's typed date, marked
+- **Q-UR2 — While a paper waits for review, which date drives alerts?** **Answered: the recommendation, owner 2026-12-01 ("as recommended").** (a) McLeod's typed date, marked
   "from McLeod"; (b) none — the unit reads "date not recorded" and alerts on that. *Recommendation:* (a): an
   alarm never disappears because a review is pending, and the mark keeps it honest.
-- **Q-UR3 — Who reviews and accepts unit papers?** (a) holders of `equipment` manage (the shop manager and
+- **Q-UR3 — Who reviews and accepts unit papers?** **Answered: the recommendation, owner 2026-12-01 ("as recommended").** (a) holders of `equipment` manage (the shop manager and
   whoever else the matrix grants); (b) the office (`roster`). *Recommendation:* (a) — the people equipment
   alerts already go to, read from the permissions matrix rather than a new role list.
-- **Q-UR4 — Annual inspections page: one list or two tabs?** (a) one list with a source column; (b) "Done in
+- **Q-UR4 — Annual inspections page: one list or two tabs?** **Answered: the recommendation, owner 2026-12-01 ("as recommended").** (a) one list with a source column; (b) "Done in
   360" and "Papers" tabs. *Recommendation:* (a): the question the page answers is "is this truck covered",
   not "who inspected it".
 
@@ -238,3 +238,7 @@ except the McLeod sweep.
 
 - 2026-12-01 — Plan written after the owner's question; measurements in §1 taken read-only on production
   the same day. Nothing built.
+- 2026-12-01 — **Owner ruled Q-UR1–Q-UR4 "as recommended".** UR0 built (`claude/unit-records-ur0`):
+  migration 0685 (`insert_certification` keeps the newest-dated row current; a retried id returns its row)
+  and 0686 (`file_intake_items.on_file_document_id`, UR1's schema, shipped here so its first reader is a
+  later merge). Matrix `certification-newest-by-date.test.mjs`, 28 checks; 10 fail with 0685 removed.

@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
  * A stable uuid derived from a key, for a row whose idempotency is keyed on a caller-supplied id.
  *
  * Derived rather than random so a retried act lands on the SAME row — `fileGeneratedDocument` and
- * `insertCertification` both return the existing row for an id they have seen, and a `randomUUID()` would
+ * `insertCertification` both return the existing row for an id they have seen (the certification since 0685), and a `randomUUID()` would
  * file a second copy every time somebody clicked twice. First written for the annual inspection's finalize
  * (`maintenance/inspections/finalize.ts`); the roadside repair certification (IC11 B2) is the second caller.
  *
