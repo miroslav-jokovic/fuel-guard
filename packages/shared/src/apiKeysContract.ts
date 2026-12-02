@@ -28,12 +28,15 @@ const tokenName = z.string().trim().min(1, "Give the token a name").max(80);
 /** No default here: an edit that does not mention the list must leave it alone, never empty it. */
 const ipAllowlist = z.array(z.string().trim().regex(CIDR, "Not an IP address or network")).max(20);
 
+/** A new token's requests per minute unless the admin sets another; the developer portal quotes it (API-5). */
+export const API_TOKEN_DEFAULT_RATE_PER_MINUTE = 300;
+
 /** What an admin chooses for a token, beyond who it is for. */
 export const tokenSettingsSchema = z.object({
   name: tokenName,
   ceiling: tokenCeilingSchema,
   ipAllowlist: ipAllowlist.default([]),
-  rateLimitPerMinute: z.number().int().min(1).max(6000).default(300),
+  rateLimitPerMinute: z.number().int().min(1).max(6000).default(API_TOKEN_DEFAULT_RATE_PER_MINUTE),
   mayStepUp: z.boolean().default(false),
   expiresInDays: z.number().int().min(1).max(365).default(365),
 });

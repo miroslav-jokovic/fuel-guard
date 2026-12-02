@@ -103,6 +103,8 @@ const PROBES = [
   // P3's three published documents. Probed like any other route, and public for a reason unrelated
   // to the auth pages': these are the URLs the two app stores fetch, with no session and no cookie.
   "/privacy", "/terms", "/support", "/sms-terms",
+  // API-5's developer portal — public and indexable, read by a partner before they hold a token.
+  "/developers",
   // G1's operator-visited dead ends. The catch-all is deliberately NOT probed here — an unmatched
   // URL is the one case this file cannot express as "declared path resolves to itself", and it has
   // its own suite in `notFound.test.ts`.
@@ -226,6 +228,7 @@ describe("the route table survives being split by area", () => {
       // deliberately indexable. Served on careers.silvicominc.com too (D-AP9).
       "/careers/:handle",
       "/careers/:handle/jobs/:openingId",
+      "/developers", // API-5 — the API portal a partner reads before holding a token; built from the shared contracts, reads no server data
       "/error",
       "/forgot-password", // 0363 — asks for a reset link; the API answers one sentence for every address
       "/login",

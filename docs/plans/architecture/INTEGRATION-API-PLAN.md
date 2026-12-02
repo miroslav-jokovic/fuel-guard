@@ -695,3 +695,16 @@ build straight through. (c) Wait for Phase 2 for all of it.
     published; money held back (Q-API10).
   - `V1Resource.module`: loads and stops also pass `requireModule("dispatch")`, as `/api/dispatch` does.
 
+- 2026-12-02 — **API-5 built: `/developers`**, public and indexable, in `PublicLayout`. A first-call guide
+  (token, curl, paging and sync), limits and errors, the reference and the changelog. Nothing on it is
+  typed twice:
+  - the reference is `buildOpenApiV1()` read by `features/developers/apiReference.ts`, so a field reaches
+    the portal in the merge that adds it, and a test holds the portal's fields to the spec's;
+  - the changelog moved into `publicApi/changelog.ts` (`V1_CHANGELOG`). `docs/api/CHANGELOG.md` is now
+    generated from it by `pnpm gen:api-openapi`, and `lint:api-compat` fails a hand-edited or stale copy;
+  - page size and a token's default rate (`API_TOKEN_DEFAULT_RATE_PER_MINUTE`, newly named) are the
+    contract's constants.
+  The OpenAPI file is downloaded from the page, built in the browser by the same function. Linked from
+  Settings › API access ("Developer guide"). The access-request address is `VITE_SUPPORT_EMAIL`. Without
+  it, the page says to ask the carrier. Still open before an outside company gets a production token:
+  A-API1 (terms).
