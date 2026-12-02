@@ -43,6 +43,7 @@ export { recordVehicleFleetCodes, recordVehicleWindingDown, type FleetPlacement,
 // (ads D1c) both call it, so `identity_source: "manual"` and the `driver.created` audit cannot drift.
 export { createDriverRecord } from "./driverCreate.js";
 export { listDriversV1 } from "./v1Drivers.js"; // INTEGRATION-API-PLAN API-4a: GET /v1/drivers
+export { listTrailersV1, listTrucksV1 } from "./v1Equipment.js"; // API-4b: GET /v1/trucks, /v1/trailers
 export { rosterDriversRouter } from "./routes/drivers.js";
 export { rosterArchiveRouter } from "./routes/archive.js";
 export { rosterCredentialsRouter } from "./routes/credentials.js";

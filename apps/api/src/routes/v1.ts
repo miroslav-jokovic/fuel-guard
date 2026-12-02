@@ -6,7 +6,10 @@ import { apiError, asyncHandler } from "../lib/http.js";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
 import { getAppLocals } from "../lib/appLocals.js";
 import { decodeV1Cursor, type V1Page } from "../lib/v1Paging.js";
-import { listDriversV1 } from "../modules/roster/index.js";
+import { listDriversV1, listTrailersV1, listTrucksV1 } from "../modules/roster/index.js";
+import { listLoadStopsV1, listLoadsV1 } from "../modules/loads/index.js";
+import { listFuelTransactionsV1 } from "../modules/fuel/index.js";
+import { requireModule } from "../middleware/requireModule.js";
 
 /**
  * The Stable tier, `/v1` (INTEGRATION-API-PLAN D-API12–14, API-4a).
@@ -18,7 +21,8 @@ import { listDriversV1 } from "../modules/roster/index.js";
  *    system principal's AuthContext, with its scope grid, its IP allow-list and its per-token limit;
  *    a browser session is accepted too (the same caller may read the same data either way);
  *  - each route is gated by `requireSection(<resource's section>, "view")` — the section the web page
- *    for that data checks — so a token whose grid does not tick it gets 403 here as on `/api`;
+ *    for that data checks — so a token whose grid does not tick it gets 403 here as on `/api`; and by
+ *    `requireModule(<module>)` first where the page's router has one (loads: `dispatch`);
  *  - the rows come from the owning module's read (`listDriversV1` in roster), which org-filters.
  *
  * ── ONE CATALOGUE ────────────────────────────────────────────────────────────────────────────────
@@ -31,6 +35,11 @@ type V1List = (admin: SupabaseClient, orgId: string, page: V1ListQuery) => Promi
 
 const LISTS: { [P in (typeof V1_RESOURCES)[number]["path"]]: V1List } = {
   "/drivers": listDriversV1,
+  "/trucks": listTrucksV1,
+  "/trailers": listTrailersV1,
+  "/loads": listLoadsV1,
+  "/load-stops": listLoadStopsV1,
+  "/fuel-transactions": listFuelTransactionsV1,
 };
 
 /**
@@ -57,9 +66,11 @@ export function v1Router(): Router {
 
   for (const resource of V1_RESOURCES) {
     const list = LISTS[resource.path];
+    // The carrier's module switch first, where the page's own router has one (dispatch), then the section.
+    const gates = "module" in resource ? [requireModule(resource.module), requireSection(resource.section, "view")] : [requireSection(resource.section, "view")];
     router.get(
       resource.path,
-      requireSection(resource.section, "view"),
+      ...gates,
       asyncHandler(async (req, res) => {
         const q = v1ListQuerySchema.safeParse(req.query);
         if (!q.success) {

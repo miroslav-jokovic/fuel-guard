@@ -96,7 +96,9 @@ describe("/v1 — one catalogue", () => {
     const routes = [...everyRoute()].filter(([k]) => k.startsWith("GET /v1/"));
     expect(routes.map(([k]) => k).sort()).toEqual(V1_RESOURCES.map((r) => `GET /v1${r.path}`).sort());
     for (const r of V1_RESOURCES) {
-      expect(new Map(routes).get(`GET /v1${r.path}`)).toContain(`role(${r.section}/view)`);
+      const gates = new Map(routes).get(`GET /v1${r.path}`) ?? [];
+      expect(gates).toContain(`role(${r.section}/view)`);
+      if ("module" in r) expect(gates.some((g) => g.startsWith("module"))).toBe(true);
     }
   });
 });

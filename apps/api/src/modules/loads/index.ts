@@ -53,3 +53,4 @@ export { dispatchStopDocumentReads, runStopDocumentRead, type StopDocumentReadOu
 // McLeod's projected loads, written by the one module that owns `loads` (LOADS-MIRROR-PLAN.md LR4).
 // `mcleod` reads its raw tables and calls this; it never writes `loads` for the mirror itself.
 export { applyMirroredLoads, readMirroredLinks, type MirroredLinks, type MirroredLoad, type MirrorWriteResult } from "./mirrorLoads.js";
+export { listLoadStopsV1, listLoadsV1 } from "./v1Loads.js"; // INTEGRATION-API-PLAN API-4b: GET /v1/loads, /v1/load-stops
