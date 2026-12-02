@@ -622,6 +622,15 @@ build straight through. (c) Wait for Phase 2 for all of it.
     `POST /api/maintenance/inspections/:id/delete-record`.
   - Deferred to API-4: request/response schemas per route. `validateBody` carries no schema marker yet; the
     OpenAPI generator is where it is needed.
+- 2026-12-01 — API-3c: expiry is never silent. 0689 (its own merge, #2880) widens the notifications CHECK for
+  `api_token_expiring`. The next merge adds the hourly `api-token-expiry` scheduler (general lane,
+  `org/apiKeys/apiKeyExpiry.ts`):
+  - a token at 30, 7 and 1 day(s) from expiry, and once on expiry (within a week of it), notifies the
+    org's admins and its creator if still a member;
+  - the notice is deduped per token, expiry and threshold;
+  - nothing is sent for a token already revoked or scheduled to stop by Replace;
+  - the bell links to Settings › API access.
+  This closes API-3 (the "System" badge in Members was dropped by D-API22).
 
 - **2026-12-02 — D-API8 amended by OPERATIONS-ORCHESTRATOR-PLAN Q-ORC2 (a), ruled by Miki "as recommended".**
   One event catalogue serves two consumers: outgoing webhooks (this plan) and orchestrator playbooks. The
