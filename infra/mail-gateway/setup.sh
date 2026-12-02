@@ -168,7 +168,7 @@ build_probe() { # → path of a zip of probe/ with its locked dependencies (npm 
   (cd "$WORK" && npm ci --omit=dev --no-audit --no-fund --loglevel=error >/dev/null && zip -qr probe.zip index.mjs package.json node_modules)
   echo "$WORK/probe.zip"
 }
-config_args=(--runtime nodejs22.x --handler index.handler --memory-size 512 --timeout 50 --role "$ROLE_ARN"
+config_args=(--runtime nodejs24.x --handler index.handler --memory-size 512 --timeout 50 --role "$ROLE_ARN"
   --environment "Variables={MAILGW_ENV=$ENV_NAME,MAILGW_PARAM_PATH=$PARAMS}")
 if aws lambda get-function --function-name "$NAME" >/dev/null 2>&1; then
   say "function $NAME exists: $(aws lambda get-function-configuration --function-name "$NAME" \
@@ -184,7 +184,7 @@ if aws lambda get-function --function-name "$NAME" >/dev/null 2>&1; then
     say "probe code put in $NAME, version $v, alias live → $v"
   fi
 else
-  todo "create function $NAME with the P0 probe (nodejs22.x, arm64, 512 MB, 50 s, no VPC)"
+  todo "create function $NAME with the P0 probe (nodejs24.x, arm64, 512 MB, 50 s, no VPC)"
   if ! $CHECK; then
     zip=$(build_probe)
     # A just-created role takes a few seconds to be assumable by Lambda; retry rather than sleep blind.
