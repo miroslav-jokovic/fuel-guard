@@ -163,6 +163,12 @@ app), S7 (Firebase for Android push, logins), S5 (device gate).
   (shortest is rarely truck-cheapest), both as org settings.
 - **Q-LW4. Does billing / do customers accept a signature on the tablet's glass as a POD?** Until answered the POD is a
   scanned paper.
+- **Q-LW5. Which McLeod fields must match before a hazmat BOL's tie-out (D-LW2.4) counts as agreeing?** (added
+  2026-12-02, W6b.) Candidates: (a) BOL number and weight required; pieces and shipper compared only when both sides
+  carry them; (b) all four required; (c) BOL number only. **Recommendation: (a), built** (`bolTieOut.ts`): McLeod's
+  `pieces` is null on most orders and the shipper's name is typed separately in each system, so (b) would send nearly
+  every hazmat BOL to a person, while (c) cannot tell a missing page. Weight agrees with the paper's gross or net
+  within 1 %. Under any answer, a field that both sides carry and that differs stops the paper.
 
 ## 6. Sources
 
