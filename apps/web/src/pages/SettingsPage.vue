@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { AppIcon } from "@silvicom/ui";
 import { RouterLink } from "vue-router";
 import FleetReadiness from "@/features/dashboard/FleetReadiness.vue";
 import { visibleSettingsScreens } from "@/lib/settingsCards";
 import { useSessionStore } from "@/stores/session";
+import { useModulesQuery } from "@/composables/useModules";
 import PageHeader from "@/components/ui/PageHeader.vue";
 import SettingsSection from "@/components/ui/SettingsSection.vue";
 
@@ -17,9 +19,11 @@ const session = useSessionStore();
  * not describe. `lib/settingsCards.ts` holds what a card looks like and, since the ⌘K palette became a
  * second reader (D-SB1), this filter too.
  */
-const visible = visibleSettingsScreens(session.role, session.sections, session.surfaces);
-const configCards = visible.filter((c) => c.block === "config");
-const reportCards = visible.filter((c) => c.block === "reports");
+// The org's modules, as the sidebar reads them: a card whose screen needs one the company lacks is not offered.
+const modules = useModulesQuery();
+const visible = computed(() => visibleSettingsScreens(session.role, session.sections, session.surfaces, modules.data.value ?? null));
+const configCards = computed(() => visible.value.filter((c) => c.block === "config"));
+const reportCards = computed(() => visible.value.filter((c) => c.block === "reports"));
 </script>
 
 <template>

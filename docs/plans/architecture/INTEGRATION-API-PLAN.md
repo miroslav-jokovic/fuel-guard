@@ -384,6 +384,21 @@ leak *inside* the org. Recorded as **Q-API8**, not routed around.
 **Steps change:** API-3 becomes this page (it was "Developers → Keys tab"), and the platform
 console switch stays in API-2b.
 
+**D-API23 — Who reaches the page: the admin by default, a role the admin opens it to (2026-12-01, API-3).**
+Two rulings meet here. Q-SET2 (owner, 2026-09-30): every Settings screen starts with the admin alone.
+D-API19: any office member may ask for a token from this page. Taken together, without a second rule:
+the screen is `STAFF` with `startsOnFor: []` in the surface catalogue — it starts admin-only, and the
+admin turns the request form on for a role on the Permissions page, as for every other Settings
+screen. The API's ask route already takes any office role; only who sees the door changes. A
+non-admin sees "My requests" and "Request API access"; Tokens, Activity and every decision stay the
+admin's (`requireAdminOnly("api.tokens")`).
+
+**Q-API9 — The Activity tab's "last 50 requests".** API-2a counts calls per token per day and keeps no
+per-request log, so the tab shows per token: calls today, calls in the period, 401/403/429 refusals,
+last used. (a) Leave it at that until someone asks for single requests. (b) A small ring table
+(`api_key_recent`, 50 rows per token, written by the usage flush). **Recommend (a):** a partner's
+failing call already returns a `request_id`, and the daily refusal counts show which token is failing.
+
 **Q-API8 — Tag access.** Should a token be limitable to a group of trucks, trailers or drivers, as in
 Samsara?
 (a) Not now; revisit when a partner asks.
@@ -576,3 +591,19 @@ build straight through. (c) Wait for Phase 2 for all of it.
   - Caught by a test before merge: the edit schema reused `ipAllowlist.default([])`, so any PATCH
     would have emptied a token's IP list. Edit fields now carry no defaults (contract test pins it).
   - Tests: routes 22, contract 7, apiKeyAuth 30+4 (system/scheduled). API suites 970.
+- 2026-12-01 — API-3a built: Settings › API access (`/settings/api`).
+  - Admin: Tokens / Requests (count of waiting) / Activity. Create drawer: who it is for (company or
+    system, or a member), preset Full / Read-only / Custom, the section × Read/Write grid, expiry, IP
+    list, calls per minute, "may perform confirmed actions" in red. One-time reveal with copy and "I
+    have stored it" (a close without a copy asks once). Token drawer: read-only grid, Edit, Revoke
+    (reason), Replace (0 / 24 h / 7 days). Requests: approve opens the create drawer at what was asked,
+    marking any widened box; decline needs a reason. Every write behind the password prompt; the form
+    stays mounted behind it, so the re-run sends what was ticked.
+  - The grid is never a browser copy of the matrix: new `GET /api/api-keys/access?role=[&userId=]`
+    answers a role's (or one member's) reach by `uncappedAccess`, the same claim rule `resolveApiKey`
+    holds the token to. Rows are `TOKEN_SCOPE_SECTIONS`, names `SECTION_LABELS`. Only lowered sections
+    go into the ceiling, so "nothing unticked" is the empty, unnarrowed ceiling. `ApiTokenView` gained
+    `forUserId` (a personal token's grid reads that member's reach).
+  - The Settings directory and ⌘K palette now honour a surface's `module` (they did not; only Chat
+    teams named one). D-API23 above: the screen starts admin-only. Q-API9 above: no per-request log.
+  - Not in this PR: the route index + `lint:api-route-index` (API-3b), the 30-day expiry notice (API-3c).

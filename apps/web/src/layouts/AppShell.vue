@@ -151,7 +151,7 @@ const paletteOpen = ref(false);
 const palette = computed(() =>
   paletteEntries(
     navGroups.value,
-    visibleSettingsScreens(session.role, session.sections, session.surfaces).map((s) => ({ key: s.key, name: s.name, to: s.to, icon: s.icon })),
+    visibleSettingsScreens(session.role, session.sections, session.surfaces, modules.data.value ?? null).map((s) => ({ key: s.key, name: s.name, to: s.to, icon: s.icon })),
   ),
 );
 function openPalette() {

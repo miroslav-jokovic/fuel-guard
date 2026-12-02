@@ -86,6 +86,21 @@ export type TokenRequestBody = z.infer<typeof tokenRequestSchema>;
 export const approveTokenRequestSchema = createTokenSchema;
 export const declineTokenRequestSchema = z.object({ reason: z.string().trim().min(3, "Say why").max(1000) });
 
+/**
+ * `GET /api/api-keys/access?role=…[&userId=…]` — what the scope grid may tick (D-API18): the role's
+ * reach in this org, or one member's (their own per-person answers included) for a personal token.
+ */
+export const tokenAccessQuerySchema = z.object({
+  role: z.enum(TOKEN_ROLES as [string, ...string[]]),
+  userId: recordId("Not a member id").optional(),
+});
+
+export interface TokenAccessView {
+  role: string;
+  /** Every section of `TOKEN_SCOPE_SECTIONS`, at the most a token for this role (or member) may reach. */
+  access: Partial<Record<AppSection, "none" | "view" | "manage">>;
+}
+
 // ── responses ────────────────────────────────────────────────────────────────────────────────────
 
 export type TokenStatus = "active" | "ending" | "revoked" | "expired" | "orphaned";
@@ -97,6 +112,8 @@ export interface ApiTokenView {
   actsAsRole: string;
   /** The person's name for a personal token; the partner's for a system one. */
   forName: string | null;
+  /** The member a personal token belongs to — the scope grid reads their own reach (D-API18). Null for a system token. */
+  forUserId: string | null;
   environment: "live" | "test";
   prefix: string;
   ceiling: Partial<Record<AppSection, "none" | "view" | "manage">>;

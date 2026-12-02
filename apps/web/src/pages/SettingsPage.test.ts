@@ -1,10 +1,12 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RouterLinkStub, enableAutoUnmount, mount } from "@vue/test-utils";
 import {
+  MODULE_KEYS,
   SURFACES,
   USER_ROLES,
   callerCanManage,
   directoryScreens,
+  type ModuleSet,
   type SectionClaim,
   type SurfaceClaim,
   type UserRole,
@@ -25,8 +27,14 @@ const session = vi.hoisted(() => ({
   can: (_s: string): boolean => false,
 }));
 vi.mock("@/stores/session", () => ({ useSessionStore: () => session }));
+/** Every module on unless a test switches one off, so a card is in or out for its PERMISSION. */
+const modules = vi.hoisted(() => ({ value: null as ModuleSet | null }));
+vi.mock("@/composables/useModules", () => ({ useModulesQuery: () => ({ data: modules }) }));
 
 enableAutoUnmount(afterEach);
+beforeEach(() => {
+  modules.value = new Set(MODULE_KEYS) as unknown as ModuleSet;
+});
 
 const cards = (role: UserRole, sections: SectionClaim | null = null, surfaces: SurfaceClaim | null = null) => {
   session.role = role;
@@ -52,7 +60,7 @@ const PATHS = SETTINGS_CARDS.map((c) => SURFACES.find((s) => s.key === c.key)!.p
 describe("the directory's cards come from the catalogue", () => {
   it("shows the admin every card, in the directory's order", () => {
     expect(cards("admin")).toEqual(PATHS);
-    expect(PATHS).toHaveLength(28);
+    expect(PATHS).toHaveLength(29);
   });
 
   /**
@@ -100,5 +108,15 @@ describe("the Recruiting card", () => {
   it("does not show for a fleet manager whose org took the recruitment section away", () => {
     expect(cards("fleet_manager", null, ALL_ON)).toContain("/settings/recruiting");
     expect(cards("fleet_manager", { recruitment: "none" }, ALL_ON)).not.toContain("/settings/recruiting");
+  });
+});
+
+describe("a card whose screen needs a module (INTEGRATION-API-PLAN D-API20)", () => {
+  it("API access is offered only to a company Silvicom switched `api_access` on for", () => {
+    expect(cards("admin")).toContain("/settings/api");
+    modules.value = new Set(MODULE_KEYS.filter((k) => k !== "api_access")) as unknown as ModuleSet;
+    expect(cards("admin")).not.toContain("/settings/api");
+    modules.value = null;
+    expect(cards("admin")).not.toContain("/settings/api");
   });
 });

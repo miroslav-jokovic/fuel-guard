@@ -23,8 +23,8 @@ const SETTINGS = surface("admin.settings");
 const OFFICE_ROLES = USER_ROLES.filter((r) => r !== "driver");
 
 describe("by default only the admin sees Settings (Q-SET2 as revised)", () => {
-  it("links the directory to all twenty-seven screens, so this block is not vacuous", () => {
-    expect(directoryScreens("admin.settings")).toHaveLength(27);
+  it("links the directory to all twenty-eight screens, so this block is not vacuous", () => {
+    expect(directoryScreens("admin.settings")).toHaveLength(28);
   });
 
   /**

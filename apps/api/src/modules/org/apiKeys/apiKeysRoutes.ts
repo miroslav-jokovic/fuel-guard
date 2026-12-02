@@ -1,24 +1,30 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import {
+  OFFICE_ROLES,
+  TOKEN_SCOPE_SECTIONS,
   createTokenSchema,
+  isAdmin,
   recordId,
   replaceTokenSchema,
   revokeTokenSchema,
+  tokenAccessQuerySchema,
   tokenStatus,
   updateTokenSchema,
   type CreateTokenRequest,
+  type TokenAccessView,
   type TokenUsageDay,
+  type UserRole,
   type UpdateTokenRequest,
 } from "@silvicom/shared";
 import { apiError, asyncHandler, validateBody } from "../../../lib/http.js";
 import { getAppLocals } from "../../../lib/appLocals.js";
 import { getSupabaseAdmin } from "../../../lib/supabaseAdmin.js";
 import { writeAudit } from "../../../lib/audit.js";
-import { requireAdminOnly, requireAuth, requireOrg } from "../../../middleware/auth.js";
+import { requireAdminOnly, requireAuth, requireOrg, requireRole } from "../../../middleware/auth.js";
 import { requireFreshAuth } from "../../../middleware/requireFreshAuth.js";
 import { requireModule } from "../../../middleware/requireModule.js";
-import { forgetApiKey } from "./apiKeyPrincipal.js";
+import { forgetApiKey, uncappedAccess } from "./apiKeyPrincipal.js";
 import { KEY_VIEW_COLS, issueToken, loadKey, revokeToken, sendIssuanceError, toViews, type KeyViewRow } from "./apiKeyIssuance.js";
 import { apiKeyRequestsRoutes } from "./apiKeyRequestsRoutes.js";
 
@@ -102,6 +108,37 @@ export function apiKeysRouter(): Router {
         rateLimited: r.rate_limited as number,
       }));
       res.json({ usage });
+    }),
+  );
+
+  /**
+   * The scope grid's ceiling (D-API18): what a token acting as `role` may reach at most, by the same rule
+   * the token is held to. Any office member may ask for a ROLE — the request form needs it, and a role's
+   * reach is what the Permissions page already shows its admin. Only an admin may ask about one PERSON
+   * (`userId`), whose per-person answers are theirs.
+   */
+  router.get(
+    "/access",
+    requireRole(...OFFICE_ROLES),
+    asyncHandler(async (req, res) => {
+      const q = tokenAccessQuerySchema.safeParse(req.query);
+      if (!q.success) {
+        res.status(400).json(apiError("invalid_request", "Choose a role"));
+        return;
+      }
+      if (q.data.userId && !isAdmin(req.auth!.role)) {
+        res.status(403).json(apiError("forbidden", "Only an administrator can see one member's access"));
+        return;
+      }
+      const admin = getSupabaseAdmin(getAppLocals(req).env);
+      const orgId = req.auth!.orgId!;
+      const role = q.data.role as UserRole;
+      const access = await uncappedAccess(admin, orgId, role, q.data.userId ?? null, TOKEN_SCOPE_SECTIONS);
+      if (!access) {
+        res.status(500).json(apiError("db_error", "Could not read this role's access"));
+        return;
+      }
+      res.json({ role, access } satisfies TokenAccessView);
     }),
   );
 

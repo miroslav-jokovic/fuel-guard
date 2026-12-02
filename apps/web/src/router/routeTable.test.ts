@@ -92,7 +92,7 @@ const PROBES = [
   "/transactions", "/rejections",
   "/fuel-cards", "/fuel-cards/fc_1",
   "/settings/card-control",
-  "/settings/broker-mail", "/settings/follow-up-rules",
+  "/settings/broker-mail", "/settings/follow-up-rules", "/settings/api",
   "/anomalies", "/fuel-events", "/ask", "/reports",
   "/settings", "/settings/users", "/settings/permissions", "/settings/thresholds", "/settings/driver-performance",
   // Q-APX18 (a): the Ads workspace, and the two addresses the ads left behind as redirects (a notification or a

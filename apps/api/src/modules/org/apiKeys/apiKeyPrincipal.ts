@@ -7,7 +7,9 @@ import {
   mergedSectionClaim,
   resolveSectionAccess,
   withTokenScope,
+  type AppSection,
   type AuthContext,
+  type SectionAccess,
   type SectionClaim,
   type UserRole,
 } from "@silvicom/shared";
@@ -85,22 +87,44 @@ export function resetApiKeyCache(): void {
 
 const isUserRole = (r: string): r is UserRole => (USER_ROLES as readonly string[]).includes(r);
 
-/** The member's section claim, as `custom_access_token_hook` mints it for a person (0393). */
+/**
+ * The member's section claim, as `custom_access_token_hook` mints it for a person (0393). With no
+ * `userId` (a system token, D-API22, or a role chosen in the scope grid), the role's own answers only.
+ */
 async function memberSectionClaim(
   admin: SupabaseClient,
   orgId: string,
-  userId: string,
+  userId: string | null,
   role: UserRole,
 ): Promise<SectionClaim | null> {
   if (role === "admin" || role === "driver") return {};
   const [roleRes, userRes] = await Promise.all([
     admin.from("org_section_access").select("role, section, access").eq("org_id", orgId).eq("role", role),
-    admin.from("user_section_access").select("user_id, section, access").eq("org_id", orgId).eq("user_id", userId),
+    userId
+      ? admin.from("user_section_access").select("user_id, section, access").eq("org_id", orgId).eq("user_id", userId)
+      : Promise.resolve({ data: [], error: null }),
   ]);
   if (roleRes.error || userRes.error) return null;
   const roleClaim = toOverrides((roleRes.data ?? []) as Array<{ role: string; section: string; access: string }>)[role] ?? {};
   const userClaim = toUserSectionClaim((userRes.data ?? []) as Array<{ user_id: string; section: string; access: string }>);
   return mergedSectionClaim(roleClaim, userClaim);
+}
+
+/**
+ * What a role — or one member in it — reaches in each section BEFORE any token cap: the most the scope
+ * grid may tick (D-API18). Built by the same claim rule `resolveApiKey` uses below, so the grid's
+ * ceiling and what the API then enforces cannot disagree. Null when the permission tables cannot be read.
+ */
+export async function uncappedAccess(
+  admin: SupabaseClient,
+  orgId: string,
+  role: UserRole,
+  userId: string | null,
+  sections: readonly AppSection[],
+): Promise<Partial<Record<AppSection, SectionAccess>> | null> {
+  const claim = await memberSectionClaim(admin, orgId, userId, role);
+  if (claim === null) return null;
+  return Object.fromEntries(sections.map((s) => [s, resolveSectionAccess(role, s, claim)]));
 }
 
 /** The platform switch (D-API4), asked through the same `org_module_enabled` every module gate asks. */
