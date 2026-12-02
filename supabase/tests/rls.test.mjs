@@ -2308,6 +2308,12 @@ async function main() {
     if (row) ok(`${fn} keeps EXECUTE for authenticated (policies call it)`, row.auth_can === true);
   }
 
+  // ORC-K2 (0691): one open run per org × playbook × subject, so a repeat seed joins the same run.
+  const opsRunSeed = (org) => `select ops_start_run('${org}', 'rls_probe', 1, 'vehicle', 'rls-truck');`;
+  const opsActionSeed = (org) =>
+    opsRunSeed(org) +
+    `select ops_open_action('${org}', r.id, r.created_at, 'probe', 1, 'samsara.message_driver', 'policy:rls_probe', '{}'::jsonb) ` +
+    `from ops_playbook_runs r where r.org_id = '${org}' limit 1;`;
   // ── Cross-tenant isolation, every RLS table (Stage 2.2) ─────────────────────
   const iso = await assertTenantIsolation({
     db,
@@ -2930,6 +2936,20 @@ async function main() {
         `with u as (insert into auth.users (id, email) values (gen_random_uuid(), 'rls-pwr@example.com') returning id) ` +
         `insert into password_resets (org_id, user_id, token_hash, expires_at) ` +
         `select '${org}', id, encode(sha256(gen_random_uuid()::text::bytea), 'hex'), now() + interval '1 hour' from u`,
+      // 0691 (OPERATIONS-ORCHESTRATOR ORC-K2): keys, principals and idempotency keys are shape-checked, and the
+      // partitioned tables are seeded through their parent. Each entry goes through the engine's own RPCs.
+      ops_playbook_settings: (org) => `insert into ops_playbook_settings (org_id, playbook_key) values ('${org}', 'rls_probe');`,
+      ops_playbook_runs: (org) => opsRunSeed(org),
+      ops_playbook_steps: (org) =>
+        opsRunSeed(org) +
+        `select ops_record_step('${org}', r.id, r.created_at, 'probe', 1, 'verify', 'done', 1) ` +
+        `from ops_playbook_runs r where r.org_id = '${org}' limit 1;`,
+      ops_actions: (org) => opsActionSeed(org),
+      ops_action_events: (org) => opsActionSeed(org),
+      ops_promotions: (org) =>
+        `with u as (insert into auth.users (id, email) values (gen_random_uuid(), 'rls-ops@example.com') returning id) ` +
+        `insert into ops_promotions (org_id, playbook_key, from_mode, to_mode, evidence, decided_by) ` +
+        `select '${org}', 'rls_probe', 'off', 'watch', '{}', id from u;`,
     },
   });
   console.log(
