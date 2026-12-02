@@ -6,7 +6,7 @@ import { apiError, asyncHandler } from "../lib/http.js";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
 import { getAppLocals } from "../lib/appLocals.js";
 import { decodeV1Cursor, type V1Page } from "../lib/v1Paging.js";
-import { listDriversV1 } from "../modules/roster/index.js";
+import { listDriversV1, listTrailersV1, listTrucksV1 } from "../modules/roster/index.js";
 
 /**
  * The Stable tier, `/v1` (INTEGRATION-API-PLAN D-API12–14, API-4a).
@@ -31,6 +31,8 @@ type V1List = (admin: SupabaseClient, orgId: string, page: V1ListQuery) => Promi
 
 const LISTS: { [P in (typeof V1_RESOURCES)[number]["path"]]: V1List } = {
   "/drivers": listDriversV1,
+  "/trucks": listTrucksV1,
+  "/trailers": listTrailersV1,
 };
 
 /**

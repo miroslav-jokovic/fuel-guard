@@ -19,6 +19,12 @@
   "tags": [
     {
       "name": "Drivers"
+    },
+    {
+      "name": "Trucks"
+    },
+    {
+      "name": "Trailers"
     }
   ],
   "paths": {
@@ -73,6 +79,202 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DriverList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The query is not valid (a bad `limit`, `cursor` or `updated_since`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or a token that is unknown, revoked, expired, or used from an address its allow-list refuses.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token is valid but its scopes do not include this section.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests for this token. Wait for `Retry-After` seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trucks": {
+      "get": {
+        "operationId": "listTrucks",
+        "tags": [
+          "Trucks"
+        ],
+        "summary": "List the carrier's trucks",
+        "description": "Oldest change first. Keep the newest `updated_at` you have seen and send it as `updated_since` next time to read only what changed.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Rows per page, 1–500.",
+            "schema": {
+              "default": 100,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "The `next_cursor` of the previous page. Omit for the first page.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "description": "Only rows changed at or after this instant (inclusive). ISO-8601 with `Z` or an offset.",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of rows.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TruckList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The query is not valid (a bad `limit`, `cursor` or `updated_since`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or a token that is unknown, revoked, expired, or used from an address its allow-list refuses.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token is valid but its scopes do not include this section.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests for this token. Wait for `Retry-After` seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trailers": {
+      "get": {
+        "operationId": "listTrailers",
+        "tags": [
+          "Trailers"
+        ],
+        "summary": "List the carrier's trailers",
+        "description": "Oldest change first. Keep the newest `updated_at` you have seen and send it as `updated_since` next time to read only what changed.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Rows per page, 1–500.",
+            "schema": {
+              "default": 100,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "The `next_cursor` of the previous page. Omit for the first page.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "description": "Only rows changed at or after this instant (inclusive). ISO-8601 with `Z` or an offset.",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of rows.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrailerList"
                 }
               }
             }
@@ -293,6 +495,391 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Driver"
+            }
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` for the next page; null when this is the last.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "Truck": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "unit_number": {
+            "type": "string"
+          },
+          "make": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "plate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vin": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ordered",
+              "active",
+              "maintenance",
+              "retired"
+            ]
+          },
+          "fuel_type": {
+            "type": "string",
+            "enum": [
+              "diesel",
+              "gasoline",
+              "def",
+              "electric",
+              "other"
+            ]
+          },
+          "tank_capacity_gal": {
+            "type": "number",
+            "description": "Fuel tank capacity, US gallons."
+          },
+          "current_odometer": {
+            "type": "number",
+            "description": "Last known odometer, miles."
+          },
+          "ownership_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "owned",
+                  "leased",
+                  "owner_operator"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Owned, leased, or an owner-operator's; null when not recorded."
+          },
+          "assigned_driver_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The driver assigned to the truck (`/v1/drivers` id); null when none."
+          },
+          "co_driver_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A team truck's second driver; null when solo."
+          },
+          "registration_expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date",
+                "description": "A calendar day, YYYY-MM-DD, in the carrier's time zone."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the plate's registration lapses; null when not recorded."
+          },
+          "dot_annual_inspection_expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date",
+                "description": "A calendar day, YYYY-MM-DD, in the carrier's time zone."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the DOT annual inspection lapses; null when none is recorded."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "An instant, ISO-8601 in UTC."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "An instant, ISO-8601 in UTC."
+          }
+        },
+        "required": [
+          "id",
+          "unit_number",
+          "make",
+          "model",
+          "year",
+          "plate",
+          "vin",
+          "status",
+          "fuel_type",
+          "tank_capacity_gal",
+          "current_odometer",
+          "ownership_type",
+          "assigned_driver_id",
+          "co_driver_id",
+          "registration_expires_at",
+          "dot_annual_inspection_expires_at",
+          "created_at",
+          "updated_at"
+        ],
+        "description": "A truck (power unit) in the carrier's fleet."
+      },
+      "TruckList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Truck"
+            }
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` for the next page; null when this is the last.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "Trailer": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "unit_number": {
+            "type": "string"
+          },
+          "make": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "plate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vin": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "description": "As the fleet records it, usually `active`, `maintenance` or `retired`."
+          },
+          "trailer_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "dry_van",
+                  "reefer",
+                  "flatbed",
+                  "tanker",
+                  "hopper",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "is_reefer": {
+            "type": "boolean"
+          },
+          "cargo_capacity_gal": {
+            "description": "A tank trailer's cargo capacity, US gallons; null when unknown or not a tank.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "ownership_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "owned",
+                  "leased",
+                  "owner_operator"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Owned, leased, or an owner-operator's; null when not recorded."
+          },
+          "assigned_vehicle_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The truck pulling it (`/v1/trucks` id); null when unhooked or unknown."
+          },
+          "registration_expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date",
+                "description": "A calendar day, YYYY-MM-DD, in the carrier's time zone."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the plate's registration lapses; null when not recorded."
+          },
+          "dot_annual_inspection_expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date",
+                "description": "A calendar day, YYYY-MM-DD, in the carrier's time zone."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the DOT annual inspection lapses; null when none is recorded."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "An instant, ISO-8601 in UTC."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "An instant, ISO-8601 in UTC."
+          }
+        },
+        "required": [
+          "id",
+          "unit_number",
+          "make",
+          "model",
+          "year",
+          "plate",
+          "vin",
+          "status",
+          "trailer_type",
+          "is_reefer",
+          "cargo_capacity_gal",
+          "ownership_type",
+          "assigned_vehicle_id",
+          "registration_expires_at",
+          "dot_annual_inspection_expires_at",
+          "created_at",
+          "updated_at"
+        ],
+        "description": "A trailer in the carrier's fleet."
+      },
+      "TrailerList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Trailer"
             }
           },
           "next_cursor": {
