@@ -416,6 +416,7 @@ Conventions, verbatim from the code:
 - Focus: `focus:ring-brand-600` on inputs, `focus-visible:outline-brand-600` on buttons
 - Active filter tint: `bg-brand-50/60 text-brand-800 ring-brand-600/30 hover:bg-brand-50`
 - Selected row tint: `bg-brand-50/40` (built into DataTable)
+- Row tint: DataTable's `rowTone` prop takes a badge tone (AppBadge's, less `neutral`) and draws that badge's own colours over the whole row and its narrow-screen card: the `-50` fill at 60% (`/60`), full on hover, and on a card the badge's `-600/20` edge (`packages/ui/src/components/rowTone.ts`). A page passes the tone, never a class; the selected tint wins over it; the row also says why in words (WCAG 1.4.1). First used by Follow-ups › Idling (2026-12-01).
 - Selected option in a popover: `bg-brand-50 font-medium text-brand-700`
 - Soft tint panel: `bg-{tone}-50 text-{tone}-700|800 ring-1 ring-inset ring-{tone}-200`
 - Chart colours: never hex; `viz.brand`, `viz.spend`, `viz.severity.*`, `viz.grid`, `viz.tick` from `features/dashboard/chartTheme.ts`

@@ -6,6 +6,7 @@ import { useMediaQuery } from "@vueuse/core";
 import BaseCard from "./AppCard.vue";
 import TableSkeleton from "./TableSkeleton.vue";
 import DataTableCards from "./DataTableCards.vue";
+import { ROW_TONE_ROW, type RowTone } from "./rowTone";
 import ErrorState from "./ErrorState.vue";
 import type { SortState } from "../lists/sort";
 import { isBlank } from "../lists/dataTable";
@@ -137,8 +138,10 @@ const props = withDefaults(
     nowrap?: boolean;
     /** Pin the header while the table scrolls (default on). */
     stickyHeader?: boolean;
-    /** Extra classes per row (tints, cursor). Selected tint is built in. */
+    /** Extra classes per row (cursor, emphasis). Selected tint is built in; an urgency tint is `rowTone`. */
     rowClass?: (row: Row) => string;
+    /** How urgent the row is, tinted over the whole row and its card alike (`rowTone.ts`). */
+    rowTone?: (row: Row) => RowTone | null;
     embedded?: boolean;
     /** Row keys whose #expanded detail row is currently shown. */
     expanded?: Set<string>;
@@ -186,6 +189,7 @@ const props = withDefaults(
     nowrap: true,
     stickyHeader: true,
     rowClass: undefined,
+    rowTone: undefined,
     currentKey: null,
     cards: false,
     embedded: false,
@@ -310,6 +314,12 @@ const isExpanded = (row: Row) => props.expanded?.has(keyOf(row)) ?? false;
 const isWide = useMediaQuery("(min-width: 768px)");
 const asCards = computed(() => !props.loading && !props.error && props.rows.length > 0 && (!isWide.value || touch.value || props.cards));
 const isCurrent = (row: Row) => props.currentKey != null && keyOf(row) === props.currentKey;
+/** The selected row's tint wins over an urgency tint: it is what the reader just did. */
+const rowBg = (row: Row) => {
+  if (isSelected(row) || isCurrent(row)) return "bg-brand-50/40 hover:bg-surface-subtle";
+  const tone = props.rowTone?.(row);
+  return tone ? ROW_TONE_ROW[tone] : "hover:bg-surface-subtle";
+};
 
 // A toolbar above this table prints its count only once the table has an answer (F15), and gives up
 // the shared surface while the rows are cards (D-SM5).
@@ -341,6 +351,7 @@ const boxed = computed(() => asCards.value && (!props.embedded || inWorkspace));
       :columns="columns"
       :rows="rows"
       :key-of="keyOf"
+      :row-tone="rowTone"
       :selectable="selectable"
       :selected="selected"
       :current-key="currentKey"
@@ -411,8 +422,7 @@ const boxed = computed(() => asCards.value && (!props.embedded || inWorkspace));
           <tbody class="divide-y divide-edge-subtle">
             <template v-for="row in rows" :key="keyOf(row)">
             <tr
-              class="hover:bg-surface-subtle"
-              :class="[isSelected(row) || isCurrent(row) ? 'bg-brand-50/40' : '', pinFirstColumn ? 'group' : '', rowClass?.(row)]"
+              :class="[rowBg(row), pinFirstColumn ? 'group' : '', rowClass?.(row)]"
               :aria-current="isCurrent(row) ? 'true' : undefined"
               @click="emit('row-click', row)"
             >

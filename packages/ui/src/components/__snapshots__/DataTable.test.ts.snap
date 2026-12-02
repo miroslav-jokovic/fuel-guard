@@ -90,7 +90,7 @@ exports[`DataTable rendering, pinned across the R3b extraction > renders the wid
         </tr>
       </thead>
       <tbody class="divide-y divide-edge-subtle">
-        <tr class="hover:bg-surface-subtle bg-brand-50/40">
+        <tr class="bg-brand-50/40 hover:bg-surface-subtle">
           <td class="w-10 pl-6 pr-2 py-3"><input type="checkbox" class="size-4 rounded-control border-edge-control accent-brand-600" checked="" aria-label="Select Unit 204"></td>
           <td class="px-4 py-3 text-left font-medium text-ink">Unit 204</td>
           <td class="px-4 py-3 text-left">Marcus Reyes</td>

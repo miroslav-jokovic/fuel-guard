@@ -1,4 +1,5 @@
 import {
+  IDLE_CALL_AFTER_TEXT_MIN,
   IDLE_EPISODE_DECISION_LABELS,
   IDLE_EPISODE_DECISIONS,
   IDLE_EPISODE_END_LABELS,
@@ -8,7 +9,7 @@ import {
   formatDisplayDateTime,
   type IdleEpisodeLine,
 } from "@silvicom/shared";
-import type { BadgeTone } from "@/lib/badges";
+import type { RowTone } from "@silvicom/ui";
 
 /**
  * Follow-ups › Idling — how one idle stop reads in the tab (IDLE-TEXTS-PLAN IT4, D-IT11). Pure, so the
@@ -16,25 +17,52 @@ import type { BadgeTone } from "@/lib/badges";
  * the gate's `IDLE_TEXT_HOLDS`), never restated here.
  */
 
-const DECISION_TONE: Record<IdleEpisodeDecisionValue, BadgeTone> = {
-  watching: "neutral",
+/** The decision in the contract's words: "Would text" / "Texted" / "Held" / "Idling". */
+export function idleDecisionLabel(e: Pick<IdleEpisodeLine, "decision">): string {
+  return IDLE_EPISODE_DECISION_LABELS[e.decision];
+}
+
+type UrgencyFacts = Pick<IdleEpisodeLine, "decision" | "holdReason" | "endedAt" | "texts">;
+
+/**
+ * The row's colour is the decision's, in the badge's own colours (2026-12-01: the office asked for whole
+ * rows coloured instead of a badge per row, and the owner for "the same colours as the badges, soft and
+ * see-through"). Idling — still counting toward 20 minutes — is the plain row, as its badge was grey.
+ */
+const DECISION_TONE: Record<IdleEpisodeDecisionValue, RowTone | null> = {
+  watching: null,
   would_text: "info",
   texted: "success",
   held: "caution",
 };
 
-export interface IdleDecisionBadge {
-  tone: BadgeTone;
-  text: string;
+/**
+ * The one urgent case, red over whatever the decision's colour is: the truck is still idling
+ * `IDLE_CALL_AFTER_TEXT_MIN` (30) after its first text — the text did not work, the D-IT12 mark at which a
+ * line to call the driver opens. In Watch it is the text that WOULD have gone, so the week's review sees
+ * where a call would have been asked for. A text the carrier refused does not start the 30 minutes: the
+ * driver never read it. Only a stop still going can be overdue; one that ended is history.
+ */
+export function idleOverdue(e: UrgencyFacts, now: number): boolean {
+  if (e.endedAt) return false;
+  if (e.decision !== "would_text" && e.decision !== "texted") return false;
+  const first = e.texts.find((t) => t.mode !== "failed");
+  return !!first && now - Date.parse(first.at) >= IDLE_CALL_AFTER_TEXT_MIN * 60_000;
 }
 
-/** "Would text" / "Texted" / "Held" / "Idling" — the contract's words, one tone each. */
-export function idleDecisionBadge(e: Pick<IdleEpisodeLine, "decision">): IdleDecisionBadge {
-  return { tone: DECISION_TONE[e.decision], text: IDLE_EPISODE_DECISION_LABELS[e.decision] };
+/** The whole row's colour: red when overdue, else the decision's badge colour. */
+export function idleRowTone(e: UrgencyFacts, now: number): RowTone | null {
+  return idleOverdue(e, now) ? "danger" : DECISION_TONE[e.decision];
+}
+
+/** The red row's reason in words, so the colour is never the only cue (WCAG 1.4.1). */
+export function idleUrgencyNote(e: UrgencyFacts, now: number): string | null {
+  if (!idleOverdue(e, now)) return null;
+  return e.decision === "texted" ? `Still idling ${IDLE_CALL_AFTER_TEXT_MIN}+ min after the text` : `Still idling ${IDLE_CALL_AFTER_TEXT_MIN}+ min after the text would have gone`;
 }
 
 /**
- * The sentence under the badge: why it is held, or — once a text is decided — why nothing more goes now,
+ * The sentence under the decision: why it is held, or — once a text is decided — why nothing more goes now,
  * then how the stop ended. "Waiting at a pickup or delivery · Drove off".
  */
 export function idleDecisionNote(e: Pick<IdleEpisodeLine, "decision" | "holdReason" | "endReason" | "texts">): string | null {
@@ -81,8 +109,12 @@ export function idleSortValue(e: IdleEpisodeLine, key: string): unknown {
  * The line above the list, as the desk's "Needs call 3 · Call back 1": each decision with its count, in
  * the contract's order, the ones with none left out. "Would text 6 · Held 4 · Idling 2".
  */
-export function idleDecisionSummary(episodes: readonly Pick<IdleEpisodeLine, "decision">[]): { decision: IdleEpisodeDecisionValue; label: string; count: number }[] {
-  return IDLE_EPISODE_DECISIONS.map((d) => ({ decision: d, label: IDLE_EPISODE_DECISION_LABELS[d], count: episodes.filter((e) => e.decision === d).length })).filter((s) => s.count > 0);
+export function idleDecisionSummary(
+  episodes: readonly Pick<IdleEpisodeLine, "decision">[],
+): { decision: IdleEpisodeDecisionValue; label: string; count: number; tone: RowTone | null }[] {
+  return IDLE_EPISODE_DECISIONS.map((d) => ({ decision: d, label: IDLE_EPISODE_DECISION_LABELS[d], count: episodes.filter((e) => e.decision === d).length, tone: DECISION_TONE[d] })).filter(
+    (s) => s.count > 0,
+  );
 }
 
 /** Under the minutes: a stop still going says so, so "45 min" is not read as how long it lasted. */

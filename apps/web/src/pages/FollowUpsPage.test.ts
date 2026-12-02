@@ -40,6 +40,8 @@ vi.mock("@/features/followUps/useFollowUps", () => ({
         { id: "i2", unit: "731", driverName: "Bo Lee", driverPhone: null, state: "IN", lat: 41, lng: -87, idleSince: "2026-12-01T17:00:00Z", endedAt: null, endReason: null, idleMinutes: 65, decision: "would_text", holdReason: "not_due", samsaraIncidentUrl: null, texts: [{ kind: "first", mode: "watch", at: "2026-12-01T17:20:00Z", body: "x" }] },
       ],
     }),
+    // Read at 18:00: 731's text (would-be, 17:20) is 40 minutes old and the truck still idles.
+    dataUpdatedAt: ref(Date.parse("2026-12-01T18:00:00Z")),
     isLoading: ref(false), isError: ref(false), isFetching: ref(false), refetch: vi.fn(),
   }),
 }));
@@ -177,6 +179,20 @@ describe("FollowUpsPage — Idling tab (IDLE-TEXTS IT4, D-IT11)", () => {
     const { w } = await mountAt("/shop/follow-ups?category=idling");
     expect(w.get("[data-test=idle-summary]").text()).toMatch(/Would text 1.*Held 1/);
     expect(w.text()).toContain("Still idling");
+  });
+
+  it("colours the whole row in the badge's colours instead of a badge, red when the text did not work", async () => {
+    const { w } = await mountAt("/shop/follow-ups?category=idling");
+    const rowOf = (unit: string) => w.findAll("tr, [data-card]").find((r) => r.text().includes(`Truck ${unit}`))!;
+    // 731: still idling 40 min after the (would-be) text at 17:20 — red, and the reason in words.
+    expect(rowOf("731").classes()).toContain("bg-danger-50/60");
+    expect(rowOf("731").text()).toContain("Still idling 30+ min after the text would have gone");
+    // 816: held at a delivery — Held's orange, as its badge was.
+    expect(rowOf("816").classes()).toContain("bg-caution-50/60");
+    // The counts are the key, each in its rows' colour; no badge is left in a row.
+    expect(w.get("[data-test=idle-overdue]").text()).toBe("Still idling 30+ min after the text 1");
+    expect(w.get("[data-test=idle-overdue]").classes()).toContain("bg-danger-50");
+    expect(rowOf("731").findAll(".ring-inset")).toHaveLength(0);
   });
 
   it("is not offered to a person the Permissions page turned the desk off for", async () => {

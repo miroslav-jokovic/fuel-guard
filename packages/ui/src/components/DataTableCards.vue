@@ -5,6 +5,7 @@ import type { SortState } from "../lists/sort";
 import { isBlank } from "../lists/dataTable";
 import { useTouchTargets } from "../touchTargets";
 import AppCard from "./AppCard.vue";
+import { ROW_TONE_ROW, type RowTone } from "./rowTone";
 import AppIcon from "./AppIcon.vue";
 import { ChevronDownIcon } from "../icons";
 
@@ -62,6 +63,8 @@ const props = defineProps<{
    * is the one that knows whether it drew a surface.
    */
   boxed: boolean;
+  /** DataTable's `rowTone`: the card takes the row's urgency tint (`rowTone.ts`). */
+  rowTone?: (row: Row) => RowTone | null;
 }>();
 
 const emit = defineEmits<{ sort: [key: string]; "toggle-row": [row: Row]; "row-click": [row: Row] }>();
@@ -82,6 +85,11 @@ const touch = useTouchTargets();
 const cellValue = (row: Row, key: string) => row[key];
 const isSelected = (row: Row) => props.selected?.has(props.keyOf(row)) ?? false;
 const isExpanded = (row: Row) => props.expanded?.has(props.keyOf(row)) ?? false;
+/** A flat row (inside somebody else's card) tints as a table row does; a boxed card tints its own surface. */
+const flatTone = (row: Row) => {
+  const tone = props.rowTone?.(row);
+  return tone ? ROW_TONE_ROW[tone] : "";
+};
 
 /**
  * A column with no label is a CONTROL — an expand chevron, a "View" link — not a field (F25, US6b).
@@ -250,9 +258,9 @@ function onCardSort(key: string) {
         :is="boxed ? AppCard : 'li'"
         v-for="row in rows"
         :key="keyOf(row)"
-        v-bind="boxed ? { as: 'li', padding: 'sm' } : {}"
+        v-bind="boxed ? { as: 'li', padding: 'sm', tone: rowTone?.(row) ?? undefined } : {}"
         class="relative"
-        :class="[boxed ? '' : 'px-4 py-3.5', currentKey != null && keyOf(row) === currentKey ? 'outline-2 -outline-offset-2 outline-brand-500' : '']"
+        :class="[boxed ? '' : ['px-4 py-3.5', flatTone(row)], currentKey != null && keyOf(row) === currentKey ? 'outline-2 -outline-offset-2 outline-brand-500' : '']"
         :aria-current="currentKey != null && keyOf(row) === currentKey ? 'true' : undefined"
         data-card
         @click="emit('row-click', row)"
