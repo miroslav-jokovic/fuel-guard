@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Linking, Platform, View, useWindowDimensions } from 'react-native';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { isDocumentSlot, MAX_DOCUMENT_PAGES, PHOTO_SLOT_ACRONYMS, photoSlotLabel } from '@silvicom/shared';
@@ -30,6 +30,7 @@ import {
   outstandingSlots,
   pagesTaken,
   stopFooter,
+  stopMcleodNote,
   type CompleteGate,
   type DeclaredPages,
   type SessionCapture,
@@ -51,8 +52,14 @@ export default function StopCapture() {
   const features = useFeatures();
   const loadsEnabled = features.enabled('tab.loads');
   const messagesEnabled = features.enabled('messages');
-  const load = useLoad(id, loadsEnabled);
-  const stop = load?.stops.find((s) => s.id === stopId) ?? null;
+  const listed = useLoad(id, loadsEnabled);
+  const listedStop = listed?.stops.find((s) => s.id === stopId) ?? null;
+  // DR-22 (T1 N-17): the load can leave the list while the driver holds unsent photos on this screen —
+  // the office re-sent it to somebody else, or McLeod closed it. The photos exist nowhere else, so the
+  // screen keeps the last load it saw and offers to send them; the server keeps them as late evidence
+  // (D-MK20) rather than refusing them.
+  const lastSeen = useRef<{ load: NonNullable<typeof listed>; stop: NonNullable<typeof listedStop> } | null>(null);
+  if (listed && listedStop) lastSeen.current = { load: listed, stop: listedStop };
   const complete = useCompleteStop();
   const addLate = useAddStopPhotos();
   // The thread lookup lives HERE rather than inside a `features/loads` component: a route may
@@ -70,6 +77,9 @@ export default function StopCapture() {
   const [countSlot, setCountSlot] = useState<string | null>(null);
   const [wayOut, setWayOut] = useState<Extract<CompleteGate, { kind: 'document' }> | null>(null);
   const { fontScale } = useWindowDimensions();
+  const gone = !(listed && listedStop) && captures.length > 0 && lastSeen.current !== null;
+  const load = gone ? lastSeen.current!.load : listed;
+  const stop = gone ? lastSeen.current!.stop : listedStop;
 
   if (features.isLoaded && !loadsEnabled) return <Redirect href="/home" />;
   if (!features.isLoaded) {
@@ -139,7 +149,7 @@ export default function StopCapture() {
       // The receipt outlives this screen: the toast host is in the root layout, so the driver still
       // sees what happened after the router.back() below (B1.12).
       toast.show(
-        `${stop.name} ${status === 'skipped' ? 'skipped' : status === 'arrived' ? 'marked arrived' : 'completed'}`
+        `${stop.name} ${gone ? 'photos sent to the office' : status === 'skipped' ? 'skipped' : status === 'arrived' ? 'marked arrived' : 'completed'}`
         + (queued > 0 ? ` · ${queued} ${queued === 1 ? 'photo' : 'photos'} queued` : ''),
       );
       router.back();
@@ -176,8 +186,12 @@ export default function StopCapture() {
 
   // ONE amber action, one thing at a time (D-DV5, D-DV27): arrive, then take what is missing, then
   // complete. What it says is `stopFooter`, which is tested; completing anyway stays a quiet button.
-  const footer = stopFooter(stop, captures, Date.now(), declared);
+  const mcleod = load.source === 'tms';
+  const footer = gone
+    ? { primary: { kind: 'send' as const, label: 'Send these photos to the office' }, quiet: [] }
+    : stopFooter(stop, captures, Date.now(), declared, mcleod);
   const primary = footer.primary;
+  const mcleodNote = mcleod ? stopMcleodNote(stop, clockOf) : null;
   // A late photo for a finished stop (D-DV30): queued like any capture, and the stop is not moved.
   const sendLate = async () => {
     setError(null);
@@ -196,7 +210,7 @@ export default function StopCapture() {
     if (primary.kind === 'arrive') void submit('arrived');
     else if (primary.kind === 'take') void takePhoto(primary.slot, primary.pages);
     else if (primary.kind === 'count') setCountSlot(primary.slot);
-    else if (primary.kind === 'send') void sendLate();
+    else if (primary.kind === 'send') void (gone ? submit('completed') : sendLate());
     else onComplete();
   };
   const onQuiet = (kind: 'complete' | 'skip' | 'send') => {
@@ -288,6 +302,12 @@ export default function StopCapture() {
           <AppText variant="supporting" tone="success">{`Arrived ${clockOf(stop.arrived_at)}`}</AppText>
         ) : null}
       </View>
+
+      {gone || mcleodNote ? (
+        <Section>
+          <Banner tone="info" icon="info" message={gone ? 'This load left your list. Your photos are still on this phone.' : mcleodNote!} />
+        </Section>
+      ) : null}
 
       {error ? (
         <Section>

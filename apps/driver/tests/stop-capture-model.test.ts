@@ -8,6 +8,7 @@ import {
   reasonRequiredToComplete,
   satisfiedSlots,
   stopFooter,
+  stopMcleodNote,
   type SessionCapture,
 } from '@/features/loads/stopCaptureModel';
 
@@ -139,10 +140,17 @@ describe('stopFooter on a finished stop (D-DV30, late photos)', () => {
     });
   });
 
-  it('offers nothing the server would refuse: past the window, a skipped stop, or nothing missing', () => {
+  it('offers nothing the server would refuse: past the window or a skipped stop', () => {
     expect(stopFooter(done('completed', ['seal'], '2026-11-09T09:00:00Z'), [], NOW)).toEqual({ primary: null, quiet: [] });
     expect(stopFooter(done('skipped', ['seal'], '2026-11-24T09:00:00Z'), [], NOW)).toEqual({ primary: null, quiet: [] });
-    expect(stopFooter(done('completed', ['seal'], '2026-11-24T09:00:00Z', [photo('seal')]), [], NOW)).toEqual({ primary: null, quiet: [] });
+  });
+
+  // T1 N-17: evidence found after the stop still has a way in, inside 0661's 14-day window; Skip is gone.
+  it('a finished stop offers Add photos and hides Skip', () => {
+    const footer = stopFooter(done('completed', ['seal'], '2026-11-24T09:00:00Z', [photo('seal')]), [], NOW);
+    expect(footer).toEqual({ primary: { kind: 'take', label: 'Add a photo', slot: 'other', pages: 1 }, quiet: [] });
+    expect(footer.quiet.some((q) => q.kind === 'skip')).toBe(false);
+    expect(stopFooter(done('completed', [], '2026-11-24T09:00:00Z'), [cap('other')], NOW).primary).toEqual({ kind: 'send', label: 'Send photo' });
   });
 });
 
@@ -176,5 +184,27 @@ describe('a document counted, scanned to the last page, and its way out (LOAD-WI
     expect(completeGate(at(['seal']), [])).toEqual({ kind: 'reason' });
     expect(completeGate(at(['bol']), [page(1)], { bol: 1 })).toEqual({ kind: 'none' });
     expect(completeGate(at(['bol']), [page(1)], { bol: 2 })).toMatchObject({ kind: 'document', slot: 'bol' });
+  });
+});
+
+describe('a McLeod stop (T1 N-17)', () => {
+  const pending = { status: 'pending' as const, required_photos: ['bol'], photos: [], completed_at: null };
+
+  it("a McLeod stop offers I'm here before Complete", () => {
+    expect(stopFooter(pending, [], Date.now(), {}, true)).toEqual({
+      primary: { kind: 'arrive', label: "I'm here" },
+      quiet: [{ kind: 'complete', label: 'I already left — finish without an arrival time' }, { kind: 'skip', label: 'Skip stop' }],
+    });
+    // A manual stop keeps its words.
+    expect(stopFooter(pending, []).primary).toEqual({ kind: 'arrive', label: 'Mark arrived' });
+  });
+
+  it("says what McLeod has that the driver's record does not", () => {
+    const clock = () => '09:15';
+    const s = (over: object) => ({ status: 'pending' as const, actual_departure_at: null, mcleod_removed_at: null, ...over });
+    expect(stopMcleodNote(s({ actual_departure_at: '2026-12-02T09:15:00Z' }), clock)).toBe('Dispatch has this stop done at 09:15. You can still add your photos.');
+    expect(stopMcleodNote(s({ mcleod_removed_at: '2026-12-02T09:15:00Z' }), clock)).toBe('Removed in McLeod — your photos still go to the office.');
+    expect(stopMcleodNote(s({ status: 'completed', actual_departure_at: '2026-12-02T09:15:00Z' }), clock)).toBeNull();
+    expect(stopMcleodNote(s({}), clock)).toBeNull();
   });
 });

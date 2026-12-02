@@ -1,9 +1,11 @@
 import { File } from 'expo-file-system';
+import * as Crypto from 'expo-crypto';
 import { apiFetch } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
 import { isUnmetered } from '@/lib/connectivity';
 import { DeferredWork, registerHandler, SyncError } from './sync';
 import { queuedRegisters, type RegisterBody } from '@/features/hazmat/hazmatCaptureModel';
+import { hexOf, latePhotosBody, loadActionBody, stopActionBody, type QueuedStopAction, type QueuedStopPhoto } from './loadActionBodies';
 
 /**
  * Handler registry. Each feature owns the delivery of its own outbox `kind`; the engine only
@@ -24,6 +26,8 @@ export const SHIFT_END_KIND = 'shift_end';
 export const LOAD_ACCEPT_KIND = 'load_accept';
 export const LOAD_DECLINE_KIND = 'load_decline';
 export const LOAD_START_KIND = 'load_start';
+/** "Got it" on a McLeod load the office sent (T1 N-17, DF-2; 0661 `driver_acknowledge_load`). */
+export const LOAD_ACK_KIND = 'load_ack';
 export const LOAD_STOP_KIND = 'load_stop';
 /** A late photo for a finished stop (D-DV30, migration 0645): photos only, the stop is not moved. */
 export const LOAD_STOP_PHOTOS_KIND = 'load_stop_photos';
@@ -43,31 +47,23 @@ const LOAD_KEYS = [['me', 'loads']] as const;
 async function post(path: string, body: unknown): Promise<void> {
   const res = await apiFetch(path, { method: 'POST', body });
   if (!res.ok) {
-    throw new SyncError(res.error?.message ?? 'Sync failed', res.status, res.retryAfterMs);
+    throw new SyncError(res.error?.message ?? 'Sync failed', res.status, res.retryAfterMs, res.error?.code);
   }
 }
 
-/** Load transitions all take `{ load_id, … }`; the id picks the path, the rest is the body. */
+/**
+ * Load transitions all take `{ load_id, … }`; the id picks the path, the rest is the body, and the
+ * record's own id is the action id (`loadActionBody`, D-MK23).
+ */
 function loadHandler(suffix: string) {
   return {
     invalidates: LOAD_KEYS,
-    run: async (record: { payload: unknown }) => {
-      const { load_id: loadId, ...body } = (record.payload ?? {}) as Record<string, unknown> & {
-        load_id?: string;
-      };
+    run: async (record: { id: string; payload: unknown }) => {
+      const { loadId, body } = loadActionBody(record);
       if (!loadId) throw new SyncError('Queued load action is missing its load id', 422);
       await post(`/api/me/loads/${loadId}/${suffix}`, body);
     },
   };
-}
-
-/** One queued stop photo: the API fields plus the staged local file the handler uploads. */
-interface QueuedStopPhoto {
-  id: string;
-  slot: string;
-  storage_path: string;
-  captured_at?: string;
-  local_uri?: string;
 }
 
 /**
@@ -75,18 +71,32 @@ interface QueuedStopPhoto {
  * success, not failure, since the storage RLS grants a driver INSERT only (no overwrite) and the row
  * is keyed by the same client UUID either way. Any other error is thrown so the record retries.
  */
-async function uploadStopPhoto(photo: QueuedStopPhoto): Promise<void> {
-  if (!photo.local_uri) return; // nothing staged (e.g. a plain arrive/skip)
+async function uploadStopPhoto(photo: QueuedStopPhoto): Promise<string | undefined> {
+  if (!photo.local_uri) return undefined; // nothing staged (e.g. a plain arrive/skip)
   const bytes = await new File(photo.local_uri).arrayBuffer();
+  // The hash of the bytes this call uploads (T1 N-17): the staged file is what the bucket holds, and a
+  // replay reads the same staged file, so the hash the office keeps is always of the stored object.
+  const sha256 = hexOf(await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes));
   const { error } = await supabase.storage
     .from(LOAD_PHOTOS_BUCKET)
     .upload(photo.storage_path, bytes, { contentType: 'image/jpeg', upsert: false });
   if (error) {
     const message = (error as { message?: string }).message ?? '';
     const statusCode = (error as { statusCode?: string }).statusCode;
-    if (statusCode === '409' || /exist|duplicate/i.test(message)) return; // already uploaded — idempotent
+    if (statusCode === '409' || /exist|duplicate/i.test(message)) return sha256; // already uploaded — idempotent
     throw new SyncError(`Photo upload failed: ${message || 'unknown storage error'}`);
   }
+  return sha256;
+}
+
+/** Upload every staged photo in order and return each one's hash by photo id. */
+async function uploadStopPhotos(photos: readonly QueuedStopPhoto[]): Promise<Record<string, string>> {
+  const shas: Record<string, string> = {};
+  for (const photo of photos) {
+    const sha = await uploadStopPhoto(photo);
+    if (sha) shas[photo.id] = sha;
+  }
+  return shas;
 }
 
 export function registerSyncHandlers(): void {
@@ -120,6 +130,7 @@ export function registerSyncHandlers(): void {
   registerHandler(LOAD_ACCEPT_KIND, loadHandler('accept'));
   registerHandler(LOAD_DECLINE_KIND, loadHandler('decline'));
   registerHandler(LOAD_START_KIND, loadHandler('start'));
+  registerHandler(LOAD_ACK_KIND, loadHandler('acknowledge'));
 
   // ── Stop capture (D21, migration 0087) ─────────────────────────────────────
   // Bytes BEFORE the POST: the API records each photo's storage_path, so the object must already be
@@ -128,32 +139,12 @@ export function registerSyncHandlers(): void {
   registerHandler(LOAD_STOP_KIND, {
     invalidates: LOAD_KEYS,
     run: async (record) => {
-      const payload = (record.payload ?? {}) as {
-        load_id?: string;
-        stop_id?: string;
-        status?: string;
-        skip_reason?: string;
-        occurred_at?: string;
-        photos?: QueuedStopPhoto[];
-      };
+      const payload = (record.payload ?? {}) as QueuedStopAction;
       if (!payload.load_id || !payload.stop_id || !payload.status) {
         throw new SyncError('Queued stop action is malformed', 422);
       }
-      const photos = payload.photos ?? [];
-      for (const photo of photos) {
-        await uploadStopPhoto(photo);
-      }
-      await post(`/api/me/loads/${payload.load_id}/stops/${payload.stop_id}`, {
-        status: payload.status,
-        ...(payload.skip_reason ? { skip_reason: payload.skip_reason } : {}),
-        ...(payload.occurred_at ? { occurred_at: payload.occurred_at } : {}),
-        photos: photos.map((p) => ({
-          id: p.id,
-          slot: p.slot,
-          storage_path: p.storage_path,
-          ...(p.captured_at ? { captured_at: p.captured_at } : {}),
-        })),
-      });
+      const shas = await uploadStopPhotos(payload.photos ?? []);
+      await post(`/api/me/loads/${payload.load_id}/stops/${payload.stop_id}`, stopActionBody(record, shas));
     },
   });
 
@@ -172,18 +163,8 @@ export function registerSyncHandlers(): void {
       if (!payload.load_id || !payload.stop_id || photos.length === 0) {
         throw new SyncError('Queued late photo is malformed', 422);
       }
-      for (const photo of photos) {
-        await uploadStopPhoto(photo);
-      }
-      await post(`/api/me/loads/${payload.load_id}/stops/${payload.stop_id}/photos`, {
-        ...(payload.occurred_at ? { occurred_at: payload.occurred_at } : {}),
-        photos: photos.map((p) => ({
-          id: p.id,
-          slot: p.slot,
-          storage_path: p.storage_path,
-          ...(p.captured_at ? { captured_at: p.captured_at } : {}),
-        })),
-      });
+      const shas = await uploadStopPhotos(photos);
+      await post(`/api/me/loads/${payload.load_id}/stops/${payload.stop_id}/photos`, latePhotosBody(record, shas));
     },
   });
 

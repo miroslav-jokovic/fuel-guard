@@ -18,6 +18,47 @@ export interface OutboxRecord {
   nextAttemptAt: number;
   createdAt: number;
   lastError: string | null;
+  /**
+   * When the record's FIRST failed attempt happened (T1 N-17), or null while it has never failed. Kept
+   * through every later failure, deferral and device wait, and cleared only by a manual retry, so
+   * `notSentYet` can say "this has been failing for an hour" without counting attempts.
+   */
+  firstFailedAt: number | null;
+}
+
+/**
+ * The load actions (T1 N-17, D-MK21). A transient failure of one of these NEVER dead-letters and backs
+ * off to at most 15 minutes, because each is a driver's account of a stop that exists nowhere else: an
+ * Arrive or a Complete parked in Needs attention after eight timeouts on a dead tower was work the office
+ * never saw (round 3, R3-5). Their server side is idempotent on the record id (0661 `action_id`), so
+ * retrying forever is free. A 4xx WITH a code still goes to Needs attention: the server said no, and a
+ * retry will not change its mind. Listed by string so this file stays free of native imports; the
+ * handler constants (handlers.ts) are pinned to these values by "every load action kind is in the
+ * never-dead-letter list" in policy.test.ts.
+ */
+export const LOAD_ACTION_KINDS: ReadonlySet<string> = new Set([
+  'load_accept',
+  'load_decline',
+  'load_start',
+  'load_ack',
+  'load_stop',
+  'load_stop_photos',
+]);
+
+/** A load action's backoff ceiling: often enough to land soon after signal returns, rarely enough to spare the battery. */
+export const LOAD_ACTION_MAX_DELAY_MS = 15 * 60 * 1000;
+
+/**
+ * After this long failing, a record tells the driver in words (T1 N-17): "Not sent yet. Keep the app open
+ * where you have signal." A phone that cannot reach the API cannot tell the office, so the only person who
+ * can act on it is the driver holding it (round 4's ruling on ROUND3 §2.6).
+ */
+export const NOT_SENT_YET_AFTER_MS = 60 * 60 * 1000;
+
+/** True when a record has been failing for longer than `NOT_SENT_YET_AFTER_MS` and is not yet delivered. */
+export function notSentYet(rec: Pick<OutboxRecord, 'status' | 'firstFailedAt'>, now: number): boolean {
+  if (rec.status === 'done' || rec.firstFailedAt === null) return false;
+  return now - rec.firstFailedAt >= NOT_SENT_YET_AFTER_MS;
 }
 
 /** After this many failed attempts a record stops retrying and waits for a human (never discarded). */
@@ -31,9 +72,14 @@ const MAX_DELAY_MS = 5 * 60 * 1000;
  * queued record on every phone in the fleet retries in lockstep the instant a tower comes back
  * (thundering herd — plan §13.8).
  */
-export function nextAttemptDelayMs(attempts: number, random: () => number = Math.random): number {
-  const exponent = Math.max(0, attempts - 1);
-  const raw = Math.min(BASE_DELAY_MS * 2 ** exponent, MAX_DELAY_MS);
+export function nextAttemptDelayMs(
+  attempts: number,
+  random: () => number = Math.random,
+  maxDelayMs: number = MAX_DELAY_MS,
+): number {
+  // Capped before exponentiating: `2 ** attempts` of a record retried forever overflows to Infinity.
+  const exponent = Math.min(Math.max(0, attempts - 1), 30);
+  const raw = Math.min(BASE_DELAY_MS * 2 ** exponent, maxDelayMs);
   const jitter = 1 + (random() - 0.5) * 0.5; // 0.75 … 1.25
   return Math.round(raw * jitter);
 }
@@ -66,6 +112,7 @@ export interface FailureOutcome {
   attempts: number;
   nextAttemptAt: number;
   lastError: string;
+  firstFailedAt: number;
 }
 
 /**
@@ -73,6 +120,7 @@ export interface FailureOutcome {
  *  - transient  → `failed`, retried after a jittered backoff (until MAX_ATTEMPTS)
  *  - permanent  → `dead` immediately (a 422 will never succeed; surface it for manual review)
  *  - exhausted  → `dead` (stop burning battery; the record still exists and is never dropped)
+ *  - a load action (`LOAD_ACTION_KINDS`) is never exhausted: transient failures retry forever, 15 min apart at most
  */
 export function outcomeAfterFailure(
   rec: OutboxRecord,
@@ -83,6 +131,7 @@ export function outcomeAfterFailure(
   retryAfterMs?: number,
 ): FailureOutcome {
   const attempts = rec.attempts + 1;
+  const firstFailedAt = rec.firstFailedAt ?? now;
 
   // A 429 is the server saying "later", never "no" (D57). Two consequences, and both matter:
   //
@@ -93,18 +142,21 @@ export function outcomeAfterFailure(
   //    guess nine hours, and retrying every five minutes until then is battery spent on refusals.
   if (httpStatus === 429) {
     const delay = retryAfterMs && retryAfterMs > 0 ? retryAfterMs : nextAttemptDelayMs(attempts, random);
-    return { status: 'failed', attempts, nextAttemptAt: now + delay, lastError: message };
+    return { status: 'failed', attempts, nextAttemptAt: now + delay, lastError: message, firstFailedAt };
   }
 
   const transient = isTransient(httpStatus);
-  if (!transient || attempts >= MAX_ATTEMPTS) {
-    return { status: 'dead', attempts, nextAttemptAt: now, lastError: message };
+  const loadAction = LOAD_ACTION_KINDS.has(rec.kind);
+  if (!transient || (!loadAction && attempts >= MAX_ATTEMPTS)) {
+    return { status: 'dead', attempts, nextAttemptAt: now, lastError: message, firstFailedAt };
   }
+  const ceiling = loadAction ? LOAD_ACTION_MAX_DELAY_MS : MAX_DELAY_MS;
   return {
     status: 'failed',
     attempts,
-    nextAttemptAt: now + nextAttemptDelayMs(attempts, random),
+    nextAttemptAt: now + nextAttemptDelayMs(attempts, random, ceiling),
     lastError: message,
+    firstFailedAt,
   };
 }
 

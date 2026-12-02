@@ -54,6 +54,8 @@ function fakeDb(opts: { failVerifyWith?: Error } = {}) {
         }
         return null;
       }),
+      // `pragma table_info(outbox)` after SCHEMA (db.ts, OUTBOX_ADDED_COLUMNS): a fresh file has them all.
+      getAllAsync: vi.fn(() => Promise.resolve([{ name: 'first_failed_at' }])),
       closeAsync,
     },
     closeAsync,

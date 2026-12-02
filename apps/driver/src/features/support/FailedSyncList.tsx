@@ -6,6 +6,7 @@ import {
   DEV_PING_KIND,
   HAZMAT_CAPTURE_KIND,
   LOAD_ACCEPT_KIND,
+  LOAD_ACK_KIND,
   LOAD_DECLINE_KIND,
   LOAD_START_KIND,
   LOAD_STOP_KIND,
@@ -16,7 +17,7 @@ import {
   SHIFT_EQUIPMENT_KIND,
   SHIFT_START_KIND,
 } from '@/data/handlers';
-import type { OutboxRecord } from '@/data/policy';
+import { notSentYet, type OutboxRecord } from '@/data/policy';
 import { runSync, useSyncState } from '@/data/sync';
 
 /**
@@ -29,6 +30,7 @@ const KIND_LABEL: Record<string, string> = {
   [SHIFT_END_KIND]: 'Ending your shift',
   [SHIFT_EQUIPMENT_KIND]: 'Changing your equipment',
   [LOAD_ACCEPT_KIND]: 'Accepting a load',
+  [LOAD_ACK_KIND]: 'Confirming a load',
   [LOAD_DECLINE_KIND]: 'Declining a load',
   [LOAD_START_KIND]: 'Starting a load',
   [LOAD_STOP_KIND]: 'Completing a stop',
@@ -71,7 +73,13 @@ export function FailedSyncList() {
             icon="sync_problem"
             disc="danger"
             title={KIND_LABEL[row.kind] ?? row.kind}
-            subtitle={row.lastError ?? 'It will retry on its own when you have signal.'}
+            subtitle={
+              // After an hour of failing, words the driver can act on (T1 N-17): the phone cannot tell
+              // the office, so the person holding it is the only one who can get it sent.
+              row.status === 'failed' && notSentYet(row, Date.now())
+                ? 'Not sent yet. Keep the app open where you have signal.'
+                : (row.lastError ?? 'It will retry on its own when you have signal.')
+            }
             right={
               <Button
                 label="Retry"

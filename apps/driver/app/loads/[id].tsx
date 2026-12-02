@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
+  driverLoadPhase,
   equipmentRequiresTrailer,
   nextStop,
   type DeclineReason,
@@ -26,6 +27,7 @@ import { LOAD_STATUS, driverLoadStatus } from '@/features/loads/loadStatus';
 import {
   useAcceptLoad,
   useAcceptance,
+  useAcknowledgeLoad,
   useDeclineLoad,
   useLoad,
   useStartLoad,
@@ -54,6 +56,7 @@ export default function LoadDetail() {
   const accept = useAcceptLoad();
   const decline = useDeclineLoad(loadsEnabled);
   const start = useStartLoad();
+  const acknowledge = useAcknowledgeLoad();
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState<DeclineReason | null>(null);
 
@@ -77,8 +80,12 @@ export default function LoadDetail() {
   }
 
   const next = nextStop(load);
-  const status = LOAD_STATUS[driverLoadStatus(load.status)];
-  const working = load.status === 'in_transit';
+  const status = LOAD_STATUS[driverLoadStatus(load)];
+  // A McLeod load has no Accept, Decline or Start (DL013/DL014): the office sent it, the driver says
+  // "Got it", and its first Arrive is what starts it (T1 N-17). Its phase, not McLeod's status, decides.
+  const mcleod = load.source === 'tms';
+  const phase = driverLoadPhase(load);
+  const working = mcleod ? phase === 'current' || phase === 'upcoming' : load.status === 'in_transit';
   const trailerGap = duty.onDuty && equipmentRequiresTrailer(load.equipment) && !duty.hasTrailer;
   const equipmentDiffers =
     duty.onDuty && load.vehicle_unit !== null && duty.equipmentLabel !== null
@@ -111,7 +118,21 @@ export default function LoadDetail() {
         : null;
 
   let footer: ReactNode;
-  if (load.status === 'offered') {
+  if (mcleod && phase === 'awaiting_ack') {
+    footer = (
+      <ActionBar>
+        <Button
+          label="Got it"
+          size="lg"
+          icon="check_circle"
+          variant="primary"
+          haptic="success"
+          loading={acknowledge.isPending}
+          onPress={() => void acknowledge.mutateAsync(load.id)}
+        />
+      </ActionBar>
+    );
+  } else if (!mcleod && load.status === 'offered') {
     footer = (
       <ActionBar>
         <Button
@@ -126,7 +147,7 @@ export default function LoadDetail() {
         <Button label={copy.secondary} variant="secondary" onPress={() => setDeclining(true)} />
       </ActionBar>
     );
-  } else if (load.status === 'accepted') {
+  } else if (!mcleod && load.status === 'accepted') {
     footer = (
       <ActionBar>
         <Button

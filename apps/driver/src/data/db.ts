@@ -57,10 +57,29 @@ export const SCHEMA = `
     attempts        integer not null default 0,
     next_attempt_at integer not null default 0,
     created_at      integer not null,
-    last_error      text
+    last_error      text,
+    first_failed_at integer
   );
   create index if not exists outbox_ready on outbox (status, next_attempt_at, created_at);
 `;
+
+/**
+ * Columns added to the outbox after phones already held one. `create table if not exists` never touches
+ * an existing table, so a column the SCHEMA gained later reaches an installed outbox only through one of
+ * these. Each is nullable with no default: a record queued by an older build reads null, which every
+ * reader treats as "never failed" — so an update keeps every queued record exactly as it was. Add, never
+ * rename or drop: an older build that is reinstalled must still read the file.
+ */
+export const OUTBOX_ADDED_COLUMNS: readonly { name: string; ddl: string }[] = [
+  // T1 N-17: when a record first failed, for "Not sent yet" after an hour (policy.notSentYet).
+  { name: 'first_failed_at', ddl: 'alter table outbox add column first_failed_at integer;' },
+];
+
+/** The `alter` statements an outbox with these columns still needs. Pure, for the real-SQLite test. */
+export function outboxColumnMigrations(existing: readonly string[]): string[] {
+  const have = new Set(existing);
+  return OUTBOX_ADDED_COLUMNS.filter((c) => !have.has(c.name)).map((c) => c.ddl);
+}
 
 /**
  * SQLite error code 26 (SQLITE_NOTADB): the file exists but cannot be decrypted with our key. It
@@ -93,6 +112,8 @@ async function openOnce(key: string): Promise<SQLite.SQLiteDatabase> {
     await db.getFirstAsync('select count(*) from sqlite_master;');
     await db.execAsync('PRAGMA journal_mode = WAL;');
     await db.execAsync(SCHEMA);
+    const columns = await db.getAllAsync<{ name: string }>('pragma table_info(outbox);');
+    for (const ddl of outboxColumnMigrations(columns.map((c) => c.name))) await db.execAsync(ddl);
     return db;
   } catch (e) {
     await db.closeAsync().catch(() => {

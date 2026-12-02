@@ -19,6 +19,7 @@ interface Row {
   next_attempt_at: number;
   created_at: number;
   last_error: string | null;
+  first_failed_at: number | null;
 }
 
 function parseJson<T>(raw: string, fallback: T): T {
@@ -40,6 +41,7 @@ function toRecord(row: Row): OutboxRecord {
     nextAttemptAt: row.next_attempt_at,
     createdAt: row.created_at,
     lastError: row.last_error,
+    firstFailedAt: row.first_failed_at ?? null,
   };
 }
 
@@ -128,20 +130,28 @@ export async function markDone(id: string): Promise<void> {
   );
 }
 
+/**
+ * Record what an attempt did. `firstFailedAt` is passed by a failure only; a deferral or a device wait
+ * passes nothing, and `coalesce` keeps the stored value, so neither restarts or erases the clock that
+ * "Not sent yet" reads (policy.notSentYet).
+ */
 export async function markOutcome(
   id: string,
   status: OutboxStatus,
   attempts: number,
   nextAttemptAt: number,
   lastError: string,
+  firstFailedAt?: number,
 ): Promise<void> {
   const db = await getDb();
   await db.runAsync(
-    `update outbox set status = ?, attempts = ?, next_attempt_at = ?, last_error = ? where id = ?;`,
+    `update outbox set status = ?, attempts = ?, next_attempt_at = ?, last_error = ?,
+       first_failed_at = coalesce(first_failed_at, ?) where id = ?;`,
     status,
     attempts,
     nextAttemptAt,
     lastError,
+    firstFailedAt ?? null,
     id,
   );
 }
@@ -150,7 +160,8 @@ export async function markOutcome(
 export async function retryNow(id: string): Promise<void> {
   const db = await getDb();
   await db.runAsync(
-    `update outbox set status = 'pending', next_attempt_at = 0, attempts = 0, last_error = null where id = ?;`,
+    `update outbox set status = 'pending', next_attempt_at = 0, attempts = 0, last_error = null,
+       first_failed_at = null where id = ?;`,
     id,
   );
 }
