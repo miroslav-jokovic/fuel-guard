@@ -35,6 +35,8 @@ import { catalogueOf, connect, putSigned, resolveTarget, waitAllReady } from "./
 // The engine the API and the driver's page play by, so a practice the API would refuse fails here, offline.
 // `sim.ts` imports nothing; Node strips its types (Node >= 22.18, the repo's floor is 22).
 import { graphProblems } from "../packages/shared/src/training/sim.ts";
+// Imports nothing either: the API's own chapter rule (in order, at least 5 s apart, at most 20).
+import { checkChapters } from "../packages/shared/src/training/watching.ts";
 
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(n);
@@ -57,7 +59,14 @@ function readPack(dir) {
   const problems = [];
   if (!existsSync(film)) problems.push(`film missing: ${film}`);
   if (!p.course?.title || !p.lesson?.title) problems.push("course.title and lesson.title are required");
-  if (!Array.isArray(p.chapters) || p.chapters.length < 2) problems.push("chapters: at least an opening and one segment");
+  if (!Array.isArray(p.chapters) || p.chapters.length < 2) problems.push("chapters: at least one segment and the closing");
+  // The film's length is known only once the server has prepared it; `load` checks the last chapter
+  // against it. Everything else the PATCH would refuse is caught here, before an upload: on 2026-12-02 an
+  // "Opening" chapter 3.2 s before the first segment passed this check and all six lessons stopped at 422.
+  else {
+    const wrong = checkChapters(p.chapters, Number.MAX_SAFE_INTEGER);
+    if (wrong) problems.push(`chapters: ${wrong}`);
+  }
   const images = new Set();
   for (const q of p.questions ?? []) {
     if (q.kind !== "mc" && q.kind !== "tap") problems.push(`"${q.prompt}": kind must be mc or tap`);
