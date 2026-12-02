@@ -4,6 +4,7 @@ import {
   alertRuleKey,
   FOLLOW_UP_CATEGORIES,
   followUpActionRequestSchema,
+  policyActorName,
   recordId,
   type FollowUpActionRequest,
   type FollowUpActionRow,
@@ -16,6 +17,7 @@ import {
   OUT_OF_ROUTE_TRIGGER,
   type AlertConfigurationSummary,
   type OffRouteView,
+  type WarningSubject,
 } from "@silvicom/shared";
 import { requireAnySection, requireAuth, requireOrg } from "../../../middleware/auth.js";
 import { apiError, asyncHandler, validateBody } from "../../../lib/http.js";
@@ -98,12 +100,14 @@ function toWarning(w: StoredWarning, routeKinds: ReadonlyMap<string, number>): F
 
 /** The warnings that belong to one follow-up: its rule, its subject, from its first to its close. */
 async function warningsOf(req: Request, orgId: string, f: FollowUpRow): Promise<StoredWarning[]> {
+  // A card or a connector case (0695) is no Samsara subject: its signal is its source row, not warnings.
+  if (f.subject_kind === "card" || f.subject_kind === "connector") return [];
   const admin = getSupabaseAdmin(getAppLocals(req).env);
   const from = Date.parse(f.first_at);
   const until = f.closed_at ? Date.parse(f.closed_at) : Infinity;
   const ws = await listSubjectWarnings(admin, orgId, {
     kind: f.rule_key,
-    subjectKind: f.subject_kind,
+    subjectKind: f.subject_kind as WarningSubject,
     subjectIds: [f.subject_samsara_id],
     sinceIso: new Date(from).toISOString(),
   });
@@ -118,7 +122,8 @@ interface ActionRecord {
   id: string;
   action: FollowUpActionRow["action"];
   note: string | null;
-  actor_id: string;
+  actor_id: string | null;
+  policy: string | null;
   created_at: string;
   assignee_id: string | null;
   due_at: string | null;
@@ -134,7 +139,9 @@ function toActionRow(a: ActionRecord, names: ReadonlyMap<string, string>): Follo
     id: a.id,
     action: a.action,
     note: a.note,
-    actorName: names.get(a.actor_id) ?? "A former member",
+    // 0695: a playbook acts as its policy principal, never as a person (AI-NATIVE §10).
+    actorName: a.policy ? policyActorName(a.policy) : ((a.actor_id && names.get(a.actor_id)) ?? "A former member"),
+    policy: a.policy ?? null,
     at: new Date(Date.parse(a.created_at)).toISOString(),
     assigneeName: a.assignee_id ? (names.get(a.assignee_id) ?? "A former member") : null,
     dueAt: isoOrNull(a.due_at),
@@ -227,7 +234,7 @@ export function followUpsRouter(): Router {
         warningsOf(req, orgId, found.row),
         admin
           .from("follow_up_actions")
-          .select("id, action, note, actor_id, created_at, assignee_id, due_at, outcome_code, snoozed_until, snooze_reason")
+          .select("id, action, note, actor_id, policy, created_at, assignee_id, due_at, outcome_code, snoozed_until, snooze_reason")
           .eq("org_id", orgId)
           .eq("follow_up_id", found.row.id)
           .order("created_at", { ascending: false }),

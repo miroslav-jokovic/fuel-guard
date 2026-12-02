@@ -15,3 +15,5 @@ export { readFollowUpsByIds, type FollowUpRow } from "./lines.js";
 // The desk's tab badges — open follow-ups per category: the operations briefing's follow-up figure is this
 // one function, so the email and the desk cannot disagree (OPERATIONS-ORCHESTRATOR-PLAN ORC-R1, D-AIN4).
 export { countOpenByCategory } from "./lines.js";
+// A playbook opens, attaches to, or re-opens its case through the D-ORC8 rule (OPERATIONS-ORCHESTRATOR-PLAN).
+export { openOrAttachCase, type PlaybookSignal, type CaseOutcome } from "./cases.js";

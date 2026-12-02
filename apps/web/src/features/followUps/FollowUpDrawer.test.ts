@@ -18,6 +18,7 @@ const detail: FollowUpDetail = {
     warningCount: 0, firstAt: "2026-11-27T10:00:00Z", lastAt: "2026-11-28T10:00:00Z", contactedAt: null, closedAt: null,
     mine: false, looksFixed: false, warnedAgain: false, version: 7,
     assignee: null, dueAt: null, callBackDue: false, cantReach: false, snoozedUntil: null, snoozeReason: null, snoozed: false, outcomeCode: null, personKey: null,
+    colour: "yellow", colourReason: "waiting", source: null, runId: null, escalationLevel: 0, escalatedAt: null, closedByPolicy: null,
   },
   script: null,
   canAct: true,

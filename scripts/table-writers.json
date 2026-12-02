@@ -322,6 +322,7 @@
     "apps/api/src/modules/followups/rules.ts"
   ],
   "follow_ups": [
+    "apps/api/src/modules/followups/cases.ts",
     "apps/api/src/modules/followups/evaluate.ts"
   ],
   "fuel_cards": [
