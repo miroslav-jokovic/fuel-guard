@@ -334,6 +334,8 @@ export * from "./efs/stepUp.js";
 export * from "./efs/overrideFreeze.js";
 export * from "./efs/writeCheckVerdict.js";
 export * from "./efs/registry.js";
+export * from "./capabilities/index.js";
+export * from "./ops/index.js";
 export * from "./annualInspectionCatalogue.js";
 export * from "./annualInspectionContract.js";
 export * from "./tagContract.js";

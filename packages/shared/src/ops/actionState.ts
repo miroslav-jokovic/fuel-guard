@@ -1,0 +1,81 @@
+/**
+ * One attempt to perform a capability — its status on `ops_actions` — and the step rows a run writes.
+ *
+ * ── Why the "step state machine" is here, on the action ──────────────────────────────────────────
+ * `ops_playbook_steps` is append-only (plan §8.3 ORC-K2): a step row is written once, BEFORE its effect,
+ * with unique `(run_id, step_key, attempt)`, and never edited. Something that never changes has no state
+ * machine. What does change is the outside call the step started — pending, sent, then a result — and that
+ * lives on the action row, mirroring `efs_card_mutations`' statuses, where `sent` with no confirmation has
+ * been shown to operators as "Unverified" since the 2026-08 card-control work. Lane K decision, recorded in
+ * `orchestrator-log/2026-12-02-ORC-K0.md`.
+ *
+ *   pending ──mark_sent──► sent ──succeed──► succeeded
+ *      │                    ├──fail──────► failed
+ *      └──fail──► failed    └──mark_unverified──► unverified ──reconciled──► succeeded
+ *                                                     └──fail──► failed (the reconcile proved it never landed)
+ *
+ * `unverified` is never re-sent automatically (D-ORC15) — a Samsara message returns no id, and a duplicate
+ * message to a driver is exactly the harm the idempotency key exists to prevent.
+ */
+
+export const OPS_ACTION_STATUSES = ["pending", "sent", "succeeded", "failed", "unverified"] as const;
+export type OpsActionStatus = (typeof OPS_ACTION_STATUSES)[number];
+
+export type OpsActionEventType = "mark_sent" | "succeed" | "fail" | "mark_unverified" | "reconciled";
+export const OPS_ACTION_EVENT_TYPES: readonly OpsActionEventType[] = ["mark_sent", "succeed", "fail", "mark_unverified", "reconciled"];
+
+export const OPS_ACTION_TRANSITIONS: Readonly<Record<OpsActionStatus, Partial<Record<OpsActionEventType, OpsActionStatus>>>> = {
+  pending: { mark_sent: "sent", fail: "failed" },
+  sent: { succeed: "succeeded", fail: "failed", mark_unverified: "unverified" },
+  unverified: { reconciled: "succeeded", fail: "failed" },
+  succeeded: {},
+  failed: {},
+};
+
+export type OpsActionTransition = { ok: true; status: OpsActionStatus } | { ok: false; reason: string };
+
+export function transitionAction(status: OpsActionStatus, event: OpsActionEventType): OpsActionTransition {
+  const next = OPS_ACTION_TRANSITIONS[status][event];
+  return next ? { ok: true, status: next } : { ok: false, reason: `cannot ${event} a ${status} action` };
+}
+
+// ─── Idempotency ───────────────────────────────────────────────────────────────────────────────
+
+const STEP_KEY_RE = /^[a-z][a-z0-9_]{0,62}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * `run:<run_id>:<step_key>:<attempt>` — deterministic, so a replayed step computes the same key and finds
+ * the row instead of repeating the call (D-ORC14; brandur.org, Stripe). Written BEFORE the outside call.
+ */
+export function opsIdempotencyKey(runId: string, stepKey: string, attempt: number): string {
+  if (!UUID_RE.test(runId)) throw new Error(`runId must be a uuid, got "${runId}"`);
+  if (!STEP_KEY_RE.test(stepKey)) throw new Error(`stepKey must be lower snake case, got "${stepKey}"`);
+  if (!Number.isInteger(attempt) || attempt < 1) throw new Error(`attempt must be an integer ≥ 1, got ${attempt}`);
+  return `run:${runId.toLowerCase()}:${stepKey}:${attempt}`;
+}
+
+export function parseOpsIdempotencyKey(key: string): { runId: string; stepKey: string; attempt: number } | null {
+  const m = /^run:([0-9a-f-]{36}):([a-z][a-z0-9_]{0,62}):([1-9][0-9]*)$/.exec(key);
+  if (!m || !UUID_RE.test(m[1]!)) return null;
+  return { runId: m[1]!, stepKey: m[2]!, attempt: Number(m[3]) };
+}
+
+// ─── Steps ─────────────────────────────────────────────────────────────────────────────────────
+
+/** detect → verify → act → wait → recheck → resolve | escalate (plan §0), plus the case write. */
+export const OPS_STEP_KINDS = ["detect", "verify", "act", "wait", "recheck", "escalate", "resolve", "case"] as const;
+export type OpsStepKind = (typeof OPS_STEP_KINDS)[number];
+
+/**
+ * What a step row says happened, once.
+ *
+ * - `would_act` — the `watch` record (D-ORC11): the gate said act, the mode said no. Counted by D-ORC26 and
+ *   reviewed for promotion; never a send.
+ * - `held` — the gate or a limit said no, with the reason on the row.
+ * - `awaiting_confirm` — `confirm` mode prepared the action for a person.
+ * - `acted` — an action row was opened (its own status says what became of it).
+ * - `skipped` — a kill switch or mode `off` was read immediately before the action (D-ORC11).
+ */
+export const OPS_STEP_OUTCOMES = ["done", "would_act", "held", "awaiting_confirm", "acted", "skipped", "error"] as const;
+export type OpsStepOutcome = (typeof OPS_STEP_OUTCOMES)[number];
