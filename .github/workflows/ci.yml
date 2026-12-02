@@ -313,6 +313,11 @@ jobs:
       - name: Surface catalogue
         run: pnpm lint:surfaces
 
+      # The API route index (INTEGRATION-API-PLAN D-API9): docs/api/ROUTES.generated.md is regenerated from
+      # the real app and must match; the "full-access tokens only" list may only shrink (D-API18).
+      - name: API route index
+        run: pnpm lint:api-route-index
+
       # `lint:comment-claims` has existed in package.json since the comment discipline was written
       # and has never been run by CI — a gate nobody executes is a gate that is not there. It was
       # found on 2026-09-02 by running it by hand: the repo was clean except for one comment added

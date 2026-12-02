@@ -134,7 +134,7 @@ describe("the admin-only acts are one named list, and the API gates exactly that
     // `/api/role-permissions` is the Roles tab's "Sensitive papers" card (§15.1, Q-WF4b).
     const USERS_AND_PERMISSIONS = ["/api/invites", "/api/members", "/api/section-access", "/api/surface-access", "/api/role-permissions", "/api/access-review"];
     const NAMED = new Map<string, string>([
-      ["POST /api/maintenance/:id/delete-record", "destroys an inspection record; a technician certifies inspections and does not erase them (maintenance/routes/inspections.ts)"],
+      ["POST /api/maintenance/inspections/:id/delete-record", "destroys an inspection record; a technician certifies inspections and does not erase them (maintenance/routes/inspections.ts)"],
       ["POST /api/recruitment/applicants/:driverId/purge", "`canPurgeApplicant` — the audited service-role purge of an applicant's file, with a fresh sign-in (recruiting/routes/purge.ts)"],
       ["POST /api/recruitment/leads/:leadId/purge", "`canPurgeLead` — the same ruling for a person who never applied: 0558 empties a lead's personal details on request, with a fresh sign-in (recruiting/routes/purge.ts)"],
     ]);

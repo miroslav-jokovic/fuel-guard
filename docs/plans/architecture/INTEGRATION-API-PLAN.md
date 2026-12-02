@@ -607,3 +607,19 @@ build straight through. (c) Wait for Phase 2 for all of it.
   - The Settings directory and ⌘K palette now honour a surface's `module` (they did not; only Chat
     teams named one). D-API23 above: the screen starts admin-only. Q-API9 above: no per-request log.
   - Not in this PR: the route index + `lint:api-route-index` (API-3b), the 30-day expiry notice (API-3c).
+- 2026-12-01 — API-3b built: the route index. `pnpm gen:api-route-index` writes `docs/api/ROUTES.generated.md`
+  from the real app (`apps/api/src/scripts/apiRouteIndex.ts`, over `testing/routeWalk.ts`), and
+  `lint:api-route-index` (gates job) fails when it is stale.
+  - Each route gets one verdict: within its scopes / any signed-in token / full-access only / refused /
+    not by token, plus "confirmed action" for step-up. These are read off the gate markers; `requireSurface`
+    now carries `surface` (not a `gateKind`, so the ledger is untouched).
+  - Measured: 945 routes — 528 within scopes, 271 full-access only, 43 any signed-in, 16 refused, 88 not by
+    token. The 271 is `ROLE_GATED_CEILING` in `scripts/api-route-index.mjs`. The gate fails above it, and below
+    it until the ceiling is lowered (shrink-only, D-API18).
+  - Found on the way: the walk dropped nested router prefixes (`router.use("/requests", …)`), so
+    `/api/api-keys/requests/:id/approve` read as `/api/api-keys/:id/approve`. `testing/recordMountPaths.ts` records
+    each mount's path; the gate ledger now sees true paths. One ledger key was corrected:
+    `POST /api/maintenance/inspections/:id/delete-record`.
+  - Deferred to API-4: request/response schemas per route. `validateBody` carries no schema marker yet; the
+    OpenAPI generator is where it is needed.
+

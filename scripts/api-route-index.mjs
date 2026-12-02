@@ -1,0 +1,67 @@
+#!/usr/bin/env node
+/**
+ * The API route index (INTEGRATION-API-PLAN D-API9, D-API18; API-3b).
+ *
+ *   node scripts/api-route-index.mjs           write docs/api/ROUTES.generated.md from the running app
+ *   node scripts/api-route-index.mjs --check   fail when the committed file differs from a fresh run,
+ *                                              or the role-gated list grew past ROLE_GATED_CEILING
+ *
+ * The index itself is built in TypeScript (`apps/api/src/scripts/apiRouteIndex.ts`), because it walks the
+ * real Express app — the same walk the route-gate ledger trusts. This file only runs it and compares.
+ *
+ * ── THE ROLE-GATED LIST MAY ONLY SHRINK (D-API18) ────────────────────────────────────────────────
+ * A route that asks for a ROLE refuses every narrowed API token, so each new one takes a little of the
+ * product away from scoped partners. The ceiling below is the count on the day the index was born; the
+ * check fails if the list grows past it, and asks for the ceiling to come DOWN when it shrinks, so the
+ * gain is kept. Raising it is a deliberate, reviewed edit of this line — the LEGACY_TOOLS ratchet.
+ */
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const ROLE_GATED_CEILING = 271;
+
+const ROOT = new URL("..", import.meta.url).pathname;
+const TARGET = join(ROOT, "docs/api/ROUTES.generated.md");
+const check = process.argv.includes("--check");
+
+const fresh = join(mkdtempSync(join(tmpdir(), "api-route-index-")), "ROUTES.md");
+execFileSync("pnpm", ["--silent", "--filter", "@silvicom/api", "exec", "tsx", "src/scripts/apiRouteIndex.ts", fresh], {
+  cwd: ROOT,
+  stdio: ["ignore", "ignore", "inherit"],
+  env: { ...process.env, NODE_ENV: "test" },
+});
+const next = readFileSync(fresh, "utf8");
+
+const roleGated = Number(/## Role-gated: full-access tokens only \((\d+)\)/.exec(next)?.[1] ?? NaN);
+if (!Number.isFinite(roleGated)) {
+  console.error("✗ api-route-index: the generated file has no role-gated count — the generator changed shape.");
+  process.exit(1);
+}
+const problems = [];
+if (roleGated > ROLE_GATED_CEILING) {
+  problems.push(
+    `the role-gated list grew to ${roleGated} (ceiling ${ROLE_GATED_CEILING}). A new route that asks for a role refuses every scoped API token — ` +
+      `gate it with requireSection instead, or raise ROLE_GATED_CEILING in scripts/api-route-index.mjs with the reason in the PR.`,
+  );
+}
+if (roleGated < ROLE_GATED_CEILING) {
+  problems.push(`the role-gated list shrank to ${roleGated}: lower ROLE_GATED_CEILING in scripts/api-route-index.mjs to ${roleGated} to keep the gain.`);
+}
+
+if (!check) {
+  mkdirSync(join(ROOT, "docs/api"), { recursive: true });
+  writeFileSync(TARGET, next);
+  console.log(`✓ wrote docs/api/ROUTES.generated.md (${roleGated} role-gated routes)`);
+  for (const p of problems) console.log(`  note: ${p}`);
+  process.exit(0);
+}
+
+const committed = existsSync(TARGET) ? readFileSync(TARGET, "utf8") : "";
+if (committed !== next) problems.unshift("docs/api/ROUTES.generated.md is stale — run `pnpm gen:api-route-index` and commit it.");
+if (problems.length) {
+  console.error(`✗ api-route-index:\n${problems.map((p) => `  - ${p}`).join("\n")}`);
+  process.exit(1);
+}
+console.log(`✓ api-route-index ok — docs/api/ROUTES.generated.md matches the app; ${roleGated} role-gated routes (ceiling ${ROLE_GATED_CEILING}).`);
