@@ -2697,6 +2697,17 @@
         "why": "bounded by fleet/org size, not by elapsed time; it cannot run away."
       }
     },
+    "api_idempotency_keys": {
+      "module": "org",
+      "layer": "infra",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": 2,
+        "partition": null,
+        "budget_rows_per_day": 20000,
+        "why": "INTEGRATION-API D-API13 / API-4i (0698): one row per /v1 write a caller names with Idempotency-Key, replayed for 24 h. Two days covers the promise plus the daily run. Budget: 20,000 partner writes a day fleet-wide, far above any carrier's loads and fills."
+      }
+    },
     "api_keys": {
       "module": "org",
       "layer": "infra",

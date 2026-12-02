@@ -708,3 +708,11 @@ build straight through. (c) Wait for Phase 2 for all of it.
   Settings › API access ("Developer guide"). The access-request address is `VITE_SUPPORT_EMAIL`. Without
   it, the page says to ask the carrier. Still open before an outside company gets a production token:
   A-API1 (terms).
+- 2026-12-02 — **API-4i part 1 (schema only): migration 0698** (0693–0697 contested by parallel orchestrator
+  lanes). `api_idempotency_keys` + three service-role functions: `api_idempotency_claim` decides
+  claimed / replay / in_progress / mismatch in one statement (`insert … on conflict do nothing`, so two
+  retries arriving together cannot both run the write); `_complete` stores an answer below 500 once;
+  `_release` frees an unfinished (5xx) attempt. A key is the CALLER's (token id or session user id), not
+  the org's. Rows over 24 h free the key; an attempt in progress over 5 min is taken over. Retention 2 days.
+  Matrix `api-idempotency.test.mjs` 22 cases. Part 2 (next merge, after migrate-staging): the `/v1`
+  middleware — required on POST, replay with `Idempotent-Replayed: true`, 409 in progress, 422 mismatch.
