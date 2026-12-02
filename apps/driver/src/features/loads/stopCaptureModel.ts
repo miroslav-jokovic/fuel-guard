@@ -127,6 +127,13 @@ function slotNoun(slot: string): string {
  * - nothing missing: "Complete stop".
  * Skip is always quiet and always asks a reason.
  *
+ * A McLeod stop (`mcleod`, T1 N-17): arriving is "I'm here", and finishing without arriving is named for
+ * what it does — "I already left — finish without an arrival time" — because on a McLeod stop the arrival
+ * is what clears the stop in McLeod (S9), and a Complete with no Arrive sends none.
+ *
+ * A completed stop inside the late-photo window always offers "Add a photo" (the `other` slot) when
+ * nothing required is missing: evidence found after the stop, a damaged seal seen at the next one.
+ *
  * A DOCUMENT (LOAD-WIZARD-PLAN D-LW3/D-LW4): the first "Scan BOL" is a `count` — the screen asks how many
  * pages before the scanner opens — and then a `take` for the pages still missing ("Scan BOL · page 2 of
  * 3"). Its way out is named for what it is, "Can't scan the BOL", never "Complete without photo".
@@ -136,12 +143,15 @@ export function stopFooter(
   captures: readonly SessionCapture[],
   now: number = Date.now(),
   declared: DeclaredPages = {},
+  mcleod = false,
 ): StopFooter {
   const missing = outstandingSlots(stop, captures, declared);
   if (stop.status === 'completed' || stop.status === 'skipped') return finishedStopFooter(stop, missing, captures, now);
   const skip = { kind: 'skip' as const, label: 'Skip stop' };
   if (stop.status === 'pending') {
-    return { primary: { kind: 'arrive', label: 'Mark arrived' }, quiet: [{ kind: 'complete', label: 'Complete stop' }, skip] };
+    return mcleod
+      ? { primary: { kind: 'arrive', label: "I'm here" }, quiet: [{ kind: 'complete', label: 'I already left — finish without an arrival time' }, skip] }
+      : { primary: { kind: 'arrive', label: 'Mark arrived' }, quiet: [{ kind: 'complete', label: 'Complete stop' }, skip] };
   }
   const next = missing[0];
   if (next !== undefined) {
@@ -194,8 +204,29 @@ function finishedStopFooter(
     const quiet = captures.length > 0 ? [{ kind: 'send' as const, label: `Send ${photoCount(captures.length)} now` }] : [];
     return { primary: { kind: 'take', label: takeLabel(next), slot: next, pages: 1 }, quiet };
   }
-  if (captures.length > 0) return { primary: { kind: 'send', label: `Send ${photoCount(captures.length)}` }, quiet: [] };
-  return { primary: null, quiet: [] };
+  if (captures.length > 0) {
+    return { primary: { kind: 'send', label: `Send ${photoCount(captures.length)}` }, quiet: [] };
+  }
+  // A skipped stop takes no late photo: 0661 refuses anything but a completed one (DL003).
+  if (stop.status !== 'completed') return { primary: null, quiet: [] };
+  return { primary: { kind: 'take', label: 'Add a photo', slot: 'other', pages: 1 }, quiet: [] };
+}
+
+/**
+ * What McLeod says about this stop that the driver's own record does not (Q-MK3: McLeod's facts first,
+ * the driver's labelled, never merged). A stop McLeod REMOVED still takes the driver's photos — the
+ * server keeps them as late evidence (D-MK20) — and one McLeod DEPARTED while the driver's record is
+ * open still takes them too. Null when McLeod and the driver agree, or on a manual load.
+ */
+export function stopMcleodNote(
+  stop: Pick<LoadStop, 'status' | 'actual_departure_at' | 'mcleod_removed_at'>,
+  clock: (iso: string) => string,
+): string | null {
+  if (stop.mcleod_removed_at) return 'Removed in McLeod — your photos still go to the office.';
+  if (stop.actual_departure_at && stop.status !== 'completed' && stop.status !== 'skipped') {
+    return `Dispatch has this stop done at ${clock(stop.actual_departure_at)}. You can still add your photos.`;
+  }
+  return null;
 }
 
 /** One photo as the outbox carries it: the API fields plus the local file the handler uploads. */

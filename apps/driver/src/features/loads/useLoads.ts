@@ -12,10 +12,12 @@ import {
 } from '@silvicom/shared';
 import { apiFetch } from '@/lib/api';
 import { ApiQueryError } from '@/lib/queryClient';
-import { enqueue, newClientId } from '@/data/outbox';
+import { enqueue, listUnfinished, newClientId } from '@/data/outbox';
+import { pendingArrival } from '@/data/loadActionBodies';
 import { stageFile } from '@/data/fileStaging';
 import {
   LOAD_ACCEPT_KIND,
+  LOAD_ACK_KIND,
   LOAD_DECLINE_KIND,
   LOAD_START_KIND,
   LOAD_STOP_KIND,
@@ -162,6 +164,24 @@ export function useAcceptLoad() {
 }
 
 /**
+ * "Got it" on a McLeod load the office sent (T1 N-17, DF-2). McLeod dispatched it, so there is nothing
+ * to accept or decline (DL014); the driver says they have seen it, and the office's dispatch drawer
+ * shows "Seen by driver". Queued like every load action; the record id is its action id, which 0661
+ * requires for this action from the first build (DL015). The optimistic `acknowledged_at` moves the
+ * load from awaiting_ack to upcoming at once (`driverLoadPhase`).
+ */
+export function useAcknowledgeLoad() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (loadId: string) => {
+      const occurred_at = new Date().toISOString();
+      await enqueue({ id: newClientId(), kind: LOAD_ACK_KIND, payload: { load_id: loadId, occurred_at } });
+      patchLoad(qc, loadId, { acknowledged_at: occurred_at });
+    },
+  });
+}
+
+/**
  * Decline. For an owner-operator the load leaves their list entirely (it returns to the dispatch
  * queue); for a company driver it stays put with the exception logged — so the optimistic update
  * has to know which population this driver is in.
@@ -242,6 +262,8 @@ export function useCompleteStop() {
           local_uri: await stageFile(p.local_uri, recordId, i),
         })),
       );
+      // A Complete queued while this stop's Arrive is still unsent carries that arrival (D-MK21).
+      const arrival = input.status === 'completed' ? pendingArrival(await listUnfinished(), input.loadId, input.stopId) : null;
       await enqueue({
         id: recordId,
         kind: LOAD_STOP_KIND,
@@ -249,6 +271,7 @@ export function useCompleteStop() {
           load_id: input.loadId,
           stop_id: input.stopId,
           status: input.status,
+          ...(arrival ?? {}),
           ...(input.skipReason ? { skip_reason: input.skipReason } : {}),
           occurred_at: new Date().toISOString(),
           photos: stagedPhotos,

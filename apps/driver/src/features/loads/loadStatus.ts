@@ -1,15 +1,26 @@
 import type { Tone } from '@/components';
-import type { LoadStatus as ContractStatus } from '@silvicom/shared';
-import { loadBucket } from '@silvicom/shared';
+import type { Load } from '@silvicom/shared';
+import { driverLoadPhase, loadBucket } from '@silvicom/shared';
 import type { MaterialSymbolName } from '@/theme/materialSymbols.generated';
 
 /** The five states a driver ever sees, out of the eight the lifecycle holds (D45). */
 export type DriverLoadStatus = 'offered' | 'dispatched' | 'upcoming' | 'in_transit' | 'delivered' | 'canceled';
 
-export function driverLoadStatus(status: ContractStatus): DriverLoadStatus {
+/**
+ * The word for a load. A McLeod load reads its driver phase (T1 N-17): sent and not yet worked is
+ * "Dispatched" — never "Accepted", the driver accepted nothing, McLeod dispatched it (0655, DF-1) —
+ * worked is "In transit" whatever McLeod's own status still says, and done is "Delivered" unless McLeod
+ * canceled it. A manual load reads its status as before.
+ */
+export function driverLoadStatus(load: Pick<Load, 'source' | 'status' | 'stops' | 'acknowledged_at'>): DriverLoadStatus {
+  const { status } = load;
+  if (load.source === 'tms') {
+    const phase = driverLoadPhase(load);
+    if (phase === 'current') return 'in_transit';
+    if (phase === 'previous') return status === 'canceled' ? 'canceled' : 'delivered';
+    return 'dispatched';
+  }
   if (status === 'offered') return 'offered';
-  // A McLeod load the office SENT before its first stop departed (0655, DF-1). The driver never
-  // accepted it — McLeod dispatched it — so it must not read "Accepted".
   if (status === 'pending_approval' || status === 'approved') return 'dispatched';
   if (status === 'canceled') return 'canceled';
   if (status === 'delivered') return 'delivered';

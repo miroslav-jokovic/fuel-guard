@@ -1,5 +1,6 @@
-import { nextStop, type Load, type LoadStop } from '@silvicom/shared';
-import { acceptedUpcoming, orderOffers } from './offerDeckModel';
+import { driverLoadPhase, nextStop, type Load, type LoadStop } from '@silvicom/shared';
+import { orderOffers } from './offerDeckModel';
+import { bucketLoads } from './loadViewModel';
 
 /**
  * What the Loads tab says (Visual 2026 V6, the V1 mock's screen 4), decided here so
@@ -38,21 +39,19 @@ export interface LoadsListView {
   groups: LoadGroup[];
 }
 
+/**
+ * Groups come from `bucketLoads` (the driver's phase, T1 N-17), so a McLeod load the driver has arrived
+ * at is under Now while McLeod still says `approved`, and one waiting for "Got it" leads Next.
+ */
 export function loadsListView(loads: readonly Load[], now: number = Date.now()): LoadsListView {
-  const upcoming = loads.filter((l) => l.status !== 'in_transit' && l.status !== 'delivered' && l.status !== 'canceled');
-  const current = loads
-    .filter((l) => l.status === 'in_transit')
-    .sort((a, b) => (firstStart(a) ?? '').localeCompare(firstStart(b) ?? ''));
-  const finished = loads
-    .filter((l) => l.status === 'delivered' || l.status === 'canceled')
-    .sort((a, b) => finishedAt(b).localeCompare(finishedAt(a)));
+  const { upcoming, current, previous: finished } = bucketLoads(loads);
   const weekAgo = now - 7 * 86_400_000;
   const thisWeek = finished.filter((l) => Date.parse(finishedAt(l)) >= weekAgo);
   const earlier = finished.filter((l) => Date.parse(finishedAt(l)) < weekAgo);
 
   const groups: LoadGroup[] = [
     { key: 'now' as const, title: 'Now', rows: current.map((l) => currentRow(l, now)) },
-    { key: 'next' as const, title: 'Next', rows: acceptedUpcoming(upcoming).map((l) => aheadRow(l, now)) },
+    { key: 'next' as const, title: 'Next', rows: upcoming.filter((l) => l.status !== 'offered').map((l) => aheadRow(l, now)) },
     { key: 'thisWeek' as const, title: 'Delivered this week', rows: thisWeek.map(finishedRow) },
     { key: 'earlier' as const, title: 'Earlier', rows: earlier.map(finishedRow) },
   ].filter((g) => g.rows.length > 0);
@@ -91,7 +90,11 @@ function aheadRow(load: Load, now: number): LoadRowView {
     loadId: load.id,
     state: 'ahead',
     title: `Load ${load.ref}`,
-    subtitle: [routeLine(load), load.hazmat ? 'Hazmat' : null].filter(Boolean).join(' · '),
+    subtitle: [
+      driverLoadPhase(load) === 'awaiting_ack' ? 'New from dispatch' : null,
+      routeLine(load),
+      load.hazmat ? 'Hazmat' : null,
+    ].filter(Boolean).join(' · '),
     ...(at ? { figure: clock(at), figureNote: noteFor(at, now, first?.kind === 'dropoff' ? 'delivery' : 'pickup') } : {}),
   };
 }
@@ -135,10 +138,6 @@ export function noteFor(iso: string, now: number, what: string): string {
 
 function finishedAt(load: Load): string {
   return load.completed_at ?? load.created_at;
-}
-
-function firstStart(load: Load): string | null {
-  return ordered(load)[0]?.appointment_start ?? null;
 }
 
 function ordered(load: Pick<Load, 'stops'>): LoadStop[] {

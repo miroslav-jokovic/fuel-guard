@@ -12,6 +12,10 @@ import {
   outcomeWhileDeviceLimited,
   DEVICE_LIMIT_RETRY_MS,
   pickNext,
+  LOAD_ACTION_KINDS,
+  LOAD_ACTION_MAX_DELAY_MS,
+  NOT_SENT_YET_AFTER_MS,
+  notSentYet,
   type OutboxRecord,
 } from './policy';
 
@@ -26,6 +30,7 @@ function rec(over: Partial<OutboxRecord> = {}): OutboxRecord {
     nextAttemptAt: 0,
     createdAt: 1000,
     lastError: null,
+    firstFailedAt: null,
     ...over,
   };
 }
@@ -233,5 +238,63 @@ describe('a phone stopped as a fourth device (IA-S6)', () => {
     for (let i = 0; i < 100; i++) r = { ...r, ...outcomeWhileDeviceLimited(r, i * DEVICE_LIMIT_RETRY_MS) };
     expect(countNeedsAttention([r])).toBe(0);
     expect(r.attempts).toBe(MAX_ATTEMPTS - 1);
+  });
+});
+
+// T1 N-17 (D-MK21): a driver's account of a stop exists nowhere else, so a load action never gives up on
+// a blip; only a refusal with a code parks it in Needs attention.
+describe('load actions never give up (T1 N-17)', () => {
+  const NOW = 10_000_000;
+  const stopRec = (over: Partial<OutboxRecord> = {}) => rec({ kind: 'load_stop', ...over });
+
+  it('a load_stop record is never dead-lettered by a 500', () => {
+    const out = outcomeAfterFailure(stopRec({ attempts: 50 }), 500, 'Server error', NOW, () => 0.5);
+    expect(out.status).toBe('failed');
+    expect(out.attempts).toBe(51);
+  });
+
+  it('a stop action is never dead-lettered by timeouts, however many', () => {
+    let r = stopRec();
+    for (let i = 0; i < MAX_ATTEMPTS * 10; i += 1) {
+      const out = outcomeAfterFailure(r, 0, 'timeout', NOW + i, () => 0.5);
+      expect(out.status).toBe('failed');
+      r = { ...r, ...out };
+    }
+  });
+
+  it('a load_stop record with a refusal code goes to Needs attention', () => {
+    expect(outcomeAfterFailure(stopRec(), 409, 'This load has moved on', NOW).status).toBe('dead');
+    expect(outcomeAfterFailure(stopRec(), 404, 'That load is not assigned to you', NOW).status).toBe('dead');
+  });
+
+  it('a load_stop backoff caps at 15 minutes', () => {
+    const out = outcomeAfterFailure(stopRec({ attempts: 40 }), 503, 'down', NOW, () => 0.5);
+    expect(out.nextAttemptAt - NOW).toBe(LOAD_ACTION_MAX_DELAY_MS);
+    expect(LOAD_ACTION_MAX_DELAY_MS).toBe(15 * 60 * 1000);
+  });
+
+  it('a record failing for over 60 minutes says Not sent yet', () => {
+    const first = outcomeAfterFailure(stopRec(), 0, 'network', NOW);
+    expect(first.firstFailedAt).toBe(NOW);
+    // A later failure keeps the FIRST failure's time, so the clock is not restarted by each retry.
+    const later = outcomeAfterFailure(stopRec({ ...first }), 0, 'network', NOW + 5_000);
+    expect(later.firstFailedAt).toBe(NOW);
+    expect(notSentYet({ status: 'failed', firstFailedAt: NOW }, NOW + NOT_SENT_YET_AFTER_MS - 1)).toBe(false);
+    expect(notSentYet({ status: 'failed', firstFailedAt: NOW }, NOW + NOT_SENT_YET_AFTER_MS)).toBe(true);
+    expect(notSentYet({ status: 'failed', firstFailedAt: null }, NOW * 10)).toBe(false);
+    expect(notSentYet({ status: 'done', firstFailedAt: NOW }, NOW * 10)).toBe(false);
+  });
+
+  it('every load action kind is in the never-dead-letter list', async () => {
+    // handlers.ts imports native modules; read its constants from the source instead of importing it.
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(new URL('./handlers.ts', import.meta.url), 'utf8');
+    const kinds = [...src.matchAll(/export const (LOAD_\w+_KIND) = '([a-z_]+)'/g)].map((m) => m[2]);
+    expect(kinds.length).toBeGreaterThanOrEqual(6);
+    for (const kind of kinds) expect(LOAD_ACTION_KINDS.has(kind ?? "")).toBe(true);
+  });
+
+  it('other kinds still dead-letter once attempts are exhausted', () => {
+    expect(outcomeAfterFailure(rec({ kind: 'shift_start', attempts: MAX_ATTEMPTS - 1 }), 500, 'x', NOW).status).toBe('dead');
   });
 });

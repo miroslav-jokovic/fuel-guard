@@ -22,7 +22,7 @@ vi.mock('expo-sqlite', () => ({}));
 vi.mock('expo-secure-store', () => ({}));
 vi.mock('expo-crypto', () => ({ randomUUID: () => '00000000-0000-4000-8000-000000000000' }));
 
-import { SCHEMA } from '@/data/db';
+import { outboxColumnMigrations, SCHEMA } from '@/data/db';
 import { CLAIM_NEXT_SQL } from '@/data/outbox';
 
 let db: DatabaseSync;
@@ -121,5 +121,30 @@ describe('the outbox stays on its one keyed connection', () => {
     expect(deletes).toHaveLength(1);
     const openFn = source.slice(source.indexOf('async function open()'), source.indexOf('let dbPromise'));
     expect(openFn).toContain('deleteDatabaseAsync(');
+  });
+});
+
+// T1 N-17: phones already hold an outbox without `first_failed_at`. `create table if not exists` never
+// changes an existing table, so the column arrives through an alter, and every queued record survives.
+describe('the outbox gains first_failed_at without losing a queued record', () => {
+  it('adds the column to an outbox created by an older build and keeps its rows', () => {
+    const old = new DatabaseSync(':memory:');
+    old.exec(`create table outbox (id text primary key not null, kind text not null, payload text not null,
+      file_uris text not null default '[]', status text not null default 'pending', attempts integer not null default 0,
+      next_attempt_at integer not null default 0, created_at integer not null, last_error text);`);
+    old.prepare(`insert into outbox (id, kind, payload, created_at) values ('q1', 'load_stop', '{}', 1);`).run();
+    const columns = () => (old.prepare('pragma table_info(outbox);').all() as { name: string }[]).map((c) => c.name);
+    old.exec(SCHEMA); // the open sequence runs SCHEMA first; it must not fail on an older table
+    const ddl = outboxColumnMigrations(columns());
+    expect(ddl).toHaveLength(1);
+    for (const stmt of ddl) old.exec(stmt);
+    expect(columns()).toContain('first_failed_at');
+    expect(old.prepare('select id, first_failed_at from outbox;').all()).toEqual([{ id: 'q1', first_failed_at: null }]);
+    expect(outboxColumnMigrations(columns())).toEqual([]);
+  });
+
+  it('a fresh outbox already has every added column', () => {
+    const cols = (db.prepare('pragma table_info(outbox);').all() as { name: string }[]).map((c) => c.name);
+    expect(outboxColumnMigrations(cols)).toEqual([]);
   });
 });

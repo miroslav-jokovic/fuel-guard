@@ -27,11 +27,14 @@ export class SyncError extends Error {
   /** Server-supplied `Retry-After`, in ms. A daily cap says "in nine hours", which no backoff curve
    *  would ever guess — see policy.outcomeAfterFailure. */
   readonly retryAfterMs: number | undefined;
-  constructor(message: string, status?: number, retryAfterMs?: number) {
+  /** The server's refusal code (`{ error: { code } }`, D-MK21), e.g. `not_your_load`, when it sent one. */
+  readonly code: string | undefined;
+  constructor(message: string, status?: number, retryAfterMs?: number, code?: string) {
     super(message);
     this.name = 'SyncError';
     this.status = status;
     this.retryAfterMs = retryAfterMs;
+    this.code = code;
   }
 }
 
@@ -156,7 +159,7 @@ async function processOne(record: OutboxRecord): Promise<boolean> {
     const retryAfterMs = e instanceof SyncError ? e.retryAfterMs : undefined;
     const message = e instanceof Error ? e.message : 'Unknown sync error';
     const outcome = outcomeAfterFailure(record, status, message, Date.now(), Math.random, retryAfterMs);
-    await markOutcome(record.id, outcome.status, outcome.attempts, outcome.nextAttemptAt, outcome.lastError);
+    await markOutcome(record.id, outcome.status, outcome.attempts, outcome.nextAttemptAt, outcome.lastError, outcome.firstFailedAt);
     updateState({ lastError: message });
     return false;
   }

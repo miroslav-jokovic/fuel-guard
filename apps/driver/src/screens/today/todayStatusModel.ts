@@ -1,4 +1,4 @@
-import { latePhotoOpen, missingPhotoSlots, nextStop, PHOTO_SLOT_ACRONYMS, photoSlotLabel, stopProgress, type Load, type LoadStop } from '@silvicom/shared';
+import { driverLoadPhase, latePhotoOpen, missingPhotoSlots, nextStop, PHOTO_SLOT_ACRONYMS, photoSlotLabel, stopProgress, type Load, type LoadStop } from '@silvicom/shared';
 import type { Tone } from '@/components/tone';
 import type { MaterialSymbolName } from '@/theme/materialSymbols.generated';
 import { countdownLabel } from './todayModel';
@@ -190,6 +190,16 @@ export function activeNextStep(load: Load): NextStepView | null {
 export function betweenLoadsNextStep(nextLoad: Load | null): NextStepView | null {
   if (!nextLoad) return null;
   const route = routeLabel(nextLoad);
+  if (nextLoad.source === 'tms') {
+    // A McLeod load has no Start (DL013): the driver says "Got it", then its first stop starts it (T1 N-17).
+    const fresh = driverLoadPhase(nextLoad) === 'awaiting_ack';
+    return {
+      title: fresh ? 'New load from dispatch' : `Load ${nextLoad.ref} is next`,
+      reason: `Load ${nextLoad.ref}${route ? ` · ${route}` : ''}`,
+      actionLabel: fresh ? 'Review' : 'Open',
+      action: { kind: 'openLoad', loadId: nextLoad.id },
+    };
+  }
   if (nextLoad.status === 'offered') {
     return {
       title: 'A load is offered to you',
@@ -233,8 +243,8 @@ export function upcomingLoadRows(loads: readonly Load[], now: number = Date.now(
       icon: 'local_shipping',
       title: routeLabel(l) ?? `Load ${l.ref}`,
       subtitle: [`Load ${l.ref}`, l.equipment, l.hazmat ? 'Hazmat' : null].filter(Boolean).join(' · '),
-      ...(l.status === 'offered'
-        ? { word: { text: 'Offered', tone: 'live' as const } }
+      ...(l.status === 'offered' || driverLoadPhase(l) === 'awaiting_ack'
+        ? { word: { text: l.status === 'offered' ? 'Offered' : 'New', tone: 'live' as const } }
         : { figure: first?.appointment_start ? clock(first.appointment_start) : undefined,
             figureNote: first?.appointment_start ? dayWord(first.appointment_start, now) ?? 'today' : undefined }),
       href: `/loads/${l.id}`,

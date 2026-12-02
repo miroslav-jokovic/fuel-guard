@@ -1,4 +1,5 @@
 import {
+  driverLoadPhase,
   latePhotoOpen,
   missingPhotoSlots,
   nextStop,
@@ -57,7 +58,9 @@ export function documentsView(loads: readonly Load[], now: number = Date.now()):
   const missing: MissingPhotoRow[] = [];
   // The load being driven owes its photos; a delivered one owes only the late photos the server
   // still takes for its completed stops (D-DV30).
-  const working = loads.filter((l) => l.status === 'in_transit' || l.status === 'delivered');
+  // By the driver's phase (T1 N-17): a McLeod load is worked while McLeod still says `approved`.
+  const phaseOf = new Map(loads.map((l) => [l.id, driverLoadPhase(l)] as const));
+  const working = loads.filter((l) => l.status !== 'canceled' && (phaseOf.get(l.id) === 'current' || phaseOf.get(l.id) === 'previous'));
 
   for (const load of working) {
     const next = nextStop(load);
@@ -66,7 +69,7 @@ export function documentsView(loads: readonly Load[], now: number = Date.now()):
       // A skipped stop was explained with a reason (D21); its photos are not owed.
       if (stop.status === 'skipped') continue;
       const late = finished && latePhotoOpen(stop, now);
-      if (load.status === 'delivered' && !late) continue;
+      if (phaseOf.get(load.id) === 'previous' && !late) continue;
       for (const slot of missingPhotoSlots(stop)) {
         missing.push({
           key: `${stop.id}-${slot}`,

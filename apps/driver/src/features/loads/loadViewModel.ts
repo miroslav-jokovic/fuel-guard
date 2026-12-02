@@ -1,4 +1,4 @@
-import { loadBucket, type Load, type LoadStop } from '@silvicom/shared';
+import { driverLoadPhase, type Load, type LoadStop } from '@silvicom/shared';
 
 /**
  * The shared formatters every load surface reads a stop through.
@@ -50,13 +50,24 @@ export interface BucketedLoads {
   previous: Load[];
 }
 
+/**
+ * Buckets by the DRIVER's phase (`driverLoadPhase`, T1 N-17), not by `loads.status`: a McLeod load's
+ * status is McLeod's, so an `approved` load the driver has arrived at is Current, and one whose every
+ * stop McLeod departed is Previous. A load still waiting for "Got it" leads Upcoming (aA A-19): it is
+ * the one thing on the list the driver has not seen yet. A manual load buckets exactly as before.
+ */
 export function bucketLoads(loads: readonly Load[]): BucketedLoads {
   const out: BucketedLoads = { upcoming: [], current: [], previous: [] };
-  for (const load of loads) out[loadBucket(load.status)].push(load);
+  const awaitingAck = new Set<string>();
+  for (const load of loads) {
+    const phase = driverLoadPhase(load);
+    if (phase === 'awaiting_ack') awaitingAck.add(load.id);
+    out[phase === 'awaiting_ack' ? 'upcoming' : phase].push(load);
+  }
   // Soonest first for work ahead; most recent first for work behind.
   const byFirstAppt = (a: Load, b: Load) =>
     (firstStop(a)?.appointment_start ?? '').localeCompare(firstStop(b)?.appointment_start ?? '');
-  out.upcoming.sort(byFirstAppt);
+  out.upcoming.sort((a, b) => Number(awaitingAck.has(b.id)) - Number(awaitingAck.has(a.id)) || byFirstAppt(a, b));
   out.current.sort(byFirstAppt);
   out.previous.sort((a, b) => (b.completed_at ?? b.created_at).localeCompare(a.completed_at ?? a.created_at));
   return out;
