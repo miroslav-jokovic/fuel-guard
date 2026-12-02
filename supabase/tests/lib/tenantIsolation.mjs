@@ -310,6 +310,11 @@ const FORMAT_PINNED = {
   "toll_line_observations.half_window_s": "90",
   "notification_contacts.phone": "'+15555550100'", // check (phone ~ '^\+[1-9][0-9]{7,14}$') (0598)
   "driver_text_numbers.phone": "'+15555550100'", // check (phone ~ '^\+1[2-9][0-9]{9}$') (0666)
+  // ORC-M1 (0694): a message to a bare number names no row, so it needs no driver; its key must read
+  // `<transport>:<id>` (check on dedup_key). Pinned columns are seeded even when nullable.
+  "communications.counterpart_kind": "'address'",
+  "communications.counterpart_address": "'+15555550100'",
+  "communications.dedup_key": "('seed:' || gen_random_uuid())",
   "driver_text_numbers.consent_text": "'They agreed to get texts from us.'", // check (length between 10 and 600)
   // A browser's push subscription (0599): an https endpoint, unique per row; keys shaped like a browser's.
   "web_push_subscriptions.endpoint": "('https://fcm.googleapis.com/fcm/send/' || gen_random_uuid())",

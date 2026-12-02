@@ -266,6 +266,28 @@
         "why": "OFFICE-CHAT-PLAN D-CHAT24 (0523): one person's saved lines, a bookmark like read_seq; not ledgered, removed when unsaved. A few a person a day at most. Lives and dies with its message (on delete cascade)."
       }
     },
+    "communication_events": {
+      "module": "messaging",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": "month",
+        "budget_rows_per_day": 9000,
+        "why": "ORC-M1 (D-ORC17): the append-only facts about each communication (queued, sent, delivered, read, failed, replied, opted_out), about three per message. Partitioned by month on recorded_at from birth (Q-ORC1, PH-28); evidence, in RETENTION_FORBIDDEN; removed only by the applicant purge."
+      }
+    },
+    "communications": {
+      "module": "messaging",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": 3000,
+        "why": "ORC-M1 (D-ORC17): one row per message to or from a person on any channel, written by record_communication() beside each existing send (ORC-M3) and each orchestrator message (ORC-M2). Evidence, append-only, in RETENTION_FORBIDDEN; removed only by the applicant purge. Estimate: today's SMS, push and alert volume plus the idling playbook's ~300 episodes a day."
+      }
+    },
     "credential_source_dates": {
       "module": "evidence",
       "layer": "core",
