@@ -8,11 +8,13 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  caseColour,
   cantReachDriver,
   compareFollowUps,
   isSnoozed,
   looksFixed,
   warnedAfterContact,
+  type CaseColourRun,
   type FollowUpCategory,
   type FollowUpLine,
   type FollowUpOutcome,
@@ -20,8 +22,9 @@ import {
   type FollowUpSnoozeReason,
   type FollowUpRule,
   type FollowUpSeverity,
+  type FollowUpSourceKind,
   type FollowUpStatus,
-  type WarningSubject,
+  type FollowUpSubject,
 } from "@silvicom/shared";
 import type { SamsaraSubjects } from "../roster/index.js";
 
@@ -30,7 +33,7 @@ export interface FollowUpRow {
   rule_key: string;
   category: FollowUpCategory;
   severity: FollowUpSeverity;
-  subject_kind: WarningSubject;
+  subject_kind: FollowUpSubject;
   subject_samsara_id: string;
   subject_name: string | null;
   driver_samsara_id: string | null;
@@ -51,12 +54,20 @@ export interface FollowUpRow {
   snoozed_at: string | null;
   snooze_reason: FollowUpSnoozeReason | null;
   outcome_code: FollowUpOutcomeCode | null;
+  // 0695 (OPERATIONS-ORCHESTRATOR-PLAN ORC-C1)
+  source_kind: FollowUpSourceKind | null;
+  source_id: string | null;
+  run_id: string | null;
+  escalation_level: number;
+  escalated_at: string | null;
+  closed_by_policy: string | null;
 }
 
 export const FOLLOW_UP_COLUMNS =
   "id, rule_key, category, severity, subject_kind, subject_samsara_id, subject_name, driver_samsara_id, driver_name, status, outcome, " +
   "warning_count, active_count, first_at, last_at, contacted_at, closed_at, assignee_id, version, " +
-  "due_at, snoozed_until, snoozed_at, snooze_reason, outcome_code";
+  "due_at, snoozed_until, snoozed_at, snooze_reason, outcome_code, " +
+  "source_kind, source_id, run_id, escalation_level, escalated_at, closed_by_policy";
 
 /** The Closed filter's length: a desk looks back over the last few weeks, not the year. */
 export const CLOSED_LIMIT = 200;
@@ -139,6 +150,9 @@ export function subjectIdsOf(rows: readonly FollowUpRow[]): { vehicleSamsaraIds:
  * line names nobody rather than a person who does not exist.
  */
 function whoToCall(r: FollowUpRow, s: SamsaraSubjects): Pick<FollowUpLine, "truck" | "trailer" | "driver" | "inRoster"> {
+  // A card or a data feed is nobody's unit and nobody to call: the office works it (D-ORC7). It is no roster
+  // row, so "not in roster" would be a false alarm.
+  if (r.subject_kind === "card" || r.subject_kind === "connector") return { inRoster: true, truck: null, trailer: null, driver: null };
   if (r.subject_kind === "driver") {
     const d = s.driversBySamsaraId.get(r.subject_samsara_id);
     // A driver line opened before the login was flagged (evaluateFollowUps opens none after) names nobody.
@@ -181,6 +195,13 @@ function whoToCall(r: FollowUpRow, s: SamsaraSubjects): Pick<FollowUpLine, "truc
 export interface LineContext {
   names: ReadonlyMap<string, string>;
   recentCalls: ReadonlyMap<string, readonly { action: string; at: string }[]>;
+  /**
+   * The playbook run behind each case, by `run_id`, for its colour (D-ORC9). Empty until the engine exports
+   * a run reader (ORC-K3, `modules/ops`): until then a case's colour is read from the case alone, which is
+   * exactly right for every rule line (they have no run) and for a playbook case says "waiting" where the run
+   * might already say "held" or "fixed".
+   */
+  runs?: ReadonlyMap<string, CaseColourRun>;
 }
 
 const iso = (v: string | null) => (v ? new Date(Date.parse(v)).toISOString() : null);
@@ -221,6 +242,34 @@ export function toLine(
     warnedAgain: open && warnedAfterContact(lastAt, r.contacted_at),
     version: r.version,
     ...workflowOf(r, who, lastAt, open, nowMs, ctx),
+    ...caseOf(r, lastAt, nowMs, ctx),
+  };
+}
+
+/** The case half of a line (0695, D-ORC7–D-ORC9): its colour, where it came from, its run and its ladder. */
+function caseOf(r: FollowUpRow, lastAt: string, nowMs: number, ctx: LineContext): Pick<FollowUpLine, "colour" | "colourReason" | "source" | "runId" | "escalationLevel" | "escalatedAt" | "closedByPolicy"> {
+  const open = r.status !== "closed";
+  const run = r.run_id ? (ctx.runs?.get(r.run_id) ?? null) : null;
+  const verdict = caseColour(
+    {
+      status: r.status,
+      outcome: r.outcome,
+      severity: r.severity,
+      dueAt: open ? iso(r.due_at) : null,
+      escalationLevel: r.escalation_level ?? 0,
+      snoozed: isSnoozed({ snoozedUntil: r.snoozed_until, snoozedAt: r.snoozed_at, severity: r.severity, lastAt, status: r.status }, nowMs),
+    },
+    run,
+    nowMs,
+  );
+  return {
+    colour: verdict.colour,
+    colourReason: verdict.reason,
+    source: r.source_kind && r.source_id ? { kind: r.source_kind, id: r.source_id } : null,
+    runId: r.run_id ?? null,
+    escalationLevel: r.escalation_level ?? 0,
+    escalatedAt: iso(r.escalated_at ?? null),
+    closedByPolicy: r.closed_by_policy ?? null,
   };
 }
 
