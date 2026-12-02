@@ -42,7 +42,7 @@ export function Banner({
             haptics.select();
             onAction();
           }}
-          className="min-h-11 justify-center px-3"
+          className="min-h-12 justify-center px-3"
         >
           <AppText variant="action" tone={TONE_SOFT[tone].textTone}>{actionLabel}</AppText>
         </Pressable>

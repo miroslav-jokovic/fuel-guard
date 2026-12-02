@@ -91,7 +91,7 @@ module.exports = {
       // STYLE from src/theme/typography.ts, reached through AppText's `variant` and `weight`, so there
       // is exactly one place a face or a size is decided. Until then the scale lived twice — here as
       // classes and in tokens.ts — and `text-action` meant both a font size and the amber colour.
-      // 52 and 72 are real measurements in this design — the row/tab content target and the
+      // 52 and 72 are real measurements in this design — the tab content target (rows are 56, D-DV10) and the
       // separator inset that clears a 44pt disc plus its 12pt gap. They are absent from Tailwind's
       // default scale, which is the only reason `min-h-[52px]` and `ml-[72px]` existed.
       spacing: { 13: '52px', 15: '60px', 18: '72px' },

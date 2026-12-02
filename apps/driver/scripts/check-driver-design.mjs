@@ -52,6 +52,11 @@ const forbiddenOutsideTheme = [
   // through api.ts's fallback (V9 critique, Q-DV8 g). errorWords.ts keeps it in `detail` only; the
   // build card shows the version endpoint's status to support, which is the one other reader.
   { pattern: /HTTP \$\{/, message: 'a failure reaches a driver as a sentence from src/lib/errorWords.ts, never "HTTP <status>" (D-DV26)', allow: ['src/lib/errorWords.ts', 'src/lib/api.ts', 'src/features/support/BuildInfoCard.tsx'] },
+  // D-DV10 glove targets (enterprise plan F12, fixed 2026-12-02): rows are at least 56pt and every other
+  // control at least 48pt. A 44pt round button (`h-11 w-11`), a 52pt row (`min-h-13`) and a 44pt small
+  // Button size had all shipped while the rule was written down. A 44pt CONTAINER (a banner, a header
+  // line) is fine and is not matched; the control inside it carries its own 48.
+  { pattern: /\bh-11 w-11\b|\bmin-h-13\b|sm: \{ view: 'min-h-11/, message: 'glove targets (D-DV10): a control is at least 48pt (h-12 / min-h-12), a row at least 56pt (min-h-14)' },
 ];
 
 const files = [];

@@ -27,7 +27,7 @@ export const radius = {
 export const target = {
   minimum: 44,
   comfortable: 48,
-  row: 52,
+  row: 56,
   cta: 56,
 } as const;
 
@@ -39,7 +39,7 @@ export const layout = {
   componentGap: 16,
   sectionGap: 24,
   regionGap: 32,
-  groupedRowMinHeight: 52,
+  groupedRowMinHeight: 56,
   /** Hero cards breathe (Direction B §2.4); cards on the light sheet stay at 16. */
   cardPadding: 20,
   sheetCardPadding: 16,

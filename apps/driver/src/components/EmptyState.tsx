@@ -29,7 +29,7 @@ export function EmptyState({
       </View>
       {actionLabel && onAction ? (
         <View className="pt-1">
-          <Button label={actionLabel} icon={actionIcon} variant="primary" size="sm" onPress={onAction} />
+          <Button label={actionLabel} icon={actionIcon} variant="secondary" size="md" onPress={onAction} />
         </View>
       ) : null}
     </View>

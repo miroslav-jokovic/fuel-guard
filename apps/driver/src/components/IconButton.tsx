@@ -54,7 +54,7 @@ export function IconButton({
             }
           : undefined
       }
-      className={`h-11 w-11 items-center justify-center rounded-full ${fill} ${
+      className={`h-12 w-12 items-center justify-center rounded-full ${fill} ${
         variant === 'glass' ? 'active:bg-on-hero/20' : 'active:bg-surface-selected'
       } ${disabled ? 'opacity-40' : ''}`}
     >

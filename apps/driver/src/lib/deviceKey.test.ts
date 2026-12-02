@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
  * The phone's device key (INSTALLED-APP-PLAN IA-S6): made once per install, kept, in the app's alphabet — and a
@@ -14,6 +14,14 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 }));
 let n = 0;
 vi.mock('expo-crypto', () => ({ randomUUID: () => `0000000${n++}-1111-4222-8333-444455556666` }));
+
+// The first `import('./deviceKey')` transforms the module and its imports. Under a full driver run (54 suites
+// at once) that took over 5 s and timed out the FIRST test, whichever it was, while the same file passed
+// alone — a cost of the runner, not of deviceKey. Paying it once here, with room for it, keeps each test's
+// budget for what it tests; `resetModules` re-evaluates the module per test but reuses the transform.
+beforeAll(async () => {
+  await import('./deviceKey');
+}, 60_000);
 
 beforeEach(() => {
   store.clear();

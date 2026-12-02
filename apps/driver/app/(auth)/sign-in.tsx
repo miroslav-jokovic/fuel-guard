@@ -140,7 +140,7 @@ export default function SignIn() {
         <Pressable
           accessibilityRole="button"
           onPress={() => activateDevBypass()}
-          className="min-h-11 justify-center self-start"
+          className="min-h-12 justify-center self-start"
         >
           <AppText variant="caption" tone="subtle">Development bypass</AppText>
         </Pressable>
