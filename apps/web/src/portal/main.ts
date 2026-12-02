@@ -85,7 +85,7 @@ async function showHome(): Promise<void> {
   const pct = h.lessons.length ? Math.round((done / h.lessons.length) * 100) : 0;
   const minutes = Math.round(h.lessons.reduce((t, l) => t + l.durationMs, 0) / 60000);
   render(`
-    <h1>${h.firstName ? `Hi ${esc(h.firstName)}` : "Your safety videos"}</h1>
+    <h1>${h.firstName ? `Hi ${esc(h.firstName)}` : "Your training videos"}</h1>
     <p class="lead">${esc(h.courseTitle)}: ${h.lessons.length} ${h.lessons.length === 1 ? "video" : "videos"}, about ${minutes} min. A short quiz follows each one.
       ${h.dueOn ? `<b>Finish by ${esc(h.dueOn)}.</b>` : ""} Only watch when you're parked.</p>
     <div class="bar" aria-hidden="true"><i style="width:${pct}%"></i></div>

@@ -33,7 +33,7 @@ function setView(v: string) {
 
 <template>
   <div class="space-y-6">
-    <PageHeader description="Safety videos with a short quiz after each one. Drivers watch on their phone from a link: no app or login needed." />
+    <PageHeader description="Training videos with a short quiz after each one. Drivers watch on their phone from a link: no app or login needed." />
     <AppTabs :model-value="view || 'videos'" :tabs="tabs" label="Training view" @update:model-value="setView" />
     <TrainingSend v-if="view === 'send'" :can-manage="canManage" />
     <TrainingProgress v-else-if="view === 'progress'" :can-manage="canManage" />
