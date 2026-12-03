@@ -44,6 +44,7 @@ import { actOn } from "../acts.js";
 import { resolvedRules } from "../ruleViews.js";
 import { hasTruckCodes, readFollowUpTruckCodes } from "../truckCodes.js";
 import { followUpActsRouter, memberNames } from "./acts.js";
+import { readCaseMessages } from "../caseDetail.js";
 import { followUpRulesRouter } from "./rules.js";
 
 /**
@@ -247,8 +248,11 @@ export function followUpsRouter(): Router {
       const acts = (actions.data ?? []) as ActionRecord[];
       const recentCalls = new Map([[found.row.id, acts.map((a) => ({ action: a.action, at: a.created_at }))]]);
       const byKey = new Map(rules.map((r) => [r.key, r]));
+      const line = toLine(found.row, byKey, subjects, req.auth!.userId, nowMs, { names, recentCalls });
+      // ORC-C3: the messages about it — needs the line's roster driver and units, so it follows the reads above.
+      const communications = await readCaseMessages(admin, orgId, found.row, line, names);
       const body: FollowUpDetail = {
-        line: toLine(found.row, byKey, subjects, req.auth!.userId, nowMs, { names, recentCalls }),
+        line,
         script: byKey.get(found.row.rule_key)?.script ?? null,
         canAct: found.actsOn.includes(found.row.category),
         warnings: warnings.map((w) => toWarning(w, routeKinds)),
@@ -260,6 +264,7 @@ export function followUpsRouter(): Router {
           outcomeCode: h.outcome_code,
           warningCount: h.warning_count,
         })),
+        communications,
       };
       res.json(body);
     }),

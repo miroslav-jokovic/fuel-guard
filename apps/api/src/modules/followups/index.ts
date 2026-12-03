@@ -17,3 +17,5 @@ export { readFollowUpsByIds, type FollowUpRow } from "./lines.js";
 export { countOpenByCategory } from "./lines.js";
 // A playbook opens, attaches to, or re-opens its case through the D-ORC8 rule (OPERATIONS-ORCHESTRATOR-PLAN).
 export { openOrAttachCase, type PlaybookSignal, type CaseOutcome } from "./cases.js";
+// The escalation ladder's clock (OPERATIONS-ORCHESTRATOR-PLAN D-ORC22, ORC-C3): schedulers.ts, lane `general`.
+export { startFollowUpLadderScheduler } from "./escalationScheduler.js";

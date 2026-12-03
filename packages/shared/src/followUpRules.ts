@@ -47,6 +47,15 @@ export const FOLLOW_UP_SOURCE_KINDS = [
   "samsara_warning", "idle_episode", "card_fraud_incident", "fuel_exception", "tpms_episode", "connector",
 ] as const;
 export type FollowUpSourceKind = (typeof FOLLOW_UP_SOURCE_KINDS)[number];
+/** The signal a case came from, in the desk's words (ORC-C3: "its source"). */
+export const FOLLOW_UP_SOURCE_KIND_LABELS: Record<FollowUpSourceKind, string> = {
+  samsara_warning: "Samsara warning",
+  idle_episode: "Idle stop",
+  card_fraud_incident: "Card fraud alert",
+  fuel_exception: "Fuel exception",
+  tpms_episode: "Tire pressure readings",
+  connector: "Data feed",
+};
 
 export interface FollowUpRule {
   key: string;

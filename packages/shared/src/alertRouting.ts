@@ -5,6 +5,7 @@ import type { NotificationCategory } from "./notificationsContract.js";
 import { alertTextQuietSchema } from "./alertTexts.js";
 import { BROKER_MAIL_ALERTS } from "./brokerMailAlerts.js";
 import { BRIEFING_ALERTS } from "./briefingAlerts.js";
+import { FOLLOW_UP_ALERTS } from "./followUpAlerts.js";
 import { SURFACES } from "./surfaceCatalogue.js";
 import { surfaceAllowed, type SurfaceClaim, type SurfaceOverrides } from "./surfaces.js";
 
@@ -43,7 +44,7 @@ export const ALERT_CHANNELS = ["bell", "email", "sms"] as const;
 export type AlertChannel = (typeof ALERT_CHANNELS)[number];
 export const ALERT_CHANNEL_LABELS: Record<AlertChannel, string> = { bell: "Dashboard", email: "Email", sms: "Text" };
 
-export const ALERT_RELATIONS = ["marked_by", "truck_dispatcher", "order_dispatcher", "mailbox_owner", "dispatcher_backup"] as const;
+export const ALERT_RELATIONS = ["marked_by", "truck_dispatcher", "order_dispatcher", "mailbox_owner", "dispatcher_backup", "escalation_role", "on_call"] as const;
 export type AlertRelation = (typeof ALERT_RELATIONS)[number];
 export const ALERT_RELATION_LABELS: Record<AlertRelation, string> = {
   marked_by: "Whoever marked the home time",
@@ -54,6 +55,9 @@ export const ALERT_RELATION_LABELS: Record<AlertRelation, string> = {
   // BROKER-MAIL-READER-PLAN P3: the dispatcher whose Outlook received the email, and the backups an admin chose for them.
   mailbox_owner: "The dispatcher whose Outlook it is",
   dispatcher_backup: "That dispatcher's backups",
+  // OPERATIONS-ORCHESTRATOR-PLAN D-ORC22 / Q-ORC12 (followUpAlerts.ts): the role a ladder rung names, and the on-call list.
+  escalation_role: "The role the escalation rung names",
+  on_call: "On call for a critical case (safety managers and admins)",
 };
 /** Who a relation names for one event: one person, several (a dispatcher's backups), or nobody. */
 export type AlertRelationTargets = Partial<Record<AlertRelation, string | readonly string[] | null>>;
@@ -222,6 +226,7 @@ export const ALERT_CATALOGUE = [
   // BROKER-MAIL-READER-PLAN P3: broker mail's two, written beside the module (brokerMailAlerts.ts).
   ...BROKER_MAIL_ALERTS,
   ...BRIEFING_ALERTS, // OPERATIONS-ORCHESTRATOR-PLAN ORC-R1 (briefingAlerts.ts)
+  ...FOLLOW_UP_ALERTS, // OPERATIONS-ORCHESTRATOR-PLAN ORC-C3, the escalation ladder (followUpAlerts.ts)
 ] as const satisfies readonly AlertDefinition[];
 
 export type AlertKey = (typeof ALERT_CATALOGUE)[number]["key"];

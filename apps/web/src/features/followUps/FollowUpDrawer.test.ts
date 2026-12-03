@@ -25,6 +25,7 @@ const detail: FollowUpDetail = {
   warnings: [],
   actions: [],
   history: [],
+  communications: [],
 };
 vi.mock("./useFollowUps", () => ({
   useFollowUpDetailQuery: () => ({ data: computed(() => detail), isLoading: ref(false), isError: ref(false), error: ref(null), isFetching: ref(false), refetch: vi.fn() }),
@@ -189,6 +190,37 @@ describe("the follow-up drawer's workflow acts (C2)", () => {
     expect(w.text()).toContain("Say why it is set aside");
     await choose(mountDrawer(), "snoozed", "unit_in_shop");
     expect(state.calls.at(-1)).toMatchObject({ action: "snoozed", snoozeReason: "unit_in_shop", snoozedUntil: expect.any(String) });
+  });
+});
+
+describe("the follow-up drawer's case (ORC-C3)", () => {
+  it("says the case's colour with its reason, and that nobody was messaged", () => {
+    const w = mountDrawer();
+    expect(w.get("[data-test='case-colour']").text()).toBe("Waiting");
+    expect(w.get("[data-test='case-reason']").text()).toBe("Waiting");
+    expect(w.find("[data-test='case-source']").exists()).toBe(false);
+    expect(w.get("[data-test='messages']").text()).toContain("No messages to or from the driver since this started.");
+  });
+
+  it("names a playbook case's source and rung, and each message with what became of it", async () => {
+    const before = { line: detail.line, communications: detail.communications };
+    detail.line = { ...detail.line, colour: "red", colourReason: "escalated", source: { kind: "idle_episode", id: "e1" }, escalationLevel: 1, escalatedAt: "2026-11-28T10:30:00Z" };
+    detail.communications = [
+      { id: "00000000-0000-4000-8000-0000000000d1", channel: "driver_app", direction: "outbound", address: null, tagged: true, subject: null, excerpt: "Truck 1201 has idled 20 minutes.", author: "Automatic check · idling", at: "2026-11-28T10:05:00Z", status: "read", statusAt: "2026-11-28T10:09:00Z" },
+    ];
+    try {
+      const w = mountDrawer();
+      expect(w.get("[data-test='case-colour']").text()).toBe("Unresolved");
+      expect(w.get("[data-test='case-reason']").text()).toBe("Escalated");
+      expect(w.get("[data-test='case-source']").text()).toBe("Opened from: Idle stop");
+      expect(w.get("[data-test='case-ladder']").text()).toContain("Escalated: rung 1");
+      const m = w.get("[data-test='message']").text();
+      expect(m).toContain("Driver app · Automatic check · idling");
+      expect(m).toContain("Read ");
+      expect(m).toContain("Truck 1201 has idled 20 minutes.");
+    } finally {
+      Object.assign(detail, before);
+    }
   });
 });
 

@@ -84,6 +84,26 @@ const FOLLOW_UPS = [
     warning_count: 1, active_count: 1, first_at: "2026-11-26T11:00:00Z", last_at: "2026-11-26T11:00:00Z" },
 ];
 
+// ORC-C3: the trailer line's messages — one a playbook tagged with the case, one a person texted its driver
+// untagged, and the driver's reply (D-ORC17). Status comes from the events, never a column.
+const MSG_TAGGED = "00000000-0000-4000-8000-0000000000c1";
+const MSG_PERSON = "00000000-0000-4000-8000-0000000000c2";
+const MSG_REPLY = "00000000-0000-4000-8000-0000000000c3";
+const msg = (o: Record<string, unknown>) => ({
+  org_id: ORG, channel: "sms", direction: "outbound", counterpart_kind: "driver", counterpart_address: "+15125550134", driver_id: DRIVER, vehicle_id: null,
+  case_id: null, subject: null, body: "Trailer R535973's tire lamp keeps coming on.", author_kind: "user", author_ref: USER, occurred_at: "2026-11-25T09:00:00Z", ...o,
+});
+const COMMUNICATIONS = [
+  msg({ id: MSG_TAGGED, channel: "driver_app", case_id: FU_ATIS, author_kind: "policy", author_ref: "policy:tires", occurred_at: "2026-11-25T08:00:00Z" }),
+  msg({ id: MSG_PERSON }),
+  msg({ id: MSG_REPLY, direction: "inbound", author_kind: "counterpart", author_ref: null, body: "Checked it, left rear outer was low.", occurred_at: "2026-11-25T09:20:00Z" }),
+];
+const COMMUNICATION_EVENTS = [
+  { org_id: ORG, communication_id: MSG_TAGGED, kind: "sent", occurred_at: "2026-11-25T08:00:00Z" },
+  { org_id: ORG, communication_id: MSG_TAGGED, kind: "read", occurred_at: "2026-11-25T08:04:00Z" },
+  { org_id: ORG, communication_id: MSG_PERSON, kind: "delivered", occurred_at: "2026-11-25T09:00:10Z" },
+];
+
 /** Rows that survive the query's own eq / neq / in filters — so a test sees what the filters would return. */
 function filtered(rows: Record<string, unknown>[], q: RecordedQuery): Record<string, unknown>[] {
   return rows.filter((r) =>
@@ -149,6 +169,8 @@ beforeEach(() => {
         { id: "00000000-0000-4000-8000-0000000000a2", action: "escalated", note: null, actor_id: null, policy: "policy:low_fuel", created_at: "2026-11-26T12:30:00Z" },
       ],
       samsara_warnings: (q) => filtered([...WARNINGS, ...lampRows], q),
+      communications: (q) => filtered(COMMUNICATIONS, q),
+      communication_events: (q) => filtered(COMMUNICATION_EVENTS, q),
       trailers: [{ id: TRAILER, samsara_asset_id: "s-tr", unit_number: "R535973", assigned_vehicle_id: TRUCK }],
       vehicles: [{ id: TRUCK, samsara_vehicle_id: "s-v", unit_number: "847", assigned_driver_id: DRIVER }],
       drivers: (q) =>
@@ -317,6 +339,22 @@ describe("GET /api/follow-ups/:id — one line", () => {
     expect(followUpDetailSchema.safeParse(r.json).success).toBe(true);
     expect(r.json.actions[1]).toMatchObject({ action: "escalated", actorName: "Automatic check · low fuel", policy: "policy:low_fuel" });
     expect(r.json.actions[0].policy).toBeNull();
+  });
+
+  it("lists the case's messages, tagged or to its driver, with who wrote each and its derived status (ORC-C3)", async () => {
+    const r = await call("technician", "GET", `/api/follow-ups/${FU_ATIS}`);
+    expect(followUpDetailSchema.safeParse(r.json).success).toBe(true);
+    expect(r.json.communications.map((c: { id: string; author: string; status: string; tagged: boolean }) => [c.id, c.author, c.status, c.tagged])).toEqual([
+      [MSG_REPLY, "Angel Perez", "unknown", false],
+      [MSG_PERSON, "Mira Desk", "delivered", false],
+      [MSG_TAGGED, "Automatic check · tires", "read", true],
+    ]);
+    // The untagged ones are asked by the line's roster driver and units, the org's alone.
+    const byDriver = rec.forTable("communications").find((q) => q.ops.some((o) => o.method === "in" && o.args[0] === "driver_id"));
+    expect(byDriver?.ops.find((o) => o.method === "in")?.args[1]).toEqual([DRIVER]);
+    const byUnit = rec.forTable("communications").find((q) => q.ops.some((o) => o.method === "in" && o.args[0] === "vehicle_id"));
+    expect(byUnit?.ops.find((o) => o.method === "in")?.args[1]).toEqual([TRUCK, TRAILER]);
+    expectOrgScoped(rec, ORG, { exempt: SURFACE_TABLES });
   });
 
   it("lets the auditor read and says it cannot act", async () => {
