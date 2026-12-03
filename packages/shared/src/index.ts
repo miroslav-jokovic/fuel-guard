@@ -419,3 +419,4 @@ export * from "./stopReadVerdict.js";
 export * from "./bolTieOut.js";
 export * from "./bolReadLines.js";
 export * from "./hazmatCalcForm.js";
+export * from "./stopPlacardProposal.js";

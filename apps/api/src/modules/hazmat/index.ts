@@ -17,3 +17,4 @@ export { executeExtraction } from "./hazmatExtraction/orchestrate.js";
 export { executeManualAnalysis, buildManualLoadInput, type CargoTankProfileRow, type ManualLoadRow } from "./hazmatAnalysis.js";
 export { readEquipmentKind } from "./hazmatEquipment.js";
 export { shippingDocumentReadGate } from "./documentReadGate.js";
+export { proposeStopPlacards, decideStopPlacards, proposalIdFor, type StopProposalInput, type StopProposalOutcome } from "./stopProposal.js";

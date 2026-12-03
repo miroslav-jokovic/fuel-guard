@@ -48,6 +48,7 @@ export type JobKind =
   | "hazmat_analyze"
   | "document_read" // one document read: pages → model → document_read_transition (DOCUMENT-READER-PLAN Step 1.6)
   | "stop_document_read" // one stop slot's scanned pages → driver_scan sources → one assembly → its read (LOAD-WIZARD-PLAN W1)
+  | "stop_placard_proposal" // a finished read that is a driver's pickup BOL → verdict → placard proposal (LOAD-WIZARD-PLAN W6b)
   | "document_intake" // one uploaded file → canonical pages → document_sources + document_pages (Step 1.6b)
   | "training_transcode" // an uploaded safety film → phone-sized MP4s + a poster (SAFETY-VIDEOS §8.2)
   | "pattern_sweep" // entity-intelligence Phase 2: read-only retrospective analysis of a flagged case
@@ -137,7 +138,6 @@ export const scoringDedupKey = (orgId: string): string => `scoring:${orgId}`;
  * at all. The serialization is no longer needed either: each writer now owns a disjoint column group and
  * writes it with a set-based UPDATE (migration 0174), so a concurrent run converges instead of racing.
  */
-
 /** Job kinds whose work scores fuel transactions — dispatchJob applies the scoring mutex to these. */
 export const SCORING_JOB_KINDS: ReadonlySet<JobKind> = new Set<JobKind>([
   "rebuild",

@@ -9,7 +9,7 @@ import { notifyReviewersOfFlag } from "./hazmatNotify.js";
 import type { Env } from "../../env.js";
 import { enqueueJob } from "../../queue/enqueue.js";
 import { evaluateQualification } from "./qualification.js";
-import { HAZMAT_EQUIPMENT_UNKNOWN_FLAG, QUALIFICATION_EVAL_AT_NOW_FLAG } from "@silvicom/shared";
+import { HAZMAT_EQUIPMENT_UNKNOWN_FLAG, HAZMAT_PERSON_APPROVES_FLAG, QUALIFICATION_EVAL_AT_NOW_FLAG } from "@silvicom/shared";
 
 /**
  * HazmatGuard analysis orchestrator (plan H4-4) — the MANUAL path. The `jobs` ledger (0027) is a
@@ -39,6 +39,8 @@ export interface ManualLoadRow {
   trailer_id: string | null;
   driver_id: string | null;
   planned_pickup_at: string | null;
+  /** 0704 (W6b): the driver's stop BOL read this record was proposed from; set → a person approves (D-LW2.7). */
+  source_read_id?: string | null;
 }
 /** The equipment row's cargo-tank data (H-C2 — lives on `trailers`/`vehicles`, read via
  *  `readEquipmentKind`; the `hazmat_cargo_tank_profiles` table is gone). */
@@ -126,7 +128,7 @@ function release(): void {
 
 // ── orchestration ─────────────────────────────────────────────────────────────
 const LOAD_COLUMNS_FOR_ANALYSIS =
-  "declared_lines, tank_state, carrier_relationship, claimed_no_placards, special_permit_numbers, vehicle_id, trailer_id, driver_id, planned_pickup_at";
+  "declared_lines, tank_state, carrier_relationship, claimed_no_placards, special_permit_numbers, vehicle_id, trailer_id, driver_id, planned_pickup_at, source_read_id";
 
 /**
  * Non-violation findings from a verdict — D3's `advisories` column content. Violations become flags
@@ -219,7 +221,10 @@ export async function executeManualAnalysis(
       flags = ["analysis_failed"]; outcome = "flagged";
     }
 
-    flags = [...new Set([...flags, ...qual.flags])];
+    // D-LW2.7 (W6b): a record proposed from a driver's scanned BOL never clears on the engine's word — read from
+    // the record itself, so a re-run holds it for a person exactly as the first run did.
+    const personApproves = l.source_read_id ? [HAZMAT_PERSON_APPROVES_FLAG] : [];
+    flags = [...new Set([...flags, ...qual.flags, ...personApproves])];
     outcome = flags.length ? "flagged" : "green";
     if (qual.usedFallback) {
       // §10.3: tier-info, so it is an ADVISORY, not a flag — flags are blocking by definition here
