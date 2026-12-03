@@ -8,8 +8,11 @@ const readAlertAudience = vi.fn(async () => ({
 }));
 vi.mock("../messaging/index.js", () => ({ sendAlerts, readAlertAudience }));
 vi.mock("../org/index.js", () => ({ orgTimezone: vi.fn(async () => "America/Chicago") }));
+const readPlaybookEscalation = vi.fn(async (): Promise<number[] | null> => null);
+const readRunsForCases = vi.fn(async () => new Map([["r1", { state: "held", outcome: null, recheckDueAt: null, stillPresent: null, playbookKey: "idling", reason: "attempts_exhausted" }]]));
+vi.mock("../ops/index.js", () => ({ readPlaybookEscalation, readRunsForCases }));
 
-const { ringRung, orgsWithOpenPlaybookCases } = await import("./escalationScheduler.js");
+const { ringRung, orgsWithOpenPlaybookCases, engineReads } = await import("./escalationScheduler.js");
 const { createSupabaseRecorder } = await import("../../testing/supabaseRecorder.js");
 
 const ORG = "00000000-0000-4000-8000-0000000000aa";
@@ -41,5 +44,32 @@ describe("orgsWithOpenPlaybookCases", () => {
     expect(await orgsWithOpenPlaybookCases(rec.client)).toEqual(["a", "b"]);
     const q = rec.forTable("follow_ups")[0]!;
     expect(q.ops.some((op) => op.method === "like" && op.args[1] === "play:%")).toBe(true);
+  });
+});
+
+describe("engineReads — the ladder and the runs through lane K's readers (ORC-K4a, D-ARC3)", () => {
+  const PLAYBOOKS = [{ key: "low_fuel", escalation: [{ afterMin: 30, toRole: "fleet_manager" as const }, { afterMin: 120, toRole: "admin" as const }] }];
+
+  it("lays the owner's minutes over the declared rungs with effectiveEscalation, and the declaration when they no longer fit", async () => {
+    const rec = createSupabaseRecorder({});
+    const reads = engineReads(rec.client, PLAYBOOKS);
+    readPlaybookEscalation.mockResolvedValueOnce([15, 60]);
+    expect(await reads.ladderOf(ORG, "low_fuel")).toEqual({ rungs: [{ afterMin: 15, toRole: "fleet_manager" }, { afterMin: 60, toRole: "admin" }], source: "owner", ignored: null });
+    expect(readPlaybookEscalation).toHaveBeenLastCalledWith(rec.client, ORG, "low_fuel");
+    readPlaybookEscalation.mockResolvedValueOnce([15]);
+    expect(await reads.ladderOf(ORG, "low_fuel")).toMatchObject({ rungs: PLAYBOOKS[0]!.escalation, source: "declared", ignored: "rung_count" });
+  });
+
+  it("a playbook the runner does not load has no ladder, and its owner minutes are not even read", async () => {
+    readPlaybookEscalation.mockClear();
+    expect(await engineReads(createSupabaseRecorder({}).client, PLAYBOOKS).ladderOf(ORG, "idling")).toBeNull();
+    expect(readPlaybookEscalation).not.toHaveBeenCalled();
+  });
+
+  it("asks ops for the cases' runs, in this org", async () => {
+    const rec = createSupabaseRecorder({});
+    const runs = await engineReads(rec.client, PLAYBOOKS).runsOf(ORG, ["r1"]);
+    expect(readRunsForCases).toHaveBeenCalledWith(rec.client, ORG, ["r1"]);
+    expect(runs.get("r1")).toMatchObject({ state: "held", reason: "attempts_exhausted" });
   });
 });

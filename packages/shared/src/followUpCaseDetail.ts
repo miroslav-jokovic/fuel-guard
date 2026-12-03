@@ -7,9 +7,13 @@ import {
   type CommunicationChannel,
   type CommunicationStatus,
 } from "./communicationsContract.js";
+import type { OpsStepKind, OpsStepOutcome } from "./ops/actionState.js";
+import type { OpsRunState } from "./ops/runState.js";
+import type { OpsEngineHold } from "./ops/playbookContract.js";
 
 /**
- * The case half of a follow-up's drawer (OPERATIONS-ORCHESTRATOR-PLAN ORC-C3): the messages about it. Kept
+ * The case half of a follow-up's drawer (OPERATIONS-ORCHESTRATOR-PLAN ORC-C3): the messages about it and the
+ * history of the playbook run working it, in the desk's words. Kept
  * out of followUpContract.ts, which sits at its line budget; that file's `followUpDetailSchema` carries
  * these fields.
  *
@@ -60,3 +64,97 @@ export const FOLLOW_UP_COMMUNICATION_STATUS_LABELS: Record<CommunicationStatus, 
   opted_out: "Opted out",
   unknown: "No receipt yet",
 };
+
+// ─── The run's history (ORC-C3: "its run history", the timeline `readRunTimeline` reads, ORC-K4a) ──────
+
+/** What a step was, in the desk's words. */
+export const FOLLOW_UP_RUN_STEP_KIND_LABELS: Record<OpsStepKind, string> = {
+  detect: "Noticed",
+  verify: "Checked",
+  act: "Acted",
+  wait: "Waiting to recheck",
+  recheck: "Rechecked",
+  escalate: "Escalated",
+  resolve: "Resolved",
+  case: "Case",
+};
+
+/** What became of it. `would_act` is Watch's record: what it WOULD have done, nothing sent (D-ORC11). */
+export const FOLLOW_UP_RUN_STEP_OUTCOME_LABELS: Record<OpsStepOutcome, string> = {
+  done: "done",
+  would_act: "would have acted (watch only, nothing sent)",
+  held: "held",
+  awaiting_confirm: "waiting for a person to confirm",
+  acted: "done",
+  skipped: "skipped",
+  error: "failed",
+};
+
+/** Where the run stands. */
+export const FOLLOW_UP_RUN_STATE_LABELS: Record<OpsRunState, string> = {
+  scheduled: "Scheduled",
+  running: "Running",
+  waiting: "Waiting",
+  awaiting_confirm: "Waiting for a person to confirm",
+  resolved: "Resolved",
+  held: "Held",
+  failed: "Failed",
+  cancelled: "Cancelled",
+};
+
+/**
+ * The engine's own hold reasons (OPS_ENGINE_HOLDS, playbookContract.ts) and the run-ending ones the runner
+ * writes (`attempts_exhausted`, `no_executor`, ORC-K3), in the desk's words. A stale or missing fact names
+ * the fact after a colon (`stale_fact: position`), which the words keep.
+ */
+export const FOLLOW_UP_ENGINE_HOLD_LABELS: Record<OpsEngineHold | "attempts_exhausted" | "no_executor", string> = {
+  stale_fact: "Data too old",
+  missing_fact: "Data missing",
+  driver_limit: "Driver's daily limit reached",
+  org_limit: "Company's daily limit reached",
+  attempts_exhausted: "Ran out of attempts",
+  no_executor: "Nothing can send this yet",
+};
+
+/**
+ * A hold reason in words. The engine's are labelled above; a playbook's own (`counting`, `at_yard`) are
+ * shown as their key with spaces, because a playbook declares its hold KEYS and no labels
+ * (`PlaybookContract.holdReasons`, D-ORC20) — idling's words exist (IDLE_TEXT_HOLDS) but a desk-side map from
+ * playbook to label table would be a second registry. The declaration gaining labels is lane K's (recorded
+ * in the ORC-C3 log); until then "counting" reads as "counting".
+ */
+export function runHoldText(reason: string): string {
+  const [head, ...rest] = reason.split(":");
+  const label = (FOLLOW_UP_ENGINE_HOLD_LABELS as Record<string, string>)[head!.trim()];
+  const tail = rest.join(":").trim();
+  if (label) return tail ? `${label}: ${tail.replace(/_/g, " ")}` : label;
+  return reason.replace(/_/g, " ");
+}
+
+export interface FollowUpRunStepGroup {
+  kind: OpsStepKind;
+  outcome: OpsStepOutcome;
+  holdReason: string | null;
+  /** How many steps in a row said the same thing. */
+  count: number;
+  firstAt: string;
+  lastAt: string;
+}
+
+/**
+ * A run's steps for a person to read: consecutive steps that said the same thing (kind, outcome, hold
+ * reason) become one row with a count and a span. An idling run re-checks a "not yet" hold once a minute
+ * (ORC-K3b), so a four-hour stop is ~240 identical "Checked · held · counting" steps; the desk shows one
+ * row, "×240, 10:02–14:01", and the steps where something changed stand out. Order kept (oldest first).
+ */
+export function groupRunSteps(steps: readonly { kind: OpsStepKind; outcome: OpsStepOutcome; holdReason: string | null; createdAt: string }[]): FollowUpRunStepGroup[] {
+  const out: FollowUpRunStepGroup[] = [];
+  for (const s of steps) {
+    const last = out[out.length - 1];
+    if (last && last.kind === s.kind && last.outcome === s.outcome && last.holdReason === s.holdReason) {
+      last.count += 1;
+      last.lastAt = s.createdAt;
+    } else out.push({ kind: s.kind, outcome: s.outcome, holdReason: s.holdReason, count: 1, firstAt: s.createdAt, lastAt: s.createdAt });
+  }
+  return out;
+}

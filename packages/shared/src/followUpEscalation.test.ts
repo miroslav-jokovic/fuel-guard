@@ -3,7 +3,6 @@ import {
   escalationDedupeKey,
   escalationRelations,
   FOLLOW_UP_ON_CALL_ROLES,
-  ladderInForce,
   nextRung,
   playbookOfRuleKey,
   playbookRuleKey,
@@ -32,28 +31,6 @@ describe("playbook rule keys", () => {
     expect(playbookOfRuleKey("atis")).toBeNull();
     expect(playbookOfRuleKey("alert:123")).toBeNull();
     expect(playbookOfRuleKey("play:Not-A-Key")).toBeNull();
-  });
-});
-
-describe("ladderInForce — the owner sets the minutes, the declaration the roles (Q-ORC8)", () => {
-  it("uses the declaration when the owner saved nothing", () => {
-    expect(ladderInForce(LADDER, null)).toEqual({ rungs: LADDER, ownerMinutesRefused: false });
-    expect(ladderInForce(LADDER, [])).toEqual({ rungs: LADDER, ownerMinutesRefused: false });
-  });
-
-  it("puts the owner's minutes over the declared ones, rung by rung, keeping each rung's role", () => {
-    expect(ladderInForce(LADDER, [15, 60]).rungs).toEqual([{ afterMin: 15, toRole: "fleet_manager" }, { afterMin: 60, toRole: "admin" }]);
-    expect(ladderInForce(LADDER, [20]).rungs).toEqual([{ afterMin: 20, toRole: "fleet_manager" }, { afterMin: 120, toRole: "admin" }]);
-  });
-
-  it("a longer owner list cannot add a rung: a rung with no declared role has nobody to go to", () => {
-    expect(ladderInForce(LADDER, [10, 20, 30]).rungs).toHaveLength(2);
-  });
-
-  it("refuses minutes that cannot be a ladder, whole, and says so", () => {
-    for (const bad of [[0, 60], [60, 30], [30, 30], [1.5, 60], [200]]) {
-      expect(ladderInForce(LADDER, bad), JSON.stringify(bad)).toEqual({ rungs: LADDER, ownerMinutesRefused: true });
-    }
   });
 });
 

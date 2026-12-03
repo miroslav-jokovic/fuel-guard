@@ -26,6 +26,7 @@ const detail: FollowUpDetail = {
   actions: [],
   history: [],
   communications: [],
+  run: null,
 };
 vi.mock("./useFollowUps", () => ({
   useFollowUpDetailQuery: () => ({ data: computed(() => detail), isLoading: ref(false), isError: ref(false), error: ref(null), isFetching: ref(false), refetch: vi.fn() }),
@@ -200,6 +201,7 @@ describe("the follow-up drawer's case (ORC-C3)", () => {
     expect(w.get("[data-test='case-reason']").text()).toBe("Waiting");
     expect(w.find("[data-test='case-source']").exists()).toBe(false);
     expect(w.get("[data-test='messages']").text()).toContain("No messages to or from the driver since this started.");
+    expect(w.find("[data-test='run']").exists()).toBe(false);
   });
 
   it("names a playbook case's source and rung, and each message with what became of it", async () => {
@@ -222,5 +224,24 @@ describe("the follow-up drawer's case (ORC-C3)", () => {
       Object.assign(detail, before);
     }
   });
-});
 
+  it("shows the run working the case: where it stands, and its steps with the re-checks folded", () => {
+    const before = detail.run;
+    const step = (id: string, kind: "detect" | "verify", outcome: "done" | "held", holdReason: string | null, createdAt: string) => ({
+      id, kind, outcome, holdReason, stepKey: kind, attempt: 1, mode: "watch" as const, principal: "policy:idling", actionId: null, createdAt, detail: {},
+    });
+    detail.run = {
+      run: { id: "r1", playbookKey: "idling", playbookVersion: 1, state: "held", outcome: null, reason: "attempts_exhausted", dueAt: "2026-11-28T10:00:00Z", createdAt: "2026-11-28T10:00:00Z", endedAt: "2026-11-28T11:00:00Z" },
+      steps: [step("s1", "detect", "done", null, "2026-11-28T10:00:00Z"), step("s2", "verify", "held", "counting", "2026-11-28T10:01:00Z"), step("s3", "verify", "held", "counting", "2026-11-28T10:02:00Z")],
+      truncated: false,
+    };
+    try {
+      const w = mountDrawer();
+      expect(w.get("[data-test='run-state']").text()).toBe("Held — Ran out of attempts");
+      expect(w.findAll("[data-test='run-step']")).toHaveLength(2);
+      expect(w.findAll("[data-test='run-step']")[1]!.text()).toContain("Checked · held: counting (×2)");
+    } finally {
+      detail.run = before;
+    }
+  });
+});

@@ -196,10 +196,9 @@ export interface LineContext {
   names: ReadonlyMap<string, string>;
   recentCalls: ReadonlyMap<string, readonly { action: string; at: string }[]>;
   /**
-   * The playbook run behind each case, by `run_id`, for its colour (D-ORC9). Empty until the engine exports
-   * a run reader (ORC-K3, `modules/ops`): until then a case's colour is read from the case alone, which is
-   * exactly right for every rule line (they have no run) and for a playbook case says "waiting" where the run
-   * might already say "held" or "fixed".
+   * The playbook run behind each case, by `run_id`, for its colour (D-ORC9), read through ops' index
+   * (`readCaseRuns`, caseDetail.ts → `readRunsForCases`, ORC-K4a). A rule line has no run; a case whose run
+   * is absent is coloured from the case alone.
    */
   runs?: ReadonlyMap<string, CaseColourRun>;
 }

@@ -13,6 +13,7 @@ import {
 } from "./followUpRules.js";
 import { CASE_COLOUR_REASONS, CASE_COLOURS } from "./followUpCaseColour.js";
 import { followUpCommunicationSchema } from "./followUpCaseDetail.js";
+import { opsRunTimelineSchema } from "./ops/runTimeline.js";
 import { truckFaultCodeSchema, truckLampStateSchema } from "./truckFaultCodes.js";
 
 /**
@@ -283,6 +284,8 @@ export const followUpDetailSchema = z.object({
   ),
   /** ORC-C3 (D-ORC17): the messages about the case or to its driver and unit since it began, newest first. */
   communications: z.array(followUpCommunicationSchema).default([]),
+  /** ORC-C3: the history of the playbook run working the case (`readRunTimeline`, ORC-K4a); null for a rule line. */
+  run: opsRunTimelineSchema.nullable().default(null),
 });
 export type FollowUpDetail = z.infer<typeof followUpDetailSchema>;
 

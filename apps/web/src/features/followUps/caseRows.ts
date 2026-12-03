@@ -9,12 +9,18 @@ import {
   CASE_COLOUR_REASON_LABELS,
   FOLLOW_UP_COMMUNICATION_CHANNEL_LABELS,
   FOLLOW_UP_COMMUNICATION_STATUS_LABELS,
+  FOLLOW_UP_RUN_STATE_LABELS,
+  FOLLOW_UP_RUN_STEP_KIND_LABELS,
+  FOLLOW_UP_RUN_STEP_OUTCOME_LABELS,
   FOLLOW_UP_SOURCE_KIND_LABELS,
   formatDisplayDateTime,
+  groupRunSteps,
   policyActorName,
+  runHoldText,
   type CaseColour,
   type FollowUpCommunication,
   type FollowUpLine,
+  type OpsRunTimeline,
 } from "@silvicom/shared";
 import type { BadgeTone } from "@/lib/badges";
 
@@ -59,4 +65,24 @@ export function messageHeading(c: Pick<FollowUpCommunication, "channel" | "direc
 export function messageStatusText(c: Pick<FollowUpCommunication, "status" | "statusAt">): string {
   const label = FOLLOW_UP_COMMUNICATION_STATUS_LABELS[c.status];
   return c.statusAt && c.status !== "unknown" ? `${label} ${formatDisplayDateTime(c.statusAt)}` : label;
+}
+
+/** "Held — Ran out of attempts" / "Waiting": where the run stands, with why it ended when it did. */
+export function runStateText(run: Pick<OpsRunTimeline["run"], "state" | "reason">): string {
+  const state = FOLLOW_UP_RUN_STATE_LABELS[run.state];
+  return run.reason ? `${state} — ${runHoldText(run.reason)}` : state;
+}
+
+/**
+ * The run's history, oldest first, with a minute-by-minute re-check folded into one row (`groupRunSteps`):
+ * "Checked · held: counting" × 240 over four hours reads as one row with its count and span.
+ */
+export function runRows(timeline: Pick<OpsRunTimeline, "steps">): { key: string; text: string; when: string }[] {
+  return groupRunSteps(timeline.steps).map((g, i) => {
+    const what = `${FOLLOW_UP_RUN_STEP_KIND_LABELS[g.kind]} · ${FOLLOW_UP_RUN_STEP_OUTCOME_LABELS[g.outcome]}`;
+    const why = g.holdReason ? `: ${runHoldText(g.holdReason)}` : "";
+    const times = g.count > 1 ? ` (×${g.count})` : "";
+    const when = g.count > 1 ? `${formatDisplayDateTime(g.firstAt)} – ${formatDisplayDateTime(g.lastAt)}` : formatDisplayDateTime(g.firstAt);
+    return { key: `${i}:${g.firstAt}`, text: `${what}${why}${times}`, when };
+  });
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CASE_COLOURS, type FollowUpCommunication } from "@silvicom/shared";
-import { CASE_COLOUR_TONE, caseBadge, caseFacts, messageHeading, messageStatusText, messageTone } from "./caseRows";
+import { CASE_COLOUR_TONE, caseBadge, caseFacts, messageHeading, messageStatusText, messageTone, runRows, runStateText } from "./caseRows";
 
 /** ORC-C3: a follow-up read as a case — colour with its reason, its source and ladder, its messages. */
 const msg = (o: Partial<FollowUpCommunication> = {}): FollowUpCommunication => ({
@@ -43,5 +43,24 @@ describe("a message's words", () => {
 
   it("marks failed and opted out for a person, read and replied as done", () => {
     expect([messageTone("failed"), messageTone("opted_out"), messageTone("read"), messageTone("replied"), messageTone("sent")]).toEqual(["danger", "danger", "success", "success", "neutral"]);
+  });
+});
+
+describe("the run's history (ORC-K4a's timeline)", () => {
+  it("says where the run stands, and why it ended when it did", () => {
+    expect(runStateText({ state: "waiting", reason: null })).toBe("Waiting");
+    expect(runStateText({ state: "held", reason: "attempts_exhausted" })).toBe("Held — Ran out of attempts");
+    expect(runStateText({ state: "held", reason: "stale_fact: position" })).toBe("Held — Data too old: position");
+  });
+
+  it("folds a run of identical re-checks into one row with its count and span", () => {
+    const step = (kind: "detect" | "verify", outcome: "done" | "held", holdReason: string | null, createdAt: string) => ({
+      id: createdAt, kind, outcome, holdReason, stepKey: kind, attempt: 1, mode: null, principal: null, actionId: null, createdAt, detail: {},
+    });
+    const rows = runRows({
+      steps: [step("detect", "done", null, "2026-12-03T10:00:00Z"), step("verify", "held", "counting", "2026-12-03T10:01:00Z"), step("verify", "held", "counting", "2026-12-03T10:02:00Z")],
+    });
+    expect(rows.map((r) => r.text)).toEqual(["Noticed · done", "Checked · held: counting (×2)"]);
+    expect(rows[1]!.when).toContain(" – ");
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { CaseColourRun, LadderInForce } from "@silvicom/shared";
+import type { CaseColourRun, EffectiveEscalation } from "@silvicom/shared";
 import { createSupabaseRecorder, expectOrgScoped } from "../../testing/supabaseRecorder.js";
 import { climbLadders, rungLine, type LadderDeps, type RungAlert } from "./escalation.js";
 import type { FollowUpRow } from "./lines.js";
@@ -13,7 +13,7 @@ const CASE = "00000000-0000-4000-8000-0000000000c1";
 const RUN = "00000000-0000-4000-8000-0000000000a9";
 const OPENED = "2026-12-03T10:00:00Z";
 const at = (min: number) => new Date(Date.parse(OPENED) + min * 60_000);
-const LADDER: LadderInForce = { rungs: [{ afterMin: 30, toRole: "fleet_manager" }, { afterMin: 120, toRole: "admin" }], ownerMinutesRefused: false };
+const LADDER: EffectiveEscalation = { rungs: [{ afterMin: 30, toRole: "fleet_manager" }, { afterMin: 120, toRole: "admin" }], source: "declared", ignored: null };
 
 const row = (o: Partial<FollowUpRow> = {}): FollowUpRow => ({
   id: CASE, rule_key: "play:low_fuel", category: "maintenance", severity: "normal", subject_kind: "truck", subject_samsara_id: "s-765",
@@ -24,7 +24,7 @@ const row = (o: Partial<FollowUpRow> = {}): FollowUpRow => ({
   ...o,
 });
 
-function setup(o: { rows?: FollowUpRow[]; rpcError?: { code: string; message: string }; ladder?: LadderInForce | null; runs?: Map<string, CaseColourRun>; ringFails?: boolean } = {}) {
+function setup(o: { rows?: FollowUpRow[]; rpcError?: { code: string; message: string }; ladder?: EffectiveEscalation | null; runs?: Map<string, CaseColourRun>; ringFails?: boolean } = {}) {
   const order: string[] = [];
   const rec = createSupabaseRecorder({
     tables: { follow_ups: o.rows ?? [row()] },
@@ -93,7 +93,7 @@ describe("climbLadders — D-ORC22", () => {
   });
 
   it("a case its run settled — fixed by the recheck, or held on the data — does not climb", async () => {
-    const runs = new Map<string, CaseColourRun>([[RUN, { state: "held", outcome: null, recheckDueAt: null, stillPresent: null }]]);
+    const runs = new Map<string, CaseColourRun>([[RUN, { state: "held", outcome: null, recheckDueAt: null, stillPresent: null, reason: "missing_fact: position" }]]);
     const s = setup({ runs });
     expect(await climbLadders(s.rec.client, ORG, at(500), s.deps)).toMatchObject({ climbed: 0, notYet: { settled: 1 } });
     expect(s.deps.runsOf).toHaveBeenCalledWith(ORG, [RUN]);

@@ -5,13 +5,14 @@
  *
  * A minute because rungs are minutes (`{ afterMin }`) and the cheapest tick is one query: the orgs with an
  * open playbook case. Today no playbook opens cases (ORC-P1 is Watch and opens none), so the tick reads an
- * empty answer and does nothing else.
+ * empty answer and does nothing else — and idling declares no rungs (`escalation: []`) until P2.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { escalationDedupeKey, escalationRelations, type CaseColourRun, type LadderInForce } from "@silvicom/shared";
+import { effectiveEscalation, escalationDedupeKey, escalationRelations, type OpsEscalationRung } from "@silvicom/shared";
 import type { Env } from "../../env.js";
 import { getSupabaseAdmin } from "../../lib/supabaseAdmin.js";
 import { readAlertAudience, sendAlerts } from "../messaging/index.js";
+import { readPlaybookEscalation, readRunsForCases } from "../ops/index.js";
 import { orgTimezone } from "../org/index.js";
 import { climbLadders, type LadderDeps, type RungAlert } from "./escalation.js";
 
@@ -49,20 +50,32 @@ export function ringRung(admin: SupabaseClient, env: Env, now: () => Date = () =
   };
 }
 
+/** What the ladder needs of a playbook's declaration: its key and its rungs (`PlaybookContract.escalation`, D-ORC20). */
+export interface LadderPlaybook {
+  key: string;
+  escalation: readonly OpsEscalationRung[];
+}
+
 /**
- * What the ladder reads from the engine. ⚠ Until lane K's readers are on main (ORC-K4a:
- * `readPlaybookEscalation`, `readRunsForCases` from `modules/ops`), no playbook has a ladder here and no case
- * has its run: `followups` never reads an `ops_*` table itself (D-ARC3). With no playbook opening cases
- * today, that is the whole behaviour either way.
+ * What the ladder reads from the engine, through lane K's readers (ORC-K4a) — `followups` never names an
+ * `ops_*` table (D-ARC3). The ladder in force is `effectiveEscalation(declared, the owner's minutes)`: the
+ * same function the settings route refuses minutes with, so the owner's page and the ladder cannot disagree.
+ * The declarations are the ones the runner loads (`opsPlaybooks(env)`, orchestration/opsRegistry.ts), handed
+ * in, never a second list: a playbook the runner does not run opens no case and needs no ladder.
  */
-export function engineReads(_admin: SupabaseClient): Pick<LadderDeps, "ladderOf" | "runsOf"> {
+export function engineReads(admin: SupabaseClient, playbooks: readonly LadderPlaybook[]): Pick<LadderDeps, "ladderOf" | "runsOf"> {
+  const declared = new Map(playbooks.map((p) => [p.key, p.escalation]));
   return {
-    ladderOf: async (): Promise<LadderInForce | null> => null,
-    runsOf: async (): Promise<ReadonlyMap<string, CaseColourRun>> => new Map(),
+    ladderOf: async (orgId, key) => {
+      const rungs = declared.get(key);
+      return rungs ? effectiveEscalation(rungs, await readPlaybookEscalation(admin, orgId, key)) : null;
+    },
+    runsOf: (orgId, runIds) => readRunsForCases(admin, orgId, runIds),
   };
 }
 
-export function startFollowUpLadderScheduler(env: Env): void {
+/** The scheduler entry, started by `startFollowUpLadder` (orchestration/opsRegistry.ts) with the runner's playbooks. */
+export function startFollowUpLadderScheduler(env: Env, playbooks: readonly LadderPlaybook[]): void {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return;
   let running = false;
   const tick = async (): Promise<void> => {
@@ -70,7 +83,7 @@ export function startFollowUpLadderScheduler(env: Env): void {
     running = true;
     try {
       const admin = getSupabaseAdmin(env);
-      const deps: LadderDeps = { ...engineReads(admin), ring: ringRung(admin, env) };
+      const deps: LadderDeps = { ...engineReads(admin, playbooks), ring: ringRung(admin, env) };
       for (const orgId of await orgsWithOpenPlaybookCases(admin)) {
         try {
           const r = await climbLadders(admin, orgId, new Date(), deps);

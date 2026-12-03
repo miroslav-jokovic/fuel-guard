@@ -104,6 +104,24 @@ const COMMUNICATION_EVENTS = [
   { org_id: ORG, communication_id: MSG_PERSON, kind: "delivered", occurred_at: "2026-11-25T09:00:10Z" },
 ];
 
+// ORC-C3 with ORC-K4a: a playbook run behind the trailer line in one test — the engine's tables, read only
+// through ops' readers. It noticed, counted twice, and ended held `attempts_exhausted`.
+const RUN = "00000000-0000-4000-8000-0000000000f1";
+const RUN_CREATED = "2026-11-24T10:00:00Z";
+const OPS_RUNS = [
+  { org_id: ORG, id: RUN, created_at: RUN_CREATED, playbook_key: "tires", playbook_version: 1, state: "held", outcome: null, reason: "attempts_exhausted",
+    due_at: RUN_CREATED, ended_at: "2026-11-24T11:00:00Z", updated_at: "2026-11-24T11:00:00Z" },
+];
+const opsStep = (n: number, kind: string, outcome: string, hold_reason: string | null, created_at: string, detail: Record<string, unknown> = {}) => ({
+  org_id: ORG, run_id: RUN, run_created_at: RUN_CREATED, id: `00000000-0000-4000-8000-0000000009${String(n).padStart(2, "0")}`, kind, outcome, hold_reason,
+  step_key: kind, attempt: 1, mode: "watch", principal: "policy:tires", action_id: null, detail, created_at,
+});
+const OPS_STEPS = [
+  opsStep(1, "detect", "done", null, "2026-11-24T10:00:00Z", { playbook: "tires", driverId: DRIVER }),
+  opsStep(2, "verify", "held", "counting", "2026-11-24T10:01:00Z"),
+  opsStep(3, "verify", "held", "counting", "2026-11-24T10:02:00Z"),
+];
+
 /** Rows that survive the query's own eq / neq / in filters — so a test sees what the filters would return. */
 function filtered(rows: Record<string, unknown>[], q: RecordedQuery): Record<string, unknown>[] {
   return rows.filter((r) =>
@@ -171,6 +189,8 @@ beforeEach(() => {
       samsara_warnings: (q) => filtered([...WARNINGS, ...lampRows], q),
       communications: (q) => filtered(COMMUNICATIONS, q),
       communication_events: (q) => filtered(COMMUNICATION_EVENTS, q),
+      ops_playbook_runs: (q) => filtered(OPS_RUNS, q),
+      ops_playbook_steps: (q) => [...filtered(OPS_STEPS, q)].reverse(),
       trailers: [{ id: TRAILER, samsara_asset_id: "s-tr", unit_number: "R535973", assigned_vehicle_id: TRUCK }],
       vehicles: [{ id: TRUCK, samsara_vehicle_id: "s-v", unit_number: "847", assigned_driver_id: DRIVER }],
       drivers: (q) =>
@@ -304,6 +324,21 @@ describe("GET /api/follow-ups — every line carries its case colour (OPERATIONS
     expectOrgScoped(rec, ORG, { exempt: SURFACE_TABLES });
   });
 
+  it("colours a playbook's case from its run, read through ops' index: a run out of attempts is red for that (ORC-C3)", async () => {
+    rowPatch = { [FU_ATIS]: { rule_key: "play:tires", run_id: RUN } };
+    const r = await call("technician", "GET", "/api/follow-ups");
+    expect(followUpListSchema.safeParse(r.json).success).toBe(true);
+    const atis = r.json.lines.find((l: { id: string }) => l.id === FU_ATIS);
+    expect(atis).toMatchObject({ colour: "red", colourReason: "attempts_exhausted", runId: RUN });
+    expect(rec.forTable("ops_playbook_runs")[0]?.ops.find((o) => o.method === "in")?.args).toEqual(["id", [RUN]]);
+    expectOrgScoped(rec, ORG, { exempt: SURFACE_TABLES });
+  });
+
+  it("a desk of rule lines asks the engine nothing", async () => {
+    await call("technician", "GET", "/api/follow-ups");
+    expect(rec.forTable("ops_playbook_runs")).toHaveLength(0);
+  });
+
   it("names a playbook's close, and colours a person's close by its outcome", async () => {
     rowPatch = {
       [FU_ROUTE]: { status: "closed", outcome: "fixed", closed_at: "2026-11-26T13:00:00Z", closed_by_policy: "policy:out_of_route" },
@@ -355,6 +390,24 @@ describe("GET /api/follow-ups/:id — one line", () => {
     const byUnit = rec.forTable("communications").find((q) => q.ops.some((o) => o.method === "in" && o.args[0] === "vehicle_id"));
     expect(byUnit?.ops.find((o) => o.method === "in")?.args[1]).toEqual([TRUCK, TRAILER]);
     expectOrgScoped(rec, ORG, { exempt: SURFACE_TABLES });
+  });
+
+  it("gives a playbook's case its run's history, oldest first, with only the detail a screen may show (ORC-C3, ORC-K4a)", async () => {
+    rowPatch = { [FU_ATIS]: { rule_key: "play:tires", run_id: RUN } };
+    const r = await call("technician", "GET", `/api/follow-ups/${FU_ATIS}`);
+    expect(followUpDetailSchema.safeParse(r.json).success).toBe(true);
+    expect(r.json.line).toMatchObject({ colour: "red", colourReason: "attempts_exhausted" });
+    expect(r.json.run.run).toMatchObject({ id: RUN, playbookKey: "tires", state: "held", reason: "attempts_exhausted" });
+    expect(r.json.run.steps.map((s: { kind: string; holdReason: string | null }) => [s.kind, s.holdReason])).toEqual([["detect", null], ["verify", "counting"], ["verify", "counting"]]);
+    // The runner's notebook (`playbook`, `driverId`) is not a screen's to show (runTimeline.ts).
+    expect(r.json.run.steps[0].detail).toEqual({});
+    expectOrgScoped(rec, ORG, { exempt: SURFACE_TABLES });
+  });
+
+  it("a rule line has no run, and its drawer asks the engine nothing", async () => {
+    const r = await call("technician", "GET", `/api/follow-ups/${FU_ATIS}`);
+    expect(r.json.run).toBeNull();
+    expect(rec.forTable("ops_playbook_runs")).toHaveLength(0);
   });
 
   it("lets the auditor read and says it cannot act", async () => {

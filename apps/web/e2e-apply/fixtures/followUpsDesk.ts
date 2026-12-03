@@ -31,10 +31,11 @@ const line = (id: string, i: number) => ({
   assignee: null, dueAt: null, callBackDue: false, cantReach: false, snoozedUntil: null, snoozeReason: null, snoozed: false, outcomeCode: null,
   // Four drivers, three lines each, so By driver has one call that covers several problems (D-WD26).
   personKey: `samsara:driver-${i % 4}`,
-  // The case (ORC-C2b, D-ORC9). The first line is a playbook's case that climbed its first rung (ORC-C3,
-  // `followUps.case.spec.ts`); the rest are Samsara rule lines, waiting.
+  // The case (ORC-C2b, D-ORC9). The first line is a playbook's case whose run ran out of attempts, so it is
+  // red for that and took its first rung at once (ORC-C3, `followUps.case.spec.ts`); the rest are Samsara
+  // rule lines, waiting.
   ...(i === 0
-    ? { colour: "red", colourReason: "escalated", source: { kind: "idle_episode", id: "00000000-0000-4000-8000-0000000002e0" }, runId: RUN_ID, escalationLevel: 1, escalatedAt: "2026-11-28T19:30:00Z" }
+    ? { colour: "red", colourReason: "attempts_exhausted", source: { kind: "idle_episode", id: "00000000-0000-4000-8000-0000000002e0" }, runId: RUN_ID, escalationLevel: 1, escalatedAt: "2026-11-28T19:30:00Z" }
     : { colour: "yellow", colourReason: "waiting", source: null, runId: null, escalationLevel: 0, escalatedAt: null }),
   closedByPolicy: null,
 });
@@ -56,8 +57,33 @@ function detail(id: string) {
     actions: [],
     history: [],
     communications: id === LINE_IDS[0] ? MESSAGES : [],
+    run: id === LINE_IDS[0] ? RUN : null,
   };
 }
+
+/**
+ * The run working the first case (ORC-K4a's timeline, as `GET /api/follow-ups/:id` sends it): it noticed the
+ * stop, counted for three minutes, texted, and on its last attempt was held `attempts_exhausted`.
+ */
+const step = (n: number, kind: string, outcome: string, holdReason: string | null, at: string) => ({
+  id: `00000000-0000-4000-8000-0000000004${String(n).padStart(2, "0")}`, kind, outcome, holdReason, stepKey: kind, attempt: 1,
+  mode: "act", principal: "policy:idling", actionId: null, createdAt: at, detail: {},
+});
+const RUN = {
+  run: {
+    id: RUN_ID, playbookKey: "idling", playbookVersion: 1, state: "held", outcome: null, reason: "attempts_exhausted",
+    dueAt: "2026-11-28T19:00:00Z", createdAt: "2026-11-28T18:57:00Z", endedAt: "2026-11-28T19:45:00Z",
+  },
+  steps: [
+    step(1, "detect", "done", null, "2026-11-28T18:57:00Z"),
+    step(2, "verify", "held", "counting", "2026-11-28T18:58:00Z"),
+    step(3, "verify", "held", "counting", "2026-11-28T18:59:00Z"),
+    step(4, "verify", "held", "counting", "2026-11-28T19:00:00Z"),
+    step(5, "act", "acted", null, "2026-11-28T19:00:00Z"),
+    step(6, "wait", "done", null, "2026-11-28T19:00:00Z"),
+  ],
+  truncated: false,
+};
 
 /** The case's messages (ORC-C3, D-ORC17), as `GET /api/follow-ups/:id` sends them: newest first, status derived. */
 const MESSAGES = [

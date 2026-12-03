@@ -13,7 +13,9 @@ import type { OpsEscalationRung } from "./ops/playbookContract.js";
  * A playbook declares `escalation: [{ afterMin, toRole }, …]` (playbookContract.ts, D-ORC20), rising in
  * `afterMin`. The owner sets the minutes per rung on `/settings/operations` (Q-ORC8), stored as
  * `ops_playbook_settings.escalation_minutes` (0691, null = the declaration). The ROLES are never the
- * owner's to type: the declaration names them and the section × role matrix decides who holds them.
+ * owner's to type: the declaration names them and the section × role matrix decides who holds them. The
+ * ladder in force is lane K's `effectiveEscalation` (ops/escalation.ts) — the same function the settings
+ * route refuses minutes with — so this file takes the rungs as an argument and never lays minutes itself.
  *
  * ── THE RULES, IN THE ORDER THEY ARE ASKED ─────────────────────────────────────────────────────────
  * 1. Only an open case climbs. A closed case is history.
@@ -44,29 +46,6 @@ export function playbookOfRuleKey(ruleKey: string): string | null {
   if (!ruleKey.startsWith(FOLLOW_UP_PLAYBOOK_RULE_PREFIX)) return null;
   const key = ruleKey.slice(FOLLOW_UP_PLAYBOOK_RULE_PREFIX.length);
   return /^[a-z][a-z0-9_]{1,40}$/.test(key) ? key : null;
-}
-
-export interface LadderInForce {
-  rungs: OpsEscalationRung[];
-  /**
-   * True when the owner saved minutes that cannot be a ladder (not whole, not ≥ 1, not rising) and the
-   * declaration was used instead. The caller says so in the log: a setting that silently does nothing is
-   * how an owner learns not to trust the page.
-   */
-  ownerMinutesRefused: boolean;
-}
-
-/**
- * The declared rungs with the owner's minutes over them, rung by rung (Q-ORC8). An owner list shorter than
- * the ladder sets the first rungs; a longer one cannot add a rung, because a rung without a declared role
- * has nobody to go to. A result that does not rise is refused whole, never half-applied.
- */
-export function ladderInForce(declared: readonly OpsEscalationRung[], ownerMinutes: readonly number[] | null | undefined): LadderInForce {
-  const asDeclared = { rungs: declared.map((r) => ({ ...r })), ownerMinutesRefused: false };
-  if (!ownerMinutes || ownerMinutes.length === 0) return asDeclared;
-  const rungs = declared.map((r, i) => ({ afterMin: ownerMinutes[i] ?? r.afterMin, toRole: r.toRole }));
-  const ok = rungs.every((r, i) => Number.isInteger(r.afterMin) && r.afterMin >= 1 && (i === 0 || r.afterMin > rungs[i - 1]!.afterMin));
-  return ok ? { rungs, ownerMinutesRefused: false } : { ...asDeclared, ownerMinutesRefused: true };
 }
 
 /** What the ladder needs to know about the case: its colour's inputs, and when the problem was first seen. */

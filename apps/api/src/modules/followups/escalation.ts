@@ -30,7 +30,7 @@ import {
   playbookOfRuleKey,
   USER_ROLE_LABELS,
   type CaseColourRun,
-  type LadderInForce,
+  type EffectiveEscalation,
   type LadderNotYet,
   type UserRole,
 } from "@silvicom/shared";
@@ -52,10 +52,10 @@ export interface RungAlert {
 export interface LadderDeps {
   /**
    * The ladder in force for one playbook in this org: its declared rungs with the owner's minutes over
-   * them (`ladderInForce`). Null when the playbook is unknown here — its cases then do not climb, and the
-   * run says so once.
+   * them (`effectiveEscalation`, ORC-K4a). Null when the playbook is unknown here — its cases then do not
+   * climb, and the run says so once.
    */
-  ladderOf(orgId: string, playbookKey: string): Promise<LadderInForce | null>;
+  ladderOf(orgId: string, playbookKey: string): Promise<EffectiveEscalation | null>;
   /** The run behind each case, by run id, for its colour (D-ORC9). Missing = the case's colour alone. */
   runsOf(orgId: string, runIds: readonly string[]): Promise<ReadonlyMap<string, CaseColourRun>>;
   /** Sends one rung's alert to its derived recipients. Throws on failure, so the rung is not written. */
@@ -112,14 +112,14 @@ export async function climbLadders(admin: SupabaseClient, orgId: string, now: Da
 
   const runIds = [...new Set(rows.flatMap((r) => (r.run_id ? [r.run_id] : [])))];
   const runs = runIds.length > 0 ? await deps.runsOf(orgId, runIds) : new Map<string, CaseColourRun>();
-  const ladders = new Map<string, LadderInForce | null>();
+  const ladders = new Map<string, EffectiveEscalation | null>();
 
   for (const r of rows) {
     const playbook = playbookOfRuleKey(r.rule_key);
     if (!playbook) continue; // `play:` with no valid key: not a playbook's case
     if (!ladders.has(playbook)) {
       const ladder = await deps.ladderOf(orgId, playbook);
-      if (ladder?.ownerMinutesRefused) console.warn(`[follow-up-ladder] org ${orgId}: the owner's minutes for ${playbook} do not rise; the declared ladder is used`);
+      if (ladder?.ignored) console.warn(`[follow-up-ladder] org ${orgId}: the owner's minutes for ${playbook} no longer fit its ladder (${ladder.ignored}); the declared minutes are used`);
       if (!ladder) console.warn(`[follow-up-ladder] org ${orgId}: no ladder for playbook ${playbook}; its cases do not escalate`);
       ladders.set(playbook, ladder);
     }
