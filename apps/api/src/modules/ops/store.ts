@@ -5,7 +5,7 @@
 // ORG-SCOPED: every read and write names its org, except the global switch, which has none (0700).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { OpsActionEventType, OpsActionStatus, OpsMode, OpsRunOutcome, OpsRunState, OpsStepKind, OpsStepOutcome } from "@silvicom/shared";
-import { approvedPendingActs, countActs, deferAction, readHarmCasesDue, readPendingActions } from "./storeRails.js";
+import { approvedPendingActs, countActs, countExpiredLeases, deferAction, readHarmCasesDue, readPendingActions } from "./storeRails.js";
 
 export interface OpsRunRow {
   id: string;
@@ -157,7 +157,12 @@ export interface OpsStore {
    * stores its facts only when one of the two changed (D-ORC31 "changed verify steps"), so a minute-by-minute
    * re-check of the same facts is not stored sixty times an hour.
    */
-  lastVerify(orgId: string, run: OpsRunRow): Promise<{ holdReason: string | null; factsHash: string | null } | null>;
+  lastVerify(orgId: string, run: OpsRunRow): Promise<OpsLastVerify | null>;
+  /**
+   * D-ORC42: runs still `running` past their lease, every org — a runner that died mid-run, or one slower than
+   * its lease. Fleet-wide by design, like `ops_claim_runs` itself: it is the runner's health, not an org's data.
+   */
+  countExpiredLeases(): Promise<number>;
   /** Other sends already made for this run and step key, any cycle — D-ORC33's `duplicate`. */
   countSends(orgId: string, run: OpsRunRow, stepKey: string, exceptActionId: string): Promise<number>;
   /**
@@ -165,6 +170,14 @@ export interface OpsStore {
    * anything was harmful, the `harm_flagged` event and the breaker's demotion — one transaction (D-ORC33).
    */
   recordHarmCheck(h: { orgId: string; run: OpsRunRow; actionId: string; stepKey: string; attempt: number; principal: string; harmful: readonly string[]; unchecked: readonly string[] }): Promise<{ replayed: boolean; demoted: boolean }>;
+}
+
+/** The run's newest `verify` step: what D-ORC31's facts and D-ORC43's heartbeat compare against. */
+export interface OpsLastVerify {
+  holdReason: string | null;
+  factsHash: string | null;
+  /** When it was written. */
+  at: string;
 }
 
 const fail = (what: string, error: { message: string } | null): never => {
@@ -332,6 +345,8 @@ export function supabaseOpsStore(admin: SupabaseClient): OpsStore {
 
     lastVerify: (orgId, run) => readLastVerify(admin, orgId, run),
 
+    countExpiredLeases: () => countExpiredLeases(admin),
+
     countSends: (orgId, run, stepKey, exceptActionId) => countSends(admin, orgId, run, stepKey, exceptActionId),
 
     async recordHarmCheck(h) {
@@ -425,10 +440,10 @@ async function countSends(admin: SupabaseClient, orgId: string, run: OpsRunRow, 
 }
 
 /** The run's newest verify decision: whether this cycle's hold or facts changed, so its facts are stored (D-ORC31). */
-async function readLastVerify(admin: SupabaseClient, orgId: string, run: OpsRunRow): Promise<{ holdReason: string | null; factsHash: string | null } | null> {
+async function readLastVerify(admin: SupabaseClient, orgId: string, run: OpsRunRow): Promise<OpsLastVerify | null> {
   const { data, error } = await admin
     .from("ops_playbook_steps")
-    .select("hold_reason, facts_hash")
+    .select("hold_reason, facts_hash, created_at")
     .eq("org_id", orgId)
     .eq("run_id", run.id)
     .eq("run_created_at", run.created_at)
@@ -438,6 +453,6 @@ async function readLastVerify(admin: SupabaseClient, orgId: string, run: OpsRunR
     .limit(1)
     .maybeSingle();
   if (error) fail("last verify", error);
-  const row = data as { hold_reason: string | null; facts_hash: string | null } | null;
-  return row ? { holdReason: row.hold_reason, factsHash: row.facts_hash } : null;
+  const row = data as { hold_reason: string | null; facts_hash: string | null; created_at: string } | null;
+  return row ? { holdReason: row.hold_reason, factsHash: row.facts_hash, at: row.created_at } : null;
 }

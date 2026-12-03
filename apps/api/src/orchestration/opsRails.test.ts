@@ -14,15 +14,20 @@ const reads = vi.hoisted(() => ({
   seats: [] as Array<{ samsaraDriverId: string; dutyStatus: string; fetchedAt: string }>,
   drivers: new Map<string, { id: string }>(),
   calls: [] as string[],
+  feedHealth: { feeds: [] as Array<Record<string, unknown>>, alerting: [], error: null as string | null },
 }));
 vi.mock("../modules/followups/index.js", () => ({ vehicleInShop: async () => (reads.calls.push("shop"), reads.shop) }));
 vi.mock("../modules/roster/index.js", () => ({
   readFleetIdentities: async () => (reads.calls.push("fleet"), { byVehicleId: reads.fleet }),
   readSamsaraSubjects: async () => (reads.calls.push("subjects"), { driversBySamsaraId: reads.drivers }),
 }));
-vi.mock("../modules/samsara/index.js", () => ({ readHosSeats: async () => (reads.calls.push("seats"), reads.seats), samsaraDeferralOf: () => null }));
+vi.mock("../modules/samsara/index.js", () => ({
+  readHosSeats: async () => (reads.calls.push("seats"), reads.seats),
+  readSamsaraFeedHealth: async () => reads.feedHealth,
+  samsaraDeferralOf: () => null,
+}));
 
-const { subjectSuppression } = await import("./opsRails.js");
+const { sourceFreshness, subjectSuppression } = await import("./opsRails.js");
 const ask = (vehicleId: string | null, driverId: string | null) => subjectSuppression({} as SupabaseClient)(ORG, { vehicleId, driverId }, NOW);
 
 beforeEach(() => {
@@ -65,5 +70,19 @@ describe("subjectSuppression (D-ORC35)", () => {
     reads.calls = [];
     expect(await ask(null, null)).toBeNull();
     expect(reads.calls).toEqual([]);
+  });
+});
+
+describe("sourceFreshness (D-ORC36)", () => {
+  it("names each feed as the engine's fact source with its bound, and a read that failed throws rather than reading as fresh", async () => {
+    reads.feedHealth = {
+      feeds: [{ id: "positions", label: "Truck positions", lastSuccessAt: "2026-12-03T14:59:00Z", targetMs: 600_000, ageMinutes: 1 }],
+      alerting: [],
+      error: null,
+    };
+    const read = sourceFreshness({} as SupabaseClient, {} as never);
+    expect(await read(ORG, NOW)).toEqual([{ source: "samsara_positions", label: "Truck positions", lastSuccessAt: "2026-12-03T14:59:00Z", targetMs: 600_000 }]);
+    reads.feedHealth = { feeds: [], alerting: [], error: "connection reset" };
+    await expect(read(ORG, NOW)).rejects.toThrow("feed health: connection reset");
   });
 });

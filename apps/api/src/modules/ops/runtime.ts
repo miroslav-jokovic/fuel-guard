@@ -4,7 +4,7 @@
 // Its RUNTIME adds the two things only the API can do — read facts, and say which actions the gate's "act"
 // means for this subject. Playbooks live in `orchestration/playbooks/<key>/` (lane P, D-ORC3); the runner
 // receives them as a list, so this module never imports `orchestration/` (dependency direction, D-ORC1).
-import type { DriverSendOutcome, OpsExecutionHold, OpsHarmFacts, OpsRunOutcome, OpsSuppressionHold, PlaybookContract } from "@silvicom/shared";
+import type { DriverSendOutcome, OpsExecutionHold, OpsHarmFacts, OpsRunOutcome, OpsSourceFreshness, OpsSuppressionHold, PlaybookContract } from "@silvicom/shared";
 import type { OpsRunRow } from "./store.js";
 
 export interface OpsFactsRead<TFacts> {
@@ -40,6 +40,14 @@ export interface PlaybookRuntime<TFacts = unknown, THold extends string = string
    * (`harmUnchecked`) and refuses `confirm → act` on, rather than reading silence as "fine".
    */
   harmFacts?(facts: TFacts, action: OpsPlannedAction): OpsHarmFacts;
+  /**
+   * D-ORC43: the facts as the DECISION reads them, without the clock — what the facts hash is taken over, so an
+   * unchanged hold on unchanged facts is not written again on every re-check. Facts that carry the read's own
+   * time (`now`, minutes so far, a sample's timestamp) hash differently every minute; without this, every
+   * re-check is a "change" and the heartbeat saves nothing. Optional: absent, the whole facts are hashed.
+   * Reviewers still see the whole facts (D-ORC31), stored whenever this projection changes.
+   */
+  decisionFacts?(facts: TFacts): unknown;
 }
 
 /**
@@ -100,6 +108,16 @@ export interface OpsSuppression {
  * (D-ORC1); the runner is handed the function, as it is handed playbooks and executors.
  */
 export type OpsSuppressionReader = (orgId: string, subject: { vehicleId: string | null; driverId: string | null }, now: Date) => Promise<OpsSuppression | null>;
+
+/** The runner's tick (ORC-K3). Here, not in scheduler.ts, because the breaker's "2 ticks in a row" reads it too. */
+export const OPS_RUNNER_INTERVAL_MS = 30_000;
+
+/**
+ * D-ORC36 (ORC-K6): how fresh each fact source is for one org, from the freshness readers that already exist
+ * (`readSamsaraFeedHealth`, composed in `orchestration/opsRails.ts`). The runner derives each breaker from it
+ * (`opsBreaker`); it never stores one. Throws when it cannot read — an empty list would read as "nothing stale".
+ */
+export type OpsSourceHealthReader = (orgId: string, now: Date) => Promise<readonly OpsSourceFreshness[]>;
 
 /** The deferral an error carries (lane M's `samsaraDeferralOf`: a 429's Retry-After, an empty bucket), or null. */
 export type OpsDeferralOf = (e: unknown) => { until: string; reason: string } | null;

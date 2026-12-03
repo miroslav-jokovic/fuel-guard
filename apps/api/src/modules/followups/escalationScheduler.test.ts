@@ -21,20 +21,25 @@ const NOW = new Date("2026-12-03T12:00:00Z");
 describe("ringRung — the rung's alert through messaging's one sender (D-ORC22)", () => {
   it("sends follow_up_urgent once per case and rung, naming the rung's role holders, on the carrier's clock", async () => {
     const rec = createSupabaseRecorder({});
-    await ringRung(rec.client, {} as never, () => NOW)(ORG, { caseId: "c1", level: 2, toRole: "fleet_manager", severity: "normal", line: "Truck 765: …" });
+    await ringRung(rec.client, {} as never, () => NOW)(ORG, { caseId: "c1", level: 2, toRole: "fleet_manager", severity: "normal", category: "maintenance", line: "Truck 765: …" });
     expect(readAlertAudience).toHaveBeenCalledWith(rec.client, {}, ORG, "follow_up_urgent");
     const [, , org, alert, events, clock] = sendAlerts.mock.calls[0] as unknown as [unknown, unknown, string, string, Array<Record<string, unknown>>, unknown];
     expect([org, alert, clock]).toEqual([ORG, "follow_up_urgent", { zone: "America/Chicago", now: NOW }]);
     expect(events).toEqual([
-      { dedupeKey: "follow_up:c1:rung:2", line: "Truck 765: …", severity: "critical", entityType: "follow_up", entityId: "c1", relations: { escalation_role: ["fm"], on_call: null } },
+      {
+        dedupeKey: "follow_up:c1:rung:2", line: "Truck 765: …", severity: "critical", entityType: "follow_up:maintenance", entityId: "c1", relations: { escalation_role: ["fm"], on_call: null },
+        audience: [{ section: "maintenance", surface: "maintenance.follow-ups" }],
+      },
     ]);
   });
 
   it("a critical case also names the on-call list (Q-ORC12: safety managers and admins)", async () => {
     sendAlerts.mockClear();
-    await ringRung(createSupabaseRecorder({}).client, {} as never, () => NOW)(ORG, { caseId: "c1", level: 1, toRole: "fleet_manager", severity: "urgent", line: "x" });
-    const events = (sendAlerts.mock.calls[0] as unknown as unknown[])[4] as Array<{ relations: unknown }>;
+    await ringRung(createSupabaseRecorder({}).client, {} as never, () => NOW)(ORG, { caseId: "c1", level: 1, toRole: "fleet_manager", severity: "urgent", category: "maintenance", line: "x" });
+    const events = (sendAlerts.mock.calls[0] as unknown as unknown[])[4] as Array<{ relations: unknown; audience: unknown }>;
     expect(events[0]!.relations).toEqual({ escalation_role: ["fm"], on_call: ["ad", "sm"] });
+    // ORC-K6b: the on-call desk joins the case's own, so an on-call safety manager without Maintenance's screen hears it.
+    expect(events[0]!.audience).toEqual([{ section: "maintenance", surface: "maintenance.follow-ups" }, { section: "safety", surface: "safety.follow-ups" }]);
   });
 });
 

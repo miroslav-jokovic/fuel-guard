@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { driverMessageCategory, idleTextDecision, type IdleTextFacts, type IdleTextKind, type LoadStopFact } from "@silvicom/shared";
+import { driverMessageCategory, idleTextDecision, type IdleTextFacts, type IdleTextKind, type IdlingFacts, type LoadStopFact } from "@silvicom/shared";
 import { createOpsMemoryStore, type OpsMemoryStore } from "../../../testing/opsMemoryStore.js";
 import { opsTick, type AnyPlaybookRuntime, type OpsRunnerDeps } from "../../../modules/ops/index.js";
 import { IDLING_MAX_RUNS_PER_STOP, startIdlingRuns } from "./detector.js";
@@ -47,7 +47,7 @@ function gate(s: Scenario, now: Date, textsSent: IdleTextFacts["episode"]["texts
   };
 }
 
-function harness(s: Scenario) {
+function harness(s: Scenario, runtime: (r: ReturnType<typeof idlingRuntime>) => AnyPlaybookRuntime = (r) => r as AnyPlaybookRuntime) {
   let now = T0;
   const store: OpsMemoryStore = createOpsMemoryStore(() => now, ORG);
   store.switches.playbookMode = "watch";
@@ -63,7 +63,7 @@ function harness(s: Scenario) {
   };
   const deps: OpsRunnerDeps = {
     store,
-    playbooks: new Map([["idling", idlingRuntime(readWorld) as AnyPlaybookRuntime]]),
+    playbooks: new Map([["idling", runtime(idlingRuntime(readWorld))]]),
     executors: {},
     audit: async () => true,
     dayStart: async () => "2026-12-01T06:00:00.000Z",
@@ -125,6 +125,34 @@ describe("idling playbook (ORC-P1) — parity with IDLE-TEXTS, in Watch", () => 
     expect(h.wouldAct()).toEqual(h.idleTexts);
     expect(h.store.steps.some((x) => x.holdReason === "stale_position")).toBe(true);
     expect(h.store.runs).toHaveLength(1);
+  });
+});
+
+describe("idling verify-step volume (D-ORC43, ORC-K6b measurement)", () => {
+  // The plan's ≤ 3,000 steps a day assumes an unchanged hold is written at most every 15 minutes. This replays
+  // the pickup scenario's hour at the dock (83 claims of one run) and counts verify rows. The idling facts carry
+  // the clock (`gate.now`, `idleMinutes`, each sample's time), so their hash changes on every re-check and the
+  // heartbeat cannot skip one: that is the first figure. The second hashes the facts without those fields — what
+  // a `decisionFacts` on the idling runtime would do (runtime.ts, lane P's to write) — and is the saving it buys.
+  const dock = { endsAt: 125, stops: [{ ...ELGIN, arrivedOrDueAt: at(0).toISOString(), leftOrEndsAt: null, arrivedNotDeparted: true }] };
+  const verifies = (h: ReturnType<typeof harness>) => h.store.steps.filter((x) => x.kind === "verify").length;
+  const withoutClock = (r: ReturnType<typeof idlingRuntime>): AnyPlaybookRuntime => ({
+    ...r,
+    decisionFacts: (f: IdlingFacts) => ({
+      ...f,
+      idleMinutes: null,
+      position: null,
+      gate: f.gate && { ...f.gate, now: null, episode: { ...f.gate.episode, latest: { ...f.gate.episode.latest, sampledAt: null } }, hos: f.gate.hos && { ...f.gate.hos, fetchedAt: null } },
+    }),
+  });
+
+  it("an hour at the dock writes a verify row on every re-check while the facts carry the clock, and nine without it", async () => {
+    const asBuilt = harness(dock);
+    await asBuilt.play(130);
+    const lean = harness(dock, withoutClock);
+    await lean.play(130);
+    expect(lean.wouldAct()).toEqual(asBuilt.wouldAct()); // the same decisions either way
+    expect({ claims: asBuilt.store.runs[0]!.attempts, asBuilt: verifies(asBuilt), withoutClock: verifies(lean) }).toEqual({ claims: 83, asBuilt: 82, withoutClock: 9 });
   });
 });
 

@@ -45,6 +45,8 @@ export interface RungAlert {
   level: number;
   toRole: UserRole;
   severity: FollowUpRow["severity"];
+  /** The case's category: which desk its alert reaches and opens (ORC-K6b, `followUpAlertAudience`). */
+  category: FollowUpRow["category"];
   /** The bell's title and the e-mail's / text's line. */
   line: string;
 }
@@ -150,7 +152,7 @@ export async function climbLadders(admin: SupabaseClient, orgId: string, now: Da
 
     try {
       if (step.ring) {
-        await deps.ring(orgId, { caseId: r.id, level: step.level, toRole: step.toRole, severity: r.severity, line: rungLine(r, playbook, step.afterMin, step.toRole) });
+        await deps.ring(orgId, { caseId: r.id, level: step.level, toRole: step.toRole, severity: r.severity, category: r.category, line: rungLine(r, playbook, step.afterMin, step.toRole) });
         result.rang += 1;
       }
       const { error } = await admin.rpc("act_on_follow_up_as_policy", {
