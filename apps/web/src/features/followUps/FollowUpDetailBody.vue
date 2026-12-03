@@ -12,14 +12,15 @@ import {
 import { AppBadge, AppButton, useTouchTargets } from "@silvicom/ui";
 import { phoneDialString, formatPhone } from "@/lib/format";
 import { useToastStore } from "@/stores/toast";
+import FollowUpCase from "./FollowUpCase.vue";
 import FollowUpTruckCodes from "./FollowUpTruckCodes.vue";
 import FollowUpWarnings from "./FollowUpWarnings.vue";
 import { driverLabel, problemDetail, SEVERITY_BADGE, stateBadge, unitLabel } from "./followUpRows";
 
 /**
  * One follow-up, read (WARNING-DESK-PLAN §4; V2 C1): who to call and how, what to say (D-WD28), the
- * records it is about (D-WD29), what Samsara said, the same problem's earlier closes (D-WD29) and who did
- * what. Drawn by two hosts — the drawer in one pane, the detail pane in two (D-WD31) — so both read the
+ * records it is about (D-WD29), what Samsara said, the case's colour, source and messages (ORC-C3), the same
+ * problem's earlier closes (D-WD29) and who did what. Drawn by two hosts — the drawer in one pane, the detail pane in two (D-WD31) — so both read the
  * same words. What a person RECORDS is the host's pinned footer (`FollowUpDecision`, D-WD33), never here.
  *
  * Calls only, no texts (D-WD16, until Q-TR9). Closing changes nothing in Samsara (D-WD8).
@@ -110,6 +111,8 @@ const touch = useTouchTargets();
     <FollowUpWarnings :follow-up-id="line.id" :warnings="detail.warnings" />
 
     <FollowUpTruckCodes v-if="followUpHasTruckCodes(line)" :follow-up-id="line.id" />
+
+    <FollowUpCase :detail="detail" />
 
     <section v-if="detail.history.length" aria-labelledby="fu-before" data-test="history-on-unit">
       <h3 id="fu-before" class="text-sm font-semibold text-ink">The same problem before</h3>

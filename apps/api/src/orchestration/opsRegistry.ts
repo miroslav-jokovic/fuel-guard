@@ -8,6 +8,7 @@ import { dayRangeInstants, todayInZone } from "@silvicom/shared";
 import type { Env } from "../env.js";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
 import { startOpsRunner, supabaseOpsStore, type AnyPlaybookRuntime, type OpsActionExecutor } from "../modules/ops/index.js";
+import { startFollowUpLadderScheduler } from "../modules/followups/index.js";
 import { orgTimezone } from "../modules/org/index.js";
 import { idlingRuntime, idlingWorldReader } from "./playbooks/idling/index.js";
 
@@ -32,4 +33,14 @@ export function startOrchestrator(env: Env): void {
       return dayRangeInstants(today, today, zone).start;
     },
   });
+}
+
+/**
+ * The escalation ladder's scheduler (schedulers.ts, lane `general`; OPERATIONS-ORCHESTRATOR-PLAN D-ORC22,
+ * ORC-C3), handed the declarations of the playbooks the runner loads — the one list, so a playbook's ladder
+ * exists exactly when its runs do. The runtimes are built here (their world readers cross modules, P1.8),
+ * so the ladder's start is here too.
+ */
+export function startFollowUpLadder(env: Env): void {
+  startFollowUpLadderScheduler(env, opsPlaybooks(env).map((p) => p.contract));
 }

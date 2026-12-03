@@ -235,6 +235,15 @@ const API_ALLOW = new Set([
   "followups -> roster",
   "followups -> org",
   "followups -> livemap",
+  // The escalation ladder (OPERATIONS-ORCHESTRATOR-PLAN D-ORC22, ORC-C3) rings a rung through messaging's one
+  // alert sender (`sendAlerts`, `readAlertAudience`), so its recipients are the routed, matrix-filtered answer
+  // every catalogued alert gets; the desk lists a case's messages through `readCaseCommunications`. Both
+  // through messaging's index; messaging imports nothing of followups'.
+  "followups -> messaging",
+  // A playbook's case (ORC-C3) is coloured from its run and climbs the owner's escalation minutes; both are
+  // the engine's tables, read only through lane K's readers in ops' index (`readRunsForCases`,
+  // `readRunTimeline`, `readPlaybookEscalation`, ORC-K4a; D-ARC3). ops imports nothing of followups'.
+  "followups -> ops",
   // The measure week's report (§8) asks one question per matched load — is its McLeod dispatcher the
   // mailbox's owner? — and `tms_dispatchers` is mcleod's RAW table, so the answer comes through
   // `readFleetDispatchers` in mcleod's index, the same door loads and medstop use. mcleod imports

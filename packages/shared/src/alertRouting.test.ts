@@ -50,7 +50,7 @@ describe("the catalogue", () => {
       expect(NOTIFICATION_CATEGORIES).toContain(a.key);
       expect(a.label).toBe(NOTIFICATION_CATEGORY_LABELS[a.key]);
     }
-    expect(ALERT_KEYS).toEqual(["home_time_return_due", "home_time_overdue", "home_time_truck_limit", "lumper_rc_waiting", "lumper_rc_missing_billed", "lumper_billing_gap", "roadside_repair_due", "broker_mail_waiting", "broker_mail_backup", "ops_briefing_daily", "ops_briefing_weekly"]);
+    expect(ALERT_KEYS).toEqual(["home_time_return_due", "home_time_overdue", "home_time_truck_limit", "lumper_rc_waiting", "lumper_rc_missing_billed", "lumper_billing_gap", "roadside_repair_due", "broker_mail_waiting", "broker_mail_backup", "ops_briefing_daily", "ops_briefing_weekly", "follow_up_urgent"]);
     expect(isAlertKey("home_time_overdue")).toBe(true);
     expect(isAlertKey("fuel_alert")).toBe(false);
   });
@@ -58,8 +58,10 @@ describe("the catalogue", () => {
   it("starts SMS off for everybody: nobody has a confirmed number until they give one", () => {
     // Broker mail is the ruled exception (Q-BM7, Q-BM12): the text IS the alert. It still reaches only a number
     // the person confirmed (`recipientsFor` drops the rest), so "nobody until they give one" holds for it too.
+    // The ladder's on-call text is the second (D-ORC12, Q-ORC12: a critical case reaches the on-call list by
+    // text), and it too reaches only a confirmed number.
     expect(ALERT_CATALOGUE.flatMap((a) => a.defaults.map((r) => [a.key, r.channel])).filter(([, c]) => c === "sms").map(([k]) => k))
-      .toEqual(["broker_mail_waiting", "broker_mail_backup"]);
+      .toEqual(["broker_mail_waiting", "broker_mail_backup", "follow_up_urgent"]);
   });
 
   it("defaults only to roles that can view the alert's section", () => {

@@ -13,6 +13,18 @@ import type { OpsRunOutcome, OpsRunState } from "./ops/runState.js";
  *          D-ORC7, and opens RED immediately).
  *   GRAY   false or not enough data: closed `not_a_problem`, or the run ended `held` on missing/stale facts.
  *
+ * ── A HELD RUN IS GRAY ONLY ON THE DATA (ORC-C3, coordinator ruling 2026-12-03, "the plan as written") ──
+ * The runner ends a run `held` for more than missing data (modules/ops/runner.ts, ORC-K3). Each reason is its
+ * colour by what it means, never one GRAY for all — an exhausted run read "False or no data" on the desk,
+ * the opposite of what it is (orchestrator-log/2026-12-03-ORC-K4a.md, lane C finding):
+ *   · `stale_fact …` / `missing_fact …` — the facts could not confirm it: GRAY `held_on_data` (D-ORC6).
+ *   · `attempts_exhausted` — the playbook did all it may and the problem is still there: RED, and the
+ *     ladder's first rung is due at once (followUpEscalation.ts).
+ *   · `driver_limit` / `org_limit` — D-ORC11's limits stopped it acting: RED, a person must act instead.
+ *   · `no_executor` — the system is waiting on itself (a capability with no sender yet): YELLOW.
+ *   · any other hold — a playbook's own final hold, or none recorded — says nothing about the data, so the
+ *     case's own rules below decide, as for a case with no run.
+ *
  * ── WHY DERIVED, AND WHY HERE ───────────────────────────────────────────────────────────────────
  * A stored colour goes stale the minute a `due_at` passes with nobody writing the row; the desk, the
  * briefings (lane R) and Ask 360 would then disagree with each other about the same case. So nothing
@@ -22,13 +34,15 @@ import type { OpsRunOutcome, OpsRunState } from "./ops/runState.js";
  * ── THE ORDER THE RULES ARE ASKED IN ────────────────────────────────────────────────────────────
  * 1. A closed case is its outcome: `fixed` GREEN, `not_a_problem` GRAY. A person's close is final.
  * 2. An open case whose run already settled takes the run's word: resolved `fixed` GREEN, resolved
- *    `not_a_problem` GRAY, `held` GRAY (the facts could not confirm it — it is not "confirmed", so it
- *    cannot be RED, D-ORC6).
+ *    `not_a_problem` GRAY, `held` on stale or missing facts GRAY (the facts could not confirm it — it is not
+ *    "confirmed", so it cannot be RED, D-ORC6).
  * 3. A line a person set aside is YELLOW until its date, whatever else is true: the snooze is a person's
  *    decision ("unit in shop") and outranks a ladder. An urgent warning after the snooze ends it already —
  *    `isSnoozed` (followUpContract.ts) derives that, and its answer is what `snoozed` carries here.
- * 4. RED, by the first reason that holds: escalated, critical, past due, recheck failed.
- * 5. Otherwise YELLOW: open and waiting on someone or something.
+ * 4. A run held for any other named reason takes that reason's colour (the block above): it is the most
+ *    specific thing known, so an exhausted run that then took a rung still reads "ran out of attempts".
+ * 5. RED, by the first reason that holds: escalated, critical, past due, recheck failed.
+ * 6. Otherwise YELLOW: open and waiting on someone or something.
  *
  * Pure: the clock is an argument.
  */
@@ -42,6 +56,9 @@ export const CASE_COLOUR_REASONS = [
   "closed_not_a_problem",
   "run_not_a_problem",
   "held_on_data",
+  "attempts_exhausted",
+  "limit_reached",
+  "no_executor",
   "snoozed",
   "escalated",
   "critical",
@@ -66,6 +83,9 @@ export const CASE_COLOUR_REASON_LABELS: Record<CaseColourReason, string> = {
   closed_not_a_problem: "Closed as not a problem",
   run_not_a_problem: "The check found no problem",
   held_on_data: "Not enough data to confirm",
+  attempts_exhausted: "The automatic check ran out of attempts",
+  limit_reached: "The automatic check reached its daily limit",
+  no_executor: "Waiting: nothing can send this yet",
   snoozed: "Set aside",
   escalated: "Escalated",
   critical: "Critical",
@@ -95,6 +115,21 @@ export interface CaseColourRun {
   recheckDueAt: string | null;
   /** What the last recheck saw: true still there, false gone, null not rechecked yet. */
   stillPresent: boolean | null;
+  /**
+   * Why it ended `held`, `failed` or `cancelled` (`attempts_exhausted`, `stale_fact: position`, …), as the
+   * runner wrote it (`OpsCaseRun.reason`, ORC-K4a). Absent or null: no reason recorded.
+   */
+  reason?: string | null;
+}
+
+/** What a `held` run's reason means for the colour; null = the case's own rules decide (see the header). */
+export function heldRunVerdict(reason: string | null | undefined): CaseColourVerdict | null {
+  const r = reason ?? "";
+  if (r.startsWith("stale_fact") || r.startsWith("missing_fact")) return v("gray", "held_on_data");
+  if (r === "attempts_exhausted") return v("red", "attempts_exhausted");
+  if (r === "driver_limit" || r === "org_limit") return v("red", "limit_reached");
+  if (r === "no_executor") return v("yellow", "no_executor");
+  return null;
 }
 
 export interface CaseColourVerdict {
@@ -104,13 +139,17 @@ export interface CaseColourVerdict {
 
 const v = (colour: CaseColour, reason: CaseColourReason): CaseColourVerdict => ({ colour, reason });
 
+
 export function caseColour(c: CaseColourCase, run: CaseColourRun | null, nowMs: number): CaseColourVerdict {
   if (c.status === "closed") return c.outcome === "fixed" ? v("green", "closed_fixed") : v("gray", "closed_not_a_problem");
 
   if (run?.state === "resolved") return run.outcome === "fixed" ? v("green", "recheck_fixed") : v("gray", "run_not_a_problem");
-  if (run?.state === "held") return v("gray", "held_on_data");
+  const held = run?.state === "held" ? heldRunVerdict(run.reason) : null;
+  if (held?.colour === "gray") return held;
 
   if (c.snoozed) return v("yellow", "snoozed");
+
+  if (held) return held;
 
   if (c.escalationLevel > 0) return v("red", "escalated");
   if (c.severity === "urgent") return v("red", "critical");

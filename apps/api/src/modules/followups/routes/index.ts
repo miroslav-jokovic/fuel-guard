@@ -44,6 +44,7 @@ import { actOn } from "../acts.js";
 import { resolvedRules } from "../ruleViews.js";
 import { hasTruckCodes, readFollowUpTruckCodes } from "../truckCodes.js";
 import { followUpActsRouter, memberNames } from "./acts.js";
+import { readCaseMessages, readCaseRuns, readCaseTimeline } from "../caseDetail.js";
 import { followUpRulesRouter } from "./rules.js";
 
 /**
@@ -198,15 +199,16 @@ export function followUpsRouter(): Router {
       const nowMs = Date.now();
       const rows = await readFollowUpRows(admin, orgId, { categories: wanted, closed: q.data.status === "closed", mineOf: q.data.mine ? req.auth!.userId : null });
       const closed = q.data.status === "closed";
-      const [{ rules }, subjects, counts, members, recentCalls] = await Promise.all([
+      const [{ rules }, subjects, counts, members, recentCalls, runs] = await Promise.all([
         resolvedRules(admin, getAppLocals(req).env, orgId, nowMs),
         readSamsaraSubjects(admin, orgId, subjectIdsOf(rows)),
         countOpenByCategory(admin, orgId, access.categories),
         listOfficeMembers(admin, orgId),
         closed ? Promise.resolve(new Map<string, { action: string; at: string }[]>()) : readRecentCalls(admin, orgId, rows.map((r) => r.id), nowMs),
+        readCaseRuns(admin, orgId, rows),
       ]);
       const byKey = new Map(rules.map((r) => [r.key, r]));
-      const ctx = { names: memberNames(members), recentCalls };
+      const ctx = { names: memberNames(members), recentCalls, runs };
       const body: FollowUpList = {
         lines: sortLines(rows.map((r) => toLine(r, byKey, subjects, req.auth!.userId, nowMs, ctx))),
         categories: access.categories,
@@ -228,7 +230,7 @@ export function followUpsRouter(): Router {
       const orgId = req.auth!.orgId!;
       const admin = adminOf(req);
       const nowMs = Date.now();
-      const [{ rules, configs }, subjects, warnings, actions, members, history] = await Promise.all([
+      const [{ rules, configs }, subjects, warnings, actions, members, history, runs, run] = await Promise.all([
         resolvedRules(admin, getAppLocals(req).env, orgId, nowMs),
         readSamsaraSubjects(admin, orgId, subjectIdsOf([found.row])),
         warningsOf(req, orgId, found.row),
@@ -240,6 +242,8 @@ export function followUpsRouter(): Router {
           .order("created_at", { ascending: false }),
         listOfficeMembers(admin, orgId),
         readProblemHistory(admin, orgId, found.row, nowMs),
+        readCaseRuns(admin, orgId, [found.row]),
+        readCaseTimeline(admin, orgId, found.row),
       ]);
       if (actions.error) throw new Error(`follow_up_actions: ${actions.error.message}`);
       const routeKinds = routeAlertKinds(configs);
@@ -247,8 +251,11 @@ export function followUpsRouter(): Router {
       const acts = (actions.data ?? []) as ActionRecord[];
       const recentCalls = new Map([[found.row.id, acts.map((a) => ({ action: a.action, at: a.created_at }))]]);
       const byKey = new Map(rules.map((r) => [r.key, r]));
+      const line = toLine(found.row, byKey, subjects, req.auth!.userId, nowMs, { names, recentCalls, runs });
+      // ORC-C3: the messages about it — needs the line's roster driver and units, so it follows the reads above.
+      const communications = await readCaseMessages(admin, orgId, found.row, line, names);
       const body: FollowUpDetail = {
-        line: toLine(found.row, byKey, subjects, req.auth!.userId, nowMs, { names, recentCalls }),
+        line,
         script: byKey.get(found.row.rule_key)?.script ?? null,
         canAct: found.actsOn.includes(found.row.category),
         warnings: warnings.map((w) => toWarning(w, routeKinds)),
@@ -260,6 +267,8 @@ export function followUpsRouter(): Router {
           outcomeCode: h.outcome_code,
           warningCount: h.warning_count,
         })),
+        communications,
+        run,
       };
       res.json(body);
     }),

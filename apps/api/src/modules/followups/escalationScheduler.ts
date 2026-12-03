@@ -1,0 +1,104 @@
+/**
+ * The escalation ladder's clock (OPERATIONS-ORCHESTRATOR-PLAN D-ORC22, ORC-C3): once a minute, in the
+ * `general` lane (`schedulers.ts`, docs/WORKER-DEPLOYMENT.md — one process fleet-wide holds the lane, so a
+ * rung is never taken by two at once; the door and the dedupe key would make it harmless if it were).
+ *
+ * A minute because rungs are minutes (`{ afterMin }`) and the cheapest tick is one query: the orgs with an
+ * open playbook case. Today no playbook opens cases (ORC-P1 is Watch and opens none), so the tick reads an
+ * empty answer and does nothing else — and idling declares no rungs (`escalation: []`) until P2.
+ */
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { effectiveEscalation, escalationDedupeKey, escalationRelations, type OpsEscalationRung } from "@silvicom/shared";
+import type { Env } from "../../env.js";
+import { getSupabaseAdmin } from "../../lib/supabaseAdmin.js";
+import { readAlertAudience, sendAlerts } from "../messaging/index.js";
+import { readPlaybookEscalation, readRunsForCases } from "../ops/index.js";
+import { orgTimezone } from "../org/index.js";
+import { climbLadders, type LadderDeps, type RungAlert } from "./escalation.js";
+
+export const LADDER_TICK_MS = 60_000;
+const FIRST_TICK_MS = 45_000;
+
+/** The orgs with at least one open playbook case — the one cross-org read, a scheduler's sweep over tenants. */
+export async function orgsWithOpenPlaybookCases(admin: SupabaseClient): Promise<string[]> {
+  const { data, error } = await admin.from("follow_ups").select("org_id").neq("status", "closed").like("rule_key", "play:%").limit(5000);
+  if (error) throw new Error(`follow_ups ladder orgs: ${error.message}`);
+  return [...new Set(((data ?? []) as { org_id: string }[]).map((r) => r.org_id))];
+}
+
+/** Rings one rung through messaging's one sender: the rung's role and the on-call list as relations (followUpAlerts.ts). */
+export function ringRung(admin: SupabaseClient, env: Env, now: () => Date = () => new Date()): LadderDeps["ring"] {
+  return async (orgId: string, a: RungAlert) => {
+    const [audience, zone] = await Promise.all([readAlertAudience(admin, env, orgId, "follow_up_urgent"), orgTimezone(admin, orgId)]);
+    await sendAlerts(
+      admin,
+      env,
+      orgId,
+      "follow_up_urgent",
+      [
+        {
+          dedupeKey: escalationDedupeKey(a.caseId, a.level),
+          line: a.line,
+          severity: "critical",
+          entityType: "follow_up",
+          entityId: a.caseId,
+          relations: escalationRelations(a.toRole, a.severity, audience.directory.members),
+        },
+      ],
+      { zone, now: now() },
+    );
+  };
+}
+
+/** What the ladder needs of a playbook's declaration: its key and its rungs (`PlaybookContract.escalation`, D-ORC20). */
+export interface LadderPlaybook {
+  key: string;
+  escalation: readonly OpsEscalationRung[];
+}
+
+/**
+ * What the ladder reads from the engine, through lane K's readers (ORC-K4a) — `followups` never names an
+ * `ops_*` table (D-ARC3). The ladder in force is `effectiveEscalation(declared, the owner's minutes)`: the
+ * same function the settings route refuses minutes with, so the owner's page and the ladder cannot disagree.
+ * The declarations are the ones the runner loads (`opsPlaybooks(env)`, orchestration/opsRegistry.ts), handed
+ * in, never a second list: a playbook the runner does not run opens no case and needs no ladder.
+ */
+export function engineReads(admin: SupabaseClient, playbooks: readonly LadderPlaybook[]): Pick<LadderDeps, "ladderOf" | "runsOf"> {
+  const declared = new Map(playbooks.map((p) => [p.key, p.escalation]));
+  return {
+    ladderOf: async (orgId, key) => {
+      const rungs = declared.get(key);
+      return rungs ? effectiveEscalation(rungs, await readPlaybookEscalation(admin, orgId, key)) : null;
+    },
+    runsOf: (orgId, runIds) => readRunsForCases(admin, orgId, runIds),
+  };
+}
+
+/** The scheduler entry, started by `startFollowUpLadder` (orchestration/opsRegistry.ts) with the runner's playbooks. */
+export function startFollowUpLadderScheduler(env: Env, playbooks: readonly LadderPlaybook[]): void {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return;
+  let running = false;
+  const tick = async (): Promise<void> => {
+    if (running) return;
+    running = true;
+    try {
+      const admin = getSupabaseAdmin(env);
+      const deps: LadderDeps = { ...engineReads(admin, playbooks), ring: ringRung(admin, env) };
+      for (const orgId of await orgsWithOpenPlaybookCases(admin)) {
+        try {
+          const r = await climbLadders(admin, orgId, new Date(), deps);
+          if (r.climbed > 0 || r.failed > 0) console.log(`[follow-up-ladder] org ${orgId}: ${r.climbed} rung(s) taken, ${r.rang} alert(s), ${r.failed} failed`);
+        } catch (e) {
+          console.error(`[follow-up-ladder] org ${orgId} failed —`, e instanceof Error ? e.message : e);
+        }
+      }
+    } catch (e) {
+      console.error("[follow-up-ladder] tick failed —", e instanceof Error ? e.message : e);
+    } finally {
+      running = false;
+    }
+  };
+  setTimeout(() => void tick(), FIRST_TICK_MS);
+  setInterval(() => void tick(), LADDER_TICK_MS);
+  console.log("[follow-up-ladder] enabled — playbook cases climb their escalation ladder every minute");
+}

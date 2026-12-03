@@ -65,9 +65,25 @@ describe("caseColour — RED, confirmed and unresolved", () => {
 describe("caseColour — GRAY, false or not enough data", () => {
   check([
     ["closed as not a problem", closed("not_a_problem"), null, { colour: "gray", reason: "closed_not_a_problem" }],
-    ["the run ended held on stale or missing facts", open(), run({ state: "held" }), { colour: "gray", reason: "held_on_data" }],
-    ["held is not confirmed, so not red even when urgent and past due", open({ severity: "urgent", dueAt: PAST }), run({ state: "held" }), { colour: "gray", reason: "held_on_data" }],
+    ["the run ended held on a stale fact", open(), run({ state: "held", reason: "stale_fact: position" }), { colour: "gray", reason: "held_on_data" }],
+    ["the run ended held on a missing fact", open(), run({ state: "held", reason: "missing_fact: hos" }), { colour: "gray", reason: "held_on_data" }],
+    ["held on the data is not confirmed, so not red even when urgent and past due", open({ severity: "urgent", dueAt: PAST }), run({ state: "held", reason: "stale_fact" }), { colour: "gray", reason: "held_on_data" }],
+    ["held on the data outranks a person's snooze: there is nothing confirmed to wait on", open({ snoozed: true }), run({ state: "held", reason: "missing_fact: position" }), { colour: "gray", reason: "held_on_data" }],
     ["the playbook resolved it as not a problem", open(), run({ state: "resolved", outcome: "not_a_problem" }), { colour: "gray", reason: "run_not_a_problem" }],
+  ]);
+});
+
+describe("caseColour — a held run, by its reason (ORC-C3; GRAY only on the data, D-ORC9)", () => {
+  check([
+    ["attempts exhausted: the playbook did all it may and the problem is still there", open(), run({ state: "held", reason: "attempts_exhausted" }), { colour: "red", reason: "attempts_exhausted" }],
+    ["attempts exhausted names itself even after the rung it triggered", open({ escalationLevel: 1 }), run({ state: "held", reason: "attempts_exhausted" }), { colour: "red", reason: "attempts_exhausted" }],
+    ["the driver's daily limit stopped it acting", open(), run({ state: "held", reason: "driver_limit" }), { colour: "red", reason: "limit_reached" }],
+    ["the org's daily limit stopped it acting", open(), run({ state: "held", reason: "org_limit" }), { colour: "red", reason: "limit_reached" }],
+    ["no executor: the system is waiting on itself", open(), run({ state: "held", reason: "no_executor" }), { colour: "yellow", reason: "no_executor" }],
+    ["a person's snooze outranks an exhausted run, as it outranks the ladder", open({ snoozed: true }), run({ state: "held", reason: "attempts_exhausted" }), { colour: "yellow", reason: "snoozed" }],
+    ["a playbook's own final hold says nothing about the data: the case decides (waiting)", open(), run({ state: "held", reason: "stopped" }), { colour: "yellow", reason: "waiting" }],
+    ["a playbook's own final hold on an urgent case: the case decides (critical)", open({ severity: "urgent" }), run({ state: "held", reason: "stopped" }), { colour: "red", reason: "critical" }],
+    ["a held run with no reason recorded: the case decides", open({ dueAt: PAST }), run({ state: "held" }), { colour: "red", reason: "past_due" }],
   ]);
 });
 
