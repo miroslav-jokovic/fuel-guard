@@ -208,6 +208,9 @@
   "driver_hos_clocks": [
     "apps/api/src/modules/samsara/hosClocksFeed.ts"
   ],
+  "driver_message_optouts": [
+    "apps/api/src/modules/messaging/communicationsOptOuts.ts"
+  ],
   "driver_performance_settings": [
     "apps/api/src/modules/performance/performanceSettings.ts"
   ],
