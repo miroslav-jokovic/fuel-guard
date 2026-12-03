@@ -18,7 +18,7 @@ import {
 export const HAZMAT_LOAD_COLUMNS =
   "id, org_id, vehicle_id, trailer_id, driver_id, status, tank_state, carrier_relationship, " +
   "planned_pickup_at, declared_lines, bol_fields, special_permit_numbers, claimed_no_placards, " +
-  "supersedes_load_id, load_id, version, created_by, created_at, updated_at";
+  "supersedes_load_id, load_id, source_read_id, version, created_by, created_at, updated_at";
 
 export type ServiceError = { error: string; code: string };
 const err = (code: string, error: string): ServiceError => ({ error, code });

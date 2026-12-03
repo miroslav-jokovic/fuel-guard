@@ -33,6 +33,7 @@ import { computeCalc } from "../hazmatCalc.js";
 import { productsByRef, searchProducts } from "../hazmatProducts.js";
 import { notifyDriverOfOutcome } from "../hazmatNotify.js";
 import { mayApproveHazmatRecord, requireHazmatApprover } from "../proposalApprover.js";
+import { placardPhotosOf } from "../../loads/index.js";
 import { gatherPacketData, renderPacketPdf } from "../defensePacket.js";
 import { reproduceRun } from "../reproduce.js";
 
@@ -115,7 +116,10 @@ export function hazmatRouter(): Router {
     // Whether THIS caller may approve it (D-LW15): the screen shows Approve from the server's answer, never from a
     // role list of its own, because the dispatcher's right comes from the load, not the role.
     const canApprove = await mayApproveHazmatRecord(admin, orgOf(req), userOf(req), req.auth!.role as UserRole | null, param(req, "id"));
-    res.json({ ...(load as Record<string, unknown>), canApprove });
+    // D-LW7's last step: the driver's four-side photos of the placarded truck, beside the record that approved them.
+    const linked = (load as { load_id?: string | null }).load_id;
+    const placardPhotos = linked ? await placardPhotosOf(admin, orgOf(req), linked).catch(() => []) : [];
+    res.json({ ...(load as Record<string, unknown>), canApprove, placard_photos: placardPhotos });
   }));
 
   // ── analysis runs for a load (immutable history — powers the H5 verdict view) ─

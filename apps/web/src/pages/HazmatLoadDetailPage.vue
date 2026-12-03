@@ -8,6 +8,7 @@ import ReviewPanel from "@/features/hazmat/ReviewPanel.vue";
 import DeclaredProductsCard from "@/features/hazmat/DeclaredProductsCard.vue";
 import { useDefensePacket } from "@/features/hazmat/useDefensePacket";
 import LoadDeclarationCard from "@/features/hazmat/LoadDeclarationCard.vue";
+import DriverEvidenceCard from "@/features/hazmat/DriverEvidenceCard.vue";
 import PageHeader from "@/components/ui/PageHeader.vue";
 import {
   AppCallout,
@@ -185,6 +186,8 @@ const canPrimary = computed(() => ["draft", "submitted"].includes(load.value?.st
             <BaseButton variant="danger" size="sm" :disabled="cancel.isPending.value" @click="doCancel">Confirm cancel</BaseButton>
           </div>
         </BaseCard>
+
+        <DriverEvidenceCard v-if="load.source_read_id" :load="load" />
 
         <LoadDeclarationCard :load="load" :can-manage="session.can('hazmat')" />
 
