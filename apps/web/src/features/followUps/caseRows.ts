@@ -17,15 +17,14 @@ import {
   groupRunSteps,
   policyActorName,
   runHoldText,
-  type CaseColour,
   type FollowUpCommunication,
   type FollowUpLine,
   type OpsRunTimeline,
 } from "@silvicom/shared";
-import type { BadgeTone } from "@/lib/badges";
+import { CASE_COLOUR_TONE, type BadgeTone } from "@/lib/badges";
 
-/** D-ORC9's four words onto the badge tones: resolved is success, waiting caution, unresolved danger, no data neutral. */
-export const CASE_COLOUR_TONE: Record<CaseColour, BadgeTone> = { green: "success", yellow: "caution", red: "danger", gray: "neutral" };
+// D-ORC9's colours onto badge tones live in `@/lib/badges` since ORC-R2: the Operations page paints the same four.
+export { CASE_COLOUR_TONE };
 
 /** "Unresolved", danger — the colour's name; the reason is said beside it, never folded into the badge. */
 export function caseBadge(line: Pick<FollowUpLine, "colour" | "colourReason">): { tone: BadgeTone; text: string; reason: string } {
