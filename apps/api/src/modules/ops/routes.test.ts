@@ -1,0 +1,344 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import express, { type NextFunction, type Request, type Response } from "express";
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import { definePlaybook, opsActionDecisionResultSchema, opsPlaybookListSchema, opsPlaybookSettingsViewSchema, type UserRole } from "@silvicom/shared";
+import { createSupabaseRecorder, expectOrgScoped, type SupabaseRecorder } from "../../testing/supabaseRecorder.js";
+import { closeTestServer } from "../../testing/httpServer.js";
+
+/**
+ * `/api/ops` (ORC-K4b, ORC-K5) through the shipped gates — only `requireAuth` and the step-up token's
+ * signature check are replaced. The promises: the settings are the admin's alone (Q-ORC7); a mode goes up only
+ * by promotion, one rung, on 0703's evidence, with a fresh sign-in, a pilot and a holdout, and counsel's
+ * attestation for a driver-facing `act` (D-ORC11, D-ORC32, D-ORC34); every change is one 0701/0703 call plus
+ * an audit row; and an action is decided by a person holding ITS section (D-ORC13), twice over for a
+ * second-approver action.
+ */
+const ORG = "00000000-0000-4000-8000-0000000000aa";
+const USER = "00000000-0000-4000-8000-000000000031";
+const ACTION = "00000000-0000-4000-8000-0000000000c1";
+const PROMO = "00000000-0000-4000-8000-0000000000e9";
+const V1 = "00000000-0000-4000-8000-0000000000b1";
+const V2 = "00000000-0000-4000-8000-0000000000b2";
+const ZONE = "America/Chicago";
+/** The step-up proof the client sends after a password re-entry; its HMAC check is lib/stepUpToken.ts's own. */
+const FRESH = { "x-step-up-token": "fresh" };
+
+let rec: SupabaseRecorder;
+let tables: Record<string, unknown> = {};
+let rpc: Record<string, unknown> = {};
+const audit = vi.hoisted(() => vi.fn(async () => true));
+
+vi.mock("../../lib/supabaseAdmin.js", () => ({ getSupabaseAdmin: () => rec.client }));
+vi.mock("../../lib/appLocals.js", () => ({ getAppLocals: () => ({ env: {} }) }));
+vi.mock("../../lib/audit.js", () => ({ writeAudit: audit }));
+vi.mock("../../lib/stepUpToken.js", () => ({ STEP_UP_TOKEN_HEADER: "x-step-up-token", verifyStepUpToken: (_env: unknown, token: string) => token === "fresh" }));
+vi.mock("../../middleware/auth.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../middleware/auth.js")>();
+  return {
+    ...real,
+    requireAuth: (req: Request, _res: Response, next: NextFunction) => {
+      req.auth = { userId: USER, orgId: ORG, role: req.header("x-role") as UserRole, email: "t@example.test", sections: null } as never;
+      next();
+    },
+  };
+});
+
+const { opsRouter } = await import("./routes.js");
+
+const playbook = definePlaybook<Record<string, never>, "not_yet">({
+  key: "tires",
+  label: "Tire pressure",
+  version: 2,
+  signals: ["samsara_readings"],
+  facts: [],
+  holdReasons: ["not_yet"],
+  gate: () => ({ act: true }),
+  actions: ["messaging.message_driver"],
+  recheckAfterMin: 15,
+  maxAttempts: 2,
+  escalation: [{ afterMin: 30, toRole: "fleet_manager" }, { afterMin: 90, toRole: "admin" }],
+  caseCategory: "maintenance",
+  severityOf: () => "normal",
+  weeklyReport: { metrics: [] },
+  limits: { perDriverPerDay: 3, perOrgPerDay: 100 },
+});
+
+const row = (mode: string, over: Record<string, unknown> = {}) => ({
+  playbook_key: "tires", mode, pilot_vehicle_ids: [], holdout_vehicle_ids: [], limits: null, escalation_minutes: null, updated_at: "2026-12-03T10:00:00Z", ...over,
+});
+
+/** 0703 `ops_promotion_evidence`'s answer; every count 0 unless a test says otherwise. */
+const evidenceRow = (over: Record<string, number> = {}) => [{
+  reviewed: 0, judged_real: 0, reviewed_days: 0, confirmed: 0, approved_unchanged: 0, confirmed_days: 0, harmful_sends: 0, harm_unchecked: 0, expired: 0, ...over,
+}];
+
+beforeEach(() => {
+  audit.mockClear();
+  tables = { ops_global_switch: [{ disabled: false, reason: null }], ops_playbook_settings: [], ops_promotions: [], ops_actions: [] };
+  rpc = { ops_save_settings: [{ mode: "watch", promotion_id: PROMO, updated_at: "2026-12-03T11:00:00Z" }], ops_promotion_evidence: evidenceRow() };
+  rec = createSupabaseRecorder({ tables: tables as never, rpc: (fn) => rpc[fn] });
+});
+
+const saves = () => rec.rpcs().filter((r) => r.fn === "ops_save_settings").map((r) => r.args as Record<string, unknown>);
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a test reads the JSON answer by field; the schemas are asserted separately
+async function call(role: UserRole, method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<{ status: number; json: any }> {
+  rec = createSupabaseRecorder({ tables: tables as never, rpc: (fn) => rpc[fn] });
+  const app = express();
+  app.use(express.json());
+  app.use("/api/ops", opsRouter({ contracts: () => [playbook], timezone: async () => ZONE }));
+  const server: Server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
+  try {
+    const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`, {
+      method, headers: { "content-type": "application/json", "x-role": role, ...headers }, body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: res.status, json: await res.json().catch(() => null) };
+  } finally {
+    await closeTestServer(server);
+  }
+}
+
+describe("GET /api/ops/playbooks (ORC-K6, for ORC-R2b)", () => {
+  it("lists every playbook the runner loads, with what this caller may do with each", async () => {
+    tables.ops_playbook_settings = [row("confirm"), row("watch", { playbook_key: "*" })];
+    const expected = (canConfigure: boolean, canReview: boolean) => ({
+      playbooks: [{ key: "tires", version: 2, label: "Tire pressure", caseCategory: "maintenance", reviewSection: "maintenance", effectiveMode: "watch", canConfigure, canReview }],
+    });
+    const admin = await call("admin", "GET", "/api/ops/playbooks");
+    expect(admin.status).toBe(200);
+    expect(opsPlaybookListSchema.parse(admin.json)).toEqual(expected(true, true));
+    // The maintenance section's own people review a maintenance check; only the admin configures one (Q-ORC7).
+    expect((await call("technician", "GET", "/api/ops/playbooks")).json).toEqual(expected(false, true));
+    expect((await call("dispatcher", "GET", "/api/ops/playbooks")).json).toEqual(expected(false, false));
+    expectOrgScoped(rec, ORG);
+  });
+});
+
+describe("/api/ops settings (ORC-K4b) — the admin's alone", () => {
+  it("only an admin reaches the settings: a fleet manager, who holds settings:manage, is refused (Q-ORC7)", async () => {
+    for (const role of ["fleet_manager", "safety_manager", "dispatcher", "auditor"] as UserRole[]) {
+      expect((await call(role, "GET", "/api/ops/playbooks/tires/settings")).status).toBe(403);
+      expect((await call(role, "POST", "/api/ops/playbooks/tires/promote", { from: "watch" }, FRESH)).status).toBe(403);
+      expect((await call(role, "PUT", "/api/ops/cap", { mode: "off", from: "act" })).status).toBe(403);
+    }
+    expect((await call("admin", "GET", "/api/ops/playbooks/tires/settings")).status).toBe(200);
+    expect((await call("admin", "GET", "/api/ops/playbooks/nope/settings")).status).toBe(404);
+  });
+
+  it("a playbook never saved reads watch, under the cap, beside the global switch, with 0703's evidence and why it cannot leave watch yet", async () => {
+    tables.ops_playbook_settings = [{ ...row("act"), playbook_key: "*" }];
+    rpc.ops_promotion_evidence = evidenceRow({ reviewed: 100, judged_real: 95, reviewed_days: 3, expired: 2 });
+    const { status, json } = await call("admin", "GET", "/api/ops/playbooks/tires/settings");
+    expect(status).toBe(200);
+    expect(opsPlaybookSettingsViewSchema.parse(json)).toEqual(json);
+    expect(json.settings).toMatchObject({ mode: "watch", saved: false, escalationMinutes: null });
+    expect(json.orgCap).toBe("act");
+    expect(json.global).toEqual({ disabled: false, reason: null });
+    expect(json.playbook).toMatchObject({ key: "tires", version: 2, ceiling: "act" });
+    expect(json.effective.escalation).toEqual({ rungs: playbook.escalation, source: "declared", ignored: null });
+    expect(json.evidence).toEqual({
+      counts: { reviewed: 100, real: 95, reviewedDays: 3, confirmed: 0, approvedUnchanged: 0, confirmedDays: 0, harmful: 0, harmUnchecked: 0 },
+      unrecorded: [],
+      since: null,
+      versions: { from: 2, to: 2 },
+      lowerBound: { real: expect.closeTo(0.888, 2), approvedUnchanged: null },
+      expired: 2,
+    });
+    expect(json.promotion).toEqual({ to: "confirm", allowed: false, refusals: ["span_too_short", "pilot_empty", "holdout_empty"], needsAttestation: false, needsFreshSignIn: true });
+    expectOrgScoped(rec, ORG, { exempt: ["ops_global_switch"] });
+  });
+
+  it("the owner's minutes are laid over the declared rungs, and the global switch reads off when it cannot be read", async () => {
+    tables.ops_playbook_settings = [row("watch", { escalation_minutes: [10, 20] })];
+    tables.ops_global_switch = { data: null, error: { message: "relation does not exist" } };
+    const { json } = await call("admin", "GET", "/api/ops/playbooks/tires/settings");
+    expect(json.effective.escalation.rungs).toEqual([{ afterMin: 10, toRole: "fleet_manager" }, { afterMin: 20, toRole: "admin" }]);
+    expect(json.global.disabled).toBe(true);
+  });
+});
+
+describe("/api/ops promotion (D-ORC11, D-ORC32, D-ORC34, Q-ORC6)", () => {
+  it("every promotion needs a fresh sign-in: without the step-up proof it is refused before anything is read or written", async () => {
+    tables.ops_playbook_settings = [row("off")];
+    const { status, json } = await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "off" });
+    expect([status, json.error.code]).toEqual([403, "step_up_required"]);
+    expect(rec.rpcs()).toEqual([]);
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it("watch → confirm is refused on too little evidence and on an empty pilot, and nothing is written", async () => {
+    tables.ops_playbook_settings = [row("watch")];
+    const { status, json } = await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "watch" }, FRESH);
+    expect(status).toBe(409);
+    expect(json.error.code).toBe("promotion_refused");
+    expect(json.refusals).toEqual(expect.arrayContaining(["too_few_reviewed", "span_too_short", "pilot_empty", "holdout_empty"]));
+    expect(saves()).toEqual([]);
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it("enough evidence still cannot leave watch without a holdout", async () => {
+    tables.ops_playbook_settings = [row("watch", { pilot_vehicle_ids: [V1] })];
+    rpc.ops_promotion_evidence = evidenceRow({ reviewed: 100, judged_real: 100, reviewed_days: 7 });
+    const { json } = await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "watch" }, FRESH);
+    expect(json.refusals).toEqual(["holdout_empty"]);
+    expect(saves()).toEqual([]);
+  });
+
+  it("off → watch needs no evidence: one 0703 call carries the evidence shown and what the declaration says, and the audit row names the promotion", async () => {
+    tables.ops_playbook_settings = [row("off")];
+    const { status } = await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "off", note: "start watching" }, FRESH);
+    expect(status).toBe(200);
+    expect(saves()).toEqual([
+      expect.objectContaining({
+        p_org: ORG, p_playbook: "tires", p_user: USER, p_patch: { mode: "watch" }, p_from_mode: "off", p_note: "start watching",
+        p_evidence: expect.objectContaining({ unrecorded: [], ceiling: "act", playbookVersion: 2, versions: { from: 2, to: 2 }, vehicleSubjects: true, driverFacing: true }),
+      }),
+    ]);
+    expect(audit).toHaveBeenCalledWith(rec.client, expect.objectContaining({ orgId: ORG, actorId: USER, action: "ops.mode.promote", entity: "ops_promotions", entityId: PROMO }));
+  });
+
+  it("act of a playbook that messages drivers needs counsel's attestation, and the promotion row carries it", async () => {
+    tables.ops_playbook_settings = [row("confirm", { pilot_vehicle_ids: [V1], holdout_vehicle_ids: [V2] })];
+    rpc.ops_promotion_evidence = evidenceRow({ confirmed: 100, approved_unchanged: 99, confirmed_days: 8 });
+    const view = await call("admin", "GET", "/api/ops/playbooks/tires/settings");
+    expect(view.json.promotion).toEqual({ to: "act", allowed: true, refusals: [], needsAttestation: true, needsFreshSignIn: true });
+
+    const bare = await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "confirm" }, FRESH);
+    expect([bare.status, bare.json.error.code]).toEqual([409, "attestation_required"]);
+    expect(saves()).toEqual([]);
+
+    const attestation = { reference: "Counsel memo 7", date: "2026-11-30" };
+    rpc.ops_save_settings = [{ mode: "act", promotion_id: PROMO, updated_at: "2026-12-03T11:00:00Z" }];
+    expect((await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "confirm", attestation }, FRESH)).status).toBe(200);
+    expect(saves()).toEqual([expect.objectContaining({ p_patch: { mode: "act" }, p_evidence: expect.objectContaining({ attestation, driverFacing: true, confirmed: 100 }) })]);
+  });
+
+  it("0703's own refusal of a promotion is an answer, not a crash", async () => {
+    tables.ops_playbook_settings = [row("off")];
+    rpc.ops_save_settings = { error: { code: "22023", message: "leaving watch needs a pilot list and a holdout list, neither empty" } };
+    expect((await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "off" }, FRESH)).status).toBe(400);
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it("a promotion from a mode that is no longer the saved one is refused before anything is written", async () => {
+    tables.ops_playbook_settings = [row("watch")];
+    expect((await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "off" }, FRESH)).status).toBe(409);
+    expect(saves()).toEqual([]);
+  });
+});
+
+describe("/api/ops settings writes", () => {
+  it("raising a mode through PUT is refused as a promotion; lowering it is one 0701 call from the mode seen", async () => {
+    tables.ops_playbook_settings = [row("confirm")];
+    const up = await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { mode: "act", from: "confirm" });
+    expect([up.status, up.json.error.code]).toEqual([409, "promote_instead"]);
+    expect(saves()).toEqual([]);
+
+    const down = await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { mode: "off", from: "confirm" });
+    expect(down.status).toBe(200);
+    expect(saves()).toEqual([expect.objectContaining({ p_patch: { mode: "off" }, p_from_mode: "confirm", p_evidence: {} })]);
+    expect(audit).toHaveBeenCalledWith(rec.client, expect.objectContaining({ action: "ops.mode.lower", entityId: PROMO }));
+  });
+
+  it("pilot, limits and minutes go through 0701 as a patch; minutes that do not fit the ladder are refused", async () => {
+    rpc.ops_save_settings = [{ mode: "watch", promotion_id: null, updated_at: "2026-12-03T11:00:00Z" }];
+    const ok = await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { pilotVehicleIds: [V1], limits: { perOrgPerDay: 20 }, escalationMinutes: [15, 45] });
+    expect(ok.status).toBe(200);
+    expect(saves()).toEqual([expect.objectContaining({ p_patch: { pilotVehicleIds: [V1], limits: { perOrgPerDay: 20 }, escalationMinutes: [15, 45] }, p_from_mode: null, p_evidence: null })]);
+    expect(audit).toHaveBeenCalledWith(rec.client, expect.objectContaining({ action: "ops.settings.change", entity: "ops_playbook_settings" }));
+
+    const bad = await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { escalationMinutes: [15] });
+    expect(bad.status).toBe(400);
+    expect(saves()).toEqual([]);
+    expect((await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { mode: "off" })).status).toBe(400); // no `from`
+  });
+
+  it("0701's refusals become answers: another org's vehicle is 400, a mode that moved is 409", async () => {
+    rpc.ops_save_settings = { error: { code: "23503", message: "a pilot or holdout vehicle is not this organization's" } };
+    expect((await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { pilotVehicleIds: [V1] })).status).toBe(400);
+    rpc.ops_save_settings = { error: { code: "OP002", message: "mode moved" } };
+    expect((await call("admin", "PUT", "/api/ops/cap", { mode: "off", from: "act" })).status).toBe(409);
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it("acting on every truck needs a fresh sign-in to turn on and nothing to turn off, and the view reads it back (D-ORC34, Q-ORC15)", async () => {
+    rpc.ops_save_settings = [{ mode: "confirm", promotion_id: null, updated_at: "2026-12-03T11:00:00Z" }];
+    const stale = await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { pilotAll: true });
+    expect([stale.status, stale.json.error.code]).toEqual([403, "step_up_required"]);
+    expect(saves()).toEqual([]);
+
+    tables.ops_playbook_settings = [row("confirm", { pilot_all: true })];
+    const on = await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { pilotAll: true }, FRESH);
+    expect(on.status).toBe(200);
+    expect(saves()).toEqual([expect.objectContaining({ p_patch: { pilotAll: true } })]);
+    expect(opsPlaybookSettingsViewSchema.parse(on.json).settings.pilotAll).toBe(true);
+
+    expect((await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { pilotAll: false })).status).toBe(200);
+    expect(saves()).toEqual([expect.objectContaining({ p_patch: { pilotAll: false } })]);
+  });
+
+  it("the org cap is the row `*`, written with the mode it replaces", async () => {
+    rpc.ops_save_settings = [{ mode: "off", promotion_id: PROMO, updated_at: "2026-12-03T11:00:00Z" }];
+    const { status, json } = await call("admin", "PUT", "/api/ops/cap", { mode: "off", from: "act", note: "storm" });
+    expect([status, json]).toEqual([200, { orgCap: "off" }]);
+    expect(saves()).toEqual([expect.objectContaining({ p_playbook: "*", p_patch: { mode: "off" }, p_from_mode: "act" })]);
+    expect(audit).toHaveBeenCalledWith(rec.client, expect.objectContaining({ action: "ops.cap.change", entityId: PROMO }));
+  });
+});
+
+describe("/api/ops/actions/:id — a person decides a prepared action (D-ORC13)", () => {
+  const decisions = () => rec.rpcs().filter((r) => r.fn === "ops_confirm_action").map((r) => r.args as Record<string, unknown>);
+
+  it("confirming needs the action's own section: a dispatch action is the dispatcher's, not the safety manager's", async () => {
+    tables.ops_actions = [{ capability_key: "messaging.message_driver", status: "pending" }];
+    rpc.ops_confirm_action = [{ action_status: "pending", run_state: "scheduled", approvals: 1 }];
+    expect((await call("safety_manager", "POST", `/api/ops/actions/${ACTION}/confirm`, {})).status).toBe(403);
+    expect((await call("auditor", "POST", `/api/ops/actions/${ACTION}/reject`, {})).status).toBe(403);
+    expect(decisions()).toEqual([]);
+
+    const { status, json } = await call("dispatcher", "POST", `/api/ops/actions/${ACTION}/confirm`, { note: "go" });
+    expect(status).toBe(200);
+    expect(opsActionDecisionResultSchema.parse(json)).toEqual({ actionStatus: "pending", runState: "scheduled", approvals: 1, approvalsNeeded: 1 });
+    expect(decisions()).toEqual([{ p_org: ORG, p_action: ACTION, p_user: USER, p_decision: "confirm", p_approvals_needed: 1, p_note: "go" }]);
+    expect(audit).toHaveBeenCalledWith(rec.client, expect.objectContaining({ action: "ops.action.confirm", entity: "ops_action", entityId: ACTION, actorId: USER }));
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("a second-approver action asks 0701 for two people; a reject is the same door", async () => {
+    tables.ops_actions = [{ capability_key: "efs.card_lock", status: "pending" }];
+    rpc.ops_confirm_action = [{ action_status: "pending", run_state: "awaiting_confirm", approvals: 1 }];
+    const first = await call("fleet_manager", "POST", `/api/ops/actions/${ACTION}/confirm`, {});
+    expect(first.json).toEqual({ actionStatus: "pending", runState: "awaiting_confirm", approvals: 1, approvalsNeeded: 2 });
+    expect(decisions()[0]).toMatchObject({ p_approvals_needed: 2 });
+
+    rpc.ops_confirm_action = [{ action_status: "failed", run_state: "cancelled", approvals: 0 }];
+    const no = await call("fleet_manager", "POST", `/api/ops/actions/${ACTION}/reject`, {});
+    expect(no.json).toMatchObject({ actionStatus: "failed", runState: "cancelled" });
+    expect(decisions()[0]).toMatchObject({ p_decision: "reject" });
+  });
+
+  it("an action that is not the org's is 404; one already decided is 409; an unknown capability is nobody's to decide", async () => {
+    expect((await call("admin", "POST", `/api/ops/actions/${ACTION}/confirm`, {})).status).toBe(404);
+    expect((await call("admin", "POST", `/api/ops/actions/not-a-uuid/confirm`, {})).status).toBe(404);
+
+    tables.ops_actions = [{ capability_key: "messaging.message_driver", status: "pending" }];
+    rpc.ops_confirm_action = { error: { code: "OP002", message: "action was already decided" } };
+    expect((await call("admin", "POST", `/api/ops/actions/${ACTION}/confirm`, {})).status).toBe(409);
+    expect(audit).not.toHaveBeenCalled();
+
+    tables.ops_actions = [{ capability_key: "fleetpal.open_work_order", status: "pending" }];
+    expect((await call("admin", "POST", `/api/ops/actions/${ACTION}/confirm`, {})).status).toBe(409);
+  });
+});
+
+// The evidence reader's own call, for the record: 0703 counts; the route says which versions, since when, in which zone.
+it("asks 0703 for the declared versions' evidence from when the playbook entered its mode, in the carrier's zone", async () => {
+  tables.ops_playbook_settings = [row("confirm")];
+  tables.ops_promotions = [{ created_at: "2026-12-01T00:00:00Z" }];
+  await call("admin", "GET", "/api/ops/playbooks/tires/settings");
+  expect(rec.rpcs().filter((r) => r.fn === "ops_promotion_evidence").map((r) => r.args)).toEqual([
+    { p_org: ORG, p_playbook: "tires", p_version_from: 2, p_version_to: 2, p_since: "2026-12-01T00:00:00Z", p_tz: ZONE },
+  ]);
+  expect(rec.forTable("ops_promotions")[0]!.ops).toContainEqual({ method: "eq", args: ["to_mode", "confirm"] });
+});

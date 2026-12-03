@@ -59,7 +59,7 @@ const PROBES = [
   "/recruitment", "/recruitment/screening", "/recruitment/inquiries", "/recruitment/templates", "/recruitment/leads", "/recruitment/openings", "/recruitment/campaigns", "/recruitment/ap_1",
   // C7b renamed the ledger to /findings and 8c4 to /fuel-problems, each leaving the old address as a redirect, so all are probed
   // for the same reason /cpm's predecessors are below: a link somebody sent last week must still open.
-  "/driver-performance", "/fuel-log", "/fuel-spend", "/fuel-problems", "/findings", "/fuel-spend/exceptions", "/ifta", "/ifta/TX",
+  "/safety/follow-ups", "/driver-performance", "/fuel-log", "/fuel-spend", "/fuel-problems", "/findings", "/fuel-spend/exceptions", "/ifta", "/ifta/TX",
   // FS3 (D-FSV8): Pilot invoices and one saved check, the check probed with a placeholder id.
   "/fuel-invoices", "/fuel-invoices/run_1", "/fuel-buy-discipline",
   // G7 deleted /accounting, /cost-schedule and /books-check and renamed /cpm; the old address
@@ -98,7 +98,7 @@ const PROBES = [
   // Q-APX18 (a): the Ads workspace, and the two addresses the ads left behind as redirects (a notification or a
   // bookmark still names them).
   "/ads", "/ads/campaigns", "/ads/studio", "/ads/automation", "/ads/settings",
-  "/messages", "/chat", "/notes", "/operations/briefings", "/settings/driver-app", "/settings/fuel-planning", "/settings/data", "/settings/recruiting", "/settings/recruiting/ads",
+  "/messages", "/chat", "/notes", "/operations/briefings", "/operations/review", "/settings/operations", "/settings/driver-app", "/settings/fuel-planning", "/settings/data", "/settings/recruiting", "/settings/recruiting/ads",
   "/settings/efs-soap", "/settings/fleetpal", "/settings/inspectors", "/settings/devices", "/settings/medstop", "/settings/mcleod-fleets", "/settings/org", "/settings/carrier-records", "/settings/notifications", "/settings/audit", "/settings/chat-compliance", "/settings/chat-teams",
   // P3's three published documents. Probed like any other route, and public for a reason unrelated
   // to the auth pages': these are the URLs the two app stores fetch, with no session and no cookie.

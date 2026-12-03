@@ -36,9 +36,10 @@ export const FOLLOW_UP_ALERTS = [
     label: "Urgent follow-ups",
     description:
       "A follow-up an automatic check opened is still unresolved and climbs a rung of its escalation ladder: the role that rung names is told, and for a critical one the safety managers and admins on call, by text too, day or night. An urgent Samsara warning rings everyone on the desk on its own.",
-    action: "Open Shop > Follow-ups in Silvicom 360.",
-    // The desk's screen: the link opens `/shop/follow-ups?open=<id>` (notificationRoute.ts), which only its
-    // holders can open (D-WD1). A Route case is on dispatch's screen too; see the C3 log entry's finding.
+    action: "Open the case's Follow-ups desk in Silvicom 360.",
+    // The alert's own screen is Maintenance's, which the Settings card lists people for. Each EVENT names its
+    // case's own desk — and for an urgent case the on-call desk — as its audience (`followUpAlertAudience`,
+    // ORC-K6b), and its link opens that desk (`followUpEntityType`, notificationRoute.ts).
     section: "maintenance",
     surface: "maintenance.follow-ups",
     plural: "follow-ups",
@@ -47,3 +48,4 @@ export const FOLLOW_UP_ALERTS = [
     mandatory: true,
   },
 ] as const;
+

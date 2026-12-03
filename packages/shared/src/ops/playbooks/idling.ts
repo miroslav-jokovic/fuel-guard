@@ -135,12 +135,13 @@ function gate(f: IdlingFacts): OpsGateResult<IdlingHold> {
 
 export const idlingPlaybook = definePlaybook<IdlingFacts, IdlingHold>({
   key: "idling",
+  label: "Idling",
   // 2 (ORC-P2): reach is asked of our channels, with the real consent; the actions are the two channels'.
   version: 2,
   signals: ["idle_episodes"],
   // A stop whose truck has been silent this long is ended `stale` by IDLE-TEXTS (`episodeStep`); the gate's own
   // 2-minute freshness (`stale_position`) is a "not yet" hold inside that.
-  facts: [{ key: "position", maxAgeMs: IDLE_EPISODE_STALE_MIN * 60_000, source: "samsara" }],
+  facts: [{ key: "position", maxAgeMs: IDLE_EPISODE_STALE_MIN * 60_000, source: "samsara_positions" }],
   holdReasons: IDLING_HOLDS,
   recheckHolds: IDLING_HOLDS.filter((h) => !IDLING_FINAL_HOLDS.includes(h)),
   // IDLE-TEXTS' cadence (D-IT2: "a minute late is the precision asked for").

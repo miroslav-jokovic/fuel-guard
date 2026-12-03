@@ -5,6 +5,7 @@
 // ORG-SCOPED: every read and write names its org, except the global switch, which has none (0700).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { OpsActionEventType, OpsActionStatus, OpsMode, OpsRunOutcome, OpsRunState, OpsStepKind, OpsStepOutcome } from "@silvicom/shared";
+import { approvedPendingActs, countActs, countExpiredLeases, deferAction, readHarmCasesDue, readPendingActions } from "./storeRails.js";
 
 export interface OpsRunRow {
   id: string;
@@ -59,9 +60,35 @@ export interface OpsSourceRun {
 export interface OpsActRecord {
   runId: string;
   sourceId: string | null;
+  /** The DECISION's step key — a confirmed act is written under `confirmed_<key>` and reported as `<key>`. */
   stepKey: string;
   driverId: string | null;
   at: string;
+}
+
+/**
+ * This playbook's actions today, for D-ORC11's limits as D-ORC39 counts them (ORC-K6): every `acted` step, plus
+ * the actions a run PREPARED in confirm that are still pending — approved and not yet run, or not yet decided.
+ * A confirmed action is counted once: as pending until it runs, then by the `acted` step its run writes.
+ */
+export interface OpsActCounts {
+  acted: number;
+  approvedPending: number;
+  unapprovedPending: number;
+}
+
+/**
+ * A harmful send whose engine case is not open yet (D-ORC33, D-ORC40; ORC-K6): read from 0703's `harm_flagged`
+ * events — the machine check's and a reviewer's alike — and opened by the tick through `followups.open_case`.
+ */
+export interface OpsHarmCaseDue {
+  run: OpsRunRow;
+  actionId: string;
+  /** The flagged action's attempt: the case's action key is `run:<run>:case_<kind>:<attempt>`. */
+  attempt: number;
+  /** `breaker_tripped` when this harm lowered the playbook (0703's `policy:ops-breaker` row names the action), else `harmful_send`. */
+  kind: "harmful_send" | "breaker_tripped";
+  flaggedAt: string;
 }
 
 export interface OpsSwitches {
@@ -71,6 +98,8 @@ export interface OpsSwitches {
   orgCap: OpsMode | null;
   pilotVehicleIds: string[];
   holdoutVehicleIds: string[];
+  /** The owner's explicit fleet-wide act (D-ORC34, 0703). An empty pilot list is nobody without it. */
+  pilotAll: boolean;
   limits: { perDriverPerDay?: number; perOrgPerDay?: number } | null;
 }
 
@@ -82,6 +111,17 @@ export interface OpsStore {
   openAction(a: { orgId: string; run: OpsRunRow; stepKey: string; attempt: number; capability: string; principal: string; request: Record<string, unknown> }): Promise<{ actionId: string; status: OpsActionStatus; replayed: boolean }>;
   readAction(orgId: string, actionId: string): Promise<{ status: OpsActionStatus; approvedBy: string | null } | null>;
   actionTransition(orgId: string, actionId: string, event: OpsActionEventType, result?: Record<string, unknown> | null, error?: string | null): Promise<OpsActionStatus>;
+  /**
+   * D-ORC38 (0704 `ops_defer_action`): "not now, until". The action stays `pending` with its not-before, or ends
+   * `expired` when the deferral would end more than `maxDeferMin` after its first one. Returns which.
+   */
+  deferAction(orgId: string, actionId: string, until: string, reason: string, maxDeferMin: number): Promise<OpsActionStatus>;
+  /** The run's actions still `pending` — what a gate that now holds, a lowered mode or an ended run cancels (D-ORC38). */
+  pendingActions(orgId: string, run: OpsRunRow): Promise<string[]>;
+  /** D-ORC39's count for the limits (`OpsActCounts`); per driver when one is named. */
+  countActs(orgId: string, playbookKey: string, since: string, driverId: string | null): Promise<OpsActCounts>;
+  /** Harmful sends flagged since `since` whose engine case was never opened, every org (the tick's sweep). */
+  harmCasesDue(since: string): Promise<OpsHarmCaseDue[]>;
   /** Read before EVERY action (D-ORC11) — never cached across actions. */
   readSwitches(orgId: string, playbookKey: string): Promise<OpsSwitches>;
   /** Steps of one outcome this playbook took for the org since `since`; per driver when one is named. */
@@ -98,7 +138,9 @@ export interface OpsStore {
   runsForSources(orgId: string, playbookKey: string, sourceKind: string, sourceIds: readonly string[], since: string): Promise<OpsSourceRun[]>;
   /**
    * The acts (`would_act`, `acted`, …) this playbook recorded for the org since `since`, each with its run's
-   * signal and its driver (ORC-K3b). A gate that spaces its actions — a stop's second text 40 minutes after its
+   * signal and its driver (ORC-K3b). `acted` also answers the confirmed actions still waiting to run (D-ORC39,
+   * ORC-K6): approved is decided, so spacing and caps see it before its run wakes to send it.
+   * A gate that spaces its actions — a stop's second text 40 minutes after its
    * first, a driver's next stop an hour after his last — must read its OWN record of what it did: in Watch,
    * the system it shadows writes its own record in the same minute, and reading that one would show the
    * playbook a text as "already sent" the moment before it would have decided to send it.
@@ -110,6 +152,32 @@ export interface OpsStore {
    * that dies between the two must find the SAME cycle on replay, not the next one (which would act again).
    */
   countWaits(orgId: string, run: OpsRunRow, now: Date): Promise<number>;
+  /**
+   * The run's newest `verify` decision (ORC-K5): its hold reason (null = it acted) and facts hash. A verify step
+   * stores its facts only when one of the two changed (D-ORC31 "changed verify steps"), so a minute-by-minute
+   * re-check of the same facts is not stored sixty times an hour.
+   */
+  lastVerify(orgId: string, run: OpsRunRow): Promise<OpsLastVerify | null>;
+  /**
+   * D-ORC42: runs still `running` past their lease, every org — a runner that died mid-run, or one slower than
+   * its lease. Fleet-wide by design, like `ops_claim_runs` itself: it is the runner's health, not an org's data.
+   */
+  countExpiredLeases(): Promise<number>;
+  /** Other sends already made for this run and step key, any cycle — D-ORC33's `duplicate`. */
+  countSends(orgId: string, run: OpsRunRow, stepKey: string, exceptActionId: string): Promise<number>;
+  /**
+   * Records one send's machine harm check (0703 `ops_record_harm_check`): its own step on the run and, when
+   * anything was harmful, the `harm_flagged` event and the breaker's demotion — one transaction (D-ORC33).
+   */
+  recordHarmCheck(h: { orgId: string; run: OpsRunRow; actionId: string; stepKey: string; attempt: number; principal: string; harmful: readonly string[]; unchecked: readonly string[] }): Promise<{ replayed: boolean; demoted: boolean }>;
+}
+
+/** The run's newest `verify` step: what D-ORC31's facts and D-ORC43's heartbeat compare against. */
+export interface OpsLastVerify {
+  holdReason: string | null;
+  factsHash: string | null;
+  /** When it was written. */
+  at: string;
 }
 
 const fail = (what: string, error: { message: string } | null): never => {
@@ -198,10 +266,10 @@ export function supabaseOpsStore(admin: SupabaseClient): OpsStore {
     async readSwitches(orgId, playbookKey) {
       const [global, settings] = await Promise.all([
         admin.from("ops_global_switch").select("disabled").eq("id", true).maybeSingle(),
-        admin.from("ops_playbook_settings").select("playbook_key, mode, pilot_vehicle_ids, holdout_vehicle_ids, limits").eq("org_id", orgId).in("playbook_key", [playbookKey, "*"]),
+        admin.from("ops_playbook_settings").select("playbook_key, mode, pilot_vehicle_ids, holdout_vehicle_ids, pilot_all, limits").eq("org_id", orgId).in("playbook_key", [playbookKey, "*"]),
       ]);
       if (settings.error) fail("read ops_playbook_settings", settings.error);
-      type Row = { playbook_key: string; mode: OpsMode; pilot_vehicle_ids: string[] | null; holdout_vehicle_ids: string[] | null; limits: OpsSwitches["limits"] };
+      type Row = { playbook_key: string; mode: OpsMode; pilot_vehicle_ids: string[] | null; holdout_vehicle_ids: string[] | null; pilot_all: boolean | null; limits: OpsSwitches["limits"] };
       const rows = (settings.data ?? []) as Row[];
       const own = rows.find((r) => r.playbook_key === playbookKey) ?? null;
       const cap = rows.find((r) => r.playbook_key === "*") ?? null;
@@ -213,6 +281,8 @@ export function supabaseOpsStore(admin: SupabaseClient): OpsStore {
         orgCap: cap?.mode ?? null,
         pilotVehicleIds: own?.pilot_vehicle_ids ?? [],
         holdoutVehicleIds: own?.holdout_vehicle_ids ?? [],
+        // D-ORC34's explicit fleet-wide act (0703); read since ORC-K6, the merge after the column's.
+        pilotAll: own?.pilot_all === true,
         limits: own?.limits ?? null,
       };
     },
@@ -267,6 +337,35 @@ export function supabaseOpsStore(admin: SupabaseClient): OpsStore {
 
     recentActs: (orgId, playbookKey, outcomes, since) => readRecentActs(admin, orgId, playbookKey, outcomes, since),
 
+    // ORC-K6's reads and writes (D-ORC38–D-ORC40), in storeRails.ts to keep this function in its budget.
+    deferAction: (orgId, actionId, until, reason, maxDeferMin) => deferAction(admin, orgId, actionId, until, reason, maxDeferMin),
+    pendingActions: (orgId, run) => readPendingActions(admin, orgId, run),
+    countActs: (orgId, playbookKey, since, driverId) => countActs(admin, orgId, playbookKey, since, driverId),
+    harmCasesDue: (since) => readHarmCasesDue(admin, since),
+
+    lastVerify: (orgId, run) => readLastVerify(admin, orgId, run),
+
+    countExpiredLeases: () => countExpiredLeases(admin),
+
+    countSends: (orgId, run, stepKey, exceptActionId) => countSends(admin, orgId, run, stepKey, exceptActionId),
+
+    async recordHarmCheck(h) {
+      const { data, error } = await admin.rpc("ops_record_harm_check", {
+        p_org: h.orgId,
+        p_run: h.run.id,
+        p_run_created_at: h.run.created_at,
+        p_action: h.actionId,
+        p_step_key: h.stepKey,
+        p_attempt: h.attempt,
+        p_principal: h.principal,
+        p_harmful: [...h.harmful],
+        p_unchecked: [...h.unchecked],
+      });
+      const row = (Array.isArray(data) ? data[0] : data) as { replayed: boolean; demoted: boolean } | null;
+      if (error || !row) return fail("ops_record_harm_check", error);
+      return { replayed: row.replayed, demoted: row.demoted };
+    },
+
     async countWaits(orgId, run, now) {
       const { count, error } = await admin
         .from("ops_playbook_steps")
@@ -310,7 +409,8 @@ async function readRecentActs(admin: SupabaseClient, orgId: string, playbookKey:
     .eq("detail->>playbook", playbookKey)
     .limit(5000);
   if (error) fail("recent acts", error);
-  const steps = (data ?? []) as Array<{ run_id: string; run_created_at: string; step_key: string; detail: { driverId?: string | null } | null; created_at: string }>;
+  type StepRow = { run_id: string; run_created_at: string; step_key: string; detail: { driverId?: string | null; decisionStepKey?: string } | null; created_at: string };
+  const steps = [...((data ?? []) as StepRow[]), ...(outcomes.includes("acted") ? ((await approvedPendingActs(admin, orgId, playbookKey, since)) as StepRow[]) : [])];
   if (steps.length === 0) return [];
   const runIds = [...new Set(steps.map((x) => x.run_id))];
   const oldest = steps.reduce((m, x) => (x.run_created_at < m ? x.run_created_at : m), steps[0]!.run_created_at);
@@ -322,5 +422,37 @@ async function readRecentActs(admin: SupabaseClient, orgId: string, playbookKey:
     .gte("created_at", oldest);
   if (runsError) fail("recent acts' runs", runsError);
   const source = new Map(((runs ?? []) as Array<{ id: string; source_id: string | null }>).map((r) => [r.id, r.source_id]));
-  return steps.map((x) => ({ runId: x.run_id, sourceId: source.get(x.run_id) ?? null, stepKey: x.step_key, driverId: x.detail?.driverId ?? null, at: x.created_at }));
+  return steps.map((x) => ({ runId: x.run_id, sourceId: source.get(x.run_id) ?? null, stepKey: x.detail?.decisionStepKey ?? x.step_key, driverId: x.detail?.driverId ?? null, at: x.created_at }));
+}
+
+/** Sends that may have reached someone for this run and step key, other than this one (D-ORC33 `duplicate`). */
+async function countSends(admin: SupabaseClient, orgId: string, run: OpsRunRow, stepKey: string, exceptActionId: string): Promise<number> {
+  const { count, error } = await admin
+    .from("ops_actions")
+    .select("id", { count: "exact", head: true })
+    .eq("org_id", orgId)
+    .eq("run_id", run.id)
+    .eq("step_key", stepKey)
+    .in("status", ["sent", "succeeded", "unverified"])
+    .neq("id", exceptActionId);
+  if (error) fail("count sends", error);
+  return count ?? 0;
+}
+
+/** The run's newest verify decision: whether this cycle's hold or facts changed, so its facts are stored (D-ORC31). */
+async function readLastVerify(admin: SupabaseClient, orgId: string, run: OpsRunRow): Promise<OpsLastVerify | null> {
+  const { data, error } = await admin
+    .from("ops_playbook_steps")
+    .select("hold_reason, facts_hash, created_at")
+    .eq("org_id", orgId)
+    .eq("run_id", run.id)
+    .eq("run_created_at", run.created_at)
+    .eq("kind", "verify")
+    .eq("step_key", "verify")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) fail("last verify", error);
+  const row = data as { hold_reason: string | null; facts_hash: string | null; created_at: string } | null;
+  return row ? { holdReason: row.hold_reason, factsHash: row.facts_hash, at: row.created_at } : null;
 }

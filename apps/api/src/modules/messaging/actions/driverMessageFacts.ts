@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { DRIVER_SEND_UNVERIFIED_AFTER_MS, normalisePhone } from "@silvicom/shared";
+import { DRIVER_SEND_UNVERIFIED_AFTER_MS, driverMessageCategory, normalisePhone } from "@silvicom/shared";
 import { recordCommunication, recordCommunicationEvent } from "../communications.js";
+import { driverMessageOptOuts, recordDriverMessageChoice, resumeLineOptOuts } from "../communicationsOptOuts.js";
 import { driverForPhone, redactLinks } from "../communicationsSenders.js";
 
 /**
@@ -177,30 +178,42 @@ export async function recordDriverSmsReceipt(admin: SupabaseClient, receipt: { m
  * A driver's text to the driver line, tied to the latest text we sent them there in the last three days: a
  * reply becomes an inbound message plus `replied` on ours; a STOP is `opted_out` on ours (the line's own
  * handler stops the number). Nothing sent in three days = nothing to tie it to, so nothing is recorded.
+ *
+ * ORC-M4 (D-ORC37): a STOP to a CATEGORISED text (its template key's namespace, `driverMessageCategory`) also
+ * opts the driver out of that category on every channel, so a STOP to an idle reminder ends idle reminders in
+ * the app too. A START (`kind: "start"`) resumes what the line's STOP recorded, in every carrier that holds
+ * the number, as the line's own START lifts the number's STOP there.
  */
 export async function recordDriverLineInbound(
   admin: SupabaseClient,
   phone: string,
   body: string,
-  kind: "reply" | "stop",
+  kind: "reply" | "stop" | "start",
   inboundId: string,
   now: Date = new Date(),
 ): Promise<boolean> {
+  const at = now.toISOString();
+  if (kind === "start") return resumeForNumber(admin, phone, at);
   const since = new Date(now.getTime() - LOOKBACK_MS).toISOString();
-  let latest: { orgId: string; id: string; driverId: string; at: string } | null = null;
+  let latest: { orgId: string; id: string; driverId: string; at: string; templateKey: string | null } | null = null;
   for (const orgId of await orgsForDriverNumber(admin, phone)) {
     const driverId = await driverForPhone(admin, orgId, phone);
     if (!driverId) continue;
-    const { data, error } = await admin.from("communications").select("id, occurred_at")
+    const { data, error } = await admin.from("communications").select("id, occurred_at, template_key")
       .eq("org_id", orgId).eq("driver_id", driverId).eq("channel", "sms").eq("direction", "outbound")
       .gte("occurred_at", since).order("occurred_at", { ascending: false }).limit(1);
     if (error) throw new Error(`communications: ${error.message}`);
-    const hit = ((data ?? []) as Array<{ id: string; occurred_at: string }>)[0];
-    if (hit && (!latest || hit.occurred_at > latest.at)) latest = { orgId, id: hit.id, driverId, at: hit.occurred_at };
+    const hit = ((data ?? []) as Array<{ id: string; occurred_at: string; template_key: string | null }>)[0];
+    if (hit && (!latest || hit.occurred_at > latest.at)) latest = { orgId, id: hit.id, driverId, at: hit.occurred_at, templateKey: hit.template_key };
   }
   if (!latest) return false;
-  const at = now.toISOString();
   if (kind === "stop") {
+    // The opt-out first: it is what stops the next message; the ledger's `opted_out` event only reports it.
+    // A STOP retried by Telnyx, or said twice, records the opt-out once: only a change is a new fact.
+    const category = driverMessageCategory(latest.templateKey);
+    if (category && !(await driverMessageOptOuts(admin, latest.orgId, [latest.driverId])).get(latest.driverId)?.has(category)) {
+      await recordDriverMessageChoice(admin, { orgId: latest.orgId, driverId: latest.driverId, category, state: "opted_out", source: "sms_stop", at });
+    }
     await recordCommunicationEvent(admin, { orgId: latest.orgId, communicationId: latest.id, kind: "opted_out", occurredAt: at, eventKey: "sms:stop", detail: {} });
     return true;
   }
@@ -212,4 +225,14 @@ export async function recordDriverLineInbound(
   });
   await recordCommunicationEvent(admin, { orgId: latest.orgId, communicationId: latest.id, kind: "replied", occurredAt: at, eventKey: `sms:reply:${inboundId || now.getTime()}`, detail: { reply: replyId } });
   return true;
+}
+
+/** A START: in each carrier holding the number, the driver it names gets back what the line's STOP opted out of. */
+async function resumeForNumber(admin: SupabaseClient, phone: string, at: string): Promise<boolean> {
+  let resumed = false;
+  for (const orgId of await orgsForDriverNumber(admin, phone)) {
+    const driverId = await driverForPhone(admin, orgId, phone);
+    if (driverId && (await resumeLineOptOuts(admin, orgId, driverId, at)).length > 0) resumed = true;
+  }
+  return resumed;
 }

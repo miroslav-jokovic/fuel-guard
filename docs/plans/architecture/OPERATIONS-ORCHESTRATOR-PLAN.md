@@ -2,8 +2,27 @@
 
 **Status:** PLAN, written 2026-12-02 against `origin/main` `6974764f3` (migrations end at
 `0688_equipment_items.sql`). Nothing below is built. **All twelve questions RULED 2026-12-02 by Miki:
-"as recommended"** (§7). **Amended 2026-12-02 (owner ruling): drivers are messaged through our own driver app and SMS, never Samsara's in-cab messages** — D-ORC15, D-ORC18, Q-ORC3, Q-ORC4, ORC-M2 and ORC-P2 rewritten (log `orchestrator-log/2026-12-02-driver-channel-ruling.md`). No owner action blocks driver messaging any more. Decision IDs **D-ORC1–D-ORC30**, questions
-**Q-ORC1–Q-ORC12**, steps **ORC-K\*, ORC-M\*, ORC-C\*, ORC-P\*, ORC-R\*** (lanes, §8).
+"as recommended"** (§7). **Amended 2026-12-02 (owner ruling): drivers are messaged through our own driver app and SMS, never Samsara's in-cab messages** — D-ORC15, D-ORC18, Q-ORC3, Q-ORC4, ORC-M2 and ORC-P2 rewritten (log `orchestrator-log/2026-12-02-driver-channel-ruling.md`). No owner action blocks driver messaging any more.
+
+**Amended 2026-12-03 (enterprise-grade amendment, §4b):** decided under the owner's delegation after the
+coordinator's audit (log `orchestrator-log/2026-12-03-plan-amendment.md`).
+- New decisions D-ORC31–D-ORC45, covering:
+  - a review ledger;
+  - harm checks with a breaker;
+  - promotion preconditions;
+  - suppression;
+  - a circuit breaker per data source;
+  - deferred actions;
+  - cases opened through a capability;
+  - section desks;
+  - SLOs and alarms;
+  - effect measurement;
+  - a one-way idle-texts handover.
+- New questions Q-ORC13–Q-ORC19, ruled.
+- New steps ORC-K5, ORC-K6, ORC-C4, ORC-M4, ORC-P2b and ORC-R2b.
+- §8.3 now says exactly what the first promotion needs.
+
+Decision IDs **D-ORC1–D-ORC45**, questions **Q-ORC1–Q-ORC20**, steps **ORC-K\*, ORC-M\*, ORC-C\*, ORC-P\*, ORC-R\*** (lanes, §8).
 Progress goes in `docs/plans/architecture/orchestrator-log/` — one file per entry, never into this file's
 body (two chats appending one log conflict; memory "plan progress log").
 
@@ -110,6 +129,14 @@ McLeod write pipeline (D-MK6); server-side "call after text" for idling (D-IT12)
 | Samsara agents | Agent Studio GA 2026-10-13 (no-code, templates, voice); Samsara MCP GA 2026-09 (40+ read-only tools) | https://www.freightwaves.com/news/samsara-makes-ai-agent-platform-generally-available-reports-7x-adoption-growth · https://www.samsara.com/blog/introducing-samsara-mcp |
 | SMS law | FCC revocation rule (2025-04-11): any reasonable opt-out, honour within 10 business days; toll-free verification needs a business registration number from 2026-01-01; unregistered 10DLC blocked since 2025-02-01. In-app (ELD app) messages are outside TCPA by inference only — counsel to confirm | https://activeprospect.com/blog/tcpa-revocation-of-consent/ |
 | Idle reduction evidence | Vendor case studies only: −14% to −59% (Geotab California Freight −59% cost); none isolates automated messages → plan on 10–30% and prove with a holdout | https://www.geotab.com/case-study/california-freight/ |
+| *2026-12-03:* Shadow → autonomy | Run a new behaviour in shadow mode, then gate the step to less oversight on override rates staying low over a defined period. No source gives an authoritative threshold (ours stay Q-ORC6's) | MLflow guide — https://mlflow.org/articles/tags/canary-prompts/ |
+| *2026-12-03:* Review load | Routing everything to people builds a backlog (one report: 14,000 items); undisciplined oversight fatigues reviewers → bounded, sampled review queues | https://dev.to/taimoor__z/-human-in-the-loop-hitl-for-ai-agents-patterns-and-best-practices-5ep5 · Gartner abstract (2026-07) — https://www.gartner.com/en/documents/8109697 |
+| *2026-12-03:* Guarded rollouts | A breached guardrail rolls the flag back automatically; a kill switch must wrap the whole path with a tested fallback — a partial kill switch (UI off, backend running) is worse than none | https://docs.datadoghq.com/feature_flags/use_cases/progressive_rollouts/ · https://launchdarkly.com/blog/kill-switches-progressive-rollouts-user-targeting/ · https://vwo.com/blog/feature-flag-best-practices/ |
+| *2026-12-03:* Suppression and breakers | Suppressed alerts are stored and viewable, never silently dropped; a circuit breaker stops a pipeline on bad data and needs a reset path | https://support.pagerduty.com/docs/event-management · https://learn.microsoft.com/azure/architecture/patterns/circuit-breaker · https://www.montecarlodata.com/blog-airflow-shortcircuitoperator-data-circuit-breaker |
+| *2026-12-03:* Durable deferral | A deferred retry is a row with a due time and a stable identity, not a sleeping worker; external sends stay idempotent | https://oneuptime.com/blog/post/2026-08-14-worker-sleep-vs-delayed-retry-queue/view · https://docs.dbos.dev/python/examples/outbox |
+| *2026-12-03:* SMS law, update | FCC order in force since 2026-11-25 (Federal Register 2026-10-26). It replaces the "revoke all" rule. An opt-out from informational messages may be limited to the category that prompted it. Callers may designate an exclusive revocation method (e.g. reply STOP). The order does not cover push or in-app messages; counsel confirms (Q-ORC4) | https://www.faegredrinker.com/zh/insights/publications/2026/10/new-fcc-rule-gives-callers-more-control-over-tcpa-opt-outs-if-they-act · https://natlawreview.com/article/fcc-adopts-overhaul-tcpa-consent-revocation-rules-revoke-all-narrowed-exclusive-opt · https://www.manatt.com/insights/newsletters/client-alert/fcc-replaces-revoke-all-rule-and-permits-callers-to-designate-an-exclusive-revocation-method |
+| *2026-12-03:* Texting and driving (CMV) | 49 CFR 392.80: no texting while driving, and a carrier may not allow or require it. "Driving" includes the engine running while stopped in traffic. It excludes a truck moved off the road and halted where it can safely stay | https://www.law.cornell.edu/cfr/text/49/392.80 · https://www.govinfo.gov/link/fr/76/10773 |
+| *2026-12-03:* Pilot design | A matched-pair design that pairs on the baseline outcome is the most precise for the average effect. Small pilots give unreliable variance estimates. Difference-in-differences power must account for serial correlation in panel data | https://arxiv.org/abs/2206.07845 · https://arxiv.org/html/2510.20191v2 |
 | Parallel AI builds | Contract-first merge, then 2–4 parallel agents in own worktrees with exclusive directories; shared registries collide → additive one-line edits; review is the bottleneck | https://developer.upsun.com/posts/ai/git-worktrees-for-parallel-ai-coding-agents |
 
 ## 4. Decisions
@@ -204,7 +231,9 @@ McLeod write pipeline (D-MK6); server-side "call after text" for idling (D-IT12)
   | `act` | L4 | Acts within owner-set limits as `policy:<key>`, through the capability ledger, with kill switch |
   | (later) | L5 | `act` with exception-only review — not in this plan |
   - **Pilot + holdout:** `confirm`/`act` apply only to the pilot vehicle list; the holdout list is forced to
-    `watch`; everything else follows the org default. Pilot and holdout are chosen by the owner (Q-ORC5).
+    `watch`; everything else follows the org default.
+    - *Amended 2026-12-03 (D-ORC34):* an empty pilot list is nobody, not everybody.
+    - Going fleet-wide is an explicit owner act, `pilot: all`. Pilot and holdout are chosen by the owner (Q-ORC5).
   - **Promotion is an owner act, recorded as a row**, and requires measured evidence shown on the screen:
     `watch → confirm` needs ≥ 100 decisions reviewed with ≥ 95% "the problem was real"; `confirm → act` needs
     ≥ 100 confirmed actions with ≥ 98% approved unchanged and **zero harmful sends**. Thresholds are ours —
@@ -352,7 +381,10 @@ McLeod write pipeline (D-MK6); server-side "call after text" for idling (D-IT12)
   (trucks/trailers active, assigned/unassigned), cases by colour and category, playbook health, losses and
   verified savings, connector health. Every tile links to the Follow-ups desk filtered — the desk stays the
   only place work is done. Playbook settings (mode, pilot, holdout, limits, promotion) at
-  `/settings/operations`, admin-only (`manage("settings")`), every change audited.
+  `/settings/operations`, admin-only, every change audited.
+  - *Amended 2026-12-03:* the gate is the named admin-only grant `ops.playbooks` (`requireAdminOnly`, ORC-K4b),
+    not `manage("settings")`, because fleet managers hold `settings: manage` by default.
+  - A promotion also needs a fresh sign-in (D-ORC34).
 - **D-ORC29. The boss's phases map onto this plan, not the other way round.**
   | Boss phase | This plan |
   |---|---|
@@ -365,6 +397,238 @@ McLeod write pipeline (D-MK6); server-side "call after text" for idling (D-IT12)
   Cross-source verification (McLeod stops, EFS fills, FleetPal history, our yard list, HOS) only exists in
   360, so gates, cases, escalation and reports are ours. Agent Studio is a candidate for driver-facing
   chat/voice answers about company policy, if the 2026-12-08 training confirms it can call our API (Q-ORC10).
+
+## 4b. Enterprise-grade amendment — 2026-12-03 (D-ORC31–D-ORC45)
+
+**Why this section exists.** The coordinator's audit on 2026-12-03 ran after K0–K4b, M1–M3, C1–C3 and P1 had
+merged and P2 was held (log `orchestrator-log/2026-12-03-plan-amendment.md`). It found:
+
+- five blockers:
+  - promotion evidence has no record behind it;
+  - the engine cannot open a case;
+  - `idling` is a category with no owner;
+  - the pilot list needs production data;
+  - P1 is not released.
+- six promised pieces that no step builds: D-ORC6's feed pause, D-ORC10, D-ORC16, escalation reachability,
+  D-ORC19/23/24, and the unread → SMS read;
+- three engine defects: confirmed actions are invisible to limits, quiet hours spend an attempt, and the author
+  has no name;
+- five assumptions that needed a ruling.
+
+Owner, 2026-12-03: *"analyze, research and then update plan with best possible solution and decision, goal is to
+have enterprise grade orchestrator and app."* Each decision below is taken under that delegation. What stays
+the owner's own act:
+- confirming the pilot list;
+- approving releases;
+- each promotion;
+- the counsel review;
+- the SMS carrier registration status (IT6);
+- the minutes per rung.
+
+Research behind these decisions: §3's rows dated 2026-12-03.
+
+### Evidence and promotion (D-ORC31–D-ORC34)
+
+- **D-ORC31. A review ledger: what Q-ORC6 counts.**
+  - **The table.** New append-only `ops_reviews` (lane K, ORC-K5). Columns: org, run id + run created_at, step
+    key, attempt, playbook key + version, reviewer, verdict `real · not_real · cannot_tell`, `harmful` + `harm_kind`
+    (D-ORC33), a short note, and created_at.
+    - A correction is a new row; the newest row per (step, reviewer) counts.
+    - The table is in `RETENTION_FORBIDDEN`: it is the evidence a promotion rests on.
+  - **The facts are stored.** Each `act` and changed `verify` step stores its gate's inputs (≤ 4 KB, the facts
+    the hash already covers) in `detail.facts`. A decision nobody can re-read cannot be reviewed or replayed.
+  - **The queue is a bounded random sample, not "review everything".** Per org × playbook × version, per day:
+    - up to 20 `would_act` / `acted` decisions and 10 holds, drawn by a seeded pure function in shared, so nobody
+      chooses which decisions get graded;
+    - plus every decision a driver disputed (D-ORC19) and every send the harm checker flagged (D-ORC33).
+    - *Why:* review fatigue is the known failure of human-in-the-loop systems (research §3), so the daily load is
+      capped.
+  - **Reviewers are derived, never listed.** They are the roles that `manage` the section owning the playbook's
+    case category (D-ORC41); for idling that is maintenance. Nobody grades a confirm action they approved
+    themselves.
+  - **Screen.** `/operations/review`, surface `ops.review` (lane R, ORC-R2b).
+- **D-ORC32. Evidence is per playbook version and shows its uncertainty.**
+  - **Only the current version counts.** A gate or facts change bumps `version` (D-ORC20), and a promotion counts
+    only that version's decisions.
+    - A version that changes neither may declare `evidenceCarriesFrom: <n>`.
+    - It needs a replay test proving identical decisions on the recorded facts.
+  - **Thresholds.** Q-ORC6's numbers stand: ≥ 100 decisions, ≥ 95% "real" (≥ 98% approved unchanged for
+    confirm → act), and zero harmful sends.
+    - The screen shows the Wilson 95% lower bound beside each rate; 95 of 100 reads as "at least ~89%".
+    - The sample must span ≥ 7 calendar days, so one unusual day cannot carry a promotion.
+  - **What "approved unchanged" means.** Confirmed with no edit. A rejected or edited confirmation counts
+    against. An expired one (nobody acted in its window) is reported, not counted.
+- **D-ORC33. Harm is defined, checked by machine, and trips a breaker.**
+  - **The harm kinds** (`harm_kind`):
+    - `after_opt_out`: sent after the driver opted out of that category (D-ORC37);
+    - `quiet_hours`;
+    - `driving`: the driver's ELD status was `driving`, or the newest fresh position shows the truck moving
+      (D-ORC35);
+    - `wrong_driver`: not the driver HOS puts on the truck;
+    - `in_shop`;
+    - `duplicate`: two sends for one run step;
+    - `limit_exceeded`;
+    - `wrong_content` and `dispute_upheld`, both flagged by a reviewer.
+  - **The checker.** A pure invariant checker in shared runs over every `acted` step's action and its facts at
+    send time; reviewers flag the human kinds.
+  - **The breaker.** Any harmful send lowers that playbook for that org to `watch` at once and opens one urgent
+    engine case (D-ORC40) for the admins.
+    - The demotion is an `ops_promotions` row written as `policy:ops-breaker`.
+    - Re-promotion is an owner act with fresh evidence.
+    - *Why:* guarded rollouts roll back automatically on a guardrail breach (research §3); Q-ORC6's "zero harmful"
+      is counted from these rows.
+- **D-ORC34. Promotion preconditions, enforced in the database function as well as the route.**
+  - **An empty pilot list means nobody** (audit A1; today it means the whole fleet).
+    - For a vehicle subject, `effectiveMode` gives `confirm` / `act` only to a vehicle on the pilot list.
+    - Going fleet-wide is a separate owner act, `pilot: all`, taken after the pilot week proves the effect.
+  - **Pilot and holdout lists.** A vehicle-subject playbook cannot leave `watch` unless:
+    - both lists are non-empty;
+    - they don't overlap;
+    - every vehicle on them is active and the org's own (0701 already checks ownership).
+  - **Promotion to `act`** of a driver-facing capability needs an attestation on the promotion row: the counsel
+    review's reference and date (Q-ORC4). The function refuses without it.
+  - **Fresh sign-in.** Any promotion needs the admin to have signed in within the last 10 minutes (the JWT's `amr`
+    timestamp). Otherwise the API answers "sign in again"; raising a privilege takes a fresh sign-in.
+  - **Demotion** is always allowed: by settings managers, by the breaker, and by the kill switches.
+
+### Safety rails (D-ORC35–D-ORC37)
+
+- **D-ORC35. One engine-level suppression, read before every driver-facing action.**
+  - `subjectSuppression(orgId, vehicleId, driverId, now)` returns a hold for any of these:
+    - `in_shop`: an open follow-up snoozed `unit_in_shop`, read through lane C's exported `vehicleInShop`
+      (D-ORC10);
+    - `inactive`: the truck is inactive or winding down;
+    - `driving`: the driver's newest ELD duty status is `driving`.
+  - Suppression is recorded as a held step (re-checked every 15 minutes), never dropped silently.
+  - Urgent office cases still open (D-ORC10).
+  - *Why `driving`:* 49 CFR 392.80 forbids a carrier to allow or require texting while driving. FMCSA's definition
+    of driving covers a truck with its engine running while stopped in traffic. It excludes a truck moved off the
+    road and halted where it can safely stay (research §3).
+    - The ELD status is the closest fact we have to that line.
+    - Speed alone is not: a 20-minute traffic jam looks like idling.
+- **D-ORC36. A circuit breaker per org × data source.**
+  - **Sources.** Every fact declares its `source` (`samsara_positions`, `samsara_hos`, `mcleod`, `fleetpal`, …).
+  - **Open and close.** The engine derives one breaker per org × source from the freshness readers that already
+    exist (feed-pulse, D-ORC27).
+    - It opens when the source's newest data is older than its limit on 2 ticks in a row.
+    - It closes on the first fresh read.
+  - **While open:**
+    - every run reading that source holds `connector_stale` without gathering;
+    - the engine opens ONE `connector` case for that org and source, which closes itself when the breaker closes
+      if nobody has touched it (D-ORC8).
+  - The breaker wraps the whole path (gather and act). A kill switch that stops the action but leaves the logic
+    running is worse than none (research §3).
+- **D-ORC37. Driver opt-outs are per message category, across every channel.**
+  - **Scope.** A STOP on an idle reminder ends idle reminders on SMS AND in the app. Safety and dispatch messages
+    are other categories and continue.
+  - **Records.** SMS consent stays where it is (`driver_text_numbers`, the STOP family). The category opt-out is
+    our own append-only row (`driver_message_optouts`: driver, category, channel `all`, source, time; lane M,
+    ORC-M4), honoured by the app channel too.
+  - *Why:* the FCC order in force since 2026-11-25 lets an opt-out from informational messages be limited to the
+    category that prompted it (research §3). An app reminder after a driver said STOP reads as pressure, whatever
+    the law. Counsel's review (Q-ORC4) now covers this order.
+  - **Quiet hours** (9 am–8 pm local) apply to both channels for idling. A sleeping driver is resting under HOS
+    whatever the channel. This answers P2's Q1 and Q2.
+
+### Engine correctness (D-ORC38–D-ORC40)
+
+- **D-ORC38. A deferred action is not a failure.**
+  - **The new outcome.** `OpsExecution` gains `deferred { until, reason }` for quiet hours, a 429 Retry-After, the
+    app's motion lock, and suppression.
+    - The action stays `pending` with `not_before`.
+    - The run waits.
+    - No attempt is spent.
+  - **Before it runs.** The gate is re-run on fresh facts (D-IT5's live re-check). If it now holds, the action is
+    `cancelled` and nothing is sent.
+  - **Expiry.** An action deferred past its playbook's `maxDeferMin` ends `expired`. For idling: until the next
+    window opens, and only while the stop is still open.
+  - *Why:* a durable retry keeps its due time in the row; a worker never sleeps on it (research §3).
+- **D-ORC39. A confirmed action is an act, and every act names who.**
+  - `resumeAction` writes the `acted` step with `detail.approvedBy`. `recentActs` counts acted steps AND approved
+    actions still pending, so `confirm` can never exceed a limit (audit E1).
+  - The runner passes the principal to every executor: `policy:<key>@<version>`, plus `approvedBy` in confirm.
+    The communication row and the audit row name the playbook (audit E3).
+- **D-ORC40. Cases open through a capability, under the mode.**
+  - **The capability.** `followups.open_case` is a capability (D-ORC13) owned by lane C in
+    `modules/followups/actions/openCase.ts`.
+    - Risk `reversible`, approval `none`.
+    - It wraps `openOrAttachCase()` with the run's idempotency key.
+    - A playbook never calls `openOrAttachCase` directly; P2's rejected shortcut stays rejected.
+  - **Playbook cases follow the mode:**
+    - `watch` records `would_act`, so the desk shows only real work;
+    - `confirm` and `act` open the case.
+    - The case IS the human checkpoint, so opening it needs no second confirmation.
+  - **Engine cases** (`limit_breach`, `connector_stale`, `harmful_send`, `breaker_tripped`) open in every mode but
+    `off`, because they report on the engine itself. There is one per org × playbook × kind, deduped (D-ORC8).
+    This is what D-ORC11's "a breach holds and opens one case" and D-ORC6's stale-feed case needed.
+
+### Cases, people and operating the engine (D-ORC41–D-ORC45)
+
+- **D-ORC41. Every case category has an owning section; each section gets a desk; every escalation must be able to
+  reach someone.**
+  - **The map.** `FOLLOW_UP_CATEGORY_SECTION` in shared:
+    | Category | Section |
+    |---|---|
+    | maintenance | maintenance |
+    | idling | maintenance |
+    | safety | safety |
+    | compliance | safety |
+    | route | dispatch |
+  - **One desk per section.** Each section with a category gets the one desk component at its own surface,
+    filtered to its categories:
+    - `maintenance.follow-ups` (exists);
+    - `dispatch.route-follow-ups` (exists);
+    - `safety.follow-ups` (new).
+  - Urgent cases of every category also show to Q-ORC12's on-call roles. That fixes C3's finding that the safety
+    managers on call could never open the case.
+  - **`idling` joins `FOLLOW_UP_CATEGORIES`.** 0684's CHECK is on production. The Idling tab becomes ONE tab: the
+    category's cases on top and, beneath them, the stops being watched (signals, read-only). That is 0684's own
+    intent ("beside the stops").
+  - **Reachability test.** CI fails when a playbook's escalation rung names a role that cannot view its category's
+    section, or when an on-call role cannot see the urgent cases. Recipients stay derived (D-ORC22).
+- **D-ORC42. The runner is observable, with SLOs and alarms.**
+  - **Per tick, to CloudWatch** (metric filters on structured logs): tick duration, runs claimed, due-run lag (now
+    minus the oldest `due_at`), leases expired, executor errors per capability, deferred actions, and open
+    breakers.
+  - **Internal SLOs:**
+    - due-run lag p95 under 90 s;
+    - no run stuck in `running` past its lease;
+    - executor success ≥ 99%, deferrals excluded.
+  - **Alarms** go to the platform on-call through the existing alert path:
+    - due-run lag over 5 minutes;
+    - no tick for 3 minutes (dead-man);
+    - a breaker open over 30 minutes;
+    - any `harmful_send`.
+  - `/operations` shows the same figures (D-ORC26/27); there is no second heartbeat.
+- **D-ORC43. Step volume and retention.**
+  - **Volume.** A `verify` step is written when the hold reason or the facts hash changes, and otherwise at most
+    once every 15 minutes, not on every re-check.
+    - Idling at today's ~299 stops a day: ≤ 3,000 steps a day, an estimate.
+    - K3b's every-minute arithmetic gave 6,000–18,000.
+    - `budget_rows_per_day` follows the measured figure after the parity week.
+  - **Retention.** Runs and steps stay online 13 months, then leave by DETACH after their S3 export (D-PH8).
+    - `ops_actions`, `ops_action_events`, `ops_reviews` and `ops_promotions` are evidence and are pinned in
+      `RETENTION_FORBIDDEN` (added where missing).
+    - `communications` and `communication_events` are already pinned.
+- **D-ORC44. The effect is measured: matched pairs, difference-in-differences, and the minimum detectable effect
+  first.**
+  - **Pairing.** Pilot and holdout trucks are paired on the BASELINE outcome (28-day idle hours a day) within model
+    year and lane. A matched-pair design that pairs on the baseline outcome is the most precise for the average
+    effect (research §3). P2's `selectPilot` already does this.
+  - **Before the pilot starts.** The minimum detectable effect comes from the pre-period's truck-day variance, with
+    errors clustered by truck (serial correlation). If 4 weeks cannot detect a 20% reduction, the pilot runs
+    longer. It never grows wider before the effect is measured.
+  - **Reporting.** The weekly briefing (R4) reports the difference-in-differences estimate with its 95% interval.
+- **D-ORC45. The handover from IDLE-TEXTS is one-way, and the playbook owns its signal.**
+  - **One-way.** Once idling reaches `confirm` in an org, IDLE-TEXTS' send path is frozen there for good; it
+    records `handed_to_playbook`. A demotion, the breaker or a kill switch never hands sending back.
+    - A kill switch that silences one sender and wakes another is a partial kill switch (research §3).
+    - This answers P2's Q3.
+  - **The signal.** The idle-episode detector (`stepEpisodes`) moves into its own tier, owned by lane P. It runs
+    while either IDLE-TEXTS or the playbook is not `off`, so the playbook stops depending on IDLE-TEXTS' switch
+    (audit A2).
+  - **Retirement.** IDLE-TEXTS' send code is deleted, and its tables kept as evidence, after idling has run `act`
+    fleet-wide for a month.
 
 ## 5. What this plan changes in other plans (and what it does not)
 
@@ -392,6 +656,18 @@ McLeod write pipeline (D-MK6); server-side "call after text" for idling (D-IT12)
 - **Build time (estimate, 3 parallel chats):** engine + messaging + cases ≈ 2–3 weeks; idling live on the
   pilot ≈ week 3–4 (blocked on the Samsara scope); tires, fuel, faults ≈ weeks 4–7; briefings + Operations
   page ≈ weeks 5–7. Then each playbook spends ≥ 1 week in `watch` and ≥ 1 in `confirm` before `act`.
+  - *Re-estimated 2026-12-03.* The Samsara scope no longer blocks anything (Q-ORC3 withdrawn). Engine, messaging
+    and cases through K4b, M3 and C3 are merged.
+  - The rails round (K5, K6, C4, M4, P2b, R2b) ≈ 1.5–2 weeks with three chats.
+  - Idling `confirm` on the pilot ≈ 3 weeks from now, at the earliest. It also needs:
+    - the P1 parity week in production;
+    - 100 reviews spread over ≥ 7 days;
+    - the IT6 SMS carrier registration.
+  - `act` ≥ 2 weeks after that, and only after counsel's review.
+- **Row volume (estimate, re-stated 2026-12-03):**
+  - Runs: ~300–600 a day at today's idle volume.
+  - Steps: ≤ 3,000 a day with change-only verify steps (D-ORC43).
+  - Reviews: ≤ 30 a day per playbook (D-ORC31).
 - **Hard limits no code removes:** no tire pressure on trailers or on trucks before MY2027; tank sensors not
   trusted on many trucks; APUs invisible to telematics; Samsara token write scopes are the owner's to grant;
   DAT terms forbid bots on its portal; drivers cannot read app messages while Driving.
@@ -425,6 +701,51 @@ recommendation. The question texts are kept as asked; the **Ruling** line under 
 - **Q-ORC11 →** daily 07:00 CT to admins + fleet managers; weekly Monday 07:00 CT to the owner and Miki.
 - **Q-ORC12 → derived** from safety_manager + admin, phones from the roster.
 
+**Questions raised 2026-12-03, by the audit and by P2. Ruled the same day under the owner's delegation (§4b):**
+
+- **Q-ORC13. Who reviews a playbook's decisions?** → Derived: the roles that manage the section owning its case
+  category (D-ORC31, D-ORC41). Nobody grades their own confirmation.
+- **Q-ORC14. What is a "harmful send"?** → The nine kinds of D-ORC33. Machine-checked where possible, and any one
+  of them demotes the playbook automatically.
+- **Q-ORC15. Does an empty pilot list mean everybody?** → No: nobody (D-ORC34). Going fleet-wide is an explicit
+  owner act.
+- **Q-ORC16. Does a STOP on texts also silence the app?** → Yes, for that message category only (D-ORC37).
+- **Q-ORC17. May app messages go out outside 9 am–8 pm?** → Not for idling (D-ORC37). A later playbook may declare
+  its own window, for example the critical safety exception of D-ORC12.
+- **Q-ORC18. Does a kill switch hand trucks back to IDLE-TEXTS?** → No. The handover is one-way (D-ORC45).
+- **Q-ORC19. How do on-call safety managers see a case they cannot view today?** → A desk per section, derived from
+  the category → section map, `safety.follow-ups` included. A CI test proves every rung and on-call role can reach
+  its cases (D-ORC41).
+
+**Open — raised 2026-12-03 by the messaging audit, NOT ruled:**
+
+- **Q-ORC20. Where does the Samsara read governor's bucket live, so "half of Samsara's limit" (D-ORC16) is
+  fleet-wide?** Today it is an in-memory Map per process (`samsaraGovernor.ts`, ORC-M4). The worker's `general`
+  lane runs every playbook read and every collector, so the playbooks share one bucket; but each api container
+  keeps its own, a 429 closes only the bucket of the process that got it, and N processes may together ask for N
+  halves of one tier. The code comment says so plainly; nothing routes around it.
+  - **(a) A database bucket.** One row per (Samsara org, tier) and one atomic function that refills and takes a
+    token (`now()`-based, so the database clock decides). It also records a 429's Retry-After for every
+    process. Cost: one new table (RLS on, no client policies), one migration, and one database round trip,
+    about 1–3 ms (an estimate, not measured), before each governed read. Governed reads are a few a minute today, so the load is nothing.
+  - **(b) A shared cache (Redis/Valkey).** The textbook home for a token bucket. It is a new piece of
+    infrastructure to run, secure and pay for, and the platform has none today.
+  - **(c) Keep it per process, and give each process a share (half ÷ the number of processes).** A
+    workaround: the share is a copy of the deploy's process count, and it goes wrong at the next scale-out.
+  - **Recommendation: (a).** It is the store every process already shares. It needs no new infrastructure.
+    The in-process bucket stays as the fallback when the function cannot answer. Build it when the api starts
+    reading a governed endpoint on a playbook's behalf, or before a second worker process runs `general`,
+    whichever comes first. Until then the exposure is the map's and the recon routes' own reads, which ran
+    for months under the per-token cadence without a 429 on record.
+
+**Still the owner's own acts (not questions):**
+- confirm the pilot list (Q-ORC5) that P2's `selectPilot` proposes from production data;
+- approve each release;
+- each promotion;
+- commission counsel's review (Q-ORC4) covering the in-app messages and the FCC order of 2026-11-25;
+- confirm IT6's SMS carrier registration (10DLC/toll-free) is approved;
+- set the minutes per rung (Q-ORC8).
+
 The questions as asked:
 
 | ID | Question | Options | Recommendation |
@@ -451,7 +772,9 @@ The questions as asked:
 - **Shared registries are one-line additive edits** and are the only files outside a lane a chat may touch: `apps/api/src/schedulers.ts`, `apps/api/src/app.ts` (router mount), `apps/api/src/queue/handlers/index.ts`, `apps/api/src/modules/org/jobs.ts` + `JOB_KIND_CATALOGUE`, `scripts/table-modules.json`, `scripts/table-writers.json`, `scripts/check-feature-boundaries.mjs` `API_ALLOW`, `packages/shared/src/surfaceCatalogue.ts`, `apps/api/src/testing/routeLedger.ts`, `apps/api/src/modules/org/dataRetentionForbidden.ts`, `notificationsContract.ts` categories. Generated files (`supabase/schema.generated.sql`, `docs/api/ROUTES.generated.md`, baselines) are regenerated after a rebase, never hand-merged.
 - **Migrations go in the order of §8.3.** Immediately before merging a migration PR: `git fetch && git ls-tree --name-only origin/main supabase/migrations/ | sort | tail -1`; on a collision follow the renumber recipe (memory "migration number race"). Never take a number lower than main's newest.
 - A column and its first reader ship in two merges (`lint:migration-ordering`); new tables are exempt but their reader still ships after `migrate-staging` applied them.
-- Targeted tests while coding, ONE `pnpm ci:local` per PR, CI is the full gate. Merge when CI is green.
+- Targeted tests while coding, ONE `pnpm ci:local` per PR, CI is the full gate.
+  - *Amended 2026-12-03 (process v2):* the coordinator merges when CI is green, migration PRs in number order. A
+    build chat opens its PR and stops.
 - PR title for an office reader; body under the template's four headings.
 - Progress: one file per entry in `docs/plans/architecture/orchestrator-log/YYYY-MM-DD-<step>.md`. Never edit this plan's body from a build PR; a finding outside your lane goes in your log entry for the owning lane.
 - Every new table: RLS on, no client policies, `table-modules.json` with lifecycle (partition by month for runs/steps/actions/communications events), append-only trigger where it is evidence, matrix in `supabase/tests/ops-*.test.mjs` that prints `RESULT`.
@@ -465,6 +788,13 @@ The questions as asked:
 | **C · Cases** | `apps/api/src/modules/followups/**`, `packages/shared/src/followUp*.ts`, `packages/shared/src/followUpCaseColour.ts`, `apps/web/src/features/followUps/**`, `apps/web/src/pages/FollowUp*.vue`, `apps/web/e2e-apply/followUps*`, migrations C1 | `ops` contracts |
 | **P · Playbooks** | `apps/api/src/orchestration/playbooks/**`, `apps/api/src/orchestration/idleTexts*.ts` (port), `packages/shared/src/ops/playbooks/**`, `packages/shared/src/idleTexts.ts`, `packages/shared/src/ops/evals/**`, `supabase/tests/ops-playbook*.test.mjs` | engine, messaging, cases |
 | **R · Reporting + pages** | `apps/api/src/modules/insights/briefings/**`, `apps/api/src/modules/insights/assistantQueryData*.ts` (datasets), `apps/web/src/features/operations/**`, `apps/web/src/pages/Operations*.vue`, `apps/web/src/pages/settings/Operations*.vue`, `apps/web/e2e-apply/operations*` | everything else |
+
+*Added 2026-12-03 (§4b):*
+- **Lane K** also owns the K5 and K6 migrations and the runner's CloudWatch metric filters, in
+  `infra/server/cloudwatch/ops-*`; a new file, named in its PR.
+- **Lane C** owns `apps/api/src/modules/followups/actions/**`, the `followups.open_case` capability.
+- **Lane M** owns the M4 migration (`driver_message_optouts`) and the Samsara read governor.
+- **Lane P** owns the idle-episode tier when it moves out of `idleTexts.ts` (D-ORC45).
 
 ### 8.3 Steps, waits, and why
 
@@ -503,6 +833,43 @@ ORC-R2 Operations page (after C2 + K4) ─► ORC-R3 Ask 360 datasets `cases`, `
 | **ORC-R3** | R | Ask 360 datasets `cases`, `communications` | C2 + M1 | query_data tests, org-scoped |
 | **ORC-R4** | R | Briefings v1 with playbook health (D-ORC26) and holdout comparison | P2 | Weekly briefing shows pilot vs holdout |
 
+#### 8.3b The rails round (added 2026-12-03, §4b)
+
+**State on 2026-12-03:**
+- Merged: K0–K4b, M1–M3, C1–C3, P1 and R1.
+- ORC-P2 is built and green (#2931), held as a draft until P1's parity week passes in production. Owner ruling,
+  2026-12-03: P1 and P2 must not ship in one release.
+
+```
+ORC-K5 reviews + evidence + breaker + preconditions ─► ORC-K6 engine rails ─┐
+ORC-C4 cases for playbooks ─────────────────────────────────────────────────┤
+ORC-M4 opt-outs + read state + Samsara governor ────────────────────────────┼─► ORC-P2b idling complete
+ORC-R2b settings + review pages (after K5) ─────────────────────────────────┘
+P1 parity week (production) ─► merge ORC-P2 ─► P2b ─► first promotion (gate list below)
+```
+
+| Step | Lane | Content | Waits on | Proven by |
+|---|---|---|---|---|
+| **ORC-K5** | K | Migration: `ops_reviews` (D-ORC31). Version-scoped evidence with the Wilson bound and the ≥ 7-day span (D-ORC32). The harm checker and the breaker's demotion (D-ORC33). The promotion function's preconditions: empty pilot = nobody, pilot ∩ holdout = ∅, the counsel attestation for driver-facing `act`, and the fresh sign-in (D-ORC34). `detail.facts` on act and changed-verify steps. The review sample function and review API. | K4b (merged) | Matrix: an empty pilot promotes nobody; an overlapping list is refused; a harmful send demotes and opens one case; `act` without an attestation is refused. Tests: the sample is reproducible from its seed. |
+| **ORC-K6** | K | The engine rails. Suppression hook (D-ORC35). Breaker per org × source (D-ORC36). `deferred` executions (D-ORC38). A confirmed action is an act, and the principal reaches executors (D-ORC39). Engine cases through `followups.open_case` (D-ORC40). Change-only verify steps (D-ORC43). CloudWatch metrics, SLOs and alarms (D-ORC42). | K5 (migration order) + C4 (capability) | Recorder tests: quiet hours defer without spending an attempt; a deferred action whose gate now holds is cancelled; confirm-mode caps count approved actions; a stale source holds every run that reads it and opens exactly one case; `in_shop` and `driving` hold. |
+| **ORC-C4** | C | `followups.open_case` capability (D-ORC40). `vehicleInShop` export (D-ORC35). `FOLLOW_UP_CATEGORY_SECTION` and the per-section desks, `safety.follow-ups` new (D-ORC41). `idling` in `FOLLOW_UP_CATEGORIES` with the merged Idling tab. The escalation reachability test. Confirm/Reject on the desk for `awaiting_confirm` actions (K4b's finding). Hold text through `playbookHoldLabel`. | C3, K4b (merged) | Reachability test; e2e-apply: a safety manager opens an urgent case; one Idling tab |
+| **ORC-M4** | M | Migration: `driver_message_optouts`, honoured by both channels (D-ORC37). Exports `driverAppLive` and `messageReadState` (the unread → SMS read). The Samsara read governor (D-ORC16): per-org token bucket at half each tier, honouring Retry-After. | M3 | Tests: a category opt-out silences app and SMS for that category only; a 429 defers, never fails |
+| **ORC-P2b** | P | Idling complete. The call line through `followups.open_case` (30 min, D-IT12). The unread → SMS fallback. Idling's `holdLabels`. The repeat-idler reader (idle module exports, named in the PR). The episode tier split out of IDLE-TEXTS (D-ORC45). The minimum detectable effect in `selectPilot`'s output (D-ORC44). Version 3. | P2 merged + C4 + M4 + K6 | Replay; an "inert in Watch" test per new path; "never both" kept |
+| **ORC-R2b** | R | `/settings/operations`: mode, pilot, holdout, limits, minutes; promotion with evidence, fresh sign-in and attestation. `/operations/review`: the review queue (D-ORC31). | K5 | e2e-apply: promotion refused without evidence; a review recorded |
+
+**What the FIRST promotion of idling needs (watch → confirm, pilot trucks only).** Every line is a fact the
+promotion screen shows:
+1. P1's parity week passed in production (log `2026-12-03-ORC-P1.md`'s query, every row two-sided within 2 min).
+2. K5, K6, C4, M4, P2b and R2b merged AND released.
+3. ≥ 100 reviews of idling version 3's decisions over ≥ 7 days, ≥ 95% real, zero harmful.
+4. The pilot and holdout lists confirmed by the owner (Q-ORC5), with the minimum detectable effect stated.
+5. IT6's SMS carrier registration confirmed, because the SMS fallback needs it.
+
+**`confirm → act` also needs:**
+- ≥ 100 confirmed actions, ≥ 98% approved unchanged, zero harmful;
+- counsel's attestation (Q-ORC4);
+- the fresh sign-in.
+
 **Earliest safe start, in parallel (rulings in, 2026-12-02):** K0/K1 (lane K) and R1 (lane R) now; M and C start as soon as K1 is on
 main (contracts first, research §3 "contract-first"); P starts after K3 + C2. Three chats at once is the
 sweet spot (2–4, research §3); a fourth only once P opens.
@@ -515,6 +882,14 @@ sweet spot (2–4, research §3); a fourth only once P opens.
 - **Lane P:** "Build OPERATIONS-ORCHESTRATOR-PLAN lane P: ORC-P1 once K3 and C2 are on main; P2 when M2, IT6 and Q-ORC5 are done; then P3–P6. Own only lane P's files. Merge when CI is green."
 - **Lane R:** "Build OPERATIONS-ORCHESTRATOR-PLAN lane R: ORC-R1 now (no tables), R2 after C2 + K4, R3, R4 after P2. Own only lane R's files. Merge when CI is green."
 
+*Superseded 2026-12-03 for the rails round* (process v2: the coordinator merges, and Q-ORC3 is withdrawn, so
+nothing waits on the Samsara scope):
+- **Lane K:** "Build OPERATIONS-ORCHESTRATOR-PLAN §8.3b: ORC-K5, then ORC-K6 once C4 is on main. Own only lane K's files. Open the PR and stop; the coordinator merges."
+- **Lane C:** "Build §8.3b ORC-C4. Own only lane C's files. Open the PR and stop."
+- **Lane M:** "Build §8.3b ORC-M4. Own only lane M's files. Open the PR and stop."
+- **Lane P:** "Build §8.3b ORC-P2b once P2, C4, M4 and K6 are on main. Open the PR and stop."
+- **Lane R:** "Build §8.3b ORC-R2b once K5 is on main, then R2. Open the PR and stop."
+
 ## 9. What this plan deliberately does not do
 
 - No autonomous LLM agents choosing actions; no agent-to-agent messaging (A2A); no MCP inside the product
@@ -524,6 +899,8 @@ sweet spot (2–4, research §3); a fourth only once P opens.
 - No card hold, roadside call or work order in `act` mode — `confirm` at most in this plan.
 - No storing Samsara video or raw tire readings (D-WD7; truck TPMS memory).
 - No replacement of the Follow-ups desk; no second case table; no second recipient list.
+- No promotion that a machine check could have refused. No "review everything" queue (D-ORC31). No message to a
+  driver whose ELD says `driving` (D-ORC35).
 
 ## 10. Samsara AI Agent Studio training, 2026-12-08 — questions to bring
 

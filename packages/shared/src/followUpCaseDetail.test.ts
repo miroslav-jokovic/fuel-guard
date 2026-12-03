@@ -37,4 +37,11 @@ describe("a run's history in the desk's words (ORC-C3)", () => {
     expect(runHoldText("driver_limit")).toBe("Driver's daily limit reached");
     expect(runHoldText("at_yard")).toBe("at yard");
   });
+
+  it("says a playbook's own hold in the words its declaration gives, and the engine's words still win for the engine's holds (ORC-C4)", () => {
+    const labels = { counting: "Idling under 20 minutes", stale_fact: "never used" };
+    expect(runHoldText("counting", labels)).toBe("Idling under 20 minutes");
+    expect(runHoldText("at_yard", labels)).toBe("at yard");
+    expect(runHoldText("stale_fact: position", labels)).toBe("Data too old: position");
+  });
 });

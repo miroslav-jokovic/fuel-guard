@@ -9,7 +9,7 @@ import {
 } from "./communicationsContract.js";
 import type { OpsStepKind, OpsStepOutcome } from "./ops/actionState.js";
 import type { OpsRunState } from "./ops/runState.js";
-import type { OpsEngineHold } from "./ops/playbookContract.js";
+import type { OpsEngineHold, OpsEngineWaitHold } from "./ops/playbookContract.js";
 
 /**
  * The case half of a follow-up's drawer (OPERATIONS-ORCHESTRATOR-PLAN ORC-C3): the messages about it and the
@@ -103,32 +103,38 @@ export const FOLLOW_UP_RUN_STATE_LABELS: Record<OpsRunState, string> = {
 };
 
 /**
- * The engine's own hold reasons (OPS_ENGINE_HOLDS, playbookContract.ts) and the run-ending ones the runner
- * writes (`attempts_exhausted`, `no_executor`, ORC-K3), in the desk's words. A stale or missing fact names
+ * The engine's own hold reasons (OPS_ENGINE_HOLDS and the waiting ones, `OpsEngineWaitHold`, playbookContract.ts)
+ * and the run-ending ones the runner writes (`attempts_exhausted`, `no_executor`, ORC-K3), in the desk's words. A stale or missing fact names
  * the fact after a colon (`stale_fact: position`), which the words keep.
  */
-export const FOLLOW_UP_ENGINE_HOLD_LABELS: Record<OpsEngineHold | "attempts_exhausted" | "no_executor", string> = {
+export const FOLLOW_UP_ENGINE_HOLD_LABELS: Record<OpsEngineHold | OpsEngineWaitHold | "attempts_exhausted" | "no_executor", string> = {
   stale_fact: "Data too old",
   missing_fact: "Data missing",
   driver_limit: "Driver's daily limit reached",
   org_limit: "Company's daily limit reached",
   attempts_exhausted: "Ran out of attempts",
   no_executor: "Nothing can send this yet",
+  // ORC-K6 (D-ORC35, D-ORC36, D-ORC38): the engine's holds that wait rather than end, assigned to lane K.
+  in_shop: "Truck is in the shop",
+  inactive: "Truck is not in service",
+  driving: "Driver is driving",
+  opted_out: "Driver opted out of these messages",
+  deferred: "Waiting for its time",
+  connector_stale: "A data feed is down",
 };
 
 /**
- * A hold reason in words. The engine's are labelled above; a playbook's own (`counting`, `at_yard`) are
- * shown as their key with spaces, because a playbook declares its hold KEYS and no labels
- * (`PlaybookContract.holdReasons`, D-ORC20) — idling's words exist (IDLE_TEXT_HOLDS) but a desk-side map from
- * playbook to label table would be a second registry. The declaration gaining labels is lane K's (recorded
- * in the ORC-C3 log); until then "counting" reads as "counting".
+ * A hold reason in words. The engine's are labelled above. A playbook's own (`counting`, `at_yard`) read as the
+ * playbook declares them (`holdLabels`, ORC-K4b): the API hands the drawer the run's playbook's labels, asked
+ * of its declaration with `playbookHoldLabel` (ORC-C4), so the desk keeps no per-playbook table — that would
+ * be a second registry. A hold the playbook left unlabelled shows as its key with spaces.
  */
-export function runHoldText(reason: string): string {
+export function runHoldText(reason: string, playbookLabels: Readonly<Record<string, string>> = {}): string {
   const [head, ...rest] = reason.split(":");
   const label = (FOLLOW_UP_ENGINE_HOLD_LABELS as Record<string, string>)[head!.trim()];
   const tail = rest.join(":").trim();
   if (label) return tail ? `${label}: ${tail.replace(/_/g, " ")}` : label;
-  return reason.replace(/_/g, " ");
+  return playbookLabels[reason.trim()] ?? reason.replace(/_/g, " ");
 }
 
 export interface FollowUpRunStepGroup {

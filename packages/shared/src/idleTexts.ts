@@ -1,4 +1,5 @@
 import { metersBetween } from "./idleEngine/timeline.js";
+import { driverMessageTemplateKey, type DriverMessageCategory } from "./driverMessagingContract.js";
 import { classifyIdleEvent } from "./idleScoring.js";
 import { STOPPED_SPEED_MPH } from "./livemap.js";
 import type { LatLng } from "./smartFueling/flexPolyline.js";
@@ -77,6 +78,25 @@ export const POSITION_FRESH_MS = 2 * 60_000;
 export const HOS_FRESH_MS = 10 * 60_000;
 
 export type IdleTextKind = "first" | "second" | "evening";
+
+/**
+ * The message category every idle message belongs to (OPERATIONS-ORCHESTRATOR-PLAN D-ORC37): the case category
+ * the idling playbook's cases carry (`FOLLOW_UP_CATEGORIES`' `idling`, D-ORC41). A STOP to an idle message opts
+ * the driver out of THIS category on every channel; safety and dispatch messages are other categories.
+ */
+export const IDLE_MESSAGE_CATEGORY = "idling" as const satisfies DriverMessageCategory;
+
+/**
+ * The template key an idle message carries, `idling.<channel>.<kind>` (`idling.text.first`). The category is the
+ * key's namespace (`driverMessageCategory`), and the driver line's STOP reads it back from the ledger row this
+ * key lands on (`communications.template_key`) to record the category opt-out. Before 2026-12-03 both idle
+ * senders wrote `idle_text_<kind>` or no key at all, which `driverMessageCategory` reads as uncategorised: a STOP
+ * to an idle text stopped the number but recorded no `idling` opt-out, so the app channel would not have heard it
+ * (ORC-M4's log, "For other lanes" P2b items 1 and 8). Every idle sender builds its key here, so none spells it.
+ */
+export function idleMessageTemplateKey(kind: IdleTextKind, channel: "text" | "app" = "text"): string {
+  return driverMessageTemplateKey(IDLE_MESSAGE_CATEGORY, `${channel}.${kind}`);
+}
 
 /** Every reason a text is not sent now. The Idling tab shows its label. */
 export const IDLE_TEXT_HOLDS = {
@@ -168,7 +188,10 @@ export interface IdleTextFacts {
   ptoActive: boolean | null;
   driver: {
     phone: string | null;
-    /** `driver_text_numbers` for that phone: agreed (current consent version), stopped, or nothing usable. */
+    /**
+     * `driver_text_numbers` for that phone: agreed (current consent version), stopped, or nothing usable. Also
+     * `stopped` when the driver opted out of `idling` messages (D-ORC37, `gatherIdleFacts`).
+     */
     consent: "agreed" | "stopped" | "none";
     /** Idle texts already sent to this driver today and their times, across every stop. */
     idleTextsToday: string[];

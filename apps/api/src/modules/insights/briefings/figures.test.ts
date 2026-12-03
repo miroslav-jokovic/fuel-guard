@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { briefingFacts, briefingPeriod, briefingViewFor, samsaraFeedPulse, type FleetIdleVerdict } from "@silvicom/shared";
+import { FOLLOW_UP_CATEGORIES, briefingFacts, briefingPeriod, briefingViewFor, samsaraFeedPulse, type FleetIdleVerdict } from "@silvicom/shared";
 import { loadEnv } from "../../../env.js";
 
 /**
@@ -61,7 +61,8 @@ describe("readBriefingFigures — each figure is its page's reader, asked the pa
 
   it("asks the desk's badge counts over every category, and the feed pulse without the vendor's error text", async () => {
     const f = await readBriefingFigures(admin, env, ORG, period, ["admin"], NOW);
-    expect(readers.countOpenByCategory).toHaveBeenCalledWith(admin, ORG, ["maintenance", "safety", "compliance", "route"]);
+    // Every category the desk has, read from the contract (ORC-C4 added `idling`), never a copied list.
+    expect(readers.countOpenByCategory).toHaveBeenCalledWith(admin, ORG, [...FOLLOW_UP_CATEGORIES]);
     expect(f.connectors).toEqual(samsaraFeedPulse(FEEDS as never));
     expect(JSON.stringify(f.connectors)).not.toContain("secret vendor text");
   });

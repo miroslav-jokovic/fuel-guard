@@ -13,22 +13,55 @@
 // dies anywhere leaves either "never called" (pending — safe to call) or "maybe called" (sent — recorded
 // `unverified` for the reconcile, never resent, D-ORC15). The cycle number, not the claim count, is the
 // attempt in every action key: a run re-claimed after a crash computes the same key and finds its row.
+//
+// ORC-K5 (D-ORC31, D-ORC33): every act step, and every verify step whose hold or facts changed, stores the facts
+// it decided on (`detail.facts`, ≤ 4 KB) so a person can review it; and every send is judged by the machine harm
+// checker the moment it returns — a harmful one trips the breaker in the same transaction that records it.
+//
+// ORC-K6, the engine rails (§4b):
+// - D-ORC35: before any driver-facing action, the engine's one suppression (`in_shop`, `inactive`, `driving`) —
+//   recorded as the verify step's hold and asked again every 15 minutes, spending no attempt; office actions in
+//   the same plan still run.
+// - D-ORC38: an executor's "not now" defers the action (pending until its not-before, no attempt spent) and the run
+//   waits for it; the gate re-runs on fresh facts before the deferred send, and a gate that now holds — or a run
+//   that ends — cancels what the run still holds. A Samsara deferral on the facts read waits the same way.
+//   `opted_out` is a recorded hold, never a failure.
+// - D-ORC39: a confirmed action is an act — its run writes the `acted` step naming who approved, and the limits
+//   count approved actions before they run. Executors are told `policy:<key>@<version>` and the approver.
+//   An approval-`none` action (a case) runs in confirm without waiting: the case IS the checkpoint (D-ORC40).
+// - D-ORC40: a limit breach opens the playbook's `limit_breach` engine case, in every mode but off.
+// - D-ORC36: a source whose breaker is open holds the run `connector_stale` before it gathers (breakerRails.ts).
+// - D-ORC43: a verify step that leaves the run waiting is written when its hold or facts hash changed, and
+//   otherwise at most every OPS_VERIFY_HEARTBEAT_MIN — not on every re-check.
 import { createHash } from "node:crypto";
 import {
   ACTION_REGISTRY,
+  actionReachesDriver,
+  checkHarm,
   effectiveMode,
   freshnessHold,
+  harmCheckStepKey,
   isRecheckHold,
   orgPlaybookMode,
+  opsDeferredMaxMin,
   opsIdempotencyKey,
+  opsStoredFacts,
+  OPS_BREAKER_HOLD,
+  OPS_BREAKER_RECHECK_MIN,
+  OPS_DEFERRED_HOLD,
+  OPS_SUPPRESSION_RECHECK_MIN,
+  OPS_VERIFY_HEARTBEAT_MIN,
   policyPrincipal,
   type ActionContract,
+  type OpsLimits,
   type OpsMode,
   type OpsStepOutcome,
 } from "@silvicom/shared";
 import type { AuditEntry } from "../../lib/audit.js";
-import type { AnyPlaybookRuntime, OpsActionExecutor, OpsPlannedAction } from "./runtime.js";
-import type { OpsRunRow, OpsStore } from "./store.js";
+import { openBreakerFor, openConnectorCase, type OpsTickMetrics } from "./breakerRails.js";
+import { auditAction, callExecutor, cancelPending, openEngineCase, suppressionFor } from "./runnerRails.js";
+import { OPS_RUNNER_INTERVAL_MS, type AnyPlaybookRuntime, type OpsActionExecutor, type OpsDeferralOf, type OpsPlannedAction, type OpsSourceHealthReader, type OpsSuppressionReader } from "./runtime.js";
+import type { OpsRunRow, OpsSettle, OpsStore } from "./store.js";
 
 export interface OpsRunnerDeps {
   store: OpsStore;
@@ -39,6 +72,20 @@ export interface OpsRunnerDeps {
   audit(entry: AuditEntry): Promise<boolean>;
   /** First instant of the org's local day (D-ORC11 limits are per carrier day, never the UTC day). */
   dayStart(orgId: string, now: Date): Promise<string>;
+  /**
+   * D-ORC35: asked before every driver-facing action (orchestration/opsRails.ts composes it). Required where the
+   * runner is STARTED (`OpsRunnerInputs`), so production can never run without it; optional here only so a test
+   * that is not about suppression need not stub it — absent reads as "nothing suppressed".
+   */
+  suppression?: OpsSuppressionReader;
+  /** D-ORC38: the deferral an error carries (lane M's governor); absent = no error is a deferral. */
+  deferralOf?: OpsDeferralOf;
+  /** D-ORC36: each source's freshness for an org (orchestration/opsRails.ts); absent = no breaker opens. */
+  sourceHealth?: OpsSourceHealthReader;
+  /** D-ORC36: the breaker openings a connector case was already asked for, for the process's life. */
+  breakerCases?: Set<string>;
+  /** D-ORC42: this tick's counters (scheduler.ts makes one per tick). */
+  metrics?: OpsTickMetrics;
   worker: string;
   now(): Date;
 }
@@ -55,41 +102,80 @@ export function factsHash(facts: unknown): string {
   return createHash("sha256").update(JSON.stringify(stable(facts)) ?? "null").digest("hex");
 }
 
+const minutesFrom = (now: Date, min: number) => new Date(now.getTime() + min * 60_000).toISOString();
+
 /** Walks one claimed run one cycle. Every exit settles the run exactly once. */
 export async function runOne(d: OpsRunnerDeps, run: OpsRunRow): Promise<OpsRunVerdict> {
-  const settle = async (v: OpsRunVerdict, s: Parameters<OpsStore["settleRun"]>[2]) => (await d.store.settleRun(run, d.worker, s), v);
+  // `cancel`: why whatever the run still holds is cancelled first (D-ORC38) — every exit but a wait for a deferral
+  // or for a person. A wait for "not yet" cancels too: the gate that decided the pending action now holds.
+  const settle = async (v: OpsRunVerdict, s: OpsSettle, cancel: string | null = null) => {
+    if (cancel) await cancelPending(d, run, cancel);
+    await d.store.settleRun(run, d.worker, s);
+    return v;
+  };
   const pb = d.playbooks.get(run.playbook_key);
-  if (!pb) return settle("failed", { event: "fail", reason: `no playbook "${run.playbook_key}" is loaded in this runner` });
+  if (!pb) return settle("failed", { event: "fail", reason: `no playbook "${run.playbook_key}" is loaded in this runner` }, "no_playbook");
   const c = pb.contract;
   const now = d.now();
 
   // A playbook switched off ends its open runs rather than leaving them to wake and stop again each cycle.
   const sw = await d.store.readSwitches(run.org_id, c.key);
-  if (sw.globalDisabled || orgPlaybookMode(sw.playbookMode, sw.orgCap) === "off") return settle("cancelled", { event: "cancel", reason: KILL_SWITCH });
+  if (sw.globalDisabled || orgPlaybookMode(sw.playbookMode, sw.orgCap) === "off") return settle("cancelled", { event: "cancel", reason: KILL_SWITCH }, KILL_SWITCH);
 
   const cycle = (await d.store.countWaits(run.org_id, run, now)) + 1;
   const step = (stepKey: string, attempt: number, kind: "verify" | "resolve" | "wait" | "escalate", outcome: OpsStepOutcome, extra: { holdReason?: string; detail?: Record<string, unknown>; factsHash?: string } = {}) =>
     d.store.recordStep({ orgId: run.org_id, run, stepKey, attempt, kind, outcome, principal: policyPrincipal(c.key), detail: { playbook: c.key, ...extra.detail }, holdReason: extra.holdReason ?? null, factsHash: extra.factsHash ?? null });
+  // The verify step is keyed per CLAIM: every decision the runner made is on the record, including a re-claim's.
+  const attempt = Math.max(1, run.attempts);
 
   if (cycle > c.maxAttempts) {
     // The playbook did what it may and the problem is still there: a person's turn (D-ORC22's ladder is lane C's).
     await step("escalate", cycle, "escalate", "held", { holdReason: "attempts_exhausted" });
-    return settle("held", { event: "hold", reason: "attempts_exhausted" });
+    return settle("held", { event: "hold", reason: "attempts_exhausted" }, "attempts_exhausted");
   }
 
-  const read = await pb.gather(run.org_id, run, now);
-  const hash = factsHash(read.facts);
-  // The verify step is keyed per CLAIM: every decision the runner made is on the record, including a re-claim's.
-  const attempt = Math.max(1, run.attempts);
+  const prev = await d.store.lastVerify(run.org_id, run);
+  // D-ORC43: a hold that leaves the run waiting, unchanged since the last verify step (same hold, same facts) and
+  // said less than OPS_VERIFY_HEARTBEAT_MIN ago, is not written again. The settle still records the re-check.
+  const waitVerify = async (holdReason: string, hash: string | null, detail: Record<string, unknown>) => {
+    const same = prev && prev.holdReason === holdReason && prev.factsHash === hash && now.getTime() - Date.parse(prev.at) < OPS_VERIFY_HEARTBEAT_MIN * 60_000;
+    if (!same) await step("verify", attempt, "verify", "held", { holdReason, detail, ...(hash ? { factsHash: hash } : {}) });
+  };
+
+  // D-ORC36: a stale source holds the run before it gathers anything — the breaker wraps gather AND act.
+  const breaker = await openBreakerFor(d, run, c, now, OPS_RUNNER_INTERVAL_MS);
+  if (breaker) {
+    await openConnectorCase(d, run, pb, breaker, cycle, now);
+    const dueAt = minutesFrom(now, OPS_BREAKER_RECHECK_MIN);
+    await waitVerify(OPS_BREAKER_HOLD, null, { source: breaker.source, openedAt: breaker.openedAt, recheckAt: dueAt });
+    return settle("waiting", { event: "wait", dueAt }, OPS_BREAKER_HOLD);
+  }
+
+  let read: Awaited<ReturnType<AnyPlaybookRuntime["gather"]>>;
+  try {
+    read = await pb.gather(run.org_id, run, now);
+  } catch (e) {
+    // D-ORC38 / ORC-M4: Samsara said "not now" (a 429's Retry-After, the governor's empty bucket). Nothing was
+    // decided, so nothing is cancelled and no attempt is spent; the run asks again at that time.
+    const deferral = d.deferralOf?.(e) ?? null;
+    if (!deferral) throw e;
+    await waitVerify(OPS_DEFERRED_HOLD, null, { why: deferral.reason, recheckAt: deferral.until });
+    return settle("waiting", { event: "wait", dueAt: deferral.until });
+  }
+  const hash = factsHash(pb.decisionFacts ? pb.decisionFacts(read.facts) : read.facts);
+  const stored = storedFacts(c.key, read.facts);
+  // D-ORC31: a verify step stores its facts only when its hold or its facts hash changed since the run's last one.
+  const verified = (holdReason: string | null, detail: Record<string, unknown> = {}) =>
+    prev && prev.holdReason === holdReason && prev.factsHash === hash ? detail : { ...detail, ...stored };
   const stale = freshnessHold(c.facts, read.observedAt, now);
   if (stale) {
-    await step("verify", attempt, "verify", "held", { holdReason: stale.hold, detail: { fact: stale.fact }, factsHash: hash });
-    return settle("held", { event: "hold", reason: `${stale.hold}: ${stale.fact}` });
+    await step("verify", attempt, "verify", "held", { holdReason: stale.hold, detail: verified(stale.hold, { fact: stale.fact }), factsHash: hash });
+    return settle("held", { event: "hold", reason: `${stale.hold}: ${stale.fact}` }, stale.hold);
   }
   const outcome = pb.resolved(read.facts);
   if (outcome) {
     await step("resolve", attempt, "resolve", "done", { detail: { outcome }, factsHash: hash });
-    return settle("resolved", { event: "resolve", outcome });
+    return settle("resolved", { event: "resolve", outcome }, `resolved_${outcome}`);
   }
   const gate = c.gate(read.facts);
   if ("hold" in gate) {
@@ -97,33 +183,95 @@ export async function runOne(d: OpsRunnerDeps, run: OpsRunRow): Promise<OpsRunVe
       // "Not yet" (ORC-K3b): the hold is on the record, the run stays open and is asked again. No `wait` STEP
       // is written — `countWaits` counts the playbook's own acted cycles, and a re-check is not one, so
       // waiting at a dock for an hour spends none of `maxAttempts` and no action key moves to a new cycle.
-      const dueAt = new Date(now.getTime() + c.holdRecheckMin! * 60_000).toISOString();
-      await step("verify", attempt, "verify", "held", { holdReason: gate.hold, factsHash: hash, detail: { recheckAt: dueAt } });
-      return settle("waiting", { event: "wait", dueAt });
+      const dueAt = minutesFrom(now, c.holdRecheckMin!);
+      await waitVerify(gate.hold, hash, verified(gate.hold, { recheckAt: dueAt }));
+      return settle("waiting", { event: "wait", dueAt }, gate.hold);
     }
-    await step("verify", attempt, "verify", "held", { holdReason: gate.hold, factsHash: hash });
-    return settle("held", { event: "hold", reason: gate.hold });
-  }
-  await step("verify", attempt, "verify", "done", { factsHash: hash });
-
-  for (const a of pb.plan(read.facts, run)) {
-    const r = await actOne(d, run, pb, a, cycle, hash, now);
-    if (r !== "next") return settle(r.verdict, r.settle);
+    await step("verify", attempt, "verify", "held", { holdReason: gate.hold, factsHash: hash, detail: verified(gate.hold) });
+    return settle("held", { event: "hold", reason: gate.hold }, gate.hold);
   }
 
-  const dueAt = new Date(now.getTime() + c.recheckAfterMin * 60_000).toISOString();
+  // D-ORC35: the gate says act; may the driver be messaged now? Asked of the planned driver-facing actions only.
+  const planned = pb.plan(read.facts, run);
+  const suppressed = await suppressionFor(d, run, planned, now);
+  const held = [...suppressed.values()][0] ?? null;
+  const recheckAt = minutesFrom(now, OPS_SUPPRESSION_RECHECK_MIN);
+  if (held) await waitVerify(held.hold, hash, verified(held.hold, { recheckAt, ...(held.detail ?? {}) }));
+  else await step("verify", attempt, "verify", "done", { factsHash: hash, detail: verified(null) });
+
+  for (const a of planned) {
+    const s = suppressed.get(a.stepKey);
+    if (s) {
+      await deferSuppressed(d, run, pb, a, cycle, s.hold, recheckAt);
+      continue;
+    }
+    const r = await actOne(d, run, pb, a, cycle, { hash, stored, facts: read.facts }, now);
+    if (r !== "next") return settle(r.verdict, r.settle, r.cancel ?? null);
+  }
+
+  // A suppression spends no attempt: no `wait` step, so the same cycle (and the same action keys) is asked again.
+  if (held) return settle("waiting", { event: "wait", dueAt: recheckAt });
+  const dueAt = minutesFrom(now, c.recheckAfterMin);
   await step("wait", cycle, "wait", "done", { detail: { dueAt } });
   return settle("waiting", { event: "wait", dueAt });
 }
 
-type ActResult = "next" | { verdict: OpsRunVerdict; settle: Parameters<OpsStore["settleRun"]>[2] };
+/** A suppressed action the run already decided — deferred, or confirmed and waiting — waits with the hold (D-ORC38). */
+async function deferSuppressed(d: OpsRunnerDeps, run: OpsRunRow, pb: AnyPlaybookRuntime, a: OpsPlannedAction, cycle: number, hold: string, until: string): Promise<void> {
+  const prior = await d.store.readStep(run.org_id, run, a.stepKey, cycle);
+  if (!prior?.actionId) return; // not decided yet: the verify step carries the hold, and nothing is opened
+  const action = await d.store.readAction(run.org_id, prior.actionId);
+  if (action?.status !== "pending") return;
+  const status = await d.store.deferAction(run.org_id, prior.actionId, until, hold, opsDeferredMaxMin(pb.contract));
+  if (status === "expired") await auditAction(d, run, prior.actionId, status, { capability: a.capability, why: hold });
+}
+
+type ActResult = "next" | { verdict: OpsRunVerdict; settle: OpsSettle; cancel?: string };
+
+/** This cycle's facts, as hashed, as stored on a step (D-ORC31), and as handed to the harm check (D-ORC33). */
+interface CycleFacts {
+  hash: string;
+  stored: Record<string, unknown>;
+  facts: unknown;
+}
+
+/** `opsStoredFacts`, with a facts payload too big to store said out loud: a decision nobody can re-read. */
+function storedFacts(playbookKey: string, facts: unknown): Record<string, unknown> {
+  const out = opsStoredFacts(facts);
+  if ("factsOmittedBytes" in out) console.warn("[ops] facts too large to store on the step; reviewers will see none", { playbook: playbookKey, bytes: out.factsOmittedBytes });
+  return out;
+}
+
+/** The D-ORC11 limit an action would break now, or null. */
+function limitHit(limits: OpsLimits, org: number, driver: number | null): "org_limit" | "driver_limit" | null {
+  return org >= limits.perOrgPerDay ? "org_limit" : driver !== null && driver >= limits.perDriverPerDay ? "driver_limit" : null;
+}
+
+/**
+ * Today's acts as the limits count them (D-ORC39): in Watch what it WOULD have done; above it every `acted` step
+ * and every prepared action still pending — so `confirm` can never prepare, nor a person approve, past a limit.
+ */
+async function actsToday(d: OpsRunnerDeps, run: OpsRunRow, playbookKey: string, mode: OpsMode, driverId: string | null, now: Date): Promise<{ org: number; driver: number | null }> {
+  const since = await d.dayStart(run.org_id, now);
+  if (mode === "watch") {
+    return {
+      org: await d.store.countSteps(run.org_id, playbookKey, ["would_act"], since, null),
+      driver: driverId ? await d.store.countSteps(run.org_id, playbookKey, ["would_act"], since, driverId) : null,
+    };
+  }
+  const sum = (n: { acted: number; approvedPending: number; unapprovedPending: number }) => n.acted + n.approvedPending + n.unapprovedPending;
+  return {
+    org: sum(await d.store.countActs(run.org_id, playbookKey, since, null)),
+    driver: driverId ? sum(await d.store.countActs(run.org_id, playbookKey, since, driverId)) : null,
+  };
+}
 
 /** One planned action under the mode read for it NOW. "next" = carry on to the run's next action. */
-async function actOne(d: OpsRunnerDeps, run: OpsRunRow, pb: AnyPlaybookRuntime, a: OpsPlannedAction, cycle: number, hash: string, now: Date): Promise<ActResult> {
+async function actOne(d: OpsRunnerDeps, run: OpsRunRow, pb: AnyPlaybookRuntime, a: OpsPlannedAction, cycle: number, cf: CycleFacts, now: Date): Promise<ActResult> {
   const c = pb.contract;
   const registry = d.registry ?? ACTION_REGISTRY;
   const contract = registry[a.capability];
-  if (!contract || !c.actions.includes(a.capability)) return { verdict: "failed", settle: { event: "fail", reason: `action "${a.capability}" is not declared by ${c.key} or not in the registry` } };
+  if (!contract || !c.actions.includes(a.capability)) return { verdict: "failed", settle: { event: "fail", reason: `action "${a.capability}" is not declared by ${c.key} or not in the registry` }, cancel: "undeclared_action" };
 
   const sw = await d.store.readSwitches(run.org_id, c.key);
   const mode = effectiveMode({
@@ -131,35 +279,36 @@ async function actOne(d: OpsRunnerDeps, run: OpsRunRow, pb: AnyPlaybookRuntime, 
     orgMode: orgPlaybookMode(sw.playbookMode, sw.orgCap),
     pilotVehicleIds: sw.pilotVehicleIds,
     holdoutVehicleIds: sw.holdoutVehicleIds,
+    pilotAll: sw.pilotAll,
     vehicleId: run.vehicle_id,
     actionRisk: contract.risk,
   });
   const principal = policyPrincipal(c.key);
   const record = (outcome: OpsStepOutcome, extra: { holdReason?: string; actionId?: string; why?: string } = {}) =>
     d.store.recordStep({
-      orgId: run.org_id, run, stepKey: a.stepKey, attempt: cycle, kind: "act", outcome, mode, principal, factsHash: hash,
+      orgId: run.org_id, run, stepKey: a.stepKey, attempt: cycle, kind: "act", outcome, mode, principal, factsHash: cf.hash,
       holdReason: extra.holdReason ?? null, actionId: extra.actionId ?? null,
-      detail: { playbook: c.key, capability: a.capability, driverId: a.driverId, ...(extra.why ? { why: extra.why } : {}) },
+      detail: { playbook: c.key, capability: a.capability, driverId: a.driverId, ...(extra.why ? { why: extra.why } : {}), ...cf.stored },
     });
 
   // Read immediately before the action: a switch thrown between two actions stops the second (D-ORC11).
   if (mode === "off") {
     await record("skipped", { why: KILL_SWITCH });
-    return { verdict: "cancelled", settle: { event: "cancel", reason: KILL_SWITCH } };
+    return { verdict: "cancelled", settle: { event: "cancel", reason: KILL_SWITCH }, cancel: KILL_SWITCH };
   }
 
+  const limits: OpsLimits = { ...c.limits, ...(sw.limits ?? {}) };
+  const send: SendContext = { pb, facts: cf.facts, limits, now };
   const prior = await d.store.readStep(run.org_id, run, a.stepKey, cycle);
-  if (prior) return resumeAction(d, run, c.key, a, contract, mode, prior, cycle);
+  if (prior) return resumeAction(d, run, a, contract, mode, prior, cycle, send);
 
-  const limits = { ...c.limits, ...(sw.limits ?? {}) };
-  const counted: OpsStepOutcome[] = mode === "watch" ? ["would_act"] : ["acted", "awaiting_confirm"];
-  const since = await d.dayStart(run.org_id, now);
-  const orgToday = await d.store.countSteps(run.org_id, c.key, counted, since, null);
-  const driverToday = a.driverId ? await d.store.countSteps(run.org_id, c.key, counted, since, a.driverId) : null;
-  const limit = orgToday >= limits.perOrgPerDay ? "org_limit" : driverToday !== null && driverToday >= limits.perDriverPerDay ? "driver_limit" : null;
+  const today = await actsToday(d, run, c.key, mode, a.driverId, now);
+  const limit = limitHit(limits, today.org, today.driver);
   if (limit) {
     await record("held", { holdReason: limit });
-    return { verdict: "held", settle: { event: "hold", reason: limit } };
+    // D-ORC11 + D-ORC40: "a breach holds and opens one case" — the engine's own, in every mode but off.
+    await openEngineCase(d, run, pb, { kind: "limit_breach", attempt: cycle, severity: "high", subjectKey: c.key, why: { limit, capability: a.capability } }, now);
+    return { verdict: "held", settle: { event: "hold", reason: limit }, cancel: limit };
   }
 
   if (mode === "watch") {
@@ -169,23 +318,36 @@ async function actOne(d: OpsRunnerDeps, run: OpsRunRow, pb: AnyPlaybookRuntime, 
   }
   if (!d.executors[a.capability]) {
     await record("held", { holdReason: "no_executor" });
-    return { verdict: "held", settle: { event: "hold", reason: `no_executor: ${a.capability}` } };
+    return { verdict: "held", settle: { event: "hold", reason: `no_executor: ${a.capability}` }, cancel: "no_executor" };
   }
   const opened = await d.store.openAction({ orgId: run.org_id, run, stepKey: a.stepKey, attempt: cycle, capability: a.capability, principal, request: a.request });
-  if (mode === "confirm") {
+  // D-ORC39 / D-ORC40: confirm waits for a person only when the action asks for one. An approval-`none` action —
+  // a case, which IS the human checkpoint — runs in confirm as in act.
+  if (mode === "confirm" && contract.approval !== "none") {
     await record("awaiting_confirm", { actionId: opened.actionId });
     return { verdict: "awaiting_confirm", settle: { event: "request_confirm" } };
   }
   await record("acted", { actionId: opened.actionId });
-  await execute(d, run, c.key, a, contract, mode, opened.actionId, null, cycle);
-  return "next";
+  return execute(d, run, a, contract, mode, opened.actionId, null, cycle, send);
 }
 
+/** What a send needs beyond the action: its playbook, this cycle's facts and the limits read for it. */
+interface SendContext {
+  pb: AnyPlaybookRuntime;
+  facts: unknown;
+  limits: OpsLimits;
+  now: Date;
+}
+
+/** The step a confirmed action's run writes when it acts on the approval (D-ORC39): its own key, so it never collides with the decision's. */
+const confirmedStepKey = (stepKey: string) => `confirmed_${stepKey}`.slice(0, 63);
+
 /**
- * The step for this key was already written — by this cycle before a crash, or before a person confirmed.
- * Nothing is decided again; only an action that provably never started may run.
+ * The step for this key was already written — by this cycle before a crash, before a person confirmed, or before
+ * the executor deferred it. Nothing is decided again; only an action that provably never went out may run, and
+ * only on THIS cycle's facts, which the gate has just passed (D-ORC38's re-check before a deferred send).
  */
-async function resumeAction(d: OpsRunnerDeps, run: OpsRunRow, key: string, a: OpsPlannedAction, contract: ActionContract, mode: OpsMode, prior: { outcome: OpsStepOutcome; actionId: string | null }, cycle: number): Promise<ActResult> {
+async function resumeAction(d: OpsRunnerDeps, run: OpsRunRow, a: OpsPlannedAction, contract: ActionContract, mode: OpsMode, prior: { outcome: OpsStepOutcome; actionId: string | null }, cycle: number, send: SendContext): Promise<ActResult> {
   if (!prior.actionId) return "next"; // would_act, held or skipped: decided, recorded, done
   const action = await d.store.readAction(run.org_id, prior.actionId);
   if (!action) return { verdict: "failed", settle: { event: "fail", reason: `step names action ${prior.actionId}, which does not exist` } };
@@ -195,40 +357,106 @@ async function resumeAction(d: OpsRunnerDeps, run: OpsRunRow, key: string, a: Op
     return "next";
   }
   if (action.status !== "pending") return "next";
-  if (action.approvedBy === null && mode !== "act") return { verdict: "awaiting_confirm", settle: { event: "request_confirm" } };
-  await execute(d, run, key, a, contract, mode, prior.actionId, action.approvedBy, cycle);
+  if (mode === "watch") {
+    // Lowered since the decision (a person, the breaker): the decision no longer has the mode it was made under.
+    const status = await d.store.actionTransition(run.org_id, prior.actionId, "cancel", null, "cancelled: the mode fell to watch");
+    await auditAction(d, run, prior.actionId, status, { capability: a.capability, why: "mode_lowered" });
+    return "next";
+  }
+  if (action.approvedBy === null && mode !== "act" && contract.approval !== "none") return { verdict: "awaiting_confirm", settle: { event: "request_confirm" } };
+  if (action.approvedBy !== null) {
+    const r = await actOnApproval(d, run, a, prior.actionId, action.approvedBy, mode, cycle, send);
+    if (r !== "next") return r;
+  }
+  return execute(d, run, a, contract, mode, prior.actionId, action.approvedBy, cycle, send);
+}
+
+/**
+ * D-ORC39: a confirmed action is an act. The limits are asked again as it runs — approvals could otherwise add up
+ * past one — and its `acted` step names who approved it, so caps, spacing and the record all see it. A replay
+ * finds that step and asks nothing twice.
+ */
+async function actOnApproval(d: OpsRunnerDeps, run: OpsRunRow, a: OpsPlannedAction, actionId: string, approvedBy: string, mode: OpsMode, cycle: number, send: SendContext): Promise<ActResult> {
+  const c = send.pb.contract;
+  const key = confirmedStepKey(a.stepKey);
+  if (await d.store.readStep(run.org_id, run, key, cycle)) return "next";
+  const record = (outcome: OpsStepOutcome, holdReason: string | null = null) =>
+    d.store.recordStep({
+      orgId: run.org_id, run, stepKey: key, attempt: cycle, kind: "act", outcome, mode, principal: policyPrincipal(c.key), actionId, holdReason,
+      detail: { playbook: c.key, capability: a.capability, driverId: a.driverId, approvedBy, decisionStepKey: a.stepKey },
+    });
+  // Everything counted today except this approval itself, which is one of the pending ones.
+  const today = await actsToday(d, run, c.key, mode, a.driverId, send.now);
+  const limit = limitHit(send.limits, today.org - 1, today.driver === null ? null : today.driver - 1);
+  if (limit) {
+    await record("held", limit);
+    await openEngineCase(d, run, send.pb, { kind: "limit_breach", attempt: cycle, severity: "high", subjectKey: c.key, why: { limit, capability: a.capability, approvedBy } }, send.now);
+    return { verdict: "held", settle: { event: "hold", reason: limit }, cancel: limit };
+  }
+  await record("acted");
   return "next";
 }
 
-async function execute(d: OpsRunnerDeps, run: OpsRunRow, key: string, a: OpsPlannedAction, contract: ActionContract, mode: OpsMode, actionId: string, approvedBy: string | null, cycle: number): Promise<void> {
-  const executor = d.executors[a.capability]!;
+/**
+ * One call and what it means for the run (D-ORC38): a result is recorded and judged; `deferred` keeps the action
+ * pending and the run waits for it; `held` (an opt-out) cancels it and ends the run held with that reason.
+ */
+async function execute(d: OpsRunnerDeps, run: OpsRunRow, a: OpsPlannedAction, contract: ActionContract, mode: OpsMode, actionId: string, approvedBy: string | null, cycle: number, send: SendContext): Promise<ActResult> {
+  const c = send.pb.contract;
   const idempotencyKey = opsIdempotencyKey(run.id, a.stepKey, cycle);
-  // BEFORE the call: from here a crash means "maybe sent", which is reconciled, never retried.
-  await d.store.actionTransition(run.org_id, actionId, "mark_sent");
-  let out: Awaited<ReturnType<OpsActionExecutor["execute"]>>;
-  try {
-    out = await withTimeout(executor.execute({ orgId: run.org_id, actionId, idempotencyKey, request: a.request }), contract.timeoutMs);
-  } catch (e) {
-    out = { kind: "unknown", error: e instanceof Error ? e.message : String(e) };
+  const { out, status } = await callExecutor(d, run, { capability: a.capability, contract, actionId, idempotencyKey, request: a.request, approvedBy, mode });
+  if (out.kind === "deferred") {
+    const deferred = await d.store.deferAction(run.org_id, actionId, out.until, out.reason, opsDeferredMaxMin(c));
+    if (deferred === "pending") return { verdict: "waiting", settle: { event: "wait", dueAt: out.until } };
+    await auditAction(d, run, actionId, deferred, { capability: a.capability, why: out.reason, mode, approvedBy });
+    return "next"; // expired: the decision is spent; the run carries on and decides again on its next cycle
   }
-  const status =
-    out.kind === "succeeded"
-      ? await d.store.actionTransition(run.org_id, actionId, "succeed", out.result)
-      : out.kind === "failed"
-        ? await d.store.actionTransition(run.org_id, actionId, "fail", null, out.error)
-        : await d.store.actionTransition(run.org_id, actionId, "mark_unverified", null, out.error);
-  // The policy acted, not a person: actor null, principal named (AI-NATIVE §10). A confirmer is named too.
-  await d.audit({
-    orgId: run.org_id,
-    actorId: null,
-    action: `ops.action.${status}`,
-    entity: "ops_action",
-    entityId: actionId,
-    meta: { principal: policyPrincipal(key), playbook: key, playbookVersion: run.playbook_version, capability: a.capability, runId: run.id, mode, approvedBy },
-  });
+  if (out.kind === "held") {
+    const cancelled = await d.store.actionTransition(run.org_id, actionId, "cancel", null, `held: ${out.reason}`);
+    await auditAction(d, run, actionId, cancelled, { capability: a.capability, why: out.reason, mode, approvedBy });
+    await d.store.recordStep({
+      orgId: run.org_id, run, stepKey: `held_${a.stepKey}`.slice(0, 63), attempt: cycle, kind: "verify", outcome: "held", holdReason: out.reason,
+      principal: policyPrincipal(c.key), actionId, detail: { playbook: c.key, capability: a.capability, driverId: a.driverId },
+    });
+    return { verdict: "held", settle: { event: "hold", reason: out.reason }, cancel: out.reason };
+  }
+  // A call that failed reached nobody; anything else may have (`unverified` included), so it is judged.
+  if (status !== "failed") await judgeSend(d, run, a, contract, actionId, cycle, send);
+  return "next";
 }
 
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
-  let timer: NodeJS.Timeout;
-  return Promise.race([p, new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms)))]).finally(() => clearTimeout(timer));
+/**
+ * D-ORC33's machine check of one send, the moment it returns: the seven machine kinds over the facts the cycle
+ * decided on and the engine's own ledger, recorded as the send's `harm_<step>` step. Harmful → 0703 appends
+ * `harm_flagged` and lowers the playbook to `watch` in the same transaction; the next action of this very cycle
+ * reads the switches again (D-ORC11) and finds Watch. The urgent engine case is opened from that event by the
+ * tick's sweep (runnerRails.ts `openHarmCases`), the same way for a reviewer's flag.
+ *
+ * A check that throws is logged and the run carries on: the send already happened, and a send with no check is
+ * counted `harmUnchecked` by the evidence, which refuses `confirm → act` — the missing record fails closed.
+ */
+async function judgeSend(d: OpsRunnerDeps, run: OpsRunRow, a: OpsPlannedAction, contract: ActionContract, actionId: string, cycle: number, send: SendContext): Promise<void> {
+  const c = send.pb.contract;
+  try {
+    const since = await d.dayStart(run.org_id, send.now);
+    const counted = (n: { acted: number; approvedPending: number }) => n.acted + n.approvedPending;
+    const org = counted(await d.store.countActs(run.org_id, c.key, since, null));
+    const driver = a.driverId ? counted(await d.store.countActs(run.org_id, c.key, since, a.driverId)) : null;
+    const priorSends = await d.store.countSends(run.org_id, run, a.stepKey, actionId);
+    const check = checkHarm({
+      driverFacing: actionReachesDriver(contract),
+      recipientDriverId: a.driverId,
+      facts: send.pb.harmFacts?.(send.facts, a) ?? {},
+      engine: { priorSendsForStep: priorSends, today: { driver, org }, limits: send.limits },
+    });
+    const out = await d.store.recordHarmCheck({
+      orgId: run.org_id, run, actionId, stepKey: harmCheckStepKey(a.stepKey), attempt: cycle, principal: policyPrincipal(c.key), harmful: check.harmful, unchecked: check.unchecked,
+    });
+    if (check.harmful.length > 0) {
+      // The breaker's own alarm (D-ORC42) reads this line.
+      console.error("[ops] harmful send", { orgId: run.org_id, playbook: c.key, version: run.playbook_version, actionId, kinds: check.harmful, demoted: out.demoted });
+    }
+  } catch (e) {
+    console.error("[ops] harm check failed; the send counts as unchecked", { orgId: run.org_id, playbook: c.key, actionId, error: e instanceof Error ? e.message : String(e) });
+  }
 }

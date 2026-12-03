@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { CARD_CAPABILITY_CONTRACTS } from "../efs/registry.js";
-import { buildActionRegistry, defineAction, modeCeilingForRisk, type ActionContract } from "./action.js";
+import { actionReachesDriver, buildActionRegistry, defineAction, modeCeilingForRisk, type ActionContract } from "./action.js";
 import { EFS_CARD_ACTION_RISK, efsCardActions } from "./efs.js";
 import { ACTION_REGISTRY } from "./index.js";
 
@@ -75,5 +75,13 @@ describe("EFS card capabilities mapped, not rewritten", () => {
   it("the registry holds every card action under efs.<key>", () => {
     expect(Object.keys(ACTION_REGISTRY).filter((k) => k.startsWith("efs.")).sort())
       .toEqual(Object.keys(CARD_CAPABILITY_CONTRACTS).map((k) => `efs.${k}`).sort());
+  });
+});
+
+describe("actionReachesDriver (D-ORC33, D-ORC34; ORC-K5)", () => {
+  it("is read off the declared target: lane M's driver messages reach a driver, an EFS card action does not", () => {
+    expect(actionReachesDriver(ACTION_REGISTRY["messaging.message_driver"]!)).toBe(true);
+    expect(actionReachesDriver(ACTION_REGISTRY["messaging.text_driver"]!)).toBe(true);
+    for (const a of efsCardActions()) expect(actionReachesDriver(a)).toBe(false);
   });
 });

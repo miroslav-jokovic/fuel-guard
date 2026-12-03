@@ -2,10 +2,10 @@
 // what On does where Watch only records. Composed from each owner's exported interface — the live truck
 // from samsara, the driver line from messaging, the record from idle — so no table is named here.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { stillIdlingAtSend, type IdleTextHold, type IdleTextKind } from "@silvicom/shared";
+import { IDLE_MESSAGE_CATEGORY, idleMessageTemplateKey, stillIdlingAtSend, type IdleTextHold, type IdleTextKind } from "@silvicom/shared";
 import type { Env } from "../env.js";
 import { recordIdleText } from "../modules/idle/index.js";
-import { driverLineTexter } from "../modules/messaging/index.js";
+import { driverLineTexter, driverMessageOptOuts } from "../modules/messaging/index.js";
 import { orgTimezone } from "../modules/org/index.js";
 import { readVehicleNow } from "../modules/samsara/index.js";
 
@@ -36,6 +36,12 @@ const texter = driverLineTexter(orgTimezone);
  *
  * The line then checks the number's own consent and STOP (`driverLineTexter.send`), the one place every
  * driver-line text passes, so an idle text can never reach a number the office's training texts could not.
+ *
+ * D-ORC37: the driver's `idling` opt-out is read again here, after the live re-check and before the line, as the
+ * orchestrator's own driver actions read it (`optedOutOf`) — the gate held on it a minute ago (`gatherIdleFacts`),
+ * and an opt-out recorded in that minute (a STOP to another carrier's number, the app's control) still holds the
+ * text. The ledger row the line writes carries the driver and the categorised key (`idling.text.<kind>`), so a
+ * STOP to this text is tied to it and records the `idling` opt-out for the app as well.
  */
 export async function sendIdleText(admin: SupabaseClient, env: Env, orgId: string, t: IdleSend, now: Date): Promise<IdleSendOutcome> {
   if (!t.samsaraVehicleId) return { kind: "held", hold: "stale_position" };
@@ -48,7 +54,11 @@ export async function sendIdleText(admin: SupabaseClient, env: Env, orgId: strin
   }
   if (!stillIdlingAtSend(t.startedAt, live, now)) return { kind: "held", hold: "stopped_before_text" };
 
-  const r = await texter.send(admin, env, orgId, t.phone, t.body, now);
+  if (t.driverId && (await driverMessageOptOuts(admin, orgId, [t.driverId])).get(t.driverId)?.has(IDLE_MESSAGE_CATEGORY)) {
+    return { kind: "held", hold: "stopped" };
+  }
+
+  const r = await texter.send(admin, env, orgId, t.phone, t.body, now, { driverId: t.driverId, templateKey: idleMessageTemplateKey(t.kind) });
   const recorded = await recordIdleText(admin, orgId, {
     episodeId: t.episodeId,
     driverId: t.driverId,

@@ -37,6 +37,8 @@ export interface IdlingSwitches {
   orgCap: OpsMode | null;
   pilotVehicleIds: readonly string[];
   holdoutVehicleIds: readonly string[];
+  /** `pilot: all` (D-ORC34, ORC-K5): an explicit owner act. Without it an empty pilot list is nobody. */
+  pilotAll?: boolean;
 }
 
 /**
@@ -55,6 +57,7 @@ export function idlingVehicleMode(sw: IdlingSwitches, vehicleId: string): OpsMod
       orgMode,
       pilotVehicleIds: sw.pilotVehicleIds,
       holdoutVehicleIds: sw.holdoutVehicleIds,
+      pilotAll: sw.pilotAll,
       vehicleId,
       actionRisk: action.risk,
     });

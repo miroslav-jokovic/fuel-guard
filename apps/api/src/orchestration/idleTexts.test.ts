@@ -20,6 +20,7 @@ vi.mock("../modules/samsara/index.js", async (importOriginal) => ({
 }));
 
 const { runIdleTexts, __resetBlipMemory } = await import("./idleTexts.js");
+const { sendIdleText } = await import("./idleTextsSend.js");
 const { __resetYardCache } = await import("./idleTextsFacts.js");
 
 const ORG = "org-1";
@@ -38,7 +39,7 @@ const HOS_D1 = { samsara_driver_id: "d1", samsara_vehicle_id: "s1", duty_status:
 /** ORC-P2: the orchestrator's switches for the `idling` playbook, as `readSwitches` reads them (0691, 0700). */
 type Ops = { mode: string; pilot?: string[]; holdout?: string[]; acts?: unknown[]; runs?: unknown[] };
 
-function recorder(over: { v1?: Record<string, unknown>; mode?: string; openEpisodes?: unknown[]; numbers?: unknown[]; hos?: unknown; episodes?: (q: RecordedQuery) => unknown; ops?: Ops } = {}) {
+function recorder(over: { v1?: Record<string, unknown>; mode?: string; openEpisodes?: unknown[]; numbers?: unknown[]; optOuts?: unknown[]; hos?: unknown; episodes?: (q: RecordedQuery) => unknown; ops?: Ops } = {}) {
   const newEpisode = { id: "ep-new", vehicle_id: "v1", idle_since: ago(25), started_lat: ELGIN.lat, started_lng: ELGIN.lng, samsara_incident_url: null };
   return createSupabaseRecorder({
     tables: {
@@ -51,6 +52,7 @@ function recorder(over: { v1?: Record<string, unknown>; mode?: string; openEpiso
       driver_hos_clocks: (over.hos ?? [HOS_D1]) as never,
       drivers: [{ id: "drv-1", phone: "(708) 555-0123", samsara_driver_id: "d1" }],
       driver_text_numbers: over.numbers ?? [],
+      driver_message_optouts: (over.optOuts ?? []) as never,
       samsara_warnings: [],
       organizations: [{ name: "Silvicom", dot_number: null, address_line1: null, city: null, state: null, postal_code: null }],
       ...(over.ops
@@ -201,6 +203,43 @@ describe("idle texts — On sends (IT5, D-IT5, D-IT7)", () => {
     expect(rec.writtenRows("idle_episodes").find((row) => row.decision)).toMatchObject({ decision: "texted", hold_reason: null });
     // ops_global_switch: the idling detector (ORC-P1) reads the platform kill switch, which has no org (0700).
     expectOrgScoped(rec, ORG, { exempt: ["ops_global_switch"] });
+  });
+
+  it("an idling send to an opted-out driver is held", async () => {
+    // D-ORC37: the driver's STOP to an earlier idle text recorded an `idling` opt-out; the number itself agreed
+    // again since (or the opt-out came from the app). The gate holds `stopped`, and the send's own check holds
+    // a text decided in the minute before the opt-out landed.
+    const IDLING_OUT = [{ driver_id: "drv-1", category: "idling", state: "opted_out", source: "sms_stop", recorded_at: ago(60) }];
+    const rec = recorder({ mode: "on", numbers: AGREED, optOuts: IDLING_OUT });
+    expect(await runIdleTexts(rec.client, env, ORG, NOW)).toMatchObject({ texted: 0, failed: 0 });
+    expect(sms.send).not.toHaveBeenCalled();
+    expect(rec.writtenRows("idle_texts")).toEqual([]);
+    expect(rec.writtenRows("idle_episodes").find((row) => row.decision)).toMatchObject({ decision: "held", hold_reason: "stopped" });
+
+    const direct = recorder({ mode: "on", numbers: AGREED, optOuts: IDLING_OUT });
+    const t = { episodeId: "ep-new", startedAt: ELGIN, samsaraVehicleId: "s1", driverId: "drv-1", phone: "+17085550123", kind: "first" as const, body: "x" };
+    expect(await sendIdleText(direct.client, env, ORG, t, NOW)).toEqual({ kind: "held", hold: "stopped" });
+    expect(sms.send).not.toHaveBeenCalled();
+    expectOrgScoped(direct, ORG);
+
+    // Another category's opt-out does not touch idle texts.
+    const other = recorder({ mode: "on", numbers: AGREED, optOuts: [{ ...IDLING_OUT[0], category: "safety" }] });
+    expect(await runIdleTexts(other.client, env, ORG, NOW)).toMatchObject({ texted: 1 });
+  });
+
+  it("writes the text's ledger row with the driver and the categorised key a STOP reads back (D-ORC37)", async () => {
+    // The ledger validates ids, so this one runs the send alone with real-shaped ones.
+    const org = "11111111-1111-4111-8111-111111111111";
+    const driverId = "22222222-2222-4222-8222-222222222222";
+    const rec = createSupabaseRecorder({
+      tables: { driver_text_numbers: AGREED, driver_message_optouts: [], organizations: [{ timezone: "America/Chicago" }] },
+      rpc: { record_communication: "comm-1" },
+    });
+    const t = { episodeId: "ep-new", startedAt: ELGIN, samsaraVehicleId: "s1", driverId, phone: "+17085550123", kind: "second" as const, body: "x" };
+    await sendIdleText(rec.client, env, org, t, NOW);
+    expect(sms.send).toHaveBeenCalledTimes(1);
+    const ledger = rec.rpcs().find((c) => c.fn === "record_communication");
+    expect(ledger?.args).toMatchObject({ p_template_key: "idling.text.second", p_driver_id: driverId });
   });
 
   it("judges the real consent: a number that never agreed is held, and nothing is sent", async () => {

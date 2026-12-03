@@ -67,20 +67,41 @@ export function messageStatusText(c: Pick<FollowUpCommunication, "status" | "sta
   return c.statusAt && c.status !== "unknown" ? `${label} ${formatDisplayDateTime(c.statusAt)}` : label;
 }
 
-/** "Held — Ran out of attempts" / "Waiting": where the run stands, with why it ended when it did. */
-export function runStateText(run: Pick<OpsRunTimeline["run"], "state" | "reason">): string {
+/** The run's playbook's words for its own holds, by key (`FollowUpDetail.holdLabels`, ORC-C4). */
+type HoldLabels = Readonly<Record<string, string>>;
+
+/**
+ * "Held — Ran out of attempts" / "Waiting": where the run stands, with why it ended when it did. A playbook's
+ * own hold reads as its declaration words it (`holdLabels`, served by the API from K4b's `playbookHoldLabel`).
+ */
+export function runStateText(run: Pick<OpsRunTimeline["run"], "state" | "reason">, holdLabels: HoldLabels = {}): string {
   const state = FOLLOW_UP_RUN_STATE_LABELS[run.state];
-  return run.reason ? `${state} — ${runHoldText(run.reason)}` : state;
+  return run.reason ? `${state} — ${runHoldText(run.reason, holdLabels)}` : state;
+}
+
+/**
+ * The action a run in `awaiting_confirm` waits on: the newest `awaiting_confirm` step's action and its
+ * capability (runner.ts writes both on that step, ORC-K3). Null when the run waits on nobody, or the step
+ * names no action — nothing to confirm then, so no buttons (ORC-C4).
+ */
+export function pendingConfirm(timeline: Pick<OpsRunTimeline, "run" | "steps">): { actionId: string; capability: string } | null {
+  if (timeline.run.state !== "awaiting_confirm") return null;
+  for (let i = timeline.steps.length - 1; i >= 0; i--) {
+    const s = timeline.steps[i]!;
+    if (s.outcome !== "awaiting_confirm") continue;
+    return s.actionId && s.detail.capability ? { actionId: s.actionId, capability: s.detail.capability } : null;
+  }
+  return null;
 }
 
 /**
  * The run's history, oldest first, with a minute-by-minute re-check folded into one row (`groupRunSteps`):
  * "Checked · held: counting" × 240 over four hours reads as one row with its count and span.
  */
-export function runRows(timeline: Pick<OpsRunTimeline, "steps">): { key: string; text: string; when: string }[] {
+export function runRows(timeline: Pick<OpsRunTimeline, "steps">, holdLabels: HoldLabels = {}): { key: string; text: string; when: string }[] {
   return groupRunSteps(timeline.steps).map((g, i) => {
     const what = `${FOLLOW_UP_RUN_STEP_KIND_LABELS[g.kind]} · ${FOLLOW_UP_RUN_STEP_OUTCOME_LABELS[g.outcome]}`;
-    const why = g.holdReason ? `: ${runHoldText(g.holdReason)}` : "";
+    const why = g.holdReason ? `: ${runHoldText(g.holdReason, holdLabels)}` : "";
     const times = g.count > 1 ? ` (×${g.count})` : "";
     const when = g.count > 1 ? `${formatDisplayDateTime(g.firstAt)} – ${formatDisplayDateTime(g.lastAt)}` : formatDisplayDateTime(g.firstAt);
     return { key: `${i}:${g.firstAt}`, text: `${what}${why}${times}`, when };

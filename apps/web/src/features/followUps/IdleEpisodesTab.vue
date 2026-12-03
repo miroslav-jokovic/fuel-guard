@@ -22,7 +22,9 @@ import {
 
 /**
  * Follow-ups › Idling (IDLE-TEXTS-PLAN IT4, D-IT11): every stop at which a parked truck idled 15+ minutes,
- * with the gate's decision — "Would text", "Held: waiting at a delivery", "Texted" — and its reason.
+ * with the gate's decision — "Would text", "Held: waiting at a delivery", "Texted" — and its reason. Since
+ * ORC-C4 (D-ORC41) it is the lower half of the one Idling tab: the idling playbook's cases above, these
+ * watched stops beneath.
  *
  * It is a LIST, not a call queue: ~300 stops a day would bury a desk built for ~22 lines (D-IT12). A line to
  * call opens on the desk only when a text did not work — which needs texts that were sent (IT5). Until
@@ -41,7 +43,12 @@ import {
  * its column, and the counts line above the list is the key: each count wears its rows' colour.
  */
 const PAGE_SIZE = 20;
-const qs = useQueryState();
+/**
+ * Its own URL scope (`stops.search`, `stops.page`, `stops.sort`…): since ORC-C4 (D-ORC41) the stops sit under
+ * the Idling category's cases on ONE tab, and both lists keep a search, a page and a sort — unscoped, typing in
+ * one would filter the other, and "unit" sorts both.
+ */
+const qs = useQueryState("stops");
 /** A hand-edited date that is not a calendar day reads as unset (the Odometer page's rule). */
 const isoDay = (key: string) => {
   const p = qs.param(key);

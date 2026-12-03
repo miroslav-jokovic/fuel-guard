@@ -2954,6 +2954,11 @@ async function main() {
         `with u as (insert into auth.users (id, email) values (gen_random_uuid(), 'rls-ops@example.com') returning id) ` +
         `insert into ops_promotions (org_id, playbook_key, from_mode, to_mode, evidence, decided_by) ` +
         `select '${org}', 'rls_probe', 'off', 'watch', '{}', id from u;`,
+      // 0703 (ORC-K5, D-ORC31): the review ledger shape-checks its keys like the tables above; one verdict row.
+      ops_reviews: (org) =>
+        `with u as (insert into auth.users (id, email) values (gen_random_uuid(), 'rls-rev@example.com') returning id) ` +
+        `insert into ops_reviews (org_id, run_id, run_created_at, step_key, attempt, playbook_key, playbook_version, reviewer, verdict) ` +
+        `select '${org}', gen_random_uuid(), now(), 'probe', 1, 'rls_probe', 1, id, 'real' from u;`,
     },
   });
   console.log(

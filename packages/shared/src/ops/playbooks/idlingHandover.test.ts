@@ -24,6 +24,7 @@ function runnerSends(sw: IdlingSwitches, vehicleId: string): boolean {
       orgMode: orgPlaybookMode(sw.playbookMode, sw.orgCap),
       pilotVehicleIds: sw.pilotVehicleIds,
       holdoutVehicleIds: sw.holdoutVehicleIds,
+      pilotAll: sw.pilotAll,
       vehicleId,
       actionRisk: ACTION_REGISTRY[key]!.risk,
     });
@@ -36,7 +37,8 @@ function* everySwitch(): Generator<IdlingSwitches> {
     for (const playbookMode of MODES)
       for (const orgCap of CAPS)
         for (const pilotVehicleIds of [[], [PILOT]])
-          for (const holdoutVehicleIds of [[], [HOLDOUT]]) yield { globalDisabled, playbookMode, orgCap, pilotVehicleIds, holdoutVehicleIds };
+          for (const holdoutVehicleIds of [[], [HOLDOUT]])
+            for (const pilotAll of [false, true]) yield { globalDisabled, playbookMode, orgCap, pilotVehicleIds, holdoutVehicleIds, pilotAll };
 }
 
 describe("idle texts → idling playbook handover (ORC-P2, D-ORC17)", () => {
@@ -55,7 +57,7 @@ describe("idle texts → idling playbook handover (ORC-P2, D-ORC17)", () => {
         if (role === "playbook") handedOver += 1;
       }
     }
-    expect(combos).toBe(2 * 5 * 5 * 2 * 2 * 3);
+    expect(combos).toBe(2 * 5 * 5 * 2 * 2 * 2 * 3);
     expect(handedOver).toBeGreaterThan(0);
   });
 
@@ -76,10 +78,13 @@ describe("idle texts → idling playbook handover (ORC-P2, D-ORC17)", () => {
     }
   });
 
-  it("an empty pilot list is the whole fleet (lane K, ORC-K0): every truck but the holdout is the playbook's", () => {
+  it("an empty pilot list is nobody (D-ORC34): every truck stays idle texts'; only pilot: all hands over every truck but the holdout", () => {
     const sw: IdlingSwitches = { globalDisabled: false, playbookMode: "act", orgCap: null, pilotVehicleIds: [], holdoutVehicleIds: [HOLDOUT] };
-    expect(idleTextsRole(sw, OTHER)).toBe("playbook");
-    expect(idleTextsRole(sw, PILOT)).toBe("playbook");
-    expect(idleTextsRole(sw, HOLDOUT)).toBe("watch_only");
+    expect(idleTextsRole(sw, OTHER)).toBe("idle_texts");
+    expect(idleTextsRole(sw, PILOT)).toBe("idle_texts");
+    const all = { ...sw, pilotAll: true };
+    expect(idleTextsRole(all, OTHER)).toBe("playbook");
+    expect(idleTextsRole(all, PILOT)).toBe("playbook");
+    expect(idleTextsRole(all, HOLDOUT)).toBe("watch_only");
   });
 });

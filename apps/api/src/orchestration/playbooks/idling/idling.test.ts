@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { idleTextDecision, type IdleTextFacts, type IdleTextKind, type LoadStopFact, type OpsMode } from "@silvicom/shared";
+import { driverMessageCategory, idleTextDecision, type IdleTextFacts, type IdleTextKind, type IdlingFacts, type LoadStopFact, type OpsMode } from "@silvicom/shared";
 import { createOpsMemoryStore, type OpsMemoryStore } from "../../../testing/opsMemoryStore.js";
 import { opsTick, type AnyPlaybookRuntime, type OpsActionExecutor, type OpsRunnerDeps } from "../../../modules/ops/index.js";
 import { asExecution } from "../executors.js";
 import { IDLING_MAX_RUNS_PER_STOP, startIdlingRuns } from "./detector.js";
 import { idlingMessageId, idlingRuntime } from "./runtime.js";
+import type { OpsRunRow } from "../../../modules/ops/index.js";
 import { ownRecord, type IdlingWorld } from "./world.js";
 
 // ORC-P1 (OPERATIONS-ORCHESTRATOR-PLAN §8.3: "Parity: same decisions as IDLE-TEXTS on recorded days"). Each test
@@ -54,11 +55,13 @@ function gate(s: Scenario, now: Date, textsSent: IdleTextFacts["episode"]["texts
   };
 }
 
-function harness(s: Scenario) {
+function harness(s: Scenario, runtime: (r: ReturnType<typeof idlingRuntime>) => AnyPlaybookRuntime = (r) => r as AnyPlaybookRuntime) {
   let now = T0;
   const store: OpsMemoryStore = createOpsMemoryStore(() => now, ORG);
   store.switches.playbookMode = s.mode ?? "watch";
   store.switches.pilotVehicleIds = s.pilot ?? [];
+  // An empty pilot list is nobody (D-ORC34, ORC-K5): a scenario reaches a driver only through its own pilot.
+  store.switches.pilotAll = false;
   const open = (t: Date) => t.getTime() >= at(15).getTime() && t.getTime() < at(s.endsAt).getTime();
   const readWorld = async (_org: string, t: Date): Promise<IdlingWorld> => {
     const own = ownRecord(await store.recentActs(ORG, "idling", ["would_act", "acted"], new Date(t.getTime() - 86_400_000).toISOString()));
@@ -71,7 +74,7 @@ function harness(s: Scenario) {
   };
   const deps: OpsRunnerDeps = {
     store,
-    playbooks: new Map([["idling", idlingRuntime(readWorld) as AnyPlaybookRuntime]]),
+    playbooks: new Map([["idling", runtime(idlingRuntime(readWorld))]]),
     executors: s.executors ?? {},
     audit: async () => true,
     dayStart: async () => "2026-12-01T06:00:00.000Z",
@@ -175,13 +178,13 @@ describe("idling playbook v2 (ORC-P2) — our app first, then SMS, and every pat
   });
 
   it("the app message drops the line's STOP keyword; the text keeps it", async () => {
-    const app = harness({ endsAt: 30, hasLiveApp: true, mode: "act", executors: counting().executors });
+    const app = harness({ endsAt: 30, hasLiveApp: true, mode: "act", pilot: [TRUCK], executors: counting().executors });
     await app.play(25);
-    expect(app.store.actions[0]!.request).toMatchObject({ templateKey: "idle_app_first" });
+    expect(app.store.actions[0]!.request).toMatchObject({ templateKey: "idling.app.first" });
     expect(String(app.store.actions[0]!.request.text)).not.toContain("STOP");
-    const sms = harness({ endsAt: 30, mode: "act", executors: counting().executors });
+    const sms = harness({ endsAt: 30, mode: "act", pilot: [TRUCK], executors: counting().executors });
     await sms.play(25);
-    expect(sms.store.actions[0]!.request).toMatchObject({ templateKey: "idle_text_first" });
+    expect(sms.store.actions[0]!.request).toMatchObject({ templateKey: "idling.text.first" });
     expect(String(sms.store.actions[0]!.request.text)).toContain("Reply STOP to end.");
   });
 
@@ -201,7 +204,7 @@ describe("idling playbook v2 (ORC-P2) — our app first, then SMS, and every pat
     const sent = counting();
     const act = harness({ endsAt: 90, hasLiveApp: true, mode: "act", pilot: [TRUCK], executors: sent.executors });
     await act.play(95);
-    expect(sent.calls.map((c) => [c.capability, c.request.templateKey])).toEqual([["messaging.message_driver", "idle_app_first"], ["messaging.message_driver", "idle_app_second"]]);
+    expect(sent.calls.map((c) => [c.capability, c.request.templateKey])).toEqual([["messaging.message_driver", "idling.app.first"], ["messaging.message_driver", "idling.app.second"]]);
   });
 });
 
@@ -212,8 +215,37 @@ describe("driver message executors (ORC-P2) — lane M's outcome as the outbox's
     [{ outcome: "uncertain", communicationId: null }, { kind: "unknown", error: "uncertain (communication not recorded)" }],
     [{ outcome: "refused", reason: "no_live_app", communicationId: null }, { kind: "failed", error: "refused: no_live_app" }],
     [{ outcome: "held", reason: "quiet_hours", communicationId: null }, { kind: "failed", error: "held: quiet_hours" }],
+    [{ outcome: "opted_out", category: "idling", communicationId: null }, { kind: "held", reason: "opted_out" }],
   ] as const)("%j → %j (uncertain is never retried, D-ORC15)", (out, exec) => {
     expect(asExecution(out)).toEqual(exec);
+  });
+});
+
+describe("idling verify-step volume (D-ORC43, ORC-K6b measurement)", () => {
+  // The plan's ≤ 3,000 steps a day assumes an unchanged hold is written at most every 15 minutes. This replays
+  // the pickup scenario's hour at the dock (83 claims of one run) and counts verify rows. The idling facts carry
+  // the clock (`gate.now`, `idleMinutes`, each sample's time), so their hash changes on every re-check and the
+  // heartbeat cannot skip one: that is the first figure. The second hashes the facts without those fields — what
+  // a `decisionFacts` on the idling runtime would do (runtime.ts, lane P's to write) — and is the saving it buys.
+  const dock = { endsAt: 125, stops: [{ ...ELGIN, arrivedOrDueAt: at(0).toISOString(), leftOrEndsAt: null, arrivedNotDeparted: true }] };
+  const verifies = (h: ReturnType<typeof harness>) => h.store.steps.filter((x) => x.kind === "verify").length;
+  const withoutClock = (r: ReturnType<typeof idlingRuntime>): AnyPlaybookRuntime => ({
+    ...r,
+    decisionFacts: (f: IdlingFacts) => ({
+      ...f,
+      idleMinutes: null,
+      position: null,
+      gate: f.gate && { ...f.gate, now: null, episode: { ...f.gate.episode, latest: { ...f.gate.episode.latest, sampledAt: null } }, hos: f.gate.hos && { ...f.gate.hos, fetchedAt: null } },
+    }),
+  });
+
+  it("an hour at the dock writes a verify row on every re-check while the facts carry the clock, and nine without it", async () => {
+    const asBuilt = harness(dock);
+    await asBuilt.play(130);
+    const lean = harness(dock, withoutClock);
+    await lean.play(130);
+    expect(lean.wouldAct()).toEqual(asBuilt.wouldAct()); // the same decisions either way
+    expect({ claims: asBuilt.store.runs[0]!.attempts, asBuilt: verifies(asBuilt), withoutClock: verifies(lean) }).toEqual({ claims: 83, asBuilt: 82, withoutClock: 9 });
   });
 });
 
@@ -268,5 +300,17 @@ describe("idling runtime (ORC-P1)", () => {
     expect(a).not.toBe(idlingMessageId("run-1", "second"));
     expect(a).not.toBe(idlingMessageId("run-2", "first"));
     expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  });
+
+  it("plans the message under a categorised template key, so a STOP to it opts the driver out of idling (D-ORC37)", async () => {
+    const now = at(20);
+    const g = gate({ endsAt: 90 }, now, [], []);
+    const rt = idlingRuntime(async () => ({ mode: "watch", carrier: "Silvicom", episodes: new Map(), sampledAt: new Map() }));
+    const facts = { open: true, position: { sampledAt: g.episode.latest.sampledAt }, gate: g, driverId: DRIVER, hasLiveApp: false, carrier: "Silvicom", unitNumber: "765", idleMinutes: 20 };
+    const [action] = rt.plan(facts, { id: "run-1" } as OpsRunRow);
+    expect(action!.request).toMatchObject({ templateKey: "idling.text.first" });
+    expect(driverMessageCategory(String(action!.request.templateKey))).toBe("idling");
+    // A driver who opted out of idling is judged `stopped` by the facts (`gatherIdleFacts`): nothing is planned.
+    expect(rt.plan({ ...facts, gate: { ...g, driver: { ...g.driver!, consent: "stopped" } } }, { id: "run-1" } as OpsRunRow)).toEqual([]);
   });
 });

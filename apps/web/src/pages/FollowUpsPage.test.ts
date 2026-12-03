@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ref } from "vue";
 import { createPinia } from "pinia";
 import { flushPromises, mount } from "@vue/test-utils";
@@ -26,11 +26,17 @@ const lines = [
   line("braking", { lastAt: "2026-11-28T00:14:23Z", looksFixed: true, status: "called", personKey: "driver:bo" }),
 ];
 
+/** The API's answer for the desk under test (D-ORC41): the shop's desk unless a test says otherwise. */
+const COUNTS = { maintenance: 0, idling: 0, safety: 3, compliance: 0, route: 0 };
+const shopDesk = () => ({ lines, desk: "maintenance", categories: ["maintenance", "idling"], onCall: null as number | null, counts: COUNTS, closedLimit: 200 });
+let listData = shopDesk();
+/** What the page asked for: its desk and tab. */
+const asked: { desk: string; category: string }[] = [];
 vi.mock("@/features/followUps/useFollowUps", () => ({
-  useFollowUpsQuery: () => ({
-    data: ref({ lines, categories: ["maintenance", "safety", "compliance", "route"], counts: { maintenance: 0, safety: 3, compliance: 0, route: 0 } }),
-    isLoading: ref(false), isError: ref(false), isFetching: ref(false), refetch: vi.fn(),
-  }),
+  useFollowUpsQuery: (desk: { value: string }, category: { value: string }) => {
+    asked.push({ desk: desk.value, category: category.value });
+    return { data: ref(listData), isLoading: ref(false), isError: ref(false), isFetching: ref(false), refetch: vi.fn() };
+  },
   // Follow-ups › Idling (IDLE-TEXTS IT4): one held stop and one the gate would text.
   useIdleEpisodesQuery: () => ({
     data: ref({
@@ -46,7 +52,7 @@ vi.mock("@/features/followUps/useFollowUps", () => ({
     isLoading: ref(false), isError: ref(false), isFetching: ref(false), refetch: vi.fn(),
   }),
 }));
-// An office admin: the desk's screen is on for them, so the Idling tab shows (surfaceAllowed, as the API asks it).
+// An office admin.
 const session = { can: () => true, canView: () => true, canManage: true, role: "admin", sections: null, surfaces: null as Record<string, boolean> | null };
 vi.mock("@/stores/session", () => ({ useSessionStore: () => session }));
 // DataTable swaps to cards below 768px and jsdom has no matchMedia, so the breakpoints are stubbed: a
@@ -58,14 +64,14 @@ import FollowUpsPage from "./FollowUpsPage.vue";
 import FollowUpDrawer from "@/features/followUps/FollowUpDrawer.vue";
 import FollowUpGroupDrawer from "@/features/followUps/FollowUpGroupDrawer.vue";
 
-async function mountAt(url: string) {
+async function mountAt(url: string, desk?: "maintenance" | "safety" | "dispatch") {
   const router: Router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: "/shop/follow-ups", component: { template: "<div/>" }, meta: { title: "Follow-ups" } }],
+    routes: [{ path: "/:desk/follow-ups", component: { template: "<div/>" }, meta: { title: "Follow-ups" } }],
   });
   await router.push(url);
   await router.isReady();
-  const w = mount(FollowUpsPage, { global: { plugins: [router, createPinia()], stubs: { FollowUpDrawer: true, FollowUpGroupDrawer: true } } });
+  const w = mount(FollowUpsPage, { props: desk ? { desk } : {}, global: { plugins: [router, createPinia()], stubs: { FollowUpDrawer: true, FollowUpGroupDrawer: true } } });
   await flushPromises();
   const order = () => w.findAll("tbody tr").map((tr) => tr.text());
   return { w, router, order, query: () => router.currentRoute.value.query };
@@ -164,12 +170,56 @@ describe("the desk's views (C2)", () => {
   });
 });
 
-describe("FollowUpsPage — Idling tab (IDLE-TEXTS IT4, D-IT11)", () => {
+describe("FollowUpsPage — one desk per section (OPERATIONS-ORCHESTRATOR-PLAN D-ORC41, ORC-C4)", () => {
+  beforeEach(() => {
+    listData = shopDesk();
+    asked.length = 0;
+  });
+
+  it("asks the API for its own desk, and offers the categories the API gave it", async () => {
+    listData = { ...shopDesk(), desk: "safety", categories: ["safety", "compliance"] };
+    const { w } = await mountAt("/safety/follow-ups?category=compliance", "safety");
+    expect(asked.at(-1)).toEqual({ desk: "safety", category: "compliance" });
+    expect(w.findAll("[role=tab]").map((t) => t.text().replace(/\d+/g, "").trim())).toEqual(["All", "Safety", "Compliance"]);
+  });
+
+  it("offers an on-call role the other desks' urgent cases as one more tab, with their count", async () => {
+    listData = { ...shopDesk(), desk: "safety", categories: ["safety", "compliance"], onCall: 2 };
+    const { w } = await mountAt("/safety/follow-ups?category=on_call", "safety");
+    expect(asked.at(-1)).toEqual({ desk: "safety", category: "on_call" });
+    expect(w.get("[role=tab][aria-selected=true]").text()).toContain("On call · urgent");
+    expect(w.get("[role=tab][aria-selected=true]").text()).toContain("2");
+  });
+
+  it("shows Route's desk without tabs — All and Route would be one list said twice", async () => {
+    listData = { ...shopDesk(), desk: "dispatch", categories: ["route"] };
+    const { w } = await mountAt("/loads/follow-ups", "dispatch");
+    expect(asked.at(-1)).toEqual({ desk: "dispatch", category: "all" });
+    expect(w.findAll("[role=tab]")).toHaveLength(0);
+  });
+});
+
+describe("FollowUpsPage — the one Idling tab: cases on top, watched stops beneath (IDLE-TEXTS IT4, D-IT11, D-ORC41)", () => {
+  beforeEach(() => {
+    listData = shopDesk();
+    asked.length = 0;
+  });
+  const stopRows = (w: Awaited<ReturnType<typeof mountAt>>["w"]) => w.get("[data-test=idle-stops]").findAll("tbody tr").map((tr) => tr.text());
+
+  it("is ONE tab: the idling cases listed first, the stops beneath on the same tab", async () => {
+    const { w } = await mountAt("/shop/follow-ups?category=idling");
+    expect(w.findAll("[role=tab]").filter((t) => t.text().startsWith("Idling"))).toHaveLength(1);
+    expect(asked.at(-1)).toEqual({ desk: "maintenance", category: "idling" });
+    const cases = w.get("[data-follow-up-list]").element;
+    const stops = w.get("[data-test=idle-stops]").element;
+    expect(cases.compareDocumentPosition(stops) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("lists idle stops with the gate's decision and reason, and says Watch sends nothing", async () => {
-    const { w, order } = await mountAt("/shop/follow-ups?category=idling");
+    const { w } = await mountAt("/shop/follow-ups?category=idling");
     expect(w.text()).toContain("Idling");
     expect(w.find("[data-test=idle-mode-note]").text()).toContain("nothing is sent to drivers");
-    const rows = order();
+    const rows = stopRows(w);
     expect(rows).toHaveLength(2);
     expect(rows[0]).toContain("Truck 816");
     expect(rows[0]).toContain("Waiting at a pickup or delivery");
@@ -196,22 +246,16 @@ describe("FollowUpsPage — Idling tab (IDLE-TEXTS IT4, D-IT11)", () => {
     expect(rowOf("731").findAll(".ring-inset")).toHaveLength(0);
   });
 
-  it("is not offered to a person the Permissions page turned the desk off for", async () => {
-    session.surfaces = { "maintenance.follow-ups": false };
-    try {
-      const { w } = await mountAt("/shop/follow-ups?category=idling");
-      expect(w.find("[data-test=idle-mode-note]").exists()).toBe(false);
-    } finally {
-      session.surfaces = null;
-    }
+  it("is not offered where the API's desk lists no idling — the screen `/api/idle/episodes` asks too", async () => {
+    listData = { ...shopDesk(), categories: ["maintenance"] };
+    const { w } = await mountAt("/shop/follow-ups?category=idling");
+    expect(w.find("[data-test=idle-stops]").exists()).toBe(false);
   });
 
   it("is never offered on dispatch's Route follow-ups screen", async () => {
-    const router: Router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/loads/follow-ups", component: { template: "<div/>" } }] });
-    await router.push("/loads/follow-ups?category=idling");
-    await router.isReady();
-    const w = mount(FollowUpsPage, { props: { routeOnly: true }, global: { plugins: [router, createPinia()], stubs: { FollowUpDrawer: true, FollowUpGroupDrawer: true } } });
-    await flushPromises();
-    expect(w.find("[data-test=idle-mode-note]").exists()).toBe(false);
+    listData = { ...shopDesk(), desk: "dispatch", categories: ["route"] };
+    const { w } = await mountAt("/loads/follow-ups?category=idling", "dispatch");
+    expect(asked.at(-1)?.category).toBe("all");
+    expect(w.find("[data-test=idle-stops]").exists()).toBe(false);
   });
 });

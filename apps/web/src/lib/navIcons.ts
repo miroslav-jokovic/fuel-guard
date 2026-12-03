@@ -10,6 +10,7 @@ import {
   GaugeIcon,
   PhoneIcon,
   RouteIcon,
+  CheckCircleIcon,
   ClipboardDocumentCheckIcon,
   ClipboardDocumentListIcon,
   ClockIcon,
@@ -48,6 +49,7 @@ import {
   UsersIcon,
   VehicleIcon,
   TrainingIcon,
+  FlagIcon,
   type Icon,
 } from "@silvicom/ui/icons";
 
@@ -70,6 +72,8 @@ export const SURFACE_ICONS: Record<string, Icon> = {
   notes: PencilSquareIcon,
   // ORC-R1: past operations briefings — a report of figures. (Billing wears the document, Fleet report the average.)
   "ops.briefings": ReportChartIcon,
+  // ORC-R2b: grading a check's decisions — a verdict, ticked.
+  "ops.review": CheckCircleIcon,
 
   "fuel.log": PetrolPumpIcon,
   "fuel.cards": FuelCardIcon,
@@ -92,6 +96,9 @@ export const SURFACE_ICONS: Record<string, Icon> = {
   "dispatch.broker-mail": AtIcon, // an email address: the broker mail in a dispatcher's Outlook; no other item uses the @
 
   "safety.alerts": ExclamationTriangleIcon,
+  // Safety's follow-up desk (D-ORC41): driving events Samsara keeps flagging. Not the shop desk's phone — no
+  // two items wear one glyph (nav.test.ts).
+  "safety.follow-ups": FlagIcon,
   "safety.driver-performance": TrophyIcon,
   "safety.idling": ClockIcon,
   // A microscope for the DOT testing program (MEDSTOP-PLAN §7A.7). It wore the test tube until the
