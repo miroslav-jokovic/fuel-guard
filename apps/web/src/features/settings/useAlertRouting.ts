@@ -121,7 +121,22 @@ function useContactStep<V>(call: (v: V) => Promise<ApiResult<MyAlertContact>>, f
 }
 
 export const useStartAlertPhone = () => useContactStep<{ phone: string }>((v) => apiFetch("/api/me/alerts/phone", { method: "POST", body: { phone: v.phone, agreed: true } }), "Could not text that number.");
-export const useConfirmAlertPhone = () => useContactStep<{ code: string }>((v) => apiFetch("/api/me/alerts/phone/confirm", { method: "POST", body: v }), "Could not check the code.");
+// The page asks only with the consent box ticked, beside the code (Q-ORC21): `agreed` is that tick.
+export const useConfirmAlertPhone = () => useContactStep<{ code: string }>((v) => apiFetch("/api/me/alerts/phone/confirm", { method: "POST", body: { code: v.code, agreed: true } }), "Could not check the code.");
+/**
+ * Settings › Notifications' "Send confirmation code" for an on-call person the urgent text cannot reach
+ * (Q-ORC21): the person's own confirmation flow, started for them at the number on file. The list is re-read
+ * so the row says a code is out.
+ */
+export function useSendOnCallCode() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (userId: string): Promise<MyAlertContact> =>
+      myAlertContactSchema.parse(await read(apiFetch(`/api/alert-routing/on-call/${encodeURIComponent(userId)}/code`, { method: "POST", body: {} }), "Could not send the code.")),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ALERT_ROUTING_KEY }),
+  });
+}
+
 export const useStopAlertTexts = () => useContactStep<void>(() => apiFetch("/api/me/alerts/phone/stop", { method: "POST", body: {} }), "Could not stop text alerts.");
 
 /** The daily lumper reminder's switch (LUMPER-REVISED-RC-PLAN D-LRC9), its author, and the last morning it ran. */

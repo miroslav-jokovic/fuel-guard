@@ -25,6 +25,8 @@ const state = vi.hoisted(() => ({
   refetch: vi.fn(),
   saveLumper: vi.fn(),
   memberIds: null as null | Record<string, string[]>,
+  gaps: [] as AlertRoutingView["alerts"][number]["onCallWithoutNumber"],
+  sendCode: vi.fn(),
 }));
 
 const MEMBERS = [
@@ -44,6 +46,8 @@ const view = (): AlertRoutingView => ({
     routes: ((state.routes?.[a.key] as AlertRoute[] | undefined) ?? [...a.defaults]) as AlertRoute[],
     usesDefaults: !state.routes?.[a.key],
     memberIds: state.memberIds?.[a.key] ?? MEMBERS.map((m) => m.userId),
+    // The server fills it only for an alert with an on-call relation (Q-ORC21).
+    onCallWithoutNumber: (a.relations as readonly string[]).includes("on_call") ? state.gaps : [],
   })),
   members: MEMBERS,
   texts: { available: state.texts, quiet: { startMin: 1260, endMin: 420 } },
@@ -65,6 +69,7 @@ vi.mock("./useAlertRouting", () => ({
   useStartAlertPhone: mutation((v) => state.contactStep("start", v)),
   useConfirmAlertPhone: mutation((v) => state.contactStep("confirm", v)),
   useStopAlertTexts: mutation(() => state.contactStep("stop")),
+  useSendOnCallCode: mutation((v) => state.sendCode(v)),
   useLumperReminderStatus: () => query(false, { remindersOn: false, updatedAt: null, updatedByName: null, lastRun: null }),
   useSaveLumperReminders: mutation((v) => state.saveLumper(v)),
 }));
@@ -82,8 +87,8 @@ const DISP = "Everyone with the role Dispatcher";
 
 beforeEach(() => {
   setActivePinia(createPinia());
-  Object.assign(state, { memberIds: null, routingFail: false, thresholdsFail: false, routes: null, mine: [], texts: false, contact: { available: true, state: "none", last4: null } });
-  for (const f of [state.saveRoutes, state.resetRoutes, state.saveThresholds, state.confirm, state.refetch, state.contactStep, state.saveHours, state.saveLumper]) f.mockReset();
+  Object.assign(state, { gaps: [], memberIds: null, routingFail: false, thresholdsFail: false, routes: null, mine: [], texts: false, contact: { available: true, state: "none", last4: null } });
+  for (const f of [state.saveRoutes, state.resetRoutes, state.saveThresholds, state.confirm, state.refetch, state.contactStep, state.saveHours, state.saveLumper, state.sendCode]) f.mockReset();
   document.body.innerHTML = "";
 });
 
@@ -321,6 +326,13 @@ describe("Text alerts under My alerts (D-HT17)", () => {
     await w.find('input[autocomplete="one-time-code"]').setValue("123456");
     await w.find("form").trigger("submit");
     await flushPromises();
+    expect(state.contactStep).not.toHaveBeenCalled();
+    // The consent is asked where the code is typed (Q-ORC21): the office may have sent this code.
+    expect(w.find('[data-testid="confirm-consent"]').text()).toContain("Reply STOP to end, HELP for help.");
+    expect(button(w, "Confirm")!.attributes("disabled")).toBeDefined();
+    await w.find('input[type="checkbox"]').setValue(true);
+    await w.find("form").trigger("submit");
+    await flushPromises();
     expect(state.contactStep).toHaveBeenCalledWith("confirm", { code: "123456" });
     expect(w.find('[role="alert"]').text()).toBe("That is not the code. 4 tries left.");
   });
@@ -346,5 +358,44 @@ describe("Text alerts under My alerts (D-HT17)", () => {
     const w = await mountTexts();
     expect(w.text()).toContain("Text alerts are not set up yet.");
     expect(w.find("form").exists()).toBe(false);
+  });
+});
+
+describe("on call without a confirmed number (Q-ORC21)", () => {
+  const GAPS = [
+    { userId: "u-sam", name: "Sam Safety", role: "safety_manager", reason: "not_confirmed" as const, codeTo: "0111" },
+    { userId: "u-sue", name: "Sue Safety", role: "safety_manager", reason: "stopped" as const, codeTo: null },
+    { userId: "u-tom", name: "Tom Safety", role: "safety_manager", reason: "no_number" as const, codeTo: null },
+  ];
+  const urgent = (w: VueWrapper) => card(w, "follow_up_urgent");
+
+  it("lists each on-call person the urgent text cannot reach, on the urgent alert's card only, and why", async () => {
+    Object.assign(state, { texts: true, gaps: GAPS });
+    const w = await mountSection();
+    const list = urgent(w).find('[data-testid="on-call-text-gaps"]');
+    expect(list.text()).toContain("Sam Safety");
+    expect(list.text()).toContain("Stopped texts. Only they can turn them on again");
+    expect(list.text()).toContain("No number on file.");
+    expect(w.findAll('[data-testid="on-call-text-gaps"]')).toHaveLength(1);
+  });
+
+  it("sends a code in one click, never to a STOP or without a number on file", async () => {
+    Object.assign(state, { texts: true, gaps: GAPS });
+    state.sendCode.mockResolvedValueOnce({ available: true, state: "pending", last4: "0111" });
+    const w = await mountSection();
+    const sendFor = (id: string) => button(urgent(w).find(`[data-testid="on-call-gap-${id}"]`), "Send confirmation code");
+    expect(sendFor("u-sue")).toBeUndefined();
+    expect(sendFor("u-tom")).toBeUndefined();
+    await sendFor("u-sam")!.trigger("click");
+    expect(state.sendCode).toHaveBeenCalledWith("u-sam");
+  });
+
+  it("offers no code on a server that cannot text, and draws nothing when everybody on call can be texted", async () => {
+    Object.assign(state, { texts: false, gaps: GAPS });
+    const w = await mountSection();
+    expect(button(urgent(w), "Send confirmation code")).toBeUndefined();
+    Object.assign(state, { texts: true, gaps: [] });
+    const none = await mountSection();
+    expect(none.find('[data-testid="on-call-text-gaps"]').exists()).toBe(false);
   });
 });

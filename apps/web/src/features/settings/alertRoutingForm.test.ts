@@ -15,6 +15,7 @@ const alert = (routes: AlertRoute[] = [...def.defaults], usesDefaults = true): R
   label: def.label,
   description: def.description,
   memberIds: MEMBERS.map((m) => m.userId),
+  onCallWithoutNumber: [],
   relations: [
     { key: "marked_by", label: "Whoever marked the home time" },
     { key: "truck_dispatcher", label: "The truck's dispatcher" },

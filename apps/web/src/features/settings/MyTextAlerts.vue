@@ -19,6 +19,11 @@ import { useMyAlertsPanel } from "./useMyAlertsPanel";
  * the consent, not inside it (`ALERT_TEXT_CONSENT` is stored word for word), and they open in a new tab
  * so a half-typed number is not lost. A mobile carrier reviewing the alert number's verification looks
  * for exactly these on the screen where a person agrees.
+ *
+ * The consent box is at the CODE step too (Q-ORC21, 2026-12-03): Settings › Notifications may now send a
+ * code for an on-call person to the number on file, so they can arrive here with a code they did not ask
+ * for. Typing it back is the consent, so the words are beside the code and the box must be ticked —
+ * already ticked for somebody who ticked it a moment ago to ask for the code themselves.
  */
 const panel = useMyAlertsPanel();
 const contact = useMyAlertContact(panel.open);
@@ -39,7 +44,7 @@ const last4 = computed(() => contact.data.value?.last4 ?? "");
 const busy = computed(() => start.isPending.value || confirm.isPending.value || stop.isPending.value);
 const showForm = computed(() => changing.value || state.value === "none");
 const phoneOk = computed(() => normalisePhone(phone.value) !== null);
-const codeOk = computed(() => alertPhoneConfirmSchema.safeParse({ code: code.value.trim() }).success);
+const codeOk = computed(() => alertPhoneConfirmSchema.safeParse({ code: code.value.trim(), agreed: true }).success);
 
 async function run(step: () => Promise<unknown>, failed: string, done?: string): Promise<boolean> {
   said.value = null;
@@ -61,7 +66,7 @@ async function onStart(): Promise<void> {
   }
 }
 async function onConfirm(): Promise<void> {
-  if (!codeOk.value) return;
+  if (!codeOk.value || !agreed.value) return;
   if (await run(() => confirm.mutateAsync({ code: code.value.trim() }), "Could not check the code.", "Text alerts are on")) {
     code.value = "";
     phone.value = "";
@@ -109,8 +114,16 @@ function change(): void {
             <FormField v-slot="{ id }" label="Code">
               <BaseInput :id="id" v-model="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" class="max-w-40" />
             </FormField>
+            <div data-testid="confirm-consent">
+              <BaseCheckbox v-model="agreed">{{ ALERT_TEXT_CONSENT.text }}</BaseCheckbox>
+            </div>
+            <p class="text-xs text-ink-muted">
+              <a :href="SMS_STAFF_ALERTS_TERMS_PATH" target="_blank" rel="noopener" class="text-link hover:text-link-hover">Text message terms</a>
+              and
+              <a :href="SMS_PRIVACY_PATH" target="_blank" rel="noopener" class="text-link hover:text-link-hover">privacy policy</a>.
+            </p>
             <div class="flex flex-wrap gap-3">
-              <BaseButton variant="primary" type="submit" :disabled="!codeOk || busy">Confirm</BaseButton>
+              <BaseButton variant="primary" type="submit" :disabled="!codeOk || !agreed || busy">Confirm</BaseButton>
               <BaseButton variant="link" :disabled="busy" @click="change">Send a new code or change the number</BaseButton>
             </div>
           </form>

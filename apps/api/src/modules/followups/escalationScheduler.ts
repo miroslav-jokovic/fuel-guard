@@ -50,7 +50,7 @@ export async function orgsWithOpenPlaybookCases(admin: SupabaseClient): Promise<
 export function ringRung(admin: SupabaseClient, env: Env, now: () => Date = () => new Date()): LadderDeps["ring"] {
   return async (orgId: string, a: RungAlert) => {
     const [audience, zone] = await Promise.all([readAlertAudience(admin, env, orgId, "follow_up_urgent"), orgTimezone(admin, orgId)]);
-    await sendAlerts(
+    const sent = await sendAlerts(
       admin,
       env,
       orgId,
@@ -67,7 +67,11 @@ export function ringRung(admin: SupabaseClient, env: Env, now: () => Date = () =
         },
       ],
       { zone, now: now() },
+      // Q-ORC21: whoever the rung would text without a confirmed number is told by push and email instead,
+      // and a rung whose text reached nobody pulls the next rung forward (`nextRung` rule 5b).
+      { textFallback: true },
     );
+    return { textReachedNobody: sent.textsAsked > 0 && sent.textsUnreachable === sent.textsAsked };
   };
 }
 

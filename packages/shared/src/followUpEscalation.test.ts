@@ -83,6 +83,14 @@ describe("nextRung — each rung once, on an open unresolved case", () => {
     expect(nextRung(kase(), run({ state: "held", reason: "no_executor" }), LADDER, at(30))).toMatchObject({ take: true, ring: false, colourAfter: { colour: "yellow", reason: "no_executor" } });
   });
 
+  it("a rung whose text reached nobody pulls the next rung forward, and never past the top (Q-ORC21)", () => {
+    expect(nextRung(kase({ escalationLevel: 1 }), null, LADDER, at(31))).toEqual({ take: false, why: "not_due" });
+    expect(nextRung(kase({ escalationLevel: 1 }), null, LADDER, at(31), { pullForward: true })).toMatchObject({ take: true, level: 2, toRole: "admin" });
+    expect(nextRung(kase({ escalationLevel: 2 }), null, LADDER, at(31), { pullForward: true })).toEqual({ take: false, why: "top_of_ladder" });
+    // It pulls a rung forward, never past a person's own decision or a settled run.
+    expect(nextRung(kase({ escalationLevel: 1, snoozed: true }), null, LADDER, at(31), { pullForward: true })).toEqual({ take: false, why: "snoozed" });
+  });
+
   it("climbs on a case already red for another reason (critical, past due), and still rings", () => {
     expect(nextRung(kase({ severity: "urgent" }), null, LADDER, at(30))).toMatchObject({ take: true, level: 1, ring: true });
     expect(nextRung(kase({ dueAt: "2026-12-03T10:05:00Z" }), run(), LADDER, at(30))).toMatchObject({ take: true, ring: true });

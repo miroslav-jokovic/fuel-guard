@@ -197,10 +197,15 @@ const deskDoor = (d: FollowUpDeskSection) => ({ section: d, surface: FOLLOW_UP_D
  */
 export function followUpAlertAudience(category: FollowUpCategory, severity: FollowUpSeverity): AlertEventAudience {
   const own = categorySection(category);
-  return severity === "urgent" && own !== FOLLOW_UP_ON_CALL_DESK
-    ? [deskDoor(own), { ...deskDoor(FOLLOW_UP_ON_CALL_DESK), roles: FOLLOW_UP_ON_CALL_ROLES }]
-    : [deskDoor(own)];
+  return severity === "urgent" && own !== FOLLOW_UP_ON_CALL_DESK ? [deskDoor(own), followUpOnCallDoor()] : [deskDoor(own)];
 }
+
+/**
+ * The on-call door (Q-ORC12, D-ORC41): the on-call ROLES who can open the on-call desk. Who is ON CALL is
+ * whoever comes in through it (`onCallMembers`, onCallNumbers.ts) — the alert's audience and the Settings
+ * card's list of people without a confirmed number (Q-ORC21) read the same door.
+ */
+export const followUpOnCallDoor = () => ({ ...deskDoor(FOLLOW_UP_ON_CALL_DESK), roles: FOLLOW_UP_ON_CALL_ROLES });
 
 /**
  * Every door a follow-up's alert may name — each desk, by its holders — so the alert as a whole (the Settings

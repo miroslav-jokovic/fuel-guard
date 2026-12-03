@@ -80,3 +80,5 @@ export {
   type AssignmentSegment,
   type AssignmentSegmentQuery,
 } from "./driverVehicleAssignmentReads.js";
+// Q-ORC21: the phone on a member's own driver row — where Settings › Notifications may send a confirmation code.
+export { readMemberRosterPhones } from "./memberRosterPhones.js";

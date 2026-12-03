@@ -25,7 +25,8 @@ const record: BriefingRecord = {
   version: 1,
   kind: "daily",
   period: { from: "2026-12-01", to: "2026-12-01", label: "Tuesday 12/01/2026" },
-  view: { idle: null, fuelProblems: null, followUps: null, connectors: { needingAttention: 0, feeds: [] } },
+  // As stored before Q-ORC21: no `onCallWithoutNumber` key at all.
+  view: { idle: null, fuelProblems: null, followUps: null, connectors: { needingAttention: 0, feeds: [] } } as unknown as BriefingRecord["view"],
   facts: ["Period: Tuesday 12/01/2026.", "Samsara data feeds: all on time."],
   paragraphs: ["Samsara data feeds: all on time."],
   prose: { source: "template", promptVersion: "v", model: null, inputHash: null, requestId: null, inputTokens: null, outputTokens: null, fallbackReason: "no_key" },
@@ -82,7 +83,8 @@ describe("GET /api/briefings", () => {
   it("answers one of the caller's own as it was sent, and somebody else's as missing", async () => {
     const mine = await ask("admin", `/${MINE}`);
     expect(mine.status).toBe(200);
-    expect(mine.body.record).toEqual(record);
+    // A briefing stored before Q-ORC21 reads with no on-call list, never an empty one that says "nobody".
+    expect(mine.body.record).toEqual({ ...record, view: { ...record.view, onCallWithoutNumber: null } });
     expect((await ask("admin", `/${THEIRS}`)).status).toBe(404);
     expect((await ask("admin", "/not-an-id")).status).toBe(404);
   });

@@ -189,4 +189,13 @@ describe("each organizations save writes only its own screen's columns", () => {
     expect(await call("admin", "PUT", "/api/org-settings/profile", { ...PROFILE, dot_number: "", city: "" })).toBe(200);
     expect(rec.writtenRows("organizations")[0]).toMatchObject({ dot_number: null, city: null });
   });
+
+  it("stores the dispatch line as the phone dials it, clears it when emptied, and refuses a number it cannot dial (Q-LW7)", async () => {
+    expect(await call("admin", "PUT", "/api/org-settings/profile", { ...PROFILE, dispatch_phone: "(312) 555-0100" })).toBe(200);
+    expect(rec.writtenRows("organizations")[0]).toMatchObject({ dispatch_phone_e164: "+13125550100" });
+    expect(await call("admin", "PUT", "/api/org-settings/profile", { ...PROFILE, dispatch_phone: "" })).toBe(200);
+    expect(rec.writtenRows("organizations")[1]).toMatchObject({ dispatch_phone_e164: null });
+    expect(await call("admin", "PUT", "/api/org-settings/profile", { ...PROFILE, dispatch_phone: "555-0100" })).toBe(400);
+    expect(rec.writtenRows("organizations")).toHaveLength(2);
+  });
 });

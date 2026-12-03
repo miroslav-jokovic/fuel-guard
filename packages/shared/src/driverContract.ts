@@ -53,6 +53,12 @@ const meDriverResponseFieldsSchema = z.object({
    * this and never re-derives policy.
    */
   features: z.array(featureStateSchema).optional(),
+  /**
+   * The carrier's dispatch line, E.164 (0709, LOAD-WIZARD-PLAN Q-LW7) — what every "Call dispatch" dials. Null when
+   * the office has not set one: the app then shows no call button, never a guessed number. Optional so an app newer
+   * than its API still parses.
+   */
+  dispatchPhone: z.string().nullable().optional(),
 });
 
 /** Client-side parse: never fails on a server that predates the control plane. */
@@ -61,6 +67,7 @@ export const meDriverResponseSchema = meDriverResponseFieldsSchema.transform((ra
   vehicles: raw.vehicles,
   modules: raw.modules ?? [],
   features: raw.features ?? [],
+  dispatchPhone: raw.dispatchPhone ?? null,
   /** True when the server omitted the control-plane fields entirely — i.e. deploy skew, not an org
    *  that simply owns nothing. Surfaced in Settings → build info; never used to grant access. */
   contractDegraded: raw.modules === undefined || raw.features === undefined,

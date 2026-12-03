@@ -109,8 +109,10 @@ describe("confirming the number (D-HT17)", () => {
     expect(alertPhoneStartSchema.safeParse({ phone: "708 555 0100", agreed: true }).success).toBe(true);
     expect(alertPhoneStartSchema.safeParse({ phone: "708 555 0100", agreed: false }).success).toBe(false);
     expect(alertPhoneStartSchema.safeParse({ phone: "708 555 0100" }).success).toBe(false);
-    expect(alertPhoneConfirmSchema.safeParse({ code: "012345" }).success).toBe(true);
-    for (const code of ["12345", "1234567", "12345a", ""]) expect(alertPhoneConfirmSchema.safeParse({ code }).success, code).toBe(false);
+    expect(alertPhoneConfirmSchema.safeParse({ code: "012345", agreed: true }).success).toBe(true);
+    for (const code of ["12345", "1234567", "12345a", ""]) expect(alertPhoneConfirmSchema.safeParse({ code, agreed: true }).success, code).toBe(false);
+    // Q-ORC21: the office may send the code, so the agreement is asked again where it is typed.
+    expect(alertPhoneConfirmSchema.safeParse({ code: "012345" }).success).toBe(false);
   });
 
   it("reads where a person's texts stand from the row", () => {

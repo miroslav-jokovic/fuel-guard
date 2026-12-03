@@ -362,6 +362,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/alert-routing/` | `section(settings/manage)` `screen(admin.settings.notifications)` | within its scopes |
 | DELETE | `/api/alert-routing/:alert` | `section(settings/manage)` `screen(admin.settings.notifications)` | within its scopes |
 | PUT | `/api/alert-routing/:alert` | `section(settings/manage)` `screen(admin.settings.notifications)` | within its scopes |
+| POST | `/api/alert-routing/on-call/:userId/code` | `section(settings/manage)` `screen(admin.settings.notifications)` | within its scopes |
 | PUT | `/api/alert-routing/text-hours` | `section(settings/manage)` `screen(admin.settings.notifications)` | within its scopes |
 | GET | `/api/anomalies/:id/history` | — | any signed-in token |
 | GET | `/api/anomalies/:id/pattern-report` | — | any signed-in token |

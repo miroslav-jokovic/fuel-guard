@@ -66,7 +66,13 @@ export interface LadderDeps {
   /** The run behind each case, by run id, for its colour (D-ORC9). Missing = the case's colour alone. */
   runsOf(orgId: string, runIds: readonly string[]): Promise<ReadonlyMap<string, CaseColourRun>>;
   /** Sends one rung's alert to its derived recipients. Throws on failure, so the rung is not written. */
-  ring(orgId: string, alert: RungAlert): Promise<void>;
+  ring(orgId: string, alert: RungAlert): Promise<RingOutcome>;
+}
+
+/** What a rung's alert reached (Q-ORC21). */
+export interface RingOutcome {
+  /** The routes asked to text somebody about it and NONE of them had a confirmed number. */
+  textReachedNobody: boolean;
 }
 
 export interface LadderResult {
@@ -75,6 +81,8 @@ export interface LadderResult {
   climbed: number;
   /** Alerts sent (a rung on a case that is not red is written without one). */
   rang: number;
+  /** Rungs taken at once because the rung below texted nobody (Q-ORC21, `nextRung` rule 5b). */
+  pulled: number;
   /** Rungs the door refused or a ring that failed; each is logged with its case. */
   failed: number;
   /** Why the rest did not climb this tick. */
@@ -123,11 +131,14 @@ async function readOpenPlaybookCases(admin: SupabaseClient, orgId: string): Prom
   }
 }
 
-/** One org's pass: every open playbook case takes at most one rung. Never throws for one case's failure. */
+/**
+ * One org's pass: every open playbook case takes at most one rung — more only while a rung's text reached nobody
+ * (Q-ORC21, `climbCase`). Never throws for one case's failure.
+ */
 export async function climbLadders(admin: SupabaseClient, orgId: string, now: Date, deps: LadderDeps): Promise<LadderResult> {
   const nowMs = now.getTime();
   const rows = await readOpenPlaybookCases(admin, orgId);
-  const result: LadderResult = { cases: rows.length, climbed: 0, rang: 0, failed: 0, notYet: {} };
+  const result: LadderResult = { cases: rows.length, climbed: 0, rang: 0, pulled: 0, failed: 0, notYet: {} };
   if (rows.length === 0) return result;
   const notYet = (why: LadderNotYet | "no_ladder") => (result.notYet[why] = (result.notYet[why] ?? 0) + 1);
 
@@ -149,39 +160,61 @@ export async function climbLadders(admin: SupabaseClient, orgId: string, now: Da
       notYet("no_ladder");
       continue;
     }
-    const lastAt = new Date(Date.parse(r.last_at)).toISOString();
-    const step = nextRung(
-      {
-        status: r.status,
-        outcome: r.outcome,
-        severity: r.severity,
-        dueAt: r.due_at ? new Date(Date.parse(r.due_at)).toISOString() : null,
-        escalationLevel: r.escalation_level ?? 0,
-        snoozed: isSnoozed({ snoozedUntil: r.snoozed_until, snoozedAt: r.snoozed_at, severity: r.severity, lastAt, status: r.status }, nowMs),
-        firstAt: r.first_at,
-      },
-      r.run_id ? (runs.get(r.run_id) ?? null) : null,
-      ladder.rungs,
-      nowMs,
-    );
-    if (!step.take) {
-      notYet(step.why);
-      continue;
-    }
+    await climbCase(admin, orgId, r, playbook, ladder, r.run_id ? (runs.get(r.run_id) ?? null) : null, nowMs, deps, result, notYet);
+  }
+  return result;
+}
 
+/**
+ * One case's climb this tick: its next due rung, and — while a rung's text reached nobody (Q-ORC21, rule 5b)
+ * — the rung above it at once, up to the top. Each rung is rung, then written, as before; a failure stops
+ * this case's climb and the next tick resumes it.
+ */
+async function climbCase(
+  admin: SupabaseClient,
+  orgId: string,
+  r: FollowUpRow,
+  playbook: string,
+  ladder: EffectiveEscalation,
+  run: CaseColourRun | null,
+  nowMs: number,
+  deps: LadderDeps,
+  result: LadderResult,
+  notYet: (why: LadderNotYet | "no_ladder") => void,
+): Promise<void> {
+  const lastAt = new Date(Date.parse(r.last_at)).toISOString();
+  const base = {
+    status: r.status,
+    outcome: r.outcome,
+    severity: r.severity,
+    dueAt: r.due_at ? new Date(Date.parse(r.due_at)).toISOString() : null,
+    snoozed: isSnoozed({ snoozedUntil: r.snoozed_until, snoozedAt: r.snoozed_at, severity: r.severity, lastAt, status: r.status }, nowMs),
+    firstAt: r.first_at,
+  };
+  let level = r.escalation_level ?? 0;
+  let version = r.version;
+  let pullForward = false;
+  for (;;) {
+    const step = nextRung({ ...base, escalationLevel: level }, run, ladder.rungs, nowMs, { pullForward });
+    if (!step.take) {
+      if (!pullForward) notYet(step.why);
+      else if (step.why === "top_of_ladder") console.warn(`[follow-up-ladder] org ${orgId}: case ${r.id} is at the top of its ladder and its last rung's text reached nobody — it went by push and email`);
+      return;
+    }
+    let outcome: RingOutcome = { textReachedNobody: false };
     try {
       if (step.ring) {
-        await deps.ring(orgId, { caseId: r.id, level: step.level, toRole: step.toRole, severity: r.severity, category: r.category, line: rungLine(r, playbook, step.afterMin, step.toRole) });
+        outcome = await deps.ring(orgId, { caseId: r.id, level: step.level, toRole: step.toRole, severity: r.severity, category: r.category, line: rungLine(r, playbook, step.afterMin, step.toRole) });
         result.rang += 1;
       }
-      const { error } = await admin.rpc("act_on_follow_up_as_policy", {
+      const { data, error } = await admin.rpc("act_on_follow_up_as_policy", {
         p_org_id: orgId,
         p_follow_up_id: r.id,
         p_policy: `policy:${playbook}`,
         p_action: "escalated",
-        p_expected_version: r.version,
+        p_expected_version: version,
         p_escalation_level: step.level,
-        p_note: `Rung ${step.level} of ${ladder.rungs.length}: ${USER_ROLE_LABELS[step.toRole]}, ${step.afterMin} minutes after it was first seen.`,
+        p_note: `Rung ${step.level} of ${ladder.rungs.length}: ${USER_ROLE_LABELS[step.toRole]}, ${step.afterMin} minutes after it was first seen.${pullForward ? " Taken at once: the rung below texted nobody." : ""}`,
       });
       if (error) {
         const code = (error as { code?: string }).code;
@@ -189,13 +222,20 @@ export async function climbLadders(admin: SupabaseClient, orgId: string, now: Da
         // WD018: a person set it aside meanwhile; the alert above has gone for a case now set aside.
         result.failed += 1;
         console.warn(`[follow-up-ladder] org ${orgId}: rung ${step.level} on case ${r.id} not written (${code ?? "error"}): ${error.message}${step.ring && code === "WD018" ? " — its alert was already sent" : ""}`);
-        continue;
+        return;
       }
       result.climbed += 1;
+      if (pullForward) result.pulled += 1;
+      const written = (data as { version?: unknown } | null)?.version;
+      version = typeof written === "number" ? written : version + 1;
     } catch (e) {
       result.failed += 1;
       console.error(`[follow-up-ladder] org ${orgId}: rung ${step.level} on case ${r.id} failed —`, e instanceof Error ? e.message : e);
+      return;
     }
+    level = step.level;
+    pullForward = outcome.textReachedNobody;
+    if (!pullForward) return;
+    console.warn(`[follow-up-ladder] org ${orgId}: rung ${step.level} on case ${r.id} texted nobody (no confirmed number); the next rung is taken now`);
   }
-  return result;
 }

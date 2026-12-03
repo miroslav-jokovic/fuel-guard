@@ -22,7 +22,7 @@ const DETAIL: BriefingDetail = {
   id: ID, status: "sent", sentAt: "2026-12-02T13:05:02Z", createdAt: "2026-12-02T13:05:00Z",
   record: {
     version: 1, kind: "daily", period: { from: "2026-12-01", to: "2026-12-01", label: "Tuesday 12/01/2026" },
-    view: { idle: null, fuelProblems: null, followUps: null, connectors: { needingAttention: 0, feeds: [] } },
+    view: { idle: null, fuelProblems: null, followUps: null, connectors: { needingAttention: 0, feeds: [] }, onCallWithoutNumber: null },
     facts: ["Period: Tuesday 12/01/2026.", "Follow-ups: 20 open (12 maintenance, 3 safety, 5 route)."],
     paragraphs: ["Twenty follow-ups are open; maintenance holds most."],
     prose: { source: "model", promptVersion: "v", model: "m", inputHash: null, requestId: null, inputTokens: 1, outputTokens: 1, fallbackReason: null },

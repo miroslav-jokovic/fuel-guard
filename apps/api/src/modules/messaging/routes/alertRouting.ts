@@ -6,6 +6,7 @@ import {
   alertRoutesSaveSchema,
   alertTextQuietSchema,
   isAlertKey,
+  isRecordId,
   type AlertKey,
   type AlertPhoneConfirm,
   type AlertPhoneStart,
@@ -22,6 +23,7 @@ import { writeAudit } from "../../../lib/audit.js";
 import { readAlertRoutingView, readMyAlerts, resetAlertRoutes, saveAlertRoutes } from "../alertRoutingSettings.js";
 import { readAlertTextQuiet, saveAlertTextQuiet } from "../alertTexts.js";
 import { confirmAlertPhone, isAlertContactRefusal, readMyAlertContact, startAlertPhone, stopAlertTexts, type AlertContactRefusal } from "../alertContacts.js";
+import { isOnCallCodeRefusal, sendOnCallCode, type RosterPhones } from "../onCallNumbers.js";
 
 /**
  * `/api/alert-routing` — Settings › Notifications' routing section (HOME-TIME-PLAN HT5, D-HT15).
@@ -33,17 +35,40 @@ import { confirmAlertPhone, isAlertContactRefusal, readMyAlertContact, startAler
  * Each write is audited with the alert and the switches that are ON after it — "who took the fleet
  * manager's email off the overstay alert" is the question a missed alert raises.
  */
-export function alertRoutingRouter(): Router {
+export function alertRoutingRouter(deps: { rosterPhones?: RosterPhones } = {}): Router {
   const router = Router();
   router.use(requireAuth, requireOrg, requireSection("settings"), requireSurface("admin.settings.notifications"));
   const adminOf = (req: Request) => getSupabaseAdmin(getAppLocals(req).env);
+  const rosterPhones: RosterPhones = deps.rosterPhones ?? (async () => new Map());
   /** The alert from the path, checked against the catalogue (`notification_routes.alert` has no CHECK). */
   const alertOf = (req: Request): AlertKey | null => (isAlertKey(req.params.alert) ? req.params.alert : null);
 
   router.get(
     "/",
     asyncHandler(async (req, res) => {
-      res.json(await readAlertRoutingView(adminOf(req), getAppLocals(req).env, req.auth!.orgId!));
+      res.json(await readAlertRoutingView(adminOf(req), getAppLocals(req).env, req.auth!.orgId!, rosterPhones));
+    }),
+  );
+
+  // Q-ORC21: "Send confirmation code" beside an on-call person the urgent text cannot reach. The existing
+  // confirmation flow, to the number on file; the person types the code back on their own My alerts.
+  router.post(
+    "/on-call/:userId/code",
+    asyncHandler(async (req, res) => {
+      const userId = String(req.params.userId);
+      if (!isRecordId(userId)) {
+        res.status(404).json(apiError("not_found", "No such member"));
+        return;
+      }
+      const env = getAppLocals(req).env;
+      const out = await sendOnCallCode(adminOf(req), env, req.auth!.orgId!, req.auth!.userId, userId, rosterPhones, new Date());
+      if (!isOnCallCodeRefusal(out)) {
+        res.json(out);
+        return;
+      }
+      const status =
+        out.code === "unavailable" ? 503 : out.code === "too_soon" ? 429 : out.code === "db_error" || out.code === "send_failed" ? 502 : out.code === "not_on_call" ? 404 : out.code === "confirmed" || out.code === "stopped" ? 409 : 422;
+      res.status(status).json(apiError(out.code, out.message));
     }),
   );
 
