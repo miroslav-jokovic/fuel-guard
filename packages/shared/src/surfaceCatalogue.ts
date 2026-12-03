@@ -69,6 +69,8 @@ export const SURFACES: readonly Surface[] = [
   // safety managers from the start, any other role only when the carrier turns it on. The briefing alerts are
   // routed by this screen, so the page and the email reach the same people.
   { key: "ops.briefings", label: "Briefings", path: "/operations/briefings", group: "top", gate: STAFF, startsOnFor: ["fleet_manager", "safety_manager"] },
+  // D-ORC31/Q-ORC13: reviewers are derived per check by the API (managers of the section owning its cases), so STAFF.
+  { key: "ops.review", label: "Review decisions", path: "/operations/review", group: "top", gate: STAFF },
 
   // ── fuel ──────────────────────────────────────────────────────────────────────────────────────
   /**
@@ -445,6 +447,7 @@ export const SURFACES: readonly Surface[] = [
   // reason in namedGrants.ts: the key reaches every driver's testing record at the C/TPA.
   { key: "admin.settings.medstop", label: "Med-Stop integration", path: "/settings/medstop", group: "admin", gate: ADMIN, reachedFrom: "admin.settings" },
   { key: "admin.settings.card-control", label: "Card control", path: "/settings/card-control", group: "admin", gate: ADMIN, reachedFrom: "admin.settings" },
+  { key: "admin.settings.operations", label: "Automatic checks", path: "/settings/operations", group: "admin", gate: ADMIN, reachedFrom: "admin.settings" }, // Q-ORC7; API: ops.playbooks
   // API access (INTEGRATION-API-PLAN D-API23): STAFF so a role the admin turns it on for can ASK for a token
   // (D-API19); starts admin-only (Q-SET2). Issuing is the API's `requireAdminOnly("api.tokens")`.
   { key: "admin.settings.api", label: "API access", path: "/settings/api", group: "admin", gate: STAFF, module: "api_access", reachedFrom: "admin.settings", startsOnFor: [] },
