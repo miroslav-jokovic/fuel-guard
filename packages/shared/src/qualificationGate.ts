@@ -83,6 +83,25 @@ const D = (code: string, message: string, citation: string): QualFinding =>
 /** §10.4 required training types; in_depth_security joins when the org holds a security plan. */
 export const REQUIRED_TRAINING_TYPES = ["general_awareness", "function_specific", "safety", "security_awareness"] as const;
 
+/**
+ * The §172.704(a) training types a hazmat employee lacks on `evalDate`: each required type needs a row ISSUED within
+ * the last three years (§172.704(c)(2)), plus in-depth security when the carrier holds a security plan
+ * (§172.704(a)(5)). One rule for every hazmat employee — the driver's qualification gate and the office person who
+ * approves placards (LOAD-WIZARD-PLAN Q-LW6 (b)) read it, so "trained" means the same thing on both. Empty = trained.
+ */
+export function hazmatTrainingGaps(certs: readonly QualCertSnapshot[], evalDate: string, orgHasSecurityPlan: boolean): string[] {
+  const required: string[] = [...REQUIRED_TRAINING_TYPES];
+  if (orgHasSecurityPlan) required.push("in_depth_security");
+  return required.filter((t) => !certs.some(
+    (c) => c.kind === "hazmat_training" && c.trainingType === t && c.issuedAt != null && hazmatTrainingGoodThrough(c.issuedAt) >= evalDate,
+  ));
+}
+
+/** The last day a training issued on `issuedAt` counts: three years on, §172.704(c)(2). ISO date. */
+export function hazmatTrainingGoodThrough(issuedAt: string): string {
+  return addYearsIso(issuedAt.slice(0, 10), 3);
+}
+
 const dateOf = (iso: string): string => iso.slice(0, 10);
 
 /** §10.4 — exact predicates, in the plan's own order. */
@@ -137,16 +156,10 @@ export function qualifyDriver(input: DriverQualInput): QualResult {
 
   // Hazmat training — §172.704(c)(2): recurrent every three years, judged from ISSUED date, per
   // REQUIRED TYPE (§172.704(a) — five distinct requirements, not one).
-  const required: string[] = [...REQUIRED_TRAINING_TYPES];
-  if (input.orgHasSecurityPlan) required.push("in_depth_security");
-  for (const t of required) {
-    const rows = input.certs.filter((c) => c.kind === "hazmat_training" && c.trainingType === t && c.issuedAt != null);
-    const fresh = rows.some((c) => addYearsIso(dateOf(c.issuedAt!), 3) >= evalDate);
-    if (!fresh) {
-      findings.push(D(`training_${t}`,
-        `No ${t.replace(/_/g, " ")} hazmat training completed within 3 years of the evaluation date.`,
-        t === "in_depth_security" ? "49 CFR §172.704(a)(5)" : "49 CFR §172.704(c)(2)"));
-    }
+  for (const t of hazmatTrainingGaps(input.certs, evalDate, input.orgHasSecurityPlan)) {
+    findings.push(D(`training_${t}`,
+      `No ${t.replace(/_/g, " ")} hazmat training completed within 3 years of the evaluation date.`,
+      t === "in_depth_security" ? "49 CFR §172.704(a)(5)" : "49 CFR §172.704(c)(2)"));
   }
 
   // Employment — computed at the top so it survives the first-run collapse; appended here to keep

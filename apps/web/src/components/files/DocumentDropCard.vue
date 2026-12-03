@@ -41,7 +41,8 @@ const dropOptions = computed(() => props.items.map((i) => ({ value: i.key, label
 async function fileDropped(): Promise<void> {
   const chosen = dropped.value;
   const item = props.items.find((i) => i.key === dropKind.value);
-  if (!chosen || !item) return;
+  // An office person keeps no scans (0710); no page offers them a drop card, and the guard says so to the types.
+  if (!chosen || !item || props.subject.type === "user") return;
   try {
     const res = await upload.mutateAsync({
       subjectType: props.subject.type,

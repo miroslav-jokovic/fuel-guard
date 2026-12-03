@@ -403,12 +403,12 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/broker-mail/week` | `module` `section(settings/manage)` `screen(admin.settings.broker-mail)` | full-access only |
 | GET | `/api/card-fraud-incidents/:id` | `section(fuel/view)` | within its scopes |
 | POST | `/api/card-fraud-incidents/:id/transition` | `section(fuel/manage)` | within its scopes |
-| GET | `/api/compliance/certifications` | `anySection(roster/view | equipment/view)` | within its scopes |
-| POST | `/api/compliance/certifications` | `anySection(roster/manage | equipment/manage)` | within its scopes |
+| GET | `/api/compliance/certifications` | `anySection(roster/view | equipment/view | hazmat/view)` | within its scopes |
+| POST | `/api/compliance/certifications` | `anySection(roster/manage | equipment/manage | hazmat/manage)` | within its scopes |
 | POST | `/api/compliance/cover-sheets` | `section(roster/manage)` | within its scopes |
-| GET | `/api/compliance/documents` | `anySection(roster/view | equipment/view)` | within its scopes |
-| POST | `/api/compliance/documents` | `anySection(roster/manage | equipment/manage)` | within its scopes |
-| GET | `/api/compliance/documents/:id/download` | `anySection(roster/view | equipment/view)` | within its scopes |
+| GET | `/api/compliance/documents` | `anySection(roster/view | equipment/view | hazmat/view)` | within its scopes |
+| POST | `/api/compliance/documents` | `anySection(roster/manage | equipment/manage | hazmat/manage)` | within its scopes |
+| GET | `/api/compliance/documents/:id/download` | `anySection(roster/view | equipment/view | hazmat/view)` | within its scopes |
 | GET | `/api/compliance/drivers/:driverId/dispatch-hold` | `section(roster/view)` | within its scopes |
 | GET | `/api/compliance/exports` | `section(safety/view)` | within its scopes |
 | GET | `/api/compliance/exports/:id/download` | `section(safety/view)` | within its scopes |

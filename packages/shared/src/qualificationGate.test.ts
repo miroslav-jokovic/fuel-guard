@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { qualifyDriver, qualifyOrg, qualificationEvalDate, type QualCertSnapshot } from "./qualificationGate.js";
+import { qualifyDriver, qualifyOrg, qualificationEvalDate, type QualCertSnapshot, hazmatTrainingGaps, hazmatTrainingGoodThrough } from "./qualificationGate.js";
 
 /**
  * The hazmat qualification gate. This module decides whether a load can ever clear, and until now it
@@ -167,5 +167,24 @@ describe("qualificationEvalDate (§10.3)", () => {
   it("falls back to now, and says so — the run records which date it used", () => {
     expect(qualificationEvalDate(null, "2026-08-08T00:00:00Z"))
       .toEqual({ evalDate: "2026-08-08T00:00:00Z", usedFallback: true });
+  });
+});
+
+describe("hazmatTrainingGaps — one rule for every hazmat employee (Q-LW6 (b))", () => {
+  const t = (trainingType: string, issuedAt: string) => ({ kind: "hazmat_training", qualifier: null, trainingType, issuedAt, expiresAt: null });
+  const all = (issued: string) => ["general_awareness", "function_specific", "safety", "security_awareness"].map((x) => t(x, issued));
+
+  it("is empty with every required type issued within three years", () => {
+    expect(hazmatTrainingGaps(all("2024-01-10"), "2026-12-03", false)).toEqual([]);
+  });
+  it("names each type missing or older than three years, and in-depth security only with a security plan", () => {
+    const certs = [...all("2024-01-10").slice(1), t("general_awareness", "2023-12-01")];
+    expect(hazmatTrainingGaps(certs, "2026-12-03", false)).toEqual(["general_awareness"]);
+    expect(hazmatTrainingGaps(all("2024-01-10"), "2026-12-03", true)).toEqual(["in_depth_security"]);
+  });
+  it("counts the last day: good through three years on from the issue date", () => {
+    expect(hazmatTrainingGoodThrough("2023-12-03")).toBe("2026-12-03");
+    expect(hazmatTrainingGaps(all("2023-12-03"), "2026-12-03", false)).toEqual([]);
+    expect(hazmatTrainingGaps(all("2023-12-03"), "2026-12-04", false)).toHaveLength(4);
   });
 });

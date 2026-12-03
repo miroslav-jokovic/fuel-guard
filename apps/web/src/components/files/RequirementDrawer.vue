@@ -195,7 +195,8 @@ async function save(): Promise<void> {
     // The scan goes first, so the record can cite a document that already exists rather than a
     // document id that may never arrive. An orphaned scan is swept; an orphaned citation is a lie.
     let documentId: string | undefined = props.presetDocument?.id;
-    if (scan.value) {
+    // An office person is no document subject (0710) and never sees the scan field; the guard says so to the types.
+    if (scan.value && props.subject.type !== "user") {
       const res = await upload.mutateAsync({
         subjectType: props.subject.type,
         subjectId: props.subject.id,
@@ -391,7 +392,8 @@ const uploadAccept = acceptFor(DOCUMENT_CONTENT_TYPES);
           </FormField>
         </template>
 
-        <div>
+        <!-- An office person is not a document subject (0710): their training's §172.704(d) fields are the record. -->
+        <div v-if="subject.type !== 'user'">
           <p class="text-sm font-medium text-ink">Scan</p>
           <p v-if="presetDocument" class="mt-1 text-sm text-ink-muted">
             {{ presetDocument.name }} is already filed and will be cited by this record. Drop a

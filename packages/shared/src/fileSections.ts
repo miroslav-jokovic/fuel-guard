@@ -28,6 +28,9 @@ export function fileSectionFor(subjectType: string, kind: string | null | undefi
       return "equipment";
     case "organization":
       return kind != null && FLEET_WIDE_UNIT_KINDS.includes(kind) ? "equipment" : "roster";
+    case "user":
+      // An office person's hazmat training (0710, Q-LW6 (b)) decides who approves placards: the hazmat section's.
+      return "hazmat";
     default:
       // driver, and a load's paper — both the roster's, as they always were.
       return "roster";
@@ -35,4 +38,4 @@ export function fileSectionFor(subjectType: string, kind: string | null | undefi
 }
 
 /** Every section a compliance file can belong to — what the routes' coarse gate admits. */
-export const FILE_SECTIONS: readonly AppSection[] = ["roster", "equipment"];
+export const FILE_SECTIONS: readonly AppSection[] = ["roster", "equipment", "hazmat"];

@@ -22,6 +22,8 @@ const DRIVER = "55555555-5555-4555-8555-555555555555";
 const TRUCK_DOC = "d0000003-0000-4000-8000-000000000000";
 const DRIVER_DOC = "d0000004-0000-4000-8000-000000000000";
 const SHA = "a".repeat(64);
+const MEMBER = "44444444-4444-4444-8444-444444444444";
+const STRANGER = "33333333-3333-4333-8333-333333333333";
 
 let rec: SupabaseRecorder;
 let role: UserRole = "technician";
@@ -60,6 +62,7 @@ beforeEach(() => {
       documents: (q) => (q.write ? [] : DOCUMENTS.filter((d) => (eqVal(q, "id") === undefined || d.id === eqVal(q, "id")) && (eqVal(q, "subject_type") === undefined || d.subject_type === eqVal(q, "subject_type")))),
       certifications: (q) => (q.write ? [] : ORG_CERTS.filter((c) => c.subject_type === eqVal(q, "subject_type"))),
       drivers: [{ full_name: "Jovana Petrović" }],
+      memberships: (q) => (eqVal(q, "user_id") === MEMBER && eqVal(q, "org_id") === ORG ? [{ role: "dispatcher" }] : []),
       audit_logs: [],
     },
     rpc: { insert_certification: { id: "new-cert", superseded_id: null } },
@@ -125,6 +128,14 @@ describe("a paper is answered by its own file's section (D-UF5)", () => {
     expect((await send("POST", "/certifications", cert("trailer", TRUCK, "registration"))).status).toBe(403);
     // …while a driver's medical card is still theirs to record.
     expect((await send("POST", "/certifications", cert("driver", DRIVER, "medical_card"))).status).toBe(201);
+  });
+
+  it("files an office person's hazmat training only for a member of this carrier, and refuses them any other paper (Q-LW6 (b))", async () => {
+    role = "safety_manager";
+    const training = { ...cert("user", MEMBER, "hazmat_training"), trainingType: "safety", trainingProviderName: "Silvicom safety", trainingCertified: true, issuedAt: "2026-11-01" };
+    expect((await send("POST", "/certifications", training)).status).toBe(201);
+    expect((await send("POST", "/certifications", { ...training, subjectId: STRANGER })).status).toBe(400);
+    expect((await send("POST", "/certifications", cert("user", MEMBER, "medical_card"))).status).toBe(400);
   });
 
   it("keeps a technician from filing a scan even on a truck — viewing equipment is not managing it", async () => {

@@ -298,6 +298,11 @@ export interface HazmatLoadRow {
    * the load's dispatcher for placards proposed from the driver's BOL. Server-decided; never a role list on screen.
    */
   canApprove?: boolean;
+  /**
+   * Detail read only (Q-LW6 (b)): for the load's dispatcher whose hazmat training is not current, the §172.704(a)
+   * training types still missing — the screen says why Approve is not offered. Empty otherwise.
+   */
+  approveBlockedBy?: string[];
   /** The driver's read this record was proposed from (W6b, 0705); null for a record the office wrote. */
   source_read_id?: string | null;
   /**

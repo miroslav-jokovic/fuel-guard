@@ -16,7 +16,12 @@ import { FLEET_WIDE_UNIT_KINDS } from "./equipmentFileCatalogue.js";
 
 // ── vocabularies (§3.1, §3.2) — mirror the SQL check constraints exactly ─────────────────────────
 
-export const COMPLIANCE_SUBJECT_TYPES = ["organization", "driver", "tractor", "trailer"] as const;
+/**
+ * `user` is an office login (0710, LOAD-WIZARD-PLAN Q-LW6 (b)): it holds hazmat training and nothing else — the
+ * record that lets the load's dispatcher approve placards. Not a DOCUMENT subject: the training's §172.704(d) fields
+ * are the record, and a certificate scan, when kept, stays with the training provider's paper.
+ */
+export const COMPLIANCE_SUBJECT_TYPES = ["organization", "driver", "tractor", "trailer", "user"] as const;
 export const complianceSubjectTypeSchema = z.enum(COMPLIANCE_SUBJECT_TYPES);
 export type ComplianceSubjectType = (typeof COMPLIANCE_SUBJECT_TYPES)[number];
 
@@ -249,6 +254,9 @@ export const certificationCreateSchema = z
     // equipment hold the rest. A CDL on an organization is a data-entry error, catch it at the door.
     if (v.subjectType === "organization" && !(ORGANIZATION_CERT_KINDS as readonly string[]).includes(v.kind)) {
       ctx.addIssue({ code: "custom", path: ["kind"], message: `'${v.kind}' is not an organization-level certification` });
+    }
+    if (v.subjectType === "user" && v.kind !== "hazmat_training") {
+      ctx.addIssue({ code: "custom", path: ["kind"], message: "An office person holds hazmat training only" });
     }
     if (v.subjectType !== "organization" && (CARRIER_ONLY_CERT_KINDS as readonly string[]).includes(v.kind)) {
       ctx.addIssue({ code: "custom", path: ["kind"], message: `'${v.kind}' belongs to the organization, not a ${v.subjectType}` });

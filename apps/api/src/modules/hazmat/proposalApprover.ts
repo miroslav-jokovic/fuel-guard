@@ -5,6 +5,7 @@ import { apiError } from "../../lib/http.js";
 import { getAppLocals } from "../../lib/appLocals.js";
 import { getSupabaseAdmin } from "../../lib/supabaseAdmin.js";
 import { placardApproverFor } from "../loads/index.js";
+import { officeTrainingGaps } from "./officeTraining.js";
 
 /**
  * Who may approve (clear) or send back (reject) a hazmat record (LOAD-WIZARD-PLAN Q-LW1 → D-LW15, owner 2026-12-03).
@@ -18,18 +19,25 @@ import { placardApproverFor } from "../loads/index.js";
  *
  * The HazmatGuard reviewers (`HAZMAT_REVIEW_ROLES`) keep approving everything, so they are the dispatcher's backup
  * and D-LW8's escalation. A "person chosen in Settings" (the ruling's later half) replaces `placardApproverFor`'s
- * answer, not this gate. The clear still attests Subpart H training (`HAZMAT_ATTESTATION_TEXT`): the dispatcher who
- * approves placards is doing hazmat-employee work (§172.704), which is Q-LW6.
+ * answer, not this gate. The dispatcher who approves placards is doing hazmat-employee work (§172.704): Q-LW6 (b),
+ * ruled 2026-12-03, refuses them without current training on file (`officeTrainingGaps`). Reviewers still rest on
+ * the clear's Subpart H attestation.
  */
-export async function mayApproveHazmatRecord(
+export type ApprovalDecision =
+  | { allowed: true }
+  | { allowed: false; why: "not_approver" }
+  /** The load's dispatcher, without current hazmat training on file (Q-LW6 (b)): the types still missing. */
+  | { allowed: false; why: "untrained"; missing: string[] };
+
+export async function hazmatApprovalDecision(
   admin: SupabaseClient, orgId: string, userId: string, role: UserRole | null | undefined, hazmatLoadId: string,
-): Promise<boolean> {
-  if (role && HAZMAT_REVIEW_ROLES.includes(role)) return true;
+): Promise<ApprovalDecision> {
+  if (role && HAZMAT_REVIEW_ROLES.includes(role)) return { allowed: true };
   const { data, error } = await admin
     .from("hazmat_loads").select("source_read_id, supersedes_load_id, load_id").eq("org_id", orgId).eq("id", hazmatLoadId).maybeSingle();
   if (error) throw new Error(`hazmat_loads: ${error.message}`);
   const row = data as { source_read_id: string | null; supersedes_load_id: string | null; load_id: string | null } | null;
-  if (!row?.load_id) return false;
+  if (!row?.load_id) return { allowed: false, why: "not_approver" };
   let fromScan = row.source_read_id != null;
   if (!fromScan && row.supersedes_load_id) {
     const { data: prev, error: pErr } = await admin
@@ -37,18 +45,33 @@ export async function mayApproveHazmatRecord(
     if (pErr) throw new Error(`hazmat_loads: ${pErr.message}`);
     fromScan = (prev as { source_read_id: string | null } | null)?.source_read_id != null;
   }
-  if (!fromScan) return false;
-  return (await placardApproverFor(admin, orgId, row.load_id)) === userId;
+  if (!fromScan || (await placardApproverFor(admin, orgId, row.load_id)) !== userId) return { allowed: false, why: "not_approver" };
+  // Q-LW6 (b), owner 2026-12-03: the dispatcher's own word (the clear's attestation) is no longer enough — 360 holds
+  // their training record, and approves nothing for a dispatcher whose §172.704 training is not current.
+  const missing = await officeTrainingGaps(admin, orgId, userId);
+  return missing.length === 0 ? { allowed: true } : { allowed: false, why: "untrained", missing };
 }
 
-/** Route gate for review + clear: a reviewer, or the dispatcher who approves this scan-proposed record. */
+export async function mayApproveHazmatRecord(
+  admin: SupabaseClient, orgId: string, userId: string, role: UserRole | null | undefined, hazmatLoadId: string,
+): Promise<boolean> {
+  return (await hazmatApprovalDecision(admin, orgId, userId, role, hazmatLoadId)).allowed;
+}
+
+/** "general_awareness" → "general awareness"; joined for the refusal and the screen. */
+export const trainingTypesLine = (types: readonly string[]): string => types.map((t) => t.replace(/_/g, " ")).join(", ");
+
+/** Route gate for review + clear: a reviewer, or the trained dispatcher who approves this scan-proposed record. */
 export async function requireHazmatApprover(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const auth = req.auth!;
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const admin = getSupabaseAdmin(getAppLocals(req).env);
-    if (await mayApproveHazmatRecord(admin, auth.orgId!, auth.userId, auth.role as UserRole | null, id ?? "")) { next(); return; }
-    res.status(403).json(apiError("forbidden", "Only a hazmat reviewer, or the dispatcher of this load for placards proposed from the driver's BOL, can approve this."));
+    const decision = await hazmatApprovalDecision(admin, auth.orgId!, auth.userId, auth.role as UserRole | null, id ?? "");
+    if (decision.allowed) { next(); return; }
+    res.status(403).json(decision.why === "untrained"
+      ? apiError("training_required", `Your hazmat training on file is not current (${trainingTypesLine(decision.missing)}). A safety manager can approve, or file your training first.`)
+      : apiError("forbidden", "Only a hazmat reviewer, or the dispatcher of this load for placards proposed from the driver's BOL, can approve this."));
   } catch (e) {
     next(e);
   }
