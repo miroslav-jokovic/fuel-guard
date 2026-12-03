@@ -42,6 +42,8 @@ Every list read in `modules/ops` that decides something now pages to the end in 
 - ORC-K6's `readPendingActions` (`.limit(100)`), `pendingPrepared` (`.limit(5000)`, unchunked `.in`), and
   `readHarmCasesDue` (`.limit(500)` on the OLDEST flags first — past 500 flags in the lookback every newer harm
   would never have got its case) plus its unchunked follow-up reads;
+- ORC-K6b's `countActs` (`.limit(5000)` on the act steps the D-ORC11 limits count, and an unchunked `.in`) — a
+  count cut at PostgREST's 1,000 would let a limit be crossed without a word;
 - the case colour's `wait` steps read (`readers.ts`), uncapped but subject to the 1,000-row ceiling at six attempts.
 The review sample's reads (`reviewsStore.ts`) and the run timeline already say `truncated` out loud; left as they are.
 Test: "the detector and spacing reads page to the end instead of stopping at a silent cap (audit 2026-12-03, defect 4)".
