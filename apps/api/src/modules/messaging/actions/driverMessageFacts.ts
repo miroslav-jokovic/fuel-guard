@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { DRIVER_SEND_UNVERIFIED_AFTER_MS, driverMessageCategory, normalisePhone } from "@silvicom/shared";
+import { DRIVER_SEND_UNVERIFIED_AFTER_MS, driverMessageCategory, normalisePhone, type DriverMessageCategory } from "@silvicom/shared";
 import { recordCommunication, recordCommunicationEvent } from "../communications.js";
 import { driverMessageOptOuts, recordDriverMessageChoice, resumeLineOptOuts } from "../communicationsOptOuts.js";
 import { driverForPhone, redactLinks } from "../communicationsSenders.js";
@@ -194,18 +194,7 @@ export async function recordDriverLineInbound(
 ): Promise<boolean> {
   const at = now.toISOString();
   if (kind === "start") return resumeForNumber(admin, phone, at);
-  const since = new Date(now.getTime() - LOOKBACK_MS).toISOString();
-  let latest: { orgId: string; id: string; driverId: string; at: string; templateKey: string | null } | null = null;
-  for (const orgId of await orgsForDriverNumber(admin, phone)) {
-    const driverId = await driverForPhone(admin, orgId, phone);
-    if (!driverId) continue;
-    const { data, error } = await admin.from("communications").select("id, occurred_at, template_key")
-      .eq("org_id", orgId).eq("driver_id", driverId).eq("channel", "sms").eq("direction", "outbound")
-      .gte("occurred_at", since).order("occurred_at", { ascending: false }).limit(1);
-    if (error) throw new Error(`communications: ${error.message}`);
-    const hit = ((data ?? []) as Array<{ id: string; occurred_at: string; template_key: string | null }>)[0];
-    if (hit && (!latest || hit.occurred_at > latest.at)) latest = { orgId, id: hit.id, driverId, at: hit.occurred_at, templateKey: hit.template_key };
-  }
+  const latest = answeredText(await lineTexts(admin, phone, now));
   if (!latest) return false;
   if (kind === "stop") {
     // The opt-out first: it is what stops the next message; the ledger's `opted_out` event only reports it.
@@ -225,6 +214,80 @@ export async function recordDriverLineInbound(
   });
   await recordCommunicationEvent(admin, { orgId: latest.orgId, communicationId: latest.id, kind: "replied", occurredAt: at, eventKey: `sms:reply:${inboundId || now.getTime()}`, detail: { reply: replyId } });
   return true;
+}
+
+/** One carrier's driver behind the number, and the latest text we sent them on the line in the lookback. */
+interface LineText {
+  orgId: string;
+  driverId: string;
+  latest: { id: string; at: string; templateKey: string | null } | null;
+}
+
+/** For each carrier holding the number whose roster names one driver for it: that driver's latest line text. */
+async function lineTexts(admin: SupabaseClient, phone: string, now: Date): Promise<LineText[]> {
+  const since = new Date(now.getTime() - LOOKBACK_MS).toISOString();
+  const out: LineText[] = [];
+  for (const orgId of await orgsForDriverNumber(admin, phone)) {
+    const driverId = await driverForPhone(admin, orgId, phone);
+    if (!driverId) continue;
+    const { data, error } = await admin.from("communications").select("id, occurred_at, template_key")
+      .eq("org_id", orgId).eq("driver_id", driverId).eq("channel", "sms").eq("direction", "outbound")
+      .gte("occurred_at", since).order("occurred_at", { ascending: false }).limit(1);
+    if (error) throw new Error(`communications: ${error.message}`);
+    const hit = ((data ?? []) as Array<{ id: string; occurred_at: string; template_key: string | null }>)[0];
+    out.push({ orgId, driverId, latest: hit ? { id: hit.id, at: hit.occurred_at, templateKey: hit.template_key } : null });
+  }
+  return out;
+}
+
+/** The text a reply answers: the newest one across every carrier holding the number. */
+function answeredText(texts: readonly LineText[]): { orgId: string; driverId: string; id: string; at: string; templateKey: string | null } | null {
+  let best: ReturnType<typeof answeredText> = null;
+  for (const t of texts) if (t.latest && (!best || t.latest.at > best.at)) best = { orgId: t.orgId, driverId: t.driverId, ...t.latest };
+  return best;
+}
+
+/** Who a STOP on the driver line came from, in one carrier, and what it answered there (Q-ORC22). */
+export interface DriverLineStop {
+  orgId: string;
+  driverId: string;
+  /** Samsara's id for the driver — the desk's key for a driver case; null when the roster has none. */
+  samsaraDriverId: string | null;
+  driverName: string | null;
+  /**
+   * The category of the text the STOP answered (`driverMessageCategory`) — the one its opt-out recorded, so only
+   * in the carrier that sent that text. Null for an uncategorised text, no text in the lookback, or another
+   * carrier holding the same number (its texts end too, but the STOP did not answer them).
+   */
+  stoppedCategory: DriverMessageCategory | null;
+}
+
+/**
+ * Every carrier's driver a STOP came from, for the case each carrier's managers get (Q-ORC22). Read by the same
+ * selection the opt-out above uses (`lineTexts`, `answeredText`), so the case names the category that was opted
+ * out of, never another guess. A number the roster cannot tie to one driver names nobody, so it opens nothing.
+ * Org-scoped: the number finds the carriers, every read after that filters on one.
+ */
+export async function driverLineStops(admin: SupabaseClient, phone: string, now: Date = new Date()): Promise<DriverLineStop[]> {
+  const texts = await lineTexts(admin, phone, now);
+  const answered = answeredText(texts);
+  const out: DriverLineStop[] = [];
+  for (const t of texts) {
+    const { data, error } = await admin.from("drivers").select("samsara_driver_id, first_name, last_name")
+      .eq("org_id", t.orgId).eq("id", t.driverId).maybeSingle();
+    if (error) throw new Error(`drivers: ${error.message}`);
+    const d = data as { samsara_driver_id: string | null; first_name: string | null; last_name: string | null } | null;
+    const name = [d?.first_name, d?.last_name].map((x) => x?.trim()).filter(Boolean).join(" ");
+    const isAnswered = answered !== null && answered.orgId === t.orgId && answered.id === t.latest?.id;
+    out.push({
+      orgId: t.orgId,
+      driverId: t.driverId,
+      samsaraDriverId: d?.samsara_driver_id?.trim() || null,
+      driverName: name || null,
+      stoppedCategory: isAnswered ? driverMessageCategory(answered.templateKey) : null,
+    });
+  }
+  return out;
 }
 
 /** A START: in each carrier holding the number, the driver it names gets back what the line's STOP opted out of. */

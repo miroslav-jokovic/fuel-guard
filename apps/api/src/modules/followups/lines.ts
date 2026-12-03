@@ -14,6 +14,7 @@ import {
   compareFollowUps,
   isSnoozed,
   looksFixed,
+  driverStopCaseLabel,
   playbookCaseLabel,
   warnedAfterContact,
   type CaseColourRun,
@@ -235,7 +236,7 @@ export function toLine(
     ruleKey: r.rule_key,
     // A rule Samsara no longer lists (its configuration deleted) keeps its lines readable; a playbook's case
     // has no rule here and is titled by its playbook (ORC-C4).
-    ruleLabel: rule?.label ?? playbookCaseLabel(r.rule_key) ?? "Samsara alert",
+    ruleLabel: rule?.label ?? playbookCaseLabel(r.rule_key) ?? driverStopCaseLabel(r.rule_key) ?? "Samsara alert",
     windowDays: rule?.windowDays ?? 7,
     category: r.category,
     severity: r.severity,

@@ -3,7 +3,7 @@ import { canSendSmsAt, DRIVER_TEXT_CONSENT, driverTextHelpReply, isHelpMessage, 
 import type { Env } from "../../env.js";
 import { writeAudit } from "../../lib/audit.js";
 import { redactNumber, sendSms, smsConfigured, type SmsLine } from "../../lib/sms.js";
-import { recordDriverLineInbound } from "./actions/driverMessageFacts.js";
+import { driverLineStops, recordDriverLineInbound, type DriverLineStop } from "./actions/driverMessageFacts.js";
 import { recordSmsSend, type SmsSendRecord } from "./communicationsSenders.js";
 
 /**
@@ -138,13 +138,24 @@ export const driverLineTexter = (zoneOf: (admin: SupabaseClient, orgId: string) 
   },
 });
 
+export interface DriverLineInboundResult {
+  stopped: number;
+  resumed: number;
+  helped: boolean;
+  /**
+   * On a STOP: who it came from in each carrier holding the number, for the case their managers get (Q-ORC22,
+   * opened by `orchestration/driverStopCases.ts` — messaging imports no other module). Empty otherwise.
+   */
+  stops: DriverLineStop[];
+}
+
 /**
  * An inbound text to the driver-operations number (the webhook sends only those here — `inboundSmsLine`):
  * STOP stops every row holding the number, START lifts the person's own STOP, HELP is answered. No org
  * filter ON PURPOSE, as `handleAlertInboundSms`: the message names a number and no carrier.
  */
-export async function handleDriverLineInboundSms(admin: SupabaseClient, env: Env, from: string, body: string, now: Date = new Date(), inboundId = ""): Promise<{ stopped: number; resumed: number; helped: boolean }> {
-  const none = { stopped: 0, resumed: 0, helped: false };
+export async function handleDriverLineInboundSms(admin: SupabaseClient, env: Env, from: string, body: string, now: Date = new Date(), inboundId = ""): Promise<DriverLineInboundResult> {
+  const none: DriverLineInboundResult = { stopped: 0, resumed: 0, helped: false, stops: [] };
   const phone = normalisePhone(from);
   if (!phone) return none;
   if (isHelpMessage(body)) {
@@ -167,7 +178,17 @@ export async function handleDriverLineInboundSms(admin: SupabaseClient, env: Env
   }
   if (rows.length > 0) console.log(`[driver-texts] ${stop ? "STOP" : "START"} honoured to=${redactNumber(phone)} rows=${rows.length}`);
   await tieToLedger(admin, phone, body, stop ? "stop" : "start", inboundId, now); // ORC-M4: STOP and START also move the category opt-outs (D-ORC37)
-  return stop ? { ...none, stopped: rows.length } : { ...none, resumed: rows.length };
+  return stop ? { ...none, stopped: rows.length, stops: await stopsOf(admin, phone, now) } : { ...none, resumed: rows.length };
+}
+
+/** Q-ORC22's subjects, after the STOP stands and never able to undo it: a read error is logged and opens nothing. */
+async function stopsOf(admin: SupabaseClient, phone: string, now: Date): Promise<DriverLineStop[]> {
+  try {
+    return await driverLineStops(admin, phone, now);
+  } catch (e) {
+    console.error(`[driver-texts] STOP case subjects not read to=${redactNumber(phone)}: ${e instanceof Error ? e.message : e}`);
+    return [];
+  }
 }
 
 /**

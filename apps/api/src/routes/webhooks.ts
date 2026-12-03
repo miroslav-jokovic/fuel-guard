@@ -9,6 +9,7 @@ import { inboundSmsLine, parseTelnyxDeliveryReceipt, parseTelnyxInboundSms } fro
 import { verifyTelnyxSignature } from "../lib/telnyxSignature.js";
 import { receiveDelivery } from "../modules/fleetpal/index.js";
 import { dispatchJob } from "../queue/dispatch.js";
+import { openDriverStopCases } from "../orchestration/driverStopCases.js";
 import { isRecordId } from "@silvicom/shared";
 
 /** Inbound integration webhooks. No user auth — authenticated by provider signature instead. */
@@ -107,7 +108,12 @@ export function webhooksRouter(): Router {
       // driver's STOP on the driver-operations number (D-TR19) stops only that line.
       const line = inboundSmsLine(env, inbound);
       if (line === "staff_alerts") await handleAlertInboundSms(admin, env, from, text);
-      else if (line === "drivers") await handleDriverLineInboundSms(admin, env, from, text, new Date(), inbound.id);
+      else if (line === "drivers") {
+        const at = new Date();
+        const r = await handleDriverLineInboundSms(admin, env, from, text, at, inbound.id);
+        // Q-ORC22: each STOP opens one case for the driver's managers, after the STOP stands (driverStopCases.ts).
+        if (r.stops.length > 0) await openDriverStopCases(admin, r.stops, inbound.id, at).catch((e: unknown) => console.error("[driver-texts] STOP cases failed", e));
+      }
       else await handleInboundSms(admin, env, from, text);
       res.json({ ok: true });
     }),

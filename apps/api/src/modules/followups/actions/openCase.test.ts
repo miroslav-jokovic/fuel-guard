@@ -58,6 +58,21 @@ describe("openCaseExecutor — the effect, through openOrAttachCase", () => {
     expect((await ex.execute({ orgId: ORG, actionId: "a1", idempotencyKey: "k", request: request(), principal: "policy:idling@3" })).kind).toBe("succeeded");
   });
 
+  it("a driver's STOP opens its case from the stopped category alone, and no playbook's principal may ask for one (Q-ORC22)", async () => {
+    const rec = followUps();
+    const ex = openCaseExecutor(rec.client);
+    const stop = { driverStop: { stoppedCategory: "idling" }, subjectKey: "sd-42", subjectName: "Ana Petrovic", at: "2026-12-03T14:30:00Z" };
+    expect(await ex.execute({ orgId: ORG, actionId: "a1", idempotencyKey: "stop:in-1", request: stop, principal: "policy:idling@3" })).toMatchObject({ kind: "failed" });
+    // The rule key, category and severity are derived, never sent: a request naming them is outside the declaration.
+    expect((await ex.execute({ orgId: ORG, actionId: "a1", idempotencyKey: "k", request: { ...stop, category: "safety" } })).kind).toBe("failed");
+    expect(rec.forTable("follow_ups")).toHaveLength(0);
+    expect((await ex.execute({ orgId: ORG, actionId: "a1", idempotencyKey: "stop:in-1", request: stop })).kind).toBe("succeeded");
+    expect(inserts(rec)[0]).toMatchObject({ org_id: ORG, rule_key: "stop:idling", category: "idling", severity: "normal", subject_kind: "driver", subject_samsara_id: "sd-42", run_id: null });
+    // Nothing re-opens a STOP case: no policy, so the door never asks for a last close.
+    expect(rec.rpcs()).toEqual([]);
+    expectOrgScoped(rec, ORG);
+  });
+
   it("a database error is an unknown outcome — recorded unverified, never repeated (D-ORC15)", async () => {
     const rec = createSupabaseRecorder({ tables: { follow_ups: () => ({ error: { code: "XX000", message: "boom" } }) } });
     expect(await openCaseExecutor(rec.client).execute({ orgId: ORG, actionId: "a1", idempotencyKey: "k", request: request() })).toMatchObject({ kind: "unknown" });
