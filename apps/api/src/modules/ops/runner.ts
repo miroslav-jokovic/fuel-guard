@@ -42,6 +42,7 @@ import {
   freshnessHold,
   harmCheckStepKey,
   isRecheckHold,
+  OPS_MODE_RANK,
   orgPlaybookMode,
   opsDeferredMaxMin,
   opsIdempotencyKey,
@@ -274,9 +275,10 @@ async function actOne(d: OpsRunnerDeps, run: OpsRunRow, pb: AnyPlaybookRuntime, 
   if (!contract || !c.actions.includes(a.capability)) return { verdict: "failed", settle: { event: "fail", reason: `action "${a.capability}" is not declared by ${c.key} or not in the registry` }, cancel: "undeclared_action" };
 
   const sw = await d.store.readSwitches(run.org_id, c.key);
+  const orgMode = orgPlaybookMode(sw.playbookMode, sw.orgCap);
   const mode = effectiveMode({
     globalDisabled: sw.globalDisabled,
-    orgMode: orgPlaybookMode(sw.playbookMode, sw.orgCap),
+    orgMode,
     pilotVehicleIds: sw.pilotVehicleIds,
     holdoutVehicleIds: sw.holdoutVehicleIds,
     pilotAll: sw.pilotAll,
@@ -300,7 +302,7 @@ async function actOne(d: OpsRunnerDeps, run: OpsRunRow, pb: AnyPlaybookRuntime, 
   const limits: OpsLimits = { ...c.limits, ...(sw.limits ?? {}) };
   const send: SendContext = { pb, facts: cf.facts, limits, now };
   const prior = await d.store.readStep(run.org_id, run, a.stepKey, cycle);
-  if (prior) return resumeAction(d, run, a, contract, mode, prior, cycle, send);
+  if (prior) return resumeAction(d, run, a, contract, { mode, orgMode }, prior, cycle, send);
 
   const today = await actsToday(d, run, c.key, mode, a.driverId, now);
   const limit = limitHit(limits, today.org, today.driver);
@@ -347,7 +349,8 @@ const confirmedStepKey = (stepKey: string) => `confirmed_${stepKey}`.slice(0, 63
  * the executor deferred it. Nothing is decided again; only an action that provably never went out may run, and
  * only on THIS cycle's facts, which the gate has just passed (D-ORC38's re-check before a deferred send).
  */
-async function resumeAction(d: OpsRunnerDeps, run: OpsRunRow, a: OpsPlannedAction, contract: ActionContract, mode: OpsMode, prior: { outcome: OpsStepOutcome; actionId: string | null }, cycle: number, send: SendContext): Promise<ActResult> {
+async function resumeAction(d: OpsRunnerDeps, run: OpsRunRow, a: OpsPlannedAction, contract: ActionContract, modes: { mode: OpsMode; orgMode: OpsMode }, prior: { outcome: OpsStepOutcome; actionId: string | null }, cycle: number, send: SendContext): Promise<ActResult> {
+  const { mode } = modes;
   if (!prior.actionId) return "next"; // would_act, held or skipped: decided, recorded, done
   const action = await d.store.readAction(run.org_id, prior.actionId);
   if (!action) return { verdict: "failed", settle: { event: "fail", reason: `step names action ${prior.actionId}, which does not exist` } };
@@ -358,9 +361,17 @@ async function resumeAction(d: OpsRunnerDeps, run: OpsRunRow, a: OpsPlannedActio
   }
   if (action.status !== "pending") return "next";
   if (mode === "watch") {
-    // Lowered since the decision (a person, the breaker): the decision no longer has the mode it was made under.
-    const status = await d.store.actionTransition(run.org_id, prior.actionId, "cancel", null, "cancelled: the mode fell to watch");
-    await auditAction(d, run, prior.actionId, status, { capability: a.capability, why: "mode_lowered" });
+    // Lowered since the decision: the decision no longer has the mode it was made under. `mode` is `effectiveMode`
+    // over the switches `actOne` read for THIS action — the derivation a fresh action gets, never a copy of its
+    // rules — so every way down counts: the owner, the org cap, the breaker (0703 `ops_trip_breaker`), and the
+    // truck moved to the holdout or off the pilot (audit 2026-12-03, defect 1). The reason names which: the
+    // playbook's own mode, or only this vehicle's. Cancelled, the action can no longer be confirmed (0701 takes a
+    // `pending` one only). Its holdout, pilot, cap and breaker variants beside it, in runner.lowered.test.ts:
+    // "an action confirmed after the check was lowered to watch is cancelled, not sent".
+    const byPlaybook = OPS_MODE_RANK[modes.orgMode] <= OPS_MODE_RANK.watch;
+    const why = byPlaybook ? `cancelled: the mode fell to watch (the check is in ${modes.orgMode})` : "cancelled: the mode fell to watch for this vehicle (holdout, or not on the pilot list)";
+    const status = await d.store.actionTransition(run.org_id, prior.actionId, "cancel", null, why);
+    await auditAction(d, run, prior.actionId, status, { capability: a.capability, why: "mode_lowered", lowered: byPlaybook ? "playbook" : "vehicle", playbookMode: modes.orgMode, vehicleId: run.vehicle_id, approvedBy: action.approvedBy });
     return "next";
   }
   if (action.approvedBy === null && mode !== "act" && contract.approval !== "none") return { verdict: "awaiting_confirm", settle: { event: "request_confirm" } };
@@ -442,7 +453,7 @@ async function judgeSend(d: OpsRunnerDeps, run: OpsRunRow, a: OpsPlannedAction, 
     const counted = (n: { acted: number; approvedPending: number }) => n.acted + n.approvedPending;
     const org = counted(await d.store.countActs(run.org_id, c.key, since, null));
     const driver = a.driverId ? counted(await d.store.countActs(run.org_id, c.key, since, a.driverId)) : null;
-    const priorSends = await d.store.countSends(run.org_id, run, a.stepKey, actionId);
+    const priorSends = await d.store.countSends(run.org_id, run, a.stepKey, cycle, actionId);
     const check = checkHarm({
       driverFacing: actionReachesDriver(contract),
       recipientDriverId: a.driverId,

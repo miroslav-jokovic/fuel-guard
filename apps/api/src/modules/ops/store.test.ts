@@ -95,4 +95,21 @@ describe("ops store (ORC-K3) — org-scoped, and the global switch fails closed"
     expect(due).toEqual([expect.objectContaining({ actionId: "a1", attempt: 1, kind: "breaker_tripped", flaggedAt: flagged.created_at })]);
     expectOrgScoped(rec, ORG, { exempt: ["ops_action_events"] });
   });
+
+  it("the detector and spacing reads page to the end instead of stopping at a silent cap (audit 2026-12-03, defect 4)", async () => {
+    // A full first page means "there may be more": the read asks again until a page comes back short.
+    const step = (i: number) => ({ run_id: run.id, run_created_at: run.created_at, step_key: `s${i}`, detail: { driverId: null }, created_at: "2026-12-03T15:20:00Z" });
+    const runRow = (i: number) => ({ source_id: `episode-${i}`, state: "resolved", reason: null });
+    const rec = createSupabaseRecorder({
+      tables: {
+        ops_playbook_steps: { pages: [Array.from({ length: 1000 }, (_, i) => step(i)), [step(1000)]] },
+        ops_playbook_runs: (q) =>
+          q.filters().some((f) => f.col === "source_kind") ? { pages: [Array.from({ length: 1000 }, (_, i) => runRow(i)), [runRow(1000)]] } : [{ id: run.id, source_id: "episode-1" }],
+      },
+    });
+    const store = supabaseOpsStore(rec.client);
+    expect(await store.recentActs(ORG, "idling", ["would_act"], "2026-12-02T15:00:00Z")).toHaveLength(1001);
+    expect(await store.runsForSources(ORG, "idling", "idle_episode", ["e1"], "2026-12-02T15:00:00Z")).toHaveLength(1001);
+    expectOrgScoped(rec, ORG);
+  });
 });
