@@ -15,5 +15,5 @@ export type { PlaybookRuntime, AnyPlaybookRuntime, OpsPlannedAction, OpsFactsRea
 // ORC-K6 (D-ORC38): lane M's driver-send outcome in the runner's words, for lane P's executor seam.
 export { opsExecutionOfDriverSend } from "./runtime.js";
 export { supabaseOpsStore, type OpsStore, type OpsRunRow, type OpsSourceRun, type OpsActRecord, type OpsSwitches } from "./store.js";
-export { readRunsForCases, readRunTimeline, readPlaybookEscalation, type OpsCaseRun } from "./readers.js";
+export { readRunsForCases, readRunTimeline, readPlaybookEscalation, playbookEverPastWatch, type OpsCaseRun } from "./readers.js";
 export { opsRouter, type OpsRouterDeps } from "./routes.js"; // ORC-K4b: settings, promotion and confirmation (/api/ops)

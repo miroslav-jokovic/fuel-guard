@@ -1,7 +1,7 @@
 import { caseColour, opsRunTimelineSchema, type CaseColourCase } from "@silvicom/shared";
 import { describe, expect, it } from "vitest";
 import { createSupabaseRecorder, expectOrgScoped, type RecordedQuery } from "../../testing/supabaseRecorder.js";
-import { readPlaybookEscalation, readRunTimeline, readRunsForCases } from "./readers.js";
+import { playbookEverPastWatch, readPlaybookEscalation, readRunTimeline, readRunsForCases } from "./readers.js";
 
 const ORG = "00000000-0000-4000-8000-0000000000a1";
 const R1 = "00000000-0000-4000-8000-0000000000e1";
@@ -20,7 +20,8 @@ describe("ops readers (ORC-K4a) — what the desk asks of the engine", () => {
     await readRunsForCases(rec.client, ORG, [R1]);
     await readRunTimeline(rec.client, ORG, R1);
     await readPlaybookEscalation(rec.client, ORG, "idling");
-    expect(rec.queries.map((q) => q.table).sort()).toEqual(["ops_playbook_runs", "ops_playbook_runs", "ops_playbook_settings", "ops_playbook_steps", "ops_playbook_steps"]);
+    await playbookEverPastWatch(rec.client, ORG, "idling");
+    expect(rec.queries.map((q) => q.table).sort()).toEqual(["ops_playbook_runs", "ops_playbook_runs", "ops_playbook_settings", "ops_playbook_steps", "ops_playbook_steps", "ops_promotions"]);
     expectOrgScoped(rec, ORG);
   });
 
@@ -165,5 +166,20 @@ describe("ops readers (ORC-K4a) — what the desk asks of the engine", () => {
   it("a read that errors throws, never an empty answer that would colour a case from the case alone", async () => {
     const rec = createSupabaseRecorder({ tables: { ops_playbook_runs: { data: null, error: { message: "boom" } } } });
     await expect(readRunsForCases(rec.client, ORG, [R1])).rejects.toThrow(/runs for cases failed: boom/);
+  });
+
+  it("ever past Watch: a playbook row that went to confirm or act, ever — a later demotion does not undo it, the org cap's rows do not count (ORC-P2b, Q-ORC18)", async () => {
+    const promo = (playbook_key: string, from_mode: string, to_mode: string) => ({ id: `${playbook_key}-${to_mode}`, org_id: ORG, playbook_key, from_mode, to_mode });
+    const ever = async (rows: Record<string, unknown>[]) => {
+      const rec = createSupabaseRecorder({ tables: { ops_promotions: rows } });
+      const out = await playbookEverPastWatch(rec.client, ORG, "idling");
+      const q = rec.forTable("ops_promotions")[0]!;
+      // The playbook's own rows: the org cap's are `'*'`'s (0701), so `.eq` on the key leaves them out.
+      expect(filter(q, "playbook_key")).toBe("idling");
+      expect(q.ops).toContainEqual({ method: "in", args: ["to_mode", ["confirm", "act"]] });
+      return out;
+    };
+    expect(await ever([])).toBe(false);
+    expect(await ever([promo("idling", "act", "watch"), promo("idling", "watch", "confirm")])).toBe(true);
   });
 });

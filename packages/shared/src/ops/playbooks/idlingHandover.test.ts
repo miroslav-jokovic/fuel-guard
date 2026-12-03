@@ -2,89 +2,77 @@ import { describe, expect, it } from "vitest";
 import { ACTION_REGISTRY } from "../../capabilities/index.js";
 import { effectiveMode, OPS_MODES, orgPlaybookMode, type OpsMode } from "../modes.js";
 import { idlingPlaybook } from "./idling.js";
-import { idleTextsRole, idlingVehicleMode, type IdlingSwitches } from "./idlingHandover.js";
+import { idleTextsRole, idlingHandedOver } from "./idlingHandover.js";
 
-// ORC-P2, D-ORC17: idle texts stops writing for a truck once the idling playbook takes it over, and the two never
-// both message one driver. The runner's side is asked here exactly as runner.ts `actOne` asks it — effectiveMode
-// over the same switches, per declared action — so the test pins the HANDOVER against the runner, not against a
-// copy of the handover.
+// D-ORC17 + D-ORC45 (ORC-P2, ORC-P2b): idle texts and the idling playbook never both message a driver, and once the
+// org handed idling over, idle texts never takes it back. The runner's side is asked here exactly as runner.ts
+// `actOne` asks it — effectiveMode over the same switches, per declared action — so the test pins the HANDOVER
+// against the runner, not against a copy of the handover.
 
 const PILOT = "v-pilot";
 const HOLDOUT = "v-holdout";
 const OTHER = "v-other";
 const VEHICLES = [PILOT, HOLDOUT, OTHER];
-const CAPS: (OpsMode | null)[] = [null, ...OPS_MODES];
 const MODES: (OpsMode | null)[] = [null, ...OPS_MODES];
 
-/** What the runner may do for this truck: `would_act` only (watch), or prepare/send a message. */
-function runnerSends(sw: IdlingSwitches, vehicleId: string): boolean {
+interface Switches {
+  globalDisabled: boolean;
+  playbookMode: OpsMode | null;
+  orgCap: OpsMode | null;
+  pilotVehicleIds: string[];
+  holdoutVehicleIds: string[];
+  pilotAll: boolean;
+}
+
+/** What the runner may do for this truck: prepare or send a message (confirm/act), or only record (watch). */
+function runnerSends(sw: Switches, vehicleId: string): boolean {
   return idlingPlaybook.actions.some((key) => {
-    const m = effectiveMode({
-      globalDisabled: sw.globalDisabled,
-      orgMode: orgPlaybookMode(sw.playbookMode, sw.orgCap),
-      pilotVehicleIds: sw.pilotVehicleIds,
-      holdoutVehicleIds: sw.holdoutVehicleIds,
-      pilotAll: sw.pilotAll,
-      vehicleId,
-      actionRisk: ACTION_REGISTRY[key]!.risk,
-    });
+    const m = effectiveMode({ ...sw, orgMode: orgPlaybookMode(sw.playbookMode, sw.orgCap), vehicleId, actionRisk: ACTION_REGISTRY[key]!.risk });
     return m === "confirm" || m === "act";
   });
 }
 
-function* everySwitch(): Generator<IdlingSwitches> {
+function* everySwitch(): Generator<Switches> {
   for (const globalDisabled of [false, true])
     for (const playbookMode of MODES)
-      for (const orgCap of CAPS)
+      for (const orgCap of MODES)
         for (const pilotVehicleIds of [[], [PILOT]])
           for (const holdoutVehicleIds of [[], [HOLDOUT]])
             for (const pilotAll of [false, true]) yield { globalDisabled, playbookMode, orgCap, pilotVehicleIds, holdoutVehicleIds, pilotAll };
 }
 
-describe("idle texts → idling playbook handover (ORC-P2, D-ORC17)", () => {
-  it("never both: for every switch, mode, cap, pilot and holdout, a truck the runner may message is never idle texts' to send", () => {
+describe("idle texts → idling playbook handover (ORC-P2b, D-ORC45: one-way)", () => {
+  it("never both: for every switch, mode, cap, pilot, holdout and promotion record, a truck the runner may message is never idle texts' to send", () => {
     let combos = 0;
-    let handedOver = 0;
+    let runnerMay = 0;
     for (const sw of everySwitch()) {
-      for (const v of VEHICLES) {
-        combos += 1;
-        const role = idleTextsRole(sw, v);
-        const idleTextsMaySend = role === "idle_texts";
-        expect(runnerSends(sw, v) && idleTextsMaySend, JSON.stringify({ sw, v })).toBe(false);
-        // …and never neither by accident: when the runner may not send, idle texts keeps the truck (Watch only for
-        // a holdout under a promoted playbook, which is untreated on purpose).
-        if (!runnerSends(sw, v)) expect(role).not.toBe("playbook");
-        if (role === "playbook") handedOver += 1;
+      for (const ever of [false, true]) {
+        for (const v of VEHICLES) {
+          combos += 1;
+          if (!runnerSends(sw, v)) continue;
+          runnerMay += 1;
+          expect(idleTextsRole(sw, ever), JSON.stringify({ sw, ever, v })).toBe("playbook");
+        }
       }
     }
-    expect(combos).toBe(2 * 5 * 5 * 2 * 2 * 2 * 3);
-    expect(handedOver).toBeGreaterThan(0);
+    expect(combos).toBe(2 * 5 * 5 * 2 * 2 * 2 * 2 * 3);
+    expect(runnerMay).toBeGreaterThan(0);
   });
 
-  it("idle texts keeps working while the playbook is in Watch, off, or switched off by either kill switch", () => {
-    const base: IdlingSwitches = { globalDisabled: false, playbookMode: "watch", orgCap: null, pilotVehicleIds: [PILOT], holdoutVehicleIds: [HOLDOUT] };
-    for (const sw of [base, { ...base, playbookMode: null }, { ...base, playbookMode: "off" as const }, { ...base, playbookMode: "act" as const, globalDisabled: true }, { ...base, playbookMode: "act" as const, orgCap: "watch" as const }]) {
-      for (const v of VEHICLES) expect(idleTextsRole(sw, v)).toBe("idle_texts");
+  it("one-way: once idling has been past Watch, idle texts never takes the org back — not on a demotion, the breaker, the org's cap or the platform kill switch (Q-ORC18)", () => {
+    for (const playbookMode of MODES) {
+      for (const orgCap of MODES) expect(idleTextsRole({ playbookMode, orgCap }, true)).toBe("playbook");
     }
   });
 
-  it("past Watch, the pilot is the playbook's, the holdout is idle texts' in Watch only, and the rest of the fleet stays idle texts'", () => {
-    for (const mode of ["confirm", "act"] as const) {
-      const sw: IdlingSwitches = { globalDisabled: false, playbookMode: mode, orgCap: null, pilotVehicleIds: [PILOT], holdoutVehicleIds: [HOLDOUT] };
-      expect(idleTextsRole(sw, PILOT)).toBe("playbook");
-      expect(idleTextsRole(sw, HOLDOUT)).toBe("watch_only");
-      expect(idleTextsRole(sw, OTHER)).toBe("idle_texts");
-      expect(idlingVehicleMode(sw, PILOT)).toBe(mode);
-    }
+  it("past Watch now hands the org over before any promotion record is read", () => {
+    expect(idlingHandedOver({ playbookMode: "confirm", orgCap: null }, false)).toBe(true);
+    expect(idlingHandedOver({ playbookMode: "act", orgCap: "confirm" }, false)).toBe(true);
   });
 
-  it("an empty pilot list is nobody (D-ORC34): every truck stays idle texts'; only pilot: all hands over every truck but the holdout", () => {
-    const sw: IdlingSwitches = { globalDisabled: false, playbookMode: "act", orgCap: null, pilotVehicleIds: [], holdoutVehicleIds: [HOLDOUT] };
-    expect(idleTextsRole(sw, OTHER)).toBe("idle_texts");
-    expect(idleTextsRole(sw, PILOT)).toBe("idle_texts");
-    const all = { ...sw, pilotAll: true };
-    expect(idleTextsRole(all, OTHER)).toBe("playbook");
-    expect(idleTextsRole(all, PILOT)).toBe("playbook");
-    expect(idleTextsRole(all, HOLDOUT)).toBe("watch_only");
+  it("idle texts keeps every truck while the playbook has never been past Watch: off, watch, or held to watch by the org's cap", () => {
+    for (const sw of [{ playbookMode: null, orgCap: null }, { playbookMode: "off" as const, orgCap: null }, { playbookMode: "watch" as const, orgCap: null }, { playbookMode: "act" as const, orgCap: "watch" as const }]) {
+      expect(idleTextsRole(sw, false)).toBe("idle_texts");
+    }
   });
 });

@@ -15,7 +15,7 @@ import {
   type YardFence,
 } from "@silvicom/shared";
 import type { Env } from "../env.js";
-import { listIdleIncidents, readHosSeats, readIdleLiveStats, readSamsaraAddresses, type IdleIncident, type IdleLiveStats, type VehiclePositionRow } from "../modules/samsara/index.js";
+import { listIdleIncidents, readHosSeats, readIdleLiveStats, readSamsaraAddresses, samsaraDeferralOf, type IdleIncident, type IdleLiveStats, type VehiclePositionRow } from "../modules/samsara/index.js";
 import { readTruckLoadPlans } from "../modules/loads/index.js";
 import { readDriverTextTimes, readIdleDrivers, readIdleTrucks, type IdleTruck, type OpenEpisodeRow } from "../modules/idle/index.js";
 import { driverMessageOptOuts, driverNumberState } from "../modules/messaging/index.js";
@@ -54,6 +54,12 @@ export interface EpisodeFacts {
   driverId: string | null;
   samsaraDriverId: string | null;
   incidentUrl: string | null;
+  /**
+   * D-ORC37: the driver opted out of `idling` messages — already folded into `facts.driver.consent` as `stopped`
+   * (below), and kept apart here because the harm checker must say WHICH stop it was (ORC-P2b, D-ORC33).
+   * False with no driver.
+   */
+  optedOut: boolean;
 }
 
 /** Samsara's idle incident for this stop: same truck, fired after the engine turned Idle (less a minute for clocks). */
@@ -92,6 +98,12 @@ export async function gatherIdleFacts(
   try {
     stats = await readIdleLiveStats(admin, env, orgId, samsaraIds);
   } catch (e) {
+    // ORC-P2b (D-ORC38, ORC-M4): inside the idling playbook's world read (`withSamsaraDeferral`), Samsara's "not
+    // now" — a 429's Retry-After, the governor's empty bucket — is thrown, not waited out. It is not a missing
+    // fact: swallowed here it would become this minute's `temperature_unknown` hold, and the run would never
+    // learn to wait for the time Samsara named. So it goes on to the runner, which waits (`deferralOf`). Outside
+    // that wrapper (IDLE-TEXTS' own minute) the governor waits and retries itself and never throws one.
+    if (samsaraDeferralOf(e)) throw e;
     console.error(`[idle-texts] live stats failed for org ${orgId} — air and PTO unknown this minute:`, e instanceof Error ? e.message : e);
   }
 
@@ -122,6 +134,7 @@ export async function gatherIdleFacts(
       driverId: driver?.id ?? null,
       samsaraDriverId: hos?.onThisTruck ? hos.samsaraDriverId : null,
       incidentUrl: incident?.url ?? episode.samsara_incident_url,
+      optedOut: driver ? optedOut(driver.id) : false,
       facts: {
         now,
         episode: {

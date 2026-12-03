@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PILOT_PAIRS, selectPilot, type PilotCandidate } from "./pilotSelection.js";
+import { PILOT_MDE_Z, PILOT_PAIRS, selectPilot, type PilotCandidate } from "./pilotSelection.js";
 
 // ORC-P2, Q-ORC5: 20 pilot + 20 matched holdout, matched by model year and lane, including MY2027. The fleet below
 // is synthetic (no list is ever invented for production: the query in the log entry produces the real input).
@@ -97,5 +97,36 @@ describe("pilot selection (Q-ORC5)", () => {
     ]);
     expect(s.pairs).toHaveLength(1);
     expect(s.short).toBe(true);
+  });
+
+  it("states the minimum detectable effect from the pairs' baseline differences, before the pilot starts (D-ORC44)", () => {
+    const s = selectPilot(fleet(), { seed: "2026-12-03" });
+    const diffs = s.pairs.map((p) => p.pilot.idleHoursPerDay! - p.holdout.idleHoursPerDay!);
+    const m = diffs.reduce((a, b) => a + b, 0) / diffs.length;
+    const sd = Math.sqrt(diffs.reduce((a, b) => a + (b - m) ** 2, 0) / (diffs.length - 1));
+    const mde = s.minimumDetectableEffect;
+    expect(mde.pairs).toBe(PILOT_PAIRS);
+    expect(mde.pairDifferenceSd).toBeCloseTo(sd, 10);
+    expect(mde.hoursPerDay).toBeCloseTo((PILOT_MDE_Z * sd) / Math.sqrt(PILOT_PAIRS), 10);
+    expect(mde.shareOfPilotMean).toBeCloseTo(mde.hoursPerDay! / s.balance.pilotMeanIdleHours, 10);
+    expect(mde.detects20pct).toBe(mde.shareOfPilotMean! <= 0.2);
+  });
+
+  it("says plainly when twins differ too much for 20% to show, and when too few pairs leave no figure at all", () => {
+    // Pairs whose twins differ by a lot relative to how much they idle: a 20% reduction is inside the noise.
+    const noisy = Array.from({ length: 12 }, (_, i): PilotCandidate => ({ vehicleId: `n${i}`, unit: String(i), modelYear: 2024, lane: "IL>TX", idleHoursPerDay: i % 2 ? 0.2 + i : 0.1 }));
+    expect(selectPilot(noisy, { seed: "s" }).minimumDetectableEffect.detects20pct).toBe(false);
+    const one = selectPilot([{ vehicleId: "a", unit: "1", modelYear: 2027, lane: "IL>TX", idleHoursPerDay: 2 }, { vehicleId: "b", unit: "2", modelYear: 2027, lane: "IL>TX", idleHoursPerDay: 2.1 }], { seed: "s" });
+    expect(one.minimumDetectableEffect).toEqual({ pairs: 1, pairDifferenceSd: null, hoursPerDay: null, shareOfPilotMean: null, detects20pct: false });
+  });
+
+  it("an empty selection is an empty pilot — nobody (D-ORC34) — and pilot ∩ holdout = ∅ whatever the seed", () => {
+    const none = selectPilot([], { seed: "s" });
+    expect({ pilot: none.pilot, holdout: none.holdout, short: none.short }).toEqual({ pilot: [], holdout: [], short: true });
+    for (const seed of ["a", "b", "c", "2026-12-03"]) {
+      const s = selectPilot(fleet(), { seed });
+      const holdout = new Set(s.holdout.map((t) => t.vehicleId));
+      expect(s.pilot.filter((t) => holdout.has(t.vehicleId))).toEqual([]);
+    }
   });
 });

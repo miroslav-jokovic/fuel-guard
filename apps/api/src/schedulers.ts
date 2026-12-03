@@ -8,7 +8,7 @@ import { startBriefingScheduler } from "./modules/insights/index.js";
 import { startDqAlertScheduler } from "./modules/evidence/index.js";
 import { startNightlyReconcileScheduler } from "./orchestration/nightlyReconcile.js";
 import { startWarningDeskScheduler } from "./orchestration/warningDesk.js";
-import { startIdleTextsScheduler } from "./orchestration/idleTexts.js";
+import { startIdleEpisodeScheduler } from "./orchestration/idleEpisodeTier.js";
 import { startFollowUpLadder, startOrchestrator } from "./orchestration/opsRegistry.js";
 import { startEfsIngestScheduler } from "./modules/efs/services/efsIngestScheduler.js";
 import { startEfsCardSyncScheduler } from "./modules/efs/services/efsCardSyncScheduler.js";
@@ -62,7 +62,7 @@ export interface ScheduledTask {
 export const SCHEDULERS: readonly ScheduledTask[] = [
   { name: "samsara", lane: "general", start: startSamsaraScheduler }, // background auto-refresh of Samsara data
   { name: "warning-desk", lane: "general", start: startWarningDeskScheduler }, // WARNING-DESK-PLAN WD2/WD3: Samsara warnings → follow-ups every 5m
-  { name: "idle-texts", lane: "general", start: startIdleTextsScheduler }, // IDLE-TEXTS-PLAN IT3: every minute, idle episodes and the gate's decision; Watch records would-texts, nothing is sent
+  { name: "idle-episodes", lane: "general", start: startIdleEpisodeScheduler }, // IDLE-TEXTS-PLAN IT3 + ORC-P2b (D-ORC45): every minute, idle episodes for idle texts or the idling playbook — one sender per org, the handover one-way
   { name: "ops-runner", lane: "general", start: startOrchestrator }, // OPERATIONS-ORCHESTRATOR ORC-K3: every 30 s, claims due playbook runs; kill switches read before every action; partitions hourly
   { name: "follow-up-ladder", lane: "general", start: startFollowUpLadder }, // ORC-C3 (D-ORC22): every minute, an open playbook case takes its next escalation rung; rings the rung's role (and on-call when critical) via follow_up_urgent
   { name: "rebuild-on-boot", lane: "general", start: startRebuildOnBoot }, // one-time anomaly rebuild with current rules (rules-only, idempotent)

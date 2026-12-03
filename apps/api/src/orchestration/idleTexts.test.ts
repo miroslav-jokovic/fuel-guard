@@ -3,7 +3,8 @@ import { createSupabaseRecorder, expectOrgScoped, type RecordedQuery } from "../
 import { testEnv } from "../testing/testEnv.js";
 
 /**
- * The idle-text detector's minute (IDLE-TEXTS-PLAN IT3, D-IT1–D-IT3, D-IT7). Samsara's two live reads are
+ * The idle-text detector's minute (IDLE-TEXTS-PLAN IT3, D-IT1–D-IT3, D-IT7) — since ORC-P2b the episode tier's
+ * (`runIdleMinute`, idleEpisodeTier.ts), which steps the stops and hands them to idle texts' gate or the playbook. Samsara's two live reads are
  * the only fakes beside the database recorder: everything the tick decides runs for real, through the
  * shared gate.
  */
@@ -19,7 +20,8 @@ vi.mock("../modules/samsara/index.js", async (importOriginal) => ({
   readSamsaraAddresses: vi.fn(async () => []),
 }));
 
-const { runIdleTexts, __resetBlipMemory } = await import("./idleTexts.js");
+const { runIdleMinute: runIdleTexts, __resetBlipMemory } = await import("./idleEpisodeTier.js");
+const samsara = await import("../modules/samsara/index.js");
 const { sendIdleText } = await import("./idleTextsSend.js");
 const { __resetYardCache } = await import("./idleTextsFacts.js");
 
@@ -37,7 +39,7 @@ const position = (vehicle: string, over: Record<string, unknown> = {}) => ({
 const HOS_D1 = { samsara_driver_id: "d1", samsara_vehicle_id: "s1", duty_status: "onDuty", fetched_at: ago(3) };
 
 /** ORC-P2: the orchestrator's switches for the `idling` playbook, as `readSwitches` reads them (0691, 0700). */
-type Ops = { mode: string; pilot?: string[]; holdout?: string[]; acts?: unknown[]; runs?: unknown[] };
+type Ops = { mode: string; pilot?: string[]; holdout?: string[]; acts?: unknown[]; runs?: unknown[]; global?: boolean; promotions?: unknown[] };
 
 function recorder(over: { v1?: Record<string, unknown>; mode?: string; openEpisodes?: unknown[]; numbers?: unknown[]; optOuts?: unknown[]; hos?: unknown; episodes?: (q: RecordedQuery) => unknown; ops?: Ops } = {}) {
   const newEpisode = { id: "ep-new", vehicle_id: "v1", idle_since: ago(25), started_lat: ELGIN.lat, started_lng: ELGIN.lng, samsara_incident_url: null };
@@ -57,7 +59,8 @@ function recorder(over: { v1?: Record<string, unknown>; mode?: string; openEpiso
       organizations: [{ name: "Silvicom", dot_number: null, address_line1: null, city: null, state: null, postal_code: null }],
       ...(over.ops
         ? {
-            ops_global_switch: [{ disabled: false }],
+            ops_global_switch: [{ disabled: over.ops.global ?? false }],
+            ops_promotions: over.ops.promotions ?? [],
             ops_playbook_settings: [{ playbook_key: "idling", mode: over.ops.mode, pilot_vehicle_ids: over.ops.pilot ?? [], holdout_vehicle_ids: over.ops.holdout ?? [], limits: null }],
             ops_playbook_steps: over.ops.acts ?? [],
             ops_playbook_runs: over.ops.runs ?? [],
@@ -281,7 +284,7 @@ describe("idle texts — On sends (IT5, D-IT5, D-IT7)", () => {
   });
 });
 
-describe("idle texts — the idling playbook takes a truck over (ORC-P2, D-ORC17: never both)", () => {
+describe("the idle episode tier — idle texts hands the org to the idling playbook (ORC-P2b, D-ORC45: one-way)", () => {
   beforeEach(() => {
     __resetYardCache();
     __resetBlipMemory();
@@ -291,39 +294,62 @@ describe("idle texts — the idling playbook takes a truck over (ORC-P2, D-ORC17
     liveNow.value = { engineState: "Idle", lat: ELGIN.lat, lng: ELGIN.lng, speedMph: 0, at: ago(0.1) };
   });
   const AGREED = [{ id: "n1", stopped_at: null }];
+  const handedOver = (rec: ReturnType<typeof recorder>) => rec.writtenRows("idle_episodes").find((row) => row.decision);
 
-  it("a pilot truck the playbook acts for is kept, never judged: no text is recorded or sent, and the stop says who has it", async () => {
-    for (const mode of ["confirm", "act"]) {
+  it("past Watch, the org's stops are kept, never judged: no text is recorded or sent, and each stop says who has it — pilot truck or not", async () => {
+    for (const [mode, pilot] of [["confirm", ["v1"]], ["act", ["v1"]], ["act", ["v9"]]] as const) {
       sms.send.mockClear();
-      const rec = recorder({ mode: "on", numbers: AGREED, ops: { mode, pilot: ["v1"] } });
+      const rec = recorder({ mode: "on", numbers: AGREED, ops: { mode, pilot: [...pilot] } });
       const r = await runIdleTexts(rec.client, env, ORG, NOW);
       expect(r).toMatchObject({ opened: 1, handedOver: 1, texted: 0, wouldText: 0 });
       expect(sms.send).not.toHaveBeenCalled();
       expect(rec.writtenRows("idle_texts")).toEqual([]);
-      expect(rec.writtenRows("idle_episodes").find((row) => row.decision)).toMatchObject({ decision: "held", hold_reason: "handed_to_playbook" });
+      expect(handedOver(rec)).toMatchObject({ decision: "held", hold_reason: "handed_to_playbook" });
       expectOrgScoped(rec, ORG, { exempt: ["ops_global_switch"] });
     }
   });
 
-  it("while the playbook is in Watch, idle texts keeps every truck and texts as before", async () => {
+  it("while the playbook has never been past Watch, idle texts keeps every truck and texts as before", async () => {
     const rec = recorder({ mode: "on", numbers: AGREED, ops: { mode: "watch", pilot: ["v1"] } });
     expect(await runIdleTexts(rec.client, env, ORG, NOW)).toMatchObject({ texted: 1, handedOver: 0 });
     expect(sms.send).toHaveBeenCalledTimes(1);
   });
 
-  it("a holdout truck under a promoted playbook is untreated: idle texts records what it would send and sends nothing", async () => {
-    const rec = recorder({ mode: "on", numbers: AGREED, ops: { mode: "act", pilot: ["v9"], holdout: ["v1"] } });
-    expect(await runIdleTexts(rec.client, env, ORG, NOW)).toMatchObject({ texted: 0, wouldText: 1, handedOver: 0 });
+  it.each([
+    ["demoted to Watch", { mode: "watch" }],
+    ["demoted by the breaker and the platform kill switch thrown", { mode: "watch", global: true }],
+    ["switched off for the org", { mode: "off" }],
+  ])("one-way: once the promotions record says idling was past Watch, a playbook %s does not hand the stops back (Q-ORC18)", async (_why, ops) => {
+    const promotions = [{ id: "p1", org_id: ORG, playbook_key: "idling", from_mode: "watch", to_mode: "confirm" }];
+    const rec = recorder({ mode: "on", numbers: AGREED, ops: { ...ops, promotions } });
+    expect(await runIdleTexts(rec.client, env, ORG, NOW)).toMatchObject({ handedOver: 1, texted: 0, wouldText: 0 });
     expect(sms.send).not.toHaveBeenCalled();
-    expect(rec.writtenRows("idle_texts")[0]).toMatchObject({ mode: "watch", kind: "first" });
+    expect(handedOver(rec)).toMatchObject({ hold_reason: "handed_to_playbook" });
   });
 
-  it("a kind the playbook already sent this stop is not sent again once the truck is idle texts' again", async () => {
-    const acts = [{ run_id: "run-1", run_created_at: ago(10), step_key: "first", detail: { playbook: "idling", driverId: "drv-1" }, created_at: ago(5) }];
-    const rec = recorder({ mode: "on", numbers: AGREED, ops: { mode: "watch", acts, runs: [{ id: "run-1", source_id: "ep-new" }] } });
+  it("inert in Watch: with idle texts off and the playbook in Watch, the tier still steps the stops and starts the playbook's runs — and nobody is judged or texted", async () => {
+    const rec = recorder({ mode: "off", numbers: AGREED, ops: { mode: "watch" } });
     const r = await runIdleTexts(rec.client, env, ORG, NOW);
-    expect(r.texted).toBe(0);
+    expect(r).toMatchObject({ mode: "off", opened: 1, checked: 0, handedOver: 0, texted: 0, wouldText: 0 });
     expect(sms.send).not.toHaveBeenCalled();
-    expect(rec.writtenRows("idle_episodes").find((row) => row.decision)).toMatchObject({ hold_reason: "not_due" });
+    expect(rec.writtenRows("idle_texts")).toEqual([]);
+    expect(rec.rpcs().map((c) => c.fn)).toContain("ops_start_run");
+  });
+});
+
+describe("idle facts — Samsara's \"not now\" (ORC-P2b, D-ORC38)", () => {
+  beforeEach(() => {
+    __resetYardCache();
+    __resetBlipMemory();
+    liveNow.value = { engineState: "Idle", lat: ELGIN.lat, lng: ELGIN.lng, speedMph: 0, at: ago(0.1) };
+  });
+
+  it("a deferral from the live stats read reaches the caller; any other failure leaves the air unknown and the minute goes on", async () => {
+    const stats = vi.mocked(samsara.readIdleLiveStats);
+    const deferral = new samsara.SamsaraDeferredError({ kind: "deferred", until: ago(-2), reason: "samsara_rate_limited", tier: null });
+    stats.mockRejectedValueOnce(deferral);
+    await expect(runIdleTexts(recorder({ mode: "watch" }).client, env, ORG, NOW)).rejects.toBe(deferral);
+    stats.mockRejectedValueOnce(new Error("socket hang up"));
+    expect(await runIdleTexts(recorder({ mode: "watch" }).client, env, ORG, NOW)).toMatchObject({ checked: 1 });
   });
 });

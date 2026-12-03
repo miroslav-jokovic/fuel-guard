@@ -23,6 +23,27 @@
  * MY2027 so tires can join"). Inside a model year, lane matches before year-only ones, then the pairs that idle
  * most — that is where the effect can be seen within weeks.
  *
+ * ── THE MINIMUM DETECTABLE EFFECT (D-ORC44, ORC-P2b) ──────────────────────────────────────────────
+ * Before the pilot starts, the selection says how small an effect it could see. The design is matched pairs, so
+ * the effect is read from each pair's difference (pilot − holdout), and its noise is the spread of those
+ * differences at BASELINE: two trucks paired on their 28-day idle hours still differ by this much without any
+ * treatment. The unit of analysis is the truck, not the truck-day — each truck's 28 days are collapsed into its
+ * mean, which is how errors clustered by truck are honoured (a truck's days are serially correlated, so counting
+ * them as independent would claim a precision the data does not have). Then, for a two-sided 5% test at 80% power:
+ *
+ *     MDE = (z₀.₉₇₅ + z₀.₈₀) · sd(pair differences) / √pairs
+ *
+ * stated in idle hours per truck per day and as a share of the pilot's baseline mean. `detects20pct` answers the
+ * plan's question directly: can 4 weeks of this pilot see a 20% reduction? If not, the pilot runs longer — never
+ * wider before the effect is measured (D-ORC44). Labelled limits: the normal quantiles understate a 20-pair
+ * t-test's by about 5% (t₁₉ gives 2.09 + 0.86 = 2.95 against 2.80), and a longer pilot narrows only the within-
+ * truck noise this baseline-mean figure already averages over, so "runs longer" is the owner's call on the
+ * same figure, not a second computation.
+ *
+ * ── WHO IS IN IT ──────────────────────────────────────────────────────────────────────────────────
+ * An empty selection is an empty pilot, and an empty pilot is NOBODY (D-ORC34): no pair, no pilot truck. Every
+ * truck is in at most one pair, so pilot ∩ holdout = ∅ by construction (pilotSelection.test.ts).
+ *
  * Pure: no clock, no randomness beyond the seed.
  */
 
@@ -59,6 +80,25 @@ export interface PilotSelection {
   /** How alike the two groups are on the target metric: means, and the standardised mean difference. */
   balance: { pilotMeanIdleHours: number; holdoutMeanIdleHours: number; standardizedDifference: number };
   modelYearPairs: Record<string, number>;
+  /** D-ORC44: the smallest effect this pilot could detect, from the pairs' baseline differences (header). */
+  minimumDetectableEffect: PilotMde;
+}
+
+/** Two-sided α = 0.05 and power 0.80, as normal quantiles (header: the labelled small-sample limit). */
+export const PILOT_MDE_Z = 1.959964 + 0.841621;
+/** The plan's yardstick (D-ORC44): a pilot that cannot see a 20% reduction runs longer. */
+export const PILOT_MDE_TARGET_REDUCTION = 0.2;
+
+export interface PilotMde {
+  pairs: number;
+  /** Standard deviation of (pilot − holdout) idle hours per day across the pairs, at baseline. Null below 2 pairs. */
+  pairDifferenceSd: number | null;
+  /** Idle hours per truck per day. Null when it cannot be computed (fewer than 2 pairs). */
+  hoursPerDay: number | null;
+  /** `hoursPerDay` over the pilot's baseline mean. Null when either is unknown or the mean is 0. */
+  shareOfPilotMean: number | null;
+  /** Whether a 20% reduction is at least the MDE. False when it cannot be computed: unknown is not "yes". */
+  detects20pct: boolean;
 }
 
 /** FNV-1a, 32-bit: a fixed, portable hash, so the coin is the same on every machine. */
@@ -168,6 +208,17 @@ export function selectPilot(
   const pi = pilot.map((t) => t.idleHoursPerDay!);
   const ho = holdout.map((t) => t.idleHoursPerDay!);
   const pooled = Math.sqrt((variance(pi) + variance(ho)) / 2);
+  const diffs = pairs.map((p) => p.pilot.idleHoursPerDay! - p.holdout.idleHoursPerDay!);
+  const pairDifferenceSd = diffs.length >= 2 ? Math.sqrt(variance(diffs)) : null;
+  const hoursPerDay = pairDifferenceSd === null ? null : (PILOT_MDE_Z * pairDifferenceSd) / Math.sqrt(diffs.length);
+  const shareOfPilotMean = hoursPerDay === null || mean(pi) === 0 ? null : hoursPerDay / mean(pi);
+  const minimumDetectableEffect: PilotMde = {
+    pairs: diffs.length,
+    pairDifferenceSd,
+    hoursPerDay,
+    shareOfPilotMean,
+    detects20pct: shareOfPilotMean !== null && shareOfPilotMean <= PILOT_MDE_TARGET_REDUCTION,
+  };
   const modelYearPairs: Record<string, number> = {};
   for (const p of pairs) modelYearPairs[String(p.pilot.modelYear)] = (modelYearPairs[String(p.pilot.modelYear)] ?? 0) + 1;
   return {
@@ -182,5 +233,6 @@ export function selectPilot(
       standardizedDifference: pooled === 0 ? 0 : (mean(pi) - mean(ho)) / pooled,
     },
     modelYearPairs,
+    minimumDetectableEffect,
   };
 }

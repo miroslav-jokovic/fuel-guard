@@ -18,30 +18,49 @@
 // ── VERSION 2 (ORC-P2) ──────────────────────────────────────────────────────────────────────────
 // - **Real consent.** The gate's facts are `gatherIdleFacts`' own, never `watchFacts`: the channel choice asks
 //   whether a number really agreed (idling.ts header, "Real consent, in every mode").
-// - **The driver's app.** `hasLiveApp` is messaging's own read (`loginForDriver`, `lastAppCheckIns`) against
-//   DRIVER_APP_LIVE_DAYS, the rule `messaging.message_driver` refuses on.
+// - **The driver's app.** `hasLiveApp` is lane M's `driverAppLive` (ORC-M4): the one rule `messaging.message_driver`
+//   refuses on, so the playbook and the send cannot disagree about whose app is live.
 // - **Idle texts' REAL sends count as sent here** (`idle_texts` rows with mode `sent`, never Watch's would-texts).
 //   At a promotion the two paths swap trucks between two minutes; a stop idle texts already texted must not get
 //   the same kind again from the playbook (D-ORC17 "no double texts", `idlingHandover.ts`). In Watch idle texts
 //   sends nothing, so the parity week reads exactly what P1 read.
+//
+// ── VERSION 3 (ORC-P2b) ──────────────────────────────────────────────────────────────────────────
+// - **Samsara's "not now".** The whole read runs inside lane M's `withSamsaraDeferral`, and `gatherIdleFacts`
+//   rethrows a deferral instead of swallowing it, so a 429 or the governor's empty bucket reaches the runner as a
+//   deferral (it waits for Samsara's time, spending nothing) and never as a missing fact.
+// - **The rails' facts, read once per org with everything else:** the driver's `idling` opt-out (from
+//   `gatherIdleFacts`), whether the truck is in the shop (lane C's `vehicleInShop`), and — for the SMS fallback —
+//   the read state of the stop's app messages (lane M's `messageReadState`, by the message ids the playbook chose
+//   itself, `idlingMessageId`). A message never posted is absent from that read, which is how Watch's would-sends
+//   and SMS sends are told apart from app messages without a second record.
+// - **One call line and one fallback per stop**, from the playbook's own record (`call`, `<kind>_sms` steps).
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { DRIVER_APP_LIVE_DAYS, IDLE_TEXT_FIRST_AT_MIN, idlingPlaybook, stateFromFormattedLocation, type IdleTextFacts, type IdleTextKind } from "@silvicom/shared";
+import { IDLE_TEXT_FIRST_AT_MIN, IDLING_CALL_STEP, idlingFallbackStep, idlingPlaybook, stateFromFormattedLocation, type IdleTextFacts, type IdleTextKind, type IdlingAppMessage } from "@silvicom/shared";
 import type { Env } from "../../../env.js";
+import { vehicleInShop } from "../../../modules/followups/index.js";
 import { readEpisodeTexts, readOpenEpisodes } from "../../../modules/idle/index.js";
-import { lastAppCheckIns, loginForDriver } from "../../../modules/messaging/index.js";
+import { driverAppLive, messageReadState } from "../../../modules/messaging/index.js";
 import type { OpsActRecord, OpsStore } from "../../../modules/ops/index.js";
 import { getCarrierIdentity } from "../../../modules/org/index.js";
-import { readVehiclePositions } from "../../../modules/samsara/index.js";
+import { readVehiclePositions, withSamsaraDeferral } from "../../../modules/samsara/index.js";
 import { countingFacts, gatherIdleFacts } from "../../idleTextsFacts.js";
+import { idlingMessageId } from "./runtime.js";
 
 export interface IdlingEpisodeView {
   vehicleId: string;
   gate: IdleTextFacts;
   driverId: string | null;
-  /** D-ORC18: the driver's app checked in within DRIVER_APP_LIVE_DAYS. False with no driver. */
+  /** D-ORC18: the driver's app is live (`driverAppLive`). False with no driver. */
   hasLiveApp: boolean;
   unitNumber: string;
   idleMinutes: number;
+  /** v3 (header): the case's subject, the rails' facts, and the stop's own record of fallbacks and its call line. */
+  samsaraVehicleId: string | null;
+  optedOut: boolean | null;
+  inShop: boolean | null;
+  appMessage: IdlingAppMessage | null;
+  called: boolean;
 }
 
 export interface IdlingWorld {
@@ -59,16 +78,48 @@ export const WORLD_TTL_MS = 20_000;
 const OWN_RECORD_MS = 24 * 3_600_000;
 const KINDS: readonly string[] = ["first", "second", "evening"] satisfies IdleTextKind[];
 
-/** The playbook's acts by stop and by driver, from its own steps. */
-export function ownRecord(acts: readonly OpsActRecord[]): { byStop: Map<string, IdleTextFacts["episode"]["textsSent"]>; byDriver: Map<string, string[]> } {
+/** A stop's own decisions by step key: messages (`first`…), SMS fallbacks (`first_sms`…) and its call line. */
+export interface OwnStopRecord {
+  runId: string;
+  stepKey: string;
+  at: string;
+}
+
+/**
+ * The playbook's acts by stop and by driver, from its own steps. `byStop` holds the MESSAGES the gate spaces
+ * (a kind once); `byDriver` every message the driver got, fallbacks included (each is a message to that driver,
+ * as the runner's daily limit counts it); `steps` every decision of the stop, for the fallback and the call line.
+ */
+export function ownRecord(acts: readonly OpsActRecord[]): { byStop: Map<string, IdleTextFacts["episode"]["textsSent"]>; byDriver: Map<string, string[]>; steps: Map<string, OwnStopRecord[]> } {
   const byStop = new Map<string, IdleTextFacts["episode"]["textsSent"]>();
   const byDriver = new Map<string, string[]>();
+  const steps = new Map<string, OwnStopRecord[]>();
+  const fallbacks = KINDS.map((k) => idlingFallbackStep(k as IdleTextKind));
   for (const a of acts) {
-    if (!KINDS.includes(a.stepKey)) continue;
-    if (a.sourceId) byStop.set(a.sourceId, [...(byStop.get(a.sourceId) ?? []), { kind: a.stepKey as IdleTextKind, at: a.at }]);
-    if (a.driverId) byDriver.set(a.driverId, [...(byDriver.get(a.driverId) ?? []), a.at]);
+    if (a.sourceId && (KINDS.includes(a.stepKey) || fallbacks.includes(a.stepKey) || a.stepKey === IDLING_CALL_STEP)) {
+      steps.set(a.sourceId, [...(steps.get(a.sourceId) ?? []), { runId: a.runId, stepKey: a.stepKey, at: a.at }]);
+    }
+    if (KINDS.includes(a.stepKey) && a.sourceId) byStop.set(a.sourceId, [...(byStop.get(a.sourceId) ?? []), { kind: a.stepKey as IdleTextKind, at: a.at }]);
+    if ((KINDS.includes(a.stepKey) || fallbacks.includes(a.stepKey)) && a.driverId) byDriver.set(a.driverId, [...(byDriver.get(a.driverId) ?? []), a.at]);
   }
-  return { byStop, byDriver };
+  return { byStop, byDriver, steps };
+}
+
+/**
+ * The stop's newest app message that has had no SMS fallback yet, with its read state; null when there is none.
+ * A message is an app message exactly when it was posted (`messageReadState` knows it): a text and a Watch
+ * would-send never are.
+ */
+export function newestAppMessage(steps: readonly OwnStopRecord[], read: ReadonlyMap<string, { postedAt: string; read: boolean }>): IdlingAppMessage | null {
+  const done = new Set(steps.map((x) => x.stepKey));
+  const posted = steps
+    .filter((x) => KINDS.includes(x.stepKey) && !done.has(idlingFallbackStep(x.stepKey as IdleTextKind)))
+    .flatMap((x) => {
+      const r = read.get(idlingMessageId(x.runId, x.stepKey));
+      return r ? [{ kind: x.stepKey as IdleTextKind, postedAt: r.postedAt, read: r.read }] : [];
+    })
+    .sort((a, b) => Date.parse(b.postedAt) - Date.parse(a.postedAt));
+  return posted[0] ?? null;
 }
 
 /** A stop's texts so far: the playbook's own acts, and idle texts' REAL sends of a kind the playbook has not (header). */
@@ -77,30 +128,14 @@ export function mergeSent(own: IdleTextFacts["episode"]["textsSent"], idleTexts:
   return [...own, ...sent];
 }
 
-/** Which drivers' apps are live now: messaging's login and check-in reads, one each for the whole set. */
-async function liveApps(admin: SupabaseClient, orgId: string, driverIds: readonly string[], now: Date): Promise<Set<string>> {
-  const logins = new Map<string, string>();
-  for (const id of new Set(driverIds)) {
-    const user = await loginForDriver(admin, orgId, id);
-    if (user) logins.set(id, user);
-  }
-  if (logins.size === 0) return new Set();
-  const seen = await lastAppCheckIns(admin, orgId, [...logins.values()]);
-  const live = new Set<string>();
-  for (const [driverId, user] of logins) {
-    const at = seen.get(user);
-    if (at && now.getTime() - Date.parse(at) <= DRIVER_APP_LIVE_DAYS * 86_400_000) live.add(driverId);
-  }
-  return live;
-}
-
 /** The Supabase-backed reader, memoised per org for WORLD_TTL_MS (see the header). */
 export function idlingWorldReader(admin: SupabaseClient, env: Env, store: OpsStore): ReadIdlingWorld {
   const memo = new Map<string, { at: number; world: Promise<IdlingWorld> }>();
   return (orgId, now) => {
     const hit = memo.get(orgId);
     if (hit && now.getTime() - hit.at < WORLD_TTL_MS) return hit.world;
-    const world = readIdlingWorld(admin, env, store, orgId, now);
+    // Inside lane M's wrapper, a Samsara 429 or an empty bucket is thrown as a deferral, never waited out (header).
+    const world = withSamsaraDeferral(() => readIdlingWorld(admin, env, store, orgId, now));
     memo.set(orgId, { at: now.getTime(), world });
     // A failed read is not kept: the next run asks again rather than failing for 20 seconds on one error.
     world.catch(() => memo.delete(orgId));
@@ -126,18 +161,37 @@ async function readIdlingWorld(admin: SupabaseClient, env: Env, store: OpsStore,
   const sent = (id: string) => mergeSent(own.byStop.get(id) ?? [], theirs.get(id) ?? []);
   const facts = await gatherIdleFacts(admin, env, orgId, due.map((l) => ({ ...l, textsSent: sent(l.episode.id) })), now);
   const c = due.length > 0 ? await getCarrierIdentity(admin, orgId) : null;
-  const apps = await liveApps(admin, orgId, [...facts.values()].map((f) => f.driverId).filter((id): id is string => !!id), now);
+  const drivers = [...facts.values()].map((f) => f.driverId).filter((id): id is string => !!id);
+  const dueSteps = due.flatMap((l) => own.steps.get(l.episode.id) ?? []);
+  const [apps, shop, read] = await Promise.all([
+    drivers.length ? driverAppLive(admin, orgId, drivers, now) : Promise.resolve(new Map<string, boolean>()),
+    due.length ? vehicleInShop(admin, orgId, due.map((l) => l.episode.vehicle_id), now) : Promise.resolve(new Map()),
+    dueSteps.length ? messageReadState(admin, orgId, dueSteps.filter((x) => KINDS.includes(x.stepKey)).map((x) => idlingMessageId(x.runId, x.stepKey))) : Promise.resolve(new Map()),
+  ]);
 
   const out = new Map<string, IdlingEpisodeView>();
   for (const l of live) {
     const f = facts.get(l.episode.id);
-    // IDLE-TEXTS' choice of facts (idleTexts.ts `runIdleTexts`): gathered once due, the episode alone before —
+    // IDLE-TEXTS' choice of facts (idleTexts.ts `judgeIdleStops`): gathered once due, the episode alone before —
     // with the REAL consent (header).
     const judged = f ? f.facts : countingFacts(l, sent(l.episode.id), now);
     // `gatherIdleFacts` filled the driver's day from `idle_texts`; the playbook's own record replaces it (header).
     const gate = judged.driver && f?.driverId ? { ...judged, driver: { ...judged.driver, idleTextsToday: own.byDriver.get(f.driverId) ?? [] } } : judged;
     const driverId = f?.driverId ?? null;
-    out.set(l.episode.id, { vehicleId: l.episode.vehicle_id, gate, driverId, hasLiveApp: driverId !== null && apps.has(driverId), unitNumber: f?.truck?.unitNumber ?? "", idleMinutes: minutes(l.episode.idle_since) });
+    const steps = own.steps.get(l.episode.id) ?? [];
+    out.set(l.episode.id, {
+      vehicleId: l.episode.vehicle_id,
+      gate,
+      driverId,
+      hasLiveApp: driverId !== null && apps.get(driverId) === true,
+      unitNumber: f?.truck?.unitNumber ?? "",
+      idleMinutes: minutes(l.episode.idle_since),
+      samsaraVehicleId: f?.truck?.samsaraVehicleId ?? null,
+      optedOut: f && driverId ? f.optedOut : null,
+      inShop: f ? shop.has(l.episode.vehicle_id) : null,
+      appMessage: f ? newestAppMessage(steps, read) : null,
+      called: steps.some((x) => x.stepKey === IDLING_CALL_STEP),
+    });
   }
   return { carrier: c && "name" in c ? c.name : "", episodes: out, sampledAt: new Map(rows.map((p) => [p.vehicle_id, p.sampled_at])) };
 }

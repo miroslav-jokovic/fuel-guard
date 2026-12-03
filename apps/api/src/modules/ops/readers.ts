@@ -205,3 +205,23 @@ export async function readPlaybookEscalation(admin: SupabaseClient, orgId: strin
   if (error) fail("escalation minutes", error);
   return (data as { escalation_minutes: number[] | null } | null)?.escalation_minutes ?? null;
 }
+
+/**
+ * Has this playbook ever been at `confirm` or above for the org (ORC-P2b, D-ORC45, Q-ORC18)? Read from the
+ * append-only `ops_promotions` record (0691), which every mode change writes in the same transaction as the
+ * change itself (0701, 0703): a playbook row whose `to_mode` was `confirm` or `act`. The idling playbook's
+ * episode tier asks it to keep idle texts frozen for good once the owner handed idling over, whatever the mode
+ * is now — a demotion, the breaker's (`policy:ops-breaker`, also a row here) or the org's cap never hands sending
+ * back. It reads the PLAYBOOK's own rows, the owner's decision; the org cap's rows are `'*'`'s and do not count.
+ */
+export async function playbookEverPastWatch(admin: SupabaseClient, orgId: string, playbookKey: string): Promise<boolean> {
+  const { data, error } = await admin
+    .from("ops_promotions")
+    .select("id")
+    .eq("org_id", orgId)
+    .eq("playbook_key", playbookKey)
+    .in("to_mode", ["confirm", "act"] satisfies OpsMode[])
+    .limit(1);
+  if (error) fail("promotions", error);
+  return (data ?? []).length > 0;
+}
