@@ -22,7 +22,7 @@ coordinator's audit (log `orchestrator-log/2026-12-03-plan-amendment.md`).
 - New steps ORC-K5, ORC-K6, ORC-C4, ORC-M4, ORC-P2b and ORC-R2b.
 - §8.3 now says exactly what the first promotion needs.
 
-Decision IDs **D-ORC1–D-ORC45**, questions **Q-ORC1–Q-ORC21**, steps **ORC-K\*, ORC-M\*, ORC-C\*, ORC-P\*, ORC-R\*** (lanes, §8).
+Decision IDs **D-ORC1–D-ORC45**, questions **Q-ORC1–Q-ORC23**, steps **ORC-K\*, ORC-M\*, ORC-C\*, ORC-P\*, ORC-R\*** (lanes, §8).
 Progress goes in `docs/plans/architecture/orchestrator-log/` — one file per entry, never into this file's
 body (two chats appending one log conflict; memory "plan progress log").
 
@@ -717,7 +717,7 @@ recommendation. The question texts are kept as asked; the **Ruling** line under 
   the category → section map, `safety.follow-ups` included. A CI test proves every rung and on-call role can reach
   its cases (D-ORC41).
 
-**Open — raised 2026-12-03 by the messaging audit, NOT ruled:**
+**Raised 2026-12-03 by the messaging audit — RULED 2026-12-03 (Miki): (a), with the trigger below (orchestrator-log `2026-12-03-rulings-q16-q23.md`):**
 
 - **Q-ORC20. Where does the Samsara read governor's bucket live, so "half of Samsara's limit" (D-ORC16) is
   fleet-wide?** Today it is an in-memory Map per process (`samsaraGovernor.ts`, ORC-M4). The worker's `general`
@@ -738,7 +738,7 @@ recommendation. The question texts are kept as asked; the **Ruling** line under 
     whichever comes first. Until then the exposure is the map's and the recon routes' own reads, which ran
     for months under the per-token cadence without a 429 on record.
 
-**Open — raised 2026-12-03 by the alerts fix (orchestrator-log `2026-12-03-orc-fix-alerts.md`). Not ruled:**
+**Raised 2026-12-03 by the alerts fix (orchestrator-log `2026-12-03-orc-fix-alerts.md`) — RULED 2026-12-03 (Miki): (a), plus the one-click confirmation and the rung fallback (orchestrator-log `2026-12-03-rulings-q16-q23.md`):**
 
 - **Q-ORC21. Q-ORC12 says "phones from the roster"; the on-call text reaches only a number its owner confirmed.**
   The `follow_up_urgent` text goes through messaging's one sender, which texts only a number in
@@ -755,6 +755,19 @@ recommendation. The question texts are kept as asked; the **Ruling** line under 
   - (c) Require a confirmed number to hold an on-call role (block the role change until it is confirmed).
   **Recommendation: (a)** — it keeps consent intact and turns a silent gap into a named one; (c) can follow if
   the gap does not close within a release.
+
+**Raised and ruled 2026-12-03 (Miki, "as recommended"; orchestrator-log `2026-12-03-rulings-q16-q23.md`):**
+
+- **Q-ORC22. What does a STOP to a text of some OTHER kind do to the app?** → Q-ORC16 stands as built: a
+  STOP ends every text to that number (the number's own STOP), and silences the app only for the category it
+  answered. Added: every STOP opens one follow-up case for the people who manage the driver ("replied STOP
+  to ___"), through `followups.open_case`, so a driver who stops texts is talked to, never silently
+  unreachable. Work instructions in the company app are not opt-outable by a texting keyword.
+- **Q-ORC23. Who may confirm or reject a held automatic action?** → The people who MANAGE the section of the
+  desk that lists the case (`FOLLOW_UP_CATEGORY_SECTION` × `SECTION_ACCESS`), plus admins — derived, never a
+  role list, same shape as Q-ORC13. The preparer never approves their own (K4b). Promotion, pilot/holdout
+  lists, limits and the kill switch stay admin-only: confirming one message is operations, changing how far
+  a check may act is policy.
 
 **Still the owner's own acts (not questions):**
 - confirm the pilot list (Q-ORC5) that P2's `selectPilot` proposes from production data;
