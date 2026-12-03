@@ -17,7 +17,7 @@ import { apiError, asyncHandler, validateBody } from "../../lib/http.js";
 import type { getSupabaseAdmin } from "../../lib/supabaseAdmin.js";
 import type { AuditEntry } from "../../lib/audit.js";
 import type { OpsRouterDeps } from "./routes.js";
-import { readReviewCandidates, readReviewDetails, recordReview } from "./reviewsStore.js";
+import { readReviewCandidates, readReviewDetails, recordReview, recordReviewSample } from "./reviewsStore.js";
 
 /**
  * `/api/ops/reviews` — the review ledger (OPERATIONS-ORCHESTRATOR-PLAN D-ORC31, Q-ORC13; ORC-K5). API only: the
@@ -25,7 +25,9 @@ import { readReviewCandidates, readReviewDetails, recordReview } from "./reviews
  *
  *  · `GET  /reviews/sample?playbook=<key>&day=<YYYY-MM-DD>` — one carrier day's seeded sample of the playbook's
  *    decisions (`opsReviewSample`): up to 20 acts and 10 holds per version, plus every flagged send. `day`
- *    defaults to yesterday in the carrier's zone — a day that is over, so the sample no longer moves.
+ *    defaults to yesterday in the carrier's zone, and must be a day that is over: today's decisions are still
+ *    arriving, so its draw would move, and since 0707 the draw is RECORDED (`ops_record_review_sample`) — only a
+ *    decision it holds can be graded or counted as evidence (D-ORC31; engine audit 2026-12-03, defect 2).
  *  · `POST /reviews` — one verdict on one decision, through 0703 `ops_record_review`. A correction is a new
  *    review; a harmful verdict trips the breaker in the same transaction (D-ORC33).
  *
@@ -71,8 +73,8 @@ export function mountReviewRoutes(router: Router, deps: OpsRouterDeps, h: Helper
       const zone = await deps.timezone(orgId);
       const today = todayInZone(new Date(), zone);
       const asked = req.query.day;
-      if (asked !== undefined && (typeof asked !== "string" || !DAY.test(asked) || asked > today)) {
-        res.status(400).json(apiError("invalid_request", "day must be a past or current date as YYYY-MM-DD"));
+      if (asked !== undefined && (typeof asked !== "string" || !DAY.test(asked) || asked >= today)) {
+        res.status(400).json(apiError("invalid_request", "day must be a day that is over, as YYYY-MM-DD"));
         return;
       }
       const day = asked ?? shiftDay(today, -1);
@@ -80,6 +82,7 @@ export function mountReviewRoutes(router: Router, deps: OpsRouterDeps, h: Helper
       const { candidates, truncated } = await readReviewCandidates(db, orgId, who.c.key, dayRangeInstants(day, day, zone));
       const seed = opsReviewSeed(orgId, who.c.key, day);
       const chosen = opsReviewSample(candidates, seed);
+      await recordReviewSample(db, { orgId, playbookKey: who.c.key, day, seed, chosen });
       const { steps, reviews, ownApprovals } = await readReviewDetails(db, orgId, chosen, userId);
       const items: OpsReviewItem[] = chosen.flatMap((x) => {
         const k = `${x.runId}:${x.stepKey}:${x.attempt}`;

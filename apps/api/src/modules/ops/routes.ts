@@ -86,6 +86,17 @@ function refused(res: Response, e: unknown): boolean {
   return true;
 }
 
+/**
+ * What a plain settings save tells 0707 `ops_save_settings`. D-ORC34's lists hold above Watch, not only on leaving
+ * it (engine audit 2026-12-03, defect 5), so an edit to a list says whether this playbook is about vehicles at all —
+ * derived from its declaration, exactly as the promotion passes it — and 0707 holds a vehicle playbook's lists to
+ * the rule and leaves the rest alone. A lowering carries an empty record; any other change carries nothing.
+ */
+function settingsEvidence(c: AnyContract, patch: { mode?: unknown; pilotVehicleIds?: unknown; holdoutVehicleIds?: unknown }): Record<string, unknown> | null {
+  if (patch.pilotVehicleIds !== undefined || patch.holdoutVehicleIds !== undefined) return { vehicleSubjects: c.vehicleSubjects !== false };
+  return patch.mode ? {} : null;
+}
+
 async function buildView(admin: ReturnType<typeof getSupabaseAdmin>, orgId: string, c: AnyContract, timezone: string): Promise<OpsPlaybookSettingsView> {
   const [{ own, cap }, global] = await Promise.all([readPlaybookSettings(admin, orgId, c.key), readGlobalSwitch(admin)]);
   const mode = own?.mode ?? "watch";
@@ -210,7 +221,7 @@ export function opsRouter(deps: OpsRouterDeps): Router {
       const orgId = req.auth!.orgId!;
       const db = admin(req);
       try {
-        const saved = await saveSettings(db, { orgId, playbookKey: c.key, userId: req.auth!.userId, patch, from: from ?? null, evidence: patch.mode ? {} : null, note: note ?? null });
+        const saved = await saveSettings(db, { orgId, playbookKey: c.key, userId: req.auth!.userId, patch, from: from ?? null, evidence: settingsEvidence(c, patch), note: note ?? null });
         await audited(db, {
           orgId,
           actorId: req.auth!.userId,

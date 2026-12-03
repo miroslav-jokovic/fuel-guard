@@ -1,6 +1,7 @@
-// The review ledger's reads and its one write (OPERATIONS-ORCHESTRATOR-PLAN D-ORC31, ORC-K5). Every write goes
+// The review ledger's reads and its two writes (OPERATIONS-ORCHESTRATOR-PLAN D-ORC31, ORC-K5). A verdict goes
 // through 0703 `ops_record_review`, which also records a harmful verdict and trips the breaker in the same
-// transaction (D-ORC33).
+// transaction (D-ORC33); the day's draw goes through 0707 `ops_record_review_sample`, because since 0707 only a
+// decision the seeded sample drew can be graded or counted (engine audit 2026-12-03, defect 2).
 //
 // ORG-SCOPED: every read names its org — proven by reviewRoutes.test.ts "every read of the sample names its org"
 // (`expectOrgScoped`).
@@ -172,4 +173,25 @@ export async function recordReview(
   const row = (Array.isArray(data) ? data[0] : data) as { review_id: string; demoted: boolean } | null;
   if (!row) return fail("ops_record_review", null);
   return { reviewId: row.review_id, demoted: row.demoted };
+}
+
+/**
+ * Records which decisions one closed carrier day's sample drew (0707 `ops_record_review_sample`). The draw is
+ * `opsReviewSample`'s — the ONE sampler, in shared — and the database keeps it rather than recomputing it, so a
+ * verdict and the promotion evidence can be held to it without a second copy of the rule in SQL. Idempotent: the
+ * sampler is pure over a day that is over, so a second read records nothing new.
+ */
+export async function recordReviewSample(
+  admin: SupabaseClient,
+  s: { orgId: string; playbookKey: string; day: string; seed: string; chosen: readonly { runId: string; runCreatedAt: string; stepKey: string; attempt: number; version: number; why: string }[] },
+): Promise<void> {
+  if (s.chosen.length === 0) return;
+  const { error } = await admin.rpc("ops_record_review_sample", {
+    p_org: s.orgId,
+    p_playbook: s.playbookKey,
+    p_day: s.day,
+    p_seed: s.seed,
+    p_items: s.chosen.map((c) => ({ runId: c.runId, runCreatedAt: c.runCreatedAt, stepKey: c.stepKey, attempt: c.attempt, version: c.version, why: c.why })),
+  });
+  if (error) fail("ops_record_review_sample", error);
 }
