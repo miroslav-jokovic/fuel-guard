@@ -76,8 +76,9 @@ const hiddenCount = computed(() =>
  * gate, so a screen that gains a section gate later stops being listed without anyone editing this.
  */
 const alwaysOn = computed(() =>
-  // A directory is not always available — it follows the screens behind it (Settings, 2026-09-30).
-  NAV_SURFACES.filter((s) => !isEditableSurface(s) && s.gate.kind !== "directory")
+  // A directory is not always available — it follows the screens behind it (Settings, 2026-09-30) —
+  // and nor is a `manageAny` screen, which follows the section matrix (ORC-R2b).
+  NAV_SURFACES.filter((s) => !isEditableSurface(s) && s.gate.kind !== "directory" && s.gate.kind !== "manageAny")
     .map((s) => s.label)
     .join(", "),
 );

@@ -70,6 +70,7 @@ export const SETTINGS_CARDS: readonly SettingsCard[] = [
   { key: "admin.settings.fleetpal", icon: ConnectIcon, desc: "The FleetPal API key, the hourly repair-record sweep, and what each collection last brought in.", block: "config" },
   { key: "admin.settings.medstop", icon: ConnectIcon, desc: "The Med-Stop API key and its expiry, and the hourly read of the drug and alcohol roster and random pools.", block: "config" },
   { key: "admin.settings.card-control", icon: LockIcon, desc: "Who may put cards on hold and grant fuel overrides, and the EFS write-access check.", block: "config" },
+  { key: "admin.settings.operations", icon: AdjustmentsHorizontalIcon, desc: "How far each automatic check may go on its own, its pilot and holdout trucks, its limits, and promotion with the evidence.", block: "config" },
 
   // Who may call the API, and what with (INTEGRATION-API-PLAN D-API17–D-API20). Only where Silvicom has
   // switched `api_access` on; an office member who is not an admin finds the request form here.

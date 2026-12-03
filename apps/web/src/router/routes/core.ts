@@ -81,4 +81,12 @@ export const coreRoutes: RouteRecordRaw[] = [
     component: () => import("@/pages/OperationsBriefingsPage.vue"),
     meta: { requiresAuth: true, title: "Briefings" },
   },
+  {
+    // Review (OPERATIONS-ORCHESTRATOR-PLAN D-ORC31, ORC-R2b): a day's sample of an automatic check's decisions,
+    // graded by the managers of the section that owns its cases. The API decides who per check (Q-ORC13).
+    path: "/operations/review",
+    name: "ops-review",
+    component: () => import("@/pages/OperationsReviewPage.vue"),
+    meta: { requiresAuth: true, title: "Review decisions" },
+  },
 ];

@@ -71,12 +71,17 @@ export const REVIEW_LAYER_LABELS: Record<ReviewLayer, string> = {
 };
 
 /**
- * The screens a review covers, in catalogue order: every grantable one and every admin-only one.
- * Derived from the two named lists rather than restated — Card control is exactly the screen an
- * auditor asks about first, and it is admin-only rather than grantable.
+ * The screens a review covers, in catalogue order: every grantable one, every admin-only one, and every
+ * `manageAny` one. Derived from the named lists and the gate kind rather than restated — Card control is
+ * exactly the screen an auditor asks about first, and it is admin-only rather than grantable. A
+ * `manageAny` screen (Operations › Review decisions, ORC-R2b) is not grantable either, but who opens it
+ * moves with the section matrix, which is exactly the question this review exists to answer.
  */
 export const REVIEW_SCREENS: readonly Surface[] = SURFACES.filter(
-  (s) => GRANTABLE_SURFACES.includes(s) || (ADMIN_ONLY_SURFACES.includes(s) && s.parent === undefined),
+  (s) =>
+    GRANTABLE_SURFACES.includes(s) ||
+    (ADMIN_ONLY_SURFACES.includes(s) && s.parent === undefined) ||
+    (s.gate.kind === "manageAny" && s.parent === undefined),
 );
 
 /** "Settings › Organization" for a directory's screen — two screens are called "Driver performance". */
