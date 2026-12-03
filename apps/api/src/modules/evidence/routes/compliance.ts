@@ -23,7 +23,7 @@ import { getSupabaseAdmin } from "../../../lib/supabaseAdmin.js";
 import { getAppLocals } from "../../../lib/appLocals.js";
 import { writeAudit } from "../../../lib/audit.js";
 import { returnToDutyStanding } from "../../recruiting/index.js";
-import { loadPermissionGrants, orgToday } from "../../org/index.js";
+import { loadPermissionGrants, lookupMemberRole, orgToday } from "../../org/index.js";
 import {
   insertCertification,
   listCertifications,
@@ -37,6 +37,7 @@ import { getComplianceOverview, overviewViolationsFor } from "../complianceOverv
 import { complianceExportsRouter } from "./complianceExports.js";
 import { anyFileSection, mayFile } from "./fileAccess.js";
 import { unitFilesRouter } from "./unitFiles.js";
+import { officeTrainingRouter } from "./officeTraining.js";
 import { coverSheetsRouter } from "./coverSheets.js";
 import { paperIntakeRouter } from "./paperIntake.js";
 
@@ -80,6 +81,15 @@ export function complianceRouter(): Router {
       const orgId = req.auth!.orgId!;
       const body = res.locals.body as CertificationCreateRequest;
       if (!mayFile(req, "manage", body.subjectType, body.kind)) return void refuse(res);
+      // An office person's training (0710, Q-LW6 (b)) is filed only for a member of THIS carrier: the approval gate
+      // reads it by user id, and a row for a stranger's login is a record nobody should be able to make.
+      if (body.subjectType === "user") {
+        const member = await lookupMemberRole(admin, orgId, body.subjectId);
+        if (!member.ok) {
+          res.status(member.reason === "db_error" ? 500 : 400).json(apiError("not_a_member", "That person is not a member of this organization."));
+          return;
+        }
+      }
       const result = await insertCertification(admin, orgId, req.auth!.userId, body);
       if ("code" in result) {
         res
@@ -365,6 +375,7 @@ export function complianceRouter(): Router {
   router.use(complianceExportsRouter());
   // /unit-files — every truck's or trailer's file in one read (UNIT-FILES-PLAN UF2).
   router.use(unitFilesRouter());
+  router.use(officeTrainingRouter());
   // Scan cover sheets for the paper-file intake (DRIVER-PAPER-INTAKE-PLAN PI1).
   router.use(coverSheetsRouter());
   router.use(paperIntakeRouter());

@@ -195,6 +195,13 @@ const canPrimary = computed(() => ["draft", "submitted"].includes(load.value?.st
 
         <!-- review + attestation (H7) — review-role users only; RLS is the real gate -->
         <ReviewPanel v-if="load.status === 'needs_review' && canReview && latestRun" :load="load" :run="latestRun" />
+        <BaseCard v-else-if="load.status === 'needs_review' && load.approveBlockedBy?.length">
+          <p class="text-sm text-ink-secondary">
+            You dispatch this load, but your hazmat training on file is not current
+            ({{ load.approveBlockedBy.map((t) => t.replace(/_/g, " ")).join(", ") }}), so a safety manager approves these
+            placards. Your training is filed on Settings › Carrier records.
+          </p>
+        </BaseCard>
         <BaseCard v-else-if="load.status === 'needs_review'">
           <p class="text-sm text-ink-secondary">
             This load is flagged and needs review by a trained reviewer (49 CFR 172 Subpart H). The findings

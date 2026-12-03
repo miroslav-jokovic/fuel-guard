@@ -32,7 +32,7 @@ import { startExtractionAnalysis } from "../hazmatExtraction/orchestrate.js";
 import { computeCalc } from "../hazmatCalc.js";
 import { productsByRef, searchProducts } from "../hazmatProducts.js";
 import { notifyDriverOfOutcome } from "../hazmatNotify.js";
-import { mayApproveHazmatRecord, requireHazmatApprover } from "../proposalApprover.js";
+import { hazmatApprovalDecision, requireHazmatApprover } from "../proposalApprover.js";
 import { placardPhotosOf } from "../../loads/index.js";
 import { gatherPacketData, renderPacketPdf } from "../defensePacket.js";
 import { reproduceRun } from "../reproduce.js";
@@ -115,11 +115,14 @@ export function hazmatRouter(): Router {
     if (!load) { res.status(404).json(apiError("not_found", "Load not found.")); return; }
     // Whether THIS caller may approve it (D-LW15): the screen shows Approve from the server's answer, never from a
     // role list of its own, because the dispatcher's right comes from the load, not the role.
-    const canApprove = await mayApproveHazmatRecord(admin, orgOf(req), userOf(req), req.auth!.role as UserRole | null, param(req, "id"));
+    const decision = await hazmatApprovalDecision(admin, orgOf(req), userOf(req), req.auth!.role as UserRole | null, param(req, "id"));
+    const canApprove = decision.allowed;
+    // Q-LW6 (b): the load's dispatcher whose training is not current is told which types, not shown a missing button.
+    const approveBlockedBy = !decision.allowed && decision.why === "untrained" ? decision.missing : [];
     // D-LW7's last step: the driver's four-side photos of the placarded truck, beside the record that approved them.
     const linked = (load as { load_id?: string | null }).load_id;
     const placardPhotos = linked ? await placardPhotosOf(admin, orgOf(req), linked).catch(() => []) : [];
-    res.json({ ...(load as Record<string, unknown>), canApprove, placard_photos: placardPhotos });
+    res.json({ ...(load as Record<string, unknown>), canApprove, approveBlockedBy, placard_photos: placardPhotos });
   }));
 
   // ── analysis runs for a load (immutable history — powers the H5 verdict view) ─

@@ -41,10 +41,10 @@ export interface QualificationEvaluation {
   };
 }
 
-const CERT_SNAPSHOT_COLS = "kind, qualifier, training_type, issued_at, expires_at";
+export const CERT_SNAPSHOT_COLS = "kind, qualifier, training_type, issued_at, expires_at";
 
-interface CertRow { kind: string; qualifier: string | null; training_type: string | null; issued_at: string | null; expires_at: string | null }
-const toSnapshot = (c: CertRow): QualCertSnapshot => ({
+export interface CertRow { kind: string; qualifier: string | null; training_type: string | null; issued_at: string | null; expires_at: string | null }
+export const toSnapshot = (c: CertRow): QualCertSnapshot => ({
   kind: c.kind, qualifier: c.qualifier, trainingType: c.training_type, issuedAt: c.issued_at, expiresAt: c.expires_at,
 });
 

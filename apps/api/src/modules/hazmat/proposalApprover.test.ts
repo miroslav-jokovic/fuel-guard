@@ -7,7 +7,9 @@ import { createSupabaseRecorder, expectOrgScoped } from "../../testing/supabaseR
  */
 const approver = vi.hoisted(() => ({ placardApproverFor: vi.fn(async () => "user-disp") }));
 vi.mock("../loads/index.js", () => approver);
-const { mayApproveHazmatRecord } = await import("./proposalApprover.js");
+const training = vi.hoisted(() => ({ officeTrainingGaps: vi.fn(async (): Promise<string[]> => []) }));
+vi.mock("./officeTraining.js", () => training);
+const { hazmatApprovalDecision, mayApproveHazmatRecord } = await import("./proposalApprover.js");
 
 const ORG = "org-1";
 const world = (rows: Record<string, unknown>[]) => createSupabaseRecorder({ tables: { hazmat_loads: (q) => rows.filter((r) => q.filters().some((f) => f.col === "id" && f.val === r.id)) } });
@@ -36,5 +38,18 @@ describe("mayApproveHazmatRecord", () => {
     expect(await mayApproveHazmatRecord(world([scan]).client, ORG, "user-other", "dispatcher", "hz-1")).toBe(false);
     expect(await mayApproveHazmatRecord(world([{ ...scan, load_id: null }]).client, ORG, "user-disp", "dispatcher", "hz-1")).toBe(false);
     expect(await mayApproveHazmatRecord(world([]).client, ORG, "user-disp", "dispatcher", "hz-9")).toBe(false);
+  });
+
+  it("refuses the load's own dispatcher whose hazmat training is not current, naming the types (Q-LW6 (b))", async () => {
+    training.officeTrainingGaps.mockResolvedValueOnce(["safety", "security_awareness"]);
+    expect(await hazmatApprovalDecision(world([scan]).client, ORG, "user-disp", "dispatcher", "hz-1"))
+      .toEqual({ allowed: false, why: "untrained", missing: ["safety", "security_awareness"] });
+    expect(training.officeTrainingGaps).toHaveBeenLastCalledWith(expect.anything(), ORG, "user-disp");
+  });
+
+  it("never asks a reviewer for office training", async () => {
+    training.officeTrainingGaps.mockClear();
+    expect(await hazmatApprovalDecision(world([scan]).client, ORG, "u", "fleet_manager", "hz-1")).toEqual({ allowed: true });
+    expect(training.officeTrainingGaps).not.toHaveBeenCalled();
   });
 });

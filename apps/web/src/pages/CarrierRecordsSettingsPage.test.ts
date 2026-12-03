@@ -26,6 +26,8 @@ vi.mock("@/stores/session", async () => {
   return { useSessionStore: () => s, __session: s };
 });
 vi.mock("@/components/ui/PageHeader.vue", () => ({ default: { template: "<header />" } }));
+// Q-LW6 (b)'s office training card has its own test (OfficeTrainingCard.test.ts); here it is a marker of where it mounts.
+vi.mock("@/features/settings/OfficeTrainingCard.vue", () => ({ default: { template: "<section data-testid='office-training' />" } }));
 // The children that read their own queries are stubbed; the table renders for real.
 const { stub } = vi.hoisted(() => ({
   stub: (name: string, props: string[] = []) => ({ default: { name, props, template: `<div data-stub="${name}" />` } }),
