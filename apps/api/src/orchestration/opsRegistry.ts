@@ -53,5 +53,5 @@ export function startFollowUpLadder(env: Env): void {
  */
 export function opsSettingsRouter(env: Env): Router {
   let contracts: AnyPlaybookRuntime["contract"][] | null = null;
-  return opsRouter({ contracts: () => (contracts ??= opsPlaybooks(env).map((p) => p.contract)) });
+  return opsRouter({ contracts: () => (contracts ??= opsPlaybooks(env).map((p) => p.contract)), timezone: (orgId) => orgTimezone(getSupabaseAdmin(env), orgId) });
 }

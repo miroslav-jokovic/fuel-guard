@@ -14,7 +14,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
-const { OPS_ACTION_EVENT_TYPES, OPS_ACTION_DECISIONS } = await import("../../packages/shared/dist/index.js");
+const { OPS_ACTION_EVENT_TYPES, OPS_ACTION_DECISIONS, OPS_ACTION_HARM_EVENTS } = await import("../../packages/shared/dist/index.js");
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SUPA = join(HERE, "..");
@@ -64,8 +64,8 @@ const FOREIGN = await truck(OTHER, "900");
 // ── the event CHECK equals the shared vocabulary ────────────────────────────────────────────────────
 const def = (await one(`select pg_get_constraintdef(oid) d from pg_constraint where conname='ops_action_events_event_check' and conrelid='public.ops_action_events'::regclass`)).d;
 const sqlEvents = [...def.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).sort();
-const tsEvents = ["opened", ...OPS_ACTION_EVENT_TYPES, ...OPS_ACTION_DECISIONS].sort();
-ok("ops_action_events' CHECK is exactly opened + OPS_ACTION_EVENT_TYPES + OPS_ACTION_DECISIONS", JSON.stringify(sqlEvents) === JSON.stringify(tsEvents), `${sqlEvents} vs ${tsEvents}`);
+const tsEvents = ["opened", ...OPS_ACTION_EVENT_TYPES, ...OPS_ACTION_DECISIONS, ...OPS_ACTION_HARM_EVENTS].sort();
+ok("ops_action_events' CHECK is exactly opened + OPS_ACTION_EVENT_TYPES + OPS_ACTION_DECISIONS + OPS_ACTION_HARM_EVENTS (0703)", JSON.stringify(sqlEvents) === JSON.stringify(tsEvents), `${sqlEvents} vs ${tsEvents}`);
 
 // ── settings ───────────────────────────────────────────────────────────────────────────────────────
 const save = (playbook, patch, from = null, evidence = null, org = ORG) =>
@@ -74,7 +74,8 @@ const saveState = (playbook, patch, from = null) =>
   sqlstate(`select * from ops_save_settings($1,$2,$3,$4::jsonb,$5)`, [ORG, playbook, OWNER, JSON.stringify(patch), from]);
 const promotions = async (playbook) => all(`select from_mode, to_mode, evidence, decided_by from ops_promotions where org_id=$1 and playbook_key=$2 order by created_at`, [ORG, playbook]);
 
-const p1 = await save("idling", { mode: "confirm" }, "watch", { reviewed: 120, real: 118 });
+// `vehicleSubjects: false`: this pins 0701's write, not 0703's list preconditions (ops-engine-reviews.test.mjs).
+const p1 = await save("idling", { mode: "confirm" }, "watch", { reviewed: 120, real: 118, vehicleSubjects: false });
 const pr1 = await promotions("idling");
 ok("a first save on a playbook with no row starts from watch and writes the promotion row in the same call",
   p1.mode === "confirm" && p1.promotion_id && pr1.length === 1 && pr1[0].from_mode === "watch" && pr1[0].to_mode === "confirm" && pr1[0].evidence.reviewed === 120 && pr1[0].decided_by === OWNER);
@@ -94,7 +95,7 @@ ok("null clears limits and minutes back to the declaration; keys left out stay",
 ok("another carrier's vehicle in the pilot is refused (23503) and nothing changes",
   (await saveState("idling", { pilotVehicleIds: [FOREIGN] })) === "23503" &&
   (await one(`select pilot_vehicle_ids p from ops_playbook_settings where org_id=$1 and playbook_key='idling'`, [ORG])).p[0] === V1);
-ok("a vehicle in both the pilot and the holdout is refused by 0691's CHECK", (await saveState("idling", { holdoutVehicleIds: [V1] })) === "23514");
+ok("a vehicle in both the pilot and the holdout is refused (0703 says it before 0691's CHECK would)", (await saveState("idling", { holdoutVehicleIds: [V1] })) === "23514");
 ok("an unknown setting is refused", (await saveState("idling", { modee: "off" })) === "22023");
 ok("an empty patch is refused", (await saveState("idling", {})) === "22023");
 

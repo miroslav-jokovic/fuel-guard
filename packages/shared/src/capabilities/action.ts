@@ -102,6 +102,16 @@ export function defineAction<TInput extends z.ZodType>(contract: ActionContract<
   return contract;
 }
 
+/**
+ * Does this action reach a driver (D-ORC33's driver kinds, D-ORC34's counsel attestation)? Read off the
+ * declaration's own `target` — "what kind of thing is changed" — whose object is `driver` for every action that
+ * puts something in front of a driver (`messaging.driver`, `samsara.driver`). Derived, not a second flag a
+ * collector could forget to set: a new driver-messaging action is driver-facing by the target it must declare.
+ */
+export function actionReachesDriver(contract: Pick<ActionContract, "target">): boolean {
+  return contract.target.split(".").pop() === "driver";
+}
+
 /** A keyed, frozen set of actions; refuses a duplicate key instead of letting the second one win. */
 export function buildActionRegistry(actions: readonly ActionContract[]): Readonly<Record<string, ActionContract>> {
   const out: Record<string, ActionContract> = {};

@@ -3,9 +3,11 @@ import {
   ACTION_REGISTRY,
   OPS_MODES,
   OPS_MODE_RANK,
+  actionReachesDriver,
   callerCanManage,
   effectiveEscalation,
   escalationMinutesProblem,
+  evidenceVersions,
   isRecordId,
   opsActionDecisionRequestSchema,
   opsCapRequestSchema,
@@ -19,11 +21,13 @@ import {
   type OpsPlaybookSettingsView,
 } from "@silvicom/shared";
 import { requireAdminOnly, requireAuth, requireOrg } from "../../middleware/auth.js";
+import { requireFreshAuth } from "../../middleware/requireFreshAuth.js";
 import { apiError, asyncHandler, validateBody } from "../../lib/http.js";
 import { getSupabaseAdmin } from "../../lib/supabaseAdmin.js";
 import { getAppLocals } from "../../lib/appLocals.js";
 import { writeAudit, type AuditEntry } from "../../lib/audit.js";
 import type { AnyPlaybookRuntime } from "./runtime.js";
+import { mountReviewRoutes } from "./reviewRoutes.js";
 import { decideAction, OpsWriteRefused, readActionForDecision, readGlobalSwitch, readPlaybookSettings, readPromotionEvidence, saveSettings } from "./settingsStore.js";
 
 /**
@@ -33,13 +37,15 @@ import { decideAction, OpsWriteRefused, readActionForDecision, readGlobalSwitch,
  *  · `GET  /playbooks/:key/settings` — mode, pilot, holdout, limits, escalation minutes, the org cap, the
  *    global switch (read-only), and the promotion evidence with the next rung's verdict.
  *  · `PUT  /playbooks/:key/settings` — pilot, holdout, limits, minutes, and a mode that goes DOWN.
- *  · `POST /playbooks/:key/promote` — one rung up, only when `promotionVerdict` allows it on the evidence.
+ *  · `POST /playbooks/:key/promote` — one rung up, only when `promotionVerdict` allows it on the evidence,
+ *    with a fresh sign-in, a pilot and a holdout, and counsel's attestation for a driver-facing `act` (D-ORC34).
  *  · `PUT  /cap` — the org's cap over every playbook (row `*`).
  *    These four are the admin's alone (`ops.playbooks`, Q-ORC7). Every change is audited, and a mode change
  *    also writes its `ops_promotions` row in the same transaction (0701).
  *  · `POST /actions/:id/confirm` and `…/reject` — a person decides an action a run prepared in `confirm`.
  *    Gated in the handler by the ACTION's `sectionRequired` (D-ORC13): the section is a parameter of the
  *    row, so no static gate can express it (routeLedger.ts OPEN_ROUTES).
+ *  · `GET /reviews/sample` and `POST /reviews` — the review ledger (ORC-K5, D-ORC31), reviewRoutes.ts.
  *
  * The playbooks are the ones the runner loads, handed in by `orchestration/opsRegistry.ts` — the one list,
  * so a playbook has settings exactly when it has runs, and this module imports no playbook (D-ORC1).
@@ -49,10 +55,18 @@ import { decideAction, OpsWriteRefused, readActionForDecision, readGlobalSwitch,
 type AnyContract = AnyPlaybookRuntime["contract"];
 export interface OpsRouterDeps {
   contracts(): readonly AnyContract[];
+  /** The carrier's zone: the evidence's calendar span and the review day are the carrier's days (D-ORC32). */
+  timezone(orgId: string): Promise<string>;
 }
 
 const nextRung = (mode: OpsMode): OpsMode | null => OPS_MODES[OPS_MODE_RANK[mode] + 1] ?? null;
 const ceilingOf = (c: AnyContract): OpsMode => playbookCeiling(c.actions.flatMap((k) => (ACTION_REGISTRY[k] ? [ACTION_REGISTRY[k]!.risk] : [])));
+/**
+ * Whether any of the playbook's actions reaches a driver (D-ORC34: counsel reviews driver messages before
+ * `act`), read off each action's declared target. An action missing from the registry counts as reaching one:
+ * what nobody can read is never assumed harmless, and 0703 fails closed the same way.
+ */
+const reachesDriver = (c: AnyContract): boolean => c.actions.some((k) => !ACTION_REGISTRY[k] || actionReachesDriver(ACTION_REGISTRY[k]!));
 
 async function audited(admin: ReturnType<typeof getSupabaseAdmin>, entry: AuditEntry): Promise<void> {
   // A change to how far automation may go must never be unattributable; a failed audit write is shouted about.
@@ -61,18 +75,25 @@ async function audited(admin: ReturnType<typeof getSupabaseAdmin>, entry: AuditE
 
 function refused(res: Response, e: unknown): boolean {
   if (!(e instanceof OpsWriteRefused)) return false;
-  const status = e.code === "OP002" ? 409 : e.code === "P0002" ? 404 : 400;
-  res.status(status).json(apiError(e.code === "OP002" ? "conflict" : e.code === "P0002" ? "not_found" : "invalid_request", e.message));
+  const [status, code] = e.code === "OP002" ? [409, "conflict"] : e.code === "P0002" ? [404, "not_found"] : e.code === "42501" ? [403, "forbidden"] : [400, "invalid_request"];
+  res.status(status).json(apiError(code, e.message));
   return true;
 }
 
-async function buildView(admin: ReturnType<typeof getSupabaseAdmin>, orgId: string, c: AnyContract): Promise<OpsPlaybookSettingsView> {
+async function buildView(admin: ReturnType<typeof getSupabaseAdmin>, orgId: string, c: AnyContract, timezone: string): Promise<OpsPlaybookSettingsView> {
   const [{ own, cap }, global] = await Promise.all([readPlaybookSettings(admin, orgId, c.key), readGlobalSwitch(admin)]);
   const mode = own?.mode ?? "watch";
-  const evidence = await readPromotionEvidence(admin, orgId, c.key, mode);
+  const evidence = await readPromotionEvidence(admin, orgId, { key: c.key, versions: evidenceVersions(c) }, mode, timezone);
   const ceiling = ceilingOf(c);
   const to = nextRung(mode);
   const verdict = to ? promotionVerdict(mode, to, evidence.counts, ceiling, evidence.unrecorded) : null;
+  // D-ORC34's list preconditions, shown with the evidence so the screen says why before the owner asks; 0703
+  // `ops_save_settings` refuses the same promotion on its own, so this is the explanation, not the guard.
+  const leavesWatch = to !== null && OPS_MODE_RANK[mode] <= OPS_MODE_RANK.watch && OPS_MODE_RANK[to] > OPS_MODE_RANK.watch;
+  const lists = leavesWatch && c.vehicleSubjects !== false
+    ? [...((own?.pilotVehicleIds ?? []).length === 0 ? ["pilot_empty"] : []), ...((own?.holdoutVehicleIds ?? []).length === 0 ? ["holdout_empty"] : [])]
+    : [];
+  const refusals = [...(verdict && !verdict.allowed ? verdict.refusals : []), ...lists];
   return {
     playbook: { key: c.key, version: c.version, actions: [...c.actions], ceiling, declared: { limits: { ...c.limits }, escalation: c.escalation.map((r) => ({ ...r })) } },
     settings: {
@@ -92,7 +113,9 @@ async function buildView(admin: ReturnType<typeof getSupabaseAdmin>, orgId: stri
       escalation: effectiveEscalation(c.escalation, own?.escalationMinutes ?? null),
     },
     evidence,
-    promotion: to && verdict ? { to, allowed: verdict.allowed, refusals: verdict.allowed ? [] : verdict.refusals } : null,
+    promotion: to && verdict
+      ? { to, allowed: refusals.length === 0, refusals, needsAttestation: to === "act" && reachesDriver(c), needsFreshSignIn: true }
+      : null,
   };
 }
 
@@ -112,7 +135,7 @@ export function opsRouter(deps: OpsRouterDeps): Router {
     owner,
     asyncHandler(async (req, res) => {
       const c = contract(req, res);
-      if (c) res.json(await buildView(admin(req), req.auth!.orgId!, c));
+      if (c) res.json(await buildView(admin(req), req.auth!.orgId!, c, await deps.timezone(req.auth!.orgId!)));
     }),
   );
 
@@ -151,21 +174,26 @@ export function opsRouter(deps: OpsRouterDeps): Router {
         if (refused(res, e)) return;
         throw e;
       }
-      res.json(await buildView(db, orgId, c));
+      res.json(await buildView(db, orgId, c, await deps.timezone(orgId)));
     }),
   );
 
+  // A fresh sign-in on every promotion (D-ORC34): raising how far automation may act is the account's most
+  // consequential setting, so a stolen or unattended session must not be able to take it. The repo's step-up
+  // proof is a password grant in the last five minutes (requireFreshAuth.ts) — inside D-ORC34's ten.
   router.post(
     "/playbooks/:key/promote",
     owner,
+    requireFreshAuth(),
     validateBody(opsPromoteRequestSchema),
     asyncHandler(async (req, res) => {
       const c = contract(req, res);
       if (!c) return;
-      const { from, note } = opsPromoteRequestSchema.parse(req.body);
+      const { from, note, attestation } = opsPromoteRequestSchema.parse(req.body);
       const orgId = req.auth!.orgId!;
       const db = admin(req);
-      const view = await buildView(db, orgId, c);
+      const timezone = await deps.timezone(orgId);
+      const view = await buildView(db, orgId, c, timezone);
       if (view.settings.mode !== from) {
         res.status(409).json(apiError("conflict", `The mode is ${view.settings.mode} now, not ${from}.`));
         return;
@@ -178,8 +206,27 @@ export function opsRouter(deps: OpsRouterDeps): Router {
         res.status(409).json({ ...apiError("promotion_refused", "The evidence does not allow this promotion yet."), refusals: view.promotion.refusals, evidence: view.evidence });
         return;
       }
-      // The evidence AS SHOWN goes on the promotion row (D-ORC11: "requires measured evidence shown on the screen").
-      const evidence = { ...view.evidence.counts, unrecorded: view.evidence.unrecorded, since: view.evidence.since, ceiling: view.playbook.ceiling, playbookVersion: c.version };
+      if (view.promotion.needsAttestation && !attestation) {
+        res.status(409).json(apiError("attestation_required", "Acting on drivers' messages needs counsel's review: give its reference and date."));
+        return;
+      }
+      // The evidence AS SHOWN goes on the promotion row (D-ORC11: "requires measured evidence shown on the screen"),
+      // with the two facts 0703 reads off it — whether the playbook is about vehicles and whether it messages
+      // drivers, each derived from the declaration, never asked of the owner — and counsel's attestation.
+      const ev = view.evidence;
+      const evidence = {
+        ...ev.counts,
+        unrecorded: ev.unrecorded,
+        since: ev.since,
+        versions: ev.versions,
+        lowerBound: ev.lowerBound,
+        expired: ev.expired,
+        ceiling: view.playbook.ceiling,
+        playbookVersion: c.version,
+        vehicleSubjects: c.vehicleSubjects !== false,
+        driverFacing: reachesDriver(c),
+        ...(attestation ? { attestation } : {}),
+      };
       try {
         const saved = await saveSettings(db, { orgId, playbookKey: c.key, userId: req.auth!.userId, patch: { mode: view.promotion.to }, from, evidence, note: note ?? null });
         await audited(db, {
@@ -194,7 +241,7 @@ export function opsRouter(deps: OpsRouterDeps): Router {
         if (refused(res, e)) return;
         throw e;
       }
-      res.json(await buildView(db, orgId, c));
+      res.json(await buildView(db, orgId, c, timezone));
     }),
   );
 
@@ -259,5 +306,6 @@ export function opsRouter(deps: OpsRouterDeps): Router {
     );
   }
 
+  mountReviewRoutes(router, deps, { admin, audited, refused });
   return router;
 }

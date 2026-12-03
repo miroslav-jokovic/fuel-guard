@@ -4,7 +4,7 @@
 // Its RUNTIME adds the two things only the API can do — read facts, and say which actions the gate's "act"
 // means for this subject. Playbooks live in `orchestration/playbooks/<key>/` (lane P, D-ORC3); the runner
 // receives them as a list, so this module never imports `orchestration/` (dependency direction, D-ORC1).
-import type { OpsRunOutcome, PlaybookContract } from "@silvicom/shared";
+import type { OpsHarmFacts, OpsRunOutcome, PlaybookContract } from "@silvicom/shared";
 import type { OpsRunRow } from "./store.js";
 
 export interface OpsFactsRead<TFacts> {
@@ -32,6 +32,14 @@ export interface PlaybookRuntime<TFacts = unknown, THold extends string = string
   /** Checked after freshness and before the gate: is the problem gone? Null = still there. */
   resolved(facts: TFacts): OpsRunOutcome | null;
   plan(facts: TFacts, run: OpsRunRow): readonly OpsPlannedAction[];
+  /**
+   * What this cycle's facts say about the recipient of a send, for D-ORC33's machine harm check (ORC-K5): opted
+   * out, outside the window, driving, who HOS puts on the truck, in the shop. Read from the facts the playbook
+   * ALREADY gathered — never a second read at send time, which would judge the send on facts it was not decided
+   * on. Optional: a playbook that does not say leaves those kinds UNCHECKED, which promotion counts
+   * (`harmUnchecked`) and refuses `confirm → act` on, rather than reading silence as "fine".
+   */
+  harmFacts?(facts: TFacts, action: OpsPlannedAction): OpsHarmFacts;
 }
 
 /**

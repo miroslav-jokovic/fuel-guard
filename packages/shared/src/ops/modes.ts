@@ -33,20 +33,27 @@ const lower = (a: OpsMode, b: OpsMode): OpsMode => (OPS_MODE_RANK[a] <= OPS_MODE
  *   1. the global kill switch (`ops.disabled`) → `off`;
  *   2. the org × playbook setting;
  *   3. the holdout list → at most `watch` (matched vehicles kept unmessaged on purpose, to measure);
- *   4. the pilot list → when it is non-empty, a vehicle outside it is at most `watch`. An EMPTY pilot list
- *      means the setting applies fleet-wide (lane K decision, `orchestrator-log/2026-12-02-ORC-K0.md`) —
- *      the owner narrows by adding vehicles, rather than having to list the whole fleet to widen;
+ *   4. the pilot list → a vehicle outside it is at most `watch`. An EMPTY pilot list means NOBODY (D-ORC34,
+ *      audit A1, amended 2026-12-03). Until then it meant the whole fleet (lane K's K0 reading), which made
+ *      "the owner has not chosen a pilot yet" and "the owner chose everybody" the same row. Going fleet-wide
+ *      is now its own explicit owner act, `pilotAll` (a settings column, migration 0703),
+ *      taken after the pilot week proves the effect; the holdout still applies under it;
  *   5. the action's risk ceiling → `money`/`irreversible` never above `confirm` (D-ORC13).
  *
  * `vehicleId` null (an org-level subject — a connector, a card) skips 3 and 4: pilot and holdout are lists of
  * vehicles, and treating "no vehicle" as "not in the pilot" would silently keep every non-vehicle playbook
  * in `watch` forever.
+ *
+ * Changing 4 changes nothing that runs today: no org has a playbook above `watch` (every promotion out of
+ * Watch was refused `evidence_not_recorded` until ORC-K5), and in `watch` the pilot list is never read.
  */
 export interface ModeInputs {
   globalDisabled: boolean;
   orgMode: OpsMode;
   pilotVehicleIds: readonly string[];
   holdoutVehicleIds: readonly string[];
+  /** The owner's explicit fleet-wide act (D-ORC34). Absent = false: the pilot list alone decides. */
+  pilotAll?: boolean;
   vehicleId: string | null;
   actionRisk: ActionRisk;
 }
@@ -56,7 +63,7 @@ export function effectiveMode(i: ModeInputs): OpsMode {
   let mode = i.orgMode;
   if (i.vehicleId !== null) {
     if (i.holdoutVehicleIds.includes(i.vehicleId)) mode = lower(mode, "watch");
-    else if (i.pilotVehicleIds.length > 0 && !i.pilotVehicleIds.includes(i.vehicleId)) mode = lower(mode, "watch");
+    else if (!i.pilotAll && !i.pilotVehicleIds.includes(i.vehicleId)) mode = lower(mode, "watch");
   }
   return lower(mode, modeCeilingForRisk(i.actionRisk));
 }
@@ -73,28 +80,45 @@ export function orgPlaybookMode(playbookMode: OpsMode | null, orgCap: OpsMode | 
 // ─── Promotion ─────────────────────────────────────────────────────────────────────────────────
 
 /**
- * The evidence a promotion needs (Q-ORC6, ruled "as D-ORC11"). Our numbers — no authoritative industry
- * threshold exists (plan §3) — and changing them is a ruling, not a tweak.
+ * The evidence a promotion needs (Q-ORC6, ruled "as D-ORC11", sharpened by D-ORC32 on 2026-12-03). Our
+ * numbers — no authoritative industry threshold exists (plan §3) — and changing them is a ruling, not a tweak.
+ *
+ * `minSpanDays` (D-ORC32): the sample must span at least seven CALENDAR days in the carrier's own zone, first
+ * decision's day to last decision's day inclusive, so one unusual day cannot carry a promotion.
  */
 export const OPS_PROMOTION_RULES = {
-  /** ≥ 100 decisions reviewed, ≥ 95% "the problem was real". */
-  watchToConfirm: { minReviewed: 100, minRealRate: 0.95 },
-  /** ≥ 100 confirmed actions, ≥ 98% approved unchanged, and zero harmful sends. */
-  confirmToAct: { minConfirmed: 100, minUnchangedRate: 0.98, maxHarmful: 0 },
+  /** ≥ 100 decisions reviewed, ≥ 95% "the problem was real", over ≥ 7 calendar days, zero harmful. */
+  watchToConfirm: { minReviewed: 100, minRealRate: 0.95, minSpanDays: 7, maxHarmful: 0 },
+  /** ≥ 100 confirmed actions, ≥ 98% approved unchanged, over ≥ 7 calendar days, and zero harmful sends. */
+  confirmToAct: { minConfirmed: 100, minUnchangedRate: 0.98, minSpanDays: 7, maxHarmful: 0 },
 } as const;
 
-/** What D-ORC26's playbook health measures, as the promotion screen shows it. */
+/**
+ * What D-ORC26's playbook health measures, as the promotion screen shows it. Counted for the playbook's
+ * CURRENT version only (plus the versions it declares `evidenceCarriesFrom`, D-ORC32), from when it entered
+ * its current mode (ORC-K4b). Every field is computed by 0703 `ops_promotion_evidence`; how each is defined
+ * is said there, once.
+ */
 export const opsPromotionEvidenceSchema = z.object({
-  /** `watch` decisions a person reviewed. */
+  /** Act decisions (`would_act`, `acted`, `awaiting_confirm`) a person reviewed (D-ORC31). */
   reviewed: z.number().int().nonnegative(),
-  /** Of those, how many the reviewer said were a real problem. */
+  /** Of those, how many EVERY reviewer's newest verdict said were a real problem. */
   real: z.number().int().nonnegative(),
-  /** `confirm` actions a person decided on. */
+  /** Calendar days the reviewed decisions span, first to last inclusive (D-ORC32). */
+  reviewedDays: z.number().int().nonnegative(),
+  /** `confirm` actions a person decided on: approved (final approval) or rejected (0701). */
   confirmed: z.number().int().nonnegative(),
-  /** Of those, approved exactly as prepared. */
+  /** Of those, approved exactly as prepared (D-ORC32: a rejected or edited one counts against). */
   approvedUnchanged: z.number().int().nonnegative(),
-  /** Actions that reached a person and should not have. One is enough to refuse `act`. */
+  /** Calendar days the decided actions span, first to last inclusive (D-ORC32). */
+  confirmedDays: z.number().int().nonnegative(),
+  /** Sends the machine checker or a reviewer found harmful (D-ORC33). One is enough to refuse. */
   harmful: z.number().int().nonnegative(),
+  /**
+   * Sends whose machine harm check is missing or could not see every fact it needs. "Zero harmful" over sends
+   * nobody could check is a number nothing measured (ORC-K4b's rule), so one is enough to refuse.
+   */
+  harmUnchecked: z.number().int().nonnegative(),
 });
 export type OpsPromotionEvidence = z.infer<typeof opsPromotionEvidenceSchema>;
 
@@ -106,21 +130,24 @@ export type PromotionRefusal =
   | "real_rate_below_threshold"
   | "too_few_confirmed"
   | "unchanged_rate_below_threshold"
+  | "span_too_short"
   | "harmful_sends"
+  | "harm_unchecked"
   | "evidence_inconsistent"
   | "evidence_not_recorded";
 
 export type OpsEvidenceField = keyof OpsPromotionEvidence;
 
 /**
- * The evidence each promotion reads (D-ORC11). A field the schema has no record of yet is passed to
+ * The evidence each promotion reads (D-ORC11, D-ORC32). A field the schema has no record of is passed to
  * `promotionVerdict` as UNRECORDED, and a promotion that needs it is refused `evidence_not_recorded` — never
  * counted as zero. Zero would be a lie both ways: zero reviews refuses honestly, but zero HARMFUL sends would
- * pass a check nothing measured (ORC-K4b; orchestrator-log/2026-12-03-ORC-K4b.md names what is missing).
+ * pass a check nothing measured (ORC-K4b). Since ORC-K5 (0703: `ops_reviews`, the harm checks) every field is
+ * recorded; the mechanism stays for the next field a rule adds before its record exists.
  */
 export const OPS_PROMOTION_NEEDS: Readonly<Record<"confirm" | "act", readonly OpsEvidenceField[]>> = {
-  confirm: ["reviewed", "real"],
-  act: ["confirmed", "approvedUnchanged", "harmful"],
+  confirm: ["reviewed", "real", "reviewedDays", "harmful", "harmUnchecked"],
+  act: ["confirmed", "approvedUnchanged", "confirmedDays", "harmful", "harmUnchecked"],
 };
 
 export type PromotionVerdict = { allowed: true } | { allowed: false; refusals: PromotionRefusal[] };
@@ -133,9 +160,14 @@ export type PromotionVerdict = { allowed: true } | { allowed: false; refusals: P
  *   switch that asks for numbers is not one.
  * - Going UP is one rung at a time. `off → watch` needs nothing (watch sends nothing). `watch → confirm`
  *   and `confirm → act` need their evidence.
+ * - The thresholds are on the RATE itself (Q-ORC6's numbers stand, D-ORC32); the Wilson lower bound
+ *   (`wilsonLowerBound`) is shown beside it so 95 of 100 reads as "at least ~89%", not used to refuse.
  * - `ceiling` is the highest risk ceiling among the playbook's actions (`modeCeilingForRisk`); promoting
  *   above it would record a mode `effectiveMode` will never honour, which is a lie on the settings page.
  * - `unrecorded` names evidence nothing in the schema records yet (`OPS_PROMOTION_NEEDS`, ORC-K4b).
+ * - The preconditions that are not evidence (pilot and holdout lists, the counsel attestation, the fresh
+ *   sign-in, D-ORC34) are the route's and 0703 `ops_save_settings`' — they are facts about the request, not
+ *   about the playbook's record.
  */
 export function promotionVerdict(
   from: OpsMode,
@@ -155,14 +187,37 @@ export function promotionVerdict(
     const r = OPS_PROMOTION_RULES.watchToConfirm;
     if (evidence.reviewed < r.minReviewed) refusals.push("too_few_reviewed");
     if (evidence.reviewed === 0 || evidence.real / evidence.reviewed < r.minRealRate) refusals.push("real_rate_below_threshold");
+    if (evidence.reviewedDays < r.minSpanDays) refusals.push("span_too_short");
   }
   if (to === "act") {
     const r = OPS_PROMOTION_RULES.confirmToAct;
     if (evidence.confirmed < r.minConfirmed) refusals.push("too_few_confirmed");
     if (evidence.confirmed === 0 || evidence.approvedUnchanged / evidence.confirmed < r.minUnchangedRate) refusals.push("unchanged_rate_below_threshold");
-    if (evidence.harmful > r.maxHarmful) refusals.push("harmful_sends");
+    if (evidence.confirmedDays < r.minSpanDays) refusals.push("span_too_short");
+  }
+  if (to === "confirm" || to === "act") {
+    // Both rungs: zero harmful (Q-ORC6; §8.3b's first-promotion gate 3 says it for watch → confirm too), and
+    // every send checked. In Watch nothing is sent, so both are 0 there unless a reviewer flagged a send
+    // made before a demotion back to Watch.
+    const maxHarmful = to === "confirm" ? OPS_PROMOTION_RULES.watchToConfirm.maxHarmful : OPS_PROMOTION_RULES.confirmToAct.maxHarmful;
+    if (evidence.harmful > maxHarmful) refusals.push("harmful_sends");
+    if (evidence.harmUnchecked > 0) refusals.push("harm_unchecked");
   }
   return refusals.length ? { allowed: false, refusals } : { allowed: true };
+}
+
+/**
+ * The lower end of the Wilson score 95% interval for `successes` of `n` (D-ORC32) — what the promotion screen
+ * shows beside each rate, so a small sample's uncertainty is on the screen: 95 of 100 is "at least ~0.888".
+ * Null for n = 0 (no rate, so no bound). z = 1.96 (two-sided 95%).
+ */
+export function wilsonLowerBound(successes: number, n: number, z = 1.959964): number | null {
+  if (n <= 0) return null;
+  const p = Math.min(Math.max(successes / n, 0), 1);
+  const z2 = z * z;
+  const centre = p + z2 / (2 * n);
+  const margin = z * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n));
+  return Math.max(0, (centre - margin) / (1 + z2 / n));
 }
 
 /**

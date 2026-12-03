@@ -43,6 +43,13 @@ export const OPS_ACTION_TRANSITIONS: Readonly<Record<OpsActionStatus, Partial<Re
 export const OPS_ACTION_DECISIONS = ["approved", "rejected"] as const;
 export type OpsActionDecision = (typeof OPS_ACTION_DECISIONS)[number];
 
+/**
+ * A send found harmful (D-ORC33, ORC-K5, 0703): by the machine checker after the send, or by a reviewer. Not a
+ * status move either: the action's status stays what it was, and the event is the one record ORC-K6 reads to
+ * open the urgent engine case. Written only by 0703's `ops_record_harm_check` and `ops_record_review`.
+ */
+export const OPS_ACTION_HARM_EVENTS = ["harm_flagged"] as const;
+
 export type OpsActionTransition = { ok: true; status: OpsActionStatus } | { ok: false; reason: string };
 
 export function transitionAction(status: OpsActionStatus, event: OpsActionEventType): OpsActionTransition {
