@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, definePlaybook, freshnessHold, isRecheckHold, limitHold, playbookHoldLabel, type PlaybookContract } from "./playbookContract.js";
+import { decide, definePlaybook, evidenceVersions, freshnessHold, isRecheckHold, limitHold, playbookHoldLabel, type PlaybookContract } from "./playbookContract.js";
 
 interface Facts {
   position: { idle: boolean };
@@ -52,6 +52,8 @@ describe("definePlaybook (D-ORC20)", () => {
     ["holdRecheckMin with no re-check hold", { holdRecheckMin: 1 }],
     ["a hold label for a key that is not a hold reason", { holdLabels: { counting: "Counting" } as Partial<Record<Hold, string>> }],
     ["an empty hold label", { holdLabels: { off_duty: "  " } }],
+    ["evidence carried from its own version", { version: 3, evidenceCarriesFrom: 3 }],
+    ["evidence carried from version 0", { version: 3, evidenceCarriesFrom: 0 }],
   ])("refuses %s", (_name, patch) => {
     expect(() => definePlaybook({ ...valid, ...patch })).toThrow(/Playbook/);
   });
@@ -112,5 +114,12 @@ describe("hold labels (ORC-K4b)", () => {
     expect(playbookHoldLabel(p, "not_idle")).toBeNull();
     expect(playbookHoldLabel(p, "stale_fact")).toBeNull();
     expect(playbookHoldLabel(valid, "off_duty")).toBeNull();
+  });
+});
+
+describe("version-scoped evidence (D-ORC32, ORC-K5)", () => {
+  it("counts the current version alone, or from the version it declares its evidence carries from", () => {
+    expect(evidenceVersions(definePlaybook({ ...valid, version: 3 }))).toEqual({ from: 3, to: 3 });
+    expect(evidenceVersions(definePlaybook({ ...valid, version: 3, evidenceCarriesFrom: 2 }))).toEqual({ from: 2, to: 3 });
   });
 });

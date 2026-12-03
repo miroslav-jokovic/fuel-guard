@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { buildActionRegistry, defineAction, definePlaybook, type OpsRunOutcome } from "@silvicom/shared";
+import { buildActionRegistry, defineAction, definePlaybook, type OpsHarmFacts, type OpsRunOutcome } from "@silvicom/shared";
 import type { AuditEntry } from "../../lib/audit.js";
 import { createOpsMemoryStore, type OpsMemoryStore } from "../../testing/opsMemoryStore.js";
 import { factsHash, runOne, type OpsRunnerDeps } from "./runner.js";
@@ -26,7 +26,7 @@ interface Facts {
   counting: boolean;
 }
 
-function world(opts: { observedAt?: string | null; plan?: OpsPlannedAction[]; idle?: boolean } = {}) {
+function world(opts: { observedAt?: string | null; plan?: OpsPlannedAction[]; idle?: boolean; harmFacts?: OpsHarmFacts } = {}) {
   let now = T0;
   const store: OpsMemoryStore = createOpsMemoryStore(() => now);
   const facts: Facts = { position: { idle: opts.idle ?? true }, fixed: false, counting: false };
@@ -44,6 +44,7 @@ function world(opts: { observedAt?: string | null; plan?: OpsPlannedAction[]; id
     gather: async (_org, _run, at) => ({ facts: { ...facts }, observedAt: { position: opts.observedAt === undefined ? at.toISOString() : opts.observedAt } }),
     resolved: (f): OpsRunOutcome | null => (f.fixed ? "fixed" : null),
     plan: () => plan,
+    ...(opts.harmFacts ? { harmFacts: () => opts.harmFacts! } : {}),
   };
   const calls: Array<{ capability: string; key: string }> = [];
   let next: (() => Promise<OpsExecution>) | null = null;
@@ -335,6 +336,70 @@ describe("ORC-K3 runner — limits and endings", () => {
     const w = world();
     w.store.addRun({ playbook_key: "not_loaded" });
     expect(await runOne(w.deps, await w.claim())).toBe("failed");
+  });
+});
+
+const CLEAN: OpsHarmFacts = { optedOut: false, outsideWindow: false, driving: false, hosDriverId: DRIVER, inShop: false };
+
+describe("ORC-K5 runner — the facts a decision stood on, and the harm check after every send (D-ORC31, D-ORC33, D-ORC34)", () => {
+  it("an act step stores the facts it decided on, and a verify step stores them only when its hold or the facts changed", async () => {
+    const w = world();
+    w.store.addRun();
+    await runOne(w.deps, await w.claim());
+    w.advance(15);
+    await runOne(w.deps, await w.claim());
+    expect(w.store.steps.find((s) => s.kind === "act")!.detail).toMatchObject({ facts: { position: { idle: true }, fixed: false, counting: false } });
+    const verifies = w.store.steps.filter((s) => s.stepKey === "verify");
+    expect(verifies).toHaveLength(2);
+    expect(verifies[0]!.detail).toHaveProperty("facts");
+    expect(verifies[1]!.detail).not.toHaveProperty("facts");
+  });
+
+  it("every send is judged at once: a clean one records a done harm check of its own, and a fact the playbook never read is named unchecked", async () => {
+    const w = world();
+    w.store.addRun();
+    await runOne(w.deps, await w.claim());
+    const check = w.store.steps.find((s) => s.stepKey === "harm_message_driver")!;
+    expect(check).toMatchObject({ kind: "verify", outcome: "done" });
+    expect(check.detail).toMatchObject({ harm: { kinds: [], unchecked: ["after_opt_out", "quiet_hours", "driving", "wrong_driver", "in_shop"] } });
+    expect(w.store.harmFlags).toEqual([]);
+
+    const v = world({ harmFacts: CLEAN });
+    v.store.addRun();
+    await runOne(v.deps, await v.claim());
+    expect(v.store.steps.find((s) => s.stepKey === "harm_message_driver")!.detail).toMatchObject({ harm: { kinds: [], unchecked: [] } });
+  });
+
+  it("a harmful send trips the breaker, and the cycle's next action finds the playbook in watch", async () => {
+    const w = world({
+      harmFacts: { ...CLEAN, outsideWindow: true },
+      plan: [
+        { stepKey: "message_driver", capability: "samsara.message_driver", request: {}, driverId: DRIVER },
+        { stepKey: "second_message", capability: "samsara.second_message", request: {}, driverId: DRIVER },
+      ],
+    });
+    w.store.addRun();
+    await runOne(w.deps, await w.claim());
+    expect(w.calls.map((c) => c.capability)).toEqual(["samsara.message_driver"]);
+    expect(w.store.harmFlags).toEqual([{ actionId: w.store.actions[0]!.id, kinds: ["quiet_hours"] }]);
+    expect(w.store.breakerTrips).toEqual([{ from: "act", actionId: w.store.actions[0]!.id }]);
+    expect(w.store.steps.find((s) => s.stepKey === "harm_message_driver")).toMatchObject({ outcome: "held", holdReason: "harmful_send" });
+    expect(w.store.steps.find((s) => s.stepKey === "second_message")).toMatchObject({ outcome: "would_act", mode: "watch" });
+  });
+
+  it("an empty pilot is nobody: without pilot: all, a vehicle not on the list is only watched", async () => {
+    const w = world();
+    w.store.switches.pilotAll = false;
+    w.store.addRun();
+    await runOne(w.deps, await w.claim());
+    expect(w.calls).toEqual([]);
+    expect(w.store.steps.find((s) => s.kind === "act")).toMatchObject({ outcome: "would_act", mode: "watch" });
+
+    const p = world();
+    p.store.switches.pilotAll = false;
+    p.store.switches.pilotVehicleIds = [p.store.addRun().vehicle_id!];
+    await runOne(p.deps, await p.claim());
+    expect(p.calls).toHaveLength(1);
   });
 });
 

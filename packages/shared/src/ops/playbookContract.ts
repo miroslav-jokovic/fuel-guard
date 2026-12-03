@@ -45,6 +45,21 @@ export interface PlaybookContract<TFacts, THold extends string, TSignal = unknow
   key: string;
   /** Bumped on any change to the gate or actions; recorded on every step and audit row. */
   version: number;
+  /**
+   * D-ORC32: promotion evidence counts the CURRENT version's decisions only. A version that changed neither the
+   * gate nor the facts may declare the oldest version whose decisions still count for it (`evidenceCarriesFrom:
+   * 2` on version 3 counts versions 2 and 3). The declaration is a claim, so it needs its proof beside it: a
+   * replay test showing identical decisions on that version's recorded facts (`detail.facts`, D-ORC31). It
+   * must be below `version`; absent = this version alone.
+   */
+  evidenceCarriesFrom?: number;
+  /**
+   * Whether this playbook's runs are about a vehicle (D-ORC34). Absent = true, which is the safe reading: a
+   * vehicle-subject playbook cannot leave Watch without a non-empty pilot and holdout (0703), and only pilot
+   * vehicles are ever above Watch (`effectiveMode`). A playbook about a connector or a card declares `false`,
+   * so the lists — which are lists of vehicles — never keep it in Watch for ever.
+   */
+  vehicleSubjects?: boolean;
   /** Source tables it reads signals from (`samsara_warnings`, `idle_episodes`, …). */
   signals: readonly string[];
   facts: readonly OpsFactSpec<Extract<keyof TFacts, string>>[];
@@ -109,6 +124,9 @@ export function definePlaybook<TFacts, THold extends string, TSignal = unknown>(
   };
   if (!KEY_RE.test(p.key)) fail("key must be lower snake case, 2–41 characters");
   if (!Number.isInteger(p.version) || p.version < 1) fail("version must be an integer ≥ 1");
+  if (p.evidenceCarriesFrom !== undefined && (!Number.isInteger(p.evidenceCarriesFrom) || p.evidenceCarriesFrom < 1 || p.evidenceCarriesFrom >= p.version)) {
+    fail("evidenceCarriesFrom must be an integer ≥ 1 and below version");
+  }
   if (p.signals.length === 0) fail("must read at least one signal");
   const factKeys = p.facts.map((f) => f.key);
   if (new Set(factKeys).size !== factKeys.length) fail("fact keys must be unique");
@@ -160,6 +178,11 @@ export function freshnessHold(
     if (now.getTime() - t > f.maxAgeMs) return { hold: "stale_fact", fact: f.key };
   }
   return null;
+}
+
+/** The versions whose decisions count as this version's promotion evidence (D-ORC32), oldest first. */
+export function evidenceVersions(p: Pick<PlaybookContract<unknown, string, unknown>, "version" | "evidenceCarriesFrom">): { from: number; to: number } {
+  return { from: p.evidenceCarriesFrom ?? p.version, to: p.version };
 }
 
 /** True when the gate's hold means "ask again later" for this playbook (ORC-K3b), never for an engine hold. */

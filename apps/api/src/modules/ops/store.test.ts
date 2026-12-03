@@ -30,7 +30,7 @@ describe("ops store (ORC-K3) — org-scoped, and the global switch fails closed"
       },
     });
     expect(await supabaseOpsStore(rec.client).readSwitches(ORG, "idling")).toEqual({
-      globalDisabled: false, playbookMode: "act", orgCap: "confirm", pilotVehicleIds: ["v1"], holdoutVehicleIds: [], limits: { perOrgPerDay: 5 },
+      globalDisabled: false, playbookMode: "act", orgCap: "confirm", pilotVehicleIds: ["v1"], holdoutVehicleIds: [], pilotAll: false, limits: { perOrgPerDay: 5 },
     });
   });
 

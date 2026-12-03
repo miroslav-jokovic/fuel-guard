@@ -42,8 +42,23 @@ export const opsSettingsPatchSchema = z
   .refine((p) => p.mode === undefined || p.from !== undefined, { message: "Say which mode you are changing from" });
 export type OpsSettingsPatch = z.infer<typeof opsSettingsPatchSchema>;
 
-/** `POST /api/ops/playbooks/:key/promote` — one rung up from `from`, only with evidence (D-ORC11). */
-export const opsPromoteRequestSchema = z.object({ from: opsModeSchema, note: z.string().trim().max(1000).optional() }).strict();
+/**
+ * Counsel's review of driver messages (Q-ORC4, D-ORC34): a promotion to `act` of a playbook with a driver-facing
+ * action carries its reference and date, and 0703 `ops_save_settings` refuses one without it. The owner
+ * commissions the review; the system records that it was cited, by whom and when, on the promotion row.
+ */
+export const opsCounselAttestationSchema = z
+  .object({
+    reference: z.string().trim().min(3).max(200),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "A date as YYYY-MM-DD"),
+  })
+  .strict();
+export type OpsCounselAttestation = z.infer<typeof opsCounselAttestationSchema>;
+
+/** `POST /api/ops/playbooks/:key/promote` — one rung up from `from`, only with evidence (D-ORC11, D-ORC34). */
+export const opsPromoteRequestSchema = z
+  .object({ from: opsModeSchema, note: z.string().trim().max(1000).optional(), attestation: opsCounselAttestationSchema.optional() })
+  .strict();
 export type OpsPromoteRequest = z.infer<typeof opsPromoteRequestSchema>;
 
 /** `PUT /api/ops/cap` — the org's cap over every playbook (0691 row `*`); it only ever lowers. */
@@ -63,15 +78,23 @@ export const opsActionDecisionResultSchema = z.object({
 });
 export type OpsActionDecisionResult = z.infer<typeof opsActionDecisionResultSchema>;
 
-const EVIDENCE_FIELDS = ["reviewed", "real", "confirmed", "approvedUnchanged", "harmful"] as const satisfies readonly OpsEvidenceField[];
+const EVIDENCE_FIELDS = [
+  "reviewed", "real", "reviewedDays", "confirmed", "approvedUnchanged", "confirmedDays", "harmful", "harmUnchecked",
+] as const satisfies readonly OpsEvidenceField[];
 
-/** What a promotion would read now (D-ORC26), and what nothing records yet (`OPS_PROMOTION_NEEDS`). */
+/** What a promotion would read now (D-ORC26, D-ORC32), and what nothing records yet (`OPS_PROMOTION_NEEDS`). */
 export const opsEvidenceViewSchema = z.object({
   counts: opsPromotionEvidenceSchema,
   /** Fields the schema has no record of. They are 0 in `counts` and refuse any promotion that needs them. */
   unrecorded: z.array(z.enum(EVIDENCE_FIELDS)),
   /** Counted from when the playbook entered its current mode; null when it has always been in it. */
   since: z.string().nullable(),
+  /** The playbook versions counted (D-ORC32): the current one, from `evidenceCarriesFrom` when it declares one. */
+  versions: z.object({ from: z.number().int().positive(), to: z.number().int().positive() }),
+  /** The Wilson 95% lower bound beside each rate (`wilsonLowerBound`); null with nothing counted. */
+  lowerBound: z.object({ real: z.number().nullable(), approvedUnchanged: z.number().nullable() }),
+  /** Prepared actions nobody decided before their run ended: reported, never counted (D-ORC32). */
+  expired: z.number().int().nonnegative(),
 });
 export type OpsEvidenceView = z.infer<typeof opsEvidenceViewSchema>;
 
@@ -113,7 +136,12 @@ export const opsPlaybookSettingsViewSchema = z.object({
     .object({
       to: opsModeSchema,
       allowed: z.boolean(),
+      /** Evidence refusals (`promotionVerdict`) and the list preconditions (D-ORC34: `pilot_empty`, `holdout_empty`). */
       refusals: z.array(z.string()),
+      /** The request must cite counsel's review (D-ORC34): `act` of a playbook with a driver-facing action. */
+      needsAttestation: z.boolean(),
+      /** Every promotion needs a fresh sign-in (D-ORC34); the API answers `step_up_required` without one. */
+      needsFreshSignIn: z.literal(true),
     })
     .nullable(),
 });
