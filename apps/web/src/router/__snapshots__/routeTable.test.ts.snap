@@ -684,6 +684,16 @@ exports[`the route table survives being split by area > resolution 1`] = `
     "url": "/operations/briefings",
   },
   {
+    "name": "ops-review",
+    "params": {},
+    "url": "/operations/review",
+  },
+  {
+    "name": "operations-settings",
+    "params": {},
+    "url": "/settings/operations",
+  },
+  {
     "name": "driver-app-settings",
     "params": {},
     "url": "/settings/driver-app",
@@ -1442,6 +1452,15 @@ exports[`the route table survives being split by area > route table 1`] = `
   },
   {
     "meta": {
+      "requiresAuth": true,
+      "title": "Review decisions",
+    },
+    "name": "ops-review",
+    "path": "/operations/review",
+    "redirect": null,
+  },
+  {
+    "meta": {
       "allowNoOrg": true,
       "layout": "auth",
       "requiresAuth": true,
@@ -1824,6 +1843,16 @@ exports[`the route table survives being split by area > route table 1`] = `
     },
     "name": "notifications",
     "path": "/settings/notifications",
+    "redirect": null,
+  },
+  {
+    "meta": {
+      "parent": "/settings",
+      "requiresAuth": true,
+      "title": "Automatic checks",
+    },
+    "name": "operations-settings",
+    "path": "/settings/operations",
     "redirect": null,
   },
   {

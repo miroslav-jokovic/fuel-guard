@@ -30,6 +30,9 @@
 //   count approved actions before they run. Executors are told `policy:<key>@<version>` and the approver.
 //   An approval-`none` action (a case) runs in confirm without waiting: the case IS the checkpoint (D-ORC40).
 // - D-ORC40: a limit breach opens the playbook's `limit_breach` engine case, in every mode but off.
+// - D-ORC36: a source whose breaker is open holds the run `connector_stale` before it gathers (breakerRails.ts).
+// - D-ORC43: a verify step that leaves the run waiting is written when its hold or facts hash changed, and
+//   otherwise at most every OPS_VERIFY_HEARTBEAT_MIN — not on every re-check.
 import { createHash } from "node:crypto";
 import {
   ACTION_REGISTRY,
@@ -44,8 +47,11 @@ import {
   opsDeferredMaxMin,
   opsIdempotencyKey,
   opsStoredFacts,
+  OPS_BREAKER_HOLD,
+  OPS_BREAKER_RECHECK_MIN,
   OPS_DEFERRED_HOLD,
   OPS_SUPPRESSION_RECHECK_MIN,
+  OPS_VERIFY_HEARTBEAT_MIN,
   policyPrincipal,
   type ActionContract,
   type OpsLimits,
@@ -53,8 +59,9 @@ import {
   type OpsStepOutcome,
 } from "@silvicom/shared";
 import type { AuditEntry } from "../../lib/audit.js";
+import { openBreakerFor, openConnectorCase, type OpsTickMetrics } from "./breakerRails.js";
 import { auditAction, callExecutor, cancelPending, openEngineCase, suppressionFor } from "./runnerRails.js";
-import type { AnyPlaybookRuntime, OpsActionExecutor, OpsDeferralOf, OpsPlannedAction, OpsSuppressionReader } from "./runtime.js";
+import { OPS_RUNNER_INTERVAL_MS, type AnyPlaybookRuntime, type OpsActionExecutor, type OpsDeferralOf, type OpsPlannedAction, type OpsSourceHealthReader, type OpsSuppressionReader } from "./runtime.js";
 import type { OpsRunRow, OpsSettle, OpsStore } from "./store.js";
 
 export interface OpsRunnerDeps {
@@ -74,6 +81,12 @@ export interface OpsRunnerDeps {
   suppression?: OpsSuppressionReader;
   /** D-ORC38: the deferral an error carries (lane M's governor); absent = no error is a deferral. */
   deferralOf?: OpsDeferralOf;
+  /** D-ORC36: each source's freshness for an org (orchestration/opsRails.ts); absent = no breaker opens. */
+  sourceHealth?: OpsSourceHealthReader;
+  /** D-ORC36: the breaker openings a connector case was already asked for, for the process's life. */
+  breakerCases?: Set<string>;
+  /** D-ORC42: this tick's counters (scheduler.ts makes one per tick). */
+  metrics?: OpsTickMetrics;
   worker: string;
   now(): Date;
 }
@@ -122,6 +135,23 @@ export async function runOne(d: OpsRunnerDeps, run: OpsRunRow): Promise<OpsRunVe
     return settle("held", { event: "hold", reason: "attempts_exhausted" }, "attempts_exhausted");
   }
 
+  const prev = await d.store.lastVerify(run.org_id, run);
+  // D-ORC43: a hold that leaves the run waiting, unchanged since the last verify step (same hold, same facts) and
+  // said less than OPS_VERIFY_HEARTBEAT_MIN ago, is not written again. The settle still records the re-check.
+  const waitVerify = async (holdReason: string, hash: string | null, detail: Record<string, unknown>) => {
+    const same = prev && prev.holdReason === holdReason && prev.factsHash === hash && now.getTime() - Date.parse(prev.at) < OPS_VERIFY_HEARTBEAT_MIN * 60_000;
+    if (!same) await step("verify", attempt, "verify", "held", { holdReason, detail, ...(hash ? { factsHash: hash } : {}) });
+  };
+
+  // D-ORC36: a stale source holds the run before it gathers anything — the breaker wraps gather AND act.
+  const breaker = await openBreakerFor(d, run, c, now, OPS_RUNNER_INTERVAL_MS);
+  if (breaker) {
+    await openConnectorCase(d, run, pb, breaker, cycle, now);
+    const dueAt = minutesFrom(now, OPS_BREAKER_RECHECK_MIN);
+    await waitVerify(OPS_BREAKER_HOLD, null, { source: breaker.source, openedAt: breaker.openedAt, recheckAt: dueAt });
+    return settle("waiting", { event: "wait", dueAt }, OPS_BREAKER_HOLD);
+  }
+
   let read: Awaited<ReturnType<AnyPlaybookRuntime["gather"]>>;
   try {
     read = await pb.gather(run.org_id, run, now);
@@ -130,13 +160,12 @@ export async function runOne(d: OpsRunnerDeps, run: OpsRunRow): Promise<OpsRunVe
     // decided, so nothing is cancelled and no attempt is spent; the run asks again at that time.
     const deferral = d.deferralOf?.(e) ?? null;
     if (!deferral) throw e;
-    await step("verify", attempt, "verify", "held", { holdReason: OPS_DEFERRED_HOLD, detail: { why: deferral.reason, recheckAt: deferral.until } });
+    await waitVerify(OPS_DEFERRED_HOLD, null, { why: deferral.reason, recheckAt: deferral.until });
     return settle("waiting", { event: "wait", dueAt: deferral.until });
   }
-  const hash = factsHash(read.facts);
+  const hash = factsHash(pb.decisionFacts ? pb.decisionFacts(read.facts) : read.facts);
   const stored = storedFacts(c.key, read.facts);
   // D-ORC31: a verify step stores its facts only when its hold or its facts hash changed since the run's last one.
-  const prev = await d.store.lastVerify(run.org_id, run);
   const verified = (holdReason: string | null, detail: Record<string, unknown> = {}) =>
     prev && prev.holdReason === holdReason && prev.factsHash === hash ? detail : { ...detail, ...stored };
   const stale = freshnessHold(c.facts, read.observedAt, now);
@@ -156,7 +185,7 @@ export async function runOne(d: OpsRunnerDeps, run: OpsRunRow): Promise<OpsRunVe
       // is written — `countWaits` counts the playbook's own acted cycles, and a re-check is not one, so
       // waiting at a dock for an hour spends none of `maxAttempts` and no action key moves to a new cycle.
       const dueAt = minutesFrom(now, c.holdRecheckMin!);
-      await step("verify", attempt, "verify", "held", { holdReason: gate.hold, factsHash: hash, detail: verified(gate.hold, { recheckAt: dueAt }) });
+      await waitVerify(gate.hold, hash, verified(gate.hold, { recheckAt: dueAt }));
       return settle("waiting", { event: "wait", dueAt }, gate.hold);
     }
     await step("verify", attempt, "verify", "held", { holdReason: gate.hold, factsHash: hash, detail: verified(gate.hold) });
@@ -168,11 +197,8 @@ export async function runOne(d: OpsRunnerDeps, run: OpsRunRow): Promise<OpsRunVe
   const suppressed = await suppressionFor(d, run, planned, now);
   const held = [...suppressed.values()][0] ?? null;
   const recheckAt = minutesFrom(now, OPS_SUPPRESSION_RECHECK_MIN);
-  await step("verify", attempt, "verify", held ? "held" : "done", {
-    factsHash: hash,
-    ...(held ? { holdReason: held.hold } : {}),
-    detail: verified(held?.hold ?? null, held ? { recheckAt, ...(held.detail ?? {}) } : {}),
-  });
+  if (held) await waitVerify(held.hold, hash, verified(held.hold, { recheckAt, ...(held.detail ?? {}) }));
+  else await step("verify", attempt, "verify", "done", { factsHash: hash, detail: verified(null) });
 
   for (const a of planned) {
     const s = suppressed.get(a.stepKey);

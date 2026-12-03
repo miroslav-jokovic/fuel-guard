@@ -1,3 +1,4 @@
+import type { AlertEventAudience } from "./alertRouting.js";
 import type { AppSection } from "./auth.js";
 import type { UserRole } from "./constants.js";
 import { FOLLOW_UP_CATEGORIES, type FollowUpCategory, type FollowUpSeverity } from "./followUpRules.js";
@@ -41,6 +42,19 @@ export const FOLLOW_UP_DESK_SURFACES: Readonly<Record<FollowUpDeskSection, strin
   safety: "safety.follow-ups",
   dispatch: "dispatch.route-follow-ups",
 };
+
+/**
+ * The bell's entity type for a case (OPERATIONS-ORCHESTRATOR-PLAN ORC-K6b, the C4 reach ruling (a)): `follow_up:<desk>`,
+ * so the web link opens the case on its OWN desk (`followUpDeskOfEntity`, notificationRoute.ts). A bare
+ * `follow_up` — every bell item written before ORC-K6b — names no desk and opens Maintenance's, as it did.
+ */
+export const followUpEntityType = (category: FollowUpCategory): string => `follow_up:${FOLLOW_UP_CATEGORY_SECTION[category]}`;
+
+/** The desk a bell item's entity type names; null when it names none (a bare `follow_up`) or is not a case. */
+export function followUpDeskOfEntity(entityType: string | null): FollowUpDeskSection | null {
+  const desk = entityType?.startsWith("follow_up:") ? entityType.slice("follow_up:".length) : null;
+  return desk && (FOLLOW_UP_DESK_SECTIONS as readonly string[]).includes(desk) ? (desk as FollowUpDeskSection) : null;
+}
 
 /** The desks, derived from the map, in the order the API picks one for a caller who names none. */
 export const FOLLOW_UP_DESK_SECTIONS = [...new Set(Object.values(FOLLOW_UP_CATEGORY_SECTION))] as [FollowUpDeskSection, ...FollowUpDeskSection[]];
@@ -152,4 +166,15 @@ export function escalationReachProblems(
     if (!canOpenDesk(role, FOLLOW_UP_ON_CALL_DESK)) out.push(`on call: ${role} cannot open the ${FOLLOW_UP_ON_CALL_DESK} desk, where the urgent cases of every category are listed`);
   }
   return out;
+}
+
+/**
+ * Who may hear one case's alert (ORC-K6b, the C4 reach ruling (a)): whoever can open the case's own desk, and for
+ * an urgent case whoever can open the on-call desk (D-ORC41) — where Q-ORC12's on-call people see every urgent
+ * case. The case's desk is first, so an event nobody could be told falls back to that desk's managers.
+ */
+export function followUpAlertAudience(category: FollowUpCategory, severity: FollowUpSeverity): AlertEventAudience {
+  const desk = (d: FollowUpDeskSection) => ({ section: d, surface: FOLLOW_UP_DESK_SURFACES[d] });
+  const own = categorySection(category);
+  return severity === "urgent" && own !== FOLLOW_UP_ON_CALL_DESK ? [desk(own), desk(FOLLOW_UP_ON_CALL_DESK)] : [desk(own)];
 }

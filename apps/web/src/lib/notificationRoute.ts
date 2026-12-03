@@ -1,5 +1,5 @@
 import type { NotificationCategory } from "@silvicom/shared";
-import { brokerMailEmailPath } from "@silvicom/shared";
+import { brokerMailEmailPath, FOLLOW_UP_DESK_SECTIONS, followUpDeskOfEntity, followUpDeskPath } from "@silvicom/shared";
 
 /**
  * Where a notification takes an OFFICE user on click (DQF plan C6).
@@ -33,6 +33,14 @@ export function notificationRoute(
 function candidates(category: string, entityType: string | null, entityId: string | null): string[] {
   if (category === "roadside_repair_due" && entityType === "roadside_inspection" && entityId) {
     return [`/shop/roadside-repairs?inspection=${encodeURIComponent(entityId)}`, `/roadside-inspections/${entityId}`];
+  }
+  // WARNING-DESK-PLAN D-WD14 + ORC-K6b (the C4 reach ruling (a)): an urgent follow-up opens the case's OWN desk
+  // with its drawer open (`open=`), named by its entity type (`follow_up:<desk>`; a bare `follow_up`, written
+  // before, is Maintenance's). The other desks follow: an on-call safety manager who cannot open Maintenance's
+  // still lands on Safety's, where every urgent case opens for them (D-ORC41).
+  if (category === "follow_up_urgent" && (entityType === "follow_up" || followUpDeskOfEntity(entityType)) && entityId) {
+    const own = followUpDeskOfEntity(entityType) ?? "maintenance";
+    return [own, ...FOLLOW_UP_DESK_SECTIONS.filter((d) => d !== own)].map((d) => `${followUpDeskPath(d)}?open=${encodeURIComponent(entityId)}`);
   }
   const to = destination(category, entityType, entityId);
   return to ? [to] : [];
@@ -72,10 +80,6 @@ function destination(category: string, entityType: string | null, entityId: stri
   // LUMPER-REVISED-RC-PLAN D-LRC5, D-LRC6: the daily lumper reminder names many loads, so it opens the
   // Lumper fees list, which every reminder points to. A reader the screen is turned off for stays.
   if (category.startsWith("lumper_")) return "/lumper-fees";
-  // WARNING-DESK-PLAN D-WD14: an urgent follow-up opens the desk with that line's drawer open (`open=`).
-  if (category === "follow_up_urgent" && entityType === "follow_up" && entityId) {
-    return `/shop/follow-ups?open=${encodeURIComponent(entityId)}`;
-  }
   // BROKER-MAIL-READER-PLAN P4: the dispatcher's alert opens that email's panel, with its reply draft
   // (`?email=`, BrokerMailPage). A backup cannot open a colleague's email, so their notice opens the list.
   if (category === "broker_mail_waiting" && entityType === "broker_mail_message" && entityId) return brokerMailEmailPath(entityId);

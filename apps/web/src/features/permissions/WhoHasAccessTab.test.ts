@@ -204,6 +204,14 @@ describe("Who has access", () => {
     expect(tableRows(w, "No access")).toHaveLength(3);
   });
 
+  it("names a manageAny screen by the sections it reads, and lists their managers (ORC-R2b)", async () => {
+    const w = mountTab();
+    await pick(w, "screen:ops.review");
+    expect(w.text()).toContain("Anyone who manages: Maintenance, Safety, Dispatch");
+    // Ann manages all three, Dee manages Dispatch, Ted manages Maintenance; Boss is the admin.
+    expect(tableRows(w, "Has access")!.map((r) => r.split("|")[0])).toEqual(["Ann", "Boss", "Dee", "Ted"]);
+  });
+
   it("says so when nobody has it", async () => {
     state.data = {
       ...fixture(),

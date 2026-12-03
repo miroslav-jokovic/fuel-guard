@@ -36,7 +36,7 @@ export function startOrchestrator(env: Env): void {
   startOpsRunner(env, {
     playbooks: opsPlaybooks(env),
     executors: opsExecutors(env),
-    ...opsRails(env), // ORC-K6: D-ORC35's suppression and D-ORC38's deferral reader
+    ...opsRails(env), // ORC-K6: D-ORC35's suppression, D-ORC38's deferral reader, D-ORC36's source freshness
     dayStart: async (orgId, now) => {
       const zone = await orgTimezone(getSupabaseAdmin(env), orgId);
       const today = todayInZone(now, zone);

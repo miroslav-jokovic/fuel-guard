@@ -1,7 +1,8 @@
 // The engine rails' reads and writes (OPERATIONS-ORCHESTRATOR-PLAN D-ORC38–D-ORC40, ORC-K6), beside store.ts
 // so `supabaseOpsStore` stays inside its function budget. Same rules as store.ts: only this module names an
 // `ops_*` table, and every read and write names its org — except `readHarmCasesDue`, the tick's sweep across
-// every org, which carries each row's own org onward (as `ops_claim_runs` does for runs).
+// every org, which carries each row's own org onward (as `ops_claim_runs` does for runs), and
+// `countExpiredLeases`, a head count of the runner's own health that reads no org's data.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchAllPaged, fetchAllPagedIn, type OpsActionStatus } from "@silvicom/shared";
 import type { OpsActCounts, OpsHarmCaseDue, OpsRunRow } from "./store.js";
@@ -59,20 +60,43 @@ export async function approvedPendingActs(admin: SupabaseClient, orgId: string, 
   return (await pendingPrepared(admin, orgId, playbookKey, since, null)).filter((s) => s.approved);
 }
 
+/**
+ * D-ORC39's count for the limits. An `acted` step whose action ended `cancelled` or `expired` is given back to the
+ * day (ORC-K6): both statuses say nothing went out and never will (actionState.ts — an executor's definitive "not
+ * sent", a deferral past its bound, a gate that now holds), and the run decides again on a later cycle, which
+ * would otherwise count the same intention twice.
+ */
 export async function countActs(admin: SupabaseClient, orgId: string, playbookKey: string, since: string, driverId: string | null): Promise<OpsActCounts> {
-  let q = admin
-    .from("ops_playbook_steps")
-    .select("id", { count: "exact", head: true })
-    .eq("org_id", orgId)
-    .eq("kind", "act")
-    .eq("outcome", "acted")
-    .gte("created_at", since)
-    .eq("detail->>playbook", playbookKey);
-  if (driverId) q = q.eq("detail->>driverId", driverId);
-  const [{ count, error }, prepared] = await Promise.all([q, pendingPrepared(admin, orgId, playbookKey, since, driverId)]);
-  if (error) fail("count acts", error);
+  // Paged (defect 4): an org's acts in a day can pass PostgREST's 1,000-row answer, and a count cut there would let
+  // the limit it feeds be crossed without a word.
+  const actedSteps = fetchAllPaged<{ action_id: string | null }>((from, to) => {
+    let q = admin
+      .from("ops_playbook_steps")
+      .select("action_id")
+      .eq("org_id", orgId)
+      .eq("kind", "act")
+      .eq("outcome", "acted")
+      .gte("created_at", since)
+      .eq("detail->>playbook", playbookKey);
+    if (driverId) q = q.eq("detail->>driverId", driverId);
+    return q.order("created_at", { ascending: true }).order("id", { ascending: true }).range(from, to);
+  }).catch((e: Error) => fail("count acts", e));
+  const [steps, prepared] = await Promise.all([actedSteps, pendingPrepared(admin, orgId, playbookKey, since, driverId)]);
+  const acted = steps.map((s) => s.action_id);
+  const ids = [...new Set(acted.filter((id): id is string => id !== null))];
+  const ended = await fetchAllPagedIn<{ id: string }>(ids, (chunk) => (from, to) =>
+    admin.from("ops_actions").select("id").eq("org_id", orgId).in("status", ["cancelled", "expired"]).in("id", [...chunk]).order("id", { ascending: true }).range(from, to),
+  ).catch((e: Error) => fail("acts given back", e));
+  const givenBack = new Set(ended.map((a) => a.id));
   const approved = prepared.filter((p) => p.approved).length;
-  return { acted: count ?? 0, approvedPending: approved, unapprovedPending: prepared.length - approved };
+  return { acted: acted.filter((id) => id === null || !givenBack.has(id)).length, approvedPending: approved, unapprovedPending: prepared.length - approved };
+}
+
+/** D-ORC42: runs still `running` past their lease, every org (store.ts `countExpiredLeases`). */
+export async function countExpiredLeases(admin: SupabaseClient): Promise<number> {
+  const { count, error } = await admin.from("ops_playbook_runs").select("id", { count: "exact", head: true }).eq("state", "running").lt("lease_expires_at", new Date().toISOString());
+  if (error) fail("expired leases", error);
+  return count ?? 0;
 }
 
 /**

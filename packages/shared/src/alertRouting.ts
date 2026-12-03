@@ -313,13 +313,21 @@ export function alertRolesFor(def: Pick<AlertDefinition, "section" | "surface">,
 }
 
 /**
+ * THIS event's screens, when they are not the alert's own (OPERATIONS-ORCHESTRATOR-PLAN ORC-K6b, the C4 reach ruling
+ * (a)): one alert whose events open different pages — `follow_up_urgent` opens the case's own desk, and an urgent
+ * case the on-call desk too. A member may receive the event when they can receive it through ANY of them
+ * (`alertMemberCanReceive`), and the event's fallback is whoever manages the FIRST. Absent: the alert's own.
+ */
+export type AlertEventAudience = readonly [Pick<AlertDefinition, "section" | "surface">, ...Pick<AlertDefinition, "section" | "surface">[]];
+
+/**
  * Who receives an alert, and on which channels — the ONE resolver (D-NR3).
  *
  * - A **role** row reaches every member with that role.
  * - A **relation** row reaches the person the sender resolved for this event, if anybody.
  * - A **user** row beats both (D-NR2): on adds the person, off removes them — so somebody can opt a
  *   colleague out of an alert their role gets without changing the role's switch.
- * - Nobody outside the alert's section is ever reached, whatever a row says: a member who cannot view
+ * - Nobody outside the alert's section (or the event's own `audience`) is ever reached, whatever a row says: a member who cannot view
  *   it — on the carrier's own Permissions page, `alertMemberCanView` — is dropped, and so is an id
  *   that is not a current member (a person who left, a relation that points at a suspended account).
  *
@@ -331,9 +339,11 @@ export function resolveAlertRecipients(
   saved: readonly AlertRoute[],
   members: readonly AlertMember[],
   relations: AlertRelationTargets,
+  audience?: AlertEventAudience,
 ): Map<string, Set<AlertChannel>> {
   const def = alertDefinition(key);
-  const eligible = new Map(members.filter((m) => alertMemberCanReceive(m, def)).map((m) => [m.userId, m.role]));
+  const doors = audience ?? [def];
+  const eligible = new Map(members.filter((m) => doors.some((d) => alertMemberCanReceive(m, d))).map((m) => [m.userId, m.role]));
   const out = new Map<string, Set<AlertChannel>>();
   const add = (userId: string | null | undefined, channel: AlertChannel) => {
     if (!userId || !eligible.has(userId)) return;
