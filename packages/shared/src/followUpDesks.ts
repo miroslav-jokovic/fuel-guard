@@ -3,7 +3,6 @@ import type { AppSection } from "./auth.js";
 import type { UserRole } from "./constants.js";
 import { FOLLOW_UP_CATEGORIES, type FollowUpCategory, type FollowUpSeverity } from "./followUpRules.js";
 import { FOLLOW_UP_ON_CALL_ROLES } from "./followUpEscalation.js";
-import { SURFACES } from "./surfaceCatalogue.js";
 
 /**
  * Which desk works which follow-ups (OPERATIONS-ORCHESTRATOR-PLAN D-ORC41, Q-ORC19; ORC-C4).
@@ -43,13 +42,6 @@ export const FOLLOW_UP_DESK_SURFACES: Readonly<Record<FollowUpDeskSection, strin
   safety: "safety.follow-ups",
   dispatch: "dispatch.route-follow-ups",
 };
-
-/** A desk's page, read from the screen catalogue — never a path written beside it. */
-export function followUpDeskPath(desk: FollowUpDeskSection): string {
-  const s = SURFACES.find((x) => x.key === FOLLOW_UP_DESK_SURFACES[desk]);
-  if (!s) throw new Error(`follow-up desks: no screen "${FOLLOW_UP_DESK_SURFACES[desk]}" in the catalogue`);
-  return s.path;
-}
 
 /**
  * The bell's entity type for a case (OPERATIONS-ORCHESTRATOR-PLAN ORC-K6b, the C4 reach ruling (a)): `follow_up:<desk>`,

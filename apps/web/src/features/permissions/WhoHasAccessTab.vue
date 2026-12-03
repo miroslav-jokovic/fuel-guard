@@ -94,7 +94,10 @@ const needs = computed(() => {
       ? "Admin only"
       : g.kind === "section"
         ? `Needs ${SECTION_LABELS[g.section]} · ${g.level === "manage" ? "Manage" : "View"}`
-        : "";
+        : // ORC-R2b: read from the gate's own list (FOLLOW_UP_DESK_SECTIONS), so a desk added there is named here.
+          g.kind === "manageAny"
+          ? `Anyone who manages: ${g.sections.map((x) => SECTION_LABELS[x]).join(", ")}`
+          : "";
   const mod = t.surface.module ? `the ${MODULE_LABELS[t.surface.module]} module` : "";
   return [gate, mod].filter(Boolean).join(", and ");
 });

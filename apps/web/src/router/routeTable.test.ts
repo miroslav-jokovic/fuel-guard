@@ -98,7 +98,7 @@ const PROBES = [
   // Q-APX18 (a): the Ads workspace, and the two addresses the ads left behind as redirects (a notification or a
   // bookmark still names them).
   "/ads", "/ads/campaigns", "/ads/studio", "/ads/automation", "/ads/settings",
-  "/messages", "/chat", "/notes", "/operations/briefings", "/settings/driver-app", "/settings/fuel-planning", "/settings/data", "/settings/recruiting", "/settings/recruiting/ads",
+  "/messages", "/chat", "/notes", "/operations/briefings", "/operations/review", "/settings/operations", "/settings/driver-app", "/settings/fuel-planning", "/settings/data", "/settings/recruiting", "/settings/recruiting/ads",
   "/settings/efs-soap", "/settings/fleetpal", "/settings/inspectors", "/settings/devices", "/settings/medstop", "/settings/mcleod-fleets", "/settings/org", "/settings/carrier-records", "/settings/notifications", "/settings/audit", "/settings/chat-compliance", "/settings/chat-teams",
   // P3's three published documents. Probed like any other route, and public for a reason unrelated
   // to the auth pages': these are the URLs the two app stores fetch, with no session and no cookie.
