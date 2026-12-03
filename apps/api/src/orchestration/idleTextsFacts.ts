@@ -139,3 +139,40 @@ export async function gatherIdleFacts(
   }
   return out;
 }
+
+/** The gate's facts for an episode still under 20 minutes: the gate answers `counting` from the episode alone. */
+export function countingFacts(l: { episode: OpenEpisodeRow; position: VehiclePositionRow; state: string | null }, textsSent: IdleTextFacts["episode"]["textsSent"], now: Date): IdleTextFacts {
+  return {
+    now,
+    episode: {
+      idleSince: l.episode.idle_since,
+      startedAt: { lat: l.episode.started_lat, lng: l.episode.started_lng },
+      latest: { lat: l.position.lat, lng: l.position.lng, sampledAt: l.position.sampled_at, engineState: l.position.engine_state, speedMph: l.position.speed_mph },
+      textsSent,
+      state: l.state,
+    },
+    hos: null,
+    incidentDriverId: null,
+    stops: [],
+    yards: [],
+    airTempF: null,
+    hasApu: null,
+    ptoActive: null,
+    driver: null,
+  };
+}
+
+/**
+ * ── WATCH JUDGES THE RULES AS IF THE NUMBER HAD AGREED ──────────────────────────────────────────────
+ * The consent that lets a number be texted is recorded once the driver line's carrier filing covers
+ * these texts (D-IT10) — none exists today. Judged with the real consent, every Watch episode would stop
+ * at "no consent" and the week's review (D-IT9: 30 would-texts, 30 holds) would have nothing to read.
+ * So Watch answers "would we text this driver once they agree": a number with no consent counts as
+ * agreed, a STOP still holds (that driver will not be texted however long we watch), and every other
+ * check is the real one. The row keeps the phone only when the consent is real (see the call site).
+ * On mode (IT5) judges the real consent; this function is Watch's only.
+ */
+export function watchFacts(f: IdleTextFacts): IdleTextFacts {
+  if (!f.driver || f.driver.consent !== "none") return f;
+  return { ...f, driver: { ...f.driver, consent: "agreed" } };
+}

@@ -78,7 +78,8 @@ describe("idle texts — the minute tick (Watch)", () => {
     expect(text!.phone).toBeNull();
     const check = rec.writtenRows("idle_episodes").find((row) => row.decision);
     expect(check).toMatchObject({ decision: "would_text", hold_reason: null, driver_id: "drv-1", samsara_driver_id: "d1", idle_minutes: 25 });
-    expectOrgScoped(rec, ORG);
+    // ops_global_switch: the idling detector (ORC-P1) reads the platform kill switch, which has no org (0700).
+    expectOrgScoped(rec, ORG, { exempt: ["ops_global_switch"] });
   });
 
   it("keeps the phone on the record when the number really agreed, and holds a driver who replied STOP", async () => {
@@ -140,7 +141,8 @@ describe("idle texts — the minute tick (Watch)", () => {
     expect(r).toMatchObject({ opened: 0, resumed: 1, checked: 1 });
     const reopen = rec.forTable("idle_episodes").find((q) => q.write?.method === "update" && (q.write.payload as { ended_at?: unknown }).ended_at === null);
     expect(reopen?.filters()).toEqual(expect.arrayContaining([{ col: "org_id", val: ORG }, { col: "id", val: "ep-old" }]));
-    expectOrgScoped(rec, ORG);
+    // ops_global_switch: the idling detector (ORC-P1) reads the platform kill switch, which has no org (0700).
+    expectOrgScoped(rec, ORG, { exempt: ["ops_global_switch"] });
   });
 
   it("keeps a stop open through a 3-minute engine blip, judging nothing meanwhile, and carries on from its first idle instant (Q-IT10)", async () => {
@@ -186,7 +188,8 @@ describe("idle texts — On sends (IT5, D-IT5, D-IT7)", () => {
     expect((sms.send.mock.calls[0] as unknown[])[1]).toMatchObject({ to: "+17085550123", line: "drivers" });
     expect(rec.writtenRows("idle_texts")[0]).toMatchObject({ mode: "sent", kind: "first", phone: "+17085550123", error: null });
     expect(rec.writtenRows("idle_episodes").find((row) => row.decision)).toMatchObject({ decision: "texted", hold_reason: null });
-    expectOrgScoped(rec, ORG);
+    // ops_global_switch: the idling detector (ORC-P1) reads the platform kill switch, which has no org (0700).
+    expectOrgScoped(rec, ORG, { exempt: ["ops_global_switch"] });
   });
 
   it("judges the real consent: a number that never agreed is held, and nothing is sent", async () => {

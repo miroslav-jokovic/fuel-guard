@@ -12,7 +12,6 @@ import {
   idleTextMessage,
   resumesEndedEpisode,
   stateFromFormattedLocation,
-  type IdleTextFacts,
 } from "@silvicom/shared";
 import type { Env } from "../env.js";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
@@ -30,8 +29,10 @@ import {
   recordIdleText,
   type OpenEpisodeRow,
 } from "../modules/idle/index.js";
+import { supabaseOpsStore } from "../modules/ops/index.js";
 import { getCarrierIdentity } from "../modules/org/index.js";
-import { gatherIdleFacts } from "./idleTextsFacts.js";
+import { countingFacts, gatherIdleFacts, watchFacts } from "./idleTextsFacts.js";
+import { startIdlingRuns } from "./playbooks/idling/index.js";
 import { sendIdleText } from "./idleTextsSend.js";
 
 /** Once a minute (D-IT2): the first text is due at 20 minutes, and a minute late is the precision asked for. */
@@ -134,43 +135,6 @@ const asIdlePosition = (p: VehiclePositionRow) => ({
   engineStateAt: p.engine_state_at,
 });
 
-/** The gate's facts for an episode still under 20 minutes: the gate answers `counting` from the episode alone. */
-function countingFacts(l: Live, textsSent: IdleTextFacts["episode"]["textsSent"], now: Date): IdleTextFacts {
-  return {
-    now,
-    episode: {
-      idleSince: l.episode.idle_since,
-      startedAt: { lat: l.episode.started_lat, lng: l.episode.started_lng },
-      latest: { lat: l.position.lat, lng: l.position.lng, sampledAt: l.position.sampled_at, engineState: l.position.engine_state, speedMph: l.position.speed_mph },
-      textsSent,
-      state: l.state,
-    },
-    hos: null,
-    incidentDriverId: null,
-    stops: [],
-    yards: [],
-    airTempF: null,
-    hasApu: null,
-    ptoActive: null,
-    driver: null,
-  };
-}
-
-/**
- * ── WATCH JUDGES THE RULES AS IF THE NUMBER HAD AGREED ──────────────────────────────────────────────
- * The consent that lets a number be texted is recorded once the driver line's carrier filing covers
- * these texts (D-IT10) — none exists today. Judged with the real consent, every Watch episode would stop
- * at "no consent" and the week's review (D-IT9: 30 would-texts, 30 holds) would have nothing to read.
- * So Watch answers "would we text this driver once they agree": a number with no consent counts as
- * agreed, a STOP still holds (that driver will not be texted however long we watch), and every other
- * check is the real one. The row keeps the phone only when the consent is real (see the call site).
- * On mode (IT5) judges the real consent; this function is Watch's only.
- */
-function watchFacts(f: IdleTextFacts): IdleTextFacts {
-  if (!f.driver || f.driver.consent !== "none") return f;
-  return { ...f, driver: { ...f.driver, consent: "agreed" } };
-}
-
 /**
  * One org's minute. Watch records the text it would send; On sends it, after the live re-check (D-IT5),
  * through the driver line — and judges the number's REAL consent (`watchFacts` is Watch's only). On can be
@@ -185,6 +149,7 @@ export async function runIdleTexts(admin: SupabaseClient, env: Env, orgId: strin
   const { rows } = await readVehiclePositions(admin, orgId);
   const positions = new Map(rows.map((p) => [p.vehicle_id, p]));
   const live = await stepEpisodes(admin, orgId, positions, now, r);
+  await detectIdlingRuns(admin, orgId, live);
   if (live.length === 0) return r;
 
   const texts = await readEpisodeTexts(admin, orgId, live.map((l) => l.episode.id));
@@ -241,6 +206,19 @@ export async function runIdleTexts(admin: SupabaseClient, env: Env, orgId: strin
     r.checked += 1;
   }
   return r;
+}
+
+/**
+ * ORC-P1: the orchestrator's `idling` playbook gets one run per stop IDLE-TEXTS judges, in Watch (D-ORC21.1).
+ * Here, after `stepEpisodes`, because only this minute knows which stops are open. Its failure is logged and
+ * never stops IDLE-TEXTS: during the parity week IDLE-TEXTS is the system of record, the playbook the shadow.
+ */
+async function detectIdlingRuns(admin: SupabaseClient, orgId: string, live: readonly Live[]): Promise<void> {
+  try {
+    await startIdlingRuns(supabaseOpsStore(admin), orgId, live.map((l) => ({ episodeId: l.episode.id, vehicleId: l.episode.vehicle_id, idleSince: l.episode.idle_since })));
+  } catch (e) {
+    console.error(`[idle-texts] idling playbook detector failed for org ${orgId}:`, e instanceof Error ? e.message : e);
+  }
 }
 
 async function carrierName(admin: SupabaseClient, orgId: string): Promise<string> {
