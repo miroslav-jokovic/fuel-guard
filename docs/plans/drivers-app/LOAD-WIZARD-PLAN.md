@@ -183,14 +183,17 @@ app), S7 (Firebase for Android push, logins), S5 (device gate).
   (0598) were consented for *receiving alerts*, not for being called by drivers. Candidates: (a) one org-level
   "dispatch line" number in Settings; (b) each dispatcher's own number, entered with consent to be called;
   (c) both, own number first. **Recommendation: (a)** — one number the carrier already answers, no new consent, and it
-  works at night when the load's dispatcher is off shift.
+  works at night when the load's dispatcher is off shift. **RULED 2026-12-03 (owner): (a), as recommended.** → 0709
+  `organizations.dispatch_phone_e164`, edited on Settings › Organization; the driver app's "call dispatch" dials it.
 - **Q-LW6. Is every dispatcher who approves placards hazmat-trained (49 CFR 172.704)?** (added 2026-12-03, from
   D-LW15.) Approving the placards a truck shows is hazmat-employee work, and the clear's attestation says "I attest I
   am trained under 49 CFR 172 Subpart H". 360 holds hazmat training records for DRIVERS (`hazmat_training`, DQ), not
   for office staff, so it cannot check the dispatcher's. Candidates: (a) trust the attestation, as HazmatGuard does for
   its reviewers today; (b) record office training in 360 and refuse an approval without a current one; (c) keep
   dispatchers out until (b). **Recommendation: (a) now, (b) next** — (a) is exactly what every reviewer approval rests
-  on today, and (b) is one more evidence kind on the person, not a new flow.
+  on today, and (b) is one more evidence kind on the person, not a new flow. **RULED 2026-12-03 (owner): (a) now, (b) next, as
+  recommended.** The clear's Subpart H attestation is the dispatcher's word today; office hazmat training records
+  (and refusing an approval without a current one) are the next build.
 - **Q-LW2. Does our HERE contract include the HERE SDK Navigate licence, and for how many devices?** HERE's public
   self-serve plans are Limited and Base; a "Pro" plan appears only in one third-party source and could not be confirmed.
   Answer decides D-LW12's branch. Recommend: read the contract, and if absent ask HERE for a per-device quote.
