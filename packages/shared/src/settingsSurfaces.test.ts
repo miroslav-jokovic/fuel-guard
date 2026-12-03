@@ -23,8 +23,8 @@ const SETTINGS = surface("admin.settings");
 const OFFICE_ROLES = USER_ROLES.filter((r) => r !== "driver");
 
 describe("by default only the admin sees Settings (Q-SET2 as revised)", () => {
-  it("links the directory to all twenty-eight screens, so this block is not vacuous", () => {
-    expect(directoryScreens("admin.settings")).toHaveLength(28);
+  it("links the directory to all twenty-nine screens, so this block is not vacuous", () => {
+    expect(directoryScreens("admin.settings")).toHaveLength(29);
   });
 
   /**
@@ -127,10 +127,11 @@ describe("the catalogue says what the rulings said", () => {
   // Q-SET1's four, FleetPal's connection (2026-10-04), and Med-Stop's (2026-10-13) — each vendor key
   // that speaks for the carrier is `ADMIN`, for its reason in namedGrants.ts. Broker mail (Q-BM9,
   // 2026-11-24): the admin alone decides whose Outlook is read. Follow-up rules (WARNING-DESK-PLAN D-WD10,
-  // 2026-11-26): "only Admin set rules".
-  it("keeps exactly Q-SET1's four screens, the two vendor-key screens, Broker mail and Follow-up rules admin-only", () => {
+  // 2026-11-26): "only Admin set rules". Automatic checks (OPERATIONS-ORCHESTRATOR-PLAN Q-ORC7, ORC-R2b,
+  // 2026-12-03): the admin alone moves a playbook's mode; the API's `ops.playbooks` grant is the gate there.
+  it("keeps exactly Q-SET1's four screens, the two vendor-key screens, Broker mail, Follow-up rules and Automatic checks admin-only", () => {
     expect(ADMIN_ONLY_SURFACES.map((s) => s.key).sort()).toEqual(
-      ["admin.settings.broker-mail", "admin.settings.card-control", "admin.settings.efs", "admin.settings.fleetpal", "admin.settings.medstop", "admin.settings.permissions", "admin.users", "maintenance.follow-ups.rules"],
+      ["admin.settings.broker-mail", "admin.settings.card-control", "admin.settings.efs", "admin.settings.fleetpal", "admin.settings.medstop", "admin.settings.operations", "admin.settings.permissions", "admin.users", "maintenance.follow-ups.rules"],
     );
   });
 

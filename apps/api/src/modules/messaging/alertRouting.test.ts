@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { escalationRelations, followUpCaseScopes } from "@silvicom/shared";
+import { escalationRelations, followUpAlertAudience } from "@silvicom/shared";
 import { testEnv } from "../../testing/testEnv.js";
 import { createSupabaseRecorder, expectOrgScoped } from "../../testing/supabaseRecorder.js";
 import { sendAlerts } from "./alertRouting.js";
@@ -32,7 +32,7 @@ function send(category: "safety" | "maintenance" | "route", severity: "normal" |
     [
       {
         dedupeKey: "follow_up:c1:rung:1", line: "x", severity: "critical", entityType: "follow_up", entityId: "c1",
-        relations: escalationRelations(toRole, severity, members), scopes: followUpCaseScopes({ category, severity }),
+        relations: escalationRelations(toRole, severity, members), audience: followUpAlertAudience(category, severity),
       },
     ],
     { zone: "America/Chicago", now: new Date("2026-12-03T12:00:00Z") },

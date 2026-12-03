@@ -17,8 +17,8 @@ import {
 /**
  * Alert routing's Settings page and "My alerts" (HOME-TIME-PLAN HT5, NOTIFICATION-ROUTING-PLAN NR4): the
  * request and response shapes, and the pure checks the page and the API both ask. Split from alertRouting.ts
- * (2026-12-03) when the per-event audience of the follow-up alert (OPERATIONS-ORCHESTRATOR-PLAN D-ORC41,
- * `AlertScope`) took that file past its line budget; the catalogue and the ONE resolver stay there, and every
+ * (2026-12-03) when the follow-up alert's doors (OPERATIONS-ORCHESTRATOR-PLAN D-ORC41, `AlertDoor`) took that
+ * file past its line budget; the catalogue and the ONE resolver stay there, and every
  * answer below is still asked of them.
  */
 

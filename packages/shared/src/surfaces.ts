@@ -61,6 +61,20 @@ export type SurfaceGate =
   | { kind: "staff" }
   | { kind: "admin" }
   /**
+   * Shown to whoever MANAGES at least one of `sections`, read through the same `callerCanManage` the API
+   * asks, with the caller's own claim — so an org that gives its recruiter maintenance management gives
+   * them this screen too, and the two sides cannot disagree (ORC-R2b, coordinator's ruling 2026-12-03).
+   *
+   * It exists for a screen whose audience is a ROLE SET the matrix derives rather than one section:
+   * Operations › Review decisions belongs to "the managers of any section that owns follow-up cases"
+   * (D-ORC31), and the sections come from `FOLLOW_UP_DESK_SECTIONS`, never a list written here. The
+   * alternatives were `STAFF` (offers the page to an accountant who can review nothing) or a hand-kept
+   * role list beside the matrix, which is the second source of truth CLAUDE.md names a workaround.
+   * Not editable per role: the control IS the section × role matrix, and a per-screen override would
+   * be a second answer to the same question.
+   */
+  | { kind: "manageAny"; sections: readonly AppSection[] }
+  /**
    * A DIRECTORY entry — today only Settings — which is shown exactly when at least one screen reached
    * from it is (owner, 2026-09-30: "by default only Admin can see them … hide Settings too").
    *
@@ -169,6 +183,8 @@ export const manage = (s: AppSection): SurfaceGate => section(s, "manage");
 export const ALWAYS: SurfaceGate = { kind: "always" };
 export const STAFF: SurfaceGate = { kind: "staff" };
 export const ADMIN: SurfaceGate = { kind: "admin" };
+/** Managers of any of `sections` — pass a list EXPORTED from where it is derived, by name (`lint:surfaces` resolves it). */
+export const manageAny = (sections: readonly AppSection[]): SurfaceGate => ({ kind: "manageAny", sections });
 /** A fresh, empty directory gate per call — its screens are pushed in by the catalogue. */
 export const directory = (): SurfaceGate => ({ kind: "directory", screens: [] });
 
@@ -188,6 +204,8 @@ export const directory = (): SurfaceGate => ({ kind: "directory", screens: [] })
  * declares none and is unchanged; `lint:surfaces` refuses `startsOnFor` on every other non-section
  * gate, so this cannot spread by accident.
  */
+// `manageAny` is never editable, by the same reasoning as `section` being the only thing that is: its
+// answer IS the matrix, and the Permissions page's matrix tab is where an org moves it.
 export const isEditableSurface = (s: Surface): boolean =>
   s.gate.kind === "section" || (s.gate.kind === "staff" && s.startsOnFor !== undefined);
 
@@ -230,6 +248,10 @@ export function surfaceGateAllows(s: Gated, role: UserRole | null, sections: Sec
       return s.gate.level === "manage"
         ? callerCanManage(role, s.gate.section, sections)
         : callerCanView(role, s.gate.section, sections);
+    case "manageAny": {
+      const gate = s.gate;
+      return gate.sections.some((x) => callerCanManage(role, x, sections));
+    }
     // The role half of "any screen behind it": could this role reach one, section-wise.
     case "directory":
       return s.gate.screens.some((c) => surfaceGateAllows(c, role, sections));

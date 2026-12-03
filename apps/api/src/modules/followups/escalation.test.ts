@@ -121,7 +121,6 @@ describe("climbLadders — D-ORC22", () => {
     expect(q.ops.some((op) => op.method === "neq" && op.args[0] === "status" && op.args[1] === "closed")).toBe(true);
     expect(q.ops.some((op) => op.method === "like" && op.args[0] === "rule_key" && op.args[1] === "play:%")).toBe(true);
   });
-
   it("reads every open case, page by page, oldest problem first — never a silent first 500 (2026-12-03)", async () => {
     const full = Array.from({ length: LADDER_PAGE }, (_, i) => row({ id: `p0-${i}` }));
     const s = setup();

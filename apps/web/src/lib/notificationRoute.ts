@@ -1,5 +1,5 @@
 import type { NotificationCategory } from "@silvicom/shared";
-import { brokerMailEmailPath, FOLLOW_UP_DESK_SECTIONS, FOLLOW_UP_DESK_SURFACES, SURFACES } from "@silvicom/shared";
+import { brokerMailEmailPath, FOLLOW_UP_DESK_SECTIONS, followUpDeskOfEntity, followUpDeskPath } from "@silvicom/shared";
 
 /**
  * Where a notification takes an OFFICE user on click (DQF plan C6).
@@ -26,7 +26,7 @@ export function notificationRoute(
 }
 
 /**
- * Where a category can lead, best first. `follow_up_urgent` has one per desk (below). `roadside_repair_due` has two: its recipients are maintenance
+ * Where a category can lead, best first. Only `roadside_repair_due` has two: its recipients are maintenance
  * managers, whose door is the Shop's repairs page; a reader who holds safety but not maintenance (it can be
  * re-routed by an admin's settings) still lands on the inspection (Q-IC16 (a), owner 2026-10-19).
  */
@@ -34,17 +34,13 @@ function candidates(category: string, entityType: string | null, entityId: strin
   if (category === "roadside_repair_due" && entityType === "roadside_inspection" && entityId) {
     return [`/shop/roadside-repairs?inspection=${encodeURIComponent(entityId)}`, `/roadside-inspections/${entityId}`];
   }
-  // OPERATIONS-ORCHESTRATOR-PLAN D-ORC41: an urgent follow-up is listed on the desk of the section that owns
-  // its category, and the notification does not carry the category. So every desk is a door, in the desk
-  // map's order, each with the line's drawer (`open=`); the reader takes the first desk they hold, and the
-  // drawer opens any case they may see from any desk (`canSeeCase`, the on-call view included). Before
-  // 2026-12-03 the one door was the shop's, which a safety manager — on call for every urgent case — cannot
-  // open, so their bell went nowhere.
-  if (category === "follow_up_urgent" && entityType === "follow_up" && entityId) {
-    return FOLLOW_UP_DESK_SECTIONS.flatMap((d) => {
-      const path = SURFACES.find((s) => s.key === FOLLOW_UP_DESK_SURFACES[d])?.path;
-      return path ? [`${path}?open=${encodeURIComponent(entityId)}`] : [];
-    });
+  // WARNING-DESK-PLAN D-WD14 + ORC-K6b (the C4 reach ruling (a)): an urgent follow-up opens the case's OWN desk
+  // with its drawer open (`open=`), named by its entity type (`follow_up:<desk>`; a bare `follow_up`, written
+  // before, is Maintenance's). The other desks follow: an on-call safety manager who cannot open Maintenance's
+  // still lands on Safety's, where every urgent case opens for them (D-ORC41).
+  if (category === "follow_up_urgent" && (entityType === "follow_up" || followUpDeskOfEntity(entityType)) && entityId) {
+    const own = followUpDeskOfEntity(entityType) ?? "maintenance";
+    return [own, ...FOLLOW_UP_DESK_SECTIONS.filter((d) => d !== own)].map((d) => `${followUpDeskPath(d)}?open=${encodeURIComponent(entityId)}`);
   }
   const to = destination(category, entityType, entityId);
   return to ? [to] : [];

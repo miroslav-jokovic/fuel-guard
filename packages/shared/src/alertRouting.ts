@@ -74,19 +74,6 @@ export const alertRouteSchema = z.object({
 });
 export type AlertRoute = z.infer<typeof alertRouteSchema>;
 
-/**
- * One audience an alert can have: who can view `section` (when it names one) AND open `surface` (when it
- * names one), and — when `roles` is given — holds one of those roles. `roles` exists for one ruling, the
- * on-call list of Q-ORC12 (`FOLLOW_UP_ON_CALL_ROLES`): the safety desk shows the URGENT cases of every desk
- * to the on-call roles alone (D-ORC41), so "may receive an urgent case of another desk" is the desk AND the
- * role, read from that one list, never restated here.
- */
-export interface AlertScope {
-  section: AppSection | null;
-  surface?: string;
-  roles?: readonly UserRole[];
-}
-
 export interface AlertDefinition {
   /** The alert's key — its bell category too, so a person's own mute and the route name one thing. */
   key: NotificationCategory;
@@ -111,14 +98,13 @@ export interface AlertDefinition {
   /** The word for several events in an email's subject ("3 drivers"). */
   plural?: string;
   /**
-   * An alert whose audience is decided per EVENT: each event names the scopes it is about
-   * (`AlertEvent.scopes` in the API), and who may receive it is who is in one of them. The alert as a
-   * whole — the Settings page's roles and people, "My alerts" — is everyone in ANY of them. `section` is
-   * then null and `surface` absent: the scopes say it. OPERATIONS-ORCHESTRATOR-PLAN D-ORC41: a follow-up
-   * is worked on the desk of the section that owns its category, so one fixed section named only one
-   * desk's people (followUpAlerts.ts says what it cost).
+   * For an alert whose events each name their own screens (`AlertEventAudience`): EVERY door an event may
+   * name. The alert as a whole — the Settings page's roles and people, "My alerts" — is whoever can come in
+   * through any of them. Without it, an alert whose static section is one desk's hid itself from the people
+   * of the other desks it reaches: until 2026-12-03 `follow_up_urgent` was listed only to Maintenance's
+   * viewers, so a safety manager rung by it could not see it in "My alerts", nor be added on the card.
    */
-  scopes?: readonly AlertScope[];
+  doors?: AlertEventAudience;
   /** The relations this alert can resolve; a route naming another relation reaches nobody. */
   relations: readonly AlertRelation[];
   defaults: readonly AlertRoute[];
@@ -296,61 +282,70 @@ const surfaceOf = (key: string) => {
   return s;
 };
 
-/** The scopes an alert is asked against: the event's own when it names them, else the alert's, else its section and screen. */
-type AlertAudienceDef = Pick<AlertDefinition, "section" | "surface" | "scopes">;
-const scopesOf = (def: AlertAudienceDef, event?: readonly AlertScope[]): readonly AlertScope[] => event ?? def.scopes ?? [def];
+/**
+ * One way into an alert: who can view `section` (when it names one) AND open `surface` (when it names one),
+ * and — only when `roles` is given — holds one of those roles. `roles` exists for one ruling, Q-ORC12's
+ * on-call list: the on-call desk lists the URGENT cases of every other desk to the on-call roles alone
+ * (D-ORC41, `canSeeCase`), so holding that desk is not enough to be told about another desk's case.
+ */
+export interface AlertDoor {
+  section: AppSection | null;
+  surface?: string;
+  roles?: readonly UserRole[];
+}
 
-const inScope = (m: AlertMember, s: AlertScope): boolean => {
-  if (s.roles && !s.roles.includes(m.role)) return false;
-  if (s.section && !alertMemberCanView(m, s.section)) return false;
-  if (s.surface && !surfaceAllowed(surfaceOf(s.surface), m.role, m.sections ?? null, m.surfaces ?? null)) return false;
+const throughDoor = (m: AlertMember, d: AlertDoor): boolean => {
+  if (d.roles && !d.roles.includes(m.role)) return false;
+  if (d.section && !alertMemberCanView(m, d.section)) return false;
+  if (d.surface && !surfaceAllowed(surfaceOf(d.surface), m.role, m.sections ?? null, m.surfaces ?? null)) return false;
   return true;
 };
 
 /**
  * May this member receive the alert at all: they can view its section (when it has one) AND open its
- * screen (when it names one), on the carrier's own answers. Every reader of "who can receive" asks
- * this — the resolver, the Settings page and "My alerts" — so none of them can disagree. For an alert
- * with `scopes`, `eventScopes` are one event's (the follow-up's desk, D-ORC41); without them, the answer
- * is "in any of the alert's scopes" — who the alert can reach at all.
+ * screen (when it names one), on the carrier's own answers — or, for an alert with `doors`, come in
+ * through any of them. Every reader of "who can receive" asks this — the resolver, the Settings page and
+ * "My alerts" — so none of them can disagree.
  */
-export function alertMemberCanReceive(m: AlertMember, def: AlertAudienceDef, eventScopes?: readonly AlertScope[]): boolean {
-  return scopesOf(def, eventScopes).some((s) => inScope(m, s));
+export function alertMemberCanReceive(m: AlertMember, def: AlertDoor & { doors?: AlertEventAudience }): boolean {
+  return def.doors ? def.doors.some((d) => throughDoor(m, d)) : throughDoor(m, def);
 }
 
 /**
  * Who an event that resolved to nobody goes to instead (a failure, said in the log): whoever MANAGES the
  * alert's section; for an alert with no section, the admins who can open its screen — the plan's "the
- * reminder then goes to the chosen admins only" (LUMPER-REVISED-RC-PLAN §4). For a scoped alert, the
- * managers of a scope's section who are in that scope: a follow-up nobody was told about goes to the
- * managers of the desk that lists it.
+ * reminder then goes to the chosen admins only" (LUMPER-REVISED-RC-PLAN §4).
  */
-export function alertMemberIsFallback(m: AlertMember, def: AlertAudienceDef, eventScopes?: readonly AlertScope[]): boolean {
-  return scopesOf(def, eventScopes).some((s) => inScope(m, s) && (s.section ? alertMemberCanManage(m, s.section) : m.role === "admin"));
+export function alertMemberIsFallback(m: AlertMember, def: AlertDoor): boolean {
+  if (!alertMemberCanReceive(m, def)) return false;
+  return def.section ? alertMemberCanManage(m, def.section) : m.role === "admin";
 }
 
 /**
  * The ROLES that can receive an alert: those whose members can view its section and open its screen by
  * the ROLE's own answers (the carrier's change, else the shipped one). A person given either by name is
- * reached as a person, not through their role. A scoped alert: the roles of any of its scopes.
+ * reached as a person, not through their role.
  */
-export function alertRolesFor(def: AlertAudienceDef, roleOverrides: SectionOverrides, roleSurfaces: SurfaceOverrides = {}): UserRole[] {
-  const out = new Set<UserRole>();
-  for (const s of scopesOf(def)) for (const role of scopeRoles(s, roleOverrides, roleSurfaces)) out.add(role);
-  return [...out];
-}
-
-function scopeRoles(s: AlertScope, roleOverrides: SectionOverrides, roleSurfaces: SurfaceOverrides): UserRole[] {
-  const all = s.section ? [...new Set<UserRole>([...rolesThatCanView(s.section), ...EDITABLE_ROLES])] : (["admin", ...EDITABLE_ROLES] as UserRole[]);
+export function alertRolesFor(def: AlertDoor & { doors?: AlertEventAudience }, roleOverrides: SectionOverrides, roleSurfaces: SurfaceOverrides = {}): UserRole[] {
+  if (def.doors) return [...new Set(def.doors.flatMap((d) => alertRolesFor(d, roleOverrides, roleSurfaces)))];
+  const all = def.section ? [...new Set<UserRole>([...rolesThatCanView(def.section), ...EDITABLE_ROLES])] : (["admin", ...EDITABLE_ROLES] as UserRole[]);
   return all.filter((role) => {
-    if (s.roles && !s.roles.includes(role)) return false;
-    if (s.section && effectiveSectionAccess(role, s.section, roleOverrides) === "none") return false;
-    if (!s.surface) return true;
+    if (def.roles && !def.roles.includes(role)) return false;
+    if (def.section && effectiveSectionAccess(role, def.section, roleOverrides) === "none") return false;
+    if (!def.surface) return true;
     const editable = isEditableRole(role);
     const sections = editable ? ((roleOverrides[role] ?? null) as SectionClaim | null) : null;
-    return surfaceAllowed(surfaceOf(s.surface), role, sections, editable ? (roleSurfaces[role] ?? null) : null);
+    return surfaceAllowed(surfaceOf(def.surface), role, sections, editable ? (roleSurfaces[role] ?? null) : null);
   });
 }
+
+/**
+ * THIS event's screens, when they are not the alert's own (OPERATIONS-ORCHESTRATOR-PLAN ORC-K6b, the C4 reach ruling
+ * (a)): one alert whose events open different pages — `follow_up_urgent` opens the case's own desk, and an urgent
+ * case the on-call desk too. A member may receive the event when they can receive it through ANY of them
+ * (`alertMemberCanReceive`), and the event's fallback is whoever manages the FIRST. Absent: the alert's own.
+ */
+export type AlertEventAudience = readonly [AlertDoor, ...AlertDoor[]];
 
 /**
  * Who receives an alert, and on which channels — the ONE resolver (D-NR3).
@@ -359,23 +354,23 @@ function scopeRoles(s: AlertScope, roleOverrides: SectionOverrides, roleSurfaces
  * - A **relation** row reaches the person the sender resolved for this event, if anybody.
  * - A **user** row beats both (D-NR2): on adds the person, off removes them — so somebody can opt a
  *   colleague out of an alert their role gets without changing the role's switch.
- * - Nobody outside the alert's section is ever reached, whatever a row says: a member who cannot view
+ * - Nobody outside the alert's section (or the event's own `audience`) is ever reached, whatever a row says: a member who cannot view
  *   it — on the carrier's own Permissions page, `alertMemberCanView` — is dropped, and so is an id
  *   that is not a current member (a person who left, a relation that points at a suspended account).
  *
  * `members` are the carrier's ACTIVE members. The result holds only people with at least one channel.
  * It may be empty: the sender then falls back, loudly — an alert addressed to nobody is a failure.
- * `eventScopes`: the event's own audience, for an alert with `scopes` (D-ORC41) — absent, any of them.
  */
 export function resolveAlertRecipients(
   key: AlertKey,
   saved: readonly AlertRoute[],
   members: readonly AlertMember[],
   relations: AlertRelationTargets,
-  eventScopes?: readonly AlertScope[],
+  audience?: AlertEventAudience,
 ): Map<string, Set<AlertChannel>> {
   const def = alertDefinition(key);
-  const eligible = new Map(members.filter((m) => alertMemberCanReceive(m, def, eventScopes)).map((m) => [m.userId, m.role]));
+  const doors = audience ?? [def];
+  const eligible = new Map(members.filter((m) => doors.some((d) => alertMemberCanReceive(m, d))).map((m) => [m.userId, m.role]));
   const out = new Map<string, Set<AlertChannel>>();
   const add = (userId: string | null | undefined, channel: AlertChannel) => {
     if (!userId || !eligible.has(userId)) return;

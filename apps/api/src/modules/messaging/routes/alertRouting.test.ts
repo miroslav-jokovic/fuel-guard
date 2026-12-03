@@ -133,7 +133,7 @@ describe("GET /api/alert-routing", () => {
       else if (a.key.startsWith("ops_briefing_")) expect(a.roles.map((x) => x.key).sort()).toEqual(["admin", "fleet_manager", "safety_manager"]);
       // The ladder's alert is the follow-up desks' (ORC-C3, followUpAlerts.ts): one desk per owning section since
       // D-ORC41, so it is offered to who can view any desk's section — dispatch for Route, safety for Safety —
-      // and each EVENT reaches only its own desk's people (followUpCaseScopes).
+      // and each EVENT reaches only its own desk's people (followUpAlertAudience).
       else if (a.key === "follow_up_urgent") {
         const deskViewers = FOLLOW_UP_DESK_SECTIONS.flatMap((d) => rolesThatCanView(d)).filter((r) => r !== "driver");
         expect(a.roles.map((x) => x.key).sort()).toEqual([...new Set(deskViewers)].sort());

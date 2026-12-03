@@ -14,6 +14,7 @@ import {
   FOLLOW_UP_DESK_SECTIONS,
   FOLLOW_UP_DESK_SURFACES,
   FOLLOW_UP_ON_CALL_DESK,
+  followUpAlertAudience,
   type CanReceiveCaseAlert,
   type DeskCaller,
   type FollowUpDeskSection,
@@ -24,8 +25,7 @@ import { surfaceAllowed } from "./surfaces.js";
 import * as playbookDeclarations from "./ops/playbooks/index.js";
 import { ACTION_REGISTRY } from "./capabilities/index.js";
 import { openCaseAction, openCaseRuleKey, playbookCaseLabel } from "./followUpCaseAction.js";
-import { alertDefinition, alertMemberCanReceive } from "./alertRouting.js";
-import { followUpCaseScopes } from "./followUpAlerts.js";
+import { alertMemberCanReceive } from "./alertRouting.js";
 
 /** The shipped default: the section matrix and the catalogue's own gate, no carrier's changes (D-SURF2). */
 const canOpenDesk = (role: UserRole, desk: FollowUpDeskSection): boolean => {
@@ -33,7 +33,7 @@ const canOpenDesk = (role: UserRole, desk: FollowUpDeskSection): boolean => {
   return !!s && surfaceAllowed(s, role, null, null);
 };
 /** The sender's own question, on the shipped matrix: may a member with this role receive the alert about this case? */
-const canReceive: CanReceiveCaseAlert = (role, c) => alertMemberCanReceive({ userId: "u", role }, alertDefinition("follow_up_urgent"), followUpCaseScopes(c));
+const canReceive: CanReceiveCaseAlert = (role, c) => followUpAlertAudience(c.category, c.severity).some((door) => alertMemberCanReceive({ userId: "u", role }, door));
 const caller = (role: UserRole): DeskCaller => ({ role, holdsDesk: (d) => canOpenDesk(role, d), manages: (s) => canManageSection(role, s) });
 
 /**

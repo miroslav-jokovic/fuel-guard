@@ -8,7 +8,7 @@
  * empty answer and does nothing else — and idling declares no rungs (`escalation: []`) until P2.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { effectiveEscalation, escalationDedupeKey, escalationRelations, followUpCaseScopes, type OpsEscalationRung } from "@silvicom/shared";
+import { effectiveEscalation, escalationDedupeKey, escalationRelations, followUpAlertAudience, followUpEntityType, type OpsEscalationRung } from "@silvicom/shared";
 import type { Env } from "../../env.js";
 import { getSupabaseAdmin } from "../../lib/supabaseAdmin.js";
 import { readAlertAudience, sendAlerts } from "../messaging/index.js";
@@ -42,9 +42,10 @@ export async function orgsWithOpenPlaybookCases(admin: SupabaseClient): Promise<
 }
 
 /**
- * Rings one rung through messaging's one sender: the rung's role and the on-call list as relations, and the
- * case's desk as the event's audience (`followUpCaseScopes`, followUpAlerts.ts; D-ORC41) — so a rung on a
- * safety case reaches the safety desk's people, not the shop's.
+ * Rings one rung through messaging's one sender: the rung's role and the on-call list as relations (followUpAlerts.ts),
+ * reaching whoever can open the case's own desk — and the on-call desk for an urgent one — and linking to that desk
+ * (ORC-K6b, the C4 reach ruling (a)). Before, every rung was gated on Maintenance's screen, so an on-call safety
+ * manager without it heard nothing and the link opened a page they could not.
  */
 export function ringRung(admin: SupabaseClient, env: Env, now: () => Date = () => new Date()): LadderDeps["ring"] {
   return async (orgId: string, a: RungAlert) => {
@@ -59,10 +60,10 @@ export function ringRung(admin: SupabaseClient, env: Env, now: () => Date = () =
           dedupeKey: escalationDedupeKey(a.caseId, a.level),
           line: a.line,
           severity: "critical",
-          entityType: "follow_up",
+          entityType: followUpEntityType(a.category),
           entityId: a.caseId,
           relations: escalationRelations(a.toRole, a.severity, audience.directory.members),
-          scopes: followUpCaseScopes({ category: a.category, severity: a.severity }),
+          audience: followUpAlertAudience(a.category, a.severity),
         },
       ],
       { zone, now: now() },

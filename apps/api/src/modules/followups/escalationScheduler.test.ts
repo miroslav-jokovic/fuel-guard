@@ -27,8 +27,8 @@ describe("ringRung — the rung's alert through messaging's one sender (D-ORC22)
     expect([org, alert, clock]).toEqual([ORG, "follow_up_urgent", { zone: "America/Chicago", now: NOW }]);
     expect(events).toEqual([
       {
-        dedupeKey: "follow_up:c1:rung:2", line: "Truck 765: …", severity: "critical", entityType: "follow_up", entityId: "c1", relations: { escalation_role: ["fm"], on_call: null },
-        scopes: [{ section: "maintenance", surface: "maintenance.follow-ups" }],
+        dedupeKey: "follow_up:c1:rung:2", line: "Truck 765: …", severity: "critical", entityType: "follow_up:maintenance", entityId: "c1", relations: { escalation_role: ["fm"], on_call: null },
+        audience: [{ section: "maintenance", surface: "maintenance.follow-ups" }],
       },
     ]);
   });
@@ -36,16 +36,12 @@ describe("ringRung — the rung's alert through messaging's one sender (D-ORC22)
   it("a critical case also names the on-call list (Q-ORC12: safety managers and admins)", async () => {
     sendAlerts.mockClear();
     await ringRung(createSupabaseRecorder({}).client, {} as never, () => NOW)(ORG, { caseId: "c1", level: 1, toRole: "fleet_manager", severity: "urgent", category: "maintenance", line: "x" });
-    const events = (sendAlerts.mock.calls[0] as unknown as unknown[])[4] as Array<{ relations: unknown }>;
+    const events = (sendAlerts.mock.calls[0] as unknown as unknown[])[4] as Array<{ relations: unknown; audience: unknown }>;
     expect(events[0]!.relations).toEqual({ escalation_role: ["fm"], on_call: ["ad", "sm"] });
-  });
-
-  it("a safety case's rung is addressed to the safety desk, and an urgent one to the on-call roles on it too (D-ORC41)", async () => {
-    sendAlerts.mockClear();
-    await ringRung(createSupabaseRecorder({}).client, {} as never, () => NOW)(ORG, { caseId: "c2", level: 1, toRole: "safety_manager", severity: "urgent", category: "compliance", line: "x" });
-    const events = (sendAlerts.mock.calls[0] as unknown as unknown[])[4] as Array<{ scopes: unknown }>;
-    expect(events[0]!.scopes).toEqual([
-      { section: "safety", surface: "safety.follow-ups" },
+    // ORC-K6b: the on-call desk joins the case's own, so an on-call safety manager without Maintenance's screen hears it —
+    // to the on-call roles only (2026-12-03), as the drawer opens another desk's urgent case to them alone.
+    expect(events[0]!.audience).toEqual([
+      { section: "maintenance", surface: "maintenance.follow-ups" },
       { section: "safety", surface: "safety.follow-ups", roles: ["safety_manager", "admin"] },
     ]);
   });

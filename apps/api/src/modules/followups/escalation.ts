@@ -50,7 +50,7 @@ export interface RungAlert {
   level: number;
   toRole: UserRole;
   severity: FollowUpRow["severity"];
-  /** Which desk lists the case, so the alert reaches that desk's people (`followUpCaseScopes`, D-ORC41). */
+  /** The case's category: which desk its alert reaches and opens (ORC-K6b, `followUpAlertAudience`). */
   category: FollowUpRow["category"];
   /** The bell's title and the e-mail's / text's line. */
   line: string;

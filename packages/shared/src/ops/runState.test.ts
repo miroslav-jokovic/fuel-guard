@@ -93,6 +93,13 @@ const LEGAL_ACTION: Record<string, OpsActionStatus> = {
   "sent:mark_unverified": "unverified",
   "unverified:reconciled": "succeeded",
   "unverified:fail": "failed",
+  // ORC-K6 (D-ORC38): the executor sent nothing — not now (defer), never (cancel), or too late (expire).
+  "pending:defer": "pending",
+  "pending:cancel": "cancelled",
+  "pending:expire": "expired",
+  "sent:defer": "pending",
+  "sent:cancel": "cancelled",
+  "sent:expire": "expired",
 };
 
 describe("action lifecycle (D-ORC14, D-ORC15)", () => {
@@ -111,6 +118,10 @@ describe("action lifecycle (D-ORC14, D-ORC15)", () => {
 
   it("an unverified send is never moved back to sent, so it can never be re-sent automatically", () => {
     expect(transitionAction("unverified", "mark_sent").ok).toBe(false);
+  });
+
+  it("an unverified send is never deferred, cancelled or expired: only the executor's own answer says nothing went out", () => {
+    for (const e of ["defer", "cancel", "expire"] as const) expect(transitionAction("unverified", e).ok).toBe(false);
   });
 });
 

@@ -17,6 +17,11 @@ export interface MemoryAction {
   status: OpsActionStatus;
   approvedBy: string | null;
   events: OpsActionEventType[];
+  /** 0704: set by a deferral; a send before it is refused, as `ops_action_transition` refuses it. */
+  notBefore: string | null;
+  /** 0704: when the first deferral was recorded — `maxDeferMin` runs from it. */
+  firstDeferredAt: string | null;
+  error: string | null;
 }
 
 export interface OpsMemoryStore extends OpsStore {
@@ -25,7 +30,7 @@ export interface OpsMemoryStore extends OpsStore {
   actions: MemoryAction[];
   switches: OpsSwitches;
   /** 0703's `harm_flagged` events, one per harmful check recorded (a replay adds none). */
-  harmFlags: Array<{ actionId: string; kinds: readonly string[] }>;
+  harmFlags: Array<{ actionId: string; kinds: readonly string[]; at?: string }>;
   /** 0703's breaker: each demotion it made, as `policy:ops-breaker` would record it. */
   breakerTrips: Array<{ from: string; actionId: string }>;
   partitionCalls: number;
@@ -133,7 +138,10 @@ export function createOpsMemoryStore(now: () => Date, orgId = "00000000-0000-400
       const key = `run:${a.run.id}:${a.stepKey}:${a.attempt}`;
       const hit = actions.find((x) => x.orgId === a.orgId && x.key === key);
       if (hit) return { actionId: hit.id, status: hit.status, replayed: true };
-      const row: MemoryAction = { id: randomUUID(), orgId: a.orgId, runId: a.run.id, key, capability: a.capability, principal: a.principal, request: a.request, status: "pending", approvedBy: null, events: [] };
+      const row: MemoryAction = {
+        id: randomUUID(), orgId: a.orgId, runId: a.run.id, key, capability: a.capability, principal: a.principal, request: a.request, status: "pending", approvedBy: null, events: [],
+        notBefore: null, firstDeferredAt: null, error: null,
+      };
       actions.push(row);
       return { actionId: row.id, status: row.status, replayed: false };
     },
@@ -141,16 +149,20 @@ export function createOpsMemoryStore(now: () => Date, orgId = "00000000-0000-400
       const a = actions.find((x) => x.id === id && x.orgId === org);
       return a ? { status: a.status, approvedBy: a.approvedBy } : null;
     },
-    async actionTransition(org, id, event) {
+    async actionTransition(org, id, event, _result, error) {
       maybeCrash("actionTransition");
       const a = actions.find((x) => x.id === id && x.orgId === org);
       if (!a) throw new Error("P0002 no such action");
+      if (event === "defer") throw new Error("22023 a deferral goes through deferAction");
       const t = transitionAction(a.status, event);
       if (!t.ok) throw new Error(`OP002 ${t.reason}`);
+      if (event === "mark_sent" && a.notBefore && a.notBefore > now().toISOString()) throw new Error(`OP002 deferred until ${a.notBefore}`);
       a.status = t.status;
       a.events.push(event);
+      if (error) a.error = error;
       return a.status;
     },
+    ...memoryRails({ actions, steps, runs, now, maybeCrash, store: () => store }),
     async readSwitches() {
       return { ...store.switches };
     },
@@ -173,13 +185,23 @@ export function createOpsMemoryStore(now: () => Date, orgId = "00000000-0000-400
       return { runId: store.addRun({ org_id: r.orgId, playbook_key: r.playbookKey, playbook_version: r.version, subject_kind: r.subjectKind, subject_id: r.subjectId, vehicle_id: r.vehicleId ?? null, source_kind: r.sourceKind ?? null, source_id: r.sourceId ?? null }).id, created: true };
     },
     async recentActs(org, playbookKey, outcomes, since) {
+      // As the store reads it (ORC-K6, D-ORC39): `acted` also answers a confirmed action still waiting to run.
+      const approvedPending = (x: OpsMemoryStore["steps"][number]) =>
+        outcomes.includes("acted") && x.outcome === "awaiting_confirm" && actions.some((a) => a.id === x.actionId && a.status === "pending" && a.approvedBy !== null);
       return steps
-        .filter((x) => x.orgId === org && x.kind === "act" && outcomes.includes(x.outcome) && x.createdAt >= since && x.detail?.playbook === playbookKey)
-        .map((x) => ({ runId: x.run.id, sourceId: runs.find((r) => r.id === x.run.id)?.source_id ?? null, stepKey: x.stepKey, driverId: (x.detail?.driverId as string | null | undefined) ?? null, at: x.createdAt }));
+        .filter((x) => x.orgId === org && x.kind === "act" && (outcomes.includes(x.outcome) || approvedPending(x)) && x.createdAt >= since && x.detail?.playbook === playbookKey)
+        .map((x) => ({
+          runId: x.run.id, sourceId: runs.find((r) => r.id === x.run.id)?.source_id ?? null, stepKey: (x.detail?.decisionStepKey as string | undefined) ?? x.stepKey,
+          driverId: (x.detail?.driverId as string | null | undefined) ?? null, at: x.createdAt,
+        }));
     },
     async lastVerify(org, run) {
       const v = steps.filter((x) => x.orgId === org && x.run.id === run.id && x.kind === "verify" && x.stepKey === "verify").at(-1);
-      return v ? { holdReason: v.holdReason ?? null, factsHash: v.factsHash ?? null } : null;
+      return v ? { holdReason: v.holdReason ?? null, factsHash: v.factsHash ?? null, at: v.createdAt } : null;
+    },
+    async countExpiredLeases() {
+      const t = now().getTime();
+      return runs.filter((r) => r.state === "running" && (leases.get(r.id) ?? 0) < t).length;
     },
     async countSends(org, run, stepKey, exceptActionId) {
       return actions.filter((x) => x.orgId === org && x.runId === run.id && x.key.startsWith(`run:${run.id}:${stepKey}:`) && x.id !== exceptActionId && ["sent", "succeeded", "unverified"].includes(x.status)).length;
@@ -192,7 +214,7 @@ export function createOpsMemoryStore(now: () => Date, orgId = "00000000-0000-400
         holdReason: bad ? "harmful_send" : null, actionId: h.actionId, detail: { playbook: h.run.playbook_key, harm: { kinds: [...h.harmful], unchecked: [...h.unchecked], actionId: h.actionId } },
       });
       if (replayed || !bad) return { replayed, demoted: false };
-      store.harmFlags.push({ actionId: h.actionId, kinds: [...h.harmful] });
+      store.harmFlags.push({ actionId: h.actionId, kinds: [...h.harmful], at: now().toISOString() });
       const from = store.switches.playbookMode;
       if (from !== "confirm" && from !== "act") return { replayed, demoted: false };
       store.switches.playbookMode = "watch";
@@ -206,4 +228,57 @@ export function createOpsMemoryStore(now: () => Date, orgId = "00000000-0000-400
     },
   };
   return store;
+}
+
+/** The engine rails' store methods (ORC-K6), as `storeRails.ts` and 0704 answer them; apart so the store stays in budget. */
+function memoryRails(ctx: {
+  actions: MemoryAction[];
+  steps: OpsMemoryStore["steps"];
+  runs: OpsRunRow[];
+  now: () => Date;
+  maybeCrash: (m: keyof OpsStore) => void;
+  store: () => OpsMemoryStore;
+}): Pick<OpsStore, "deferAction" | "pendingActions" | "countActs" | "harmCasesDue"> {
+  return {
+    async deferAction(org, id, until, reason, maxDeferMin) {
+      ctx.maybeCrash("deferAction");
+      const a = ctx.actions.find((x) => x.id === id && x.orgId === org);
+      if (!a) throw new Error("P0002 no such action");
+      if (!transitionAction(a.status, "defer").ok) throw new Error(`OP002 cannot defer a ${a.status} action`);
+      const first = a.firstDeferredAt ?? ctx.now().toISOString();
+      a.firstDeferredAt = first;
+      const expired = Date.parse(until) > Date.parse(first) + maxDeferMin * 60_000;
+      a.status = expired ? "expired" : "pending";
+      a.events.push(expired ? "expire" : "defer");
+      if (expired) a.error = `deferred past ${maxDeferMin} min: ${reason}`;
+      else a.notBefore = until;
+      return a.status;
+    },
+    async pendingActions(org, run) {
+      return ctx.actions.filter((x) => x.orgId === org && x.runId === run.id && x.status === "pending").map((x) => x.id);
+    },
+    async countActs(org, playbookKey, since, driverId) {
+      const mine = (s: OpsMemoryStore["steps"][number]) =>
+        s.orgId === org && s.kind === "act" && s.createdAt >= since && s.detail?.playbook === playbookKey && (driverId === null || s.detail?.driverId === driverId);
+      const prepared = ctx.steps.filter((s) => mine(s) && s.outcome === "awaiting_confirm").map((s) => ctx.actions.find((x) => x.id === s.actionId)).filter((x) => x?.status === "pending");
+      const approved = prepared.filter((x) => x!.approvedBy !== null).length;
+      // Given back: an acted step whose action ended cancelled or expired (storeRails.ts `countActs`).
+      const givenBack = (s: OpsMemoryStore["steps"][number]) => ["cancelled", "expired"].includes(ctx.actions.find((x) => x.id === s.actionId)?.status ?? "");
+      return { acted: ctx.steps.filter((s) => mine(s) && s.outcome === "acted" && !givenBack(s)).length, approvedPending: approved, unapprovedPending: prepared.length - approved };
+    },
+    async harmCasesDue(since) {
+      const due: Awaited<ReturnType<OpsStore["harmCasesDue"]>> = [];
+      for (const f of ctx.store().harmFlags) {
+        const a = ctx.actions.find((x) => x.id === f.actionId);
+        const run = a ? ctx.runs.find((r) => r.id === a.runId) : undefined;
+        if (!a || !run || (f.at ?? ctx.now().toISOString()) < since) continue;
+        const attempt = Number(a.key.split(":").at(-1));
+        const kind = ctx.store().breakerTrips.some((t) => t.actionId === a.id) ? "breaker_tripped" : "harmful_send";
+        if (ctx.actions.some((x) => x.orgId === a.orgId && x.key === `run:${run.id}:case_${kind}:${attempt}`)) continue;
+        if (due.some((x) => x.run.id === run.id && x.kind === kind && x.attempt === attempt)) continue;
+        due.push({ run: { ...run }, actionId: a.id, attempt, kind, flaggedAt: f.at ?? ctx.now().toISOString() });
+      }
+      return due;
+    },
+  };
 }

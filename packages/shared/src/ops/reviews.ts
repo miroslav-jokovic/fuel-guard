@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { fnv1a32 } from "../ai.js";
-import { APP_SECTIONS, type AppSection } from "../auth.js";
+import { APP_SECTIONS } from "../auth.js";
 import { recordId } from "../recordId.js";
 import type { FollowUpCategory } from "../followUpRules.js";
+import { FOLLOW_UP_CATEGORY_SECTION, type FollowUpDeskSection } from "../followUpDesks.js";
 import { OPS_HARM_KINDS } from "./harm.js";
 import { OPS_STEP_OUTCOMES } from "./actionState.js";
 
@@ -49,18 +50,9 @@ function utf8Bytes(text: string): number {
 
 /**
  * Which section's managers review a playbook's decisions (D-ORC31: "the roles that `manage` the section owning
- * the playbook's case category", D-ORC41).
- *
- * REPLACE WITH C4's MAP. The category → section map is `FOLLOW_UP_CATEGORY_SECTION`, lane C's, built in parallel
- * by ORC-C4 (D-ORC41). Until it lands this reads only what needs no map: a category that IS a section's name
- * (`maintenance`, `safety`) is owned by that section. Every other category (`compliance`, `route`, and `idling`
- * once it joins the list) answers null, and its decisions have no reviewer — refused with a reason, never given
- * one by a guess. This is not a copy of the map: it states no pairing the map would make. Removed by: the line
- * that reads `FOLLOW_UP_CATEGORY_SECTION[category]` instead, in the PR after C4 merges.
+ * the playbook's case category", D-ORC41): lane C's map, read, never restated (ORC-K6 replaced K5's stand-in).
  */
-export function opsReviewSection(category: FollowUpCategory | string): AppSection | null {
-  return (APP_SECTIONS as readonly string[]).includes(category) ? (category as AppSection) : null;
-}
+export const opsReviewSection = (category: FollowUpCategory): FollowUpDeskSection => FOLLOW_UP_CATEGORY_SECTION[category];
 
 /** One decision the sampler may choose: an act step, or a verify step that held with its facts stored. */
 export interface OpsReviewCandidate {
@@ -171,6 +163,12 @@ export const opsReviewSampleSchema = z.object({
   seed: z.string(),
   /** The section whose managers review this playbook (`opsReviewSection`). */
   section: z.enum(APP_SECTIONS),
+  /**
+   * The playbook's own words for its hold reasons (`PlaybookContract.holdLabels`, ORC-K6 for ORC-R2b): an item's
+   * `holdReason` reads through this. A reason with no entry — an engine hold, or one left unlabelled — is lane
+   * C's `FOLLOW_UP_ENGINE_HOLD_LABELS` or the key itself, as on the desk.
+   */
+  holdLabels: z.record(z.string(), z.string()),
   items: z.array(opsReviewItemSchema),
   /** More candidates existed than one request reads; the sample was drawn from the first ones read. */
   truncated: z.boolean(),

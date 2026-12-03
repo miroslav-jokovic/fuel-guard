@@ -3,7 +3,7 @@
 // stop is over, and name the message the gate's "act" means. In P1 the runner records that message as `would_act`
 // and sends nothing (Watch, D-ORC11).
 import { createHash } from "node:crypto";
-import { idleTextMessage, idlingDecision, idlingPlaybook, type IdleTextKind, type IdlingFacts, type IdlingHold } from "@silvicom/shared";
+import { idleMessageTemplateKey, idleTextMessage, idlingDecision, idlingPlaybook, type IdleTextKind, type IdlingFacts, type IdlingHold } from "@silvicom/shared";
 import type { OpsPlannedAction, OpsRunRow, PlaybookRuntime } from "../../../modules/ops/index.js";
 import type { ReadIdlingWorld } from "./world.js";
 
@@ -61,7 +61,9 @@ export function idlingRuntime(readWorld: ReadIdlingWorld): PlaybookRuntime<Idlin
             text: idleTextMessage(f.carrier, f.unitNumber, f.idleMinutes, d.send),
             messageId: idlingMessageId(run.id, d.send),
             runId: run.id,
-            templateKey: `idle_text_${d.send}`,
+            // Categorised (`idling.text.<kind>`, D-ORC37): the opt-out check before the send, and the STOP that
+            // records one, read the category from this key.
+            templateKey: idleMessageTemplateKey(d.send),
           },
           driverId: f.driverId,
         },

@@ -70,7 +70,7 @@ describe("followups.open_case under the runner's mode — Watch never opens a ca
     store.switches.playbookMode = mode;
     const rec = followUps();
     const contract = definePlaybook<{ idle: boolean }, "not_idle">({
-      key: "idling", version: 9, signals: ["idle_episodes"], facts: [{ key: "idle", maxAgeMs: 120_000, source: "samsara" }], holdReasons: ["not_idle"],
+      key: "idling", label: "Idling", version: 9, signals: ["idle_episodes"], facts: [{ key: "idle", maxAgeMs: 120_000, source: "samsara_positions" }], holdReasons: ["not_idle"],
       gate: (f) => (f.idle ? { act: true } : { hold: "not_idle" }), actions: ["followups.open_case"], recheckAfterMin: 15, maxAttempts: 2,
       escalation: [], caseCategory: "idling", severityOf: () => "normal", weeklyReport: { metrics: [] }, limits: { perDriverPerDay: 4, perOrgPerDay: 50 },
     });

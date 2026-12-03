@@ -76,7 +76,7 @@ for (const s of OPS_ACTION_STATUSES) for (const e of OPS_ACTION_EVENT_TYPES) {
   const sql = (await one(`select ops_action_next_status($1,$2) n`, [s, e])).n;
   if (sql === (OPS_ACTION_TRANSITIONS[s][e] ?? null)) actAgree++;
 }
-ok(`SQL action transitions equal OPS_ACTION_TRANSITIONS on all ${actPairs} pairs`, actPairs === 25 && actAgree === actPairs, `${actAgree}/${actPairs}`);
+ok(`SQL action transitions equal OPS_ACTION_TRANSITIONS on all ${actPairs} pairs`, actPairs === 56 && actAgree === actPairs, `${actAgree}/${actPairs}`);
 
 // ── runs: one open per subject, one holder at a time ────────────────────────────────────────────────
 const start = (subject) => one(`select * from ops_start_run($1,'idling',1,'vehicle',$2)`, [ORG, subject]);

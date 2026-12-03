@@ -1,59 +1,51 @@
-# 2026-12-03 — the urgent follow-up alert reaches the desk that lists the case
+# 2026-12-03 — the urgent follow-up alert: what ORC-K6b left, and the reads behind the ladder
 
-- **Step:** audit fix on lane C's ladder and desks (after ORC-C3 #2928-era and ORC-C4 #2936), branch
-  `claude/orc-fix-alerts`, from `origin/main` 51ff7bf46.
+- **Step:** audit fix on lane C's ladder and desks, branch `claude/orc-fix-alerts`. Built from `origin/main`
+  51ff7bf46. While it was being built, ORC-K6b (c0c139d7e) landed the per-event audience. This branch was then
+  rebuilt on K6b's mechanism (`AlertEventAudience`, `followUpAlertAudience`, `followUpEntityType`) rather than
+  shipping a second one next to it.
 - **PR:** see the PR that carries this file.
-- **Migration:** none. The alert keeps its one key and bell category (`follow_up_urgent`, 0654), so a carrier's
-  saved routes (0598) are untouched.
+- **Migration:** none.
 
-## The defects, as found on origin/main
+## The audit's six findings, and where each stands
 
-1. **HIGH — the alert's audience was the shop's desk alone.** `followUpAlerts.ts` declared section
-   `maintenance` and screen `maintenance.follow-ups`; `alertMemberCanReceive` drops anyone who cannot view
-   them, and `safety_manager` holds `maintenance: none`. Q-ORC12's on-call list reached only its admins, and a
-   rung naming a safety manager or a dispatcher reached nobody. This was the ORC-C4 log's finding 1.
-2. **MED — the reachability test asked only "can the role OPEN the desk"**, never "can it RECEIVE the alert",
-   so it passed over defect 1.
-3. **MED (regression from C4) — `warningDeskBell` rang every holder of the shop's desk for every urgent line**,
-   safety and compliance included (the drawer then refused them), and never the safety desk's own people.
-   The ORC-C4 log's finding 2.
-4. **LOW — Confirm/Reject on the read-only on-call view.** `FollowUpCase.vue` asked only the capability's
-   section, not the detail's `canAct`.
-5. **LOW — the ladder's reads truncated silently.** `limit(500)` with no order for the cases;
-   `limit(5000)` raw case rows to find the orgs.
-6. **Plan deviation — Q-ORC12 says "phones from the roster"; the text reaches only confirmed numbers.** Not
-   changed. Recorded as **Q-ORC20** in the plan's §7 with candidates and a recommendation.
+1. **HIGH — the alert's audience was the shop's desk alone.** ORC-K6b fixed this per event. Two gaps were left,
+   and this branch closes both:
+   - **The on-call door was the whole safety desk.** Any holder of that desk could be told about another desk's
+     urgent case: a carrier's role route to an auditor, or to a recruiter given Safety. The drawer opens such a
+     case only to Q-ORC12's on-call roles (`canSeeCase`). So the door now names its roles: `AlertDoor.roles`,
+     filled from `FOLLOW_UP_ON_CALL_ROLES`.
+   - **The alert as a whole was still Maintenance's.** The Settings card's roles and people came from it, and so
+     did "My alerts", which checks `alertMemberCanReceive(me, def)`. A safety manager or dispatcher who IS rung
+     therefore could not see the alert, or be added to it. `AlertDefinition.doors` (`followUpAlertDoors()`, every
+     desk) now makes the whole alert every desk's. `alertMemberCanReceive` and `alertRolesFor` read it, so there
+     is still one "who can receive" function.
+2. **MED — the reachability test checked OPEN, not RECEIVE.** `escalationReachProblems` now takes `canReceive`.
+   The test answers it with the sender's own question, `followUpAlertAudience(...).some(alertMemberCanReceive)`:
+   - every declared rung's role must receive a normal case of its category;
+   - every on-call role must receive an urgent case of every category;
+   - a test shows that the old maintenance-only audience fails the check.
+3. **MED — the warning-desk bell rang the shop's desk for every line.** Fixed by ORC-K6b, which rings the line's
+   own desk. Nothing more here.
+4. **LOW — Confirm and Reject showed on the read-only on-call view.** `FollowUpCase.vue` now also requires
+   `detail.canAct`.
+   - The API refuses by the capability's `sectionRequired` (K4b's `callerCanManage`). None of today's
+     confirmable capabilities is in a section that a non-admin on-call role (the safety manager) manages, so the
+     API refuses them.
+   - An admin manages every section, so the API does not refuse an admin. The page is the only thing that keeps
+     the on-call view read-only for them.
+   - Whether the on-call view may act at all is still the unruled follow-on of Q-ORC12 (ORC-C4 log, finding 4).
+5. **LOW — the ladder's reads truncated silently.**
+   - Cases are now read page by page (`LADDER_PAGE`), ordered by `first_at` then `id`, and every page is read
+     before any rung is written.
+   - Orgs are read as distinct ids, one indexed probe each (`org_id > last order by org_id limit 1`). This
+     replaces the first 5,000 case rows de-duplicated in memory.
+6. **Plan deviation, not changed: Q-ORC12 says "phones from the roster".** The text reaches only a number its
+   owner confirmed in `notification_contacts`. Recorded as **Q-ORC21** in the plan's §7 with candidates and a
+   recommendation. Q-ORC20 was taken by the messaging audit while this was in flight.
 
-## What changed
-
-- **A per-event audience on the alert catalogue** (`AlertScope`, `AlertDefinition.scopes`,
-  packages/shared/src/alertRouting.ts). A scope is a section, a screen and optionally roles. An event names
-  its scopes. The ONE "who can receive" function (`alertMemberCanReceive`) asks the event's scopes, or, with
-  none, any of the alert's (the Settings page's roles and people, "My alerts"). `resolveAlertRecipients`,
-  `alertMemberIsFallback` and `alertRolesFor` all go through it. Alerts without `scopes` behave as before.
-- **`followUpCaseScopes(case)`** (followUpAlerts.ts): the desk of the section that owns the category, and for
-  an urgent case also the on-call desk restricted to `FOLLOW_UP_ON_CALL_ROLES`. That is exactly `canSeeCase`'s
-  answer, read from the desk map. The alert's static scopes are every desk.
-- **The ladder passes the case's category** (`RungAlert.category`) and the sender takes `AlertEvent.scopes`;
-  a rung nobody can receive falls back to the managers of the case's own desk.
-- **The bell** rings the holders of `FOLLOW_UP_DESK_SURFACES[categorySection(category)]`, reading each desk's
-  holders once a pass, and says which desk ("Call the driver from Safety › Safety follow-ups.") through
-  `followUpDeskWords`, which reads the screen catalogue and its sidebar group.
-- **The link** (`notificationRoute.ts`) offers every desk with `?open=`, and the reader takes the first one they
-  hold. A safety manager's bell no longer leads to a page they cannot open.
-- **`escalationReachProblems` takes `canReceive`.** Each rung's role must receive the alert on a normal case of
-  its category, and each on-call role must receive it on an urgent case of every category.
-- **Confirm/Reject** need `detail.canAct` as well. The API: K4b's route gates on the capability's
-  `sectionRequired` (`callerCanManage`). None of today's confirmable capabilities is in a section that a
-  non-admin on-call role manages, so the safety manager is refused there too. An admin on call is not refused
-  by the API, because an admin manages every section. Whether the on-call view may act stays the unruled
-  follow-on of Q-ORC12 (ORC-C4 finding 4).
-- **The ladder's reads:**
-  - Cases are read page by page, ordered by `first_at` then `id`, and every page is read before any write.
-  - Orgs are read as distinct ids, one indexed probe each (`org_id > last order by org_id limit 1`), so there
-    is no row cap.
-- **The line budget:** the Settings page and "My alerts" moved from alertRouting.ts to
-  `alertRoutingView.ts`, which leaves alertRouting.ts at 407 lines.
+**Line budget:** the Settings page and "My alerts" moved from alertRouting.ts to `alertRoutingView.ts`, which
+leaves alertRouting.ts at about 400 lines.
 
 ## Proved by (real test titles)
 
@@ -61,28 +53,26 @@
   - "every declared rung's role and every on-call role can RECEIVE the urgent alert for the desk that lists the case"
   - "names a rung that opens its desk but would never be told, and an on-call role the alert drops — the defect of the maintenance-only audience"
 - shared `followUpEscalation.test.ts`:
-  - "a critical case also reaches the on-call admins and safety managers by bell and text, whichever desk lists it (Q-ORC12, D-ORC41)"
-  - "a rung on the safety desk reaches the safety manager it names; on the dispatch desk, the dispatcher (D-ORC41)"
-  - "a carrier's role route reaches only the people who may see the case: a technician is told of a shop case, never of a safety one"
-- api `messaging/alertRouting.test.ts`:
+  - "the on-call door is the on-call ROLES on the safety desk: a carrier's role route never tells another holder of it about a shop case"
+  - "as a whole the alert is every desk's: the Settings card and My alerts include the safety manager and the dispatcher"
+- api `messaging/alertRouting.test.ts` (the real sender):
   - "a rung on a safety case rings the safety manager it names — the shop's audience dropped them before 2026-12-03"
   - "a rung nobody can receive falls back to the managers of the case's desk, never of another desk"
-- api `followups/escalationScheduler.test.ts`:
-  - "a safety case's rung is addressed to the safety desk, and an urgent one to the on-call roles on it too (D-ORC41)"
-  - "finds a carrier whose cases are past any row limit: the read is by org, not by case (2026-12-03)"
 - api `followups/escalation.test.ts`:
   - "reads every open case, page by page, oldest problem first — never a silent first 500 (2026-12-03)"
-- api `orchestration/warningDeskBell.test.ts`:
-  - "rings the holders of the desk that lists each line: a safety line the safety desk, a route line dispatch's — never the shop's (D-ORC41)"
+- api `followups/escalationScheduler.test.ts`:
+  - "finds a carrier whose cases are past any row limit: the read is by org, not by case (2026-12-03)"
 - web `features/followUps/FollowUpCase.test.ts`:
   - "offers no Confirm or Reject on the read-only on-call view, even to someone who manages the capability's section (D-ORC41)"
 
-## Notes for other lanes
+## Notes
 
-- The ORC-C3 log cites the test title "a critical case also reaches the on-call admins by bell and text; a
-  safety manager without the desk is not reached". That title described the defect, and the test is renamed
-  above. The C3 file is that chat's, so it is left as written.
-- **User-visible change for the release notes:**
-  - Safety managers on call now get the urgent follow-up's bell and text. A text needs a mobile number they
-    confirmed: see Q-ORC20.
-  - The Samsara warning bell for a safety or compliance line goes to the Safety desk's people, not the shop's.
+- Two tests in `followUpEscalation.test.ts` were changed because they asserted the defect:
+  - One called the resolver with no event audience and expected Maintenance's people alone.
+  - One read "…a safety manager without the desk is not reached" and is removed. ORC-K6b's
+    "each case's own desk is its audience…" covers the urgent case.
+  - The ORC-C3 log still cites the removed title. That file is that chat's, so it is left as written.
+- **User-visible, for the release notes:**
+  - Settings › Notifications › Urgent follow-ups offers the roles of every desk.
+  - A safety manager sees the alert under "My alerts".
+  - Confirm and Reject no longer show on another desk's case viewed on call.

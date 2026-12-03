@@ -1,9 +1,8 @@
+import type { AlertEventAudience } from "./alertRouting.js";
 import type { AppSection } from "./auth.js";
 import type { UserRole } from "./constants.js";
 import { FOLLOW_UP_CATEGORIES, type FollowUpCategory, type FollowUpSeverity } from "./followUpRules.js";
 import { FOLLOW_UP_ON_CALL_ROLES } from "./followUpEscalation.js";
-import { SURFACES } from "./surfaceCatalogue.js";
-import { SURFACE_GROUPS } from "./surfaceGroups.js";
 
 /**
  * Which desk works which follow-ups (OPERATIONS-ORCHESTRATOR-PLAN D-ORC41, Q-ORC19; ORC-C4).
@@ -45,14 +44,16 @@ export const FOLLOW_UP_DESK_SURFACES: Readonly<Record<FollowUpDeskSection, strin
 };
 
 /**
- * A desk as the office reads it in a message — "Safety › Safety follow-ups" — from the screen catalogue's
- * own label and its sidebar group's, so the bell, the email and the sidebar say one thing (2026-12-03: the
- * bell said "Maintenance › Follow-ups" for every desk's line).
+ * The bell's entity type for a case (OPERATIONS-ORCHESTRATOR-PLAN ORC-K6b, the C4 reach ruling (a)): `follow_up:<desk>`,
+ * so the web link opens the case on its OWN desk (`followUpDeskOfEntity`, notificationRoute.ts). A bare
+ * `follow_up` — every bell item written before ORC-K6b — names no desk and opens Maintenance's, as it did.
  */
-export function followUpDeskWords(desk: FollowUpDeskSection): string {
-  const screen = SURFACES.find((s) => s.key === FOLLOW_UP_DESK_SURFACES[desk]);
-  const group = SURFACE_GROUPS.find((g) => g.key === screen?.group);
-  return screen ? `${group ? `${group.label} › ` : ""}${screen.label}` : desk;
+export const followUpEntityType = (category: FollowUpCategory): string => `follow_up:${FOLLOW_UP_CATEGORY_SECTION[category]}`;
+
+/** The desk a bell item's entity type names; null when it names none (a bare `follow_up`) or is not a case. */
+export function followUpDeskOfEntity(entityType: string | null): FollowUpDeskSection | null {
+  const desk = entityType?.startsWith("follow_up:") ? entityType.slice("follow_up:".length) : null;
+  return desk && (FOLLOW_UP_DESK_SECTIONS as readonly string[]).includes(desk) ? (desk as FollowUpDeskSection) : null;
 }
 
 /** The desks, derived from the map, in the order the API picks one for a caller who names none. */
@@ -155,9 +156,9 @@ export type CanReceiveCaseAlert = (role: UserRole, c: { category: FollowUpCatego
  *
  * Opening the desk is half of it: a rung is a MESSAGE, so the role must also RECEIVE the `follow_up_urgent`
  * alert about the case (`canReceive`, which the test answers with `alertMemberCanReceive` over
- * `followUpCaseScopes` — the sender's own question). Until 2026-12-03 only the first half was checked, and
- * it passed while the alert still declared the maintenance desk alone and the on-call safety managers were
- * dropped by the resolver (orchestrator-log 2026-12-03-orc-fix-alerts.md). A rung is checked on a NORMAL
+ * `followUpAlertAudience` — the sender's own question). Until 2026-12-03 only the first half was checked, and
+ * it passed while the alert declared the maintenance desk alone and the on-call safety managers were dropped
+ * by the resolver (each event names its own desk since ORC-K6b) (orchestrator-log 2026-12-03-orc-fix-alerts.md). A rung is checked on a NORMAL
  * case, the narrowest audience; on-call roles on an URGENT case of every category, which is what they are
  * on call for. Passed in, not imported: alertRouting.ts reads this file through followUpAlerts.ts.
  */
@@ -182,3 +183,27 @@ export function escalationReachProblems(
   }
   return out;
 }
+
+const deskDoor = (d: FollowUpDeskSection) => ({ section: d, surface: FOLLOW_UP_DESK_SURFACES[d] });
+
+/**
+ * Who may hear one case's alert (ORC-K6b, the C4 reach ruling (a)): whoever can open the case's own desk, and for
+ * an urgent case the on-call ROLES who can open the on-call desk (D-ORC41) — where Q-ORC12's on-call people see
+ * every urgent case. The case's desk is first, so an event nobody could be told falls back to that desk's managers.
+ *
+ * The on-call door names its roles (2026-12-03, orchestrator-log 2026-12-03-orc-fix-alerts.md): the drawer opens
+ * another desk's urgent case only to an on-call role (`canSeeCase`), so without them a carrier's role route — an
+ * auditor, a recruiter given the safety desk — reached people the link then refused.
+ */
+export function followUpAlertAudience(category: FollowUpCategory, severity: FollowUpSeverity): AlertEventAudience {
+  const own = categorySection(category);
+  return severity === "urgent" && own !== FOLLOW_UP_ON_CALL_DESK
+    ? [deskDoor(own), { ...deskDoor(FOLLOW_UP_ON_CALL_DESK), roles: FOLLOW_UP_ON_CALL_ROLES }]
+    : [deskDoor(own)];
+}
+
+/**
+ * Every door a follow-up's alert may name — each desk, by its holders — so the alert as a whole (the Settings
+ * card's roles and people, "My alerts") is the people of every desk, not of Maintenance's alone.
+ */
+export const followUpAlertDoors = (): AlertEventAudience => FOLLOW_UP_DESK_SECTIONS.map(deskDoor) as unknown as AlertEventAudience;

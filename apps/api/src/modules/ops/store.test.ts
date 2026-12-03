@@ -19,18 +19,18 @@ describe("ops store (ORC-K3) — org-scoped, and the global switch fails closed"
     expectOrgScoped(rec, ORG, { exempt: ["ops_global_switch"] });
   });
 
-  it("the switches read the playbook's row and the org cap row together", async () => {
+  it("the switches read the playbook's row and the org cap row together, and the fleet-wide act (ORC-K6)", async () => {
     const rec = createSupabaseRecorder({
       tables: {
         ops_global_switch: [{ disabled: false }],
         ops_playbook_settings: [
-          { playbook_key: "idling", mode: "act", pilot_vehicle_ids: ["v1"], holdout_vehicle_ids: [], limits: { perOrgPerDay: 5 } },
+          { playbook_key: "idling", mode: "act", pilot_vehicle_ids: ["v1"], holdout_vehicle_ids: [], pilot_all: true, limits: { perOrgPerDay: 5 } },
           { playbook_key: "*", mode: "confirm", pilot_vehicle_ids: [], holdout_vehicle_ids: [], limits: null },
         ],
       },
     });
     expect(await supabaseOpsStore(rec.client).readSwitches(ORG, "idling")).toEqual({
-      globalDisabled: false, playbookMode: "act", orgCap: "confirm", pilotVehicleIds: ["v1"], holdoutVehicleIds: [], pilotAll: false, limits: { perOrgPerDay: 5 },
+      globalDisabled: false, playbookMode: "act", orgCap: "confirm", pilotVehicleIds: ["v1"], holdoutVehicleIds: [], pilotAll: true, limits: { perOrgPerDay: 5 },
     });
   });
 
@@ -62,5 +62,37 @@ describe("ops store (ORC-K3) — org-scoped, and the global switch fails closed"
       { runId: run.id, sourceId: "episode-1", stepKey: "first", driverId: "d1", at: "2026-12-03T15:20:00Z" },
     ]);
     expectOrgScoped(rec, ORG);
+  });
+
+  it("the rails' reads and writes name the org: pending actions, act counts and a deferral (ORC-K6)", async () => {
+    const rec = createSupabaseRecorder({
+      tables: {
+        ops_playbook_steps: [{ run_id: run.id, run_created_at: run.created_at, step_key: "first", action_id: "a1", detail: { playbook: "idling" }, created_at: "2026-12-03T15:20:00Z" }],
+        ops_actions: [{ id: "a1", approved_by: "u1" }],
+      },
+      rpc: { ops_defer_action: "pending" },
+    });
+    const store = supabaseOpsStore(rec.client);
+    await store.pendingActions(ORG, run);
+    expect(await store.countActs(ORG, "idling", "2026-12-03T06:00:00Z", "d1")).toMatchObject({ approvedPending: 1, unapprovedPending: 0 });
+    expect(await store.deferAction(ORG, "a1", "2026-12-03T16:00:00Z", "quiet_hours", 600)).toBe("pending");
+    expect(rec.rpcs()).toEqual([{ fn: "ops_defer_action", args: { p_org: ORG, p_action: "a1", p_until: "2026-12-03T16:00:00Z", p_reason: "quiet_hours", p_max_defer_min: 600 } }]);
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("the harm sweep reads across orgs once, then bounds every read by the orgs its flags name, and skips a case already opened", async () => {
+    const flagged = { org_id: ORG, action_id: "a1", created_at: "2026-12-03T15:30:00Z" };
+    const rec = createSupabaseRecorder({
+      tables: {
+        ops_action_events: [flagged],
+        ops_actions: (q: { filters(): Array<{ col: string }> }) =>
+          q.filters().some((f) => f.col === "idempotency_key") ? [] : [{ id: "a1", org_id: ORG, run_id: run.id, run_created_at: run.created_at, attempt: 1 }],
+        ops_promotions: [{ evidence: { breaker: { actionId: "a1" } } }],
+        ops_playbook_runs: [{ ...run, org_id: ORG, playbook_key: "idling" }],
+      } as never,
+    });
+    const due = await supabaseOpsStore(rec.client).harmCasesDue("2026-12-02T15:00:00Z");
+    expect(due).toEqual([expect.objectContaining({ actionId: "a1", attempt: 1, kind: "breaker_tripped", flaggedAt: flagged.created_at })]);
+    expectOrgScoped(rec, ORG, { exempt: ["ops_action_events"] });
   });
 });

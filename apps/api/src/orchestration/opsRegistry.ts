@@ -4,13 +4,16 @@
 //
 // ORC-P1 adds the first playbook, `idling`, in Watch. No executor is registered yet: a run records what it
 // WOULD send, and any mode above Watch holds `no_executor` (ORC-K3) until lane M's executor line lands here.
+// ORC-K6 registers lane C's `followups.open_case` (the engine's own cases open through it, D-ORC40) and hands the
+// runner its rails (opsRails.ts: D-ORC35's suppression, D-ORC38's deferral reader).
 import { dayRangeInstants, todayInZone } from "@silvicom/shared";
 import type { Env } from "../env.js";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
 import type { Router } from "express";
 import { opsRouter, startOpsRunner, supabaseOpsStore, type AnyPlaybookRuntime, type OpsActionExecutor } from "../modules/ops/index.js";
-import { startFollowUpLadderScheduler } from "../modules/followups/index.js";
+import { openCaseExecutor, startFollowUpLadderScheduler } from "../modules/followups/index.js";
 import { orgTimezone } from "../modules/org/index.js";
+import { opsRails } from "./opsRails.js";
 import { idlingRuntime, idlingWorldReader } from "./playbooks/idling/index.js";
 
 /** The playbooks the runner loads. A function of env because a playbook's facts are read through the env's clients. */
@@ -21,13 +24,19 @@ export function opsPlaybooks(env: Env): readonly AnyPlaybookRuntime[] {
   ];
 }
 
-export const OPS_EXECUTORS: Readonly<Record<string, OpsActionExecutor>> = {};
+/** The capability executors the runner calls. A function of env, as the playbooks are: each reaches its clients. */
+export function opsExecutors(env: Env): Readonly<Record<string, OpsActionExecutor>> {
+  return {
+    "followups.open_case": openCaseExecutor(getSupabaseAdmin(env)), // ORC-K6 (lane C's capability, D-ORC40): playbook and engine cases
+  };
+}
 
 /** The scheduler entry (schedulers.ts, lane `general`). Limits count the CARRIER's day, never the UTC day. */
 export function startOrchestrator(env: Env): void {
   startOpsRunner(env, {
     playbooks: opsPlaybooks(env),
-    executors: OPS_EXECUTORS,
+    executors: opsExecutors(env),
+    ...opsRails(env), // ORC-K6: D-ORC35's suppression, D-ORC38's deferral reader, D-ORC36's source freshness
     dayStart: async (orgId, now) => {
       const zone = await orgTimezone(getSupabaseAdmin(env), orgId);
       const today = todayInZone(now, zone);

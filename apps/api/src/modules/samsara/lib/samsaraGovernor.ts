@@ -37,10 +37,18 @@ import { createHash } from "node:crypto";
  * shape of D-ORC38's deferred outcome. Lane K's K6 maps it to `deferred`: the run waits until `until`,
  * no attempt is spent, and the runner's 30-second tick is never held asleep on Samsara.
  *
- * ── In-process, stated plainly ───────────────────────────────────────────────────────────────────
- * Buckets live in this process. The Samsara collectors, IDLE-TEXTS and the ops runner all run in lane
- * `general` (schedulers.ts), one process fleet-wide, so the playbooks' reads and the collectors' share one
- * bucket. The api containers' own calls (the map's live position, recon routes) keep their own buckets.
+ * ── PER PROCESS, NOT FLEET-WIDE — a known limitation (Q-ORC20) ──────────────────────────────────
+ * Buckets are an in-memory Map in THIS process. So "half of Samsara's limit" holds per process, not across
+ * the fleet: every api container and the worker each fill their own bucket at half the tier, and N processes
+ * reading one tier at once may together ask for up to N halves — more than Samsara's whole limit from two.
+ * What holds today: the Samsara collectors, IDLE-TEXTS and the ops runner all run in lane `general`
+ * (schedulers.ts), one process fleet-wide, so the PLAYBOOKS' reads and the collectors' share one bucket; the
+ * api containers' own calls (the map's live position, recon routes) draw on buckets of their own, which this
+ * governor neither sees nor limits. A 429 closes only the bucket of the process that received it.
+ * What removes the limitation: one bucket shared by every process — a row per (Samsara org, tier) taken
+ * through one atomic database function, or a shared cache — with the in-process bucket kept only as the
+ * fallback when that store cannot answer. Not built here: it is a new table and a database call on every
+ * governed Samsara read, and the plan's open question Q-ORC20 asks which store before anyone builds it.
  */
 
 export type SamsaraEndpointTier = "level_one" | "level_two" | "level_three" | "legacy_tier_1" | "legacy_tier_2";

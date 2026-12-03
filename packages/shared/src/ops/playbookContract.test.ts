@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, definePlaybook, evidenceVersions, freshnessHold, isRecheckHold, limitHold, playbookHoldLabel, type PlaybookContract } from "./playbookContract.js";
+import { decide, definePlaybook, evidenceVersions, freshnessHold, opsDeferredMaxMin, isRecheckHold, limitHold, playbookHoldLabel, type OpsFactSource, type PlaybookContract } from "./playbookContract.js";
 
 interface Facts {
   position: { idle: boolean };
@@ -9,11 +9,12 @@ type Hold = "not_idle" | "off_duty";
 
 const valid: PlaybookContract<Facts, Hold> = {
   key: "test_idling",
+  label: "Test idling",
   version: 1,
   signals: ["idle_episodes"],
   facts: [
-    { key: "position", maxAgeMs: 2 * 60_000, source: "samsara" },
-    { key: "hos", maxAgeMs: 10 * 60_000, source: "samsara" },
+    { key: "position", maxAgeMs: 2 * 60_000, source: "samsara_positions" },
+    { key: "hos", maxAgeMs: 10 * 60_000, source: "samsara_hos" },
   ],
   holdReasons: ["not_idle", "off_duty"],
   gate: (f) => (!f.position.idle ? { hold: "not_idle" } : !f.hos.onDuty ? { hold: "off_duty" } : { act: true }),
@@ -37,8 +38,10 @@ describe("definePlaybook (D-ORC20)", () => {
     ["version 0", { version: 0 }],
     ["no signals", { signals: [] }],
     ["duplicate facts", { facts: [valid.facts[0]!, valid.facts[0]!] }],
-    ["a fact with no max age", { facts: [{ key: "position", maxAgeMs: 0, source: "samsara" }] }],
-    ["a fact with no source", { facts: [{ key: "position", maxAgeMs: 1, source: " " }] }],
+    ["a fact with no max age", { facts: [{ key: "position", maxAgeMs: 0, source: "samsara_positions" }] }],
+    ["a fact with no source", { facts: [{ key: "position", maxAgeMs: 1, source: " " as OpsFactSource }] }],
+    ["a fact from a source no freshness reader watches (D-ORC36)", { facts: [{ key: "position", maxAgeMs: 1, source: "samsara" as OpsFactSource }] }],
+    ["the breaker's hold reused as its own (D-ORC36)", { holdReasons: ["not_idle", "connector_stale" as Hold] }],
     ["an engine hold reused", { holdReasons: ["not_idle", "stale_fact" as Hold] }],
     ["duplicate actions", { actions: ["a.b", "a.b"] }],
     ["recheck 0", { recheckAfterMin: 0 }],
@@ -54,6 +57,12 @@ describe("definePlaybook (D-ORC20)", () => {
     ["an empty hold label", { holdLabels: { off_duty: "  " } }],
     ["evidence carried from its own version", { version: 3, evidenceCarriesFrom: 3 }],
     ["evidence carried from version 0", { version: 3, evidenceCarriesFrom: 0 }],
+    ["an empty label", { label: "  " }],
+    ["a suppression hold reused as its own (D-ORC35)", { holdReasons: ["not_idle", "in_shop" as Hold] }],
+    ["the execution hold reused as its own (D-ORC38)", { holdReasons: ["not_idle", "opted_out" as Hold] }],
+    ["the deferral hold reused as its own (D-ORC38)", { holdReasons: ["not_idle", "deferred" as Hold] }],
+    ["maxDeferMin 0", { maxDeferMin: 0 }],
+    ["a fractional maxDeferMin", { maxDeferMin: 1.5 }],
   ])("refuses %s", (_name, patch) => {
     expect(() => definePlaybook({ ...valid, ...patch })).toThrow(/Playbook/);
   });
@@ -121,5 +130,12 @@ describe("version-scoped evidence (D-ORC32, ORC-K5)", () => {
   it("counts the current version alone, or from the version it declares its evidence carries from", () => {
     expect(evidenceVersions(definePlaybook({ ...valid, version: 3 }))).toEqual({ from: 3, to: 3 });
     expect(evidenceVersions(definePlaybook({ ...valid, version: 3, evidenceCarriesFrom: 2 }))).toEqual({ from: 2, to: 3 });
+  });
+});
+
+describe("how long a decision may wait (D-ORC38, ORC-K6)", () => {
+  it("a playbook that declared no maxDeferMin keeps a deferred decision no longer than it takes to decide again", () => {
+    expect(opsDeferredMaxMin(definePlaybook(valid))).toBe(valid.recheckAfterMin);
+    expect(opsDeferredMaxMin(definePlaybook({ ...valid, maxDeferMin: 600 }))).toBe(600);
   });
 });

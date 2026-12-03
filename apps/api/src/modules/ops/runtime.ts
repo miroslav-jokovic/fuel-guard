@@ -4,7 +4,7 @@
 // Its RUNTIME adds the two things only the API can do — read facts, and say which actions the gate's "act"
 // means for this subject. Playbooks live in `orchestration/playbooks/<key>/` (lane P, D-ORC3); the runner
 // receives them as a list, so this module never imports `orchestration/` (dependency direction, D-ORC1).
-import type { OpsHarmFacts, OpsRunOutcome, PlaybookContract } from "@silvicom/shared";
+import type { DriverSendOutcome, OpsExecutionHold, OpsHarmFacts, OpsRunOutcome, OpsSourceFreshness, OpsSuppressionHold, PlaybookContract } from "@silvicom/shared";
 import type { OpsRunRow } from "./store.js";
 
 export interface OpsFactsRead<TFacts> {
@@ -40,21 +40,87 @@ export interface PlaybookRuntime<TFacts = unknown, THold extends string = string
    * (`harmUnchecked`) and refuses `confirm → act` on, rather than reading silence as "fine".
    */
   harmFacts?(facts: TFacts, action: OpsPlannedAction): OpsHarmFacts;
+  /**
+   * D-ORC43: the facts as the DECISION reads them, without the clock — what the facts hash is taken over, so an
+   * unchanged hold on unchanged facts is not written again on every re-check. Facts that carry the read's own
+   * time (`now`, minutes so far, a sample's timestamp) hash differently every minute; without this, every
+   * re-check is a "change" and the heartbeat saves nothing. Optional: absent, the whole facts are hashed.
+   * Reviewers still see the whole facts (D-ORC31), stored whenever this projection changes.
+   */
+  decisionFacts?(facts: TFacts): unknown;
 }
 
 /**
  * One capability's effect (D-ORC13): the collector that owns the credential implements it
  * (`modules/samsara/actions/messageDriver.ts`, lane M). `unknown` means the call may or may not have reached
  * the vendor — the outbox records it `unverified` and the reconcile decides, never a resend (D-ORC15).
+ *
+ * ORC-K6 (D-ORC38) adds the two answers that say, definitively, that NOTHING went out — so neither is a failure
+ * and neither spends an attempt:
+ * - `deferred`: not now — quiet hours, a 429's Retry-After, the app's motion lock. The action stays `pending`
+ *   with its not-before at `until` (0704 `ops_defer_action`); the run waits until then, re-runs its gate on fresh
+ *   facts and cancels the action if the gate now holds. Past the playbook's `maxDeferMin` it ends `expired`.
+ * - `held`: never, for a reason the engine records as a hold — lane M's `opted_out` (D-ORC37). The action ends
+ *   `cancelled`, the run ends `held` with that reason (GRAY, never RED), and nothing is judged as a send.
+ * An executor that is unsure whether anything went out answers `unknown`, never one of these.
  */
 export type OpsExecution =
   | { kind: "succeeded"; result: Record<string, unknown> }
   | { kind: "failed"; error: string }
-  | { kind: "unknown"; error: string };
+  | { kind: "unknown"; error: string }
+  | { kind: "deferred"; until: string; reason: string }
+  | { kind: "held"; reason: OpsExecutionHold };
+
+/**
+ * What the runner hands an executor (D-ORC39, ORC-K6): the call, and who is making it. The runner sets
+ * `principal` and `approvedBy` on every call (runner.test.ts "every executor is told the playbook, its version
+ * and who approved"); they are optional in the type only so an executor's own tests may call it bare, and every
+ * executor already reads an absent one as "not told" (`followups.open_case`, lane P's driver seam).
+ */
+export interface OpsExecuteCall {
+  orgId: string;
+  actionId: string;
+  idempotencyKey: string;
+  request: Record<string, unknown>;
+  /**
+   * `policy:<key>@<version>` — the playbook and the version that decided it (AI-NATIVE §10, audit E3). The
+   * communication row and the audit row name it; `followups.open_case` refuses one of another playbook.
+   */
+  principal?: string;
+  /** The person who confirmed it in `confirm` mode; null when the policy acted on its own. */
+  approvedBy?: string | null;
+}
 
 export interface OpsActionExecutor {
-  execute(a: { orgId: string; actionId: string; idempotencyKey: string; request: Record<string, unknown> }): Promise<OpsExecution>;
+  execute(a: OpsExecuteCall): Promise<OpsExecution>;
 }
+
+/** Why a driver may not be messaged now (D-ORC35), with what says so — the in-shop line and its date, the status. */
+export interface OpsSuppression {
+  hold: OpsSuppressionHold;
+  detail?: Record<string, unknown>;
+}
+
+/**
+ * `subjectSuppression(orgId, vehicleId, driverId, now)` (D-ORC35, ORC-K6): asked before every driver-facing
+ * action. The modules that know — the desk's `vehicleInShop` (lane C), the roster's truck status, the driver's
+ * newest ELD duty status — are composed in `orchestration/opsRails.ts`, because this module imports no other
+ * (D-ORC1); the runner is handed the function, as it is handed playbooks and executors.
+ */
+export type OpsSuppressionReader = (orgId: string, subject: { vehicleId: string | null; driverId: string | null }, now: Date) => Promise<OpsSuppression | null>;
+
+/** The runner's tick (ORC-K3). Here, not in scheduler.ts, because the breaker's "2 ticks in a row" reads it too. */
+export const OPS_RUNNER_INTERVAL_MS = 30_000;
+
+/**
+ * D-ORC36 (ORC-K6): how fresh each fact source is for one org, from the freshness readers that already exist
+ * (`readSamsaraFeedHealth`, composed in `orchestration/opsRails.ts`). The runner derives each breaker from it
+ * (`opsBreaker`); it never stores one. Throws when it cannot read — an empty list would read as "nothing stale".
+ */
+export type OpsSourceHealthReader = (orgId: string, now: Date) => Promise<readonly OpsSourceFreshness[]>;
+
+/** The deferral an error carries (lane M's `samsaraDeferralOf`: a 429's Retry-After, an empty bucket), or null. */
+export type OpsDeferralOf = (e: unknown) => { until: string; reason: string } | null;
 
 /**
  * A playbook in a LIST: each one's facts type is its own, and the runner only ever hands a runtime's facts
@@ -62,3 +128,30 @@ export interface OpsActionExecutor {
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the erasure described above
 export type AnyPlaybookRuntime = PlaybookRuntime<any, string>;
+
+/**
+ * Lane M's driver-send outcome in the runner's words (D-ORC38, ORC-K6), so a driver-channel executor (lane P's
+ * seam, `orchestration/playbooks/executors.ts`) maps it with one call instead of each seam choosing:
+ * - `sent`, `replayed` → succeeded, with the ledger row's id;
+ * - `uncertain` → unknown: recorded `unverified`, never re-sent (D-ORC15);
+ * - `opted_out` → a recorded hold (D-ORC37): not a failure, no attempt spent, nothing judged as a send;
+ * - `held` (quiet hours) → deferred until the window opens, which the caller knows and passes as
+ *   `quietHoursEnd` (the carrier's zone and the playbook's window are not the runner's). Without one it is a
+ *   failure, as before ORC-K6 — never a deferral to a guessed time;
+ * - `refused` → failed, with lane M's reason code.
+ */
+export function opsExecutionOfDriverSend(out: DriverSendOutcome, quietHoursEnd: string | null): OpsExecution {
+  switch (out.outcome) {
+    case "sent":
+    case "replayed":
+      return { kind: "succeeded", result: { outcome: out.outcome, communicationId: out.communicationId } };
+    case "uncertain":
+      return { kind: "unknown", error: `uncertain (communication ${out.communicationId ?? "not recorded"})` };
+    case "opted_out":
+      return { kind: "held", reason: "opted_out" };
+    case "held":
+      return quietHoursEnd ? { kind: "deferred", until: quietHoursEnd, reason: out.reason } : { kind: "failed", error: `held: ${out.reason}` };
+    case "refused":
+      return { kind: "failed", error: `refused: ${out.reason}` };
+  }
+}
