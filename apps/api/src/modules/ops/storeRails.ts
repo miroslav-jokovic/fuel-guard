@@ -4,12 +4,17 @@
 // every org, which carries each row's own org onward (as `ops_claim_runs` does for runs), and
 // `countExpiredLeases`, a head count of the runner's own health that reads no org's data.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { OpsActionStatus } from "@silvicom/shared";
+import { fetchAllPaged, fetchAllPagedIn, type OpsActionStatus } from "@silvicom/shared";
 import type { OpsActCounts, OpsHarmCaseDue, OpsRunRow } from "./store.js";
 
 const fail = (what: string, error: { message: string } | null): never => {
   throw new Error(`ops store: ${what} failed: ${error?.message ?? "no data"}`);
 };
+
+// Every list read here pages to the end (audit 2026-12-03, defect 4): a `.limit(n)` returns n rows and says nothing
+// about the rest, and each of these lists decides something — which pending actions a run cancels, what the limits
+// count, which harms get their urgent case. A row past a silent cap is an action never cancelled, a limit counted
+// short, a harm with no case. Stable order (created_at or id) so no row is skipped or read twice across pages.
 
 /** 0704 `ops_defer_action`: pending with its not-before, or expired past `maxDeferMin`. */
 export async function deferAction(admin: SupabaseClient, orgId: string, actionId: string, until: string, reason: string, maxDeferMin: number): Promise<OpsActionStatus> {
@@ -19,37 +24,34 @@ export async function deferAction(admin: SupabaseClient, orgId: string, actionId
 }
 
 export async function readPendingActions(admin: SupabaseClient, orgId: string, run: OpsRunRow): Promise<string[]> {
-  const { data, error } = await admin.from("ops_actions").select("id").eq("org_id", orgId).eq("run_id", run.id).eq("status", "pending").limit(100);
-  if (error) fail("pending actions", error);
-  return ((data ?? []) as Array<{ id: string }>).map((r) => r.id);
+  const rows = await fetchAllPaged<{ id: string }>((from, to) =>
+    admin.from("ops_actions").select("id").eq("org_id", orgId).eq("run_id", run.id).eq("status", "pending").order("id", { ascending: true }).range(from, to),
+  ).catch((e: Error) => fail("pending actions", e));
+  return rows.map((r) => r.id);
 }
 
 type PreparedStep = { run_id: string; run_created_at: string; step_key: string; action_id: string | null; detail: { driverId?: string | null } | null; created_at: string };
 
 /** The `awaiting_confirm` steps since `since` whose action is still pending, each with whether a person approved it. */
 async function pendingPrepared(admin: SupabaseClient, orgId: string, playbookKey: string, since: string, driverId: string | null): Promise<Array<PreparedStep & { approved: boolean }>> {
-  let q = admin
-    .from("ops_playbook_steps")
-    .select("run_id, run_created_at, step_key, action_id, detail, created_at")
-    .eq("org_id", orgId)
-    .eq("kind", "act")
-    .eq("outcome", "awaiting_confirm")
-    .gte("created_at", since)
-    .eq("detail->>playbook", playbookKey)
-    .limit(5000);
-  if (driverId) q = q.eq("detail->>driverId", driverId);
-  const { data, error } = await q;
-  if (error) fail("prepared acts", error);
-  const steps = ((data ?? []) as PreparedStep[]).filter((s) => s.action_id);
+  const all = await fetchAllPaged<PreparedStep>((from, to) => {
+    let q = admin
+      .from("ops_playbook_steps")
+      .select("run_id, run_created_at, step_key, action_id, detail, created_at")
+      .eq("org_id", orgId)
+      .eq("kind", "act")
+      .eq("outcome", "awaiting_confirm")
+      .gte("created_at", since)
+      .eq("detail->>playbook", playbookKey);
+    if (driverId) q = q.eq("detail->>driverId", driverId);
+    return q.order("created_at", { ascending: true }).order("id", { ascending: true }).range(from, to);
+  }).catch((e: Error) => fail("prepared acts", e));
+  const steps = all.filter((s) => s.action_id);
   if (steps.length === 0) return [];
-  const { data: acts, error: actsError } = await admin
-    .from("ops_actions")
-    .select("id, approved_by")
-    .eq("org_id", orgId)
-    .eq("status", "pending")
-    .in("id", steps.map((s) => s.action_id!));
-  if (actsError) fail("prepared actions", actsError);
-  const pending = new Map(((acts ?? []) as Array<{ id: string; approved_by: string | null }>).map((a) => [a.id, a.approved_by !== null]));
+  const acts = await fetchAllPagedIn<{ id: string; approved_by: string | null }>(steps.map((s) => s.action_id!), (ids) => (from, to) =>
+    admin.from("ops_actions").select("id, approved_by").eq("org_id", orgId).eq("status", "pending").in("id", [...ids]).order("id", { ascending: true }).range(from, to),
+  ).catch((e: Error) => fail("prepared actions", e));
+  const pending = new Map(acts.map((a) => [a.id, a.approved_by !== null]));
   return steps.filter((s) => pending.has(s.action_id!)).map((s) => ({ ...s, approved: pending.get(s.action_id!)! }));
 }
 
@@ -65,26 +67,27 @@ export async function approvedPendingActs(admin: SupabaseClient, orgId: string, 
  * would otherwise count the same intention twice.
  */
 export async function countActs(admin: SupabaseClient, orgId: string, playbookKey: string, since: string, driverId: string | null): Promise<OpsActCounts> {
-  let q = admin
-    .from("ops_playbook_steps")
-    .select("action_id")
-    .eq("org_id", orgId)
-    .eq("kind", "act")
-    .eq("outcome", "acted")
-    .gte("created_at", since)
-    .eq("detail->>playbook", playbookKey)
-    .limit(5000);
-  if (driverId) q = q.eq("detail->>driverId", driverId);
-  const [{ data, error }, prepared] = await Promise.all([q, pendingPrepared(admin, orgId, playbookKey, since, driverId)]);
-  if (error) fail("count acts", error);
-  const acted = ((data ?? []) as Array<{ action_id: string | null }>).map((s) => s.action_id);
+  // Paged (defect 4): an org's acts in a day can pass PostgREST's 1,000-row answer, and a count cut there would let
+  // the limit it feeds be crossed without a word.
+  const actedSteps = fetchAllPaged<{ action_id: string | null }>((from, to) => {
+    let q = admin
+      .from("ops_playbook_steps")
+      .select("action_id")
+      .eq("org_id", orgId)
+      .eq("kind", "act")
+      .eq("outcome", "acted")
+      .gte("created_at", since)
+      .eq("detail->>playbook", playbookKey);
+    if (driverId) q = q.eq("detail->>driverId", driverId);
+    return q.order("created_at", { ascending: true }).order("id", { ascending: true }).range(from, to);
+  }).catch((e: Error) => fail("count acts", e));
+  const [steps, prepared] = await Promise.all([actedSteps, pendingPrepared(admin, orgId, playbookKey, since, driverId)]);
+  const acted = steps.map((s) => s.action_id);
   const ids = [...new Set(acted.filter((id): id is string => id !== null))];
-  let givenBack = new Set<string>();
-  if (ids.length > 0) {
-    const { data: ended, error: endedError } = await admin.from("ops_actions").select("id").eq("org_id", orgId).in("status", ["cancelled", "expired"]).in("id", ids);
-    if (endedError) fail("acts given back", endedError);
-    givenBack = new Set(((ended ?? []) as Array<{ id: string }>).map((a) => a.id));
-  }
+  const ended = await fetchAllPagedIn<{ id: string }>(ids, (chunk) => (from, to) =>
+    admin.from("ops_actions").select("id").eq("org_id", orgId).in("status", ["cancelled", "expired"]).in("id", [...chunk]).order("id", { ascending: true }).range(from, to),
+  ).catch((e: Error) => fail("acts given back", e));
+  const givenBack = new Set(ended.map((a) => a.id));
   const approved = prepared.filter((p) => p.approved).length;
   return { acted: acted.filter((id) => id === null || !givenBack.has(id)).length, approvedPending: approved, unapprovedPending: prepared.length - approved };
 }
@@ -102,34 +105,37 @@ export async function countExpiredLeases(admin: SupabaseClient): Promise<number>
  * query, and the tick asks `followups.open_case` only for what is due: idle ticks cost one read of an empty set.
  */
 export async function readHarmCasesDue(admin: SupabaseClient, since: string): Promise<OpsHarmCaseDue[]> {
-  const { data, error } = await admin
-    .from("ops_action_events")
-    .select("org_id, action_id, created_at")
-    .eq("event", "harm_flagged")
-    .gte("created_at", since)
-    .order("created_at", { ascending: true })
-    .limit(500);
-  if (error) fail("harm flags", error);
-  const flags = (data ?? []) as Array<{ org_id: string; action_id: string; created_at: string }>;
+  // Paged to the end, not the first 500: those are the OLDEST flags, already cased after the first sweep, so a cap
+  // here would have hidden every newer harm behind them for the rest of the lookback.
+  const flags = await fetchAllPaged<{ org_id: string; action_id: string; created_at: string }>((from, to) =>
+    admin
+      .from("ops_action_events")
+      .select("org_id, action_id, created_at")
+      .eq("event", "harm_flagged")
+      .gte("created_at", since)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to),
+  ).catch((e: Error) => fail("harm flags", e));
   if (flags.length === 0) return [];
   // Every read after the sweep is bounded by the orgs the flags name, so no row of another org is ever joined.
   const orgs = [...new Set(flags.map((f) => f.org_id))];
-  const { data: acts, error: actsError } = await admin
-    .from("ops_actions")
-    .select("id, org_id, run_id, run_created_at, attempt")
-    .in("org_id", orgs)
-    .in("id", [...new Set(flags.map((f) => f.action_id))]);
-  if (actsError) fail("harm flags' actions", actsError);
-  const actions = new Map(((acts ?? []) as Array<{ id: string; org_id: string; run_id: string; run_created_at: string; attempt: number }>).map((a) => [a.id, a]));
+  type Act = { id: string; org_id: string; run_id: string; run_created_at: string; attempt: number };
+  const acts = await fetchAllPagedIn<Act>([...new Set(flags.map((f) => f.action_id))], (ids) => (from, to) =>
+    admin.from("ops_actions").select("id, org_id, run_id, run_created_at, attempt").in("org_id", orgs).in("id", [...ids]).order("id", { ascending: true }).range(from, to),
+  ).catch((e: Error) => fail("harm flags' actions", e));
+  const actions = new Map(acts.map((a) => [a.id, a]));
   // The breaker's own record of which send lowered which playbook (0703 `ops_trip_breaker`'s evidence).
-  const { data: trips, error: tripsError } = await admin.from("ops_promotions").select("evidence").in("org_id", orgs).eq("decided_as", "policy:ops-breaker").gte("created_at", since);
-  if (tripsError) fail("breaker trips", tripsError);
-  const tripped = new Set(((trips ?? []) as Array<{ evidence: { breaker?: { actionId?: string } } | null }>).map((t) => t.evidence?.breaker?.actionId).filter(Boolean));
+  const trips = await fetchAllPagedIn<{ evidence: { breaker?: { actionId?: string } } | null }>(orgs, (ids) => (from, to) =>
+    admin.from("ops_promotions").select("evidence").in("org_id", [...ids]).eq("decided_as", "policy:ops-breaker").gte("created_at", since).order("id", { ascending: true }).range(from, to),
+  ).catch((e: Error) => fail("breaker trips", e));
+  const tripped = new Set(trips.map((t) => t.evidence?.breaker?.actionId).filter(Boolean));
   const runIds = [...new Set([...actions.values()].map((a) => a.run_id))];
   const oldest = [...actions.values()].reduce((m, a) => (a.run_created_at < m ? a.run_created_at : m), [...actions.values()][0]?.run_created_at ?? since);
-  const { data: runs, error: runsError } = await admin.from("ops_playbook_runs").select("*").in("org_id", orgs).in("id", runIds).gte("created_at", oldest);
-  if (runsError) fail("harm flags' runs", runsError);
-  const runById = new Map(((runs ?? []) as OpsRunRow[]).map((r) => [r.id, r]));
+  const runs = await fetchAllPagedIn<OpsRunRow>(runIds, (ids) => (from, to) =>
+    admin.from("ops_playbook_runs").select("*").in("org_id", orgs).in("id", [...ids]).gte("created_at", oldest).order("id", { ascending: true }).range(from, to),
+  ).catch((e: Error) => fail("harm flags' runs", e));
+  const runById = new Map(runs.map((r) => [r.id, r]));
   const due: OpsHarmCaseDue[] = [];
   const seen = new Set<string>();
   for (const f of flags) {
@@ -143,8 +149,9 @@ export async function readHarmCasesDue(admin: SupabaseClient, since: string): Pr
     due.push({ run, actionId: a.id, attempt: a.attempt, kind, flaggedAt: f.created_at });
   }
   if (due.length === 0) return [];
-  const { data: opened, error: openedError } = await admin.from("ops_actions").select("org_id, idempotency_key").in("org_id", orgs).in("idempotency_key", [...seen]);
-  if (openedError) fail("engine cases opened", openedError);
-  const done = new Set(((opened ?? []) as Array<{ org_id: string; idempotency_key: string }>).map((o) => `${o.org_id}|${o.idempotency_key}`));
+  const opened = await fetchAllPagedIn<{ org_id: string; idempotency_key: string }>([...seen], (keys) => (from, to) =>
+    admin.from("ops_actions").select("org_id, idempotency_key").in("org_id", orgs).in("idempotency_key", [...keys]).order("idempotency_key", { ascending: true }).range(from, to),
+  ).catch((e: Error) => fail("engine cases opened", e));
+  const done = new Set(opened.map((o) => `${o.org_id}|${o.idempotency_key}`));
   return due.filter((d) => !done.has(`${d.run.org_id}|run:${d.run.id}:case_${d.kind}:${d.attempt}`));
 }

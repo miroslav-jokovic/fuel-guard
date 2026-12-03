@@ -5,7 +5,8 @@
 // ORG-SCOPED: every read and write names its org, except the global switch, which has none (0700).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { OpsActionEventType, OpsActionStatus, OpsMode, OpsRunOutcome, OpsRunState, OpsStepKind, OpsStepOutcome } from "@silvicom/shared";
-import { approvedPendingActs, countActs, countExpiredLeases, deferAction, readHarmCasesDue, readPendingActions } from "./storeRails.js";
+import { countActs, countExpiredLeases, deferAction, readHarmCasesDue, readPendingActions } from "./storeRails.js";
+import { readRecentActs, readRunsForSources } from "./storeReads.js";
 
 export interface OpsRunRow {
   id: string;
@@ -163,8 +164,13 @@ export interface OpsStore {
    * its lease. Fleet-wide by design, like `ops_claim_runs` itself: it is the runner's health, not an org's data.
    */
   countExpiredLeases(): Promise<number>;
-  /** Other sends already made for this run and step key, any cycle — D-ORC33's `duplicate`. */
-  countSends(orgId: string, run: OpsRunRow, stepKey: string, exceptActionId: string): Promise<number>;
+  /**
+   * Other sends already made for this run, step key AND attempt — D-ORC33's `duplicate`, "two sends for one run
+   * step", where a step is D-ORC4's (run, step key, attempt). NOT any cycle: each cycle after a recheck may act
+   * again under the same step key by design (the reminder), so counting across attempts called every reminder a
+   * duplicate and tripped the breaker on the playbook's own second message (audit 2026-12-03, defect 3).
+   */
+  countSends(orgId: string, run: OpsRunRow, stepKey: string, attempt: number, exceptActionId: string): Promise<number>;
   /**
    * Records one send's machine harm check (0703 `ops_record_harm_check`): its own step on the run and, when
    * anything was harmful, the `harm_flagged` event and the breaker's demotion — one transaction (D-ORC33).
@@ -347,7 +353,7 @@ export function supabaseOpsStore(admin: SupabaseClient): OpsStore {
 
     countExpiredLeases: () => countExpiredLeases(admin),
 
-    countSends: (orgId, run, stepKey, exceptActionId) => countSends(admin, orgId, run, stepKey, exceptActionId),
+    countSends: (orgId, run, stepKey, attempt, exceptActionId) => countSends(admin, orgId, run, stepKey, attempt, exceptActionId),
 
     async recordHarmCheck(h) {
       const { data, error } = await admin.rpc("ops_record_harm_check", {
@@ -381,58 +387,19 @@ export function supabaseOpsStore(admin: SupabaseClient): OpsStore {
   };
 }
 
-// The two reads detectors and spacing gates use (ORC-K3b), outside `supabaseOpsStore` to keep it in the function budget.
-async function readRunsForSources(admin: SupabaseClient, orgId: string, playbookKey: string, sourceKind: string, sourceIds: readonly string[], since: string): Promise<OpsSourceRun[]> {
-  if (sourceIds.length === 0) return [];
-  // `created_at >= since` keeps the read inside the months the signals can have runs in (partition pruning).
-  const { data, error } = await admin
-    .from("ops_playbook_runs")
-    .select("source_id, state, reason")
-    .eq("org_id", orgId)
-    .eq("playbook_key", playbookKey)
-    .eq("source_kind", sourceKind)
-    .in("source_id", [...sourceIds])
-    .gte("created_at", since)
-    .limit(5000);
-  if (error) fail("runs for sources", error);
-  return ((data ?? []) as Array<{ source_id: string; state: OpsRunState; reason: string | null }>).map((r) => ({ sourceId: r.source_id, state: r.state, reason: r.reason }));
-}
-
-async function readRecentActs(admin: SupabaseClient, orgId: string, playbookKey: string, outcomes: readonly OpsStepOutcome[], since: string): Promise<OpsActRecord[]> {
-  const { data, error } = await admin
-    .from("ops_playbook_steps")
-    .select("run_id, run_created_at, step_key, detail, created_at")
-    .eq("org_id", orgId)
-    .eq("kind", "act")
-    .in("outcome", outcomes as string[])
-    .gte("created_at", since)
-    .eq("detail->>playbook", playbookKey)
-    .limit(5000);
-  if (error) fail("recent acts", error);
-  type StepRow = { run_id: string; run_created_at: string; step_key: string; detail: { driverId?: string | null; decisionStepKey?: string } | null; created_at: string };
-  const steps = [...((data ?? []) as StepRow[]), ...(outcomes.includes("acted") ? ((await approvedPendingActs(admin, orgId, playbookKey, since)) as StepRow[]) : [])];
-  if (steps.length === 0) return [];
-  const runIds = [...new Set(steps.map((x) => x.run_id))];
-  const oldest = steps.reduce((m, x) => (x.run_created_at < m ? x.run_created_at : m), steps[0]!.run_created_at);
-  const { data: runs, error: runsError } = await admin
-    .from("ops_playbook_runs")
-    .select("id, source_id")
-    .eq("org_id", orgId)
-    .in("id", runIds)
-    .gte("created_at", oldest);
-  if (runsError) fail("recent acts' runs", runsError);
-  const source = new Map(((runs ?? []) as Array<{ id: string; source_id: string | null }>).map((r) => [r.id, r.source_id]));
-  return steps.map((x) => ({ runId: x.run_id, sourceId: source.get(x.run_id) ?? null, stepKey: x.detail?.decisionStepKey ?? x.step_key, driverId: x.detail?.driverId ?? null, at: x.created_at }));
-}
-
-/** Sends that may have reached someone for this run and step key, other than this one (D-ORC33 `duplicate`). */
-async function countSends(admin: SupabaseClient, orgId: string, run: OpsRunRow, stepKey: string, exceptActionId: string): Promise<number> {
+/**
+ * Sends that may have reached someone for this run, step key and attempt, other than this one (D-ORC33
+ * `duplicate`). 0691's unique idempotency key (`run:<run>:<step>:<attempt>`) already keeps a second outbox row
+ * for one step out; this is the machine's own check that it did, read from the ledger at send time.
+ */
+async function countSends(admin: SupabaseClient, orgId: string, run: OpsRunRow, stepKey: string, attempt: number, exceptActionId: string): Promise<number> {
   const { count, error } = await admin
     .from("ops_actions")
     .select("id", { count: "exact", head: true })
     .eq("org_id", orgId)
     .eq("run_id", run.id)
     .eq("step_key", stepKey)
+    .eq("attempt", attempt)
     .in("status", ["sent", "succeeded", "unverified"])
     .neq("id", exceptActionId);
   if (error) fail("count sends", error);
