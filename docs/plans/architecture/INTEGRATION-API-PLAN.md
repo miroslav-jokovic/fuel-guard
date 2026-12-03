@@ -716,3 +716,13 @@ build straight through. (c) Wait for Phase 2 for all of it.
   the org's. Rows over 24 h free the key; an attempt in progress over 5 min is taken over. Retention 2 days.
   Matrix `api-idempotency.test.mjs` 22 cases. Part 2 (next merge, after migrate-staging): the `/v1`
   middleware — required on POST, replay with `Idempotent-Replayed: true`, 409 in progress, 422 mismatch.
+- 2026-12-02 — **API-4i part 2: the `/v1` Idempotency-Key middleware** (`middleware/v1Idempotency.ts`,
+  mounted on every `/v1` request after auth; reads pass straight through).
+  - Required on POST; optional on PUT, PATCH and DELETE.
+  - The hash covers the method, the path with its query, and the RAW body bytes.
+  - Outcomes: a replay is the first answer with `Idempotent-Replayed: true`; `409 idempotency_in_progress`
+    (`Retry-After: 1`); `422 idempotency_key_reused`; `503 unavailable` when the store is unreachable —
+    the write is never run unprotected.
+  - An answer below 500 is stored BEFORE it is sent; a 5xx releases the key.
+  - Merged only after 0698 was applied on staging (a function reader behind its migration). It goes into
+    the changelog with the first `/v1` write, the first time a partner can notice it.

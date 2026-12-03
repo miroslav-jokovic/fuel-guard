@@ -10,6 +10,7 @@ import { listDriversV1, listTrailersV1, listTrucksV1 } from "../modules/roster/i
 import { listLoadStopsV1, listLoadsV1 } from "../modules/loads/index.js";
 import { listFuelTransactionsV1 } from "../modules/fuel/index.js";
 import { requireModule } from "../middleware/requireModule.js";
+import { v1Idempotency } from "../middleware/v1Idempotency.js";
 
 /**
  * The Stable tier, `/v1` (INTEGRATION-API-PLAN D-API12–14, API-4a).
@@ -62,7 +63,7 @@ function stampRequestId(req: Request, res: Response, next: NextFunction): void {
 
 export function v1Router(): Router {
   const router = Router();
-  router.use(stampRequestId, requireAuth, requireOrg);
+  router.use(stampRequestId, requireAuth, requireOrg, v1Idempotency);
 
   for (const resource of V1_RESOURCES) {
     const list = LISTS[resource.path];
