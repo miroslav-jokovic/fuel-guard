@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import {
+  canSeeCase,
   FOLLOW_UP_CATEGORIES,
   followUpBulkActionRequestSchema,
   type FollowUpAssignees,
@@ -10,7 +11,7 @@ import { apiError, asyncHandler, validateBody } from "../../../lib/http.js";
 import { getSupabaseAdmin } from "../../../lib/supabaseAdmin.js";
 import { getAppLocals } from "../../../lib/appLocals.js";
 import { listOfficeMembers } from "../../org/index.js";
-import { deskAccess } from "../access.js";
+import { followUpAccess } from "../access.js";
 import { actOn, assignableIds } from "../acts.js";
 import { readFollowUpsByIds } from "../lines.js";
 
@@ -19,7 +20,7 @@ import { readFollowUpsByIds } from "../lines.js";
  *
  *  · `POST /actions` — one act on up to 200 lines, all or none (D-WD26: one call covers a driver's lines;
  *    D-WD30: the bulk bar). Each line must be one the caller can see, and act on, or nothing is asked.
- *  · `GET /assignees?category=` — who holds the screen that shows lines of that category (D-WD22). It is
+ *  · `GET /assignees?category=` — who holds the desk that lists that category (D-WD22, D-ORC41). It is
  *    asked only by someone who may act on that category.
  *
  * Mounted by `followUpsRouter`, behind its auth and section gate.
@@ -41,7 +42,7 @@ export function followUpActsRouter(): Router {
         res.status(400).json(apiError("bad_request", "Say which category the line is in."));
         return;
       }
-      const access = await deskAccess(req);
+      const { all: access } = await followUpAccess(req);
       if (!access.actsOn.includes(category.data)) {
         res.status(403).json(apiError("forbidden", "You cannot give these follow-ups to anybody."));
         return;
@@ -62,7 +63,7 @@ export function followUpActsRouter(): Router {
     validateBody(followUpBulkActionRequestSchema),
     asyncHandler(async (req, res) => {
       const body = res.locals.body as FollowUpBulkActionRequest;
-      const access = await deskAccess(req);
+      const { all: access } = await followUpAccess(req);
       const orgId = req.auth!.orgId!;
       const admin = adminOf(req);
       const rows = await readFollowUpsByIds(admin, orgId, body.items.map((i) => i.id));
@@ -71,7 +72,7 @@ export function followUpActsRouter(): Router {
       // missing, the same as one line does — and every line one they may act on. One refusal stops all.
       for (const item of body.items) {
         const row = byId.get(item.id);
-        if (!row || !access.categories.includes(row.category)) {
+        if (!row || !canSeeCase(access, row)) {
           res.status(404).json(apiError("not_found", "One of these follow-ups does not exist."));
           return;
         }

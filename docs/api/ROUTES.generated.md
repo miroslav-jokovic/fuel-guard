@@ -53,9 +53,9 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/drug-alcohol/order/context` | `role[admin,recruiter,safety_manager]` | full-access only |
 | POST | `/api/drug-alcohol/order/preview` | `role[admin,recruiter,safety_manager]` | full-access only |
 | GET | `/api/drug-alcohol/order/sites` | `role[admin,recruiter,safety_manager]` | full-access only |
-| GET | `/api/follow-ups/rules/` | `anySection(maintenance/view | dispatch/view)` `section(settings/view)` `screen(maintenance.follow-ups.rules)` | full-access only |
-| DELETE | `/api/follow-ups/rules/:key` | `anySection(maintenance/view | dispatch/view)` `section(settings/view)` `screen(maintenance.follow-ups.rules)` | full-access only |
-| PUT | `/api/follow-ups/rules/:key` | `anySection(maintenance/view | dispatch/view)` `section(settings/view)` `screen(maintenance.follow-ups.rules)` | full-access only |
+| GET | `/api/follow-ups/rules/` | `anySection(maintenance/view | dispatch/view | safety/view)` `section(settings/view)` `screen(maintenance.follow-ups.rules)` | full-access only |
+| DELETE | `/api/follow-ups/rules/:key` | `anySection(maintenance/view | dispatch/view | safety/view)` `section(settings/view)` `screen(maintenance.follow-ups.rules)` | full-access only |
+| PUT | `/api/follow-ups/rules/:key` | `anySection(maintenance/view | dispatch/view | safety/view)` `section(settings/view)` `screen(maintenance.follow-ups.rules)` | full-access only |
 | POST | `/api/fuel-cards/account-inventory` | `adminOnly(efs.connection)` | full-access only |
 | DELETE | `/api/fuel-cards/approvers/:userId` | `adminOnly(efs.card-control)` `step-up` | full-access only · confirmed action |
 | PUT | `/api/fuel-cards/approvers/:userId` | `adminOnly(efs.card-control)` `step-up` | full-access only · confirmed action |
@@ -464,17 +464,17 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/drug-alcohol/order/preview` | `role[admin,recruiter,safety_manager]` | full-access only |
 | GET | `/api/drug-alcohol/order/sites` | `role[admin,recruiter,safety_manager]` | full-access only |
 | GET | `/api/drug-alcohol/program` | `section(safety/view)` | within its scopes |
-| GET | `/api/follow-ups/` | `anySection(maintenance/view | dispatch/view)` | within its scopes |
-| GET | `/api/follow-ups/:id` | `anySection(maintenance/view | dispatch/view)` | within its scopes |
-| POST | `/api/follow-ups/:id/actions` | `anySection(maintenance/view | dispatch/view)` | within its scopes |
-| GET | `/api/follow-ups/:id/codes` | `anySection(maintenance/view | dispatch/view)` | within its scopes |
-| GET | `/api/follow-ups/:id/route/:warningId` | `anySection(maintenance/view | dispatch/view)` | within its scopes |
-| GET | `/api/follow-ups/:id/video/:eventId` | `anySection(maintenance/view | dispatch/view)` | within its scopes |
-| POST | `/api/follow-ups/actions` | `anySection(maintenance/view | dispatch/view)` | within its scopes |
-| GET | `/api/follow-ups/assignees` | `anySection(maintenance/view | dispatch/view)` | within its scopes |
-| GET | `/api/follow-ups/rules/` | `anySection(maintenance/view | dispatch/view)` `section(settings/view)` `screen(maintenance.follow-ups.rules)` | full-access only |
-| DELETE | `/api/follow-ups/rules/:key` | `anySection(maintenance/view | dispatch/view)` `section(settings/view)` `screen(maintenance.follow-ups.rules)` | full-access only |
-| PUT | `/api/follow-ups/rules/:key` | `anySection(maintenance/view | dispatch/view)` `section(settings/view)` `screen(maintenance.follow-ups.rules)` | full-access only |
+| GET | `/api/follow-ups/` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
+| GET | `/api/follow-ups/:id` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
+| POST | `/api/follow-ups/:id/actions` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
+| GET | `/api/follow-ups/:id/codes` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
+| GET | `/api/follow-ups/:id/route/:warningId` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
+| GET | `/api/follow-ups/:id/video/:eventId` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
+| POST | `/api/follow-ups/actions` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
+| GET | `/api/follow-ups/assignees` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
+| GET | `/api/follow-ups/rules/` | `anySection(maintenance/view | dispatch/view | safety/view)` `section(settings/view)` `screen(maintenance.follow-ups.rules)` | full-access only |
+| DELETE | `/api/follow-ups/rules/:key` | `anySection(maintenance/view | dispatch/view | safety/view)` `section(settings/view)` `screen(maintenance.follow-ups.rules)` | full-access only |
+| PUT | `/api/follow-ups/rules/:key` | `anySection(maintenance/view | dispatch/view | safety/view)` `section(settings/view)` `screen(maintenance.follow-ups.rules)` | full-access only |
 | GET | `/api/fuel-cards/` | `section(fuel/view)` | within its scopes |
 | GET | `/api/fuel-cards/:id` | `section(fuel/view)` | within its scopes |
 | POST | `/api/fuel-cards/:id/deactivate` | `section(fuel/manage)` | within its scopes |

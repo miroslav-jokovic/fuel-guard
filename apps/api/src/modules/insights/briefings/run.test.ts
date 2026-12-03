@@ -40,7 +40,7 @@ const MEMBERS: AlertMember[] = [
 const FIGURES: BriefingOrgFigures = {
   idle: { current: { idleH: 412.3, avoidableH: 120.5, avoidableUsd: 8210, confidentTrucks: 151, totalTrucks: 195, throughDay: "2026-12-01" } as FleetIdleVerdict, previous: null },
   fuelProblemsByRole: { admin: { open: 23, recoveredThisQuarter: 1450, quarterFrom: "2026-10-01" }, fleet_manager: { open: 21, recoveredThisQuarter: 1450, quarterFrom: "2026-10-01" } },
-  followUpsOpen: { maintenance: 12, safety: 3, compliance: 0, route: 5 },
+  followUpsOpen: { maintenance: 12, safety: 3, compliance: 0, route: 5, idling: 0 },
   connectors: [],
 };
 

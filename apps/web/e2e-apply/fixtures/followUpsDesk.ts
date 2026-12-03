@@ -8,14 +8,21 @@ import { ORIGIN } from "../stubApi";
  * Raw JSON, as the API answers. The signed-in session is `assistantDock.spec.ts`'s: the app only decodes its
  * token, the API verifies it. Twelve lines, so the list is long enough to scroll on a phone and to page on
  * a desk; every one actable, so an open line shows its footer.
+ *
+ * ORC-C4 (D-ORC41): the list answer names its desk and, for an on-call role, the other desks' urgent count;
+ * `?category=on_call` answers the one urgent maintenance case, read-only to a safety manager, and
+ * `?category=idling` the idling playbook's case, with the watched stops (`/api/idle/episodes`) beneath it.
  */
 const b64url = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const exp = Math.floor(Date.now() / 1000) + 365 * 86400;
-const ACCESS = `${b64url({ alg: "HS256", typ: "JWT" })}.${b64url({ sub: "u-admin", email: "admin@e2e.test", org_id: "org-e2e", user_role: "admin", exp })}.e2e`;
-const SESSION = {
-  access_token: ACCESS, refresh_token: "e2e-refresh", token_type: "bearer", expires_in: 365 * 86400, expires_at: exp,
-  user: { id: "u-admin", email: "admin@e2e.test", aud: "authenticated", app_metadata: { provider: "email" }, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" },
-};
+export type DeskRole = "admin" | "safety_manager";
+function sessionFor(role: DeskRole) {
+  const access = `${b64url({ alg: "HS256", typ: "JWT" })}.${b64url({ sub: `u-${role}`, email: `${role}@e2e.test`, org_id: "org-e2e", user_role: role, exp })}.e2e`;
+  return {
+    access_token: access, refresh_token: "e2e-refresh", token_type: "bearer", expires_in: 365 * 86400, expires_at: exp,
+    user: { id: `u-${role}`, email: `${role}@e2e.test`, aud: "authenticated", app_metadata: { provider: "email" }, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" },
+  };
+}
 
 export const RUN_ID = "00000000-0000-4000-8000-0000000002a0";
 export const LINE_IDS = Array.from({ length: 12 }, (_, i) => `00000000-0000-4000-8000-0000000000${String(i + 10)}`);
@@ -41,23 +48,58 @@ const line = (id: string, i: number) => ({
 });
 const LINES = LINE_IDS.map(line);
 
+/** The shop's one URGENT case, which an on-call safety manager sees under On call (Q-ORC12). */
+export const URGENT_ID = "00000000-0000-4000-8000-0000000000e9";
+const URGENT = {
+  ...line(URGENT_ID, 1), ruleKey: "lamp_stop", ruleLabel: "Stop lamp on", category: "maintenance", severity: "urgent", subjectKind: "truck",
+  subjectName: "1299", trailer: null, truck: { id: null, number: "1299" }, colour: "red", colourReason: "critical", personKey: "samsara:driver-9",
+};
+/** The idling playbook's case (`play:idling`), titled from its rule key as the API does. */
+export const IDLING_ID = "00000000-0000-4000-8000-0000000000e8";
+const IDLING = {
+  ...line(IDLING_ID, 1), ruleKey: "play:idling", ruleLabel: "Automatic check · idling", category: "idling", subjectKind: "truck",
+  subjectName: "1207", trailer: null, truck: { id: null, number: "1207" }, personKey: "samsara:driver-7",
+};
+const DESK_CATEGORIES: Record<string, string[]> = { maintenance: ["maintenance", "idling"], safety: ["safety", "compliance"], dispatch: ["route"] };
+
+/** One watched idle stop (IDLE-TEXTS IT4), as `/api/idle/episodes` answers. */
+const STOPS = {
+  mode: "watch", truncated: false,
+  episodes: [
+    { id: "00000000-0000-4000-8000-0000000006a1", unit: "1207", driverName: "MIKE JOHNSON 7", driverPhone: null, state: "IL", lat: 42, lng: -88,
+      idleSince: "2026-11-28T18:00:00Z", endedAt: null, endReason: null, idleMinutes: 40, decision: "would_text", holdReason: null, samsaraIncidentUrl: null, texts: [] },
+  ],
+};
+
+function list(url: URL, role: DeskRole) {
+  const desk = url.searchParams.get("desk") ?? "maintenance";
+  const category = url.searchParams.get("category") ?? "all";
+  const lines = category === "on_call" ? [URGENT] : category === "idling" ? [IDLING] : LINES;
+  const categories = role === "safety_manager" ? (desk === "safety" ? DESK_CATEGORIES.safety! : []) : DESK_CATEGORIES[desk]!;
+  // Q-ORC12: the on-call roles see the other desks' urgent cases on the safety desk.
+  const onCall = desk === "safety" ? 1 : null;
+  return { lines, desk, categories, onCall, counts: { maintenance: 6, idling: 1, safety: 6, compliance: 0, route: 0 }, closedLimit: 200 };
+}
+
 const warning = (i: number) => ({
   id: `00000000-0000-4000-8000-0000000001${String(i + 10)}`, source: "atis", label: "ATIS lamp on 34 min",
   happenedAt: new Date(Date.parse("2026-11-28T18:00:00Z") - i * 7_200_000).toISOString(), endedAt: null, stillActive: false,
   unitName: "R535973", driverName: null, samsaraUrl: "https://cloud.samsara.com/o/1/fleet/x", videoEventId: null, coachingState: null, routeMap: false,
 });
 
-function detail(id: string) {
-  const l = LINES.find((x) => x.id === id) ?? LINES[0]!;
+function detail(id: string, role: DeskRole) {
+  const l = [...LINES, URGENT, IDLING].find((x) => x.id === id) ?? LINES[0]!;
   return {
     line: l,
     script: { say: "Samsara shows the tire-pressure lamp on your trailer keeps coming on. A tire may be losing air.", ask: "At your next stop, can you check the trailer tires and tell me which one is low?" },
-    canAct: true,
+    // A safety manager reads another desk's urgent case and acts on none of it (D-ORC41).
+    canAct: !(role === "safety_manager" && l.category !== "safety" && l.category !== "compliance"),
     warnings: [0, 1, 2, 3, 4].map(warning),
     actions: [],
     history: [],
     communications: id === LINE_IDS[0] ? MESSAGES : [],
     run: id === LINE_IDS[0] ? RUN : null,
+    holdLabels: id === LINE_IDS[0] ? { counting: "Counting the idle minutes" } : {},
   };
 }
 
@@ -102,17 +144,16 @@ const MESSAGES = [
 ];
 
 /** Signs in and answers every request the desk and the shell make. Returns the requests nobody answered. */
-export async function stubFollowUpsDesk(page: Page): Promise<{ unstubbed: string[] }> {
+export async function stubFollowUpsDesk(page: Page, { role = "admin" }: { role?: DeskRole } = {}): Promise<{ unstubbed: string[] }> {
   const unstubbed: string[] = [];
-  await page.addInitScript((s) => localStorage.setItem("sb-example-auth-token", s), JSON.stringify(SESSION));
+  await page.addInitScript((s) => localStorage.setItem("sb-example-auth-token", s), JSON.stringify(sessionFor(role)));
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.origin === ORIGIN && !url.pathname.startsWith("/api/")) return route.continue();
     const one = /^\/api\/follow-ups\/([0-9a-f-]{36})$/.exec(url.pathname);
-    if (one) return route.fulfill({ json: detail(one[1]!) });
-    if (url.pathname === "/api/follow-ups") {
-      return route.fulfill({ json: { lines: LINES, categories: ["maintenance", "safety", "compliance", "route"], counts: { maintenance: 6, safety: 6, compliance: 0, route: 0 }, closedLimit: 200 } });
-    }
+    if (one) return route.fulfill({ json: detail(one[1]!, role) });
+    if (url.pathname === "/api/follow-ups") return route.fulfill({ json: list(url, role) });
+    if (url.pathname === "/api/idle/episodes") return route.fulfill({ json: STOPS });
     if (url.pathname === "/api/follow-ups/assignees") return route.fulfill({ json: { people: [{ id: "00000000-0000-4000-8000-0000000000b1", name: "Mira Desk" }] } });
     if (url.pathname === "/api/me") return route.fulfill({ json: { fullName: "E2E Admin", surfaces: {}, permissions: null } });
     if (url.pathname === "/rest/v1/org_modules") {

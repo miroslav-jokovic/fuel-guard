@@ -9,8 +9,9 @@ import { closeTestServer } from "../../../testing/httpServer.js";
 
 /**
  * `/api/follow-ups` (WARNING-DESK-PLAN WD4) through the shipped gates — only `requireAuth` and Samsara's
- * two network calls are replaced. The promises under test: the desk sees every category and dispatch sees
- * Route alone (D-WD13); reading is not acting (an auditor changes nothing); an action names its actor and
+ * two network calls are replaced. The promises under test: one desk per section that owns a category — the
+ * shop's maintenance and idling, safety's safety and compliance, dispatch's Route alone (D-WD13, D-ORC41) —
+ * with the on-call roles also seeing every desk's URGENT cases, read-only (Q-ORC12); reading is not acting (an auditor changes nothing); an action names its actor and
  * the version it saw; a video is fetched only for an event that belongs to the follow-up, and a crash's is
  * never fetched (D-WD7); and only an admin touches the rules (owner ruling 2026-11-26).
  */
@@ -216,10 +217,10 @@ beforeEach(() => {
 });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a test reads the JSON answer by field; the schemas are asserted separately
-async function call(role: UserRole, method: string, path: string, body?: unknown): Promise<{ status: number; json: any }> {
+async function call(role: UserRole, method: string, path: string, body?: unknown, deps?: Parameters<typeof followUpsRouter>[0]): Promise<{ status: number; json: any }> {
   const app = express();
   app.use(express.json());
-  app.use("/api/follow-ups", followUpsRouter());
+  app.use("/api/follow-ups", followUpsRouter(deps));
   const server: Server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
   try {
     const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`, {
@@ -232,25 +233,74 @@ async function call(role: UserRole, method: string, path: string, body?: unknown
 }
 
 const SURFACE_TABLES = ["org_role_surface_access", "user_surface_access"];
+/**
+ * Every desk's lines as a fleet manager (who holds all three) reads them — for the per-line promises that do
+ * not depend on the desk (who to call, the colour, the label). Each answer is schema-checked.
+ */
+async function everyDesk(query = ""): Promise<{ lines: any[] }> { // eslint-disable-line @typescript-eslint/no-explicit-any -- as `call`
+  const lines = [];
+  for (const desk of ["maintenance", "safety", "dispatch"]) {
+    const r = await call("fleet_manager", "GET", `/api/follow-ups?desk=${desk}${query ? `&${query}` : ""}`);
+    expect(r.status, desk).toBe(200);
+    expect(followUpListSchema.safeParse(r.json).success, desk).toBe(true);
+    lines.push(...r.json.lines);
+  }
+  return { lines };
+}
 const categoryFilter = () => rec.forTable("follow_ups").map((q) => q.ops.find((o) => o.method === "in" && o.args[0] === "category")?.args[1]);
 
 describe("GET /api/follow-ups — the desk's list", () => {
-  it("gives the desk every category, newest warning first, with who to call and which record named them", async () => {
+  it("gives the shop its own desk — maintenance and idling — newest warning first, with who to call and which record named them (D-ORC41)", async () => {
     const r = await call("technician", "GET", "/api/follow-ups");
     expect(r.status).toBe(200);
     expect(followUpListSchema.safeParse(r.json).success).toBe(true);
-    expect(r.json.categories).toEqual(["maintenance", "safety", "compliance", "route"]);
-    // last_at 11:00, 10:00, 09:00, 08:00 — newest first, severity only breaks a tie (D-WD18).
-    expect(r.json.lines.map((l: { id: string }) => l.id)).toEqual([FU_STOP, FU_ATIS, FU_ROUTE, FU_SAFETY]);
+    expect(r.json.desk).toBe("maintenance");
+    expect(r.json.categories).toEqual(["maintenance", "idling"]);
+    // A technician is no on-call role: no on-call tab at all, rather than a zero.
+    expect(r.json.onCall).toBeNull();
+    // last_at 11:00, 10:00 — newest first, severity only breaks a tie (D-WD18).
+    expect(r.json.lines.map((l: { id: string }) => l.id)).toEqual([FU_STOP, FU_ATIS]);
+    for (const f of categoryFilter()) expect(f).toEqual(["maintenance", "idling"]);
     const atis = r.json.lines.find((l: { id: string }) => l.id === FU_ATIS);
     expect(atis.trailer).toEqual({ id: TRAILER, number: "R535973" });
     expect(atis.truck).toEqual({ id: TRUCK, number: "847" });
     expect(atis.driver).toEqual({ id: DRIVER, name: "Angel Perez", phone: "512-555-0134", source: "trailer_pairing" });
     expect(atis.ruleLabel).toBe("Trailer tire losing air (ATIS lamp)");
-    // An alert rule is labelled with its Samsara configuration's own name.
-    expect(r.json.lines.find((l: { id: string }) => l.id === FU_ROUTE).ruleLabel).toBe("Out of route");
-    expect(r.json.counts).toEqual({ maintenance: 2, safety: 1, compliance: 0, route: 1 });
+    expect(r.json.counts).toMatchObject({ maintenance: 2, idling: 0 });
     expectOrgScoped(rec, ORG, { exempt: SURFACE_TABLES });
+  });
+
+  it("labels an alert rule's line with its Samsara configuration's own name, on the Route desk", async () => {
+    const r = await call("fleet_manager", "GET", "/api/follow-ups?desk=dispatch");
+    expect(r.json.lines.find((l: { id: string }) => l.id === FU_ROUTE).ruleLabel).toBe("Out of route");
+  });
+
+  it("gives a safety manager the safety desk — safety and compliance — and the count of every desk's urgent cases (D-ORC41, Q-ORC12)", async () => {
+    const r = await call("safety_manager", "GET", "/api/follow-ups");
+    expect(r.status).toBe(200);
+    expect(followUpListSchema.safeParse(r.json).success).toBe(true);
+    expect(r.json.desk).toBe("safety");
+    expect(r.json.categories).toEqual(["safety", "compliance"]);
+    expect(r.json.lines.map((l: { id: string }) => l.id)).toEqual([FU_SAFETY]);
+    // FU_STOP is the one urgent case on another desk.
+    expect(r.json.onCall).toBe(1);
+    expectOrgScoped(rec, ORG, { exempt: SURFACE_TABLES });
+  });
+
+  it("lists an on-call safety manager the other desks' URGENT cases alone, asked of the database as urgent", async () => {
+    const r = await call("safety_manager", "GET", "/api/follow-ups?category=on_call");
+    expect(r.status).toBe(200);
+    expect(followUpListSchema.safeParse(r.json).success).toBe(true);
+    expect(r.json.lines.map((l: { id: string }) => l.id)).toEqual([FU_STOP]);
+    expect(rec.forTable("follow_ups")[0]!.filters()).toEqual(expect.arrayContaining([{ col: "severity", val: "urgent" }]));
+    expectOrgScoped(rec, ORG, { exempt: SURFACE_TABLES });
+  });
+
+  it("refuses the on-call list to a role that is not on call, and a desk to a role without its screen", async () => {
+    expect((await call("technician", "GET", "/api/follow-ups?category=on_call")).status).toBe(403);
+    expect((await call("technician", "GET", "/api/follow-ups?desk=safety")).status).toBe(403);
+    expect((await call("safety_manager", "GET", "/api/follow-ups?desk=maintenance")).status).toBe(403);
+    expect(rec.forTable("follow_ups")).toHaveLength(0);
   });
 
   it("gives a dispatcher Route alone — the query asks for nothing else", async () => {
@@ -273,9 +323,7 @@ describe("GET /api/follow-ups — the desk's list", () => {
 
   it("never names a shared login as the person to call, nor groups its lines under it as a person", async () => {
     sharedLogins = new Set([DRIVER, SAFE_DRIVER]);
-    const r = await call("technician", "GET", "/api/follow-ups");
-    expect(r.status).toBe(200);
-    expect(followUpListSchema.safeParse(r.json).success).toBe(true);
+    const r = { json: await everyDesk() };
     const line = (id: string) => r.json.lines.find((l: { id: string }) => l.id === id);
     // The truck the shop's login holds, and the trailer paired with it: the unit stays, the person does not.
     expect(line(FU_ROUTE).truck).toEqual({ id: TRUCK, number: "847" });
@@ -294,7 +342,7 @@ describe("GET /api/follow-ups — the desk's list", () => {
   it("falls back from a shared login on the truck to the person Samsara named on the warning", async () => {
     sharedLogins = new Set([DRIVER]);
     rowPatch = { [FU_ROUTE]: { driver_samsara_id: "s-d2", driver_name: "Ana Safe" } };
-    const r = await call("technician", "GET", "/api/follow-ups");
+    const r = await call("fleet_manager", "GET", "/api/follow-ups?desk=dispatch");
     const route = r.json.lines.find((l: { id: string }) => l.id === FU_ROUTE);
     expect(route.driver).toEqual({ id: SAFE_DRIVER, name: "Ana Safe", phone: null, source: "samsara" });
     expect(route.personKey).toBe(`driver:${SAFE_DRIVER}`);
@@ -314,8 +362,7 @@ describe("GET /api/follow-ups — every line carries its case colour (OPERATIONS
       [FU_ATIS]: { escalation_level: 2, escalated_at: "2026-11-26T12:00:00Z" },
       [FU_ROUTE]: { source_kind: "samsara_warning", source_id: ROUTE_WARNING },
     };
-    const r = await call("technician", "GET", "/api/follow-ups");
-    expect(followUpListSchema.safeParse(r.json).success).toBe(true);
+    const r = { json: await everyDesk() };
     const by = (id: string) => r.json.lines.find((l: { id: string }) => l.id === id);
     expect(by(FU_STOP)).toMatchObject({ colour: "red", colourReason: "critical" }); // urgent = critical (D-ORC12)
     expect(by(FU_ATIS)).toMatchObject({ colour: "red", colourReason: "escalated", escalationLevel: 2, escalatedAt: "2026-11-26T12:00:00.000Z" });
@@ -344,7 +391,7 @@ describe("GET /api/follow-ups — every line carries its case colour (OPERATIONS
       [FU_ROUTE]: { status: "closed", outcome: "fixed", closed_at: "2026-11-26T13:00:00Z", closed_by_policy: "policy:out_of_route" },
       [FU_ATIS]: { status: "closed", outcome: "not_a_problem", closed_at: "2026-11-26T12:00:00Z", outcome_code: "false_alert" },
     };
-    const r = await call("technician", "GET", "/api/follow-ups?status=closed");
+    const r = { json: await everyDesk("status=closed") };
     const by = (id: string) => r.json.lines.find((l: { id: string }) => l.id === id);
     expect(by(FU_ROUTE)).toMatchObject({ colour: "green", colourReason: "closed_fixed", closedByPolicy: "policy:out_of_route" });
     expect(by(FU_ATIS)).toMatchObject({ colour: "gray", colourReason: "closed_not_a_problem", closedByPolicy: null });
@@ -356,8 +403,32 @@ describe("GET /api/follow-ups/:id — one line", () => {
     expect((await call("dispatcher", "GET", `/api/follow-ups/${FU_SAFETY}`)).status).toBe(404);
   });
 
+  it("answers the shop's request for a safety line as missing too — the shop's desk is maintenance and idling (D-ORC41)", async () => {
+    expect((await call("technician", "GET", `/api/follow-ups/${FU_SAFETY}`)).status).toBe(404);
+  });
+
+  it("opens an urgent maintenance case to an on-call safety manager, read-only, and never a normal one (Q-ORC12)", async () => {
+    const r = await call("safety_manager", "GET", `/api/follow-ups/${FU_STOP}`);
+    expect(r.status).toBe(200);
+    expect(followUpDetailSchema.safeParse(r.json).success).toBe(true);
+    expect(r.json.canAct).toBe(false);
+    expect((await call("safety_manager", "GET", `/api/follow-ups/${FU_ATIS}`)).status).toBe(404);
+    expect((await call("safety_manager", "POST", `/api/follow-ups/${FU_STOP}/actions`, { action: "called", version: 3 })).status).toBe(403);
+    expect(asksTheDatabase()).toBe(false);
+  });
+
+  it("gives a playbook case's drawer its playbook's own words for its holds, from the declarations the runner loads (ORC-C4)", async () => {
+    rowPatch = { [FU_ATIS]: { rule_key: "play:tires", run_id: RUN } };
+    const playbooks = () => [{ key: "tires", holdLabels: { counting: "Counting the lamp's comebacks" } }, { key: "idling", holdLabels: { in_shop: "In the shop" } }];
+    const r = await call("technician", "GET", `/api/follow-ups/${FU_ATIS}`, undefined, { playbooks });
+    expect(followUpDetailSchema.safeParse(r.json).success).toBe(true);
+    expect(r.json.holdLabels).toEqual({ counting: "Counting the lamp's comebacks" });
+    // A rule line has no run, and no words to give.
+    expect((await call("technician", "GET", `/api/follow-ups/${FU_STOP}`, undefined, { playbooks })).json.holdLabels).toEqual({});
+  });
+
   it("gives the warnings newest first with their video ids, and the history by name", async () => {
-    const r = await call("technician", "GET", `/api/follow-ups/${FU_SAFETY}`);
+    const r = await call("safety_manager", "GET", `/api/follow-ups/${FU_SAFETY}`);
     expect(r.status).toBe(200);
     expect(followUpDetailSchema.safeParse(r.json).success).toBe(true);
     expect(r.json.canAct).toBe(true);
@@ -370,7 +441,7 @@ describe("GET /api/follow-ups/:id — one line", () => {
   });
 
   it("names a playbook's act by the playbook, never as a person (0695)", async () => {
-    const r = await call("technician", "GET", `/api/follow-ups/${FU_SAFETY}`);
+    const r = await call("safety_manager", "GET", `/api/follow-ups/${FU_SAFETY}`);
     expect(followUpDetailSchema.safeParse(r.json).success).toBe(true);
     expect(r.json.actions[1]).toMatchObject({ action: "escalated", actorName: "Automatic check · low fuel", policy: "policy:low_fuel" });
     expect(r.json.actions[0].policy).toBeNull();
@@ -452,8 +523,8 @@ describe("POST /api/follow-ups/:id/actions — one act through act_on_follow_ups
     expect(asksTheDatabase()).toBe(false);
     expect((await call("technician", "POST", `/api/follow-ups/${FU_ATIS}/actions`, { action: "assigned", version: 3, assigneeId: OTHER })).status).toBe(200);
     // A dispatcher who holds only the Route screen may be given a Route line, never a maintenance one.
-    expect((await call("technician", "POST", `/api/follow-ups/${FU_ROUTE}/actions`, { action: "assigned", version: 3, assigneeId: DISPATCHER })).status).toBe(200);
-    expect((await call("technician", "POST", `/api/follow-ups/${FU_ATIS}/actions`, { action: "assigned", version: 3, assigneeId: DISPATCHER })).status).toBe(422);
+    expect((await call("fleet_manager", "POST", `/api/follow-ups/${FU_ROUTE}/actions`, { action: "assigned", version: 3, assigneeId: DISPATCHER })).status).toBe(200);
+    expect((await call("fleet_manager", "POST", `/api/follow-ups/${FU_ATIS}/actions`, { action: "assigned", version: 3, assigneeId: DISPATCHER })).status).toBe(422);
   });
 
   it("refuses what the page can name before the database is asked", async () => {
@@ -522,11 +593,12 @@ describe("POST /api/follow-ups/actions — one act on several lines, all or none
 });
 
 describe("GET /api/follow-ups/assignees — who a line can be given to", () => {
-  it("lists the desk screen's holders by name, and for Route also the Route screen's", async () => {
+  it("lists the holders of the desk that lists the category, by name — and only that desk's (D-ORC41)", async () => {
     const desk = await call("technician", "GET", "/api/follow-ups/assignees?category=maintenance");
     expect(desk.json.people).toEqual([{ id: USER, name: "Mira Desk" }, { id: OTHER, name: "Ozzie Shop" }]);
-    const route = await call("technician", "GET", "/api/follow-ups/assignees?category=route");
-    expect(route.json.people.map((p: { name: string }) => p.name)).toEqual(["Dana Loads", "Mira Desk", "Ozzie Shop"]);
+    const route = await call("fleet_manager", "GET", "/api/follow-ups/assignees?category=route");
+    expect(route.json.people.map((p: { name: string }) => p.name)).toEqual(["Dana Loads"]);
+    expect(holders.fn.mock.calls.map((c) => c[2])).toEqual(["maintenance.follow-ups", "dispatch.route-follow-ups"]);
   });
 
   it("answers only somebody who may act on that category", async () => {
@@ -538,18 +610,18 @@ describe("GET /api/follow-ups/assignees — who a line can be given to", () => {
 
 describe("GET /api/follow-ups/:id/video/:eventId — fresh from Samsara, never stored", () => {
   it("refuses an event that is not this follow-up's without asking Samsara", async () => {
-    expect((await call("technician", "GET", `/api/follow-ups/${FU_SAFETY}/video/evt-elsewhere`)).status).toBe(404);
+    expect((await call("safety_manager", "GET", `/api/follow-ups/${FU_SAFETY}/video/evt-elsewhere`)).status).toBe(404);
     expect(samsara.video).not.toHaveBeenCalled();
   });
 
   it("never fetches a crash's video — Samsara blurs it for API tokens; open it in Samsara", async () => {
-    const r = await call("technician", "GET", `/api/follow-ups/${FU_SAFETY}/video/evt-crash`);
+    const r = await call("safety_manager", "GET", `/api/follow-ups/${FU_SAFETY}/video/evt-crash`);
     expect(r.json).toEqual({ restricted: true, samsaraUrl: "https://cloud.samsara.com/o/1/safety/evt-crash" });
     expect(samsara.video).not.toHaveBeenCalled();
   });
 
   it("returns the signed links for this org's event", async () => {
-    const r = await call("technician", "GET", `/api/follow-ups/${FU_SAFETY}/video/evt-1`);
+    const r = await call("safety_manager", "GET", `/api/follow-ups/${FU_SAFETY}/video/evt-1`);
     expect(r.status).toBe(200);
     expect(r.json).toEqual({ restricted: false, urls: [{ url: "https://us4-safetymediadelivery.samsara.com/clip.mp4?exp=1", input: "dashcamForwardFacing" }] });
     expect(samsara.video).toHaveBeenCalledWith(rec.client, {}, ORG, "evt-1");
@@ -584,7 +656,7 @@ describe("GET /api/follow-ups/:id/codes — a maintenance truck's codes, never s
 
   it("reads nothing for a trailer's follow-up or a route line — they have no engine controllers to ask", async () => {
     expect((await call("technician", "GET", `/api/follow-ups/${FU_ATIS}/codes`)).status).toBe(404);
-    expect((await call("technician", "GET", `/api/follow-ups/${FU_ROUTE}/codes`)).status).toBe(404);
+    expect((await call("fleet_manager", "GET", `/api/follow-ups/${FU_ROUTE}/codes`)).status).toBe(404);
     expect(samsara.codes).not.toHaveBeenCalled();
   });
 
@@ -638,8 +710,8 @@ describe("GET /api/follow-ups/:id/route/:warningId — an Out of route warning o
   });
 
   it("refuses a warning that is not this follow-up's, or not an alert, before anything is read", async () => {
-    expect((await call("technician", "GET", `/api/follow-ups/${FU_ROUTE}/route/00000000-0000-4000-8000-0000000000e9`)).status).toBe(404);
-    expect((await call("technician", "GET", `/api/follow-ups/${FU_SAFETY}/route/00000000-0000-4000-8000-0000000000e1`)).status).toBe(404);
+    expect((await call("fleet_manager", "GET", `/api/follow-ups/${FU_ROUTE}/route/00000000-0000-4000-8000-0000000000e9`)).status).toBe(404);
+    expect((await call("fleet_manager", "GET", `/api/follow-ups/${FU_SAFETY}/route/00000000-0000-4000-8000-0000000000e1`)).status).toBe(404);
     expect(offRoute.view).not.toHaveBeenCalled();
   });
 

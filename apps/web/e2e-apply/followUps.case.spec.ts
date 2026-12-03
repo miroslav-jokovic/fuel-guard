@@ -25,7 +25,8 @@ test("a playbook's case opens with its colour and why, its source, its rung, its
   await expect(run.locator("[data-test='run-state']")).toHaveText("Held — Ran out of attempts");
   const steps = run.locator("[data-test='run-step']");
   await expect(steps).toHaveCount(4);
-  await expect(steps.nth(1)).toContainText("Checked · held: counting (×3)");
+  // The playbook's own hold, in the words its declaration gives (holdLabels, ORC-C4).
+  await expect(steps.nth(1)).toContainText("Checked · held: Counting the idle minutes (×3)");
   await expect(steps.nth(2)).toContainText("Acted · done");
 
   const messages = column.locator("[data-test='message']");

@@ -38,7 +38,8 @@ export interface PlaybookSignal {
   /** Samsara's id for a unit or driver, the canonical card id, or the connector's name (0695). */
   subjectKey: string;
   subjectName: string | null;
-  source: { kind: FollowUpSourceKind; id: string };
+  /** The signal row (D-ORC7); null for an engine case that has none (D-ORC40, e.g. a limit breach). */
+  source: { kind: FollowUpSourceKind; id: string } | null;
   runId: string | null;
   /** When the signal happened. */
   at: string;
@@ -111,11 +112,18 @@ async function readOwnRecentClose(admin: SupabaseClient, s: PlaybookSignal, nowM
   return { id: last.id, version: last.version };
 }
 
+/**
+ * The same run's signal arriving again (a replayed `followups.open_case`, ORC-C4): the open case is already
+ * that run's and has seen this moment or a later one. Counting it again would make one stop "warned twice".
+ * A different run, or a later signal of the same run, is new and attaches (D-ORC8).
+ */
+const alreadyCounted = (s: PlaybookSignal, c: OpenRow): boolean => s.runId !== null && c.run_id === s.runId && Date.parse(c.last_at) >= Date.parse(s.at);
+
 export async function openOrAttachCase(admin: SupabaseClient, s: PlaybookSignal, nowMs = Date.now()): Promise<CaseOutcome> {
   for (let attempt = 0; attempt < 2; attempt++) {
     const open = await readOpen(admin, s);
     if (open) {
-      await attach(admin, s, open);
+      if (!alreadyCounted(s, open)) await attach(admin, s, open);
       return { caseId: open.id, how: "attached" };
     }
 
@@ -155,8 +163,8 @@ export async function openOrAttachCase(admin: SupabaseClient, s: PlaybookSignal,
         active_count: 1,
         first_at: s.at,
         last_at: s.at,
-        source_kind: s.source.kind,
-        source_id: s.source.id,
+        source_kind: s.source?.kind ?? null,
+        source_id: s.source?.id ?? null,
         run_id: s.runId,
       })
       .select("id")

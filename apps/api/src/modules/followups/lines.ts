@@ -10,9 +10,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   caseColour,
   cantReachDriver,
+  FOLLOW_UP_CATEGORIES,
   compareFollowUps,
   isSnoozed,
   looksFixed,
+  playbookCaseLabel,
   warnedAfterContact,
   type CaseColourRun,
   type FollowUpCategory,
@@ -78,6 +80,8 @@ export interface ListFilter {
   categories: readonly FollowUpCategory[];
   closed: boolean;
   mineOf: string | null;
+  /** Only this severity: the on-call tab lists the other desks' URGENT cases (D-ORC41). */
+  severity?: FollowUpSeverity;
 }
 
 export async function readFollowUpRows(admin: SupabaseClient, orgId: string, f: ListFilter): Promise<FollowUpRow[]> {
@@ -85,26 +89,27 @@ export async function readFollowUpRows(admin: SupabaseClient, orgId: string, f: 
   let q = admin.from("follow_ups").select(FOLLOW_UP_COLUMNS).eq("org_id", orgId).in("category", [...f.categories]);
   q = f.closed ? q.eq("status", "closed") : q.neq("status", "closed");
   if (f.mineOf) q = q.eq("assignee_id", f.mineOf);
+  if (f.severity) q = q.eq("severity", f.severity);
   const { data, error } = await (f.closed ? q.order("closed_at", { ascending: false }).limit(CLOSED_LIMIT) : q.limit(OPEN_LIMIT));
   if (error) throw new Error(`follow_ups list: ${error.message}`);
   return (data ?? []) as unknown as FollowUpRow[];
 }
 
-/** Open follow-ups per category, for the tab badges — the caller's visible categories only. */
+/**
+ * Open follow-ups per category, for the tab badges — the caller's visible categories only. `severity` narrows
+ * it to the on-call tab's urgent cases (D-ORC41).
+ */
 export async function countOpenByCategory(
   admin: SupabaseClient,
   orgId: string,
   categories: readonly FollowUpCategory[],
+  severity?: FollowUpSeverity,
 ): Promise<Record<FollowUpCategory, number>> {
-  const counts: Record<FollowUpCategory, number> = { maintenance: 0, safety: 0, compliance: 0, route: 0 };
+  const counts = Object.fromEntries(FOLLOW_UP_CATEGORIES.map((c) => [c, 0])) as Record<FollowUpCategory, number>;
   if (categories.length === 0) return counts;
-  const { data, error } = await admin
-    .from("follow_ups")
-    .select("category")
-    .eq("org_id", orgId)
-    .neq("status", "closed")
-    .in("category", [...categories])
-    .limit(OPEN_LIMIT);
+  let q = admin.from("follow_ups").select("category").eq("org_id", orgId).neq("status", "closed").in("category", [...categories]);
+  if (severity) q = q.eq("severity", severity);
+  const { data, error } = await q.limit(OPEN_LIMIT);
   if (error) throw new Error(`follow_ups counts: ${error.message}`);
   for (const r of (data ?? []) as { category: FollowUpCategory }[]) counts[r.category] += 1;
   return counts;
@@ -221,8 +226,9 @@ export function toLine(
   return {
     id: r.id,
     ruleKey: r.rule_key,
-    // A rule Samsara no longer lists (its configuration deleted) keeps its lines readable.
-    ruleLabel: rule?.label ?? "Samsara alert",
+    // A rule Samsara no longer lists (its configuration deleted) keeps its lines readable; a playbook's case
+    // has no rule here and is titled by its playbook (ORC-C4).
+    ruleLabel: rule?.label ?? playbookCaseLabel(r.rule_key) ?? "Samsara alert",
     windowDays: rule?.windowDays ?? 7,
     category: r.category,
     severity: r.severity,

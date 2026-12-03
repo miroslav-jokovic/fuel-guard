@@ -34,6 +34,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > a null modu
   {
     "group": "Safety",
     "items": [
+      "Safety follow-ups → /safety/follow-ups",
       "Driver performance → /driver-performance",
       "Drug & alcohol → /drug-alcohol",
       "Roadside inspections → /roadside-inspections",
@@ -301,6 +302,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > admin · al
   {
     "group": "Safety",
     "items": [
+      "Safety follow-ups → /safety/follow-ups",
       "Driver performance → /driver-performance",
       "Drug & alcohol → /drug-alcohol",
       "Roadside inspections → /roadside-inspections",
@@ -398,6 +400,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > admin · de
   {
     "group": "Safety",
     "items": [
+      "Safety follow-ups → /safety/follow-ups",
       "Driver performance → /driver-performance",
       "Drug & alcohol → /drug-alcohol",
       "Roadside inspections → /roadside-inspections",
@@ -487,6 +490,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > admin · no
   {
     "group": "Safety",
     "items": [
+      "Safety follow-ups → /safety/follow-ups",
       "Driver performance → /driver-performance",
       "Drug & alcohol → /drug-alcohol",
       "Roadside inspections → /roadside-inspections",
@@ -578,6 +582,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > auditor · 
   {
     "group": "Safety",
     "items": [
+      "Safety follow-ups → /safety/follow-ups",
       "Driver performance → /driver-performance",
       "Drug & alcohol → /drug-alcohol",
       "Roadside inspections → /roadside-inspections",
@@ -662,6 +667,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > auditor · 
   {
     "group": "Safety",
     "items": [
+      "Safety follow-ups → /safety/follow-ups",
       "Driver performance → /driver-performance",
       "Drug & alcohol → /drug-alcohol",
       "Roadside inspections → /roadside-inspections",
@@ -742,6 +748,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > auditor · 
   {
     "group": "Safety",
     "items": [
+      "Safety follow-ups → /safety/follow-ups",
       "Driver performance → /driver-performance",
       "Drug & alcohol → /drug-alcohol",
       "Roadside inspections → /roadside-inspections",
@@ -831,6 +838,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > badges are 
   {
     "group": "Safety",
     "items": [
+      "Safety follow-ups → /safety/follow-ups",
       "Driver performance → /driver-performance",
       "Drug & alcohol → /drug-alcohol",
       "Roadside inspections → /roadside-inspections",
@@ -1090,6 +1098,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > fleet_manag
   {
     "group": "Safety",
     "items": [
+      "Safety follow-ups → /safety/follow-ups",
       "Driver performance → /driver-performance",
       "Drug & alcohol → /drug-alcohol",
       "Roadside inspections → /roadside-inspections",
@@ -1175,6 +1184,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > fleet_manag
   {
     "group": "Safety",
     "items": [
+      "Safety follow-ups → /safety/follow-ups",
       "Driver performance → /driver-performance",
       "Drug & alcohol → /drug-alcohol",
       "Roadside inspections → /roadside-inspections",
@@ -1255,6 +1265,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > fleet_manag
   {
     "group": "Safety",
     "items": [
+      "Safety follow-ups → /safety/follow-ups",
       "Driver performance → /driver-performance",
       "Drug & alcohol → /drug-alcohol",
       "Roadside inspections → /roadside-inspections",
@@ -1423,6 +1434,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > safety_mana
   {
     "group": "Safety",
     "items": [
+      "Safety follow-ups → /safety/follow-ups",
       "Driver performance → /driver-performance",
       "Drug & alcohol → /drug-alcohol",
       "Roadside inspections → /roadside-inspections",
@@ -1486,6 +1498,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > safety_mana
   {
     "group": "Safety",
     "items": [
+      "Safety follow-ups → /safety/follow-ups",
       "Driver performance → /driver-performance",
       "Drug & alcohol → /drug-alcohol",
       "Roadside inspections → /roadside-inspections",
@@ -1548,6 +1561,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > safety_mana
   {
     "group": "Safety",
     "items": [
+      "Safety follow-ups → /safety/follow-ups",
       "Driver performance → /driver-performance",
       "Drug & alcohol → /drug-alcohol",
       "Roadside inspections → /roadside-inspections",
@@ -1747,6 +1761,7 @@ exports[`buildNavGroups is unchanged by the surface catalogue (S1) > the org's S
   {
     "group": "Safety",
     "items": [
+      "Safety follow-ups → /safety/follow-ups",
       "Driver performance → /driver-performance",
       "Drug & alcohol → /drug-alcohol",
       "Roadside inspections → /roadside-inspections",
