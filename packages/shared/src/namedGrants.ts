@@ -113,6 +113,13 @@ export const ADMIN_ONLY_CAPABILITIES = [
     why: "Issues, narrows, replaces and revokes the tokens other systems use to read and change this organisation's data, and approves or declines members' requests for one. A token can act as any role, including an administrator, so every change also asks for a fresh sign-in.",
   },
   {
+    // OPERATIONS-ORCHESTRATOR-PLAN ORC-K4b, Q-ORC7 ("/settings/operations admin only", ruled 2026-12-02).
+    // Not `manage("settings")`: fleet_manager holds that by default, and the ruling is the admin's alone.
+    key: "ops.playbooks",
+    label: "Automatic checks: modes, pilot and promotion",
+    why: "Decides how far each automatic check may go on its own — watching, preparing messages for a person to confirm, or sending them — which trucks are in its pilot and holdout, its daily limits and how fast its cases escalate. Promoting one is the owner's act the plan requires, recorded with the evidence shown.",
+  },
+  {
     key: "hazmat.policy",
     label: "HazmatGuard policy",
     why: "Sets the organisation-wide rules every hazmat load is analysed against; the database's own write policy is admin-only too.",

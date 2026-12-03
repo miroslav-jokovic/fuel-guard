@@ -34,6 +34,15 @@ export const OPS_ACTION_TRANSITIONS: Readonly<Record<OpsActionStatus, Partial<Re
   failed: {},
 };
 
+/**
+ * A PERSON's decision on an action a run prepared in `confirm` (ORC-K4b, 0701 `ops_confirm_action`). Not a
+ * status move the runner makes, so not in `OPS_ACTION_TRANSITIONS`: `approved` leaves the action `pending`
+ * until the last approver it needs (two for `second_approver`, D-ORC13), `rejected` fails it. Each is an
+ * `ops_action_events` row naming who decided — the record D-ORC11's confirm → act evidence counts.
+ */
+export const OPS_ACTION_DECISIONS = ["approved", "rejected"] as const;
+export type OpsActionDecision = (typeof OPS_ACTION_DECISIONS)[number];
+
 export type OpsActionTransition = { ok: true; status: OpsActionStatus } | { ok: false; reason: string };
 
 export function transitionAction(status: OpsActionStatus, event: OpsActionEventType): OpsActionTransition {

@@ -7,7 +7,8 @@
 import { dayRangeInstants, todayInZone } from "@silvicom/shared";
 import type { Env } from "../env.js";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
-import { startOpsRunner, supabaseOpsStore, type AnyPlaybookRuntime, type OpsActionExecutor } from "../modules/ops/index.js";
+import type { Router } from "express";
+import { opsRouter, startOpsRunner, supabaseOpsStore, type AnyPlaybookRuntime, type OpsActionExecutor } from "../modules/ops/index.js";
 import { startFollowUpLadderScheduler } from "../modules/followups/index.js";
 import { orgTimezone } from "../modules/org/index.js";
 import { idlingRuntime, idlingWorldReader } from "./playbooks/idling/index.js";
@@ -43,4 +44,14 @@ export function startOrchestrator(env: Env): void {
  */
 export function startFollowUpLadder(env: Env): void {
   startFollowUpLadderScheduler(env, opsPlaybooks(env).map((p) => p.contract));
+}
+
+/**
+ * `/api/ops` — the settings, promotion and confirmation API (ORC-K4b), handed the declarations of the
+ * playbooks the runner loads, for the reason the ladder is: one list, so a playbook has settings exactly
+ * when it has runs. Built on first use, not at boot, so serving a request is what reads the env's clients.
+ */
+export function opsSettingsRouter(env: Env): Router {
+  let contracts: AnyPlaybookRuntime["contract"][] | null = null;
+  return opsRouter({ contracts: () => (contracts ??= opsPlaybooks(env).map((p) => p.contract)) });
 }

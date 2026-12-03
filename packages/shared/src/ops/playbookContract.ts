@@ -66,6 +66,15 @@ export interface PlaybookContract<TFacts, THold extends string, TSignal = unknow
   recheckHolds?: readonly THold[];
   /** Minutes until a `recheckHolds` hold is asked again. Required when `recheckHolds` is non-empty. */
   holdRecheckMin?: number;
+  /**
+   * Each hold reason in words, for the desk's run history and the settings page (ORC-K4b, asked for in
+   * orchestrator-log/2026-12-03-ORC-C3.md finding 4). The words belong beside the keys they name: a map
+   * per playbook on the desk would be a second registry, and the desk showed `counting` as the key with
+   * spaces until a playbook said what it means. A hold left out still shows as its key, so declaring
+   * labels is never a precondition for a playbook to run; a label for a key that is not a hold reason, or
+   * an empty one, is refused at load like any other inconsistent declaration.
+   */
+  holdLabels?: Partial<Record<THold, string>>;
   /** Action keys from the capability registry (`ACTION_REGISTRY`). */
   actions: readonly string[];
   recheckAfterMin: number;
@@ -114,6 +123,10 @@ export function definePlaybook<TFacts, THold extends string, TSignal = unknown>(
   if ((p.recheckHolds?.length ?? 0) > 0) {
     if (!Number.isInteger(p.holdRecheckMin) || p.holdRecheckMin! < 1) fail("holdRecheckMin must be an integer ≥ 1 when it has re-check holds");
   } else if (p.holdRecheckMin !== undefined) fail("holdRecheckMin needs at least one re-check hold");
+  for (const [h, label] of Object.entries(p.holdLabels ?? {}) as [string, string | undefined][]) {
+    if (!(p.holdReasons as readonly string[]).includes(h)) fail(`hold label "${h}" is not one of its hold reasons`);
+    if (typeof label !== "string" || !label.trim()) fail(`hold label "${h}" must say something`);
+  }
   if (new Set(p.actions).size !== p.actions.length) fail("actions must be unique");
   if (!Number.isInteger(p.recheckAfterMin) || p.recheckAfterMin < 1) fail("recheckAfterMin must be an integer ≥ 1");
   if (!Number.isInteger(p.maxAttempts) || p.maxAttempts < 1) fail("maxAttempts must be an integer ≥ 1");
@@ -152,6 +165,11 @@ export function freshnessHold(
 /** True when the gate's hold means "ask again later" for this playbook (ORC-K3b), never for an engine hold. */
 export function isRecheckHold(p: Pick<PlaybookContract<unknown, string, unknown>, "recheckHolds">, hold: string): boolean {
   return (p.recheckHolds ?? []).includes(hold);
+}
+
+/** The words for one of a playbook's own hold reasons, or null when it declares none for it (ORC-K4b). */
+export function playbookHoldLabel(p: Pick<PlaybookContract<unknown, string, unknown>, "holdLabels">, hold: string): string | null {
+  return (p.holdLabels as Readonly<Record<string, string | undefined>> | undefined)?.[hold] ?? null;
 }
 
 /** D-ORC11 limits, checked immediately before an action. Counts are actions already taken today. */

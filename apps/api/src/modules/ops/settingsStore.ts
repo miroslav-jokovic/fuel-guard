@@ -1,0 +1,168 @@
+// The settings, promotion and confirmation reads and writes (OPERATIONS-ORCHESTRATOR-PLAN ORC-K4b). Every
+// write goes through one of 0701's two functions, so a mode never changes without its `ops_promotions` row
+// and a confirmation never moves an action without moving its run.
+//
+// ORG-SCOPED: every read names its org, except the global switch, which has none (0700) — proven by
+// routes.test.ts "a playbook never saved reads watch, under the cap, beside the global switch, with evidence
+// that says what is not recorded" and "confirming needs the action's own section: a dispatch action is the
+// dispatcher's, not the safety manager's" (`expectOrgScoped`).
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { OpsActionStatus, OpsMode, OpsPromotionEvidence, OpsRunState, OpsSettingsPatch } from "@silvicom/shared";
+
+/** A refusal from 0701's functions, by Postgres errcode — the route maps it to a status. */
+export class OpsWriteRefused extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "OpsWriteRefused";
+  }
+}
+
+const fail = (what: string, error: { message: string } | null): never => {
+  throw new Error(`ops settings: ${what} failed: ${error?.message ?? "no data"}`);
+};
+
+/** 0701's refusals become `OpsWriteRefused`; anything else is a failure. */
+const refuseOrFail = (what: string, error: { message: string; code?: string }): never => {
+  if (error.code && ["OP002", "22023", "23503", "23514", "P0002"].includes(error.code)) throw new OpsWriteRefused(error.code, error.message);
+  return fail(what, error);
+};
+
+export interface OpsSettingsRow {
+  mode: OpsMode;
+  pilotVehicleIds: string[];
+  holdoutVehicleIds: string[];
+  limits: { perDriverPerDay?: number; perOrgPerDay?: number } | null;
+  escalationMinutes: number[] | null;
+  updatedAt: string;
+}
+
+/** The playbook's own row and the org cap row `*`, each null when the org never saved one. */
+export async function readPlaybookSettings(admin: SupabaseClient, orgId: string, playbookKey: string): Promise<{ own: OpsSettingsRow | null; cap: OpsMode | null }> {
+  const { data, error } = await admin
+    .from("ops_playbook_settings")
+    .select("playbook_key, mode, pilot_vehicle_ids, holdout_vehicle_ids, limits, escalation_minutes, updated_at")
+    .eq("org_id", orgId)
+    .in("playbook_key", [playbookKey, "*"]);
+  if (error) fail("read ops_playbook_settings", error);
+  type Row = { playbook_key: string; mode: OpsMode; pilot_vehicle_ids: string[] | null; holdout_vehicle_ids: string[] | null; limits: OpsSettingsRow["limits"]; escalation_minutes: number[] | null; updated_at: string };
+  const rows = (data ?? []) as Row[];
+  const own = rows.find((r) => r.playbook_key === playbookKey && playbookKey !== "*");
+  const cap = rows.find((r) => r.playbook_key === "*");
+  return {
+    own: own
+      ? { mode: own.mode, pilotVehicleIds: own.pilot_vehicle_ids ?? [], holdoutVehicleIds: own.holdout_vehicle_ids ?? [], limits: own.limits, escalationMinutes: own.escalation_minutes, updatedAt: own.updated_at }
+      : null,
+    cap: cap?.mode ?? null,
+  };
+}
+
+/** `ops.disabled` (0700). Missing or unreadable reads as disabled, exactly as the runner reads it (fail closed). */
+export async function readGlobalSwitch(admin: SupabaseClient): Promise<{ disabled: boolean; reason: string | null }> {
+  const { data, error } = await admin.from("ops_global_switch").select("disabled, reason").eq("id", true).maybeSingle();
+  const row = data as { disabled: boolean; reason: string | null } | null;
+  if (error || !row) return { disabled: true, reason: "The switch could not be read, so the orchestrator treats it as off." };
+  return { disabled: row.disabled, reason: row.reason };
+}
+
+/**
+ * Writes a settings change through 0701 `ops_save_settings`. With `mode`, `from` must be the mode the caller
+ * saw, and the `ops_promotions` row is written in the same transaction, carrying `evidence` as shown.
+ */
+export async function saveSettings(
+  admin: SupabaseClient,
+  s: { orgId: string; playbookKey: string; userId: string; patch: Omit<OpsSettingsPatch, "from" | "note">; from: OpsMode | null; evidence: Record<string, unknown> | null; note: string | null },
+): Promise<{ mode: OpsMode; promotionId: string | null; updatedAt: string }> {
+  const { data, error } = await admin.rpc("ops_save_settings", {
+    p_org: s.orgId,
+    p_playbook: s.playbookKey,
+    p_user: s.userId,
+    p_patch: s.patch,
+    p_from_mode: s.from,
+    p_evidence: s.evidence,
+    p_note: s.note,
+  });
+  if (error) refuseOrFail("ops_save_settings", error);
+  const row = (Array.isArray(data) ? data[0] : data) as { mode: OpsMode; promotion_id: string | null; updated_at: string } | null;
+  if (!row) return fail("ops_save_settings", null);
+  return { mode: row.mode, promotionId: row.promotion_id, updatedAt: row.updated_at };
+}
+
+/** What a confirm route needs to know about an action before asking who may decide it. */
+export async function readActionForDecision(admin: SupabaseClient, orgId: string, actionId: string): Promise<{ capability: string; status: OpsActionStatus } | null> {
+  const { data, error } = await admin.from("ops_actions").select("capability_key, status").eq("org_id", orgId).eq("id", actionId).maybeSingle();
+  if (error) fail("read ops_actions", error);
+  const row = data as { capability_key: string; status: OpsActionStatus } | null;
+  return row ? { capability: row.capability_key, status: row.status } : null;
+}
+
+/** A person's decision through 0701 `ops_confirm_action`: the event, `approved_by` and the run, in one transaction. */
+export async function decideAction(
+  admin: SupabaseClient,
+  d: { orgId: string; actionId: string; userId: string; decision: "confirm" | "reject"; approvalsNeeded: 1 | 2; note: string | null },
+): Promise<{ actionStatus: OpsActionStatus; runState: OpsRunState; approvals: number }> {
+  const { data, error } = await admin.rpc("ops_confirm_action", {
+    p_org: d.orgId,
+    p_action: d.actionId,
+    p_user: d.userId,
+    p_decision: d.decision,
+    p_approvals_needed: d.approvalsNeeded,
+    p_note: d.note,
+  });
+  if (error) refuseOrFail("ops_confirm_action", error);
+  const row = (Array.isArray(data) ? data[0] : data) as { action_status: OpsActionStatus; run_state: OpsRunState; approvals: number } | null;
+  if (!row) return fail("ops_confirm_action", null);
+  return { actionStatus: row.action_status, runState: row.run_state, approvals: row.approvals };
+}
+
+/**
+ * The promotion evidence the schema can count (D-ORC11, D-ORC26), from when the playbook entered `mode`.
+ *
+ * - `confirmed` / `approvedUnchanged`: the people's DECISIONS on prepared actions — 0701's `approved` (final
+ *   approval only, `decided: true`) and `rejected` events, which name the playbook. Every approval is an
+ *   approval "unchanged": nothing lets a person edit a prepared action before approving it. The day an edit
+ *   path ships, it must record the change, and this count must read it.
+ * - `reviewed`, `real`, `harmful`: NOTHING in the schema records a person's review of a `would_act`, or a
+ *   send that should not have happened. They are returned UNRECORDED — never zero — so a promotion that
+ *   needs them is refused `evidence_not_recorded` (orchestrator-log/2026-12-03-ORC-K4b.md, the blocker).
+ */
+export async function readPromotionEvidence(
+  admin: SupabaseClient,
+  orgId: string,
+  playbookKey: string,
+  mode: OpsMode,
+): Promise<{ counts: OpsPromotionEvidence; unrecorded: Array<"reviewed" | "real" | "harmful">; since: string | null }> {
+  const { data: entered, error: enteredError } = await admin
+    .from("ops_promotions")
+    .select("created_at")
+    .eq("org_id", orgId)
+    .eq("playbook_key", playbookKey)
+    .eq("to_mode", mode)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (enteredError) fail("read ops_promotions", enteredError);
+  const since = (entered as { created_at: string } | null)?.created_at ?? null;
+
+  const decisions = (events: string[]) => {
+    let q = admin
+      .from("ops_action_events")
+      .select("id", { count: "exact", head: true })
+      .eq("org_id", orgId)
+      .in("event", events)
+      .eq("detail->>playbook", playbookKey)
+      .eq("detail->>decided", "true");
+    if (since) q = q.gte("created_at", since);
+    return q;
+  };
+  const [all, approved] = await Promise.all([decisions(["approved", "rejected"]), decisions(["approved"])]);
+  if (all.error) fail("count decisions", all.error);
+  if (approved.error) fail("count approvals", approved.error);
+  return {
+    counts: { reviewed: 0, real: 0, confirmed: all.count ?? 0, approvedUnchanged: approved.count ?? 0, harmful: 0 },
+    unrecorded: ["reviewed", "real", "harmful"],
+    since,
+  };
+}
