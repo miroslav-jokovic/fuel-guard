@@ -2959,6 +2959,10 @@ async function main() {
         `with u as (insert into auth.users (id, email) values (gen_random_uuid(), 'rls-rev@example.com') returning id) ` +
         `insert into ops_reviews (org_id, run_id, run_created_at, step_key, attempt, playbook_key, playbook_version, reviewer, verdict) ` +
         `select '${org}', gen_random_uuid(), now(), 'probe', 1, 'rls_probe', 1, id, 'real' from u;`,
+      // 0707 (D-ORC31): the record of a day's review sample; the same shape checks, one drawn decision.
+      ops_review_samples: (org) =>
+        `insert into ops_review_samples (org_id, playbook_key, day, seed, run_id, run_created_at, step_key, attempt, playbook_version, why) ` +
+        `values ('${org}', 'rls_probe', current_date, 'probe', gen_random_uuid(), now(), 'probe', 1, 1, 'sampled');`,
     },
   });
   console.log(

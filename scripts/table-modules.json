@@ -4402,6 +4402,17 @@
         "why": "OPS 0703 (ORC-K5, D-ORC31): append-only, one row per person's verdict on one engine decision; a correction is a new row. Bounded by the daily sample (20 acts + 10 holds per org x playbook x version, plus flagged sends). Evidence for every promotion (Q-ORC6), so RETENTION_FORBIDDEN and no window."
       }
     },
+    "ops_review_samples": {
+      "module": "ops",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": 300,
+        "why": "OPS 0707 (D-ORC31, engine audit 2026-12-03 defect 2): append-only, one row per decision a day's seeded review sample drew (packages/shared opsReviewSample). Bounded by the sample (20 acts + 10 holds per org x playbook x version, plus flagged sends). Only these decisions count as promotion evidence, so RETENTION_FORBIDDEN and no window."
+      }
+    },
     "ops_global_switch": {
       "module": "ops",
       "layer": "core",

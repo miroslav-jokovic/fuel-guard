@@ -147,6 +147,10 @@ const harmCheck = (r, action, key, harmful, unchecked = []) =>
   one(`select * from ops_record_harm_check($1,$2,$3,$4,$5,1,'policy:idling',$6::text[],$7::text[])`, [ORG, r.id, r.created_at, action, `harm_${key}`, harmful, unchecked]);
 const review = (u, r, key, attempt, verdict, harm = null) =>
   one(`select * from ops_record_review($1,$2,'idling',$3,$4,$5,$6,$7,$8,'n')`, [ORG, u, r.id, r.created_at, key, attempt, verdict, harm]);
+// 0707 (engine audit 2026-12-03, defect 2): only a decision its day's seeded sample drew may be graded, so each
+// decision reviewed below is first recorded as drawn — as the API records `opsReviewSample`'s draw.
+const sampled = (r, key, attempt, playbook = "idling") =>
+  one(`select ops_record_review_sample($1,$2,'2026-11-10','seed',$3::jsonb) n`, [ORG, playbook, JSON.stringify([{ runId: r.id, runCreatedAt: r.created_at, stepKey: key, attempt }])]);
 const reviewState = (u, r, key, attempt, verdict, harm = null, playbook = "idling", org = ORG) =>
   sqlstate(`select * from ops_record_review($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [org, u, playbook, r.id, r.created_at, key, attempt, verdict, harm]);
 
@@ -179,6 +183,7 @@ ok("a breaker row must name the breaker, and a person's row must name the person
 // ── D-ORC31: reviews ──────────────────────────────────────────────────────────────────────────────────
 const R2 = await run("truck-2");
 await step(R2, "first", 1, "act", "would_act");
+await sampled(R2, "first", 1);
 const rv1 = await review(REVIEWER, R2, "first", 1, "not_real");
 await review(REVIEWER, R2, "first", 1, "real");
 const rows = await all(`select verdict, playbook_version from ops_reviews where run_id=$1 order by created_at`, [R2.id]);
@@ -192,11 +197,12 @@ ok("only a send can be harmful", (await reviewState(REVIEWER, R2, "first", 1, "r
 await step(R2, "verify", 1, "verify", "done");
 ok("a verify that acted is not a decision to review; a held one is",
   (await reviewState(REVIEWER, R2, "verify", 1, "real")) === "22023" &&
-  (await step(R2, "verify", 2, "verify", "held", { hold: "counting" })) && (await reviewState(REVIEWER, R2, "verify", 2, "not_real")) === null);
+  (await step(R2, "verify", 2, "verify", "held", { hold: "counting" })) && (await sampled(R2, "verify", 2)) && (await reviewState(REVIEWER, R2, "verify", 2, "not_real")) === null);
 
 const R3 = await run("truck-3");
 const prepared = (await one(`select * from ops_open_action($1,$2,$3,'first',1,'messaging.message_driver','policy:idling','{}'::jsonb)`, [ORG, R3.id, R3.created_at])).action_id;
 await step(R3, "first", 1, "act", "awaiting_confirm", { action: prepared });
+await sampled(R3, "first", 1);
 await db.query(`insert into ops_action_events (org_id, action_id, event, status, detail) values ($1,$2,'approved','pending',$3::jsonb)`, [ORG, prepared, JSON.stringify({ by: APPROVER, playbook: "idling", decided: true })]);
 ok("nobody grades an action they approved themselves (42501); someone else may",
   (await reviewState(APPROVER, R3, "first", 1, "real")) === "42501" && (await reviewState(REVIEWER, R3, "first", 1, "real")) === null);
@@ -205,6 +211,7 @@ ok("nobody grades an action they approved themselves (42501); someone else may",
 await save("idling", { mode: "confirm" }, "watch", { reviewed: 100 });
 const R4 = await run("truck-4");
 const r4send = await sent(R4, "first");
+await sampled(R4, "first", 1);
 const rh = await review(REVIEWER, R4, "first", 1, "real", "wrong_content");
 ok("a reviewer's harmful verdict demotes the playbook and is a harm_flagged event naming the reviewer",
   rh.demoted === true && (await modeOf("idling")) === "watch" &&
@@ -219,6 +226,7 @@ async function decisionOn(day, version, verdicts) {
     `insert into ops_playbook_steps (run_id, run_created_at, org_id, step_key, attempt, kind, outcome, playbook_version, detail, created_at)
      values ($1,$2,$3,'first',1,'act','would_act',$4,'{"playbook":"tires"}'::jsonb,$5)`,
     [r.id, r.created_at, ORG, version, `2026-11-${String(day).padStart(2, "0")}T18:00:00Z`]);
+  await sampled(r, "first", 1, "tires");
   for (const [u, v] of verdicts) {
     await db.query(`insert into ops_reviews (org_id, run_id, run_created_at, step_key, attempt, playbook_key, playbook_version, reviewer, verdict)
                     values ($1,$2,$3,'first',1,'tires',$4,$5,$6)`, [ORG, r.id, r.created_at, version, u, v]);
