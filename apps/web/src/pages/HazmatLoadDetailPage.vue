@@ -187,7 +187,7 @@ const canPrimary = computed(() => ["draft", "submitted"].includes(load.value?.st
           </div>
         </BaseCard>
 
-        <DriverEvidenceCard :load="load" />
+        <DriverEvidenceCard v-if="load.source_read_id" :load="load" />
 
         <LoadDeclarationCard :load="load" :can-manage="session.can('hazmat')" />
 
