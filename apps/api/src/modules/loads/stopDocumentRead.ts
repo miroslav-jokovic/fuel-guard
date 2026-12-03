@@ -30,6 +30,26 @@ const LOAD_PHOTOS_BUCKET = "load-photos";
 export interface PostedPhoto {
   id: string;
   slot: string;
+  /** W7a (0706): the document's declared page count, on each of its pages. */
+  declared_pages?: number;
+}
+
+/**
+ * Store each document page's declared page count on the row the stop function just recorded (W7a, 0706). The
+ * 0661 stop functions are left as they are (0706's header says why); this runs after their 200 and BEFORE the
+ * read is queued, so the read's verdict finds it. One UPDATE per distinct count — a post carries one or two
+ * documents — scoped by org and by the posted ids, and a no-op on a replay that wrote it already.
+ */
+export async function recordDeclaredPages(admin: SupabaseClient, orgId: string, photos: readonly PostedPhoto[]): Promise<void> {
+  const byCount = new Map<number, string[]>();
+  for (const p of photos) {
+    if (!p.declared_pages || !isDocumentSlot(p.slot)) continue;
+    byCount.set(p.declared_pages, [...(byCount.get(p.declared_pages) ?? []), p.id]);
+  }
+  for (const [pages, ids] of byCount) {
+    const { error } = await admin.from("load_stop_photos").update({ declared_pages: pages }).eq("org_id", orgId).in("id", ids);
+    if (error) throw new Error(`load_stop_photos declared_pages: ${error.message}`);
+  }
 }
 
 /**
@@ -66,6 +86,7 @@ export async function dispatchStopDocumentReads(
   photos: readonly PostedPhoto[],
   requestedBy: string,
 ): Promise<number> {
+  await recordDeclaredPages(admin, orgId, photos);
   let queued = 0;
   for (const [slot, ids] of documentSlotsPosted(photos)) {
     await dispatchJob(admin, env, STOP_DOCUMENT_READ_JOB, {

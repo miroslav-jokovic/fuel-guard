@@ -235,6 +235,8 @@ export interface StagedStopPhoto {
   slot: string;
   storage_path: string;
   captured_at: string;
+  /** W7a: the document's declared page count, on each of its pages; absent on a photo of a thing. */
+  declared_pages?: number;
   /** Filled with the STAGED uri by the hook; the handler uploads this, then drops it from the POST. */
   local_uri: string;
 }
@@ -249,12 +251,18 @@ export function buildStopPhotos(args: {
   driverId: string;
   loadId: string;
   captures: readonly SessionCapture[];
+  /** The page counts the driver gave this session (W3); sent with each page of a document (W7a). */
+  declared?: DeclaredPages;
 }): StagedStopPhoto[] {
-  return args.captures.map((c) => ({
-    id: c.photoId,
-    slot: c.slot,
-    storage_path: stopPhotoPath(args.orgId, args.driverId, args.loadId, c.photoId, 'jpg'),
-    captured_at: c.capturedAt,
-    local_uri: c.localUri,
-  }));
+  return args.captures.map((c) => {
+    const pages = isDocumentSlot(c.slot) ? args.declared?.[c.slot] : undefined;
+    return {
+      id: c.photoId,
+      slot: c.slot,
+      storage_path: stopPhotoPath(args.orgId, args.driverId, args.loadId, c.photoId, 'jpg'),
+      captured_at: c.capturedAt,
+      ...(pages ? { declared_pages: pages } : {}),
+      local_uri: c.localUri,
+    };
+  });
 }

@@ -234,6 +234,11 @@ export const stopPhotoInputSchema = z.object({
   captured_at: z.string().optional(),
   /** Hex SHA-256 of the uploaded bytes (0661 stores it), so the office can prove a file is the one taken. */
   sha256: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+  /**
+   * The pages the driver said this DOCUMENT has, asked before the scan (W3), carried on every page of it (W7a,
+   * 0706) so the read check can ask for a missing page by number (D-LW3.1). Absent on a photo of a thing.
+   */
+  declared_pages: z.number().int().min(1).max(MAX_DOCUMENT_PAGES).optional(),
 });
 export type StopPhotoInput = z.infer<typeof stopPhotoInputSchema>;
 

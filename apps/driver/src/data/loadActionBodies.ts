@@ -15,6 +15,8 @@ export interface QueuedStopPhoto {
   slot: string;
   storage_path: string;
   captured_at?: string;
+  /** W7a: a document page's declared page count (0706). */
+  declared_pages?: number;
   local_uri?: string;
 }
 
@@ -31,6 +33,7 @@ function photoBody(photo: QueuedStopPhoto, sha256: string | undefined) {
     slot: photo.slot,
     storage_path: photo.storage_path,
     ...(photo.captured_at ? { captured_at: photo.captured_at } : {}),
+    ...(photo.declared_pages ? { declared_pages: photo.declared_pages } : {}),
     ...(sha256 ? { sha256 } : {}),
   };
 }

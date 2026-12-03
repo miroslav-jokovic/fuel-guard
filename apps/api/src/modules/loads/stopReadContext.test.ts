@@ -24,7 +24,7 @@ describe("stopReadContext", () => {
     const rec = world([photo("p1"), photo("p2")]);
     expect(await stopReadContext(rec.client, ORG, ["p1", "p2"])).toEqual({
       stopId: "stop-1", slot: "bol", stopKind: "pickup", loadId: "load-1", vehicleId: "veh-1", trailerId: "tr-1",
-      driverId: "drv-2", appointmentAt: "2026-12-04T14:00:00Z",
+      driverId: "drv-2", appointmentAt: "2026-12-04T14:00:00Z", declaredPages: null,
       order: { bolNumber: "0135071", pieces: 12, weightLb: 22046, shipperName: "Acme Coatings" },
     });
     expectOrgScoped(rec, ORG);
@@ -39,5 +39,10 @@ describe("stopReadContext", () => {
   it("takes no shipper from a delivery stop's name", async () => {
     const ctx = await stopReadContext(world([photo("p1")], "dropoff").client, ORG, ["p1"]);
     expect(ctx?.order.shipperName).toBeNull();
+  });
+
+  it("takes the largest page count any page of the document carries (W7a)", async () => {
+    const ctx = await stopReadContext(world([photo("p1", { declared_pages: 2 }), photo("p2", { declared_pages: 3 }), photo("p3")]).client, ORG, ["p1", "p2", "p3"]);
+    expect(ctx?.declaredPages).toBe(3);
   });
 });

@@ -25,7 +25,7 @@ import {
 } from '@/data/handlers';
 import { useSession } from '@/session/SessionProvider';
 import { useDriverContext } from '@/session/useDriverContext';
-import { buildStopPhotos, type SessionCapture } from './stopCaptureModel';
+import { buildStopPhotos, type DeclaredPages, type SessionCapture } from './stopCaptureModel';
 
 /**
  * Loads — the daily job (Phase 3B backend, D45/D46).
@@ -233,6 +233,8 @@ export interface CompleteStopInput {
   captures?: readonly SessionCapture[];
   /** Required when completing with a missing required photo, or when skipping (D21). */
   skipReason?: string;
+  /** The page counts the driver gave this session (W3), sent with the document's pages (W7a). */
+  declared?: DeclaredPages;
 }
 
 /**
@@ -253,7 +255,7 @@ export function useCompleteStop() {
       }
       const recordId = newClientId();
       const captures = input.captures ?? [];
-      const photos = buildStopPhotos({ orgId, driverId, loadId: input.loadId, captures });
+      const photos = buildStopPhotos({ orgId, driverId, loadId: input.loadId, captures, declared: input.declared });
       // Stage each processed JPEG under the record id; the staged uri (not the volatile cache uri) is
       // what the outbox references and the handler uploads.
       const stagedPhotos = await Promise.all(
@@ -287,6 +289,7 @@ export interface AddStopPhotosInput {
   loadId: string;
   stopId: string;
   captures: readonly SessionCapture[];
+  declared?: DeclaredPages;
 }
 
 /**
@@ -307,7 +310,7 @@ export function useAddStopPhotos() {
       }
       if (input.captures.length === 0) return;
       const recordId = newClientId();
-      const photos = buildStopPhotos({ orgId, driverId, loadId: input.loadId, captures: input.captures });
+      const photos = buildStopPhotos({ orgId, driverId, loadId: input.loadId, captures: input.captures, declared: input.declared });
       const stagedPhotos = await Promise.all(
         photos.map(async (p, i) => ({ ...p, local_uri: await stageFile(p.local_uri, recordId, i) })),
       );
