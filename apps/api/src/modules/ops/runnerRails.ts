@@ -51,6 +51,7 @@ export async function callExecutor(
     const deferral = d.deferralOf?.(e) ?? null;
     out = deferral ? { kind: "deferred", until: deferral.until, reason: deferral.reason } : { kind: "unknown", error: e instanceof Error ? e.message : String(e) };
   }
+  countCall(d, call.capability, out);
   if (out.kind === "deferred" || out.kind === "held") return { out, status: null };
   const status =
     out.kind === "succeeded"
@@ -60,6 +61,18 @@ export async function callExecutor(
         : await d.store.actionTransition(run.org_id, call.actionId, "mark_unverified", null, out.error);
   await auditAction(d, run, call.actionId, status, { capability: call.capability, mode: call.mode, approvedBy: call.approvedBy });
   return { out, status };
+}
+
+/** D-ORC42: every call counted; `failed` and `unknown` are the errors, a deferral or an opt-out is not. */
+function countCall(d: OpsRunnerDeps, capability: string, out: OpsExecution): void {
+  const m = d.metrics;
+  if (!m) return;
+  m.executorCalls++;
+  if (out.kind === "deferred") m.deferred++;
+  if (out.kind === "failed" || out.kind === "unknown") {
+    m.executorErrors++;
+    m.executorErrorsBy[capability] = (m.executorErrorsBy[capability] ?? 0) + 1;
+  }
 }
 
 /** The policy acted, not a person: actor null, principal named with its version (AI-NATIVE §10, D-ORC39). */
@@ -111,8 +124,10 @@ export interface EngineCase {
   /** The action key's attempt: the cycle for a limit breach, the flagged action's for a harm. */
   attempt: number;
   severity: FollowUpSeverity;
-  /** The case's subject: the playbook itself, or a connector's name for `connector_stale` (0695 `connector`). */
+  /** The case's subject: the playbook itself, or the fact source for `connector_stale` (0695 `connector`). */
   subjectKey: string;
+  /** The subject in words on the desk (a feed's label, D-ORC36); the key when absent. */
+  subjectName?: string;
   why: Record<string, unknown>;
 }
 
@@ -139,7 +154,7 @@ export async function openEngineCase(d: OpsRunnerDeps, run: OpsRunRow, pb: AnyPl
   const principal = policyPrincipal(c.key);
   const request = {
     playbookKey: c.key, engineCase: ec.kind, category: c.caseCategory, severity: ec.severity, subjectKind: "connector",
-    subjectKey: ec.subjectKey, subjectName: ec.subjectKey, source: null, runId: run.id, at: now.toISOString(), windowDays: 1,
+    subjectKey: ec.subjectKey, subjectName: ec.subjectName ?? ec.subjectKey, source: null, runId: run.id, at: now.toISOString(), windowDays: 1,
   };
   const opened = await d.store.openAction({ orgId: run.org_id, run, stepKey, attempt: ec.attempt, capability: OPEN_CASE, principal, request });
   await d.store.recordStep({

@@ -15,13 +15,20 @@
 //   collector's copy of the ELD), mapped from Samsara's driver id to ours by the roster (`readSamsaraSubjects`).
 //   No seat for the driver is not `driving`: an unknown status is the harm checker's to count as unchecked.
 // Each check is asked only when the one before it said nothing, so a truck in the shop costs one read.
-import { isInServiceVehicleStatus, normalizeHosStatus } from "@silvicom/shared";
+//
+// ── D-ORC36: EACH FACT SOURCE'S FRESHNESS, FOR THE BREAKER ─────────────────────────────────────────────
+// `sourceFreshness(orgId, now)` is lane S's feed-pulse reader (`readSamsaraFeedHealth`, D-ORC27) in the engine's
+// words: feed `positions` is source `samsara_positions` (OPS_FACT_SOURCES is derived from the same feed ids, so a
+// playbook cannot declare a source nobody reads). The runner derives each breaker from it and stores nothing.
+// A read that failed throws: the feed reader returns an empty list WITH an error, and an empty list would read
+// as "nothing is stale".
+import { isInServiceVehicleStatus, normalizeHosStatus, type OpsFactSource } from "@silvicom/shared";
 import type { Env } from "../env.js";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
 import { vehicleInShop } from "../modules/followups/index.js";
-import type { OpsRunnerInputs, OpsSuppressionReader } from "../modules/ops/index.js";
+import type { OpsRunnerInputs, OpsSourceHealthReader, OpsSuppressionReader } from "../modules/ops/index.js";
 import { readFleetIdentities, readSamsaraSubjects } from "../modules/roster/index.js";
-import { readHosSeats, samsaraDeferralOf } from "../modules/samsara/index.js";
+import { readHosSeats, readSamsaraFeedHealth, samsaraDeferralOf } from "../modules/samsara/index.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export function subjectSuppression(admin: SupabaseClient): OpsSuppressionReader {
@@ -46,7 +53,16 @@ export function subjectSuppression(admin: SupabaseClient): OpsSuppressionReader 
   };
 }
 
-/** The rails `startOrchestrator` hands the runner (opsRegistry.ts): the suppression and lane M's deferral reader. */
-export function opsRails(env: Env): Pick<OpsRunnerInputs, "suppression" | "deferralOf"> {
-  return { suppression: subjectSuppression(getSupabaseAdmin(env)), deferralOf: samsaraDeferralOf };
+export function sourceFreshness(admin: SupabaseClient, env: Env): OpsSourceHealthReader {
+  return async (orgId, now) => {
+    const health = await readSamsaraFeedHealth(admin, env, orgId, now);
+    if (health.error) throw new Error(`feed health: ${health.error}`);
+    return health.feeds.map((f) => ({ source: `samsara_${f.id}` as OpsFactSource, label: f.label, lastSuccessAt: f.lastSuccessAt, targetMs: f.targetMs }));
+  };
+}
+
+/** The rails `startOrchestrator` hands the runner (opsRegistry.ts): the suppression, lane M's deferral reader, the sources' freshness. */
+export function opsRails(env: Env): Pick<OpsRunnerInputs, "suppression" | "deferralOf" | "sourceHealth"> {
+  const admin = getSupabaseAdmin(env);
+  return { suppression: subjectSuppression(admin), deferralOf: samsaraDeferralOf, sourceHealth: sourceFreshness(admin, env) };
 }

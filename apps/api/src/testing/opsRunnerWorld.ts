@@ -8,7 +8,7 @@ import { buildActionRegistry, defineAction, definePlaybook, type ActionContract,
 import type { AuditEntry } from "../lib/audit.js";
 import { createOpsMemoryStore, type OpsMemoryStore } from "./opsMemoryStore.js";
 import type { OpsRunnerDeps } from "../modules/ops/runner.js";
-import type { AnyPlaybookRuntime, OpsActionExecutor, OpsDeferralOf, OpsExecution, OpsPlannedAction, OpsSuppressionReader, PlaybookRuntime } from "../modules/ops/runtime.js";
+import type { AnyPlaybookRuntime, OpsActionExecutor, OpsDeferralOf, OpsExecution, OpsPlannedAction, OpsSourceHealthReader, OpsSuppressionReader, PlaybookRuntime } from "../modules/ops/runtime.js";
 
 export const T0 = new Date("2026-12-03T15:00:00Z");
 export const DRIVER = "00000000-0000-4000-8000-00000000d001";
@@ -51,6 +51,7 @@ export function opsRunnerWorld(
     harmFacts?: OpsHarmFacts;
     suppression?: OpsSuppressionReader;
     deferralOf?: OpsDeferralOf;
+    sourceHealth?: OpsSourceHealthReader;
     maxDeferMin?: number;
   } = {},
 ) {
@@ -59,7 +60,7 @@ export function opsRunnerWorld(
   const facts: WorldFacts = { position: { idle: opts.idle ?? true }, fixed: false, counting: false };
   const gate = vi.fn((f: WorldFacts) => (!f.position.idle ? ({ hold: "not_idle" } as const) : f.counting ? ({ hold: "counting" } as const) : ({ act: true } as const)));
   const contract = definePlaybook<WorldFacts, "not_idle" | "counting">({
-    key: "test_playbook", label: "Test playbook", version: 1, signals: ["idle_episodes"], facts: [{ key: "position", maxAgeMs: 2 * 60_000, source: "samsara" }],
+    key: "test_playbook", label: "Test playbook", version: 1, signals: ["idle_episodes"], facts: [{ key: "position", maxAgeMs: 2 * 60_000, source: "samsara_positions" }],
     holdReasons: ["not_idle", "counting"], recheckHolds: ["counting"], holdRecheckMin: 1, gate,
     actions: ["samsara.message_driver", "samsara.second_message", "efs.card_hold", "followups.open_case"],
     recheckAfterMin: 15, maxAttempts: 3, escalation: [], caseCategory: "maintenance", severityOf: () => "normal",
@@ -95,6 +96,7 @@ export function opsRunnerWorld(
     now: () => now,
     ...(opts.suppression ? { suppression: opts.suppression } : {}),
     ...(opts.deferralOf ? { deferralOf: opts.deferralOf } : {}),
+    ...(opts.sourceHealth ? { sourceHealth: opts.sourceHealth, breakerCases: new Set<string>() } : {}),
   };
   // One run per claim, so a test walks several runs in order.
   const claim = async () => (await store.claimRuns(deps.worker, 1, 300))[0]!;
