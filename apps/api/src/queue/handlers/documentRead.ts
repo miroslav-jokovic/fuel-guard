@@ -96,7 +96,12 @@ export const documentReadHandler: JobHandler = async (ctx, job) => {
     const r = await executeRead(ctx.admin, job.org_id, readId, { client: anthropicClient(ctx.env), gateFor: gateForEnv(ctx.env), env: ctx.env, ocr: ocrFor(ctx.env) });
     if (r.outcome !== "skipped") console.log(documentReadMetricsLine(readId, r));
     // W6b: a finished read may be a driver's pickup BOL; the proposal job tells, and ends at once for anything else.
-    if (r.outcome === "done") await queueStopPlacardProposal(ctx.admin, ctx.env, job.org_id, readId);
+    // Never a reason to fail this job: the read is already done, and a retry would skip it as terminal. Logged, and
+    // the stop's next post (a replay, a late page) queues it again through `stop_document_read`.
+    if (r.outcome === "done") {
+      await queueStopPlacardProposal(ctx.admin, ctx.env, job.org_id, readId).catch((e) =>
+        console.error(`[stop-placards] could not queue the proposal for read ${readId}: ${e instanceof Error ? e.message : e}`));
+    }
     return { readId, ...r };
   } catch (e) {
     const retried = e instanceof TransientModelError && job.attempts < job.max_attempts;
