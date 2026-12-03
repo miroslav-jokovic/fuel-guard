@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import express, { type NextFunction, type Request, type Response } from "express";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
-import { definePlaybook, opsActionDecisionResultSchema, opsPlaybookSettingsViewSchema, type UserRole } from "@silvicom/shared";
+import { definePlaybook, opsActionDecisionResultSchema, opsPlaybookListSchema, opsPlaybookSettingsViewSchema, type UserRole } from "@silvicom/shared";
 import { createSupabaseRecorder, expectOrgScoped, type SupabaseRecorder } from "../../testing/supabaseRecorder.js";
 import { closeTestServer } from "../../testing/httpServer.js";
 
@@ -48,6 +48,7 @@ const { opsRouter } = await import("./routes.js");
 
 const playbook = definePlaybook<Record<string, never>, "not_yet">({
   key: "tires",
+  label: "Tire pressure",
   version: 2,
   signals: ["samsara_readings"],
   facts: [],
@@ -97,6 +98,22 @@ async function call(role: UserRole, method: string, path: string, body?: unknown
     await closeTestServer(server);
   }
 }
+
+describe("GET /api/ops/playbooks (ORC-K6, for ORC-R2b)", () => {
+  it("lists every playbook the runner loads, with what this caller may do with each", async () => {
+    tables.ops_playbook_settings = [row("confirm"), row("watch", { playbook_key: "*" })];
+    const expected = (canConfigure: boolean, canReview: boolean) => ({
+      playbooks: [{ key: "tires", version: 2, label: "Tire pressure", caseCategory: "maintenance", reviewSection: "maintenance", effectiveMode: "watch", canConfigure, canReview }],
+    });
+    const admin = await call("admin", "GET", "/api/ops/playbooks");
+    expect(admin.status).toBe(200);
+    expect(opsPlaybookListSchema.parse(admin.json)).toEqual(expected(true, true));
+    // The maintenance section's own people review a maintenance check; only the admin configures one (Q-ORC7).
+    expect((await call("technician", "GET", "/api/ops/playbooks")).json).toEqual(expected(false, true));
+    expect((await call("dispatcher", "GET", "/api/ops/playbooks")).json).toEqual(expected(false, false));
+    expectOrgScoped(rec, ORG);
+  });
+});
 
 describe("/api/ops settings (ORC-K4b) — the admin's alone", () => {
   it("only an admin reaches the settings: a fleet manager, who holds settings:manage, is refused (Q-ORC7)", async () => {
@@ -243,6 +260,22 @@ describe("/api/ops settings writes", () => {
     rpc.ops_save_settings = { error: { code: "OP002", message: "mode moved" } };
     expect((await call("admin", "PUT", "/api/ops/cap", { mode: "off", from: "act" })).status).toBe(409);
     expect(audit).not.toHaveBeenCalled();
+  });
+
+  it("acting on every truck needs a fresh sign-in to turn on and nothing to turn off, and the view reads it back (D-ORC34, Q-ORC15)", async () => {
+    rpc.ops_save_settings = [{ mode: "confirm", promotion_id: null, updated_at: "2026-12-03T11:00:00Z" }];
+    const stale = await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { pilotAll: true });
+    expect([stale.status, stale.json.error.code]).toEqual([403, "step_up_required"]);
+    expect(saves()).toEqual([]);
+
+    tables.ops_playbook_settings = [row("confirm", { pilot_all: true })];
+    const on = await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { pilotAll: true }, FRESH);
+    expect(on.status).toBe(200);
+    expect(saves()).toEqual([expect.objectContaining({ p_patch: { pilotAll: true } })]);
+    expect(opsPlaybookSettingsViewSchema.parse(on.json).settings.pilotAll).toBe(true);
+
+    expect((await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { pilotAll: false })).status).toBe(200);
+    expect(saves()).toEqual([expect.objectContaining({ p_patch: { pilotAll: false } })]);
   });
 
   it("the org cap is the row `*`, written with the mode it replaces", async () => {

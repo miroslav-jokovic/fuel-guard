@@ -45,10 +45,12 @@ const { opsRouter } = await import("./routes.js");
 const declare = (key: string, caseCategory: "maintenance" | "route") =>
   definePlaybook<Record<string, never>, "not_yet">({
     key,
+    label: `The ${key} check`,
     version: 1,
     signals: ["samsara_readings"],
     facts: [],
     holdReasons: ["not_yet"],
+    holdLabels: { not_yet: "Too early to say" },
     gate: () => ({ act: true }),
     actions: ["messaging.message_driver"],
     recheckAfterMin: 15,
@@ -99,16 +101,16 @@ describe("who reviews (D-ORC31: derived from the case category's section)", () =
     expect(rec.rpcs()).toEqual([]);
   });
 
-  it("a category no section owns yet has no reviewer: refused, never given one by a guess", async () => {
-    const { status, json } = await call("admin", "GET", "/api/ops/reviews/sample?playbook=detour");
-    expect([status, json.error.code]).toEqual([409, "no_reviewer"]);
+  it("every category's reviewer is the section lane C's map gives it: a route check is dispatch's, not maintenance's", async () => {
+    expect((await call("dispatcher", "GET", "/api/ops/reviews/sample?playbook=detour")).status).toBe(200);
+    expect((await call("technician", "GET", "/api/ops/reviews/sample?playbook=detour")).status).toBe(403);
     expect((await call("admin", "GET", "/api/ops/reviews/sample?playbook=nope")).status).toBe(404);
     expect((await call("admin", "GET", "/api/ops/reviews/sample")).status).toBe(404);
   });
 });
 
 describe("GET /api/ops/reviews/sample", () => {
-  it("is the seeded draw of one carrier day, with the facts, the caller's own verdict and whether they approved it", async () => {
+  it("is the seeded draw of one carrier day, with the facts, the caller's own verdict, whether they approved it, and the playbook's words for its holds", async () => {
     const hold = { ...actStep, step_key: "verify", attempt: 2 };
     steps = (q) => {
       if (has(q, "kind", "act")) return [actStep];
@@ -124,7 +126,7 @@ describe("GET /api/ops/reviews/sample", () => {
     const { status, json } = await call("fleet_manager", "GET", "/api/ops/reviews/sample?playbook=tires&day=2026-12-02");
     expect(status).toBe(200);
     expect(opsReviewSampleSchema.parse(json)).toEqual(json);
-    expect(json).toMatchObject({ playbook: "tires", day: "2026-12-02", seed: `${ORG}|tires|2026-12-02`, section: "maintenance", truncated: false });
+    expect(json).toMatchObject({ playbook: "tires", day: "2026-12-02", seed: `${ORG}|tires|2026-12-02`, section: "maintenance", holdLabels: { not_yet: "Too early to say" }, truncated: false });
     expect(json.items).toEqual([
       expect.objectContaining({ stepKey: "first", decision: "act", why: "sampled", outcome: "acted", facts: { idleMin: 42 }, factsOmittedBytes: null, myVerdict: "real", reviewers: 1, ownApproval: true }),
       expect.objectContaining({ stepKey: "verify", decision: "hold", why: "sampled", holdReason: "not_yet", facts: null, factsOmittedBytes: 5000, myVerdict: null, reviewers: 0, ownApproval: false }),
@@ -135,6 +137,8 @@ describe("GET /api/ops/reviews/sample", () => {
       { method: "gte", args: ["created_at", "2026-12-02T06:00:00.000Z"] },
       { method: "lt", args: ["created_at", "2026-12-03T06:00:00.000Z"] },
       { method: "eq", args: ["detail->>playbook", "tires"] },
+      // A confirmed action's own `acted` step is the decision's execution, never a second candidate (D-ORC39).
+      { method: "is", args: ["detail->>approvedBy", null] },
     ]));
   });
 

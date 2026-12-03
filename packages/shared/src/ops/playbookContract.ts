@@ -43,6 +43,11 @@ export interface OpsLimits {
 export interface PlaybookContract<TFacts, THold extends string, TSignal = unknown> {
   /** Lower snake case, unique; also the policy principal's name (`policy:<key>`). */
   key: string;
+  /**
+   * The playbook's name in words — what every screen that lists it says (ORC-K6, for ORC-R2b's pages): "Idling",
+   * never `idling`. Declared beside the key, so a list on the web is never a second registry of names.
+   */
+  label: string;
   /** Bumped on any change to the gate or actions; recorded on every step and audit row. */
   version: number;
   /**
@@ -93,6 +98,16 @@ export interface PlaybookContract<TFacts, THold extends string, TSignal = unknow
   /** Action keys from the capability registry (`ACTION_REGISTRY`). */
   actions: readonly string[];
   recheckAfterMin: number;
+  /**
+   * How long a decided action may wait for its moment (D-ORC38, ORC-K6): an executor that answers "not now"
+   * (quiet hours, a 429's Retry-After, the app's motion lock, a suppression) defers the action instead of
+   * spending it, and a deferral that would end later than this many minutes after the FIRST one ends the action
+   * `expired` (0704 `ops_defer_action`). Absent = `recheckAfterMin`: a decision is never kept longer than the
+   * playbook takes to decide again on fresh facts, so a playbook that never said how long its decisions keep gets
+   * the shortest bound it already declared, never an engine-wide guess. Idling's is "until the next window opens"
+   * (lane P declares it); the gate re-runs before every deferred send either way (`opsDeferredMaxMin`).
+   */
+  maxDeferMin?: number;
   maxAttempts: number;
   escalation: readonly OpsEscalationRung[];
   caseCategory: FollowUpCategory;
@@ -107,6 +122,28 @@ const KEY_RE = /^[a-z][a-z0-9_]{1,40}$/;
 /** Hold reasons the ENGINE emits before or after the gate. A playbook may not reuse them for its own. */
 export const OPS_ENGINE_HOLDS = ["stale_fact", "missing_fact", "driver_limit", "org_limit"] as const;
 export type OpsEngineHold = (typeof OPS_ENGINE_HOLDS)[number];
+
+/**
+ * D-ORC35 (ORC-K6): the engine's one suppression, read before every driver-facing action. Each holds the driver's
+ * message — never an office case (D-ORC10: urgent office cases still open) — and is re-checked every
+ * `OPS_SUPPRESSION_RECHECK_MIN`. Kept apart from `OPS_ENGINE_HOLDS` because those END a run and these never do.
+ */
+export const OPS_SUPPRESSION_HOLDS = ["in_shop", "inactive", "driving"] as const;
+export type OpsSuppressionHold = (typeof OPS_SUPPRESSION_HOLDS)[number];
+export const OPS_SUPPRESSION_RECHECK_MIN = 15;
+
+/**
+ * What an executor may answer besides a result (D-ORC38, ORC-K6): `opted_out` — the driver opted out of the
+ * message's category (D-ORC37, lane M's outcome) — is a recorded hold, not a failure, and spends no attempt.
+ */
+export const OPS_EXECUTION_HOLDS = ["opted_out"] as const;
+export type OpsExecutionHold = (typeof OPS_EXECUTION_HOLDS)[number];
+
+/** D-ORC38: the run waits for a deferral's time (a Samsara 429 on its read, an action not to be sent yet). */
+export const OPS_DEFERRED_HOLD = "deferred";
+
+/** Every hold reason the engine writes itself; a playbook may not declare one of these as its own. */
+const ENGINE_OWNED_HOLDS: readonly string[] = [...OPS_ENGINE_HOLDS, ...OPS_SUPPRESSION_HOLDS, ...OPS_EXECUTION_HOLDS, OPS_DEFERRED_HOLD];
 
 export class PlaybookContractError extends Error {
   constructor(key: string, problem: string) {
@@ -123,6 +160,7 @@ export function definePlaybook<TFacts, THold extends string, TSignal = unknown>(
     throw new PlaybookContractError(p.key, problem);
   };
   if (!KEY_RE.test(p.key)) fail("key must be lower snake case, 2–41 characters");
+  if (typeof p.label !== "string" || !p.label.trim() || p.label.length > 80) fail("label must name the playbook in 1–80 characters");
   if (!Number.isInteger(p.version) || p.version < 1) fail("version must be an integer ≥ 1");
   if (p.evidenceCarriesFrom !== undefined && (!Number.isInteger(p.evidenceCarriesFrom) || p.evidenceCarriesFrom < 1 || p.evidenceCarriesFrom >= p.version)) {
     fail("evidenceCarriesFrom must be an integer ≥ 1 and below version");
@@ -135,7 +173,7 @@ export function definePlaybook<TFacts, THold extends string, TSignal = unknown>(
     if (!f.source.trim()) fail(`fact "${f.key}" needs a source`);
   }
   if (new Set(p.holdReasons).size !== p.holdReasons.length) fail("hold reasons must be unique");
-  for (const h of p.holdReasons) if ((OPS_ENGINE_HOLDS as readonly string[]).includes(h)) fail(`hold "${h}" is the engine's`);
+  for (const h of p.holdReasons) if (ENGINE_OWNED_HOLDS.includes(h)) fail(`hold "${h}" is the engine's`);
   for (const h of p.recheckHolds ?? []) if (!p.holdReasons.includes(h)) fail(`re-check hold "${h}" is not one of its hold reasons`);
   if (new Set(p.recheckHolds ?? []).size !== (p.recheckHolds ?? []).length) fail("re-check holds must be unique");
   if ((p.recheckHolds?.length ?? 0) > 0) {
@@ -147,6 +185,7 @@ export function definePlaybook<TFacts, THold extends string, TSignal = unknown>(
   }
   if (new Set(p.actions).size !== p.actions.length) fail("actions must be unique");
   if (!Number.isInteger(p.recheckAfterMin) || p.recheckAfterMin < 1) fail("recheckAfterMin must be an integer ≥ 1");
+  if (p.maxDeferMin !== undefined && (!Number.isInteger(p.maxDeferMin) || p.maxDeferMin < 1)) fail("maxDeferMin must be an integer ≥ 1");
   if (!Number.isInteger(p.maxAttempts) || p.maxAttempts < 1) fail("maxAttempts must be an integer ≥ 1");
   for (let i = 0; i < p.escalation.length; i++) {
     const rung = p.escalation[i]!;
@@ -183,6 +222,11 @@ export function freshnessHold(
 /** The versions whose decisions count as this version's promotion evidence (D-ORC32), oldest first. */
 export function evidenceVersions(p: Pick<PlaybookContract<unknown, string, unknown>, "version" | "evidenceCarriesFrom">): { from: number; to: number } {
   return { from: p.evidenceCarriesFrom ?? p.version, to: p.version };
+}
+
+/** D-ORC38: how many minutes after its first deferral a decided action may still be sent (`maxDeferMin`). */
+export function opsDeferredMaxMin(p: Pick<PlaybookContract<unknown, string, unknown>, "maxDeferMin" | "recheckAfterMin">): number {
+  return p.maxDeferMin ?? p.recheckAfterMin;
 }
 
 /** True when the gate's hold means "ask again later" for this playbook (ORC-K3b), never for an engine hold. */

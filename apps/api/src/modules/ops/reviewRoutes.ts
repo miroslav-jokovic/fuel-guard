@@ -30,7 +30,7 @@ import { readReviewCandidates, readReviewDetails, recordReview } from "./reviews
  *    review; a harmful verdict trips the breaker in the same transaction (D-ORC33).
  *
  * WHO reviews is derived, never listed: the managers of the section that owns the playbook's case category
- * (D-ORC31, D-ORC41) — `opsReviewSection`, until lane C's map replaces it (reviews.ts says how). The section
+ * (D-ORC31, D-ORC41) — `opsReviewSection`, which reads lane C's `FOLLOW_UP_CATEGORY_SECTION`. The section
  * is a fact of the playbook's declaration, which no static gate at the mount can know, so both routes gate in
  * the handler (routeLedger.ts OPEN_ROUTES), exactly as confirming an action does (D-ORC13).
  */
@@ -53,12 +53,6 @@ function reviewerOf(req: Request, res: Response, deps: OpsRouterDeps, key: unkno
     return null;
   }
   const section = opsReviewSection(c.caseCategory);
-  if (!section) {
-    // No section owns this category yet (lane C's map, D-ORC41): its decisions have no reviewer, and nobody is
-    // given them by a guess.
-    res.status(409).json(apiError("no_reviewer", `No section owns "${c.caseCategory}" checks yet, so nobody can review this one.`));
-    return null;
-  }
   if (!callerCanManage(req.auth!.role ?? null, section, req.auth!.sections ?? null)) {
     res.status(403).json(apiError("forbidden", "Insufficient role"));
     return null;
@@ -111,7 +105,8 @@ export function mountReviewRoutes(router: Router, deps: OpsRouterDeps, h: Helper
           ownApproval: s.actionId !== null && ownApprovals.has(s.actionId),
         }];
       });
-      const body: OpsReviewSample = { playbook: who.c.key, day, seed, section: who.section, items, truncated };
+      const holdLabels = Object.fromEntries(Object.entries(who.c.holdLabels ?? {}).filter((e): e is [string, string] => typeof e[1] === "string"));
+      const body: OpsReviewSample = { playbook: who.c.key, day, seed, section: who.section, holdLabels, items, truncated };
       res.json(body);
     }),
   );
