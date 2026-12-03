@@ -293,6 +293,11 @@ export interface HazmatLoadRow {
   load_id?: string | null;
   /** That load's human reference, attached by the list/detail read — never stored here. */
   load_ref?: string | null;
+  /**
+   * Detail read only (D-LW15): whether the CALLER may approve or send back this record — a HazmatGuard reviewer, or
+   * the load's dispatcher for placards proposed from the driver's BOL. Server-decided; never a role list on screen.
+   */
+  canApprove?: boolean;
   version: number;
   created_by: string | null;
   created_at: string;

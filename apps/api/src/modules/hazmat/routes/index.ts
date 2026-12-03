@@ -13,10 +13,10 @@ import {
   hazmatClearRequestSchema, type HazmatClearRequest,
   hazmatProductsQuerySchema, type HazmatProductsResponse,
   type HazmatAnalyzeResponse,
-  HAZMAT_REVIEW_ROLES,
+  type UserRole,
 } from "@silvicom/shared";
 import { loadDataset, loadReferenceText } from "@hazmat/data";
-import { requireSection, requireAuth, requireOrg, requireRole, requireAdminOnly } from "../../../middleware/auth.js";
+import { requireSection, requireAuth, requireOrg, requireAdminOnly } from "../../../middleware/auth.js";
 import { requireModule } from "../../../middleware/requireModule.js";
 import { apiError, asyncHandler, validateBody } from "../../../lib/http.js";
 import { getSupabaseAdmin } from "../../../lib/supabaseAdmin.js";
@@ -32,6 +32,7 @@ import { startExtractionAnalysis } from "../hazmatExtraction/orchestrate.js";
 import { computeCalc } from "../hazmatCalc.js";
 import { productsByRef, searchProducts } from "../hazmatProducts.js";
 import { notifyDriverOfOutcome } from "../hazmatNotify.js";
+import { mayApproveHazmatRecord, requireHazmatApprover } from "../proposalApprover.js";
 import { gatherPacketData, renderPacketPdf } from "../defensePacket.js";
 import { reproduceRun } from "../reproduce.js";
 
@@ -55,7 +56,6 @@ export function hazmatRouter(): Router {
 
   const canView = requireSection("hazmat", "view");
   const canManage = requireSection("hazmat");
-  const canReview = requireRole(...HAZMAT_REVIEW_ROLES);
   const orgOf = (req: Request): string => req.auth!.orgId!;
   const userOf = (req: Request): string => req.auth!.userId;
   const param = (req: Request, name: string): string => {
@@ -112,7 +112,10 @@ export function hazmatRouter(): Router {
     const admin = getSupabaseAdmin(getAppLocals(req).env);
     const load = await getLoad(admin, orgOf(req), param(req, "id"));
     if (!load) { res.status(404).json(apiError("not_found", "Load not found.")); return; }
-    res.json(load);
+    // Whether THIS caller may approve it (D-LW15): the screen shows Approve from the server's answer, never from a
+    // role list of its own, because the dispatcher's right comes from the load, not the role.
+    const canApprove = await mayApproveHazmatRecord(admin, orgOf(req), userOf(req), req.auth!.role as UserRole | null, param(req, "id"));
+    res.json({ ...(load as Record<string, unknown>), canApprove });
   }));
 
   // ── analysis runs for a load (immutable history — powers the H5 verdict view) ─
@@ -219,8 +222,10 @@ export function hazmatRouter(): Router {
     res.status(202).json(response);
   }));
 
-  // ── review + clear (HAZMAT_REVIEW_ROLES — dispatchers create loads, they do NOT clear them) ──
-  router.post("/loads/:id/review", canReview, validateBody(hazmatReviewRequestSchema), asyncHandler(async (req: Request, res: Response) => {
+  // ── review + clear (HAZMAT_REVIEW_ROLES — dispatchers create loads, they do NOT clear them; D-LW15's one exception,
+  //    a scan-proposed record's own dispatcher, lives in proposalApprover.ts) ──
+  // D-LW15: a scan-proposed record (W6b) is also approved by its load's dispatcher — `requireHazmatApprover`.
+  router.post("/loads/:id/review", canView, requireHazmatApprover, validateBody(hazmatReviewRequestSchema), asyncHandler(async (req: Request, res: Response) => {
     const body = res.locals.body as HazmatReviewRequest;
     const admin = getSupabaseAdmin(getAppLocals(req).env);
     const result = await recordReview(admin, orgOf(req), userOf(req), param(req, "id"), body);
@@ -234,7 +239,7 @@ export function hazmatRouter(): Router {
     res.json({ ok: true, ...(result.to ? { status: result.to } : {}) });
   }));
 
-  router.post("/loads/:id/clear", canReview, validateBody(hazmatClearRequestSchema), asyncHandler(async (req: Request, res: Response) => {
+  router.post("/loads/:id/clear", canView, requireHazmatApprover, validateBody(hazmatClearRequestSchema), asyncHandler(async (req: Request, res: Response) => {
     const body = res.locals.body as HazmatClearRequest;
     const admin = getSupabaseAdmin(getAppLocals(req).env);
     const dataset = loadDataset();

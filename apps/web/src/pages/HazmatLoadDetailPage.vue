@@ -135,7 +135,9 @@ const session = useSessionStore();
 // SP5: this page is `hazmat` view and Loads is `dispatch` view, so a hazmat reviewer without dispatch
 // was offered a way back that the guard answered with the dashboard.
 const opens = useOpens();
-const canReview = computed(() => session.role != null && HAZMAT_REVIEW_ROLES.includes(session.role));
+// D-LW15: the server says whether THIS user may approve — a reviewer, or for placards proposed from the driver's BOL,
+// the load's own dispatcher. The role list alone would hide Approve from the person the owner named.
+const canReview = computed(() => load.value?.canApprove === true || (session.role != null && HAZMAT_REVIEW_ROLES.includes(session.role)));
 const canCancel = computed(() => ["draft", "submitted", "needs_review"].includes(load.value?.status ?? ""));
 const primaryLabel = computed(() =>
   load.value?.status === "draft" ? "Submit & analyze" : load.value?.status === "submitted" ? "Analyze" : "Re-analyze",

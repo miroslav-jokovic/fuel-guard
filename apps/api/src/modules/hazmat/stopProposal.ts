@@ -7,7 +7,8 @@ import {
   type FieldEvidence, type HazmatLoadStatus, type StopPlacardDecision, type StopReadVerdict,
 } from "@silvicom/shared";
 import type { Env } from "../../env.js";
-import { loginForDriver } from "../messaging/index.js";
+import { loginForDriver, notify } from "../messaging/index.js";
+import { placardApproverFor } from "../loads/index.js";
 import { startManualAnalysis } from "./hazmatAnalysis.js";
 import { readEquipmentKind } from "./hazmatEquipment.js";
 import { createLoad, linkDispatchLoad, transitionLoad } from "./hazmatLoads.js";
@@ -102,5 +103,24 @@ export async function proposeStopPlacards(
   }
   // Only a `submitted` record still waits for its first run; anything later already has one.
   const runId = status === "submitted" ? startManualAnalysis(admin, orgId, id, env).runId : null;
+  if (runId) await notifyPlacardApprover(admin, orgId, id, input.loadId);
   return { outcome: "proposed", hazmatLoadId: id, status, linked, runId };
+}
+
+/**
+ * D-LW15: the load's dispatcher is asked to approve, by name, the moment the proposal exists. The HazmatGuard
+ * reviewers are told by the run's flag (`notifyReviewersOfFlag`) as for every record; this one is the person whose
+ * load it is. Best-effort, like every hazmat notification: a push never fails the proposal, and the dedupe key makes a
+ * replay one push. A load with no linked dispatcher leaves the reviewers as the only approvers.
+ */
+async function notifyPlacardApprover(admin: SupabaseClient, orgId: string, hazmatLoadId: string, loadId: string): Promise<void> {
+  const userId = await placardApproverFor(admin, orgId, loadId).catch(() => null);
+  if (!userId) return;
+  await notify(admin, {
+    orgId, userId, category: "hazmat_review",
+    title: "Approve placards for your load",
+    body: "The driver scanned the BOL. Check the proposed placards against the paper and approve them.",
+    severity: "warning", entityType: "hazmat_load", entityId: hazmatLoadId,
+    dedupeKey: `hazmat_placard_approver:${hazmatLoadId}`,
+  }).catch(() => null);
 }

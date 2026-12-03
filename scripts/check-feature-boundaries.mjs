@@ -583,6 +583,10 @@ const API_ALLOW = new Set([
   //   under the `shipping_document` profile with `requestRead` — the IC10 shape, one pipeline (D-DR1).
   //   document-reading imports nothing of loads'; the read gate is wired at the composition root.
   "loads -> document-reading",
+  // · hazmat -> loads — LOAD-WIZARD-PLAN Q-LW1 → D-LW15 (owner, 2026-12-03): placards proposed from a driver's BOL are
+  //   approved by the dispatcher of that load and truck, and only loads knows who that is (`placardApproverFor`,
+  //   read through mcleod's dispatcher links). loads imports nothing of hazmat's.
+  "hazmat -> loads",
   // · inspections -> fleetpal — IC11 (INSPECTION-CHALLENGE-PLAN D-IC14): the repair record proposes the
   //   FleetPal work orders on an inspected unit; FleetPal's tables are read through its index
   //   (`readWorkOrdersOnUnits`), as the dispatch board reads `readUnitMaintenance`.

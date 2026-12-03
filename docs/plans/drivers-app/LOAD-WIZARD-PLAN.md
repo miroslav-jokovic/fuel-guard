@@ -94,6 +94,14 @@ instead of Option A first). Enterprise plan D-DA4 (Option A first) is superseded
   (172.506(a)(1)); the photo makes it evidence instead of a hope.
 - **D-LW8, approval time.** Unapproved after 10 min → safety is pushed and the driver's screen offers one-tap call.
   Who approves at night and on weekends is **Q-LW1**.
+- **D-LW15, who approves (Q-LW1, owner 2026-12-03).** The dispatcher of the load — `loads.dispatcher_external_id`,
+  else the truck's McLeod fleet dispatcher, each resolved to a login through McLeod's dispatcher links
+  (`loads/placardApprover.ts`), read at request time so a reassigned load moves its approval — is pushed "Approve
+  placards for your load" when the proposal exists and may approve or send it back. Only for a record a driver's scan
+  proposed (`source_read_id`) or a correction of one: HazmatGuard's D6 ("dispatchers do NOT clear") still holds for
+  everything the office writes, because there the dispatcher is the author. The HazmatGuard reviewers keep approving
+  everything and are D-LW8's escalation. A person chosen in Settings (the ruling's later half) replaces the dispatcher
+  lookup, not the gate (`hazmat/proposalApprover.ts`). Training: Q-LW6.
 - **D-LW9, the approved placard feeds the route.** The approved hazmat classes and the read gross weight become the
   load's HERE truck profile, which closes `liveMapLoadRoute.ts:62-66`'s open TC4 for every load with a read BOL.
 
@@ -155,7 +163,15 @@ app), S7 (Firebase for Android push, logins), S5 (device gate).
 
 - **Q-LW1. Who approves placards at night and on weekends?** The 10-minute escalation (D-LW8) needs a named on-call
   person or role; a driver cannot leave a shipper unplacarded. Recommend: dispatch on shift, then the safety on-call
-  phone.
+  phone. **RULED 2026-12-03 (owner): "the dispatcher related to the truck, the driver and the load; later a person we
+  approve in Settings."** → D-LW15.
+- **Q-LW6. Is every dispatcher who approves placards hazmat-trained (49 CFR 172.704)?** (added 2026-12-03, from
+  D-LW15.) Approving the placards a truck shows is hazmat-employee work, and the clear's attestation says "I attest I
+  am trained under 49 CFR 172 Subpart H". 360 holds hazmat training records for DRIVERS (`hazmat_training`, DQ), not
+  for office staff, so it cannot check the dispatcher's. Candidates: (a) trust the attestation, as HazmatGuard does for
+  its reviewers today; (b) record office training in 360 and refuse an approval without a current one; (c) keep
+  dispatchers out until (b). **Recommendation: (a) now, (b) next** — (a) is exactly what every reviewer approval rests
+  on today, and (b) is one more evidence kind on the person, not a new flow.
 - **Q-LW2. Does our HERE contract include the HERE SDK Navigate licence, and for how many devices?** HERE's public
   self-serve plans are Limited and Base; a "Pro" plan appears only in one third-party source and could not be confirmed.
   Answer decides D-LW12's branch. Recommend: read the contract, and if absent ask HERE for a per-device quote.
