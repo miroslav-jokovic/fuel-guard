@@ -7,9 +7,10 @@ import {
   DataWorkspace,
   FilterBar,
   TablePagination,
+  useQueryState,
   type DataTableColumn,
 } from "@silvicom/ui";
-import type { OpsPlaybookSettingsView, Vehicle } from "@silvicom/shared";
+import { matchesRecordSearch, type OpsPlaybookSettingsView, type Vehicle } from "@silvicom/shared";
 import FilterSelect from "@/components/ui/FilterSelect.vue";
 import { useVehiclesQuery } from "@/composables/useVehicles";
 import { useToastStore } from "@/stores/toast";
@@ -64,18 +65,23 @@ const dirty = computed(
 );
 
 const isActive = (v: Vehicle) => v.status === "active" && v.winding_down !== true;
-const search = ref("");
-const show = ref("");
-const page = ref(1);
+// The table's state is in the URL (D-US2), scoped so it never collides with the page's own `?playbook=`.
+const qs = useQueryState("trucks");
+const search = qs.param("q");
+const show = qs.param("show", ["pilot", "holdout", "none"]);
+const page = qs.page();
 const PAGE_SIZE = 20;
-const rows = computed(() => {
-  const q = search.value.trim().toLowerCase();
-  return (vehicles.data.value ?? [])
+const rows = computed(() =>
+  (vehicles.data.value ?? [])
     .filter((v) => isActive(v) || draft.value.has(v.id))
     .filter((v) => !show.value || choiceOf(v.id) === show.value)
-    .filter((v) => !q || [v.unit_number, v.make, v.model, v.plate].some((x) => (x ?? "").toLowerCase().includes(q)));
-});
+    .filter((v) => matchesRecordSearch(search.value, { units: [v.unit_number], names: [v.make, v.model], ids: [v.plate] })),
+);
 watch([search, show], () => (page.value = 1));
+function clearFilters(): void {
+  search.value = "";
+  show.value = "";
+}
 const pageRows = computed(() => rows.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE));
 const showOptions = [
   { value: "pilot", label: "Pilot" },
@@ -117,7 +123,15 @@ async function onSave(): Promise<void> {
         </BaseButton>
       </div>
     </div>
-    <FilterBar v-model:search="search" embedded search-placeholder="Search trucks…" :count="rows.length" count-label="trucks">
+    <FilterBar
+      v-model:search="search"
+      embedded
+      search-placeholder="Search trucks…"
+      :count="rows.length"
+      count-label="trucks"
+      :active-count="show ? 1 : 0"
+      @clear-all="clearFilters"
+    >
       <template #filters>
         <FilterSelect v-model="show" label="Show" :options="showOptions" />
       </template>
