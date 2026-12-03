@@ -14,6 +14,7 @@ describe("ops store (ORC-K3) — org-scoped, and the global switch fails closed"
     await store.readStep(ORG, run, "message_driver", 1);
     await store.countSteps(ORG, "idling", ["acted"], "2026-12-03T06:00:00Z", "d1");
     await store.countWaits(ORG, run, new Date("2026-12-03T15:00:00Z"));
+    await store.runsForSources(ORG, "idling", "idle_episode", ["e1"], "2026-12-03T00:00:00Z");
     expectOrgScoped(rec, ORG, { exempt: ["ops_global_switch"] });
   });
 

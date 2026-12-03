@@ -45,6 +45,7 @@ export function createOpsMemoryStore(now: () => Date, orgId = "00000000-0000-400
   const steps: OpsMemoryStore["steps"] = [];
   const actions: MemoryAction[] = [];
   const leases = new Map<string, number>();
+  const reasons = new Map<string, string>();
   let crash: keyof OpsStore | null = null;
   const maybeCrash = (m: keyof OpsStore) => {
     if (crash === m) {
@@ -108,6 +109,7 @@ export function createOpsMemoryStore(now: () => Date, orgId = "00000000-0000-400
       r.version += 1;
       r.locked_by = null;
       if (s.event === "wait") r.due_at = s.dueAt;
+      if ("reason" in s) reasons.set(r.id, s.reason);
     },
     async recordStep(s) {
       maybeCrash("recordStep");
@@ -160,7 +162,12 @@ export function createOpsMemoryStore(now: () => Date, orgId = "00000000-0000-400
     async startRun(r) {
       const open = runs.find((x) => x.org_id === r.orgId && x.playbook_key === r.playbookKey && x.subject_id === r.subjectId && !["resolved", "held", "failed", "cancelled"].includes(x.state));
       if (open) return { runId: open.id, created: false };
-      return { runId: store.addRun({ org_id: r.orgId, playbook_key: r.playbookKey, playbook_version: r.version, subject_kind: r.subjectKind, subject_id: r.subjectId, vehicle_id: r.vehicleId ?? null }).id, created: true };
+      return { runId: store.addRun({ org_id: r.orgId, playbook_key: r.playbookKey, playbook_version: r.version, subject_kind: r.subjectKind, subject_id: r.subjectId, vehicle_id: r.vehicleId ?? null, source_kind: r.sourceKind ?? null, source_id: r.sourceId ?? null }).id, created: true };
+    },
+    async runsForSources(org, playbookKey, sourceKind, sourceIds, since) {
+      return runs
+        .filter((x) => x.org_id === org && x.playbook_key === playbookKey && x.source_kind === sourceKind && x.source_id !== null && sourceIds.includes(x.source_id) && x.created_at >= since)
+        .map((x) => ({ sourceId: x.source_id!, state: x.state, reason: x.state === "resolved" ? null : (reasons.get(x.id) ?? null) }));
     },
   };
   return store;

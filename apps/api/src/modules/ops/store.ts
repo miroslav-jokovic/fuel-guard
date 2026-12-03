@@ -47,6 +47,14 @@ export interface OpsStepInput {
   detail?: Record<string, unknown> | null;
 }
 
+/** One run a detector started for a signal, as `runsForSources` returns it. */
+export interface OpsSourceRun {
+  sourceId: string;
+  state: OpsRunState;
+  /** Why it ended `held`, `failed` or `cancelled`; null while open or once resolved. */
+  reason: string | null;
+}
+
 export interface OpsSwitches {
   /** `ops.disabled` (0700). True when the row could not be read — fail closed. */
   globalDisabled: boolean;
@@ -73,6 +81,12 @@ export interface OpsStore {
   readStep(orgId: string, run: OpsRunRow, stepKey: string, attempt: number): Promise<{ outcome: OpsStepOutcome; actionId: string | null } | null>;
   /** Opens a run for a subject, or joins the one already open (0691 ops_start_run). Called by detectors. */
   startRun(r: { orgId: string; playbookKey: string; version: number; subjectKind: string; subjectId: string; vehicleId?: string | null; sourceKind?: string | null; sourceId?: string | null }): Promise<{ runId: string; created: boolean }>;
+  /**
+   * Every run this playbook started for these signals since `since` (ORC-K3b) — how a detector starts ONE run
+   * per signal and does not open a new one each tick after the last ended. Open runs dedupe by subject in SQL
+   * (0691 `ops_start_run`); an ENDED run is the detector's to judge, by its state and reason.
+   */
+  runsForSources(orgId: string, playbookKey: string, sourceKind: string, sourceIds: readonly string[], since: string): Promise<OpsSourceRun[]>;
   /**
    * ELAPSED waits of a run — its cycle is this + 1, the attempt every action key of the cycle uses. Only a
    * wait whose due time has passed counts: the wait step is written before the run is settled, so a process
@@ -230,6 +244,22 @@ export function supabaseOpsStore(admin: SupabaseClient): OpsStore {
       const row = (Array.isArray(data) ? data[0] : data) as { run_id: string; created: boolean } | null;
       if (error || !row) return fail("ops_start_run", error);
       return { runId: row.run_id, created: row.created };
+    },
+
+    async runsForSources(orgId, playbookKey, sourceKind, sourceIds, since) {
+      if (sourceIds.length === 0) return [];
+      // `created_at >= since` keeps the read inside the months the signals can have runs in (partition pruning).
+      const { data, error } = await admin
+        .from("ops_playbook_runs")
+        .select("source_id, state, reason")
+        .eq("org_id", orgId)
+        .eq("playbook_key", playbookKey)
+        .eq("source_kind", sourceKind)
+        .in("source_id", [...sourceIds])
+        .gte("created_at", since)
+        .limit(5000);
+      if (error) fail("runs for sources", error);
+      return ((data ?? []) as Array<{ source_id: string; state: OpsRunState; reason: string | null }>).map((r) => ({ sourceId: r.source_id, state: r.state, reason: r.reason }));
     },
 
     async countWaits(orgId, run, now) {
