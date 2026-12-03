@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { IDLE_TEXT_HOLDS, idleTextDecision, type IdleTextFacts } from "../../idleTexts.js";
 import { isRecheckHold } from "../playbookContract.js";
-import { IDLING_FINAL_HOLDS, IDLING_HOLDS, idlingDecision, idlingPlaybook, type IdlingFacts, type IdlingHold } from "./idling.js";
+import { IDLING_FINAL_HOLDS, IDLING_HOLDS, idlingCapability, idlingChannel, idlingDecision, idlingPlaybook, type IdlingFacts, type IdlingHold } from "./idling.js";
 
 // ORC-P1 (OPERATIONS-ORCHESTRATOR-PLAN D-ORC20: "a gate test per hold reason"). The facts mirror idleTexts.test.ts:
 // a truck idling 25 minutes at noon Chicago (18:00Z), inside the texting window, every check passing.
@@ -30,10 +30,11 @@ function gateFacts(idleMin = 25, now = NOON): IdleTextFacts {
   };
 }
 
-const wrap = (gate: IdleTextFacts): IdlingFacts => ({
+const wrap = (gate: IdleTextFacts, hasLiveApp = false): IdlingFacts => ({
   open: true,
   position: { sampledAt: gate.episode.latest.sampledAt },
   gate,
+  hasLiveApp,
   driverId: "00000000-0000-4000-8000-00000000d001",
   carrier: "Silvicom",
   unitNumber: "765",
@@ -89,7 +90,7 @@ describe("idling playbook (ORC-P1) — the gate is idleTextDecision", () => {
 
   it("declares every hold the gate can return, and only those: the send path's own two are not the gate's", () => {
     expect([...IDLING_HOLDS].sort()).toEqual((Object.keys(HOLD_CASES) as IdlingHold[]).sort());
-    expect(Object.keys(IDLE_TEXT_HOLDS).filter((h) => !IDLING_HOLDS.includes(h as IdlingHold)).sort()).toEqual(["send_failed", "stopped_before_text"]);
+    expect(Object.keys(IDLE_TEXT_HOLDS).filter((h) => !IDLING_HOLDS.includes(h as IdlingHold)).sort()).toEqual(["handed_to_playbook", "send_failed", "stopped_before_text"]);
   });
 
   it("re-checks every hold but STOP, a minute later — IDLE-TEXTS' cadence (ORC-K3b)", () => {
@@ -100,5 +101,50 @@ describe("idling playbook (ORC-P1) — the gate is idleTextDecision", () => {
 
   it("a closed episode's facts answer not_idle rather than throwing", () => {
     expect(idlingDecision({ ...wrap(gateFacts()), open: false, gate: null })).toEqual({ hold: "not_idle" });
+  });
+});
+
+describe("idling playbook v2 (ORC-P2) — the channel choice replaces the SMS consent check (D-ORC18)", () => {
+  const live = (f: IdleTextFacts) => wrap(f, true);
+
+  it("is version 2 and may use both channels: our driver app, then SMS", () => {
+    expect(idlingPlaybook.version).toBe(2);
+    expect(idlingPlaybook.actions).toEqual(["messaging.message_driver", "messaging.text_driver"]);
+  });
+
+  it("a driver with a live app is messaged in the app, whatever the texting consent", () => {
+    for (const consent of ["none", "agreed"] as const) {
+      const f = live({ ...gateFacts(), driver: { ...gateFacts().driver!, consent } });
+      expect(idlingPlaybook.gate(f)).toEqual({ act: true });
+      expect(idlingCapability(idlingChannel(f))).toBe("messaging.message_driver");
+    }
+    // No phone on the roster: the app still reaches them.
+    const noPhone = live({ ...gateFacts(), driver: { ...gateFacts().driver!, phone: null, consent: "none" } });
+    expect(idlingPlaybook.gate(noPhone)).toEqual({ act: true });
+  });
+
+  it("a driver without a live app is texted only on an agreed number; otherwise held with the line's own reason", () => {
+    const agreed = wrap(gateFacts());
+    expect(idlingPlaybook.gate(agreed)).toEqual({ act: true });
+    expect(idlingCapability(idlingChannel(agreed))).toBe("messaging.text_driver");
+    expect(idlingPlaybook.gate(wrap(HOLD_CASES.no_consent(gateFacts())))).toEqual({ hold: "no_consent" });
+    expect(idlingPlaybook.gate(wrap(HOLD_CASES.no_phone(gateFacts())))).toEqual({ hold: "no_phone" });
+  });
+
+  it("a STOP holds on both channels, and outside texting hours both are held", () => {
+    expect(idlingPlaybook.gate(live(HOLD_CASES.stopped(gateFacts())))).toEqual({ hold: "stopped" });
+    expect(idlingPlaybook.gate(live(HOLD_CASES.quiet_hours(gateFacts())))).toEqual({ hold: "quiet_hours" });
+  });
+
+  it("every other hold is the gate's, on either channel", () => {
+    for (const h of IDLING_HOLDS.filter((x) => !["no_phone", "no_consent"].includes(x))) {
+      expect(idlingPlaybook.gate(live(HOLD_CASES[h](gateFacts())))).toEqual({ hold: h });
+    }
+  });
+
+  it("names no capability for a step that sends nothing", () => {
+    expect(idlingCapability({ step: "call" })).toBeNull();
+    expect(idlingCapability({ step: "hold", reason: "quiet_hours" })).toBeNull();
+    expect(idlingCapability(idlingChannel({ ...wrap(gateFacts()), gate: null }))).toBeNull();
   });
 });

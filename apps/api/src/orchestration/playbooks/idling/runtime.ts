@@ -1,9 +1,12 @@
 // The idling playbook's runtime (OPERATIONS-ORCHESTRATOR-PLAN ORC-P1, D-ORC21.1): what only the API can do around
 // the pure declaration in packages/shared (`idlingPlaybook`) — read the facts for one run's stop, say whether the
-// stop is over, and name the message the gate's "act" means. In P1 the runner records that message as `would_act`
-// and sends nothing (Watch, D-ORC11).
+// stop is over, and name the message the gate's "act" means. In Watch the runner records that message as
+// `would_act` and sends nothing (D-ORC11).
+//
+// ORC-P2: the message goes by the channel `idlingChannel` names (our driver app first, then SMS, D-ORC18), so the
+// capability planned — and recorded on a Watch step — is `messaging.message_driver` or `messaging.text_driver`.
 import { createHash } from "node:crypto";
-import { idleTextMessage, idlingDecision, idlingPlaybook, type IdleTextKind, type IdlingFacts, type IdlingHold } from "@silvicom/shared";
+import { idleTextMessage, idlingCapability, idlingChannel, idlingDecision, idlingPlaybook, type IdleTextKind, type IdlingFacts, type IdlingHold } from "@silvicom/shared";
 import type { OpsPlannedAction, OpsRunRow, PlaybookRuntime } from "../../../modules/ops/index.js";
 import type { ReadIdlingWorld } from "./world.js";
 
@@ -33,13 +36,13 @@ export function idlingRuntime(readWorld: ReadIdlingWorld): PlaybookRuntime<Idlin
         // hear from it: fresh → the idling ended (`resolved`); silent → the engine holds on the data (GRAY).
         const sampledAt = run.vehicle_id ? (world.sampledAt.get(run.vehicle_id) ?? null) : null;
         return {
-          facts: { open: false, position: sampledAt ? { sampledAt } : null, gate: null, driverId: null, carrier: world.carrier, unitNumber: "", idleMinutes: 0 },
+          facts: { open: false, position: sampledAt ? { sampledAt } : null, gate: null, driverId: null, hasLiveApp: false, carrier: world.carrier, unitNumber: "", idleMinutes: 0 },
           observedAt: { position: sampledAt },
         };
       }
       const sampledAt = ep.gate.episode.latest.sampledAt;
       return {
-        facts: { open: true, position: { sampledAt }, gate: ep.gate, driverId: ep.driverId, carrier: world.carrier, unitNumber: ep.unitNumber, idleMinutes: ep.idleMinutes },
+        facts: { open: true, position: { sampledAt }, gate: ep.gate, driverId: ep.driverId, hasLiveApp: ep.hasLiveApp, carrier: world.carrier, unitNumber: ep.unitNumber, idleMinutes: ep.idleMinutes },
         observedAt: { position: sampledAt },
       };
     },
@@ -50,18 +53,23 @@ export function idlingRuntime(readWorld: ReadIdlingWorld): PlaybookRuntime<Idlin
 
     plan(f: IdlingFacts, run: OpsRunRow): readonly OpsPlannedAction[] {
       const d = idlingDecision(f);
-      if (!("send" in d) || !f.driverId) return [];
+      // The gate passed, so the channel is one that sends; `null` here would be a gate/channel disagreement, and
+      // planning nothing is the safe answer to it (the run waits and asks again).
+      const channel = idlingChannel(f);
+      const capability = idlingCapability(channel);
+      if (!("send" in d) || !f.driverId || !capability) return [];
       return [
         {
-          // The kind is the step key: a stop's first, second and evening texts are three different decisions.
+          // The kind is the step key: a stop's first, second and evening messages are three different decisions,
+          // whatever channel each goes by.
           stepKey: d.send,
-          capability: "messaging.message_driver",
+          capability,
           request: {
             driverId: f.driverId,
-            text: idleTextMessage(f.carrier, f.unitNumber, f.idleMinutes, d.send),
+            text: idleTextMessage(f.carrier, f.unitNumber, f.idleMinutes, d.send, channel.step === "driver_app" ? "app" : "sms"),
             messageId: idlingMessageId(run.id, d.send),
             runId: run.id,
-            templateKey: `idle_text_${d.send}`,
+            templateKey: channel.step === "driver_app" ? `idle_app_${d.send}` : `idle_text_${d.send}`,
           },
           driverId: f.driverId,
         },

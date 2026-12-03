@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { idleTextDecision, type IdleTextFacts, type IdleTextKind, type LoadStopFact } from "@silvicom/shared";
+import { idleTextDecision, type IdleTextFacts, type IdleTextKind, type LoadStopFact, type OpsMode } from "@silvicom/shared";
 import { createOpsMemoryStore, type OpsMemoryStore } from "../../../testing/opsMemoryStore.js";
-import { opsTick, type AnyPlaybookRuntime, type OpsRunnerDeps } from "../../../modules/ops/index.js";
+import { opsTick, type AnyPlaybookRuntime, type OpsActionExecutor, type OpsRunnerDeps } from "../../../modules/ops/index.js";
+import { asExecution } from "../executors.js";
 import { IDLING_MAX_RUNS_PER_STOP, startIdlingRuns } from "./detector.js";
 import { idlingMessageId, idlingRuntime } from "./runtime.js";
 import { ownRecord, type IdlingWorld } from "./world.js";
@@ -27,6 +28,13 @@ interface Scenario {
   stops?: LoadStopFact[];
   /** The truck's newest sample is frozen through these minutes (a gap in the feed). */
   gap?: [number, number];
+  /** ORC-P2: the driver's app checked in this week (D-ORC18). Default: no live app, an agreed number. */
+  hasLiveApp?: boolean;
+  consent?: "agreed" | "none" | "stopped";
+  /** ORC-P2: the org's mode for the playbook, and its pilot. Default Watch, no pilot. */
+  mode?: OpsMode;
+  pilot?: string[];
+  executors?: Record<string, OpsActionExecutor>;
 }
 
 function gate(s: Scenario, now: Date, textsSent: IdleTextFacts["episode"]["textsSent"], driverToday: string[]): IdleTextFacts {
@@ -42,28 +50,29 @@ function gate(s: Scenario, now: Date, textsSent: IdleTextFacts["episode"]["texts
     airTempF: 55,
     hasApu: false,
     ptoActive: false,
-    driver: { phone: "+17085550123", consent: "agreed", idleTextsToday: driverToday },
+    driver: { phone: "+17085550123", consent: s.consent ?? "agreed", idleTextsToday: driverToday },
   };
 }
 
 function harness(s: Scenario) {
   let now = T0;
   const store: OpsMemoryStore = createOpsMemoryStore(() => now, ORG);
-  store.switches.playbookMode = "watch";
+  store.switches.playbookMode = s.mode ?? "watch";
+  store.switches.pilotVehicleIds = s.pilot ?? [];
   const open = (t: Date) => t.getTime() >= at(15).getTime() && t.getTime() < at(s.endsAt).getTime();
   const readWorld = async (_org: string, t: Date): Promise<IdlingWorld> => {
     const own = ownRecord(await store.recentActs(ORG, "idling", ["would_act", "acted"], new Date(t.getTime() - 86_400_000).toISOString()));
     const episodes = new Map<string, IdlingWorld["episodes"] extends Map<string, infer V> ? V : never>();
     if (open(t)) {
       const g = gate(s, t, own.byStop.get(STOP) ?? [], own.byDriver.get(DRIVER) ?? []);
-      episodes.set(STOP, { vehicleId: TRUCK, gate: g, driverId: DRIVER, unitNumber: "765", idleMinutes: (t.getTime() - T0.getTime()) / 60_000 });
+      episodes.set(STOP, { vehicleId: TRUCK, gate: g, driverId: DRIVER, hasLiveApp: s.hasLiveApp ?? false, unitNumber: "765", idleMinutes: (t.getTime() - T0.getTime()) / 60_000 });
     }
-    return { mode: "watch", carrier: "Silvicom", episodes, sampledAt: new Map([[TRUCK, new Date(t.getTime() - 12_000).toISOString()]]) };
+    return { carrier: "Silvicom", episodes, sampledAt: new Map([[TRUCK, new Date(t.getTime() - 12_000).toISOString()]]) };
   };
   const deps: OpsRunnerDeps = {
     store,
     playbooks: new Map([["idling", idlingRuntime(readWorld) as AnyPlaybookRuntime]]),
-    executors: {},
+    executors: s.executors ?? {},
     audit: async () => true,
     dayStart: async () => "2026-12-01T06:00:00.000Z",
     worker: "runner-a",
@@ -124,6 +133,87 @@ describe("idling playbook (ORC-P1) — parity with IDLE-TEXTS, in Watch", () => 
     expect(h.wouldAct()).toEqual(h.idleTexts);
     expect(h.store.steps.some((x) => x.holdReason === "stale_position")).toBe(true);
     expect(h.store.runs).toHaveLength(1);
+  });
+});
+
+describe("idling playbook v2 (ORC-P2) — our app first, then SMS, and every path inert in Watch", () => {
+  /** Executors that only count: in Watch the runner must never reach one. */
+  function counting() {
+    const calls: Array<{ capability: string; request: Record<string, unknown> }> = [];
+    const make = (capability: string): OpsActionExecutor => ({
+      execute: async (a) => {
+        calls.push({ capability, request: a.request });
+        return { kind: "succeeded", result: {} };
+      },
+    });
+    return { calls, executors: { "messaging.message_driver": make("messaging.message_driver"), "messaging.text_driver": make("messaging.text_driver") } };
+  }
+  const capabilities = (h: ReturnType<typeof harness>) =>
+    h.store.steps.filter((x) => x.kind === "act").map((x) => [x.stepKey, x.outcome, (x.detail as { capability?: string }).capability]);
+
+  it.each([
+    ["a live app", { hasLiveApp: true }, "messaging.message_driver"],
+    ["no live app and an agreed number", { hasLiveApp: false, consent: "agreed" as const }, "messaging.text_driver"],
+    ["a live app and a number that never agreed", { hasLiveApp: true, consent: "none" as const }, "messaging.message_driver"],
+  ])("in Watch, a driver with %s would be messaged by %s — with every executor registered, none is called and nothing is opened", async (_why, who, capability) => {
+    const x = counting();
+    const h = harness({ endsAt: 130, ...who, executors: x.executors });
+    await h.play(135);
+    expect(capabilities(h)).toEqual([["first", "would_act", capability], ["second", "would_act", capability]]);
+    expect(x.calls).toEqual([]);
+    expect(h.store.actions).toEqual([]);
+  });
+
+  it("in Watch, a driver with no live app and no agreed number is held no_consent: no channel may reach them, so nothing is recorded as would-send", async () => {
+    const x = counting();
+    const h = harness({ endsAt: 90, hasLiveApp: false, consent: "none", executors: x.executors });
+    await h.play(95);
+    expect(capabilities(h)).toEqual([]);
+    expect(h.store.steps.some((st) => st.holdReason === "no_consent")).toBe(true);
+    expect(x.calls).toEqual([]);
+    expect(h.store.actions).toEqual([]);
+  });
+
+  it("the app message drops the line's STOP keyword; the text keeps it", async () => {
+    const app = harness({ endsAt: 30, hasLiveApp: true, mode: "act", executors: counting().executors });
+    await app.play(25);
+    expect(app.store.actions[0]!.request).toMatchObject({ templateKey: "idle_app_first" });
+    expect(String(app.store.actions[0]!.request.text)).not.toContain("STOP");
+    const sms = harness({ endsAt: 30, mode: "act", executors: counting().executors });
+    await sms.play(25);
+    expect(sms.store.actions[0]!.request).toMatchObject({ templateKey: "idle_text_first" });
+    expect(String(sms.store.actions[0]!.request.text)).toContain("Reply STOP to end.");
+  });
+
+  it("only past Watch, and only for a pilot truck, does a message reach an executor: confirm prepares it, act sends it", async () => {
+    const outside = counting();
+    const notPilot = harness({ endsAt: 90, hasLiveApp: true, mode: "act", pilot: ["00000000-0000-4000-8000-00000000c999"], executors: outside.executors });
+    await notPilot.play(95);
+    expect(outside.calls).toEqual([]);
+    expect(notPilot.store.actions).toEqual([]);
+
+    const prepared = counting();
+    const confirm = harness({ endsAt: 90, hasLiveApp: true, mode: "confirm", pilot: [TRUCK], executors: prepared.executors });
+    await confirm.play(95);
+    expect(prepared.calls).toEqual([]);
+    expect(confirm.store.actions.map((a) => [a.capability, a.status])).toEqual([["messaging.message_driver", "pending"]]);
+
+    const sent = counting();
+    const act = harness({ endsAt: 90, hasLiveApp: true, mode: "act", pilot: [TRUCK], executors: sent.executors });
+    await act.play(95);
+    expect(sent.calls.map((c) => [c.capability, c.request.templateKey])).toEqual([["messaging.message_driver", "idle_app_first"], ["messaging.message_driver", "idle_app_second"]]);
+  });
+});
+
+describe("driver message executors (ORC-P2) — lane M's outcome as the outbox's", () => {
+  it.each([
+    [{ outcome: "sent", communicationId: "c1" }, { kind: "succeeded", result: { outcome: "sent", communicationId: "c1" } }],
+    [{ outcome: "replayed", communicationId: "c1" }, { kind: "succeeded", result: { outcome: "replayed", communicationId: "c1" } }],
+    [{ outcome: "uncertain", communicationId: null }, { kind: "unknown", error: "uncertain (communication not recorded)" }],
+    [{ outcome: "refused", reason: "no_live_app", communicationId: null }, { kind: "failed", error: "refused: no_live_app" }],
+    [{ outcome: "held", reason: "quiet_hours", communicationId: null }, { kind: "failed", error: "held: quiet_hours" }],
+  ] as const)("%j → %j (uncertain is never retried, D-ORC15)", (out, exec) => {
+    expect(asExecution(out)).toEqual(exec);
   });
 });
 

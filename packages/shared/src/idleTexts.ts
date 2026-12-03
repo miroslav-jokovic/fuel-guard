@@ -42,6 +42,14 @@ export const IDLE_TEXT_SECOND_GAP_MIN = IDLE_TEXT_SECOND_AT_MIN - IDLE_TEXT_FIRS
  * follow-up line to call opens, and at which the Idling tab paints the stop red (2026-12-01).
  */
 export const IDLE_CALL_AFTER_TEXT_MIN = 30;
+/**
+ * D-IT12's other trigger (Q-IT5, "both"): a driver whose stops were texted this many times in seven days is
+ * a repeat idler — a call line opens, and the weekly repeat-idler report (OPERATIONS-ORCHESTRATOR-PLAN
+ * D-ORC21.1, ORC-P2) marks the driver and the truck by the same number, so the report and the desk agree.
+ */
+export const IDLE_REPEAT_STOPS = 3;
+/** …over this many days. */
+export const IDLE_REPEAT_DAYS = 7;
 /** At most this many texts in one stop: first, second, and the evening one. */
 export const IDLE_TEXT_MAX_PER_EPISODE = 3;
 /** At most this many texts to one driver in a day, across every stop. */
@@ -100,6 +108,11 @@ export const IDLE_TEXT_HOLDS = {
   stopped_before_text: "Stopped before the text",
   /** The carrier's line refused or failed it; the tab shows it rather than a "Texted" that never arrived. */
   send_failed: "The text could not be sent",
+  /**
+   * D-ORC17's handover (ORC-P2): the orchestrator's `idling` playbook is past Watch for this truck, so it, not
+   * idle texts, messages the driver. Idle texts still tracks the stop; it decides and records nothing for it.
+   */
+  handed_to_playbook: "Handled by the automatic idling check",
 } as const;
 export type IdleTextHold = keyof typeof IDLE_TEXT_HOLDS;
 
@@ -165,6 +178,22 @@ export interface IdleTextFacts {
 export type IdleTextDecision = { send: IdleTextKind } | { hold: IdleTextHold };
 
 /**
+ * D-IT4 check 9, "we may reach them", as one replaceable question: given the driver on the truck, the hold that
+ * stops the message, or null. Idle texts asks it of the driver line (`smsReach`); the orchestrator's `idling`
+ * playbook asks it of its channels (our driver app first, D-ORC18 — `idlingReach`). Every other check, and
+ * their order, stays the gate's, so the two can differ ONLY in how a driver is reached.
+ */
+export type IdleTextReach = (driver: NonNullable<IdleTextFacts["driver"]>) => IdleTextHold | null;
+
+/** The driver line's answer (D-TR19): a phone on the roster, its consent recorded, and no STOP since. */
+export const smsReach: IdleTextReach = (d) => {
+  if (!d.phone) return "no_phone";
+  if (d.consent === "stopped") return "stopped";
+  if (d.consent !== "agreed") return "no_consent";
+  return null;
+};
+
+/**
  * Rolling, as the live map's "stopped" rule has it (`STOPPED_SPEED_MPH`), never "any speed above 0": a GPS
  * speed jitters on a parked truck — truck 699, idling at a Georgia stop, reported 0.4 mph by GPS on
  * 2026-12-01 and had its stop ended "moved" while it stood still. Real movement is also caught by distance.
@@ -217,7 +246,7 @@ function dueText(idleMin: number, sent: IdleTextFacts["episode"]["textsSent"], n
  * Text now, or why not. The checks run in the order the plan lists them (D-IT4); the first that fails
  * is the reason, so the tab names the most basic one.
  */
-export function idleTextDecision(f: IdleTextFacts): IdleTextDecision {
+export function idleTextDecision(f: IdleTextFacts, reach: IdleTextReach = smsReach): IdleTextDecision {
   const { now, episode: e } = f;
   if (e.latest.engineState !== "Idle") return { hold: "not_idle" };
   if (isRolling(e.latest.speedMph) || metersBetween(e.startedAt, e.latest) > SAME_PLACE_METERS) return { hold: "moved" };
@@ -245,9 +274,8 @@ export function idleTextDecision(f: IdleTextFacts): IdleTextDecision {
 
   if (f.incidentDriverId && f.incidentDriverId !== f.hos.samsaraDriverId) return { hold: "drivers_disagree" };
   if (!f.driver) return { hold: "no_driver" };
-  if (!f.driver.phone) return { hold: "no_phone" };
-  if (f.driver.consent === "stopped") return { hold: "stopped" };
-  if (f.driver.consent !== "agreed") return { hold: "no_consent" };
+  const unreachable = reach(f.driver);
+  if (unreachable) return { hold: unreachable };
 
   const zones = smsZonesFor(e.state);
   const due = dueText(idleMin, e.textsSent, now, zones);
@@ -263,14 +291,19 @@ export function idleTextDecision(f: IdleTextFacts): IdleTextDecision {
 /**
  * The text (D-IT8). Names the carrier and STOP, as the carriers require. English for now (Q-IT6). Short
  * enough for one SMS segment with a four-digit unit and a long carrier name.
+ *
+ * `app` (ORC-P2, D-ORC18): the same words as a message in the driver's own thread in our app, without "Reply
+ * STOP to end" — that is the texting line's keyword, and in the app it would promise an opt-out the thread does
+ * not have.
  */
-export function idleTextMessage(carrier: string, unit: string, minutes: number, kind: IdleTextKind): string {
+export function idleTextMessage(carrier: string, unit: string, minutes: number, kind: IdleTextKind, channel: "sms" | "app" = "sms"): string {
   const who = carrier.trim() || "Your carrier";
   const mins = Math.max(IDLE_TEXT_FIRST_AT_MIN, Math.floor(minutes));
+  const stop = channel === "sms" ? " Reply STOP to end." : "";
   if (kind === "evening") {
-    return `${who}: truck ${unit} has been idling ${mins} min while parked. If you are stopping for the night and don't need the engine, please turn it off. Reply STOP to end.`;
+    return `${who}: truck ${unit} has been idling ${mins} min while parked. If you are stopping for the night and don't need the engine, please turn it off.${stop}`;
   }
-  return `${who}: truck ${unit} has been idling ${mins} min while parked. If you don't need the engine, please turn it off. Reply STOP to end.`;
+  return `${who}: truck ${unit} has been idling ${mins} min while parked. If you don't need the engine, please turn it off.${stop}`;
 }
 
 /** The state from a Samsara formatted location ("…, Elgin, IL, 60123" / "E-470, CO, 80019"). */
