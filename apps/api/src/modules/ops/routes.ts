@@ -5,9 +5,11 @@ import {
   OPS_MODE_RANK,
   actionReachesDriver,
   callerCanManage,
+  canDecideHeldAction,
   effectiveEscalation,
   escalationMinutesProblem,
   evidenceVersions,
+  heldActionSection,
   isAdmin,
   isNarrowedToken,
   isRecordId,
@@ -49,8 +51,10 @@ import { decideAction, OpsWriteRefused, readActionForDecision, readGlobalSwitch,
  *    These four are the admin's alone (`ops.playbooks`, Q-ORC7). Every change is audited, and a mode change
  *    also writes its `ops_promotions` row in the same transaction (0701).
  *  · `POST /actions/:id/confirm` and `…/reject` — a person decides an action a run prepared in `confirm`.
- *    Gated in the handler by the ACTION's `sectionRequired` (D-ORC13): the section is a parameter of the
- *    row, so no static gate can express it (routeLedger.ts OPEN_ROUTES).
+ *    Gated in the handler by Q-ORC23's `canDecideHeldAction`: the managers of the section whose desk lists the
+ *    run's case, plus admins, never the action's preparer. The section is a fact of the row's playbook, so no
+ *    static gate can express it (routeLedger.ts OPEN_ROUTES). Settings, promotion and the cap stay the
+ *    admin's: confirming one message is operations, changing how far a check may act is policy.
  *  · `GET /reviews/sample` and `POST /reviews` — the review ledger (ORC-K5, D-ORC31), reviewRoutes.ts.
  *
  * The playbooks are the ones the runner loads, handed in by `orchestration/opsRegistry.ts` — the one list,
@@ -169,6 +173,64 @@ function mountPlaybookList(router: Router, deps: OpsRouterDeps, admin: (req: Req
       res.json(body);
     }),
   );
+}
+
+/**
+ * `POST /actions/:id/confirm|reject` — a person decides a held action (ORC-K4b), gated by Q-ORC23's
+ * `canDecideHeldAction`: the managers of the desk that lists the run's case, plus admins, never its preparer.
+ */
+function mountActionDecisions(router: Router, deps: OpsRouterDeps, admin: (req: Request) => ReturnType<typeof getSupabaseAdmin>): void {
+  for (const decision of ["confirm", "reject"] as const) {
+    router.post(
+      `/actions/:id/${decision}`,
+      validateBody(opsActionDecisionRequestSchema),
+      asyncHandler(async (req, res) => {
+        const id = String(req.params.id);
+        const orgId = req.auth!.orgId!;
+        const db = admin(req);
+        const action = isRecordId(id) ? await readActionForDecision(db, orgId, id) : null;
+        if (!action) {
+          res.status(404).json(apiError("not_found", "No such action"));
+          return;
+        }
+        const ac = ACTION_REGISTRY[action.capability];
+        if (!ac) {
+          res.status(409).json(apiError("conflict", `"${action.capability}" is not in the capability registry, so nobody can be named to decide it.`));
+          return;
+        }
+        // Q-ORC23: the managers of the desk that lists the case decide it, plus admins — the playbook's case
+        // category, through the one shared rule the desk's buttons ask (`canDecideHeldAction`).
+        const pb = deps.contracts().find((c) => c.key === action.playbookKey);
+        if (!pb) {
+          res.status(409).json(apiError("conflict", "This action's automatic check is not loaded, so nobody can be named to decide it."));
+          return;
+        }
+        const { role, sections, userId } = req.auth!;
+        if (!canDecideHeldAction({ role: role ?? null, sections: sections ?? null, userId }, { caseCategory: pb.caseCategory, principal: action.principal })) {
+          res.status(403).json(apiError("forbidden", "Only the people who manage the desk that lists this case decide it, and never the person who prepared it."));
+          return;
+        }
+        const { note } = opsActionDecisionRequestSchema.parse(req.body);
+        const approvalsNeeded = ac.approval === "second_approver" ? 2 : 1;
+        try {
+          const out = await decideAction(db, { orgId, actionId: id, userId: req.auth!.userId, decision, approvalsNeeded, note: note ?? null });
+          await audited(db, {
+            orgId,
+            actorId: req.auth!.userId,
+            action: `ops.action.${decision}`,
+            entity: "ops_action",
+            entityId: id,
+            meta: { capability: action.capability, playbook: pb.key, section: heldActionSection(pb.caseCategory), approvals: out.approvals, approvalsNeeded, runState: out.runState, note: note ?? null },
+          });
+          const body: OpsActionDecisionResult = { ...out, approvalsNeeded };
+          res.json(body);
+        } catch (e) {
+          if (!refused(res, e)) throw e;
+        }
+      }),
+    );
+  }
+
 }
 
 export function opsRouter(deps: OpsRouterDeps): Router {
@@ -323,49 +385,7 @@ export function opsRouter(deps: OpsRouterDeps): Router {
     }),
   );
 
-  for (const decision of ["confirm", "reject"] as const) {
-    router.post(
-      `/actions/:id/${decision}`,
-      validateBody(opsActionDecisionRequestSchema),
-      asyncHandler(async (req, res) => {
-        const id = String(req.params.id);
-        const orgId = req.auth!.orgId!;
-        const db = admin(req);
-        const action = isRecordId(id) ? await readActionForDecision(db, orgId, id) : null;
-        if (!action) {
-          res.status(404).json(apiError("not_found", "No such action"));
-          return;
-        }
-        const ac = ACTION_REGISTRY[action.capability];
-        if (!ac) {
-          res.status(409).json(apiError("conflict", `"${action.capability}" is not in the capability registry, so nobody can be named to decide it.`));
-          return;
-        }
-        if (!callerCanManage(req.auth!.role ?? null, ac.sectionRequired, req.auth!.sections ?? null)) {
-          res.status(403).json(apiError("forbidden", "Insufficient role"));
-          return;
-        }
-        const { note } = opsActionDecisionRequestSchema.parse(req.body);
-        const approvalsNeeded = ac.approval === "second_approver" ? 2 : 1;
-        try {
-          const out = await decideAction(db, { orgId, actionId: id, userId: req.auth!.userId, decision, approvalsNeeded, note: note ?? null });
-          await audited(db, {
-            orgId,
-            actorId: req.auth!.userId,
-            action: `ops.action.${decision}`,
-            entity: "ops_action",
-            entityId: id,
-            meta: { capability: action.capability, section: ac.sectionRequired, approvals: out.approvals, approvalsNeeded, runState: out.runState, note: note ?? null },
-          });
-          const body: OpsActionDecisionResult = { ...out, approvalsNeeded };
-          res.json(body);
-        } catch (e) {
-          if (!refused(res, e)) throw e;
-        }
-      }),
-    );
-  }
-
+  mountActionDecisions(router, deps, admin);
   mountReviewRoutes(router, deps, { admin, audited, refused });
   return router;
 }

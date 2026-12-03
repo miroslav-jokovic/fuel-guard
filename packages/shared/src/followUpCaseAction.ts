@@ -20,10 +20,8 @@ import { playbookRuleKey } from "./followUpEscalation.js";
  * ── THE DECLARATION ────────────────────────────────────────────────────────────────────────────────
  * - `reversible`: a case is a desk line a person closes "not a problem"; nothing outside our data moves.
  * - `approval: none`: the case IS the human checkpoint, so opening it asks no person first (D-ORC40).
- * - `sectionRequired: admin`: the field names who confirms, and nobody should. Until the runner runs an
- *   approval-`none` action in `confirm` without waiting (ORC-K6; today it waits for every action, ORC-K3), a
- *   case held for confirmation is the admins' to release — the narrowest section, never a desk's managers
- *   confirming their own desk's work into existence.
+ * - `sectionRequired: admin`: the narrowest section. Since ORC-K6 an approval-`none` action never waits in
+ *   `confirm`, and since Q-ORC23 a held action is decided by the desk's managers, not by this field.
  * - Browser-safe, like messaging's declaration (driverMessagingContract.ts): the registry (`ACTION_REGISTRY`)
  *   and the confirm route read it in shared; the effect lives in the api module that owns `follow_ups`.
  */

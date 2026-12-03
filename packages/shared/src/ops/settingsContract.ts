@@ -13,9 +13,10 @@ import { opsModeSchema, opsPromotionEvidenceSchema, type OpsEvidenceField } from
  * lane R's and parses these, so neither restates the other's shape (D-ARC2).
  *
  * Who may call what is the API's: the settings routes are the admin's alone (`ops.playbooks` in
- * ADMIN_ONLY_CAPABILITIES — Q-ORC7 "settings admin only"); confirming an action needs the action's own
- * `sectionRequired` at `manage` (D-ORC13), because the person who knows whether a driver should get the
- * message is the one who works that section, not whoever administers the account.
+ * ADMIN_ONLY_CAPABILITIES — Q-ORC7 "settings admin only"); confirming a held action needs `manage` on the
+ * section of the desk that lists its case (Q-ORC23, `canDecideHeldAction` in deciders.ts), because the person
+ * who knows whether the driver should get the message is the one who works that case, not whoever administers
+ * the account — and not whoever holds the capability's own section without ever seeing the case.
  */
 
 const posInt = z.number().int().min(1).max(100_000);

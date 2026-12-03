@@ -204,8 +204,8 @@ export function useIdleEpisodesQuery(days: Ref<IdleEpisodeQuery>) {
 
 /**
  * A person decides the action a playbook run prepared in `confirm` (ORC-K4b's `POST /api/ops/actions/:id/
- * confirm|reject`; ORC-C4). Who may is the API's answer — the capability's `sectionRequired`; the desk only
- * hides buttons that would be refused. The case and its run refresh either way, so a colleague's decision shows.
+ * confirm|reject`; ORC-C4). Who may is the API's answer — Q-ORC23's `canDecideHeldAction`, the managers of the
+ * desk that lists the case; the desk asks the same function only to hide buttons that would be refused. The case and its run refresh either way, so a colleague's decision shows.
  */
 export function useOpsActionDecision() {
   const qc = useQueryClient();
