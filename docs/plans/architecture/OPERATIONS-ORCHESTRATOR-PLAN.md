@@ -769,7 +769,7 @@ recommendation. The question texts are kept as asked; the **Ruling** line under 
   lists, limits and the kill switch stay admin-only: confirming one message is operations, changing how far
   a check may act is policy.
 
-**Open — raised 2026-12-03 by the Q-ORC22 build (orchestrator-log `2026-12-03-ORC-Q22-stop-case.md`). Not ruled:**
+**Raised 2026-12-03 by the Q-ORC22 build (orchestrator-log `2026-12-03-ORC-Q22-stop-case.md`) — Q-ORC24 RULED 2026-12-03 (Miki): (b), see the ruling under it:**
 
 - **Q-ORC24. A STOP from a driver Samsara does not know opens no case.** The desk keys a driver case by
   Samsara's id (`follow_ups.subject_samsara_id`, 0653 D-WD4) and resolves the line through
@@ -783,6 +783,12 @@ recommendation. The question texts are kept as asked; the **Ruling** line under 
   - **(b) Leave it.** Count the log line for a release; most drivers on the line are Samsara drivers.
   - **Recommendation: (a)** — a STOP case is the first driver case that does not come from Samsara, so the
     desk's driver key should stop assuming it does; (b) leaves exactly the silent gap Q-ORC22 closed.
+  - **RULED 2026-12-03 (Miki): (b) — no second driver key.** Drivers' source of truth is McLeod; phones are
+    matched from Samsara; drivers are texted from our own system (D-ORC18 re-ruling). So a textable driver
+    is a Samsara-matched driver by construction. Measured on production the same day: 201 active drivers in
+    the fleet org, 3 without a `samsara_driver_id`, and **none of those 3 has a phone** — no textable driver
+    lacks the key, so a `roster:` key would be a second identity for a case that cannot occur. The log line
+    stays; if it ever fires, it is a McLeod↔Samsara matching gap to fix at the match, not at the desk.
 - **Q-ORC22 build note — the uncategorised STOP's category.** A STOP to a text with no category (office texts,
   training links, or no text in three days) opens a `compliance` case (safety desk): the fact is the driver
   withdrawing consent to our texts. Chosen as the honest fit among the existing five; say if a new
