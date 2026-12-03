@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CaseColourRun, EffectiveEscalation } from "@silvicom/shared";
 import { createSupabaseRecorder, expectOrgScoped } from "../../testing/supabaseRecorder.js";
-import { climbLadders, rungLine, type LadderDeps, type RungAlert } from "./escalation.js";
+import { climbLadders, LADDER_PAGE, rungLine, type LadderDeps, type RungAlert } from "./escalation.js";
 import type { FollowUpRow } from "./lines.js";
 
 /**
@@ -120,6 +120,19 @@ describe("climbLadders — D-ORC22", () => {
     const q = s.rec.forTable("follow_ups")[0]!;
     expect(q.ops.some((op) => op.method === "neq" && op.args[0] === "status" && op.args[1] === "closed")).toBe(true);
     expect(q.ops.some((op) => op.method === "like" && op.args[0] === "rule_key" && op.args[1] === "play:%")).toBe(true);
+  });
+  it("reads every open case, page by page, oldest problem first — never a silent first 500 (2026-12-03)", async () => {
+    const full = Array.from({ length: LADDER_PAGE }, (_, i) => row({ id: `p0-${i}` }));
+    const s = setup();
+    const rec = createSupabaseRecorder({ tables: { follow_ups: { pages: [full, [row({ id: "p1-0" })]] } }, rpc: () => ({ follow_up_id: CASE, changed: true }) });
+    const r = await climbLadders(rec.client, ORG, at(29), s.deps);
+    expect(r.cases).toBe(LADDER_PAGE + 1);
+    const reads = rec.forTable("follow_ups");
+    expect(reads).toHaveLength(2);
+    expect(reads.map((q) => q.ops.find((op) => op.method === "range")!.args)).toEqual([[0, LADDER_PAGE - 1], [LADDER_PAGE, 2 * LADDER_PAGE - 1]]);
+    expect(reads[0]!.ops.filter((op) => op.method === "order").map((op) => op.args[0])).toEqual(["first_at", "id"]);
+    expect(reads[0]!.ops.find((op) => op.method === "order")!.args[1]).toEqual({ ascending: true });
+    expectOrgScoped(rec, ORG);
   });
 });
 

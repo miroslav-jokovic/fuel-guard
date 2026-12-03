@@ -148,6 +148,7 @@ export default function StopCapture() {
         stopId: stop.id,
         status,
         captures,
+        declared,
         ...(withReason ? { skipReason: withReason } : {}),
       });
       haptics.success();
@@ -203,7 +204,7 @@ export default function StopCapture() {
     setError(null);
     const queued = captures.length;
     try {
-      await addLate.mutateAsync({ loadId: load.id, stopId: stop.id, captures });
+      await addLate.mutateAsync({ loadId: load.id, stopId: stop.id, captures, declared });
       haptics.success();
       toast.show(`${queued === 1 ? 'Photo' : `${queued} photos`} for ${stop.name} queued · the office sees ${queued === 1 ? 'it' : 'them'} once sent`);
       router.back();

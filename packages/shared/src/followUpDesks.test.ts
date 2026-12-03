@@ -14,6 +14,8 @@ import {
   FOLLOW_UP_DESK_SECTIONS,
   FOLLOW_UP_DESK_SURFACES,
   FOLLOW_UP_ON_CALL_DESK,
+  followUpAlertAudience,
+  type CanReceiveCaseAlert,
   type DeskCaller,
   type FollowUpDeskSection,
   type ReachablePlaybook,
@@ -23,12 +25,15 @@ import { surfaceAllowed } from "./surfaces.js";
 import * as playbookDeclarations from "./ops/playbooks/index.js";
 import { ACTION_REGISTRY } from "./capabilities/index.js";
 import { openCaseAction, openCaseRuleKey, playbookCaseLabel } from "./followUpCaseAction.js";
+import { alertMemberCanReceive } from "./alertRouting.js";
 
 /** The shipped default: the section matrix and the catalogue's own gate, no carrier's changes (D-SURF2). */
 const canOpenDesk = (role: UserRole, desk: FollowUpDeskSection): boolean => {
   const s = SURFACES.find((x) => x.key === FOLLOW_UP_DESK_SURFACES[desk]);
   return !!s && surfaceAllowed(s, role, null, null);
 };
+/** The sender's own question, on the shipped matrix: may a member with this role receive the alert about this case? */
+const canReceive: CanReceiveCaseAlert = (role, c) => followUpAlertAudience(c.category, c.severity).some((door) => alertMemberCanReceive({ userId: "u", role }, door));
 const caller = (role: UserRole): DeskCaller => ({ role, holdsDesk: (d) => canOpenDesk(role, d), manages: (s) => canManageSection(role, s) });
 
 /**
@@ -93,14 +98,34 @@ describe("escalation reachability — CI fails when an escalation would reach no
   });
 
   it("every declared rung names a role that can open the desk listing its category, and every on-call role can open the on-call desk", () => {
-    expect(escalationReachProblems(DECLARED, canOpenDesk)).toEqual([]);
+    expect(escalationReachProblems(DECLARED, canOpenDesk, canReceive)).toEqual([]);
+  });
+
+  it("every declared rung's role and every on-call role can RECEIVE the urgent alert for the desk that lists the case", () => {
+    // A rung on each desk, so the check covers every desk even before a playbook declares one there.
+    const everyDesk: ReachablePlaybook[] = [
+      { key: "shop", caseCategory: "maintenance", escalation: [{ afterMin: 30, toRole: "fleet_manager" }, { afterMin: 60, toRole: "technician" }] },
+      { key: "safe", caseCategory: "safety", escalation: [{ afterMin: 30, toRole: "safety_manager" }] },
+      { key: "road", caseCategory: "route", escalation: [{ afterMin: 30, toRole: "dispatcher" }] },
+    ];
+    expect(escalationReachProblems([...DECLARED, ...everyDesk], canOpenDesk, canReceive)).toEqual([]);
+    for (const category of FOLLOW_UP_CATEGORIES) for (const role of FOLLOW_UP_ON_CALL_ROLES) expect(canReceive(role, { category, severity: "urgent" }), `${role} ${category}`).toBe(true);
   });
 
   it("names a rung whose role cannot open its desk, and an on-call role that lost the on-call desk", () => {
     const bad: ReachablePlaybook = { key: "tires", caseCategory: "maintenance", escalation: [{ afterMin: 30, toRole: "fleet_manager" }, { afterMin: 60, toRole: "dispatcher" }] };
-    expect(escalationReachProblems([bad], canOpenDesk)).toEqual(["tires: rung 2 names dispatcher, who cannot open the maintenance desk that lists its maintenance cases"]);
+    expect(escalationReachProblems([bad], canOpenDesk, canReceive)).toEqual(["tires: rung 2 names dispatcher, who cannot open the maintenance desk that lists its maintenance cases"]);
     const noSafety = (role: UserRole, desk: FollowUpDeskSection) => !(role === "safety_manager" && desk === FOLLOW_UP_ON_CALL_DESK) && canOpenDesk(role, desk);
-    expect(escalationReachProblems([], noSafety)).toEqual(["on call: safety_manager cannot open the safety desk, where the urgent cases of every category are listed"]);
+    expect(escalationReachProblems([], noSafety, canReceive)).toEqual(["on call: safety_manager cannot open the safety desk, where the urgent cases of every category are listed"]);
+  });
+
+  it("names a rung that opens its desk but would never be told, and an on-call role the alert drops — the defect of the maintenance-only audience", () => {
+    // The audience before 2026-12-03: one section, maintenance, for every case.
+    const maintenanceOnly: CanReceiveCaseAlert = (role) => alertMemberCanReceive({ userId: "u", role }, { section: "maintenance", surface: "maintenance.follow-ups" });
+    const safe: ReachablePlaybook = { key: "hos", caseCategory: "safety", escalation: [{ afterMin: 15, toRole: "safety_manager" }] };
+    const problems = escalationReachProblems([safe], canOpenDesk, maintenanceOnly);
+    expect(problems).toContain("hos: rung 1 names safety_manager, who cannot receive the alert about its safety cases");
+    expect(problems).toContain("on call: safety_manager cannot receive the alert about an urgent maintenance case");
   });
 
   it("the on-call roles are exactly the ones the section matrix lets view the on-call desk's section among Q-ORC12's list", () => {

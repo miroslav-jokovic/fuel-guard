@@ -1,7 +1,7 @@
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { ALERT_CATALOGUE, HOME_TIME_DEFAULTS, alertDefinition, rolesThatCanView, rolesThatManage, type AlertRoute, type AlertRoutingView, type AuthContext, type MyAlerts } from "@silvicom/shared";
+import { ALERT_CATALOGUE, FOLLOW_UP_DESK_SECTIONS, HOME_TIME_DEFAULTS, alertDefinition, rolesThatCanView, rolesThatManage, type AlertRoute, type AlertRoutingView, type AuthContext, type MyAlerts } from "@silvicom/shared";
 import { createApp } from "../../../app.js";
 import { loadEnv } from "../../../env.js";
 import { createSupabaseRecorder, expectOrgScoped, type RecordedQuery, type SupabaseRecorder } from "../../../testing/supabaseRecorder.js";
@@ -131,11 +131,13 @@ describe("GET /api/alert-routing", () => {
       if (a.key.startsWith("broker_mail_")) expect(a.roles.map((x) => x.key)).toEqual(["admin"]);
       // The operations briefings go to who can open the Briefings screen — Q-ORC7's three roles, never dispatch.
       else if (a.key.startsWith("ops_briefing_")) expect(a.roles.map((x) => x.key).sort()).toEqual(["admin", "fleet_manager", "safety_manager"]);
-      // The ladder's alert is the Follow-ups desk's (ORC-C3, followUpAlerts.ts), a Maintenance screen: offered to
-      // who can view Maintenance, like the repair alert — never dispatch, who cannot open the desk.
+      // The ladder's alert is the follow-up desks' (ORC-C3, followUpAlerts.ts): one desk per owning section since
+      // D-ORC41, so it is offered to who can view any desk's section — dispatch for Route, safety for Safety —
+      // and each EVENT reaches only its own desk's people (followUpAlertAudience).
       else if (a.key === "follow_up_urgent") {
-        expect(a.roles.map((x) => x.key)).toEqual(expect.arrayContaining(rolesThatCanView("maintenance").filter((r) => r !== "driver")));
-        expect(a.roles.map((x) => x.key)).not.toContain("dispatcher");
+        const deskViewers = FOLLOW_UP_DESK_SECTIONS.flatMap((d) => rolesThatCanView(d)).filter((r) => r !== "driver");
+        expect(a.roles.map((x) => x.key).sort()).toEqual([...new Set(deskViewers)].sort());
+        expect(a.roles.map((x) => x.key)).toEqual(expect.arrayContaining(["dispatcher", "safety_manager", "technician"]));
       } else if (a.key !== "roadside_repair_due") expect(a.roles.map((x) => x.key)).toContain("dispatcher");
       expect(a.roles.map((x) => x.key)).not.toContain("recruiter");
     }

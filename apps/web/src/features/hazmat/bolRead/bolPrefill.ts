@@ -1,8 +1,8 @@
 import {
   hmtRefsOfEvidence,
-  isVehiclePackaging,
   packageTypeSpec,
   readBolLines,
+  readLineForm,
   valuesAgree,
   type HazmatProduct,
   type ReadBolLine,
@@ -10,7 +10,7 @@ import {
   type ReadResponse,
 } from "@silvicom/shared";
 import { declaresLimitedQuantity } from "@hazmat/engine";
-import { emptyLine, type CalcLineForm } from "../calcModel";
+import type { CalcLineForm } from "../calcModel";
 import { noHazmatEvidence, type NoHazmatEvidence } from "./bolNoHazmat";
 import { changedFrom, fieldPending, readingChoices, type Acted } from "./bolReview";
 
@@ -129,18 +129,16 @@ export function bolPrefill(read: ReadResponse, products: readonly HazmatProduct[
 }
 
 function prefillLine(l: ReadBolLine, byRef: Map<string, HazmatProduct>, equipmentType: string): PrefillLine {
-  const form = emptyLine(equipmentType);
-  const notes: string[] = [];
-  if (l.onlyPassB) notes.push("Only one of the two readers saw this line. Check it against the page.");
-
-  // Product: the table's own row for what was printed, or nothing. Where only pass B's reading fits the table
-  // (RC3, e.g. UN3254 / UN3264 under one printed name), that product is filled and still waits on a person.
+  // The product: the table's own row for what was printed, or nothing. The form itself is filled by the shared
+  // `readLineForm` (W6b) — the same function the driver-stop placard proposal uses; what stays here are the words.
   const product = l.product ? byRef.get(l.product.hmtRef) ?? null : null;
-  form.product = product;
+  const { form, notes } = readLineForm(l, product, equipmentType);
   const { ids, verdict } = l;
   // Q-RC7: the page itself settled the split (idWitness.ts) — the printed row shows the number the table fits. The
   // paper audit then judges the line as that number; the form still asks for one click, as for a count the page's
   // figures back (owner, 2026-10-15: "keep the click").
+  // RC3: where only pass B's reading fits the table (e.g. UN3254 / UN3264 under one printed name), that product is
+  // filled and still waits on a person.
   const pageShows = l.settledId !== null && product && valuesAgree(l.settledId, product.idLabel);
   const productReason = pageShows
     ? `The two readers read the number as ${String(ids[0] ?? "?")} and ${String(ids[1] ?? "?")}; the page scan shows ${product.idLabel} on this line, and only it fits the printed name and class in the Hazardous Materials Table. Check the number on the page.`
@@ -150,25 +148,7 @@ function prefillLine(l: ReadBolLine, byRef: Map<string, HazmatProduct>, equipmen
     : verdict && !verdict.consistent ? TABLE_REASONS[verdict.reason] ?? verdict.reason
     : verdict?.consistent ? "The calculator's hazmat dataset does not hold this table entry; choose the product."
     : "No UN/NA number was checked against the table; choose the product.";
-  if (l.saysCombustible) {
-    notes.push("The paper says Combustible liquid. Tick the §173.150(f) reclassification only if the shipper made that election.");
-  }
-
-  // Package type: the shared reading of the printed phrase; an unknown phrase leaves the equipment's default.
-  if (l.packageType) form.packageType = l.packageType;
   const packageReason = l.packaging && !l.packageType ? `"${l.packaging}" is not a package type the calculator knows; choose one.` : null;
-
-  // A tank is the packaging itself: the form hides the count there and the engine never takes one
-  // (`buildEngineLine`), so a printed "1 cargo tank" would only sit unseen behind a per-package weight note.
-  if (l.packageCount != null && !isVehiclePackaging(form.packageType)) form.packageCount = String(l.packageCount);
-
-  if (l.grossWeightLb != null) {
-    form.grossWeightValue = String(l.grossWeightLb);
-    form.grossWeightUnit = "lb";
-  }
-
-  // Limited Quantity: both readers must have read the notation (the shared rule).
-  form.isLimitedQuantity = l.limitedQuantity.declared;
   const { passA: lqA, passB: lqB } = l.limitedQuantity;
   const lqReason = lqA !== lqB && (lqA || lqB) ? "Only one reader read a Limited Quantity notation, so it is not ticked." : null;
 

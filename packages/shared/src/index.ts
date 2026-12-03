@@ -182,6 +182,7 @@ export * from "./dispatchContract.js";
 export * from "./homeTimeContract.js";
 export * from "./homeTime.js";
 export * from "./alertRouting.js";
+export * from "./alertRoutingView.js";
 // OPERATIONS-ORCHESTRATOR-PLAN ORC-R1: the operations briefings (D-ORC25).
 export * from "./briefings.js";
 export * from "./briefingsContract.js";
@@ -419,3 +420,4 @@ export * from "./stopReadVerdict.js";
 export * from "./bolTieOut.js";
 export * from "./bolReadLines.js";
 export * from "./hazmatCalcForm.js";
+export * from "./stopPlacardProposal.js";

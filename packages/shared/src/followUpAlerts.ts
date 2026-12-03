@@ -1,3 +1,5 @@
+import { followUpAlertDoors } from "./followUpDesks.js";
+
 /**
  * The escalation ladder's alert (OPERATIONS-ORCHESTRATOR-PLAN D-ORC22, D-ORC12, Q-ORC8, Q-ORC12; ORC-C3),
  * spread into `ALERT_CATALOGUE` (alertRouting.ts) beside broker mail's and the briefings' — one catalogue,
@@ -18,7 +20,10 @@
  * says a critical case skips quiet hours for the office ("urgent bell + SMS to the on-call list"). A
  * mandatory alert's defaults cannot be saved off and its text ignores the quiet window (Q-BM11's mechanism,
  * alertTexts.ts); a STOP reply is still honoured. The text reaches only a number its owner confirmed
- * (`notification_contacts`, 0598) — Q-ORC12's "phones from the roster" for office people.
+ * (`notification_contacts`, 0598). That is NOT what Q-ORC12's ruling says — "phones from the roster" — and
+ * it is not routed around: a roster phone was never confirmed by the person or consented to for alerts, so
+ * texting it would bypass the confirmation and STOP ledger 0598 exists for. Recorded as Q-ORC21 in the
+ * plan's open questions, with the candidates and a recommendation, for the owner to rule.
  *
  * ── THE SAME BELL CATEGORY AS THE WARNING DESK'S ─────────────────────────────────────────────────────
  * `follow_up_urgent` is also what the warning desk's own bell rings for an urgent Samsara warning
@@ -37,11 +42,12 @@ export const FOLLOW_UP_ALERTS = [
     description:
       "A follow-up an automatic check opened is still unresolved and climbs a rung of its escalation ladder: the role that rung names is told, and for a critical one the safety managers and admins on call, by text too, day or night. An urgent Samsara warning rings everyone on the desk on its own.",
     action: "Open the case's Follow-ups desk in Silvicom 360.",
-    // The alert's own screen is Maintenance's, which the Settings card lists people for. Each EVENT names its
-    // case's own desk — and for an urgent case the on-call desk — as its audience (`followUpAlertAudience`,
-    // ORC-K6b), and its link opens that desk (`followUpEntityType`, notificationRoute.ts).
-    section: "maintenance",
-    surface: "maintenance.follow-ups",
+    // Each EVENT names its case's own desk — and for an urgent case the on-call desk — as its audience
+    // (`followUpAlertAudience`, ORC-K6b), and its link opens that desk (`followUpEntityType`, notificationRoute.ts).
+    // The alert as a whole is every desk (`doors`): until 2026-12-03 it was Maintenance's, so the Settings card
+    // and "My alerts" left out the safety managers and dispatchers its events reach.
+    section: null,
+    doors: followUpAlertDoors(),
     plural: "follow-ups",
     relations: ["escalation_role", "on_call"],
     defaults: [bell("escalation_role"), bell("on_call"), { recipientKind: "relation", recipientKey: "on_call", channel: "sms", enabled: true }],

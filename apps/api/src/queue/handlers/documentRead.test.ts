@@ -18,6 +18,8 @@ vi.mock("../../modules/document-reading/index.js", async (orig) => {
 });
 vi.mock("../../modules/hazmat/index.js", () => ({ shippingDocumentReadGate: h.gate }));
 vi.mock("../../lib/anthropic.js", () => ({ anthropicClient: () => ({ messages: { create: vi.fn() } }) }));
+const proposals = vi.hoisted(() => ({ queueStopPlacardProposal: vi.fn(async () => undefined) }));
+vi.mock("./stopPlacardProposal.js", () => proposals);
 
 const { documentReadHandler, warmDocumentReadOcr } = await import("./documentRead.js");
 const { TransientModelError } = await import("../../modules/document-reading/index.js");
@@ -106,6 +108,21 @@ describe("document_read handler (Step 1.6)", () => {
     h.executeRead.mockResolvedValue({ outcome: "done", cacheHit: false, inputTokens: 9, outputTokens: 1, pages: 2, stageTimings: { fetch: 3 } });
     expect(await documentReadHandler(ctx, job(1), report)).toEqual({ readId: "read-1", outcome: "done", cacheHit: false, inputTokens: 9, outputTokens: 1, pages: 2, stageTimings: { fetch: 3 } });
     expect(h.executeRead.mock.calls[0]!.slice(0, 3)).toEqual([ctx.admin, "org-1", "read-1"]);
+  });
+
+  it("queues the stop placard proposal for a finished read only, and a queue failure never fails the read's job (W6b)", async () => {
+    proposals.queueStopPlacardProposal.mockClear();
+    h.executeRead.mockResolvedValue({ outcome: "done", cacheHit: false, inputTokens: 0, outputTokens: 0, pages: 1, stageTimings: {} });
+    await documentReadHandler(ctx, job(1), report);
+    expect(proposals.queueStopPlacardProposal).toHaveBeenCalledWith(ctx.admin, ctx.env, "org-1", "read-1");
+    proposals.queueStopPlacardProposal.mockRejectedValueOnce(new Error("db down"));
+    const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(documentReadHandler(ctx, job(1), report)).resolves.toMatchObject({ outcome: "done" });
+    err.mockRestore();
+    proposals.queueStopPlacardProposal.mockClear();
+    h.executeRead.mockResolvedValue({ outcome: "skipped", reason: "already_terminal" });
+    await documentReadHandler(ctx, job(1), report);
+    expect(proposals.queueStopPlacardProposal).not.toHaveBeenCalled();
   });
 
   it("wires the shipping document's gate to the Hazmat Calculator's, with the job's org", async () => {

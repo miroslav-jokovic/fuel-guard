@@ -79,6 +79,15 @@ describe('buildStopPhotos', () => {
       },
     ]);
   });
+  it('sends the declared page count with each page of a document, never with a photo of a thing (W7a)', () => {
+    const photos = buildStopPhotos({
+      orgId: 'o', driverId: 'd', loadId: 'l',
+      captures: [cap('bol', { photoId: 'p1' }), cap('bol', { photoId: 'p2' }), cap('trailer', { photoId: 'p3' })],
+      declared: { bol: 2, trailer: 4 },
+    });
+    expect(photos.map((p) => p.declared_pages)).toEqual([2, 2, undefined]);
+    expect(buildStopPhotos({ orgId: 'o', driverId: 'd', loadId: 'l', captures: [cap('bol', { photoId: 'p1' })] })[0]).not.toHaveProperty('declared_pages');
+  });
   it('is empty for no captures (a plain arrive or skip)', () => {
     expect(buildStopPhotos({ orgId: 'o', driverId: 'd', loadId: 'l', captures: [] })).toEqual([]);
   });
