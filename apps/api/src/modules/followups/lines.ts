@@ -259,7 +259,7 @@ export function toLine(
 }
 
 /** The case half of a line (0695, D-ORC7–D-ORC9): its colour, where it came from, its run and its ladder. */
-function caseOf(r: FollowUpRow, lastAt: string, nowMs: number, ctx: LineContext): Pick<FollowUpLine, "colour" | "colourReason" | "source" | "runId" | "escalationLevel" | "escalatedAt" | "closedByPolicy"> {
+export function caseOf(r: FollowUpRow, lastAt: string, nowMs: number, ctx: LineContext): Pick<FollowUpLine, "colour" | "colourReason" | "source" | "runId" | "escalationLevel" | "escalatedAt" | "closedByPolicy"> {
   const open = r.status !== "closed";
   const run = r.run_id ? (ctx.runs?.get(r.run_id) ?? null) : null;
   const verdict = caseColour(
