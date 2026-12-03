@@ -81,15 +81,16 @@ export function runStateText(run: Pick<OpsRunTimeline["run"], "state" | "reason"
 
 /**
  * The action a run in `awaiting_confirm` waits on: the newest `awaiting_confirm` step's action and its
- * capability (runner.ts writes both on that step, ORC-K3). Null when the run waits on nobody, or the step
+ * capability (runner.ts writes both on that step, ORC-K3), and who it acted as — its preparer, who may not decide
+ * it (Q-ORC23). Null when the run waits on nobody, or the step
  * names no action — nothing to confirm then, so no buttons (ORC-C4).
  */
-export function pendingConfirm(timeline: Pick<OpsRunTimeline, "run" | "steps">): { actionId: string; capability: string } | null {
+export function pendingConfirm(timeline: Pick<OpsRunTimeline, "run" | "steps">): { actionId: string; capability: string; principal: string | null } | null {
   if (timeline.run.state !== "awaiting_confirm") return null;
   for (let i = timeline.steps.length - 1; i >= 0; i--) {
     const s = timeline.steps[i]!;
     if (s.outcome !== "awaiting_confirm") continue;
-    return s.actionId && s.detail.capability ? { actionId: s.actionId, capability: s.detail.capability } : null;
+    return s.actionId && s.detail.capability ? { actionId: s.actionId, capability: s.detail.capability, principal: s.principal } : null;
   }
   return null;
 }

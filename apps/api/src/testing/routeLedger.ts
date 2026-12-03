@@ -104,14 +104,14 @@ export const AUTH_ONLY_MOUNTS = new Map<string, string>([
 export const OPEN_ROUTES = new Map<string, string>([
   // ── Gated inside the handler, because the section is a PARAMETER. ─────────────────────────────
   // OPERATIONS-ORCHESTRATOR-PLAN ORC-K4b (D-ORC11, D-ORC13): a person confirms or rejects what a playbook in
-  // `confirm` prepared. The section is the ACTION's, read from its row's capability.
+  // `confirm` prepared. Since Q-ORC23 the section is the one whose desk lists the case, read from the row's run.
   [
     "POST /api/ops/actions/:id/confirm",
-    "approving an action a playbook prepared in `confirm` (ORC-K4b). Gated per ACTION: the handler reads the action org-scoped, takes its capability from the ROW, and admits only a caller who may MANAGE that capability's `sectionRequired` in ACTION_REGISTRY (D-ORC13: the person who works that section decides whether the driver gets the message, not whoever administers the account). One static section at the mount would be wrong for every other capability. A capability missing from the registry is refused for everyone. Pinned by \"confirming needs the action's own section: a dispatch action is the dispatcher's, not the safety manager's\" in modules/ops/routes.test.ts",
+    "approving an action a playbook prepared in `confirm` (ORC-K4b, Q-ORC23). Gated per ACTION: the handler reads the action org-scoped, takes its run's playbook from the ROW, and admits only a caller who MANAGES the section of the desk that lists that playbook's cases (`canDecideHeldAction`: FOLLOW_UP_CATEGORY_SECTION × the caller's section claim; admins hold every section), never the action's preparer. One static section at the mount would be wrong for every other playbook. A capability missing from the registry, or a playbook that is not loaded, is refused for everyone. Pinned by \"a safety manager confirms a held action on the safety desk\" and \"a safety manager is refused a held action on the maintenance desk\" in modules/ops/routes.test.ts",
   ],
   [
     "POST /api/ops/actions/:id/reject",
-    "rejecting an action a playbook prepared in `confirm` (ORC-K4b) — the same per-ACTION gate as confirming it, for the same reason: refusing a message to a driver is as much that section's decision as sending it. Pinned by \"confirming needs the action's own section: a dispatch action is the dispatcher's, not the safety manager's\" in modules/ops/routes.test.ts",
+    "rejecting an action a playbook prepared in `confirm` (ORC-K4b) — the same per-ACTION gate as confirming it, for the same reason: refusing a message to a driver is as much that section's decision as sending it. Pinned by \"a technician without manage on the safety section is refused a safety-desk action\" in modules/ops/routes.test.ts",
   ],
   // ORC-K5 (D-ORC31): the review ledger. The section is the PLAYBOOK's — the one owning its case category —
   // a fact of the declaration the handler is given, so no gate at the mount can name it.

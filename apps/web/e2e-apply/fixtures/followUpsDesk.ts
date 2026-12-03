@@ -60,6 +60,16 @@ const IDLING = {
   ...line(IDLING_ID, 1), ruleKey: "play:idling", ruleLabel: "Automatic check · idling", category: "idling", subjectKind: "truck",
   subjectName: "1207", trailer: null, truck: { id: null, number: "1207" }, personKey: "samsara:driver-7",
 };
+/**
+ * A SAFETY case whose run holds a text for a person (Q-ORC23): the safety desk's managers decide it. Its run is
+ * `HELD_RUN`, waiting in `awaiting_confirm` on one `messaging.message_driver` action.
+ */
+export const HELD_ID = "00000000-0000-4000-8000-0000000000e7";
+export const HELD_ACTION = "00000000-0000-4000-8000-0000000005a1";
+const HELD = {
+  ...line(HELD_ID, 2), ruleKey: "play:seatbelt", ruleLabel: "Automatic check · seatbelt", category: "safety", colour: "yellow", colourReason: "waiting",
+  runId: "00000000-0000-4000-8000-0000000002a1",
+};
 const DESK_CATEGORIES: Record<string, string[]> = { maintenance: ["maintenance", "idling"], safety: ["safety", "compliance"], dispatch: ["route"] };
 
 /** One watched idle stop (IDLE-TEXTS IT4), as `/api/idle/episodes` answers. */
@@ -88,7 +98,7 @@ const warning = (i: number) => ({
 });
 
 function detail(id: string, role: DeskRole) {
-  const l = [...LINES, URGENT, IDLING].find((x) => x.id === id) ?? LINES[0]!;
+  const l = [...LINES, URGENT, IDLING, HELD].find((x) => x.id === id) ?? LINES[0]!;
   return {
     line: l,
     script: { say: "Samsara shows the tire-pressure lamp on your trailer keeps coming on. A tire may be losing air.", ask: "At your next stop, can you check the trailer tires and tell me which one is low?" },
@@ -98,7 +108,7 @@ function detail(id: string, role: DeskRole) {
     actions: [],
     history: [],
     communications: id === LINE_IDS[0] ? MESSAGES : [],
-    run: id === LINE_IDS[0] ? RUN : null,
+    run: id === LINE_IDS[0] ? RUN : id === HELD_ID ? HELD_RUN : null,
     holdLabels: id === LINE_IDS[0] ? { counting: "Counting the idle minutes" } : {},
   };
 }
@@ -127,6 +137,18 @@ const RUN = {
   truncated: false,
 };
 
+const HELD_RUN = {
+  run: {
+    id: HELD.runId, playbookKey: "seatbelt", playbookVersion: 1, state: "awaiting_confirm", outcome: null, reason: null,
+    dueAt: "2026-11-28T19:00:00Z", createdAt: "2026-11-28T18:57:00Z", endedAt: null,
+  },
+  steps: [
+    step(1, "detect", "done", null, "2026-11-28T18:57:00Z"),
+    { ...step(2, "act", "awaiting_confirm", null, "2026-11-28T18:58:00Z"), mode: "confirm", principal: "policy:seatbelt", actionId: HELD_ACTION, detail: { capability: "messaging.message_driver" } },
+  ],
+  truncated: false,
+};
+
 /** The case's messages (ORC-C3, D-ORC17), as `GET /api/follow-ups/:id` sends them: newest first, status derived. */
 const MESSAGES = [
   {
@@ -144,8 +166,10 @@ const MESSAGES = [
 ];
 
 /** Signs in and answers every request the desk and the shell make. Returns the requests nobody answered. */
-export async function stubFollowUpsDesk(page: Page, { role = "admin" }: { role?: DeskRole } = {}): Promise<{ unstubbed: string[] }> {
+export async function stubFollowUpsDesk(page: Page, { role = "admin" }: { role?: DeskRole } = {}): Promise<{ unstubbed: string[]; decisions: string[] }> {
   const unstubbed: string[] = [];
+  /** Every `POST /api/ops/actions/:id/confirm|reject` the page sent, as `<id>/<decision>` (Q-ORC23). */
+  const decisions: string[] = [];
   await page.addInitScript((s) => localStorage.setItem("sb-example-auth-token", s), JSON.stringify(sessionFor(role)));
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url());
@@ -153,6 +177,11 @@ export async function stubFollowUpsDesk(page: Page, { role = "admin" }: { role?:
     const one = /^\/api\/follow-ups\/([0-9a-f-]{36})$/.exec(url.pathname);
     if (one) return route.fulfill({ json: detail(one[1]!, role) });
     if (url.pathname === "/api/follow-ups") return route.fulfill({ json: list(url, role) });
+    const decided = /^\/api\/ops\/actions\/([0-9a-f-]{36})\/(confirm|reject)$/.exec(url.pathname);
+    if (decided && route.request().method() === "POST") {
+      decisions.push(`${decided[1]}/${decided[2]}`);
+      return route.fulfill({ json: { actionStatus: "pending", runState: "scheduled", approvals: 1, approvalsNeeded: 1 } });
+    }
     if (url.pathname === "/api/idle/episodes") return route.fulfill({ json: STOPS });
     if (url.pathname === "/api/follow-ups/assignees") return route.fulfill({ json: { people: [{ id: "00000000-0000-4000-8000-0000000000b1", name: "Mira Desk" }] } });
     if (url.pathname === "/api/me") return route.fulfill({ json: { fullName: "E2E Admin", surfaces: {}, permissions: null } });
@@ -163,5 +192,5 @@ export async function stubFollowUpsDesk(page: Page, { role = "admin" }: { role?:
     unstubbed.push(url.href);
     return route.abort();
   });
-  return { unstubbed };
+  return { unstubbed, decisions };
 }

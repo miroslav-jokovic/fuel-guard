@@ -11,8 +11,8 @@ import { closeTestServer } from "../../testing/httpServer.js";
  * signature check are replaced. The promises: the settings are the admin's alone (Q-ORC7); a mode goes up only
  * by promotion, one rung, on 0703's evidence, with a fresh sign-in, a pilot and a holdout, and counsel's
  * attestation for a driver-facing `act` (D-ORC11, D-ORC32, D-ORC34); every change is one 0701/0703 call plus
- * an audit row; and an action is decided by a person holding ITS section (D-ORC13), twice over for a
- * second-approver action.
+ * an audit row; and a held action is decided by the managers of the desk that lists its case, plus admins,
+ * never its preparer (Q-ORC23), twice over for a second-approver action.
  */
 const ORG = "00000000-0000-4000-8000-0000000000aa";
 const USER = "00000000-0000-4000-8000-000000000031";
@@ -38,7 +38,7 @@ vi.mock("../../middleware/auth.js", async (importOriginal) => {
   return {
     ...real,
     requireAuth: (req: Request, _res: Response, next: NextFunction) => {
-      req.auth = { userId: USER, orgId: ORG, role: req.header("x-role") as UserRole, email: "t@example.test", sections: null } as never;
+      req.auth = { userId: USER, orgId: ORG, role: req.header("x-role") as UserRole, email: "t@example.test", sections: req.header("x-sections") ? JSON.parse(req.header("x-sections")!) : null } as never;
       next();
     },
   };
@@ -309,26 +309,72 @@ describe("/api/ops settings writes", () => {
   });
 });
 
-describe("/api/ops/actions/:id — a person decides a prepared action (D-ORC13)", () => {
+describe("/api/ops/actions/:id — the desk's managers decide a held action (Q-ORC23)", () => {
   const decisions = () => rec.rpcs().filter((r) => r.fn === "ops_confirm_action").map((r) => r.args as Record<string, unknown>);
-
-  it("confirming needs the action's own section: a dispatch action is the dispatcher's, not the safety manager's", async () => {
-    tables.ops_actions = [{ capability_key: "messaging.message_driver", status: "pending" }];
+  const RUN = "00000000-0000-4000-8000-0000000000d1";
+  // A seat-belt check opens SAFETY cases, so the safety desk lists them; `tires` opens maintenance cases.
+  const seatbelt = definePlaybook<Record<string, never>, "not_yet">({ ...playbook, key: "seatbelt", caseCategory: "safety" });
+  const held = (playbookKey: string, over: Record<string, unknown> = {}) => {
+    extra = [seatbelt];
+    tables.ops_actions = [{ capability_key: "messaging.message_driver", status: "pending", principal: `policy:${playbookKey}`, run_id: RUN, run_created_at: "2026-12-03T09:00:00Z", ...over }];
+    tables.ops_playbook_runs = [{ playbook_key: playbookKey }];
     rpc.ops_confirm_action = [{ action_status: "pending", run_state: "scheduled", approvals: 1 }];
-    expect((await call("safety_manager", "POST", `/api/ops/actions/${ACTION}/confirm`, {})).status).toBe(403);
-    expect((await call("auditor", "POST", `/api/ops/actions/${ACTION}/reject`, {})).status).toBe(403);
-    expect(decisions()).toEqual([]);
+  };
+  const claim = (c: Record<string, string>) => ({ "x-sections": JSON.stringify(c) });
 
-    const { status, json } = await call("dispatcher", "POST", `/api/ops/actions/${ACTION}/confirm`, { note: "go" });
+  it("a safety manager confirms a held action on the safety desk", async () => {
+    held("seatbelt");
+    const { status, json } = await call("safety_manager", "POST", `/api/ops/actions/${ACTION}/confirm`, { note: "go" });
     expect(status).toBe(200);
     expect(opsActionDecisionResultSchema.parse(json)).toEqual({ actionStatus: "pending", runState: "scheduled", approvals: 1, approvalsNeeded: 1 });
     expect(decisions()).toEqual([{ p_org: ORG, p_action: ACTION, p_user: USER, p_decision: "confirm", p_approvals_needed: 1, p_note: "go" }]);
-    expect(audit).toHaveBeenCalledWith(rec.client, expect.objectContaining({ action: "ops.action.confirm", entity: "ops_action", entityId: ACTION, actorId: USER }));
+    expect(audit).toHaveBeenCalledWith(rec.client, expect.objectContaining({
+      action: "ops.action.confirm", entity: "ops_action", entityId: ACTION, actorId: USER, meta: expect.objectContaining({ playbook: "seatbelt", section: "safety" }),
+    }));
+    // The run is read in this org, by its id and month, so another carrier's run never names the desk.
+    expect(rec.forTable("ops_playbook_runs")[0]!.ops).toEqual(expect.arrayContaining([
+      { method: "eq", args: ["org_id", ORG] }, { method: "eq", args: ["id", RUN] }, { method: "eq", args: ["created_at", "2026-12-03T09:00:00Z"] },
+    ]));
     expectOrgScoped(rec, ORG);
   });
 
+  it("a safety manager is refused a held action on the maintenance desk", async () => {
+    held("tires");
+    expect((await call("safety_manager", "POST", `/api/ops/actions/${ACTION}/confirm`, {})).status).toBe(403);
+    expect((await call("safety_manager", "POST", `/api/ops/actions/${ACTION}/reject`, {})).status).toBe(403);
+    expect(decisions()).toEqual([]);
+    // The maintenance desk's own people decide it: a technician manages maintenance.
+    expect((await call("technician", "POST", `/api/ops/actions/${ACTION}/confirm`, {})).status).toBe(200);
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("a technician without manage on the safety section is refused a safety-desk action", async () => {
+    held("seatbelt");
+    expect((await call("technician", "POST", `/api/ops/actions/${ACTION}/confirm`, {})).status).toBe(403);
+    // The capability's own section no longer decides it: a dispatcher held messaging's `sectionRequired`.
+    expect((await call("dispatcher", "POST", `/api/ops/actions/${ACTION}/confirm`, {})).status).toBe(403);
+    expect((await call("auditor", "POST", `/api/ops/actions/${ACTION}/reject`, {})).status).toBe(403);
+    expect(decisions()).toEqual([]);
+    expect(audit).not.toHaveBeenCalled();
+    // Admins hold every section.
+    expect((await call("admin", "POST", `/api/ops/actions/${ACTION}/confirm`, {})).status).toBe(200);
+  });
+
+  it("the member's own section claim decides, as everywhere else: granted manage they confirm, lowered to view they cannot", async () => {
+    held("seatbelt");
+    expect((await call("technician", "POST", `/api/ops/actions/${ACTION}/confirm`, {}, claim({ safety: "manage" }))).status).toBe(200);
+    expect((await call("safety_manager", "POST", `/api/ops/actions/${ACTION}/confirm`, {}, claim({ safety: "view" }))).status).toBe(403);
+  });
+
+  it("nobody decides an action prepared in their own name, not even an admin", async () => {
+    held("seatbelt", { principal: `user:${USER}` });
+    expect((await call("admin", "POST", `/api/ops/actions/${ACTION}/confirm`, {})).status).toBe(403);
+    expect((await call("safety_manager", "POST", `/api/ops/actions/${ACTION}/reject`, {})).status).toBe(403);
+    expect(decisions()).toEqual([]);
+  });
+
   it("a second-approver action asks 0701 for two people; a reject is the same door", async () => {
-    tables.ops_actions = [{ capability_key: "efs.card_lock", status: "pending" }];
+    held("tires", { capability_key: "efs.card_lock" });
     rpc.ops_confirm_action = [{ action_status: "pending", run_state: "awaiting_confirm", approvals: 1 }];
     const first = await call("fleet_manager", "POST", `/api/ops/actions/${ACTION}/confirm`, {});
     expect(first.json).toEqual({ actionStatus: "pending", runState: "awaiting_confirm", approvals: 1, approvalsNeeded: 2 });
@@ -340,17 +386,34 @@ describe("/api/ops/actions/:id — a person decides a prepared action (D-ORC13)"
     expect(decisions()[0]).toMatchObject({ p_decision: "reject" });
   });
 
-  it("an action that is not the org's is 404; one already decided is 409; an unknown capability is nobody's to decide", async () => {
+  it("an action that is not the org's is 404; one already decided is 409; an unknown capability or an unloaded playbook is nobody's to decide", async () => {
     expect((await call("admin", "POST", `/api/ops/actions/${ACTION}/confirm`, {})).status).toBe(404);
     expect((await call("admin", "POST", `/api/ops/actions/not-a-uuid/confirm`, {})).status).toBe(404);
 
-    tables.ops_actions = [{ capability_key: "messaging.message_driver", status: "pending" }];
+    held("tires");
     rpc.ops_confirm_action = { error: { code: "OP002", message: "action was already decided" } };
     expect((await call("admin", "POST", `/api/ops/actions/${ACTION}/confirm`, {})).status).toBe(409);
     expect(audit).not.toHaveBeenCalled();
 
-    tables.ops_actions = [{ capability_key: "fleetpal.open_work_order", status: "pending" }];
+    held("tires", { capability_key: "fleetpal.open_work_order" });
     expect((await call("admin", "POST", `/api/ops/actions/${ACTION}/confirm`, {})).status).toBe(409);
+
+    held("gone");
+    expect((await call("admin", "POST", `/api/ops/actions/${ACTION}/confirm`, {})).status).toBe(409);
+  });
+
+  it("a safety manager who may confirm cannot promote, change the pilot or holdout lists or limits, or move the kill switch (Q-ORC23)", async () => {
+    held("seatbelt");
+    tables.ops_playbook_settings = [row("watch", { playbook_key: "seatbelt" })];
+    const sm = (method: string, path: string, body?: unknown) => call("safety_manager", method, path, body, FRESH);
+    expect((await sm("POST", "/api/ops/playbooks/seatbelt/promote", { from: "watch" })).status).toBe(403);
+    expect((await sm("PUT", "/api/ops/playbooks/seatbelt/settings", { pilotVehicleIds: [V1] })).status).toBe(403);
+    expect((await sm("PUT", "/api/ops/playbooks/seatbelt/settings", { holdoutVehicleIds: [V2] })).status).toBe(403);
+    expect((await sm("PUT", "/api/ops/playbooks/seatbelt/settings", { limits: { perOrgPerDay: 5 } })).status).toBe(403);
+    expect((await sm("PUT", "/api/ops/playbooks/seatbelt/settings", { mode: "off", from: "watch" })).status).toBe(403);
+    expect((await sm("PUT", "/api/ops/cap", { mode: "off", from: "act" })).status).toBe(403);
+    expect(saves()).toEqual([]);
+    expect(audit).not.toHaveBeenCalled();
   });
 });
 

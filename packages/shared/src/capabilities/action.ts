@@ -65,7 +65,13 @@ export interface ActionContract<TInput extends z.ZodType = z.ZodType> {
   timeoutMs: number;
   /** `audit_logs.action` written when it runs. */
   auditAction: string;
-  /** Section × manage a person needs to confirm it. Derived recipients and the desk both read it. */
+  /**
+   * The section whose work the action is (D-ORC13's declaration). Since Q-ORC23 (2026-12-03) it no longer
+   * decides who CONFIRMS a held action — that is the managers of the desk listing the case
+   * (`canDecideHeldAction`, ops/deciders.ts), so nothing gates on this field today. Kept because D-ORC13
+   * declares it and other lanes' actions carry it; whether to drop it is recorded in orchestrator-log
+   * 2026-12-03-orc-q23-desk-confirm.md for the coordinator.
+   */
   sectionRequired: AppSection;
 }
 

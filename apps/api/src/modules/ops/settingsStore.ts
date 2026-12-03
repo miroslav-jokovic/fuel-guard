@@ -4,8 +4,8 @@
 //
 // ORG-SCOPED: every read names its org, except the global switch, which has none (0700) — proven by
 // routes.test.ts "a playbook never saved reads watch, under the cap, beside the global switch, with evidence
-// that says what is not recorded" and "confirming needs the action's own section: a dispatch action is the
-// dispatcher's, not the safety manager's" (`expectOrgScoped`).
+// that says what is not recorded" and "a safety manager confirms a held action on the safety desk"
+// (`expectOrgScoped`).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { wilsonLowerBound, type OpsActionStatus, type OpsEvidenceView, type OpsMode, type OpsPromotionEvidence, type OpsRunState, type OpsSettingsPatch } from "@silvicom/shared";
 
@@ -99,12 +99,33 @@ export async function saveSettings(
   return { mode: row.mode, promotionId: row.promotion_id, updatedAt: row.updated_at };
 }
 
-/** What a confirm route needs to know about an action before asking who may decide it. */
-export async function readActionForDecision(admin: SupabaseClient, orgId: string, actionId: string): Promise<{ capability: string; status: OpsActionStatus } | null> {
-  const { data, error } = await admin.from("ops_actions").select("capability_key, status").eq("org_id", orgId).eq("id", actionId).maybeSingle();
+/**
+ * What a confirm route needs to know about an action before asking who may decide it (Q-ORC23): its capability,
+ * who prepared it, and the playbook of the run it belongs to — whose declared case category names the desk, and
+ * so the section, whose managers decide it. Both reads name the org; a run this org does not own reads as none.
+ */
+export async function readActionForDecision(
+  admin: SupabaseClient,
+  orgId: string,
+  actionId: string,
+): Promise<{ capability: string; status: OpsActionStatus; principal: string | null; playbookKey: string | null } | null> {
+  const { data, error } = await admin.from("ops_actions").select("capability_key, status, principal, run_id, run_created_at").eq("org_id", orgId).eq("id", actionId).maybeSingle();
   if (error) fail("read ops_actions", error);
-  const row = data as { capability_key: string; status: OpsActionStatus } | null;
-  return row ? { capability: row.capability_key, status: row.status } : null;
+  const row = data as { capability_key: string; status: OpsActionStatus; principal: string | null; run_id: string | null; run_created_at: string | null } | null;
+  if (!row) return null;
+  let playbookKey: string | null = null;
+  if (row.run_id && row.run_created_at) {
+    const { data: run, error: runError } = await admin
+      .from("ops_playbook_runs")
+      .select("playbook_key")
+      .eq("org_id", orgId)
+      .eq("id", row.run_id)
+      .eq("created_at", row.run_created_at)
+      .maybeSingle();
+    if (runError) fail("read ops_playbook_runs", runError);
+    playbookKey = (run as { playbook_key: string } | null)?.playbook_key ?? null;
+  }
+  return { capability: row.capability_key, status: row.status, principal: row.principal, playbookKey };
 }
 
 /** A person's decision through 0701 `ops_confirm_action`: the event, `approved_by` and the run, in one transaction. */
