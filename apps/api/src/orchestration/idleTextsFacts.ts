@@ -5,6 +5,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   hosOnTruck,
+  IDLE_MESSAGE_CATEGORY,
   idleStopFacts,
   liveAirTempF,
   normalisePhone,
@@ -17,7 +18,7 @@ import type { Env } from "../env.js";
 import { listIdleIncidents, readHosSeats, readIdleLiveStats, readSamsaraAddresses, type IdleIncident, type IdleLiveStats, type VehiclePositionRow } from "../modules/samsara/index.js";
 import { readTruckLoadPlans } from "../modules/loads/index.js";
 import { readDriverTextTimes, readIdleDrivers, readIdleTrucks, type IdleTruck, type OpenEpisodeRow } from "../modules/idle/index.js";
-import { driverNumberState } from "../modules/messaging/index.js";
+import { driverMessageOptOuts, driverNumberState } from "../modules/messaging/index.js";
 
 /** Yards change when the office tags an address in Samsara; an hour is soon enough, and 600 addresses a minute is not. */
 const YARD_TTL_MS = 60 * 60_000;
@@ -102,6 +103,13 @@ export async function gatherIdleFacts(
     const phone = normalisePhone(d.phone);
     if (phone && !consent.has(phone)) consent.set(phone, await driverNumberState(admin, orgId, phone));
   }
+  // D-ORC37: a driver who opted out of `idling` messages (a STOP to an idle text, or the app's own control) is
+  // `driver.optedOut`, and the gate holds `stopped` — final for the stop — in IDLE-TEXTS and in the playbook alike
+  // (both read these facts), on every channel (Q-ORC16), instead of planning a message the send would refuse. The
+  // number's own STOP above stays the line's and decides texting; this is the category's, read through
+  // messaging's one reader.
+  const optOuts = await driverMessageOptOuts(admin, orgId, [...drivers.values()].map((d) => d.id));
+  const optedOut = (driverId: string) => optOuts.get(driverId)?.has(IDLE_MESSAGE_CATEGORY) ?? false;
 
   for (const { episode, position, textsSent, state } of episodes) {
     const truck = trucks.get(episode.vehicle_id) ?? null;
@@ -132,7 +140,7 @@ export async function gatherIdleFacts(
         hasApu: truck?.hasApu ?? null,
         ptoActive: live ? ptoFromAuxInputs(live.auxInputs) : null,
         driver: driver
-          ? { phone, consent: phone ? (consent.get(phone) ?? "none") : "none", idleTextsToday: textTimes.get(driver.id) ?? [] }
+          ? { phone, consent: phone ? (consent.get(phone) ?? "none") : "none", optedOut: optedOut(driver.id), idleTextsToday: textTimes.get(driver.id) ?? [] }
           : null,
       },
     });

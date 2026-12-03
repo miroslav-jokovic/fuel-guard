@@ -6,7 +6,7 @@
 // ORC-P2: the message goes by the channel `idlingChannel` names (our driver app first, then SMS, D-ORC18), so the
 // capability planned — and recorded on a Watch step — is `messaging.message_driver` or `messaging.text_driver`.
 import { createHash } from "node:crypto";
-import { idleTextMessage, idlingCapability, idlingChannel, idlingDecision, idlingPlaybook, type IdleTextKind, type IdlingFacts, type IdlingHold } from "@silvicom/shared";
+import { idleMessageTemplateKey, idleTextMessage, idlingCapability, idlingChannel, idlingDecision, idlingPlaybook, type IdleTextKind, type IdlingFacts, type IdlingHold } from "@silvicom/shared";
 import type { OpsPlannedAction, OpsRunRow, PlaybookRuntime } from "../../../modules/ops/index.js";
 import type { ReadIdlingWorld } from "./world.js";
 
@@ -69,7 +69,9 @@ export function idlingRuntime(readWorld: ReadIdlingWorld): PlaybookRuntime<Idlin
             text: idleTextMessage(f.carrier, f.unitNumber, f.idleMinutes, d.send, channel.step === "driver_app" ? "app" : "sms"),
             messageId: idlingMessageId(run.id, d.send),
             runId: run.id,
-            templateKey: channel.step === "driver_app" ? `idle_app_${d.send}` : `idle_text_${d.send}`,
+            // Categorised (`idling.app.<kind>` / `idling.text.<kind>`, D-ORC37): the opt-out check before the send,
+            // and the STOP that records one, read the category from this key.
+            templateKey: idleMessageTemplateKey(d.send, channel.step === "driver_app" ? "app" : "text"),
           },
           driverId: f.driverId,
         },

@@ -1,6 +1,7 @@
 import { messageDriverAction, nextDriverChannel, textDriverAction, type DriverChannelStep } from "../../driverMessagingContract.js";
 import { IDLE_EPISODE_STALE_MIN } from "../../idleTextsDetect.js";
 import {
+  IDLE_MESSAGE_CATEGORY,
   IDLE_TEXT_HOLDS,
   IDLE_TEXT_MAX_PER_DRIVER_DAY,
   IDLE_TEXT_MAX_PER_EPISODE,

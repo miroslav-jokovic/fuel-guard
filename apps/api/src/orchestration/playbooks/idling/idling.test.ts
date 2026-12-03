@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { idleTextDecision, type IdleTextFacts, type IdleTextKind, type LoadStopFact, type OpsMode } from "@silvicom/shared";
+import { driverMessageCategory, idleTextDecision, type IdleTextFacts, type IdleTextKind, type LoadStopFact, type OpsMode } from "@silvicom/shared";
 import { createOpsMemoryStore, type OpsMemoryStore } from "../../../testing/opsMemoryStore.js";
 import { opsTick, type AnyPlaybookRuntime, type OpsActionExecutor, type OpsRunnerDeps } from "../../../modules/ops/index.js";
 import { asExecution } from "../executors.js";
 import { IDLING_MAX_RUNS_PER_STOP, startIdlingRuns } from "./detector.js";
 import { idlingMessageId, idlingRuntime } from "./runtime.js";
+import type { OpsRunRow } from "../../../modules/ops/index.js";
 import { ownRecord, type IdlingWorld } from "./world.js";
 
 // ORC-P1 (OPERATIONS-ORCHESTRATOR-PLAN §8.3: "Parity: same decisions as IDLE-TEXTS on recorded days"). Each test
@@ -177,11 +178,11 @@ describe("idling playbook v2 (ORC-P2) — our app first, then SMS, and every pat
   it("the app message drops the line's STOP keyword; the text keeps it", async () => {
     const app = harness({ endsAt: 30, hasLiveApp: true, mode: "act", executors: counting().executors });
     await app.play(25);
-    expect(app.store.actions[0]!.request).toMatchObject({ templateKey: "idle_app_first" });
+    expect(app.store.actions[0]!.request).toMatchObject({ templateKey: "idling.app.first" });
     expect(String(app.store.actions[0]!.request.text)).not.toContain("STOP");
     const sms = harness({ endsAt: 30, mode: "act", executors: counting().executors });
     await sms.play(25);
-    expect(sms.store.actions[0]!.request).toMatchObject({ templateKey: "idle_text_first" });
+    expect(sms.store.actions[0]!.request).toMatchObject({ templateKey: "idling.text.first" });
     expect(String(sms.store.actions[0]!.request.text)).toContain("Reply STOP to end.");
   });
 
@@ -201,7 +202,7 @@ describe("idling playbook v2 (ORC-P2) — our app first, then SMS, and every pat
     const sent = counting();
     const act = harness({ endsAt: 90, hasLiveApp: true, mode: "act", pilot: [TRUCK], executors: sent.executors });
     await act.play(95);
-    expect(sent.calls.map((c) => [c.capability, c.request.templateKey])).toEqual([["messaging.message_driver", "idle_app_first"], ["messaging.message_driver", "idle_app_second"]]);
+    expect(sent.calls.map((c) => [c.capability, c.request.templateKey])).toEqual([["messaging.message_driver", "idling.app.first"], ["messaging.message_driver", "idling.app.second"]]);
   });
 });
 
@@ -269,5 +270,30 @@ describe("idling runtime (ORC-P1)", () => {
     expect(a).not.toBe(idlingMessageId("run-1", "second"));
     expect(a).not.toBe(idlingMessageId("run-2", "first"));
     expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  });
+
+  it("plans the message under a categorised template key, so a STOP to it opts the driver out of idling (D-ORC37)", async () => {
+    const now = at(20);
+    const g = gate({ endsAt: 90 }, now, [], []);
+    const rt = idlingRuntime(async () => ({ carrier: "Silvicom", episodes: new Map(), sampledAt: new Map() }));
+    const facts = { open: true, position: { sampledAt: g.episode.latest.sampledAt }, gate: g, driverId: DRIVER, hasLiveApp: false, carrier: "Silvicom", unitNumber: "765", idleMinutes: 20 };
+    const [text] = rt.plan(facts, { id: "run-1" } as OpsRunRow);
+    expect(text!.request).toMatchObject({ templateKey: "idling.text.first" });
+    const [app] = rt.plan({ ...facts, hasLiveApp: true }, { id: "run-1" } as OpsRunRow);
+    expect(app!.request).toMatchObject({ templateKey: "idling.app.first" });
+    for (const a of [text!, app!]) expect(driverMessageCategory(String(a.request.templateKey))).toBe("idling");
+  });
+
+  it("Q-ORC16: a driver who opted out of idling is messaged on neither channel; a number stopped for another category still gets the app", () => {
+    const g = gate({ endsAt: 90 }, at(20), [], []);
+    const rt = idlingRuntime(async () => ({ carrier: "Silvicom", episodes: new Map(), sampledAt: new Map() }));
+    const facts = { open: true, position: { sampledAt: g.episode.latest.sampledAt }, gate: g, driverId: DRIVER, hasLiveApp: true, carrier: "Silvicom", unitNumber: "765", idleMinutes: 20 };
+    const optedOut = { ...g, driver: { ...g.driver!, optedOut: true } };
+    expect(rt.plan({ ...facts, gate: optedOut }, { id: "run-1" } as OpsRunRow)).toEqual([]);
+    expect(rt.plan({ ...facts, gate: optedOut, hasLiveApp: false }, { id: "run-1" } as OpsRunRow)).toEqual([]);
+    // The line's own STOP (after a training text, say) ends texting, not idle reminders in the app.
+    const lineStopped = { ...g, driver: { ...g.driver!, consent: "stopped" as const } };
+    expect(rt.plan({ ...facts, gate: lineStopped }, { id: "run-1" } as OpsRunRow).map((a) => a.capability)).toEqual(["messaging.message_driver"]);
+    expect(rt.plan({ ...facts, gate: lineStopped, hasLiveApp: false }, { id: "run-1" } as OpsRunRow)).toEqual([]);
   });
 });
