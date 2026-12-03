@@ -67,9 +67,15 @@ export interface SmsSendRecord {
   templateKey?: string | null;
   /** Names what a secret body was ("unlock code"); the body is then not kept. */
   secret?: string;
-  /** Who wrote it: a person's id, or the job (`system`). */
-  authorKind?: "user" | "system";
+  /** Who wrote it: a person's id, the job (`system`), or a playbook (`policy`, ORC-M2). */
+  authorKind?: "user" | "system" | "policy";
   authorRef?: string | null;
+  /** The orchestrator's case, run and action (ORC-M2); null for every other sender. */
+  caseId?: string | null;
+  runId?: string | null;
+  actionId?: string | null;
+  /** Telnyx did not answer: recorded `queued`, not `failed` — it may have gone (D-ORC15). */
+  uncertain?: boolean;
 }
 
 export async function recordSmsSend(admin: SupabaseClient, r: SmsSendRecord): Promise<string | null> {
@@ -82,10 +88,11 @@ export async function recordSmsSend(admin: SupabaseClient, r: SmsSendRecord): Pr
   return recordCommunication(admin, {
     orgId: r.orgId, channel: "sms", direction: "outbound", ...counterpart, counterpartAddress: r.to,
     templateKey: r.templateKey ?? null, body: ledgerBody(r.body, r.secret),
+    caseId: r.caseId ?? null, runId: r.runId ?? null, actionId: r.actionId ?? null,
     provider: "telnyx", providerMessageId: r.messageId ?? null,
     dedupKey: r.sourceKey ?? (r.messageId ? `telnyx:${r.messageId}` : `sms:${randomUUID()}`),
     authorKind: r.authorKind ?? "system", authorRef: r.authorRef ?? null,
-    firstEvent: r.ok ? "sent" : "failed",
+    firstEvent: r.ok ? "sent" : r.uncertain ? "queued" : "failed",
   });
 }
 

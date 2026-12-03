@@ -19,7 +19,7 @@ import { startPostedPriceScheduler, startPilotPriceMailScheduler, startPilotSftp
 import { startDutySessionSweeper } from "./modules/driver-app/index.js";
 import { startStorageReconcileScheduler, startStorageBackupScheduler, storageBackupTarget, surfaceHolders } from "./modules/org/index.js";
 import { startMemberMailUnblockScheduler } from "./modules/org/index.js";
-import { startNotificationPushScheduler, startChatLedgerVerifyScheduler, startRealtimeProbeScheduler, startChatExportSweeper } from "./modules/messaging/index.js";
+import { startNotificationPushScheduler, startChatLedgerVerifyScheduler, startRealtimeProbeScheduler, startChatExportSweeper, startDriverMessageSettleScheduler } from "./modules/messaging/index.js";
 import { startDqExportSweeper } from "./modules/evidence/index.js";
 import { startPatternSweepScheduler } from "./modules/anomalies/index.js";
 import { startFuelSpendRollupScheduler, startPilotBillMailScheduler } from "./modules/fuel-spend/index.js";
@@ -89,6 +89,8 @@ export const SCHEDULERS: readonly ScheduledTask[] = [
   { name: "member-mail-unblock", lane: "general", start: startMemberMailUnblockScheduler }, // hourly: an office member's address on Brevo's blocklist is taken off and audited (memberMailUnblock.ts, 2026-11-28)
   { name: "storage-backup", lane: "general", start: startStorageBackupScheduler }, // D13: nightly copy of every evidence bucket to the off-provider S3 bucket; OFF unless STORAGE_BACKUP_* set
   { name: "notification-push", lane: "general", start: startNotificationPushScheduler }, // Expo Push delivery of pending notification_events (5N/Phase 6)
+
+  { name: "driver-message-settle", lane: "general", start: startDriverMessageSettleScheduler }, // ORC-M2 D-ORC15: every 2 min, what became of the orchestrator's driver messages (push, read, reply), from our own tables
   { name: "dq-export-sweeper", lane: "general", start: startDqExportSweeper }, // D-BD4: a finished audit binder is a PII aggregate with a 7-day life
   { name: "pattern-sweep", lane: "general", start: startPatternSweepScheduler }, // durable enrichment requests survive queue dispatch outages
   { name: "fuel-spend-rollup", lane: "general", start: startFuelSpendRollupScheduler }, // 0244: nightly re-derivation of the daily fuel-spend rollup

@@ -1,0 +1,215 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { DRIVER_SEND_UNVERIFIED_AFTER_MS, normalisePhone } from "@silvicom/shared";
+import { recordCommunication, recordCommunicationEvent } from "../communications.js";
+import { driverForPhone, redactLinks } from "../communicationsSenders.js";
+
+/**
+ * What became of a message the orchestrator sent a driver, read from OUR OWN tables (D-ORC15 amended
+ * 2026-12-02 — no vendor poll, no reconciliation):
+ *   · driver app — `sent` when the thread row exists; `delivered` when its push got an ok ticket
+ *     (`notification_events.pushed_at` with no `push_error`); `read` when the driver's `last_read_at` passes
+ *     the message; `replied` when the driver's next row in the thread arrives, recorded as an INBOUND message
+ *     `in_reply_to` ours.
+ *   · SMS — `delivered`/`failed` from Telnyx's `message.finalized` receipt; `replied`/`opted_out` from the
+ *     driver line's inbound webhook. SMS has no `read`.
+ *   · Neither — a send still only `queued` after 10 minutes is reported `unverified` and never re-sent.
+ * A driver's words are DATA (D-ORC19): stored and shown, never read as an instruction by anything here.
+ * Each fact is recorded once (`record_communication_event`'s event key), so every function is safe to re-run.
+ */
+
+const LOOKBACK_MS = 3 * 86_400_000;
+const UNDELIVERED = new Set(["delivery_failed", "sending_failed", "delivery_unconfirmed"]);
+
+interface SentMessage {
+  id: string;
+  channel: "driver_app" | "sms";
+  driver_id: string | null;
+  provider_message_id: string | null;
+  occurred_at: string;
+}
+interface EventRow { communication_id: string; kind: string; detail: Record<string, unknown> | null }
+interface ThreadMessage { id: string; thread_id: string; created_at: string }
+
+export interface SettleResult {
+  recorded: number;
+  /** Still only `queued` after DRIVER_SEND_UNVERIFIED_AFTER_MS — for the runner to mark, never to re-send. */
+  unverified: string[];
+}
+
+/** One org's policy messages from the last three days, settled against our own tables. Org-scoped throughout. */
+export async function settleDriverMessages(admin: SupabaseClient, orgId: string, now: Date = new Date()): Promise<SettleResult> {
+  const since = new Date(now.getTime() - LOOKBACK_MS).toISOString();
+  const { data, error } = await admin.from("communications")
+    .select("id, channel, driver_id, provider_message_id, occurred_at")
+    .eq("org_id", orgId).eq("direction", "outbound").eq("author_kind", "policy")
+    .in("channel", ["driver_app", "sms"]).gte("occurred_at", since).limit(1000);
+  if (error) throw new Error(`communications: ${error.message}`);
+  const sent = (data ?? []) as SentMessage[];
+  if (sent.length === 0) return { recorded: 0, unverified: [] };
+
+  const { data: evData, error: evError } = await admin.from("communication_events")
+    .select("communication_id, kind, detail").eq("org_id", orgId)
+    .in("communication_id", sent.map((m) => m.id)).gte("recorded_at", since);
+  if (evError) throw new Error(`communication_events: ${evError.message}`);
+  const events = new Map<string, EventRow[]>();
+  for (const e of (evData ?? []) as EventRow[]) events.set(e.communication_id, [...(events.get(e.communication_id) ?? []), e]);
+  const has = (id: string, kind: string) => (events.get(id) ?? []).some((e) => e.kind === kind);
+
+  const out: SettleResult = { recorded: 0, unverified: [] };
+  const app = sent.filter((m) => m.channel === "driver_app" && m.provider_message_id);
+  const rows = await threadMessages(admin, orgId, app.map((m) => m.provider_message_id!));
+  const record = async (communicationId: string, kind: "sent" | "delivered" | "read" | "replied", eventKey: string, at: string, detail: Record<string, unknown> = {}) => {
+    if (await recordCommunicationEvent(admin, { orgId, communicationId, kind, occurredAt: at, eventKey, detail })) out.recorded += 1;
+  };
+
+  for (const m of sent) {
+    const settled = ["sent", "failed", "delivered", "read", "replied"].some((k) => has(m.id, k));
+    const row = m.channel === "driver_app" ? rows.get(m.provider_message_id ?? "") : undefined;
+    if (!settled && row) await record(m.id, "sent", "app:posted", row.created_at, { threadId: row.thread_id, recovered: true });
+    else if (!settled && now.getTime() - Date.parse(m.occurred_at) > DRIVER_SEND_UNVERIFIED_AFTER_MS) out.unverified.push(m.id);
+  }
+
+  await settleApp(admin, orgId, app, rows, has, events, record);
+  return out;
+}
+
+async function threadMessages(admin: SupabaseClient, orgId: string, ids: string[]): Promise<Map<string, ThreadMessage>> {
+  if (ids.length === 0) return new Map();
+  const { data, error } = await admin.from("messages").select("id, thread_id, created_at").eq("org_id", orgId).in("id", ids);
+  if (error) throw new Error(`messages: ${error.message}`);
+  return new Map(((data ?? []) as ThreadMessage[]).map((r) => [r.id, r]));
+}
+
+type Recorder = (communicationId: string, kind: "sent" | "delivered" | "read" | "replied", eventKey: string, at: string, detail?: Record<string, unknown>) => Promise<void>;
+
+/** Push outcome, read marker and reply for each posted app message. */
+async function settleApp(
+  admin: SupabaseClient,
+  orgId: string,
+  app: SentMessage[],
+  rows: Map<string, ThreadMessage>,
+  has: (id: string, kind: string) => boolean,
+  events: Map<string, EventRow[]>,
+  record: Recorder,
+): Promise<void> {
+  const posted = app.filter((m) => rows.has(m.provider_message_id!));
+  if (posted.length === 0) return;
+  const threads = [...new Set(posted.map((m) => rows.get(m.provider_message_id!)!.thread_id))];
+
+  const { data: parts, error: partError } = await admin.from("thread_participants")
+    .select("thread_id, user_id, last_read_at").eq("org_id", orgId).eq("role", "driver").in("thread_id", threads);
+  if (partError) throw new Error(`thread_participants: ${partError.message}`);
+  const drivers = new Map<string, Array<{ user_id: string; last_read_at: string | null }>>();
+  for (const p of (parts ?? []) as Array<{ thread_id: string; user_id: string; last_read_at: string | null }>) {
+    drivers.set(p.thread_id, [...(drivers.get(p.thread_id) ?? []), p]);
+  }
+
+  const pushIds = posted.flatMap((m) => (events.get(m.id) ?? []).map((e) => e.detail?.["notificationId"]).filter((x): x is string => typeof x === "string"));
+  const pushed = new Map<string, { pushed_at: string | null; push_error: string | null }>();
+  if (pushIds.length > 0) {
+    const { data, error } = await admin.from("notification_events").select("id, pushed_at, push_error").eq("org_id", orgId).in("id", pushIds);
+    if (error) throw new Error(`notification_events: ${error.message}`);
+    for (const n of (data ?? []) as Array<{ id: string; pushed_at: string | null; push_error: string | null }>) pushed.set(n.id, n);
+  }
+
+  for (const m of posted) {
+    const row = rows.get(m.provider_message_id!)!;
+    const people = drivers.get(row.thread_id) ?? [];
+    const notificationId = (events.get(m.id) ?? []).map((e) => e.detail?.["notificationId"]).find((x): x is string => typeof x === "string");
+    const push = notificationId ? pushed.get(notificationId) : undefined;
+    if (!has(m.id, "delivered") && push?.pushed_at && !push.push_error) await record(m.id, "delivered", "app:push", push.pushed_at);
+    const reader = people.find((p) => p.last_read_at && Date.parse(p.last_read_at) >= Date.parse(row.created_at));
+    if (!has(m.id, "read") && reader) await record(m.id, "read", "app:read", reader.last_read_at!);
+    if (!has(m.id, "replied") && m.driver_id) await recordAppReply(admin, orgId, m, row, people.map((p) => p.user_id), record);
+  }
+}
+
+/** The driver's first row in the thread after ours: an inbound message, and `replied` on ours. */
+async function recordAppReply(admin: SupabaseClient, orgId: string, m: SentMessage, row: ThreadMessage, driverUsers: string[], record: Recorder): Promise<void> {
+  if (driverUsers.length === 0) return;
+  const { data, error } = await admin.from("messages").select("id, body, created_at")
+    .eq("org_id", orgId).eq("thread_id", row.thread_id).in("sender_user_id", driverUsers)
+    .gt("created_at", row.created_at).order("created_at", { ascending: true }).limit(1);
+  if (error) throw new Error(`messages: ${error.message}`);
+  const reply = ((data ?? []) as Array<{ id: string; body: string; created_at: string }>)[0];
+  if (!reply) return;
+  const replyId = await recordCommunication(admin, {
+    orgId, channel: "driver_app", direction: "inbound", counterpartKind: "driver", driverId: m.driver_id,
+    body: redactLinks(reply.body), provider: "silvicom", providerMessageId: reply.id, dedupKey: `driver_app:${reply.id}`,
+    authorKind: "counterpart", firstEvent: "delivered", occurredAt: reply.created_at, inReplyTo: m.id,
+  });
+  await record(m.id, "replied", "app:replied", reply.created_at, { reply: replyId });
+}
+
+/** The orgs that hold this number on the driver line — how a webhook with no org finds one (D-TR19). */
+async function orgsForDriverNumber(admin: SupabaseClient, phone: string): Promise<string[]> {
+  const { data, error } = await admin.from("driver_text_numbers").select("org_id").eq("phone", phone);
+  if (error) throw new Error(`driver_text_numbers: ${error.message}`);
+  return [...new Set(((data ?? []) as Array<{ org_id: string }>).map((r) => r.org_id))];
+}
+
+/**
+ * A Telnyx `message.finalized` receipt for a text on the driver line: `delivered`, or `failed` for a carrier
+ * refusal. Found through the number's orgs and the org-first provider index, so no query is unscoped.
+ * Returns how many ledger rows it settled (0 for a text that is not a driver-line one).
+ */
+export async function recordDriverSmsReceipt(admin: SupabaseClient, receipt: { messageId: string; status: string; to: string }): Promise<number> {
+  const phone = normalisePhone(receipt.to);
+  if (!phone) return 0;
+  const kind = receipt.status === "delivered" ? "delivered" : UNDELIVERED.has(receipt.status) ? "failed" : null;
+  if (!kind) return 0;
+  let settled = 0;
+  for (const orgId of await orgsForDriverNumber(admin, phone)) {
+    const { data, error } = await admin.from("communications").select("id")
+      .eq("org_id", orgId).eq("provider", "telnyx").eq("provider_message_id", receipt.messageId);
+    if (error) throw new Error(`communications: ${error.message}`);
+    for (const c of (data ?? []) as Array<{ id: string }>) {
+      const ev = await recordCommunicationEvent(admin, {
+        orgId, communicationId: c.id, kind, eventKey: "telnyx:receipt", providerStatus: receipt.status, detail: {},
+      });
+      if (ev) settled += 1;
+    }
+  }
+  return settled;
+}
+
+/**
+ * A driver's text to the driver line, tied to the latest text we sent them there in the last three days: a
+ * reply becomes an inbound message plus `replied` on ours; a STOP is `opted_out` on ours (the line's own
+ * handler stops the number). Nothing sent in three days = nothing to tie it to, so nothing is recorded.
+ */
+export async function recordDriverLineInbound(
+  admin: SupabaseClient,
+  phone: string,
+  body: string,
+  kind: "reply" | "stop",
+  inboundId: string,
+  now: Date = new Date(),
+): Promise<boolean> {
+  const since = new Date(now.getTime() - LOOKBACK_MS).toISOString();
+  let latest: { orgId: string; id: string; driverId: string; at: string } | null = null;
+  for (const orgId of await orgsForDriverNumber(admin, phone)) {
+    const driverId = await driverForPhone(admin, orgId, phone);
+    if (!driverId) continue;
+    const { data, error } = await admin.from("communications").select("id, occurred_at")
+      .eq("org_id", orgId).eq("driver_id", driverId).eq("channel", "sms").eq("direction", "outbound")
+      .gte("occurred_at", since).order("occurred_at", { ascending: false }).limit(1);
+    if (error) throw new Error(`communications: ${error.message}`);
+    const hit = ((data ?? []) as Array<{ id: string; occurred_at: string }>)[0];
+    if (hit && (!latest || hit.occurred_at > latest.at)) latest = { orgId, id: hit.id, driverId, at: hit.occurred_at };
+  }
+  if (!latest) return false;
+  const at = now.toISOString();
+  if (kind === "stop") {
+    await recordCommunicationEvent(admin, { orgId: latest.orgId, communicationId: latest.id, kind: "opted_out", occurredAt: at, eventKey: "sms:stop", detail: {} });
+    return true;
+  }
+  const replyId = await recordCommunication(admin, {
+    orgId: latest.orgId, channel: "sms", direction: "inbound", counterpartKind: "driver", driverId: latest.driverId,
+    counterpartAddress: phone, body: redactLinks(body).slice(0, 20_000), provider: "telnyx",
+    providerMessageId: inboundId || null, dedupKey: inboundId ? `telnyx:${inboundId}` : `sms_in:${phone.replace(/\D/g, "")}:${now.getTime()}`,
+    authorKind: "counterpart", firstEvent: "delivered", occurredAt: at, inReplyTo: latest.id,
+  });
+  await recordCommunicationEvent(admin, { orgId: latest.orgId, communicationId: latest.id, kind: "replied", occurredAt: at, eventKey: `sms:reply:${inboundId || now.getTime()}`, detail: { reply: replyId } });
+  return true;
+}

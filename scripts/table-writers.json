@@ -608,9 +608,11 @@
     "apps/api/src/modules/messaging/routes/messages.ts"
   ],
   "message_threads": [
+    "apps/api/src/modules/messaging/actions/driverThread.ts",
     "apps/api/src/modules/messaging/messages.ts"
   ],
   "messages": [
+    "apps/api/src/modules/messaging/actions/driverThread.ts",
     "apps/api/src/modules/messaging/messages.ts"
   ],
   "notification_channel_settings": [
@@ -834,6 +836,7 @@
     "apps/api/src/modules/recruiting/tenstreet/receive.ts"
   ],
   "thread_participants": [
+    "apps/api/src/modules/messaging/actions/driverThread.ts",
     "apps/api/src/modules/messaging/messages.ts"
   ],
   "tms_dispatcher_link_holds": [

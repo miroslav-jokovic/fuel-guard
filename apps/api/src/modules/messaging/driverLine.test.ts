@@ -58,7 +58,7 @@ describe("the office's word that a number agreed", () => {
 describe("texting on the driver-operations line", () => {
   it("texts an agreed number from the driver line, in the carrier's day", async () => {
     seed([row()]);
-    expect(await driverLineTexter.send(rec.client, env, ORG, PHONE, "Silvicom Inc: your safety videos are ready.", DAY)).toEqual({ ok: true, detail: null });
+    expect(await driverLineTexter.send(rec.client, env, ORG, PHONE, "Silvicom Inc: your safety videos are ready.", DAY)).toMatchObject({ ok: true, detail: null, reason: null });
     expect(sms.send.mock.calls[0]![1]).toMatchObject({ to: PHONE, line: "drivers" });
   });
 

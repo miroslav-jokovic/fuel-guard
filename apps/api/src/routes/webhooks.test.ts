@@ -12,6 +12,8 @@ const receipts = vi.hoisted(() => ({ fn: vi.fn(async () => true) }));
 // HOME-TIME HT6: the same receipt is offered to the office alert texts, whose write is
 // `messaging/alertTexts.test.ts`'s to prove.
 const alertReceipts = vi.hoisted(() => ({ fn: vi.fn(async () => false) }));
+// ORC-M2: …and to the communication ledger's driver-line texts, whose write is `driverMessageFacts.test.ts`'s.
+const ledgerReceipts = vi.hoisted(() => ({ fn: vi.fn(async () => 0) }));
 // What each line's handler DOES with a reply is `applicationSms.test.ts`'s and `alertContacts.test.ts`'s
 // to prove; here only which of the two a signed reply reaches.
 const replies = vi.hoisted(() => ({ applicant: vi.fn(async () => ({ revoked: 0, helped: false, resumed: 0 })), alert: vi.fn(async () => ({ stopped: 0, resumed: 0, helped: false })) }));
@@ -23,6 +25,7 @@ vi.mock("../modules/recruiting/index.js", async (orig) => ({
 vi.mock("../modules/messaging/index.js", async (orig) => ({
   ...(await orig<object>()),
   recordAlertTextReceipt: alertReceipts.fn,
+  recordDriverSmsReceipt: ledgerReceipts.fn,
   handleAlertInboundSms: replies.alert,
 }));
 
@@ -155,8 +158,10 @@ describe("the inbound SMS receiver", () => {
       body,
     });
     expect(res.status).toBe(200);
-    expect(receipts.fn).toHaveBeenCalledWith(expect.anything(), { messageId: "tx-1", status: "delivery_failed" }, expect.any(Date));
-    expect(alertReceipts.fn).toHaveBeenCalledWith(expect.anything(), { messageId: "tx-1", status: "delivery_failed" });
+    const receipt = { messageId: "tx-1", status: "delivery_failed", to: "+17082365732" };
+    expect(receipts.fn).toHaveBeenCalledWith(expect.anything(), receipt, expect.any(Date));
+    expect(alertReceipts.fn).toHaveBeenCalledWith(expect.anything(), receipt);
+    expect(ledgerReceipts.fn).toHaveBeenCalledWith(expect.anything(), receipt);
   });
 
   // Two numbers, one webhook (2026-11-13): a reply is about the number it was sent to. An office
