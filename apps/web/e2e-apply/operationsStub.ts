@@ -27,7 +27,7 @@ const TRUCKS = TRUCK_IDS.map((id, i) => ({
 /** Idling in Watch with too little evidence: three days of reviews, two sends nobody could check, no lists. */
 export const REFUSED_VIEW: OpsPlaybookSettingsView = {
   playbook: { key: "idling", version: 1, actions: ["messaging.message_driver"], ceiling: "act", declared: { limits: { perDriverPerDay: 3, perOrgPerDay: 600 }, escalation: [] } },
-  settings: { mode: "watch", saved: true, pilotVehicleIds: [], holdoutVehicleIds: [], limits: null, escalationMinutes: null, updatedAt: "2026-12-01T15:00:00Z" },
+  settings: { mode: "watch", saved: true, pilotVehicleIds: [], holdoutVehicleIds: [], pilotAll: false, limits: null, escalationMinutes: null, updatedAt: "2026-12-01T15:00:00Z" },
   orgCap: null,
   global: { disabled: false, reason: null },
   effective: { mode: "watch", limits: { perDriverPerDay: 3, perOrgPerDay: 600 }, escalation: { rungs: [], source: "declared", ignored: null } },
@@ -56,7 +56,7 @@ const item = (n: number, over: Partial<OpsReviewItem> = {}): OpsReviewItem => ({
   myVerdict: null, reviewers: 0, ownApproval: false, ...over,
 });
 export const SAMPLE: OpsReviewSample = {
-  playbook: "idling", day: "2026-12-02", seed: "org-e2e|idling|2026-12-02", section: "maintenance", truncated: false,
+  playbook: "idling", day: "2026-12-02", seed: "org-e2e|idling|2026-12-02", section: "maintenance", holdLabels: {}, truncated: false,
   items: [item(1), item(2), item(3, { decision: "hold", outcome: "held", holdReason: "at_yard" })],
 };
 

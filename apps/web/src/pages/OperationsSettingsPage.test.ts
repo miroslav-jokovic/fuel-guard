@@ -25,7 +25,7 @@ const Page = (await import("./OperationsSettingsPage.vue")).default;
 function view(over: Partial<OpsPlaybookSettingsView> = {}): OpsPlaybookSettingsView {
   return {
     playbook: { key: "idling", version: 1, actions: ["messaging.message_driver"], ceiling: "act", declared: { limits: { perDriverPerDay: 3, perOrgPerDay: 600 }, escalation: [] } },
-    settings: { mode: "watch", saved: true, pilotVehicleIds: [], holdoutVehicleIds: [], limits: null, escalationMinutes: null, updatedAt: null },
+    settings: { mode: "watch", saved: true, pilotVehicleIds: [], holdoutVehicleIds: [], pilotAll: false, limits: null, escalationMinutes: null, updatedAt: null },
     orgCap: null,
     global: { disabled: false, reason: null },
     effective: { mode: "watch", limits: { perDriverPerDay: 3, perOrgPerDay: 600 }, escalation: { rungs: [], source: "declared", ignored: null } },

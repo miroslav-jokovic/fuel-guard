@@ -24,7 +24,7 @@ const item = (n: number, over: Partial<OpsReviewItem> = {}): OpsReviewItem => ({
   myVerdict: null, reviewers: 0, ownApproval: false, ...over,
 });
 const SAMPLE: OpsReviewSample = {
-  playbook: "idling", day: "2026-12-02", seed: "org|idling|2026-12-02", section: "maintenance", truncated: false,
+  playbook: "idling", day: "2026-12-02", seed: "org|idling|2026-12-02", section: "maintenance", holdLabels: {}, truncated: false,
   items: [item(1), item(2, { myVerdict: "real", reviewers: 1 }), item(3, { ownApproval: true, outcome: "acted" })],
 };
 
