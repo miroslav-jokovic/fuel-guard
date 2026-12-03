@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { escalationRelations, followUpCaseScopes } from "@silvicom/shared";
-import type { Env } from "../../env.js";
+import { testEnv } from "../../testing/testEnv.js";
 import { createSupabaseRecorder, expectOrgScoped } from "../../testing/supabaseRecorder.js";
 import { sendAlerts } from "./alertRouting.js";
 
@@ -26,7 +26,7 @@ function send(category: "safety" | "maintenance" | "route", severity: "normal" |
   });
   const run = sendAlerts(
     rec.client,
-    {} as Env,
+    testEnv(),
     ORG,
     "follow_up_urgent",
     [
