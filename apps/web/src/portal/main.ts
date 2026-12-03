@@ -3,7 +3,8 @@ import "./portal.css";
 import type { TrainingAnswerFeedback, TrainingPortalFilm, TrainingPortalHome, TrainingPortalQuiz } from "@silvicom/shared";
 import { createApi, LinkError, type PortalApi } from "./api";
 import { showPractice, type PracticeDeps } from "./practiceScreen";
-import { clock, megabytes, pickHeight, resumeAt, seekIsOurs, type ConnectionHint, type DataMode } from "./signal";
+import { watchStop } from "./stopAt";
+import { clock, megabytes, pickHeight, resumeAt, screenShortPx, seekIsOurs, type ConnectionHint, type DataMode } from "./signal";
 import { tapQuestion } from "./tapScreens";
 
 /**
@@ -192,7 +193,7 @@ async function showFilm(versionId: string, replayFrom?: number): Promise<void> {
   if (f.status === "passed") return void showHome();
   // Every stop passed, the lesson's practice still to do (0678, §11.4).
   if (f.status === "practice") return void showPractice(f, practiceDeps);
-  const chosen = pickHeight(f.renditions.map((r) => r.height), dataMode(), conn());
+  const chosen = pickHeight(f.renditions.map((r) => r.height), dataMode(), conn(), screenShortPx(screen.width, screen.height, window.devicePixelRatio));
   const r = f.renditions.find((x) => x.height === chosen) ?? f.renditions[0];
   if (!r) return problem(new LinkError("This video is not ready yet. Try again later.", "not_ready", 409));
   const stop = f.stop;
@@ -297,18 +298,22 @@ async function showFilm(versionId: string, replayFrom?: number): Promise<void> {
       if (spanStart === null && !v.paused) spanStart = now;
     }
     show();
-    if (stop && !atStop && now >= stop.endMs - 250) {
-      atStop = true;
-      v.pause();
-      // An iPhone's own player would sit over the questions: close it, and open it again after them.
-      const pv = v as PhoneVideo;
-      if (pv.webkitDisplayingFullscreen) {
-        backToNative = true;
-        pv.webkitExitFullscreen?.();
-      }
-      void reachStop();
-    }
   });
+  const atStopNow = () => {
+    if (!stop || atStop) return;
+    atStop = true;
+    // The span reported ends where the film really stopped, not at the last `timeupdate` before it.
+    if (!v.seeking && asked === null) lastOk = v.currentTime * 1000;
+    v.pause();
+    // An iPhone's own player would sit over the questions: close it, and open it again after them.
+    const pv = v as PhoneVideo;
+    if (pv.webkitDisplayingFullscreen) {
+      backToNative = true;
+      pv.webkitExitFullscreen?.();
+    }
+    void reachStop();
+  };
+  if (stop) watchStop(v, stop.endMs, atStopNow, off.signal);
   /**
    * Send what played since the last report (every 10 s, on pause, end and leaving). `cut` ends the span
    * here — before the page moves the film — instead of carrying it on from the same place.
