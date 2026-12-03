@@ -167,6 +167,33 @@ const row = (id) => one(`select id, superseded_by, superseded_at from certificat
   ok("a permit with another qualifier is its own chain", tx.superseded_id === null && (await current("tractor", truck, "permit")).length === 2);
 }
 
+// ── 9. hazmat training: each §172.704(a) type is its own chain (0710) ───────────────────────────────
+const train = (subjectType, subjectId, type, issued) => one(
+  `select * from insert_certification(p_id => gen_random_uuid(), p_org_id => $1, p_subject_type => $2, p_subject_id => $3,
+     p_kind => 'hazmat_training', p_training_type => $4, p_issued_at => $5::date,
+     p_training_provider_name => 'Silvicom safety', p_training_certified => true)`,
+  [ORG, subjectType, subjectId, type, issued],
+);
+{
+  const driver = await newSubject();
+  for (const t of ["general_awareness", "function_specific", "safety", "security_awareness"]) await train("driver", driver, t, "2026-01-10");
+  ok("a driver holds all four training types current at once", (await current("driver", driver, "hazmat_training")).length === 4);
+  const renewed = await train("driver", driver, "safety", "2026-06-01");
+  ok("renewing one type supersedes only that type", renewed.superseded_id !== null && (await current("driver", driver, "hazmat_training")).length === 4);
+}
+
+// ── 10. an office person holds hazmat training, and nothing else (0710, Q-LW6) ─────────────────────
+{
+  const user = (await one(`insert into auth.users (id) values (gen_random_uuid()) returning id`)).id;
+  await train("user", user, "function_specific", "2026-02-01");
+  ok("an office person's training is filed", (await current("user", user, "hazmat_training")).length === 1);
+  const code = await sqlstate(
+    `select * from insert_certification(p_id => gen_random_uuid(), p_org_id => $1, p_subject_type => 'user', p_subject_id => $2, p_kind => 'cdl', p_expires_at => '2030-01-01')`,
+    [ORG, user],
+  );
+  ok("a login refuses any other paper", code === "23514", `got ${code}`);
+}
+
 await db.close();
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);
