@@ -93,7 +93,12 @@ instead of Option A first). Enterprise plan D-DA4 (Option A first) is superseded
   **all four sides** (172.504: each side and each end) → the office sees it. The carrier carries the placard duty
   (172.506(a)(1)); the photo makes it evidence instead of a hope.
 - **D-LW8, approval time.** Unapproved after 10 min → safety is pushed and the driver's screen offers one-tap call.
-  Who approves at night and on weekends is **Q-LW1**.
+  Who approves at night and on weekends is **Q-LW1**. *(2026-12-03, after D-LW15:)* the reviewers — safety managers
+  included — are already pushed at minute 0 by HazmatGuard's `notifyReviewersOfFlag`, beside the dispatcher's own
+  push. The 10-minute rung is the orchestrator's follow-up ladder (D-ORC22, `followups/escalation.ts`), not a second
+  timer: an unapproved scan-proposed record opens a `compliance` case at 10 min and the ladder climbs it to safety on
+  the owner's minutes (`/settings/operations`). That is a playbook declaration, built in the ORC lanes' files, so it
+  waits for a slot there. The one-tap call is **Q-LW7**.
 - **D-LW15, who approves (Q-LW1, owner 2026-12-03).** The dispatcher of the load — `loads.dispatcher_external_id`,
   else the truck's McLeod fleet dispatcher, each resolved to a login through McLeod's dispatcher links
   (`loads/placardApprover.ts`), read at request time so a reassigned load moves its approval — is pushed "Approve
@@ -102,6 +107,14 @@ instead of Option A first). Enterprise plan D-DA4 (Option A first) is superseded
   everything the office writes, because there the dispatcher is the author. The HazmatGuard reviewers keep approving
   everything and are D-LW8's escalation. A person chosen in Settings (the ruling's later half) replaces the dispatcher
   lookup, not the gate (`hazmat/proposalApprover.ts`). Training: Q-LW6.
+- **D-LW16, the four-side photo is four derived slots (2026-12-03).** `placard_front`, `placard_back`,
+  `placard_left`, `placard_right` — single-photo slots, so the stop screen, "missing — why?" and the late-photo window
+  (0645) need no multi-photo mode, and the office sees four named photos. They are DERIVED onto the pickup stop whose
+  BOL the approved record was read from, at the driver read (`driverLoadReads.ts`), never written into
+  `load_stops.required_photos`: McLeod's mirror rewrites that column every sync (0660 `required_photos =
+  excluded.required_photos`) and the completion RPC (0661) enforces it, so a stored slot would be wiped within minutes
+  and could refuse a completion the driver already made before approval. Shown only for a `cleared` record with at
+  least one required placard. Next build after W7b.
 - **D-LW9, the approved placard feeds the route.** The approved hazmat classes and the read gross weight become the
   load's HERE truck profile, which closes `liveMapLoadRoute.ts:62-66`'s open TC4 for every load with a read BOL.
 
@@ -165,6 +178,12 @@ app), S7 (Firebase for Android push, logins), S5 (device gate).
   person or role; a driver cannot leave a shipper unplacarded. Recommend: dispatch on shift, then the safety on-call
   phone. **RULED 2026-12-03 (owner): "the dispatcher related to the truck, the driver and the load; later a person we
   approve in Settings."** → D-LW15.
+- **Q-LW7. Which number does "call" dial when placards wait too long (D-LW8)?** (added 2026-12-03.) 360 holds no
+  dispatch phone for a driver: McLeod's dispatcher rows carry none, and the office mobiles in `notification_contacts`
+  (0598) were consented for *receiving alerts*, not for being called by drivers. Candidates: (a) one org-level
+  "dispatch line" number in Settings; (b) each dispatcher's own number, entered with consent to be called;
+  (c) both, own number first. **Recommendation: (a)** — one number the carrier already answers, no new consent, and it
+  works at night when the load's dispatcher is off shift.
 - **Q-LW6. Is every dispatcher who approves placards hazmat-trained (49 CFR 172.704)?** (added 2026-12-03, from
   D-LW15.) Approving the placards a truck shows is hazmat-employee work, and the clear's attestation says "I attest I
   am trained under 49 CFR 172 Subpart H". 360 holds hazmat training records for DRIVERS (`hazmat_training`, DQ), not
