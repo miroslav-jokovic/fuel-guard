@@ -37,18 +37,24 @@ import { createHash } from "node:crypto";
  * shape of D-ORC38's deferred outcome. Lane K's K6 maps it to `deferred`: the run waits until `until`,
  * no attempt is spent, and the runner's 30-second tick is never held asleep on Samsara.
  *
- * ── PER PROCESS, NOT FLEET-WIDE — a known limitation (Q-ORC20) ──────────────────────────────────
- * Buckets are an in-memory Map in THIS process. So "half of Samsara's limit" holds per process, not across
- * the fleet: every api container and the worker each fill their own bucket at half the tier, and N processes
- * reading one tier at once may together ask for up to N halves — more than Samsara's whole limit from two.
- * What holds today: the Samsara collectors, IDLE-TEXTS and the ops runner all run in lane `general`
- * (schedulers.ts), one process fleet-wide, so the PLAYBOOKS' reads and the collectors' share one bucket; the
- * api containers' own calls (the map's live position, recon routes) draw on buckets of their own, which this
- * governor neither sees nor limits. A 429 closes only the bucket of the process that received it.
- * What removes the limitation: one bucket shared by every process — a row per (Samsara org, tier) taken
- * through one atomic database function, or a shared cache — with the in-process bucket kept only as the
- * fallback when that store cannot answer. Not built here: it is a new table and a database call on every
- * governed Samsara read, and the plan's open question Q-ORC20 asks which store before anyone builds it.
+ * ── ONE BUDGET FOR EVERY PROCESS (Q-ORC20, ruled (a) 2026-12-03; table 0708) ─────────────────────
+ * Until Q-ORC20 the bucket was an in-memory Map per process, so "half of Samsara's limit" held per process:
+ * N processes reading one tier could ask for N halves, and a 429 closed only the bucket of the process that
+ * got it. Now every process leases from one row per (Samsara organisation, tier) in `samsara_read_budget`,
+ * through `lease_samsara_read_tokens` — the database refills it by its own clock and grants whole tokens under
+ * a row lock, so two processes leasing at once never get more than the bucket holds.
+ *   · A process asks for a BLOCK of `LEASE_BLOCK` tokens and spends them locally, so the database is asked
+ *     about once per ten reads. A block is at most the bucket's capacity (one second of the governed rate), and
+ *     what is left of it expires after `LEASE_TTL_MS`: a token held longer would be one the bucket has since
+ *     refilled for somebody else. An expired token is wasted, never spent late — the safe direction.
+ *   · A 429 is recorded in the row (`penalize_samsara_read_tier`): the tier is closed for EVERY process until
+ *     its Retry-After, and its bucket starts again from empty. The process that got it also drops its block.
+ *   · Every 429 is logged (`[samsara] 429`, samsaraHttp.ts), governed endpoint or not.
+ *   · FALLBACK: when the function cannot answer (database down, a server with no Supabase configured — every
+ *     unit test), this process's in-memory bucket (`governorTake`) decides, exactly as before Q-ORC20, and the
+ *     error is logged (`[samsara-governor] shared budget unavailable`, at most once a minute per tier). A
+ *     Samsara read never fails because the budget's database did.
+ * The rates stay here: the function is handed `rateOf`/`capacityOf`, so no tier or rate is restated in SQL.
  */
 
 export type SamsaraEndpointTier = "level_one" | "level_two" | "level_three" | "legacy_tier_1" | "legacy_tier_2";
@@ -152,7 +158,8 @@ function bucketAt(orgKey: string, tier: SamsaraEndpointTier, nowMs: number): Buc
 export type GovernorAnswer = { waitMs: number } | { deferUntil: number };
 
 /**
- * Takes one request's token. A waiting caller always takes it and is told how long to wait (tokens may go
+ * The IN-PROCESS bucket — the fallback when the shared budget cannot answer (Q-ORC20), and the whole governor
+ * on a server with no database. Takes one request's token. A waiting caller always takes it and is told how long to wait (tokens may go
  * below zero: that is the queue). A deferring caller takes it only if it is there now; otherwise it is told
  * when to come back and takes nothing.
  */
@@ -171,7 +178,97 @@ export function governorPenalize(orgKey: string, tier: SamsaraEndpointTier, retr
   return b.closedUntil;
 }
 
+/** The shared budget's two calls (samsaraBudget.ts implements them on 0708's functions). */
+export interface SamsaraSharedBudget {
+  lease(orgKey: string, tier: SamsaraEndpointTier, rate: number, capacity: number, want: number): Promise<{ granted: number; waitMs: number }>;
+  /** Records a 429; returns when the tier opens again, in epoch ms. */
+  penalize(orgKey: string, tier: SamsaraEndpointTier, retryAfterMs: number | null): Promise<number>;
+}
+
+/** How many tokens one lease asks for (Q-ORC20: "the database is asked about once per ten reads"). */
+export const LEASE_BLOCK = 10;
+/** How long a leased token may wait to be spent: the bucket's capacity is one second of the rate. */
+export const LEASE_TTL_MS = 1000;
+const FALLBACK_LOG_EVERY_MS = 60_000;
+
+interface Lease {
+  tokens: number;
+  expiresAt: number;
+  /** A 429 this process got or heard of: nothing goes to the tier before it. */
+  closedUntil: number;
+}
+const leases = new Map<string, Lease>();
+const fallbackLoggedAt = new Map<string, number>();
+
+/** `taken: false` = nothing was granted: wait `waitMs`, then ask again. */
+export type SharedGovernorAnswer = { waitMs: number; taken: boolean } | { deferUntil: number };
+
+function leaseOf(key: string): Lease {
+  const l = leases.get(key) ?? { tokens: 0, expiresAt: 0, closedUntil: 0 };
+  leases.set(key, l);
+  return l;
+}
+
+function logFallback(key: string, nowMs: number, e: unknown): void {
+  if (nowMs - (fallbackLoggedAt.get(key) ?? -Infinity) < FALLBACK_LOG_EVERY_MS) return;
+  fallbackLoggedAt.set(key, nowMs);
+  console.error("[samsara-governor] shared budget unavailable, using this process's bucket", { tier: key.split("|")[1], error: e instanceof Error ? e.message : String(e) });
+}
+
+/**
+ * One request's token, from the shared budget (Q-ORC20): this process's leased block first, then a new lease,
+ * then — only when the budget cannot answer — the in-process bucket. A waiting caller told `taken: false`
+ * sleeps `waitMs` and asks again; a deferring caller is told when to come back and takes nothing.
+ */
+export async function governorAcquire(budget: SamsaraSharedBudget | null, orgKey: string, tier: SamsaraEndpointTier, nowMs: number, defer: boolean): Promise<SharedGovernorAnswer> {
+  if (!budget) return asShared(governorTake(orgKey, tier, nowMs, defer));
+  const key = bucketKey(orgKey, tier);
+  const l = leaseOf(key);
+  if (l.closedUntil > nowMs) return defer ? { deferUntil: l.closedUntil } : { waitMs: l.closedUntil - nowMs, taken: false };
+  if (l.tokens >= 1 && l.expiresAt > nowMs) {
+    l.tokens -= 1;
+    return { waitMs: 0, taken: true };
+  }
+  let got: { granted: number; waitMs: number };
+  try {
+    got = await budget.lease(orgKey, tier, rateOf(tier), capacityOf(tier), LEASE_BLOCK);
+  } catch (e) {
+    logFallback(key, nowMs, e);
+    return asShared(governorTake(orgKey, tier, nowMs, defer));
+  }
+  if (got.granted > 0) {
+    l.tokens = got.granted - 1;
+    l.expiresAt = nowMs + LEASE_TTL_MS;
+    return { waitMs: 0, taken: true };
+  }
+  const waitMs = Math.max(1, got.waitMs);
+  return defer ? { deferUntil: nowMs + waitMs } : { waitMs, taken: false };
+}
+
+const asShared = (a: GovernorAnswer): SharedGovernorAnswer => ("deferUntil" in a ? a : { waitMs: a.waitMs, taken: true });
+
+/**
+ * A 429 on this tier (Q-ORC20): this process drops its block and closes the tier, the in-process bucket is
+ * closed too (it is the fallback), and the shared row is closed for every process. Returns the later close.
+ */
+export async function governorPenalizeShared(budget: SamsaraSharedBudget | null, orgKey: string, tier: SamsaraEndpointTier, retryAfterMs: number | null, nowMs: number): Promise<number> {
+  let until = governorPenalize(orgKey, tier, retryAfterMs, nowMs);
+  if (budget) {
+    try {
+      until = Math.max(until, await budget.penalize(orgKey, tier, retryAfterMs));
+    } catch (e) {
+      logFallback(bucketKey(orgKey, tier), nowMs, e);
+    }
+  }
+  const l = leaseOf(bucketKey(orgKey, tier));
+  l.tokens = 0;
+  l.closedUntil = Math.max(l.closedUntil, until);
+  return until;
+}
+
 /** Test helper. */
 export function __resetSamsaraGovernor(): void {
   buckets.clear();
+  leases.clear();
+  fallbackLoggedAt.clear();
 }
