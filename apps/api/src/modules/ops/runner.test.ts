@@ -1,78 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
-import { z } from "zod";
-import { buildActionRegistry, defineAction, definePlaybook, type OpsHarmFacts, type OpsRunOutcome } from "@silvicom/shared";
-import type { AuditEntry } from "../../lib/audit.js";
-import { createOpsMemoryStore, type OpsMemoryStore } from "../../testing/opsMemoryStore.js";
-import { factsHash, runOne, type OpsRunnerDeps } from "./runner.js";
-import type { AnyPlaybookRuntime, OpsActionExecutor, OpsExecution, OpsPlannedAction, PlaybookRuntime } from "./runtime.js";
+import { describe, expect, it } from "vitest";
+import type { OpsHarmFacts } from "@silvicom/shared";
+import { DRIVER, T0, opsRunnerWorld as world } from "../../testing/opsRunnerWorld.js";
+import { factsHash, runOne } from "./runner.js";
 import { opsTick } from "./scheduler.js";
 
 // ORC-K3 (OPERATIONS-ORCHESTRATOR-PLAN §8.3): "kill switch mid-run stops next action; restart replays nothing".
-
-const T0 = new Date("2026-12-03T15:00:00Z");
-const DRIVER = "00000000-0000-4000-8000-00000000d001";
-
-const action = (key: string, risk: "reversible" | "money") =>
-  defineAction({
-    key, module: key.split(".")[0]!, target: "samsara.driver", intent: "message", input: z.object({}), risk,
-    approval: risk === "money" ? "second_approver" : "none", idempotency: "required", timeoutMs: 1_000, auditAction: `ops.${key}`, sectionRequired: "fuel",
-  });
-const REGISTRY = buildActionRegistry([action("samsara.message_driver", "reversible"), action("samsara.second_message", "reversible"), action("efs.card_hold", "money")]);
-
-interface Facts {
-  position: { idle: boolean };
-  fixed: boolean;
-  /** Under the playbook's threshold yet: the "not yet" hold (ORC-K3b). */
-  counting: boolean;
-}
-
-function world(opts: { observedAt?: string | null; plan?: OpsPlannedAction[]; idle?: boolean; harmFacts?: OpsHarmFacts } = {}) {
-  let now = T0;
-  const store: OpsMemoryStore = createOpsMemoryStore(() => now);
-  const facts: Facts = { position: { idle: opts.idle ?? true }, fixed: false, counting: false };
-  const gate = vi.fn((f: Facts) => (!f.position.idle ? ({ hold: "not_idle" } as const) : f.counting ? ({ hold: "counting" } as const) : ({ act: true } as const)));
-  const contract = definePlaybook<Facts, "not_idle" | "counting">({
-    key: "test_playbook", version: 1, signals: ["idle_episodes"], facts: [{ key: "position", maxAgeMs: 2 * 60_000, source: "samsara" }],
-    holdReasons: ["not_idle", "counting"], recheckHolds: ["counting"], holdRecheckMin: 1, gate, actions: ["samsara.message_driver", "samsara.second_message", "efs.card_hold"],
-    recheckAfterMin: 15, maxAttempts: 3, escalation: [], caseCategory: "maintenance", severityOf: () => "normal",
-    weeklyReport: { metrics: [] }, limits: { perDriverPerDay: 2, perOrgPerDay: 50 },
-  });
-  const plan = opts.plan ?? [{ stepKey: "message_driver", capability: "samsara.message_driver", request: { text: "engine idling" }, driverId: DRIVER }];
-  const runtime: PlaybookRuntime<Facts, "not_idle" | "counting"> = {
-    contract,
-    // Fresh as of each read unless the test pins a sample time (D-ORC6 is about the SAMPLE, not the fetch).
-    gather: async (_org, _run, at) => ({ facts: { ...facts }, observedAt: { position: opts.observedAt === undefined ? at.toISOString() : opts.observedAt } }),
-    resolved: (f): OpsRunOutcome | null => (f.fixed ? "fixed" : null),
-    plan: () => plan,
-    ...(opts.harmFacts ? { harmFacts: () => opts.harmFacts! } : {}),
-  };
-  const calls: Array<{ capability: string; key: string }> = [];
-  let next: (() => Promise<OpsExecution>) | null = null;
-  const executor = (capability: string): OpsActionExecutor => ({
-    execute: async (a) => {
-      calls.push({ capability, key: a.idempotencyKey });
-      return next ? next() : { kind: "succeeded", result: { providerId: "msg-1" } };
-    },
-  });
-  const audits: AuditEntry[] = [];
-  const deps: OpsRunnerDeps = {
-    store,
-    playbooks: new Map([[contract.key, runtime as AnyPlaybookRuntime]]),
-    executors: { "samsara.message_driver": executor("samsara.message_driver"), "samsara.second_message": executor("samsara.second_message"), "efs.card_hold": executor("efs.card_hold") },
-    registry: REGISTRY,
-    audit: async (e) => (audits.push(e), true),
-    dayStart: async () => "2026-12-03T06:00:00.000Z",
-    worker: "runner-a",
-    now: () => now,
-  };
-  // One run per claim, so a test walks several runs in order.
-  const claim = async () => (await store.claimRuns(deps.worker, 1, 300))[0]!;
-  return {
-    store, deps, facts, gate, calls, audits, claim,
-    setNext: (f: (() => Promise<OpsExecution>) | null) => (next = f),
-    advance: (min: number) => (now = new Date(now.getTime() + min * 60_000)),
-  };
-}
 
 describe("ORC-K3 runner — kill switches are read before every action (D-ORC11)", () => {
   it("a switch thrown between two actions stops the second, and the run is cancelled", async () => {
@@ -272,12 +204,12 @@ describe("ORC-K3 runner — watch records, confirm waits for a person, act acts 
     expect(run.id).toBe(w.store.actions[0]!.runId);
   });
 
-  it("an action taken writes its audit row as the policy, not a person (AI-NATIVE §10)", async () => {
+  it("an action taken writes its audit row as the policy and its version, not a person (AI-NATIVE §10, D-ORC39)", async () => {
     const w = world();
     w.store.addRun();
     await runOne(w.deps, await w.claim());
     expect(w.audits).toEqual([
-      expect.objectContaining({ actorId: null, action: "ops.action.succeeded", entity: "ops_action", meta: expect.objectContaining({ principal: "policy:test_playbook", playbookVersion: 1, mode: "act" }) }),
+      expect.objectContaining({ actorId: null, action: "ops.action.succeeded", entity: "ops_action", meta: expect.objectContaining({ principal: "policy:test_playbook@1", playbookVersion: 1, mode: "act" }) }),
     ]);
     expect(w.store.steps.find((s) => s.kind === "act")).toMatchObject({ principal: "policy:test_playbook", mode: "act", factsHash: factsHash({ position: { idle: true }, fixed: false, counting: false }) });
   });
@@ -298,7 +230,8 @@ describe("ORC-K3 runner — limits and endings", () => {
     const verdicts = [];
     for (let i = 0; i < 3; i++) verdicts.push(await runOne(w.deps, await w.claim()));
     expect(verdicts).toEqual(["waiting", "waiting", "held"]);
-    expect(w.calls).toHaveLength(2);
+    // Two messages; the breach is not a third — it opens the engine's own case (D-ORC40, runnerRails.test.ts).
+    expect(w.calls.map((c) => c.capability)).toEqual(["samsara.message_driver", "samsara.message_driver", "followups.open_case"]);
   });
 
   it("the owner's limit overrides the declared one", async () => {
@@ -308,7 +241,7 @@ describe("ORC-K3 runner — limits and endings", () => {
     w.store.addRun({ subject_id: "b" });
     await runOne(w.deps, await w.claim());
     expect(await runOne(w.deps, await w.claim())).toBe("held");
-    expect(w.store.steps.at(-1)!.holdReason).toBe("org_limit");
+    expect(w.store.steps.find((s) => s.kind === "act" && s.outcome === "held")!.holdReason).toBe("org_limit");
   });
 
   it("a problem gone by the recheck resolves the run", async () => {
@@ -381,7 +314,7 @@ describe("ORC-K5 runner — the facts a decision stood on, and the harm check af
     w.store.addRun();
     await runOne(w.deps, await w.claim());
     expect(w.calls.map((c) => c.capability)).toEqual(["samsara.message_driver"]);
-    expect(w.store.harmFlags).toEqual([{ actionId: w.store.actions[0]!.id, kinds: ["quiet_hours"] }]);
+    expect(w.store.harmFlags).toEqual([{ actionId: w.store.actions[0]!.id, kinds: ["quiet_hours"], at: T0.toISOString() }]);
     expect(w.store.breakerTrips).toEqual([{ from: "act", actionId: w.store.actions[0]!.id }]);
     expect(w.store.steps.find((s) => s.stepKey === "harm_message_driver")).toMatchObject({ outcome: "held", holdReason: "harmful_send" });
     expect(w.store.steps.find((s) => s.stepKey === "second_message")).toMatchObject({ outcome: "would_act", mode: "watch" });

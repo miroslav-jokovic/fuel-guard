@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { USER_ROLES } from "../constants.js";
+import { APP_SECTIONS } from "../auth.js";
+import { FOLLOW_UP_CATEGORIES } from "../followUpRules.js";
 import { recordId } from "../recordId.js";
 import { OPS_RUN_STATES } from "./runState.js";
 import { OPS_ACTION_STATUSES } from "./actionState.js";
@@ -33,6 +35,13 @@ export const opsSettingsPatchSchema = z
     holdoutVehicleIds: z.array(recordId()).max(500).optional(),
     limits: opsLimitsSchema.nullable().optional(),
     escalationMinutes: z.array(z.number().int().min(1).max(100_000)).max(20).nullable().optional(),
+    /**
+     * D-ORC34, Q-ORC15 (ORC-K6): the explicit fleet-wide act — every truck in the run's mode, not only the pilot
+     * list. Only on a playbook in confirm or act (0703 `ops_save_settings` refuses it otherwise, and clears it
+     * when the mode falls below confirm). Turning it ON widens what automation may do as much as a promotion
+     * does, so the route asks for the same fresh sign-in; turning it off is a kill switch and asks for nothing.
+     */
+    pilotAll: z.boolean().optional(),
     /** The mode the owner saw. Required with `mode`, so two people changing it at once cannot both win. */
     from: opsModeSchema.optional(),
     note: z.string().trim().max(1000).optional(),
@@ -116,6 +125,8 @@ export const opsPlaybookSettingsViewSchema = z.object({
     saved: z.boolean(),
     pilotVehicleIds: z.array(z.string()),
     holdoutVehicleIds: z.array(z.string()),
+    /** The fleet-wide act (D-ORC34, Q-ORC15): every truck runs in the mode, not only the pilot list. */
+    pilotAll: z.boolean(),
     limits: opsLimitsSchema.nullable(),
     escalationMinutes: z.array(z.number().int()).nullable(),
     updatedAt: z.string().nullable(),
@@ -146,3 +157,31 @@ export const opsPlaybookSettingsViewSchema = z.object({
     .nullable(),
 });
 export type OpsPlaybookSettingsView = z.infer<typeof opsPlaybookSettingsViewSchema>;
+
+/**
+ * `GET /api/ops/playbooks` (ORC-K6, asked for by ORC-R2b): the playbooks the runner loads, each with what the
+ * screens need to list it and what this caller may do with it. Derived from the one list `opsPlaybooks(env)`
+ * builds, so the web never restates which playbooks exist (D-ARC2): a hard-coded list there was refused.
+ */
+export const opsPlaybookListItemSchema = z.object({
+  key: z.string(),
+  version: z.number().int().positive(),
+  /** The playbook's name in words, from its declaration (`PlaybookContract.label`). */
+  label: z.string(),
+  caseCategory: z.enum(FOLLOW_UP_CATEGORIES),
+  /** The section whose managers review its decisions and work its cases (`opsReviewSection`, D-ORC31, D-ORC41). */
+  reviewSection: z.enum(APP_SECTIONS),
+  /**
+   * The org's effective mode: its row under the cap (`orgPlaybookMode`), `watch` when the owner never saved one
+   * (D-ORC11) — the settings view's `effective.mode`, before the global switch, pilot, holdout and risk ceiling.
+   */
+  effectiveMode: opsModeSchema,
+  /** The caller may open its settings (`ops.playbooks`, the admin's alone — Q-ORC7). */
+  canConfigure: z.boolean(),
+  /** The caller manages `reviewSection`, so may open its review sample (D-ORC31). */
+  canReview: z.boolean(),
+});
+export type OpsPlaybookListItem = z.infer<typeof opsPlaybookListItemSchema>;
+
+export const opsPlaybookListSchema = z.object({ playbooks: z.array(opsPlaybookListItemSchema) });
+export type OpsPlaybookList = z.infer<typeof opsPlaybookListSchema>;

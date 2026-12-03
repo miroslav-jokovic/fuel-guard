@@ -63,7 +63,10 @@ export async function readReviewCandidates(
       .lt("created_at", window.endExclusive)
       .lt("run_created_at", window.endExclusive);
   const [acts, holds, harms] = await Promise.all([
-    read("act steps", (q) => q.eq("kind", "act").in("outcome", ["would_act", "acted", "awaiting_confirm"])),
+    // A confirmed action's own `acted` step (D-ORC39, ORC-K6) carries `approvedBy`: it records the run acting on a
+    // person's approval of a decision that is already a candidate (its `awaiting_confirm` step, which its harm
+    // check names), so sampling it too would count one decision twice and let its approver review it.
+    read("act steps", (q) => q.eq("kind", "act").in("outcome", ["would_act", "acted", "awaiting_confirm"]).is("detail->>approvedBy", null)),
     read("held verify steps", (q) => q.eq("kind", "verify").eq("step_key", "verify").eq("outcome", "held").not("detail->facts", "is", null)),
     read("harm checks", (q) => q.eq("kind", "verify").eq("outcome", "held").eq("hold_reason", "harmful_send")),
   ]);
