@@ -263,47 +263,9 @@ export function supabaseOpsStore(admin: SupabaseClient): OpsStore {
       return { runId: row.run_id, created: row.created };
     },
 
-    async runsForSources(orgId, playbookKey, sourceKind, sourceIds, since) {
-      if (sourceIds.length === 0) return [];
-      // `created_at >= since` keeps the read inside the months the signals can have runs in (partition pruning).
-      const { data, error } = await admin
-        .from("ops_playbook_runs")
-        .select("source_id, state, reason")
-        .eq("org_id", orgId)
-        .eq("playbook_key", playbookKey)
-        .eq("source_kind", sourceKind)
-        .in("source_id", [...sourceIds])
-        .gte("created_at", since)
-        .limit(5000);
-      if (error) fail("runs for sources", error);
-      return ((data ?? []) as Array<{ source_id: string; state: OpsRunState; reason: string | null }>).map((r) => ({ sourceId: r.source_id, state: r.state, reason: r.reason }));
-    },
+    runsForSources: (orgId, playbookKey, sourceKind, sourceIds, since) => readRunsForSources(admin, orgId, playbookKey, sourceKind, sourceIds, since),
 
-    async recentActs(orgId, playbookKey, outcomes, since) {
-      const { data, error } = await admin
-        .from("ops_playbook_steps")
-        .select("run_id, run_created_at, step_key, detail, created_at")
-        .eq("org_id", orgId)
-        .eq("kind", "act")
-        .in("outcome", outcomes as string[])
-        .gte("created_at", since)
-        .eq("detail->>playbook", playbookKey)
-        .limit(5000);
-      if (error) fail("recent acts", error);
-      const steps = (data ?? []) as Array<{ run_id: string; run_created_at: string; step_key: string; detail: { driverId?: string | null } | null; created_at: string }>;
-      if (steps.length === 0) return [];
-      const runIds = [...new Set(steps.map((x) => x.run_id))];
-      const oldest = steps.reduce((m, x) => (x.run_created_at < m ? x.run_created_at : m), steps[0]!.run_created_at);
-      const { data: runs, error: runsError } = await admin
-        .from("ops_playbook_runs")
-        .select("id, source_id")
-        .eq("org_id", orgId)
-        .in("id", runIds)
-        .gte("created_at", oldest);
-      if (runsError) fail("recent acts' runs", runsError);
-      const source = new Map(((runs ?? []) as Array<{ id: string; source_id: string | null }>).map((r) => [r.id, r.source_id]));
-      return steps.map((x) => ({ runId: x.run_id, sourceId: source.get(x.run_id) ?? null, stepKey: x.step_key, driverId: x.detail?.driverId ?? null, at: x.created_at }));
-    },
+    recentActs: (orgId, playbookKey, outcomes, since) => readRecentActs(admin, orgId, playbookKey, outcomes, since),
 
     async countWaits(orgId, run, now) {
       const { count, error } = await admin
@@ -318,4 +280,47 @@ export function supabaseOpsStore(admin: SupabaseClient): OpsStore {
       return count ?? 0;
     },
   };
+}
+
+// The two reads detectors and spacing gates use (ORC-K3b), outside `supabaseOpsStore` to keep it in the function budget.
+async function readRunsForSources(admin: SupabaseClient, orgId: string, playbookKey: string, sourceKind: string, sourceIds: readonly string[], since: string): Promise<OpsSourceRun[]> {
+  if (sourceIds.length === 0) return [];
+  // `created_at >= since` keeps the read inside the months the signals can have runs in (partition pruning).
+  const { data, error } = await admin
+    .from("ops_playbook_runs")
+    .select("source_id, state, reason")
+    .eq("org_id", orgId)
+    .eq("playbook_key", playbookKey)
+    .eq("source_kind", sourceKind)
+    .in("source_id", [...sourceIds])
+    .gte("created_at", since)
+    .limit(5000);
+  if (error) fail("runs for sources", error);
+  return ((data ?? []) as Array<{ source_id: string; state: OpsRunState; reason: string | null }>).map((r) => ({ sourceId: r.source_id, state: r.state, reason: r.reason }));
+}
+
+async function readRecentActs(admin: SupabaseClient, orgId: string, playbookKey: string, outcomes: readonly OpsStepOutcome[], since: string): Promise<OpsActRecord[]> {
+  const { data, error } = await admin
+    .from("ops_playbook_steps")
+    .select("run_id, run_created_at, step_key, detail, created_at")
+    .eq("org_id", orgId)
+    .eq("kind", "act")
+    .in("outcome", outcomes as string[])
+    .gte("created_at", since)
+    .eq("detail->>playbook", playbookKey)
+    .limit(5000);
+  if (error) fail("recent acts", error);
+  const steps = (data ?? []) as Array<{ run_id: string; run_created_at: string; step_key: string; detail: { driverId?: string | null } | null; created_at: string }>;
+  if (steps.length === 0) return [];
+  const runIds = [...new Set(steps.map((x) => x.run_id))];
+  const oldest = steps.reduce((m, x) => (x.run_created_at < m ? x.run_created_at : m), steps[0]!.run_created_at);
+  const { data: runs, error: runsError } = await admin
+    .from("ops_playbook_runs")
+    .select("id, source_id")
+    .eq("org_id", orgId)
+    .in("id", runIds)
+    .gte("created_at", oldest);
+  if (runsError) fail("recent acts' runs", runsError);
+  const source = new Map(((runs ?? []) as Array<{ id: string; source_id: string | null }>).map((r) => [r.id, r.source_id]));
+  return steps.map((x) => ({ runId: x.run_id, sourceId: source.get(x.run_id) ?? null, stepKey: x.step_key, driverId: x.detail?.driverId ?? null, at: x.created_at }));
 }
