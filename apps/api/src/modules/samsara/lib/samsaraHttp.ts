@@ -1,4 +1,5 @@
 import type { Env } from "../../../env.js";
+import { __resetSamsaraGovernor, governorOrgKey, governorPenalize, governorTake, samsaraDeferring, samsaraEndpointTier, SamsaraDeferredError } from "./samsaraGovernor.js";
 
 /**
  * Central Samsara HTTP client. EVERY Samsara call (sync, recon, diagnostics) goes through here so a
@@ -15,6 +16,9 @@ import type { Env } from "../../../env.js";
  *    fetchers issue two paginated sequences per batch, so one wedged batch could burn ~50 minutes
  *    before throwing — long enough that a deploy restart reclaimed the job first and the ledger
  *    recorded "interrupted (lease expired)" instead of the real cause (incident 2026-08-10).
+ *  - **The read governor** (D-ORC16, ORC-M4, `samsaraGovernor.ts`) — half of each governed endpoint tier per
+ *    Samsara organisation, closed for Retry-After after a 429. A caller inside `withSamsaraDeferral` (a
+ *    playbook's read) is told to come back later (`SamsaraDeferredError`) instead of waiting or retrying.
  */
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -92,8 +96,16 @@ export async function samsaraFetch(
   // Per ATTEMPT, not per call: a timed-out attempt is a network error, so it flows into the same
   // retry/backoff path as any other. An aborted attempt therefore costs seconds, not five minutes.
   const timeoutMs = opts.timeoutMs ?? env.SAMSARA_REQUEST_TIMEOUT_MS;
+  const tier = samsaraEndpointTier(opts.init?.method ?? "GET", url);
+  const orgKey = tier ? governorOrgKey(token) : "";
+  const defer = samsaraDeferring();
   let attempt = 0;
   for (;;) {
+    if (tier) {
+      const g = governorTake(orgKey, tier, Date.now(), defer);
+      if ("deferUntil" in g) throw new SamsaraDeferredError({ kind: "deferred", until: new Date(g.deferUntil).toISOString(), reason: "samsara_governor", tier });
+      if (g.waitMs > 0) await sleep(g.waitMs);
+    }
     const wait = reserveSlot(slotKey, rps);
     if (wait > 0) await sleep(wait);
     let res: Response;
@@ -108,6 +120,12 @@ export async function samsaraFetch(
       await sleep(backoffMs(attempt++));
       continue;
     }
+    if (res.status === 429 && (tier || defer)) {
+      // `headers?.`: the fakes in samsara tests are bare `{ ok, status }`; Retry-After is optional (1 s default).
+      const ra = parseRetryAfter(res.headers?.get("retry-after") ?? null);
+      const until = tier ? governorPenalize(orgKey, tier, ra, Date.now()) : Date.now() + (ra ?? 1000);
+      if (defer) throw new SamsaraDeferredError({ kind: "deferred", until: new Date(until).toISOString(), reason: "samsara_rate_limited", tier });
+    }
     if ((res.status === 429 || res.status >= 500) && attempt < maxRetries) {
       const ra = parseRetryAfter(res.headers.get("retry-after"));
       await sleep(ra ?? backoffMs(attempt));
@@ -121,4 +139,5 @@ export async function samsaraFetch(
 /** Test helper — clears per-token pacing state so tests don't leak reserved slots into each other. */
 export function __resetSamsaraPacing(): void {
   nextFreeAt.clear();
+  __resetSamsaraGovernor();
 }

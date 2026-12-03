@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { ACTION_REGISTRY, modeCeilingForRisk } from "./capabilities/index.js";
 import {
+  categoriesStartLifts,
+  driverMessageCategory,
+  driverMessageTemplateKey,
+  isDriverAppLive,
   messageDriverAction,
   nextDriverChannel,
+  optedOutCategories,
   textDriverAction,
   type DriverChannelFacts,
+  type DriverMessageOptOutFact,
 } from "./driverMessagingContract.js";
+import { FOLLOW_UP_CATEGORIES } from "./followUpRules.js";
 
 const base: DriverChannelFacts = {
   hasLiveApp: true,
@@ -66,5 +73,43 @@ describe("nextDriverChannel — the plan's recorder cases", () => {
 
   it("outside the texting hours a text is held, not sent and not skipped", () => {
     expect(nextDriverChannel({ ...base, hasLiveApp: false, inTextingHours: false })).toEqual({ step: "hold", reason: "quiet_hours" });
+  });
+});
+
+describe("the live-app rule and message categories (ORC-M4, D-ORC37)", () => {
+  const now = new Date("2026-12-03T15:00:00Z");
+
+  it("an app is live through seven days of silence and not a minute more; no check-in is not live", () => {
+    expect(isDriverAppLive("2026-11-26T15:00:00Z", now)).toBe(true);
+    expect(isDriverAppLive("2026-11-26T14:59:00Z", now)).toBe(false);
+    expect(isDriverAppLive(null, now)).toBe(false);
+    expect(isDriverAppLive("not a date", now)).toBe(false);
+  });
+
+  it("a message's category is its template key's namespace, when that is a case category; anything else is uncategorised", () => {
+    expect(driverMessageCategory("safety.app.first")).toBe("safety");
+    expect(driverMessageCategory("route.text.late_stop")).toBe("route");
+    for (const key of [null, undefined, "", "invite", "follow_up_urgent", ".app", "idle_app_first", "fuel.text.x"]) {
+      expect(driverMessageCategory(key)).toBeNull();
+    }
+    // The vocabulary is the desk's own list, not a second one: every case category names messages.
+    for (const c of FOLLOW_UP_CATEGORIES) expect(driverMessageCategory(driverMessageTemplateKey(c, "app.first"))).toBe(c);
+  });
+
+  it("a template key is built from its category, and a name that is not lower-case words is refused", () => {
+    expect(driverMessageTemplateKey("maintenance", "text.second")).toBe("maintenance.text.second");
+    expect(() => driverMessageTemplateKey("maintenance", "Text Second")).toThrow(/lower-case/);
+  });
+
+  it("the newest fact per category decides, and a START lifts only what a STOP by text recorded", () => {
+    const facts: DriverMessageOptOutFact[] = [
+      { category: "safety", state: "opted_out", source: "sms_stop", recordedAt: "2026-12-01T10:00:00Z" },
+      { category: "safety", state: "resumed", source: "sms_start", recordedAt: "2026-12-01T11:00:00Z" },
+      { category: "route", state: "opted_out", source: "driver_app", recordedAt: "2026-12-01T10:00:00Z" },
+      { category: "maintenance", state: "opted_out", source: "sms_stop", recordedAt: "2026-12-02T10:00:00Z" },
+    ];
+    expect([...optedOutCategories(facts)].sort()).toEqual(["maintenance", "route"]);
+    expect(categoriesStartLifts(facts)).toEqual(["maintenance"]);
+    expect(optedOutCategories([]).size).toBe(0);
   });
 });

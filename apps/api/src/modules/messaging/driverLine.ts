@@ -166,7 +166,7 @@ export async function handleDriverLineInboundSms(admin: SupabaseClient, env: Env
     await writeAudit(admin, { orgId: r.org_id, actorId: null, action: stop ? "driver_texts.stopped" : "driver_texts.resumed", entity: "driver_text_numbers", entityId: r.id, meta: { by: "reply" } });
   }
   if (rows.length > 0) console.log(`[driver-texts] ${stop ? "STOP" : "START"} honoured to=${redactNumber(phone)} rows=${rows.length}`);
-  if (stop) await tieToLedger(admin, phone, body, "stop", inboundId, now);
+  await tieToLedger(admin, phone, body, stop ? "stop" : "start", inboundId, now); // ORC-M4: STOP and START also move the category opt-outs (D-ORC37)
   return stop ? { ...none, stopped: rows.length } : { ...none, resumed: rows.length };
 }
 
@@ -174,7 +174,7 @@ export async function handleDriverLineInboundSms(admin: SupabaseClient, env: Env
  * ORC-M2 (D-ORC15): a reply or a STOP, tied to the text we last sent this driver on the line. After the
  * line's own work, and never able to undo it: a ledger error is logged, the STOP above already stands.
  */
-async function tieToLedger(admin: SupabaseClient, phone: string, body: string, kind: "reply" | "stop", inboundId: string, now: Date): Promise<void> {
+async function tieToLedger(admin: SupabaseClient, phone: string, body: string, kind: "reply" | "stop" | "start", inboundId: string, now: Date): Promise<void> {
   try {
     await recordDriverLineInbound(admin, phone, body, kind, inboundId, now);
   } catch (e) {

@@ -1,8 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { DRIVER_APP_LIVE_DAYS, messageDriverAction, type DriverSendOutcome, type MessageDriverInput } from "@silvicom/shared";
+import { isDriverAppLive, messageDriverAction, type DriverSendOutcome, type MessageDriverInput } from "@silvicom/shared";
 import { recordCommunication, recordCommunicationEvent } from "../communications.js";
 import { redactLinks } from "../communicationsSenders.js";
 import { lastAppCheckIns } from "../notify.js";
+import { optedOutOf } from "./driverOptOutCheck.js";
 import { postPolicyMessage } from "./driverThread.js";
 
 /**
@@ -10,6 +11,10 @@ import { postPolicyMessage } from "./driverThread.js";
  * driver app, plus a push. The first channel the orchestrator uses for a driver.
  *
  * ── Order, and what each step makes true ────────────────────────────────────────────────────────
+ * 0. The driver has not opted out of the message's category (ORC-M4, D-ORC37; the category is the template
+ *    key's namespace, `driverMessageCategory`). Otherwise `opted_out` before anything is written. A message
+ *    already in the ledger is a replay and passes: it went out before the opt-out, and saying otherwise
+ *    would tell the runner a sent message was never sent.
  * 1. The driver is this org's and has a LIVE app: a login whose app checked in within DRIVER_APP_LIVE_DAYS.
  *    Otherwise refused before anything is written — the caller's next channel is SMS (`nextDriverChannel`).
  * 2. The ledger row is written FIRST, as `queued`, keyed by the message id (D-ORC14: the key is persisted
@@ -29,6 +34,8 @@ export async function messageDriver(
 ): Promise<DriverSendOutcome> {
   const input = messageDriverAction.input.parse(raw);
   const now = ctx.now ?? new Date();
+  const optedOut = await optedOutOf(admin, ctx.orgId, input.driverId, input.templateKey, `driver_app:${input.messageId}`);
+  if (optedOut) return { outcome: "opted_out", category: optedOut, communicationId: null };
 
   const { data: row, error } = await admin.from("drivers").select("id, user_id")
     .eq("org_id", ctx.orgId).eq("id", input.driverId).maybeSingle();
@@ -37,9 +44,7 @@ export async function messageDriver(
   if (!driver) return { outcome: "refused", reason: "unknown_driver", communicationId: null };
   if (!driver.user_id) return { outcome: "refused", reason: "no_app_login", communicationId: null };
   const seen = (await lastAppCheckIns(admin, ctx.orgId, [driver.user_id])).get(driver.user_id);
-  if (!seen || now.getTime() - Date.parse(seen) > DRIVER_APP_LIVE_DAYS * 86_400_000) {
-    return { outcome: "refused", reason: "no_live_app", communicationId: null };
-  }
+  if (!isDriverAppLive(seen, now)) return { outcome: "refused", reason: "no_live_app", communicationId: null };
 
   const communicationId = await recordCommunication(admin, {
     orgId: ctx.orgId, channel: "driver_app", direction: "outbound", counterpartKind: "driver", driverId: driver.id,
