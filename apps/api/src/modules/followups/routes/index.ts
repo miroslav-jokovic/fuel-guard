@@ -6,6 +6,7 @@ import {
   FOLLOW_UP_CATEGORIES,
   FOLLOW_UP_DESK_SECTIONS,
   onCallCategories,
+  playbookHoldLabel,
   playbookOfRuleKey,
   type PlaybookContract,
   followUpActionRequestSchema,
@@ -177,8 +178,13 @@ export function followUpsRouter(deps: FollowUpsRouterDeps = {}): Router {
     const key = playbookOfRuleKey(row.rule_key);
     if (!key || !deps.playbooks) return {};
     labelled ??= new Map(deps.playbooks().map((p) => [p.key, p]));
-    const labels = labelled.get(key)?.holdLabels ?? {};
-    return Object.fromEntries(Object.entries(labels).filter((e): e is [string, string] => typeof e[1] === "string"));
+    const p = labelled.get(key);
+    if (!p) return {};
+    // Each hold the declaration names, asked of it through K4b's one reader.
+    return Object.fromEntries(Object.keys(p.holdLabels ?? {}).flatMap((h) => {
+      const label = playbookHoldLabel(p, h);
+      return label ? [[h, label] as const] : [];
+    }));
   };
 
   router.use("/rules", followUpRulesRouter());

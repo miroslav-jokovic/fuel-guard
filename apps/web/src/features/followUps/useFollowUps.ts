@@ -5,6 +5,7 @@ import type {
   FollowUpAssignees,
   FollowUpBulkActionRequest,
   FollowUpCategory,
+  FollowUpDeskSection,
   FollowUpDetail,
   FollowUpList,
   FollowUpRuleSave,
@@ -14,26 +15,28 @@ import type {
   FollowUpVideo,
   IdleEpisodeList,
   IdleEpisodeQuery,
+  OpsActionDecisionResult,
 } from "@silvicom/shared";
 import { apiFetch } from "@/lib/api";
 
 /**
  * The warning desk against `/api/follow-ups` (WARNING-DESK-PLAN WD4/WD5). WHICH categories arrive is the
- * API's answer — every one for the desk, Route alone for dispatch's screen (D-WD13) — so nothing here
- * filters by permission, and nothing here can widen it.
+ * API's answer — each section's desk its own categories, Route alone for dispatch's (D-WD13, D-ORC41) — so
+ * nothing here filters by permission, and nothing here can widen it.
  */
 const KEY = ["follow-ups"] as const;
 
 /** The desk's tick is five minutes; a minute's refresh keeps "2 h ago" and a colleague's call current. */
 const REFRESH_MS = 60_000;
 
-export function useFollowUpsQuery(category: Ref<FollowUpCategory | "all">, closed: Ref<boolean>, mine: Ref<boolean>) {
+/** One desk's list (D-ORC41); `on_call` is the other desks' urgent cases, for an on-call role (Q-ORC12). */
+export function useFollowUpsQuery(desk: Ref<FollowUpDeskSection>, category: Ref<FollowUpCategory | "all" | "on_call">, closed: Ref<boolean>, mine: Ref<boolean>) {
   return useQuery({
-    queryKey: [...KEY, "list", category, closed, mine] as const,
+    queryKey: [...KEY, "list", desk, category, closed, mine] as const,
     placeholderData: keepPreviousData,
     refetchInterval: REFRESH_MS,
     queryFn: async (): Promise<FollowUpList> => {
-      const qs = new URLSearchParams({ category: category.value, status: closed.value ? "closed" : "open" });
+      const qs = new URLSearchParams({ desk: desk.value, category: category.value, status: closed.value ? "closed" : "open" });
       if (mine.value) qs.set("mine", "1");
       const r = await apiFetch<FollowUpList>(`/api/follow-ups?${qs.toString()}`);
       if (!r.ok || !r.data) throw new Error(r.error?.message ?? "Could not load the follow-ups");
@@ -196,5 +199,22 @@ export function useIdleEpisodesQuery(days: Ref<IdleEpisodeQuery>) {
       if (!r.ok || !r.data) throw new Error(r.error?.message ?? "Could not load the idling stops");
       return r.data;
     },
+  });
+}
+
+/**
+ * A person decides the action a playbook run prepared in `confirm` (ORC-K4b's `POST /api/ops/actions/:id/
+ * confirm|reject`; ORC-C4). Who may is the API's answer — the capability's `sectionRequired`; the desk only
+ * hides buttons that would be refused. The case and its run refresh either way, so a colleague's decision shows.
+ */
+export function useOpsActionDecision() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { actionId: string; decision: "confirm" | "reject" }) => {
+      const r = await apiFetch<OpsActionDecisionResult>(`/api/ops/actions/${v.actionId}/${v.decision}`, { method: "POST", body: {} });
+      if (!r.ok || !r.data) throw new Error(r.error?.message ?? "Could not save that");
+      return r.data;
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: KEY }),
   });
 }

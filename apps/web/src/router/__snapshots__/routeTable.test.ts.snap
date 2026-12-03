@@ -334,6 +334,11 @@ exports[`the route table survives being split by area > resolution 1`] = `
     "url": "/recruitment/ap_1",
   },
   {
+    "name": "safety-follow-ups",
+    "params": {},
+    "url": "/safety/follow-ups",
+  },
+  {
     "name": "driver-performance",
     "params": {},
     "url": "/driver-performance",
@@ -1607,6 +1612,15 @@ exports[`the route table survives being split by area > route table 1`] = `
     },
     "name": "roadside-inspection",
     "path": "/roadside-inspections/:id",
+    "redirect": null,
+  },
+  {
+    "meta": {
+      "requiresAuth": true,
+      "title": "Safety follow-ups",
+    },
+    "name": "safety-follow-ups",
+    "path": "/safety/follow-ups",
     "redirect": null,
   },
   {

@@ -47,6 +47,15 @@ export const driverRoutes: RouteRecordRaw[] = [
     }),
   },
   {
+    // Safety's follow-up desk (OPERATIONS-ORCHESTRATOR-PLAN D-ORC41, ORC-C4): the warning desk's page as the safety
+    // section's desk — safety and compliance cases, and for Q-ORC12's on-call roles every desk's urgent ones.
+    path: "/safety/follow-ups",
+    name: "safety-follow-ups",
+    component: () => import("@/pages/FollowUpsPage.vue"),
+    props: { desk: "safety" },
+    meta: { requiresAuth: true, title: "Safety follow-ups" },
+  },
+  {
     path: "/driver-performance",
     name: "driver-performance",
     component: () => import("@/pages/DriverPerformancePage.vue"),

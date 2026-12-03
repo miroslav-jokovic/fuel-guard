@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { formatDisplayDateTime, type FollowUpDetail } from "@silvicom/shared";
-import { AppBadge } from "@silvicom/ui";
-import { caseBadge, caseFacts, messageHeading, messageStatusText, messageTone, runRows, runStateText } from "./caseRows";
+import { ACTION_REGISTRY, formatDisplayDateTime, type FollowUpDetail } from "@silvicom/shared";
+import { AppBadge, AppButton } from "@silvicom/ui";
+import { useSessionStore } from "@/stores/session";
+import { useToastStore } from "@/stores/toast";
+import { caseBadge, caseFacts, messageHeading, messageStatusText, messageTone, pendingConfirm, runRows, runStateText } from "./caseRows";
+import { useOpsActionDecision } from "./useFollowUps";
 
 /**
  * A follow-up as a CASE (OPERATIONS-ORCHESTRATOR-PLAN ORC-C3): its colour and why (D-ORC9), where it came
@@ -19,7 +22,31 @@ const badge = computed(() => caseBadge(props.detail.line));
 const facts = computed(() => caseFacts(props.detail.line));
 const messages = computed(() => props.detail.communications);
 const run = computed(() => props.detail.run);
-const steps = computed(() => (run.value ? runRows(run.value) : []));
+const holdLabels = computed(() => props.detail.holdLabels ?? {});
+const steps = computed(() => (run.value ? runRows(run.value, holdLabels.value) : []));
+
+/**
+ * Confirm or Reject the action a run prepared in `confirm` mode (ORC-C4, through ORC-K4b's route). The buttons
+ * show only to whoever the API would let decide it: `manage` on the capability's own `sectionRequired`, read
+ * from the registry — the same `callerCanManage` the route asks, never a role list here.
+ */
+const session = useSessionStore();
+const toast = useToastStore();
+const decide = useOpsActionDecision();
+const pending = computed(() => (run.value ? pendingConfirm(run.value) : null));
+const canDecide = computed(() => {
+  const ac = pending.value ? ACTION_REGISTRY[pending.value.capability] : undefined;
+  return !!ac && session.can(ac.sectionRequired);
+});
+async function decideIt(decision: "confirm" | "reject") {
+  if (!pending.value) return;
+  try {
+    await decide.mutateAsync({ actionId: pending.value.actionId, decision });
+    toast.success(decision === "confirm" ? "Confirmed — the check carries on" : "Rejected — the check stops here");
+  } catch (e) {
+    toast.error("Could not save that", e instanceof Error ? e.message : undefined);
+  }
+}
 </script>
 
 <template>
@@ -36,7 +63,15 @@ const steps = computed(() => (run.value ? runRows(run.value) : []));
 
   <section v-if="run" aria-labelledby="fu-run" data-test="run">
     <h3 id="fu-run" class="text-sm font-semibold text-ink">Automatic check</h3>
-    <p class="mt-1 text-sm text-ink-secondary" data-test="run-state">{{ runStateText(run.run) }}</p>
+    <p class="mt-1 text-sm text-ink-secondary" data-test="run-state">{{ runStateText(run.run, holdLabels) }}</p>
+    <div v-if="pending" class="mt-2 space-y-2" data-test="run-confirm">
+      <p class="text-sm text-ink-secondary">It is waiting for a person before it goes ahead: <code class="text-xs">{{ pending.capability }}</code>.</p>
+      <div v-if="canDecide" class="flex flex-wrap gap-2">
+        <AppButton size="sm" variant="primary" :disabled="decide.isPending.value" data-test="run-confirm-yes" @click="decideIt('confirm')">Confirm</AppButton>
+        <AppButton size="sm" variant="secondary" :disabled="decide.isPending.value" data-test="run-confirm-no" @click="decideIt('reject')">Reject</AppButton>
+      </div>
+      <p v-else class="text-xs text-ink-tertiary">Somebody who manages this step's section confirms it.</p>
+    </div>
     <p v-if="run.truncated" class="mt-1 text-xs text-ink-muted">Showing the latest steps; the start is cut.</p>
     <ol class="mt-2 space-y-1">
       <li v-for="s in steps" :key="s.key" class="text-sm" data-test="run-step">

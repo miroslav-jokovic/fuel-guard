@@ -27,6 +27,7 @@ const detail: FollowUpDetail = {
   history: [],
   communications: [],
   run: null,
+  holdLabels: {},
 };
 vi.mock("./useFollowUps", () => ({
   useFollowUpDetailQuery: () => ({ data: computed(() => detail), isLoading: ref(false), isError: ref(false), error: ref(null), isFetching: ref(false), refetch: vi.fn() }),
@@ -34,6 +35,7 @@ vi.mock("./useFollowUps", () => ({
   useFollowUpVideo: () => ({ mutateAsync: vi.fn(), isPending: ref(false) }),
   useFollowUpBulkAction: () => ({ mutateAsync: async (v: unknown) => void state.calls.push(v), isPending: ref(false) }),
   useFollowUpAssigneesQuery: () => ({ data: ref({ people: [{ id: "00000000-0000-4000-8000-0000000000b1", name: "Mira Desk" }] }), isError: ref(false) }),
+  useOpsActionDecision: () => ({ mutateAsync: vi.fn(), isPending: ref(false) }),
 }));
 vi.mock("@/composables/useOrgTimezone", () => ({ useOrgTimezone: () => ({ zone: computed(() => "America/Chicago"), isResolved: computed(() => true) }) }));
 vi.mock("@/stores/session", () => ({ useSessionStore: () => ({ userId: "00000000-0000-4000-8000-0000000000c1" }) }));
