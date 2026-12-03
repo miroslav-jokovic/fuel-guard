@@ -37,6 +37,8 @@ import {
 } from '@/features/loads/stopCaptureModel';
 import { messagePreview, sortThreads } from '@silvicom/shared';
 import { useThreads } from '@/features/messages/useMessages';
+import { useHazmatChecks } from '@/features/hazmat/useHazmatChecks';
+import { placardCheckRow } from '@/features/hazmat/placardCheckRow';
 import { haptics } from '@/lib/haptics';
 import { useFeatures } from '@/session/useFeatures';
 import { LockCard } from '@/features/motion/DrivingLock';
@@ -67,6 +69,7 @@ export default function StopCapture() {
   // The thread lookup lives HERE rather than inside a `features/loads` component: a route may
   // compose across features, a feature may not reach into a sibling (`lint:boundaries`).
   const threads = useThreads(messagesEnabled);
+  const hazmatChecks = useHazmatChecks(features.enabled('hazmat.capture'));
 
   const [captures, setCaptures] = useState<SessionCapture[]>([]);
   const [busySlot, setBusySlot] = useState<string | null>(null);
@@ -115,6 +118,8 @@ export default function StopCapture() {
   // Q-DB5: a thread belongs to this stop only by the load it references. There is no stop-level
   // linkage in the contract, so no row appears when nothing carries the ref.
   const thread = sortThreads(threads.data?.threads ?? []).find((t) => t.load_ref === load.ref) ?? null;
+  // W7b: a pickup says where its placard check stands, so the answer is at the dock, not only in the hazmat hub.
+  const placardCheck = stop.kind === 'pickup' ? placardCheckRow(hazmatChecks.data?.loads, load.id) : null;
 
   // Arrow consts (not hoisted `function`s) so TS keeps the non-null narrowing of `load`/`stop` from
   // the guard above inside these closures.
@@ -390,9 +395,18 @@ export default function StopCapture() {
             )}
           </Section>
 
-          {stop.notes || thread ? (
+          {stop.notes || thread || placardCheck ? (
             <Section title="At this stop">
               <GroupedList>
+                {placardCheck ? (
+                  <ListRow
+                    icon="local_shipping"
+                    disc={placardCheck.disc}
+                    title={placardCheck.title}
+                    subtitle={placardCheck.subtitle}
+                    onPress={() => router.push(`/hazmat/${placardCheck.hazmatLoadId}` as never)}
+                  />
+                ) : null}
                 {stop.notes ? (
                   <ListRow icon="info" title="Notes from dispatch" subtitle={stop.notes} />
                 ) : null}
