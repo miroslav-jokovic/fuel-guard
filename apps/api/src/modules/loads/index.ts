@@ -51,6 +51,7 @@ export {
 export { getDriverLoads, getDriverLoad, getDriverType } from "./driverLoadReads.js";
 export { dispatchStopDocumentReads, runStopDocumentRead, type StopDocumentReadOutcome } from "./stopDocumentRead.js";
 export { stopReadContext, type StopReadContext } from "./stopReadContext.js";
+export { placardApproverFor, placardApproverOf } from "./placardApprover.js";
 // McLeod's projected loads, written by the one module that owns `loads` (LOADS-MIRROR-PLAN.md LR4).
 // `mcleod` reads its raw tables and calls this; it never writes `loads` for the mirror itself.
 export { applyMirroredLoads, readMirroredLinks, type MirroredLinks, type MirroredLoad, type MirrorWriteResult } from "./mirrorLoads.js";

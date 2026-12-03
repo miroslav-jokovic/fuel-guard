@@ -18,7 +18,10 @@ const records = vi.hoisted(() => ({
 vi.mock("./hazmatLoads.js", () => records);
 const analysis = vi.hoisted(() => ({ startManualAnalysis: vi.fn(() => ({ runId: "run-1" })) }));
 vi.mock("./hazmatAnalysis.js", () => analysis);
-vi.mock("../messaging/index.js", () => ({ loginForDriver: vi.fn(async () => "user-drv") }));
+const messaging = vi.hoisted(() => ({ loginForDriver: vi.fn(async () => "user-drv"), notify: vi.fn(async () => null) }));
+vi.mock("../messaging/index.js", () => messaging);
+const approver = vi.hoisted(() => ({ placardApproverFor: vi.fn(async (): Promise<string | null> => "user-disp") }));
+vi.mock("../loads/index.js", () => approver);
 
 const { proposalIdFor, proposeStopPlacards } = await import("./stopProposal.js");
 
@@ -86,5 +89,25 @@ describe("proposeStopPlacards", () => {
     decision.next = { kind: "not_proposed", why: { kind: "line_without_product", lines: [0] } };
     expect(await proposeStopPlacards(world(null).client, env, ORG, input)).toEqual({ outcome: "not_proposed", why: { kind: "line_without_product", lines: [0] } });
     expect(records.createLoad).not.toHaveBeenCalled();
+  });
+
+  it("asks the load's dispatcher to approve, once, when the proposal first runs (D-LW15)", async () => {
+    await proposeStopPlacards(world({ status: "draft", load_id: null }).client, env, ORG, input);
+    expect(approver.placardApproverFor).toHaveBeenCalledWith(expect.anything(), ORG, "load-1");
+    expect(messaging.notify).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      orgId: ORG, userId: "user-disp", category: "hazmat_review", entityId: proposalIdFor(READ),
+      dedupeKey: `hazmat_placard_approver:${proposalIdFor(READ)}`,
+    }));
+    messaging.notify.mockClear();
+    await proposeStopPlacards(world({ status: "needs_review", load_id: "load-1" }).client, env, ORG, input);
+    expect(messaging.notify).not.toHaveBeenCalled();
+  });
+
+  it("asks nobody when the load has no linked dispatcher, and a failed push never fails the proposal", async () => {
+    approver.placardApproverFor.mockResolvedValueOnce(null);
+    await proposeStopPlacards(world({ status: "draft", load_id: null }).client, env, ORG, input);
+    expect(messaging.notify).not.toHaveBeenCalled();
+    messaging.notify.mockRejectedValueOnce(new Error("push down"));
+    await expect(proposeStopPlacards(world({ status: "draft", load_id: null }).client, env, ORG, input)).resolves.toMatchObject({ outcome: "proposed" });
   });
 });

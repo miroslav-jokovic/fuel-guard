@@ -7,9 +7,9 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 
 | What a token may do | Routes |
 |---|---:|
-| within its scopes | 578 |
+| within its scopes | 580 |
 | any signed-in token | 48 |
-| full-access only | 275 |
+| full-access only | 273 |
 | refused | 18 |
 | not by token | 88 |
 | **all** | **1007** |
@@ -21,7 +21,7 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 - **not by token** — public, or authenticated by its own credential.
 - **confirmed action** — also asks for the password step-up; a token passes only with "may perform confirmed actions".
 
-## Role-gated: full-access tokens only (275)
+## Role-gated: full-access tokens only (273)
 
 This list may only shrink (D-API18). Moving a route from a role gate to `requireSection` takes it off the list and opens it to scoped tokens.
 
@@ -77,8 +77,6 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/fueling/networks/loves/sync` | `adminOnly(posted-prices.networks)` | full-access only |
 | POST | `/api/fueling/networks/roadranger/fetch` | `adminOnly(posted-prices.networks)` | full-access only |
 | POST | `/api/fueling/posted-prices/fetch` | `adminOnly(posted-prices.networks)` | full-access only |
-| POST | `/api/hazmat/loads/:id/clear` | `module` `role[admin,fleet_manager,safety_manager]` | full-access only |
-| POST | `/api/hazmat/loads/:id/review` | `module` `role[admin,fleet_manager,safety_manager]` | full-access only |
 | PUT | `/api/hazmat/policy` | `module` `adminOnly(hazmat.policy)` | full-access only |
 | POST | `/api/integrations/driver-performance/snapshot` | `adminOnly(performance.rewards-freeze)` | full-access only |
 | DELETE | `/api/integrations/efs-soap/client-cert` | `adminOnly(efs.connection)` `step-up` | full-access only · confirmed action |
@@ -566,13 +564,13 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | PATCH | `/api/hazmat/loads/:id` | `module` `section(hazmat/manage)` | within its scopes |
 | POST | `/api/hazmat/loads/:id/analyze` | `module` `section(hazmat/manage)` | within its scopes |
 | POST | `/api/hazmat/loads/:id/cancel` | `module` `section(hazmat/manage)` | within its scopes |
-| POST | `/api/hazmat/loads/:id/clear` | `module` `role[admin,fleet_manager,safety_manager]` | full-access only |
+| POST | `/api/hazmat/loads/:id/clear` | `module` `section(hazmat/view)` | within its scopes |
 | GET | `/api/hazmat/loads/:id/documents` | `module` `section(hazmat/view)` | within its scopes |
 | POST | `/api/hazmat/loads/:id/documents` | `module` `section(hazmat/manage)` | within its scopes |
 | DELETE | `/api/hazmat/loads/:id/link` | `module` `section(hazmat/manage)` | within its scopes |
 | POST | `/api/hazmat/loads/:id/link` | `module` `section(hazmat/manage)` | within its scopes |
 | GET | `/api/hazmat/loads/:id/packet` | `module` `section(hazmat/view)` | within its scopes |
-| POST | `/api/hazmat/loads/:id/review` | `module` `role[admin,fleet_manager,safety_manager]` | full-access only |
+| POST | `/api/hazmat/loads/:id/review` | `module` `section(hazmat/view)` | within its scopes |
 | GET | `/api/hazmat/loads/:id/runs` | `module` `section(hazmat/view)` | within its scopes |
 | GET | `/api/hazmat/loads/:id/runs/:runId/reproduce` | `module` `section(hazmat/view)` | within its scopes |
 | POST | `/api/hazmat/loads/:id/submit` | `module` `section(hazmat/manage)` | within its scopes |
