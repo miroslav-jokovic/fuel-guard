@@ -64,6 +64,10 @@ const playbook = definePlaybook<Record<string, never>, "not_yet">({
   limits: { perDriverPerDay: 3, perOrgPerDay: 100 },
 });
 
+// A playbook about something other than a truck keeps no pilot or holdout (D-ORC34's lists are vehicles').
+const dispatchNote = definePlaybook<Record<string, never>, "not_yet">({ ...playbook, key: "dispatch_note", vehicleSubjects: false });
+let extra: (typeof dispatchNote)[] = [];
+
 const row = (mode: string, over: Record<string, unknown> = {}) => ({
   playbook_key: "tires", mode, pilot_vehicle_ids: [], holdout_vehicle_ids: [], limits: null, escalation_minutes: null, updated_at: "2026-12-03T10:00:00Z", ...over,
 });
@@ -75,6 +79,7 @@ const evidenceRow = (over: Record<string, number> = {}) => [{
 
 beforeEach(() => {
   audit.mockClear();
+  extra = [];
   tables = { ops_global_switch: [{ disabled: false, reason: null }], ops_playbook_settings: [], ops_promotions: [], ops_actions: [] };
   rpc = { ops_save_settings: [{ mode: "watch", promotion_id: PROMO, updated_at: "2026-12-03T11:00:00Z" }], ops_promotion_evidence: evidenceRow() };
   rec = createSupabaseRecorder({ tables: tables as never, rpc: (fn) => rpc[fn] });
@@ -87,7 +92,7 @@ async function call(role: UserRole, method: string, path: string, body?: unknown
   rec = createSupabaseRecorder({ tables: tables as never, rpc: (fn) => rpc[fn] });
   const app = express();
   app.use(express.json());
-  app.use("/api/ops", opsRouter({ contracts: () => [playbook], timezone: async () => ZONE }));
+  app.use("/api/ops", opsRouter({ contracts: () => [playbook, ...extra], timezone: async () => ZONE }));
   const server: Server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
   try {
     const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`, {
@@ -245,13 +250,30 @@ describe("/api/ops settings writes", () => {
     rpc.ops_save_settings = [{ mode: "watch", promotion_id: null, updated_at: "2026-12-03T11:00:00Z" }];
     const ok = await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { pilotVehicleIds: [V1], limits: { perOrgPerDay: 20 }, escalationMinutes: [15, 45] });
     expect(ok.status).toBe(200);
-    expect(saves()).toEqual([expect.objectContaining({ p_patch: { pilotVehicleIds: [V1], limits: { perOrgPerDay: 20 }, escalationMinutes: [15, 45] }, p_from_mode: null, p_evidence: null })]);
+    expect(saves()).toEqual([expect.objectContaining({ p_patch: { pilotVehicleIds: [V1], limits: { perOrgPerDay: 20 }, escalationMinutes: [15, 45] }, p_from_mode: null, p_evidence: { vehicleSubjects: true } })]);
     expect(audit).toHaveBeenCalledWith(rec.client, expect.objectContaining({ action: "ops.settings.change", entity: "ops_playbook_settings" }));
 
     const bad = await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { escalationMinutes: [15] });
     expect(bad.status).toBe(400);
     expect(saves()).toEqual([]);
     expect((await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { mode: "off" })).status).toBe(400); // no `from`
+  });
+
+  it("a list edit tells 0707 whether the check is about vehicles, so its lists keep D-ORC34's rule above Watch (audit 2026-12-03, defect 5)", async () => {
+    rpc.ops_save_settings = [{ mode: "confirm", promotion_id: null, updated_at: "2026-12-03T11:00:00Z" }];
+    extra = [dispatchNote];
+    await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { holdoutVehicleIds: [] });
+    expect(saves()).toEqual([expect.objectContaining({ p_patch: { holdoutVehicleIds: [] }, p_evidence: { vehicleSubjects: true } })]);
+    await call("admin", "PUT", "/api/ops/playbooks/dispatch_note/settings", { pilotVehicleIds: [] });
+    expect(saves()).toEqual([expect.objectContaining({ p_playbook: "dispatch_note", p_evidence: { vehicleSubjects: false } })]);
+    // A change that touches no list is not held to the lists, so it carries nothing for them.
+    await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { limits: { perOrgPerDay: 20 } });
+    expect(saves()).toEqual([expect.objectContaining({ p_evidence: null })]);
+    // 0707's refusal of an emptied holdout above Watch is an answer, not a crash.
+    rpc.ops_save_settings = { error: { code: "22023", message: "above watch a check needs a pilot list and a holdout list, neither empty" } };
+    const refused = await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { holdoutVehicleIds: [] });
+    expect(refused.status).toBe(400);
+    expect(refused.json.error.message).toMatch(/neither empty/);
   });
 
   it("0701's refusals become answers: another org's vehicle is 400, a mode that moved is 409", async () => {

@@ -71,7 +71,7 @@ beforeEach(() => {
   audit.mockClear();
   steps = () => [];
   tables = { ops_reviews: [], ops_action_events: [] };
-  rpc = { ops_record_review: [{ review_id: REVIEW, demoted: false }] };
+  rpc = { ops_record_review: [{ review_id: REVIEW, demoted: false }], ops_record_review_sample: 1 };
 });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a test reads the JSON answer by field; the schemas are asserted separately
@@ -158,7 +158,28 @@ describe("GET /api/ops/reviews/sample", () => {
     const { json } = await call("admin", "GET", "/api/ops/reviews/sample?playbook=tires&day=2026-12-02");
     expect(json.items).toEqual([expect.objectContaining({ stepKey: "first", why: "harm_flagged" })]);
     expect((await call("admin", "GET", "/api/ops/reviews/sample?playbook=tires&day=2999-01-01")).status).toBe(400);
+    // Today is not over: its decisions are still arriving, so its draw would move after it was recorded.
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE }).format(new Date());
+    expect((await call("admin", "GET", `/api/ops/reviews/sample?playbook=tires&day=${today}`)).status).toBe(400);
+    expect(rec.rpcs()).toEqual([]);
     expect((await call("admin", "GET", "/api/ops/reviews/sample?playbook=tires&day=yesterday")).status).toBe(400);
+  });
+
+  it("records the day's draw, exactly what the shared sampler chose, so only those decisions can be graded (0707, audit 2026-12-03 defect 2)", async () => {
+    const hold = { ...actStep, step_key: "verify", attempt: 2 };
+    steps = (q) => (has(q, "kind", "act") ? [actStep] : has(q, "step_key", "verify") ? [hold] : []);
+    const { json } = await call("fleet_manager", "GET", "/api/ops/reviews/sample?playbook=tires&day=2026-12-02");
+    expect(rec.rpcs()).toEqual([{ fn: "ops_record_review_sample", args: {
+      p_org: ORG, p_playbook: "tires", p_day: "2026-12-02", p_seed: json.seed,
+      p_items: [
+        { runId: RUN, runCreatedAt: RUN_AT, stepKey: "first", attempt: 1, version: 1, why: "sampled" },
+        { runId: RUN, runCreatedAt: RUN_AT, stepKey: "verify", attempt: 2, version: 1, why: "sampled" },
+      ],
+    } }]);
+    // A day with nothing to review records nothing.
+    steps = () => [];
+    await call("fleet_manager", "GET", "/api/ops/reviews/sample?playbook=tires&day=2026-12-01");
+    expect(rec.rpcs()).toEqual([]);
   });
 });
 
