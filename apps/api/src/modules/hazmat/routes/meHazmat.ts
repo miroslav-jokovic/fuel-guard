@@ -23,6 +23,7 @@ import {
 } from "../hazmatLoads.js";
 import { startExtractionAnalysis } from "../hazmatExtraction/orchestrate.js";
 import { startManualAnalysis } from "../hazmatAnalysis.js";
+import { placardPhotoFacts } from "../placardPhotoFacts.js";
 
 const isServiceError = (v: unknown): v is ServiceError =>
   typeof v === "object" && v !== null && "code" in v && "error" in v;
@@ -187,7 +188,7 @@ export function meHazmatRouter(): Router {
       const admin = getSupabaseAdmin(getAppLocals(req).env);
       const { data, error } = await admin
         .from("hazmat_loads")
-        .select("id, status, created_at, load_id")
+        .select("id, status, created_at, load_id, source_read_id")
         .eq("org_id", orgOf(req))
         .eq("created_by", userOf(req))
         .order("created_at", { ascending: false })
@@ -196,7 +197,9 @@ export function meHazmatRouter(): Router {
         res.status(500).json(apiError("query_failed", "Could not load your hazmat checks."));
         return;
       }
-      const loads = (data ?? []) as Array<{ id: string; status: string; created_at: string; load_id: string | null }>;
+      const loads = (data ?? []) as Array<{ id: string; status: string; created_at: string; load_id: string | null; source_read_id: string | null }>;
+      // D-LW16: which stop asks for the four-side placard photo, and whether any placard is required.
+      const facts = await placardPhotoFacts(admin, orgOf(req), loads);
 
       // Latest run outcome per load, one query for the page (≤50 loads) — newest row wins.
       const latestOutcome = new Map<string, string>();
@@ -218,6 +221,8 @@ export function meHazmatRouter(): Router {
           created_at: l.created_at,
           latest_outcome: latestOutcome.get(l.id) ?? null,
           load_id: l.load_id,
+          placard_stop_id: facts.get(l.id)?.placardStopId ?? null,
+          placards_required: facts.get(l.id)?.placardsRequired ?? null,
         })),
       });
     }),

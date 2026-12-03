@@ -587,6 +587,10 @@ const API_ALLOW = new Set([
   //   approved by the dispatcher of that load and truck, and only loads knows who that is (`placardApproverFor`,
   //   read through mcleod's dispatcher links). loads imports nothing of hazmat's.
   "hazmat -> loads",
+  // · hazmat -> document-reading — LOAD-WIZARD-PLAN D-LW16 (2026-12-03): the driver's placard check names the stop
+  //   whose BOL it was read from, through the reader's own read → photos join (`driverScanOfRead`), so the four-side
+  //   placard photo is asked for at that stop. document-reading imports nothing hazmat's.
+  "hazmat -> document-reading",
   // · inspections -> fleetpal — IC11 (INSPECTION-CHALLENGE-PLAN D-IC14): the repair record proposes the
   //   FleetPal work orders on an inspected unit; FleetPal's tables are read through its index
   //   (`readWorkOrdersOnUnits`), as the dispatch board reads `readUnitMaintenance`.

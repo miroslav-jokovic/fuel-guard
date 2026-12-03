@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Linking, Platform, View, useWindowDimensions } from 'react-native';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { isDocumentSlot, MAX_DOCUMENT_PAGES, PHOTO_SLOT_ACRONYMS, photoSlotLabel } from '@silvicom/shared';
+import { isDocumentSlot, placardPhotoSlotsFor, MAX_DOCUMENT_PAGES, PHOTO_SLOT_ACRONYMS, photoSlotLabel } from '@silvicom/shared';
 import {
   ActionBar,
   AppText,
@@ -87,7 +87,13 @@ export default function StopCapture() {
   const { locked } = useMotion();
   const gone = !(listed && listedStop) && captures.length > 0 && lastSeen.current !== null;
   const load = gone ? lastSeen.current!.load : listed;
-  const stop = gone ? lastSeen.current!.stop : listedStop;
+  const seenStop = gone ? lastSeen.current!.stop : listedStop;
+  // D-LW16: once the placards are approved, the stop whose BOL proposed them also asks for the truck on all four
+  // sides. Derived here from the driver's placard check, never stored on the stop (McLeod's mirror rewrites that).
+  const placardSlots = seenStop && load ? placardPhotoSlotsFor(seenStop.id, load.id, hazmatChecks.data?.loads) : [];
+  const stop = seenStop && placardSlots.length > 0
+    ? { ...seenStop, required_photos: [...seenStop.required_photos, ...placardSlots.filter((s) => !seenStop.required_photos.includes(s))] }
+    : seenStop;
 
   if (features.isLoaded && !loadsEnabled) return <Redirect href="/home" />;
   if (!features.isLoaded) {
