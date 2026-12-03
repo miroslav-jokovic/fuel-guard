@@ -117,18 +117,17 @@ export const FOLLOW_UP_ENGINE_HOLD_LABELS: Record<OpsEngineHold | "attempts_exha
 };
 
 /**
- * A hold reason in words. The engine's are labelled above; a playbook's own (`counting`, `at_yard`) are
- * shown as their key with spaces, because a playbook declares its hold KEYS and no labels
- * (`PlaybookContract.holdReasons`, D-ORC20) — idling's words exist (IDLE_TEXT_HOLDS) but a desk-side map from
- * playbook to label table would be a second registry. The declaration gaining labels is lane K's (recorded
- * in the ORC-C3 log); until then "counting" reads as "counting".
+ * A hold reason in words. The engine's are labelled above. A playbook's own (`counting`, `at_yard`) read as the
+ * playbook declares them (`holdLabels`, ORC-K4b): the API hands the drawer the run's playbook's labels, asked
+ * of its declaration with `playbookHoldLabel` (ORC-C4), so the desk keeps no per-playbook table — that would
+ * be a second registry. A hold the playbook left unlabelled shows as its key with spaces.
  */
-export function runHoldText(reason: string): string {
+export function runHoldText(reason: string, playbookLabels: Readonly<Record<string, string>> = {}): string {
   const [head, ...rest] = reason.split(":");
   const label = (FOLLOW_UP_ENGINE_HOLD_LABELS as Record<string, string>)[head!.trim()];
   const tail = rest.join(":").trim();
   if (label) return tail ? `${label}: ${tail.replace(/_/g, " ")}` : label;
-  return reason.replace(/_/g, " ");
+  return playbookLabels[reason.trim()] ?? reason.replace(/_/g, " ");
 }
 
 export interface FollowUpRunStepGroup {

@@ -62,6 +62,20 @@ describe("openOrAttachCase — D-ORC8", () => {
     expect(updates(rec)[0]!.severity).toBe("high");
   });
 
+  it("the same run's signal replayed is not counted twice; a later signal of that run, or another run's, attaches (ORC-C4)", async () => {
+    const RUN = "00000000-0000-4000-8000-0000000000a9";
+    const mine = { ...openCase, run_id: RUN, last_at: "2026-12-02T17:55:00Z" };
+    const replay = fake({ open: [mine] });
+    expect(await openOrAttachCase(replay.client, signal(), NOW)).toEqual({ caseId: CASE, how: "attached" });
+    expect(updates(replay)).toHaveLength(0);
+    const later = fake({ open: [mine] });
+    await openOrAttachCase(later.client, signal({ at: "2026-12-02T17:58:00Z" }), NOW);
+    expect(updates(later)[0]).toMatchObject({ warning_count: 3 });
+    const other = fake({ open: [mine] });
+    await openOrAttachCase(other.client, signal({ runId: "00000000-0000-4000-8000-0000000000b9" }), NOW);
+    expect(updates(other)).toHaveLength(1);
+  });
+
   it("opens a new case with its signal and run when nothing is open or closed", async () => {
     const rec = fake({});
     expect(await openOrAttachCase(rec.client, signal(), NOW)).toEqual({ caseId: "new-case", how: "opened" });

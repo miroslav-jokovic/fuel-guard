@@ -159,6 +159,8 @@ export const SURFACES: readonly Surface[] = [
   { key: "dispatch.route-follow-ups", label: "Route follow-ups", path: "/loads/follow-ups", group: "dispatch", gate: section("dispatch"), module: "dispatch" },
 
   // ── safety ────────────────────────────────────────────────────────────────────────────────────
+  // D-ORC41 (ORC-C4): the follow-up desk's safety screen — safety and compliance cases, and for the on-call roles the urgent cases of every desk (followUpDesks.ts).
+  { key: "safety.follow-ups", label: "Safety follow-ups", path: "/safety/follow-ups", group: "safety", gate: section("safety") },
   { key: "safety.driver-performance", label: "Driver performance", path: "/driver-performance", group: "safety", gate: section("safety") },
   // The DOT drug & alcohol program as Med-Stop holds it (MEDSTOP-PLAN §6 F-1/F-2, 2026-10-13): who is
   // outside the random pool, how far the year's rate has to go. `safety` reads it; who is selected
