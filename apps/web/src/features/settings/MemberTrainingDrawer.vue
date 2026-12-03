@@ -1,21 +1,23 @@
 <script setup lang="ts">
 /**
- * "Hazmat training…" on the Users page (LOAD-WIZARD-PLAN Q-LW6 (b), owner 2026-12-03).
+ * One office person's hazmat training, opened from Settings › Carrier records (LOAD-WIZARD-PLAN Q-LW6 (b), owner
+ * 2026-12-03).
  *
  * A dispatcher approves the placards a driver's BOL proposed (D-LW15) only with current §172.704 training on file,
  * so the office files it here, per type, like a driver's: the same requirement items (`OFFICE_TRAINING_ITEMS`, read
  * from the driver catalogue), the same drawer (`RequirementDrawer`, subject `user`), the same three-year rule
- * (`hazmatTrainingGoodThrough`). The person's row says which types are current and until when.
+ * (`officeTrainingLines`). Filing needs the SAFETY section (`fileSectionFor('user')`), so a dispatcher never files the
+ * training that qualifies them.
  */
 import { computed, ref } from "vue";
-import { hazmatTrainingGoodThrough, OFFICE_TRAINING_ITEMS, type OrgMember } from "@silvicom/shared";
+import { OFFICE_TRAINING_ITEMS, officeTrainingLines, type OrgMember } from "@silvicom/shared";
 import { AppButton as BaseButton, QueryState } from "@silvicom/ui";
 import SlideOver from "@/components/SlideOver.vue";
 import RequirementDrawer from "@/components/files/RequirementDrawer.vue";
 import { useCertificationsQuery } from "@/composables/useCompliance";
 import { formatDate } from "@/lib/format";
 
-const props = defineProps<{ member: OrgMember | null }>();
+const props = defineProps<{ member: Pick<OrgMember, "userId" | "fullName" | "email"> | null }>();
 const emit = defineEmits<{ close: [] }>();
 
 const userId = computed(() => props.member?.userId ?? null);
@@ -23,16 +25,10 @@ const certs = useCertificationsQuery(ref("user"), userId);
 const filing = ref<string | null>(null);
 const today = new Date().toISOString().slice(0, 10);
 
-const rows = computed(() => OFFICE_TRAINING_ITEMS.map((item) => {
-  const issued = (certs.data.value ?? [])
-    .filter((c) => c.kind === "hazmat_training" && c.training_type === item.trainingType && c.issued_at)
-    .map((c) => c.issued_at!)
-    .sort()
-    .at(-1);
-  const through = issued ? hazmatTrainingGoodThrough(issued) : null;
-  const status = !through ? "Not on file" : through >= today ? `Current until ${formatDate(through)}` : `Expired ${formatDate(through)}`;
-  return { key: item.key, label: item.label.replace(/^Hazmat training — /, ""), status, current: through !== null && through >= today };
-}));
+const rows = computed(() => officeTrainingLines(certs.data.value ?? [], today).map((l) => ({
+  ...l,
+  status: !l.goodThrough ? "Not on file" : l.current ? `Current until ${formatDate(l.goodThrough)}` : `Expired ${formatDate(l.goodThrough)}`,
+})));
 
 function close(): void {
   filing.value = null;

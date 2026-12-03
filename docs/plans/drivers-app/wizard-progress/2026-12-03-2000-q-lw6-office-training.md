@@ -8,6 +8,6 @@
 - api `hazmat/officeTraining.ts` `officeTrainingGaps`; `proposalApprover.ts` `hazmatApprovalDecision` → the load's
   dispatcher is refused (`training_required`, naming the types) without current training. Reviewers unchanged.
   Certification create refuses a `user` subject who is not a member of the carrier.
-- web: Settings › Users › "Hazmat training…" drawer (per type: current until / expired / not on file → File/Renew via
+- web: Settings › Carrier records › "Hazmat training — office staff" card (safety section: admin, fleet manager, safety manager; never a dispatcher) → per-person drawer (per type: current until / expired / not on file → File/Renew via
   the shared RequirementDrawer, no scan field). The hazmat record tells an untrained dispatcher why there is no Approve.
 - Tests: shared gate (+3), api officeTraining (2), proposalApprover (+2), fileAccess (+1), web MemberTrainingDrawer (2).

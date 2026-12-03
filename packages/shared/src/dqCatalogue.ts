@@ -418,10 +418,3 @@ export const DQ_ITEMS: readonly DqItemSpec[] = [
     retention: "Retained while employed and for 90 days afterwards (§172.704(d)).",
   },
 ] as const;
-
-/**
- * The hazmat training an office person is asked for (LOAD-WIZARD-PLAN Q-LW6 (b)) — the driver file's own training
- * items, read from `DQ_ITEMS` rather than restated, so a type added for drivers is asked of the office too.
- */
-export const OFFICE_TRAINING_ITEMS = DQ_ITEMS.filter((i) => i.evidenceKinds.includes("hazmat_training"));
-

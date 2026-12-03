@@ -7,12 +7,12 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 
 | What a token may do | Routes |
 |---|---:|
-| within its scopes | 581 |
+| within its scopes | 582 |
 | any signed-in token | 48 |
 | full-access only | 273 |
 | refused | 18 |
 | not by token | 88 |
-| **all** | **1008** |
+| **all** | **1009** |
 
 - **within its scopes** — the route asks for sections; a token's Read/Write grid narrows them.
 - **any signed-in token** — no section or role gate in front of the route; the handler may still decide.
@@ -301,7 +301,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | PUT | `/api/surface-access/user` | `role[admin]` `step-up` | full-access only · confirmed action |
 | GET | `/api/surface-access/user/:userId` | `role[admin]` | full-access only |
 
-## Every route (1008)
+## Every route (1009)
 
 | Method | Path | Gates | Token |
 |---|---|---|---|
@@ -403,17 +403,18 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/broker-mail/week` | `module` `section(settings/manage)` `screen(admin.settings.broker-mail)` | full-access only |
 | GET | `/api/card-fraud-incidents/:id` | `section(fuel/view)` | within its scopes |
 | POST | `/api/card-fraud-incidents/:id/transition` | `section(fuel/manage)` | within its scopes |
-| GET | `/api/compliance/certifications` | `anySection(roster/view | equipment/view | hazmat/view)` | within its scopes |
-| POST | `/api/compliance/certifications` | `anySection(roster/manage | equipment/manage | hazmat/manage)` | within its scopes |
+| GET | `/api/compliance/certifications` | `anySection(roster/view | equipment/view | safety/view)` | within its scopes |
+| POST | `/api/compliance/certifications` | `anySection(roster/manage | equipment/manage | safety/manage)` | within its scopes |
 | POST | `/api/compliance/cover-sheets` | `section(roster/manage)` | within its scopes |
-| GET | `/api/compliance/documents` | `anySection(roster/view | equipment/view | hazmat/view)` | within its scopes |
-| POST | `/api/compliance/documents` | `anySection(roster/manage | equipment/manage | hazmat/manage)` | within its scopes |
-| GET | `/api/compliance/documents/:id/download` | `anySection(roster/view | equipment/view | hazmat/view)` | within its scopes |
+| GET | `/api/compliance/documents` | `anySection(roster/view | equipment/view | safety/view)` | within its scopes |
+| POST | `/api/compliance/documents` | `anySection(roster/manage | equipment/manage | safety/manage)` | within its scopes |
+| GET | `/api/compliance/documents/:id/download` | `anySection(roster/view | equipment/view | safety/view)` | within its scopes |
 | GET | `/api/compliance/drivers/:driverId/dispatch-hold` | `section(roster/view)` | within its scopes |
 | GET | `/api/compliance/exports` | `section(safety/view)` | within its scopes |
 | GET | `/api/compliance/exports/:id/download` | `section(safety/view)` | within its scopes |
 | POST | `/api/compliance/exports/binder` | `section(roster/manage)` | within its scopes |
 | POST | `/api/compliance/exports/document` | `section(roster/manage)` | within its scopes |
+| GET | `/api/compliance/office-training` | `section(safety/view)` | within its scopes |
 | GET | `/api/compliance/overview` | `section(roster/view)` | within its scopes |
 | GET | `/api/compliance/paper-intake/batches/:batchId` | `section(roster/manage)` | within its scopes |
 | POST | `/api/compliance/paper-intake/items/:id/discard` | `section(roster/manage)` | within its scopes |

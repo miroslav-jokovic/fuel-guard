@@ -37,6 +37,7 @@ import { getComplianceOverview, overviewViolationsFor } from "../complianceOverv
 import { complianceExportsRouter } from "./complianceExports.js";
 import { anyFileSection, mayFile } from "./fileAccess.js";
 import { unitFilesRouter } from "./unitFiles.js";
+import { officeTrainingRouter } from "./officeTraining.js";
 import { coverSheetsRouter } from "./coverSheets.js";
 import { paperIntakeRouter } from "./paperIntake.js";
 
@@ -374,6 +375,7 @@ export function complianceRouter(): Router {
   router.use(complianceExportsRouter());
   // /unit-files — every truck's or trailer's file in one read (UNIT-FILES-PLAN UF2).
   router.use(unitFilesRouter());
+  router.use(officeTrainingRouter());
   // Scan cover sheets for the paper-file intake (DRIVER-PAPER-INTAKE-PLAN PI1).
   router.use(coverSheetsRouter());
   router.use(paperIntakeRouter());

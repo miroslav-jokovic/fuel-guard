@@ -199,7 +199,7 @@ const canPrimary = computed(() => ["draft", "submitted"].includes(load.value?.st
           <p class="text-sm text-ink-secondary">
             You dispatch this load, but your hazmat training on file is not current
             ({{ load.approveBlockedBy.map((t) => t.replace(/_/g, " ")).join(", ") }}), so a safety manager approves these
-            placards. Your training is filed on Settings › Users.
+            placards. Your training is filed on Settings › Carrier records.
           </p>
         </BaseCard>
         <BaseCard v-else-if="load.status === 'needs_review'">

@@ -136,6 +136,9 @@ describe("a paper is answered by its own file's section (D-UF5)", () => {
     expect((await send("POST", "/certifications", training)).status).toBe(201);
     expect((await send("POST", "/certifications", { ...training, subjectId: STRANGER })).status).toBe(400);
     expect((await send("POST", "/certifications", cert("user", MEMBER, "medical_card"))).status).toBe(400);
+    // A dispatcher manages hazmat but not safety: they never file the training that lets them approve.
+    role = "dispatcher";
+    expect((await send("POST", "/certifications", training)).status).toBe(403);
   });
 
   it("keeps a technician from filing a scan even on a truck — viewing equipment is not managing it", async () => {

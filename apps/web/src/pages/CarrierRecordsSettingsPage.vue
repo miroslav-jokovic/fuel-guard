@@ -15,6 +15,7 @@ import PageHeader from "@/components/ui/PageHeader.vue";
 import DocumentPreview from "@/components/DocumentPreview.vue";
 import CertificationHistory from "@/components/files/CertificationHistory.vue";
 import DocumentDropCard from "@/components/files/DocumentDropCard.vue";
+import OfficeTrainingCard from "@/features/settings/OfficeTrainingCard.vue";
 import RequirementDrawer from "@/components/files/RequirementDrawer.vue";
 import RequirementTable, { type RequirementRow } from "@/components/files/RequirementTable.vue";
 import type { FileSubject } from "@/components/files/fileSubject";
@@ -188,6 +189,9 @@ function openPreview(r: RequirementRow): void {
         @preview="openPreview"
       />
     </DataWorkspace>
+
+    <!-- Q-LW6 (b): office staff's hazmat training — the safety section's, so only those who file it see it. -->
+    <OfficeTrainingCard v-if="includeHazmat && session.canView('safety')" />
 
     <template v-if="subject">
       <DocumentDropCard v-if="dropItems.length" :subject="subject" :items="dropItems" @filed="onFiled" />
