@@ -6,7 +6,8 @@ import type { Env } from "../../env.js";
 import { writeAudit } from "../../lib/audit.js";
 import { getSupabaseAdmin } from "../../lib/supabaseAdmin.js";
 import { runOne, type OpsRunnerDeps, type OpsRunVerdict } from "./runner.js";
-import type { AnyPlaybookRuntime, OpsActionExecutor } from "./runtime.js";
+import { openHarmCases } from "./runnerRails.js";
+import type { AnyPlaybookRuntime, OpsActionExecutor, OpsDeferralOf, OpsSuppressionReader } from "./runtime.js";
 import { supabaseOpsStore } from "./store.js";
 
 export const OPS_RUNNER_INTERVAL_MS = 30_000;
@@ -26,6 +27,8 @@ export interface OpsTickResult {
   partitionsCreated: string[] | null;
   claimed: number;
   verdicts: Partial<Record<OpsRunVerdict | "error", number>>;
+  /** Urgent engine cases opened this tick for harmful sends (D-ORC33, D-ORC40); null when the sweep failed. */
+  harmCases: number | null;
 }
 
 /**
@@ -33,7 +36,7 @@ export interface OpsTickResult {
  * message, so it cannot be re-claimed into the same throw every 30 seconds for ever.
  */
 export async function opsTick(d: OpsRunnerDeps, ensurePartitions: boolean): Promise<OpsTickResult> {
-  const r: OpsTickResult = { partitionsCreated: null, claimed: 0, verdicts: {} };
+  const r: OpsTickResult = { partitionsCreated: null, claimed: 0, verdicts: {}, harmCases: 0 };
   if (ensurePartitions) r.partitionsCreated = await d.store.ensurePartitions();
   const runs = await d.store.claimRuns(d.worker, OPS_CLAIM_LIMIT, OPS_LEASE_SECONDS);
   r.claimed = runs.length;
@@ -53,6 +56,14 @@ export async function opsTick(d: OpsRunnerDeps, ensurePartitions: boolean): Prom
     }
     r.verdicts[v] = (r.verdicts[v] ?? 0) + 1;
   }
+  // After the runs, so a harm this tick's sends recorded gets its case this tick. Its own try: a sweep that fails
+  // is retried next tick (a day's look-back, idempotent per action key) and never fails the tick's runs.
+  try {
+    r.harmCases = await openHarmCases(d, d.now());
+  } catch (e) {
+    r.harmCases = null;
+    console.error("[ops-runner] harm case sweep failed:", e instanceof Error ? e.message : e);
+  }
   return r;
 }
 
@@ -62,9 +73,13 @@ export interface OpsRunnerInputs {
   executors: Readonly<Record<string, OpsActionExecutor>>;
   /** First instant of the org's local day — the carrier's calendar is org's to define (orgToday.ts). */
   dayStart: OpsRunnerDeps["dayStart"];
+  /** D-ORC35's suppression, composed where modules may meet (orchestration/opsRails.ts). */
+  suppression: OpsSuppressionReader;
+  /** D-ORC38: lane M's `samsaraDeferralOf`, so a governed read's "not now" defers instead of failing. */
+  deferralOf?: OpsDeferralOf;
 }
 
-export function startOpsRunner(env: Env, { playbooks, executors, dayStart }: OpsRunnerInputs): void {
+export function startOpsRunner(env: Env, { playbooks, executors, dayStart, suppression, deferralOf }: OpsRunnerInputs): void {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return;
   const admin = getSupabaseAdmin(env);
   const deps: OpsRunnerDeps = {
@@ -73,6 +88,8 @@ export function startOpsRunner(env: Env, { playbooks, executors, dayStart }: Ops
     executors,
     audit: (entry) => writeAudit(admin, entry),
     dayStart,
+    suppression,
+    ...(deferralOf ? { deferralOf } : {}),
     worker: `ops-runner:${randomUUID()}`,
     now: () => new Date(),
   };
@@ -87,6 +104,7 @@ export function startOpsRunner(env: Env, { playbooks, executors, dayStart }: Ops
       if (due) partitionsAt = Date.now();
       if (r.partitionsCreated?.length) console.log(`[ops-runner] created partitions: ${r.partitionsCreated.join(", ")}`);
       if (r.claimed) console.log(`[ops-runner] ${r.claimed} run(s):`, JSON.stringify(r.verdicts));
+      if (r.harmCases) console.log(`[ops-runner] opened ${r.harmCases} harm case(s)`);
     } catch (e) {
       console.error("[ops-runner] tick failed:", e instanceof Error ? e.message : e);
     } finally {

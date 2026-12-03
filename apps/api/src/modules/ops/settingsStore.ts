@@ -34,6 +34,8 @@ export interface OpsSettingsRow {
   mode: OpsMode;
   pilotVehicleIds: string[];
   holdoutVehicleIds: string[];
+  /** 0703 `pilot_all`: the explicit fleet-wide act (D-ORC34, Q-ORC15). */
+  pilotAll: boolean;
   limits: { perDriverPerDay?: number; perOrgPerDay?: number } | null;
   escalationMinutes: number[] | null;
   updatedAt: string;
@@ -43,20 +45,27 @@ export interface OpsSettingsRow {
 export async function readPlaybookSettings(admin: SupabaseClient, orgId: string, playbookKey: string): Promise<{ own: OpsSettingsRow | null; cap: OpsMode | null }> {
   const { data, error } = await admin
     .from("ops_playbook_settings")
-    .select("playbook_key, mode, pilot_vehicle_ids, holdout_vehicle_ids, limits, escalation_minutes, updated_at")
+    .select("playbook_key, mode, pilot_vehicle_ids, holdout_vehicle_ids, pilot_all, limits, escalation_minutes, updated_at")
     .eq("org_id", orgId)
     .in("playbook_key", [playbookKey, "*"]);
   if (error) fail("read ops_playbook_settings", error);
-  type Row = { playbook_key: string; mode: OpsMode; pilot_vehicle_ids: string[] | null; holdout_vehicle_ids: string[] | null; limits: OpsSettingsRow["limits"]; escalation_minutes: number[] | null; updated_at: string };
+  type Row = { playbook_key: string; mode: OpsMode; pilot_vehicle_ids: string[] | null; holdout_vehicle_ids: string[] | null; pilot_all: boolean | null; limits: OpsSettingsRow["limits"]; escalation_minutes: number[] | null; updated_at: string };
   const rows = (data ?? []) as Row[];
   const own = rows.find((r) => r.playbook_key === playbookKey && playbookKey !== "*");
   const cap = rows.find((r) => r.playbook_key === "*");
   return {
     own: own
-      ? { mode: own.mode, pilotVehicleIds: own.pilot_vehicle_ids ?? [], holdoutVehicleIds: own.holdout_vehicle_ids ?? [], limits: own.limits, escalationMinutes: own.escalation_minutes, updatedAt: own.updated_at }
+      ? { mode: own.mode, pilotVehicleIds: own.pilot_vehicle_ids ?? [], holdoutVehicleIds: own.holdout_vehicle_ids ?? [], pilotAll: own.pilot_all === true, limits: own.limits, escalationMinutes: own.escalation_minutes, updatedAt: own.updated_at }
       : null,
     cap: cap?.mode ?? null,
   };
+}
+
+/** Every saved mode of the org, by playbook key (`*` is the cap): one read for the playbook list. */
+export async function readOrgModes(admin: SupabaseClient, orgId: string): Promise<Map<string, OpsMode>> {
+  const { data, error } = await admin.from("ops_playbook_settings").select("playbook_key, mode").eq("org_id", orgId).limit(1000);
+  if (error) fail("read ops_playbook_settings", error);
+  return new Map(((data ?? []) as Array<{ playbook_key: string; mode: OpsMode }>).map((r) => [r.playbook_key, r.mode]));
 }
 
 /** `ops.disabled` (0700). Missing or unreadable reads as disabled, exactly as the runner reads it (fail closed). */

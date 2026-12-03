@@ -8,32 +8,38 @@ import {
   effectiveEscalation,
   escalationMinutesProblem,
   evidenceVersions,
+  isAdmin,
+  isNarrowedToken,
   isRecordId,
   opsActionDecisionRequestSchema,
   opsCapRequestSchema,
   opsPromoteRequestSchema,
+  opsReviewSection,
   opsSettingsPatchSchema,
   orgPlaybookMode,
   playbookCeiling,
   promotionVerdict,
   type OpsActionDecisionResult,
   type OpsMode,
+  type OpsPlaybookList,
   type OpsPlaybookSettingsView,
 } from "@silvicom/shared";
 import { requireAdminOnly, requireAuth, requireOrg } from "../../middleware/auth.js";
-import { requireFreshAuth } from "../../middleware/requireFreshAuth.js";
+import { DEFAULT_STEP_UP_MAX_AGE_SEC, hasFreshAuth, requireFreshAuth, stepUpRequired } from "../../middleware/requireFreshAuth.js";
 import { apiError, asyncHandler, validateBody } from "../../lib/http.js";
 import { getSupabaseAdmin } from "../../lib/supabaseAdmin.js";
 import { getAppLocals } from "../../lib/appLocals.js";
 import { writeAudit, type AuditEntry } from "../../lib/audit.js";
 import type { AnyPlaybookRuntime } from "./runtime.js";
 import { mountReviewRoutes } from "./reviewRoutes.js";
-import { decideAction, OpsWriteRefused, readActionForDecision, readGlobalSwitch, readPlaybookSettings, readPromotionEvidence, saveSettings } from "./settingsStore.js";
+import { decideAction, OpsWriteRefused, readActionForDecision, readGlobalSwitch, readOrgModes, readPlaybookSettings, readPromotionEvidence, saveSettings } from "./settingsStore.js";
 
 /**
  * `/api/ops` — the orchestrator's settings, promotion and confirmation API (OPERATIONS-ORCHESTRATOR-PLAN
  * ORC-K4b; D-ORC11, D-ORC28, Q-ORC6, Q-ORC7). API only: the screen is lane R's (`/settings/operations`).
  *
+ *  · `GET  /playbooks` — every playbook the runner loads: its name, review section, the org's effective mode, and
+ *    whether this caller may configure it (`ops.playbooks`) or review it (manages that section). Open to the org.
  *  · `GET  /playbooks/:key/settings` — mode, pilot, holdout, limits, escalation minutes, the org cap, the
  *    global switch (read-only), and the promotion evidence with the next rung's verdict.
  *  · `PUT  /playbooks/:key/settings` — pilot, holdout, limits, minutes, and a mode that goes DOWN.
@@ -101,6 +107,7 @@ async function buildView(admin: ReturnType<typeof getSupabaseAdmin>, orgId: stri
       saved: own !== null,
       pilotVehicleIds: own?.pilotVehicleIds ?? [],
       holdoutVehicleIds: own?.holdoutVehicleIds ?? [],
+      pilotAll: own?.pilotAll ?? false,
       limits: own?.limits ?? null,
       escalationMinutes: own?.escalationMinutes ?? null,
       updatedAt: own?.updatedAt ?? null,
@@ -119,6 +126,40 @@ async function buildView(admin: ReturnType<typeof getSupabaseAdmin>, orgId: stri
   };
 }
 
+/**
+ * `GET /playbooks` — the playbooks the runner loads, for every screen that lists them (ORC-K6, asked for by
+ * ORC-R2b). Open to any member of the org: each row says what THIS caller may do with it, so the list itself
+ * grants nothing — the settings and review routes keep their own gates (routeLedger.ts OPEN_ROUTES).
+ */
+function mountPlaybookList(router: Router, deps: OpsRouterDeps, admin: (req: Request) => ReturnType<typeof getSupabaseAdmin>): void {
+  router.get(
+    "/playbooks",
+    asyncHandler(async (req, res) => {
+      const { role, sections, orgId } = req.auth!;
+      const modes = await readOrgModes(admin(req), orgId!);
+      // `requireAdminOnly`'s own rule (middleware/auth.ts), from the same two shared predicates: the admin role,
+      // on a session or a full-access token.
+      const canConfigure = isAdmin(role ?? null) && !isNarrowedToken(sections ?? null);
+      const body: OpsPlaybookList = {
+        playbooks: deps.contracts().map((c) => {
+          const reviewSection = opsReviewSection(c.caseCategory);
+          return {
+            key: c.key,
+            version: c.version,
+            label: c.label,
+            caseCategory: c.caseCategory,
+            reviewSection,
+            effectiveMode: orgPlaybookMode(modes.get(c.key) ?? null, modes.get("*") ?? null),
+            canConfigure,
+            canReview: callerCanManage(role ?? null, reviewSection, sections ?? null),
+          };
+        }),
+      };
+      res.json(body);
+    }),
+  );
+}
+
 export function opsRouter(deps: OpsRouterDeps): Router {
   const router = Router();
   router.use(requireAuth, requireOrg);
@@ -129,6 +170,8 @@ export function opsRouter(deps: OpsRouterDeps): Router {
     return c;
   };
   const owner = requireAdminOnly("ops.playbooks");
+
+  mountPlaybookList(router, deps, admin);
 
   router.get(
     "/playbooks/:key/settings",
@@ -147,6 +190,12 @@ export function opsRouter(deps: OpsRouterDeps): Router {
       const c = contract(req, res);
       if (!c) return;
       const { from, note, ...patch } = opsSettingsPatchSchema.parse(req.body);
+      // D-ORC34, Q-ORC15: the fleet-wide act widens automation as far as a promotion does, so turning it ON asks
+      // for the promotion's fresh sign-in. Turning it off, like lowering a mode, is a kill switch and asks nothing.
+      if (patch.pilotAll === true && !hasFreshAuth(req)) {
+        stepUpRequired(res, DEFAULT_STEP_UP_MAX_AGE_SEC, "Letting a check act on every truck needs you to sign in again.");
+        return;
+      }
       if (patch.mode !== undefined && from !== undefined && OPS_MODE_RANK[patch.mode] > OPS_MODE_RANK[from]) {
         res.status(409).json(apiError("promote_instead", "Raising a mode is a promotion: it needs its evidence (POST …/promote)."));
         return;

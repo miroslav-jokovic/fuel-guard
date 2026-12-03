@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, definePlaybook, evidenceVersions, freshnessHold, isRecheckHold, limitHold, playbookHoldLabel, type PlaybookContract } from "./playbookContract.js";
+import { decide, definePlaybook, evidenceVersions, freshnessHold, opsDeferredMaxMin, isRecheckHold, limitHold, playbookHoldLabel, type PlaybookContract } from "./playbookContract.js";
 
 interface Facts {
   position: { idle: boolean };
@@ -9,6 +9,7 @@ type Hold = "not_idle" | "off_duty";
 
 const valid: PlaybookContract<Facts, Hold> = {
   key: "test_idling",
+  label: "Test idling",
   version: 1,
   signals: ["idle_episodes"],
   facts: [
@@ -54,6 +55,12 @@ describe("definePlaybook (D-ORC20)", () => {
     ["an empty hold label", { holdLabels: { off_duty: "  " } }],
     ["evidence carried from its own version", { version: 3, evidenceCarriesFrom: 3 }],
     ["evidence carried from version 0", { version: 3, evidenceCarriesFrom: 0 }],
+    ["an empty label", { label: "  " }],
+    ["a suppression hold reused as its own (D-ORC35)", { holdReasons: ["not_idle", "in_shop" as Hold] }],
+    ["the execution hold reused as its own (D-ORC38)", { holdReasons: ["not_idle", "opted_out" as Hold] }],
+    ["the deferral hold reused as its own (D-ORC38)", { holdReasons: ["not_idle", "deferred" as Hold] }],
+    ["maxDeferMin 0", { maxDeferMin: 0 }],
+    ["a fractional maxDeferMin", { maxDeferMin: 1.5 }],
   ])("refuses %s", (_name, patch) => {
     expect(() => definePlaybook({ ...valid, ...patch })).toThrow(/Playbook/);
   });
@@ -121,5 +128,12 @@ describe("version-scoped evidence (D-ORC32, ORC-K5)", () => {
   it("counts the current version alone, or from the version it declares its evidence carries from", () => {
     expect(evidenceVersions(definePlaybook({ ...valid, version: 3 }))).toEqual({ from: 3, to: 3 });
     expect(evidenceVersions(definePlaybook({ ...valid, version: 3, evidenceCarriesFrom: 2 }))).toEqual({ from: 2, to: 3 });
+  });
+});
+
+describe("how long a decision may wait (D-ORC38, ORC-K6)", () => {
+  it("a playbook that declared no maxDeferMin keeps a deferred decision no longer than it takes to decide again", () => {
+    expect(opsDeferredMaxMin(definePlaybook(valid))).toBe(valid.recheckAfterMin);
+    expect(opsDeferredMaxMin(definePlaybook({ ...valid, maxDeferMin: 600 }))).toBe(600);
   });
 });

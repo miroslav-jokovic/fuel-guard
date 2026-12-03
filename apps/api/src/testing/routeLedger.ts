@@ -117,11 +117,16 @@ export const OPEN_ROUTES = new Map<string, string>([
   // a fact of the declaration the handler is given, so no gate at the mount can name it.
   [
     "GET /api/ops/reviews/sample",
-    "one carrier day's seeded sample of a playbook's decisions for review (ORC-K5, D-ORC31). Gated per PLAYBOOK: the handler finds the declaration, derives the section that owns its case category (`opsReviewSection`) and admits only a caller who may MANAGE that section; a category no section owns has no reviewer and is refused for everyone. Every read names the org. Pinned by \"the managers of the section owning the case category review it: maintenance's managers may, a dispatcher and an auditor may not\" in modules/ops/reviewRoutes.test.ts",
+    "one carrier day's seeded sample of a playbook's decisions for review (ORC-K5, D-ORC31). Gated per PLAYBOOK: the handler finds the declaration, derives the section that owns its case category (`opsReviewSection`, lane C's `FOLLOW_UP_CATEGORY_SECTION`) and admits only a caller who may MANAGE that section. Every read names the org. Pinned by \"the managers of the section owning the case category review it: maintenance's managers may, a dispatcher and an auditor may not\" in modules/ops/reviewRoutes.test.ts",
   ],
   [
     "POST /api/ops/reviews",
     "one person's verdict on one engine decision (ORC-K5, D-ORC31) — the same per-PLAYBOOK section gate as the sample, for the same reason. 0703 `ops_record_review` then refuses a decision outside the org or the playbook and a reviewer grading an action they approved. Pinned by \"the managers of the section owning the case category review it: maintenance's managers may, a dispatcher and an auditor may not\" in modules/ops/reviewRoutes.test.ts",
+  ],
+  // ORC-K6 (for ORC-R2b): the list of playbooks the runner loads. Each row carries the caller's own answers.
+  [
+    "GET /api/ops/playbooks",
+    "the playbooks the runner loads, for the screens that list them (ORC-K6, asked for by ORC-R2b so the web never keeps its own list). Open to every member of the org because the list grants nothing: each row says whether THIS caller may configure it (`requireAdminOnly(\"ops.playbooks\")`'s rule) and review it (manages the section owning its case category, `opsReviewSection`), and the settings and review routes keep their own gates. What it shows a member is a playbook's name, version, case category, reviewing section and the org's effective mode — the same facts every desk's engine case already names. The one read names the org. Pinned by \"lists every playbook the runner loads, with what this caller may do with each\" in modules/ops/routes.test.ts",
   ],
   [
     "POST /api/fueling/findings/assign",

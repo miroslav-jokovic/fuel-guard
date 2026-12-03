@@ -72,6 +72,7 @@ function gate(f: IdlingFacts): OpsGateResult<IdlingHold> {
 
 export const idlingPlaybook = definePlaybook<IdlingFacts, IdlingHold>({
   key: "idling",
+  label: "Idling",
   version: 1,
   signals: ["idle_episodes"],
   // A stop whose truck has been silent this long is ended `stale` by IDLE-TEXTS (`episodeStep`); the gate's own
