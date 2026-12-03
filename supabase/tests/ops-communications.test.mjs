@@ -143,8 +143,8 @@ const REPLY = await rec({ direction: "inbound", first_event: "replied", author_k
 ok("an inbound reply to our message is written", typeof REPLY === "string");
 
 // ── later facts ───────────────────────────────────────────────────────────────────────────────────
-const R1 = await ev(ORG, M1, "read", "samsara:read");
-const R2 = await ev(ORG, M1, "read", "samsara:read");
+const R1 = await ev(ORG, M1, "read", "app:read");
+const R2 = await ev(ORG, M1, "read", "app:read");
 ok("a fact is recorded once per event key", R1 !== null && R2 === null
   && (await count(`select count(*) n from communication_events where communication_id = $1 and kind = 'read'`, [M1])) === 1);
 ok("a different key for the same kind is a new fact (a second delivery receipt)",
@@ -206,11 +206,25 @@ ok("outside a purge the guard still refuses a delete (CM011)",
 // ── ORC-M3's proof: one query lists every channel for one driver ─────────────────────────────────
 await rec({ channel: "push", provider: "expo", dedup_key: "notification_events:p1", first_event: "sent" });
 await rec({ channel: "email", provider: "brevo", subject: "Your papers", dedup_key: "email:e1" });
-await rec({ channel: "samsara_app", provider: "samsara", dedup_key: "run:00000000-0000-4000-8000-000000000001:notify:1", first_event: "queued" });
+await rec({ channel: "driver_app", provider: "silvicom", dedup_key: "run:00000000-0000-4000-8000-000000000001:notify:1", first_event: "queued" });
 const history = (await db.query(
   `select c.channel, count(*) n from communications c where c.org_id = $1 and c.driver_id = $2 group by 1 order by 1`, [ORG, D1])).rows;
-ok("one query lists every channel for one driver (sms, push, email, Samsara app)",
-  JSON.stringify(history.map((r) => r.channel)) === JSON.stringify(["email", "push", "samsara_app", "sms"]), JSON.stringify(history));
+ok("one query lists every channel for one driver (sms, push, email, our driver app)",
+  JSON.stringify(history.map((r) => r.channel)) === JSON.stringify(["driver_app", "email", "push", "sms"]), JSON.stringify(history));
+// ORC-M2 (0699, the driver-channel ruling): the app channel is ours; a Samsara send is not a channel at all.
+ok("a Samsara-app channel is refused (0699: nothing is sent through Samsara)",
+  (await sqlstate(`insert into communications (org_id, channel, direction, counterpart_kind, driver_id, body, dedup_key, author_kind)
+                   values ($1, 'samsara_app', 'outbound', 'driver', $2, 'x', 'run:samsara-refused', 'policy')`, [ORG, D1])) === "23514");
+
+// ── ORC-M2: the orchestrator's app message is a thread row with no human sender ──────────────────
+// `postPolicyMessage` (messaging/actions/driverThread.ts) writes the driver's standing thread with its
+// driver_id and a message whose sender is null. The thread triggers (sequence, ledger chain, words-or-files)
+// must accept exactly that, and a replay on the same id must collide rather than post twice.
+const TH = (await one(`insert into message_threads (id, org_id, kind, driver_id) values (gen_random_uuid(), $1, 'driver', $2) returning id`, [ORG, D1])).id;
+const PM = (await one(`insert into messages (id, thread_id, org_id, sender_user_id, body) values (gen_random_uuid(), $1, $2, null, 'Truck 765 has idled 40 min.') returning id, seq`, [TH, ORG]));
+ok("a policy message with no human sender posts into the driver's thread and gets a sequence number", !!PM?.id && Number(PM.seq) >= 1, JSON.stringify(PM));
+ok("the same message id again collides (a replay posts nothing)",
+  (await sqlstate(`insert into messages (id, thread_id, org_id, sender_user_id, body) values ($1, $2, $3, null, 'again')`, [PM.id, TH, ORG])) === "23505");
 
 await db.close();
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);

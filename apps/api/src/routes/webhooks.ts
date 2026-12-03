@@ -4,7 +4,7 @@ import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
 import { getAppLocals } from "../lib/appLocals.js";
 import { processSamsaraWebhook } from "../modules/samsara/index.js";
 import { handleInboundSms, recordDeliveryReceipt } from "../modules/recruiting/index.js";
-import { handleAlertInboundSms, handleDriverLineInboundSms, recordAlertTextReceipt } from "../modules/messaging/index.js";
+import { handleAlertInboundSms, handleDriverLineInboundSms, recordAlertTextReceipt, recordDriverSmsReceipt } from "../modules/messaging/index.js";
 import { inboundSmsLine, parseTelnyxDeliveryReceipt, parseTelnyxInboundSms } from "../lib/sms.js";
 import { verifyTelnyxSignature } from "../lib/telnyxSignature.js";
 import { receiveDelivery } from "../modules/fleetpal/index.js";
@@ -86,6 +86,8 @@ export function webhooksRouter(): Router {
         await recordDeliveryReceipt(getSupabaseAdmin(env), receipt, new Date());
         // …and the same for an office alert text (HOME-TIME HT6): the id is on one table or the other.
         await recordAlertTextReceipt(getSupabaseAdmin(env), receipt);
+        // …and the communication ledger's row for a text on the driver line (ORC-M2, D-ORC15).
+        await recordDriverSmsReceipt(getSupabaseAdmin(env), receipt);
         res.json({ ok: true });
         return;
       }
@@ -105,7 +107,7 @@ export function webhooksRouter(): Router {
       // driver's STOP on the driver-operations number (D-TR19) stops only that line.
       const line = inboundSmsLine(env, inbound);
       if (line === "staff_alerts") await handleAlertInboundSms(admin, env, from, text);
-      else if (line === "drivers") await handleDriverLineInboundSms(admin, env, from, text);
+      else if (line === "drivers") await handleDriverLineInboundSms(admin, env, from, text, new Date(), inbound.id);
       else await handleInboundSms(admin, env, from, text);
       res.json({ ok: true });
     }),
