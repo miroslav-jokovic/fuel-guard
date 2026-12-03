@@ -42,6 +42,12 @@ export const briefingViewSchema = z.object({
       z.object({ label: z.string(), state: z.string(), ageMinutes: z.number().nullable(), targetMinutes: z.number().nullable(), lead: z.string() }),
     ),
   }),
+  /**
+   * Q-ORC21: the on-call people an urgent text cannot reach (no confirmed, unstopped number), by name — to a
+   * reader who can open Settings › Notifications, where it is fixed. Null otherwise, and on every briefing
+   * stored before 2026-12-03.
+   */
+  onCallWithoutNumber: z.array(z.string()).nullable().default(null),
 });
 export type BriefingView = z.infer<typeof briefingViewSchema>;
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { alertTextQuietSchema } from "./alertTexts.js";
+import { onCallTextGapSchema } from "./onCallNumbers.js";
 import {
   ALERT_CHANNELS,
   ALERT_RELATIONS,
@@ -79,6 +80,11 @@ export const alertRoutingViewSchema = z.object({
        * Dispatch), so one list for the page would offer a person a save then refuses.
        */
       memberIds: z.array(z.string()),
+      /**
+       * Q-ORC21: for an alert with an `on_call` relation, every on-call person without a confirmed,
+       * unstopped number (`onCallTextGaps`) — named until each confirms. Empty for every other alert.
+       */
+      onCallWithoutNumber: z.array(onCallTextGapSchema).default([]),
     }),
   ),
   /** Active members, with their role, so the page can add a person and say who a role reaches. */

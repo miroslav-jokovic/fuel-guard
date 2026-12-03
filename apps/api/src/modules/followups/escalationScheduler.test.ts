@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-const sendAlerts = vi.fn(async () => ({ bells: 1, emails: 0, texts: 0, textsHeld: 0, fellBack: 0 }));
+const sendAlerts = vi.fn(async () => ({ bells: 1, emails: 0, texts: 0, textsHeld: 0, fellBack: 0, textsAsked: 0, textsUnreachable: 0 }));
 const readAlertAudience = vi.fn(async () => ({
   routes: [],
   textable: new Map(),
@@ -44,6 +44,24 @@ describe("ringRung — the rung's alert through messaging's one sender (D-ORC22)
       { section: "maintenance", surface: "maintenance.follow-ups" },
       { section: "safety", surface: "safety.follow-ups", roles: ["safety_manager", "admin"] },
     ]);
+  });
+});
+
+describe("ringRung — a text that cannot leave (Q-ORC21)", () => {
+  const ring = () => ringRung(createSupabaseRecorder({}).client, {} as never, () => NOW)(ORG, { caseId: "c1", level: 1, toRole: "fleet_manager", severity: "urgent", category: "maintenance", line: "x" });
+
+  it("asks the sender to tell anybody it cannot text by push and email, and reports a rung whose text reached nobody", async () => {
+    sendAlerts.mockClear();
+    sendAlerts.mockResolvedValueOnce({ bells: 3, emails: 2, texts: 0, textsHeld: 0, fellBack: 0, textsAsked: 2, textsUnreachable: 2 });
+    expect(await ring()).toEqual({ textReachedNobody: true });
+    expect((sendAlerts.mock.calls[0] as unknown as unknown[])[6]).toEqual({ textFallback: true });
+  });
+
+  it("a rung whose text reached anybody, or that texts nobody at all, waits its minutes", async () => {
+    sendAlerts.mockResolvedValueOnce({ bells: 3, emails: 1, texts: 1, textsHeld: 0, fellBack: 0, textsAsked: 2, textsUnreachable: 1 });
+    expect(await ring()).toEqual({ textReachedNobody: false });
+    sendAlerts.mockResolvedValueOnce({ bells: 1, emails: 0, texts: 0, textsHeld: 0, fellBack: 0, textsAsked: 0, textsUnreachable: 0 });
+    expect(await ring()).toEqual({ textReachedNobody: false });
   });
 });
 

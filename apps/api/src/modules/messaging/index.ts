@@ -50,5 +50,7 @@ export { alertRoutingRouter, myAlertsRouter } from "./routes/alertRouting.js";
 export { bytesAreKind } from "./chatFiles.js";
 export { drainAlertTexts, readAlertTextQuiet, recordAlertTextReceipt, type AlertTextClock, type AlertTextDrain, type DoorCheck, type DoorVerdict } from "./alertTexts.js";
 export { handleAlertInboundSms } from "./alertContacts.js";
+// Q-ORC21: the on-call people an urgent text cannot reach — the daily briefing names them (ORC-R1).
+export { readOnCallTextGaps } from "./onCallNumbers.js";
 // The driver-operations line (D-TR19): consent by number, STOP by reply; training texts through it.
 export { driverLineTexter, driverNumberState, handleDriverLineInboundSms, type DriverLineTexter, type DriverNumberState } from "./driverLine.js";

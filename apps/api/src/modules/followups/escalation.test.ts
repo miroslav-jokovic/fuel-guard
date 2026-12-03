@@ -24,7 +24,9 @@ const row = (o: Partial<FollowUpRow> = {}): FollowUpRow => ({
   ...o,
 });
 
-function setup(o: { rows?: FollowUpRow[]; rpcError?: { code: string; message: string }; ladder?: EffectiveEscalation | null; runs?: Map<string, CaseColourRun>; ringFails?: boolean } = {}) {
+function setup(
+  o: { rows?: FollowUpRow[]; rpcError?: { code: string; message: string }; ladder?: EffectiveEscalation | null; runs?: Map<string, CaseColourRun>; ringFails?: boolean; textNobodyAt?: number[] } = {},
+) {
   const order: string[] = [];
   const rec = createSupabaseRecorder({
     tables: { follow_ups: o.rows ?? [row()] },
@@ -41,6 +43,7 @@ function setup(o: { rows?: FollowUpRow[]; rpcError?: { code: string; message: st
       order.push("ring");
       if (o.ringFails) throw new Error("mail down");
       rung.push(a);
+      return { textReachedNobody: (o.textNobodyAt ?? []).includes(a.level) };
     }),
   };
   return { rec, deps, rung, order };
@@ -64,6 +67,31 @@ describe("climbLadders — D-ORC22", () => {
       p_org_id: ORG, p_follow_up_id: CASE, p_policy: "policy:low_fuel", p_action: "escalated", p_expected_version: 3, p_escalation_level: 1,
     });
     expect(String((s.rec.rpcs()[0]!.args as Record<string, unknown>).p_note)).toContain("Rung 1 of 2: Fleet manager");
+  });
+
+  it("a rung whose text reached nobody climbs to the next rung in the same tick, never silently (Q-ORC21)", async () => {
+    const s = setup({ rows: [row({ severity: "urgent" })], textNobodyAt: [1] });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const r = await climbLadders(s.rec.client, ORG, at(30), s.deps);
+    expect(r).toMatchObject({ climbed: 2, rang: 2, pulled: 1, failed: 0 });
+    expect(s.rung.map((a) => [a.level, a.toRole])).toEqual([[1, "fleet_manager"], [2, "admin"]]);
+    // Each rung is its own write, from the version the one before it left.
+    expect(s.rec.rpcs().map((c) => (c.args as Record<string, unknown>).p_expected_version)).toEqual([3, 4]);
+    expect(String((s.rec.rpcs()[1]!.args as Record<string, unknown>).p_note)).toContain("Taken at once: the rung below texted nobody.");
+    expect(warn.mock.calls.some((c) => String(c[0]).includes("texted nobody"))).toBe(true);
+    warn.mockRestore();
+  });
+
+  it("at the top of the ladder a text that reached nobody is said in the log; a rung whose text reached somebody waits its minutes", async () => {
+    const top = setup({ rows: [row({ severity: "urgent", escalation_level: 1, version: 4 })], textNobodyAt: [2] });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await climbLadders(top.rec.client, ORG, at(120), top.deps)).toMatchObject({ climbed: 1, pulled: 0 });
+    expect(warn.mock.calls.some((c) => String(c[0]).includes("top of its ladder"))).toBe(true);
+    warn.mockRestore();
+
+    const reached = setup({ rows: [row({ severity: "urgent" })] });
+    expect(await climbLadders(reached.rec.client, ORG, at(30), reached.deps)).toMatchObject({ climbed: 1, pulled: 0 });
+    expect(reached.rung.map((a) => a.level)).toEqual([1]);
   });
 
   it("a rung already taken is not taken again: the next tick on the same case does nothing until rung 2 is due", async () => {

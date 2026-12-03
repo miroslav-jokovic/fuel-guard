@@ -19,7 +19,7 @@ const MEMBERS = [
 ].map((m) => ({ ...m, email: `${m.user_id}@example.test`, full_name: m.user_id, suspended_at: null }));
 const members = MEMBERS.map((m) => ({ userId: m.user_id, role: m.role as never }));
 
-function send(category: "safety" | "maintenance" | "route", severity: "normal" | "urgent", toRole: "safety_manager" | "dispatcher" | "fleet_manager") {
+function send(category: "safety" | "maintenance" | "route", severity: "normal" | "urgent", toRole: "safety_manager" | "dispatcher" | "fleet_manager", options: { textFallback?: true } = {}) {
   const rec = createSupabaseRecorder({
     tables: { org_section_access: [], user_section_access: [], org_role_surface_access: [], user_surface_access: [], notification_routes: [], driver_app_features: [] },
     rpc: (fn, args) => (fn === "org_member_directory" ? MEMBERS : fn === "emit_notification" ? `n-${(args as { p_user: string }).p_user}` : null),
@@ -36,9 +36,11 @@ function send(category: "safety" | "maintenance" | "route", severity: "normal" |
       },
     ],
     { zone: "America/Chicago", now: new Date("2026-12-03T12:00:00Z") },
+    options,
   );
   const bells = () => rec.rpcs().filter((c) => c.fn === "emit_notification").map((c) => (c.args as { p_user: string }).p_user).sort();
-  return { rec, run, bells };
+  const emails = () => rec.rpcs().filter((c) => c.fn === "queue_notification_delivery" && (c.args as { p_channel: string }).p_channel === "email").map((c) => (c.args as { p_user: string }).p_user).sort();
+  return { rec, run, bells, emails };
 }
 
 describe("sendAlerts — a follow-up's alert reaches the desk that lists the case (D-ORC41)", () => {
@@ -63,5 +65,25 @@ describe("sendAlerts — a follow-up's alert reaches the desk that lists the cas
     expect(await s.run).toMatchObject({ fellBack: 1 });
     expect(s.bells()).toEqual(["ad", "fm", "sm"]);
     warn.mockRestore();
+  });
+});
+
+describe("sendAlerts — a text that cannot leave is never silent (Q-ORC21)", () => {
+  it("tells the on-call people it would text, who have no confirmed number, by push and email instead, and says so", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const s = send("maintenance", "urgent", "fleet_manager", { textFallback: true });
+    // The on-call relation's default route is bell + text; nobody here has a confirmed number.
+    expect(await s.run).toMatchObject({ texts: 0, textsAsked: 2, textsUnreachable: 2 });
+    expect(s.bells()).toEqual(["ad", "fm", "sm"]);
+    expect(s.emails()).toEqual(["ad", "sm"]);
+    expect(warn.mock.calls.some((c) => String(c[0]).includes("no confirmed number"))).toBe(true);
+    expectOrgScoped(s.rec, ORG);
+    warn.mockRestore();
+  });
+
+  it("without the fallback the sender still counts who it could not text, and sends them nothing extra", async () => {
+    const s = send("maintenance", "urgent", "fleet_manager");
+    expect(await s.run).toMatchObject({ textsAsked: 2, textsUnreachable: 2 });
+    expect(s.emails()).toEqual([]);
   });
 });

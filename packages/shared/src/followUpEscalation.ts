@@ -33,6 +33,10 @@ import type { OpsEscalationRung } from "./ops/playbookContract.js";
  *    waiting out rung 1's minutes would only delay the person who must act now. Only rung 1: the run stays
  *    held, so pulling every rung forward would ring the whole ladder in as many minutes. Later rungs keep
  *    their minutes from the first signal.
+ * 5b. Q-ORC21 (ruled 2026-12-03): a rung whose TEXT reached nobody — every person the routes asked to text has
+ *    no confirmed number — pulls the NEXT rung forward too (`pullForward`). The sender has already told those
+ *    people by push and email instead (`sendAlerts`' `textFallback`), so the rung never passes in silence, and
+ *    the ladder climbs to people who may be reachable rather than waiting out minutes on people who are not.
  * 6. After the rung the case is RED by its own colour (`escalationLevel > 0` → `escalated`, D-ORC9). The
  *    alert rings only when it is: `ring` carries that answer, asked of the same function, rather than
  *    assumed — a future colour rule that outranks `escalated` must silence the ring, not be bypassed by it.
@@ -68,7 +72,14 @@ export type LadderStep =
     }
   | { take: false; why: LadderNotYet };
 
-export function nextRung(c: LadderCase, run: CaseColourRun | null, ladder: readonly OpsEscalationRung[], nowMs: number): LadderStep {
+export function nextRung(
+  c: LadderCase,
+  run: CaseColourRun | null,
+  ladder: readonly OpsEscalationRung[],
+  nowMs: number,
+  /** Rule 5b: the rung just taken texted nobody, so this one is due now. */
+  opts: { pullForward?: boolean } = {},
+): LadderStep {
   if (c.status === "closed") return { take: false, why: "closed" };
   if (c.snoozed) return { take: false, why: "snoozed" };
   const now = caseColour(c, run, nowMs);
@@ -77,7 +88,7 @@ export function nextRung(c: LadderCase, run: CaseColourRun | null, ladder: reado
   const rung = ladder[level - 1];
   if (!rung) return { take: false, why: "top_of_ladder" };
   const exhausted = level === 1 && run?.state === "held" && run.reason === "attempts_exhausted";
-  if (!exhausted && nowMs - Date.parse(c.firstAt) < rung.afterMin * 60_000) return { take: false, why: "not_due" };
+  if (!exhausted && !opts.pullForward && nowMs - Date.parse(c.firstAt) < rung.afterMin * 60_000) return { take: false, why: "not_due" };
   const colourAfter = caseColour({ ...c, escalationLevel: level }, run, nowMs);
   return { take: true, level, toRole: rung.toRole, afterMin: rung.afterMin, colourAfter, ring: colourAfter.colour === "red" };
 }
