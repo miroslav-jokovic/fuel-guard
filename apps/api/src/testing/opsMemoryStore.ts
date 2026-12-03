@@ -199,8 +199,8 @@ export function createOpsMemoryStore(now: () => Date, orgId = "00000000-0000-400
       const v = steps.filter((x) => x.orgId === org && x.run.id === run.id && x.kind === "verify" && x.stepKey === "verify").at(-1);
       return v ? { holdReason: v.holdReason ?? null, factsHash: v.factsHash ?? null } : null;
     },
-    async countSends(org, run, stepKey, exceptActionId) {
-      return actions.filter((x) => x.orgId === org && x.runId === run.id && x.key.startsWith(`run:${run.id}:${stepKey}:`) && x.id !== exceptActionId && ["sent", "succeeded", "unverified"].includes(x.status)).length;
+    async countSends(org, run, stepKey, attempt, exceptActionId) {
+      return actions.filter((x) => x.orgId === org && x.runId === run.id && x.key === `run:${run.id}:${stepKey}:${attempt}` && x.id !== exceptActionId && ["sent", "succeeded", "unverified"].includes(x.status)).length;
     },
     async recordHarmCheck(h) {
       maybeCrash("recordHarmCheck");

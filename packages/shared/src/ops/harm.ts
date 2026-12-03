@@ -59,7 +59,11 @@ export interface OpsHarmCheckInput {
   facts: OpsHarmFacts;
   /** What the engine itself knows, from its own ledger — never from the playbook. */
   engine: {
-    /** Other sends already made for this run and step key, any cycle (`ops_actions` sent, succeeded or unverified). */
+    /**
+     * Other sends already made for this run, step key and attempt (`ops_actions` sent, succeeded or unverified).
+     * Per attempt, because a step is (run, step key, attempt) (D-ORC4): a later cycle's reminder under the same
+     * key is the playbook working as declared, not two sends for one step.
+     */
     priorSendsForStep: number;
     /** This playbook's actions today INCLUDING this one, per driver (null = no driver) and per org. */
     today: { driver: number | null; org: number };

@@ -15,6 +15,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   OPS_TIMELINE_MAX_STEPS,
+  fetchAllPaged,
   timelineDetail,
   type CaseColourRun,
   type OpsMode,
@@ -89,18 +90,25 @@ async function readCaseRunChunk(admin: SupabaseClient, orgId: string, ids: strin
   if (runs.length === 0) return [];
 
   // Only `wait` steps: a few per run (one per acted cycle, at most `maxAttempts`), never the minute-by-minute
-  // re-check verifies. Bounded below by the oldest run's month.
+  // re-check verifies. Bounded below by the oldest run's month. Paged all the same (audit 2026-12-03, defect 4):
+  // 200 runs × a playbook's `maxAttempts` passes PostgREST's 1,000-row answer from six attempts up, and a wait cut
+  // off there would colour a case from an older recheck without a word.
   const oldest = runs.reduce((m, r) => (r.created_at < m ? r.created_at : m), runs[0]!.created_at);
-  const { data: waits, error: waitsError } = await admin
-    .from("ops_playbook_steps")
-    .select("run_id, detail, created_at")
-    .eq("org_id", orgId)
-    .eq("kind", "wait")
-    .in("run_id", runs.map((r) => r.id))
-    .gte("run_created_at", oldest);
-  if (waitsError) fail("runs' recheck waits", waitsError);
+  type Wait = { run_id: string; detail: { dueAt?: unknown } | null; created_at: string };
+  const waits = await fetchAllPaged<Wait>((from, to) =>
+    admin
+      .from("ops_playbook_steps")
+      .select("run_id, detail, created_at")
+      .eq("org_id", orgId)
+      .eq("kind", "wait")
+      .in("run_id", runs.map((r) => r.id))
+      .gte("run_created_at", oldest)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to),
+  ).catch((e: Error) => fail("runs' recheck waits", e));
   const latestWait = new Map<string, { dueAt: string; at: string }>();
-  for (const w of (waits ?? []) as Array<{ run_id: string; detail: { dueAt?: unknown } | null; created_at: string }>) {
+  for (const w of waits) {
     const dueAt = typeof w.detail?.dueAt === "string" ? w.detail.dueAt : null;
     if (!dueAt) continue;
     const seen = latestWait.get(w.run_id);
