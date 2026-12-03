@@ -22,6 +22,11 @@ export { notificationsRouter } from "./routes/notifications.js";
 export { keysAlreadySent, notify, revokePushTokens } from "./notify.js";
 export { recordCommunication, recordCommunicationEvent, type RecordOptions } from "./communications.js";
 export { recordEmailSend, recordSmsSend } from "./communicationsSenders.js";
+// The orchestrator's driver actions and what became of them (ORC-M2, D-ORC15/D-ORC18 amended 2026-12-02).
+export { messageDriver } from "./actions/messageDriver.js";
+export { textDriver } from "./actions/textDriver.js";
+export { recordDriverSmsReceipt, settleDriverMessages } from "./actions/driverMessageFacts.js";
+export { startDriverMessageSettleScheduler } from "./actions/driverMessageSettle.js";
 // Alert routing (NOTIFICATION-ROUTING-PLAN D-NR3/D-NR4): who hears an alert, and the one sender.
 export { sendAlerts, recipientsFor, readAlertAudience, readAlertRoutes, type AlertAudience, type AlertEvent, type AlertSendResult } from "./alertRouting.js";
 // A composed email on an alert's route, and the caller's own deliveries (OPERATIONS-ORCHESTRATOR-PLAN ORC-R1).

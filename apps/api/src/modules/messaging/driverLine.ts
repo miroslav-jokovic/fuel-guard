@@ -3,7 +3,8 @@ import { canSendSmsAt, DRIVER_TEXT_CONSENT, driverTextHelpReply, isHelpMessage, 
 import type { Env } from "../../env.js";
 import { writeAudit } from "../../lib/audit.js";
 import { redactNumber, sendSms, smsConfigured, type SmsLine } from "../../lib/sms.js";
-import { recordSmsSend } from "./communicationsSenders.js";
+import { recordDriverLineInbound } from "./actions/driverMessageFacts.js";
+import { recordSmsSend, type SmsSendRecord } from "./communicationsSenders.js";
 
 /**
  * The driver-operations texting line (D-TR19; SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS Q-TR9 (a), 0666).
@@ -39,7 +40,27 @@ export interface DriverLineTexter {
   /** Record the office's word that the number agreed. A stopped number stays stopped. */
   agree(admin: SupabaseClient, orgId: string, phone: string, actorId: string, now: Date): Promise<DriverNumberState>;
   /** Text an agreed number, inside the hours that are civil everywhere in the US. */
-  send(admin: SupabaseClient, env: Env, orgId: string, phone: string, body: string, now: Date): Promise<{ ok: boolean; detail: string | null }>;
+  send(admin: SupabaseClient, env: Env, orgId: string, phone: string, body: string, now: Date, ledger?: DriverLineLedger): Promise<DriverLineSendResult>;
+}
+
+/**
+ * What the orchestrator's `messaging.text_driver` adds to the ledger row this send writes (ORC-M2): who it is
+ * about and why. The office's own sends pass nothing, and the row is attributed by phone as before (ORC-M3).
+ */
+export type DriverLineLedger = Pick<SmsSendRecord, "driverId" | "caseId" | "runId" | "actionId" | "templateKey" | "authorKind" | "authorRef" | "sourceKey">;
+
+export interface DriverLineSendResult {
+  ok: boolean;
+  /** The office's sentence for a refusal; null when sent. */
+  detail: string | null;
+  /**
+   * The same refusal as a code, for a caller that is not a person (ORC-M2). `uncertain` = Telnyx did not
+   * answer (network, timeout, 5xx): it may have sent, so it is never retried (D-ORC15).
+   */
+  reason: "texting_off" | "stopped" | "not_agreed" | "quiet_hours" | "provider_refused" | "uncertain" | null;
+  /** Telnyx's id, when it accepted the text — what its delivery receipt names. */
+  messageId: string | null;
+  communicationId: string | null;
 }
 
 interface NumberRow {
@@ -94,20 +115,26 @@ export const driverLineTexter = (zoneOf: (admin: SupabaseClient, orgId: string) 
     return "agreed";
   },
 
-  async send(admin, env, orgId, phone, body, now) {
-    if (!smsConfigured(env, DRIVER_TEXT_LINE)) return { ok: false, detail: "Texting drivers is not set up on this server." };
+  async send(admin, env, orgId, phone, body, now, ledger) {
+    const refused = (reason: NonNullable<DriverLineSendResult["reason"]>, detail: string): DriverLineSendResult =>
+      ({ ok: false, detail, reason, messageId: null, communicationId: null });
+    if (!smsConfigured(env, DRIVER_TEXT_LINE)) return refused("texting_off", "Texting drivers is not set up on this server.");
     const state = stateOf(await readNumber(admin, orgId, phone));
-    if (state === "stopped") return { ok: false, detail: "They replied STOP to our texts." };
-    if (state !== "agreed") return { ok: false, detail: "They have not agreed to texts at this number." };
+    if (state === "stopped") return refused("stopped", "They replied STOP to our texts.");
+    if (state !== "agreed") return refused("not_agreed", "They have not agreed to texts at this number.");
     // On the carrier's clock, not the strict all-US window the applicant line uses. That window is 1 to
     // 6 pm Central (9-to-8 from Hawaii to Eastern), and these texts are not queued: an office member presses
     // Send, usually right after talking to the person on the phone. The carrier's 9-to-8 is the honest
     // civil hour for a one-to-one text the person just agreed to; a send outside it is refused, not held.
     const zone = await zoneOf(admin, orgId);
-    if (!canSendSmsAt(now, zone)) return { ok: false, detail: "Not texted: we text between 9 am and 8 pm. Send again then, or copy the link." };
+    if (!canSendSmsAt(now, zone)) return refused("quiet_hours", "Not texted: we text between 9 am and 8 pm. Send again then, or copy the link.");
     const r = await sendSms(env, { to: phone, body, line: DRIVER_TEXT_LINE });
-    await recordSmsSend(admin, { orgId, to: phone, body, ok: r.ok, messageId: r.messageId }); // ORC-M3, D-ORC17
-    return r.ok ? { ok: true, detail: null } : { ok: false, detail: `Not texted${r.detail ? `: ${r.detail}` : "."}` };
+    // No answer from Telnyx (a thrown fetch carries no status) or its own 5xx: the text may have gone, so it
+    // is `uncertain`, never `failed` (ORC-M2). `none` = withheld or unconfigured: certainly not sent.
+    const uncertain = !r.ok && r.provider !== "none" && (r.status === undefined || r.status >= 500);
+    const communicationId = await recordSmsSend(admin, { orgId, to: phone, body, ok: r.ok, uncertain, messageId: r.messageId, ...ledger }); // ORC-M3, D-ORC17
+    if (r.ok) return { ok: true, detail: null, reason: null, messageId: r.messageId ?? null, communicationId };
+    return { ok: false, detail: `Not texted${r.detail ? `: ${r.detail}` : "."}`, reason: uncertain ? "uncertain" : "provider_refused", messageId: null, communicationId };
   },
 });
 
@@ -116,7 +143,7 @@ export const driverLineTexter = (zoneOf: (admin: SupabaseClient, orgId: string) 
  * STOP stops every row holding the number, START lifts the person's own STOP, HELP is answered. No org
  * filter ON PURPOSE, as `handleAlertInboundSms`: the message names a number and no carrier.
  */
-export async function handleDriverLineInboundSms(admin: SupabaseClient, env: Env, from: string, body: string, now: Date = new Date()): Promise<{ stopped: number; resumed: number; helped: boolean }> {
+export async function handleDriverLineInboundSms(admin: SupabaseClient, env: Env, from: string, body: string, now: Date = new Date(), inboundId = ""): Promise<{ stopped: number; resumed: number; helped: boolean }> {
   const none = { stopped: 0, resumed: 0, helped: false };
   const phone = normalisePhone(from);
   if (!phone) return none;
@@ -126,7 +153,10 @@ export async function handleDriverLineInboundSms(admin: SupabaseClient, env: Env
     return { ...none, helped: sent.ok };
   }
   const stop = isStopMessage(body);
-  if (!stop && !isStartMessage(body)) return none;
+  if (!stop && !isStartMessage(body)) {
+    await tieToLedger(admin, phone, body, "reply", inboundId, now);
+    return none;
+  }
   const update = admin.from("driver_text_numbers").update({ stopped_at: stop ? now.toISOString() : null, updated_at: now.toISOString() }).eq("phone", phone);
   const { data, error } = await (stop ? update.is("stopped_at", null) : update.not("stopped_at", "is", null)).select("id, org_id");
   if (error) throw new Error(`driver_text_numbers: ${error.message}`);
@@ -136,5 +166,18 @@ export async function handleDriverLineInboundSms(admin: SupabaseClient, env: Env
     await writeAudit(admin, { orgId: r.org_id, actorId: null, action: stop ? "driver_texts.stopped" : "driver_texts.resumed", entity: "driver_text_numbers", entityId: r.id, meta: { by: "reply" } });
   }
   if (rows.length > 0) console.log(`[driver-texts] ${stop ? "STOP" : "START"} honoured to=${redactNumber(phone)} rows=${rows.length}`);
+  if (stop) await tieToLedger(admin, phone, body, "stop", inboundId, now);
   return stop ? { ...none, stopped: rows.length } : { ...none, resumed: rows.length };
+}
+
+/**
+ * ORC-M2 (D-ORC15): a reply or a STOP, tied to the text we last sent this driver on the line. After the
+ * line's own work, and never able to undo it: a ledger error is logged, the STOP above already stands.
+ */
+async function tieToLedger(admin: SupabaseClient, phone: string, body: string, kind: "reply" | "stop", inboundId: string, now: Date): Promise<void> {
+  try {
+    await recordDriverLineInbound(admin, phone, body, kind, inboundId, now);
+  } catch (e) {
+    console.error(`[driver-texts] ledger ${kind} not recorded to=${redactNumber(phone)}: ${e instanceof Error ? e.message : e}`);
+  }
 }
