@@ -410,6 +410,8 @@ export * from "./followUpContract.js";
 export * from "./followUpCaseColour.js";
 export * from "./followUpEscalation.js";
 export * from "./followUpCaseDetail.js";
+export * from "./followUpDesks.js";
+export * from "./followUpCaseAction.js";
 export * from "./truckFaultCodes.js";
 export * from "./offRouteView.js";
 export * from "./stopReadVerdict.js";

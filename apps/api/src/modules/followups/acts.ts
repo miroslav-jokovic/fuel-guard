@@ -4,16 +4,15 @@
  *
  * ── WHAT THE API ASKS BEFORE THE DATABASE IS ASKED ───────────────────────────────────────────────
  * The database validates the act itself (WD012–WD017). Two things it cannot see are asked here:
- *  · may the CALLER act on each line — the screen that shows the line's category, at `manage` (`deskAccess`);
+ *  · may the CALLER act on each line — the desk that lists the line's category, at `manage` (`followUpAccess`);
  *  · may the ASSIGNEE hold it — they hold that screen today (`surfaceHolders`, the Permissions page's own
  *    resolver, as the bell uses). A line is never given to somebody who cannot open it.
  *
  * Every query is org-scoped: the API reads with the service role, which bypasses RLS.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { FollowUpBulkActionRequest, FollowUpCategory } from "@silvicom/shared";
+import { categorySection, FOLLOW_UP_DESK_SURFACES, type FollowUpBulkActionRequest, type FollowUpCategory } from "@silvicom/shared";
 import { surfaceHolders } from "../org/index.js";
-import { DESK_SURFACE, ROUTE_SURFACE } from "./access.js";
 import type { FollowUpRow } from "./lines.js";
 
 export const ACT_ERRORS: Record<string, { status: number; code: string; message: string }> = {
@@ -25,11 +24,12 @@ export const ACT_ERRORS: Record<string, { status: number; code: string; message:
   WD017: { status: 422, code: "invalid_value", message: "Something this needs is missing or out of range." },
 };
 
-/** Who can be given a line of this category: holders of the screen that shows it (D-WD22, D-WD13). */
+/**
+ * Who can be given a line of this category: holders of the desk that lists it (D-WD22) — one desk per owning
+ * section since ORC-C4 (D-ORC41). An on-call reader who sees an urgent case on another desk is never offered it.
+ */
 export async function assignableIds(admin: SupabaseClient, orgId: string, category: FollowUpCategory): Promise<Set<string>> {
-  const desk = await surfaceHolders(admin, orgId, DESK_SURFACE);
-  const route = category === "route" ? await surfaceHolders(admin, orgId, ROUTE_SURFACE) : [];
-  return new Set([...desk, ...route]);
+  return new Set(await surfaceHolders(admin, orgId, FOLLOW_UP_DESK_SURFACES[categorySection(category)]));
 }
 
 export type ActResult = { ok: true; data: unknown } | { ok: false; status: number; code: string; message: string };
