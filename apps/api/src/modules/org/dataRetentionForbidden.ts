@@ -377,4 +377,10 @@ export const RETENTION_FORBIDDEN = [
    */
   "communications",
   "communication_events",
+  /**
+   * ORC-M4 (D-ORC37): what a driver asked us to stop, by category, and when they resumed. Append-only by
+   * trigger (CM030–CM031). The harm check's `after_opt_out` (D-ORC33) and counsel's review read a send
+   * against these rows; a prune would let a message sent after a STOP look like one nobody refused.
+   */
+  "driver_message_optouts",
 ] as const;

@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalisePhone, textDriverAction, type DriverSendOutcome, type TextDriverInput } from "@silvicom/shared";
 import type { Env } from "../../../env.js";
 import type { DriverLineTexter } from "../driverLine.js";
+import { optedOutOf } from "./driverOptOutCheck.js";
 
 /**
  * `messaging.text_driver` (ORC-M2, D-ORC18 amended 2026-12-02): a text on the driver-operations line — the
@@ -16,6 +17,9 @@ import type { DriverLineTexter } from "../driverLine.js";
  *   · **Held, not refused, out of hours.** The office's Send is refused outside 9-to-8; a playbook's text is
  *     HELD so the runner tries again in hours, not skipped.
  *   · **Codes, not sentences** — `DriverSendOutcome` — so the runner and the desk read one vocabulary.
+ *   · **The driver's category opt-out** (ORC-M4, D-ORC37). The line's STOP is the NUMBER's; a driver who
+ *     opted out of idle reminders (by STOP, or later in the app) is not texted one even on an agreed number.
+ *     Checked after the replay check, so a text already sent still answers `replayed`.
  */
 export async function textDriver(
   admin: SupabaseClient,
@@ -32,6 +36,8 @@ export async function textDriver(
     .eq("org_id", ctx.orgId).eq("dedup_key", dedupKey).maybeSingle();
   if (priorError) throw new Error(`communications: ${priorError.message}`);
   if (prior) return { outcome: "replayed", communicationId: (prior as { id: string }).id };
+  const optedOut = await optedOutOf(admin, ctx.orgId, input.driverId, input.templateKey, null);
+  if (optedOut) return { outcome: "opted_out", category: optedOut, communicationId: null };
 
   const { data: row, error } = await admin.from("drivers").select("id, phone")
     .eq("org_id", ctx.orgId).eq("id", input.driverId).maybeSingle();
