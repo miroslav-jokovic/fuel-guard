@@ -3,20 +3,26 @@ import express, { type NextFunction, type Request, type Response } from "express
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { definePlaybook, opsActionDecisionResultSchema, opsPlaybookSettingsViewSchema, type UserRole } from "@silvicom/shared";
-import { createSupabaseRecorder, expectOrgScoped, type RecordedQuery, type SupabaseRecorder } from "../../testing/supabaseRecorder.js";
+import { createSupabaseRecorder, expectOrgScoped, type SupabaseRecorder } from "../../testing/supabaseRecorder.js";
 import { closeTestServer } from "../../testing/httpServer.js";
 
 /**
- * `/api/ops` (ORC-K4b) through the shipped gates — only `requireAuth` is replaced. The promises: the settings
- * are the admin's alone (Q-ORC7); a mode goes up only by promotion, one rung, on evidence the schema
- * actually records (D-ORC11); every change is one 0701 call plus an audit row; and an action is decided by a
- * person holding ITS section (D-ORC13), twice over for a second-approver action.
+ * `/api/ops` (ORC-K4b, ORC-K5) through the shipped gates — only `requireAuth` and the step-up token's
+ * signature check are replaced. The promises: the settings are the admin's alone (Q-ORC7); a mode goes up only
+ * by promotion, one rung, on 0703's evidence, with a fresh sign-in, a pilot and a holdout, and counsel's
+ * attestation for a driver-facing `act` (D-ORC11, D-ORC32, D-ORC34); every change is one 0701/0703 call plus
+ * an audit row; and an action is decided by a person holding ITS section (D-ORC13), twice over for a
+ * second-approver action.
  */
 const ORG = "00000000-0000-4000-8000-0000000000aa";
 const USER = "00000000-0000-4000-8000-000000000031";
 const ACTION = "00000000-0000-4000-8000-0000000000c1";
 const PROMO = "00000000-0000-4000-8000-0000000000e9";
 const V1 = "00000000-0000-4000-8000-0000000000b1";
+const V2 = "00000000-0000-4000-8000-0000000000b2";
+const ZONE = "America/Chicago";
+/** The step-up proof the client sends after a password re-entry; its HMAC check is lib/stepUpToken.ts's own. */
+const FRESH = { "x-step-up-token": "fresh" };
 
 let rec: SupabaseRecorder;
 let tables: Record<string, unknown> = {};
@@ -26,6 +32,7 @@ const audit = vi.hoisted(() => vi.fn(async () => true));
 vi.mock("../../lib/supabaseAdmin.js", () => ({ getSupabaseAdmin: () => rec.client }));
 vi.mock("../../lib/appLocals.js", () => ({ getAppLocals: () => ({ env: {} }) }));
 vi.mock("../../lib/audit.js", () => ({ writeAudit: audit }));
+vi.mock("../../lib/stepUpToken.js", () => ({ STEP_UP_TOKEN_HEADER: "x-step-up-token", verifyStepUpToken: (_env: unknown, token: string) => token === "fresh" }));
 vi.mock("../../middleware/auth.js", async (importOriginal) => {
   const real = await importOriginal<typeof import("../../middleware/auth.js")>();
   return {
@@ -60,25 +67,30 @@ const row = (mode: string, over: Record<string, unknown> = {}) => ({
   playbook_key: "tires", mode, pilot_vehicle_ids: [], holdout_vehicle_ids: [], limits: null, escalation_minutes: null, updated_at: "2026-12-03T10:00:00Z", ...over,
 });
 
+/** 0703 `ops_promotion_evidence`'s answer; every count 0 unless a test says otherwise. */
+const evidenceRow = (over: Record<string, number> = {}) => [{
+  reviewed: 0, judged_real: 0, reviewed_days: 0, confirmed: 0, approved_unchanged: 0, confirmed_days: 0, harmful_sends: 0, harm_unchecked: 0, expired: 0, ...over,
+}];
+
 beforeEach(() => {
   audit.mockClear();
-  tables = { ops_global_switch: [{ disabled: false, reason: null }], ops_playbook_settings: [], ops_promotions: [], ops_action_events: { data: [], count: 0 }, ops_actions: [] };
-  rpc = { ops_save_settings: [{ mode: "watch", promotion_id: PROMO, updated_at: "2026-12-03T11:00:00Z" }] };
+  tables = { ops_global_switch: [{ disabled: false, reason: null }], ops_playbook_settings: [], ops_promotions: [], ops_actions: [] };
+  rpc = { ops_save_settings: [{ mode: "watch", promotion_id: PROMO, updated_at: "2026-12-03T11:00:00Z" }], ops_promotion_evidence: evidenceRow() };
   rec = createSupabaseRecorder({ tables: tables as never, rpc: (fn) => rpc[fn] });
 });
 
 const saves = () => rec.rpcs().filter((r) => r.fn === "ops_save_settings").map((r) => r.args as Record<string, unknown>);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a test reads the JSON answer by field; the schemas are asserted separately
-async function call(role: UserRole, method: string, path: string, body?: unknown): Promise<{ status: number; json: any }> {
+async function call(role: UserRole, method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<{ status: number; json: any }> {
   rec = createSupabaseRecorder({ tables: tables as never, rpc: (fn) => rpc[fn] });
   const app = express();
   app.use(express.json());
-  app.use("/api/ops", opsRouter({ contracts: () => [playbook] }));
+  app.use("/api/ops", opsRouter({ contracts: () => [playbook], timezone: async () => ZONE }));
   const server: Server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
   try {
     const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`, {
-      method, headers: { "content-type": "application/json", "x-role": role }, body: body === undefined ? undefined : JSON.stringify(body),
+      method, headers: { "content-type": "application/json", "x-role": role, ...headers }, body: body === undefined ? undefined : JSON.stringify(body),
     });
     return { status: res.status, json: await res.json().catch(() => null) };
   } finally {
@@ -90,16 +102,16 @@ describe("/api/ops settings (ORC-K4b) — the admin's alone", () => {
   it("only an admin reaches the settings: a fleet manager, who holds settings:manage, is refused (Q-ORC7)", async () => {
     for (const role of ["fleet_manager", "safety_manager", "dispatcher", "auditor"] as UserRole[]) {
       expect((await call(role, "GET", "/api/ops/playbooks/tires/settings")).status).toBe(403);
-      expect((await call(role, "POST", "/api/ops/playbooks/tires/promote", { from: "watch" })).status).toBe(403);
+      expect((await call(role, "POST", "/api/ops/playbooks/tires/promote", { from: "watch" }, FRESH)).status).toBe(403);
       expect((await call(role, "PUT", "/api/ops/cap", { mode: "off", from: "act" })).status).toBe(403);
     }
     expect((await call("admin", "GET", "/api/ops/playbooks/tires/settings")).status).toBe(200);
     expect((await call("admin", "GET", "/api/ops/playbooks/nope/settings")).status).toBe(404);
   });
 
-  it("a playbook never saved reads watch, under the cap, beside the global switch, with evidence that says what is not recorded", async () => {
+  it("a playbook never saved reads watch, under the cap, beside the global switch, with 0703's evidence and why it cannot leave watch yet", async () => {
     tables.ops_playbook_settings = [{ ...row("act"), playbook_key: "*" }];
-    tables.ops_action_events = { data: [], count: 4 };
+    rpc.ops_promotion_evidence = evidenceRow({ reviewed: 100, judged_real: 95, reviewed_days: 3, expired: 2 });
     const { status, json } = await call("admin", "GET", "/api/ops/playbooks/tires/settings");
     expect(status).toBe(200);
     expect(opsPlaybookSettingsViewSchema.parse(json)).toEqual(json);
@@ -108,8 +120,15 @@ describe("/api/ops settings (ORC-K4b) — the admin's alone", () => {
     expect(json.global).toEqual({ disabled: false, reason: null });
     expect(json.playbook).toMatchObject({ key: "tires", version: 2, ceiling: "act" });
     expect(json.effective.escalation).toEqual({ rungs: playbook.escalation, source: "declared", ignored: null });
-    expect(json.evidence).toEqual({ counts: { reviewed: 0, real: 0, confirmed: 4, approvedUnchanged: 4, harmful: 0 }, unrecorded: ["reviewed", "real", "harmful"], since: null });
-    expect(json.promotion).toEqual({ to: "confirm", allowed: false, refusals: ["evidence_not_recorded", "too_few_reviewed", "real_rate_below_threshold"] });
+    expect(json.evidence).toEqual({
+      counts: { reviewed: 100, real: 95, reviewedDays: 3, confirmed: 0, approvedUnchanged: 0, confirmedDays: 0, harmful: 0, harmUnchecked: 0 },
+      unrecorded: [],
+      since: null,
+      versions: { from: 2, to: 2 },
+      lowerBound: { real: expect.closeTo(0.888, 2), approvedUnchanged: null },
+      expired: 2,
+    });
+    expect(json.promotion).toEqual({ to: "confirm", allowed: false, refusals: ["span_too_short", "pilot_empty", "holdout_empty"], needsAttestation: false, needsFreshSignIn: true });
     expectOrgScoped(rec, ORG, { exempt: ["ops_global_switch"] });
   });
 
@@ -122,33 +141,72 @@ describe("/api/ops settings (ORC-K4b) — the admin's alone", () => {
   });
 });
 
-describe("/api/ops promotion (D-ORC11, Q-ORC6)", () => {
-  it("watch → confirm is refused on evidence nothing records, and nothing is written", async () => {
+describe("/api/ops promotion (D-ORC11, D-ORC32, D-ORC34, Q-ORC6)", () => {
+  it("every promotion needs a fresh sign-in: without the step-up proof it is refused before anything is read or written", async () => {
+    tables.ops_playbook_settings = [row("off")];
+    const { status, json } = await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "off" });
+    expect([status, json.error.code]).toEqual([403, "step_up_required"]);
+    expect(rec.rpcs()).toEqual([]);
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it("watch → confirm is refused on too little evidence and on an empty pilot, and nothing is written", async () => {
     tables.ops_playbook_settings = [row("watch")];
-    const { status, json } = await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "watch" });
+    const { status, json } = await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "watch" }, FRESH);
     expect(status).toBe(409);
     expect(json.error.code).toBe("promotion_refused");
-    expect(json.refusals).toContain("evidence_not_recorded");
+    expect(json.refusals).toEqual(expect.arrayContaining(["too_few_reviewed", "span_too_short", "pilot_empty", "holdout_empty"]));
     expect(saves()).toEqual([]);
     expect(audit).not.toHaveBeenCalled();
   });
 
-  it("off → watch needs no evidence: one 0701 call carries the evidence shown, and the audit row names the promotion", async () => {
+  it("enough evidence still cannot leave watch without a holdout", async () => {
+    tables.ops_playbook_settings = [row("watch", { pilot_vehicle_ids: [V1] })];
+    rpc.ops_promotion_evidence = evidenceRow({ reviewed: 100, judged_real: 100, reviewed_days: 7 });
+    const { json } = await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "watch" }, FRESH);
+    expect(json.refusals).toEqual(["holdout_empty"]);
+    expect(saves()).toEqual([]);
+  });
+
+  it("off → watch needs no evidence: one 0703 call carries the evidence shown and what the declaration says, and the audit row names the promotion", async () => {
     tables.ops_playbook_settings = [row("off")];
-    const { status } = await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "off", note: "start watching" });
+    const { status } = await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "off", note: "start watching" }, FRESH);
     expect(status).toBe(200);
     expect(saves()).toEqual([
       expect.objectContaining({
         p_org: ORG, p_playbook: "tires", p_user: USER, p_patch: { mode: "watch" }, p_from_mode: "off", p_note: "start watching",
-        p_evidence: expect.objectContaining({ unrecorded: ["reviewed", "real", "harmful"], ceiling: "act", playbookVersion: 2 }),
+        p_evidence: expect.objectContaining({ unrecorded: [], ceiling: "act", playbookVersion: 2, versions: { from: 2, to: 2 }, vehicleSubjects: true, driverFacing: true }),
       }),
     ]);
     expect(audit).toHaveBeenCalledWith(rec.client, expect.objectContaining({ orgId: ORG, actorId: USER, action: "ops.mode.promote", entity: "ops_promotions", entityId: PROMO }));
   });
 
+  it("act of a playbook that messages drivers needs counsel's attestation, and the promotion row carries it", async () => {
+    tables.ops_playbook_settings = [row("confirm", { pilot_vehicle_ids: [V1], holdout_vehicle_ids: [V2] })];
+    rpc.ops_promotion_evidence = evidenceRow({ confirmed: 100, approved_unchanged: 99, confirmed_days: 8 });
+    const view = await call("admin", "GET", "/api/ops/playbooks/tires/settings");
+    expect(view.json.promotion).toEqual({ to: "act", allowed: true, refusals: [], needsAttestation: true, needsFreshSignIn: true });
+
+    const bare = await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "confirm" }, FRESH);
+    expect([bare.status, bare.json.error.code]).toEqual([409, "attestation_required"]);
+    expect(saves()).toEqual([]);
+
+    const attestation = { reference: "Counsel memo 7", date: "2026-11-30" };
+    rpc.ops_save_settings = [{ mode: "act", promotion_id: PROMO, updated_at: "2026-12-03T11:00:00Z" }];
+    expect((await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "confirm", attestation }, FRESH)).status).toBe(200);
+    expect(saves()).toEqual([expect.objectContaining({ p_patch: { mode: "act" }, p_evidence: expect.objectContaining({ attestation, driverFacing: true, confirmed: 100 }) })]);
+  });
+
+  it("0703's own refusal of a promotion is an answer, not a crash", async () => {
+    tables.ops_playbook_settings = [row("off")];
+    rpc.ops_save_settings = { error: { code: "22023", message: "leaving watch needs a pilot list and a holdout list, neither empty" } };
+    expect((await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "off" }, FRESH)).status).toBe(400);
+    expect(audit).not.toHaveBeenCalled();
+  });
+
   it("a promotion from a mode that is no longer the saved one is refused before anything is written", async () => {
     tables.ops_playbook_settings = [row("watch")];
-    expect((await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "off" })).status).toBe(409);
+    expect((await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "off" }, FRESH)).status).toBe(409);
     expect(saves()).toEqual([]);
   });
 });
@@ -241,19 +299,13 @@ describe("/api/ops/actions/:id — a person decides a prepared action (D-ORC13)"
   });
 });
 
-// The evidence reader's own query, for the record: decisions are counted per playbook, final approvals only.
-it("counts decisions by the playbook's name and the final approval only, from when it entered its mode", async () => {
+// The evidence reader's own call, for the record: 0703 counts; the route says which versions, since when, in which zone.
+it("asks 0703 for the declared versions' evidence from when the playbook entered its mode, in the carrier's zone", async () => {
   tables.ops_playbook_settings = [row("confirm")];
   tables.ops_promotions = [{ created_at: "2026-12-01T00:00:00Z" }];
   await call("admin", "GET", "/api/ops/playbooks/tires/settings");
-  const counts = rec.forTable("ops_action_events") as RecordedQuery[];
-  expect(counts).toHaveLength(2);
-  for (const q of counts) {
-    expect(q.ops).toEqual(expect.arrayContaining([
-      { method: "eq", args: ["detail->>playbook", "tires"] },
-      { method: "eq", args: ["detail->>decided", "true"] },
-      { method: "gte", args: ["created_at", "2026-12-01T00:00:00Z"] },
-    ]));
-  }
+  expect(rec.rpcs().filter((r) => r.fn === "ops_promotion_evidence").map((r) => r.args)).toEqual([
+    { p_org: ORG, p_playbook: "tires", p_version_from: 2, p_version_to: 2, p_since: "2026-12-01T00:00:00Z", p_tz: ZONE },
+  ]);
   expect(rec.forTable("ops_promotions")[0]!.ops).toContainEqual({ method: "eq", args: ["to_mode", "confirm"] });
 });

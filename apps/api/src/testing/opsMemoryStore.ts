@@ -24,6 +24,10 @@ export interface OpsMemoryStore extends OpsStore {
   steps: Array<OpsStepInput & { stepId: string; createdAt: string }>;
   actions: MemoryAction[];
   switches: OpsSwitches;
+  /** 0703's `harm_flagged` events, one per harmful check recorded (a replay adds none). */
+  harmFlags: Array<{ actionId: string; kinds: readonly string[] }>;
+  /** 0703's breaker: each demotion it made, as `policy:ops-breaker` would record it. */
+  breakerTrips: Array<{ from: string; actionId: string }>;
   partitionCalls: number;
   /** Adds a due run as a detector would; returns it. */
   addRun(partial?: Partial<OpsRunRow>): OpsRunRow;
@@ -63,8 +67,12 @@ export function createOpsMemoryStore(now: () => Date, orgId = "00000000-0000-400
     runs,
     steps,
     actions,
+    harmFlags: [],
+    breakerTrips: [],
     partitionCalls: 0,
-    switches: { globalDisabled: false, playbookMode: "act", orgCap: null, pilotVehicleIds: [], holdoutVehicleIds: [], limits: null },
+    // `pilotAll: true`: a runner test is about the runner, so its vehicle is in reach unless the test says
+    // otherwise. An empty pilot list is nobody (D-ORC34), and tests of THAT set `pilotAll: false`.
+    switches: { globalDisabled: false, playbookMode: "act", orgCap: null, pilotVehicleIds: [], holdoutVehicleIds: [], pilotAll: true, limits: null },
 
     addRun(partial = {}) {
       const run: OpsRunRow = {
@@ -168,6 +176,28 @@ export function createOpsMemoryStore(now: () => Date, orgId = "00000000-0000-400
       return steps
         .filter((x) => x.orgId === org && x.kind === "act" && outcomes.includes(x.outcome) && x.createdAt >= since && x.detail?.playbook === playbookKey)
         .map((x) => ({ runId: x.run.id, sourceId: runs.find((r) => r.id === x.run.id)?.source_id ?? null, stepKey: x.stepKey, driverId: (x.detail?.driverId as string | null | undefined) ?? null, at: x.createdAt }));
+    },
+    async lastVerify(org, run) {
+      const v = steps.filter((x) => x.orgId === org && x.run.id === run.id && x.kind === "verify" && x.stepKey === "verify").at(-1);
+      return v ? { holdReason: v.holdReason ?? null, factsHash: v.factsHash ?? null } : null;
+    },
+    async countSends(org, run, stepKey, exceptActionId) {
+      return actions.filter((x) => x.orgId === org && x.runId === run.id && x.key.startsWith(`run:${run.id}:${stepKey}:`) && x.id !== exceptActionId && ["sent", "succeeded", "unverified"].includes(x.status)).length;
+    },
+    async recordHarmCheck(h) {
+      maybeCrash("recordHarmCheck");
+      const bad = h.harmful.length > 0;
+      const { replayed } = await store.recordStep({
+        orgId: h.orgId, run: h.run, stepKey: h.stepKey, attempt: h.attempt, kind: "verify", outcome: bad ? "held" : "done", principal: h.principal,
+        holdReason: bad ? "harmful_send" : null, actionId: h.actionId, detail: { playbook: h.run.playbook_key, harm: { kinds: [...h.harmful], unchecked: [...h.unchecked], actionId: h.actionId } },
+      });
+      if (replayed || !bad) return { replayed, demoted: false };
+      store.harmFlags.push({ actionId: h.actionId, kinds: [...h.harmful] });
+      const from = store.switches.playbookMode;
+      if (from !== "confirm" && from !== "act") return { replayed, demoted: false };
+      store.switches.playbookMode = "watch";
+      store.breakerTrips.push({ from, actionId: h.actionId });
+      return { replayed, demoted: true };
     },
     async runsForSources(org, playbookKey, sourceKind, sourceIds, since) {
       return runs

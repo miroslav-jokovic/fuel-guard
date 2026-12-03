@@ -215,6 +215,12 @@ export const RETENTION_FORBIDDEN = [
   /** OPS D-ORC11 (0691): every owner decision to let a playbook act — who, from, to, and the evidence shown. */
   "ops_promotions",
   /**
+   * OPS D-ORC31 (0703, ORC-K5): every person's verdict on an engine decision — whether the problem was real and
+   * whether a send did harm. What Q-ORC6's promotion evidence is counted from, and the record a breaker trip
+   * cites, so it is kept as long as the promotions it justified.
+   */
+  "ops_reviews",
+  /**
    * The hazmat BOL images a §172 verdict was reached from (0092, and the original-of-record columns
    * 0326 adds to them).
    *

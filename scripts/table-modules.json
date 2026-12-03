@@ -4391,6 +4391,17 @@
         "why": "OPS 0691 (ORC-K2, D-ORC4/11/14): append-only, one row per owner decision to change a playbook's mode, with the evidence shown. A handful a month. Evidence of who allowed automation to act, so RETENTION_FORBIDDEN and no window."
       }
     },
+    "ops_reviews": {
+      "module": "ops",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": 300,
+        "why": "OPS 0703 (ORC-K5, D-ORC31): append-only, one row per person's verdict on one engine decision; a correction is a new row. Bounded by the daily sample (20 acts + 10 holds per org x playbook x version, plus flagged sends). Evidence for every promotion (Q-ORC6), so RETENTION_FORBIDDEN and no window."
+      }
+    },
     "ops_global_switch": {
       "module": "ops",
       "layer": "core",
