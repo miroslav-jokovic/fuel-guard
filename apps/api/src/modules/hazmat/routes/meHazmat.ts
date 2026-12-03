@@ -187,7 +187,7 @@ export function meHazmatRouter(): Router {
       const admin = getSupabaseAdmin(getAppLocals(req).env);
       const { data, error } = await admin
         .from("hazmat_loads")
-        .select("id, status, created_at")
+        .select("id, status, created_at, load_id")
         .eq("org_id", orgOf(req))
         .eq("created_by", userOf(req))
         .order("created_at", { ascending: false })
@@ -196,7 +196,7 @@ export function meHazmatRouter(): Router {
         res.status(500).json(apiError("query_failed", "Could not load your hazmat checks."));
         return;
       }
-      const loads = (data ?? []) as Array<{ id: string; status: string; created_at: string }>;
+      const loads = (data ?? []) as Array<{ id: string; status: string; created_at: string; load_id: string | null }>;
 
       // Latest run outcome per load, one query for the page (≤50 loads) — newest row wins.
       const latestOutcome = new Map<string, string>();
@@ -217,6 +217,7 @@ export function meHazmatRouter(): Router {
           status: l.status,
           created_at: l.created_at,
           latest_outcome: latestOutcome.get(l.id) ?? null,
+          load_id: l.load_id,
         })),
       });
     }),

@@ -410,6 +410,11 @@ export const meHazmatLoadRowSchema = z.object({
   status: z.string(),
   created_at: z.string(),
   latest_outcome: z.string().nullable(),
+  /**
+   * The dispatch load the record belongs to (0148) — how a load's screen finds the placard check its BOL scan
+   * proposed (W6d). Optional so an API older than the app still parses.
+   */
+  load_id: z.string().nullable().optional(),
 });
 export type MeHazmatLoadRow = z.infer<typeof meHazmatLoadRowSchema>;
 
