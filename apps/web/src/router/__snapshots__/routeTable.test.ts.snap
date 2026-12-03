@@ -679,6 +679,11 @@ exports[`the route table survives being split by area > resolution 1`] = `
     "url": "/notes",
   },
   {
+    "name": "operations",
+    "params": {},
+    "url": "/operations",
+  },
+  {
     "name": "ops-briefings",
     "params": {},
     "url": "/operations/briefings",
@@ -1444,6 +1449,16 @@ exports[`the route table survives being split by area > route table 1`] = `
   {
     "meta": {
       "requiresAuth": true,
+      "title": "Automation",
+    },
+    "name": "operations",
+    "path": "/operations",
+    "redirect": null,
+  },
+  {
+    "meta": {
+      "parent": "/operations",
+      "requiresAuth": true,
       "title": "Briefings",
     },
     "name": "ops-briefings",
@@ -1452,6 +1467,7 @@ exports[`the route table survives being split by area > route table 1`] = `
   },
   {
     "meta": {
+      "parent": "/operations",
       "requiresAuth": true,
       "title": "Review decisions",
     },

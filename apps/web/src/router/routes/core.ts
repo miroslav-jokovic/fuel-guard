@@ -74,12 +74,20 @@ export const coreRoutes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, title: "Notes" },
   },
   {
+    // The Operations page (OPERATIONS-ORCHESTRATOR-PLAN D-ORC28, ORC-R2): every automatic check's mode and day, the
+    // open cases by colour, the feeds the checks read. Titled "Automation" — the Dashboard already has an Operations tab.
+    path: "/operations",
+    name: "operations",
+    component: () => import("@/pages/OperationsPage.vue"),
+    meta: { requiresAuth: true, title: "Automation" },
+  },
+  {
     // Operations briefings (OPERATIONS-ORCHESTRATOR-PLAN ORC-R1, D-ORC25): the reader's own past briefing
     // emails, as sent. Under /operations because the Operations page (ORC-R2) is its parent when it lands.
     path: "/operations/briefings",
     name: "ops-briefings",
     component: () => import("@/pages/OperationsBriefingsPage.vue"),
-    meta: { requiresAuth: true, title: "Briefings" },
+    meta: { requiresAuth: true, title: "Briefings", parent: "/operations" },
   },
   {
     // Review (OPERATIONS-ORCHESTRATOR-PLAN D-ORC31, ORC-R2b): a day's sample of an automatic check's decisions,
@@ -87,6 +95,6 @@ export const coreRoutes: RouteRecordRaw[] = [
     path: "/operations/review",
     name: "ops-review",
     component: () => import("@/pages/OperationsReviewPage.vue"),
-    meta: { requiresAuth: true, title: "Review decisions" },
+    meta: { requiresAuth: true, title: "Review decisions", parent: "/operations" },
   },
 ];

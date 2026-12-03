@@ -1,9 +1,9 @@
 import type { Page } from "@playwright/test";
-import type { OpsPlaybookSettingsView, OpsReviewItem, OpsReviewSample } from "@silvicom/shared";
+import type { OperationsOverview, OpsPlaybookSettingsView, OpsReviewItem, OpsReviewSample } from "@silvicom/shared";
 import { ORIGIN } from "./stubApi";
 
 /**
- * Settings › Automatic checks and Review decisions, stubbed (OPERATIONS-ORCHESTRATOR-PLAN ORC-R2b). Lane R's own
+ * Settings › Automatic checks, Review decisions (ORC-R2b) and the Operations page (ORC-R2), stubbed. Lane R's own
  * fixture (`e2e-apply/operations*`, plan §8.2): `stubApi.ts` is every spec's and is not edited for one page.
  *
  * Raw JSON, as `/api/ops` answers, typed against lane K's contracts so a shape that drifts fails the build
@@ -60,10 +60,35 @@ export const SAMPLE: OpsReviewSample = {
   items: [item(1), item(2), item(3, { decision: "hold", outcome: "held", holdReason: "at_yard" })],
 };
 
+const NO_CASES = { green: 0, yellow: 0, red: 0, gray: 0 };
+/** The Operations page (ORC-R2): idling in Confirm on a pilot, three prepared actions waiting, a late feed pausing it. */
+export const OVERVIEW: OperationsOverview = {
+  day: "2026-12-03",
+  global: { disabled: false, reason: null },
+  orgCap: null,
+  playbooks: [{
+    key: "idling", version: 2, label: "Idling", caseCategory: "idling", mode: "confirm",
+    pilot: { vehicles: 3, all: false }, holdout: { vehicles: 3 },
+    today: { runs: 18, wouldAct: 0, acted: 6, held: 2 }, awaitingConfirm: 3,
+    harmBreaker: { lowered: false, lastTrippedAt: null }, sources: ["samsara_idle", "samsara_positions"],
+  }],
+  cases: [
+    { category: "maintenance", colours: { ...NO_CASES, red: 1, yellow: 4 } },
+    { category: "idling", colours: { ...NO_CASES, yellow: 3, gray: 1 } },
+    { category: "safety", colours: NO_CASES },
+    { category: "compliance", colours: NO_CASES },
+    { category: "route", colours: { ...NO_CASES, green: 1 } },
+  ],
+  connectors: [
+    { source: "samsara_positions", feed: "positions", label: "Live truck positions", state: "late", ageMinutes: 42, targetMinutes: 15, lastSuccessAt: "2026-12-03T14:18:00Z", lead: "Live truck positions last arrived 42 minutes ago.", breakerOpen: true, readBy: ["idling"] },
+    { source: "samsara_idle", feed: "idle", label: "Idle time", state: "fresh", ageMinutes: 4, targetMinutes: 60, lastSuccessAt: "2026-12-03T14:56:00Z", lead: "Idle time last arrived 4 minutes ago.", breakerOpen: false, readBy: ["idling"] },
+  ],
+};
+
 export interface OpsCall { method: string; path: string; body: unknown }
 
-/** Signs in and answers every request the two pages and the shell make. */
-export async function stubOperations(page: Page, opts: { view?: OpsPlaybookSettingsView; sample?: OpsReviewSample } = {}): Promise<{ calls: OpsCall[]; unstubbed: string[] }> {
+/** Signs in and answers every request the three pages and the shell make. */
+export async function stubOperations(page: Page, opts: { view?: OpsPlaybookSettingsView; sample?: OpsReviewSample; overview?: OperationsOverview } = {}): Promise<{ calls: OpsCall[]; unstubbed: string[] }> {
   const calls: OpsCall[] = [];
   const unstubbed: string[] = [];
   const sample = structuredClone(opts.sample ?? SAMPLE);
@@ -73,6 +98,7 @@ export async function stubOperations(page: Page, opts: { view?: OpsPlaybookSetti
     const url = new URL(req.url());
     if (url.origin === ORIGIN && !url.pathname.startsWith("/api/")) return route.continue();
     if (url.pathname.startsWith("/api/ops/")) calls.push({ method: req.method(), path: `${url.pathname}${url.search}`, body: req.postDataJSON() ?? null });
+    if (url.pathname === "/api/operations/overview") return route.fulfill({ json: opts.overview ?? OVERVIEW });
     if (url.pathname === "/api/ops/playbooks/idling/settings") return route.fulfill({ json: opts.view ?? REFUSED_VIEW });
     if (url.pathname === "/api/ops/reviews/sample") return route.fulfill({ json: sample });
     if (url.pathname === "/api/ops/reviews" && req.method() === "POST") {

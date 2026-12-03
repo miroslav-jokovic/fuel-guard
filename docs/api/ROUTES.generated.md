@@ -7,12 +7,12 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 
 | What a token may do | Routes |
 |---|---:|
-| within its scopes | 580 |
+| within its scopes | 581 |
 | any signed-in token | 48 |
 | full-access only | 273 |
 | refused | 18 |
 | not by token | 88 |
-| **all** | **1007** |
+| **all** | **1008** |
 
 - **within its scopes** — the route asks for sections; a token's Read/Write grid narrows them.
 - **any signed-in token** — no section or role gate in front of the route; the handler may still decide.
@@ -301,7 +301,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | PUT | `/api/surface-access/user` | `role[admin]` `step-up` | full-access only · confirmed action |
 | GET | `/api/surface-access/user/:userId` | `role[admin]` | full-access only |
 
-## Every route (1007)
+## Every route (1008)
 
 | Method | Path | Gates | Token |
 |---|---|---|---|
@@ -942,6 +942,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/notes/people` | `role[accountant,admin,auditor,dispatcher,fleet_manager,recruiter,safety_manager,technician]` `screen(notes)` | full-access only |
 | GET | `/api/notes/summary` | `role[accountant,admin,auditor,dispatcher,fleet_manager,recruiter,safety_manager,technician]` `screen(notes)` | full-access only |
 | GET | `/api/notes/units` | `role[accountant,admin,auditor,dispatcher,fleet_manager,recruiter,safety_manager,technician]` `screen(notes)` | full-access only |
+| GET | `/api/operations/overview` | `screen(ops.overview)` | within its scopes |
 | POST | `/api/ops/actions/:id/confirm` | — | any signed-in token |
 | POST | `/api/ops/actions/:id/reject` | — | any signed-in token |
 | PUT | `/api/ops/cap` | `adminOnly(ops.playbooks)` | full-access only |

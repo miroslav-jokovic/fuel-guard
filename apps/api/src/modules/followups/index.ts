@@ -23,3 +23,5 @@ export { startFollowUpLadderScheduler } from "./escalationScheduler.js";
 export { openCaseExecutor, type OpenCaseExecutor } from "./actions/openCase.js";
 // ORC-C4 (D-ORC35, D-ORC10): the engine's `in_shop` suppression asks this before every driver-facing action.
 export { vehicleInShop, type InShop } from "./inShop.js";
+// ORC-R2 (lane R asked, D-ORC28): open cases per category and colour for the Operations page — the desk's own rows and rule.
+export { countOpenByColour, type OpenCaseColours } from "./colourCounts.js";
