@@ -1,5 +1,6 @@
 import type { Env } from "../../../env.js";
-import { __resetSamsaraGovernor, governorOrgKey, governorPenalize, governorTake, samsaraDeferring, samsaraEndpointTier, SamsaraDeferredError } from "./samsaraGovernor.js";
+import { samsaraBudgetFor } from "./samsaraBudget.js";
+import { __resetSamsaraGovernor, governorAcquire, governorOrgKey, governorPenalizeShared, samsaraDeferring, samsaraEndpointTier, SamsaraDeferredError } from "./samsaraGovernor.js";
 
 /**
  * Central Samsara HTTP client. EVERY Samsara call (sync, recon, diagnostics) goes through here so a
@@ -17,8 +18,11 @@ import { __resetSamsaraGovernor, governorOrgKey, governorPenalize, governorTake,
  *    before throwing — long enough that a deploy restart reclaimed the job first and the ledger
  *    recorded "interrupted (lease expired)" instead of the real cause (incident 2026-08-10).
  *  - **The read governor** (D-ORC16, ORC-M4, `samsaraGovernor.ts`) — half of each governed endpoint tier per
- *    Samsara organisation, closed for Retry-After after a 429. A caller inside `withSamsaraDeferral` (a
- *    playbook's read) is told to come back later (`SamsaraDeferredError`) instead of waiting or retrying.
+ *    Samsara organisation, shared by every process through the database since Q-ORC20 (0708), closed for
+ *    Retry-After after a 429. A caller inside `withSamsaraDeferral` (a playbook's read) is told to come back
+ *    later (`SamsaraDeferredError`) instead of waiting or retrying.
+ *  - **Every 429 is logged** (Q-ORC20): `[samsara] 429` with the path, tier, Retry-After and attempt — governed
+ *    endpoint or not — so "how often does Samsara refuse us" is a log query, not a guess.
  */
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -98,13 +102,17 @@ export async function samsaraFetch(
   const timeoutMs = opts.timeoutMs ?? env.SAMSARA_REQUEST_TIMEOUT_MS;
   const tier = samsaraEndpointTier(opts.init?.method ?? "GET", url);
   const orgKey = tier ? governorOrgKey(token) : "";
+  const budget = tier ? samsaraBudgetFor(env) : null;
   const defer = samsaraDeferring();
   let attempt = 0;
   for (;;) {
     if (tier) {
-      const g = governorTake(orgKey, tier, Date.now(), defer);
-      if ("deferUntil" in g) throw new SamsaraDeferredError({ kind: "deferred", until: new Date(g.deferUntil).toISOString(), reason: "samsara_governor", tier });
-      if (g.waitMs > 0) await sleep(g.waitMs);
+      for (;;) {
+        const g = await governorAcquire(budget, orgKey, tier, Date.now(), defer);
+        if ("deferUntil" in g) throw new SamsaraDeferredError({ kind: "deferred", until: new Date(g.deferUntil).toISOString(), reason: "samsara_governor", tier });
+        if (g.waitMs > 0) await sleep(g.waitMs);
+        if (g.taken) break; // nothing granted: ask the shared budget again after the wait
+      }
     }
     const wait = reserveSlot(slotKey, rps);
     if (wait > 0) await sleep(wait);
@@ -120,10 +128,14 @@ export async function samsaraFetch(
       await sleep(backoffMs(attempt++));
       continue;
     }
-    if (res.status === 429 && (tier || defer)) {
+    if (res.status === 429) {
       // `headers?.`: the fakes in samsara tests are bare `{ ok, status }`; Retry-After is optional (1 s default).
       const ra = parseRetryAfter(res.headers?.get("retry-after") ?? null);
-      const until = tier ? governorPenalize(orgKey, tier, ra, Date.now()) : Date.now() + (ra ?? 1000);
+      console.warn("[samsara] 429", { path: new URL(String(url)).pathname, tier, retryAfterMs: ra, attempt, deferring: defer });
+    }
+    if (res.status === 429 && (tier || defer)) {
+      const ra = parseRetryAfter(res.headers?.get("retry-after") ?? null);
+      const until = tier ? await governorPenalizeShared(budget, orgKey, tier, ra, Date.now()) : Date.now() + (ra ?? 1000);
       if (defer) throw new SamsaraDeferredError({ kind: "deferred", until: new Date(until).toISOString(), reason: "samsara_rate_limited", tier });
     }
     if ((res.status === 429 || res.status >= 500) && attempt < maxRetries) {

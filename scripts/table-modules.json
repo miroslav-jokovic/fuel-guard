@@ -3170,6 +3170,17 @@
         "why": "driver documents staged from Samsara (0445): ~126/day measured 2026-10-08 across all types; refreshed in place by document id. Kept: the reader's intake and the corpus read from it."
       }
     },
+    "samsara_read_budget": {
+      "module": "samsara",
+      "layer": "infra",
+      "lifecycle": {
+        "growth": "fleet",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": null,
+        "why": "Q-ORC20 (0708): the Samsara read governor's token bucket, one row per Samsara org key \u00d7 endpoint tier (two today), overwritten in place by lease_samsara_read_tokens / penalize_samsara_read_tier, so it does not grow with time."
+      }
+    },
     "samsara_ifta_jurisdiction_miles": {
       "module": "samsara",
       "layer": "raw",
