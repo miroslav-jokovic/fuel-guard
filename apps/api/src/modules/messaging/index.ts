@@ -28,6 +28,10 @@ export { messageDriver } from "./actions/messageDriver.js";
 export { textDriver } from "./actions/textDriver.js";
 export { recordDriverSmsReceipt, settleDriverMessages } from "./actions/driverMessageFacts.js";
 export { startDriverMessageSettleScheduler } from "./actions/driverMessageSettle.js";
+// ORC-M4: a driver's category opt-outs (D-ORC37), and the two reach facts a playbook chooses a channel on
+// (the live-app rule, and an app message's read state from the driver's read marker).
+export { driverMessageOptOuts, recordDriverMessageChoice } from "./communicationsOptOuts.js";
+export { driverAppLive, messageReadState } from "./communicationsReach.js";
 // Alert routing (NOTIFICATION-ROUTING-PLAN D-NR3/D-NR4): who hears an alert, and the one sender.
 export { sendAlerts, recipientsFor, readAlertAudience, readAlertRoutes, type AlertAudience, type AlertEvent, type AlertSendResult } from "./alertRouting.js";
 // A composed email on an alert's route, and the caller's own deliveries (OPERATIONS-ORCHESTRATOR-PLAN ORC-R1).

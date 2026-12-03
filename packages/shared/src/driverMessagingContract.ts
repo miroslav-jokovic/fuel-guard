@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { defineAction, type ActionContract } from "./capabilities/action.js";
+import { FOLLOW_UP_CATEGORIES, type FollowUpCategory } from "./followUpRules.js";
 import { recordId } from "./recordId.js";
 
 /**
@@ -27,6 +28,18 @@ import { recordId } from "./recordId.js";
  * out — a message there would sit unread while the playbook waits for it.
  */
 export const DRIVER_APP_LIVE_DAYS = 7;
+
+/**
+ * THE live-app rule (ORC-M4: "one rule, one home"). `lastSeenAt` is the newest check-in of any of the driver's
+ * unrevoked devices (`lastAppCheckIns`); none, or one older than DRIVER_APP_LIVE_DAYS, is not live. The send
+ * (`messaging.message_driver`) and the reader the playbooks ask (`driverAppLive`) both ask this one function, so
+ * "has a live app" cannot mean two things in two places.
+ */
+export function isDriverAppLive(lastSeenAt: string | null | undefined, now: Date): boolean {
+  if (!lastSeenAt) return false;
+  const seen = Date.parse(lastSeenAt);
+  return Number.isFinite(seen) && now.getTime() - seen <= DRIVER_APP_LIVE_DAYS * 86_400_000;
+}
 
 /** A send whose outcome is still unknown after this long is `unverified` and never re-sent (D-ORC15). */
 export const DRIVER_SEND_UNVERIFIED_AFTER_MS = 10 * 60_000;
@@ -94,11 +107,19 @@ export function driverMessagingActions(): ActionContract[] {
   return [messageDriverAction, textDriverAction];
 }
 
-/** What one send came to. `uncertain` is never retried: after 10 minutes it is `unverified` (D-ORC15). */
+/**
+ * What one send came to. `uncertain` is never retried: after 10 minutes it is `unverified` (D-ORC15).
+ *
+ * `opted_out` (ORC-M4, D-ORC37) is its own outcome, not a `refused` reason: the driver asked us to stop this
+ * category of message, so nothing went wrong and nothing should be retried or counted as a failed send. The
+ * runner records it as a hold on the step (lane K's K6 maps it; the executor seam is lane P's). Its own kind,
+ * so an executor written before it cannot fall through to "failed" without the compiler saying so.
+ */
 export type DriverSendOutcome =
   | { outcome: "sent"; communicationId: string | null }
   | { outcome: "replayed"; communicationId: string | null }
   | { outcome: "held"; reason: "quiet_hours"; communicationId: null }
+  | { outcome: "opted_out"; category: DriverMessageCategory; communicationId: null }
   | { outcome: "refused"; reason: DriverSendRefusal; communicationId: string | null }
   | { outcome: "uncertain"; communicationId: string | null };
 
@@ -147,4 +168,94 @@ export function nextDriverChannel(f: DriverChannelFacts): DriverChannelStep {
   const mayText = f.numberState === "agreed" && (!f.appMessage || f.smsFallbackAllowed);
   if (!mayText) return f.appMessage && !f.smsFallbackAllowed ? { step: "done" } : { step: "call" };
   return f.inTextingHours ? { step: "sms" } : { step: "hold", reason: "quiet_hours" };
+}
+
+// ─── Message categories and opt-outs (ORC-M4, D-ORC37) ─────────────────────────────────────────────
+
+/**
+ * A driver message's CATEGORY is the case category it is about (`FOLLOW_UP_CATEGORIES`, the desk's own list,
+ * which D-ORC41 maps to a section). There is no second list of message categories: a STOP to an idle reminder
+ * ends `idling` messages, and safety and dispatch (`route`) messages are other categories and continue. An
+ * office member's own message, a training link or an applicant text has no category, so no category opt-out
+ * touches it; the number's STOP still does (`driver_text_numbers`, D-TR19).
+ *
+ * `idling` joins `FOLLOW_UP_CATEGORIES` with lane C's ORC-C4 (D-ORC41). The table's CHECK (0702) is
+ * `follow_ups`' own CHECK, `idling` included since 0684, so nothing here changes when it lands.
+ */
+export type DriverMessageCategory = FollowUpCategory;
+
+/**
+ * The category travels IN the template key, as its namespace: `<category>.<template>` (`idling.app.first`).
+ * A message carries its template key on the action input and on its ledger row (`communications.template_key`),
+ * so the send that checks an opt-out and the STOP that records one, hours later, read the category from the
+ * same field by the same parse. No map from template keys to categories exists to fall out of date; a key
+ * whose namespace is not a case category (`invite`, `follow_up_urgent`) is uncategorised.
+ */
+export function driverMessageCategory(templateKey: string | null | undefined): DriverMessageCategory | null {
+  if (!templateKey) return null;
+  const dot = templateKey.indexOf(".");
+  if (dot <= 0) return null;
+  const head = templateKey.slice(0, dot);
+  return (FOLLOW_UP_CATEGORIES as readonly string[]).includes(head) ? (head as DriverMessageCategory) : null;
+}
+
+/** Builds a categorised template key, so a sender never spells the namespace by hand. */
+export function driverMessageTemplateKey(category: DriverMessageCategory, template: string): string {
+  const name = template.trim();
+  if (!/^[a-z0-9][a-z0-9_.]{0,100}$/.test(name)) throw new Error(`template name "${template}" must be lower-case words`);
+  return `${category}.${name}`;
+}
+
+/**
+ * One opt-out fact (`driver_message_optouts`, append-only). `channel` is always `all` (D-ORC37: an opt-out is
+ * honoured on SMS AND in the app). `state` lets a later fact lift an earlier one without editing it.
+ *   · `sms_stop`: the driver replied STOP (the line's STOP family) to a categorised text → `opted_out`.
+ *   · `sms_start`: the driver replied START → `resumed` for what the line's STOP recorded, as START lifts
+ *     the number's own STOP ("only START undoes it", driverLine.ts).
+ *   · `driver_app`: the app's own "stop these reminders" control (not built; the driver app's lane).
+ */
+export const DRIVER_MESSAGE_OPTOUT_STATES = ["opted_out", "resumed"] as const;
+export type DriverMessageOptOutState = (typeof DRIVER_MESSAGE_OPTOUT_STATES)[number];
+export const DRIVER_MESSAGE_OPTOUT_SOURCES = ["sms_stop", "sms_start", "driver_app"] as const;
+export type DriverMessageOptOutSource = (typeof DRIVER_MESSAGE_OPTOUT_SOURCES)[number];
+export const DRIVER_MESSAGE_OPTOUT_CHANNELS = ["all"] as const;
+
+export interface DriverMessageOptOutFact {
+  category: DriverMessageCategory;
+  state: DriverMessageOptOutState;
+  source: DriverMessageOptOutSource;
+  recordedAt: string;
+}
+
+/** The newest fact per category: it alone decides (a later fact lifts an earlier one, never edits it). */
+function newestPerCategory(facts: readonly DriverMessageOptOutFact[]): DriverMessageOptOutFact[] {
+  const newest = new Map<DriverMessageCategory, DriverMessageOptOutFact>();
+  for (const f of facts) {
+    const prev = newest.get(f.category);
+    if (!prev || Date.parse(f.recordedAt) >= Date.parse(prev.recordedAt)) newest.set(f.category, f);
+  }
+  return [...newest.values()];
+}
+
+/** The categories whose newest fact is `opted_out`. Pure. */
+export function optedOutCategories(facts: readonly DriverMessageOptOutFact[]): Set<DriverMessageCategory> {
+  return new Set(newestPerCategory(facts).filter((f) => f.state === "opted_out").map((f) => f.category));
+}
+
+/**
+ * What a START lifts: the categories whose newest fact is a line STOP. An opt-out from the app's own control
+ * is the app's to lift; a START by text answers the STOP by text.
+ */
+export function categoriesStartLifts(facts: readonly DriverMessageOptOutFact[]): DriverMessageCategory[] {
+  return newestPerCategory(facts).filter((f) => f.state === "opted_out" && f.source === "sms_stop").map((f) => f.category);
+}
+
+/** A driver-app message's read state, from the driver's read marker (`messageReadState`, ORC-M4). */
+export interface DriverMessageReadState {
+  /** When the message was posted in the thread. */
+  postedAt: string;
+  /** The driver's read marker has passed the message. */
+  read: boolean;
+  /** The marker's time, once read: the driver read it by then at the latest. */
+  readAt: string | null;
 }
