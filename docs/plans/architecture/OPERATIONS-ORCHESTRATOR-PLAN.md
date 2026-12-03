@@ -787,6 +787,9 @@ recommendation. The question texts are kept as asked; the **Ruling** line under 
   training links, or no text in three days) opens a `compliance` case (safety desk): the fact is the driver
   withdrawing consent to our texts. Chosen as the honest fit among the existing five; say if a new
   driver-contact category is wanted instead.
+  - **CONFIRMED 2026-12-03 (Miki):** an uncategorised STOP opens a `compliance` case on the Safety desk.
+- **D-ORC28 amendment — the `/operations` page is called "Automation" (Miki, 2026-12-03).** The Dashboard already
+  has an "Operations" tab, so the sidebar and title say "Automation"; the route stays `/operations` (ORC-R2, #2965).
 
 **Still the owner's own acts (not questions):**
 - confirm the pilot list (Q-ORC5) that P2's `selectPilot` proposes from production data;
