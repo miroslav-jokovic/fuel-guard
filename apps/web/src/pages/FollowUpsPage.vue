@@ -380,7 +380,7 @@ const touch = useTouchTargets();
     </section>
 
     <section v-if="showStops" aria-labelledby="fu-idle-stops" class="space-y-3" data-test="idle-stops">
-      <h2 id="fu-idle-stops" class="text-base font-semibold text-ink">Idle stops being watched</h2>
+      <h2 id="fu-idle-stops" class="text-lg font-semibold text-ink">Idle stops being watched</h2>
       <IdleEpisodesTab />
     </section>
 

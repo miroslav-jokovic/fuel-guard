@@ -7,7 +7,8 @@
  * Nothing in this file reads a mode, on purpose. The runner reads it before every action (ORC-K3): in Watch it
  * records `would_act` and never calls an executor; only `confirm` (once a person released it, or without one
  * once ORC-K6 runs approval-`none` actions directly) and `act` reach `execute`. A second copy of the mode rule
- * here would be the shortcut D-ORC40 rejected. `openCase.test.ts` proves it against the real runner.
+ * here would be the shortcut D-ORC40 rejected. Proved against the real runner by openCase.test.ts's
+ * "in Watch the run records would_act, the executor is never called, and follow_ups is never touched".
  *
  * ── IDEMPOTENCY ────────────────────────────────────────────────────────────────────────────────────
  * The runner writes the key (`run:<run>:<step>:<attempt>`) on the outbox row before the call and never calls
