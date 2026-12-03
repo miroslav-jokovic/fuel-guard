@@ -36,8 +36,13 @@ import {
 } from "@silvicom/shared";
 import { FOLLOW_UP_COLUMNS, type FollowUpRow } from "./lines.js";
 
-/** An open desk is ~22 new lines a working day; a playbook's open cases are a fraction. A guard, not a page. */
-const LADDER_CASE_LIMIT = 500;
+/**
+ * A page of open playbook cases. An open desk is ~22 new lines a working day and a playbook's cases are a
+ * fraction, so one page is the usual answer — but it is a PAGE, not a cap: until 2026-12-03 this was a bare
+ * `limit(500)` with no order, so a 501st case was silently never escalated, and which 500 were read was
+ * whatever order Postgres returned (orchestrator-log 2026-12-03-orc-fix-alerts.md, finding 5).
+ */
+export const LADDER_PAGE = 500;
 
 /** One rung's alert, as the ring dependency is handed it. */
 export interface RungAlert {
@@ -92,16 +97,30 @@ export function rungLine(r: FollowUpRow, playbookKey: string, afterMin: number, 
   return `${subjectWord(r)}: ${playbookWords(playbookKey)} still unresolved after ${after} — escalated to ${USER_ROLE_LABELS[toRole]}`;
 }
 
+/**
+ * Every open playbook case of the org, oldest problem first (`first_at` — the ladder's own clock, so the
+ * longest-waiting case is the first to climb), `id` breaking ties so the order is total and the pages are
+ * stable. All pages are read BEFORE any rung is written, so this tick's writes cannot shift a page; a case
+ * a person closes between two page reads moves the rest by one, and the case skipped that way is taken on
+ * the next tick, a minute later.
+ */
 async function readOpenPlaybookCases(admin: SupabaseClient, orgId: string): Promise<FollowUpRow[]> {
-  const { data, error } = await admin
-    .from("follow_ups")
-    .select(FOLLOW_UP_COLUMNS)
-    .eq("org_id", orgId)
-    .neq("status", "closed")
-    .like("rule_key", "play:%")
-    .limit(LADDER_CASE_LIMIT);
-  if (error) throw new Error(`follow_ups ladder: ${error.message}`);
-  return (data ?? []) as unknown as FollowUpRow[];
+  const out: FollowUpRow[] = [];
+  for (let from = 0; ; from += LADDER_PAGE) {
+    const { data, error } = await admin
+      .from("follow_ups")
+      .select(FOLLOW_UP_COLUMNS)
+      .eq("org_id", orgId)
+      .neq("status", "closed")
+      .like("rule_key", "play:%")
+      .order("first_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, from + LADDER_PAGE - 1);
+    if (error) throw new Error(`follow_ups ladder: ${error.message}`);
+    const page = (data ?? []) as unknown as FollowUpRow[];
+    out.push(...page);
+    if (page.length < LADDER_PAGE) return out;
+  }
 }
 
 /** One org's pass: every open playbook case takes at most one rung. Never throws for one case's failure. */

@@ -81,6 +81,8 @@ const KIND_CAPS: Record<string, number> = {
   // One stop's pages rendered and filed in turn (≤ 12 photos a post), then one read queued: the same
   // render cost as `document_intake` per page, so the same cap.
   stop_document_read: 2,
+  // Two: no model call — a handful of reads, the engine, and one record write per read.
+  stop_placard_proposal: 2,
   hazmat_analyze: 4,
   dq_binder: 2,
   // ONE: a stack is up to 50 MB held whole by pdf-lib while its pieces are cut, plus one 150-dpi page

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { evaluateLoad, type Verdict } from "@hazmat/engine";
 import { loadDataset } from "@hazmat/data";
-import { HAZMAT_EQUIPMENT_UNKNOWN_FLAG, hazmatUnclearableReason } from "@silvicom/shared";
+import { HAZMAT_EQUIPMENT_UNKNOWN_FLAG, HAZMAT_PERSON_APPROVES_FLAG, hazmatHasViolation, hazmatUnclearableReason } from "@silvicom/shared";
 import { createSupabaseRecorder, expectOrgScoped } from "../../testing/supabaseRecorder.js";
 import {
   buildManualLoadInput, computeManualFlags, executeManualAnalysis, manualInputHash,
@@ -87,5 +87,33 @@ describe("executeManualAnalysis — equipment of no known type is withheld (TWO-
     const { recorded } = await run({ trailer_type: "tanker" });
     expect(recorded!.p_flags).not.toContain(HAZMAT_EQUIPMENT_UNKNOWN_FLAG);
     expect((recorded!.p_verdict as Verdict).placards.required.map((p) => p.placard)).toContain("FLAMMABLE");
+  });
+});
+
+describe("executeManualAnalysis — placards proposed from a driver's scanned BOL wait for a person (LOAD-WIZARD-PLAN D-LW2.7)", () => {
+  const LOAD = "load-1";
+  const ORG = "org-1";
+  const run = async (sourceReadId: string | null) => {
+    const rec = createSupabaseRecorder({
+      tables: {
+        hazmat_loads: [{ id: LOAD, ...gasLoad, trailer_id: "trailer-1", source_read_id: sourceReadId }],
+        trailers: [{ id: "trailer-1", trailer_type: "tanker", cargo_capacity_gal: null, cargo_compartments: null }],
+      },
+      rpc: (fn) => (fn === "org_module_enabled" ? true : null),
+    });
+    await executeManualAnalysis(rec.client, ORG, LOAD, "run-1");
+    return rec.rpcs().find((r) => r.fn === "record_hazmat_run")?.args as Record<string, unknown>;
+  };
+
+  it("flags every run on a record with a source read, so it never auto-clears, and the flag is no violation", async () => {
+    const recorded = await run("read-1");
+    expect(recorded.p_flags).toContain(HAZMAT_PERSON_APPROVES_FLAG);
+    expect(recorded.p_outcome).toBe("flagged");
+    expect(hazmatHasViolation([HAZMAT_PERSON_APPROVES_FLAG])).toBe(false);
+    expect(hazmatUnclearableReason([HAZMAT_PERSON_APPROVES_FLAG])).toBeNull();
+  });
+
+  it("adds nothing to a record the office made", async () => {
+    expect((await run(null)).p_flags).not.toContain(HAZMAT_PERSON_APPROVES_FLAG);
   });
 });

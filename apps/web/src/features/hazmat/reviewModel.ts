@@ -69,6 +69,8 @@ const FLAG_LABELS: Record<string, { label: string; tier: ReviewTier }> = {
   budget_exhausted: { label: "Extraction token budget exhausted — re-run after topping up (cannot be cleared as-is).", tier: "violation" },
   entitlement_revoked: { label: "HazmatGuard entitlement was revoked mid-run.", tier: "violation" },
   extraction_disabled: { label: "Extraction is turned off — use the manual path.", tier: "conditional" },
+  // W6b (D-LW2.7): placards proposed from a driver's scanned BOL always wait for a person — the standard attestation is the approval.
+  placards_await_person: { label: "Proposed from the driver's scanned BOL. Check the placards against the paper, then clear the load to approve them.", tier: "conditional" },
 };
 
 const PREFIX_LABELS: Array<{ prefix: string; tier: ReviewTier; make: (rest: string) => string }> = [

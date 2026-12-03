@@ -88,13 +88,15 @@ export function personRow(alertKey: AlertKey, rows: readonly RecipientRow[], mem
   // The API lists only people who can open the alert's section on the carrier's own Permissions page —
   // somebody given it by name included — so the member is stated as a viewer here rather than judged
   // again from the shipped role matrix, which is the mistake Q-HT8 removed.
-  // An alert gated by a screen (Lumper fees) states the screen the same way.
+  // An alert gated by a screen (Lumper fees) states the screen the same way, and an alert whose audience is
+  // per event (`doors`: the urgent follow-up, one desk per section, D-ORC41) states every door's.
   const def = alertDefinition(alertKey);
+  const doors = def.doors ?? [def];
   const viewer = {
     userId: member.userId,
     role: member.role as UserRole,
-    sections: def.section ? { [def.section]: "view" as const } : {},
-    surfaces: def.surface ? { [def.surface]: true } : {},
+    sections: Object.fromEntries(doors.flatMap((s) => (s.section ? [[s.section, "view" as const]] : []))),
+    surfaces: Object.fromEntries(doors.flatMap((s) => (s.surface ? [[s.surface, true]] : []))),
   };
   const always = alertsForMember(alertKey, toRoutes(rows, []), viewer).always;
   return {

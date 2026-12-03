@@ -29,6 +29,11 @@ const steps = computed(() => (run.value ? runRows(run.value, holdLabels.value) :
  * Confirm or Reject the action a run prepared in `confirm` mode (ORC-C4, through ORC-K4b's route). The buttons
  * show only to whoever the API would let decide it: `manage` on the capability's own `sectionRequired`, read
  * from the registry — the same `callerCanManage` the route asks, never a role list here.
+ *
+ * AND only to whoever may act on this CASE (`detail.canAct`, the API's `caseAccess` answer). The on-call view
+ * of another desk's urgent case is read-only (D-ORC41; Q-ORC12's follow-on is unruled, ORC-C4 log finding 4),
+ * and until 2026-12-03 an on-call admin or safety manager there was still offered Confirm and Reject because
+ * only the capability's section was asked. Deciding a run's step is acting on the case it works.
  */
 const session = useSessionStore();
 const toast = useToastStore();
@@ -36,7 +41,7 @@ const decide = useOpsActionDecision();
 const pending = computed(() => (run.value ? pendingConfirm(run.value) : null));
 const canDecide = computed(() => {
   const ac = pending.value ? ACTION_REGISTRY[pending.value.capability] : undefined;
-  return !!ac && session.can(ac.sectionRequired);
+  return !!ac && props.detail.canAct && session.can(ac.sectionRequired);
 });
 async function decideIt(decision: "confirm" | "reject") {
   if (!pending.value) return;
@@ -70,6 +75,7 @@ async function decideIt(decision: "confirm" | "reject") {
         <AppButton size="sm" variant="primary" :disabled="decide.isPending.value" data-test="run-confirm-yes" @click="decideIt('confirm')">Confirm</AppButton>
         <AppButton size="sm" variant="secondary" :disabled="decide.isPending.value" data-test="run-confirm-no" @click="decideIt('reject')">Reject</AppButton>
       </div>
+      <p v-else-if="!detail.canAct" class="text-xs text-ink-tertiary">Read-only here: the desk that lists this case confirms it.</p>
       <p v-else class="text-xs text-ink-tertiary">Somebody who manages this step's section confirms it.</p>
     </div>
     <p v-if="run.truncated" class="mt-1 text-xs text-ink-muted">Showing the latest steps; the start is cut.</p>
