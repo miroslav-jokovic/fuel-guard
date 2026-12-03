@@ -1,0 +1,74 @@
+// The two reads detectors and spacing gates use (OPERATIONS-ORCHESTRATOR-PLAN ORC-K3b), beside store.ts so
+// `supabaseOpsStore` stays inside its function and file budgets. Same rules as store.ts: only this module names an
+// `ops_*` table, and every read names its org (`expectOrgScoped`):
+// proven by store.test.ts "every table read names its org; the global switch is the one table with none (0700)".
+//
+// Both read EVERY row, page by page (audit 2026-12-03, defect 4). They used to stop at `.limit(5000)` and say
+// nothing: a detector past the cap would not see a signal's earlier run and start a second one, and a spacing gate
+// would not see its own earlier text and send another — a silent truncation that ends as a duplicate message. And
+// PostgREST answers at most 1,000 rows a request whatever the limit says, so the cap was never even 5,000.
+// `fetchAllPaged` pages until a short page, in a stable order (created_at, id) so no row is skipped or read twice
+// across pages; `fetchAllPagedIn` also cuts the id lists, whose URL is the other ceiling (packages/shared paging.ts).
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { fetchAllPaged, fetchAllPagedIn, type OpsRunState, type OpsStepOutcome } from "@silvicom/shared";
+import type { OpsActRecord, OpsSourceRun } from "./store.js";
+import { approvedPendingActs } from "./storeRails.js";
+
+const fail = (what: string, error: { message: string } | null): never => {
+  throw new Error(`ops store: ${what} failed: ${error?.message ?? "no data"}`);
+};
+
+export async function readRunsForSources(admin: SupabaseClient, orgId: string, playbookKey: string, sourceKind: string, sourceIds: readonly string[], since: string): Promise<OpsSourceRun[]> {
+  if (sourceIds.length === 0) return [];
+  type Row = { source_id: string; state: OpsRunState; reason: string | null };
+  // `created_at >= since` keeps the read inside the months the signals can have runs in (partition pruning).
+  const rows = await fetchAllPagedIn<Row>(sourceIds, (ids) => (from, to) =>
+    admin
+      .from("ops_playbook_runs")
+      .select("source_id, state, reason")
+      .eq("org_id", orgId)
+      .eq("playbook_key", playbookKey)
+      .eq("source_kind", sourceKind)
+      .in("source_id", [...ids])
+      .gte("created_at", since)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to),
+  ).catch((e: Error) => fail("runs for sources", e));
+  return rows.map((r) => ({ sourceId: r.source_id, state: r.state, reason: r.reason }));
+}
+
+type StepRow = { run_id: string; run_created_at: string; step_key: string; detail: { driverId?: string | null; decisionStepKey?: string } | null; created_at: string };
+
+export async function readRecentActs(admin: SupabaseClient, orgId: string, playbookKey: string, outcomes: readonly OpsStepOutcome[], since: string): Promise<OpsActRecord[]> {
+  const recorded = await fetchAllPaged<StepRow>((from, to) =>
+    admin
+      .from("ops_playbook_steps")
+      .select("run_id, run_created_at, step_key, detail, created_at")
+      .eq("org_id", orgId)
+      .eq("kind", "act")
+      .in("outcome", outcomes as string[])
+      .gte("created_at", since)
+      .eq("detail->>playbook", playbookKey)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to),
+  ).catch((e: Error) => fail("recent acts", e));
+  // D-ORC39: a confirmed action still waiting to run is an act already, under its decision's key.
+  const steps = [...recorded, ...(outcomes.includes("acted") ? ((await approvedPendingActs(admin, orgId, playbookKey, since)) as StepRow[]) : [])];
+  if (steps.length === 0) return [];
+  const runIds = [...new Set(steps.map((x) => x.run_id))];
+  const oldest = steps.reduce((m, x) => (x.run_created_at < m ? x.run_created_at : m), steps[0]!.run_created_at);
+  const runs = await fetchAllPagedIn<{ id: string; source_id: string | null }>(runIds, (ids) => (from, to) =>
+    admin
+      .from("ops_playbook_runs")
+      .select("id, source_id")
+      .eq("org_id", orgId)
+      .in("id", [...ids])
+      .gte("created_at", oldest)
+      .order("id", { ascending: true })
+      .range(from, to),
+  ).catch((e: Error) => fail("recent acts' runs", e));
+  const source = new Map(runs.map((r) => [r.id, r.source_id]));
+  return steps.map((x) => ({ runId: x.run_id, sourceId: source.get(x.run_id) ?? null, stepKey: x.detail?.decisionStepKey ?? x.step_key, driverId: x.detail?.driverId ?? null, at: x.created_at }));
+}
