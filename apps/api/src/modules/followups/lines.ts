@@ -28,6 +28,7 @@ import {
   type FollowUpStatus,
   type FollowUpSubject,
 } from "@silvicom/shared";
+import { mapChunks } from "../../lib/paging.js";
 import type { SamsaraSubjects } from "../roster/index.js";
 
 export interface FollowUpRow {
@@ -121,12 +122,18 @@ export async function readFollowUpRow(admin: SupabaseClient, orgId: string, id: 
   return (data as unknown as FollowUpRow | null) ?? null;
 }
 
-/** The rows the urgent bell names (WD6). Org-scoped; ids the org does not own come back as nothing. */
+/**
+ * The rows the urgent bell names (WD6). Org-scoped; ids the org does not own come back as nothing. In
+ * `mapChunks`, as `readRecentCalls` below must be: an urgent storm is the day this list is longest.
+ */
 export async function readFollowUpsByIds(admin: SupabaseClient, orgId: string, ids: readonly string[]): Promise<FollowUpRow[]> {
   if (ids.length === 0) return [];
-  const { data, error } = await admin.from("follow_ups").select(FOLLOW_UP_COLUMNS).eq("org_id", orgId).in("id", [...ids]);
-  if (error) throw new Error(`follow_ups bell: ${error.message}`);
-  return (data ?? []) as unknown as FollowUpRow[];
+  const parts = await mapChunks([...new Set(ids)], async (chunk) => {
+    const { data, error } = await admin.from("follow_ups").select(FOLLOW_UP_COLUMNS).eq("org_id", orgId).in("id", chunk);
+    if (error) throw new Error(`follow_ups bell: ${error.message}`);
+    return (data ?? []) as unknown as FollowUpRow[];
+  });
+  return parts.flat();
 }
 
 /** The Samsara ids a set of lines needs the roster to resolve. */
@@ -310,19 +317,33 @@ function workflowOf(
   };
 }
 
-/** The No answer / Called record of each open line in the last two days — enough for "can't reach". */
+/**
+ * The No answer / Called record of each open line in the last two days — enough for "can't reach".
+ *
+ * ── IN THE HOUSE'S `.in()` CHUNKS, NEVER ONE LIST OF EVERY OPEN LINE ───────────────────────────
+ * This read once sent every open line's id in one URL. On 2026-12-03 production crossed ~395 open lines,
+ * the URL passed ~15.8 KB, and PostgREST's answer came back with headers over Node 22's 16 KB limit: undici
+ * refused it (`UND_ERR_HEADERS_OVERFLOW`, surfaced as "fetch failed"), and the whole desk — every tab, since
+ * the list endpoint awaits this read — answered 500 for every user. Nothing had changed in the code; the
+ * desk had simply grown. `mapChunks` (IN_LIST_CHUNK, 50 ids, ~2 KB) is the rule every other id-list read in
+ * the API already follows.
+ */
 export async function readRecentCalls(admin: SupabaseClient, orgId: string, ids: readonly string[], nowMs: number): Promise<Map<string, { action: string; at: string }[]>> {
   const out = new Map<string, { action: string; at: string }[]>();
   if (ids.length === 0) return out;
-  const { data, error } = await admin
-    .from("follow_up_actions")
-    .select("follow_up_id, action, created_at")
-    .eq("org_id", orgId)
-    .in("follow_up_id", [...ids])
-    .in("action", ["no_answer", "called", "sent_to_shop"])
-    .gte("created_at", new Date(nowMs - 2 * 86_400_000).toISOString());
-  if (error) throw new Error(`follow_up_actions recent: ${error.message}`);
-  for (const a of (data ?? []) as { follow_up_id: string; action: string; created_at: string }[]) {
+  const since = new Date(nowMs - 2 * 86_400_000).toISOString();
+  const parts = await mapChunks([...new Set(ids)], async (chunk) => {
+    const { data, error } = await admin
+      .from("follow_up_actions")
+      .select("follow_up_id, action, created_at")
+      .eq("org_id", orgId)
+      .in("follow_up_id", chunk)
+      .in("action", ["no_answer", "called", "sent_to_shop"])
+      .gte("created_at", since);
+    if (error) throw new Error(`follow_up_actions recent: ${error.message}`);
+    return (data ?? []) as { follow_up_id: string; action: string; created_at: string }[];
+  });
+  for (const a of parts.flat()) {
     const list = out.get(a.follow_up_id) ?? [];
     list.push({ action: a.action, at: a.created_at });
     out.set(a.follow_up_id, list);
