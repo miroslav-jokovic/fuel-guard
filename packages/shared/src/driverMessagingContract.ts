@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { defineAction, type ActionContract } from "./capabilities/action.js";
+import { recordId } from "./recordId.js";
 
 /**
  * How the orchestrator reaches a driver (OPERATIONS-ORCHESTRATOR-PLAN D-ORC18, amended by the owner's ruling
@@ -37,16 +38,16 @@ export const DRIVER_SMS_TEXT_MAX = 1600;
 
 const actionInput = (max: number) =>
   z.object({
-    driverId: z.uuid(),
+    driverId: recordId(),
     text: z.string().trim().min(1).max(max),
     /**
      * The idempotency key, chosen BEFORE the call (D-ORC14): for the app it IS the `messages.id`, so a replay
      * collides with the posted row; for SMS it is the ledger's key, checked before Telnyx is called.
      */
-    messageId: z.uuid(),
-    caseId: z.uuid().nullable().default(null),
-    runId: z.uuid().nullable().default(null),
-    actionId: z.uuid().nullable().default(null),
+    messageId: recordId(),
+    caseId: recordId().nullable().default(null),
+    runId: recordId().nullable().default(null),
+    actionId: recordId().nullable().default(null),
     templateKey: z.string().trim().min(1).max(120).nullable().default(null),
   });
 
