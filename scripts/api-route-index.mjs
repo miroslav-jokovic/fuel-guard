@@ -22,7 +22,11 @@ import { join } from "node:path";
 
 // 271 → 275 (ORC-K4b, 2026-12-03): the orchestrator's four settings routes are the admin's alone by ruling
 // (Q-ORC7, `requireAdminOnly("ops.playbooks")`); a section gate would hand them to every fleet manager.
-const ROLE_GATED_CEILING = 275;
+// 275 → 289 (D-ORC37, 2026-12-03): `GET`/`POST /api/me/message-choices`, a driver stopping or resuming a
+// message category for THEMSELVES. A person's own consent, so the driver role test and no section; a scoped
+// API token is never a driver, so it loses nothing. Two routes count fourteen: the walker lists every
+// `meRouter` route under each of the seven `/api/me*` mounts (`/api/me/alerts/loads` is in the index too).
+const ROLE_GATED_CEILING = 289;
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const TARGET = join(ROOT, "docs/api/ROUTES.generated.md");
