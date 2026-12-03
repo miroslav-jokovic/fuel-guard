@@ -4,7 +4,7 @@ import { supabase } from "@/lib/supabase";
 import { apiFetch } from "@/lib/api";
 
 const COLS =
-  "id, name, dot_number, address_line1, city, state, postal_code, allowed_domains, operating_hours, notification_emails, notifications_enabled, detection_epoch";
+  "id, name, dot_number, address_line1, city, state, postal_code, dispatch_phone_e164, allowed_domains, operating_hours, notification_emails, notifications_enabled, detection_epoch";
 
 export function useOrgSettingsQuery() {
   return useQuery({

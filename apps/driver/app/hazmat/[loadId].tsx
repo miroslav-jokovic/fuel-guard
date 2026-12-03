@@ -22,6 +22,7 @@ import type { MaterialSymbolName } from '@/theme/materialSymbols.generated';
 import { driverPlacardView, type DriverPlacardView } from '@silvicom/shared';
 import { apiFetch } from '@/lib/api';
 import { useFeatures } from '@/session/useFeatures';
+import { useDispatchLine } from '@/session/useDispatchLine';
 
 interface Citation { cfr: string; interpretation?: string }
 interface Finding { ruleId: string; tier: string; message: string; citations: Citation[] }
@@ -163,12 +164,15 @@ export default function HazmatVerdictScreen() {
  * before that the driver is told who it waits on, never shown an unchecked proposal to copy (D-LW2.7).
  */
 function PlacardSection({ view }: { view: DriverPlacardView }) {
+  // D-LW8 / Q-LW7: while placards wait or were sent back, dispatch is one tap away — when the office set its line.
+  const dispatch = useDispatchLine();
+  const callProps = dispatch.call ? { actionLabel: 'Call dispatch', onAction: dispatch.call } : {};
   if (view.kind === 'closed' || view.kind === 'analyzing') return null;
   if (view.kind === 'waiting_approval') {
-    return <Banner tone="info" message="Waiting for your dispatcher to approve the placards. Don't placard yet." />;
+    return <Banner tone="info" message="Waiting for your dispatcher to approve the placards. Don't placard yet." {...callProps} />;
   }
   if (view.kind === 'sent_back') {
-    return <Banner tone="danger" message="Your dispatcher sent the placards back. Call dispatch before you leave." />;
+    return <Banner tone="danger" message="Your dispatcher sent the placards back. Call dispatch before you leave." {...callProps} />;
   }
   if (view.placards.length === 0) {
     return (

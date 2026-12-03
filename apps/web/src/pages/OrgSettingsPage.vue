@@ -24,6 +24,7 @@ const form = reactive({
   city: "",
   state: "",
   postalCode: "",
+  dispatchPhone: "",
   allowedDomains: "",
   open24_7: false,
   start: "05:00",
@@ -41,6 +42,7 @@ watch(
     form.city = o.city ?? "";
     form.state = o.state ?? "";
     form.postalCode = o.postal_code ?? "";
+    form.dispatchPhone = o.dispatch_phone_e164 ?? "";
     form.allowedDomains = (o.allowed_domains ?? []).join(", ");
     const oStart = o.operating_hours?.start ?? "05:00";
     const oEnd = o.operating_hours?.end ?? "20:00";
@@ -68,6 +70,7 @@ async function onSave() {
     city: form.city.trim(),
     state: form.state.trim(),
     postal_code: form.postalCode.trim(),
+    dispatch_phone: form.dispatchPhone.trim(),
     // Blank means no restriction, sent as [] (Q-SET4) — a stray trailing comma is not a domain.
     allowed_domains: form.allowedDomains
       .split(",")
@@ -129,6 +132,21 @@ async function onSave() {
               v-model="form.dotNumber"
               placeholder="e.g. 1234567"
               :invalid="Boolean(fieldErr.dot_number)"
+            />
+          </FormField>
+          <FormField
+            v-slot="{ id }"
+            class="mt-4"
+            label="Dispatch line"
+            hint="The number drivers call from the app when they need dispatch now, such as placards waiting for approval. Leave blank to show drivers no call button."
+            :error="fieldErr.dispatch_phone"
+          >
+            <BaseInput
+              :id="id"
+              v-model="form.dispatchPhone"
+              type="tel"
+              placeholder="e.g. (312) 555-0100"
+              :invalid="Boolean(fieldErr.dispatch_phone)"
             />
           </FormField>
           <FormField
