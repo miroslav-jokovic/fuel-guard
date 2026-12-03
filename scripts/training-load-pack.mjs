@@ -22,6 +22,8 @@
  *   TRAINING_LOAD_EMAIL=… TRAINING_LOAD_PASSWORD=… node scripts/training-load-pack.mjs --target staging [--publish] <pack>…
  *   TRAINING_LOAD_EMAIL=you@… node scripts/training-load-pack.mjs --target production --yes-production --samsara-ok --publish <pack>…
  *   … add --prepare-again to make an unpublished film's phone copies again with the current encode
+ *   … add --new-film to upload the pack's film as a NEW version of a lesson whose unpublished cut is an older film
+ *   … add --link-to "Name,+1 312 555 0188" to get a test link to the course after it is published
  *
  * `--samsara-ok` is plan §11.6's gate (Q-ST15): the packs show Samsara's own app screens, so production needs
  * the carrier's confirmation that it may — the owner, as the org's Samsara admin, gave it on 2026-12-01
@@ -29,7 +31,7 @@
  * put screens there by accident.
  */
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { catalogueOf, connect, putSigned, resolveTarget, waitAllReady } from "./lib/training-api.mjs";
 // The engine the API and the driver's page play by, so a practice the API would refuse fails here, offline.
@@ -44,7 +46,7 @@ const opt = (n) => {
   const i = args.indexOf(n);
   return i >= 0 ? args[i + 1] : undefined;
 };
-const valued = new Set(["--target"]);
+const valued = new Set(["--target", "--link-to"]);
 const packDirs = args.filter((a, i) => !a.startsWith("--") && !valued.has(args[i - 1])).map((p) => resolve(p));
 
 /** The segment rule (`publishBlockers`, D-TR14/D-TR15), checked before any network call. */
@@ -125,10 +127,36 @@ if (isProduction && !(flag("--yes-production") && flag("--samsara-ok"))) {
 }
 const target = resolveTarget(targetName);
 const { api, signOut } = await connect({ target, targetName, isProduction });
-const { ensureCourse, ensureLesson, versionOf } = catalogueOf(api);
+const { catalogue, ensureCourse, ensureLesson, versionOf } = catalogueOf(api);
+
+/**
+ * `--new-film` (2026-12-03): the re-recorded films replace cuts that were loaded on 2026-12-02 and never
+ * published. Such a cut is `ready`, and `versionOf` prefers a ready cut, so the loader kept the old film and
+ * only topped up its questions; and only a PUBLISHED cut can be withdrawn (`withdrawVersion`). So the new
+ * film goes up as the lesson's next version, and the version it made is remembered beside the pack, in
+ * `.uploaded.json`, keyed by target and by the film's sha256: a rerun finds that version again instead of
+ * uploading twice, and a film changed since makes another. The old unpublished cut stays as it was — no
+ * driver can be sent an unpublished cut, and publishing the new one is what the office acts on.
+ */
+const NEW_FILM = flag("--new-film");
+const sentFile = (p) => join(p.dir, ".uploaded.json");
+const shaOf = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const readSent = (p) => (existsSync(sentFile(p)) ? JSON.parse(readFileSync(sentFile(p), "utf8")) : {});
+function remember(p, versionId, sha256) {
+  writeFileSync(sentFile(p), JSON.stringify({ ...readSent(p), [targetName]: { sha256, versionId } }, null, 2) + "\n");
+}
+async function versionFor(lessonId, p) {
+  if (!NEW_FILM) return versionOf(lessonId);
+  const sent = readSent(p)[targetName];
+  if (!sent || sent.sha256 !== shaOf(readFileSync(p.film))) return null;
+  for (const c of await catalogue())
+    for (const l of c.lessons)
+      if (l.id === lessonId) return l.versions.find((v) => v.id === sent.versionId && v.state !== "withdrawn" && v.state !== "failed") ?? null;
+  return null;
+}
 
 async function ensureUpload(lessonId, p) {
-  const have = await versionOf(lessonId);
+  const have = await versionFor(lessonId, p);
   // A draft is an upload that was never confirmed; it is replaced, never confirmed (see training-load.mjs).
   if (have && have.state !== "draft") return;
   const bytes = readFileSync(p.film);
@@ -136,13 +164,14 @@ async function ensureUpload(lessonId, p) {
   const place = await api("/uploads", { method: "POST", body: { lessonId, fileName: basename(p.film), bytes: bytes.length, sha256 } });
   const put = await putSigned(place.uploadUrl, bytes, basename(p.film), "video/mp4");
   if (!put.ok) throw new Error(`${basename(p.film)} did not upload: ${put.status} ${(await put.text()).slice(0, 200)}`);
+  if (NEW_FILM) remember(p, place.versionId, sha256);
   await api(`/versions/${place.versionId}/uploaded`, { method: "POST" });
   console.log(`  ${p.lesson.title}: uploaded ${basename(p.film)} (${(bytes.length / 1e6).toFixed(1)} MB); preparing for phones`);
 }
 
 async function load(p, lessonId) {
   console.log(`Lesson ${p.lesson.title}`);
-  const v = await versionOf(lessonId);
+  const v = await versionFor(lessonId, p);
   if (v.state === "published") {
     console.log(`  already published (${v.questionCount} questions) — left as it is`);
     return;
@@ -197,13 +226,13 @@ try {
   // from the upload it has. Unpublished only — the API refuses a published one, as drivers saw it.
   if (flag("--prepare-again")) {
     for (const { lessonId, label } of lessons) {
-      const v = await versionOf(lessonId);
+      const v = await versionFor(lessonId, lessons.find((x) => x.lessonId === lessonId).p);
       if (v?.state !== "ready") continue;
       await api(`/versions/${v.id}/prepare-again`, { method: "POST" });
       console.log(`  ${label}: preparing again`);
     }
   }
-  await waitAllReady(api, versionOf, lessons);
+  await waitAllReady(api, (id) => versionFor(id, lessons.find((x) => x.lessonId === id).p), lessons);
   for (const { p, lessonId } of lessons) {
     try {
       await load(p, lessonId);
@@ -211,6 +240,14 @@ try {
       failed++;
       console.error(`  ✗ ${e.message}`);
     }
+  }
+  // `--link-to "Name,phone"`: the office's "send by phone number" (0663) with no texting agreement, so the
+  // link comes back to copy (D-TR11) — how the owner walks the published course as a driver would.
+  const to = opt("--link-to");
+  if (to && !failed) {
+    const [name, phone] = to.split(",").map((x) => x.trim());
+    const out = (await api("/assignments/phone", { method: "POST", body: { name, phone, courseId, textsAgreed: false } })).sent;
+    console.log(out.link ? `Test link for ${name}: ${out.link}` : `Sent to ${name} by ${out.via}${out.detail ? ` (${out.detail})` : ""}`);
   }
 } catch (e) {
   failed = packs.length;
