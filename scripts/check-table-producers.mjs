@@ -140,7 +140,8 @@ const WAIVERS = new Map([
   // OPERATIONS-ORCHESTRATOR-PLAN ORC-K2 (0691) is schema-only: a migration and its first reader never share a merge.
   // Runs, steps, actions and action events need no entry — 0691's own RPCs write them. These two are written by
   // ORC-K4's admin-only settings + promotion API (modules/ops/), and leave in that merge.
-  ["ops_playbook_settings", "OPERATIONS-ORCHESTRATOR-PLAN ORC-K4 — /settings/operations writes mode, pilot, holdout, limits"],
+  // ops_playbook_settings left on 2026-12-02 in ORC-K3: the runner reads it before every action (a read is
+  // producer evidence here); ORC-K4's route writes it.
   ["ops_promotions", "OPERATIONS-ORCHESTRATOR-PLAN ORC-K4 — the promotion route records each owner decision"],
 ]);
 

@@ -1,0 +1,248 @@
+// The ops module's store (OPERATIONS-ORCHESTRATOR-PLAN D-ORC3, ORC-K3): the only code that names an `ops_*`
+// table or RPC. The runner talks to this interface, so its tests drive an in-memory store and the SQL rules
+// stay where 0691's matrix proves them (supabase/tests/ops-engine.test.mjs).
+//
+// ORG-SCOPED: every read and write names its org, except the global switch, which has none (0700).
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { OpsActionEventType, OpsActionStatus, OpsMode, OpsRunOutcome, OpsRunState, OpsStepKind, OpsStepOutcome } from "@silvicom/shared";
+
+export interface OpsRunRow {
+  id: string;
+  created_at: string;
+  org_id: string;
+  playbook_key: string;
+  playbook_version: number;
+  subject_kind: string;
+  subject_id: string;
+  vehicle_id: string | null;
+  source_kind: string | null;
+  source_id: string | null;
+  state: OpsRunState;
+  due_at: string;
+  locked_by: string | null;
+  attempts: number;
+  version: number;
+}
+
+export type OpsSettle =
+  | { event: "wait"; dueAt: string }
+  | { event: "request_confirm" }
+  | { event: "resolve"; outcome: OpsRunOutcome }
+  | { event: "hold"; reason: string }
+  | { event: "fail"; reason: string }
+  | { event: "cancel"; reason: string };
+
+export interface OpsStepInput {
+  orgId: string;
+  run: OpsRunRow;
+  stepKey: string;
+  attempt: number;
+  kind: OpsStepKind;
+  outcome: OpsStepOutcome;
+  holdReason?: string | null;
+  mode?: OpsMode | null;
+  principal?: string | null;
+  factsHash?: string | null;
+  actionId?: string | null;
+  detail?: Record<string, unknown> | null;
+}
+
+export interface OpsSwitches {
+  /** `ops.disabled` (0700). True when the row could not be read — fail closed. */
+  globalDisabled: boolean;
+  playbookMode: OpsMode | null;
+  orgCap: OpsMode | null;
+  pilotVehicleIds: string[];
+  holdoutVehicleIds: string[];
+  limits: { perDriverPerDay?: number; perOrgPerDay?: number } | null;
+}
+
+export interface OpsStore {
+  ensurePartitions(): Promise<string[]>;
+  claimRuns(worker: string, limit: number, leaseSeconds: number): Promise<OpsRunRow[]>;
+  settleRun(run: OpsRunRow, worker: string, s: OpsSettle): Promise<void>;
+  recordStep(s: OpsStepInput): Promise<{ stepId: string; replayed: boolean }>;
+  openAction(a: { orgId: string; run: OpsRunRow; stepKey: string; attempt: number; capability: string; principal: string; request: Record<string, unknown> }): Promise<{ actionId: string; status: OpsActionStatus; replayed: boolean }>;
+  readAction(orgId: string, actionId: string): Promise<{ status: OpsActionStatus; approvedBy: string | null } | null>;
+  actionTransition(orgId: string, actionId: string, event: OpsActionEventType, result?: Record<string, unknown> | null, error?: string | null): Promise<OpsActionStatus>;
+  /** Read before EVERY action (D-ORC11) — never cached across actions. */
+  readSwitches(orgId: string, playbookKey: string): Promise<OpsSwitches>;
+  /** Steps of one outcome this playbook took for the org since `since`; per driver when one is named. */
+  countSteps(orgId: string, playbookKey: string, outcomes: readonly OpsStepOutcome[], since: string, driverId: string | null): Promise<number>;
+  /** The step already recorded for this key, if any — how a replay finds what it decided before. */
+  readStep(orgId: string, run: OpsRunRow, stepKey: string, attempt: number): Promise<{ outcome: OpsStepOutcome; actionId: string | null } | null>;
+  /** Opens a run for a subject, or joins the one already open (0691 ops_start_run). Called by detectors. */
+  startRun(r: { orgId: string; playbookKey: string; version: number; subjectKind: string; subjectId: string; vehicleId?: string | null; sourceKind?: string | null; sourceId?: string | null }): Promise<{ runId: string; created: boolean }>;
+  /**
+   * ELAPSED waits of a run — its cycle is this + 1, the attempt every action key of the cycle uses. Only a
+   * wait whose due time has passed counts: the wait step is written before the run is settled, so a process
+   * that dies between the two must find the SAME cycle on replay, not the next one (which would act again).
+   */
+  countWaits(orgId: string, run: OpsRunRow, now: Date): Promise<number>;
+}
+
+const fail = (what: string, error: { message: string } | null): never => {
+  throw new Error(`ops store: ${what} failed: ${error?.message ?? "no data"}`);
+};
+
+export function supabaseOpsStore(admin: SupabaseClient): OpsStore {
+  return {
+    async ensurePartitions() {
+      const { data, error } = await admin.rpc("ops_ensure_partitions");
+      if (error) fail("ops_ensure_partitions", error);
+      return ((data ?? []) as Array<string | Record<string, string>>).map((r) => (typeof r === "string" ? r : Object.values(r)[0]!));
+    },
+
+    async claimRuns(worker, limit, leaseSeconds) {
+      const { data, error } = await admin.rpc("ops_claim_runs", { p_worker: worker, p_limit: limit, p_lease_seconds: leaseSeconds });
+      if (error) fail("ops_claim_runs", error);
+      return (data ?? []) as OpsRunRow[];
+    },
+
+    async settleRun(run, worker, s) {
+      const { error } = await admin.rpc("ops_settle_run", {
+        p_run: run.id,
+        p_run_created_at: run.created_at,
+        p_worker: worker,
+        p_version: run.version,
+        p_event: s.event,
+        p_due_at: s.event === "wait" ? s.dueAt : null,
+        p_outcome: s.event === "resolve" ? s.outcome : null,
+        p_reason: "reason" in s ? s.reason : null,
+      });
+      if (error) fail(`ops_settle_run(${s.event})`, error);
+    },
+
+    async recordStep(s) {
+      const { data, error } = await admin.rpc("ops_record_step", {
+        p_org: s.orgId,
+        p_run: s.run.id,
+        p_run_created_at: s.run.created_at,
+        p_step_key: s.stepKey,
+        p_attempt: s.attempt,
+        p_kind: s.kind,
+        p_outcome: s.outcome,
+        p_playbook_version: s.run.playbook_version,
+        p_hold_reason: s.holdReason ?? null,
+        p_mode: s.mode ?? null,
+        p_principal: s.principal ?? null,
+        p_facts_hash: s.factsHash ?? null,
+        p_action: s.actionId ?? null,
+        p_detail: s.detail ?? null,
+      });
+      const row = (Array.isArray(data) ? data[0] : data) as { step_id: string; replayed: boolean } | null;
+      if (error || !row) return fail("ops_record_step", error);
+      return { stepId: row.step_id, replayed: row.replayed };
+    },
+
+    async openAction(a) {
+      const { data, error } = await admin.rpc("ops_open_action", {
+        p_org: a.orgId,
+        p_run: a.run.id,
+        p_run_created_at: a.run.created_at,
+        p_step_key: a.stepKey,
+        p_attempt: a.attempt,
+        p_capability: a.capability,
+        p_principal: a.principal,
+        p_request: a.request,
+      });
+      const row = (Array.isArray(data) ? data[0] : data) as { action_id: string; status: OpsActionStatus; replayed: boolean } | null;
+      if (error || !row) return fail("ops_open_action", error);
+      return { actionId: row.action_id, status: row.status, replayed: row.replayed };
+    },
+
+    async readAction(orgId, actionId) {
+      const { data, error } = await admin.from("ops_actions").select("status, approved_by").eq("org_id", orgId).eq("id", actionId).maybeSingle();
+      if (error) fail("read ops_actions", error);
+      const row = data as { status: OpsActionStatus; approved_by: string | null } | null;
+      return row ? { status: row.status, approvedBy: row.approved_by } : null;
+    },
+
+    async actionTransition(orgId, actionId, event, result = null, err = null) {
+      const { data, error } = await admin.rpc("ops_action_transition", { p_org: orgId, p_action: actionId, p_event: event, p_result: result, p_error: err });
+      if (error) fail(`ops_action_transition(${event})`, error);
+      return data as OpsActionStatus;
+    },
+
+    async readSwitches(orgId, playbookKey) {
+      const [global, settings] = await Promise.all([
+        admin.from("ops_global_switch").select("disabled").eq("id", true).maybeSingle(),
+        admin.from("ops_playbook_settings").select("playbook_key, mode, pilot_vehicle_ids, holdout_vehicle_ids, limits").eq("org_id", orgId).in("playbook_key", [playbookKey, "*"]),
+      ]);
+      if (settings.error) fail("read ops_playbook_settings", settings.error);
+      type Row = { playbook_key: string; mode: OpsMode; pilot_vehicle_ids: string[] | null; holdout_vehicle_ids: string[] | null; limits: OpsSwitches["limits"] };
+      const rows = (settings.data ?? []) as Row[];
+      const own = rows.find((r) => r.playbook_key === playbookKey) ?? null;
+      const cap = rows.find((r) => r.playbook_key === "*") ?? null;
+      const g = global.data as { disabled: boolean } | null;
+      return {
+        // No row, or an error reading it, is "disabled": a kill switch that fails open is not one.
+        globalDisabled: global.error !== null || g === null || g.disabled,
+        playbookMode: own?.mode ?? null,
+        orgCap: cap?.mode ?? null,
+        pilotVehicleIds: own?.pilot_vehicle_ids ?? [],
+        holdoutVehicleIds: own?.holdout_vehicle_ids ?? [],
+        limits: own?.limits ?? null,
+      };
+    },
+
+    async countSteps(orgId, playbookKey, outcomes, since, driverId) {
+      let q = admin
+        .from("ops_playbook_steps")
+        .select("id", { count: "exact", head: true })
+        .eq("org_id", orgId)
+        .eq("kind", "act")
+        .in("outcome", outcomes as string[])
+        .gte("created_at", since)
+        .eq("detail->>playbook", playbookKey);
+      if (driverId) q = q.eq("detail->>driverId", driverId);
+      const { count, error } = await q;
+      if (error) fail("count ops_playbook_steps", error);
+      return count ?? 0;
+    },
+
+    async readStep(orgId, run, stepKey, attempt) {
+      const { data, error } = await admin
+        .from("ops_playbook_steps")
+        .select("outcome, action_id")
+        .eq("org_id", orgId)
+        .eq("run_id", run.id)
+        .eq("run_created_at", run.created_at)
+        .eq("step_key", stepKey)
+        .eq("attempt", attempt)
+        .maybeSingle();
+      if (error) fail("read ops_playbook_steps", error);
+      const row = data as { outcome: OpsStepOutcome; action_id: string | null } | null;
+      return row ? { outcome: row.outcome, actionId: row.action_id } : null;
+    },
+
+    async startRun(r) {
+      const { data, error } = await admin.rpc("ops_start_run", {
+        p_org: r.orgId,
+        p_playbook: r.playbookKey,
+        p_version: r.version,
+        p_subject_kind: r.subjectKind,
+        p_subject_id: r.subjectId,
+        p_vehicle: r.vehicleId ?? null,
+        p_source_kind: r.sourceKind ?? null,
+        p_source_id: r.sourceId ?? null,
+      });
+      const row = (Array.isArray(data) ? data[0] : data) as { run_id: string; created: boolean } | null;
+      if (error || !row) return fail("ops_start_run", error);
+      return { runId: row.run_id, created: row.created };
+    },
+
+    async countWaits(orgId, run, now) {
+      const { count, error } = await admin
+        .from("ops_playbook_steps")
+        .select("id", { count: "exact", head: true })
+        .eq("org_id", orgId)
+        .eq("run_id", run.id)
+        .eq("run_created_at", run.created_at)
+        .eq("kind", "wait")
+        .lte("detail->>dueAt", now.toISOString());
+      if (error) fail("count waits", error);
+      return count ?? 0;
+    },
+  };
+}

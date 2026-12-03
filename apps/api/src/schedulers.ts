@@ -9,6 +9,7 @@ import { startDqAlertScheduler } from "./modules/evidence/index.js";
 import { startNightlyReconcileScheduler } from "./orchestration/nightlyReconcile.js";
 import { startWarningDeskScheduler } from "./orchestration/warningDesk.js";
 import { startIdleTextsScheduler } from "./orchestration/idleTexts.js";
+import { startOrchestrator } from "./orchestration/opsRegistry.js";
 import { startEfsIngestScheduler } from "./modules/efs/services/efsIngestScheduler.js";
 import { startEfsCardSyncScheduler } from "./modules/efs/services/efsCardSyncScheduler.js";
 import { startEfsSoapPoller } from "./modules/efs/services/efsSoapPoller.js";
@@ -62,6 +63,7 @@ export const SCHEDULERS: readonly ScheduledTask[] = [
   { name: "samsara", lane: "general", start: startSamsaraScheduler }, // background auto-refresh of Samsara data
   { name: "warning-desk", lane: "general", start: startWarningDeskScheduler }, // WARNING-DESK-PLAN WD2/WD3: Samsara warnings → follow-ups every 5m
   { name: "idle-texts", lane: "general", start: startIdleTextsScheduler }, // IDLE-TEXTS-PLAN IT3: every minute, idle episodes and the gate's decision; Watch records would-texts, nothing is sent
+  { name: "ops-runner", lane: "general", start: startOrchestrator }, // OPERATIONS-ORCHESTRATOR ORC-K3: every 30 s, claims due playbook runs; kill switches read before every action; partitions hourly
   { name: "rebuild-on-boot", lane: "general", start: startRebuildOnBoot }, // one-time anomaly rebuild with current rules (rules-only, idempotent)
   { name: "digest", lane: "general", start: startDigestScheduler }, // weekly AI theft digest email
   { name: "ops-briefings", lane: "general", start: startBriefingScheduler }, // ORC-R1: hourly 07:00–11:59 carrier time, daily + Monday weekly operations briefing email; once per period via the delivery ledger
