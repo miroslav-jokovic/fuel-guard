@@ -14,14 +14,17 @@ export interface ConnectionHint {
 export type DataMode = "low" | "normal";
 
 /**
- * Which rendition to play. Measured on film 01 (2026-11-24): 360p is 84 kbps and still readable, 540p
- * 115 kbps, 720p 170 kbps. So:
- *   · "Low data" picked by the driver, Data Saver on, or 2G/3G → the smallest.
+ * Which rendition to play. A rendition is named by its SHORT side (480, 720, 1080, or a portrait screen
+ * recording's own width — transcode.ts since #2918). So:
+ *   · "Low data" picked by the driver, Data Saver on, or 2G/3G → the smallest (film 01's 480 is 48 kbps).
  *   · A fast 4G (≥ 5 Mbps) → the sharpest.
- *   · Otherwise, including a browser that says nothing (Safari) → the middle one: 115 kbps plays on
- *     anything better than an edge of coverage.
+ *   · Otherwise, including a browser that says nothing about its network (every iPhone) → the smallest
+ *     copy at least as sharp as the screen shows it: `screenPx`, the screen's short side in device pixels.
+ *     Until 2026-12-03 this case took "the first copy ≥ 540", so an iPhone (1170 px across) played the
+ *     720 copy of an 800-px Samsara recording stretched 1.6× — the owner's "blurry, not sharp". Film 01's
+ *     1080 is 180 kbps, still well inside what a phone with any coverage carries.
  */
-export function pickHeight(available: readonly number[], mode: DataMode, hint: ConnectionHint | null): number | null {
+export function pickHeight(available: readonly number[], mode: DataMode, hint: ConnectionHint | null, screenPx = 1080): number | null {
   const hs = [...available].sort((a, b) => a - b);
   if (hs.length === 0) return null;
   const smallest = hs[0]!;
@@ -30,8 +33,22 @@ export function pickHeight(available: readonly number[], mode: DataMode, hint: C
   const t = hint?.effectiveType;
   if (t === "slow-2g" || t === "2g" || t === "3g") return smallest;
   if (t === "4g" && (hint?.downlink ?? 0) >= 5) return largest;
-  return hs.find((h) => h >= 540) ?? largest;
+  return hs.find((h) => h >= screenPx * 0.9) ?? largest;
 }
+
+/** The screen's short side in device pixels — the most a film's short side is ever shown at (full screen). */
+export const screenShortPx = (w: number, h: number, dpr: number): number => Math.round(Math.min(w, h) * (dpr > 0 ? dpr : 1));
+
+/**
+ * How long until the film reaches its stop, in wall-clock ms, or 0 when it is there. The page pauses on a
+ * timer set from this, not on `timeupdate`, which fires only every ~250 ms: the old check (`now ≥ end − 250`)
+ * paused up to half a second early, and in 8 of the 27 Samsara parts the narrator was still finishing his
+ * last word then (measured 2026-12-03). 30 ms is one frame — no word is that short.
+ */
+export const untilStop = (nowMs: number, endMs: number, rate = 1): number => {
+  const left = endMs - nowMs;
+  return left <= 30 ? 0 : left / (rate > 0 ? rate : 1);
+};
 
 /** One played span waiting to be sent. */
 export interface QueuedSpan {
