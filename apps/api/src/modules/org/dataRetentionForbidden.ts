@@ -221,6 +221,11 @@ export const RETENTION_FORBIDDEN = [
    */
   "ops_reviews",
   /**
+   * OPS D-ORC31 (0707, engine audit 2026-12-03): which decisions each day's seeded review sample drew. Only those
+   * count as promotion evidence, so the record of the draw is kept as long as the reviews it scoped.
+   */
+  "ops_review_samples",
+  /**
    * The hazmat BOL images a §172 verdict was reached from (0092, and the original-of-record columns
    * 0326 adds to them).
    *
