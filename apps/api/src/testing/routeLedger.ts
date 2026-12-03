@@ -274,6 +274,10 @@ export const ROLE_LIST_WAIVERS = new Map<string, string>([
     "the driver app's load routes, moved out of me.ts at T1 N-9 with the same role test — a driver works only the loads the database says are theirs (driver_visible_tms_load_ids / driver_load_access, 0661), resolved from the caller's own driver record",
   ],
   [
+    "modules/driver-app/routes/meMessageChoices.ts [driver]",
+    "the driver stopping or resuming one message category for THEMSELVES (D-ORC37, `GET`/`POST /api/me/message-choices`) — a person's own consent, not a section's permission, so the driver role test and nothing else. The driver is the token's (`resolveDriverId`, active drivers only); a body naming any other driver id is refused 403, and every read and write is org-scoped in messaging's reader and writer. Pinned by \"refuses a choice naming another driver's id, and writes nothing\" in modules/driver-app/routes/meMessageChoices.test.ts",
+  ],
+  [
     "modules/hazmat/routes/meHazmat.ts [driver]",
     "the driver's hazmat capture surface — same role test as the rest of the driver app, and module-gated beside it",
   ],

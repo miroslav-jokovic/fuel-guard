@@ -3,6 +3,7 @@ import { ACTION_REGISTRY, modeCeilingForRisk } from "./capabilities/index.js";
 import {
   categoriesStartLifts,
   driverMessageCategory,
+  driverMessageChoices,
   driverMessageTemplateKey,
   isDriverAppLive,
   messageDriverAction,
@@ -111,5 +112,23 @@ describe("the live-app rule and message categories (ORC-M4, D-ORC37)", () => {
     expect([...optedOutCategories(facts)].sort()).toEqual(["maintenance", "route"]);
     expect(categoriesStartLifts(facts)).toEqual(["maintenance"]);
     expect(optedOutCategories([]).size).toBe(0);
+  });
+
+  it("the app's list reads every category by the same newest-fact rule a send checks, and says which act stopped it", () => {
+    const facts: DriverMessageOptOutFact[] = [
+      { category: "idling", state: "opted_out", source: "driver_app", recordedAt: "2026-12-01T10:00:00Z" },
+      { category: "safety", state: "opted_out", source: "sms_stop", recordedAt: "2026-12-01T10:00:00Z" },
+      { category: "route", state: "opted_out", source: "driver_app", recordedAt: "2026-12-01T10:00:00Z" },
+      { category: "route", state: "resumed", source: "driver_app", recordedAt: "2026-12-01T12:00:00Z" },
+    ];
+    const choices = driverMessageChoices(facts);
+    expect(choices.map((c) => c.category)).toEqual([...FOLLOW_UP_CATEGORIES]);
+    const by = new Map(choices.map((c) => [c.category, c]));
+    expect(by.get("idling")).toEqual({ category: "idling", receiving: false, stoppedBy: "app", since: "2026-12-01T10:00:00Z" });
+    expect(by.get("safety")).toEqual({ category: "safety", receiving: false, stoppedBy: "text", since: "2026-12-01T10:00:00Z" });
+    expect(by.get("route")).toEqual({ category: "route", receiving: true, stoppedBy: null, since: "2026-12-01T12:00:00Z" });
+    expect(by.get("maintenance")).toEqual({ category: "maintenance", receiving: true, stoppedBy: null, since: null });
+    // One rule, two readers: the list's "stopped" set is exactly what a send refuses.
+    expect(new Set(choices.filter((c) => !c.receiving).map((c) => c.category))).toEqual(optedOutCategories(facts));
   });
 });

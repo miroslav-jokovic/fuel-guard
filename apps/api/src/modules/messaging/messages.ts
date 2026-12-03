@@ -1,8 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  driverMessageCategory,
   rolesThatManage,
   unreadFor,
   type CreateThreadRequest,
+  type DriverMessageCategory,
   type Message,
   type SendMessageRequest,
   type Thread,
@@ -182,7 +184,7 @@ export async function listThreads(
         last_read_at: p.last_read_at,
       })),
       last_message: last
-        ? { ...last, sender_name: last.sender_user_id ? (names.get(last.sender_user_id) ?? null) : null }
+        ? { ...last, sender_name: last.sender_user_id ? (names.get(last.sender_user_id) ?? null) : null, category: null }
         : null,
       unread,
     };
@@ -211,13 +213,49 @@ export async function getThread(
 
   const rows = (data ?? []) as unknown as MessageRow[];
   const names = await nameMap(admin, orgId, [...new Set(rows.map((r) => r.sender_user_id).filter(Boolean) as string[])]);
+  const categories = await policyMessageCategories(admin, orgId, rows.filter((r) => !r.sender_user_id).map((r) => r.id));
   return {
     thread,
     messages: rows.map((m) => ({
       ...m,
       sender_name: m.sender_user_id ? (names.get(m.sender_user_id) ?? null) : null,
+      category: categories.get(m.id) ?? null,
     })),
   };
+}
+
+/**
+ * The category of each message a playbook posted (ORC-M4, D-ORC37), read from the message's own ledger row:
+ * `messageDriver` writes the row with the thread message's id as `provider_message_id` and the action's
+ * template key, and the category is that key's namespace (`driverMessageCategory`). Only messages with no
+ * human sender are asked about, so a person's message never carries a category. A read error leaves every
+ * message uncategorised: the thread still opens, and the driver loses only the shortcut, never the setting.
+ */
+async function policyMessageCategories(
+  admin: SupabaseClient,
+  orgId: string,
+  messageIds: string[],
+): Promise<Map<string, DriverMessageCategory>> {
+  const out = new Map<string, DriverMessageCategory>();
+  // A driver's standing thread grows by every playbook message, so the ids go in chunks a URL can carry.
+  for (let i = 0; i < messageIds.length; i += 200) {
+    const { data, error } = await admin
+      .from("communications")
+      .select("provider_message_id, template_key")
+      .eq("org_id", orgId)
+      .eq("channel", "driver_app")
+      .eq("direction", "outbound")
+      .in("provider_message_id", messageIds.slice(i, i + 200));
+    if (error) {
+      console.error(`[messages] categories unread: ${error.message}`);
+      return new Map();
+    }
+    for (const r of (data ?? []) as Array<{ provider_message_id: string | null; template_key: string | null }>) {
+      const category = driverMessageCategory(r.template_key);
+      if (r.provider_message_id && category) out.set(r.provider_message_id, category);
+    }
+  }
+  return out;
 }
 
 export type MessageResult =

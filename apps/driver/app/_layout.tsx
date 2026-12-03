@@ -174,6 +174,8 @@ function RootNavigator() {
       <Stack.Screen name="notifications" options={{ presentation: "modal" }} />
       {/* Notification switches (Q-DF-7, 2026-11-23) — opened from More › Settings. */}
       <Stack.Screen name="notification-settings" options={{ presentation: "modal" }} />
+      {/* Company messages (D-ORC37) — which kinds of message may reach the driver; More › Settings. */}
+      <Stack.Screen name="message-settings" options={{ presentation: "modal" }} />
       {/* Messages (Phase 7) — inbox + conversation, gated on `messages`. */}
       <Stack.Screen name="messages/index" options={{ presentation: "modal" }} />
       <Stack.Screen name="messages/[id]" options={{ presentation: "modal" }} />

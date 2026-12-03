@@ -31,6 +31,8 @@ export { startDriverMessageSettleScheduler } from "./actions/driverMessageSettle
 // ORC-M4: a driver's category opt-outs (D-ORC37), and the two reach facts a playbook chooses a channel on
 // (the live-app rule, and an app message's read state from the driver's read marker).
 export { driverMessageOptOuts, recordDriverMessageChoice } from "./communicationsOptOuts.js";
+// The driver app's own control over the same facts (`/api/me/message-choices`, driver-app's BFF).
+export { driverMessageChoicesFor } from "./communicationsOptOuts.js";
 export { driverAppLive, messageReadState } from "./communicationsReach.js";
 // Alert routing (NOTIFICATION-ROUTING-PLAN D-NR3/D-NR4): who hears an alert, and the one sender.
 export { sendAlerts, recipientsFor, readAlertAudience, readAlertRoutes, type AlertAudience, type AlertEvent, type AlertSendResult } from "./alertRouting.js";

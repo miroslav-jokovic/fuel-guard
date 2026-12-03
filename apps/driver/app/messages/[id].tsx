@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, View, type ScrollViewInstance } from 'react-native';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
+  FOLLOW_UP_CATEGORY_LABELS,
   MESSAGE_REPORT_LABELS,
   MESSAGE_REPORT_REASONS,
   messageBody,
   threadTitle,
+  type DriverMessageCategory,
   type Message,
   type MessageReportReason,
 } from '@silvicom/shared';
@@ -35,6 +37,48 @@ import { useSession } from '@/session/SessionProvider';
 import { haptics } from '@/lib/haptics';
 import { useFeatures } from '@/session/useFeatures';
 import { DrivingLock } from '@/features/motion/DrivingLock';
+import { useMessageChoices, useSetMessageChoice } from '@/features/messages/useMessageChoices';
+
+/**
+ * Under the newest message of each category a playbook sent (D-ORC37): "Stop these reminders" while the driver
+ * receives that kind, or "You stopped these" with the way back while they do not. Only the newest one, so a
+ * thread of twenty idling reminders carries one control, not twenty. Both are 48pt buttons (D-DV10).
+ */
+function CategoryControl({
+  category,
+  receiving,
+  busy,
+  onStop,
+  onResume,
+}: {
+  category: DriverMessageCategory;
+  receiving: boolean;
+  busy: boolean;
+  onStop: () => void;
+  onResume: () => void;
+}) {
+  const kind = FOLLOW_UP_CATEGORY_LABELS[category].toLowerCase();
+  if (receiving) {
+    return (
+      <View className="self-start">
+        <Button
+          label="Stop these reminders"
+          variant="ghost"
+          size="sm"
+          icon="do_not_disturb_on"
+          disabled={busy}
+          onPress={onStop}
+        />
+      </View>
+    );
+  }
+  return (
+    <View className="flex-row flex-wrap items-center gap-2 self-start">
+      <AppText variant="caption" tone="subtle">You stopped {kind} messages</AppText>
+      <Button label="Turn back on" variant="ghost" size="sm" disabled={busy} onPress={onResume} />
+    </View>
+  );
+}
 
 function MessageBubble({
   message,
@@ -121,6 +165,9 @@ export function ThreadView({ id, onBack }: { id: string | undefined; onBack?: ()
   const send = useSendMessage(id);
   const markRead = useMarkThreadRead();
   const report = useReportMessage();
+  const setChoice = useSetMessageChoice();
+  const [stopping, setStopping] = useState<DriverMessageCategory | null>(null);
+  const [choiceError, setChoiceError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [reporting, setReporting] = useState<Message | null>(null);
   const [reportReason, setReportReason] = useState<MessageReportReason | null>(null);
@@ -137,6 +184,17 @@ export function ThreadView({ id, onBack }: { id: string | undefined; onBack?: ()
 
   const thread = q.data?.thread;
   const messages = q.data?.messages ?? [];
+  // The newest received message of each category carries the control (message id → its category); the
+  // choices are read only when one exists.
+  const newestOf = new Map<string, DriverMessageCategory>();
+  const placed = new Set<DriverMessageCategory>();
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const m = messages[i]!;
+    if (!m.category || m.sender_user_id === userId || placed.has(m.category)) continue;
+    placed.add(m.category);
+    newestOf.set(m.id, m.category);
+  }
+  const choices = useMessageChoices(messagesEnabled && newestOf.size > 0);
 
   if (features.isLoaded && !messagesEnabled) return <Redirect href="/home" />;
   if (!features.isLoaded) {
@@ -154,6 +212,19 @@ export function ThreadView({ id, onBack }: { id: string | undefined; onBack?: ()
     await send.mutateAsync(body);
     setDraft('');
     haptics.select();
+  };
+
+  const choose = async (category: DriverMessageCategory, state: 'opted_out' | 'resumed') => {
+    if (!choices.data) return;
+    setChoiceError(null);
+    try {
+      await setChoice.mutateAsync({ driverId: choices.data.driverId, category, state });
+      haptics.success();
+    } catch (e) {
+      setChoiceError(e instanceof Error ? e.message : 'Could not save your choice.');
+    } finally {
+      setStopping(null);
+    }
   };
 
   const submitReport = async () => {
@@ -222,13 +293,25 @@ export function ThreadView({ id, onBack }: { id: string | undefined; onBack?: ()
         >
           {messages.map((m) => {
             const mine = m.sender_user_id === userId;
+            const category = newestOf.get(m.id);
+            const choice = category ? choices.data?.choices.find((c) => c.category === category) : undefined;
             return (
-              <MessageBubble
-                key={m.id}
-                message={m}
-                mine={mine}
-                onReport={() => setReporting(m)}
-              />
+              <View key={m.id} className="gap-1">
+                <MessageBubble
+                  message={m}
+                  mine={mine}
+                  onReport={() => setReporting(m)}
+                />
+                {category && choice ? (
+                  <CategoryControl
+                    category={category}
+                    receiving={choice.receiving}
+                    busy={setChoice.isPending}
+                    onStop={() => setStopping(category)}
+                    onResume={() => void choose(category, 'resumed')}
+                  />
+                ) : null}
+              </View>
             );
           })}
           {messages.length === 0 ? (
@@ -236,6 +319,19 @@ export function ThreadView({ id, onBack }: { id: string | undefined; onBack?: ()
           ) : null}
         </ScrollView>
       )}
+
+      {choiceError ? <Banner tone="danger" message={choiceError} /> : null}
+      <ConfirmSheet
+        visible={stopping !== null}
+        tone="caution"
+        icon="do_not_disturb_on"
+        title={`Stop ${stopping ? FOLLOW_UP_CATEGORY_LABELS[stopping].toLowerCase() : ''} messages?`}
+        message="The company won't send you these in the app or by text. Other messages still come. Turn them back on any time in More › Company messages."
+        confirmLabel="Stop them"
+        loading={setChoice.isPending}
+        onConfirm={() => { if (stopping) void choose(stopping, 'opted_out'); }}
+        onCancel={() => setStopping(null)}
+      />
 
       {/* Report sheet: pick a reason, then confirm. */}
       {reporting && !reportReason ? (

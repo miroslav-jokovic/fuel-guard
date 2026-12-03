@@ -136,6 +136,8 @@ export default function More() {
           {notificationsEnabled ? (
             <ListRow title="Notifications" subtitle="Which alerts reach this phone" icon="notifications" onPress={() => router.push('/notification-settings')} />
           ) : null}
+          {/* Not gated on `messages` or `notifications`: the choice also governs texts (D-ORC37). */}
+          <ListRow title="Company messages" subtitle="Reminders you get in the app and by text" icon="do_not_disturb_on" onPress={() => router.push('/message-settings')} />
           {hazmatEnabled ? (
             <ListRow title="Scanner" subtitle="How documents are captured on this phone" icon="qr_code_scanner" onPress={() => router.push('/scanner-settings')} />
           ) : null}

@@ -212,7 +212,7 @@ export function driverMessageTemplateKey(category: DriverMessageCategory, templa
  *   · `sms_stop`: the driver replied STOP (the line's STOP family) to a categorised text → `opted_out`.
  *   · `sms_start`: the driver replied START → `resumed` for what the line's STOP recorded, as START lifts
  *     the number's own STOP ("only START undoes it", driverLine.ts).
- *   · `driver_app`: the app's own "stop these reminders" control (not built; the driver app's lane).
+ *   · `driver_app`: the app's own "Stop these reminders" control (`POST /api/me/message-choices`), either state.
  */
 export const DRIVER_MESSAGE_OPTOUT_STATES = ["opted_out", "resumed"] as const;
 export type DriverMessageOptOutState = (typeof DRIVER_MESSAGE_OPTOUT_STATES)[number];
@@ -248,6 +248,52 @@ export function optedOutCategories(facts: readonly DriverMessageOptOutFact[]): S
  */
 export function categoriesStartLifts(facts: readonly DriverMessageOptOutFact[]): DriverMessageCategory[] {
   return newestPerCategory(facts).filter((f) => f.state === "opted_out" && f.source === "sms_stop").map((f) => f.category);
+}
+
+// ─── The driver app's own control (D-ORC37's `driver_app` source) ─────────────────────────────────
+
+/**
+ * Where one category stands for the signed-in driver, as the app's settings list and a message's "Stop these
+ * reminders" action draw it. `stoppedBy` says which act the newest fact was, so the app can say "you replied
+ * STOP to a text" rather than "you turned this off here"; null while the driver receives the category.
+ */
+export const driverMessageChoiceSchema = z.object({
+  category: z.enum(FOLLOW_UP_CATEGORIES),
+  receiving: z.boolean(),
+  stoppedBy: z.enum(["text", "app"]).nullable(),
+  since: z.string().nullable(),
+});
+export type DriverMessageChoice = z.infer<typeof driverMessageChoiceSchema>;
+
+/**
+ * `GET /api/me/message-choices`. `driverId` is the roster driver the TOKEN resolves to; the app echoes it on
+ * the write, so a choice made on a screen loaded for one driver can never be recorded as another's word.
+ */
+export const driverMessageChoicesResponseSchema = z.object({
+  driverId: recordId(),
+  choices: z.array(driverMessageChoiceSchema),
+});
+export type DriverMessageChoicesResponse = z.infer<typeof driverMessageChoicesResponseSchema>;
+
+/** `POST /api/me/message-choices`: the driver stops, or resumes, one category for themselves. */
+export const driverMessageChoiceRequestSchema = z.object({
+  driverId: recordId(),
+  category: z.enum(FOLLOW_UP_CATEGORIES),
+  state: z.enum(DRIVER_MESSAGE_OPTOUT_STATES),
+});
+export type DriverMessageChoiceRequest = z.infer<typeof driverMessageChoiceRequestSchema>;
+
+/**
+ * Every category in `FOLLOW_UP_CATEGORIES` order, from the facts: the same newest-fact rule as
+ * `optedOutCategories`, so the list the driver reads and the check a send runs cannot disagree. Pure.
+ */
+export function driverMessageChoices(facts: readonly DriverMessageOptOutFact[]): DriverMessageChoice[] {
+  const newest = new Map(newestPerCategory(facts).map((f) => [f.category, f]));
+  return FOLLOW_UP_CATEGORIES.map((category) => {
+    const f = newest.get(category);
+    if (!f || f.state === "resumed") return { category, receiving: true, stoppedBy: null, since: f?.recordedAt ?? null };
+    return { category, receiving: false, stoppedBy: f.source === "driver_app" ? "app" : "text", since: f.recordedAt };
+  });
 }
 
 /** A driver-app message's read state, from the driver's read marker (`messageReadState`, ORC-M4). */

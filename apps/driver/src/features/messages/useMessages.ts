@@ -70,6 +70,7 @@ function provisionalMessage(threadId: string, messageId: string, userId: string 
     created_at: new Date().toISOString(),
     edited_at: null,
     deleted_at: null,
+    category: null, // the driver's own reply: a person's message never carries a category
   };
 }
 

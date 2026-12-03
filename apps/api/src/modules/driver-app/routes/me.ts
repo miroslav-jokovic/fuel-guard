@@ -23,6 +23,7 @@ import {
   type DutyResult,
 } from "../dutySessions.js";
 import { meLoadsRouter } from "./meLoads.js";
+import { meMessageChoicesRouter } from "./meMessageChoices.js";
 import { getDriverLeaderboard, getDriverScore } from "../../performance/index.js";
 import { getResolvedFeatures } from "../driverAppFeatures.js";
 import { requestClosure } from "../accountClosure.js";
@@ -264,6 +265,9 @@ export function meRouter(): Router {
 
   // ── Loads (Phase 3B — D45/D46/D47; T1 N-9) — the load routes live in meLoads.ts ──
   router.use(meLoadsRouter());
+
+  // ── Message categories (D-ORC37) — the driver stops or resumes a category; meMessageChoices.ts ──
+  router.use(meMessageChoicesRouter());
 
   /**
    * Account closure — the driver asks for their company-issued login to be closed (P4.2, D-PR8).

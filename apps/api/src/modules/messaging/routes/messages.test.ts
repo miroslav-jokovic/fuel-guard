@@ -154,3 +154,45 @@ describe("/api/messages serves driver threads only", () => {
     expectOrgScoped(holder.rec!, ORG);
   });
 });
+
+describe("a playbook's message carries its category to the thread (ORC-M4, D-ORC37)", () => {
+  it("a message with no human sender reads its category from its own ledger row; a person's message never has one", async () => {
+    const POLICY = "70000000-0000-4000-8000-000000000003";
+    const UNCATEGORISED = "70000000-0000-4000-8000-000000000004";
+    const rows = [
+      ...messages,
+      { id: POLICY, thread_id: DRIVER_THREAD, org_id: ORG, sender_user_id: null,
+        body: "Truck 765 has idled 40 min", created_at: "2026-11-03T15:10:00Z", edited_at: null, deleted_at: null },
+      { id: UNCATEGORISED, thread_id: DRIVER_THREAD, org_id: ORG, sender_user_id: null,
+        body: "Your training link", created_at: "2026-11-03T15:20:00Z", edited_at: null, deleted_at: null },
+    ];
+    const ledger = [
+      { org_id: ORG, channel: "driver_app", direction: "outbound", provider_message_id: POLICY, template_key: "idling.app.first" },
+      { org_id: ORG, channel: "driver_app", direction: "outbound", provider_message_id: UNCATEGORISED, template_key: "invite" },
+      // Another carrier's row for the same id must not be what answers.
+      { org_id: "99999999-9999-4999-8999-999999999999", channel: "driver_app", direction: "outbound", provider_message_id: UNCATEGORISED, template_key: "safety.app.first" },
+    ];
+    holder.rec = createSupabaseRecorder({
+      rpc: (fn) => ({ org_module_enabled: true, bump_driver_write_counter: [{ allowed: true }] })[fn] ?? null,
+      tables: {
+        message_threads: filtered(threads),
+        thread_participants: filtered(participants),
+        messages: filtered(rows),
+        drivers: filtered([{ org_id: ORG, user_id: DRIVER_USER, full_name: "Dan Driver" }]),
+        communications: filtered(ledger),
+      },
+    });
+    const res = await call("GET", `/${DRIVER_THREAD}`);
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as { messages: Array<{ id: string; category: string | null }> };
+    expect(json.messages.map((m) => [m.id, m.category])).toEqual([
+      ["70000000-0000-4000-8000-000000000001", null],
+      [POLICY, "idling"],
+      [UNCATEGORISED, null],
+    ]);
+    // Only the two messages with no human sender were asked about.
+    const asked = holder.rec.forTable("communications").flatMap((q) => q.filters().filter((f) => f.col === "provider_message_id").map((f) => f.val));
+    expect(asked).toEqual([[POLICY, UNCATEGORISED]]);
+    expectOrgScoped(holder.rec, ORG);
+  });
+});

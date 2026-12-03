@@ -205,7 +205,7 @@ function thread({ senderName }: { senderName: string | null }): Thread {
     last_message_at: '2026-09-07T11:45:00Z', participants: [], unread: 2, status: 'open',
     last_message: {
       id: idOf(6), thread_id: idOf(5), sender_user_id: 'dispatch', sender_name: senderName,
-      body: 'Are you loaded yet?', created_at: '2026-09-07T11:45:00Z', edited_at: null, deleted_at: null,
+      body: 'Are you loaded yet?', created_at: '2026-09-07T11:45:00Z', edited_at: null, deleted_at: null, category: null,
     },
   };
 }

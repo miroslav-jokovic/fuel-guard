@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FOLLOW_UP_CATEGORIES } from "./followUpRules.js";
 import { recordId } from "./recordId.js";
 
 /**
@@ -29,6 +30,12 @@ export const messageSchema = z.object({
   created_at: z.string(),
   edited_at: z.string().nullable().default(null),
   deleted_at: z.string().nullable().default(null),
+  /**
+   * The message CATEGORY (ORC-M4, D-ORC37) of a message a playbook sent, read from its own ledger row's
+   * template key (`driverMessageCategory`), so the driver app can offer "Stop these reminders" on it. Null for
+   * a person's message and for an uncategorised one. Never stored on `messages`: the ledger already holds it.
+   */
+  category: z.enum(FOLLOW_UP_CATEGORIES).nullable().default(null),
 });
 export type Message = z.infer<typeof messageSchema>;
 

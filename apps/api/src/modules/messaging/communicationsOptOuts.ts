@@ -1,8 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   categoriesStartLifts,
+  driverMessageChoices,
   optedOutCategories,
   type DriverMessageCategory,
+  type DriverMessageChoice,
   type DriverMessageOptOutFact,
   type DriverMessageOptOutSource,
   type DriverMessageOptOutState,
@@ -55,6 +57,15 @@ async function readFacts(admin: SupabaseClient, orgId: string, driverIds: readon
 export async function driverMessageOptOuts(admin: SupabaseClient, orgId: string, driverIds: readonly string[]): Promise<Map<string, Set<DriverMessageCategory>>> {
   const facts = await readFacts(admin, orgId, driverIds);
   return new Map(driverIds.map((id) => [id, optedOutCategories(facts.get(id) ?? [])]));
+}
+
+/**
+ * Where every category stands for ONE driver, for the driver app's own list and its "Stop these reminders"
+ * action (`GET /api/me/message-choices`). The same facts and the same newest-fact rule as the read above, so
+ * the list a driver reads and the check a send runs cannot disagree. A read error throws.
+ */
+export async function driverMessageChoicesFor(admin: SupabaseClient, orgId: string, driverId: string): Promise<DriverMessageChoice[]> {
+  return driverMessageChoices((await readFacts(admin, orgId, [driverId])).get(driverId) ?? []);
 }
 
 /** Records one fact. The table's CHECKs refuse a STOP that resumes or a START that opts out. */
