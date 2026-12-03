@@ -9,7 +9,7 @@ import {
 } from "./communicationsContract.js";
 import type { OpsStepKind, OpsStepOutcome } from "./ops/actionState.js";
 import type { OpsRunState } from "./ops/runState.js";
-import type { OpsEngineHold } from "./ops/playbookContract.js";
+import type { OpsEngineHold, OpsEngineWaitHold } from "./ops/playbookContract.js";
 
 /**
  * The case half of a follow-up's drawer (OPERATIONS-ORCHESTRATOR-PLAN ORC-C3): the messages about it and the
@@ -103,17 +103,24 @@ export const FOLLOW_UP_RUN_STATE_LABELS: Record<OpsRunState, string> = {
 };
 
 /**
- * The engine's own hold reasons (OPS_ENGINE_HOLDS, playbookContract.ts) and the run-ending ones the runner
- * writes (`attempts_exhausted`, `no_executor`, ORC-K3), in the desk's words. A stale or missing fact names
+ * The engine's own hold reasons (OPS_ENGINE_HOLDS and the waiting ones, `OpsEngineWaitHold`, playbookContract.ts)
+ * and the run-ending ones the runner writes (`attempts_exhausted`, `no_executor`, ORC-K3), in the desk's words. A stale or missing fact names
  * the fact after a colon (`stale_fact: position`), which the words keep.
  */
-export const FOLLOW_UP_ENGINE_HOLD_LABELS: Record<OpsEngineHold | "attempts_exhausted" | "no_executor", string> = {
+export const FOLLOW_UP_ENGINE_HOLD_LABELS: Record<OpsEngineHold | OpsEngineWaitHold | "attempts_exhausted" | "no_executor", string> = {
   stale_fact: "Data too old",
   missing_fact: "Data missing",
   driver_limit: "Driver's daily limit reached",
   org_limit: "Company's daily limit reached",
   attempts_exhausted: "Ran out of attempts",
   no_executor: "Nothing can send this yet",
+  // ORC-K6 (D-ORC35, D-ORC36, D-ORC38): the engine's holds that wait rather than end, assigned to lane K.
+  in_shop: "Truck is in the shop",
+  inactive: "Truck is not in service",
+  driving: "Driver is driving",
+  opted_out: "Driver opted out of these messages",
+  deferred: "Waiting for its time",
+  connector_stale: "A data feed is down",
 };
 
 /**

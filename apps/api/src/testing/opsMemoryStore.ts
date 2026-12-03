@@ -197,7 +197,11 @@ export function createOpsMemoryStore(now: () => Date, orgId = "00000000-0000-400
     },
     async lastVerify(org, run) {
       const v = steps.filter((x) => x.orgId === org && x.run.id === run.id && x.kind === "verify" && x.stepKey === "verify").at(-1);
-      return v ? { holdReason: v.holdReason ?? null, factsHash: v.factsHash ?? null } : null;
+      return v ? { holdReason: v.holdReason ?? null, factsHash: v.factsHash ?? null, at: v.createdAt } : null;
+    },
+    async countExpiredLeases() {
+      const t = now().getTime();
+      return runs.filter((r) => r.state === "running" && (leases.get(r.id) ?? 0) < t).length;
     },
     async countSends(org, run, stepKey, exceptActionId) {
       return actions.filter((x) => x.orgId === org && x.runId === run.id && x.key.startsWith(`run:${run.id}:${stepKey}:`) && x.id !== exceptActionId && ["sent", "succeeded", "unverified"].includes(x.status)).length;
@@ -258,7 +262,9 @@ function memoryRails(ctx: {
         s.orgId === org && s.kind === "act" && s.createdAt >= since && s.detail?.playbook === playbookKey && (driverId === null || s.detail?.driverId === driverId);
       const prepared = ctx.steps.filter((s) => mine(s) && s.outcome === "awaiting_confirm").map((s) => ctx.actions.find((x) => x.id === s.actionId)).filter((x) => x?.status === "pending");
       const approved = prepared.filter((x) => x!.approvedBy !== null).length;
-      return { acted: ctx.steps.filter((s) => mine(s) && s.outcome === "acted").length, approvedPending: approved, unapprovedPending: prepared.length - approved };
+      // Given back: an acted step whose action ended cancelled or expired (storeRails.ts `countActs`).
+      const givenBack = (s: OpsMemoryStore["steps"][number]) => ["cancelled", "expired"].includes(ctx.actions.find((x) => x.id === s.actionId)?.status ?? "");
+      return { acted: ctx.steps.filter((s) => mine(s) && s.outcome === "acted" && !givenBack(s)).length, approvedPending: approved, unapprovedPending: prepared.length - approved };
     },
     async harmCasesDue(since) {
       const due: Awaited<ReturnType<OpsStore["harmCasesDue"]>> = [];

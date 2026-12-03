@@ -9,6 +9,7 @@ import {
   toSurfaceOverrides,
   toUserSurfaceClaim,
   type AlertChannel,
+  type AlertEventAudience,
   type AlertKey,
   type AlertMember,
   type AlertRelationTargets,
@@ -69,6 +70,8 @@ export interface AlertEvent {
   entityId: string;
   /** Who each relation resolves to for THIS event: one person, several, or absent/null when nobody. */
   relations: AlertRelationTargets;
+  /** THIS event's screens when they are not the alert's own (`AlertEventAudience`, ORC-K6b): a case's own desk. */
+  audience?: AlertEventAudience;
 }
 
 export interface AlertSendResult {
@@ -223,8 +226,8 @@ export async function readAlertAudience(admin: SupabaseClient, env: Env, orgId: 
  * Who hears this event, and how. A channel a person cannot be reached on is dropped here, so the
  * sender never queues what cannot leave: email needs a login address, a text needs a confirmed number.
  */
-export function recipientsFor(alert: AlertKey, audience: AlertAudience, relations: AlertEvent["relations"]): Map<string, Set<AlertChannel>> {
-  const out = resolveAlertRecipients(alert, audience.routes, audience.directory.members, relations);
+export function recipientsFor(alert: AlertKey, audience: AlertAudience, relations: AlertEvent["relations"], doors?: AlertEventAudience): Map<string, Set<AlertChannel>> {
+  const out = resolveAlertRecipients(alert, audience.routes, audience.directory.members, relations, doors);
   for (const [userId, channels] of out) {
     if (!audience.directory.emailOf.has(userId)) channels.delete("email");
     if (!audience.textable.has(userId)) channels.delete("sms");
@@ -268,18 +271,19 @@ export async function sendAlerts(
   if (events.length === 0) return result;
   const def = alertDefinition(alert);
   const audience = await readAlertAudience(admin, env, orgId, alert);
-  const fallback = audience.directory.members.filter((m) => alertMemberIsFallback(m, def)).map((m) => m.userId);
+  const fallbackOf = (door: Pick<typeof def, "section" | "surface">) => audience.directory.members.filter((m) => alertMemberIsFallback(m, door)).map((m) => m.userId);
+  const fallback = fallbackOf(def);
 
   /** Per person, the events to email them about, and to text them about. */
   const emailFor = new Map<string, AlertEvent[]>();
   const textFor = new Map<string, AlertEvent[]>();
   const bellFor = new Map<string, AlertEvent[]>();
   for (const event of events) {
-    let recipients = recipientsFor(alert, audience, event.relations);
+    let recipients = recipientsFor(alert, audience, event.relations, event.audience);
     if (recipients.size === 0 && options.noFallback) continue;
     if (recipients.size === 0) {
       result.fellBack += 1;
-      recipients = new Map(fallback.map((userId) => [userId, new Set<AlertChannel>(["bell"])]));
+      recipients = new Map((event.audience ? fallbackOf(event.audience[0]) : fallback).map((userId) => [userId, new Set<AlertChannel>(["bell"])]));
       if (recipients.size === 0) console.error(`[alerts] org ${orgId}: ${alert} has nobody to tell — nobody to fall back to (${def.section ? `no active member manages ${def.section}` : "no admin can open its screen"})`);
     }
     for (const [userId, channels] of recipients) {

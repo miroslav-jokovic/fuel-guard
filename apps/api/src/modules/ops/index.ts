@@ -9,9 +9,9 @@
  * ORC-K4a: the readers the rest of the API asks instead of naming an `ops_*` table — a case's run for its
  * colour (D-ORC9), a run's history for the desk, and the owner's escalation minutes (D-ORC22).
  */
-export { startOpsRunner, opsTick, type OpsRunnerInputs, OPS_RUNNER_INTERVAL_MS, OPS_LEASE_SECONDS, OPS_PARTITIONS_EVERY_MS } from "./scheduler.js";
+export { startOpsRunner, opsTick, type OpsRunnerInputs, type OpsTickMetricLine, OPS_RUNNER_INTERVAL_MS, OPS_LEASE_SECONDS, OPS_PARTITIONS_EVERY_MS } from "./scheduler.js";
 export { runOne, factsHash, type OpsRunnerDeps, type OpsRunVerdict } from "./runner.js";
-export type { PlaybookRuntime, AnyPlaybookRuntime, OpsPlannedAction, OpsFactsRead, OpsActionExecutor, OpsExecuteCall, OpsExecution, OpsSuppression, OpsSuppressionReader, OpsDeferralOf } from "./runtime.js";
+export type { PlaybookRuntime, AnyPlaybookRuntime, OpsPlannedAction, OpsFactsRead, OpsActionExecutor, OpsExecuteCall, OpsExecution, OpsSuppression, OpsSuppressionReader, OpsDeferralOf, OpsSourceHealthReader } from "./runtime.js";
 // ORC-K6 (D-ORC38): lane M's driver-send outcome in the runner's words, for lane P's executor seam.
 export { opsExecutionOfDriverSend } from "./runtime.js";
 export { supabaseOpsStore, type OpsStore, type OpsRunRow, type OpsSourceRun, type OpsActRecord, type OpsSwitches } from "./store.js";

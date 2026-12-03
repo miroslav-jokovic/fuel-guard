@@ -1,5 +1,6 @@
 import type { UserRole } from "../constants.js";
 import type { FollowUpCategory } from "../followUpRules.js";
+import { SAMSARA_FEED_IDS } from "../samsara/feedHealth.js";
 
 /**
  * What every playbook declares (OPERATIONS-ORCHESTRATOR-PLAN D-ORC20). A playbook is code that handles one
@@ -19,10 +20,20 @@ export type OpsSeverity = (typeof OPS_SEVERITIES)[number];
  * pauses this playbook when stale — `samsara`, `mcleod`, `efs` … — so one stale feed opens ONE
  * `connector_stale` case, not one per truck.
  */
+/**
+ * D-ORC36 (ORC-K6): where a fact comes from — a source with a freshness reader the breaker can ask. Derived from
+ * the Samsara feed catalogue (`SAMSARA_FEED_IDS`, feedHealth.ts; the feed-pulse readers of D-ORC27), never
+ * listed: a source whose freshness nothing reads could never open a breaker, so it is not a source here. A lane
+ * that adds McLeod or FleetPal facts adds their freshness reader and their names together.
+ */
+export const OPS_FACT_SOURCES = SAMSARA_FEED_IDS.map((id) => `samsara_${id}` as const);
+export type OpsFactSource = (typeof OPS_FACT_SOURCES)[number];
+
 export interface OpsFactSpec<K extends string = string> {
   key: K;
   maxAgeMs: number;
-  source: string;
+  /** D-ORC36: the source the fact is read from; the runner's breaker for that source holds the run. */
+  source: OpsFactSource;
 }
 
 export type OpsGateResult<H extends string> = { act: true } | { hold: H };
@@ -142,8 +153,17 @@ export type OpsExecutionHold = (typeof OPS_EXECUTION_HOLDS)[number];
 /** D-ORC38: the run waits for a deferral's time (a Samsara 429 on its read, an action not to be sent yet). */
 export const OPS_DEFERRED_HOLD = "deferred";
 
+/**
+ * D-ORC36: every run reading a source whose breaker is open waits with this hold, without gathering. It never
+ * ends the run: the breaker closes on the first fresh read, and the run asks again.
+ */
+export const OPS_BREAKER_HOLD = "connector_stale";
+
+/** The engine's holds that WAIT rather than end a run (ORC-K6), for the desk's words (followUpCaseDetail.ts). */
+export type OpsEngineWaitHold = OpsSuppressionHold | OpsExecutionHold | typeof OPS_DEFERRED_HOLD | typeof OPS_BREAKER_HOLD;
+
 /** Every hold reason the engine writes itself; a playbook may not declare one of these as its own. */
-const ENGINE_OWNED_HOLDS: readonly string[] = [...OPS_ENGINE_HOLDS, ...OPS_SUPPRESSION_HOLDS, ...OPS_EXECUTION_HOLDS, OPS_DEFERRED_HOLD];
+const ENGINE_OWNED_HOLDS: readonly string[] = [...OPS_ENGINE_HOLDS, ...OPS_SUPPRESSION_HOLDS, ...OPS_EXECUTION_HOLDS, OPS_DEFERRED_HOLD, OPS_BREAKER_HOLD];
 
 export class PlaybookContractError extends Error {
   constructor(key: string, problem: string) {
@@ -170,7 +190,7 @@ export function definePlaybook<TFacts, THold extends string, TSignal = unknown>(
   if (new Set(factKeys).size !== factKeys.length) fail("fact keys must be unique");
   for (const f of p.facts) {
     if (!Number.isFinite(f.maxAgeMs) || f.maxAgeMs <= 0) fail(`fact "${f.key}" needs a positive maxAgeMs`);
-    if (!f.source.trim()) fail(`fact "${f.key}" needs a source`);
+    if (!(OPS_FACT_SOURCES as readonly string[]).includes(f.source)) fail(`fact "${f.key}" reads "${f.source}", which is not a source with a freshness reader (OPS_FACT_SOURCES)`);
   }
   if (new Set(p.holdReasons).size !== p.holdReasons.length) fail("hold reasons must be unique");
   for (const h of p.holdReasons) if (ENGINE_OWNED_HOLDS.includes(h)) fail(`hold "${h}" is the engine's`);

@@ -10,6 +10,7 @@ import {
 } from "./followUpEscalation.js";
 import type { CaseColourRun } from "./followUpCaseColour.js";
 import { ALERT_CATALOGUE, alertDefinition, alertRolesFor, resolveAlertRecipients, type AlertMember } from "./alertRouting.js";
+import { followUpAlertAudience } from "./followUpDesks.js";
 import type { OpsEscalationRung } from "./ops/playbookContract.js";
 
 /** OPERATIONS-ORCHESTRATOR-PLAN D-ORC22, Q-ORC8, Q-ORC12 (ORC-C3): the ladder as a pure step. */
@@ -114,6 +115,14 @@ describe("recipients are derived (D-ORC22, Q-ORC12)", () => {
   it("a critical case also reaches the on-call admins by bell and text; a safety manager without the desk is not reached", () => {
     const got = resolveAlertRecipients("follow_up_urgent", [], members, escalationRelations("fleet_manager", "urgent", members));
     expect(Object.fromEntries([...got].map(([u, c]) => [u, [...c].sort()]))).toEqual({ fm: ["bell"], ad: ["bell", "sms"] });
+  });
+
+  it("each case's own desk is its audience: an urgent case reaches the on-call safety manager, a route case its dispatcher (ORC-K6b)", () => {
+    const urgent = resolveAlertRecipients("follow_up_urgent", [], members, escalationRelations("fleet_manager", "urgent", members), followUpAlertAudience("maintenance", "urgent"));
+    expect(Object.fromEntries([...urgent].map(([u, c]) => [u, [...c].sort()]))).toEqual({ fm: ["bell"], ad: ["bell", "sms"], sm: ["bell", "sms"] });
+    const route = resolveAlertRecipients("follow_up_urgent", [], members, escalationRelations("dispatcher", "normal", members), followUpAlertAudience("route", "normal"));
+    expect([...route.keys()]).toEqual(["disp"]);
+    expect(followUpAlertAudience("safety", "urgent")).toEqual([{ section: "safety", surface: "safety.follow-ups" }]);
   });
 
   it("a carrier can add a person on Settings › Notifications, and cannot switch the derived recipients off (mandatory)", () => {

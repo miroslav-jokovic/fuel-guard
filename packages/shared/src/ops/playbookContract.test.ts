@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, definePlaybook, evidenceVersions, freshnessHold, opsDeferredMaxMin, isRecheckHold, limitHold, playbookHoldLabel, type PlaybookContract } from "./playbookContract.js";
+import { decide, definePlaybook, evidenceVersions, freshnessHold, opsDeferredMaxMin, isRecheckHold, limitHold, playbookHoldLabel, type OpsFactSource, type PlaybookContract } from "./playbookContract.js";
 
 interface Facts {
   position: { idle: boolean };
@@ -13,8 +13,8 @@ const valid: PlaybookContract<Facts, Hold> = {
   version: 1,
   signals: ["idle_episodes"],
   facts: [
-    { key: "position", maxAgeMs: 2 * 60_000, source: "samsara" },
-    { key: "hos", maxAgeMs: 10 * 60_000, source: "samsara" },
+    { key: "position", maxAgeMs: 2 * 60_000, source: "samsara_positions" },
+    { key: "hos", maxAgeMs: 10 * 60_000, source: "samsara_hos" },
   ],
   holdReasons: ["not_idle", "off_duty"],
   gate: (f) => (!f.position.idle ? { hold: "not_idle" } : !f.hos.onDuty ? { hold: "off_duty" } : { act: true }),
@@ -38,8 +38,10 @@ describe("definePlaybook (D-ORC20)", () => {
     ["version 0", { version: 0 }],
     ["no signals", { signals: [] }],
     ["duplicate facts", { facts: [valid.facts[0]!, valid.facts[0]!] }],
-    ["a fact with no max age", { facts: [{ key: "position", maxAgeMs: 0, source: "samsara" }] }],
-    ["a fact with no source", { facts: [{ key: "position", maxAgeMs: 1, source: " " }] }],
+    ["a fact with no max age", { facts: [{ key: "position", maxAgeMs: 0, source: "samsara_positions" }] }],
+    ["a fact with no source", { facts: [{ key: "position", maxAgeMs: 1, source: " " as OpsFactSource }] }],
+    ["a fact from a source no freshness reader watches (D-ORC36)", { facts: [{ key: "position", maxAgeMs: 1, source: "samsara" as OpsFactSource }] }],
+    ["the breaker's hold reused as its own (D-ORC36)", { holdReasons: ["not_idle", "connector_stale" as Hold] }],
     ["an engine hold reused", { holdReasons: ["not_idle", "stale_fact" as Hold] }],
     ["duplicate actions", { actions: ["a.b", "a.b"] }],
     ["recheck 0", { recheckAfterMin: 0 }],

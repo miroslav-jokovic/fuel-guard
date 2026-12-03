@@ -59,7 +59,7 @@ describe("climbLadders — D-ORC22", () => {
     const r = await climbLadders(s.rec.client, ORG, at(30), s.deps);
     expect(r).toMatchObject({ climbed: 1, rang: 1, failed: 0 });
     expect(s.order).toEqual(["ring", "rpc:act_on_follow_up_as_policy"]);
-    expect(s.rung).toEqual([{ caseId: CASE, level: 1, toRole: "fleet_manager", severity: "normal", line: "Truck 765: low fuel still unresolved after 30 min — escalated to Fleet manager" }]);
+    expect(s.rung).toEqual([{ caseId: CASE, level: 1, toRole: "fleet_manager", severity: "normal", category: "maintenance", line: "Truck 765: low fuel still unresolved after 30 min — escalated to Fleet manager" }]);
     expect(s.rec.rpcs()[0]!.args).toMatchObject({
       p_org_id: ORG, p_follow_up_id: CASE, p_policy: "policy:low_fuel", p_action: "escalated", p_expected_version: 3, p_escalation_level: 1,
     });

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { FIXED_RULES } from "@silvicom/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { DESK_SURFACE, ringUrgentFollowUps, type BellDeps } from "./warningDeskBell.js";
+import { ringUrgentFollowUps, type BellDeps } from "./warningDeskBell.js";
 import type { FollowUpRow } from "../modules/followups/index.js";
 
 /**
@@ -29,13 +29,13 @@ describe("ringUrgentFollowUps", () => {
   it("rings every holder of Maintenance › Follow-ups once per follow-up, deduped on the follow-up", async () => {
     const d = deps();
     expect(await ringUrgentFollowUps(admin, ORG, ["f1"], FIXED_RULES, d)).toBe(2);
-    expect(d.holders).toHaveBeenCalledWith(admin, ORG, DESK_SURFACE);
+    expect(d.holders).toHaveBeenCalledWith(admin, ORG, "maintenance.follow-ups");
     expect(d.read).toHaveBeenCalledWith(admin, ORG, ["f1"]);
     expect(d.sent()).toEqual(
       ["u1", "u2"].map((userId) => ({
         orgId: ORG, userId, category: "follow_up_urgent", title: "Urgent: Red STOP lamp on",
         body: "Truck 847. Call the driver from Maintenance › Follow-ups.", severity: "critical",
-        entityType: "follow_up", entityId: "f1", dedupeKey: "follow_up:f1",
+        entityType: "follow_up:maintenance", entityId: "f1", dedupeKey: "follow_up:f1",
       })),
     );
   });
@@ -56,5 +56,17 @@ describe("ringUrgentFollowUps", () => {
     const d = deps({ read: vi.fn(async () => [row({ rule_key: "safety_serious", subject_kind: "driver", subject_name: "Ana Safe" })]) });
     await ringUrgentFollowUps(admin, ORG, ["f1"], FIXED_RULES, d);
     expect(d.sent()[0]).toMatchObject({ title: "Urgent: Serious driving event", body: "Ana Safe. Call the driver from Maintenance › Follow-ups." });
+  });
+
+  it("rings the holders of each follow-up's own desk, read once per desk, and links to that desk (ORC-K6b)", async () => {
+    const holders = vi.fn(async (_a: SupabaseClient, _o: string, surface: string) => (surface === "safety.follow-ups" ? ["s1"] : ["m1"]));
+    const d = deps({ holders, read: vi.fn(async () => [row({ id: "f2", rule_key: "safety_serious", category: "safety" }), row({ id: "f3", rule_key: "safety_serious", category: "compliance" }), row()]) });
+    expect(await ringUrgentFollowUps(admin, ORG, ["f1", "f2", "f3"], FIXED_RULES, d)).toBe(3);
+    expect(holders.mock.calls.map((c) => c[2])).toEqual(["safety.follow-ups", "maintenance.follow-ups"]);
+    expect(d.sent().map((s) => [s.userId, s.entityType, s.body])).toEqual([
+      ["s1", "follow_up:safety", "Truck 847. Call the driver from Safety › Safety follow-ups."],
+      ["s1", "follow_up:safety", "Truck 847. Call the driver from Safety › Safety follow-ups."],
+      ["m1", "follow_up:maintenance", "Truck 847. Call the driver from Maintenance › Follow-ups."],
+    ]);
   });
 });

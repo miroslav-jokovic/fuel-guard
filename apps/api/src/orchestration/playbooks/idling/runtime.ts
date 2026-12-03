@@ -69,8 +69,8 @@ export function idlingRuntime(readWorld: ReadIdlingWorld): PlaybookRuntime<Idlin
             text: idleTextMessage(f.carrier, f.unitNumber, f.idleMinutes, d.send, channel.step === "driver_app" ? "app" : "sms"),
             messageId: idlingMessageId(run.id, d.send),
             runId: run.id,
-            // Categorised (`idling.app.<kind>` / `idling.text.<kind>`, D-ORC37): the opt-out check before the send,
-            // and the STOP that records one, read the category from this key.
+            // Categorised (`idling.<channel>.<kind>`, D-ORC37): the opt-out check before the send, and the STOP
+            // that records one, read the category from this key, whichever channel carries it.
             templateKey: idleMessageTemplateKey(d.send, channel.step === "driver_app" ? "app" : "text"),
           },
           driverId: f.driverId,
