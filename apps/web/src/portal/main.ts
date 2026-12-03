@@ -3,7 +3,8 @@ import "./portal.css";
 import type { TrainingAnswerFeedback, TrainingPortalFilm, TrainingPortalHome, TrainingPortalQuiz } from "@silvicom/shared";
 import { createApi, LinkError, type PortalApi } from "./api";
 import { showPractice, type PracticeDeps } from "./practiceScreen";
-import { clock, megabytes, pickHeight, resumeAt, screenShortPx, seekIsOurs, untilStop, type ConnectionHint, type DataMode } from "./signal";
+import { watchStop } from "./stopAt";
+import { clock, megabytes, pickHeight, resumeAt, screenShortPx, seekIsOurs, type ConnectionHint, type DataMode } from "./signal";
 import { tapQuestion } from "./tapScreens";
 
 /**
@@ -297,24 +298,6 @@ async function showFilm(versionId: string, replayFrom?: number): Promise<void> {
       if (spanStart === null && !v.paused) spanStart = now;
     }
     show();
-    armStop();
-  });
-  /**
-   * Pause exactly at the stop. `timeupdate` comes every ~250 ms, so it only sets a timer for the rest of
-   * the way (untilStop); the timer checks the film's own clock again before it pauses.
-   */
-  let stopTimer: number | undefined;
-  const armStop = () => {
-    window.clearTimeout(stopTimer);
-    if (!stop || atStop || v.paused || v.seeking) return;
-    const wait = untilStop(v.currentTime * 1000, stop.endMs, v.playbackRate);
-    if (wait === 0) return void atStopNow();
-    stopTimer = window.setTimeout(armStop, Math.max(10, wait - 15));
-  };
-  on("play", armStop);
-  on("pause", () => window.clearTimeout(stopTimer));
-  on("ended", () => {
-    if (stop && !atStop) atStopNow();
   });
   const atStopNow = () => {
     if (!stop || atStop) return;
@@ -330,6 +313,7 @@ async function showFilm(versionId: string, replayFrom?: number): Promise<void> {
     }
     void reachStop();
   };
+  if (stop) watchStop(v, stop.endMs, atStopNow, off.signal);
   /**
    * Send what played since the last report (every 10 s, on pause, end and leaving). `cut` ends the span
    * here — before the page moves the film — instead of carrying it on from the same place.
