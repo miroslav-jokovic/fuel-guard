@@ -164,6 +164,11 @@ export function createOpsMemoryStore(now: () => Date, orgId = "00000000-0000-400
       if (open) return { runId: open.id, created: false };
       return { runId: store.addRun({ org_id: r.orgId, playbook_key: r.playbookKey, playbook_version: r.version, subject_kind: r.subjectKind, subject_id: r.subjectId, vehicle_id: r.vehicleId ?? null, source_kind: r.sourceKind ?? null, source_id: r.sourceId ?? null }).id, created: true };
     },
+    async recentActs(org, playbookKey, outcomes, since) {
+      return steps
+        .filter((x) => x.orgId === org && x.kind === "act" && outcomes.includes(x.outcome) && x.createdAt >= since && x.detail?.playbook === playbookKey)
+        .map((x) => ({ runId: x.run.id, sourceId: runs.find((r) => r.id === x.run.id)?.source_id ?? null, stepKey: x.stepKey, driverId: (x.detail?.driverId as string | null | undefined) ?? null, at: x.createdAt }));
+    },
     async runsForSources(org, playbookKey, sourceKind, sourceIds, since) {
       return runs
         .filter((x) => x.org_id === org && x.playbook_key === playbookKey && x.source_kind === sourceKind && x.source_id !== null && sourceIds.includes(x.source_id) && x.created_at >= since)

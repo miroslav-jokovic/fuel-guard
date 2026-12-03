@@ -15,6 +15,7 @@ describe("ops store (ORC-K3) — org-scoped, and the global switch fails closed"
     await store.countSteps(ORG, "idling", ["acted"], "2026-12-03T06:00:00Z", "d1");
     await store.countWaits(ORG, run, new Date("2026-12-03T15:00:00Z"));
     await store.runsForSources(ORG, "idling", "idle_episode", ["e1"], "2026-12-03T00:00:00Z");
+    await store.recentActs(ORG, "idling", ["would_act"], "2026-12-03T00:00:00Z");
     expectOrgScoped(rec, ORG, { exempt: ["ops_global_switch"] });
   });
 
@@ -48,5 +49,18 @@ describe("ops store (ORC-K3) — org-scoped, and the global switch fails closed"
     expect(rec.rpcs()).toEqual([
       { fn: "ops_settle_run", args: expect.objectContaining({ p_run: run.id, p_version: 2, p_worker: "runner-a", p_event: "wait", p_due_at: "2026-12-03T15:15:00Z", p_reason: null }) },
     ]);
+  });
+
+  it("recentActs names each act's signal through its run, and its driver from the step (ORC-K3b)", async () => {
+    const rec = createSupabaseRecorder({
+      tables: {
+        ops_playbook_steps: [{ run_id: run.id, run_created_at: run.created_at, step_key: "first", detail: { playbook: "idling", driverId: "d1" }, created_at: "2026-12-03T15:20:00Z" }],
+        ops_playbook_runs: [{ id: run.id, source_id: "episode-1" }],
+      },
+    });
+    expect(await supabaseOpsStore(rec.client).recentActs(ORG, "idling", ["would_act"], "2026-12-02T15:00:00Z")).toEqual([
+      { runId: run.id, sourceId: "episode-1", stepKey: "first", driverId: "d1", at: "2026-12-03T15:20:00Z" },
+    ]);
+    expectOrgScoped(rec, ORG);
   });
 });

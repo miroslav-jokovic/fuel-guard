@@ -55,6 +55,15 @@ export interface OpsSourceRun {
   reason: string | null;
 }
 
+/** One act a playbook recorded, as `recentActs` returns it. */
+export interface OpsActRecord {
+  runId: string;
+  sourceId: string | null;
+  stepKey: string;
+  driverId: string | null;
+  at: string;
+}
+
 export interface OpsSwitches {
   /** `ops.disabled` (0700). True when the row could not be read — fail closed. */
   globalDisabled: boolean;
@@ -87,6 +96,14 @@ export interface OpsStore {
    * (0691 `ops_start_run`); an ENDED run is the detector's to judge, by its state and reason.
    */
   runsForSources(orgId: string, playbookKey: string, sourceKind: string, sourceIds: readonly string[], since: string): Promise<OpsSourceRun[]>;
+  /**
+   * The acts (`would_act`, `acted`, …) this playbook recorded for the org since `since`, each with its run's
+   * signal and its driver (ORC-K3b). A gate that spaces its actions — a stop's second text 40 minutes after its
+   * first, a driver's next stop an hour after his last — must read its OWN record of what it did: in Watch,
+   * the system it shadows writes its own record in the same minute, and reading that one would show the
+   * playbook a text as "already sent" the moment before it would have decided to send it.
+   */
+  recentActs(orgId: string, playbookKey: string, outcomes: readonly OpsStepOutcome[], since: string): Promise<OpsActRecord[]>;
   /**
    * ELAPSED waits of a run — its cycle is this + 1, the attempt every action key of the cycle uses. Only a
    * wait whose due time has passed counts: the wait step is written before the run is settled, so a process
@@ -260,6 +277,32 @@ export function supabaseOpsStore(admin: SupabaseClient): OpsStore {
         .limit(5000);
       if (error) fail("runs for sources", error);
       return ((data ?? []) as Array<{ source_id: string; state: OpsRunState; reason: string | null }>).map((r) => ({ sourceId: r.source_id, state: r.state, reason: r.reason }));
+    },
+
+    async recentActs(orgId, playbookKey, outcomes, since) {
+      const { data, error } = await admin
+        .from("ops_playbook_steps")
+        .select("run_id, run_created_at, step_key, detail, created_at")
+        .eq("org_id", orgId)
+        .eq("kind", "act")
+        .in("outcome", outcomes as string[])
+        .gte("created_at", since)
+        .eq("detail->>playbook", playbookKey)
+        .limit(5000);
+      if (error) fail("recent acts", error);
+      const steps = (data ?? []) as Array<{ run_id: string; run_created_at: string; step_key: string; detail: { driverId?: string | null } | null; created_at: string }>;
+      if (steps.length === 0) return [];
+      const runIds = [...new Set(steps.map((x) => x.run_id))];
+      const oldest = steps.reduce((m, x) => (x.run_created_at < m ? x.run_created_at : m), steps[0]!.run_created_at);
+      const { data: runs, error: runsError } = await admin
+        .from("ops_playbook_runs")
+        .select("id, source_id")
+        .eq("org_id", orgId)
+        .in("id", runIds)
+        .gte("created_at", oldest);
+      if (runsError) fail("recent acts' runs", runsError);
+      const source = new Map(((runs ?? []) as Array<{ id: string; source_id: string | null }>).map((r) => [r.id, r.source_id]));
+      return steps.map((x) => ({ runId: x.run_id, sourceId: source.get(x.run_id) ?? null, stepKey: x.step_key, driverId: x.detail?.driverId ?? null, at: x.created_at }));
     },
 
     async countWaits(orgId, run, now) {

@@ -9,4 +9,4 @@
 export { startOpsRunner, opsTick, type OpsRunnerInputs, OPS_RUNNER_INTERVAL_MS, OPS_LEASE_SECONDS, OPS_PARTITIONS_EVERY_MS } from "./scheduler.js";
 export { runOne, factsHash, type OpsRunnerDeps, type OpsRunVerdict } from "./runner.js";
 export type { PlaybookRuntime, AnyPlaybookRuntime, OpsPlannedAction, OpsFactsRead, OpsActionExecutor, OpsExecution } from "./runtime.js";
-export { supabaseOpsStore, type OpsStore, type OpsRunRow, type OpsSourceRun, type OpsSwitches } from "./store.js";
+export { supabaseOpsStore, type OpsStore, type OpsRunRow, type OpsSourceRun, type OpsActRecord, type OpsSwitches } from "./store.js";
