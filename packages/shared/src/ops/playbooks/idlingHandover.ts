@@ -1,43 +1,36 @@
 import { ACTION_REGISTRY } from "../../capabilities/index.js";
-import { effectiveMode, OPS_MODE_RANK, orgPlaybookMode, type OpsMode } from "../modes.js";
+import { effectiveMode, modeInputsFromSwitches, OPS_MODE_RANK, type OpsMode, type OpsModeSwitches } from "../modes.js";
 import { idlingPlaybook } from "./idling.js";
 
 /**
  * Who messages an idling truck's driver: idle texts (IDLE-TEXTS-PLAN IT5) or the orchestrator's `idling`
- * playbook — never both (OPERATIONS-ORCHESTRATOR-PLAN D-ORC17, step ORC-P2).
+ * playbook — never both (OPERATIONS-ORCHESTRATOR-PLAN D-ORC17, step ORC-P2), and never back (D-ORC45).
  *
- * ── ONE ANSWER, DERIVED FROM THE RUNNER'S OWN ─────────────────────────────────────────────────────
+ * ── ONE-WAY, PER ORG (D-ORC45, Q-ORC18) ───────────────────────────────────────────────────────────
+ * Once `idling` has reached `confirm` in an org — any `ops_promotions` row to `confirm` or `act`, read by the
+ * caller and passed in as `handedOver` — idle texts' send path is frozen THERE for good: every stop is recorded
+ * `handed_to_playbook` and nothing is decided, recorded as a would-text, or sent. A demotion, the breaker or a
+ * kill switch never hands sending back: a kill switch that silences one sender and wakes another is a partial
+ * kill switch (research §3). Idle texts still steps the episodes, because they are the playbook's signal until
+ * P2b moves the detector into its own tier.
+ *
+ * ── AND BEFORE THE FIRST PROMOTION, DERIVED FROM THE RUNNER'S OWN ─────────────────────────────────
  * The runner decides, per action and per truck, the mode it may act in: `effectiveMode` over the switches it
- * reads before every action (D-ORC11). Idle texts asks the SAME function of the SAME switches here, so the two
- * cannot disagree about whose truck it is. Where the playbook's mode is `confirm` or `act` — it prepares or
- * sends a message — idle texts stands aside for that truck: it still tracks the stop (the playbook's signal is
- * idle texts' episode), and decides and records nothing for it (`handed_to_playbook`). In `watch` and `off`
- * the playbook sends nothing, so idle texts keeps working exactly as before — the parity week needs that.
+ * reads before every action (D-ORC11), its inputs built by `modeInputsFromSwitches`. This file builds them THERE
+ * too, `pilotAll` included, so a truck the runner may message (`confirm` or `act`) is the playbook's even if the
+ * promotion record were somehow not yet read. In Watch and off the playbook sends nothing, and idle texts keeps
+ * working exactly as before — the parity week needs that.
  *
- * ── THE HOLDOUT STAYS UNTREATED ───────────────────────────────────────────────────────────────────
- * The holdout is kept unmessaged on purpose, to measure the pilot against (D-ORC11, Q-ORC5). The playbook holds
- * it at `watch`; idle texts, left alone, would text it, and the comparison would measure two treatments. So
- * once the playbook is past Watch for the org, a holdout truck is idle texts' at most in Watch (`watch_only`):
- * it records what it would send and sends nothing. Before that, the holdout means nothing and is not touched.
+ * The holdout needs no case of its own: the playbook cannot be past Watch without a promotion, and after one
+ * idle texts sends to nobody in the org, so the holdout stays untreated.
  *
- * ── WHAT IT DOES NOT COVER, AND WHAT DOES ─────────────────────────────────────────────────────────
- * The owner promotes between two idle-texts minutes. Whichever path sent a stop's first message, the other
- * must not send it again: each reads the other's sends for the stop (idle texts' `sent` rows, the playbook's
- * `acted` and `awaiting_confirm` steps), so a kind already sent on one path is "sent" on both.
- *
- * Pure: the switches are an argument.
+ * Pure: the switches and the promotion fact are arguments.
  */
 
-export type IdleTextsRole = "idle_texts" | "watch_only" | "playbook";
+export type IdleTextsRole = "idle_texts" | "playbook";
 
-/** The switches the runner reads (`OpsStore.readSwitches`), minus the limits, which decide nothing here. */
-export interface IdlingSwitches {
-  globalDisabled: boolean;
-  playbookMode: OpsMode | null;
-  orgCap: OpsMode | null;
-  pilotVehicleIds: readonly string[];
-  holdoutVehicleIds: readonly string[];
-}
+/** The runner's switches (`OpsStore.readSwitches`), as `effectiveMode` reads them. */
+export type IdlingSwitches = OpsModeSwitches;
 
 /**
  * The highest mode any of the playbook's actions runs in for this truck — exactly what the runner computes
@@ -45,28 +38,18 @@ export interface IdlingSwitches {
  * may send.
  */
 export function idlingVehicleMode(sw: IdlingSwitches, vehicleId: string): OpsMode {
-  const orgMode = orgPlaybookMode(sw.playbookMode, sw.orgCap);
   let best: OpsMode = "off";
   for (const key of idlingPlaybook.actions) {
     const action = ACTION_REGISTRY[key];
     if (!action) throw new Error(`idling declares "${key}", which is not in ACTION_REGISTRY`);
-    const m = effectiveMode({
-      globalDisabled: sw.globalDisabled,
-      orgMode,
-      pilotVehicleIds: sw.pilotVehicleIds,
-      holdoutVehicleIds: sw.holdoutVehicleIds,
-      vehicleId,
-      actionRisk: action.risk,
-    });
+    const m = effectiveMode(modeInputsFromSwitches(sw, vehicleId, action.risk));
     if (OPS_MODE_RANK[m] > OPS_MODE_RANK[best]) best = m;
   }
   return best;
 }
 
-/** Who has this truck's driver this minute. */
-export function idleTextsRole(sw: IdlingSwitches, vehicleId: string): IdleTextsRole {
-  if (OPS_MODE_RANK[idlingVehicleMode(sw, vehicleId)] >= OPS_MODE_RANK.confirm) return "playbook";
-  const promoted = !sw.globalDisabled && OPS_MODE_RANK[orgPlaybookMode(sw.playbookMode, sw.orgCap)] >= OPS_MODE_RANK.confirm;
-  if (promoted && sw.holdoutVehicleIds.includes(vehicleId)) return "watch_only";
-  return "idle_texts";
+/** Who has this truck's driver this minute. `handedOver`: idling has ever reached `confirm` in this org. */
+export function idleTextsRole(h: { switches: IdlingSwitches; handedOver: boolean }, vehicleId: string): IdleTextsRole {
+  if (h.handedOver) return "playbook";
+  return OPS_MODE_RANK[idlingVehicleMode(h.switches, vehicleId)] >= OPS_MODE_RANK.confirm ? "playbook" : "idle_texts";
 }

@@ -36,7 +36,7 @@ const position = (vehicle: string, over: Record<string, unknown> = {}) => ({
 const HOS_D1 = { samsara_driver_id: "d1", samsara_vehicle_id: "s1", duty_status: "onDuty", fetched_at: ago(3) };
 
 /** ORC-P2: the orchestrator's switches for the `idling` playbook, as `readSwitches` reads them (0691, 0700). */
-type Ops = { mode: string; pilot?: string[]; holdout?: string[]; acts?: unknown[]; runs?: unknown[] };
+type Ops = { mode: string; pilot?: string[]; holdout?: string[]; pilotAll?: boolean; promoted?: boolean };
 
 function recorder(over: { v1?: Record<string, unknown>; mode?: string; openEpisodes?: unknown[]; numbers?: unknown[]; hos?: unknown; episodes?: (q: RecordedQuery) => unknown; ops?: Ops } = {}) {
   const newEpisode = { id: "ep-new", vehicle_id: "v1", idle_since: ago(25), started_lat: ELGIN.lat, started_lng: ELGIN.lng, samsara_incident_url: null };
@@ -56,9 +56,9 @@ function recorder(over: { v1?: Record<string, unknown>; mode?: string; openEpiso
       ...(over.ops
         ? {
             ops_global_switch: [{ disabled: false }],
-            ops_playbook_settings: [{ playbook_key: "idling", mode: over.ops.mode, pilot_vehicle_ids: over.ops.pilot ?? [], holdout_vehicle_ids: over.ops.holdout ?? [], limits: null }],
-            ops_playbook_steps: over.ops.acts ?? [],
-            ops_playbook_runs: over.ops.runs ?? [],
+            ops_playbook_settings: [{ playbook_key: "idling", mode: over.ops.mode, pilot_vehicle_ids: over.ops.pilot ?? [], holdout_vehicle_ids: over.ops.holdout ?? [], pilot_all: over.ops.pilotAll ?? false, limits: null }],
+            // D-ORC45: a promotion to confirm or act, ever, is what freezes idle texts in the org.
+            ops_promotions: over.ops.promoted ? [{ id: "promo-1" }] : [],
           }
         : {}),
     },
@@ -242,7 +242,7 @@ describe("idle texts — On sends (IT5, D-IT5, D-IT7)", () => {
   });
 });
 
-describe("idle texts — the idling playbook takes a truck over (ORC-P2, D-ORC17: never both)", () => {
+describe("idle texts — the idling playbook takes over, one way (ORC-P2, D-ORC17, D-ORC45: never both, never back)", () => {
   beforeEach(() => {
     __resetYardCache();
     __resetBlipMemory();
@@ -253,10 +253,10 @@ describe("idle texts — the idling playbook takes a truck over (ORC-P2, D-ORC17
   });
   const AGREED = [{ id: "n1", stopped_at: null }];
 
-  it("a pilot truck the playbook acts for is kept, never judged: no text is recorded or sent, and the stop says who has it", async () => {
-    for (const mode of ["confirm", "act"]) {
+  it("once idling is promoted in the org, every stop is kept, never judged: nothing is recorded or sent, and the stop says who has it", async () => {
+    for (const ops of [{ mode: "confirm", pilot: ["v1"], promoted: true }, { mode: "act", pilot: ["v9"], promoted: true }, { mode: "act", pilotAll: true, promoted: true }]) {
       sms.send.mockClear();
-      const rec = recorder({ mode: "on", numbers: AGREED, ops: { mode, pilot: ["v1"] } });
+      const rec = recorder({ mode: "on", numbers: AGREED, ops });
       const r = await runIdleTexts(rec.client, env, ORG, NOW);
       expect(r).toMatchObject({ opened: 1, handedOver: 1, texted: 0, wouldText: 0 });
       expect(sms.send).not.toHaveBeenCalled();
@@ -266,25 +266,18 @@ describe("idle texts — the idling playbook takes a truck over (ORC-P2, D-ORC17
     }
   });
 
-  it("while the playbook is in Watch, idle texts keeps every truck and texts as before", async () => {
+  it("while the playbook is in Watch and has never been promoted, idle texts keeps every truck and texts as before", async () => {
     const rec = recorder({ mode: "on", numbers: AGREED, ops: { mode: "watch", pilot: ["v1"] } });
     expect(await runIdleTexts(rec.client, env, ORG, NOW)).toMatchObject({ texted: 1, handedOver: 0 });
     expect(sms.send).toHaveBeenCalledTimes(1);
   });
 
-  it("a holdout truck under a promoted playbook is untreated: idle texts records what it would send and sends nothing", async () => {
-    const rec = recorder({ mode: "on", numbers: AGREED, ops: { mode: "act", pilot: ["v9"], holdout: ["v1"] } });
-    expect(await runIdleTexts(rec.client, env, ORG, NOW)).toMatchObject({ texted: 0, wouldText: 1, handedOver: 0 });
-    expect(sms.send).not.toHaveBeenCalled();
-    expect(rec.writtenRows("idle_texts")[0]).toMatchObject({ mode: "watch", kind: "first" });
-  });
-
-  it("a kind the playbook already sent this stop is not sent again once the truck is idle texts' again", async () => {
-    const acts = [{ run_id: "run-1", run_created_at: ago(10), step_key: "first", detail: { playbook: "idling", driverId: "drv-1" }, created_at: ago(5) }];
-    const rec = recorder({ mode: "on", numbers: AGREED, ops: { mode: "watch", acts, runs: [{ id: "run-1", source_id: "ep-new" }] } });
-    const r = await runIdleTexts(rec.client, env, ORG, NOW);
-    expect(r.texted).toBe(0);
-    expect(sms.send).not.toHaveBeenCalled();
-    expect(rec.writtenRows("idle_episodes").find((row) => row.decision)).toMatchObject({ hold_reason: "not_due" });
+  it("a demotion never hands sending back: back in Watch after a promotion, idle texts still sends nothing", async () => {
+    for (const mode of ["watch", "off"]) {
+      sms.send.mockClear();
+      const rec = recorder({ mode: "on", numbers: AGREED, ops: { mode, pilot: ["v1"], promoted: true } });
+      expect(await runIdleTexts(rec.client, env, ORG, NOW)).toMatchObject({ texted: 0, wouldText: 0, handedOver: 1 });
+      expect(sms.send).not.toHaveBeenCalled();
+    }
   });
 });

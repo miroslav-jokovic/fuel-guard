@@ -36,6 +36,7 @@ import {
   actionReachesDriver,
   checkHarm,
   effectiveMode,
+  modeInputsFromSwitches,
   freshnessHold,
   harmCheckStepKey,
   isRecheckHold,
@@ -248,15 +249,7 @@ async function actOne(d: OpsRunnerDeps, run: OpsRunRow, pb: AnyPlaybookRuntime, 
   if (!contract || !c.actions.includes(a.capability)) return { verdict: "failed", settle: { event: "fail", reason: `action "${a.capability}" is not declared by ${c.key} or not in the registry` }, cancel: "undeclared_action" };
 
   const sw = await d.store.readSwitches(run.org_id, c.key);
-  const mode = effectiveMode({
-    globalDisabled: sw.globalDisabled,
-    orgMode: orgPlaybookMode(sw.playbookMode, sw.orgCap),
-    pilotVehicleIds: sw.pilotVehicleIds,
-    holdoutVehicleIds: sw.holdoutVehicleIds,
-    pilotAll: sw.pilotAll,
-    vehicleId: run.vehicle_id,
-    actionRisk: contract.risk,
-  });
+  const mode = effectiveMode(modeInputsFromSwitches(sw, run.vehicle_id, contract.risk));
   const principal = policyPrincipal(c.key);
   const record = (outcome: OpsStepOutcome, extra: { holdReason?: string; actionId?: string; why?: string } = {}) =>
     d.store.recordStep({

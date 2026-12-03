@@ -31,17 +31,16 @@ import { definePlaybook, type OpsGateResult } from "../playbookContract.js";
  * ── VERSION 2 (ORC-P2): THE CHANNEL CHOICE REPLACES THE SMS CONSENT CHECK ──────────────────────────
  * - **Reach (D-IT4 check 9) is asked of our channels, not of the driver line alone** (`idlingReach`). A driver
  *   whose app checked in within DRIVER_APP_LIVE_DAYS is reached in the app, whatever their texting consent; one
- *   without a live app only on an `agreed` number. A STOP still holds on both — see `idlingReach`.
+ *   without a live app only on an `agreed` number. A driver who opted out of `idling` messages is held `stopped`
+ *   on both, by the gate itself (Q-ORC16, D-ORC37) — see `idlingReach`.
  * - **The channel is `nextDriverChannel`'s** (D-ORC18, lane M), read once in `idlingChannel`, and the runtime
  *   plans `messaging.message_driver` or `messaging.text_driver` from it. Watch records which one it would use.
  * - **Real consent, in every mode.** P1 judged consent as IDLE-TEXTS' Watch does (`watchFacts`: an unrecorded
  *   number counts as agreed). The channel choice must not guess a channel, so v2 reads the real one. This is
  *   the one place v2's Watch decisions differ from IDLE-TEXTS' Watch: a driver with no live app and no agreed
  *   number is held `no_consent` here and would-texted there (orchestrator-log 2026-12-03-ORC-P2, "parity").
- * - **Not yet (named, not routed around):** the SMS fallback after an UNREAD app message needs the message's
- *   read state, which lane M records (`communication_events`) but exports no reader for; the call line
- *   (D-IT12) needs `idling` in FOLLOW_UP_CATEGORIES and a way for a run to open a case under the runner's mode.
- *   Both are in the log entry with their candidate answers.
+ * - **Not yet (P2b, named, not routed around):** the SMS fallback after an UNREAD app message (lane M's
+ *   `messageReadState` now exists; P2b reads it), and the call line (D-IT12) through `followups.open_case`.
  */
 
 /**
@@ -88,13 +87,14 @@ export interface IdlingFacts {
  * no texting consent (D-ORC18; counsel confirms in-app messages are outside TCPA before `act`, Q-ORC4). Without
  * one, the driver line's own answer (`smsReach`).
  *
- * A STOP holds on BOTH channels. It is the driver's answer to these very reminders, and pushing the same
- * reminder into their app after they said STOP on the line would read as ignoring it. Whether STOP on the line
- * should also silence the app is the owner's to rule (log entry, Q for the owner); until then the cautious
- * reading holds.
+ * Q-ORC16, ruled 2026-12-03: a STOP on the line also silences the app — for THAT message category only
+ * (D-ORC37). A STOP to an idle reminder records the driver's `idling` opt-out, and the gate holds `stopped` on it
+ * before any channel is asked (`driver.optedOut`, `idleTextDecision`), so no idle message reaches them in the app
+ * either. A number stopped after some other category's text (a training link, a safety message) is the line's
+ * own STOP: it ends texting, and it does not end idle reminders in the app.
  */
 export function idlingReach(hasLiveApp: boolean): IdleTextReach {
-  return (d) => (hasLiveApp ? (d.consent === "stopped" ? "stopped" : null) : smsReach(d));
+  return (d) => (hasLiveApp ? null : smsReach(d));
 }
 
 /** The message a send would be, or the reason not — the one place the playbook reads the gate's answer. */
@@ -155,12 +155,10 @@ export const idlingPlaybook = definePlaybook<IdlingFacts, IdlingHold>({
   // The ladder is C3's (D-ORC22). No rung is declared: the playbook opens no case yet (header), and a rung's role
   // must be one that can open the desk for the case's category (C3 finding 1) — decided with the category.
   escalation: [],
-  // WORKAROUND, labelled (CLAUDE.md "No workarounds"): the playbook's own category is `idling`. Migration 0684
-  // allows it in the database (on production since the 2026-12-02 release); the shared FOLLOW_UP_CATEGORIES
-  // does not have it yet, because the desk draws a tab per category and already has an Idling tab of stops
-  // (lane C's call, log entry ORC-P2). Until it lands, `maintenance` is declared. It is inert: no version of
-  // this playbook opens a case. Removed by: `idling` in FOLLOW_UP_CATEGORIES, then the next version here.
-  caseCategory: "maintenance",
+  // The playbook's own category (D-ORC41: `idling` joined FOLLOW_UP_CATEGORIES with ORC-C4, owned by the
+  // maintenance section). It is also its messages' category (D-ORC37, `IDLE_MESSAGE_CATEGORY`), so a STOP to an
+  // idle reminder silences idling and nothing else.
+  caseCategory: IDLE_MESSAGE_CATEGORY,
   severityOf: () => "normal",
   weeklyReport: { metrics: ["would_text", "holds_by_reason", "parity_with_idle_texts", "repeat_idlers"] },
   limits: {

@@ -4,10 +4,10 @@
 // send is recorded — nothing reaches a phone. Composed from each owner's exported interface; no table is
 // named here.
 //
-// ORC-P2 (D-ORC17): once the orchestrator's `idling` playbook is past Watch for a truck, it messages that driver
-// and this tick stands aside for the truck — it keeps the stop (the playbook's signal), and decides, records and
-// sends nothing for it. Whose truck it is comes from the runner's own mode function (`idleTextsRole`,
-// packages/shared ops/playbooks/idlingHandover.ts), so the two can never both message one driver.
+// ORC-P2 (D-ORC17, D-ORC45): once the orchestrator's `idling` playbook has reached `confirm` in an org, this tick
+// stands aside there for good — it keeps the stops (the playbook's signal), and decides, records and sends nothing
+// for them; a demotion never hands sending back. Whose truck it is comes from `idleTextsRole` (packages/shared
+// ops/playbooks/idlingHandover.ts), built on the runner's own mode inputs, so the two never both message a driver.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   episodeDecision,
@@ -16,11 +16,10 @@ import {
   idleTextDecision,
   idleTextMessage,
   idleTextsRole,
+  type IdleTextsRole,
   idlingPlaybook,
   resumesEndedEpisode,
   stateFromFormattedLocation,
-  type IdleTextFacts,
-  type IdleTextsRole,
 } from "@silvicom/shared";
 import type { Env } from "../env.js";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
@@ -38,10 +37,10 @@ import {
   recordIdleText,
   type OpenEpisodeRow,
 } from "../modules/idle/index.js";
-import { supabaseOpsStore } from "../modules/ops/index.js";
+import { playbookEverPastWatch, supabaseOpsStore } from "../modules/ops/index.js";
 import { getCarrierIdentity } from "../modules/org/index.js";
 import { countingFacts, gatherIdleFacts, watchFacts } from "./idleTextsFacts.js";
-import { ownRecord, startIdlingRuns } from "./playbooks/idling/index.js";
+import { startIdlingRuns } from "./playbooks/idling/index.js";
 import { sendIdleText } from "./idleTextsSend.js";
 
 /** Once a minute (D-IT2): the first text is due at 20 minutes, and a minute late is the precision asked for. */
@@ -165,9 +164,9 @@ export async function runIdleTexts(admin: SupabaseClient, env: Env, orgId: strin
 
   // Read after the episodes are stepped, so the playbook never loses its signal; a failed read throws and this
   // minute decides nothing (fail closed: whose truck it is unknown, nobody is texted).
-  const handover = await readHandover(admin, orgId, now);
+  const role = await readHandover(admin, orgId);
   const minutes = (l: Live) => (now.getTime() - Date.parse(l.episode.idle_since)) / 60_000;
-  for (const l of live.filter((x) => handover.role(x.episode.vehicle_id) === "playbook")) {
+  for (const l of live.filter((x) => role(x.episode.vehicle_id) === "playbook")) {
     await recordEpisodeCheck(admin, orgId, l.episode.id, {
       now: now.toISOString(), idleMinutes: minutes(l), decision: "held", holdReason: "handed_to_playbook",
       samsaraDriverId: null, driverId: null, incidentUrl: l.episode.samsara_incident_url,
@@ -175,29 +174,25 @@ export async function runIdleTexts(admin: SupabaseClient, env: Env, orgId: strin
     r.handedOver += 1;
     r.checked += 1;
   }
-  const mine = live.filter((x) => handover.role(x.episode.vehicle_id) !== "playbook");
+  const mine = live.filter((x) => role(x.episode.vehicle_id) !== "playbook");
   if (mine.length === 0) return r;
 
+  // Before the first promotion the playbook has sent nothing (Watch only records), and after it this tick sends
+  // nothing (D-ORC45), so idle texts' own rows are the whole record of what this stop was sent.
   const texts = await readEpisodeTexts(admin, orgId, mine.map((l) => l.episode.id));
-  // The gate counts what EITHER path sent this stop: a kind the playbook sent before it handed the truck back is
-  // not sent again (D-ORC17). The stop's own decision counts only idle texts' rows.
-  const sentOf = (l: Live) => withPlaybookSends(texts.get(l.episode.id) ?? [], handover.byStop.get(l.episode.id) ?? []);
   const due = mine.filter((l) => minutes(l) >= IDLE_TEXT_FIRST_AT_MIN);
-  const facts = await gatherIdleFacts(admin, env, orgId, due.map((l) => ({ ...l, textsSent: sentOf(l) })), now);
+  const facts = await gatherIdleFacts(admin, env, orgId, due.map((l) => ({ ...l, textsSent: texts.get(l.episode.id) ?? [] })), now);
   const carrier = due.length > 0 ? await carrierName(admin, orgId) : "";
 
   for (const l of mine) {
-    // A holdout truck under a promoted playbook is untreated on purpose: Watch only, whatever the switch says.
-    const stopMode = handover.role(l.episode.vehicle_id) === "watch_only" ? "watch" : mode;
     const sent = texts.get(l.episode.id) ?? [];
     const f = facts.get(l.episode.id);
-    const judged = f ? withPlaybookDay(stopMode === "on" ? f.facts : watchFacts(f.facts), f.driverId ? handover.byDriver.get(f.driverId) : undefined) : null;
-    let answer = idleTextDecision(judged ?? countingFacts(l, sentOf(l), now));
+    let answer = idleTextDecision(f ? (mode === "on" ? f.facts : watchFacts(f.facts)) : countingFacts(l, sent, now));
     // A failed text spent its kind but reached nobody: the stop is not "Texted" on its account.
     let decided = sent.filter((t) => t.mode !== "failed").length;
     if ("send" in answer && f) {
       const body = idleTextMessage(carrier, f.truck?.unitNumber ?? "", minutes(l), answer.send);
-      if (stopMode === "on" && f.facts.driver?.phone) {
+      if (mode === "on" && f.facts.driver?.phone) {
         const out = await sendIdleText(
           admin,
           env,
@@ -224,7 +219,7 @@ export async function runIdleTexts(admin: SupabaseClient, env: Env, orgId: strin
         }
       }
     }
-    const { decision, holdReason } = episodeDecision(answer, decided, stopMode);
+    const { decision, holdReason } = episodeDecision(answer, decided, mode);
     await recordEpisodeCheck(admin, orgId, l.episode.id, {
       now: now.toISOString(),
       idleMinutes: minutes(l),
@@ -253,30 +248,15 @@ async function detectIdlingRuns(admin: SupabaseClient, orgId: string, live: read
 }
 
 /**
- * D-ORC17's handover (ORC-P2): whose each truck is this minute, and what the playbook sent or prepared for each
- * stop and driver in the last day — `acted`, and `awaiting_confirm` (a message a person may still confirm), so a
- * kind it may have sent is never sent again here once a truck comes back to idle texts.
+ * D-ORC45's handover (ORC-P2): whose each truck is this minute. The runner's switches, and whether `idling` has
+ * ever been promoted past Watch in this org — once it has, every truck is the playbook's for good.
  */
-async function readHandover(admin: SupabaseClient, orgId: string, now: Date): Promise<{ role: (vehicleId: string) => IdleTextsRole; byStop: Map<string, IdleTextFacts["episode"]["textsSent"]>; byDriver: Map<string, string[]> }> {
-  const store = supabaseOpsStore(admin);
-  const [sw, acts] = await Promise.all([
-    store.readSwitches(orgId, idlingPlaybook.key),
-    store.recentActs(orgId, idlingPlaybook.key, ["acted", "awaiting_confirm"], new Date(now.getTime() - 24 * 3_600_000).toISOString()),
+async function readHandover(admin: SupabaseClient, orgId: string): Promise<(vehicleId: string) => IdleTextsRole> {
+  const [switches, handedOver] = await Promise.all([
+    supabaseOpsStore(admin).readSwitches(orgId, idlingPlaybook.key),
+    playbookEverPastWatch(admin, orgId, idlingPlaybook.key),
   ]);
-  const own = ownRecord(acts);
-  return { role: (vehicleId) => idleTextsRole(sw, vehicleId), byStop: own.byStop, byDriver: own.byDriver };
-}
-
-/** Idle texts' own rows, plus each kind the playbook sent that idle texts has no row for. */
-export function withPlaybookSends<T extends { kind: string; at: string }>(own: readonly T[], playbook: IdleTextFacts["episode"]["textsSent"]): IdleTextFacts["episode"]["textsSent"] {
-  const rows = own.map((t) => ({ kind: t.kind, at: t.at })) as IdleTextFacts["episode"]["textsSent"];
-  return [...rows, ...playbook.filter((p) => !own.some((t) => t.kind === p.kind))];
-}
-
-/** The driver's day with the playbook's messages added: its sends count toward idle texts' daily cap and gap. */
-function withPlaybookDay(f: IdleTextFacts, playbookTimes: readonly string[] | undefined): IdleTextFacts {
-  if (!f.driver || !playbookTimes?.length) return f;
-  return { ...f, driver: { ...f.driver, idleTextsToday: [...f.driver.idleTextsToday, ...playbookTimes.filter((t) => !f.driver!.idleTextsToday.includes(t))] } };
+  return (vehicleId) => idleTextsRole({ switches, handedOver }, vehicleId);
 }
 
 async function carrierName(admin: SupabaseClient, orgId: string): Promise<string> {

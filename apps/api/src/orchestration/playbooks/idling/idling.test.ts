@@ -212,6 +212,7 @@ describe("driver message executors (ORC-P2) — lane M's outcome as the outbox's
     [{ outcome: "uncertain", communicationId: null }, { kind: "unknown", error: "uncertain (communication not recorded)" }],
     [{ outcome: "refused", reason: "no_live_app", communicationId: null }, { kind: "failed", error: "refused: no_live_app" }],
     [{ outcome: "held", reason: "quiet_hours", communicationId: null }, { kind: "failed", error: "held: quiet_hours" }],
+    [{ outcome: "opted_out", category: "idling", communicationId: null }, { kind: "held", reason: "opted_out" }],
   ] as const)("%j → %j (uncertain is never retried, D-ORC15)", (out, exec) => {
     expect(asExecution(out)).toEqual(exec);
   });

@@ -58,6 +58,38 @@ export interface ModeInputs {
   actionRisk: ActionRisk;
 }
 
+/**
+ * The switches as the runner reads them before every action (`OpsStore.readSwitches`, D-ORC11), less the limits,
+ * which decide no mode.
+ */
+export interface OpsModeSwitches {
+  globalDisabled: boolean;
+  playbookMode: OpsMode | null;
+  orgCap: OpsMode | null;
+  pilotVehicleIds: readonly string[];
+  holdoutVehicleIds: readonly string[];
+  /** D-ORC34's fleet-wide act. Required here, unlike on `ModeInputs`: a reader that drops it would disagree. */
+  pilotAll: boolean;
+}
+
+/**
+ * `effectiveMode`'s inputs from the switches: the ONE place they are put together. The runner (`actOne`) and
+ * IDLE-TEXTS' handover (`idlingHandover.ts`) both build them here, so the two can never read the same switches
+ * into different modes — before ORC-P2's fix the handover dropped `pilotAll`, and a fleet-wide promotion would
+ * have had both the playbook and idle texts message one driver.
+ */
+export function modeInputsFromSwitches(sw: OpsModeSwitches, vehicleId: string | null, actionRisk: ActionRisk): ModeInputs {
+  return {
+    globalDisabled: sw.globalDisabled,
+    orgMode: orgPlaybookMode(sw.playbookMode, sw.orgCap),
+    pilotVehicleIds: sw.pilotVehicleIds,
+    holdoutVehicleIds: sw.holdoutVehicleIds,
+    pilotAll: sw.pilotAll,
+    vehicleId,
+    actionRisk,
+  };
+}
+
 export function effectiveMode(i: ModeInputs): OpsMode {
   if (i.globalDisabled) return "off";
   let mode = i.orgMode;

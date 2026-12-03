@@ -205,3 +205,21 @@ export async function readPlaybookEscalation(admin: SupabaseClient, orgId: strin
   if (error) fail("escalation minutes", error);
   return (data as { escalation_minutes: number[] | null } | null)?.escalation_minutes ?? null;
 }
+
+/**
+ * Has this playbook EVER been promoted to `confirm` or `act` in this org (D-ORC45)? Read from `ops_promotions`,
+ * the append-only record every mode change writes (0701), so a later demotion, the breaker's demotion or a kill
+ * switch cannot make the answer false again. IDLE-TEXTS asks it every minute: once true, its send path is frozen
+ * in that org for good (`idleTextsRole`). A read error THROWS: whose truck it is unknown, nobody is texted.
+ */
+export async function playbookEverPastWatch(admin: SupabaseClient, orgId: string, playbookKey: string): Promise<boolean> {
+  const { data, error } = await admin
+    .from("ops_promotions")
+    .select("id")
+    .eq("org_id", orgId)
+    .eq("playbook_key", playbookKey)
+    .in("to_mode", ["confirm", "act"] satisfies OpsMode[])
+    .limit(1);
+  if (error) throw new Error(`ops_promotions: ${error.message}`);
+  return (data ?? []).length > 0;
+}

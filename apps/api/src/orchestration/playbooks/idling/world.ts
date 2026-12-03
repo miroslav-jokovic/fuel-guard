@@ -18,17 +18,17 @@
 // ── VERSION 2 (ORC-P2) ──────────────────────────────────────────────────────────────────────────
 // - **Real consent.** The gate's facts are `gatherIdleFacts`' own, never `watchFacts`: the channel choice asks
 //   whether a number really agreed (idling.ts header, "Real consent, in every mode").
-// - **The driver's app.** `hasLiveApp` is messaging's own read (`loginForDriver`, `lastAppCheckIns`) against
-//   DRIVER_APP_LIVE_DAYS, the rule `messaging.message_driver` refuses on.
+// - **The driver's app.** `hasLiveApp` is messaging's own reader, `driverAppLive` (ORC-M4), which asks
+//   `isDriverAppLive` — the one rule `messaging.message_driver` refuses on — so the playbook never restates it.
 // - **Idle texts' REAL sends count as sent here** (`idle_texts` rows with mode `sent`, never Watch's would-texts).
 //   At a promotion the two paths swap trucks between two minutes; a stop idle texts already texted must not get
 //   the same kind again from the playbook (D-ORC17 "no double texts", `idlingHandover.ts`). In Watch idle texts
 //   sends nothing, so the parity week reads exactly what P1 read.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { DRIVER_APP_LIVE_DAYS, IDLE_TEXT_FIRST_AT_MIN, idlingPlaybook, stateFromFormattedLocation, type IdleTextFacts, type IdleTextKind } from "@silvicom/shared";
+import { IDLE_TEXT_FIRST_AT_MIN, idlingPlaybook, stateFromFormattedLocation, type IdleTextFacts, type IdleTextKind } from "@silvicom/shared";
 import type { Env } from "../../../env.js";
 import { readEpisodeTexts, readOpenEpisodes } from "../../../modules/idle/index.js";
-import { lastAppCheckIns, loginForDriver } from "../../../modules/messaging/index.js";
+import { driverAppLive } from "../../../modules/messaging/index.js";
 import type { OpsActRecord, OpsStore } from "../../../modules/ops/index.js";
 import { getCarrierIdentity } from "../../../modules/org/index.js";
 import { readVehiclePositions } from "../../../modules/samsara/index.js";
@@ -77,23 +77,6 @@ export function mergeSent(own: IdleTextFacts["episode"]["textsSent"], idleTexts:
   return [...own, ...sent];
 }
 
-/** Which drivers' apps are live now: messaging's login and check-in reads, one each for the whole set. */
-async function liveApps(admin: SupabaseClient, orgId: string, driverIds: readonly string[], now: Date): Promise<Set<string>> {
-  const logins = new Map<string, string>();
-  for (const id of new Set(driverIds)) {
-    const user = await loginForDriver(admin, orgId, id);
-    if (user) logins.set(id, user);
-  }
-  if (logins.size === 0) return new Set();
-  const seen = await lastAppCheckIns(admin, orgId, [...logins.values()]);
-  const live = new Set<string>();
-  for (const [driverId, user] of logins) {
-    const at = seen.get(user);
-    if (at && now.getTime() - Date.parse(at) <= DRIVER_APP_LIVE_DAYS * 86_400_000) live.add(driverId);
-  }
-  return live;
-}
-
 /** The Supabase-backed reader, memoised per org for WORLD_TTL_MS (see the header). */
 export function idlingWorldReader(admin: SupabaseClient, env: Env, store: OpsStore): ReadIdlingWorld {
   const memo = new Map<string, { at: number; world: Promise<IdlingWorld> }>();
@@ -126,7 +109,7 @@ async function readIdlingWorld(admin: SupabaseClient, env: Env, store: OpsStore,
   const sent = (id: string) => mergeSent(own.byStop.get(id) ?? [], theirs.get(id) ?? []);
   const facts = await gatherIdleFacts(admin, env, orgId, due.map((l) => ({ ...l, textsSent: sent(l.episode.id) })), now);
   const c = due.length > 0 ? await getCarrierIdentity(admin, orgId) : null;
-  const apps = await liveApps(admin, orgId, [...facts.values()].map((f) => f.driverId).filter((id): id is string => !!id), now);
+  const apps = await driverAppLive(admin, orgId, [...facts.values()].map((f) => f.driverId).filter((id): id is string => !!id), now);
 
   const out = new Map<string, IdlingEpisodeView>();
   for (const l of live) {
@@ -137,7 +120,7 @@ async function readIdlingWorld(admin: SupabaseClient, env: Env, store: OpsStore,
     // `gatherIdleFacts` filled the driver's day from `idle_texts`; the playbook's own record replaces it (header).
     const gate = judged.driver && f?.driverId ? { ...judged, driver: { ...judged.driver, idleTextsToday: own.byDriver.get(f.driverId) ?? [] } } : judged;
     const driverId = f?.driverId ?? null;
-    out.set(l.episode.id, { vehicleId: l.episode.vehicle_id, gate, driverId, hasLiveApp: driverId !== null && apps.has(driverId), unitNumber: f?.truck?.unitNumber ?? "", idleMinutes: minutes(l.episode.idle_since) });
+    out.set(l.episode.id, { vehicleId: l.episode.vehicle_id, gate, driverId, hasLiveApp: driverId !== null && apps.get(driverId) === true, unitNumber: f?.truck?.unitNumber ?? "", idleMinutes: minutes(l.episode.idle_since) });
   }
   return { carrier: c && "name" in c ? c.name : "", episodes: out, sampledAt: new Map(rows.map((p) => [p.vehicle_id, p.sampled_at])) };
 }
