@@ -7,8 +7,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * The month is the counter's own: `to_char(now(), 'YYYY-MM')` in the writers, so UTC. A carrier-clock
  * month here would read a row the writers never wrote to on the evening of the last day.
  *
- * ⚠ Two older private copies of this read live in `document-reading/read/executeRead.ts` and
- * `hazmat/hazmatExtraction/orchestrate.ts`. They predate this export; moving them is their modules' change.
+ * ⚠ An older private copy of this read lives in `document-reading/read/executeRead.ts` (a second, in the hazmat
+ * extractor, retired with it in LOAD-WIZARD-PLAN W5b). It predates this export; moving it is that module's change.
  */
 export async function aiTokensUsedThisMonth(admin: SupabaseClient, orgId: string, now: Date): Promise<number> {
   const { data, error } = await admin

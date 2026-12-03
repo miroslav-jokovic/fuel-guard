@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createSupabaseRecorder, expectOrgScoped } from "../../testing/supabaseRecorder.js";
 import { shippingDocumentReadGate } from "./documentReadGate.js";
 
-/** Step 1.6: a shipping-document read passes the Hazmat Calculator's gate, read as executeExtraction reads it. */
+/** Step 1.6: a shipping-document read passes the Hazmat Calculator's gate, read as the retired extractor read it. */
 const ORG = "org-1";
 const gate = async (enabled: boolean, policy: unknown) => {
   const rec = createSupabaseRecorder({

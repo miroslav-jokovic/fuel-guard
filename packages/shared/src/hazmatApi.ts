@@ -268,7 +268,8 @@ export type HazmatCompartment = z.infer<typeof hazmatCompartmentSchema>;
 
 // ── POST /hazmat/loads/:id/analyze — kicks off the in-process manual analysis (202 + runId) ─────
 export interface HazmatAnalyzeResponse {
-  runId: string;
+  /** Null while a record's BOL pages are read first (W5b): its run starts when the read ends. */
+  runId: string | null;
 }
 
 // ── load + run read shapes (GET /hazmat/loads, /loads/:id, /loads/:id/runs) — plan H5 workspace ──

@@ -1432,3 +1432,10 @@ Append a dated line when a step ships. Do not mark table rows.
   person does not rediscover it by writing the obvious thing. `xcodebuild -scheme CaptureNative
   -sdk iphonesimulator` → **`** BUILD SUCCEEDED **`**; parity harness PASS; Gradle assemble + unit
   tests green. Runtime 1.0.7 → **1.0.8**.
+
+- **2026-12-03 — the server usability gate retired (LOAD-WIZARD-PLAN W5b).** `hazmatExtraction/` is deleted, and
+  with it `image.ts`'s `usabilityGate` and the M1-M5 evidence test (`imageSemantics.test.ts`) that pinned sharp's
+  arithmetic against it. Production had never run it (0 hazmat documents, 0 `hazmat_extract` jobs). A driver's page
+  is now judged after capture by the document reader's checks (W4), so `capture-engine/config.ts`'s thresholds are the
+  only image-quality gate; its header says so. M1-M5 stay true facts about sharp, recorded in §0.2 and git history;
+  the scanner-parity gate lost that carve-out.

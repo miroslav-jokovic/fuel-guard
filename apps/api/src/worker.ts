@@ -71,8 +71,7 @@ const KIND_CAPS: Record<string, number> = {
   efs_process_import: 1,
   efs_card_sync: 1,
   efs_card_status: 1,
-  hazmat_extract: 2,
-  // Two, like hazmat_extract (DOCUMENT-READER-PLAN §2 Queue): a read is up to three parallel vision
+  // Two (DOCUMENT-READER-PLAN §2 Queue; the retired hazmat_extract's cap): a read is up to three parallel vision
   // requests (Q-DR11 sections), so two reads is six in flight against Anthropic fleet-wide.
   document_read: 2,
   // Two: a render holds pdf.js on the event loop (≈0.25–0.64 s per office BOL, measured 2026-10-10) and

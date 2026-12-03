@@ -22,7 +22,7 @@ import { documentDeriveHandler } from "./documentDerive.js";
 import { efsCardStatusHandler, efsCardSyncHandler } from "./efsCardSync.js";
 import { efsSoapHandler, efsWindowRefetchHandler } from "./efsSoap.js";
 import { efsProcessingHandler } from "./efsProcessing.js";
-import { hazmatExtractHandler, hazmatAnalyzeHandler } from "./hazmat.js";
+import { hazmatAnalyzeHandler } from "./hazmat.js";
 import { documentReadHandler } from "./documentRead.js";
 import { documentIntakeHandler } from "./documentIntake.js";
 import { stopDocumentReadHandler } from "./stopDocumentRead.js";
@@ -73,7 +73,6 @@ export function registerAllHandlers(): void {
   registerHandler("efs_card_sync", efsCardSyncHandler);
   // The status poll: same account, same cap of one.
   registerHandler("efs_card_status", efsCardStatusHandler);
-  registerHandler("hazmat_extract", hazmatExtractHandler);
   registerHandler("hazmat_analyze", hazmatAnalyzeHandler);
   registerHandler("document_read", documentReadHandler);
   registerHandler("document_intake", documentIntakeHandler);

@@ -6,8 +6,8 @@
  * ══════════════════════════════════════════════════════════════════════════════════════════════
  * `config.ts` states that its client thresholds are "aligned to the SERVER usability gate" and that
  * "client and server must agree". Measuring the server gate showed they cannot, for five separate
- * reasons, none visible from reading either file (all five are pinned by
- * `apps/api/.../imageSemantics.test.ts`):
+ * reasons, none visible from reading either file (measured 2026-09-06, SCANNER-UPGRADE-PLAN §0.2; the server gate
+ * and the test that measured it retired with the hazmat extractor, LOAD-WIZARD-PLAN W5b — the facts stay true of sharp):
  *
  *   M1  `sharp.convolve` clamps the Laplacian's negative lobe — a 0→255 step edge answers
  *       [0,0,0,255,0,0,0,0] — so the focus measure discards every light-on-dark edge.

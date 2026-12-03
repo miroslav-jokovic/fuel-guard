@@ -13,7 +13,6 @@
 export { hazmatRouter } from "./routes/index.js";
 export { publicHazmatRouter } from "./routes/publicHazmat.js";
 export { meHazmatRouter } from "./routes/meHazmat.js";
-export { executeExtraction } from "./hazmatExtraction/orchestrate.js";
 export { executeManualAnalysis, buildManualLoadInput, type CargoTankProfileRow, type ManualLoadRow } from "./hazmatAnalysis.js";
 export { readEquipmentKind } from "./hazmatEquipment.js";
 export { shippingDocumentReadGate } from "./documentReadGate.js";

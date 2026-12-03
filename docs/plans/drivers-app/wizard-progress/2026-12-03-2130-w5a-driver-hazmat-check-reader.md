@@ -19,11 +19,10 @@ no capture has ever been made on either path, so retiring the old pipeline chang
 - **D-LW17:** a standalone check has no McLeod order; its tie-out is `no_order` (not compared), not `unknown`.
 - One shared step `readDriverPages` (document-reading) now serves both the stop path (W1) and this one.
 
-## Known limit (recorded, not routed around)
+## Known limit — withdrawn in W5b
 
-A reviewer's later **re-run** of a held record runs the engine without `extraction_failed`; the person-approves hold
-still applies, so nothing auto-clears, but a re-run on an untrusted read is clearable by attestation. W5b's office
-path is the place to decide whether re-run re-reads the pages instead.
+This note first said a reviewer's re-run of a held record would drop `extraction_failed`. There is no re-run route: the
+lifecycle's `rerun` event has no caller, and `POST /loads/:id/analyze` runs only from `submitted`. Nothing to fix.
 
 ## Next: W5b
 
