@@ -15,7 +15,7 @@ export type DataMode = "low" | "normal";
 
 /**
  * Which rendition to play. A rendition is named by its SHORT side (480, 720, 1080, or a portrait screen
- * recording's own width — transcode.ts since #2918). So:
+ * recording's own width — transcode.ts since PR 2918). So:
  *   · "Low data" picked by the driver, Data Saver on, or 2G/3G → the smallest (film 01's 480 is 48 kbps).
  *   · A fast 4G (≥ 5 Mbps) → the sharpest.
  *   · Otherwise, including a browser that says nothing about its network (every iPhone) → the smallest
