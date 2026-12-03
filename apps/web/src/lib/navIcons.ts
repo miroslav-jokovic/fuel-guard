@@ -10,6 +10,7 @@ import {
   GaugeIcon,
   PhoneIcon,
   RouteIcon,
+  CheckCircleIcon,
   ClipboardDocumentCheckIcon,
   ClipboardDocumentListIcon,
   ClockIcon,
@@ -71,8 +72,8 @@ export const SURFACE_ICONS: Record<string, Icon> = {
   notes: PencilSquareIcon,
   // ORC-R1: past operations briefings — a report of figures. (Billing wears the document, Fleet report the average.)
   "ops.briefings": ReportChartIcon,
-  // ORC-R2b: grading a check's decisions — a checklist ticked one by one.
-  "ops.review": ClipboardDocumentCheckIcon,
+  // ORC-R2b: grading a check's decisions — a verdict, ticked.
+  "ops.review": CheckCircleIcon,
 
   "fuel.log": PetrolPumpIcon,
   "fuel.cards": FuelCardIcon,
