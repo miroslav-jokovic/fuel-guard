@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { idleTextDecision, type IdleTextFacts, type IdleTextKind, type LoadStopFact } from "@silvicom/shared";
+import { driverMessageCategory, idleTextDecision, type IdleTextFacts, type IdleTextKind, type LoadStopFact } from "@silvicom/shared";
 import { createOpsMemoryStore, type OpsMemoryStore } from "../../../testing/opsMemoryStore.js";
 import { opsTick, type AnyPlaybookRuntime, type OpsRunnerDeps } from "../../../modules/ops/index.js";
 import { IDLING_MAX_RUNS_PER_STOP, startIdlingRuns } from "./detector.js";
 import { idlingMessageId, idlingRuntime } from "./runtime.js";
+import type { OpsRunRow } from "../../../modules/ops/index.js";
 import { ownRecord, type IdlingWorld } from "./world.js";
 
 // ORC-P1 (OPERATIONS-ORCHESTRATOR-PLAN §8.3: "Parity: same decisions as IDLE-TEXTS on recorded days"). Each test
@@ -178,5 +179,17 @@ describe("idling runtime (ORC-P1)", () => {
     expect(a).not.toBe(idlingMessageId("run-1", "second"));
     expect(a).not.toBe(idlingMessageId("run-2", "first"));
     expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  });
+
+  it("plans the message under a categorised template key, so a STOP to it opts the driver out of idling (D-ORC37)", async () => {
+    const now = at(20);
+    const g = gate({ endsAt: 90 }, now, [], []);
+    const rt = idlingRuntime(async () => ({ mode: "watch", carrier: "Silvicom", episodes: new Map(), sampledAt: new Map() }));
+    const facts = { open: true, position: { sampledAt: g.episode.latest.sampledAt }, gate: g, driverId: DRIVER, carrier: "Silvicom", unitNumber: "765", idleMinutes: 20 };
+    const [action] = rt.plan(facts, { id: "run-1" } as OpsRunRow);
+    expect(action!.request).toMatchObject({ templateKey: "idling.text.first" });
+    expect(driverMessageCategory(String(action!.request.templateKey))).toBe("idling");
+    // A driver who opted out of idling is judged `stopped` by the facts (`gatherIdleFacts`): nothing is planned.
+    expect(rt.plan({ ...facts, gate: { ...g, driver: { ...g.driver!, consent: "stopped" } } }, { id: "run-1" } as OpsRunRow)).toEqual([]);
   });
 });

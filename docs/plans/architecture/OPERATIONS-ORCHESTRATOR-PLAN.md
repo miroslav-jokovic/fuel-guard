@@ -22,7 +22,7 @@ coordinator's audit (log `orchestrator-log/2026-12-03-plan-amendment.md`).
 - New steps ORC-K5, ORC-K6, ORC-C4, ORC-M4, ORC-P2b and ORC-R2b.
 - §8.3 now says exactly what the first promotion needs.
 
-Decision IDs **D-ORC1–D-ORC45**, questions **Q-ORC1–Q-ORC19**, steps **ORC-K\*, ORC-M\*, ORC-C\*, ORC-P\*, ORC-R\*** (lanes, §8).
+Decision IDs **D-ORC1–D-ORC45**, questions **Q-ORC1–Q-ORC20**, steps **ORC-K\*, ORC-M\*, ORC-C\*, ORC-P\*, ORC-R\*** (lanes, §8).
 Progress goes in `docs/plans/architecture/orchestrator-log/` — one file per entry, never into this file's
 body (two chats appending one log conflict; memory "plan progress log").
 
@@ -716,6 +716,27 @@ recommendation. The question texts are kept as asked; the **Ruling** line under 
 - **Q-ORC19. How do on-call safety managers see a case they cannot view today?** → A desk per section, derived from
   the category → section map, `safety.follow-ups` included. A CI test proves every rung and on-call role can reach
   its cases (D-ORC41).
+
+**Open — raised 2026-12-03 by the messaging audit, NOT ruled:**
+
+- **Q-ORC20. Where does the Samsara read governor's bucket live, so "half of Samsara's limit" (D-ORC16) is
+  fleet-wide?** Today it is an in-memory Map per process (`samsaraGovernor.ts`, ORC-M4). The worker's `general`
+  lane runs every playbook read and every collector, so the playbooks share one bucket; but each api container
+  keeps its own, a 429 closes only the bucket of the process that got it, and N processes may together ask for N
+  halves of one tier. The code comment says so plainly; nothing routes around it.
+  - **(a) A database bucket.** One row per (Samsara org, tier) and one atomic function that refills and takes a
+    token (`now()`-based, so the database clock decides). It also records a 429's Retry-After for every
+    process. Cost: one new table (RLS on, no client policies), one migration, and one database round trip,
+    about 1–3 ms (an estimate, not measured), before each governed read. Governed reads are a few a minute today, so the load is nothing.
+  - **(b) A shared cache (Redis/Valkey).** The textbook home for a token bucket. It is a new piece of
+    infrastructure to run, secure and pay for, and the platform has none today.
+  - **(c) Keep it per process, and give each process a share (half ÷ the number of processes).** A
+    workaround: the share is a copy of the deploy's process count, and it goes wrong at the next scale-out.
+  - **Recommendation: (a).** It is the store every process already shares. It needs no new infrastructure.
+    The in-process bucket stays as the fallback when the function cannot answer. Build it when the api starts
+    reading a governed endpoint on a playbook's behalf, or before a second worker process runs `general`,
+    whichever comes first. Until then the exposure is the map's and the recon routes' own reads, which ran
+    for months under the per-token cadence without a 429 on record.
 
 **Still the owner's own acts (not questions):**
 - confirm the pilot list (Q-ORC5) that P2's `selectPilot` proposes from production data;

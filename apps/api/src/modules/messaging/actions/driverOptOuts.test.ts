@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { idleMessageTemplateKey } from "@silvicom/shared";
 import { createSupabaseRecorder, expectOrgScoped } from "../../../testing/supabaseRecorder.js";
 import { testEnv } from "../../../testing/testEnv.js";
 import { driverLineTexter } from "../driverLine.js";
@@ -112,6 +113,17 @@ describe("the driver line's STOP and START move the category opt-outs (D-ORC37)"
       { org_id: ORG, driver_id: DRIVER, category: "safety", channel: "all", state: "opted_out", source: "sms_stop", recorded_at: NOW.toISOString() },
     ]);
     expect(rec.rpcs().map((c) => (c.args as Record<string, unknown>).p_kind)).toEqual(["opted_out"]);
+    expectOrgScoped(rec, ORG, { exempt: ["driver_text_numbers"] });
+  });
+
+  it("a STOP reply to an idling text opts the driver out of idling messages", async () => {
+    // The key both idle senders write (IDLE-TEXTS' `sendIdleText` and the idling playbook): before 2026-12-03 it
+    // was `idle_text_first`, which `driverMessageCategory` reads as uncategorised, and this STOP recorded nothing.
+    const rec = lineWorld(idleMessageTemplateKey("first"));
+    expect(await recordDriverLineInbound(rec.client, "+13125550100", "STOP", "stop", "in-5", NOW)).toBe(true);
+    expect(rec.writtenRows("driver_message_optouts")).toEqual([
+      { org_id: ORG, driver_id: DRIVER, category: "idling", channel: "all", state: "opted_out", source: "sms_stop", recorded_at: NOW.toISOString() },
+    ]);
     expectOrgScoped(rec, ORG, { exempt: ["driver_text_numbers"] });
   });
 
