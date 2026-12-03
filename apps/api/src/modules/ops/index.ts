@@ -5,8 +5,12 @@
  * ORC-K3: the runner. Playbooks (lane P, `orchestration/playbooks/`) and capability executors (each
  * collector's `actions/`, lane M) are handed to `startOpsRunner` by `orchestration/opsRegistry.ts` — this
  * module imports neither, so the dependency direction stays downward (D-ORC1).
+ *
+ * ORC-K4a: the readers the rest of the API asks instead of naming an `ops_*` table — a case's run for its
+ * colour (D-ORC9), a run's history for the desk, and the owner's escalation minutes (D-ORC22).
  */
 export { startOpsRunner, opsTick, type OpsRunnerInputs, OPS_RUNNER_INTERVAL_MS, OPS_LEASE_SECONDS, OPS_PARTITIONS_EVERY_MS } from "./scheduler.js";
 export { runOne, factsHash, type OpsRunnerDeps, type OpsRunVerdict } from "./runner.js";
 export type { PlaybookRuntime, AnyPlaybookRuntime, OpsPlannedAction, OpsFactsRead, OpsActionExecutor, OpsExecution } from "./runtime.js";
 export { supabaseOpsStore, type OpsStore, type OpsRunRow, type OpsSourceRun, type OpsActRecord, type OpsSwitches } from "./store.js";
+export { readRunsForCases, readRunTimeline, readPlaybookEscalation, type OpsCaseRun } from "./readers.js";
