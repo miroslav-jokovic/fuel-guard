@@ -26,7 +26,7 @@ export { readCaseCommunications, type CaseCommunication, type CaseCommunicationS
 // The orchestrator's driver actions and what became of them (ORC-M2, D-ORC15/D-ORC18 amended 2026-12-02).
 export { messageDriver } from "./actions/messageDriver.js";
 export { textDriver } from "./actions/textDriver.js";
-export { recordDriverSmsReceipt, settleDriverMessages } from "./actions/driverMessageFacts.js";
+export { recordDriverSmsReceipt, settleDriverMessages, type DriverLineStop } from "./actions/driverMessageFacts.js";
 export { startDriverMessageSettleScheduler } from "./actions/driverMessageSettle.js";
 // ORC-M4: a driver's category opt-outs (D-ORC37), and the two reach facts a playbook chooses a channel on
 // (the live-app rule, and an app message's read state from the driver's read marker).
@@ -51,4 +51,4 @@ export { bytesAreKind } from "./chatFiles.js";
 export { drainAlertTexts, readAlertTextQuiet, recordAlertTextReceipt, type AlertTextClock, type AlertTextDrain, type DoorCheck, type DoorVerdict } from "./alertTexts.js";
 export { handleAlertInboundSms } from "./alertContacts.js";
 // The driver-operations line (D-TR19): consent by number, STOP by reply; training texts through it.
-export { driverLineTexter, driverNumberState, handleDriverLineInboundSms, type DriverLineTexter, type DriverNumberState } from "./driverLine.js";
+export { driverLineTexter, driverNumberState, handleDriverLineInboundSms, type DriverLineInboundResult, type DriverLineTexter, type DriverNumberState } from "./driverLine.js";

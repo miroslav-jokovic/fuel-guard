@@ -414,6 +414,7 @@ export * from "./followUpCaseDetail.js";
 export * from "./followUpDesks.js";
 export * from "./followUpDeskPath.js";
 export * from "./followUpCaseAction.js";
+export * from "./followUpStopCase.js";
 export * from "./truckFaultCodes.js";
 export * from "./offRouteView.js";
 export * from "./stopReadVerdict.js";

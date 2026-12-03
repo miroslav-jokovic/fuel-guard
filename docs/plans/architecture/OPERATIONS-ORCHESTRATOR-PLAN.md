@@ -22,7 +22,7 @@ coordinator's audit (log `orchestrator-log/2026-12-03-plan-amendment.md`).
 - New steps ORC-K5, ORC-K6, ORC-C4, ORC-M4, ORC-P2b and ORC-R2b.
 - §8.3 now says exactly what the first promotion needs.
 
-Decision IDs **D-ORC1–D-ORC45**, questions **Q-ORC1–Q-ORC23**, steps **ORC-K\*, ORC-M\*, ORC-C\*, ORC-P\*, ORC-R\*** (lanes, §8).
+Decision IDs **D-ORC1–D-ORC45**, questions **Q-ORC1–Q-ORC24**, steps **ORC-K\*, ORC-M\*, ORC-C\*, ORC-P\*, ORC-R\*** (lanes, §8).
 Progress goes in `docs/plans/architecture/orchestrator-log/` — one file per entry, never into this file's
 body (two chats appending one log conflict; memory "plan progress log").
 
@@ -768,6 +768,25 @@ recommendation. The question texts are kept as asked; the **Ruling** line under 
   role list, same shape as Q-ORC13. The preparer never approves their own (K4b). Promotion, pilot/holdout
   lists, limits and the kill switch stay admin-only: confirming one message is operations, changing how far
   a check may act is policy.
+
+**Open — raised 2026-12-03 by the Q-ORC22 build (orchestrator-log `2026-12-03-ORC-Q22-stop-case.md`). Not ruled:**
+
+- **Q-ORC24. A STOP from a driver Samsara does not know opens no case.** The desk keys a driver case by
+  Samsara's id (`follow_ups.subject_samsara_id`, 0653 D-WD4) and resolves the line through
+  `readSamsaraSubjects`. A roster driver with no `samsara_driver_id` — a new hire texted a training link — has
+  no key, so the STOP still ends the texts but opens nothing; it is logged as `[driver-texts] STOP case not
+  opened: the driver has no Samsara id`. Keying the case by our own driver id would show the driver as "not in
+  roster" with no phone: a workaround, not built.
+  - **(a) A roster key for driver subjects.** `subject_kind driver` accepts `roster:<drivers.id>` beside
+    Samsara's id, and `readSamsaraSubjects`/`whoToCall` resolve it by `drivers.id`. No migration (the column
+    is text); one resolver branch and its test. Also lets any future non-Samsara driver case reach the desk.
+  - **(b) Leave it.** Count the log line for a release; most drivers on the line are Samsara drivers.
+  - **Recommendation: (a)** — a STOP case is the first driver case that does not come from Samsara, so the
+    desk's driver key should stop assuming it does; (b) leaves exactly the silent gap Q-ORC22 closed.
+- **Q-ORC22 build note — the uncategorised STOP's category.** A STOP to a text with no category (office texts,
+  training links, or no text in three days) opens a `compliance` case (safety desk): the fact is the driver
+  withdrawing consent to our texts. Chosen as the honest fit among the existing five; say if a new
+  driver-contact category is wanted instead.
 
 **Still the owner's own acts (not questions):**
 - confirm the pilot list (Q-ORC5) that P2's `selectPilot` proposes from production data;
