@@ -19,12 +19,13 @@ import {
   type Tone,
 } from '@/components';
 import type { MaterialSymbolName } from '@/theme/materialSymbols.generated';
+import { driverPlacardView, type DriverPlacardView } from '@silvicom/shared';
 import { apiFetch } from '@/lib/api';
 import { useFeatures } from '@/session/useFeatures';
 
 interface Citation { cfr: string; interpretation?: string }
 interface Finding { ruleId: string; tier: string; message: string; citations: Citation[] }
-interface RunView { outcome: string; findings: Finding[]; flags: string[] }
+interface RunView { outcome: string; findings: Finding[]; flags: string[]; verdict: unknown }
 
 function parseRuns(rows: readonly unknown[]): RunView | null {
   const latest = rows[0] as Record<string, unknown> | undefined;
@@ -35,7 +36,7 @@ function parseRuns(rows: readonly unknown[]): RunView | null {
   const segregation = Array.isArray(verdict.segregation) ? (verdict.segregation as Finding[]) : [];
   const flags = Array.isArray(latest.flags) ? (latest.flags as string[]) : [];
   const outcome = typeof latest.outcome === 'string' ? latest.outcome : 'pending';
-  return { outcome, findings: [...blocks, ...segregation], flags };
+  return { outcome, findings: [...blocks, ...segregation], flags, verdict: latest.verdict ?? null };
 }
 
 const OUTCOME: Record<string, { tone: Tone; word: string; icon: MaterialSymbolName; message: string }> = {
@@ -47,6 +48,7 @@ const OUTCOME: Record<string, { tone: Tone; word: string; icon: MaterialSymbolNa
 };
 const PENDING = OUTCOME.pending!;
 const TERMINAL = new Set(['cleared', 'analysis_green', 'rejected']);
+const PLACARD_SETTLED = new Set(['cleared', 'rejected', 'cancelled', 'superseded']);
 
 export default function HazmatVerdictScreen() {
   const { loadId } = useLocalSearchParams<{ loadId: string }>();
@@ -67,7 +69,24 @@ export default function HazmatVerdictScreen() {
     },
   });
 
+  // The record's status, not the run's outcome, says whether a person approved it (W6d): a flagged run stays
+  // `flagged` after the dispatcher clears the record, so the outcome alone never tells the driver "placard now".
+  const status = useQuery({
+    queryKey: ['me', 'hazmat', loadId, 'record'],
+    enabled: hazmatEnabled && Boolean(loadId),
+    queryFn: async ({ signal }): Promise<string> => {
+      const response = await apiFetch<{ load: { status: string } }>(`/api/me/hazmat/loads/${loadId}`, { signal });
+      if (!response.ok || !response.data) throw new Error(response.error?.message ?? 'Could not load the check');
+      return response.data.load.status;
+    },
+    refetchInterval: (state): number | false => (PLACARD_SETTLED.has(state.state.data ?? '') ? false : 5000),
+  });
+
   const view = useMemo(() => (query.data ? parseRuns(query.data) : null), [query.data]);
+  const placards = useMemo(
+    () => (status.data && view ? driverPlacardView(status.data, view.verdict) : null),
+    [status.data, view],
+  );
   const meta = OUTCOME[view?.outcome ?? 'pending'] ?? PENDING;
 
   if (features.isLoaded && !hazmatEnabled) return <Redirect href="/home" />;
@@ -108,6 +127,7 @@ export default function HazmatVerdictScreen() {
             </View>
             <AppText variant="body" tone="secondary">{meta.message}</AppText>
           </Section>
+          {placards ? <PlacardSection view={placards} /> : null}
           {view.findings.length > 0 ? (
             <Section title="Findings">
               <GroupedList>
@@ -137,3 +157,40 @@ export default function HazmatVerdictScreen() {
     </Screen>
   );
 }
+
+/**
+ * What to put on the truck (LOAD-WIZARD-PLAN W6d, D-LW7). Placards appear only once a person approved the record;
+ * before that the driver is told who it waits on, never shown an unchecked proposal to copy (D-LW2.7).
+ */
+function PlacardSection({ view }: { view: DriverPlacardView }) {
+  if (view.kind === 'closed' || view.kind === 'analyzing') return null;
+  if (view.kind === 'waiting_approval') {
+    return <Banner tone="info" message="Waiting for your dispatcher to approve the placards. Don't placard yet." />;
+  }
+  if (view.kind === 'sent_back') {
+    return <Banner tone="danger" message="Your dispatcher sent the placards back. Call dispatch before you leave." />;
+  }
+  if (view.placards.length === 0) {
+    return (
+      <Section title="Placards">
+        <AppText variant="body">No placards required for this load.</AppText>
+      </Section>
+    );
+  }
+  return (
+    <Section title="Put on all four sides">
+      <GroupedList>
+        {view.placards.map((p) => (
+          <ListRow key={p.label} icon="warning" disc="caution" title={p.label} subtitle="Front, back and both sides" />
+        ))}
+        {view.idNumbers.map((d) => (
+          <ListRow key={`id-${d.idNumber}`} icon="badge" disc="info" title={`UN/NA ${d.idNumber}`} subtitle={`Show it ${d.where}`} />
+        ))}
+        {view.marks.map((m) => (
+          <ListRow key={`mark-${m}`} icon="info" disc="info" title={m} subtitle="Mark" />
+        ))}
+      </GroupedList>
+    </Section>
+  );
+}
+
