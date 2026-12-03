@@ -18,6 +18,7 @@ import {
   ACTION_REGISTRY,
   effectiveMode,
   freshnessHold,
+  isRecheckHold,
   orgPlaybookMode,
   opsIdempotencyKey,
   policyPrincipal,
@@ -92,6 +93,14 @@ export async function runOne(d: OpsRunnerDeps, run: OpsRunRow): Promise<OpsRunVe
   }
   const gate = c.gate(read.facts);
   if ("hold" in gate) {
+    if (isRecheckHold(c, gate.hold)) {
+      // "Not yet" (ORC-K3b): the hold is on the record, the run stays open and is asked again. No `wait` STEP
+      // is written — `countWaits` counts the playbook's own acted cycles, and a re-check is not one, so
+      // waiting at a dock for an hour spends none of `maxAttempts` and no action key moves to a new cycle.
+      const dueAt = new Date(now.getTime() + c.holdRecheckMin! * 60_000).toISOString();
+      await step("verify", attempt, "verify", "held", { holdReason: gate.hold, factsHash: hash, detail: { recheckAt: dueAt } });
+      return settle("waiting", { event: "wait", dueAt });
+    }
     await step("verify", attempt, "verify", "held", { holdReason: gate.hold, factsHash: hash });
     return settle("held", { event: "hold", reason: gate.hold });
   }

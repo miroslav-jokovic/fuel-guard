@@ -47,6 +47,23 @@ export interface OpsStepInput {
   detail?: Record<string, unknown> | null;
 }
 
+/** One run a detector started for a signal, as `runsForSources` returns it. */
+export interface OpsSourceRun {
+  sourceId: string;
+  state: OpsRunState;
+  /** Why it ended `held`, `failed` or `cancelled`; null while open or once resolved. */
+  reason: string | null;
+}
+
+/** One act a playbook recorded, as `recentActs` returns it. */
+export interface OpsActRecord {
+  runId: string;
+  sourceId: string | null;
+  stepKey: string;
+  driverId: string | null;
+  at: string;
+}
+
 export interface OpsSwitches {
   /** `ops.disabled` (0700). True when the row could not be read — fail closed. */
   globalDisabled: boolean;
@@ -73,6 +90,20 @@ export interface OpsStore {
   readStep(orgId: string, run: OpsRunRow, stepKey: string, attempt: number): Promise<{ outcome: OpsStepOutcome; actionId: string | null } | null>;
   /** Opens a run for a subject, or joins the one already open (0691 ops_start_run). Called by detectors. */
   startRun(r: { orgId: string; playbookKey: string; version: number; subjectKind: string; subjectId: string; vehicleId?: string | null; sourceKind?: string | null; sourceId?: string | null }): Promise<{ runId: string; created: boolean }>;
+  /**
+   * Every run this playbook started for these signals since `since` (ORC-K3b) — how a detector starts ONE run
+   * per signal and does not open a new one each tick after the last ended. Open runs dedupe by subject in SQL
+   * (0691 `ops_start_run`); an ENDED run is the detector's to judge, by its state and reason.
+   */
+  runsForSources(orgId: string, playbookKey: string, sourceKind: string, sourceIds: readonly string[], since: string): Promise<OpsSourceRun[]>;
+  /**
+   * The acts (`would_act`, `acted`, …) this playbook recorded for the org since `since`, each with its run's
+   * signal and its driver (ORC-K3b). A gate that spaces its actions — a stop's second text 40 minutes after its
+   * first, a driver's next stop an hour after his last — must read its OWN record of what it did: in Watch,
+   * the system it shadows writes its own record in the same minute, and reading that one would show the
+   * playbook a text as "already sent" the moment before it would have decided to send it.
+   */
+  recentActs(orgId: string, playbookKey: string, outcomes: readonly OpsStepOutcome[], since: string): Promise<OpsActRecord[]>;
   /**
    * ELAPSED waits of a run — its cycle is this + 1, the attempt every action key of the cycle uses. Only a
    * wait whose due time has passed counts: the wait step is written before the run is settled, so a process
@@ -232,6 +263,10 @@ export function supabaseOpsStore(admin: SupabaseClient): OpsStore {
       return { runId: row.run_id, created: row.created };
     },
 
+    runsForSources: (orgId, playbookKey, sourceKind, sourceIds, since) => readRunsForSources(admin, orgId, playbookKey, sourceKind, sourceIds, since),
+
+    recentActs: (orgId, playbookKey, outcomes, since) => readRecentActs(admin, orgId, playbookKey, outcomes, since),
+
     async countWaits(orgId, run, now) {
       const { count, error } = await admin
         .from("ops_playbook_steps")
@@ -245,4 +280,47 @@ export function supabaseOpsStore(admin: SupabaseClient): OpsStore {
       return count ?? 0;
     },
   };
+}
+
+// The two reads detectors and spacing gates use (ORC-K3b), outside `supabaseOpsStore` to keep it in the function budget.
+async function readRunsForSources(admin: SupabaseClient, orgId: string, playbookKey: string, sourceKind: string, sourceIds: readonly string[], since: string): Promise<OpsSourceRun[]> {
+  if (sourceIds.length === 0) return [];
+  // `created_at >= since` keeps the read inside the months the signals can have runs in (partition pruning).
+  const { data, error } = await admin
+    .from("ops_playbook_runs")
+    .select("source_id, state, reason")
+    .eq("org_id", orgId)
+    .eq("playbook_key", playbookKey)
+    .eq("source_kind", sourceKind)
+    .in("source_id", [...sourceIds])
+    .gte("created_at", since)
+    .limit(5000);
+  if (error) fail("runs for sources", error);
+  return ((data ?? []) as Array<{ source_id: string; state: OpsRunState; reason: string | null }>).map((r) => ({ sourceId: r.source_id, state: r.state, reason: r.reason }));
+}
+
+async function readRecentActs(admin: SupabaseClient, orgId: string, playbookKey: string, outcomes: readonly OpsStepOutcome[], since: string): Promise<OpsActRecord[]> {
+  const { data, error } = await admin
+    .from("ops_playbook_steps")
+    .select("run_id, run_created_at, step_key, detail, created_at")
+    .eq("org_id", orgId)
+    .eq("kind", "act")
+    .in("outcome", outcomes as string[])
+    .gte("created_at", since)
+    .eq("detail->>playbook", playbookKey)
+    .limit(5000);
+  if (error) fail("recent acts", error);
+  const steps = (data ?? []) as Array<{ run_id: string; run_created_at: string; step_key: string; detail: { driverId?: string | null } | null; created_at: string }>;
+  if (steps.length === 0) return [];
+  const runIds = [...new Set(steps.map((x) => x.run_id))];
+  const oldest = steps.reduce((m, x) => (x.run_created_at < m ? x.run_created_at : m), steps[0]!.run_created_at);
+  const { data: runs, error: runsError } = await admin
+    .from("ops_playbook_runs")
+    .select("id, source_id")
+    .eq("org_id", orgId)
+    .in("id", runIds)
+    .gte("created_at", oldest);
+  if (runsError) fail("recent acts' runs", runsError);
+  const source = new Map(((runs ?? []) as Array<{ id: string; source_id: string | null }>).map((r) => [r.id, r.source_id]));
+  return steps.map((x) => ({ runId: x.run_id, sourceId: source.get(x.run_id) ?? null, stepKey: x.step_key, driverId: x.detail?.driverId ?? null, at: x.created_at }));
 }

@@ -22,21 +22,23 @@ const REGISTRY = buildActionRegistry([action("samsara.message_driver", "reversib
 interface Facts {
   position: { idle: boolean };
   fixed: boolean;
+  /** Under the playbook's threshold yet: the "not yet" hold (ORC-K3b). */
+  counting: boolean;
 }
 
 function world(opts: { observedAt?: string | null; plan?: OpsPlannedAction[]; idle?: boolean } = {}) {
   let now = T0;
   const store: OpsMemoryStore = createOpsMemoryStore(() => now);
-  const facts: Facts = { position: { idle: opts.idle ?? true }, fixed: false };
-  const gate = vi.fn((f: Facts) => (f.position.idle ? ({ act: true } as const) : ({ hold: "not_idle" } as const)));
-  const contract = definePlaybook<Facts, "not_idle">({
+  const facts: Facts = { position: { idle: opts.idle ?? true }, fixed: false, counting: false };
+  const gate = vi.fn((f: Facts) => (!f.position.idle ? ({ hold: "not_idle" } as const) : f.counting ? ({ hold: "counting" } as const) : ({ act: true } as const)));
+  const contract = definePlaybook<Facts, "not_idle" | "counting">({
     key: "test_playbook", version: 1, signals: ["idle_episodes"], facts: [{ key: "position", maxAgeMs: 2 * 60_000, source: "samsara" }],
-    holdReasons: ["not_idle"], gate, actions: ["samsara.message_driver", "samsara.second_message", "efs.card_hold"],
+    holdReasons: ["not_idle", "counting"], recheckHolds: ["counting"], holdRecheckMin: 1, gate, actions: ["samsara.message_driver", "samsara.second_message", "efs.card_hold"],
     recheckAfterMin: 15, maxAttempts: 3, escalation: [], caseCategory: "maintenance", severityOf: () => "normal",
     weeklyReport: { metrics: [] }, limits: { perDriverPerDay: 2, perOrgPerDay: 50 },
   });
   const plan = opts.plan ?? [{ stepKey: "message_driver", capability: "samsara.message_driver", request: { text: "engine idling" }, driverId: DRIVER }];
-  const runtime: PlaybookRuntime<Facts, "not_idle"> = {
+  const runtime: PlaybookRuntime<Facts, "not_idle" | "counting"> = {
     contract,
     // Fresh as of each read unless the test pins a sample time (D-ORC6 is about the SAMPLE, not the fetch).
     gather: async (_org, _run, at) => ({ facts: { ...facts }, observedAt: { position: opts.observedAt === undefined ? at.toISOString() : opts.observedAt } }),
@@ -203,6 +205,46 @@ describe("ORC-K3 runner — stale facts never act (D-ORC6)", () => {
   });
 });
 
+describe("ORC-K3b runner — a \"not yet\" hold keeps the run open", () => {
+  it("a re-check hold is recorded, the run waits holdRecheckMin and the gate is asked again", async () => {
+    const w = world();
+    w.facts.counting = true;
+    w.store.addRun();
+    expect(await runOne(w.deps, await w.claim())).toBe("waiting");
+    expect(w.store.steps).toHaveLength(1);
+    expect(w.store.steps[0]).toMatchObject({ kind: "verify", outcome: "held", holdReason: "counting", detail: { recheckAt: "2026-12-03T15:01:00.000Z" } });
+    expect(await w.store.claimRuns("runner-a", 1, 300)).toEqual([]);
+    w.advance(1);
+    w.facts.counting = false;
+    expect(await runOne(w.deps, await w.claim())).toBe("waiting");
+    expect(w.gate).toHaveBeenCalledTimes(2);
+    // The act after re-checks is still cycle 1: a re-check is not one of the playbook's acted cycles.
+    expect(w.calls.map((c) => c.key.split(":").slice(2).join(":"))).toEqual(["message_driver:1"]);
+  });
+
+  it("re-checks spend none of maxAttempts: an hour of \"not yet\" never escalates", async () => {
+    const w = world();
+    w.facts.counting = true;
+    w.store.addRun();
+    for (let i = 0; i < 60; i++) {
+      expect(await runOne(w.deps, await w.claim())).toBe("waiting");
+      w.advance(1);
+    }
+    expect(w.store.steps.filter((s) => s.kind === "escalate")).toEqual([]);
+    expect(w.calls).toEqual([]);
+  });
+
+  it("a problem gone while re-checking resolves the run", async () => {
+    const w = world();
+    w.facts.counting = true;
+    w.store.addRun();
+    await runOne(w.deps, await w.claim());
+    w.facts.fixed = true;
+    w.advance(1);
+    expect(await runOne(w.deps, await w.claim())).toBe("resolved");
+  });
+});
+
 describe("ORC-K3 runner — watch records, confirm waits for a person, act acts as the policy", () => {
   it("watch records what it would do and opens nothing", async () => {
     const w = world();
@@ -236,7 +278,7 @@ describe("ORC-K3 runner — watch records, confirm waits for a person, act acts 
     expect(w.audits).toEqual([
       expect.objectContaining({ actorId: null, action: "ops.action.succeeded", entity: "ops_action", meta: expect.objectContaining({ principal: "policy:test_playbook", playbookVersion: 1, mode: "act" }) }),
     ]);
-    expect(w.store.steps.find((s) => s.kind === "act")).toMatchObject({ principal: "policy:test_playbook", mode: "act", factsHash: factsHash({ position: { idle: true }, fixed: false }) });
+    expect(w.store.steps.find((s) => s.kind === "act")).toMatchObject({ principal: "policy:test_playbook", mode: "act", factsHash: factsHash({ position: { idle: true }, fixed: false, counting: false }) });
   });
 
   it("a capability with no executor yet holds instead of pretending to act", async () => {
