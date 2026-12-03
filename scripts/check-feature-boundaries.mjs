@@ -509,6 +509,9 @@ const API_ALLOW = new Set([
   //   the owner's index so the email and the page cannot disagree. Neither imports anything of insights'.
   "insights -> followups",
   "insights -> samsara",
+  // · insights -> ops — the Operations page (OPERATIONS-ORCHESTRATOR-PLAN ORC-R2, D-ORC28): each check's mode, day,
+  //   confirmations and harm breaker are ops' `readPlaybookOverview`, read through its index; ops imports no module.
+  "insights -> ops",
   // ── FleetPal's two edges (FLEETPAL-INTEGRATION-PLAN.md F5, D-FP1/D-FP2) ──────────────────────
   //   · fleetpal -> roster — the matcher needs the candidate set, and `vehicles`/`trailers` are
   //     roster's. It reads them through `listEquipmentIdentities`, which is the same door the

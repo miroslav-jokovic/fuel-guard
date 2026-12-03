@@ -13,7 +13,8 @@ import type { Router } from "express";
 import { opsRouter, startOpsRunner, supabaseOpsStore, type AnyPlaybookRuntime, type OpsActionExecutor } from "../modules/ops/index.js";
 import { openCaseExecutor, startFollowUpLadderScheduler } from "../modules/followups/index.js";
 import { orgTimezone } from "../modules/org/index.js";
-import { opsRails } from "./opsRails.js";
+import { operationsRouter } from "../modules/insights/index.js";
+import { feedConnectors, opsRails } from "./opsRails.js";
 import { idlingRuntime, idlingWorldReader } from "./playbooks/idling/index.js";
 
 /** The playbooks the runner loads. A function of env because a playbook's facts are read through the env's clients. */
@@ -63,4 +64,14 @@ export function startFollowUpLadder(env: Env): void {
 export function opsSettingsRouter(env: Env): Router {
   let contracts: AnyPlaybookRuntime["contract"][] | null = null;
   return opsRouter({ contracts: () => (contracts ??= opsPlaybooks(env).map((p) => p.contract)), timezone: (orgId) => orgTimezone(getSupabaseAdmin(env), orgId) });
+}
+
+/**
+ * `/api/operations` — the Operations page (ORC-R2, D-ORC28), handed the same one list of playbooks as `/api/ops`, and
+ * the data feeds through the seam the runner's breaker reads (`feedConnectors`, opsRails.ts), for the same reason.
+ * Both are reached on first use, not at boot, so serving a request is what reads the env's clients.
+ */
+export function operationsOverviewRouter(env: Env): Router {
+  let contracts: AnyPlaybookRuntime["contract"][] | null = null;
+  return operationsRouter({ contracts: () => (contracts ??= opsPlaybooks(env).map((p) => p.contract)), connectors: (orgId, now) => feedConnectors(getSupabaseAdmin(env), env)(orgId, now) });
 }

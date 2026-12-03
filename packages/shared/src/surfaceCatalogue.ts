@@ -66,10 +66,10 @@ export const SURFACES: readonly Surface[] = [
   { key: "chat", label: "Chat", path: "/chat", group: "top", gate: STAFF, module: "messages", badge: "chatUnread" },
   // Unit notes are office-wide like chat, so STAFF (UNIT-NOTES-PLAN D-UN4).
   { key: "notes", label: "Notes", path: "/notes", group: "top", gate: STAFF },
-  // Operations briefings (OPERATIONS-ORCHESTRATOR-PLAN ORC-R1, D-ORC25): each reader's OWN past briefing emails.
-  // STAFF + startsOnFor, because Q-ORC7 names three roles and no section holds them: admin always, fleet and
-  // safety managers from the start, any other role only when the carrier turns it on. The briefing alerts are
-  // routed by this screen, so the page and the email reach the same people.
+  // The Operations page (ORC-R2, D-ORC28; "Automation", as the Dashboard has an Operations tab) and its briefings (ORC-R1,
+  // each reader's OWN emails, whose alerts this screen routes): STAFF + startsOnFor, as Q-ORC7 names three roles no section
+  // holds — admin always, fleet and safety managers from the start, any other role when the carrier turns it on.
+  { key: "ops.overview", label: "Automation", path: "/operations", group: "top", gate: STAFF, startsOnFor: ["fleet_manager", "safety_manager"] },
   { key: "ops.briefings", label: "Briefings", path: "/operations/briefings", group: "top", gate: STAFF, startsOnFor: ["fleet_manager", "safety_manager"] },
   { key: "ops.review", label: "Review decisions", path: "/operations/review", group: "top", gate: manageAny(FOLLOW_UP_DESK_SECTIONS) }, // D-ORC31; per check: API
 
