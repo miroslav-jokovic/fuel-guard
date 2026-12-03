@@ -5,9 +5,11 @@ import {
   directory,
   linkSurfaces,
   manage,
+  manageAny,
   section,
   type Surface,
 } from "./surfaces.js";
+import { FOLLOW_UP_DESK_SECTIONS } from "./followUpDesks.js";
 
 /**
  * THE CATALOGUE — every screen this product has, and which permission each one needs
@@ -69,8 +71,7 @@ export const SURFACES: readonly Surface[] = [
   // safety managers from the start, any other role only when the carrier turns it on. The briefing alerts are
   // routed by this screen, so the page and the email reach the same people.
   { key: "ops.briefings", label: "Briefings", path: "/operations/briefings", group: "top", gate: STAFF, startsOnFor: ["fleet_manager", "safety_manager"] },
-  // D-ORC31/Q-ORC13: reviewers are derived per check by the API (managers of the section owning its cases), so STAFF.
-  { key: "ops.review", label: "Review decisions", path: "/operations/review", group: "top", gate: STAFF },
+  { key: "ops.review", label: "Review decisions", path: "/operations/review", group: "top", gate: manageAny(FOLLOW_UP_DESK_SECTIONS) }, // D-ORC31; per check: API
 
   // ── fuel ──────────────────────────────────────────────────────────────────────────────────────
   /**

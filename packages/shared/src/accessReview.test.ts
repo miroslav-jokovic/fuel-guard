@@ -194,10 +194,11 @@ describe("who can act in a section", () => {
 });
 
 describe("the screens a review covers", () => {
-  it("is every grantable screen and every admin-only screen, and nothing detail-level", () => {
-    for (const s of GRANTABLE_SURFACES) expect(REVIEW_SCREENS).toContain(s);
-    for (const s of ADMIN_ONLY_SURFACES) expect(REVIEW_SCREENS).toContain(s);
-    expect(REVIEW_SCREENS.length).toBe(new Set([...GRANTABLE_SURFACES, ...ADMIN_ONLY_SURFACES]).size);
+  it("is every grantable screen, every admin-only screen and every manageAny screen, and nothing detail-level", () => {
+    const managersOf = SURFACES.filter((s) => s.gate.kind === "manageAny");
+    expect(managersOf.map((s) => s.key)).toContain("ops.review");
+    for (const s of [...GRANTABLE_SURFACES, ...ADMIN_ONLY_SURFACES, ...managersOf]) expect(REVIEW_SCREENS).toContain(s);
+    expect(REVIEW_SCREENS.length).toBe(new Set([...GRANTABLE_SURFACES, ...ADMIN_ONLY_SURFACES, ...managersOf]).size);
     expect(REVIEW_SCREENS.some((s) => s.parent !== undefined)).toBe(false);
   });
 });

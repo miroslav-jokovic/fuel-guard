@@ -54,6 +54,8 @@ const WIDGET_COMPONENTS_FILE = `${ROOT}apps/web/src/lib/dashboardWidgets.ts`;
 const TABS = `${ROOT}apps/web/src/features/dashboard/dashboardTabs.ts`;
 const CONSTANTS = `${ROOT}packages/shared/src/constants.ts`;
 const ENTITLEMENTS = `${ROOT}packages/shared/src/entitlements.ts`;
+/** Where a `manageAny(NAME)` gate's list is declared — searched by its exported name, never copied here. */
+const SHARED_SRC = `${ROOT}packages/shared/src`;
 
 /**
  * Every declared route, read from the snapshot the live router produces, with the two facts this
@@ -101,11 +103,50 @@ export function surfaces(src) {
         : null,
       section: line.match(/gate:\s*(?:section|manage)\("(\w+)"/)?.[1] ?? null,
       level: /gate:\s*manage\(/.test(line) ? "manage" : /gate:\s*section\(/.test(line) ? "view" : null,
-      kind: /gate:\s*ALWAYS/.test(line) ? "always" : /gate:\s*STAFF/.test(line) ? "staff" : /gate:\s*ADMIN/.test(line) ? "admin" : /gate:\s*directory\(/.test(line) ? "directory" : "section",
+      kind: /gate:\s*ALWAYS/.test(line) ? "always" : /gate:\s*STAFF/.test(line) ? "staff" : /gate:\s*ADMIN/.test(line) ? "admin" : /gate:\s*directory\(/.test(line) ? "directory" : /gate:\s*manageAny\(/.test(line) ? "manageAny" : "section",
+      // ORC-R2b: the NAME of the exported list a `manageAny(...)` gate reads, resolved by `namedSections`.
+      anyOf: line.match(/gate:\s*manageAny\((\w+)\)/)?.[1] ?? null,
     });
+    const last = out[out.length - 1];
+    // An inline `manageAny(["a", "b"])` is a role set written by hand beside the matrix — the workaround
+    // the gate kind exists to avoid. Refused here, where the line is, rather than resolved.
+    if (last.kind === "manageAny" && !last.anyOf)
+      throw new Error(`surface "${key}": manageAny() must take an exported list by NAME (e.g. FOLLOW_UP_DESK_SECTIONS), not a literal`);
   }
   if (out.length < 20) throw new Error(`SURFACES parse found only ${out.length} entries — parser or literal shape changed; fix together`);
   return out;
+}
+
+/**
+ * A `manageAny(NAME)` gate's sections, read from NAME's own declaration in `packages/shared/src`
+ * (ORC-R2b, coordinator's ruling 2026-12-03: "resolve the section list by its exported name; never
+ * copy it into the script"). The gate cannot import TypeScript before the build, so it parses — and
+ * the two declaration shapes it knows are the two the repo uses: a string-array literal, and a list
+ * derived as the distinct values of an exported object literal (`FOLLOW_UP_DESK_SECTIONS`). Anything
+ * else THROWS, because a gate that guessed an empty list would pass a screen nobody can open.
+ *
+ * `files` is `[{ path, src }]` so the self-test can hand it fixtures.
+ */
+export function namedSections(name, files) {
+  const decl = (n) => {
+    for (const f of files) {
+      const m = f.src.match(new RegExp(`export const ${n}\\b[^=]*=\\s*([\\s\\S]*?);\\n`));
+      if (m) return { path: f.path, rhs: m[1] };
+    }
+    throw new Error(`manageAny(${n}): no \`export const ${n}\` in packages/shared/src — the gate cannot resolve it; fix the parser with the file`);
+  };
+  const strings = (txt) => [...txt.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  const { path, rhs } = decl(name);
+  const literal = rhs.match(/^\[([^\]]*)\](?:\s*as const)?$/);
+  if (literal) return strings(literal[1]);
+  const derived = rhs.match(/^\[\.\.\.new Set\(Object\.values\((\w+)\)\)\]/);
+  if (derived) {
+    const obj = decl(derived[1]).rhs.match(/^\{([\s\S]*?)\}/);
+    if (!obj) throw new Error(`manageAny(${name}): ${derived[1]} is not an object literal — fix the parser with the file`);
+    const values = [...obj[1].matchAll(/^\s*\w+:\s*"([^"]+)"/gm)].map((m) => m[1]);
+    if (values.length) return [...new Set(values)];
+  }
+  throw new Error(`manageAny(${name}): ${path} declares it in a shape this gate cannot read — fix the parser with the file`);
 }
 
 /** The icon map's keys. */
@@ -204,6 +245,17 @@ export function findViolations({ cat, icons, routes, sections, roles = null, aut
       if (!roles) errors.push(`surface "${s.key}" gates on section "${s.section}", which is not in SECTION_ACCESS.`);
       else if (s.level === "manage" && !Object.values(roles).includes("manage"))
         errors.push(`surface "${s.key}" needs manage on "${s.section}", which no role manages — a dead entry.`);
+    }
+    // ORC-R2b: every section a `manageAny` gate names must exist, and the gate must name at least one —
+    // an empty list is a screen nobody can open, and an unknown section is one `callerCanManage` never grants.
+    if (s.kind === "manageAny") {
+      if (!s.sections?.length) errors.push(`surface "${s.key}" is manageAny(${s.anyOf}) with no sections — a screen nobody can open.`);
+      for (const x of s.sections ?? []) {
+        const roles = sections[x];
+        if (!roles) errors.push(`surface "${s.key}" is manageAny(${s.anyOf}), which names "${x}" — not in SECTION_ACCESS.`);
+        else if (!Object.values(roles).includes("manage"))
+          errors.push(`surface "${s.key}" is manageAny(${s.anyOf}), which names "${x}" — no role manages it, a dead entry.`);
+      }
     }
   }
   for (const k of navKeys) if (!icons.has(k)) errors.push(`nav surface "${k}" has no icon in navIcons.ts — it would render blank.`);
@@ -355,6 +407,12 @@ function selfTest() {
     // The directory's two: a screen behind a plain entry, and a directory with nothing behind it.
     [[{ key: "d", path: "/real", kind: "staff" }, { key: "a", path: "/real", kind: "staff", reachedFrom: "d" }], new Set(["d"]), /not a directory\(\) gate/],
     [[{ key: "d", path: "/real", kind: "directory" }], new Set(["d"]), /can never be shown/],
+    // ORC-R2b's manageAny: an unknown section, a section nobody manages, an empty list, and a default
+    // nobody could change (it is not editable, so `startsOnFor` on it is a lock).
+    [[{ key: "a", path: "/real", kind: "manageAny", anyOf: "L", sections: ["nowhere"] }], new Set(["a"]), /names "nowhere" — not in SECTION_ACCESS/],
+    [[{ key: "a", path: "/real", kind: "manageAny", anyOf: "L", sections: ["ghost"] }], new Set(["a"]), /no role manages it/],
+    [[{ key: "a", path: "/real", kind: "manageAny", anyOf: "L", sections: [] }], new Set(["a"]), /a screen nobody can open/],
+    [[{ key: "a", path: "/real", kind: "manageAny", anyOf: "L", sections: ["fuel"], startsOnFor: [] }], new Set(["a"]), /is a lock/],
   ];
   const fails = [];
   for (const [cat, icons, expected] of cases) {
@@ -392,6 +450,19 @@ function selfTest() {
   if (!redundant.some((e) => /IS catalogued/.test(e)))
     fails.push(`detector did not fire for a redundant waiver: ${JSON.stringify(redundant)}`);
 
+  // ORC-R2b: the list is resolved by name from its declaration — both shapes — and refused loudly when
+  // the name is missing, when its shape is unknown, or when the catalogue writes the list inline.
+  const fx = [{ path: "a.ts", src: 'export const MAP = {\n  x: "fuel",\n  y: "fuel",\n  z: "safety",\n} as const;\nexport const DERIVED = [...new Set(Object.values(MAP))] as [S, ...S[]];\nexport const LIT = ["fuel", "dispatch"] as const;\nexport const ODD = pick(MAP);\n' }];
+  if (JSON.stringify(namedSections("DERIVED", fx)) !== '["fuel","safety"]') fails.push(`namedSections did not resolve a derived list: ${JSON.stringify(namedSections("DERIVED", fx))}`);
+  if (JSON.stringify(namedSections("LIT", fx)) !== '["fuel","dispatch"]') fails.push("namedSections did not resolve a literal list");
+  for (const [n, re] of [["GONE", /no `export const GONE`/], ["ODD", /shape this gate cannot read/]]) {
+    try { namedSections(n, fx); fails.push(`namedSections did not throw for ${n}`); }
+    catch (e) { if (!re.test(e.message)) fails.push(`namedSections threw the wrong error for ${n}: ${e.message}`); }
+  }
+  const inline = `export const SURFACES: readonly Surface[] = [\n${'  { key: "k", path: "/real", gate: STAFF },\n'.repeat(20)}  { key: "a", path: "/real", gate: manageAny(["fuel"]) },\n];`;
+  try { surfaces(inline); fails.push("surfaces() accepted an inline manageAny list"); }
+  catch (e) { if (!/must take an exported list by NAME/.test(e.message)) fails.push(`surfaces() threw the wrong error for an inline list: ${e.message}`); }
+
   // ── D-DW4: the widget detectors, each proven to fire ──────────────────────────────────────────
   const wBase = { key: "t.w", tab: "fleet", section: "fuel", module: null, span: 6, defaultFor: [] };
   const wEnv = { tabs: new Set(["fleet"]), sections, roles: new Set(["admin"]), modules: new Set(["dispatch"]) };
@@ -423,8 +494,9 @@ function selfTest() {
     cat: [
       { key: "a", path: "/real", kind: "directory" },
       { key: "b", path: "/parent", kind: "section", section: "fuel", level: "view", reachedFrom: "a", startsOnFor: ["auditor"] },
+      { key: "c", path: "/real", kind: "manageAny", anyOf: "L", sections: ["fuel"] },
     ],
-    icons: new Set(["a"]), routes, sections, roles: new Set(["admin", "auditor"]),
+    icons: new Set(["a", "c"]), routes, sections, roles: new Set(["admin", "auditor"]),
   });
   if (clean.length) fails.push(`false positive on a clean catalogue: ${JSON.stringify(clean)}`);
   return fails;
@@ -433,11 +505,15 @@ function selfTest() {
 if (process.argv.includes("--self-test")) {
   const fails = selfTest();
   if (fails.length) { for (const f of fails) console.error(`✗ self-test: ${f}`); process.exit(1); }
-  console.log("✓ surfaces self-test — all twenty-seven detectors fire, and none fires on a clean catalogue.");
+  console.log("✓ surfaces self-test — all thirty-six detectors fire, and none fires on a clean catalogue.");
   process.exit(0);
 }
 
 const cat = surfaces(readFileSync(CATALOGUE, "utf8"));
+const sharedFiles = readdirSync(SHARED_SRC)
+  .filter((n) => n.endsWith(".ts") && !n.includes(".test."))
+  .map((n) => ({ path: `packages/shared/src/${n}`, src: readFileSync(`${SHARED_SRC}/${n}`, "utf8") }));
+for (const s of cat) if (s.kind === "manageAny") s.sections = namedSections(s.anyOf, sharedFiles);
 const icons = iconKeys(readFileSync(ICONS, "utf8"));
 const snapshot = readFileSync(ROUTE_SNAPSHOT, "utf8");
 const routes = routePaths(snapshot);
@@ -481,5 +557,6 @@ console.log(
     `${icons.size} icons match the nav surfaces exactly; ` +
     `all ${authRoutes.length} authenticated routes are catalogued or waived; ` +
     `${apiGates.length} requireSurface gates name real screens; ` +
+    `${cat.filter((s) => s.kind === "manageAny").map((s) => `${s.key} → managers of ${s.sections.join(", ")}`).join("; ") || "no manageAny gates"}; ` +
     `${widgetList.length} dashboard widgets across ${tabs.size} tabs all gate on real sections and have components.`,
 );
