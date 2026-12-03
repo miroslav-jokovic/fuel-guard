@@ -82,3 +82,11 @@ describe("toModuleSet over the bootstrap payload", () => {
     expect(moduleEnabled(undefined, "hazmatguard")).toBe(false);
   });
 });
+
+describe("dispatchPhone — the number Call dispatch dials (Q-LW7)", () => {
+  it("passes the carrier's line through, and reads an older server that sends none as no number", () => {
+    const base = { driver, vehicles: [], modules: [], features: [] };
+    expect(meDriverResponseSchema.parse({ ...base, dispatchPhone: "+13125550100" }).dispatchPhone).toBe("+13125550100");
+    expect(meDriverResponseSchema.parse(base).dispatchPhone).toBeNull();
+  });
+});

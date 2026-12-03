@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalisePhone } from "./smsConsentContract.js";
 
 /** Organization settings (profile, operating hours, notifications). */
 export interface OrgSettings {
@@ -11,6 +12,8 @@ export interface OrgSettings {
   city: string | null;
   state: string | null;
   postal_code: string | null;
+  /** The carrier's dispatch line, E.164 (0709, Q-LW7): the number a driver's app calls. Null = no call button. */
+  dispatch_phone_e164?: string | null;
   allowed_domains: string[];
   operating_hours: { start: string; end: string; tz: string };
   notification_emails: string[];
@@ -45,6 +48,17 @@ export const orgSettingsFormSchema = z.object({
   city: z.string().trim().max(100).or(z.literal("")).nullish(),
   state: z.string().trim().max(20).or(z.literal("")).nullish(),
   postal_code: z.string().trim().max(20).or(z.literal("")).nullish(),
+  /**
+   * The dispatch line (0709, LOAD-WIZARD-PLAN Q-LW7): the one number every driver's "Call dispatch" dials, so it is
+   * stored as the phone dials it — E.164 through the same normaliser the SMS paths use. A number we cannot dial
+   * without guessing is refused here rather than handed to a driver at a shipper's dock. Empty = not set, and the
+   * driver app shows no call button.
+   */
+  dispatch_phone: z
+    .string()
+    .trim()
+    .refine((v) => v === "" || normalisePhone(v) !== null, "Enter a 10-digit US number, or +country code")
+    .nullish(),
   /**
    * The invitation allowlist: when non-empty, an invite to any other domain is refused at creation
    * AND at acceptance (`isEmailDomainAllowed`). Shaped as a bare domain because a stored entry is
@@ -92,6 +106,7 @@ export const orgProfileFormSchema = orgSettingsFormSchema.pick({
   city: true,
   state: true,
   postal_code: true,
+  dispatch_phone: true,
   operating_hours: true,
 });
 export type OrgProfileForm = z.infer<typeof orgProfileFormSchema>;

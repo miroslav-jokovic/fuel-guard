@@ -87,7 +87,11 @@ export function meRouter(): Router {
         (modules ?? []) as { module_key: string; enabled: boolean; config: Record<string, unknown> }[],
       );
 
-      res.json({ driver, vehicles: vehicles ?? [], modules: modules ?? [], features });
+      // Q-LW7 (0709): the number "Call dispatch" dials. A failed read is "no number" — no button, not a broken bootstrap.
+      const { data: org } = await admin.from("organizations").select("dispatch_phone_e164").eq("id", orgId).maybeSingle();
+      const dispatchPhone = (org as { dispatch_phone_e164: string | null } | null)?.dispatch_phone_e164 ?? null;
+
+      res.json({ driver, vehicles: vehicles ?? [], modules: modules ?? [], features, dispatchPhone });
     }),
   );
 
