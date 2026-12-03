@@ -2,7 +2,13 @@ import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import {
   alertRuleKey,
+  canSeeCase,
   FOLLOW_UP_CATEGORIES,
+  FOLLOW_UP_DESK_SECTIONS,
+  onCallCategories,
+  playbookHoldLabel,
+  playbookOfRuleKey,
+  type PlaybookContract,
   followUpActionRequestSchema,
   policyActorName,
   recordId,
@@ -27,7 +33,7 @@ import { readSamsaraSubjects } from "../../roster/index.js";
 import { fetchSafetyEventVideo, listSubjectWarnings, NoSamsaraTokenError, type StoredWarning } from "../../samsara/index.js";
 import { listOfficeMembers } from "../../org/index.js";
 import { readOffRouteViewCached } from "../../livemap/index.js";
-import { deskAccess } from "../access.js";
+import { followUpAccess } from "../access.js";
 import {
   CLOSED_LIMIT,
   countOpenByCategory,
@@ -50,8 +56,9 @@ import { followUpRulesRouter } from "./rules.js";
 /**
  * `/api/follow-ups` — the warning desk (WARNING-DESK-PLAN WD4).
  *
- *  · `GET /` — the list. Maintenance › Follow-ups sees every category; Loads › Route follow-ups sees
- *    Route alone (D-WD13). Newest activity first — the latest warning on top (D-WD18).
+ *  · `GET /?desk=` — one desk's list (D-ORC41): Maintenance › Follow-ups (maintenance, idling), Safety ›
+ *    Safety follow-ups (safety, compliance) and Loads › Route follow-ups (route); `category=on_call` is the
+ *    other desks' urgent cases, for Q-ORC12's on-call roles on their desk. Newest activity first (D-WD18).
  *  · `GET /:id` — one line, its warnings newest first and its action history, newest first.
  *  · `POST /:id/actions` — one act through `act_on_follow_ups` (0665), the only writer of status.
  *    Its `follow_up_actions` row IS the record of who told which driver what (D-WD9), so no second
@@ -63,13 +70,22 @@ import { followUpRulesRouter } from "./rules.js";
  *  · `GET /:id/route/:warningId` — an Out of route warning on our own map, never stored (D-ORM1).
  *  · `/rules` — the admin's card (`./rules.ts`).
  *
- * The router-level gate is the union of the two sections behind the two screens; the screen itself —
- * and, for an action, the manage level behind the screen that matches the follow-up's category — is
- * asked per request (`deskAccess`).
+ * The router-level gate is the union of the three sections behind the three screens; the screen itself —
+ * and, for an action, the manage level of the section that owns the follow-up's category — is asked per
+ * request (`followUpAccess`, followUpDesks.ts).
  */
 
+/** What the drawer reads of a playbook's declaration: its words for its own holds (ORC-K4b `holdLabels`). */
+export type FollowUpPlaybookLabels = Pick<PlaybookContract<unknown, string, unknown>, "key" | "holdLabels">;
+export interface FollowUpsRouterDeps {
+  /** The declarations the runner loads (`opsPlaybooks`, orchestration/opsRegistry.ts) — the one list, read on first use. */
+  playbooks?: () => readonly FollowUpPlaybookLabels[];
+}
+
 const listQuery = z.object({
-  category: z.enum(["all", ...FOLLOW_UP_CATEGORIES]).default("all"),
+  /** Absent: the first desk the caller holds (maintenance, safety, dispatch). */
+  desk: z.enum(FOLLOW_UP_DESK_SECTIONS).optional(),
+  category: z.enum(["all", "on_call", ...FOLLOW_UP_CATEGORIES]).default("all"),
   status: z.enum(["open", "closed"]).default("open"),
   mine: z.enum(["1", "true"]).optional(),
 });
@@ -152,10 +168,24 @@ function toActionRow(a: ActionRecord, names: ReadonlyMap<string, string>): Follo
   };
 }
 
-export function followUpsRouter(): Router {
+export function followUpsRouter(deps: FollowUpsRouterDeps = {}): Router {
   const router = Router();
-  router.use(requireAuth, requireOrg, requireAnySection(["maintenance", "view"], ["dispatch", "view"]));
+  router.use(requireAuth, requireOrg, requireAnySection(["maintenance", "view"], ["dispatch", "view"], ["safety", "view"]));
   const adminOf = (req: Request) => getSupabaseAdmin(getAppLocals(req).env);
+  let labelled: Map<string, FollowUpPlaybookLabels> | null = null;
+  /** The run's playbook's words for its holds; `{}` for a rule line or a playbook this API does not load. */
+  const holdLabelsOf = (row: FollowUpRow): Record<string, string> => {
+    const key = playbookOfRuleKey(row.rule_key);
+    if (!key || !deps.playbooks) return {};
+    labelled ??= new Map(deps.playbooks().map((p) => [p.key, p]));
+    const p = labelled.get(key);
+    if (!p) return {};
+    // Each hold the declaration names, asked of it through K4b's one reader.
+    return Object.fromEntries(Object.keys(p.holdLabels ?? {}).flatMap((h) => {
+      const label = playbookHoldLabel(p, h);
+      return label ? [[h, label] as const] : [];
+    }));
+  };
 
   router.use("/rules", followUpRulesRouter());
 
@@ -166,14 +196,15 @@ export function followUpsRouter(): Router {
       res.status(404).json(apiError("not_found", "That follow-up does not exist."));
       return null;
     }
-    const access = await deskAccess(req);
+    const { all: access } = await followUpAccess(req);
     if (access.categories.length === 0) {
       res.status(403).json(apiError("surface_denied", "Your organisation has not given your role access to Follow-ups."));
       return null;
     }
     const row = await readFollowUpRow(adminOf(req), req.auth!.orgId!, id.data);
-    // A category the caller cannot see answers as missing, so a dispatcher cannot probe for safety lines.
-    if (!row || !access.categories.includes(row.category)) {
+    // A case the caller cannot see answers as missing, so a dispatcher cannot probe for safety lines. An
+    // on-call caller opens an URGENT case of any desk, read-only (D-ORC41).
+    if (!row || !canSeeCase(access, row)) {
       res.status(404).json(apiError("not_found", "That follow-up does not exist."));
       return null;
     }
@@ -188,8 +219,11 @@ export function followUpsRouter(): Router {
         res.status(400).json(apiError("bad_request", "Unknown category or status."));
         return;
       }
-      const access = await deskAccess(req);
-      const wanted = q.data.category === "all" ? access.categories : access.categories.filter((c) => c === q.data.category);
+      const who = await followUpAccess(req);
+      const desk = q.data.desk ?? FOLLOW_UP_DESK_SECTIONS.find((d) => who.desk(d).categories.length > 0) ?? "maintenance";
+      const access = who.desk(desk);
+      const onCall = q.data.category === "on_call";
+      const wanted = onCall ? (access.onCall ? onCallCategories(desk) : []) : q.data.category === "all" ? access.categories : access.categories.filter((c) => c === q.data.category);
       if (access.categories.length === 0 || wanted.length === 0) {
         res.status(403).json(apiError("surface_denied", "Your organisation has not given your role access to these follow-ups."));
         return;
@@ -197,12 +231,14 @@ export function followUpsRouter(): Router {
       const orgId = req.auth!.orgId!;
       const admin = adminOf(req);
       const nowMs = Date.now();
-      const rows = await readFollowUpRows(admin, orgId, { categories: wanted, closed: q.data.status === "closed", mineOf: q.data.mine ? req.auth!.userId : null });
       const closed = q.data.status === "closed";
-      const [{ rules }, subjects, counts, members, recentCalls, runs] = await Promise.all([
+      const filter = { categories: wanted, closed, mineOf: q.data.mine ? req.auth!.userId : null, ...(onCall ? { severity: "urgent" as const } : {}) };
+      const rows = await readFollowUpRows(admin, orgId, filter);
+      const [{ rules }, subjects, counts, urgentElsewhere, members, recentCalls, runs] = await Promise.all([
         resolvedRules(admin, getAppLocals(req).env, orgId, nowMs),
         readSamsaraSubjects(admin, orgId, subjectIdsOf(rows)),
         countOpenByCategory(admin, orgId, access.categories),
+        access.onCall ? countOpenByCategory(admin, orgId, onCallCategories(desk), "urgent") : Promise.resolve(null),
         listOfficeMembers(admin, orgId),
         closed ? Promise.resolve(new Map<string, { action: string; at: string }[]>()) : readRecentCalls(admin, orgId, rows.map((r) => r.id), nowMs),
         readCaseRuns(admin, orgId, rows),
@@ -211,7 +247,9 @@ export function followUpsRouter(): Router {
       const ctx = { names: memberNames(members), recentCalls, runs };
       const body: FollowUpList = {
         lines: sortLines(rows.map((r) => toLine(r, byKey, subjects, req.auth!.userId, nowMs, ctx))),
+        desk,
         categories: access.categories,
+        onCall: urgentElsewhere ? Object.values(urgentElsewhere).reduce((a, b) => a + b, 0) : null,
         counts,
         closedLimit: CLOSED_LIMIT,
       };
@@ -269,6 +307,7 @@ export function followUpsRouter(): Router {
         })),
         communications,
         run,
+        holdLabels: run ? holdLabelsOf(found.row) : {},
       };
       res.json(body);
     }),

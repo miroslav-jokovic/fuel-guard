@@ -135,6 +135,7 @@ function gate(f: IdlingFacts): OpsGateResult<IdlingHold> {
 
 export const idlingPlaybook = definePlaybook<IdlingFacts, IdlingHold>({
   key: "idling",
+  label: "Idling",
   // 2 (ORC-P2): reach is asked of our channels, with the real consent; the actions are the two channels'.
   version: 2,
   signals: ["idle_episodes"],

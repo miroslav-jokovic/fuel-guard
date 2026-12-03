@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CASE_COLOURS, type FollowUpCommunication } from "@silvicom/shared";
-import { CASE_COLOUR_TONE, caseBadge, caseFacts, messageHeading, messageStatusText, messageTone, runRows, runStateText } from "./caseRows";
+import { CASE_COLOUR_TONE, caseBadge, caseFacts, messageHeading, messageStatusText, messageTone, pendingConfirm, runRows, runStateText } from "./caseRows";
 
 /** ORC-C3: a follow-up read as a case — colour with its reason, its source and ladder, its messages. */
 const msg = (o: Partial<FollowUpCommunication> = {}): FollowUpCommunication => ({
@@ -62,5 +62,30 @@ describe("the run's history (ORC-K4a's timeline)", () => {
     });
     expect(rows.map((r) => r.text)).toEqual(["Noticed · done", "Checked · held: counting (×2)"]);
     expect(rows[1]!.when).toContain(" – ");
+  });
+
+  it("words a playbook's own hold as its declaration does, in the state and in the rows (ORC-C4)", () => {
+    const labels = { counting: "Counting the idle minutes" };
+    expect(runStateText({ state: "held", reason: "counting" }, labels)).toBe("Held — Counting the idle minutes");
+    const rows = runRows({ steps: [{ id: "1", kind: "verify", outcome: "held", holdReason: "counting", stepKey: "verify", attempt: 1, mode: null, principal: null, actionId: null, createdAt: "2026-12-03T10:01:00Z", detail: {} }] }, labels);
+    expect(rows[0]!.text).toBe("Checked · held: Counting the idle minutes");
+  });
+});
+
+describe("the action a run waits on a person for (ORC-C4)", () => {
+  const step = (outcome: "awaiting_confirm" | "acted" | "done", actionId: string | null, capability?: string) => ({
+    id: `${outcome}${actionId}`, kind: "act" as const, outcome, holdReason: null, stepKey: "act", attempt: 1, mode: "confirm" as const, principal: "policy:idling",
+    actionId, createdAt: "2026-12-03T10:00:00Z", detail: capability ? { capability } : {},
+  });
+  const run = (state: "awaiting_confirm" | "waiting") => ({ id: "r", playbookKey: "idling", playbookVersion: 1, state, outcome: null, reason: null, dueAt: "2026-12-03T10:00:00Z", createdAt: "2026-12-03T10:00:00Z", endedAt: null });
+
+  it("is the newest awaiting step's action and capability, only while the run waits", () => {
+    const steps = [step("awaiting_confirm", "a-old", "followups.open_case"), step("acted", "a-old", "followups.open_case"), step("awaiting_confirm", "a-new", "messaging.message_driver")];
+    expect(pendingConfirm({ run: run("awaiting_confirm"), steps })).toEqual({ actionId: "a-new", capability: "messaging.message_driver" });
+    expect(pendingConfirm({ run: run("waiting"), steps })).toBeNull();
+  });
+
+  it("is nothing when the awaiting step names no action", () => {
+    expect(pendingConfirm({ run: run("awaiting_confirm"), steps: [step("awaiting_confirm", null)] })).toBeNull();
   });
 });

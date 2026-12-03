@@ -14,6 +14,7 @@ import {
 import { CASE_COLOUR_REASONS, CASE_COLOURS } from "./followUpCaseColour.js";
 import { followUpCommunicationSchema } from "./followUpCaseDetail.js";
 import { opsRunTimelineSchema } from "./ops/runTimeline.js";
+import { FOLLOW_UP_DESK_SECTIONS } from "./followUpDesks.js";
 import { truckFaultCodeSchema, truckLampStateSchema } from "./truckFaultCodes.js";
 
 /**
@@ -124,6 +125,7 @@ export const FOLLOW_UP_CATEGORY_LABELS: Record<FollowUpCategory, string> = {
   safety: "Safety",
   compliance: "Compliance",
   route: "Route",
+  idling: "Idling",
 };
 
 /**
@@ -212,8 +214,11 @@ export type FollowUpLine = z.infer<typeof followUpLineSchema>;
 
 export const followUpListSchema = z.object({
   lines: z.array(followUpLineSchema),
-  /** The categories this caller may see: all four, or Route alone for a dispatcher (D-WD13). */
+  /** The desk asked for, and its categories this caller may see (followUpDesks.ts, D-ORC41). */
+  desk: z.enum(FOLLOW_UP_DESK_SECTIONS),
   categories: z.array(z.enum(FOLLOW_UP_CATEGORIES)),
+  /** Open urgent cases of the other desks, for a caller on call here (D-ORC41, Q-ORC12); null when not on call. */
+  onCall: z.number().int().nonnegative().nullable(),
   /** Open lines per category, for the tab badges. */
   counts: z.record(z.enum(FOLLOW_UP_CATEGORIES), z.number().int().nonnegative()),
   /** The Closed filter shows at most this many, newest close first. */
@@ -286,6 +291,8 @@ export const followUpDetailSchema = z.object({
   communications: z.array(followUpCommunicationSchema).default([]),
   /** ORC-C3: the history of the playbook run working the case (`readRunTimeline`, ORC-K4a); null for a rule line. */
   run: opsRunTimelineSchema.nullable().default(null),
+  /** ORC-C4: the run's playbook's words for its own hold reasons (`playbookHoldLabel`, ORC-K4b), by key. */
+  holdLabels: z.record(z.string(), z.string()).default({}),
 });
 export type FollowUpDetail = z.infer<typeof followUpDetailSchema>;
 

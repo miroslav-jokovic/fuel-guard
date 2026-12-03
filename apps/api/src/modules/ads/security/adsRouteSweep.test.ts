@@ -66,6 +66,10 @@ const idsOf = (n: number) => ({
 const MINE = idsOf(1);
 const THEIRS = idsOf(2);
 const T = "2026-11-05T12:00:00.000Z";
+// The spend rows' hour is relative to the run, not fixed: the concepts read (`campaignConcepts`) shows only
+// the last CONCEPT_WINDOW_DAYS (28) of hours, so a fixed 2026-11-05 hour fell out of that window on
+// 2026-12-03 and this sweep failed on every branch while the code was unchanged. Two days back, on the hour.
+const SPEND_HOUR = new Date(Math.floor((Date.now() - 2 * 86_400_000) / 3_600_000) * 3_600_000).toISOString();
 
 function carrier(org: string, ids: ReturnType<typeof idsOf>): Record<string, FixtureRow[]> {
   const sealed = {
@@ -90,9 +94,9 @@ function carrier(org: string, ids: ReturnType<typeof idsOf>): Record<string, Fix
     ad_concept_preset_versions: [{ id: ids.preset, org_id: org, preset_id: ids.preset, version: 1, enabled: true, recipe: SWEEP_RECIPE, created_at: T, created_by: "u-admin", created_by_name: "Admin" }],
     // The spend card's read (E1c) folds these. Each carrier has an hour it paid for and a finished daily
     // check, with figures of its own, so a fold or a ledger read that lost its org filter would show it.
-    ads_spend_hourly: [{ org_id: org, campaign_id: ids.campaign, hour: T, spend_cents: org === ORG ? 1_234 : 8_765, impressions: 10, clicks: 1, leads: 1 }],
+    ads_spend_hourly: [{ org_id: org, campaign_id: ids.campaign, hour: SPEND_HOUR, spend_cents: org === ORG ? 1_234 : 8_765, impressions: 10, clicks: 1, leads: 1 }],
     // CQ3's concept read folds these: each carrier's ad hour carries its own figure, so a fold that lost its org filter would show it.
-    ads_ad_spend_hourly: [{ org_id: org, campaign_id: ids.campaign, creative_id: ids.creative, language: "en", meta_ad_id: org === ORG ? "880000000001" : "880000000002", hour: T, spend_cents: org === ORG ? 2_468 : 9_753, impressions: 20, clicks: 2, leads: 2 }],
+    ads_ad_spend_hourly: [{ org_id: org, campaign_id: ids.campaign, creative_id: ids.creative, language: "en", meta_ad_id: org === ORG ? "880000000001" : "880000000002", hour: SPEND_HOUR, spend_cents: org === ORG ? 2_468 : 9_753, impressions: 20, clicks: 2, leads: 2 }],
     // V2c's plan read: each carrier's campaign has a plan with its own audience line, so a read that lost its org filter would show it.
     ads_campaign_plans: [{ id: ids.plan, org_id: org, campaign_id: ids.campaign, version: 1, plan: { audience: org === ORG ? "Our own regional drivers" : "The other carrier's drivers", audience_evidence: ["job:subject"], angles: [] }, evidence: [], author_kind: "agent", generation_id: ids.generation, author_id: null, author_name: null, created_at: T }],
     // V2r's swipe file: each carrier's entry carries its own note, so a list that lost its org filter would show it.

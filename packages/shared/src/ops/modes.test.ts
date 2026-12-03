@@ -6,6 +6,7 @@ import {
   playbookCeiling,
   policyPrincipal,
   promotionVerdict,
+  wilsonLowerBound,
   type ModeInputs,
   type OpsPromotionEvidence,
 } from "./modes.js";
@@ -24,8 +25,14 @@ describe("effectiveMode (D-ORC11)", () => {
     expect(effectiveMode({ ...base, globalDisabled: true })).toBe("off");
   });
 
-  it("an empty pilot list applies the org mode fleet-wide", () => {
-    expect(effectiveMode(base)).toBe("act");
+  it("an empty pilot list is nobody: every vehicle stays in watch (D-ORC34)", () => {
+    expect(effectiveMode(base)).toBe("watch");
+    expect(effectiveMode({ ...base, orgMode: "confirm" })).toBe("watch");
+  });
+
+  it("pilot: all is the explicit fleet-wide act, and the holdout still holds under it", () => {
+    expect(effectiveMode({ ...base, pilotAll: true })).toBe("act");
+    expect(effectiveMode({ ...base, pilotAll: true, holdoutVehicleIds: ["v-pilot"] })).toBe("watch");
   });
 
   it("a non-empty pilot list keeps every other vehicle in watch", () => {
@@ -43,9 +50,10 @@ describe("effectiveMode (D-ORC11)", () => {
   });
 
   it("money and irreversible actions never run above confirm", () => {
-    expect(effectiveMode({ ...base, actionRisk: "money" })).toBe("confirm");
-    expect(effectiveMode({ ...base, actionRisk: "irreversible" })).toBe("confirm");
-    expect(effectiveMode({ ...base, actionRisk: "read" })).toBe("act");
+    const pilot = { ...base, pilotVehicleIds: ["v-pilot"] };
+    expect(effectiveMode({ ...pilot, actionRisk: "money" })).toBe("confirm");
+    expect(effectiveMode({ ...pilot, actionRisk: "irreversible" })).toBe("confirm");
+    expect(effectiveMode({ ...pilot, actionRisk: "read" })).toBe("act");
   });
 
   it("an org-level subject (no vehicle) ignores pilot and holdout lists", () => {
@@ -53,11 +61,12 @@ describe("effectiveMode (D-ORC11)", () => {
   });
 });
 
-const enough: OpsPromotionEvidence = { reviewed: 100, real: 95, confirmed: 100, approvedUnchanged: 98, harmful: 0 };
+const enough: OpsPromotionEvidence = { reviewed: 100, real: 95, reviewedDays: 7, confirmed: 100, approvedUnchanged: 98, confirmedDays: 7, harmful: 0, harmUnchecked: 0 };
+const nothing: OpsPromotionEvidence = { reviewed: 0, real: 0, reviewedDays: 0, confirmed: 0, approvedUnchanged: 0, confirmedDays: 0, harmful: 0, harmUnchecked: 0 };
 
 describe("promotionVerdict (D-ORC11, Q-ORC6)", () => {
   it("going down is always allowed, with no evidence at all", () => {
-    const none = { reviewed: 0, real: 0, confirmed: 0, approvedUnchanged: 0, harmful: 3 };
+    const none = { ...nothing, harmful: 3 };
     expect(promotionVerdict("act", "off", none, "act")).toEqual({ allowed: true });
     expect(promotionVerdict("confirm", "watch", none, "act")).toEqual({ allowed: true });
   });
@@ -80,8 +89,8 @@ describe("promotionVerdict (D-ORC11, Q-ORC6)", () => {
   });
 
   it("refuses skipping a rung, and reports every missing thing at once", () => {
-    const v = promotionVerdict("watch", "act", { reviewed: 0, real: 0, confirmed: 0, approvedUnchanged: 0, harmful: 0 }, "act");
-    expect(v).toEqual({ allowed: false, refusals: ["skips_a_rung", "too_few_confirmed", "unchanged_rate_below_threshold"] });
+    const v = promotionVerdict("watch", "act", nothing, "act");
+    expect(v).toEqual({ allowed: false, refusals: ["skips_a_rung", "too_few_confirmed", "unchanged_rate_below_threshold", "span_too_short"] });
   });
 
   it("refuses a promotion above the playbook's risk ceiling", () => {
@@ -94,6 +103,35 @@ describe("promotionVerdict (D-ORC11, Q-ORC6)", () => {
 
   it("refuses moving to the same mode", () => {
     expect(promotionVerdict("watch", "watch", enough, "act")).toEqual({ allowed: false, refusals: ["same_mode"] });
+  });
+
+  it("evidence nothing records is refused as unrecorded, never counted as zero — even when the numbers would pass (ORC-K4b)", () => {
+    expect(promotionVerdict("watch", "confirm", enough, "act", ["reviewed", "real"])).toEqual({ allowed: false, refusals: ["evidence_not_recorded"] });
+    // Zero harmful sends would PASS confirm → act; unrecorded, it must not.
+    expect(promotionVerdict("confirm", "act", enough, "act", ["harmful"])).toEqual({ allowed: false, refusals: ["evidence_not_recorded"] });
+    // A rung that does not read the field is not held back by it; going down and off → watch read nothing.
+    expect(promotionVerdict("confirm", "act", enough, "act", ["reviewed", "real", "reviewedDays"])).toEqual({ allowed: true });
+    expect(promotionVerdict("off", "watch", enough, "act", ["reviewed", "real", "harmful"])).toEqual({ allowed: true });
+    expect(promotionVerdict("act", "watch", enough, "act", ["harmful"])).toEqual({ allowed: true });
+  });
+});
+
+describe("D-ORC32 — the span, harm on both rungs, and the Wilson bound (ORC-K5)", () => {
+  it("a sample under seven calendar days is refused on either rung, whatever the rate", () => {
+    expect(promotionVerdict("watch", "confirm", { ...enough, reviewed: 400, real: 400, reviewedDays: 6 }, "act")).toEqual({ allowed: false, refusals: ["span_too_short"] });
+    expect(promotionVerdict("confirm", "act", { ...enough, confirmedDays: 6 }, "act")).toEqual({ allowed: false, refusals: ["span_too_short"] });
+  });
+
+  it("a harmful send or a send nobody could check refuses watch → confirm as well as confirm → act", () => {
+    expect(promotionVerdict("watch", "confirm", { ...enough, harmful: 1 }, "act")).toEqual({ allowed: false, refusals: ["harmful_sends"] });
+    expect(promotionVerdict("confirm", "act", { ...enough, harmUnchecked: 1 }, "act")).toEqual({ allowed: false, refusals: ["harm_unchecked"] });
+  });
+
+  it("95 of 100 reads as at least ~89%: the bound is shown, the threshold is on the rate", () => {
+    expect(wilsonLowerBound(95, 100)).toBeCloseTo(0.8883, 3);
+    expect(wilsonLowerBound(0, 0)).toBeNull();
+    expect(wilsonLowerBound(10, 10)!).toBeLessThan(1);
+    expect(promotionVerdict("watch", "confirm", enough, "act")).toEqual({ allowed: true });
   });
 });
 

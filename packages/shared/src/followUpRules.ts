@@ -17,7 +17,12 @@
  * Pure: no clock, no I/O.
  */
 
-export const FOLLOW_UP_CATEGORIES = ["maintenance", "safety", "compliance", "route"] as const;
+/**
+ * `idling` joined with ORC-C4 (OPERATIONS-ORCHESTRATOR-PLAN D-ORC41): 0684 put it in both CHECKs, and production
+ * has carried 0684 since the 2026-12-02 release. Its cases are listed on the maintenance desk's Idling tab
+ * above the stops (followUpDesks.ts). No Samsara rule defaults to it; an idling case is a playbook's.
+ */
+export const FOLLOW_UP_CATEGORIES = ["maintenance", "safety", "compliance", "route", "idling"] as const;
 export type FollowUpCategory = (typeof FOLLOW_UP_CATEGORIES)[number];
 
 export const FOLLOW_UP_SEVERITIES = ["urgent", "high", "normal"] as const;

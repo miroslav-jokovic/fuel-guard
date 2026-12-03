@@ -8,11 +8,11 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 | What a token may do | Routes |
 |---|---:|
 | within its scopes | 578 |
-| any signed-in token | 43 |
-| full-access only | 271 |
+| any signed-in token | 48 |
+| full-access only | 275 |
 | refused | 18 |
 | not by token | 88 |
-| **all** | **998** |
+| **all** | **1007** |
 
 - **within its scopes** — the route asks for sections; a token's Read/Write grid narrows them.
 - **any signed-in token** — no section or role gate in front of the route; the handler may still decide.
@@ -21,7 +21,7 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 - **not by token** — public, or authenticated by its own credential.
 - **confirmed action** — also asks for the password step-up; a token passes only with "may perform confirmed actions".
 
-## Role-gated: full-access tokens only (271)
+## Role-gated: full-access tokens only (275)
 
 This list may only shrink (D-API18). Moving a route from a role gate to `requireSection` takes it off the list and opens it to scoped tokens.
 
@@ -53,9 +53,9 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/drug-alcohol/order/context` | `role[admin,recruiter,safety_manager]` | full-access only |
 | POST | `/api/drug-alcohol/order/preview` | `role[admin,recruiter,safety_manager]` | full-access only |
 | GET | `/api/drug-alcohol/order/sites` | `role[admin,recruiter,safety_manager]` | full-access only |
-| GET | `/api/follow-ups/rules/` | `anySection(maintenance/view | dispatch/view)` `section(settings/view)` `screen(maintenance.follow-ups.rules)` | full-access only |
-| DELETE | `/api/follow-ups/rules/:key` | `anySection(maintenance/view | dispatch/view)` `section(settings/view)` `screen(maintenance.follow-ups.rules)` | full-access only |
-| PUT | `/api/follow-ups/rules/:key` | `anySection(maintenance/view | dispatch/view)` `section(settings/view)` `screen(maintenance.follow-ups.rules)` | full-access only |
+| GET | `/api/follow-ups/rules/` | `anySection(maintenance/view | dispatch/view | safety/view)` `section(settings/view)` `screen(maintenance.follow-ups.rules)` | full-access only |
+| DELETE | `/api/follow-ups/rules/:key` | `anySection(maintenance/view | dispatch/view | safety/view)` `section(settings/view)` `screen(maintenance.follow-ups.rules)` | full-access only |
+| PUT | `/api/follow-ups/rules/:key` | `anySection(maintenance/view | dispatch/view | safety/view)` `section(settings/view)` `screen(maintenance.follow-ups.rules)` | full-access only |
 | POST | `/api/fuel-cards/account-inventory` | `adminOnly(efs.connection)` | full-access only |
 | DELETE | `/api/fuel-cards/approvers/:userId` | `adminOnly(efs.card-control)` `step-up` | full-access only · confirmed action |
 | PUT | `/api/fuel-cards/approvers/:userId` | `adminOnly(efs.card-control)` `step-up` | full-access only · confirmed action |
@@ -259,6 +259,10 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/notes/people` | `role[accountant,admin,auditor,dispatcher,fleet_manager,recruiter,safety_manager,technician]` `screen(notes)` | full-access only |
 | GET | `/api/notes/summary` | `role[accountant,admin,auditor,dispatcher,fleet_manager,recruiter,safety_manager,technician]` `screen(notes)` | full-access only |
 | GET | `/api/notes/units` | `role[accountant,admin,auditor,dispatcher,fleet_manager,recruiter,safety_manager,technician]` `screen(notes)` | full-access only |
+| PUT | `/api/ops/cap` | `adminOnly(ops.playbooks)` | full-access only |
+| POST | `/api/ops/playbooks/:key/promote` | `adminOnly(ops.playbooks)` `step-up` | full-access only · confirmed action |
+| GET | `/api/ops/playbooks/:key/settings` | `adminOnly(ops.playbooks)` | full-access only |
+| PUT | `/api/ops/playbooks/:key/settings` | `adminOnly(ops.playbooks)` | full-access only |
 | POST | `/api/recruitment/applicants/:driverId/purge` | `role[admin]` `step-up` | full-access only · confirmed action |
 | GET | `/api/recruitment/applications/:invitationId/ssn` | `section(recruitment/view)` `permission(recruitment.full_ssn)` | full-access only |
 | GET | `/api/recruitment/drivers/:driverId/inquiries` | `section(recruitment/manage)` `role[admin,recruiter,safety_manager]` | full-access only |
@@ -299,7 +303,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | PUT | `/api/surface-access/user` | `role[admin]` `step-up` | full-access only · confirmed action |
 | GET | `/api/surface-access/user/:userId` | `role[admin]` | full-access only |
 
-## Every route (998)
+## Every route (1007)
 
 | Method | Path | Gates | Token |
 |---|---|---|---|
@@ -460,17 +464,17 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/drug-alcohol/order/preview` | `role[admin,recruiter,safety_manager]` | full-access only |
 | GET | `/api/drug-alcohol/order/sites` | `role[admin,recruiter,safety_manager]` | full-access only |
 | GET | `/api/drug-alcohol/program` | `section(safety/view)` | within its scopes |
-| GET | `/api/follow-ups/` | `anySection(maintenance/view | dispatch/view)` | within its scopes |
-| GET | `/api/follow-ups/:id` | `anySection(maintenance/view | dispatch/view)` | within its scopes |
-| POST | `/api/follow-ups/:id/actions` | `anySection(maintenance/view | dispatch/view)` | within its scopes |
-| GET | `/api/follow-ups/:id/codes` | `anySection(maintenance/view | dispatch/view)` | within its scopes |
-| GET | `/api/follow-ups/:id/route/:warningId` | `anySection(maintenance/view | dispatch/view)` | within its scopes |
-| GET | `/api/follow-ups/:id/video/:eventId` | `anySection(maintenance/view | dispatch/view)` | within its scopes |
-| POST | `/api/follow-ups/actions` | `anySection(maintenance/view | dispatch/view)` | within its scopes |
-| GET | `/api/follow-ups/assignees` | `anySection(maintenance/view | dispatch/view)` | within its scopes |
-| GET | `/api/follow-ups/rules/` | `anySection(maintenance/view | dispatch/view)` `section(settings/view)` `screen(maintenance.follow-ups.rules)` | full-access only |
-| DELETE | `/api/follow-ups/rules/:key` | `anySection(maintenance/view | dispatch/view)` `section(settings/view)` `screen(maintenance.follow-ups.rules)` | full-access only |
-| PUT | `/api/follow-ups/rules/:key` | `anySection(maintenance/view | dispatch/view)` `section(settings/view)` `screen(maintenance.follow-ups.rules)` | full-access only |
+| GET | `/api/follow-ups/` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
+| GET | `/api/follow-ups/:id` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
+| POST | `/api/follow-ups/:id/actions` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
+| GET | `/api/follow-ups/:id/codes` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
+| GET | `/api/follow-ups/:id/route/:warningId` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
+| GET | `/api/follow-ups/:id/video/:eventId` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
+| POST | `/api/follow-ups/actions` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
+| GET | `/api/follow-ups/assignees` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
+| GET | `/api/follow-ups/rules/` | `anySection(maintenance/view | dispatch/view | safety/view)` `section(settings/view)` `screen(maintenance.follow-ups.rules)` | full-access only |
+| DELETE | `/api/follow-ups/rules/:key` | `anySection(maintenance/view | dispatch/view | safety/view)` `section(settings/view)` `screen(maintenance.follow-ups.rules)` | full-access only |
+| PUT | `/api/follow-ups/rules/:key` | `anySection(maintenance/view | dispatch/view | safety/view)` `section(settings/view)` `screen(maintenance.follow-ups.rules)` | full-access only |
 | GET | `/api/fuel-cards/` | `section(fuel/view)` | within its scopes |
 | GET | `/api/fuel-cards/:id` | `section(fuel/view)` | within its scopes |
 | POST | `/api/fuel-cards/:id/deactivate` | `section(fuel/manage)` | within its scopes |
@@ -940,6 +944,15 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/notes/people` | `role[accountant,admin,auditor,dispatcher,fleet_manager,recruiter,safety_manager,technician]` `screen(notes)` | full-access only |
 | GET | `/api/notes/summary` | `role[accountant,admin,auditor,dispatcher,fleet_manager,recruiter,safety_manager,technician]` `screen(notes)` | full-access only |
 | GET | `/api/notes/units` | `role[accountant,admin,auditor,dispatcher,fleet_manager,recruiter,safety_manager,technician]` `screen(notes)` | full-access only |
+| POST | `/api/ops/actions/:id/confirm` | — | any signed-in token |
+| POST | `/api/ops/actions/:id/reject` | — | any signed-in token |
+| PUT | `/api/ops/cap` | `adminOnly(ops.playbooks)` | full-access only |
+| GET | `/api/ops/playbooks` | — | any signed-in token |
+| POST | `/api/ops/playbooks/:key/promote` | `adminOnly(ops.playbooks)` `step-up` | full-access only · confirmed action |
+| GET | `/api/ops/playbooks/:key/settings` | `adminOnly(ops.playbooks)` | full-access only |
+| PUT | `/api/ops/playbooks/:key/settings` | `adminOnly(ops.playbooks)` | full-access only |
+| POST | `/api/ops/reviews` | — | any signed-in token |
+| GET | `/api/ops/reviews/sample` | — | any signed-in token |
 | PUT | `/api/org-settings/notifications` | `section(settings/manage)` `screen(admin.settings.notifications)` | within its scopes |
 | PUT | `/api/org-settings/profile` | `section(settings/manage)` `screen(admin.settings.org)` | within its scopes |
 | POST | `/api/page-views/` | — | any signed-in token |

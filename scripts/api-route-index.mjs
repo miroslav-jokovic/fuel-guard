@@ -20,7 +20,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, mkdtempSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const ROLE_GATED_CEILING = 271;
+// 271 → 275 (ORC-K4b, 2026-12-03): the orchestrator's four settings routes are the admin's alone by ruling
+// (Q-ORC7, `requireAdminOnly("ops.playbooks")`); a section gate would hand them to every fleet manager.
+const ROLE_GATED_CEILING = 275;
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const TARGET = join(ROOT, "docs/api/ROUTES.generated.md");

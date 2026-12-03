@@ -103,6 +103,31 @@ export const AUTH_ONLY_MOUNTS = new Map<string, string>([
  */
 export const OPEN_ROUTES = new Map<string, string>([
   // ── Gated inside the handler, because the section is a PARAMETER. ─────────────────────────────
+  // OPERATIONS-ORCHESTRATOR-PLAN ORC-K4b (D-ORC11, D-ORC13): a person confirms or rejects what a playbook in
+  // `confirm` prepared. The section is the ACTION's, read from its row's capability.
+  [
+    "POST /api/ops/actions/:id/confirm",
+    "approving an action a playbook prepared in `confirm` (ORC-K4b). Gated per ACTION: the handler reads the action org-scoped, takes its capability from the ROW, and admits only a caller who may MANAGE that capability's `sectionRequired` in ACTION_REGISTRY (D-ORC13: the person who works that section decides whether the driver gets the message, not whoever administers the account). One static section at the mount would be wrong for every other capability. A capability missing from the registry is refused for everyone. Pinned by \"confirming needs the action's own section: a dispatch action is the dispatcher's, not the safety manager's\" in modules/ops/routes.test.ts",
+  ],
+  [
+    "POST /api/ops/actions/:id/reject",
+    "rejecting an action a playbook prepared in `confirm` (ORC-K4b) — the same per-ACTION gate as confirming it, for the same reason: refusing a message to a driver is as much that section's decision as sending it. Pinned by \"confirming needs the action's own section: a dispatch action is the dispatcher's, not the safety manager's\" in modules/ops/routes.test.ts",
+  ],
+  // ORC-K5 (D-ORC31): the review ledger. The section is the PLAYBOOK's — the one owning its case category —
+  // a fact of the declaration the handler is given, so no gate at the mount can name it.
+  [
+    "GET /api/ops/reviews/sample",
+    "one carrier day's seeded sample of a playbook's decisions for review (ORC-K5, D-ORC31). Gated per PLAYBOOK: the handler finds the declaration, derives the section that owns its case category (`opsReviewSection`, lane C's `FOLLOW_UP_CATEGORY_SECTION`) and admits only a caller who may MANAGE that section. Every read names the org. Pinned by \"the managers of the section owning the case category review it: maintenance's managers may, a dispatcher and an auditor may not\" in modules/ops/reviewRoutes.test.ts",
+  ],
+  [
+    "POST /api/ops/reviews",
+    "one person's verdict on one engine decision (ORC-K5, D-ORC31) — the same per-PLAYBOOK section gate as the sample, for the same reason. 0703 `ops_record_review` then refuses a decision outside the org or the playbook and a reviewer grading an action they approved. Pinned by \"the managers of the section owning the case category review it: maintenance's managers may, a dispatcher and an auditor may not\" in modules/ops/reviewRoutes.test.ts",
+  ],
+  // ORC-K6 (for ORC-R2b): the list of playbooks the runner loads. Each row carries the caller's own answers.
+  [
+    "GET /api/ops/playbooks",
+    "the playbooks the runner loads, for the screens that list them (ORC-K6, asked for by ORC-R2b so the web never keeps its own list). Open to every member of the org because the list grants nothing: each row says whether THIS caller may configure it (`requireAdminOnly(\"ops.playbooks\")`'s rule) and review it (manages the section owning its case category, `opsReviewSection`), and the settings and review routes keep their own gates. What it shows a member is a playbook's name, version, case category, reviewing section and the org's effective mode — the same facts every desk's engine case already names. The one read names the org. Pinned by \"lists every playbook the runner loads, with what this caller may do with each\" in modules/ops/routes.test.ts",
+  ],
   [
     "POST /api/fueling/findings/assign",
     "giving findings an owner (C7b). A WRITE with no static section gate, which needs the stronger argument of the two: the gate is the FINDING's own section, and a route serving both the ledger and the anomaly feed cannot name one of them at the mount without taking the other's queue away from the person who works it (Q-FUI4). `assignFindings` reads every id back org-scoped, takes each kind from the ROW rather than from the request, and refuses the WHOLE batch unless `rolesThatManageFinding` admits the caller for every one — plus it refuses an assignee who could not then close what they are given. Pinned by \"refuses the whole batch when one finding is outside the caller's sections\" in modules/fuel-spend/findingsAssign.test.ts",

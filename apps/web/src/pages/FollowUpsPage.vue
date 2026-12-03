@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, toRef, watch } from "vue";
 import { useElementSize, useMediaQuery } from "@vueuse/core";
-import { FOLLOW_UP_CATEGORIES, FOLLOW_UP_CATEGORY_LABELS, surfaceAllowed, SURFACES, FOLLOW_UP_SEVERITIES, FOLLOW_UP_SNOOZE_REASON_LABELS, formatDisplayDate, formatDisplayDateTime, type FollowUpCategory, type FollowUpLine } from "@silvicom/shared";
+import { FOLLOW_UP_SEVERITIES, FOLLOW_UP_SNOOZE_REASON_LABELS, formatDisplayDate, formatDisplayDateTime, type FollowUpDeskSection, type FollowUpLine } from "@silvicom/shared";
 import {
   AppBadge,
   AppButton,
@@ -30,7 +30,7 @@ import FollowUpGroupDrawer from "@/features/followUps/FollowUpGroupDrawer.vue";
 import FollowUpPane from "@/features/followUps/FollowUpPane.vue";
 import { useHistoryStep } from "@/features/followUps/useHistoryStep";
 import IdleEpisodesTab from "@/features/followUps/IdleEpisodesTab.vue";
-import { useSessionStore } from "@/stores/session";
+import { DESK_COPY, deskTabItems, deskTabOf, type DeskTab } from "@/features/followUps/deskTabs";
 import { DESK_VIEW_LABELS, DESK_VIEWS, linesByPerson, linesOfView, TODAY_GROUP_LABELS, todayGroup, todaySummary } from "@/features/followUps/deskViews";
 import {
   agoLabel,
@@ -48,9 +48,17 @@ import {
  * Follow-ups — the warning desk (WARNING-DESK-PLAN §4, D-WD1/D-WD13). Samsara's warnings, one line per
  * problem that keeps happening on the same truck, trailer or driver, opened at the rule's Nth time.
  *
- * ONE component, two screens: Maintenance › Follow-ups (`/shop/follow-ups`, every category) and Loads ›
- * Route follow-ups (`/loads/follow-ups`, `routeOnly`, category fixed to Route). Which categories arrive
- * is the API's answer. Tab, view, filters, search, sort, page and the open line are in the URL (D-US2).
+ * ONE component, one screen per section that owns a category (D-ORC41, ORC-C4): Maintenance › Follow-ups
+ * (`/shop/follow-ups`: maintenance and idling), Safety › Safety follow-ups (`/safety/follow-ups`: safety and
+ * compliance, plus the On call tab of every desk's urgent cases for Q-ORC12's roles) and Loads › Route
+ * follow-ups (`/loads/follow-ups`: Route). `desk` names which; the categories that arrive are the API's
+ * answer. Tab, view, filters, search, sort, page and the open line are in the URL (D-US2).
+ *
+ * ── ONE IDLING TAB (D-ORC41) ─────────────────────────────────────────────────────────────────────
+ * Idling is a category now (0684): the idling playbook's cases list on top like any category's, and the
+ * watched idle stops (IDLE-TEXTS IT4, `IdleEpisodesTab`) sit beneath them on the same tab — one place for
+ * idling, not a case tab and a stops tab side by side. The tab shows when the desk's categories include
+ * idling, the API's answer from the same screen `/api/idle/episodes` asks.
  *
  * ── VIEWS (V2 C2, D-WD27) ────────────────────────────────────────────────────────────────────────
  * Today (the default: what needs somebody now, by group) · All open · By driver (one call per person,
@@ -70,7 +78,7 @@ import {
  * Tick rows (checkboxes from `md`; on a phone after "Select") and record one act for all of them, all saved
  * or none (`FollowUpGroupDrawer`).
  */
-const props = withDefaults(defineProps<{ routeOnly?: boolean }>(), { routeOnly: false });
+const props = withDefaults(defineProps<{ desk?: FollowUpDeskSection }>(), { desk: "maintenance" });
 
 const PAGE_SIZE = 20;
 const qs = useQueryState();
@@ -83,29 +91,15 @@ const personKey = useHistoryStep(qs.param("person"), "person", qs.set);
 const page = qs.page();
 const currentView = computed(() => (view.value || "today") as (typeof DESK_VIEWS)[number]);
 
-/**
- * Idling (IDLE-TEXTS IT4, D-IT11) is a tab beside the categories, not one of them: it lists idle stops, not
- * follow-up lines. It shows to whoever holds the desk's own screen — the catalogue's answer, as the API's
- * `/api/idle/episodes` gate asks it — so a dispatcher on Route follow-ups never sees it.
- */
-const session = useSessionStore();
-const DESK = SURFACES.find((s) => s.key === "maintenance.follow-ups");
-const seesIdling = computed(() => !props.routeOnly && !!DESK && surfaceAllowed(DESK, session.role, session.sections, session.surfaces));
-type Tab = FollowUpCategory | "all" | "idling";
-const tab = computed<Tab>({
-  get: () => {
-    if (props.routeOnly) return "route";
-    if (seesIdling.value && qs.one("category") === "idling") return "idling";
-    return (["all", ...FOLLOW_UP_CATEGORIES] as const).find((t) => t === qs.one("category")) ?? "all";
-  },
+const tab = computed<DeskTab>({
+  get: () => deskTabOf(props.desk, qs.one("category")),
   set: (v) => qs.set({ category: v === "all" ? undefined : v }),
 });
 const closed = computed(() => currentView.value === "closed");
 const mine = computed(() => whose.value === "mine");
 watch([search, view, whose, severity, tab], () => (page.value = 1));
 
-const deskTab = computed<FollowUpCategory | "all">(() => (tab.value === "idling" ? "all" : tab.value));
-const { data, isLoading, isError, isFetching, refetch } = useFollowUpsQuery(deskTab, closed, mine);
+const { data, isLoading, isError, isFetching, refetch } = useFollowUpsQuery(toRef(props, "desk"), tab, closed, mine);
 
 // "2 h ago" is read against a clock that moves with each minute's refresh.
 const now = ref(Date.now());
@@ -169,17 +163,11 @@ function bulkDone() {
   selecting.value = false;
 }
 
-const tabItems = computed(() => {
-  const visible: readonly FollowUpCategory[] = data.value?.categories ?? FOLLOW_UP_CATEGORIES;
-  let total = 0;
-  for (const c of visible) total += data.value?.counts[c] ?? 0;
-  return [
-    { value: "all", label: "All", badge: data.value ? total : undefined },
-    ...FOLLOW_UP_CATEGORIES.filter((c) => visible.includes(c)).map((c) => ({ value: c, label: FOLLOW_UP_CATEGORY_LABELS[c], badge: data.value?.counts[c] })),
-    ...(seesIdling.value ? [{ value: "idling", label: "Idling", badge: undefined }] : []),
-  ];
-});
-const showTabs = computed(() => !props.routeOnly && (data.value?.categories.length ?? 4) > 1);
+const tabItems = computed(() => deskTabItems(data.value));
+/** "All" and one category is one list said twice (the Route desk), so no tabs then. */
+const showTabs = computed(() => tabItems.value.length > 2);
+/** The idle stops sit under the idling cases, on the one Idling tab — only where the desk lists idling. */
+const showStops = computed(() => tab.value === "idling" && (data.value?.categories.includes("idling") ?? false));
 
 // Today is "" — the view a plain link opens — so it stays out of the URL (useQueryState's fallback rule).
 const VIEW_OPTIONS = DESK_VIEWS.map((v) => ({ value: v === "today" ? "" : v, label: DESK_VIEW_LABELS[v] }));
@@ -198,14 +186,10 @@ const emptyText = computed(() => {
   if (closed.value) return "No follow-up was closed recently.";
   if (currentView.value === "today") return "Nothing needs a call right now. The rest of the open lines are under All open.";
   if (currentView.value === "snoozed") return "Nothing is set aside.";
-  if (props.routeOnly) return "No truck is repeatedly out of route. A follow-up opens when Samsara warns about the same truck again and again.";
-  return "Nothing to follow up. A line opens when Samsara warns about the same truck, trailer or driver again and again.";
+  if (tab.value === "on_call") return "No urgent case is open on another desk.";
+  return DESK_COPY[props.desk].empty;
 });
-const description = computed(() =>
-  props.routeOnly
-    ? "Trucks Samsara keeps warning are out of route. The shop's follow-up desk sees the same lines, so whoever handles one closes it for both."
-    : "Samsara's warnings that keep happening, one line per problem. Call the driver, send the unit to the shop, and close it with a note.",
-);
+const description = computed(() => DESK_COPY[props.desk].description);
 
 const lineOf = (r: unknown) => r as FollowUpLine;
 /** The one sentence under the state: whose it is, when to call back, why it is aside. */
@@ -268,8 +252,7 @@ const touch = useTouchTargets();
 
     <AppTabs v-if="showTabs" v-model="tab" :tabs="tabItems" label="Follow-up category" scrollable />
 
-    <IdleEpisodesTab v-if="tab === 'idling'" />
-    <section v-else ref="listEl" aria-label="Follow-ups" class="min-w-0" data-follow-up-list>
+    <section ref="listEl" aria-label="Follow-ups" class="min-w-0" data-follow-up-list>
         <DataWorkspace>
           <FilterBar
             v-model:search="search"
@@ -394,6 +377,11 @@ const touch = useTouchTargets();
             </template>
           </DataTable>
         </DataWorkspace>
+    </section>
+
+    <section v-if="showStops" aria-labelledby="fu-idle-stops" class="space-y-3" data-test="idle-stops">
+      <h2 id="fu-idle-stops" class="text-lg font-semibold text-ink">Idle stops being watched</h2>
+      <IdleEpisodesTab />
     </section>
 
     <SideColumn v-if="docked" id="follow-up" label="The open follow-up" :spec="COLUMN" :open="columnOpen" @close="openId = null">

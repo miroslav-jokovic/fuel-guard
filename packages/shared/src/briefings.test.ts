@@ -33,7 +33,7 @@ const FIGURES: BriefingOrgFigures = {
     fleet_manager: { open: 21, recoveredThisQuarter: 1450, quarterFrom: "2026-10-01" },
     dispatcher: { open: 9, recoveredThisQuarter: null, quarterFrom: "2026-10-01" },
   },
-  followUpsOpen: { maintenance: 12, safety: 3, compliance: 0, route: 5 },
+  followUpsOpen: { maintenance: 12, safety: 3, compliance: 0, route: 5, idling: 0 },
   connectors: [
     { id: "stats", label: "Vehicle stats", state: "fresh", ageMinutes: 4, targetMinutes: 60, targetSource: "ruling", needsAttention: false, lead: "Vehicle stats are current." },
     { id: "identity", label: "Vehicles and drivers", state: "late", ageMinutes: 1600, targetMinutes: 1440, targetSource: "ruling", needsAttention: true, lead: "Vehicles and drivers last arrived 26 hours ago." },
@@ -74,7 +74,7 @@ describe("briefingViewFor — what one reader's own sign-in may see", () => {
     const v = briefingViewFor(member("admin"), FIGURES);
     expect(v.idle).toMatchObject({ idleHours: 412.3, avoidableHours: 120.5, avoidableUsd: 8211, trucksJudged: 151, trucksTotal: 195, previous: { idleHours: 380.1, avoidableUsd: 7001 } });
     expect(v.fuelProblems).toEqual({ open: 23, recoveredThisQuarter: 1450, quarterFrom: "2026-10-01" });
-    expect(v.followUps).toEqual({ total: 20, byCategory: { maintenance: 12, safety: 3, compliance: 0, route: 5 } });
+    expect(v.followUps).toEqual({ total: 20, byCategory: { maintenance: 12, safety: 3, compliance: 0, route: 5, idling: 0 } });
     expect(v.connectors.needingAttention).toBe(1);
   });
 
