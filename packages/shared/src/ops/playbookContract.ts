@@ -51,6 +51,21 @@ export interface PlaybookContract<TFacts, THold extends string, TSignal = unknow
   /** Every hold reason the gate can return. Each needs a gate test (D-ORC20 "a test per hold reason"). */
   holdReasons: readonly THold[];
   gate(facts: TFacts): OpsGateResult<THold>;
+  /**
+   * The hold reasons that mean "not yet" rather than "no" (ORC-K3b). On one of these the runner records the
+   * hold and asks the gate again after `holdRecheckMin`; the run stays open (YELLOW) and the re-check spends
+   * none of `maxAttempts`, which counts the playbook's own acts. Every other hold ends the run `held` (GRAY).
+   *
+   * Why the gate cannot just say so itself: a hold reason's meaning is fixed per playbook, not per call —
+   * idling's `counting` (under 20 minutes) is always "ask again", its `stopped` (the driver replied STOP)
+   * never is — so it is declared once beside `holdReasons` and the settings page and the weekly numbers
+   * read the same list (D-ORC20). The idling gate is the case that needed it: IDLE-TEXTS re-asks every
+   * minute, and an engine that ended the run at the first "counting" would open a new run per truck per
+   * minute instead (2026-12-03, owner ruling "engine fix first").
+   */
+  recheckHolds?: readonly THold[];
+  /** Minutes until a `recheckHolds` hold is asked again. Required when `recheckHolds` is non-empty. */
+  holdRecheckMin?: number;
   /** Action keys from the capability registry (`ACTION_REGISTRY`). */
   actions: readonly string[];
   recheckAfterMin: number;
@@ -94,6 +109,11 @@ export function definePlaybook<TFacts, THold extends string, TSignal = unknown>(
   }
   if (new Set(p.holdReasons).size !== p.holdReasons.length) fail("hold reasons must be unique");
   for (const h of p.holdReasons) if ((OPS_ENGINE_HOLDS as readonly string[]).includes(h)) fail(`hold "${h}" is the engine's`);
+  for (const h of p.recheckHolds ?? []) if (!p.holdReasons.includes(h)) fail(`re-check hold "${h}" is not one of its hold reasons`);
+  if (new Set(p.recheckHolds ?? []).size !== (p.recheckHolds ?? []).length) fail("re-check holds must be unique");
+  if ((p.recheckHolds?.length ?? 0) > 0) {
+    if (!Number.isInteger(p.holdRecheckMin) || p.holdRecheckMin! < 1) fail("holdRecheckMin must be an integer ≥ 1 when it has re-check holds");
+  } else if (p.holdRecheckMin !== undefined) fail("holdRecheckMin needs at least one re-check hold");
   if (new Set(p.actions).size !== p.actions.length) fail("actions must be unique");
   if (!Number.isInteger(p.recheckAfterMin) || p.recheckAfterMin < 1) fail("recheckAfterMin must be an integer ≥ 1");
   if (!Number.isInteger(p.maxAttempts) || p.maxAttempts < 1) fail("maxAttempts must be an integer ≥ 1");
@@ -127,6 +147,11 @@ export function freshnessHold(
     if (now.getTime() - t > f.maxAgeMs) return { hold: "stale_fact", fact: f.key };
   }
   return null;
+}
+
+/** True when the gate's hold means "ask again later" for this playbook (ORC-K3b), never for an engine hold. */
+export function isRecheckHold(p: Pick<PlaybookContract<unknown, string, unknown>, "recheckHolds">, hold: string): boolean {
+  return (p.recheckHolds ?? []).includes(hold);
 }
 
 /** D-ORC11 limits, checked immediately before an action. Counts are actions already taken today. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, definePlaybook, freshnessHold, limitHold, type PlaybookContract } from "./playbookContract.js";
+import { decide, definePlaybook, freshnessHold, isRecheckHold, limitHold, type PlaybookContract } from "./playbookContract.js";
 
 interface Facts {
   position: { idle: boolean };
@@ -45,6 +45,11 @@ describe("definePlaybook (D-ORC20)", () => {
     ["maxAttempts 0", { maxAttempts: 0 }],
     ["escalation not rising", { escalation: [{ afterMin: 30, toRole: "admin" }, { afterMin: 30, toRole: "admin" }] }],
     ["a zero limit", { limits: { perDriverPerDay: 0, perOrgPerDay: 1 } }],
+    ["a re-check hold that is not a hold reason", { recheckHolds: ["counting" as Hold], holdRecheckMin: 1 }],
+    ["duplicate re-check holds", { recheckHolds: ["off_duty", "off_duty"], holdRecheckMin: 1 }],
+    ["re-check holds with no holdRecheckMin", { recheckHolds: ["off_duty"] }],
+    ["holdRecheckMin 0", { recheckHolds: ["off_duty"], holdRecheckMin: 0 }],
+    ["holdRecheckMin with no re-check hold", { holdRecheckMin: 1 }],
   ])("refuses %s", (_name, patch) => {
     expect(() => definePlaybook({ ...valid, ...patch })).toThrow(/Playbook/);
   });
@@ -85,5 +90,15 @@ describe("limits (D-ORC11)", () => {
     expect(limitHold(valid.limits, { driverToday: 3, orgToday: 0 })).toBe("driver_limit");
     expect(limitHold(valid.limits, { driverToday: 3, orgToday: 200 })).toBe("org_limit");
     expect(limitHold(valid.limits, { driverToday: null, orgToday: 5 })).toBeNull();
+  });
+});
+
+describe("re-check holds (ORC-K3b)", () => {
+  it("accepts a declared \"not yet\" hold and names it; every other hold and every engine hold is final", () => {
+    const p = definePlaybook({ ...valid, recheckHolds: ["off_duty"], holdRecheckMin: 1 });
+    expect(isRecheckHold(p, "off_duty")).toBe(true);
+    expect(isRecheckHold(p, "not_idle")).toBe(false);
+    expect(isRecheckHold(p, "stale_fact")).toBe(false);
+    expect(isRecheckHold(valid, "off_duty")).toBe(false);
   });
 });
