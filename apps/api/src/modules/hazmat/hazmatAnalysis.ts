@@ -173,8 +173,12 @@ export async function insertHazmatRun(
 const insertRun = insertHazmatRun;
 
 /** The async body — runs under the semaphore, records a run + transitions the load. Never throws out. */
+/**
+ * `extraFlags`: blocks the CALLER knows and the engine cannot — W5's "the driver's BOL produced no trustworthy read"
+ * (`extraction_failed`, unclearable). They join the run's flags exactly as the person-approves hold does.
+ */
 export async function executeManualAnalysis(
-  admin: SupabaseClient, orgId: string, loadId: string, runId: string,
+  admin: SupabaseClient, orgId: string, loadId: string, runId: string, extraFlags: readonly string[] = [],
 ): Promise<void> {
   try {
     // Re-check entitlement at execution start (no token spend on the manual path anyway).
@@ -224,7 +228,7 @@ export async function executeManualAnalysis(
     // D-LW2.7 (W6b): a record proposed from a driver's scanned BOL never clears on the engine's word — read from
     // the record itself, so a re-run holds it for a person exactly as the first run did.
     const personApproves = l.source_read_id ? [HAZMAT_PERSON_APPROVES_FLAG] : [];
-    flags = [...new Set([...flags, ...qual.flags, ...personApproves])];
+    flags = [...new Set([...flags, ...qual.flags, ...personApproves, ...extraFlags])];
     outcome = flags.length ? "flagged" : "green";
     if (qual.usedFallback) {
       // §10.3: tier-info, so it is an ADVISORY, not a flag — flags are blocking by definition here
@@ -241,10 +245,10 @@ export async function executeManualAnalysis(
 
 /** In-process execution (inprocess mode) behind the module semaphore; queue mode runs
  *  executeManualAnalysis on the worker under the per-kind cap instead. */
-async function run(admin: SupabaseClient, orgId: string, loadId: string, runId: string): Promise<void> {
+async function run(admin: SupabaseClient, orgId: string, loadId: string, runId: string, extraFlags: readonly string[]): Promise<void> {
   await acquire();
   try {
-    await executeManualAnalysis(admin, orgId, loadId, runId);
+    await executeManualAnalysis(admin, orgId, loadId, runId, extraFlags);
   } finally {
     release();
   }
@@ -253,15 +257,15 @@ async function run(admin: SupabaseClient, orgId: string, loadId: string, runId: 
 /** Kick off a manual analysis. Returns the runId immediately. Queue mode enqueues a `hazmat_analyze`
  *  job (worker per-kind cap, retiring the semaphore); inprocess mode runs it now. */
 export function startManualAnalysis(
-  admin: SupabaseClient, orgId: string, loadId: string, env: Env,
+  admin: SupabaseClient, orgId: string, loadId: string, env: Env, extraFlags: readonly string[] = [],
 ): { runId: string } {
   const runId = randomUUID();
   if (env.JOB_EXECUTION_MODE === "queue") {
-    void enqueueJob(admin, "hazmat_analyze", { orgId, payload: { loadId, runId }, dedupKey: `hazmat:${runId}` }).catch(
+    void enqueueJob(admin, "hazmat_analyze", { orgId, payload: { loadId, runId, ...(extraFlags.length ? { flags: [...extraFlags] } : {}) }, dedupKey: `hazmat:${runId}` }).catch(
       (e) => console.error(`[hazmat] enqueue analyze failed for load ${loadId}: ${e instanceof Error ? e.message : e}`),
     );
   } else {
-    void run(admin, orgId, loadId, runId);
+    void run(admin, orgId, loadId, runId, extraFlags);
   }
   return { runId };
 }

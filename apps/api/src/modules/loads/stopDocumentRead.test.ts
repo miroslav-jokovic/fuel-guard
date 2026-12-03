@@ -14,7 +14,13 @@ const reader = vi.hoisted(() => ({
   requestRead: vi.fn(),
   readDispatcher: vi.fn(() => async () => undefined),
 }));
-vi.mock("../document-reading/index.js", () => reader);
+// The reader's primitives are mocked where `readDriverPages` (the shared driver-page step, W5) imports them, and the
+// module's index hands out the real step — so these tests still pin the stop path end to end.
+vi.mock("../document-reading/intake/driverScan.js", () => ({ intakeDriverScan: reader.intakeDriverScan }));
+vi.mock("../document-reading/read/assemblies.js", () => ({ senderAssemblyFor: reader.senderAssemblyFor }));
+vi.mock("../document-reading/read/requests.js", () => ({ requestRead: reader.requestRead }));
+vi.mock("../document-reading/dispatch.js", () => ({ readDispatcher: reader.readDispatcher }));
+vi.mock("../document-reading/index.js", async () => ({ readDriverPages: (await import("../document-reading/intake/driverPages.js")).readDriverPages }));
 const queue = vi.hoisted(() => ({ dispatchJob: vi.fn(async () => ({ jobId: "job-1" })) }));
 vi.mock("../../queue/dispatch.js", () => queue);
 

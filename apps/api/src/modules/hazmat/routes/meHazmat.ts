@@ -21,7 +21,8 @@ import {
   transitionLoad,
   type ServiceError,
 } from "../hazmatLoads.js";
-import { startExtractionAnalysis } from "../hazmatExtraction/orchestrate.js";
+import { dispatchJob } from "../../../queue/dispatch.js";
+import { beginCaptureRead } from "../captureRead.js";
 import { startManualAnalysis } from "../hazmatAnalysis.js";
 import { placardPhotoFacts } from "../placardPhotoFacts.js";
 
@@ -152,28 +153,34 @@ export function meHazmatRouter(): Router {
         fail(res, transition);
         return;
       }
-      // Photo (H6 extraction) when a BOL is attached + extraction is enabled; else manual (H4). Same
-      // outcome table + fail-closed rules either way — extraction just fills what a human would type.
+      // W5 (LOAD-WIZARD-PLAN D-LW1): a check with BOL pages is read by the document reader — the one pipeline every
+      // driver document goes through — and settled for a person once the read ends (`settleCaptureRead`). The
+      // reader's own gate (HazmatGuard, `extractionEnabled`, the monthly budget) decides whether a model is called;
+      // a closed gate fails the read, which holds the record unclearable rather than guessing. No pages: manual (H4).
       const { count } = await admin
         .from("hazmat_documents")
         .select("id", { count: "exact", head: true })
         .eq("org_id", orgOf(req))
         .eq("load_id", loadId)
         .eq("kind", "bol");
-      const { data: pol } = await admin.from("hazmat_policies").select("policy").eq("org_id", orgOf(req)).maybeSingle();
-      const extractionEnabled =
-        ((pol as { policy?: { extractionEnabled?: boolean } } | null)?.policy?.extractionEnabled) !== false;
-      const usePhoto = (count ?? 0) > 0 && extractionEnabled;
-      const { runId } = usePhoto
-        ? startExtractionAnalysis(admin, orgOf(req), loadId, env)
-        : startManualAnalysis(admin, orgOf(req), loadId, env);
+      const usePhoto = (count ?? 0) > 0;
+      let runId: string | null = null;
+      if (usePhoto) {
+        await beginCaptureRead(admin, orgOf(req), loadId);
+        await dispatchJob(admin, env, "hazmat_capture_read", {
+          orgId: orgOf(req), payload: { hazmatLoadId: loadId, requestedBy: userOf(req) },
+          dedupKey: `hazmat_capture_read:${loadId}`, requestedBy: userOf(req),
+        });
+      } else {
+        runId = startManualAnalysis(admin, orgOf(req), loadId, env).runId;
+      }
       await writeAudit(admin, {
         orgId: orgOf(req),
         actorId: userOf(req),
         action: "hazmat.load_submitted",
         entity: "hazmat_loads",
         entityId: loadId,
-        meta: { via: "driver_capture", runId, path: usePhoto ? "extraction" : "manual" },
+        meta: { via: "driver_capture", runId, path: usePhoto ? "reader" : "manual" },
       });
       res.status(202).json({ runId });
     }),

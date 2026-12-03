@@ -115,6 +115,12 @@ instead of Option A first). Enterprise plan D-DA4 (Option A first) is superseded
   excluded.required_photos`) and the completion RPC (0661) enforces it, so a stored slot would be wiped within minutes
   and could refuse a completion the driver already made before approval. Shown only for a `cleared` record with at
   least one required placard. Next build after W7b.
+- **D-LW17, a driver's own hazmat check is tied out to no order (W5, 2026-12-03).** The Documents tab's "check a
+  BOL" is made outside any dispatched load, so D-LW2.4's McLeod tie-out has nothing to compare against. It reads
+  `no_order` — not compared, which is different from `unknown` (an order the comparison could not read, which still
+  fails closed on hazmat paper). Every other D-LW2/D-LW3 layer still decides, and D-LW2.7 holds every run for a person
+  with the pages beside the record. Alternative the owner may choose instead: treat `no_order` as `unknown`, which
+  sends every standalone hazmat check to a person with no lines filled in (they type them as a correction).
 - **D-LW9, the approved placard feeds the route.** The approved hazmat classes and the read gross weight become the
   load's HERE truck profile, which closes `liveMapLoadRoute.ts:62-66`'s open TC4 for every load with a read BOL.
 
@@ -162,7 +168,7 @@ Each W row is one PR (or two where the rule "a column and its first reader ship 
 | W2 | **POD slot** (D-LW6) in shared, API and app; dropoff requires `pod` | — |
 | W3 | **Page count + Complete locks** (D-LW3.1, D-LW4) in the stop screen, with the way-out reasons | W2 |
 | W4 | **Read checks** D-LW2 2–6 and D-LW3 2–5 as pure, tested functions over a read result; the read's verdict is `accepted` / `retake page n` / `needs a person` | W1 |
-| W5 | Hazmat capture onto the same intake; its extraction job retires | W1, W4 |
+| W5 | Hazmat capture onto the same intake; its extraction job retires. **W5a built 2026-12-03**: the driver's capture; **W5b next**: the office's photo upload on a record, then `hazmatExtraction/` is deleted | W1, W4 |
 | W6 | **Placard proposal + approval push + driver placard screen + 4-side photo** (D-LW7, D-LW8) | W4 |
 | W7 | Wizard step catalogue and server rules (D-LW10); the stop screen renders from them | W3 |
 | W8 | POD-missed reminder + Follow-ups line (D-LW5); needs location (D-LW14) | W2, enterprise S6 |

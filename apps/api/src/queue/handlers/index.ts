@@ -27,6 +27,7 @@ import { documentReadHandler } from "./documentRead.js";
 import { documentIntakeHandler } from "./documentIntake.js";
 import { stopDocumentReadHandler } from "./stopDocumentRead.js";
 import { stopPlacardProposalHandler } from "./stopPlacardProposal.js";
+import { hazmatCaptureReadHandler } from "./hazmatCaptureRead.js";
 import { trainingTranscodeHandler } from "./trainingTranscode.js";
 import {
   backfillHandler,
@@ -78,6 +79,7 @@ export function registerAllHandlers(): void {
   registerHandler("document_intake", documentIntakeHandler);
   registerHandler("stop_document_read", stopDocumentReadHandler);
   registerHandler("stop_placard_proposal", stopPlacardProposalHandler);
+  registerHandler("hazmat_capture_read", hazmatCaptureReadHandler);
   registerHandler("training_transcode", trainingTranscodeHandler);
   registerHandler("rebuild", rebuildHandler);
   registerHandler("backfill", backfillHandler);

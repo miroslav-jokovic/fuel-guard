@@ -110,7 +110,7 @@ describe("document_read handler (Step 1.6)", () => {
     expect(h.executeRead.mock.calls[0]!.slice(0, 3)).toEqual([ctx.admin, "org-1", "read-1"]);
   });
 
-  it("queues the stop placard proposal for a finished read only, and a queue failure never fails the read's job (W6b)", async () => {
+  it("queues the stop placard proposal for a finished read only — done or failed — and a queue failure never fails the read's job (W6b)", async () => {
     proposals.queueStopPlacardProposal.mockClear();
     h.executeRead.mockResolvedValue({ outcome: "done", cacheHit: false, inputTokens: 0, outputTokens: 0, pages: 1, stageTimings: {} });
     await documentReadHandler(ctx, job(1), report);
@@ -123,6 +123,10 @@ describe("document_read handler (Step 1.6)", () => {
     h.executeRead.mockResolvedValue({ outcome: "skipped", reason: "already_terminal" });
     await documentReadHandler(ctx, job(1), report);
     expect(proposals.queueStopPlacardProposal).not.toHaveBeenCalled();
+    // W5: a failed read settles the driver's hazmat check waiting on it, so it is queued too.
+    h.executeRead.mockResolvedValue({ outcome: "failed", code: "budget_exhausted", inputTokens: 0, outputTokens: 0, stageTimings: {} });
+    await documentReadHandler(ctx, job(1), report);
+    expect(proposals.queueStopPlacardProposal).toHaveBeenCalledWith(ctx.admin, ctx.env, "org-1", "read-1");
   });
 
   it("wires the shipping document's gate to the Hazmat Calculator's, with the job's org", async () => {

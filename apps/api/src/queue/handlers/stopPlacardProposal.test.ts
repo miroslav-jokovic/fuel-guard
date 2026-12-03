@@ -10,7 +10,7 @@ const reader = vi.hoisted(() => ({ driverScanOfRead: vi.fn(), getRead: vi.fn() }
 vi.mock("../../modules/document-reading/index.js", () => reader);
 const loads = vi.hoisted(() => ({ stopReadContext: vi.fn() }));
 vi.mock("../../modules/loads/index.js", () => loads);
-const hazmat = vi.hoisted(() => ({ proposeStopPlacards: vi.fn() }));
+const hazmat = vi.hoisted(() => ({ proposeStopPlacards: vi.fn(), captureOfRead: vi.fn(async (): Promise<string | null> => null), settleCaptureRead: vi.fn() }));
 vi.mock("../../modules/hazmat/index.js", () => hazmat);
 const queue = vi.hoisted(() => ({ dispatchJob: vi.fn() }));
 vi.mock("../dispatch.js", () => queue);
@@ -45,6 +45,17 @@ describe("runStopPlacardProposal", () => {
     loads.stopReadContext.mockResolvedValue(null);
     expect((await runStopPlacardProposal({} as never, env, ORG, READ)).outcome).toBe("not_a_stop_read");
     expect(reader.getRead).not.toHaveBeenCalled();
+  });
+
+  it("settles a driver's own hazmat check when the read's pages are that check's, not a stop's (W5)", async () => {
+    reader.driverScanOfRead.mockResolvedValue({ photoIds: ["doc-1", "doc-2"], imageCount: 2 });
+    loads.stopReadContext.mockResolvedValue(null);
+    hazmat.captureOfRead.mockResolvedValueOnce("hz-1");
+    hazmat.settleCaptureRead.mockResolvedValueOnce({ outcome: "proposed", hazmatLoadId: "hz-1", runId: "run-1" });
+    expect(await runStopPlacardProposal({} as never, env, ORG, READ)).toEqual({
+      outcome: "capture", readId: READ, capture: { outcome: "proposed", hazmatLoadId: "hz-1", runId: "run-1" },
+    });
+    expect(hazmat.settleCaptureRead).toHaveBeenCalledWith({}, env, ORG, "hz-1", READ, 2);
   });
 
   it("proposes nothing from a POD or a delivery's paper", async () => {

@@ -45,6 +45,7 @@ export { readDispatcher } from "./dispatch.js";
 export { runIntake, registerUpload, sourceStatus, intakeDedupKey, type IntakeJob, type IntakeOutcome } from "./intake/intake.js";
 export { intakeStoredBytes, type StoredBytesOutcome } from "./intake/storedBytes.js";
 export { intakeDriverScan, type DriverScanIntake } from "./intake/driverScan.js";
+export { readDriverPages, type DriverPage, type DriverPagesRead } from "./intake/driverPages.js";
 export { senderAssemblyFor } from "./read/assemblies.js";
 export { readOfBytes, type ReadOfBytes } from "./read/readOfBytes.js";
 export { driverScanOfRead, type DriverScanOfRead } from "./read/driverScanOfRead.js";

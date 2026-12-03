@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { isDocumentSlot } from "@silvicom/shared";
 import type { Env } from "../../env.js";
 import { dispatchJob } from "../../queue/dispatch.js";
-import { intakeDriverScan, readDispatcher, requestRead, senderAssemblyFor, type DriverScanIntake } from "../document-reading/index.js";
+import { readDriverPages, type DriverPagesRead } from "../document-reading/index.js";
 
 /**
  * A driver's stop document reaches the reader (LOAD-WIZARD-PLAN D-LW1, step W1).
@@ -102,7 +102,7 @@ export async function dispatchStopDocumentReads(
 
 export type StopDocumentReadOutcome =
   | { outcome: "no_pages"; stopId: string; slot: string }
-  | { outcome: "refused"; stopId: string; slot: string; photoId: string; refusal: Extract<DriverScanIntake, { ok: false }>["refusal"] }
+  | { outcome: "refused"; stopId: string; slot: string; photoId: string; refusal: Extract<DriverPagesRead, { outcome: "refused" }>["refusal"] }
   | { outcome: "not_read"; stopId: string; slot: string; code: string; error: string }
   | { outcome: "read_requested"; stopId: string; slot: string; assemblyId: string; readId: string; pages: number; reused: boolean };
 
@@ -137,28 +137,15 @@ export async function runStopDocumentRead(
   const photos = (data ?? []) as StopPhotoRow[];
   if (photos.length === 0) return { outcome: "no_pages", stopId, slot };
 
-  const dispatchRead = readDispatcher(admin, env, orgId, requestedBy);
-  const sourceIds: string[] = [];
-  for (const photo of photos) {
-    const { data: blob, error: dErr } = await admin.storage.from(LOAD_PHOTOS_BUCKET).download(photo.storage_path);
-    if (dErr || !blob) throw new Error(`storage ${photo.storage_path}: ${dErr?.message ?? "no object"}`);
-    const filed = await intakeDriverScan(
-      admin,
-      orgId,
-      { photoId: photo.id, driverId: photo.driver_id, bytes: Buffer.from(await blob.arrayBuffer()), requestedBy },
-      dispatchRead,
-    );
-    if (!filed.ok) return { outcome: "refused", stopId, slot, photoId: photo.id, refusal: filed.refusal };
-    // The same bytes posted twice under two photo ids are one page of the document, not two.
-    if (!sourceIds.includes(filed.sourceId)) sourceIds.push(filed.sourceId);
-  }
-
-  const assembly = await senderAssemblyFor(admin, orgId, requestedBy, sourceIds);
-  if ("code" in assembly) {
-    if (assembly.code === "query_failed" || assembly.code === "insert_failed") throw new Error(`assembly: ${assembly.error}`);
-    return { outcome: "not_read", stopId, slot, code: assembly.code, error: assembly.error };
-  }
-  const read = await requestRead(admin, orgId, requestedBy, { kind: "assembly", id: assembly.assemblyId }, "shipping_document", dispatchRead, { reuseDone: true });
-  if ("code" in read) throw new Error(`document read: ${read.error}`);
-  return { outcome: "read_requested", stopId, slot, assemblyId: assembly.assemblyId, readId: read.readId, pages: assembly.pageCount, reused: read.reused };
+  const out = await readDriverPages(admin, env, orgId, photos.map((photo) => ({
+    id: photo.id,
+    driverId: photo.driver_id,
+    bytes: async () => {
+      const { data: blob, error: dErr } = await admin.storage.from(LOAD_PHOTOS_BUCKET).download(photo.storage_path);
+      if (dErr || !blob) throw new Error(`storage ${photo.storage_path}: ${dErr?.message ?? "no object"}`);
+      return Buffer.from(await blob.arrayBuffer());
+    },
+  })), requestedBy);
+  if (out.outcome === "refused") return { outcome: "refused", stopId, slot, photoId: out.pageId, refusal: out.refusal };
+  return { ...out, stopId, slot };
 }

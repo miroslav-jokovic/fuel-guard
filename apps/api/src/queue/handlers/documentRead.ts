@@ -98,7 +98,8 @@ export const documentReadHandler: JobHandler = async (ctx, job) => {
     // W6b: a finished read may be a driver's pickup BOL; the proposal job tells, and ends at once for anything else.
     // Never a reason to fail this job: the read is already done, and a retry would skip it as terminal. Logged, and
     // the stop's next post (a replay, a late page) queues it again through `stop_document_read`.
-    if (r.outcome === "done") {
+    // W5: a FAILED read is queued too — a driver's hazmat check waiting on it must be settled for a person.
+    if (r.outcome === "done" || r.outcome === "failed") {
       await queueStopPlacardProposal(ctx.admin, ctx.env, job.org_id, readId).catch((e) =>
         console.error(`[stop-placards] could not queue the proposal for read ${readId}: ${e instanceof Error ? e.message : e}`));
     }
@@ -109,6 +110,8 @@ export const documentReadHandler: JobHandler = async (ctx, job) => {
     if (!retried) {
       try {
         await failUnavailableRead(ctx.admin, job.org_id, readId);
+        // W5: the read is ended as failed; whatever waits on it (a driver's hazmat check) is settled for a person.
+        await queueStopPlacardProposal(ctx.admin, ctx.env, job.org_id, readId);
       } catch {
         // Settled later: `getRead` ends a read whose job failed the next time the screen asks for it.
       }
