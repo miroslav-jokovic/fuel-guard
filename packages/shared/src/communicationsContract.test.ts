@@ -73,7 +73,7 @@ describe("communicationEventInputSchema", () => {
   it("needs an event key so a poller records a fact once", () => {
     const ev = { orgId: ORG, communicationId: DRIVER, kind: "read" };
     expect(communicationEventInputSchema.safeParse(ev).success).toBe(false);
-    expect(communicationEventInputSchema.safeParse({ ...ev, eventKey: "samsara:read" }).success).toBe(true);
+    expect(communicationEventInputSchema.safeParse({ ...ev, eventKey: "app:read" }).success).toBe(true);
   });
 });
 

@@ -23,7 +23,9 @@ import { recordId } from "./recordId.js";
 
 /** Where the message travelled. Driver order is app → SMS → call (D-ORC18, Q-ORC4). */
 export const COMMUNICATION_CHANNELS = [
-  "samsara_app", // Samsara driver-app message (POST /v1/fleet/messages) — the driver channel first
+  // A message in the driver's thread in OUR driver app — the driver channel first (D-ORC18 amended
+  // 2026-12-02; 0699 replaced 0694's `samsara_app`: nothing is ever sent through Samsara).
+  "driver_app",
   "sms", // Telnyx, any of the three lines (lib/sms.ts SMS_LINES)
   "push", // Expo push to our driver app
   "email", // Brevo (lib/mailer.ts)
@@ -51,7 +53,7 @@ export type CommunicationEventKind = (typeof COMMUNICATION_EVENT_KINDS)[number];
 export const COMMUNICATION_AUTHOR_KINDS = ["user", "policy", "system", "counterpart"] as const;
 export type CommunicationAuthorKind = (typeof COMMUNICATION_AUTHOR_KINDS)[number];
 
-/** Samsara's legacy messages endpoint takes at most 2,500 characters; an e-mail body is longer. */
+/** The longest body kept: an e-mail is the long one (a driver-app message is 4,000, `messages_body_check`). */
 export const COMMUNICATION_TEXT_MAX = 20_000;
 
 /** `<transport>:<id>` — the sender's own row, so a retried send records once (`sms_outbox:<uuid>`). */
@@ -86,9 +88,9 @@ export const communicationInputSchema = z
     templateVersion: z.number().int().min(1).nullable().default(null),
     subject: trimmed(300).nullable().default(null),
     body: z.string().max(COMMUNICATION_TEXT_MAX),
-    /** `telnyx`, `samsara`, `brevo`, `expo` — free text so a new transport needs no migration. */
+    /** `silvicom` (our driver app), `telnyx`, `brevo`, `expo` — free text so a new transport needs no migration. */
     provider: trimmed(40).nullable().default(null),
-    /** The provider's id when it returns one. Samsara's message POST does not (D-ORC15). */
+    /** The provider's id: Telnyx's message id, or our own `messages.id` for a driver-app message (D-ORC15). */
     providerMessageId: trimmed(200).nullable().default(null),
     /** Our idempotency key: the same key records once (see DEDUP_KEY_RE). */
     dedupKey: z.string().regex(DEDUP_KEY_RE, "dedupKey must be <transport>:<id>"),
