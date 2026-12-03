@@ -71,7 +71,7 @@ import { applicantTrainingTexter, publicApplicationRouter, publicCareersRouter, 
 import { complianceRouter } from "./modules/evidence/index.js";
 import { driverAppSettingsRouter, meRouter } from "./modules/driver-app/index.js";
 import { alertRoutingRouter, chatRouters, driverLineTexter, myAlertsRouter, notificationsRouter, messagesRouter } from "./modules/messaging/index.js";
-import { rosterArchiveRouter, rosterCredentialsRouter, rosterDriversRouter, rosterHomeTimeRouter, rosterSevenDayRouter } from "./modules/roster/index.js";
+import { readMemberRosterPhones, rosterArchiveRouter, rosterCredentialsRouter, rosterDriversRouter, rosterHomeTimeRouter, rosterSevenDayRouter } from "./modules/roster/index.js";
 import { unitNotesRouter } from "./modules/roster/notes/routes.js";
 import { authRouter } from "./routes/auth.js";
 import { authStepUpRouter } from "./routes/authStepUp.js";
@@ -212,7 +212,7 @@ function mountApiRouters(app: Express, env: Env): void {
   // longer prefix wins.
   app.use("/api/me/notifications", notificationsRouter());
   app.use("/api/me/alerts", myAlertsRouter()); // what the caller receives of the routed alerts (HOME-TIME D-HT17)
-  app.use("/api/alert-routing", alertRoutingRouter()); // Settings › Notifications: who is told, by which channel (HOME-TIME D-HT15)
+  app.use("/api/alert-routing", alertRoutingRouter({ rosterPhones: readMemberRosterPhones })); // Settings › Notifications: who is told, by which channel (HOME-TIME D-HT15); Q-ORC21's code to a roster phone
   app.use("/api/me/hazmat", meHazmatRouter()); // driver capture surface (M6) — before /api/me so this prefix wins
   app.use("/api/me/second-factor", secondFactorRouter()); // two-step sign-in by emailed code (IA-S1 rev 2): status, send, enter — the one router a token owing its code may call
   app.use("/api/me/sessions", mySessionsRouter()); // signed-in devices, the caller's own (IA-S3) — before /api/me so this prefix wins

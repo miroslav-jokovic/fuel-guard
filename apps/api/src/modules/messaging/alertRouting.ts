@@ -83,6 +83,9 @@ export interface AlertSendResult {
   textsHeld: number;
   /** Events whose routes resolved to nobody, sent to the section's managers instead. */
   fellBack: number;
+  /** People the routes asked to text, over the batch, and those of them with no confirmed number (Q-ORC21). */
+  textsAsked: number;
+  textsUnreachable: number;
 }
 
 export interface Directory {
@@ -226,11 +229,21 @@ export async function readAlertAudience(admin: SupabaseClient, env: Env, orgId: 
  * Who hears this event, and how. A channel a person cannot be reached on is dropped here, so the
  * sender never queues what cannot leave: email needs a login address, a text needs a confirmed number.
  */
-export function recipientsFor(alert: AlertKey, audience: AlertAudience, relations: AlertEvent["relations"], doors?: AlertEventAudience): Map<string, Set<AlertChannel>> {
+export function recipientsFor(
+  alert: AlertKey,
+  audience: AlertAudience,
+  relations: AlertEvent["relations"],
+  doors?: AlertEventAudience,
+  /** Filled with whoever the routes ask to text but who has no confirmed, unstopped number (Q-ORC21). */
+  untextable?: Set<string>,
+): Map<string, Set<AlertChannel>> {
   const out = resolveAlertRecipients(alert, audience.routes, audience.directory.members, relations, doors);
   for (const [userId, channels] of out) {
     if (!audience.directory.emailOf.has(userId)) channels.delete("email");
-    if (!audience.textable.has(userId)) channels.delete("sms");
+    if (channels.has("sms") && !audience.textable.has(userId)) {
+      channels.delete("sms");
+      untextable?.add(userId);
+    }
     if (channels.size === 0) out.delete(userId);
   }
   return out;
@@ -265,9 +278,14 @@ export async function sendAlerts(
    * Broker mail (P3) needs it: a dispatcher who cannot open the page yet must not turn every
    * unanswered email into an admin's bell.
    */
-  options: { bellDigest?: BellDigest; noFallback?: true } = {},
+  /**
+   * `textFallback` (Q-ORC21, the escalation ladder's): a person the routes ask to TEXT who has no confirmed
+   * number is told by push (the bell, which `notify` delivers to their devices) AND email instead — a text
+   * that cannot leave never passes in silence. `textsAsked`/`textsUnreachable` say whether anybody was.
+   */
+  options: { bellDigest?: BellDigest; noFallback?: true; textFallback?: true } = {},
 ): Promise<AlertSendResult> {
-  const result: AlertSendResult = { bells: 0, emails: 0, texts: 0, textsHeld: 0, fellBack: 0 };
+  const result: AlertSendResult = { bells: 0, emails: 0, texts: 0, textsHeld: 0, fellBack: 0, textsAsked: 0, textsUnreachable: 0 };
   if (events.length === 0) return result;
   const def = alertDefinition(alert);
   const audience = await readAlertAudience(admin, env, orgId, alert);
@@ -278,8 +296,21 @@ export async function sendAlerts(
   const emailFor = new Map<string, AlertEvent[]>();
   const textFor = new Map<string, AlertEvent[]>();
   const bellFor = new Map<string, AlertEvent[]>();
+  const asked = new Set<string>();
+  const unreachable = new Set<string>();
   for (const event of events) {
-    let recipients = recipientsFor(alert, audience, event.relations, event.audience);
+    const untextable = new Set<string>();
+    let recipients = recipientsFor(alert, audience, event.relations, event.audience, untextable);
+    for (const [userId, channels] of recipients) if (channels.has("sms")) asked.add(userId);
+    for (const userId of untextable) {
+      asked.add(userId);
+      unreachable.add(userId);
+      if (!options.textFallback) continue;
+      const channels = recipients.get(userId) ?? new Set<AlertChannel>();
+      channels.add("bell");
+      if (audience.directory.emailOf.has(userId)) channels.add("email");
+      recipients.set(userId, channels);
+    }
     if (recipients.size === 0 && options.noFallback) continue;
     if (recipients.size === 0) {
       result.fellBack += 1;
@@ -311,6 +342,9 @@ export async function sendAlerts(
     const id = await notify(admin, { orgId, userId, category: alert, title: bell.title, severity: bell.severity, dedupeKey: bell.dedupeKey });
     if (id) result.bells += 1;
   }
+  result.textsAsked = asked.size;
+  result.textsUnreachable = unreachable.size;
+  if (unreachable.size > 0 && options.textFallback) console.warn(`[alerts] org ${orgId}: ${unreachable.size} of ${asked.size} ${alert} text recipient(s) have no confirmed number — told by push and email instead`);
   if (result.fellBack > 0) console.warn(`[alerts] org ${orgId}: ${result.fellBack} ${alert} event(s) resolved to nobody and went to ${def.section ? `who manages ${def.section}` : "the admins"}`);
 
   for (const [userId, mine] of emailFor) {

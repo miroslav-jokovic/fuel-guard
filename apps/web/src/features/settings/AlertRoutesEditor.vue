@@ -5,6 +5,7 @@ import { AppButton as BaseButton, AppCard as BaseCard, AppSelect, AppSwitch as B
 import { useToastStore } from "@/stores/toast";
 import { addablePeople, editedChannels, personRow, recipientRows, routesChanged, toRoutes, type EditedChannel, type RecipientRow, type RoutingAlert, type RoutingMember } from "./alertRoutingForm";
 import { useResetAlertRoutes, useSaveAlertRoutes } from "./useAlertRouting";
+import OnCallTextGaps from "./OnCallTextGaps.vue";
 
 /**
  * One alert's switches: who is told, by dashboard and by email (HOME-TIME-PLAN D-HT15, HT5).
@@ -98,6 +99,8 @@ async function onReset(): Promise<void> {
       </div>
       <span v-if="alert.usesDefaults && !changed" class="text-xs text-ink-muted">On the defaults</span>
     </div>
+
+    <OnCallTextGaps :gaps="alert.onCallWithoutNumber" :texts-available="textsAvailable" />
 
     <DataTable class="mt-3" embedded dense :columns="columns" :rows="rows" row-key="id" empty-text="Nobody is listed.">
       <template #cell-recipient="{ row }">

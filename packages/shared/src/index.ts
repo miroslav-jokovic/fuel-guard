@@ -183,6 +183,8 @@ export * from "./homeTimeContract.js";
 export * from "./homeTime.js";
 export * from "./alertRouting.js";
 export * from "./alertRoutingView.js";
+// Q-ORC21: who is on call and cannot be texted (Settings › Notifications, the daily briefing).
+export * from "./onCallNumbers.js";
 // OPERATIONS-ORCHESTRATOR-PLAN ORC-R1: the operations briefings (D-ORC25).
 export * from "./briefings.js";
 export * from "./briefingsContract.js";

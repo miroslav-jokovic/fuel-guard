@@ -123,8 +123,13 @@ export const alertTextHelpReply = (siteHost: string): string =>
 export const alertPhoneStartSchema = z.object({ phone: z.string().min(7).max(24), agreed: z.literal(true) });
 export type AlertPhoneStart = z.infer<typeof alertPhoneStartSchema>;
 
-/** `POST /api/me/alerts/phone/confirm` — the six digits. */
-export const alertPhoneConfirmSchema = z.object({ code: z.string().regex(/^\d{6}$/, "Six digits") });
+/**
+ * `POST /api/me/alerts/phone/confirm` — the six digits, and the consent again. Since Q-ORC21 the office may
+ * send the code on a person's behalf (Settings › Notifications, "Send confirmation code"), so the person may
+ * reach this step without having seen the consent words; typing the code is the consent (0598), so it is
+ * asked where the code is typed, every time, and recorded word for word as before.
+ */
+export const alertPhoneConfirmSchema = z.object({ code: z.string().regex(/^\d{6}$/, "Six digits"), agreed: z.literal(true) });
 export type AlertPhoneConfirm = z.infer<typeof alertPhoneConfirmSchema>;
 
 /**

@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { FOLLOW_UP_CATEGORIES, samsaraFeedPulse, type BriefingFuelProblems, type BriefingOrgFigures, type BriefingPeriod, type UserRole } from "@silvicom/shared";
 import type { Env } from "../../../env.js";
 import { countOpenByCategory } from "../../followups/index.js";
+import { readOnCallTextGaps } from "../../messaging/index.js";
 import { readFindingsSummary } from "../../fuel-spend/index.js";
 import { readFleetIdleVerdict } from "../../idle/index.js";
 import { readSamsaraFeedHealth } from "../../samsara/index.js";
@@ -18,6 +19,8 @@ import { readSamsaraFeedHealth } from "../../samsara/index.js";
  *    answers per role: an accountant is counted only money findings.
  *  · Follow-ups — `countOpenByCategory`, the desk's tab badges, over every category.
  *  · Data feeds — `readSamsaraFeedHealth` projected by `samsaraFeedPulse`, exactly `/samsara/feed-pulse`.
+ *  · On-call numbers — `readOnCallTextGaps`, Settings › Notifications' own list of the on-call people an urgent
+ *    text cannot reach (Q-ORC21), by name.
  * `figures.test.ts` holds each of them to the page's answer ("puts the page's own numbers in the email, unchanged").
  *
  * ── A FIGURE THAT FAILS STOPS THE BRIEFING ────────────────────────────────────────────────────────────
@@ -29,7 +32,7 @@ import { readSamsaraFeedHealth } from "../../samsara/index.js";
  * ORG-SCOPED: the service role bypasses RLS; every reader above filters `org_id` itself.
  */
 
-export type BriefingFigure = "idle" | "fuel problems" | "follow-ups" | "data feeds";
+export type BriefingFigure = "idle" | "fuel problems" | "follow-ups" | "data feeds" | "on-call numbers";
 
 export class BriefingFiguresError extends Error {
   constructor(
@@ -56,7 +59,7 @@ export async function readBriefingFigures(
   now: Date = new Date(),
 ): Promise<BriefingOrgFigures> {
   const distinctRoles = [...new Set(roles)];
-  const [current, previous, fuel, followUpsOpen, feeds] = await Promise.all([
+  const [current, previous, fuel, followUpsOpen, feeds, onCall] = await Promise.all([
     named("idle", readFleetIdleVerdict(admin, orgId, period.from, period.to)),
     named("idle", readFleetIdleVerdict(admin, orgId, period.previous.from, period.previous.to)),
     named(
@@ -71,8 +74,9 @@ export async function readBriefingFigures(
         return samsaraFeedPulse(h.feeds);
       }),
     ),
+    named("on-call numbers", readOnCallTextGaps(admin, orgId)),
   ]);
   const fuelProblemsByRole: Partial<Record<UserRole, BriefingFuelProblems>> = {};
   for (const [role, s] of fuel) fuelProblemsByRole[role] = { open: s.open, recoveredThisQuarter: s.recoveredThisQuarter, quarterFrom: s.quarterFrom };
-  return { idle: { current, previous }, fuelProblemsByRole, followUpsOpen, connectors: feeds };
+  return { idle: { current, previous }, fuelProblemsByRole, followUpsOpen, connectors: feeds, onCallWithoutNumber: onCall.map((g) => g.name) };
 }

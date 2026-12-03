@@ -42,6 +42,7 @@ const FIGURES: BriefingOrgFigures = {
   fuelProblemsByRole: { admin: { open: 23, recoveredThisQuarter: 1450, quarterFrom: "2026-10-01" }, fleet_manager: { open: 21, recoveredThisQuarter: 1450, quarterFrom: "2026-10-01" } },
   followUpsOpen: { maintenance: 12, safety: 3, compliance: 0, route: 5, idling: 0 },
   connectors: [],
+  onCallWithoutNumber: [],
 };
 
 const writeProse = vi.fn(async (_kind: string, facts: readonly string[]) => ({

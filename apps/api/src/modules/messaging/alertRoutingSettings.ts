@@ -22,6 +22,7 @@ import type { Env } from "../../env.js";
 import { alertTextsAvailable } from "./alertContacts.js";
 import { readDirectory } from "./alertRouting.js";
 import { readAlertTextQuiet } from "./alertTexts.js";
+import { readContacts, readOnCallTextGaps, textReadyOf, type RosterPhones } from "./onCallNumbers.js";
 
 /**
  * What the office sets and sees about alert routing (HOME-TIME-PLAN HT5; NOTIFICATION-ROUTING-PLAN
@@ -68,15 +69,12 @@ const reachable = (members: readonly AlertMember[], alert: AlertKey): AlertMembe
   return members.filter((m) => alertMemberCanReceive(m, def));
 };
 
-/** Who has a confirmed number they have not stopped: the people a Text switch actually reaches. */
-async function readTextReady(admin: SupabaseClient, orgId: string): Promise<Set<string>> {
-  const { data, error } = await admin.from("notification_contacts").select("user_id").eq("org_id", orgId).not("verified_at", "is", null).is("stopped_at", null);
-  if (error) throw new Error(`notification_contacts: ${error.message}`);
-  return new Set(((data ?? []) as { user_id: string }[]).map((r) => r.user_id));
-}
-
-export async function readAlertRoutingView(admin: SupabaseClient, env: Env, orgId: string): Promise<AlertRoutingView> {
-  const [rows, directory, quiet, ready] = await Promise.all([readRouteRows(admin, orgId), readDirectory(admin, orgId), readAlertTextQuiet(admin, orgId), readTextReady(admin, orgId)]);
+export async function readAlertRoutingView(admin: SupabaseClient, env: Env, orgId: string, rosterPhones?: RosterPhones): Promise<AlertRoutingView> {
+  const [rows, directory, quiet, contacts] = await Promise.all([readRouteRows(admin, orgId), readDirectory(admin, orgId), readAlertTextQuiet(admin, orgId), readContacts(admin, orgId)]);
+  const ready = textReadyOf(contacts);
+  // Q-ORC21: an alert with an on-call relation names every on-call person a text cannot reach, read once.
+  const needsOnCall = ALERT_CATALOGUE.some((def) => (def.relations as readonly string[]).includes("on_call"));
+  const gaps = needsOnCall ? await readOnCallTextGaps(admin, orgId, { directory, contacts, rosterPhones }) : [];
   const listed = new Set<string>();
   const alerts = ALERT_CATALOGUE.map((def) => {
     const saved = savedFor(rows, def.key);
@@ -95,6 +93,7 @@ export async function readAlertRoutingView(admin: SupabaseClient, env: Env, orgI
       routes: inForce,
       usesDefaults: saved.length === 0,
       memberIds: people.map((m) => m.userId),
+      onCallWithoutNumber: (def.relations as readonly string[]).includes("on_call") ? gaps : [],
     };
   });
   const members = directory.members

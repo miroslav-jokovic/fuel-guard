@@ -38,6 +38,7 @@ const FIGURES: BriefingOrgFigures = {
     { id: "stats", label: "Vehicle stats", state: "fresh", ageMinutes: 4, targetMinutes: 60, targetSource: "ruling", needsAttention: false, lead: "Vehicle stats are current." },
     { id: "identity", label: "Vehicles and drivers", state: "late", ageMinutes: 1600, targetMinutes: 1440, targetSource: "ruling", needsAttention: true, lead: "Vehicles and drivers last arrived 26 hours ago." },
   ],
+  onCallWithoutNumber: [],
 };
 
 const member = (role: AlertMember["role"], over: Partial<AlertMember> = {}): AlertMember => ({ userId: `u-${role}`, role, ...over });
@@ -129,6 +130,24 @@ describe("briefingFacts and proseQuotesOnlyFacts — prose around the figures, n
     expect(proseQuotesOnlyFacts(["Idle hours rose by 32.2 h."], facts)).toBe(false);
     expect(proseQuotesOnlyFacts(["Avoidable idle was 29% of idle."], facts)).toBe(false);
     expect(proseQuotesOnlyFacts(["About 412 hours idle."], facts)).toBe(false);
+  });
+});
+
+describe("the on-call people an urgent text cannot reach (Q-ORC21)", () => {
+  const withGap: BriefingOrgFigures = { ...FIGURES, onCallWithoutNumber: ["Ada Admin", "Sam Safety"] };
+  const period = briefingPeriod("daily", "2026-12-02");
+
+  it("names them, every day until each confirms, to a reader who can open Settings › Notifications", () => {
+    const view = briefingViewFor(member("admin"), withGap);
+    expect(view.onCallWithoutNumber).toEqual(["Ada Admin", "Sam Safety"]);
+    expect(briefingFacts(period, view).at(-1)).toBe(
+      "On call without a confirmed mobile number, so urgent texts cannot reach them: Ada Admin, Sam Safety. Send each a confirmation code from Settings › Notifications.",
+    );
+  });
+
+  it("says nothing of it to a reader who cannot open Settings › Notifications, or when everybody on call can be texted", () => {
+    expect(briefingViewFor(member("dispatcher"), withGap).onCallWithoutNumber).toBeNull();
+    expect(briefingFacts(period, briefingViewFor(member("admin"), FIGURES)).some((f) => f.startsWith("On call"))).toBe(false);
   });
 });
 

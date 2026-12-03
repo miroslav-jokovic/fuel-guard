@@ -118,6 +118,8 @@ export interface BriefingOrgFigures {
   followUpsOpen: Record<FollowUpCategory, number>;
   /** Samsara's feed pulse — the projection every member may read (`/samsara/feed-pulse`, Q-SAM7). */
   connectors: readonly SamsaraFeedPulse[];
+  /** Q-ORC21: the on-call people without a confirmed number, by name — Settings › Notifications' own list. */
+  onCallWithoutNumber: readonly string[];
 }
 
 const surface = (key: string) => {
@@ -131,6 +133,8 @@ export const BRIEFING_PAGES = {
   idle: "safety.idling",
   fuelProblems: "fuel.exceptions",
   followUps: "maintenance.follow-ups",
+  /** Where an on-call number is confirmed or a code sent (Q-ORC21). */
+  notifications: "admin.settings.notifications",
 } as const;
 
 const opens = (m: AlertMember, key: string): boolean => surfaceAllowed(surface(key), m.role, m.sections ?? null, m.surfaces ?? null);
@@ -173,6 +177,7 @@ export function briefingViewFor(member: AlertMember, org: BriefingOrgFigures): B
       needingAttention: org.connectors.filter((c) => c.needsAttention).length,
       feeds: org.connectors.map((c) => ({ label: c.label, state: c.state, ageMinutes: c.ageMinutes, targetMinutes: c.targetMinutes, lead: c.lead })),
     },
+    onCallWithoutNumber: opens(member, BRIEFING_PAGES.notifications) ? [...org.onCallWithoutNumber] : null,
   };
 }
 
@@ -215,6 +220,9 @@ export function briefingFacts(period: BriefingPeriod, view: BriefingView): strin
   }
   const late = view.connectors.feeds.filter((f) => f.state !== "fresh" && f.state !== "disabled");
   out.push(late.length === 0 ? "Samsara data feeds: all on time." : `Samsara data feeds: ${whole(late.length)} need attention — ${late.map((f) => f.lead).join(" ")}`);
+  // Q-ORC21: named every day until each confirms, so the gap is never silent. Nothing said when there is none.
+  const unreachable = view.onCallWithoutNumber ?? [];
+  if (unreachable.length > 0) out.push(`On call without a confirmed mobile number, so urgent texts cannot reach them: ${unreachable.join(", ")}. Send each a confirmation code from Settings › Notifications.`);
   return out;
 }
 

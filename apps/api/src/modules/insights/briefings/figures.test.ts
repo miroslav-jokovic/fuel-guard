@@ -16,11 +16,13 @@ const readers = vi.hoisted(() => ({
   readFindingsSummary: vi.fn(),
   countOpenByCategory: vi.fn(),
   readSamsaraFeedHealth: vi.fn(),
+  readOnCallTextGaps: vi.fn(),
 }));
 vi.mock("../../idle/index.js", () => ({ readFleetIdleVerdict: readers.readFleetIdleVerdict }));
 vi.mock("../../fuel-spend/index.js", () => ({ readFindingsSummary: readers.readFindingsSummary }));
 vi.mock("../../followups/index.js", () => ({ countOpenByCategory: readers.countOpenByCategory }));
 vi.mock("../../samsara/index.js", () => ({ readSamsaraFeedHealth: readers.readSamsaraFeedHealth }));
+vi.mock("../../messaging/index.js", () => ({ readOnCallTextGaps: readers.readOnCallTextGaps }));
 const { readBriefingFigures, BriefingFiguresError } = await import("./figures.js");
 
 const env = loadEnv({ NODE_ENV: "test", SECRETS_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64") } as NodeJS.ProcessEnv);
@@ -41,6 +43,7 @@ beforeEach(() => {
   readers.readFindingsSummary.mockImplementation(async (_a: unknown, _o: string, role: string) => ({ open: role === "admin" ? 23 : 21, recoveredThisQuarter: 1450, quarterFrom: "2026-10-01", oldestOpenOn: null }));
   readers.countOpenByCategory.mockResolvedValue({ maintenance: 12, safety: 3, compliance: 0, route: 5 });
   readers.readSamsaraFeedHealth.mockResolvedValue({ feeds: FEEDS, alerting: [], error: null });
+  readers.readOnCallTextGaps.mockResolvedValue([{ userId: "u-sam", name: "Sam Safety", role: "safety_manager", reason: "no_number", codeTo: null }]);
 });
 
 describe("readBriefingFigures — each figure is its page's reader, asked the page's question", () => {
@@ -67,6 +70,12 @@ describe("readBriefingFigures — each figure is its page's reader, asked the pa
     expect(JSON.stringify(f.connectors)).not.toContain("secret vendor text");
   });
 
+  it("names the on-call people Settings › Notifications lists, from its own reader (Q-ORC21)", async () => {
+    const f = await readBriefingFigures(admin, env, ORG, period, ["admin"], NOW);
+    expect(readers.readOnCallTextGaps).toHaveBeenCalledWith(admin, ORG);
+    expect(f.onCallWithoutNumber).toEqual(["Sam Safety"]);
+  });
+
   it("puts the page's own numbers in the email, unchanged", async () => {
     const f = await readBriefingFigures(admin, env, ORG, period, ["admin"], NOW);
     const view = briefingViewFor({ userId: "u", role: "admin" }, f);
@@ -84,6 +93,7 @@ describe("readBriefingFigures — a figure that fails stops the briefing, and sa
     ["fuel problems", () => readers.readFindingsSummary.mockRejectedValue(new Error("timeout"))],
     ["follow-ups", () => readers.countOpenByCategory.mockRejectedValue(new Error("follow_ups counts: boom"))],
     ["data feeds", () => readers.readSamsaraFeedHealth.mockResolvedValue({ feeds: [], alerting: [], error: "jobs: permission denied" })],
+    ["on-call numbers", () => readers.readOnCallTextGaps.mockRejectedValue(new Error("notification_contacts: boom"))],
   ])("%s", async (figure, breakIt) => {
     breakIt();
     const err = await readBriefingFigures(admin, env, ORG, period, ["admin"], NOW).catch((e: unknown) => e);

@@ -356,8 +356,13 @@ describe("/api/me/alerts/phone — the caller's own number", () => {
 
   it("refuses a code when none was asked for, and a code that is not six digits", async () => {
     seed();
-    expect((await post("/api/me/alerts/phone/confirm", "dispatcher", { code: "123456" })).status).toBe(422);
-    expect((await post("/api/me/alerts/phone/confirm", "dispatcher", { code: "12345" })).status).toBe(400);
+    expect((await post("/api/me/alerts/phone/confirm", "dispatcher", { code: "123456", agreed: true })).status).toBe(422);
+    expect((await post("/api/me/alerts/phone/confirm", "dispatcher", { code: "12345", agreed: true })).status).toBe(400);
+  });
+
+  it("will not confirm a code without the agreement typed beside it, since the office may have sent the code (Q-ORC21)", async () => {
+    seed();
+    expect((await post("/api/me/alerts/phone/confirm", "dispatcher", { code: "123456" })).status).toBe(400);
   });
 
   it("stops the caller's own texts and nobody else's, and audits it", async () => {
@@ -409,5 +414,31 @@ describe("on the carrier's own Permissions page (Q-HT8)", () => {
     const mine = async (token: string) => ((await (await call("/api/me/alerts", token)).json()) as MyAlerts).alerts;
     expect((await mine("fleet_manager")).filter((a) => a.key.startsWith("home_time_"))).toEqual([]);
     expect((await mine("recruiter")).map((a) => a.key)).toContain("home_time_overdue");
+  });
+});
+
+describe("on call without a confirmed number (Q-ORC21)", () => {
+  const post = (path: string, token: string) => call(path, token, { method: "POST", body: "{}" });
+
+  it("the urgent follow-up card names the on-call admin with no confirmed number, and only that card", async () => {
+    seed();
+    const view = (await (await call("/api/alert-routing", "admin")).json()) as AlertRoutingView;
+    expect(view.alerts.find((a) => a.key === "follow_up_urgent")!.onCallWithoutNumber).toEqual([
+      { userId: ADA, name: "Ada Admin", role: "admin", reason: "no_number", codeTo: null },
+    ]);
+    expect(view.alerts.find((a) => a.key === "home_time_overdue")!.onCallWithoutNumber).toEqual([]);
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("is Settings' own gate, and refuses before any write a person who is not on call, a confirmed number, a bad id, or a server that cannot text", async () => {
+    seed({ contacts: [{ org_id: ORG, user_id: ADA, phone: "+17085550100", verified_at: null, stopped_at: null, code_hash: null }] });
+    expect((await post(`/api/alert-routing/on-call/${ADA}/code`, "dispatcher")).status).toBe(403);
+    expect((await post(`/api/alert-routing/on-call/${DANA}/code`, "admin")).status).toBe(404);
+    expect((await post("/api/alert-routing/on-call/not-an-id/code", "admin")).status).toBe(404);
+    // The alert line is not set up on this test server: the same 503 My alerts answers.
+    expect((await post(`/api/alert-routing/on-call/${ADA}/code`, "admin")).status).toBe(503);
+    expect(rec.forTable("notification_contacts").filter((q) => q.write)).toEqual([]);
+    expect(audits()).toEqual([]);
+    expectOrgScoped(rec, ORG);
   });
 });
