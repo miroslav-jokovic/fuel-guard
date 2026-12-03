@@ -141,8 +141,8 @@ const WAIVERS = new Map([
   // Runs, steps, actions and action events need no entry — 0691's own RPCs write them. These two are written by
   // ORC-K4's admin-only settings + promotion API (modules/ops/), and leave in that merge.
   // ops_playbook_settings left on 2026-12-02 in ORC-K3: the runner reads it before every action (a read is
-  // producer evidence here); ORC-K4's route writes it.
-  ["ops_promotions", "OPERATIONS-ORCHESTRATOR-PLAN ORC-K4 — the promotion route records each owner decision"],
+  // producer evidence here); ORC-K4's route writes it. ops_promotions left on 2026-12-03 in ORC-K4b: 0701's
+  // ops_save_settings writes it and modules/ops/settingsStore.ts reads it for the promotion evidence.
 ]);
 
 const files = readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort();

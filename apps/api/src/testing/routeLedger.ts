@@ -103,6 +103,16 @@ export const AUTH_ONLY_MOUNTS = new Map<string, string>([
  */
 export const OPEN_ROUTES = new Map<string, string>([
   // ── Gated inside the handler, because the section is a PARAMETER. ─────────────────────────────
+  // OPERATIONS-ORCHESTRATOR-PLAN ORC-K4b (D-ORC11, D-ORC13): a person confirms or rejects what a playbook in
+  // `confirm` prepared. The section is the ACTION's, read from its row's capability.
+  [
+    "POST /api/ops/actions/:id/confirm",
+    "approving an action a playbook prepared in `confirm` (ORC-K4b). Gated per ACTION: the handler reads the action org-scoped, takes its capability from the ROW, and admits only a caller who may MANAGE that capability's `sectionRequired` in ACTION_REGISTRY (D-ORC13: the person who works that section decides whether the driver gets the message, not whoever administers the account). One static section at the mount would be wrong for every other capability. A capability missing from the registry is refused for everyone. Pinned by \"confirming needs the action's own section: a dispatch action is the dispatcher's, not the safety manager's\" in modules/ops/routes.test.ts",
+  ],
+  [
+    "POST /api/ops/actions/:id/reject",
+    "rejecting an action a playbook prepared in `confirm` (ORC-K4b) — the same per-ACTION gate as confirming it, for the same reason: refusing a message to a driver is as much that section's decision as sending it. Pinned by \"confirming needs the action's own section: a dispatch action is the dispatcher's, not the safety manager's\" in modules/ops/routes.test.ts",
+  ],
   [
     "POST /api/fueling/findings/assign",
     "giving findings an owner (C7b). A WRITE with no static section gate, which needs the stronger argument of the two: the gate is the FINDING's own section, and a route serving both the ledger and the anomaly feed cannot name one of them at the mount without taking the other's queue away from the person who works it (Q-FUI4). `assignFindings` reads every id back org-scoped, takes each kind from the ROW rather than from the request, and refuses the WHOLE batch unless `rolesThatManageFinding` admits the caller for every one — plus it refuses an assignee who could not then close what they are given. Pinned by \"refuses the whole batch when one finding is outside the caller's sections\" in modules/fuel-spend/findingsAssign.test.ts",

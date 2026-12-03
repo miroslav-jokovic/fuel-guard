@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, definePlaybook, freshnessHold, isRecheckHold, limitHold, type PlaybookContract } from "./playbookContract.js";
+import { decide, definePlaybook, freshnessHold, isRecheckHold, limitHold, playbookHoldLabel, type PlaybookContract } from "./playbookContract.js";
 
 interface Facts {
   position: { idle: boolean };
@@ -50,6 +50,8 @@ describe("definePlaybook (D-ORC20)", () => {
     ["re-check holds with no holdRecheckMin", { recheckHolds: ["off_duty"] }],
     ["holdRecheckMin 0", { recheckHolds: ["off_duty"], holdRecheckMin: 0 }],
     ["holdRecheckMin with no re-check hold", { holdRecheckMin: 1 }],
+    ["a hold label for a key that is not a hold reason", { holdLabels: { counting: "Counting" } as Partial<Record<Hold, string>> }],
+    ["an empty hold label", { holdLabels: { off_duty: "  " } }],
   ])("refuses %s", (_name, patch) => {
     expect(() => definePlaybook({ ...valid, ...patch })).toThrow(/Playbook/);
   });
@@ -100,5 +102,15 @@ describe("re-check holds (ORC-K3b)", () => {
     expect(isRecheckHold(p, "not_idle")).toBe(false);
     expect(isRecheckHold(p, "stale_fact")).toBe(false);
     expect(isRecheckHold(valid, "off_duty")).toBe(false);
+  });
+});
+
+describe("hold labels (ORC-K4b)", () => {
+  it("names a declared hold in words, and a hold with no label (or an engine hold) has none, so the desk shows its key", () => {
+    const p = definePlaybook({ ...valid, holdLabels: { off_duty: "Driver is off duty" } });
+    expect(playbookHoldLabel(p, "off_duty")).toBe("Driver is off duty");
+    expect(playbookHoldLabel(p, "not_idle")).toBeNull();
+    expect(playbookHoldLabel(p, "stale_fact")).toBeNull();
+    expect(playbookHoldLabel(valid, "off_duty")).toBeNull();
   });
 });

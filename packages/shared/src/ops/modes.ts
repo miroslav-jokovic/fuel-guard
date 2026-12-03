@@ -107,7 +107,21 @@ export type PromotionRefusal =
   | "too_few_confirmed"
   | "unchanged_rate_below_threshold"
   | "harmful_sends"
-  | "evidence_inconsistent";
+  | "evidence_inconsistent"
+  | "evidence_not_recorded";
+
+export type OpsEvidenceField = keyof OpsPromotionEvidence;
+
+/**
+ * The evidence each promotion reads (D-ORC11). A field the schema has no record of yet is passed to
+ * `promotionVerdict` as UNRECORDED, and a promotion that needs it is refused `evidence_not_recorded` — never
+ * counted as zero. Zero would be a lie both ways: zero reviews refuses honestly, but zero HARMFUL sends would
+ * pass a check nothing measured (ORC-K4b; orchestrator-log/2026-12-03-ORC-K4b.md names what is missing).
+ */
+export const OPS_PROMOTION_NEEDS: Readonly<Record<"confirm" | "act", readonly OpsEvidenceField[]>> = {
+  confirm: ["reviewed", "real"],
+  act: ["confirmed", "approvedUnchanged", "harmful"],
+};
 
 export type PromotionVerdict = { allowed: true } | { allowed: false; refusals: PromotionRefusal[] };
 
@@ -121,13 +135,21 @@ export type PromotionVerdict = { allowed: true } | { allowed: false; refusals: P
  *   and `confirm → act` need their evidence.
  * - `ceiling` is the highest risk ceiling among the playbook's actions (`modeCeilingForRisk`); promoting
  *   above it would record a mode `effectiveMode` will never honour, which is a lie on the settings page.
+ * - `unrecorded` names evidence nothing in the schema records yet (`OPS_PROMOTION_NEEDS`, ORC-K4b).
  */
-export function promotionVerdict(from: OpsMode, to: OpsMode, evidence: OpsPromotionEvidence, ceiling: OpsMode): PromotionVerdict {
+export function promotionVerdict(
+  from: OpsMode,
+  to: OpsMode,
+  evidence: OpsPromotionEvidence,
+  ceiling: OpsMode,
+  unrecorded: readonly OpsEvidenceField[] = [],
+): PromotionVerdict {
   if (from === to) return { allowed: false, refusals: ["same_mode"] };
   if (OPS_MODE_RANK[to] < OPS_MODE_RANK[from]) return { allowed: true };
   const refusals: PromotionRefusal[] = [];
   if (OPS_MODE_RANK[to] - OPS_MODE_RANK[from] > 1) refusals.push("skips_a_rung");
   if (OPS_MODE_RANK[to] > OPS_MODE_RANK[ceiling]) refusals.push("above_risk_ceiling");
+  if ((to === "confirm" || to === "act") && OPS_PROMOTION_NEEDS[to].some((f) => unrecorded.includes(f))) refusals.push("evidence_not_recorded");
   if (evidence.real > evidence.reviewed || evidence.approvedUnchanged > evidence.confirmed) refusals.push("evidence_inconsistent");
   if (to === "confirm") {
     const r = OPS_PROMOTION_RULES.watchToConfirm;

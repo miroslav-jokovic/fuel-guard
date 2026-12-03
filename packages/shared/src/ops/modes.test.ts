@@ -95,6 +95,16 @@ describe("promotionVerdict (D-ORC11, Q-ORC6)", () => {
   it("refuses moving to the same mode", () => {
     expect(promotionVerdict("watch", "watch", enough, "act")).toEqual({ allowed: false, refusals: ["same_mode"] });
   });
+
+  it("evidence nothing records is refused as unrecorded, never counted as zero — even when the numbers would pass (ORC-K4b)", () => {
+    expect(promotionVerdict("watch", "confirm", enough, "act", ["reviewed", "real"])).toEqual({ allowed: false, refusals: ["evidence_not_recorded"] });
+    // Zero harmful sends would PASS confirm → act; unrecorded, it must not.
+    expect(promotionVerdict("confirm", "act", enough, "act", ["harmful"])).toEqual({ allowed: false, refusals: ["evidence_not_recorded"] });
+    // A rung that does not read the field is not held back by it; going down and off → watch read nothing.
+    expect(promotionVerdict("confirm", "act", enough, "act", ["reviewed", "real"])).toEqual({ allowed: true });
+    expect(promotionVerdict("off", "watch", enough, "act", ["reviewed", "real", "harmful"])).toEqual({ allowed: true });
+    expect(promotionVerdict("act", "watch", enough, "act", ["harmful"])).toEqual({ allowed: true });
+  });
 });
 
 describe("playbookCeiling", () => {

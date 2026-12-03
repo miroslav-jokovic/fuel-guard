@@ -1,0 +1,263 @@
+import { Router, type Request, type Response } from "express";
+import {
+  ACTION_REGISTRY,
+  OPS_MODES,
+  OPS_MODE_RANK,
+  callerCanManage,
+  effectiveEscalation,
+  escalationMinutesProblem,
+  isRecordId,
+  opsActionDecisionRequestSchema,
+  opsCapRequestSchema,
+  opsPromoteRequestSchema,
+  opsSettingsPatchSchema,
+  orgPlaybookMode,
+  playbookCeiling,
+  promotionVerdict,
+  type OpsActionDecisionResult,
+  type OpsMode,
+  type OpsPlaybookSettingsView,
+} from "@silvicom/shared";
+import { requireAdminOnly, requireAuth, requireOrg } from "../../middleware/auth.js";
+import { apiError, asyncHandler, validateBody } from "../../lib/http.js";
+import { getSupabaseAdmin } from "../../lib/supabaseAdmin.js";
+import { getAppLocals } from "../../lib/appLocals.js";
+import { writeAudit, type AuditEntry } from "../../lib/audit.js";
+import type { AnyPlaybookRuntime } from "./runtime.js";
+import { decideAction, OpsWriteRefused, readActionForDecision, readGlobalSwitch, readPlaybookSettings, readPromotionEvidence, saveSettings } from "./settingsStore.js";
+
+/**
+ * `/api/ops` — the orchestrator's settings, promotion and confirmation API (OPERATIONS-ORCHESTRATOR-PLAN
+ * ORC-K4b; D-ORC11, D-ORC28, Q-ORC6, Q-ORC7). API only: the screen is lane R's (`/settings/operations`).
+ *
+ *  · `GET  /playbooks/:key/settings` — mode, pilot, holdout, limits, escalation minutes, the org cap, the
+ *    global switch (read-only), and the promotion evidence with the next rung's verdict.
+ *  · `PUT  /playbooks/:key/settings` — pilot, holdout, limits, minutes, and a mode that goes DOWN.
+ *  · `POST /playbooks/:key/promote` — one rung up, only when `promotionVerdict` allows it on the evidence.
+ *  · `PUT  /cap` — the org's cap over every playbook (row `*`).
+ *    These four are the admin's alone (`ops.playbooks`, Q-ORC7). Every change is audited, and a mode change
+ *    also writes its `ops_promotions` row in the same transaction (0701).
+ *  · `POST /actions/:id/confirm` and `…/reject` — a person decides an action a run prepared in `confirm`.
+ *    Gated in the handler by the ACTION's `sectionRequired` (D-ORC13): the section is a parameter of the
+ *    row, so no static gate can express it (routeLedger.ts OPEN_ROUTES).
+ *
+ * The playbooks are the ones the runner loads, handed in by `orchestration/opsRegistry.ts` — the one list,
+ * so a playbook has settings exactly when it has runs, and this module imports no playbook (D-ORC1).
+ */
+
+/** A playbook's declaration in a list: its facts type erased, as `AnyPlaybookRuntime` erases it (runtime.ts). */
+type AnyContract = AnyPlaybookRuntime["contract"];
+export interface OpsRouterDeps {
+  contracts(): readonly AnyContract[];
+}
+
+const nextRung = (mode: OpsMode): OpsMode | null => OPS_MODES[OPS_MODE_RANK[mode] + 1] ?? null;
+const ceilingOf = (c: AnyContract): OpsMode => playbookCeiling(c.actions.flatMap((k) => (ACTION_REGISTRY[k] ? [ACTION_REGISTRY[k]!.risk] : [])));
+
+async function audited(admin: ReturnType<typeof getSupabaseAdmin>, entry: AuditEntry): Promise<void> {
+  // A change to how far automation may go must never be unattributable; a failed audit write is shouted about.
+  if (!(await writeAudit(admin, entry))) console.error("[ops] settings change recorded WITHOUT an audit row", { orgId: entry.orgId, action: entry.action, meta: entry.meta });
+}
+
+function refused(res: Response, e: unknown): boolean {
+  if (!(e instanceof OpsWriteRefused)) return false;
+  const status = e.code === "OP002" ? 409 : e.code === "P0002" ? 404 : 400;
+  res.status(status).json(apiError(e.code === "OP002" ? "conflict" : e.code === "P0002" ? "not_found" : "invalid_request", e.message));
+  return true;
+}
+
+async function buildView(admin: ReturnType<typeof getSupabaseAdmin>, orgId: string, c: AnyContract): Promise<OpsPlaybookSettingsView> {
+  const [{ own, cap }, global] = await Promise.all([readPlaybookSettings(admin, orgId, c.key), readGlobalSwitch(admin)]);
+  const mode = own?.mode ?? "watch";
+  const evidence = await readPromotionEvidence(admin, orgId, c.key, mode);
+  const ceiling = ceilingOf(c);
+  const to = nextRung(mode);
+  const verdict = to ? promotionVerdict(mode, to, evidence.counts, ceiling, evidence.unrecorded) : null;
+  return {
+    playbook: { key: c.key, version: c.version, actions: [...c.actions], ceiling, declared: { limits: { ...c.limits }, escalation: c.escalation.map((r) => ({ ...r })) } },
+    settings: {
+      mode,
+      saved: own !== null,
+      pilotVehicleIds: own?.pilotVehicleIds ?? [],
+      holdoutVehicleIds: own?.holdoutVehicleIds ?? [],
+      limits: own?.limits ?? null,
+      escalationMinutes: own?.escalationMinutes ?? null,
+      updatedAt: own?.updatedAt ?? null,
+    },
+    orgCap: cap,
+    global,
+    effective: {
+      mode: orgPlaybookMode(own?.mode ?? null, cap),
+      limits: { ...c.limits, ...(own?.limits ?? {}) },
+      escalation: effectiveEscalation(c.escalation, own?.escalationMinutes ?? null),
+    },
+    evidence,
+    promotion: to && verdict ? { to, allowed: verdict.allowed, refusals: verdict.allowed ? [] : verdict.refusals } : null,
+  };
+}
+
+export function opsRouter(deps: OpsRouterDeps): Router {
+  const router = Router();
+  router.use(requireAuth, requireOrg);
+  const admin = (req: Request) => getSupabaseAdmin(getAppLocals(req).env);
+  const contract = (req: Request, res: Response): AnyContract | null => {
+    const c = deps.contracts().find((p) => p.key === req.params.key) ?? null;
+    if (!c) res.status(404).json(apiError("not_found", "No such automatic check"));
+    return c;
+  };
+  const owner = requireAdminOnly("ops.playbooks");
+
+  router.get(
+    "/playbooks/:key/settings",
+    owner,
+    asyncHandler(async (req, res) => {
+      const c = contract(req, res);
+      if (c) res.json(await buildView(admin(req), req.auth!.orgId!, c));
+    }),
+  );
+
+  router.put(
+    "/playbooks/:key/settings",
+    owner,
+    validateBody(opsSettingsPatchSchema),
+    asyncHandler(async (req, res) => {
+      const c = contract(req, res);
+      if (!c) return;
+      const { from, note, ...patch } = opsSettingsPatchSchema.parse(req.body);
+      if (patch.mode !== undefined && from !== undefined && OPS_MODE_RANK[patch.mode] > OPS_MODE_RANK[from]) {
+        res.status(409).json(apiError("promote_instead", "Raising a mode is a promotion: it needs its evidence (POST …/promote)."));
+        return;
+      }
+      if (patch.escalationMinutes) {
+        const problem = escalationMinutesProblem(c.escalation, patch.escalationMinutes);
+        if (problem) {
+          res.status(400).json(apiError("invalid_request", `Escalation minutes do not fit this check's ladder (${problem}).`));
+          return;
+        }
+      }
+      const orgId = req.auth!.orgId!;
+      const db = admin(req);
+      try {
+        const saved = await saveSettings(db, { orgId, playbookKey: c.key, userId: req.auth!.userId, patch, from: from ?? null, evidence: patch.mode ? {} : null, note: note ?? null });
+        await audited(db, {
+          orgId,
+          actorId: req.auth!.userId,
+          action: patch.mode ? "ops.mode.lower" : "ops.settings.change",
+          entity: patch.mode ? "ops_promotions" : "ops_playbook_settings",
+          entityId: saved.promotionId ?? undefined,
+          meta: { playbook: c.key, changed: patch, from: from ?? null, note: note ?? null },
+        });
+      } catch (e) {
+        if (refused(res, e)) return;
+        throw e;
+      }
+      res.json(await buildView(db, orgId, c));
+    }),
+  );
+
+  router.post(
+    "/playbooks/:key/promote",
+    owner,
+    validateBody(opsPromoteRequestSchema),
+    asyncHandler(async (req, res) => {
+      const c = contract(req, res);
+      if (!c) return;
+      const { from, note } = opsPromoteRequestSchema.parse(req.body);
+      const orgId = req.auth!.orgId!;
+      const db = admin(req);
+      const view = await buildView(db, orgId, c);
+      if (view.settings.mode !== from) {
+        res.status(409).json(apiError("conflict", `The mode is ${view.settings.mode} now, not ${from}.`));
+        return;
+      }
+      if (!view.promotion) {
+        res.status(409).json(apiError("conflict", "This check is already at the top rung."));
+        return;
+      }
+      if (!view.promotion.allowed) {
+        res.status(409).json({ ...apiError("promotion_refused", "The evidence does not allow this promotion yet."), refusals: view.promotion.refusals, evidence: view.evidence });
+        return;
+      }
+      // The evidence AS SHOWN goes on the promotion row (D-ORC11: "requires measured evidence shown on the screen").
+      const evidence = { ...view.evidence.counts, unrecorded: view.evidence.unrecorded, since: view.evidence.since, ceiling: view.playbook.ceiling, playbookVersion: c.version };
+      try {
+        const saved = await saveSettings(db, { orgId, playbookKey: c.key, userId: req.auth!.userId, patch: { mode: view.promotion.to }, from, evidence, note: note ?? null });
+        await audited(db, {
+          orgId,
+          actorId: req.auth!.userId,
+          action: "ops.mode.promote",
+          entity: "ops_promotions",
+          entityId: saved.promotionId ?? undefined,
+          meta: { playbook: c.key, from, to: view.promotion.to, evidence, note: note ?? null },
+        });
+      } catch (e) {
+        if (refused(res, e)) return;
+        throw e;
+      }
+      res.json(await buildView(db, orgId, c));
+    }),
+  );
+
+  router.put(
+    "/cap",
+    owner,
+    validateBody(opsCapRequestSchema),
+    asyncHandler(async (req, res) => {
+      const { mode, from, note } = opsCapRequestSchema.parse(req.body);
+      const orgId = req.auth!.orgId!;
+      const db = admin(req);
+      try {
+        const saved = await saveSettings(db, { orgId, playbookKey: "*", userId: req.auth!.userId, patch: { mode }, from, evidence: {}, note: note ?? null });
+        await audited(db, { orgId, actorId: req.auth!.userId, action: "ops.cap.change", entity: "ops_promotions", entityId: saved.promotionId ?? undefined, meta: { from, to: mode, note: note ?? null } });
+        res.json({ orgCap: saved.mode });
+      } catch (e) {
+        if (!refused(res, e)) throw e;
+      }
+    }),
+  );
+
+  for (const decision of ["confirm", "reject"] as const) {
+    router.post(
+      `/actions/:id/${decision}`,
+      validateBody(opsActionDecisionRequestSchema),
+      asyncHandler(async (req, res) => {
+        const id = String(req.params.id);
+        const orgId = req.auth!.orgId!;
+        const db = admin(req);
+        const action = isRecordId(id) ? await readActionForDecision(db, orgId, id) : null;
+        if (!action) {
+          res.status(404).json(apiError("not_found", "No such action"));
+          return;
+        }
+        const ac = ACTION_REGISTRY[action.capability];
+        if (!ac) {
+          res.status(409).json(apiError("conflict", `"${action.capability}" is not in the capability registry, so nobody can be named to decide it.`));
+          return;
+        }
+        if (!callerCanManage(req.auth!.role ?? null, ac.sectionRequired, req.auth!.sections ?? null)) {
+          res.status(403).json(apiError("forbidden", "Insufficient role"));
+          return;
+        }
+        const { note } = opsActionDecisionRequestSchema.parse(req.body);
+        const approvalsNeeded = ac.approval === "second_approver" ? 2 : 1;
+        try {
+          const out = await decideAction(db, { orgId, actionId: id, userId: req.auth!.userId, decision, approvalsNeeded, note: note ?? null });
+          await audited(db, {
+            orgId,
+            actorId: req.auth!.userId,
+            action: `ops.action.${decision}`,
+            entity: "ops_action",
+            entityId: id,
+            meta: { capability: action.capability, section: ac.sectionRequired, approvals: out.approvals, approvalsNeeded, runState: out.runState, note: note ?? null },
+          });
+          const body: OpsActionDecisionResult = { ...out, approvalsNeeded };
+          res.json(body);
+        } catch (e) {
+          if (!refused(res, e)) throw e;
+        }
+      }),
+    );
+  }
+
+  return router;
+}
