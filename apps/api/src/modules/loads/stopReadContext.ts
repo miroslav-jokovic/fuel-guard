@@ -21,15 +21,17 @@ export interface StopReadContext {
   driverId: string | null;
   /** The stop's appointment, as the hazmat record's planned pickup (qualification is judged at it, §10.3). */
   appointmentAt: string | null;
+  /** The most pages any of the document's photos says it has (W7a, 0706); null when none was asked. */
+  declaredPages: number | null;
   order: TieOutOrder;
 }
 
 export async function stopReadContext(admin: SupabaseClient, orgId: string, photoIds: readonly string[]): Promise<StopReadContext | null> {
   if (photoIds.length === 0) return null;
   const { data: photos, error: phErr } = await admin
-    .from("load_stop_photos").select("stop_id, slot, driver_id").eq("org_id", orgId).in("id", [...photoIds]);
+    .from("load_stop_photos").select("stop_id, slot, driver_id, declared_pages").eq("org_id", orgId).in("id", [...photoIds]);
   if (phErr) throw new Error(`load_stop_photos: ${phErr.message}`);
-  const rows = (photos ?? []) as Array<{ stop_id: string; slot: string; driver_id: string | null }>;
+  const rows = (photos ?? []) as Array<{ stop_id: string; slot: string; driver_id: string | null; declared_pages: number | null }>;
   if (rows.length !== new Set(photoIds).size) return null;
   const stopIds = new Set(rows.map((r) => r.stop_id));
   const slots = new Set(rows.map((r) => r.slot));
@@ -59,6 +61,8 @@ export async function stopReadContext(admin: SupabaseClient, orgId: string, phot
     // The driver who scanned it, else the load's: a co-driver's scan is still this truck's paper.
     driverId: rows.find((r) => r.driver_id)?.driver_id ?? l.driver_id,
     appointmentAt: s.appointment_start,
+    // A late page carries the same count; the largest is the driver's last word on the paper.
+    declaredPages: rows.reduce<number | null>((m, r) => (r.declared_pages != null && (m == null || r.declared_pages > m) ? r.declared_pages : m), null),
     order: {
       bolNumber: l.bol_number,
       pieces: l.pieces,

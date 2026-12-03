@@ -25,6 +25,12 @@ describe('load action bodies (T1 N-17)', () => {
     expect(body.photos).toEqual([{ id: 'p1', slot: 'bol', storage_path: 'org/drv/load/p1.jpg', captured_at: '2026-12-02T10:00:00Z' }]);
   });
 
+  it("carries a document page's declared page count to the API (W7a)", () => {
+    const body = stopActionBody({ id: RECORD_ID, payload: { status: 'completed', photos: [{ ...photo, declared_pages: 3 }] } });
+    expect(body.photos[0]).toMatchObject({ declared_pages: 3 });
+    expect(body.photos[0]).not.toHaveProperty('local_uri');
+  });
+
   it('a Complete after an unsent Arrive carries the arrival and its record id', () => {
     const queue = [
       { id: ARRIVE_ID, kind: 'load_stop', status: 'failed', payload: { load_id: 'L1', stop_id: 'S1', status: 'arrived', occurred_at: '2026-12-02T09:00:00Z' } },

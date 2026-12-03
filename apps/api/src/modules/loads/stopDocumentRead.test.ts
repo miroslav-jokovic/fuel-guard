@@ -130,3 +130,28 @@ describe("runStopDocumentRead", () => {
     });
   });
 });
+
+describe("recordDeclaredPages — W7a (0706)", () => {
+  it("writes each document page's declared count, org-scoped, and nothing for a photo of a thing", async () => {
+    const { recordDeclaredPages } = await import("./stopDocumentRead.js");
+    const rec = world([{ id: "p1", storage_path: "a" }, { id: "p2", storage_path: "b" }, { id: "p3", storage_path: "c" }]);
+    await recordDeclaredPages(rec.client, ORG, [
+      { id: "p1", slot: "bol", declared_pages: 2 },
+      { id: "p2", slot: "bol", declared_pages: 2 },
+      { id: "p3", slot: "trailer", declared_pages: 5 },
+    ]);
+    const updates = rec.queries.filter((q) => q.table === "load_stop_photos" && q.write?.method === "update");
+    expect(updates).toHaveLength(1);
+    expect(updates[0]!.write!.payload).toEqual({ declared_pages: 2 });
+    expect(updates[0]!.filters()).toContainEqual({ col: "id", val: ["p1", "p2"] });
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("writes nothing when no page carries a count (an older build)", async () => {
+    const { recordDeclaredPages } = await import("./stopDocumentRead.js");
+    const rec = world([]);
+    await recordDeclaredPages(rec.client, ORG, [{ id: "p1", slot: "bol" }]);
+    expect(rec.queries.filter((q) => q.write)).toHaveLength(0);
+  });
+});
+

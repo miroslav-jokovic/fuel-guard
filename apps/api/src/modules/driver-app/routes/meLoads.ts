@@ -179,7 +179,7 @@ async function readDocumentsAfter(
   admin: SupabaseClient,
   req: Request,
   orgId: string,
-  photos: readonly { id: string; slot: string }[] | undefined,
+  photos: readonly { id: string; slot: string; declared_pages?: number }[] | undefined,
   result: LoadResult,
 ): Promise<LoadResult> {
   if (result.ok && photos && photos.length > 0) {

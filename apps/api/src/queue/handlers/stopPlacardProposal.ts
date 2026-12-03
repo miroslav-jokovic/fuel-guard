@@ -22,8 +22,8 @@ import type { JobHandler } from "../types.js";
  *
  * Not here yet: the POD's verdict (it has no proposal; the missed-POD reminder is W8), and the verdict's way back
  * to the driver's stop screen ("retake page 2", W7). The verdict is returned in the job's stats meanwhile.
- * `declaredPages` is null: the driver's "how many pages?" answer (W3) stays on the phone and is not posted, so the
- * page check is the paper's own "Page n of N" (`paper_page_complete`) and the image count.
+ * `declaredPages` is the driver's "how many pages?" answer (W3), posted with the pages since W7a (0706); an older
+ * build's pages carry none, and the page check is then the paper's own "Page n of N" (`paper_page_complete`).
  */
 export const STOP_PLACARD_PROPOSAL_JOB = "stop_placard_proposal" as const;
 
@@ -46,7 +46,7 @@ export async function runStopPlacardProposal(admin: SupabaseClient, env: Env, or
   const tieOut = bolTieOut(read.evidence, ctx.order);
   const verdict = stopReadVerdict({
     slot: "bol", evidence: read.evidence, audit: read.paperAudit,
-    declaredPages: null, imageCount: scan.imageCount, tieOut: tieOut.tieOut,
+    declaredPages: ctx.declaredPages, imageCount: scan.imageCount, tieOut: tieOut.tieOut,
   });
   const proposal = await proposeStopPlacards(admin, env, orgId, {
     readId, status: read.status, result: read.result, evidence: read.evidence, verdict,
