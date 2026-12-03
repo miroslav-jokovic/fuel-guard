@@ -22,8 +22,9 @@ const step = (n: number, outcome: "done" | "held" | "awaiting_confirm", o: Recor
   holdReason: outcome === "held" ? "counting" : null, stepKey: "s", attempt: 1, mode: "confirm", principal: "policy:idling", actionId: null,
   createdAt: `2026-12-03T10:0${n}:00Z`, detail: {}, ...o,
 });
-const detail = (state: "awaiting_confirm" | "waiting"): FollowUpDetail =>
+const detail = (state: "awaiting_confirm" | "waiting", canAct = true): FollowUpDetail =>
   ({
+    canAct,
     line: { colour: "yellow", colourReason: "waiting", source: null, escalationLevel: 0, escalatedAt: null, closedByPolicy: null },
     communications: [],
     holdLabels: { counting: "Counting the idle minutes" },
@@ -56,6 +57,14 @@ describe("a run waiting on a person", () => {
     const w = mount(FollowUpCase, { props: { detail: detail("awaiting_confirm") } });
     expect(w.find("[data-test=run-confirm-yes]").exists()).toBe(false);
     expect(w.get("[data-test=run-confirm]").text()).toContain("Somebody who manages this step's section confirms it.");
+  });
+
+  it("offers no Confirm or Reject on the read-only on-call view, even to someone who manages the capability's section (D-ORC41)", () => {
+    state.manages = new Set(["dispatch"]);
+    const w = mount(FollowUpCase, { props: { detail: detail("awaiting_confirm", false) } });
+    expect(w.find("[data-test=run-confirm-yes]").exists()).toBe(false);
+    expect(w.find("[data-test=run-confirm-no]").exists()).toBe(false);
+    expect(w.get("[data-test=run-confirm]").text()).toContain("Read-only here: the desk that lists this case confirms it.");
   });
 
   it("offers nothing once the run no longer waits, and words the playbook's own hold as it declares it", () => {

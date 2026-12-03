@@ -19,11 +19,26 @@ import { climbLadders, type LadderDeps, type RungAlert } from "./escalation.js";
 export const LADDER_TICK_MS = 60_000;
 const FIRST_TICK_MS = 45_000;
 
-/** The orgs with at least one open playbook case — the one cross-org read, a scheduler's sweep over tenants. */
+/**
+ * The orgs with at least one open playbook case — the one cross-org read, a scheduler's sweep over tenants.
+ *
+ * Distinct org ids, asked one at a time: "the first org after the last one found" (`org_id > last`, ordered,
+ * one row), until none is left — a loose index scan, one indexed probe per carrier. PostgREST has no
+ * DISTINCT, and the read it replaces (2026-12-03) took up to 5,000 raw CASE rows and de-duplicated them here:
+ * a carrier whose cases all sat past row 5,000 was silently never ticked, and which rows came back was
+ * unordered. Probes are bounded by the carriers on the platform, not by their cases.
+ */
 export async function orgsWithOpenPlaybookCases(admin: SupabaseClient): Promise<string[]> {
-  const { data, error } = await admin.from("follow_ups").select("org_id").neq("status", "closed").like("rule_key", "play:%").limit(5000);
-  if (error) throw new Error(`follow_ups ladder orgs: ${error.message}`);
-  return [...new Set(((data ?? []) as { org_id: string }[]).map((r) => r.org_id))];
+  const out: string[] = [];
+  for (;;) {
+    let q = admin.from("follow_ups").select("org_id").neq("status", "closed").like("rule_key", "play:%");
+    if (out.length > 0) q = q.gt("org_id", out[out.length - 1]!);
+    const { data, error } = await q.order("org_id", { ascending: true }).limit(1);
+    if (error) throw new Error(`follow_ups ladder orgs: ${error.message}`);
+    const next = ((data ?? []) as { org_id: string }[])[0]?.org_id;
+    if (!next) return out;
+    out.push(next);
+  }
 }
 
 /**
