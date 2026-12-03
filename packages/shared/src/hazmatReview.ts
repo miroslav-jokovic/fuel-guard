@@ -31,6 +31,14 @@ const UNCLEARABLE_CODES = new Set([
  * so the run stops and names what fixes it. A third hard-block family: neither a bad read nor a disqualification.
  */
 export const HAZMAT_EQUIPMENT_UNKNOWN_FLAG = "equipment_kind_unknown";
+/**
+ * LOAD-WIZARD-PLAN D-LW2.7: placards proposed from a driver's scanned BOL (`hazmat_loads.source_read_id`, 0704) are
+ * approved by a person, always — "zero mistake tolerance" means zero UNCHECKED mistakes, and an engine verdict on a
+ * read is not checked until someone with the paper beside it says so. Every run on such a record carries this flag,
+ * so a green run lands in Needs review instead of auto-clearing (`analysis_green`). It is deliberately neither a
+ * violation (no override reason is asked) nor unclearable: the standard attestation is exactly the approval.
+ */
+export const HAZMAT_PERSON_APPROVES_FLAG = "placards_await_person";
 // §10.2: qualification failures are prefix families, not an enumerable set (driver_unqualified:cdl,
 // :training_safety, …) — hazmatUnclearableReason gained prefix matching for exactly this (M3).
 const UNCLEARABLE_PREFIXES = ["driver_unqualified:", "org_unqualified:"];

@@ -23,11 +23,17 @@ export const HAZMAT_LOAD_COLUMNS =
 export type ServiceError = { error: string; code: string };
 const err = (code: string, error: string): ServiceError => ({ error, code });
 
+/**
+ * `opts.sourceReadId` is service-only (W6b, 0704): the driver stop BOL read a proposal was made from. It is never on
+ * the request contract — a client naming a read could occupy that read's one proposal slot (the unique index).
+ * `userId` is null for a proposal whose driver has no app login.
+ */
 export async function createLoad(
-  admin: SupabaseClient, orgId: string, userId: string, req: HazmatCreateLoadRequest,
+  admin: SupabaseClient, orgId: string, userId: string | null, req: HazmatCreateLoadRequest,
+  opts: { sourceReadId?: string } = {},
 ): Promise<{ id: string } | ServiceError> {
   const { error } = await admin.from("hazmat_loads").upsert({
-    id: req.id, org_id: orgId, created_by: userId,
+    id: req.id, org_id: orgId, created_by: userId, source_read_id: opts.sourceReadId ?? null,
     vehicle_id: req.vehicleId, trailer_id: req.trailerId, driver_id: req.driverId,
     tank_state: req.tankState, carrier_relationship: req.carrierRelationship,
     planned_pickup_at: req.plannedPickupAt, declared_lines: req.declaredLines,

@@ -17,6 +17,7 @@ import { roadsideReportReadGate } from "../../modules/inspections/index.js";
 import { mvrReportReadGate } from "../../modules/recruiting/index.js";
 import { compliancePaperReadGate } from "../../modules/evidence/index.js";
 import type { JobHandler } from "../types.js";
+import { queueStopPlacardProposal } from "./stopPlacardProposal.js";
 
 /**
  * `document_read` — one document read (DOCUMENT-READER-PLAN.md Step 1.6, §2 Queue). Payload `{ readId }`.
@@ -94,6 +95,8 @@ export const documentReadHandler: JobHandler = async (ctx, job) => {
   try {
     const r = await executeRead(ctx.admin, job.org_id, readId, { client: anthropicClient(ctx.env), gateFor: gateForEnv(ctx.env), env: ctx.env, ocr: ocrFor(ctx.env) });
     if (r.outcome !== "skipped") console.log(documentReadMetricsLine(readId, r));
+    // W6b: a finished read may be a driver's pickup BOL; the proposal job tells, and ends at once for anything else.
+    if (r.outcome === "done") await queueStopPlacardProposal(ctx.admin, ctx.env, job.org_id, readId);
     return { readId, ...r };
   } catch (e) {
     const retried = e instanceof TransientModelError && job.attempts < job.max_attempts;

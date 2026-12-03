@@ -47,6 +47,7 @@ export { intakeStoredBytes, type StoredBytesOutcome } from "./intake/storedBytes
 export { intakeDriverScan, type DriverScanIntake } from "./intake/driverScan.js";
 export { senderAssemblyFor } from "./read/assemblies.js";
 export { readOfBytes, type ReadOfBytes } from "./read/readOfBytes.js";
+export { driverScanOfRead, type DriverScanOfRead } from "./read/driverScanOfRead.js";
 export { requestRead, getRead, recordReviews, reviewEntryProblem, readDedupKey } from "./read/requests.js";
 export { DOCUMENT_BUCKET } from "./storage.js";
 export { ocrEngine, type OcrEngine, type RecognisePage } from "./ocr/pageOcr.js";
