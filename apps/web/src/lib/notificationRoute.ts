@@ -1,5 +1,5 @@
 import type { NotificationCategory } from "@silvicom/shared";
-import { brokerMailEmailPath } from "@silvicom/shared";
+import { brokerMailEmailPath, FOLLOW_UP_DESK_SECTIONS, FOLLOW_UP_DESK_SURFACES, SURFACES } from "@silvicom/shared";
 
 /**
  * Where a notification takes an OFFICE user on click (DQF plan C6).
@@ -26,13 +26,25 @@ export function notificationRoute(
 }
 
 /**
- * Where a category can lead, best first. Only `roadside_repair_due` has two: its recipients are maintenance
+ * Where a category can lead, best first. `follow_up_urgent` has one per desk (below). `roadside_repair_due` has two: its recipients are maintenance
  * managers, whose door is the Shop's repairs page; a reader who holds safety but not maintenance (it can be
  * re-routed by an admin's settings) still lands on the inspection (Q-IC16 (a), owner 2026-10-19).
  */
 function candidates(category: string, entityType: string | null, entityId: string | null): string[] {
   if (category === "roadside_repair_due" && entityType === "roadside_inspection" && entityId) {
     return [`/shop/roadside-repairs?inspection=${encodeURIComponent(entityId)}`, `/roadside-inspections/${entityId}`];
+  }
+  // OPERATIONS-ORCHESTRATOR-PLAN D-ORC41: an urgent follow-up is listed on the desk of the section that owns
+  // its category, and the notification does not carry the category. So every desk is a door, in the desk
+  // map's order, each with the line's drawer (`open=`); the reader takes the first desk they hold, and the
+  // drawer opens any case they may see from any desk (`canSeeCase`, the on-call view included). Before
+  // 2026-12-03 the one door was the shop's, which a safety manager — on call for every urgent case — cannot
+  // open, so their bell went nowhere.
+  if (category === "follow_up_urgent" && entityType === "follow_up" && entityId) {
+    return FOLLOW_UP_DESK_SECTIONS.flatMap((d) => {
+      const path = SURFACES.find((s) => s.key === FOLLOW_UP_DESK_SURFACES[d])?.path;
+      return path ? [`${path}?open=${encodeURIComponent(entityId)}`] : [];
+    });
   }
   const to = destination(category, entityType, entityId);
   return to ? [to] : [];
@@ -72,10 +84,6 @@ function destination(category: string, entityType: string | null, entityId: stri
   // LUMPER-REVISED-RC-PLAN D-LRC5, D-LRC6: the daily lumper reminder names many loads, so it opens the
   // Lumper fees list, which every reminder points to. A reader the screen is turned off for stays.
   if (category.startsWith("lumper_")) return "/lumper-fees";
-  // WARNING-DESK-PLAN D-WD14: an urgent follow-up opens the desk with that line's drawer open (`open=`).
-  if (category === "follow_up_urgent" && entityType === "follow_up" && entityId) {
-    return `/shop/follow-ups?open=${encodeURIComponent(entityId)}`;
-  }
   // BROKER-MAIL-READER-PLAN P4: the dispatcher's alert opens that email's panel, with its reply draft
   // (`?email=`, BrokerMailPage). A backup cannot open a colleague's email, so their notice opens the list.
   if (category === "broker_mail_waiting" && entityType === "broker_mail_message" && entityId) return brokerMailEmailPath(entityId);

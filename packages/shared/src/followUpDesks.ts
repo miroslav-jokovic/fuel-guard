@@ -2,6 +2,8 @@ import type { AppSection } from "./auth.js";
 import type { UserRole } from "./constants.js";
 import { FOLLOW_UP_CATEGORIES, type FollowUpCategory, type FollowUpSeverity } from "./followUpRules.js";
 import { FOLLOW_UP_ON_CALL_ROLES } from "./followUpEscalation.js";
+import { SURFACES } from "./surfaceCatalogue.js";
+import { SURFACE_GROUPS } from "./surfaceGroups.js";
 
 /**
  * Which desk works which follow-ups (OPERATIONS-ORCHESTRATOR-PLAN D-ORC41, Q-ORC19; ORC-C4).
@@ -41,6 +43,17 @@ export const FOLLOW_UP_DESK_SURFACES: Readonly<Record<FollowUpDeskSection, strin
   safety: "safety.follow-ups",
   dispatch: "dispatch.route-follow-ups",
 };
+
+/**
+ * A desk as the office reads it in a message — "Safety › Safety follow-ups" — from the screen catalogue's
+ * own label and its sidebar group's, so the bell, the email and the sidebar say one thing (2026-12-03: the
+ * bell said "Maintenance › Follow-ups" for every desk's line).
+ */
+export function followUpDeskWords(desk: FollowUpDeskSection): string {
+  const screen = SURFACES.find((s) => s.key === FOLLOW_UP_DESK_SURFACES[desk]);
+  const group = SURFACE_GROUPS.find((g) => g.key === screen?.group);
+  return screen ? `${group ? `${group.label} › ` : ""}${screen.label}` : desk;
+}
 
 /** The desks, derived from the map, in the order the API picks one for a caller who names none. */
 export const FOLLOW_UP_DESK_SECTIONS = [...new Set(Object.values(FOLLOW_UP_CATEGORY_SECTION))] as [FollowUpDeskSection, ...FollowUpDeskSection[]];
@@ -131,25 +144,41 @@ export interface ReachablePlaybook {
   escalation: readonly { afterMin: number; toRole: UserRole }[];
 }
 
+/** Can a member with this role, on the shipped matrix, receive the urgent alert about such a case? */
+export type CanReceiveCaseAlert = (role: UserRole, c: { category: FollowUpCategory; severity: FollowUpSeverity }) => boolean;
+
 /**
  * The places an escalation would reach nobody, in words, or `[]` (D-ORC41: "CI fails when a playbook's
  * escalation rung names a role that cannot view its category's section, or when an on-call role cannot see
  * the urgent cases"). `canOpenDesk(role, desk)` is the carrier-neutral default — the shipped section matrix
  * and the catalogue's own gate — because CI asks it of the product, not of one carrier's Permissions page.
+ *
+ * Opening the desk is half of it: a rung is a MESSAGE, so the role must also RECEIVE the `follow_up_urgent`
+ * alert about the case (`canReceive`, which the test answers with `alertMemberCanReceive` over
+ * `followUpCaseScopes` — the sender's own question). Until 2026-12-03 only the first half was checked, and
+ * it passed while the alert still declared the maintenance desk alone and the on-call safety managers were
+ * dropped by the resolver (orchestrator-log 2026-12-03-orc-fix-alerts.md). A rung is checked on a NORMAL
+ * case, the narrowest audience; on-call roles on an URGENT case of every category, which is what they are
+ * on call for. Passed in, not imported: alertRouting.ts reads this file through followUpAlerts.ts.
  */
 export function escalationReachProblems(
   playbooks: readonly ReachablePlaybook[],
   canOpenDesk: (role: UserRole, desk: FollowUpDeskSection) => boolean,
+  canReceive: CanReceiveCaseAlert,
 ): string[] {
   const out: string[] = [];
   for (const p of playbooks) {
     const desk = categorySection(p.caseCategory);
     for (const [i, rung] of p.escalation.entries()) {
       if (!canOpenDesk(rung.toRole, desk)) out.push(`${p.key}: rung ${i + 1} names ${rung.toRole}, who cannot open the ${desk} desk that lists its ${p.caseCategory} cases`);
+      else if (!canReceive(rung.toRole, { category: p.caseCategory, severity: "normal" })) out.push(`${p.key}: rung ${i + 1} names ${rung.toRole}, who cannot receive the alert about its ${p.caseCategory} cases`);
     }
   }
   for (const role of FOLLOW_UP_ON_CALL_ROLES) {
     if (!canOpenDesk(role, FOLLOW_UP_ON_CALL_DESK)) out.push(`on call: ${role} cannot open the ${FOLLOW_UP_ON_CALL_DESK} desk, where the urgent cases of every category are listed`);
+    for (const category of FOLLOW_UP_CATEGORIES) {
+      if (!canReceive(role, { category, severity: "urgent" })) out.push(`on call: ${role} cannot receive the alert about an urgent ${category} case`);
+    }
   }
   return out;
 }

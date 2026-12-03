@@ -13,6 +13,10 @@ describe("notificationRoute", () => {
 
   it("an urgent follow-up opens the warning desk with its own drawer open, and only when it names one", () => {
     expect(notificationRoute("follow_up_urgent", "follow_up", "f1")).toBe("/shop/follow-ups?open=f1");
+    // D-ORC41: the first desk the reader holds — a safety manager on call lands on the safety desk, a dispatcher on Route.
+    expect(notificationRoute("follow_up_urgent", "follow_up", "f1", (to) => to.startsWith("/safety/"))).toBe("/safety/follow-ups?open=f1");
+    expect(notificationRoute("follow_up_urgent", "follow_up", "f1", (to) => to.startsWith("/loads/"))).toBe("/loads/follow-ups?open=f1");
+    expect(notificationRoute("follow_up_urgent", "follow_up", "f1", () => false)).toBeNull();
     expect(notificationRoute("follow_up_urgent", "follow_up", null)).toBeNull();
     expect(notificationRoute("ops_briefing_daily", null, null)).toBe("/operations/briefings");
     expect(notificationRoute("ops_briefing_weekly", null, null)).toBe("/operations/briefings");

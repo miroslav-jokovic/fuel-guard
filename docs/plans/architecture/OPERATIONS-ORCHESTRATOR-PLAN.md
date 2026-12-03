@@ -717,6 +717,24 @@ recommendation. The question texts are kept as asked; the **Ruling** line under 
   the category → section map, `safety.follow-ups` included. A CI test proves every rung and on-call role can reach
   its cases (D-ORC41).
 
+**Open — raised 2026-12-03 by the alerts fix (orchestrator-log `2026-12-03-orc-fix-alerts.md`). Not ruled:**
+
+- **Q-ORC20. Q-ORC12 says "phones from the roster"; the on-call text reaches only a number its owner confirmed.**
+  The `follow_up_urgent` text goes through messaging's one sender, which texts only a number in
+  `notification_contacts` (0598) that its owner verified and has not stopped. A safety manager or admin who never
+  confirmed a mobile number on their profile gets the bell and no text, day or night. The roster (`drivers`,
+  `org_member_directory`) carries phones nobody confirmed or consented to for alerts, so texting them would bypass
+  the confirmation and STOP ledger 0598 exists for (and IT6's 10DLC registration covers consented numbers). Not
+  routed around; the build keeps the confirmed-number rule. Candidates:
+  - (a) **Keep confirmed numbers only, and make the gap visible**: the Settings › Notifications card for this
+    alert names every on-call person without a confirmed number, and the daily briefing (ORC-R1) lists them,
+    until each confirms. No schema; one read the card already makes (`textReady`).
+  - (b) Text the roster phone as a fallback when no confirmed number exists. Needs counsel (TCPA, consent of an
+    office employee's personal phone) and breaks D-NR5's "a text reaches only a number its owner confirmed".
+  - (c) Require a confirmed number to hold an on-call role (block the role change until it is confirmed).
+  **Recommendation: (a)** — it keeps consent intact and turns a silent gap into a named one; (c) can follow if
+  the gap does not close within a release.
+
 **Still the owner's own acts (not questions):**
 - confirm the pilot list (Q-ORC5) that P2's `selectPilot` proposes from production data;
 - approve each release;

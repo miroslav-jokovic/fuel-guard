@@ -7,10 +7,7 @@ import {
   alertMemberCanView,
   alertMemberSections,
   alertRolesFor,
-  alertRoutesProblem,
-  alertsForMember,
   isAlertKey,
-  receivableRoutes,
   resolveAlertRecipients,
   routesInForce,
   type AlertMember,
@@ -18,6 +15,7 @@ import {
   alertIsMandatory,
   OWN_DRAIN_ALERTS,
 } from "./alertRouting.js";
+import { alertRoutesProblem, alertsForMember, receivableRoutes } from "./alertRoutingView.js";
 import { rolesThatCanView } from "./auth.js";
 import { NOTIFICATION_CATEGORIES, NOTIFICATION_CATEGORY_LABELS } from "./notificationsContract.js";
 import {

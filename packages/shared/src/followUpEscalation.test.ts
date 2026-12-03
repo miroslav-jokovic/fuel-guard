@@ -9,7 +9,11 @@ import {
   type LadderCase,
 } from "./followUpEscalation.js";
 import type { CaseColourRun } from "./followUpCaseColour.js";
-import { ALERT_CATALOGUE, alertDefinition, alertRolesFor, resolveAlertRecipients, type AlertMember } from "./alertRouting.js";
+import { ALERT_CATALOGUE, alertDefinition, alertRolesFor, resolveAlertRecipients, type AlertMember, type AlertRoute } from "./alertRouting.js";
+import { followUpCaseScopes } from "./followUpAlerts.js";
+import { FOLLOW_UP_DESK_SECTIONS, FOLLOW_UP_DESK_SURFACES } from "./followUpDesks.js";
+import type { FollowUpCategory } from "./followUpRules.js";
+import type { UserRole } from "./constants.js";
 import type { OpsEscalationRung } from "./ops/playbookContract.js";
 
 /** OPERATIONS-ORCHESTRATOR-PLAN D-ORC22, Q-ORC8, Q-ORC12 (ORC-C3): the ladder as a pure step. */
@@ -102,33 +106,55 @@ describe("recipients are derived (D-ORC22, Q-ORC12)", () => {
     expect(FOLLOW_UP_ON_CALL_ROLES).toEqual(["safety_manager", "admin"]);
   });
 
+  // The case's own audience (D-ORC41): the desk that lists it, and the on-call desk for an urgent one.
+  const resolve = (toRole: UserRole, category: FollowUpCategory, severity: "normal" | "urgent", saved: AlertRoute[] = []) =>
+    resolveAlertRecipients("follow_up_urgent", saved, members, escalationRelations(toRole, severity, members), followUpCaseScopes({ category, severity }));
+  const channels = (got: Map<string, Set<string>>) => Object.fromEntries([...got].map(([u, c]) => [u, [...c].sort()]));
+
   it("the one resolver reaches only people who can open the desk: a rung naming a role without it reaches nobody", () => {
-    const routes: never[] = [];
-    // A dispatcher cannot view maintenance (SECTION_ACCESS), so the desk's screen is shut to them.
-    expect(resolveAlertRecipients("follow_up_urgent", routes, members, escalationRelations("dispatcher", "normal", members)).size).toBe(0);
-    const fm = resolveAlertRecipients("follow_up_urgent", routes, members, escalationRelations("fleet_manager", "normal", members));
+    // A dispatcher cannot view maintenance (SECTION_ACCESS), so the shop's desk is shut to them.
+    expect(resolve("dispatcher", "maintenance", "normal").size).toBe(0);
+    const fm = resolve("fleet_manager", "maintenance", "normal");
     expect([...fm.keys()]).toEqual(["fm"]);
     expect([...fm.get("fm")!]).toEqual(["bell"]);
   });
 
-  it("a critical case also reaches the on-call admins by bell and text; a safety manager without the desk is not reached", () => {
-    const got = resolveAlertRecipients("follow_up_urgent", [], members, escalationRelations("fleet_manager", "urgent", members));
-    expect(Object.fromEntries([...got].map(([u, c]) => [u, [...c].sort()]))).toEqual({ fm: ["bell"], ad: ["bell", "sms"] });
+  it("a critical case also reaches the on-call admins and safety managers by bell and text, whichever desk lists it (Q-ORC12, D-ORC41)", () => {
+    expect(channels(resolve("fleet_manager", "maintenance", "urgent"))).toEqual({ fm: ["bell"], ad: ["bell", "sms"], sm: ["bell", "sms"] });
+    expect(channels(resolve("dispatcher", "route", "urgent"))).toEqual({ disp: ["bell"], ad: ["bell", "sms"], sm: ["bell", "sms"] });
+  });
+
+  it("a rung on the safety desk reaches the safety manager it names; on the dispatch desk, the dispatcher (D-ORC41)", () => {
+    expect(channels(resolve("safety_manager", "safety", "normal"))).toEqual({ sm: ["bell"] });
+    expect(channels(resolve("safety_manager", "compliance", "normal"))).toEqual({ sm: ["bell"] });
+    expect(channels(resolve("dispatcher", "route", "normal"))).toEqual({ disp: ["bell"] });
+  });
+
+  it("a carrier's role route reaches only the people who may see the case: a technician is told of a shop case, never of a safety one", () => {
+    const tech: AlertRoute[] = [{ recipientKind: "role", recipientKey: "technician", channel: "bell", enabled: true }];
+    expect([...resolve("fleet_manager", "maintenance", "normal", tech).keys()].sort()).toEqual(["fm", "tech"]);
+    expect([...resolve("safety_manager", "safety", "normal", tech).keys()]).toEqual(["sm"]);
+    // Not on call: a normal shop case never reaches a safety manager, whatever a route says.
+    const sm: AlertRoute[] = [{ recipientKind: "role", recipientKey: "safety_manager", channel: "bell", enabled: true }];
+    expect([...resolve("fleet_manager", "maintenance", "normal", sm).keys()]).toEqual(["fm"]);
   });
 
   it("a carrier can add a person on Settings › Notifications, and cannot switch the derived recipients off (mandatory)", () => {
-    const added = resolveAlertRecipients("follow_up_urgent", [{ recipientKind: "user", recipientKey: "tech", channel: "email", enabled: true }], members, escalationRelations("fleet_manager", "normal", members));
+    const added = resolve("fleet_manager", "maintenance", "normal", [{ recipientKind: "user", recipientKey: "tech", channel: "email", enabled: true }]);
     expect([...added.keys()].sort()).toEqual(["fm", "tech"]);
-    const off = resolveAlertRecipients("follow_up_urgent", [{ recipientKind: "relation", recipientKey: "escalation_role", channel: "bell", enabled: false }], members, escalationRelations("fleet_manager", "normal", members));
+    const off = resolve("fleet_manager", "maintenance", "normal", [{ recipientKind: "relation", recipientKey: "escalation_role", channel: "bell", enabled: false }]);
     expect([...off.keys()]).toEqual(["fm"]);
   });
 
-  it("is in the alert catalogue with the desk as its screen, and no role default (the rung decides)", () => {
+  it("is in the alert catalogue with every desk as its audience, and no role default (the rung decides)", () => {
     const def = alertDefinition("follow_up_urgent");
     expect(ALERT_CATALOGUE.map((a) => a.key)).toContain("follow_up_urgent");
-    expect(def.surface).toBe("maintenance.follow-ups");
+    expect(def.section).toBeNull();
+    expect(def.scopes?.map((s) => s.surface)).toEqual(FOLLOW_UP_DESK_SECTIONS.map((d) => FOLLOW_UP_DESK_SURFACES[d]));
     expect(def.defaults.every((r) => r.recipientKind === "relation")).toBe(true);
-    expect(alertRolesFor(def, {})).not.toContain("dispatcher");
+    // The Settings page offers the roles of any desk: the dispatcher (route) and the safety manager (safety) too.
+    expect(alertRolesFor(def, {})).toEqual(expect.arrayContaining(["dispatcher", "safety_manager", "technician", "fleet_manager", "admin"]));
+    expect(def.action).toBe("Open Maintenance › Follow-ups, Safety › Safety follow-ups or Dispatch › Route follow-ups in Silvicom 360, whichever lists the case.");
   });
 
   it("one key per case and rung, so a rung rings each person once", () => {

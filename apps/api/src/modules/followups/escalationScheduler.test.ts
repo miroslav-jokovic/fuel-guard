@@ -21,29 +21,66 @@ const NOW = new Date("2026-12-03T12:00:00Z");
 describe("ringRung — the rung's alert through messaging's one sender (D-ORC22)", () => {
   it("sends follow_up_urgent once per case and rung, naming the rung's role holders, on the carrier's clock", async () => {
     const rec = createSupabaseRecorder({});
-    await ringRung(rec.client, {} as never, () => NOW)(ORG, { caseId: "c1", level: 2, toRole: "fleet_manager", severity: "normal", line: "Truck 765: …" });
+    await ringRung(rec.client, {} as never, () => NOW)(ORG, { caseId: "c1", level: 2, toRole: "fleet_manager", severity: "normal", category: "maintenance", line: "Truck 765: …" });
     expect(readAlertAudience).toHaveBeenCalledWith(rec.client, {}, ORG, "follow_up_urgent");
     const [, , org, alert, events, clock] = sendAlerts.mock.calls[0] as unknown as [unknown, unknown, string, string, Array<Record<string, unknown>>, unknown];
     expect([org, alert, clock]).toEqual([ORG, "follow_up_urgent", { zone: "America/Chicago", now: NOW }]);
     expect(events).toEqual([
-      { dedupeKey: "follow_up:c1:rung:2", line: "Truck 765: …", severity: "critical", entityType: "follow_up", entityId: "c1", relations: { escalation_role: ["fm"], on_call: null } },
+      {
+        dedupeKey: "follow_up:c1:rung:2", line: "Truck 765: …", severity: "critical", entityType: "follow_up", entityId: "c1", relations: { escalation_role: ["fm"], on_call: null },
+        scopes: [{ section: "maintenance", surface: "maintenance.follow-ups" }],
+      },
     ]);
   });
 
   it("a critical case also names the on-call list (Q-ORC12: safety managers and admins)", async () => {
     sendAlerts.mockClear();
-    await ringRung(createSupabaseRecorder({}).client, {} as never, () => NOW)(ORG, { caseId: "c1", level: 1, toRole: "fleet_manager", severity: "urgent", line: "x" });
+    await ringRung(createSupabaseRecorder({}).client, {} as never, () => NOW)(ORG, { caseId: "c1", level: 1, toRole: "fleet_manager", severity: "urgent", category: "maintenance", line: "x" });
     const events = (sendAlerts.mock.calls[0] as unknown as unknown[])[4] as Array<{ relations: unknown }>;
     expect(events[0]!.relations).toEqual({ escalation_role: ["fm"], on_call: ["ad", "sm"] });
+  });
+
+  it("a safety case's rung is addressed to the safety desk, and an urgent one to the on-call roles on it too (D-ORC41)", async () => {
+    sendAlerts.mockClear();
+    await ringRung(createSupabaseRecorder({}).client, {} as never, () => NOW)(ORG, { caseId: "c2", level: 1, toRole: "safety_manager", severity: "urgent", category: "compliance", line: "x" });
+    const events = (sendAlerts.mock.calls[0] as unknown as unknown[])[4] as Array<{ scopes: unknown }>;
+    expect(events[0]!.scopes).toEqual([
+      { section: "safety", surface: "safety.follow-ups" },
+      { section: "safety", surface: "safety.follow-ups", roles: ["safety_manager", "admin"] },
+    ]);
   });
 });
 
 describe("orgsWithOpenPlaybookCases", () => {
   it("is the one cross-org read: open cases a playbook opened, each org once", async () => {
-    const rec = createSupabaseRecorder({ tables: { follow_ups: [{ org_id: "a" }, { org_id: "b" }, { org_id: "a" }] } });
-    expect(await orgsWithOpenPlaybookCases(rec.client)).toEqual(["a", "b"]);
-    const q = rec.forTable("follow_ups")[0]!;
-    expect(q.ops.some((op) => op.method === "like" && op.args[1] === "play:%")).toBe(true);
+    // The database's answer to "the first org after <last>, in order": one row, or none.
+    const open = ["b", "a", "c", "a", "b"];
+    const rec = createSupabaseRecorder({
+      tables: {
+        follow_ups: (q) => {
+          const after = q.filters().find((f) => f.col === "org_id")?.val as string | undefined;
+          const next = [...new Set(open)].sort().find((o) => after === undefined || o > after);
+          return next ? [{ org_id: next }] : [];
+        },
+      },
+    });
+    expect(await orgsWithOpenPlaybookCases(rec.client)).toEqual(["a", "b", "c"]);
+    const reads = rec.forTable("follow_ups");
+    expect(reads).toHaveLength(4);
+    for (const q of reads) {
+      expect(q.ops.some((op) => op.method === "like" && op.args[1] === "play:%")).toBe(true);
+      expect(q.ops.some((op) => op.method === "neq" && op.args[0] === "status" && op.args[1] === "closed")).toBe(true);
+      expect(q.ops.find((op) => op.method === "order")!.args).toEqual(["org_id", { ascending: true }]);
+      expect(q.ops.find((op) => op.method === "limit")!.args).toEqual([1]);
+    }
+    expect(reads.map((q) => q.ops.find((op) => op.method === "gt")?.args ?? null)).toEqual([null, ["org_id", "a"], ["org_id", "b"], ["org_id", "c"]]);
+  });
+
+  it("finds a carrier whose cases are past any row limit: the read is by org, not by case (2026-12-03)", async () => {
+    const rec = createSupabaseRecorder({
+      tables: { follow_ups: (q) => (q.filters().some((f) => f.col === "org_id") ? [] : [{ org_id: "late" }]) },
+    });
+    expect(await orgsWithOpenPlaybookCases(rec.client)).toEqual(["late"]);
   });
 });
 

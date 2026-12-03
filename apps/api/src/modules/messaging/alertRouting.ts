@@ -13,6 +13,7 @@ import {
   type AlertMember,
   type AlertRelationTargets,
   type AlertRoute,
+  type AlertScope,
   type NotificationSeverity,
   type SectionAccess,
   type SectionClaim,
@@ -69,6 +70,11 @@ export interface AlertEvent {
   entityId: string;
   /** Who each relation resolves to for THIS event: one person, several, or absent/null when nobody. */
   relations: AlertRelationTargets;
+  /**
+   * Who may receive THIS event, for an alert whose audience is per event (`AlertDefinition.scopes`): the
+   * follow-up's desk (`followUpCaseScopes`, D-ORC41). Absent: the alert's own section and screen.
+   */
+  scopes?: readonly AlertScope[];
 }
 
 export interface AlertSendResult {
@@ -223,8 +229,8 @@ export async function readAlertAudience(admin: SupabaseClient, env: Env, orgId: 
  * Who hears this event, and how. A channel a person cannot be reached on is dropped here, so the
  * sender never queues what cannot leave: email needs a login address, a text needs a confirmed number.
  */
-export function recipientsFor(alert: AlertKey, audience: AlertAudience, relations: AlertEvent["relations"]): Map<string, Set<AlertChannel>> {
-  const out = resolveAlertRecipients(alert, audience.routes, audience.directory.members, relations);
+export function recipientsFor(alert: AlertKey, audience: AlertAudience, relations: AlertEvent["relations"], scopes?: AlertEvent["scopes"]): Map<string, Set<AlertChannel>> {
+  const out = resolveAlertRecipients(alert, audience.routes, audience.directory.members, relations, scopes);
   for (const [userId, channels] of out) {
     if (!audience.directory.emailOf.has(userId)) channels.delete("email");
     if (!audience.textable.has(userId)) channels.delete("sms");
@@ -268,19 +274,22 @@ export async function sendAlerts(
   if (events.length === 0) return result;
   const def = alertDefinition(alert);
   const audience = await readAlertAudience(admin, env, orgId, alert);
-  const fallback = audience.directory.members.filter((m) => alertMemberIsFallback(m, def)).map((m) => m.userId);
+  // Per event: a scoped alert's fallback is the managers of the event's own desk, not of every desk.
+  const fallbackFor = (event: AlertEvent) => audience.directory.members.filter((m) => alertMemberIsFallback(m, def, event.scopes)).map((m) => m.userId);
+  const nobodyWord = def.section ? `no active member manages ${def.section}` : def.scopes ? "no active member manages the event's section" : "no admin can open its screen";
+  const fellBackTo = def.section ? `who manages ${def.section}` : def.scopes ? "who manages each event's section" : "the admins";
 
   /** Per person, the events to email them about, and to text them about. */
   const emailFor = new Map<string, AlertEvent[]>();
   const textFor = new Map<string, AlertEvent[]>();
   const bellFor = new Map<string, AlertEvent[]>();
   for (const event of events) {
-    let recipients = recipientsFor(alert, audience, event.relations);
+    let recipients = recipientsFor(alert, audience, event.relations, event.scopes);
     if (recipients.size === 0 && options.noFallback) continue;
     if (recipients.size === 0) {
       result.fellBack += 1;
-      recipients = new Map(fallback.map((userId) => [userId, new Set<AlertChannel>(["bell"])]));
-      if (recipients.size === 0) console.error(`[alerts] org ${orgId}: ${alert} has nobody to tell — nobody to fall back to (${def.section ? `no active member manages ${def.section}` : "no admin can open its screen"})`);
+      recipients = new Map(fallbackFor(event).map((userId) => [userId, new Set<AlertChannel>(["bell"])]));
+      if (recipients.size === 0) console.error(`[alerts] org ${orgId}: ${alert} has nobody to tell — nobody to fall back to (${nobodyWord})`);
     }
     for (const [userId, channels] of recipients) {
       if (channels.has("bell") && options.bellDigest) {
@@ -307,7 +316,7 @@ export async function sendAlerts(
     const id = await notify(admin, { orgId, userId, category: alert, title: bell.title, severity: bell.severity, dedupeKey: bell.dedupeKey });
     if (id) result.bells += 1;
   }
-  if (result.fellBack > 0) console.warn(`[alerts] org ${orgId}: ${result.fellBack} ${alert} event(s) resolved to nobody and went to ${def.section ? `who manages ${def.section}` : "the admins"}`);
+  if (result.fellBack > 0) console.warn(`[alerts] org ${orgId}: ${result.fellBack} ${alert} event(s) resolved to nobody and went to ${fellBackTo}`);
 
   for (const [userId, mine] of emailFor) {
     const to = audience.directory.emailOf.get(userId);

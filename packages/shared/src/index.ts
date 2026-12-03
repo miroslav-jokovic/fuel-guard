@@ -182,6 +182,7 @@ export * from "./dispatchContract.js";
 export * from "./homeTimeContract.js";
 export * from "./homeTime.js";
 export * from "./alertRouting.js";
+export * from "./alertRoutingView.js";
 // OPERATIONS-ORCHESTRATOR-PLAN ORC-R1: the operations briefings (D-ORC25).
 export * from "./briefings.js";
 export * from "./briefingsContract.js";
@@ -411,6 +412,7 @@ export * from "./followUpCaseColour.js";
 export * from "./followUpEscalation.js";
 export * from "./followUpCaseDetail.js";
 export * from "./followUpDesks.js";
+export { followUpCaseScopes } from "./followUpAlerts.js";
 export * from "./followUpCaseAction.js";
 export * from "./truckFaultCodes.js";
 export * from "./offRouteView.js";

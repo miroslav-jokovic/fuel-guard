@@ -8,7 +8,7 @@
  * empty answer and does nothing else — and idling declares no rungs (`escalation: []`) until P2.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { effectiveEscalation, escalationDedupeKey, escalationRelations, type OpsEscalationRung } from "@silvicom/shared";
+import { effectiveEscalation, escalationDedupeKey, escalationRelations, followUpCaseScopes, type OpsEscalationRung } from "@silvicom/shared";
 import type { Env } from "../../env.js";
 import { getSupabaseAdmin } from "../../lib/supabaseAdmin.js";
 import { readAlertAudience, sendAlerts } from "../messaging/index.js";
@@ -19,14 +19,33 @@ import { climbLadders, type LadderDeps, type RungAlert } from "./escalation.js";
 export const LADDER_TICK_MS = 60_000;
 const FIRST_TICK_MS = 45_000;
 
-/** The orgs with at least one open playbook case — the one cross-org read, a scheduler's sweep over tenants. */
+/**
+ * The orgs with at least one open playbook case — the one cross-org read, a scheduler's sweep over tenants.
+ *
+ * Distinct org ids, asked one at a time: "the first org after the last one found" (`org_id > last`, ordered,
+ * one row), until none is left — a loose index scan, one indexed probe per carrier. PostgREST has no
+ * DISTINCT, and the read it replaces (2026-12-03) took up to 5,000 raw CASE rows and de-duplicated them here:
+ * a carrier whose cases all sat past row 5,000 was silently never ticked, and which rows came back was
+ * unordered. Probes are bounded by the carriers on the platform, not by their cases.
+ */
 export async function orgsWithOpenPlaybookCases(admin: SupabaseClient): Promise<string[]> {
-  const { data, error } = await admin.from("follow_ups").select("org_id").neq("status", "closed").like("rule_key", "play:%").limit(5000);
-  if (error) throw new Error(`follow_ups ladder orgs: ${error.message}`);
-  return [...new Set(((data ?? []) as { org_id: string }[]).map((r) => r.org_id))];
+  const out: string[] = [];
+  for (;;) {
+    let q = admin.from("follow_ups").select("org_id").neq("status", "closed").like("rule_key", "play:%");
+    if (out.length > 0) q = q.gt("org_id", out[out.length - 1]!);
+    const { data, error } = await q.order("org_id", { ascending: true }).limit(1);
+    if (error) throw new Error(`follow_ups ladder orgs: ${error.message}`);
+    const next = ((data ?? []) as { org_id: string }[])[0]?.org_id;
+    if (!next) return out;
+    out.push(next);
+  }
 }
 
-/** Rings one rung through messaging's one sender: the rung's role and the on-call list as relations (followUpAlerts.ts). */
+/**
+ * Rings one rung through messaging's one sender: the rung's role and the on-call list as relations, and the
+ * case's desk as the event's audience (`followUpCaseScopes`, followUpAlerts.ts; D-ORC41) — so a rung on a
+ * safety case reaches the safety desk's people, not the shop's.
+ */
 export function ringRung(admin: SupabaseClient, env: Env, now: () => Date = () => new Date()): LadderDeps["ring"] {
   return async (orgId: string, a: RungAlert) => {
     const [audience, zone] = await Promise.all([readAlertAudience(admin, env, orgId, "follow_up_urgent"), orgTimezone(admin, orgId)]);
@@ -43,6 +62,7 @@ export function ringRung(admin: SupabaseClient, env: Env, now: () => Date = () =
           entityType: "follow_up",
           entityId: a.caseId,
           relations: escalationRelations(a.toRole, a.severity, audience.directory.members),
+          scopes: followUpCaseScopes({ category: a.category, severity: a.severity }),
         },
       ],
       { zone, now: now() },

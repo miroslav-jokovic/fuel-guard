@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { FIXED_RULES } from "@silvicom/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { DESK_SURFACE, ringUrgentFollowUps, type BellDeps } from "./warningDeskBell.js";
+import { ringUrgentFollowUps, type BellDeps } from "./warningDeskBell.js";
 import type { FollowUpRow } from "../modules/followups/index.js";
 
 /**
- * The warning desk's bell (WARNING-DESK-PLAN WD6, D-WD14): every holder of the desk's screen hears an
- * urgent follow-up once, with a link to that line, and nobody hears anything else.
+ * The warning desk's bell (WARNING-DESK-PLAN WD6, D-WD14): every holder of the screen of the desk that lists
+ * the line (D-ORC41) hears an urgent follow-up once, with a link to that line, and nobody hears anything else.
  */
 const ORG = "00000000-0000-4000-8000-0000000000aa";
 const admin = {} as SupabaseClient;
@@ -29,7 +29,7 @@ describe("ringUrgentFollowUps", () => {
   it("rings every holder of Maintenance › Follow-ups once per follow-up, deduped on the follow-up", async () => {
     const d = deps();
     expect(await ringUrgentFollowUps(admin, ORG, ["f1"], FIXED_RULES, d)).toBe(2);
-    expect(d.holders).toHaveBeenCalledWith(admin, ORG, DESK_SURFACE);
+    expect(d.holders).toHaveBeenCalledWith(admin, ORG, "maintenance.follow-ups");
     expect(d.read).toHaveBeenCalledWith(admin, ORG, ["f1"]);
     expect(d.sent()).toEqual(
       ["u1", "u2"].map((userId) => ({
@@ -52,9 +52,23 @@ describe("ringUrgentFollowUps", () => {
     expect(await ringUrgentFollowUps(admin, ORG, ["f1"], FIXED_RULES, d)).toBe(1);
   });
 
+  it("rings the holders of the desk that lists each line: a safety line the safety desk, a route line dispatch's — never the shop's (D-ORC41)", async () => {
+    const byDesk: Record<string, string[]> = { "maintenance.follow-ups": ["tech"], "safety.follow-ups": ["sm"], "dispatch.route-follow-ups": ["disp"] };
+    const holders = vi.fn(async (_a: SupabaseClient, _o: string, key: string) => byDesk[key] ?? []);
+    const d = deps({
+      holders,
+      read: vi.fn(async () => [row({ id: "s1", category: "compliance" }), row({ id: "r1", category: "route" }), row({ id: "s2", category: "safety" })]),
+    });
+    expect(await ringUrgentFollowUps(admin, ORG, ["s1", "r1", "s2"], FIXED_RULES, d)).toBe(3);
+    expect(d.sent().map((n) => [n.entityId, n.userId])).toEqual([["s1", "sm"], ["r1", "disp"], ["s2", "sm"]]);
+    expect(d.sent()[1]!.body).toBe("Truck 847. Call the driver from Dispatch › Route follow-ups.");
+    // One read of each desk's holders for the pass, not one per line; the shop's desk is never asked.
+    expect(holders.mock.calls.map((c) => c[2])).toEqual(["safety.follow-ups", "dispatch.route-follow-ups"]);
+  });
+
   it("names a driver's problem by the driver, without a unit word", async () => {
-    const d = deps({ read: vi.fn(async () => [row({ rule_key: "safety_serious", subject_kind: "driver", subject_name: "Ana Safe" })]) });
+    const d = deps({ read: vi.fn(async () => [row({ rule_key: "safety_serious", category: "safety", subject_kind: "driver", subject_name: "Ana Safe" })]) });
     await ringUrgentFollowUps(admin, ORG, ["f1"], FIXED_RULES, d);
-    expect(d.sent()[0]).toMatchObject({ title: "Urgent: Serious driving event", body: "Ana Safe. Call the driver from Maintenance › Follow-ups." });
+    expect(d.sent()[0]).toMatchObject({ title: "Urgent: Serious driving event", body: "Ana Safe. Call the driver from Safety › Safety follow-ups." });
   });
 });
