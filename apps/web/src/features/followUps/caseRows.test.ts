@@ -79,9 +79,9 @@ describe("the action a run waits on a person for (ORC-C4)", () => {
   });
   const run = (state: "awaiting_confirm" | "waiting") => ({ id: "r", playbookKey: "idling", playbookVersion: 1, state, outcome: null, reason: null, dueAt: "2026-12-03T10:00:00Z", createdAt: "2026-12-03T10:00:00Z", endedAt: null });
 
-  it("is the newest awaiting step's action and capability, only while the run waits", () => {
+  it("is the newest awaiting step's action, capability and preparer, only while the run waits", () => {
     const steps = [step("awaiting_confirm", "a-old", "followups.open_case"), step("acted", "a-old", "followups.open_case"), step("awaiting_confirm", "a-new", "messaging.message_driver")];
-    expect(pendingConfirm({ run: run("awaiting_confirm"), steps })).toEqual({ actionId: "a-new", capability: "messaging.message_driver" });
+    expect(pendingConfirm({ run: run("awaiting_confirm"), steps })).toEqual({ actionId: "a-new", capability: "messaging.message_driver", principal: "policy:idling" });
     expect(pendingConfirm({ run: run("waiting"), steps })).toBeNull();
   });
 

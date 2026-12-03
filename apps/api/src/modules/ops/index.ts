@@ -17,3 +17,5 @@ export { opsExecutionOfDriverSend } from "./runtime.js";
 export { supabaseOpsStore, type OpsStore, type OpsRunRow, type OpsSourceRun, type OpsActRecord, type OpsSwitches } from "./store.js";
 export { readRunsForCases, readRunTimeline, readPlaybookEscalation, type OpsCaseRun } from "./readers.js";
 export { opsRouter, type OpsRouterDeps } from "./routes.js"; // ORC-K4b: settings, promotion and confirmation (/api/ops)
+// ORC-R2 (lane R asked, D-ORC28): the Operations page's per-playbook figures — mode, lists, today, confirmations, breaker.
+export { readPlaybookOverview, type OpsPlaybookOverview, type OpsOverviewRead } from "./overviewReads.js";

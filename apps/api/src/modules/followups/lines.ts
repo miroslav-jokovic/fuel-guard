@@ -14,6 +14,7 @@ import {
   compareFollowUps,
   isSnoozed,
   looksFixed,
+  driverStopCaseLabel,
   playbookCaseLabel,
   warnedAfterContact,
   type CaseColourRun,
@@ -235,7 +236,7 @@ export function toLine(
     ruleKey: r.rule_key,
     // A rule Samsara no longer lists (its configuration deleted) keeps its lines readable; a playbook's case
     // has no rule here and is titled by its playbook (ORC-C4).
-    ruleLabel: rule?.label ?? playbookCaseLabel(r.rule_key) ?? "Samsara alert",
+    ruleLabel: rule?.label ?? playbookCaseLabel(r.rule_key) ?? driverStopCaseLabel(r.rule_key) ?? "Samsara alert",
     windowDays: rule?.windowDays ?? 7,
     category: r.category,
     severity: r.severity,
@@ -259,7 +260,7 @@ export function toLine(
 }
 
 /** The case half of a line (0695, D-ORC7–D-ORC9): its colour, where it came from, its run and its ladder. */
-function caseOf(r: FollowUpRow, lastAt: string, nowMs: number, ctx: LineContext): Pick<FollowUpLine, "colour" | "colourReason" | "source" | "runId" | "escalationLevel" | "escalatedAt" | "closedByPolicy"> {
+export function caseOf(r: FollowUpRow, lastAt: string, nowMs: number, ctx: LineContext): Pick<FollowUpLine, "colour" | "colourReason" | "source" | "runId" | "escalationLevel" | "escalatedAt" | "closedByPolicy"> {
   const open = r.status !== "closed";
   const run = r.run_id ? (ctx.runs?.get(r.run_id) ?? null) : null;
   const verdict = caseColour(

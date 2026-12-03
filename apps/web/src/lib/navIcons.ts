@@ -16,6 +16,7 @@ import {
   ClockIcon,
   Cog6ToothIcon,
   CubeIcon,
+  BoltIcon,
   ExceptionLedgerIcon,
   IftaLedgerIcon,
   InvoiceIcon,
@@ -70,6 +71,8 @@ export const SURFACE_ICONS: Record<string, Icon> = {
   dashboard: HomeIcon,
   chat: ChatIcon,
   notes: PencilSquareIcon,
+  // ORC-R2: the Operations page — every check, case colour and feed on one board.
+  "ops.overview": BoltIcon,
   // ORC-R1: past operations briefings — a report of figures. (Billing wears the document, Fleet report the average.)
   "ops.briefings": ReportChartIcon,
   // ORC-R2b: grading a check's decisions — a verdict, ticked.

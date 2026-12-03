@@ -5,7 +5,7 @@ import {
   ASSET_STATUS_LABELS, type AssetStatus,
   ASSET_MOVEMENT_REASON_LABELS, movesHolder, type AssetMovementReason,
   KIT_STATE_LABELS, type KitState,
-  type FileChipKind,
+  type FileChipKind, type CaseColour,
 } from "@silvicom/shared";
 // Modern "soft" badge styling — light fill + subtle inset ring — used consistently across the app.
 // Tones are semantic (design tokens), not raw palette colors: danger > caution > warning > success…
@@ -32,6 +32,9 @@ export type BadgeTone = keyof typeof SOFT;
  * visible rather than papered over here.
  */
 export const BADGE_BASE = "inline-flex items-center gap-1 rounded-detail px-2 py-0.5 text-xs font-medium";
+
+/** D-ORC9's case colours onto tones (resolved success, waiting caution, unresolved danger, no data neutral): the desk and the Operations page. */
+export const CASE_COLOUR_TONE: Record<CaseColour, BadgeTone> = { green: "success", yellow: "caution", red: "danger", gray: "neutral" };
 
 /** Soft badge classes for a semantic tone (unknown keys fall back to neutral). */
 export const toneClass = (key: string): string => SOFT[key as BadgeTone] ?? SOFT.neutral;

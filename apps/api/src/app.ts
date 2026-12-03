@@ -40,7 +40,7 @@ import { integrationsRouter } from "./routes/integrations.js";
 import { dispatchLinksRouter, lumperCasesRouter, lumperReminderSettingsRouter, tmsIngestRouter, tmsRosterMasterRouter } from "./modules/mcleod/index.js";
 import { brokerMailRouter } from "./modules/broker-mail/index.js";
 import { followUpsRouter } from "./modules/followups/index.js";
-import { opsPlaybooks, opsSettingsRouter } from "./orchestration/opsRegistry.js";
+import { operationsOverviewRouter, opsPlaybooks, opsSettingsRouter } from "./orchestration/opsRegistry.js";
 import { fuelingRouter } from "./routes/fueling.js";
 import { fuelCardCapabilityRouter } from "./modules/efs/router.js";
 import { fuelCardEchoScanRouter } from "./modules/efs/routes/echoScan.js";
@@ -272,6 +272,7 @@ function mountApiRouters(app: Express, env: Env): void {
   app.use("/api/lumper-cases", lumperCasesRouter()); // every load where we paid a lumper, and whether the revised RC is on file (LUMPER-REVISED-RC LRC3)
   app.use("/api/lumper-reminders/settings", lumperReminderSettingsRouter()); // the daily reminder's switch, on Settings › Notifications (LRC4, D-LRC9)
   app.use("/api/broker-mail", brokerMailRouter()); // the Broker mail page and Settings › Broker mail (BROKER-MAIL-READER-PLAN P2)
+  app.use("/api/operations", operationsOverviewRouter(env)); // the Operations page (OPERATIONS-ORCHESTRATOR-PLAN ORC-R2, D-ORC28)
   app.use("/api/ops", opsSettingsRouter(env)); // the orchestrator's settings, promotion and confirmations (OPERATIONS-ORCHESTRATOR-PLAN ORC-K4b)
   app.use("/api/follow-ups", followUpsRouter({ playbooks: () => opsPlaybooks(env).map((p) => p.contract) })); // the follow-up desks (WARNING-DESK-PLAN WD4, D-ORC41: maintenance, safety, route) and Settings › Follow-up rules; the playbooks' hold words for the drawer (ORC-C4)
   app.use("/api/transactions", transactionsRouter());

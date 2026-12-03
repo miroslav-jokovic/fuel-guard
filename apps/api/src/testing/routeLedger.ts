@@ -37,6 +37,7 @@ export const AUTH_ONLY_MOUNTS = new Map<string, string>([
   // APPLY-PAGE-PLAN AP2 (2026-11-20): the careers page replaces the company website's own form (Q-APX34).
   ["/api/public/careers", "the carrier's public careers page and its apply form — a stranger looking for a job has no account by definition; the handle names one carrier's page only while the office has it ON, every read after the handle is scoped to that org, another carrier's opening answers the same 404 as none, and the only write is a lead through the LeadSink. Its robot checks FLAG a lead and never refuse one (D-AP5), so `/api/public`'s 60-a-minute bucket in app.ts is its limiter (2026-11-20)"],
   ["/api/public/training", "a driver's safety-training link (SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS D-TR2): the token in the path is the credential — 144 random bits, stored only as a sha256 — and opens ONE assignment; every read after it is scoped to that assignment's org and id, an unknown, cancelled or expired link answers the same 404/410, and its writes are that driver's own watch progress and quiz answers, graded on the server. Its own 120-a-minute bucket in app.ts (2026-11-25)"],
+  ["/api/operations", "the Operations page (OPERATIONS-ORCHESTRATOR-PLAN ORC-R2, D-ORC28). Gated by `requireSurface(\"ops.overview\")` — the screen, which the catalogue gives admin, fleet_manager and safety_manager (Q-ORC7) and Settings may change; a role gate here would restate that list. Read-only, and every read names the caller's org"],
   ["/api/briefings", "the reader's OWN past operations briefings (OPERATIONS-ORCHESTRATOR-PLAN ORC-R1). Gated by `requireSurface(\"ops.briefings\")` — the screen, which the catalogue gives admin, fleet_manager and safety_manager (Q-ORC7) and Settings may change; a role gate here would restate that list. Every read also filters `user_id` to the caller, so the gate decides only whether the page opens, never whose briefings are seen"],
   ["/api/webhooks", "provider-signed (Samsara HMAC, Telnyx Ed25519) — authenticated, just not by a user role"],
   // F21 R5 (D-AI1, owner's Q-AI2/Q-AI5 rulings 2026-11-10): Ask AI's DATA is gated per TOOL, inside the
@@ -104,14 +105,14 @@ export const AUTH_ONLY_MOUNTS = new Map<string, string>([
 export const OPEN_ROUTES = new Map<string, string>([
   // ── Gated inside the handler, because the section is a PARAMETER. ─────────────────────────────
   // OPERATIONS-ORCHESTRATOR-PLAN ORC-K4b (D-ORC11, D-ORC13): a person confirms or rejects what a playbook in
-  // `confirm` prepared. The section is the ACTION's, read from its row's capability.
+  // `confirm` prepared. Since Q-ORC23 the section is the one whose desk lists the case, read from the row's run.
   [
     "POST /api/ops/actions/:id/confirm",
-    "approving an action a playbook prepared in `confirm` (ORC-K4b). Gated per ACTION: the handler reads the action org-scoped, takes its capability from the ROW, and admits only a caller who may MANAGE that capability's `sectionRequired` in ACTION_REGISTRY (D-ORC13: the person who works that section decides whether the driver gets the message, not whoever administers the account). One static section at the mount would be wrong for every other capability. A capability missing from the registry is refused for everyone. Pinned by \"confirming needs the action's own section: a dispatch action is the dispatcher's, not the safety manager's\" in modules/ops/routes.test.ts",
+    "approving an action a playbook prepared in `confirm` (ORC-K4b, Q-ORC23). Gated per ACTION: the handler reads the action org-scoped, takes its run's playbook from the ROW, and admits only a caller who MANAGES the section of the desk that lists that playbook's cases (`canDecideHeldAction`: FOLLOW_UP_CATEGORY_SECTION × the caller's section claim; admins hold every section), never the action's preparer. One static section at the mount would be wrong for every other playbook. A capability missing from the registry, or a playbook that is not loaded, is refused for everyone. Pinned by \"a safety manager confirms a held action on the safety desk\" and \"a safety manager is refused a held action on the maintenance desk\" in modules/ops/routes.test.ts",
   ],
   [
     "POST /api/ops/actions/:id/reject",
-    "rejecting an action a playbook prepared in `confirm` (ORC-K4b) — the same per-ACTION gate as confirming it, for the same reason: refusing a message to a driver is as much that section's decision as sending it. Pinned by \"confirming needs the action's own section: a dispatch action is the dispatcher's, not the safety manager's\" in modules/ops/routes.test.ts",
+    "rejecting an action a playbook prepared in `confirm` (ORC-K4b) — the same per-ACTION gate as confirming it, for the same reason: refusing a message to a driver is as much that section's decision as sending it. Pinned by \"a technician without manage on the safety section is refused a safety-desk action\" in modules/ops/routes.test.ts",
   ],
   // ORC-K5 (D-ORC31): the review ledger. The section is the PLAYBOOK's — the one owning its case category —
   // a fact of the declaration the handler is given, so no gate at the mount can name it.

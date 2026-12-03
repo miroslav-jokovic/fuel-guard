@@ -29,8 +29,11 @@ export interface PlaybookSignal {
   orgId: string;
   /** The playbook's rule key, e.g. `play:tires` — the case's `rule_key`. */
   ruleKey: string;
-  /** `policy:<playbook>` — who acts when the case is re-opened (AI-NATIVE §10). */
-  policy: string;
+  /**
+   * `policy:<playbook>` — who acts when the case is re-opened (AI-NATIVE §10). Null for a case no policy works (a
+   * driver's STOP, Q-ORC22): nothing re-opens it, so after a close the next signal opens a new case.
+   */
+  policy: string | null;
   category: FollowUpCategory;
   /** D-ORC12: a critical signal is `urgent`. */
   severity: FollowUpSeverity;
@@ -127,7 +130,7 @@ export async function openOrAttachCase(admin: SupabaseClient, s: PlaybookSignal,
       return { caseId: open.id, how: "attached" };
     }
 
-    const own = await readOwnRecentClose(admin, s, nowMs);
+    const own = s.policy === null ? null : await readOwnRecentClose(admin, s, nowMs);
     if (own) {
       const { error } = await admin.rpc("act_on_follow_up_as_policy", {
         p_org_id: s.orgId,

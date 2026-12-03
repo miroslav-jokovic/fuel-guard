@@ -943,6 +943,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/notes/people` | `role[accountant,admin,auditor,dispatcher,fleet_manager,recruiter,safety_manager,technician]` `screen(notes)` | full-access only |
 | GET | `/api/notes/summary` | `role[accountant,admin,auditor,dispatcher,fleet_manager,recruiter,safety_manager,technician]` `screen(notes)` | full-access only |
 | GET | `/api/notes/units` | `role[accountant,admin,auditor,dispatcher,fleet_manager,recruiter,safety_manager,technician]` `screen(notes)` | full-access only |
+| GET | `/api/operations/overview` | `screen(ops.overview)` | within its scopes |
 | POST | `/api/ops/actions/:id/confirm` | — | any signed-in token |
 | POST | `/api/ops/actions/:id/reject` | — | any signed-in token |
 | PUT | `/api/ops/cap` | `adminOnly(ops.playbooks)` | full-access only |

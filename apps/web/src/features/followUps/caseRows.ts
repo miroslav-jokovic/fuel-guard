@@ -17,15 +17,14 @@ import {
   groupRunSteps,
   policyActorName,
   runHoldText,
-  type CaseColour,
   type FollowUpCommunication,
   type FollowUpLine,
   type OpsRunTimeline,
 } from "@silvicom/shared";
-import type { BadgeTone } from "@/lib/badges";
+import { CASE_COLOUR_TONE, type BadgeTone } from "@/lib/badges";
 
-/** D-ORC9's four words onto the badge tones: resolved is success, waiting caution, unresolved danger, no data neutral. */
-export const CASE_COLOUR_TONE: Record<CaseColour, BadgeTone> = { green: "success", yellow: "caution", red: "danger", gray: "neutral" };
+// D-ORC9's colours onto badge tones live in `@/lib/badges` since ORC-R2: the Operations page paints the same four.
+export { CASE_COLOUR_TONE };
 
 /** "Unresolved", danger — the colour's name; the reason is said beside it, never folded into the badge. */
 export function caseBadge(line: Pick<FollowUpLine, "colour" | "colourReason">): { tone: BadgeTone; text: string; reason: string } {
@@ -81,15 +80,16 @@ export function runStateText(run: Pick<OpsRunTimeline["run"], "state" | "reason"
 
 /**
  * The action a run in `awaiting_confirm` waits on: the newest `awaiting_confirm` step's action and its
- * capability (runner.ts writes both on that step, ORC-K3). Null when the run waits on nobody, or the step
+ * capability (runner.ts writes both on that step, ORC-K3), and who it acted as — its preparer, who may not decide
+ * it (Q-ORC23). Null when the run waits on nobody, or the step
  * names no action — nothing to confirm then, so no buttons (ORC-C4).
  */
-export function pendingConfirm(timeline: Pick<OpsRunTimeline, "run" | "steps">): { actionId: string; capability: string } | null {
+export function pendingConfirm(timeline: Pick<OpsRunTimeline, "run" | "steps">): { actionId: string; capability: string; principal: string | null } | null {
   if (timeline.run.state !== "awaiting_confirm") return null;
   for (let i = timeline.steps.length - 1; i >= 0; i--) {
     const s = timeline.steps[i]!;
     if (s.outcome !== "awaiting_confirm") continue;
-    return s.actionId && s.detail.capability ? { actionId: s.actionId, capability: s.detail.capability } : null;
+    return s.actionId && s.detail.capability ? { actionId: s.actionId, capability: s.detail.capability, principal: s.principal } : null;
   }
   return null;
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { ACTION_REGISTRY, formatDisplayDateTime, type FollowUpDetail } from "@silvicom/shared";
+import { ACTION_REGISTRY, canDecideHeldAction, formatDisplayDateTime, type FollowUpDetail } from "@silvicom/shared";
 import { AppBadge, AppButton } from "@silvicom/ui";
 import { useSessionStore } from "@/stores/session";
 import { useToastStore } from "@/stores/toast";
@@ -26,22 +26,28 @@ const holdLabels = computed(() => props.detail.holdLabels ?? {});
 const steps = computed(() => (run.value ? runRows(run.value, holdLabels.value) : []));
 
 /**
- * Confirm or Reject the action a run prepared in `confirm` mode (ORC-C4, through ORC-K4b's route). The buttons
- * show only to whoever the API would let decide it: `manage` on the capability's own `sectionRequired`, read
- * from the registry — the same `callerCanManage` the route asks, never a role list here.
+ * Confirm or Reject the action a run prepared in `confirm` mode (ORC-C4, through ORC-K4b's route). Who may is
+ * Q-ORC23's one rule, `canDecideHeldAction`, the same function the route asks: the people who MANAGE the section
+ * of the desk that lists this case (its category through `FOLLOW_UP_CATEGORY_SECTION`, with the member's own
+ * section claim), admins among them, and never the action's preparer. Until 2026-12-03 the buttons asked the
+ * capability's `sectionRequired`, so an idling case's maintenance managers could read the held text and not
+ * decide it, while a dispatcher who never opens that desk could.
  *
  * AND only to whoever may act on this CASE (`detail.canAct`, the API's `caseAccess` answer). The on-call view
- * of another desk's urgent case is read-only (D-ORC41; Q-ORC12's follow-on is unruled, ORC-C4 log finding 4),
- * and until 2026-12-03 an on-call admin or safety manager there was still offered Confirm and Reject because
- * only the capability's section was asked. Deciding a run's step is acting on the case it works.
+ * of another desk's urgent case is read-only (D-ORC41): an on-call admin or safety manager reading a
+ * maintenance case there is pointed to the desk that lists it.
  */
 const session = useSessionStore();
 const toast = useToastStore();
 const decide = useOpsActionDecision();
 const pending = computed(() => (run.value ? pendingConfirm(run.value) : null));
 const canDecide = computed(() => {
-  const ac = pending.value ? ACTION_REGISTRY[pending.value.capability] : undefined;
-  return !!ac && props.detail.canAct && session.can(ac.sectionRequired);
+  const p = pending.value;
+  if (!p || !ACTION_REGISTRY[p.capability] || !props.detail.canAct) return false;
+  return canDecideHeldAction(
+    { role: session.role, sections: session.sections, userId: session.userId },
+    { caseCategory: props.detail.line.category, principal: p.principal },
+  );
 });
 async function decideIt(decision: "confirm" | "reject") {
   if (!pending.value) return;
@@ -76,7 +82,7 @@ async function decideIt(decision: "confirm" | "reject") {
         <AppButton size="sm" variant="secondary" :disabled="decide.isPending.value" data-test="run-confirm-no" @click="decideIt('reject')">Reject</AppButton>
       </div>
       <p v-else-if="!detail.canAct" class="text-xs text-ink-tertiary">Read-only here: the desk that lists this case confirms it.</p>
-      <p v-else class="text-xs text-ink-tertiary">Somebody who manages this step's section confirms it.</p>
+      <p v-else class="text-xs text-ink-tertiary">Somebody else who manages this desk confirms it.</p>
     </div>
     <p v-if="run.truncated" class="mt-1 text-xs text-ink-muted">Showing the latest steps; the start is cut.</p>
     <ol class="mt-2 space-y-1">

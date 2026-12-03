@@ -6,7 +6,9 @@ import { playbookRuleKey } from "./followUpEscalation.js";
 
 /**
  * `followups.open_case` — a playbook opens, attaches to or re-opens its case through the capability registry,
- * under the runner's mode (OPERATIONS-ORCHESTRATOR-PLAN D-ORC40, D-ORC13; ORC-C4).
+ * under the runner's mode (OPERATIONS-ORCHESTRATOR-PLAN D-ORC40, D-ORC13; ORC-C4). Since Q-ORC22 a driver's STOP on
+ * the driver line opens its case through the same capability, as the second input shape below: no playbook, so no
+ * mode and no runner — the driver's own act, called by `orchestration/driverStopCases.ts`.
  *
  * ── WHY A CAPABILITY AND NOT A CALL ────────────────────────────────────────────────────────────────
  * The runner mode-gates capabilities and nothing else (ORC-K3). A playbook that called `openOrAttachCase`
@@ -18,10 +20,8 @@ import { playbookRuleKey } from "./followUpEscalation.js";
  * ── THE DECLARATION ────────────────────────────────────────────────────────────────────────────────
  * - `reversible`: a case is a desk line a person closes "not a problem"; nothing outside our data moves.
  * - `approval: none`: the case IS the human checkpoint, so opening it asks no person first (D-ORC40).
- * - `sectionRequired: admin`: the field names who confirms, and nobody should. Until the runner runs an
- *   approval-`none` action in `confirm` without waiting (ORC-K6; today it waits for every action, ORC-K3), a
- *   case held for confirmation is the admins' to release — the narrowest section, never a desk's managers
- *   confirming their own desk's work into existence.
+ * - `sectionRequired: admin`: the narrowest section. Since ORC-K6 an approval-`none` action never waits in
+ *   `confirm`, and since Q-ORC23 a held action is decided by the desk's managers, not by this field.
  * - Browser-safe, like messaging's declaration (driverMessagingContract.ts): the registry (`ACTION_REGISTRY`)
  *   and the confirm route read it in shared; the effect lives in the api module that owns `follow_ups`.
  */
@@ -36,7 +36,8 @@ export type FollowUpEngineCaseKind = (typeof FOLLOW_UP_ENGINE_CASE_KINDS)[number
 
 const PLAYBOOK_KEY_RE = /^[a-z][a-z0-9_]{1,40}$/;
 
-export const openCaseInputSchema = z
+/** A playbook's case, or one of the engine's own (D-ORC40). */
+export const openPlaybookCaseInputSchema = z
   .object({
     /** The playbook whose case it is: the rule key is `play:<key>` and the principal `policy:<key>`. */
     playbookKey: z.string().regex(PLAYBOOK_KEY_RE),
@@ -58,10 +59,32 @@ export const openCaseInputSchema = z
     windowDays: z.number().int().min(1).max(30),
   })
   .strict();
+export type OpenPlaybookCaseInput = z.infer<typeof openPlaybookCaseInputSchema>;
+
+/**
+ * A driver's STOP on the driver line (Q-ORC22, followUpStopCase.ts): no playbook decided it, so it names none —
+ * the case's rule key, category and severity are derived from the stopped category by the executor, never sent.
+ */
+export const openDriverStopCaseInputSchema = z
+  .object({
+    driverStop: z.object({
+      /** The category of the text the STOP answered (`driverMessageCategory`); null for an uncategorised one. */
+      stoppedCategory: z.enum(FOLLOW_UP_CATEGORIES).nullable(),
+    }).strict(),
+    /** Samsara's id for the driver — the desk's key for a driver subject (0653 D-WD4). */
+    subjectKey: z.string().trim().min(1).max(200),
+    subjectName: z.string().trim().max(200).nullable(),
+    /** When the STOP arrived. */
+    at: z.iso.datetime({ offset: true }),
+  })
+  .strict();
+export type OpenDriverStopCaseInput = z.infer<typeof openDriverStopCaseInputSchema>;
+
+export const openCaseInputSchema = z.union([openPlaybookCaseInputSchema, openDriverStopCaseInputSchema]);
 export type OpenCaseInput = z.infer<typeof openCaseInputSchema>;
 
 /** The case's rule key: `play:<playbook>`, or `play:<playbook>:<kind>` for an engine case. */
-export function openCaseRuleKey(i: Pick<OpenCaseInput, "playbookKey" | "engineCase">): string {
+export function openCaseRuleKey(i: Pick<OpenPlaybookCaseInput, "playbookKey" | "engineCase">): string {
   return i.engineCase ? `${playbookRuleKey(i.playbookKey)}:${i.engineCase}` : playbookRuleKey(i.playbookKey);
 }
 
