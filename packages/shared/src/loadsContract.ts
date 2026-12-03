@@ -44,7 +44,35 @@ export const DRIVER_DONE_STOP_STATUSES: readonly StopStatus[] = ["completed", "s
 export const PHOTO_SLOTS = ["trailer", "seal", "bol", "pod", "damage", "load_secured", "other"] as const;
 export type PhotoSlot = (typeof PHOTO_SLOTS)[number];
 
+/**
+ * The four-side placard photo (LOAD-WIZARD-PLAN D-LW7, D-LW16): §172.504 wants each placard on each side and each
+ * end, so the proof is one named photo per side. They are NOT in `PHOTO_SLOTS` and never stored in
+ * `load_stops.required_photos` — McLeod's mirror rewrites that column every sync (0660) — but derived onto the pickup
+ * stop whose BOL an approved hazmat record was read from (`placardPhotoSlotsFor`).
+ */
+export const PLACARD_PHOTO_SLOTS = ["placard_front", "placard_back", "placard_left", "placard_right"] as const;
+export type PlacardPhotoSlot = (typeof PLACARD_PHOTO_SLOTS)[number];
+
+/**
+ * The placard photos a stop asks for, on top of its stored list: all four when the driver's own placard check for
+ * this load was read from THIS stop's BOL, is approved, and requires placards. Pure; the facts are the driver's
+ * hazmat history rows (`GET /api/me/hazmat/loads`), newest first — the newest record for the load decides.
+ */
+export function placardPhotoSlotsFor(
+  stopId: string,
+  loadId: string,
+  checks: readonly { load_id?: string | null; placard_stop_id?: string | null; placards_required?: boolean | null; status: string }[] | undefined,
+): PlacardPhotoSlot[] {
+  const newest = checks?.find((c) => c.load_id === loadId);
+  if (!newest || newest.status !== "cleared" || newest.placards_required !== true || newest.placard_stop_id !== stopId) return [];
+  return [...PLACARD_PHOTO_SLOTS];
+}
+
 export const PHOTO_SLOT_LABELS: Record<string, string> = {
+  placard_front: "Placard — front",
+  placard_back: "Placard — back",
+  placard_left: "Placard — driver side",
+  placard_right: "Placard — passenger side",
   trailer: "Trailer",
   seal: "Seal",
   bol: "Bill of lading",

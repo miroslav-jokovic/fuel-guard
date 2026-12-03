@@ -415,6 +415,13 @@ export const meHazmatLoadRowSchema = z.object({
    * proposed (W6d). Optional so an API older than the app still parses.
    */
   load_id: z.string().nullable().optional(),
+  /**
+   * The stop whose BOL the driver scanned to propose this record (W6b's read → photos → stop join), null for a
+   * check the driver captured in the hazmat hub. Where the four-side placard photo is asked for (D-LW16).
+   */
+  placard_stop_id: z.string().nullable().optional(),
+  /** Approved and at least one placard required — set only for a `cleared` record (D-LW16). */
+  placards_required: z.boolean().nullable().optional(),
 });
 export type MeHazmatLoadRow = z.infer<typeof meHazmatLoadRowSchema>;
 
