@@ -131,13 +131,18 @@ describe("idling playbook v2 (ORC-P2) — the channel choice replaces the SMS co
     expect(idlingPlaybook.gate(wrap(HOLD_CASES.no_phone(gateFacts())))).toEqual({ hold: "no_phone" });
   });
 
-  it("a STOP holds on both channels, and outside texting hours both are held", () => {
-    expect(idlingPlaybook.gate(live(HOLD_CASES.stopped(gateFacts())))).toEqual({ hold: "stopped" });
+  it("Q-ORC16: an idling opt-out holds on both channels; the line's own STOP holds texting only; outside texting hours both are held", () => {
+    const optedOut = (f: IdleTextFacts): IdleTextFacts => ({ ...f, driver: { ...f.driver!, optedOut: true } });
+    expect(idlingPlaybook.gate(live(optedOut(gateFacts())))).toEqual({ hold: "stopped" });
+    expect(idlingPlaybook.gate(wrap(optedOut(gateFacts())))).toEqual({ hold: "stopped" });
+    // A number stopped after another category's text: no SMS, but the app still carries idle reminders.
+    expect(idlingPlaybook.gate(wrap(HOLD_CASES.stopped(gateFacts())))).toEqual({ hold: "stopped" });
+    expect(idlingPlaybook.gate(live(HOLD_CASES.stopped(gateFacts())))).toEqual({ act: true });
     expect(idlingPlaybook.gate(live(HOLD_CASES.quiet_hours(gateFacts())))).toEqual({ hold: "quiet_hours" });
   });
 
   it("every other hold is the gate's, on either channel", () => {
-    for (const h of IDLING_HOLDS.filter((x) => !["no_phone", "no_consent"].includes(x))) {
+    for (const h of IDLING_HOLDS.filter((x) => !["no_phone", "no_consent", "stopped"].includes(x))) {
       expect(idlingPlaybook.gate(live(HOLD_CASES[h](gateFacts())))).toEqual({ hold: h });
     }
   });

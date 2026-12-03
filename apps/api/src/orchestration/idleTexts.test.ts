@@ -36,14 +36,10 @@ const position = (vehicle: string, over: Record<string, unknown> = {}) => ({
 
 const HOS_D1 = { samsara_driver_id: "d1", samsara_vehicle_id: "s1", duty_status: "onDuty", fetched_at: ago(3) };
 
-<<<<<<< HEAD
 /** ORC-P2: the orchestrator's switches for the `idling` playbook, as `readSwitches` reads them (0691, 0700). */
 type Ops = { mode: string; pilot?: string[]; holdout?: string[]; pilotAll?: boolean; promoted?: boolean };
 
-function recorder(over: { v1?: Record<string, unknown>; mode?: string; openEpisodes?: unknown[]; numbers?: unknown[]; hos?: unknown; episodes?: (q: RecordedQuery) => unknown; ops?: Ops } = {}) {
-=======
-function recorder(over: { v1?: Record<string, unknown>; mode?: string; openEpisodes?: unknown[]; numbers?: unknown[]; optOuts?: unknown[]; hos?: unknown; episodes?: (q: RecordedQuery) => unknown } = {}) {
->>>>>>> origin/main
+function recorder(over: { v1?: Record<string, unknown>; mode?: string; openEpisodes?: unknown[]; numbers?: unknown[]; optOuts?: unknown[]; hos?: unknown; episodes?: (q: RecordedQuery) => unknown; ops?: Ops } = {}) {
   const newEpisode = { id: "ep-new", vehicle_id: "v1", idle_since: ago(25), started_lat: ELGIN.lat, started_lng: ELGIN.lng, samsara_incident_url: null };
   return createSupabaseRecorder({
     tables: {

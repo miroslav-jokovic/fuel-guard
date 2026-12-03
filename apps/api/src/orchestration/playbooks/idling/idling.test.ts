@@ -60,6 +60,8 @@ function harness(s: Scenario) {
   const store: OpsMemoryStore = createOpsMemoryStore(() => now, ORG);
   store.switches.playbookMode = s.mode ?? "watch";
   store.switches.pilotVehicleIds = s.pilot ?? [];
+  // The memory store reaches every vehicle (`pilotAll: true`); these scenarios name their pilot, as production does.
+  store.switches.pilotAll = false;
   const open = (t: Date) => t.getTime() >= at(15).getTime() && t.getTime() < at(s.endsAt).getTime();
   const readWorld = async (_org: string, t: Date): Promise<IdlingWorld> => {
     const own = ownRecord(await store.recentActs(ORG, "idling", ["would_act", "acted"], new Date(t.getTime() - 86_400_000).toISOString()));
@@ -176,11 +178,11 @@ describe("idling playbook v2 (ORC-P2) — our app first, then SMS, and every pat
   });
 
   it("the app message drops the line's STOP keyword; the text keeps it", async () => {
-    const app = harness({ endsAt: 30, hasLiveApp: true, mode: "act", executors: counting().executors });
+    const app = harness({ endsAt: 30, hasLiveApp: true, mode: "act", pilot: [TRUCK], executors: counting().executors });
     await app.play(25);
     expect(app.store.actions[0]!.request).toMatchObject({ templateKey: "idling.app.first" });
     expect(String(app.store.actions[0]!.request.text)).not.toContain("STOP");
-    const sms = harness({ endsAt: 30, mode: "act", executors: counting().executors });
+    const sms = harness({ endsAt: 30, mode: "act", pilot: [TRUCK], executors: counting().executors });
     await sms.play(25);
     expect(sms.store.actions[0]!.request).toMatchObject({ templateKey: "idling.text.first" });
     expect(String(sms.store.actions[0]!.request.text)).toContain("Reply STOP to end.");
