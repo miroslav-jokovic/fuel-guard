@@ -298,6 +298,13 @@ export interface HazmatLoadRow {
    * the load's dispatcher for placards proposed from the driver's BOL. Server-decided; never a role list on screen.
    */
   canApprove?: boolean;
+  /** The driver's read this record was proposed from (W6b, 0705); null for a record the office wrote. */
+  source_read_id?: string | null;
+  /**
+   * Detail read only (D-LW7, D-LW16): the driver's newest photo of each side of the placarded truck, signed for five
+   * minutes. Empty until the driver takes them.
+   */
+  placard_photos?: { slot: string; captured_at: string | null; uploaded_at: string; url: string | null }[];
   version: number;
   created_by: string | null;
   created_at: string;
