@@ -96,6 +96,11 @@ describe("stopReadVerdict — W4, fail closed (D-LW2, D-LW3)", () => {
     expect(stopReadVerdict({ ...plain, tieOut: "disagrees" })).toEqual({ kind: "needs_person", reasons: ["tie_out_disagrees"] });
   });
 
+  it("D-LW17: a paper that belongs to no order is not tied out, and every other layer still decides", () => {
+    expect(stopReadVerdict(input({ tieOut: "no_order" }))).toEqual({ kind: "accepted" });
+    expect(stopReadVerdict(input({ tieOut: "no_order", imageCount: 1, declaredPages: 2 })).kind).toBe("retake");
+  });
+
   it("a non-hazmat BOL is not held for printing no page numbers (D-LW3, last line)", () => {
     const unnumbered = { ruleId: "paper_page_complete", outcome: "fail" as const, lineIndex: null, reason: "multi_page_unnumbered", facts: {} };
     const plain = input({ evidence: [field("identity.bolNumber", "1")], audit: audit(unnumbered) });

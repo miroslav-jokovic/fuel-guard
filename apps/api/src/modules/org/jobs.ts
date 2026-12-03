@@ -1,10 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import {
-  isShuttingDown,
-  ProcessShuttingDownError,
-  SHUTDOWN_RELEASED_ERROR,
-  trackJob,
-} from "../../lib/shutdown.js";
+import { isShuttingDown, ProcessShuttingDownError, SHUTDOWN_RELEASED_ERROR, trackJob } from "../../lib/shutdown.js";
 
 /**
  * Background job ledger (migration 0027). Every long-running background operation runs THROUGH this so
@@ -48,6 +43,7 @@ export type JobKind =
   | "hazmat_analyze"
   | "document_read" // one document read: pages → model → document_read_transition (DOCUMENT-READER-PLAN Step 1.6)
   | "stop_document_read" // one stop slot's scanned pages → driver_scan sources → one assembly → its read (LOAD-WIZARD-PLAN W1)
+  | "hazmat_capture_read" // a driver's own hazmat check: its BOL pages → driver_scan sources → one read (LOAD-WIZARD-PLAN W5)
   | "stop_placard_proposal" // a finished read that is a driver's pickup BOL → verdict → placard proposal (LOAD-WIZARD-PLAN W6b)
   | "document_intake" // one uploaded file → canonical pages → document_sources + document_pages (Step 1.6b)
   | "training_transcode" // an uploaded safety film → phone-sized MP4s + a poster (SAFETY-VIDEOS §8.2)

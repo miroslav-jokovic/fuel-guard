@@ -65,6 +65,7 @@ export const JOB_KIND_CATALOGUE = {
   document_intake: { label: "Filing a scanned document", area: "documents" },
   stop_document_read: { label: "Reading a driver's scanned stop document", area: "documents" },
   stop_placard_proposal: { label: "Proposing placards from a driver's BOL", area: "documents" },
+  hazmat_capture_read: { label: "Reading a driver's hazmat check", area: "compliance" },
   training_transcode: { label: "Preparing a safety video for phones", area: "documents" },
   pattern_sweep: { label: "Looking for fuel patterns across cases", area: "fuel" },
   data_retention: { label: "Removing data past its keep date", area: "platform" },

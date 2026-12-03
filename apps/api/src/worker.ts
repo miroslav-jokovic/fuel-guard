@@ -83,6 +83,8 @@ const KIND_CAPS: Record<string, number> = {
   stop_document_read: 2,
   // Two: no model call — a handful of reads, the engine, and one record write per read.
   stop_placard_proposal: 2,
+  // The same render-and-file work as `stop_document_read`, for a driver's own hazmat check (W5): the same cap.
+  hazmat_capture_read: 2,
   hazmat_analyze: 4,
   dq_binder: 2,
   // ONE: a stack is up to 50 MB held whole by pdf-lib while its pieces are cut, plus one 150-dpi page

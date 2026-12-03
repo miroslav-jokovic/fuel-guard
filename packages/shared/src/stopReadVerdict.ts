@@ -57,7 +57,13 @@ export type NeedsPersonReason =
   | "tie_out_unknown"
   | "receiver_signature_unclear";
 
-export type TieOut = "agrees" | "disagrees" | "unknown";
+/**
+ * `no_order` (W5, D-LW17): the paper belongs to NO McLeod order — a driver's own hazmat check, made outside any
+ * dispatched load. There is nothing to tie out against, which is different from an order the comparison could not
+ * read (`unknown`, fails closed on hazmat paper). Every other layer still applies, and a person still approves the
+ * placards (D-LW2.7) with the pages beside the record.
+ */
+export type TieOut = "agrees" | "disagrees" | "unknown" | "no_order";
 
 export interface StopReadInput {
   /** `bol` at a pickup, `pod` at a delivery (D-LW6). */

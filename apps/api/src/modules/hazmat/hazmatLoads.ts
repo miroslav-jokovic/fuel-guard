@@ -408,3 +408,25 @@ export async function clearLoad(
   }
   return { to: t.to };
 }
+
+/**
+ * W5 (LOAD-WIZARD-PLAN D-LW1): the reader's read of a driver's own hazmat check is attached to that record while it
+ * is still `extracting` — its `source_read_id` (so every run holds it for a person, D-LW2.7, and the office sees the
+ * pages beside it) and, only when the read passed every check, the lines it proposes. The status guard makes a late
+ * or replayed job a no-op on a record a person has already moved on. `duplicate` is 0704's unique index: the same
+ * paper already proposed another record, so this one is attached to nothing and the caller blocks it instead.
+ */
+export async function attachCaptureRead(
+  admin: SupabaseClient, orgId: string, id: string, sourceReadId: string, declaredLines: unknown[] | null,
+): Promise<"attached" | "not_extracting" | "duplicate"> {
+  const { data, error } = await admin
+    .from("hazmat_loads")
+    .update({ source_read_id: sourceReadId, ...(declaredLines ? { declared_lines: declaredLines } : {}) })
+    .eq("org_id", orgId).eq("id", id).eq("status", "extracting")
+    .select("id");
+  if (error) {
+    if (error.code === "23505") return "duplicate";
+    throw new Error(`hazmat_loads capture read: ${error.message}`);
+  }
+  return (data ?? []).length ? "attached" : "not_extracting";
+}
