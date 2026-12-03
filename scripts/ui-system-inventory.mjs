@@ -955,6 +955,7 @@ function verifyAdoption() {
     // the careers host (D-AP9) does not serve.
     "CareersListPage.vue",
     "CareersJobPage.vue",
+    "DevelopersPage.vue", // API-5 — the public developer portal, `PublicLayout`, no session; its own <h1> heads it as on the legal pages
     "auth/AcceptInvitePage.vue",
     "auth/DriverAppRedirectPage.vue",
     // 0363: both render in AuthLayout beside LoginPage, for somebody who cannot sign in — the same

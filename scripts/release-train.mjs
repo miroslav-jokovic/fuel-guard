@@ -100,7 +100,7 @@ export const AREAS = [
   // Everything a person does not see as a feature: org and permissions, settings, the admin console,
   // shared UI and contracts, CI, scripts. Also where an unmapped file lands.
   { id: "platform", title: "Platform",
-    api: ["org"], web: ["apiAccess", "audit", "jobs", "permissions", "settings"], apps: ["admin", "admin-api"],
+    api: ["org"], web: ["apiAccess", "developers", "audit", "jobs", "permissions", "settings"], apps: ["admin", "admin-api"],
     packages: ["shared", "ui", "tokens"],
     plans: ["architecture", "ci", "design-system", "notifications", "permissions", "partner-api", "platform-console", "product-readiness", "ship-pipeline", "silvicom360"] },
   { id: "docs", title: "Plans and docs" },

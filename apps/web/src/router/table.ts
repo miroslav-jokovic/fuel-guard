@@ -13,6 +13,7 @@ import { maintenanceRoutes } from "./routes/maintenance";
 import { settingsRoutes } from "./routes/settings";
 import { legalRoutes } from "./routes/legal";
 import { careersRoutes } from "./routes/careers";
+import { developerRoutes } from "./routes/developers";
 import { systemRoutes, notFoundRoute } from "./routes/system";
 
 /**
@@ -54,6 +55,7 @@ export const ROUTE_TABLE: readonly RouteRecordRaw[] = [
   ...settingsRoutes,
   ...legalRoutes,
   ...careersRoutes,
+  ...developerRoutes,
   ...systemRoutes,
   // Must stay last: it matches everything. See `routes/system.ts`.
   notFoundRoute,

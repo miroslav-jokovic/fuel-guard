@@ -1,6 +1,6 @@
 /**
  * ops — the orchestrator's engine (OPERATIONS-ORCHESTRATOR-PLAN D-ORC3, docs/ARCHITECTURE.md §1 layer 4,
- * §4 the `ops` row). Owns every `ops_*` table (0691, 0696); nothing else names them.
+ * §4 the `ops` row). Owns every `ops_*` table (0691, 0700); nothing else names them.
  *
  * ORC-K3: the runner. Playbooks (lane P, `orchestration/playbooks/`) and capability executors (each
  * collector's `actions/`, lane M) are handed to `startOpsRunner` by `orchestration/opsRegistry.ts` — this

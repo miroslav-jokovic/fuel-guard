@@ -1,4 +1,4 @@
--- Silvicom 360 — 0696 the orchestrator's global kill switch (ORC-K3,
+-- Silvicom 360 — 0700 the orchestrator's global kill switch (ORC-K3,
 -- docs/plans/architecture/OPERATIONS-ORCHESTRATOR-PLAN.md D-ORC11)
 --
 -- D-ORC11 names three kill switches, read before EVERY action, never at run start: the org × playbook mode
@@ -30,6 +30,6 @@ create table if not exists public.ops_global_switch (
 );
 alter table public.ops_global_switch enable row level security;
 comment on table public.ops_global_switch is
-  'OPS D-ORC11 (0696): the one platform-wide orchestrator kill switch (ops.disabled). One row; read before every action; unreadable = disabled. Service-role only.';
+  'OPS D-ORC11 (0700): the one platform-wide orchestrator kill switch (ops.disabled). One row; read before every action; unreadable = disabled. Service-role only.';
 
 insert into public.ops_global_switch (id) values (true) on conflict (id) do nothing;

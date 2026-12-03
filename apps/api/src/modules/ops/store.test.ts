@@ -6,7 +6,7 @@ const ORG = "00000000-0000-4000-8000-0000000000a1";
 const run = { id: "00000000-0000-4000-8000-0000000000e1", created_at: "2026-12-03T15:00:00Z", playbook_version: 1, version: 2 } as OpsRunRow;
 
 describe("ops store (ORC-K3) — org-scoped, and the global switch fails closed", () => {
-  it("every table read names its org; the global switch is the one table with none (0696)", async () => {
+  it("every table read names its org; the global switch is the one table with none (0700)", async () => {
     const rec = createSupabaseRecorder({ tables: { ops_global_switch: [{ disabled: false }] } });
     const store = supabaseOpsStore(rec.client);
     await store.readSwitches(ORG, "idling");
@@ -34,7 +34,7 @@ describe("ops store (ORC-K3) — org-scoped, and the global switch fails closed"
 
   it.each([
     ["the row is missing", { data: [] }],
-    ["the read errors (0696 not applied yet)", { data: null, error: { message: 'relation "ops_global_switch" does not exist' } }],
+    ["the read errors (0700 not applied yet)", { data: null, error: { message: 'relation "ops_global_switch" does not exist' } }],
     ["the switch is on", { data: [{ disabled: true }] }],
   ])("global switch reads DISABLED when %s", async (_why, fixture) => {
     const rec = createSupabaseRecorder({ tables: { ops_global_switch: fixture } });

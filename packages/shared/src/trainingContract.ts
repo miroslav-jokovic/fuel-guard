@@ -19,8 +19,17 @@ export * from "./training/sim.js";
 
 export const TRAINING_TITLE_MAX = 120;
 export const TRAINING_MEDIA_MAX_BYTES = 100 * 1024 * 1024;
-/** The renditions made from every upload (§8.2): small for weak signal, then normal, then sharp. */
-export const TRAINING_RENDITION_HEIGHTS = [360, 540, 720] as const;
+/**
+ * The renditions made from every upload (§8.2): small for weak signal, then normal, then sharp. Each is
+ * the size of the film's SHORT side, so a portrait film (the Samsara Driver course, 800×1226) is as
+ * sharp across a phone as a landscape one; a rendition's `height` in `training_versions.renditions`
+ * is this size, its label, not always its pixel height.
+ *
+ * Was [360, 540, 720] by height until 2026-12-02. Measured that day on film 01: the 540p copy a
+ * Safari phone plays was visibly soft and smeared around the cars, and a portrait film's "720p" came
+ * out 470 px wide on a 1,170 px screen. 1080 at CRF 22 is 4.4 MB for 3:24 — the old 720p's size.
+ */
+export const TRAINING_RENDITION_HEIGHTS = [480, 720, 1080] as const;
 /** How long a sent link works. Long enough for a driver out two weeks to get home and watch. */
 export const TRAINING_LINK_DAYS = 28;
 /** The link page's path; short, because a text message counts characters. */

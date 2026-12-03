@@ -99,6 +99,7 @@ export const RETENTION_RULES: RetentionRule[] = [
     orgScoped: true,
     why: "Envelope facts of dispatcher mail are kept ninety days by the owner's ruling (Q-BMR6); no body was ever stored.",
   },
+  { table: "api_idempotency_keys", timeColumn: "created_at", keepDays: 2, strategy: "id", orgScoped: true, why: "0698 API-4i: /v1 Idempotency-Key answers replay for 24 h (D-API13; claim ignores older rows itself). Housekeeping." },
   { // 0680 INTEGRATION-API D-API20: composite key (api_key_id, day), so oldest-first time slices.
     table: "api_key_usage_daily", timeColumn: "day", keepDays: 400, strategy: "timeSlice", orgScoped: true,
     why: "API token call/refusal counts for the Activity tab; 400 days answers 'last quarter'. The audit rows (meta.api_key_id) keep the acts.",

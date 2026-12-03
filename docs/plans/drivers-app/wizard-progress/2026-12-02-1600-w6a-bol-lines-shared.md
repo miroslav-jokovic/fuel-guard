@@ -22,3 +22,12 @@ counts (both readers), or which lines are pre-printed and not aboard.
 - **W6c**: approve / correct in 360 with the page images beside it; the 10-minute escalation (D-LW8) waits on
   **Q-LW1** (who approves nights and weekends).
 - **W6d** (driver): the placard screen on the load, then the four-side photo (172.504).
+
+## W6a-2 (same day): the calculator's form model, moved too
+
+The proposal must also build its engine request the way the calculator does — equipment → vehicle kind, the §171.8
+bulk/non-bulk derivation from the package type, kg → lb, a tank taking no package count. That is
+`apps/web/.../calcModel.ts` (`emptyLine`, `buildEngineLine(s)`, `buildCalcRequest`, `EQUIPMENT_OPTIONS`,
+`equipmentFromTrailerType`, …). It now lives in `packages/shared/src/hazmatCalcForm.ts`; the web file re-exports it by
+name and keeps only `CalcResult` (it names the engine's `Verdict`, and shared does not depend on the engine). Moved, not
+copied. The 169 calculator tests pass unchanged; web, shared and driver typecheck.

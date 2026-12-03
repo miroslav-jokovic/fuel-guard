@@ -298,6 +298,42 @@ describe("preparing an uploaded film", () => {
   });
 });
 
+describe("preparing a film again with the current encode (2026-12-02)", () => {
+  const V = "77777777-7777-4777-8777-777777777777";
+  const seedState = (state: string) => {
+    rec = createSupabaseRecorder({ tables: { training_versions: [{ id: V, state, chapters: [] }] } });
+  };
+
+  it("puts a prepared, unpublished film back to preparing and queues it, audited", async () => {
+    seedState("ready");
+    queue.enqueue.mockClear();
+    queue.drainKindNow.mockClear();
+    const res = await withServer((b) => post(`${b}/versions/${V}/prepare-again`, {}));
+    expect(res.status, await res.clone().text()).toBe(200);
+    expect(rec.writtenRows("training_versions").at(-1)).toMatchObject({ state: "processing", process_error: null });
+    expect(queue.enqueue).toHaveBeenCalledWith("training_transcode", expect.objectContaining({ dedupKey: `training_transcode:${V}` }));
+    expect(queue.drainKindNow).toHaveBeenCalledWith(expect.anything(), expect.anything(), "training_transcode", 1);
+    expect(audit.writeAudit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ action: "training.video_prepared_again", entityId: V }));
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("refuses a published film, which stays as drivers were shown it, and one still preparing", async () => {
+    for (const [state, status] of [["published", 409], ["processing", 409]] as const) {
+      seedState(state);
+      queue.enqueue.mockClear();
+      const res = await withServer((b) => post(`${b}/versions/${V}/prepare-again`, {}));
+      expect(res.status).toBe(status);
+      expect(queue.enqueue).not.toHaveBeenCalled();
+    }
+  });
+
+  it("needs safety: manage", async () => {
+    seedState("ready");
+    const res = await withServer((b) => post(`${b}/versions/${V}/prepare-again`, {}, "safety:view"));
+    expect(res.status).toBe(403);
+  });
+});
+
 describe("publishing a film (D-TR14, D-TR15)", () => {
   const V = "77777777-7777-4777-8777-777777777777";
   const CH = [{ title: "Why space", startMs: 8000 }, { title: "Count it", startMs: 86_000 }];

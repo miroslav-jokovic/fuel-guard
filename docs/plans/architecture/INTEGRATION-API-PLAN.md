@@ -695,3 +695,34 @@ build straight through. (c) Wait for Phase 2 for all of it.
     published; money held back (Q-API10).
   - `V1Resource.module`: loads and stops also pass `requireModule("dispatch")`, as `/api/dispatch` does.
 
+- 2026-12-02 — **API-5 built: `/developers`**, public and indexable, in `PublicLayout`. A first-call guide
+  (token, curl, paging and sync), limits and errors, the reference and the changelog. Nothing on it is
+  typed twice:
+  - the reference is `buildOpenApiV1()` read by `features/developers/apiReference.ts`, so a field reaches
+    the portal in the merge that adds it, and a test holds the portal's fields to the spec's;
+  - the changelog moved into `publicApi/changelog.ts` (`V1_CHANGELOG`). `docs/api/CHANGELOG.md` is now
+    generated from it by `pnpm gen:api-openapi`, and `lint:api-compat` fails a hand-edited or stale copy;
+  - page size and a token's default rate (`API_TOKEN_DEFAULT_RATE_PER_MINUTE`, newly named) are the
+    contract's constants.
+  The OpenAPI file is downloaded from the page, built in the browser by the same function. Linked from
+  Settings › API access ("Developer guide"). The access-request address is `VITE_SUPPORT_EMAIL`. Without
+  it, the page says to ask the carrier. Still open before an outside company gets a production token:
+  A-API1 (terms).
+- 2026-12-02 — **API-4i part 1 (schema only): migration 0698** (0693–0697 contested by parallel orchestrator
+  lanes). `api_idempotency_keys` + three service-role functions: `api_idempotency_claim` decides
+  claimed / replay / in_progress / mismatch in one statement (`insert … on conflict do nothing`, so two
+  retries arriving together cannot both run the write); `_complete` stores an answer below 500 once;
+  `_release` frees an unfinished (5xx) attempt. A key is the CALLER's (token id or session user id), not
+  the org's. Rows over 24 h free the key; an attempt in progress over 5 min is taken over. Retention 2 days.
+  Matrix `api-idempotency.test.mjs` 22 cases. Part 2 (next merge, after migrate-staging): the `/v1`
+  middleware — required on POST, replay with `Idempotent-Replayed: true`, 409 in progress, 422 mismatch.
+- 2026-12-02 — **API-4i part 2: the `/v1` Idempotency-Key middleware** (`middleware/v1Idempotency.ts`,
+  mounted on every `/v1` request after auth; reads pass straight through).
+  - Required on POST; optional on PUT, PATCH and DELETE.
+  - The hash covers the method, the path with its query, and the RAW body bytes.
+  - Outcomes: a replay is the first answer with `Idempotent-Replayed: true`; `409 idempotency_in_progress`
+    (`Retry-After: 1`); `422 idempotency_key_reused`; `503 unavailable` when the store is unreachable —
+    the write is never run unprotected.
+  - An answer below 500 is stored BEFORE it is sent; a 5xx releases the key.
+  - Merged only after 0698 was applied on staging (a function reader behind its migration). It goes into
+    the changelog with the first `/v1` write, the first time a partner can notice it.

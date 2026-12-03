@@ -784,6 +784,11 @@ exports[`the route table survives being split by area > resolution 1`] = `
     "url": "/sms-terms",
   },
   {
+    "name": "developers",
+    "params": {},
+    "url": "/developers",
+  },
+  {
     "name": "server-error",
     "params": {},
     "url": "/error",
@@ -1021,6 +1026,16 @@ exports[`the route table survives being split by area > route table 1`] = `
     "redirect": {
       "name": "fleet-report",
     },
+  },
+  {
+    "meta": {
+      "layout": "public",
+      "public": true,
+      "title": "Developers",
+    },
+    "name": "developers",
+    "path": "/developers",
+    "redirect": null,
   },
   {
     "meta": {},

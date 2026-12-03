@@ -2,7 +2,7 @@
 // table or RPC. The runner talks to this interface, so its tests drive an in-memory store and the SQL rules
 // stay where 0691's matrix proves them (supabase/tests/ops-engine.test.mjs).
 //
-// ORG-SCOPED: every read and write names its org, except the global switch, which has none (0696).
+// ORG-SCOPED: every read and write names its org, except the global switch, which has none (0700).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { OpsActionEventType, OpsActionStatus, OpsMode, OpsRunOutcome, OpsRunState, OpsStepKind, OpsStepOutcome } from "@silvicom/shared";
 
@@ -48,7 +48,7 @@ export interface OpsStepInput {
 }
 
 export interface OpsSwitches {
-  /** `ops.disabled` (0696). True when the row could not be read — fail closed. */
+  /** `ops.disabled` (0700). True when the row could not be read — fail closed. */
   globalDisabled: boolean;
   playbookMode: OpsMode | null;
   orgCap: OpsMode | null;

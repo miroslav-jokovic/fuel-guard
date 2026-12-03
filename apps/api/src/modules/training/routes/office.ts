@@ -29,7 +29,7 @@ import { assign, assignToPhone, progressRows, reachOf, resend, revoke, type Trai
 import { createCourse, createLesson, listCatalogue, updateCourse, updateLesson } from "../catalogue.js";
 import { addTapQuestion, practiceOf, savePractice, signAssetUpload } from "../practices.js";
 import { isRefusal, type TrainingRefusal } from "../refusal.js";
-import { confirmUpload, deleteQuestion, listQuestions, previewVersion, publishVersion, saveQuestion, startUpload, updateVersion, withdrawVersion } from "../versions.js";
+import { confirmUpload, deleteQuestion, prepareAgain, listQuestions, previewVersion, publishVersion, saveQuestion, startUpload, updateVersion, withdrawVersion } from "../versions.js";
 
 /**
  * `/api/training` — Safety → Training, the office's side (SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS §8–§9).
@@ -127,6 +127,18 @@ export function trainingRouter(deps: { texter: TrainingTexter }): Router {
     // Start it now rather than at the next drain tick; never awaited, so the office's click returns at once.
     void drainKindNow(envOf(req), admin, "training_transcode", 1);
     await audit(req, "video_uploaded", "training_versions", p[0]!);
+    res.json({ ok: true });
+  }));
+
+  router.post("/versions/:id/prepare-again", manage, asyncHandler(async (req, res) => {
+    const p = ids(req, res, "id");
+    if (!p) return;
+    const admin = adminOf(req);
+    const out = await prepareAgain(admin, org(req), p[0]!);
+    if (isRefusal(out)) return void send(res, out);
+    await pgQueueDriver(admin).enqueue("training_transcode", { orgId: org(req), payload: { versionId: p[0] }, dedupKey: `training_transcode:${p[0]}`, requestedBy: user(req) });
+    void drainKindNow(envOf(req), admin, "training_transcode", 1);
+    await audit(req, "video_prepared_again", "training_versions", p[0]!);
     res.json({ ok: true });
   }));
 
