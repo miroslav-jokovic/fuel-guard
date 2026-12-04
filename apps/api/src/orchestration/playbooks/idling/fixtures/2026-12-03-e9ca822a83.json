@@ -1,0 +1,184 @@
+{
+ "name": "2026-12-03-e9ca822a83",
+ "about": "Idling stop of 2026-12-03 in FL, 175 min: held throughout; ended engine_off.",
+ "input": {
+  "points": [
+   {
+    "at": "2026-12-03T21:36:18.661661+00:00",
+    "kind": "verify",
+    "attempt": 1,
+    "recorded": "hold:hos_unknown",
+    "facts": {
+     "gate": {
+      "hos": {
+       "fetchedAt": "2026-12-03T21:25:55.212+00:00",
+       "dutyStatus": "on_duty",
+       "onThisTruck": true,
+       "othersOnTruck": 0,
+       "samsaraDriverId": "sd-1db1ce9a24"
+      },
+      "now": "2026-12-03T21:36:15.977Z",
+      "stops": [],
+      "yards": [],
+      "driver": {
+       "phone": "+15555550100",
+       "consent": "agreed",
+       "idleTextsToday": []
+      },
+      "hasApu": false,
+      "episode": {
+       "state": "FL",
+       "latest": {
+        "lat": 25.9363,
+        "lng": -73.699807,
+        "speedMph": 0,
+        "sampledAt": "2026-12-03T21:35:08.52+00:00",
+        "engineState": "Idle"
+       },
+       "idleSince": "2026-12-03T18:44:35+00:00",
+       "startedAt": {
+        "lat": 25.936297,
+        "lng": -73.699802
+       },
+       "textsSent": []
+      },
+      "airTempF": 91,
+      "ptoActive": false,
+      "incidentDriverId": null
+     },
+     "open": true,
+     "carrier": "Carrier",
+     "driverId": "drv-61ec0cedea",
+     "position": {
+      "sampledAt": "2026-12-03T21:35:08.52+00:00"
+     },
+     "unitNumber": "T4139",
+     "idleMinutes": 171.68295
+    }
+   },
+   {
+    "at": "2026-12-03T21:37:49.542294+00:00",
+    "kind": "verify",
+    "attempt": 2,
+    "recorded": "hold:stale_position",
+    "facts": {
+     "gate": {
+      "hos": {
+       "fetchedAt": "2026-12-03T21:25:55.212+00:00",
+       "dutyStatus": "on_duty",
+       "onThisTruck": true,
+       "othersOnTruck": 0,
+       "samsaraDriverId": "sd-1db1ce9a24"
+      },
+      "now": "2026-12-03T21:37:45.994Z",
+      "stops": [],
+      "yards": [],
+      "driver": {
+       "phone": "+15555550100",
+       "consent": "agreed",
+       "idleTextsToday": []
+      },
+      "hasApu": false,
+      "episode": {
+       "state": "FL",
+       "latest": {
+        "lat": 25.9363,
+        "lng": -73.699807,
+        "speedMph": 0,
+        "sampledAt": "2026-12-03T21:35:08.52+00:00",
+        "engineState": "Idle"
+       },
+       "idleSince": "2026-12-03T18:44:35+00:00",
+       "startedAt": {
+        "lat": 25.936297,
+        "lng": -73.699802
+       },
+       "textsSent": []
+      },
+      "airTempF": 91,
+      "ptoActive": false,
+      "incidentDriverId": null
+     },
+     "open": true,
+     "carrier": "Carrier",
+     "driverId": "drv-61ec0cedea",
+     "position": {
+      "sampledAt": "2026-12-03T21:35:08.52+00:00"
+     },
+     "unitNumber": "T4139",
+     "idleMinutes": 173.18323333333333
+    }
+   },
+   {
+    "at": "2026-12-03T21:39:18.3043+00:00",
+    "kind": "verify",
+    "attempt": 3,
+    "recorded": "hold:stale_position",
+    "facts": {
+     "gate": {
+      "hos": {
+       "fetchedAt": "2026-12-03T21:25:55.212+00:00",
+       "dutyStatus": "on_duty",
+       "onThisTruck": true,
+       "othersOnTruck": 0,
+       "samsaraDriverId": "sd-1db1ce9a24"
+      },
+      "now": "2026-12-03T21:39:15.954Z",
+      "stops": [],
+      "yards": [],
+      "driver": {
+       "phone": "+15555550100",
+       "consent": "agreed",
+       "idleTextsToday": []
+      },
+      "hasApu": false,
+      "episode": {
+       "state": "FL",
+       "latest": {
+        "lat": 25.9363,
+        "lng": -73.699807,
+        "speedMph": 0,
+        "sampledAt": "2026-12-03T21:35:08.52+00:00",
+        "engineState": "Idle"
+       },
+       "idleSince": "2026-12-03T18:44:35+00:00",
+       "startedAt": {
+        "lat": 25.936297,
+        "lng": -73.699802
+       },
+       "textsSent": []
+      },
+      "airTempF": 90,
+      "ptoActive": false,
+      "incidentDriverId": null
+     },
+     "open": true,
+     "carrier": "Carrier",
+     "driverId": "drv-61ec0cedea",
+     "position": {
+      "sampledAt": "2026-12-03T21:35:08.52+00:00"
+     },
+     "unitNumber": "T4139",
+     "idleMinutes": 174.68256666666667
+    }
+   }
+  ]
+ },
+ "expect": "held",
+ "outcome": {
+  "run_state": "resolved",
+  "run_outcome": "fixed",
+  "run_reason": null,
+  "episode_end_reason": "engine_off",
+  "ended_min_after_first_text": null,
+  "stopped_within_15_min": null,
+  "idle_minutes": 175,
+  "texted_by_idle_texts": []
+ },
+ "recorded": {
+  "source": "production",
+  "exported_at": "2026-12-04T14:59:06.695Z",
+  "playbook_version": 1,
+  "anonymised": true
+ }
+}
