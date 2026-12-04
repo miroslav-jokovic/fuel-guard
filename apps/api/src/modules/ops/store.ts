@@ -6,7 +6,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { OpsActionEventType, OpsActionStatus, OpsMode, OpsRunOutcome, OpsRunState, OpsStepKind, OpsStepOutcome } from "@silvicom/shared";
 import { countActs, countExpiredLeases, deferAction, readHarmCasesDue, readPendingActions } from "./storeRails.js";
-import { readRecentActs, readRunsForSources } from "./storeReads.js";
+import { readRecentActs, readRunsForSources, readTurnCostSince } from "./storeReads.js";
 
 export interface OpsRunRow {
   id: string;
@@ -46,6 +46,8 @@ export interface OpsStepInput {
   principal?: string | null;
   factsHash?: string | null;
   actionId?: string | null;
+  /** A `turn` step's model usage (D-ORC67, `opsTurnAiSchema`); 0691's `ai` column, unwritten before ORC-W1. */
+  ai?: Record<string, unknown> | null;
   detail?: Record<string, unknown> | null;
 }
 
@@ -109,6 +111,8 @@ export interface OpsStore {
   claimRuns(worker: string, limit: number, leaseSeconds: number): Promise<OpsRunRow[]>;
   settleRun(run: OpsRunRow, worker: string, s: OpsSettle): Promise<void>;
   recordStep(s: OpsStepInput): Promise<{ stepId: string; replayed: boolean }>;
+  /** D-ORC67: what the org's model turns cost since `since` (micro-dollars) — the daily budget, derived, no ledger. */
+  turnCostSince(orgId: string, since: string): Promise<number>;
   openAction(a: { orgId: string; run: OpsRunRow; stepKey: string; attempt: number; capability: string; principal: string; request: Record<string, unknown> }): Promise<{ actionId: string; status: OpsActionStatus; replayed: boolean }>;
   readAction(orgId: string, actionId: string): Promise<{ status: OpsActionStatus; approvedBy: string | null } | null>;
   actionTransition(orgId: string, actionId: string, event: OpsActionEventType, result?: Record<string, unknown> | null, error?: string | null): Promise<OpsActionStatus>;
@@ -233,12 +237,15 @@ export function supabaseOpsStore(admin: SupabaseClient): OpsStore {
         p_principal: s.principal ?? null,
         p_facts_hash: s.factsHash ?? null,
         p_action: s.actionId ?? null,
+        p_ai: s.ai ?? null,
         p_detail: s.detail ?? null,
       });
       const row = (Array.isArray(data) ? data[0] : data) as { step_id: string; replayed: boolean } | null;
       if (error || !row) return fail("ops_record_step", error);
       return { stepId: row.step_id, replayed: row.replayed };
     },
+
+    turnCostSince: (orgId, since) => readTurnCostSince(admin, orgId, since),
 
     async openAction(a) {
       const { data, error } = await admin.rpc("ops_open_action", {
