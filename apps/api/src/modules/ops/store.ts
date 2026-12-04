@@ -97,6 +97,12 @@ export interface OpsHarmCaseDue {
 export interface OpsSwitches {
   /** `ops.disabled` (0700). True when the row could not be read — fail closed. */
   globalDisabled: boolean;
+  /**
+   * The global switch's read FAILED (an error, not an absent row). `globalDisabled` is still true, so nothing acts;
+   * this says why, so the runner holds and rechecks instead of cancelling every run in the tick on one failed read
+   * (audit 2026-12-04). Absent = readable.
+   */
+  unreadable?: boolean;
   playbookMode: OpsMode | null;
   orgCap: OpsMode | null;
   pilotVehicleIds: string[];
@@ -290,6 +296,7 @@ export function supabaseOpsStore(admin: SupabaseClient): OpsStore {
       return {
         // No row, or an error reading it, is "disabled": a kill switch that fails open is not one.
         globalDisabled: global.error !== null || g === null || g.disabled,
+        unreadable: global.error !== null,
         playbookMode: own?.mode ?? null,
         orgCap: cap?.mode ?? null,
         pilotVehicleIds: own?.pilot_vehicle_ids ?? [],

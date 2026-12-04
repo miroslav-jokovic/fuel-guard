@@ -8,9 +8,8 @@ import { answerConfirm } from "@silvicom/ui/testing";
 import type { OpsPlaybookSettingsView } from "@silvicom/shared";
 
 /**
- * Settings › Automatic checks (ORC-R2b, D-ORC32, D-ORC34): the evidence beside its lower bound, every refusal in
- * plain words, the fresh sign-in through the app's own password prompt, counsel's attestation when the next step
- * is `act` of a driver-facing check, and lowering as one click and a confirm.
+ * Settings › Automatic checks (ORC-R2b, D-ORC50): the switch Off · Shadow · On — turning down is one click and a
+ * confirm, turning up a confirm and the app's own password prompt — and no evidence ladder anywhere on the page.
  */
 const apiFetch = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api", () => ({ apiFetch }));
@@ -29,15 +28,7 @@ function view(over: Partial<OpsPlaybookSettingsView> = {}): OpsPlaybookSettingsV
     orgCap: null,
     global: { disabled: false, reason: null },
     effective: { mode: "watch", limits: { perDriverPerDay: 3, perOrgPerDay: 600 }, escalation: { rungs: [], source: "declared", ignored: null } },
-    evidence: {
-      counts: { reviewed: 100, real: 95, reviewedDays: 3, confirmed: 0, approvedUnchanged: 0, confirmedDays: 0, harmful: 0, harmUnchecked: 2 },
-      unrecorded: [],
-      since: null,
-      versions: { from: 1, to: 1 },
-      lowerBound: { real: 0.8882, approvedUnchanged: null },
-      expired: 0,
-    },
-    promotion: { to: "confirm", allowed: false, refusals: ["span_too_short", "harm_unchecked", "pilot_empty", "holdout_empty"], needsAttestation: false, needsFreshSignIn: true },
+    switch: { position: "shadow", raiseNeedsFreshSignIn: true },
     ...over,
   };
 }
@@ -62,62 +53,39 @@ async function render(at = "/settings/operations?playbook=idling") {
 const button = (w: VueWrapper, test: string) => w.find(`[data-test='${test}']`);
 
 describe("OperationsSettingsPage", () => {
-  it("shows each rate beside its lower bound and says every refusal in plain words, with promotion off", async () => {
+  it("shows the switch at Shadow, with no evidence and no promotion on the page", async () => {
     apiFetch.mockResolvedValue({ ok: true, status: 200, data: view() });
     const w = await render();
     expect(apiFetch).toHaveBeenCalledWith("/api/ops/playbooks/idling/settings", { method: "GET" });
-    expect(w.text()).toContain("95% (95 of 100), at least 88%");
-    const refusals = w.find("[data-test='ops-refusals']").text();
-    expect(refusals).toContain("do not yet span 7 calendar days");
-    expect(refusals).toContain("could not be checked for harm");
-    expect(refusals).toContain("The pilot list is empty");
-    expect(refusals).toContain("The holdout list is empty");
-    expect(button(w, "ops-promote").attributes("disabled")).toBeDefined();
+    expect(button(w, "ops-switch-shadow").attributes("aria-pressed")).toBe("true");
+    expect(button(w, "ops-switch-on").attributes("disabled")).toBeUndefined();
+    expect(w.find("[data-test='ops-promotion']").exists()).toBe(false);
+    expect(w.text()).not.toMatch(/evidence|promot/i);
   });
 
-  it("a promotion refused for a fresh sign-in opens the app's password prompt instead of an error", async () => {
+  it("turning on is a confirm, then the app's password prompt when the API asks for a fresh sign-in", async () => {
     apiFetch.mockImplementation(async (_path: string, o?: { method?: string }) =>
-      o?.method === "POST"
-        ? { ok: false, status: 401, error: { code: "step_up_required", message: "Confirm your password to promote this check." } }
-        : { ok: true, status: 200, data: view({ promotion: { to: "confirm", allowed: true, refusals: [], needsAttestation: false, needsFreshSignIn: true } }) },
+      o?.method === "PUT"
+        ? { ok: false, status: 401, error: { code: "step_up_required", message: "Turning a check up needs you to sign in again." } }
+        : { ok: true, status: 200, data: view() },
     );
-    const w = await render();
-    await button(w, "ops-promote").trigger("click");
-    await flushPromises();
-    (document.querySelector("#ops-promote-form") as HTMLFormElement).requestSubmit();
-    await flushPromises();
-    expect(apiFetch).toHaveBeenCalledWith("/api/ops/playbooks/idling/promote", { method: "POST", body: { from: "watch" } });
-    expect(document.body.textContent).toContain("Confirm your password to promote this check.");
-  });
-
-  it("asks for counsel's reference and date before acting on drivers, and will not send without them", async () => {
-    apiFetch.mockResolvedValue({
-      ok: true,
-      status: 200,
-      data: view({ settings: { ...view().settings, mode: "confirm" }, promotion: { to: "act", allowed: true, refusals: [], needsAttestation: true, needsFreshSignIn: true } }),
-    });
-    const w = await render();
-    await button(w, "ops-promote").trigger("click");
-    await flushPromises();
-    const submit = () => document.querySelector("[data-test='ops-promote-submit']") as HTMLButtonElement;
-    expect(document.body.textContent).toContain("Counsel's review");
-    expect(submit().disabled).toBe(true);
-    const reference = document.querySelector("[data-test='ops-attestation-reference']") as HTMLInputElement;
-    reference.value = "Smith LLP memo 2026-114";
-    reference.dispatchEvent(new Event("input"));
-    await flushPromises();
-    // A reference alone is not an attestation: the date the review was given is part of it (0703).
-    expect(submit().disabled).toBe(true);
-  });
-
-  it("lowering is one click and a confirm, sent as a lowering from the mode seen", async () => {
-    apiFetch.mockResolvedValue({ ok: true, status: 200, data: view({ settings: { ...view().settings, mode: "confirm" } }) });
     const asked = answerConfirm(true);
     const w = await render();
-    await button(w, "ops-lower-watch").trigger("click");
+    await button(w, "ops-switch-on").trigger("click");
     await flushPromises();
-    expect(asked).toHaveBeenCalledWith(expect.objectContaining({ title: "Lower Idling to Watch?", tone: "danger" }));
-    expect(apiFetch).toHaveBeenCalledWith("/api/ops/playbooks/idling/settings", { method: "PUT", body: { mode: "watch", from: "confirm" } });
+    expect(asked).toHaveBeenCalledWith(expect.objectContaining({ title: "Turn on Idling?", tone: "danger" }));
+    expect(apiFetch).toHaveBeenCalledWith("/api/ops/playbooks/idling/settings", { method: "PUT", body: { mode: "act", from: "watch" } });
+    expect(document.body.textContent).toContain("Turning a check up needs you to sign in again.");
+  });
+
+  it("turning off is one click and a confirm, sent as a lowering from the mode seen", async () => {
+    apiFetch.mockResolvedValue({ ok: true, status: 200, data: view({ settings: { ...view().settings, mode: "act" }, switch: { position: "on", raiseNeedsFreshSignIn: true } }) });
+    const asked = answerConfirm(true);
+    const w = await render();
+    await button(w, "ops-switch-off").trigger("click");
+    await flushPromises();
+    expect(asked).toHaveBeenCalledWith(expect.objectContaining({ title: "Turn off Idling?", tone: "danger" }));
+    expect(apiFetch).toHaveBeenCalledWith("/api/ops/playbooks/idling/settings", { method: "PUT", body: { mode: "off", from: "act" } });
   });
 
   it("without a check named in the link it says it cannot list them, and guesses none", async () => {

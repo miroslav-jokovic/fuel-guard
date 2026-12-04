@@ -60,7 +60,7 @@ import {
 } from "@silvicom/shared";
 import type { AuditEntry } from "../../lib/audit.js";
 import { openBreakerFor, openConnectorCase, type OpsTickMetrics } from "./breakerRails.js";
-import { auditAction, callExecutor, cancelPending, openEngineCase, shadowStop, suppressionFor } from "./runnerRails.js";
+import { auditAction, callExecutor, cancelPending, openEngineCase, readSwitchesOrNull, shadowStop, SWITCH_UNREADABLE_RECHECK_MIN, suppressionFor } from "./runnerRails.js";
 import { OPS_RUNNER_INTERVAL_MS, type AnyPlaybookRuntime, type OpsActionExecutor, type OpsDeferralOf, type OpsPlannedAction, type OpsSourceHealthReader, type OpsSuppressionReader } from "./runtime.js";
 import type { OpsRunRow, OpsSettle, OpsStore } from "./store.js";
 import { runTurn, type OpsTurnDeps } from "./turn/runTurn.js";
@@ -122,8 +122,11 @@ export async function runOne(d: OpsRunnerDeps, run: OpsRunRow): Promise<OpsRunVe
   const c = pb.contract;
   const now = d.now();
 
-  // A playbook switched off ends its open runs rather than leaving them to wake and stop again each cycle.
-  const sw = await d.store.readSwitches(run.org_id, c.key);
+  // A playbook switched off ends its open runs rather than leaving them to wake and stop again each cycle. One that
+  // could not be read holds instead: nothing acts, no step is written (the store may be what failed), the cycle does
+  // not move, and the next claim reads again.
+  const sw = await readSwitchesOrNull(d, run, c.key);
+  if (!sw) return settle("waiting", { event: "wait", dueAt: minutesFrom(now, SWITCH_UNREADABLE_RECHECK_MIN) });
   if (sw.globalDisabled || orgPlaybookMode(sw.playbookMode, sw.orgCap) === "off") return settle("cancelled", { event: "cancel", reason: KILL_SWITCH }, KILL_SWITCH);
 
   const cycle = (await d.store.countWaits(run.org_id, run, now)) + 1;
@@ -283,7 +286,9 @@ async function actOne(d: OpsRunnerDeps, run: OpsRunRow, pb: AnyPlaybookRuntime, 
   const contract = registry[a.capability];
   if (!contract || !c.actions.includes(a.capability)) return { verdict: "failed", settle: { event: "fail", reason: `action "${a.capability}" is not declared by ${c.key} or not in the registry` }, cancel: "undeclared_action" };
 
-  const sw = await d.store.readSwitches(run.org_id, c.key);
+  // Unreadable right before an action: the action does not run and the run waits, never cancels (see the top).
+  const sw = await readSwitchesOrNull(d, run, c.key);
+  if (!sw) return { verdict: "waiting", settle: { event: "wait", dueAt: minutesFrom(now, SWITCH_UNREADABLE_RECHECK_MIN) } };
   const orgMode = orgPlaybookMode(sw.playbookMode, sw.orgCap);
   const mode = effectiveMode({
     globalDisabled: sw.globalDisabled,
