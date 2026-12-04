@@ -5,6 +5,7 @@ import { writeAudit } from "../../lib/audit.js";
 import { redactNumber, sendSms, smsConfigured, type SmsLine } from "../../lib/sms.js";
 import { driverLineStops, recordDriverLineInbound, type DriverLineStop } from "./actions/driverMessageFacts.js";
 import { driverForPhone, recordSmsSend, type SmsSendRecord } from "./communicationsSenders.js";
+import { answerLineStopOrStart } from "./driverContactConsents.js";
 
 /**
  * The driver-operations texting line (D-TR19; SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS Q-TR9 (a), 0666).
@@ -198,6 +199,7 @@ export async function handleDriverLineInboundSms(admin: SupabaseClient, env: Env
   }
   if (rows.length > 0) console.log(`[driver-texts] ${stop ? "STOP" : "START"} honoured to=${redactNumber(phone)} rows=${rows.length}`);
   await tieToLedger(admin, phone, body, stop ? "stop" : "start", inboundId, now); // ORC-M4: STOP and START also move the category opt-outs (D-ORC37)
+  await tieToConsents(admin, phone, stop, body, inboundId, now); // ORC-CN0: and the consent record (D-ORC72c)
   return stop ? { ...none, stopped: rows.length, stops: await stopsOf(admin, phone, now) } : { ...none, resumed: rows.length };
 }
 
@@ -208,6 +210,20 @@ async function stopsOf(admin: SupabaseClient, phone: string, now: Date): Promise
   } catch (e) {
     console.error(`[driver-texts] STOP case subjects not read to=${redactNumber(phone)}: ${e instanceof Error ? e.message : e}`);
     return [];
+  }
+}
+
+/**
+ * ORC-CN0 (D-ORC72c): a STOP revokes, and a START restores, the driver's texts grant in `driver_contact_consents`
+ * as well as the number's row above, so the evidence never falls behind the line's send state while the line
+ * still reads `driver_text_numbers`. After the line's own work, and never able to undo it: an error is logged,
+ * the STOP above already stands (and the send path still reads the row it set).
+ */
+async function tieToConsents(admin: SupabaseClient, phone: string, stop: boolean, body: string, inboundId: string, now: Date): Promise<void> {
+  try {
+    await answerLineStopOrStart(admin, phone, stop, body, now.toISOString(), inboundId ? `sms:${inboundId}` : null);
+  } catch (e) {
+    console.error(`[driver-texts] consent ${stop ? "revocation" : "restore"} not recorded to=${redactNumber(phone)}: ${e instanceof Error ? e.message : e}`);
   }
 }
 

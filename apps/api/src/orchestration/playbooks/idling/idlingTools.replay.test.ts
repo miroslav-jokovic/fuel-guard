@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { IDLING_READ_TOOLS, ruleAnswer, type IdlingFacts } from "@silvicom/shared";
+import { IDLING_READ_TOOLS, IDLING_WORKER_READ_TOOLS, idlingWorkerCard, ruleAnswer, type IdlingFacts } from "@silvicom/shared";
 import { loadFixtures, revive } from "./replay/corpus.js";
 
 // ORC-I1's read tools over the real corpus (ORC-I0, D-ORC76): every recorded decision point production stored,
@@ -38,5 +38,21 @@ describe("idling read tools over the recorded corpus (ORC-I1 on ORC-I0)", () => 
       return ok ? [] : [`${file} ${p.at}: recorded ${p.recorded}, tool says ${said}`];
     });
     expect(disagree).toEqual([]);
+  });
+
+  it("the worker's tools give every point unique fact ids, dated, with a fact for every message slot", () => {
+    const broken = points.flatMap(({ file, p }) => {
+      const f = factsOf(p.facts);
+      if (!f) return [];
+      const facts = IDLING_WORKER_READ_TOOLS.flatMap((t) => t.read(f).facts);
+      const ids = facts.map((x) => x.id);
+      const bad = [
+        ...(new Set(ids).size === ids.length ? [] : ["duplicate ids"]),
+        ...facts.filter((x) => !Number.isFinite(Date.parse(x.observedAt))).map((x) => `undated ${x.id}`),
+        ...idlingWorkerCard.slots.filter((s) => !ids.includes(s.fromFact)).map((s) => `no fact for {${s.name}}`),
+      ];
+      return bad.map((b) => `${file} ${p.at}: ${b}`);
+    });
+    expect(broken).toEqual([]);
   });
 });

@@ -149,6 +149,8 @@ export function anonymiseFacts(raw: unknown, anon: Anonymiser, runId: string): J
   if (f.driverId) f.driverId = anon.id("drv", f.driverId);
   f.unitNumber = f.unitNumber ? anon.unit(f.unitNumber) : f.unitNumber;
   f.carrier = "Carrier";
+  // The place name is an address (ORC-I1's `{place}` slot); the gate never reads it.
+  if (f.place) f.place = "A place";
   const g = f.gate as (Gate & { now: string | Date }) | null;
   if (g) {
     // Decide the yard answer on the REAL position, then drop the outlines.
