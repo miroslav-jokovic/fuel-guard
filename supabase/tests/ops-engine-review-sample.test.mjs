@@ -6,7 +6,8 @@
 //   · a harm may still be flagged on any send, and trips the breaker;
 //   · the evidence counts only sampled decisions, and still counts every harm;
 //   · the sample is append-only, recorded once per decision, and only for this org's and this playbook's decisions;
-//   · above Watch, emptying a list or putting a winding-down truck on one is refused; lowering never is.
+//   · (0714, ORC-W1a, D-ORC63) defect 5's list rule is gone with the promotion ladder: above Watch a list may be
+//     emptied or take a winding-down truck; what stays is that a listed vehicle is the org's own and on one list.
 //
 // Run: node supabase/tests/ops-engine-review-sample.test.mjs
 import { PGlite } from "@electric-sql/pglite";
@@ -68,19 +69,18 @@ const saveState = (patch, from = null, evidence = null) =>
   sqlstate(`select * from ops_save_settings($1,'idling',$2,$3::jsonb,$4,$5::jsonb)`, [ORG, OWNER, JSON.stringify(patch), from, evidence === null ? null : JSON.stringify(evidence)]);
 const lists = async () => one(`select mode, pilot_vehicle_ids p, holdout_vehicle_ids h from ops_playbook_settings where org_id=$1 and playbook_key='idling'`, [ORG]);
 
-// ── defect 5: D-ORC34's lists hold above Watch ──────────────────────────────────────────────────────
+// ── defect 5's rule, removed by 0714 (ORC-W1a, D-ORC63): the lists are coverage, not a promotion gate ──────
 await save({ pilotVehicleIds: [V1], holdoutVehicleIds: [V2] });
 await save({ mode: "confirm" }, "watch", { reviewed: 100 });
-ok("in confirm, emptying the holdout is refused and the lists are unchanged",
-  (await saveState({ holdoutVehicleIds: [] })) === "22023" && (await lists()).h.length === 1);
-ok("in confirm, emptying the pilot is refused", (await saveState({ pilotVehicleIds: [] })) === "22023");
-ok("in confirm, a winding-down truck cannot join the pilot", (await saveState({ pilotVehicleIds: [V1, WINDING] })) === "22023");
-ok("in confirm, a winding-down truck cannot join the holdout", (await saveState({ holdoutVehicleIds: [WINDING] })) === "22023");
-ok("in confirm, swapping in another active truck is allowed", (await save({ pilotVehicleIds: [V1, V3] })).mode === "confirm" && (await lists()).p.length === 2);
-ok("in confirm, a change that touches no list is not held to the lists", (await save({ limits: { perOrgPerDay: 10 } })).mode === "confirm");
-await db.query(`update vehicles set winding_down = true where id = $1`, [V3]); // a pilot truck starts winding down
-ok("a truck that winds down later does not block a limits change, but does block the next list edit",
-  (await save({ limits: { perOrgPerDay: 9 } })).mode === "confirm" && (await saveState({ holdoutVehicleIds: [V2] })) === "22023");
+ok("in confirm, emptying the holdout is written (0714: no D-ORC34 list rule above watch)",
+  (await save({ holdoutVehicleIds: [] })).mode === "confirm" && (await lists()).h.length === 0);
+ok("in confirm, emptying the pilot is written — an empty pilot with pilotAll false still covers nobody (D-ORC64)",
+  (await save({ pilotVehicleIds: [] })).mode === "confirm" && (await lists()).p.length === 0);
+ok("in confirm, a winding-down truck may join a list", (await save({ pilotVehicleIds: [V1, WINDING] })).mode === "confirm");
+ok("a vehicle on both lists is still refused (23514) above watch too", (await saveState({ holdoutVehicleIds: [V1] })) === "23514");
+await db.query(`update vehicles set winding_down = true where id = $1`, [V3]);
+ok("a truck that winds down blocks neither a limits change nor the next list edit",
+  (await save({ limits: { perOrgPerDay: 9 } })).mode === "confirm" && (await save({ holdoutVehicleIds: [V2, V3] })).mode === "confirm");
 ok("lowering to watch while editing the lists is never refused — the kill switch stays one",
   (await save({ mode: "watch", holdoutVehicleIds: [] }, "confirm")).mode === "watch");
 ok("a playbook the route says is not about vehicles keeps no lists above watch",

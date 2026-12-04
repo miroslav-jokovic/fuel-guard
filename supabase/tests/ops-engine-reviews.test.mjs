@@ -2,11 +2,10 @@
 // docs/plans/architecture/OPERATIONS-ORCHESTRATOR-PLAN.md §4b D-ORC31–D-ORC34).
 //
 // What these pin (§8.3b's "Proven by" for ORC-K5, plus the rules each depends on):
-//   · an empty pilot promotes nobody — leaving Watch needs a pilot AND a holdout of active vehicles;
-//   · an overlapping list is refused;
+//   · an overlapping list is refused; (0714, ORC-W1a, D-ORC63) leaving Watch no longer needs a pilot, a holdout or
+//     counsel's attestation — those were the promotion ladder's, and coverage is `pilotAll` or the pilot list (D-ORC64);
 //   · a harmful send demotes the playbook to watch, as policy:ops-breaker, and records ONE harm_flagged event —
 //     the need for the urgent engine case, which ORC-K6 opens through followups.open_case (lane C's ORC-C4);
-//   · `act` of a driver-facing playbook without counsel's attestation is refused;
 //   · a review is append-only, the newest per decision × reviewer counts, nobody grades their own approval, and
 //     only a send can be harmful;
 //   · the evidence counts only the versions asked for, from when the mode was entered, with its calendar span.
@@ -81,54 +80,38 @@ const saveState = (playbook, patch, from = null, evidence = null) =>
 const modeOf = async (playbook) => (await one(`select mode from ops_playbook_settings where org_id=$1 and playbook_key=$2`, [ORG, playbook]))?.mode ?? null;
 const promotionCount = async (playbook) => (await one(`select count(*)::int n from ops_promotions where org_id=$1 and playbook_key=$2`, [ORG, playbook])).n;
 
-ok("an empty pilot promotes nobody: leaving watch with no pilot and no holdout is refused, and nothing is written",
-  (await saveState("idling", { mode: "confirm" }, "watch")) === "22023" && (await modeOf("idling")) === null && (await promotionCount("idling")) === 0);
+ok("leaving watch with no pilot and no holdout is written with its promotion row (0714: the ladder's lists are gone)",
+  (await save("idling", { mode: "confirm" }, "watch")).mode === "confirm" && (await promotionCount("idling")) === 1);
+ok("lowering needs no list and no evidence", (await save("idling", { mode: "watch" }, "confirm")).mode === "watch");
 await save("idling", { pilotVehicleIds: [V1] });
-ok("a pilot without a holdout still cannot leave watch",
-  (await saveState("idling", { mode: "confirm" }, "watch")) === "22023" && (await modeOf("idling")) === "watch");
 ok("an overlapping list is refused (23514) and nothing changes",
   (await saveState("idling", { holdoutVehicleIds: [V1] })) === "23514" &&
   (await one(`select holdout_vehicle_ids h from ops_playbook_settings where org_id=$1 and playbook_key='idling'`, [ORG])).h.length === 0);
 ok("an overlap is refused even when both lists arrive in one patch",
   (await saveState("idling", { pilotVehicleIds: [V2], holdoutVehicleIds: [V2] })) === "23514");
-await save("idling", { holdoutVehicleIds: [WINDING] });
-ok("a holdout truck that is winding down keeps the playbook in watch", (await saveState("idling", { mode: "confirm" }, "watch")) === "22023");
-await save("idling", { holdoutVehicleIds: [V2] });
-const toConfirm = await save("idling", { mode: "confirm" }, "watch", { reviewed: 100, real: 96 });
-ok("with a pilot and a holdout of active vehicles, watch → confirm is written with its promotion row",
-  toConfirm.mode === "confirm" && toConfirm.promotion_id !== null && (await promotionCount("idling")) === 1);
-ok("lowering needs no list and no evidence", (await save("idling", { mode: "watch" }, "confirm")).mode === "watch");
-ok("a playbook the route says is not about vehicles leaves watch with empty lists",
-  (await save("connector_watch", { mode: "confirm" }, "watch", { vehicleSubjects: false })).mode === "confirm");
+ok("a winding-down holdout truck no longer keeps the playbook in watch",
+  (await save("idling", { holdoutVehicleIds: [WINDING] })).mode === "watch" && (await save("idling", { mode: "confirm" }, "watch")).mode === "confirm");
+await save("idling", { mode: "watch", holdoutVehicleIds: [V2] }, "confirm");
 
-ok("act of a driver-facing playbook without counsel's attestation is refused",
-  (await saveState("connector_watch", { mode: "act" }, "confirm", { vehicleSubjects: false })) === "22023" && (await modeOf("connector_watch")) === "confirm");
-ok("an attestation dated in the future is refused",
-  (await saveState("connector_watch", { mode: "act" }, "confirm", { attestation: { reference: "Counsel memo 7", date: "2999-01-01" } })) === "22023");
-ok("an attestation with no reference is refused",
-  (await saveState("connector_watch", { mode: "act" }, "confirm", { attestation: { reference: " ", date: "2026-11-30" } })) === "22023");
-const toAct = await save("connector_watch", { mode: "act" }, "confirm", { attestation: { reference: "Counsel memo 7", date: "2026-11-30" } });
-const actRow = await one(`select evidence from ops_promotions where id=$1`, [toAct.promotion_id]);
-ok("with counsel's reference and date, act is written and the promotion row carries the attestation",
-  toAct.mode === "act" && actRow.evidence.attestation.reference === "Counsel memo 7");
-ok("a playbook the route says reaches no driver goes to act without one",
-  (await save("card_watch", { mode: "confirm" }, "watch", { vehicleSubjects: false })).mode === "confirm" &&
-  (await save("card_watch", { mode: "act" }, "confirm", { driverFacing: false })).mode === "act");
+const toAct = await save("connector_watch", { mode: "act" }, "watch", { vehicleSubjects: false });
+ok("act of a driver-facing playbook needs no attestation in the database (0714); the switch's row is still written",
+  toAct.mode === "act" && toAct.promotion_id !== null && (await modeOf("connector_watch")) === "act");
+const attested = await save("card_watch", { mode: "act" }, "watch", { attestation: { reference: "Counsel memo 7", date: "2026-11-30" } });
+ok("evidence given is still carried on the switch's row as given",
+  (await one(`select evidence from ops_promotions where id=$1`, [attested.promotion_id])).evidence.attestation.reference === "Counsel memo 7");
 
-ok("pilot: all is refused while the playbook is in watch (it follows the pilot, never precedes it)",
-  (await saveState("idling", { pilotAll: true })) === "22023");
-ok("pilot: all is written for a playbook in act, and never on the cap row",
-  (await save("connector_watch", { pilotAll: true })).mode === "act" &&
-  (await one(`select pilot_all from ops_playbook_settings where org_id=$1 and playbook_key='connector_watch'`, [ORG])).pilot_all === true &&
+ok("pilot: all is written while the playbook is in watch (D-ORC64: coverage is its own setting), never on the cap row",
+  (await save("idling", { pilotAll: true })).mode === "watch" &&
+  (await one(`select pilot_all from ops_playbook_settings where org_id=$1 and playbook_key='idling'`, [ORG])).pilot_all === true &&
   (await saveState("*", { pilotAll: true })) === "22023");
 await save("card_watch", { pilotAll: true });
-ok("lowering a fleet-wide playbook to watch is never refused, and it clears pilot: all",
-  (await save("card_watch", { mode: "watch" }, "act")).mode === "watch" &&
-  (await one(`select pilot_all from ops_playbook_settings where org_id=$1 and playbook_key='card_watch'`, [ORG])).pilot_all === false);
+ok("lowering a fleet-wide playbook is never refused, and keeps its coverage for when it is switched back on",
+  (await save("card_watch", { mode: "off" }, "act")).mode === "off" &&
+  (await one(`select pilot_all from ops_playbook_settings where org_id=$1 and playbook_key='card_watch'`, [ORG])).pilot_all === true);
+await save("idling", { pilotAll: false });
 
 // ── runs, steps and actions as the runner writes them ─────────────────────────────────────────────────
-await save("idling", { mode: "confirm" }, "watch", { reviewed: 100 });
-await save("idling", { mode: "act" }, "confirm", { attestation: { reference: "Counsel memo 7", date: "2026-11-30" } });
+await save("idling", { mode: "act" }, "watch");
 async function run(subject, version = 3) {
   const s = await one(`select * from ops_start_run($1,'idling',$2,'vehicle',$3)`, [ORG, version, subject]);
   return one(`select id, created_at, version from ops_playbook_runs where id=$1`, [s.run_id]);
@@ -185,6 +168,9 @@ const R2 = await run("truck-2");
 await step(R2, "first", 1, "act", "would_act");
 await sampled(R2, "first", 1);
 const rv1 = await review(REVIEWER, R2, "first", 1, "not_real");
+// "Newest" is created_at, then id: two inserts in the same PGlite clock tick tie, and the tie falls to a random uuid —
+// seen once as "a correction counts" failing (2026-12-04). A person's correction is never in the same tick.
+await new Promise((r) => setTimeout(r, 5));
 await review(REVIEWER, R2, "first", 1, "real");
 const rows = await all(`select verdict, playbook_version from ops_reviews where run_id=$1 order by created_at`, [R2.id]);
 ok("a review of a would_act is recorded with the step's version; a correction is a new row", rv1.demoted === false && rows.length === 2 && rows[0].playbook_version === 3);
