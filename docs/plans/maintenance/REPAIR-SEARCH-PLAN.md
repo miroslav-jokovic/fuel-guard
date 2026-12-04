@@ -941,4 +941,20 @@ Append one entry per merged step, at the end, with the PR number and date.
   - **Tests.** Mutation checks: version check, append-only, cross-tenant shop. The two "land on the open case"
     paths each cover the other, and removing both aborts the matrix.
   - The RLS seeder pins a list-opened truck case.
+- **2026-12-04 — RS5b** (built by the driver-app lane, owner ruling Q-DA3; nothing was claiming it).
+  - **Routes.** `/api/breakdowns`: `GET /` (`state` open, closed or all), `GET /:id` (with its events),
+    `POST /` (open, or land on the unit's open case: 201 or 200), `POST /:id/acts` (`version`, `action`, `payload`).
+    Module `roadrepair` first, so everything ships dark.
+  - **Who.** Read: `view` on Dispatch or Maintenance; act: `manage` on either (D-IRS6). The routes serve both screens,
+    so they are gated by section, not surface (D-SURF5). **Q-IRS12's default therefore lands on the screens:** with
+    section gates alone a technician (Maintenance `manage`) can act through the API, so the pages' slice must set
+    both surfaces' `startsOnFor` to admin, fleet manager and dispatcher, and decide whether the API should also ask
+    `holdsSurface` for either screen. Recorded here rather than guessed, because no surface exists yet to ask.
+  - **No rule of its own.** The payload is checked by `act_on_breakdown` (BD004); the API caps it at 4 KB in bytes and
+    maps BD001–BD004 to 404, 409, 409, 422. An office caller cannot send `opened_from = 'driver_app'`; the driver's
+    route (S8a) stamps it.
+  - **Audit.** `roadrepair.breakdown_opened` (only when created) and `roadrepair.breakdown_acted`, with the act and the
+    case, never the note or problem text.
+  - **Tests.** `breakdowns.test.ts` (route, 10), `breakdownContract.test.ts` (2), and the matrix now holds the four
+    shared lists equal to 0681's CHECKs (41/41).
 
