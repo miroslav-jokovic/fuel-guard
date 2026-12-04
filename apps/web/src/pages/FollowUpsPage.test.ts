@@ -28,7 +28,7 @@ const lines = [
 
 /** The API's answer for the desk under test (D-ORC41): the shop's desk unless a test says otherwise. */
 const COUNTS = { maintenance: 0, idling: 0, safety: 3, compliance: 0, route: 0 };
-const shopDesk = () => ({ lines, desk: "maintenance", categories: ["maintenance", "idling"], onCall: null as number | null, counts: COUNTS, closedLimit: 200 });
+const shopDesk = () => ({ lines, desk: "maintenance", categories: ["maintenance"], onCall: null as number | null, counts: COUNTS, closedLimit: 200 });
 let listData = shopDesk();
 /** What the page asked for: its desk and tab. */
 const asked: { desk: string; category: string }[] = [];
@@ -199,25 +199,31 @@ describe("FollowUpsPage — one desk per section (OPERATIONS-ORCHESTRATOR-PLAN D
   });
 });
 
-describe("FollowUpsPage — the one Idling tab: cases on top, watched stops beneath (IDLE-TEXTS IT4, D-IT11, D-ORC41)", () => {
+describe("FollowUpsPage — idling cases on dispatch's desk, idle stops on the shop's (IDLE-TEXTS IT4, D-IT11, D-ORC92)", () => {
   beforeEach(() => {
     listData = shopDesk();
     asked.length = 0;
   });
   const stopRows = (w: Awaited<ReturnType<typeof mountAt>>["w"]) => w.get("[data-test=idle-stops]").findAll("tbody tr").map((tr) => tr.text());
 
-  it("is ONE tab: the idling cases listed first, the stops beneath on the same tab", async () => {
+  it("gives the shop's desk ONE Idle stops tab, the stops alone: no case list, and the desk asked for its All", async () => {
+    const { w } = await mountAt("/shop/follow-ups?category=idle_stops");
+    expect(w.findAll("[role=tab]").filter((t) => t.text().startsWith("Idle stops"))).toHaveLength(1);
+    expect(w.findAll("[role=tab]").filter((t) => t.text().startsWith("Idling"))).toHaveLength(0);
+    expect(asked.at(-1)).toEqual({ desk: "maintenance", category: "all" });
+    expect(w.find("[data-follow-up-list]").exists()).toBe(false);
+    expect(w.find("[data-test=idle-stops]").exists()).toBe(true);
+  });
+
+  it("opens the stops from a link written before D-ORC92 (`/shop/follow-ups?category=idling`)", async () => {
     const { w } = await mountAt("/shop/follow-ups?category=idling");
-    expect(w.findAll("[role=tab]").filter((t) => t.text().startsWith("Idling"))).toHaveLength(1);
-    expect(asked.at(-1)).toEqual({ desk: "maintenance", category: "idling" });
-    const cases = w.get("[data-follow-up-list]").element;
-    const stops = w.get("[data-test=idle-stops]").element;
-    expect(cases.compareDocumentPosition(stops) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(w.find("[data-test=idle-stops]").exists()).toBe(true);
+    expect(asked.at(-1)).toEqual({ desk: "maintenance", category: "all" });
   });
 
   it("lists idle stops with the gate's decision and reason, and says Watch sends nothing", async () => {
-    const { w } = await mountAt("/shop/follow-ups?category=idling");
-    expect(w.text()).toContain("Idling");
+    const { w } = await mountAt("/shop/follow-ups?category=idle_stops");
+    expect(w.text()).toContain("Idle stops");
     expect(w.find("[data-test=idle-mode-note]").text()).toContain("nothing is sent to drivers");
     const rows = stopRows(w);
     expect(rows).toHaveLength(2);
@@ -246,16 +252,19 @@ describe("FollowUpsPage — the one Idling tab: cases on top, watched stops bene
     expect(rowOf("731").findAll(".ring-inset")).toHaveLength(0);
   });
 
-  it("is not offered where the API's desk lists no idling — the screen `/api/idle/episodes` asks too", async () => {
-    listData = { ...shopDesk(), categories: ["maintenance"] };
-    const { w } = await mountAt("/shop/follow-ups?category=idling");
+  it("lists idling CASES on dispatch's desk like any category, with no stops beneath them", async () => {
+    listData = { ...shopDesk(), desk: "dispatch", categories: ["route", "idling"] };
+    const { w } = await mountAt("/loads/follow-ups?category=idling", "dispatch");
+    expect(asked.at(-1)).toEqual({ desk: "dispatch", category: "idling" });
+    expect(w.find("[data-follow-up-list]").exists()).toBe(true);
     expect(w.find("[data-test=idle-stops]").exists()).toBe(false);
   });
 
-  it("is never offered on dispatch's Route follow-ups screen", async () => {
-    listData = { ...shopDesk(), desk: "dispatch", categories: ["route"] };
-    const { w } = await mountAt("/loads/follow-ups?category=idling", "dispatch");
+  it("never offers the Idle stops tab on dispatch's desk — `/api/idle/episodes` asks the shop's screen", async () => {
+    listData = { ...shopDesk(), desk: "dispatch", categories: ["route", "idling"] };
+    const { w } = await mountAt("/loads/follow-ups?category=idle_stops", "dispatch");
     expect(asked.at(-1)?.category).toBe("all");
+    expect(w.findAll("[role=tab]").filter((t) => t.text().startsWith("Idle stops"))).toHaveLength(0);
     expect(w.find("[data-test=idle-stops]").exists()).toBe(false);
   });
 });

@@ -8,6 +8,7 @@ import {
   canSeeCase,
   caseAccess,
   deskCategories,
+  IDLE_STOPS_DESK,
   deskView,
   escalationReachProblems,
   FOLLOW_UP_CATEGORY_SECTION,
@@ -46,12 +47,14 @@ const DECLARED: ReachablePlaybook[] = (Object.values(playbookDeclarations) as un
 );
 
 describe("FOLLOW_UP_CATEGORY_SECTION — every category has one owning section and a desk (D-ORC41)", () => {
-  it("maps each category as ruled, and idling is the maintenance desk's", () => {
-    expect(FOLLOW_UP_CATEGORY_SECTION).toEqual({ maintenance: "maintenance", idling: "maintenance", safety: "safety", compliance: "safety", route: "dispatch" });
+  it("maps each category as ruled, and idling cases are the dispatch desk's (D-ORC92)", () => {
+    expect(FOLLOW_UP_CATEGORY_SECTION).toEqual({ maintenance: "maintenance", idling: "dispatch", safety: "safety", compliance: "safety", route: "dispatch" });
     expect(FOLLOW_UP_DESK_SECTIONS).toEqual(["maintenance", "safety", "dispatch"]);
-    expect(deskCategories("maintenance")).toEqual(["maintenance", "idling"]);
+    expect(deskCategories("maintenance")).toEqual(["maintenance"]);
     expect(deskCategories("safety")).toEqual(["safety", "compliance"]);
-    expect(deskCategories("dispatch")).toEqual(["route"]);
+    expect(deskCategories("dispatch")).toEqual(["route", "idling"]);
+    // The stops stay on the shop's desk (D-ORC92); the stops' route and the desk's tab both read this.
+    expect(IDLE_STOPS_DESK).toBe("maintenance");
     expect(FOLLOW_UP_DESK_SECTIONS.flatMap(deskCategories).sort()).toEqual([...FOLLOW_UP_CATEGORIES].sort());
   });
 
@@ -71,12 +74,12 @@ describe("deskView / caseAccess — seeing needs the desk, acting needs manage o
     expect(deskView("maintenance", sm)).toEqual({ categories: [], actsOn: [], onCall: false });
   });
 
-  it("an auditor reads every desk and acts on none; a technician works the shop desk alone and is never on call", () => {
+  it("an auditor reads every desk and acts on none; a technician works the shop desk alone, without idling cases, and is never on call", () => {
     const auditor = caseAccess(caller("auditor"));
     expect(auditor.categories.sort()).toEqual([...FOLLOW_UP_CATEGORIES].sort());
     expect(auditor.actsOn).toEqual([]);
     expect(auditor.onCallUrgent).toBe(false);
-    expect(caseAccess(caller("technician"))).toEqual({ categories: ["maintenance", "idling"], actsOn: ["maintenance", "idling"], onCallUrgent: false });
+    expect(caseAccess(caller("technician"))).toEqual({ categories: ["maintenance"], actsOn: ["maintenance"], onCallUrgent: false });
   });
 
   it("an on-call safety manager may open an URGENT case of any desk, and only an urgent one", () => {

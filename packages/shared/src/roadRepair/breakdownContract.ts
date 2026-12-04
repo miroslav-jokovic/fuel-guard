@@ -1,0 +1,108 @@
+import { z } from "zod";
+import { recordId } from "../recordId.js";
+
+/**
+ * The breakdown case's API contract (REPAIR-SEARCH-PLAN RS5b, D-IRS2). The lists are 0681's CHECKs and the cases of
+ * `act_on_breakdown`; `supabase/tests/breakdowns.test.mjs` holds each equal to its SQL, so a list that drifts from
+ * the database fails there, not in production.
+ */
+export const BREAKDOWN_STATUSES = ["open", "shop_chosen", "driver_sent", "in_repair", "closed"] as const;
+export type BreakdownStatus = (typeof BREAKDOWN_STATUSES)[number];
+
+/** Every act `act_on_breakdown` takes. `opened` is an event kind, never an act: opening is `open_breakdown`. */
+export const BREAKDOWN_ACTIONS = [
+  "located", "described", "searched", "called", "chosen", "sent_to_driver", "linked_work_order", "note", "closed",
+] as const;
+export type BreakdownAction = (typeof BREAKDOWN_ACTIONS)[number];
+
+export const BREAKDOWN_CLOSE_REASONS = ["repaired_on_road", "repaired_in_shop", "towed_in", "not_needed", "duplicate"] as const;
+export type BreakdownCloseReason = (typeof BREAKDOWN_CLOSE_REASONS)[number];
+
+/**
+ * Where an office person opens a case from. `driver_app` is 0681's fourth value, and it is not here on purpose: the
+ * driver's own route (S8a, DRIVER-APP-ENTERPRISE-PLAN Q-DA3) stamps it, so no office caller can claim a driver opened it.
+ */
+export const OFFICE_BREAKDOWN_ORIGINS = ["follow_up", "unit_page", "list"] as const;
+
+export const breakdownOpenRequestSchema = z
+  .discriminatedUnion("unit_kind", [
+    z.object({ unit_kind: z.literal("truck"), vehicle_id: recordId() }).strict(),
+    z.object({ unit_kind: z.literal("trailer"), trailer_id: recordId() }).strict(),
+  ])
+  .and(
+    z.object({
+      opened_from: z.enum(OFFICE_BREAKDOWN_ORIGINS),
+      follow_up_id: recordId().optional(),
+    }),
+  )
+  .refine((v) => (v.opened_from === "follow_up") === (v.follow_up_id !== undefined), {
+    message: "A case opened from a follow-up names that follow-up, and only then",
+    path: ["follow_up_id"],
+  });
+export type BreakdownOpenRequest = z.infer<typeof breakdownOpenRequestSchema>;
+
+/**
+ * One act. The payload's shape belongs to the act and is checked by `act_on_breakdown` itself (BD004): the database
+ * is the one place every caller passes, so a second copy of each act's rules here would be a second answer. The 4 KB
+ * cap is 0681's own on `breakdown_events.payload`.
+ */
+/** UTF-8 length without TextEncoder: this package carries no DOM or Node lib, and Postgres counts bytes, not chars. */
+const utf8Bytes = (s: string): number => encodeURIComponent(s).replace(/%[0-9A-F]{2}/g, "x").length;
+
+export const breakdownActRequestSchema = z.object({
+  version: z.number().int().min(1),
+  action: z.enum(BREAKDOWN_ACTIONS),
+  payload: z
+    .record(z.string(), z.unknown())
+    .default({})
+    .refine((p) => utf8Bytes(JSON.stringify(p)) <= 4096, "An act's details are at most 4 KB"),
+});
+export type BreakdownActRequest = z.infer<typeof breakdownActRequestSchema>;
+
+export const breakdownListQuerySchema = z.object({ state: z.enum(["open", "closed", "all"]).default("open") });
+export type BreakdownListQuery = z.infer<typeof breakdownListQuerySchema>;
+
+export interface BreakdownSummary {
+  id: string;
+  unitKind: "truck" | "trailer";
+  vehicleId: string | null;
+  trailerId: string | null;
+  status: BreakdownStatus;
+  openedFrom: (typeof OFFICE_BREAKDOWN_ORIGINS)[number] | "driver_app";
+  problemChips: string[];
+  problemNote: string | null;
+  canMove: boolean | null;
+  loaded: boolean | null;
+  hazmat: boolean | null;
+  reeferRunning: boolean | null;
+  origin: { lat: number; lng: number; source: "samsara_stored" | "samsara_live" | "manual"; at: string } | null;
+  chosenShopId: string | null;
+  fleetpalWorkOrderId: string | null;
+  closeReason: BreakdownCloseReason | null;
+  closedAt: string | null;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BreakdownEvent {
+  id: string;
+  kind: "opened" | BreakdownAction;
+  fromStatus: BreakdownStatus | null;
+  toStatus: BreakdownStatus;
+  payload: Record<string, unknown>;
+  actorId: string | null;
+  at: string;
+}
+
+export interface BreakdownDetail extends BreakdownSummary {
+  events: BreakdownEvent[];
+}
+
+/** 0681's SQLSTATEs → the API's answer. BD005 (append-only) is never reached through the RPCs and stays a 500. */
+export const BREAKDOWN_ERRORS: Record<string, { status: number; code: string; message: string }> = {
+  BD001: { status: 404, code: "not_found", message: "That breakdown, unit, follow-up or shop is not in this organization" },
+  BD002: { status: 409, code: "conflict", message: "Somebody else changed this breakdown — reload it and try again" },
+  BD003: { status: 409, code: "invalid_action", message: "That step is not possible for a breakdown in this state" },
+  BD004: { status: 422, code: "missing_value", message: "That step is missing a value it needs" },
+};

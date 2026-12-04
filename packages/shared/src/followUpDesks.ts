@@ -17,17 +17,22 @@ import { FOLLOW_UP_ON_CALL_ROLES } from "./followUpEscalation.js";
  * Route follow-ups showed Route alone (WARNING-DESK-PLAN D-WD13). A safety manager holds `maintenance: none`,
  * so the people on call for a critical safety case could not open the case at all (orchestrator-log
  * 2026-12-03-ORC-C3.md, finding 1). D-ORC41's answer is a desk per owning section, filtered to its
- * categories, and the safety desk is new. `idling` belongs to maintenance: the truck's idle stops are on
- * that desk's Idling tab already (IDLE-TEXTS D-IT11, 0684 "beside the stops").
+ * categories, and the safety desk is new. `idling` cases are dispatch's (D-ORC92, ruling Q-ORC48, 2026-12-04):
+ * an idling case is "the driver did not answer, call him", the idling worker escalates it to the truck's own
+ * dispatcher (Q-ORC32), and a rung whose people cannot open the desk is refused by the reachability check. The
+ * Idling tab's list of idle STOPS stays on maintenance (IDLE-TEXTS D-IT11, 0684 "beside the stops") — it is
+ * history, not the case.
  *
  * Pure: no clock, no I/O.
  */
 export const FOLLOW_UP_CATEGORY_SECTION = {
   maintenance: "maintenance",
-  idling: "maintenance",
   safety: "safety",
   compliance: "safety",
   route: "dispatch",
+  // Last on purpose: `FOLLOW_UP_DESK_SECTIONS` is this map's values in order, and that order is the desk a caller
+  // who names none is given. Idling above `safety` would put dispatch before safety (D-ORC92 moved no desk).
+  idling: "dispatch",
 } as const satisfies Record<FollowUpCategory, AppSection>;
 
 /** A section that owns at least one category, so has a desk. */
@@ -42,6 +47,14 @@ export const FOLLOW_UP_DESK_SURFACES: Readonly<Record<FollowUpDeskSection, strin
   safety: "safety.follow-ups",
   dispatch: "dispatch.route-follow-ups",
 };
+
+/**
+ * The desk that shows the watched idle STOPS (IDLE-TEXTS IT4, `/api/idle/episodes`), which D-ORC92 keeps on
+ * maintenance while idling CASES move to dispatch: the stops are the shop's history of every parked truck, ~300
+ * a day, not a call queue (D-IT12). Named once, so the stops' route gate and the desk's Idle stops tab read the
+ * same answer and cannot part.
+ */
+export const IDLE_STOPS_DESK: FollowUpDeskSection = "maintenance";
 
 /**
  * The bell's entity type for a case (OPERATIONS-ORCHESTRATOR-PLAN ORC-K6b, the C4 reach ruling (a)): `follow_up:<desk>`,
