@@ -473,6 +473,12 @@ const API_ALLOW = new Set([
   // DF-12 (S8b, D-DA8): the driver's own HOS clocks. `driver_hos_clocks` is raw and sealed to samsara, so the me-surface
   // reads it through samsara's `readDriverHosClock`, as the dispatch board reads it through `readHosClocks`.
   "driver-app -> samsara",
+  // DF-13 (S8f): the driver's own idle hours ARE their row of the Idling page's Drivers tab, read through idle's
+  // `readIdleDriverBoard` — the same figure, never a second computation for the app.
+  "driver-app -> idle",
+  // DF-19 (S8h): a driver's referral enters by recruiting's one lead door (`acceptDriverReferral`), never a second
+  // insert into recruiting_leads.
+  "driver-app -> recruiting",
   // The hazmat me-surface resolves the calling driver the same way the main one does.
   "hazmat -> driver-app",
   // Every scheduler leans on org's job bookkeeping (start/finish/heartbeat — the SKIP LOCKED
@@ -512,6 +518,10 @@ const API_ALLOW = new Set([
   //   the owner's index so the email and the page cannot disagree. Neither imports anything of insights'.
   "insights -> followups",
   "insights -> samsara",
+  // · insights -> roster — the operations briefing's tire list (ORC-R1 detail, 2026-12-04) names each truck,
+  //   trailer and driver with roster's `readSamsaraSubjects`, the read the Follow-ups desk draws its lines with,
+  //   so the email and the desk name the same people. roster imports nothing insights'.
+  "insights -> roster",
   // · insights -> ops — the Operations page (OPERATIONS-ORCHESTRATOR-PLAN ORC-R2, D-ORC28): each check's mode, day,
   //   confirmations and harm breaker are ops' `readPlaybookOverview`, read through its index; ops imports no module.
   "insights -> ops",

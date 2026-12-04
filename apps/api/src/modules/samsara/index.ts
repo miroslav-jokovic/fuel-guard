@@ -104,6 +104,8 @@ export {
   listWarningsUpdatedSince,
   listActiveWarnings,
   listSubjectWarnings,
+  // The daily briefing's tire list (insights), the same rows the desk counts.
+  listTireWarnings,
   type StoredWarning,
   type SubjectWarningQuery,
 } from "./warnings/warningReads.js";

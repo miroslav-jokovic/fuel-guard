@@ -149,8 +149,8 @@ describe("GET /api/surface-access", () => {
     // is gated per tool by the section matrix instead (F21 R5, D-AI1). Lumper fees is the third: dispatch
     // and billing share it and no section holds both (LUMPER-REVISED-RC-PLAN D-LRC11). API access is the fourth:
     // any office role may ask for a token, an admin alone issues one (INTEGRATION-API-PLAN D-API23). The operations
-    // screens (Briefings, and the Operations page since ORC-R2) are Q-ORC7's three roles, which no section holds.
-    expect(body.surfaces.filter((s) => s.section === null).map((s) => s.key).sort()).toEqual(["admin.settings.api", "ask-ai", "chat.teams", "dispatch.lumper-cases", "ops.briefings", "ops.overview"]);
+    // screens left this list in ORC-W0 (D-ORC57): admin-only children of Automatic checks, so nothing an org answers.
+    expect(body.surfaces.filter((s) => s.section === null).map((s) => s.key).sort()).toEqual(["admin.settings.api", "ask-ai", "chat.teams", "dispatch.lumper-cases"]);
   });
 
   /**

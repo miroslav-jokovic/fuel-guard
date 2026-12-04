@@ -1,0 +1,68 @@
+{
+ "name": "2026-12-04-b4e4fd4708",
+ "about": "Idling stop of 2026-12-04 in LA, 16 min: held throughout; ended moved.",
+ "input": {
+  "points": [
+   {
+    "at": "2026-12-04T13:46:14.075887+00:00",
+    "kind": "verify",
+    "attempt": 1,
+    "recorded": "hold:not_idle",
+    "facts": {
+     "gate": {
+      "hos": null,
+      "now": "2026-12-04T13:46:11.969Z",
+      "stops": [],
+      "yards": [],
+      "driver": null,
+      "hasApu": null,
+      "episode": {
+       "state": "LA",
+       "latest": {
+        "lat": 30.477722,
+        "lng": -82.864031,
+        "speedMph": 6.196,
+        "sampledAt": "2026-12-04T13:46:07.029+00:00",
+        "engineState": "On"
+       },
+       "idleSince": "2026-12-04T13:28:47+00:00",
+       "startedAt": {
+        "lat": 30.477626,
+        "lng": -82.864724
+       },
+       "textsSent": []
+      },
+      "airTempF": null,
+      "ptoActive": null,
+      "incidentDriverId": null
+     },
+     "open": true,
+     "carrier": "Carrier",
+     "driverId": null,
+     "position": {
+      "sampledAt": "2026-12-04T13:46:07.029+00:00"
+     },
+     "unitNumber": "",
+     "idleMinutes": 17.41615
+    }
+   }
+  ]
+ },
+ "expect": "held",
+ "outcome": {
+  "run_state": "resolved",
+  "run_outcome": "fixed",
+  "run_reason": null,
+  "episode_end_reason": "moved",
+  "ended_min_after_first_text": null,
+  "stopped_within_15_min": null,
+  "idle_minutes": 16,
+  "texted_by_idle_texts": []
+ },
+ "recorded": {
+  "source": "production",
+  "exported_at": "2026-12-04T14:59:06.695Z",
+  "playbook_version": 1,
+  "anonymised": true
+ }
+}

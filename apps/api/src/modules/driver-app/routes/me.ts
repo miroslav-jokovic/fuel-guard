@@ -5,7 +5,10 @@ import {
   changeEquipmentRequestSchema,
   driverHosState,
   orgCallLines,
+  type DriverHomeTimeResponse,
   type DriverHosResponse,
+  type DriverIdleResponse,
+  driverIdleQuerySchema,
   endShiftRequestSchema,
   scoreLeaderboardEnabled,
   startShiftRequestSchema,
@@ -27,7 +30,11 @@ import {
   type DutyResult,
 } from "../dutySessions.js";
 import { meLoadsRouter } from "./meLoads.js";
+import { meReferralsRouter } from "./meReferrals.js";
+import type { ConfiguredRecipients } from "../../recruiting/index.js";
 import { readDriverHosClock } from "../../samsara/index.js";
+import { readDriverHomeTime } from "../../roster/index.js";
+import { readIdleDriverBoard } from "../../idle/index.js";
 import { getDriverLeaderboard, getDriverScore } from "../../performance/index.js";
 import { getResolvedFeatures } from "../driverAppFeatures.js";
 import { requestClosure } from "../accountClosure.js";
@@ -37,7 +44,7 @@ import { requestClosure } from "../accountClosure.js";
  * from the verified JWT (req.auth) — never from the request body. RLS (0084/0086) is the real
  * boundary; these endpoints add server logic + audit on top.
  */
-export function meRouter(): Router {
+export function meRouter(deps: { recipientsFor: (admin: SupabaseClient) => ConfiguredRecipients }): Router {
   const router = Router();
   router.use(requireAuth);
   // D57: per-`sub` write limits + daily caps. After requireAuth, because the key IS the JWT sub.
@@ -244,6 +251,53 @@ export function meRouter(): Router {
     }),
   );
 
+  // ── Home time, read side (DF-18, S8e, D-HT21) ─────────────────────────────────────────────────
+  // The live period and the last that ended, by the office's one state rule. Asking for home time waits on B-MK8.
+  router.get(
+    "/home-time",
+    ...driverOnly,
+    asyncHandler(async (req, res) => {
+      const admin = getSupabaseAdmin(getAppLocals(req).env);
+      const orgId = req.auth!.orgId!;
+      const driverId = await resolveDriverId(admin, orgId, req.auth!.userId);
+      if (!driverId) {
+        res.status(404).json(apiError("no_driver_record", "No driver record is linked to this account"));
+        return;
+      }
+      const body: DriverHomeTimeResponse = await readDriverHomeTime(admin, orgId, driverId, new Date());
+      res.json(body);
+    }),
+  );
+
+  // ── Idle time for a week of the score (DF-13, S8f) ───────────────────────────────────────────────
+  // The driver's own row of the office Idling page's Drivers tab, for the range asked (the app asks for its score week).
+  router.get(
+    "/idle",
+    ...driverOnly,
+    asyncHandler(async (req, res) => {
+      const parsed = driverIdleQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        res.status(400).json(apiError("invalid_range", "Ask for a range of at most 31 days, from and to as YYYY-MM-DD"));
+        return;
+      }
+      const admin = getSupabaseAdmin(getAppLocals(req).env);
+      const orgId = req.auth!.orgId!;
+      const driverId = await resolveDriverId(admin, orgId, req.auth!.userId);
+      if (!driverId) {
+        res.status(404).json(apiError("no_driver_record", "No driver record is linked to this account"));
+        return;
+      }
+      const { from, to } = parsed.data;
+      const mine = (await readIdleDriverBoard(admin, orgId, from, to)).find((r) => r.driverId === driverId);
+      const body: DriverIdleResponse = {
+        from,
+        to,
+        idle: mine ? { engineOnH: mine.engineOnH, idleH: mine.idleH, avoidableH: mine.avoidableH, idlePct: mine.idlePct } : null,
+      };
+      res.json(body);
+    }),
+  );
+
   // ── Hours of service left (DF-12, S8b, D-DA8) ─────────────────────────────────────────────────
   // Samsara's clocks as the 5-minute poll last stored them, with their age — shown, never computed or edited.
   router.get(
@@ -299,6 +353,7 @@ export function meRouter(): Router {
 
   // ── Loads (Phase 3B — D45/D46/D47; T1 N-9) — the load routes live in meLoads.ts ──
   router.use(meLoadsRouter());
+  router.use(meReferralsRouter(deps));
 
   /**
    * Account closure — the driver asks for their company-issued login to be closed (P4.2, D-PR8).

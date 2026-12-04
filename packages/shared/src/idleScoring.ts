@@ -21,7 +21,7 @@ export interface IdleThresholds {
   fuelPricePerGal?: number;
 }
 
-const DEFAULTS: Required<IdleThresholds> = {
+export const IDLE_THRESHOLD_DEFAULTS: Readonly<Required<IdleThresholds>> = { // read, not restated, by the idling worker's policy (D-ORC69)
   minIdleSec: 300,
   climateLowF: 20,
   climateHighF: 85,
@@ -54,7 +54,7 @@ export function classifyIdleEvent(
   e: IdleEventInput,
   opts: IdleThresholds = {},
 ): IdleClassification {
-  const o = { ...DEFAULTS, ...opts };
+  const o = { ...IDLE_THRESHOLD_DEFAULTS, ...opts };
   if (e.durationSec < o.minIdleSec) return "brief";
   if (e.ptoActive) return "productive";
   // A truck with no APU relies on the MAIN ENGINE for cab climate, so extreme-weather idle is legitimate — but
@@ -281,7 +281,7 @@ export function aggregateDriverIdle(
   rows: IdleRow[],
   opts: IdleThresholds & { nowMs?: number } = {},
 ): IdleSummary {
-  const o = { ...DEFAULTS, ...opts };
+  const o = { ...IDLE_THRESHOLD_DEFAULTS, ...opts };
   // Week-over-week trend windows, anchored on the latest event (or now) so it works on backfilled data.
   const anchor =
     opts.nowMs ??
@@ -462,7 +462,7 @@ export function topAvoidableIdles(
   rows: LongIdleInput[],
   opts: IdleThresholds & { minHours?: number; limit?: number } = {},
 ): LongIdleRow[] {
-  const o = { ...DEFAULTS, ...opts };
+  const o = { ...IDLE_THRESHOLD_DEFAULTS, ...opts };
   const minHours = opts.minHours ?? 2;
   const limit = opts.limit ?? 25;
   return (

@@ -3,9 +3,11 @@ import {
   categoriesStartLifts,
   optedOutCategories,
   type DriverMessageCategory,
+  type DriverMessageOptOutChannel,
   type DriverMessageOptOutFact,
   type DriverMessageOptOutSource,
   type DriverMessageOptOutState,
+  type DriverSendKind,
 } from "@silvicom/shared";
 
 /**
@@ -26,6 +28,7 @@ import {
 interface OptOutRow {
   driver_id: string;
   category: DriverMessageCategory;
+  channel: DriverMessageOptOutChannel;
   state: DriverMessageOptOutState;
   source: DriverMessageOptOutSource;
   recorded_at: string;
@@ -38,23 +41,25 @@ async function readFacts(admin: SupabaseClient, orgId: string, driverIds: readon
   const ids = [...new Set(driverIds)];
   for (let i = 0; i < ids.length; i += CHUNK) {
     const { data, error } = await admin.from("driver_message_optouts")
-      .select("driver_id, category, state, source, recorded_at")
+      .select("driver_id, category, channel, state, source, recorded_at")
       .eq("org_id", orgId).in("driver_id", ids.slice(i, i + CHUNK));
     if (error) throw new Error(`driver_message_optouts: ${error.message}`);
     for (const r of (data ?? []) as OptOutRow[]) {
-      out.set(r.driver_id, [...(out.get(r.driver_id) ?? []), { category: r.category, state: r.state, source: r.source, recordedAt: r.recorded_at }]);
+      out.set(r.driver_id, [...(out.get(r.driver_id) ?? []), { category: r.category, channel: r.channel, state: r.state, source: r.source, recordedAt: r.recorded_at }]);
     }
   }
   return out;
 }
 
 /**
- * The categories each driver has opted out of, now. Every asked id is in the map (an empty set when none).
- * A read error THROWS: a send that cannot tell whether the driver said stop must not guess "no".
+ * The categories each driver has opted out of, now, for a message (default) or a call (D-ORC73: "stop calling"
+ * holds calls only). Every asked id is in the map (an empty set when none). Read on every send, so an opt-out is
+ * honoured on the next action, not within the FCC's ten business days. A read error THROWS: a send that cannot
+ * tell whether the driver said stop must not guess "no".
  */
-export async function driverMessageOptOuts(admin: SupabaseClient, orgId: string, driverIds: readonly string[]): Promise<Map<string, Set<DriverMessageCategory>>> {
+export async function driverMessageOptOuts(admin: SupabaseClient, orgId: string, driverIds: readonly string[], kind: DriverSendKind = "message"): Promise<Map<string, Set<DriverMessageCategory>>> {
   const facts = await readFacts(admin, orgId, driverIds);
-  return new Map(driverIds.map((id) => [id, optedOutCategories(facts.get(id) ?? [])]));
+  return new Map(driverIds.map((id) => [id, optedOutCategories(facts.get(id) ?? [], kind)]));
 }
 
 /** Records one fact. The table's CHECKs refuse a STOP that resumes or a START that opts out. */

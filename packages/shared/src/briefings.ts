@@ -9,7 +9,8 @@ import type { SamsaraFeedPulse } from "./samsara/feedHealth.js";
 import { SURFACES } from "./surfaceCatalogue.js";
 import { surfaceAllowed } from "./surfaces.js";
 import type { AlertMember } from "./alertRouting.js";
-import type { BriefingView } from "./briefingsContract.js";
+import type { BriefingTiresView, BriefingView } from "./briefingsContract.js";
+import { briefingIdleTrucksView, idleTruckFacts, tireFacts, type BriefingIdleTruck } from "./briefingDetail.js";
 
 /**
  * Operations briefings — the pure half (OPERATIONS-ORCHESTRATOR-PLAN D-ORC25, ORC-R1).
@@ -120,6 +121,10 @@ export interface BriefingOrgFigures {
   connectors: readonly SamsaraFeedPulse[];
   /** Q-ORC21: the on-call people without a confirmed number, by name — Settings › Notifications' own list. */
   onCallWithoutNumber: readonly string[];
+  /** The Trucks tab's rows with their drivers (`readIdleTruckBoard`); null where it shows "no idle data". */
+  idleTrucks: readonly BriefingIdleTruck[] | null;
+  /** The tire list, grouped per unit (`briefingTiresView`) — the same for every reader who may see it. */
+  tires: BriefingTiresView;
 }
 
 const surface = (key: string) => {
@@ -178,6 +183,9 @@ export function briefingViewFor(member: AlertMember, org: BriefingOrgFigures): B
       feeds: org.connectors.map((c) => ({ label: c.label, state: c.state, ageMinutes: c.ageMinutes, targetMinutes: c.targetMinutes, lead: c.lead })),
     },
     onCallWithoutNumber: opens(member, BRIEFING_PAGES.notifications) ? [...org.onCallWithoutNumber] : null,
+    idleTrucks: opens(member, BRIEFING_PAGES.idle) && org.idleTrucks ? briefingIdleTrucksView(org.idleTrucks, money) : null,
+    // Tire warnings are worked on the Follow-ups desk, so a reader who cannot open it is not shown them.
+    tires: opens(member, BRIEFING_PAGES.followUps) ? org.tires : null,
   };
 }
 
@@ -210,6 +218,8 @@ export function briefingFacts(period: BriefingPeriod, view: BriefingView): strin
       }
     }
   }
+  if (view.idleTrucks) out.push(...idleTruckFacts(view.idleTrucks));
+  if (view.tires) out.push(...tireFacts(view.tires));
   if (view.fuelProblems) {
     const recovered = view.fuelProblems.recoveredThisQuarter !== null ? ` ${usd(view.fuelProblems.recoveredThisQuarter)} recovered since ${formatDisplayDate(view.fuelProblems.quarterFrom)}.` : "";
     out.push(`Fuel problems: ${whole(view.fuelProblems.open)} open.${recovered}`);

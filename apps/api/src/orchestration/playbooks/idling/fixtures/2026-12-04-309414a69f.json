@@ -1,0 +1,111 @@
+{
+ "name": "2026-12-04-309414a69f",
+ "about": "Idling stop of 2026-12-04 in AL, 17 min: held throughout; ended moved.",
+ "input": {
+  "points": [
+   {
+    "at": "2026-12-04T14:45:17.462841+00:00",
+    "kind": "verify",
+    "attempt": 1,
+    "recorded": "hold:counting",
+    "facts": {
+     "gate": {
+      "hos": null,
+      "now": "2026-12-04T14:45:14.355Z",
+      "stops": [],
+      "yards": [],
+      "driver": null,
+      "hasApu": null,
+      "episode": {
+       "state": "AL",
+       "latest": {
+        "lat": 34.647769,
+        "lng": -79.36955800000001,
+        "speedMph": 0,
+        "sampledAt": "2026-12-04T14:45:04.044+00:00",
+        "engineState": "Idle"
+       },
+       "idleSince": "2026-12-04T14:29:33+00:00",
+       "startedAt": {
+        "lat": 34.647726,
+        "lng": -79.36953299999999
+       },
+       "textsSent": []
+      },
+      "airTempF": null,
+      "ptoActive": null,
+      "incidentDriverId": null
+     },
+     "open": true,
+     "carrier": "Carrier",
+     "driverId": null,
+     "position": {
+      "sampledAt": "2026-12-04T14:45:04.044+00:00"
+     },
+     "unitNumber": "",
+     "idleMinutes": 15.68925
+    }
+   },
+   {
+    "at": "2026-12-04T14:46:47.241832+00:00",
+    "kind": "verify",
+    "attempt": 2,
+    "recorded": "hold:counting",
+    "facts": {
+     "gate": {
+      "hos": null,
+      "now": "2026-12-04T14:46:44.354Z",
+      "stops": [],
+      "yards": [],
+      "driver": null,
+      "hasApu": null,
+      "episode": {
+       "state": "AL",
+       "latest": {
+        "lat": 34.647798,
+        "lng": -79.369539,
+        "speedMph": 0,
+        "sampledAt": "2026-12-04T14:46:37.022+00:00",
+        "engineState": "Idle"
+       },
+       "idleSince": "2026-12-04T14:29:33+00:00",
+       "startedAt": {
+        "lat": 34.647726,
+        "lng": -79.36953299999999
+       },
+       "textsSent": []
+      },
+      "airTempF": null,
+      "ptoActive": null,
+      "incidentDriverId": null
+     },
+     "open": true,
+     "carrier": "Carrier",
+     "driverId": null,
+     "position": {
+      "sampledAt": "2026-12-04T14:46:37.022+00:00"
+     },
+     "unitNumber": "",
+     "idleMinutes": 17.189233333333334
+    }
+   }
+  ]
+ },
+ "expect": "held",
+ "outcome": {
+  "run_state": "resolved",
+  "run_outcome": "fixed",
+  "run_reason": null,
+  "episode_end_reason": "moved",
+  "ended_min_after_first_text": null,
+  "stopped_within_15_min": null,
+  "idle_minutes": 17,
+  "texted_by_idle_texts": []
+ },
+ "recorded": {
+  "source": "production",
+  "exported_at": "2026-12-04T14:59:06.695Z",
+  "playbook_version": 1,
+  "anonymised": true
+ }
+}

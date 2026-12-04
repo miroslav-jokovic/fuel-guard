@@ -14,6 +14,8 @@ import {
 } from '@/components';
 import { buildScoreView, type ScoreTile } from '@/features/score/scoreModel';
 import { useDriverScore } from '@/features/score/useDriverScore';
+import { idleLine } from '@/features/score/idleModel';
+import { useMyIdle } from '@/features/score/useMyIdle';
 import { useFeatures } from '@/session/useFeatures';
 
 /**
@@ -31,6 +33,9 @@ export default function Score() {
   const scoreEnabled = features.enabled('tab.score');
   const query = useDriverScore(scoreEnabled);
   const view = buildScoreView(query.data);
+  // DF-13 (S8f): idle hours for the SAME week the score shows, from the office's Idling board.
+  const week = query.data?.weeks[0];
+  const idle = idleLine(useMyIdle(week ? { from: week.week_start, to: week.week_end } : null).data);
   const loading = query.isPending && !query.data;
 
   if (features.isLoaded && !scoreEnabled) return <Redirect href="/home" />;
@@ -103,6 +108,14 @@ export default function Score() {
         <Section title="What made the score">
           <GroupedList>
             {view.tiles.map((tile) => <ScoreRow key={tile.key} tile={tile} />)}
+          </GroupedList>
+        </Section>
+      ) : null}
+
+      {idle ? (
+        <Section title="Idle time">
+          <GroupedList>
+            <ListRow icon="local_gas_station" title={idle.title} subtitle={idle.subtitle} />
           </GroupedList>
         </Section>
       ) : null}
