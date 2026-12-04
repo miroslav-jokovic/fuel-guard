@@ -138,6 +138,12 @@ export async function gatherIdleFacts(
         airTempF: liveAirTempF(live?.ambient, now),
         hasApu: truck?.hasApu ?? null,
         ptoActive: live ? ptoFromAuxInputs(live.auxInputs) : null,
+        // D-ORC112: each reading's own time, for the worker's facts. PTO's is the newest input's (no input wired = Samsara's
+        // own "off", `ptoFromAuxInputs`, observed with the stats read itself, so the air's time stands in when present).
+        observed: {
+          airTempAt: live?.ambient?.time ?? null,
+          ptoAt: live ? (live.auxInputs.map((a) => a.time).filter((t): t is string => !!t).sort().pop() ?? live.ambient?.time ?? null) : null,
+        },
         driver: driver
           ? { phone, consent: optedOut(driver.id) ? "stopped" : phone ? (consent.get(phone) ?? "none") : "none", idleTextsToday: textTimes.get(driver.id) ?? [] }
           : null,

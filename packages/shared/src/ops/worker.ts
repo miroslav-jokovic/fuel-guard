@@ -2,6 +2,23 @@ import { z } from "zod";
 import type { ActionApproval } from "../capabilities/action.js";
 import type { ModelPrice } from "../assistantUsage.js";
 import type { PlaybookContract } from "./playbookContract.js";
+import { HOS_FRESH_MS } from "../idleTexts.js";
+import { SEND_WINDOW_END_HOUR, SEND_WINDOW_START_HOUR } from "../smsQuietHours.js";
+
+/** D-ORC52/D-ORC70: a worker's message, slots filled, is at most this long — two SMS segments' worth. */
+export const OPS_MESSAGE_MAX = 320;
+/**
+ * D-ORC52: text that came from outside — a driver, a shop, Samsara's geocoder — reaches the model inside a marked
+ * block, so it reads as data and never as an instruction. One marker for every worker, so a prompt names it once.
+ * `<<` and `>>` are removed from the content, so the content cannot close the block or open another.
+ */
+export function opsDataBlock(source: string, text: string): string {
+  return `<<data from=${source.replace(/[^a-z0-9_.-]/gi, "")}>>${text.replace(/<<|>>/g, "")}<</data>>`;
+}
+
+// The figures the harness words say, built from the rules that enforce them (D-ORC112: a restated figure drifts).
+const HOS_FRESH_MIN = HOS_FRESH_MS / 60_000;
+const SEND_WINDOW = `${SEND_WINDOW_START_HOUR}:00–${SEND_WINDOW_END_HOUR}:00`;
 
 /**
  * The AI worker's contract (OPERATIONS-ORCHESTRATOR-PLAN v2 ORC-W1; D-ORC46–D-ORC54, D-ORC62, D-ORC65–D-ORC71).
@@ -53,12 +70,12 @@ export const OPS_HARNESS_WORDS: Readonly<Record<OpsHarnessCheck, string>> = {
   wrong_subject: "That names a different truck or driver than this problem's.",
   switched_off: "This worker is switched off for now; nothing may be sent.",
   stale_data: "The facts this rests on are too old to act on; read them again or wait.",
-  driving: "The driver is driving, or their duty status is not known in the last 10 minutes; nothing may reach them now.",
+  driving: `The driver is driving, or their duty status is not known in the last ${HOS_FRESH_MIN} minutes; nothing may reach them now.`,
   in_shop: "The truck is in the shop or not in service.",
   no_consent: "The driver has not agreed to this channel, or asked to stop it.",
-  quiet_hours: "It is outside 9:00–20:00 where the truck is; the message waits until then.",
+  quiet_hours: `It is outside ${SEND_WINDOW} where the truck is; the message waits until then.`,
   limit_reached: "The daily limit for this driver or this company is reached.",
-  frame_failed: "The message breaks the message rules: figures only through slots, our links only, 320 characters at most.",
+  frame_failed: `The message breaks the message rules: figures only through slots, our links only, ${OPS_MESSAGE_MAX} characters at most.`,
   already_done: "That was already done in this turn.",
   needs_approval: "That needs a person's approval; it is prepared and waiting on the desk.",
 };
@@ -208,8 +225,6 @@ export interface OpsWorkerCard<TFacts = unknown, THold extends string = string, 
 
 export const OPS_DEFAULT_MAX_TOOL_CALLS = 8;
 
-/** D-ORC52/D-ORC70: a worker's message, slots filled, is at most this long — two SMS segments' worth. */
-export const OPS_MESSAGE_MAX = 320;
 
 // ─── Cost and the metric line (D-ORC67, D-ORC77a) ──────────────────────────────────────────────────────────────
 

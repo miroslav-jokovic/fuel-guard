@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { IDLING_READ_TOOLS, IDLING_WORKER_READ_TOOLS, idlingWorkerCard, ruleAnswer, type IdlingFacts } from "@silvicom/shared";
+import { IDLING_READ_TOOLS, IDLING_WORKER_READ_TOOLS, idlingWorkerCard, ruleAnswer, type IdlingFacts, type OpenIdlingFacts } from "@silvicom/shared";
 import { loadFixtures, revive } from "./replay/corpus.js";
 
 // ORC-I1's read tools over the real corpus (ORC-I0, D-ORC76): every recorded decision point production stored,
@@ -8,7 +8,7 @@ import { loadFixtures, revive } from "./replay/corpus.js";
 // thrown turn — and `rule_answer` must agree with what the engine recorded the fixed rule deciding.
 
 const points = loadFixtures().flatMap(({ file, fixture }) => fixture.input.points.map((p) => ({ file, p })));
-const factsOf = (raw: Record<string, unknown>): IdlingFacts | null => {
+const factsOf = (raw: Record<string, unknown>): OpenIdlingFacts | null => {
   const f = raw as unknown as IdlingFacts;
   return f.gate ? { ...f, gate: revive(f.gate) } : null;
 };
