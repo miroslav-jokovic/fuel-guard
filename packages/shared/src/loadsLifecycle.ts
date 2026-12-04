@@ -227,4 +227,5 @@ export const LOAD_EVENT_LABELS: Record<LoadEventKind, string> = {
   stop_removed_in_mcleod: "Stop removed in McLeod",
   stop_mirror_refused: "McLeod stops not applied",
   acknowledged: "Seen by driver",
+  running_late: "Driver running late",
 };
