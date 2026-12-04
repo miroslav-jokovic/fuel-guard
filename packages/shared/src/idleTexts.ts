@@ -120,6 +120,8 @@ export const IDLE_TEXT_HOLDS = {
   stopped_before_text: "Stopped before the text",
   /** The carrier's line refused or failed it; the tab shows it rather than a "Texted" that never arrived. */
   send_failed: "The text could not be sent",
+  /** D-ORC45: the idling worker owns this org's idle messages now; IDLE-TEXTS sends nothing (`idleTextsHandedOver`). */
+  handed_to_playbook: "Handled by the idling worker",
 } as const;
 export type IdleTextHold = keyof typeof IDLE_TEXT_HOLDS;
 
