@@ -1,3 +1,4 @@
 /** Operations orchestrator — the playbooks' pure declarations (OPERATIONS-ORCHESTRATOR-PLAN lane P, D-ORC3). */
 export * from "./idling.js";
 export * from "./idlingTools.js";
+export * from "./idlingWorker.js";

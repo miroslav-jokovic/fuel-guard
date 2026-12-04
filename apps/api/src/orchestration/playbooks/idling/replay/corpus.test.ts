@@ -13,7 +13,7 @@ const anon = makeAnonymiser("test-key");
 function facts(over: Partial<NonNullable<IdlingFacts["gate"]>> = {}, idleMin = 25): IdlingFacts {
   const idleSince = new Date(Date.parse(NOW) - idleMin * 60_000).toISOString();
   return {
-    open: true, position: { sampledAt: NOW }, carrier: "Silvicom Inc", unitNumber: "688", idleMinutes: idleMin,
+    open: true, position: { sampledAt: NOW }, carrier: "Silvicom Inc", unitNumber: "688", idleMinutes: idleMin, place: "1 Example Rd, Testville",
     driverId: "7c636caa-f810-4bee-9b69-857c6fc5d7ce",
     gate: {
       now: NOW as unknown as Date,
@@ -54,6 +54,7 @@ describe("anonymiseFacts keeps the gate's answer and drops who and where", () =>
     expect(text).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
     expect(text).not.toContain("4709046629");
     expect(text).not.toContain("Silvicom");
+    expect(text).not.toContain("Example Rd");
     expect(f.gate!.driver!.phone).toBe(PLACEHOLDER_PHONE);
     expect(f.unitNumber).toMatch(/^T\d{4}$/);
     // Equal ids stay equal, so "Samsara and HOS name different drivers" compares the same way.

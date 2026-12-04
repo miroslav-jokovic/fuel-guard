@@ -39,7 +39,7 @@ export function idlingRuntime(readWorld: ReadIdlingWorld): PlaybookRuntime<Idlin
       }
       const sampledAt = ep.gate.episode.latest.sampledAt;
       return {
-        facts: { open: true, position: { sampledAt }, gate: ep.gate, driverId: ep.driverId, carrier: world.carrier, unitNumber: ep.unitNumber, idleMinutes: ep.idleMinutes },
+        facts: { open: true, position: { sampledAt }, gate: ep.gate, driverId: ep.driverId, carrier: world.carrier, unitNumber: ep.unitNumber, idleMinutes: ep.idleMinutes, place: ep.place },
         observedAt: { position: sampledAt },
       };
     },
