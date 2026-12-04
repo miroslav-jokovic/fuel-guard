@@ -39,6 +39,15 @@ const ms = (v: number | string | null): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
+const clockOf = (r: ClockRow): DispatchBoardHos => ({
+  status: r.duty_status,
+  driveRemainingMs: ms(r.drive_remaining_ms),
+  shiftRemainingMs: ms(r.shift_remaining_ms),
+  cycleRemainingMs: ms(r.cycle_remaining_ms),
+  breakRemainingMs: ms(r.break_remaining_ms),
+  fetchedAt: r.fetched_at,
+});
+
 export async function readHosClocks(
   admin: SupabaseClient,
   orgId: string,
@@ -70,16 +79,39 @@ export async function readHosClocks(
     if (!newestAt || r.fetched_at > newestAt) newestAt = r.fetched_at;
     const id = ours.get(r.samsara_driver_id);
     if (!id) continue;
-    byDriverId.set(id, {
-      status: r.duty_status,
-      driveRemainingMs: ms(r.drive_remaining_ms),
-      shiftRemainingMs: ms(r.shift_remaining_ms),
-      cycleRemainingMs: ms(r.cycle_remaining_ms),
-      breakRemainingMs: ms(r.break_remaining_ms),
-      fetchedAt: r.fetched_at,
-    });
+    byDriverId.set(id, clockOf(r));
   }
   return { byDriverId, newestAt };
+}
+
+/**
+ * ONE driver's clocks, for the driver's own app (DF-12, S8b, D-DA8): their Samsara id from `drivers`, then their
+ * one `driver_hos_clocks` row. `linked` false = no Samsara id, so the app says why there are no clocks rather than
+ * showing none. Freshness is the caller's (`driverHosState`). Org-scoped on both reads.
+ */
+export async function readDriverHosClock(
+  admin: SupabaseClient,
+  orgId: string,
+  driverId: string,
+): Promise<{ linked: boolean; hos: DispatchBoardHos | null }> {
+  const { data: d, error: dErr } = await admin
+    .from("drivers")
+    .select("samsara_driver_id")
+    .eq("org_id", orgId)
+    .eq("id", driverId)
+    .maybeSingle();
+  if (dErr) throw new Error(`driver read failed: ${dErr.message}`);
+  const samsaraId = (d as { samsara_driver_id: string | null } | null)?.samsara_driver_id ?? null;
+  if (!samsaraId) return { linked: false, hos: null };
+  const { data: r, error } = await admin
+    .from("driver_hos_clocks")
+    .select("samsara_driver_id, duty_status, drive_remaining_ms, shift_remaining_ms, cycle_remaining_ms, break_remaining_ms, fetched_at")
+    .eq("org_id", orgId)
+    .eq("samsara_driver_id", samsaraId)
+    .maybeSingle();
+  if (error) throw new Error(`driver_hos_clocks read failed: ${error.message}`);
+  const row = r as ClockRow | null;
+  return { linked: true, hos: row ? clockOf(row) : null };
 }
 
 /**

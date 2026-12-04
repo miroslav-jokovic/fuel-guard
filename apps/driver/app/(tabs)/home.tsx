@@ -10,6 +10,8 @@ import { useHazmatChecks } from '@/features/hazmat/useHazmatChecks';
 import { useThreads } from '@/features/messages/useMessages';
 import { useMarkRead, useNotifications } from '@/features/notifications/useNotifications';
 import { homeScoreSummary } from '@/features/score/scoreModel';
+import { hosRow } from '@/features/hos/hosModel';
+import { useMyHos } from '@/features/hos/useMyHos';
 import { useDriverScore, useLeaderboard } from '@/features/score/useDriverScore';
 import { buildLeaderboardView } from '@/features/score/leaderboardModel';
 import { AttentionQueue } from '@/screens/today/AttentionQueue';
@@ -63,6 +65,7 @@ export default function Home() {
 
   const loads = useLoads(loadsEnabled);
   const score = useDriverScore(scoreEnabled);
+  const hos = useMyHos();
   const leaderboard = useLeaderboard(leaderboardEnabled);
   const notifs = useNotifications(notificationsEnabled);
   const threads = useThreads(messagesEnabled);
@@ -81,6 +84,8 @@ export default function Home() {
   const buckets = bucketLoads(loads.data?.loads ?? []);
   const current = buckets.current[0] ?? null;
   const weekScore = homeScoreSummary(score.data);
+  // DF-12 (D-DA8): Samsara's clocks with their age; none for a driver Samsara does not know.
+  const hosLine = hosRow(hos.data, clockTime);
   const board = buildLeaderboardView(leaderboard.data);
   const viewerId = driver.data?.driver.id ?? '';
   const elapsed = shiftDurationLabel(duty.startedAt, now);
@@ -217,6 +222,12 @@ export default function Home() {
         </Section>
       ) : null}
 
+      {!recovery && hosLine ? (
+        <Section title="Hours of service">
+          <ListRow icon="schedule" title={hosLine.title} subtitle={hosLine.subtitle} disc={hosLine.stale ? 'neutral' : undefined} />
+        </Section>
+      ) : null}
+
       {!recovery && (restOfDay.length > 0 || duty.onDuty) ? (
         <Section title={state === 'preShift' ? 'Later' : 'Rest of the day'}>
           <DayRows rows={restOfDay}>
@@ -247,4 +258,9 @@ export default function Home() {
       ) : null}
     </Screen>
   );
+}
+
+function clockTime(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 }
