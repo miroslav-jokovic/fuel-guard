@@ -283,4 +283,8 @@ export const ROLE_LIST_WAIVERS = new Map<string, string>([
     "modules/hazmat/routes/meHazmat.ts [driver]",
     "the driver's hazmat capture surface — same role test as the rest of the driver app, and module-gated beside it",
   ],
+  [
+    "modules/driver-app/routes/meReferrals.ts [driver]",
+    "a driver's referral (DF-19), moved out of me.ts for its line budget with the same role test — the lead is attributed to the caller's own driver record, and it enters by recruiting's one lead door",
+  ],
 ]);

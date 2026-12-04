@@ -196,7 +196,8 @@ export const isRolling = (speedMph: number | null) => (speedMph ?? 0) > STOPPED_
 
 const minutesBetween = (from: string, to: Date) => (to.getTime() - Date.parse(from)) / 60_000;
 
-function insideFence(p: LatLng, f: YardFence): boolean {
+/** The gate's yard test, exported so the idling replay corpus (ORC-I0) can anonymise a yard without restating it. */
+export function insideFence(p: LatLng, f: YardFence): boolean {
   if (f.kind === "circle") return metersBetween(p, f.center) <= f.radiusMeters;
   // Ray casting on lat/lng — exact enough for a yard a few hundred metres across.
   let inside = false;

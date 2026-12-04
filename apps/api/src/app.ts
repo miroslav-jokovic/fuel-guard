@@ -217,7 +217,7 @@ function mountApiRouters(app: Express, env: Env): void {
   app.use("/api/me/second-factor", secondFactorRouter()); // two-step sign-in by emailed code (IA-S1 rev 2): status, send, enter — the one router a token owing its code may call
   app.use("/api/me/sessions", mySessionsRouter()); // signed-in devices, the caller's own (IA-S3) — before /api/me so this prefix wins
   app.use("/api/me/devices", myDevicesRouter()); // devices remembered past sign-out, the caller's own (IA-S6) — before /api/me so this prefix wins
-  app.use("/api/me", meRouter()); // driver self-view: profile, loads, score, shift/duty (sub-paths of /api/me)
+  app.use("/api/me", meRouter({ recipientsFor: leadRecipientsFor })); // driver self-view: profile, loads, score, shift/duty (sub-paths of /api/me)
   app.use("/api/messages", messagesRouter()); // driver ↔ dispatch messaging
   app.use("/api/chat", chatRouters()); // office chat (OFFICE-CHAT-PLAN CH1b) and, at /compliance, its console (CHA2)
   app.use("/api/members", membersRouter());

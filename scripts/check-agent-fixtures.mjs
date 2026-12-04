@@ -16,7 +16,8 @@
  *      model and one planted fixture;
  *   4. `baseline.json` was measured under that version over exactly these fixtures;
  *   5. the replay test exists, loads the fixtures, and skips, focuses or defers nothing.
- * `--self-test` plants each violation in a temporary copy and proves the gate refuses it.
+ * `--self-test` plants each violation in a temporary copy and proves the gate refuses it. ORC-I0 adds the playbook
+ * replay corpora (`checkPlaybooks`, below).
  */
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,6 +25,7 @@ import { join } from "node:path";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const WORKERS = join(ROOT, "apps/api/src/modules/ads/workers");
+const PLAYBOOKS = join(ROOT, "apps/api/src/orchestration/playbooks");
 
 /** Every problem with the prompt packs under `dir`, as sentences. */
 export function check(dir) {
@@ -79,6 +81,82 @@ export function check(dir) {
   return problems;
 }
 
+/**
+ * The orchestrator playbooks' replay corpora (OPERATIONS-ORCHESTRATOR-PLAN ORC-I0, D-ORC76):
+ * `orchestration/playbooks/<playbook>/fixtures/*.json`, exported from production runs by
+ * `<playbook>/replay/exportCorpus.ts`. This repository is PUBLIC, so beyond the shape (named for its file, says what
+ * it is about, has input and expect, replayed by `<playbook>.replay.test.ts` with nothing skipped) every fixture
+ * must say it was anonymised and must hold nothing shaped like a UUID or a US phone number other than the
+ * corpus's own placeholder (read from `<playbook>/replay/corpus.ts`, never restated here).
+ *
+ * A prompt pack (`prompt.v<N>.md`) under a playbook is REFUSED until this gate holds it the way it holds the ads
+ * workers' (newest prompt read, recordings under its version, a baseline): ORC-I1 adds that in the PR that adds
+ * the prompt. Failing closed is the point — a worker prompt CI does not tie to its recordings is the hole C2 closed.
+ */
+export function checkPlaybooks(dir) {
+  const problems = [];
+  const books = readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(join(dir, d.name, "fixtures"))).map((d) => d.name);
+  for (const b of books) {
+    const at = join(dir, b);
+    const say = (msg) => problems.push(`playbook ${b}: ${msg}`);
+    if (readdirSync(at).some((f) => /^prompt\.v\d+\.md$/.test(f))) say("has a prompt pack this gate does not hold yet — extend check-agent-fixtures.mjs to it in the same PR (ORC-I1)");
+    const corpusSrc = existsSync(join(at, "replay/corpus.ts")) ? readFileSync(join(at, "replay/corpus.ts"), "utf8") : "";
+    const placeholder = /export const PLACEHOLDER_PHONE = "(\+1\d{10})"/.exec(corpusSrc)?.[1] ?? null;
+    const files = readdirSync(join(at, "fixtures")).filter((f) => f.endsWith(".json")).sort();
+    if (files.length === 0) say("fixtures/ holds no fixture");
+    for (const f of files) {
+      const text = readFileSync(join(at, "fixtures", f), "utf8");
+      let fx;
+      try { fx = JSON.parse(text); } catch { say(`fixtures/${f} is not JSON`); continue; }
+      if (`${fx.name}.json` !== f) say(`fixtures/${f} is named "${fx.name}"`);
+      if (typeof fx.about !== "string" || fx.about.length < 10) say(`fixtures/${f} does not say what it is about`);
+      if (!fx.input || typeof fx.input !== "object") say(`fixtures/${f} has no input`);
+      if (typeof fx.expect !== "string") say(`fixtures/${f} has no expect`);
+      if (fx.recorded?.source !== "production" || fx.recorded?.anonymised !== true) say(`fixtures/${f} is not a recorded, anonymised production run`);
+      if (/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(text)) say(`fixtures/${f} holds a UUID (the repository is public: pseudonymise it)`);
+      const phones = [...text.matchAll(/\+1\d{10}/g)].map((m) => m[0]).filter((p) => p !== placeholder);
+      if (phones.length) say(`fixtures/${f} holds a phone number (the repository is public: use the placeholder)`);
+    }
+    const testPath = join(at, `${b}.replay.test.ts`);
+    if (!existsSync(testPath)) say(`${b}.replay.test.ts (the replay) is missing`);
+    else {
+      const t = readFileSync(testPath, "utf8");
+      if (!t.includes("loadFixtures(")) say(`${b}.replay.test.ts does not replay the fixtures (no loadFixtures call)`);
+      if (/\b(?:it|test|describe)\.(?:skip|only|todo|fails)\b|\bx(?:it|describe)\(/.test(t)) say(`${b}.replay.test.ts skips, focuses or defers a test`);
+    }
+  }
+  if (books.length === 0) problems.push(`no playbook replay corpus found under ${dir}`);
+  return problems;
+}
+
+function selfTestPlaybooks() {
+  const tmp = mkdtempSync(join(tmpdir(), "playbook-fixtures-"));
+  const b = "idling";
+  const fresh = () => { rmSync(join(tmp, "p"), { recursive: true, force: true }); cpSync(PLAYBOOKS, join(tmp, "p"), { recursive: true }); return join(tmp, "p"); };
+  const first = (d) => readdirSync(join(d, b, "fixtures")).find((f) => f.endsWith(".json"));
+  const edit = (d, rel, fn) => { const p = join(d, b, rel); writeFileSync(p, fn(readFileSync(p, "utf8"))); };
+  const cases = [
+    ["a real phone number", (d) => edit(d, `fixtures/${first(d)}`, (s) => s.replace(/"about": "/, '"about": "+14709046629 ')), /holds a phone number/],
+    ["a UUID", (d) => edit(d, `fixtures/${first(d)}`, (s) => s.replace(/"about": "/, '"about": "7c636caa-f810-4bee-9b69-857c6fc5d7ce ')), /holds a UUID/],
+    ["a fixture not marked anonymised", (d) => edit(d, `fixtures/${first(d)}`, (s) => s.replace('"anonymised": true', '"anonymised": false')), /not a recorded, anonymised production run/],
+    ["a fixture whose name is not its file", (d) => edit(d, `fixtures/${first(d)}`, (s) => s.replace(/"name": "[^"]+"/, '"name": "something-else"')), /is named "something-else"/],
+    ["a skipped replay", (d) => edit(d, `${b}.replay.test.ts`, (s) => s.replace("it.each(", "it.skip.each(")), /skips, focuses or defers/],
+    ["a prompt pack the gate does not hold", (d) => writeFileSync(join(d, b, "prompt.v1.md"), "prompt"), /has a prompt pack this gate does not hold yet/],
+  ];
+  let failed = 0;
+  const clean = checkPlaybooks(fresh());
+  if (clean.length) { console.error(`✗ self-test: the real playbook corpora are not clean:\n  ${clean.join("\n  ")}`); failed += 1; }
+  for (const [label, plant, want] of cases) {
+    const dir = fresh();
+    plant(dir);
+    const got = checkPlaybooks(dir);
+    if (!got.some((p) => want.test(p))) { console.error(`✗ self-test: "${label}" was not refused (got: ${got.join("; ") || "nothing"})`); failed += 1; }
+  }
+  rmSync(tmp, { recursive: true, force: true });
+  if (failed) process.exit(1);
+  console.log(`✓ playbook-fixtures self-test — ${cases.length} planted violations each refused, the real corpora clean.`);
+}
+
 function selfTest() {
   const tmp = mkdtempSync(join(tmpdir(), "agent-fixtures-"));
   const fresh = () => { rmSync(join(tmp, "w"), { recursive: true, force: true }); cpSync(WORKERS, join(tmp, "w"), { recursive: true }); return join(tmp, "w"); };
@@ -110,12 +188,12 @@ function selfTest() {
   console.log(`✓ agent-fixtures self-test — ${cases.length} planted violations each refused, the real packs clean.`);
 }
 
-if (process.argv.includes("--self-test")) selfTest();
+if (process.argv.includes("--self-test")) { selfTest(); selfTestPlaybooks(); }
 else {
-  const problems = check(WORKERS);
+  const problems = [...check(WORKERS), ...checkPlaybooks(PLAYBOOKS)];
   if (problems.length) {
     console.error(`✗ ${problems.length} agent-fixture problem(s):\n  ${problems.join("\n  ")}`);
     process.exit(1);
   }
-  console.log("✓ agent fixtures ok — every ads model worker reads its newest prompt, and its fixtures and baseline were recorded under it.");
+  console.log("✓ agent fixtures ok — every ads model worker reads its newest prompt, and its fixtures and baseline were recorded under it; every playbook replay corpus is anonymised and replayed.");
 }

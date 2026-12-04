@@ -22,6 +22,8 @@ export const DEV_PING_KIND = 'dev_ping';
 export const SHIFT_START_KIND = 'shift_start';
 export const SHIFT_EQUIPMENT_KIND = 'shift_equipment';
 export const SHIFT_END_KIND = 'shift_end';
+/** "Refer a driver" (DF-19, S8h): a name and number for recruiting; the record id is the lead's key, so a replay is one lead. */
+export const DRIVER_REFERRAL_KIND = 'driver_referral';
 
 export const LOAD_ACCEPT_KIND = 'load_accept';
 export const LOAD_DECLINE_KIND = 'load_decline';
@@ -126,6 +128,9 @@ export function registerSyncHandlers(): void {
   registerHandler(SHIFT_END_KIND, {
     invalidates: SHIFT_KEYS,
     run: (record) => post('/api/me/shift/end', record.payload),
+  });
+  registerHandler(DRIVER_REFERRAL_KIND, {
+    run: (record) => post('/api/me/referrals', { ...(record.payload as object), action_id: record.id }),
   });
 
   // ── Loads (D45/D46) ────────────────────────────────────────────────────────

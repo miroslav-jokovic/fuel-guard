@@ -156,6 +156,7 @@ function RootNavigator() {
           they are pushed screens here and keep their URLs (/score from More, Home and a
           notification; /navigate is the dev-only nav seam, D52). */}
       <Stack.Screen name="score" />
+      <Stack.Screen name="refer" />
       <Stack.Screen name="navigate" options={{ presentation: "modal" }} />
       {/* Contextual work is a modal over the shell, never a tab (D51/§22.1). */}
       <Stack.Screen name="duty/check-in" options={{ presentation: "modal" }} />
