@@ -83,6 +83,15 @@ describe("the driver line's STOP and START, on the consent record", () => {
     expect(rec.forTable("driver_contact_consents")[0]!.filters()).toContainEqual({ col: "channel", val: "texts" });
   });
 
+  it("\"don't text me\" revokes as a reply, not a keyword; their own START restores it (B4)", async () => {
+    const stopped = seed([grant()]);
+    expect(await answerLineStopOrStart(stopped.rec.client, PHONE, true, "don't text me", "2026-12-05T15:00:00Z", null, "reply")).toBe(1);
+    expect(stopped.inserts()).toEqual([expect.objectContaining({ state: "revoked", method: "reply", words: "don't text me" })]);
+    const { rec, inserts } = seed([grant(), grant({ state: "revoked", method: "reply", recorded_at: "2026-12-05T15:00:00Z" })]);
+    expect(await answerLineStopOrStart(rec.client, PHONE, false, "START", "2026-12-06T15:00:00Z", null)).toBe(1);
+    expect(inserts()).toEqual([expect.objectContaining({ state: "granted", method: "sms_start" })]);
+  });
+
   it("a START restores only what a STOP took: a revocation told to the office stays", async () => {
     const { rec, inserts } = seed([
       grant(), grant({ state: "revoked", method: "sms_stop", recorded_at: "2026-12-05T00:00:00Z" }),

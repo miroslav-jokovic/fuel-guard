@@ -18,10 +18,10 @@ const ORG = "11111111-1111-4111-8111-111111111111";
 const DRIVER = "22222222-2222-4222-8222-222222222222";
 const MESSAGE = "55555555-5555-4555-8555-555555555555";
 const COMM = "66666666-6666-4666-8666-666666666666";
-const input = { driverId: DRIVER, messageId: MESSAGE, text: "Silvicom: truck 765 has idled 40 min while parked. If you don't need the engine, please turn it off. Reply STOP to end." };
+const input = { driverId: DRIVER, messageId: MESSAGE, templateKey: "idling.first", text: "Silvicom: truck 765 has idled 40 min while parked. If you don't need the engine, please turn it off. Reply STOP to end." };
 const env = testEnv({});
 const texter = driverLineTexter(async () => ["America/Chicago"]);
-const run = () => notifyDriver(createSupabaseRecorder({ tables: {} }).client, env, texter, { orgId: ORG, policyRef: "worker:idling" }, input);
+const run = () => notifyDriver(createSupabaseRecorder({ tables: {} }).client, env, texter, { orgId: ORG, carrier: "Silvicom Inc", policyRef: "worker:idling" }, input);
 const answer = (o: DriverSendOutcome) => async () => o;
 
 beforeEach(() => {
@@ -73,11 +73,11 @@ describe("messaging.notify_driver", () => {
     expect(r.reached).toBe(true);
   });
 
-  it("a throw on the app does not cost the driver the text; that channel is uncertain, never retried", async () => {
+  it("a throw on the app does not cost the driver the text; nothing went, so that channel is held to try again", async () => {
     sends.app.mockRejectedValue(new Error("messages: down"));
     sends.sms.mockImplementation(answer({ outcome: "sent", communicationId: COMM }));
     const r = await run();
-    expect(r.app).toEqual({ outcome: "uncertain", communicationId: null });
+    expect(r.app).toEqual({ outcome: "held", reason: "error_before_send", communicationId: null });
     expect(r.sms.outcome).toBe("sent");
   });
 
@@ -85,5 +85,12 @@ describe("messaging.notify_driver", () => {
     sends.app.mockImplementation(answer({ outcome: "refused", reason: "no_live_app", communicationId: null }));
     sends.sms.mockImplementation(answer({ outcome: "uncertain", communicationId: COMM }));
     expect((await run()).reached).toBe(false);
+  });
+
+  it("refuses a worker message whose template key names no case category (B5): a category STOP must be able to stop it", () => {
+    const a = ACTION_REGISTRY["messaging.notify_driver"]!;
+    expect(a.input.safeParse({ ...input, templateKey: undefined }).success).toBe(false);
+    expect(a.input.safeParse({ ...input, templateKey: "invite.first" }).success).toBe(false);
+    expect(a.input.safeParse(input).success).toBe(true);
   });
 });

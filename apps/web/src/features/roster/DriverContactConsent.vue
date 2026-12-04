@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { AppBadge, AppButton, AppCallout, AppCheckbox } from "@silvicom/ui";
+import { AppBadge, AppButton, AppCallout, AppCheckbox, AppInput } from "@silvicom/ui";
 import { DRIVER_CALLS_QUESTION, DRIVER_TEXT_CONSENT, DRIVER_VERBAL_CALLS_CONSENT, driverTextVerbalScript, type ContactChannelView, type DriverContactConsentView, type DriverDetail } from "@silvicom/shared";
-import { useDriverContactConsent, useRecordVerbalConsent } from "@/composables/useDriverContactConsent";
+import { useDriverContactConsent, useRecordOfficeStop, useRecordVerbalConsent } from "@/composables/useDriverContactConsent";
 import { useSessionStore } from "@/stores/session";
 import { useToastStore } from "@/stores/toast";
 import { formatDateTime } from "@/lib/format";
@@ -34,6 +34,31 @@ const view = computed<DriverContactConsentView | null>(() => {
 });
 
 const open = ref(false);
+
+/**
+ * "They asked us to stop" (B4; D-ORC73): the driver told a person. Open to everybody who sees this row, not only
+ * Dispatch managers — honouring a stop can never harm the driver. A texts stop stops the number on the line too.
+ */
+const stopping = ref(false);
+const stopTexts = ref(false);
+const stopCalls = ref(false);
+const said = ref("");
+const officeStop = useRecordOfficeStop();
+function startStop(): void {
+  stopTexts.value = false;
+  stopCalls.value = false;
+  said.value = "";
+  stopping.value = true;
+}
+async function saveStop(): Promise<void> {
+  try {
+    await officeStop.mutateAsync({ driverId: props.driver.id, input: { texts: stopTexts.value, calls: stopCalls.value, said: said.value } });
+    toast.success("Recorded", "We will not contact them that way again until they say so themselves.");
+    stopping.value = false;
+  } catch (e) {
+    toast.error("Not recorded", e instanceof Error ? e.message : undefined);
+  }
+}
 const texts = ref(false);
 const calls = ref(false);
 
@@ -75,7 +100,22 @@ async function save(): Promise<void> {
         </p>
         <p v-else-if="consent.isError.value || consent.data.value" class="mt-1 text-xs text-ink-tertiary">Could not read the consent.</p>
       </div>
-      <AppButton v-if="session.can('dispatch') && !open" variant="secondary" data-test="record-consent" @click="start">Record verbal consent</AppButton>
+      <div v-if="!open && !stopping" class="flex flex-wrap justify-end gap-2">
+        <AppButton v-if="session.can('dispatch')" variant="secondary" data-test="record-consent" @click="start">Record verbal consent</AppButton>
+        <AppButton variant="ghost" :disabled="!view?.phone" data-test="office-stop" @click="startStop">They asked us to stop</AppButton>
+      </div>
+    </div>
+
+    <div v-if="stopping" class="mt-3 space-y-3" data-test="stop-panel">
+      <p class="text-sm text-ink">What did they ask us to stop, at {{ view?.phone }}?</p>
+      <AppCheckbox v-model="stopTexts" label="Texts" data-test="stop-texts" />
+      <AppCheckbox v-model="stopCalls" label="Automated calls" data-test="stop-calls" />
+      <AppInput v-model="said" placeholder="What they said (optional)" aria-label="What they said" />
+      <p class="text-xs text-ink-tertiary">Only they can undo a texts stop, by texting START to our number.</p>
+      <div class="flex justify-end gap-2">
+        <AppButton variant="ghost" @click="stopping = false">Cancel</AppButton>
+        <AppButton variant="primary" :disabled="(!stopTexts && !stopCalls) || officeStop.isPending.value" data-test="stop-save" @click="saveStop">Record</AppButton>
+      </div>
     </div>
 
     <div v-if="open" class="mt-3 space-y-3" data-test="consent-panel">
@@ -85,6 +125,7 @@ async function save(): Promise<void> {
       <AppCallout v-if="view && !view.phone" tone="warning">
         No mobile number on file. Add it from the roster first.
       </AppCallout>
+      <p v-if="view?.phone" class="text-xs text-ink-secondary" data-test="consent-phone">This is consent for {{ view.phone }}.</p>
       <p class="text-xs font-medium text-ink-secondary">1. Read this, word for word:</p>
       <p class="rounded-surface bg-surface-muted p-3 text-sm text-ink" data-test="consent-script">{{ script }}</p>
       <AppCheckbox v-model="texts" :disabled="view?.lineStopped" label="They said yes to texts" data-test="consent-texts" />
