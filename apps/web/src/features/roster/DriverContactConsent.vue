@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { AppBadge, AppButton, AppCallout, AppCheckbox, AppInput } from "@silvicom/ui";
-import { DRIVER_CALLS_QUESTION, DRIVER_TEXT_CONSENT, DRIVER_VERBAL_CALLS_CONSENT, driverTextVerbalScript, type ContactChannelView, type DriverContactConsentView, type DriverDetail } from "@silvicom/shared";
+import type { ContactChannelView, DriverContactConsentView, DriverDetail } from "@silvicom/shared";
 import { useDriverContactConsent, useRecordOfficeStop, useRecordVerbalConsent } from "@/composables/useDriverContactConsent";
 import { useSessionStore } from "@/stores/session";
 import { useToastStore } from "@/stores/toast";
@@ -30,7 +30,7 @@ const record = useRecordVerbalConsent();
  */
 const view = computed<DriverContactConsentView | null>(() => {
   const v = consent.data.value as Partial<DriverContactConsentView> | null | undefined;
-  return v && v.texts?.state && v.calls?.state ? (v as DriverContactConsentView) : null;
+  return v && v.texts?.state && v.calls?.state && v.script?.texts && v.script?.calls ? (v as DriverContactConsentView) : null;
 });
 
 const open = ref(false);
@@ -62,8 +62,6 @@ async function saveStop(): Promise<void> {
 const texts = ref(false);
 const calls = ref(false);
 
-// The carrier's name is said aloud, so the script shows the placeholder the office fills in, as the training Send box does.
-const script = driverTextVerbalScript("", typeof window === "undefined" ? "" : window.location.host);
 
 const LABEL: Record<ContactChannelView["state"], { text: string; tone: "success" | "danger" | "neutral" }> = {
   granted: { text: "Agreed", tone: "success" },
@@ -80,7 +78,9 @@ function start(): void {
 
 async function save(): Promise<void> {
   try {
-    await record.mutateAsync({ driverId: props.driver.id, input: { texts: texts.value, calls: calls.value } });
+    // The versions of the words on screen go back with the answer: the API refuses them if the script moved since.
+    const versions = { texts: view.value?.script.texts.version, calls: view.value?.script.calls.version };
+    await record.mutateAsync({ driverId: props.driver.id, input: { texts: texts.value, calls: calls.value, versions } });
     toast.success("Consent recorded", [texts.value && "texts", calls.value && "calls"].filter(Boolean).join(" and "));
     open.value = false;
   } catch (e) {
@@ -101,7 +101,7 @@ async function save(): Promise<void> {
         <p v-else-if="consent.isError.value || consent.data.value" class="mt-1 text-xs text-ink-tertiary">Could not read the consent.</p>
       </div>
       <div v-if="!open && !stopping" class="flex flex-wrap justify-end gap-2">
-        <AppButton v-if="session.can('dispatch')" variant="secondary" data-test="record-consent" @click="start">Record verbal consent</AppButton>
+        <AppButton v-if="session.can('dispatch')" variant="secondary" :disabled="!view" data-test="record-consent" @click="start">Record verbal consent</AppButton>
         <AppButton variant="ghost" :disabled="!view?.phone" data-test="office-stop" @click="startStop">They asked us to stop</AppButton>
       </div>
     </div>
@@ -127,14 +127,14 @@ async function save(): Promise<void> {
       </AppCallout>
       <p v-if="view?.phone" class="text-xs text-ink-secondary" data-test="consent-phone">This is consent for {{ view.phone }}.</p>
       <p class="text-xs font-medium text-ink-secondary">1. Read this, word for word:</p>
-      <p class="rounded-surface bg-surface-muted p-3 text-sm text-ink" data-test="consent-script">{{ script }}</p>
+      <p class="rounded-surface bg-surface-muted p-3 text-sm text-ink" data-test="consent-script">{{ view?.script.texts.read }}</p>
       <AppCheckbox v-model="texts" :disabled="view?.lineStopped" label="They said yes to texts" data-test="consent-texts" />
       <p class="text-xs font-medium text-ink-secondary">2. Then ask:</p>
-      <p class="rounded-surface bg-surface-muted p-3 text-sm text-ink">{{ DRIVER_CALLS_QUESTION }}</p>
+      <p class="rounded-surface bg-surface-muted p-3 text-sm text-ink" data-test="consent-calls-question">{{ view?.script.calls.read }}</p>
       <AppCheckbox v-model="calls" label="They said yes to calls" data-test="consent-calls" />
       <p class="text-xs text-ink-tertiary">
-        By recording, you confirm: <span v-if="texts">“{{ DRIVER_TEXT_CONSENT.text }}”</span>
-        <span v-if="calls"> “{{ DRIVER_VERBAL_CALLS_CONSENT.text }}”</span>
+        By recording, you confirm: <span v-if="texts">“{{ view?.script.texts.confirm }}”</span>
+        <span v-if="calls"> “{{ view?.script.calls.confirm }}”</span>
         <span v-if="!texts && !calls">tick what they said yes to. If they said no, record nothing.</span>
       </p>
       <div class="flex justify-end gap-2">
