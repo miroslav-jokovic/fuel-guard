@@ -664,6 +664,23 @@ does not rely on it. There is no Maestro or Detox.
     are tested on drivers' own devices (`STORE-TESTING-ROUTE:§2`).
   - Until it is ruled, S7 stays at adb installs.
 
+- **Q-DA3: what does the driver's "Report a problem" (S8a, DF-11) write, for each of its three kinds?** Recorded
+  2026-12-04, when S8a was next in line and could not be built honestly.
+  - **Breakdown** must open a breakdown case (D-IRS2). The case table exists (0681, RS5a), but nothing in the API
+    opens one: that is RS5b (`REPAIR-SEARCH-PLAN.md` §slices), the repair lane's. Building a driver-only
+    "open breakdown" route here would be a second door to the case, ahead of the one the office and the permissions
+    are meant to share.
+  - **Damage or shortage** and **refused load** have no record anywhere. A `load_events` kind would let the board
+    show them, but would not give anybody a case to work, a photo set to attach to a claim, or a close.
+  - Candidates:
+    - (a) wait for RS5b, then let the driver app call the SAME open route with `opened_from = 'driver_app'`
+      (0681 already allows it); damage/shortage and refused load stay unbuilt until they have a design;
+    - (b) ship all three now as `load_events` kinds plus photos through the one scanner, and move the breakdown to a
+      case when RS5b lands (a workaround: a second record of the same breakdown);
+    - (c) design a "load exception" case for damage/shortage and refused load beside the breakdown case.
+  - **Recommendation: (a) now, (c) as its own short plan.** S8a waits on RS5b; the app's slot for the row is the
+    stop screen's "At this stop", like "Running late".
+
 ## 11. Sources
 
 **[F] Feature sets**
