@@ -1,5 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { parseAssetGps, inferTrailerPairing, type GpsSample, type TruckTrack } from "@silvicom/shared";
+import {
+  finishTrailerPairing,
+  parseAssetGps,
+  startTrailerPairing,
+  tallyTrucks,
+  type GpsSample,
+  type TrailerPairingTally,
+  type TruckTrack,
+} from "@silvicom/shared";
 import type { Env } from "../../env.js";
 import { loadSamsaraToken } from "./lib/samsaraToken.js";
 import { makeSamsaraTrailerGpsFetcher, makeSamsaraVehiclesGpsFetcher } from "./lib/samsara.js";
@@ -9,9 +17,9 @@ import { recordInferredTrailerPairing } from "../roster/index.js";
 /** Days of GPS history to match over — enough to establish the current hauler without an unbounded fetch. */
 const WINDOW_DAYS = 5;
 /** How many trucks per Samsara GPS call (comma-separated vehicleIds); keeps each request bounded. */
-const TRUCK_BATCH = 40;
+const TRUCK_BATCH = 20;
 /** How many trailers per Samsara GPS call — same bounding as trucks (a fleet can have 150+ gateway trailers). */
-const TRAILER_BATCH = 40;
+const TRAILER_BATCH = 20;
 
 export interface TrailerPairingResult {
   /** Trailers eligible for inference (has a gateway, not manually pinned) — reefer or dry van. */
@@ -52,30 +60,40 @@ export async function inferTrailerPairings(admin: SupabaseClient, env: Env, orgI
   const endIso = new Date().toISOString();
   const startIso = new Date(Date.now() - WINDOW_DAYS * 86_400_000).toISOString();
 
-  // Trailer GPS, batched (a fleet may have 150+ gateway trailers — don't pass them all in one URL).
+  // Trailer GPS, batched (a fleet may have 150+ gateway trailers — don't pass them all in one URL). Each
+  // trailer's samples go straight into its tally; the raw page is dropped with the batch.
   const trailerFetcher = makeSamsaraTrailerGpsFetcher(env, token);
-  const trailerGps = new Map<string, GpsSample[]>();
+  const tallies = new Map<string, TrailerPairingTally>();
   for (let i = 0; i < trailers.length; i += TRAILER_BATCH) {
     const batch = trailers.slice(i, i + TRAILER_BATCH);
     const raw = await trailerFetcher(batch.map((t) => t.samsara_asset_id), startIso, endIso);
-    for (const [samsaraId, gps] of parseAssetGps(raw)) trailerGps.set(samsaraId, gps as GpsSample[]);
+    for (const [samsaraId, gps] of parseAssetGps(raw)) {
+      const tally = startTrailerPairing(gps as GpsSample[]);
+      if (tally) tallies.set(samsaraId, tally);
+    }
   }
 
-  // Truck GPS, batched, keyed by our vehicle id.
+  // Truck GPS, one batch at a time, tallied into every trailer and then let go: five days of every
+  // truck's GPS held at once is what ran the production worker out of heap (see TrailerPairingTally).
+  // Batches go in `vehicles` order, so a tie resolves exactly as it did with every truck in one list.
   const truckFetcher = makeSamsaraVehiclesGpsFetcher(env, token);
   const vehIdBySamsara = new Map(vehicles.map((v) => [v.samsara_vehicle_id, v.id]));
-  const tracks: TruckTrack[] = [];
-  for (let i = 0; i < vehicles.length; i += TRUCK_BATCH) {
-    const batch = vehicles.slice(i, i + TRUCK_BATCH);
-    const raw = await truckFetcher(batch.map((v) => v.samsara_vehicle_id), startIso, endIso);
-    for (const [samsaraId, gps] of parseAssetGps(raw)) {
-      tracks.push({ vehicleId: vehIdBySamsara.get(samsaraId) ?? samsaraId, gps: gps as GpsSample[] });
+  if (tallies.size > 0) {
+    for (let i = 0; i < vehicles.length; i += TRUCK_BATCH) {
+      const batch = vehicles.slice(i, i + TRUCK_BATCH);
+      const raw = await truckFetcher(batch.map((v) => v.samsara_vehicle_id), startIso, endIso);
+      const tracks: TruckTrack[] = [];
+      for (const [samsaraId, gps] of parseAssetGps(raw)) {
+        tracks.push({ vehicleId: vehIdBySamsara.get(samsaraId) ?? samsaraId, gps: gps as GpsSample[] });
+      }
+      for (const tally of tallies.values()) tallyTrucks(tally, tracks);
     }
   }
 
   let paired = 0;
   for (const t of trailers) {
-    const match = inferTrailerPairing(trailerGps.get(t.samsara_asset_id) ?? [], tracks);
+    const tally = tallies.get(t.samsara_asset_id);
+    const match = tally ? finishTrailerPairing(tally) : null;
     // The write goes through roster's interface — trailers is roster-owned, and the
     // never-overwrite-manual invariant is enforced there, not here.
     if (match && (await recordInferredTrailerPairing(admin, orgId, t.id, match))) paired++;
