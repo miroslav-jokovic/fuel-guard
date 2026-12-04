@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { isUnmetered } from '@/lib/connectivity';
 import { DeferredWork, registerHandler, SyncError } from './sync';
 import { queuedRegisters, type RegisterBody } from '@/features/hazmat/hazmatCaptureModel';
+import { driverDocumentSubmitBody, uploadAlreadyThere } from './driverDocumentBody';
 import { hexOf, latePhotosBody, loadActionBody, stopActionBody, type QueuedStopAction, type QueuedStopPhoto } from './loadActionBodies';
 
 /**
@@ -26,6 +27,8 @@ export const SHIFT_END_KIND = 'shift_end';
 export const DRIVER_REFERRAL_KIND = 'driver_referral';
 /** "Report a breakdown" (S8a): the record id rides in the case's event, so a resend is one report. */
 export const BREAKDOWN_REPORT_KIND = 'breakdown_report';
+/** "Send my med card / CDL" (DF-14, S8g DOC3): one photo to Safety's review queue; the record id is the review row's id. */
+export const DRIVER_DOCUMENT_KIND = 'driver_document';
 
 export const LOAD_ACCEPT_KIND = 'load_accept';
 export const LOAD_DECLINE_KIND = 'load_decline';
@@ -105,6 +108,33 @@ async function uploadStopPhotos(photos: readonly QueuedStopPhoto[]): Promise<Rec
   return shas;
 }
 
+/**
+ * A driver's own paper (DF-14, Q-DA4): register the photo with the reader, PUT its bytes to the signed URL, then send
+ * it for review under the record's id. Every step is replay-safe — the register answers `duplicate` for bytes the
+ * org already holds, a PUT that meets its own earlier upload is success (as for stop photos above), and the submit
+ * is keyed by the record id (DOC1: a resend is the same review row).
+ */
+async function sendDriverDocument(record: { id: string; payload: unknown; fileUris: readonly string[] }): Promise<void> {
+  const uri = record.fileUris[0];
+  if (!uri) throw new SyncError('Queued document is missing its photo', 422);
+  const bytes = await new File(uri).arrayBuffer();
+  const sha256 = hexOf(await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes));
+  const reg = await apiFetch<{ sourceId: string; uploadUrl: string | null; duplicate: boolean }>('/api/me/documents/uploads', {
+    method: 'POST',
+    body: { mime: 'image/jpeg', byteSize: bytes.byteLength, sha256 },
+  });
+  if (!reg.ok || !reg.data) throw new SyncError(reg.error?.message ?? 'Could not start the upload', reg.status, reg.retryAfterMs, reg.error?.code);
+  const body = driverDocumentSubmitBody(record, reg.data.sourceId, sha256);
+  if (!body) throw new SyncError('Queued document is malformed', 422);
+  if (!reg.data.duplicate && reg.data.uploadUrl) {
+    const put = await fetch(reg.data.uploadUrl, { method: 'PUT', headers: { 'content-type': 'image/jpeg' }, body: bytes });
+    if (!put.ok && !uploadAlreadyThere(put.status, await put.text().catch(() => ''))) {
+      throw new SyncError(`Photo upload failed (${put.status})`);
+    }
+  }
+  await post('/api/me/documents', body);
+}
+
 export function registerSyncHandlers(): void {
   registerHandler(DEV_PING_KIND, {
     invalidates: [['me', 'driver']],
@@ -135,6 +165,7 @@ export function registerSyncHandlers(): void {
     invalidates: [['me', 'breakdown-units']],
     run: (record) => post('/api/me/breakdowns', { ...(record.payload as object), action_id: record.id }),
   });
+  registerHandler(DRIVER_DOCUMENT_KIND, { run: sendDriverDocument });
   registerHandler(DRIVER_REFERRAL_KIND, {
     run: (record) => post('/api/me/referrals', { ...(record.payload as object), action_id: record.id }),
   });

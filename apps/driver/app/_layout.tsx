@@ -158,6 +158,7 @@ function RootNavigator() {
       <Stack.Screen name="score" />
       <Stack.Screen name="refer" />
       <Stack.Screen name="breakdown" />
+      <Stack.Screen name="my-papers" />
       <Stack.Screen name="navigate" options={{ presentation: "modal" }} />
       {/* Contextual work is a modal over the shell, never a tab (D51/§22.1). */}
       <Stack.Screen name="duty/check-in" options={{ presentation: "modal" }} />

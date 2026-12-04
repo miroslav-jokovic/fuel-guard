@@ -124,6 +124,8 @@ export default function More() {
               onPress={() => router.push('/score')}
             />
           ) : null}
+          {/* "My papers" (DF-14) is always here too: every driver renews a med card and a CDL, hazmat or not. */}
+          <ListRow title="My papers" subtitle="Send Safety a new medical card or renewed CDL" icon="badge" onPress={() => router.push('/my-papers')} />
           <ListRow title="Refer a driver" subtitle="Send recruiting someone who should drive with us" icon="person" onPress={() => router.push('/refer')} />
         </GroupedList>
       </Section>
