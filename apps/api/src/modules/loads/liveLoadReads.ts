@@ -266,19 +266,29 @@ export async function readTruckLoadTrailer(
   admin: SupabaseClient,
   orgId: string,
   vehicleId: string,
-): Promise<{ loadId: string; trailerIsReefer: boolean } | null> {
+): Promise<{ loadId: string; trailerId: string | null; trailerUnitNumber: string | null; trailerIsReefer: boolean } | null> {
   const { data, error } = await admin
     .from("loads")
-    .select("id, ref, status, source, trailers(is_reefer)")
+    .select("id, ref, status, source, trailer_id, trailers(is_reefer, unit_number)")
     .eq("org_id", orgId)
     .eq("vehicle_id", vehicleId)
     .in("status", [...ON_TRUCK_CANDIDATE_STATUSES]);
   if (error) throw new Error(error.message);
   const rows = (data ?? []) as unknown as {
-    id: string; ref: string | null; status: string; source: string | null; trailers: { is_reefer: boolean | null } | null;
+    id: string; ref: string | null; status: string; source: string | null; trailer_id: string | null;
+    trailers: { is_reefer: boolean | null; unit_number: string | null } | null;
   }[];
   const current = rows.filter(isLoadOnTruck).sort(compareLoadsOnTruck)[0];
-  return current ? { loadId: current.id, trailerIsReefer: Boolean(current.trailers?.is_reefer) } : null;
+  // trailerId / trailerUnitNumber (S8a, 2026-12-04): the driver's "Report a breakdown" names the trailer the same way
+  // the planner does — the one on the load the truck hauls now (D-TL1), not a GPS pairing, which 40 trucks hold twice.
+  return current
+    ? {
+        loadId: current.id,
+        trailerId: current.trailer_id ?? null,
+        trailerUnitNumber: current.trailers?.unit_number ?? null,
+        trailerIsReefer: Boolean(current.trailers?.is_reefer),
+      }
+    : null;
 }
 
 /**
