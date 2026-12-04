@@ -35,6 +35,7 @@ import {
   type DeclaredPages,
   type SessionCapture,
 } from '@/features/loads/stopCaptureModel';
+import { usePostPagesNow } from '@/features/loads/usePostPagesNow';
 import { messagePreview, sortThreads } from '@silvicom/shared';
 import { useThreads } from '@/features/messages/useMessages';
 import { useHazmatChecks } from '@/features/hazmat/useHazmatChecks';
@@ -70,6 +71,7 @@ export default function StopCapture() {
   if (listed && listedStop) lastSeen.current = { load: listed, stop: listedStop };
   const complete = useCompleteStop();
   const addLate = useAddStopPhotos();
+  const postPagesNow = usePostPagesNow();
   // The thread lookup lives HERE rather than inside a `features/loads` component: a route may
   // compose across features, a feature may not reach into a sibling (`lint:boundaries`).
   const threads = useThreads(messagesEnabled);
@@ -144,6 +146,8 @@ export default function StopCapture() {
     try {
       const result = await capturePhotoForSlot(slot, pages);
       if (result.ok) {
+        // Q-LW8 (0716): on an arrived stop a document's pages go now, as the stop's photos (usePostPagesNow).
+        if (await postPagesNow({ loadId: load.id, stop, slot, captures: result.captures, declared })) return void haptics.success();
         // A document's pages ADD up to its declared count (a second scan is the next page); a photo of a
         // thing replaces the last one taken for its slot, as it always has.
         setCaptures((prev) => [...(isDocumentSlot(slot) ? prev : prev.filter((c) => c.slot !== slot)), ...result.captures]);
