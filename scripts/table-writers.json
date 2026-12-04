@@ -298,6 +298,7 @@
   ],
   "file_intake_items": [
     "apps/api/src/modules/evidence/intake/driverPaper.ts",
+    "apps/api/src/modules/evidence/intake/driverPaperList.ts",
     "apps/api/src/modules/evidence/intake/paperIntakeFiling.ts",
     "apps/api/src/modules/evidence/intake/paperIntakeItems.ts"
   ],

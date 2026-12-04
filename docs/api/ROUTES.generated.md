@@ -7,12 +7,12 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 
 | What a token may do | Routes |
 |---|---:|
-| within its scopes | 586 |
+| within its scopes | 588 |
 | any signed-in token | 48 |
 | full-access only | 346 |
 | refused | 18 |
 | not by token | 88 |
-| **all** | **1086** |
+| **all** | **1088** |
 
 - **within its scopes** — the route asks for sections; a token's Read/Write grid narrows them.
 - **any signed-in token** — no section or role gate in front of the route; the handler may still decide.
@@ -374,7 +374,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | PUT | `/api/surface-access/user` | `role[admin]` `step-up` | full-access only · confirmed action |
 | GET | `/api/surface-access/user/:userId` | `role[admin]` | full-access only |
 
-## Every route (1086)
+## Every route (1088)
 
 | Method | Path | Gates | Token |
 |---|---|---|---|
@@ -495,8 +495,10 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/compliance/office-training` | `section(safety/view)` | within its scopes |
 | GET | `/api/compliance/overview` | `section(roster/view)` | within its scopes |
 | GET | `/api/compliance/paper-intake/batches/:batchId` | `section(roster/manage)` | within its scopes |
+| GET | `/api/compliance/paper-intake/from-drivers` | `section(roster/manage)` | within its scopes |
 | POST | `/api/compliance/paper-intake/items/:id/discard` | `section(roster/manage)` | within its scopes |
 | POST | `/api/compliance/paper-intake/items/:id/file` | `section(roster/manage)` | within its scopes |
+| GET | `/api/compliance/paper-intake/items/:id/photo` | `section(roster/manage)` | within its scopes |
 | POST | `/api/compliance/paper-intake/stacks` | `section(roster/manage)` | within its scopes |
 | POST | `/api/compliance/paper-intake/stacks/:id/complete` | `section(roster/manage)` | within its scopes |
 | GET | `/api/compliance/paper-intake/stacks/:id/parts/:index` | `section(roster/manage)` | within its scopes |
