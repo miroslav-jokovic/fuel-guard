@@ -47,4 +47,4 @@ export { readRecentlyFuelledVehicleIds, type RecentFuelResult } from "./recentFu
  * compares (IP6) — so a hand-keyed McLeod receipt the card already carried is not credited twice.
  */
 export { readJurisdictionFills, readQuarterTractorFills, readVehicleTractorFillKeys } from "./jurisdictionFillReads.js";
-export { listFuelTransactionsV1 } from "./v1FuelTransactions.js"; // INTEGRATION-API-PLAN API-4b: GET /v1/fuel-transactions
+export { getFuelTransactionV1, listFuelTransactionsV1 } from "./v1FuelTransactions.js"; // INTEGRATION-API-PLAN API-4b: GET /v1/fuel-transactions

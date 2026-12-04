@@ -726,3 +726,23 @@ build straight through. (c) Wait for Phase 2 for all of it.
   - An answer below 500 is stored BEFORE it is sent; a 5xx releases the key.
   - Merged only after 0698 was applied on staging (a function reader behind its migration). It goes into
     the changelog with the first `/v1` write, the first time a partner can notice it.
+- 2026-12-04 — **API-5w, dispatch wave (no migration).** Owner: "proceed as proposed and recommended".
+  - **Order changed, measured:** the plan lists fuel first, but fuel's write-free gap is its money, which
+    waits on Q-API10's column. 0 of 22,412 production fills match their `efs_transactions` line on
+    `external_ref` (the fill's is `card|invoice|date`, the line's `card|invoice|item|qty|amt|date`), so the
+    backfill path for a `currency` column is not yet known, and production's database stopped answering
+    the measuring queries. Dispatch went first; fuel follows once the fill↔line link is measured.
+  - **One row by id for every resource** (`GET /v1/<resource>/{id}`): each module's list and get go
+    through one private row query, so a row the list hides (an applicant on `/v1/drivers`) is a 404 by id
+    too. A malformed id is a 404 before a client is made.
+  - **`V1_ACTIONS`**, the write catalogue beside `V1_RESOURCES`: the router mounts one POST per entry and
+    the spec writes one operation per entry, typed so an action without a handler fails to compile. First
+    entry `POST /v1/loads/{id}/dispatch` → `sendLoadToDriver`, the board's Send WITH its audit row, moved
+    out of the board's route so both doors write the same meta.
+  - **The Idempotency-Key store moved from the whole router to each write, after the gates.** On the
+    router it ran before the section gate: a token without Dispatch claimed a key (a database write)
+    before its 403. Order now: module → section at manage → idempotency → body.
+  - Not in this wave: dispatch exceptions (derived, not change-ordered — they need their own list shape)
+    and the dispatches list (`load_dispatches` is append-only with no `updated_at`; paging by `sent_at`
+    is a second paging rule, decided when a partner asks). The portal's per-section coverage table is
+    still to come.

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { v1ErrorSchema, v1ListQuerySchema, v1ListResponseSchema } from "./envelope.js";
-import { V1_RESOURCES } from "./resources.js";
+import { V1_ACTIONS, V1_RESOURCES, v1ActionPath } from "./resources.js";
 
 /**
  * The OpenAPI 3.1 document for `/v1`, generated from the Zod contracts (INTEGRATION-API-PLAN D-API13).
@@ -21,6 +21,26 @@ const ERROR_RESPONSES: Record<string, string> = {
   "401": "No token, or a token that is unknown, revoked, expired, or used from an address its allow-list refuses.",
   "403": "The token is valid but its scopes do not include this section.",
   "429": "Too many requests for this token. Wait for `Retry-After` seconds.",
+};
+
+/** The answers every write adds to the shared ones (the `Idempotency-Key` store, API-4i). */
+const WRITE_RESPONSES: Record<string, string> = {
+  "400": "The body is not valid, or `Idempotency-Key` is missing.",
+  "403": "The token's scopes do not include this section at Write, or the carrier does not have the module switched on.",
+  "409": "`idempotency_in_progress`: the first request with this key is still running. Retry after `Retry-After`.",
+  "422": "`idempotency_key_reused`: this key was already used for a different request.",
+  "503": "The write could not be protected against running twice, so it was not run. Retry with the same key.",
+};
+
+const ID_PARAMETER = { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } };
+
+const IDEMPOTENCY_PARAMETER = {
+  name: "Idempotency-Key",
+  in: "header",
+  required: true,
+  description:
+    "A unique value you choose per write: 1–255 visible characters, no spaces. Sending the same key and body again within 24 hours returns the first answer (with `Idempotent-Replayed: true`) instead of doing it twice.",
+  schema: { type: "string", minLength: 1, maxLength: 255, pattern: "^\\S+$" },
 };
 
 /** Drop the keys a component inside OpenAPI must not carry, and open every object (see ⚠ above). */
@@ -51,9 +71,15 @@ export function buildOpenApiV1(): Json {
     registry.add(r.item, { id: r.schemaName });
     registry.add(v1ListResponseSchema(r.item), { id: `${r.schemaName}List` });
   }
+  for (const a of V1_ACTIONS) {
+    registry.add(a.request, { id: a.requestName });
+    registry.add(a.response, { id: a.responseName });
+  }
   const { schemas } = z.toJSONSchema(registry, { io: "output", uri: (id) => `#/components/schemas/${id}` }) as { schemas: Json };
 
   const errorRef = { $ref: "#/components/schemas/Error" };
+  const errors = (table: Record<string, string>): Json =>
+    Object.fromEntries(Object.entries(table).map(([code, description]) => [code, { description, content: { "application/json": { schema: errorRef } } }]));
   const paths: Json = {};
   for (const r of V1_RESOURCES) {
     paths[r.path] = {
@@ -69,9 +95,39 @@ export function buildOpenApiV1(): Json {
             description: "A page of rows.",
             content: { "application/json": { schema: { $ref: `#/components/schemas/${r.schemaName}List` } } },
           },
-          ...Object.fromEntries(
-            Object.entries(ERROR_RESPONSES).map(([code, description]) => [code, { description, content: { "application/json": { schema: errorRef } } }]),
-          ),
+          ...errors(ERROR_RESPONSES),
+        },
+      },
+    };
+    paths[`${r.path}/{id}`] = {
+      get: {
+        operationId: `get${r.schemaName}`,
+        tags: [r.tag],
+        summary: `Get one row of ${r.path.slice(1)} by id`,
+        description: "The same row the list returns. 404 for an id this carrier does not have, or one the list would not show.",
+        parameters: [ID_PARAMETER],
+        responses: {
+          "200": { description: "The row.", content: { "application/json": { schema: { $ref: `#/components/schemas/${r.schemaName}` } } } },
+          ...errors({ ...ERROR_RESPONSES, "404": "No such row in this carrier." }),
+        },
+      },
+    };
+  }
+
+  for (const a of V1_ACTIONS) {
+    const tag = V1_RESOURCES.find((r) => r.path === a.resource)!.tag;
+    paths[v1ActionPath(a)] = {
+      post: {
+        operationId: a.operationId,
+        tags: [tag],
+        summary: a.summary,
+        description: a.description,
+        parameters: [ID_PARAMETER, IDEMPOTENCY_PARAMETER],
+        requestBody: { required: true, content: { "application/json": { schema: { $ref: `#/components/schemas/${a.requestName}` } } } },
+        responses: {
+          [String(a.status)]: { description: "Done.", content: { "application/json": { schema: { $ref: `#/components/schemas/${a.responseName}` } } } },
+          // Shared first, then the writes' wording, then this action's own: the most specific wins a status.
+          ...errors({ ...ERROR_RESPONSES, ...WRITE_RESPONSES, ...a.refusals }),
         },
       },
     };

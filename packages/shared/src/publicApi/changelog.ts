@@ -17,6 +17,15 @@ export interface V1ChangelogEntry {
 
 export const V1_CHANGELOG: readonly V1ChangelogEntry[] = [
   {
+    date: "2026-12-04",
+    title: "one row by id, and the first write: send a load to a driver",
+    items: [
+      "`GET /v1/<resource>/{id}` for every list: drivers, trucks, trailers, loads, load stops and fuel transactions. The same row the list returns, under the same scope; 404 for an id this carrier does not have or the list would not show.",
+      "`POST /v1/loads/{id}/dispatch` with `{ \"driver_id\" }`: what Send does on the dispatch board. Answers 201 with the recorded dispatch (`channel`, `outcome`, `outcome_reason`, `body`). Needs Dispatch switched on for the carrier and a token with Dispatch at Write.",
+      "Every write needs an `Idempotency-Key` header: send the same key and body again within 24 hours and you get the first answer back (`Idempotent-Replayed: true`) instead of a second dispatch. A key reused for a different request is refused with 422; a retry while the first is still running gets 409 with `Retry-After`.",
+    ],
+  },
+  {
     date: "2026-12-02",
     title: "loads, load stops and fuel fills",
     items: [

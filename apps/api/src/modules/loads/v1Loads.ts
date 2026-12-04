@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { V1_LOAD_COLUMNS, V1_LOAD_STOP_COLUMNS, type V1ListQuery, type V1Load, type V1LoadStop } from "@silvicom/shared";
-import { pageByChange, type ChangeOrderedQuery, type V1Page } from "../../lib/v1Paging.js";
+import { getOneById, pageByChange, type ChangeOrderedQuery, type OneRowQuery, type V1One, type V1Page } from "../../lib/v1Paging.js";
 
 /**
  * `GET /v1/loads` and `GET /v1/load-stops` (INTEGRATION-API-PLAN API-4b). Loads owns both tables.
@@ -12,12 +12,24 @@ import { pageByChange, type ChangeOrderedQuery, type V1Page } from "../../lib/v1
  *
  * Rates are not selected at all (D-RATE7): `/v1` does not publish charges, so there is nothing to withhold.
  */
+/** The rows `/v1` publishes from `loads`: the one rule both the list and the by-id read go through. */
+const rowsLoadsV1 = (admin: SupabaseClient, orgId: string) => admin.from("loads").select(V1_LOAD_COLUMNS).eq("org_id", orgId);
+
 export function listLoadsV1(admin: SupabaseClient, orgId: string, page: V1ListQuery): Promise<V1Page<V1Load>> {
-  const query = admin.from("loads").select(V1_LOAD_COLUMNS).eq("org_id", orgId);
-  return pageByChange<V1Load>(query as unknown as ChangeOrderedQuery, page);
+  return pageByChange<V1Load>(rowsLoadsV1(admin, orgId) as unknown as ChangeOrderedQuery, page);
 }
 
+export function getLoadV1(admin: SupabaseClient, orgId: string, id: string): Promise<V1One<V1Load>> {
+  return getOneById<V1Load>(rowsLoadsV1(admin, orgId) as unknown as OneRowQuery, id);
+}
+
+/** The rows `/v1` publishes from `load_stops`: the one rule both the list and the by-id read go through. */
+const rowsLoadStopsV1 = (admin: SupabaseClient, orgId: string) => admin.from("load_stops").select(V1_LOAD_STOP_COLUMNS).eq("org_id", orgId);
+
 export function listLoadStopsV1(admin: SupabaseClient, orgId: string, page: V1ListQuery): Promise<V1Page<V1LoadStop>> {
-  const query = admin.from("load_stops").select(V1_LOAD_STOP_COLUMNS).eq("org_id", orgId);
-  return pageByChange<V1LoadStop>(query as unknown as ChangeOrderedQuery, page);
+  return pageByChange<V1LoadStop>(rowsLoadStopsV1(admin, orgId) as unknown as ChangeOrderedQuery, page);
+}
+
+export function getLoadStopV1(admin: SupabaseClient, orgId: string, id: string): Promise<V1One<V1LoadStop>> {
+  return getOneById<V1LoadStop>(rowsLoadStopsV1(admin, orgId) as unknown as OneRowQuery, id);
 }

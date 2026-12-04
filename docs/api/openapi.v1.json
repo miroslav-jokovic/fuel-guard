@@ -135,6 +135,89 @@
         }
       }
     },
+    "/drivers/{id}": {
+      "get": {
+        "operationId": "getDriver",
+        "tags": [
+          "Drivers"
+        ],
+        "summary": "Get one row of drivers by id",
+        "description": "The same row the list returns. 404 for an id this carrier does not have, or one the list would not show.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Driver"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The query is not valid (a bad `limit`, `cursor` or `updated_since`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or a token that is unknown, revoked, expired, or used from an address its allow-list refuses.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token is valid but its scopes do not include this section.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such row in this carrier.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests for this token. Wait for `Retry-After` seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/trucks": {
       "get": {
         "operationId": "listTrucks",
@@ -212,6 +295,89 @@
           },
           "403": {
             "description": "The token is valid but its scopes do not include this section.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests for this token. Wait for `Retry-After` seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trucks/{id}": {
+      "get": {
+        "operationId": "getTruck",
+        "tags": [
+          "Trucks"
+        ],
+        "summary": "Get one row of trucks by id",
+        "description": "The same row the list returns. 404 for an id this carrier does not have, or one the list would not show.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Truck"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The query is not valid (a bad `limit`, `cursor` or `updated_since`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or a token that is unknown, revoked, expired, or used from an address its allow-list refuses.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token is valid but its scopes do not include this section.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such row in this carrier.",
             "content": {
               "application/json": {
                 "schema": {
@@ -331,6 +497,89 @@
         }
       }
     },
+    "/trailers/{id}": {
+      "get": {
+        "operationId": "getTrailer",
+        "tags": [
+          "Trailers"
+        ],
+        "summary": "Get one row of trailers by id",
+        "description": "The same row the list returns. 404 for an id this carrier does not have, or one the list would not show.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trailer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The query is not valid (a bad `limit`, `cursor` or `updated_since`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or a token that is unknown, revoked, expired, or used from an address its allow-list refuses.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token is valid but its scopes do not include this section.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such row in this carrier.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests for this token. Wait for `Retry-After` seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loads": {
       "get": {
         "operationId": "listLoads",
@@ -408,6 +657,89 @@
           },
           "403": {
             "description": "The token is valid but its scopes do not include this section.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests for this token. Wait for `Retry-After` seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loads/{id}": {
+      "get": {
+        "operationId": "getLoad",
+        "tags": [
+          "Loads"
+        ],
+        "summary": "Get one row of loads by id",
+        "description": "The same row the list returns. 404 for an id this carrier does not have, or one the list would not show.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Load"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The query is not valid (a bad `limit`, `cursor` or `updated_since`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or a token that is unknown, revoked, expired, or used from an address its allow-list refuses.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token is valid but its scopes do not include this section.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such row in this carrier.",
             "content": {
               "application/json": {
                 "schema": {
@@ -527,6 +859,89 @@
         }
       }
     },
+    "/load-stops/{id}": {
+      "get": {
+        "operationId": "getLoadStop",
+        "tags": [
+          "Load stops"
+        ],
+        "summary": "Get one row of load-stops by id",
+        "description": "The same row the list returns. 404 for an id this carrier does not have, or one the list would not show.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoadStop"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The query is not valid (a bad `limit`, `cursor` or `updated_since`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or a token that is unknown, revoked, expired, or used from an address its allow-list refuses.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token is valid but its scopes do not include this section.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such row in this carrier.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests for this token. Wait for `Retry-After` seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/fuel-transactions": {
       "get": {
         "operationId": "listFuel transactions",
@@ -614,6 +1029,224 @@
           },
           "429": {
             "description": "Too many requests for this token. Wait for `Retry-After` seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/fuel-transactions/{id}": {
+      "get": {
+        "operationId": "getFuelTransaction",
+        "tags": [
+          "Fuel transactions"
+        ],
+        "summary": "Get one row of fuel-transactions by id",
+        "description": "The same row the list returns. 404 for an id this carrier does not have, or one the list would not show.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FuelTransaction"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The query is not valid (a bad `limit`, `cursor` or `updated_since`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or a token that is unknown, revoked, expired, or used from an address its allow-list refuses.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token is valid but its scopes do not include this section.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such row in this carrier.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests for this token. Wait for `Retry-After` seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loads/{id}/dispatch": {
+      "post": {
+        "operationId": "dispatchLoad",
+        "tags": [
+          "Loads"
+        ],
+        "summary": "Send a load to a driver",
+        "description": "What Send does on the dispatch board: puts the load in the driver's app when they have an app login, otherwise records it on the text channel with the reason it was not texted. Only an open McLeod load can be sent. Each call records a new dispatch; send the same `Idempotency-Key` to retry safely.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "A unique value you choose per write: 1–255 visible characters, no spaces. Sending the same key and body again within 24 hours returns the first answer (with `Idempotent-Replayed: true`) instead of doing it twice.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "pattern": "^\\S+$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchLoadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoadDispatch"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not valid, or `Idempotency-Key` is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or a token that is unknown, revoked, expired, or used from an address its allow-list refuses.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token's scopes do not include this section at Write, or the carrier does not have the module switched on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such load in this carrier (`not_found`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The load or the driver cannot be used now: `load_closed` (delivered or canceled), `not_a_mcleod_load`, or `return_to_duty_required` (the driver may not be put on a load yet).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`unknown_driver`: not an active driver of this carrier.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests for this token. Wait for `Retry-After` seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The write could not be protected against running twice, so it was not run. Retry with the same key.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1756,6 +2389,84 @@
           "data",
           "next_cursor"
         ]
+      },
+      "DispatchLoadRequest": {
+        "type": "object",
+        "properties": {
+          "driver_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+            "description": "The `/v1/drivers` id of the driver to send the load to."
+          }
+        },
+        "required": [
+          "driver_id"
+        ]
+      },
+      "LoadDispatch": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "load_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "driver_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "sent_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "An instant, ISO-8601 in UTC."
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "sms",
+              "app"
+            ],
+            "description": "`app`: the load is now in the driver's app. `sms`: the driver has no app login, so a text was the channel."
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "not_sent",
+              "failed"
+            ],
+            "description": "`sent`, or `not_sent` / `failed` with the reason in `outcome_reason`. A load that was not sent is still recorded."
+          },
+          "outcome_reason": {
+            "description": "Null when sent; otherwise a stable code, e.g. `sms_not_configured`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "body": {
+            "type": "string",
+            "description": "The exact text the driver was shown."
+          }
+        },
+        "required": [
+          "id",
+          "load_id",
+          "driver_id",
+          "sent_at",
+          "channel",
+          "outcome",
+          "outcome_reason",
+          "body"
+        ],
+        "description": "One dispatch: the load sent to one driver, as recorded."
       }
     }
   }

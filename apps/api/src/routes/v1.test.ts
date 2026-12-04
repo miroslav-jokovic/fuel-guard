@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { V1_RESOURCES, v1ErrorSchema, type AuthContext } from "@silvicom/shared";
+import { V1_ACTIONS, V1_RESOURCES, v1ActionRoute, v1ErrorSchema, type AuthContext } from "@silvicom/shared";
 import { createApp } from "../app.js";
 import { loadEnv } from "../env.js";
 import { closeTestServer } from "../testing/httpServer.js";
@@ -50,6 +50,8 @@ afterAll(async () => {
 const get = (path: string, token?: string) =>
   fetch(`${baseUrl}/v1${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
 
+const DRIVER = "44444444-4444-4444-8444-444444444444";
+
 /** Every /v1 error is the v1 envelope, and its request id is the one in the header. */
 async function expectV1Error(res: Response, status: number, code: string) {
   expect(res.status).toBe(status);
@@ -91,14 +93,41 @@ describe("/v1 — the door", () => {
   });
 });
 
+describe("/v1 — one row by id (API-5w)", () => {
+  it("is gated like its list: 401 without a token, 403 for a role without the section", async () => {
+    await expectV1Error(await get(`/drivers/${DRIVER}`), 401, "unauthorized");
+    await expectV1Error(await get(`/drivers/${DRIVER}`, "driver"), 403, "forbidden");
+  });
+
+  it("a malformed id is a 404 before any read (no Postgres cast error reaches the caller)", async () => {
+    await expectV1Error(await get("/drivers/not-a-uuid", "admin"), 404, "not_found");
+  });
+
+  it("a well-formed id passes the gates and reaches the read (500 here only because tests have no database)", async () => {
+    await expectV1Error(await get(`/trucks/${DRIVER}`, "admin"), 500, "internal_error");
+  });
+});
+
 describe("/v1 — one catalogue", () => {
-  it("serves exactly the resources V1_RESOURCES publishes, each behind its section's view gate", () => {
-    const routes = [...everyRoute()].filter(([k]) => k.startsWith("GET /v1/"));
-    expect(routes.map(([k]) => k).sort()).toEqual(V1_RESOURCES.map((r) => `GET /v1${r.path}`).sort());
+  it("serves exactly what V1_RESOURCES and V1_ACTIONS publish, each behind its section's gate", () => {
+    const routes = [...everyRoute()].filter(([k]) => / \/v1\//.test(k));
+    const expected = [
+      ...V1_RESOURCES.flatMap((r) => [`GET /v1${r.path}`, `GET /v1${r.path}/:id`]),
+      ...V1_ACTIONS.map((a) => `POST /v1${v1ActionRoute(a)}`),
+    ];
+    expect(routes.map(([k]) => k).sort()).toEqual(expected.sort());
+    const byKey = new Map(routes);
     for (const r of V1_RESOURCES) {
-      const gates = new Map(routes).get(`GET /v1${r.path}`) ?? [];
-      expect(gates).toContain(`role(${r.section}/view)`);
-      if ("module" in r) expect(gates.some((g) => g.startsWith("module"))).toBe(true);
+      for (const key of [`GET /v1${r.path}`, `GET /v1${r.path}/:id`]) {
+        const gates = byKey.get(key) ?? [];
+        expect(gates).toContain(`role(${r.section}/view)`);
+        if ("module" in r) expect(gates.some((g) => g.startsWith("module"))).toBe(true);
+      }
+    }
+    for (const a of V1_ACTIONS) {
+      const gates = byKey.get(`POST /v1${v1ActionRoute(a)}`) ?? [];
+      expect(gates).toContain(`role(${a.section}/manage)`);
+      if ("module" in a) expect(gates.some((g) => g.startsWith("module"))).toBe(true);
     }
   });
 });
