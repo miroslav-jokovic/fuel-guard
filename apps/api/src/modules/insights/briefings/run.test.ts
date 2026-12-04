@@ -43,6 +43,8 @@ const FIGURES: BriefingOrgFigures = {
   followUpsOpen: { maintenance: 12, safety: 3, compliance: 0, route: 5, idling: 0 },
   connectors: [],
   onCallWithoutNumber: [],
+  idleTrucks: [{ unit: "812", drivers: ["Ana Road"], idleH: 12.3, avoidableH: 6.1, avoidableUsd: 31, idlePct: 61.2, judged: true }],
+  tires: { trucks: 0, trailers: 0, stillOn: 0, rows: [] },
 };
 
 const writeProse = vi.fn(async (_kind: string, facts: readonly string[]) => ({
