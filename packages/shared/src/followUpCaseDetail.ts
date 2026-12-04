@@ -77,6 +77,12 @@ export const FOLLOW_UP_RUN_STEP_KIND_LABELS: Record<OpsStepKind, string> = {
   escalate: "Escalated",
   resolve: "Resolved",
   case: "Case",
+  // The AI worker's turn (ORC-W1, D-ORC63): its thinking, a tool it used, what it decided, and the code rule
+  // standing in when the AI could not run (D-ORC54).
+  turn: "Worked on it",
+  tool: "Used a tool",
+  decide: "Decided",
+  fallback: "Handled by the standard rule",
 };
 
 /** What became of it. `would_act` is Watch's record: what it WOULD have done, nothing sent (D-ORC11). */

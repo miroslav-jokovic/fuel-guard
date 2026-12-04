@@ -7,6 +7,8 @@ import {
   isDriverAppLive,
   messageDriverAction,
   nextDriverChannel,
+  notifyDriverAction,
+  notifyDriverOutcome,
   optedOutCategories,
   textDriverAction,
   type DriverChannelFacts,
@@ -111,5 +113,46 @@ describe("the live-app rule and message categories (ORC-M4, D-ORC37)", () => {
     expect([...optedOutCategories(facts)].sort()).toEqual(["maintenance", "route"]);
     expect(categoriesStartLifts(facts)).toEqual(["maintenance"]);
     expect(optedOutCategories([]).size).toBe(0);
+  });
+});
+
+describe("calls are their own opt-out channel (D-ORC73, 0713)", () => {
+  it("\"stop calling\" holds calls and not messages; a STOP to everything holds calls too", () => {
+    const facts: DriverMessageOptOutFact[] = [
+      { category: "idling", channel: "calls", state: "opted_out", source: "call", recordedAt: "2026-12-04T10:00:00Z" },
+      { category: "safety", state: "opted_out", source: "sms_stop", recordedAt: "2026-12-04T10:00:00Z" },
+    ];
+    expect([...optedOutCategories(facts)]).toEqual(["safety"]);
+    expect([...optedOutCategories(facts, "call")].sort()).toEqual(["idling", "safety"]);
+  });
+
+  it("a START by text never lifts a \"stop calling\"", () => {
+    const facts: DriverMessageOptOutFact[] = [
+      { category: "idling", channel: "calls", state: "opted_out", source: "call", recordedAt: "2026-12-04T10:00:00Z" },
+      { category: "idling", state: "resumed", source: "sms_start", recordedAt: "2026-12-04T11:00:00Z" },
+    ];
+    expect(categoriesStartLifts(facts)).toEqual([]);
+    expect([...optedOutCategories(facts, "call")]).toEqual(["idling"]);
+  });
+});
+
+describe("messaging.notify_driver (D-ORC65)", () => {
+  it("is in the registry, needs no approval, and a policy may run it in act", () => {
+    expect(ACTION_REGISTRY["messaging.notify_driver"]).toBe(notifyDriverAction);
+    expect(notifyDriverAction.approval).toBe("none");
+    expect(modeCeilingForRisk(notifyDriverAction.risk)).toBe("act");
+  });
+
+  it("answers per channel, and is reached when either channel sent", () => {
+    const r = notifyDriverOutcome({ outcome: "refused", reason: "no_app_login", communicationId: null }, { outcome: "sent", communicationId: "c" });
+    expect(r).toEqual({
+      app: { outcome: "refused", reason: "no_app_login", communicationId: null },
+      sms: { outcome: "sent", replayed: false, communicationId: "c" },
+      reached: true,
+    });
+    const none = notifyDriverOutcome({ outcome: "opted_out", category: "idling", communicationId: null }, { outcome: "held", reason: "quiet_hours", communicationId: null });
+    expect(none).toMatchObject({ app: { outcome: "refused", reason: "opted_out" }, sms: { outcome: "held", reason: "quiet_hours" }, reached: false });
+    expect(notifyDriverOutcome({ outcome: "uncertain", communicationId: null }, { outcome: "replayed", communicationId: "c" }))
+      .toMatchObject({ app: { outcome: "uncertain" }, sms: { outcome: "sent", replayed: true }, reached: true });
   });
 });

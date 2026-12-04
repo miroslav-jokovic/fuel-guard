@@ -70,6 +70,42 @@ export async function readIdleBreakdown(
 }
 
 /**
+ * The Trucks tab for `[from, to]` (`readIdleBreakdown`'s answer, unchanged) plus, per truck, the drivers
+ * the rollup attributed its idle to, most idle first — the daily briefing's "which trucks idled, and who was
+ * in them" (ORC-R1 detail, 2026-12-04). The drivers come from the SAME rows the verdict is computed from
+ * (`attributed_driver_id`, the Drivers tab's attribution), so the list cannot name a driver the Drivers
+ * tab would not. A truck-day with no attribution adds no name; measured 163 of 164 idling truck-days
+ * attributed on 2026-12-03.
+ */
+export async function readIdleTruckBoard(
+  admin: SupabaseClient,
+  orgId: string,
+  from: string,
+  to: string,
+): Promise<{ trucks: TruckIdleVerdict[]; fleet: FleetIdleVerdict; driversByVehicle: Map<string, string[]> } | null> {
+  const [rows, vehicles, dayPrices, basis, names] = await Promise.all([
+    readRollupRows(admin, orgId, from, to),
+    readVehicles(admin, orgId),
+    readDayPrices(admin, orgId, from, to),
+    resolveIdleCostBasis(admin, orgId),
+    readDriverNames(admin, orgId),
+  ]);
+  if (rows.length === 0 || vehicles.length === 0) return null;
+  const breakdown = computeIdleBreakdown(rows, vehicles, dayPrices, { rangeDays: idleRangeDays(rows, from, to), costBasis: basis });
+  const idleByVehicle = new Map<string, Map<string, number>>();
+  for (const r of rows) {
+    const name = r.attributed_driver_id ? names.get(r.attributed_driver_id) : undefined;
+    if (!name || r.idle_sec <= 0) continue;
+    const byName = idleByVehicle.get(r.vehicle_id) ?? new Map<string, number>();
+    byName.set(name, (byName.get(name) ?? 0) + r.idle_sec);
+    idleByVehicle.set(r.vehicle_id, byName);
+  }
+  const driversByVehicle = new Map<string, string[]>();
+  for (const [vehicleId, byName] of idleByVehicle) driversByVehicle.set(vehicleId, [...byName].sort((a, b) => b[1] - a[1]).map(([n]) => n));
+  return { ...breakdown, driversByVehicle };
+}
+
+/**
  * The Idling page's Drivers tab for `[from, to]`: `computeIdleDriverBoard` over the same reads the
  * page's `useIdleDrivers` makes, plus driver names (AIN-2: `idle_report by=driver`). A truck is judged over the
  * days with data, as on the Trucks tab (Q-AIN9, `idleDriverBoard.ts`).

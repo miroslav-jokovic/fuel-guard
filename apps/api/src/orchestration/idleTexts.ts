@@ -11,6 +11,7 @@ import {
   idleTextDecision,
   idleTextMessage,
   resumesEndedEpisode,
+  smsZonesFor,
   stateFromFormattedLocation,
 } from "@silvicom/shared";
 import type { Env } from "../env.js";
@@ -29,11 +30,12 @@ import {
   recordIdleText,
   type OpenEpisodeRow,
 } from "../modules/idle/index.js";
-import { supabaseOpsStore } from "../modules/ops/index.js";
+import { supabaseOpsStore, type OpsStore } from "../modules/ops/index.js";
 import { getCarrierIdentity } from "../modules/org/index.js";
 import { countingFacts, gatherIdleFacts, watchFacts } from "./idleTextsFacts.js";
 import { startIdlingRuns } from "./playbooks/idling/index.js";
 import { sendIdleText } from "./idleTextsSend.js";
+import { readIdleTextsHandover } from "./idleTextsHandover.js";
 
 /** Once a minute (D-IT2): the first text is due at 20 minutes, and a minute late is the precision asked for. */
 export const IDLE_TEXTS_INTERVAL_MS = 60_000;
@@ -52,6 +54,8 @@ export interface IdleTextsResult {
   texted: number;
   failed: number;
   stoppedBeforeText: number;
+  /** D-ORC45: the idling worker owns this org's idle messages; nothing was sent or recorded as a text. */
+  handedOver: boolean;
 }
 
 type Live = { episode: OpenEpisodeRow; position: VehiclePositionRow; state: string | null };
@@ -143,14 +147,19 @@ const asIdlePosition = (p: VehiclePositionRow) => ({
  */
 export async function runIdleTexts(admin: SupabaseClient, env: Env, orgId: string, now: Date): Promise<IdleTextsResult> {
   const mode = await readIdleTextMode(admin, orgId);
-  const r: IdleTextsResult = { mode, opened: 0, resumed: 0, ended: 0, checked: 0, wouldText: 0, texted: 0, failed: 0, stoppedBeforeText: 0 };
-  if (mode === "off") return r;
+  const store = supabaseOpsStore(admin);
+  // D-ORC45: once the idling worker may act here, IDLE-TEXTS sends nothing, for good (`idleTextsHandover.ts`).
+  const handover = await readIdleTextsHandover(store, orgId, now);
+  const r: IdleTextsResult = { mode, opened: 0, resumed: 0, ended: 0, checked: 0, wouldText: 0, texted: 0, failed: 0, stoppedBeforeText: 0, handedOver: handover.handedOver };
+  // D-ORC45's signal: the episodes are the worker's too, so they stop only when BOTH switches are off. IDLE-TEXTS
+  // switched off under a working worker keeps the stops stepping and judges nothing (below).
+  if (mode === "off" && handover.playbookOff) return r;
 
   const { rows } = await readVehiclePositions(admin, orgId);
   const positions = new Map(rows.map((p) => [p.vehicle_id, p]));
   const live = await stepEpisodes(admin, orgId, positions, now, r);
-  await detectIdlingRuns(admin, orgId, live);
-  if (live.length === 0) return r;
+  await detectIdlingRuns(store, orgId, live);
+  if (mode === "off" || live.length === 0) return r;
 
   const texts = await readEpisodeTexts(admin, orgId, live.map((l) => l.episode.id));
   const minutes = (l: Live) => (now.getTime() - Date.parse(l.episode.idle_since)) / 60_000;
@@ -162,6 +171,8 @@ export async function runIdleTexts(admin: SupabaseClient, env: Env, orgId: strin
     const sent = texts.get(l.episode.id) ?? [];
     const f = facts.get(l.episode.id);
     let answer = idleTextDecision(f ? (mode === "on" ? f.facts : watchFacts(f.facts)) : countingFacts(l, sent, now));
+    // Handed over: the stop is still judged and shown, but no text is sent or recorded as one, in Watch or On.
+    if ("send" in answer && handover.handedOver) answer = { hold: "handed_to_playbook" };
     // A failed text spent its kind but reached nobody: the stop is not "Texted" on its account.
     let decided = sent.filter((t) => t.mode !== "failed").length;
     if ("send" in answer && f) {
@@ -171,7 +182,7 @@ export async function runIdleTexts(admin: SupabaseClient, env: Env, orgId: strin
           admin,
           env,
           orgId,
-          { episodeId: l.episode.id, startedAt: { lat: l.episode.started_lat, lng: l.episode.started_lng }, samsaraVehicleId: f.truck?.samsaraVehicleId ?? null, driverId: f.driverId, phone: f.facts.driver.phone, kind: answer.send, body },
+          { episodeId: l.episode.id, startedAt: { lat: l.episode.started_lat, lng: l.episode.started_lng }, samsaraVehicleId: f.truck?.samsaraVehicleId ?? null, driverId: f.driverId, phone: f.facts.driver.phone, kind: answer.send, body, zones: smsZonesFor(l.state) },
           now,
         );
         if (out.kind === "held") {
@@ -213,9 +224,9 @@ export async function runIdleTexts(admin: SupabaseClient, env: Env, orgId: strin
  * Here, after `stepEpisodes`, because only this minute knows which stops are open. Its failure is logged and
  * never stops IDLE-TEXTS: during the parity week IDLE-TEXTS is the system of record, the playbook the shadow.
  */
-async function detectIdlingRuns(admin: SupabaseClient, orgId: string, live: readonly Live[]): Promise<void> {
+async function detectIdlingRuns(store: OpsStore, orgId: string, live: readonly Live[]): Promise<void> {
   try {
-    await startIdlingRuns(supabaseOpsStore(admin), orgId, live.map((l) => ({ episodeId: l.episode.id, vehicleId: l.episode.vehicle_id, idleSince: l.episode.idle_since })));
+    await startIdlingRuns(store, orgId, live.map((l) => ({ episodeId: l.episode.id, vehicleId: l.episode.vehicle_id, idleSince: l.episode.idle_since })));
   } catch (e) {
     console.error(`[idle-texts] idling playbook detector failed for org ${orgId}:`, e instanceof Error ? e.message : e);
   }

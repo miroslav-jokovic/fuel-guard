@@ -1,0 +1,815 @@
+{
+ "name": "2026-12-03-3d2785e33f",
+ "about": "Idling stop of 2026-12-03 in NY, 125 min: would text first, second; ended engine_off.",
+ "input": {
+  "points": [
+   {
+    "at": "2026-12-03T21:48:18.094558+00:00",
+    "kind": "verify",
+    "attempt": 1,
+    "recorded": "hold:stale_position",
+    "facts": {
+     "gate": {
+      "hos": null,
+      "now": "2026-12-03T21:48:16.134Z",
+      "stops": [],
+      "yards": [],
+      "driver": null,
+      "hasApu": null,
+      "episode": {
+       "state": "NY",
+       "latest": {
+        "lat": 42.906803,
+        "lng": -82.94226599999999,
+        "speedMph": 0,
+        "sampledAt": "2026-12-03T21:46:13.507+00:00",
+        "engineState": "Idle"
+       },
+       "idleSince": "2026-12-03T21:32:08+00:00",
+       "startedAt": {
+        "lat": 42.906803,
+        "lng": -82.94226599999999
+       },
+       "textsSent": []
+      },
+      "airTempF": null,
+      "ptoActive": null,
+      "incidentDriverId": null
+     },
+     "open": true,
+     "carrier": "Carrier",
+     "driverId": null,
+     "position": {
+      "sampledAt": "2026-12-03T21:46:13.507+00:00"
+     },
+     "unitNumber": "",
+     "idleMinutes": 16.135566666666666
+    }
+   },
+   {
+    "at": "2026-12-03T21:52:20.814328+00:00",
+    "kind": "verify",
+    "attempt": 4,
+    "recorded": "hold:on_break",
+    "facts": {
+     "gate": {
+      "hos": {
+       "fetchedAt": "2026-12-03T21:49:51.982+00:00",
+       "dutyStatus": "off_duty",
+       "onThisTruck": true,
+       "othersOnTruck": 0,
+       "samsaraDriverId": "sd-e0ea00ba3e"
+      },
+      "now": "2026-12-03T21:52:16.305Z",
+      "stops": [
+       {
+        "lat": 43.22,
+        "lng": -82.57,
+        "leftOrEndsAt": "2026-12-04T23:00:00+00:00",
+        "arrivedOrDueAt": "2026-12-04T13:00:00+00:00",
+        "arrivedNotDeparted": false
+       }
+      ],
+      "yards": [],
+      "driver": {
+       "phone": "+15555550100",
+       "consent": "agreed",
+       "idleTextsToday": []
+      },
+      "hasApu": false,
+      "episode": {
+       "state": "NY",
+       "latest": {
+        "lat": 42.906803,
+        "lng": -82.94226599999999,
+        "speedMph": 0,
+        "sampledAt": "2026-12-03T21:51:14.49+00:00",
+        "engineState": "Idle"
+       },
+       "idleSince": "2026-12-03T21:32:08+00:00",
+       "startedAt": {
+        "lat": 42.906803,
+        "lng": -82.94226599999999
+       },
+       "textsSent": []
+      },
+      "airTempF": 60,
+      "ptoActive": false,
+      "incidentDriverId": null
+     },
+     "open": true,
+     "carrier": "Carrier",
+     "driverId": "drv-a0ca240237",
+     "position": {
+      "sampledAt": "2026-12-03T21:51:14.49+00:00"
+     },
+     "unitNumber": "T5778",
+     "idleMinutes": 20.138416666666668
+    }
+   },
+   {
+    "at": "2026-12-03T22:08:31.560646+00:00",
+    "kind": "verify",
+    "attempt": 12,
+    "recorded": "pass",
+    "facts": {
+     "gate": {
+      "hos": {
+       "fetchedAt": "2026-12-03T21:59:52.008+00:00",
+       "dutyStatus": "off_duty",
+       "onThisTruck": true,
+       "othersOnTruck": 0,
+       "samsaraDriverId": "sd-e0ea00ba3e"
+      },
+      "now": "2026-12-03T22:08:09.326Z",
+      "stops": [
+       {
+        "lat": 43.22,
+        "lng": -82.57,
+        "leftOrEndsAt": "2026-12-04T23:00:00+00:00",
+        "arrivedOrDueAt": "2026-12-04T13:00:00+00:00",
+        "arrivedNotDeparted": false
+       }
+      ],
+      "yards": [],
+      "driver": {
+       "phone": "+15555550100",
+       "consent": "agreed",
+       "idleTextsToday": []
+      },
+      "hasApu": false,
+      "episode": {
+       "state": "NY",
+       "latest": {
+        "lat": 42.906803,
+        "lng": -82.94226599999999,
+        "speedMph": 0,
+        "sampledAt": "2026-12-03T22:06:15.513+00:00",
+        "engineState": "Idle"
+       },
+       "idleSince": "2026-12-03T21:32:08+00:00",
+       "startedAt": {
+        "lat": 42.906803,
+        "lng": -82.94226599999999
+       },
+       "textsSent": []
+      },
+      "airTempF": 59,
+      "ptoActive": false,
+      "incidentDriverId": null
+     },
+     "open": true,
+     "carrier": "Carrier",
+     "driverId": "drv-a0ca240237",
+     "position": {
+      "sampledAt": "2026-12-03T22:06:15.513+00:00"
+     },
+     "unitNumber": "T5778",
+     "idleMinutes": 36.0221
+    }
+   },
+   {
+    "at": "2026-12-03T22:08:31.842528+00:00",
+    "kind": "act",
+    "attempt": 1,
+    "recorded": "send:first",
+    "facts": {
+     "gate": {
+      "hos": {
+       "fetchedAt": "2026-12-03T21:59:52.008+00:00",
+       "dutyStatus": "off_duty",
+       "onThisTruck": true,
+       "othersOnTruck": 0,
+       "samsaraDriverId": "sd-e0ea00ba3e"
+      },
+      "now": "2026-12-03T22:08:09.326Z",
+      "stops": [
+       {
+        "lat": 43.22,
+        "lng": -82.57,
+        "leftOrEndsAt": "2026-12-04T23:00:00+00:00",
+        "arrivedOrDueAt": "2026-12-04T13:00:00+00:00",
+        "arrivedNotDeparted": false
+       }
+      ],
+      "yards": [],
+      "driver": {
+       "phone": "+15555550100",
+       "consent": "agreed",
+       "idleTextsToday": []
+      },
+      "hasApu": false,
+      "episode": {
+       "state": "NY",
+       "latest": {
+        "lat": 42.906803,
+        "lng": -82.94226599999999,
+        "speedMph": 0,
+        "sampledAt": "2026-12-03T22:06:15.513+00:00",
+        "engineState": "Idle"
+       },
+       "idleSince": "2026-12-03T21:32:08+00:00",
+       "startedAt": {
+        "lat": 42.906803,
+        "lng": -82.94226599999999
+       },
+       "textsSent": []
+      },
+      "airTempF": 59,
+      "ptoActive": false,
+      "incidentDriverId": null
+     },
+     "open": true,
+     "carrier": "Carrier",
+     "driverId": "drv-a0ca240237",
+     "position": {
+      "sampledAt": "2026-12-03T22:06:15.513+00:00"
+     },
+     "unitNumber": "T5778",
+     "idleMinutes": 36.0221
+    }
+   },
+   {
+    "at": "2026-12-03T22:23:41.276457+00:00",
+    "kind": "verify",
+    "attempt": 13,
+    "recorded": "hold:stale_position",
+    "facts": {
+     "gate": {
+      "hos": {
+       "fetchedAt": "2026-12-03T22:22:45.254+00:00",
+       "dutyStatus": "off_duty",
+       "onThisTruck": true,
+       "othersOnTruck": 0,
+       "samsaraDriverId": "sd-e0ea00ba3e"
+      },
+      "now": "2026-12-03T22:23:39.319Z",
+      "stops": [
+       {
+        "lat": 43.22,
+        "lng": -82.57,
+        "leftOrEndsAt": "2026-12-04T23:00:00+00:00",
+        "arrivedOrDueAt": "2026-12-04T13:00:00+00:00",
+        "arrivedNotDeparted": false
+       }
+      ],
+      "yards": [],
+      "driver": {
+       "phone": "+15555550100",
+       "consent": "agreed",
+       "idleTextsToday": [
+        "2026-12-03T22:08:31.842528+00:00"
+       ]
+      },
+      "hasApu": false,
+      "episode": {
+       "state": "NY",
+       "latest": {
+        "lat": 42.906805,
+        "lng": -82.942256,
+        "speedMph": 0,
+        "sampledAt": "2026-12-03T22:20:27.516+00:00",
+        "engineState": "Idle"
+       },
+       "idleSince": "2026-12-03T21:32:08+00:00",
+       "startedAt": {
+        "lat": 42.906803,
+        "lng": -82.94226599999999
+       },
+       "textsSent": [
+        {
+         "at": "2026-12-03T22:08:31.842528+00:00",
+         "kind": "first"
+        }
+       ]
+      },
+      "airTempF": 58,
+      "ptoActive": false,
+      "incidentDriverId": "sd-e0ea00ba3e"
+     },
+     "open": true,
+     "carrier": "Carrier",
+     "driverId": "drv-a0ca240237",
+     "position": {
+      "sampledAt": "2026-12-03T22:20:27.516+00:00"
+     },
+     "unitNumber": "T5778",
+     "idleMinutes": 51.52198333333333
+    }
+   },
+   {
+    "at": "2026-12-03T22:26:42.936987+00:00",
+    "kind": "verify",
+    "attempt": 15,
+    "recorded": "hold:not_due",
+    "facts": {
+     "gate": {
+      "hos": {
+       "fetchedAt": "2026-12-03T22:22:45.254+00:00",
+       "dutyStatus": "off_duty",
+       "onThisTruck": true,
+       "othersOnTruck": 0,
+       "samsaraDriverId": "sd-e0ea00ba3e"
+      },
+      "now": "2026-12-03T22:26:39.337Z",
+      "stops": [
+       {
+        "lat": 43.22,
+        "lng": -82.57,
+        "leftOrEndsAt": "2026-12-04T23:00:00+00:00",
+        "arrivedOrDueAt": "2026-12-04T13:00:00+00:00",
+        "arrivedNotDeparted": false
+       }
+      ],
+      "yards": [],
+      "driver": {
+       "phone": "+15555550100",
+       "consent": "agreed",
+       "idleTextsToday": [
+        "2026-12-03T22:08:31.842528+00:00"
+       ]
+      },
+      "hasApu": false,
+      "episode": {
+       "state": "NY",
+       "latest": {
+        "lat": 42.906805,
+        "lng": -82.942256,
+        "speedMph": 0,
+        "sampledAt": "2026-12-03T22:25:28.522+00:00",
+        "engineState": "Idle"
+       },
+       "idleSince": "2026-12-03T21:32:08+00:00",
+       "startedAt": {
+        "lat": 42.906803,
+        "lng": -82.94226599999999
+       },
+       "textsSent": [
+        {
+         "at": "2026-12-03T22:08:31.842528+00:00",
+         "kind": "first"
+        }
+       ]
+      },
+      "airTempF": 58,
+      "ptoActive": false,
+      "incidentDriverId": "sd-e0ea00ba3e"
+     },
+     "open": true,
+     "carrier": "Carrier",
+     "driverId": "drv-a0ca240237",
+     "position": {
+      "sampledAt": "2026-12-03T22:25:28.522+00:00"
+     },
+     "unitNumber": "T5778",
+     "idleMinutes": 54.522283333333334
+    }
+   },
+   {
+    "at": "2026-12-03T22:51:05.079051+00:00",
+    "kind": "verify",
+    "attempt": 28,
+    "recorded": "pass",
+    "facts": {
+     "gate": {
+      "hos": {
+       "fetchedAt": "2026-12-03T22:50:08.454+00:00",
+       "dutyStatus": "off_duty",
+       "onThisTruck": true,
+       "othersOnTruck": 0,
+       "samsaraDriverId": "sd-e0ea00ba3e"
+      },
+      "now": "2026-12-03T22:50:59.281Z",
+      "stops": [
+       {
+        "lat": 43.22,
+        "lng": -82.57,
+        "leftOrEndsAt": "2026-12-04T23:00:00+00:00",
+        "arrivedOrDueAt": "2026-12-04T13:00:00+00:00",
+        "arrivedNotDeparted": false
+       }
+      ],
+      "yards": [],
+      "driver": {
+       "phone": "+15555550100",
+       "consent": "agreed",
+       "idleTextsToday": [
+        "2026-12-03T22:08:31.842528+00:00"
+       ]
+      },
+      "hasApu": false,
+      "episode": {
+       "state": "NY",
+       "latest": {
+        "lat": 42.906805,
+        "lng": -82.942256,
+        "speedMph": 0,
+        "sampledAt": "2026-12-03T22:50:31.518+00:00",
+        "engineState": "Idle"
+       },
+       "idleSince": "2026-12-03T21:32:08+00:00",
+       "startedAt": {
+        "lat": 42.906803,
+        "lng": -82.94226599999999
+       },
+       "textsSent": [
+        {
+         "at": "2026-12-03T22:08:31.842528+00:00",
+         "kind": "first"
+        }
+       ]
+      },
+      "airTempF": 59,
+      "ptoActive": false,
+      "incidentDriverId": "sd-e0ea00ba3e"
+     },
+     "open": true,
+     "carrier": "Carrier",
+     "driverId": "drv-a0ca240237",
+     "position": {
+      "sampledAt": "2026-12-03T22:50:31.518+00:00"
+     },
+     "unitNumber": "T5778",
+     "idleMinutes": 78.85468333333333
+    }
+   },
+   {
+    "at": "2026-12-03T22:51:05.425907+00:00",
+    "kind": "act",
+    "attempt": 2,
+    "recorded": "send:second",
+    "facts": {
+     "gate": {
+      "hos": {
+       "fetchedAt": "2026-12-03T22:50:08.454+00:00",
+       "dutyStatus": "off_duty",
+       "onThisTruck": true,
+       "othersOnTruck": 0,
+       "samsaraDriverId": "sd-e0ea00ba3e"
+      },
+      "now": "2026-12-03T22:50:59.281Z",
+      "stops": [
+       {
+        "lat": 43.22,
+        "lng": -82.57,
+        "leftOrEndsAt": "2026-12-04T23:00:00+00:00",
+        "arrivedOrDueAt": "2026-12-04T13:00:00+00:00",
+        "arrivedNotDeparted": false
+       }
+      ],
+      "yards": [],
+      "driver": {
+       "phone": "+15555550100",
+       "consent": "agreed",
+       "idleTextsToday": [
+        "2026-12-03T22:08:31.842528+00:00"
+       ]
+      },
+      "hasApu": false,
+      "episode": {
+       "state": "NY",
+       "latest": {
+        "lat": 42.906805,
+        "lng": -82.942256,
+        "speedMph": 0,
+        "sampledAt": "2026-12-03T22:50:31.518+00:00",
+        "engineState": "Idle"
+       },
+       "idleSince": "2026-12-03T21:32:08+00:00",
+       "startedAt": {
+        "lat": 42.906803,
+        "lng": -82.94226599999999
+       },
+       "textsSent": [
+        {
+         "at": "2026-12-03T22:08:31.842528+00:00",
+         "kind": "first"
+        }
+       ]
+      },
+      "airTempF": 59,
+      "ptoActive": false,
+      "incidentDriverId": "sd-e0ea00ba3e"
+     },
+     "open": true,
+     "carrier": "Carrier",
+     "driverId": "drv-a0ca240237",
+     "position": {
+      "sampledAt": "2026-12-03T22:50:31.518+00:00"
+     },
+     "unitNumber": "T5778",
+     "idleMinutes": 78.85468333333333
+    }
+   },
+   {
+    "at": "2026-12-03T23:06:32.647831+00:00",
+    "kind": "verify",
+    "attempt": 29,
+    "recorded": "hold:not_due",
+    "facts": {
+     "gate": {
+      "hos": {
+       "fetchedAt": "2026-12-03T23:05:05.688+00:00",
+       "dutyStatus": "off_duty",
+       "onThisTruck": true,
+       "othersOnTruck": 0,
+       "samsaraDriverId": "sd-e0ea00ba3e"
+      },
+      "now": "2026-12-03T23:06:29.611Z",
+      "stops": [
+       {
+        "lat": 43.22,
+        "lng": -82.57,
+        "leftOrEndsAt": "2026-12-04T23:00:00+00:00",
+        "arrivedOrDueAt": "2026-12-04T13:00:00+00:00",
+        "arrivedNotDeparted": false
+       }
+      ],
+      "yards": [],
+      "driver": {
+       "phone": "+15555550100",
+       "consent": "agreed",
+       "idleTextsToday": [
+        "2026-12-03T22:08:31.842528+00:00",
+        "2026-12-03T22:51:05.425907+00:00"
+       ]
+      },
+      "hasApu": false,
+      "episode": {
+       "state": "NY",
+       "latest": {
+        "lat": 42.906805,
+        "lng": -82.942256,
+        "speedMph": 0,
+        "sampledAt": "2026-12-03T23:05:33.513+00:00",
+        "engineState": "Idle"
+       },
+       "idleSince": "2026-12-03T21:32:08+00:00",
+       "startedAt": {
+        "lat": 42.906803,
+        "lng": -82.94226599999999
+       },
+       "textsSent": [
+        {
+         "at": "2026-12-03T22:08:31.842528+00:00",
+         "kind": "first"
+        },
+        {
+         "at": "2026-12-03T22:51:05.425907+00:00",
+         "kind": "second"
+        }
+       ]
+      },
+      "airTempF": 59,
+      "ptoActive": false,
+      "incidentDriverId": "sd-e0ea00ba3e"
+     },
+     "open": true,
+     "carrier": "Carrier",
+     "driverId": "drv-a0ca240237",
+     "position": {
+      "sampledAt": "2026-12-03T23:05:33.513+00:00"
+     },
+     "unitNumber": "T5778",
+     "idleMinutes": 94.36018333333334
+    }
+   },
+   {
+    "at": "2026-12-03T23:13:16.336012+00:00",
+    "kind": "verify",
+    "attempt": 30,
+    "recorded": "hold:stale_position",
+    "facts": {
+     "gate": {
+      "hos": {
+       "fetchedAt": "2026-12-03T23:05:05.688+00:00",
+       "dutyStatus": "off_duty",
+       "onThisTruck": true,
+       "othersOnTruck": 0,
+       "samsaraDriverId": "sd-e0ea00ba3e"
+      },
+      "now": "2026-12-03T23:13:01.866Z",
+      "stops": [
+       {
+        "lat": 43.22,
+        "lng": -82.57,
+        "leftOrEndsAt": "2026-12-04T23:00:00+00:00",
+        "arrivedOrDueAt": "2026-12-04T13:00:00+00:00",
+        "arrivedNotDeparted": false
+       }
+      ],
+      "yards": [],
+      "driver": {
+       "phone": "+15555550100",
+       "consent": "agreed",
+       "idleTextsToday": [
+        "2026-12-03T22:08:31.842528+00:00",
+        "2026-12-03T22:51:05.425907+00:00"
+       ]
+      },
+      "hasApu": false,
+      "episode": {
+       "state": "NY",
+       "latest": {
+        "lat": 42.906805,
+        "lng": -82.942256,
+        "speedMph": 0,
+        "sampledAt": "2026-12-03T23:10:34.508+00:00",
+        "engineState": "Idle"
+       },
+       "idleSince": "2026-12-03T21:32:08+00:00",
+       "startedAt": {
+        "lat": 42.906803,
+        "lng": -82.94226599999999
+       },
+       "textsSent": [
+        {
+         "at": "2026-12-03T22:08:31.842528+00:00",
+         "kind": "first"
+        },
+        {
+         "at": "2026-12-03T22:51:05.425907+00:00",
+         "kind": "second"
+        }
+       ]
+      },
+      "airTempF": 59,
+      "ptoActive": false,
+      "incidentDriverId": "sd-e0ea00ba3e"
+     },
+     "open": true,
+     "carrier": "Carrier",
+     "driverId": "drv-a0ca240237",
+     "position": {
+      "sampledAt": "2026-12-03T23:10:34.508+00:00"
+     },
+     "unitNumber": "T5778",
+     "idleMinutes": 100.89776666666667
+    }
+   },
+   {
+    "at": "2026-12-03T23:16:04.774015+00:00",
+    "kind": "verify",
+    "attempt": 32,
+    "recorded": "hold:hos_unknown",
+    "facts": {
+     "gate": {
+      "hos": {
+       "fetchedAt": "2026-12-03T23:05:05.688+00:00",
+       "dutyStatus": "off_duty",
+       "onThisTruck": true,
+       "othersOnTruck": 0,
+       "samsaraDriverId": "sd-e0ea00ba3e"
+      },
+      "now": "2026-12-03T23:16:01.783Z",
+      "stops": [
+       {
+        "lat": 43.22,
+        "lng": -82.57,
+        "leftOrEndsAt": "2026-12-04T23:00:00+00:00",
+        "arrivedOrDueAt": "2026-12-04T13:00:00+00:00",
+        "arrivedNotDeparted": false
+       }
+      ],
+      "yards": [],
+      "driver": {
+       "phone": "+15555550100",
+       "consent": "agreed",
+       "idleTextsToday": [
+        "2026-12-03T22:08:31.842528+00:00",
+        "2026-12-03T22:51:05.425907+00:00"
+       ]
+      },
+      "hasApu": false,
+      "episode": {
+       "state": "NY",
+       "latest": {
+        "lat": 42.906805,
+        "lng": -82.942256,
+        "speedMph": 0,
+        "sampledAt": "2026-12-03T23:15:34.491+00:00",
+        "engineState": "Idle"
+       },
+       "idleSince": "2026-12-03T21:32:08+00:00",
+       "startedAt": {
+        "lat": 42.906803,
+        "lng": -82.94226599999999
+       },
+       "textsSent": [
+        {
+         "at": "2026-12-03T22:08:31.842528+00:00",
+         "kind": "first"
+        },
+        {
+         "at": "2026-12-03T22:51:05.425907+00:00",
+         "kind": "second"
+        }
+       ]
+      },
+      "airTempF": 58,
+      "ptoActive": false,
+      "incidentDriverId": "sd-e0ea00ba3e"
+     },
+     "open": true,
+     "carrier": "Carrier",
+     "driverId": "drv-a0ca240237",
+     "position": {
+      "sampledAt": "2026-12-03T23:15:34.491+00:00"
+     },
+     "unitNumber": "T5778",
+     "idleMinutes": 103.89638333333333
+    }
+   },
+   {
+    "at": "2026-12-03T23:37:33.961017+00:00",
+    "kind": "verify",
+    "attempt": 47,
+    "recorded": "hold:not_due",
+    "facts": {
+     "gate": {
+      "hos": {
+       "fetchedAt": "2026-12-03T23:32:36.937+00:00",
+       "dutyStatus": "off_duty",
+       "onThisTruck": true,
+       "othersOnTruck": 0,
+       "samsaraDriverId": "sd-e0ea00ba3e"
+      },
+      "now": "2026-12-03T23:37:31.919Z",
+      "stops": [
+       {
+        "lat": 43.22,
+        "lng": -82.57,
+        "leftOrEndsAt": "2026-12-04T23:00:00+00:00",
+        "arrivedOrDueAt": "2026-12-04T13:00:00+00:00",
+        "arrivedNotDeparted": false
+       }
+      ],
+      "yards": [],
+      "driver": {
+       "phone": "+15555550100",
+       "consent": "agreed",
+       "idleTextsToday": [
+        "2026-12-03T22:08:31.842528+00:00",
+        "2026-12-03T22:51:05.425907+00:00"
+       ]
+      },
+      "hasApu": false,
+      "episode": {
+       "state": "NY",
+       "latest": {
+        "lat": 42.906797,
+        "lng": -82.94225899999999,
+        "speedMph": 0,
+        "sampledAt": "2026-12-03T23:37:24.51+00:00",
+        "engineState": "Idle"
+       },
+       "idleSince": "2026-12-03T21:32:08+00:00",
+       "startedAt": {
+        "lat": 42.906803,
+        "lng": -82.94226599999999
+       },
+       "textsSent": [
+        {
+         "at": "2026-12-03T22:08:31.842528+00:00",
+         "kind": "first"
+        },
+        {
+         "at": "2026-12-03T22:51:05.425907+00:00",
+         "kind": "second"
+        }
+       ]
+      },
+      "airTempF": 58,
+      "ptoActive": false,
+      "incidentDriverId": "sd-e0ea00ba3e"
+     },
+     "open": true,
+     "carrier": "Carrier",
+     "driverId": "drv-a0ca240237",
+     "position": {
+      "sampledAt": "2026-12-03T23:37:24.51+00:00"
+     },
+     "unitNumber": "T5778",
+     "idleMinutes": 125.39865
+    }
+   }
+  ]
+ },
+ "expect": "would_text",
+ "outcome": {
+  "run_state": "resolved",
+  "run_outcome": "fixed",
+  "run_reason": null,
+  "episode_end_reason": "engine_off",
+  "ended_min_after_first_text": 90,
+  "stopped_within_15_min": false,
+  "idle_minutes": 125,
+  "texted_by_idle_texts": []
+ },
+ "recorded": {
+  "source": "production",
+  "exported_at": "2026-12-04T14:59:06.695Z",
+  "playbook_version": 1,
+  "anonymised": true
+ }
+}

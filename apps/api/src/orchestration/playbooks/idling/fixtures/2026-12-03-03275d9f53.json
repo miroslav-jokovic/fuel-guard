@@ -1,0 +1,68 @@
+{
+ "name": "2026-12-03-03275d9f53",
+ "about": "Idling stop of 2026-12-03 in TX, 16 min: held throughout; ended moved.",
+ "input": {
+  "points": [
+   {
+    "at": "2026-12-03T23:55:24.251067+00:00",
+    "kind": "verify",
+    "attempt": 1,
+    "recorded": "hold:counting",
+    "facts": {
+     "gate": {
+      "hos": null,
+      "now": "2026-12-03T23:55:21.226Z",
+      "stops": [],
+      "yards": [],
+      "driver": null,
+      "hasApu": null,
+      "episode": {
+       "state": "TX",
+       "latest": {
+        "lat": 32.892434,
+        "lng": -87.926356,
+        "speedMph": 0,
+        "sampledAt": "2026-12-03T23:55:09.009+00:00",
+        "engineState": "Idle"
+       },
+       "idleSince": "2026-12-03T23:39:38+00:00",
+       "startedAt": {
+        "lat": 32.892435,
+        "lng": -87.926349
+       },
+       "textsSent": []
+      },
+      "airTempF": null,
+      "ptoActive": null,
+      "incidentDriverId": null
+     },
+     "open": true,
+     "carrier": "Carrier",
+     "driverId": null,
+     "position": {
+      "sampledAt": "2026-12-03T23:55:09.009+00:00"
+     },
+     "unitNumber": "",
+     "idleMinutes": 15.720433333333334
+    }
+   }
+  ]
+ },
+ "expect": "held",
+ "outcome": {
+  "run_state": "resolved",
+  "run_outcome": "fixed",
+  "run_reason": null,
+  "episode_end_reason": "moved",
+  "ended_min_after_first_text": null,
+  "stopped_within_15_min": null,
+  "idle_minutes": 16,
+  "texted_by_idle_texts": []
+ },
+ "recorded": {
+  "source": "production",
+  "exported_at": "2026-12-04T14:59:06.695Z",
+  "playbook_version": 1,
+  "anonymised": true
+ }
+}

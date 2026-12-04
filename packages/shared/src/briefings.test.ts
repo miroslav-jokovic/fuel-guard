@@ -39,6 +39,21 @@ const FIGURES: BriefingOrgFigures = {
     { id: "identity", label: "Vehicles and drivers", state: "late", ageMinutes: 1600, targetMinutes: 1440, targetSource: "ruling", needsAttention: true, lead: "Vehicles and drivers last arrived 26 hours ago." },
   ],
   onCallWithoutNumber: [],
+  idleTrucks: [
+    { unit: "812", drivers: ["Ana Road"], idleH: 12.34, avoidableH: 6.04, avoidableUsd: 31.6, idlePct: 61.2, judged: true },
+    { unit: "790", drivers: [], idleH: 4.2, avoidableH: 0, avoidableUsd: 0, idlePct: 30, judged: false },
+    { unit: "701", drivers: ["Bo Lane"], idleH: 0.4, avoidableH: 0.1, avoidableUsd: 1, idlePct: 5, judged: true },
+    { unit: "702", drivers: ["Cy Moss"], idleH: 0, avoidableH: 0, avoidableUsd: 0, idlePct: 0, judged: true },
+  ],
+  tires: {
+    trucks: 1,
+    trailers: 1,
+    stillOn: 1,
+    rows: [
+      { kind: "trailer", unit: "R535973", truck: "812", driver: "Ana Road", episodes: 3, hoursOn: 2.5, stillOn: true },
+      { kind: "truck", unit: "764", truck: null, driver: "Dee Hill", episodes: 1, hoursOn: null, stillOn: false },
+    ],
+  },
 };
 
 const member = (role: AlertMember["role"], over: Partial<AlertMember> = {}): AlertMember => ({ userId: `u-${role}`, role, ...over });
@@ -116,6 +131,9 @@ describe("briefingFacts and proseQuotesOnlyFacts — prose around the figures, n
       "Period: Tuesday 12/01/2026.",
       "Idling: 412.3 h idle, of which 120.5 h avoidable, $8,211, on 151 of 195 trucks judged.",
       "Idling the day before: 380.1 h idle, 99.9 h avoidable, $7,001.",
+      "Trucks that idled: 3; 2 of them for 1.0 h or more.",
+      "Most idle: truck 812 (Ana Road) 12.3 h; truck 790 (driver not known) 4.2 h.",
+      "Tire pressure: 1 truck with a low tire pressure alert and 1 trailer with the tire lamp on. 1 still on now.",
       "Fuel problems: 23 open. $1,450 recovered since 10/01/2026.",
       "Follow-ups: 20 open (12 maintenance, 3 safety, 5 route).",
       "Samsara data feeds: 1 need attention — Vehicles and drivers last arrived 26 hours ago.",
@@ -152,12 +170,13 @@ describe("the on-call people an urgent text cannot reach (Q-ORC21)", () => {
 });
 
 describe("the briefing alerts — routed, not listed", () => {
-  it("defaults the daily to admins and fleet managers by email, and reaches nobody who cannot open Briefings", () => {
+  it("defaults the daily to admins and fleet managers by email, readers decided by the routing alone (ORC-W0)", () => {
     const members: AlertMember[] = [member("admin"), member("fleet_manager"), member("dispatcher"), member("safety_manager")];
     const out = resolveAlertRecipients("ops_briefing_daily", [], members, {});
     expect([...out.keys()].sort()).toEqual(["u-admin", "u-fleet_manager"]);
     expect([...out.get("u-admin")!]).toEqual(["email"]);
-    expect(alertDefinition("ops_briefing_daily").surface).toBe("ops.briefings");
+    // The Briefings page left the product (D-ORC57), so its grant no longer picks the email's readers.
+    expect(alertDefinition("ops_briefing_daily").surface).toBeUndefined();
   });
 
   it("lets the carrier name the owner on the weekly and switch the role off (Q-ORC11)", () => {

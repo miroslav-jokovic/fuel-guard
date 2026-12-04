@@ -188,6 +188,16 @@ export const OUT_OF_ROUTE_TRIGGER = 1027;
  */
 export const IDLE_ALERT_TRIGGER = 1019;
 
+/**
+ * Samsara's tire-pressure trigger type — the truck's own TPMS reporting a tire low or leaking over J1939.
+ * Measured 2026-12-04: the one configuration carrying it is "Tire Pressure Low or Leak – J1939/R141" (73
+ * incidents in 60 days), and no other configuration does. The collector stores each incident's trigger ids
+ * in `samsara_warnings.detail.triggerIds`, so the daily briefing finds truck tire incidents by this id, never
+ * by the configuration's name, which the carrier may rename in Samsara tomorrow. A trailer has no TPMS
+ * here: its tire signal is the ATIS lamp, the fixed `atis` rule above.
+ */
+export const TIRE_PRESSURE_TRIGGER = 1043;
+
 /** Alert configurations whose incidents are collected though no desk rule counts them: the idle ones (D-IT1). */
 export function isEvidenceOnlyAlert(config: AlertConfigurationSummary): boolean {
   return config.isEnabled && config.triggerTypeIds.includes(IDLE_ALERT_TRIGGER);

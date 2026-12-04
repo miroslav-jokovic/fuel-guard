@@ -520,6 +520,10 @@ const API_ALLOW = new Set([
   //   the owner's index so the email and the page cannot disagree. Neither imports anything of insights'.
   "insights -> followups",
   "insights -> samsara",
+  // · insights -> roster — the operations briefing's tire list (ORC-R1 detail, 2026-12-04) names each truck,
+  //   trailer and driver with roster's `readSamsaraSubjects`, the read the Follow-ups desk draws its lines with,
+  //   so the email and the desk name the same people. roster imports nothing insights'.
+  "insights -> roster",
   // · insights -> ops — the Operations page (OPERATIONS-ORCHESTRATOR-PLAN ORC-R2, D-ORC28): each check's mode, day,
   //   confirmations and harm breaker are ops' `readPlaybookOverview`, read through its index; ops imports no module.
   "insights -> ops",

@@ -95,6 +95,8 @@ export interface AlertDefinition {
    * only ever name half of the people the page is for.
    */
   surface?: string;
+  /** Narrows `section`/`surface` to these roles — `AlertDoor.roles`, the same two rulings (Q-ORC12, Q-ORC7). */
+  roles?: readonly UserRole[];
   /** The word for several events in an email's subject ("3 drivers"). */
   plural?: string;
   /**
@@ -284,9 +286,10 @@ const surfaceOf = (key: string) => {
 
 /**
  * One way into an alert: who can view `section` (when it names one) AND open `surface` (when it names one),
- * and — only when `roles` is given — holds one of those roles. `roles` exists for one ruling, Q-ORC12's
+ * and — only when `roles` is given — holds one of those roles. `roles` exists for two rulings: Q-ORC12's
  * on-call list: the on-call desk lists the URGENT cases of every other desk to the on-call roles alone
- * (D-ORC41, `canSeeCase`), so holding that desk is not enough to be told about another desk's case.
+ * (D-ORC41, `canSeeCase`), so holding that desk is not enough to be told about another desk's case; and
+ * Q-ORC7's briefing readers, which lost the screen that held them in ORC-W0 (`briefingAlerts.ts`).
  */
 export interface AlertDoor {
   section: AppSection | null;
