@@ -175,6 +175,11 @@ export interface IdleTextFacts {
   airTempF: number | null;
   hasApu: boolean | null;
   ptoActive: boolean | null;
+  /**
+   * When Samsara observed the air temperature and the PTO input (D-ORC112: each fact carries its own source's time,
+   * not the gather's). Null = no reading. Optional: the runs recorded before 2026-12-04 do not carry it.
+   */
+  observed?: { airTempAt: string | null; ptoAt: string | null };
   driver: {
     phone: string | null;
     /**
