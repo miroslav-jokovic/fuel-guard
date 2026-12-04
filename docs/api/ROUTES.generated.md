@@ -9,10 +9,10 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 |---|---:|
 | within its scopes | 583 |
 | any signed-in token | 48 |
-| full-access only | 301 |
+| full-access only | 308 |
 | refused | 18 |
 | not by token | 88 |
-| **all** | **1038** |
+| **all** | **1045** |
 
 - **within its scopes** — the route asks for sections; a token's Read/Write grid narrows them.
 - **any signed-in token** — no section or role gate in front of the route; the handler may still decide.
@@ -21,7 +21,7 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 - **not by token** — public, or authenticated by its own credential.
 - **confirmed action** — also asks for the password step-up; a token passes only with "may perform confirmed actions".
 
-## Role-gated: full-access tokens only (301)
+## Role-gated: full-access tokens only (308)
 
 This list may only shrink (D-API18). Moving a route from a role gate to `requireSection` takes it off the list and opens it to scoped tokens.
 
@@ -135,6 +135,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/me/alerts/loads/:id/stops/:stopId` | `role[driver]` | full-access only |
 | POST | `/api/me/alerts/loads/:id/stops/:stopId/photos` | `role[driver]` | full-access only |
 | GET | `/api/me/alerts/loads/:id/stops/:stopId/read-check` | `role[driver]` | full-access only |
+| POST | `/api/me/alerts/referrals` | `role[driver]` | full-access only |
 | GET | `/api/me/alerts/score` | `role[driver]` | full-access only |
 | GET | `/api/me/alerts/score/leaderboard` | `role[driver]` | full-access only |
 | GET | `/api/me/alerts/shift` | `role[driver]` | full-access only |
@@ -155,6 +156,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/me/devices/loads/:id/stops/:stopId` | `role[driver]` | full-access only |
 | POST | `/api/me/devices/loads/:id/stops/:stopId/photos` | `role[driver]` | full-access only |
 | GET | `/api/me/devices/loads/:id/stops/:stopId/read-check` | `role[driver]` | full-access only |
+| POST | `/api/me/devices/referrals` | `role[driver]` | full-access only |
 | GET | `/api/me/devices/score` | `role[driver]` | full-access only |
 | GET | `/api/me/devices/score/leaderboard` | `role[driver]` | full-access only |
 | GET | `/api/me/devices/shift` | `role[driver]` | full-access only |
@@ -182,6 +184,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/me/hazmat/loads/:id/stops/:stopId/photos` | `role[driver]` | full-access only |
 | GET | `/api/me/hazmat/loads/:id/stops/:stopId/read-check` | `role[driver]` | full-access only |
 | POST | `/api/me/hazmat/loads/:id/submit` | `module` `role[driver]` | full-access only |
+| POST | `/api/me/hazmat/referrals` | `role[driver]` | full-access only |
 | GET | `/api/me/hazmat/score` | `role[driver]` | full-access only |
 | GET | `/api/me/hazmat/score/leaderboard` | `role[driver]` | full-access only |
 | GET | `/api/me/hazmat/shift` | `role[driver]` | full-access only |
@@ -213,12 +216,14 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/me/notifications/loads/:id/stops/:stopId` | `role[driver]` | full-access only |
 | POST | `/api/me/notifications/loads/:id/stops/:stopId/photos` | `role[driver]` | full-access only |
 | GET | `/api/me/notifications/loads/:id/stops/:stopId/read-check` | `role[driver]` | full-access only |
+| POST | `/api/me/notifications/referrals` | `role[driver]` | full-access only |
 | GET | `/api/me/notifications/score` | `role[driver]` | full-access only |
 | GET | `/api/me/notifications/score/leaderboard` | `role[driver]` | full-access only |
 | GET | `/api/me/notifications/shift` | `role[driver]` | full-access only |
 | POST | `/api/me/notifications/shift/end` | `role[driver]` | full-access only |
 | POST | `/api/me/notifications/shift/equipment` | `role[driver]` | full-access only |
 | POST | `/api/me/notifications/shift/start` | `role[driver]` | full-access only |
+| POST | `/api/me/referrals` | `role[driver]` | full-access only |
 | GET | `/api/me/score` | `role[driver]` | full-access only |
 | GET | `/api/me/score/leaderboard` | `role[driver]` | full-access only |
 | POST | `/api/me/second-factor/account/closure-request` | `role[driver]` | full-access only |
@@ -235,6 +240,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/me/second-factor/loads/:id/stops/:stopId` | `role[driver]` | full-access only |
 | POST | `/api/me/second-factor/loads/:id/stops/:stopId/photos` | `role[driver]` | full-access only |
 | GET | `/api/me/second-factor/loads/:id/stops/:stopId/read-check` | `role[driver]` | full-access only |
+| POST | `/api/me/second-factor/referrals` | `role[driver]` | full-access only |
 | GET | `/api/me/second-factor/score` | `role[driver]` | full-access only |
 | GET | `/api/me/second-factor/score/leaderboard` | `role[driver]` | full-access only |
 | GET | `/api/me/second-factor/shift` | `role[driver]` | full-access only |
@@ -255,6 +261,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/me/sessions/loads/:id/stops/:stopId` | `role[driver]` | full-access only |
 | POST | `/api/me/sessions/loads/:id/stops/:stopId/photos` | `role[driver]` | full-access only |
 | GET | `/api/me/sessions/loads/:id/stops/:stopId/read-check` | `role[driver]` | full-access only |
+| POST | `/api/me/sessions/referrals` | `role[driver]` | full-access only |
 | GET | `/api/me/sessions/score` | `role[driver]` | full-access only |
 | GET | `/api/me/sessions/score/leaderboard` | `role[driver]` | full-access only |
 | GET | `/api/me/sessions/shift` | `role[driver]` | full-access only |
@@ -329,7 +336,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | PUT | `/api/surface-access/user` | `role[admin]` `step-up` | full-access only · confirmed action |
 | GET | `/api/surface-access/user/:userId` | `role[admin]` | full-access only |
 
-## Every route (1038)
+## Every route (1045)
 
 | Method | Path | Gates | Token |
 |---|---|---|---|
@@ -832,6 +839,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/me/alerts/phone` | — | any signed-in token |
 | POST | `/api/me/alerts/phone/confirm` | — | any signed-in token |
 | POST | `/api/me/alerts/phone/stop` | — | any signed-in token |
+| POST | `/api/me/alerts/referrals` | `role[driver]` | full-access only |
 | GET | `/api/me/alerts/score` | `role[driver]` | full-access only |
 | GET | `/api/me/alerts/score/leaderboard` | `role[driver]` | full-access only |
 | GET | `/api/me/alerts/shift` | `role[driver]` | full-access only |
@@ -853,6 +861,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/me/devices/loads/:id/stops/:stopId` | `role[driver]` | full-access only |
 | POST | `/api/me/devices/loads/:id/stops/:stopId/photos` | `role[driver]` | full-access only |
 | GET | `/api/me/devices/loads/:id/stops/:stopId/read-check` | `role[driver]` | full-access only |
+| POST | `/api/me/devices/referrals` | `role[driver]` | full-access only |
 | GET | `/api/me/devices/score` | `role[driver]` | full-access only |
 | GET | `/api/me/devices/score/leaderboard` | `role[driver]` | full-access only |
 | GET | `/api/me/devices/shift` | `role[driver]` | full-access only |
@@ -880,6 +889,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/me/hazmat/loads/:id/stops/:stopId/photos` | `role[driver]` | full-access only |
 | GET | `/api/me/hazmat/loads/:id/stops/:stopId/read-check` | `role[driver]` | full-access only |
 | POST | `/api/me/hazmat/loads/:id/submit` | `module` `role[driver]` | full-access only |
+| POST | `/api/me/hazmat/referrals` | `role[driver]` | full-access only |
 | GET | `/api/me/hazmat/score` | `role[driver]` | full-access only |
 | GET | `/api/me/hazmat/score/leaderboard` | `role[driver]` | full-access only |
 | GET | `/api/me/hazmat/shift` | `role[driver]` | full-access only |
@@ -915,6 +925,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/me/notifications/loads/:id/stops/:stopId/read-check` | `role[driver]` | full-access only |
 | PATCH | `/api/me/notifications/preferences` | `module` | any signed-in token |
 | POST | `/api/me/notifications/read` | `module` | any signed-in token |
+| POST | `/api/me/notifications/referrals` | `role[driver]` | full-access only |
 | GET | `/api/me/notifications/score` | `role[driver]` | full-access only |
 | GET | `/api/me/notifications/score/leaderboard` | `role[driver]` | full-access only |
 | GET | `/api/me/notifications/shift` | `role[driver]` | full-access only |
@@ -923,6 +934,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/me/notifications/shift/start` | `role[driver]` | full-access only |
 | POST | `/api/me/notifications/token` | `module` | any signed-in token |
 | POST | `/api/me/notifications/token/revoke` | — | any signed-in token |
+| POST | `/api/me/referrals` | `role[driver]` | full-access only |
 | GET | `/api/me/score` | `role[driver]` | full-access only |
 | GET | `/api/me/score/leaderboard` | `role[driver]` | full-access only |
 | GET | `/api/me/second-factor/` | — | refused |
@@ -941,6 +953,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/me/second-factor/loads/:id/stops/:stopId` | `role[driver]` | full-access only |
 | POST | `/api/me/second-factor/loads/:id/stops/:stopId/photos` | `role[driver]` | full-access only |
 | GET | `/api/me/second-factor/loads/:id/stops/:stopId/read-check` | `role[driver]` | full-access only |
+| POST | `/api/me/second-factor/referrals` | `role[driver]` | full-access only |
 | GET | `/api/me/second-factor/score` | `role[driver]` | full-access only |
 | GET | `/api/me/second-factor/score/leaderboard` | `role[driver]` | full-access only |
 | GET | `/api/me/second-factor/shift` | `role[driver]` | full-access only |
@@ -964,6 +977,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/me/sessions/loads/:id/stops/:stopId` | `role[driver]` | full-access only |
 | POST | `/api/me/sessions/loads/:id/stops/:stopId/photos` | `role[driver]` | full-access only |
 | GET | `/api/me/sessions/loads/:id/stops/:stopId/read-check` | `role[driver]` | full-access only |
+| POST | `/api/me/sessions/referrals` | `role[driver]` | full-access only |
 | GET | `/api/me/sessions/score` | `role[driver]` | full-access only |
 | GET | `/api/me/sessions/score/leaderboard` | `role[driver]` | full-access only |
 | GET | `/api/me/sessions/shift` | `role[driver]` | full-access only |

@@ -473,6 +473,9 @@ const API_ALLOW = new Set([
   // DF-12 (S8b, D-DA8): the driver's own HOS clocks. `driver_hos_clocks` is raw and sealed to samsara, so the me-surface
   // reads it through samsara's `readDriverHosClock`, as the dispatch board reads it through `readHosClocks`.
   "driver-app -> samsara",
+  // DF-19 (S8h): a driver's referral enters by recruiting's one lead door (`acceptDriverReferral`), never a second
+  // insert into recruiting_leads.
+  "driver-app -> recruiting",
   // The hazmat me-surface resolves the calling driver the same way the main one does.
   "hazmat -> driver-app",
   // Every scheduler leans on org's job bookkeeping (start/finish/heartbeat — the SKIP LOCKED
