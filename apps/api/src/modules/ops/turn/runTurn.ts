@@ -14,8 +14,8 @@
 //   `tool_<n>`  — one per tool the model called; a harness refusal is `held` with the check as its reason (D-ORC51)
 //   `decide`    — how the turn ended; `escalate` beside it when a person is asked
 //   `fallback`  — why the code rule decided instead
-// No `turn` step is written through `ops_record_turn` yet: that function (0715) moves `org_usage_month` too, and
-// is released after this code. Until then the month's counter misses turns; the daily budget below does not.
+// `turn` steps are written through 0715 `ops_record_turn` (store.ts), which also adds the turn's tokens to
+// `org_usage_month`, once per step key.
 import {
   ACTION_REGISTRY,
   OPS_AI_DAILY_BUDGET_MICRO_USD,
