@@ -134,10 +134,15 @@ describe("strictToolSchema (D-ORC66: within strict's limits, Zod validates after
   it("refuses a keyword strict tools reject, naming where", () => {
     expect(() => strictToolSchema(z.object({ summary: z.string().max(400) }).strict(), "decide")).toThrow('tool decide: properties.summary uses "maxLength"');
   });
-  it("takes the contract's decide: its union goes out as anyOf, which strict tools accept", () => {
+  it("takes the contract's decide as ONE object, the only top-level shape the API accepts", () => {
     const s = strictToolSchema(opsDecideWireSchema, "decide");
+    expect(s.type).toBe("object");
+    expect(s).not.toHaveProperty("anyOf");
     expect(s).not.toHaveProperty("oneOf");
-    expect((s.anyOf as unknown[]).length).toBe(4);
+  });
+  it("refuses a top-level union, which the API answers with a 400 on every call", () => {
+    const union = z.discriminatedUnion("k", [z.object({ k: z.literal("a") }).strict(), z.object({ k: z.literal("b") }).strict()]);
+    expect(() => strictToolSchema(union, "t")).toThrow("one object at the top");
   });
   it("refuses an open object", () => {
     expect(() => strictToolSchema(z.looseObject({ a: z.string() }), "t")).toThrow("open object");
