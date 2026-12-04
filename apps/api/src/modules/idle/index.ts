@@ -67,3 +67,4 @@ export {
   type IdleTruck,
   type OpenEpisodeRow,
 } from "./idleTextsStore.js";
+export { readPastIdleStops } from "./idleHistoryReads.js"; // ORC-I1: the idling worker's 30-day history

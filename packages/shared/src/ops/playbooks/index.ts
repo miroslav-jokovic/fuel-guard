@@ -2,3 +2,4 @@
 export * from "./idling.js";
 export * from "./idlingTools.js";
 export * from "./idlingWorker.js";
+export * from "./idlingWorkerFacts.js";
