@@ -33,7 +33,7 @@ function seed(insertError: unknown = null): void {
   rec = createSupabaseRecorder({
     tables: {
       drivers: [{ id: DRIVER, user_id: "u-driver", org_id: ORG }],
-      file_intake_items: insertError ? { rows: [], error: insertError } : [],
+      file_intake_items: insertError ? { data: null, error: insertError } : [],
       audit_logs: [],
       documents: [],
       certifications: [],
