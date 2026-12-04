@@ -1,5 +1,5 @@
 import { Router, type Request } from "express";
-import { normalisePhone, orgNotificationsFormSchema, orgProfileFormSchema, type OrgProfileForm } from "@silvicom/shared";
+import { ORG_CALL_LINES, normalisePhone, orgNotificationsFormSchema, orgProfileFormSchema, type OrgProfileForm } from "@silvicom/shared";
 import { requireAuth, requireOrg, requireSection } from "../../../middleware/auth.js";
 import { requireSurface } from "../../../middleware/requireSurface.js";
 import { apiError, asyncHandler, validateBody } from "../../../lib/http.js";
@@ -49,8 +49,11 @@ export function orgSettingsRouter(): Router {
         city: form.city ? form.city : null,
         state: form.state ? form.state : null,
         postal_code: form.postal_code ? form.postal_code : null,
-        // Q-LW7 (0709). Absent from an older form = untouched; empty = cleared; else stored as the phone dials it.
-        ...(form.dispatch_phone === undefined ? {} : { dispatch_phone_e164: normalisePhone(form.dispatch_phone) }),
+        // Q-LW7 (0709), DF-8 (0712): every call line in the catalogue. Absent from an older form = untouched; empty =
+        // cleared; else stored as the phone dials it.
+        ...Object.fromEntries(
+          ORG_CALL_LINES.filter((l) => form[l.formField] !== undefined).map((l) => [l.column, normalisePhone(form[l.formField] ?? "")]),
+        ),
         operating_hours: form.operating_hours,
         // Q-SET4 (a). An empty list is `[]`, never null: the column is `not null default '{}'`
         // (0003), and empty is how it says "any domain may be invited".

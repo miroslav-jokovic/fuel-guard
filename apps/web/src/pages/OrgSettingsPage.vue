@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
 import GatedLink from "@/components/GatedLink.vue";
-import { orgProfileFormSchema } from "@silvicom/shared";
+import { ORG_CALL_LINES, orgProfileFormSchema, type OrgCallLineKey } from "@silvicom/shared";
 import { useOrgSettingsQuery, useSaveOrgProfile } from "@/composables/useOrgSettings";
 import { useToastStore } from "@/stores/toast";
 import {
@@ -24,7 +24,8 @@ const form = reactive({
   city: "",
   state: "",
   postalCode: "",
-  dispatchPhone: "",
+  // Q-LW7 (0709) and DF-8 (0712): every line drivers may call, keyed by `ORG_CALL_LINES`.
+  phones: Object.fromEntries(ORG_CALL_LINES.map((l) => [l.key, ""])) as Record<OrgCallLineKey, string>,
   allowedDomains: "",
   open24_7: false,
   start: "05:00",
@@ -42,7 +43,7 @@ watch(
     form.city = o.city ?? "";
     form.state = o.state ?? "";
     form.postalCode = o.postal_code ?? "";
-    form.dispatchPhone = o.dispatch_phone_e164 ?? "";
+    for (const l of ORG_CALL_LINES) form.phones[l.key] = o[l.column] ?? "";
     form.allowedDomains = (o.allowed_domains ?? []).join(", ");
     const oStart = o.operating_hours?.start ?? "05:00";
     const oEnd = o.operating_hours?.end ?? "20:00";
@@ -56,6 +57,12 @@ watch(
 
 const toast = useToastStore();
 const fieldErr = ref<Record<string, string>>({});
+/** What each line is for, in the office's words; a blank line shows drivers no call row (DF-8). */
+const CALL_LINE_HINTS: Record<OrgCallLineKey, string> = {
+  dispatch: "The number drivers call from the app when they need dispatch now, such as placards waiting for approval. Leave blank to show drivers no call button.",
+  safety: "The number drivers call from the app for safety: an accident, an inspection, an injury. Leave blank to show drivers no safety row.",
+  payroll: "The number drivers call from the app about pay. Leave blank to show drivers no payroll row.",
+};
 // The schema reports a bad entry at `allowed_domains.<index>`; the field is one input, so any of them.
 const domainsError = computed(() =>
   Object.entries(fieldErr.value).find(([k]) => k.startsWith("allowed_domains"))?.[1],
@@ -70,7 +77,7 @@ async function onSave() {
     city: form.city.trim(),
     state: form.state.trim(),
     postal_code: form.postalCode.trim(),
-    dispatch_phone: form.dispatchPhone.trim(),
+    ...Object.fromEntries(ORG_CALL_LINES.map((l) => [l.formField, form.phones[l.key].trim()])),
     // Blank means no restriction, sent as [] (Q-SET4) — a stray trailing comma is not a domain.
     allowed_domains: form.allowedDomains
       .split(",")
@@ -135,18 +142,20 @@ async function onSave() {
             />
           </FormField>
           <FormField
+            v-for="line in ORG_CALL_LINES"
+            :key="line.key"
             v-slot="{ id }"
             class="mt-4"
-            label="Dispatch line"
-            hint="The number drivers call from the app when they need dispatch now, such as placards waiting for approval. Leave blank to show drivers no call button."
-            :error="fieldErr.dispatch_phone"
+            :label="`${line.label} line`"
+            :hint="CALL_LINE_HINTS[line.key]"
+            :error="fieldErr[line.formField]"
           >
             <BaseInput
               :id="id"
-              v-model="form.dispatchPhone"
+              v-model="form.phones[line.key]"
               type="tel"
               placeholder="e.g. (312) 555-0100"
-              :invalid="Boolean(fieldErr.dispatch_phone)"
+              :invalid="Boolean(fieldErr[line.formField])"
             />
           </FormField>
           <FormField

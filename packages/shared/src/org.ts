@@ -1,6 +1,41 @@
 import { z } from "zod";
 import { normalisePhone } from "./smsConsentContract.js";
 
+/**
+ * The numbers a driver's app may call (DRIVER-APP-ENTERPRISE-PLAN DF-8, S8c): the dispatch line (0709, Q-LW7) and the
+ * safety and payroll lines (0712), all on `organizations`, all E.164. ONE catalogue, read by the Settings form, its
+ * write, the driver bootstrap and the app's Call rows — so a fourth line is one entry here plus its column, never four
+ * edits that can disagree. Order is the app's order.
+ */
+export const ORG_CALL_LINES = [
+  { key: "dispatch", column: "dispatch_phone_e164", formField: "dispatch_phone", label: "Dispatch" },
+  { key: "safety", column: "safety_phone_e164", formField: "safety_phone", label: "Safety" },
+  { key: "payroll", column: "payroll_phone_e164", formField: "payroll_phone", label: "Payroll" },
+] as const;
+export type OrgCallLine = (typeof ORG_CALL_LINES)[number];
+export type OrgCallLineKey = OrgCallLine["key"];
+
+/** The lines an org row has set, in catalogue order — what the driver bootstrap sends as `callLines`. */
+export function orgCallLines(row: Record<string, unknown> | null): { key: OrgCallLineKey; label: string; phone: string }[] {
+  return ORG_CALL_LINES.flatMap((l) => {
+    const phone = row?.[l.column];
+    return typeof phone === "string" && phone !== "" ? [{ key: l.key, label: l.label, phone }] : [];
+  });
+}
+
+/**
+ * A call line as the form takes it: stored as the phone dials it — E.164 through the same normaliser the SMS paths use.
+ * A number we cannot dial without guessing is refused rather than handed to a driver at a shipper's dock. Empty = not
+ * set, and the app shows no row for it.
+ */
+function callLineField() {
+  return z
+    .string()
+    .trim()
+    .refine((v) => v === "" || normalisePhone(v) !== null, "Enter a 10-digit US number, or +country code")
+    .nullish();
+}
+
 /** Organization settings (profile, operating hours, notifications). */
 export interface OrgSettings {
   id: string;
@@ -14,6 +49,9 @@ export interface OrgSettings {
   postal_code: string | null;
   /** The carrier's dispatch line, E.164 (0709, Q-LW7): the number a driver's app calls. Null = no call button. */
   dispatch_phone_e164?: string | null;
+  /** The carrier's safety and payroll lines, E.164 (0712, DF-8). Null = no call row. */
+  safety_phone_e164?: string | null;
+  payroll_phone_e164?: string | null;
   allowed_domains: string[];
   operating_hours: { start: string; end: string; tz: string };
   notification_emails: string[];
@@ -54,11 +92,10 @@ export const orgSettingsFormSchema = z.object({
    * without guessing is refused here rather than handed to a driver at a shipper's dock. Empty = not set, and the
    * driver app shows no call button.
    */
-  dispatch_phone: z
-    .string()
-    .trim()
-    .refine((v) => v === "" || normalisePhone(v) !== null, "Enter a 10-digit US number, or +country code")
-    .nullish(),
+  dispatch_phone: callLineField(),
+  /** The safety and payroll lines (0712, DF-8): the same rule as the dispatch line, the other numbers the app calls. */
+  safety_phone: callLineField(),
+  payroll_phone: callLineField(),
   /**
    * The invitation allowlist: when non-empty, an invite to any other domain is refused at creation
    * AND at acceptance (`isEmailDomainAllowed`). Shaped as a bare domain because a stored entry is
@@ -107,6 +144,8 @@ export const orgProfileFormSchema = orgSettingsFormSchema.pick({
   state: true,
   postal_code: true,
   dispatch_phone: true,
+  safety_phone: true,
+  payroll_phone: true,
   operating_hours: true,
 });
 export type OrgProfileForm = z.infer<typeof orgProfileFormSchema>;

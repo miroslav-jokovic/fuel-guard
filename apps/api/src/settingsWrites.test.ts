@@ -198,4 +198,12 @@ describe("each organizations save writes only its own screen's columns", () => {
     expect(await call("admin", "PUT", "/api/org-settings/profile", { ...PROFILE, dispatch_phone: "555-0100" })).toBe(400);
     expect(rec.writtenRows("organizations")).toHaveLength(2);
   });
+
+  it("stores the safety and payroll lines by the same rule, and leaves a line the form did not send untouched (DF-8)", async () => {
+    expect(await call("admin", "PUT", "/api/org-settings/profile", { ...PROFILE, safety_phone: "312.555.0142", payroll_phone: "" })).toBe(200);
+    const row = rec.writtenRows("organizations")[0]!;
+    expect(row).toMatchObject({ safety_phone_e164: "+13125550142", payroll_phone_e164: null });
+    expect(row).not.toHaveProperty("dispatch_phone_e164");
+    expect(await call("admin", "PUT", "/api/org-settings/profile", { ...PROFILE, payroll_phone: "12" })).toBe(400);
+  });
 });
