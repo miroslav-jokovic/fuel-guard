@@ -59,5 +59,7 @@ never a number the headline left out. The list and the headline now apply one ru
   The list says so ("the truck it is paired with now"). Candidates: (a) keep GPS — it is where the trailer
   physically is; (b) McLeod's load trailer at the lamp's time; (c) show both. Recommendation: (a) until the
   pairing's freshness is re-measured, because a tire is a physical fact.
+  **Ruled 2026-12-04 on measurement — neither (a) nor (b): GPS at the lamp's moment, recorded on the episode.**
+  See `2026-12-04-q-bd1-trailer-truck.md`.
 - **Truck tires are Samsara's alert, not the readings.** The per-position pressure feed (ORC-P3, patch not
   merged) would give the low tire's position and PSI; when it lands, the list can name the tire.

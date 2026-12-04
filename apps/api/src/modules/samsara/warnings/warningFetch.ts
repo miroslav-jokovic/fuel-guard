@@ -13,8 +13,10 @@
  *   /readings/history?readingId=atisLamp   30 days answers 504; 3-day windows succeed (D-WD5)
  *   /fleet/vehicles/stats?types=faultCodes one page for the fleet
  *   /fleet/vehicles/stats/history          faultCodes, one truck: a reading per change, ≤ 2 pages for 30 days
+ *   /fleet/{vehicles,trailers}/stats/history  types=gps over a 40-minute window, 20 ids per request: the
+ *                                          truck a trailer was with when its lamp came on (atisHauler.ts)
  */
-import type { AlertConfigurationSummary } from "@silvicom/shared";
+import { parseAssetGps, type AlertConfigurationSummary, type GpsSample } from "@silvicom/shared";
 import type { Env } from "../../../env.js";
 import { samsaraFetch } from "../lib/samsaraHttp.js";
 
@@ -132,6 +134,36 @@ export async function fetchAtisReadings(ctx: WarningFetchContext, fromMs: number
     }
   }
   return out;
+}
+
+/**
+ * GPS for a set of trucks or trailers over a short window, merged per asset across pages (Samsara pages
+ * by asset AND by time, so one asset's points can span pages). Only the fields the co-location matcher
+ * reads are kept — a gps point also carries a reverse-geocoded address the matcher has no use for.
+ */
+export async function fetchGpsWindow(
+  ctx: WarningFetchContext,
+  asset: "vehicles" | "trailers",
+  ids: readonly string[],
+  startIso: string,
+  endIso: string,
+): Promise<Map<string, GpsSample[]>> {
+  const items = await walk(ctx, `/fleet/${asset}/stats/history`, [
+    [asset === "vehicles" ? "vehicleIds" : "trailerIds", ids.join(",")],
+    ["types", "gps"],
+    ["startTime", startIso],
+    ["endTime", endIso],
+  ]);
+  // Join each asset's pages BEFORE parsing: the parser keys by asset id, so a second page would replace the first.
+  const merged = new Map<string, { id: string; gps: unknown[] }>();
+  for (const raw of items as { id?: string | number; gps?: unknown[] }[]) {
+    if (raw.id == null) continue;
+    const key = String(raw.id);
+    const cur = merged.get(key) ?? { id: key, gps: [] };
+    cur.gps.push(...(raw.gps ?? []));
+    merged.set(key, cur);
+  }
+  return parseAssetGps({ data: [...merged.values()] });
 }
 
 /** The latest fault-code reading of every vehicle, or of the ones named (one truck for a follow-up's drawer). */

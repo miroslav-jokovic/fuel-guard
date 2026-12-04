@@ -22,7 +22,7 @@
  * than three days on 2026-11-26).
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { AlertConfigurationSummary, TruckFaultCode, WarningSource } from "@silvicom/shared";
+import { FIXED_RULES, type AlertConfigurationSummary, type TruckFaultCode, type WarningSource } from "@silvicom/shared";
 import type { Env } from "../../../env.js";
 import { loadSamsaraToken } from "../lib/samsaraToken.js";
 import { readFeedCursor, persistFeedCursorQuietly } from "../lib/feedCursor.js";
@@ -39,6 +39,7 @@ import {
 } from "./warningFetch.js";
 import { alertIncidentRow, defectRow, hosViolationRow, safetyEventRow, truckLamps, type WarningRow } from "./warningRows.js";
 import { foldLampObservations, MERGE_GAP_MS, type Episode, type LampObservation } from "./lampEpisodes.js";
+import { findHaulers, HAULER_WINDOW_MS, type HaulerAnswer } from "./atisHauler.js";
 
 const DAY_MS = 86_400_000;
 export const OVERLAP_MS = 15 * 60_000;
@@ -66,6 +67,8 @@ export interface SourceResult {
   refused: number;
   skipped?: string;
   error?: string;
+  /** ATIS only: lamp episodes whose truck was looked up this tick (atisHauler.ts). */
+  haulers?: number;
 }
 
 export type WarningsSyncResult = Partial<Record<WarningSource, SourceResult>>;
@@ -96,18 +99,30 @@ async function parseAndWrite(admin: SupabaseClient, items: unknown[], parse: (ra
   return { fetched: items.length, written: await writeRows(admin, unique), refused };
 }
 
+/** What an ATIS row already holds that a re-fold must not erase: the truck found for it, and why. */
+interface AtisCarry {
+  vehicleSamsaraId: string | null;
+  detail: Record<string, unknown>;
+}
+
 /** The latest episode per entity for a lamp source — the state new readings are folded onto. */
-async function latestEpisodes(admin: SupabaseClient, orgId: string, source: "atis" | "lamp", sinceIso: string): Promise<Episode[]> {
+async function latestEpisodes(
+  admin: SupabaseClient,
+  orgId: string,
+  source: "atis" | "lamp",
+  sinceIso: string,
+): Promise<{ episodes: Episode[]; carry: Map<string, AtisCarry> }> {
   const entityCol = source === "atis" ? "trailer_samsara_id" : "vehicle_samsara_id";
   const { data, error } = await admin
     .from("samsara_warnings")
-    .select(`source_key, kind, ${entityCol}, happened_at, ended_at, still_active`)
+    .select(`source_key, kind, ${entityCol}, vehicle_samsara_id, detail, happened_at, ended_at, still_active`)
     .eq("org_id", orgId)
     .eq("source", source)
     .or(`still_active.eq.true,ended_at.gte.${sinceIso}`)
     .order("happened_at", { ascending: true });
   if (error) throw new Error(`samsara_warnings episodes: ${error.message}`);
   const latest = new Map<string, Episode>();
+  const carry = new Map<string, AtisCarry>();
   for (const r of (data ?? []) as Record<string, unknown>[]) {
     const entityId = String(r[entityCol] ?? "");
     const lamp = String(r.kind);
@@ -120,8 +135,12 @@ async function latestEpisodes(admin: SupabaseClient, orgId: string, source: "ati
       endedAt: r.ended_at ? new Date(Date.parse(String(r.ended_at))).toISOString() : null,
       active: r.still_active === true,
     });
+    carry.set(String(r.source_key), {
+      vehicleSamsaraId: (r.vehicle_samsara_id as string | null) ?? null,
+      detail: (r.detail as Record<string, unknown> | null) ?? {},
+    });
   }
-  return [...latest.values()];
+  return { episodes: [...latest.values()], carry };
 }
 
 const LAMP_LABEL: Record<string, string> = {
@@ -130,14 +149,22 @@ const LAMP_LABEL: Record<string, string> = {
   lamp_amber: "Check-engine lamp on",
 };
 
-function episodeRow(orgId: string, source: "atis" | "lamp", e: Episode, seenAt: string, unit: { name: string | null; codes: TruckFaultCode[] } | undefined): WarningRow {
+function episodeRow(
+  orgId: string,
+  source: "atis" | "lamp",
+  e: Episode,
+  seenAt: string,
+  unit: { name: string | null; codes: TruckFaultCode[] } | undefined,
+  carried?: AtisCarry,
+): WarningRow {
   return {
     org_id: orgId,
     source,
     source_key: e.key,
     kind: e.lamp,
     subject_kind: source === "atis" ? "trailer" : "truck",
-    vehicle_samsara_id: source === "lamp" ? e.entityId : null,
+    // ATIS: the truck found for the episode (atisHauler.ts) rides along every re-fold of the same row.
+    vehicle_samsara_id: source === "lamp" ? e.entityId : (carried?.vehicleSamsaraId ?? null),
     trailer_samsara_id: source === "atis" ? e.entityId : null,
     driver_samsara_id: null,
     unit_name: unit?.name ?? null,
@@ -147,16 +174,72 @@ function episodeRow(orgId: string, source: "atis" | "lamp", e: Episode, seenAt: 
     ended_at: e.endedAt,
     still_active: e.active,
     samsara_url: null,
-    detail: unit?.codes.length ? { codes: unit.codes } : {},
+    detail: unit?.codes.length ? { codes: unit.codes } : (carried?.detail ?? {}),
     updated_at: seenAt,
   };
 }
 
 async function syncAtis(admin: SupabaseClient, ctx: WarningFetchContext, orgId: string, fromMs: number, nowMs: number, seenAt: string): Promise<SourceResult> {
   const readings = await fetchAtisReadings(ctx, fromMs, nowMs);
-  const latest = await latestEpisodes(admin, orgId, "atis", new Date(fromMs - MERGE_GAP_MS).toISOString());
-  const changed = foldLampObservations(latest, readings.map((r) => ({ entityId: r.entityId, lamp: "atis", at: r.at, on: r.on })));
-  return { fetched: readings.length, written: await writeRows(admin, changed.map((e) => episodeRow(orgId, "atis", e, seenAt, undefined))), refused: 0 };
+  const { episodes, carry } = await latestEpisodes(admin, orgId, "atis", new Date(fromMs - MERGE_GAP_MS).toISOString());
+  const changed = foldLampObservations(episodes, readings.map((r) => ({ entityId: r.entityId, lamp: "atis", at: r.at, on: r.on })));
+  const written = await writeRows(admin, changed.map((e) => episodeRow(orgId, "atis", e, seenAt, undefined, carry.get(e.key))));
+  return { fetched: readings.length, written, refused: 0, haulers: await recordAtisHaulers(admin, ctx, orgId, nowMs, seenAt) };
+}
+
+/** How far back an episode's truck is still looked up: the briefing's day, and the day before it. */
+export const HAULER_LOOKBACK_MS = 2 * DAY_MS;
+/** The desk's ATIS rule: a lamp on for less than this is not a leak, so nobody needs its truck. */
+const ATIS_MIN_MS = (FIXED_RULES.find((r) => r.key === "atis")?.minDurationMinutes ?? 0) * 60_000;
+
+/**
+ * Find and record the truck each recent ATIS episode's trailer was with when its lamp came on (Q-BD1,
+ * atisHauler.ts). Asked once per episode: the answer — a truck, or "none clearly with it" — is kept in
+ * `detail.hauler`, and an episode is asked only once its window has fully passed. A Samsara failure here
+ * leaves the episodes unasked for the next tick and never fails the ATIS read itself: the lamp is the
+ * warning, the truck is its label.
+ */
+async function recordAtisHaulers(admin: SupabaseClient, ctx: WarningFetchContext, orgId: string, nowMs: number, seenAt: string): Promise<number> {
+  const { data, error } = await admin
+    .from("samsara_warnings")
+    .select("source_key, trailer_samsara_id, happened_at, ended_at, detail")
+    .eq("org_id", orgId)
+    .eq("source", "atis")
+    .is("vehicle_samsara_id", null)
+    .is("detail->hauler", null)
+    .gte("happened_at", new Date(nowMs - HAULER_LOOKBACK_MS).toISOString())
+    .lte("happened_at", new Date(nowMs - HAULER_WINDOW_MS).toISOString())
+    .order("happened_at", { ascending: true })
+    .limit(500);
+  if (error) throw new Error(`samsara_warnings haulers: ${error.message}`);
+  const rows = ((data ?? []) as { source_key: string; trailer_samsara_id: string | null; happened_at: string; ended_at: string | null; detail: Record<string, unknown> | null }[])
+    .filter((r) => r.trailer_samsara_id && (r.ended_at ? Date.parse(r.ended_at) : nowMs) - Date.parse(r.happened_at) >= ATIS_MIN_MS);
+  if (rows.length === 0) return 0;
+  const { data: trucks, error: trucksError } = await admin.from("vehicles").select("samsara_vehicle_id").eq("org_id", orgId).not("samsara_vehicle_id", "is", null);
+  if (trucksError) throw new Error(`vehicles for haulers: ${trucksError.message}`);
+  let answers: HaulerAnswer[];
+  try {
+    answers = await findHaulers(
+      ctx,
+      rows.map((r) => ({ key: r.source_key, trailerSamsaraId: r.trailer_samsara_id!, at: r.happened_at })),
+      (trucks ?? []).map((t) => String(t.samsara_vehicle_id)),
+    );
+  } catch (e) {
+    console.warn(`[warning-desk] ATIS truck lookup skipped this tick: ${e instanceof Error ? e.message : String(e)}`);
+    return 0;
+  }
+  const detailOf = new Map(rows.map((r) => [r.source_key, r.detail ?? {}]));
+  for (const a of answers) {
+    const hauler = { checkedAt: seenAt, found: a.vehicleSamsaraId != null, coSamples: a.coSamples, confidence: a.confidence };
+    const { error: writeError } = await admin
+      .from("samsara_warnings")
+      .update({ vehicle_samsara_id: a.vehicleSamsaraId, detail: { ...detailOf.get(a.key), hauler } })
+      .eq("org_id", orgId)
+      .eq("source", "atis")
+      .eq("source_key", a.key);
+    if (writeError) throw new Error(`samsara_warnings hauler write: ${writeError.message}`);
+  }
+  return answers.length;
 }
 
 async function syncEngineLamps(admin: SupabaseClient, ctx: WarningFetchContext, orgId: string, nowMs: number, seenAt: string): Promise<SourceResult> {
@@ -175,8 +258,8 @@ async function syncEngineLamps(admin: SupabaseClient, ctx: WarningFetchContext, 
     observations.push({ entityId: l.vehicleId, lamp: "lamp_stop", at, on: l.stop });
     observations.push({ entityId: l.vehicleId, lamp: "lamp_amber", at, on: l.amber });
   }
-  const latest = await latestEpisodes(admin, orgId, "lamp", new Date(nowMs - MERGE_GAP_MS).toISOString());
-  const changed = foldLampObservations(latest, observations);
+  const { episodes } = await latestEpisodes(admin, orgId, "lamp", new Date(nowMs - MERGE_GAP_MS).toISOString());
+  const changed = foldLampObservations(episodes, observations);
   const rows = changed.map((e) => episodeRow(orgId, "lamp", e, seenAt, units.get(e.entityId)));
   return { fetched: items.length, written: await writeRows(admin, rows), refused };
 }
