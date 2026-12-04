@@ -96,7 +96,7 @@ export function check(dir) {
  *   · its card (`packages/shared/src/ops/playbooks/<playbook>Worker.ts`) names the NEWEST prompt and its version,
  *     and its renderer (`<playbook>/prompt.ts`) reads that file — a newer prompt nobody reads is refused;
  *   · its labelled set (`labels.json`, D-ORC59 (3)) names only would-act fixtures of its own corpus;
- *   · the moment its runtime hands the runner a `turn` (the engine's hook, D-ORC62), model recordings made under
+ *   · the moment its runtime hands the runner a `worker` (`PlaybookRuntime.worker`, W1's hook, D-ORC62), model recordings made under
  *     the newest prompt (`recordings/*.json`) and a `baseline.json` measured under it must exist. Before that the
  *     worker cannot run, so there is nothing a recording could be of; after it, CI refuses a worker no recording
  *     ties to its prompt — the hole C2 closed for the ads workers.
@@ -181,17 +181,17 @@ function checkWorker(dir, b, n) {
     if (!(labels?.cases ?? []).length) say("labels.json holds no case");
   }
   const runtime = existsSync(join(at, "runtime.ts")) ? readFileSync(join(at, "runtime.ts"), "utf8") : "";
-  if (/^\s*turn\s*[:(]/m.test(runtime)) {
+  if (/^\s*worker\s*[:,(]/m.test(runtime)) {
     const recDir = join(at, "recordings");
     const recs = existsSync(recDir) ? readdirSync(recDir).filter((f) => f.endsWith(".json")) : [];
-    if (recs.length === 0) say(`its runtime hands the runner a turn, but there is no model recording under ${version} (recordings/)`);
+    if (recs.length === 0) say(`its runtime hands the runner a worker, but there is no model recording under ${version} (recordings/)`);
     for (const f of recs) {
       const r = JSON.parse(readFileSync(join(recDir, f), "utf8"));
       if (r.prompt_version !== version) say(`recordings/${f} was recorded under ${r.prompt_version}, not ${version}`);
       if (!r.model || r.model === "pending") say(`recordings/${f} claims a model recording but holds none`);
     }
     const base = join(at, "baseline.json");
-    if (!existsSync(base)) say("its runtime hands the runner a turn, but baseline.json is missing");
+    if (!existsSync(base)) say("its runtime hands the runner a worker, but baseline.json is missing");
     else if (JSON.parse(readFileSync(base, "utf8")).prompt_version !== version) say(`baseline.json was not measured under ${version}`);
   }
   return problems;
@@ -214,7 +214,7 @@ function selfTestPlaybooks() {
     ["a skipped replay", (d) => edit(d, `${b}.replay.test.ts`, (s) => s.replace("it.each(", "it.skip.each(")), /skips, focuses or defers/],
     ["a newer prompt nobody reads", (d) => writeFileSync(join(d, b, "prompt.v99.md"), "prompt"), /prompt\.ts does not read prompt\.v99\.md/],
     ["a labelled case naming no fixture", (d) => edit(d, "labels.json", (s) => s.replace(/"fixture": "[^"]+"/, '"fixture": "no-such-fixture"')), /names a fixture that does not exist/],
-    ["a worker wired into the runner with no recording", (d) => edit(d, "runtime.ts", (s) => s.replace("    contract:", "    turn: null as never,\n    contract:")), /hands the runner a turn, but there is no model recording/],
+    ["a worker wired into the runner with no recording", (d) => edit(d, "runtime.ts", (s) => s.replace("    contract:", "    worker: null as never,\n    contract:")), /hands the runner a worker, but there is no model recording/],
   ];
   let failed = 0;
   const clean = checkPlaybooks(fresh());

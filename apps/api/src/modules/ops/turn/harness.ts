@@ -25,6 +25,7 @@ const no = (check: OpsHarnessCheck, more = ""): HarnessVerdict => ({ ok: false, 
 export const workerActionStepKey = (capability: string) => `w_${capability.split(".").pop()!.replace(/[^a-z0-9_]/g, "_")}`.slice(0, 63);
 
 const SLOT = /\{([a-z_]+)\}/g;
+const LINK = /https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|org|io|co|us|ly|app)\b/i;
 
 /**
  * D-ORC70: the model's words with each `{slot}` filled from a fact THIS turn read. Any digit outside a slot, a link,
@@ -34,7 +35,7 @@ const SLOT = /\{([a-z_]+)\}/g;
 export function frameMessage(text: string, slots: readonly OpsMessageSlot[], facts: ReadonlyMap<string, OpsFact>): { ok: true; text: string } | { ok: false; why: string } {
   const own = text.replace(SLOT, "");
   if (/\d/.test(own)) return { ok: false, why: "A figure is in your own words; put every number through a slot." };
-  if (/https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|org|io|co|us|ly|app)\b/i.test(own)) return { ok: false, why: "A link is in the message; links are added by us, never written." };
+  if (LINK.test(own)) return { ok: false, why: "A link is in the message; links are added by us, never written." };
   let missing: string | null = null;
   const filled = text.replace(SLOT, (_m, name: string) => {
     const slot = slots.find((s) => s.name === name);
@@ -45,6 +46,10 @@ export function frameMessage(text: string, slots: readonly OpsMessageSlot[], fac
   });
   if (missing) return { ok: false, why: missing };
   if (filled.trim().length === 0) return { ok: false, why: "The message is empty." };
+  // D-ORC112 B9 (lane P, on RED's behalf): a slot's VALUE can come from outside (Samsara's geocoder fills {place}),
+  // so the link rule is checked again on the filled text — a link reaches a driver only from us. Digits are not:
+  // a slot exists to carry a figure, and a street number in a place is the place.
+  if (LINK.test(filled)) return { ok: false, why: "A slot's value carries a link; that slot cannot be used in this message." };
   if (filled.length > OPS_MESSAGE_MAX) return { ok: false, why: `Filled, the message is ${filled.length} characters; at most ${OPS_MESSAGE_MAX}.` };
   return { ok: true, text: filled };
 }

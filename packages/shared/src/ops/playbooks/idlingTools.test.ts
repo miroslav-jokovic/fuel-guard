@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { IDLE_THRESHOLD_DEFAULTS } from "../../idleScoring.js";
 import { AT_STOP_EXCUSED_MIN, IDLE_TEXT_HOLDS, SLEEPER_COLD_F, type IdleTextFacts } from "../../idleTexts.js";
-import { IDLING_HOLDS, type IdlingFacts } from "./idling.js";
+import { IDLING_HOLDS } from "./idling.js";
+import type { OpenIdlingFacts } from "./idlingTools.js";
 import { IDLING_LEGIT_REASONS, IDLING_READ_TOOLS, idlingPolicy, ruleAnswer, stopContext, driverOnTruck } from "./idlingTools.js";
 
 // ORC-I1's read tools (D-ORC69: the policy is read, not restated). The replay over the real corpus is
@@ -11,7 +12,7 @@ const NOW = new Date("2026-12-01T17:00:00Z");
 const ELGIN = { lat: 40, lng: -100 };
 const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
 
-function facts(over: Partial<IdleTextFacts> = {}): IdlingFacts {
+function facts(over: Partial<IdleTextFacts> = {}): OpenIdlingFacts {
   return {
     open: true, position: { sampledAt: ago(0.2) }, driverId: "d", carrier: "C", unitNumber: "816", idleMinutes: 25,
     gate: {

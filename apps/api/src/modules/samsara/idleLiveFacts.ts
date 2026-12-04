@@ -26,7 +26,8 @@ import { NoSamsaraTokenError } from "./samsaraVehicleSync.js";
 
 export interface IdleLiveStats {
   ambient: { value: number; time: string } | null;
-  auxInputs: { name: string | null; value: boolean | null }[];
+  /** `time`: when Samsara saw the input — the PTO fact's own observation time (D-ORC112). */
+  auxInputs: { name: string | null; value: boolean | null; time: string | null }[];
 }
 
 type Obj = Record<string, unknown>;
@@ -60,7 +61,7 @@ export async function readIdleLiveStats(
     const auxInputs = ["auxInput1", "auxInput2"]
       .map((k) => obj(v[k]))
       .filter((a): a is Obj => a !== null)
-      .map((a) => ({ name: typeof a.name === "string" ? a.name : null, value: typeof a.value === "boolean" ? a.value : null }));
+      .map((a) => ({ name: typeof a.name === "string" ? a.name : null, value: typeof a.value === "boolean" ? a.value : null, time: typeof a.time === "string" ? a.time : null }));
     out.set(String(v.id), { ambient, auxInputs });
   }
   return out;
