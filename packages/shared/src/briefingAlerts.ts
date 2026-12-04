@@ -13,8 +13,12 @@
  * the owner's ruling is carried out by switching the owner and Miki on there and the Admin role off — a
  * setting, audited by that page, not a deploy.
  *
- * Both are about the Briefings page (`ops.briefings`), so only people who can open it receive them
- * (`alertMemberCanReceive`). Email only by default: the briefing IS the email; a carrier may add the bell.
+ * Readers are the alert routing ALONE (no `surface`), since ORC-W0 (2026-12-04). Until then only people who could
+ * open the Briefings page (`ops.briefings`) received them; D-ORC57 took that page out of the product (owner
+ * 2026-12-03: results show on the desk, the bell and this email, never on a page), so a page grant can no longer
+ * decide who reads the email the owner kept. The shipped defaults are unchanged — admins and fleet managers
+ * daily, admins weekly — and a carrier that routes it to another role now reaches them. Email only by default:
+ * the briefing IS the email; a carrier may add the bell (its link opens the old page for an admin, else stays).
  * Literal routes, not alertRouting.ts's `on()`: that file imports this one.
  */
 const E = (role: "admin" | "fleet_manager") => ({ recipientKind: "role", recipientKey: role, channel: "email", enabled: true }) as const;
@@ -24,9 +28,8 @@ export const BRIEFING_ALERTS = [
     key: "ops_briefing_daily",
     label: "Daily operations briefing",
     description: "Every morning at 7:00: yesterday's idling, fuel problems, open follow-ups and data feeds, with a short summary.",
-    action: "Open Briefings in Silvicom 360 to read past briefings.",
+    action: "Read it in the email; each one is kept in your mailbox.",
     section: null,
-    surface: "ops.briefings",
     relations: [],
     defaults: [E("admin"), E("fleet_manager")],
   },
@@ -34,9 +37,8 @@ export const BRIEFING_ALERTS = [
     key: "ops_briefing_weekly",
     label: "Weekly operations briefing",
     description: "Mondays at 7:00: last week's figures against the week before. The owner's report — choose the people here.",
-    action: "Open Briefings in Silvicom 360 to read past briefings.",
+    action: "Read it in the email; each one is kept in your mailbox.",
     section: null,
-    surface: "ops.briefings",
     relations: [],
     defaults: [E("admin")],
   },
