@@ -12,6 +12,8 @@ import { useMarkRead, useNotifications } from '@/features/notifications/useNotif
 import { homeScoreSummary } from '@/features/score/scoreModel';
 import { hosRow } from '@/features/hos/hosModel';
 import { useMyHos } from '@/features/hos/useMyHos';
+import { homeTimeRow } from '@/features/homeTime/homeTimeModel';
+import { useMyHomeTime } from '@/features/homeTime/useMyHomeTime';
 import { useDriverScore, useLeaderboard } from '@/features/score/useDriverScore';
 import { buildLeaderboardView } from '@/features/score/leaderboardModel';
 import { AttentionQueue } from '@/screens/today/AttentionQueue';
@@ -66,6 +68,7 @@ export default function Home() {
   const loads = useLoads(loadsEnabled);
   const score = useDriverScore(scoreEnabled);
   const hos = useMyHos();
+  const homeTime = useMyHomeTime();
   const leaderboard = useLeaderboard(leaderboardEnabled);
   const notifs = useNotifications(notificationsEnabled);
   const threads = useThreads(messagesEnabled);
@@ -86,6 +89,8 @@ export default function Home() {
   const weekScore = homeScoreSummary(score.data);
   // DF-12 (D-DA8): Samsara's clocks with their age; none for a driver Samsara does not know.
   const hosLine = hosRow(hos.data, clockTime);
+  // DF-18 (D-HT21): the office's home-time state, said to the driver; none at all = no row.
+  const homeLine = homeTimeRow(homeTime.data, dayOf);
   const board = buildLeaderboardView(leaderboard.data);
   const viewerId = driver.data?.driver.id ?? '';
   const elapsed = shiftDurationLabel(duty.startedAt, now);
@@ -228,6 +233,12 @@ export default function Home() {
         </Section>
       ) : null}
 
+      {!recovery && homeLine ? (
+        <Section title="Home time">
+          <ListRow icon="home" title={homeLine.title} subtitle={homeLine.subtitle ?? undefined} disc={homeLine.disc} />
+        </Section>
+      ) : null}
+
       {!recovery && (restOfDay.length > 0 || duty.onDuty) ? (
         <Section title={state === 'preShift' ? 'Later' : 'Rest of the day'}>
           <DayRows rows={restOfDay}>
@@ -263,4 +274,9 @@ export default function Home() {
 function clockTime(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+}
+
+function dayOf(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 }
