@@ -318,6 +318,12 @@ const FORMAT_PINNED = {
   "communications.counterpart_address": "'+15555550100'",
   "communications.dedup_key": "('seed:' || gen_random_uuid())",
   "driver_text_numbers.consent_text": "'They agreed to get texts from us.'", // check (length between 10 and 600)
+  // ORC-CN0 (0713): a grant carries its words' version, and a web-form grant its IP; a verbal one names who
+  // recorded it, which the seeder would leave null. `web_form` + an IP needs no recorder, so it is the seed.
+  "driver_contact_consents.phone": "'+15555550100'", // check (phone ~ '^\+1[2-9][0-9]{9}$')
+  "driver_contact_consents.method": "'web_form'",
+  "driver_contact_consents.words_version": "'seed-v1'",
+  "driver_contact_consents.ip": "'203.0.113.7'::inet",
   // A browser's push subscription (0599): an https endpoint, unique per row; keys shaped like a browser's.
   "web_push_subscriptions.endpoint": "('https://fcm.googleapis.com/fcm/send/' || gen_random_uuid())",
   "web_push_subscriptions.p256dh": "('B' || repeat('a', 86))", // check (p256dh ~ '^[A-Za-z0-9_-]{86,88}$')

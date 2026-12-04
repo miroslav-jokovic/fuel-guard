@@ -394,4 +394,11 @@ export const RETENTION_FORBIDDEN = [
    * against these rows; a prune would let a message sent after a STOP look like one nobody refused.
    */
   "driver_message_optouts",
+  /**
+   * ORC-CN0 (D-ORC72b, 0713): a driver's consent to texts and to automated calls, one row per grant or
+   * revocation, with the exact words. Append-only by trigger (DC010–DC011). It is the answer to "why did you
+   * text (or call) this person" for the TCPA's four years from a message; a prune would leave sends with no
+   * consent behind them.
+   */
+  "driver_contact_consents",
 ] as const;

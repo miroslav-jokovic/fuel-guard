@@ -732,6 +732,36 @@ Log: `orchestrator-log/2026-12-04-owner-rulings.md`.
   attaches +1 877 503 0525, creates the assistant with recording off, and places one call to an office phone. Each
   Telnyx write is shown to the owner before it is made. Funding is ruled after the call (D-ORC90).
 
+### Coordinator rulings on the owner's delegation, 2026-12-04 (D-ORC92–D-ORC95)
+
+On 2026-12-04 the owner delegated the open choices ("decide based on best practices and analysis"). Each one
+follows the recommendation that was already on the table, and each names what would reverse it.
+Log: `orchestrator-log/2026-12-04-coordinator-rulings.md`.
+
+- **D-ORC92. Idling cases go on the dispatch desk (Q-ORC48 → (a)).** Raised by lane P in I1: Q-ORC32 escalates
+  to the truck's own dispatcher, but D-ORC41 put idling cases on the maintenance desk, which dispatchers cannot
+  open, and the escalation-reachability gate refused it. A case belongs with the people who can act on it, and
+  for a driver still idling 30 minutes after the message that action is a phone call, which is dispatch's job.
+  (b) would widen a permission so that one escalation can reach someone (least privilege runs the other way),
+  and (c) reverses Q-ORC32 for no gain. The Idling tab's stop list stays where it is. The desk routing is in lane C's
+  file (`modules/followups/**`), so lane C makes that one-line change or agrees to it; P wires the escalation
+  rung on top. This replaces D-ORC41 for idling only.
+- **D-ORC93. CN2 is filed for a third toll-free number; +1 877 503 0525 is not amended (option (b) of the CN2
+  draft).** Amending a verified toll-free filing puts the number back under review, and it sends nothing for
+  about five days (Telnyx's guide). That would switch off the only driver line in the week idling goes on. A
+  new number filed for the signed form plus the spoken script costs ~$1 + $1/month and keeps 877 sending
+  throughout. One owner act: buy the number (Claude does not spend money). The line learns which number a
+  consent came through (lane M, small). Two numbers per driver for a while is the accepted cost.
+- **D-ORC94. Staging gets no Telnyx key.** A staging key would let staging text real phones from production's
+  numbers. Texting and calls are tested on production against the owner's own phone, as the V test calls were,
+  and never from staging. `OUTBOUND_ALLOWLIST` is a second guard, not a reason to add the key.
+- **D-ORC95. V1 proceeds, and Telnyx is funded by auto-recharge (Q-ORC39 → (a)).** The test calls on 2026-12-04
+  (PR #3003, 9 calls) proved both of V0's open points: the "stop calling" tool's requests are signed and verify
+  with `telnyxSignature.ts`, and the summary arrives with retention off. Each call cost 6–13 ¢. D-ORC90's condition
+  is met. A prepaid balance that runs dry fails texts and calls silently, which is the failure D-ORC73's opt-outs
+  and quiet hours least tolerate. Recommended setting: top up $100 when the balance falls below $25. That is an
+  owner act in the Telnyx portal (billing). V1 still waits on W1's turn step and CN0's calls grant on main.
+
 ## 12. What this plan deliberately does not do
 
 - No new dashboard pages. No review queue. No promotion ladder.

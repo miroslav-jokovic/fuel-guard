@@ -27,6 +27,8 @@ export { readCaseCommunications, type CaseCommunication, type CaseCommunicationS
 export { messageDriver } from "./actions/messageDriver.js";
 export { textDriver } from "./actions/textDriver.js";
 export { notifyDriver } from "./actions/notifyDriver.js";
+export { readDriverContactConsents, recordDriverContactConsent, type ContactConsentRecord } from "./driverContactConsents.js";
+export { driverConsentRouter } from "./routes/driverConsent.js";
 export { recordDriverSmsReceipt, settleDriverMessages, type DriverLineStop } from "./actions/driverMessageFacts.js";
 export { startDriverMessageSettleScheduler } from "./actions/driverMessageSettle.js";
 // ORC-M4: a driver's category opt-outs (D-ORC37), and the two reach facts a playbook chooses a channel on

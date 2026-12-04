@@ -7,6 +7,7 @@ import { useUpdateDriverProfile } from "@/composables/useDrivers";
 import { useToastStore } from "@/stores/toast";
 import { describeDriverEdit } from "@/lib/format";
 import SharedLoginSwitch from "./SharedLoginSwitch.vue";
+import DriverContactConsent from "./DriverContactConsent.vue";
 
 /**
  * The fields a reader may edit in place, on the record page (D-ROS2, §6 Q4/Q8).
@@ -97,5 +98,7 @@ async function onSave(): Promise<void> {
     </div>
     <!-- Not one of the six: it saves on its own and is a fleet act (Q-WD17). -->
     <SharedLoginSwitch v-if="props.driver" class="mt-4" :driver="props.driver" />
+    <!-- Not one of the six either: the office's record of a spoken yes to texts and calls (ORC-CN0, Q-ORC45). -->
+    <DriverContactConsent v-if="props.driver" class="mt-4" :driver="props.driver" />
   </SettingsSection>
 </template>

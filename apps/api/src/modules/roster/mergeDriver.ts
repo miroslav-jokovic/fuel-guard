@@ -79,6 +79,10 @@ export const DRIVER_REASSIGNMENTS: ReadonlyArray<{ table: string; column: string
   // A driver's message opt-outs (0702, ORC-M4): the person's word goes with the person. Its guard lets only
   // `driver_id` move (CM030), inside the carrier by the composite FK.
   { table: "driver_message_optouts", column: "driver_id", orgScoped: true },
+  // A driver's consent to texts and calls (0713, ORC-CN0): the grants those opt-outs revoke go with them, or the
+  // survivor would hold a STOP with nothing it stops. Its guard lets only `driver_id` move (DC010), inside the
+  // carrier by the composite FK; `on delete restrict`, so a missing line aborts the merge.
+  { table: "driver_contact_consents", column: "driver_id", orgScoped: true },
   // Driver safety training (0648): what a driver was sent and, through it, every quiz they took — the
   // record goes with the person. Its guard lets only `driver_id` move, inside the carrier (TR022); the FK
   // is NO ACTION, so a merge that forgot this line stops at the driver delete instead of losing it.

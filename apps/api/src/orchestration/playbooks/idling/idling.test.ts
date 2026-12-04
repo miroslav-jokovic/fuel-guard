@@ -57,7 +57,7 @@ function harness(s: Scenario, runtime: (r: ReturnType<typeof idlingRuntime>) => 
     const episodes = new Map<string, IdlingWorld["episodes"] extends Map<string, infer V> ? V : never>();
     if (open(t)) {
       const g = gate(s, t, own.byStop.get(STOP) ?? [], own.byDriver.get(DRIVER) ?? []);
-      episodes.set(STOP, { vehicleId: TRUCK, gate: g, driverId: DRIVER, unitNumber: "765", idleMinutes: (t.getTime() - T0.getTime()) / 60_000 });
+      episodes.set(STOP, { vehicleId: TRUCK, gate: g, driverId: DRIVER, unitNumber: "765", idleMinutes: (t.getTime() - T0.getTime()) / 60_000, place: null });
     }
     return { mode: "watch", carrier: "Silvicom", episodes, sampledAt: new Map([[TRUCK, new Date(t.getTime() - 12_000).toISOString()]]) };
   };

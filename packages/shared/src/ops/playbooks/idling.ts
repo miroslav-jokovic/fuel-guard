@@ -56,6 +56,11 @@ export interface IdlingFacts {
   carrier: string;
   unitNumber: string;
   idleMinutes: number;
+  /**
+   * Where the truck stands, in Samsara's words (`vehicle_positions.formatted_location`): the worker's `{place}` slot
+   * (D-ORC70). Optional so the runs recorded before ORC-I1 still parse; never read by the gate.
+   */
+  place?: string | null;
 }
 
 /**

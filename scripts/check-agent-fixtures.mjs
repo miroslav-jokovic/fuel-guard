@@ -89,9 +89,14 @@ export function check(dir) {
  * must say it was anonymised and must hold nothing shaped like a UUID or a US phone number other than the
  * corpus's own placeholder (read from `<playbook>/replay/corpus.ts`, never restated here).
  *
- * A prompt pack (`prompt.v<N>.md`) under a playbook is REFUSED until this gate holds it the way it holds the ads
- * workers' (newest prompt read, recordings under its version, a baseline): ORC-I1 adds that in the PR that adds
- * the prompt. Failing closed is the point — a worker prompt CI does not tie to its recordings is the hole C2 closed.
+ * A playbook with a prompt pack (`prompt.v<N>.md`, ORC-I1) is an AI worker, and is held like the ads workers:
+ *   · its card (`packages/shared/src/ops/playbooks/<playbook>Worker.ts`) names the NEWEST prompt and its version,
+ *     and its renderer (`<playbook>/prompt.ts`) reads that file — a newer prompt nobody reads is refused;
+ *   · its labelled set (`labels.json`, D-ORC59 (3)) names only would-act fixtures of its own corpus;
+ *   · the moment its runtime hands the runner a `turn` (the engine's hook, D-ORC62), model recordings made under
+ *     the newest prompt (`recordings/*.json`) and a `baseline.json` measured under it must exist. Before that the
+ *     worker cannot run, so there is nothing a recording could be of; after it, CI refuses a worker no recording
+ *     ties to its prompt — the hole C2 closed for the ads workers.
  */
 export function checkPlaybooks(dir) {
   const problems = [];
@@ -99,7 +104,8 @@ export function checkPlaybooks(dir) {
   for (const b of books) {
     const at = join(dir, b);
     const say = (msg) => problems.push(`playbook ${b}: ${msg}`);
-    if (readdirSync(at).some((f) => /^prompt\.v\d+\.md$/.test(f))) say("has a prompt pack this gate does not hold yet — extend check-agent-fixtures.mjs to it in the same PR (ORC-I1)");
+    const promptNs = readdirSync(at).flatMap((f) => /^prompt\.v(\d+)\.md$/.exec(f)?.[1] ?? []).map(Number);
+    if (promptNs.length) problems.push(...checkWorker(dir, b, Math.max(...promptNs)));
     const corpusSrc = existsSync(join(at, "replay/corpus.ts")) ? readFileSync(join(at, "replay/corpus.ts"), "utf8") : "";
     const placeholder = /export const PLACEHOLDER_PHONE = "(\+1\d{10})"/.exec(corpusSrc)?.[1] ?? null;
     const files = readdirSync(join(at, "fixtures")).filter((f) => f.endsWith(".json")).sort();
@@ -129,6 +135,49 @@ export function checkPlaybooks(dir) {
   return problems;
 }
 
+/** The AI-worker half of a playbook (see `checkPlaybooks`'s header), for the newest prompt `n`. */
+function checkWorker(dir, b, n) {
+  const problems = [];
+  const at = join(dir, b);
+  const say = (msg) => problems.push(`playbook ${b}: ${msg}`);
+  const version = `${b}@${n}`;
+  const cardPath = join(ROOT, "packages/shared/src/ops/playbooks", `${b}Worker.ts`);
+  const card = existsSync(cardPath) ? readFileSync(cardPath, "utf8") : null;
+  if (card === null) say(`has prompt.v${n}.md but no card (packages/shared/src/ops/playbooks/${b}Worker.ts)`);
+  else if (!card.includes(`file: "prompt.v${n}.md", version: ${n}`)) say(`its card does not name prompt.v${n}.md, version ${n}, the newest prompt`);
+  const renderer = existsSync(join(at, "prompt.ts")) ? readFileSync(join(at, "prompt.ts"), "utf8") : "";
+  if (!renderer.includes(`new URL("./prompt.v${n}.md"`)) say(`prompt.ts does not read prompt.v${n}.md, the newest prompt`);
+  const labelsPath = join(at, "labels.json");
+  if (!existsSync(labelsPath)) say("has no labelled set (labels.json, D-ORC59 (3))");
+  else {
+    let labels;
+    try { labels = JSON.parse(readFileSync(labelsPath, "utf8")); } catch { say("labels.json is not JSON"); labels = null; }
+    const kinds = Object.keys(labels?.labels ?? {});
+    for (const c of labels?.cases ?? []) {
+      const fx = join(at, "fixtures", `${c.fixture}.json`);
+      if (!existsSync(fx)) { say(`labels.json case ${c.case} names a fixture that does not exist (${c.fixture})`); continue; }
+      if (!/^would_/.test(JSON.parse(readFileSync(fx, "utf8")).expect)) say(`labels.json case ${c.case} labels a fixture the gate held, not one it would act on`);
+      if (!kinds.includes(c.label)) say(`labels.json case ${c.case} has a label not in its own list`);
+    }
+    if (!(labels?.cases ?? []).length) say("labels.json holds no case");
+  }
+  const runtime = existsSync(join(at, "runtime.ts")) ? readFileSync(join(at, "runtime.ts"), "utf8") : "";
+  if (/^\s*turn\s*[:(]/m.test(runtime)) {
+    const recDir = join(at, "recordings");
+    const recs = existsSync(recDir) ? readdirSync(recDir).filter((f) => f.endsWith(".json")) : [];
+    if (recs.length === 0) say(`its runtime hands the runner a turn, but there is no model recording under ${version} (recordings/)`);
+    for (const f of recs) {
+      const r = JSON.parse(readFileSync(join(recDir, f), "utf8"));
+      if (r.prompt_version !== version) say(`recordings/${f} was recorded under ${r.prompt_version}, not ${version}`);
+      if (!r.model || r.model === "pending") say(`recordings/${f} claims a model recording but holds none`);
+    }
+    const base = join(at, "baseline.json");
+    if (!existsSync(base)) say("its runtime hands the runner a turn, but baseline.json is missing");
+    else if (JSON.parse(readFileSync(base, "utf8")).prompt_version !== version) say(`baseline.json was not measured under ${version}`);
+  }
+  return problems;
+}
+
 function selfTestPlaybooks() {
   const tmp = mkdtempSync(join(tmpdir(), "playbook-fixtures-"));
   const b = "idling";
@@ -141,7 +190,9 @@ function selfTestPlaybooks() {
     ["a fixture not marked anonymised", (d) => edit(d, `fixtures/${first(d)}`, (s) => s.replace('"anonymised": true', '"anonymised": false')), /not a recorded, anonymised production run/],
     ["a fixture whose name is not its file", (d) => edit(d, `fixtures/${first(d)}`, (s) => s.replace(/"name": "[^"]+"/, '"name": "something-else"')), /is named "something-else"/],
     ["a skipped replay", (d) => edit(d, `${b}.replay.test.ts`, (s) => s.replace("it.each(", "it.skip.each(")), /skips, focuses or defers/],
-    ["a prompt pack the gate does not hold", (d) => writeFileSync(join(d, b, "prompt.v1.md"), "prompt"), /has a prompt pack this gate does not hold yet/],
+    ["a newer prompt nobody reads", (d) => writeFileSync(join(d, b, "prompt.v99.md"), "prompt"), /prompt\.ts does not read prompt\.v99\.md/],
+    ["a labelled case naming no fixture", (d) => edit(d, "labels.json", (s) => s.replace(/"fixture": "[^"]+"/, '"fixture": "no-such-fixture"')), /names a fixture that does not exist/],
+    ["a worker wired into the runner with no recording", (d) => edit(d, "runtime.ts", (s) => s.replace("    contract:", "    turn: null as never,\n    contract:")), /hands the runner a turn, but there is no model recording/],
   ];
   let failed = 0;
   const clean = checkPlaybooks(fresh());

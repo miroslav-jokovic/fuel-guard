@@ -30,6 +30,8 @@ export interface IdlingEpisodeView {
   driverId: string | null;
   unitNumber: string;
   idleMinutes: number;
+  /** Samsara's place name for the truck's position: the worker's `{place}` slot (ORC-I1). */
+  place: string | null;
 }
 
 export interface IdlingWorld {
@@ -106,7 +108,7 @@ async function readIdlingWorld(admin: SupabaseClient, env: Env, store: OpsStore,
     const judged = f ? (mode === "on" ? f.facts : watchFacts(f.facts)) : countingFacts(l, sent(l.episode.id), now);
     // `gatherIdleFacts` filled the driver's day from `idle_texts`; the playbook's own record replaces it (header).
     const gate = judged.driver && f?.driverId ? { ...judged, driver: { ...judged.driver, idleTextsToday: own.byDriver.get(f.driverId) ?? [] } } : judged;
-    out.set(l.episode.id, { vehicleId: l.episode.vehicle_id, gate, driverId: f?.driverId ?? null, unitNumber: f?.truck?.unitNumber ?? "", idleMinutes: minutes(l.episode.idle_since) });
+    out.set(l.episode.id, { vehicleId: l.episode.vehicle_id, gate, driverId: f?.driverId ?? null, unitNumber: f?.truck?.unitNumber ?? "", idleMinutes: minutes(l.episode.idle_since), place: l.position.formatted_location ?? null });
   }
   return { mode, carrier: c && "name" in c ? c.name : "", episodes: out, sampledAt: new Map(rows.map((p) => [p.vehicle_id, p.sampled_at])) };
 }

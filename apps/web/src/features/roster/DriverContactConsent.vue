@@ -1,0 +1,107 @@
+<script setup lang="ts">
+import { computed, ref } from "vue";
+import { AppBadge, AppButton, AppCallout, AppCheckbox } from "@silvicom/ui";
+import { DRIVER_CALLS_QUESTION, DRIVER_TEXT_CONSENT, DRIVER_VERBAL_CALLS_CONSENT, driverTextVerbalScript, type ContactChannelView, type DriverContactConsentView, type DriverDetail } from "@silvicom/shared";
+import { useDriverContactConsent, useRecordVerbalConsent } from "@/composables/useDriverContactConsent";
+import { useSessionStore } from "@/stores/session";
+import { useToastStore } from "@/stores/toast";
+import { formatDateTime } from "@/lib/format";
+
+/**
+ * "Record verbal consent" (ORC-CN0, Q-ORC45 answered (a) by the owner 2026-12-04). The office reads the filed
+ * script to the driver, then the calls question, and ticks what the driver said yes to. Texts and calls are two
+ * answers (D-ORC72e, D-ORC81), each recorded as its own grant with the words read and who recorded it.
+ *
+ * Shown to people who can see Dispatch (the API refuses anybody else); the button to people who manage it.
+ * In the driver page's contact section, beside the phone the consent is for — no new page (D-ORC57).
+ */
+const props = defineProps<{ driver: DriverDetail }>();
+
+const session = useSessionStore();
+const toast = useToastStore();
+const canView = computed(() => session.canView("dispatch"));
+const consent = useDriverContactConsent(computed(() => props.driver.id), canView);
+const record = useRecordVerbalConsent();
+
+/**
+ * The answer, only when it is the shape the API promises. A page test that stubs every request with one body
+ * (`fuelSectionGate.test.ts` mounts the driver page) must not crash this row; a malformed answer reads as
+ * "could not read", never as a guess.
+ */
+const view = computed<DriverContactConsentView | null>(() => {
+  const v = consent.data.value as Partial<DriverContactConsentView> | null | undefined;
+  return v && v.texts?.state && v.calls?.state ? (v as DriverContactConsentView) : null;
+});
+
+const open = ref(false);
+const texts = ref(false);
+const calls = ref(false);
+
+// The carrier's name is said aloud, so the script shows the placeholder the office fills in, as the training Send box does.
+const script = driverTextVerbalScript("", typeof window === "undefined" ? "" : window.location.host);
+
+const LABEL: Record<ContactChannelView["state"], { text: string; tone: "success" | "danger" | "neutral" }> = {
+  granted: { text: "Agreed", tone: "success" },
+  revoked: { text: "Said stop", tone: "danger" },
+  none: { text: "Not asked", tone: "neutral" },
+};
+const describe = (v: ContactChannelView) => (v.at ? `${LABEL[v.state].text} · ${formatDateTime(v.at)}` : LABEL[v.state].text);
+
+function start(): void {
+  texts.value = false;
+  calls.value = false;
+  open.value = true;
+}
+
+async function save(): Promise<void> {
+  try {
+    await record.mutateAsync({ driverId: props.driver.id, input: { texts: texts.value, calls: calls.value } });
+    toast.success("Consent recorded", [texts.value && "texts", calls.value && "calls"].filter(Boolean).join(" and "));
+    open.value = false;
+  } catch (e) {
+    toast.error("Not recorded", e instanceof Error ? e.message : undefined);
+  }
+}
+</script>
+
+<template>
+  <div v-if="canView" class="border-t border-edge-subtle pt-4" data-test="contact-consent">
+    <div class="flex items-start justify-between gap-4">
+      <div>
+        <p class="text-sm font-medium text-ink">Texts and automated calls</p>
+        <p v-if="view" class="mt-1 flex flex-wrap gap-2 text-xs text-ink-tertiary">
+          <span>Texts: <AppBadge :tone="LABEL[view.texts.state].tone">{{ describe(view.texts) }}</AppBadge></span>
+          <span>Calls: <AppBadge :tone="LABEL[view.calls.state].tone">{{ describe(view.calls) }}</AppBadge></span>
+        </p>
+        <p v-else-if="consent.isError.value || consent.data.value" class="mt-1 text-xs text-ink-tertiary">Could not read the consent.</p>
+      </div>
+      <AppButton v-if="session.can('dispatch') && !open" variant="secondary" data-test="record-consent" @click="start">Record verbal consent</AppButton>
+    </div>
+
+    <div v-if="open" class="mt-3 space-y-3" data-test="consent-panel">
+      <AppCallout v-if="view?.lineStopped" tone="warning">
+        This number replied STOP. Only their own START lifts it — ask them to text START to our number. You can still record calls.
+      </AppCallout>
+      <AppCallout v-if="view && !view.phone" tone="warning">
+        No mobile number on file. Add it from the roster first.
+      </AppCallout>
+      <p class="text-xs font-medium text-ink-secondary">1. Read this, word for word:</p>
+      <p class="rounded-surface bg-surface-muted p-3 text-sm text-ink" data-test="consent-script">{{ script }}</p>
+      <AppCheckbox v-model="texts" :disabled="view?.lineStopped" label="They said yes to texts" data-test="consent-texts" />
+      <p class="text-xs font-medium text-ink-secondary">2. Then ask:</p>
+      <p class="rounded-surface bg-surface-muted p-3 text-sm text-ink">{{ DRIVER_CALLS_QUESTION }}</p>
+      <AppCheckbox v-model="calls" label="They said yes to calls" data-test="consent-calls" />
+      <p class="text-xs text-ink-tertiary">
+        By recording, you confirm: <span v-if="texts">“{{ DRIVER_TEXT_CONSENT.text }}”</span>
+        <span v-if="calls"> “{{ DRIVER_VERBAL_CALLS_CONSENT.text }}”</span>
+        <span v-if="!texts && !calls">tick what they said yes to. If they said no, record nothing.</span>
+      </p>
+      <div class="flex justify-end gap-2">
+        <AppButton variant="ghost" @click="open = false">Cancel</AppButton>
+        <AppButton variant="primary" :disabled="(!texts && !calls) || record.isPending.value || !view?.phone" data-test="consent-save" @click="save">
+          {{ record.isPending.value ? "Recording…" : "Record" }}
+        </AppButton>
+      </div>
+    </div>
+  </div>
+</template>
