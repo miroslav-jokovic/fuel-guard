@@ -11,6 +11,7 @@ import {
   idleTextDecision,
   idleTextMessage,
   resumesEndedEpisode,
+  smsZonesFor,
   stateFromFormattedLocation,
 } from "@silvicom/shared";
 import type { Env } from "../env.js";
@@ -181,7 +182,7 @@ export async function runIdleTexts(admin: SupabaseClient, env: Env, orgId: strin
           admin,
           env,
           orgId,
-          { episodeId: l.episode.id, startedAt: { lat: l.episode.started_lat, lng: l.episode.started_lng }, samsaraVehicleId: f.truck?.samsaraVehicleId ?? null, driverId: f.driverId, phone: f.facts.driver.phone, kind: answer.send, body },
+          { episodeId: l.episode.id, startedAt: { lat: l.episode.started_lat, lng: l.episode.started_lng }, samsaraVehicleId: f.truck?.samsaraVehicleId ?? null, driverId: f.driverId, phone: f.facts.driver.phone, kind: answer.send, body, zones: smsZonesFor(l.state) },
           now,
         );
         if (out.kind === "held") {

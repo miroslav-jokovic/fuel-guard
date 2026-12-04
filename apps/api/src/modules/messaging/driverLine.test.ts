@@ -11,7 +11,7 @@ import { postgrestFixture } from "../../testing/postgrestFixture.js";
  */
 const sms = vi.hoisted(() => ({ send: vi.fn(), configured: true }));
 vi.mock("../../lib/sms.js", async (orig) => ({ ...(await orig<object>()), sendSms: sms.send, smsConfigured: (_env: unknown, line?: string) => line === "drivers" && sms.configured }));
-const driverLineTexter = makeTexter(async () => "America/Chicago");
+const driverLineTexter = makeTexter(async () => ["America/Chicago"]);
 
 const ORG = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 const OTHER_ORG = "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e";
@@ -83,6 +83,24 @@ describe("texting on the driver-operations line", () => {
     seed([row({ org_id: OTHER_ORG })]);
     await driverLineTexter.state(rec.client, ORG, PHONE);
     expectOrgScoped(rec, ORG);
+  });
+});
+
+describe("quiet hours at the truck's location (D-ORC74)", () => {
+  it("asks where the driver is, and an unknown place is the all-US window: 9 am Central is too early there", async () => {
+    seed([row()]);
+    const asked: Array<string | null> = [];
+    const unknownPlace = makeTexter(async (_a, _o, driverId) => { asked.push(driverId); return []; });
+    const out = await unknownPlace.send(rec.client, env, ORG, PHONE, "x", DAY, { driverId: DANA });
+    expect(out).toMatchObject({ ok: false, reason: "quiet_hours" });
+    expect(asked).toEqual([DANA]);
+    expect(sms.send).not.toHaveBeenCalled();
+  });
+
+  it("texts at 9 am where the truck is in Central time", async () => {
+    seed([row()]);
+    const inChicago = makeTexter(async () => ["America/Chicago"]);
+    expect(await inChicago.send(rec.client, env, ORG, PHONE, "x", DAY, { driverId: DANA })).toMatchObject({ ok: true });
   });
 });
 
