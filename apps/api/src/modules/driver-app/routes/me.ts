@@ -6,6 +6,8 @@ import {
   driverHosState,
   orgCallLines,
   type DriverHosResponse,
+  type DriverIdleResponse,
+  driverIdleQuerySchema,
   endShiftRequestSchema,
   scoreLeaderboardEnabled,
   startShiftRequestSchema,
@@ -28,6 +30,7 @@ import {
 } from "../dutySessions.js";
 import { meLoadsRouter } from "./meLoads.js";
 import { readDriverHosClock } from "../../samsara/index.js";
+import { readIdleDriverBoard } from "../../idle/index.js";
 import { getDriverLeaderboard, getDriverScore } from "../../performance/index.js";
 import { getResolvedFeatures } from "../driverAppFeatures.js";
 import { requestClosure } from "../accountClosure.js";
@@ -241,6 +244,35 @@ export function meRouter(): Router {
         return;
       }
       res.json(await getDriverScore(admin, orgId, driverId));
+    }),
+  );
+
+  // ── Idle time for a week of the score (DF-13, S8f) ───────────────────────────────────────────────
+  // The driver's own row of the office Idling page's Drivers tab, for the range asked (the app asks for its score week).
+  router.get(
+    "/idle",
+    ...driverOnly,
+    asyncHandler(async (req, res) => {
+      const parsed = driverIdleQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        res.status(400).json(apiError("invalid_range", "Ask for a range of at most 31 days, from and to as YYYY-MM-DD"));
+        return;
+      }
+      const admin = getSupabaseAdmin(getAppLocals(req).env);
+      const orgId = req.auth!.orgId!;
+      const driverId = await resolveDriverId(admin, orgId, req.auth!.userId);
+      if (!driverId) {
+        res.status(404).json(apiError("no_driver_record", "No driver record is linked to this account"));
+        return;
+      }
+      const { from, to } = parsed.data;
+      const mine = (await readIdleDriverBoard(admin, orgId, from, to)).find((r) => r.driverId === driverId);
+      const body: DriverIdleResponse = {
+        from,
+        to,
+        idle: mine ? { engineOnH: mine.engineOnH, idleH: mine.idleH, avoidableH: mine.avoidableH, idlePct: mine.idlePct } : null,
+      };
+      res.json(body);
     }),
   );
 

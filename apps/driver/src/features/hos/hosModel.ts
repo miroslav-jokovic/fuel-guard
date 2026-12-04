@@ -1,3 +1,4 @@
+import { durationWords } from '@/lib/duration';
 import { legalDriveMs, type DriverHosResponse } from '@silvicom/shared';
 
 /**
@@ -12,12 +13,12 @@ export interface HosRow {
   stale: boolean;
 }
 
+/**
+ * A clock in the app's one duration wording (`durationWords`, D-DV25 — the phone's own "2 hr, 10 min"), rounded DOWN to
+ * the minute: a legal clock is never shown with more time than Samsara reported.
+ */
 export function hoursWords(ms: number | null): string {
-  if (ms == null) return '—';
-  const mins = Math.max(0, Math.floor(ms / 60_000));
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  return h === 0 ? `${m} min` : m === 0 ? `${h} h` : `${h} h ${m} min`;
+  return ms == null ? '—' : durationWords(Math.floor(Math.max(0, ms) / 60_000));
 }
 
 export function hosRow(res: DriverHosResponse | undefined, clock: (iso: string) => string): HosRow | null {

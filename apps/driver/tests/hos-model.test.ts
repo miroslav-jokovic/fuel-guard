@@ -7,8 +7,8 @@ const hos = { status: 'driving', driveRemainingMs: 5 * 3_600_000 + 12 * 60_000, 
 describe('hosRow — Samsara says, the app shows (DF-12, D-DA8)', () => {
   it('leads with the smallest of drive, shift and cycle, then each clock and when Samsara said it', () => {
     expect(hosRow({ state: 'current', hos }, clock)).toEqual({
-      title: '5 h 12 min of driving left',
-      subtitle: 'Drive 5 h 12 min · shift 7 h · cycle 50 h · break due in 3 h · as of 14:10',
+      title: '5 hr, 12 min of driving left',
+      subtitle: 'Drive 5 hr, 12 min · shift 7 hr · cycle 50 hr · break due in 3 hr · as of 14:10',
       stale: false,
     });
   });
@@ -21,7 +21,7 @@ describe('hosRow — Samsara says, the app shows (DF-12, D-DA8)', () => {
     expect(hosRow({ state: 'no_clock', hos: null }, clock)?.subtitle).toBe('Samsara has not sent your clocks yet');
     expect(hosRow(undefined, clock)).toBeNull();
   });
-  it('words minutes the way a driver reads them', () => {
-    expect([hoursWords(0), hoursWords(45 * 60_000), hoursWords(-5), hoursWords(null)]).toEqual(['0 min', '45 min', '0 min', '—']);
+  it('words a clock in the app\'s one wording, rounding down so it never shows more time than Samsara said', () => {
+    expect([hoursWords(0), hoursWords(45 * 60_000), hoursWords(-5), hoursWords(null), hoursWords(59_999)]).toEqual(['0 min', '45 min', '0 min', '—', '0 min']);
   });
 });
