@@ -23,9 +23,9 @@ is not on main. Until then idling runs P1 in Watch, exactly as before.
   facts and holds cannot drift from P1.
 - **Action:** `messaging.notify_driver` only, sending app + SMS together (D-ORC55/D-ORC65). Version 2, because the
   action changed from P1's `message_driver`.
-- **Escalation:** one rung at `IDLE_CALL_AFTER_TEXT_MIN` (30 min, D-IT12) to `dispatcher`. When McLeod names a linked
-  dispatcher, the escalation step addresses that person (`idlingEscalationTarget`); otherwise it goes to the role's
-  people from the matrix (D-ORC22).
+- **Escalation: no rung yet, blocked on Q-ORC48 (below).** Who it goes to is built and tested
+  (`idlingEscalationTarget`): the truck's own dispatcher when McLeod names a linked one, else the role's people from
+  the matrix (D-ORC22).
 - **Case category:** `idling`, which now exists, so P1's labelled `maintenance` workaround ends with this card.
 - **`legitReasons`:** `IDLING_LEGIT_REASONS`: the gate's six excusing holds plus `stated_mechanical_reason`. No DPF.
 - **Recheck:** bounds 10–30 min (§5). **Effort** medium; **max tool calls** the contract's default of 8.
@@ -84,7 +84,32 @@ These are findings, not policy changes. The ruled IDLE-TEXTS policy is unchanged
 3. **Repeat places:** trucks 706, 781 and 699 idled twice at the same address. This is the "repeat idler" signal for
    the weekly numbers (§5). The 30-day idle-history tool (a part 2 gap) lets the worker see it in a turn.
 
+## Q-ORC48 (new, for the owner via the coordinator): which desk an idling escalation lands on
+
+CI's escalation reachability check (`followUpDesks.test.ts`, Q-ORC19) refused the card's first version:
+"idling: rung 1 names dispatcher, who cannot open the maintenance desk that lists its idling cases". Two rulings
+meet here:
+- **Q-ORC32 / §5:** the 30-minute escalation goes to dispatch, meaning the truck's own dispatcher or else the
+  dispatch section.
+- **D-ORC41 (lane C):** idling cases belong to the maintenance desk, beside the Idling tab (IDLE-TEXTS D-IT11).
+  Dispatchers cannot open that desk.
+
+A dispatcher would be told about a case they cannot open. The candidates:
+- **(a) Idling cases move to the dispatch desk** (`FOLLOW_UP_CATEGORY_SECTION.idling = "dispatch"`, lane C). The
+  person who can phone the driver owns the problem. The Idling tab's stop list stays on maintenance as history.
+- **(b) Dispatchers get the maintenance desk**, read-only for idling (a permissions-matrix change). This widens
+  what a dispatcher sees beyond idling.
+- **(c) The rung goes to `fleet_manager`**, who already opens maintenance. This needs no change elsewhere, but it
+  reverses Q-ORC32: the person who runs the truck never hears.
+
+**I recommend (a).** An idling escalation is "the driver did not answer, call him", which is dispatch's work, and
+the D-ORC84 linking exists precisely so it reaches the truck's own dispatcher. Until it is ruled, the card has no
+rung (P1 has none either), and the comment above `escalation` in `idlingWorker.ts` says so. Nothing is routed
+around: once ruled, adding the rung is one line.
+
 ## Still open (named, not routed around)
+
+- **Q-ORC48** (above): the escalation rung waits on it.
 
 - **The turn hook (W1 engine, RED/K):** the runner selects `idlingWorkerCard`, runs the turn and writes
   `turn`/`tool`/`decide`/`fallback` steps (0714, W1a #2994). Then I1 records model turns over the corpus under

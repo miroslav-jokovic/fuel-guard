@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { IDLE_CALL_AFTER_TEXT_MIN, IDLE_TEXT_HOLDS } from "../../idleTexts.js";
+import { IDLE_TEXT_HOLDS } from "../../idleTexts.js";
 import { notifyDriverAction } from "../../driverMessagingContract.js";
 import { opsDecideSchema } from "../worker.js";
 import { idlingPlaybook, type IdlingFacts } from "./idling.js";
@@ -36,9 +36,9 @@ describe("the idling worker's card (ORC-I1)", () => {
     expect(idlingWorkerCard.channels).toEqual(["app", "sms"]);
   });
 
-  it("is an idling case, escalated to dispatch at D-IT12's 30-minute mark", () => {
+  it("is an idling case, with no escalation rung until Q-ORC48 rules which desk or role moves", () => {
     expect(idlingWorkerCard.caseCategory).toBe("idling");
-    expect(idlingWorkerCard.escalation).toEqual([{ afterMin: IDLE_CALL_AFTER_TEXT_MIN, toRole: "dispatcher" }]);
+    expect(idlingWorkerCard.escalation).toEqual([]);
   });
 
   it("may close as legit only for the derived reasons, and decide accepts each", () => {

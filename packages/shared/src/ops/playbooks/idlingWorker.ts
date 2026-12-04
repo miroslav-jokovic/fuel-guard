@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { IDLE_CALL_AFTER_TEXT_MIN } from "../../idleTexts.js";
 import { notifyDriverAction } from "../../driverMessagingContract.js";
 import { definePlaybook } from "../playbookContract.js";
 import { OPS_DEFAULT_MAX_TOOL_CALLS, type OpsFact, type OpsReadToolDef, type OpsReadToolResult, type OpsWorkerCard } from "../worker.js";
@@ -17,9 +16,8 @@ import { IDLING_LEGIT_REASONS, IDLING_READ_TOOLS, idlingPolicy } from "./idlingT
  * ── WHAT IS DERIVED, AND FROM WHERE ─────────────────────────────────────────────────────────────────────────
  * - `legitReasons`: the gate's own excusing holds + "stated mechanical reason" (`IDLING_LEGIT_REASONS`, D-ORC69).
  * - the read tools: `IDLING_READ_TOOLS` (`idlingTools.ts`), each fact cited by id in `decide` (D-ORC69).
- * - the escalation: 30 minutes after a message (`IDLE_CALL_AFTER_TEXT_MIN`, D-IT12's mark) to the truck's own
- *   dispatcher when McLeod names one who has a 360 login (`placardApproverFor`, Q-ORC32), else the dispatch role
- *   below, whose people the section × role matrix derives (D-ORC22). The API side is `idling/escalation.ts`.
+ * - the escalation: NONE YET, blocked on Q-ORC48 (below the card). Who it goes to is built and tested
+ *   (`idling/escalation.ts`: the truck's own dispatcher when McLeod names one with a 360 login, Q-ORC32).
  * - `caseCategory: "idling"`, which D-IT12 has since added: P1's labelled `maintenance` workaround ends here.
  */
 
@@ -89,7 +87,12 @@ export const idlingWorkerCard: OpsWorkerCard<IdlingFacts, IdlingHold> = {
     version: 2,
     actions: [notifyDriverAction.key],
     caseCategory: "idling",
-    escalation: [{ afterMin: IDLE_CALL_AFTER_TEXT_MIN, toRole: "dispatcher" }],
+    // BLOCKED, not chosen (Q-ORC48): Q-ORC32 sends the idling escalation to dispatch, but D-ORC41 lists idling
+    // cases on the MAINTENANCE desk, which a dispatcher cannot open — and the reachability check (Q-ORC19,
+    // `followUpDesks.test.ts`) rightly refuses a rung that reaches nobody. A `fleet_manager` rung would pass it
+    // and contradict Q-ORC32, so the card keeps P1's empty ladder until the owner rules which side moves. The
+    // rung, once ruled, is `{ afterMin: IDLE_CALL_AFTER_TEXT_MIN, toRole: <ruled role> }` (D-IT12's 30 minutes).
+    escalation: [],
   }),
   goal: "The truck stops idling when the engine is not needed, and is left alone when the ruled policy says it is.",
   prompt: IDLING_WORKER_PROMPT,
