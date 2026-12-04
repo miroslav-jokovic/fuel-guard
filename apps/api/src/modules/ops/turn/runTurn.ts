@@ -130,7 +130,7 @@ export async function runTurn(d: OpsRunnerDeps, x: TurnInput): Promise<TurnOutco
   const tools: TurnTool[] = [
     ...w.readTools.filter((t) => card.tools.read.includes(t.def.key)).map((t) => ({ name: t.def.key, description: t.def.description, inputSchema: strictToolSchema(t.def.input, t.def.key) })),
     ...w.actionTools.filter((t) => card.tools.action.includes(t.key)).map((t) => ({ name: toolName(t.key), description: t.description, inputSchema: strictToolSchema(t.input, t.key) })),
-    { name: DECIDE, description: `End this turn. Exactly one of: ${OPS_DECIDE_OUTCOMES.join(", ")}. resolved and legit must cite the ids of facts you read in this turn; resolved needs one read after your last action. waiting is clamped to ${card.recheckMin.min}–${card.recheckMin.max} minutes.`, inputSchema: strictToolSchema(opsDecideWireSchema, DECIDE) },
+    { name: DECIDE, description: `End this turn. Exactly one of: ${OPS_DECIDE_OUTCOMES.join(", ")}. resolved and legit must cite the ids of facts you read in this turn; resolved needs one read after your last action. waiting is clamped to ${card.recheckMin.min}–${card.recheckMin.max} minutes. Fill the fields your outcome uses — resolved: factIds; waiting: minutes; escalate: reason; legit: reason and factIds — and set the others to null.`, inputSchema: strictToolSchema(opsDecideWireSchema, DECIDE) },
   ];
 
   const callTool = async (name: string, input: unknown) => {

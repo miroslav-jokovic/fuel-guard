@@ -103,19 +103,29 @@ export const opsDecideSchema = z.discriminatedUnion("outcome", [
 ]);
 export type OpsDecide = z.infer<typeof opsDecideSchema>;
 
-/**
- * `decide` as the model is SHOWN it (D-ORC66): the same four branches without the bounds strict tools refuse
- * (`min`, `max`, `minLength`). What the model returns is then held to `opsDecideSchema`; a miss goes back to it
- * once and a second miss is a failed turn (D-ORC47). Two schemas, one source of branches — the wire one is the
- * contract's, never a copy in the engine.
- */
-export const opsDecideWireSchema = z.discriminatedUnion("outcome", [
-  z.object({ outcome: z.literal("resolved"), factIds: z.array(z.string()), summary: z.string() }).strict(),
-  z.object({ outcome: z.literal("waiting"), minutes: z.number().int(), summary: z.string() }).strict(),
-  z.object({ outcome: z.literal("escalate"), reason: z.string(), summary: z.string() }).strict(),
-  z.object({ outcome: z.literal("legit"), reason: z.string(), factIds: z.array(z.string()), summary: z.string() }).strict(),
-]);
 export const OPS_DECIDE_OUTCOMES = ["resolved", "waiting", "escalate", "legit"] as const;
+
+/**
+ * `decide` as the model is SHOWN it (D-ORC66): ONE object — the outcome, a summary, and every branch's own field,
+ * nullable — without the bounds strict tools refuse (`min`, `max`, `minLength`). What the model returns is then held
+ * to `opsDecideSchema`, which reads the branch from `outcome` and drops the nulls the others carry; a miss goes back
+ * to it once and a second miss is a failed turn (D-ORC47).
+ *
+ * Not a union (lane P for RED, 2026-12-04): the four branches rendered as a top-level `anyOf`, and the Messages API
+ * refuses that for a tool's input ("input_schema.type: Field required"; wrapped in an object, "does not support oneOf,
+ * allOf, or anyOf at the top level"). Every real turn failed `api_error` and fell back to the code rule; the unit
+ * tests' scripted client never sent the schema anywhere. Measured against the API with this shape: both a `waiting`
+ * and an `escalate` came back and passed `opsDecideSchema`.
+ */
+export const opsDecideWireSchema = z
+  .object({
+    outcome: z.enum(OPS_DECIDE_OUTCOMES),
+    summary: z.string(),
+    minutes: z.number().int().nullable(),
+    reason: z.string().nullable(),
+    factIds: z.array(z.string()).nullable(),
+  })
+  .strict();
 
 /**
  * The run's hold reason when a worker's `decide: escalate` hands the problem to a person (ORC-W1). The desk should
