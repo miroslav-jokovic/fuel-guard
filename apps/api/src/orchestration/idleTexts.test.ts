@@ -22,6 +22,7 @@ vi.mock("../modules/samsara/index.js", async (importOriginal) => ({
 const { runIdleTexts, __resetBlipMemory } = await import("./idleTexts.js");
 const { sendIdleText } = await import("./idleTextsSend.js");
 const { __resetYardCache } = await import("./idleTextsFacts.js");
+const { __resetHandoverMemory } = await import("./idleTextsHandover.js");
 
 const ORG = "org-1";
 const NOW = new Date("2026-12-01T18:00:00Z"); // noon in Illinois, inside the texting window
@@ -36,7 +37,13 @@ const position = (vehicle: string, over: Record<string, unknown> = {}) => ({
 
 const HOS_D1 = { samsara_driver_id: "d1", samsara_vehicle_id: "s1", duty_status: "onDuty", fetched_at: ago(3) };
 
-function recorder(over: { v1?: Record<string, unknown>; mode?: string; openEpisodes?: unknown[]; numbers?: unknown[]; optOuts?: unknown[]; hos?: unknown; episodes?: (q: RecordedQuery) => unknown } = {}) {
+/**
+ * The idling worker's switches (D-ORC45). Absent, the engine's tables are empty: the platform switch reads as
+ * disabled (fail closed, 0700), the org's idling row as the default `watch`, and the worker as never having acted.
+ */
+interface OpsWorld { idling?: string; globalDisabled?: boolean; acted?: number; settingsFail?: boolean }
+
+function recorder(over: { v1?: Record<string, unknown>; mode?: string; openEpisodes?: unknown[]; numbers?: unknown[]; optOuts?: unknown[]; hos?: unknown; episodes?: (q: RecordedQuery) => unknown; ops?: OpsWorld } = {}) {
   const newEpisode = { id: "ep-new", vehicle_id: "v1", idle_since: ago(25), started_lat: ELGIN.lat, started_lng: ELGIN.lng, samsara_incident_url: null };
   return createSupabaseRecorder({
     tables: {
@@ -52,6 +59,15 @@ function recorder(over: { v1?: Record<string, unknown>; mode?: string; openEpiso
       driver_message_optouts: (over.optOuts ?? []) as never,
       samsara_warnings: [],
       organizations: [{ name: "Silvicom", dot_number: null, address_line1: null, city: null, state: null, postal_code: null }],
+      ...(over.ops
+        ? {
+            ops_global_switch: [{ disabled: over.ops.globalDisabled ?? false }],
+            ops_playbook_settings: over.ops.settingsFail
+              ? { error: { message: "boom" } }
+              : over.ops.idling ? [{ playbook_key: "idling", mode: over.ops.idling, pilot_vehicle_ids: [], holdout_vehicle_ids: [], pilot_all: true, limits: null }] : [],
+            ops_playbook_steps: { data: [], count: over.ops.acted ?? 0 },
+          }
+        : {}),
     },
   });
 }
@@ -60,6 +76,7 @@ describe("idle texts — the minute tick (Watch)", () => {
   beforeEach(() => {
     __resetYardCache();
     __resetBlipMemory();
+    __resetHandoverMemory();
     sms.send.mockClear();
     sms.send.mockResolvedValue({ ok: true, detail: null });
     sms.configured = true;
@@ -175,6 +192,7 @@ describe("idle texts — On sends (IT5, D-IT5, D-IT7)", () => {
   beforeEach(() => {
     __resetYardCache();
     __resetBlipMemory();
+    __resetHandoverMemory();
     sms.send.mockClear();
     sms.send.mockResolvedValue({ ok: true, detail: null });
     sms.configured = true;
@@ -267,5 +285,75 @@ describe("idle texts — On sends (IT5, D-IT5, D-IT7)", () => {
     await runIdleTexts(rec.client, env, ORG, NOW);
     expect(sms.send).not.toHaveBeenCalled();
     expect(rec.writtenRows("idle_texts")[0]).toMatchObject({ mode: "failed" });
+  });
+});
+
+describe("idle texts — the handover to the idling worker (D-ORC45, built in ORC-I1)", () => {
+  beforeEach(() => {
+    __resetYardCache();
+    __resetBlipMemory();
+    __resetHandoverMemory();
+    sms.send.mockClear();
+    sms.send.mockResolvedValue({ ok: true, detail: null });
+    sms.configured = true;
+    liveNow.value = { engineState: "Idle", lat: ELGIN.lat, lng: ELGIN.lng, speedMph: 0, at: ago(0.1) };
+  });
+  const AGREED = [{ id: "n1", stopped_at: null }];
+  const decisionRow = (rec: ReturnType<typeof recorder>) => rec.writtenRows("idle_episodes").find((row) => row.decision);
+
+  it("idling on: IDLE-TEXTS in On sends nothing and records no text; the stop reads handed_to_playbook", async () => {
+    const rec = recorder({ mode: "on", numbers: AGREED, ops: { idling: "act" } });
+    const r = await runIdleTexts(rec.client, env, ORG, NOW);
+    expect(r).toMatchObject({ handedOver: true, texted: 0, wouldText: 0, failed: 0, checked: 1 });
+    expect(sms.send).not.toHaveBeenCalled();
+    expect(rec.writtenRows("idle_texts")).toEqual([]);
+    expect(decisionRow(rec)).toMatchObject({ decision: "held", hold_reason: "handed_to_playbook" });
+    expectOrgScoped(rec, ORG, { exempt: ["ops_global_switch"] });
+  });
+
+  it("idling on: IDLE-TEXTS in Watch records no would-text either, so the tab never shows two senders", async () => {
+    const rec = recorder({ ops: { idling: "act" } });
+    expect(await runIdleTexts(rec.client, env, ORG, NOW)).toMatchObject({ handedOver: true, wouldText: 0 });
+    expect(rec.writtenRows("idle_texts")).toEqual([]);
+  });
+
+  it("is one-way: once the worker has acted, a demotion to watch and the kill switch never hand sending back", async () => {
+    const rec = recorder({ mode: "on", numbers: AGREED, ops: { idling: "watch", globalDisabled: true, acted: 1 } });
+    expect(await runIdleTexts(rec.client, env, ORG, NOW)).toMatchObject({ handedOver: true, texted: 0 });
+    expect(sms.send).not.toHaveBeenCalled();
+    const count = rec.forTable("ops_playbook_steps")[0]!;
+    expect(count.filters()).toEqual(expect.arrayContaining([{ col: "org_id", val: ORG }, { col: "kind", val: "act" }]));
+  });
+
+  it("remembers the handover in the process: switched back to watch a minute later, it still sends nothing", async () => {
+    await runIdleTexts(recorder({ mode: "on", numbers: AGREED, ops: { idling: "act" } }).client, env, ORG, NOW);
+    const later = recorder({ mode: "on", numbers: AGREED, ops: { idling: "watch", acted: 0 } });
+    expect(await runIdleTexts(later.client, env, ORG, new Date(NOW.getTime() + 60_000))).toMatchObject({ handedOver: true, texted: 0 });
+    expect(sms.send).not.toHaveBeenCalled();
+  });
+
+  it("before any hand-over, the worker in watch leaves IDLE-TEXTS sending as before", async () => {
+    const rec = recorder({ mode: "on", numbers: AGREED, ops: { idling: "watch", acted: 0 } });
+    expect(await runIdleTexts(rec.client, env, ORG, NOW)).toMatchObject({ handedOver: false, texted: 1 });
+  });
+
+  it("fails closed: a switch it cannot read sends nothing", async () => {
+    const rec = recorder({ mode: "on", numbers: AGREED, ops: { settingsFail: true } });
+    expect(await runIdleTexts(rec.client, env, ORG, NOW)).toMatchObject({ handedOver: true, texted: 0 });
+    expect(sms.send).not.toHaveBeenCalled();
+  });
+
+  it("IDLE-TEXTS switched off under a working worker keeps the stops stepping (its signal) and judges nothing", async () => {
+    const rec = recorder({ mode: "off", ops: { idling: "act" } });
+    expect(await runIdleTexts(rec.client, env, ORG, NOW)).toMatchObject({ mode: "off", opened: 1, checked: 0, wouldText: 0 });
+    expect(rec.writtenRows("idle_episodes").filter((row) => row.vehicle_id === "v1")).toHaveLength(1);
+    expect(rec.writtenRows("idle_texts")).toEqual([]);
+    expect(sms.send).not.toHaveBeenCalled();
+  });
+
+  it("both switched off: nothing at all, as before", async () => {
+    const rec = recorder({ mode: "off", ops: { idling: "off" } });
+    expect(await runIdleTexts(rec.client, env, ORG, NOW)).toMatchObject({ opened: 0, checked: 0 });
+    expect(rec.forTable("vehicle_positions")).toEqual([]);
   });
 });
