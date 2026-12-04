@@ -16,7 +16,7 @@ import { redactNumber } from "../../lib/sms.js";
 import { driverPhone } from "./driverVerbalConsent.js";
 
 /**
- * The signed consent form's links (ORC-CN1, D-ORC80; table 0715). The office makes a link on the driver's page and
+ * The signed consent form's links (ORC-CN1, D-ORC80; table 0716). The office makes a link on the driver's page and
  * hands it over; the driver opens it on their phone, ticks texts and/or calls, types their name and signs. Signing is
  * one database transaction (`sign_driver_consent_link`): the link's stamp and one `web_form` grant per ticked box,
  * with the signer's IP and browser (the ESIGN Act's record), never one without the other.
@@ -60,7 +60,7 @@ interface LinkRow {
 }
 const LINK_COLS = "id, org_id, driver_id, phone, expires_at, opened_at, signed_at, revoked_at";
 
-/** The office makes a link for a driver. An open link they already hold is replaced: one live link per driver (0715). */
+/** The office makes a link for a driver. An open link they already hold is replaced: one live link per driver (0716). */
 export async function makeConsentLink(
   admin: SupabaseClient,
   ctx: { orgId: string; actorId: string; webAppUrl: string; now: Date },

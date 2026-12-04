@@ -114,7 +114,7 @@ describe("the driver opens the form", () => {
     const res = await call(`/api/public/driver-consent/${TOKEN}`);
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    const v = await res.json();
+    const v = (await res.json()) as { words: { texts: string; calls: string; terms: string } };
     expect(v).toMatchObject({ carrier: "Silvicom Inc", firstName: "Dana", phoneLast4: "0100", version: DRIVER_CONSENT_FORM_VERSION, signedAt: null, agreed: null });
     expect(v.words.texts).toContain("ending 0100");
     expect(v.words.texts).toContain("Reply STOP to end");
