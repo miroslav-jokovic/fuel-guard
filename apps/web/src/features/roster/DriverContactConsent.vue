@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { AppBadge, AppButton, AppCallout, AppCheckbox } from "@silvicom/ui";
-import { DRIVER_CALLS_QUESTION, DRIVER_TEXT_CONSENT, DRIVER_VERBAL_CALLS_CONSENT, driverTextVerbalScript, type ContactChannelView, type DriverDetail } from "@silvicom/shared";
+import { DRIVER_CALLS_QUESTION, DRIVER_TEXT_CONSENT, DRIVER_VERBAL_CALLS_CONSENT, driverTextVerbalScript, type ContactChannelView, type DriverContactConsentView, type DriverDetail } from "@silvicom/shared";
 import { useDriverContactConsent, useRecordVerbalConsent } from "@/composables/useDriverContactConsent";
 import { useSessionStore } from "@/stores/session";
 import { useToastStore } from "@/stores/toast";
@@ -22,6 +22,16 @@ const toast = useToastStore();
 const canView = computed(() => session.canView("dispatch"));
 const consent = useDriverContactConsent(computed(() => props.driver.id), canView);
 const record = useRecordVerbalConsent();
+
+/**
+ * The answer, only when it is the shape the API promises. A page test that stubs every request with one body
+ * (`fuelSectionGate.test.ts` mounts the driver page) must not crash this row; a malformed answer reads as
+ * "could not read", never as a guess.
+ */
+const view = computed<DriverContactConsentView | null>(() => {
+  const v = consent.data.value as Partial<DriverContactConsentView> | null | undefined;
+  return v && v.texts?.state && v.calls?.state ? (v as DriverContactConsentView) : null;
+});
 
 const open = ref(false);
 const texts = ref(false);
@@ -59,25 +69,25 @@ async function save(): Promise<void> {
     <div class="flex items-start justify-between gap-4">
       <div>
         <p class="text-sm font-medium text-ink">Texts and automated calls</p>
-        <p v-if="consent.data.value" class="mt-1 flex flex-wrap gap-2 text-xs text-ink-tertiary">
-          <span>Texts: <AppBadge :tone="LABEL[consent.data.value.texts.state].tone">{{ describe(consent.data.value.texts) }}</AppBadge></span>
-          <span>Calls: <AppBadge :tone="LABEL[consent.data.value.calls.state].tone">{{ describe(consent.data.value.calls) }}</AppBadge></span>
+        <p v-if="view" class="mt-1 flex flex-wrap gap-2 text-xs text-ink-tertiary">
+          <span>Texts: <AppBadge :tone="LABEL[view.texts.state].tone">{{ describe(view.texts) }}</AppBadge></span>
+          <span>Calls: <AppBadge :tone="LABEL[view.calls.state].tone">{{ describe(view.calls) }}</AppBadge></span>
         </p>
-        <p v-else-if="consent.isError.value" class="mt-1 text-xs text-ink-tertiary">Could not read the consent.</p>
+        <p v-else-if="consent.isError.value || consent.data.value" class="mt-1 text-xs text-ink-tertiary">Could not read the consent.</p>
       </div>
       <AppButton v-if="session.can('dispatch') && !open" variant="secondary" data-test="record-consent" @click="start">Record verbal consent</AppButton>
     </div>
 
     <div v-if="open" class="mt-3 space-y-3" data-test="consent-panel">
-      <AppCallout v-if="consent.data.value?.lineStopped" tone="warning">
+      <AppCallout v-if="view?.lineStopped" tone="warning">
         This number replied STOP. Only their own START lifts it — ask them to text START to our number. You can still record calls.
       </AppCallout>
-      <AppCallout v-if="consent.data.value && !consent.data.value.phone" tone="warning">
+      <AppCallout v-if="view && !view.phone" tone="warning">
         No mobile number on file. Add it from the roster first.
       </AppCallout>
       <p class="text-xs font-medium text-ink-secondary">1. Read this, word for word:</p>
       <p class="rounded-surface bg-surface-muted p-3 text-sm text-ink" data-test="consent-script">{{ script }}</p>
-      <AppCheckbox v-model="texts" :disabled="consent.data.value?.lineStopped" label="They said yes to texts" data-test="consent-texts" />
+      <AppCheckbox v-model="texts" :disabled="view?.lineStopped" label="They said yes to texts" data-test="consent-texts" />
       <p class="text-xs font-medium text-ink-secondary">2. Then ask:</p>
       <p class="rounded-surface bg-surface-muted p-3 text-sm text-ink">{{ DRIVER_CALLS_QUESTION }}</p>
       <AppCheckbox v-model="calls" label="They said yes to calls" data-test="consent-calls" />
@@ -88,7 +98,7 @@ async function save(): Promise<void> {
       </p>
       <div class="flex justify-end gap-2">
         <AppButton variant="ghost" @click="open = false">Cancel</AppButton>
-        <AppButton variant="primary" :disabled="(!texts && !calls) || record.isPending.value || !consent.data.value?.phone" data-test="consent-save" @click="save">
+        <AppButton variant="primary" :disabled="(!texts && !calls) || record.isPending.value || !view?.phone" data-test="consent-save" @click="save">
           {{ record.isPending.value ? "Recording…" : "Record" }}
         </AppButton>
       </div>

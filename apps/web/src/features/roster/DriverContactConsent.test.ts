@@ -64,4 +64,15 @@ describe("DriverContactConsent", () => {
     state.views = false;
     expect(mount(DriverContactConsent, { props: { driver } }).find("[data-test='contact-consent']").exists()).toBe(false);
   });
+
+  it("never crashes the driver page: loading shows no standing, a missing channel or malformed answer reads as \"could not read\"", () => {
+    state.data = null;
+    const loading = mount(DriverContactConsent, { props: { driver } });
+    expect(loading.find("[data-test='contact-consent']").exists()).toBe(true);
+    expect(loading.text()).not.toContain("Could not read");
+    for (const bad of [{}, { texts: { state: "granted", at: null, method: null } }, "<html>"]) {
+      state.data = bad;
+      expect(mount(DriverContactConsent, { props: { driver } }).text()).toContain("Could not read the consent");
+    }
+  });
 });
