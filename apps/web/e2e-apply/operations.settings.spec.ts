@@ -2,21 +2,17 @@ import { expect, test } from "@playwright/test";
 import { stubOperations } from "./operationsStub";
 
 /**
- * Settings › Automatic checks (OPERATIONS-ORCHESTRATOR-PLAN ORC-R2b, D-ORC32, D-ORC34), built, in Chromium, against
- * a stubbed `/api/ops`, on a phone (the config's 390 × 844 touched): a promotion the evidence does not allow is
- * refused, and the page says every reason in plain words, each rate beside its lower bound, with nothing sent.
+ * Settings › Automatic checks (OPERATIONS-ORCHESTRATOR-PLAN ORC-R2b, D-ORC50), built, in Chromium, against a stubbed
+ * `/api/ops`, on a phone (the config's 390 × 844 touched): the switch reads Off · Shadow · On with Shadow pressed,
+ * there is no evidence ladder on the page, and opening it sends nothing.
  */
-test("promotion is refused without evidence and says why", async ({ page }) => {
+test("the switch shows Off, Shadow and On, with Shadow pressed and no evidence ladder", async ({ page }) => {
   const stub = await stubOperations(page);
   await page.goto("/settings/operations?playbook=idling");
-  const refusals = page.locator("[data-test='ops-refusals']");
-  await expect(refusals).toContainText("Fewer than 100 of its decisions have been reviewed.");
-  await expect(refusals).toContainText("do not yet span 7 calendar days");
-  await expect(refusals).toContainText("could not be checked for harm");
-  await expect(refusals).toContainText("The pilot list is empty");
-  await expect(refusals).toContainText("The holdout list is empty");
-  await expect(page.locator("[data-test='ops-promotion']")).toContainText("95% (40 of 42), at least 84%");
-  await expect(page.locator("[data-test='ops-promote']")).toBeDisabled();
+  await expect(page.locator("[data-test='ops-switch-shadow']")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("[data-test='ops-switch-on']")).toBeEnabled();
+  await expect(page.locator("[data-test='ops-switch-off']")).toBeEnabled();
+  await expect(page.locator("[data-test='ops-promotion']")).toHaveCount(0);
   // The trucks the pilot is chosen from are on the page, one answer each.
   await expect(page.locator("[data-test='ops-list-1200']")).toBeVisible();
   expect(stub.calls.filter((c) => c.method !== "GET")).toEqual([]);

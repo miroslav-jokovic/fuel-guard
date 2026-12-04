@@ -9,7 +9,7 @@ import { MODE_TONE, deskLink, listsWords } from "./overviewWords";
 /**
  * Each automatic check on the Operations page (D-ORC28, D-ORC26, D-ORC33): how far it may go and on which trucks,
  * what it did since the carrier's day began, how many prepared actions wait for a person on the desk, and whether
- * the harm breaker put it back to Watch. Its settings and its review are links, shown exactly when they open for
+ * the harm breaker put it back to Shadow (`watch`). Its settings and its review are links, shown exactly when they open for
  * this reader (`useOpens`, SP5): the settings are the admin's, the review the owning section's managers'.
  */
 defineProps<{ playbooks: readonly OperationsPlaybook[] }>();
@@ -56,7 +56,7 @@ const reviewLink = (key: string) => ({ path: "/operations/review", query: { play
       <span v-else>{{ p(row).awaitingConfirm }}</span>
     </template>
     <template #cell-harmBreaker="{ row }">
-      <AppBadge v-if="p(row).harmBreaker.lowered" tone="danger">Tripped: back in Watch</AppBadge>
+      <AppBadge v-if="p(row).harmBreaker.lowered" tone="danger">Tripped: back in Shadow</AppBadge>
       <span v-else class="text-ink-secondary">Not tripped</span>
       <div v-if="p(row).harmBreaker.lastTrippedAt" class="mt-1 text-xs text-ink-muted">
         Last tripped {{ formatDateTime(p(row).harmBreaker.lastTrippedAt!) }}

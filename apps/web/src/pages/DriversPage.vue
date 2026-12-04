@@ -52,6 +52,7 @@ import {
   type FileFilterKind,
 } from "@silvicom/shared";
 import { filterRoster, fileFilterCounts, sortRoster, type RosterRowFilters } from "@/features/roster/rosterRows";
+import DriverSentPapersLink from "@/features/roster/DriverSentPapersLink.vue";
 import { useComplianceOverviewQuery } from "@/composables/useCompliance";
 import { useVehiclesQuery } from "@/composables/useVehicles";
 import {
@@ -328,6 +329,7 @@ async function onSubmit(input: DriverInput) {
           </BaseButton>
           <!-- Paper driver files, scanned in stacks under cover sheets (DRIVER-PAPER-INTAKE-PLAN PI4). -->
           <BaseButton :to="{ name: 'driver-paper-intake' }">Upload scanned files</BaseButton>
+          <DriverSentPapersLink />
         </template>
       </template>
       <template v-if="session.can('roster')" #actions>

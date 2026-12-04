@@ -7,12 +7,12 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 
 | What a token may do | Routes |
 |---|---:|
-| within its scopes | 587 |
+| within its scopes | 589 |
 | any signed-in token | 48 |
-| full-access only | 346 |
+| full-access only | 345 |
 | refused | 18 |
 | not by token | 88 |
-| **all** | **1087** |
+| **all** | **1088** |
 
 - **within its scopes** — the route asks for sections; a token's Read/Write grid narrows them.
 - **any signed-in token** — no section or role gate in front of the route; the handler may still decide.
@@ -21,7 +21,7 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 - **not by token** — public, or authenticated by its own credential.
 - **confirmed action** — also asks for the password step-up; a token passes only with "may perform confirmed actions".
 
-## Role-gated: full-access tokens only (346)
+## Role-gated: full-access tokens only (345)
 
 This list may only shrink (D-API18). Moving a route from a role gate to `requireSection` takes it off the list and opens it to scoped tokens.
 
@@ -331,7 +331,6 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/notes/units` | `role[accountant,admin,auditor,dispatcher,fleet_manager,recruiter,safety_manager,technician]` `screen(notes)` | full-access only |
 | GET | `/api/operations/overview` | `screen(ops.overview)` | full-access only |
 | PUT | `/api/ops/cap` | `adminOnly(ops.playbooks)` | full-access only |
-| POST | `/api/ops/playbooks/:key/promote` | `adminOnly(ops.playbooks)` `step-up` | full-access only · confirmed action |
 | GET | `/api/ops/playbooks/:key/settings` | `adminOnly(ops.playbooks)` | full-access only |
 | PUT | `/api/ops/playbooks/:key/settings` | `adminOnly(ops.playbooks)` | full-access only |
 | POST | `/api/recruitment/applicants/:driverId/purge` | `role[admin]` `step-up` | full-access only · confirmed action |
@@ -374,7 +373,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | PUT | `/api/surface-access/user` | `role[admin]` `step-up` | full-access only · confirmed action |
 | GET | `/api/surface-access/user/:userId` | `role[admin]` | full-access only |
 
-## Every route (1087)
+## Every route (1088)
 
 | Method | Path | Gates | Token |
 |---|---|---|---|
@@ -495,8 +494,10 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/compliance/office-training` | `section(safety/view)` | within its scopes |
 | GET | `/api/compliance/overview` | `section(roster/view)` | within its scopes |
 | GET | `/api/compliance/paper-intake/batches/:batchId` | `section(roster/manage)` | within its scopes |
+| GET | `/api/compliance/paper-intake/from-drivers` | `section(roster/manage)` | within its scopes |
 | POST | `/api/compliance/paper-intake/items/:id/discard` | `section(roster/manage)` | within its scopes |
 | POST | `/api/compliance/paper-intake/items/:id/file` | `section(roster/manage)` | within its scopes |
+| GET | `/api/compliance/paper-intake/items/:id/photo` | `section(roster/manage)` | within its scopes |
 | POST | `/api/compliance/paper-intake/stacks` | `section(roster/manage)` | within its scopes |
 | POST | `/api/compliance/paper-intake/stacks/:id/complete` | `section(roster/manage)` | within its scopes |
 | GET | `/api/compliance/paper-intake/stacks/:id/parts/:index` | `section(roster/manage)` | within its scopes |
@@ -1099,7 +1100,6 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/ops/actions/:id/reject` | — | any signed-in token |
 | PUT | `/api/ops/cap` | `adminOnly(ops.playbooks)` | full-access only |
 | GET | `/api/ops/playbooks` | — | any signed-in token |
-| POST | `/api/ops/playbooks/:key/promote` | `adminOnly(ops.playbooks)` `step-up` | full-access only · confirmed action |
 | GET | `/api/ops/playbooks/:key/settings` | `adminOnly(ops.playbooks)` | full-access only |
 | PUT | `/api/ops/playbooks/:key/settings` | `adminOnly(ops.playbooks)` | full-access only |
 | POST | `/api/ops/reviews` | — | any signed-in token |

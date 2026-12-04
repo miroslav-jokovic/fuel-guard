@@ -9,7 +9,7 @@
 # WHERE THE FIGURES COME FROM. The runner writes ONE JSON line per tick to stdout (apps/api/src/modules/ops/
 # scheduler.ts, `OpsTickMetricLine`), idle ticks included: {"opsMetric":"tick","durationMs":…,"claimed":…,
 # "dueLagSec":…,"leasesExpired":…,"executorCalls":…,"executorErrors":…,"deferred":…,"breakersOpen":…,
-# "breakerOpenMaxMin":…,"harmCases":…,"runErrors":…}. Compose's awslogs driver ships it to /silvicom/<env>
+# "breakerOpenMaxMin":…,"harmCases":…,"runErrors":…,"released":…}. Compose's awslogs driver ships it to /silvicom/<env>
 # (infra/server/compose.yml) as one event, so a metric filter reads each field with `$.<field>` — no agent, no
 # SDK call in the API, no second heartbeat. Only the `scheduler` worker holds the `general` lane, so only it
 # writes the line (docs/WORKER-DEPLOYMENT.md).
@@ -46,7 +46,7 @@ if [ "$MODE" = status ]; then
 fi
 
 # One metric filter per figure (CloudWatch allows one transformation per filter). `ticks` counts lines: the dead-man.
-for field in ticks durationMs claimed dueLagSec leasesExpired executorCalls executorErrors deferred breakersOpen breakerOpenMaxMin harmCases runErrors; do
+for field in ticks durationMs claimed dueLagSec leasesExpired executorCalls executorErrors deferred breakersOpen breakerOpenMaxMin harmCases runErrors released; do
   value='$.'"$field"; [ "$field" = ticks ] && value=1
   aws logs put-metric-filter --region "$REGION" --log-group-name "$LOGS" --filter-name "ops-tick-$field" \
     --filter-pattern '{ $.opsMetric = "tick" }' \

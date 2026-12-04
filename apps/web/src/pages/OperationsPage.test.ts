@@ -107,12 +107,12 @@ describe("OperationsPage", () => {
     expect(feeds).toContain("Read by Idling");
   });
 
-  it("says when the harm breaker put a check back to Watch, and when automation is off for everyone", async () => {
+  it("says when the harm breaker put a check back to Shadow, and when automation is off for everyone", async () => {
     const tripped = structuredClone(OVERVIEW);
     tripped.playbooks[0]!.harmBreaker = { lowered: true, lastTrippedAt: "2026-12-02T16:00:00Z" };
     tripped.global = { disabled: true, reason: "Paused by support." };
     const w = await render({ ok: true, data: tripped });
-    expect(w.find("[data-test='ops-checks']").text()).toContain("Tripped: back in Watch");
+    expect(w.find("[data-test='ops-checks']").text()).toContain("Tripped: back in Shadow");
     expect(w.find("[data-test='ops-global-off']").text()).toContain("Paused by support.");
   });
 

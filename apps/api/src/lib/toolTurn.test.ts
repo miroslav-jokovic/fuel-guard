@@ -101,6 +101,16 @@ describe("runToolTurn (D-ORC66)", () => {
     expect(await runToolTurn(s.input)).toMatchObject({ kind: "failed", reason: "no_decide", rounds: 5 });
   });
 
+  it("a turn past its deadline asks no further round and fails `deadline`; each request carries the deadline as its abort signal", async () => {
+    const forever = Array.from({ length: 20 }, (_, i) => reply([use(`x${i}`, "vehicle_now")]));
+    const s = setup(forever, { deadlineMs: 3000, maxToolCalls: 20 });
+    const out = await runToolTurn(s.input);
+    expect(out).toMatchObject({ kind: "failed", reason: "deadline" });
+    expect(out.rounds).toBeLessThan(5);
+    const opts = (s.create.mock.calls[0] as unknown as [unknown, { signal?: AbortSignal }])[1];
+    expect(opts.signal).toBeInstanceOf(AbortSignal);
+  });
+
   it("an action that ends the run stops the turn there; nothing after it runs", async () => {
     const s = setup([reply([use("a", "vehicle_now"), use("b", "vehicle_now")])], { callTool: async (n, i) => (s.calls.push({ name: n, input: i }), { content: {}, stop: true }) });
     expect(await runToolTurn(s.input)).toEqual({ kind: "stopped", rounds: 1, toolCalls: 1 });

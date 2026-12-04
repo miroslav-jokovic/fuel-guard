@@ -1,59 +1,56 @@
 import { Router, type Request, type Response } from "express";
 import {
   ACTION_REGISTRY,
-  OPS_MODES,
-  OPS_MODE_RANK,
   actionReachesDriver,
   callerCanManage,
   canDecideHeldAction,
   effectiveEscalation,
   escalationMinutesProblem,
-  evidenceVersions,
   heldActionSection,
   isAdmin,
+  isModeRaise,
   isNarrowedToken,
   isRecordId,
   opsActionDecisionRequestSchema,
   opsCapRequestSchema,
-  opsPromoteRequestSchema,
   opsReviewSection,
   opsSettingsPatchSchema,
   orgPlaybookMode,
   playbookCeiling,
-  promotionVerdict,
+  switchPosition,
   type OpsActionDecisionResult,
   type OpsMode,
   type OpsPlaybookList,
   type OpsPlaybookSettingsView,
 } from "@silvicom/shared";
 import { requireAdminOnly, requireAuth, requireOrg } from "../../middleware/auth.js";
-import { DEFAULT_STEP_UP_MAX_AGE_SEC, hasFreshAuth, requireFreshAuth, stepUpRequired } from "../../middleware/requireFreshAuth.js";
+import { DEFAULT_STEP_UP_MAX_AGE_SEC, hasFreshAuth, stepUpRequired } from "../../middleware/requireFreshAuth.js";
 import { apiError, asyncHandler, validateBody } from "../../lib/http.js";
 import { getSupabaseAdmin } from "../../lib/supabaseAdmin.js";
 import { getAppLocals } from "../../lib/appLocals.js";
 import { writeAudit, type AuditEntry } from "../../lib/audit.js";
 import type { AnyPlaybookRuntime } from "./runtime.js";
 import { mountReviewRoutes } from "./reviewRoutes.js";
-import { decideAction, OpsWriteRefused, readActionForDecision, readGlobalSwitch, readOrgModes, readPlaybookSettings, readPromotionEvidence, saveSettings } from "./settingsStore.js";
+import { decideAction, OpsWriteRefused, readActionForDecision, readGlobalSwitch, readOrgModes, readPlaybookSettings, saveSettings } from "./settingsStore.js";
 
 /**
- * `/api/ops` — the orchestrator's settings, promotion and confirmation API (OPERATIONS-ORCHESTRATOR-PLAN
+ * `/api/ops` — the orchestrator's settings, switch and confirmation API (OPERATIONS-ORCHESTRATOR-PLAN
  * ORC-K4b; D-ORC11, D-ORC28, Q-ORC6, Q-ORC7). API only: the screen is lane R's (`/settings/operations`).
  *
  *  · `GET  /playbooks` — every playbook the runner loads: its name, review section, the org's effective mode, and
  *    whether this caller may configure it (`ops.playbooks`) or review it (manages that section). Open to the org.
  *  · `GET  /playbooks/:key/settings` — mode, pilot, holdout, limits, escalation minutes, the org cap, the
- *    global switch (read-only), and the promotion evidence with the next rung's verdict.
- *  · `PUT  /playbooks/:key/settings` — pilot, holdout, limits, minutes, and a mode that goes DOWN.
- *  · `POST /playbooks/:key/promote` — one rung up, only when `promotionVerdict` allows it on the evidence,
- *    with a fresh sign-in, a pilot and a holdout, and counsel's attestation for a driver-facing `act` (D-ORC34).
+ *    global switch (read-only), and where the worker's switch stands (D-ORC50).
+ *  · `PUT  /playbooks/:key/settings` — pilot, holdout, limits, minutes, and the switch: `off · shadow · on`,
+ *    stored as `off · watch · act`. Lowering is the kill switch and asks nothing; raising asks for a fresh sign-in
+ *    (D-ORC50; the v1 `/promote` evidence ladder is gone, audit 2026-12-04 B1).
  *  · `PUT  /cap` — the org's cap over every playbook (row `*`).
- *    These four are the admin's alone (`ops.playbooks`, Q-ORC7). Every change is audited, and a mode change
+ *    These three are the admin's alone (`ops.playbooks`, Q-ORC7). Every change is audited, and a mode change
  *    also writes its `ops_promotions` row in the same transaction (0701).
  *  · `POST /actions/:id/confirm` and `…/reject` — a person decides an action a run prepared in `confirm`.
  *    Gated in the handler by Q-ORC23's `canDecideHeldAction`: the managers of the section whose desk lists the
  *    run's case, plus admins, never the action's preparer. The section is a fact of the row's playbook, so no
- *    static gate can express it (routeLedger.ts OPEN_ROUTES). Settings, promotion and the cap stay the
+ *    static gate can express it (routeLedger.ts OPEN_ROUTES). Settings, the switch and the cap stay the
  *    admin's: confirming one message is operations, changing how far a check may act is policy.
  *  · `GET /reviews/sample` and `POST /reviews` — the review ledger (ORC-K5, D-ORC31), reviewRoutes.ts.
  *
@@ -65,16 +62,15 @@ import { decideAction, OpsWriteRefused, readActionForDecision, readGlobalSwitch,
 type AnyContract = AnyPlaybookRuntime["contract"];
 export interface OpsRouterDeps {
   contracts(): readonly AnyContract[];
-  /** The carrier's zone: the evidence's calendar span and the review day are the carrier's days (D-ORC32). */
+  /** The carrier's zone: the review day is the carrier's day (D-ORC31). */
   timezone(orgId: string): Promise<string>;
 }
 
-const nextRung = (mode: OpsMode): OpsMode | null => OPS_MODES[OPS_MODE_RANK[mode] + 1] ?? null;
 const ceilingOf = (c: AnyContract): OpsMode => playbookCeiling(c.actions.flatMap((k) => (ACTION_REGISTRY[k] ? [ACTION_REGISTRY[k]!.risk] : [])));
 /**
- * Whether any of the playbook's actions reaches a driver (D-ORC34: counsel reviews driver messages before
- * `act`), read off each action's declared target. An action missing from the registry counts as reaching one:
- * what nobody can read is never assumed harmless, and 0703 fails closed the same way.
+ * Whether any of the playbook's actions reaches a driver, read off each action's declared target — recorded on the
+ * switch's audit row, so "who turned on a worker that texts drivers" is one query. An action missing from the
+ * registry counts as reaching one: what nobody can read is never assumed harmless.
  */
 const reachesDriver = (c: AnyContract): boolean => c.actions.some((k) => !ACTION_REGISTRY[k] || actionReachesDriver(ACTION_REGISTRY[k]!));
 
@@ -91,30 +87,18 @@ function refused(res: Response, e: unknown): boolean {
 }
 
 /**
- * What a plain settings save tells 0707 `ops_save_settings`. D-ORC34's lists hold above Watch, not only on leaving
- * it (engine audit 2026-12-03, defect 5), so an edit to a list says whether this playbook is about vehicles at all —
- * derived from its declaration, exactly as the promotion passes it — and 0707 holds a vehicle playbook's lists to
- * the rule and leaves the rest alone. A lowering carries an empty record; any other change carries nothing.
+ * What a switch change records on its `ops_promotions` row (0714 writes one for every mode change, now simply the
+ * audit of who flipped it): the version and whether it messages drivers, derived from the declaration. Any other
+ * change carries nothing — 0714 no longer reads the lists' `vehicleSubjects` (D-ORC64).
  */
-function settingsEvidence(c: AnyContract, patch: { mode?: unknown; pilotVehicleIds?: unknown; holdoutVehicleIds?: unknown }): Record<string, unknown> | null {
-  if (patch.pilotVehicleIds !== undefined || patch.holdoutVehicleIds !== undefined) return { vehicleSubjects: c.vehicleSubjects !== false };
-  return patch.mode ? {} : null;
+function switchRecord(c: AnyContract, patch: { mode?: unknown }): Record<string, unknown> | null {
+  return patch.mode ? { playbookVersion: c.version, driverFacing: reachesDriver(c), ceiling: ceilingOf(c) } : null;
 }
 
-async function buildView(admin: ReturnType<typeof getSupabaseAdmin>, orgId: string, c: AnyContract, timezone: string): Promise<OpsPlaybookSettingsView> {
+async function buildView(admin: ReturnType<typeof getSupabaseAdmin>, orgId: string, c: AnyContract): Promise<OpsPlaybookSettingsView> {
   const [{ own, cap }, global] = await Promise.all([readPlaybookSettings(admin, orgId, c.key), readGlobalSwitch(admin)]);
   const mode = own?.mode ?? "watch";
-  const evidence = await readPromotionEvidence(admin, orgId, { key: c.key, versions: evidenceVersions(c) }, mode, timezone);
   const ceiling = ceilingOf(c);
-  const to = nextRung(mode);
-  const verdict = to ? promotionVerdict(mode, to, evidence.counts, ceiling, evidence.unrecorded) : null;
-  // D-ORC34's list preconditions, shown with the evidence so the screen says why before the owner asks; 0703
-  // `ops_save_settings` refuses the same promotion on its own, so this is the explanation, not the guard.
-  const leavesWatch = to !== null && OPS_MODE_RANK[mode] <= OPS_MODE_RANK.watch && OPS_MODE_RANK[to] > OPS_MODE_RANK.watch;
-  const lists = leavesWatch && c.vehicleSubjects !== false
-    ? [...((own?.pilotVehicleIds ?? []).length === 0 ? ["pilot_empty"] : []), ...((own?.holdoutVehicleIds ?? []).length === 0 ? ["holdout_empty"] : [])]
-    : [];
-  const refusals = [...(verdict && !verdict.allowed ? verdict.refusals : []), ...lists];
   return {
     playbook: { key: c.key, version: c.version, actions: [...c.actions], ceiling, declared: { limits: { ...c.limits }, escalation: c.escalation.map((r) => ({ ...r })) } },
     settings: {
@@ -134,10 +118,7 @@ async function buildView(admin: ReturnType<typeof getSupabaseAdmin>, orgId: stri
       limits: { ...c.limits, ...(own?.limits ?? {}) },
       escalation: effectiveEscalation(c.escalation, own?.escalationMinutes ?? null),
     },
-    evidence,
-    promotion: to && verdict
-      ? { to, allowed: refusals.length === 0, refusals, needsAttestation: to === "act" && reachesDriver(c), needsFreshSignIn: true }
-      : null,
+    switch: { position: switchPosition(mode), raiseNeedsFreshSignIn: true },
   };
 }
 
@@ -251,7 +232,7 @@ export function opsRouter(deps: OpsRouterDeps): Router {
     owner,
     asyncHandler(async (req, res) => {
       const c = contract(req, res);
-      if (c) res.json(await buildView(admin(req), req.auth!.orgId!, c, await deps.timezone(req.auth!.orgId!)));
+      if (c) res.json(await buildView(admin(req), req.auth!.orgId!, c));
     }),
   );
 
@@ -263,14 +244,17 @@ export function opsRouter(deps: OpsRouterDeps): Router {
       const c = contract(req, res);
       if (!c) return;
       const { from, note, ...patch } = opsSettingsPatchSchema.parse(req.body);
-      // D-ORC34, Q-ORC15: the fleet-wide act widens automation as far as a promotion does, so turning it ON asks
-      // for the promotion's fresh sign-in. Turning it off, like lowering a mode, is a kill switch and asks nothing.
-      if (patch.pilotAll === true && !hasFreshAuth(req)) {
-        stepUpRequired(res, DEFAULT_STEP_UP_MAX_AGE_SEC, "Letting a check act on every truck needs you to sign in again.");
+      // D-ORC50: the switch. Lowering it — or turning coverage off — is the kill switch and asks for nothing. Anything
+      // that widens what automation may do (a raise, or `pilotAll` on, D-ORC64) asks for a fresh sign-in: the
+      // account's most consequential setting must not be taken by a stolen or unattended session. The repo's step-up
+      // proof is a password grant in the last five minutes (requireFreshAuth.ts). No evidence is computed (D-ORC59).
+      const raise = patch.mode !== undefined && from !== undefined && isModeRaise(from, patch.mode);
+      if (raise && patch.mode === "confirm") {
+        res.status(400).json(apiError("invalid_request", "Confirm is not a switch position: a worker is off, in Shadow or on (D-ORC50)."));
         return;
       }
-      if (patch.mode !== undefined && from !== undefined && OPS_MODE_RANK[patch.mode] > OPS_MODE_RANK[from]) {
-        res.status(409).json(apiError("promote_instead", "Raising a mode is a promotion: it needs its evidence (POST …/promote)."));
+      if ((raise || patch.pilotAll === true) && !hasFreshAuth(req)) {
+        stepUpRequired(res, DEFAULT_STEP_UP_MAX_AGE_SEC, raise ? "Turning a check up needs you to sign in again." : "Letting a check act on every truck needs you to sign in again.");
         return;
       }
       if (patch.escalationMinutes) {
@@ -283,11 +267,11 @@ export function opsRouter(deps: OpsRouterDeps): Router {
       const orgId = req.auth!.orgId!;
       const db = admin(req);
       try {
-        const saved = await saveSettings(db, { orgId, playbookKey: c.key, userId: req.auth!.userId, patch, from: from ?? null, evidence: settingsEvidence(c, patch), note: note ?? null });
+        const saved = await saveSettings(db, { orgId, playbookKey: c.key, userId: req.auth!.userId, patch, from: from ?? null, evidence: switchRecord(c, patch), note: note ?? null });
         await audited(db, {
           orgId,
           actorId: req.auth!.userId,
-          action: patch.mode ? "ops.mode.lower" : "ops.settings.change",
+          action: patch.mode ? (raise ? "ops.mode.raise" : "ops.mode.lower") : "ops.settings.change",
           entity: patch.mode ? "ops_promotions" : "ops_playbook_settings",
           entityId: saved.promotionId ?? undefined,
           meta: { playbook: c.key, changed: patch, from: from ?? null, note: note ?? null },
@@ -296,74 +280,7 @@ export function opsRouter(deps: OpsRouterDeps): Router {
         if (refused(res, e)) return;
         throw e;
       }
-      res.json(await buildView(db, orgId, c, await deps.timezone(orgId)));
-    }),
-  );
-
-  // A fresh sign-in on every promotion (D-ORC34): raising how far automation may act is the account's most
-  // consequential setting, so a stolen or unattended session must not be able to take it. The repo's step-up
-  // proof is a password grant in the last five minutes (requireFreshAuth.ts) — inside D-ORC34's ten.
-  router.post(
-    "/playbooks/:key/promote",
-    owner,
-    requireFreshAuth(),
-    validateBody(opsPromoteRequestSchema),
-    asyncHandler(async (req, res) => {
-      const c = contract(req, res);
-      if (!c) return;
-      const { from, note, attestation } = opsPromoteRequestSchema.parse(req.body);
-      const orgId = req.auth!.orgId!;
-      const db = admin(req);
-      const timezone = await deps.timezone(orgId);
-      const view = await buildView(db, orgId, c, timezone);
-      if (view.settings.mode !== from) {
-        res.status(409).json(apiError("conflict", `The mode is ${view.settings.mode} now, not ${from}.`));
-        return;
-      }
-      if (!view.promotion) {
-        res.status(409).json(apiError("conflict", "This check is already at the top rung."));
-        return;
-      }
-      if (!view.promotion.allowed) {
-        res.status(409).json({ ...apiError("promotion_refused", "The evidence does not allow this promotion yet."), refusals: view.promotion.refusals, evidence: view.evidence });
-        return;
-      }
-      if (view.promotion.needsAttestation && !attestation) {
-        res.status(409).json(apiError("attestation_required", "Acting on drivers' messages needs counsel's review: give its reference and date."));
-        return;
-      }
-      // The evidence AS SHOWN goes on the promotion row (D-ORC11: "requires measured evidence shown on the screen"),
-      // with the two facts 0703 reads off it — whether the playbook is about vehicles and whether it messages
-      // drivers, each derived from the declaration, never asked of the owner — and counsel's attestation.
-      const ev = view.evidence;
-      const evidence = {
-        ...ev.counts,
-        unrecorded: ev.unrecorded,
-        since: ev.since,
-        versions: ev.versions,
-        lowerBound: ev.lowerBound,
-        expired: ev.expired,
-        ceiling: view.playbook.ceiling,
-        playbookVersion: c.version,
-        vehicleSubjects: c.vehicleSubjects !== false,
-        driverFacing: reachesDriver(c),
-        ...(attestation ? { attestation } : {}),
-      };
-      try {
-        const saved = await saveSettings(db, { orgId, playbookKey: c.key, userId: req.auth!.userId, patch: { mode: view.promotion.to }, from, evidence, note: note ?? null });
-        await audited(db, {
-          orgId,
-          actorId: req.auth!.userId,
-          action: "ops.mode.promote",
-          entity: "ops_promotions",
-          entityId: saved.promotionId ?? undefined,
-          meta: { playbook: c.key, from, to: view.promotion.to, evidence, note: note ?? null },
-        });
-      } catch (e) {
-        if (refused(res, e)) return;
-        throw e;
-      }
-      res.json(await buildView(db, orgId, c, timezone));
+      res.json(await buildView(db, orgId, c));
     }),
   );
 

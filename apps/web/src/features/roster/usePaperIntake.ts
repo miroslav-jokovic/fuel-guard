@@ -1,6 +1,6 @@
 import { computed, type Ref } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
-import type { PaperBatchResponse, PaperDiscardRequest, PaperFileRequest, PaperStackRegisterResponse } from "@silvicom/shared";
+import type { DriverSentPapersResponse, PaperBatchResponse, PaperDiscardRequest, PaperFileRequest, PaperStackRegisterResponse } from "@silvicom/shared";
 import { apiFetch } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 import { sha256Hex } from "@/composables/useCompliance";
@@ -60,6 +60,30 @@ export function useUploadStack() {
     },
     onSuccess: () => void qc.invalidateQueries({ queryKey: KEY }),
   });
+}
+
+/**
+ * The med card and CDL photos drivers sent, waiting for a person (DOC2, Q-DA4). Polled every ten seconds while a
+ * photo is still being read — its dates arrive with the read — and not at all once every row has its answer.
+ * Filing or setting one aside refreshes it through the shared key prefix.
+ */
+export function useDriverSentPapers() {
+  return useQuery({
+    queryKey: [...KEY, "from-drivers"] as const,
+    queryFn: async (): Promise<DriverSentPapersResponse> => {
+      const res = await apiFetch<DriverSentPapersResponse>("/api/compliance/paper-intake/from-drivers");
+      if (!res.ok || !res.data) throw new Error(res.error?.message ?? "Could not load the papers drivers sent.");
+      return res.data;
+    },
+    refetchInterval: (query) => ((query.state.data as DriverSentPapersResponse | undefined)?.items.some((i) => i.reading) ? 10_000 : false),
+  });
+}
+
+/** A five-minute signed URL to the photo a driver sent. */
+export async function fetchDriverPhotoUrl(itemId: string): Promise<string> {
+  const res = await apiFetch<{ url: string }>(`/api/compliance/paper-intake/items/${itemId}/photo`);
+  if (!res.ok || !res.data) throw new Error(res.error?.message ?? "Could not open that photo.");
+  return res.data.url;
 }
 
 /** A five-minute signed URL to one piece's PDF. */

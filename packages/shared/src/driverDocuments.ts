@@ -1,3 +1,4 @@
+import type { PaperReviewItem } from "./paperIntakeContract.js";
 import { z } from "zod";
 import { recordId } from "./recordId.js";
 import { createSourceRequestSchema } from "./documentReadingContract.js";
@@ -36,3 +37,17 @@ export const driverDocumentSubmitSchema = z.object({
   sha256: driverDocumentUploadRequestSchema.shape.sha256,
 });
 export type DriverDocumentSubmit = z.infer<typeof driverDocumentSubmitSchema>;
+
+/**
+ * One photo a driver sent, waiting in Safety's review queue (DOC2, Q-DA4). It is the drawer's row plus when it came
+ * and whether the reader is still on it: while `reading`, the dates are not proposed yet and the person may wait a
+ * minute or fill them from the photo themselves.
+ */
+export interface DriverSentPaperDto extends PaperReviewItem {
+  sentAt: string;
+  reading: boolean;
+}
+
+export interface DriverSentPapersResponse {
+  items: DriverSentPaperDto[];
+}

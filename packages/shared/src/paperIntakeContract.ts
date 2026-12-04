@@ -76,6 +76,15 @@ export interface PaperIntakeItemDto {
   status: "pending" | "filed" | "discarded" | "duplicate";
 }
 
+/**
+ * What the review drawer needs of a row, whichever door it came in by: a scanned stack's piece (above) or a
+ * driver's own photo (`DriverSentPaperDto`, DOC2). The drawer reads these and nothing about stacks or pages.
+ */
+export type PaperReviewItem = Pick<
+  PaperIntakeItemDto,
+  "id" | "driverId" | "driverName" | "kind" | "issuedOn" | "expiresOn" | "title" | "unread" | "status"
+>;
+
 export interface PaperBatchResponse {
   stacks: PaperStackDto[];
   items: PaperIntakeItemDto[];

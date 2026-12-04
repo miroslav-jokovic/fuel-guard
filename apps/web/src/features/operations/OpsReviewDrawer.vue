@@ -24,7 +24,7 @@ import { useRecordOpsReview } from "./useOpsReviews";
  * note. A correction is a new review, so a decision already graded opens on the caller's newest verdict.
  *
  * Nobody grades an action they approved themselves (D-ORC31): `ownApproval` hides the form, and 0703 refuses it
- * too. A harmful verdict lowers the check to Watch at once (the breaker); the page says so when it happens.
+ * too. A harmful verdict lowers the check to Shadow (`watch`) at once (the breaker); the page says so when it happens.
  */
 const props = defineProps<{ playbook: string; item: OpsReviewItem | null }>();
 const emit = defineEmits<{ close: []; saved: [item: OpsReviewItem] }>();
@@ -76,7 +76,7 @@ async function onSave(): Promise<void> {
       harmKind: harmful.value && harmKind.value ? harmKind.value : null,
       ...(note.value.trim() ? { note: note.value.trim() } : {}),
     });
-    if (out.demoted) toast.warning("The check is back in Watch", "A harmful send lowers it at once. Promoting it again needs fresh evidence.");
+    if (out.demoted) toast.warning("The check is back in Shadow", "A harmful send lowers it at once. Turning it on again is the owner's call, with a fresh sign-in.");
     else toast.success("Review recorded");
     emit("saved", i);
   } catch (e) {
@@ -115,7 +115,7 @@ async function onSave(): Promise<void> {
         </div>
         <template v-if="sent">
           <AppCheckbox v-model="harmful" label="This send did harm" data-test="ops-review-harmful" />
-          <FormField v-if="harmful" v-slot="field" label="What harm" hint="A harmful send puts the check back in Watch at once.">
+          <FormField v-if="harmful" v-slot="field" label="What harm" hint="A harmful send puts the check back in Shadow at once.">
             <AppSelect
               v-bind="field"
               :model-value="harmKind"

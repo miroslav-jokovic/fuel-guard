@@ -17,6 +17,7 @@ vi.mock("@/lib/api", () => ({
     if (path.endsWith("/paper-intake/stacks")) return { ok: true, data: state.register };
     if (path.includes("/complete")) return { ok: true, data: { status: "queued" } };
     if (path.includes("/batches/")) return { ok: true, data: state.batch };
+    if (path.endsWith("/from-drivers")) return { ok: true, data: { items: [] } };
     if (path.includes("/parts/")) return { ok: true, data: { url: "https://signed/piece.pdf" } };
     return { ok: false, error: { message: "unexpected" } };
   }),
@@ -28,7 +29,7 @@ vi.mock("@/lib/supabase", () => ({
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("@/stores/toast", () => ({ useToastStore: () => toast }));
 vi.mock("@/components/ui/PageHeader.vue", () => ({ default: { template: "<header />" } }));
-vi.mock("@/features/roster/PaperReviewDrawer.vue", () => ({ default: { name: "PaperReviewDrawer", props: ["open", "item"], template: "<div />" } }));
+vi.mock("@/features/roster/PaperReviewDrawer.vue", () => ({ default: { name: "PaperReviewDrawer", props: ["open", "item", "where"], template: "<div />" } }));
 
 import DriverPaperIntakePage from "./DriverPaperIntakePage.vue";
 import FileDropzone from "@/components/ui/FileDropzone.vue";
