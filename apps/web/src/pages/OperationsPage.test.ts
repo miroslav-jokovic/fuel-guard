@@ -79,7 +79,7 @@ describe("OperationsPage", () => {
     expect(checks.text()).toContain("Pilot: 12 trucks, holdout: 10 trucks");
     expect(w.find("[data-test='ops-check-today']").text()).toBe("31 started · 0 would act · 7 acted · 4 held");
     expect(checks.text()).toContain("Not tripped");
-    expect(w.find("[data-test='ops-check-confirm']").attributes("href")).toBe("/shop/follow-ups?category=idling");
+    expect(w.find("[data-test='ops-check-confirm']").attributes("href")).toBe("/loads/follow-ups?category=idling");
     expect(hrefs(w)).toEqual(expect.arrayContaining(["/settings/operations?playbook=idling", "/operations/review?playbook=idling", "/operations/briefings"]));
   });
 

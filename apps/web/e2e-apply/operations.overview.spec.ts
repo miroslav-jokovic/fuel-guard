@@ -15,7 +15,7 @@ test("an admin reads the automation overview, each figure linked to where it is 
   await expect(checks).toContainText("Confirm");
   await expect(checks).toContainText("Pilot: 3 trucks, holdout: 3 trucks");
   await expect(checks.locator("[data-test='ops-check-today']").first()).toContainText("18 started · 0 would act · 6 acted · 2 held");
-  await expect(checks.locator("[data-test='ops-check-confirm']").first()).toHaveAttribute("href", "/shop/follow-ups?category=idling");
+  await expect(checks.locator("[data-test='ops-check-confirm']").first()).toHaveAttribute("href", "/loads/follow-ups?category=idling");
 
   await expect(page.locator("[data-test='ops-case-totals']")).toContainText(/Unresolved\s*1/);
   await expect(page.locator("[data-test='ops-case-totals']")).toContainText(/Waiting\s*7/);
