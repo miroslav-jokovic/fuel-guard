@@ -168,7 +168,7 @@ Each W row is one PR (or two where the rule "a column and its first reader ship 
 | W2 | **POD slot** (D-LW6) in shared, API and app; dropoff requires `pod` | — |
 | W3 | **Page count + Complete locks** (D-LW3.1, D-LW4) in the stop screen, with the way-out reasons | W2 |
 | W4 | **Read checks** D-LW2 2–6 and D-LW3 2–5 as pure, tested functions over a read result; the read's verdict is `accepted` / `retake page n` / `needs a person` | W1 |
-| W5 | Hazmat capture onto the same intake; its extraction job retires. **W5a built 2026-12-03**: the driver's capture; **W5b next**: the office's photo upload on a record, then `hazmatExtraction/` is deleted | W1, W4 |
+| W5 | Hazmat capture onto the same intake; its extraction job retires. **Built 2026-12-03**: W5a the driver's check, W5b the office's analyze of a record with pages; `hazmatExtraction/` deleted | W1, W4 |
 | W6 | **Placard proposal + approval push + driver placard screen + 4-side photo** (D-LW7, D-LW8) | W4 |
 | W7 | Wizard step catalogue and server rules (D-LW10); the stop screen renders from them | W3 |
 | W8 | POD-missed reminder + Follow-ups line (D-LW5); needs location (D-LW14) | W2, enterprise S6 |

@@ -10,10 +10,11 @@
  * never to "no gate".
  *
  * Reconciliation note (owner decision — HazmatGuard is the source of truth): the gate thresholds below
- * are aligned to the SERVER usability gate that already ships and is unit-tested
- * (`apps/api/.../hazmatExtraction/image.ts` DEFAULT_USABILITY: long edge ≥ 1200, Laplacian var ≥ 100,
- * glare ≤ 0.06), NOT the DCE §4 draft numbers (1600/120). Client and server must agree, and the server
- * gate is the authoritative backstop, so its numbers win.
+ * were aligned to the SERVER usability gate the hazmat extractor shipped (DEFAULT_USABILITY: long edge ≥ 1200,
+ * Laplacian var ≥ 100, glare ≤ 0.06), NOT the DCE §4 draft numbers (1600/120). That server gate retired with the
+ * extractor (LOAD-WIZARD-PLAN W5b, 2026-12-03): a driver's page is now judged after capture by the document
+ * reader's own checks (two reads agreeing, "Page n of N", the page count — W4), so these numbers are the only
+ * image-quality gate left, and they stay as measured until D-SCAN10's samples replace them.
  *
  * ── ⚠ WHY THE `web` PLATFORM (A7) ADDS NO NUMBERS OF ITS OWN ───────────────────────────────────
  * APPLICATION-SYSTEM-PLAN's A7 says the web platform gets "its own thresholds ... chosen from measured

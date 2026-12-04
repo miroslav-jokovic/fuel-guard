@@ -22,8 +22,8 @@ import { schemaHash, wireSchemaFor, type JsonSchema } from "./wireSchema.js";
  *   - `refusal`, `max_tokens` and a schema failure are RESULTS, typed, with the usage they cost — a
  *     terminal outcome the read records with its `READ_FAILURES` code. A transient failure (429, 5xx
  *     including 529 overloaded, a connection error or timeout) is THROWN as `TransientModelError`, so
- *     the queue's backoff retries it (§2 Queue). Never swallowed: `executeExtraction` recording a 429 as
- *     a failed read is the behaviour this replaces. Anything else (400, 401, 404 — a bad schema, a bad
+ *     the queue's backoff retries it (§2 Queue). Never swallowed: the retired hazmat extractor recording a
+ *     429 as a failed read is the behaviour this replaced. Anything else (400, 401, 404 — a bad schema, a bad
  *     key, a retired model id) propagates unchanged: it is a configuration error, and retrying it would
  *     only spend the backoff budget before failing the same way.
  *

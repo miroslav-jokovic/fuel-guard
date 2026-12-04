@@ -59,7 +59,6 @@ export const JOB_KIND_CATALOGUE = {
   efs_card_status: { label: "Changing an EFS card's status", area: "efs" },
   sync_driver_scores: { label: "Syncing driver scores", area: "telematics" },
   snapshot_driver_week: { label: "Saving the week's driver scores", area: "telematics" },
-  hazmat_extract: { label: "Reading a hazmat shipping paper", area: "compliance" },
   hazmat_analyze: { label: "Checking a hazmat load", area: "compliance" },
   document_read: { label: "Reading a document", area: "documents" },
   document_intake: { label: "Filing a scanned document", area: "documents" },

@@ -39,7 +39,6 @@ export type JobKind =
   | "efs_card_status" // the few-minute status poll: one roster call, a detail read only where status moved
   | "sync_driver_scores"
   | "snapshot_driver_week"
-  | "hazmat_extract"
   | "hazmat_analyze"
   | "document_read" // one document read: pages → model → document_read_transition (DOCUMENT-READER-PLAN Step 1.6)
   | "stop_document_read" // one stop slot's scanned pages → driver_scan sources → one assembly → its read (LOAD-WIZARD-PLAN W1)

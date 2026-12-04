@@ -299,8 +299,8 @@ async function putObject(localUri: string, storagePath: string, contentType: str
       //    returns the latest run, not a 409). Submitting per page would start the extraction against
       //    an incomplete document and produce a confident verdict on a document nobody sent.
       //
-      //    ⚠ This runs BEFORE the deferral below, and the order is the point: extraction reads the
-      //    ARCHIVE at `storage_path`, which is already up, so a driver's hazmat verdict must not wait
+      //    ⚠ This runs BEFORE the deferral below, and the order is the point: the document reader reads
+      //    the ARCHIVE at `storage_path` (LOAD-WIZARD-PLAN W5), which is already up, so a driver's hazmat verdict must not wait
       //    for an evidentiary original that nothing in the analysis path reads. Deferring the submit
       //    too would mean a load sitting unanalysed until the truck found Wi-Fi.
       await post(`/api/me/hazmat/loads/${p.loadId}/submit`, {});

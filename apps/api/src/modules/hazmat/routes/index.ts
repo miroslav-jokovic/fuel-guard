@@ -28,7 +28,8 @@ import {
   getPolicy, putPolicy, recordReview, clearLoad, type ServiceError,
 } from "../hazmatLoads.js";
 import { startManualAnalysis } from "../hazmatAnalysis.js";
-import { startExtractionAnalysis } from "../hazmatExtraction/orchestrate.js";
+import { dispatchJob } from "../../../queue/dispatch.js";
+import { beginCaptureRead } from "../captureRead.js";
 import { computeCalc } from "../hazmatCalc.js";
 import { productsByRef, searchProducts } from "../hazmatProducts.js";
 import { notifyDriverOfOutcome } from "../hazmatNotify.js";
@@ -204,9 +205,11 @@ export function hazmatRouter(): Router {
   }));
 
   // ── analysis (in-process — 202 + runId, executes async) ──────────────────────
-  // Dispatches to the PHOTO path (H6 extraction) when the load carries a BOL document and the extraction
-  // kill-switch is on; otherwise the MANUAL path (H4). Either way the outcome table + fail-closed rules are
-  // identical — extraction just fills the fields a human would otherwise type.
+  // A record carrying BOL pages is read by the document reader (LOAD-WIZARD-PLAN W5b, D-LW1 — the one pipeline;
+  // `hazmatExtraction` was retired here) and settled for a person once the read ends (`settleCaptureRead`). Only the
+  // driver app registers pages (`/api/me/hazmat`; no web screen posts `/documents`), so they are the driver's scan.
+  // The reader's own gate (HazmatGuard, `extractionEnabled`, the budget) decides whether a model is called. No pages:
+  // the MANUAL path (H4).
   router.post("/loads/:id/analyze", canManage, asyncHandler(async (req: Request, res: Response) => {
     const env = getAppLocals(req).env;
     const admin = getSupabaseAdmin(env);
@@ -220,11 +223,18 @@ export function hazmatRouter(): Router {
     }
     const { count } = await admin.from("hazmat_documents").select("id", { count: "exact", head: true })
       .eq("org_id", orgOf(req)).eq("load_id", loadId).eq("kind", "bol");
-    const { data: pol } = await admin.from("hazmat_policies").select("policy").eq("org_id", orgOf(req)).maybeSingle();
-    const extractionEnabled = ((pol as { policy?: { extractionEnabled?: boolean } } | null)?.policy?.extractionEnabled) !== false;
-    const usePhoto = (count ?? 0) > 0 && extractionEnabled;
-    const { runId } = usePhoto ? startExtractionAnalysis(admin, orgOf(req), loadId, env) : startManualAnalysis(admin, orgOf(req), loadId, env);
-    await writeAudit(admin, { orgId: orgOf(req), actorId: userOf(req), action: "hazmat.load_analyzed", entity: "hazmat_loads", entityId: loadId, meta: { runId, path: usePhoto ? "extraction" : "manual" } });
+    const usePhoto = (count ?? 0) > 0;
+    let runId: string | null = null;
+    if (usePhoto) {
+      await beginCaptureRead(admin, orgOf(req), loadId);
+      await dispatchJob(admin, env, "hazmat_capture_read", {
+        orgId: orgOf(req), payload: { hazmatLoadId: loadId, requestedBy: userOf(req) },
+        dedupKey: `hazmat_capture_read:${loadId}`, requestedBy: userOf(req),
+      });
+    } else {
+      runId = startManualAnalysis(admin, orgOf(req), loadId, env).runId;
+    }
+    await writeAudit(admin, { orgId: orgOf(req), actorId: userOf(req), action: "hazmat.load_analyzed", entity: "hazmat_loads", entityId: loadId, meta: { runId, path: usePhoto ? "reader" : "manual" } });
     const response: HazmatAnalyzeResponse = { runId };
     res.status(202).json(response);
   }));

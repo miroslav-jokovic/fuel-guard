@@ -55,10 +55,6 @@ const EXTENSIONS = new Set([".ts", ".tsx", ".mjs", ".vue"]);
 const CARVE_OUTS = new Map([
   ["packages/capture-engine/src/metrics.ts", "the one home — D-SCAN8's implementation of record"],
   [
-    "apps/api/src/modules/hazmat/hazmatExtraction/imageSemantics.test.ts",
-    "pins sharp's OWN arithmetic as measured evidence (M1-M5); reproducing it is the entire point",
-  ],
-  [
     // Moved here from apps/driver/tests/theme-colors.test.ts on 2026-09-07: scripts/gen-app-icons.mjs
     // needed the same arithmetic to decide which brand-mark fills become white, and this gate is what
     // stopped it becoming a second copy. The test now imports from here, so there is still one.

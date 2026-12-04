@@ -20,9 +20,9 @@ import { APPLICATION_CAPTURE_MARK_SLOT, type ApplicationCaptureContentType, type
  * analysis scale, and they are **advisory**: every blur/glare/shadow floor in the bundled config is
  * `null` until thresholds come from recorded samples (D-SCAN10). These rows ARE those samples.
  *
- * ⚠ Decoded at full resolution and downscaled in `computeMetrics`, never by sharp — `hazmatExtraction/
- * image.ts`'s header says why (sharp's resampler manufactured 10% glare on a page whose brightest pixel
- * was 235).
+ * ⚠ Decoded at full resolution and downscaled in `computeMetrics`, never by sharp: sharp's resampler manufactured
+ * 10% glare on a page whose brightest pixel was 235 (SCANNER-UPGRADE-PLAN §0.2, M1-M5; the server gate that
+ * measured it retired with the hazmat extractor, LOAD-WIZARD-PLAN W5b).
  *
  * ⚠ The drawn marks (signature, initials) are hashed and decoded but not measured: a finger on a canvas
  * has no focus or glare, and a number for it would read as data about a photograph.

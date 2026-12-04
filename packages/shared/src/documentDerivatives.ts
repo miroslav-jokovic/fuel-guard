@@ -10,7 +10,7 @@ import type { DocumentContentType, DocumentVariant } from "./complianceContract.
  * The original is never replaced and never purged (D-DQ10) — §390.32(d) requires the record be
  * reproducible, and a lossy WebP of a medical card is not the record.
  *
- * WHY NOT `hazmatExtraction/image.ts`. That normalizer exists to raise a VISION MODEL's read
+ * WHY NOT the hazmat extractor's `image.ts` (retired in LOAD-WIZARD-PLAN W5b). That normalizer existed to raise a VISION MODEL's read
  * precision: it runs `.normalise()` (luminance stretch) and `.median(1)` (denoise) before handing
  * bytes to Claude. Those are legibility changes to evidence, which is acceptable when the output is
  * an extraction input and unacceptable when the output is what a human — or a DOT auditor — looks at
@@ -109,7 +109,7 @@ export function derivativesFor(contentType: DocumentContentType): readonly Deriv
 /**
  * A stable fingerprint of the ruleset above.
  *
- * WHY. `IMAGE_NORMALIZER_VERSION` (hazmatExtraction/image.ts:21) carries the same idea and states
+ * WHY. `IMAGE_NORMALIZER_VERSION` (the retired hazmat extractor's, W5b) carried the same idea and stated
  * the reason: when the bytes a pipeline produces change, anything that cached or hashed the old
  * bytes is stale, and a version that someone forgot to bump is worse than no version at all. Here
  * the fingerprint is DERIVED from the specs rather than hand-written, and a test pins its value —
