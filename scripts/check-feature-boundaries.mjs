@@ -473,6 +473,9 @@ const API_ALLOW = new Set([
   // DF-12 (S8b, D-DA8): the driver's own HOS clocks. `driver_hos_clocks` is raw and sealed to samsara, so the me-surface
   // reads it through samsara's `readDriverHosClock`, as the dispatch board reads it through `readHosClocks`.
   "driver-app -> samsara",
+  // DF-13 (S8f): the driver's own idle hours ARE their row of the Idling page's Drivers tab, read through idle's
+  // `readIdleDriverBoard` — the same figure, never a second computation for the app.
+  "driver-app -> idle",
   // DF-19 (S8h): a driver's referral enters by recruiting's one lead door (`acceptDriverReferral`), never a second
   // insert into recruiting_leads.
   "driver-app -> recruiting",

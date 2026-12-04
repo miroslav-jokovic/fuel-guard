@@ -9,10 +9,10 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 |---|---:|
 | within its scopes | 583 |
 | any signed-in token | 48 |
-| full-access only | 308 |
+| full-access only | 315 |
 | refused | 18 |
 | not by token | 88 |
-| **all** | **1045** |
+| **all** | **1052** |
 
 - **within its scopes** — the route asks for sections; a token's Read/Write grid narrows them.
 - **any signed-in token** — no section or role gate in front of the route; the handler may still decide.
@@ -21,7 +21,7 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 - **not by token** — public, or authenticated by its own credential.
 - **confirmed action** — also asks for the password step-up; a token passes only with "may perform confirmed actions".
 
-## Role-gated: full-access tokens only (308)
+## Role-gated: full-access tokens only (315)
 
 This list may only shrink (D-API18). Moving a route from a role gate to `requireSection` takes it off the list and opens it to scoped tokens.
 
@@ -126,6 +126,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/me/alerts/equipment` | `role[driver]` | full-access only |
 | GET | `/api/me/alerts/home-time` | `role[driver]` | full-access only |
 | GET | `/api/me/alerts/hos` | `role[driver]` | full-access only |
+| GET | `/api/me/alerts/idle` | `role[driver]` | full-access only |
 | GET | `/api/me/alerts/loads` | `role[driver]` | full-access only |
 | POST | `/api/me/alerts/loads/:id/accept` | `role[driver]` | full-access only |
 | POST | `/api/me/alerts/loads/:id/acknowledge` | `role[driver]` | full-access only |
@@ -147,6 +148,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/me/devices/equipment` | `role[driver]` | full-access only |
 | GET | `/api/me/devices/home-time` | `role[driver]` | full-access only |
 | GET | `/api/me/devices/hos` | `role[driver]` | full-access only |
+| GET | `/api/me/devices/idle` | `role[driver]` | full-access only |
 | GET | `/api/me/devices/loads` | `role[driver]` | full-access only |
 | POST | `/api/me/devices/loads/:id/accept` | `role[driver]` | full-access only |
 | POST | `/api/me/devices/loads/:id/acknowledge` | `role[driver]` | full-access only |
@@ -170,6 +172,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/me/hazmat/equipment` | `role[driver]` | full-access only |
 | GET | `/api/me/hazmat/home-time` | `role[driver]` | full-access only |
 | GET | `/api/me/hazmat/hos` | `role[driver]` | full-access only |
+| GET | `/api/me/hazmat/idle` | `role[driver]` | full-access only |
 | GET | `/api/me/hazmat/loads` | `role[driver]` | full-access only |
 | POST | `/api/me/hazmat/loads` | `module` `role[driver]` | full-access only |
 | GET | `/api/me/hazmat/loads/:id` | `module` `role[driver]` | full-access only |
@@ -193,6 +196,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/me/hazmat/shift/start` | `role[driver]` | full-access only |
 | GET | `/api/me/home-time` | `role[driver]` | full-access only |
 | GET | `/api/me/hos` | `role[driver]` | full-access only |
+| GET | `/api/me/idle` | `role[driver]` | full-access only |
 | GET | `/api/me/loads` | `role[driver]` | full-access only |
 | POST | `/api/me/loads/:id/accept` | `role[driver]` | full-access only |
 | POST | `/api/me/loads/:id/acknowledge` | `role[driver]` | full-access only |
@@ -207,6 +211,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/me/notifications/equipment` | `role[driver]` | full-access only |
 | GET | `/api/me/notifications/home-time` | `role[driver]` | full-access only |
 | GET | `/api/me/notifications/hos` | `role[driver]` | full-access only |
+| GET | `/api/me/notifications/idle` | `role[driver]` | full-access only |
 | GET | `/api/me/notifications/loads` | `role[driver]` | full-access only |
 | POST | `/api/me/notifications/loads/:id/accept` | `role[driver]` | full-access only |
 | POST | `/api/me/notifications/loads/:id/acknowledge` | `role[driver]` | full-access only |
@@ -231,6 +236,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/me/second-factor/equipment` | `role[driver]` | full-access only |
 | GET | `/api/me/second-factor/home-time` | `role[driver]` | full-access only |
 | GET | `/api/me/second-factor/hos` | `role[driver]` | full-access only |
+| GET | `/api/me/second-factor/idle` | `role[driver]` | full-access only |
 | GET | `/api/me/second-factor/loads` | `role[driver]` | full-access only |
 | POST | `/api/me/second-factor/loads/:id/accept` | `role[driver]` | full-access only |
 | POST | `/api/me/second-factor/loads/:id/acknowledge` | `role[driver]` | full-access only |
@@ -252,6 +258,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/me/sessions/equipment` | `role[driver]` | full-access only |
 | GET | `/api/me/sessions/home-time` | `role[driver]` | full-access only |
 | GET | `/api/me/sessions/hos` | `role[driver]` | full-access only |
+| GET | `/api/me/sessions/idle` | `role[driver]` | full-access only |
 | GET | `/api/me/sessions/loads` | `role[driver]` | full-access only |
 | POST | `/api/me/sessions/loads/:id/accept` | `role[driver]` | full-access only |
 | POST | `/api/me/sessions/loads/:id/acknowledge` | `role[driver]` | full-access only |
@@ -336,7 +343,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | PUT | `/api/surface-access/user` | `role[admin]` `step-up` | full-access only · confirmed action |
 | GET | `/api/surface-access/user/:userId` | `role[admin]` | full-access only |
 
-## Every route (1045)
+## Every route (1052)
 
 | Method | Path | Gates | Token |
 |---|---|---|---|
@@ -826,6 +833,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/me/alerts/equipment` | `role[driver]` | full-access only |
 | GET | `/api/me/alerts/home-time` | `role[driver]` | full-access only |
 | GET | `/api/me/alerts/hos` | `role[driver]` | full-access only |
+| GET | `/api/me/alerts/idle` | `role[driver]` | full-access only |
 | GET | `/api/me/alerts/loads` | `role[driver]` | full-access only |
 | POST | `/api/me/alerts/loads/:id/accept` | `role[driver]` | full-access only |
 | POST | `/api/me/alerts/loads/:id/acknowledge` | `role[driver]` | full-access only |
@@ -852,6 +860,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/me/devices/equipment` | `role[driver]` | full-access only |
 | GET | `/api/me/devices/home-time` | `role[driver]` | full-access only |
 | GET | `/api/me/devices/hos` | `role[driver]` | full-access only |
+| GET | `/api/me/devices/idle` | `role[driver]` | full-access only |
 | GET | `/api/me/devices/loads` | `role[driver]` | full-access only |
 | POST | `/api/me/devices/loads/:id/accept` | `role[driver]` | full-access only |
 | POST | `/api/me/devices/loads/:id/acknowledge` | `role[driver]` | full-access only |
@@ -875,6 +884,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/me/hazmat/equipment` | `role[driver]` | full-access only |
 | GET | `/api/me/hazmat/home-time` | `role[driver]` | full-access only |
 | GET | `/api/me/hazmat/hos` | `role[driver]` | full-access only |
+| GET | `/api/me/hazmat/idle` | `role[driver]` | full-access only |
 | GET | `/api/me/hazmat/loads` | `role[driver]` | full-access only |
 | POST | `/api/me/hazmat/loads` | `module` `role[driver]` | full-access only |
 | GET | `/api/me/hazmat/loads/:id` | `module` `role[driver]` | full-access only |
@@ -898,6 +908,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/me/hazmat/shift/start` | `role[driver]` | full-access only |
 | GET | `/api/me/home-time` | `role[driver]` | full-access only |
 | GET | `/api/me/hos` | `role[driver]` | full-access only |
+| GET | `/api/me/idle` | `role[driver]` | full-access only |
 | GET | `/api/me/loads` | `role[driver]` | full-access only |
 | POST | `/api/me/loads/:id/accept` | `role[driver]` | full-access only |
 | POST | `/api/me/loads/:id/acknowledge` | `role[driver]` | full-access only |
@@ -914,6 +925,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/me/notifications/equipment` | `role[driver]` | full-access only |
 | GET | `/api/me/notifications/home-time` | `role[driver]` | full-access only |
 | GET | `/api/me/notifications/hos` | `role[driver]` | full-access only |
+| GET | `/api/me/notifications/idle` | `role[driver]` | full-access only |
 | GET | `/api/me/notifications/loads` | `role[driver]` | full-access only |
 | POST | `/api/me/notifications/loads/:id/accept` | `role[driver]` | full-access only |
 | POST | `/api/me/notifications/loads/:id/acknowledge` | `role[driver]` | full-access only |
@@ -944,6 +956,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/me/second-factor/equipment` | `role[driver]` | full-access only |
 | GET | `/api/me/second-factor/home-time` | `role[driver]` | full-access only |
 | GET | `/api/me/second-factor/hos` | `role[driver]` | full-access only |
+| GET | `/api/me/second-factor/idle` | `role[driver]` | full-access only |
 | GET | `/api/me/second-factor/loads` | `role[driver]` | full-access only |
 | POST | `/api/me/second-factor/loads/:id/accept` | `role[driver]` | full-access only |
 | POST | `/api/me/second-factor/loads/:id/acknowledge` | `role[driver]` | full-access only |
@@ -968,6 +981,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/me/sessions/equipment` | `role[driver]` | full-access only |
 | GET | `/api/me/sessions/home-time` | `role[driver]` | full-access only |
 | GET | `/api/me/sessions/hos` | `role[driver]` | full-access only |
+| GET | `/api/me/sessions/idle` | `role[driver]` | full-access only |
 | GET | `/api/me/sessions/loads` | `role[driver]` | full-access only |
 | POST | `/api/me/sessions/loads/:id/accept` | `role[driver]` | full-access only |
 | POST | `/api/me/sessions/loads/:id/acknowledge` | `role[driver]` | full-access only |
