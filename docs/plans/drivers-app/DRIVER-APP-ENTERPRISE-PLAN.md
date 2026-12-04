@@ -680,6 +680,10 @@ does not rely on it. There is no Maestro or Detox.
     - (c) design a "load exception" case for damage/shortage and refused load beside the breakdown case.
   - **Recommendation: (a) now, (c) as its own short plan.** S8a waits on RS5b; the app's slot for the row is the
     stop screen's "At this stop", like "Running late".
+  - **Ruled 2026-12-04 by the owner: (a) now, (c) as its own plan.** Measured first: RS5a (0681) is on main and RS5b
+    (the four API routes) was unclaimed — no open PR, no branch — so this lane builds RS5b to the repair plan's own
+    spec, then S8a's breakdown row calls the same open route with `opened_from = 'driver_app'`, for the driver's own
+    assigned truck or trailer only. Production: 0 breakdowns, module `roadrepair` off for every carrier.
 
 - **Q-DA4: where does a driver's own document photo go before Safety has checked it (S8g, DF-14 and DF-16)?** Recorded
   2026-12-04, when S8g was next and could not be built honestly.
@@ -697,6 +701,20 @@ does not rely on it. There is no Maestro or Detox.
     reader extracts gallons, state and date (a new read kind, with its own accuracy bar before anything reaches IFTA).
   - **Recommendation: (a) for both.** One inbox, one Safety/office queue, nothing reaches evidence or IFTA unchecked;
     (b) for receipts later, measured against the inbox's own keyed lines.
+  - **Ruled 2026-12-04 by the owner, on a revised recommendation.** The inbox already exists: `file_intake_items`
+    (0505, UNIT-FILES UF7a, D-UF8 "the AI proposes, a person files"), with its review drawer, filing that writes the
+    `documents` + `certifications` rows, and `driver_scan` already a `document_sources` origin. Production: 0 rows —
+    built, never used. So:
+    - **Med card and CDL** photos from the app enter that queue scoped to the driver (`scope_subject_*`); Safety files
+      or discards them in the existing drawer. Review is required, not optional: `resolveMedicalExpiry` ranks a filed
+      scan above McLeod and Med-Stop, so an unreviewed photo would become the date of record.
+    - **The gap to build:** the drawer works per upload batch, so the office needs a "Sent by drivers" list of pending
+      rows (or a cue on the Drivers File column).
+    - **Fuel receipt: deferred.** 0 `ifta_fuel_receipt_uploads` and 0 receipts ever — the office path it would feed
+      is unused.
+    - Why it is worth it, measured 12-04: 200 of 206 active drivers have a medical expiry on file (from McLeod and
+      Med-Stop syncs), 20 fall due within 60 days, yet one `medical_card` document was filed in 90 days — the paper
+      copy 49 CFR 391.51 keeps in the DQ file is what the driver's photo supplies.
 
 ## 11. Sources
 
