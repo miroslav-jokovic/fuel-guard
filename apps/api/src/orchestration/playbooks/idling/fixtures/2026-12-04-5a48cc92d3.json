@@ -1,6 +1,6 @@
 {
  "name": "2026-12-04-5a48cc92d3",
- "about": "Idling stop of 2026-12-04 in OH, 18 min: held throughout; ended engine_off.",
+ "about": "Idling stop of 2026-12-04 in a state answering as CT, 18 min: held throughout; ended engine_off.",
  "input": {
   "points": [
    {
@@ -17,18 +17,18 @@
       "driver": null,
       "hasApu": null,
       "episode": {
-       "state": "OH",
+       "state": "CT",
        "latest": {
-        "lat": 39.968476,
-        "lng": -73.907884,
+        "lat": 75.139645841052,
+        "lng": 18.981835831134347,
         "speedMph": 0,
         "sampledAt": "2026-12-04T06:25:27.022+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T06:09:39+00:00",
        "startedAt": {
-        "lat": 39.968476,
-        "lng": -73.907884
+        "lat": 75.139645841052,
+        "lng": 18.981835831134347
        },
        "textsSent": []
       },
@@ -60,18 +60,18 @@
       "driver": null,
       "hasApu": null,
       "episode": {
-       "state": "OH",
+       "state": "CT",
        "latest": {
-        "lat": 39.968491,
-        "lng": -73.907911,
+        "lat": 75.13966432447118,
+        "lng": 18.981767007178238,
         "speedMph": 0,
         "sampledAt": "2026-12-04T06:27:24.094+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T06:09:39+00:00",
        "startedAt": {
-        "lat": 39.968476,
-        "lng": -73.907884
+        "lat": 75.139645841052,
+        "lng": 18.981835831134347
        },
        "textsSent": []
       },
@@ -104,8 +104,7 @@
  },
  "recorded": {
   "source": "production",
-  "exported_at": "2026-12-04T14:59:06.695Z",
   "playbook_version": 1,
-  "anonymised": true
+  "anonymisation": 2
  }
 }

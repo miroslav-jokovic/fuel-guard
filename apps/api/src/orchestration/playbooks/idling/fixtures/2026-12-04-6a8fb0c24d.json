@@ -1,6 +1,6 @@
 {
  "name": "2026-12-04-6a8fb0c24d",
- "about": "Idling stop of 2026-12-04 in IL, 32 min: held throughout; ended engine_off.",
+ "about": "Idling stop of 2026-12-04 in a state answering as AL, 32 min: held throughout; ended engine_off.",
  "input": {
   "points": [
    {
@@ -17,18 +17,18 @@
       "driver": null,
       "hasApu": null,
       "episode": {
-       "state": "IL",
+       "state": "AL",
        "latest": {
-        "lat": 38.501364,
-        "lng": -83.89885100000001,
+        "lat": 0.576524406347427,
+        "lng": 144.48162066328,
         "speedMph": 0,
         "sampledAt": "2026-12-04T09:32:13.043+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T09:17:29+00:00",
        "startedAt": {
-        "lat": 38.501364,
-        "lng": -83.89885100000001
+        "lat": 0.576524406347427,
+        "lng": 144.48162066328
        },
        "textsSent": []
       },
@@ -62,8 +62,8 @@
       "now": "2026-12-04T09:37:51.215Z",
       "stops": [
        {
-        "lat": 41.2486,
-        "lng": -90.0832,
+        "lat": -3.6346603721586965,
+        "lng": 147.99319469422136,
         "leftOrEndsAt": "2026-12-03T21:00:00+00:00",
         "arrivedOrDueAt": "2026-12-03T14:00:00+00:00",
         "arrivedNotDeparted": false
@@ -73,18 +73,18 @@
       "driver": null,
       "hasApu": false,
       "episode": {
-       "state": "IL",
+       "state": "AL",
        "latest": {
-        "lat": 38.501381,
-        "lng": -83.898914,
+        "lat": 0.5764928600192374,
+        "lng": 144.4816621943109,
         "speedMph": 0,
         "sampledAt": "2026-12-04T09:34:56.015+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T09:17:29+00:00",
        "startedAt": {
-        "lat": 38.501364,
-        "lng": -83.89885100000001
+        "lat": 0.576524406347427,
+        "lng": 144.48162066328
        },
        "textsSent": []
       },
@@ -118,8 +118,8 @@
       "now": "2026-12-04T09:40:51.225Z",
       "stops": [
        {
-        "lat": 41.2486,
-        "lng": -90.0832,
+        "lat": -3.6346603721586965,
+        "lng": 147.99319469422136,
         "leftOrEndsAt": "2026-12-03T21:00:00+00:00",
         "arrivedOrDueAt": "2026-12-03T14:00:00+00:00",
         "arrivedNotDeparted": false
@@ -129,18 +129,18 @@
       "driver": null,
       "hasApu": false,
       "episode": {
-       "state": "IL",
+       "state": "AL",
        "latest": {
-        "lat": 38.50136,
-        "lng": -83.898893,
+        "lat": 0.5765179419747041,
+        "lng": 144.48165313918858,
         "speedMph": 0,
         "sampledAt": "2026-12-04T09:40:29.077+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T09:17:29+00:00",
        "startedAt": {
-        "lat": 38.501364,
-        "lng": -83.89885100000001
+        "lat": 0.576524406347427,
+        "lng": 144.48162066328
        },
        "textsSent": []
       },
@@ -174,8 +174,8 @@
       "now": "2026-12-04T09:49:51.264Z",
       "stops": [
        {
-        "lat": 41.2486,
-        "lng": -90.0832,
+        "lat": -3.6346603721586965,
+        "lng": 147.99319469422136,
         "leftOrEndsAt": "2026-12-03T21:00:00+00:00",
         "arrivedOrDueAt": "2026-12-03T14:00:00+00:00",
         "arrivedNotDeparted": false
@@ -185,18 +185,18 @@
       "driver": null,
       "hasApu": false,
       "episode": {
-       "state": "IL",
+       "state": "AL",
        "latest": {
-        "lat": 38.501336,
-        "lng": -83.898875,
+        "lat": 0.5765451407322609,
+        "lng": 144.48164725142664,
         "speedMph": 0,
         "sampledAt": "2026-12-04T09:49:42.073+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T09:17:29+00:00",
        "startedAt": {
-        "lat": 38.501364,
-        "lng": -83.89885100000001
+        "lat": 0.576524406347427,
+        "lng": 144.48162066328
        },
        "textsSent": []
       },
@@ -229,8 +229,7 @@
  },
  "recorded": {
   "source": "production",
-  "exported_at": "2026-12-04T14:59:06.695Z",
   "playbook_version": 1,
-  "anonymised": true
+  "anonymisation": 2
  }
 }

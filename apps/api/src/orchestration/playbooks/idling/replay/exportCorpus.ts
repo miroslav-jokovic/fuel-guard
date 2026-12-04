@@ -1,14 +1,18 @@
 /**
- * `pnpm --filter @silvicom/api orc:idling-replay -- --org <org uuid> --sheet <file.csv> [--since 2026-12-03] [--rows 40]`
+ * `pnpm --filter @silvicom/api orc:idling-replay -- --org <org uuid> [--sheet <file.csv>] [--since 2026-12-03] [--until <ISO>] [--rows 40]`
  *
  * ORC-I0 (OPERATIONS-ORCHESTRATOR-PLAN D-ORC76): exports the idling worker's replay corpus and the labelling sheet.
  *
  *  · Fixtures: every ENDED idling run since `--since` (default P1's first day, 2026-12-03) → one anonymised JSON in
- *    `../fixtures/` (corpus.ts says how and why: this repository is public). Re-running rewrites the same names
- *    with the same content, and adds the runs that ended since — the corpus grows by re-running it.
+ *    `../fixtures/` (corpus.ts says how and why: this repository is public), and `fixtures/manifest.json` saying
+ *    when and under which anonymisation. Re-running rewrites the same names with the same content, and adds the
+ *    runs that ended since — the corpus grows by re-running it. `--until` bounds it instead: only runs that had
+ *    ENDED by then, which re-exports a past corpus exactly (the labelled set, D-ORC88, is the corpus of
+ *    2026-12-04T14:59:06.695Z, so a re-anonymisation passes that instant and adds no unlabelled run).
  *  · Sheet: the `--rows` most recent runs at which the gate said "text now" (`would_text`), with the REAL truck,
  *    driver, place and facts, for the person who labels them (Q-ORC37). It names drivers, so it is written only
- *    OUTSIDE this repository; a path inside it is refused.
+ *    OUTSIDE this repository; a path inside it is refused. Without `--sheet` no sheet is written and HERE is not
+ *    called.
  *
  * ── WHAT IT NEVER DOES ─────────────────────────────────────────────────────────────────────────────────────
  * Writes to no database. Every read filters on `--org` (the service role bypasses RLS). The one outside call is
@@ -23,7 +27,7 @@ import { AT_STOP_METERS, formatDisplayDateTime, metersBetween, type IdlingFacts 
 import { loadEnv } from "../../../../env.js";
 import { getSupabaseAdmin } from "../../../../lib/supabaseAdmin.js";
 import { hereReverseGeocode } from "../../../../lib/hereGeocode.js";
-import { compactSteps, fixtureFromRun, makeAnonymiser, type EpisodeRow, type IdleTextSent, type RunRow, type StepRow } from "./corpus.js";
+import { ANONYMISATION_VERSION, compactSteps, fixtureFromRun, makeAnonymiser, MANIFEST_FILE, type EpisodeRow, type IdleTextSent, type RunRow, type StepRow } from "./corpus.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const FIXTURES_DIR = path.resolve(here, "../fixtures");
@@ -53,11 +57,13 @@ async function inChunks<T>(ids: readonly string[], read: (slice: string[]) => Pr
   return out;
 }
 
-async function readCorpus(sb: SupabaseClient, org: string, since: string) {
-  const runs = await all<RunRow>((a, b) => sb.from("ops_playbook_runs")
-    .select("id, created_at, state, outcome, reason, source_id, vehicle_id, ended_at, playbook_version")
-    .eq("org_id", org).eq("playbook_key", "idling").gte("created_at", since).not("ended_at", "is", null)
-    .order("created_at").range(a, b));
+async function readCorpus(sb: SupabaseClient, org: string, since: string, until: string | null) {
+  const runs = await all<RunRow>((a, b) => {
+    const q = sb.from("ops_playbook_runs")
+      .select("id, created_at, state, outcome, reason, source_id, vehicle_id, ended_at, playbook_version")
+      .eq("org_id", org).eq("playbook_key", "idling").gte("created_at", since).not("ended_at", "is", null);
+    return (until ? q.lte("ended_at", until) : q).order("created_at").range(a, b);
+  });
   const steps = await inChunks(runs.map((r) => r.id), (ids) => all<StepRow & { run_id: string }>((a, b) => sb.from("ops_playbook_steps")
     .select("run_id, kind, outcome, hold_reason, step_key, attempt, detail, created_at")
     .eq("org_id", org).in("run_id", ids).order("created_at").range(a, b)));
@@ -121,29 +127,33 @@ const csv = (rows: readonly (readonly string[])[]) => rows.map((r) => r.map((v) 
 async function main(): Promise<void> {
   const org = arg("org");
   const sheet = arg("sheet");
-  if (!org || !/^[0-9a-f-]{36}$/i.test(org) || !sheet) throw new Error("--org <org uuid> --sheet <file.csv> [--since YYYY-MM-DD] [--rows 40]");
-  const sheetPath = path.resolve(sheet);
-  if (sheetPath.startsWith(REPO_ROOT + path.sep)) throw new Error(`--sheet must be outside the repository (it names drivers; the repository is public): ${sheetPath}`);
+  if (!org || !/^[0-9a-f-]{36}$/i.test(org)) throw new Error("--org <org uuid> [--sheet <file.csv>] [--since YYYY-MM-DD] [--until <ISO>] [--rows 40]");
+  const sheetPath = sheet ? path.resolve(sheet) : null;
+  if (sheetPath?.startsWith(REPO_ROOT + path.sep)) throw new Error(`--sheet must be outside the repository (it names drivers; the repository is public): ${sheetPath}`);
+  const until = arg("until") ?? null;
+  if (until !== null && !Number.isFinite(Date.parse(until))) throw new Error(`--until must be an ISO instant: ${until}`);
   const env = loadEnv();
   const key = process.env.ORC_REPLAY_KEY ?? env.SUPABASE_SERVICE_ROLE_KEY;
   if (!key) throw new Error("ORC_REPLAY_KEY or SUPABASE_SERVICE_ROLE_KEY is required (the pseudonym key)");
   const sb = getSupabaseAdmin(env);
-  const corpus = await readCorpus(sb, org, arg("since") ?? P1_FIRST_DAY);
+  const corpus = await readCorpus(sb, org, arg("since") ?? P1_FIRST_DAY, until);
   const anon = makeAnonymiser(key);
-  const exportedAt = new Date().toISOString();
   mkdirSync(FIXTURES_DIR, { recursive: true });
   let written = 0;
   let wouldText = 0;
   for (const run of corpus.runs) {
     const ep = run.source_id ? (corpus.episodes.get(run.source_id) ?? null) : null;
-    const fx = fixtureFromRun(run, corpus.steps.filter((s) => s.run_id === run.id), ep, corpus.texts.filter((t) => t.episode_id === run.source_id), anon, exportedAt);
+    const fx = fixtureFromRun(run, corpus.steps.filter((s) => s.run_id === run.id), ep, corpus.texts.filter((t) => t.episode_id === run.source_id), anon);
     if (!fx) continue;
     writeFileSync(path.join(FIXTURES_DIR, `${fx.name}.json`), JSON.stringify(fx, null, 1) + "\n");
     written += 1;
     if (fx.expect === "would_text") wouldText += 1;
   }
-  const rows = await sheetRows(sb, org, corpus, Number(arg("rows") ?? 40), env);
-  writeFileSync(sheetPath, csv([SHEET_COLUMNS, ...rows]));
+  // When it was exported is said once, here, not per fixture (a re-export then changes one line, not 194 files).
+  const manifest = { exported_at: until ?? new Date().toISOString(), anonymisation: ANONYMISATION_VERSION, fixtures: written };
+  writeFileSync(path.join(FIXTURES_DIR, MANIFEST_FILE), JSON.stringify(manifest, null, 1) + "\n");
+  const rows = sheetPath ? await sheetRows(sb, org, corpus, Number(arg("rows") ?? 40), env) : [];
+  if (sheetPath) writeFileSync(sheetPath, csv([SHEET_COLUMNS, ...rows]));
   console.log(JSON.stringify({ runs: corpus.runs.length, steps: corpus.steps.length, fixtures: written, would_text: wouldText, sheet: sheetPath, sheet_rows: rows.length }));
 }
 
