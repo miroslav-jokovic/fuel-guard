@@ -88,8 +88,21 @@ describe("ORC-W1 — a turn reads, acts through the runner's one action path, an
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const w = workerWorld([reply([use("decide", { outcome: "escalate", reason: "Driver unreachable", summary: "Hand to dispatch." })])]);
     await runOne(w.deps, await w.claim());
-    const line = log.mock.calls.find((c) => c[0] === "[ops] turn");
-    expect(JSON.parse(line![1] as string)).toMatchObject({ playbook: "test_playbook", rounds: 1, toolCalls: 0, inputTokens: 1000, costMicroUsd: 6400, stopReason: "tool_use", fellBack: false, toolErrors: 0, result: "decided" });
+    const lines = log.mock.calls.map((c) => String(c[0])).filter((l) => l.startsWith('{"opsMetric":"turn"'));
+    expect(lines).toHaveLength(1); // one JSON object per line, nothing before it, so a CloudWatch JSON filter reads it
+    expect(JSON.parse(lines[0]!)).toMatchObject({ opsMetric: "turn", turns: 1, playbook: "test_playbook", rounds: 1, toolCalls: 0, inputTokens: 1000, costMicroUsd: 6400, stopReason: "tool_use", fallback: 0, modelFallback: 0, toolErrors: 0, result: "decided" });
+    log.mockRestore();
+  });
+
+  it("a turn the model never saw writes its line too, as a fallback, so the fallback rate counts it (O1)", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const w = workerWorld([]);
+    w.deps.turn = { ...w.deps.turn!, dailyBudgetMicroUsd: 1 };
+    w.store.turnCostSince = async () => 5;
+    await runOne(w.deps, await w.claim());
+    const line = log.mock.calls.map((c) => String(c[0])).find((l) => l.startsWith('{"opsMetric":"turn"'));
+    expect(JSON.parse(line!)).toMatchObject({ turns: 1, rounds: 0, fallback: 1, budgetUsedPct: 500, result: "failed:budget" });
+    log.mockRestore();
   });
 });
 

@@ -36,6 +36,7 @@ import type { ActResult, OpsRunnerDeps, OpsRunVerdict } from "../runner.js";
 import type { OpsFactsRead, OpsPlannedAction, PlaybookRuntime } from "../runtime.js";
 import type { OpsRunRow, OpsSettle } from "../store.js";
 import { checkAction, type HarnessContext } from "./harness.js";
+import { budgetPct, writeTurnMetric } from "./turnMetric.js";
 
 /** What production hands the runner for turns (orchestration/ wires it). Absent client = every turn falls back. */
 export interface OpsTurnDeps {
@@ -98,9 +99,19 @@ export async function runTurn(d: OpsRunnerDeps, x: TurnInput): Promise<TurnOutco
   };
 
   const turnDeps = d.turn;
-  if (!turnDeps?.client) return fallback("no_api_key", false);
+  // O1: the line a turn that never reached the model writes, so the fallback rate counts it (turnMetric.ts).
+  const unasked = (reason: OpsTurnFailure, pct: number) =>
+    writeTurnMetric({ opsMetric: "turn", turns: 1, orgId: run.org_id, playbook: c.key, runId: run.id, model: turnDeps?.model ?? "none", rounds: 0, toolCalls: 0, inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0, costMicroUsd: 0, latencyMs: 0, stopReason: null, fallback: 1, modelFallback: 0, budgetUsedPct: pct, toolErrors: 0, result: `failed:${reason}` });
+  if (!turnDeps?.client) {
+    unasked("no_api_key", 0);
+    return fallback("no_api_key", false);
+  }
+  const ceiling = turnDeps.dailyBudgetMicroUsd ?? OPS_AI_DAILY_BUDGET_MICRO_USD;
   const spent = await d.store.turnCostSince(run.org_id, await d.dayStart(run.org_id, x.now));
-  if (spent >= (turnDeps.dailyBudgetMicroUsd ?? OPS_AI_DAILY_BUDGET_MICRO_USD)) return fallback("budget", false);
+  if (spent >= ceiling) {
+    unasked("budget", budgetPct(spent, ceiling));
+    return fallback("budget", false);
+  }
 
   // What the turn has read (D-ORC69 cites these by id) and when, in tool order; what it has acted on.
   const facts = new Map<string, OpsFact & { seq: number }>();
@@ -183,8 +194,13 @@ export async function runTurn(d: OpsRunnerDeps, x: TurnInput): Promise<TurnOutco
     prices: turnDeps.prices,
     deadlineMs: turnDeps.deadlineMs ?? OPS_TURN_DEADLINE_MS,
   });
-  // D-ORC77a: one line per turn, beside the tick's — what the alarms (fallback rate, budget, p95) read.
-  console.log("[ops] turn", JSON.stringify({ orgId: run.org_id, playbook: c.key, runId: run.id, model: turnDeps.model, rounds, toolCalls: toolSeq, inputTokens: usage.input, cacheReadTokens: usage.cacheRead, cacheWriteTokens: usage.cacheWrite, outputTokens: usage.output, costMicroUsd: usage.cost, latencyMs: usage.latency, stopReason: usage.stop || null, fellBack: usage.fellBack, toolErrors, result: out.kind === "failed" ? `failed:${out.reason}` : out.kind }));
+  // D-ORC77a: one line per turn, beside the tick's — what the alarms (fallback rate, budget, p95) read (turnMetric.ts).
+  writeTurnMetric({
+    opsMetric: "turn", turns: 1, orgId: run.org_id, playbook: c.key, runId: run.id, model: turnDeps.model, rounds, toolCalls: toolSeq,
+    inputTokens: usage.input, cacheReadTokens: usage.cacheRead, cacheWriteTokens: usage.cacheWrite, outputTokens: usage.output, costMicroUsd: usage.cost,
+    latencyMs: usage.latency, stopReason: usage.stop || null, fallback: out.kind === "failed" ? 1 : 0, modelFallback: usage.fellBack ? 1 : 0,
+    budgetUsedPct: budgetPct(spent + usage.cost, ceiling), toolErrors, result: out.kind === "failed" ? `failed:${out.reason}` : out.kind,
+  });
 
   if (out.kind === "stopped") {
     if (stop.by) return { kind: "settled", ...stop.by };
