@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { USER_ROLES } from "./constants.js";
-import { alertDefinition } from "./alertRouting.js";
+import { alertDefinition, alertMemberCanReceive } from "./alertRouting.js";
 import { surfaceAllowed } from "./surfaces.js";
 import { SURFACES } from "./surfaceCatalogue.js";
 import { NAV_SURFACES } from "./surfaceLookups.js";
@@ -16,8 +16,9 @@ import { NAV_SURFACES } from "./surfaceLookups.js";
  *  - LEAVING WIDENS IT. A child answers to its parent's key but keeps its OWN gate and starts on for
  *    every role unless it says otherwise, so a STAFF child under an admin screen would open to every
  *    office role — the opposite of leaving. Each must be admin-gated itself.
- *  - THE EMAIL LOSES ITS READERS. The daily briefing's readers were "whoever can open Briefings"; with
- *    that page admin-only, a fleet manager would silently stop receiving the email the owner kept.
+ *  - THE EMAIL LOSES, OR GAINS, READERS. The briefing's readers were "whoever can open Briefings"; with that
+ *    page admin-only a fleet manager would silently stop receiving the email the owner kept, and with no gate at
+ *    all an accountant would start to be offered it (CI caught that one, 2026-12-04).
  */
 const OPS = ["ops.overview", "ops.briefings", "ops.review"] as const;
 const surface = (key: string) => SURFACES.find((s) => s.key === key)!;
@@ -36,9 +37,14 @@ describe("the Operations screens are out of the product's doors (ORC-W0)", () =>
     }
   });
 
-  it("the daily briefing still reaches admins and fleet managers: its readers are the routing, not the page", () => {
-    const daily = alertDefinition("ops_briefing_daily");
-    expect(daily.surface).toBeUndefined();
-    expect(daily.defaults.map((d) => d.recipientKey).sort()).toEqual(["admin", "fleet_manager"]);
+  it("the briefing emails keep exactly the audience the page gave them: Q-ORC7's three roles, defaults unchanged", () => {
+    for (const key of ["ops_briefing_daily", "ops_briefing_weekly"] as const) {
+      const def = alertDefinition(key);
+      expect(def.surface).toBeUndefined();
+      expect([...(def.roles ?? [])].sort()).toEqual(["admin", "fleet_manager", "safety_manager"]);
+      for (const r of OFFICE_ROLES)
+        expect(alertMemberCanReceive({ userId: `u-${r}`, role: r }, def), `${key} for ${r}`).toBe(["admin", "fleet_manager", "safety_manager"].includes(r));
+    }
+    expect(alertDefinition("ops_briefing_daily").defaults.map((d) => d.recipientKey).sort()).toEqual(["admin", "fleet_manager"]);
   });
 });
