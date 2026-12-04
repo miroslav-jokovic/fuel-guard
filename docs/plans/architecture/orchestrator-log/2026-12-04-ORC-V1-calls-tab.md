@@ -43,3 +43,10 @@ deleting a transcript never deletes an opt-out.
 - **Q-ORC51. How long is a call transcript kept?** (a) 1 year, then deleted by the retention job — recommended.
   The summary, outcome and any opt-out are kept forever anyway. (b) 4 years, to match the TCPA limitation
   period the consent tables are kept for. (c) 90 days.
+
+## Owner ruling, 2026-12-04 (later)
+
+- **D-ORC100. A call transcript is kept 1 year, then deleted by the retention job (Q-ORC51 → (a)).** The
+  transcript table is NOT added to `RETENTION_FORBIDDEN`. The call's `communication_events` row (summary,
+  outcome, cost) and any `driver_message_optouts` row are kept forever, as they already are. V1's migration
+  creates the transcript table with the age-out rule in the same PR.
