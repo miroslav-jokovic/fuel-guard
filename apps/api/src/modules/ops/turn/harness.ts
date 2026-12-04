@@ -24,6 +24,18 @@ const no = (check: OpsHarnessCheck, more = ""): HarnessVerdict => ({ ok: false, 
 /** The step key a model's action is recorded and keyed under: the capability's own name, one per cycle (D-ORC62). */
 export const workerActionStepKey = (capability: string) => `w_${capability.split(".").pop()!.replace(/[^a-z0-9_]/g, "_")}`.slice(0, 63);
 
+/**
+ * The key one worker action is recorded under (lane P for ORC-I1, on RED's behalf): `w_<capability>`, or, when the
+ * tool's plan names a variant, `w_<capability>_<variant>` — idling's `w_notify_driver_first` says WHICH message it
+ * was, so the playbook's own record (`ownRecord`) spaces the next one and counts it against the driver's day, as it
+ * does the code rule's `first`. A plan key outside that shape is replaced by the base: the model never names a key.
+ */
+function workerStepKey(name: string, planned: string): string {
+  const base = workerActionStepKey(name);
+  return planned.startsWith(`${base}_`) && /^[a-z][a-z0-9_]{0,62}$/.test(planned) ? planned : base;
+}
+const isWorkerStepOf = (name: string, key: string) => key === workerActionStepKey(name) || key.startsWith(`${workerActionStepKey(name)}_`);
+
 const SLOT = /\{([a-z_]+)\}/g;
 const LINK = /https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|org|io|co|us|ly|app)\b/i;
 
@@ -105,6 +117,6 @@ export async function checkAction(h: HarnessContext, tool: OpsWorkerActionTool<u
   // 10. The frame.
   if (frame && !frame.ok) return no("frame_failed", frame.why);
   // 11. Once per cycle.
-  if (h.taken.has(workerActionStepKey(name))) return no("already_done");
-  return { ok: true, planned: { ...planned, stepKey: workerActionStepKey(name) } };
+  if ([...h.taken].some((k) => isWorkerStepOf(name, k))) return no("already_done");
+  return { ok: true, planned: { ...planned, stepKey: workerStepKey(name, planned.stepKey) } };
 }

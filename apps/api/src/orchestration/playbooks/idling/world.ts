@@ -54,13 +54,26 @@ export const WORLD_TTL_MS = 20_000;
 const OWN_RECORD_MS = 24 * 3_600_000;
 const KINDS: readonly string[] = ["first", "second", "evening"] satisfies IdleTextKind[];
 
-/** The playbook's acts by stop and by driver, from its own steps. */
+/**
+ * The worker's message of one kind is recorded as `w_notify_driver_<kind>` (`idlingWorkerKind`, harness
+ * `workerStepKey`): the turn wakes only when the rule says that kind is due, and the model's message stands in for it.
+ */
+export const IDLING_WORKER_STEP_PREFIX = "w_notify_driver_";
+
+/** The kind a step key records: the code rule's `first`, or the worker's `w_notify_driver_first`; else null. */
+export function idlingStepKind(stepKey: string): IdleTextKind | null {
+  const k = stepKey.startsWith(IDLING_WORKER_STEP_PREFIX) ? stepKey.slice(IDLING_WORKER_STEP_PREFIX.length) : stepKey;
+  return KINDS.includes(k) ? (k as IdleTextKind) : null;
+}
+
+/** The playbook's acts by stop and by driver, from its own steps — the code rule's and the worker's alike. */
 export function ownRecord(acts: readonly OpsActRecord[]): { byStop: Map<string, IdleTextFacts["episode"]["textsSent"]>; byDriver: Map<string, string[]> } {
   const byStop = new Map<string, IdleTextFacts["episode"]["textsSent"]>();
   const byDriver = new Map<string, string[]>();
   for (const a of acts) {
-    if (!KINDS.includes(a.stepKey)) continue;
-    if (a.sourceId) byStop.set(a.sourceId, [...(byStop.get(a.sourceId) ?? []), { kind: a.stepKey as IdleTextKind, at: a.at }]);
+    const kind = idlingStepKind(a.stepKey);
+    if (!kind) continue;
+    if (a.sourceId) byStop.set(a.sourceId, [...(byStop.get(a.sourceId) ?? []), { kind, at: a.at }]);
     if (a.driverId) byDriver.set(a.driverId, [...(byDriver.get(a.driverId) ?? []), a.at]);
   }
   return { byStop, byDriver };
