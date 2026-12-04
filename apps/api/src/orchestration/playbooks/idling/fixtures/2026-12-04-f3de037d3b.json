@@ -1,0 +1,68 @@
+{
+ "name": "2026-12-04-f3de037d3b",
+ "about": "Idling stop of 2026-12-04 in CA, 19 min: held throughout; ended engine_off.",
+ "input": {
+  "points": [
+   {
+    "at": "2026-12-04T01:25:52.767646+00:00",
+    "kind": "verify",
+    "attempt": 1,
+    "recorded": "hold:not_idle",
+    "facts": {
+     "gate": {
+      "hos": null,
+      "now": "2026-12-04T01:25:50.403Z",
+      "stops": [],
+      "yards": [],
+      "driver": null,
+      "hasApu": null,
+      "episode": {
+       "state": "CA",
+       "latest": {
+        "lat": 34.994677,
+        "lng": -109.990782,
+        "speedMph": 0,
+        "sampledAt": "2026-12-04T01:24:23.53+00:00",
+        "engineState": "Off"
+       },
+       "idleSince": "2026-12-04T01:06:12+00:00",
+       "startedAt": {
+        "lat": 34.994677,
+        "lng": -109.990782
+       },
+       "textsSent": []
+      },
+      "airTempF": null,
+      "ptoActive": null,
+      "incidentDriverId": null
+     },
+     "open": true,
+     "carrier": "Carrier",
+     "driverId": null,
+     "position": {
+      "sampledAt": "2026-12-04T01:24:23.53+00:00"
+     },
+     "unitNumber": "",
+     "idleMinutes": 19.64005
+    }
+   }
+  ]
+ },
+ "expect": "held",
+ "outcome": {
+  "run_state": "resolved",
+  "run_outcome": "fixed",
+  "run_reason": null,
+  "episode_end_reason": "engine_off",
+  "ended_min_after_first_text": null,
+  "stopped_within_15_min": null,
+  "idle_minutes": 19,
+  "texted_by_idle_texts": []
+ },
+ "recorded": {
+  "source": "production",
+  "exported_at": "2026-12-04T14:59:06.695Z",
+  "playbook_version": 1,
+  "anonymised": true
+ }
+}

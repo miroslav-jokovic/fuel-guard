@@ -154,6 +154,39 @@ export function leadFromManual(input: ManualLead): LeadProjection {
   };
 }
 
+// ── a driver's referral from the app (DRIVER-APP-ENTERPRISE-PLAN DF-19, S8h) ──────────────────────
+/**
+ * A driver names somebody who should drive for the carrier. It enters by the SAME door as every lead (the sink's
+ * `acceptLeadProjection`: stored once, matched as a person, owned, rung), channel `referral` — the channel a recruiter
+ * already uses for a referral told to them by phone. A phone is required: a recruiter calls a referral, and a name
+ * alone cannot be matched to anybody (D-LS10). The outbox record id is the lead's `external_ref`, so a replayed send
+ * is the same lead, never a second (0553's unique (org, channel, external_ref)). No bonus is promised (X9).
+ */
+export const driverReferralRequestSchema = z.object({
+  action_id: recordId(),
+  full_name: z.string().trim().min(2).max(200),
+  phone: z.string().trim().max(40).refine((v) => normalisePhone(v) !== null, "Enter a 10-digit US number, or +country code"),
+  note: z.string().trim().max(1000).nullish(),
+});
+export type DriverReferralRequest = z.infer<typeof driverReferralRequestSchema>;
+
+/** The lead a driver's referral becomes. Who referred is kept in the raw payload, where the office's drawer reads it. */
+export function leadFromDriverReferral(input: DriverReferralRequest, referredByDriverId: string): LeadProjection {
+  return {
+    channel: "referral",
+    external_ref: input.action_id,
+    source: "driver_app",
+    campaign_ref: null,
+    opening_id: null,
+    platform_created_at: null,
+    raw: { entered: "driver_app", referred_by_driver_id: referredByDriverId, phone: input.phone, note: input.note ?? null },
+    answers: {},
+    full_name: normaliseName(input.full_name),
+    phone_e164: normalisePhone(input.phone),
+    email_lower: null,
+  };
+}
+
 /**
  * One call, text or email a person made to a lead, or took from one (`recruiting_contacts`, 0553; D-LS6: "all
  * the contacts will be done by real persons", so this is what a person writes down afterwards, never a record

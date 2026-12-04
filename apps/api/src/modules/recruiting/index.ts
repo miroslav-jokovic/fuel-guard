@@ -30,6 +30,8 @@ export { returnToDutyBlocked, returnToDutyStanding } from "./returnToDuty.js";
 export { partOneFactsForMedstop } from "./medstopApplicantFacts.js";
 // The LeadSink every platform lead enters by (D-AD17): the ads module's intake (B4) is handed this, never a table.
 export { recruitingLeadSink } from "./leads/leadSink.js";
+// DF-19 (S8h): a driver's referral from the app, through the sink's one road.
+export { acceptDriverReferral } from "./leads/driverReferral.js";
 export { processTenstreetPost } from "./tenstreet/processPost.js";
 export { tenstreetBootWarning } from "./tenstreet/receive.js";
 export { TENSTREET_WEBHOOK_PATH, tenstreetWebhookRouter } from "./routes/tenstreetWebhook.js";

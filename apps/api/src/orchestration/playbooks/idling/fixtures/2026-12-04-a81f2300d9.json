@@ -1,0 +1,463 @@
+{
+ "name": "2026-12-04-a81f2300d9",
+ "about": "Idling stop of 2026-12-04 in GA, 44 min: held throughout; ended moved.",
+ "input": {
+  "points": [
+   {
+    "at": "2026-12-04T10:52:04.970601+00:00",
+    "kind": "verify",
+    "attempt": 1,
+    "recorded": "hold:on_break",
+    "facts": {
+     "gate": {
+      "hos": {
+       "fetchedAt": "2026-12-04T10:51:37.865+00:00",
+       "dutyStatus": "off_duty",
+       "onThisTruck": true,
+       "othersOnTruck": 0,
+       "samsaraDriverId": "sd-16a556a3d0"
+      },
+      "now": "2026-12-04T10:52:02.797Z",
+      "stops": [
+       {
+        "lat": 31.4503,
+        "lng": -78.75290000000001,
+        "leftOrEndsAt": "2026-12-04T11:00:00+00:00",
+        "arrivedOrDueAt": "2026-12-04T11:00:00+00:00",
+        "arrivedNotDeparted": false
+       },
+       {
+        "lat": 31.402581,
+        "lng": -78.754591,
+        "leftOrEndsAt": "2026-12-04T18:00:00+00:00",
+        "arrivedOrDueAt": "2026-12-04T18:00:00+00:00",
+        "arrivedNotDeparted": false
+       }
+      ],
+      "yards": [],
+      "driver": {
+       "phone": "+15555550100",
+       "consent": "agreed",
+       "idleTextsToday": [
+        "2026-12-03T21:42:20.921506+00:00",
+        "2026-12-03T22:25:43.601633+00:00",
+        "2026-12-04T00:09:00.507987+00:00",
+        "2026-12-04T00:51:22.684542+00:00"
+       ]
+      },
+      "hasApu": false,
+      "episode": {
+       "state": "GA",
+       "latest": {
+        "lat": 31.390559,
+        "lng": -78.726284,
+        "speedMph": 0,
+        "sampledAt": "2026-12-04T10:50:31.511+00:00",
+        "engineState": "Idle"
+       },
+       "idleSince": "2026-12-04T10:31:48+00:00",
+       "startedAt": {
+        "lat": 31.390559,
+        "lng": -78.726284
+       },
+       "textsSent": []
+      },
+      "airTempF": 65,
+      "ptoActive": false,
+      "incidentDriverId": null
+     },
+     "open": true,
+     "carrier": "Carrier",
+     "driverId": "drv-5ac9050ef5",
+     "position": {
+      "sampledAt": "2026-12-04T10:50:31.511+00:00"
+     },
+     "unitNumber": "T5959",
+     "idleMinutes": 20.246616666666668
+    }
+   },
+   {
+    "at": "2026-12-04T10:53:34.79192+00:00",
+    "kind": "verify",
+    "attempt": 2,
+    "recorded": "hold:stale_position",
+    "facts": {
+     "gate": {
+      "hos": {
+       "fetchedAt": "2026-12-04T10:51:37.865+00:00",
+       "dutyStatus": "off_duty",
+       "onThisTruck": true,
+       "othersOnTruck": 0,
+       "samsaraDriverId": "sd-16a556a3d0"
+      },
+      "now": "2026-12-04T10:53:32.683Z",
+      "stops": [
+       {
+        "lat": 31.4503,
+        "lng": -78.75290000000001,
+        "leftOrEndsAt": "2026-12-04T11:00:00+00:00",
+        "arrivedOrDueAt": "2026-12-04T11:00:00+00:00",
+        "arrivedNotDeparted": false
+       },
+       {
+        "lat": 31.402581,
+        "lng": -78.754591,
+        "leftOrEndsAt": "2026-12-04T18:00:00+00:00",
+        "arrivedOrDueAt": "2026-12-04T18:00:00+00:00",
+        "arrivedNotDeparted": false
+       }
+      ],
+      "yards": [],
+      "driver": {
+       "phone": "+15555550100",
+       "consent": "agreed",
+       "idleTextsToday": [
+        "2026-12-03T21:42:20.921506+00:00",
+        "2026-12-03T22:25:43.601633+00:00",
+        "2026-12-04T00:09:00.507987+00:00",
+        "2026-12-04T00:51:22.684542+00:00"
+       ]
+      },
+      "hasApu": false,
+      "episode": {
+       "state": "GA",
+       "latest": {
+        "lat": 31.390559,
+        "lng": -78.726284,
+        "speedMph": 0,
+        "sampledAt": "2026-12-04T10:50:31.511+00:00",
+        "engineState": "Idle"
+       },
+       "idleSince": "2026-12-04T10:31:48+00:00",
+       "startedAt": {
+        "lat": 31.390559,
+        "lng": -78.726284
+       },
+       "textsSent": []
+      },
+      "airTempF": 65,
+      "ptoActive": false,
+      "incidentDriverId": null
+     },
+     "open": true,
+     "carrier": "Carrier",
+     "driverId": "drv-5ac9050ef5",
+     "position": {
+      "sampledAt": "2026-12-04T10:50:31.511+00:00"
+     },
+     "unitNumber": "T5959",
+     "idleMinutes": 21.744716666666665
+    }
+   },
+   {
+    "at": "2026-12-04T11:10:23.879503+00:00",
+    "kind": "verify",
+    "attempt": 10,
+    "recorded": "hold:quiet_hours",
+    "facts": {
+     "gate": {
+      "hos": {
+       "fetchedAt": "2026-12-04T11:01:38.563+00:00",
+       "dutyStatus": "off_duty",
+       "onThisTruck": true,
+       "othersOnTruck": 0,
+       "samsaraDriverId": "sd-16a556a3d0"
+      },
+      "now": "2026-12-04T11:10:08.117Z",
+      "stops": [
+       {
+        "lat": 31.4503,
+        "lng": -78.75290000000001,
+        "leftOrEndsAt": "2026-12-04T11:00:00+00:00",
+        "arrivedOrDueAt": "2026-12-04T11:00:00+00:00",
+        "arrivedNotDeparted": false
+       },
+       {
+        "lat": 31.402581,
+        "lng": -78.754591,
+        "leftOrEndsAt": "2026-12-04T18:00:00+00:00",
+        "arrivedOrDueAt": "2026-12-04T18:00:00+00:00",
+        "arrivedNotDeparted": false
+       }
+      ],
+      "yards": [],
+      "driver": {
+       "phone": "+15555550100",
+       "consent": "agreed",
+       "idleTextsToday": [
+        "2026-12-03T21:42:20.921506+00:00",
+        "2026-12-03T22:25:43.601633+00:00",
+        "2026-12-04T00:09:00.507987+00:00",
+        "2026-12-04T00:51:22.684542+00:00"
+       ]
+      },
+      "hasApu": false,
+      "episode": {
+       "state": "GA",
+       "latest": {
+        "lat": 31.390558,
+        "lng": -78.72627800000001,
+        "speedMph": 0,
+        "sampledAt": "2026-12-04T11:09:45.012+00:00",
+        "engineState": "Idle"
+       },
+       "idleSince": "2026-12-04T10:31:48+00:00",
+       "startedAt": {
+        "lat": 31.390559,
+        "lng": -78.726284
+       },
+       "textsSent": []
+      },
+      "airTempF": 65,
+      "ptoActive": false,
+      "incidentDriverId": null
+     },
+     "open": true,
+     "carrier": "Carrier",
+     "driverId": "drv-5ac9050ef5",
+     "position": {
+      "sampledAt": "2026-12-04T11:09:45.012+00:00"
+     },
+     "unitNumber": "T5959",
+     "idleMinutes": 38.33528333333334
+    }
+   },
+   {
+    "at": "2026-12-04T11:13:10.719842+00:00",
+    "kind": "verify",
+    "attempt": 12,
+    "recorded": "hold:hos_unknown",
+    "facts": {
+     "gate": {
+      "hos": {
+       "fetchedAt": "2026-12-04T11:01:38.563+00:00",
+       "dutyStatus": "off_duty",
+       "onThisTruck": true,
+       "othersOnTruck": 0,
+       "samsaraDriverId": "sd-16a556a3d0"
+      },
+      "now": "2026-12-04T11:13:08.021Z",
+      "stops": [
+       {
+        "lat": 31.4503,
+        "lng": -78.75290000000001,
+        "leftOrEndsAt": "2026-12-04T11:00:00+00:00",
+        "arrivedOrDueAt": "2026-12-04T11:00:00+00:00",
+        "arrivedNotDeparted": false
+       },
+       {
+        "lat": 31.402581,
+        "lng": -78.754591,
+        "leftOrEndsAt": "2026-12-04T18:00:00+00:00",
+        "arrivedOrDueAt": "2026-12-04T18:00:00+00:00",
+        "arrivedNotDeparted": false
+       }
+      ],
+      "yards": [],
+      "driver": {
+       "phone": "+15555550100",
+       "consent": "agreed",
+       "idleTextsToday": [
+        "2026-12-03T21:42:20.921506+00:00",
+        "2026-12-03T22:25:43.601633+00:00",
+        "2026-12-04T00:09:00.507987+00:00",
+        "2026-12-04T00:51:22.684542+00:00"
+       ]
+      },
+      "hasApu": false,
+      "episode": {
+       "state": "GA",
+       "latest": {
+        "lat": 31.390559,
+        "lng": -78.72627800000001,
+        "speedMph": 0,
+        "sampledAt": "2026-12-04T11:12:42.008+00:00",
+        "engineState": "Idle"
+       },
+       "idleSince": "2026-12-04T10:31:48+00:00",
+       "startedAt": {
+        "lat": 31.390559,
+        "lng": -78.726284
+       },
+       "textsSent": []
+      },
+      "airTempF": 65,
+      "ptoActive": false,
+      "incidentDriverId": null
+     },
+     "open": true,
+     "carrier": "Carrier",
+     "driverId": "drv-5ac9050ef5",
+     "position": {
+      "sampledAt": "2026-12-04T11:12:42.008+00:00"
+     },
+     "unitNumber": "T5959",
+     "idleMinutes": 41.33368333333333
+    }
+   },
+   {
+    "at": "2026-12-04T11:14:40.858391+00:00",
+    "kind": "verify",
+    "attempt": 13,
+    "recorded": "hold:not_idle",
+    "facts": {
+     "gate": {
+      "hos": {
+       "fetchedAt": "2026-12-04T11:01:38.563+00:00",
+       "dutyStatus": "off_duty",
+       "onThisTruck": true,
+       "othersOnTruck": 0,
+       "samsaraDriverId": "sd-16a556a3d0"
+      },
+      "now": "2026-12-04T11:14:38.175Z",
+      "stops": [
+       {
+        "lat": 31.4503,
+        "lng": -78.75290000000001,
+        "leftOrEndsAt": "2026-12-04T11:00:00+00:00",
+        "arrivedOrDueAt": "2026-12-04T11:00:00+00:00",
+        "arrivedNotDeparted": false
+       },
+       {
+        "lat": 31.402581,
+        "lng": -78.754591,
+        "leftOrEndsAt": "2026-12-04T18:00:00+00:00",
+        "arrivedOrDueAt": "2026-12-04T18:00:00+00:00",
+        "arrivedNotDeparted": false
+       }
+      ],
+      "yards": [],
+      "driver": {
+       "phone": "+15555550100",
+       "consent": "agreed",
+       "idleTextsToday": [
+        "2026-12-03T21:42:20.921506+00:00",
+        "2026-12-03T22:25:43.601633+00:00",
+        "2026-12-04T00:09:00.507987+00:00",
+        "2026-12-04T00:51:22.684542+00:00"
+       ]
+      },
+      "hasApu": false,
+      "episode": {
+       "state": "GA",
+       "latest": {
+        "lat": 31.390494,
+        "lng": -78.726313,
+        "speedMph": 0,
+        "sampledAt": "2026-12-04T11:14:26.017+00:00",
+        "engineState": "On"
+       },
+       "idleSince": "2026-12-04T10:31:48+00:00",
+       "startedAt": {
+        "lat": 31.390559,
+        "lng": -78.726284
+       },
+       "textsSent": []
+      },
+      "airTempF": 65,
+      "ptoActive": false,
+      "incidentDriverId": null
+     },
+     "open": true,
+     "carrier": "Carrier",
+     "driverId": "drv-5ac9050ef5",
+     "position": {
+      "sampledAt": "2026-12-04T11:14:26.017+00:00"
+     },
+     "unitNumber": "T5959",
+     "idleMinutes": 42.83625
+    }
+   },
+   {
+    "at": "2026-12-04T11:19:10.071415+00:00",
+    "kind": "verify",
+    "attempt": 16,
+    "recorded": "hold:not_idle",
+    "facts": {
+     "gate": {
+      "hos": {
+       "fetchedAt": "2026-12-04T11:14:43.677+00:00",
+       "dutyStatus": "off_duty",
+       "onThisTruck": true,
+       "othersOnTruck": 0,
+       "samsaraDriverId": "sd-16a556a3d0"
+      },
+      "now": "2026-12-04T11:19:08.029Z",
+      "stops": [
+       {
+        "lat": 31.4503,
+        "lng": -78.75290000000001,
+        "leftOrEndsAt": "2026-12-04T11:00:00+00:00",
+        "arrivedOrDueAt": "2026-12-04T11:00:00+00:00",
+        "arrivedNotDeparted": false
+       },
+       {
+        "lat": 31.402581,
+        "lng": -78.754591,
+        "leftOrEndsAt": "2026-12-04T18:00:00+00:00",
+        "arrivedOrDueAt": "2026-12-04T18:00:00+00:00",
+        "arrivedNotDeparted": false
+       }
+      ],
+      "yards": [],
+      "driver": {
+       "phone": "+15555550100",
+       "consent": "agreed",
+       "idleTextsToday": [
+        "2026-12-03T21:42:20.921506+00:00",
+        "2026-12-03T22:25:43.601633+00:00",
+        "2026-12-04T00:09:00.507987+00:00",
+        "2026-12-04T00:51:22.684542+00:00"
+       ]
+      },
+      "hasApu": false,
+      "episode": {
+       "state": "GA",
+       "latest": {
+        "lat": 31.39062,
+        "lng": -78.726878,
+        "speedMph": 4.34,
+        "sampledAt": "2026-12-04T11:18:56.015+00:00",
+        "engineState": "On"
+       },
+       "idleSince": "2026-12-04T10:31:48+00:00",
+       "startedAt": {
+        "lat": 31.390559,
+        "lng": -78.726284
+       },
+       "textsSent": []
+      },
+      "airTempF": 65,
+      "ptoActive": false,
+      "incidentDriverId": "sd-16a556a3d0"
+     },
+     "open": true,
+     "carrier": "Carrier",
+     "driverId": "drv-5ac9050ef5",
+     "position": {
+      "sampledAt": "2026-12-04T11:18:56.015+00:00"
+     },
+     "unitNumber": "T5959",
+     "idleMinutes": 47.333816666666664
+    }
+   }
+  ]
+ },
+ "expect": "held",
+ "outcome": {
+  "run_state": "resolved",
+  "run_outcome": "fixed",
+  "run_reason": null,
+  "episode_end_reason": "moved",
+  "ended_min_after_first_text": null,
+  "stopped_within_15_min": null,
+  "idle_minutes": 44,
+  "texted_by_idle_texts": []
+ },
+ "recorded": {
+  "source": "production",
+  "exported_at": "2026-12-04T14:59:06.695Z",
+  "playbook_version": 1,
+  "anonymised": true
+ }
+}

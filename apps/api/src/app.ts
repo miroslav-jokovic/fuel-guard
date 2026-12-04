@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import express, { type Express, type RequestHandler } from "express";
 import cors from "cors";
 import rateLimit from "express-rate-limit";
@@ -41,6 +42,7 @@ import { dispatchLinksRouter, lumperCasesRouter, lumperReminderSettingsRouter, t
 import { brokerMailRouter } from "./modules/broker-mail/index.js";
 import { followUpsRouter } from "./modules/followups/index.js";
 import { operationsOverviewRouter, opsPlaybooks, opsSettingsRouter } from "./orchestration/opsRegistry.js";
+import { driverLineZones } from "./orchestration/driverLineZones.js";
 import { fuelingRouter } from "./routes/fueling.js";
 import { fuelCardCapabilityRouter } from "./modules/efs/router.js";
 import { fuelCardEchoScanRouter } from "./modules/efs/routes/echoScan.js";
@@ -58,7 +60,7 @@ import { fuelCardsRouter } from "./modules/efs/routes/read.js";
 import { fuelCardVendorRateLimitKey, skipFuelCardVendorRateLimit } from "./modules/efs/routes/vendorRateLimit.js";
 import { webhooksRouter } from "./routes/webhooks.js";
 import { samsaraWebhookBootWarning } from "./modules/samsara/index.js";
-import { jobsRouter, orgTimezone } from "./modules/org/index.js";
+import { getCarrierIdentity, jobsRouter } from "./modules/org/index.js";
 import { documentsRouter } from "./modules/document-reading/index.js";
 import { dispatchRouter } from "./modules/loads/index.js";
 import { liveMapRouter } from "./modules/livemap/index.js";
@@ -70,7 +72,7 @@ import { hazmatRouter, meHazmatRouter, publicHazmatRouter } from "./modules/hazm
 import { applicantTrainingTexter, publicApplicationRouter, publicCareersRouter, turnstileBootWarning, recordOrderedDrugTest, recruitingBriefSource, recruitingLeadSources, recruitmentRouter, releaseOrderedDrugTest, TENSTREET_WEBHOOK_PATH, tenstreetBootWarning, tenstreetWebhookRouter } from "./modules/recruiting/index.js";
 import { complianceRouter } from "./modules/evidence/index.js";
 import { driverAppSettingsRouter, meRouter } from "./modules/driver-app/index.js";
-import { alertRoutingRouter, chatRouters, driverLineTexter, myAlertsRouter, notificationsRouter, messagesRouter } from "./modules/messaging/index.js";
+import { alertRoutingRouter, chatRouters, driverConsentRouter, driverLineTexter, myAlertsRouter, notificationsRouter, messagesRouter } from "./modules/messaging/index.js";
 import { readMemberRosterPhones, rosterArchiveRouter, rosterCredentialsRouter, rosterDriversRouter, rosterHomeTimeRouter, rosterSevenDayRouter } from "./modules/roster/index.js";
 import { unitNotesRouter } from "./modules/roster/notes/routes.js";
 import { authRouter } from "./routes/auth.js";
@@ -217,7 +219,7 @@ function mountApiRouters(app: Express, env: Env): void {
   app.use("/api/me/second-factor", secondFactorRouter()); // two-step sign-in by emailed code (IA-S1 rev 2): status, send, enter — the one router a token owing its code may call
   app.use("/api/me/sessions", mySessionsRouter()); // signed-in devices, the caller's own (IA-S3) — before /api/me so this prefix wins
   app.use("/api/me/devices", myDevicesRouter()); // devices remembered past sign-out, the caller's own (IA-S6) — before /api/me so this prefix wins
-  app.use("/api/me", meRouter()); // driver self-view: profile, loads, score, shift/duty (sub-paths of /api/me)
+  app.use("/api/me", meRouter({ recipientsFor: leadRecipientsFor })); // driver self-view: profile, loads, score, shift/duty (sub-paths of /api/me)
   app.use("/api/messages", messagesRouter()); // driver ↔ dispatch messaging
   app.use("/api/chat", chatRouters()); // office chat (OFFICE-CHAT-PLAN CH1b) and, at /compliance, its console (CHA2)
   app.use("/api/members", membersRouter());
@@ -268,7 +270,11 @@ function mountApiRouters(app: Express, env: Env): void {
   app.use("/api/tolls", tollsRouter()); // toll tags on trucks, gated on equipment (TOLLS-PER-TRUCK-PLAN TL2)
   // Safety → Training (SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS): gated safety + the training module. Applicants are texted by
   // recruiting's texter on their own number (D-TR11); everybody else on messaging's driver-operations line (D-TR19).
-  app.use("/api/training", trainingRouter({ texter: { applicants: applicantTrainingTexter, drivers: driverLineTexter(orgTimezone) } }));
+  app.use("/api/training", trainingRouter({ texter: { applicants: applicantTrainingTexter, drivers: driverLineTexter(driverLineZones) } }));
+  // ORC-CN0 (Q-ORC45 (a)): a driver's consent to texts and automated calls, recorded from the driver's page. The
+  // script names the carrier, so its name is handed in (messaging may not import org).
+  const carrierName = async (admin: SupabaseClient, orgId: string) => { const c = await getCarrierIdentity(admin, orgId); return "name" in c ? c.name : ""; };
+  app.use("/api/driver-consent", driverConsentRouter({ texter: driverLineTexter(driverLineZones), carrierName }));
   app.use("/api/lumper-cases", lumperCasesRouter()); // every load where we paid a lumper, and whether the revised RC is on file (LUMPER-REVISED-RC LRC3)
   app.use("/api/lumper-reminders/settings", lumperReminderSettingsRouter()); // the daily reminder's switch, on Settings › Notifications (LRC4, D-LRC9)
   app.use("/api/broker-mail", brokerMailRouter()); // the Broker mail page and Settings › Broker mail (BROKER-MAIL-READER-PLAN P2)

@@ -25,7 +25,7 @@ const record: BriefingRecord = {
   version: 1,
   kind: "daily",
   period: { from: "2026-12-01", to: "2026-12-01", label: "Tuesday 12/01/2026" },
-  // As stored before Q-ORC21: no `onCallWithoutNumber` key at all.
+  // As stored before Q-ORC21 and the 2026-12-04 lists: no `onCallWithoutNumber`, `idleTrucks` or `tires` key at all.
   view: { idle: null, fuelProblems: null, followUps: null, connectors: { needingAttention: 0, feeds: [] } } as unknown as BriefingRecord["view"],
   facts: ["Period: Tuesday 12/01/2026.", "Samsara data feeds: all on time."],
   paragraphs: ["Samsara data feeds: all on time."],
@@ -84,13 +84,14 @@ describe("GET /api/briefings", () => {
     const mine = await ask("admin", `/${MINE}`);
     expect(mine.status).toBe(200);
     // A briefing stored before Q-ORC21 reads with no on-call list, never an empty one that says "nobody".
-    expect(mine.body.record).toEqual({ ...record, view: { ...record.view, onCallWithoutNumber: null } });
+    expect(mine.body.record).toEqual({ ...record, view: { ...record.view, onCallWithoutNumber: null, idleTrucks: null, tires: null } });
     expect((await ask("admin", `/${THEIRS}`)).status).toBe(404);
     expect((await ask("admin", "/not-an-id")).status).toBe(404);
   });
 
-  it("is behind the Briefings screen: a fleet manager by default, a dispatcher not", async () => {
-    expect((await ask("fleet_manager")).status).toBe(200);
+  it("is behind the Briefings screen, admin-only since ORC-W0 (D-ORC57): a fleet manager and a dispatcher not", async () => {
+    expect((await ask("admin")).status).toBe(200);
+    expect((await ask("fleet_manager")).status).toBe(403);
     expect((await ask("dispatcher")).status).toBe(403);
   });
 });

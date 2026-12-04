@@ -18,6 +18,46 @@ import { z } from "zod";
 const hoursSchema = z.number().nonnegative();
 const moneySchema = z.number().nullable();
 
+const count = z.number().int().nonnegative();
+
+export const briefingIdleTrucksViewSchema = z.object({
+  minHours: hoursSchema,
+  /** Every truck with any idle in the period. */
+  trucksIdled: count,
+  /** Of those, the ones at or over `minHours` — `rows` is the first of them, capped. */
+  trucksOverMin: count,
+  rows: z.array(
+    z.object({
+      unit: z.string(),
+      drivers: z.array(z.string()),
+      idleHours: hoursSchema,
+      /** Null: the Idling page could not judge this truck (too little coverage) — not known, never zero. */
+      avoidableHours: hoursSchema.nullable(),
+      avoidableUsd: moneySchema,
+      idlePct: z.number(),
+    }),
+  ),
+});
+export type BriefingIdleTrucksView = z.infer<typeof briefingIdleTrucksViewSchema>;
+
+export const briefingTiresViewSchema = z.object({
+  trucks: count,
+  trailers: count,
+  stillOn: count,
+  rows: z.array(
+    z.object({
+      kind: z.enum(["truck", "trailer"]),
+      unit: z.string(),
+      truck: z.string().nullable(),
+      driver: z.string().nullable(),
+      episodes: count,
+      hoursOn: hoursSchema.nullable(),
+      stillOn: z.boolean(),
+    }),
+  ),
+});
+export type BriefingTiresView = z.infer<typeof briefingTiresViewSchema>;
+
 export const briefingViewSchema = z.object({
   idle: z
     .object({
@@ -48,6 +88,16 @@ export const briefingViewSchema = z.object({
    * stored before 2026-12-03.
    */
   onCallWithoutNumber: z.array(z.string()).nullable().default(null),
+  /**
+   * Which trucks idled and who was in them (briefingDetail.ts) — to a reader who can open the Idling page;
+   * `avoidableUsd` null without `accounting`. Null otherwise, and on every briefing stored before 2026-12-04.
+   */
+  idleTrucks: briefingIdleTrucksViewSchema.nullable().default(null),
+  /**
+   * Trucks and trailers with a tire warning, and their drivers (briefingDetail.ts) — to a reader who can
+   * open the Follow-ups desk, where those warnings are worked. Null otherwise, and before 2026-12-04.
+   */
+  tires: briefingTiresViewSchema.nullable().default(null),
 });
 export type BriefingView = z.infer<typeof briefingViewSchema>;
 

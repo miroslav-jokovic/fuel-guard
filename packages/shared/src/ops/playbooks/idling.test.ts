@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { IDLE_TEXT_HOLDS, idleTextDecision, type IdleTextFacts } from "../../idleTexts.js";
 import { isRecheckHold } from "../playbookContract.js";
-import { IDLING_FINAL_HOLDS, IDLING_HOLDS, idlingDecision, idlingPlaybook, type IdlingFacts, type IdlingHold } from "./idling.js";
+import { IDLING_FINAL_HOLDS, IDLING_HOLDS, idleTextsHandedOver, idlingDecision, idlingPlaybook, type IdlingFacts, type IdlingHold } from "./idling.js";
 
 // ORC-P1 (OPERATIONS-ORCHESTRATOR-PLAN D-ORC20: "a gate test per hold reason"). The facts mirror idleTexts.test.ts:
 // a truck idling 25 minutes at noon Chicago (18:00Z), inside the texting window, every check passing.
@@ -89,7 +89,7 @@ describe("idling playbook (ORC-P1) — the gate is idleTextDecision", () => {
 
   it("declares every hold the gate can return, and only those: the send path's own two are not the gate's", () => {
     expect([...IDLING_HOLDS].sort()).toEqual((Object.keys(HOLD_CASES) as IdlingHold[]).sort());
-    expect(Object.keys(IDLE_TEXT_HOLDS).filter((h) => !IDLING_HOLDS.includes(h as IdlingHold)).sort()).toEqual(["send_failed", "stopped_before_text"]);
+    expect(Object.keys(IDLE_TEXT_HOLDS).filter((h) => !IDLING_HOLDS.includes(h as IdlingHold)).sort()).toEqual(["handed_to_playbook", "send_failed", "stopped_before_text"]);
   });
 
   it("re-checks every hold but STOP, a minute later — IDLE-TEXTS' cadence (ORC-K3b)", () => {
@@ -100,5 +100,20 @@ describe("idling playbook (ORC-P1) — the gate is idleTextDecision", () => {
 
   it("a closed episode's facts answer not_idle rather than throwing", () => {
     expect(idlingDecision({ ...wrap(gateFacts()), open: false, gate: null })).toEqual({ hold: "not_idle" });
+  });
+});
+
+describe("idleTextsHandedOver (D-ORC45: one-way)", () => {
+  it("hands over once the org's own idling setting may act, and not while it only watches", () => {
+    expect(idleTextsHandedOver({ playbookMode: "act", everActed: false })).toBe(true);
+    expect(idleTextsHandedOver({ playbookMode: "confirm", everActed: false })).toBe(true);
+    expect(idleTextsHandedOver({ playbookMode: "watch", everActed: false })).toBe(false);
+    expect(idleTextsHandedOver({ playbookMode: "off", everActed: false })).toBe(false);
+    // No row is the default mode (watch).
+    expect(idleTextsHandedOver({ playbookMode: null, everActed: false })).toBe(false);
+  });
+
+  it("never hands sending back after the worker acted, whatever the setting says now", () => {
+    for (const mode of ["off", "watch", null] as const) expect(idleTextsHandedOver({ playbookMode: mode, everActed: true })).toBe(true);
   });
 });

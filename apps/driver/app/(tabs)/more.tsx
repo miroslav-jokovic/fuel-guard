@@ -106,27 +106,27 @@ export default function More() {
         </View>
       </Section>
 
-      {scoreEnabled || messagesEnabled ? (
-        <Section title="Work">
-          <GroupedList>
-            {messagesEnabled ? (
-              <ListRow title="Messages" icon="mail" right={newCount(threads.data?.unread_total)} onPress={() => router.push('/messages')} />
-            ) : null}
-            {scoreEnabled ? (
-              <ListRow
-                title="Driver score"
-                icon="speed"
-                right={week ? (
-                  <AppText variant="supporting" tone="secondary" tabular>
-                    {[week.scoreValue, week.rankValue !== '—' ? week.rankValue : null].filter(Boolean).join(' · ')}
-                  </AppText>
-                ) : undefined}
-                onPress={() => router.push('/score')}
-              />
-            ) : null}
-          </GroupedList>
-        </Section>
-      ) : null}
+      {/* "Refer a driver" (DF-19) is always here: recruiting is not a switchable module, so every carrier takes leads. */}
+      <Section title="Work">
+        <GroupedList>
+          {messagesEnabled ? (
+            <ListRow title="Messages" icon="mail" right={newCount(threads.data?.unread_total)} onPress={() => router.push('/messages')} />
+          ) : null}
+          {scoreEnabled ? (
+            <ListRow
+              title="Driver score"
+              icon="speed"
+              right={week ? (
+                <AppText variant="supporting" tone="secondary" tabular>
+                  {[week.scoreValue, week.rankValue !== '—' ? week.rankValue : null].filter(Boolean).join(' · ')}
+                </AppText>
+              ) : undefined}
+              onPress={() => router.push('/score')}
+            />
+          ) : null}
+          <ListRow title="Refer a driver" subtitle="Send recruiting someone who should drive with us" icon="person" onPress={() => router.push('/refer')} />
+        </GroupedList>
+      </Section>
 
       <Section title="Settings">
         <GroupedList>

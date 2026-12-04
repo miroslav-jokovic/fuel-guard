@@ -14,7 +14,7 @@ const MESSAGE = "55555555-5555-4555-8555-555555555555";
 const COMM = "66666666-6666-4666-8666-666666666666";
 const NOW = new Date("2026-12-02T18:00:00Z"); // noon Central, inside the texting hours
 const env = testEnv({ SMS_PROVIDER: "telnyx", TELNYX_API_KEY: "k", TELNYX_DRIVERS_FROM: "+13125559999" });
-const texter = driverLineTexter(async () => "America/Chicago");
+const texter = driverLineTexter(async () => ["America/Chicago"]);
 const ctx = { orgId: ORG, policyRef: "policy:idling", now: NOW };
 const text = "Truck 765 has idled 40 min — please shut it down.";
 
