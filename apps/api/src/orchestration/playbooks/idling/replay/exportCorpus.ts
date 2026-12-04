@@ -19,7 +19,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { AT_STOP_METERS, metersBetween, type IdlingFacts } from "@silvicom/shared";
+import { AT_STOP_METERS, formatDisplayDateTime, metersBetween, type IdlingFacts } from "@silvicom/shared";
 import { loadEnv } from "../../../../env.js";
 import { getSupabaseAdmin } from "../../../../lib/supabaseAdmin.js";
 import { hereReverseGeocode } from "../../../../lib/hereGeocode.js";
@@ -81,7 +81,7 @@ export const SHEET_COLUMNS = [
 
 const END_WORDS: Record<string, string> = { engine_off: "engine turned off", moved: "truck drove on", engine_on: "engine left idle (running)", stale: "data stopped (unknown)" };
 const DUTY_WORDS: Record<string, string> = { off_duty: "off duty", sleeper: "sleeper berth", on_duty: "on duty", driving: "driving", yard_move: "yard move", personal_conveyance: "personal conveyance" };
-const central = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", dateStyle: "medium", timeStyle: "short" });
+const central = (iso: string) => formatDisplayDateTime(iso, "", "America/Chicago");
 
 async function sheetRows(sb: SupabaseClient, org: string, c: Corpus, rows: number, env: ReturnType<typeof loadEnv>): Promise<string[][]> {
   const cases = c.runs.flatMap((run) => {
