@@ -15,6 +15,7 @@ const STACK = "5a5a5a5a-1111-4222-8333-444444444444";
 const A = "3f2b9c1e-8d4a-4b6f-9e21-5c7a0d1e2f34";
 const B = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
 vi.mock("../../document-reading/index.js", () => ({
+  DOCUMENT_BUCKET: "document-intake",
   readOfBytes: async (_a: unknown, _o: unknown, sha: string) => ({ status: "done", sourceId: sha === "1".repeat(64) ? "src-1" : "other", readId: "r", failureCode: null, result: null, evidence: [] }),
 }));
 const { discardIntakeItem, fileIntakeItem } = await import("./paperIntakeFiling.js");
@@ -140,5 +141,46 @@ describe("fileIntakeItem (PI5)", () => {
     expect(patch).toEqual({ status: "discarded", decided_by: "u-1", decided_at: "2026-11-06T20:00:00.000Z", changed: false });
     const update = rec.forTable("file_intake_items").find((q) => q.write?.method === "update")!;
     expect(update.filters()).toContainEqual({ col: "status", val: "pending" });
+  });
+});
+
+// S8g (Q-DA4): a driver's own med card photo has no stack — its one page is the reader's stored original.
+describe("fileIntakeItem — a driver's own photo (S8g)", () => {
+  const PNG = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  const driverRec = (origin = "driver_scan") =>
+    createSupabaseRecorder({
+      tables: {
+        file_intake_items: [item({ batch_id: ITEM, source_id: "src-d", page_from: 1, page_to: 1, scope_subject_type: "driver", proposed_kind: "medical_card" })],
+        drivers: (q) => ({ data: q.filters().some((f) => f.col === "id" && f.val === A) ? [{ id: A, status: "active" }] : [] }),
+        paper_intake_stacks: [],
+        document_sources: [{ id: "src-d", origin }],
+        document_pages: [{ original_path: "org-1/src-d/p1.png" }],
+        documents: [],
+      },
+      rpc: { insert_certification: [{ id: ITEM, superseded_id: null }] },
+      storage: {
+        download: async () => ({ data: new Blob([new Uint8Array(PNG)]), error: null }),
+        upload: async (path: string) => ({ data: { path }, error: null }),
+      },
+    });
+
+  it("files it as a one-page PDF on the driver, with the med card's expiry the reviewer confirmed", async () => {
+    const rec = driverRec();
+    const out = await fileIntakeItem(rec.client, ORG, user(), ITEM, { driverId: A, kind: "medical_card", date: "2026-06-01", expiresOn: "2028-06-01" }, NOW);
+    expect(out).toEqual({ status: "filed", documentId: ITEM, certificationId: ITEM, recordId: null });
+    expect(rec.storageCalls().find((c) => c.fn === "download")?.bucket).toBe("document-intake");
+    const upload = rec.storageCalls().find((c) => c.bucket === "compliance-docs" && c.fn === "upload")!;
+    expect((upload.args[1] as Buffer).subarray(0, 5).toString()).toBe("%PDF-");
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("refuses a row whose source is not a driver's scan, writing nothing", async () => {
+    const rec = driverRec("upload");
+    const out = await fileIntakeItem(rec.client, ORG, user(), ITEM, { driverId: A, kind: "medical_card", date: "2026-06-01", expiresOn: "2028-06-01" }, NOW);
+    expect(out).toMatchObject({ code: "piece_missing" });
+    expect(writes(rec, "file_intake_items", "update")).toEqual([]);
   });
 });
