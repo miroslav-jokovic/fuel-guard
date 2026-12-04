@@ -1,7 +1,9 @@
 import { Router, type Request, type Response } from "express";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  ORG_CALL_LINES,
   changeEquipmentRequestSchema,
+  orgCallLines,
   endShiftRequestSchema,
   scoreLeaderboardEnabled,
   startShiftRequestSchema,
@@ -87,11 +89,18 @@ export function meRouter(): Router {
         (modules ?? []) as { module_key: string; enabled: boolean; config: Record<string, unknown> }[],
       );
 
-      // Q-LW7 (0709): the number "Call dispatch" dials. A failed read is "no number" — no button, not a broken bootstrap.
-      const { data: org } = await admin.from("organizations").select("dispatch_phone_e164").eq("id", orgId).maybeSingle();
-      const dispatchPhone = (org as { dispatch_phone_e164: string | null } | null)?.dispatch_phone_e164 ?? null;
+      // Q-LW7 (0709) and DF-8 (0712): the numbers the app's Call rows dial, from the one catalogue. A failed read is "no
+      // numbers" — no rows, not a broken bootstrap.
+      const { data: org } = await admin
+        .from("organizations")
+        .select(ORG_CALL_LINES.map((l) => l.column).join(", "))
+        .eq("id", orgId)
+        .maybeSingle();
+      const callLines = orgCallLines(org as Record<string, unknown> | null);
+      // `dispatchPhone` stays for apps that predate `callLines` (the hazmat screen's "Call dispatch").
+      const dispatchPhone = callLines.find((l) => l.key === "dispatch")?.phone ?? null;
 
-      res.json({ driver, vehicles: vehicles ?? [], modules: modules ?? [], features, dispatchPhone });
+      res.json({ driver, vehicles: vehicles ?? [], modules: modules ?? [], features, dispatchPhone, callLines });
     }),
   );
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View, useWindowDimensions } from 'react-native';
+import { Linking, View, useWindowDimensions } from 'react-native';
 import { Redirect, useRouter } from 'expo-router';
 import { messagePreview, sortThreads, threadTitle } from '@silvicom/shared';
 import {
@@ -25,6 +25,8 @@ import { useFeatures } from '@/session/useFeatures';
 import { useSession } from '@/session/SessionProvider';
 import { DrivingLock } from '@/features/motion/DrivingLock';
 import { showsTwoPanes } from '@/lib/windowClass';
+import { callRows } from '@/features/calls/callLinesModel';
+import { useDriverContext } from '@/session/useDriverContext';
 import { ThreadView } from './[id]';
 
 /**
@@ -49,6 +51,8 @@ function MessagesInboxScreen() {
   const threads = useThreads(features.enabled('messages'));
   const markRead = useMarkThreadRead();
   const startThread = useStartThread();
+  // DF-8 (S8c): the lines the office set; none set = no Call section.
+  const calls = callRows(useDriverContext().data?.callLines ?? []);
   const [composing, setComposing] = useState(false);
   const [draft, setDraft] = useState('');
   // S4.2: on an expanded window the thread opens beside the inbox instead of over it.
@@ -168,6 +172,16 @@ function MessagesInboxScreen() {
           </GroupedList>
         )}
       </Section>
+      {calls.length > 0 ? (
+        <Section title="Call">
+          <GroupedList>
+            {calls.map((c) => (
+              <ListRow key={c.key} icon="call" title={c.title} subtitle={c.subtitle} onPress={() => void Linking.openURL(c.url)} />
+            ))}
+          </GroupedList>
+        </Section>
+      ) : null}
+
       {composing ? (
         <Section>
           <Banner tone="info" message="Your message opens a conversation with your fleet’s dispatch team." />

@@ -59,6 +59,11 @@ const meDriverResponseFieldsSchema = z.object({
    * than its API still parses.
    */
   dispatchPhone: z.string().nullable().optional(),
+  /**
+   * Every line the office set, in `ORG_CALL_LINES` order (DF-8, S8c: dispatch, safety, payroll) — only the set ones, so
+   * the app's Call rows are exactly this list. Optional so an app newer than its API still parses (it then has none).
+   */
+  callLines: z.array(z.object({ key: z.enum(["dispatch", "safety", "payroll"]), label: z.string(), phone: z.string() })).optional(),
 });
 
 /** Client-side parse: never fails on a server that predates the control plane. */
@@ -68,6 +73,7 @@ export const meDriverResponseSchema = meDriverResponseFieldsSchema.transform((ra
   modules: raw.modules ?? [],
   features: raw.features ?? [],
   dispatchPhone: raw.dispatchPhone ?? null,
+  callLines: raw.callLines ?? [],
   /** True when the server omitted the control-plane fields entirely — i.e. deploy skew, not an org
    *  that simply owns nothing. Surfaced in Settings → build info; never used to grant access. */
   contractDegraded: raw.modules === undefined || raw.features === undefined,
