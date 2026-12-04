@@ -128,3 +128,31 @@ describe("/api/me/loads actions (T1 N-9)", () => {
     expect(queue.dispatchJob).not.toHaveBeenCalled();
   });
 });
+
+describe("GET /api/me/loads/:id/stops/:stopId/read-check (W7c)", () => {
+  const get = async () => {
+    const res = await fetch(`${baseUrl}/api/me/loads/${LOAD}/stops/${STOP}/read-check`, { headers: { Authorization: "Bearer driver" } });
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  };
+  const world = (access: string, stops: unknown[]) => {
+    rec = createSupabaseRecorder({
+      tables: { drivers: [{ id: DRIVER }], load_stops: stops, load_stop_photos: [{ id: "p1", slot: "trailer" }] },
+      rpc: (fn: string) => (fn === "driver_load_access" ? access : null),
+    });
+    holder.client = rec.client;
+  };
+
+  it("answers the driver's own stop, asking the database's door, and lists only document slots", async () => {
+    world("late", [{ id: STOP }]);
+    expect(await get()).toEqual({ status: 200, body: { checks: [] } });
+    const call = rec.rpcs().find((c) => c.fn === "driver_load_access");
+    expect(call?.args).toEqual({ p_org: ORG, p_driver: DRIVER, p_load: LOAD });
+  });
+
+  it("refuses a load that is not the driver's, and a stop that is not on the load", async () => {
+    world("none", [{ id: STOP }]);
+    expect((await get()).status).toBe(404);
+    world("current", []);
+    expect((await get()).status).toBe(404);
+  });
+});

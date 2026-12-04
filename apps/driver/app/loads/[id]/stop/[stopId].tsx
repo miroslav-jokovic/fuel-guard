@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Linking, Platform, View, useWindowDimensions } from 'react-native';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { isDocumentSlot, placardPhotoSlotsFor, MAX_DOCUMENT_PAGES, PHOTO_SLOT_ACRONYMS, photoSlotLabel } from '@silvicom/shared';
+import { isDocumentSlot, latePhotoOpen, placardPhotoSlotsFor, MAX_DOCUMENT_PAGES, PHOTO_SLOT_ACRONYMS, photoSlotLabel } from '@silvicom/shared';
 import {
   ActionBar,
   AppText,
@@ -39,6 +39,8 @@ import { messagePreview, sortThreads } from '@silvicom/shared';
 import { useThreads } from '@/features/messages/useMessages';
 import { useHazmatChecks } from '@/features/hazmat/useHazmatChecks';
 import { placardCheckRow } from '@/features/hazmat/placardCheckRow';
+import { stopReadRows } from '@/features/loads/stopReadRows';
+import { useStopReadChecks } from '@/features/loads/useStopReadChecks';
 import { haptics } from '@/lib/haptics';
 import { useFeatures } from '@/session/useFeatures';
 import { LockCard } from '@/features/motion/DrivingLock';
@@ -95,6 +97,9 @@ export default function StopCapture() {
     ? { ...seenStop, required_photos: [...seenStop.required_photos, ...placardSlots.filter((s) => !seenStop.required_photos.includes(s))] }
     : seenStop;
 
+  // W7c: once the server holds this stop's BOL or POD, its read says "read", "add page 3", or "the office has it".
+  const readChecks = useStopReadChecks(load?.id ?? '', stop?.id ?? '', !!stop && !!load && stop.photos.some((p) => isDocumentSlot(p.slot)));
+
   if (features.isLoaded && !loadsEnabled) return <Redirect href="/home" />;
   if (!features.isLoaded) {
     return (
@@ -126,6 +131,7 @@ export default function StopCapture() {
   const thread = sortThreads(threads.data?.threads ?? []).find((t) => t.load_ref === load.ref) ?? null;
   // W7b: a pickup says where its placard check stands, so the answer is at the dock, not only in the hazmat hub.
   const placardCheck = stop.kind === 'pickup' ? placardCheckRow(hazmatChecks.data?.loads, load.id) : null;
+  const readRows = stopReadRows(readChecks.data?.checks);
 
   // Arrow consts (not hoisted `function`s) so TS keeps the non-null narrowing of `load`/`stop` from
   // the guard above inside these closures.
@@ -401,9 +407,19 @@ export default function StopCapture() {
             )}
           </Section>
 
-          {stop.notes || thread || placardCheck ? (
+          {stop.notes || thread || placardCheck || readRows.length > 0 ? (
             <Section title="At this stop">
               <GroupedList>
+                {readRows.map((r) => (
+                  <ListRow
+                    key={`read-${r.slot}`}
+                    icon="task_alt"
+                    disc={r.disc}
+                    title={r.title}
+                    subtitle={r.subtitle}
+                    onPress={r.retakePages && !locked && latePhotoOpen(stop, Date.now()) ? () => void takePhoto(r.slot, r.retakePages) : undefined}
+                  />
+                ))}
                 {placardCheck ? (
                   <ListRow
                     icon="local_shipping"
