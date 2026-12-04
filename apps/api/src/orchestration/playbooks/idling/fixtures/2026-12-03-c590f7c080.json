@@ -1,6 +1,6 @@
 {
  "name": "2026-12-03-c590f7c080",
- "about": "Idling stop of 2026-12-03 in TX, 20 min: held throughout; ended moved.",
+ "about": "Idling stop of 2026-12-03 in a state answering as KS, 20 min: held throughout; ended moved.",
  "input": {
   "points": [
    {
@@ -17,18 +17,18 @@
       "driver": null,
       "hasApu": null,
       "episode": {
-       "state": "TX",
+       "state": "KS",
        "latest": {
-        "lat": 32.894468,
-        "lng": -89.050112,
+        "lat": 34.283680542250515,
+        "lng": 135.75813826065203,
         "speedMph": 0,
         "sampledAt": "2026-12-03T22:47:23.06+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-03T22:31:17+00:00",
        "startedAt": {
-        "lat": 32.894508,
-        "lng": -89.050137
+        "lat": 34.2836552248789,
+        "lng": 135.7581835399033
        },
        "textsSent": []
       },
@@ -63,8 +63,8 @@
       "now": "2026-12-03T22:51:29.265Z",
       "stops": [
        {
-        "lat": 32.9117,
-        "lng": -89.0059,
+        "lat": 34.25093420997991,
+        "lng": 135.72843648768554,
         "leftOrEndsAt": "2026-12-04T05:59:00+00:00",
         "arrivedOrDueAt": "2026-12-03T21:38:00+00:00",
         "arrivedNotDeparted": true
@@ -78,18 +78,18 @@
       },
       "hasApu": false,
       "episode": {
-       "state": "TX",
+       "state": "KS",
        "latest": {
-        "lat": 32.894468,
-        "lng": -89.050107,
+        "lat": 34.283678556819304,
+        "lng": 135.75813378356804,
         "speedMph": 0,
         "sampledAt": "2026-12-03T22:51:22.07+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-03T22:31:17+00:00",
        "startedAt": {
-        "lat": 32.894508,
-        "lng": -89.050137
+        "lat": 34.2836552248789,
+        "lng": 135.7581835399033
        },
        "textsSent": []
       },
@@ -122,8 +122,7 @@
  },
  "recorded": {
   "source": "production",
-  "exported_at": "2026-12-04T14:59:06.695Z",
   "playbook_version": 1,
-  "anonymised": true
+  "anonymisation": 2
  }
 }

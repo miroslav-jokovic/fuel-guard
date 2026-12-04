@@ -5,7 +5,7 @@ import {
   PAPER_FILE_CERTIFICATION_KINDS,
   PAPER_FILE_ELSEWHERE,
   PAPER_FILE_KINDS,
-  type PaperIntakeItemDto,
+  type PaperReviewItem,
 } from "@silvicom/shared";
 import { AppCallout, AppButton as BaseButton, AppCombobox as ComboSelect, AppDateField, AppFormField as FormField } from "@silvicom/ui";
 import SlideOver from "@/components/SlideOver.vue";
@@ -13,7 +13,7 @@ import { useDriversQuery } from "@/composables/useDrivers";
 import { useComplianceOverviewQuery } from "@/composables/useCompliance";
 import { useSessionStore } from "@/stores/session";
 import { useToastStore } from "@/stores/toast";
-import { pagesLabel, useDiscardPaper, useFilePaper } from "./usePaperIntake";
+import { useDiscardPaper, useFilePaper } from "./usePaperIntake";
 
 /**
  * One proposed paper, checked and filed (DRIVER-PAPER-INTAKE-PLAN PI5).
@@ -29,9 +29,12 @@ import { pagesLabel, useDiscardPaper, useFilePaper } from "./usePaperIntake";
  * which has its own door — says where to file it instead, rather than offering a form that would be refused.
  * A restricted paper (a drug or alcohol test) is offered only to a role that may read it, which is the
  * rule the API applies.
+ *
+ * The row may be a scanned stack's piece or a photo a driver sent (DOC2): the drawer reads only what both have
+ * (`PaperReviewItem`), and the caller says where the paper is ("Pages 4–5", "Sent from the driver app").
  */
-const props = defineProps<{ open: boolean; item: PaperIntakeItemDto | null }>();
-const emit = defineEmits<{ close: []; view: [item: PaperIntakeItemDto] }>();
+const props = defineProps<{ open: boolean; item: PaperReviewItem | null; where: string }>();
+const emit = defineEmits<{ close: []; view: [] }>();
 
 const session = useSessionStore();
 const toast = useToastStore();
@@ -105,9 +108,9 @@ async function setAside(): Promise<void> {
     <div v-if="item" class="space-y-5">
       <div class="flex items-center justify-between gap-3">
         <p class="text-sm text-ink-secondary">
-          {{ pagesLabel(item.pages) }}<template v-if="item.title"> · “{{ item.title }}”</template>
+          {{ where }}<template v-if="item.title"> · “{{ item.title }}”</template>
         </p>
-        <BaseButton size="sm" @click="emit('view', item)">View pages</BaseButton>
+        <BaseButton size="sm" @click="emit('view')">View</BaseButton>
       </div>
 
       <AppCallout v-if="elsewhere" tone="info">{{ elsewhere }}</AppCallout>

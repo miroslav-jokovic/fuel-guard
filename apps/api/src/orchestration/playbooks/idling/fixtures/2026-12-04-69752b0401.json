@@ -1,6 +1,6 @@
 {
  "name": "2026-12-04-69752b0401",
- "about": "Idling stop of 2026-12-04 in NC, 43 min: held throughout; ended moved.",
+ "about": "Idling stop of 2026-12-04 in a state answering as CT, 43 min: held throughout; ended moved.",
  "input": {
   "points": [
    {
@@ -17,18 +17,18 @@
       "driver": null,
       "hasApu": null,
       "episode": {
-       "state": "NC",
+       "state": "CT",
        "latest": {
-        "lat": 35.595332,
-        "lng": -86.22869800000001,
+        "lat": -4.017328334914841,
+        "lng": -70.69314324278236,
         "speedMph": 0,
         "sampledAt": "2026-12-04T10:42:54.009+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T10:27:10+00:00",
        "startedAt": {
-        "lat": 35.595341,
-        "lng": -86.22864999999999
+        "lat": -4.017330633143755,
+        "lng": -70.69310315496242
        },
        "textsSent": []
       },
@@ -63,8 +63,8 @@
       "now": "2026-12-04T10:47:32.690Z",
       "stops": [
        {
-        "lat": 35.128498,
-        "lng": -85.905847,
+        "lat": -4.539028634095536,
+        "lng": -70.56998720488967,
         "leftOrEndsAt": "2026-12-04T13:00:00+00:00",
         "arrivedOrDueAt": "2026-12-04T13:00:00+00:00",
         "arrivedNotDeparted": false
@@ -78,18 +78,18 @@
       },
       "hasApu": false,
       "episode": {
-       "state": "NC",
+       "state": "CT",
        "latest": {
-        "lat": 35.595355,
-        "lng": -86.228613,
+        "lat": -4.017325625149225,
+        "lng": -70.69307026995268,
         "speedMph": 0,
         "sampledAt": "2026-12-04T10:47:24.025+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T10:27:10+00:00",
        "startedAt": {
-        "lat": 35.595341,
-        "lng": -86.22864999999999
+        "lat": -4.017330633143755,
+        "lng": -70.69310315496242
        },
        "textsSent": []
       },
@@ -124,8 +124,8 @@
       "now": "2026-12-04T11:02:32.766Z",
       "stops": [
        {
-        "lat": 35.128498,
-        "lng": -85.905847,
+        "lat": -4.539028634095536,
+        "lng": -70.56998720488967,
         "leftOrEndsAt": "2026-12-04T13:00:00+00:00",
         "arrivedOrDueAt": "2026-12-04T13:00:00+00:00",
         "arrivedNotDeparted": false
@@ -139,18 +139,18 @@
       },
       "hasApu": false,
       "episode": {
-       "state": "NC",
+       "state": "CT",
        "latest": {
-        "lat": 35.595357,
-        "lng": -86.228665,
+        "lat": -4.017311856203335,
+        "lng": -70.69311039762427,
         "speedMph": 1.074,
         "sampledAt": "2026-12-04T11:02:24.018+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T10:27:10+00:00",
        "startedAt": {
-        "lat": 35.595341,
-        "lng": -86.22864999999999
+        "lat": -4.017330633143755,
+        "lng": -70.69310315496242
        },
        "textsSent": []
       },
@@ -185,8 +185,8 @@
       "now": "2026-12-04T11:12:08.037Z",
       "stops": [
        {
-        "lat": 35.128498,
-        "lng": -85.905847,
+        "lat": -4.539028634095536,
+        "lng": -70.56998720488967,
         "leftOrEndsAt": "2026-12-04T13:00:00+00:00",
         "arrivedOrDueAt": "2026-12-04T13:00:00+00:00",
         "arrivedNotDeparted": false
@@ -200,18 +200,18 @@
       },
       "hasApu": false,
       "episode": {
-       "state": "NC",
+       "state": "CT",
        "latest": {
-        "lat": 35.596069,
-        "lng": -86.22867199999999,
+        "lat": -4.01662678857202,
+        "lng": -70.69291586111737,
         "speedMph": 0,
         "sampledAt": "2026-12-04T11:12:00.049+00:00",
         "engineState": "On"
        },
        "idleSince": "2026-12-04T10:27:10+00:00",
        "startedAt": {
-        "lat": 35.595341,
-        "lng": -86.22864999999999
+        "lat": -4.017330633143755,
+        "lng": -70.69310315496242
        },
        "textsSent": []
       },
@@ -244,8 +244,7 @@
  },
  "recorded": {
   "source": "production",
-  "exported_at": "2026-12-04T14:59:06.695Z",
   "playbook_version": 1,
-  "anonymised": true
+  "anonymisation": 2
  }
 }

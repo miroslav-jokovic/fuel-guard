@@ -17,6 +17,7 @@ import { writeAudit } from "../../../lib/audit.js";
 import { dispatchJob } from "../../../queue/dispatch.js";
 import { markQueued, registerStack } from "../intake/paperIntake.js";
 import { listBatch, pieceUrl } from "../intake/paperIntakeBatch.js";
+import { driverPaperPhotoUrl, listDriverPapers } from "../intake/driverPaperList.js";
 import { discardIntakeItem, fileIntakeItem, type FilingError } from "../intake/paperIntakeFiling.js";
 
 /**
@@ -29,6 +30,8 @@ import { discardIntakeItem, fileIntakeItem, type FilingError } from "../intake/p
  *   GET  /paper-intake/stacks/:id/parts/:i   → a signed URL to one piece's PDF, for the viewer (PI4)
  *   POST /paper-intake/items/:id/file        → file a reviewed paper into the driver's file (PI5)
  *   POST /paper-intake/items/:id/discard     → set a row aside (PI5)
+ *   GET  /paper-intake/from-drivers          → the med card and CDL photos drivers sent, pending (DOC2, Q-DA4)
+ *   GET  /paper-intake/items/:id/photo       → a signed URL to one driver's photo, for the viewer (DOC2)
  *
  * Every route is `roster: manage`: these are papers on their way into drivers' files, the section's
  * write (D-UF5), and the review that follows (PI4) is the same reader — Q-PI5's safety manager and
@@ -131,6 +134,33 @@ export function paperIntakeRouter(): Router {
       const url = await pieceUrl(getSupabaseAdmin(getAppLocals(req).env), req.auth!.orgId!, stackId, index);
       if (!url) {
         res.status(404).json(apiError("not_found", "That piece is not on file."));
+        return;
+      }
+      res.json({ url });
+    }),
+  );
+
+  router.get(
+    "/paper-intake/from-drivers",
+    ...gate,
+    asyncHandler(async (req: Request, res: Response) => {
+      res.json(await listDriverPapers(getSupabaseAdmin(getAppLocals(req).env), req.auth!.orgId!));
+    }),
+  );
+
+  // A driver's photo, signed for five minutes (DOC2). A stack's row has no photo: its pages are the piece above.
+  router.get(
+    "/paper-intake/items/:id/photo",
+    ...gate,
+    asyncHandler(async (req: Request, res: Response) => {
+      const itemId = String(req.params.id);
+      if (!isRecordId(itemId)) {
+        res.status(400).json(apiError("bad_id", "Not a paper id."));
+        return;
+      }
+      const url = await driverPaperPhotoUrl(getSupabaseAdmin(getAppLocals(req).env), req.auth!.orgId!, itemId);
+      if (!url) {
+        res.status(404).json(apiError("not_found", "That photo is not on file."));
         return;
       }
       res.json({ url });

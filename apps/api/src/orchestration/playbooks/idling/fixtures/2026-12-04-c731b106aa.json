@@ -1,6 +1,6 @@
 {
  "name": "2026-12-04-c731b106aa",
- "about": "Idling stop of 2026-12-04 in CA, 57 min: would text first; ended engine_off.",
+ "about": "Idling stop of 2026-12-04 in a state answering as CA, 57 min: would text first; ended engine_off.",
  "input": {
   "points": [
    {
@@ -19,16 +19,16 @@
       "episode": {
        "state": "CA",
        "latest": {
-        "lat": 34.064802,
-        "lng": -125.76123100000001,
+        "lat": -17.13864695814601,
+        "lng": -122.00786182347126,
         "speedMph": 0,
         "sampledAt": "2026-12-04T01:59:24.058+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T01:43:44+00:00",
        "startedAt": {
-        "lat": 34.064806,
-        "lng": -125.76120700000001
+        "lat": -17.13864143983737,
+        "lng": -122.00784140175128
        },
        "textsSent": []
       },
@@ -75,16 +75,16 @@
       "episode": {
        "state": "CA",
        "latest": {
-        "lat": 34.064837,
-        "lng": -125.76117500000001,
+        "lat": -17.138608491547206,
+        "lng": -122.00781624001398,
         "speedMph": 0,
         "sampledAt": "2026-12-04T02:03:51.039+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T01:43:44+00:00",
        "startedAt": {
-        "lat": 34.064806,
-        "lng": -125.76120700000001
+        "lat": -17.13864143983737,
+        "lng": -122.00784140175128
        },
        "textsSent": []
       },
@@ -131,16 +131,16 @@
       "episode": {
        "state": "CA",
        "latest": {
-        "lat": 34.064808,
-        "lng": -125.761201,
+        "lat": -17.138639063225327,
+        "lng": -122.00783637686239,
         "speedMph": 0,
         "sampledAt": "2026-12-04T02:19:38.034+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T01:43:44+00:00",
        "startedAt": {
-        "lat": 34.064806,
-        "lng": -125.76120700000001
+        "lat": -17.13864143983737,
+        "lng": -122.00784140175128
        },
        "textsSent": []
       },
@@ -187,16 +187,16 @@
       "episode": {
        "state": "CA",
        "latest": {
-        "lat": 34.064808,
-        "lng": -125.761201,
+        "lat": -17.138639063225327,
+        "lng": -122.00783637686239,
         "speedMph": 0,
         "sampledAt": "2026-12-04T02:19:38.034+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T01:43:44+00:00",
        "startedAt": {
-        "lat": 34.064806,
-        "lng": -125.76120700000001
+        "lat": -17.13864143983737,
+        "lng": -122.00784140175128
        },
        "textsSent": []
       },
@@ -244,16 +244,16 @@
       "episode": {
        "state": "CA",
        "latest": {
-        "lat": 34.064789,
-        "lng": -125.761236,
+        "lat": -17.138660238371948,
+        "lng": -122.00786509809275,
         "speedMph": 0,
         "sampledAt": "2026-12-04T02:35:18.014+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T01:43:44+00:00",
        "startedAt": {
-        "lat": 34.064806,
-        "lng": -125.76120700000001
+        "lat": -17.13864143983737,
+        "lng": -122.00784140175128
        },
        "textsSent": [
         {
@@ -306,16 +306,16 @@
       "episode": {
        "state": "CA",
        "latest": {
-        "lat": 34.064781,
-        "lng": -125.76120800000001,
+        "lat": -17.138666429441486,
+        "lng": -122.007840252568,
         "speedMph": 0,
         "sampledAt": "2026-12-04T02:41:08.055+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T01:43:44+00:00",
        "startedAt": {
-        "lat": 34.064806,
-        "lng": -125.76120700000001
+        "lat": -17.13864143983737,
+        "lng": -122.00784140175128
        },
        "textsSent": [
         {
@@ -353,8 +353,7 @@
  },
  "recorded": {
   "source": "production",
-  "exported_at": "2026-12-04T14:59:06.695Z",
   "playbook_version": 1,
-  "anonymised": true
+  "anonymisation": 2
  }
 }

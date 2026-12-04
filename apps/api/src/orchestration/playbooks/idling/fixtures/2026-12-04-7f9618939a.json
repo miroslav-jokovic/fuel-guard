@@ -1,6 +1,6 @@
 {
  "name": "2026-12-04-7f9618939a",
- "about": "Idling stop of 2026-12-04 in LA, 29 min: held throughout; ended engine_off.",
+ "about": "Idling stop of 2026-12-04 in a state answering as AL, 29 min: held throughout; ended engine_off.",
  "input": {
   "points": [
    {
@@ -17,18 +17,18 @@
       "driver": null,
       "hasApu": null,
       "episode": {
-       "state": "LA",
+       "state": "AL",
        "latest": {
-        "lat": 29.953847,
-        "lng": -82.71326400000001,
+        "lat": -49.8061306704909,
+        "lng": -54.75724019147,
         "speedMph": 0,
         "sampledAt": "2026-12-04T03:40:32.508+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T03:22:36+00:00",
        "startedAt": {
-        "lat": 29.953847,
-        "lng": -82.71326400000001
+        "lat": -49.8061306704909,
+        "lng": -54.75724019147
        },
        "textsSent": []
       },
@@ -63,8 +63,8 @@
       "now": "2026-12-04T03:43:00.470Z",
       "stops": [
        {
-        "lat": 29.954579,
-        "lng": -82.71364700000001,
+        "lat": -49.80673218861177,
+        "lng": -54.75806611420708,
         "leftOrEndsAt": "2026-12-04T20:00:00+00:00",
         "arrivedOrDueAt": "2026-12-04T13:00:00+00:00",
         "arrivedNotDeparted": false
@@ -78,18 +78,18 @@
       },
       "hasApu": false,
       "episode": {
-       "state": "LA",
+       "state": "AL",
        "latest": {
-        "lat": 29.953847,
-        "lng": -82.71326400000001,
+        "lat": -49.8061306704909,
+        "lng": -54.75724019147,
         "speedMph": 0,
         "sampledAt": "2026-12-04T03:40:32.508+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T03:22:36+00:00",
        "startedAt": {
-        "lat": 29.953847,
-        "lng": -82.71326400000001
+        "lat": -49.8061306704909,
+        "lng": -54.75724019147
        },
        "textsSent": []
       },
@@ -124,8 +124,8 @@
       "now": "2026-12-04T03:46:00.232Z",
       "stops": [
        {
-        "lat": 29.954579,
-        "lng": -82.71364700000001,
+        "lat": -49.80673218861177,
+        "lng": -54.75806611420708,
         "leftOrEndsAt": "2026-12-04T20:00:00+00:00",
         "arrivedOrDueAt": "2026-12-04T13:00:00+00:00",
         "arrivedNotDeparted": false
@@ -139,18 +139,18 @@
       },
       "hasApu": false,
       "episode": {
-       "state": "LA",
+       "state": "AL",
        "latest": {
-        "lat": 29.953847,
-        "lng": -82.71326400000001,
+        "lat": -49.8061306704909,
+        "lng": -54.75724019147,
         "speedMph": 0,
         "sampledAt": "2026-12-04T03:45:32.513+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T03:22:36+00:00",
        "startedAt": {
-        "lat": 29.953847,
-        "lng": -82.71326400000001
+        "lat": -49.8061306704909,
+        "lng": -54.75724019147
        },
        "textsSent": []
       },
@@ -185,8 +185,8 @@
       "now": "2026-12-04T03:52:00.470Z",
       "stops": [
        {
-        "lat": 29.954579,
-        "lng": -82.71364700000001,
+        "lat": -49.80673218861177,
+        "lng": -54.75806611420708,
         "leftOrEndsAt": "2026-12-04T20:00:00+00:00",
         "arrivedOrDueAt": "2026-12-04T13:00:00+00:00",
         "arrivedNotDeparted": false
@@ -200,18 +200,18 @@
       },
       "hasApu": false,
       "episode": {
-       "state": "LA",
+       "state": "AL",
        "latest": {
-        "lat": 29.953847,
-        "lng": -82.71326400000001,
+        "lat": -49.8061306704909,
+        "lng": -54.75724019147,
         "speedMph": 0,
         "sampledAt": "2026-12-04T03:50:32.511+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T03:22:36+00:00",
        "startedAt": {
-        "lat": 29.953847,
-        "lng": -82.71326400000001
+        "lat": -49.8061306704909,
+        "lng": -54.75724019147
        },
        "textsSent": []
       },
@@ -244,8 +244,7 @@
  },
  "recorded": {
   "source": "production",
-  "exported_at": "2026-12-04T14:59:06.695Z",
   "playbook_version": 1,
-  "anonymised": true
+  "anonymisation": 2
  }
 }

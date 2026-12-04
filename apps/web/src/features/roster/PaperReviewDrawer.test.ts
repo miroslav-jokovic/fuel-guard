@@ -32,7 +32,7 @@ const item = (over: Partial<PaperIntakeItemDto> = {}): PaperIntakeItemDto => ({
   id: "i1", stackId: "s1", partIndex: 0, pages: [5, 7], pieceFrom: 2, pieceTo: 3, driverId: A, driverName: "Ann Driver", basis: "scope",
   kind: "mvr", issuedOn: "2026-01-05", expiresOn: null, title: "Driving Record", unread: false, status: "pending", ...over,
 });
-const mountDrawer = (i: PaperIntakeItemDto) => mount(PaperReviewDrawer, { props: { open: true, item: i }, global: { stubs: { SlideOver } } });
+const mountDrawer = (i: PaperIntakeItemDto) => mount(PaperReviewDrawer, { props: { open: true, item: i, where: "Pages 2–3" }, global: { stubs: { SlideOver } } });
 const fileButton = (w: ReturnType<typeof mountDrawer>) => w.findAll("button").find((b) => b.text() === "File it")!;
 const asRole = async (role: UserRole) => {
   ((await import("@/stores/session")) as unknown as { __session: { role: UserRole } }).__session.role = role;

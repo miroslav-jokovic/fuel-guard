@@ -1,6 +1,6 @@
 {
  "name": "2026-12-04-a253ad5a46",
- "about": "Idling stop of 2026-12-04 in AR, 33 min: held throughout; ended engine_off.",
+ "about": "Idling stop of 2026-12-04 in a state answering as AL, 33 min: held throughout; ended engine_off.",
  "input": {
   "points": [
    {
@@ -17,18 +17,18 @@
       "driver": null,
       "hasApu": null,
       "episode": {
-       "state": "AR",
+       "state": "AL",
        "latest": {
-        "lat": 33.519059,
-        "lng": -100.538091,
+        "lat": 51.192325277717295,
+        "lng": 169.95413694597073,
         "speedMph": 0,
         "sampledAt": "2026-12-04T05:44:00.086+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T05:27:57+00:00",
        "startedAt": {
-        "lat": 33.519059,
-        "lng": -100.538091
+        "lat": 51.192325277717295,
+        "lng": 169.95413694597073
        },
        "textsSent": []
       },
@@ -63,8 +63,8 @@
       "now": "2026-12-04T05:49:23.730Z",
       "stops": [
        {
-        "lat": 42.923006,
-        "lng": -89.072149,
+        "lat": 47.0253685465142,
+        "lng": -171.1680966834512,
         "leftOrEndsAt": "2026-12-07T22:00:00+00:00",
         "arrivedOrDueAt": "2026-12-07T14:00:00+00:00",
         "arrivedNotDeparted": false
@@ -78,18 +78,18 @@
       },
       "hasApu": false,
       "episode": {
-       "state": "AR",
+       "state": "AL",
        "latest": {
-        "lat": 33.519037,
-        "lng": -100.53811999999999,
+        "lat": 51.192335744450794,
+        "lng": 169.95408753284968,
         "speedMph": 0,
         "sampledAt": "2026-12-04T05:48:02.019+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T05:27:57+00:00",
        "startedAt": {
-        "lat": 33.519059,
-        "lng": -100.538091
+        "lat": 51.192325277717295,
+        "lng": 169.95413694597073
        },
        "textsSent": []
       },
@@ -124,8 +124,8 @@
       "now": "2026-12-04T05:58:23.716Z",
       "stops": [
        {
-        "lat": 42.923006,
-        "lng": -89.072149,
+        "lat": 47.0253685465142,
+        "lng": -171.1680966834512,
         "leftOrEndsAt": "2026-12-07T22:00:00+00:00",
         "arrivedOrDueAt": "2026-12-07T14:00:00+00:00",
         "arrivedNotDeparted": false
@@ -139,18 +139,18 @@
       },
       "hasApu": false,
       "episode": {
-       "state": "AR",
+       "state": "AL",
        "latest": {
-        "lat": 33.519061,
-        "lng": -100.538076,
+        "lat": 51.19231531314537,
+        "lng": 169.95414941807465,
         "speedMph": 0,
         "sampledAt": "2026-12-04T05:55:25.094+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T05:27:57+00:00",
        "startedAt": {
-        "lat": 33.519059,
-        "lng": -100.538091
+        "lat": 51.192325277717295,
+        "lng": 169.95413694597073
        },
        "textsSent": []
       },
@@ -185,8 +185,8 @@
       "now": "2026-12-04T06:01:23.738Z",
       "stops": [
        {
-        "lat": 42.923006,
-        "lng": -89.072149,
+        "lat": 47.0253685465142,
+        "lng": -171.1680966834512,
         "leftOrEndsAt": "2026-12-07T22:00:00+00:00",
         "arrivedOrDueAt": "2026-12-07T14:00:00+00:00",
         "arrivedNotDeparted": false
@@ -200,18 +200,18 @@
       },
       "hasApu": false,
       "episode": {
-       "state": "AR",
+       "state": "AL",
        "latest": {
-        "lat": 33.519061,
-        "lng": -100.53809,
+        "lat": 51.192325519099505,
+        "lng": 169.95414038189458,
         "speedMph": 0,
         "sampledAt": "2026-12-04T05:58:31.077+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T05:27:57+00:00",
        "startedAt": {
-        "lat": 33.519059,
-        "lng": -100.538091
+        "lat": 51.192325277717295,
+        "lng": 169.95413694597073
        },
        "textsSent": []
       },
@@ -244,8 +244,7 @@
  },
  "recorded": {
   "source": "production",
-  "exported_at": "2026-12-04T14:59:06.695Z",
   "playbook_version": 1,
-  "anonymised": true
+  "anonymisation": 2
  }
 }
