@@ -20,6 +20,13 @@ import {
 import { idlingDecision, type IdlingFacts } from "./idling.js";
 
 /**
+ * A stop still open, with the gate's facts (D-ORC112: the tools no longer assert `gate!`). A closed stop has no
+ * truck-now, driver or weather to report; the worker's tool wrapper answers it as unknown (`idlingWorker.ts`).
+ */
+export type OpenIdlingFacts = IdlingFacts & { gate: NonNullable<IdlingFacts["gate"]> };
+export const isOpenStop = (f: IdlingFacts): f is OpenIdlingFacts => f.gate !== null;
+
+/**
  * The idling worker's READ tools (OPERATIONS-ORCHESTRATOR-PLAN §5, ORC-I1), as pure projections of the facts the
  * playbook already gathers (`IdlingFacts`, from `gatherIdleFacts`, the same reads IDLE-TEXTS makes). Each tool is
  * a name, a one-line purpose for the model, an output schema and a projection; W1's tool registry (D-ORC49)
@@ -77,7 +84,7 @@ export function idlingPolicy() {
 }
 
 const minutesSince = (iso: string, now: Date) => Math.round(((now.getTime() - Date.parse(iso)) / 60_000) * 10) / 10;
-const nowOf = (f: IdlingFacts) => new Date(f.gate!.now);
+const nowOf = (f: OpenIdlingFacts) => new Date(f.gate.now);
 
 export const vehicleNowSchema = z.object({
   unit: z.string(),
@@ -90,8 +97,8 @@ export const vehicleNowSchema = z.object({
   sample_fresh: z.boolean(),
 }).strict();
 
-export function vehicleNow(f: IdlingFacts): z.infer<typeof vehicleNowSchema> {
-  const e = f.gate!.episode;
+export function vehicleNow(f: OpenIdlingFacts): z.infer<typeof vehicleNowSchema> {
+  const e = f.gate.episode;
   return {
     unit: f.unitNumber,
     engine_state: e.latest.engineState,
@@ -117,8 +124,8 @@ export const driverSchema = z.object({
   messages_today: z.number(),
 }).strict();
 
-export function driverOnTruck(f: IdlingFacts): z.infer<typeof driverSchema> {
-  const g = f.gate!;
+export function driverOnTruck(f: OpenIdlingFacts): z.infer<typeof driverSchema> {
+  const g = f.gate;
   const hos = g.hos;
   return {
     known: !!f.driverId,
@@ -139,8 +146,8 @@ export const weatherSchema = z.object({
   below_sleeper_cold: z.boolean().nullable(),
 }).strict();
 
-export function weatherAtTruck(f: IdlingFacts): z.infer<typeof weatherSchema> {
-  const t = f.gate!.airTempF;
+export function weatherAtTruck(f: OpenIdlingFacts): z.infer<typeof weatherSchema> {
+  const t = f.gate.airTempF;
   const { climateLowF, climateHighF } = IDLE_THRESHOLD_DEFAULTS;
   return {
     air_temp_f: t === null ? null : Math.round(t),
@@ -160,8 +167,8 @@ export const stopContextSchema = z.object({
   }).strict()),
 }).strict();
 
-export function stopContext(f: IdlingFacts): z.infer<typeof stopContextSchema> {
-  const g = f.gate!;
+export function stopContext(f: OpenIdlingFacts): z.infer<typeof stopContextSchema> {
+  const g = f.gate;
   const p = g.episode.latest;
   return {
     inside_our_yard: g.yards.some((y) => insideFence(p, y)),
@@ -174,8 +181,8 @@ export function stopContext(f: IdlingFacts): z.infer<typeof stopContextSchema> {
 
 export const equipmentSchema = z.object({ has_apu: z.boolean().nullable(), pto_active: z.boolean().nullable() }).strict();
 
-export function equipment(f: IdlingFacts): z.infer<typeof equipmentSchema> {
-  return { has_apu: f.gate!.hasApu, pto_active: f.gate!.ptoActive };
+export function equipment(f: OpenIdlingFacts): z.infer<typeof equipmentSchema> {
+  return { has_apu: f.gate.hasApu, pto_active: f.gate.ptoActive };
 }
 
 export const ruleAnswerSchema = z.object({
@@ -186,7 +193,7 @@ export const ruleAnswerSchema = z.object({
 }).strict();
 
 /** What the code rule (the fallback, D-ORC54) answers for the same facts — shown, never binding on the worker. */
-export function ruleAnswer(f: IdlingFacts): z.infer<typeof ruleAnswerSchema> {
+export function ruleAnswer(f: OpenIdlingFacts): z.infer<typeof ruleAnswerSchema> {
   const d = idlingDecision(f);
   return "send" in d
     ? { rule_says: "message", message_kind: d.send, hold: null, hold_label: null }

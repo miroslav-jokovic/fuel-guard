@@ -19,9 +19,11 @@ const state = vi.hoisted(() => ({ data: null as unknown, manages: true, views: t
 const record = vi.hoisted(() => ({ isPending: { value: false }, mutateAsync: vi.fn(async (_v: unknown) => ({})) }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 const makeLink = vi.hoisted(() => ({ isPending: { value: false }, mutateAsync: vi.fn(async (_id: string) => ({ url: "https://360.example/consent/Abcdefghijklmnopqrstuv_-", expiresAt: "2027-01-03T15:00:00Z" })) }));
+const stopRec = vi.hoisted(() => ({ isPending: { value: false }, mutateAsync: vi.fn(async (_v: unknown) => ({})) }));
 vi.mock("@/composables/useDriverContactConsent", () => ({
   useDriverContactConsent: () => ({ data: ref(state.data), isError: ref(false) }),
   useRecordVerbalConsent: () => record,
+  useRecordOfficeStop: () => stopRec,
   useMakeConsentLink: () => makeLink,
 }));
 vi.mock("@/stores/toast", () => ({ useToastStore: () => toast }));
@@ -91,5 +93,16 @@ describe("DriverContactConsent", () => {
     state.data = view({ phone: null });
     const w = mount(DriverContactConsent, { props: { driver } });
     expect(w.get("[data-test='make-consent-link']").attributes("disabled")).toBeDefined();
+  });
+
+  it("anybody who sees the row can record that the driver asked us to stop, per channel (B4)", async () => {
+    state.manages = false;
+    const w = mount(DriverContactConsent, { props: { driver } });
+    await w.get("[data-test='office-stop']").trigger("click");
+    expect(w.get("[data-test='stop-panel']").text()).toContain("+17085550100");
+    await w.get("input[data-test='stop-texts']").setValue(true);
+    await w.get("[data-test='stop-save']").trigger("click");
+    await flushPromises();
+    expect(stopRec.mutateAsync).toHaveBeenCalledWith({ driverId: "d-1", input: { texts: true, calls: false, said: "" } });
   });
 });

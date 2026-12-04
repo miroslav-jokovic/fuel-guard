@@ -191,6 +191,8 @@ export async function recordDriverLineInbound(
   kind: "reply" | "stop" | "start",
   inboundId: string,
   now: Date = new Date(),
+  /** How the stop was said: the STOP keyword, or opt-out intent read in a reply (B4, `isOptOutIntent`). */
+  stopSource: "sms_stop" | "reply" = "sms_stop",
 ): Promise<boolean> {
   const at = now.toISOString();
   if (kind === "start") return resumeForNumber(admin, phone, at);
@@ -201,7 +203,7 @@ export async function recordDriverLineInbound(
     // A STOP retried by Telnyx, or said twice, records the opt-out once: only a change is a new fact.
     const category = driverMessageCategory(latest.templateKey);
     if (category && !(await driverMessageOptOuts(admin, latest.orgId, [latest.driverId])).get(latest.driverId)?.has(category)) {
-      await recordDriverMessageChoice(admin, { orgId: latest.orgId, driverId: latest.driverId, category, state: "opted_out", source: "sms_stop", at });
+      await recordDriverMessageChoice(admin, { orgId: latest.orgId, driverId: latest.driverId, category, state: "opted_out", source: stopSource, at });
     }
     await recordCommunicationEvent(admin, { orgId: latest.orgId, communicationId: latest.id, kind: "opted_out", occurredAt: at, eventKey: "sms:stop", detail: {} });
     return true;
