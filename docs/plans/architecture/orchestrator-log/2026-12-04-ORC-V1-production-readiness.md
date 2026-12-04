@@ -15,23 +15,23 @@ No phone call is 100% reliable: a driver may not answer, have no signal, or be d
 put on the office's desk — and none is lost silently.** Every failure is detected, logged, and has a next step.
 That is the standard below.
 
-## Owner rulings, 2026-12-04 (D-ORC92–D-ORC94)
+## Owner rulings, 2026-12-04 (D-ORC96–D-ORC97; funding is the coordinator's D-ORC95)
 
-- **D-ORC92. Telnyx auto-recharge: top up $100 when the balance falls below $25 (Q-ORC39 → (a)).** Read
+- **Funding — already ruled as D-ORC95 (coordinator, PR #3005): auto-recharge, $100 when below $25.** The owner confirmed the same here. Read
   2026-12-04: auto-recharge is OFF (threshold $0, recharge $10, payment = PayPal). Claude Code's permission check
   refused the change as a billing change, so **the owner sets it** (Portal → Billing → Auto-recharge, or the
   `PATCH /v2/payment/auto_recharge_prefs` call in this log's appendix). Until set, texts and calls stop when $19.02 runs out.
-- **D-ORC93. Caller ID: drivers save the number (option (a)).** Toll-free numbers carry no caller name (CNAM),
+- **D-ORC96. Caller ID: drivers save the number (option (a)).** Toll-free numbers carry no caller name (CNAM),
   and Telnyx's Number Reputation product is "US local numbers only". So the consent portal (CN1) and the first text
   offer a one-tap contact card "Silvicom Inc — +1 877 503 0525". That is lane M's surface, named here, not built
-  by V. The ~$1 local-number CNAM test (option (b)) was part of the recommendation. It is a purchase, so it waits
+  by V. D-ORC93 gives the consent form its own third toll-free number for texts; calls still come from the 877, so the contact card must list both numbers under "Silvicom Inc". The ~$1 local-number CNAM test (option (b)) was part of the recommendation. It is a purchase, so it waits
   for the owner to confirm the exact number before it is bought.
-- **D-ORC94. Transcripts: Telnyx keeps nothing by default; our model writes the summary.** `data_retention:false`
+- **D-ORC97. Transcripts: Telnyx keeps nothing by default; our model writes the summary.** `data_retention:false`
   stays. V1 takes the transcript from the call's own events and writes `communication_events` with our summary,
   never Telnyx's. Telnyx's summary was absent or wrong with retention off (test log). Research could NOT confirm
   that `call.ai_gather.message_history_updated` reaches TeXML outbound calls, or that it is unredacted with
   retention off. So V1's first Shadow call must check it. If the stream is redacted, the owner chooses between
-  Telnyx-side text retention (never audio) and no transcript (Q-ORC49 below).
+  Telnyx-side text retention (never audio) and no transcript (Q-ORC50 below).
 
 ## What other trucking companies learned (real deployments, 2025–2026)
 
@@ -84,7 +84,7 @@ in the dialer, not the LLM)
 **B. The call (Telnyx settings, research items marked T#)**
 5. Facts travel in the call request (`AIAssistantDynamicVariables`), which outranks the webhook and cannot time
    out. Today's test used the facts webhook (1.5 s default timeout; on timeout the call goes on with blank facts
-   "best effort"). This changes D-ORC75's one-time-token design — **Q-ORC48**.
+   "best effort"). This changes D-ORC75's one-time-token design — **Q-ORC49**.
 6. Pin `AIAssistantVersion` on every call. Edit the assistant as a draft (`promote_to_main:false`), try it on
    office phones, then promote. A prompt edit never changes live calls unseen.
 7. `fallback_config.model` set (Telnyx's LLM fallback), primary a non-reasoning model at the lowest effort.
@@ -108,7 +108,7 @@ in the dialer, not the LLM)
 
 **D. Account guards**
 15. Outbound voice profile: `daily_spend_limit_enabled=true` with a daily cap (e.g. $5), a `concurrent_call_limit`
-    (e.g. 3), US-only destinations (already US/CA). Auto-recharge per D-ORC92.
+    (e.g. 3), US-only destinations (already US/CA). Auto-recharge per D-ORC95.
 16. Register +1 877 503 0525 at FreeCallerRegistry.com (free; reaches the analytics behind T-Mobile, AT&T and
     Verizon). Read each call's CDR STIR/SHAKEN field and expect "A". Watch the answer rate — a sudden drop is the
     first sign of a "Spam Likely" label.
@@ -129,13 +129,13 @@ in the dialer, not the LLM)
 20. Per-day numbers on the existing daily email (no new page): calls, answered, resolved on the call, opt-outs
     captured, tool failures, voicemails, cost. Alert when the answer rate drops or tool failures appear.
 
-## Open questions added (next free: Q-ORC48)
+## Open questions added (next free: Q-ORC49)
 
-- **Q-ORC48. Facts in the call request instead of a webhook?** (a) Send the problem's facts in
+- **Q-ORC49. Facts in the call request instead of a webhook?** (a) Send the problem's facts in
   `AIAssistantDynamicVariables` when we dial (recommended). It cannot time out, and Telnyx receives the same facts
   either way. (b) Keep D-ORC75's one-time-token webhook. It keeps facts off the dial request, but a slow answer
   means a call with blank facts.
-- **Q-ORC49. If Telnyx's live transcript is redacted with retention off.** (a) Keep Telnyx-side text retention,
+- **Q-ORC50. If Telnyx's live transcript is redacted with retention off.** (a) Keep Telnyx-side text retention,
   never audio (recommended only if the check fails: without a transcript the opt-out scan and the summary are
   blind). (b) No transcript — rely on the tool alone for opt-outs.
 
@@ -166,7 +166,7 @@ dial limit https://developers.telnyx.com/docs/voice/programmable-voice/dials-per
 AMD https://developers.telnyx.com/docs/voice/programmable-voice/answering-machine-detection · Number Reputation (local only) https://developers.telnyx.com/docs/branded-calling/number-reputation ·
 voice model latency https://developers.telnyx.com/docs/agents/voice · status https://status.telnyx.com/history.
 
-## Appendix — D-ORC92 for the owner to run (billing; Claude Code may not make it)
+## Appendix — D-ORC95 for the owner to run (billing; Claude Code may not make it)
 
 ```
 ! K=$(node -e 'console.log(require(process.env.HOME+"/Library/Preferences/telnyx-cli-nodejs/config.json").profiles.default.apiKey)'); curl -s -X PATCH https://api.telnyx.com/v2/payment/auto_recharge_prefs -H "Authorization: Bearer $K" -H 'content-type: application/json' -d '{"enabled":true,"threshold_amount":"25.00","recharge_amount":"100.00"}'
