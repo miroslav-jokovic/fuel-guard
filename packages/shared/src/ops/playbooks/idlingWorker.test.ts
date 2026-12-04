@@ -101,6 +101,23 @@ describe("the worker's tools as facts (D-ORC49, D-ORC70)", () => {
     expect(at("stop_context.inside_our_yard")).toBe(NOW.toISOString());
   });
 
+  it("shows the worker's own reads, fuel by Samsara's sample and the rest by the turn's gather, never the tick", () => {
+    const worker = {
+      gatheredAt: ago(0.1), fuel: { percent: 41.6, at: ago(1) }, hasOptimizedIdle: true, trailer: { type: "reefer", isReefer: true },
+      consent: { texts: "granted" as const, calls: "none" as const }, history: { days: 30, truck: { stops: 3, idleHours: 4.5 }, driver: null, truckHereBefore: 2 },
+    };
+    const got = IDLING_WORKER_READ_TOOLS.flatMap((t) => t.read({ ...facts, worker }).facts);
+    const by = new Map(got.map((f) => [f.id, f]));
+    expect(by.get("vehicle_now.fuel_percent")).toMatchObject({ value: 42, observedAt: worker.fuel.at });
+    expect(by.get("equipment.trailer_is_reefer")).toMatchObject({ value: true, observedAt: worker.gatheredAt });
+    expect(by.get("driver_on_truck.consent_calls")).toMatchObject({ value: "none", observedAt: worker.gatheredAt });
+    expect(by.get("idle_history.truck_idled_here_before")).toMatchObject({ value: 2, observedAt: worker.gatheredAt });
+    expect(by.get("vehicle_now.engine_state")!.observedAt).toBe(facts.gate!.episode.latest.sampledAt);
+    // Without the worker's reads, each is unknown — said, not guessed.
+    expect(allFacts.find((f) => f.id === "idle_history.known")!.value).toBe(false);
+    expect(allFacts.find((f) => f.id === "vehicle_now.fuel_percent")!.value).toBeNull();
+  });
+
   it("answers a closed stop as unknown from every tool, never by failing (D-ORC112)", () => {
     const closed = { ...facts, open: false, gate: null };
     for (const t of IDLING_WORKER_READ_TOOLS) {
