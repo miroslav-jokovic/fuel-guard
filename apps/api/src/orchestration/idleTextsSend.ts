@@ -6,8 +6,8 @@ import { IDLE_MESSAGE_CATEGORY, idleMessageTemplateKey, stillIdlingAtSend, type 
 import type { Env } from "../env.js";
 import { recordIdleText } from "../modules/idle/index.js";
 import { driverLineTexter, driverMessageOptOuts } from "../modules/messaging/index.js";
-import { orgTimezone } from "../modules/org/index.js";
 import { readVehicleNow } from "../modules/samsara/index.js";
+import { driverLineZones } from "./driverLineZones.js";
 
 export interface IdleSend {
   episodeId: string;
@@ -26,8 +26,8 @@ export type IdleSendOutcome =
   /** Not sent: the re-check said no, or could not say (D-IT5). Nothing is recorded but the stop's hold. */
   | { kind: "held"; hold: IdleTextHold };
 
-/** The texter as app.ts builds it: the carrier's zone is the org module's, handed in (lint:boundaries). */
-const texter = driverLineTexter(orgTimezone);
+/** The texter as app.ts builds it: where the truck is, handed in (lint:boundaries, D-ORC74). */
+const texter = driverLineTexter(driverLineZones);
 
 /**
  * One text, On mode. Seconds before it goes, Samsara is asked again where the truck is and what its engine

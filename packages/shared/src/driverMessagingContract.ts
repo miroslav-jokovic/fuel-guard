@@ -98,13 +98,41 @@ export const textDriverAction = defineAction({
   sectionRequired: "dispatch",
 });
 
+/**
+ * `messaging.notify_driver` (OPERATIONS-ORCHESTRATOR-PLAN D-ORC65, D-ORC55; ORC-CN0): the AI worker's one way to
+ * reach a driver — ONE message id, sent to the driver's app thread AND by text on the driver line, together, with
+ * an outcome per channel. Measured 2026-11-30: 1 of 195 drivers had signed in to our app, so the text is what
+ * reaches drivers today; the app message goes too, so the thread is there the day they install it.
+ *
+ * Approval `none` (risk class `auto`, D-ORC65): a worker sends it without a person pressing Send. What bounds it is
+ * not an approval but each channel's own door, unchanged — the app's live-login check and the driver's category
+ * opt-out (`message_driver`), the number's recorded consent, its STOP, the opt-out and the quiet-hours rule
+ * (`text_driver` → `driverLineTexter.send`). The two actions above stay `user_confirm`, for people.
+ *
+ * Length is the TEXT's cap: the same words go to both channels, so they must fit the smaller.
+ */
+export const notifyDriverAction = defineAction({
+  key: "messaging.notify_driver",
+  module: "messaging",
+  target: "messaging.driver",
+  intent: "message",
+  input: actionInput(DRIVER_SMS_TEXT_MAX),
+  risk: "reversible",
+  approval: "none",
+  idempotency: "required",
+  timeoutMs: 45_000,
+  auditAction: "messaging.driver_notified",
+  sectionRequired: "dispatch",
+});
+
 /** What a caller passes (defaults unfilled); the action parses it. */
 export type MessageDriverInput = z.input<typeof messageDriverAction.input>;
 export type TextDriverInput = z.input<typeof textDriverAction.input>;
+export type NotifyDriverInput = z.input<typeof notifyDriverAction.input>;
 
 /** Lane M's actions, added to `ACTION_REGISTRY` with one line (plan §8.1). */
 export function driverMessagingActions(): ActionContract[] {
-  return [messageDriverAction, textDriverAction];
+  return [messageDriverAction, textDriverAction, notifyDriverAction];
 }
 
 /**
@@ -122,6 +150,55 @@ export type DriverSendOutcome =
   | { outcome: "opted_out"; category: DriverMessageCategory; communicationId: null }
   | { outcome: "refused"; reason: DriverSendRefusal; communicationId: string | null }
   | { outcome: "uncertain"; communicationId: string | null };
+
+/**
+ * One channel's part of a `notify_driver` (D-ORC65): `sent · held(reason) · refused(reason)`, plus `uncertain`.
+ *   · `sent` — the channel took it; `replayed` says it had already gone under this message id, so nothing new went.
+ *   · `held` — not now, try later: only the quiet-hours rule holds (D-ORC74). The runner's next wake re-sends.
+ *   · `refused` — not on this channel, and retrying will not change that: no live app, no consent, STOP, the
+ *     driver's opt-out of the category (`opted_out`, never counted as a failure).
+ *   · `uncertain` — the provider did not answer, so it may have gone (D-ORC15). Not a fourth word the plan named,
+ *     and kept anyway: folding it into `held` would re-send a text that may have arrived, and into `refused` would
+ *     tell the worker nothing went when something may have. Never retried; the settle tier reports it.
+ */
+export type NotifyChannelOutcome =
+  | { outcome: "sent"; replayed: boolean; communicationId: string | null }
+  | { outcome: "held"; reason: "quiet_hours"; communicationId: null }
+  | { outcome: "refused"; reason: DriverSendRefusal | "opted_out"; communicationId: string | null }
+  | { outcome: "uncertain"; communicationId: string | null };
+
+/** The whole `notify_driver`: each channel's outcome, and whether the problem counts as reached. */
+export interface NotifyDriverOutcome {
+  app: NotifyChannelOutcome;
+  sms: NotifyChannelOutcome;
+  /** D-ORC65: reached if EITHER channel sent (a replay of a sent message counts — it went). */
+  reached: boolean;
+}
+
+/** One channel's send outcome, in `notify_driver`'s words. Pure. */
+export function notifyChannelOutcome(o: DriverSendOutcome): NotifyChannelOutcome {
+  switch (o.outcome) {
+    case "sent":
+      return { outcome: "sent", replayed: false, communicationId: o.communicationId };
+    case "replayed":
+      return { outcome: "sent", replayed: true, communicationId: o.communicationId };
+    case "held":
+      return { outcome: "held", reason: o.reason, communicationId: null };
+    case "opted_out":
+      return { outcome: "refused", reason: "opted_out", communicationId: null };
+    case "refused":
+      return { outcome: "refused", reason: o.reason, communicationId: o.communicationId };
+    case "uncertain":
+      return { outcome: "uncertain", communicationId: o.communicationId };
+  }
+}
+
+/** Both channels' outcomes folded into one answer (D-ORC65). Pure. */
+export function notifyDriverOutcome(app: DriverSendOutcome, sms: DriverSendOutcome): NotifyDriverOutcome {
+  const a = notifyChannelOutcome(app);
+  const t = notifyChannelOutcome(sms);
+  return { app: a, sms: t, reached: a.outcome === "sent" || t.outcome === "sent" };
+}
 
 export type DriverSendRefusal =
   | "unknown_driver"
@@ -216,35 +293,56 @@ export function driverMessageTemplateKey(category: DriverMessageCategory, templa
  */
 export const DRIVER_MESSAGE_OPTOUT_STATES = ["opted_out", "resumed"] as const;
 export type DriverMessageOptOutState = (typeof DRIVER_MESSAGE_OPTOUT_STATES)[number];
-export const DRIVER_MESSAGE_OPTOUT_SOURCES = ["sms_stop", "sms_start", "driver_app"] as const;
+/**
+ * `call` (the voice assistant's "stop calling" tool) and `reply` (opt-out intent the worker read in a reply) join
+ * with 0713 (D-ORC73); both can only opt out. Nothing writes them before 0713 is on production.
+ */
+export const DRIVER_MESSAGE_OPTOUT_SOURCES = ["sms_stop", "sms_start", "driver_app", "call", "reply"] as const;
 export type DriverMessageOptOutSource = (typeof DRIVER_MESSAGE_OPTOUT_SOURCES)[number];
-export const DRIVER_MESSAGE_OPTOUT_CHANNELS = ["all"] as const;
+/**
+ * `all` = every channel (app, text, call). `calls` (0713, D-ORC73) = this category's CALLS only: FCC 26-67 lets a
+ * revocation be limited to a channel, and "stop calling" means calls, not the texts the driver still wants.
+ */
+export const DRIVER_MESSAGE_OPTOUT_CHANNELS = ["all", "calls"] as const;
+export type DriverMessageOptOutChannel = (typeof DRIVER_MESSAGE_OPTOUT_CHANNELS)[number];
+/** What is being sent: a message (app or text) or a call. A `calls` opt-out holds only a call. */
+export type DriverSendKind = "message" | "call";
 
 export interface DriverMessageOptOutFact {
   category: DriverMessageCategory;
+  /** Absent on a fact read before 0713 widened the column: every such fact is `all`. */
+  channel?: DriverMessageOptOutChannel;
   state: DriverMessageOptOutState;
   source: DriverMessageOptOutSource;
   recordedAt: string;
 }
 
-/** The newest fact per category: it alone decides (a later fact lifts an earlier one, never edits it). */
-function newestPerCategory(facts: readonly DriverMessageOptOutFact[]): DriverMessageOptOutFact[] {
+const channelOf = (f: DriverMessageOptOutFact): DriverMessageOptOutChannel => f.channel ?? "all";
+
+/** The newest fact per (category, channel): it alone decides (a later fact lifts an earlier one, never edits it). */
+function newestPerCategory(facts: readonly DriverMessageOptOutFact[], channel: DriverMessageOptOutChannel = "all"): DriverMessageOptOutFact[] {
   const newest = new Map<DriverMessageCategory, DriverMessageOptOutFact>();
   for (const f of facts) {
+    if (channelOf(f) !== channel) continue;
     const prev = newest.get(f.category);
     if (!prev || Date.parse(f.recordedAt) >= Date.parse(prev.recordedAt)) newest.set(f.category, f);
   }
   return [...newest.values()];
 }
 
-/** The categories whose newest fact is `opted_out`. Pure. */
-export function optedOutCategories(facts: readonly DriverMessageOptOutFact[]): Set<DriverMessageCategory> {
-  return new Set(newestPerCategory(facts).filter((f) => f.state === "opted_out").map((f) => f.category));
+/**
+ * The categories this driver may not be sent now. Pure. A message is held by the newest `all` fact; a call by
+ * that OR the newest `calls` fact — a driver who said "stop calling" still gets the texts they agreed to, and a
+ * driver who said STOP to everything is not called either.
+ */
+export function optedOutCategories(facts: readonly DriverMessageOptOutFact[], kind: DriverSendKind = "message"): Set<DriverMessageCategory> {
+  const out = (channel: DriverMessageOptOutChannel) => newestPerCategory(facts, channel).filter((f) => f.state === "opted_out").map((f) => f.category);
+  return new Set(kind === "call" ? [...out("all"), ...out("calls")] : out("all"));
 }
 
 /**
- * What a START lifts: the categories whose newest fact is a line STOP. An opt-out from the app's own control
- * is the app's to lift; a START by text answers the STOP by text.
+ * What a START lifts: the categories whose newest `all` fact is a line STOP. An opt-out from the app's own control
+ * is the app's to lift; a START by text answers the STOP by text, and never a "stop calling".
  */
 export function categoriesStartLifts(facts: readonly DriverMessageOptOutFact[]): DriverMessageCategory[] {
   return newestPerCategory(facts).filter((f) => f.state === "opted_out" && f.source === "sms_stop").map((f) => f.category);
