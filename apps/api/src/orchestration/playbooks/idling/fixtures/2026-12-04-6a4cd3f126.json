@@ -1,6 +1,6 @@
 {
  "name": "2026-12-04-6a4cd3f126",
- "about": "Idling stop of 2026-12-04 in CA, 597 min: held throughout; ended moved.",
+ "about": "Idling stop of 2026-12-04 in a state answering as CA, 597 min: held throughout; ended moved.",
  "input": {
   "points": [
    {
@@ -20,15 +20,15 @@
       "now": "2026-12-04T04:38:16.156Z",
       "stops": [
        {
-        "lat": 37.344294,
-        "lng": -114.198533,
+        "lat": -46.05721643201013,
+        "lng": 2.7365800636644595,
         "leftOrEndsAt": "2026-12-04T15:00:00+00:00",
         "arrivedOrDueAt": "2026-12-04T15:00:00+00:00",
         "arrivedNotDeparted": false
        },
        {
-        "lat": 37.4553,
-        "lng": -115.5479,
+        "lat": -47.127859096792825,
+        "lng": 2.9155525015488086,
         "leftOrEndsAt": "2026-12-04T22:00:00+00:00",
         "arrivedOrDueAt": "2026-12-04T14:00:00+00:00",
         "arrivedNotDeparted": false
@@ -44,16 +44,16 @@
       "episode": {
        "state": "CA",
        "latest": {
-        "lat": 39.947142,
-        "lng": -115.79087,
+        "lat": -47.77834944727282,
+        "lng": -0.6532029121721222,
         "speedMph": 0,
         "sampledAt": "2026-12-04T04:37:57.037+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T04:16:35+00:00",
        "startedAt": {
-        "lat": 39.947172,
-        "lng": -115.790886
+        "lat": -47.77836641892821,
+        "lng": -0.6532440014307662
        },
        "textsSent": []
       },
@@ -88,15 +88,15 @@
       "now": "2026-12-04T04:41:16.087Z",
       "stops": [
        {
-        "lat": 37.344294,
-        "lng": -114.198533,
+        "lat": -46.05721643201013,
+        "lng": 2.7365800636644595,
         "leftOrEndsAt": "2026-12-04T15:00:00+00:00",
         "arrivedOrDueAt": "2026-12-04T15:00:00+00:00",
         "arrivedNotDeparted": false
        },
        {
-        "lat": 37.4553,
-        "lng": -115.5479,
+        "lat": -47.127859096792825,
+        "lng": 2.9155525015488086,
         "leftOrEndsAt": "2026-12-04T22:00:00+00:00",
         "arrivedOrDueAt": "2026-12-04T14:00:00+00:00",
         "arrivedNotDeparted": false
@@ -112,16 +112,16 @@
       "episode": {
        "state": "CA",
        "latest": {
-        "lat": 39.947159,
-        "lng": -115.790907,
+        "lat": -47.77838019545852,
+        "lng": -0.6532210250794251,
         "speedMph": 0,
         "sampledAt": "2026-12-04T04:41:01.054+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T04:16:35+00:00",
        "startedAt": {
-        "lat": 39.947172,
-        "lng": -115.790886
+        "lat": -47.77836641892821,
+        "lng": -0.6532440014307662
        },
        "textsSent": []
       },
@@ -156,15 +156,15 @@
       "now": "2026-12-04T04:51:46.093Z",
       "stops": [
        {
-        "lat": 37.344294,
-        "lng": -114.198533,
+        "lat": -46.05721643201013,
+        "lng": 2.7365800636644595,
         "leftOrEndsAt": "2026-12-04T15:00:00+00:00",
         "arrivedOrDueAt": "2026-12-04T15:00:00+00:00",
         "arrivedNotDeparted": false
        },
        {
-        "lat": 37.4553,
-        "lng": -115.5479,
+        "lat": -47.127859096792825,
+        "lng": 2.9155525015488086,
         "leftOrEndsAt": "2026-12-04T22:00:00+00:00",
         "arrivedOrDueAt": "2026-12-04T14:00:00+00:00",
         "arrivedNotDeparted": false
@@ -180,16 +180,16 @@
       "episode": {
        "state": "CA",
        "latest": {
-        "lat": 39.947184,
-        "lng": -115.790856,
+        "lat": -47.77834567184612,
+        "lng": -0.6532671754731135,
         "speedMph": 0.335,
         "sampledAt": "2026-12-04T04:51:39.025+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T04:16:35+00:00",
        "startedAt": {
-        "lat": 39.947172,
-        "lng": -115.790886
+        "lat": -47.77836641892821,
+        "lng": -0.6532440014307662
        },
        "textsSent": []
       },
@@ -224,15 +224,15 @@
       "now": "2026-12-04T06:03:53.715Z",
       "stops": [
        {
-        "lat": 37.344294,
-        "lng": -114.198533,
+        "lat": -46.05721643201013,
+        "lng": 2.7365800636644595,
         "leftOrEndsAt": "2026-12-04T15:00:00+00:00",
         "arrivedOrDueAt": "2026-12-04T15:00:00+00:00",
         "arrivedNotDeparted": false
        },
        {
-        "lat": 37.4553,
-        "lng": -115.5479,
+        "lat": -47.127859096792825,
+        "lng": 2.9155525015488086,
         "leftOrEndsAt": "2026-12-04T22:00:00+00:00",
         "arrivedOrDueAt": "2026-12-04T14:00:00+00:00",
         "arrivedNotDeparted": false
@@ -248,16 +248,16 @@
       "episode": {
        "state": "CA",
        "latest": {
-        "lat": 39.947197,
-        "lng": -115.79086000000001,
+        "lat": -47.77835080722511,
+        "lng": -0.6532855238363537,
         "speedMph": 0,
         "sampledAt": "2026-12-04T06:01:39.055+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T04:16:35+00:00",
        "startedAt": {
-        "lat": 39.947172,
-        "lng": -115.790886
+        "lat": -47.77836641892821,
+        "lng": -0.6532440014307662
        },
        "textsSent": []
       },
@@ -292,15 +292,15 @@
       "now": "2026-12-04T08:13:10.769Z",
       "stops": [
        {
-        "lat": 37.344294,
-        "lng": -114.198533,
+        "lat": -46.05721643201013,
+        "lng": 2.7365800636644595,
         "leftOrEndsAt": "2026-12-04T15:00:00+00:00",
         "arrivedOrDueAt": "2026-12-04T15:00:00+00:00",
         "arrivedNotDeparted": false
        },
        {
-        "lat": 37.4553,
-        "lng": -115.5479,
+        "lat": -47.127859096792825,
+        "lng": 2.9155525015488086,
         "leftOrEndsAt": "2026-12-04T22:00:00+00:00",
         "arrivedOrDueAt": "2026-12-04T14:00:00+00:00",
         "arrivedNotDeparted": false
@@ -316,16 +316,16 @@
       "episode": {
        "state": "CA",
        "latest": {
-        "lat": 39.947197,
-        "lng": -115.790839,
+        "lat": -47.77833492122578,
+        "lng": -0.6532894113316341,
         "speedMph": 0.872,
         "sampledAt": "2026-12-04T08:13:01.033+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T04:16:35+00:00",
        "startedAt": {
-        "lat": 39.947172,
-        "lng": -115.790886
+        "lat": -47.77836641892821,
+        "lng": -0.6532440014307662
        },
        "textsSent": []
       },
@@ -358,8 +358,7 @@
  },
  "recorded": {
   "source": "production",
-  "exported_at": "2026-12-04T14:59:06.695Z",
   "playbook_version": 1,
-  "anonymised": true
+  "anonymisation": 2
  }
 }

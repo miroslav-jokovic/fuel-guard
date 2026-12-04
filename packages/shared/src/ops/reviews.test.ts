@@ -60,6 +60,7 @@ describe("opsStoredFacts — ≤ 4 KB on the step (D-ORC31)", () => {
 describe("opsReviewSection — lane C's map (D-ORC41)", () => {
   it("every case category has the reviewing section that owns its desk, read from FOLLOW_UP_CATEGORY_SECTION", () => {
     for (const c of FOLLOW_UP_CATEGORIES) expect(opsReviewSection(c)).toBe(FOLLOW_UP_CATEGORY_SECTION[c]);
-    expect(opsReviewSection("idling")).toBe("maintenance");
+    // D-ORC92: idling cases are dispatch's, so dispatch's managers review the idling worker.
+    expect(opsReviewSection("idling")).toBe("dispatch");
   });
 });

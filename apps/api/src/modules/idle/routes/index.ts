@@ -13,7 +13,7 @@ import { readIdleEngineAvoidable } from "../idleEngineAvoidable.js";
 import { readIdleBurnRates } from "../idleBurnRates.js";
 import { IdleRangeTooLongError, readIdleEpisodeList } from "../idleEpisodeReads.js";
 import { requireSurface } from "../../../middleware/requireSurface.js";
-import { idleEpisodeQuerySchema, idleTextSettingsSchema, SURFACES, type IdleTextSettings, type IdleTextStatus, type SurfaceGate } from "@silvicom/shared";
+import { FOLLOW_UP_DESK_SURFACES, IDLE_STOPS_DESK, idleEpisodeQuerySchema, idleTextSettingsSchema, SURFACES, type IdleTextSettings, type IdleTextStatus, type SurfaceGate } from "@silvicom/shared";
 
 /** A year, like the fuel report: each park row is small, but the bound keeps a URL from asking for all time. */
 const MAX_AVOIDABLE_DAYS = 366;
@@ -46,7 +46,7 @@ const MAX_AVOIDABLE_DAYS = 366;
  * front of `requireSurface` as the desk's router puts its section gate in front: the section is the
  * matrix's answer the route ledger sees, the surface the Permissions page's per-screen answer on top.
  */
-const DESK_KEY = "maintenance.follow-ups";
+const DESK_KEY = FOLLOW_UP_DESK_SURFACES[IDLE_STOPS_DESK];
 function deskSectionGate(): Extract<SurfaceGate, { kind: "section" }> {
   const gate = SURFACES.find((s) => s.key === DESK_KEY)?.gate;
   if (gate?.kind !== "section") throw new Error(`${DESK_KEY} is no longer a section-gated screen — re-derive the idle episodes gate`);

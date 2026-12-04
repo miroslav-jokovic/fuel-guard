@@ -1,6 +1,6 @@
 {
  "name": "2026-12-04-b3f47859bd",
- "about": "Idling stop of 2026-12-04 in TN, 65 min: held throughout; ended engine_off.",
+ "about": "Idling stop of 2026-12-04 in a state answering as TN, 65 min: held throughout; ended engine_off.",
  "input": {
   "points": [
    {
@@ -19,16 +19,16 @@
       "episode": {
        "state": "TN",
        "latest": {
-        "lat": 35.036279,
-        "lng": -96.50228,
+        "lat": -27.783357804384387,
+        "lng": -34.22261547305753,
         "speedMph": 0,
         "sampledAt": "2026-12-04T02:04:22.013+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T01:49:29+00:00",
        "startedAt": {
-        "lat": 35.036279,
-        "lng": -96.50228
+        "lat": -27.783357804384387,
+        "lng": -34.22261547305753
        },
        "textsSent": []
       },
@@ -62,16 +62,16 @@
       "episode": {
        "state": "TN",
        "latest": {
-        "lat": 35.036279,
-        "lng": -96.50228,
+        "lat": -27.783357804384387,
+        "lng": -34.22261547305753,
         "speedMph": 0,
         "sampledAt": "2026-12-04T02:04:22.013+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T01:49:29+00:00",
        "startedAt": {
-        "lat": 35.036279,
-        "lng": -96.50228
+        "lat": -27.783357804384387,
+        "lng": -34.22261547305753
        },
        "textsSent": []
       },
@@ -110,16 +110,16 @@
       "episode": {
        "state": "TN",
        "latest": {
-        "lat": 35.036279,
-        "lng": -96.50228,
+        "lat": -27.783357804384387,
+        "lng": -34.22261547305753,
         "speedMph": 0,
         "sampledAt": "2026-12-04T02:09:22.022+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T01:49:29+00:00",
        "startedAt": {
-        "lat": 35.036279,
-        "lng": -96.50228
+        "lat": -27.783357804384387,
+        "lng": -34.22261547305753
        },
        "textsSent": []
       },
@@ -158,16 +158,16 @@
       "episode": {
        "state": "TN",
        "latest": {
-        "lat": 35.036279,
-        "lng": -96.50228,
+        "lat": -27.783357804384387,
+        "lng": -34.22261547305753,
         "speedMph": 0,
         "sampledAt": "2026-12-04T02:59:29.011+00:00",
         "engineState": "Off"
        },
        "idleSince": "2026-12-04T01:49:29+00:00",
        "startedAt": {
-        "lat": 35.036279,
-        "lng": -96.50228
+        "lat": -27.783357804384387,
+        "lng": -34.22261547305753
        },
        "textsSent": []
       },
@@ -200,8 +200,7 @@
  },
  "recorded": {
   "source": "production",
-  "exported_at": "2026-12-04T14:59:06.695Z",
   "playbook_version": 1,
-  "anonymised": true
+  "anonymisation": 2
  }
 }

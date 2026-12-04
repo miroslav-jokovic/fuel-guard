@@ -24,7 +24,9 @@ describe("idling replay corpus (ORC-I0)", () => {
     expect(disagree).toEqual([]);
   });
 
-  it.each(corpus.map((c) => [c.file, c.fixture] as const))("%s: a run is would_text exactly when a send was recorded", (_file, fx) => {
-    expect(fx.expect === "would_text").toBe(fx.input.points.some((p) => p.recorded.startsWith("send:")));
+  // Against the REPLAY, not the recording: "would_text because a send was recorded" restated the export, and would
+  // pass on a gate that no longer sends anywhere (the quality audit's circular expectation, D-ORC112).
+  it.each(corpus.map((c) => [c.file, c.fixture] as const))("%s: today's gate says send somewhere exactly when the run is would_text", (_file, fx) => {
+    expect(fx.expect === "would_text").toBe(fx.input.points.some((p) => replayPoint(p).startsWith("send:")));
   });
 });

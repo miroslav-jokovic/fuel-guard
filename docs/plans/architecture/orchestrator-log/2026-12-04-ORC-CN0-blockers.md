@@ -1,7 +1,7 @@
 # 2026-12-04 — ORC-CN0 blockers from the coordinator's quality audit (lane M)
 
-**Audit:** PR #3016. **This PR:** migration **0715**, ready to merge in number order (0714 is W1a). CN1's form moves
-to **0716** behind it (its own PR).
+**Audit:** PR #3016. **This PR:** migration **0717**, ready to merge in number order (0714 is W1a; 0715–0716 are on main). CN1's form moves
+to **0718** behind it (its own PR).
 
 ## B3 — a driver texted twice for one action: fixed
 
@@ -12,7 +12,7 @@ one action at once both found nothing and both texted.
   once-per-key event (`send:attempt`, locked per message, 0694). Only the run whose claim is written calls Telnyx;
   the other answers `replayed`. A ledger error throws before any send.
 - The row could not learn Telnyx's id afterwards (communications are never edited, CM010), and the delivery receipt
-  finds its row by that id. **0715** lets `provider_message_id` be set once, from empty, alone; nothing else changes.
+  finds its row by that id. **0717** lets `provider_message_id` be set once, from empty, alone; nothing else changes.
 - The early "already in the ledger?" check now asks for the claim, not just the row: a row whose claim never landed
   sent nothing, and its retry must send.
 - Test: *"two sends of one message at the same moment text the driver ONCE; the other is a replay (B3)"*.

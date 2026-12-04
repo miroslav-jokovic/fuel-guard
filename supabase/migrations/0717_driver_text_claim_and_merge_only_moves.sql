@@ -1,4 +1,4 @@
--- Silvicom 360 — 0715: a driver text's ledger row is written BEFORE the text goes, and Telnyx's id is set on it
+-- Silvicom 360 — 0717: a driver text's ledger row is written BEFORE the text goes, and Telnyx's id is set on it
 -- once afterwards; and a consent's `driver_id` moves only inside the roster merge
 -- (docs/plans/architecture/OPERATIONS-ORCHESTRATOR-PLAN.md D-ORC14, D-ORC72b; coordinator audit 2026-12-04, B3).
 --

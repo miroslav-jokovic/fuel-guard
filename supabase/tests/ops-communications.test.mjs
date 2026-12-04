@@ -169,8 +169,8 @@ ok("moving driver_id together with another column is refused (CM010)",
 const ADDR = (await one(`select id from communications where counterpart_kind = 'address' limit 1`)).id;
 ok("a message with no driver cannot gain one (CM010)",
   (await sqlstate(`update communications set driver_id = $2 where id = $1`, [ADDR, D1DUP])) === "CM010");
-// 0715 (B3): a text's row is written before Telnyx answers, so its id is learned once afterwards — and only that.
-ok("a provider id is set once on a row that had none (0715)",
+// 0717 (B3): a text's row is written before Telnyx answers, so its id is learned once afterwards — and only that.
+ok("a provider id is set once on a row that had none (0717)",
   (await sqlstate(`update communications set provider_message_id = 'tx-1' where id = $1`, [QUEUED])) === null);
 ok("a set provider id is never changed (CM010)",
   (await sqlstate(`update communications set provider_message_id = 'tx-2' where id = $1`, [QUEUED])) === "CM010");

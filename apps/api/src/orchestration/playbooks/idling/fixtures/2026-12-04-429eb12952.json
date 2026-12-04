@@ -1,6 +1,6 @@
 {
  "name": "2026-12-04-429eb12952",
- "about": "Idling stop of 2026-12-04 in WI, 16 min: held throughout; ended engine_off.",
+ "about": "Idling stop of 2026-12-04 in a state answering as AL, 16 min: held throughout; ended engine_off.",
  "input": {
   "points": [
    {
@@ -17,18 +17,18 @@
       "driver": null,
       "hasApu": null,
       "episode": {
-       "state": "WI",
+       "state": "AL",
        "latest": {
-        "lat": 42.871457,
-        "lng": -93.786523,
+        "lat": -8.632953126190463,
+        "lng": 32.043998355679,
         "speedMph": 0,
         "sampledAt": "2026-12-04T03:18:03.046+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T03:02:26+00:00",
        "startedAt": {
-        "lat": 42.871445,
-        "lng": -93.786547
+        "lat": -8.632972423803043,
+        "lng": 32.043989253611365
        },
        "textsSent": []
       },
@@ -61,8 +61,7 @@
  },
  "recorded": {
   "source": "production",
-  "exported_at": "2026-12-04T14:59:06.695Z",
   "playbook_version": 1,
-  "anonymised": true
+  "anonymisation": 2
  }
 }

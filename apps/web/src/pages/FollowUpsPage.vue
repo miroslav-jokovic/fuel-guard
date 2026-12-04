@@ -49,16 +49,18 @@ import {
  * problem that keeps happening on the same truck, trailer or driver, opened at the rule's Nth time.
  *
  * ONE component, one screen per section that owns a category (D-ORC41, ORC-C4): Maintenance › Follow-ups
- * (`/shop/follow-ups`: maintenance and idling), Safety › Safety follow-ups (`/safety/follow-ups`: safety and
- * compliance, plus the On call tab of every desk's urgent cases for Q-ORC12's roles) and Loads › Route
- * follow-ups (`/loads/follow-ups`: Route). `desk` names which; the categories that arrive are the API's
+ * (`/shop/follow-ups`: maintenance, plus the Idle stops tab), Safety › Safety follow-ups (`/safety/follow-ups`:
+ * safety and compliance, plus the On call tab of every desk's urgent cases for Q-ORC12's roles) and Loads › Route
+ * follow-ups (`/loads/follow-ups`: Route and idling). `desk` names which; the categories that arrive are the API's
  * answer. Tab, view, filters, search, sort, page and the open line are in the URL (D-US2).
  *
- * ── ONE IDLING TAB (D-ORC41) ─────────────────────────────────────────────────────────────────────
- * Idling is a category now (0684): the idling playbook's cases list on top like any category's, and the
- * watched idle stops (IDLE-TEXTS IT4, `IdleEpisodesTab`) sit beneath them on the same tab — one place for
- * idling, not a case tab and a stops tab side by side. The tab shows when the desk's categories include
- * idling, the API's answer from the same screen `/api/idle/episodes` asks.
+ * ── IDLING CASES ON DISPATCH, IDLE STOPS ON THE SHOP (D-ORC92, 2026-12-04) ─────────────────────────
+ * Until D-ORC92 one Idling tab on the shop's desk held both the idling playbook's cases and, beneath them, the
+ * watched idle stops (D-ORC41). An idling case is now dispatch's — the escalation at 30 minutes goes to the
+ * truck's own dispatcher (Q-ORC32), who could not open the shop's desk — so the cases list under Idling on
+ * Route follow-ups like any category, and the stops (IDLE-TEXTS IT4, `IdleEpisodesTab`) keep their own Idle
+ * stops tab on the desk `IDLE_STOPS_DESK` names, the one whose screen `/api/idle/episodes` asks. That tab is
+ * the stops alone: the case list is not drawn there, since no case category belongs to it.
  *
  * ── VIEWS (V2 C2, D-WD27) ────────────────────────────────────────────────────────────────────────
  * Today (the default: what needs somebody now, by group) · All open · By driver (one call per person,
@@ -99,7 +101,9 @@ const closed = computed(() => currentView.value === "closed");
 const mine = computed(() => whose.value === "mine");
 watch([search, view, whose, severity, tab], () => (page.value = 1));
 
-const { data, isLoading, isError, isFetching, refetch } = useFollowUpsQuery(toRef(props, "desk"), tab, closed, mine);
+// The Idle stops tab lists no cases, but the desk's counts still feed the tabs: ask for the desk's All then.
+const listCategory = computed(() => (tab.value === "idle_stops" ? "all" : tab.value));
+const { data, isLoading, isError, isFetching, refetch } = useFollowUpsQuery(toRef(props, "desk"), listCategory, closed, mine);
 
 // "2 h ago" is read against a clock that moves with each minute's refresh.
 const now = ref(Date.now());
@@ -166,8 +170,8 @@ function bulkDone() {
 const tabItems = computed(() => deskTabItems(data.value));
 /** "All" and one category is one list said twice (the Route desk), so no tabs then. */
 const showTabs = computed(() => tabItems.value.length > 2);
-/** The idle stops sit under the idling cases, on the one Idling tab — only where the desk lists idling. */
-const showStops = computed(() => tab.value === "idling" && (data.value?.categories.includes("idling") ?? false));
+/** The Idle stops tab is the stops alone (D-ORC92); the tab only exists on the desk that keeps them. */
+const showStops = computed(() => tab.value === "idle_stops");
 
 // Today is "" — the view a plain link opens — so it stays out of the URL (useQueryState's fallback rule).
 const VIEW_OPTIONS = DESK_VIEWS.map((v) => ({ value: v === "today" ? "" : v, label: DESK_VIEW_LABELS[v] }));
@@ -252,7 +256,7 @@ const touch = useTouchTargets();
 
     <AppTabs v-if="showTabs" v-model="tab" :tabs="tabItems" label="Follow-up category" scrollable />
 
-    <section ref="listEl" aria-label="Follow-ups" class="min-w-0" data-follow-up-list>
+    <section v-if="!showStops" ref="listEl" aria-label="Follow-ups" class="min-w-0" data-follow-up-list>
         <DataWorkspace>
           <FilterBar
             v-model:search="search"

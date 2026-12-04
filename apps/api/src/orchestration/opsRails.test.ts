@@ -65,9 +65,19 @@ describe("subjectSuppression (D-ORC35)", () => {
     expect(await ask(TRUCK, DRIVER)).toBeNull();
   });
 
-  it("no seat for the driver is not driving, and an action with no truck and no driver reads nothing", async () => {
+  it("a 10-min-old \"on duty\" holds, and no seat for the driver holds: unknown is not \"not driving\" (D-ORC71)", async () => {
+    // NOW is 15:00; HOS_FRESH_MS is 10 minutes. 14:49:59 is past it, 14:50:00 is not.
+    reads.seats = [{ samsaraDriverId: "sam-1", dutyStatus: "onDuty", fetchedAt: "2026-12-03T14:49:59Z" }];
+    expect(await ask(TRUCK, DRIVER)).toEqual({ hold: "duty_unknown", detail: { dutyStatusAt: "2026-12-03T14:49:59Z" } });
+    reads.seats = [{ samsaraDriverId: "sam-1", dutyStatus: "onDuty", fetchedAt: "2026-12-03T14:50:00Z" }];
     expect(await ask(TRUCK, DRIVER)).toBeNull();
-    reads.calls = [];
+    reads.seats = [{ samsaraDriverId: "sam-1", dutyStatus: "driving", fetchedAt: "2026-12-03T14:30:00Z" }];
+    expect((await ask(TRUCK, DRIVER))?.hold, "a stale driving status is as unknown as any other").toBe("duty_unknown");
+    reads.seats = [];
+    expect(await ask(TRUCK, DRIVER)).toEqual({ hold: "duty_unknown", detail: { dutyStatusAt: null } });
+  });
+
+  it("an action with no truck and no driver reads nothing", async () => {
     expect(await ask(null, null)).toBeNull();
     expect(reads.calls).toEqual([]);
   });

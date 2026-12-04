@@ -104,7 +104,7 @@ export async function recordCommunicationEvent(
 }
 
 /**
- * Telnyx's id, learned after a text's row was written BEFORE the send (B3, 0715): set once, from empty, and nothing
+ * Telnyx's id, learned after a text's row was written BEFORE the send (B3, 0717): set once, from empty, and nothing
  * else — the guard refuses any other edit. Non-strict: the text has already gone; a failure here is logged and only
  * costs that text its delivery receipt.
  */

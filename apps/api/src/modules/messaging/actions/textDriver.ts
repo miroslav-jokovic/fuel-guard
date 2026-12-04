@@ -13,7 +13,7 @@ import { optedOutOf } from "./driverOptOutCheck.js";
  * its STOP, and the carrier's 9 am–8 pm are `driverLineTexter.send`'s checks (D-TR19), the one door onto that
  * number. This file adds the three things an unattended caller needs:
  *   · **Replay safety.** The ledger key is `driver_sms:<messageId>`, chosen before the call. The line writes the
- *     row FIRST, strict, and claims the send once (B3, 0715): a key already in the ledger, or a second run racing
+ *     row FIRST, strict, and claims the send once (B3, 0717): a key already in the ledger, or a second run racing
  *     this one, is `replayed` and Telnyx is not called again. The read just below is only the cheap early answer.
  *   · **Held, not refused, out of hours.** The office's Send is refused outside 9-to-8; a playbook's text is
  *     HELD so the runner tries again in hours, not skipped.

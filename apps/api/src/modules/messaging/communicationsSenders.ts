@@ -97,7 +97,7 @@ export async function recordSmsSend(admin: SupabaseClient, r: SmsSendRecord): Pr
 }
 
 /**
- * B3 (coordinator audit 2026-12-04, migration 0715): a text with a key chosen BEFORE the call — a worker's
+ * B3 (coordinator audit 2026-12-04, migration 0717): a text with a key chosen BEFORE the call — a worker's
  * `driver_sms:<messageId>` — is written to the ledger first, strict, as `queued`, then CLAIMED with the ledger's
  * once-per-key event (`send:attempt`, locked per message). Only the caller whose claim is written sends; a second
  * run of the same action, at the same time or later, gets `claimed: false` and must not call Telnyx. A ledger
@@ -140,7 +140,7 @@ export async function smsSendClaimed(admin: SupabaseClient, orgId: string, sourc
 }
 
 /**
- * What Telnyx answered, on the row `claimSmsSend` wrote: its id set once (what the delivery receipt names, 0715)
+ * What Telnyx answered, on the row `claimSmsSend` wrote: its id set once (what the delivery receipt names, 0717)
  * and `sent`; or `failed` when it certainly did not go. An uncertain answer writes nothing: the row stays
  * `queued`, which is the truth. Non-strict: the text has already gone or not; a ledger hiccup here is logged.
  */

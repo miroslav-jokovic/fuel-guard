@@ -4,7 +4,8 @@
 // Its RUNTIME adds the two things only the API can do — read facts, and say which actions the gate's "act"
 // means for this subject. Playbooks live in `orchestration/playbooks/<key>/` (lane P, D-ORC3); the runner
 // receives them as a list, so this module never imports `orchestration/` (dependency direction, D-ORC1).
-import type { DriverSendOutcome, OpsExecutionHold, OpsHarmFacts, OpsRunOutcome, OpsSourceFreshness, OpsSuppressionHold, PlaybookContract } from "@silvicom/shared";
+import type { DriverSendOutcome, OpsExecutionHold, OpsHarmFacts, OpsReadToolDef, OpsReadToolResult, OpsRunOutcome, OpsSourceFreshness, OpsSuppressionHold, OpsWorkerCard, PlaybookContract } from "@silvicom/shared";
+import type { z } from "zod";
 import type { OpsRunRow } from "./store.js";
 
 export interface OpsFactsRead<TFacts> {
@@ -25,8 +26,47 @@ export interface OpsPlannedAction {
   driverId: string | null;
 }
 
+/**
+ * An ACTION tool the model may call (D-ORC49): a capability the card lists, with what the MODEL supplies and how a
+ * validated call becomes the runner's planned action. The model never names a driver, a truck or an id: the
+ * subject is the run's (D-ORC49's subject scoping), so `plan` takes it from the facts.
+ */
+export interface OpsWorkerActionTool<TFacts> {
+  /** An `ACTION_REGISTRY` key the card lists in `tools.action`. */
+  key: string;
+  description: string;
+  /** What the model fills in. Strict-tool safe (`strictToolSchema` refuses otherwise); validated after the call. */
+  input: z.ZodType<Record<string, unknown>>;
+  /**
+   * The field holding the model's words to the driver, framed by D-ORC70: slots only for figures, our links
+   * only, at most `OPS_MESSAGE_MAX` characters once filled. Absent for an action that carries no message.
+   */
+  messageField?: string;
+  /** The planned action, with the message already framed and its slots filled from this turn's facts. */
+  plan(input: Record<string, unknown>, facts: TFacts, run: OpsRunRow): OpsPlannedAction;
+}
+
+/**
+ * ORC-W1 (D-ORC62): what a playbook with a worker card adds. When present, the runner wakes the model only where
+ * the deterministic rails have not held (D-ORC68: the gate said act, nothing suppressed) and the turn replaces
+ * `plan`'s actions; `plan` stays the FALLBACK rule (D-ORC54), run when a turn cannot. Each action the model asks
+ * for still goes through the runner's one action path (`actOne`): outbox, limits, replay, Watch = `would_act`.
+ */
+export interface OpsWorkerRuntime<TFacts = unknown> {
+  card: OpsWorkerCard<TFacts, string, unknown>;
+  /** The system prompt with its version (`prompt.v<N>.md`, D-ORC48). */
+  system(): { text: string; version: number };
+  /** The run's situation in a sentence or two — the first user message. The model reads the rest through tools. */
+  opening(facts: TFacts, run: OpsRunRow): string;
+  /** Read tools over THIS run's facts (subject-scoped by construction, D-ORC49). */
+  readTools: ReadonlyArray<{ def: OpsReadToolDef<Record<string, unknown>>; read(facts: TFacts): OpsReadToolResult }>;
+  actionTools: ReadonlyArray<OpsWorkerActionTool<TFacts>>;
+}
+
 export interface PlaybookRuntime<TFacts = unknown, THold extends string = string> {
   contract: PlaybookContract<TFacts, THold, unknown>;
+  /** ORC-W1: the worker, when the playbook has a card with a prompt. Absent = the code rule alone, as before. */
+  worker?: OpsWorkerRuntime<TFacts>;
   /** Read the facts the gate needs for this run's subject. Org-scoped: `orgId` is the run's. */
   gather(orgId: string, run: OpsRunRow, now: Date): Promise<OpsFactsRead<TFacts>>;
   /** Checked after freshness and before the gate: is the problem gone? Null = still there. */
@@ -93,6 +133,14 @@ export interface OpsExecuteCall {
 
 export interface OpsActionExecutor {
   execute(a: OpsExecuteCall): Promise<OpsExecution>;
+  /**
+   * D-ORC110: Shadow runs every check and stops only at the executor, so the executor's OWN doors — consent, the
+   * category opt-out, quiet hours (D-ORC51 checks 7–8, lane M's) — are asked without sending. Returns the reason the
+   * real call would have been held or deferred (`no_consent`, `opted_out`, `quiet_hours` …), or null when it would
+   * have gone. Reads only; never sends, never writes. Absent on a driver-facing executor = the shadow record says
+   * `unchecked`, which is a measured gap, never "fine".
+   */
+  precheck?(a: OpsExecuteCall): Promise<string | null>;
 }
 
 /** Why a driver may not be messaged now (D-ORC35), with what says so — the in-shop line and its date, the status. */

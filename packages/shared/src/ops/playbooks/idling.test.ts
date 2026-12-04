@@ -7,7 +7,7 @@ import { IDLING_FINAL_HOLDS, IDLING_HOLDS, idleTextsHandedOver, idlingDecision, 
 // a truck idling 25 minutes at noon Chicago (18:00Z), inside the texting window, every check passing.
 const NOON = new Date("2026-12-01T18:00:00Z");
 const ago = (min: number, from = NOON) => new Date(from.getTime() - min * 60_000).toISOString();
-const ELGIN = { lat: 42.0372, lng: -88.2812 };
+const ELGIN = { lat: 40, lng: -100 };
 
 function gateFacts(idleMin = 25, now = NOON): IdleTextFacts {
   return {
@@ -26,7 +26,7 @@ function gateFacts(idleMin = 25, now = NOON): IdleTextFacts {
     airTempF: 55,
     hasApu: false,
     ptoActive: false,
-    driver: { phone: "+17085550123", consent: "agreed", idleTextsToday: [] },
+    driver: { phone: "+15555550123", consent: "agreed", idleTextsToday: [] },
   };
 }
 

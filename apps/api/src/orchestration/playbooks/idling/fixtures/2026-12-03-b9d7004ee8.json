@@ -1,6 +1,6 @@
 {
  "name": "2026-12-03-b9d7004ee8",
- "about": "Idling stop of 2026-12-03 in FL, 495 min: held throughout; ended engine_off.",
+ "about": "Idling stop of 2026-12-03 in a state answering as FL, 495 min: held throughout; ended engine_off.",
  "input": {
   "points": [
    {
@@ -29,16 +29,16 @@
       "episode": {
        "state": "FL",
        "latest": {
-        "lat": 25.883178,
-        "lng": -72.778767,
+        "lat": -56.009535239519224,
+        "lng": 7.219338088092759,
         "speedMph": 0,
         "sampledAt": "2026-12-03T21:32:01.522+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-03T15:18:06+00:00",
        "startedAt": {
-        "lat": 25.883173,
-        "lng": -72.778776
+        "lat": -56.00954443074176,
+        "lng": 7.219333675445058
        },
        "textsSent": []
       },
@@ -82,16 +82,16 @@
       "episode": {
        "state": "FL",
        "latest": {
-        "lat": 25.883178,
-        "lng": -72.778767,
+        "lat": -56.009535239519224,
+        "lng": 7.219338088092759,
         "speedMph": 0,
         "sampledAt": "2026-12-03T21:37:02.508+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-03T15:18:06+00:00",
        "startedAt": {
-        "lat": 25.883173,
-        "lng": -72.778776
+        "lat": -56.00954443074176,
+        "lng": 7.219333675445058
        },
        "textsSent": []
       },
@@ -135,16 +135,16 @@
       "episode": {
        "state": "FL",
        "latest": {
-        "lat": 25.883178,
-        "lng": -72.778767,
+        "lat": -56.009535239519224,
+        "lng": 7.219338088092759,
         "speedMph": 0,
         "sampledAt": "2026-12-03T21:42:03.5+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-03T15:18:06+00:00",
        "startedAt": {
-        "lat": 25.883173,
-        "lng": -72.778776
+        "lat": -56.00954443074176,
+        "lng": 7.219333675445058
        },
        "textsSent": []
       },
@@ -188,16 +188,16 @@
       "episode": {
        "state": "FL",
        "latest": {
-        "lat": 25.88316,
-        "lng": -72.778742,
+        "lat": -56.009532923571534,
+        "lng": 7.219389450999965,
         "speedMph": 0,
         "sampledAt": "2026-12-03T23:28:59.508+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-03T15:18:06+00:00",
        "startedAt": {
-        "lat": 25.883173,
-        "lng": -72.778776
+        "lat": -56.00954443074176,
+        "lng": 7.219333675445058
        },
        "textsSent": []
       },
@@ -230,8 +230,7 @@
  },
  "recorded": {
   "source": "production",
-  "exported_at": "2026-12-04T14:59:06.695Z",
   "playbook_version": 1,
-  "anonymised": true
+  "anonymisation": 2
  }
 }
