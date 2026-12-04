@@ -54,6 +54,16 @@ export const authRoutes: RouteRecordRaw[] = [
     meta: { public: true, layout: "apply", title: "Orientation videos", noindex: true },
   },
   /**
+   * ORC-CN1 (D-ORC80): a driver's signed consent form to texts and automated calls, from a link the office hands
+   * them. The token is the access control, exactly as on the application link above, so the same meta.
+   */
+  {
+    path: "/consent/:token",
+    name: "driver-consent-form",
+    component: () => import("@/pages/DriverConsentFormPage.vue"),
+    meta: { public: true, layout: "apply", title: "Texts and calls", noindex: true },
+  },
+  /**
    * The invited user's landing page. `public: true` since 2026-09-02, and that is the fix rather
    * than a side effect of one: it was `requiresAuth: true`, so the guard above converted EVERY way
    * an invite link can fail — spent by a mail scanner, expired, or simply carrying a `token_hash`

@@ -1,6 +1,6 @@
 import { computed, type Ref } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
-import type { DriverContactConsentView, RecordVerbalConsentRequest } from "@silvicom/shared";
+import type { DriverConsentLinkView, DriverContactConsentView, RecordVerbalConsentRequest } from "@silvicom/shared";
 import { apiFetch } from "@/lib/api";
 
 /**
@@ -30,5 +30,16 @@ export function useRecordVerbalConsent() {
       return res.data;
     },
     onSuccess: (view, p) => qc.setQueryData(key(p.driverId), view),
+  });
+}
+
+/** ORC-CN1: a private link to the signed form, for the office to hand over. Replaces the driver's open link. */
+export function useMakeConsentLink() {
+  return useMutation({
+    mutationFn: async (driverId: string): Promise<DriverConsentLinkView> => {
+      const res = await apiFetch<DriverConsentLinkView>(`/api/driver-consent/${driverId}/link`, { method: "POST" });
+      if (!res.ok || !res.data) throw new Error(res.error?.message ?? "Could not make the link.");
+      return res.data;
+    },
   });
 }

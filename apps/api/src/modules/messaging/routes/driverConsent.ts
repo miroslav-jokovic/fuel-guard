@@ -7,6 +7,7 @@ import { getSupabaseAdmin } from "../../../lib/supabaseAdmin.js";
 import { getAppLocals } from "../../../lib/appLocals.js";
 import type { DriverLineTexter } from "../driverLine.js";
 import { driverContactConsentView, recordVerbalConsent, type VerbalConsentRefusal } from "../driverVerbalConsent.js";
+import { makeConsentLink } from "../driverConsentLinks.js";
 
 /**
  * A driver's consent to texts and to automated calls, on the driver's page (ORC-CN0, Q-ORC45 (a)).
@@ -65,6 +66,29 @@ export function driverConsentRouter(deps: { texter: DriverLineTexter; carrierNam
         res.status(status).json(apiError(r.reason, message));
         return;
       }
+      res.json(r.view);
+    }),
+  );
+  /**
+   * ORC-CN1: a private link to the signed consent form, for the office to hand over (copied, never texted — see
+   * driverConsentLinks.ts). Replaces the driver's open link. Same gate as recording a spoken yes.
+   */
+  router.post(
+    "/:driverId/link",
+    requireSection("dispatch"),
+    asyncHandler(async (req, res) => {
+      const env = getAppLocals(req).env;
+      const r = await makeConsentLink(
+        getSupabaseAdmin(env),
+        { orgId: req.auth!.orgId!, actorId: req.auth!.userId, webAppUrl: env.WEB_APP_URL, now: new Date() },
+        driverIdOf(req),
+      );
+      if (!r.ok) {
+        const [status, message] = REFUSALS[r.reason];
+        res.status(status).json(apiError(r.reason, message));
+        return;
+      }
+      res.setHeader("Cache-Control", "no-store");
       res.json(r.view);
     }),
   );

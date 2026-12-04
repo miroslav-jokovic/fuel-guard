@@ -401,4 +401,10 @@ export const RETENTION_FORBIDDEN = [
    * consent behind them.
    */
   "driver_contact_consents",
+  /**
+   * ORC-CN1 (D-ORC80, 0715): the signed consent form's links — who signed (the typed name) and when. The grants a
+   * signature wrote name their link (`source_ref`); a pruned link would leave a form grant whose signature is gone.
+   * Stamped once by trigger (DL010–DL011).
+   */
+  "driver_consent_links",
 ] as const;
