@@ -7,6 +7,12 @@ decision D-ORC1–D-ORC45 and question Q-ORC1–Q-ORC24 in full, is now
 §10 says what happened to each one (kept, changed or superseded) and points to its full text.
 
 Why v2 exists: `orchestrator-log/2026-12-03-owner-direction-solve-not-show.md` (the measurement and the cause).
+
+**Audited 2026-12-03 evening** against `origin/main` `4d11f6099`, the code and production (read-only):
+`orchestrator-log/2026-12-03-v2-audit.md`. The audit corrected D-ORC49, D-ORC50, D-ORC52 and D-ORC59 in place. It
+added D-ORC62–D-ORC79 (§4b), steps W1a, CN0 and I0, and the lane table (§8.2), and it revised Q-ORC31, Q-ORC32,
+Q-ORC34 and Q-ORC35 and added Q-ORC37–Q-ORC44. **Five blockers are named in §8.3.** Each correction below carries
+"(audit)".
 Progress still goes in `orchestrator-log/`, one file per entry, never in this file's body.
 
 ---
@@ -53,8 +59,8 @@ v2 removes is the governance that was built before there was anything to govern.
 | **Worker card** | Everything the harness needs to know about a worker: goal, prompt version, allowed tools, recheck bounds, escalation, limits, fallback rule | `packages/shared/src/ops/playbooks/<key>.ts` (extends `PlaybookContract`) |
 | **Turn** | One bounded AI call with tools, run when the problem wakes (new, recheck due, driver replied) | One `ops_playbook_steps` row per tool call + one for the decision |
 | **Tool** | Something a worker may call. **Read tools** fetch facts; **action tools** change something | Read: ops tool registry. Action: `ACTION_REGISTRY` (D-ORC13) |
-| **Risk class** | Per action tool: `auto` (the harness lets it run) or `approve` (one person clicks first) | The action's `approval` field (D-ORC13) |
-| **Switch** | Per worker per org: `off · shadow · on` | `ops_playbook_settings` (modes `off · watch · act`) |
+| **Risk class** | Per action tool: `auto` (the harness lets it run) or `approve` (one person clicks first) | The action's existing `approval` field: `auto` = `none`; `approve` = `user_confirm` or `second_approver` (D-ORC65, audit) |
+| **Switch** | Per worker per org: `off · shadow · on`, and which trucks | `ops_playbook_settings` (modes `off · watch · act`; trucks = `pilotAll` or the pilot list, D-ORC64) |
 | **Shadow** | The worker runs fully, but outside actions are recorded, not performed | Steps marked shadow |
 | **Fallback rule** | The code rule a worker's card names, used when the AI is unavailable | The card |
 | **Harness** | The code around the worker that enforces every rule above | `apps/api/src/modules/ops/` |
@@ -109,7 +115,8 @@ record the worker reads next time.
   `label`, `version`, `facts` with max ages (D-ORC6), `limits`, `escalation` (D-ORC22), `caseCategory`,
   `holdLabels`. The `gate` becomes the fallback rule's decision function; it is no longer the main path.
 - **D-ORC49. One tool registry; each action tool has a risk class.** Action tools are `ACTION_REGISTRY`
-  capabilities (D-ORC13, kept), whose `approval` field is the risk class:
+  capabilities (D-ORC13, kept), whose `approval` field is the risk class (audit: the field's values are `none ·
+  user_confirm · second_approver`, `action.ts:96-105`, so `auto` = `none` and `approve` = the other two; D-ORC65):
   - `auto` — internal and reversible, or a message to a consented driver within limits: notify driver, call
     driver, escalate to the desk, open a problem, recheck, close with evidence.
   - `approve` — money, legal records, anything irreversible or outside the company: card hold or unlock,
@@ -121,11 +128,13 @@ record the worker reads next time.
 - **D-ORC50. The switch is `off · shadow · on`, per worker per org.** Supersedes the promotion ladder (D-ORC11's
   confirm/act rungs, D-ORC31–D-ORC34, Q-ORC5, Q-ORC6, Q-ORC13–Q-ORC15). Stored in the existing
   `ops_playbook_settings` modes: `shadow` = `watch`, `on` = `act`; `confirm` is no longer a worker mode, it is
-  an action's risk class. An optional vehicle list limits `on` to some trucks; an empty list means all. Turning a
-  worker on is the admin's, with a fresh sign-in, audited (the existing `/api/ops` settings route). No evidence
-  threshold is computed; the evidence is D-ORC59's replay and Shadow report. ⚠ Migration 0703's promotion
-  function refuses `act` without pilot/holdout lists and attestation: ORC-W1 replaces it with a function that
-  checks only the fresh sign-in and the global switch.
+  an action's risk class. Which trucks: the existing `pilotAll` switch (every truck) or the pilot list, exactly
+  as `effectiveMode` already reads them (D-ORC64, audit: "an empty list means all" was struck, because in the code an
+  empty list means nobody, `modes.ts:36-40`). Turning a worker on is the admin's, with a fresh sign-in, audited
+  (the existing `/api/ops` settings route). No evidence threshold is computed; the evidence is D-ORC59's replay
+  and Shadow report. ⚠ (audit) The function that refuses `act` without pilot/holdout lists and attestation is
+  **0707's `ops_save_settings`** (`0707:285-309`), not 0703's; the fresh sign-in is checked in the route
+  (`routes.ts:303`), not in SQL. W1a replaces the function per D-ORC63.
 
 ### The harness
 
@@ -141,12 +150,13 @@ record the worker reads next time.
   reaches the model inside a marked block. Nothing in it can add a tool, widen a subject, or change a limit,
   because the harness — not the prompt — enforces those. Messages the worker writes pass a frame check: company
   name first, "Reply STOP to end" on SMS, ≤ 320 characters, links only to our domain, and no figure the worker
-  did not read from a tool (the facts are passed with ids; a number not among them fails the check). This keeps
-  every text within the carrier filing's described use (§7.2).
+  did not read from a tool. Figures are enforced by slots, not by matching numbers (D-ORC70, audit: matching fails
+  on rounding and units). This keeps every text within the carrier filing's described use (§7.2). One exception
+  to "data, never instructions": an opt-out in any words is honoured (D-ORC73).
 - **D-ORC53. Model, cost and why not a hosted agent.** Workers call `claude-opus-5-5` through `lib/anthropic.ts`
-  with adaptive thinking, the card's `effort` (start `medium`, measured), strict tool schemas, prompt caching on
+  (audit: through a new bounded loop there, D-ORC66; today's lib makes one forced-tool call) with adaptive thinking, the card's `effort` (start `medium`, measured), strict tool schemas, prompt caching on
   the stable part (card prompt + tool list), and server-side `fallbacks: "default"` for refusals. Every call
-  writes the AI usage ledger. A per-org daily AI budget is a harness check; reaching it sends new turns to the
+  writes its cost onto its step (D-ORC67, audit: there is no general AI ledger). A per-org daily AI budget is a harness check; reaching it sends new turns to the
   fallback rule (D-ORC54). A cheaper model for a worker is the owner's choice after its measured week (Q-ORC35),
   never a default. Considered and not chosen: Anthropic Managed Agents and the Claude Agent SDK — their value is
   a hosted loop and a sandbox, and a worker needs neither: its tools are our own service functions inside the
@@ -184,12 +194,13 @@ record the worker reads next time.
   closed legit (no action needed), escalated to a person, reopened within 24 h, fallback turns, AI cost. In the
   daily email; the weekly figure goes to the owner.
 - **D-ORC59. Proof before `on`, without a review ladder.** Supersedes D-ORC24's 20–50-case set as a promotion
-  gate, and D-ORC31–D-ORC34. Before a worker is switched on: (1) a **replay** of at least 2 recorded weeks of
-  real detector output through the worker in Shadow, offline, with fakes for every action (the ads workers'
+  gate, and D-ORC31–D-ORC34. Before a worker is switched on: (1) a **replay** of every recorded run since its detector
+  went live (audit: "2 weeks" does not exist for idling, because runs began 2026-12-03 and HOS keeps no history;
+  D-ORC76) through the worker in Shadow, offline, with fakes for every action (the ads workers'
   harness pattern — fixtures, `prompt.v<N>.md`, an eval script); (2) **Shadow on production** for at least 3
   days, with a daily comparison of what it would have done against what actually happened (for idling: did the
   engine go off on its own within 15 minutes?); (3) a labelled set of ~30 real problems the office marked
-  (legit or not, what should have happened) — the worker must agree on at least 90%, with no message a person
+  (legit or not, what should have happened; labeller and sheet per D-ORC76 and Q-ORC37) — the worker must agree on at least 90%, with no message a person
   marked as wrong to send. A new prompt version re-runs (1) and (3) in CI; it does not need a new Shadow week
   unless its tools changed.
 - **D-ORC60. Adding an automation = four parts, and the engine does not change.** (1) a detector; (2) a worker
@@ -202,6 +213,145 @@ record the worker reads next time.
   the reply as data (D-ORC52). Reading chats for problems (e.g. "412 losing air") is a detector over the
   channels an admin selects — a later worker (breakdown → repair shop), not part of the first two.
 
+## 4b. Decisions from the 2026-12-03 audit (D-ORC62–D-ORC79)
+
+Evidence for each: `orchestrator-log/2026-12-03-v2-audit.md` (section in brackets).
+
+### Engine
+
+- **D-ORC62. The turn is its own module, and the model's actions use the runner's existing action path.**
+  `runner.ts` is 473 of 500 lines, so the turn goes in `modules/ops/turn/**`. `PlaybookRuntime` gains an optional
+  `turn` hook. When a card has a prompt, the hook replaces `gate` + `plan` (`runner.ts:181-196`). Every action the
+  model asks for goes through `actOne` (outbox, limits, replay, watch = `would_act`), never through a second
+  executor path.
+  - Idempotency key = run + cycle + tool key (+ channel). A second call of the same action tool in one cycle is
+    refused with "already done this cycle".
+  - The suppression checks move from "once over the plan" (`runner.ts:197`) into the per-call order of D-ORC51.
+  - [§2.1, §2.6, §2.7]
+- **D-ORC63. W1's schema change is a migration-only step, W1a, released before any code writes it.**
+  - It extends `ops_playbook_steps.kind` with `turn · tool · decide · fallback`, and `outcome` where needed.
+  - It replaces **0707's** `ops_save_settings`: the pilot/holdout/attestation refusals are dropped; the allowed keys
+    and the stale-`from` guard (OP002) are kept. The fresh sign-in stays in the route, where it already is.
+  - `confirm` stays in the mode CHECK, unused. Dropping it is a later release, after its last reader is gone.
+  - The ordering gate does not flag a changed CHECK, so this is held by discipline: W1a goes out in the Sun 12-06→07
+    release, and code that writes the new kinds goes out after it. [B4, §2.2]
+- **D-ORC64. Which trucks a worker covers uses the code's existing words:** `pilotAll = true` means every truck. A
+  non-empty pilot list means those trucks. An empty list with `pilotAll` false means none. This replaces D-ORC50's
+  "empty = all". [§2.3]
+- **D-ORC65. Risk class = the `approval` field, unchanged.**
+  - `auto` = `none`. `approve` = `user_confirm` or `second_approver`.
+  - The worker gets a new action, **`messaging.notify_driver`** (`none`). It takes one `messageId` and sends app +
+    SMS, with an outcome **per channel** (`sent · held(reason) · refused(reason)`). The problem counts as reached
+    if either channel sent.
+  - The two existing actions stay `user_confirm`, for people.
+  - V1 amends `driverMessagingContract.ts:17` ("never automated") for `messaging.call_driver`, citing this
+    decision. [§2.4, §6.1]
+- **D-ORC66. One bounded tool loop in lib: `runToolTurn`, built on Ask 360's loop (`askData.ts:278-352`), not on
+  `callForcedTool`.** Its settings:
+  - history in, `tool_choice: auto`, because Opus 5.5 answers forced choice with a 400; the system prompt names
+    `decide` as the last call
+  - `strict: true` on worker tools. Their schemas are written within strict's limits: no
+    `minLength`/`maximum`; Zod validates after; ≤ 24 optional parameters (`STRUCTURED_OUTPUT_LIMITS`)
+  - one `cache_control` breakpoint after tools + system
+  - `fallbacks: "default"` with beta `server-side-fallback-2026-07-01`. If SDK `0.107.0` does not type it, the SDK
+    upgrade is a W1 step
+  - non-streaming, `max_tokens` 16000, an explicit timeout of 60 s, `maxRetries` 2
+  - it records `response.model`, because a fallback may answer
+  - `stop_reason` `refusal`, `max_tokens`, or no `decide` → failed turn → fallback rule (D-ORC54)
+  - [§3]
+- **D-ORC67. AI cost lives on the step.** Each turn's step writes `ops_playbook_steps.ai`, a column that exists
+  (`0691:133`) and is unused: model, prompt version, input/cache-read/cache-write/output tokens, `cost_micro_usd`,
+  latency, stop reason.
+  - The daily budget is the sum over today's turn steps for the org: derived, no new ledger.
+  - `org_usage_month` is bumped too, so the org's monthly total stays in one place.
+  - `ANTHROPIC_API_KEY` must exist on the host that runs the schedulers. W1 proves it there. [§3.4, §3.6]
+- **D-ORC68. The model is woken only when a person could act.** The deterministic rails run first, and a run
+  they hold never wakes the model: stale data, no driver, suppression, kill switch, budget, inside a ruled excuse
+  window. Measured: 613 episodes in 7 days, of which the gate said `would_text` for 133, about 19 a day. So turns
+  are ~19 × 3 a day, not 85 × 3. [§4, §10]
+
+### Safety
+
+- **D-ORC69. Closing needs evidence; the policy is read, not restated.**
+  - `decide: resolved` needs a fact newer than the last action showing the condition gone (engine off or moved,
+    from the vehicle tool).
+  - `decide: legit` needs a reason from the card's fixed list plus the ids of the facts behind it. For idling that
+    list is derived from the ruled IDLE-TEXTS constants and hold labels (`idleTexts.ts` 20/60 min, 20–85 °F,
+    sleeper < 35 °F without APU, stop 60 / yard 30 / break 35 min), plus "stated mechanical reason".
+  - "DPF regeneration" is **not** on the list until a DPF read exists: no collector reads it today.
+  - A driver's words close nothing; they wake the worker.
+  - [§4, §7.2]
+- **D-ORC70. Figures come from slots.** A worker's message text uses the card's slots (`{truck}`, `{minutes}`,
+  `{place}`, `{shop}` …). The harness fills them from the facts the turn read. Any digit in the model's own words
+  fails the frame check, and the model is told so. [§7.1]
+- **D-ORC71. "Driving" requires fresh HOS.** A duty status older than `HOS_FRESH_MS` (10 min, the idle gate's own
+  bound) is unknown, and unknown holds. This fixes `opsRails.ts:52`, which does not check the age. [§2.8]
+
+### Channels and consent
+
+- **D-ORC72. Consent: recorded verbal first, web form after the filing amendment, calls named separately.**
+  - (a) **CN0**: "Record verbal consent" on the driver's page. The office reads the filed script (or the amended
+    one, Q-ORC34) and clicks, recording who, when, the exact words and which channels.
+  - (b) Evidence goes in a **new append-only table** (one row per grant and per revocation: channel `texts ·
+    calls`, words + version, method `verbal · web_form`, recorded by, IP/UA for web).
+  - (c) `driver_text_numbers` stays the line's send state until its reader moves to the new table, in two steps.
+  - (d) CN1's signed web form is used only once CN2's filing amendment is verified.
+  - (e) A call goes only to a driver whose consent version names calls. Consent recorded under the current
+    texts-only script never covers calls. [B1, B3, §6.2]
+- **D-ORC73. Opting out works on every channel and is honoured at once.** FCC 26-67 has been in force since
+  2026-11-25: any reasonable means, honoured within ≤ 10 business days, category-specific revocation allowed.
+  - SMS STOP, a "stop" in the app, "stop calling" on a call (the voice assistant's `record_opt_out` webhook tool),
+    and opt-out intent in any reply the worker reads all write `driver_message_optouts`.
+  - Its `channel` CHECK gains `calls`.
+  - All of these are honoured on the next action, not within 10 days.
+  - When it is unclear whether a reply opts out, it is treated as an opt-out. [§6.4]
+- **D-ORC74. One quiet-hours rule for SMS and calls: 9:00–20:00 at the truck's location** (`smsZonesFor`, already
+  used by idle texts). That is stricter than the TCPA's 8:00–21:00. The driver line's org-time-zone rule
+  (`driverLine.ts:129`) moves to it. App messages are not bounded. [§6.5]
+- **D-ORC75. The call channel is built from zero; the measured Telnyx state is the starting point.** Today there
+  are 0 assistants, 0 TeXML apps, no voice connection on either number, and a $19.69 prepaid balance. V1:
+  - a voice connection + TeXML app on +1 877 503 0525
+  - the assistant, with its first sentence "an automated assistant calling for Silvicom" (FCC 24-84 is a
+    proposal, not yet in force; Texas already requires disclosure within 30 s)
+  - outbound calls by `POST /v2/texml/ai_calls/{app}`
+  - Ed25519 checked on every assistant webhook, reusing `telnyxSignature.ts`
+  - the dynamic-variables webhook returns only that problem's facts, through a one-time token
+  - `call.conversation.ended` / `conversation_insights.generated` become `communication_events`, with the kind
+    CHECK gaining `answered · no_answer · busy · voicemail · completed`
+  - a summary and the outcome are stored, never audio (recording off)
+  - answering-machine detection: a voicemail asks for a call back and says nothing else
+  - 1 call per problem, inside D-ORC74's hours [B2, §6]
+
+### Proof, operations, schedule
+
+- **D-ORC76. The replay and labelled set use what was recorded.**
+  - The corpus is every idling run since P1 (2026-12-03): its recorded `act`/`verify` facts plus `idle_episodes`
+    outcomes. That is ≥ 5 days by 12-08, and it grows.
+  - A script exports ~40 recent `would_text` problems with their facts to a sheet, and the labeller (Q-ORC37)
+    marks legit / message / what should have happened.
+  - The Shadow comparison measures the outcome, not the words: did the engine go off within 15 min? The baseline
+    without messages: 30% of ≥ 20-min idles end within 35 min on their own. [B5, §10]
+- **D-ORC77. Operations before `on`.**
+  - (a) One metric line per turn (tokens, cost, latency, stop reason, fallback, tool errors), beside K6b's tick
+    line.
+  - (b) Alarms on a fallback rate > 20 % in an hour, the budget at 80 %, and p95 turn time > 60 s.
+  - (c) A runbook, `docs/runbooks/ops-workers.md`: what a problem's timeline means, what to do when the budget or
+    fallback alarm fires, and the **kill-switch drill** (flip the org switch, prove zero sends within one tick,
+    flip back), which is done once before each worker goes `on`.
+  - (d) Retention: steps are append-only, kept as evidence. The full prompt is not stored; prompt version + tool
+    inputs/outputs + facts hash reproduce it. Call audio is never stored (D-ORC75).
+- **D-ORC78. Release order:**
+  - W1a (migration) in Sun 12-06→07
+  - W1 + I1 code in Tue 12-08→09 (Shadow from then)
+  - `on` is a settings change, not a release. D-ORC59's ≥ 3 days of Shadow, counted from Wed 12-09 ~02:00 CT,
+    end Sat 12-12. So **Fri 12-11 is possible only if the owner accepts ~2.5 days** (Q-ORC41); otherwise
+    `on` is Sat 12-12 or Mon 12-14.
+  - Missing the Tue train moves everything one release night later. The date moves; the Shadow floor is cut only
+    by the owner's ruling.
+- **D-ORC79. Tire sensors are bought only if their data reaches us through Samsara or a documented API**
+  (preferred: Samsara, so the existing TPMS collector reads it). P3's migration renumbers past main's `0711`, and its
+  edits to `idling/runtime.ts` and `samsaraGovernor.ts` are rebased onto I1 and lane M. [§9]
+
 ## 5. Worker 1 — Idling (target: on by ~2026-12-11)
 
 **Measured on production 2026-12-03:** 597 idle episodes in 7 days (~85 a day), 504 of them ≥ 20 minutes,
@@ -210,26 +360,41 @@ own idle events count every event twice and are not used). Outside air temperatu
 Samsara reports no reefer or APU readings at all (those come from McLeod and the equipment flags, declared for
 193 of 195 in-service trucks). Production currently has 0 drivers with recorded text consent.
 
+**(audit) What the gate already decides, 7 days to 2026-12-03:**
+- 613 episodes: `held` 362, `watching` 118, `would_text` 133 (≈ 19 a day). Only the `would_text` ones wake the
+  model (D-ORC68).
+- `stale_position` held 229 episodes (37%), so a third of the episodes cannot be acted on (Q-ORC43).
+- Of the ≥ 20-min episodes that ended, 30% ended within 35 min with no message; the median was 61 min. That is
+  the baseline D-ORC58 compares against.
+
 **Detector (code):** the existing idle episode tier (`idle_episodes`, ORC-P1's detector): engine running,
 stationary, not in the shop, facts fresh, idle ≥ the policy minimum (20 min, IDLE-TEXTS D-IT1 — Q-ORC31).
 
-**Read tools:** vehicle now (engine, speed, location, idle minutes, fuel level, DPF lamp) · driver (who, HOS duty
-status — sleeper berth, on duty, off duty — consent, channels) · weather at the truck (`airTemp`) · stop context
-(McLeod: at a shipper or receiver, appointment time, trailer type) · equipment (APU, optimized idle) · this
-truck's and this driver's idle history (30 days) · the problem so far (steps, messages, replies).
+**Read tools:** vehicle now (engine, speed, location, idle minutes, fuel level) · driver (who, HOS duty
+status — sleeper berth, on duty, off duty — with its age, consent per channel, channels) · weather at the truck
+(`airTemp`, read live) · stop context (McLeod: at a shipper or receiver, appointment window, trailer type) ·
+equipment (APU, optimized idle) · this truck's and this driver's idle history (30 days) · the problem so far
+(steps, messages, replies).
+(audit) Most of these are already gathered by `gatherIdleFacts` (`orchestration/idleTextsFacts.ts`), and the tools
+wrap that, not a copy. Wiring is new for: `trailer_type` (in `mcleod_dispatch_movements`, not in the facts),
+`has_optimized_idle` (on `vehicles`, not read), and consent per channel (D-ORC72). The **DPF lamp is not collected
+anywhere**, so there is no DPF tool until a read exists (Samsara reports `dpfLampStatus` for ~50 trucks).
 
-**Action tools:** `notify_driver` (app + SMS in one action, D-ORC55) · `call_driver` (after lane V) ·
-`escalate` (desk + bell to the people D-ORC22 derives — Q-ORC32) · `decide`.
+**Action tools:** `messaging.notify_driver` (app + SMS in one action, D-ORC55, D-ORC65) · `messaging.call_driver`
+(after lane V) · `escalate` (desk + bell to the truck's own dispatcher when linked, else the people D-ORC22
+derives — Q-ORC32) · `record_opt_out` (D-ORC73) · `decide`.
 
-**What the worker does:** decide whether this idling is legitimate (policy, Q-ORC31: e.g. sleeper berth in
-extreme heat or cold on a truck without APU, at a dock inside the appointment window, DPF regeneration) → if
-so, close it as legit with the reason. If not, message the driver (app + SMS): truck, place, minutes, "please
+**What the worker does:** decide whether this idling is legitimate (policy, Q-ORC31 as revised: the ruled
+IDLE-TEXTS policy, read from its constants, with D-ORC69's fixed reason list) → if so, close it as legit with
+the reason and the facts behind it. If not, message the driver (app + SMS): truck, place, minutes, "please
 shut down, or reply with why". Recheck in 15 minutes (card bounds 10–30). Engine off → closed, resolved. Driver
 replied → the worker judges the reason against the policy. No answer and still idling → the next rung (a call
 once lane V is on; until then escalate at 30 minutes). Repeat idlers go in the weekly numbers (D-ORC58).
 
 **Fallback rule:** `idleTextDecision` + the template text (D-ORC54). **Handover from IDLE-TEXTS:** one-way, as
-D-ORC45 (kept): when idling is `on`, `idle_texts` stops sending; there is never a text from both.
+D-ORC45 (kept): when idling is `on`, `idle_texts` stops sending; there is never a text from both. (audit: not
+built yet, because P1 runs beside idle texts and nothing stops them, `idleTexts.ts:212-221`. It is an I1
+deliverable.)
 
 **What happens to the open idling PRs:** ORC-P1 (merged) is this worker's detector and runtime. ORC-P2 (#2931)
 and ORC-P2b (#2946), both drafts, are closed: their channel order is superseded by D-ORC55 and their 30-minute
@@ -274,7 +439,8 @@ Silvicom's automated assistant (the FCC's pending FCC 24-84 proposal would requi
 - **V1:** the Telnyx assistant (prompt, voice, our webhook tool that reads ONLY the problem's facts by a
   one-time token), `messaging.call_driver` action (`auto`, consent required, quiet hours, ≤ 1 call per problem),
   call outcome + transcript summary into the communication ledger, and a wake for the run. Shadow first: the
-  call is placed to an office test phone.
+  call is placed to an office test phone. (audit) The Telnyx side starts from zero, and the build list is
+  D-ORC75. Calls need consent that names calls (D-ORC72e), and opt-out on a call is D-ORC73.
 - **V2:** idling's third rung, then tires'. Later: calling a repair shop to confirm it can take the truck.
 
 ### 7.2 Consent and the carrier filing (lane M)
@@ -282,6 +448,9 @@ Silvicom's automated assistant (the FCC's pending FCC 24-84 proposal would requi
 - The driver texting number **+1 877 503 0525 was verified on 2026-12-03** (Telnyx request 927fc6df…, use case
   "Mixed": training links and "driving work notices", e.g. an idle reminder; opt-in by verbal script recorded in
   360; 1,000 messages a month). Carrier registration is done.
+- **CN0 (audit, critical path for idling `on`):** "Record verbal consent" on the driver's page, with the filed
+  method, append-only evidence (D-ORC72a–b). Without it, no driver can be texted: production has 0 consent rows
+  and the only path that records one is the training send.
 - **CN1:** the consent form (D-ORC56) and its link, sent by the office from the driver's page. **CN2:** amend
   the filing to add the signed web form as an opt-in path and a tire notice as a second sample message, before
   the first form-based consent is used; until it is verified, consent is collected with the filed verbal
@@ -309,34 +478,65 @@ approves), so "on in production" is a release date, not a merge date.
 
 | Step | Lane | What | Waits on | Proven by |
 |---|---|---|---|---|
-| **ORC-W0** | K | This plan merged. The four pages leave the nav and the dashboard links. P2 #2931 and P2b #2946 closed. Lane R's page steps and K5's review steps stop. | — | Docs + one web PR |
-| **ORC-W1** | K | **The worker engine.** The card fields (D-ORC48); the read tool registry and its subject scoping (D-ORC49); the bounded tool loop in `lib/anthropic.ts` (manual Messages API loop, strict tools, caching, fallbacks, usage ledger); the turn inside the runner (wake → turn → actions through the existing executor path → `decide` → next wake); the harness order of D-ORC51; shadow semantics; the AI budget; the fallback hook (D-ORC54). Migration: replace 0703's promotion function per D-ORC50. | W0 | Recorder tests: every D-ORC51 check refuses in order and the model sees which; a crash mid-turn replays no action; budget reached → fallback step; shadow never calls an executor |
+| **ORC-W0** | K | This plan merged. The four pages leave the nav and the dashboard links. P2 #2931 and P2b #2946 closed. Lane R's page steps and K5's review steps stop. (audit) "Leave the nav" means each top surface gets a `parent`/`reachedFrom` and loses its `navIcons.ts` entry in the same PR (`check-surfaces.mjs:261-262`). The routes stay, so no waiver is needed. | — | Docs + one web PR; `lint:surfaces` green |
+| **ORC-W1a** | K | (audit) **Migration only:** step `kind` gains `turn · tool · decide · fallback`; 0707's `ops_save_settings` replaced (D-ORC63). The coordinator merges it. | W0 | Matrix: the new kinds insert, the old ones still do; `act` saves without pilot/holdout/attestation; stale `from` still refused. **In the Sun 12-06→07 release** |
+| **ORC-W1** | K | **The worker engine.** (audit: in `modules/ops/turn/**` + `lib` `runToolTurn`, D-ORC62/66/67/68/71) The card fields (D-ORC48); the read tool registry and its subject scoping (D-ORC49); the bounded tool loop in `lib/anthropic.ts` (manual Messages API loop, strict tools, caching, fallbacks, usage ledger); the turn inside the runner (wake → turn → actions through the existing executor path → `decide` → next wake); the harness order of D-ORC51; shadow semantics; the AI budget; the fallback hook (D-ORC54). No migration (W1a has it). | W1a on staging | Recorder tests: every D-ORC51 check refuses in order and the model sees which; a crash mid-turn replays no action; budget reached → fallback step; shadow never calls an executor; a held run never calls the model (D-ORC68); a `decide: resolved` without a newer fact is refused (D-ORC69); a digit outside a slot fails the frame (D-ORC70); a 10-min-old "on duty" holds (D-ORC71); the per-turn metric line is written (D-ORC77a) |
 | **ORC-W2** | K | Wakes from outside: an inbound SMS or app reply, a call ending, a person approving — each wakes the problem's run at once instead of at the next recheck. | W1 | Test: a reply wakes the run within one tick; a STOP never wakes it to act |
-| **ORC-I1** | P | **Idling worker:** card, `prompt.v1.md`, read tools (§5), `notify_driver` (app + SMS in one action, with lane M), escalation, fallback = `idleTextDecision`, handover from IDLE-TEXTS (D-ORC45), replay fixtures from 2 recorded weeks, the labelled set (Q-ORC31 policy). | W1 (tools can start on the contract day 1) | Replay + labelled set pass (D-ORC59 (1), (3)) |
-| **ORC-CN1** | M | Consent form (texts + AI calls) and link; `notify_driver`'s two-channel send. **CN2** filing amendment submitted the same day. | — | Matrix: consent row append-only; a driver without consent is never texted |
+| **ORC-I0** | P | (audit) The replay corpus exporter and the labelling sheet (D-ORC76): every recorded idling run since P1 → fixtures; ~40 `would_text` problems → a sheet for Q-ORC37's labeller. Needs no engine. | — (starts day 1) | Fixtures load in `lint:agent-fixtures`; sheet sent to the labeller by Mon 12-07 |
+| **ORC-I1** | P | **Idling worker:** card, `prompt.v1.md`, read tools (§5), `notify_driver` (app + SMS in one action, with lane M), escalation, fallback = `idleTextDecision`, handover from IDLE-TEXTS (D-ORC45), replay fixtures from 2 recorded weeks, the labelled set (Q-ORC31 policy). | W1 (tools can start on the contract day 1) | Replay + labelled set pass (D-ORC59 (1), (3)); (audit) the D-ORC45 handover is built and tested: idling `on` → `idle_texts` sends nothing |
+| **ORC-CN0** | M | (audit) **"Record verbal consent" on the driver's page** + the new append-only consent table (D-ORC72a–b, new table: exempt from ordering) + `messaging.notify_driver` (D-ORC65). Critical path. | — | Matrix: consent rows append-only, a revocation is a new row; a driver without a texts grant is never texted, one without a calls grant never called |
+| **ORC-CN1** | M | Consent form (texts + AI calls) and link (the applicant signing pattern: token link → public route → append-only evidence; own tables). **CN2** filing amendment submitted the same day; the form is live only once CN2 is verified. | CN0 | Matrix as CN0; e2e-apply spec of the form |
 | **ORC-I2** | P | Idling released in **Shadow** on production; daily comparison in the email. | I1, release | 3 days of Shadow numbers (D-ORC59 (2)) |
 | **ORC-I3** | — | Owner switches idling **on** (drivers with consent; everyone else gets a desk problem only when escalated). | I2 + consent rows | D-ORC58 numbers, week 1 |
-| **ORC-V1** | V | Telnyx AI call channel, Shadow to an office phone (§7.1). | W1 contract | Recorder test + one live test call |
-| **ORC-T1** | P | **Tires worker:** P3's detector + baselines (migration) + card + tools (§6) + replay over 30 days of readings (dropouts never fire). | I1 merged | Replay; Shadow 3 days; then on |
+| **ORC-V1** | V | Telnyx AI call channel, Shadow to an office phone (§7.1, D-ORC75). Owner first: auto-recharge (Q-ORC39). | W1 contract; CN0's table for the calls grant | Recorder test (unsigned webhook 401; token reads only its problem; "stop calling" writes the opt-out) + one live test call |
+| **ORC-T1** | P | **Tires worker:** P3's detector + baselines (migration, renumbered past `0711`, D-ORC79) + card + tools (§6) + replay over the readings recorded since its collector starts (raw readings are not stored, v1 §9) (dropouts never fire). | I1 merged | Replay; Shadow 3 days; then on |
 | **ORC-C5** | C | Worker timeline on the desk row. | W1 step shapes | e2e-apply spec on the desk |
 | **ORC-R5** | R | D-ORC58's numbers in the daily email; the Automations card on Settings (Q-ORC36). | W1 | Figures equal the step records (test) |
+| **ORC-O1** | K | (audit) D-ORC77: alarms, the runbook, the kill-switch drill done once on production and logged. | W1 | Drill log entry before I3 |
 | **ORC-W6** | K/R | Delete the four pages' code and the review/promotion UI once nothing links to them; a later release drops `ops_reviews`/`ops_promotions` only after their last reader is gone (MIGRATION-DISCIPLINE). | W0 + a release | `lint:surfaces` green with the surfaces removed |
 | **ORC-M5** | M | `chat.post_problem` + the chat wake (D-ORC61). | W2, office on 360 Chat | e2e: a worker post, a reply wakes the run |
 
-**Calendar to the target (Thu 2026-12-03 → Fri 2026-12-11):**
-- Thu 12-03 / Fri 12-04: W0 merged; W1 starts; I1's tools and fixtures start on the card contract; CN1 starts and
-  CN2 is filed; V1 starts.
-- Mon 12-07: W1 merged. I1 merged by Tue 12-08 → **release night Tue→Wed 12-09: idling in Shadow.**
-- Wed 12-09 – Fri 12-11: Shadow comparison, labelled set checked. **Owner switches idling on Fri 12-11** for
-  drivers with consent. Tires (T1) starts Wed 12-09 and follows the same path the week after.
-- Risk named now: Shadow gets ~2.5 days, not 3, if I1 slips past Tue 12-08; and idling `on` reaches only the
-  drivers who have consented by then — the office's consent drive is on the critical path, not the code.
+**Calendar to the target (Thu 2026-12-03 → Fri 2026-12-11), (audit) corrected to the release train:**
+- Fri 12-04: W0 merged. W1a opened and merged. I0, CN0 and V1 start. The owner rules on Q-ORC37–Q-ORC41.
+- **Sun 12-06→07 release: W1a (migration) on production**, if the owner approves the release PR.
+- Mon 12-07: W1 merged; CN0 merged; I0's sheet goes to the labeller. The office starts recording verbal consent
+  as soon as CN0 is on production (Mon 12-07→08 release).
+- Tue 12-08: I1 merged → **Tue 12-08→09 release: idling in Shadow.**
+- Wed 12-09 – Fri 12-11: Shadow comparison, labels checked, kill-switch drill (O1). **`on` on Fri 12-11 only if
+  the owner accepts ~2.5 days of Shadow (Q-ORC41); otherwise Sat 12-12 / Mon 12-14**, for drivers with a recorded
+  consent only. T1 starts Wed 12-09 and follows the same path the week after.
+- Risks named: a slip of any train moves the date by a release night. Idling `on` reaches only consented
+  drivers, so CN0 plus the consent drive (Q-ORC38) is the critical path, not the engine.
 
 **Lanes in flight on 2026-12-03 and what they do now:** lane K stops K5/K6 follow-ups on promotion and review
 and builds W0–W2. Lane P finishes nothing more on P2/P2b and builds I1, then T1. ORC-P3's chat stops before its
 playbook gate and keeps the collector, baselines, episodes and detector as T1's start (§6). Lane R stops R2/R2b
 and builds R5 after W1. Lane M builds CN1 and the two-channel send, then M5. Lane C continues with the other
 person (§7.3). A new lane V builds V1.
+
+### 8.2 Lanes and the files they own (audit: v2 pointed at v1 §8.2; this table replaces that pointer)
+
+| Lane | Owns (writes) | Reads, never edits |
+|---|---|---|
+| K engine | `apps/api/src/modules/ops/**` (incl. `turn/**`), `apps/api/src/lib/anthropic.ts`, `packages/shared/src/ops/*.ts` except `playbooks/**`, ops migrations | everything else |
+| P workers | `apps/api/src/orchestration/playbooks/**`, `packages/shared/src/ops/playbooks/**`, `prompt.v<N>.md`, fixtures | `modules/ops/**` (an engine gap is a K step, D-ORC60) |
+| M messaging + consent | `apps/api/src/modules/messaging/**`, `lib/sms.ts`, `routes/webhooks.ts` SMS path, `modules/samsara/lib/samsaraGovernor.ts`, consent tables and form | — |
+| V calls | `apps/api/src/modules/messaging/voice/**`, the Telnyx voice webhook route, `messaging.call_driver` | M's consent/opt-out readers |
+| C desk (another person) | `apps/api/src/modules/followups/**`, the desk UI | step records |
+| R email + settings card | `apps/api/src/modules/insights/briefings/**`, the Automations card | step records |
+
+Two lanes never edit one file in the same day; when they must, the later one rebases (P3's edits to
+`idling/runtime.ts` and `samsaraGovernor.ts` are the known case, D-ORC79).
+
+### 8.3 Blockers (named, not routed around; evidence in the audit log §1)
+
+| # | Blocker | Removed by | Owner action? |
+|---|---|---|---|
+| B1 | No driver can be texted: 0 consent rows; no way to record verbal consent; the ledger has never carried a message | CN0 + consent drive | Yes, Q-ORC38 |
+| B2 | Calls: no voice connection, assistant or TeXML app; $19.69 prepaid | V1 + auto-recharge | Yes, Q-ORC39 |
+| B3 | Existing consent does not cover calls | Amended script (Q-ORC34) + per-channel grants (D-ORC72) | Yes, Q-ORC34 |
+| B4 | Step kinds must exist on production before W1's code | W1a in the Sun 12-06→07 release | Release approval |
+| B5 | No labeller, no 2-week corpus | I0 + Q-ORC37 | Yes, Q-ORC37 |
 
 ## 9. What stays from the 49 merges, and what stops
 
@@ -385,19 +585,68 @@ Full text of each is in `OPERATIONS-ORCHESTRATOR-PLAN-V1.md` §4 / §4b / §7.
   at a shipper or receiver inside the appointment window; DPF regeneration in progress; engine needed for a
   stated mechanical reason (the driver's reply, judged by the worker, then reviewed in the weekly numbers).
   The office labels ~30 real episodes for D-ORC59 (3).
+  **(audit) Revised recommendation: the ruled IDLE-TEXTS policy, unchanged, read from its constants.** The figures
+  above would have overruled Q-IT8 without anyone noticing. The code says 20–85 °F for everyone, the sleeper
+  < 35 °F (not 20 °F) without APU, at the driver's own stop 60 min, yard 30 min, break 35 min, first text at
+  20 min. "DPF regeneration" is dropped until a DPF read exists (D-ORC69). Candidates: (a) the ruled policy,
+  unchanged (recommended: one policy for the fallback rule and the worker); (b) the figures above, which needs
+  the owner to re-rule Q-IT8; (c) let the worker judge freely, which is refused because nothing could check it.
 - **Q-ORC32. Who gets the idling escalation at 30 minutes.** Recommend: derived as D-ORC22 (the dispatch
   section's people on the notification route). If McLeod tells us the truck's own dispatcher, that person first
   — measured in I1 before it is built.
+  **(audit) Measured, and the recommendation stands with its source named:** reuse `placardApproverFor`
+  (`loads/placardApprover.ts:15-40`: truck → open load → McLeod dispatcher → `tms_dispatchers.user_id`). All 132
+  open loads name a dispatcher; 67 (51%) resolve to a 360 user (9 of 20 dispatchers linked). When none is linked,
+  the role route applies. `notification_routes` has 0 rows, so the role route is the role defaults until the
+  office sets routes. The gap closes by Q-ORC42, not by a guess.
 - **Q-ORC33. May the tires worker tell a driver to pull over safely without a person approving it first?**
   Recommend yes: waiting for an approval is the larger risk; the escalation goes out in the same turn.
 - **Q-ORC34. The consent form's words** (texts + AI calls). Recommend: the filed verbal script's wording
   extended by one sentence for calls, shipped now, and sent to counsel (v1 Q-ORC4) in the same week.
+  **(audit) Now also the VERBAL script's words, because it is the only consent we can collect before 12-11.**
+  The sentence to add: *"…and may we also call you at this number with an automated assistant about the same
+  notices?"* A yes is recorded as a separate calls grant (D-ORC72e). Candidates: (a) add the sentence now
+  (recommended; voice calls are not in the carrier's text filing, so it is a consent wording change, not a filing
+  change); (b) texts only until counsel, so calls start later; (c) ask calls in a second conversation, which asks
+  drivers twice.
 - **Q-ORC35. The AI budget and model.** Recommend: `claude-opus-5-5` at `medium` effort; a cap of $25 per org
   per day for all workers together (estimate for idling: ~85 problems a day × ~$0.10–0.20 ≈ $9–17 a day;
-  measured in the first Shadow week, then set). A cheaper model for a worker only by the owner's decision after
+  measured in the first Shadow week, then set).
+  **(audit) Re-estimated at the real price** ($4/$20 per MTok, cache reads $0.20): ≈ $0.13 a turn. Without
+  D-ORC68, 85 × 3 turns ≈ $33 a day, above the cap on day 1; with it, ≈ 19 × 3 ≈ **$7–8 a day**. The $25 cap
+  stands, and leaves room for tires. A cheaper model for a worker only by the owner's decision after
   that week.
 - **Q-ORC36. Where the switches live.** Recommend: one "Automations" card on the existing Settings page, one row
   per worker (switch, vehicle list, budget used today), standard components only.
+
+### Added by the 2026-12-03 audit
+
+- **Q-ORC37. Who labels the ~40 idling problems, and by when?** Candidates: (a) the safety/dispatch lead the owner
+  names, by Wed 12-09 (recommended: they know which idling is legitimate); (b) the owner; (c) no labels, so
+  D-ORC59 (3) is dropped and `on` rests on the replay and Shadow alone. I0 sends the sheet on Mon 12-07.
+- **Q-ORC38. The consent drive: who reads the script, to whom, by when?** Candidates: (a) dispatchers on their
+  normal calls, starting with the 30 drivers with the most idle hours in the last 30 days (recommended:
+  everything sent reaches only consented drivers, and these drivers cause most of the cost); (b) the safety lead
+  calls everyone; (c) wait for CN1's web form, which waits on CN2's re-verification and moves `on` past mid-December.
+- **Q-ORC39. Telnyx funding.** The account is prepaid at $19.69 with no credit. Candidates: (a) auto-recharge,
+  e.g. top up $100 when below $25 (recommended: sends must never fail on balance); (b) a manual top-up per month;
+  (c) a credit line from Telnyx.
+- **Q-ORC40. Is production's `TELNYX_API_KEY` valid?** The one in `apps/api/.env` returns 401; the CLI's works.
+  Nothing automated has ever sent, so production may hold the stale one. Recommend: the M lane checks it on the
+  production host with a read-only Telnyx GET before CN0 is used, and rotates it in the host's secrets if it
+  fails. This is not a code change.
+- **Q-ORC41. May idling go `on` after ~2.5 days of Shadow (Fri 12-11), or wait for the 3 days D-ORC59 asks
+  (Sat 12-12 / Mon 12-14)?** Candidates: (a) wait, `on` Mon 12-14 with the office present (recommended: the first
+  `on` day should be a weekday with people at the desk, and 3 days include a weekend night); (b) Fri 12-11 at
+  2.5 days; (c) Sat 12-12.
+- **Q-ORC42. Link the 11 McLeod dispatchers with no 360 user.** Recommend yes, by the office in Settings, before
+  idling `on`, so escalation reaches the truck's own dispatcher for 100% of open loads, not 51%.
+- **Q-ORC43. 37% of idle episodes are held for a stale position (`POSITION_FRESH_MS` 2 min).** Candidates:
+  (a) measure in the Shadow week whether it is our poll or Samsara's gateway, then decide (recommended); (b)
+  loosen the bound to 5 min now, which weakens "stale data never acts" (D-ORC6) without a measurement.
+- **Q-ORC44. Tire sensor purchase.** Recommend: the vendor must deliver readings into Samsara (as the 2027
+  Internationals' TPMS does) or through a documented API with per-tire pressure + temperature + timestamp; a
+  vendor that offers only its own app is refused, because every such vendor becomes a new collector (D-ORC79).
 
 ## 12. What this plan deliberately does not do
 
@@ -408,7 +657,9 @@ Full text of each is in `OPERATIONS-ORCHESTRATOR-PLAN-V1.md` §4 / §4b / §7.
 - No reading of WhatsApp groups through unofficial tools (the official API cannot read existing groups; logging
   in as a phone breaks WhatsApp's terms).
 - No hosted agent service and no second state store (D-ORC53).
-- No storing of raw tire readings or Samsara video (v1 §9, kept).
+- No storing of raw tire readings or Samsara video (v1 §9, kept). No storing of call audio (D-ORC75).
+- No call to a driver whose consent does not name calls (D-ORC72e), and no AI turn on a run the rails already
+  hold (D-ORC68).
 
 ## Sources (2026-12-03; v1's research table stays in the V1 file)
 
@@ -433,3 +684,13 @@ Full text of each is in `OPERATIONS-ORCHESTRATOR-PLAN-V1.md` §4 / §4b / §7.
 - FCC 24-17, AI-generated voices are "artificial" under the TCPA — https://www.wsgr.com/en/insights/fcc-rules-ai-generated-voices-are-artificial-under-the-tcpa.html ·
   https://www.wiley.law/alert-FCC-Extends-Regulatory-Reach-Over-AI-Announces-TCPA-Restrictions-Cover-AI-Generated-Voices-in-Outbound-Calls
 - 49 CFR 392.80 (no texting while driving) — https://www.law.cornell.edu/cfr/text/49/392.80
+- (audit) Anthropic, *Demystifying evals for AI agents* (2026-01-09) — https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
+- (audit) Anthropic, *Writing effective tools for agents* (2025-09-11) — https://www.anthropic.com/engineering/writing-tools-for-agents
+- (audit) OWASP Top 10 for Agentic Applications 2026 (ASI01 goal hijack, ASI02 tool misuse, ASI03 privilege abuse) —
+  https://genai.owasp.org/ · https://goteleport.com/blog/owasp-top-10-agentic-applications/
+- (audit) FCC 26-67 consent revocation, in force 2026-11-25 — https://docs.fcc.gov/public/attachments/DOC-424844A1.pdf ·
+  https://commlawgroup.com/2026/fccs-new-tcpa-consent-revocation-rules-on-category-specific-opt-outs/
+- (audit) FCC 24-84 still a proposal; Texas 30-second disclosure — https://www.topcalls.ai/blog/fcc-ai-call-disclosure-rule-status ·
+  https://econsent.org/posts/ai-voice-agents-tcpa-rules-october-2026/
+- (audit) Telnyx AI assistant webhooks (Ed25519-signed), `ai_assistant_start`, conversation events —
+  https://developers.telnyx.com/docs/voice/programmable-voice/ai-assistant-start
