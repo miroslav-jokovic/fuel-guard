@@ -701,6 +701,34 @@ Still open after the rulings:
   57 trucks with TPMS through Samsara now, the rest when sensors are bought under D-ORC79 (recommended); (b)
   trucks wait for the sensor purchase; (c) something else the owner meant.
 
+### Owner rulings, 2026-12-04 (D-ORC87–D-ORC90, Q-ORC47)
+
+Log: `orchestrator-log/2026-12-04-owner-rulings.md`.
+
+- **D-ORC87. The verbal-consent button is built (Q-ORC45 → (a)).** CN0 adds "Record verbal consent" on the driver's
+  existing page, writing the same append-only table with method `verbal`, texts and calls as separate grants
+  (D-ORC72, D-ORC81). It covers the CN2 review window, so 12-14 does not depend on the carrier's speed.
+- **D-ORC88. The coordinator drafts the labels; a person confirms (Q-ORC37).** The owner asked Claude to label.
+  A model labelling the cases a model will later decide is a check of the AI against itself, which D-ORC59 (3)
+  exists to avoid. So the labels are a draft (`idling-label-sheet-2026-12-04-claude-draft.xlsx`, outside the repo
+  — it holds real names): 28 "should have been texted", 3 "fine to leave it", 5 "not sure". A dispatcher or the
+  safety lead confirms or overrides them — the 8 that are not "texted" first, ~10 minutes — before I1's labelled-set
+  test counts. Two findings for I1: short on-duty stops (cases 3, 23) and a CAT scale (28) are texts the ruled
+  policy sends that the draft judges noise; and three trucks with an APU idled 2–5 h.
+- **D-ORC89. Trucks are monitored with what they have (Q-ORC46 → (a), corrected).** The owner's 12-03 sentence was
+  complete ("trucks we will monitor with what we have"); the audit's "cut off" was a misreading. Measured
+  2026-12-04 (Samsara `/readings/latest`, read-only): 70 assets ever sent per-tire pressure, 57 in the last 24 h,
+  65 in 7 days, all 2027 Internationals (63) and Freightliners (5) + 2 unnamed, of ~254 Samsara vehicles; 10 show
+  a 0-psi position (dropout, never a flat). T1 covers those trucks' pressure + the ~121 trailers' ATIS lamp, buys
+  nothing, and adds trucks as factory-TPMS units join the fleet.
+- **D-ORC90. Telnyx billing waits for a working call (Q-ORC39).** V0 (PR #2986) answered yes on all seven points.
+  The owner rules funding only once an AI call is shown to work — so the next step is Q-ORC47.
+- **Q-ORC47. May lane V create the Telnyx voice app, attach +1 877 503 0525 and create the assistant (recording
+  off), and place ONE test call to an office phone?** Cost: creation is free; the call is cents from the $19.68
+  balance. It proves V0's two unconfirmed points (signed tool webhooks; a summary with retention off).
+  Candidates: (a) yes, each Telnyx write confirmed with the owner as it happens (recommended); (b) wait for W1 and
+  CN0, so the test call is the first Shadow call (later by ~3 days).
+
 ## 12. What this plan deliberately does not do
 
 - No new dashboard pages. No review queue. No promotion ladder.
