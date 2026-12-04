@@ -83,8 +83,8 @@ export const DRIVER_REASSIGNMENTS: ReadonlyArray<{ table: string; column: string
   // survivor would hold a STOP with nothing it stops. Its guard lets only `driver_id` move (DC010), inside the
   // carrier by the composite FK; `on delete restrict`, so a missing line aborts the merge.
   { table: "driver_contact_consents", column: "driver_id", orgScoped: true },
-  // The signed consent form's links (0716, ORC-CN1): the signature goes with the grants it wrote. Only `driver_id`
-  // moves (DL010); `on delete restrict`. A live link on each side is two live links on the survivor, which 0716's
+  // The signed consent form's links (0718, ORC-CN1): the signature goes with the grants it wrote. Only `driver_id`
+  // moves (DL010); `on delete restrict`. A live link on each side is two live links on the survivor, which 0718's
   // partial unique index refuses — the merge aborts, and the office revokes one by making a new link.
   { table: "driver_consent_links", column: "driver_id", orgScoped: true },
   // Driver safety training (0648): what a driver was sent and, through it, every quiz they took — the

@@ -15,7 +15,7 @@ export const DRIVER_CONSENT_FORM_VERSION = "driver-consent-form-2026-12-04";
 /** Days a link stays open. Long enough for a driver on a two-week run; a new link replaces an open one anyway. */
 export const DRIVER_CONSENT_LINK_DAYS = 30;
 
-/** The path the driver opens. The token is the credential (144 bits, only its hash is kept — 0716). */
+/** The path the driver opens. The token is the credential (144 bits, only its hash is kept — 0718). */
 export const driverConsentLinkPath = (token: string): string => `/consent/${token}`;
 
 /** A link token as it can appear in a URL: 18 random bytes, base64url (the training and applicant links' shape). */

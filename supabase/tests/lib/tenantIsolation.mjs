@@ -324,7 +324,7 @@ const FORMAT_PINNED = {
   "driver_contact_consents.method": "'web_form'",
   "driver_contact_consents.words_version": "'seed-v1'",
   "driver_contact_consents.ip": "'203.0.113.7'::inet",
-  // ORC-CN1 (0716): a link is its token's sha256, unique per row, for a +1 number, expiring after it is made.
+  // ORC-CN1 (0718): a link is its token's sha256, unique per row, for a +1 number, expiring after it is made.
   "driver_consent_links.phone": "'+15555550100'",
   "driver_consent_links.token_hash": "(md5(gen_random_uuid()::text) || md5(gen_random_uuid()::text))",
   "driver_consent_links.expires_at": "(now() + interval '30 days')",

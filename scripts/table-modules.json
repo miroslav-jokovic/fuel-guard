@@ -318,7 +318,7 @@
         "retention_days": null,
         "partition": null,
         "budget_rows_per_day": 50,
-        "why": "ORC-CN1 (D-ORC80, 0716): one row per consent-form link the office makes; signed or revoked once. Evidence of the signature, in RETENTION_FORBIDDEN. Estimate: one per driver when the form goes out (~200 once), then a few a week for new hires and re-sends."
+        "why": "ORC-CN1 (D-ORC80, 0718): one row per consent-form link the office makes; signed or revoked once. Evidence of the signature, in RETENTION_FORBIDDEN. Estimate: one per driver when the form goes out (~200 once), then a few a week for new hires and re-sends."
       }
     },
     "credential_source_dates": {
