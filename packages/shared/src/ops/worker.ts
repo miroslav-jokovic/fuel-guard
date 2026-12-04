@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ActionApproval } from "../capabilities/action.js";
+import type { ModelPrice } from "../assistantUsage.js";
 import type { PlaybookContract } from "./playbookContract.js";
 
 /**
@@ -98,6 +99,14 @@ export const opsDecideWireSchema = z.discriminatedUnion("outcome", [
   z.object({ outcome: z.literal("legit"), reason: z.string(), factIds: z.array(z.string()), summary: z.string() }).strict(),
 ]);
 export const OPS_DECIDE_OUTCOMES = ["resolved", "waiting", "escalate", "legit"] as const;
+
+/**
+ * The run's hold reason when a worker's `decide: escalate` hands the problem to a person (ORC-W1). The desk should
+ * read it as it reads `attempts_exhausted` — rung 1 due at once, the case RED — and that rule is lane C's
+ * (`followUpEscalation.ts`, `followUpCaseColour.ts`, handed over in orchestrator-log 2026-12-04-orc-w1-turn.md).
+ * Until it lands, an escalated run's case escalates at its rung's own minutes.
+ */
+export const OPS_WORKER_ESCALATED = "worker_escalated";
 
 /** Why a turn did not end in a valid `decide` — each sends the run to the card's fallback rule (D-ORC54). */
 export const OPS_TURN_FAILURES = [
@@ -199,6 +208,9 @@ export interface OpsWorkerCard<TFacts = unknown, THold extends string = string, 
 
 export const OPS_DEFAULT_MAX_TOOL_CALLS = 8;
 
+/** D-ORC52/D-ORC70: a worker's message, slots filled, is at most this long — two SMS segments' worth. */
+export const OPS_MESSAGE_MAX = 320;
+
 // ─── Cost and the metric line (D-ORC67, D-ORC77a) ──────────────────────────────────────────────────────────────
 
 /** `ops_playbook_steps.ai` on a `turn` step (column since 0691, first written by W1). */
@@ -219,6 +231,22 @@ export const opsTurnAiSchema = z.object({
   toolErrors: z.number().int().min(0),
 });
 export type OpsTurnAi = z.infer<typeof opsTurnAiSchema>;
+
+/** The workers' model (D-ORC53, Q-ORC35: Opus 5.5 at the card's effort). One name, read by the runner's wiring. */
+export const OPS_WORKER_MODEL = "claude-opus-5-5";
+
+/**
+ * Anthropic list prices for the workers' model, read 2026-12-04 from the claude-api skill's model table: Claude Opus
+ * 5.5 $4 / $20 per MTok, cache reads $0.20, 5-minute cache writes 1.25× input. No long-prompt card (one price across
+ * its 1M context). An estimate of the invoice, as `ASSISTANT_MODEL_PRICES` is; the turn steps keep the tokens.
+ */
+export const OPS_WORKER_MODEL_PRICES: Readonly<Record<string, ModelPrice>> = {
+  [OPS_WORKER_MODEL]: {
+    standard: { input: 4_000_000, output: 20_000_000, cacheRead: 200_000, cacheWrite: 5_000_000 },
+    long: { input: 4_000_000, output: 20_000_000, cacheRead: 200_000, cacheWrite: 5_000_000 },
+    longPromptFrom: Number.MAX_SAFE_INTEGER,
+  },
+};
 
 /** The org's daily AI ceiling (D-ORC53 recommendation, $25/org/day); the harness reads it, a card may lower it. */
 export const OPS_AI_DAILY_BUDGET_MICRO_USD = 25_000_000;
