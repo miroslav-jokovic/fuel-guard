@@ -25,6 +25,38 @@ describe("ORC-K3 runner — kill switches are read before every action (D-ORC11)
     expect(w.store.runs[0]!.state).toBe("cancelled");
   });
 
+  it("a switch that cannot be read holds the run and rechecks: nothing acts, nothing is cancelled (audit 2026-12-04)", async () => {
+    const w = world();
+    w.store.switches.globalDisabled = true; // as the store answers a failed read: fail closed…
+    w.store.switches.unreadable = true; // …and says it was a failure, not an "off"
+    w.store.addRun();
+    expect(await runOne(w.deps, await w.claim())).toBe("waiting");
+    expect(w.calls).toEqual([]);
+    expect(w.store.runs[0]!.state).toBe("waiting");
+    expect(w.store.steps.filter((s) => s.kind === "wait")).toEqual([]); // a re-check, not a cycle
+  });
+
+  it("a switch read that throws between two actions stops the second and the run waits, not cancelled", async () => {
+    const w = world({
+      plan: [
+        { stepKey: "message_driver", capability: "samsara.message_driver", request: {}, driverId: DRIVER },
+        { stepKey: "second_message", capability: "samsara.second_message", request: {}, driverId: DRIVER },
+      ],
+    });
+    const read = w.store.readSwitches.bind(w.store);
+    let reads = 0;
+    w.store.readSwitches = async (o, k) => {
+      reads += 1;
+      if (reads === 3) throw new Error("connection reset"); // run start, first action, then the second action's read
+      return read(o, k);
+    };
+    w.store.addRun();
+    expect(await runOne(w.deps, await w.claim())).toBe("waiting");
+    expect(w.calls.map((c) => c.capability)).toEqual(["samsara.message_driver"]);
+    expect(w.store.runs[0]!.state).toBe("waiting");
+    expect(w.store.steps.find((s) => s.stepKey === "second_message")).toBeUndefined();
+  });
+
   it("the org cap row (*) set to off stops a playbook whose own row says act", async () => {
     const w = world();
     w.store.switches.orgCap = "off";

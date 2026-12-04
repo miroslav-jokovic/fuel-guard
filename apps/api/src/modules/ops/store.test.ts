@@ -30,7 +30,7 @@ describe("ops store (ORC-K3) — org-scoped, and the global switch fails closed"
       },
     });
     expect(await supabaseOpsStore(rec.client).readSwitches(ORG, "idling")).toEqual({
-      globalDisabled: false, playbookMode: "act", orgCap: "confirm", pilotVehicleIds: ["v1"], holdoutVehicleIds: [], pilotAll: true, limits: { perOrgPerDay: 5 },
+      globalDisabled: false, unreadable: false, playbookMode: "act", orgCap: "confirm", pilotVehicleIds: ["v1"], holdoutVehicleIds: [], pilotAll: true, limits: { perOrgPerDay: 5 },
     });
   });
 
@@ -40,7 +40,10 @@ describe("ops store (ORC-K3) — org-scoped, and the global switch fails closed"
     ["the switch is on", { data: [{ disabled: true }] }],
   ])("global switch reads DISABLED when %s", async (_why, fixture) => {
     const rec = createSupabaseRecorder({ tables: { ops_global_switch: fixture } });
-    expect((await supabaseOpsStore(rec.client).readSwitches(ORG, "idling")).globalDisabled).toBe(true);
+    const sw = await supabaseOpsStore(rec.client).readSwitches(ORG, "idling");
+    expect(sw.globalDisabled).toBe(true);
+    // Only a FAILED read is unreadable (the runner holds on it); a missing row or the switch on is a real "off".
+    expect(sw.unreadable).toBe("error" in fixture);
   });
 
   it("a settle names the version it read, so a stale runner's settle is refused in SQL", async () => {
