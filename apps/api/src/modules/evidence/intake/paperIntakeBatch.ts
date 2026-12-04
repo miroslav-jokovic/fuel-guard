@@ -45,7 +45,7 @@ type ItemRow = {
   read_identifiers: Record<string, unknown>; status: PaperIntakeItemDto["status"];
 };
 
-async function driverNames(admin: SupabaseClient, orgId: string, ids: string[]): Promise<Map<string, string>> {
+export async function driverNames(admin: SupabaseClient, orgId: string, ids: string[]): Promise<Map<string, string>> {
   const names = new Map<string, string>();
   for (const part of chunks([...new Set(ids)])) {
     const { data, error } = await admin.from("drivers").select("id, full_name").eq("org_id", orgId).in("id", part);
