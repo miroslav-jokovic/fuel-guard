@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { inferTrailerPairing, type GpsSample, type TruckTrack } from "./trailerPairing.js";
+import {
+  finishTrailerPairing,
+  inferTrailerPairing,
+  startTrailerPairing,
+  tallyTrucks,
+  type GpsSample,
+  type TruckTrack,
+} from "./trailerPairing.js";
 
 // Build a GPS track that walks east from a start point, one sample per minute.
 function track(startLat: number, startLng: number, n: number, stepDeg = 0.001, startMin = 0): GpsSample[] {
@@ -66,5 +73,46 @@ describe("inferTrailerPairing (reefer ↔ tractor GPS co-location)", () => {
     const truckB = parked.map((s) => ({ t: s.t, lat: 41.0003, lng: -85, speedMph: 0 })); // parked beside it, not hauling
     const r = inferTrailerPairing([...moving, ...parked], [{ vehicleId: "A", gps: truckA }, { vehicleId: "B", gps: truckB }]);
     expect(r?.vehicleId).toBe("A");
+  });
+});
+
+describe("the pairing fed a batch of trucks at a time (the sync's memory bound, 2026-12-04 worker OOM)", () => {
+  // A seeded generator so the comparison is the same on every run.
+  let seed = 7;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const wander = (lat: number, lng: number, n: number, moving: boolean): GpsSample[] =>
+    Array.from({ length: n }, (_, i) => ({ t: i * 90_000 + Math.floor(rand() * 30_000), lat: lat + (rand() - 0.5) * 0.004, lng: lng + i * (moving ? 0.002 : 0) + (rand() - 0.5) * 0.004, speedMph: moving ? 40 + rand() * 25 : rand() * 3 }));
+
+  it("gives exactly the answer of every truck at once, for any batch size, ties included", () => {
+    let paired = 0;
+    for (let round = 0; round < 40; round++) {
+      const moving = rand() > 0.3;
+      const trailer = wander(40, -80, 80, moving);
+      // Trucks wandering near the trailer compete for its samples; on even rounds one truck hauls it,
+      // and a twin on the identical track exercises the tie rule.
+      const trucks: TruckTrack[] = Array.from({ length: 12 }, (_, k) => ({
+        vehicleId: `v${k}`,
+        gps: k < 6 ? wander(40, -80, 80, moving) : wander(40 + k * 0.01, -80, 80, moving),
+      }));
+      if (round % 2 === 0) {
+        const hauler = trailer.map((s) => ({ ...s, lat: s.lat + 0.0002 }));
+        trucks.splice(3, 0, { vehicleId: "hauler", gps: hauler });
+        trucks.push({ vehicleId: "twin", gps: hauler.map((s) => ({ ...s })) });
+      }
+      const all = inferTrailerPairing(trailer, trucks, { minCoSamples: 3 });
+      if (all) paired += 1;
+      for (const size of [1, 2, 5, 40]) {
+        const tally = startTrailerPairing(trailer, { minCoSamples: 3 })!;
+        for (let i = 0; i < trucks.length; i += size) tallyTrucks(tally, trucks.slice(i, i + size));
+        expect(finishTrailerPairing(tally)).toEqual(all);
+      }
+    }
+    // Both outcomes occur, so the comparison is not only "null equals null".
+    expect(paired).toBeGreaterThan(0);
+    expect(paired).toBeLessThan(40);
+  });
+
+  it("has nothing to tally for a trailer with no usable GPS", () => {
+    expect(startTrailerPairing([{ t: Number.NaN, lat: 40, lng: -80 }])).toBeNull();
   });
 });

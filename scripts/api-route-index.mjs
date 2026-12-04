@@ -34,7 +34,8 @@ import { join } from "node:path";
 // 315 → 318 (ORC-W0, 2026-12-04, D-ORC57): `/api/briefings/`, `/api/briefings/:id` and `/api/operations/overview` —
 // the retiring Operations screens became admin-only children of Automatic checks, so a scoped token no longer reaches
 // them. No integration ever read them; ORC-W6 deletes the routes and this goes back down by three.
-const ROLE_GATED_CEILING = 318;
+// 318 → 332 (S8a, 2026-12-04): TWO driver routes, `GET /api/me/breakdowns/units` and `POST /api/me/breakdowns` (DF-11), seven listings each for the same reason.
+const ROLE_GATED_CEILING = 332;
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const TARGET = join(ROOT, "docs/api/ROUTES.generated.md");

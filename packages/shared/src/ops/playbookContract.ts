@@ -139,7 +139,13 @@ export type OpsEngineHold = (typeof OPS_ENGINE_HOLDS)[number];
  * message — never an office case (D-ORC10: urgent office cases still open) — and is re-checked every
  * `OPS_SUPPRESSION_RECHECK_MIN`. Kept apart from `OPS_ENGINE_HOLDS` because those END a run and these never do.
  */
-export const OPS_SUPPRESSION_HOLDS = ["in_shop", "inactive", "driving"] as const;
+/**
+ * `duty_unknown` (D-ORC71, ORC-W1): the driver's duty status is older than `HOS_FRESH_MS` (10 min, the idle gate's own
+ * bound) or there is none — unknown, and unknown holds like `driving` (49 CFR 392.80 forbids texting while driving,
+ * and "not known" cannot rule it out). Its own name, so the desk says "not known" rather than "is driving"; not the
+ * idle gate's `hos_unknown`, which is a playbook's hold and may not be an engine's too.
+ */
+export const OPS_SUPPRESSION_HOLDS = ["in_shop", "inactive", "driving", "duty_unknown"] as const;
 export type OpsSuppressionHold = (typeof OPS_SUPPRESSION_HOLDS)[number];
 export const OPS_SUPPRESSION_RECHECK_MIN = 15;
 

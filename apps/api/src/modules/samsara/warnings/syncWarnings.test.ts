@@ -112,6 +112,73 @@ describe("syncSamsaraWarnings", () => {
     ]);
   });
 
+  it("keeps the truck already found for an ATIS episode when a later reading re-folds the same row (Q-BD1)", async () => {
+    const existing = {
+      source_key: "atis:T1:2026-11-26T08:00:00.000Z", kind: "atis", trailer_samsara_id: "T1", vehicle_samsara_id: "V741",
+      detail: { hauler: { checkedAt: "2026-11-26T08:30:00.000Z", found: true, coSamples: 40, confidence: 1 } },
+      happened_at: "2026-11-26T08:00:00Z", ended_at: null, still_active: true,
+    };
+    const rec = createSupabaseRecorder({
+      tables: {
+        samsara_feed_cursors: [],
+        // The episode read names `still_active`; the lookup's read names `detail->hauler` — answer only the first.
+        samsara_warnings: (q) => (q.ops.some((o) => o.method === "is" && o.args[0] === "detail->hauler") ? [] : [existing]),
+        vehicles: [],
+      },
+    });
+    const { result } = run(rec, ["atis"], (url) =>
+      url.pathname === "/readings/history" ? page([{ entityId: "T1", value: "off", happenedAtTime: "2026-11-26T09:00:00Z" }]) : page([]),
+    );
+    await result;
+    expect(rec.writtenRows("samsara_warnings")).toMatchObject([
+      { source_key: existing.source_key, vehicle_samsara_id: "V741", detail: existing.detail, ended_at: "2026-11-26T09:00:00.000Z" },
+    ]);
+  });
+
+  it("records the truck moving with the trailer when its lamp came on, once the lamp has been on ten minutes", async () => {
+    const lampAt = Date.parse("2026-11-26T10:00:00.000Z");
+    const pending = [
+      { source_key: "atis:T1:on", trailer_samsara_id: "T1", happened_at: new Date(lampAt).toISOString(), ended_at: null, detail: {} },
+      // On for five minutes: not a leak by the desk's rule, so nobody needs its truck.
+      { source_key: "atis:T2:blip", trailer_samsara_id: "T2", happened_at: new Date(lampAt).toISOString(), ended_at: new Date(lampAt + 5 * 60_000).toISOString(), detail: {} },
+    ];
+    const rec = createSupabaseRecorder({
+      tables: {
+        samsara_feed_cursors: [],
+        samsara_warnings: (q) => (q.ops.some((o) => o.method === "is" && o.args[0] === "detail->hauler") ? pending : []),
+        vehicles: [{ samsara_vehicle_id: "V741" }, { samsara_vehicle_id: "V797" }],
+      },
+    });
+    const gps = (dLat: number) =>
+      Array.from({ length: 41 }, (_, i) => ({ time: new Date(lampAt + (i - 20) * 60_000).toISOString(), latitude: 40 + dLat, longitude: -80 + i * 0.015, speedMilesPerHour: 60 }));
+    const { result } = run(rec, ["atis"], (url) => {
+      if (url.pathname === "/fleet/trailers/stats/history") return page([{ id: "T1", gps: gps(0) }]);
+      if (url.pathname === "/fleet/vehicles/stats/history") return page([{ id: "V741", gps: gps(0.0003) }, { id: "V797", gps: gps(0.5) }]);
+      return page([]);
+    });
+    expect((await result).atis?.haulers).toBe(1);
+    const updates = rec.forTable("samsara_warnings").filter((q) => q.write?.method === "update");
+    expect(updates).toHaveLength(1);
+    expect(updates[0]!.write!.payload).toMatchObject({ vehicle_samsara_id: "V741", detail: { hauler: { found: true, checkedAt: NOW.toISOString() } } });
+    expect(updates[0]!.filters()).toEqual(expect.arrayContaining([{ col: "source_key", val: "atis:T1:on" }]));
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("a failed truck lookup leaves the lamp unasked for the next tick and never fails the ATIS read", async () => {
+    const pending = [{ source_key: "atis:T1:on", trailer_samsara_id: "T1", happened_at: "2026-11-26T10:00:00.000Z", ended_at: null, detail: {} }];
+    const rec = createSupabaseRecorder({
+      tables: {
+        samsara_feed_cursors: [],
+        samsara_warnings: (q) => (q.ops.some((o) => o.method === "is" && o.args[0] === "detail->hauler") ? pending : []),
+        vehicles: [{ samsara_vehicle_id: "V741" }],
+      },
+    });
+    const { result } = run(rec, ["atis"], (url) => (url.pathname.endsWith("/stats/history") ? { status: 500 } : page([])));
+    expect((await result).atis).toMatchObject({ haulers: 0 });
+    expect(rec.forTable("samsara_warnings").filter((q) => q.write?.method === "update")).toHaveLength(0);
+    expect(cursorInserts(rec).map((r) => r.feed)).toEqual(["warnings:atis"]);
+  });
+
   it("opens a lamp episode for a truck whose STOP lamp is on and skips sold trucks", async () => {
     const rec = recorder();
     const lamps = (stop: boolean) => ({ checkEngineLights: { stopIsOn: stop, warningIsOn: false, emissionsIsOn: false } });

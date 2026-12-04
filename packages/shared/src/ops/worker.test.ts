@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { OPS_STEP_KINDS } from "./actionState.js";
-import { OPS_HARNESS_CHECKS, OPS_HARNESS_WORDS, OPS_TURN_STEP_KINDS, opsDecideSchema, opsWorkerRiskClass } from "./worker.js";
+import { OPS_DECIDE_OUTCOMES, OPS_HARNESS_CHECKS, OPS_HARNESS_WORDS, OPS_TURN_STEP_KINDS, opsDecideSchema, opsDecideWireSchema, opsWorkerRiskClass } from "./worker.js";
 
 /** ORC-W1's published contract (D-ORC51, D-ORC63, D-ORC65, D-ORC69). */
 describe("the AI worker contract", () => {
@@ -31,5 +31,12 @@ describe("the AI worker contract", () => {
     expect(opsDecideSchema.safeParse({ outcome: "resolved", factIds: ["f1"], summary: "engine off" }).success).toBe(true);
     expect(opsDecideSchema.safeParse({ outcome: "legit", reason: "sleeper_cold", factIds: [], summary: "x" }).success).toBe(false);
     expect(opsDecideSchema.safeParse({ outcome: "waiting", minutes: 0, summary: "x" }).success).toBe(false);
+  });
+
+  it("shows the model the same four decide branches as the contract validates, without strict's refused bounds", () => {
+    const branches = (schema: typeof opsDecideWireSchema | typeof opsDecideSchema) => schema.options.map((o) => o.shape.outcome.value).sort();
+    expect(branches(opsDecideWireSchema)).toEqual([...OPS_DECIDE_OUTCOMES].sort());
+    expect(branches(opsDecideSchema)).toEqual([...OPS_DECIDE_OUTCOMES].sort());
+    for (const o of opsDecideWireSchema.options) expect(Object.keys(o.shape).sort()).toEqual(Object.keys(opsDecideSchema.options.find((x) => x.shape.outcome.value === o.shape.outcome.value)!.shape).sort());
   });
 });

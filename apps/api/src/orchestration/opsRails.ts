@@ -13,7 +13,8 @@
 //   require texting while driving, and FMCSA's driving covers a truck stopped in traffic with the engine on
 //   (plan §3, 2026-12-03). Read from the HOS seats the idle playbook already reads (samsara's `readHosSeats`, the
 //   collector's copy of the ELD), mapped from Samsara's driver id to ours by the roster (`readSamsaraSubjects`).
-//   No seat for the driver is not `driving`: an unknown status is the harm checker's to count as unchecked.
+//   A status older than HOS_FRESH_MS (10 min), or none, is `duty_unknown` and holds the same way (D-ORC71, ORC-W1):
+//   until 2026-12-04 no seat, or a stale one, passed as "not driving" — the age was never read.
 // Each check is asked only when the one before it said nothing, so a truck in the shop costs one read.
 //
 // ── D-ORC36: EACH FACT SOURCE'S FRESHNESS, FOR THE BREAKER ─────────────────────────────────────────────
@@ -22,7 +23,7 @@
 // playbook cannot declare a source nobody reads). The runner derives each breaker from it and stores nothing.
 // A read that failed throws: the feed reader returns an empty list WITH an error, and an empty list would read
 // as "nothing is stale".
-import { isInServiceVehicleStatus, normalizeHosStatus, samsaraFeedPulse, type OpsFactSource, type OpsSourceFreshness, type SamsaraFeedHealth, type SamsaraFeedPulse } from "@silvicom/shared";
+import { HOS_FRESH_MS, isInServiceVehicleStatus, normalizeHosStatus, samsaraFeedPulse, type OpsFactSource, type OpsSourceFreshness, type SamsaraFeedHealth, type SamsaraFeedPulse } from "@silvicom/shared";
 import type { Env } from "../env.js";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
 import { vehicleInShop } from "../modules/followups/index.js";
@@ -47,7 +48,9 @@ export function subjectSuppression(admin: SupabaseClient): OpsSuppressionReader 
       const newest = seats
         .filter((s) => subjects.driversBySamsaraId.get(s.samsaraDriverId)?.id === driverId)
         .reduce<(typeof seats)[number] | null>((m, s) => (!m || s.fetchedAt > m.fetchedAt ? s : m), null);
-      if (newest && normalizeHosStatus(newest.dutyStatus) === "driving") return { hold: "driving", detail: { dutyStatusAt: newest.fetchedAt } };
+      // D-ORC71: a status older than the idle gate's own bound, or none at all, is unknown — and unknown holds.
+      if (!newest || now.getTime() - Date.parse(newest.fetchedAt) > HOS_FRESH_MS) return { hold: "duty_unknown", detail: { dutyStatusAt: newest?.fetchedAt ?? null } };
+      if (normalizeHosStatus(newest.dutyStatus) === "driving") return { hold: "driving", detail: { dutyStatusAt: newest.fetchedAt } };
     }
     return null;
   };
