@@ -107,3 +107,16 @@ describe("the board's queues (LR7)", () => {
     expect(inQueue(voided, "all")).toBe(true);
   });
 });
+
+describe("runningLateText (DF-10)", () => {
+  it("says the driver's own new time, where and why — and nothing when there is none", async () => {
+    const { runningLateText } = await import("./useLoadDispatch");
+    const text = runningLateText({ driverName: "Dana", stopId: "s", stopName: "Acme DC", eta: "2026-12-04T21:40:00Z", reason: "previous_stop_delay", at: "2026-12-04T18:00:00Z" });
+    expect(text).toMatch(/^Running late — driver's new time .+ at Acme DC \(held up at the last stop\)$/);
+    expect(runningLateText(null)).toBeNull();
+    expect(runningLateText(undefined)).toBeNull();
+    const { runningLateEventText } = await import("./useLoadDispatch");
+    expect(runningLateEventText({ eta: "2026-12-04T21:40:00Z", reason: "traffic" })).toMatch(/^new time .+ \(traffic\)$/);
+    expect(runningLateEventText({ reason: "not_a_reason" })).toBe("");
+  });
+});

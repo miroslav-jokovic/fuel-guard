@@ -93,6 +93,23 @@ describe("/api/me/loads actions (T1 N-9)", () => {
     expect(loadActionResponseSchema.parse(res.body)).toEqual({ load: null, status: "recorded" });
   });
 
+  it("Running late passes the stop, time and reason to 0711's function, and maps its refusals (DF-10)", async () => {
+    const eta = new Date(Date.now() + 2 * 3_600_000).toISOString();
+    seed({ driver_report_late: { status: "recorded" } });
+    const ok = await post(`/loads/${LOAD}/late`, { action_id: ACTION, stop_id: STOP, eta, reason: "traffic" });
+    expect(ok.status).toBe(200);
+    expect(rec.rpcs().find((c) => c.fn === "driver_report_late")?.args).toMatchObject({ p_stop: STOP, p_eta: eta, p_reason: "traffic", p_action_id: ACTION });
+    seed({ driver_report_late: { error: { code: "DL016", message: "x" } } });
+    const done = await post(`/loads/${LOAD}/late`, { action_id: ACTION, stop_id: STOP, eta, reason: "traffic" });
+    expect([done.status, codeOf(done.body)]).toEqual([409, "stop_finished"]);
+    seed({ driver_report_late: { error: { code: "DL017", message: "x" } } });
+    const refused = await post(`/loads/${LOAD}/late`, { action_id: ACTION, stop_id: STOP, eta, reason: "traffic" });
+    expect([refused.status, codeOf(refused.body)]).toEqual([422, "late_refused"]);
+    seed({});
+    const bad = await post(`/loads/${LOAD}/late`, { action_id: ACTION, stop_id: STOP, eta, reason: "breakdown" });
+    expect(bad.status).toBe(400);
+  });
+
   it("late evidence is a 200, never a 4xx (D-MK20)", async () => {
     seed({ driver_complete_stop: { status: "late_evidence", late_reason: "not_current_driver" } });
     const res = await post(`/loads/${LOAD}/stops/${STOP}`, { status: "completed", action_id: ACTION });

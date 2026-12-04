@@ -20,6 +20,7 @@ import DispatchLoadDrawer from "@/features/dispatch/DispatchLoadDrawer.vue";
 import LoadRateFacts from "@/features/dispatch/LoadRateFacts.vue";
 import {
   dispatchHeadline,
+  runningLateEventText,
   dispatchReachText,
   phoneSilentText,
   seatNoteText,
@@ -374,7 +375,8 @@ function markBroken(id: string) {
                 <p class="text-ink">{{ LOAD_EVENT_LABELS[e.kind] ?? e.kind }}</p>
                 <p class="text-xs text-ink-muted">
                   {{ e.actor_name ?? e.actor_role ?? "System" }} · {{ when(e.occurred_at) }}
-                  <span v-if="e.payload && e.payload.reason"> · &ldquo;{{ e.payload.reason }}&rdquo;</span>
+                  <span v-if="e.kind === 'running_late'"> · {{ runningLateEventText(e.payload) }}</span>
+                  <span v-else-if="e.payload && e.payload.reason"> · &ldquo;{{ e.payload.reason }}&rdquo;</span>
                 </p>
               </div>
             </li>

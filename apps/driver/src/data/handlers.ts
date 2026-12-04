@@ -28,6 +28,8 @@ export const LOAD_DECLINE_KIND = 'load_decline';
 export const LOAD_START_KIND = 'load_start';
 /** "Got it" on a McLeod load the office sent (T1 N-17, DF-2; 0661 `driver_acknowledge_load`). */
 export const LOAD_ACK_KIND = 'load_ack';
+/** "Running late" at a stop not reached yet (DF-10, S8d; 0711 `driver_report_late`). */
+export const LOAD_LATE_KIND = 'load_late';
 export const LOAD_STOP_KIND = 'load_stop';
 /** A late photo for a finished stop (D-DV30, migration 0645): photos only, the stop is not moved. */
 export const LOAD_STOP_PHOTOS_KIND = 'load_stop_photos';
@@ -131,6 +133,7 @@ export function registerSyncHandlers(): void {
   registerHandler(LOAD_DECLINE_KIND, loadHandler('decline'));
   registerHandler(LOAD_START_KIND, loadHandler('start'));
   registerHandler(LOAD_ACK_KIND, loadHandler('acknowledge'));
+  registerHandler(LOAD_LATE_KIND, loadHandler('late'));
 
   // ── Stop capture (D21, migration 0087) ─────────────────────────────────────
   // Bytes BEFORE the POST: the API records each photo's storage_path, so the object must already be

@@ -42,6 +42,7 @@ export { recordStopEtaPredictions, type StopEtaPrediction } from "./etaPredictio
 export {
   acceptLoad,
   acknowledgeLoad,
+  reportLate,
   addStopPhotos,
   completeStop,
   declineLoad,
