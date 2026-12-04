@@ -84,6 +84,19 @@ export const opsDecideSchema = z.discriminatedUnion("outcome", [
   z.object({ outcome: z.literal("legit"), reason: z.string().min(1), factIds, summary: z.string().min(1).max(400) }),
 ]);
 export type OpsDecide = z.infer<typeof opsDecideSchema>;
+
+/**
+ * `decide` as the model is SHOWN it (D-ORC66): the same four branches without the bounds strict tools refuse
+ * (`min`, `max`, `minLength`). What the model returns is then held to `opsDecideSchema`; a miss goes back to it
+ * once and a second miss is a failed turn (D-ORC47). Two schemas, one source of branches — the wire one is the
+ * contract's, never a copy in the engine.
+ */
+export const opsDecideWireSchema = z.discriminatedUnion("outcome", [
+  z.object({ outcome: z.literal("resolved"), factIds: z.array(z.string()), summary: z.string() }).strict(),
+  z.object({ outcome: z.literal("waiting"), minutes: z.number().int(), summary: z.string() }).strict(),
+  z.object({ outcome: z.literal("escalate"), reason: z.string(), summary: z.string() }).strict(),
+  z.object({ outcome: z.literal("legit"), reason: z.string(), factIds: z.array(z.string()), summary: z.string() }).strict(),
+]);
 export const OPS_DECIDE_OUTCOMES = ["resolved", "waiting", "escalate", "legit"] as const;
 
 /** Why a turn did not end in a valid `decide` — each sends the run to the card's fallback rule (D-ORC54). */
