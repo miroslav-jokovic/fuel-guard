@@ -40,6 +40,8 @@ import { useThreads } from '@/features/messages/useMessages';
 import { useHazmatChecks } from '@/features/hazmat/useHazmatChecks';
 import { placardCheckRow } from '@/features/hazmat/placardCheckRow';
 import { stopReadRows } from '@/features/loads/stopReadRows';
+import { RunningLateSheets } from '@/features/loads/RunningLateSheets';
+import { canReportLate } from '@/features/loads/runningLateModel';
 import { useStopReadChecks } from '@/features/loads/useStopReadChecks';
 import { haptics } from '@/lib/haptics';
 import { useFeatures } from '@/session/useFeatures';
@@ -82,6 +84,7 @@ export default function StopCapture() {
   // is being asked, and the document whose way out is being asked.
   const [declared, setDeclared] = useState<DeclaredPages>({});
   const [countSlot, setCountSlot] = useState<string | null>(null);
+  const [lateOpen, setLateOpen] = useState(false);
   const [wayOut, setWayOut] = useState<Extract<CompleteGate, { kind: 'document' }> | null>(null);
   const { fontScale } = useWindowDimensions();
   // While moving (D-DA5): the stop, its map and Navigate stay; photos, the reason note and the stop's
@@ -340,6 +343,7 @@ export default function StopCapture() {
         </Section>
       ) : null}
 
+      <RunningLateSheets open={lateOpen} loadId={load.id} stop={stop} clock={clockOf} onClose={() => setLateOpen(false)} />
       <ChoiceSheet
         visible={countSlot !== null}
         title={countSlot ? `How many pages is the ${PHOTO_SLOT_ACRONYMS[countSlot] ?? photoSlotLabel(countSlot)}?` : ''}
@@ -407,7 +411,7 @@ export default function StopCapture() {
             )}
           </Section>
 
-          {stop.notes || thread || placardCheck || readRows.length > 0 ? (
+          {stop.notes || thread || placardCheck || readRows.length > 0 || (!gone && canReportLate(stop)) ? (
             <Section title="At this stop">
               <GroupedList>
                 {readRows.map((r) => (
@@ -428,6 +432,9 @@ export default function StopCapture() {
                     subtitle={placardCheck.subtitle}
                     onPress={() => router.push(`/hazmat/${placardCheck.hazmatLoadId}` as never)}
                   />
+                ) : null}
+                {!gone && !locked && canReportLate(stop) ? (
+                  <ListRow icon="schedule" title="Running late" subtitle="Tell dispatch your new time" onPress={() => setLateOpen(true)} />
                 ) : null}
                 {stop.notes ? (
                   <ListRow icon="info" title="Notes from dispatch" subtitle={stop.notes} />

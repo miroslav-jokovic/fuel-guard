@@ -9,6 +9,7 @@ import {
   type DriverType,
   type Load,
   type LoadStop,
+  type RunningLateReason,
 } from '@silvicom/shared';
 import { apiFetch } from '@/lib/api';
 import { ApiQueryError } from '@/lib/queryClient';
@@ -19,6 +20,7 @@ import {
   LOAD_ACCEPT_KIND,
   LOAD_ACK_KIND,
   LOAD_DECLINE_KIND,
+  LOAD_LATE_KIND,
   LOAD_START_KIND,
   LOAD_STOP_KIND,
   LOAD_STOP_PHOTOS_KIND,
@@ -177,6 +179,24 @@ export function useAcknowledgeLoad() {
       const occurred_at = new Date().toISOString();
       await enqueue({ id: newClientId(), kind: LOAD_ACK_KIND, payload: { load_id: loadId, occurred_at } });
       patchLoad(qc, loadId, { acknowledged_at: occurred_at });
+    },
+  });
+}
+
+/**
+ * "Running late" (DF-10, S8d): the driver's new time at a stop and why, queued like every load action — the record
+ * id is the action id 0711 keys the event on, so a replay writes nothing. Nothing on the phone changes: the office's
+ * board is where it shows.
+ */
+export function useReportLate() {
+  return useMutation({
+    mutationFn: async (input: { loadId: string; stopId: string; eta: string; reason: RunningLateReason }) => {
+      const occurred_at = new Date().toISOString();
+      await enqueue({
+        id: newClientId(),
+        kind: LOAD_LATE_KIND,
+        payload: { load_id: input.loadId, stop_id: input.stopId, eta: input.eta, reason: input.reason, occurred_at },
+      });
     },
   });
 }

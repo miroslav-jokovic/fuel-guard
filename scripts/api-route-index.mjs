@@ -25,7 +25,9 @@ import { join } from "node:path";
 // 273 → 280 (LOAD-WIZARD-PLAN W7c, 2026-12-03): ONE driver route, `GET /api/me/loads/:id/stops/:stopId/read-check`,
 // listed seven times because the index reaches every `/api/me` sub-router through each prefix (every driver load
 // route already appears seven times). `requireRole("driver")` is right: an API token is never a driver.
-const ROLE_GATED_CEILING = 280;
+// 280 → 287 (DRIVER-APP-ENTERPRISE-PLAN S8d, 2026-12-04): ONE driver route, `POST /api/me/loads/:id/late` ("Running
+// late", DF-10), listed seven times for the same reason.
+const ROLE_GATED_CEILING = 287;
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const TARGET = join(ROOT, "docs/api/ROUTES.generated.md");

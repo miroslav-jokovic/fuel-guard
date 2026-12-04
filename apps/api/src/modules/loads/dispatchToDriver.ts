@@ -338,6 +338,7 @@ export async function dispatchesByLoad(
       reachable: f?.reachable ?? { ok: false, reason: "closed" },
       seatNote: f?.seatNote ?? null,
       lastContactAt: f?.lastContactAt ?? null,
+      runningLate: f?.runningLate ?? null,
     });
     out.set(r.load_id, list);
   }
