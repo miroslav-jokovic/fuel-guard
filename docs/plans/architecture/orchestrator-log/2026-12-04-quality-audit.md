@@ -14,7 +14,7 @@ NOT yet ready for Shadow or `on`: the AI turn (W1) is not on main, and nine find
   The D-ORC68/69/70/71 checks exist only as names. Shadow days do not count until W1 merges with §8's recorder
   tests.
 - **A2. Shadow must run every check and stop only at the executor** (D-ORC51 places the switch third; checks after
-  it would never run in Shadow, so Shadow would measure a different policy from `on`). Ruled: D-ORC100.
+  it would never run in Shadow, so Shadow would measure a different policy from `on`). Ruled: D-ORC110.
 
 ## Blockers before `on` (Mon 12-14)
 

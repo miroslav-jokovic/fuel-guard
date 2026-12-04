@@ -762,18 +762,18 @@ Log: `orchestrator-log/2026-12-04-coordinator-rulings.md`.
   and quiet hours least tolerate. Recommended setting: top up $100 when the balance falls below $25. That is an
   owner act in the Telnyx portal (billing). V1 still waits on W1's turn step and CN0's calls grant on main.
 
-### Coordinator rulings from the 2026-12-04 quality audit (D-ORC100–D-ORC102)
+### Coordinator rulings from the 2026-12-04 quality audit (D-ORC110–D-ORC112)
 
 Evidence: `orchestrator-log/2026-12-04-quality-audit.md`.
 
-- **D-ORC100. Shadow runs the whole check order and stops only at the executor.** D-ORC51 listed the switch third,
+- **D-ORC110. Shadow runs the whole check order and stops only at the executor.** D-ORC51 listed the switch third,
   which in Shadow would skip stale data, driving, consent, quiet hours, limits and the frame check, so Shadow would
   measure a different policy from `on`. Every check runs in Shadow, and the would-be action is recorded with the
   check that would have stopped it. This amends D-ORC51's order for Shadow only.
-- **D-ORC101. Shadow days count only from the release that carries W1 with its §8 recorder tests and the audit's
+- **D-ORC111. Shadow days count only from the release that carries W1 with its §8 recorder tests and the audit's
   A1/A2.** `on` (D-ORC83, Mon 12-14) additionally needs B1–B9 of the audit closed. If any is open on 12-14, the date
   moves (D-ORC83's condition), it is not waived.
-- **D-ORC102. Labels count only when a person confirmed them.** Claude's draft (D-ORC88) is stored unconfirmed, all
+- **D-ORC112. Labels count only when a person confirmed them.** Claude's draft (D-ORC88) is stored unconfirmed, all
   36; the labelled-set test scores the fixed rule and the worker and gates on the contested and held cases, so a
   worker that always messages cannot pass.
 
