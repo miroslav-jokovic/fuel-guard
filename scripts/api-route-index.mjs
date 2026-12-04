@@ -30,7 +30,8 @@ import { join } from "node:path";
 // 287 → 294 (S8b, 2026-12-04): ONE driver route, `GET /api/me/hos` (DF-12), listed seven times for the same reason.
 // 294 → 301 (S8e, 2026-12-04): ONE driver route, `GET /api/me/home-time` (DF-18), listed seven times for the same reason.
 // 301 → 308 (S8f, 2026-12-04): ONE driver route, `GET /api/me/idle` (DF-13), listed seven times for the same reason.
-const ROLE_GATED_CEILING = 308;
+// 308 → 315 (S8h, 2026-12-04): ONE driver route, `POST /api/me/referrals` (DF-19), listed seven times for the same reason.
+const ROLE_GATED_CEILING = 315;
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const TARGET = join(ROOT, "docs/api/ROUTES.generated.md");

@@ -30,6 +30,8 @@ import {
   type DutyResult,
 } from "../dutySessions.js";
 import { meLoadsRouter } from "./meLoads.js";
+import { meReferralsRouter } from "./meReferrals.js";
+import type { ConfiguredRecipients } from "../../recruiting/index.js";
 import { readDriverHosClock } from "../../samsara/index.js";
 import { readDriverHomeTime } from "../../roster/index.js";
 import { readIdleDriverBoard } from "../../idle/index.js";
@@ -42,7 +44,7 @@ import { requestClosure } from "../accountClosure.js";
  * from the verified JWT (req.auth) — never from the request body. RLS (0084/0086) is the real
  * boundary; these endpoints add server logic + audit on top.
  */
-export function meRouter(): Router {
+export function meRouter(deps: { recipientsFor: (admin: SupabaseClient) => ConfiguredRecipients }): Router {
   const router = Router();
   router.use(requireAuth);
   // D57: per-`sub` write limits + daily caps. After requireAuth, because the key IS the JWT sub.
@@ -351,6 +353,7 @@ export function meRouter(): Router {
 
   // ── Loads (Phase 3B — D45/D46/D47; T1 N-9) — the load routes live in meLoads.ts ──
   router.use(meLoadsRouter());
+  router.use(meReferralsRouter(deps));
 
   /**
    * Account closure — the driver asks for their company-issued login to be closed (P4.2, D-PR8).
