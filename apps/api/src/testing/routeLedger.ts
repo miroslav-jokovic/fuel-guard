@@ -284,6 +284,8 @@ export const ROLE_LIST_WAIVERS = new Map<string, string>([
     "the driver's hazmat capture surface — same role test as the rest of the driver app, and module-gated beside it",
   ],
   [
+    "modules/driver-app/routes/meBreakdowns.ts [driver]",
+    "a driver's breakdown report (S8a), its own file for me.ts's line budget, with the same role test — the unit is the caller's own assigned truck or its load's trailer, resolved server-side, never sent by the phone",
     "modules/driver-app/routes/meDocuments.ts [driver]",
     "a driver's own med card or CDL photo (S8g), its own file for me.ts's line budget, with the same role test — the review row is scoped to the caller's own driver record, resolved server-side",
   ],

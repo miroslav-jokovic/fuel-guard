@@ -479,6 +479,8 @@ const API_ALLOW = new Set([
   // DF-19 (S8h): a driver's referral enters by recruiting's one lead door (`acceptDriverReferral`), never a second
   // insert into recruiting_leads.
   "driver-app -> recruiting",
+  // S8a (Q-DA3 (a)): the driver's breakdown report opens the case through roadrepair's own doors, stamped driver_app.
+  "driver-app -> roadrepair",
   // S8g (Q-DA4): a driver's med card or CDL photo uses the reader's own upload and intake (document-reading) and lands
   // in paper intake's review queue (evidence) — the same two doors the office's scans use, never a second store.
   "driver-app -> document-reading",

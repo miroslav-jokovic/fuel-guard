@@ -17,15 +17,15 @@ describe("readTruckLoadTrailer", () => {
   it("answers from the load under way, not a finished one listed first", async () => {
     const { rec, answer } = read([
       { id: "done", ref: "100", status: "delivered", source: "tms", trailers: { is_reefer: false } },
-      { id: "now", ref: "101", status: "in_transit", source: "tms", trailers: { is_reefer: true } },
+      { id: "now", ref: "101", status: "in_transit", source: "tms", trailer_id: "tr-9", trailers: { is_reefer: true, unit_number: "5309" } },
     ]);
-    expect(await answer).toEqual({ loadId: "now", trailerIsReefer: true });
+    expect(await answer).toEqual({ loadId: "now", trailerId: "tr-9", trailerUnitNumber: "5309", trailerIsReefer: true });
     expectOrgScoped(rec, ORG);
   });
 
   it("a load with no trailer is not a reefer", async () => {
     const { answer } = read([{ id: "now", ref: "101", status: "in_transit", source: "tms", trailers: null }]);
-    expect(await answer).toEqual({ loadId: "now", trailerIsReefer: false });
+    expect(await answer).toEqual({ loadId: "now", trailerId: null, trailerUnitNumber: null, trailerIsReefer: false });
   });
 
   it("is null when the truck is on no load", async () => {
