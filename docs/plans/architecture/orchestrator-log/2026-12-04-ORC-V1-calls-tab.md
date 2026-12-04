@@ -12,7 +12,7 @@ PR before use: the coordinator holds D-ORC92–95, lane V holds D-ORC96–97 and
   sent, never the driver's record.
 - **D-ORC99. Call transcripts are read on a "Calls" tab of the existing Audit page (`/settings/audit`).** The page
   already has tabs (`AuditTab = "activity" | "cards"`, `?tab=` bound to the URL, D-US2). A third value `calls` is a
-  tab, not a new page. The orchestrator's "no new pages" ruling (D-ORC80 set) stands.
+  tab, not a new page. The orchestrator's "no new pages" ruling of 2026-12-03 stands.
   - The tab lists each call: when, driver, truck, the problem it was for, outcome (answered · voicemail ·
     no answer · busy), our one-line summary, opt-out yes/no, cost. It opens to the spoken transcript.
   - Who may see it derives from the existing section × role matrix — the grant that already opens the Audit page,
