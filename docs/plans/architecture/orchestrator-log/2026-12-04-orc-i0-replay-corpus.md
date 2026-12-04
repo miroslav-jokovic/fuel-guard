@@ -68,3 +68,32 @@ Step ORC-I0 of OPERATIONS-ORCHESTRATOR-PLAN §8 (D-ORC76, B5). Needs no engine; 
 - **Corpus growth:** ~150 ended runs a day × ~8 KB ≈ 1.2 MB a day if every held run keeps being committed. I1
   decides, with the worker's replay in hand, whether held-only runs stay in git past the first two weeks, or only
   the would-text runs do (D-ORC68: a held run never wakes the model).
+
+## D-ORC84 checked (I1 pre-work, read-only on production, 2026-12-04 ~15:20 UTC)
+
+**Question:** when dispatchers create their own 360 logins, does anything fill `tms_dispatchers.user_id`, which
+`placardApproverFor` reads?
+
+**Answer: yes, with a condition, so it is not a code blocker. It is an office instruction.**
+- `mcleod-relink` (`schedulers.ts`, general lane, every 10 min) runs `autoLinkDispatchers`.
+  - It links an unlinked, active, non-system McLeod login to the ONE active office member whose email, before the
+    @, is exactly that login, compared without case. For example `koni` ↔ `koni@silvicominc.com`.
+  - It writes only an empty link and audits `integration.mcleod.dispatcher_auto_linked`.
+  - It has worked live once: `chris`, 2026-11-20.
+- Anything else is a manual link in Settings: the dispatch-links route, an office act already built. No hand-made
+  list is needed or wanted.
+- So the instruction to the dispatchers is one of two things. Either create the login with the McLeod name before
+  the @, or have the office link it in Settings afterwards.
+
+**Measured now:**
+- 18 active person logins in McLeod, 9 linked. The unlinked 9 are `roman, jake, miro, aneta, arturk, ivok, kane,
+  koni, romann`. **None of them has a 360 login yet** (22 members, 0 exact email matches), so nothing has been
+  created since D-ORC84.
+- **208 open loads; 103 (50%) resolve to a 360 user.** The audit measured 51% of 132, a different count of "open".
+  Of the 105 that do not resolve:
+  - 55 name an unlinked dispatcher: `romann` 10, `koni` 10, `ivok` 9, `arturk` 7, `kane` 7, `aneta` 1, plus
+    `loadmaster` 11, the system login, which never links.
+  - **50 name no dispatcher at all**, and their truck's fleet does not resolve either.
+- So linking all 9 lifts the share to ~75%. The last ~25% (no dispatcher, or `loadmaster`) gets the role fallback
+  however many people log in.
+- **Re-measure before I3.** The same read is cheap, and it is the number D-ORC84 asks for.
