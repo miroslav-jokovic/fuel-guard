@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { OpsHarmFacts } from "@silvicom/shared";
 import { DRIVER, T0, opsRunnerWorld as world } from "../../testing/opsRunnerWorld.js";
 import { factsHash, runOne } from "./runner.js";
-import { opsTick } from "./scheduler.js";
+import { OPS_ERROR_WAIT_CLAIMS, OPS_TICK_BUDGET_MS, opsTick } from "./scheduler.js";
 
 // ORC-K3 (OPERATIONS-ORCHESTRATOR-PLAN §8.3): "kill switch mid-run stops next action; restart replays nothing".
 
@@ -344,14 +344,45 @@ describe("ORC-K3 tick", () => {
     expect(w.store.partitionCalls).toBe(1);
   });
 
-  it("a run that throws is failed with the message, not re-claimed into the same throw", async () => {
+  it("a run that throws waits and is walked again — same run, same keys — and is failed only after it keeps throwing (audit 2026-12-04)", async () => {
     const w = world();
     w.deps.playbooks.get("test_playbook")!.gather = async () => {
       throw new Error("samsara read failed");
     };
-    w.store.addRun();
+    const run = w.store.addRun();
     const r = await opsTick(w.deps, false);
     expect(r.verdicts).toEqual({ error: 1 });
-    expect(w.store.runs[0]!.state).toBe("failed");
+    expect(w.store.runs[0]!.state).toBe("waiting"); // first claim: waits 1 minute, not failed
+    expect(Date.parse(w.store.runs[0]!.due_at) - T0.getTime()).toBe(60_000);
+    // A run that has thrown on every one of its claims is failed on the last, so it does not loop for ever.
+    w.store.runs[0]!.attempts = OPS_ERROR_WAIT_CLAIMS - 1;
+    w.store.runs[0]!.due_at = T0.toISOString();
+    await opsTick(w.deps, false);
+    expect(w.store.runs[0]!).toMatchObject({ id: run.id, state: "failed" });
+  });
+
+  it("a tick past its budget hands its remaining claimed runs back due now, unstarted, instead of letting their lease lapse", async () => {
+    const w = world();
+    w.store.addRun();
+    w.store.addRun();
+    const pb = w.deps.playbooks.get("test_playbook")!;
+    const orig = pb.gather;
+    const real = Date.now;
+    const startedAt = real();
+    let t = startedAt;
+    let gathers = 0;
+    Date.now = () => t;
+    pb.gather = (async (...args: unknown[]) => {
+      gathers += 1;
+      t = startedAt + OPS_TICK_BUDGET_MS; // the first run uses the tick's whole budget
+      return (orig as (...a: unknown[]) => Promise<unknown>)(...args);
+    }) as typeof orig;
+    try {
+      const r = await opsTick(w.deps, false);
+      expect([r.claimed, r.released, r.metric.released, gathers]).toEqual([2, 1, 1, 1]);
+      expect(w.store.runs.filter((x) => x.locked_by !== null)).toEqual([]); // released, not left to lapse
+    } finally {
+      Date.now = real;
+    }
   });
 });
