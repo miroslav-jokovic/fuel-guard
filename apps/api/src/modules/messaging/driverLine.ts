@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { canSendSmsInZones, DRIVER_TEXT_CONSENT, driverTextHelpReply, isHelpMessage, isStartMessage, isStopMessage, normalisePhone, siteHostOf } from "@silvicom/shared";
+import { canSendSmsInZones, DRIVER_TEXT_CONSENT, driverTextHelpReply, isHelpMessage, isOptOutIntent, isStartMessage, isStopMessage, normalisePhone, siteHostOf } from "@silvicom/shared";
 import type { Env } from "../../env.js";
 import { writeAudit } from "../../lib/audit.js";
 import { redactNumber, sendSms, smsConfigured, type SmsLine } from "../../lib/sms.js";
@@ -174,6 +174,22 @@ export const driverLineTexter = (zonesOf: DriverLineZones): DriverLineTexter => 
   },
 });
 
+/**
+ * The office heard the driver say stop (B4): the number is stopped on the line exactly as their STOP would stop it,
+ * in this carrier only (the office speaks for its own carrier), so only the driver's own START lifts it (0666).
+ * A number that never agreed has no row to stop; the consent revocation the caller writes is then the record.
+ */
+export async function stopNumberForOffice(admin: SupabaseClient, orgId: string, phone: string, actorId: string, now: Date): Promise<boolean> {
+  const { data, error } = await admin.from("driver_text_numbers").update({ stopped_at: now.toISOString(), updated_at: now.toISOString() })
+    .eq("org_id", orgId).eq("phone", phone).is("stopped_at", null).select("id");
+  if (error) throw new Error(`driver_text_numbers: ${error.message}`);
+  const rows = (data ?? []) as { id: string }[];
+  for (const r of rows) {
+    await writeAudit(admin, { orgId, actorId, action: "driver_texts.stopped", entity: "driver_text_numbers", entityId: r.id, meta: { by: "office" } });
+  }
+  return rows.length > 0;
+}
+
 export interface DriverLineInboundResult {
   stopped: number;
   resumed: number;
@@ -199,7 +215,10 @@ export async function handleDriverLineInboundSms(admin: SupabaseClient, env: Env
     if (!sent.ok) console.error(`[driver-texts] HELP reply not sent to=${redactNumber(phone)}: ${sent.detail ?? "send failed"}`);
     return { ...none, helped: sent.ok };
   }
-  const stop = isStopMessage(body);
+  // B4 (audit 2026-12-04; D-ORC73, FCC 26-67): "don't text me" is a STOP said without the keyword. It stops the
+  // number exactly as STOP does; its facts name how it was said (`reply`), so the record does not claim a keyword.
+  const intent = !isStopMessage(body) && !isStartMessage(body) && isOptOutIntent(body);
+  const stop = isStopMessage(body) || intent;
   if (!stop && !isStartMessage(body)) {
     await tieToLedger(admin, phone, body, "reply", inboundId, now);
     return none;
@@ -213,8 +232,8 @@ export async function handleDriverLineInboundSms(admin: SupabaseClient, env: Env
     await writeAudit(admin, { orgId: r.org_id, actorId: null, action: stop ? "driver_texts.stopped" : "driver_texts.resumed", entity: "driver_text_numbers", entityId: r.id, meta: { by: "reply" } });
   }
   if (rows.length > 0) console.log(`[driver-texts] ${stop ? "STOP" : "START"} honoured to=${redactNumber(phone)} rows=${rows.length}`);
-  await tieToLedger(admin, phone, body, stop ? "stop" : "start", inboundId, now); // ORC-M4: STOP and START also move the category opt-outs (D-ORC37)
-  await tieToConsents(admin, phone, stop, body, inboundId, now); // ORC-CN0: and the consent record (D-ORC72c)
+  await tieToLedger(admin, phone, body, stop ? "stop" : "start", inboundId, now, intent ? "reply" : "sms_stop"); // ORC-M4: STOP and START also move the category opt-outs (D-ORC37)
+  await tieToConsents(admin, phone, stop, body, inboundId, now, intent ? "reply" : "sms_stop"); // ORC-CN0: and the consent record (D-ORC72c)
   return stop ? { ...none, stopped: rows.length, stops: await stopsOf(admin, phone, now) } : { ...none, resumed: rows.length };
 }
 
@@ -234,9 +253,9 @@ async function stopsOf(admin: SupabaseClient, phone: string, now: Date): Promise
  * still reads `driver_text_numbers`. After the line's own work, and never able to undo it: an error is logged,
  * the STOP above already stands (and the send path still reads the row it set).
  */
-async function tieToConsents(admin: SupabaseClient, phone: string, stop: boolean, body: string, inboundId: string, now: Date): Promise<void> {
+async function tieToConsents(admin: SupabaseClient, phone: string, stop: boolean, body: string, inboundId: string, now: Date, how: "sms_stop" | "reply"): Promise<void> {
   try {
-    await answerLineStopOrStart(admin, phone, stop, body, now.toISOString(), inboundId ? `sms:${inboundId}` : null);
+    await answerLineStopOrStart(admin, phone, stop, body, now.toISOString(), inboundId ? `sms:${inboundId}` : null, how);
   } catch (e) {
     console.error(`[driver-texts] consent ${stop ? "revocation" : "restore"} not recorded to=${redactNumber(phone)}: ${e instanceof Error ? e.message : e}`);
   }
@@ -246,9 +265,9 @@ async function tieToConsents(admin: SupabaseClient, phone: string, stop: boolean
  * ORC-M2 (D-ORC15): a reply or a STOP, tied to the text we last sent this driver on the line. After the
  * line's own work, and never able to undo it: a ledger error is logged, the STOP above already stands.
  */
-async function tieToLedger(admin: SupabaseClient, phone: string, body: string, kind: "reply" | "stop" | "start", inboundId: string, now: Date): Promise<void> {
+async function tieToLedger(admin: SupabaseClient, phone: string, body: string, kind: "reply" | "stop" | "start", inboundId: string, now: Date, how: "sms_stop" | "reply" = "sms_stop"): Promise<void> {
   try {
-    await recordDriverLineInbound(admin, phone, body, kind, inboundId, now);
+    await recordDriverLineInbound(admin, phone, body, kind, inboundId, now, how);
   } catch (e) {
     console.error(`[driver-texts] ledger ${kind} not recorded to=${redactNumber(phone)}: ${e instanceof Error ? e.message : e}`);
   }

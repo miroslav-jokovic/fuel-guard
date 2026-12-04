@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { recordCommunication, recordCommunicationEvent } from "./communications.js";
+import { recordCommunication, recordCommunicationEvent, setProviderMessageId } from "./communications.js";
 
 /**
  * The existing senders' one-line doors into the communication ledger (OPERATIONS-ORCHESTRATOR-PLAN
@@ -146,11 +146,7 @@ export async function smsSendClaimed(admin: SupabaseClient, orgId: string, sourc
  */
 export async function settleSmsSend(admin: SupabaseClient, orgId: string, communicationId: string, outcome: { ok: boolean; uncertain: boolean; messageId?: string | null }, at: string): Promise<void> {
   if (outcome.uncertain) return;
-  if (outcome.ok && outcome.messageId) {
-    const { error } = await admin.from("communications").update({ provider_message_id: outcome.messageId })
-      .eq("org_id", orgId).eq("id", communicationId).is("provider_message_id", null);
-    if (error) console.error(`[communications] provider id not kept on ${communicationId}: ${error.message}`);
-  }
+  if (outcome.ok && outcome.messageId) await setProviderMessageId(admin, orgId, communicationId, outcome.messageId);
   await recordCommunicationEvent(admin, {
     orgId, communicationId, kind: outcome.ok ? "sent" : "failed", eventKey: outcome.ok ? "telnyx:accepted" : "telnyx:refused",
     occurredAt: at, detail: {},

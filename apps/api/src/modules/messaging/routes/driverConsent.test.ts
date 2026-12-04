@@ -125,3 +125,35 @@ describe("reading a driver's standing", () => {
     });
   });
 });
+
+describe("the driver told the office to stop (B4)", () => {
+  const stop = (token: string, body: unknown) => call(`/api/driver-consent/${DRIVER}/stop`, token, { method: "POST", body: JSON.stringify(body) });
+
+  it("writes an office revocation per channel with what they said and who heard it, and stops the number on the line", async () => {
+    seed();
+    const res = await stop("dispatcher", { texts: true, calls: true, said: "Said on the phone: no more texts or calls" });
+    expect(res.status).toBe(200);
+    expect(inserts("driver_contact_consents")).toEqual([
+      expect.objectContaining({ org_id: ORG, driver_id: DRIVER, channel: "texts", state: "revoked", method: "office", recorded_by: DANA, words: "Said on the phone: no more texts or calls", words_version: null }),
+      expect.objectContaining({ channel: "calls", state: "revoked", method: "office", recorded_by: DANA }),
+    ]);
+    const lineStop = rec.forTable("driver_text_numbers").find((q) => q.write?.method === "update")!;
+    expect(lineStop.write!.payload).toMatchObject({ stopped_at: expect.any(String) });
+    expect(lineStop.filters()).toEqual(expect.arrayContaining([{ col: "org_id", val: ORG }, { col: "phone", val: "+17085550100" }]));
+    expect(inserts("audit_logs").map((a) => a.action)).toContain("driver_consent.office_stop");
+    expectOrgScoped(rec, ORG, { exempt: ["audit_logs", "organizations", "org_role_surface_access", "user_surface_access", "org_section_access", "user_section_access"] });
+  });
+
+  it("a calls-only stop leaves the texting line alone; asking to stop nothing is refused", async () => {
+    seed();
+    expect((await stop("dispatcher", { texts: false, calls: true })).status).toBe(200);
+    expect(inserts("driver_contact_consents").map((r) => r.channel)).toEqual(["calls"]);
+    expect(rec.forTable("driver_text_numbers").filter((q) => q.write)).toEqual([]);
+    expect((await stop("dispatcher", { texts: false, calls: false })).status).toBe(400);
+  });
+
+  it("is open to anybody who can see the driver's consent; a recruiter cannot", async () => {
+    seed();
+    expect((await stop("recruiter", { texts: true, calls: false })).status).toBe(403);
+  });
+});

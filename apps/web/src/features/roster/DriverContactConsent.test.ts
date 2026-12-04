@@ -18,9 +18,11 @@ const view = (o: Partial<DriverContactConsentView> = {}): DriverContactConsentVi
 const state = vi.hoisted(() => ({ data: null as unknown, manages: true, views: true }));
 const record = vi.hoisted(() => ({ isPending: { value: false }, mutateAsync: vi.fn(async (_v: unknown) => ({})) }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const stopRec = vi.hoisted(() => ({ isPending: { value: false }, mutateAsync: vi.fn(async (_v: unknown) => ({})) }));
 vi.mock("@/composables/useDriverContactConsent", () => ({
   useDriverContactConsent: () => ({ data: ref(state.data), isError: ref(false) }),
   useRecordVerbalConsent: () => record,
+  useRecordOfficeStop: () => stopRec,
 }));
 vi.mock("@/stores/toast", () => ({ useToastStore: () => toast }));
 vi.mock("@/stores/session", () => ({ useSessionStore: () => ({ can: () => state.manages, canView: () => state.views }) }));
@@ -74,5 +76,16 @@ describe("DriverContactConsent", () => {
       state.data = bad;
       expect(mount(DriverContactConsent, { props: { driver } }).text()).toContain("Could not read the consent");
     }
+  });
+
+  it("anybody who sees the row can record that the driver asked us to stop, per channel (B4)", async () => {
+    state.manages = false;
+    const w = mount(DriverContactConsent, { props: { driver } });
+    await w.get("[data-test='office-stop']").trigger("click");
+    expect(w.get("[data-test='stop-panel']").text()).toContain("+17085550100");
+    await w.get("input[data-test='stop-texts']").setValue(true);
+    await w.get("[data-test='stop-save']").trigger("click");
+    await flushPromises();
+    expect(stopRec.mutateAsync).toHaveBeenCalledWith({ driverId: "d-1", input: { texts: true, calls: false, said: "" } });
   });
 });

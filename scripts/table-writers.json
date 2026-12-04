@@ -144,6 +144,9 @@
   "certifications": [
     "apps/api/src/modules/evidence/retract.ts"
   ],
+  "communications": [
+    "apps/api/src/modules/messaging/communications.ts"
+  ],
   "dataqs_cases": [
     "apps/api/src/modules/inspections/citation/dataqs.ts"
   ],
