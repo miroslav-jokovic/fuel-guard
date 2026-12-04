@@ -44,7 +44,16 @@ export interface OpsTurnDeps {
   prices: Readonly<Record<string, ModelPrice>>;
   /** The org's daily AI ceiling; `OPS_AI_DAILY_BUDGET_MICRO_USD` when unset (D-ORC53). */
   dailyBudgetMicroUsd?: number;
+  /** The turn's wall-clock budget; `OPS_TURN_DEADLINE_MS` when unset. */
+  deadlineMs?: number;
 }
+
+/**
+ * Two minutes for a whole turn, retries included (audit 2026-12-04, should-fix "lease vs an AI tick"): with the tick's
+ * own budget (`OPS_TICK_BUDGET_MS`, half the 300 s lease) a run started last in a tick still settles inside its lease,
+ * so no second runner can claim it mid-turn. Past it the turn fails `deadline` and the code rule decides (D-ORC54).
+ */
+export const OPS_TURN_DEADLINE_MS = 120_000;
 
 export type TurnOutcome = { kind: "settled"; verdict: OpsRunVerdict; settle: OpsSettle; cancel?: string | null } | { kind: "fallback"; reason: OpsTurnFailure };
 
@@ -172,6 +181,7 @@ export async function runTurn(d: OpsRunnerDeps, x: TurnInput): Promise<TurnOutco
       await rec(`turn_${rounds}`, "turn", "done", { ai, detail: { round: rounds } });
     },
     prices: turnDeps.prices,
+    deadlineMs: turnDeps.deadlineMs ?? OPS_TURN_DEADLINE_MS,
   });
   // D-ORC77a: one line per turn, beside the tick's — what the alarms (fallback rate, budget, p95) read.
   console.log("[ops] turn", JSON.stringify({ orgId: run.org_id, playbook: c.key, runId: run.id, model: turnDeps.model, rounds, toolCalls: toolSeq, inputTokens: usage.input, cacheReadTokens: usage.cacheRead, cacheWriteTokens: usage.cacheWrite, outputTokens: usage.output, costMicroUsd: usage.cost, latencyMs: usage.latency, stopReason: usage.stop || null, fellBack: usage.fellBack, toolErrors, result: out.kind === "failed" ? `failed:${out.reason}` : out.kind }));

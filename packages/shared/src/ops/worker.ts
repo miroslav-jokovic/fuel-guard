@@ -117,6 +117,7 @@ export const OPS_TURN_FAILURES = [
   "budget", // the org's AI budget for today is spent (D-ORC67)
   "api_error", // outage, timeout after retries
   "no_api_key", // ANTHROPIC_API_KEY missing on this host
+  "deadline", // the turn used its wall-clock budget (OPS_TURN_DEADLINE_MS), so its run cannot outlive the claim's lease
 ] as const;
 export type OpsTurnFailure = (typeof OPS_TURN_FAILURES)[number];
 

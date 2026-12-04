@@ -102,6 +102,11 @@ export interface RunToolTurnInput {
   onRound(ai: TurnRoundAi): Promise<void>;
   /** List price per served model; an unlisted model is priced at the requested model's card. */
   prices: Readonly<Record<string, ModelPrice>>;
+  /**
+   * Wall-clock budget for the whole turn, retries included. Past it no further round is asked and the turn fails
+   * `deadline`; a request in flight is aborted at it. The caller sizes it under its claim's lease (audit 2026-12-04).
+   */
+  deadlineMs?: number;
   now?: () => number;
 }
 
@@ -121,10 +126,14 @@ export async function runToolTurn(t: RunToolTurnInput): Promise<RunToolTurnResul
   let rounds = 0;
   // Every non-final call past the budget is refused and the model is told to decide; this many rounds bounds it.
   const maxRounds = t.maxToolCalls + 3;
+  const turnStart = now();
+  const remaining = () => (t.deadlineMs === undefined ? Number.POSITIVE_INFINITY : t.deadlineMs - (now() - turnStart));
 
   while (rounds < maxRounds) {
+    if (remaining() <= 0) return { kind: "failed", reason: "deadline", rounds, toolCalls };
     let resp: Anthropic.Beta.BetaMessage;
     const startedAt = now();
+    const left = remaining();
     try {
       resp = await t.client.beta.messages.create(
         {
@@ -138,9 +147,11 @@ export async function runToolTurn(t: RunToolTurnInput): Promise<RunToolTurnResul
           betas: [TOOL_TURN_FALLBACK_BETA],
           fallbacks: "default",
         },
-        { timeout: TOOL_TURN_TIMEOUT_MS, maxRetries: TOOL_TURN_MAX_RETRIES },
+        // The signal bounds the request WITH its retries; the timeout bounds each attempt.
+        { timeout: TOOL_TURN_TIMEOUT_MS, maxRetries: TOOL_TURN_MAX_RETRIES, ...(Number.isFinite(left) ? { signal: AbortSignal.timeout(Math.max(1, Math.round(left))) } : {}) },
       );
     } catch (e) {
+      if (remaining() <= 0) return { kind: "failed", reason: "deadline", rounds, toolCalls };
       return { kind: "failed", reason: "api_error", rounds, toolCalls, detail: e instanceof Error ? e.message : String(e) };
     }
     rounds += 1;
