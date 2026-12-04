@@ -1,57 +1,25 @@
 import {
-  OPS_PROMOTION_RULES,
   formatDisplayDateTime,
   type OpsHarmKind,
   type OpsMode,
   type OpsReviewItem,
   type OpsReviewVerdict,
-  type PromotionRefusal,
 } from "@silvicom/shared";
 
 /**
  * The office's words for the orchestrator's settings and review screens (OPERATIONS-ORCHESTRATOR-PLAN ORC-R2b;
- * D-ORC31–D-ORC34). Presentation only: every fact these describe — the modes, the refusals, the harm kinds,
- * the thresholds — is lane K's, read from `@silvicom/shared`, and each map is typed against its source so a
- * new mode, refusal or kind is a compile error here, not a raw key on screen.
+ * D-ORC31, D-ORC50). Presentation only: every fact these describe — the modes, the harm kinds — is lane K's,
+ * read from `@silvicom/shared`, and each map is typed against its source so a new mode or kind is a compile
+ * error here, not a raw key on screen.
  */
 
+/** The switch's words (D-ORC50): `watch` is Shadow, `act` is On; `confirm` is a v1 mode no position names. */
 export const OPS_MODE_WORDS: Record<OpsMode, { label: string; means: string }> = {
   off: { label: "Off", means: "Does nothing at all." },
-  watch: { label: "Watch", means: "Records what it would do. Nothing is sent and no case is opened." },
+  watch: { label: "Shadow", means: "Runs every check and records what it would do. Nothing is sent and no case is opened." },
   confirm: { label: "Confirm", means: "Prepares each action for a person to confirm before anything is sent." },
-  act: { label: "Act", means: "Acts on its own, within its limits." },
+  act: { label: "On", means: "Acts on its own, within its limits." },
 };
-
-/** The list preconditions the settings view adds to the evidence refusals (ORC-K5 `buildView`, D-ORC34). */
-type ListRefusal = "pilot_empty" | "holdout_empty";
-
-const W = OPS_PROMOTION_RULES.watchToConfirm;
-const A = OPS_PROMOTION_RULES.confirmToAct;
-const pct = (rate: number) => `${Math.round(rate * 100)}%`;
-
-/**
- * Why a promotion is refused, in plain words (D-ORC34: the screen says why before the owner asks). The
- * thresholds are read from `OPS_PROMOTION_RULES`, never restated, so the sentence moves when the rule does.
- */
-export const OPS_REFUSAL_WORDS: Record<PromotionRefusal | ListRefusal, string> = {
-  same_mode: "It is already in this mode.",
-  skips_a_rung: "A check moves up one step at a time.",
-  above_risk_ceiling: "Its actions are not allowed to run this far on their own.",
-  too_few_reviewed: `Fewer than ${W.minReviewed} of its decisions have been reviewed.`,
-  real_rate_below_threshold: `Fewer than ${pct(W.minRealRate)} of the reviewed decisions were judged a real problem.`,
-  too_few_confirmed: `Fewer than ${A.minConfirmed} of its prepared actions have been confirmed or rejected.`,
-  unchanged_rate_below_threshold: `Fewer than ${pct(A.minUnchangedRate)} of the prepared actions were approved as prepared.`,
-  span_too_short: `The decisions do not yet span ${W.minSpanDays} calendar days, so one unusual day could carry the promotion.`,
-  harmful_sends: "A send was found harmful. Fix the cause, then gather fresh evidence.",
-  harm_unchecked: "Some sends could not be checked for harm, so \"no harmful sends\" has not been measured.",
-  evidence_inconsistent: "The evidence does not add up. Tell support before promoting.",
-  evidence_not_recorded: "No reviews are recorded yet.",
-  pilot_empty: "The pilot list is empty. Choose the trucks it may act on first.",
-  holdout_empty: "The holdout list is empty. Choose the trucks it compares against.",
-};
-
-/** A refusal the map does not know is shown as its key: it still refuses, and the screen says so. */
-export const refusalWords = (code: string): string => (OPS_REFUSAL_WORDS as Record<string, string>)[code] ?? code;
 
 export const OPS_VERDICT_WORDS: Record<OpsReviewVerdict, string> = {
   real: "Real",
@@ -95,7 +63,7 @@ export function decisionWords(item: Pick<OpsReviewItem, "decision" | "outcome" |
   if (item.decision === "hold") return item.holdReason ? `Held: ${keyWords(item.holdReason)}` : "Held";
   if (item.outcome === "acted") return "Acted: the action was sent";
   if (item.outcome === "awaiting_confirm") return "Prepared the action for a person to confirm";
-  if (item.outcome === "would_act") return "Would have acted (in Watch nothing is sent)";
+  if (item.outcome === "would_act") return "Would have acted (in Shadow nothing is sent)";
   return keyWords(item.outcome);
 }
 
@@ -151,14 +119,4 @@ export function factLines(facts: unknown): FactLine[] {
   };
   walk(facts, [], 0);
   return out;
-}
-
-/**
- * A rate and its Wilson lower bound (D-ORC32): "95% (95 of 100), at least 88%"; a dash with nothing counted.
- * The bound is rounded DOWN, so "at least" stays true: 95 of 100 bounds at 0.888, which is not "at least 89%".
- */
-export function rateWords(part: number, whole: number, lowerBound: number | null): string {
-  if (whole === 0) return "—";
-  const rate = `${pct(part / whole)} (${part} of ${whole})`;
-  return lowerBound === null ? rate : `${rate}, at least ${Math.floor(lowerBound * 100)}%`;
 }

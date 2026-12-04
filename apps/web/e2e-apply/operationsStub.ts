@@ -24,28 +24,14 @@ const TRUCKS = TRUCK_IDS.map((id, i) => ({
   status: "active", winding_down: false,
 }));
 
-/** Idling in Watch with too little evidence: three days of reviews, two sends nobody could check, no lists. */
-export const REFUSED_VIEW: OpsPlaybookSettingsView = {
+/** Idling in Shadow (D-ORC50), on no truck yet: the switch's first state on a carrier. */
+export const SHADOW_VIEW: OpsPlaybookSettingsView = {
   playbook: { key: "idling", version: 1, actions: ["messaging.message_driver"], ceiling: "act", declared: { limits: { perDriverPerDay: 3, perOrgPerDay: 600 }, escalation: [] } },
   settings: { mode: "watch", saved: true, pilotVehicleIds: [], holdoutVehicleIds: [], pilotAll: false, limits: null, escalationMinutes: null, updatedAt: "2026-12-01T15:00:00Z" },
   orgCap: null,
   global: { disabled: false, reason: null },
   effective: { mode: "watch", limits: { perDriverPerDay: 3, perOrgPerDay: 600 }, escalation: { rungs: [], source: "declared", ignored: null } },
-  evidence: {
-    counts: { reviewed: 42, real: 40, reviewedDays: 3, confirmed: 0, approvedUnchanged: 0, confirmedDays: 0, harmful: 0, harmUnchecked: 2 },
-    unrecorded: [],
-    since: null,
-    versions: { from: 1, to: 1 },
-    lowerBound: { real: 0.8424, approvedUnchanged: null },
-    expired: 0,
-  },
-  promotion: {
-    to: "confirm",
-    allowed: false,
-    refusals: ["too_few_reviewed", "span_too_short", "harm_unchecked", "pilot_empty", "holdout_empty"],
-    needsAttestation: false,
-    needsFreshSignIn: true,
-  },
+  switch: { position: "shadow", raiseNeedsFreshSignIn: true },
 };
 
 export const RUN_ID = "00000000-0000-4000-8000-0000000008a0";
@@ -99,7 +85,7 @@ export async function stubOperations(page: Page, opts: { view?: OpsPlaybookSetti
     if (url.origin === ORIGIN && !url.pathname.startsWith("/api/")) return route.continue();
     if (url.pathname.startsWith("/api/ops/")) calls.push({ method: req.method(), path: `${url.pathname}${url.search}`, body: req.postDataJSON() ?? null });
     if (url.pathname === "/api/operations/overview") return route.fulfill({ json: opts.overview ?? OVERVIEW });
-    if (url.pathname === "/api/ops/playbooks/idling/settings") return route.fulfill({ json: opts.view ?? REFUSED_VIEW });
+    if (url.pathname === "/api/ops/playbooks/idling/settings") return route.fulfill({ json: opts.view ?? SHADOW_VIEW });
     if (url.pathname === "/api/ops/reviews/sample") return route.fulfill({ json: sample });
     if (url.pathname === "/api/ops/reviews" && req.method() === "POST") {
       // The server's next answer carries the caller's newest verdict, as `readReviewDetails` does.

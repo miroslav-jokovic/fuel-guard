@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
-  OPS_PROMOTION_RULES,
+  OPS_MODES,
+  OPS_SWITCH_MODE,
+  OPS_SWITCH_POSITIONS,
   effectiveMode,
+  isModeRaise,
   orgPlaybookMode,
   playbookCeiling,
   policyPrincipal,
-  promotionVerdict,
-  wilsonLowerBound,
+  switchPosition,
   type ModeInputs,
-  type OpsPromotionEvidence,
 } from "./modes.js";
 
 const base: ModeInputs = {
@@ -61,77 +62,16 @@ describe("effectiveMode (D-ORC11)", () => {
   });
 });
 
-const enough: OpsPromotionEvidence = { reviewed: 100, real: 95, reviewedDays: 7, confirmed: 100, approvedUnchanged: 98, confirmedDays: 7, harmful: 0, harmUnchecked: 0 };
-const nothing: OpsPromotionEvidence = { reviewed: 0, real: 0, reviewedDays: 0, confirmed: 0, approvedUnchanged: 0, confirmedDays: 0, harmful: 0, harmUnchecked: 0 };
-
-describe("promotionVerdict (D-ORC11, Q-ORC6)", () => {
-  it("going down is always allowed, with no evidence at all", () => {
-    const none = { ...nothing, harmful: 3 };
-    expect(promotionVerdict("act", "off", none, "act")).toEqual({ allowed: true });
-    expect(promotionVerdict("confirm", "watch", none, "act")).toEqual({ allowed: true });
+describe("the switch (D-ORC50)", () => {
+  it("off · shadow · on are stored as off · watch · act; confirm is no position", () => {
+    expect(OPS_SWITCH_POSITIONS.map((p) => OPS_SWITCH_MODE[p])).toEqual(["off", "watch", "act"]);
+    expect(OPS_MODES.map(switchPosition)).toEqual(["off", "shadow", null, "on"]);
   });
-
-  it("off → watch needs nothing, because watch sends nothing", () => {
-    expect(promotionVerdict("off", "watch", { ...enough, reviewed: 0, real: 0 }, "act")).toEqual({ allowed: true });
-  });
-
-  it("watch → confirm passes at exactly the thresholds and fails one below each", () => {
-    expect(promotionVerdict("watch", "confirm", enough, "act")).toEqual({ allowed: true });
-    expect(promotionVerdict("watch", "confirm", { ...enough, reviewed: 99, real: 95 }, "act")).toEqual({ allowed: false, refusals: ["too_few_reviewed"] });
-    expect(promotionVerdict("watch", "confirm", { ...enough, real: 94 }, "act")).toEqual({ allowed: false, refusals: ["real_rate_below_threshold"] });
-  });
-
-  it("confirm → act needs ≥ 98% unchanged AND zero harmful sends", () => {
-    expect(promotionVerdict("confirm", "act", enough, "act")).toEqual({ allowed: true });
-    expect(promotionVerdict("confirm", "act", { ...enough, approvedUnchanged: 97 }, "act")).toEqual({ allowed: false, refusals: ["unchanged_rate_below_threshold"] });
-    expect(promotionVerdict("confirm", "act", { ...enough, harmful: 1 }, "act")).toEqual({ allowed: false, refusals: ["harmful_sends"] });
-    expect(OPS_PROMOTION_RULES.confirmToAct.maxHarmful).toBe(0);
-  });
-
-  it("refuses skipping a rung, and reports every missing thing at once", () => {
-    const v = promotionVerdict("watch", "act", nothing, "act");
-    expect(v).toEqual({ allowed: false, refusals: ["skips_a_rung", "too_few_confirmed", "unchanged_rate_below_threshold", "span_too_short"] });
-  });
-
-  it("refuses a promotion above the playbook's risk ceiling", () => {
-    expect(promotionVerdict("confirm", "act", enough, "confirm")).toEqual({ allowed: false, refusals: ["above_risk_ceiling"] });
-  });
-
-  it("refuses evidence that contradicts itself", () => {
-    expect(promotionVerdict("watch", "confirm", { ...enough, real: 101 }, "act")).toMatchObject({ allowed: false, refusals: ["evidence_inconsistent"] });
-  });
-
-  it("refuses moving to the same mode", () => {
-    expect(promotionVerdict("watch", "watch", enough, "act")).toEqual({ allowed: false, refusals: ["same_mode"] });
-  });
-
-  it("evidence nothing records is refused as unrecorded, never counted as zero — even when the numbers would pass (ORC-K4b)", () => {
-    expect(promotionVerdict("watch", "confirm", enough, "act", ["reviewed", "real"])).toEqual({ allowed: false, refusals: ["evidence_not_recorded"] });
-    // Zero harmful sends would PASS confirm → act; unrecorded, it must not.
-    expect(promotionVerdict("confirm", "act", enough, "act", ["harmful"])).toEqual({ allowed: false, refusals: ["evidence_not_recorded"] });
-    // A rung that does not read the field is not held back by it; going down and off → watch read nothing.
-    expect(promotionVerdict("confirm", "act", enough, "act", ["reviewed", "real", "reviewedDays"])).toEqual({ allowed: true });
-    expect(promotionVerdict("off", "watch", enough, "act", ["reviewed", "real", "harmful"])).toEqual({ allowed: true });
-    expect(promotionVerdict("act", "watch", enough, "act", ["harmful"])).toEqual({ allowed: true });
-  });
-});
-
-describe("D-ORC32 — the span, harm on both rungs, and the Wilson bound (ORC-K5)", () => {
-  it("a sample under seven calendar days is refused on either rung, whatever the rate", () => {
-    expect(promotionVerdict("watch", "confirm", { ...enough, reviewed: 400, real: 400, reviewedDays: 6 }, "act")).toEqual({ allowed: false, refusals: ["span_too_short"] });
-    expect(promotionVerdict("confirm", "act", { ...enough, confirmedDays: 6 }, "act")).toEqual({ allowed: false, refusals: ["span_too_short"] });
-  });
-
-  it("a harmful send or a send nobody could check refuses watch → confirm as well as confirm → act", () => {
-    expect(promotionVerdict("watch", "confirm", { ...enough, harmful: 1 }, "act")).toEqual({ allowed: false, refusals: ["harmful_sends"] });
-    expect(promotionVerdict("confirm", "act", { ...enough, harmUnchecked: 1 }, "act")).toEqual({ allowed: false, refusals: ["harm_unchecked"] });
-  });
-
-  it("95 of 100 reads as at least ~89%: the bound is shown, the threshold is on the rate", () => {
-    expect(wilsonLowerBound(95, 100)).toBeCloseTo(0.8883, 3);
-    expect(wilsonLowerBound(0, 0)).toBeNull();
-    expect(wilsonLowerBound(10, 10)!).toBeLessThan(1);
-    expect(promotionVerdict("watch", "confirm", enough, "act")).toEqual({ allowed: true });
+  it("a raise is any change that widens what automation may do; lowering never is", () => {
+    expect(isModeRaise("off", "act")).toBe(true);
+    expect(isModeRaise("watch", "act")).toBe(true);
+    expect(isModeRaise("act", "off")).toBe(false);
+    expect(isModeRaise("act", "watch")).toBe(false);
   });
 });
 

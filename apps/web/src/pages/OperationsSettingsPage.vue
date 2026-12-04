@@ -4,15 +4,14 @@ import { AppCallout, QueryState, useQueryState } from "@silvicom/ui";
 import PageHeader from "@/components/ui/PageHeader.vue";
 import OpsLimitsCard from "@/features/operations/OpsLimitsCard.vue";
 import OpsModeCard from "@/features/operations/OpsModeCard.vue";
-import OpsPromotionCard from "@/features/operations/OpsPromotionCard.vue";
 import OpsVehicleListsCard from "@/features/operations/OpsVehicleListsCard.vue";
 import { playbookName } from "@/features/operations/opsWords";
 import { useOpsPlaybookSettings } from "@/features/operations/useOpsSettings";
 
 /**
- * Settings › Automatic checks (OPERATIONS-ORCHESTRATOR-PLAN D-ORC28, D-ORC31–D-ORC34; ORC-R2b). One playbook's
- * mode, pilot and holdout, limits and escalation minutes, the company cap and the platform switch, and its
- * promotion with the evidence shown. The admin's alone (Q-ORC7; the API's `ops.playbooks` grant, the
+ * Settings › Automatic checks (OPERATIONS-ORCHESTRATOR-PLAN D-ORC28, D-ORC50; ORC-R2b). One playbook's
+ * switch (Off · Shadow · On, D-ORC50), pilot and holdout, limits and escalation minutes, the company cap and the
+ * platform switch. The admin's alone (Q-ORC7; the API's `ops.playbooks` grant, the
  * catalogue's ADMIN gate), and every change is audited by the API.
  *
  * Which playbook is in the URL (`?playbook=`), so a link to one check's settings is a link.
@@ -34,8 +33,8 @@ const notFound = computed(() => (view.error.value as { code?: string } | null)?.
     <PageHeader
       :description="
         playbook
-          ? `${playbookName(playbook)}: how far it may go on its own, on which trucks, and the evidence for its next step.`
-          : 'How far each automatic check may go on its own, on which trucks, and the evidence for its next step.'
+          ? `${playbookName(playbook)}: whether it is off, in Shadow or on, and on which trucks.`
+          : 'Whether each automatic check is off, in Shadow or on, and on which trucks.'
       "
     />
 
@@ -55,7 +54,6 @@ const notFound = computed(() => (view.error.value as { code?: string } | null)?.
     >
       <div v-if="view.data.value" class="space-y-6">
         <OpsModeCard :view="view.data.value" />
-        <OpsPromotionCard :view="view.data.value" />
         <OpsVehicleListsCard :view="view.data.value" />
         <OpsLimitsCard :view="view.data.value" />
       </div>

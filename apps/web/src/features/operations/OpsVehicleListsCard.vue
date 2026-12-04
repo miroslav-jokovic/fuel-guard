@@ -17,14 +17,14 @@ import { useToastStore } from "@/stores/toast";
 import { useSaveOpsSettings } from "./useOpsSettings";
 
 /**
- * The pilot and holdout lists (D-ORC34, D-ORC44, Q-ORC5): which of the company's trucks the check may act on,
- * and which it compares them against. Leaving Watch needs both, neither empty, and no truck on both.
+ * The pilot and holdout lists (D-ORC44, D-ORC64, Q-ORC5): which of the company's trucks the check may act on,
+ * and which it compares them against. An empty pilot list (and "every truck" off) means the worker reaches no truck;
+ * the lists no longer gate the switch (0714, D-ORC50), and no truck may be on both.
  *
  * ONE answer per truck — Pilot, Holdout or neither — so a truck can never be put on both lists here; 0703
  * `ops_save_settings` refuses an overlap too, and its refusal is shown if one ever reaches it. The trucks
- * offered are the company's active ones (0703: `status = 'active'` and not winding down, the same test the
- * promotion applies). A truck already on a list that has since gone inactive stays in the table, marked, so it
- * can be taken off — the promotion would refuse it.
+ * offered are the company's active ones (0703: `status = 'active'` and not winding down). A truck already on a list
+ * that has since gone inactive stays in the table, marked, so it can be taken off.
  *
  * Who is on the lists is the owner's to confirm (Q-ORC5); P2's `selectPilot` proposes the matched pairs from
  * production data, and this page is where the confirmed list is saved.
