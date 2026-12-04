@@ -39,6 +39,7 @@ import {
 import { UpdateReadyBanner } from '@/features/updates/UpdateReadyBanner';
 import { useDriverContext } from '@/session/useDriverContext';
 import { useFeatures } from '@/session/useFeatures';
+import { useModules } from '@/session/useModules';
 import { useSyncState } from '@/data/sync';
 import { useIsOnline } from '@/lib/connectivity';
 import { haptics } from '@/lib/haptics';
@@ -55,6 +56,7 @@ import { useAppUpdate } from '@/features/updates/useAppUpdate';
  */
 export default function Home() {
   const router = useRouter();
+  const { has } = useModules();
   const driver = useDriverContext();
   const shift = useShift();
   const { enabled, scoreLeaderboard } = useFeatures();
@@ -236,6 +238,13 @@ export default function Home() {
       {!recovery && homeLine ? (
         <Section title="Home time">
           <ListRow icon="home" title={homeLine.title} subtitle={homeLine.subtitle ?? undefined} disc={homeLine.disc} />
+        </Section>
+      ) : null}
+
+      {/* S8a (Q-DA3 (a)): on Today, not a stop — a truck breaks down between stops as often as at one. Dark until Breakdowns is on. */}
+      {has('roadrepair') ? (
+        <Section>
+          <ListRow icon="report" title="Report a breakdown" subtitle="Truck or trailer can't go on" onPress={() => router.push('/breakdown')} />
         </Section>
       ) : null}
 

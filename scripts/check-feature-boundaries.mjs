@@ -479,6 +479,8 @@ const API_ALLOW = new Set([
   // DF-19 (S8h): a driver's referral enters by recruiting's one lead door (`acceptDriverReferral`), never a second
   // insert into recruiting_leads.
   "driver-app -> recruiting",
+  // S8a (Q-DA3 (a)): the driver's breakdown report opens the case through roadrepair's own doors, stamped driver_app.
+  "driver-app -> roadrepair",
   // The hazmat me-surface resolves the calling driver the same way the main one does.
   "hazmat -> driver-app",
   // Every scheduler leans on org's job bookkeeping (start/finish/heartbeat — the SKIP LOCKED

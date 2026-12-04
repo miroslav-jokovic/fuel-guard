@@ -2,3 +2,4 @@
 export * from "./locate.js";
 export * from "./usedBefore.js";
 export * from "./breakdownContract.js";
+export * from "./driverBreakdown.js";
