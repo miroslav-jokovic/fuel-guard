@@ -47,7 +47,14 @@ export interface DriverLineTexter {
  * What the orchestrator's `messaging.text_driver` adds to the ledger row this send writes (ORC-M2): who it is
  * about and why. The office's own sends pass nothing, and the row is attributed by phone as before (ORC-M3).
  */
-export type DriverLineLedger = Pick<SmsSendRecord, "driverId" | "caseId" | "runId" | "actionId" | "templateKey" | "authorKind" | "authorRef" | "sourceKey">;
+export type DriverLineLedger = Pick<SmsSendRecord, "driverId" | "caseId" | "runId" | "actionId" | "templateKey" | "authorKind" | "authorRef" | "sourceKey"> & {
+  /**
+   * Where the person is, when the caller already knows the exact truck (D-ORC74): the idle text's gate decided on
+   * `smsZonesFor` of the stop's own state, and passing those zones here makes the gate and the line read the SAME
+   * zones by construction. Omitted, the line asks `zonesOf` (the driver's seated truck).
+   */
+  zones?: readonly string[];
+};
 
 export interface DriverLineSendResult {
   ok: boolean;
@@ -136,7 +143,7 @@ export const driverLineTexter = (zonesOf: DriverLineZones): DriverLineTexter => 
     // of 206 active drivers resolve to a truck position under a day old. Refused here, not held: an office Send
     // is refused with this sentence; a worker's text is HELD by `textDriver`, which maps the reason.
     // The driver is the caller's when it knows (a worker's text); else the ledger's own lookup by number.
-    const zones = await zonesOf(admin, orgId, ledger?.driverId ?? (await driverForPhone(admin, orgId, phone)));
+    const zones = ledger?.zones ?? (await zonesOf(admin, orgId, ledger?.driverId ?? (await driverForPhone(admin, orgId, phone))));
     if (!canSendSmsInZones(now, zones)) {
       return refused("quiet_hours", "Not texted: we text between 9 am and 8 pm where their truck is (1 to 6 pm Central when we cannot tell). Send again then, or copy the link.");
     }
@@ -144,7 +151,8 @@ export const driverLineTexter = (zonesOf: DriverLineZones): DriverLineTexter => 
     // No answer from Telnyx (a thrown fetch carries no status) or its own 5xx: the text may have gone, so it
     // is `uncertain`, never `failed` (ORC-M2). `none` = withheld or unconfigured: certainly not sent.
     const uncertain = !r.ok && r.provider !== "none" && (r.status === undefined || r.status >= 500);
-    const communicationId = await recordSmsSend(admin, { orgId, to: phone, body, ok: r.ok, uncertain, messageId: r.messageId, ...ledger }); // ORC-M3, D-ORC17
+    const { zones: _zones, ...record } = ledger ?? {};
+    const communicationId = await recordSmsSend(admin, { orgId, to: phone, body, ok: r.ok, uncertain, messageId: r.messageId, ...record }); // ORC-M3, D-ORC17
     if (r.ok) return { ok: true, detail: null, reason: null, messageId: r.messageId ?? null, communicationId };
     return { ok: false, detail: `Not texted${r.detail ? `: ${r.detail}` : "."}`, reason: uncertain ? "uncertain" : "provider_refused", messageId: null, communicationId };
   },

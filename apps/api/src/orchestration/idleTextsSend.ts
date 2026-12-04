@@ -17,6 +17,8 @@ export interface IdleSend {
   phone: string;
   kind: IdleTextKind;
   body: string;
+  /** The zones the gate decided quiet hours on (`smsZonesFor` of the stop's state), handed to the line (D-ORC74). */
+  zones: readonly string[];
 }
 
 export type IdleSendOutcome =
@@ -58,7 +60,7 @@ export async function sendIdleText(admin: SupabaseClient, env: Env, orgId: strin
     return { kind: "held", hold: "stopped" };
   }
 
-  const r = await texter.send(admin, env, orgId, t.phone, t.body, now, { driverId: t.driverId, templateKey: idleMessageTemplateKey(t.kind) });
+  const r = await texter.send(admin, env, orgId, t.phone, t.body, now, { driverId: t.driverId, templateKey: idleMessageTemplateKey(t.kind), zones: t.zones });
   const recorded = await recordIdleText(admin, orgId, {
     episodeId: t.episodeId,
     driverId: t.driverId,
