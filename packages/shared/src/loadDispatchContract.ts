@@ -1,3 +1,4 @@
+import type { RunningLateReason } from "./runningLate.js";
 import { z } from "zod";
 import { recordId } from "./recordId.js";
 import { formatDisplayDateTime } from "./displayDate.js";
@@ -89,6 +90,20 @@ export interface LoadDispatchSummary {
    * when neither exists. `phoneSilentSince` decides whether the office is told.
    */
   lastContactAt: string | null;
+  /**
+   * The newest "Running late" a seat of this dispatch sent since it was sent (DF-10, 0711): the driver's own new
+   * time at a stop and why — never a computed ETA. Optional so a client older than the field reads none.
+   */
+  runningLate?: DispatchRunningLate | null;
+}
+
+export interface DispatchRunningLate {
+  driverName: string | null;
+  stopId: string;
+  stopName: string | null;
+  eta: string;
+  reason: RunningLateReason;
+  at: string;
 }
 
 export interface DispatchAcknowledgement {

@@ -8,6 +8,7 @@ import {
   type DeclineLoadRequest,
   type Load,
   type LoadActionStatus,
+  type RunningLateRequest,
   type StartLoadRequest,
 } from "@silvicom/shared";
 import { getDriverLoad } from "./driverLoadReads.js";
@@ -53,6 +54,9 @@ const PG_TO_API: Record<string, { status: 404 | 409 | 422; code: string; message
   DL013: { status: 409, code: "mcleod_load_has_no_start", message: "This load starts when you arrive at the first stop" },
   DL014: { status: 409, code: "mcleod_load_no_offer", message: "This load came from dispatch — there is nothing to accept" },
   DL015: { status: 422, code: "action_id_required", message: "Update the app, then try again" },
+  // 0711 (DF-10): "Running late" on a stop that is already finished, or with a time or reason the function refuses.
+  DL016: { status: 409, code: "stop_finished", message: "That stop is already finished" },
+  DL017: { status: 422, code: "late_refused", message: "Pick a time later than now and within a week, and a reason from the list" },
 };
 
 export type LoadResult =
@@ -176,6 +180,23 @@ export function acknowledgeLoad(
   return runRpc(admin, orgId, driverId, loadId, "driver_acknowledge_load", {
     // Null reaches the function, which refuses it (DL015): the requirement lives there, not here.
     p_action_id: input.action_id ?? null,
+    p_actor_user: actorUserId,
+    p_occurred_at: input.occurred_at ?? null,
+  });
+}
+
+/**
+ * "Running late" (DF-10, S8d, 0711): the driver's new time at an open stop and a reason from the list — a statement,
+ * never a computed ETA (D-DA10). One `running_late` event per outbox record; the board reads it.
+ */
+export function reportLate(
+  admin: SupabaseClient, orgId: string, driverId: string, loadId: string, actorUserId: string, input: RunningLateRequest,
+): Promise<LoadResult> {
+  return runRpc(admin, orgId, driverId, loadId, "driver_report_late", {
+    p_stop: input.stop_id,
+    p_eta: input.eta,
+    p_reason: input.reason,
+    p_action_id: input.action_id,
     p_actor_user: actorUserId,
     p_occurred_at: input.occurred_at ?? null,
   });

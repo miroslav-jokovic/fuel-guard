@@ -8,6 +8,7 @@ import {
   addStopPhotosRequestSchema,
   completeStopRequestSchema,
   declineLoadRequestSchema,
+  runningLateRequestSchema,
   startLoadRequestSchema,
 } from "@silvicom/shared";
 import { requireOrg, requireRole } from "../../../middleware/auth.js";
@@ -25,6 +26,7 @@ import {
   dispatchStopDocumentReads,
   getDriverLoads,
   getDriverType,
+  reportLate,
   startLoad,
   stopReadChecks,
   type LoadResult,
@@ -179,6 +181,11 @@ export function meLoadsRouter(): Router {
   // itself (DL015 → 422 action_id_required), so the rule has one home and the phone one answer for it.
   action("/loads/:id/acknowledge", acknowledgeBody, "load.acknowledged", (admin, orgId, driverId, req, body) =>
     acknowledgeLoad(admin, orgId, driverId, pathParam(req, "id"), req.auth!.userId, body),
+  );
+
+  // "Running late" (DF-10, S8d, 0711): a new time at an open stop and a reason. The board shows it; McLeod at S9.
+  action("/loads/:id/late", runningLateRequestSchema, "load.running_late", (admin, orgId, driverId, req, body) =>
+    reportLate(admin, orgId, driverId, pathParam(req, "id"), req.auth!.userId, body),
   );
 
   // Advance a stop + record its already-uploaded photos. Idempotent on the action id and the photo UUIDs.

@@ -41,6 +41,9 @@ export const LOAD_ACTION_KINDS: ReadonlySet<string> = new Set([
   'load_decline',
   'load_start',
   'load_ack',
+  // "Running late" (DF-10): retried like the rest; one that lands after its own time is refused by 0711 (DL017, a
+  // 422) and goes to the visible dead list rather than telling dispatch a time already past.
+  'load_late',
   'load_stop',
   'load_stop_photos',
 ]);

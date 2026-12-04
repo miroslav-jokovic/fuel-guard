@@ -216,8 +216,24 @@ describe("dispatchesByLoad — what the office sees after Send (T1 N-9)", () => 
         drivers: over.drivers ?? [{ id: DRIVER, full_name: "Dana Kelly", user_id: "u-dana", app_access_enabled: true }],
         load_events: over.events ?? [],
         device_push_tokens: over.tokens ?? [],
+        load_stops: [{ id: "stop-2", name: "Acme DC" }],
       },
     });
+
+  it("carries the newest running-late since this dispatch, with the stop's name — never an older dispatch's (DF-10)", async () => {
+    const late = (at: string, eta: string, reason: string) =>
+      ({ load_id: LOAD, kind: "running_late", occurred_at: at, recorded_at: at, payload: { driver_id: DRIVER, stop_id: "stop-2", eta, reason } });
+    const rec = facts({ events: [
+      late("2026-11-27T12:00:00Z", "2026-11-27T13:00:00Z", "weather"), // before this dispatch was sent: not its news
+      late("2026-11-27T16:00:00Z", "2026-11-27T19:00:00Z", "traffic"),
+      late("2026-11-27T17:30:00Z", "2026-11-27T20:30:00Z", "hours_of_service"),
+    ] });
+    const [d] = (await dispatchesByLoad(rec.client, ORG, [LOAD])).get(LOAD)!;
+    expect(d!.runningLate).toEqual({ driverName: "Dana Kelly", stopId: "stop-2", stopName: "Acme DC", eta: "2026-11-27T20:30:00Z", reason: "hours_of_service", at: "2026-11-27T17:30:00Z" });
+    expectOrgScoped(rec, ORG);
+    const none = facts();
+    expect((await dispatchesByLoad(none.client, ORG, [LOAD])).get(LOAD)![0]!.runningLate).toBeNull();
+  });
 
   it("a dispatch seen by its driver lists the acknowledgement", async () => {
     const rec = facts({

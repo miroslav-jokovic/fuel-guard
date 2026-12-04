@@ -184,6 +184,9 @@ export const LOAD_EVENT_KINDS = [
   // sent, written only by `driver_acknowledge_load`, one per dispatch per driver. Named here in the merge
   // that adds it to the CHECK, 0645's rule, ahead of N-9's first caller.
   "acknowledged",
+  // DF-10 (S8d) — see migration 0711. The driver's "Running late": a new time at the next stop and a reason, written
+  // only by `driver_report_late`. Named here in the merge that adds it to the CHECK, 0645's rule.
+  "running_late",
 ] as const;
 export type LoadEventKind = (typeof LOAD_EVENT_KINDS)[number];
 
@@ -224,4 +227,5 @@ export const LOAD_EVENT_LABELS: Record<LoadEventKind, string> = {
   stop_removed_in_mcleod: "Stop removed in McLeod",
   stop_mirror_refused: "McLeod stops not applied",
   acknowledged: "Seen by driver",
+  running_late: "Driver running late",
 };

@@ -2,11 +2,13 @@ import { computed, type Ref } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import {
   phoneSilentSince,
+  RUNNING_LATE_REASON_LABELS,
   type DispatchReach,
   type DispatchSeatNote,
   type LoadDispatch,
   type LoadDispatchPreview,
   type LoadDispatchSummary,
+  type RunningLateReason,
 } from "@silvicom/shared";
 import { apiFetch } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
@@ -79,7 +81,27 @@ export function dispatchHeadline(d: LoadDispatchSummary | null | undefined): str
   // S1.1: an `app` / `sent` dispatch is in the driver's app — say so, the one case where "sent" is true.
   const where = d.channel === "app" && d.outcome === "sent" ? " · in their app" : "";
   const seen = dispatchSeenText(d);
-  return `Dispatched to ${who}${where} · ${formatDateTime(d.sentAt, d.sentAt)}${seen ? ` · ${seen}` : ""}`;
+  const late = runningLateText(d.runningLate);
+  return `Dispatched to ${who}${where} · ${formatDateTime(d.sentAt, d.sentAt)}${seen ? ` · ${seen}` : ""}${late ? ` · ${late}` : ""}`;
+}
+
+/** The History line of a `running_late` event: "new time 3:40 PM (traffic)" — the payload 0711 writes. */
+export function runningLateEventText(payload: Record<string, unknown> | null | undefined): string {
+  const eta = typeof payload?.eta === "string" ? payload.eta : null;
+  const reason = typeof payload?.reason === "string" && payload.reason in RUNNING_LATE_REASON_LABELS
+    ? RUNNING_LATE_REASON_LABELS[payload.reason as RunningLateReason].toLowerCase()
+    : null;
+  return [eta ? `new time ${formatDateTime(eta, eta)}` : null, reason ? `(${reason})` : null].filter(Boolean).join(" ");
+}
+
+/**
+ * "Running late — new time 3:40 PM at Acme DC (traffic)" (DF-10, 0711): the driver's own statement, said as theirs —
+ * never a computed ETA. Null when the dispatch has none.
+ */
+export function runningLateText(late: LoadDispatchSummary["runningLate"]): string | null {
+  if (!late) return null;
+  const at = late.stopName ? ` at ${late.stopName}` : "";
+  return `Running late — driver's new time ${formatDateTime(late.eta, late.eta)}${at} (${RUNNING_LATE_REASON_LABELS[late.reason].toLowerCase()})`;
 }
 
 /**

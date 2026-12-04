@@ -4,6 +4,8 @@ import {
   dispatchSeats,
   dispatchSeatNote,
   type DispatchAcknowledgement,
+  type DispatchRunningLate,
+  type RunningLateReason,
   type DispatchReach,
   type DispatchSeatNote,
 } from "@silvicom/shared";
@@ -26,6 +28,8 @@ export interface DispatchRowForFacts {
   id: string;
   load_id: string;
   driver_id: string;
+  /** When the office sent it: a running-late said before this send is the earlier dispatch's (DF-10). */
+  sent_at?: string;
 }
 
 export interface DispatchFacts {
@@ -34,6 +38,7 @@ export interface DispatchFacts {
   reachable: DispatchReach;
   seatNote: DispatchSeatNote;
   lastContactAt: string | null;
+  runningLate: DispatchRunningLate | null;
 }
 
 type LoadSeat = { id: string; status: string; external_closed_at: string | null; driver_id: string | null; co_driver_id: string | null };
@@ -99,6 +104,10 @@ export async function readDispatchFacts(
     rows.map((r) => driverById.get(r.driver_id)?.user_id).filter((u): u is string => typeof u === "string"),
   );
 
+  // DF-10 (0711): stop names for the running-late lines — one read, only when any exist.
+  const lateEvents = events.filter((e) => e.kind === "running_late" && typeof e.payload?.stop_id === "string");
+  const stopNames = await readStopNames(admin, orgId, [...new Set(lateEvents.map((e) => String(e.payload!.stop_id)))]);
+
   const acksByDispatch = new Map<string, DispatchAcknowledgement[]>();
   const lastEvent = new Map<string, string>(); // `${load}:${driver}` → newest recorded_at
   for (const e of events) {
@@ -130,7 +139,33 @@ export async function readDispatchFacts(
       reachable: load ? dispatchReachable(load, driver) : { ok: false, reason: "closed" },
       seatNote: load ? dispatchSeatNote(load, r.driver_id) : null,
       lastContactAt: contact ?? null,
+      runningLate: newestLate(lateEvents, r, r.sent_at ?? null, load ? dispatchSeats(load, r.driver_id) : [r.driver_id], driverById, stopNames),
     });
   }
   return out;
+}
+
+/**
+ * DF-10: the newest running-late a seat of this dispatch sent at or after the dispatch — an earlier dispatch's driver,
+ * or a statement made before this send, is not this dispatch's news. Null when there is none.
+ */
+function newestLate(
+  events: readonly DriverEvent[], r: DispatchRowForFacts, sentAt: string | null, seats: readonly string[],
+  driverById: Map<string, DriverLogin>, stopNames: Map<string, string | null>,
+): DispatchRunningLate | null {
+  const mine = events
+    .filter((e) => e.load_id === r.load_id && seats.includes(String(e.payload?.driver_id ?? "")))
+    .filter((e) => !sentAt || Date.parse(e.occurred_at) >= Date.parse(sentAt))
+    .sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at))[0];
+  if (!mine) return null;
+  const p = mine.payload as { driver_id: string; stop_id: string; eta: string; reason: RunningLateReason };
+  return { driverName: driverById.get(p.driver_id)?.full_name ?? null, stopId: p.stop_id, stopName: stopNames.get(p.stop_id) ?? null, eta: p.eta, reason: p.reason, at: mine.occurred_at };
+}
+
+async function readStopNames(admin: SupabaseClient, orgId: string, stopIds: string[]): Promise<Map<string, string | null>> {
+  if (stopIds.length === 0) return new Map();
+  const rows = await fetchAllPagedIn<{ id: string; name: string | null }>(stopIds, (chunk) => (from, to) =>
+    admin.from("load_stops").select("id, name").eq("org_id", orgId).in("id", chunk).order("id").range(from, to),
+  );
+  return new Map(rows.map((s) => [s.id, s.name]));
 }
