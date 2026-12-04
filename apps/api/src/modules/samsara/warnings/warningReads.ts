@@ -5,7 +5,7 @@
  * the service role, which bypasses RLS.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { warningSubjectId, type DeskWarning, type WarningSubject } from "@silvicom/shared";
+import { TIRE_PRESSURE_TRIGGER, warningSubjectId, type DeskWarning, type WarningSubject } from "@silvicom/shared";
 
 export interface StoredWarning extends DeskWarning {
   id: string;
@@ -114,4 +114,36 @@ export async function listSubjectWarnings(admin: SupabaseClient, orgId: string, 
     );
   }
   return out;
+}
+
+/**
+ * Every tire warning that was live at any moment of `[fromIso, toIso)` — the daily briefing's tire list.
+ * Two kinds, both already collected: the trailer's ATIS lamp episodes (`atis`) and the truck's own TPMS
+ * alert incidents, found by Samsara's trigger type in `detail.triggerIds` (`TIRE_PRESSURE_TRIGGER`), never
+ * by the configuration's name. "Live in the window" is: began inside it, ended inside it, or still on —
+ * a lamp that came on the day before and is still on is yesterday's problem too.
+ */
+export async function listTireWarnings(admin: SupabaseClient, orgId: string, fromIso: string, toIso: string): Promise<StoredWarning[]> {
+  const live = `happened_at.gte.${fromIso},ended_at.gte.${fromIso},still_active.eq.true`;
+  const [lamps, alerts] = await Promise.all([
+    allPages(
+      () =>
+        admin.from("samsara_warnings").select(COLUMNS).eq("org_id", orgId).eq("source", "atis").lt("happened_at", toIso).or(live).order("id") as unknown as RangeQuery,
+      "tires (atis)",
+    ),
+    allPages(
+      () =>
+        admin
+          .from("samsara_warnings")
+          .select(COLUMNS)
+          .eq("org_id", orgId)
+          .eq("source", "alert")
+          .contains("detail", { triggerIds: [TIRE_PRESSURE_TRIGGER] })
+          .lt("happened_at", toIso)
+          .or(live)
+          .order("id") as unknown as RangeQuery,
+      "tires (alert)",
+    ),
+  ]);
+  return [...lamps, ...alerts];
 }

@@ -13,12 +13,15 @@ import { loadEnv } from "../../../env.js";
  */
 const readers = vi.hoisted(() => ({
   readFleetIdleVerdict: vi.fn(),
+  readIdleTruckBoard: vi.fn(),
+  readBriefingTires: vi.fn(),
   readFindingsSummary: vi.fn(),
   countOpenByCategory: vi.fn(),
   readSamsaraFeedHealth: vi.fn(),
   readOnCallTextGaps: vi.fn(),
 }));
-vi.mock("../../idle/index.js", () => ({ readFleetIdleVerdict: readers.readFleetIdleVerdict }));
+vi.mock("../../idle/index.js", () => ({ readFleetIdleVerdict: readers.readFleetIdleVerdict, readIdleTruckBoard: readers.readIdleTruckBoard }));
+vi.mock("./tireFigures.js", () => ({ readBriefingTires: readers.readBriefingTires }));
 vi.mock("../../fuel-spend/index.js", () => ({ readFindingsSummary: readers.readFindingsSummary }));
 vi.mock("../../followups/index.js", () => ({ countOpenByCategory: readers.countOpenByCategory }));
 vi.mock("../../samsara/index.js", () => ({ readSamsaraFeedHealth: readers.readSamsaraFeedHealth }));
@@ -33,13 +36,17 @@ const period = briefingPeriod("daily", "2026-12-02");
 
 const IDLE_PAGE = { idleH: 412.3, avoidableH: 120.5, avoidableUsd: 8210, confidentTrucks: 151, totalTrucks: 195, throughDay: "2026-12-01" } as FleetIdleVerdict;
 const IDLE_BEFORE = { idleH: 380.1, avoidableH: 99.9, avoidableUsd: 7001, confidentTrucks: 150, totalTrucks: 195, throughDay: "2026-11-30" } as FleetIdleVerdict;
+const TRUCK_812 = { vehicleId: "v-812", unit: "812", idleH: 12.3, avoidableH: 6.1, avoidableUsd: 31, idlePct: 61.2, confident: true };
+const TIRES = { trucks: 1, trailers: 0, stillOn: 0, rows: [{ kind: "truck", unit: "764", truck: null, driver: "Dee Hill", episodes: 1, hoursOn: null, stillOn: false }] };
 const FEEDS = [
   { id: "stats", label: "Vehicle stats", what: "", cadenceMs: 0, targetMs: 0, targetSource: "ruling", lastSuccessAt: null, ageMinutes: 4, targetMinutes: 60, cadenceMinutes: 1, lastError: "secret vendor text", state: "fresh", targetUnreachable: false, alertable: true, needsAttention: false, lead: "Vehicle stats are current." },
 ];
 
 beforeEach(() => {
   for (const fn of Object.values(readers)) fn.mockReset();
-  readers.readFleetIdleVerdict.mockImplementation(async (_a: unknown, _o: string, from: string) => (from === period.from ? IDLE_PAGE : IDLE_BEFORE));
+  readers.readFleetIdleVerdict.mockResolvedValue(IDLE_BEFORE);
+  readers.readIdleTruckBoard.mockResolvedValue({ fleet: IDLE_PAGE, trucks: [TRUCK_812], driversByVehicle: new Map([["v-812", ["Ana Road"]]]) });
+  readers.readBriefingTires.mockResolvedValue(TIRES);
   readers.readFindingsSummary.mockImplementation(async (_a: unknown, _o: string, role: string) => ({ open: role === "admin" ? 23 : 21, recoveredThisQuarter: 1450, quarterFrom: "2026-10-01", oldestOpenOn: null }));
   readers.countOpenByCategory.mockResolvedValue({ maintenance: 12, safety: 3, compliance: 0, route: 5 });
   readers.readSamsaraFeedHealth.mockResolvedValue({ feeds: FEEDS, alerting: [], error: null });
@@ -49,8 +56,20 @@ beforeEach(() => {
 describe("readBriefingFigures — each figure is its page's reader, asked the page's question", () => {
   it("asks the Idling page's verdict for the period and the window before it", async () => {
     await readBriefingFigures(admin, env, ORG, period, ["admin"], NOW);
-    expect(readers.readFleetIdleVerdict).toHaveBeenCalledWith(admin, ORG, "2026-12-01", "2026-12-01");
+    expect(readers.readIdleTruckBoard).toHaveBeenCalledWith(admin, ORG, "2026-12-01", "2026-12-01");
     expect(readers.readFleetIdleVerdict).toHaveBeenCalledWith(admin, ORG, "2026-11-30", "2026-11-30");
+  });
+
+  it("lists the Trucks tab's rows with the drivers their idle was attributed to, from the same read as the headline", async () => {
+    const f = await readBriefingFigures(admin, env, ORG, period, ["admin"], NOW);
+    expect(f.idle.current).toBe(IDLE_PAGE);
+    expect(f.idleTrucks).toEqual([{ unit: "812", drivers: ["Ana Road"], idleH: 12.3, avoidableH: 6.1, avoidableUsd: 31, idlePct: 61.2, judged: true }]);
+  });
+
+  it("reads the tire list for the briefing's days", async () => {
+    const f = await readBriefingFigures(admin, env, ORG, period, ["admin"], NOW);
+    expect(readers.readBriefingTires).toHaveBeenCalledWith(admin, ORG, period, NOW);
+    expect(f.tires).toBe(TIRES);
   });
 
   it("asks Fuel problems' summary once per recipient ROLE, as its route answers per role", async () => {
@@ -89,7 +108,8 @@ describe("readBriefingFigures — each figure is its page's reader, asked the pa
 
 describe("readBriefingFigures — a figure that fails stops the briefing, and says which", () => {
   it.each([
-    ["idle", () => readers.readFleetIdleVerdict.mockRejectedValue(new Error("timeout"))],
+    ["idle", () => readers.readIdleTruckBoard.mockRejectedValue(new Error("timeout"))],
+    ["tires", () => readers.readBriefingTires.mockRejectedValue(new Error("samsara_warnings tires (atis): boom"))],
     ["fuel problems", () => readers.readFindingsSummary.mockRejectedValue(new Error("timeout"))],
     ["follow-ups", () => readers.countOpenByCategory.mockRejectedValue(new Error("follow_ups counts: boom"))],
     ["data feeds", () => readers.readSamsaraFeedHealth.mockResolvedValue({ feeds: [], alerting: [], error: "jobs: permission denied" })],

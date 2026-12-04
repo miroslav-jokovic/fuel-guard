@@ -22,6 +22,7 @@ import type { OpsActRecord, OpsStore } from "../../../modules/ops/index.js";
 import { getCarrierIdentity } from "../../../modules/org/index.js";
 import { readVehiclePositions } from "../../../modules/samsara/index.js";
 import { countingFacts, gatherIdleFacts, watchFacts } from "../../idleTextsFacts.js";
+import { readIdleTextsHandover } from "../../idleTextsHandover.js";
 
 export interface IdlingEpisodeView {
   vehicleId: string;
@@ -32,7 +33,10 @@ export interface IdlingEpisodeView {
 }
 
 export interface IdlingWorld {
-  /** IDLE-TEXTS' switch: Watch judges consent as agreed (`watchFacts`), On judges it as it is. */
+  /**
+   * IDLE-TEXTS' switch: Watch judges consent as agreed (`watchFacts`), On judges it as it is. Handed over (D-ORC45)
+   * reads as On: the worker may act, so it judges consent as it is whatever IDLE-TEXTS' retired switch says.
+   */
   mode: IdleTextMode;
   carrier: string;
   /** Open episodes that have a live position, by episode id. */
@@ -75,12 +79,14 @@ export function idlingWorldReader(admin: SupabaseClient, env: Env, store: OpsSto
 }
 
 async function readIdlingWorld(admin: SupabaseClient, env: Env, store: OpsStore, orgId: string, now: Date): Promise<IdlingWorld> {
-  const [mode, episodes, { rows }, acts] = await Promise.all([
+  const [textsMode, handover, episodes, { rows }, acts] = await Promise.all([
     readIdleTextMode(admin, orgId),
+    readIdleTextsHandover(store, orgId, now),
     readOpenEpisodes(admin, orgId),
     readVehiclePositions(admin, orgId),
     store.recentActs(orgId, idlingPlaybook.key, ["would_act", "acted"], new Date(now.getTime() - OWN_RECORD_MS).toISOString()),
   ]);
+  const mode: IdleTextMode = handover.handedOver ? "on" : textsMode;
   const own = ownRecord(acts);
   const positions = new Map(rows.map((p) => [p.vehicle_id, p]));
   const live = episodes.flatMap((episode) => {

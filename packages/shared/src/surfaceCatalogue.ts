@@ -5,11 +5,9 @@ import {
   directory,
   linkSurfaces,
   manage,
-  manageAny,
   section,
   type Surface,
 } from "./surfaces.js";
-import { FOLLOW_UP_DESK_SECTIONS } from "./followUpDesks.js";
 
 /**
  * THE CATALOGUE — every screen this product has, and which permission each one needs
@@ -66,12 +64,12 @@ export const SURFACES: readonly Surface[] = [
   { key: "chat", label: "Chat", path: "/chat", group: "top", gate: STAFF, module: "messages", badge: "chatUnread" },
   // Unit notes are office-wide like chat, so STAFF (UNIT-NOTES-PLAN D-UN4).
   { key: "notes", label: "Notes", path: "/notes", group: "top", gate: STAFF },
-  // The Operations page (ORC-R2, D-ORC28; "Automation", as the Dashboard has an Operations tab) and its briefings (ORC-R1,
-  // each reader's OWN emails, whose alerts this screen routes): STAFF + startsOnFor, as Q-ORC7 names three roles no section
-  // holds — admin always, fleet and safety managers from the start, any other role when the carrier turns it on.
-  { key: "ops.overview", label: "Automation", path: "/operations", group: "top", gate: STAFF, startsOnFor: ["fleet_manager", "safety_manager"] },
-  { key: "ops.briefings", label: "Briefings", path: "/operations/briefings", group: "top", gate: STAFF, startsOnFor: ["fleet_manager", "safety_manager"] },
-  { key: "ops.review", label: "Review decisions", path: "/operations/review", group: "top", gate: manageAny(FOLLOW_UP_DESK_SECTIONS) }, // D-ORC31; per check: API
+  // ORC-W0 (D-ORC57, owner 2026-12-03: no Operations pages): out of the sidebar, admin-only, routes kept until W6 deletes them. A child
+  // cannot carry its own fleet/safety start (it would start ON for all staff), so each answers to Automatic checks (D-SURF8). The
+  // briefing EMAIL's readers are its alert routing now (`briefingAlerts.ts`). Prod held 0 overrides on any ops.* key (read 2026-12-04).
+  { key: "ops.overview", label: "Automation", path: "/operations", group: "top", gate: ADMIN, parent: "admin.settings.operations" },
+  { key: "ops.briefings", label: "Briefings", path: "/operations/briefings", group: "top", gate: ADMIN, parent: "admin.settings.operations" },
+  { key: "ops.review", label: "Review decisions", path: "/operations/review", group: "top", gate: ADMIN, parent: "admin.settings.operations" },
 
   // ── fuel ──────────────────────────────────────────────────────────────────────────────────────
   /**

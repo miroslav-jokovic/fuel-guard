@@ -12,7 +12,7 @@ const INSIDE = new Date("2026-12-02T18:00:00Z"); // noon Central
 const OUTSIDE = new Date("2026-12-03T04:00:00Z"); // 10 pm Central
 const input = { driverId: DRIVER, messageId: MESSAGE, text: "Truck 765 has idled 40 min — please shut it down." };
 const env = testEnv({ SMS_PROVIDER: "telnyx", TELNYX_API_KEY: "k", TELNYX_DRIVERS_FROM: "+13125559999" });
-const texter = driverLineTexter(async () => "America/Chicago");
+const texter = driverLineTexter(async () => ["America/Chicago"]);
 
 function world(opts: { stopped?: boolean; agreed?: boolean; prior?: boolean; phone?: string | null } = {}) {
   return createSupabaseRecorder({

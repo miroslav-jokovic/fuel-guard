@@ -23,8 +23,9 @@ import { readOwnDeliveries, readOwnDelivery, type OwnDeliveryRow } from "../../m
  * two people shown different figures (one without the dollars, Q-LM-F1) each read back what THEY got, so
  * the page can never show a reader a figure their email did not. Somebody else's row answers 404.
  *
- * Gated on the Briefings screen (`ops.briefings`: admin always; fleet and safety managers by default,
- * Q-ORC7; the carrier's to change on Permissions), the same screen the alerts are routed by.
+ * Gated on the Briefings screen (`ops.briefings`). Since ORC-W0 (D-ORC57, 2026-12-04) that screen is out of the
+ * product and answers to the admin's Automatic checks key, so only admins reach this until W6 deletes it; the
+ * email's readers are its alert routing alone (`briefingAlerts.ts`), no longer this screen's grant.
  */
 
 /** The ledger keeps 90 days (0598); a page of the newest is all anybody reads. */

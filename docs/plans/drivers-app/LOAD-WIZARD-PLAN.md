@@ -121,6 +121,8 @@ instead of Option A first). Enterprise plan D-DA4 (Option A first) is superseded
   fails closed on hazmat paper). Every other D-LW2/D-LW3 layer still decides, and D-LW2.7 holds every run for a person
   with the pages beside the record. Alternative the owner may choose instead: treat `no_order` as `unknown`, which
   sends every standalone hazmat check to a person with no lines filled in (they type them as a correction).
+  **Kept as built, owner 2026-12-04:** both answers hold every run for a person (D-LW2.7); `unknown` only takes away
+  the proposed lines, which adds typing, not safety. 0 hazmat captures in production, so nothing in flight moves.
 - **D-LW9, the approved placard feeds the route.** The approved hazmat classes and the read gross weight become the
   load's HERE truck profile, which closes `liveMapLoadRoute.ts:62-66`'s open TC4 for every load with a read BOL.
 
@@ -227,6 +229,13 @@ app), S7 (Firebase for Android push, logins), S5 (device gate).
   (b) **Keep it after Complete** (today): fastest at the dock; a missing page is asked for by push and on the stop.
   Recommendation: **(a)** for hazmat pickups only (where a missing page means wrong placards), **(b)** for the rest.
   Until ruled, W7c ships (b) everywhere.
+  - **Ruled 2026-12-04 by the owner, on a revised recommendation: post each page as it is photographed; no hard lock
+    yet.** "Hazmat pickups only" cannot be told apart at the dock: of 12,932 loads in 90 days, 0 carry
+    `loads.hazmat` (McLeod marks 1 of ~135,000 orders; our rules decide hazmat FROM the read). So every stop's pages
+    upload on capture (one migration: 0661's late-photo window accepts an `arrived` stop), the read runs while the
+    driver is still there, and a hazmat verdict with a missing page stops them on the stop screen if it lands before
+    Complete, or arrives as today's late-photo ask after. A Complete lock (D-LW4) is decided after a month of reads:
+    24 reads exist in production, the one in the last 30 days took 68 s.
 
 ## 6. Sources
 
