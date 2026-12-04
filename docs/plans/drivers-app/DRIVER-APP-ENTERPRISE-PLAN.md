@@ -681,6 +681,23 @@ does not rely on it. There is no Maestro or Detox.
   - **Recommendation: (a) now, (c) as its own short plan.** S8a waits on RS5b; the app's slot for the row is the
     stop screen's "At this stop", like "Running late".
 
+- **Q-DA4: where does a driver's own document photo go before Safety has checked it (S8g, DF-14 and DF-16)?** Recorded
+  2026-12-04, when S8g was next and could not be built honestly.
+  - **Med card and CDL renewal.** `documents` is append-only evidence and has no "submitted by the driver, not yet
+    reviewed" state; its rows are what the DQ file, the Drivers File column and the binder treat as the record. Filing
+    the photo straight in as `medical_card` would make a driver's snapshot the carrier's med card of record, and the
+    expiry (`certifications`) is Safety's act after reading it (49 CFR 391.51). Candidates:
+    - (a) a small `driver_document_submissions` inbox (photo, kind, driver, status submitted/filed/rejected) that
+      Safety files from — filing writes the `documents` + `certifications` rows as the office upload does today;
+    - (b) file into `documents` now and add a `reviewed_at` the DQ readers must honour (every reader changes);
+    - (c) send the photo as a message to Safety and let them upload it (no record of what was asked for).
+  - **Fuel receipt.** D-IP7's path (`ifta_fuel_receipts`, 0436) takes PARSED lines from office files. A photo carries
+    no gallons or state until something reads it, and D41 bans typing them on the phone. Candidates: (a) the same
+    inbox, kind `fuel_receipt`, and the office keys the line from the photo into the IP8 upload; (b) the document
+    reader extracts gallons, state and date (a new read kind, with its own accuracy bar before anything reaches IFTA).
+  - **Recommendation: (a) for both.** One inbox, one Safety/office queue, nothing reaches evidence or IFTA unchecked;
+    (b) for receipts later, measured against the inbox's own keyed lines.
+
 ## 11. Sources
 
 **[F] Feature sets**
