@@ -728,6 +728,9 @@ Log: `orchestrator-log/2026-12-04-owner-rulings.md`.
   balance. It proves V0's two unconfirmed points (signed tool webhooks; a summary with retention off).
   Candidates: (a) yes, each Telnyx write confirmed with the owner as it happens (recommended); (b) wait for W1 and
   CN0, so the test call is the first Shadow call (later by ~3 days).
+- **D-ORC91. The Telnyx test call goes ahead (Q-ORC47 → (a), owner 2026-12-04).** Lane V creates the voice app,
+  attaches +1 877 503 0525, creates the assistant with recording off, and places one call to an office phone. Each
+  Telnyx write is shown to the owner before it is made. Funding is ruled after the call (D-ORC90).
 
 ## 12. What this plan deliberately does not do
 
