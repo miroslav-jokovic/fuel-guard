@@ -56,9 +56,11 @@ Step ORC-I0 of OPERATIONS-ORCHESTRATOR-PLAN §8 (D-ORC76, B5). Needs no engine; 
   happened, and whether a real text went.
 - Three columns are left to fill: "Your call" (dropdown), "What should have happened", "Notes". A "How to label" tab
   explains it in plain words, ~1 hour, by Wed 12-09.
-- **Q-ORC37 is still unanswered.** The sheet is built anyway (never skip the labelled set). If no labeller is
-  named by **Mon 12-07**, it goes to Miki, who is told so. Re-export Monday morning with `--rows 40`: by then more
-  than 40 ended would-text runs exist, so the sheet reaches the ~40 D-ORC76 asks for.
+- **Q-ORC37, superseded the same day (coordinator, PR #2992, D-ORC88):** Miki asked the coordinator to label. A
+  draft covers all 36 cases (`idling-label-sheet-2026-12-04-claude-draft.xlsx`, beside the sheet): 28 "should have
+  been texted", 3 "fine to leave it" (cases 3, 23, 28), 5 "not sure" (5, 10, 17, 29, 30). A dispatcher confirms the
+  8 orange ones before I1's labelled-set test counts. **The labelled set is these 36. There is no Monday
+  re-export to 40**, because it would add unlabelled rows. The sheet does not go to Miki.
 
 ## For other lanes
 
