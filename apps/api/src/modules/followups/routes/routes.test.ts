@@ -10,7 +10,7 @@ import { closeTestServer } from "../../../testing/httpServer.js";
 /**
  * `/api/follow-ups` (WARNING-DESK-PLAN WD4) through the shipped gates — only `requireAuth` and Samsara's
  * two network calls are replaced. The promises under test: one desk per section that owns a category — the
- * shop's maintenance and idling, safety's safety and compliance, dispatch's Route alone (D-WD13, D-ORC41) —
+ * shop's maintenance, safety's safety and compliance, dispatch's Route and idling (D-WD13, D-ORC41, D-ORC92) —
  * with the on-call roles also seeing every desk's URGENT cases, read-only (Q-ORC12); reading is not acting (an auditor changes nothing); an action names its actor and
  * the version it saw; a video is fetched only for an event that belongs to the follow-up, and a crash's is
  * never fetched (D-WD7); and only an admin touches the rules (owner ruling 2026-11-26).
@@ -250,23 +250,23 @@ async function everyDesk(query = ""): Promise<{ lines: any[] }> { // eslint-disa
 const categoryFilter = () => rec.forTable("follow_ups").map((q) => q.ops.find((o) => o.method === "in" && o.args[0] === "category")?.args[1]);
 
 describe("GET /api/follow-ups — the desk's list", () => {
-  it("gives the shop its own desk — maintenance and idling — newest warning first, with who to call and which record named them (D-ORC41)", async () => {
+  it("gives the shop its own desk — maintenance alone since D-ORC92 — newest warning first, with who to call and which record named them (D-ORC41)", async () => {
     const r = await call("technician", "GET", "/api/follow-ups");
     expect(r.status).toBe(200);
     expect(followUpListSchema.safeParse(r.json).success).toBe(true);
     expect(r.json.desk).toBe("maintenance");
-    expect(r.json.categories).toEqual(["maintenance", "idling"]);
+    expect(r.json.categories).toEqual(["maintenance"]);
     // A technician is no on-call role: no on-call tab at all, rather than a zero.
     expect(r.json.onCall).toBeNull();
     // last_at 11:00, 10:00 — newest first, severity only breaks a tie (D-WD18).
     expect(r.json.lines.map((l: { id: string }) => l.id)).toEqual([FU_STOP, FU_ATIS]);
-    for (const f of categoryFilter()) expect(f).toEqual(["maintenance", "idling"]);
+    for (const f of categoryFilter()) expect(f).toEqual(["maintenance"]);
     const atis = r.json.lines.find((l: { id: string }) => l.id === FU_ATIS);
     expect(atis.trailer).toEqual({ id: TRAILER, number: "R535973" });
     expect(atis.truck).toEqual({ id: TRUCK, number: "847" });
     expect(atis.driver).toEqual({ id: DRIVER, name: "Angel Perez", phone: "512-555-0134", source: "trailer_pairing" });
     expect(atis.ruleLabel).toBe("Trailer tire losing air (ATIS lamp)");
-    expect(r.json.counts).toMatchObject({ maintenance: 2, idling: 0 });
+    expect(r.json.counts).toMatchObject({ maintenance: 2 });
     expectOrgScoped(rec, ORG, { exempt: SURFACE_TABLES });
   });
 
@@ -303,12 +303,12 @@ describe("GET /api/follow-ups — the desk's list", () => {
     expect(rec.forTable("follow_ups")).toHaveLength(0);
   });
 
-  it("gives a dispatcher Route alone — the query asks for nothing else", async () => {
+  it("gives a dispatcher Route and idling (D-ORC92) — the query asks for nothing else", async () => {
     const r = await call("dispatcher", "GET", "/api/follow-ups?category=all");
     expect(r.status).toBe(200);
-    expect(r.json.categories).toEqual(["route"]);
+    expect(r.json.categories).toEqual(["route", "idling"]);
     expect(r.json.lines.map((l: { id: string }) => l.id)).toEqual([FU_ROUTE]);
-    for (const f of categoryFilter()) expect(f).toEqual(["route"]);
+    for (const f of categoryFilter()) expect(f).toEqual(["route", "idling"]);
     expectOrgScoped(rec, ORG, { exempt: SURFACE_TABLES });
   });
 
