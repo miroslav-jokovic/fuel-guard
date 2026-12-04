@@ -32,6 +32,7 @@ import {
 import { meLoadsRouter } from "./meLoads.js";
 import { meReferralsRouter } from "./meReferrals.js";
 import { meBreakdownsRouter } from "./meBreakdowns.js";
+import { meDocumentsRouter } from "./meDocuments.js";
 import type { ConfiguredRecipients } from "../../recruiting/index.js";
 import { readDriverHosClock } from "../../samsara/index.js";
 import { readDriverHomeTime } from "../../roster/index.js";
@@ -356,6 +357,7 @@ export function meRouter(deps: { recipientsFor: (admin: SupabaseClient) => Confi
   router.use(meLoadsRouter());
   router.use(meReferralsRouter(deps));
   router.use(meBreakdownsRouter());
+  router.use(meDocumentsRouter());
 
   /**
    * Account closure — the driver asks for their company-issued login to be closed (P4.2, D-PR8).

@@ -481,6 +481,10 @@ const API_ALLOW = new Set([
   "driver-app -> recruiting",
   // S8a (Q-DA3 (a)): the driver's breakdown report opens the case through roadrepair's own doors, stamped driver_app.
   "driver-app -> roadrepair",
+  // S8g (Q-DA4): a driver's med card or CDL photo uses the reader's own upload and intake (document-reading) and lands
+  // in paper intake's review queue (evidence) — the same two doors the office's scans use, never a second store.
+  "driver-app -> document-reading",
+  "driver-app -> evidence",
   // The hazmat me-surface resolves the calling driver the same way the main one does.
   "hazmat -> driver-app",
   // Every scheduler leans on org's job bookkeeping (start/finish/heartbeat — the SKIP LOCKED
