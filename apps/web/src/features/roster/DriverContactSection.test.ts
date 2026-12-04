@@ -21,7 +21,7 @@ vi.mock("@/stores/toast", () => ({ useToastStore: () => toast }));
 // The shared-login switch inside the card asks the session (Q-WD17); a reader who cannot manage the roster sees none.
 vi.mock("@/stores/session", () => ({ useSessionStore: () => ({ can: () => false, canView: () => false }) }));
 // The consent row (ORC-CN0) reads its own query; this file tests the six fields, so it is stubbed.
-vi.mock("@/composables/useDriverContactConsent", () => ({ useDriverContactConsent: () => ({ data: { value: null }, isError: { value: false } }), useRecordVerbalConsent: () => ({}), useRecordOfficeStop: () => ({ isPending: { value: false } }) }));
+vi.mock("@/composables/useDriverContactConsent", () => ({ useDriverContactConsent: () => ({ data: { value: null }, isError: { value: false } }), useRecordVerbalConsent: () => ({}) }));
 
 const driver = (over: Record<string, unknown> = {}) =>
   ({

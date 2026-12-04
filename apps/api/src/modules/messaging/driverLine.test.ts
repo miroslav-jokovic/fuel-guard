@@ -112,12 +112,6 @@ describe("replies to the driver-operations number", () => {
     expect((await handleDriverLineInboundSms(rec.client, env, PHONE, "START", DAY)).resumed).toBe(2);
   });
 
-  it("\"don't text me\" stops the number as STOP does, though it has no keyword (B4, D-ORC73)", async () => {
-    seed([row()]);
-    expect((await handleDriverLineInboundSms(rec.client, env, PHONE, "Please don't text me anymore", DAY)).stopped).toBe(1);
-    expect(writes("update")[0]!.write!.payload).toMatchObject({ stopped_at: DAY.toISOString() });
-  });
-
   it("answers HELP from the driver line, and ignores anything else", async () => {
     seed([row()]);
     expect((await handleDriverLineInboundSms(rec.client, env, PHONE, "HELP", DAY)).helped).toBe(true);

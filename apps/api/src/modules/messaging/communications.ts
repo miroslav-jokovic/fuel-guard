@@ -102,14 +102,3 @@ export async function recordCommunicationEvent(
   if (error) return fail(`event ${e.eventKey}`, error.message, opts.strict);
   return (data as string | null) ?? null;
 }
-
-/**
- * Telnyx's id, learned after a text's row was written BEFORE the send (B3, 0717): set once, from empty, and nothing
- * else — the guard refuses any other edit. Non-strict: the text has already gone; a failure here is logged and only
- * costs that text its delivery receipt.
- */
-export async function setProviderMessageId(admin: SupabaseClient, orgId: string, communicationId: string, providerMessageId: string): Promise<void> {
-  const { error } = await admin.from("communications").update({ provider_message_id: providerMessageId })
-    .eq("org_id", orgId).eq("id", communicationId).is("provider_message_id", null);
-  if (error) console.error(`[communications] provider id not kept on ${communicationId}: ${error.message}`);
-}

@@ -19,7 +19,7 @@ import { textDriver } from "./textDriver.js";
  *
  * ── BOTH, EVEN WHEN ONE FAILS ───────────────────────────────────────────────────────────────────────
  * The app is tried first and the text after it, and a throw on one channel does not stop the other: it is that
- * channel's `held(error_before_send)` (every throw comes before the provider is called), never a skipped send on the
+ * channel's `uncertain` (the action may have written its ledger row before failing), never a skipped send on the
  * other. The text goes even when the app message was posted — D-ORC55 is "together", because 1 of 195 drivers
  * has the app today and an unread app message reaches nobody.
  *
@@ -32,7 +32,7 @@ export async function notifyDriver(
   admin: SupabaseClient,
   env: Env,
   texter: DriverLineTexter,
-  ctx: { orgId: string; policyRef: string | null; carrier: string; now?: Date },
+  ctx: { orgId: string; policyRef: string | null; now?: Date },
   raw: NotifyDriverInput,
 ): Promise<NotifyDriverOutcome> {
   const input = notifyDriverAction.input.parse(raw);
@@ -45,10 +45,7 @@ async function oneChannel(name: "app" | "sms", messageId: string, send: () => Pr
   try {
     return await send();
   } catch (e) {
-    console.error(`[notify_driver] ${name} failed before sending message=${messageId}: ${e instanceof Error ? e.message : e}`);
-    // Every throw on either channel comes BEFORE its provider is called: the text's claim and the app's ledger row
-    // are strict and written first, and a failure after the provider call is caught inside the action (`uncertain`)
-    // or logged (the settle). So nothing went, and the next wake may try again — held, not uncertain (audit SHOULD-FIX).
-    return { outcome: "held", reason: "error_before_send", communicationId: null };
+    console.error(`[notify_driver] ${name} failed message=${messageId}: ${e instanceof Error ? e.message : e}`);
+    return { outcome: "uncertain", communicationId: null };
   }
 }

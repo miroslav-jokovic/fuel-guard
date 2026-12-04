@@ -1,12 +1,12 @@
 import { Router } from "express";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { recordOfficeStopSchema, recordVerbalConsentSchema, siteHostOf, type RecordVerbalConsentRequest } from "@silvicom/shared";
+import { recordVerbalConsentSchema, siteHostOf, type RecordVerbalConsentRequest } from "@silvicom/shared";
 import { requireAuth, requireOrg, requireSection } from "../../../middleware/auth.js";
 import { apiError, asyncHandler, validateBody } from "../../../lib/http.js";
 import { getSupabaseAdmin } from "../../../lib/supabaseAdmin.js";
 import { getAppLocals } from "../../../lib/appLocals.js";
 import type { DriverLineTexter } from "../driverLine.js";
-import { driverContactConsentView, recordOfficeStop, recordVerbalConsent, type VerbalConsentRefusal } from "../driverVerbalConsent.js";
+import { driverContactConsentView, recordVerbalConsent, type VerbalConsentRefusal } from "../driverVerbalConsent.js";
 
 /**
  * A driver's consent to texts and to automated calls, on the driver's page (ORC-CN0, Q-ORC45 (a)).
@@ -59,30 +59,6 @@ export function driverConsentRouter(deps: { texter: DriverLineTexter; carrierNam
         { orgId, actorId: req.auth!.userId, carrier: await deps.carrierName(admin, orgId), siteHost: siteHostOf(env.WEB_APP_URL), now: new Date() },
         driverIdOf(req),
         res.locals.body as RecordVerbalConsentRequest,
-      );
-      if (!r.ok) {
-        const [status, message] = REFUSALS[r.reason];
-        res.status(status).json(apiError(r.reason, message));
-        return;
-      }
-      res.json(r.view);
-    }),
-  );
-  /**
-   * B4: the driver told a person to stop. Gated on Dispatch VIEW, not manage, on purpose: anybody who can see the
-   * driver's consent can record that the driver withdrew it — honouring a stop can never harm the driver, and the
-   * FCC's "any reasonable means" is not met if the person who took the call has to find a manager first.
-   */
-  router.post(
-    "/:driverId/stop",
-    requireSection("dispatch", "view"),
-    validateBody(recordOfficeStopSchema),
-    asyncHandler(async (req, res) => {
-      const r = await recordOfficeStop(
-        getSupabaseAdmin(getAppLocals(req).env),
-        { orgId: req.auth!.orgId!, actorId: req.auth!.userId, now: new Date() },
-        driverIdOf(req),
-        res.locals.body as { texts: boolean; calls: boolean; said: string },
       );
       if (!r.ok) {
         const [status, message] = REFUSALS[r.reason];

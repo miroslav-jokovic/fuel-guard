@@ -87,7 +87,7 @@ export async function recordDriverContactConsent(admin: SupabaseClient, f: Conta
  * the office or in the app is not lifted by a text, as `categoriesStartLifts` treats the opt-outs.
  * Returns how many facts it wrote. Calls are untouched: a text's STOP speaks for texts (0713's CHECK).
  */
-export async function answerLineStopOrStart(admin: SupabaseClient, phone: string, stop: boolean, body: string, at: string, sourceRef: string | null, stopMethod: "sms_stop" | "reply" = "sms_stop"): Promise<number> {
+export async function answerLineStopOrStart(admin: SupabaseClient, phone: string, stop: boolean, body: string, at: string, sourceRef: string | null): Promise<number> {
   const { data, error } = await admin.from("driver_contact_consents").select(COLUMNS).eq("phone", phone).eq("channel", "texts");
   if (error) throw new Error(`driver_contact_consents: ${error.message}`);
   const byDriver = new Map<string, ConsentRow[]>();
@@ -98,11 +98,11 @@ export async function answerLineStopOrStart(admin: SupabaseClient, phone: string
   let written = 0;
   for (const rows of byDriver.values()) {
     const newest = rows.reduce((a, b) => (Date.parse(b.recorded_at) > Date.parse(a.recorded_at) ? b : a));
-    const due = stop ? newest.state === "granted" : newest.state === "revoked" && (newest.method === "sms_stop" || newest.method === "reply"); // the driver's own word on the line, either way (B4)
+    const due = stop ? newest.state === "granted" : newest.state === "revoked" && newest.method === "sms_stop";
     if (!due) continue;
     await recordDriverContactConsent(admin, {
       orgId: newest.org_id, driverId: newest.driver_id, phone, channel: "texts",
-      state: stop ? "revoked" : "granted", method: stop ? stopMethod : "sms_start",
+      state: stop ? "revoked" : "granted", method: stop ? "sms_stop" : "sms_start",
       words: body.trim().slice(0, 4000) || (stop ? "STOP" : "START"), wordsVersion: stop ? null : SMS_START_WORDS_VERSION,
       recordedBy: null, sourceRef, at,
     });

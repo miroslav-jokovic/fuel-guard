@@ -107,17 +107,6 @@ export const recordVerbalConsentSchema = z
   .refine((b) => b.texts || b.calls, { message: "Tick what they said yes to" });
 export type RecordVerbalConsentRequest = z.infer<typeof recordVerbalConsentSchema>;
 
-/**
- * "They asked us to stop" (coordinator audit 2026-12-04, B4; D-ORC73): the driver told a person — by phone, in the
- * yard — to stop texts, calls or both. Each is its own `office` revocation naming who heard it; a texts stop also
- * stops the number on the driver line, so only the driver's own START lifts it. `said` is what they said, kept as
- * the revocation's words.
- */
-export const recordOfficeStopSchema = z
-  .object({ texts: z.boolean(), calls: z.boolean(), said: z.string().trim().max(500).default("") })
-  .refine((b) => b.texts || b.calls, { message: "Tick what they asked us to stop" });
-export type RecordOfficeStopRequest = z.input<typeof recordOfficeStopSchema>;
-
 /** One channel's standing on the driver page. */
 export interface ContactChannelView {
   state: ContactConsentState | "none";

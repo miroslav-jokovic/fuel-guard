@@ -174,26 +174,6 @@ export function isStopMessage(body: string | null | undefined): boolean {
 }
 
 /**
- * Opt-out INTENT with no keyword in it (coordinator audit 2026-12-04, B4; D-ORC73; FCC 26-67): "don't text me", "no
- * more messages", "take me off your list". `isStopMessage` already honours "stop", "unsubscribe" and "opt out"
- * anywhere in a reply; these are the ways people say it without those words. The FCC's standard is revocation "by
- * any reasonable means", and a missed opt-out costs far more than a mistaken one (START lifts it), so an unclear
- * reply that names texts, messages or contact together with a refusal reads as an opt-out. Pure.
- */
-export function isOptOutIntent(body: string | null | undefined): boolean {
-  const text = keywordText(body).replace(/\bdont\b/g, "don t").replace(/\bdo not\b/g, "don t");
-  if (!text) return false;
-  const contact = "(text|texts|texting|message|messages|messaging|msg|msgs|sms|call|calls|calling|contact|contacting)";
-  return [
-    new RegExp(`\\b(don t|no more|never|quit|cease)\\b[a-z ]{0,20}\\b${contact}\\b`),
-    new RegExp(`\\bnot (interested|wanting|want)\\b[a-z ]{0,20}\\b${contact}\\b`),
-    /\b(take|remove) me (off|from)\b/,
-    /\bleave me alone\b/,
-    /\bdo not disturb\b/,
-  ].some((re) => re.test(text));
-}
-
-/**
  * The words that undo a STOP — CTIA's resubscribe keywords. The whole message only: "can I start
  * Monday" is a question about the job, not a request to be texted again.
  *

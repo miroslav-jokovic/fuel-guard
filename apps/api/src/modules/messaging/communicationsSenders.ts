@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { recordCommunication, recordCommunicationEvent, setProviderMessageId } from "./communications.js";
+import { recordCommunication } from "./communications.js";
 
 /**
  * The existing senders' one-line doors into the communication ledger (OPERATIONS-ORCHESTRATOR-PLAN
@@ -93,63 +93,6 @@ export async function recordSmsSend(admin: SupabaseClient, r: SmsSendRecord): Pr
     dedupKey: r.sourceKey ?? (r.messageId ? `telnyx:${r.messageId}` : `sms:${randomUUID()}`),
     authorKind: r.authorKind ?? "system", authorRef: r.authorRef ?? null,
     firstEvent: r.ok ? "sent" : r.uncertain ? "queued" : "failed",
-  });
-}
-
-/**
- * B3 (coordinator audit 2026-12-04, migration 0717): a text with a key chosen BEFORE the call — a worker's
- * `driver_sms:<messageId>` — is written to the ledger first, strict, as `queued`, then CLAIMED with the ledger's
- * once-per-key event (`send:attempt`, locked per message). Only the caller whose claim is written sends; a second
- * run of the same action, at the same time or later, gets `claimed: false` and must not call Telnyx. A ledger
- * error throws: the orchestrator does not send what it could not record (messageDriver's order, D-ORC14).
- */
-export async function claimSmsSend(admin: SupabaseClient, r: Omit<SmsSendRecord, "ok" | "messageId" | "uncertain"> & { sourceKey: string; occurredAt: string }): Promise<{ communicationId: string; claimed: boolean }> {
-  const driverId = r.driverId ?? (r.userId ? null : await driverForPhone(admin, r.orgId, r.to));
-  const counterpart = driverId
-    ? { counterpartKind: "driver" as const, driverId }
-    : r.userId
-      ? { counterpartKind: "user" as const, counterpartId: r.userId }
-      : { counterpartKind: "address" as const };
-  const communicationId = await recordCommunication(admin, {
-    orgId: r.orgId, channel: "sms", direction: "outbound", ...counterpart, counterpartAddress: r.to,
-    templateKey: r.templateKey ?? null, body: ledgerBody(r.body, r.secret),
-    caseId: r.caseId ?? null, runId: r.runId ?? null, actionId: r.actionId ?? null,
-    provider: "telnyx", providerMessageId: null, dedupKey: r.sourceKey,
-    authorKind: r.authorKind ?? "system", authorRef: r.authorRef ?? null, firstEvent: "queued", occurredAt: r.occurredAt,
-  }, { strict: true });
-  if (!communicationId) throw new Error(`[communications] record ${r.sourceKey}: no row`);
-  const claim = await recordCommunicationEvent(admin, {
-    orgId: r.orgId, communicationId, kind: "queued", eventKey: "send:attempt", occurredAt: r.occurredAt, detail: {},
-  }, { strict: true });
-  return { communicationId, claimed: claim !== null };
-}
-
-/**
- * Whether this ledger key was CLAIMED for sending (B3): the row alone is not enough — a row whose claim never landed
- * (a database error between the two writes) sent nothing, and a retry must claim and send it, not call it a replay.
- */
-export async function smsSendClaimed(admin: SupabaseClient, orgId: string, sourceKey: string): Promise<string | null> {
-  const { data, error } = await admin.from("communications").select("id").eq("org_id", orgId).eq("dedup_key", sourceKey).maybeSingle();
-  if (error) throw new Error(`communications: ${error.message}`);
-  const id = (data as { id: string } | null)?.id;
-  if (!id) return null;
-  const ev = await admin.from("communication_events").select("id")
-    .eq("org_id", orgId).eq("communication_id", id).eq("event_key", "send:attempt").limit(1);
-  if (ev.error) throw new Error(`communication_events: ${ev.error.message}`);
-  return (ev.data ?? []).length > 0 ? id : null;
-}
-
-/**
- * What Telnyx answered, on the row `claimSmsSend` wrote: its id set once (what the delivery receipt names, 0717)
- * and `sent`; or `failed` when it certainly did not go. An uncertain answer writes nothing: the row stays
- * `queued`, which is the truth. Non-strict: the text has already gone or not; a ledger hiccup here is logged.
- */
-export async function settleSmsSend(admin: SupabaseClient, orgId: string, communicationId: string, outcome: { ok: boolean; uncertain: boolean; messageId?: string | null }, at: string): Promise<void> {
-  if (outcome.uncertain) return;
-  if (outcome.ok && outcome.messageId) await setProviderMessageId(admin, orgId, communicationId, outcome.messageId);
-  await recordCommunicationEvent(admin, {
-    orgId, communicationId, kind: outcome.ok ? "sent" : "failed", eventKey: outcome.ok ? "telnyx:accepted" : "telnyx:refused",
-    occurredAt: at, detail: {},
   });
 }
 

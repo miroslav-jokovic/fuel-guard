@@ -15,7 +15,7 @@ import {
 import { writeAudit } from "../../lib/audit.js";
 import { redactNumber } from "../../lib/sms.js";
 import { recordDriverContactConsent } from "./driverContactConsents.js";
-import { driverNumberState, stopNumberForOffice, type DriverLineTexter } from "./driverLine.js";
+import { driverNumberState, type DriverLineTexter } from "./driverLine.js";
 
 /**
  * "Record verbal consent" on the driver's page (Q-ORC45 answered (a) by the owner, 2026-12-04; ORC-CN0, D-ORC72a).
@@ -96,37 +96,6 @@ export async function recordVerbalConsent(
   if (body.texts) await texter.agree(admin, ctx.orgId, phone, ctx.actorId, ctx.now);
   await writeAudit(admin, {
     orgId: ctx.orgId, actorId: ctx.actorId, action: "driver_consent.verbal_recorded", entity: "drivers", entityId: driverId,
-    meta: { channels, phone: redactNumber(phone) },
-  });
-  return { ok: true, view: (await driverContactConsentView(admin, ctx.orgId, driverId))! };
-}
-
-/**
- * "They asked us to stop" (B4; D-ORC73, FCC 26-67 "any reasonable means"): the driver told a person. One `office`
- * revocation per channel named, with what they said and who heard it, written even when the newest fact is already
- * a revocation (the office's hearing it is its own fact). A texts stop also stops the number on the line, so the
- * line refuses to text it until the driver's own START — the office cannot lift what it records here.
- */
-export async function recordOfficeStop(
-  admin: SupabaseClient,
-  ctx: { orgId: string; actorId: string; now: Date },
-  driverId: string,
-  body: { texts: boolean; calls: boolean; said: string },
-): Promise<{ ok: true; view: DriverContactConsentView } | { ok: false; reason: VerbalConsentRefusal }> {
-  const { found, phone } = await driverPhone(admin, ctx.orgId, driverId);
-  if (!found) return { ok: false, reason: "unknown_driver" };
-  if (!phone) return { ok: false, reason: "no_phone" };
-  const channels = (["texts", "calls"] as const).filter((c) => body[c]);
-  const words = body.said.trim() || `Told the office to stop ${channels.join(" and ")}.`;
-  for (const channel of channels) {
-    await recordDriverContactConsent(admin, {
-      orgId: ctx.orgId, driverId, phone, channel, state: "revoked", method: "office", words, wordsVersion: null,
-      recordedBy: ctx.actorId, at: ctx.now.toISOString(),
-    });
-  }
-  if (body.texts) await stopNumberForOffice(admin, ctx.orgId, phone, ctx.actorId, ctx.now);
-  await writeAudit(admin, {
-    orgId: ctx.orgId, actorId: ctx.actorId, action: "driver_consent.office_stop", entity: "drivers", entityId: driverId,
     meta: { channels, phone: redactNumber(phone) },
   });
   return { ok: true, view: (await driverContactConsentView(admin, ctx.orgId, driverId))! };
