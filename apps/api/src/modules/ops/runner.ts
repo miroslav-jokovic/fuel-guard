@@ -60,9 +60,10 @@ import {
 } from "@silvicom/shared";
 import type { AuditEntry } from "../../lib/audit.js";
 import { openBreakerFor, openConnectorCase, type OpsTickMetrics } from "./breakerRails.js";
-import { auditAction, callExecutor, cancelPending, openEngineCase, suppressionFor } from "./runnerRails.js";
+import { auditAction, callExecutor, cancelPending, openEngineCase, shadowStop, suppressionFor } from "./runnerRails.js";
 import { OPS_RUNNER_INTERVAL_MS, type AnyPlaybookRuntime, type OpsActionExecutor, type OpsDeferralOf, type OpsPlannedAction, type OpsSourceHealthReader, type OpsSuppressionReader } from "./runtime.js";
 import type { OpsRunRow, OpsSettle, OpsStore } from "./store.js";
+import { runTurn, type OpsTurnDeps } from "./turn/runTurn.js";
 
 export interface OpsRunnerDeps {
   store: OpsStore;
@@ -87,6 +88,8 @@ export interface OpsRunnerDeps {
   breakerCases?: Set<string>;
   /** D-ORC42: this tick's counters (scheduler.ts makes one per tick). */
   metrics?: OpsTickMetrics;
+  /** ORC-W1: the model for a playbook with a worker (turn/runTurn.ts); absent = its code rule decides. */
+  turn?: OpsTurnDeps;
   worker: string;
   now(): Date;
 }
@@ -200,6 +203,12 @@ export async function runOne(d: OpsRunnerDeps, run: OpsRunRow): Promise<OpsRunVe
   if (held) await waitVerify(held.hold, hash, verified(held.hold, { recheckAt, ...(held.detail ?? {}) }));
   else await step("verify", attempt, "verify", "done", { factsHash: hash, detail: verified(null) });
 
+  // ORC-W1 (D-ORC62, D-ORC68): past every rail, a worker takes the turn; `planned` is its fallback rule (D-ORC54).
+  if (pb.worker && !held) {
+    const cf = { hash, stored, facts: read.facts };
+    const t = await runTurn(d, { run, pb, cycle, attempt, read, codePlan: planned, now, act: (a) => actOne(d, run, pb, a, cycle, cf, now) });
+    if (t.kind === "settled") return settle(t.verdict, t.settle, t.cancel ?? null);
+  }
   for (const a of planned) {
     const s = suppressed.get(a.stepKey);
     if (s) {
@@ -227,7 +236,7 @@ async function deferSuppressed(d: OpsRunnerDeps, run: OpsRunRow, pb: AnyPlaybook
   if (status === "expired") await auditAction(d, run, prior.actionId, status, { capability: a.capability, why: hold });
 }
 
-type ActResult = "next" | { verdict: OpsRunVerdict; settle: OpsSettle; cancel?: string };
+export type ActResult = "next" | { verdict: OpsRunVerdict; settle: OpsSettle; cancel?: string };
 
 /** This cycle's facts, as hashed, as stored on a step (D-ORC31), and as handed to the harm check (D-ORC33). */
 interface CycleFacts {
@@ -286,11 +295,11 @@ async function actOne(d: OpsRunnerDeps, run: OpsRunRow, pb: AnyPlaybookRuntime, 
     actionRisk: contract.risk,
   });
   const principal = policyPrincipal(c.key);
-  const record = (outcome: OpsStepOutcome, extra: { holdReason?: string; actionId?: string; why?: string } = {}) =>
+  const record = (outcome: OpsStepOutcome, extra: { holdReason?: string; actionId?: string; why?: string; wouldStop?: string | null } = {}) =>
     d.store.recordStep({
       orgId: run.org_id, run, stepKey: a.stepKey, attempt: cycle, kind: "act", outcome, mode, principal, factsHash: cf.hash,
       holdReason: extra.holdReason ?? null, actionId: extra.actionId ?? null,
-      detail: { playbook: c.key, capability: a.capability, driverId: a.driverId, ...(extra.why ? { why: extra.why } : {}), ...cf.stored },
+      detail: { playbook: c.key, capability: a.capability, driverId: a.driverId, ...(extra.why ? { why: extra.why } : {}), ...("wouldStop" in extra ? { wouldStop: extra.wouldStop } : {}), ...cf.stored },
     });
 
   // Read immediately before the action: a switch thrown between two actions stops the second (D-ORC11).
@@ -314,8 +323,9 @@ async function actOne(d: OpsRunnerDeps, run: OpsRunRow, pb: AnyPlaybookRuntime, 
   }
 
   if (mode === "watch") {
-    // Watch: what it WOULD do is the evidence promotion reads (D-ORC11). Nothing is opened, nothing is sent.
-    await record("would_act");
+    // Watch (Shadow): what it WOULD do, nothing opened or sent — with what the executor's own doors would have
+    // said (D-ORC110), so Shadow measures `on`'s policy and not a shorter one.
+    await record("would_act", { wouldStop: await shadowStop(d, run, a, contract, opsIdempotencyKey(run.id, a.stepKey, cycle)) });
     return "next";
   }
   if (!d.executors[a.capability]) {
