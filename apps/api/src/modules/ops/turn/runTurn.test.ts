@@ -84,6 +84,53 @@ describe("ORC-W1 — a turn reads, acts through the runner's one action path, an
     expect(w.steps("wait")).toHaveLength(1);
   });
 
+  it("a worker's prepare adds facts once per turn, which its tools read; a prepare that throws leaves the run's facts (ORC-I1)", async () => {
+    const w = workerWorld([reply([use("vehicle_now")]), reply([use("decide", { outcome: "escalate", reason: "x", summary: "y" })])]);
+    const worker = (w.runtime as unknown as { worker: OpsWorkerRuntime<WorldFacts> }).worker;
+    const prepare = vi.fn(async (f: WorldFacts) => ({ ...f, position: { ...f.position, idle: "prepared" as unknown as boolean } }));
+    worker.prepare = prepare;
+    await runOne(w.deps, await w.claim());
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(w.toldAt(1)).toContain("engine idling: prepared");
+
+    const v = workerWorld([reply([use("vehicle_now")]), reply([use("decide", { outcome: "escalate", reason: "x", summary: "y" })])]);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    (v.runtime as unknown as { worker: OpsWorkerRuntime<WorldFacts> }).worker.prepare = async () => { throw new Error("boom"); };
+    expect(await runOne(v.deps, await v.claim())).toBe("held");
+    expect(v.toldAt(1)).toContain("engine idling: true");
+  });
+
+  it("a plan may name its action's variant (w_<capability>_<variant>); any other key is replaced, and one action per cycle still holds", async () => {
+    const w = workerWorld([
+      reply([use("vehicle_now")]),
+      reply([use(MSG, { text: "Truck {truck} idled {minutes} min." })]),
+      reply([use(MSG, { text: "Again." })]),
+      reply([use("decide", { outcome: "waiting", minutes: 15, summary: "Messaged." })]),
+    ]);
+    const tool = (w.runtime as unknown as { worker: OpsWorkerRuntime<WorldFacts> }).worker.actionTools[0]!;
+    const plan = tool.plan.bind(tool);
+    tool.plan = (i, f, r) => ({ ...plan(i, f, r), stepKey: "w_message_driver_first" });
+    await runOne(w.deps, await w.claim());
+    expect(w.steps("act").map((s) => s.stepKey)).toEqual(["w_message_driver_first"]);
+    expect(w.steps("tool").map((s) => s.holdReason)).toEqual([null, null, "already_done"]);
+
+    const v = workerWorld([reply([use(MSG, { text: "Hi." })]), reply([use("decide", { outcome: "waiting", minutes: 15, summary: "x" })])]);
+    const vt = (v.runtime as unknown as { worker: OpsWorkerRuntime<WorldFacts> }).worker.actionTools[0]!;
+    const vplan = vt.plan.bind(vt);
+    vt.plan = (i, f, r) => ({ ...vplan(i, f, r), stepKey: "something_else" });
+    await runOne(v.deps, await v.claim());
+    expect(v.steps("act").map((s) => s.stepKey)).toEqual(["w_message_driver"]);
+  });
+
+  it("a held run never prepares: the worker's reads cost nothing where the rails hold (D-ORC68)", async () => {
+    const w = workerWorld([], { suppression: async () => ({ hold: "driving" }) });
+    const prepare = vi.fn(async (f: WorldFacts) => f);
+    (w.runtime as unknown as { worker: OpsWorkerRuntime<WorldFacts> }).worker.prepare = prepare;
+    await runOne(w.deps, await w.claim());
+    expect(prepare).not.toHaveBeenCalled();
+    expect(w.create).not.toHaveBeenCalled();
+  });
+
   it("the per-turn metric line is written (D-ORC77a)", async () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const w = workerWorld([reply([use("decide", { outcome: "escalate", reason: "Driver unreachable", summary: "Hand to dispatch." })])]);
