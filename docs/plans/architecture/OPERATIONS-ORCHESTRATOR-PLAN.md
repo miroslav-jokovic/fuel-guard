@@ -648,6 +648,59 @@ Full text of each is in `OPERATIONS-ORCHESTRATOR-PLAN-V1.md` §4 / §4b / §7.
   Internationals' TPMS does) or through a documented API with per-tire pressure + temperature + timestamp; a
   vendor that offers only its own app is refused, because every such vendor becomes a new collector (D-ORC79).
 
+### Owner rulings, 2026-12-03 evening (D-ORC80–D-ORC86, Q-ORC45–Q-ORC46)
+
+Miki answered the audit's list in one message. Each answer is recorded as a decision; where an answer moves a
+date or a step, the decision says how. Log: `orchestrator-log/2026-12-03-owner-rulings-evening.md`.
+
+- **D-ORC80. Consent comes by a signed web portal sent to every driver (Q-ORC38 → its candidate (c), chosen).**
+  Every driver gets a link and signs, built on the applicant signing pattern (token link → public route →
+  append-only evidence). So **CN1 is now the critical path**, and CN0 shrinks to its evidence table (D-ORC72b),
+  `notify_driver` (D-ORC65), the `calls` opt-out channel (D-ORC73) and the quiet-hours rule (D-ORC74).
+  - The +1 877 503 0525 filing names a verbal opt-in. A consent the filing does not describe is not one the
+    carrier accepts, so the form is used for texts only once **CN2's amendment is verified** (D-ORC72d stands).
+  - CN2 is submitted the day CN1's form can be screenshotted (the filing asks for opt-in screenshots). Both
+    earlier verifications took about five days (833: submitted 09-25, verified 09-30), so a CN2 sent Fri 12-04
+    lands around Wed 12-09 — inside D-ORC83's date, with two working days to spare, not more.
+  - Whether the "Record verbal consent" button is still built as a bridge is Q-ORC45.
+- **D-ORC81. The calls sentence is added (Q-ORC34 → (a)).** The form's words, and the verbal script if Q-ORC45
+  keeps it, ask texts and calls as two separate grants (D-ORC72e unchanged).
+- **D-ORC82. Telnyx is proven able before billing is settled (Q-ORC39 → deferred behind a new step V0).** Lane V
+  first answers, from Telnyx's documentation and read-only API calls only: an outbound AI call with per-call
+  facts (dynamic variables), answering-machine detection, signed webhooks, a tool the assistant calls for
+  "stop calling", call outcome events, no audio stored, per-minute price. No purchase, no connection, no
+  assistant created in V0. V1 starts only on V0's yes; funding (auto-recharge or not) is ruled then.
+- **D-ORC83. Idling goes `on` Mon 2026-12-14 (Q-ORC41 → (a)),** on the owner's condition that every step before
+  it is finished: W1, I1, the Shadow days, O1's kill-switch drill, and consent rows that exist. If one is missing
+  on 12-14 the date moves; the condition is not waived.
+- **D-ORC84. Dispatchers create their own 360 logins within days (Q-ORC42 → yes, by the office).** A new login
+  does not by itself fill `tms_dispatchers.user_id`, which is what `placardApproverFor` reads — lane P checks
+  whether anything links them and, if nothing does, that link is a named gap before `on`, not a hand-made list.
+  The 51% share is measured again before I3.
+- **D-ORC85. Tires start with trailers, on the Samsara ATIS cables (Q-ORC44).** The 121 trailers' ATIS lamps
+  already reach us through Samsara, so T1 reads them with no new vendor. The trucks half is Q-ORC46.
+- **D-ORC86. Releases do not wait for the night train.** Each orchestrator step is released the day it merges,
+  through the off-train path (refresh the candidate, owner approves and dispatches). D-ORC78's ORDER is kept —
+  W1a released before any code that writes its kinds — only the wait is gone. Effect, measured honestly: W1a
+  can reach production Fri 12-04 instead of Sun 12-06, which removes B4 two days early; Shadow still starts when
+  I1 merges and is released (target Tue 12-08), so D-ORC83's date does not move earlier unless I1 does.
+
+Still open after the rulings:
+
+- **Q-ORC37 (re-asked in plain words). Who reads ~40 past idling cases and marks each one?** For each case the
+  sheet shows the truck, where, how long, the temperature and what the system wanted to do; the reader marks
+  "fine, leave it" or "should have been texted", and what should have happened. ~1 hour, by Wed 12-09. It is the
+  only check that the AI's judgement matches the office's before it texts anyone (D-ORC59 (3)). Candidates: (a) a
+  dispatcher or the safety lead who knows the drivers (recommended); (b) Miki; (c) skip it, so `on` rests on the
+  replay alone — refused, nothing would check the judgement.
+- **Q-ORC45. Is "Record verbal consent" still built as a bridge?** Candidates: (a) yes — a small button on the
+  driver's page that matches today's filing, so a slow CN2 does not leave 12-14 with zero consented drivers
+  (recommended; ~half a day, same evidence table); (b) no — portal only; if CN2 is not verified by ~12-11, `on`
+  reaches nobody and D-ORC83's date moves.
+- **Q-ORC46. Trucks' tires — the owner's answer was cut off ("trucks we will monitor we…").** Candidates: (a) the
+  57 trucks with TPMS through Samsara now, the rest when sensors are bought under D-ORC79 (recommended); (b)
+  trucks wait for the sensor purchase; (c) something else the owner meant.
+
 ## 12. What this plan deliberately does not do
 
 - No new dashboard pages. No review queue. No promotion ladder.
