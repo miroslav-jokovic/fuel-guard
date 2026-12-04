@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import express, { type Express, type RequestHandler } from "express";
 import cors from "cors";
 import rateLimit from "express-rate-limit";
@@ -268,12 +269,11 @@ function mountApiRouters(app: Express, env: Env): void {
   app.use("/api/tolls", tollsRouter()); // toll tags on trucks, gated on equipment (TOLLS-PER-TRUCK-PLAN TL2)
   // Safety → Training (SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS): gated safety + the training module. Applicants are texted by
   // recruiting's texter on their own number (D-TR11); everybody else on messaging's driver-operations line (D-TR19).
-  // ORC-CN0 (Q-ORC45 (a)): a driver's consent to texts and automated calls, recorded from the driver's page.
-  app.use("/api/driver-consent", driverConsentRouter({
-    texter: driverLineTexter(orgTimezone),
-    carrierName: async (admin, orgId) => { const c = await getCarrierIdentity(admin, orgId); return "name" in c ? c.name : ""; },
-  }));
   app.use("/api/training", trainingRouter({ texter: { applicants: applicantTrainingTexter, drivers: driverLineTexter(orgTimezone) } }));
+  // ORC-CN0 (Q-ORC45 (a)): a driver's consent to texts and automated calls, recorded from the driver's page. The
+  // script names the carrier, so its name is handed in (messaging may not import org).
+  const carrierName = async (admin: SupabaseClient, orgId: string) => { const c = await getCarrierIdentity(admin, orgId); return "name" in c ? c.name : ""; };
+  app.use("/api/driver-consent", driverConsentRouter({ texter: driverLineTexter(orgTimezone), carrierName }));
   app.use("/api/lumper-cases", lumperCasesRouter()); // every load where we paid a lumper, and whether the revised RC is on file (LUMPER-REVISED-RC LRC3)
   app.use("/api/lumper-reminders/settings", lumperReminderSettingsRouter()); // the daily reminder's switch, on Settings › Notifications (LRC4, D-LRC9)
   app.use("/api/broker-mail", brokerMailRouter()); // the Broker mail page and Settings › Broker mail (BROKER-MAIL-READER-PLAN P2)

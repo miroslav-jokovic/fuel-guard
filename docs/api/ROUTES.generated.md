@@ -7,12 +7,12 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 
 | What a token may do | Routes |
 |---|---:|
-| within its scopes | 583 |
+| within its scopes | 585 |
 | any signed-in token | 48 |
 | full-access only | 294 |
 | refused | 18 |
 | not by token | 88 |
-| **all** | **1031** |
+| **all** | **1033** |
 
 - **within its scopes** — the route asks for sections; a token's Read/Write grid narrows them.
 - **any signed-in token** — no section or role gate in front of the route; the handler may still decide.
@@ -322,7 +322,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | PUT | `/api/surface-access/user` | `role[admin]` `step-up` | full-access only · confirmed action |
 | GET | `/api/surface-access/user/:userId` | `role[admin]` | full-access only |
 
-## Every route (1031)
+## Every route (1033)
 
 | Method | Path | Gates | Token |
 |---|---|---|---|
@@ -478,6 +478,8 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | PUT | `/api/driver-app/drivers/:driverId/overrides/:featureKey` | `section(dispatch/manage)` | within its scopes |
 | GET | `/api/driver-app/settings` | `section(roster/view)` | within its scopes |
 | PUT | `/api/driver-app/settings/:featureKey` | `section(roster/manage)` | within its scopes |
+| GET | `/api/driver-consent/:driverId` | `section(dispatch/view)` | within its scopes |
+| POST | `/api/driver-consent/:driverId/verbal` | `section(dispatch/manage)` | within its scopes |
 | POST | `/api/drug-alcohol/order` | `role[admin,recruiter,safety_manager]` | full-access only |
 | POST | `/api/drug-alcohol/order/:requestId/close` | `role[admin,recruiter,safety_manager]` | full-access only |
 | POST | `/api/drug-alcohol/order/:requestId/close/preview` | `role[admin,recruiter,safety_manager]` | full-access only |
