@@ -1,6 +1,6 @@
 {
  "name": "2026-12-04-f98a44ed56",
- "about": "Idling stop of 2026-12-04 in MO, 114 min: held throughout; ended engine_off.",
+ "about": "Idling stop of 2026-12-04 in a state answering as AL, 114 min: held throughout; ended engine_off.",
  "input": {
   "points": [
    {
@@ -17,18 +17,18 @@
       "driver": null,
       "hasApu": null,
       "episode": {
-       "state": "MO",
+       "state": "AL",
        "latest": {
-        "lat": 36.499272,
-        "lng": -97.179753,
+        "lat": 17.812341431923567,
+        "lng": 34.01132304045382,
         "speedMph": 0,
         "sampledAt": "2026-12-04T04:29:29.526+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T04:14:14+00:00",
        "startedAt": {
-        "lat": 36.499272,
-        "lng": -97.179753
+        "lat": 17.812341431923567,
+        "lng": 34.01132304045382
        },
        "textsSent": []
       },
@@ -60,18 +60,18 @@
       "driver": null,
       "hasApu": null,
       "episode": {
-       "state": "MO",
+       "state": "AL",
        "latest": {
-        "lat": 36.499272,
-        "lng": -97.179753,
+        "lat": 17.812341431923567,
+        "lng": 34.01132304045382,
         "speedMph": 0,
         "sampledAt": "2026-12-04T04:29:29.526+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T04:14:14+00:00",
        "startedAt": {
-        "lat": 36.499272,
-        "lng": -97.179753
+        "lat": 17.812341431923567,
+        "lng": 34.01132304045382
        },
        "textsSent": []
       },
@@ -106,8 +106,8 @@
       "now": "2026-12-04T04:39:46.124Z",
       "stops": [
        {
-        "lat": 39.7192,
-        "lng": -96.5513,
+        "lat": 14.667355587582385,
+        "lng": 33.126571579899036,
         "leftOrEndsAt": "2026-12-04T22:00:00+00:00",
         "arrivedOrDueAt": "2026-12-04T14:00:00+00:00",
         "arrivedNotDeparted": false
@@ -121,18 +121,18 @@
       },
       "hasApu": true,
       "episode": {
-       "state": "MO",
+       "state": "AL",
        "latest": {
-        "lat": 36.499262,
-        "lng": -97.179742,
+        "lat": 17.81235239563499,
+        "lng": 34.011315042122185,
         "speedMph": 0,
         "sampledAt": "2026-12-04T04:39:16.104+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T04:14:14+00:00",
        "startedAt": {
-        "lat": 36.499272,
-        "lng": -97.179753
+        "lat": 17.812341431923567,
+        "lng": 34.01132304045382
        },
        "textsSent": []
       },
@@ -167,8 +167,8 @@
       "now": "2026-12-04T04:41:16.087Z",
       "stops": [
        {
-        "lat": 39.7192,
-        "lng": -96.5513,
+        "lat": 14.667355587582385,
+        "lng": 33.126571579899036,
         "leftOrEndsAt": "2026-12-04T22:00:00+00:00",
         "arrivedOrDueAt": "2026-12-04T14:00:00+00:00",
         "arrivedNotDeparted": false
@@ -182,18 +182,18 @@
       },
       "hasApu": true,
       "episode": {
-       "state": "MO",
+       "state": "AL",
        "latest": {
-        "lat": 36.499289,
-        "lng": -97.17976,
+        "lat": 17.812323891347663,
+        "lng": 34.01132682636354,
         "speedMph": 0,
         "sampledAt": "2026-12-04T04:40:52.032+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T04:14:14+00:00",
        "startedAt": {
-        "lat": 36.499272,
-        "lng": -97.179753
+        "lat": 17.812341431923567,
+        "lng": 34.01132304045382
        },
        "textsSent": []
       },
@@ -228,8 +228,8 @@
       "now": "2026-12-04T04:53:16.094Z",
       "stops": [
        {
-        "lat": 39.7192,
-        "lng": -96.5513,
+        "lat": 14.667355587582385,
+        "lng": 33.126571579899036,
         "leftOrEndsAt": "2026-12-04T22:00:00+00:00",
         "arrivedOrDueAt": "2026-12-04T14:00:00+00:00",
         "arrivedNotDeparted": false
@@ -243,18 +243,18 @@
       },
       "hasApu": true,
       "episode": {
-       "state": "MO",
+       "state": "AL",
        "latest": {
-        "lat": 36.499258,
-        "lng": -97.179734,
+        "lat": 17.8123571188831,
+        "lng": 34.01130882394167,
         "speedMph": 0,
         "sampledAt": "2026-12-04T04:52:51.51+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T04:14:14+00:00",
        "startedAt": {
-        "lat": 36.499272,
-        "lng": -97.179753
+        "lat": 17.812341431923567,
+        "lng": 34.01132304045382
        },
        "textsSent": []
       },
@@ -289,8 +289,8 @@
       "now": "2026-12-04T06:15:06.720Z",
       "stops": [
        {
-        "lat": 39.7192,
-        "lng": -96.5513,
+        "lat": 14.667355587582385,
+        "lng": 33.126571579899036,
         "leftOrEndsAt": "2026-12-04T22:00:00+00:00",
         "arrivedOrDueAt": "2026-12-04T14:00:00+00:00",
         "arrivedNotDeparted": false
@@ -304,18 +304,18 @@
       },
       "hasApu": true,
       "episode": {
-       "state": "MO",
+       "state": "AL",
        "latest": {
-        "lat": 36.499257,
-        "lng": -97.17975,
+        "lat": 17.812356610874765,
+        "lng": 34.01132236363082,
         "speedMph": 0,
         "sampledAt": "2026-12-04T06:12:26.029+00:00",
         "engineState": "Off"
        },
        "idleSince": "2026-12-04T04:14:14+00:00",
        "startedAt": {
-        "lat": 36.499272,
-        "lng": -97.179753
+        "lat": 17.812341431923567,
+        "lng": 34.01132304045382
        },
        "textsSent": []
       },
@@ -348,8 +348,7 @@
  },
  "recorded": {
   "source": "production",
-  "exported_at": "2026-12-04T14:59:06.695Z",
   "playbook_version": 1,
-  "anonymised": true
+  "anonymisation": 2
  }
 }

@@ -1,6 +1,6 @@
 {
  "name": "2026-12-04-309414a69f",
- "about": "Idling stop of 2026-12-04 in AL, 17 min: held throughout; ended moved.",
+ "about": "Idling stop of 2026-12-04 in a state answering as AL, 17 min: held throughout; ended moved.",
  "input": {
   "points": [
    {
@@ -19,16 +19,16 @@
       "episode": {
        "state": "AL",
        "latest": {
-        "lat": 34.647769,
-        "lng": -79.36955800000001,
+        "lat": -56.625483819494406,
+        "lng": -174.72960555124146,
         "speedMph": 0,
         "sampledAt": "2026-12-04T14:45:04.044+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T14:29:33+00:00",
        "startedAt": {
-        "lat": 34.647726,
-        "lng": -79.36953299999999
+        "lat": -56.62549315442947,
+        "lng": -174.72952058212175
        },
        "textsSent": []
       },
@@ -62,16 +62,16 @@
       "episode": {
        "state": "AL",
        "latest": {
-        "lat": 34.647798,
-        "lng": -79.369539,
+        "lat": -56.62545391850521,
+        "lng": -174.72963069018974,
         "speedMph": 0,
         "sampledAt": "2026-12-04T14:46:37.022+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T14:29:33+00:00",
        "startedAt": {
-        "lat": 34.647726,
-        "lng": -79.36953299999999
+        "lat": -56.62549315442947,
+        "lng": -174.72952058212175
        },
        "textsSent": []
       },
@@ -104,8 +104,7 @@
  },
  "recorded": {
   "source": "production",
-  "exported_at": "2026-12-04T14:59:06.695Z",
   "playbook_version": 1,
-  "anonymised": true
+  "anonymisation": 2
  }
 }

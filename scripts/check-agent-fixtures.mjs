@@ -86,8 +86,11 @@ export function check(dir) {
  * `orchestration/playbooks/<playbook>/fixtures/*.json`, exported from production runs by
  * `<playbook>/replay/exportCorpus.ts`. This repository is PUBLIC, so beyond the shape (named for its file, says what
  * it is about, has input and expect, replayed by `<playbook>.replay.test.ts` with nothing skipped) every fixture
- * must say it was anonymised and must hold nothing shaped like a UUID or a US phone number other than the
- * corpus's own placeholder (read from `<playbook>/replay/corpus.ts`, never restated here).
+ * must say it was anonymised under the corpus's CURRENT anonymisation, and must hold nothing shaped like a UUID, a US
+ * phone number other than the corpus's own placeholder, or a position inside the corpus's `NORTH_AMERICA` box (all
+ * three read from `<playbook>/replay/corpus.ts`, never restated here). Anonymisation 1 kept the exact latitude and
+ * shifted longitude only, so a stop was recoverable (D-ORC112 P1); the position check refuses that class of leak,
+ * not just that version. `fixtures/manifest.json` says when the corpus was exported and how many fixtures it holds.
  *
  * A playbook with a prompt pack (`prompt.v<N>.md`, ORC-I1) is an AI worker, and is held like the ads workers:
  *   · its card (`packages/shared/src/ops/playbooks/<playbook>Worker.ts`) names the NEWEST prompt and its version,
@@ -108,8 +111,19 @@ export function checkPlaybooks(dir) {
     if (promptNs.length) problems.push(...checkWorker(dir, b, Math.max(...promptNs)));
     const corpusSrc = existsSync(join(at, "replay/corpus.ts")) ? readFileSync(join(at, "replay/corpus.ts"), "utf8") : "";
     const placeholder = /export const PLACEHOLDER_PHONE = "(\+1\d{10})"/.exec(corpusSrc)?.[1] ?? null;
-    const files = readdirSync(join(at, "fixtures")).filter((f) => f.endsWith(".json")).sort();
+    const anonVersion = Number(/export const ANONYMISATION_VERSION = (\d+);/.exec(corpusSrc)?.[1] ?? NaN);
+    const boxSrc = /export const NORTH_AMERICA = \{ south: (-?[\d.]+), north: (-?[\d.]+), west: (-?[\d.]+), east: (-?[\d.]+) \}/.exec(corpusSrc);
+    if (!Number.isFinite(anonVersion) || !boxSrc) say("replay/corpus.ts declares no ANONYMISATION_VERSION or NORTH_AMERICA box (the gate reads both from it)");
+    const [south, north, west, east] = boxSrc ? boxSrc.slice(1).map(Number) : [0, 0, 0, 0];
+    const files = readdirSync(join(at, "fixtures")).filter((f) => f.endsWith(".json") && f !== "manifest.json").sort();
     if (files.length === 0) say("fixtures/ holds no fixture");
+    const manifestPath = join(at, "fixtures", "manifest.json");
+    if (!existsSync(manifestPath)) say("fixtures/manifest.json is missing (when the corpus was exported, under which anonymisation)");
+    else {
+      const m = JSON.parse(readFileSync(manifestPath, "utf8"));
+      if (m.anonymisation !== anonVersion) say(`fixtures/manifest.json says anonymisation ${m.anonymisation}, the corpus writes ${anonVersion}`);
+      if (m.fixtures !== files.length) say(`fixtures/manifest.json counts ${m.fixtures} fixtures, the folder holds ${files.length}`);
+    }
     for (const f of files) {
       const text = readFileSync(join(at, "fixtures", f), "utf8");
       let fx;
@@ -118,7 +132,12 @@ export function checkPlaybooks(dir) {
       if (typeof fx.about !== "string" || fx.about.length < 10) say(`fixtures/${f} does not say what it is about`);
       if (!fx.input || typeof fx.input !== "object") say(`fixtures/${f} has no input`);
       if (typeof fx.expect !== "string") say(`fixtures/${f} has no expect`);
-      if (fx.recorded?.source !== "production" || fx.recorded?.anonymised !== true) say(`fixtures/${f} is not a recorded, anonymised production run`);
+      if (fx.recorded?.source !== "production" || fx.recorded?.anonymisation !== anonVersion) say(`fixtures/${f} is not a production run anonymised under anonymisation ${anonVersion}`);
+      if ("exported_at" in (fx.recorded ?? {})) say(`fixtures/${f} repeats exported_at (it belongs in fixtures/manifest.json)`);
+      for (const m of text.matchAll(/"lat":\s*(-?[\d.]+),\s*"lng":\s*(-?[\d.]+)/g)) {
+        const [lat, lng] = [Number(m[1]), Number(m[2])];
+        if (lat >= south && lat <= north && lng >= west && lng <= east) { say(`fixtures/${f} holds a position in North America (${lat}, ${lng}): the repository is public, rotate it`); break; }
+      }
       if (/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(text)) say(`fixtures/${f} holds a UUID (the repository is public: pseudonymise it)`);
       const phones = [...text.matchAll(/\+1\d{10}/g)].map((m) => m[0]).filter((p) => p !== placeholder);
       if (phones.length) say(`fixtures/${f} holds a phone number (the repository is public: use the placeholder)`);
@@ -182,12 +201,15 @@ function selfTestPlaybooks() {
   const tmp = mkdtempSync(join(tmpdir(), "playbook-fixtures-"));
   const b = "idling";
   const fresh = () => { rmSync(join(tmp, "p"), { recursive: true, force: true }); cpSync(PLAYBOOKS, join(tmp, "p"), { recursive: true }); return join(tmp, "p"); };
-  const first = (d) => readdirSync(join(d, b, "fixtures")).find((f) => f.endsWith(".json"));
+  const first = (d) => readdirSync(join(d, b, "fixtures")).find((f) => f.endsWith(".json") && f !== "manifest.json");
   const edit = (d, rel, fn) => { const p = join(d, b, rel); writeFileSync(p, fn(readFileSync(p, "utf8"))); };
   const cases = [
     ["a real phone number", (d) => edit(d, `fixtures/${first(d)}`, (s) => s.replace(/"about": "/, '"about": "+14709046629 ')), /holds a phone number/],
     ["a UUID", (d) => edit(d, `fixtures/${first(d)}`, (s) => s.replace(/"about": "/, '"about": "7c636caa-f810-4bee-9b69-857c6fc5d7ce ')), /holds a UUID/],
-    ["a fixture not marked anonymised", (d) => edit(d, `fixtures/${first(d)}`, (s) => s.replace('"anonymised": true', '"anonymised": false')), /not a recorded, anonymised production run/],
+    ["a fixture under an old anonymisation", (d) => edit(d, `fixtures/${first(d)}`, (s) => s.replace('"anonymisation": 2', '"anonymisation": 1')), /not a production run anonymised under anonymisation 2/],
+    ["a raw position in North America", (d) => edit(d, `fixtures/${first(d)}`, (s) => s.replace(/"lat": -?[\d.]+,\s*"lng": -?[\d.]+/, '"lat": 41.88, "lng": -87.63')), /holds a position in North America/],
+    ["an export time repeated per fixture", (d) => edit(d, `fixtures/${first(d)}`, (s) => s.replace('"source": "production",', '"source": "production", "exported_at": "2026-12-04",')), /repeats exported_at/],
+    ["a manifest that miscounts", (d) => edit(d, "fixtures/manifest.json", (s) => s.replace(/"fixtures": \d+/, '"fixtures": 1')), /counts 1 fixtures/],
     ["a fixture whose name is not its file", (d) => edit(d, `fixtures/${first(d)}`, (s) => s.replace(/"name": "[^"]+"/, '"name": "something-else"')), /is named "something-else"/],
     ["a skipped replay", (d) => edit(d, `${b}.replay.test.ts`, (s) => s.replace("it.each(", "it.skip.each(")), /skips, focuses or defers/],
     ["a newer prompt nobody reads", (d) => writeFileSync(join(d, b, "prompt.v99.md"), "prompt"), /prompt\.ts does not read prompt\.v99\.md/],

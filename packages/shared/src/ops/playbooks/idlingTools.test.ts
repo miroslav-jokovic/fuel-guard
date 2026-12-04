@@ -8,7 +8,7 @@ import { IDLING_LEGIT_REASONS, IDLING_READ_TOOLS, idlingPolicy, ruleAnswer, stop
 // apps/api/src/orchestration/playbooks/idling/idlingTools.replay.test.ts.
 
 const NOW = new Date("2026-12-01T17:00:00Z");
-const ELGIN = { lat: 42.0372, lng: -88.2812 };
+const ELGIN = { lat: 40, lng: -100 };
 const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
 
 function facts(over: Partial<IdleTextFacts> = {}): IdlingFacts {

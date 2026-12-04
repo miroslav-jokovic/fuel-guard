@@ -1,6 +1,6 @@
 {
  "name": "2026-12-04-7dd3eff940",
- "about": "Idling stop of 2026-12-04 in IL, 18 min: held throughout; ended moved.",
+ "about": "Idling stop of 2026-12-04 in a state answering as AL, 18 min: held throughout; ended moved.",
  "input": {
   "points": [
    {
@@ -17,18 +17,18 @@
       "driver": null,
       "hasApu": null,
       "episode": {
-       "state": "IL",
+       "state": "AL",
        "latest": {
-        "lat": 38.50137,
-        "lng": -84.626754,
+        "lat": 22.742291986560204,
+        "lng": 131.53394535228176,
         "speedMph": 0,
         "sampledAt": "2026-12-04T12:17:44.061+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T12:02:28+00:00",
        "startedAt": {
-        "lat": 38.50139,
-        "lng": -84.62672500000001
+        "lat": 22.742303382627036,
+        "lng": 131.53391496858578
        },
        "textsSent": []
       },
@@ -60,18 +60,18 @@
       "driver": null,
       "hasApu": null,
       "episode": {
-       "state": "IL",
+       "state": "AL",
        "latest": {
-        "lat": 38.501455,
-        "lng": -84.626844,
+        "lat": 22.74219104137687,
+        "lng": 131.53389691027647,
         "speedMph": 6.822,
         "sampledAt": "2026-12-04T12:20:54.026+00:00",
         "engineState": "On"
        },
        "idleSince": "2026-12-04T12:02:28+00:00",
        "startedAt": {
-        "lat": 38.50139,
-        "lng": -84.62672500000001
+        "lat": 22.742303382627036,
+        "lng": 131.53391496858578
        },
        "textsSent": []
       },
@@ -104,8 +104,7 @@
  },
  "recorded": {
   "source": "production",
-  "exported_at": "2026-12-04T14:59:06.695Z",
   "playbook_version": 1,
-  "anonymised": true
+  "anonymisation": 2
  }
 }

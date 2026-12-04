@@ -1,6 +1,6 @@
 {
  "name": "2026-12-04-b7798e6794",
- "about": "Idling stop of 2026-12-04 in VA, 19 min: held throughout; ended engine_off.",
+ "about": "Idling stop of 2026-12-04 in a state answering as CT, 19 min: held throughout; ended engine_off.",
  "input": {
   "points": [
    {
@@ -17,18 +17,18 @@
       "driver": null,
       "hasApu": null,
       "episode": {
-       "state": "VA",
+       "state": "CT",
        "latest": {
-        "lat": 37.939359,
-        "lng": -83.66052,
+        "lat": -1.443919605697463,
+        "lng": -50.1711948738047,
         "speedMph": 0,
         "sampledAt": "2026-12-04T11:47:27.005+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T11:30:01+00:00",
        "startedAt": {
-        "lat": 37.939359,
-        "lng": -83.66052
+        "lat": -1.443919605697463,
+        "lng": -50.1711948738047
        },
        "textsSent": []
       },
@@ -60,18 +60,18 @@
       "driver": null,
       "hasApu": null,
       "episode": {
-       "state": "VA",
+       "state": "CT",
        "latest": {
-        "lat": 37.939359,
-        "lng": -83.66052,
+        "lat": -1.443919605697463,
+        "lng": -50.1711948738047,
         "speedMph": 0,
         "sampledAt": "2026-12-04T11:47:27.005+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T11:30:01+00:00",
        "startedAt": {
-        "lat": 37.939359,
-        "lng": -83.66052
+        "lat": -1.443919605697463,
+        "lng": -50.1711948738047
        },
        "textsSent": []
       },
@@ -104,8 +104,7 @@
  },
  "recorded": {
   "source": "production",
-  "exported_at": "2026-12-04T14:59:06.695Z",
   "playbook_version": 1,
-  "anonymised": true
+  "anonymisation": 2
  }
 }
