@@ -3,7 +3,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   ORG_CALL_LINES,
   changeEquipmentRequestSchema,
+  driverHosState,
   orgCallLines,
+  type DriverHosResponse,
   endShiftRequestSchema,
   scoreLeaderboardEnabled,
   startShiftRequestSchema,
@@ -25,6 +27,7 @@ import {
   type DutyResult,
 } from "../dutySessions.js";
 import { meLoadsRouter } from "./meLoads.js";
+import { readDriverHosClock } from "../../samsara/index.js";
 import { getDriverLeaderboard, getDriverScore } from "../../performance/index.js";
 import { getResolvedFeatures } from "../driverAppFeatures.js";
 import { requestClosure } from "../accountClosure.js";
@@ -238,6 +241,25 @@ export function meRouter(): Router {
         return;
       }
       res.json(await getDriverScore(admin, orgId, driverId));
+    }),
+  );
+
+  // ── Hours of service left (DF-12, S8b, D-DA8) ─────────────────────────────────────────────────
+  // Samsara's clocks as the 5-minute poll last stored them, with their age — shown, never computed or edited.
+  router.get(
+    "/hos",
+    ...driverOnly,
+    asyncHandler(async (req, res) => {
+      const admin = getSupabaseAdmin(getAppLocals(req).env);
+      const orgId = req.auth!.orgId!;
+      const driverId = await resolveDriverId(admin, orgId, req.auth!.userId);
+      if (!driverId) {
+        res.status(404).json(apiError("no_driver_record", "No driver record is linked to this account"));
+        return;
+      }
+      const { linked, hos } = await readDriverHosClock(admin, orgId, driverId);
+      const body: DriverHosResponse = { state: driverHosState(linked, hos, new Date()), hos };
+      res.json(body);
     }),
   );
 
