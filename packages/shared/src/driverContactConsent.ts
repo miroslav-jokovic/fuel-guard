@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 /**
  * A driver's consent to be texted and to be called by an automated assistant (OPERATIONS-ORCHESTRATOR-PLAN
  * D-ORC72, D-ORC80/81; table `driver_contact_consents`, 0713).
@@ -49,8 +51,8 @@ export interface ContactConsentNow {
   callsPhone: string | null;
 }
 
-/** The newest fact per channel decides. Ties on the instant go to the revocation: unclear is "no" (D-ORC73). */
-export function contactConsentNow(facts: readonly ContactConsentFact[]): ContactConsentNow {
+/** The newest fact per channel, the one that decides. Ties on the instant go to the revocation: unclear is "no" (D-ORC73). */
+export function newestContactFacts(facts: readonly ContactConsentFact[]): Map<ContactChannel, ContactConsentFact> {
   const newest = new Map<ContactChannel, ContactConsentFact>();
   for (const f of facts) {
     const prev = newest.get(f.channel);
@@ -58,6 +60,12 @@ export function contactConsentNow(facts: readonly ContactConsentFact[]): Contact
     const prevAt = prev ? Date.parse(prev.recordedAt) : -Infinity;
     if (!prev || at > prevAt || (at === prevAt && f.state === "revoked")) newest.set(f.channel, f);
   }
+  return newest;
+}
+
+/** What a driver has agreed to now, folded from `newestContactFacts`. */
+export function contactConsentNow(facts: readonly ContactConsentFact[]): ContactConsentNow {
+  const newest = newestContactFacts(facts);
   const of = (c: ContactChannel) => newest.get(c);
   const phoneOf = (c: ContactChannel) => (of(c)?.state === "granted" ? of(c)!.phone : null);
   return { texts: of("texts")?.state ?? "none", calls: of("calls")?.state ?? "none", textsPhone: phoneOf("texts"), callsPhone: phoneOf("calls") };
@@ -69,4 +77,49 @@ export function contactConsentNow(facts: readonly ContactConsentFact[]): Contact
  */
 export function contactAllowed(now: ContactConsentNow, channel: ContactChannel, phone: string): boolean {
   return channel === "texts" ? now.texts === "granted" && now.textsPhone === phone : now.calls === "granted" && now.callsPhone === phone;
+}
+
+// ─── Recording a driver's spoken yes (Q-ORC45 (a), owner 2026-12-04; ORC-CN0) ─────────────────────────────────
+
+/**
+ * The calls question (D-ORC81, Q-ORC34 (a)), asked right after the filed texts script and answered on its own. Voice
+ * calls are not part of the carrier's TEXT filing, so this sentence is a consent wording change, not a filing change.
+ */
+export const DRIVER_CALLS_QUESTION =
+  '"And may we also call you at this number with an automated assistant about the same notices? Saying no changes nothing, and you can tell it to stop calling at any time."';
+
+/**
+ * The words a verbal grant stores (`driver_contact_consents.words`), per channel, and their version. The texts words
+ * are the filed script's confirmation unchanged (`DRIVER_TEXT_CONSENT`, D-TR19 — the filing describes exactly that
+ * opt-in, Q-ORC45's reason to keep it); the calls words are the question above. Changing a word is a new version.
+ */
+export const DRIVER_VERBAL_CALLS_CONSENT = {
+  version: "driver-calls-verbal-2026-12-04",
+  text: "I asked them the calls question above and they said yes: they agreed to be called at this number by an automated assistant about their safety training and driving work. They can say \"stop calling\" on any call.",
+} as const;
+
+/**
+ * What the office sends when it records a spoken yes. Two answers, never one: a driver may say yes to texts and no
+ * to calls (D-ORC72e). At least one must be yes — a "no" to both is recorded by not pressing the button.
+ */
+export const recordVerbalConsentSchema = z
+  .object({ texts: z.boolean(), calls: z.boolean() })
+  .refine((b) => b.texts || b.calls, { message: "Tick what they said yes to" });
+export type RecordVerbalConsentRequest = z.infer<typeof recordVerbalConsentSchema>;
+
+/** One channel's standing on the driver page. */
+export interface ContactChannelView {
+  state: ContactConsentState | "none";
+  /** When the newest fact was recorded, and how (`verbal`, `web_form`, `sms_stop` …). */
+  at: string | null;
+  method: ContactConsentMethod | null;
+}
+
+/** `GET /api/drivers/:id/contact-consent`. `phone` is the driver's number as it would be texted, or null. */
+export interface DriverContactConsentView {
+  phone: string | null;
+  texts: ContactChannelView;
+  calls: ContactChannelView;
+  /** The number replied STOP on the driver line: only their START lifts it, never the office (0666). */
+  lineStopped: boolean;
 }

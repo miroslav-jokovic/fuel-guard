@@ -1,0 +1,67 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ref } from "vue";
+import { flushPromises, mount } from "@vue/test-utils";
+import type { DriverContactConsentView, DriverDetail } from "@silvicom/shared";
+import DriverContactConsent from "@/features/roster/DriverContactConsent.vue";
+
+/**
+ * "Record verbal consent" on the driver page (ORC-CN0, Q-ORC45 (a)): the office reads the filed script and the calls
+ * question, ticks what the driver said yes to, and the two answers go as two flags — never one.
+ */
+const view = (o: Partial<DriverContactConsentView> = {}): DriverContactConsentView => ({
+  phone: "+17085550100",
+  texts: { state: "none", at: null, method: null },
+  calls: { state: "none", at: null, method: null },
+  lineStopped: false,
+  ...o,
+});
+const state = vi.hoisted(() => ({ data: null as unknown, manages: true, views: true }));
+const record = vi.hoisted(() => ({ isPending: { value: false }, mutateAsync: vi.fn(async (_v: unknown) => ({})) }));
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock("@/composables/useDriverContactConsent", () => ({
+  useDriverContactConsent: () => ({ data: ref(state.data), isError: ref(false) }),
+  useRecordVerbalConsent: () => record,
+}));
+vi.mock("@/stores/toast", () => ({ useToastStore: () => toast }));
+vi.mock("@/stores/session", () => ({ useSessionStore: () => ({ can: () => state.manages, canView: () => state.views }) }));
+
+const driver = { id: "d-1", full_name: "Dana Driver" } as unknown as DriverDetail;
+
+beforeEach(() => {
+  state.data = view();
+  state.manages = true;
+  state.views = true;
+  record.mutateAsync.mockClear();
+});
+
+describe("DriverContactConsent", () => {
+  it("shows each channel's standing, and the script to read once the office starts recording", async () => {
+    state.data = view({ texts: { state: "granted", at: "2026-12-04T15:00:00Z", method: "verbal" } });
+    const w = mount(DriverContactConsent, { props: { driver } });
+    expect(w.text()).toContain("Agreed");
+    expect(w.text()).toContain("Not asked");
+    await w.get("[data-test='record-consent']").trigger("click");
+    expect(w.get("[data-test='consent-script']").text()).toContain("Reply STOP to end");
+    expect(w.text()).toContain("automated assistant");
+  });
+
+  it("sends texts and calls as two answers — a calls-only yes stays calls-only", async () => {
+    const w = mount(DriverContactConsent, { props: { driver } });
+    await w.get("[data-test='record-consent']").trigger("click");
+    expect(w.get("[data-test='consent-save']").attributes("disabled")).toBeDefined();
+    await w.get("input[data-test='consent-calls']").setValue(true);
+    await w.get("[data-test='consent-save']").trigger("click");
+    await flushPromises();
+    expect(record.mutateAsync).toHaveBeenCalledWith({ driverId: "d-1", input: { texts: false, calls: true } });
+    expect(toast.success).toHaveBeenCalled();
+  });
+
+  it("shows the standing but no button to somebody who cannot manage Dispatch, and nothing to somebody who cannot see it", () => {
+    state.manages = false;
+    const w = mount(DriverContactConsent, { props: { driver } });
+    expect(w.find("[data-test='contact-consent']").exists()).toBe(true);
+    expect(w.find("[data-test='record-consent']").exists()).toBe(false);
+    state.views = false;
+    expect(mount(DriverContactConsent, { props: { driver } }).find("[data-test='contact-consent']").exists()).toBe(false);
+  });
+});
