@@ -5,6 +5,7 @@ import {
   changeEquipmentRequestSchema,
   driverHosState,
   orgCallLines,
+  type DriverHomeTimeResponse,
   type DriverHosResponse,
   type DriverIdleResponse,
   driverIdleQuerySchema,
@@ -30,6 +31,7 @@ import {
 } from "../dutySessions.js";
 import { meLoadsRouter } from "./meLoads.js";
 import { readDriverHosClock } from "../../samsara/index.js";
+import { readDriverHomeTime } from "../../roster/index.js";
 import { readIdleDriverBoard } from "../../idle/index.js";
 import { getDriverLeaderboard, getDriverScore } from "../../performance/index.js";
 import { getResolvedFeatures } from "../driverAppFeatures.js";
@@ -244,6 +246,24 @@ export function meRouter(): Router {
         return;
       }
       res.json(await getDriverScore(admin, orgId, driverId));
+    }),
+  );
+
+  // ── Home time, read side (DF-18, S8e, D-HT21) ─────────────────────────────────────────────────
+  // The live period and the last that ended, by the office's one state rule. Asking for home time waits on B-MK8.
+  router.get(
+    "/home-time",
+    ...driverOnly,
+    asyncHandler(async (req, res) => {
+      const admin = getSupabaseAdmin(getAppLocals(req).env);
+      const orgId = req.auth!.orgId!;
+      const driverId = await resolveDriverId(admin, orgId, req.auth!.userId);
+      if (!driverId) {
+        res.status(404).json(apiError("no_driver_record", "No driver record is linked to this account"));
+        return;
+      }
+      const body: DriverHomeTimeResponse = await readDriverHomeTime(admin, orgId, driverId, new Date());
+      res.json(body);
     }),
   );
 

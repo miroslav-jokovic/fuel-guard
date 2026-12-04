@@ -4,10 +4,12 @@ import {
   HOME_TIME_DEFAULTS,
   chunks,
   compareHomeTimes,
+  driverHomeTime,
   homeTimeReturnRefusal,
   homeTimeStartRefusal,
   homeTimeState,
   homeTimeTimesRefusal,
+  type DriverHomeTimeResponse,
   type HomeTimeChange,
   type HomeTimeDisposition,
   type HomeTimeDriverOption,
@@ -94,6 +96,28 @@ export async function readLiveHomeTimes(admin: SupabaseClient, orgId: string): P
     .order("start_at", { ascending: false });
   if (error) throw new Error(`driver_time_off: ${error.message}`);
   return (data ?? []) as unknown as HomeTimeRow[];
+}
+
+/**
+ * ONE driver's home time for their own app (DRIVER-APP-ENTERPRISE-PLAN DF-18, S8e): every 360 period of theirs that is
+ * live, and the last that ended within RECENT_DAYS — the same provider rule as the office's tab, so the driver and the
+ * office see the same periods. Picking and naming them is `driverHomeTime` (shared). Org-scoped; throws on a read error
+ * so the app never says "no home time" because a read failed.
+ */
+export async function readDriverHomeTime(admin: SupabaseClient, orgId: string, driverId: string, now: Date): Promise<DriverHomeTimeResponse> {
+  const since = new Date(now.getTime() - RECENT_DAYS * DAY_MS).toISOString();
+  const { data, error } = await admin
+    .from("driver_time_off")
+    .select("start_at, expected_return_at, end_at, canceled_at")
+    .eq("org_id", orgId)
+    .eq("provider", PROVIDER)
+    .eq("driver_id", driverId)
+    .or(`end_at.is.null,end_at.gte.${since}`)
+    .order("start_at", { ascending: false })
+    .limit(RECENT_LIMIT);
+  if (error) throw new Error(`driver_time_off: ${error.message}`);
+  const rows = (data ?? []) as { start_at: string; expected_return_at: string; end_at: string | null; canceled_at: string | null }[];
+  return driverHomeTime(rows.map((r) => ({ startAt: r.start_at, expectedReturnAt: r.expected_return_at, endAt: r.end_at, canceledAt: r.canceled_at })), now);
 }
 
 /**
