@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import { IDLE_CALL_AFTER_TEXT_MIN, IDLE_TEXT_HOLDS } from "../../idleTexts.js";
+import { notifyDriverAction } from "../../driverMessagingContract.js";
+import { opsDecideSchema } from "../worker.js";
+import { idlingPlaybook, type IdlingFacts } from "./idling.js";
+import { IDLING_LEGIT_REASONS } from "./idlingTools.js";
+import { IDLING_WORKER_READ_TOOLS, idlingWorkerCard } from "./idlingWorker.js";
+
+// ORC-I1: the idling worker's card on W1's contract (D-ORC48), and its tools' facts (D-ORC49, D-ORC69, D-ORC70).
+
+const NOW = new Date("2026-12-01T17:00:00Z");
+const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
+const P = { lat: 42.0372, lng: -88.2812 };
+const facts: IdlingFacts = {
+  open: true, position: { sampledAt: ago(0.2) }, driverId: "d", carrier: "C", unitNumber: "816", idleMinutes: 25.4, place: "Airport Rd, Elgin, IL",
+  gate: {
+    now: NOW,
+    episode: { idleSince: ago(25), startedAt: P, latest: { ...P, sampledAt: ago(0.2), engineState: "Idle", speedMph: 0 }, textsSent: [], state: "IL" },
+    hos: { dutyStatus: "on_duty", fetchedAt: ago(3), samsaraDriverId: "s", onThisTruck: true },
+    incidentDriverId: null, stops: [], yards: [], airTempF: 50, hasApu: false, ptoActive: false,
+    driver: { phone: "+15555550100", consent: "agreed", idleTextsToday: [] },
+  },
+};
+const allFacts = IDLING_WORKER_READ_TOOLS.flatMap((t) => t.read(facts).facts);
+
+describe("the idling worker's card (ORC-I1)", () => {
+  it("keeps the P1 gate (the fallback rule, D-ORC54) and changes only what the worker adds", () => {
+    expect(idlingWorkerCard.gate).toBe(idlingPlaybook.gate);
+    expect(idlingWorkerCard.holdReasons).toEqual(idlingPlaybook.holdReasons);
+    expect(idlingWorkerCard.version).toBe(idlingPlaybook.version + 1);
+  });
+
+  it("reaches a driver only through notify_driver, app and SMS together (D-ORC55, D-ORC65)", () => {
+    expect(idlingWorkerCard.actions).toEqual([notifyDriverAction.key]);
+    expect(idlingWorkerCard.tools.action).toEqual([notifyDriverAction.key]);
+    expect(idlingWorkerCard.channels).toEqual(["app", "sms"]);
+  });
+
+  it("is an idling case, escalated to dispatch at D-IT12's 30-minute mark", () => {
+    expect(idlingWorkerCard.caseCategory).toBe("idling");
+    expect(idlingWorkerCard.escalation).toEqual([{ afterMin: IDLE_CALL_AFTER_TEXT_MIN, toRole: "dispatcher" }]);
+  });
+
+  it("may close as legit only for the derived reasons, and decide accepts each", () => {
+    expect(idlingWorkerCard.legitReasons).toEqual(IDLING_LEGIT_REASONS.map((r) => r.key));
+    for (const reason of idlingWorkerCard.legitReasons) {
+      expect(opsDecideSchema.safeParse({ outcome: "legit", reason, factIds: ["equipment.has_apu"], summary: "s" }).success).toBe(true);
+    }
+    for (const k of idlingWorkerCard.legitReasons.filter((r) => r !== "stated_mechanical_reason")) expect(Object.keys(IDLE_TEXT_HOLDS)).toContain(k);
+  });
+
+  it("lists exactly the read tools it has, within its recheck bounds of 10–30 minutes (§5)", () => {
+    expect(idlingWorkerCard.tools.read).toEqual(IDLING_WORKER_READ_TOOLS.map((t) => t.def.key));
+    expect(idlingWorkerCard.recheckMin).toEqual({ min: 10, max: 30 });
+    expect(idlingWorkerCard.recheckAfterMin).toBeGreaterThanOrEqual(idlingWorkerCard.recheckMin.min);
+  });
+});
+
+describe("the worker's tools as facts (D-ORC49, D-ORC70)", () => {
+  it("every fact has a unique id, a source and a sample time", () => {
+    expect(new Set(allFacts.map((f) => f.id)).size).toBe(allFacts.length);
+    for (const f of allFacts) expect(Number.isFinite(Date.parse(f.observedAt))).toBe(true);
+  });
+
+  it("fills every message slot from a fact a tool returns", () => {
+    for (const s of idlingWorkerCard.slots) expect(allFacts.map((f) => f.id)).toContain(s.fromFact);
+    const byId = new Map(allFacts.map((f) => [f.id, f.value]));
+    expect(byId.get("vehicle_now.unit")).toBe("816");
+    expect(byId.get("vehicle_now.idle_minutes")).toBe(25);
+    expect(byId.get("vehicle_now.place")).toBe("Airport Rd, Elgin, IL");
+  });
+
+  it("dates the truck's facts by its sample and the driver's by the HOS read, so the stale check judges them", () => {
+    const at = (id: string) => allFacts.find((f) => f.id === id)!.observedAt;
+    expect(at("vehicle_now.engine_state")).toBe(facts.gate!.episode.latest.sampledAt);
+    expect(at("driver_on_truck.duty_status")).toBe(facts.gate!.hos!.fetchedAt);
+  });
+
+  it("takes no input from the model: the harness scopes every tool to the problem (D-ORC49)", () => {
+    for (const t of IDLING_WORKER_READ_TOOLS) {
+      expect(t.def.input.safeParse({}).success).toBe(true);
+      expect(t.def.input.safeParse({ vehicleId: "another" }).success).toBe(false);
+    }
+  });
+});
