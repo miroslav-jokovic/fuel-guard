@@ -170,12 +170,13 @@ describe("the on-call people an urgent text cannot reach (Q-ORC21)", () => {
 });
 
 describe("the briefing alerts — routed, not listed", () => {
-  it("defaults the daily to admins and fleet managers by email, and reaches nobody who cannot open Briefings", () => {
+  it("defaults the daily to admins and fleet managers by email, readers decided by the routing alone (ORC-W0)", () => {
     const members: AlertMember[] = [member("admin"), member("fleet_manager"), member("dispatcher"), member("safety_manager")];
     const out = resolveAlertRecipients("ops_briefing_daily", [], members, {});
     expect([...out.keys()].sort()).toEqual(["u-admin", "u-fleet_manager"]);
     expect([...out.get("u-admin")!]).toEqual(["email"]);
-    expect(alertDefinition("ops_briefing_daily").surface).toBe("ops.briefings");
+    // The Briefings page left the product (D-ORC57), so its grant no longer picks the email's readers.
+    expect(alertDefinition("ops_briefing_daily").surface).toBeUndefined();
   });
 
   it("lets the carrier name the owner on the weekly and switch the role off (Q-ORC11)", () => {

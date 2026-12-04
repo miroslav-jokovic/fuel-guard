@@ -195,8 +195,8 @@ describe("who can act in a section", () => {
 
 describe("the screens a review covers", () => {
   it("is every grantable screen, every admin-only screen and every manageAny screen, and nothing detail-level", () => {
-    const managersOf = SURFACES.filter((s) => s.gate.kind === "manageAny");
-    expect(managersOf.map((s) => s.key)).toContain("ops.review");
+    // None today: the only one, Operations › Review decisions, became an admin-only child in ORC-W0 (D-ORC57).
+    const managersOf = SURFACES.filter((s) => s.gate.kind === "manageAny" && s.parent === undefined);
     for (const s of [...GRANTABLE_SURFACES, ...ADMIN_ONLY_SURFACES, ...managersOf]) expect(REVIEW_SCREENS).toContain(s);
     expect(REVIEW_SCREENS.length).toBe(new Set([...GRANTABLE_SURFACES, ...ADMIN_ONLY_SURFACES, ...managersOf]).size);
     expect(REVIEW_SCREENS.some((s) => s.parent !== undefined)).toBe(false);

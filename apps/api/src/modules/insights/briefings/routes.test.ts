@@ -89,8 +89,9 @@ describe("GET /api/briefings", () => {
     expect((await ask("admin", "/not-an-id")).status).toBe(404);
   });
 
-  it("is behind the Briefings screen: a fleet manager by default, a dispatcher not", async () => {
-    expect((await ask("fleet_manager")).status).toBe(200);
+  it("is behind the Briefings screen, admin-only since ORC-W0 (D-ORC57): a fleet manager and a dispatcher not", async () => {
+    expect((await ask("admin")).status).toBe(200);
+    expect((await ask("fleet_manager")).status).toBe(403);
     expect((await ask("dispatcher")).status).toBe(403);
   });
 });
