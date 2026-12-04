@@ -7,12 +7,12 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 
 | What a token may do | Routes |
 |---|---:|
-| within its scopes | 582 |
+| within its scopes | 586 |
 | any signed-in token | 48 |
 | full-access only | 318 |
 | refused | 18 |
 | not by token | 88 |
-| **all** | **1054** |
+| **all** | **1058** |
 
 - **within its scopes** — the route asks for sections; a token's Read/Write grid narrows them.
 - **any signed-in token** — no section or role gate in front of the route; the handler may still decide.
@@ -346,7 +346,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | PUT | `/api/surface-access/user` | `role[admin]` `step-up` | full-access only · confirmed action |
 | GET | `/api/surface-access/user/:userId` | `role[admin]` | full-access only |
 
-## Every route (1054)
+## Every route (1058)
 
 | Method | Path | Gates | Token |
 |---|---|---|---|
@@ -435,6 +435,10 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/auth/step-up` | — | any signed-in token |
 | GET | `/api/billing/earnings-by-dispatcher` | `section(billing/view)` | within its scopes |
 | GET | `/api/billing/invoices` | `section(billing/view)` | within its scopes |
+| GET | `/api/breakdowns/` | `module` `anySection(dispatch/view | maintenance/view)` | within its scopes |
+| POST | `/api/breakdowns/` | `module` `anySection(dispatch/manage | maintenance/manage)` | within its scopes |
+| GET | `/api/breakdowns/:id` | `module` `anySection(dispatch/view | maintenance/view)` | within its scopes |
+| POST | `/api/breakdowns/:id/acts` | `module` `anySection(dispatch/manage | maintenance/manage)` | within its scopes |
 | GET | `/api/briefings/` | `screen(ops.briefings)` | full-access only |
 | GET | `/api/briefings/:id` | `screen(ops.briefings)` | full-access only |
 | GET | `/api/broker-mail/admin` | `module` `section(settings/manage)` `screen(admin.settings.broker-mail)` | full-access only |

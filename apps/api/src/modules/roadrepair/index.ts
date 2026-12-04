@@ -14,3 +14,6 @@ export {
   type ShopBuildResult,
   type ShopBuilderDeps,
 } from "./shopBuilder.js";
+// RS5b: the breakdown case's office routes, and its reads/doors for the driver's route (S8a).
+export { breakdownsRouter } from "./routes/breakdowns.js";
+export { actOnBreakdown, isBreakdownFailure, listBreakdowns, openBreakdown, readBreakdown, type BreakdownFailure } from "./breakdowns.js";
