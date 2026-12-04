@@ -7,7 +7,7 @@ import {
   useQueryState,
   type DataTableColumn,
 } from "@silvicom/ui";
-import { briefingTitle, type BriefingListItem } from "@silvicom/shared";
+import { briefingTables, briefingTitle, type BriefingListItem } from "@silvicom/shared";
 import PageHeader from "@/components/ui/PageHeader.vue";
 import SlideOver from "@/components/SlideOver.vue";
 import { BADGE_BASE } from "@/lib/badges";
@@ -49,6 +49,26 @@ const columns: DataTableColumn[] = [
 const selectedId = computed<string | null>(() => openId.value || null);
 const detail = useBriefing(selectedId);
 const record = computed(() => detail.data.value?.record ?? null);
+/** A card shows a row's unit, then who has it, then the main figure; the rest stay in the row. */
+const CARD_ROLES: DataTableColumn["card"][] = ["title", "sentence", "figure"];
+/** The same lists the email carried (`briefingTables`), so the page and the inbox cannot differ. */
+const tables = computed(() =>
+  record.value
+    ? briefingTables(record.value.view.idleTrucks, record.value.view.tires).map((t) => ({
+        title: t.title,
+        note: t.note,
+        columns: t.head.map<DataTableColumn>((label, i) => ({
+          key: `c${i}`,
+          label,
+          card: CARD_ROLES[i] ?? "meta",
+        })),
+        rows: t.rows.map((cells, ri) => ({
+          id: String(ri),
+          ...Object.fromEntries(cells.map((c, i) => [`c${i}`, c])),
+        })),
+      }))
+    : [],
+);
 const open = (row: BriefingListItem) => (openId.value = row.id);
 const close = () => (openId.value = "");
 </script>
@@ -125,6 +145,19 @@ const close = () => (openId.value = "");
             <ul class="mt-3 list-disc space-y-1 pl-5 text-sm text-ink">
               <li v-for="(f, i) in record.facts" :key="i">{{ f }}</li>
             </ul>
+          </section>
+          <section
+            v-for="(t, ti) in tables"
+            :key="t.title"
+            :aria-labelledby="`briefing-table-${ti}`"
+          >
+            <h3 :id="`briefing-table-${ti}`" class="text-sm font-semibold text-ink">
+              {{ t.title }}
+            </h3>
+            <p class="mt-1 mb-3 text-sm text-ink-muted">{{ t.note }}</p>
+            <!-- ui-adoption: never-paged — a sent record's list, capped at BRIEFING_LIST_CAP rows when it was made. -->
+            <!-- ui-adoption: never-empty — briefingTables only makes a list that has rows. -->
+            <DataTable :columns="t.columns" :rows="t.rows" dense embedded />
           </section>
         </div>
       </QueryState>

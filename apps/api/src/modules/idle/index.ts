@@ -34,7 +34,7 @@ export { syncIdleEngine } from "./idleEngineSync.js";
  */
 export { IDLE_SOURCE_WINDOW_DAYS, idleCalendarStartIso } from "./idleWindow.js";
 export { organizationTimezone } from "./idleCapabilitySync.js";
-export { readFleetIdleVerdict, readIdleBreakdown, readIdleDriverBoard } from "./fuelIdleVerdict.js";
+export { readFleetIdleVerdict, readIdleBreakdown, readIdleDriverBoard, readIdleTruckBoard } from "./fuelIdleVerdict.js";
 /** Ask AI's `idle_report` (F21 R6b): the Idling page's verdict per period, week or month. */
 export { assistantIdleReport, idleReportCapability } from "./assistantIdleReport.js";
 // Ask 360's `query_data` dataset `idle_days` (D-AIN13): the Idling page's rollup days, one row per truck-day.

@@ -26,6 +26,7 @@ export { readCaseCommunications, type CaseCommunication, type CaseCommunicationS
 // The orchestrator's driver actions and what became of them (ORC-M2, D-ORC15/D-ORC18 amended 2026-12-02).
 export { messageDriver } from "./actions/messageDriver.js";
 export { textDriver } from "./actions/textDriver.js";
+export { notifyDriver } from "./actions/notifyDriver.js";
 export { recordDriverSmsReceipt, settleDriverMessages, type DriverLineStop } from "./actions/driverMessageFacts.js";
 export { startDriverMessageSettleScheduler } from "./actions/driverMessageSettle.js";
 // ORC-M4: a driver's category opt-outs (D-ORC37), and the two reach facts a playbook chooses a channel on

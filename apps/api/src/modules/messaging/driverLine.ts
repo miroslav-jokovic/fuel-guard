@@ -1,10 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { canSendSmsAt, DRIVER_TEXT_CONSENT, driverTextHelpReply, isHelpMessage, isStartMessage, isStopMessage, normalisePhone, siteHostOf } from "@silvicom/shared";
+import { canSendSmsInZones, DRIVER_TEXT_CONSENT, driverTextHelpReply, isHelpMessage, isStartMessage, isStopMessage, normalisePhone, siteHostOf } from "@silvicom/shared";
 import type { Env } from "../../env.js";
 import { writeAudit } from "../../lib/audit.js";
 import { redactNumber, sendSms, smsConfigured, type SmsLine } from "../../lib/sms.js";
 import { driverLineStops, recordDriverLineInbound, type DriverLineStop } from "./actions/driverMessageFacts.js";
-import { recordSmsSend, type SmsSendRecord } from "./communicationsSenders.js";
+import { driverForPhone, recordSmsSend, type SmsSendRecord } from "./communicationsSenders.js";
 
 /**
  * The driver-operations texting line (D-TR19; SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS Q-TR9 (a), 0666).
@@ -47,7 +47,14 @@ export interface DriverLineTexter {
  * What the orchestrator's `messaging.text_driver` adds to the ledger row this send writes (ORC-M2): who it is
  * about and why. The office's own sends pass nothing, and the row is attributed by phone as before (ORC-M3).
  */
-export type DriverLineLedger = Pick<SmsSendRecord, "driverId" | "caseId" | "runId" | "actionId" | "templateKey" | "authorKind" | "authorRef" | "sourceKey">;
+export type DriverLineLedger = Pick<SmsSendRecord, "driverId" | "caseId" | "runId" | "actionId" | "templateKey" | "authorKind" | "authorRef" | "sourceKey"> & {
+  /**
+   * Where the person is, when the caller already knows the exact truck (D-ORC74): the idle text's gate decided on
+   * `smsZonesFor` of the stop's own state, and passing those zones here makes the gate and the line read the SAME
+   * zones by construction. Omitted, the line asks `zonesOf` (the driver's seated truck).
+   */
+  zones?: readonly string[];
+};
 
 export interface DriverLineSendResult {
   ok: boolean;
@@ -85,10 +92,16 @@ export async function driverNumberState(admin: SupabaseClient, orgId: string, ph
 }
 
 /**
- * The texter, given how to read a carrier's zone. Handed in, not imported: messaging may not import org
- * (lint:boundaries), so app.ts passes `orgTimezone` — the shape `drainAlertTexts(…, zoneOf)` already has.
+ * Where the person being texted is, as the time zones they may be in (`smsZonesFor`); `[]` = unknown.
+ * D-ORC74: the one quiet-hours rule for texts and calls is 9:00–20:00 AT THE TRUCK'S LOCATION, so the answer is
+ * the zones of the state the driver's truck last reported (`orchestration/driverLineZones.ts`). Handed in, not
+ * imported: messaging may not import samsara or roster (lint:boundaries) — the shape `drainAlertTexts(…, zoneOf)`
+ * already has.
  */
-export const driverLineTexter = (zoneOf: (admin: SupabaseClient, orgId: string) => Promise<string>): DriverLineTexter => ({
+export type DriverLineZones = (admin: SupabaseClient, orgId: string, driverId: string | null) => Promise<string[]>;
+
+/** The texter, given how to find where the person is. */
+export const driverLineTexter = (zonesOf: DriverLineZones): DriverLineTexter => ({
   available: (env) => smsConfigured(env, DRIVER_TEXT_LINE),
 
   state: driverNumberState,
@@ -122,17 +135,24 @@ export const driverLineTexter = (zoneOf: (admin: SupabaseClient, orgId: string) 
     const state = stateOf(await readNumber(admin, orgId, phone));
     if (state === "stopped") return refused("stopped", "They replied STOP to our texts.");
     if (state !== "agreed") return refused("not_agreed", "They have not agreed to texts at this number.");
-    // On the carrier's clock, not the strict all-US window the applicant line uses. That window is 1 to
-    // 6 pm Central (9-to-8 from Hawaii to Eastern), and these texts are not queued: an office member presses
-    // Send, usually right after talking to the person on the phone. The carrier's 9-to-8 is the honest
-    // civil hour for a one-to-one text the person just agreed to; a send outside it is refused, not held.
-    const zone = await zoneOf(admin, orgId);
-    if (!canSendSmsAt(now, zone)) return refused("quiet_hours", "Not texted: we text between 9 am and 8 pm. Send again then, or copy the link.");
+    // D-ORC74 (2026-12-03 audit §6.5): 9 am–8 pm where the person's truck is — the rule idle texts already used
+    // (`smsZonesFor`), replacing this line's old carrier-time-zone clock, so the gate that decides a text and the
+    // line that sends it can no longer disagree. A driver whose truck reported no position in the last day, or a
+    // person with no truck at all, is UNKNOWN, and unknown is the window that is civil in every US zone at once
+    // (1–6 pm Central, `canSendSmsAt`'s rule) — never a guess from the carrier's own zone. Measured 2026-12-04: 177
+    // of 206 active drivers resolve to a truck position under a day old. Refused here, not held: an office Send
+    // is refused with this sentence; a worker's text is HELD by `textDriver`, which maps the reason.
+    // The driver is the caller's when it knows (a worker's text); else the ledger's own lookup by number.
+    const zones = ledger?.zones ?? (await zonesOf(admin, orgId, ledger?.driverId ?? (await driverForPhone(admin, orgId, phone))));
+    if (!canSendSmsInZones(now, zones)) {
+      return refused("quiet_hours", "Not texted: we text between 9 am and 8 pm where their truck is (1 to 6 pm Central when we cannot tell). Send again then, or copy the link.");
+    }
     const r = await sendSms(env, { to: phone, body, line: DRIVER_TEXT_LINE });
     // No answer from Telnyx (a thrown fetch carries no status) or its own 5xx: the text may have gone, so it
     // is `uncertain`, never `failed` (ORC-M2). `none` = withheld or unconfigured: certainly not sent.
     const uncertain = !r.ok && r.provider !== "none" && (r.status === undefined || r.status >= 500);
-    const communicationId = await recordSmsSend(admin, { orgId, to: phone, body, ok: r.ok, uncertain, messageId: r.messageId, ...ledger }); // ORC-M3, D-ORC17
+    const { zones: _zones, ...record } = ledger ?? {};
+    const communicationId = await recordSmsSend(admin, { orgId, to: phone, body, ok: r.ok, uncertain, messageId: r.messageId, ...record }); // ORC-M3, D-ORC17
     if (r.ok) return { ok: true, detail: null, reason: null, messageId: r.messageId ?? null, communicationId };
     return { ok: false, detail: `Not texted${r.detail ? `: ${r.detail}` : "."}`, reason: uncertain ? "uncertain" : "provider_refused", messageId: null, communicationId };
   },

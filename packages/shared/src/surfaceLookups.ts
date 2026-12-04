@@ -23,9 +23,11 @@ export function surfaceForPath(path: string): Surface | undefined {
  * Q-SET1 (owner's ruling 2026-09-30): the screens that stay admin-only and are never offered —
  * Users, Permissions, Card control and EFS integration. DERIVED from the `ADMIN` gate rather than
  * listed, so the ruling cannot be restated in one place and contradicted in another; a test pins the
- * four keys, so a fifth `ADMIN` gate is a decision somebody has to make on purpose.
+ * four keys, so a fifth `ADMIN` gate is a decision somebody has to make on purpose. A detail route is
+ * left out as `GRANTABLE_SURFACES` leaves it out (D-SURF8: it is its parent's screen, not one of its own);
+ * the first ADMIN children were the retired Operations screens (ORC-W0, 2026-12-04).
  */
-export const ADMIN_ONLY_SURFACES: readonly Surface[] = SURFACES.filter((s) => s.gate.kind === "admin");
+export const ADMIN_ONLY_SURFACES: readonly Surface[] = SURFACES.filter((s) => s.gate.kind === "admin" && s.parent === undefined);
 
 /**
  * The surfaces that render in the sidebar — everything except the detail routes (D-SURF8), the

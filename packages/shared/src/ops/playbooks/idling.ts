@@ -8,6 +8,7 @@ import {
   type IdleTextHold,
   type IdleTextKind,
 } from "../../idleTexts.js";
+import { OPS_DEFAULT_MODE, OPS_MODE_RANK, type OpsMode } from "../modes.js";
 import { definePlaybook, type OpsGateResult } from "../playbookContract.js";
 
 /**
@@ -27,7 +28,7 @@ import { definePlaybook, type OpsGateResult } from "../playbookContract.js";
  */
 
 /** Holds only the send path produces (D-IT5), never the gate: they are not this playbook's hold reasons. */
-const SEND_PATH_HOLDS = ["stopped_before_text", "send_failed"] as const;
+const SEND_PATH_HOLDS = ["stopped_before_text", "send_failed", "handed_to_playbook"] as const;
 export type IdlingHold = Exclude<IdleTextHold, (typeof SEND_PATH_HOLDS)[number]>;
 
 /** Every hold `idleTextDecision` can return, in its declaration order. */
@@ -55,6 +56,24 @@ export interface IdlingFacts {
   carrier: string;
   unitNumber: string;
   idleMinutes: number;
+}
+
+/**
+ * D-ORC45 (kept by v2 §5), the handover from IDLE-TEXTS: one-way. IDLE-TEXTS' send path is frozen for an org from the
+ * moment the idling worker may act there, and nothing hands sending back — not a demotion, not the breaker, not the
+ * global or org kill switch. A kill switch that silences one sender and wakes the other is not a kill switch.
+ *
+ * "May act" is read from the two facts that survive a switch flip:
+ *  · the org's OWN idling setting above `watch` (`confirm` or `act`). The global switch and the org cap are NOT
+ *    read: they are kill switches, and flipping one must leave IDLE-TEXTS silent;
+ *  · the playbook ever wrote an `acted` or `awaiting_confirm` act step for the org (its steps are append-only
+ *    evidence), so a later demotion back to `watch` still finds it handed over.
+ * Not `ops_promotions`, which records every mode change but is removed with the promotion ladder (W6).
+ * The one window this leaves: a person sets idling above watch and back before the worker acted once. Then
+ * nothing was ever sent by the worker, so IDLE-TEXTS resuming is not "a text from both".
+ */
+export function idleTextsHandedOver(i: { playbookMode: OpsMode | null; everActed: boolean }): boolean {
+  return i.everActed || OPS_MODE_RANK[i.playbookMode ?? OPS_DEFAULT_MODE] > OPS_MODE_RANK.watch;
 }
 
 /** The text a send would be, or the reason not — the one place the playbook reads the gate's answer. */

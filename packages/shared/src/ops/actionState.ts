@@ -98,8 +98,12 @@ export function parseOpsIdempotencyKey(key: string): { runId: string; stepKey: s
 
 // ─── Steps ─────────────────────────────────────────────────────────────────────────────────────
 
-/** detect → verify → act → wait → recheck → resolve | escalate (plan §0), plus the case write. */
-export const OPS_STEP_KINDS = ["detect", "verify", "act", "wait", "recheck", "escalate", "resolve", "case"] as const;
+/**
+ * detect → verify → act → wait → recheck → resolve | escalate (plan §0), plus the case write; then the AI worker's
+ * turn · tool · decide · fallback (v2 D-ORC63, migration 0714). Readers parse with this list, so the four ship here
+ * before any writer does — a reader that met an unknown kind would refuse the whole timeline.
+ */
+export const OPS_STEP_KINDS = ["detect", "verify", "act", "wait", "recheck", "escalate", "resolve", "case", "turn", "tool", "decide", "fallback"] as const;
 export type OpsStepKind = (typeof OPS_STEP_KINDS)[number];
 
 /**

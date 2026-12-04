@@ -7,9 +7,9 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 
 | What a token may do | Routes |
 |---|---:|
-| within its scopes | 583 |
+| within its scopes | 580 |
 | any signed-in token | 48 |
-| full-access only | 315 |
+| full-access only | 318 |
 | refused | 18 |
 | not by token | 88 |
 | **all** | **1052** |
@@ -21,7 +21,7 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 - **not by token** — public, or authenticated by its own credential.
 - **confirmed action** — also asks for the password step-up; a token passes only with "may perform confirmed actions".
 
-## Role-gated: full-access tokens only (315)
+## Role-gated: full-access tokens only (318)
 
 This list may only shrink (D-API18). Moving a route from a role gate to `requireSection` takes it off the list and opens it to scoped tokens.
 
@@ -42,6 +42,8 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/ads/presets` | `adminOnly(ads.brand-kit)` | full-access only |
 | POST | `/api/ads/presets/adopt` | `adminOnly(ads.brand-kit)` | full-access only |
 | PUT | `/api/ads/settings` | `adminOnly(ads.spend)` `step-up` | full-access only · confirmed action |
+| GET | `/api/briefings/` | `screen(ops.briefings)` | full-access only |
+| GET | `/api/briefings/:id` | `screen(ops.briefings)` | full-access only |
 | GET | `/api/broker-mail/admin` | `module` `section(settings/manage)` `screen(admin.settings.broker-mail)` | full-access only |
 | PUT | `/api/broker-mail/mailboxes/:userId/backups` | `module` `section(settings/manage)` `screen(admin.settings.broker-mail)` | full-access only |
 | PUT | `/api/broker-mail/mailboxes/:userId/left-out` | `module` `section(settings/manage)` `screen(admin.settings.broker-mail)` | full-access only |
@@ -299,6 +301,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/notes/people` | `role[accountant,admin,auditor,dispatcher,fleet_manager,recruiter,safety_manager,technician]` `screen(notes)` | full-access only |
 | GET | `/api/notes/summary` | `role[accountant,admin,auditor,dispatcher,fleet_manager,recruiter,safety_manager,technician]` `screen(notes)` | full-access only |
 | GET | `/api/notes/units` | `role[accountant,admin,auditor,dispatcher,fleet_manager,recruiter,safety_manager,technician]` `screen(notes)` | full-access only |
+| GET | `/api/operations/overview` | `screen(ops.overview)` | full-access only |
 | PUT | `/api/ops/cap` | `adminOnly(ops.playbooks)` | full-access only |
 | POST | `/api/ops/playbooks/:key/promote` | `adminOnly(ops.playbooks)` `step-up` | full-access only · confirmed action |
 | GET | `/api/ops/playbooks/:key/settings` | `adminOnly(ops.playbooks)` | full-access only |
@@ -432,8 +435,8 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/auth/step-up` | — | any signed-in token |
 | GET | `/api/billing/earnings-by-dispatcher` | `section(billing/view)` | within its scopes |
 | GET | `/api/billing/invoices` | `section(billing/view)` | within its scopes |
-| GET | `/api/briefings/` | `screen(ops.briefings)` | within its scopes |
-| GET | `/api/briefings/:id` | `screen(ops.briefings)` | within its scopes |
+| GET | `/api/briefings/` | `screen(ops.briefings)` | full-access only |
+| GET | `/api/briefings/:id` | `screen(ops.briefings)` | full-access only |
 | GET | `/api/broker-mail/admin` | `module` `section(settings/manage)` `screen(admin.settings.broker-mail)` | full-access only |
 | PUT | `/api/broker-mail/mailboxes/:userId/backups` | `module` `section(settings/manage)` `screen(admin.settings.broker-mail)` | full-access only |
 | PUT | `/api/broker-mail/mailboxes/:userId/left-out` | `module` `section(settings/manage)` `screen(admin.settings.broker-mail)` | full-access only |
@@ -1028,7 +1031,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/notes/people` | `role[accountant,admin,auditor,dispatcher,fleet_manager,recruiter,safety_manager,technician]` `screen(notes)` | full-access only |
 | GET | `/api/notes/summary` | `role[accountant,admin,auditor,dispatcher,fleet_manager,recruiter,safety_manager,technician]` `screen(notes)` | full-access only |
 | GET | `/api/notes/units` | `role[accountant,admin,auditor,dispatcher,fleet_manager,recruiter,safety_manager,technician]` `screen(notes)` | full-access only |
-| GET | `/api/operations/overview` | `screen(ops.overview)` | within its scopes |
+| GET | `/api/operations/overview` | `screen(ops.overview)` | full-access only |
 | POST | `/api/ops/actions/:id/confirm` | — | any signed-in token |
 | POST | `/api/ops/actions/:id/reject` | — | any signed-in token |
 | PUT | `/api/ops/cap` | `adminOnly(ops.playbooks)` | full-access only |

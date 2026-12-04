@@ -22,7 +22,8 @@ const DETAIL: BriefingDetail = {
   id: ID, status: "sent", sentAt: "2026-12-02T13:05:02Z", createdAt: "2026-12-02T13:05:00Z",
   record: {
     version: 1, kind: "daily", period: { from: "2026-12-01", to: "2026-12-01", label: "Tuesday 12/01/2026" },
-    view: { idle: null, fuelProblems: null, followUps: null, connectors: { needingAttention: 0, feeds: [] }, onCallWithoutNumber: null },
+    view: { idle: null, fuelProblems: null, followUps: null, connectors: { needingAttention: 0, feeds: [] }, onCallWithoutNumber: null, idleTrucks: null,
+      tires: { trucks: 1, trailers: 0, stillOn: 1, rows: [{ kind: "truck", unit: "764", truck: null, driver: "Dee Hill", episodes: 2, hoursOn: 3.5, stillOn: true }] } },
     facts: ["Period: Tuesday 12/01/2026.", "Follow-ups: 20 open (12 maintenance, 3 safety, 5 route)."],
     paragraphs: ["Twenty follow-ups are open; maintenance holds most."],
     prose: { source: "model", promptVersion: "v", model: "m", inputHash: null, requestId: null, inputTokens: 1, outputTokens: 1, fallbackReason: null },
@@ -63,6 +64,15 @@ describe("OperationsBriefingsPage", () => {
     expect(apiFetch).toHaveBeenCalledWith(`/api/briefings/${ID}`);
     expect(document.body.textContent).toContain("Twenty follow-ups are open; maintenance holds most.");
     expect(document.body.textContent).toContain("Follow-ups: 20 open (12 maintenance, 3 safety, 5 route).");
+  });
+
+  it("shows the lists the email carried — here the tire list, with its truck and driver", async () => {
+    apiFetch.mockImplementation(async (path: string) => ({ ok: true, status: 200, data: path === "/api/briefings" ? LIST : DETAIL }));
+    await render(`/operations/briefings?b=${ID}`);
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("Tire pressure");
+    for (const shown of ["764", "Truck tire alert", "Dee Hill", "3.5 h", "Still on"]) expect(text).toContain(shown);
+    expect(text).not.toContain("Trucks that idled");
   });
 
   it("says a failed read failed, rather than showing an empty list", async () => {
