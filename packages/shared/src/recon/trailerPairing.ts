@@ -78,45 +78,98 @@ function nearestAt(sorted: GpsSample[], t: number, tolMs: number): GpsSample | n
  * it clears an absolute floor (`minCoSamples`) AND a dominant share (`minShare`) — so a trailer parked in a
  * shared yard, or split evenly between two tractors, yields NO confident pairing rather than a wrong one.
  */
-export function inferTrailerPairing(
-  trailerGps: GpsSample[],
-  trucks: TruckTrack[],
-  opts: { maxMatchMiles?: number; timeTolMin?: number; minCoSamples?: number; minShare?: number; movingMph?: number } = {},
-): TrailerPairing | null {
-  const maxMiles = opts.maxMatchMiles ?? 0.25; // ~400 m — Samsara's "moving together" radius
-  const tolMs = (opts.timeTolMin ?? 10) * 60_000;
-  const minCo = opts.minCoSamples ?? 8;
-  const minShare = opts.minShare ?? 0.6;
-  const movingMph = opts.movingMph ?? 5;
+export function inferTrailerPairing(trailerGps: GpsSample[], trucks: TruckTrack[], opts: TrailerPairingOptions = {}): TrailerPairing | null {
+  const tally = startTrailerPairing(trailerGps, opts);
+  if (!tally) return null;
+  tallyTrucks(tally, trucks);
+  return finishTrailerPairing(tally);
+}
 
+export interface TrailerPairingOptions {
+  maxMatchMiles?: number;
+  timeTolMin?: number;
+  minCoSamples?: number;
+  minShare?: number;
+  movingMph?: number;
+}
+
+/**
+ * The matcher's running state for ONE trailer, so trucks can be fed to it a batch at a time.
+ *
+ * ── WHY IT IS INCREMENTAL ────────────────────────────────────────────────────────────────────────
+ * The pairing sync used to hold five days of GPS for every truck AND every trailer at once. From the
+ * 2026-12-02 19:12Z deploy on, that crossed the production worker's ~1 GB heap: the worker died of
+ * "JavaScript heap out of memory" every ~36 minutes (82 sync_trailers runs lost to
+ * "interrupted (lease expired / process died)" by 2026-12-04, the last good pairing 12-01 22:17Z),
+ * and each death took every scheduler in the general lane with it. Each trailer sample only needs the
+ * closest truck SO FAR, so a batch of trucks can be tallied and dropped; the sync now keeps one batch.
+ *
+ * Same answer as feeding every truck at once, by construction: `inferTrailerPairing` is these three
+ * calls. Batches must arrive in the caller's truck order — a tie (`d <= bestD`) goes to the later
+ * truck, exactly as it did inside one loop.
+ */
+export interface TrailerPairingTally {
+  /** The trailer samples being matched, packed: five days of one trailer is ~10,000 points, and as
+   *  objects they cost ~230 bytes each (1.8 M points ≈ 400 MB, measured 2026-12-04); packed, 24. */
+  readonly t: Float64Array;
+  readonly lat: Float64Array;
+  readonly lng: Float64Array;
+  readonly bestMiles: Float64Array;
+  readonly bestVehicle: (string | null)[];
+  readonly tolMs: number;
+  readonly minCo: number;
+  readonly minShare: number;
+}
+
+/** Null when the trailer has no usable GPS — nothing can pair it. */
+export function startTrailerPairing(trailerGps: GpsSample[], opts: TrailerPairingOptions = {}): TrailerPairingTally | null {
+  const maxMiles = opts.maxMatchMiles ?? 0.25; // ~400 m — Samsara's "moving together" radius
+  const minCo = opts.minCoSamples ?? 8;
+  const movingMph = opts.movingMph ?? 5;
   const all = clean(trailerGps);
   if (all.length === 0) return null;
-  const tracks = trucks.map((tr) => ({ vehicleId: tr.vehicleId, gps: clean(tr.gps) })).filter((tr) => tr.gps.length > 0);
-  if (tracks.length === 0) return null;
-
   // Prefer MOVING trailer samples (driving together = hauling, not parked in a shared yard). Fall back to all
   // samples only when speed is absent or the trailer never moved in the window (e.g., synthetic data).
   const moving = all.filter((s) => s.speedMph != null && s.speedMph > movingMph);
   const samples = moving.length >= minCo ? moving : all;
+  return {
+    t: Float64Array.from(samples, (s) => s.t),
+    lat: Float64Array.from(samples, (s) => s.lat),
+    lng: Float64Array.from(samples, (s) => s.lng),
+    bestMiles: new Float64Array(samples.length).fill(maxMiles),
+    bestVehicle: new Array<string | null>(samples.length).fill(null),
+    tolMs: (opts.timeTolMin ?? 10) * 60_000,
+    minCo,
+    minShare: opts.minShare ?? 0.6,
+  };
+}
 
-  const hits = new Map<string, number>();
-  let totalHits = 0; // trailer samples where SOME truck was co-located (excludes parked-alone time)
-  for (const s of samples) {
-    let bestVeh: string | null = null;
-    let bestD = maxMiles;
-    for (const tr of tracks) {
-      const p = nearestAt(tr.gps, s.t, tolMs);
+/** Fold a batch of trucks into the tally: each trailer sample keeps the closest truck seen so far. */
+export function tallyTrucks(tally: TrailerPairingTally, trucks: TruckTrack[]): void {
+  for (const truck of trucks) {
+    const gps = clean(truck.gps);
+    if (gps.length === 0) continue;
+    for (let i = 0; i < tally.t.length; i++) {
+      const p = nearestAt(gps, tally.t[i]!, tally.tolMs);
       if (!p) continue;
-      const d = haversineMiles(s.lat, s.lng, p.lat, p.lng);
-      if (d <= bestD) {
-        bestD = d;
-        bestVeh = tr.vehicleId;
+      const d = haversineMiles(tally.lat[i]!, tally.lng[i]!, p.lat, p.lng);
+      if (d <= tally.bestMiles[i]!) {
+        tally.bestMiles[i] = d;
+        tally.bestVehicle[i] = truck.vehicleId;
       }
     }
-    if (bestVeh) {
-      hits.set(bestVeh, (hits.get(bestVeh) ?? 0) + 1);
-      totalHits += 1;
-    }
+  }
+}
+
+/** The winner once every truck has been tallied — or null when no truck clearly travelled with it. */
+export function finishTrailerPairing(tally: TrailerPairingTally): TrailerPairing | null {
+  const { minCo, minShare } = tally;
+  const hits = new Map<string, number>();
+  let totalHits = 0; // trailer samples where SOME truck was co-located (excludes parked-alone time)
+  for (const v of tally.bestVehicle) {
+    if (v == null) continue;
+    hits.set(v, (hits.get(v) ?? 0) + 1);
+    totalHits += 1;
   }
   if (totalHits === 0) return null;
 
@@ -132,5 +185,5 @@ export function inferTrailerPairing(
   // dilute a real hauler, but a reefer split between two tractors still fails the share test.
   const share = winCo / totalHits;
   if (winner == null || winCo < minCo || share < minShare) return null;
-  return { vehicleId: winner, confidence: Math.round(share * 100) / 100, coSamples: winCo, totalSamples: samples.length };
+  return { vehicleId: winner, confidence: Math.round(share * 100) / 100, coSamples: winCo, totalSamples: tally.t.length };
 }

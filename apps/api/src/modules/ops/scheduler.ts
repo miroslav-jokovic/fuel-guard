@@ -2,7 +2,9 @@
 // (docs/WORKER-DEPLOYMENT.md, schedulers.ts). Like idle-texts it writes no job-ledger row per tick — 2,880
 // rows a day to say half a minute passed — and its record is the step rows themselves.
 import { randomUUID } from "node:crypto";
+import { OPS_WORKER_MODEL, OPS_WORKER_MODEL_PRICES } from "@silvicom/shared";
 import type { Env } from "../../env.js";
+import { anthropicClient } from "../../lib/anthropic.js";
 import { writeAudit } from "../../lib/audit.js";
 import { getSupabaseAdmin } from "../../lib/supabaseAdmin.js";
 import { runOne, type OpsRunnerDeps, type OpsRunVerdict } from "./runner.js";
@@ -152,6 +154,8 @@ export function startOpsRunner(env: Env, { playbooks, executors, dayStart, suppr
     ...(deferralOf ? { deferralOf } : {}),
     sourceHealth,
     breakerCases: new Set(),
+    // ORC-W1: the workers' model. No key on this host → every turn falls back to the code rule (D-ORC54), visibly.
+    turn: { client: env.ANTHROPIC_API_KEY ? anthropicClient(env) : null, model: OPS_WORKER_MODEL, prices: OPS_WORKER_MODEL_PRICES },
     worker: `ops-runner:${randomUUID()}`,
     now: () => new Date(),
   };

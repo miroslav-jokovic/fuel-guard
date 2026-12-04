@@ -170,6 +170,30 @@ for (const role of ["anon", "authenticated"]) {
   }
 }
 
+// RS5b: the API's lists (`packages/shared/src/roadRepair/breakdownContract.ts`) are 0681's — a drift fails here.
+{
+  const shared = read("../packages/shared/src/roadRepair/breakdownContract.ts");
+  const listOf = (name) => {
+    const start = shared.indexOf(`${name} = [`) + name.length + 4;
+    return shared.slice(start, shared.indexOf("]", start)).split(",").map((v) => v.trim().replace(/"/g, "")).filter(Boolean).sort();
+  };
+  const checkValues = async (table, column) => {
+    const def = (await db.query(
+      `select pg_get_constraintdef(c.oid) d from pg_constraint c join pg_class t on t.oid = c.conrelid
+        where t.relname = $1 and c.contype = 'c' and pg_get_constraintdef(c.oid) like '%' || $2 || '%' || 'ANY%'`, [table, column])).rows[0]?.d ?? "";
+    return [...def.matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1]).sort();
+  };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const statuses = await checkValues("breakdowns", "status");
+  ok("BREAKDOWN_STATUSES is 0681's status CHECK", statuses.length > 0 && same(listOf("BREAKDOWN_STATUSES"), statuses), JSON.stringify(statuses));
+  const reasons = await checkValues("breakdowns", "close_reason");
+  ok("BREAKDOWN_CLOSE_REASONS is 0681's close_reason CHECK", reasons.length > 0 && same(listOf("BREAKDOWN_CLOSE_REASONS"), reasons), JSON.stringify(reasons));
+  const kinds = (await checkValues("breakdown_events", "kind")).filter((k) => k !== "opened");
+  ok("BREAKDOWN_ACTIONS is breakdown_events' kinds less `opened`", kinds.length > 0 && same(listOf("BREAKDOWN_ACTIONS"), kinds), JSON.stringify(kinds));
+  const origins = (await checkValues("breakdowns", "opened_from")).filter((o) => o !== "driver_app");
+  ok("OFFICE_BREAKDOWN_ORIGINS is opened_from less `driver_app`", origins.length > 0 && same(listOf("OFFICE_BREAKDOWN_ORIGINS"), origins), JSON.stringify(origins));
+}
+
 await db.close();
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);

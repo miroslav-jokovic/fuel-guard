@@ -72,3 +72,23 @@ export async function readRecentActs(admin: SupabaseClient, orgId: string, playb
   const source = new Map(runs.map((r) => [r.id, r.source_id]));
   return steps.map((x) => ({ runId: x.run_id, sourceId: source.get(x.run_id) ?? null, stepKey: x.detail?.decisionStepKey ?? x.step_key, driverId: x.detail?.driverId ?? null, at: x.created_at }));
 }
+
+/**
+ * D-ORC67: what the org's model turns cost since `since` (micro-dollars) — the daily AI budget, derived from the
+ * `turn` steps' own `ai.costMicroUsd`, no ledger. Paged like every read here: a budget summed over a silently
+ * capped page would let a busy day spend past its ceiling.
+ */
+export async function readTurnCostSince(admin: SupabaseClient, orgId: string, since: string): Promise<number> {
+  const rows = await fetchAllPaged<{ ai: { costMicroUsd?: number } | null }>((from, to) =>
+    admin
+      .from("ops_playbook_steps")
+      .select("ai")
+      .eq("org_id", orgId)
+      .eq("kind", "turn")
+      .gte("created_at", since)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to),
+  ).catch((e: Error) => fail("turn cost", e));
+  return rows.reduce((n, r) => n + (Number(r.ai?.costMicroUsd) || 0), 0);
+}

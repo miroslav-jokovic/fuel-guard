@@ -9,6 +9,7 @@ import {
   type PaperFileRequest,
   type UserRole,
 } from "@silvicom/shared";
+import { driverPaperPdf } from "./driverPaper.js";
 import { readOfBytes } from "../../document-reading/index.js";
 import { insertCertification, insertQualificationRecord } from "../compliance.js";
 import { fileGeneratedDocument } from "../generatedDocuments.js";
@@ -120,10 +121,11 @@ export async function fileIntakeItem(
   if (!plan.ok) return fail("refused", plan.message);
   if (!canReadRestrictedKind(req.kind, user.role)) return fail("forbidden", "Only a role that may read testing records can file this paper.");
 
+  // A stack's paper is cut from its stack; a driver's own photo (S8g, `driverPaper.ts`) is its one page.
   const piece = await pieceOf(admin, orgId, item);
-  if (!piece) return fail("piece_missing", "The scan this paper came from could not be found.");
-  const pages = piece.stackPages.slice(item.page_from - 1, item.page_to);
-  const pdf = await cutPages(admin, orgId, piece.stackId, pages);
+  const pages = piece ? piece.stackPages.slice(item.page_from - 1, item.page_to) : [];
+  const pdf = piece ? await cutPages(admin, orgId, piece.stackId, pages) : await driverPaperPdf(admin, orgId, item.source_id);
+  if (!pdf) return fail("piece_missing", "The scan this paper came from could not be found.");
   const decidedAt = now().toISOString();
 
   // The same paper already in this driver's file — a folder scanned twice. Nothing is written but the row.
@@ -167,7 +169,9 @@ export async function fileIntakeItem(
       kind: req.kind as Parameters<typeof insertQualificationRecord>[3]["kind"],
       occurredOn: req.date!,
       documentId: doc.documentId,
-      detail: { source: "paper_intake", intake_item_id: item.id, stack_id: piece.stackId, stack_pages: pages },
+      detail: piece
+        ? { source: "paper_intake", intake_item_id: item.id, stack_id: piece.stackId, stack_pages: pages }
+        : { source: "driver_app", intake_item_id: item.id, source_id: item.source_id },
     });
     if ("code" in rec && rec.code !== "duplicate") return fail("failed", rec.error);
     recordId = item.id;

@@ -10,9 +10,9 @@ import { IDLING_WORKER_READ_TOOLS, idlingWorkerCard } from "./idlingWorker.js";
 
 const NOW = new Date("2026-12-01T17:00:00Z");
 const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
-const P = { lat: 42.0372, lng: -88.2812 };
+const P = { lat: 40, lng: -100 };
 const facts: IdlingFacts = {
-  open: true, position: { sampledAt: ago(0.2) }, driverId: "d", carrier: "C", unitNumber: "816", idleMinutes: 25.4, place: "Airport Rd, Elgin, IL",
+  open: true, position: { sampledAt: ago(0.2) }, driverId: "d", carrier: "C", unitNumber: "816", idleMinutes: 25.4, place: "1 Example Rd, Testville",
   gate: {
     now: NOW,
     episode: { idleSince: ago(25), startedAt: P, latest: { ...P, sampledAt: ago(0.2), engineState: "Idle", speedMph: 0 }, textsSent: [], state: "IL" },
@@ -67,7 +67,7 @@ describe("the worker's tools as facts (D-ORC49, D-ORC70)", () => {
     const byId = new Map(allFacts.map((f) => [f.id, f.value]));
     expect(byId.get("vehicle_now.unit")).toBe("816");
     expect(byId.get("vehicle_now.idle_minutes")).toBe(25);
-    expect(byId.get("vehicle_now.place")).toBe("Airport Rd, Elgin, IL");
+    expect(byId.get("vehicle_now.place")).toBe("1 Example Rd, Testville");
   });
 
   it("dates the truck's facts by its sample and the driver's by the HOS read, so the stale check judges them", () => {

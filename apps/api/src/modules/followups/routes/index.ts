@@ -56,8 +56,8 @@ import { followUpRulesRouter } from "./rules.js";
 /**
  * `/api/follow-ups` — the warning desk (WARNING-DESK-PLAN WD4).
  *
- *  · `GET /?desk=` — one desk's list (D-ORC41): Maintenance › Follow-ups (maintenance, idling), Safety ›
- *    Safety follow-ups (safety, compliance) and Loads › Route follow-ups (route); `category=on_call` is the
+ *  · `GET /?desk=` — one desk's list (D-ORC41): Maintenance › Follow-ups (maintenance), Safety ›
+ *    Safety follow-ups (safety, compliance) and Loads › Route follow-ups (route, idling since D-ORC92); `category=on_call` is the
  *    other desks' urgent cases, for Q-ORC12's on-call roles on their desk. Newest activity first (D-WD18).
  *  · `GET /:id` — one line, its warnings newest first and its action history, newest first.
  *  · `POST /:id/actions` — one act through `act_on_follow_ups` (0665), the only writer of status.

@@ -124,6 +124,7 @@ export const FOLLOW_UP_ENGINE_HOLD_LABELS: Record<OpsEngineHold | OpsEngineWaitH
   in_shop: "Truck is in the shop",
   inactive: "Truck is not in service",
   driving: "Driver is driving",
+  duty_unknown: "Driver's duty status not known",
   opted_out: "Driver opted out of these messages",
   deferred: "Waiting for its time",
   connector_stale: "A data feed is down",

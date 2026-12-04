@@ -21,14 +21,14 @@ const { __resetYardCache } = await import("../../idleTextsFacts.js");
 const ORG = "org-1";
 const NOW = new Date("2026-12-01T18:00:00Z");
 const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
-const ELGIN = { lat: 42.0372, lng: -88.2812 };
+const ELGIN = { lat: 40, lng: -100 };
 
 function db() {
   return createSupabaseRecorder({
     tables: {
       idle_text_settings: [{ mode: "watch" }],
       idle_episodes: [{ id: "ep-1", vehicle_id: "v1", idle_since: ago(25), started_lat: ELGIN.lat, started_lng: ELGIN.lng, samsara_incident_url: null, last_checked_at: ago(1) }],
-      vehicle_positions: [{ vehicle_id: "v1", ...ELGIN, heading_degrees: 0, speed_mph: 0, is_ecu_speed: true, formatted_location: "Airport Rd, Elgin, IL, 60123", sampled_at: ago(0.2), received_at: ago(0.2), engine_state: "Idle", engine_state_at: ago(25) }],
+      vehicle_positions: [{ vehicle_id: "v1", ...ELGIN, heading_degrees: 0, speed_mph: 0, is_ecu_speed: true, formatted_location: "1 Example Rd, Testville, 60123", sampled_at: ago(0.2), received_at: ago(0.2), engine_state: "Idle", engine_state_at: ago(25) }],
       idle_texts: [],
       vehicles: [{ id: "v1", unit_number: "816", samsara_vehicle_id: "s1", has_apu: false }],
       loads: [],

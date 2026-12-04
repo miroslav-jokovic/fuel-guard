@@ -1,6 +1,6 @@
 {
  "name": "2026-12-04-f3de037d3b",
- "about": "Idling stop of 2026-12-04 in CA, 19 min: held throughout; ended engine_off.",
+ "about": "Idling stop of 2026-12-04 in a state answering as CA, 19 min: held throughout; ended engine_off.",
  "input": {
   "points": [
    {
@@ -19,16 +19,16 @@
       "episode": {
        "state": "CA",
        "latest": {
-        "lat": 34.994677,
-        "lng": -109.990782,
+        "lat": 75.23465512311327,
+        "lng": 114.0977542357122,
         "speedMph": 0,
         "sampledAt": "2026-12-04T01:24:23.53+00:00",
         "engineState": "Off"
        },
        "idleSince": "2026-12-04T01:06:12+00:00",
        "startedAt": {
-        "lat": 34.994677,
-        "lng": -109.990782
+        "lat": 75.23465512311327,
+        "lng": 114.0977542357122
        },
        "textsSent": []
       },
@@ -61,8 +61,7 @@
  },
  "recorded": {
   "source": "production",
-  "exported_at": "2026-12-04T14:59:06.695Z",
   "playbook_version": 1,
-  "anonymised": true
+  "anonymisation": 2
  }
 }

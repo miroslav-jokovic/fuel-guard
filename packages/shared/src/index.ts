@@ -27,6 +27,7 @@ export * from "./documentFieldMatch.js";
 export * from "./documentScoring.js";
 export * from "./qualificationGate.js";
 export * from "./complianceContract.js";
+export * from "./driverDocuments.js";
 export * from "./communicationsContract.js";
 export * from "./driverMessagingContract.js";
 export * from "./driverContactConsent.js";

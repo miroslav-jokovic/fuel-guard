@@ -11,7 +11,8 @@ import { ORIGIN } from "../stubApi";
  *
  * ORC-C4 (D-ORC41): the list answer names its desk and, for an on-call role, the other desks' urgent count;
  * `?category=on_call` answers the one urgent maintenance case, read-only to a safety manager, and
- * `?category=idling` the idling playbook's case, with the watched stops (`/api/idle/episodes`) beneath it.
+ * `?category=idling` the idling playbook's case — on dispatch's desk since D-ORC92 — and `/api/idle/episodes` the
+ * watched stops, which the shop's desk shows under its own Idle stops tab.
  */
 const b64url = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const exp = Math.floor(Date.now() / 1000) + 365 * 86400;
@@ -70,7 +71,7 @@ const HELD = {
   ...line(HELD_ID, 2), ruleKey: "play:seatbelt", ruleLabel: "Automatic check · seatbelt", category: "safety", colour: "yellow", colourReason: "waiting",
   runId: "00000000-0000-4000-8000-0000000002a1",
 };
-const DESK_CATEGORIES: Record<string, string[]> = { maintenance: ["maintenance", "idling"], safety: ["safety", "compliance"], dispatch: ["route"] };
+const DESK_CATEGORIES: Record<string, string[]> = { maintenance: ["maintenance"], safety: ["safety", "compliance"], dispatch: ["route", "idling"] };
 
 /** One watched idle stop (IDLE-TEXTS IT4), as `/api/idle/episodes` answers. */
 const STOPS = {

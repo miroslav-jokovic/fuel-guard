@@ -5,7 +5,8 @@ import { tireWarningOf } from "./tireFigures.js";
 
 /**
  * ORC-R1 detail — the tire list names each unit, its truck and its driver the way the Follow-ups desk does
- * (`readSamsaraSubjects`): a trailer's driver is the driver of the truck it is paired with now, a truck
+ * (`readSamsaraSubjects`): a trailer's truck is the one it was with when its lamp came on (recorded on the
+ * episode, Q-BD1) and its driver is that truck's, a truck
  * alert's driver is Samsara's driver on the incident, and a shared yard login is never named.
  */
 
@@ -47,8 +48,15 @@ const subjects = (): SamsaraSubjects => {
 };
 
 describe("tireWarningOf — who has the unit with the tire warning", () => {
-  it("names a trailer's paired truck and that truck's driver", () => {
-    expect(tireWarningOf(warning({}), subjects())).toMatchObject({ kind: "trailer", unitKey: "st-1", unit: "R535973", truck: "812", driver: "Ana Road" });
+  it("names the truck the trailer was with when its lamp came on, and that truck's driver", () => {
+    expect(tireWarningOf(warning({ vehicleSamsaraId: "sv-812" }), subjects())).toMatchObject({ kind: "trailer", unitKey: "st-1", unit: "R535973", truck: "812", driver: "Ana Road" });
+  });
+
+  it("never falls back to the trailer's five-day pairing when no truck was recorded for the lamp (Q-BD1)", () => {
+    // st-1 is paired to 812 in the roster; the lamp has no truck of its own yet, so none is named.
+    expect(tireWarningOf(warning({ vehicleSamsaraId: null }), subjects())).toMatchObject({ unit: "R535973", truck: null, driver: null });
+    // …and a recorded truck wins over the pairing when they differ.
+    expect(tireWarningOf(warning({ vehicleSamsaraId: "sv-764" }), subjects())).toMatchObject({ truck: "764", driver: null });
   });
 
   it("keeps a trailer the roster does not know, unpaired and with no driver, rather than dropping the leak", () => {

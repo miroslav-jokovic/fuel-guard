@@ -124,6 +124,9 @@ export function createOpsMemoryStore(now: () => Date, orgId = "00000000-0000-400
       if (s.event === "wait") r.due_at = s.dueAt;
       if ("reason" in s) reasons.set(r.id, s.reason);
     },
+    async turnCostSince(_orgId, since) {
+      return steps.filter((x) => x.kind === "turn" && x.createdAt >= since).reduce((n, x) => n + (Number((x.ai as { costMicroUsd?: number } | null)?.costMicroUsd) || 0), 0);
+    },
     async recordStep(s) {
       maybeCrash("recordStep");
       const hit = steps.find((x) => x.run.id === s.run.id && x.stepKey === s.stepKey && x.attempt === s.attempt);

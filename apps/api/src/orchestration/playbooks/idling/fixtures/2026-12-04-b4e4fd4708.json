@@ -1,6 +1,6 @@
 {
  "name": "2026-12-04-b4e4fd4708",
- "about": "Idling stop of 2026-12-04 in LA, 16 min: held throughout; ended moved.",
+ "about": "Idling stop of 2026-12-04 in a state answering as AL, 16 min: held throughout; ended moved.",
  "input": {
   "points": [
    {
@@ -17,18 +17,18 @@
       "driver": null,
       "hasApu": null,
       "episode": {
-       "state": "LA",
+       "state": "AL",
        "latest": {
-        "lat": 30.477722,
-        "lng": -82.864031,
+        "lat": -12.332578888144695,
+        "lng": -90.72165642767746,
         "speedMph": 6.196,
         "sampledAt": "2026-12-04T13:46:07.029+00:00",
         "engineState": "On"
        },
        "idleSince": "2026-12-04T13:28:47+00:00",
        "startedAt": {
-        "lat": 30.477626,
-        "lng": -82.864724
+        "lat": -12.332013910395379,
+        "lng": -90.72143517672528
        },
        "textsSent": []
       },
@@ -61,8 +61,7 @@
  },
  "recorded": {
   "source": "production",
-  "exported_at": "2026-12-04T14:59:06.695Z",
   "playbook_version": 1,
-  "anonymised": true
+  "anonymisation": 2
  }
 }

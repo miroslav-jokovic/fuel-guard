@@ -193,3 +193,21 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   let timer: NodeJS.Timeout;
   return Promise.race([p, new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms)))]).finally(() => clearTimeout(timer));
 }
+
+/**
+ * D-ORC110: what a Shadow action would have met at the executor — the reason its own doors would have stopped it,
+ * `unchecked` when a driver-facing executor cannot say, or null when it would have gone. Recorded on the
+ * `would_act` step as `wouldStop`, so Shadow's record reads as `on`'s would have. A precheck that throws is
+ * `unchecked` too: Shadow measures, it never fails a run.
+ */
+export async function shadowStop(d: OpsRunnerDeps, run: OpsRunRow, a: OpsPlannedAction, contract: ActionContract, idempotencyKey: string): Promise<string | null> {
+  const ex = d.executors[a.capability];
+  if (!ex) return "no_executor";
+  if (!ex.precheck) return actionReachesDriver(contract) ? "unchecked" : null;
+  try {
+    return await ex.precheck({ orgId: run.org_id, actionId: "shadow", idempotencyKey, request: a.request, principal: policyPrincipal(run.playbook_key), approvedBy: null });
+  } catch (e) {
+    console.warn("[ops] shadow precheck failed; recorded unchecked", { orgId: run.org_id, capability: a.capability, error: e instanceof Error ? e.message : String(e) });
+    return "unchecked";
+  }
+}

@@ -2,8 +2,8 @@
  * Who may see and work which follow-ups (WARNING-DESK-PLAN D-WD1, D-WD13; OPERATIONS-ORCHESTRATOR-PLAN D-ORC41).
  *
  * One desk per section that owns a category (`FOLLOW_UP_CATEGORY_SECTION`, followUpDesks.ts), each its own
- * screen: `maintenance.follow-ups` (maintenance and idling), `safety.follow-ups` (safety and compliance) and
- * `dispatch.route-follow-ups` (route). Before ORC-C4 the maintenance screen listed every category, and a safety
+ * screen: `maintenance.follow-ups` (maintenance), `safety.follow-ups` (safety and compliance) and
+ * `dispatch.route-follow-ups` (route and, since D-ORC92, idling). Before ORC-C4 the maintenance screen listed every category, and a safety
  * manager — `maintenance: none` — could never open a safety case (orchestrator-log 2026-12-03-ORC-C3.md,
  * finding 1). The rules themselves are the pure `deskView` / `caseAccess`; this file only asks the request.
  *

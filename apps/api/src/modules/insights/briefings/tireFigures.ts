@@ -15,8 +15,11 @@ import { listTireWarnings, type StoredWarning } from "../../samsara/index.js";
  *
  *  · A truck alert names its driver from Samsara's driver on the incident; failing that, the truck's
  *    assigned driver — the person who would be called.
- *  · A trailer has no driver of its own: its truck is the one it is paired with now
- *    (`trailers.assigned_vehicle_id`, the GPS pairing's daily tier), and the driver is that truck's.
+ *  · A trailer has no driver of its own: its truck is the one it was with when the lamp came on — found
+ *    from GPS at that moment and recorded on the episode by the collector (Q-BD1, atisHauler.ts) — and
+ *    the driver is that truck's. Never the trailer's five-day pairing (`trailers.assigned_vehicle_id`):
+ *    measured 2026-12-04 it named the wrong truck for 11 of 88 lamps, the moment's GPS for none of the
+ *    75 McLeod could check. No truck recorded (not yet looked up, or none was with it) is "not known".
  *  · A shared yard or shop login is never named as the driver (0667, Q-WD17): it reaches nobody.
  *
  * The window is the briefing's days on the carrier's own clock (`dayRangeInstants`), the same instants the
@@ -28,7 +31,7 @@ export async function readBriefingTires(admin: SupabaseClient, orgId: string, pe
   const warnings = await listTireWarnings(admin, orgId, start, endExclusive);
   const ids = (pick: (w: StoredWarning) => string | null) => warnings.map(pick).filter((x): x is string => !!x);
   const subjects = await readSamsaraSubjects(admin, orgId, {
-    vehicleSamsaraIds: ids((w) => (w.source === "atis" ? null : w.vehicleSamsaraId)),
+    vehicleSamsaraIds: ids((w) => w.vehicleSamsaraId),
     trailerSamsaraIds: ids((w) => (w.source === "atis" ? w.trailerSamsaraId : null)),
     driverSamsaraIds: ids((w) => w.driverSamsaraId),
   });
@@ -44,7 +47,7 @@ export function tireWarningOf(w: StoredWarning, s: SamsaraSubjects): BriefingTir
   if (w.source === "atis") {
     if (!w.trailerSamsaraId) return null;
     const trailer = s.trailersBySamsaraId.get(w.trailerSamsaraId);
-    const truck = trailer?.vehicleId ? s.trucksById.get(trailer.vehicleId) : undefined;
+    const truck = w.vehicleSamsaraId ? s.trucksBySamsaraId.get(w.vehicleSamsaraId) : undefined;
     return {
       ...base,
       kind: "trailer",

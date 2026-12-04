@@ -1,6 +1,6 @@
 {
  "name": "2026-12-04-c9d74ae8cc",
- "about": "Idling stop of 2026-12-04 in TX, 18 min: held throughout; ended engine_off.",
+ "about": "Idling stop of 2026-12-04 in a state answering as KS, 18 min: held throughout; ended engine_off.",
  "input": {
   "points": [
    {
@@ -17,18 +17,18 @@
       "driver": null,
       "hasApu": null,
       "episode": {
-       "state": "TX",
+       "state": "KS",
        "latest": {
-        "lat": 35.194938,
-        "lng": -94.863409,
+        "lat": -14.05018068143177,
+        "lng": -158.76534357602904,
         "speedMph": 0,
         "sampledAt": "2026-12-04T04:25:27.513+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T04:09:34+00:00",
        "startedAt": {
-        "lat": 35.194938,
-        "lng": -94.863409
+        "lat": -14.05018068143177,
+        "lng": -158.76534357602904
        },
        "textsSent": []
       },
@@ -60,18 +60,18 @@
       "driver": null,
       "hasApu": null,
       "episode": {
-       "state": "TX",
+       "state": "KS",
        "latest": {
-        "lat": 35.194938,
-        "lng": -94.863409,
+        "lat": -14.05018068143177,
+        "lng": -158.76534357602904,
         "speedMph": 0,
         "sampledAt": "2026-12-04T04:25:27.513+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T04:09:34+00:00",
        "startedAt": {
-        "lat": 35.194938,
-        "lng": -94.863409
+        "lat": -14.05018068143177,
+        "lng": -158.76534357602904
        },
        "textsSent": []
       },
@@ -104,8 +104,7 @@
  },
  "recorded": {
   "source": "production",
-  "exported_at": "2026-12-04T14:59:06.695Z",
   "playbook_version": 1,
-  "anonymised": true
+  "anonymisation": 2
  }
 }
