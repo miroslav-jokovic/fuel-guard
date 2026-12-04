@@ -111,12 +111,23 @@ export const textDriverAction = defineAction({
  *
  * Length is the TEXT's cap: the same words go to both channels, so they must fit the smaller.
  */
+/**
+ * B5 (coordinator audit 2026-12-04): the worker's send must say what KIND of message it is. Its template key is
+ * required and its namespace must be a case category (`idling.first`), because the driver's category opt-out
+ * (D-ORC37) reads the category from that key — an uncategorised worker message would pass every category STOP.
+ */
+const notifyInput = actionInput(DRIVER_SMS_TEXT_MAX).extend({
+  templateKey: z.string().trim().min(1).max(120).refine((k) => driverMessageCategory(k) !== null, {
+    message: "templateKey must be <category>.<template>, with a case category (idling.first)",
+  }),
+});
+
 export const notifyDriverAction = defineAction({
   key: "messaging.notify_driver",
   module: "messaging",
   target: "messaging.driver",
   intent: "message",
-  input: actionInput(DRIVER_SMS_TEXT_MAX),
+  input: notifyInput,
   risk: "reversible",
   approval: "none",
   idempotency: "required",
@@ -146,7 +157,7 @@ export function driverMessagingActions(): ActionContract[] {
 export type DriverSendOutcome =
   | { outcome: "sent"; communicationId: string | null }
   | { outcome: "replayed"; communicationId: string | null }
-  | { outcome: "held"; reason: "quiet_hours"; communicationId: null }
+  | { outcome: "held"; reason: DriverHoldReason; communicationId: null }
   | { outcome: "opted_out"; category: DriverMessageCategory; communicationId: null }
   | { outcome: "refused"; reason: DriverSendRefusal; communicationId: string | null }
   | { outcome: "uncertain"; communicationId: string | null };
@@ -163,7 +174,7 @@ export type DriverSendOutcome =
  */
 export type NotifyChannelOutcome =
   | { outcome: "sent"; replayed: boolean; communicationId: string | null }
-  | { outcome: "held"; reason: "quiet_hours"; communicationId: null }
+  | { outcome: "held"; reason: DriverHoldReason; communicationId: null }
   | { outcome: "refused"; reason: DriverSendRefusal | "opted_out"; communicationId: string | null }
   | { outcome: "uncertain"; communicationId: string | null };
 
@@ -208,7 +219,28 @@ export type DriverSendRefusal =
   | "not_agreed"
   | "stopped"
   | "texting_off"
-  | "provider_refused";
+  | "provider_refused"
+  /** B6: no carrier name to put on the text — the carriers require the sender's name on every message. */
+  | "no_carrier_name";
+
+/**
+ * Why a send is held — not now, try later. `quiet_hours` (D-ORC74); `error_before_send`: our own database failed
+ * BEFORE the provider was called (audit SHOULD-FIX), so nothing went and the next wake may safely try again —
+ * unlike `uncertain`, which is never retried.
+ */
+export type DriverHoldReason = "quiet_hours" | "error_before_send";
+
+/**
+ * B6 (coordinator audit 2026-12-04): every worker text names the carrier and says how to stop, in code — never
+ * left to a prompt. The carrier's name leads (unless the text already starts with it) and "Reply STOP to end."
+ * closes (unless the text already says "Reply STOP"). Pure; the result is what is sent and what the ledger keeps.
+ */
+export function frameDriverText(carrier: string, text: string): string {
+  const name = carrier.trim();
+  const body = text.trim();
+  const named = body.toLowerCase().startsWith(name.toLowerCase()) ? body : `${name}: ${body}`;
+  return /reply stop/i.test(named) ? named : `${named} Reply STOP to end.`;
+}
 
 /** The facts `nextDriverChannel` decides on; each one is read from our own tables. */
 export interface DriverChannelFacts {

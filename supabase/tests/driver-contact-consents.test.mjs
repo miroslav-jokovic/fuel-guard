@@ -131,6 +131,8 @@ ok("a consent is never edited (DC010)",
 ok("moving driver_id together with another column is refused (DC010)",
   (await sqlstate(`update driver_contact_consents set driver_id = $2, words = 'x' where id = $1`, [ROW, D1DUP])) === "DC010");
 ok("a consent is never removed (DC011)", (await sqlstate(`delete from driver_contact_consents where id = $1`, [ROW])) === "DC011");
+ok("a bare driver_id move outside the roster merge is refused (DC010, 0715)",
+  (await sqlstate(`update driver_contact_consents set driver_id = $2 where id = $1`, [ROW, D1DUP])) === "DC010");
 await db.exec("reset role");
 
 // ── the roster merge moves the duplicate's consents ──────────────────────────────────────────────

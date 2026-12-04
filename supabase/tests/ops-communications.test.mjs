@@ -154,6 +154,8 @@ ok("a fact on another carrier's message is refused (CM020)",
 ok("an unknown event kind is refused (23514)",
   (await sqlstate(`select record_communication_event($1, $2, 'bounced', null, 'k2', null, null)`, [ORG, M1])) === "23514");
 
+const QUEUED = await rec({ dedup_key: "driver_sms:claim-1", provider_message_id: null, first_event: "queued", driver_id: null, counterpart_kind: "address" });
+const QUEUED2 = await rec({ dedup_key: "driver_sms:claim-2", provider_message_id: null, first_event: "queued", driver_id: null, counterpart_kind: "address" });
 // ── append-only, for the service role too ─────────────────────────────────────────────────────────
 await db.exec("set role service_role");
 ok("a message's text is never edited (CM010)", (await sqlstate(`update communications set body = 'x' where id = $1`, [M1])) === "CM010");
@@ -167,6 +169,13 @@ ok("moving driver_id together with another column is refused (CM010)",
 const ADDR = (await one(`select id from communications where counterpart_kind = 'address' limit 1`)).id;
 ok("a message with no driver cannot gain one (CM010)",
   (await sqlstate(`update communications set driver_id = $2 where id = $1`, [ADDR, D1DUP])) === "CM010");
+// 0715 (B3): a text's row is written before Telnyx answers, so its id is learned once afterwards — and only that.
+ok("a provider id is set once on a row that had none (0715)",
+  (await sqlstate(`update communications set provider_message_id = 'tx-1' where id = $1`, [QUEUED])) === null);
+ok("a set provider id is never changed (CM010)",
+  (await sqlstate(`update communications set provider_message_id = 'tx-2' where id = $1`, [QUEUED])) === "CM010");
+ok("setting the provider id together with another column is refused (CM010)",
+  (await sqlstate(`update communications set provider_message_id = 'tx-3', body = 'x' where id = $1`, [QUEUED2])) === "CM010");
 await db.exec("reset role");
 
 // ── the roster merge moves a duplicate's messages ─────────────────────────────────────────────────

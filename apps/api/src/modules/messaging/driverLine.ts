@@ -4,7 +4,7 @@ import type { Env } from "../../env.js";
 import { writeAudit } from "../../lib/audit.js";
 import { redactNumber, sendSms, smsConfigured, type SmsLine } from "../../lib/sms.js";
 import { driverLineStops, recordDriverLineInbound, type DriverLineStop } from "./actions/driverMessageFacts.js";
-import { driverForPhone, recordSmsSend, type SmsSendRecord } from "./communicationsSenders.js";
+import { claimSmsSend, driverForPhone, recordSmsSend, settleSmsSend, type SmsSendRecord } from "./communicationsSenders.js";
 import { answerLineStopOrStart } from "./driverContactConsents.js";
 
 /**
@@ -65,7 +65,7 @@ export interface DriverLineSendResult {
    * The same refusal as a code, for a caller that is not a person (ORC-M2). `uncertain` = Telnyx did not
    * answer (network, timeout, 5xx): it may have sent, so it is never retried (D-ORC15).
    */
-  reason: "texting_off" | "stopped" | "not_agreed" | "quiet_hours" | "provider_refused" | "uncertain" | null;
+  reason: "texting_off" | "stopped" | "not_agreed" | "quiet_hours" | "provider_refused" | "uncertain" | "replayed" | null;
   /** Telnyx's id, when it accepted the text — what its delivery receipt names. */
   messageId: string | null;
   communicationId: string | null;
@@ -148,12 +148,27 @@ export const driverLineTexter = (zonesOf: DriverLineZones): DriverLineTexter => 
     if (!canSendSmsInZones(now, zones)) {
       return refused("quiet_hours", "Not texted: we text between 9 am and 8 pm where their truck is (1 to 6 pm Central when we cannot tell). Send again then, or copy the link.");
     }
+    const { zones: _zones, ...record } = ledger ?? {};
+    // B3 (audit 2026-12-04): a caller with a key chosen before the call (a worker's `driver_sms:<messageId>`) gets
+    // the ledger row FIRST, strict, and only the run whose claim is written sends — two runs of one action text
+    // the driver once. The office's own Send has no key and records after, as before (ORC-M3).
+    // A STOP can land while the gates above ran (the zones read can take a second): the number's state is read again
+    // at the last moment (audit SHOULD-FIX) — before the claim, so a claim is never written for a text that then
+    // cannot go (a claim with no send would answer every retry `replayed`).
+    if (stateOf(await readNumber(admin, orgId, phone)) !== "agreed") return refused("stopped", "They replied STOP to our texts.");
+    let claimed: string | null = null;
+    if (record.sourceKey) {
+      const c = await claimSmsSend(admin, { orgId, to: phone, body, ...record, sourceKey: record.sourceKey, occurredAt: now.toISOString() });
+      if (!c.claimed) return { ok: false, detail: "Already sent.", reason: "replayed", messageId: null, communicationId: c.communicationId };
+      claimed = c.communicationId;
+    }
     const r = await sendSms(env, { to: phone, body, line: DRIVER_TEXT_LINE });
     // No answer from Telnyx (a thrown fetch carries no status) or its own 5xx: the text may have gone, so it
     // is `uncertain`, never `failed` (ORC-M2). `none` = withheld or unconfigured: certainly not sent.
     const uncertain = !r.ok && r.provider !== "none" && (r.status === undefined || r.status >= 500);
-    const { zones: _zones, ...record } = ledger ?? {};
-    const communicationId = await recordSmsSend(admin, { orgId, to: phone, body, ok: r.ok, uncertain, messageId: r.messageId, ...record }); // ORC-M3, D-ORC17
+    const communicationId = claimed
+      ? (await settleSmsSend(admin, orgId, claimed, { ok: r.ok, uncertain, messageId: r.messageId }, now.toISOString()), claimed)
+      : await recordSmsSend(admin, { orgId, to: phone, body, ok: r.ok, uncertain, messageId: r.messageId, ...record }); // ORC-M3, D-ORC17
     if (r.ok) return { ok: true, detail: null, reason: null, messageId: r.messageId ?? null, communicationId };
     return { ok: false, detail: `Not texted${r.detail ? `: ${r.detail}` : "."}`, reason: uncertain ? "uncertain" : "provider_refused", messageId: null, communicationId };
   },
