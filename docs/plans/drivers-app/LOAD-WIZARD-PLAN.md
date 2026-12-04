@@ -214,6 +214,20 @@ app), S7 (Firebase for Android push, logins), S5 (device gate).
   every hazmat BOL to a person, while (c) cannot tell a missing page. Weight agrees with the paper's gross or net
   within 1 %. Under any answer, a field that both sides carry and that differs stops the paper.
 
+- **Q-LW8. Should the BOL be read BEFORE the driver completes the pickup, so "retake page 3" stops them at the dock
+  (D-LW4)?** (added 2026-12-03, W7c.) Measured: the phone uploads a stop's photos, and the server reads them, only
+  when the driver posts the stop — Complete, or a late photo afterwards (`meLoads.ts` `readDocumentsAfter`). So
+  W7c can ask for a missing page only after Complete, through the late-photo path; a driver may already have left.
+  Candidates:
+  (a) **Post the document before Complete:** a "Send BOL" step posts the pages as late-style photos on the
+      arrived stop (0661 `driver_add_stop_photos` refuses a stop that is not completed today — it needs a migration
+      to accept `arrived`), the read runs while the driver is still at the dock, and Complete waits for `accepted`
+      or a way-out reason (D-LW4). Costs: one migration, the stop screen's footer gains a step, and the driver waits
+      ~30–60 s for a read at the dock.
+  (b) **Keep it after Complete** (today): fastest at the dock; a missing page is asked for by push and on the stop.
+  Recommendation: **(a)** for hazmat pickups only (where a missing page means wrong placards), **(b)** for the rest.
+  Until ruled, W7c ships (b) everywhere.
+
 ## 6. Sources
 
 - 49 CFR 172.201(c) (continuation pages), 172.504 (placards on each side and end), 172.506 (shipper provides, carrier

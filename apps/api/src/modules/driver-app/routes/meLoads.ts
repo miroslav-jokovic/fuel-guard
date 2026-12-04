@@ -26,6 +26,7 @@ import {
   getDriverLoads,
   getDriverType,
   startLoad,
+  stopReadChecks,
   type LoadResult,
 } from "../../loads/index.js";
 
@@ -72,6 +73,36 @@ export function meLoadsRouter(): Router {
         getDriverType(admin, orgId, driverId),
       ]);
       res.json({ loads, driver_type: driverType, acceptance: acceptanceCopy(driverType) });
+    }),
+  );
+
+  /**
+   * Where each document the driver sent from this stop stands (LOAD-WIZARD-PLAN W7c): reading, read, "add page 2", or
+   * with the office. The database's own door (`driver_load_access`, 0661) decides whether the load is this driver's —
+   * now or as late evidence — and the stop must be on that load.
+   */
+  router.get(
+    "/loads/:id/stops/:stopId/read-check",
+    ...driverOnly,
+    asyncHandler(async (req, res) => {
+      const admin = getSupabaseAdmin(getAppLocals(req).env);
+      const orgId = req.auth!.orgId!;
+      const driverId = await resolveDriverId(admin, orgId, req.auth!.userId);
+      if (!driverId) {
+        noDriver(res);
+        return;
+      }
+      const loadId = pathParam(req, "id");
+      const stopId = pathParam(req, "stopId");
+      const { data: access, error } = await admin.rpc("driver_load_access", { p_org: orgId, p_driver: driverId, p_load: loadId });
+      if (error) throw new Error(`driver_load_access: ${error.message}`);
+      const { data: stop, error: sErr } = await admin.from("load_stops").select("id").eq("org_id", orgId).eq("load_id", loadId).eq("id", stopId).maybeSingle();
+      if (sErr) throw new Error(`load_stops: ${sErr.message}`);
+      if (!access || access === "none" || !stop) {
+        res.status(404).json(apiError("not_found", "Stop not found."));
+        return;
+      }
+      res.json({ checks: await stopReadChecks(admin, orgId, stopId) });
     }),
   );
 

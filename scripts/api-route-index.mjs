@@ -22,7 +22,10 @@ import { join } from "node:path";
 
 // 271 → 275 (ORC-K4b, 2026-12-03): the orchestrator's four settings routes are the admin's alone by ruling
 // (Q-ORC7, `requireAdminOnly("ops.playbooks")`); a section gate would hand them to every fleet manager.
-const ROLE_GATED_CEILING = 273;
+// 273 → 280 (LOAD-WIZARD-PLAN W7c, 2026-12-03): ONE driver route, `GET /api/me/loads/:id/stops/:stopId/read-check`,
+// listed seven times because the index reaches every `/api/me` sub-router through each prefix (every driver load
+// route already appears seven times). `requireRole("driver")` is right: an API token is never a driver.
+const ROLE_GATED_CEILING = 280;
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const TARGET = join(ROOT, "docs/api/ROUTES.generated.md");

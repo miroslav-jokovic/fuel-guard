@@ -49,6 +49,7 @@ export { readDriverPages, type DriverPage, type DriverPagesRead } from "./intake
 export { senderAssemblyFor } from "./read/assemblies.js";
 export { readOfBytes, type ReadOfBytes } from "./read/readOfBytes.js";
 export { driverScanOfRead, type DriverScanOfRead } from "./read/driverScanOfRead.js";
+export { latestReadOfDriverScan } from "./read/latestReadOfDriverScan.js";
 export { requestRead, getRead, recordReviews, reviewEntryProblem, readDedupKey } from "./read/requests.js";
 export { DOCUMENT_BUCKET } from "./storage.js";
 export { ocrEngine, type OcrEngine, type RecognisePage } from "./ocr/pageOcr.js";
