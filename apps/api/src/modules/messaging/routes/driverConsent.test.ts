@@ -1,0 +1,127 @@
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { DRIVER_TEXT_CONSENT, DRIVER_VERBAL_CALLS_CONSENT, type AuthContext } from "@silvicom/shared";
+import { createApp } from "../../../app.js";
+import { loadEnv } from "../../../env.js";
+import { createSupabaseRecorder, expectOrgScoped, type RecordedQuery, type SupabaseRecorder } from "../../../testing/supabaseRecorder.js";
+import { closeTestServer } from "../../../testing/httpServer.js";
+import { postgrestFixture } from "../../../testing/postgrestFixture.js";
+
+/**
+ * "Record verbal consent" on the driver's page (ORC-CN0, Q-ORC45 (a)), through the real mount: who may read and
+ * record, that texts and calls are two grant rows with the words read and who recorded them, that a texts yes also
+ * writes the line's agreement, that a STOPped number is refused, and that every query is the session's carrier.
+ */
+const holder = vi.hoisted(() => ({ client: null as unknown }));
+vi.mock("../../../lib/supabaseAdmin.js", () => ({ getSupabaseAdmin: () => holder.client }));
+
+const ORG = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+const DANA = "90000000-0000-4000-8000-0000000000a0";
+const REX = "90000000-0000-4000-8000-0000000000a3";
+const DRIVER = "22222222-2222-4222-8222-222222222222";
+const ctx = (userId: string, role: string): AuthContext => ({ userId, email: `${role}@x.test`, orgId: ORG, role } as AuthContext);
+const CTX: Record<string, AuthContext> = { dispatcher: ctx(DANA, "dispatcher"), recruiter: ctx(REX, "recruiter") };
+
+let server: Server;
+let baseUrl: string;
+let rec: SupabaseRecorder;
+
+const call = (path: string, token: string, init: RequestInit = {}) =>
+  fetch(`${baseUrl}${path}`, { ...init, headers: { "content-type": "application/json", Authorization: `Bearer ${token}` } });
+const post = (token: string, body: unknown) => call(`/api/driver-consent/${DRIVER}/verbal`, token, { method: "POST", body: JSON.stringify(body) });
+
+function seed(o: { phone?: string | null; stopped?: boolean; consents?: Record<string, unknown>[] } = {}): void {
+  const consents = postgrestFixture(o.consents ?? []);
+  rec = createSupabaseRecorder({
+    tables: {
+      org_role_surface_access: [], user_surface_access: [], org_section_access: [], user_section_access: [],
+      drivers: postgrestFixture([{ org_id: ORG, id: DRIVER, phone: o.phone === undefined ? "(708) 555-0100" : o.phone }]),
+      driver_contact_consents: (q: RecordedQuery) => (q.write ? [] : consents(q)),
+      driver_text_numbers: (q: RecordedQuery) => (q.write?.method === "insert" ? [{ id: "n-1" }] : o.stopped ? [{ id: "n-1", stopped_at: "2026-12-01T00:00:00Z" }] : []),
+      organizations: [{ name: "Silvicom Inc", dot_number: "1", address_line1: "a", city: "c", state: "IL", postal_code: "6" }],
+      audit_logs: [],
+    },
+  });
+  holder.client = rec.client;
+}
+const inserts = (table: string) => rec.forTable(table).filter((q) => q.write?.method === "insert").map((q) => q.write!.payload as Record<string, unknown>);
+
+beforeAll(async () => {
+  const app = createApp(loadEnv({ NODE_ENV: "test" } as NodeJS.ProcessEnv));
+  app.locals.verifyToken = async (t: string): Promise<AuthContext> => {
+    const found = CTX[t];
+    if (!found) throw new Error("bad token");
+    return found;
+  };
+  await new Promise<void>((done) => {
+    server = app.listen(0, () => {
+      baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      done();
+    });
+  });
+});
+afterAll(async () => closeTestServer(server));
+
+describe("recording a driver's spoken yes", () => {
+  it("writes one verbal grant per channel said yes to, with the words read and who recorded them, then the line's agreement", async () => {
+    seed();
+    const res = await post("dispatcher", { texts: true, calls: true });
+    expect(res.status).toBe(200);
+    const rows = inserts("driver_contact_consents");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ org_id: ORG, driver_id: DRIVER, phone: "+17085550100", channel: "texts", state: "granted", method: "verbal", words_version: DRIVER_TEXT_CONSENT.version, recorded_by: DANA, ip: null });
+    expect(rows[0]!.words).toContain("Silvicom Inc");
+    expect(rows[0]!.words).toContain(DRIVER_TEXT_CONSENT.text);
+    expect(rows[1]).toMatchObject({ channel: "calls", words_version: DRIVER_VERBAL_CALLS_CONSENT.version, recorded_by: DANA });
+    expect(rows[1]!.words).toContain("automated assistant");
+    expect(inserts("driver_text_numbers")[0]).toMatchObject({ org_id: ORG, phone: "+17085550100", agreed_by: DANA });
+    expect(inserts("audit_logs").map((a) => a.action)).toEqual(["driver_texts.agreed", "driver_consent.verbal_recorded"]);
+    expectOrgScoped(rec, ORG, { exempt: ["audit_logs", "organizations", "org_role_surface_access", "user_surface_access", "org_section_access", "user_section_access"] });
+  });
+
+  it("a calls-only yes grants calls and leaves the texting line alone", async () => {
+    seed();
+    expect((await post("dispatcher", { texts: false, calls: true })).status).toBe(200);
+    expect(inserts("driver_contact_consents").map((r) => r.channel)).toEqual(["calls"]);
+    expect(inserts("driver_text_numbers")).toEqual([]);
+  });
+
+  it("refuses a texts yes for a number that said STOP — only their START lifts it — and writes nothing", async () => {
+    seed({ stopped: true });
+    const res = await post("dispatcher", { texts: true, calls: true });
+    expect(res.status).toBe(409);
+    expect(inserts("driver_contact_consents")).toEqual([]);
+  });
+
+  it("refuses a driver with no mobile number, and a body that says yes to nothing", async () => {
+    seed({ phone: null });
+    expect((await post("dispatcher", { texts: true, calls: false })).status).toBe(422);
+    seed();
+    expect((await post("dispatcher", { texts: false, calls: false })).status).toBe(400);
+    expect(inserts("driver_contact_consents")).toEqual([]);
+  });
+
+  it("is dispatch's: a recruiter can neither read nor record", async () => {
+    seed();
+    expect((await call(`/api/driver-consent/${DRIVER}`, "recruiter")).status).toBe(403);
+    expect((await post("recruiter", { texts: true, calls: false })).status).toBe(403);
+  });
+});
+
+describe("reading a driver's standing", () => {
+  it("shows each channel's newest fact, and nothing asked as none", async () => {
+    seed({ consents: [
+      { org_id: ORG, driver_id: DRIVER, phone: "+17085550100", channel: "texts", state: "granted", method: "verbal", recorded_at: "2026-12-04T15:00:00Z" },
+      { org_id: ORG, driver_id: DRIVER, phone: "+17085550100", channel: "texts", state: "revoked", method: "sms_stop", recorded_at: "2026-12-05T15:00:00Z" },
+    ] });
+    const res = await call(`/api/driver-consent/${DRIVER}`, "dispatcher");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      phone: "+17085550100",
+      texts: { state: "revoked", at: "2026-12-05T15:00:00Z", method: "sms_stop" },
+      calls: { state: "none", at: null, method: null },
+      lineStopped: false,
+    });
+  });
+});
