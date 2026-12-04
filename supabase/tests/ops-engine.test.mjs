@@ -147,6 +147,12 @@ ok("a key that does not match its run, step and attempt is refused",
 
 const move = (ev) => sqlstate(`select ops_action_transition($1,$2,$3)`, [ORG, a1.action_id, ev]);
 ok("pending → sent", (await move("mark_sent")) === null);
+// Two runners racing one key (audit 2026-12-04, should-fix): the outbox row is claimed by `mark_sent` BEFORE the call,
+// so the second runner's claim must be refused, never a second "sent". This is the database half of "one send per key";
+// the regex on FOR UPDATE SKIP LOCKED above covers the claim, this covers the action itself.
+ok("a second mark_sent on an action already sent is refused: a racing runner cannot send it again", (await move("mark_sent")) === "OP002");
+ok("…and the refused claim leaves it sent, with one mark_sent event", (await one(`select status from ops_actions where id = $1`, [a1.action_id])).status === "sent"
+  && Number((await one(`select count(*) as n from ops_action_events where action_id = $1 and event = 'mark_sent'`, [a1.action_id])).n) === 1);
 ok("sent → unverified", (await move("mark_unverified")) === null);
 ok("an unverified send is never moved back to sent (D-ORC15)", (await move("mark_sent")) === "OP002");
 ok("…and is settled by the reconcile", (await move("reconciled")) === null &&

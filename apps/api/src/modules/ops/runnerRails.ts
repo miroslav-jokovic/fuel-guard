@@ -15,7 +15,7 @@ import {
 } from "@silvicom/shared";
 import type { OpsRunnerDeps } from "./runner.js";
 import type { AnyPlaybookRuntime, OpsExecution, OpsPlannedAction, OpsSuppression } from "./runtime.js";
-import type { OpsRunRow } from "./store.js";
+import type { OpsRunRow, OpsSwitches } from "./store.js";
 
 /** The capability engine cases open through (D-ORC40): lane C's `followups.open_case`, never `openOrAttachCase`. */
 export const OPEN_CASE = "followups.open_case";
@@ -143,7 +143,8 @@ export async function openEngineCase(d: OpsRunnerDeps, run: OpsRunRow, pb: AnyPl
   const c = pb.contract;
   const registry = d.registry ?? ACTION_REGISTRY;
   const contract = registry[OPEN_CASE];
-  const sw = await d.store.readSwitches(run.org_id, c.key);
+  const sw = await readSwitchesOrNull(d, run, c.key);
+  if (!sw) return "skipped"; // unreadable: the case is asked for again on the next claim, never on a guess
   const mode = orgPlaybookMode(sw.playbookMode, sw.orgCap);
   if (sw.globalDisabled || mode === "off") return "skipped";
   if (!contract || !d.executors[OPEN_CASE]) {
@@ -210,4 +211,22 @@ export async function shadowStop(d: OpsRunnerDeps, run: OpsRunRow, a: OpsPlanned
     console.warn("[ops] shadow precheck failed; recorded unchecked", { orgId: run.org_id, capability: a.capability, error: e instanceof Error ? e.message : String(e) });
     return "unchecked";
   }
+}
+
+/**
+ * A switch that cannot be READ is not a switch that is off (audit 2026-12-04, should-fix): one failed read used to
+ * cancel every run the tick claimed, and their detectors then opened new runs under new keys. Now nothing acts — the
+ * failed read still reads as disabled — and the run waits this long and reads again.
+ */
+export const SWITCH_UNREADABLE_RECHECK_MIN = 2;
+
+/** The switches, or null when they could not be read (an error, or `ops.disabled` unreadable). Never throws. */
+export async function readSwitchesOrNull(d: OpsRunnerDeps, run: OpsRunRow, key: string): Promise<OpsSwitches | null> {
+  try {
+    const sw = await d.store.readSwitches(run.org_id, key);
+    if (!sw.unreadable) return sw;
+  } catch (e) {
+    console.error("[ops] switch read failed; the run holds and rechecks", { orgId: run.org_id, playbook: key, error: e instanceof Error ? e.message : String(e) });
+  }
+  return null;
 }
