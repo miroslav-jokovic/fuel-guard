@@ -1,0 +1,181 @@
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { driverConsentFormEmailKey, type AuthContext, type DriverConsentBulkPlan, type DriverConsentBulkResult, type DriverConsentFormState } from "@silvicom/shared";
+import { createApp } from "../../../app.js";
+import { loadEnv } from "../../../env.js";
+import { createSupabaseRecorder, expectOrgScoped, type RecordedQuery, type SupabaseRecorder } from "../../../testing/supabaseRecorder.js";
+import { closeTestServer } from "../../../testing/httpServer.js";
+import { postgrestFixture } from "../../../testing/postgrestFixture.js";
+
+/**
+ * Sending the signed consent form (ORC-CN1b, D-ORC80), through the real mounts: Send emails one driver a NEW link
+ * (the open one replaced), the send is recorded in the ledger keyed to that link and in the audit log, and the
+ * driver's status is read back from those rows. The bulk send counts first, skips and names drivers without an email
+ * or a mobile number, and never re-sends to a driver who already holds a live emailed link or has signed.
+ */
+const holder = vi.hoisted(() => ({ client: null as unknown, mail: vi.fn() }));
+vi.mock("../../../lib/supabaseAdmin.js", () => ({ getSupabaseAdmin: () => holder.client }));
+vi.mock("../../../lib/mailer.js", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../lib/mailer.js")>()), sendEmail: holder.mail }));
+
+const ORG = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+const DANA = "90000000-0000-4000-8000-0000000000a0";
+const REX = "90000000-0000-4000-8000-0000000000a3";
+const AMY = "22222222-2222-4222-8222-2222222222a1"; // email + phone, never asked
+const BOB = "22222222-2222-4222-8222-2222222222b2"; // phone, no email
+const CAL = "22222222-2222-4222-8222-2222222222c3"; // email, no phone
+const DEE = "22222222-2222-4222-8222-2222222222d4"; // signed
+const EVE = "22222222-2222-4222-8222-2222222222e5"; // emailed a live link last week
+const NEW_LINK = "new-link";
+const ctx = (userId: string, role: string): AuthContext => ({ userId, email: `${role}@x.test`, orgId: ORG, role } as AuthContext);
+const CTX: Record<string, AuthContext> = { dispatcher: ctx(DANA, "dispatcher"), recruiter: ctx(REX, "recruiter") };
+const OFFICE_EXEMPT = ["audit_logs", "organizations", "org_role_surface_access", "user_surface_access", "org_section_access", "user_section_access"];
+const FUTURE = "2099-01-01T00:00:00Z";
+
+let server: Server;
+let baseUrl: string;
+let rec: SupabaseRecorder;
+
+const call = (path: string, method = "GET", token = "dispatcher") =>
+  fetch(`${baseUrl}${path}`, { method, headers: { "content-type": "application/json", Authorization: `Bearer ${token}` } });
+
+const driver = (id: string, full_name: string, email: string | null, phone: string | null) => ({ org_id: ORG, id, full_name, email, phone, status: "active" });
+
+function seed(o: { failed?: boolean } = {}): void {
+  const link = (id: string, driver_id: string, extra: Record<string, unknown> = {}) =>
+    ({ id, org_id: ORG, driver_id, created_at: "2026-12-01T00:00:00Z", expires_at: FUTURE, opened_at: null, signed_at: null, revoked_at: null, ...extra });
+  const links = postgrestFixture([
+    link("dee-link", DEE, { signed_at: "2026-12-02T00:00:00Z" }),
+    link("eve-link", EVE),
+    // What Send inserts for Amy, as the read after the send finds it.
+    link(NEW_LINK, AMY, { created_at: "2026-12-04T00:00:00Z" }),
+  ]);
+  const comms = postgrestFixture([
+    { id: "c-eve", org_id: ORG, dedup_key: driverConsentFormEmailKey("eve-link"), counterpart_address: "eve@x.test", occurred_at: "2026-11-28T00:00:00Z" },
+    { id: "c-amy", org_id: ORG, dedup_key: driverConsentFormEmailKey(NEW_LINK), counterpart_address: "amy@x.test", occurred_at: "2026-12-04T00:00:00Z" },
+  ]);
+  const events = postgrestFixture(o.failed ? [{ org_id: ORG, communication_id: "c-amy", kind: "failed" }] : []);
+  rec = createSupabaseRecorder({
+    tables: {
+      org_role_surface_access: [], user_surface_access: [], org_section_access: [], user_section_access: [],
+      drivers: postgrestFixture([
+        driver(AMY, "Amy Able", "amy@x.test", "(708) 555-0101"),
+        driver(BOB, "Bob Baker", null, "(708) 555-0102"),
+        driver(CAL, "Cal Cole", "cal@x.test", null),
+        driver(DEE, "Dee Dunn", "dee@x.test", "(708) 555-0104"),
+        driver(EVE, "Eve East", "eve@x.test", "(708) 555-0105"),
+      ]),
+      driver_consent_links: (q: RecordedQuery) => (q.write?.method === "insert" ? [{ id: NEW_LINK }] : q.write ? [] : links(q)),
+      communications: comms,
+      communication_events: events,
+      organizations: [{ name: "Silvicom Inc", dot_number: "1", address_line1: "a", city: "c", state: "IL", postal_code: "6" }],
+      audit_logs: [],
+    },
+    rpc: { record_communication: "c-amy", record_communication_event: "ev-1" },
+  });
+  holder.client = rec.client;
+}
+const ledger = () => rec.rpcs().filter((c) => c.fn === "record_communication").map((c) => c.args as Record<string, unknown>);
+const audits = () => rec.forTable("audit_logs").filter((q) => q.write?.method === "insert").map((q) => (q.write!.payload as { action: string }).action);
+
+beforeAll(async () => {
+  const app = createApp(loadEnv({ NODE_ENV: "test", WEB_APP_URL: "https://app.example.test" } as NodeJS.ProcessEnv));
+  app.locals.verifyToken = async (t: string): Promise<AuthContext> => {
+    const found = CTX[t];
+    if (!found) throw new Error("bad token");
+    return found;
+  };
+  await new Promise<void>((done) => {
+    server = app.listen(0, () => {
+      baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      done();
+    });
+  });
+});
+afterAll(async () => closeTestServer(server));
+beforeEach(() => {
+  holder.mail.mockReset();
+  holder.mail.mockResolvedValue({ ok: true, provider: "brevo" });
+});
+
+describe("Send form — one driver (ORC-CN1b)", () => {
+  it("emails a new link, replacing the open one, and records the send in the ledger keyed to that link and in the audit log", async () => {
+    seed();
+    const res = await call(`/api/driver-consent/${AMY}/send`, "POST");
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as DriverConsentFormState)).toMatchObject({ status: "sent", sentTo: "amy@x.test", email: "amy@x.test" });
+
+    expect(holder.mail).toHaveBeenCalledTimes(1);
+    const mail = holder.mail.mock.calls[0]![1] as { to: string[]; subject: string; text: string };
+    expect(mail.to).toEqual(["amy@x.test"]);
+    expect(mail.subject).toBe("Silvicom Inc: how may we contact you?");
+    expect(mail.text).toMatch(/https:\/\/app\.example\.test\/consent\/[A-Za-z0-9_-]+/);
+
+    const revoke = rec.forTable("driver_consent_links").find((q) => q.write?.method === "update")!;
+    expect(revoke.write!.payload).toHaveProperty("revoked_at");
+    const row = ledger()[0]!;
+    expect(row).toMatchObject({ p_channel: "email", p_driver_id: AMY, p_dedup_key: driverConsentFormEmailKey(NEW_LINK), p_author_kind: "user", p_author_ref: DANA, p_first_event: "sent" });
+    // The ledger is kept forever: the link's token never goes into it.
+    expect(String(row.p_body)).not.toMatch(/\/consent\/[A-Za-z0-9_-]{20,}/);
+    expect(audits()).toEqual(expect.arrayContaining(["driver_consent.link_made", "driver_consent.form_emailed"]));
+    expectOrgScoped(rec, ORG, { exempt: OFFICE_EXEMPT });
+  });
+
+  it("a driver with no email is refused with the way round it, and keeps the link they hold — nothing is made or sent", async () => {
+    seed();
+    const res = await call(`/api/driver-consent/${BOB}/send`, "POST");
+    expect(res.status).toBe(422);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("no_email");
+    expect(holder.mail).not.toHaveBeenCalled();
+    expect(rec.forTable("driver_consent_links").filter((q) => q.write)).toEqual([]);
+  });
+
+  it("an email the provider refused is recorded as failed, audited, and answered 502 — never shown as sent", async () => {
+    seed({ failed: true });
+    holder.mail.mockResolvedValue({ ok: false, provider: "brevo", detail: "blocked" });
+    const res = await call(`/api/driver-consent/${AMY}/send`, "POST");
+    expect(res.status).toBe(502);
+    expect(ledger()[0]).toMatchObject({ p_first_event: "failed" });
+    expect(audits()).toContain("driver_consent.form_email_failed");
+  });
+
+  it("the consent panel reads where the form stands", async () => {
+    seed();
+    const res = await call(`/api/driver-consent/${EVE}`);
+    expect(((await res.json()) as { form: DriverConsentFormState }).form).toMatchObject({ status: "sent", sentTo: "eve@x.test" });
+  });
+
+  it("is refused to a person without Dispatch", async () => {
+    seed();
+    expect((await call(`/api/driver-consent/${AMY}/send`, "POST", "recruiter")).status).toBe(403);
+    expect((await call("/api/driver-consent/forms/plan", "GET", "recruiter")).status).toBe(403);
+    expect(holder.mail).not.toHaveBeenCalled();
+  });
+});
+
+describe("Send consent forms — every active driver (ORC-CN1b)", () => {
+  it("counts before sending: who gets one, who is skipped and why, who is waiting or signed", async () => {
+    seed();
+    const plan = (await (await call("/api/driver-consent/forms/plan")).json()) as DriverConsentBulkPlan;
+    // Amy's only link is the one Send would make; with none on file she is "not sent" — the fixture's NEW_LINK row
+    // reads as hers only after a send, so it is left out of this property by checking names, not counts of links.
+    expect(plan.withoutEmail).toEqual([{ driverId: BOB, name: "Bob Baker" }]);
+    expect(plan.withoutPhone).toEqual([{ driverId: CAL, name: "Cal Cole" }]);
+    expect(plan.signed).toBe(1);
+    expect(plan.toSend.map((d) => d.name)).not.toContain("Eve East");
+    expect(holder.mail).not.toHaveBeenCalled();
+    expectOrgScoped(rec, ORG, { exempt: OFFICE_EXEMPT });
+  });
+
+  it("sends to nobody it skipped, and returns the skipped drivers by name", async () => {
+    seed();
+    const r = (await (await call("/api/driver-consent/forms/send-all", "POST")).json()) as DriverConsentBulkResult;
+    const to = holder.mail.mock.calls.map((c: unknown[]) => (c[1] as { to: string[] }).to[0]);
+    expect(to).not.toContain("eve@x.test");
+    expect(to).not.toContain("dee@x.test");
+    expect(to).not.toContain("cal@x.test");
+    expect(r.withoutEmail.map((d) => d.name)).toEqual(["Bob Baker"]);
+    expect(r.withoutPhone.map((d) => d.name)).toEqual(["Cal Cole"]);
+    expect(r.sent + r.failed.length).toBe(to.length);
+  });
+});
