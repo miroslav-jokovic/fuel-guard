@@ -3,3 +3,5 @@ export * from "./idling.js";
 export * from "./idlingTools.js";
 export * from "./idlingWorker.js";
 export * from "./idlingWorkerFacts.js";
+export * from "./tires.js";
+export * from "./trailerTires.js";

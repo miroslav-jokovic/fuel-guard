@@ -19,3 +19,5 @@ export { readRunsForCases, readRunTimeline, readPlaybookEscalation, type OpsCase
 export { opsRouter, type OpsRouterDeps } from "./routes.js"; // ORC-K4b: settings, promotion and confirmation (/api/ops)
 // ORC-R2 (lane R asked, D-ORC28): the Operations page's per-playbook figures — mode, lists, today, confirmations, breaker.
 export { readPlaybookOverview, type OpsPlaybookOverview, type OpsOverviewRead } from "./overviewReads.js";
+// ORC-R5 (lane R asked): D-ORC58's weekly figures per worker, for the briefing email and the Automations rows.
+export { readWorkerWeeks, OPS_REOPEN_WINDOW_MS, type OpsWorkerWeek } from "./weekReads.js";
