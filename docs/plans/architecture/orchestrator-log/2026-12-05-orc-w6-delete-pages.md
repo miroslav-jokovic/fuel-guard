@@ -24,13 +24,14 @@ An old bookmark to either path now shows Not found. Both pages were admin-only a
   into the "Automations" card page Q-ORC36 named, and it is the only screen where the owner moves a worker between
   Off, Shadow and On — needed for idling's Shadow and its switch-on. Not deleted.
 
-## Order with #3051
+## Taken with #3051
 
-#3051 edits the same stub (`e2e-apply/operationsStub.ts`), catalogue file, route snapshot and `ops/routes.ts`. Its
-stub imports `OperationsOverview`, which this PR deletes. Merge **#3051 first**: this PR then takes main, resolves
-those four files, and removes the review screen's words from `opsWords.ts` (`OPS_VERDICT_WORDS`, `OPS_HARM_WORDS`,
-`OPS_WHY_WORDS`, `decisionWords`, `decisionSent`, `factLines`), which it leaves alone now because #3051 appends to
-that file.
+#3051 merged first, as planned. This PR then took main: the stub keeps #3051's `/api/ops/playbooks` answer and loses
+the overview and review ones; `ops/routes.ts` keeps `weekReads` and loses `mountReviewRoutes`; the registry keeps
+`startOpsBriefings`. The review screen's words left `opsWords.ts` (`OPS_VERDICT_WORDS`, `OPS_HARM_WORDS`,
+`OPS_WHY_WORDS`, `decisionWords`, `decisionSent`, `factLines`). The `insights -> ops` boundary edge stays: its first
+reader (the Operations page) is gone, but #3051's briefing figures (`insights/briefings/figures.ts`) read ops'
+`readWorkerWeeks` through the same door.
 
 ## For the later DROP of `ops_reviews` / `ops_promotions` — not a UI cleanup
 
