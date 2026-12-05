@@ -357,4 +357,33 @@ describe("ORC-W1 — Shadow and replay (D-ORC110, D-ORC4)", () => {
     expect(w.store.actions).toHaveLength(1);
     expect(w.steps("turn")).toHaveLength(6); // both wakes are on the record, each under its own claim
   });
+
+  // Audit 2026-12-04 should-fix: "#3008 undercounts spend when a turn crashes after the model call — record spend
+  // straight after the call". `runToolTurn` hands each round to `onRound` before any tool runs, and `onRound` writes the
+  // `turn` step that carries the round's cost (0715 `ops_record_turn`), so a death anywhere after the answer arrives
+  // finds the money already counted — and the re-claim's new answers are counted again, because they were paid again.
+  it("a process that dies right after the model answered has already counted that round's spend, and the re-claim's rounds count again", async () => {
+    const turn = () => [reply([use("vehicle_now")]), reply([use("decide", { outcome: "escalate", reason: "x", summary: "y" })])];
+    const w = workerWorld([...turn(), ...turn()]);
+    const record = w.store.recordStep.bind(w.store);
+    let died = false;
+    w.store.recordStep = async (s) => {
+      if (s.kind === "decide" && !died) {
+        died = true; // the last answer arrived and was paid for; the process dies writing what it decided
+        throw new Error("process died in recordStep");
+      }
+      return record(s);
+    };
+    await expect(runOne(w.deps, await w.claim())).rejects.toThrow("process died");
+    const since = new Date(0).toISOString();
+    const one = w.steps("turn")[0]!.ai as { costMicroUsd: number };
+    expect(w.steps("turn")).toHaveLength(2);
+    expect(one.costMicroUsd).toBeGreaterThan(0);
+    expect(await w.store.turnCostSince(w.store.runs[0]!.org_id, since)).toBe(2 * one.costMicroUsd);
+
+    w.store.expireLease(w.store.runs[0]!.id);
+    await runOne(w.deps, await w.claim());
+    expect(w.steps("turn")).toHaveLength(4);
+    expect(await w.store.turnCostSince(w.store.runs[0]!.org_id, since)).toBe(4 * one.costMicroUsd);
+  });
 });

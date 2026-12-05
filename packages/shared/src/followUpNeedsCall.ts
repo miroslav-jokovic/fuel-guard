@@ -13,10 +13,13 @@ import { OPS_HARNESS_WORDS, type OpsHarnessCheck } from "./ops/worker.js";
  *
  * ── WHERE IT IS READ FROM (the step records; no new column) ──────────────────────────────────────────────
  * - `on`: an opt-out ends the run `held: opted_out` (runner.ts, the executor's `held`, D-ORC37); the run's reason.
- * - a worker's action the harness refused `no_consent` (D-ORC51 check 7): the tool step's `heldBy` (C5's record).
  * - Shadow: the `would_act` step's `wouldStop` (D-ORC110) — what the executor's own doors would have answered:
  *   `not_agreed`, `stopped`, `opted_out`. Said as "would need", because in Shadow nothing was sent either way.
  * Only the NEWEST attempt to reach the driver counts: a driver who agreed since, and was texted, needs no call.
+ * A worker's text takes the same path (runTurn.ts hands it to `actOne`), so it is read from the same records. The
+ * harness never refuses for consent — D-ORC51 check 7 is the executor's (turn/harness.ts) — so a worker's held
+ * `tool` step is never read here: C5b read a `heldBy: no_consent` nobody writes (found 2026-12-05 against
+ * production's first worker turns, ORC-C5c), and those steps carry no `mode` to tell Shadow from `on` by.
  *
  * ⚠ Not visible yet, handed to lane M (orchestrator-log 2026-12-04-ORC-C5b.md): in `on`, a send refused for
  * `not_agreed` or `stopped` is `failed` (notifyDriverExecutor.ts `opsExecutionOfNotify`), which records nothing on a
@@ -55,7 +58,7 @@ const isReason = (v: string | null | undefined): v is FollowUpNeedsCallReason =>
 export const isNeedsCallHold = (v: string | null | undefined): boolean => isIn(FOLLOW_UP_NEEDS_CALL_RUN_HOLDS, v);
 const reasonOf = (v: string): FollowUpNeedsCallReason => v.split(":")[0]!.trim() as FollowUpNeedsCallReason;
 
-type Step = Pick<OpsTimelineStep, "kind" | "outcome" | "holdReason" | "detail" | "mode"> & { worker?: OpsTimelineStep["worker"] };
+type Step = Pick<OpsTimelineStep, "kind" | "outcome" | "holdReason" | "detail" | "mode">;
 
 /**
  * Whether the case needs a person to call because the check cannot text the driver, and why; null when it can, or
@@ -69,11 +72,6 @@ export function needsCall(timeline: { run: { state: string; reason: string | nul
     if (s.kind === "act" && s.outcome === "would_act") return isReason(s.detail.wouldStop) ? said(reasonOf(s.detail.wouldStop), true) : null;
     if (s.kind === "act" && s.outcome === "acted") return null;
     if (s.kind === "verify" && s.outcome === "held" && s.detail.capability) return isNeedsCallHold(s.holdReason) ? said(reasonOf(s.holdReason!), s.mode === "watch") : null;
-    if (s.kind === "tool" && s.worker?.toolKind === "action" && s.outcome === "held") {
-      // The harness runs in Shadow too (D-ORC110): a refusal in `watch` is a call that WOULD be needed.
-      if (s.worker.heldBy === "no_consent") return said("no_consent", s.mode === "watch");
-      continue; // another refusal (quiet hours, driving): the newest real attempt still decides
-    }
   }
   return null;
 }

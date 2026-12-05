@@ -493,7 +493,7 @@ approves), so "on in production" is a release date, not a merge date.
 | **ORC-C5** | C | Worker timeline on the desk row. | W1 step shapes | e2e-apply spec on the desk |
 | **ORC-R5** | R | D-ORC58's numbers in the daily email; the Automations card on Settings (Q-ORC36). | W1 | Figures equal the step records (test) |
 | **ORC-O1** | K | (audit) D-ORC77: alarms, the runbook, the kill-switch drill done once on production and logged. | W1 | Drill log entry before I3 |
-| **ORC-W6** | K/R | Delete the four pages' code and the review/promotion UI once nothing links to them; a later release drops `ops_reviews`/`ops_promotions` only after their last reader is gone (MIGRATION-DISCIPLINE). | W0 + a release | `lint:surfaces` green with the surfaces removed |
+| **ORC-W6** | K/R | Delete the four pages' code and the review/promotion UI once nothing links to them; a later release drops only `ops_reviews`' writer functions once W6 is released — both tables stay (D-ORC113). | W0 + a release | `lint:surfaces` green with the surfaces removed |
 | **ORC-M5** | M | `chat.post_problem` + the chat wake (D-ORC61). | W2, office on 360 Chat | e2e: a worker post, a reply wakes the run |
 
 **Calendar to the target (Thu 2026-12-03 → Fri 2026-12-11), (audit) corrected to the release train:**
@@ -776,7 +776,8 @@ Evidence: `orchestrator-log/2026-12-04-quality-audit.md`.
 - **D-ORC112. Labels count only when a person confirmed them.** Claude's draft (D-ORC88) is stored unconfirmed, all
   36; the labelled-set test scores the fixed rule and the worker and gates on the contested and held cases, so a
   worker that always messages cannot pass.
-- **Q-ORC49. Do `ops_reviews` and `ops_promotions` get dropped at all?** (raised by RED in ORC-W6, 2026-12-05;
+- **Q-ORC52. Do `ops_reviews` and `ops_promotions` get dropped at all?** (numbered Q-ORC49 when raised; lane V already
+  held Q-ORC49–51, `orchestrator-log/2026-12-04-ORC-V1-*.md`, so it was renumbered; raised by RED in ORC-W6, 2026-12-05;
   `orchestrator-log/2026-12-05-orc-w6-delete-pages.md`). ORC-W6 assumed the DROP is cleanup once the review UI is gone.
   It is not, on two counts. (1) `ops_promotions` is written by the running engine: the harm breaker records each trip
   there (0703 `ops_trip_breaker`, read back by the tick to open its case) and the settings writer records each mode
@@ -786,7 +787,13 @@ Evidence: `orchestrator-log/2026-12-04-quality-audit.md`.
   audit log, then drop both after an export the owner keeps; (c) drop `ops_reviews` only, after an export. **Recommend
   (a):** neither table costs anything at its size, the breaker's record has a working home, and a DROP of evidence is
   the audited, explicit act the repo's rules reserve for the owner. Under (a) ORC-W6's later DROP step becomes
-  "drop `ops_record_review` and the sample function". Owner's ruling.
+  "drop `ops_record_review` and the sample function".
+- **D-ORC113. Both tables stay; no DROP TABLE (Q-ORC52 → (a), coordinator 2026-12-05 under the owner's best-practice
+  delegation).** `ops_reviews` is frozen: nothing writes it after ORC-W6, and a later release drops only its writer
+  functions, `ops_record_review` and `ops_record_review_sample` — never the table, which keeps its rows as evidence in
+  `RETENTION_FORBIDDEN`. `ops_promotions` stays as the harm breaker's (0703 `ops_trip_breaker`) and the switch's
+  (0714 `ops_save_settings`) ledger. ORC-W6's "drop `ops_reviews`/`ops_promotions` a release later" is replaced by
+  that function drop.
 
 ## 12. What this plan deliberately does not do
 
