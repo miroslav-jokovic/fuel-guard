@@ -85,7 +85,7 @@ async function onSave(): Promise<void> {
 <template>
   <SettingsSection
     title="Contact & identifiers"
-    description="The email, and the fields no sync owns — edit them here. Name, phone and status are changed from the roster, which says what such an edit means before you make it."
+    description="Edit the email and the fields no sync owns here. Name, phone and status are changed from the roster, which says what such an edit means before you make it."
   >
     <!-- Not one of the six: McLeod writes it, so an edit claims the field and says so (D-ORC114). -->
     <DriverEmailField v-if="props.driver" :driver="props.driver" />

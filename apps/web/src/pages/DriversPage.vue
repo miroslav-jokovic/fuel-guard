@@ -44,6 +44,7 @@ import { useSavedViewMenu } from "@/composables/useSavedViewMenu";
 import { useTableColumns } from "@/composables/useTableColumns";
 import {
   SAVED_VIEW_TABLES,
+  DRIVERS_EMAIL_TO_FIX,
   canManageDriverIdentity,
   seatedDriverIds,
   unitsByDriver,
@@ -414,6 +415,7 @@ async function onSubmit(input: DriverInput) {
       :selected="selected"
       :rows="pageRows"
       :columns="rosterColumns.visible.value"
+      :show-email="emailFilter === DRIVERS_EMAIL_TO_FIX"
       :loading="isLoading"
       :error="isError ? 'Could not load the drivers.' : null"
       :retrying="isFetching"

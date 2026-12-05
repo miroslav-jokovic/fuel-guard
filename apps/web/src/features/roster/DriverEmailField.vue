@@ -6,6 +6,7 @@ import { useUpdateDriverProfile } from "@/composables/useDrivers";
 import { useSessionStore } from "@/stores/session";
 import { useToastStore } from "@/stores/toast";
 import { describeDriverEdit } from "@/lib/format";
+import EmailText from "./EmailText.vue";
 
 /**
  * The driver's email: what it is, who wrote it, and whether it can be trusted to arrive (D-ORC114/115).
@@ -55,26 +56,28 @@ async function onSave(): Promise<void> {
 }
 </script>
 
+<!-- A row like the card's others (title, value, its action on the right), divided from the fields below it. In
+     edit mode the field takes the row's place, so the address and the "Email" label each appear once. The
+     warning says "Looks cut off" itself, so no badge repeats it. -->
 <template>
-  <div class="mb-4 space-y-2" data-test="driver-email">
-    <div class="flex items-start justify-between gap-4">
+  <div class="mb-4 space-y-3 border-b border-edge-subtle pb-4" data-test="driver-email">
+    <div v-if="!editing" class="flex items-start justify-between gap-4">
       <div class="min-w-0">
         <p class="text-sm font-medium text-ink">Email</p>
         <p class="mt-1 flex flex-wrap items-center gap-2 text-sm">
-          <span v-if="props.driver.email" class="break-all text-ink" data-test="driver-email-value">{{ props.driver.email }}</span>
+          <EmailText v-if="props.driver.email" :email="props.driver.email" class="text-ink" data-test="driver-email-value" />
           <span v-else class="text-ink-tertiary">No email on file</span>
           <AppBadge v-if="props.driver.email && props.driver.email_source" tone="neutral" data-test="driver-email-source">
             {{ SOURCE[props.driver.email_source] }}
           </AppBadge>
-          <AppBadge v-if="cutOff" tone="warning">Looks cut off</AppBadge>
         </p>
       </div>
-      <AppButton v-if="session.can('roster') && !editing" variant="secondary" data-test="driver-email-edit" @click="start">
+      <AppButton v-if="session.can('roster')" variant="secondary" data-test="driver-email-edit" @click="start">
         {{ props.driver.email ? "Correct" : "Add email" }}
       </AppButton>
     </div>
 
-    <AppCallout v-if="cutOff && problem" tone="warning" data-test="driver-email-problem">
+    <AppCallout v-if="!editing && cutOff && problem" tone="warning" data-test="driver-email-problem">
       {{ driverEmailProblemText(problem) }} Fix it before a consent form or papers go to it.
     </AppCallout>
 
@@ -82,10 +85,7 @@ async function onSave(): Promise<void> {
       <AppFormField v-slot="{ id }" label="Email" :error="typedProblem ?? undefined">
         <AppInput :id="id" v-model="typed" type="email" autocomplete="off" data-test="driver-email-input" />
       </AppFormField>
-      <p class="text-xs text-ink-tertiary">
-        Saving makes this the driver's email in Silvicom 360, and McLeod stops changing it. McLeod still keeps
-        the licence, medical card and address up to date. Clear it to hand the email back to McLeod.
-      </p>
+      <p class="text-xs text-ink-muted">Saved here, McLeod stops changing it. Clear it to let McLeod fill it again.</p>
       <div class="flex justify-end gap-2">
         <AppButton variant="ghost" @click="editing = false">Cancel</AppButton>
         <AppButton variant="primary" :disabled="saving || Boolean(typedProblem)" data-test="driver-email-save" @click="onSave">
