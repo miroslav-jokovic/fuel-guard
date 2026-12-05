@@ -1,6 +1,7 @@
 import { ACTION_REGISTRY } from "./capabilities/index.js";
 import { policyActorName } from "./followUpContract.js";
-import { FOLLOW_UP_RUN_STEP_KIND_LABELS, FOLLOW_UP_RUN_STEP_OUTCOME_LABELS, runHoldText } from "./followUpCaseDetail.js";
+import { runHoldText } from "./followUpCaseDetail.js";
+import { runStepText, wouldStopText } from "./followUpRunStepText.js";
 import { OPS_HARNESS_WORDS, type OPS_DECIDE_OUTCOMES, type OpsTurnFailure } from "./ops/worker.js";
 import type { OpsTimelineStep } from "./ops/runTimeline.js";
 
@@ -11,12 +12,18 @@ import type { OpsTimelineStep } from "./ops/runTimeline.js";
  * only what the timeline contract carries for them (`OpsTimelineStep.worker`, runTimeline.ts) and says it:
  *
  *   Looked at: vehicle now, driver on truck, weather at truck
- *   Did: notify driver
+ *   Did: notify driver                                                     (`on`: sent)
+ *   Would have: notify driver — nothing sent (watch only)                 (Shadow: it would have gone)
+ *   Would have: notify driver — but it would have been stopped: <why>     (Shadow: the executor would have said no)
  *   Wanted to: notify driver — not allowed: The driver is driving, …        (a harness refusal, D-ORC51)
  *   Decided: no action needed (Engine needed for a stated mechanical reason) — "<the worker's summary>"
  *   The AI service did not answer; the standard rule decided instead.        (fallback, D-ORC54)
  *
  * ── WHAT IS DERIVED, AND FROM WHERE ──────────────────────────────────────────────────────────────────────
+ * - An action tool's line says what became of it: runTurn.ts hands the action to `actOne`, whose `act` step lands
+ *   inside the turn; that step's outcome (and Shadow's `wouldStop`, D-ORC110) is folded into the one line. ORC-C5c,
+ *   2026-12-05: production's first worker turns read "Did: notify driver" then "Acted · would have acted" — "Did"
+ *   in Shadow, where nothing is sent, and "would have acted" where `on` could not have sent it (`no_executor`).
  * - A refusal's words are `OPS_HARNESS_WORDS` — "each check in words the model and the desk timeline read".
  * - An action's name is its capability's (`ACTION_REGISTRY`), found from the tool name the model used (dots become
  *   underscores on the wire, runTurn.ts `toolName`); a legit reason reads as the playbook's own hold label
@@ -74,7 +81,7 @@ export interface FollowUpWorkerTurn {
   ended: "decided" | "fell_back" | "open";
 }
 
-type Step = Pick<OpsTimelineStep, "kind" | "outcome" | "createdAt" | "holdReason"> & { worker?: OpsTimelineStep["worker"] };
+type Step = Pick<OpsTimelineStep, "kind" | "outcome" | "createdAt" | "holdReason"> & { worker?: OpsTimelineStep["worker"]; detail?: OpsTimelineStep["detail"] };
 
 /** Is `s` a turn's first model call — the start of a new turn, never the middle of one? */
 const opensTurn = (s: Step) => s.kind === "turn" && (s.worker?.round ?? 1) === 1;
@@ -122,6 +129,8 @@ export function workerTurns(steps: readonly Step[], holdLabels: Readonly<Record<
   const turns: FollowUpWorkerTurn[] = [];
   let cur: FollowUpWorkerTurn | null = null;
   let reads: string[] | null = null;
+  // The action line still waiting for its `act` step: where it is, and the action's words.
+  let pending: { at: number; words: string } | null = null;
   const say = (line: string) => {
     reads = null;
     cur!.lines.push(line);
@@ -129,11 +138,14 @@ export function workerTurns(steps: readonly Step[], holdLabels: Readonly<Record<
   for (const s of steps) {
     if (!isWorkerStep(s)) {
       if (cur && cur.ended === "open") {
-        const why = s.holdReason ? `: ${runHoldText(s.holdReason, holdLabels)}` : "";
-        say(`${FOLLOW_UP_RUN_STEP_KIND_LABELS[s.kind]} · ${FOLLOW_UP_RUN_STEP_OUTCOME_LABELS[s.outcome]}${why}`);
+        if (s.kind === "act" && pending) {
+          cur.lines[pending.at] = actionLine(pending.words, s, holdLabels);
+          pending = null;
+        } else say(runStepText({ ...s, wouldStop: s.detail?.wouldStop, woke: s.detail?.woke }, holdLabels));
       }
       continue;
     }
+    pending = null;
     if (!cur || cur.ended !== "open" || (opensTurn(s) && cur.lines.length > 0)) {
       cur = { at: s.createdAt, lines: [], ended: "open" };
       reads = null;
@@ -151,7 +163,11 @@ export function workerTurns(steps: readonly Step[], holdLabels: Readonly<Record<
           cur.lines.push(`Looked at: ${name}`);
         }
       } else if (s.outcome === "held" && w.heldBy) say(`Wanted to: ${actionWords(w.tool)} — not allowed: ${OPS_HARNESS_WORDS[w.heldBy]}`);
-      else say(`Did: ${actionWords(w.capability ?? w.tool)}`);
+      else {
+        const words = actionWords(w.capability ?? w.tool);
+        say(`Did: ${words}`);
+        pending = { at: cur.lines.length - 1, words };
+      }
     } else if (s.kind === "decide" && w?.decision) {
       const d = w.decision;
       const why = d.outcome === "legit" && d.reason ? ` (${runHoldText(d.reason, holdLabels)})` : "";
@@ -166,6 +182,22 @@ export function workerTurns(steps: readonly Step[], holdLabels: Readonly<Record<
     }
   }
   return turns;
+}
+
+/** An action the worker asked for, said by what its `act` step recorded (`actOne`'s outcome). */
+function actionLine(words: string, act: Step, holdLabels: Readonly<Record<string, string>>): string {
+  switch (act.outcome) {
+    case "acted":
+      return `Did: ${words}`;
+    case "would_act": {
+      const stop = wouldStopText(act.detail?.wouldStop);
+      return stop ? `Would have: ${words} — but it would have been stopped: ${stop}` : `Would have: ${words} — nothing sent (watch only)`;
+    }
+    case "awaiting_confirm":
+      return `Asked a person to confirm: ${words}`;
+    default:
+      return `Tried to: ${words} — ${runStepText(act, holdLabels).split(" · ")[1]}`;
+  }
 }
 
 /**

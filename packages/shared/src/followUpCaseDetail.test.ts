@@ -22,11 +22,11 @@ describe("a run's history in the desk's words (ORC-C3)", () => {
       held(21),
     ];
     expect(groupRunSteps(steps)).toEqual([
-      { kind: "detect", outcome: "done", holdReason: null, count: 1, firstAt: at(0), lastAt: at(0) },
-      { kind: "verify", outcome: "held", holdReason: "counting", count: 3, firstAt: at(1), lastAt: at(3) },
-      { kind: "verify", outcome: "done", holdReason: null, count: 1, firstAt: at(20), lastAt: at(20) },
-      { kind: "act", outcome: "would_act", holdReason: null, count: 1, firstAt: at(20), lastAt: at(20) },
-      { kind: "verify", outcome: "held", holdReason: "counting", count: 1, firstAt: at(21), lastAt: at(21) },
+      { kind: "detect", outcome: "done", holdReason: null, wouldStop: null, woke: null, count: 1, firstAt: at(0), lastAt: at(0) },
+      { kind: "verify", outcome: "held", holdReason: "counting", wouldStop: null, woke: null, count: 3, firstAt: at(1), lastAt: at(3) },
+      { kind: "verify", outcome: "done", holdReason: null, wouldStop: null, woke: null, count: 1, firstAt: at(20), lastAt: at(20) },
+      { kind: "act", outcome: "would_act", holdReason: null, wouldStop: null, woke: null, count: 1, firstAt: at(20), lastAt: at(20) },
+      { kind: "verify", outcome: "held", holdReason: "counting", wouldStop: null, woke: null, count: 1, firstAt: at(21), lastAt: at(21) },
     ]);
   });
 

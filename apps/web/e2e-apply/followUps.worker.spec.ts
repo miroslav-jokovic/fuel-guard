@@ -37,9 +37,9 @@ test("an idling case the AI worker escalated shows its words and source, and the
   await expect(turns.nth(0)).toHaveAttribute("data-ended", "decided");
   await expect(turns.nth(0).locator("[data-test='run-turn-line']")).toHaveText([
     "Looked at: vehicle now, driver on truck, weather at truck",
-    "Did: notify driver",
-    // The engine's act step, written inside the turn: in Shadow nothing is sent, and the desk says so.
-    "Acted · would have acted (watch only, nothing sent)",
+    // The tool call and the engine's act step it wrote are one line: in Shadow nothing is sent, and here the
+    // executor would have refused it too (`wouldStop`), so the desk never claims a text `on` could not send.
+    "Would have: notify driver — but it would have been stopped: Nothing can send this yet",
     "Decided: wait and check again — “Idling 40 minutes at 72°F with no load stop; texted the driver to shut down.”",
   ]);
   await expect(turns.nth(1)).toHaveAttribute("data-ended", "fell_back");

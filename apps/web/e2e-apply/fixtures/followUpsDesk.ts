@@ -192,7 +192,8 @@ const WORKER_RUN = {
     readTool(6, "driver_on_truck", "2026-11-28T19:00:01Z"),
     readTool(7, "weather_at_truck", "2026-11-28T19:00:02Z"),
     wstep(8, "tool", "done", "2026-11-28T19:00:03Z", { tool: "messaging_notify_driver", toolKind: "action", capability: "messaging.notify_driver" }),
-    { ...wstep(9, "act", "would_act", "2026-11-28T19:00:03Z", null), detail: { capability: "messaging.notify_driver" } },
+    // As production wrote it (2026-12-05): Shadow asked the executor, which would have said no (D-ORC110).
+    { ...wstep(9, "act", "would_act", "2026-11-28T19:00:03Z", null), detail: { capability: "messaging.notify_driver", wouldStop: "no_executor" } },
     wstep(10, "decide", "done", "2026-11-28T19:00:04Z", { decision: { outcome: "waiting", summary: "Idling 40 minutes at 72°F with no load stop; texted the driver to shut down.", reason: null } }),
     wstep(11, "wait", "done", "2026-11-28T19:00:04Z", null),
     wstep(12, "fallback", "done", "2026-11-28T19:15:00Z", { fallback: { reason: "api_error", acted: false } }),
