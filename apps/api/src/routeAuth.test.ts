@@ -38,6 +38,7 @@ const PUBLIC_PREFIXES = new Set([
   // DEFINITION; `/api/public`'s 60-a-minute bucket meters it, and its checks flag rather than refuse (D-AP5).
   "/api/public/careers",
   "/api/public/training",
+  "/api/public/driver-consent", // ORC-CN1: a driver's signed consent form; the token in the path is the credential
   "/api/version",
 ]);
 

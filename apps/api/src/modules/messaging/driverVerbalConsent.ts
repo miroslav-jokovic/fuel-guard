@@ -41,7 +41,7 @@ import { driverNumberState, stopNumberForOffice, type DriverLineTexter } from ".
 
 export type VerbalConsentRefusal = "unknown_driver" | "no_phone" | "stopped";
 
-async function driverPhone(admin: SupabaseClient, orgId: string, driverId: string): Promise<{ found: boolean; phone: string | null }> {
+export async function driverPhone(admin: SupabaseClient, orgId: string, driverId: string): Promise<{ found: boolean; phone: string | null }> {
   const { data, error } = await admin.from("drivers").select("id, phone").eq("org_id", orgId).eq("id", driverId).maybeSingle();
   if (error) throw new Error(`drivers: ${error.message}`);
   const row = data as { id: string; phone: string | null } | null;

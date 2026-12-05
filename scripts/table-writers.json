@@ -211,6 +211,9 @@
   "driver_hos_clocks": [
     "apps/api/src/modules/samsara/hosClocksFeed.ts"
   ],
+  "driver_consent_links": [
+    "apps/api/src/modules/messaging/driverConsentLinks.ts"
+  ],
   "driver_contact_consents": [
     "apps/api/src/modules/messaging/driverContactConsents.ts"
   ],

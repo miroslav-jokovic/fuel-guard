@@ -18,11 +18,13 @@ const view = (o: Partial<DriverContactConsentView> = {}): DriverContactConsentVi
 const state = vi.hoisted(() => ({ data: null as unknown, manages: true, views: true }));
 const record = vi.hoisted(() => ({ isPending: { value: false }, mutateAsync: vi.fn(async (_v: unknown) => ({})) }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const makeLink = vi.hoisted(() => ({ isPending: { value: false }, mutateAsync: vi.fn(async (_id: string) => ({ url: "https://360.example/consent/Abcdefghijklmnopqrstuv_-", expiresAt: "2027-01-03T15:00:00Z" })) }));
 const stopRec = vi.hoisted(() => ({ isPending: { value: false }, mutateAsync: vi.fn(async (_v: unknown) => ({})) }));
 vi.mock("@/composables/useDriverContactConsent", () => ({
   useDriverContactConsent: () => ({ data: ref(state.data), isError: ref(false) }),
   useRecordVerbalConsent: () => record,
   useRecordOfficeStop: () => stopRec,
+  useMakeConsentLink: () => makeLink,
 }));
 vi.mock("@/stores/toast", () => ({ useToastStore: () => toast }));
 vi.mock("@/stores/session", () => ({ useSessionStore: () => ({ can: () => state.manages, canView: () => state.views }) }));
@@ -76,6 +78,21 @@ describe("DriverContactConsent", () => {
       state.data = bad;
       expect(mount(DriverContactConsent, { props: { driver } }).text()).toContain("Could not read the consent");
     }
+  });
+
+  it("hands the office a link to the signed form, to copy — never a send button (ORC-CN1)", async () => {
+    const w = mount(DriverContactConsent, { props: { driver } });
+    await w.get("[data-test='make-consent-link']").trigger("click");
+    await flushPromises();
+    expect(makeLink.mutateAsync).toHaveBeenCalledWith("d-1");
+    expect(w.get("[data-test='consent-link-url']").text()).toContain("/consent/");
+    expect(w.get("[data-test='consent-link']").text()).toContain("Do not text it");
+  });
+
+  it("offers no form link for a driver without a mobile number", () => {
+    state.data = view({ phone: null });
+    const w = mount(DriverContactConsent, { props: { driver } });
+    expect(w.get("[data-test='make-consent-link']").attributes("disabled")).toBeDefined();
   });
 
   it("anybody who sees the row can record that the driver asked us to stop, per channel (B4)", async () => {

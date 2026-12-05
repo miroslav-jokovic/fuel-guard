@@ -31,6 +31,7 @@ export * from "./driverDocuments.js";
 export * from "./communicationsContract.js";
 export * from "./driverMessagingContract.js";
 export * from "./driverContactConsent.js";
+export * from "./driverConsentForm.js";
 export * from "./dqExportContract.js";
 export * from "./driverCoverSheet.js";
 export * from "./fileCoverSheet.js";
