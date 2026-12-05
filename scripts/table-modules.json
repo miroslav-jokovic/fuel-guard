@@ -4325,6 +4325,28 @@
         "why": "new in 0653 (WARNING-DESK-PLAN D-WD4): one row per Samsara warning the desk counts \u2014 measured 2026-11-26 at ~150/day after idling is excluded (alerts ~95, safety ~44, ATIS episodes before merging ~150, HOS ~25, defects ~1.5); refreshed in place; RETENTION_RULES 90 days. IDLE-TEXTS IT3 (2026-12-01): Samsara's idle alerts (trigger 1019) are now collected too, as evidence only (their rule stays off): ~300/day for the 15-minute driver-app alert (one per parked idle of 15+ min, ~299/day measured 2026-11-30) plus ~52/day for the 30-minute office alert, so ~500/day in all; budget x3."
       }
     },
+    "tire_pressure_baselines": {
+      "module": "samsara",
+      "layer": "derived",
+      "lifecycle": {
+        "growth": "fleet",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": null,
+        "why": "new in 0719 (OPERATIONS-ORCHESTRATOR-PLAN ORC-T1, D-ORC89): one row per truck \u00d7 tire position, overwritten in place every five-minute TPMS poll; the raw readings are never stored (plan \u00a79). 70 trucks ever reported per-tire pressure (measured 2026-12-04), at most 24 positions each, so ~1,700 rows at most; grows only as factory-TPMS trucks join the fleet."
+      }
+    },
+    "tire_pressure_episodes": {
+      "module": "samsara",
+      "layer": "derived",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": 50,
+        "why": "new in 0719 (ORC-T1, D-ORC21.2): one row per truck tire low-pressure episode \u2014 two low readings at least ten minutes apart, dropouts (0 psi) never open one. The tires playbook's signal (D-ORC7), so kept like idle_episodes. Expected a handful a day across ~57 reporting trucks; budget 50 leaves room for a cold morning."
+      }
+    },
     "follow_up_rules": {
       "module": "followups",
       "layer": "core",

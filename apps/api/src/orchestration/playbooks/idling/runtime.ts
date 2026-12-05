@@ -2,10 +2,10 @@
 // the pure declaration in packages/shared (`idlingPlaybook`) — read the facts for one run's stop, say whether the
 // stop is over, and name the message the gate's "act" means. In P1 the runner records that message as `would_act`
 // and sends nothing (Watch, D-ORC11).
-import { createHash } from "node:crypto";
 import { idleMessageTemplateKey, idleTextMessage, idlingDecision, idlingWorkerCard, notifyDriverAction, type IdleTextKind, type IdlingFacts, type IdlingHold } from "@silvicom/shared";
 import type { OpsPlannedAction, OpsRunRow, OpsWorkerRuntime, PlaybookRuntime } from "../../../modules/ops/index.js";
 import type { ReadIdlingWorld } from "./world.js";
+import { playbookMessageId } from "../messageId.js";
 
 /** The signal a run is started from: one IDLE-TEXTS episode (`idle_episodes.id`). */
 export const IDLING_SOURCE_KIND = "idle_episode";
@@ -17,9 +17,7 @@ export const IDLING_SOURCE_KIND = "idle_episode";
  * M2), and the same id keys its text.
  */
 export function idlingMessageId(runId: string, kind: IdleTextKind): string {
-  const h = createHash("sha256").update(`idling:${runId}:${kind}`).digest("hex");
-  const variant = ((parseInt(h[16]!, 16) & 0x3) | 0x8).toString(16);
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+  return playbookMessageId(`idling:${runId}:${kind}`);
 }
 
 /**

@@ -32,6 +32,11 @@ export const samsaraEnvFields = {
   // otherwise get us rate-limited across every other tier that shares the token.
   //
   // 0 disables the tier outright, the same kill switch shape as IFTA and odometer.
+  // Truck tire pressure (OPERATIONS-ORCHESTRATOR-PLAN ORC-P3): `/readings/latest` for the TPMS reading ids, five
+  // ids a request (Samsara's cap), ~10 requests a poll. Five minutes matches the sensors' own ~5-minute reporting
+  // (~124 readings per tire per day, measured 2026-12-01), so a faster poll would read the same values again, and
+  // D-ORC21.2's "two low readings ten minutes apart" is met on the third poll. 0 disables it.
+  SAMSARA_TIRES_SYNC_MINUTES: z.coerce.number().min(0).default(5),
   SAMSARA_POSITIONS_SYNC_SECONDS: z.coerce.number().min(0).refine((n) => n === 0 || n >= 5, {
     message: "SAMSARA_POSITIONS_SYNC_SECONDS must be 0 (off) or at least 5 — Samsara's stated floor",
   }).default(5),
