@@ -217,3 +217,20 @@ production on the next approved release.
   and drivers; Q-DP2 (a) Overview · File · Fuel; Q-DP3 (c) Missing neutral / Expired red now,
   revisit after PI6; Q-DP4 (a) pay only with roster `manage`; Q-DP5 (a) DOB masked + Show;
   Q-DP6 (a) cards by default, list one click away. DP1 starts.
+- 2026-12-05 — DP1 merged (#3058): `SubjectFile` + `PaperCard` draw a truck's and a trailer's file;
+  `dqItemBadge` says Missing (neutral) / Expired (red) per Q-DP3 (c). DP2 (#3067) puts the driver's
+  file on the same component; DP3 (#3065) adds `current_hos_vehicle` to the detail route. DP4 builds
+  the page shell. Deviations from §4–§5, each decided while building:
+  - **Folders stay in catalogue order, not worst-first** (§5). A file is learned by where things are,
+    like the binder it replaces; urgency already has three places — the summary line, each card's
+    badge and the Needs attention card.
+  - **`CertificationHistory` stays under the file** rather than moving to a SlideOver: it collapses
+    itself to one line, so it costs nothing until opened.
+  - **`?section=` keeps its key and values** (`profile|qualification|fuel`) instead of becoming
+    `?tab=` (D-DP2). It is a public surface — `/compliance/:id`'s redirect, binder citations,
+    bookmarks — so only the LABELS changed, to Overview · File · Fuel.
+  - **Export moved to the header's More menu**, not the File tab's toolbar: the binder is the whole
+    file, and the More menu is where the truck page keeps its page-wide actions.
+  - **`useDetectionEpoch` moved from `features/anomalies` to `@/composables`.** The Fuel tab's
+    component (`features/roster/DriverFuelSection`) reads it, a feature may not import another's
+    internals (`lint:boundaries`), and three places read it — shared code, so it lives there.

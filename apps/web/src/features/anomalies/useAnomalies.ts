@@ -5,7 +5,7 @@ import { applyFuelAlertsList, cardIsIdentifiable, compareFuelAlerts, isFullCardN
 import { supabase } from "@/lib/supabase";
 import { useOrgTimezone } from "@/composables/useOrgTimezone";
 import { apiFetch } from "@/lib/api";
-import { epochGated, useDetectionEpoch } from "./useDetectionEpoch";
+import { epochGated, useDetectionEpoch } from "@/composables/useDetectionEpoch";
 
 /** Extended transaction row for the anomaly detail view (includes card/geo + fueling-event audit fields). */
 export interface AnomalyTxnDetail extends FuelTransaction {

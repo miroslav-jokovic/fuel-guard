@@ -222,9 +222,10 @@ const facts = computed<Fact[]>(() => {
       <BaseCard data-test="driver-facts">
         <FactList :facts="facts" :columns="3">
           <template #value-phone>
-            <!-- The Call and Text buttons wrap under the number on a phone rather than breaking it over three
-                 lines in a half-width column (browser pass 2026-12-05, 390 px). -->
-            <PhoneContact v-if="driver.phone" class="flex-wrap [&>a:first-child]:whitespace-nowrap" :phone="driver.phone" :name="title" />
+            <!-- On a phone the number takes its line and the Call and Text buttons stand together under it —
+                 beside it, a half-width column broke the number over three lines, then left Text alone on
+                 a line of its own (browser passes 2026-12-05, 390 px). A desk shows the number only. -->
+            <PhoneContact v-if="driver.phone" class="flex-wrap [&>a:first-child]:basis-full" :phone="driver.phone" :name="title" />
             <span v-else class="font-normal text-ink-tertiary">—</span>
           </template>
         </FactList>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { afterReset, epochGated, useDetectionEpoch } from "@/features/anomalies/useDetectionEpoch";
+import { afterReset, epochGated, useDetectionEpoch } from "@/composables/useDetectionEpoch";
 import { computed } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import type { ChartConfiguration } from "chart.js";
@@ -13,6 +13,10 @@ import DriverRecentFills from "./DriverRecentFills.vue";
 
 /**
  * A driver's fuel history — the driver page's Fuel tab (DRIVER-PAGE-REDESIGN-PLAN D-DP8).
+ *
+ * It reads the detection epoch (D-CF9), which moved from `features/anomalies` to `@/composables` for
+ * it: a feature may not import another's internals (`lint:boundaries`), and the epoch is read by the
+ * anomalies feature, the truck page and this tab — shared code, so it lives where shared code lives.
  *
  * Moved out of `DriverDetailPage` when the page's tabs became real tabs: mounted only while the Fuel
  * tab is open, so the fills and anomalies are read only by somebody who looks at them, rather than on

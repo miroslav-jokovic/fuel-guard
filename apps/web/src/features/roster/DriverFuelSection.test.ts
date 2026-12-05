@@ -35,7 +35,7 @@ vi.mock("@/lib/supabase", () => ({
     }),
   },
 }));
-vi.mock("@/features/anomalies/useDetectionEpoch", async () => {
+vi.mock("@/composables/useDetectionEpoch", async () => {
   const { ref } = await import("vue");
   return {
     useDetectionEpoch: () => ({ epoch: ref(null), ready: ref(true), isError: ref(false), isFetching: ref(false), refetch: vi.fn() }),

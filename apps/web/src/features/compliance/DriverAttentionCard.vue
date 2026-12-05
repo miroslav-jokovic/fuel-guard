@@ -35,7 +35,15 @@ function when(i: (typeof items.value)[number]): string | null {
 
 <template>
   <BaseCard data-test="driver-attention">
-    <QueryState compact :loading="loading" :error="errorMessage" :retrying="retrying" loading-text="Checking the file…" @retry="retry">
+    <QueryState
+      compact
+      :loading="loading"
+      :error="errorMessage !== null"
+      :retrying="retrying"
+      loading-text="Checking the file…"
+      error-text="Could not check what the file needs."
+      @retry="retry"
+    >
       <p v-if="!items.length" class="text-sm text-ink-muted">Nothing needs attention. The file is complete.</p>
       <template v-else>
         <div class="flex items-baseline justify-between gap-3">
