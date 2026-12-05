@@ -29,6 +29,8 @@ export const driverUpdateResponseSchema = z.object({
   claimedFromTelematics: z.boolean(),
   /** The edit stamped today as the termination date, because the caller sent none. */
   stampedTerminationDate: z.boolean(),
+  /** The edit typed an email, so the McLeod sweep no longer writes it (D-ORC114). Defaulted for older responses. */
+  claimedEmail: z.boolean().default(false),
 });
 export type DriverUpdateResponse = z.infer<typeof driverUpdateResponseSchema>;
 

@@ -78,6 +78,10 @@ const SANCTIONED_DRIVER_EDITORS = new Set([
   // NOT an inline field — it silences the follow-up desk for the record, so the API refuses it to anybody
   // who cannot manage the roster and audits it. It saves on its own and edits nothing else.
   "apps/web/src/features/roster/SharedLoginSwitch.vue",
+  // The email (OPERATIONS-ORCHESTRATOR-PLAN D-ORC114, 0723): McLeod writes it, so it cannot be an inline
+  // field — saving claims THAT FIELD from the sweep (`email_source = 'manual'`). It says so before the
+  // Save, refuses a cut-off domain by the shared rule, and edits nothing else.
+  "apps/web/src/features/roster/DriverEmailField.vue",
 ]);
 
 export function findViolations(files) {

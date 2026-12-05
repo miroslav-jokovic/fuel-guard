@@ -89,6 +89,7 @@ export const formatDateTimeWrapping = (...args: Parameters<typeof formatDisplayD
 export function describeDriverEdit(result: {
   claimedFromTelematics: boolean;
   stampedTerminationDate: boolean;
+  claimedEmail?: boolean;
 }): string | null {
   const said: string[] = [];
   if (result.claimedFromTelematics) {
@@ -96,6 +97,9 @@ export function describeDriverEdit(result: {
   }
   if (result.stampedTerminationDate) {
     said.push("Today was recorded as their termination date.");
+  }
+  if (result.claimedEmail) {
+    said.push("McLeod will no longer change this email.");
   }
   return said.length ? said.join(" ") : null;
 }

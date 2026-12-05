@@ -5,7 +5,7 @@ import { filterRoster, homeTimeFilterCounts, type RosterRowFilters } from "./ros
 const driver = (id: string, over: Partial<Driver> = {}): Driver =>
   ({ id, full_name: id.toUpperCase(), status: "active", archived_at: null, phone: null, employee_id: null, samsara_username: null, current_hos_vehicle: null, ...over }) as Driver;
 
-const base: RosterRowFilters = { term: "", status: "", showArchived: false, seat: "", seated: new Set(), units: new Map(), file: "", due: "", req: "", home: "", homeStates: new Map() };
+const base: RosterRowFilters = { term: "", status: "", showArchived: false, seat: "", seated: new Set(), units: new Map(), file: "", due: "", req: "", home: "", homeStates: new Map(), email: "" };
 const names = (ds: Driver[]) => ds.map((d) => d.id);
 
 describe("the Drivers list's search (HOME-TIME-VISIBILITY-PLAN D-HT22)", () => {
@@ -46,5 +46,25 @@ describe("the Drivers list's Home time filter (HOME-TIME-VISIBILITY-PLAN D-HT23)
   it("counts each word with every other control as set, so the number is the rows it leaves", () => {
     // The terminated driver is home, but the Status control leaves him out, so no count includes him.
     expect(homeTimeFilterCounts(ds, new Map(), { ...f, home: "overdue" })).toEqual({ on: 2, overdue: 1, scheduled: 1, off: 2 });
+  });
+});
+
+describe("the Drivers list's Email filter (D-ORC116)", () => {
+  // Synthetic addresses (public repo); the 28-character one is built to McLeod's column width.
+  const at28 = `${"a".repeat(28 - "@example.org".length)}@example.org`;
+  const ds = [
+    driver("none", { email: null }),
+    driver("cut", { email: "driver@gmail.co", email_source: "mcleod" }),
+    driver("full_mcleod", { email: at28, email_source: "mcleod" }),
+    driver("full_typed", { email: at28, email_source: "manual" }),
+    driver("fine", { email: "driver@gmail.com", email_source: "mcleod" }),
+  ];
+
+  it("keeps the drivers whose email is missing or looks cut off, by the shared rule", () => {
+    expect(names(filterRoster(ds, new Map(), { ...base, email: "fix" }))).toEqual(["none", "cut", "full_mcleod"]);
+  });
+
+  it("an unknown word is no filter, as ?home= and ?file= are", () => {
+    expect(names(filterRoster(ds, new Map(), { ...base, email: "banana" }))).toHaveLength(5);
   });
 });

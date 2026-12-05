@@ -12,6 +12,8 @@ import {
   type HomeTimeFilter,
   type HomeTimeState,
   HOME_TIME_FILTERS,
+  DRIVERS_EMAIL_TO_FIX,
+  driverEmailProblem,
   matchesDriverSearch,
   matchesHomeTimeFilter,
 } from "@silvicom/shared";
@@ -42,6 +44,8 @@ export interface RosterRowFilters {
   /** `?home=` (D-HT23) and each driver's live home-time state; a driver absent from the map has none. */
   home: string;
   homeStates: ReadonlyMap<string, HomeTimeState>;
+  /** `?email=fix` (D-ORC116): only drivers whose email is missing or looks cut off — the shared rule, not a copy. */
+  email: string;
 }
 
 /** Everything but the File word: the half of the predicate the counts hold still. */
@@ -53,6 +57,7 @@ function matchesExceptFile(
   if (Boolean(d.archived_at) !== f.showArchived) return false;
   if (f.status && d.status !== f.status) return false;
   if (f.seat === "none" && f.seated.has(d.id)) return false;
+  if (f.email === DRIVERS_EMAIL_TO_FIX && !driverEmailProblem(d.email, d.email_source)) return false;
   if (f.home && !matchesHomeTimeFilter(f.homeStates.get(d.id) ?? null, f.home)) return false;
   if (f.due || f.req) {
     const row = overview.get(d.id);

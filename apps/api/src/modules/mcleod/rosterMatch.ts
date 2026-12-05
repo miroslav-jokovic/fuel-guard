@@ -36,6 +36,8 @@ export interface Candidate {
    * expiry date (0286). Equipment only; undefined for a driver.
    */
   inspection_source?: string | null;
+  /** The office typed this driver's email in 360 and it is not empty (0723 `email_source = 'manual'`, D-ORC114). */
+  email_held?: boolean;
 }
 
 export type MatchOutcome =
@@ -158,3 +160,29 @@ export function makeAssetMatcher(
 
 export const vehicleUnitKey = (u: string | null | undefined): string => (u ?? "").trim().toUpperCase();
 export { trailerUnitMatchKey };
+
+/** Provenance by row id, so the ownership rule can be applied without a second read. */
+export function provenanceLookup(candidates: Candidate[]): (id: string) => string | null {
+  const m = new Map(candidates.map((c) => [c.id, c.identity_source]));
+  return (id) => m.get(id) ?? null;
+}
+
+/**
+ * The columns a row holds against the sweep while McLeod keeps the rest: a certified inspection's
+ * expiry date (0286), and an email the office typed in 360 (0723, D-ORC114 — a per-field claim, so a
+ * corrected address does not cost the driver McLeod's licence and medical card refresh).
+ *
+ * Read from the SAME candidate rows as provenance, for the same reason: the ownership rules run per
+ * outcome and a second query per row would be a query per vehicle.
+ */
+export function heldColumnsLookup(candidates: Candidate[]): (id: string) => readonly string[] {
+  const held = new Map<string, string[]>();
+  for (const c of candidates) {
+    const cols = [
+      ...(c.inspection_source === "inspection" ? ["dot_annual_inspection_expires_at"] : []),
+      ...(c.email_held ? ["email", "email_source"] : []),
+    ];
+    if (cols.length > 0) held.set(c.id, cols);
+  }
+  return (id) => held.get(id) ?? [];
+}

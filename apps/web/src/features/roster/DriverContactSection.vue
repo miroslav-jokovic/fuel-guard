@@ -8,6 +8,7 @@ import { useToastStore } from "@/stores/toast";
 import { describeDriverEdit } from "@/lib/format";
 import SharedLoginSwitch from "./SharedLoginSwitch.vue";
 import DriverContactConsent from "./DriverContactConsent.vue";
+import DriverEmailField from "./DriverEmailField.vue";
 
 /**
  * The fields a reader may edit in place, on the record page (D-ROS2, §6 Q4/Q8).
@@ -84,8 +85,10 @@ async function onSave(): Promise<void> {
 <template>
   <SettingsSection
     title="Contact & identifiers"
-    description="The fields no sync owns — edit them here. Name, phone and status are changed from the roster, which says what such an edit means before you make it."
+    description="The email, and the fields no sync owns — edit them here. Name, phone and status are changed from the roster, which says what such an edit means before you make it."
   >
+    <!-- Not one of the six: McLeod writes it, so an edit claims the field and says so (D-ORC114). -->
+    <DriverEmailField v-if="props.driver" :driver="props.driver" />
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <FormField v-for="field in DRIVER_INLINE_EDITABLE" :key="field" v-slot="{ id }" :label="LABELS[field]">
         <BaseInput :id="id" v-model="form[field]" :disabled="!props.driver" />
