@@ -9,6 +9,7 @@ import {
   nextDriverChannel,
   notifyDriverAction,
   notifyDriverOutcome,
+  notifyWouldStop,
   optedOutCategories,
   textDriverAction,
   type DriverChannelFacts,
@@ -156,3 +157,27 @@ describe("messaging.notify_driver (D-ORC65)", () => {
       .toMatchObject({ app: { outcome: "uncertain" }, sms: { outcome: "sent", replayed: true }, reached: true });
   });
 });
+
+describe("notifyWouldStop — Shadow's one reason for a notify_driver (D-ORC110)", () => {
+  const go = null;
+  const optedOut = { outcome: "opted_out", category: "idling", communicationId: null } as const;
+  const quiet = { outcome: "held", reason: "quiet_hours", communicationId: null } as const;
+  const noApp = { outcome: "refused", reason: "no_live_app", communicationId: null } as const;
+  const noGrant = { outcome: "refused", reason: "not_agreed", communicationId: null } as const;
+
+  it("reaches when either channel would go, as a real send counts reached", () => {
+    expect(notifyWouldStop(go, go)).toBeNull();
+    expect(notifyWouldStop(noApp, go)).toBeNull();
+    expect(notifyWouldStop(go, noGrant)).toBeNull();
+  });
+
+  it("an opt-out stops both; a text out of hours stops the message even when the app would post (together)", () => {
+    expect(notifyWouldStop(optedOut, optedOut)).toBe("opted_out");
+    expect(notifyWouldStop(go, quiet)).toBe("quiet_hours");
+  });
+
+  it("with no channel open, the text's refusal names why — it is what reaches drivers today", () => {
+    expect(notifyWouldStop(noApp, noGrant)).toBe("not_agreed");
+  });
+});
+

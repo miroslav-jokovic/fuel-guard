@@ -2,6 +2,7 @@ import { z } from "zod";
 import { OPS_STEP_KINDS, OPS_STEP_OUTCOMES } from "./actionState.js";
 import { OPS_MODES } from "./modes.js";
 import { OPS_RUN_OUTCOMES, OPS_RUN_STATES } from "./runState.js";
+import { OPS_DECIDE_OUTCOMES, OPS_HARNESS_CHECKS, OPS_TURN_FAILURES, opsDecideSchema, type OpsTurnStepKind } from "./worker.js";
 
 /**
  * One run's history as the Follow-ups desk shows it (OPERATIONS-ORCHESTRATOR-PLAN ORC-C3 "desk shows … run
@@ -43,6 +44,45 @@ export const OPS_TIMELINE_DETAIL_KEYS = [
 ] as const;
 export type OpsTimelineDetailKey = (typeof OPS_TIMELINE_DETAIL_KEYS)[number];
 
+/**
+ * What one AI worker step (`turn · tool · decide · fallback`, 0714, D-ORC63) says, for the desk's timeline in words
+ * (ORC-C5, D-ORC57 "the problem's desk row shows the worker's timeline"). The runner's `detail` for these kinds is
+ * not flat strings (`runTurn.ts`: `factIds` is a list, `decision` an object, `acted` a boolean), so it does not fit
+ * `OPS_TIMELINE_DETAIL_KEYS`; this is the same rule in a typed shape — only the fields named here reach a screen.
+ *
+ * Left out on purpose: an action tool's `input` (the message the model wrote is the ledger's, and the desk's Messages
+ * section shows what was actually sent), the cited fact ids themselves (only how many: an id means nothing to a
+ * person), the turn's `ai` record (cost and prompt data), and a fallback's `why` (an API error's text, not words).
+ */
+export const opsTimelineWorkerSchema = z.object({
+  /** turn: which model call of the turn, from 1. */
+  round: z.number().int().positive().nullable(),
+  /** tool: the tool's name as the model called it (`vehicle_now`, `messaging_notify_driver`). */
+  tool: z.string().nullable(),
+  toolKind: z.enum(["read", "action"]).nullable(),
+  /** tool (read): how many facts it returned. decide: how many it cited. */
+  factCount: z.number().int().nonnegative().nullable(),
+  /** tool (action) `held`: the harness check that said no (D-ORC51); its words are `OPS_HARNESS_WORDS`. */
+  heldBy: z.enum(OPS_HARNESS_CHECKS).nullable(),
+  /** tool (action) `done`: the capability it became. */
+  capability: z.string().nullable(),
+  /**
+   * decide: how the turn ended, in the worker's own words (`summary`, and `reason` for escalate and legit). A
+   * `waiting` turn's minutes are not carried: the step holds what the model asked, and the harness clamps it to the
+   * card's bounds after (`runTurn.ts`), so the wait step's own time is the true one.
+   */
+  decision: z
+    .object({
+      outcome: z.enum(OPS_DECIDE_OUTCOMES),
+      summary: z.string(),
+      reason: z.string().nullable(),
+    })
+    .nullable(),
+  /** fallback: why the turn could not finish, and whether it had already acted (then it waits instead, D-ORC54). */
+  fallback: z.object({ reason: z.enum(OPS_TURN_FAILURES), acted: z.boolean() }).nullable(),
+});
+export type OpsTimelineWorker = z.infer<typeof opsTimelineWorkerSchema>;
+
 export const opsTimelineStepSchema = z.object({
   id: z.string(),
   kind: z.enum(OPS_STEP_KINDS),
@@ -57,6 +97,8 @@ export const opsTimelineStepSchema = z.object({
   actionId: z.string().nullable(),
   createdAt: z.string(),
   detail: z.partialRecord(z.enum(OPS_TIMELINE_DETAIL_KEYS), z.string()),
+  /** An AI worker step's own record (`timelineWorker`); null for the engine's eight kinds and for an older reader. */
+  worker: opsTimelineWorkerSchema.nullable().default(null),
 });
 export type OpsTimelineStep = z.infer<typeof opsTimelineStepSchema>;
 
@@ -92,6 +134,45 @@ export function timelineDetail(detail: Readonly<Record<string, unknown>> | null)
   for (const k of OPS_TIMELINE_DETAIL_KEYS) {
     const v = detail[k];
     if (typeof v === "string") out[k] = v;
+  }
+  return out;
+}
+
+const WORKER_KINDS: ReadonlySet<string> = new Set<OpsTurnStepKind>(["turn", "tool", "decide", "fallback"]);
+const str = (v: unknown): string | null => (typeof v === "string" && v.length > 0 ? v : null);
+const pick = <T extends string>(list: readonly T[], v: unknown): T | null => (typeof v === "string" && (list as readonly string[]).includes(v) ? (v as T) : null);
+
+/**
+ * A worker step's `detail` (written by `modules/ops/turn/runTurn.ts`) cut to `opsTimelineWorkerSchema`; null for any
+ * other kind. Pure and forgiving: a row a later writer shaped differently loses the field, never the timeline.
+ */
+export function timelineWorker(kind: string, detail: Readonly<Record<string, unknown>> | null): OpsTimelineWorker | null {
+  if (!WORKER_KINDS.has(kind)) return null;
+  const d = detail ?? {};
+  const out: OpsTimelineWorker = { round: null, tool: null, toolKind: null, factCount: null, heldBy: null, capability: null, decision: null, fallback: null };
+  if (kind === "turn" && typeof d.round === "number" && Number.isInteger(d.round) && d.round > 0) out.round = d.round;
+  if (kind === "tool") {
+    out.tool = str(d.tool);
+    out.toolKind = pick(["read", "action"] as const, d.kind);
+    out.factCount = Array.isArray(d.factIds) ? d.factIds.length : null;
+    out.heldBy = pick(OPS_HARNESS_CHECKS, d.held);
+    out.capability = str(d.capability);
+  }
+  if (kind === "decide") {
+    const p = opsDecideSchema.safeParse(d.decision);
+    if (p.success) {
+      const v = p.data;
+      out.decision = {
+        outcome: v.outcome,
+        summary: v.summary,
+        reason: "reason" in v ? v.reason : null,
+      };
+      out.factCount = "factIds" in v ? v.factIds.length : null;
+    }
+  }
+  if (kind === "fallback") {
+    const reason = pick(OPS_TURN_FAILURES, d.reason);
+    if (reason) out.fallback = { reason, acted: d.acted === true };
   }
   return out;
 }

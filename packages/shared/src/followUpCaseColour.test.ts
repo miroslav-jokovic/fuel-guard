@@ -76,6 +76,7 @@ describe("caseColour — GRAY, false or not enough data", () => {
 describe("caseColour — a held run, by its reason (ORC-C3; GRAY only on the data, D-ORC9)", () => {
   check([
     ["attempts exhausted: the playbook did all it may and the problem is still there", open(), run({ state: "held", reason: "attempts_exhausted" }), { colour: "red", reason: "attempts_exhausted" }],
+    ["an AI worker handed it to a person: red, under its own reason (ORC-C5)", open(), run({ state: "held", reason: "worker_escalated" }), { colour: "red", reason: "worker_escalated" }],
     ["attempts exhausted names itself even after the rung it triggered", open({ escalationLevel: 1 }), run({ state: "held", reason: "attempts_exhausted" }), { colour: "red", reason: "attempts_exhausted" }],
     ["the driver's daily limit stopped it acting", open(), run({ state: "held", reason: "driver_limit" }), { colour: "red", reason: "limit_reached" }],
     ["the org's daily limit stopped it acting", open(), run({ state: "held", reason: "org_limit" }), { colour: "red", reason: "limit_reached" }],

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { frameDriverText, normalisePhone, textDriverAction, type DriverSendOutcome, type TextDriverInput } from "@silvicom/shared";
 import type { Env } from "../../../env.js";
-import type { DriverLineTexter } from "../driverLine.js";
+import type { DriverLineSendResult, DriverLineTexter } from "../driverLine.js";
 import { smsSendClaimed } from "../communicationsSenders.js";
 import { optedOutOf } from "./driverOptOutCheck.js";
 
@@ -36,23 +36,58 @@ export async function textDriver(
 
   const prior = await smsSendClaimed(admin, ctx.orgId, dedupKey);
   if (prior) return { outcome: "replayed", communicationId: prior };
+  const pre = await textPreflight(admin, ctx, input);
+  if ("stop" in pre) return pre.stop;
+
+  const r = await texter.send(admin, env, ctx.orgId, pre.phone, frameDriverText(ctx.carrier, input.text), now, {
+    driverId: pre.driverId, caseId: input.caseId, runId: input.runId, actionId: input.actionId,
+    templateKey: input.templateKey, authorKind: "policy", authorRef: ctx.policyRef, sourceKey: dedupKey,
+  });
+  return outcomeOfLine(r);
+}
+
+/**
+ * Shadow's question (D-ORC110): what `textDriver` would answer, without claiming or texting — this file's own
+ * checks, then the line's (`texter.check`, the gates its `send` runs first). Null = it would go. The replay check
+ * is left out on purpose: a Shadow run sends nothing, so nothing it asks about can have been sent.
+ */
+export async function textDriverPrecheck(
+  admin: SupabaseClient,
+  env: Env,
+  texter: DriverLineTexter,
+  ctx: { orgId: string; carrier: string; now?: Date },
+  raw: TextDriverInput,
+): Promise<DriverSendOutcome | null> {
+  const input = textDriverAction.input.parse(raw);
+  const pre = await textPreflight(admin, ctx, input);
+  if ("stop" in pre) return pre.stop;
+  const r = await texter.check(admin, env, ctx.orgId, pre.phone, ctx.now ?? new Date(), { driverId: pre.driverId });
+  return r ? outcomeOfLine(r) : null;
+}
+
+/** This file's checks before the line's: the carrier's name (B6), the category opt-out (D-ORC37), the driver's phone. */
+async function textPreflight(
+  admin: SupabaseClient,
+  ctx: { orgId: string; carrier: string },
+  input: { driverId: string; templateKey: string | null },
+): Promise<{ stop: DriverSendOutcome } | { driverId: string; phone: string }> {
   // B6: the carrier's name and how to stop go on every worker text, in code. No name, no text.
-  if (!ctx.carrier.trim()) return { outcome: "refused", reason: "no_carrier_name", communicationId: null };
+  if (!ctx.carrier.trim()) return { stop: { outcome: "refused", reason: "no_carrier_name", communicationId: null } };
   const optedOut = await optedOutOf(admin, ctx.orgId, input.driverId, input.templateKey, null);
-  if (optedOut) return { outcome: "opted_out", category: optedOut, communicationId: null };
+  if (optedOut) return { stop: { outcome: "opted_out", category: optedOut, communicationId: null } };
 
   const { data: row, error } = await admin.from("drivers").select("id, phone")
     .eq("org_id", ctx.orgId).eq("id", input.driverId).maybeSingle();
   if (error) throw new Error(`drivers: ${error.message}`);
   const driver = row as { id: string; phone: string | null } | null;
-  if (!driver) return { outcome: "refused", reason: "unknown_driver", communicationId: null };
+  if (!driver) return { stop: { outcome: "refused", reason: "unknown_driver", communicationId: null } };
   const phone = normalisePhone(driver.phone);
-  if (!phone) return { outcome: "refused", reason: "no_phone", communicationId: null };
+  if (!phone) return { stop: { outcome: "refused", reason: "no_phone", communicationId: null } };
+  return { driverId: driver.id, phone };
+}
 
-  const r = await texter.send(admin, env, ctx.orgId, phone, frameDriverText(ctx.carrier, input.text), now, {
-    driverId: driver.id, caseId: input.caseId, runId: input.runId, actionId: input.actionId,
-    templateKey: input.templateKey, authorKind: "policy", authorRef: ctx.policyRef, sourceKey: dedupKey,
-  });
+/** The line's answer in `DriverSendOutcome`'s codes: out of hours is HELD for a worker (the office's Send is refused). */
+function outcomeOfLine(r: DriverLineSendResult): DriverSendOutcome {
   if (r.ok) return { outcome: "sent", communicationId: r.communicationId };
   switch (r.reason) {
     case "quiet_hours":

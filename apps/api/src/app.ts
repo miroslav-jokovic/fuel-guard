@@ -1,3 +1,4 @@
+import { siteHostOf } from "@silvicom/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import express, { type Express, type RequestHandler } from "express";
 import cors from "cors";
@@ -73,7 +74,7 @@ import { hazmatRouter, meHazmatRouter, publicHazmatRouter } from "./modules/hazm
 import { applicantTrainingTexter, publicApplicationRouter, publicCareersRouter, turnstileBootWarning, recordOrderedDrugTest, recruitingBriefSource, recruitingLeadSources, recruitmentRouter, releaseOrderedDrugTest, TENSTREET_WEBHOOK_PATH, tenstreetBootWarning, tenstreetWebhookRouter } from "./modules/recruiting/index.js";
 import { complianceRouter } from "./modules/evidence/index.js";
 import { driverAppSettingsRouter, meRouter } from "./modules/driver-app/index.js";
-import { alertRoutingRouter, chatRouters, driverConsentRouter, driverLineTexter, myAlertsRouter, notificationsRouter, messagesRouter, publicDriverConsentRouter } from "./modules/messaging/index.js";
+import { alertRoutingRouter, chatRouters, driverConsentRouter, driverLineTexter, trainingDriverLine, myAlertsRouter, notificationsRouter, messagesRouter, publicDriverConsentRouter } from "./modules/messaging/index.js";
 import { readMemberRosterPhones, rosterArchiveRouter, rosterCredentialsRouter, rosterDriversRouter, rosterHomeTimeRouter, rosterSevenDayRouter } from "./modules/roster/index.js";
 import { unitNotesRouter } from "./modules/roster/notes/routes.js";
 import { authRouter } from "./routes/auth.js";
@@ -281,9 +282,12 @@ function mountApiRouters(app: Express, env: Env): void {
   app.use("/api/tolls", tollsRouter()); // toll tags on trucks, gated on equipment (TOLLS-PER-TRUCK-PLAN TL2)
   // Safety → Training (SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS): gated safety + the training module. Applicants are texted by
   // recruiting's texter on their own number (D-TR11); everybody else on messaging's driver-operations line (D-TR19).
-  app.use("/api/training", trainingRouter({ texter: { applicants: applicantTrainingTexter, drivers: driverLineTexter(driverLineZones) } }));
   // ORC-CN0 (Q-ORC45 (a)): a driver's consent to texts and automated calls, recorded from the driver's page. The
   // script names the carrier, so its name is handed in (messaging may not import org).
+  // Training's "they agreed to texts" also writes the driver's texts grant (audit 2026-12-04 SHOULD-FIX): the line
+  // it hands training records the consent with the words the verbal button stores, then agrees the number.
+  const scriptOf = async (admin: SupabaseClient, orgId: string) => ({ carrier: await carrierName(admin, orgId), siteHost: siteHostOf(env.WEB_APP_URL) });
+  app.use("/api/training", trainingRouter({ texter: { applicants: applicantTrainingTexter, drivers: trainingDriverLine(driverLineTexter(driverLineZones), scriptOf) } }));
   app.use("/api/driver-consent", driverConsentRouter({ texter: driverLineTexter(driverLineZones), carrierName }));
   app.use("/api/lumper-cases", lumperCasesRouter()); // every load where we paid a lumper, and whether the revised RC is on file (LUMPER-REVISED-RC LRC3)
   app.use("/api/lumper-reminders/settings", lumperReminderSettingsRouter()); // the daily reminder's switch, on Settings › Notifications (LRC4, D-LRC9)
