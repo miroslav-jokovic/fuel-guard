@@ -34,6 +34,7 @@ function world(facts: Fact[], opts: { prior?: boolean } = {}) {
       thread_participants: [],
       messages: [],
       driver_text_numbers: [{ id: "n1", stopped_at: null }],
+      driver_contact_consents: [{ org_id: ORG, driver_id: DRIVER, phone: "+13125550100", channel: "texts", state: "granted", method: "verbal", recorded_at: "2026-12-01T00:00:00Z" }],
     },
     rpc: (fn) => (fn === "record_communication" ? COMM : fn === "emit_notification" ? "n" : fn === "record_communication_event" ? "ev" : null),
   });
