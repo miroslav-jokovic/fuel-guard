@@ -2,6 +2,7 @@ import type { FollowUpSeverity } from "./followUpRules.js";
 import type { FollowUpOutcome, FollowUpStatus } from "./followUpContract.js";
 import type { OpsRunOutcome, OpsRunState } from "./ops/runState.js";
 import { OPS_WORKER_ESCALATED } from "./ops/worker.js";
+import { isNeedsCallHold } from "./followUpNeedsCall.js";
 
 /**
  * A case's colour — the one word management reads it by (OPERATIONS-ORCHESTRATOR-PLAN D-ORC9, ORC-C2).
@@ -25,6 +26,10 @@ import { OPS_WORKER_ESCALATED } from "./ops/worker.js";
  *     RED with its own reason, and the first rung due at once, exactly as `attempts_exhausted` (handed to lane C in
  *     orchestrator-log 2026-12-04-orc-w1-turn.md; ORC-C5). Its own reason, not `attempts_exhausted`'s: the worker
  *     chose to ask, it did not run out, and the desk says which.
+ *   · a consent hold (`opted_out`, `no_consent` — `FOLLOW_UP_NEEDS_CALL_RUN_HOLDS`): the check
+ *     cannot text this driver and can do nothing more, so a person must call: RED `needs_call` (D-ORC56, D-ORC92;
+ *     ORC-C5b). Its ladder keeps its own clock: the plan escalates a driver without consent "only when escalated"
+ *     (§8 ORC-I3), so this pulls no rung forward. Not GRAY: the problem is confirmed, only the channel is missing.
  *   · `driver_limit` / `org_limit` — D-ORC11's limits stopped it acting: RED, a person must act instead.
  *   · `no_executor` — the system is waiting on itself (a capability with no sender yet): YELLOW.
  *   · any other hold — a playbook's own final hold, or none recorded — says nothing about the data, so the
@@ -63,6 +68,7 @@ export const CASE_COLOUR_REASONS = [
   "held_on_data",
   "attempts_exhausted",
   "worker_escalated",
+  "needs_call",
   "limit_reached",
   "no_executor",
   "snoozed",
@@ -91,6 +97,7 @@ export const CASE_COLOUR_REASON_LABELS: Record<CaseColourReason, string> = {
   held_on_data: "Not enough data to confirm",
   attempts_exhausted: "The automatic check ran out of attempts",
   worker_escalated: "The automatic check handed it to a person",
+  needs_call: "The driver can't be texted: a person needs to call",
   limit_reached: "The automatic check reached its daily limit",
   no_executor: "Waiting: nothing can send this yet",
   snoozed: "Set aside",
@@ -135,6 +142,7 @@ export function heldRunVerdict(reason: string | null | undefined): CaseColourVer
   if (r.startsWith("stale_fact") || r.startsWith("missing_fact")) return v("gray", "held_on_data");
   if (r === "attempts_exhausted") return v("red", "attempts_exhausted");
   if (r === OPS_WORKER_ESCALATED) return v("red", "worker_escalated");
+  if (isNeedsCallHold(r)) return v("red", "needs_call");
   if (r === "driver_limit" || r === "org_limit") return v("red", "limit_reached");
   if (r === "no_executor") return v("yellow", "no_executor");
   return null;

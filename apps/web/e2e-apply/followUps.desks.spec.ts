@@ -35,9 +35,9 @@ test("idling cases list on dispatch's desk under Idling, and open from there (D-
   await page.getByRole("tab", { name: /^Idling/ }).click();
   await expect(page).toHaveURL(/category=idling/);
   const cases = page.locator("[data-follow-up-list]");
-  await expect(cases.getByText("Automatic check · idling")).toBeVisible();
+  await expect(cases.getByText("Automatic check · idling").first()).toBeVisible();
   await expect(page.locator("[data-test='idle-stops']")).toHaveCount(0);
-  await cases.getByText("Automatic check · idling").click();
+  await cases.getByText("Automatic check · idling").first().click();
   await expect(page).toHaveURL(new RegExp(`open=${IDLING_ID}`));
   expect(stub.unstubbed).toEqual([]);
 });

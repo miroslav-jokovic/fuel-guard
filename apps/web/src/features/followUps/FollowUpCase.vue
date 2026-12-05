@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { ACTION_REGISTRY, canDecideHeldAction, formatDisplayDateTime, workerProblem, type FollowUpDetail } from "@silvicom/shared";
+import { ACTION_REGISTRY, canDecideHeldAction, formatDisplayDateTime, needsCall, workerProblem, type FollowUpDetail } from "@silvicom/shared";
+import { formatPhone, phoneDialString } from "@/lib/format";
 import { AppBadge, AppButton } from "@silvicom/ui";
 import { useSessionStore } from "@/stores/session";
 import { useToastStore } from "@/stores/toast";
@@ -26,6 +27,12 @@ const holdLabels = computed(() => props.detail.holdLabels ?? {});
 const steps = computed(() => (run.value ? runRows(run.value, holdLabels.value) : []));
 /** The problem an AI worker handed to a person: who, and why in its own words (ORC-C5, plan §7.3). */
 const raised = computed(() => (run.value ? workerProblem(run.value.steps) : null));
+/**
+ * The check cannot text this driver, so a person must call (ORC-C5b; D-ORC56, D-ORC92): said first, with the number
+ * to call, so dispatch reads the act before the history. In Shadow it "would" need one: nothing was sent either way.
+ */
+const call = computed(() => (run.value && props.detail.line.status !== "closed" ? needsCall(run.value) : null));
+const dial = computed(() => (props.detail.line.driver?.phone ? phoneDialString(props.detail.line.driver.phone) : null));
 
 /**
  * Confirm or Reject the action a run prepared in `confirm` mode (ORC-C4, through ORC-K4b's route). Who may is
@@ -65,6 +72,15 @@ async function decideIt(decision: "confirm" | "reject") {
 <template>
   <section aria-labelledby="fu-case" class="space-y-2" data-test="case">
     <h3 id="fu-case" class="text-sm font-semibold text-ink">Case</h3>
+    <div v-if="call" role="status" class="space-y-1 rounded-md border border-edge-subtle bg-surface-subtle p-3" data-test="case-needs-call">
+      <p class="text-sm font-semibold text-ink">{{ call.shadow ? "Would need a person to call" : "Needs a person to call" }}</p>
+      <p class="text-sm text-ink-secondary" data-test="case-needs-call-why">{{ call.why }}<template v-if="call.shadow"> The check is in Shadow, so nothing was sent.</template></p>
+      <p v-if="detail.line.driver" class="text-sm text-ink-secondary">
+        Call {{ detail.line.driver.name }}<template v-if="detail.line.driver.phone"> at
+          <a v-if="dial" :href="`tel:${dial}`" class="font-medium text-link hover:text-link-hover" data-test="case-needs-call-tel">{{ formatPhone(detail.line.driver.phone) }}</a>
+          <template v-else>{{ detail.line.driver.phone }}</template></template><template v-else> — there is no phone number on the driver's record</template>.
+      </p>
+    </div>
     <div class="flex flex-wrap items-center gap-2">
       <AppBadge :tone="badge.tone" data-test="case-colour">{{ badge.text }}</AppBadge>
       <span class="text-sm text-ink-secondary" data-test="case-reason">{{ badge.reason }}</span>
