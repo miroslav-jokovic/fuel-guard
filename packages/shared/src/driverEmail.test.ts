@@ -30,6 +30,14 @@ describe("driverEmailProblem (D-ORC115)", () => {
     expect(driverEmailProblem(v.slice(1), "mcleod")).toBeNull();
   });
 
+  it("a value at the limit that still ends in a whole well-known domain was not cut", () => {
+    const v = at28("gmail.com");
+    expect(v).toHaveLength(MCLEOD_EMAIL_MAX_LENGTH);
+    expect(driverEmailProblem(v, "mcleod")).toBeNull();
+    // A company domain cut from .com to .co is still caught by the length (production, 2026-12-05).
+    expect(driverEmailProblem(at28("carrier-trucking.co"), "mcleod")).toEqual({ kind: "at_mcleod_limit" });
+  });
+
   it("a cut domain beats the length, so the office is told the likely fix", () => {
     expect(driverEmailProblem(at28("gmail.co"), "mcleod")?.kind).toBe("cut_domain");
   });

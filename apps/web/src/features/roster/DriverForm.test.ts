@@ -143,3 +143,36 @@ describe("DriverForm — the record's own fields, from the driver page (D-DP6)",
     expect(w.findComponent({ name: "AppSelect" }).props("disabled")).toBe(true);
   });
 });
+
+/**
+ * The email in the Edit driver drawer (OPERATIONS-ORCHESTRATOR-PLAN D-ORC114/115). McLeod writes it from a
+ * 28-character field, so typing one claims that field from the sweep; the hint says so only once it is
+ * changed, and a domain cut short is refused by the shared rule before the Save. Synthetic addresses only.
+ */
+describe("DriverForm — the email, which McLeod writes (D-ORC114)", () => {
+  const cut = () => detail({ email: "amy.able.driver1975@gmail.co", email_source: "mcleod" });
+  const emailInput = (w: ReturnType<typeof mountDetail>) => w.find("[data-test=driver-form-email]");
+
+  it("refuses a domain cut short, with the likely fix, and submits nothing", async () => {
+    const w = mountDetail(cut());
+    expect(await submitted(w)).toBeUndefined();
+    expect(w.text()).toContain('probably "gmail.com"');
+  });
+
+  it("hands back the corrected email, and says McLeod stops changing it only once it is changed", async () => {
+    const w = mountDetail(cut());
+    expect(w.text()).not.toContain("McLeod no longer changes");
+    await emailInput(w).setValue("amy.able.driver1975@gmail.com");
+    expect(w.text()).toContain("Once saved, McLeod no longer changes this email.");
+    const [, more] = (await submitted(w))!;
+    expect(more).toEqual({ email: "amy.able.driver1975@gmail.com" });
+  });
+
+  it("a cleared email goes back as null, which hands it back to McLeod", async () => {
+    const w = mountDetail(detail({ email: "dee@example.org", email_source: "manual" }));
+    await emailInput(w).setValue("");
+    expect(w.text()).toContain("McLeod fills it again");
+    const [, more] = (await submitted(w))!;
+    expect(more).toEqual({ email: null });
+  });
+});

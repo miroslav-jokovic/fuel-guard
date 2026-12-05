@@ -278,7 +278,7 @@ PS3 ships before its first reader (PS4), per the migration-ordering rule.
   - (c) Use a longer McLeod field. This needs Alex to name one free field of at least 64 characters, and
     the agent query changes.
   - **→ (a), 2026-12-05** (OPERATIONS-ORCHESTRATOR-PLAN D-ORC114, lane ORANGE): `drivers.email_source`
-    (0723) holds the per-field claim; the sweep fills an empty address and never overwrites a typed one.
+    (0724) holds the per-field claim; the sweep fills an empty address and never overwrites a typed one.
     PS0 and PS1 are built as ORC-EM2 (`orchestrator-log/2026-12-05-ORC-EM-driver-email.md`).
 - **Q-PS2: who may send?**
   - (a) **Recommended.** `dispatch: manage` plus `mayFile` view on each paper: admin, fleet manager and

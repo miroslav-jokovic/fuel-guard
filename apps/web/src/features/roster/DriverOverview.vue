@@ -1,10 +1,18 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { DRIVER_TYPE_LABELS, usd2, type DriverDetail, type DriverType } from "@silvicom/shared";
+import {
+  DRIVER_TYPE_LABELS,
+  driverEmailProblem,
+  driverEmailProblemText,
+  usd2,
+  type DriverDetail,
+  type DriverType,
+} from "@silvicom/shared";
 import { AppButton as BaseButton, AppCard as BaseCard, FactList, type Fact } from "@silvicom/ui";
 import { formatDate, formatPhone } from "@/lib/format";
 import SharedLoginSwitch from "./SharedLoginSwitch.vue";
 import DriverContactConsent from "./DriverContactConsent.vue";
+import DriverEmailValue from "./DriverEmailValue.vue";
 
 /**
  * The driver page's Overview tab: the record, read first (DRIVER-PAGE-REDESIGN-PLAN D-DP6, DP5).
@@ -35,7 +43,7 @@ const contact = computed<Fact[]>(() => {
   return [
     { label: "Phone", value: d.phone ? formatPhone(d.phone) : null },
     { label: "Alternate phone", value: d.phone_alt ? formatPhone(d.phone_alt) : null },
-    { label: "Email", value: dash(d.email) },
+    { key: "email", label: "Email", value: dash(d.email) },
     { label: "Address", value: join([d.address_line1, d.address_line2, place], ", ") },
     {
       label: "Emergency contact",
@@ -99,6 +107,15 @@ const screeningGaps = computed(() => {
     (g): g is string => Boolean(g),
   );
 });
+/**
+ * An email McLeod cut off at its 28 characters (D-ORC115), said on the card that shows it, as the
+ * licence card says what screening lacks. The shared rule decides; a missing email is not said here —
+ * the "—" already says it, and the Drivers list's Email filter is where the office finds them all.
+ */
+const emailCutOff = computed(() => {
+  const p = driverEmailProblem(props.driver.email, props.driver.email_source);
+  return p && p.kind !== "missing" ? driverEmailProblemText(p) : null;
+});
 const maskedDob = computed(() => (props.driver.date_of_birth ? `••/••/${props.driver.date_of_birth.slice(0, 4)}` : null));
 </script>
 
@@ -116,6 +133,9 @@ const maskedDob = computed(() => (props.driver.date_of_birth ? `••/••/${
         </BaseButton>
       </div>
       <FactList :facts="card.facts" :columns="2">
+        <template #value-email>
+          <DriverEmailValue :driver="driver" />
+        </template>
         <template #value-dob="{ fact }">
           <span v-if="fact.value == null" class="font-normal text-ink-tertiary">—</span>
           <span v-else class="inline-flex items-baseline gap-2">
@@ -124,6 +144,9 @@ const maskedDob = computed(() => (props.driver.date_of_birth ? `••/••/${
           </span>
         </template>
       </FactList>
+      <p v-if="card.key === 'contact' && emailCutOff" class="mt-4 text-sm text-warning-700" data-test="driver-email-problem">
+        {{ emailCutOff }} Fix it with Edit before a consent form or papers go to it.
+      </p>
       <p v-if="card.key === 'licence' && screeningGaps.length" class="mt-4 text-sm text-warning-700" data-test="screening-gaps">
         A driving-record lookup matches on last name, licence number, licence state and date of birth. This
         driver has no {{ screeningGaps.join(", ") }}, so they cannot be screened yet.

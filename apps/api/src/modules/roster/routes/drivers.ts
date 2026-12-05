@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Response } from "express";
 import {
   DRIVER_IDENTITY_ROLES,
   EMPLOYED_DRIVER_STATUSES,
@@ -8,6 +8,8 @@ import {
   driverUpdateSchema,
   touchesDriverLifecycle,
   resolveDriverUpdate,
+  driverEmailProblem,
+  driverEmailProblemText,
   type DriverCreateRequest,
   type DriverUpdateContext,
   type DriverUpdateRequest,
@@ -57,7 +59,7 @@ import { createDriverRecord, DRIVER_LIST_COLS } from "../driverCreate.js";
  *  selected it, so every detail response parsed it as its default (null) — an archived driver's page
  *  could not have said so. Pinned by "selects every column the detail contract carries". */
 export const DRIVER_DETAIL_COLS =
-  "id, current_hos_vehicle, archived_at, full_name, first_name, middle_name, last_name, status, driver_type, employee_id, email, phone, phone_alt, date_of_birth, hire_date, termination_date, address_line1, address_line2, city, state, postal_code, emergency_contact_name, emergency_contact_phone, emergency_contact_relation, cdl_number, cdl_state, cdl_class, cdl_issued_at, cdl_expires_at, cdl_restrictions, medical_card_expires_at, medical_examiner_name, medical_registry_number, pay_type, pay_rate, per_diem, settlement_company, eld_id, identity_source, app_access_enabled, user_id, samsara_driver_id, return_to_duty_required, is_shared_login, created_at, updated_at";
+  "id, current_hos_vehicle, archived_at, full_name, first_name, middle_name, last_name, status, driver_type, employee_id, email, phone, phone_alt, date_of_birth, hire_date, termination_date, address_line1, address_line2, city, state, postal_code, emergency_contact_name, emergency_contact_phone, emergency_contact_relation, cdl_number, cdl_state, cdl_class, cdl_issued_at, cdl_expires_at, cdl_restrictions, medical_card_expires_at, medical_examiner_name, medical_registry_number, pay_type, pay_rate, per_diem, settlement_company, eld_id, identity_source, app_access_enabled, user_id, samsara_driver_id, return_to_duty_required, is_shared_login, email_source, created_at, updated_at";
 
 /** The compliance-relevant fields, whose BEFORE and AFTER values go into the audit row rather than
  *  just the field name. A DOT auditor asks when a medical card expiry changed and to what; they do
@@ -69,6 +71,18 @@ const AUDITED_VALUE_FIELDS = [
   // when, is the question a missed safety call raises.
   "is_shared_login",
 ] as const;
+
+/**
+ * An address whose domain is a well-known one cut short ("gmail.co") bounces whoever typed it (D-ORC115).
+ * Refused with the same sentence the driver page shows, before any read. Typed in 360 = 'manual', so a
+ * 28-character address passes: a person saving it is the confirmation McLeod's copy lacks.
+ */
+function refusedCutOffEmail(res: Response, email: string | null | undefined): boolean {
+  const problem = email ? driverEmailProblem(email, "manual") : null;
+  if (!problem) return false;
+  res.status(422).json(apiError("email_cut_off", driverEmailProblemText(problem)));
+  return true;
+}
 
 export function rosterDriversRouter(): Router {
   const router = Router();
@@ -129,9 +143,10 @@ export function rosterDriversRouter(): Router {
     canWriteDriver,
     validateBody(driverCreateSchema),
     asyncHandler(async (req, res) => {
+      const body = res.locals.body as DriverCreateRequest;
+      if (refusedCutOffEmail(res, body.email)) return;
       const admin = getSupabaseAdmin(getAppLocals(req).env);
       const orgId = req.auth!.orgId!;
-      const body = res.locals.body as DriverCreateRequest;
 
       const created = await createDriverRecord(admin, orgId, req.auth!.userId, body);
       if ("error" in created) {
@@ -203,6 +218,8 @@ export function rosterDriversRouter(): Router {
         return;
       }
 
+      if (refusedCutOffEmail(res, body.email)) return;
+
       const admin = getSupabaseAdmin(getAppLocals(req).env);
       const orgId = req.auth!.orgId!;
       const id = String(req.params.id ?? "");
@@ -261,6 +278,8 @@ export function rosterDriversRouter(): Router {
           changed,
           claimedFromTelematics: resolved.claimedFromTelematics,
           stampedTerminationDate: resolved.stampedTerminationDate,
+          // The address itself stays out of the log (personal, see AUDITED_VALUE_FIELDS); the claim is the fact.
+          claimedEmail: resolved.claimedEmail,
         },
       });
 
@@ -271,6 +290,7 @@ export function rosterDriversRouter(): Router {
         driver: data,
         claimedFromTelematics: resolved.claimedFromTelematics,
         stampedTerminationDate: resolved.stampedTerminationDate,
+        claimedEmail: resolved.claimedEmail,
       });
     }),
   );

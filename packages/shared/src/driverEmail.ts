@@ -30,7 +30,7 @@ export const WELL_KNOWN_MAIL_DOMAINS = [
   "protonmail.com", "proton.me", "mail.com", "gmx.com", "zoho.com",
 ] as const;
 
-/** Who owns `drivers.email` (0723). NULL on a row = written before 0723, origin not recorded. */
+/** Who owns `drivers.email` (0724). NULL on a row = written before 0724, origin not recorded. */
 export const DRIVER_EMAIL_SOURCES = ["mcleod", "manual"] as const;
 export type DriverEmailSource = (typeof DRIVER_EMAIL_SOURCES)[number];
 
@@ -56,8 +56,9 @@ export function cutOffMailDomain(domain: string): string | null {
  * What is wrong with this driver's email, or null when nothing is.
  *
  * - `cut_domain` holds for ANY source: an office typo of "gmail.co" bounces exactly like McLeod's cut.
- * - `at_mcleod_limit` holds only when the office has not typed it (`source` is not 'manual'). A person who
- *   saved a 28-character address in 360 has confirmed it, and that is the way out of the warning.
+ * - `at_mcleod_limit` holds only when the office has not typed it (`source` is not 'manual') and the value
+ *   does not end in a whole well-known domain. A person who saved a 28-character address in 360 has
+ *   confirmed it, and that is the way out of the warning.
  */
 export function driverEmailProblem(
   email: string | null | undefined,
@@ -68,7 +69,11 @@ export function driverEmailProblem(
   const domain = v.slice(v.lastIndexOf("@") + 1);
   const likely = cutOffMailDomain(domain);
   if (likely) return { kind: "cut_domain", domain: domain.toLowerCase(), likely };
-  if (source !== "manual" && v.length === MCLEOD_EMAIL_MAX_LENGTH) return { kind: "at_mcleod_limit" };
+  // Truncation removes the END of a string, so a value that still ends in a whole well-known domain was
+  // not cut. Measured 2026-12-05: 3 of the 4 production values at the limit end in "gmail.com" and are
+  // whole; flagging them would send the office to "fix" three good addresses.
+  const wholeKnown = (WELL_KNOWN_MAIL_DOMAINS as readonly string[]).includes(domain.toLowerCase());
+  if (source !== "manual" && v.length === MCLEOD_EMAIL_MAX_LENGTH && !wholeKnown) return { kind: "at_mcleod_limit" };
   return null;
 }
 

@@ -64,4 +64,17 @@ describe("DriverOverview", () => {
     await edits[2]!.trigger("click");
     expect(w.emitted("edit")).toHaveLength(1);
   });
+
+  it("says who wrote the email, and warns on the contact card when McLeod cut it off (D-ORC114/115)", () => {
+    const card = mountOverview({ email: "amy.able.driver1975@gmail.co", email_source: "mcleod" }).find("[data-test=overview-contact]");
+    expect(card.find("[data-test=driver-email-source]").text()).toBe("From McLeod");
+    expect(card.find("[data-test=driver-email-problem]").text()).toContain('probably "gmail.com"');
+  });
+
+  it("raises no warning for a whole address, and none for a missing one, whose dash says it", () => {
+    expect(mountOverview({ email_source: "manual" }).find("[data-test=driver-email-problem]").exists()).toBe(false);
+    const none = mountOverview({ email: null, email_source: null });
+    expect(none.find("[data-test=driver-email-problem]").exists()).toBe(false);
+    expect(none.find("[data-test=driver-email-source]").exists()).toBe(false);
+  });
 });
