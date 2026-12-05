@@ -31,6 +31,7 @@ import ColumnPicker from "@/components/ui/ColumnPicker.vue";
 import NotesDrawer from "@/components/notes/NotesDrawer.vue";
 import HomeTimeDrawer from "@/components/homeTime/HomeTimeDrawer.vue";
 import { useRosterHomeTime } from "@/features/roster/useRosterHomeTime";
+import { EMAIL_FILTER_OPTIONS, emailFilterChips } from "@/features/roster/rosterEmailFilter";
 import { useOrgTimezone } from "@/composables/useOrgTimezone";
 import { withNotesColumn } from "@/components/notes/notesColumn";
 import { useNotesAccess } from "@/components/notes/useUnitNotes";
@@ -43,6 +44,7 @@ import { useSavedViewMenu } from "@/composables/useSavedViewMenu";
 import { useTableColumns } from "@/composables/useTableColumns";
 import {
   SAVED_VIEW_TABLES,
+  DRIVERS_EMAIL_TO_FIX,
   canManageDriverIdentity,
   seatedDriverIds,
   unitsByDriver,
@@ -109,12 +111,11 @@ const reconcileOpen = ref(false);
 const canBuildBinder = computed(() => session.can("roster"));
 const canSeeBinders = computed(() => session.canView("safety"));
 /**
- * The consent form's send from the list (ORC-CN1b/CN1c). The API asks Dispatch. ⚠ ADMIN ONLY for now, by the
- * coordinator's 12-05 hold: until lane Orange's shared "email looks cut off" rule lands and this send skips those
- * drivers (7 McLeod addresses are cut at 28 characters), nobody but an admin is offered it. The hold is removed by
- * dropping `session.admin` here in the merge that wires that rule in.
+ * The consent form's send from the list (ORC-CN1b/CN1c): offered to whoever the consent section already lets send —
+ * Dispatch manage, the gate `POST /api/driver-consent/forms/*` asks and the driver page's Send form shows on. The
+ * admin-only hold of CN1c ended with CN1d, which skips the addresses lane Orange's rule says are cut off.
  */
-const canSendConsent = computed(() => session.admin && session.can("dispatch"));
+const canSendConsent = computed(() => session.can("dispatch"));
 const selected = ref<Set<string>>(new Set());
 const selectAllMatching = () => (selected.value = new Set(sorted.value.map((d) => d.id)));
 const consentMode = ref<"selected" | "unsigned" | null>(null);
@@ -151,7 +152,7 @@ const rosterColumns = useTableColumns(ROSTER_TABLE, () => withNotesColumn(DRIVER
  */
 const {
   search, status: statusFilter, defaultStatus, dqDue, dqRequirement, file: fileFilter, seat, home,
-  view, showArchived, sort, onSort, page, reset,
+  email: emailFilter, view, showArchived, sort, onSort, page, reset,
 } = useRosterFilters();
 const { data: vehicles } = useVehiclesQuery();
 const seated = computed(() => seatedDriverIds(vehicles.value ?? []));
@@ -166,7 +167,7 @@ const units = computed(() => unitsByDriver(vehicles.value ?? []));
  */
 const activeFilterCount = computed(
   () =>
-    [search.value, dqDue.value, dqRequirement.value, fileFilter.value, seat.value, home.value].filter(Boolean).length +
+    [search.value, dqDue.value, dqRequirement.value, fileFilter.value, seat.value, home.value, emailFilter.value].filter(Boolean).length +
     (statusFilter.value !== defaultStatus.value ? 1 : 0) +
     (showArchived.value ? 1 : 0),
 );
@@ -261,7 +262,9 @@ const rowFilters = computed<RosterRowFilters>(() => ({
   due: dqDue.value,
   req: dqRequirement.value,
   home: homeTime.filter.value, homeStates: homeTime.states.value,
+  email: emailFilter.value,
 }));
+const moreChips = computed(() => [...homeTime.chips.value, ...emailFilterChips(emailFilter.value)]);
 const filtered = computed(() => filterRoster(drivers.value ?? [], overviewRows.value, rowFilters.value));
 
 /**
@@ -359,9 +362,9 @@ async function onSubmit(input: DriverInput) {
       :count="filtered.length"
       count-label="drivers"
       :active-count="activeFilterCount"
-      :more-count="homeTime.chips.value.length"
-      :chips="homeTime.chips.value"
-      @remove="home = ''"
+      :more-count="moreChips.length"
+      :chips="moreChips"
+      @remove="(key: string) => (key === 'email' ? (emailFilter = '') : (home = ''))"
       @clear-all="reset"
     >
       <template #filters>
@@ -375,8 +378,10 @@ async function onSubmit(input: DriverInput) {
         <FilterSelect v-model="fileFilter" label="File" :options="fileOptions" />
         <FilterSelect v-model="dqDue" label="Due" :options="DQ_DUE_OPTIONS" />
       </template>
-      <template v-if="homeTime.visible.value" #more>
-        <FilterSelect v-model="home" label="Home time" :options="homeOptions" block />
+      <template #more>
+        <FilterSelect v-if="homeTime.visible.value" v-model="home" label="Home time" :options="homeOptions" block />
+        <!-- D-ORC116: the office's fix list before consent forms go out. -->
+        <FilterSelect v-model="emailFilter" label="Email" :options="EMAIL_FILTER_OPTIONS" block />
       </template>
       <template #actions>
         <SavedViewMenu
@@ -409,6 +414,7 @@ async function onSubmit(input: DriverInput) {
       :selected="selected"
       :rows="pageRows"
       :columns="rosterColumns.visible.value"
+      :show-email="emailFilter === DRIVERS_EMAIL_TO_FIX"
       :loading="isLoading"
       :error="isError ? 'Could not load the drivers.' : null"
       :retrying="isFetching"

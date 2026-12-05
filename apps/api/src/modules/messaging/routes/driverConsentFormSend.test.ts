@@ -27,6 +27,7 @@ const CAL = "22222222-2222-4222-8222-2222222222c3"; // email, no phone
 const DEE = "22222222-2222-4222-8222-2222222222d4"; // signed
 const EVE = "22222222-2222-4222-8222-2222222222e5"; // emailed a live link last week
 const HAL = "22222222-2222-4222-8222-2222222222a7"; // email + phone, never asked, no link on file
+const IKE = "22222222-2222-4222-8222-2222222222a8"; // email cut off by McLeod ("gmail.co"), phone, never asked
 const GUS = "22222222-2222-4222-8222-2222222222f6"; // archived (status still "active"), email + phone, never asked
 const NEW_LINK = "new-link";
 const ctx = (userId: string, role: string): AuthContext => ({ userId, email: `${role}@x.test`, orgId: ORG, role } as AuthContext);
@@ -70,6 +71,7 @@ function seed(o: { failed?: boolean } = {}): void {
         driver(DEE, "Dee Dunn", "dee@x.test", "(708) 555-0104"),
         driver(EVE, "Eve East", "eve@x.test", "(708) 555-0105"),
         driver(HAL, "Hal Hill", "hal@x.test", "(708) 555-0107"),
+        driver(IKE, "Ike Ives", "ike.ives1975@gmail.co", "(708) 555-0108"),
         driver(GUS, "Gus Gray", "gus@x.test", "(708) 555-0106", "2026-11-01T00:00:00Z"),
       ]),
       driver_consent_links: (q: RecordedQuery) => (q.write?.method === "insert" ? [{ id: NEW_LINK }] : q.write ? [] : links(q)),
@@ -187,6 +189,39 @@ describe("Send consent forms — every active driver (ORC-CN1b)", () => {
     expect(r.withoutEmail.map((d) => d.name)).toEqual(["Bob Baker"]);
     expect(r.withoutPhone.map((d) => d.name)).toEqual(["Cal Cole"]);
     expect(r.sent + r.failed.length).toBe(to.length);
+  });
+});
+
+describe("an email that looks cut off (ORC-CN1d, lane Orange's rule)", () => {
+  it("the single send refuses it with why and where to fix it — no link is made, nothing is mailed", async () => {
+    seed();
+    const res = await call(`/api/driver-consent/${IKE}/send`, "POST");
+    expect(res.status).toBe(422);
+    const body = (await res.json()) as { error: { code: string; message: string } };
+    expect(body.error.code).toBe("email_cut_off");
+    expect(body.error.message).toContain('"gmail.com"');
+    expect(body.error.message).toContain("Correct the email under Contact & identifiers");
+    expect(holder.mail).not.toHaveBeenCalled();
+    expect(rec.forTable("driver_consent_links").filter((q) => q.write)).toEqual([]);
+  });
+
+  it("the panel says so before anybody presses Send", async () => {
+    seed();
+    const res = await call(`/api/driver-consent/${IKE}`);
+    expect(((await res.json()) as { form: DriverConsentFormState }).form.emailCutOff).toContain("Looks cut off");
+  });
+
+  it("every-unsigned and ticked sends both name the driver with the reason and mail nobody at that address", async () => {
+    for (const scope of [UNSIGNED, ticked(IKE, HAL)]) {
+      seed();
+      holder.mail.mockClear();
+      const plan = (await (await call("/api/driver-consent/forms/plan", "POST", "dispatcher", scope)).json()) as DriverConsentBulkPlan;
+      expect(plan.emailCutOff).toEqual([{ driverId: IKE, name: "Ike Ives", reason: expect.stringContaining("Mail to it bounces.") }]);
+      expect(plan.toSend.map((d) => d.driverId)).not.toContain(IKE);
+      const r = (await (await call("/api/driver-consent/forms/send", "POST", "dispatcher", scope)).json()) as DriverConsentBulkResult;
+      expect(r.emailCutOff.map((d) => d.name)).toEqual(["Ike Ives"]);
+      expect(holder.mail.mock.calls.map((c: unknown[]) => (c[1] as { to: string[] }).to[0])).not.toContain("ike.ives1975@gmail.co");
+    }
   });
 });
 

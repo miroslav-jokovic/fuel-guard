@@ -1,42 +1,23 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import {
-  buildDqFile,
-  DQ_GROUP_LABELS,
-  dqAttention,
-  dqGroups,
-  DQ_ITEMS,
-  FULL_SSN_PERMISSION,
-  moduleEnabled,
-  type DqFileItem,
-  type DocumentRow,
-} from "@silvicom/shared";
-import { AppCard as BaseCard, AppButton as BaseButton, FilterBar, DataWorkspace, useQueryState } from "@silvicom/ui";
-import FilterSelect from "@/components/ui/FilterSelect.vue";
-import { BADGE_BASE, dqItemBadge, toneClass } from "@/lib/badges";
+import { DQ_GROUP_LABELS, DQ_ITEMS, FULL_SSN_PERMISSION, type DqFileItem, type DocumentRow } from "@silvicom/shared";
+import { AppButton as BaseButton, AppIcon } from "@silvicom/ui";
+import { ArrowUpTrayIcon } from "@silvicom/ui/icons";
 import { useSessionStore } from "@/stores/session";
 import { useToastStore } from "@/stores/toast";
-import { useModulesQuery } from "@/composables/useModules";
-import { useDriverQuery } from "@/composables/useDrivers";
-import {
-  useCertificationsQuery,
-  useDispatchHoldQuery,
-  useDocumentsQuery,
-  useQualificationRecordsQuery,
-} from "@/composables/useCompliance";
+import { useDriverFile } from "./useDriverFile";
 import DocumentDropCard from "@/components/files/DocumentDropCard.vue";
-import ScreeningIdentityCard from "@/features/compliance/ScreeningIdentityCard.vue";
 import RequirementDrawer from "@/components/files/RequirementDrawer.vue";
 import CertificationHistory from "@/components/files/CertificationHistory.vue";
 import DocumentPreview from "@/components/DocumentPreview.vue";
-import RequirementTable, { type RequirementRow } from "@/components/files/RequirementTable.vue";
+import SlideOver from "@/components/SlideOver.vue";
+import SubjectFile from "@/components/files/SubjectFile.vue";
+import type { RequirementRow } from "@/components/files/requirementRow";
+import { usePaperDrop } from "@/components/files/usePaperDrop";
 import type { FileSubject } from "@/components/files/fileSubject";
 import { useExportDocument } from "@/composables/useDqExports";
 import { useDriverDropItems } from "@/composables/useFileDropItems";
 import { openPdf } from "@/lib/documentDownload";
-import { useOrgToday } from "@/composables/useOrgTimezone";
-
-const orgToday = useOrgToday();
 
 /**
  * One driver's §391.51 file (DQ redesign, D-DQ7).
@@ -44,8 +25,12 @@ const orgToday = useOrgToday();
  * A page, not a drawer: eighteen requirements, their documents and their history is a workspace. Not
  * a new nav section — the detail view of a list that already exists, the same move Loads made.
  *
- * The page is short when the file is clean and long when it is not (D-DQ8): complete groups collapse
- * to a single line, and the table shows what needs attention until you ask for everything.
+ * Drawn by `SubjectFile`, the one file layout a truck and a trailer share (DRIVER-PAGE-REDESIGN-PLAN
+ * §5, Q-DP1 (a), owner 2026-12-05): every paper as a card in its folder, one summary line, the table
+ * one click away. D-DQ8's "short when clean" (tiles, attention-only table) gave way to "the whole
+ * file, always" — the urgency moved to the summary line and each card's badge, and DP4 puts the top
+ * items in the page's Needs attention card. This section keeps what is a DRIVER's: its five reads,
+ * restricted evidence per reader, the stamped release (D-BD10) and the full-SSN application.
  */
 /** D1: a SECTION of the driver detail page, not a page — the host passes the driver id. */
 const props = defineProps<{ driverId: string }>();
@@ -55,87 +40,9 @@ const driverId = computed(() => props.driverId);
 /** This driver as a file subject — what the shared file components take (UNIT-FILES-PLAN UF0). */
 const fileSubject = computed<FileSubject>(() => ({ type: "driver", id: props.driverId }));
 
-const driverQ = useDriverQuery(driverId);
-const subjectType = ref("driver");
-const certsQ = useCertificationsQuery(subjectType, driverId);
-const recordsQ = useQualificationRecordsQuery(driverId);
-const docsQ = useDocumentsQuery(subjectType, driverId);
-// A Med-Stop violation's day reaches only a testing-record reader (the api redacts it); for them the
-// return-to-duty item appears and stays missing until a record dated on or after it (§7A.15).
-const holdQ = useDispatchHoldQuery(driverId);
-const modules = useModulesQuery();
-
-const loading = computed(
-  () =>
-    driverQ.isLoading.value ||
-    certsQ.isLoading.value ||
-    recordsQ.isLoading.value ||
-    docsQ.isLoading.value ||
-    holdQ.isLoading.value ||
-    modules.isLoading.value,
-);
-const retrying = computed(
-  () =>
-    driverQ.isFetching.value ||
-    certsQ.isFetching.value ||
-    recordsQ.isFetching.value ||
-    docsQ.isFetching.value ||
-    holdQ.isFetching.value ||
-    modules.isFetching.value,
-);
-const errorMessage = computed<string | null>(() => {
-  const failed = [driverQ, certsQ, recordsQ, docsQ, holdQ, modules].find((q) => q.isError.value);
-  return failed ? "Could not load the qualification file." : null;
-});
-function retry(): void {
-  void driverQ.refetch();
-  void certsQ.refetch();
-  void recordsQ.refetch();
-  void docsQ.refetch();
-  void holdQ.refetch();
-  void modules.refetch();
-}
-
-// A computed, so it is the carrier's day once the zone loads rather than the fallback's at setup.
-const today = computed(() => orgToday());
-
-const file = computed(() =>
-  buildDqFile({
-    today: today.value,
-    includeHazmat: moduleEnabled(modules.data.value ?? null, "hazmatguard"),
-    // §391.51(b)(8) applies to non-CDL drivers only (D8) — same derivation the overview uses,
-    // so the fleet queue and this page cannot disagree about the registry note.
-    hasCdl: Boolean(driverQ.data.value?.cdl_number),
-    // §40.25(j) (0237). Without this the file would never show the requirement, and the paperwork
-    // that lifts a dispatch block would have nowhere to be filed from.
-    returnToDutyRequired: driverQ.data.value?.return_to_duty_required === true,
-    returnToDutyViolationOn: holdQ.data.value?.violationOn ?? null,
-    certs: (certsQ.data.value ?? []).map((c) => ({
-      kind: c.kind,
-      qualifier: c.qualifier,
-      trainingType: c.training_type,
-      issuedAt: c.issued_at,
-      expiresAt: c.expires_at,
-      documentId: c.document_id,
-    })),
-    records: (recordsQ.data.value ?? []).map((r) => ({
-      kind: r.kind,
-      occurredOn: r.occurred_on,
-      coversUntil: r.covers_until,
-      documentId: r.document_id,
-    })),
-    documents: (docsQ.data.value ?? []).map((d) => ({ id: d.id, kind: d.kind })),
-  }),
-);
-
-const groups = computed(() => dqGroups(file.value));
-const attentionKeys = computed(() => new Set(dqAttention(file.value, today.value).map((a) => a.key)));
-
-// The requirement list's state lives in the URL (D-US2), so Back from a document returns to the
-// same narrowed list. Scoped `dq.`: this section shares the driver page's route with the page's own
-// `?section=` and with the other sections' lists, and an unscoped `?search=` would be theirs too.
-const qs = useQueryState("dq");
-const showAll = qs.flag("all");
+// The file's five reads and the engine's verdict, shared with the page's Needs attention card so the
+// two cannot disagree about one driver (DRIVER-PAGE-REDESIGN-PLAN D-DP5).
+const { driverQ, docsQ, loading, retrying, errorMessage, retry, today, file } = useDriverFile(driverId);
 
 const docById = computed(() => {
   const m = new Map<string, DocumentRow>();
@@ -212,34 +119,7 @@ function noScanNote(i: DqFileItem): string | null {
   return "Date on file, no scan";
 }
 
-const rows = computed<Row[]>(() =>
-  file.value.items.filter((i) => showAll.value || attentionKeys.value.has(i.spec.key)).map(toRow),
-);
-const requirementSearch = qs.param("search");
-// Checked against the shared group catalogue rather than a copy of it.
-const requirementGroup = qs.param("group", Object.keys(DQ_GROUP_LABELS));
-const requirementGroupOptions = computed(() => [
-  { value: "", label: "All groups" },
-  ...Object.entries(DQ_GROUP_LABELS).map(([value, label]) => ({ value, label: String(label) })),
-]);
-const filteredRows = computed(() => {
-  const term = requirementSearch.value.trim().toLowerCase();
-  return rows.value.filter((row) => {
-    if (requirementGroup.value && row.group !== requirementGroup.value) return false;
-    // ui-adoption: not-a-record-search — finds a requirement by its label inside one driver's file.
-    return !term || row.label.toLowerCase().includes(term);
-  });
-});
-// "Show all N requirements" is not counted or cleared: it chooses which list this is (what needs
-// attention, or the whole file) and has its own toggle; search and group narrow whichever is shown.
-const requirementFilterCount = computed(
-  () => [requirementSearch.value.trim(), requirementGroup.value].filter(Boolean).length,
-);
-const hasRequirementFilter = computed(() => requirementFilterCount.value > 0);
-function clearRequirementFilters(): void {
-  qs.set({ search: undefined, group: undefined });
-}
-
+const rows = computed<Row[]>(() => file.value.items.map(toRow));
 
 // ── releasing a document (D-BD10) ─────────────────────────────────────────────────────
 //
@@ -292,91 +172,54 @@ const dropItems = useDriverDropItems(driverId);
  * requirement drawer opens with the scan already attached, asking only for the dates.
  */
 function onFiled(payload: { documentId: string; name: string; key: string }): void {
+  uploadOpen.value = false;
   presetDoc.value = { id: payload.documentId, name: payload.name };
   openKey.value = payload.key;
 }
+const droppable = computed(() => new Set(dropItems.value.map((i) => i.key)));
+/** A scan dropped on one paper's card: upload it as that item, then record its dates (§5). */
+const { uploadingKey, dropPaper } = usePaperDrop(() => fileSubject.value, () => dropItems.value);
+async function onDrop(payload: { key: string; file: File }): Promise<void> {
+  const filed = await dropPaper(payload);
+  if (filed) onFiled(filed);
+}
+/** "Upload a paper": the drop-first card (D-DQ10) behind a button, as on a truck's file. */
+const uploadOpen = ref(false);
 </script>
 
 <template>
   <div class="space-y-6">
 
-    <!-- Above the group tiles on purpose: the tiles answer "what does this file still need", and a
-         driver with no date of birth cannot be screened at all, which is upstream of every one of
-         them (PSP-PLAN.md P0). -->
-    <ScreeningIdentityCard :driver="driverQ.data.value ?? null" />
+    <SubjectFile
+      :rows="rows"
+      :group-labels="DQ_GROUP_LABELS"
+      :loading="loading"
+      :error="errorMessage"
+      :retrying="retrying"
+      :can-manage="session.can('roster')"
+      :releasable="true"
+      :releasing-key="releasing"
+      :uploading-key="uploadingKey"
+      :droppable="droppable"
+      query-prefix="dq"
+      empty-text="Nothing on file yet."
+      @retry="retry"
+      @open="openKey = $event"
+      @preview="openPreview"
+      @release="release"
+      @drop="onDrop"
+    >
+      <template v-if="session.can('roster')" #actions>
+        <BaseButton variant="secondary" size="sm" @click="uploadOpen = true">
+          <AppIcon :icon="ArrowUpTrayIcon" class="size-4" aria-hidden="true" />
+          Upload a paper
+        </BaseButton>
+      </template>
+    </SubjectFile>
 
-    <!-- The tiles are a verdict on the file, built from five reads; before they answered they read
-         every group "Blocked" (F10, US6b). They wait; the table below draws the loading line and the
-         failure with its Retry, from the same reads. -->
-    <div v-if="!loading && !errorMessage" class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-      <BaseCard v-for="g in groups" :key="g.group" padding="sm">
-        <p class="text-sm font-medium text-ink">{{ g.label }}</p>
-        <p class="mt-2">
-          <span :class="[BADGE_BASE, toneClass(dqItemBadge(g.state).tone)]">{{
-            dqItemBadge(g.state).label
-          }}</span>
-        </p>
-        <p v-if="g.state !== 'current'" class="mt-2 text-xs text-ink-muted">
-          {{ g.counts.expired + g.counts.missing }} blocked · {{ g.counts.expiring }} expiring
-        </p>
-      </BaseCard>
-    </div>
-
-    <DataWorkspace>
-      <FilterBar
-        v-model:search="requirementSearch"
-        search-placeholder="Search requirements…"
-        :count="filteredRows.length"
-        count-label="requirements"
-        embedded
-        :active-count="requirementFilterCount"
-        @clear-all="clearRequirementFilters"
-      >
-        <template #filters>
-          <FilterSelect
-            v-model="requirementGroup"
-            label="Group"
-            :options="requirementGroupOptions"
-          />
-        </template>
-        <template #actions>
-          <BaseButton variant="ghost" size="sm" @click="showAll = !showAll">
-            {{
-              showAll ? "Show only what needs attention" : `Show all ${file.items.length} requirements`
-            }}
-          </BaseButton>
-        </template>
-      </FilterBar>
-
-      <!-- ui-adoption: unpaged — one driver's requirements are a filter of the shared DQ_ITEMS catalogue (20 entries, packages/shared dqCatalogue.ts), so the list never passes one page (D-US8). -->
-      <RequirementTable
-        :rows="filteredRows"
-        :loading="loading"
-        :error="errorMessage"
-        :retrying="retrying"
-        :empty-text="
-          hasRequirementFilter
-            ? 'No requirements match these filters.'
-            : showAll
-              ? 'Nothing on file yet. Drop a document below to start.'
-              : 'Nothing needs attention. This file is complete.'
-        "
-        :releasing-key="releasing"
-        :can-manage="session.can('roster')"
-        embedded
-        @retry="retry"
-        @open="openKey = $event"
-        @preview="openPreview"
-        @release="release"
-      />
-    </DataWorkspace>
-
-    <DocumentDropCard
-      v-if="session.can('roster')"
-      :subject="fileSubject"
-      :items="dropItems"
-      @filed="onFiled"
-    />
+    <SlideOver :open="uploadOpen" size="lg" title="Upload a paper" @close="uploadOpen = false">
+      <DocumentDropCard v-if="uploadOpen" :subject="fileSubject" :items="dropItems" @filed="onFiled" />
+    </SlideOver>
 
     <CertificationHistory :subject="fileSubject" />
 

@@ -2,6 +2,7 @@
 import { computed, ref, toRef, watch } from "vue";
 import { AppButton as BaseButton, AppCallout, AppCard as BaseCard, AppFormField as FormField, AppInput as BaseInput } from "@silvicom/ui";
 import { USER_ROLE_LABELS, type OpsPlaybookSettingsView, type OpsSettingsPatch } from "@silvicom/shared";
+import SettingsSection from "@/components/ui/SettingsSection.vue";
 import { useToastStore } from "@/stores/toast";
 import { useSaveOpsSettings } from "./useOpsSettings";
 
@@ -57,10 +58,9 @@ const backToDeclared = () =>
 </script>
 
 <template>
-  <BaseCard as="section" aria-labelledby="ops-limits-heading" data-test="ops-limits">
-    <h2 id="ops-limits-heading" class="text-sm font-semibold text-ink">Limits and escalation</h2>
-    <p class="mt-1 text-sm text-ink-muted">Leave a field empty to keep the check's own number, shown in it.</p>
-    <form id="ops-limits-form" class="mt-4 space-y-6" @submit.prevent="onSave()">
+  <SettingsSection title="Limits and escalation" description="Leave a field empty to keep the check's own number, shown in it." data-test="ops-limits">
+  <BaseCard as="div">
+    <form id="ops-limits-form" class="space-y-6" @submit.prevent="onSave()">
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <FormField v-slot="field" label="Most actions per driver a day" :hint="`Now ${view.effective.limits.perDriverPerDay}.`">
           <BaseInput v-bind="field" v-model="perDriver" inputmode="numeric" :placeholder="String(declared.limits.perDriverPerDay)" data-test="ops-limit-driver" />
@@ -94,4 +94,5 @@ const backToDeclared = () =>
       </BaseButton>
     </div>
   </BaseCard>
+  </SettingsSection>
 </template>

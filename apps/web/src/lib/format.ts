@@ -89,6 +89,7 @@ export const formatDateTimeWrapping = (...args: Parameters<typeof formatDisplayD
 export function describeDriverEdit(result: {
   claimedFromTelematics: boolean;
   stampedTerminationDate: boolean;
+  claimedEmail?: boolean;
 }): string | null {
   const said: string[] = [];
   if (result.claimedFromTelematics) {
@@ -97,5 +98,23 @@ export function describeDriverEdit(result: {
   if (result.stampedTerminationDate) {
     said.push("Today was recorded as their termination date.");
   }
+  if (result.claimedEmail) {
+    said.push("McLeod will no longer change this email.");
+  }
   return said.length ? said.join(" ") : null;
 }
+
+/**
+ * A person's name as a page title (DRIVER-PAGE-REDESIGN-PLAN D-DP3). McLeod sends names in capitals
+ * ("JASON HOFFMAN"), and a title in capitals reads as shouting and is slower to read. A name that is
+ * ALL capitals is shown word-capitalised — after a space, a hyphen or an apostrophe, so "O'BRIEN-SMITH"
+ * reads "O'Brien-Smith". A name with any lower-case letter was typed by a person and is left exactly
+ * as typed: "McDonald" and "de la Cruz" are not ours to correct. Display only; the stored value is
+ * untouched.
+ */
+export function displayPersonName(name: string | null | undefined): string {
+  const n = (name ?? "").trim();
+  if (!n || n !== n.toUpperCase() || n === n.toLowerCase()) return n;
+  return n.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_, sep: string, ch: string) => sep + ch.toUpperCase());
+}
+

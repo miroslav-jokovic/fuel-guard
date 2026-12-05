@@ -14,6 +14,7 @@ vi.mock("../ops/index.js", () => ({ readPlaybookEscalation, readRunsForCases }))
 
 const { ringRung, orgsWithOpenPlaybookCases, engineReads } = await import("./escalationScheduler.js");
 const { createSupabaseRecorder } = await import("../../testing/supabaseRecorder.js");
+type LadderOwner = import("./escalation.js").LadderOwner;
 
 const ORG = "00000000-0000-4000-8000-0000000000aa";
 const NOW = new Date("2026-12-03T12:00:00Z");
@@ -21,7 +22,7 @@ const NOW = new Date("2026-12-03T12:00:00Z");
 describe("ringRung — the rung's alert through messaging's one sender (D-ORC22)", () => {
   it("sends follow_up_urgent once per case and rung, naming the rung's role holders, on the carrier's clock", async () => {
     const rec = createSupabaseRecorder({});
-    await ringRung(rec.client, {} as never, () => NOW)(ORG, { caseId: "c1", level: 2, toRole: "fleet_manager", severity: "normal", category: "maintenance", line: "Truck 765: …" });
+    await ringRung(rec.client, {} as never, () => NOW)(ORG, { caseId: "c1", level: 2, toRole: "fleet_manager", severity: "normal", category: "maintenance", line: "Truck 765: …", owner: null });
     expect(readAlertAudience).toHaveBeenCalledWith(rec.client, {}, ORG, "follow_up_urgent");
     const [, , org, alert, events, clock] = sendAlerts.mock.calls[0] as unknown as [unknown, unknown, string, string, Array<Record<string, unknown>>, unknown];
     expect([org, alert, clock]).toEqual([ORG, "follow_up_urgent", { zone: "America/Chicago", now: NOW }]);
@@ -35,7 +36,7 @@ describe("ringRung — the rung's alert through messaging's one sender (D-ORC22)
 
   it("a critical case also names the on-call list (Q-ORC12: safety managers and admins)", async () => {
     sendAlerts.mockClear();
-    await ringRung(createSupabaseRecorder({}).client, {} as never, () => NOW)(ORG, { caseId: "c1", level: 1, toRole: "fleet_manager", severity: "urgent", category: "maintenance", line: "x" });
+    await ringRung(createSupabaseRecorder({}).client, {} as never, () => NOW)(ORG, { caseId: "c1", level: 1, toRole: "fleet_manager", severity: "urgent", category: "maintenance", line: "x", owner: null });
     const events = (sendAlerts.mock.calls[0] as unknown as unknown[])[4] as Array<{ relations: unknown; audience: unknown }>;
     expect(events[0]!.relations).toEqual({ escalation_role: ["fm"], on_call: ["ad", "sm"] });
     // ORC-K6b: the on-call desk joins the case's own, so an on-call safety manager without Maintenance's screen hears it —
@@ -47,8 +48,18 @@ describe("ringRung — the rung's alert through messaging's one sender (D-ORC22)
   });
 });
 
+describe("ringRung — the truck's own dispatcher first (D-ORC117)", () => {
+  it("names that one person as the truck's dispatcher and not the role, on the case's own desk", async () => {
+    sendAlerts.mockClear();
+    await ringRung(createSupabaseRecorder({}).client, {} as never, () => NOW)(ORG, { caseId: "c1", level: 1, toRole: "dispatcher", severity: "normal", category: "idling", line: "x", owner: "disp-7" });
+    const events = (sendAlerts.mock.calls[0] as unknown as unknown[])[4] as Array<{ relations: unknown; dedupeKey: string }>;
+    expect(events[0]!.relations).toEqual({ escalation_role: [], on_call: null, truck_dispatcher: "disp-7" });
+    expect(events[0]!.dedupeKey).toBe("follow_up:c1:rung:1");
+  });
+});
+
 describe("ringRung — a text that cannot leave (Q-ORC21)", () => {
-  const ring = () => ringRung(createSupabaseRecorder({}).client, {} as never, () => NOW)(ORG, { caseId: "c1", level: 1, toRole: "fleet_manager", severity: "urgent", category: "maintenance", line: "x" });
+  const ring = () => ringRung(createSupabaseRecorder({}).client, {} as never, () => NOW)(ORG, { caseId: "c1", level: 1, toRole: "fleet_manager", severity: "urgent", category: "maintenance", line: "x", owner: null });
 
   it("asks the sender to tell anybody it cannot text by push and email, and reports a rung whose text reached nobody", async () => {
     sendAlerts.mockClear();
@@ -115,6 +126,45 @@ describe("engineReads — the ladder and the runs through lane K's readers (ORC-
     readPlaybookEscalation.mockClear();
     expect(await engineReads(createSupabaseRecorder({}).client, PLAYBOOKS).ladderOf(ORG, "idling")).toBeNull();
     expect(readPlaybookEscalation).not.toHaveBeenCalled();
+  });
+
+  it("D-ORC117: a playbook that names its owner takes its first rung in two; one that does not keeps its ladder", async () => {
+    const owners = { low_fuel: vi.fn() };
+    readPlaybookEscalation.mockResolvedValueOnce(null);
+    expect((await engineReads(createSupabaseRecorder({}).client, PLAYBOOKS, owners).ladderOf(ORG, "low_fuel"))!.rungs.map((r) => [r.afterMin, r.toRole, "audience" in r ? r.audience : "role"])).toEqual([
+      [30, "fleet_manager", "owner"],
+      [30, "fleet_manager", "widen"],
+      [120, "admin", "role"],
+    ]);
+  });
+
+  describe("ownerOf — the truck's own dispatcher, or the role at once and why (D-ORC117)", () => {
+    const DAY = 86_400_000;
+    const signedIn = (daysAgo: number | null) => createSupabaseRecorder({ auth: { getUserById: async () => ({ data: { user: { id: "disp-7", last_sign_in_at: daysAgo === null ? null : new Date(NOW.getTime() - daysAgo * DAY).toISOString() } }, error: null }) } });
+    const own = vi.fn(async (): Promise<LadderOwner> => ({ kind: "user", userId: "disp-7" }));
+    const ask = (rec: ReturnType<typeof createSupabaseRecorder>, run: { vehicleId?: string | null } | null, owners: Record<string, typeof own> = { low_fuel: own }) => engineReads(rec.client, PLAYBOOKS, owners, () => NOW).ownerOf(ORG, "low_fuel", run);
+
+    it("is the playbook's person, asked with the run's truck, when their login signed in within 14 days", async () => {
+      const rec = signedIn(13);
+      expect(await ask(rec, { vehicleId: "v1" })).toEqual({ kind: "user", userId: "disp-7" });
+      expect(own).toHaveBeenLastCalledWith(rec.client, ORG, "v1");
+      expect(rec.authCalls.map((c) => [c.fn, c.args[0]])).toEqual([["getUserById", "disp-7"]]);
+    });
+
+    it("is the role when that login has not signed in for 14 days, or never has, or cannot be read", async () => {
+      expect(await ask(signedIn(15), { vehicleId: "v1" })).toEqual({ kind: "role", via: "login_idle" });
+      expect(await ask(signedIn(null), { vehicleId: "v1" })).toEqual({ kind: "role", via: "login_idle" });
+      vi.spyOn(console, "warn").mockImplementationOnce(() => {});
+      const gone = createSupabaseRecorder({ auth: { getUserById: async () => ({ data: { user: null }, error: { message: "User not found" } }) } });
+      expect(await ask(gone, { vehicleId: "v1" })).toEqual({ kind: "role", via: "login_idle" });
+    });
+
+    it("is the role, with the playbook's own reason, when it finds nobody; and when the run names no truck", async () => {
+      const none = vi.fn(async () => ({ kind: "role" as const, via: "no_linked_dispatcher" }));
+      expect(await ask(signedIn(1), { vehicleId: "v1" }, { low_fuel: none })).toEqual({ kind: "role", via: "no_linked_dispatcher" });
+      expect(await ask(signedIn(1), { vehicleId: null })).toEqual({ kind: "role", via: "no_truck" });
+      expect(await ask(signedIn(1), { vehicleId: "v1" }, {})).toEqual({ kind: "role", via: "no_owner_rule" });
+    });
   });
 
   it("asks ops for the cases' runs, in this org", async () => {

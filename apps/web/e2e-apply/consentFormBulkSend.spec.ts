@@ -11,21 +11,23 @@ import { ORIGIN } from "./stubApi";
  */
 const b64url = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const exp = Math.floor(Date.now() / 1000) + 365 * 86400;
-const ACCESS = `${b64url({ alg: "HS256", typ: "JWT" })}.${b64url({ sub: "u-admin", email: "admin@e2e.test", org_id: "org-e2e", user_role: "admin", exp })}.e2e`;
-const SESSION = {
-  access_token: ACCESS, refresh_token: "e2e-refresh", token_type: "bearer", expires_in: 365 * 86400, expires_at: exp,
+const access = (role: string) => `${b64url({ alg: "HS256", typ: "JWT" })}.${b64url({ sub: "u-admin", email: "admin@e2e.test", org_id: "org-e2e", user_role: role, exp })}.e2e`;
+const sessionAs = (role: string) => ({
+  access_token: access(role), refresh_token: "e2e-refresh", token_type: "bearer", expires_in: 365 * 86400, expires_at: exp,
   user: { id: "u-admin", email: "admin@e2e.test", aud: "authenticated", app_metadata: { provider: "email" }, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" },
-};
+});
 
 const PLAN: DriverConsentBulkPlan = {
   toSend: [{ driverId: "d-amy", name: "Amy Able" }, { driverId: "d-fay", name: "Fay Fox" }],
   notActive: [],
   withoutEmail: [{ driverId: "d-bob", name: "Bob Baker" }],
+  // ORC-CN1d: lane Orange's rule, the API's words (`driverEmailCutOff`).
+  emailCutOff: [{ driverId: "d-ike", name: "Ike Ives", reason: 'Looks cut off: it ends in "gmail.co", which is probably "gmail.com". Mail to it bounces.' }],
   withoutPhone: [{ driverId: "d-cal", name: "Cal Cole" }],
   waiting: 1,
   signed: 1,
 };
-const RESULT: DriverConsentBulkResult = { sent: 2, failed: [], notActive: [], withoutEmail: PLAN.withoutEmail, withoutPhone: PLAN.withoutPhone };
+const RESULT: DriverConsentBulkResult = { sent: 2, failed: [], notActive: [], emailCutOff: PLAN.emailCutOff, withoutEmail: PLAN.withoutEmail, withoutPhone: PLAN.withoutPhone };
 
 /** The roster: two Ables match the search "Able"; Bob does not. */
 const driverRow = (id: string, full_name: string): Driver => ({
@@ -39,12 +41,12 @@ const DRIVERS = [driverRow("d-amy", "Amy Able"), driverRow("d-abe", "Abe Able"),
 const planFor = (scope: DriverConsentBulkScope): DriverConsentBulkPlan =>
   scope.scope === "unsigned"
     ? PLAN
-    : { toSend: DRIVERS.filter((d) => scope.driverIds.includes(d.id)).map((d) => ({ driverId: d.id, name: d.full_name })), notActive: [], withoutEmail: [], withoutPhone: [], waiting: 0, signed: 0 };
+    : { toSend: DRIVERS.filter((d) => scope.driverIds.includes(d.id)).map((d) => ({ driverId: d.id, name: d.full_name })), notActive: [], withoutEmail: [], emailCutOff: [], withoutPhone: [], waiting: 0, signed: 0 };
 
-async function stub(page: Page) {
+async function stub(page: Page, role = "admin") {
   const sends: DriverConsentBulkScope[] = [];
   const unstubbed: string[] = [];
-  await page.addInitScript((s) => localStorage.setItem("sb-example-auth-token", s), JSON.stringify(SESSION));
+  await page.addInitScript((s) => localStorage.setItem("sb-example-auth-token", s), JSON.stringify(sessionAs(role)));
   await page.route("**/*", (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -96,6 +98,11 @@ test("an admin emails the consent form to every driver who has not signed, after
   await expect(dialog).toContainText("2 drivers will get an email");
   await expect(page.locator("[data-test='consent-bulk-no-email']")).toContainText("Bob Baker");
   await expect(page.locator("[data-test='consent-bulk-no-phone']")).toContainText("Cal Cole");
+  // A cut-off email is named with why, and the name opens the driver's page where it is fixed (ORC-CN1d).
+  const cut = page.locator("[data-test='consent-bulk-cut-off']");
+  await expect(cut).toContainText("Email looks cut off — fix it on the driver's page");
+  await expect(cut).toContainText('probably "gmail.com"');
+  await expect(cut.getByRole("link", { name: "Ike Ives" })).toHaveAttribute("href", "/drivers/d-ike");
   // Nothing goes until the press.
   expect(s.sends).toEqual([]);
 
@@ -105,8 +112,9 @@ test("an admin emails the consent form to every driver who has not signed, after
   expect(s.unstubbed).toEqual([]);
 });
 
-test("an admin filters the list, ticks every driver it leaves, and emails the consent form to those only", async ({ page }) => {
-  const s = await stub(page);
+test("a dispatcher filters the list, ticks every driver it leaves, and emails the consent form to those only", async ({ page }) => {
+  // A dispatcher, not an admin: the send follows the consent section's gate, Dispatch manage (ORC-CN1d).
+  const s = await stub(page, "dispatcher");
   await page.goto("/drivers");
   // Each row's box is labelled with the driver's name, as a table row or as a card on a narrow screen.
   await expect(page.getByRole("checkbox", { name: "Select Bob Baker" })).toBeVisible();
@@ -117,6 +125,8 @@ test("an admin filters the list, ticks every driver it leaves, and emails the co
   await page.getByRole("checkbox", { name: "Select Amy Able" }).check();
   await page.locator("[data-test='select-all-matching']").click();
   await expect(page.getByRole("region", { name: "Bulk actions" })).toContainText("2 selected");
+  // A dispatcher ticks for the consent form; the binder is the roster manager's.
+  await expect(page.getByRole("button", { name: /Build audit binder/ })).toHaveCount(0);
 
   await page.locator("[data-test='consent-selected-open']").click();
   await expect(page.locator("[data-test='consent-bulk-choice']")).toContainText("The 2 drivers you selected");

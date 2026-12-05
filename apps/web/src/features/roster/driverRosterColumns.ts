@@ -95,6 +95,12 @@ export const DRIVER_ROSTER_COLUMNS: DataTableColumn[] = [
     width: "lg",
     cellClass: "text-ink-secondary tabular-nums",
   },
+  /**
+   * The email the consent form and a unit's papers go to (OPERATIONS-ORCHESTRATOR-PLAN D-ORC114–D-ORC116),
+   * with the shared rule's "Looks cut off" badge, so the "Email to fix" filter's rows say what is wrong
+   * without opening each driver. Until ORC-EM2 the email was shown nowhere in the web app.
+   */
+  { key: "email", card: "detail", label: "Email", width: "lg", cellClass: "text-ink-secondary" },
   {
     key: "vehicles",
     card: "detail",

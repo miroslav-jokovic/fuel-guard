@@ -2,7 +2,8 @@
 import { computed } from "vue";
 import { ACTION_REGISTRY, canDecideHeldAction, formatDisplayDateTime, needsCall, workerProblem, type FollowUpDetail } from "@silvicom/shared";
 import { formatPhone, phoneDialString } from "@/lib/format";
-import { AppBadge, AppButton } from "@silvicom/ui";
+import { AppBadge, AppButton, AppCallout } from "@silvicom/ui";
+import { PhoneIcon } from "@silvicom/ui/icons";
 import { useSessionStore } from "@/stores/session";
 import { useToastStore } from "@/stores/toast";
 import { caseBadge, caseFacts, messageHeading, messageStatusText, messageTone, pendingConfirm, runRows, runStateText, TURN_HEADINGS } from "./caseRows";
@@ -72,15 +73,18 @@ async function decideIt(decision: "confirm" | "reject") {
 <template>
   <section aria-labelledby="fu-case" class="space-y-2" data-test="case">
     <h3 id="fu-case" class="text-sm font-semibold text-ink">Case</h3>
-    <div v-if="call" role="status" class="space-y-1 rounded-detail border border-edge-subtle bg-surface-subtle p-3" data-test="case-needs-call">
-      <p class="text-sm font-semibold text-ink">{{ call.shadow ? "Would need a person to call" : "Needs a person to call" }}</p>
-      <p class="text-sm text-ink-secondary" data-test="case-needs-call-why">{{ call.why }}<template v-if="call.shadow"> The check is in Shadow, so nothing was sent.</template></p>
-      <p v-if="detail.line.driver" class="text-sm text-ink-secondary">
+    <!-- The contract's in-drawer notice (DESIGN-SYSTEM-CONTRACT §3.4, `AppCallout`): danger while a call is needed now,
+         info in Shadow, where nothing was sent. C5b shipped it as a grey bordered box, the most urgent fact in the case
+         in the least urgent shape (lane C design audit, 2026-12-05). -->
+    <AppCallout v-if="call" role="status" :tone="call.shadow ? 'info' : 'danger'" :icon="PhoneIcon" data-test="case-needs-call">
+      <p class="font-semibold">{{ call.shadow ? "Would need a person to call" : "Needs a person to call" }}</p>
+      <p class="font-normal" data-test="case-needs-call-why">{{ call.why }}<template v-if="call.shadow"> The check is in Shadow, so nothing was sent.</template></p>
+      <p v-if="detail.line.driver" class="font-normal">
         Call {{ detail.line.driver.name }}<template v-if="detail.line.driver.phone"> at
-          <a v-if="dial" :href="`tel:${dial}`" class="font-medium text-link hover:text-link-hover" data-test="case-needs-call-tel">{{ formatPhone(detail.line.driver.phone) }}</a>
+          <a v-if="dial" :href="`tel:${dial}`" class="font-semibold text-link hover:text-link-hover" data-test="case-needs-call-tel">{{ formatPhone(detail.line.driver.phone) }}</a>
           <template v-else>{{ detail.line.driver.phone }}</template></template><template v-else> — there is no phone number on the driver's record</template>.
       </p>
-    </div>
+    </AppCallout>
     <div class="flex flex-wrap items-center gap-2">
       <AppBadge :tone="badge.tone" data-test="case-colour">{{ badge.text }}</AppBadge>
       <span class="text-sm text-ink-secondary" data-test="case-reason">{{ badge.reason }}</span>

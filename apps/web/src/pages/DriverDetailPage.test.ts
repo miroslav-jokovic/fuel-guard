@@ -9,23 +9,33 @@ vi.mock("@/components/notes/useUnitNotes", async () => (await import("@/componen
 vi.mock("@/components/notes/NotesDrawer.vue", async () => (await import("@/components/notes/notesTesting")).notesStub());
 
 /**
- * The driver record page after R6b and R7.
+ * The driver record page after DRIVER-PAGE-REDESIGN-PLAN DP4 (and R7).
  *
- * Two claims are pinned, and they pull in opposite directions — which is why both are here.
- *
- * R6b turned three tabs into ONE SCROLL, so every remaining section must be on the page at once: a
- * `v-if` left behind on any of them would make `?section=` a tab switch again with no visible sign.
+ * DP4 made `?section=` real tabs again (D-DP2, owner 2026-12-05): one panel at a time, the truck
+ * page's pattern. Pinned: the header names the driver in display case with their truck, the facts card
+ * leads with phone and email, each tab shows ONLY its own panel, the Fuel tab is not drawn for a
+ * reader without `fuel` (and its reads go with it), and the export keeps requesting this driver's
+ * binder.
  *
  * R7 moved recruiting off this page, but `?section=application|employment|screening` are a PUBLIC
  * SURFACE — in bookmarks and binder references — so they must still land the reader somewhere real.
  * The page redirects them; it does not render an empty section and it does not silently show the
  * profile instead.
  */
-const scrollIntoView = vi.fn();
 const driver = ref<Record<string, unknown> | null>({
   id: "d-1",
-  full_name: "Marcus Reyes",
+  full_name: "MARCUS REYES",
   status: "active",
+  phone: "(555) 555-0100",
+  email: "marcus@example.test",
+  employee_id: "E-77",
+  driver_type: "company",
+  hire_date: "2024-03-12",
+  current_hos_vehicle: "654",
+  cdl_class: "A",
+  cdl_state: "LA",
+  cdl_expires_at: "2027-06-03",
+  medical_card_expires_at: "2026-12-20",
 });
 const requestBinder = vi.hoisted(() => vi.fn());
 /** The api's per-reader view of the dispatch hold (`dispatchHoldForReader`), as the page receives it. */
@@ -47,8 +57,11 @@ vi.mock("@/lib/api", () => ({
   apiFetch: vi.fn(async (path: string) =>
     path.endsWith("/dispatch-hold") ? { ok: true, data: hold.value } : { ok: true, data: { driver: driver.value } }),
 }));
+const fuelReader = vi.hoisted(() => ({ value: true }));
+/** The sections this reader MANAGES — `can(section)`; everything is viewable. */
+const manages = vi.hoisted(() => ({ value: new Set(["roster", "recruitment"]) }));
 vi.mock("@/stores/session", () => ({
-  useSessionStore: () => ({ can: () => true, canView: () => true }),
+  useSessionStore: () => ({ can: (s: string) => manages.value.has(s), canView: (s: string) => s !== "fuel" || fuelReader.value }),
 }));
 vi.mock("@/stores/toast", () => ({ useToastStore: () => ({ success: vi.fn(), error: vi.fn() }) }));
 vi.mock("@/composables/useDqExports", async () => {
@@ -62,6 +75,10 @@ vi.mock("@/composables/useDqExports", async () => {
 // owns its own suite.
 const STUBS = {
   QualificationSection: { props: ["driverId"], template: '<div data-testid="qualification" />' },
+  DriverAttentionCard: { name: "DriverAttentionCard", props: ["driverId"], emits: ["openFile"], template: '<div data-testid="attention" />' },
+  DriverFuelSection: { props: ["driverId"], template: '<div data-testid="fuel" />' },
+  DriverOverview: { name: "DriverOverview", props: ["driver", "canEdit", "canSeePay"], emits: ["edit"], template: '<div data-testid="contact" />' },
+  DriverEditDrawer: { name: "DriverEditDrawer", props: ["open", "driver", "lifecycle"], template: '<div data-testid="edit-drawer" :data-open="open" />' },
   SevenDayStatementSection: { props: ["driverId"], template: '<div data-testid="seven-day" />' },
   BaseChart: { template: "<div />" },
   DataTable: { template: "<table />" },
@@ -89,22 +106,34 @@ const mountAt = async (query = "") => {
 };
 
 beforeEach(() => {
+  fuelReader.value = true;
+  manages.value = new Set(["roster", "recruitment"]);
   hold.value = { held: false, cause: null, violationOn: null };
   requestBinder.mockReset();
   requestBinder.mockResolvedValue(undefined);
-  scrollIntoView.mockClear();
-  Element.prototype.scrollIntoView = scrollIntoView;
   document.body.innerHTML = "";
 });
 
-describe("DriverDetailPage — one scroll, not three tabs (R6b)", () => {
-  it("uses the standard export action and requests this driver's binder", async () => {
+describe("DriverDetailPage — the header and the facts lead (D-DP3, D-DP4)", () => {
+  it("names the driver in display case, with their truck, type and hire date", async () => {
     const { w } = await mountAt();
-    const exportButton = w
-      .findAll("button")
-      .find((button) => button.text().includes("Export this file"));
+    expect(w.find("h1").text()).toBe("Marcus Reyes");
+    expect(w.text()).toContain("Truck 654 · Company driver · Hired 03/12/2024");
+  });
+
+  it("puts phone, email, truck, CDL, medical card and employee ID in the facts card", async () => {
+    const { w } = await mountAt();
+    const facts = w.find("[data-test=driver-facts]");
+    expect(facts.findAll("dt").map((d) => d.text())).toEqual(["Phone", "Email", "Truck", "CDL · Class A · LA", "Medical card", "Employee ID"]);
+    expect(facts.text()).toContain("marcus@example.test");
+    expect(facts.text()).toContain("Expires 06/03/2027");
+  });
+
+  it("uses the standard export action and requests this driver's binder, with no loose scope text", async () => {
+    const { w } = await mountAt();
+    const exportButton = w.findAll("button").find((button) => button.text().includes("Export the file"));
     expect(exportButton).toBeTruthy();
-    expect(w.text()).toContain("Marcus Reyes · Complete qualification file");
+    expect(w.text()).not.toContain("Complete qualification file");
 
     await exportButton!.trigger("click");
     await flushPromises();
@@ -113,29 +142,81 @@ describe("DriverDetailPage — one scroll, not three tabs (R6b)", () => {
     expect(requestBinder).toHaveBeenCalledWith({ driverIds: ["d-1"], asAt: null });
   });
 
+  it("opens the File tab from the Needs attention card", async () => {
+    const { w, router } = await mountAt();
+    w.findComponent({ name: "DriverAttentionCard" }).vm.$emit("openFile");
+    await flushPromises();
+    expect(router.currentRoute.value.query.section).toBe("qualification");
+  });
+});
+
+describe("DriverDetailPage — one Edit driver drawer (D-DP6)", () => {
+  const editButton = (w: Awaited<ReturnType<typeof mountAt>>["w"]) => w.findAll("button").find((b) => b.text() === "Edit driver");
+
+  it("opens the drawer from the header, with the reader's lifecycle answer", async () => {
+    const { w } = await mountAt();
+    await editButton(w)!.trigger("click");
+    const drawer = w.findComponent({ name: "DriverEditDrawer" });
+    expect(drawer.props("open")).toBe(true);
+    expect(drawer.props("lifecycle")).toBe(true);
+  });
+
+  it("opens the same drawer from an Overview card's Edit", async () => {
+    const { w } = await mountAt();
+    w.findComponent({ name: "DriverOverview" }).vm.$emit("edit");
+    await flushPromises();
+    expect(w.findComponent({ name: "DriverEditDrawer" }).props("open")).toBe(true);
+  });
+
+  it("lets a recruiter edit, without status or pay — the API's own split", async () => {
+    manages.value = new Set(["recruitment"]);
+    const { w } = await mountAt();
+    expect(editButton(w)).toBeTruthy();
+    expect(w.findComponent({ name: "DriverEditDrawer" }).props("lifecycle")).toBe(false);
+    expect(w.findComponent({ name: "DriverOverview" }).props("canSeePay")).toBe(false);
+  });
+
+  it("offers no edit to a reader who manages neither the roster nor recruiting", async () => {
+    manages.value = new Set();
+    const { w } = await mountAt();
+    expect(editButton(w)).toBeUndefined();
+    expect(w.findComponent({ name: "DriverOverview" }).props("canEdit")).toBe(false);
+  });
+});
+
+describe("DriverDetailPage — real tabs, one panel at a time (D-DP2)", () => {
+  it("opens on Overview, with only the Overview panel", async () => {
+    const { w } = await mountAt();
+    expect(w.find("[data-testid=contact]").exists()).toBe(true);
+    expect(w.find("[data-testid=qualification]").exists()).toBe(false);
+    expect(w.find("[data-testid=fuel]").exists()).toBe(false);
+  });
+
+  it.each([
+    ["qualification", "qualification"],
+    ["fuel", "fuel"],
+  ])("shows only the %s panel when the URL names it", async (value, testid) => {
+    const { w } = await mountAt(`?section=${value}`);
+    expect(w.find(`[data-testid=${testid}]`).exists()).toBe(true);
+    expect(w.find("[data-testid=contact]").exists()).toBe(false);
+  });
+
+  it("labels the tabs Overview, File and Fuel", async () => {
+    const { w } = await mountAt();
+    expect(w.findAll("[role=tab]").map((t) => t.text())).toEqual(["Overview", "File", "Fuel"]);
+  });
+
+  it("draws no Fuel tab for a reader without fuel, and lands ?section=fuel on Overview", async () => {
+    fuelReader.value = false;
+    const { w } = await mountAt("?section=fuel");
+    expect(w.findAll("[role=tab]").map((t) => t.text())).toEqual(["Overview", "File"]);
+    expect(w.find("[data-testid=fuel]").exists()).toBe(false);
+    expect(w.find("[data-testid=contact]").exists()).toBe(true);
+  });
+
   it("hands the Chat card the driver's id and name (CH11c)", async () => {
     const { w } = await mountAt();
-    expect(w.findComponent({ name: "ChatAboutCard" }).props()).toMatchObject({ kind: "driver", recordId: "d-1", label: "Marcus Reyes" });
-  });
-
-  it("renders every remaining section at once, whatever ?section= says", async () => {
-    const { w } = await mountAt();
-    // All three anchors present on a plain load: this is what "one scroll" means, and a stray `v-if`
-    // is exactly how it would silently become tabs again.
-    expect(w.find("#section-qualification").exists()).toBe(true);
-    expect(w.find("#section-profile").exists()).toBe(true);
-    expect(w.find("#section-fuel").exists()).toBe(true);
-  });
-
-  it("still renders them all when the URL names one", async () => {
-    const { w } = await mountAt("?section=fuel");
-    expect(w.find("#section-qualification").exists()).toBe(true);
-    expect(w.find("#section-profile").exists()).toBe(true);
-  });
-
-  it("scrolls to the section the URL names rather than switching to it", async () => {
-    await mountAt("?section=fuel");
-    expect(scrollIntoView).toHaveBeenCalled();
+    expect(w.findComponent({ name: "ChatAboutCard" }).props()).toMatchObject({ kind: "driver", recordId: "d-1", label: "MARCUS REYES" });
   });
 });
 
@@ -151,54 +232,6 @@ describe("DriverDetailPage — the relocated sections still land somewhere (R7)"
   it("leaves a section that still lives here alone", async () => {
     const { router } = await mountAt("?section=qualification");
     expect(router.currentRoute.value.path).toBe("/drivers/d-1");
-  });
-});
-
-describe("DriverDetailPage — the summary's fuel facts (D-US6)", () => {
-  it("pairs each fuel figure with its label, and a dash for an MPG no fill can give", async () => {
-    const FactList = (await import("@silvicom/ui")).FactList;
-    const { w } = await mountAt();
-    const facts = w.findAllComponents(FactList).find((c) => c.text().includes("Fills"))!;
-    expect(facts.findAll("dt").map((d) => d.text())).toEqual([
-      "Fills",
-      "Gallons",
-      "MPG on this driver's fills",
-      "Open anomalies",
-    ]);
-    // The fixture's fills read never answers, so the count is not known — a blank, never a "0" or an
-    // empty cell — and an MPG over no spans is a blank too. Since F10 the gallons and the open
-    // anomalies are blanks for the same reason: they were "0", sums over a list nobody had read.
-    const [fills, gallons, mpg, open] = facts.findAll("dd").map((d) => d.text());
-    expect([fills, gallons, open]).toEqual(["—", "—", "—"]);
-    expect(mpg!.startsWith("—")).toBe(true);
-  });
-});
-
-/**
- * F10 (US6b): the fuel panels wait for their reads. This fixture's fills read throws (its query chain
- * stops short), so with retries off it is a failed read — which drew "Not enough valid data to chart
- * MPG yet" and "No anomalies" before.
- */
-describe("DriverDetailPage — a failed fills read is not a driver with no fills", () => {
-  it("says the fills and the anomalies could not be loaded, each with a Retry", async () => {
-    const { QueryClient } = await import("@tanstack/vue-query");
-    const router = createRouter({
-      history: createMemoryHistory(),
-      routes: [{ path: "/drivers/:id", name: "driver-detail", component: DriverDetailPage }],
-    });
-    await router.push("/drivers/d-1");
-    await router.isReady();
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const w = mount(DriverDetailPage, {
-      attachTo: document.body,
-      global: { plugins: [router, [VueQueryPlugin, { queryClient }]], stubs: STUBS },
-    });
-    await flushPromises();
-    expect(w.text()).toContain("Could not load the fills.");
-    expect(w.text()).toContain("Could not load the anomalies.");
-    expect(w.text()).not.toContain("Not enough valid data to chart MPG yet");
-    expect(w.text()).not.toContain("No anomalies.");
-    expect(w.findAll("button").filter((b) => b.text() === "Retry").length).toBeGreaterThanOrEqual(2);
   });
 });
 

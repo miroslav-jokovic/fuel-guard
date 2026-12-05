@@ -16,7 +16,7 @@ import { supabase } from "@/lib/supabase";
 // MEANS before Save: on a row this is not 'manual', changing a name or phone claims the driver away
 // from the sync permanently (D-ROS1/D-ROS4, R6a).
 const DRIVER_COLS =
-  "id, org_id, user_id, full_name, employee_id, phone, status, samsara_driver_id, samsara_username, current_hos_status, current_hos_vehicle, current_hos_at, current_location, app_username, app_access_enabled, identity_source, created_at, updated_at, archived_at";
+  "id, org_id, user_id, full_name, employee_id, phone, status, samsara_driver_id, samsara_username, current_hos_status, current_hos_vehicle, current_hos_at, current_location, app_username, app_access_enabled, identity_source, email, email_source, created_at, updated_at, archived_at";
 
 const driversKey = ["drivers"] as const;
 

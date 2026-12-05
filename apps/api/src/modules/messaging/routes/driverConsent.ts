@@ -146,6 +146,10 @@ export function driverConsentRouter(deps: { texter: DriverLineTexter; carrierNam
         res.status(502).json(apiError("send_failed", `The email was not sent: ${r.detail} Send again, or copy the link.`));
         return;
       }
+      if (r.reason === "email_cut_off") {
+        res.status(422).json(apiError("email_cut_off", `${r.detail} Correct the email under Contact & identifiers on this page, then send.`));
+        return;
+      }
       if (r.reason === "no_email") {
         res.status(422).json(apiError("no_email", "This driver has no email on file. Add it on the roster, or use Get form link and hand it over."));
         return;

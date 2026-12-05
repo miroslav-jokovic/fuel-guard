@@ -65,8 +65,11 @@ export function driverPatch(r: TmsDriverInput): Record<string, unknown> {
   set("hire_date", r.hire_date);
   set("date_of_birth", r.date_of_birth);
   // The carrier keeps this in McLeod's `name_of_spouse` column; the agent knows that and validates it,
-  // so by the time it arrives it is either a usable address or absent.
+  // so by the time it arrives it is either a usable address or absent. Writing it records that McLeod
+  // wrote it (0724, D-ORC114); an address the office typed is held back by `applyOutcome`, both
+  // columns together, so the sweep fills an empty email and never overwrites a typed one.
   set("email", r.email);
+  if (p.email) p.email_source = "mcleod";
   set("address_line1", r.address_line1);
   set("city", r.city);
   set("state", r.state);

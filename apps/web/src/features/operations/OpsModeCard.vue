@@ -1,28 +1,39 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { AppCallout, AppCard as BaseCard, AppFormField as FormField, AppSelect, FactList, useConfirm, type Fact } from "@silvicom/ui";
-import { OPS_MODES, type OpsMode, type OpsPlaybookSettingsView } from "@silvicom/shared";
+import { AppCallout, AppCard as BaseCard, AppFormField as FormField, AppSegmentedControl, AppSelect, FactList, useConfirm, type Fact } from "@silvicom/ui";
+import { OPS_MODES, OPS_SWITCH_POSITIONS, OPS_SWITCH_MODE, formatDisplayDate, type OpsMode, type OpsPlaybookSettingsView, type OpsSwitchPosition } from "@silvicom/shared";
+import SettingsSection from "@/components/ui/SettingsSection.vue";
 import { useToastStore } from "@/stores/toast";
-import OpsSwitchButtons from "./OpsSwitchButtons.vue";
-import { OPS_MODE_WORDS, playbookName } from "./opsWords";
+import OpsSwitchHost from "./OpsSwitchHost.vue";
+import { OPS_MODE_WORDS, playbookName, shadowDaysWords } from "./opsWords";
 import { useSetOpsCap } from "./useOpsSettings";
+import { useOpsSwitch } from "./useOpsSwitch";
 
 /**
- * A worker's switch — Off · Shadow · On (D-ORC50, `OpsSwitchButtons`, the same control its Automations row uses) — what
- * it actually runs as, the org's cap and the platform switch. The v1 promotion ladder is gone (audit 2026-12-04 B1).
- * The global switch is shown and never changed here: it is a console act for every carrier at once (0700), not an
- * org's.
+ * A worker's switch — Off · Shadow · On (D-ORC50) — first on its page, with its Shadow days of the 3 needed before On
+ * beside it (ORC-I2, owner 12-05: "seen first"), then what it actually runs as, the org's cap and the platform switch.
+ * The switch is the standard segmented control (`AppSegmentedControl`); choosing a position asks through
+ * `useOpsSwitch` — the confirm, and for a raise the password — and the control shows the SAVED position until the API
+ * answers, so a cancelled confirm leaves it where it was. The global switch is shown and never changed here: it is a
+ * console act for every carrier at once (0700), not an org's.
  */
 const props = defineProps<{ view: OpsPlaybookSettingsView }>();
 const setCap = useSetOpsCap();
 const ask = useConfirm();
 const toast = useToastStore();
+const switcher = useOpsSwitch();
 
 const name = computed(() => playbookName(props.view.playbook.key));
 const mode = computed(() => props.view.settings.mode);
+const positions = OPS_SWITCH_POSITIONS.map((p) => ({ value: p, label: OPS_MODE_WORDS[OPS_SWITCH_MODE[p]].label }));
 
+const shadowDays = computed(() => {
+  const d = props.view.shadowDays;
+  if (!d) return null;
+  return d.since === null ? shadowDaysWords(d) : `${shadowDaysWords(d)} since ${formatDisplayDate(d.since)}`;
+});
 const facts = computed<Fact[]>(() => [
-  { key: "mode", label: "Switch", value: OPS_MODE_WORDS[mode.value].label },
+  ...(shadowDays.value ? [{ key: "shadow", label: "Shadow days", value: shadowDays.value }] : []),
   { key: "effective", label: "Runs as", value: OPS_MODE_WORDS[props.view.effective.mode].label },
   { key: "cap", label: "Company cap", value: props.view.orgCap ? OPS_MODE_WORDS[props.view.orgCap].label : "No cap" },
   { key: "global", label: "Every company", value: props.view.global.disabled ? "Switched off" : "On" },
@@ -55,20 +66,24 @@ async function changeCap(v: unknown): Promise<void> {
 </script>
 
 <template>
-  <BaseCard as="section" aria-labelledby="ops-mode-heading" data-test="ops-mode">
-    <h2 id="ops-mode-heading" class="text-sm font-semibold text-ink">Switch</h2>
-    <p class="mt-1 text-sm text-ink-muted">{{ OPS_MODE_WORDS[mode].means }}</p>
-    <AppCallout v-if="view.global.disabled" tone="danger" class="mt-3" data-test="ops-global-off">
+  <SettingsSection title="Switch" :description="OPS_MODE_WORDS[mode].means" data-test="ops-mode">
+    <AppCallout v-if="view.global.disabled" tone="danger" data-test="ops-global-off">
       Automatic checks are switched off for every company{{ view.global.reason ? `: ${view.global.reason}` : "" }}. Nothing runs until it is switched back on.
     </AppCallout>
-    <div class="mt-4">
+    <BaseCard as="div" class="space-y-4">
+      <AppSegmentedControl
+        :model-value="view.switch.position ?? ''"
+        :options="positions"
+        :label="`${name} switch`"
+        :disabled="switcher.pending.value || switcher.stepUpFor.value !== null"
+        data-test="ops-switch"
+        @update:model-value="switcher.flip(view, name, $event as OpsSwitchPosition)"
+      />
       <FactList :facts="facts" :columns="3" />
-    </div>
-    <div class="mt-4 flex flex-wrap items-end gap-3">
-      <OpsSwitchButtons :view="view" :name="name" />
-      <FormField v-slot="field" label="Company cap, over every check">
-        <AppSelect v-bind="field" class="w-56" :model-value="capFrom" :options="capOptions" :disabled="setCap.isPending.value" @update:model-value="changeCap" />
+      <FormField v-slot="field" label="Company cap, over every check" class="max-w-xs">
+        <AppSelect v-bind="field" :model-value="capFrom" :options="capOptions" :disabled="setCap.isPending.value" @update:model-value="changeCap" />
       </FormField>
-    </div>
-  </BaseCard>
+    </BaseCard>
+    <OpsSwitchHost :switcher="switcher" />
+  </SettingsSection>
 </template>

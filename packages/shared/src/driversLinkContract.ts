@@ -27,7 +27,12 @@ export const DRIVERS_QUERY_KEYS = {
   show: "show",
   /** HOME-TIME-VISIBILITY-PLAN D-HT23: `HOME_TIME_FILTERS`. */
   home: "home",
+  /** D-ORC116: `email=fix` — drivers whose email is missing or looks cut off (`driverEmailProblem`). */
+  email: "email",
 } as const;
+
+/** `email=fix`: the drivers whose email the office must fix before a consent form can go (D-ORC116). */
+export const DRIVERS_EMAIL_TO_FIX = "fix";
 
 /** `seat=none`: active drivers holding no truck (set by the Operations tab's Seats card). */
 export const DRIVERS_SEAT_NONE = "none";
@@ -53,6 +58,7 @@ export interface DriversLinkFilters {
   requirement?: DqRosterColumnKey;
   unseated?: boolean;
   archived?: boolean;
+  emailToFix?: boolean;
 }
 
 export function driversToQuery(f: DriversLinkFilters): Record<string, string> {
@@ -65,5 +71,6 @@ export function driversToQuery(f: DriversLinkFilters): Record<string, string> {
   if (f.requirement) q[K.requirement] = f.requirement;
   if (f.unseated) q[K.seat] = DRIVERS_SEAT_NONE;
   if (f.archived) q[K.show] = DRIVERS_SHOW_ARCHIVED;
+  if (f.emailToFix) q[K.email] = DRIVERS_EMAIL_TO_FIX;
   return q;
 }

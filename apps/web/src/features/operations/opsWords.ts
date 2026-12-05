@@ -1,4 +1,4 @@
-import type { OpsMode, OpsPlaybookSettingsView } from "@silvicom/shared";
+import type { OpsMode, OpsPlaybookSettingsView, OpsSwitchPosition } from "@silvicom/shared";
 
 /**
  * The office's words for the orchestrator's settings screen (OPERATIONS-ORCHESTRATOR-PLAN ORC-R2b, ORC-R5b; D-ORC50).
@@ -55,3 +55,31 @@ export function weekWords(w: NonNullable<OpsPlaybookSettingsView["week"]>): stri
   const turns = `${w.fallbackTurns} ${w.fallbackTurns === 1 ? "turn" : "turns"} by the fixed rule`;
   return `${w.closedAlone} closed on its own · ${w.closedLegit} needed no action · ${w.escalated} escalated · ${w.reopened} reopened · ${turns} · AI ${dollars(w.aiCostMicroUsd)}`;
 }
+
+/**
+ * The switch as a badge (contract §4.3: a state is a badge, never a sentence): Off neutral, Shadow info — it runs and
+ * records, sending nothing — On success; a v1 `confirm` row has no position and reads as a caution to be moved.
+ */
+export const SWITCH_BADGE: Record<OpsSwitchPosition | "none", { text: string; tone: "neutral" | "info" | "success" | "caution" }> = {
+  off: { text: "Off", tone: "neutral" },
+  shadow: { text: "Shadow", tone: "info" },
+  on: { text: "On", tone: "success" },
+  none: { text: "Confirm", tone: "caution" },
+};
+
+/**
+ * ORC-I2's Shadow days as a cell: "2 of 3" — finished carrier days in Shadow since the release that put the worker in
+ * Shadow, of the ones D-ORC59 asks for before On (the API's count, `readShadowDays`). "Not counted" when no release is
+ * named for it, never "0 of 3", which would be a count.
+ */
+export function shadowDaysWords(d: NonNullable<OpsPlaybookSettingsView["shadowDays"]>): string {
+  return d.since === null ? "Not counted" : `${d.counted} of ${d.needed}`;
+}
+
+/**
+ * Q-ORC36's "budget used today" as two short cells: this worker's turns ("$0.84"), and the SHARED budget every worker
+ * draws on against its one ceiling ("$3.10 of $25.00", D-ORC53) — the total is what stops a turn, so it is shown.
+ */
+export const aiTodayOwn = (a: NonNullable<OpsPlaybookSettingsView["aiToday"]>): string => dollars(a.playbookMicroUsd);
+export const aiBudgetShared = (a: NonNullable<OpsPlaybookSettingsView["aiToday"]>): string => `${dollars(a.orgMicroUsd)} of ${dollars(a.ceilingMicroUsd)}`;
+export const usd = dollars;

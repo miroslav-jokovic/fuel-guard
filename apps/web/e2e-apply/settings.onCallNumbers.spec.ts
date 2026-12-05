@@ -83,3 +83,15 @@ test("an admin sends an on-call safety manager a confirmation code from the urge
   await expect(gaps.locator(`[data-testid='on-call-gap-${SAM}']`)).toContainText("the code was never typed back");
   expect(s.unstubbed).toEqual([]);
 });
+
+test("the urgent follow-up card names the truck's own dispatcher, told first by dashboard, and says when the role hears (D-ORC117)", async ({ page }) => {
+  const s = await stub(page);
+  await page.goto("/settings/notifications");
+  const card = page.locator("[data-testid='alert-routes-follow_up_urgent']");
+  await expect(card).toContainText("The truck's dispatcher");
+  await expect(card).toContainText("Told first, alone: the dispatcher on the truck's McLeod load (else its fleet's)");
+  // Told first, so listed first.
+  await expect(card.getByRole("switch").first()).toHaveAccessibleName("The truck's dispatcher: dashboard");
+  await expect(card.getByRole("switch", { name: "The truck's dispatcher: dashboard" })).toBeChecked();
+  expect(s.unstubbed).toEqual([]);
+});

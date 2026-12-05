@@ -7,7 +7,7 @@
 // mode above Watch sends through it — the mode, not a missing executor, is what keeps it from sending today.
 // ORC-K6 registers lane C's `followups.open_case` (the engine's own cases open through it, D-ORC40) and hands the
 // runner its rails (opsRails.ts: D-ORC35's suppression, D-ORC38's deferral reader).
-import { dayRangeInstants, todayInZone } from "@silvicom/shared";
+import { dayRangeInstants, idlingWorkerCard, todayInZone } from "@silvicom/shared";
 import type { Env } from "../env.js";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
 import type { Router } from "express";
@@ -17,7 +17,7 @@ import { orgTimezone } from "../modules/org/index.js";
 import { startBriefingScheduler, type BriefingWorker } from "../modules/insights/index.js";
 import { notifyDriverExecutorFor } from "./notifyDriverExecutor.js";
 import { opsRails } from "./opsRails.js";
-import { gatherIdlingWorkerFacts, idlingRuntime, idlingWorker, idlingWorldReader } from "./playbooks/idling/index.js";
+import { gatherIdlingWorkerFacts, idlingEscalationTarget, idlingRuntime, idlingWorker, idlingWorldReader } from "./playbooks/idling/index.js";
 import { tiresRuntime, tiresWorldReader, trailerTiresRuntime, trailerTiresWorldReader } from "./playbooks/tires/index.js";
 import { callDriverExecutor } from "./voiceRails.js";
 
@@ -71,7 +71,8 @@ export function startOrchestrator(env: Env): void {
  * so the ladder's start is here too.
  */
 export function startFollowUpLadder(env: Env): void {
-  startFollowUpLadderScheduler(env, opsPlaybooks(env).map((p) => p.contract));
+  // D-ORC117: idling's case goes to the truck's own dispatcher first (Q-ORC32's `idlingEscalationTarget`).
+  startFollowUpLadderScheduler(env, opsPlaybooks(env).map((p) => p.contract), { [idlingWorkerCard.key]: idlingEscalationTarget });
 }
 
 /**
@@ -81,7 +82,11 @@ export function startFollowUpLadder(env: Env): void {
  */
 export function opsSettingsRouter(env: Env): Router {
   let contracts: AnyPlaybookRuntime["contract"][] | null = null;
-  return opsRouter({ contracts: () => (contracts ??= opsPlaybooks(env).map((p) => p.contract)), timezone: (orgId) => orgTimezone(getSupabaseAdmin(env), orgId) });
+  return opsRouter({
+    contracts: () => (contracts ??= opsPlaybooks(env).map((p) => p.contract)),
+    timezone: (orgId) => orgTimezone(getSupabaseAdmin(env), orgId),
+    shadowSince: (key) => OPS_SHADOW_COUNTS_FROM[key],
+  });
 }
 
 /**
@@ -96,6 +101,19 @@ export function opsShadowComparisons(_env: Env): Readonly<Record<string, NonNull
 }
 
 /**
+ * D-ORC111: per worker, the instant the release that put it in Shadow went live on production — what its Shadow days
+ * count from (`readShadowDays`). ONE line per worker, written when that release is live, with the evidence beside it;
+ * a release is not recorded anywhere the API can read (the running host knows only its own tag), so this is the one
+ * place the fact lives. A worker without a line is reported as "not counted yet", never as zero days.
+ */
+export const OPS_SHADOW_COUNTS_FROM: Readonly<Record<string, string>> = {
+  // v2026.12.05 (069554e69): the first release with W1's turn recorder (#3036) and A2's Shadow-asks-its-doors
+  // executor (#3043); `pnpm verify:live` 2026-12-05: "up since 2026-12-05T12:17:31.926Z". v2026.12.04.1 ran the
+  // turn without either, and its 21 turns on 12-04 do not count.
+  idling: "2026-12-05T12:17:31.926Z",
+};
+
+/**
  * The briefing email's scheduler (schedulers.ts, lane `general`; ORC-R1), handed the runner's AI workers for D-ORC58's
  * figures (ORC-R5) and ORC-I2's Shadow comparison — the one list, so a worker is measured exactly when it has runs, and
  * insights imports no playbook. A playbook without a worker card is the code rule alone: D-ORC58 measures workers, so
@@ -108,5 +126,8 @@ export function startOpsBriefings(env: Env): void {
 
 /** The runner's workers as the briefing reads them: key, name, and the comparison reader registered for it, if any. */
 export function briefingWorkers(playbooks: readonly AnyPlaybookRuntime[], compare: Readonly<Record<string, NonNullable<BriefingWorker["compare"]>>>): BriefingWorker[] {
-  return playbooks.filter((p) => p.worker).map((p) => ({ key: p.contract.key, label: p.contract.label, ...(compare[p.contract.key] ? { compare: compare[p.contract.key] } : {}) }));
+  return playbooks.filter((p) => p.worker).map((p) => {
+    const key = p.contract.key;
+    return { key, label: p.contract.label, ...(compare[key] ? { compare: compare[key] } : {}), ...(OPS_SHADOW_COUNTS_FROM[key] ? { shadowSince: OPS_SHADOW_COUNTS_FROM[key] } : {}) };
+  });
 }
