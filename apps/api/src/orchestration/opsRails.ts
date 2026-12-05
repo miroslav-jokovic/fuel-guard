@@ -23,7 +23,7 @@
 // playbook cannot declare a source nobody reads). The runner derives each breaker from it and stores nothing.
 // A read that failed throws: the feed reader returns an empty list WITH an error, and an empty list would read
 // as "nothing is stale".
-import { HOS_FRESH_MS, isInServiceVehicleStatus, normalizeHosStatus, samsaraFeedPulse, type OpsFactSource, type OpsSourceFreshness, type SamsaraFeedHealth, type SamsaraFeedPulse } from "@silvicom/shared";
+import { HOS_FRESH_MS, isInServiceVehicleStatus, normalizeHosStatus, type OpsFactSource, type OpsSourceFreshness, type SamsaraFeedHealth } from "@silvicom/shared";
 import type { Env } from "../env.js";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
 import { vehicleInShop } from "../modules/followups/index.js";
@@ -64,21 +64,6 @@ export function sourceFreshness(admin: SupabaseClient, env: Env): OpsSourceHealt
     const health = await readSamsaraFeedHealth(admin, env, orgId, now);
     if (health.error) throw new Error(`feed health: ${health.error}`);
     return health.feeds.map(feedSourceFreshness);
-  };
-}
-
-/**
- * The Operations page's data feeds (ORC-R2, D-ORC27): ONE read of the feed health, each feed with the feed pulse's
- * words (`samsaraFeedPulse`, exactly `/samsara/feed-pulse`) beside the engine's view of it — the very mapping the
- * runner's breaker reads above — so the page and the breaker cannot describe one feed two ways. Throws on a failed
- * read, as `sourceFreshness` does: an empty list would read as "every feed is fine".
- */
-export function feedConnectors(admin: SupabaseClient, env: Env): (orgId: string, now: Date) => Promise<Array<{ pulse: SamsaraFeedPulse; freshness: OpsSourceFreshness }>> {
-  return async (orgId, now) => {
-    const health = await readSamsaraFeedHealth(admin, env, orgId, now);
-    if (health.error) throw new Error(`feed health: ${health.error}`);
-    const pulses = samsaraFeedPulse(health.feeds);
-    return health.feeds.map((f, i) => ({ pulse: pulses[i]!, freshness: feedSourceFreshness(f) }));
   };
 }
 

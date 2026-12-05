@@ -194,7 +194,6 @@ export * from "./briefingsContract.js";
 export * from "./briefingEmail.js";
 export * from "./briefingDetail.js";
 // ORC-R2: the Operations page (D-ORC28).
-export * from "./operationsOverviewContract.js";
 export * from "./alertTexts.js";
 export * from "./dispatchBoardContract.js";
 export * from "./trailerLinkContract.js";

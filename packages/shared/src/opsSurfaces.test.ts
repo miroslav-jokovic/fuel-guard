@@ -8,7 +8,9 @@ import { NAV_SURFACES } from "./surfaceLookups.js";
 /**
  * ORC-W0 (OPERATIONS-ORCHESTRATOR-PLAN D-ORC57; owner 2026-12-03: "no new pages", results show on the
  * Follow-ups desk, the bell and the daily email). The four Operations screens leave the product's doors
- * while their routes stay until W6 deletes the code.
+ * while their routes stay until W6 deletes the code. ORC-W6 deleted two of them — the Operations page and Review —
+ * with their routes and catalogue entries; Briefings and the settings screen stay (the email links to the one, and
+ * the other is the only switch until the Automations card exists, ORC-W6 log).
  *
  * What can be wrong:
  *
@@ -20,11 +22,15 @@ import { NAV_SURFACES } from "./surfaceLookups.js";
  *    page admin-only a fleet manager would silently stop receiving the email the owner kept, and with no gate at
  *    all an accountant would start to be offered it (CI caught that one, 2026-12-04).
  */
-const OPS = ["ops.overview", "ops.briefings", "ops.review"] as const;
+const OPS = ["ops.briefings"] as const;
 const surface = (key: string) => SURFACES.find((s) => s.key === key)!;
 const OFFICE_ROLES = USER_ROLES.filter((r) => r !== "driver");
 
 describe("the Operations screens are out of the product's doors (ORC-W0)", () => {
+  it("the Operations page and Review are gone from the catalogue (ORC-W6)", () => {
+    for (const k of ["ops.overview", "ops.review"]) expect(SURFACES.some((s) => s.key === k), k).toBe(false);
+  });
+
   it("none of them, nor the Operations settings screen, is a sidebar entry", () => {
     const nav = NAV_SURFACES.map((s) => s.key);
     for (const k of [...OPS, "admin.settings.operations"]) expect(nav).not.toContain(k);

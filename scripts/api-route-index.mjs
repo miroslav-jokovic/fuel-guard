@@ -38,7 +38,7 @@ import { join } from "node:path";
 // 332 → 346 (S8g, 2026-12-04): TWO driver routes, `POST /api/me/documents/uploads` and `POST /api/me/documents` (DF-14), seven listings each for the same reason.
 // 346 → 345 (ORC B1, 2026-12-04): `POST /api/ops/playbooks/:key/promote` is gone — the v1 evidence ladder, replaced
 // by D-ORC50's switch on the existing settings route.
-const ROLE_GATED_CEILING = 345;
+const ROLE_GATED_CEILING = 344;
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const TARGET = join(ROOT, "docs/api/ROUTES.generated.md");
