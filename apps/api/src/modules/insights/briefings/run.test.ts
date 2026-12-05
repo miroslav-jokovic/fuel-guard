@@ -45,6 +45,7 @@ const FIGURES: BriefingOrgFigures = {
   onCallWithoutNumber: [],
   idleTrucks: [{ unit: "812", drivers: ["Ana Road"], idleH: 12.3, avoidableH: 6.1, avoidableUsd: 31, idlePct: 61.2, judged: true }],
   tires: { trucks: 0, trailers: 0, stillOn: 0, rows: [] },
+  automations: { from: "2026-11-25", to: "2026-12-01", workers: [] },
 };
 
 const writeProse = vi.fn(async (_kind: string, facts: readonly string[]) => ({
@@ -68,11 +69,17 @@ beforeEach(() => {
 });
 
 describe("runBriefing", () => {
+  it("hands the figures the runner's own AI workers, for D-ORC58's figures (ORC-R5)", async () => {
+    const workers = [{ key: "idling", label: "Idling" }];
+    await runBriefing(admin(), env, ORG, "daily", { writeProse, workers: () => workers }, NOW);
+    expect(m.readBriefingFigures).toHaveBeenCalledWith(expect.anything(), env, ORG, expect.anything(), expect.anything(), NOW, workers);
+  });
+
   it("sends each routed person their own view, on the daily route, with yesterday's figures", async () => {
     const r = await runBriefing(admin(), env, ORG, "daily", { writeProse }, NOW);
     expect(r).toMatchObject({ status: "sent", sent: 3, failed: 0, periodLabel: "Tuesday 12/01/2026" });
     expect(m.readAlertAudience).toHaveBeenCalledWith(expect.anything(), env, ORG, "ops_briefing_daily");
-    expect(m.readBriefingFigures).toHaveBeenCalledWith(expect.anything(), env, ORG, expect.objectContaining({ from: "2026-12-01", to: "2026-12-01" }), ["admin", "fleet_manager", "fleet_manager"], NOW);
+    expect(m.readBriefingFigures).toHaveBeenCalledWith(expect.anything(), env, ORG, expect.objectContaining({ from: "2026-12-01", to: "2026-12-01" }), ["admin", "fleet_manager", "fleet_manager"], NOW, []);
 
     const byUser = new Map(m.emailOnRoute.mock.calls.map((c) => [c[4].userId as string, c[5]]));
     const adminRecord = briefingRecordSchema.parse(byUser.get("u-admin").item.briefing);

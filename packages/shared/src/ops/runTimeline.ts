@@ -32,6 +32,21 @@ export const OPS_TIMELINE_DETAIL_KEYS = [
   "fact",
   /** resolve: `fixed` or `not_a_problem`. */
   "outcome",
+  /**
+   * act `would_act` (D-ORC110): what the executor's own doors would have answered in Shadow — `not_agreed`,
+   * `stopped`, `opted_out`, `quiet_hours`, `unchecked` — a reason code, never a value. The desk's "needs a person to
+   * call" reads it (followUpNeedsCall.ts, ORC-C5b).
+   */
+  "wouldStop",
+  /**
+   * ORC-W2 (desk C5): escalate `worker_escalated` — the worker's own words for why a person must take it (≤ 400);
+   * fallback — which `OpsTurnFailure` sent the run to the code rule.
+   */
+  "reason",
+  /** ORC-W2 (desk C5): decide — the worker's one-line account of its turn (≤ 400). */
+  "summary",
+  /** ORC-W2: a `wake_<event>` recheck — the ledger event that woke the run before its recheck (`replied`). */
+  "woke",
 ] as const;
 export type OpsTimelineDetailKey = (typeof OPS_TIMELINE_DETAIL_KEYS)[number];
 

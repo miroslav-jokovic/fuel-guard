@@ -1,6 +1,10 @@
 import { Router, type Request, type Response } from "express";
 import {
   ACTION_REGISTRY,
+  OPS_AI_DAILY_BUDGET_MICRO_USD,
+  dayRangeInstants,
+  shiftDay,
+  todayInZone,
   actionReachesDriver,
   callerCanManage,
   canDecideHeldAction,
@@ -30,7 +34,7 @@ import { getSupabaseAdmin } from "../../lib/supabaseAdmin.js";
 import { getAppLocals } from "../../lib/appLocals.js";
 import { writeAudit, type AuditEntry } from "../../lib/audit.js";
 import type { AnyPlaybookRuntime } from "./runtime.js";
-import { mountReviewRoutes } from "./reviewRoutes.js";
+import { readAiSpendSince, readWorkerWeeks } from "./weekReads.js";
 import { decideAction, OpsWriteRefused, readActionForDecision, readGlobalSwitch, readOrgModes, readPlaybookSettings, saveSettings } from "./settingsStore.js";
 
 /**
@@ -52,7 +56,6 @@ import { decideAction, OpsWriteRefused, readActionForDecision, readGlobalSwitch,
  *    run's case, plus admins, never the action's preparer. The section is a fact of the row's playbook, so no
  *    static gate can express it (routeLedger.ts OPEN_ROUTES). Settings, the switch and the cap stay the
  *    admin's: confirming one message is operations, changing how far a check may act is policy.
- *  · `GET /reviews/sample` and `POST /reviews` — the review ledger (ORC-K5, D-ORC31), reviewRoutes.ts.
  *
  * The playbooks are the ones the runner loads, handed in by `orchestration/opsRegistry.ts` — the one list,
  * so a playbook has settings exactly when it has runs, and this module imports no playbook (D-ORC1).
@@ -95,8 +98,19 @@ function switchRecord(c: AnyContract, patch: { mode?: unknown }): Record<string,
   return patch.mode ? { playbookVersion: c.version, driverFacing: reachesDriver(c), ceiling: ceilingOf(c) } : null;
 }
 
-async function buildView(admin: ReturnType<typeof getSupabaseAdmin>, orgId: string, c: AnyContract): Promise<OpsPlaybookSettingsView> {
-  const [{ own, cap }, global] = await Promise.all([readPlaybookSettings(admin, orgId, c.key), readGlobalSwitch(admin)]);
+async function buildView(admin: ReturnType<typeof getSupabaseAdmin>, deps: OpsRouterDeps, orgId: string, c: AnyContract): Promise<OpsPlaybookSettingsView> {
+  // ORC-R5b: today's AI spend and D-ORC58's week, on the carrier's days, as the turn's own budget check and the
+  // briefing email read them (D-ORC67; `readWorkerWeeks`, the email's reader — one reader, no copy).
+  const zone = await deps.timezone(orgId);
+  const day = todayInZone(new Date(), zone);
+  const weekFrom = shiftDay(day, -6);
+  const today = () => readAiSpendSince(admin, orgId, c.key, dayRangeInstants(day, day, zone).start);
+  const week = async () => {
+    const range = dayRangeInstants(weekFrom, day, zone);
+    const { mode: _mode, ...figures } = (await readWorkerWeeks(admin, orgId, [c.key], range.start, range.endExclusive)).get(c.key)!;
+    return { from: weekFrom, to: day, ...figures };
+  };
+  const [{ own, cap }, global, spend, thisWeek] = await Promise.all([readPlaybookSettings(admin, orgId, c.key), readGlobalSwitch(admin), today(), week()]);
   const mode = own?.mode ?? "watch";
   const ceiling = ceilingOf(c);
   return {
@@ -119,6 +133,8 @@ async function buildView(admin: ReturnType<typeof getSupabaseAdmin>, orgId: stri
       escalation: effectiveEscalation(c.escalation, own?.escalationMinutes ?? null),
     },
     switch: { position: switchPosition(mode), raiseNeedsFreshSignIn: true },
+    aiToday: { ...spend, ceilingMicroUsd: OPS_AI_DAILY_BUDGET_MICRO_USD },
+    week: thisWeek,
   };
 }
 
@@ -232,7 +248,7 @@ export function opsRouter(deps: OpsRouterDeps): Router {
     owner,
     asyncHandler(async (req, res) => {
       const c = contract(req, res);
-      if (c) res.json(await buildView(admin(req), req.auth!.orgId!, c));
+      if (c) res.json(await buildView(admin(req), deps, req.auth!.orgId!, c));
     }),
   );
 
@@ -280,7 +296,7 @@ export function opsRouter(deps: OpsRouterDeps): Router {
         if (refused(res, e)) return;
         throw e;
       }
-      res.json(await buildView(db, orgId, c));
+      res.json(await buildView(db, deps, orgId, c));
     }),
   );
 
@@ -303,6 +319,5 @@ export function opsRouter(deps: OpsRouterDeps): Router {
   );
 
   mountActionDecisions(router, deps, admin);
-  mountReviewRoutes(router, deps, { admin, audited, refused });
   return router;
 }

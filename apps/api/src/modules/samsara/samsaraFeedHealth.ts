@@ -42,6 +42,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   describeSamsaraFeeds,
+  SAMSARA_WARNINGS_INTERVAL_MS,
   samsaraFeedSpecs,
   type SamsaraFeedHealth,
   type SamsaraFeedId,
@@ -50,6 +51,8 @@ import {
 import type { Env } from "../../env.js";
 import type { JobKind } from "../org/index.js";
 import { VEHICLE_POSITIONS_FEED } from "./lib/feedCursor.js";
+import { TIRE_PRESSURE_FEED } from "./tirePressureFeed.js";
+import { ATIS_WATERMARK } from "./warnings/warningReads.js";
 
 const MIN_MS = 60_000;
 const HOUR_MS = 3_600_000;
@@ -59,7 +62,7 @@ const HOUR_MS = 3_600_000;
  * tier LABELS ("identity", "driver-scores") are not job kinds, and identity deliberately runs under
  * `sync_vehicles` so a manual vehicle sync and the tier share one slot.
  *
- * `telematics` and `positions` are absent on purpose: see the header.
+ * `telematics`, `positions`, `tires` and `atis` are absent on purpose: see the header (§3, §4).
  */
 const FEED_JOB_KIND: Partial<Record<SamsaraFeedId, JobKind>> = {
   stats: "sync_stats",
@@ -95,6 +98,10 @@ export function samsaraFeedCadences(env: Env): Record<SamsaraFeedId, number> {
     odometer: env.SAMSARA_ODOMETER_SYNC_HOURS * HOUR_MS,
     // The only tier configured in seconds (LM4). `startSamsaraScheduler` gates it on the same zero.
     positions: env.SAMSARA_POSITIONS_SYNC_SECONDS * 1_000,
+    // ORC-P3: the truck TPMS poll, gated on the same zero by `startSamsaraScheduler`.
+    tires: env.SAMSARA_TIRES_SYNC_MINUTES * MIN_MS,
+    // ORC-P3: the trailer tire lamps are read inside the warning desk's tick, on its fixed interval.
+    atis: SAMSARA_WARNINGS_INTERVAL_MS,
   };
 }
 
@@ -161,22 +168,35 @@ async function readTelematicsStamp(
 }
 
 /**
- * The positions tier's own stamp: when its cursor last advanced (LM4, header §4).
+ * Which cursor stamps each cursor-stamped feed (header §4): the positions tier's own; the TPMS poll's, written once
+ * per successful poll (`tirePressureFeed.ts`, ORC-P3); and the warning desk's ATIS watermark, which moves only when
+ * Samsara answered the lamp read (`syncWarnings.ts`) — so a desk tick whose other sources failed does not make the
+ * lamps look stale, and one whose lamp read failed does not make them look fresh.
+ */
+const FEED_CURSOR: Partial<Record<SamsaraFeedId, string>> = {
+  positions: VEHICLE_POSITIONS_FEED,
+  tires: TIRE_PRESSURE_FEED,
+  atis: ATIS_WATERMARK,
+};
+
+/**
+ * A cursor-stamped tier's own stamp: when its cursor last advanced (LM4, header §4).
  *
  * A missing row is `never`, not an error — it is also what the deploy window looks like, and what an
  * org with the tier switched off looks like. As with `readTelematicsStamp` the attempt and the success
  * are the same instant, because the cursor moves only when Samsara answered; there is nothing here
  * that can distinguish "tried and refused" from "not tried", which the header states as the cost.
  */
-async function readPositionsStamp(
+async function readCursorStamp(
   admin: SupabaseClient,
   orgId: string,
+  feed: string,
 ): Promise<Omit<SamsaraFeedObservation, "id">> {
   const { data, error } = await admin
     .from("samsara_feed_cursors")
     .select("updated_at")
     .eq("org_id", orgId)
-    .eq("feed", VEHICLE_POSITIONS_FEED)
+    .eq("feed", feed)
     .maybeSingle();
   // 0288's table and this reader can be a merge apart; a refused read here would otherwise paint the
   // whole freshness surface with an error about one feed.
@@ -207,10 +227,11 @@ export async function readSamsaraFeedHealth(
     const observations = await Promise.all(
       specs.map(async (s): Promise<SamsaraFeedObservation> => {
         const kind = FEED_JOB_KIND[s.id];
+        const cursor = FEED_CURSOR[s.id];
         const stamps = kind
           ? await readJobStamps(admin, orgId, kind)
-          : s.id === "positions"
-            ? await readPositionsStamp(admin, orgId)
+          : cursor
+            ? await readCursorStamp(admin, orgId, cursor)
             : await readTelematicsStamp(admin, orgId);
         return { id: s.id, ...stamps };
       }),

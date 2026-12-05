@@ -776,6 +776,17 @@ Evidence: `orchestrator-log/2026-12-04-quality-audit.md`.
 - **D-ORC112. Labels count only when a person confirmed them.** Claude's draft (D-ORC88) is stored unconfirmed, all
   36; the labelled-set test scores the fixed rule and the worker and gates on the contested and held cases, so a
   worker that always messages cannot pass.
+- **Q-ORC49. Do `ops_reviews` and `ops_promotions` get dropped at all?** (raised by RED in ORC-W6, 2026-12-05;
+  `orchestrator-log/2026-12-05-orc-w6-delete-pages.md`). ORC-W6 assumed the DROP is cleanup once the review UI is gone.
+  It is not, on two counts. (1) `ops_promotions` is written by the running engine: the harm breaker records each trip
+  there (0703 `ops_trip_breaker`, read back by the tick to open its case) and the settings writer records each mode
+  change (0714). (2) Both tables are pinned in `RETENTION_FORBIDDEN` as evidence, and a DROP deletes real production
+  rows. Candidates: (a) keep both: `ops_reviews` frozen (no writer, its functions dropped), `ops_promotions` kept as
+  the breaker's and the switch's ledger; (b) move the breaker and the switch history to `ops_action_events` and the
+  audit log, then drop both after an export the owner keeps; (c) drop `ops_reviews` only, after an export. **Recommend
+  (a):** neither table costs anything at its size, the breaker's record has a working home, and a DROP of evidence is
+  the audited, explicit act the repo's rules reserve for the owner. Under (a) ORC-W6's later DROP step becomes
+  "drop `ops_record_review` and the sample function". Owner's ruling.
 
 ## 12. What this plan deliberately does not do
 

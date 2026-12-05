@@ -859,6 +859,12 @@
     "apps/api/src/modules/messaging/actions/driverThread.ts",
     "apps/api/src/modules/messaging/messages.ts"
   ],
+  "tire_pressure_baselines": [
+    "apps/api/src/modules/samsara/tirePressureFeed.ts"
+  ],
+  "tire_pressure_episodes": [
+    "apps/api/src/modules/samsara/tirePressureFeed.ts"
+  ],
   "tms_dispatcher_link_holds": [
     "apps/api/src/modules/mcleod/dispatchLinks.ts"
   ],

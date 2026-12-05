@@ -7,6 +7,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { OpsActionEventType, OpsActionStatus, OpsMode, OpsRunOutcome, OpsRunState, OpsStepKind, OpsStepOutcome } from "@silvicom/shared";
 import { countActs, countExpiredLeases, deferAction, readHarmCasesDue, readPendingActions } from "./storeRails.js";
 import { readRecentActs, readRunsForSources, readTurnCostSince } from "./storeReads.js";
+import { countElapsedWaits, readLastActAt, wakeFromLedger, type OpsWake } from "./wakes.js";
 
 export interface OpsRunRow {
   id: string;
@@ -161,8 +162,14 @@ export interface OpsStore {
    * ELAPSED waits of a run — its cycle is this + 1, the attempt every action key of the cycle uses. Only a
    * wait whose due time has passed counts: the wait step is written before the run is settled, so a process
    * that dies between the two must find the SAME cycle on replay, not the next one (which would act again).
+   * ORC-W2: a wait cut short by a later wake (`wake_<event>` step) is over too — the woken cycle is a new one
+   * (wakes.ts `countElapsedWaits`).
    */
   countWaits(orgId: string, run: OpsRunRow, now: Date): Promise<number>;
+  /** ORC-W2 (0719): makes due now every sleeping run whose message was answered since `since` — fleet-wide, once per answer. */
+  wakeFromLedger(since: string, kinds: readonly string[]): Promise<OpsWake[]>;
+  /** ORC-W2: when the run last acted (`acted` / `would_act`), or null — what a woken turn's `resolved` must post-date. */
+  lastActAt(orgId: string, run: OpsRunRow): Promise<string | null>;
   /**
    * The run's newest `verify` decision (ORC-K5): its hold reason (null = it acted) and facts hash. A verify step
    * stores its facts only when one of the two changed (D-ORC31 "changed verify steps"), so a minute-by-minute
@@ -415,18 +422,9 @@ export function supabaseOpsStore(admin: SupabaseClient): OpsStore {
       return { replayed: row.replayed, demoted: row.demoted };
     },
 
-    async countWaits(orgId, run, now) {
-      const { count, error } = await admin
-        .from("ops_playbook_steps")
-        .select("id", { count: "exact", head: true })
-        .eq("org_id", orgId)
-        .eq("run_id", run.id)
-        .eq("run_created_at", run.created_at)
-        .eq("kind", "wait")
-        .lte("detail->>dueAt", now.toISOString());
-      if (error) fail("count waits", error);
-      return count ?? 0;
-    },
+    countWaits: (orgId, run, now) => countElapsedWaits(admin, orgId, run, now),
+    wakeFromLedger: (since, kinds) => wakeFromLedger(admin, since, kinds),
+    lastActAt: (orgId, run) => readLastActAt(admin, orgId, run),
   };
 }
 

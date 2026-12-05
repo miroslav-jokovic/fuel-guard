@@ -65,7 +65,7 @@ export async function makeConsentLink(
   admin: SupabaseClient,
   ctx: { orgId: string; actorId: string; webAppUrl: string; now: Date },
   driverId: string,
-): Promise<{ ok: true; view: DriverConsentLinkView } | { ok: false; reason: ConsentLinkRefusal }> {
+): Promise<{ ok: true; view: DriverConsentLinkView; linkId: string } | { ok: false; reason: ConsentLinkRefusal }> {
   const { found, phone } = await driverPhone(admin, ctx.orgId, driverId);
   if (!found) return { ok: false, reason: "unknown_driver" };
   if (!phone) return { ok: false, reason: "no_phone" };
@@ -86,7 +86,7 @@ export async function makeConsentLink(
     orgId: ctx.orgId, actorId: ctx.actorId, action: "driver_consent.link_made", entity: "drivers", entityId: driverId,
     meta: { linkId: (data as { id: string }).id, phone: redactNumber(phone) },
   });
-  return { ok: true, view: { url: `${ctx.webAppUrl.replace(/\/+$/, "")}${driverConsentLinkPath(token)}`, expiresAt } };
+  return { ok: true, view: { url: `${ctx.webAppUrl.replace(/\/+$/, "")}${driverConsentLinkPath(token)}`, expiresAt }, linkId: (data as { id: string }).id };
 }
 
 async function linkOf(admin: SupabaseClient, token: string): Promise<LinkRow | null> {

@@ -24,6 +24,7 @@ import DriverReconcilePanel from "@/features/roster/DriverReconcilePanel.vue";
 import DriverAccessModal from "@/features/roster/DriverAccessModal.vue";
 import DriverRosterTable from "@/features/roster/DriverRosterTable.vue";
 import DriverBinderBar from "@/features/roster/DriverBinderBar.vue";
+import DriverConsentBulkSend from "@/features/roster/DriverConsentBulkSend.vue";
 import { capSelection } from "@/features/roster/binderSelection";
 import ExportHistory from "@/features/compliance/ExportHistory.vue";
 import { DRIVER_ROSTER_COLUMNS } from "@/features/roster/driverRosterColumns";
@@ -317,6 +318,9 @@ async function onSubmit(input: DriverInput) {
       <template #more>
         <!-- Outside the roster-manage block: an auditor reads the ledger (`safety: view`) and builds nothing. -->
         <BaseButton v-if="canSeeBinders" @click="bindersOpen = true">Audit binders</BaseButton>
+        <!-- The signed consent form, emailed to every active driver who has not signed (ORC-CN1b, D-ORC80). Outside the
+             roster block: it is Dispatch's, as the consent panel is, and gates itself on Dispatch. -->
+        <DriverConsentBulkSend />
         <template v-if="session.can('roster')">
           <!-- Merging drivers is irreversible and granted by NAME (DRIVER_IDENTITY_ROLES, SP11), so a
                safety manager — who manages the roster — is not offered a button the API refuses. -->

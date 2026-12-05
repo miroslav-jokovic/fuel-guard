@@ -14,9 +14,17 @@ describe("ops store (ORC-K3) — org-scoped, and the global switch fails closed"
     await store.readStep(ORG, run, "message_driver", 1);
     await store.countSteps(ORG, "idling", ["acted"], "2026-12-03T06:00:00Z", "d1");
     await store.countWaits(ORG, run, new Date("2026-12-03T15:00:00Z"));
+    await store.lastActAt(ORG, run);
     await store.runsForSources(ORG, "idling", "idle_episode", ["e1"], "2026-12-03T00:00:00Z");
     await store.recentActs(ORG, "idling", ["would_act"], "2026-12-03T00:00:00Z");
     expectOrgScoped(rec, ORG, { exempt: ["ops_global_switch"] });
+  });
+
+  it("the wake sweep calls 0719 with its look-back and kinds, and carries each woken run's own org (ORC-W2)", async () => {
+    const rec = createSupabaseRecorder({ rpc: { ops_wake_from_ledger: [{ org_id: ORG, run_id: run.id, run_created_at: run.created_at, event_id: "e1", event_kind: "replied", playbook_key: "idling" }] } });
+    const woke = await supabaseOpsStore(rec.client).wakeFromLedger("2026-12-03T14:50:00Z", ["replied"]);
+    expect(rec.rpcs()).toEqual([{ fn: "ops_wake_from_ledger", args: { p_since: "2026-12-03T14:50:00Z", p_kinds: ["replied"] } }]);
+    expect(woke).toEqual([{ orgId: ORG, runId: run.id, eventId: "e1", eventKind: "replied", playbookKey: "idling" }]);
   });
 
   it("the switches read the playbook's row and the org cap row together, and the fleet-wide act (ORC-K6)", async () => {

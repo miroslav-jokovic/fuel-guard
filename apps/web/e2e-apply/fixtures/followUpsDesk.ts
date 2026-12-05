@@ -68,6 +68,17 @@ const IDLING = {
   escalationLevel: 1, escalatedAt: "2026-11-28T19:31:00Z",
 };
 /**
+ * An idling case whose driver cannot be texted (ORC-C5b; D-ORC56, D-ORC92): its run texted once, then the driver
+ * opted out of idle messages, so the run is held `opted_out` and the case is RED `needs_call` — a dispatcher calls.
+ */
+export const NEEDS_CALL_ID = "00000000-0000-4000-8000-0000000000e6";
+const NEEDS_CALL_RUN_ID = "00000000-0000-4000-8000-0000000002a3";
+const NEEDS_CALL = {
+  ...line(NEEDS_CALL_ID, 3), ruleKey: "play:idling", ruleLabel: "Automatic check · idling", category: "idling", subjectKind: "truck",
+  subjectName: "1215", trailer: null, truck: { id: null, number: "1215" }, personKey: "samsara:driver-3",
+  colour: "red", colourReason: "needs_call", source: { kind: "idle_episode", id: "00000000-0000-4000-8000-0000000006a2" }, runId: NEEDS_CALL_RUN_ID,
+};
+/**
  * A SAFETY case whose run holds a text for a person (Q-ORC23): the safety desk's managers decide it. Its run is
  * `HELD_RUN`, waiting in `awaiting_confirm` on one `messaging.message_driver` action.
  */
@@ -91,7 +102,7 @@ const STOPS = {
 function list(url: URL, role: DeskRole) {
   const desk = url.searchParams.get("desk") ?? "maintenance";
   const category = url.searchParams.get("category") ?? "all";
-  const lines = category === "on_call" ? [URGENT] : category === "idling" ? [IDLING] : LINES;
+  const lines = category === "on_call" ? [URGENT] : category === "idling" ? [IDLING, NEEDS_CALL] : LINES;
   const categories = role === "safety_manager" ? (desk === "safety" ? DESK_CATEGORIES.safety! : []) : DESK_CATEGORIES[desk]!;
   // Q-ORC12: the on-call roles see the other desks' urgent cases on the safety desk.
   const onCall = desk === "safety" ? 1 : null;
@@ -105,7 +116,7 @@ const warning = (i: number) => ({
 });
 
 function detail(id: string, role: DeskRole) {
-  const l = [...LINES, URGENT, IDLING, HELD].find((x) => x.id === id) ?? LINES[0]!;
+  const l = [...LINES, URGENT, IDLING, HELD, NEEDS_CALL].find((x) => x.id === id) ?? LINES[0]!;
   return {
     line: l,
     script: { say: "Samsara shows the tire-pressure lamp on your trailer keeps coming on. A tire may be losing air.", ask: "At your next stop, can you check the trailer tires and tell me which one is low?" },
@@ -115,7 +126,7 @@ function detail(id: string, role: DeskRole) {
     actions: [],
     history: [],
     communications: id === LINE_IDS[0] ? MESSAGES : [],
-    run: id === LINE_IDS[0] ? RUN : id === HELD_ID ? HELD_RUN : id === IDLING_ID ? WORKER_RUN : null,
+    run: id === LINE_IDS[0] ? RUN : id === HELD_ID ? HELD_RUN : id === IDLING_ID ? WORKER_RUN : id === NEEDS_CALL_ID ? NEEDS_CALL_RUN : null,
     holdLabels: id === LINE_IDS[0] || id === IDLING_ID ? { counting: "Counting the idle minutes" } : {},
   };
 }
@@ -190,6 +201,21 @@ const WORKER_RUN = {
     readTool(15, "vehicle_now", "2026-11-28T19:30:01Z"),
     wstep(16, "decide", "done", "2026-11-28T19:30:02Z", { factCount: 1, decision: { outcome: "escalate", summary: "Still idling 70 minutes, no reply to the text.", reason: "No reply 30 minutes after the text and the engine is still on." } }),
     wstep(17, "escalate", "held", "2026-11-28T19:30:02Z", null, "worker_escalated"),
+  ],
+  truncated: false,
+};
+
+/** `NEEDS_CALL`'s run (`on`): it texted, the driver opted out, and the next send was held `opted_out` (runner.ts). */
+const NEEDS_CALL_RUN = {
+  run: {
+    id: NEEDS_CALL_RUN_ID, playbookKey: "idling", playbookVersion: 3, state: "held", outcome: null, reason: "opted_out",
+    dueAt: "2026-11-28T19:15:00Z", createdAt: "2026-11-28T18:57:00Z", endedAt: "2026-11-28T19:15:01Z",
+  },
+  steps: [
+    wstep(1, "detect", "done", "2026-11-28T18:57:00Z", null),
+    { ...wstep(2, "act", "acted", "2026-11-28T19:00:00Z", null), mode: "act", detail: { capability: "messaging.notify_driver" } },
+    wstep(3, "wait", "done", "2026-11-28T19:00:01Z", null),
+    { ...wstep(4, "verify", "held", "2026-11-28T19:15:01Z", null, "opted_out"), mode: "act", detail: { capability: "messaging.notify_driver" } },
   ],
   truncated: false,
 };

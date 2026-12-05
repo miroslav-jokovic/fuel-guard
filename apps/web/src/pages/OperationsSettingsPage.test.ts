@@ -8,8 +8,9 @@ import { answerConfirm } from "@silvicom/ui/testing";
 import type { OpsPlaybookSettingsView } from "@silvicom/shared";
 
 /**
- * Settings › Automatic checks (ORC-R2b, D-ORC50): the switch Off · Shadow · On — turning down is one click and a
- * confirm, turning up a confirm and the app's own password prompt — and no evidence ladder anywhere on the page.
+ * Settings › Automations (ORC-R2b, D-ORC50; ORC-R5b, Q-ORC36): the switch Off · Shadow · On — turning down is one click
+ * and a confirm, turning up a confirm and the app's own password prompt — and no evidence ladder anywhere on the page;
+ * without a worker in the link, the Automations card: one row per automation with its switch, trucks and budget today.
  */
 const apiFetch = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api", () => ({ apiFetch }));
@@ -29,6 +30,8 @@ function view(over: Partial<OpsPlaybookSettingsView> = {}): OpsPlaybookSettingsV
     global: { disabled: false, reason: null },
     effective: { mode: "watch", limits: { perDriverPerDay: 3, perOrgPerDay: 600 }, escalation: { rungs: [], source: "declared", ignored: null } },
     switch: { position: "shadow", raiseNeedsFreshSignIn: true },
+    aiToday: { playbookMicroUsd: 840_000, orgMicroUsd: 840_000, ceilingMicroUsd: 25_000_000 },
+    week: { from: "2026-11-28", to: "2026-12-04", closedAlone: 12, closedLegit: 3, escalated: 2, reopened: 1, fallbackTurns: 1, aiCostMicroUsd: 4_210_000 },
     ...over,
   };
 }
@@ -88,9 +91,37 @@ describe("OperationsSettingsPage", () => {
     expect(apiFetch).toHaveBeenCalledWith("/api/ops/playbooks/idling/settings", { method: "PUT", body: { mode: "off", from: "act" } });
   });
 
-  it("without a check named in the link it says it cannot list them, and guesses none", async () => {
+  const LIST = { playbooks: [{ key: "idling", version: 1, label: "Idling", caseCategory: "idling", reviewSection: "maintenance", effectiveMode: "watch", canConfigure: true, canReview: true }] };
+  const answer = (v: OpsPlaybookSettingsView) => async (path: string, o?: { method?: string }) =>
+    path === "/api/ops/playbooks" ? { ok: true, status: 200, data: LIST } : o?.method === "PUT" ? { ok: true, status: 200, data: view({ settings: { ...v.settings, mode: "off" }, switch: { position: "off", raiseNeedsFreshSignIn: true } }) } : { ok: true, status: 200, data: v };
+
+  it("without a worker in the link, lists each automation the runner loads with its switch, trucks and AI budget today (Q-ORC36)", async () => {
+    apiFetch.mockImplementation(answer(view()));
     const w = await render("/settings/operations");
-    expect(apiFetch).not.toHaveBeenCalled();
-    expect(button(w, "ops-no-playbook").exists()).toBe(true);
+    expect(apiFetch).toHaveBeenCalledWith("/api/ops/playbooks", { method: "GET" });
+    expect(apiFetch).toHaveBeenCalledWith("/api/ops/playbooks/idling/settings", { method: "GET" });
+    expect(button(w, "automation-idling").text()).toBe("Idling");
+    expect(button(w, "ops-switch-shadow").attributes("aria-pressed")).toBe("true");
+    expect(button(w, "automation-trucks-idling").text()).toBe("No trucks yet");
+    expect(button(w, "automation-ai-idling").text()).toBe("$0.84 of $25.00 today");
+    // D-ORC58's six figures, as the API read them for the row — never recounted here.
+    expect(button(w, "automation-week-idling").text()).toBe("12 closed on its own · 3 needed no action · 2 escalated · 1 reopened · 1 turn by the fixed rule · AI $4.21");
+  });
+
+  it("names the other automations' spend when the shared ceiling holds more than this worker's, and every-truck coverage", async () => {
+    apiFetch.mockImplementation(answer(view({ settings: { ...view().settings, pilotAll: true }, aiToday: { playbookMicroUsd: 840_000, orgMicroUsd: 3_100_000, ceilingMicroUsd: 25_000_000 } })));
+    const w = await render("/settings/operations");
+    expect(button(w, "automation-trucks-idling").text()).toBe("Every truck");
+    expect(button(w, "automation-ai-idling").text()).toBe("$0.84 of $25.00 today ($3.10 with the other automations)");
+  });
+
+  it("turning a worker off from its row is the same one click and a confirm", async () => {
+    apiFetch.mockImplementation(answer(view({ settings: { ...view().settings, mode: "act" }, switch: { position: "on", raiseNeedsFreshSignIn: true } })));
+    const asked = answerConfirm(true);
+    const w = await render("/settings/operations");
+    await button(w, "ops-switch-off").trigger("click");
+    await flushPromises();
+    expect(asked).toHaveBeenCalledWith(expect.objectContaining({ title: "Turn off Idling?", tone: "danger" }));
+    expect(apiFetch).toHaveBeenCalledWith("/api/ops/playbooks/idling/settings", { method: "PUT", body: { mode: "off", from: "act" } });
   });
 });
