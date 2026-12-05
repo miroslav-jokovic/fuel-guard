@@ -1,4 +1,4 @@
--- Silvicom 360 — 0720 D-ORC93: a driver's consent fact records WHICH of our numbers it came through
+-- Silvicom 360 — 0722 D-ORC93: a driver's consent fact records WHICH of our numbers it came through
 -- (docs/plans/architecture/OPERATIONS-ORCHESTRATOR-PLAN.md D-ORC93; lane M).
 --
 -- ── WHAT GAP ─────────────────────────────────────────────────────────────────────────────────────────
@@ -36,4 +36,4 @@ alter table public.driver_contact_consents
   constraint driver_contact_consents_via_number check (via_number is null or via_number ~ '^\+1[2-9][0-9]{9}$');
 
 comment on column public.driver_contact_consents.via_number is
-  'D-ORC93: our number this grant or revocation came through (+1 and ten digits) — the number a START/STOP/reply was sent to, the number whose filing named the signed form or read script. Null when the fact names no number of ours (office, call, app) and for rows before 0720. Evidence: never edited.';
+  'D-ORC93: our number this grant or revocation came through (+1 and ten digits) — the number a START/STOP/reply was sent to, the number whose filing named the signed form or read script. Null when the fact names no number of ours (office, call, app) and for rows before 0722. Evidence: never edited.';

@@ -4,7 +4,7 @@
 // texts and the voice assistant's opt-out only for calls; a verbal grant names who recorded it and a web form its
 // IP; another carrier's driver is refused; the table is append-only for every role except the roster merge's
 // `driver_id` move; the applicant purge refuses (PA011) rather than lose one; RLS is on with no client policy.
-// 0720: the fact may name which of our numbers it came through, is checked, and is never edited.
+// 0722: the fact may name which of our numbers it came through, is checked, and is never edited.
 // And 0702's opt-outs: `calls` is a channel, `call` and `reply` are sources that can only opt out.
 import { PGlite } from "@electric-sql/pglite";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
@@ -90,9 +90,9 @@ ok("a grant without its words' version is refused (23514)", (await tryGrant({ wo
 ok("empty words are refused (23514)", (await tryGrant({ words: "  " })) === "23514");
 ok("a verbal grant nobody recorded is refused (23514)", (await tryGrant({ recorded_by: null })) === "23514");
 
-// ── 0720 (D-ORC93): which of our numbers the fact came through ──────────────────────────────────────
-ok("a grant may name our number it came through (D-ORC93, 0720)", (await tryGrant({ via_number: "+18775030525" })) === null);
-ok("a grant with no number of ours stays allowed — every row before 0720", (await tryGrant({ via_number: null })) === null);
+// ── 0722 (D-ORC93): which of our numbers the fact came through ──────────────────────────────────────
+ok("a grant may name our number it came through (D-ORC93, 0722)", (await tryGrant({ via_number: "+18775030525" })) === null);
+ok("a grant with no number of ours stays allowed — every row before 0722", (await tryGrant({ via_number: null })) === null);
 ok("our number must be +1 and ten digits (23514)", (await tryGrant({ via_number: "877-503-0525" })) === "23514");
 ok("a web-form grant without the signer's IP is refused (23514)", (await tryGrant({ method: "web_form", recorded_by: null })) === "23514");
 ok("a web-form grant with the signer's IP and browser is recorded",
@@ -132,7 +132,7 @@ ok("a later grant stands beside the revocation, never an edit", (await newest(D1
 // ── append-only, for the service role too ─────────────────────────────────────────────────────────
 const ROW = (await one(`select id from driver_contact_consents where driver_id = $1 order by recorded_at limit 1`, [D1])).id;
 await db.exec("set role service_role");
-ok("the number a consent came through is never edited (DC010, 0720)",
+ok("the number a consent came through is never edited (DC010, 0722)",
   (await sqlstate(`update driver_contact_consents set via_number = '+18885550100' where id = $1`, [ROW])) === "DC010");
 ok("a consent is never edited (DC010)",
   (await sqlstate(`update driver_contact_consents set state = 'revoked' where id = $1`, [ROW])) === "DC010");
