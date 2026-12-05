@@ -681,6 +681,35 @@ describe("DriversPage roster table", () => {
     expect(w.text()).not.toContain("1 selected");
   });
 
+  /**
+   * ORC-CN1c (the owner, 12-05): filter, tick, send the consent form to the ticked drivers — "every driver not
+   * signed" stays in the header. Admin only until lane Orange's "email looks cut off" rule is wired in.
+   */
+  it("lets an admin tick every driver the filters leave and open the consent form for them", async () => {
+    const w = await mountPage();
+    const shown = w.findAll("tbody tr").length;
+    await w.findAll("tbody input[type=checkbox]")[0]!.setValue(true);
+    await w.get("[data-test='select-all-matching']").trigger("click");
+    expect(w.text()).toContain(`${shown} selected`);
+    await w.get("[data-test='consent-selected-open']").trigger("click");
+    await flushPromises();
+    expect(w.get("[data-test='consent-bulk-choice']").text()).toContain(`The ${shown} drivers you selected`);
+    expect(w.find("header").find("[data-test='consent-bulk-open']").exists()).toBe(true);
+  });
+
+  it("offers the consent send to nobody but an admin while the cut-off-email rule is pending", async () => {
+    const restore = await asRole("safety_manager");
+    try {
+      const w = await mountPage();
+      expect(w.find("header").find("[data-test='consent-bulk-open']").exists()).toBe(false);
+      await w.findAll("tbody input[type=checkbox]")[0]!.setValue(true);
+      expect(w.text()).toContain("Build audit binder");
+      expect(w.find("[data-test='consent-selected-open']").exists()).toBe(false);
+    } finally {
+      restore();
+    }
+  });
+
   it("hides a column from the table when the picker turns it off", async () => {
     const w = await mountPage();
     expect(w.find("table").text()).toContain("Phone");

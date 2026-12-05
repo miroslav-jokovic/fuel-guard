@@ -38,4 +38,4 @@ alter table public.drivers add constraint drivers_email_source_check
 comment on column public.drivers.email_source is
   'Who owns drivers.email. ''mcleod'' = the TMS sweep wrote it (from McLeod name_of_spouse, char(28)).
    ''manual'' = the office typed it in Silvicom 360; the sweep never overwrites THAT COLUMN, and fills
-   it only when email is null. NULL = written before 0723, origin not recorded. D-ORC114.';
+   it only when email is null. NULL = written before 0724, origin not recorded. D-ORC114.';

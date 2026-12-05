@@ -23,9 +23,8 @@ import { describeDriverEdit } from "@/lib/format";
 import DriverReconcilePanel from "@/features/roster/DriverReconcilePanel.vue";
 import DriverAccessModal from "@/features/roster/DriverAccessModal.vue";
 import DriverRosterTable from "@/features/roster/DriverRosterTable.vue";
-import DriverBinderBar from "@/features/roster/DriverBinderBar.vue";
+import DriverSelectionBar from "@/features/roster/DriverSelectionBar.vue";
 import DriverConsentBulkSend from "@/features/roster/DriverConsentBulkSend.vue";
-import { capSelection } from "@/features/roster/binderSelection";
 import ExportHistory from "@/features/compliance/ExportHistory.vue";
 import { DRIVER_ROSTER_COLUMNS } from "@/features/roster/driverRosterColumns";
 import ColumnPicker from "@/components/ui/ColumnPicker.vue";
@@ -45,7 +44,6 @@ import { useTableColumns } from "@/composables/useTableColumns";
 import {
   SAVED_VIEW_TABLES,
   canManageDriverIdentity,
-  DQ_EXPORT_MAX_DRIVERS,
   seatedDriverIds,
   unitsByDriver,
   dqDueFilterOptions,
@@ -110,12 +108,17 @@ const reconcileOpen = ref(false);
  */
 const canBuildBinder = computed(() => session.can("roster"));
 const canSeeBinders = computed(() => session.canView("safety"));
+/**
+ * The consent form's send from the list (ORC-CN1b/CN1c). The API asks Dispatch. ⚠ ADMIN ONLY for now, by the
+ * coordinator's 12-05 hold: until lane Orange's shared "email looks cut off" rule lands and this send skips those
+ * drivers (7 McLeod addresses are cut at 28 characters), nobody but an admin is offered it. The hold is removed by
+ * dropping `session.admin` here in the merge that wires that rule in.
+ */
+const canSendConsent = computed(() => session.admin && session.can("dispatch"));
 const selected = ref<Set<string>>(new Set());
-function select(next: Set<string>) {
-  const { selected: kept, capped } = capSelection(next);
-  selected.value = kept;
-  if (capped) toast.warning("Binder limit reached", `A binder holds up to ${DQ_EXPORT_MAX_DRIVERS} drivers. Build this one, then select the rest.`);
-}
+const selectAllMatching = () => (selected.value = new Set(sorted.value.map((d) => d.id)));
+const consentMode = ref<"selected" | "unsigned" | null>(null);
+const selectedIds = computed(() => [...selected.value]);
 const bindersOpen = ref(false);
 
 /**
@@ -318,9 +321,9 @@ async function onSubmit(input: DriverInput) {
       <template #more>
         <!-- Outside the roster-manage block: an auditor reads the ledger (`safety: view`) and builds nothing. -->
         <BaseButton v-if="canSeeBinders" @click="bindersOpen = true">Audit binders</BaseButton>
-        <!-- The signed consent form, emailed to every active driver who has not signed (ORC-CN1b, D-ORC80). Outside the
-             roster block: it is Dispatch's, as the consent panel is, and gates itself on Dispatch. -->
-        <DriverConsentBulkSend />
+        <!-- The signed consent form, emailed to every active driver who has not signed (ORC-CN1b, D-ORC80); the
+             selection bar sends it to the ticked ones (CN1c). Outside the roster block: it is Dispatch's. -->
+        <BaseButton v-if="canSendConsent" data-test="consent-bulk-open" @click="consentMode = 'unsigned'">Send consent forms</BaseButton>
         <template v-if="session.can('roster')">
           <!-- Merging drivers is irreversible and granted by NAME (DRIVER_IDENTITY_ROLES, SP11), so a
                safety manager — who manages the roster — is not offered a button the API refuses. -->
@@ -390,14 +393,19 @@ async function onSubmit(input: DriverInput) {
       </template>
     </FilterBar>
 
-    <DriverBinderBar
-      v-if="canBuildBinder"
+    <DriverSelectionBar
+      v-if="canBuildBinder || canSendConsent"
       :selected="selected"
+      :matching="filtered.length"
+      :binder="canBuildBinder"
+      :consent="canSendConsent"
       @clear="selected = new Set()"
+      @select-all="selectAllMatching"
+      @send-consent="consentMode = 'selected'"
       @built="bindersOpen = canSeeBinders"
     />
     <DriverRosterTable
-      :selectable="canBuildBinder"
+      :selectable="canBuildBinder || canSendConsent"
       :selected="selected"
       :rows="pageRows"
       :columns="rosterColumns.visible.value"
@@ -412,7 +420,7 @@ async function onSubmit(input: DriverInput) {
       :page-size="ROSTER_PAGE_SIZE"
       :total="filtered.length"
       :home-times="homeTime.visible.value ? homeTime.byDriver.value : undefined" :zone="zone"
-      @update:selected="select"
+      @update:selected="selected = $event"
       @sort="onSort"
       @retry="refetch"
       @update:page="page = $event"
@@ -425,6 +433,8 @@ async function onSubmit(input: DriverInput) {
       @restore="setArchived($event, false)"
     />
     </DataWorkspace>
+
+    <DriverConsentBulkSend :mode="consentMode" :selected="selectedIds" @close="consentMode = null" />
 
     <!-- The ledger of binders built (DQ-BINDER-PLAN), opened from the header or by a build. -->
     <SlideOver :open="bindersOpen" size="xl" title="Audit binders" @close="bindersOpen = false">

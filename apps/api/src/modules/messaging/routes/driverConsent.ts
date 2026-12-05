@@ -1,6 +1,6 @@
 import { Router, type Request } from "express";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { recordOfficeStopSchema, recordVerbalConsentSchema, siteHostOf, type RecordVerbalConsentRequest } from "@silvicom/shared";
+import { driverConsentBulkScopeSchema, recordOfficeStopSchema, recordVerbalConsentSchema, siteHostOf, type DriverConsentBulkScope, type RecordVerbalConsentRequest } from "@silvicom/shared";
 import { requireAuth, requireOrg, requireSection } from "../../../middleware/auth.js";
 import { apiError, asyncHandler, validateBody } from "../../../lib/http.js";
 import { getSupabaseAdmin } from "../../../lib/supabaseAdmin.js";
@@ -43,23 +43,27 @@ export function driverConsentRouter(deps: { texter: DriverLineTexter; carrierNam
     webAppUrl: getAppLocals(req).env.WEB_APP_URL, now: new Date(),
   });
 
-  // ── ORC-CN1b, the bulk send from the driver list. Before `/:driverId`, so `forms` is never read as a driver id. ──
-  /** Who "Send consent forms" would email, and who it would skip — the count the office sees before sending. */
-  router.get(
+  // ── ORC-CN1b/CN1c, the bulk send from the driver list. Before `/:driverId`, so `forms` is never read as a driver id.
+  // POST for the plan too: a selection is up to DRIVER_CONSENT_SELECT_MAX ids, which never go in a URL (the 16 KB
+  // `.in()` URL took the follow-ups desk down, 12-03). The scope is every unsigned driver, or the ticked ones.
+  /** Who "Send consent form" would email, and who it would skip — the count the office sees before sending. */
+  router.post(
     "/forms/plan",
     requireSection("dispatch"),
+    validateBody(driverConsentBulkScopeSchema),
     asyncHandler(async (req, res) => {
-      res.json(await planConsentFormBulk(getSupabaseAdmin(getAppLocals(req).env), req.auth!.orgId!, new Date()));
+      res.json(await planConsentFormBulk(getSupabaseAdmin(getAppLocals(req).env), req.auth!.orgId!, new Date(), req.body as DriverConsentBulkScope));
     }),
   );
-  /** Email every active driver who has not signed and holds no live emailed link. The plan is re-read here. */
+  /** Email the scope's drivers who have not signed and hold no live emailed link. The plan is re-read here. */
   router.post(
-    "/forms/send-all",
+    "/forms/send",
     requireSection("dispatch"),
+    validateBody(driverConsentBulkScopeSchema),
     asyncHandler(async (req, res) => {
       const env = getAppLocals(req).env;
       const admin = getSupabaseAdmin(env);
-      res.json(await sendConsentFormBulk(admin, env, await sendCtx(req, admin)));
+      res.json(await sendConsentFormBulk(admin, env, await sendCtx(req, admin), req.body as DriverConsentBulkScope));
     }),
   );
 

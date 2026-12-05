@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FOLLOW_UP_NEEDS_CALL_LABELS, needsCall } from "./followUpNeedsCall.js";
 import { caseColour } from "./followUpCaseColour.js";
-import { OPS_HARNESS_WORDS } from "./ops/worker.js";
 import type { OpsTimelineStep } from "./ops/runTimeline.js";
 
 /**
@@ -27,9 +26,11 @@ describe("needsCall — the check cannot text this driver", () => {
     expect(needsCall(t)).toEqual({ reason: "not_agreed", why: FOLLOW_UP_NEEDS_CALL_LABELS.not_agreed, shadow: true });
   });
 
-  it("is a worker's text the harness refused for consent, in the harness's words", () => {
-    const t = timeline([step("tool", "held", { mode: "watch", holdReason: "no_consent", worker: { ...W, tool: "messaging_notify_driver", toolKind: "action", heldBy: "no_consent" } })]);
-    expect(needsCall(t)).toMatchObject({ reason: "no_consent", why: OPS_HARNESS_WORDS.no_consent, shadow: true });
+  it("reads a worker's text from its act step, as production records it: the tool step carries no mode, so it is never read", () => {
+    // ORC-C5c, 2026-12-05: a worker's tool steps are written with mode null; consent is the executor's check (harness.ts).
+    const tool = step("tool", "done", { mode: null, worker: { ...W, tool: "messaging_notify_driver", toolKind: "action", capability: "messaging.notify_driver" } });
+    expect(needsCall(timeline([tool, step("act", "would_act", { mode: "watch", detail: { wouldStop: "stopped" } })]))).toMatchObject({ reason: "stopped", shadow: true });
+    expect(needsCall(timeline([tool]))).toBeNull();
   });
 
   it("reads only the newest attempt: a driver texted since needs no call; a quiet-hours wait is not a consent stop", () => {
