@@ -1,6 +1,7 @@
 import type { FollowUpSeverity } from "./followUpRules.js";
 import type { FollowUpOutcome, FollowUpStatus } from "./followUpContract.js";
 import type { OpsRunOutcome, OpsRunState } from "./ops/runState.js";
+import { OPS_WORKER_ESCALATED } from "./ops/worker.js";
 
 /**
  * A case's colour — the one word management reads it by (OPERATIONS-ORCHESTRATOR-PLAN D-ORC9, ORC-C2).
@@ -20,6 +21,10 @@ import type { OpsRunOutcome, OpsRunState } from "./ops/runState.js";
  *   · `stale_fact …` / `missing_fact …` — the facts could not confirm it: GRAY `held_on_data` (D-ORC6).
  *   · `attempts_exhausted` — the playbook did all it may and the problem is still there: RED, and the
  *     ladder's first rung is due at once (followUpEscalation.ts).
+ *   · `worker_escalated` — an AI worker's `decide: escalate` handed the problem to a person (ORC-W1, `OPS_WORKER_ESCALATED`):
+ *     RED with its own reason, and the first rung due at once, exactly as `attempts_exhausted` (handed to lane C in
+ *     orchestrator-log 2026-12-04-orc-w1-turn.md; ORC-C5). Its own reason, not `attempts_exhausted`'s: the worker
+ *     chose to ask, it did not run out, and the desk says which.
  *   · `driver_limit` / `org_limit` — D-ORC11's limits stopped it acting: RED, a person must act instead.
  *   · `no_executor` — the system is waiting on itself (a capability with no sender yet): YELLOW.
  *   · any other hold — a playbook's own final hold, or none recorded — says nothing about the data, so the
@@ -57,6 +62,7 @@ export const CASE_COLOUR_REASONS = [
   "run_not_a_problem",
   "held_on_data",
   "attempts_exhausted",
+  "worker_escalated",
   "limit_reached",
   "no_executor",
   "snoozed",
@@ -84,6 +90,7 @@ export const CASE_COLOUR_REASON_LABELS: Record<CaseColourReason, string> = {
   run_not_a_problem: "The check found no problem",
   held_on_data: "Not enough data to confirm",
   attempts_exhausted: "The automatic check ran out of attempts",
+  worker_escalated: "The automatic check handed it to a person",
   limit_reached: "The automatic check reached its daily limit",
   no_executor: "Waiting: nothing can send this yet",
   snoozed: "Set aside",
@@ -127,6 +134,7 @@ export function heldRunVerdict(reason: string | null | undefined): CaseColourVer
   const r = reason ?? "";
   if (r.startsWith("stale_fact") || r.startsWith("missing_fact")) return v("gray", "held_on_data");
   if (r === "attempts_exhausted") return v("red", "attempts_exhausted");
+  if (r === OPS_WORKER_ESCALATED) return v("red", "worker_escalated");
   if (r === "driver_limit" || r === "org_limit") return v("red", "limit_reached");
   if (r === "no_executor") return v("yellow", "no_executor");
   return null;

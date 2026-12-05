@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { ACTION_REGISTRY, canDecideHeldAction, formatDisplayDateTime, type FollowUpDetail } from "@silvicom/shared";
+import { ACTION_REGISTRY, canDecideHeldAction, formatDisplayDateTime, workerProblem, type FollowUpDetail } from "@silvicom/shared";
 import { AppBadge, AppButton } from "@silvicom/ui";
 import { useSessionStore } from "@/stores/session";
 import { useToastStore } from "@/stores/toast";
-import { caseBadge, caseFacts, messageHeading, messageStatusText, messageTone, pendingConfirm, runRows, runStateText } from "./caseRows";
+import { caseBadge, caseFacts, messageHeading, messageStatusText, messageTone, pendingConfirm, runRows, runStateText, TURN_HEADINGS } from "./caseRows";
 import { useOpsActionDecision } from "./useFollowUps";
 
 /**
@@ -24,6 +24,8 @@ const messages = computed(() => props.detail.communications);
 const run = computed(() => props.detail.run);
 const holdLabels = computed(() => props.detail.holdLabels ?? {});
 const steps = computed(() => (run.value ? runRows(run.value, holdLabels.value) : []));
+/** The problem an AI worker handed to a person: who, and why in its own words (ORC-C5, plan §7.3). */
+const raised = computed(() => (run.value ? workerProblem(run.value.steps) : null));
 
 /**
  * Confirm or Reject the action a run prepared in `confirm` mode (ORC-C4, through ORC-K4b's route). Who may is
@@ -70,6 +72,11 @@ async function decideIt(decision: "confirm" | "reject") {
     <ul v-if="facts.length" class="space-y-1">
       <li v-for="f in facts" :key="f.key" class="text-sm text-ink-secondary" :data-test="`case-${f.key}`">{{ f.text }}</li>
     </ul>
+    <div v-if="raised" class="space-y-1 border-l-2 border-edge-subtle pl-3" data-test="case-raised">
+      <p class="text-sm text-ink-secondary">Handed to a person by {{ raised.by }}, {{ formatDisplayDateTime(raised.at) }}</p>
+      <p class="text-sm text-ink" data-test="case-raised-words">“{{ raised.words }}”</p>
+      <p v-if="raised.summary !== raised.words" class="text-xs text-ink-tertiary">What it saw: {{ raised.summary }}</p>
+    </div>
   </section>
 
   <section v-if="run" aria-labelledby="fu-run" data-test="run">
@@ -86,10 +93,19 @@ async function decideIt(decision: "confirm" | "reject") {
     </div>
     <p v-if="run.truncated" class="mt-1 text-xs text-ink-muted">Showing the latest steps; the start is cut.</p>
     <ol class="mt-2 space-y-1">
-      <li v-for="s in steps" :key="s.key" class="text-sm" data-test="run-step">
-        <span class="text-ink-secondary">{{ s.text }}</span>
-        <span class="block text-xs text-ink-tertiary">{{ s.when }}</span>
-      </li>
+      <template v-for="s in steps" :key="s.key">
+        <li v-if="s.type === 'step'" class="text-sm" data-test="run-step">
+          <span class="text-ink-secondary">{{ s.text }}</span>
+          <span class="block text-xs text-ink-tertiary">{{ s.when }}</span>
+        </li>
+        <li v-else class="text-sm border-l-2 border-edge-subtle pl-3" data-test="run-turn" :data-ended="s.ended">
+          <span class="font-medium text-ink">{{ TURN_HEADINGS[s.ended] }}</span>
+          <span class="block text-xs text-ink-tertiary">{{ s.when }}</span>
+          <ul class="mt-1 space-y-0.5">
+            <li v-for="(l, n) in s.lines" :key="n" class="text-ink-secondary" data-test="run-turn-line">{{ l }}</li>
+          </ul>
+        </li>
+      </template>
     </ol>
   </section>
 

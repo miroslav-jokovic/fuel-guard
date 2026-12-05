@@ -2,8 +2,9 @@
 // (OPERATIONS-ORCHESTRATOR-PLAN ORC-K3): the playbooks (lane P) and, per capability, the collector's executor
 // (lane M). ONE line each when a lane ships one; the runner loads exactly these.
 //
-// ORC-P1 adds the first playbook, `idling`, in Watch. No executor is registered yet: a run records what it
-// WOULD send, and any mode above Watch holds `no_executor` (ORC-K3) until lane M's executor line lands here.
+// ORC-P1 adds the first playbook, `idling`, in Watch: a run records what it WOULD send. Lane M's
+// `messaging.notify_driver` executor is registered below, so Shadow asks its doors by precheck (D-ORC110) and a
+// mode above Watch sends through it — the mode, not a missing executor, is what keeps it from sending today.
 // ORC-K6 registers lane C's `followups.open_case` (the engine's own cases open through it, D-ORC40) and hands the
 // runner its rails (opsRails.ts: D-ORC35's suppression, D-ORC38's deferral reader).
 import { dayRangeInstants, todayInZone } from "@silvicom/shared";
@@ -14,6 +15,7 @@ import { opsRouter, startOpsRunner, supabaseOpsStore, type AnyPlaybookRuntime, t
 import { openCaseExecutor, startFollowUpLadderScheduler } from "../modules/followups/index.js";
 import { orgTimezone } from "../modules/org/index.js";
 import { operationsRouter } from "../modules/insights/index.js";
+import { notifyDriverExecutorFor } from "./notifyDriverExecutor.js";
 import { feedConnectors, opsRails } from "./opsRails.js";
 import { gatherIdlingWorkerFacts, idlingRuntime, idlingWorker, idlingWorldReader } from "./playbooks/idling/index.js";
 import { callDriverExecutor } from "./voiceRails.js";
@@ -36,6 +38,7 @@ export function opsPlaybooks(env: Env): readonly AnyPlaybookRuntime[] {
 export function opsExecutors(env: Env): Readonly<Record<string, OpsActionExecutor>> {
   return {
     "followups.open_case": openCaseExecutor(getSupabaseAdmin(env)), // ORC-K6 (lane C's capability, D-ORC40): playbook and engine cases
+    "messaging.notify_driver": notifyDriverExecutorFor(env), // lane M (D-ORC65, D-ORC110): app + text together; Shadow asks its doors by precheck
     "messaging.call_driver": callDriverExecutor(env), // ORC-V1 (lane V, D-ORC75): Shadow only — it rings the office test phone
   };
 }

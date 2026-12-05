@@ -41,6 +41,11 @@ const HOS_D1 = { samsara_driver_id: "d1", samsara_vehicle_id: "s1", duty_status:
  * The idling worker's switches (D-ORC45). Absent, the engine's tables are empty: the platform switch reads as
  * disabled (fail closed, 0700), the org's idling row as the default `watch`, and the worker as never having acted.
  */
+/** The drivers' standing texts grants (0713): the line's send gate reads them beside the number's row. */
+const GRANTS = ["drv-1", "22222222-2222-4222-8222-222222222222"].map((driver_id) => (
+  { org_id: ORG, driver_id, phone: "+15555550123", channel: "texts", state: "granted", method: "verbal", recorded_at: "2026-12-01T00:00:00Z" }
+));
+
 interface OpsWorld { idling?: string; globalDisabled?: boolean; acted?: number; settingsFail?: boolean }
 
 function recorder(over: { v1?: Record<string, unknown>; mode?: string; openEpisodes?: unknown[]; numbers?: unknown[]; optOuts?: unknown[]; hos?: unknown; episodes?: (q: RecordedQuery) => unknown; ops?: OpsWorld } = {}) {
@@ -56,6 +61,7 @@ function recorder(over: { v1?: Record<string, unknown>; mode?: string; openEpiso
       driver_hos_clocks: (over.hos ?? [HOS_D1]) as never,
       drivers: [{ id: "drv-1", phone: "(555) 555-0123", samsara_driver_id: "d1" }],
       driver_text_numbers: over.numbers ?? [],
+      driver_contact_consents: GRANTS,
       driver_message_optouts: (over.optOuts ?? []) as never,
       samsara_warnings: [],
       organizations: [{ name: "Silvicom", dot_number: null, address_line1: null, city: null, state: null, postal_code: null }],
@@ -239,7 +245,7 @@ describe("idle texts — On sends (IT5, D-IT5, D-IT7)", () => {
     const org = "11111111-1111-4111-8111-111111111111";
     const driverId = "22222222-2222-4222-8222-222222222222";
     const rec = createSupabaseRecorder({
-      tables: { driver_text_numbers: AGREED, driver_message_optouts: [], organizations: [{ timezone: "America/Chicago" }] },
+      tables: { driver_text_numbers: AGREED, driver_contact_consents: GRANTS, driver_message_optouts: [], organizations: [{ timezone: "America/Chicago" }] },
       rpc: { record_communication: "comm-1" },
     });
     const t = { episodeId: "ep-new", startedAt: ELGIN, samsaraVehicleId: "s1", driverId, phone: "+15555550123", kind: "second" as const, body: "x", zones: ["America/Chicago"] };
@@ -251,7 +257,7 @@ describe("idle texts — On sends (IT5, D-IT5, D-IT7)", () => {
 
   it("the line holds the text on the gate's own zones, not on a second answer (D-ORC74)", async () => {
     const org = "11111111-1111-4111-8111-111111111111";
-    const rec = createSupabaseRecorder({ tables: { driver_text_numbers: AGREED, driver_message_optouts: [] }, rpc: { record_communication: "comm-1" } });
+    const rec = createSupabaseRecorder({ tables: { driver_text_numbers: AGREED, driver_contact_consents: GRANTS, driver_message_optouts: [] }, rpc: { record_communication: "comm-1" } });
     // Noon Central (18:00Z) is 8 am in Hawaii: a stop the gate placed nowhere (`[]`) is held by the line too.
     const t = { episodeId: "ep-new", startedAt: ELGIN, samsaraVehicleId: "s1", driverId: "22222222-2222-4222-8222-222222222222", phone: "+15555550123", kind: "first" as const, body: "x", zones: [] };
     expect(await sendIdleText(rec.client, env, org, t, NOW)).toMatchObject({ kind: "failed" });

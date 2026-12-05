@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CASE_COLOURS, type FollowUpCommunication } from "@silvicom/shared";
+import { CASE_COLOURS, type FollowUpCommunication, type OpsRunTimeline, type OpsTimelineWorker } from "@silvicom/shared";
 import { CASE_COLOUR_TONE, caseBadge, caseFacts, messageHeading, messageStatusText, messageTone, pendingConfirm, runRows, runStateText } from "./caseRows";
 
 /** ORC-C3: a follow-up read as a case — colour with its reason, its source and ladder, its messages. */
@@ -55,27 +55,52 @@ describe("the run's history (ORC-K4a's timeline)", () => {
 
   it("folds a run of identical re-checks into one row with its count and span", () => {
     const step = (kind: "detect" | "verify", outcome: "done" | "held", holdReason: string | null, createdAt: string) => ({
-      id: createdAt, kind, outcome, holdReason, stepKey: kind, attempt: 1, mode: null, principal: null, actionId: null, createdAt, detail: {},
+      id: createdAt, kind, outcome, holdReason, stepKey: kind, attempt: 1, mode: null, principal: null, actionId: null, createdAt, detail: {}, worker: null,
     });
     const rows = runRows({
       steps: [step("detect", "done", null, "2026-12-03T10:00:00Z"), step("verify", "held", "counting", "2026-12-03T10:01:00Z"), step("verify", "held", "counting", "2026-12-03T10:02:00Z")],
     });
-    expect(rows.map((r) => r.text)).toEqual(["Noticed · done", "Checked · held: counting (×2)"]);
+    expect(rows.map((r) => (r.type === "step" ? r.text : r.lines))).toEqual(["Noticed · done", "Checked · held: counting (×2)"]);
     expect(rows[1]!.when).toContain(" – ");
   });
 
   it("words a playbook's own hold as its declaration does, in the state and in the rows (ORC-C4)", () => {
     const labels = { counting: "Counting the idle minutes" };
     expect(runStateText({ state: "held", reason: "counting" }, labels)).toBe("Held — Counting the idle minutes");
-    const rows = runRows({ steps: [{ id: "1", kind: "verify", outcome: "held", holdReason: "counting", stepKey: "verify", attempt: 1, mode: null, principal: null, actionId: null, createdAt: "2026-12-03T10:01:00Z", detail: {} }] }, labels);
-    expect(rows[0]!.text).toBe("Checked · held: Counting the idle minutes");
+    const rows = runRows({ steps: [{ id: "1", kind: "verify", outcome: "held", holdReason: "counting", stepKey: "verify", attempt: 1, mode: null, principal: null, actionId: null, createdAt: "2026-12-03T10:01:00Z", detail: {}, worker: null }] }, labels);
+    expect(rows[0]!.type === "step" && rows[0]!.text).toBe("Checked · held: Counting the idle minutes");
+  });
+});
+
+describe("an AI worker's turns between the engine's steps (ORC-C5)", () => {
+  const W: OpsTimelineWorker = { round: null, tool: null, toolKind: null, factCount: null, heldBy: null, capability: null, decision: null, fallback: null };
+  const s = (id: string, kind: OpsRunTimeline["steps"][number]["kind"], worker: Partial<OpsTimelineWorker> | null, holdReason: string | null = null) => ({
+    id, kind, outcome: (holdReason ? "held" : "done") as "held" | "done", holdReason, stepKey: id, attempt: 1, mode: null, principal: "policy:idling", actionId: null,
+    createdAt: "2026-12-04T15:00:00Z", detail: {}, worker: worker && { ...W, ...worker },
+  });
+
+  it("keeps the engine's rows and makes each turn one row of sentences, in order", () => {
+    const rows = runRows({
+      steps: [
+        s("1", "detect", null),
+        s("2", "turn", { round: 1 }),
+        s("3", "tool", { tool: "vehicle_now", toolKind: "read", factCount: 2 }),
+        s("4", "decide", { decision: { outcome: "escalate", summary: "Still idling.", reason: "No reply." } }),
+        s("5", "escalate", null, "worker_escalated"),
+      ],
+    });
+    expect(rows.map((r) => (r.type === "step" ? r.text : [r.ended, ...r.lines]))).toEqual([
+      "Noticed · done",
+      ["decided", "Looked at: vehicle now", "Decided: hand it to a person — “Still idling.”", "Why a person: “No reply.”"],
+      "Escalated · held: Handed to a person",
+    ]);
   });
 });
 
 describe("the action a run waits on a person for (ORC-C4)", () => {
   const step = (outcome: "awaiting_confirm" | "acted" | "done", actionId: string | null, capability?: string) => ({
     id: `${outcome}${actionId}`, kind: "act" as const, outcome, holdReason: null, stepKey: "act", attempt: 1, mode: "confirm" as const, principal: "policy:idling",
-    actionId, createdAt: "2026-12-03T10:00:00Z", detail: capability ? { capability } : {},
+    actionId, createdAt: "2026-12-03T10:00:00Z", detail: capability ? { capability } : {}, worker: null,
   });
   const run = (state: "awaiting_confirm" | "waiting") => ({ id: "r", playbookKey: "idling", playbookVersion: 1, state, outcome: null, reason: null, dueAt: "2026-12-03T10:00:00Z", createdAt: "2026-12-03T10:00:00Z", endedAt: null });
 
