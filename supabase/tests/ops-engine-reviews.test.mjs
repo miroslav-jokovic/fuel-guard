@@ -6,8 +6,8 @@
 //     counsel's attestation — those were the promotion ladder's, and coverage is `pilotAll` or the pilot list (D-ORC64);
 //   · a harmful send demotes the playbook to watch, as policy:ops-breaker, and records ONE harm_flagged event —
 //     the need for the urgent engine case, which ORC-K6 opens through followups.open_case (lane C's ORC-C4);
-//   · a review is append-only, the newest per decision × reviewer counts, nobody grades their own approval, and
-//     only a send can be harmful;
+//   · (0723, D-ORC113) the review ledger is frozen: its writer `ops_record_review` went with the Review decisions
+//     screen (ORC-W6), and the rows that exist stay append-only — the verdict rules it kept are 0703/0707's history;
 //   · the evidence counts only the versions asked for, from when the mode was entered, with its calendar span.
 //
 // Run: node supabase/tests/ops-engine-reviews.test.mjs   (needs `pnpm --filter @silvicom/shared build:rn`)
@@ -56,7 +56,6 @@ await db.exec(`
 for (const f of MIGRATIONS) await db.exec(read(join("migrations", f)).replace(/create extension if not exists pgcrypto;?/gi, ""));
 
 const ORG = (await one(`insert into organizations (id,name) values (gen_random_uuid(),'Silvicom') returning id`)).id;
-const OTHER = (await one(`insert into organizations (id,name) values (gen_random_uuid(),'Other') returning id`)).id;
 const user = async (email) => (await one(`insert into auth.users (email) values ($1) returning id`, [email])).id;
 const OWNER = await user("owner@example.com");
 const REVIEWER = await user("reviewer@example.com");
@@ -128,14 +127,14 @@ async function sent(r, key = "first") {
 }
 const harmCheck = (r, action, key, harmful, unchecked = []) =>
   one(`select * from ops_record_harm_check($1,$2,$3,$4,$5,1,'policy:idling',$6::text[],$7::text[])`, [ORG, r.id, r.created_at, action, `harm_${key}`, harmful, unchecked]);
-const review = (u, r, key, attempt, verdict, harm = null) =>
-  one(`select * from ops_record_review($1,$2,'idling',$3,$4,$5,$6,$7,$8,'n')`, [ORG, u, r.id, r.created_at, key, attempt, verdict, harm]);
-// 0707 (engine audit 2026-12-03, defect 2): only a decision its day's seeded sample drew may be graded, so each
-// decision reviewed below is first recorded as drawn — as the API records `opsReviewSample`'s draw.
-const sampled = (r, key, attempt, playbook = "idling") =>
-  one(`select ops_record_review_sample($1,$2,'2026-11-10','seed',$3::jsonb) n`, [ORG, playbook, JSON.stringify([{ runId: r.id, runCreatedAt: r.created_at, stepKey: key, attempt }])]);
-const reviewState = (u, r, key, attempt, verdict, harm = null, playbook = "idling", org = ORG) =>
-  sqlstate(`select * from ops_record_review($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [org, u, playbook, r.id, r.created_at, key, attempt, verdict, harm]);
+// The frozen ledger's rows as production holds them (0723, D-ORC113: no writer is left). 0707: only a decision its
+// day's seeded sample drew is evidence, so each reviewed decision below is first recorded as drawn.
+const sampled = (r, key, attempt, playbook = "idling", version = 3) =>
+  db.query(`insert into ops_review_samples (org_id, playbook_key, day, seed, run_id, run_created_at, step_key, attempt, playbook_version, why)
+            values ($1,$2,'2026-11-10','seed',$3,$4,$5,$6,$7,'sampled')`, [ORG, playbook, r.id, r.created_at, key, attempt, version]);
+const review = (u, r, key, attempt, verdict, playbook = "idling", version = 3) =>
+  db.query(`insert into ops_reviews (org_id, run_id, run_created_at, step_key, attempt, playbook_key, playbook_version, reviewer, verdict)
+            values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [ORG, r.id, r.created_at, key, attempt, playbook, version, u, verdict]);
 
 // ── D-ORC33: a harmful send trips the breaker ─────────────────────────────────────────────────────────
 await save("idling", { pilotAll: true });
@@ -163,45 +162,29 @@ ok("a breaker row must name the breaker, and a person's row must name the person
   (await sqlstate(`insert into ops_promotions (org_id, playbook_key, from_mode, to_mode, evidence) values ($1,'x_y','act','watch','{}')`, [ORG])) === "23514" &&
   (await sqlstate(`insert into ops_promotions (org_id, playbook_key, from_mode, to_mode, evidence, decided_by, decided_as) values ($1,'x_y','act','watch','{}',$2,'policy:ops-breaker')`, [ORG, OWNER])) === "23514");
 
-// ── D-ORC31: reviews ──────────────────────────────────────────────────────────────────────────────────
+// ── D-ORC31, frozen by 0723 (D-ORC113): the rows stay, nothing writes them ────────────────────────────
+ok("the review writers are gone (0723, D-ORC113): nothing can add a verdict or a draw again",
+  (await one(`select count(*)::int n from pg_proc where proname in ('ops_record_review','ops_record_review_sample')`)).n === 0);
 const R2 = await run("truck-2");
 await step(R2, "first", 1, "act", "would_act");
 await sampled(R2, "first", 1);
-const rv1 = await review(REVIEWER, R2, "first", 1, "not_real");
+await review(REVIEWER, R2, "first", 1, "not_real");
 // "Newest" is created_at, then id: two inserts in the same PGlite clock tick tie, and the tie falls to a random uuid —
 // seen once as "a correction counts" failing (2026-12-04). A person's correction is never in the same tick.
 await new Promise((r) => setTimeout(r, 5));
 await review(REVIEWER, R2, "first", 1, "real");
-const rows = await all(`select verdict, playbook_version from ops_reviews where run_id=$1 order by created_at`, [R2.id]);
-ok("a review of a would_act is recorded with the step's version; a correction is a new row", rv1.demoted === false && rows.length === 2 && rows[0].playbook_version === 3);
-ok("a review cannot be edited or deleted, even by the service role",
+ok("a review cannot be edited or deleted, even by the service role: the frozen rows are evidence",
   (await sqlstate(`update ops_reviews set verdict='real'`)) === "OP001" && (await sqlstate(`delete from ops_reviews`)) === "OP001");
-ok("a review in another org, or of another playbook's decision, is refused",
-  (await reviewState(REVIEWER, R2, "first", 1, "real", null, "idling", OTHER)) === "P0002" &&
-  (await reviewState(REVIEWER, R2, "first", 1, "real", null, "tires")) === "22023");
-ok("only a send can be harmful", (await reviewState(REVIEWER, R2, "first", 1, "real", "wrong_content")) === "22023");
-await step(R2, "verify", 1, "verify", "done");
-ok("a verify that acted is not a decision to review; a held one is",
-  (await reviewState(REVIEWER, R2, "verify", 1, "real")) === "22023" &&
-  (await step(R2, "verify", 2, "verify", "held", { hold: "counting" })) && (await sampled(R2, "verify", 2)) && (await reviewState(REVIEWER, R2, "verify", 2, "not_real")) === null);
-
 const R3 = await run("truck-3");
 const prepared = (await one(`select * from ops_open_action($1,$2,$3,'first',1,'messaging.message_driver','policy:idling','{}'::jsonb)`, [ORG, R3.id, R3.created_at])).action_id;
 await step(R3, "first", 1, "act", "awaiting_confirm", { action: prepared });
 await sampled(R3, "first", 1);
-await db.query(`insert into ops_action_events (org_id, action_id, event, status, detail) values ($1,$2,'approved','pending',$3::jsonb)`, [ORG, prepared, JSON.stringify({ by: APPROVER, playbook: "idling", decided: true })]);
-ok("nobody grades an action they approved themselves (42501); someone else may",
-  (await reviewState(APPROVER, R3, "first", 1, "real")) === "42501" && (await reviewState(REVIEWER, R3, "first", 1, "real")) === null);
-
-// A reviewer's harm trips the breaker too.
-await save("idling", { mode: "confirm" }, "watch", { reviewed: 100 });
+await review(REVIEWER, R3, "first", 1, "real");
+// A send no machine check finished: the evidence counts it unchecked.
 const R4 = await run("truck-4");
-const r4send = await sent(R4, "first");
+await sent(R4, "first");
 await sampled(R4, "first", 1);
-const rh = await review(REVIEWER, R4, "first", 1, "real", "wrong_content");
-ok("a reviewer's harmful verdict demotes the playbook and is a harm_flagged event naming the reviewer",
-  rh.demoted === true && (await modeOf("idling")) === "watch" &&
-  (await one(`select detail from ops_action_events where action_id=$1 and event='harm_flagged'`, [r4send])).detail.by === `user:${REVIEWER}`);
+await review(REVIEWER, R4, "first", 1, "real");
 
 // ── D-ORC32: the evidence ─────────────────────────────────────────────────────────────────────────────
 // A fresh playbook, so `since` is the start: decisions on version 2 and 3 across days, each reviewed.
@@ -212,11 +195,8 @@ async function decisionOn(day, version, verdicts) {
     `insert into ops_playbook_steps (run_id, run_created_at, org_id, step_key, attempt, kind, outcome, playbook_version, detail, created_at)
      values ($1,$2,$3,'first',1,'act','would_act',$4,'{"playbook":"tires"}'::jsonb,$5)`,
     [r.id, r.created_at, ORG, version, `2026-11-${String(day).padStart(2, "0")}T18:00:00Z`]);
-  await sampled(r, "first", 1, "tires");
-  for (const [u, v] of verdicts) {
-    await db.query(`insert into ops_reviews (org_id, run_id, run_created_at, step_key, attempt, playbook_key, playbook_version, reviewer, verdict)
-                    values ($1,$2,$3,'first',1,'tires',$4,$5,$6)`, [ORG, r.id, r.created_at, version, u, v]);
-  }
+  await sampled(r, "first", 1, "tires", version);
+  for (const [u, v] of verdicts) await review(u, r, "first", 1, v, "tires", version);
 }
 await decisionOn(1, 3, [[REVIEWER, "real"]]);
 await decisionOn(4, 3, [[REVIEWER, "real"], [APPROVER, "cannot_tell"]]);
@@ -232,18 +212,18 @@ const v23 = await ev(2, 3);
 ok("a version that carries evidence from an older one counts both", v23.reviewed === 4 && v23.judged_real === 2 && v23.reviewed_days === 7);
 const idl = await one(`select * from ops_promotion_evidence($1,'idling',3,3,null,'UTC')`, [ORG]);
 ok("a correction counts: the reviewer's newest verdict (real, after not_real) is the one read", idl.reviewed === 3 && idl.judged_real === 3, JSON.stringify(idl));
-ok("harmful sends are counted from the machine and the reviewers, and sends with no complete check are unchecked",
-  idl.harmful_sends === 2 && idl.harm_unchecked === 1, JSON.stringify(idl));
+ok("harmful sends are counted from the machine's checks, and sends with no complete check are unchecked",
+  idl.harmful_sends === 1 && idl.harm_unchecked === 1, JSON.stringify(idl));
 
 // ── grants and RLS ────────────────────────────────────────────────────────────────────────────────────
 ok("ops_reviews has RLS on", (await one(`select relrowsecurity r from pg_class where relname='ops_reviews'`)).r === true);
-for (const fn of ["ops_record_review", "ops_record_harm_check", "ops_promotion_evidence", "ops_save_settings"]) {
+for (const fn of ["ops_record_harm_check", "ops_promotion_evidence", "ops_save_settings"]) {
   const g = await one(`select bool_or(has_function_privilege('anon', p.oid, 'execute')) a, bool_or(has_function_privilege('authenticated', p.oid, 'execute')) u,
                               bool_or(has_function_privilege('service_role', p.oid, 'execute')) s from pg_proc p where p.proname=$1`, [fn]);
   ok(`${fn} is the service role's alone`, g.a === false && g.u === false && g.s === true);
 }
 const tb = await one(`select has_function_privilege('service_role', 'public.ops_trip_breaker(uuid,text,jsonb)', 'execute') s`);
-ok("the breaker cannot be called on its own, only by the two writers that record a harm", tb.s === false);
+ok("the breaker cannot be called on its own, only by the machine's harm check (its other caller went in 0723)", tb.s === false);
 
 await db.close();
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);

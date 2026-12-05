@@ -180,6 +180,7 @@ function onFiled(payload: { documentId: string; name: string; key: string }): vo
   openKey.value = payload.key;
 }
 /** A scan dropped on one paper's card: upload it as that item, then record its dates (§5). */
+const droppable = computed(() => new Set(dropItems.value.map((i) => i.key)));
 const { uploadingKey, dropPaper } = usePaperDrop(() => props.subject, () => dropItems.value);
 async function onDrop(payload: { key: string; file: File }): Promise<void> {
   const filed = await dropPaper(payload);
@@ -228,6 +229,7 @@ const uploadOpen = ref(false);
       :releasable="false"
       :releasing-key="null"
       :uploading-key="uploadingKey"
+      :droppable="droppable"
       query-prefix="uf"
       empty-text="Nothing on file yet."
       @retry="retry"
