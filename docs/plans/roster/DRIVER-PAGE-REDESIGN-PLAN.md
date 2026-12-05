@@ -191,7 +191,9 @@ production on the next approved release.
   (edit drawer only); (c) everyone with the page. **Rec (a)**.
 - **Q-DP5 · Date of birth.** (a) masked + Show; (b) shown; (c) edit drawer only. **Rec (a)**.
 - **Q-DP6 · Default view of the file.** (a) cards; (b) list. **Rec (a)**, list one click away.
-- **Q-DP7 · The staging pass with real data (§8.6) cannot sign in.** OPEN, found 2026-12-05 in DP6.
+- **Q-DP7 · The staging pass with real data (§8.6) cannot sign in.** ANSWERED (a) 2026-12-05: the
+  owner added the Brevo key, `MAIL_PROVIDER=brevo` and the three test members to
+  `OUTBOUND_ALLOWLIST` (staging still emails nobody else), and staging was redeployed. Found 2026-12-05 in DP6.
   Every office role must enter an emailed two-step code (`twoStepRequired`), and staging sends no
   email: `/silvicom/staging/api` holds no `BREVO_API_KEY` or `RESEND_API_KEY`, so the code page says
   "Sign-in codes can't be sent right now" to the fleet-manager and dispatcher test members alike (the
@@ -285,3 +287,15 @@ production on the next approved release.
      drivers read "Date on file, no scan" there — a fixture artefact, not a defect.
   7. **Budgets** — `DriverDetailPage.vue` 273 lines (≤ 300), `SubjectFile.vue` 151;
      `QualificationSection` and `UnitFileSection` both shrank.
+- 2026-12-05 — DP6 staging walk (Q-DP7 answered), as the fleet-manager and dispatcher test members, three
+  real drivers × three tabs at 1440 px and one at 375 px, a truck, a trailer and `/compliance/:id`:
+  every role answer matched §8.1 (dispatcher: no Edit driver, no Export, no pay, Fuel tab present);
+  no horizontal scroll; the old link landed on File; the only failed API call was
+  `/api/me/notifications` (403, staging has no notifications module — expected). **Two defects real
+  data showed and fixtures did not**, fixed in this entry's PR:
+  - A MISSING restricted item drew the picture-sized "Restricted" box — five of a fleet manager's
+    eleven hiring cards. Now the box is drawn only when a paper exists; a missing one is a short card
+    with the lock on a line.
+  - Cards stretched to the tallest in their row, so short missing cards became tall empty dashed
+    boxes beside it (`sm:items-start` on the folder's list). Cards now measure 144–166 px at desk.
+  Screenshots stay out of the repo: staging holds real drivers' names and numbers (the repo is public).
