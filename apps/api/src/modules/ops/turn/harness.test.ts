@@ -19,6 +19,12 @@ describe("frameMessage (D-ORC70, D-ORC112 B9)", () => {
     expect(out).toEqual({ ok: false, why: "A slot's value carries a link; that slot cannot be used in this message." });
   });
 
+  it("tells a slot NOT read apart from one read and unknown, so the model leaves an unknown slot out instead of re-reading", () => {
+    expect(frameMessage("Near {place}.", slots, new Map())).toEqual({ ok: false, why: "{place} needs vehicle_now.place; read vehicle_now first." });
+    const unknown = new Map([["vehicle_now.place", { ...fact("vehicle_now.place", "x"), value: null }]]);
+    expect(frameMessage("Near {place}.", slots, unknown)).toEqual({ ok: false, why: "{place} is unknown for this problem (vehicle_now.place is empty); write the message without {place}." });
+  });
+
   it("refuses a filled text over the limit", () => {
     const out = frameMessage("Near {place}.", slots, facts("x".repeat(OPS_MESSAGE_MAX)));
     expect(out.ok).toBe(false);

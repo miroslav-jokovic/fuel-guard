@@ -3,8 +3,8 @@
 // stop is over, and name the message the gate's "act" means. In P1 the runner records that message as `would_act`
 // and sends nothing (Watch, D-ORC11).
 import { createHash } from "node:crypto";
-import { idleMessageTemplateKey, idleTextMessage, idlingDecision, idlingPlaybook, type IdleTextKind, type IdlingFacts, type IdlingHold } from "@silvicom/shared";
-import type { OpsPlannedAction, OpsRunRow, PlaybookRuntime } from "../../../modules/ops/index.js";
+import { idleMessageTemplateKey, idleTextMessage, idlingDecision, idlingWorkerCard, notifyDriverAction, type IdleTextKind, type IdlingFacts, type IdlingHold } from "@silvicom/shared";
+import type { OpsPlannedAction, OpsRunRow, OpsWorkerRuntime, PlaybookRuntime } from "../../../modules/ops/index.js";
 import type { ReadIdlingWorld } from "./world.js";
 
 /** The signal a run is started from: one IDLE-TEXTS episode (`idle_episodes.id`). */
@@ -13,7 +13,8 @@ export const IDLING_SOURCE_KIND = "idle_episode";
 /**
  * The message's id, chosen before the call (D-ORC14) and the same on every replay: a stop gets each kind of text
  * at most once (`dueText` gives each kind once per stop), so run + kind names one message. Formatted as an RFC
- * 9562 version-5-shaped uuid so the driver thread can store it as `messages.id` (`messaging.message_driver`, M2).
+ * 9562 version-5-shaped uuid so the driver thread can store it as `messages.id` (`messaging.notify_driver`'s app message,
+ * M2), and the same id keys its text.
  */
 export function idlingMessageId(runId: string, kind: IdleTextKind): string {
   const h = createHash("sha256").update(`idling:${runId}:${kind}`).digest("hex");
@@ -21,9 +22,16 @@ export function idlingMessageId(runId: string, kind: IdleTextKind): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
-export function idlingRuntime(readWorld: ReadIdlingWorld): PlaybookRuntime<IdlingFacts, IdlingHold> {
+/**
+ * ORC-I1: the declaration is the worker's card (version 2: one action, `messaging.notify_driver`, app + SMS together),
+ * with or without the worker. Without it, the code rule below decides alone; with it, the worker takes the turn the
+ * rails leave open and the code rule is its fallback (D-ORC54). Either way a message goes by `notify_driver`, which is
+ * what the card declares — the harness refuses an action the declaration does not list.
+ */
+export function idlingRuntime(readWorld: ReadIdlingWorld, worker?: OpsWorkerRuntime<IdlingFacts>): PlaybookRuntime<IdlingFacts, IdlingHold> {
   return {
-    contract: idlingPlaybook,
+    contract: idlingWorkerCard,
+    worker,
 
     async gather(orgId: string, run: OpsRunRow, now: Date) {
       const world = await readWorld(orgId, now);
@@ -55,7 +63,7 @@ export function idlingRuntime(readWorld: ReadIdlingWorld): PlaybookRuntime<Idlin
         {
           // The kind is the step key: a stop's first, second and evening texts are three different decisions.
           stepKey: d.send,
-          capability: "messaging.message_driver",
+          capability: notifyDriverAction.key,
           request: {
             driverId: f.driverId,
             text: idleTextMessage(f.carrier, f.unitNumber, f.idleMinutes, d.send),
