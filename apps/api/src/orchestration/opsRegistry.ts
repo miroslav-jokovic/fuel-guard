@@ -19,6 +19,7 @@ import { notifyDriverExecutorFor } from "./notifyDriverExecutor.js";
 import { opsRails } from "./opsRails.js";
 import { gatherIdlingWorkerFacts, idlingRuntime, idlingWorker, idlingWorldReader } from "./playbooks/idling/index.js";
 import { tiresRuntime, tiresWorldReader, trailerTiresRuntime, trailerTiresWorldReader } from "./playbooks/tires/index.js";
+import { callDriverExecutor } from "./voiceRails.js";
 
 /** The playbooks the runner loads. A function of env because a playbook's facts are read through the env's clients. */
 export function opsPlaybooks(env: Env): readonly AnyPlaybookRuntime[] {
@@ -45,6 +46,7 @@ export function opsExecutors(env: Env): Readonly<Record<string, OpsActionExecuto
   return {
     "followups.open_case": openCaseExecutor(getSupabaseAdmin(env)), // ORC-K6 (lane C's capability, D-ORC40): playbook and engine cases
     "messaging.notify_driver": notifyDriverExecutorFor(env), // lane M (D-ORC65, D-ORC110): app + text together; Shadow asks its doors by precheck
+    "messaging.call_driver": callDriverExecutor(env), // ORC-V1 (lane V, D-ORC75): Shadow only — it rings the office test phone
   };
 }
 

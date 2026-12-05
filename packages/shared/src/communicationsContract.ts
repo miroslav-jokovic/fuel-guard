@@ -29,7 +29,7 @@ export const COMMUNICATION_CHANNELS = [
   "sms", // Telnyx, any of the three lines (lib/sms.ts SMS_LINES)
   "push", // Expo push to our driver app
   "email", // Brevo (lib/mailer.ts)
-  "call", // a person's phone call, logged — never automated (D-ORC18)
+  "call", // a phone call: a person's, logged, or since ORC-V1 the automated driver call (`messaging.call_driver`, D-ORC75)
 ] as const;
 export type CommunicationChannel = (typeof COMMUNICATION_CHANNELS)[number];
 
@@ -45,8 +45,11 @@ export type CommunicationDirection = (typeof COMMUNICATION_DIRECTIONS)[number];
 export const COMMUNICATION_COUNTERPART_KINDS = ["driver", "user", "alert_contact", "lead", "address"] as const;
 export type CommunicationCounterpartKind = (typeof COMMUNICATION_COUNTERPART_KINDS)[number];
 
-/** D-ORC17's list, verbatim. Facts, in the order they usually happen; never a state machine. */
-export const COMMUNICATION_EVENT_KINDS = ["queued", "sent", "delivered", "read", "failed", "replied", "opted_out"] as const;
+/**
+ * D-ORC17's list, plus a call's five outcomes (D-ORC75, 0721: `answered · voicemail · no_answer · busy · completed`,
+ * `CALL_EVENT_KINDS` in driverCallContract.ts). Facts, in the order they usually happen; never a state machine.
+ */
+export const COMMUNICATION_EVENT_KINDS = ["queued", "sent", "delivered", "read", "failed", "replied", "opted_out", "answered", "voicemail", "no_answer", "busy", "completed"] as const;
 export type CommunicationEventKind = (typeof COMMUNICATION_EVENT_KINDS)[number];
 
 /** Who wrote a message: a policy principal (`policy:idling`), a person, or the system's own job. */
@@ -159,11 +162,21 @@ export type CommunicationStatus = CommunicationEventKind | "unknown";
 
 const PROGRESS: readonly CommunicationEventKind[] = ["queued", "sent", "delivered", "read", "replied"];
 
+/**
+ * A call's outcome (0721), when it has one: a voicemail beats `answered` (AMD can report a pick-up before it hears
+ * the greeting), and a call that rang out or was busy says so. `completed` only means the line closed, so it is
+ * the answer last, after the outcome it closed.
+ */
+const CALL_OUTCOMES: readonly CommunicationEventKind[] = ["voicemail", "answered", "no_answer", "busy"];
+
 export function communicationStatus(events: ReadonlyArray<{ kind: CommunicationEventKind }>): CommunicationStatus {
   const kinds = new Set(events.map((e) => e.kind));
   if (kinds.has("opted_out")) return "opted_out";
+  const call = CALL_OUTCOMES.find((k) => kinds.has(k));
+  if (call) return call;
   let furthest = -1;
   for (const k of kinds) furthest = Math.max(furthest, PROGRESS.indexOf(k));
   if (kinds.has("failed") && furthest < PROGRESS.indexOf("delivered")) return "failed";
+  if (furthest < 0 && kinds.has("completed")) return "completed";
   return furthest >= 0 ? PROGRESS[furthest]! : "unknown";
 }

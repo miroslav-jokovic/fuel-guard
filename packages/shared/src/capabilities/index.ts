@@ -1,5 +1,6 @@
 import { buildActionRegistry } from "./action.js";
 import { driverMessagingActions } from "../driverMessagingContract.js";
+import { driverCallActions } from "../driverCallContract.js";
 import { efsCardActions } from "./efs.js";
 import { followUpCaseActions } from "../followUpCaseAction.js";
 
@@ -17,5 +18,6 @@ export { EFS_CARD_ACTION_RISK, efsCardActions } from "./efs.js";
 export const ACTION_REGISTRY = buildActionRegistry([
   ...efsCardActions(),
   ...driverMessagingActions(),
+  ...driverCallActions(), // ORC-V1 (D-ORC75): messaging.call_driver
   ...followUpCaseActions(), // ORC-C4 (D-ORC40): followups.open_case
 ]);
