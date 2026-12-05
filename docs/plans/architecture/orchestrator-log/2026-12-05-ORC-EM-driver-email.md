@@ -14,9 +14,21 @@ email field. Measured on production the same day (read-only, figures only — no
 - The email is shown **nowhere** in the web app, and an office edit is **overwritten by the next sweep**: `email` is
   not one of `DRIVER_IDENTITY_FIELDS`, so editing it claims nothing.
 
-**The rule run against production (2026-12-05, read-only, counts only):** of 204 active drivers, **21** land on
-the "Email to fix" list: 14 missing, 3 cut domains (2 → gmail.com, 1 → yahoo.com) and 4 at McLeod's
-28-character limit. The 7 cut-off ones are the same 7 that sit at exactly 28 characters.
+**The rule run against production (2026-12-05, read-only, no address printed):** of 204 active drivers, **18** land
+on the "Email to fix" list: 14 missing and 4 cut off. Of the 7 values at exactly 28 characters, 3 end in a whole
+`gmail.com` and are whole — truncation removes the END of a string — so the rule does not flag them (the first
+version did, and counted 21). The 4 cut ones all end `.co`:
+
+| Domain stored | Mail server (DNS MX, 2026-12-05) | Whole address |
+|---|---|---|
+| `gmail.co` (2 drivers) | null MX (`0 .`) — refuses all mail | same + `m` → `gmail.com` |
+| `yahoo.co` (1) | null MX — refuses all mail | same + `m` → `yahoo.com` |
+| a carrier's own domain `.co` (1) | none; its `.com` receives mail on Microsoft 365 | same + `m` |
+
+Each is 28 characters, so each whole address is the same 29 with the `m` McLeod's `char(28)` dropped. None has a
+second copy in 360 (`application_invitations.email`: none of the 4 came through the application). **The whole
+addresses cannot go back into McLeod** — 29 characters do not fit — so they live in 360 as office-typed
+(`email_source = 'manual'`) and the sweep leaves them alone (D-ORC114).
 
 ## Decisions
 
@@ -59,3 +71,4 @@ should refuse an address where `emailLooksCutOff(email, emailSource)` is true, n
 | ORC-EM1 | The shared rule + this entry | — |
 | ORC-EM2 | Sweep honours the claim; PATCH claims + refuses a cut domain; driver page shows email, source and warning; Drivers list "Email to fix" filter | — (reads 0723) |
 | ORC-EM3 | Consent send refuses a cut-off address (CYAN) | — |
+| ORC-EM4 | Correct the 4 cut-off addresses above (owner asked 2026-12-05) through the audited driver PATCH, so each is a `driver.updated` row with `claimedEmail`. **Only after ORC-EM2 is on production**: before it, the next McLeod sweep writes the cut copy back. The 14 missing ones need the driver — the "Email to fix" filter is the office's list. | — |
