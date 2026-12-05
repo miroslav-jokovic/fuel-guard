@@ -794,6 +794,21 @@ Evidence: `orchestrator-log/2026-12-04-quality-audit.md`.
   `RETENTION_FORBIDDEN`. `ops_promotions` stays as the harm breaker's (0703 `ops_trip_breaker`) and the switch's
   (0714 `ops_save_settings`) ledger. ORC-W6's "drop `ops_reviews`/`ops_promotions` a release later" is replaced by
   that function drop.
+- **D-ORC118. Three full Shadow days, and none of them may show a wrong fact (coordinator 2026-12-05, on the owner's
+  delegation: "make sure we are working really precise ... we don't want to call or text drivers with wrong and
+  incorrect data").** The owner asked whether Shadow could be shortened to one day or skipped; the coordinator chose
+  to keep D-ORC111's three days (`OPS_SHADOW_DAYS_NEEDED = 3`, unchanged), first eligible `on` Tue 12-08, and adds a
+  precision bar the count alone does not give:
+  1. Each Shadow day's comparison (ORC-I2, lanes P + R) is read by the coordinator, and **every** stop where the
+     worker and the old rule disagree is explained in that day's log entry.
+  2. A **wrong-fact case** is any would-be text or call whose driver, truck, place, idle minutes or duty status does
+     not match the records at that moment (wrong pairing, stale reading, another driver's truck). The bar is **zero**.
+     One wrong-fact case stops the count; the cause is fixed and released, and the three days start again from that
+     release.
+  3. Calls stay on the office phone (`VOICE_SHADOW_TO`) until idling texts have run `on` for three days with zero
+     wrong-fact cases; then the owner is asked about calls separately.
+  4. `on` still needs D-ORC112's person-confirmed labels and the consent rows (D-ORC83). The owner moved both to
+     after the build (2026-12-05), so the switch date follows them; it is not waived.
 
 ### Driver email the consent form can trust (lane ORANGE, D-ORC114–D-ORC116, Q-ORC53)
 
