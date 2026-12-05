@@ -48,7 +48,7 @@ export function wouldClaimFromTelematics(
 }
 
 /**
- * The driver fields a reader may edit IN PLACE, without a warning and without a claim (D-ROS2, Q4).
+ * The office's own driver fields: edited without a warning and without a claim (D-ROS2, Q4).
  *
  * ── THE TWO TESTS A FIELD HAS TO PASS ───────────────────────────────────────────────────────────
  * **No sync owns it.** McLeod's `driverPatch` refreshes name, licence, medical card, hire date, date
@@ -63,29 +63,28 @@ export function wouldClaimFromTelematics(
  * clock; `date_of_birth` is screening identity; `cdl_*` and `medical_*` are what an auditor reads;
  * `pay_*` and `settlement_company` are money. Those are edits somebody should have to mean.
  *
- * ── WHERE EACH KIND OF EDIT LIVES, WHICH IS THE ANSWER TO Q8 ────────────────────────────────────
- * These fields are editable on the RECORD PAGE, in place. Everything dangerous — the identity fields
- * and the lifecycle fields — stays in the roster's drawer, which warns before it claims and reports
- * what the edit meant afterwards (R6a). **No field is editable in two places**, which is the whole
- * point: a second editor for the same field is the duplication D-ROS11 exists to prevent, and
- * `DRIVER_INLINE_EDITABLE` is the boundary between the two surfaces rather than a third opinion.
+ * ── WHERE THEY ARE EDITED (DRIVER-PAGE-REDESIGN-PLAN D-DP6, 2026-12-05) ──────────────────────────
+ * Until DP5 these were the record page's IN-PLACE fields ("DRIVER_INLINE_EDITABLE") and the roster's
+ * drawer held the dangerous ones — two editors, split so that no field had both. The page now reads
+ * first and edits in ONE drawer (`DriverForm`), with two sections: the warned identity and lifecycle
+ * fields, and these. The list survives the move because its two tests still decide something — which
+ * fields that drawer edits with no warning — and the rule it stood for is unchanged: **no field is
+ * offered twice**, now between the drawer's two sections rather than between two surfaces.
  *
- * ⚠ **`employee_id` is NOT here, and it passes both tests above.** It has no sync owner and nothing
- * legal turns on it — but the roster's drawer already edits it, and it is needed there because that
- * drawer also CREATES drivers. So this list is not "fields that would be safe to edit in place"; it
- * is "fields the record page owns", and a field that already has an editor does not get a second
- * one. The first draft had it in both, and "the drawer and the record page do not both offer the
- * same field" in `apps/api/src/driverFieldOwnership.test.ts` is what caught it.
+ * ⚠ **`employee_id` is NOT here, and it passes both tests above.** The drawer's identity section
+ * already edits it (that section also CREATES drivers), and a field that already has a place does not
+ * get a second one. The first draft had it in both, and "the drawer's warned and unwarned sections do
+ * not offer the same field" in `apps/api/src/driverFieldOwnership.test.ts` is what catches it.
  */
-export const DRIVER_INLINE_EDITABLE = [
+export const DRIVER_OFFICE_FIELDS = [
   "phone_alt",
   "emergency_contact_name",
   "emergency_contact_phone",
   "emergency_contact_relation",
   "eld_id",
 ] as const;
-export type DriverInlineEditableField = (typeof DRIVER_INLINE_EDITABLE)[number];
+export type DriverOfficeField = (typeof DRIVER_OFFICE_FIELDS)[number];
 
-/** True when this field may be edited in place. Never a hand-written check at a call site. */
-export const isDriverInlineEditable = (field: string): field is DriverInlineEditableField =>
-  (DRIVER_INLINE_EDITABLE as readonly string[]).includes(field);
+/** True when this field is the office's own (no warning, no claim). Never a hand-written check. */
+export const isDriverOfficeField = (field: string): field is DriverOfficeField =>
+  (DRIVER_OFFICE_FIELDS as readonly string[]).includes(field);

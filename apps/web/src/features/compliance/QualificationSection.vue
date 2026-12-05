@@ -7,7 +7,6 @@ import { useSessionStore } from "@/stores/session";
 import { useToastStore } from "@/stores/toast";
 import { useDriverFile } from "./useDriverFile";
 import DocumentDropCard from "@/components/files/DocumentDropCard.vue";
-import ScreeningIdentityCard from "@/features/compliance/ScreeningIdentityCard.vue";
 import RequirementDrawer from "@/components/files/RequirementDrawer.vue";
 import CertificationHistory from "@/components/files/CertificationHistory.vue";
 import DocumentPreview from "@/components/DocumentPreview.vue";
@@ -190,10 +189,6 @@ const uploadOpen = ref(false);
 
 <template>
   <div class="space-y-6">
-
-    <!-- Above the file on purpose: a driver with no date of birth cannot be screened at all, which is
-         upstream of every paper below (PSP-PLAN.md P0). Moves to the Overview tab in DP5 (D-DP7). -->
-    <ScreeningIdentityCard :driver="driverQ.data.value ?? null" />
 
     <SubjectFile
       :rows="rows"

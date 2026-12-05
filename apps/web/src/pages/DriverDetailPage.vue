@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { dispatchHoldNotice, DRIVER_TYPE_LABELS, type DriverType } from "@silvicom/shared";
 import StatusBadge from "@/components/StatusBadge.vue";
-import { AppCallout, AppCard as BaseCard, AppTabs, type TabItem, FactList, type Fact, QueryState, isNotFound } from "@silvicom/ui";
+import { AppButton as BaseButton, AppCallout, AppCard as BaseCard, AppTabs, type TabItem, FactList, type Fact, QueryState, isNotFound } from "@silvicom/ui";
 import {
   DRIVER_PAGE_SECTIONS,
   relocatedSectionPath,
@@ -19,7 +19,8 @@ import ExportButton from "@/components/ExportButton.vue";
 import QualificationSection from "@/features/compliance/QualificationSection.vue";
 import DriverAttentionCard from "@/features/compliance/DriverAttentionCard.vue";
 import SevenDayStatementSection from "@/features/roster/SevenDayStatementSection.vue";
-import DriverContactSection from "@/features/roster/DriverContactSection.vue";
+import DriverOverview from "@/features/roster/DriverOverview.vue";
+import DriverEditDrawer from "@/features/roster/DriverEditDrawer.vue";
 import DriverFuelSection from "@/features/roster/DriverFuelSection.vue";
 import HolderEquipmentCard from "@/features/inventory/HolderEquipmentCard.vue";
 import ChatAboutCard from "@/features/chat/ChatAboutCard.vue";
@@ -112,6 +113,14 @@ function setSection(s: Section): void {
 // DE2b: the tablets this driver holds come from the shop's assets route (`maintenance: view`), which a
 // recruiter on this page may not hold — so the card is the matrix's answer, not everybody's.
 const canSeeEquipment = computed(() => session.canView("maintenance"));
+/**
+ * Who may edit this driver — the API's own answer, mirrored: `canWriteDriver` on the PATCH is roster
+ * `manage` OR recruitment `manage` (a recruiter edits the applicant's row), while status and the
+ * shared-login switch are roster `manage` alone (drivers.ts). Pay follows the roster grant too
+ * (Q-DP4 (a)). Read from the session's section answers, never from a role name.
+ */
+const canEdit = computed(() => session.can("roster") || session.can("recruitment"));
+const editOpen = ref(false);
 const toast = useToastStore();
 const requestBinder = useRequestBinder();
 async function exportWholeFile(): Promise<void> {
@@ -182,6 +191,7 @@ const facts = computed<Fact[]>(() => {
         <!-- The driver's notes (UNIT-NOTES-PLAN D-UN12): the drawer the roster's Notes cell opens. -->
         <NotesButton v-if="driver" kind="driver" :id="id" :label="driver.full_name" />
         <HomeTimeButton v-if="driver" :driver-id="id" />
+        <BaseButton v-if="driver && canEdit" @click="editOpen = true">Edit driver</BaseButton>
       </template>
       <template v-if="session.can('roster') && !missing" #more>
         <!-- The §391.51 export, whichever tab is open. Its scope sentence is the page's title — the driver
@@ -247,9 +257,8 @@ const facts = computed<Fact[]>(() => {
         <DriverFuelSection v-else-if="section === 'fuel'" :driver-id="id" />
 
         <template v-else>
-          <!-- D-ROS1's "the record page writes", scoped by D-ROS2 — DP5 turns these into read-only cards
-               with one Edit drawer (D-DP6). -->
-          <DriverContactSection :driver="driver" />
+          <!-- Read first, edit in ONE place (D-DP6): the cards are read-only and every Edit opens the drawer. -->
+          <DriverOverview :driver="driver" :can-edit="canEdit" :can-see-pay="session.can('roster')" @edit="editOpen = true" />
           <!-- §395.8(j)(2) — a record about EMPLOYMENT, not about hiring (R7 left it here). -->
           <SevenDayStatementSection :driver-id="id" />
           <HolderEquipmentCard v-if="canSeeEquipment" :target="{ kind: 'driver', id, label: driver.full_name }" />
@@ -258,6 +267,7 @@ const facts = computed<Fact[]>(() => {
         </template>
       </div>
     </template>
+    <DriverEditDrawer v-if="driver" :open="editOpen" :driver="driver" :lifecycle="session.can('roster')" @close="editOpen = false" />
     <NotesDrawer />
   </div>
 </template>

@@ -58,8 +58,10 @@ vi.mock("@/lib/api", () => ({
     path.endsWith("/dispatch-hold") ? { ok: true, data: hold.value } : { ok: true, data: { driver: driver.value } }),
 }));
 const fuelReader = vi.hoisted(() => ({ value: true }));
+/** The sections this reader MANAGES — `can(section)`; everything is viewable. */
+const manages = vi.hoisted(() => ({ value: new Set(["roster", "recruitment"]) }));
 vi.mock("@/stores/session", () => ({
-  useSessionStore: () => ({ can: () => true, canView: (s: string) => s !== "fuel" || fuelReader.value }),
+  useSessionStore: () => ({ can: (s: string) => manages.value.has(s), canView: (s: string) => s !== "fuel" || fuelReader.value }),
 }));
 vi.mock("@/stores/toast", () => ({ useToastStore: () => ({ success: vi.fn(), error: vi.fn() }) }));
 vi.mock("@/composables/useDqExports", async () => {
@@ -75,7 +77,8 @@ const STUBS = {
   QualificationSection: { props: ["driverId"], template: '<div data-testid="qualification" />' },
   DriverAttentionCard: { name: "DriverAttentionCard", props: ["driverId"], emits: ["openFile"], template: '<div data-testid="attention" />' },
   DriverFuelSection: { props: ["driverId"], template: '<div data-testid="fuel" />' },
-  DriverContactSection: { props: ["driver"], template: '<div data-testid="contact" />' },
+  DriverOverview: { name: "DriverOverview", props: ["driver", "canEdit", "canSeePay"], emits: ["edit"], template: '<div data-testid="contact" />' },
+  DriverEditDrawer: { name: "DriverEditDrawer", props: ["open", "driver", "lifecycle"], template: '<div data-testid="edit-drawer" :data-open="open" />' },
   SevenDayStatementSection: { props: ["driverId"], template: '<div data-testid="seven-day" />' },
   BaseChart: { template: "<div />" },
   DataTable: { template: "<table />" },
@@ -104,6 +107,7 @@ const mountAt = async (query = "") => {
 
 beforeEach(() => {
   fuelReader.value = true;
+  manages.value = new Set(["roster", "recruitment"]);
   hold.value = { held: false, cause: null, violationOn: null };
   requestBinder.mockReset();
   requestBinder.mockResolvedValue(undefined);
@@ -143,6 +147,40 @@ describe("DriverDetailPage — the header and the facts lead (D-DP3, D-DP4)", ()
     w.findComponent({ name: "DriverAttentionCard" }).vm.$emit("openFile");
     await flushPromises();
     expect(router.currentRoute.value.query.section).toBe("qualification");
+  });
+});
+
+describe("DriverDetailPage — one Edit driver drawer (D-DP6)", () => {
+  const editButton = (w: Awaited<ReturnType<typeof mountAt>>["w"]) => w.findAll("button").find((b) => b.text() === "Edit driver");
+
+  it("opens the drawer from the header, with the reader's lifecycle answer", async () => {
+    const { w } = await mountAt();
+    await editButton(w)!.trigger("click");
+    const drawer = w.findComponent({ name: "DriverEditDrawer" });
+    expect(drawer.props("open")).toBe(true);
+    expect(drawer.props("lifecycle")).toBe(true);
+  });
+
+  it("opens the same drawer from an Overview card's Edit", async () => {
+    const { w } = await mountAt();
+    w.findComponent({ name: "DriverOverview" }).vm.$emit("edit");
+    await flushPromises();
+    expect(w.findComponent({ name: "DriverEditDrawer" }).props("open")).toBe(true);
+  });
+
+  it("lets a recruiter edit, without status or pay — the API's own split", async () => {
+    manages.value = new Set(["recruitment"]);
+    const { w } = await mountAt();
+    expect(editButton(w)).toBeTruthy();
+    expect(w.findComponent({ name: "DriverEditDrawer" }).props("lifecycle")).toBe(false);
+    expect(w.findComponent({ name: "DriverOverview" }).props("canSeePay")).toBe(false);
+  });
+
+  it("offers no edit to a reader who manages neither the roster nor recruiting", async () => {
+    manages.value = new Set();
+    const { w } = await mountAt();
+    expect(editButton(w)).toBeUndefined();
+    expect(w.findComponent({ name: "DriverOverview" }).props("canEdit")).toBe(false);
   });
 });
 

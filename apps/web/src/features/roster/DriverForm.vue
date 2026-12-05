@@ -1,20 +1,43 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from "vue";
 import {
+  dateOfBirthIssue,
   driverInputSchema,
   wouldClaimFromTelematics,
+  DRIVER_OFFICE_FIELDS,
   DRIVER_STATUSES,
-  type Driver,
+  type DriverDetail,
   type DriverInput,
+  type DriverOfficeField,
+  type DriverUpdateRequest,
 } from "@silvicom/shared";
-import { AppCallout, AppSelect } from "@silvicom/ui";
+import { AppCallout, AppDateField, AppSelect } from "@silvicom/ui";
 import { AppInput as BaseInput } from "@silvicom/ui";
 import { AppFormField as FormField } from "@silvicom/ui";
+import { useOrgToday } from "@/composables/useOrgTimezone";
 
+/** What the form reads off a driver: the roster's list row and the page's detail record both carry it. */
+type Editable = { full_name: string; employee_id: string | null; phone: string | null; status: string; identity_source?: string | null };
 const props = defineProps<{
-  driver?: Driver | null;
+  driver?: Editable | null;
+  /**
+   * The driver's full record, from the driver page's Edit driver drawer (DRIVER-PAGE-REDESIGN-PLAN
+   * D-DP6). With it the form also edits the office's own fields and the date of birth — the two
+   * editors DP5 retired (the page's inline contact form, `ScreeningIdentityCard`). Without it (the
+   * roster's list row, which does not carry those columns) they are not drawn: a blank "Alternate
+   * phone" over a driver who has one would read as "none on file", and a value typed into it would
+   * overwrite one the reader never saw.
+   */
+  detail?: DriverDetail | null;
+  /**
+   * May this reader move the driver through their employment lifecycle? The API refuses `status` to
+   * anybody without roster `manage` (drivers.ts, migration 0213) — a recruiter edits a driver but does
+   * not end their employment — so the select is shown read-only rather than offered and refused.
+   */
+  lifecycle?: boolean;
 }>();
-const emit = defineEmits<{ submit: [input: DriverInput] }>();
+/** `more` holds only what changed among the detail fields — an audit row per edit, not per field shown. */
+const emit = defineEmits<{ submit: [input: DriverInput, more: DriverUpdateRequest | null] }>();
 
 const form = reactive({
   full_name: props.driver?.full_name ?? "",
@@ -24,6 +47,37 @@ const form = reactive({
 });
 
 const errors = ref<Record<string, string>>({});
+
+/** Labels live here, next to the inputs; the LIST lives in shared, where its rule is checked. */
+const OFFICE_LABELS: Record<DriverOfficeField, string> = {
+  phone_alt: "Alternate phone",
+  emergency_contact_name: "Emergency contact",
+  emergency_contact_relation: "Relationship",
+  emergency_contact_phone: "Emergency contact phone",
+  eld_id: "ELD id",
+};
+const office = reactive<Record<string, string>>(
+  Object.fromEntries(DRIVER_OFFICE_FIELDS.map((f) => [f, String(props.detail?.[f] ?? "")])),
+);
+const dob = ref(props.detail?.date_of_birth ?? "");
+const orgToday = useOrgToday();
+// In a computed, so it is the carrier's day once the zone loads (ScreeningIdentityCard's rule, moved).
+const dobError = computed(() => (dob.value ? dateOfBirthIssue(dob.value, orgToday()) : null));
+
+/**
+ * The detail fields that changed, trimmed, a cleared one as null rather than "" — what the retired
+ * inline form sent, so the audit log reads the same as before the move.
+ */
+function changedDetail(): DriverUpdateRequest | null {
+  const d = props.detail;
+  if (!d) return null;
+  const patch: Record<string, string | null> = {};
+  for (const f of DRIVER_OFFICE_FIELDS) {
+    if ((office[f] ?? "") !== String(d[f] ?? "")) patch[f] = office[f]!.trim() || null;
+  }
+  if (dob.value !== (d.date_of_birth ?? "")) patch.date_of_birth = dob.value || null;
+  return Object.keys(patch).length ? (patch as DriverUpdateRequest) : null;
+}
 
 /**
  * What the reader is about to change — and therefore what this edit will MEAN (D-ROS4, R6a).
@@ -47,6 +101,7 @@ const claimsFromTelematics = computed(
 );
 
 function onSubmit() {
+  if (dobError.value) return;
   const result = driverInputSchema.safeParse({ ...form });
   if (!result.success) {
     const map: Record<string, string> = {};
@@ -58,7 +113,7 @@ function onSubmit() {
     return;
   }
   errors.value = {};
-  emit("submit", result.data);
+  emit("submit", result.data, changedDetail());
 }
 </script>
 
@@ -87,8 +142,28 @@ function onSubmit() {
     <FormField label="Status">
       <AppSelect
         v-model="form.status"
+        :disabled="lifecycle === false"
         :options="DRIVER_STATUSES.map((s) => ({ value: s, label: s }))"
       />
     </FormField>
+
+    <template v-if="detail">
+      <!-- The office's own fields: no sync writes them, so they save with no warning (D-ROS2). -->
+      <section class="space-y-4 border-t border-edge-subtle pt-4" aria-labelledby="driver-form-contact">
+        <h3 id="driver-form-contact" class="text-sm font-semibold text-ink">Contact</h3>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <FormField v-for="field in DRIVER_OFFICE_FIELDS" :key="field" v-slot="{ id }" :label="OFFICE_LABELS[field]">
+            <BaseInput :id="id" v-model="office[field]" />
+          </FormField>
+        </div>
+      </section>
+      <!-- What a driving-record lookup matches on (PSP-PLAN.md P0); never written to the audit log by value. -->
+      <section class="space-y-4 border-t border-edge-subtle pt-4" aria-labelledby="driver-form-screening">
+        <h3 id="driver-form-screening" class="text-sm font-semibold text-ink">Screening</h3>
+        <FormField v-slot="{ id }" label="Date of birth" :error="dobError ?? undefined">
+          <AppDateField :id="id" v-model="dob" :invalid="Boolean(dobError)" />
+        </FormField>
+      </section>
+    </template>
   </form>
 </template>

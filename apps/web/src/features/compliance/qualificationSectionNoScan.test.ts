@@ -40,7 +40,7 @@ async function rowFor(key: string): Promise<Row | undefined> {
   await router.isReady();
   const w = mount(QualificationSection, {
     props: { driverId: "d1" },
-    global: { plugins: [router], stubs: { SubjectFile, SlideOver: true, ScreeningIdentityCard: true, DocumentDropCard: true, CertificationHistory: true, RequirementDrawer: true, DocumentPreview: true } },
+    global: { plugins: [router], stubs: { SubjectFile, SlideOver: true, DocumentDropCard: true, CertificationHistory: true, RequirementDrawer: true, DocumentPreview: true } },
   });
   await flushPromises();
   return (w.findComponent(SubjectFile).props("rows") as Row[]).find((r) => r.key === key);
