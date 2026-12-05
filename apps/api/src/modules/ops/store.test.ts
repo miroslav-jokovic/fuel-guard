@@ -115,4 +115,15 @@ describe("ops store (ORC-K3) — org-scoped, and the global switch fails closed"
     expect(await store.runsForSources(ORG, "idling", "idle_episode", ["e1"], "2026-12-02T15:00:00Z")).toHaveLength(1001);
     expectOrgScoped(rec, ORG);
   });
+
+  it("a turn step goes through 0715 ops_record_turn, which also counts its tokens into the month; other kinds through ops_record_step", async () => {
+    const rec = createSupabaseRecorder({ rpc: () => [{ step_id: "s1", replayed: false }] });
+    const store = supabaseOpsStore(rec.client);
+    const ai = { model: "claude-opus-5-5", requestedModel: "claude-opus-5-5", promptVersion: 1, inputTokens: 10, cacheReadTokens: 20, cacheWriteTokens: 0, outputTokens: 5, costMicroUsd: 1, latencyMs: 9, stopReason: "tool_use", fellBack: false, toolErrors: 0 };
+    await store.recordStep({ orgId: ORG, run, stepKey: "turn_1", attempt: 1, kind: "turn", outcome: "done", principal: "policy:idling", ai, detail: { round: 1 } });
+    await store.recordStep({ orgId: ORG, run, stepKey: "decide", attempt: 1, kind: "decide", outcome: "done", principal: "policy:idling" });
+    expect(rec.rpcs().map((r) => r.fn)).toEqual(["ops_record_turn", "ops_record_step"]);
+    expect(rec.rpcs()[0]!.args).toMatchObject({ p_org: ORG, p_run: run.id, p_step_key: "turn_1", p_outcome: "done", p_ai: ai, p_playbook_version: 1 });
+    expect(rec.rpcs()[0]!.args).not.toHaveProperty("p_kind");
+  });
 });

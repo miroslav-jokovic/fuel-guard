@@ -1,9 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { notifyDriverAction, notifyDriverOutcome, type DriverSendOutcome, type NotifyDriverInput, type NotifyDriverOutcome } from "@silvicom/shared";
+import { notifyDriverAction, notifyDriverOutcome, notifyWouldStop, type DriverSendOutcome, type NotifyDriverInput, type NotifyDriverOutcome } from "@silvicom/shared";
 import type { Env } from "../../../env.js";
 import type { DriverLineTexter } from "../driverLine.js";
-import { messageDriver } from "./messageDriver.js";
-import { textDriver } from "./textDriver.js";
+import { messageDriver, messageDriverPrecheck } from "./messageDriver.js";
+import { textDriver, textDriverPrecheck } from "./textDriver.js";
 
 /**
  * `messaging.notify_driver` (OPERATIONS-ORCHESTRATOR-PLAN D-ORC65, D-ORC55; ORC-CN0): one message id, sent to the
@@ -39,6 +39,24 @@ export async function notifyDriver(
   const app = await oneChannel("app", input.messageId, () => messageDriver(admin, ctx, input));
   const sms = await oneChannel("sms", input.messageId, () => textDriver(admin, env, texter, ctx, input));
   return notifyDriverOutcome(app, sms);
+}
+
+/**
+ * D-ORC110: what `notifyDriver` would come to, asked without sending — each channel's own precheck (the same
+ * checks its send runs first), folded by `notifyWouldStop`. Null = it would reach the driver; else the reason the
+ * runner records on Shadow's `would_act` step (`opted_out`, `quiet_hours`, `not_agreed`, `stopped` …).
+ */
+export async function notifyDriverPrecheck(
+  admin: SupabaseClient,
+  env: Env,
+  texter: DriverLineTexter,
+  ctx: { orgId: string; carrier: string; now?: Date },
+  raw: NotifyDriverInput,
+): Promise<string | null> {
+  const input = notifyDriverAction.input.parse(raw);
+  const app = await messageDriverPrecheck(admin, ctx, input);
+  const sms = await textDriverPrecheck(admin, env, texter, ctx, input);
+  return notifyWouldStop(app, sms);
 }
 
 async function oneChannel(name: "app" | "sms", messageId: string, send: () => Promise<DriverSendOutcome>): Promise<DriverSendOutcome> {

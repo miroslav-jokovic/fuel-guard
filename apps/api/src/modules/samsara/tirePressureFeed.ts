@@ -1,6 +1,6 @@
 /**
  * Truck tire pressure (OPERATIONS-ORCHESTRATOR-PLAN D-ORC21.2, step ORC-P3): the TPMS poll, and the reads the
- * `tires` playbook makes of what it keeps. Owns `tire_pressure_baselines` and `tire_pressure_episodes` (0719).
+ * `tires` playbook makes of what it keeps. Owns `tire_pressure_baselines` and `tire_pressure_episodes` (0720).
  *
  * ── WHAT A POLL DOES ─────────────────────────────────────────────────────────────────────────────────────
  * `GET /readings/latest` for every tire reading id (`TIRE_POSITIONS`, five per request — Samsara answers 400 above
@@ -282,7 +282,7 @@ export async function syncTirePressure(
 
 /**
  * Started by `startSamsaraScheduler` (lane `general`, one process fleet-wide). First poll at five minutes: the
- * deploy window can serve this code before 0719 exists, and a poll inside it fails and is repeated by the next.
+ * deploy window can serve this code before 0720 exists, and a poll inside it fails and is repeated by the next.
  */
 export function startTirePressureTier(env: Env): void {
   startTier(env, "tires", 300_000, env.SAMSARA_TIRES_SYNC_MINUTES * 60_000, async (admin) => {

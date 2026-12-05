@@ -2379,7 +2379,7 @@ async function main() {
         `select '${org}', ${adsLatest("ads_campaigns", org)}, 1, '{}', '[]', 'agent', ` +
         // ad_generations has no created_at (its clock is started_at), so `adsLatest` cannot order it.
         `(select id from ad_generations where org_id = '${org}' order by started_at desc limit 1);`,
-      // 0719 (ORC-T1): a tire position is shape-checked (`axle1tirefromleft1`), and an episode needs two low
+      // 0720 (ORC-T1): a tire position is shape-checked (`axle1tirefromleft1`), and an episode needs two low
       // readings (D-ORC21.2) — CHECKs the seeder's generic values cannot meet. Each names its own truck.
       tire_pressure_baselines: (org) =>
         `with v as (insert into vehicles (org_id, unit_number, fuel_type, tank_capacity_gal) values ('${org}', 'rls ' || gen_random_uuid(), 'diesel', 100) returning id) ` +

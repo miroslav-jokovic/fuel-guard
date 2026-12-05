@@ -1,4 +1,4 @@
--- Silvicom 360 — 0719 ORC-P3: truck tire pressure, kept as a per-position baseline and low-pressure episodes
+-- Silvicom 360 — 0720 ORC-P3: truck tire pressure, kept as a per-position baseline and low-pressure episodes
 -- (docs/plans/architecture/OPERATIONS-ORCHESTRATOR-PLAN.md D-ORC21.2, step ORC-P3; orchestrator-log
 -- 2026-12-04-ORC-T1-detector.md)
 --
@@ -52,7 +52,7 @@ create table if not exists public.tire_pressure_baselines (
 );
 alter table public.tire_pressure_baselines enable row level security;
 comment on table public.tire_pressure_baselines is
-  'ORC-P3 (0719, D-ORC21.2): per truck × tire position, the newest TPMS reading and the position''s baseline (an estimate of its usual pressure from its own healthy readings), overwritten each poll. Service-role only (RLS, no policies).';
+  'ORC-P3 (0720, D-ORC21.2): per truck × tire position, the newest TPMS reading and the position''s baseline (an estimate of its usual pressure from its own healthy readings), overwritten each poll. Service-role only (RLS, no policies).';
 
 create table if not exists public.tire_pressure_episodes (
   id uuid primary key default gen_random_uuid(),
@@ -79,4 +79,4 @@ create unique index if not exists tire_pressure_episodes_one_open
 create index if not exists tire_pressure_episodes_org_started_idx on public.tire_pressure_episodes (org_id, started_at desc);
 alter table public.tire_pressure_episodes enable row level security;
 comment on table public.tire_pressure_episodes is
-  'ORC-P3 (0719, D-ORC21.2): one row per truck tire low-pressure episode — two low readings ≥ 10 min apart, dropouts ignored — the tires playbook''s signal. Service-role only (RLS, no policies).';
+  'ORC-P3 (0720, D-ORC21.2): one row per truck tire low-pressure episode — two low readings ≥ 10 min apart, dropouts ignored — the tires playbook''s signal. Service-role only (RLS, no policies).';

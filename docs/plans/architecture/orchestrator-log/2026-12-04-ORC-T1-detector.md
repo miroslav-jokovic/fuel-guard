@@ -6,8 +6,7 @@ D-ORC89 (trucks on the factory TPMS they already have, nothing bought), D-ORC79 
 ## What this slice is
 
 ORC-P3's detector, uncommitted since 2026-12-03 (`~/Projects/orc-p3-tires-2026-12-03.patch`), applied onto main
-after I1 (#3040, `ede5b8a96`) and renumbered `0711` → **`0719`** (the next free number on main; no open PR
-claimed a migration when checked). It is the half of T1 that has to run first: the plan's replay is "over the
+after I1 (#3040, `ede5b8a96`) and renumbered `0711` → **`0720`** (0719 went to #3041, the lower PR number, per the coordinator). It is the half of T1 that has to run first: the plan's replay is "over the
 readings recorded since its collector starts" (raw readings are not stored, v1 §9), so every day the collector is
 not live is a day the replay cannot see.
 
