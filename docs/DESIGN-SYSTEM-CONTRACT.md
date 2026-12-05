@@ -916,7 +916,7 @@ All of these pass `lint:tokens`. They are structural and typographic violations,
 
 ### 8.3 Vocabulary rule the compliance rewrite established (D4)
 
-Driver-qualification status words come from `lib/badges.ts` — `dqItemBadge` (OK / Expiring / Blocked) and `dqFileBadge` (OK / Blocked / Not started) — and from nowhere else. A `.vue` file carrying its own DQ status string literal is the regression to reject in review; the four-vocabulary drift this replaced is documented in `docs/plans/safety-dqf/DQF-EXECUTION-PLAN.md` D4.
+Driver-qualification status words come from `lib/badges.ts` — `dqItemBadge` (On file / Expiring / Expired / Missing — one paper; until 2026-12-05 a missing paper read "Blocked", changed by `docs/plans/roster/DRIVER-PAGE-REDESIGN-PLAN.md` Q-DP3 (c) because 0 of 196 drivers had their paper in 360 and every row read red) and `dqFileBadge` (OK / Blocked / Not started — a whole file's verdict, unchanged) — and from nowhere else. A `.vue` file carrying its own DQ status string literal is the regression to reject in review; the four-vocabulary drift this replaced is documented in `docs/plans/safety-dqf/DQF-EXECUTION-PLAN.md` D4.
 
 ## 9. Phone and tablet
 
