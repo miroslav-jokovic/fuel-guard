@@ -47,4 +47,5 @@ The readers left after this PR are not all UI:
 - `ops_reviews` has no reader left after this PR except the 0703/0707 functions and the retention pin. Its DROP needs
   its functions dropped with it.
 
-The DROP is proposed as Q-ORC49 in the plan's §11.
+The DROP was proposed as Q-ORC52 in the plan's §11 (first numbered Q-ORC49, which lane V already held). Ruled
+D-ORC113 → (a): both tables stay; a later release drops only `ops_record_review` and `ops_record_review_sample`.
