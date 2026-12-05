@@ -1,0 +1,70 @@
+{
+ "fixture": "2026-12-03-67b1c586ec",
+ "case": 33,
+ "prompt_version": "idling@3",
+ "model": "claude-opus-5-5",
+ "recorded_at": "2026-12-04T21:57:51.676Z",
+ "decided": "message",
+ "verdict": "waiting",
+ "message": "Hi, truck T5935 has been idling for about 185 minutes. If the engine isn't needed, could you please turn it off (the APU can keep the cab comfortable), or reply to let us know why it needs to run? Thanks!",
+ "ended": {
+  "decide": {
+   "outcome": "waiting",
+   "minutes": 30,
+   "summary": "T5935 has idled 185 minutes with the driver in the sleeper, 50 °F outside and an APU on board, so no policy reason applies; first message sent, checking back in 30 minutes."
+  }
+ },
+ "tools": [
+  {
+   "tool": "vehicle_now",
+   "outcome": "done",
+   "held": null
+  },
+  {
+   "tool": "driver_on_truck",
+   "outcome": "done",
+   "held": null
+  },
+  {
+   "tool": "weather_at_truck",
+   "outcome": "done",
+   "held": null
+  },
+  {
+   "tool": "stop_context",
+   "outcome": "done",
+   "held": null
+  },
+  {
+   "tool": "equipment",
+   "outcome": "done",
+   "held": null
+  },
+  {
+   "tool": "idling_policy",
+   "outcome": "done",
+   "held": null
+  },
+  {
+   "tool": "rule_answer",
+   "outcome": "done",
+   "held": null
+  },
+  {
+   "tool": "messaging_notify_driver",
+   "outcome": "done",
+   "held": null,
+   "input": {
+    "text": "Hi, truck {truck} has been idling for about {minutes} minutes. If the engine isn't needed, could you please turn it off (the APU can keep the cab comfortable), or reply to let us know why it needs to run? Thanks!"
+   }
+  }
+ ],
+ "usage": {
+  "rounds": 3,
+  "inputTokens": 124,
+  "outputTokens": 632,
+  "cacheReadTokens": 13882,
+  "costMicroUsd": 33077.4
+ },
+ "worker_facts": "unknown: not in the corpus"
+}

@@ -53,7 +53,10 @@ export function frameMessage(text: string, slots: readonly OpsMessageSlot[], fac
     const slot = slots.find((s) => s.name === name);
     if (!slot) return (missing ??= `{${name}} is not one of this worker's slots (${slots.map((s) => `{${s.name}}`).join(", ")}).`), "";
     const fact = facts.get(slot.fromFact);
-    if (!fact || fact.value === null || fact.value === undefined) return (missing ??= `{${name}} needs ${slot.fromFact}; read ${slot.fromFact.split(".")[0]} first.`), "";
+    // Two different answers (the idling recordings, 2026-12-04: 18 of 36 turns lost their message to the first): a fact
+    // NOT READ is "read it first"; a fact read and UNKNOWN is "leave the slot out" — re-reading cannot help.
+    if (!fact) return (missing ??= `{${name}} needs ${slot.fromFact}; read ${slot.fromFact.split(".")[0]} first.`), "";
+    if (fact.value === null || fact.value === undefined) return (missing ??= `{${name}} is unknown for this problem (${slot.fromFact} is empty); write the message without {${name}}.`), "";
     return String(fact.value);
   });
   if (missing) return { ok: false, why: missing };

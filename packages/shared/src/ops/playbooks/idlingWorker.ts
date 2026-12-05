@@ -2,7 +2,7 @@ import { z } from "zod";
 import { notifyDriverAction } from "../../driverMessagingContract.js";
 import { definePlaybook } from "../playbookContract.js";
 import { HOS_FRESH_MS, IDLE_CALL_AFTER_TEXT_MIN } from "../../idleTexts.js";
-import { OPS_DEFAULT_MAX_TOOL_CALLS, opsDataBlock, type OpsFact, type OpsReadToolDef, type OpsReadToolResult, type OpsWorkerCard } from "../worker.js";
+import { opsDataBlock, type OpsFact, type OpsReadToolDef, type OpsReadToolResult, type OpsWorkerCard } from "../worker.js";
 import { idlingPlaybook, type IdlingFacts, type IdlingHold } from "./idling.js";
 import { IDLING_LEGIT_REASONS, IDLING_READ_TOOLS, idlingPolicy, isOpenStop, type OpenIdlingFacts } from "./idlingTools.js";
 
@@ -12,7 +12,8 @@ import { IDLING_LEGIT_REASONS, IDLING_READ_TOOLS, idlingPolicy, isOpenStop, type
  * It is the P1 playbook (`idlingPlaybook`) with what the worker adds; the gate stays `idleTextDecision`, which is
  * also the fallback rule (D-ORC54), so the code rule and the worker read one policy. Version 2, because the action
  * changes: the worker reaches a driver by `messaging.notify_driver` (app + SMS together, D-ORC55/D-ORC65), never
- * by P1's `message_driver`. Version 1 keeps running in Watch until the engine's turn hook selects this card.
+ * by P1's `message_driver`. The runtime declares this card from ORC-I1's wiring on, with or without the worker, so the
+ * code rule (the fallback) sends by `notify_driver` too.
  *
  * ── WHAT IS DERIVED, AND FROM WHERE ─────────────────────────────────────────────────────────────────────────
  * - `legitReasons`: the gate's own excusing holds + "stated mechanical reason" (`IDLING_LEGIT_REASONS`, D-ORC69).
@@ -50,7 +51,10 @@ const SLOTS = [
 ] as const;
 
 // v2 (D-ORC112 B9): tells the model what the `<<data>>` block around the place means.
-export const IDLING_WORKER_PROMPT = { file: "prompt.v2.md", version: 2 } as const;
+// v3 (the first real turn, 2026-12-04): the model wrote "Hi from Silvicom 360" — "Name the company" and its own
+// product name, whose digits fail the frame — then gave up. v3 says the send path adds the carrier and the STOP line
+// (B6), and that a wording refusal is fixed and sent once more.
+export const IDLING_WORKER_PROMPT = { file: "prompt.v3.md", version: 3 } as const;
 
 // ─── The read tools in the contract's shape (D-ORC49) ────────────────────────────────────────────────────────
 
@@ -150,7 +154,9 @@ export const idlingWorkerCard: OpsWorkerCard<IdlingFacts, IdlingHold> = {
   prompt: IDLING_WORKER_PROMPT,
   tools: { read: IDLING_WORKER_READ_TOOLS.map((t) => t.def.key), action: [notifyDriverAction.key] },
   effort: "medium",
-  maxToolCalls: OPS_DEFAULT_MAX_TOOL_CALLS,
+  // Every read tool once, the message, and one rewording a refusal asks for: the default 8 left no room to send after
+  // reading (the recordings of 2026-12-04: 9 of 36 turns ran out before their message went).
+  maxToolCalls: IDLING_WORKER_READ_TOOLS.length + 2,
   // §5: "Recheck in 15 minutes (card bounds 10–30)".
   recheckMin: { min: 10, max: 30 },
   legitReasons: IDLING_LEGIT_REASONS.map((r) => r.key),
