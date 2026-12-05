@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import express, { type NextFunction, type Request, type Response } from "express";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
-import { definePlaybook, opsActionDecisionResultSchema, opsPlaybookListSchema, opsPlaybookSettingsViewSchema, type UserRole } from "@silvicom/shared";
+import { OPS_AI_DAILY_BUDGET_MICRO_USD, definePlaybook, opsActionDecisionResultSchema, opsPlaybookListSchema, opsPlaybookSettingsViewSchema, type UserRole } from "@silvicom/shared";
 import { createSupabaseRecorder, expectOrgScoped, type SupabaseRecorder } from "../../testing/supabaseRecorder.js";
 import { closeTestServer } from "../../testing/httpServer.js";
+import { WEEK_FIGURES, weekTables } from "./weekReads.fixture.js";
 
 /**
  * `/api/ops` (ORC-K4b, ORC-K5) through the shipped gates — only `requireAuth` and the step-up token's
@@ -113,6 +114,42 @@ describe("GET /api/ops/playbooks (ORC-K6, for ORC-R2b)", () => {
 });
 
 describe("/api/ops settings (ORC-K4b) — the admin's alone", () => {
+  it("each Automations row's last seven days equal the step records, through the briefing email's own reader (ORC-R5b, D-ORC58)", async () => {
+    // Noon on 12/01 in Chicago: the row's week is 11/25–12/01, the week the shared records sit in.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-01T18:00:00Z") });
+    try {
+      Object.assign(tables, weekTables());
+      const { status, json } = await call("admin", "GET", "/api/ops/playbooks/tires/settings");
+      expect(status).toBe(200);
+      expect(opsPlaybookSettingsViewSchema.parse(json).week).toEqual({ from: "2026-11-25", to: "2026-12-01", ...WEEK_FIGURES });
+      // The window is the carrier's seven days to the end of today, as instants: 11/25 00:00 to 12/02 00:00 CST.
+      const closed = rec.forTable("ops_playbook_runs").find((q) => q.filters().some((f) => f.col === "state"))!;
+      expect(closed.ops.filter((o) => o.method === "gte" || o.method === "lt").map((o) => o.args)).toEqual(
+        expect.arrayContaining([["ended_at", "2026-11-25T06:00:00.000Z"], ["ended_at", "2026-12-02T06:00:00.000Z"]]),
+      );
+      expectOrgScoped(rec, ORG, { exempt: ["ops_global_switch"] });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("answers the AI budget used today on the carrier's day: this worker's turns, every worker's, and the shared ceiling (Q-ORC36, ORC-R5b)", async () => {
+    tables.ops_playbook_steps = [
+      { ai: { costMicroUsd: 840_000 }, playbook: "tires" },
+      { ai: { costMicroUsd: 160_000 }, playbook: "tires" },
+      { ai: { costMicroUsd: 2_000_000 }, playbook: "idling" },
+      { ai: null, playbook: "tires" },
+    ];
+    const { json } = await call("admin", "GET", "/api/ops/playbooks/tires/settings");
+    expect(opsPlaybookSettingsViewSchema.parse(json).aiToday).toEqual({ playbookMicroUsd: 1_000_000, orgMicroUsd: 3_000_000, ceilingMicroUsd: OPS_AI_DAILY_BUDGET_MICRO_USD });
+    const turns = rec.forTable("ops_playbook_steps")[0]!;
+    expect(turns.filters()).toEqual(expect.arrayContaining([{ col: "org_id", val: ORG }, { col: "kind", val: "turn" }]));
+    // From the carrier's midnight, as the turn's own budget check counts (D-ORC67), never UTC's.
+    const since = turns.ops.find((o) => o.method === "gte")!.args;
+    expect(since[0]).toBe("created_at");
+    expect(new Date(since[1] as string).toLocaleTimeString("en-US", { timeZone: ZONE, hour12: false })).toBe("00:00:00");
+  });
+
   it("only an admin reaches the settings: a fleet manager, who holds settings:manage, is refused (Q-ORC7)", async () => {
     for (const role of ["fleet_manager", "safety_manager", "dispatcher", "auditor"] as UserRole[]) {
       expect((await call(role, "GET", "/api/ops/playbooks/tires/settings")).status).toBe(403);

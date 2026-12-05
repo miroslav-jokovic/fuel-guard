@@ -132,3 +132,24 @@ export async function readWorkerWeeks(admin: SupabaseClient, orgId: string, keys
   const cap = modes.get("*") ?? null;
   return new Map(each.map(([k, figures]) => [k, { mode: orgPlaybookMode(modes.get(k) ?? null, cap), ...figures }]));
 }
+
+/**
+ * Q-ORC36's "budget used today" (ORC-R5b): what one playbook's model turns cost since `since` (the carrier's day start)
+ * and what every worker's together cost — the org figure is exactly the sum the turn's budget check compares with the
+ * ceiling (`readTurnCostSince`: the same steps, the same field), so the Automations row and a `budget` fallback agree.
+ */
+export async function readAiSpendSince(admin: SupabaseClient, orgId: string, playbookKey: string, since: string): Promise<{ playbookMicroUsd: number; orgMicroUsd: number }> {
+  const rows = await fetchAllPaged<{ ai: { costMicroUsd?: number } | null; playbook: string | null }>((a, b) =>
+    admin
+      .from("ops_playbook_steps")
+      .select("ai, playbook:detail->>playbook")
+      .eq("org_id", orgId)
+      .eq("kind", "turn")
+      .gte("created_at", since)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(a, b),
+  ).catch((e: Error) => fail("AI spend today", e));
+  const cost = (r: { ai: { costMicroUsd?: number } | null }) => Number(r.ai?.costMicroUsd) || 0;
+  return { playbookMicroUsd: rows.filter((r) => r.playbook === playbookKey).reduce((n, r) => n + cost(r), 0), orgMicroUsd: rows.reduce((n, r) => n + cost(r), 0) };
+}

@@ -1,9 +1,9 @@
 import type { Page } from "@playwright/test";
-import type { OperationsOverview, OpsPlaybookSettingsView, OpsReviewItem, OpsReviewSample } from "@silvicom/shared";
+import type { OperationsOverview, OpsPlaybookList, OpsPlaybookSettingsView, OpsReviewItem, OpsReviewSample } from "@silvicom/shared";
 import { ORIGIN } from "./stubApi";
 
 /**
- * Settings › Automatic checks, Review decisions (ORC-R2b) and the Operations page (ORC-R2), stubbed. Lane R's own
+ * Settings › Automations (ORC-R2b, ORC-R5b), Review decisions (ORC-R2b) and the Operations page (ORC-R2), stubbed. Lane R's own
  * fixture (`e2e-apply/operations*`, plan §8.2): `stubApi.ts` is every spec's and is not edited for one page.
  *
  * Raw JSON, as `/api/ops` answers, typed against lane K's contracts so a shape that drifts fails the build
@@ -32,6 +32,13 @@ export const SHADOW_VIEW: OpsPlaybookSettingsView = {
   global: { disabled: false, reason: null },
   effective: { mode: "watch", limits: { perDriverPerDay: 3, perOrgPerDay: 600 }, escalation: { rungs: [], source: "declared", ignored: null } },
   switch: { position: "shadow", raiseNeedsFreshSignIn: true },
+  aiToday: { playbookMicroUsd: 840_000, orgMicroUsd: 840_000, ceilingMicroUsd: 25_000_000 },
+  week: { from: "2026-11-28", to: "2026-12-04", closedAlone: 12, closedLegit: 3, escalated: 2, reopened: 1, fallbackTurns: 1, aiCostMicroUsd: 4_210_000 },
+};
+
+/** `GET /api/ops/playbooks` (ORC-K6): the runner's list, idling alone, for the Automations card (ORC-R5b). */
+export const PLAYBOOKS: OpsPlaybookList = {
+  playbooks: [{ key: "idling", version: 1, label: "Idling", caseCategory: "idling", reviewSection: "maintenance", effectiveMode: "watch", canConfigure: true, canReview: true }],
 };
 
 export const RUN_ID = "00000000-0000-4000-8000-0000000008a0";
@@ -85,6 +92,7 @@ export async function stubOperations(page: Page, opts: { view?: OpsPlaybookSetti
     if (url.origin === ORIGIN && !url.pathname.startsWith("/api/")) return route.continue();
     if (url.pathname.startsWith("/api/ops/")) calls.push({ method: req.method(), path: `${url.pathname}${url.search}`, body: req.postDataJSON() ?? null });
     if (url.pathname === "/api/operations/overview") return route.fulfill({ json: opts.overview ?? OVERVIEW });
+    if (url.pathname === "/api/ops/playbooks") return route.fulfill({ json: PLAYBOOKS });
     if (url.pathname === "/api/ops/playbooks/idling/settings") return route.fulfill({ json: opts.view ?? SHADOW_VIEW });
     if (url.pathname === "/api/ops/reviews/sample") return route.fulfill({ json: sample });
     if (url.pathname === "/api/ops/reviews" && req.method() === "POST") {

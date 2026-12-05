@@ -1,34 +1,25 @@
 <script setup lang="ts">
-import { computed, toRef } from "vue";
-import { AppButton as BaseButton, AppCallout, AppCard as BaseCard, AppFormField as FormField, AppSelect, FactList, useConfirm, type Fact } from "@silvicom/ui";
-import { OPS_MODES, OPS_SWITCH_MODE, OPS_SWITCH_POSITIONS, isModeRaise, type OpsMode, type OpsPlaybookSettingsView, type OpsSwitchPosition } from "@silvicom/shared";
-import StepUpPrompt from "@/components/StepUpPrompt.vue";
-import { useStepUpRetry } from "@/composables/useStepUpRetry";
+import { computed } from "vue";
+import { AppCallout, AppCard as BaseCard, AppFormField as FormField, AppSelect, FactList, useConfirm, type Fact } from "@silvicom/ui";
+import { OPS_MODES, type OpsMode, type OpsPlaybookSettingsView } from "@silvicom/shared";
 import { useToastStore } from "@/stores/toast";
+import OpsSwitchButtons from "./OpsSwitchButtons.vue";
 import { OPS_MODE_WORDS, playbookName } from "./opsWords";
-import { useSaveOpsSettings, useSetOpsCap } from "./useOpsSettings";
+import { useSetOpsCap } from "./useOpsSettings";
 
 /**
- * A worker's switch — Off · Shadow · On (D-ORC50) — what it actually runs as, the org's cap and the platform switch.
- *
- * Turning DOWN is one click and a confirm, never a form: it is the kill switch, and a kill switch that asks for
- * anything is not one. Turning UP is a confirm and the app's password prompt (the API's fresh sign-in,
- * `step_up_required`, through `useStepUpRetry`), and the API audits it. No evidence is computed or shown here: the
- * evidence for turning a worker on is the replay and Shadow report the owner reads (D-ORC59), not a threshold on
- * this page — the v1 promotion ladder is gone (audit 2026-12-04 B1). The global switch is shown and never changed
- * here: it is a console act for every carrier at once (0700), not an org's.
+ * A worker's switch — Off · Shadow · On (D-ORC50, `OpsSwitchButtons`, the same control its Automations row uses) — what
+ * it actually runs as, the org's cap and the platform switch. The v1 promotion ladder is gone (audit 2026-12-04 B1).
+ * The global switch is shown and never changed here: it is a console act for every carrier at once (0700), not an
+ * org's.
  */
 const props = defineProps<{ view: OpsPlaybookSettingsView }>();
-const key = toRef(() => props.view.playbook.key);
-const save = useSaveOpsSettings(key);
 const setCap = useSetOpsCap();
 const ask = useConfirm();
 const toast = useToastStore();
-const { stepUpFor, holdForStepUp, confirmed, cancel } = useStepUpRetry();
 
 const name = computed(() => playbookName(props.view.playbook.key));
 const mode = computed(() => props.view.settings.mode);
-const position = computed(() => props.view.switch.position);
 
 const facts = computed<Fact[]>(() => [
   { key: "mode", label: "Switch", value: OPS_MODE_WORDS[mode.value].label },
@@ -37,32 +28,6 @@ const facts = computed<Fact[]>(() => [
   { key: "global", label: "Every company", value: props.view.global.disabled ? "Switched off" : "On" },
   { key: "version", label: "Version", value: props.view.playbook.version, numeric: true },
 ]);
-
-const SWITCH_VERB: Record<OpsSwitchPosition, string> = { off: "Turn off", shadow: "Shadow", on: "Turn on" };
-
-async function flip(p: OpsSwitchPosition): Promise<void> {
-  const to: OpsMode = OPS_SWITCH_MODE[p];
-  const from = mode.value;
-  if (to === from) return;
-  const raise = isModeRaise(from, to);
-  const ok = await ask({
-    title: p === "off" ? `Turn off ${name.value}?` : p === "on" ? `Turn on ${name.value}?` : `Put ${name.value} in Shadow?`,
-    message: raise ? `${OPS_MODE_WORDS[to].means} You will be asked for your password.` : OPS_MODE_WORDS[to].means,
-    confirmLabel: SWITCH_VERB[p],
-    tone: raise && p !== "on" ? undefined : "danger",
-  });
-  if (!ok) return;
-  const send = async (): Promise<void> => {
-    try {
-      await save.mutateAsync({ mode: to, from });
-      toast.success(`${name.value} is ${OPS_MODE_WORDS[to].label === "On" ? "on" : `in ${OPS_MODE_WORDS[to].label}`}`);
-    } catch (e) {
-      if (holdForStepUp(e, send)) return;
-      toast.error("Could not change the switch", e instanceof Error ? e.message : undefined);
-    }
-  };
-  await send();
-}
 
 // No cap row means `act` (0701): the first cap is recorded as a change from act.
 const capFrom = computed<OpsMode>(() => props.view.orgCap ?? "act");
@@ -100,25 +65,10 @@ async function changeCap(v: unknown): Promise<void> {
       <FactList :facts="facts" :columns="3" />
     </div>
     <div class="mt-4 flex flex-wrap items-end gap-3">
-      <div role="group" :aria-label="`${name} switch`" class="flex gap-2">
-        <BaseButton
-          v-for="p in OPS_SWITCH_POSITIONS"
-          :key="p"
-          :variant="position === p ? 'primary' : p === 'off' ? 'danger' : 'secondary'"
-          :aria-pressed="position === p"
-          :disabled="save.isPending.value || stepUpFor !== null || position === p"
-          :data-test="`ops-switch-${p}`"
-          @click="flip(p)"
-        >
-          {{ OPS_MODE_WORDS[OPS_SWITCH_MODE[p]].label }}
-        </BaseButton>
-      </div>
+      <OpsSwitchButtons :view="view" :name="name" />
       <FormField v-slot="field" label="Company cap, over every check">
         <AppSelect v-bind="field" class="w-56" :model-value="capFrom" :options="capOptions" :disabled="setCap.isPending.value" @update:model-value="changeCap" />
       </FormField>
-    </div>
-    <div v-if="stepUpFor" class="mt-4">
-      <StepUpPrompt :reason="stepUpFor" @confirmed="confirmed" @cancel="cancel" />
     </div>
   </BaseCard>
 </template>
