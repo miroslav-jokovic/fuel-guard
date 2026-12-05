@@ -25,14 +25,19 @@ interface Row {
   key: string;
   item: OpsPlaybookListItem;
   view: OpsPlaybookSettingsView | undefined;
-  failed: boolean;
 }
 const rows = computed<Row[]>(() =>
-  (list.data.value?.playbooks ?? []).map((item, i) => {
-    const q = views.value[i];
-    return { key: item.key, item, view: q?.data as OpsPlaybookSettingsView | undefined, failed: Boolean(q?.error) };
-  }),
+  (list.data.value?.playbooks ?? []).map((item, i) => ({ key: item.key, item, view: views.value[i]?.data as OpsPlaybookSettingsView | undefined })),
 );
+// One state for the card: the list and every row's settings, so a row is never drawn half-read (QueryState, not a
+// hand-written line per cell).
+const loading = computed(() => list.isLoading.value || views.value.some((q) => q.isLoading));
+const error = computed(() => list.error.value ?? views.value.find((q) => q.error)?.error ?? null);
+const fetching = computed(() => list.isFetching.value || views.value.some((q) => q.isFetching));
+const retry = () => {
+  void list.refetch();
+  for (const q of views.value) void q.refetch();
+};
 const r = (row: unknown) => row as Row;
 const pageOf = (key: string) => ({ path: "/settings/operations", query: { playbook: key } });
 
@@ -52,22 +57,20 @@ const columns: DataTableColumn[] = [
     <!-- ui-adoption: not-a-record — the list is the runner's playbooks, not a record route. -->
     <QueryState
       class="mt-4"
-      :loading="list.isLoading.value"
-      :error="list.error.value"
-      error-text="Could not list the automations."
+      :loading="loading"
+      :error="error"
+      error-text="Could not load the automations."
       loading-text="Loading the automations…"
-      :retrying="list.isFetching.value"
-      @retry="list.refetch()"
+      :retrying="fetching"
+      @retry="retry"
     >
       <!-- ui-adoption: unpaged — one row per automation the runner loads; a handful at most. -->
-      <DataTable :columns="columns" :rows="rows" row-key="key" empty-text="No automations run for your company yet." data-test="automations-table">
+      <DataTable embedded :columns="columns" :rows="rows" row-key="key" empty-text="No automations run for your company yet." data-test="automations-table">
         <template #cell-name="{ row }">
           <RouterLink :to="pageOf(r(row).key)" class="font-medium text-link hover:text-link-hover" :data-test="`automation-${r(row).key}`">{{ r(row).item.label }}</RouterLink>
         </template>
         <template #cell-switch="{ row }">
           <OpsSwitchButtons v-if="r(row).view" :view="r(row).view!" :name="r(row).item.label" />
-          <span v-else-if="r(row).failed" class="text-sm text-danger-text">Could not load</span>
-          <span v-else class="text-sm text-ink-muted">Loading…</span>
         </template>
         <template #cell-trucks="{ row }">
           <span v-if="r(row).view" class="text-ink-secondary" :data-test="`automation-trucks-${r(row).key}`">{{ vehicleListWords(r(row).view!.settings) }}</span>
