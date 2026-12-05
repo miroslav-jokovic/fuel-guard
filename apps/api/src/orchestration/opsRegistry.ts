@@ -7,7 +7,7 @@
 // mode above Watch sends through it — the mode, not a missing executor, is what keeps it from sending today.
 // ORC-K6 registers lane C's `followups.open_case` (the engine's own cases open through it, D-ORC40) and hands the
 // runner its rails (opsRails.ts: D-ORC35's suppression, D-ORC38's deferral reader).
-import { dayRangeInstants, todayInZone } from "@silvicom/shared";
+import { dayRangeInstants, idlingWorkerCard, todayInZone } from "@silvicom/shared";
 import type { Env } from "../env.js";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
 import type { Router } from "express";
@@ -17,7 +17,7 @@ import { orgTimezone } from "../modules/org/index.js";
 import { startBriefingScheduler, type BriefingWorker } from "../modules/insights/index.js";
 import { notifyDriverExecutorFor } from "./notifyDriverExecutor.js";
 import { opsRails } from "./opsRails.js";
-import { gatherIdlingWorkerFacts, idlingRuntime, idlingWorker, idlingWorldReader } from "./playbooks/idling/index.js";
+import { gatherIdlingWorkerFacts, idlingEscalationTarget, idlingRuntime, idlingWorker, idlingWorldReader } from "./playbooks/idling/index.js";
 import { tiresRuntime, tiresWorldReader, trailerTiresRuntime, trailerTiresWorldReader } from "./playbooks/tires/index.js";
 import { callDriverExecutor } from "./voiceRails.js";
 
@@ -71,7 +71,8 @@ export function startOrchestrator(env: Env): void {
  * so the ladder's start is here too.
  */
 export function startFollowUpLadder(env: Env): void {
-  startFollowUpLadderScheduler(env, opsPlaybooks(env).map((p) => p.contract));
+  // D-ORC117: idling's case goes to the truck's own dispatcher first (Q-ORC32's `idlingEscalationTarget`).
+  startFollowUpLadderScheduler(env, opsPlaybooks(env).map((p) => p.contract), { [idlingWorkerCard.key]: idlingEscalationTarget });
 }
 
 /**

@@ -18,7 +18,7 @@ export { countOpenByCategory } from "./lines.js";
 // A playbook opens, attaches to, or re-opens its case through the D-ORC8 rule (OPERATIONS-ORCHESTRATOR-PLAN).
 export { openOrAttachCase, type PlaybookSignal, type CaseOutcome } from "./cases.js";
 // The escalation ladder's clock (OPERATIONS-ORCHESTRATOR-PLAN D-ORC22, ORC-C3): schedulers.ts, lane `general`.
-export { startFollowUpLadderScheduler } from "./escalationScheduler.js";
+export { startFollowUpLadderScheduler, type LadderOwners } from "./escalationScheduler.js";
 // ORC-C4 (D-ORC40): `followups.open_case`'s effect — what the runner registers for the capability in ACTION_REGISTRY.
 export { openCaseExecutor, type OpenCaseExecutor } from "./actions/openCase.js";
 // ORC-C4 (D-ORC35, D-ORC10): the engine's `in_shop` suppression asks this before every driver-facing action.

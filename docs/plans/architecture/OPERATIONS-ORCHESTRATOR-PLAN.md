@@ -591,7 +591,7 @@ Full text of each is in `OPERATIONS-ORCHESTRATOR-PLAN-V1.md` §4 / §4b / §7.
   20 min. "DPF regeneration" is dropped until a DPF read exists (D-ORC69). Candidates: (a) the ruled policy,
   unchanged (recommended: one policy for the fallback rule and the worker); (b) the figures above, which needs
   the owner to re-rule Q-IT8; (c) let the worker judge freely, which is refused because nothing could check it.
-- **Q-ORC32. Who gets the idling escalation at 30 minutes.** Recommend: derived as D-ORC22 (the dispatch
+- **Q-ORC32. Who gets the idling escalation at 30 minutes.** **→ Ruled D-ORC117 (2026-12-05): the truck's own dispatcher first, the role after the rung's minutes or at once.** Recommend: derived as D-ORC22 (the dispatch
   section's people on the notification route). If McLeod tells us the truck's own dispatcher, that person first
   — measured in I1 before it is built.
   **(audit) Measured, and the recommendation stands with its source named:** reuse `placardApproverFor`
@@ -805,6 +805,27 @@ Evidence and steps: `orchestrator-log/2026-12-05-ORC-EM-driver-email.md`.
   source, or a McLeod value at its 28-character limit. Page, list, PATCH and consent send all call it.
 - **D-ORC116.** "Email to fix" is a Drivers list filter, not a page.
 - **Q-ORC53.** Does an applicant's own email count as typed in 360? Recommend yes (the log has the candidates).
+
+### Who an idling escalation reaches first (lane C, D-ORC117)
+
+Evidence and steps: `orchestrator-log/2026-12-05-ORC-C5c.md`, `orchestrator-log/2026-12-05-ORC-C6.md`.
+
+- **D-ORC117. The truck's own dispatcher first, then the role (Q-ORC32 "that person first", coordinator ruling
+  2026-12-05).** An idling escalation goes first to the truck's own dispatcher ONLY (`idlingEscalationTarget`:
+  truck → load → McLeod dispatcher → `tms_dispatchers.user_id`). If nobody has acted on the case (a
+  `follow_up_actions` row with a person, 0695's own test) within the ladder's first-rung minutes after that
+  dispatcher was told, the ladder widens to the whole dispatch role. It goes to the role AT ONCE when there is no
+  own dispatcher, that dispatcher has no linked 360 login, or that login has not signed in for 14 days. The sign-in
+  is read from Supabase's own record (`last_sign_in_at`): no new list. Built as `ownerFirst` (followUpEscalation.ts
+  rule 5c): the first rung becomes an `owner` rung and a `widen` rung, each written and said in the case's history.
+- **Blocker (owner: staging data, not lane C).** Staging has no McLeod dispatchers, fleets or loads (measured
+  2026-12-05: 0 `tms_dispatchers`, 0 `tms_fleets`, 0 `loads`, 0 trucks with a McLeod fleet code). So every staging
+  truck resolves to "no load", and only the role path can run there. D-ORC117's own-dispatcher path cannot be proven
+  on staging until staging carries McLeod data, through the collector or an anonymised seed, whichever the staging
+  data owner chooses. It is NOT seeded around: the proof is the unit tests on production-shaped rows and a read-only
+  production check after the release. Production, the same day: 7 of 8 dispatcher-role logins and 9 of 18 active
+  McLeod dispatchers are linked; 80 of 159 open loads (50%) resolve to a person; 4 of the 9 linked logins signed in
+  within 14 days.
 
 ## 12. What this plan deliberately does not do
 

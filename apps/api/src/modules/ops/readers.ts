@@ -44,6 +44,8 @@ export interface OpsCaseRun extends CaseColourRun {
   playbookKey: string;
   /** Why it ended `held`, `failed` or `cancelled` (`attempts_exhausted`, `stale_fact: position`, …); else null. */
   reason: string | null;
+  /** The run's truck (`ops_playbook_runs.vehicle_id`): who owns its case asks it (D-ORC117, idling's own dispatcher). */
+  vehicleId: string | null;
 }
 
 interface RunRow {
@@ -54,6 +56,7 @@ interface RunRow {
   outcome: OpsRunOutcome | null;
   reason: string | null;
   updated_at: string;
+  vehicle_id?: string | null;
 }
 
 /**
@@ -83,7 +86,7 @@ export async function readRunsForCases(admin: SupabaseClient, orgId: string, run
 async function readCaseRunChunk(admin: SupabaseClient, orgId: string, ids: string[]): Promise<Array<[string, OpsCaseRun]>> {
   const { data, error } = await admin
     .from("ops_playbook_runs")
-    .select("id, created_at, playbook_key, state, outcome, reason, updated_at")
+    .select("id, created_at, playbook_key, state, outcome, reason, updated_at, vehicle_id")
     .eq("org_id", orgId)
     .in("id", ids);
   if (error) fail("runs for cases", error);
@@ -120,7 +123,7 @@ async function readCaseRunChunk(admin: SupabaseClient, orgId: string, ids: strin
 }
 
 function caseRun(r: RunRow, recheckDueAt: string | null): OpsCaseRun {
-  const base = { state: r.state, outcome: r.outcome, recheckDueAt, playbookKey: r.playbook_key, reason: r.reason };
+  const base = { state: r.state, outcome: r.outcome, recheckDueAt, playbookKey: r.playbook_key, reason: r.reason, vehicleId: r.vehicle_id ?? null };
   if (r.state === "resolved") return { ...base, stillPresent: false };
   const lookedSince = recheckDueAt !== null && Date.parse(r.updated_at) >= Date.parse(recheckDueAt);
   return { ...base, stillPresent: lookedSince && (r.state === "waiting" || r.state === "awaiting_confirm") ? true : null };

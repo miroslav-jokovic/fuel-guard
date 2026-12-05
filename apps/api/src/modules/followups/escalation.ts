@@ -21,10 +21,19 @@
  * matrix and the carrier's own Permissions page, with the carrier's routes on Settings › Notifications
  * (0598). No list of people is written here.
  *
+ * ── THE CASE'S OWN PERSON FIRST (D-ORC117, coordinator ruling 2026-12-05) ──────────────────────────────
+ * A playbook that knows who owns its case (idling: the truck's own dispatcher) has a ladder whose first rung is
+ * two (`ownerFirst`). The owner rung asks `ownerOf`. A person is told alone (`truck_dispatcher`). If there is
+ * nobody to tell, the rung rings nobody and the widening is taken at once. The widening tells the role unless a
+ * person acted on the case after the owner was told. "Acted" is 0695's own test: a `follow_up_actions` row with an
+ * actor. The case history says which happened.
+ *
  * Every query is org-scoped: the API reads with the service role, which bypasses RLS.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  ALERT_RELATION_LABELS,
+  chunks,
   isSnoozed,
   nextRung,
   playbookOfRuleKey,
@@ -32,6 +41,7 @@ import {
   type CaseColourRun,
   type EffectiveEscalation,
   type LadderNotYet,
+  type LadderRung,
   type UserRole,
 } from "@silvicom/shared";
 import { FOLLOW_UP_COLUMNS, type FollowUpRow } from "./lines.js";
@@ -54,7 +64,15 @@ export interface RungAlert {
   category: FollowUpRow["category"];
   /** The bell's title and the e-mail's / text's line. */
   line: string;
+  /** D-ORC117: the owner rung's one person (the `truck_dispatcher` relation), told instead of the role; else null. */
+  owner: string | null;
 }
+
+/**
+ * Who owns a case, for its owner rung (D-ORC117): one person, or nobody and why, so the role is told at once.
+ * `via` is said in the case's history (`OWNER_WHY`), never shown as a code.
+ */
+export type LadderOwner = { kind: "user"; userId: string } | { kind: "role"; via: string };
 
 export interface LadderDeps {
   /**
@@ -62,9 +80,11 @@ export interface LadderDeps {
    * them (`effectiveEscalation`, ORC-K4a). Null when the playbook is unknown here — its cases then do not
    * climb, and the run says so once.
    */
-  ladderOf(orgId: string, playbookKey: string): Promise<EffectiveEscalation | null>;
+  ladderOf(orgId: string, playbookKey: string): Promise<(Omit<EffectiveEscalation, "rungs"> & { rungs: readonly LadderRung[] }) | null>;
   /** The run behind each case, by run id, for its colour (D-ORC9). Missing = the case's colour alone. */
-  runsOf(orgId: string, runIds: readonly string[]): Promise<ReadonlyMap<string, CaseColourRun>>;
+  runsOf(orgId: string, runIds: readonly string[]): Promise<ReadonlyMap<string, CaseColourRun & { vehicleId?: string | null }>>;
+  /** D-ORC117: who owns this case, asked only on an owner rung (a ladder `ownerFirst` built). */
+  ownerOf(orgId: string, playbookKey: string, run: { vehicleId?: string | null } | null): Promise<LadderOwner>;
   /** Sends one rung's alert to its derived recipients. Throws on failure, so the rung is not written. */
   ring(orgId: string, alert: RungAlert): Promise<RingOutcome>;
 }
@@ -100,9 +120,35 @@ const subjectWord = (r: FollowUpRow): string => {
 const playbookWords = (key: string) => key.replace(/_/g, " ");
 
 /** "Truck 765: idling still unresolved after 30 min — escalated to Fleet manager". */
-export function rungLine(r: FollowUpRow, playbookKey: string, afterMin: number, toRole: UserRole): string {
+export function rungLine(r: FollowUpRow, playbookKey: string, afterMin: number, toRole: UserRole, toOwner = false): string {
   const after = afterMin >= 120 && afterMin % 60 === 0 ? `${afterMin / 60} h` : `${afterMin} min`;
-  return `${subjectWord(r)}: ${playbookWords(playbookKey)} still unresolved after ${after} — escalated to ${USER_ROLE_LABELS[toRole]}`;
+  const to = toOwner ? ALERT_RELATION_LABELS.truck_dispatcher.replace(/^The /, "the ") : USER_ROLE_LABELS[toRole];
+  return `${subjectWord(r)}: ${playbookWords(playbookKey)} still unresolved after ${after} — escalated to ${to}`;
+}
+
+/** Why a case had no own person to tell (D-ORC117), in its history's words; the owners' `via` codes. */
+const OWNER_WHY: Record<string, string> = {
+  no_load: "the truck has no load",
+  no_linked_dispatcher: "its McLeod dispatcher has no 360 login",
+  login_idle: "their 360 login has not signed in for 14 days",
+  no_truck: "the case names no truck",
+  no_owner_rule: "this check names no owner",
+};
+
+/**
+ * The cases a person acted on after their last rung (D-ORC117's "acknowledged"): a `follow_up_actions` row with an
+ * actor — 0695's own test for "a person's decision stands" — written after `escalated_at`. Read only for cases
+ * already on a rung, in id slices (`chunks`): an unbounded `.in()` once took the desk down (2026-12-03).
+ */
+async function actedSinceRung(admin: SupabaseClient, orgId: string, rows: readonly FollowUpRow[]): Promise<Set<string>> {
+  const since = new Map(rows.flatMap((r) => (r.escalated_at && (r.escalation_level ?? 0) > 0 ? [[r.id, Date.parse(r.escalated_at)] as const] : [])));
+  const out = new Set<string>();
+  for (const ids of chunks([...since.keys()])) {
+    const { data, error } = await admin.from("follow_up_actions").select("follow_up_id, created_at").eq("org_id", orgId).in("follow_up_id", ids).not("actor_id", "is", null);
+    if (error) throw new Error(`follow_up_actions ladder: ${error.message}`);
+    for (const a of (data ?? []) as { follow_up_id: string; created_at: string }[]) if (Date.parse(a.created_at) >= since.get(a.follow_up_id)!) out.add(a.follow_up_id);
+  }
+  return out;
 }
 
 /**
@@ -144,7 +190,9 @@ export async function climbLadders(admin: SupabaseClient, orgId: string, now: Da
 
   const runIds = [...new Set(rows.flatMap((r) => (r.run_id ? [r.run_id] : [])))];
   const runs = runIds.length > 0 ? await deps.runsOf(orgId, runIds) : new Map<string, CaseColourRun>();
-  const ladders = new Map<string, EffectiveEscalation | null>();
+  type Ladder = NonNullable<Awaited<ReturnType<LadderDeps["ladderOf"]>>>;
+  const ladders = new Map<string, Ladder | null>();
+  const acted = await actedSinceRung(admin, orgId, rows);
 
   for (const r of rows) {
     const playbook = playbookOfRuleKey(r.rule_key);
@@ -160,7 +208,7 @@ export async function climbLadders(admin: SupabaseClient, orgId: string, now: Da
       notYet("no_ladder");
       continue;
     }
-    await climbCase(admin, orgId, r, playbook, ladder, r.run_id ? (runs.get(r.run_id) ?? null) : null, nowMs, deps, result, notYet);
+    await climbCase(admin, orgId, r, playbook, ladder, r.run_id ? (runs.get(r.run_id) ?? null) : null, nowMs, deps, result, notYet, acted.has(r.id));
   }
   return result;
 }
@@ -175,12 +223,13 @@ async function climbCase(
   orgId: string,
   r: FollowUpRow,
   playbook: string,
-  ladder: EffectiveEscalation,
-  run: CaseColourRun | null,
+  ladder: { rungs: readonly LadderRung[] },
+  run: (CaseColourRun & { vehicleId?: string | null }) | null,
   nowMs: number,
   deps: LadderDeps,
   result: LadderResult,
   notYet: (why: LadderNotYet | "no_ladder") => void,
+  actedSinceRung: boolean,
 ): Promise<void> {
   const lastAt = new Date(Date.parse(r.last_at)).toISOString();
   const base = {
@@ -190,23 +239,33 @@ async function climbCase(
     dueAt: r.due_at ? new Date(Date.parse(r.due_at)).toISOString() : null,
     snoozed: isSnoozed({ snoozedUntil: r.snoozed_until, snoozedAt: r.snoozed_at, severity: r.severity, lastAt, status: r.status }, nowMs),
     firstAt: r.first_at,
+    actedSinceRung,
   };
   let level = r.escalation_level ?? 0;
   let version = r.version;
   let pullForward = false;
   for (;;) {
-    const step = nextRung({ ...base, escalationLevel: level }, run, ladder.rungs, nowMs, { pullForward });
+    const step = nextRung({ ...base, escalationLevel: level, escalatedAt: level === (r.escalation_level ?? 0) ? r.escalated_at : new Date(nowMs).toISOString() }, run, ladder.rungs, nowMs, { pullForward });
     if (!step.take) {
       if (!pullForward) notYet(step.why);
       else if (step.why === "top_of_ladder") console.warn(`[follow-up-ladder] org ${orgId}: case ${r.id} is at the top of its ladder and its last rung's text reached nobody — it went by push and email`);
       return;
     }
     let outcome: RingOutcome = { textReachedNobody: false };
+    let who = `${USER_ROLE_LABELS[step.toRole]}, ${step.afterMin} minutes after it was first seen.`;
     try {
-      if (step.ring) {
-        outcome = await deps.ring(orgId, { caseId: r.id, level: step.level, toRole: step.toRole, severity: r.severity, category: r.category, line: rungLine(r, playbook, step.afterMin, step.toRole) });
+      // D-ORC117: the owner rung tells one person, or nobody, and then the role is told at once (the 5b pull).
+      const owner = step.audience === "owner" ? await deps.ownerOf(orgId, playbook, run) : null;
+      if (owner?.kind === "role") {
+        outcome = { textReachedNobody: true };
+        who = `the truck's own dispatcher — there is none to tell (${OWNER_WHY[owner.via] ?? owner.via.replace(/_/g, " ")}), so the role is told at once.`;
+      } else if (step.ring) {
+        const userId = owner?.kind === "user" ? owner.userId : null;
+        outcome = await deps.ring(orgId, { caseId: r.id, level: step.level, toRole: step.toRole, severity: r.severity, category: r.category, owner: userId, line: rungLine(r, playbook, step.afterMin, step.toRole, userId !== null) });
         result.rang += 1;
       }
+      if (owner?.kind === "user") who = `the truck's own dispatcher only, ${step.afterMin} minutes after it was first seen.`;
+      if (step.audience === "widen") who = step.answered ? `${USER_ROLE_LABELS[step.toRole]} not told: a person acted on it after the truck's dispatcher was told.` : `${USER_ROLE_LABELS[step.toRole]}, ${pullForward ? "at once" : `${step.afterMin} minutes after the truck's dispatcher was told and nobody acted`}.`;
       const { data, error } = await admin.rpc("act_on_follow_up_as_policy", {
         p_org_id: orgId,
         p_follow_up_id: r.id,
@@ -214,7 +273,7 @@ async function climbCase(
         p_action: "escalated",
         p_expected_version: version,
         p_escalation_level: step.level,
-        p_note: `Rung ${step.level} of ${ladder.rungs.length}: ${USER_ROLE_LABELS[step.toRole]}, ${step.afterMin} minutes after it was first seen.${pullForward ? " Taken at once: the rung below texted nobody." : ""}`,
+        p_note: `Rung ${step.level} of ${ladder.rungs.length}: ${who}${pullForward && step.audience === "role" ? " Taken at once: the rung below texted nobody." : ""}`,
       });
       if (error) {
         const code = (error as { code?: string }).code;
