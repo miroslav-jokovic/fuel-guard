@@ -109,14 +109,18 @@ const answered = computed(() => !props.loading && !props.error);
         @retry="emit('retry')"
       >
         <p v-if="!folders.length" class="text-sm text-ink-muted">{{ emptyText }}</p>
-        <div v-else class="space-y-6">
-          <section v-for="f in folders" :key="f.group" :aria-labelledby="`${queryPrefix}-folder-${f.group}`" :data-test="`folder-${f.group}`">
+        <!-- Folders FLOW side by side and each card has one width from sm up, so a truck's five papers in
+             four folders stand on one row instead of four rows of one card each (browser pass
+             2026-12-05, 1440 px: 1,500 px of height for five cards), and a driver's eleven hiring
+             papers wrap within their own folder. Below sm a folder takes the row and two cards share it. -->
+        <div v-else class="flex flex-wrap gap-x-8 gap-y-6">
+          <section v-for="f in folders" :key="f.group" class="w-full sm:w-auto" :aria-labelledby="`${queryPrefix}-folder-${f.group}`" :data-test="`folder-${f.group}`">
             <h3 :id="`${queryPrefix}-folder-${f.group}`" class="mb-3 flex items-baseline gap-2 text-sm font-semibold text-ink">
               {{ f.label }}
               <span class="text-xs font-normal text-ink-muted">{{ f.onFile }} of {{ f.required }} on file</span>
             </h3>
-            <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
-              <li v-for="row in f.rows" :key="row.key" class="flex">
+            <ul class="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
+              <li v-for="row in f.rows" :key="row.key" class="flex sm:w-48">
                 <PaperCard
                   class="w-full"
                   :row="row"
