@@ -46,6 +46,7 @@ const FIGURES: BriefingOrgFigures = {
   idleTrucks: [{ unit: "812", drivers: ["Ana Road"], idleH: 12.3, avoidableH: 6.1, avoidableUsd: 31, idlePct: 61.2, judged: true }],
   tires: { trucks: 0, trailers: 0, stillOn: 0, rows: [] },
   automations: { from: "2026-11-25", to: "2026-12-01", workers: [] },
+  shadow: { from: "2026-12-01", to: "2026-12-01", workers: [] },
 };
 
 const writeProse = vi.fn(async (_kind: string, facts: readonly string[]) => ({
