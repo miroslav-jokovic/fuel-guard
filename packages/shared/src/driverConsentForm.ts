@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { escapeEmailHtml, type RenderedEmail } from "./email.js";
 import { recordId } from "./recordId.js";
+import { driverEmailProblem, driverEmailProblemText, type DriverEmailSource } from "./driverEmail.js";
 
 // ─── The signed consent form (ORC-CN1; D-ORC56, D-ORC80, D-ORC81, D-ORC93) ─────────────────────────────────────────
 //
@@ -145,9 +146,23 @@ export interface DriverConsentFormState {
   expiresAt: string | null;
   /** The driver's email on the roster now — the Send button needs one. */
   email: string | null;
+  /** Why that email must not be mailed (lane Orange's rule, `driverEmailCutOff`); null when it may. Send is off while set. */
+  emailCutOff: string | null;
 }
 
-export function driverConsentFormState(link: DriverConsentLinkFacts | null, email: string | null, now: Date): DriverConsentFormState {
+/**
+ * The reason a present email must not be mailed, in the office's words, or null (ORC-CN1d). Lane Orange's rule
+ * (`driverEmail.ts`, #3066) decides and words it; where to fix it is said by the screen that shows it (the bulk
+ * preview's heading; the driver page is where it is fixed). `source` is `drivers.email_source` (0723) —
+ * null until that column reaches production and its reader lands, which the rule reads as "not typed by the
+ * office": the careful side, since a 28-character McLeod value is flagged rather than mailed.
+ */
+export function driverEmailCutOff(email: string | null | undefined, source: DriverEmailSource | null): string | null {
+  const p = driverEmailProblem(email, source);
+  return p && p.kind !== "missing" ? driverEmailProblemText(p) : null;
+}
+
+export function driverConsentFormState(link: DriverConsentLinkFacts | null, email: string | null, now: Date, source: DriverEmailSource | null = null): DriverConsentFormState {
   return {
     status: driverConsentFormStatus(link, now),
     sentTo: link?.email?.to ?? null,
@@ -156,6 +171,7 @@ export function driverConsentFormState(link: DriverConsentLinkFacts | null, emai
     signedAt: link?.signedAt ?? null,
     expiresAt: link?.expiresAt ?? null,
     email,
+    emailCutOff: driverEmailCutOff(email, source),
   };
 }
 
@@ -170,14 +186,16 @@ export interface DriverConsentSkip {
  * rule: `unsigned` is every ACTIVE driver; `selected` is the drivers ticked on the Drivers list, after its filters.
  * Within either, a driver is sent to only when their form is not signed and they do not already hold a live emailed
  * link (`sent`, `opened` — they have it; a per-driver re-send on the driver's page replaces it). Every driver not
- * sent to is counted or NAMED with the reason — not active, no mobile number, no email — so the office can fix the
- * roster or hand the link over. Pure.
+ * sent to is counted or NAMED with the reason — not active, no mobile number, no email, an email that looks cut off
+ * (lane Orange's rule, ORC-CN1d) — so the office can fix the roster or hand the link over. Pure.
  */
 export interface DriverConsentBulkCandidate {
   driverId: string;
   name: string;
   active: boolean;
   email: string | null;
+  /** `drivers.email_source` (0723); null until it is read. */
+  emailSource: DriverEmailSource | null;
   hasPhone: boolean;
   status: DriverConsentFormStatus;
 }
@@ -186,14 +204,20 @@ export interface DriverConsentBulkPlan {
   /** Ticked but archived or inactive: a form is for a driver who drives for us now. Empty for `unsigned`. */
   notActive: DriverConsentSkip[];
   withoutEmail: DriverConsentSkip[];
+  /** An email is on file but looks cut off: mail to it bounces. Each with the reason, fixed on the driver's page. */
+  emailCutOff: DriverConsentCutOff[];
   withoutPhone: DriverConsentSkip[];
   /** Already emailed a live link, or signed: counted, not sent to again. */
   waiting: number;
   signed: number;
 }
 
+export interface DriverConsentCutOff extends DriverConsentSkip {
+  reason: string;
+}
+
 export function planDriverConsentBulk(drivers: readonly DriverConsentBulkCandidate[]): DriverConsentBulkPlan {
-  const plan: DriverConsentBulkPlan = { toSend: [], notActive: [], withoutEmail: [], withoutPhone: [], waiting: 0, signed: 0 };
+  const plan: DriverConsentBulkPlan = { toSend: [], notActive: [], withoutEmail: [], emailCutOff: [], withoutPhone: [], waiting: 0, signed: 0 };
   for (const d of drivers) {
     const who = { driverId: d.driverId, name: d.name };
     if (!d.active) plan.notActive.push(who);
@@ -201,7 +225,11 @@ export function planDriverConsentBulk(drivers: readonly DriverConsentBulkCandida
     else if (d.status === "sent" || d.status === "opened") plan.waiting += 1;
     else if (!d.hasPhone) plan.withoutPhone.push(who);
     else if (!d.email?.trim()) plan.withoutEmail.push(who);
-    else plan.toSend.push(who);
+    else {
+      const reason = driverEmailCutOff(d.email, d.emailSource);
+      if (reason) plan.emailCutOff.push({ ...who, reason });
+      else plan.toSend.push(who);
+    }
   }
   return plan;
 }
@@ -225,6 +253,7 @@ export interface DriverConsentBulkResult {
   failed: Array<DriverConsentSkip & { detail: string }>;
   notActive: DriverConsentSkip[];
   withoutEmail: DriverConsentSkip[];
+  emailCutOff: DriverConsentCutOff[];
   withoutPhone: DriverConsentSkip[];
 }
 

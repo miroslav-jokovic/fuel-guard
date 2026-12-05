@@ -5,6 +5,7 @@ import {
   driverConsentFormEmailKey,
   driverConsentFormState,
   driverConsentFormStatus,
+  driverEmailCutOff,
   normalisePhone,
   planDriverConsentBulk,
   type DriverConsentBulkPlan,
@@ -47,7 +48,11 @@ export interface FormSendCtx {
 }
 
 export type FormSendRefusal = "unknown_driver" | "no_phone" | "no_email";
-export type FormSendResult = { ok: true; state: DriverConsentFormState } | { ok: false; reason: FormSendRefusal } | { ok: false; reason: "send_failed"; detail: string };
+export type FormSendResult =
+  | { ok: true; state: DriverConsentFormState }
+  | { ok: false; reason: FormSendRefusal }
+  /** ORC-CN1d: lane Orange's rule says the address looks cut off; `detail` is its sentence and where to fix it. */
+  | { ok: false; reason: "email_cut_off" | "send_failed"; detail: string };
 
 /** `.in()` lists are chunked: a 16 KB URL is what took the follow-ups desk down (12-03). */
 const CHUNK = 100;
@@ -73,6 +78,10 @@ export async function emailConsentForm(admin: SupabaseClient, env: Env, ctx: For
   const to = d.email?.trim() ?? "";
   // Refused BEFORE a link is made: a driver with no email keeps the link they hold.
   if (!to) return { ok: false, reason: "no_email" };
+  // ORC-CN1d: nor to an address lane Orange's rule says is cut off ("gmail.co", a full 28-character McLeod value) —
+  // it would bounce, and the driver would never see the form. `source` is null until 0723's reader lands.
+  const cutOff = driverEmailCutOff(to, null);
+  if (cutOff) return { ok: false, reason: "email_cut_off", detail: cutOff };
   const made = await makeConsentLink(admin, { orgId: ctx.orgId, actorId: ctx.actorId, webAppUrl: ctx.webAppUrl, now: ctx.now }, driverId);
   if (!made.ok) return made;
 
@@ -171,7 +180,7 @@ export async function planConsentFormBulk(admin: SupabaseClient, orgId: string, 
   const drivers = await scopeDrivers(admin, orgId, scope);
   const facts = await consentFormFacts(admin, orgId, drivers.map((d) => d.id));
   return planDriverConsentBulk(drivers.map((d) => ({
-    driverId: d.id, name: d.full_name?.trim() || "Unnamed driver", active: isCurrent(d), email: d.email,
+    driverId: d.id, name: d.full_name?.trim() || "Unnamed driver", active: isCurrent(d), email: d.email, emailSource: null,
     hasPhone: normalisePhone(d.phone) !== null, status: driverConsentFormStatus(facts.get(d.id) ?? null, now),
   })));
 }
@@ -182,14 +191,14 @@ const POOL = 4;
 /** Email every driver the plan says to, a few at a time. The plan is read again here; only the scope comes from the client. */
 export async function sendConsentFormBulk(admin: SupabaseClient, env: Env, ctx: FormSendCtx, scope: DriverConsentBulkScope): Promise<DriverConsentBulkResult> {
   const plan = await planConsentFormBulk(admin, ctx.orgId, ctx.now, scope);
-  const result: DriverConsentBulkResult = { sent: 0, failed: [], notActive: plan.notActive, withoutEmail: plan.withoutEmail, withoutPhone: plan.withoutPhone };
+  const result: DriverConsentBulkResult = { sent: 0, failed: [], notActive: plan.notActive, withoutEmail: plan.withoutEmail, emailCutOff: plan.emailCutOff, withoutPhone: plan.withoutPhone };
   const queue = [...plan.toSend];
   const worker = async () => {
     for (let who = queue.shift(); who; who = queue.shift()) {
       try {
         const r = await emailConsentForm(admin, env, ctx, who.driverId);
         if (r.ok) result.sent += 1;
-        else result.failed.push({ ...who, detail: r.reason === "send_failed" ? r.detail : r.reason });
+        else result.failed.push({ ...who, detail: "detail" in r ? r.detail : r.reason });
       } catch (e) {
         result.failed.push({ ...who, detail: e instanceof Error ? e.message : String(e) });
       }

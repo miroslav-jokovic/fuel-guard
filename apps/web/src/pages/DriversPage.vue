@@ -109,12 +109,11 @@ const reconcileOpen = ref(false);
 const canBuildBinder = computed(() => session.can("roster"));
 const canSeeBinders = computed(() => session.canView("safety"));
 /**
- * The consent form's send from the list (ORC-CN1b/CN1c). The API asks Dispatch. ⚠ ADMIN ONLY for now, by the
- * coordinator's 12-05 hold: until lane Orange's shared "email looks cut off" rule lands and this send skips those
- * drivers (7 McLeod addresses are cut at 28 characters), nobody but an admin is offered it. The hold is removed by
- * dropping `session.admin` here in the merge that wires that rule in.
+ * The consent form's send from the list (ORC-CN1b/CN1c): offered to whoever the consent section already lets send —
+ * Dispatch manage, the gate `POST /api/driver-consent/forms/*` asks and the driver page's Send form shows on. The
+ * admin-only hold of CN1c ended with CN1d, which skips the addresses lane Orange's rule says are cut off.
  */
-const canSendConsent = computed(() => session.admin && session.can("dispatch"));
+const canSendConsent = computed(() => session.can("dispatch"));
 const selected = ref<Set<string>>(new Set());
 const selectAllMatching = () => (selected.value = new Set(sorted.value.map((d) => d.id)));
 const consentMode = ref<"selected" | "unsigned" | null>(null);
