@@ -9,7 +9,7 @@ import type { SamsaraFeedPulse } from "./samsara/feedHealth.js";
 import { SURFACES } from "./surfaceCatalogue.js";
 import { surfaceAllowed } from "./surfaces.js";
 import type { AlertMember } from "./alertRouting.js";
-import type { BriefingTiresView, BriefingView } from "./briefingsContract.js";
+import type { BriefingTiresView, BriefingView, BriefingWorkerWeek } from "./briefingsContract.js";
 import { briefingIdleTrucksView, idleTruckFacts, tireFacts, type BriefingIdleTruck } from "./briefingDetail.js";
 
 /**
@@ -125,7 +125,26 @@ export interface BriefingOrgFigures {
   idleTrucks: readonly BriefingIdleTruck[] | null;
   /** The tire list, grouped per unit (`briefingTiresView`) — the same for every reader who may see it. */
   tires: BriefingTiresView;
+  /**
+   * D-ORC58, per AI worker the runner loads, over `briefingAutomationsWindow(period)` — the engine's step records
+   * (`ops/weekReads.ts`), with the dollars unrounded to the cent; the view hides them from a reader without
+   * `accounting`. Empty `workers` when no playbook has a worker.
+   */
+  automations: BriefingOrgAutomations;
 }
+
+export interface BriefingOrgAutomations {
+  from: CalendarDay;
+  to: CalendarDay;
+  workers: readonly (Omit<BriefingWorkerWeek, "aiCostUsd"> & { aiCostUsd: number })[];
+}
+
+/**
+ * D-ORC58 is a WEEKLY measure ("per worker per week"), carried in the daily email: so both briefings show the seven
+ * carrier days ending on the period's last day. For the weekly briefing that is its own Monday-to-Sunday week; for the
+ * daily one it is the week to yesterday, which moves a day each morning.
+ */
+export const briefingAutomationsWindow = (period: Pick<BriefingPeriod, "to">): { from: CalendarDay; to: CalendarDay } => ({ from: shiftDay(period.to, -6), to: period.to });
 
 const surface = (key: string) => {
   const s = SURFACES.find((x) => x.key === key);
@@ -140,6 +159,8 @@ export const BRIEFING_PAGES = {
   followUps: "maintenance.follow-ups",
   /** Where an on-call number is confirmed or a code sent (Q-ORC21). */
   notifications: "admin.settings.notifications",
+  /** Where each AI worker is switched (Q-ORC36): D-ORC58's figures go to the people who can switch it. */
+  automations: "admin.settings.operations",
 } as const;
 
 const opens = (m: AlertMember, key: string): boolean => surfaceAllowed(surface(key), m.role, m.sections ?? null, m.surfaces ?? null);
@@ -186,6 +207,10 @@ export function briefingViewFor(member: AlertMember, org: BriefingOrgFigures): B
     idleTrucks: opens(member, BRIEFING_PAGES.idle) && org.idleTrucks ? briefingIdleTrucksView(org.idleTrucks, money) : null,
     // Tire warnings are worked on the Follow-ups desk, so a reader who cannot open it is not shown them.
     tires: opens(member, BRIEFING_PAGES.followUps) ? org.tires : null,
+    automations:
+      opens(member, BRIEFING_PAGES.automations) && org.automations.workers.length > 0
+        ? { from: org.automations.from, to: org.automations.to, workers: org.automations.workers.map((w) => ({ ...w, aiCostUsd: money ? Math.round(w.aiCostUsd * 100) / 100 : null })) }
+        : null,
   };
 }
 
@@ -230,10 +255,31 @@ export function briefingFacts(period: BriefingPeriod, view: BriefingView): strin
   }
   const late = view.connectors.feeds.filter((f) => f.state !== "fresh" && f.state !== "disabled");
   out.push(late.length === 0 ? "Samsara data feeds: all on time." : `Samsara data feeds: ${whole(late.length)} need attention — ${late.map((f) => f.lead).join(" ")}`);
+  if (view.automations) out.push(...automationFacts(view.automations));
   // Q-ORC21: named every day until each confirms, so the gap is never silent. Nothing said when there is none.
   const unreachable = view.onCallWithoutNumber ?? [];
   if (unreachable.length > 0) out.push(`On call without a confirmed mobile number, so urgent texts cannot reach them: ${unreachable.join(", ")}. Send each a confirmation code from Settings › Notifications.`);
   return out;
+}
+
+const POSITION_WORDS = { off: "off", shadow: "in Shadow, sending nothing", on: "on" } as const;
+const counted = (n: number, one: string, many: string): string => `${whole(n)} ${n === 1 ? one : many}`;
+
+/**
+ * D-ORC58's six figures, one sentence per worker. In Shadow a "closed on its own" problem went away while the worker
+ * only recorded what it would have sent — the position is in the sentence so the reader never takes it for a send.
+ */
+function automationFacts(a: NonNullable<BriefingView["automations"]>): string[] {
+  const days = `${formatDisplayDate(a.from)} – ${formatDisplayDate(a.to)}`;
+  return a.workers.map((w) => {
+    const position = w.position ? POSITION_WORDS[w.position] : "set to ask a person first";
+    const cost = w.aiCostUsd !== null ? `, AI cost $${w.aiCostUsd.toFixed(2)}` : "";
+    return (
+      `${w.label} worker (${position}), ${days}: ${counted(w.closedAlone, "problem", "problems")} closed on its own, ` +
+      `${whole(w.closedLegit)} closed as needing no action, ${whole(w.escalated)} escalated to a person, ` +
+      `${whole(w.reopened)} reopened within 24 hours, ${counted(w.fallbackTurns, "turn", "turns")} decided by the fixed rule instead of the AI${cost}.`
+    );
+  });
 }
 
 /** The plain text: the facts, one paragraph. What the reader gets when the model is off, fails or strays. */
