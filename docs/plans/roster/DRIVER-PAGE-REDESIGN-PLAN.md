@@ -234,3 +234,18 @@ production on the next approved release.
   - **`useDetectionEpoch` moved from `features/anomalies` to `@/composables`.** The Fuel tab's
     component (`features/roster/DriverFuelSection`) reads it, a feature may not import another's
     internals (`lint:boundaries`), and three places read it — shared code, so it lives there.
+- 2026-12-05 — DP5: the Overview is four read-only cards (`DriverOverview`) and every edit is ONE
+  drawer (`DriverEditDrawer` → the roster's `DriverForm`, which gains a Contact section and the date of
+  birth when given the full record). Retired: `DriverContactSection`'s inline form and
+  `ScreeningIdentityCard`; `DRIVER_INLINE_EDITABLE` is renamed `DRIVER_OFFICE_FIELDS` (its sync checks
+  still decide which fields the drawer edits without a warning; Q8 now holds between the drawer's two
+  sections). Edit shows for roster OR recruitment `manage` — the PATCH's own `canWriteDriver` — and
+  the drawer sends only changed fields, so a recruiter's contact fix never carries the `status` the
+  API refuses them. Deviations:
+  - **The screening gap is a line on the Licence & medical card, not a Needs attention item**
+    (D-DP7). The attention card's link opens the file; the date of birth is fixed in the Edit drawer
+    and the licence in McLeod, so the line sits on the card where both are read.
+  - **Licence and medical dates are read-only here.** They are McLeod's (the sweep rewrites them) and
+    the File tab's requirement drawer records them; the drawer edits only the date of birth, as the
+    screening card did.
+  - **"App and messages" spans the row.** The consent row's four actions stack at half width.

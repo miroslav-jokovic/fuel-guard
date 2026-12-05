@@ -49,7 +49,6 @@ async function mountAt(url: string) {
       plugins: [router],
       stubs: {
         SlideOver: true,
-        ScreeningIdentityCard: true,
         DocumentDropCard: true,
         CertificationHistory: true,
         RequirementDrawer: true,

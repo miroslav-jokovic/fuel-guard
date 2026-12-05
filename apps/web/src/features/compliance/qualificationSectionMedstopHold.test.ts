@@ -39,7 +39,7 @@ async function rtdRow(): Promise<{ state: string } | undefined> {
   await router.isReady();
   const w = mount(QualificationSection, {
     props: { driverId: "d1" },
-    global: { plugins: [router], stubs: { SubjectFile, SlideOver: true, ScreeningIdentityCard: true, DocumentDropCard: true, CertificationHistory: true, RequirementDrawer: true, DocumentPreview: true } },
+    global: { plugins: [router], stubs: { SubjectFile, SlideOver: true, DocumentDropCard: true, CertificationHistory: true, RequirementDrawer: true, DocumentPreview: true } },
   });
   await flushPromises();
   const rows = w.findComponent(SubjectFile).props("rows") as Array<{ key: string; state: string }>;
