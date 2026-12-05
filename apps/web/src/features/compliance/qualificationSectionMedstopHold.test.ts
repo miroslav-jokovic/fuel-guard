@@ -18,6 +18,7 @@ vi.mock("@/composables/useCompliance", () => ({
   useCertificationsQuery: () => query([]),
   useDocumentsQuery: () => query([]),
   useQualificationRecordsQuery: () => query(state.records),
+  useUploadDocument: () => ({ mutateAsync: vi.fn(), isPending: { value: false } }),
   useDispatchHoldQuery: () => query(state.hold),
 }));
 // The carrier's calendar day (`useOrgToday`), fixed: the real one reads the org row through vue-query.
@@ -30,7 +31,7 @@ vi.mock("@/stores/toast", () => ({ useToastStore: () => ({ success: vi.fn(), err
 
 import QualificationSection from "./QualificationSection.vue";
 
-const RequirementTable = { name: "RequirementTable", props: ["rows"], template: "<div />" };
+const SubjectFile = { name: "SubjectFile", props: ["rows"], template: "<div />" };
 
 async function rtdRow(): Promise<{ state: string } | undefined> {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/drivers/:id", component: { template: "<div/>" } }] });
@@ -38,10 +39,10 @@ async function rtdRow(): Promise<{ state: string } | undefined> {
   await router.isReady();
   const w = mount(QualificationSection, {
     props: { driverId: "d1" },
-    global: { plugins: [router], stubs: { RequirementTable, ScreeningIdentityCard: true, DocumentDropCard: true, CertificationHistory: true, RequirementDrawer: true, DocumentPreview: true } },
+    global: { plugins: [router], stubs: { SubjectFile, SlideOver: true, ScreeningIdentityCard: true, DocumentDropCard: true, CertificationHistory: true, RequirementDrawer: true, DocumentPreview: true } },
   });
   await flushPromises();
-  const rows = w.findComponent(RequirementTable).props("rows") as Array<{ key: string; state: string }>;
+  const rows = w.findComponent(SubjectFile).props("rows") as Array<{ key: string; state: string }>;
   return rows.find((r) => r.key === "return_to_duty");
 }
 

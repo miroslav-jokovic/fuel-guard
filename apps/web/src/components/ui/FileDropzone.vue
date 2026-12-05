@@ -25,10 +25,13 @@ const props = withDefaults(
     busy?: boolean;
     busyLabel?: string;
     /**
-     * The small target a paper card draws for one missing paper (DRIVER-PAGE-REDESIGN-PLAN §5): the
-     * same drop and browse behaviour in a card-sized box — no "or browse files" line, a smaller icon.
+     * A missing paper's card IS the drop target (DRIVER-PAGE-REDESIGN-PLAN §5): the same drop and
+     * browse behaviour, drawn as a small left-aligned box whose content the caller gives in the
+     * default slot (the paper's name and state). The browse button then needs `buttonLabel`, because
+     * the slot's text names the paper, not the action.
      */
     compact?: boolean;
+    buttonLabel?: string;
   }>(),
   {
     accept: undefined,
@@ -39,6 +42,7 @@ const props = withDefaults(
     busy: false,
     busyLabel: "Reading…",
     compact: false,
+    buttonLabel: undefined,
   },
 );
 const emit = defineEmits<{ files: [files: File[]] }>();
@@ -114,24 +118,23 @@ function browse() {
          (Applicants audit, 2026-12-01). -->
     <button
       type="button"
-      :class="compact ? 'h-full px-3 py-4' : 'px-6 py-12'"
+      :class="compact ? 'h-full p-3 text-left' : 'px-6 py-12'"
+      :aria-label="buttonLabel"
       class="w-full rounded-surface focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring"
       :disabled="disabled || busy"
       @click="browse"
     >
-      <AppIcon
-        :icon="ArrowUpTrayIcon"
-        :class="compact ? 'size-6' : 'size-10'"
-        class="mx-auto text-brand-accent-strong transition-colors"
-        aria-hidden="true"
-      />
-      <span :class="compact ? 'mt-2 text-xs' : 'mt-4 text-sm'" class="block font-medium text-ink">
-        {{ busy ? busyLabel : label }}
-      </span>
-      <span v-if="!compact" class="mt-1 block text-sm text-ink-tertiary">
-        or <span class="font-semibold text-link">browse files</span>
-      </span>
-      <span v-if="hint" class="mt-2 block text-xs text-ink-tertiary">{{ hint }}</span>
+      <slot v-if="compact" />
+      <template v-else>
+        <AppIcon :icon="ArrowUpTrayIcon" class="mx-auto size-10 text-brand-accent-strong transition-colors" aria-hidden="true" />
+        <span class="mt-4 block text-sm font-medium text-ink">
+          {{ busy ? busyLabel : label }}
+        </span>
+        <span class="mt-1 block text-sm text-ink-tertiary">
+          or <span class="font-semibold text-link">browse files</span>
+        </span>
+        <span v-if="hint" class="mt-2 block text-xs text-ink-tertiary">{{ hint }}</span>
+      </template>
     </button>
     <input
       ref="inputRef"
