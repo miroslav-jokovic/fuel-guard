@@ -10,13 +10,12 @@ import {
   FOLLOW_UP_COMMUNICATION_CHANNEL_LABELS,
   FOLLOW_UP_COMMUNICATION_STATUS_LABELS,
   FOLLOW_UP_RUN_STATE_LABELS,
-  FOLLOW_UP_RUN_STEP_KIND_LABELS,
-  FOLLOW_UP_RUN_STEP_OUTCOME_LABELS,
   FOLLOW_UP_SOURCE_KIND_LABELS,
   formatDisplayDateTime,
   groupRunSteps,
   policyActorName,
   runHoldText,
+  runStepText,
   splitTurns,
   workerTurns,
   type FollowUpCommunication,
@@ -122,11 +121,9 @@ export function runRows(timeline: Pick<OpsRunTimeline, "steps">, holdLabels: Hol
       for (const t of workerTurns(seg, holdLabels)) out.push({ key: `turn:${out.length}:${t.at}`, type: "turn", ended: t.ended, lines: t.lines, when: formatDisplayDateTime(t.at) });
     } else {
       for (const g of groupRunSteps(seg)) {
-        const what = `${FOLLOW_UP_RUN_STEP_KIND_LABELS[g.kind]} · ${FOLLOW_UP_RUN_STEP_OUTCOME_LABELS[g.outcome]}`;
-        const why = g.holdReason ? `: ${runHoldText(g.holdReason, holdLabels)}` : "";
         const times = g.count > 1 ? ` (×${g.count})` : "";
         const when = g.count > 1 ? `${formatDisplayDateTime(g.firstAt)} – ${formatDisplayDateTime(g.lastAt)}` : formatDisplayDateTime(g.firstAt);
-        out.push({ key: `${out.length}:${g.firstAt}`, type: "step", text: `${what}${why}${times}`, when });
+        out.push({ key: `${out.length}:${g.firstAt}`, type: "step", text: `${runStepText(g, holdLabels)}${times}`, when });
       }
     }
   }

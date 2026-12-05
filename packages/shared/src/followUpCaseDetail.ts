@@ -157,6 +157,10 @@ export interface FollowUpRunStepGroup {
   kind: OpsStepKind;
   outcome: OpsStepOutcome;
   holdReason: string | null;
+  /** Shadow's would-be refusal on a `would_act` (D-ORC110), or null; two different ones are two rows (ORC-C5c). */
+  wouldStop: string | null;
+  /** What woke the run early on a `wake_<event>` recheck (ORC-W2), or null; each wake is its own row. */
+  woke: string | null;
   /** How many steps in a row said the same thing. */
   count: number;
   firstAt: string;
@@ -169,14 +173,16 @@ export interface FollowUpRunStepGroup {
  * (ORC-K3b), so a four-hour stop is ~240 identical "Checked · held · counting" steps; the desk shows one
  * row, "×240, 10:02–14:01", and the steps where something changed stand out. Order kept (oldest first).
  */
-export function groupRunSteps(steps: readonly { kind: OpsStepKind; outcome: OpsStepOutcome; holdReason: string | null; createdAt: string }[]): FollowUpRunStepGroup[] {
+export function groupRunSteps(steps: readonly { kind: OpsStepKind; outcome: OpsStepOutcome; holdReason: string | null; createdAt: string; detail?: { wouldStop?: string; woke?: string } }[]): FollowUpRunStepGroup[] {
   const out: FollowUpRunStepGroup[] = [];
   for (const s of steps) {
     const last = out[out.length - 1];
-    if (last && last.kind === s.kind && last.outcome === s.outcome && last.holdReason === s.holdReason) {
+    const wouldStop = s.detail?.wouldStop || null;
+    const woke = s.detail?.woke || null;
+    if (last && !woke && last.kind === s.kind && last.outcome === s.outcome && last.holdReason === s.holdReason && last.wouldStop === wouldStop && !last.woke) {
       last.count += 1;
       last.lastAt = s.createdAt;
-    } else out.push({ kind: s.kind, outcome: s.outcome, holdReason: s.holdReason, count: 1, firstAt: s.createdAt, lastAt: s.createdAt });
+    } else out.push({ kind: s.kind, outcome: s.outcome, holdReason: s.holdReason, wouldStop, woke, count: 1, firstAt: s.createdAt, lastAt: s.createdAt });
   }
   return out;
 }
