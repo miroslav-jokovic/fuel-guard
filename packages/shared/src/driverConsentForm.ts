@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { escapeEmailHtml, type RenderedEmail } from "./email.js";
+import { recordId } from "./recordId.js";
 
 // ─── The signed consent form (ORC-CN1; D-ORC56, D-ORC80, D-ORC81, D-ORC93) ─────────────────────────────────────────
 //
@@ -165,19 +166,25 @@ export interface DriverConsentSkip {
 }
 
 /**
- * Who a bulk send reaches: every ACTIVE driver whose form is not signed and who does not already hold a live emailed
- * link (`sent`, `opened` — they have it; a per-driver re-send replaces it). A driver with no email or no mobile
- * number is skipped and named: the link is for a number, and email is the only way it is sent. Pure.
+ * Who a bulk send reaches (ORC-CN1b; the owner's 12-05 gap, ORC-CN1c: "select drivers, then send"). Two scopes, one
+ * rule: `unsigned` is every ACTIVE driver; `selected` is the drivers ticked on the Drivers list, after its filters.
+ * Within either, a driver is sent to only when their form is not signed and they do not already hold a live emailed
+ * link (`sent`, `opened` — they have it; a per-driver re-send on the driver's page replaces it). Every driver not
+ * sent to is counted or NAMED with the reason — not active, no mobile number, no email — so the office can fix the
+ * roster or hand the link over. Pure.
  */
 export interface DriverConsentBulkCandidate {
   driverId: string;
   name: string;
+  active: boolean;
   email: string | null;
   hasPhone: boolean;
   status: DriverConsentFormStatus;
 }
 export interface DriverConsentBulkPlan {
   toSend: DriverConsentSkip[];
+  /** Ticked but archived or inactive: a form is for a driver who drives for us now. Empty for `unsigned`. */
+  notActive: DriverConsentSkip[];
   withoutEmail: DriverConsentSkip[];
   withoutPhone: DriverConsentSkip[];
   /** Already emailed a live link, or signed: counted, not sent to again. */
@@ -186,10 +193,11 @@ export interface DriverConsentBulkPlan {
 }
 
 export function planDriverConsentBulk(drivers: readonly DriverConsentBulkCandidate[]): DriverConsentBulkPlan {
-  const plan: DriverConsentBulkPlan = { toSend: [], withoutEmail: [], withoutPhone: [], waiting: 0, signed: 0 };
+  const plan: DriverConsentBulkPlan = { toSend: [], notActive: [], withoutEmail: [], withoutPhone: [], waiting: 0, signed: 0 };
   for (const d of drivers) {
     const who = { driverId: d.driverId, name: d.name };
-    if (d.status === "signed") plan.signed += 1;
+    if (!d.active) plan.notActive.push(who);
+    else if (d.status === "signed") plan.signed += 1;
     else if (d.status === "sent" || d.status === "opened") plan.waiting += 1;
     else if (!d.hasPhone) plan.withoutPhone.push(who);
     else if (!d.email?.trim()) plan.withoutEmail.push(who);
@@ -198,10 +206,24 @@ export function planDriverConsentBulk(drivers: readonly DriverConsentBulkCandida
   return plan;
 }
 
-/** `POST /api/driver-consent/forms/send-all` — what went, what did not, and who was skipped. */
+/**
+ * The most drivers one selected send takes. Above the active roster (~170) with room, and small enough that the
+ * send — four emails at a time, in the request — finishes well inside the request's time.
+ */
+export const DRIVER_CONSENT_SELECT_MAX = 500;
+
+/** `POST /api/driver-consent/forms/plan` and `/forms/send`: which drivers. The plan is always re-read on send. */
+export const driverConsentBulkScopeSchema = z.discriminatedUnion("scope", [
+  z.object({ scope: z.literal("unsigned") }).strict(),
+  z.object({ scope: z.literal("selected"), driverIds: z.array(recordId()).min(1).max(DRIVER_CONSENT_SELECT_MAX) }).strict(),
+]);
+export type DriverConsentBulkScope = z.infer<typeof driverConsentBulkScopeSchema>;
+
+/** `POST /api/driver-consent/forms/send` — what went, what did not, and who was skipped. */
 export interface DriverConsentBulkResult {
   sent: number;
   failed: Array<DriverConsentSkip & { detail: string }>;
+  notActive: DriverConsentSkip[];
   withoutEmail: DriverConsentSkip[];
   withoutPhone: DriverConsentSkip[];
 }

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   DRIVER_CONSENT_LINK_DAYS,
+  DRIVER_CONSENT_SELECT_MAX,
+  driverConsentBulkScopeSchema,
   driverConsentFormEmail,
   driverConsentFormStatus,
   planDriverConsentBulk,
@@ -32,7 +34,7 @@ describe("driverConsentFormStatus", () => {
 
 describe("planDriverConsentBulk", () => {
   const d = (name: string, o: Partial<DriverConsentBulkCandidate> = {}): DriverConsentBulkCandidate =>
-    ({ driverId: name, name, email: `${name}@x.test`, hasPhone: true, status: "not_sent", ...o });
+    ({ driverId: name, name, active: true, email: `${name}@x.test`, hasPhone: true, status: "not_sent", ...o });
 
   it("sends to the not-asked, the failed and the expired; names those without an email or a phone; counts the rest", () => {
     const plan = planDriverConsentBulk([
@@ -44,6 +46,24 @@ describe("planDriverConsentBulk", () => {
     expect(plan.withoutEmail.map((x) => x.name)).toEqual(["bob"]);
     expect(plan.withoutPhone.map((x) => x.name)).toEqual(["cal"]);
     expect(plan).toMatchObject({ waiting: 2, signed: 1 });
+  });
+
+  it("names a ticked driver who is not active, whatever their form, and sends them nothing", () => {
+    const plan = planDriverConsentBulk([d("amy"), d("old", { active: false }), d("gone", { active: false, status: "signed" })]);
+    expect(plan.toSend.map((x) => x.name)).toEqual(["amy"]);
+    expect(plan.notActive.map((x) => x.name)).toEqual(["old", "gone"]);
+    expect(plan.signed).toBe(0);
+  });
+});
+
+describe("driverConsentBulkScopeSchema", () => {
+  it("takes every unsigned driver, or between one and the most ticked drivers — never an empty or open-ended list", () => {
+    const id = "22222222-2222-4222-8222-2222222222a1";
+    expect(driverConsentBulkScopeSchema.safeParse({ scope: "unsigned" }).success).toBe(true);
+    expect(driverConsentBulkScopeSchema.safeParse({ scope: "selected", driverIds: [id] }).success).toBe(true);
+    expect(driverConsentBulkScopeSchema.safeParse({ scope: "selected", driverIds: [] }).success).toBe(false);
+    expect(driverConsentBulkScopeSchema.safeParse({ scope: "selected", driverIds: Array(DRIVER_CONSENT_SELECT_MAX + 1).fill(id) }).success).toBe(false);
+    expect(driverConsentBulkScopeSchema.safeParse({ scope: "unsigned", driverIds: [id] }).success).toBe(false);
   });
 });
 

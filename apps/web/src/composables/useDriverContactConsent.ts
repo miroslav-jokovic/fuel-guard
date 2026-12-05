@@ -1,6 +1,6 @@
 import { computed, type Ref } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
-import type { DriverConsentBulkPlan, DriverConsentBulkResult, DriverConsentFormState, DriverConsentLinkView, DriverContactConsentView, RecordOfficeStopRequest, RecordVerbalConsentRequest } from "@silvicom/shared";
+import type { DriverConsentBulkPlan, DriverConsentBulkResult, DriverConsentBulkScope, DriverConsentFormState, DriverConsentLinkView, DriverContactConsentView, RecordOfficeStopRequest, RecordVerbalConsentRequest } from "@silvicom/shared";
 import { apiFetch } from "@/lib/api";
 
 /**
@@ -71,29 +71,31 @@ export function useSendConsentForm() {
   });
 }
 
-/** ORC-CN1b: who "Send consent forms" would email and who it would skip, read when the dialog opens. */
-export function useConsentFormPlan(enabled: Ref<boolean>) {
+/**
+ * ORC-CN1b/CN1c: who a bulk send would email and who it would skip, for the scope the dialog holds — every unsigned
+ * driver, or the ones ticked on the list. Null while the dialog is closed. Read fresh each time it opens.
+ */
+export function useConsentFormPlan(scope: Ref<DriverConsentBulkScope | null>) {
   return useQuery({
-    queryKey: ["driver-consent", "forms", "plan"],
-    enabled,
+    queryKey: computed(() => ["driver-consent", "forms", "plan", scope.value] as const),
+    enabled: computed(() => scope.value !== null),
     staleTime: 0,
     queryFn: async (): Promise<DriverConsentBulkPlan> => {
-      const res = await apiFetch<DriverConsentBulkPlan>("/api/driver-consent/forms/plan");
+      const res = await apiFetch<DriverConsentBulkPlan>("/api/driver-consent/forms/plan", { method: "POST", body: scope.value ?? undefined });
       if (!res.ok || !res.data) throw new Error(res.error?.message ?? "Could not count the drivers.");
       return res.data;
     },
   });
 }
 
-export function useSendConsentFormsToAll() {
+export function useSendConsentForms() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (): Promise<DriverConsentBulkResult> => {
-      const res = await apiFetch<DriverConsentBulkResult>("/api/driver-consent/forms/send-all", { method: "POST" });
+    mutationFn: async (scope: DriverConsentBulkScope): Promise<DriverConsentBulkResult> => {
+      const res = await apiFetch<DriverConsentBulkResult>("/api/driver-consent/forms/send", { method: "POST", body: scope });
       if (!res.ok || !res.data) throw new Error(res.error?.message ?? "The forms were not sent.");
       return res.data;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["driver-consent"] }),
   });
 }
-

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { ref } from "vue";
-import { DQ_EXPORT_MAX_DRIVERS } from "@silvicom/shared";
-import DriverBinderBar from "./DriverBinderBar.vue";
+import { DQ_EXPORT_MAX_DRIVERS, DRIVER_CONSENT_SELECT_MAX } from "@silvicom/shared";
+import DriverSelectionBar from "./DriverSelectionBar.vue";
 
 /**
  * The binder bar on the Drivers page (DQ-INTO-DRIVERS-PLAN DD2): what it sends, what it says, and
@@ -23,7 +23,9 @@ vi.mock("@/stores/session", async () => {
 
 const session = async () =>
   ((await import("@/stores/session")) as unknown as { __session: import("@/testing/fakeSession").FakeSession }).__session;
-const mountBar = (selected = new Set(["d1", "d2"])) => mount(DriverBinderBar, { props: { selected } });
+const mountBar = (selected = new Set(["d1", "d2"]), o: { matching?: number; binder?: boolean; consent?: boolean } = {}) =>
+  mount(DriverSelectionBar, { props: { selected, matching: o.matching ?? selected.size, binder: o.binder ?? true, consent: o.consent ?? false } });
+const ids = (n: number) => new Set(Array.from({ length: n }, (_, i) => `d${i}`));
 const buildButton = (w: ReturnType<typeof mountBar>) => w.findAll("button").find((b) => b.text().includes("Build audit binder"))!;
 
 beforeEach(async () => {
@@ -33,7 +35,7 @@ beforeEach(async () => {
   (await session()).role = "safety_manager";
 });
 
-describe("DriverBinderBar", () => {
+describe("DriverSelectionBar — the audit binder", () => {
   it("renders nothing with no driver ticked", () => {
     expect(mountBar(new Set()).text()).toBe("");
   });
@@ -83,15 +85,20 @@ describe("DriverBinderBar", () => {
     expect(w.emitted("clear")).toBeUndefined();
   });
 
-  it("says when the selection is as large as one binder holds", () => {
-    const full = new Set(Array.from({ length: DQ_EXPORT_MAX_DRIVERS }, (_, i) => `d${i}`));
-    expect(mountBar(full).text()).toContain("most drivers one binder holds");
-    expect(mountBar().text()).not.toContain("most drivers one binder holds");
+  it("past one binder's limit turns the binder and the cover sheets off and says why — the ticks themselves stand", () => {
+    const over = mountBar(ids(DQ_EXPORT_MAX_DRIVERS + 1));
+    expect(over.text()).toContain(`${DQ_EXPORT_MAX_DRIVERS + 1} selected`);
+    expect(over.find("[data-test='binder-limit']").exists()).toBe(true);
+    expect(buildButton(over).attributes("disabled")).toBeDefined();
+    expect(over.findAll("button").find((b) => b.text().includes("Print scan cover sheets"))!.attributes("disabled")).toBeDefined();
+    const at = mountBar(ids(DQ_EXPORT_MAX_DRIVERS));
+    expect(at.find("[data-test='binder-limit']").exists()).toBe(false);
+    expect(buildButton(at).attributes("disabled")).toBeUndefined();
   });
 });
 
 /** DRIVER-PAPER-INTAKE-PLAN PI1: the same selection prints one scan cover sheet per driver. */
-describe("DriverBinderBar — scan cover sheets", () => {
+describe("DriverSelectionBar — scan cover sheets", () => {
   const coverButton = (w: ReturnType<typeof mountBar>) => w.findAll("button").find((b) => b.text().includes("Print scan cover sheets"))!;
   beforeEach(() => {
     fetchObjectUrl.mockClear();
@@ -113,5 +120,25 @@ describe("DriverBinderBar — scan cover sheets", () => {
     await coverButton(w).trigger("click");
     await flushPromises();
     expect(toast.error).toHaveBeenCalledWith("Could not make the cover sheets", "One of those drivers is not on this organization's roster.");
+  });
+});
+
+/** ORC-CN1c (the owner, 12-05): filter, tick all that match, send them the consent form. */
+describe("DriverSelectionBar — select all, and the consent form", () => {
+  it("offers every driver the filters leave, not only this page's", async () => {
+    const w = mountBar(ids(20), { matching: 57 });
+    await w.get("[data-test='select-all-matching']").trigger("click");
+    expect(w.emitted("selectAll")).toHaveLength(1);
+    expect(w.get("[data-test='select-all-matching']").text()).toBe("Select all 57 matching");
+    expect(mountBar(ids(57), { matching: 57 }).find("[data-test='select-all-matching']").exists()).toBe(false);
+  });
+
+  it("sends the consent form to the ticked drivers only for a reader the page allows, and only within one send's limit", async () => {
+    expect(mountBar().find("[data-test='consent-selected-open']").exists()).toBe(false);
+    const w = mountBar(ids(3), { consent: true, binder: false });
+    expect(w.text()).not.toContain("Build audit binder");
+    await w.get("[data-test='consent-selected-open']").trigger("click");
+    expect(w.emitted("sendConsent")).toHaveLength(1);
+    expect(mountBar(ids(DRIVER_CONSENT_SELECT_MAX + 1), { consent: true }).get("[data-test='consent-selected-open']").attributes("disabled")).toBeDefined();
   });
 });
