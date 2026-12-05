@@ -255,7 +255,7 @@ describe("ORC-W1 — closing needs evidence (D-ORC69)", () => {
     tool.read = (f) => ({ facts: read(f).facts.map((x) => ({ ...x, observedAt: actedAt })) }); // sampled at, not after, the text
     w.advance(2);
     w.store.answers.push({ eventId: "11111111-2222-4333-8444-555555555555", runId: run.id, kind: "replied" });
-    await w.store.wakeFromLedger(new Date(w.now().getTime() - 600_000).toISOString(), ["replied"]);
+    await w.store.wakeFromEvents(new Date(w.now().getTime() - 600_000).toISOString(), [{ kind: "replied" }]);
     expect(w.calls).toHaveLength(1);
     expect(await runOne(w.deps, await w.claim())).toBe("waiting");
     expect(w.toldAt(5)).toContain(`observed after this problem's last action (${actedAt})`);

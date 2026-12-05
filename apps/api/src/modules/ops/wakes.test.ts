@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { OPS_WAKE_EVENT_KINDS } from "@silvicom/shared";
+import { OPS_CALL_SUMMARY_EVENT_KEY, OPS_WAKE_EVENTS } from "@silvicom/shared";
 import { opsRunnerWorld as world } from "../../testing/opsRunnerWorld.js";
 import { runOne } from "./runner.js";
 import { opsTick } from "./scheduler.js";
 import { elapsedWaits, sweepWakes } from "./wakes.js";
 
-// ORC-W2 (OPERATIONS-ORCHESTRATOR-PLAN §8): "Test: reply wakes run within one tick; STOP never wakes it to act."
-// The SQL's rules are 0719's matrix (supabase/tests/ops-wake-from-ledger.test.mjs); these are the runner's side, on
-// the memory store that mirrors them.
+// ORC-W2 (OPERATIONS-ORCHESTRATOR-PLAN §8): "Test: reply wakes run within one tick; STOP never wakes it to act." and,
+// for lane V's call-end hook, "call's summary wakes its run once; STOP/opt-out in summary never makes it act".
+// The SQL's rules are 0725's matrix (supabase/tests/ops-wake-on-call-end.test.mjs, and 0719's before it); these are
+// the runner's side, on the memory store that mirrors them.
 
 const EVENT = "11111111-2222-4333-8444-555555555555";
 
@@ -59,8 +60,8 @@ describe("ORC-W2 — a driver's answer wakes the run within one tick", () => {
     const r = await opsTick(w.deps, false);
     expect([r.woken, r.claimed]).toEqual([0, 0]);
     expect(w.calls).toHaveLength(1);
-    expect(OPS_WAKE_EVENT_KINDS as readonly string[]).not.toContain("opted_out");
-    await expect(w.store.wakeFromLedger(w.now().toISOString(), ["replied", "opted_out"])).rejects.toThrow(/22023/);
+    expect(OPS_WAKE_EVENTS.map((e) => e.kind)).not.toContain("opted_out");
+    await expect(w.store.wakeFromEvents(w.now().toISOString(), [{ kind: "replied" }, { kind: "opted_out" }])).rejects.toThrow(/22023/);
   });
 
   it("a run mid-turn is not woken; a re-claim after a crash finds the SAME cycle and sends nothing twice", async () => {
@@ -88,11 +89,45 @@ describe("ORC-W2 — a driver's answer wakes the run within one tick", () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const w = world();
     w.store.addRun();
-    w.store.crashOn("wakeFromLedger");
+    w.store.crashOn("wakeFromEvents");
     const r = await opsTick(w.deps, false);
     expect([r.woken, r.metric.woken, r.claimed]).toEqual([null, -1, 1]);
     expect(err.mock.calls.some((c) => String(c[0]).includes("wake sweep failed"))).toBe(true);
     expect(await sweepWakes(w.store, w.now())).toBe(0);
+  });
+});
+
+describe("ORC-W2 — a call's end wakes the run that placed it (lane V's hook, 0725)", () => {
+  const CALL = "22222222-3333-4444-8555-666666666666";
+  it("a call's summary wakes its run once, within one tick, as a new cycle; the line closing before it wakes nothing", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const w = world();
+    const run = w.store.addRun();
+    await opsTick(w.deps, false);
+    w.advance(2);
+    w.store.answers.push({ eventId: EVENT, runId: run.id, kind: "answered", key: "status:answered" });
+    w.store.answers.push({ eventId: "33333333-4444-4555-8666-777777777777", runId: run.id, kind: "completed", key: "status:completed" });
+    expect((await opsTick(w.deps, false)).woken).toBe(0); // the line closed; the summary is not written yet
+    w.store.answers.push({ eventId: CALL, runId: run.id, kind: "completed", key: OPS_CALL_SUMMARY_EVENT_KEY });
+    const r = await opsTick(w.deps, false);
+    expect([r.woken, r.claimed]).toEqual([1, 1]);
+    expect(w.store.steps.find((s) => s.stepKey === `wake_${CALL.replace(/-/g, "")}`)).toMatchObject({ kind: "recheck", detail: { woke: OPS_CALL_SUMMARY_EVENT_KEY } });
+    expect(w.calls.map((c) => c.key.split(":").at(-1))).toEqual(["1", "2"]);
+    w.advance(0.5);
+    expect((await opsTick(w.deps, false)).woken).toBe(0); // once
+  });
+
+  it("STOP in a call never makes the run act: its opt-out and its summary saying optedOut wake nothing", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const w = world();
+    const run = w.store.addRun();
+    await opsTick(w.deps, false);
+    w.advance(2);
+    w.store.answers.push({ eventId: EVENT, runId: run.id, kind: "opted_out", key: "optout:scan" });
+    w.store.answers.push({ eventId: CALL, runId: run.id, kind: "completed", key: OPS_CALL_SUMMARY_EVENT_KEY, optedOut: true });
+    const r = await opsTick(w.deps, false);
+    expect([r.woken, r.claimed]).toEqual([0, 0]);
+    expect(w.calls).toHaveLength(1);
   });
 });
 

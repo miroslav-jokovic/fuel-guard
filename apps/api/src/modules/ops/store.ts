@@ -7,7 +7,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { OpsActionEventType, OpsActionStatus, OpsMode, OpsRunOutcome, OpsRunState, OpsStepKind, OpsStepOutcome } from "@silvicom/shared";
 import { countActs, countExpiredLeases, deferAction, readHarmCasesDue, readPendingActions } from "./storeRails.js";
 import { readRecentActs, readRunsForSources, readTurnCostSince } from "./storeReads.js";
-import { countElapsedWaits, readLastActAt, wakeFromLedger, type OpsWake } from "./wakes.js";
+import { countElapsedWaits, readLastActAt, wakeFromEvents, type OpsWake } from "./wakes.js";
+import type { OpsWakeEvent } from "@silvicom/shared";
 
 export interface OpsRunRow {
   id: string;
@@ -166,8 +167,11 @@ export interface OpsStore {
    * (wakes.ts `countElapsedWaits`).
    */
   countWaits(orgId: string, run: OpsRunRow, now: Date): Promise<number>;
-  /** ORC-W2 (0719): makes due now every sleeping run whose message was answered since `since` — fleet-wide, once per answer. */
-  wakeFromLedger(since: string, kinds: readonly string[]): Promise<OpsWake[]>;
+  /**
+   * ORC-W2 (0725): makes due now every sleeping run whose communication got a matching event since `since` (a text reply,
+   * a call's summary) — fleet-wide, once per event.
+   */
+  wakeFromEvents(since: string, events: readonly OpsWakeEvent[]): Promise<OpsWake[]>;
   /** ORC-W2: when the run last acted (`acted` / `would_act`), or null — what a woken turn's `resolved` must post-date. */
   lastActAt(orgId: string, run: OpsRunRow): Promise<string | null>;
   /**
@@ -423,7 +427,7 @@ export function supabaseOpsStore(admin: SupabaseClient): OpsStore {
     },
 
     countWaits: (orgId, run, now) => countElapsedWaits(admin, orgId, run, now),
-    wakeFromLedger: (since, kinds) => wakeFromLedger(admin, since, kinds),
+    wakeFromEvents: (since, events) => wakeFromEvents(admin, since, events),
     lastActAt: (orgId, run) => readLastActAt(admin, orgId, run),
   };
 }
