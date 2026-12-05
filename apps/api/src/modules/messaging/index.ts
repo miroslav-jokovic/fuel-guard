@@ -58,3 +58,5 @@ export { handleAlertInboundSms } from "./alertContacts.js";
 export { readOnCallTextGaps } from "./onCallNumbers.js";
 // The driver-operations line (D-TR19): consent by number, STOP by reply; training texts through it.
 export { driverLineTexter, driverNumberState, handleDriverLineInboundSms, type DriverLineInboundResult, type DriverLineTexter, type DriverNumberState } from "./driverLine.js";
+// ORC-V1 (lane V, D-ORC75): the automated driver call — Shadow only, to the office test phone.
+export { callDriver, callDriverPrecheck, officeTestCall, voiceConfig, voiceSettleDeps, voiceWebhooksRouter, type CallContext, type CallRails } from "./voice/index.js";

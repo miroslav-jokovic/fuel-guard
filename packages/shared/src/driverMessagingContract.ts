@@ -14,7 +14,8 @@ import { recordId } from "./recordId.js";
  * 2. **SMS** on the driver-operations line (D-TR19): only to a number the office recorded as `agreed`, inside
  *    the carrier's 9 am–8 pm, and STOP is honoured. Used when the driver has no live app, or when the app
  *    message is still unread after the playbook's wait AND the playbook allows the fallback.
- * 3. **A call** by a person, from the desk's script — never automated.
+ * 3. **A call**: by a person from the desk's script, or (ORC-V1, D-ORC75) the automated `messaging.call_driver`
+ *    (driverCallContract.ts) — consent that names calls, rung three only, one per problem; V1 rings only the office.
  * Nothing is sent through Samsara: it stays a data source (Q-ORC3 withdrawn).
  *
  * The CHOICE is `nextDriverChannel` below, one pure function, so the playbook runner and the desk cannot

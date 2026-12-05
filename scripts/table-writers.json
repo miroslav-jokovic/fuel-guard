@@ -144,6 +144,9 @@
   "certifications": [
     "apps/api/src/modules/evidence/retract.ts"
   ],
+  "call_transcripts": [
+    "apps/api/src/modules/messaging/voice/callLedger.ts"
+  ],
   "communications": [
     "apps/api/src/modules/messaging/communications.ts"
   ],

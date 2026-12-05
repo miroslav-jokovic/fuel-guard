@@ -16,6 +16,7 @@ import { orgTimezone } from "../modules/org/index.js";
 import { operationsRouter } from "../modules/insights/index.js";
 import { feedConnectors, opsRails } from "./opsRails.js";
 import { gatherIdlingWorkerFacts, idlingRuntime, idlingWorker, idlingWorldReader } from "./playbooks/idling/index.js";
+import { callDriverExecutor } from "./voiceRails.js";
 
 /** The playbooks the runner loads. A function of env because a playbook's facts are read through the env's clients. */
 export function opsPlaybooks(env: Env): readonly AnyPlaybookRuntime[] {
@@ -35,6 +36,7 @@ export function opsPlaybooks(env: Env): readonly AnyPlaybookRuntime[] {
 export function opsExecutors(env: Env): Readonly<Record<string, OpsActionExecutor>> {
   return {
     "followups.open_case": openCaseExecutor(getSupabaseAdmin(env)), // ORC-K6 (lane C's capability, D-ORC40): playbook and engine cases
+    "messaging.call_driver": callDriverExecutor(env), // ORC-V1 (lane V, D-ORC75): Shadow only — it rings the office test phone
   };
 }
 

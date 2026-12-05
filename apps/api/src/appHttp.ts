@@ -171,6 +171,21 @@ export function mountBodyParsers(app: Express): void {
   // left harmless, because it would have consumed the stream ahead of the `verify` hook and left
   // `rawBody` undefined for a form-encoded request, which the route reads as unverifiable (A11b).
 
+  // ORC-V1: Telnyx's TeXML call callbacks are form-encoded, and signed over their raw bytes like everything Telnyx
+  // sends. So the voice receiver alone keeps a form body as raw bytes (`req.body` a Buffer, `rawBody` the same), which
+  // it parses itself AFTER verifying (voiceWebhooks.ts). Scoped to that path: the A11b reason the global urlencoded
+  // parser was removed above still holds everywhere else.
+  app.use(
+    "/api/webhooks/voice",
+    express.raw({
+      type: "application/x-www-form-urlencoded",
+      limit: "1mb",
+      verify: (req, _res, buf) => {
+        (req as unknown as { rawBody?: Buffer }).rawBody = buf;
+      },
+    }),
+  );
+
   // Capture the exact raw body so provider webhooks (Samsara HMAC, Telnyx Ed25519) can be verified
   // byte-for-byte against what was actually sent.
   app.use(

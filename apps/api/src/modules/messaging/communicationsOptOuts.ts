@@ -62,13 +62,16 @@ export async function driverMessageOptOuts(admin: SupabaseClient, orgId: string,
   return new Map(driverIds.map((id) => [id, optedOutCategories(facts.get(id) ?? [], kind)]));
 }
 
-/** Records one fact. The table's CHECKs refuse a STOP that resumes or a START that opts out. */
+/**
+ * Records one fact. The table's CHECKs refuse a STOP that resumes or a START that opts out. `channel` is `all` unless
+ * said otherwise; the call's "stop calling" (ORC-V1) writes `calls` — the driver keeps the texts they agreed to.
+ */
 export async function recordDriverMessageChoice(
   admin: SupabaseClient,
-  f: { orgId: string; driverId: string; category: DriverMessageCategory; state: DriverMessageOptOutState; source: DriverMessageOptOutSource; at: string },
+  f: { orgId: string; driverId: string; category: DriverMessageCategory; state: DriverMessageOptOutState; source: DriverMessageOptOutSource; at: string; channel?: DriverMessageOptOutChannel },
 ): Promise<void> {
   const { error } = await admin.from("driver_message_optouts").insert({
-    org_id: f.orgId, driver_id: f.driverId, category: f.category, channel: "all", state: f.state, source: f.source, recorded_at: f.at,
+    org_id: f.orgId, driver_id: f.driverId, category: f.category, channel: f.channel ?? "all", state: f.state, source: f.source, recorded_at: f.at,
   });
   if (error) throw new Error(`driver_message_optouts: ${error.message}`);
 }
