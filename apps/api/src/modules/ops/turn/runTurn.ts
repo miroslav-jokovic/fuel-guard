@@ -113,6 +113,11 @@ export async function runTurn(d: OpsRunnerDeps, x: TurnInput): Promise<TurnOutco
     return fallback("budget", false);
   }
 
+  // D-ORC69 across wakes (ORC-W2): when the run last acted, before this turn. A turn an answer woke can come minutes
+  // after that act, so a fact read in this turn may still have been OBSERVED before it (wakes.ts).
+  const priorActAt = await d.store.lastActAt(run.org_id, run);
+  const priorActMs = priorActAt === null ? Number.NEGATIVE_INFINITY : Date.parse(priorActAt);
+
   // The worker's own facts, once per turn (`OpsWorkerRuntime.prepare`): past the budget, so a turn that cannot run
   // reads nothing more. A throw leaves the run's facts as they were — the worker's tools then say unknown.
   let read = x.read;
@@ -182,9 +187,13 @@ export async function runTurn(d: OpsRunnerDeps, x: TurnInput): Promise<TurnOutco
       const unknown = v.factIds.filter((id) => !facts.has(id));
       if (unknown.length) return { ok: false as const, error: `Cite only facts you read in this turn; not read: ${unknown.join(", ")}.` };
       // D-ORC69: resolved needs a fact read AFTER the last action. Facts read before it describe the problem the
-      // action was for. (An action in an EARLIER wake is older than everything this wake gathered: the recheck is
-      // ≥ card.recheckMin.min minutes, longer than any fact's freshness bound.)
-      if (v.outcome === "resolved" && !v.factIds.some((id) => facts.get(id)!.seq > lastActSeq)) return { ok: false as const, error: "resolved needs a fact read after your last action showing the problem gone." };
+      // action was for. An action in an EARLIER wake counts too (ORC-W2): a driver's answer can wake the run minutes
+      // after it, inside a fact's freshness bound, so the fact must also have been OBSERVED after that act.
+      const after = (id: string) => facts.get(id)!.seq > lastActSeq && Date.parse(facts.get(id)!.observedAt) > priorActMs;
+      if (v.outcome === "resolved" && !v.factIds.some(after)) {
+        const since = priorActAt ? ` observed after this problem's last action (${priorActAt})` : "";
+        return { ok: false as const, error: `resolved needs a fact read after your last action${since} showing the problem gone.` };
+      }
     }
     if (v.outcome === "legit" && !card.legitReasons.includes(v.reason)) return { ok: false as const, error: `legit's reason must be one of: ${card.legitReasons.join(", ")}.` };
     return { ok: true as const, value: v };
@@ -221,7 +230,8 @@ export async function runTurn(d: OpsRunnerDeps, x: TurnInput): Promise<TurnOutco
   return settleDecision(out.decision as OpsDecide);
 
   async function settleDecision(v: OpsDecide): Promise<TurnOutcome> {
-    await rec(DECIDE, "decide", "done", { detail: { decision: v } });
+    // `summary` beside the decision as a plain string: what the desk timeline shows (OPS_TIMELINE_DETAIL_KEYS, C5).
+    await rec(DECIDE, "decide", "done", { detail: { decision: v, summary: v.summary } });
     switch (v.outcome) {
       case "resolved":
         return { kind: "settled", verdict: "resolved", settle: { event: "resolve", outcome: "fixed" }, cancel: "resolved_fixed" };
