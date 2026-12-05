@@ -420,6 +420,7 @@ export * from "./followUpEscalation.js";
 export * from "./followUpCaseDetail.js";
 export * from "./followUpWorkerTurn.js";
 export * from "./followUpNeedsCall.js";
+export * from "./followUpRunStepText.js";
 export * from "./followUpDesks.js";
 export * from "./followUpDeskPath.js";
 export * from "./followUpCaseAction.js";
