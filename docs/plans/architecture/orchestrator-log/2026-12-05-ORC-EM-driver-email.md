@@ -14,6 +14,10 @@ email field. Measured on production the same day (read-only, figures only — no
 - The email is shown **nowhere** in the web app, and an office edit is **overwritten by the next sweep**: `email` is
   not one of `DRIVER_IDENTITY_FIELDS`, so editing it claims nothing.
 
+**The rule run against production (2026-12-05, read-only, counts only):** of 204 active drivers, **21** land on
+the "Email to fix" list: 14 missing, 3 cut domains (2 → gmail.com, 1 → yahoo.com) and 4 at McLeod's
+28-character limit. The 7 cut-off ones are the same 7 that sit at exactly 28 characters.
+
 ## Decisions
 
 - **D-ORC114. The office's email correction is a claim on the email field only** (SEND-PAPERS-PLAN Q-PS1 → (a)).
