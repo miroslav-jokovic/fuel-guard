@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { timelineDetail } from "./runTimeline.js";
-import { OPS_WAKE_EVENT_KINDS, OPS_WAKE_LOOKBACK_MIN } from "./wake.js";
+import { OPS_CALL_SUMMARY_EVENT_KEY, OPS_WAKE_EVENTS, OPS_WAKE_LOOKBACK_MIN } from "./wake.js";
 
 describe("what wakes a run (ORC-W2)", () => {
   it("a STOP is never a wake kind: opted_out is not in the list", () => {
-    expect(OPS_WAKE_EVENT_KINDS as readonly string[]).not.toContain("opted_out");
-    expect(OPS_WAKE_EVENT_KINDS).toContain("replied");
+    expect(OPS_WAKE_EVENTS.map((e) => e.kind)).not.toContain("opted_out");
+    expect(OPS_WAKE_EVENTS).toContainEqual({ kind: "replied" });
+  });
+
+  it("a call wakes on its one summary, never on the kind completed alone (0725)", () => {
+    expect(OPS_WAKE_EVENTS).toContainEqual({ kind: "completed", key: OPS_CALL_SUMMARY_EVENT_KEY });
+    expect(OPS_WAKE_EVENTS.filter((e) => e.kind === "completed" && e.key === undefined)).toEqual([]);
   });
 
   it("the look-back overlaps many ticks and stays under 0719's one-day ceiling", () => {

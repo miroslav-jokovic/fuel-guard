@@ -20,11 +20,11 @@ describe("ops store (ORC-K3) — org-scoped, and the global switch fails closed"
     expectOrgScoped(rec, ORG, { exempt: ["ops_global_switch"] });
   });
 
-  it("the wake sweep calls 0719 with its look-back and kinds, and carries each woken run's own org (ORC-W2)", async () => {
-    const rec = createSupabaseRecorder({ rpc: { ops_wake_from_ledger: [{ org_id: ORG, run_id: run.id, run_created_at: run.created_at, event_id: "e1", event_kind: "replied", playbook_key: "idling" }] } });
-    const woke = await supabaseOpsStore(rec.client).wakeFromLedger("2026-12-03T14:50:00Z", ["replied"]);
-    expect(rec.rpcs()).toEqual([{ fn: "ops_wake_from_ledger", args: { p_since: "2026-12-03T14:50:00Z", p_kinds: ["replied"] } }]);
-    expect(woke).toEqual([{ orgId: ORG, runId: run.id, eventId: "e1", eventKind: "replied", playbookKey: "idling" }]);
+  it("the wake sweep calls 0725 with its look-back and events, keys only where named, and carries each woken run's own org (ORC-W2)", async () => {
+    const rec = createSupabaseRecorder({ rpc: { ops_wake_from_events: [{ org_id: ORG, run_id: run.id, run_created_at: run.created_at, event_id: "e1", event_kind: "completed", event_key: "call:summary", playbook_key: "idling" }] } });
+    const woke = await supabaseOpsStore(rec.client).wakeFromEvents("2026-12-03T14:50:00Z", [{ kind: "replied" }, { kind: "completed", key: "call:summary" }]);
+    expect(rec.rpcs()).toEqual([{ fn: "ops_wake_from_events", args: { p_since: "2026-12-03T14:50:00Z", p_events: [{ kind: "replied" }, { kind: "completed", key: "call:summary" }] } }]);
+    expect(woke).toEqual([{ orgId: ORG, runId: run.id, eventId: "e1", eventKind: "completed", eventKey: "call:summary", playbookKey: "idling" }]);
   });
 
   it("the switches read the playbook's row and the org cap row together, and the fleet-wide act (ORC-K6)", async () => {

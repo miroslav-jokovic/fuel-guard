@@ -1,11 +1,12 @@
-// Wakes from outside (OPERATIONS-ORCHESTRATOR-PLAN ORC-W2; migration 0719; orchestrator-log/2026-12-04-orc-w2-wakes.md).
+// Wakes from outside (OPERATIONS-ORCHESTRATOR-PLAN ORC-W2; migrations 0719, 0725; orchestrator-log/2026-12-04-orc-w2-wakes.md).
 //
-// A driver who answers a run's message should not wait the worker's whole recheck to be read. Each tick, BEFORE it
-// claims, the runner sweeps the communications ledger (0719 `ops_wake_from_ledger`): every `replied` event (the
-// kinds are `OPS_WAKE_EVENT_KINDS`) on a message a run sent makes that run due now, so the same tick's claim takes it
-// — "a reply wakes the run within one tick". Once per answer (its `wake_<event>` step); never on a STOP, which is
-// recorded as `opted_out` and is refused as a wake kind by the SQL itself. A person's approval needs nothing here:
-// 0701 already schedules its run due now.
+// A driver who answers a run's message, or a call the run placed that has ended, should not wait the worker's whole
+// recheck to be read. Each tick, BEFORE it claims, the runner sweeps the communications ledger (0725
+// `ops_wake_from_events`, which replaced 0719's kind-only sweep): every event matching `OPS_WAKE_EVENTS` — a text
+// `replied`, a call's one `call:summary` — on a communication a run placed makes that run due now, so the same tick's
+// claim takes it — "a reply wakes the run within one tick". Once per event (its `wake_<event>` step); never on a STOP:
+// `opted_out` is refused as a wake kind and a summary saying `optedOut` is skipped, by the SQL itself. A person's
+// approval needs nothing here: 0701 already schedules its run due now.
 //
 // Two reads the woken cycle needs live here too, beside the sweep that makes them necessary:
 // - `countElapsedWaits`: a wake ENDS the wait it cut short. Counting only waits whose due time had passed left a woken
@@ -17,15 +18,16 @@
 // ORG-SCOPED as store.ts: the sweep is fleet-wide like `ops_claim_runs` (it is the runner's own work) and each row
 // carries its org; the two reads name their org.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { fetchAllPaged, OPS_WAKE_EVENT_KINDS, OPS_WAKE_LOOKBACK_MIN, OPS_WAKE_STEP_PREFIX } from "@silvicom/shared";
+import { fetchAllPaged, OPS_WAKE_EVENTS, OPS_WAKE_LOOKBACK_MIN, OPS_WAKE_STEP_PREFIX, type OpsWakeEvent } from "@silvicom/shared";
 import type { OpsRunRow, OpsStore } from "./store.js";
 
-/** One run the sweep woke (0719's row). */
+/** One run the sweep woke (0725's row). */
 export interface OpsWake {
   orgId: string;
   runId: string;
   eventId: string;
   eventKind: string;
+  eventKey: string;
   playbookKey: string;
 }
 
@@ -33,16 +35,16 @@ const fail = (what: string, error: { message: string } | null): never => {
   throw new Error(`ops store: ${what} failed: ${error?.message ?? "no data"}`);
 };
 
-export async function wakeFromLedger(admin: SupabaseClient, since: string, kinds: readonly string[]): Promise<OpsWake[]> {
-  const { data, error } = await admin.rpc("ops_wake_from_ledger", { p_since: since, p_kinds: [...kinds] });
-  if (error) fail("ops_wake_from_ledger", error);
-  type Row = { org_id: string; run_id: string; event_id: string; event_kind: string; playbook_key: string };
-  return ((data ?? []) as Row[]).map((r) => ({ orgId: r.org_id, runId: r.run_id, eventId: r.event_id, eventKind: r.event_kind, playbookKey: r.playbook_key }));
+export async function wakeFromEvents(admin: SupabaseClient, since: string, events: readonly OpsWakeEvent[]): Promise<OpsWake[]> {
+  const { data, error } = await admin.rpc("ops_wake_from_events", { p_since: since, p_events: events.map((e) => (e.key === undefined ? { kind: e.kind } : { kind: e.kind, key: e.key })) });
+  if (error) fail("ops_wake_from_events", error);
+  type Row = { org_id: string; run_id: string; event_id: string; event_kind: string; event_key: string; playbook_key: string };
+  return ((data ?? []) as Row[]).map((r) => ({ orgId: r.org_id, runId: r.run_id, eventId: r.event_id, eventKind: r.event_kind, eventKey: r.event_key, playbookKey: r.playbook_key }));
 }
 
 /**
  * The run's waits that are OVER: due time passed, or cut short by a later wake. Only a wake step written after a wait
- * ends it — and 0719 wakes only a scheduled/waiting run, so a wake is never written between a claim's `wait` step and
+ * ends it — and 0719/0725 wake only a scheduled/waiting run, so a wake is never written between a claim's `wait` step and
  * its settle: a run re-claimed after a crash still finds the same cycle (store.ts `countWaits`).
  */
 export async function countElapsedWaits(admin: SupabaseClient, orgId: string, run: OpsRunRow, now: Date): Promise<number> {
@@ -89,10 +91,10 @@ export async function readLastActAt(admin: SupabaseClient, orgId: string, run: O
  * applied in a deploy window, a dropped connection) is logged and returns null: the runs still wake at their recheck,
  * as they did before ORC-W2, and the next tick's overlapping look-back catches up.
  */
-export async function sweepWakes(store: Pick<OpsStore, "wakeFromLedger">, now: Date): Promise<number | null> {
+export async function sweepWakes(store: Pick<OpsStore, "wakeFromEvents">, now: Date): Promise<number | null> {
   try {
-    const woke = await store.wakeFromLedger(new Date(now.getTime() - OPS_WAKE_LOOKBACK_MIN * 60_000).toISOString(), OPS_WAKE_EVENT_KINDS);
-    for (const w of woke) console.log("[ops-runner] woke run", { orgId: w.orgId, runId: w.runId, playbook: w.playbookKey, by: w.eventKind });
+    const woke = await store.wakeFromEvents(new Date(now.getTime() - OPS_WAKE_LOOKBACK_MIN * 60_000).toISOString(), OPS_WAKE_EVENTS);
+    for (const w of woke) console.log("[ops-runner] woke run", { orgId: w.orgId, runId: w.runId, playbook: w.playbookKey, by: w.eventKind, key: w.eventKey });
     return woke.length;
   } catch (e) {
     console.error("[ops-runner] wake sweep failed; runs wake at their recheck:", e instanceof Error ? e.message : e);

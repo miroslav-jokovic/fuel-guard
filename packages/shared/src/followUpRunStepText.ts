@@ -2,7 +2,7 @@ import type { DriverHoldReason, DriverSendRefusal } from "./driverMessagingContr
 import { FOLLOW_UP_ENGINE_HOLD_LABELS, FOLLOW_UP_RUN_STEP_KIND_LABELS, FOLLOW_UP_RUN_STEP_OUTCOME_LABELS, runHoldText } from "./followUpCaseDetail.js";
 import { FOLLOW_UP_NEEDS_CALL_LABELS } from "./followUpNeedsCall.js";
 import type { OpsStepKind, OpsStepOutcome } from "./ops/actionState.js";
-import type { OpsWakeEventKind } from "./ops/wake.js";
+import type { OpsWokeBy } from "./ops/wake.js";
 
 /**
  * What Shadow's `would_act` would have met at the executor, in the desk's words (D-ORC110; ORC-C5c). Shadow asks the
@@ -49,11 +49,12 @@ export function wouldStopText(code: string | null | undefined): string | null {
 export const FOLLOW_UP_WOULD_STOP_OUTCOME = "would have been stopped (watch only, nothing sent)";
 
 /**
- * What woke a run before its recheck (ORC-W2, 0719): the `wake_<event>` recheck step's `woke`, in words. Before this
+ * What woke a run before its recheck (ORC-W2, 0719/0725): the `wake_<event>` recheck step's `woke`, in words. Before this
  * the desk said "Rechecked · done" for a driver's reply, the one event a dispatcher most needs to see.
  */
-export const FOLLOW_UP_WAKE_LABELS: Record<OpsWakeEventKind, string> = {
+export const FOLLOW_UP_WAKE_LABELS: Record<OpsWokeBy, string> = {
   replied: "The driver replied, so it looked again straight away",
+  "call:summary": "The call with the driver ended, so it looked again straight away",
 };
 
 /**
