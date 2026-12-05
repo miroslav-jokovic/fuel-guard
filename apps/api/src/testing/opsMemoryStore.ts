@@ -181,35 +181,7 @@ export function createOpsMemoryStore(now: () => Date, orgId = "00000000-0000-400
           s.detail?.playbook === playbookKey && (driverId === null || s.detail?.driverId === driverId),
       ).length;
     },
-    async countWaits(org, run, at) {
-      // As wakes.ts `elapsedWaits`: due time passed, or cut short by a later wake step.
-      const mine = steps.filter((s) => s.orgId === org && s.run.id === run.id);
-      const lastWake = mine.filter((s) => s.kind === "recheck" && s.stepKey.startsWith(OPS_WAKE_STEP_PREFIX)).reduce((m, s) => Math.max(m, Date.parse(s.createdAt)), Number.NEGATIVE_INFINITY);
-      return mine.filter((s) => s.kind === "wait" && (String(s.detail?.dueAt) <= at.toISOString() || Date.parse(s.createdAt) < lastWake)).length;
-    },
-    async wakeFromLedger(since, kinds) {
-      // 0719's rules, as ops-wake-from-ledger.test.mjs proves them in SQL.
-      maybeCrash("wakeFromLedger");
-      if (kinds.includes("opted_out")) throw new Error("22023 an opt-out never wakes a run to act");
-      const t = now();
-      const woke: Awaited<ReturnType<OpsStore["wakeFromLedger"]>> = [];
-      for (const a of store.answers) {
-        const at = a.at ?? t.toISOString();
-        if (at < since || !kinds.includes(a.kind)) continue;
-        const r = runs.find((x) => x.id === a.runId && (x.state === "scheduled" || x.state === "waiting"));
-        if (!r || at < r.created_at) continue;
-        const key = `${OPS_WAKE_STEP_PREFIX}${a.eventId.replace(/-/g, "")}`;
-        if (steps.some((x) => x.run.id === r.id && x.stepKey === key)) continue;
-        await store.recordStep({ orgId: r.org_id, run: r, stepKey: key, attempt: r.attempts + 1, kind: "recheck", outcome: "done", principal: `policy:${r.playbook_key}`, detail: { playbook: r.playbook_key, woke: a.kind, eventId: a.eventId, wasDueAt: r.due_at } });
-        if (Date.parse(r.due_at) > t.getTime()) r.due_at = t.toISOString();
-        r.version += 1;
-        woke.push({ orgId: r.org_id, runId: r.id, eventId: a.eventId, eventKind: a.kind, playbookKey: r.playbook_key });
-      }
-      return woke;
-    },
-    async lastActAt(org, run) {
-      return steps.filter((s) => s.orgId === org && s.run.id === run.id && s.kind === "act" && (s.outcome === "acted" || s.outcome === "would_act")).at(-1)?.createdAt ?? null;
-    },
+    ...memoryWakes({ steps, runs, now, maybeCrash, store: () => store }),
     async readStep(org, run, stepKey, attempt) {
       const s = steps.find((x) => x.orgId === org && x.run.id === run.id && x.stepKey === stepKey && x.attempt === attempt);
       return s ? { outcome: s.outcome, actionId: s.actionId ?? null } : null;
@@ -314,6 +286,48 @@ function memoryRails(ctx: {
         due.push({ run: { ...run }, actionId: a.id, attempt, kind, flaggedAt: f.at ?? ctx.now().toISOString() });
       }
       return due;
+    },
+  };
+}
+
+/** ORC-W2's store methods (wakes.ts, 0719), as the SQL answers them; apart so the store stays in its function budget. */
+function memoryWakes(ctx: {
+  steps: OpsMemoryStore["steps"];
+  runs: OpsRunRow[];
+  now: () => Date;
+  maybeCrash: (m: keyof OpsStore) => void;
+  store: () => OpsMemoryStore;
+}): Pick<OpsStore, "countWaits" | "wakeFromLedger" | "lastActAt"> {
+  const { steps, runs, now, maybeCrash } = ctx;
+  return {
+    async countWaits(org, run, at) {
+      // As wakes.ts `elapsedWaits`: due time passed, or cut short by a later wake step.
+      const mine = steps.filter((s) => s.orgId === org && s.run.id === run.id);
+      const lastWake = mine.filter((s) => s.kind === "recheck" && s.stepKey.startsWith(OPS_WAKE_STEP_PREFIX)).reduce((m, s) => Math.max(m, Date.parse(s.createdAt)), Number.NEGATIVE_INFINITY);
+      return mine.filter((s) => s.kind === "wait" && (String(s.detail?.dueAt) <= at.toISOString() || Date.parse(s.createdAt) < lastWake)).length;
+    },
+    async wakeFromLedger(since, kinds) {
+      // 0719's rules, as ops-wake-from-ledger.test.mjs proves them in SQL.
+      maybeCrash("wakeFromLedger");
+      if (kinds.includes("opted_out")) throw new Error("22023 an opt-out never wakes a run to act");
+      const t = now();
+      const woke: Awaited<ReturnType<OpsStore["wakeFromLedger"]>> = [];
+      for (const a of ctx.store().answers) {
+        const at = a.at ?? t.toISOString();
+        if (at < since || !kinds.includes(a.kind)) continue;
+        const r = runs.find((x) => x.id === a.runId && (x.state === "scheduled" || x.state === "waiting"));
+        if (!r || at < r.created_at) continue;
+        const key = `${OPS_WAKE_STEP_PREFIX}${a.eventId.replace(/-/g, "")}`;
+        if (steps.some((x) => x.run.id === r.id && x.stepKey === key)) continue;
+        await ctx.store().recordStep({ orgId: r.org_id, run: r, stepKey: key, attempt: r.attempts + 1, kind: "recheck", outcome: "done", principal: `policy:${r.playbook_key}`, detail: { playbook: r.playbook_key, woke: a.kind, eventId: a.eventId, wasDueAt: r.due_at } });
+        if (Date.parse(r.due_at) > t.getTime()) r.due_at = t.toISOString();
+        r.version += 1;
+        woke.push({ orgId: r.org_id, runId: r.id, eventId: a.eventId, eventKind: a.kind, playbookKey: r.playbook_key });
+      }
+      return woke;
+    },
+    async lastActAt(org, run) {
+      return steps.filter((s) => s.orgId === org && s.run.id === run.id && s.kind === "act" && (s.outcome === "acted" || s.outcome === "would_act")).at(-1)?.createdAt ?? null;
     },
   };
 }
