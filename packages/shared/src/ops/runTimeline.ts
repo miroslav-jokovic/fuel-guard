@@ -33,6 +33,12 @@ export const OPS_TIMELINE_DETAIL_KEYS = [
   /** resolve: `fixed` or `not_a_problem`. */
   "outcome",
   /**
+   * act `would_act` (D-ORC110): what the executor's own doors would have answered in Shadow — `not_agreed`,
+   * `stopped`, `opted_out`, `quiet_hours`, `unchecked` — a reason code, never a value. The desk's "needs a person to
+   * call" reads it (followUpNeedsCall.ts, ORC-C5b).
+   */
+  "wouldStop",
+  /**
    * ORC-W2 (desk C5): escalate `worker_escalated` — the worker's own words for why a person must take it (≤ 400);
    * fallback — which `OpsTurnFailure` sent the run to the code rule.
    */

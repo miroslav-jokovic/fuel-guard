@@ -2379,6 +2379,15 @@ async function main() {
         `select '${org}', ${adsLatest("ads_campaigns", org)}, 1, '{}', '[]', 'agent', ` +
         // ad_generations has no created_at (its clock is started_at), so `adsLatest` cannot order it.
         `(select id from ad_generations where org_id = '${org}' order by started_at desc limit 1);`,
+      // 0720 (ORC-T1): a tire position is shape-checked (`axle1tirefromleft1`), and an episode needs two low
+      // readings (D-ORC21.2) — CHECKs the seeder's generic values cannot meet. Each names its own truck.
+      tire_pressure_baselines: (org) =>
+        `with v as (insert into vehicles (org_id, unit_number, fuel_type, tank_capacity_gal) values ('${org}', 'rls ' || gen_random_uuid(), 'diesel', 100) returning id) ` +
+        `insert into tire_pressure_baselines (org_id, vehicle_id, position) select '${org}', id, 'axle1tirefromleft1' from v`,
+      tire_pressure_episodes: (org) =>
+        `with v as (insert into vehicles (org_id, unit_number, fuel_type, tank_capacity_gal) values ('${org}', 'rls ' || gen_random_uuid(), 'diesel', 100) returning id) ` +
+        `insert into tire_pressure_episodes (org_id, vehicle_id, position, started_at, last_low_at, min_kpa, baseline_kpa, severity, low_count) ` +
+        `select '${org}', id, 'axle1tirefromleft1', now() - interval '20 minutes', now(), 500, 700, 'check_next_stop', 2 from v`,
       // 0652: a file past `failed` must carry its kept copy (hash + storage path) — a two-column CHECK.
       pilot_sftp_files: (org) =>
         `insert into pilot_sftp_files (org_id, remote_path, remote_size, remote_mtime, kind, state, file_sha256, storage_path)

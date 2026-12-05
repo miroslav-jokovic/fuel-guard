@@ -3,7 +3,7 @@
 // collector reads, the collector writes its staging, and the desk turns it into follow-ups. Composed
 // from each owner's exported interface; no table is named here.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { alertRuleKey, isEvidenceOnlyAlert, resolveFollowUpRules, type WarningSource } from "@silvicom/shared";
+import { alertRuleKey, isEvidenceOnlyAlert, resolveFollowUpRules, SAMSARA_WARNINGS_INTERVAL_MS, type WarningSource } from "@silvicom/shared";
 import type { Env } from "../env.js";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
 import {
@@ -21,9 +21,15 @@ import { finishJob, lastDoneJob, startJob, startJobHeartbeat, JobConflictError }
 import { enqueueJob } from "../queue/enqueue.js";
 import { orgsToSync } from "../modules/samsara/lib/tierRunner.js";
 import { ringUrgentFollowUps } from "./warningDeskBell.js";
+import { supabaseOpsStore } from "../modules/ops/index.js";
+import { startTireRuns, tiresWorldReader, trailerTiresWorldReader } from "./playbooks/tires/index.js";
 
-/** Every five minutes (D-WD2): a call made about a warning an hour old is a call about the past. */
-export const WARNING_DESK_INTERVAL_MS = 5 * 60_000;
+/**
+ * Every five minutes (D-WD2): a call made about a warning an hour old is a call about the past. Read from shared
+ * since ORC-P3, because the trailer tire lamps are read inside this tick and the feed catalogue states their
+ * cadence (`SAMSARA_WARNINGS_INTERVAL_MS`, feed `atis`) — one number, not two.
+ */
+export const WARNING_DESK_INTERVAL_MS = SAMSARA_WARNINGS_INTERVAL_MS;
 /** First tick after the deploy window (docs/MIGRATION-DISCIPLINE.md §the-deploy-window). */
 const FIRST_DELAY_MS = 6 * 60_000;
 /** Re-evaluate what changed since the last good pass, less this overlap; at most this far back. */
@@ -35,6 +41,25 @@ export interface WarningDeskResult {
   evaluate: EvaluateResult;
   /** Bell notifications written for follow-ups opened urgent this pass (D-WD14). */
   rang: number;
+  /** Tire runs started this pass (ORC-T1); null when the detector failed, which never fails the pass. */
+  tireRuns: { tires: number; trailerTires: number } | null;
+}
+
+/**
+ * ORC-T1: start a run per open truck tire episode and per lit trailer lamp. Here because this pass already reads the
+ * lamps every five minutes (feed `atis`), and the TPMS poll folds episodes on the same five minutes — no new
+ * scheduler (docs/WORKER-DEPLOYMENT.md). It runs after the desk's own work and never fails it: the desk's follow-ups
+ * are the system of record, and the tire playbooks only watch beside them.
+ */
+async function detectTireRuns(admin: SupabaseClient, orgId: string, now: Date): Promise<WarningDeskResult["tireRuns"]> {
+  try {
+    const store = supabaseOpsStore(admin);
+    const [trucks, trailers] = await Promise.all([tiresWorldReader(admin, store)(orgId, now), trailerTiresWorldReader(admin, store)(orgId, now)]);
+    return await startTireRuns(store, orgId, trucks, trailers);
+  } catch (e) {
+    console.error(`[warning-desk] tire detector failed for org ${orgId}:`, e instanceof Error ? e.message : e);
+    return null;
+  }
 }
 
 /** One org's pass: rules → collect → evaluate. A collector failure still evaluates what was collected. */
@@ -85,11 +110,13 @@ export async function runWarningDesk(admin: SupabaseClient, env: Env, orgId: str
     console.error(`[warning-desk] urgent bell failed for org ${orgId}:`, e instanceof Error ? e.message : e);
   }
 
+  const tireRuns = await detectTireRuns(admin, orgId, now);
+
   if (syncError) {
     const err = new Error(`${syncError.message} (evaluated: ${evaluate.opened} opened, ${evaluate.refreshed} refreshed)`);
     throw err;
   }
-  return { sync, evaluate, rang };
+  return { sync, evaluate, rang, tireRuns };
 }
 
 /** The tick, in-process or queued, through the jobs ledger like every Samsara tier (one run per org at a time). */

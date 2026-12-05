@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { IDLING_ID, stubFollowUpsDesk } from "./fixtures/followUpsDesk";
+import { IDLING_ID, NEEDS_CALL_ID, stubFollowUpsDesk } from "./fixtures/followUpsDesk";
 
 /**
  * The AI worker's timeline on the desk row (OPERATIONS-ORCHESTRATOR-PLAN ORC-C5, D-ORC57, §7.3): on dispatch's desk
@@ -15,7 +15,7 @@ test("an idling case the AI worker escalated shows its words and source, and the
   await page.setViewportSize({ width: 1920, height: 1000 });
   await page.goto("/loads/follow-ups?view=all");
   await page.getByRole("tab", { name: /^Idling/ }).click();
-  await page.locator("[data-follow-up-list]").getByText("Automatic check · idling").click();
+  await page.locator("[data-follow-up-list]").getByText("Automatic check · idling").first().click();
   await expect(page).toHaveURL(new RegExp(`open=${IDLING_ID}`));
   const column = page.locator("[data-side-column='follow-up']");
 
@@ -69,5 +69,31 @@ test("on a phone the worker's turns wrap inside the drawer, with nothing scrolli
   const overflow = await dialog.locator("[data-test='run']").evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  expect(stub.unstubbed).toEqual([]);
+});
+
+test("a case whose driver cannot be texted says on the list and in the case that a person needs to call, with the number (ORC-C5b)", async ({ page }) => {
+  const stub = await stubFollowUpsDesk(page);
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await page.goto("/loads/follow-ups?view=all");
+  await page.getByRole("tab", { name: /^Idling/ }).click();
+  const list = page.locator("[data-follow-up-list]");
+  // On the list, before anything is opened: the state says it is a call.
+  await expect(list.getByText("Needs a call — can't text")).toHaveCount(1);
+  await list.getByText("Needs a call — can't text").click();
+  await expect(page).toHaveURL(new RegExp(`open=${NEEDS_CALL_ID}`));
+
+  const kase = page.locator("[data-side-column='follow-up'] [data-test='case']");
+  await expect(kase.locator("[data-test='case-colour']")).toHaveText("Unresolved");
+  await expect(kase.locator("[data-test='case-reason']")).toHaveText("The driver can't be texted: a person needs to call");
+  const call = kase.locator("[data-test='case-needs-call']");
+  await expect(call).toContainText("Needs a person to call");
+  await expect(call.locator("[data-test='case-needs-call-why']")).toHaveText("Driver opted out of these messages");
+  await expect(call).toContainText("Call MIKE JOHNSON 3 at");
+  await expect(call.locator("[data-test='case-needs-call-tel']")).toHaveAttribute("href", /^tel:/);
+  // The worker's own case (texts allowed) says nothing of the kind.
+  await page.goto(`/loads/follow-ups?view=all&category=idling&open=${IDLING_ID}`);
+  await expect(page.locator("[data-side-column='follow-up'] [data-test='case-colour']")).toHaveText("Unresolved");
+  await expect(page.locator("[data-test='case-needs-call']")).toHaveCount(0);
   expect(stub.unstubbed).toEqual([]);
 });
