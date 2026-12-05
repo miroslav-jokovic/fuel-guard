@@ -14,7 +14,7 @@ import type { Router } from "express";
 import { opsRouter, startOpsRunner, supabaseOpsStore, type AnyPlaybookRuntime, type OpsActionExecutor } from "../modules/ops/index.js";
 import { openCaseExecutor, startFollowUpLadderScheduler } from "../modules/followups/index.js";
 import { orgTimezone } from "../modules/org/index.js";
-import { startBriefingScheduler } from "../modules/insights/index.js";
+import { startBriefingScheduler, type BriefingWorker } from "../modules/insights/index.js";
 import { notifyDriverExecutorFor } from "./notifyDriverExecutor.js";
 import { opsRails } from "./opsRails.js";
 import { gatherIdlingWorkerFacts, idlingRuntime, idlingWorker, idlingWorldReader } from "./playbooks/idling/index.js";
@@ -83,11 +83,28 @@ export function opsSettingsRouter(env: Env): Router {
 }
 
 /**
+ * ORC-I2: each worker's Shadow comparison reader — what it would have done, per stop, against what the old rule it
+ * replaces did (D-ORC59 (2)). Lane P's, ONE line per playbook when it ships one, beside the playbook it measures; the
+ * briefing calls it and copies its answer. A worker without a line here is shown as "no comparison with the old rule
+ * yet" — none is registered until lane P's idling reader lands (asked in orchestrator-log/2026-12-05-orc-i2-shadow-
+ * comparison.md).
+ */
+export function opsShadowComparisons(_env: Env): Readonly<Record<string, NonNullable<BriefingWorker["compare"]>>> {
+  return {};
+}
+
+/**
  * The briefing email's scheduler (schedulers.ts, lane `general`; ORC-R1), handed the runner's AI workers for D-ORC58's
- * figures (ORC-R5) — the one list, so a worker is measured exactly when it has runs, and insights imports no playbook.
- * A playbook without a worker card is the code rule alone: D-ORC58 measures workers, so it is not listed.
+ * figures (ORC-R5) and ORC-I2's Shadow comparison — the one list, so a worker is measured exactly when it has runs, and
+ * insights imports no playbook. A playbook without a worker card is the code rule alone: D-ORC58 measures workers, so
+ * it is not listed.
  */
 export function startOpsBriefings(env: Env): void {
-  let workers: { key: string; label: string }[] | null = null;
-  startBriefingScheduler(env, () => (workers ??= opsPlaybooks(env).filter((p) => p.worker).map((p) => ({ key: p.contract.key, label: p.contract.label }))));
+  let workers: BriefingWorker[] | null = null;
+  startBriefingScheduler(env, () => (workers ??= briefingWorkers(opsPlaybooks(env), opsShadowComparisons(env))));
+}
+
+/** The runner's workers as the briefing reads them: key, name, and the comparison reader registered for it, if any. */
+export function briefingWorkers(playbooks: readonly AnyPlaybookRuntime[], compare: Readonly<Record<string, NonNullable<BriefingWorker["compare"]>>>): BriefingWorker[] {
+  return playbooks.filter((p) => p.worker).map((p) => ({ key: p.contract.key, label: p.contract.label, ...(compare[p.contract.key] ? { compare: compare[p.contract.key] } : {}) }));
 }
