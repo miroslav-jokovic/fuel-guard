@@ -7,12 +7,12 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 
 | What a token may do | Routes |
 |---|---:|
-| within its scopes | 589 |
+| within its scopes | 590 |
 | any signed-in token | 48 |
 | full-access only | 345 |
 | refused | 18 |
-| not by token | 88 |
-| **all** | **1088** |
+| not by token | 90 |
+| **all** | **1091** |
 
 - **within its scopes** — the route asks for sections; a token's Read/Write grid narrows them.
 - **any signed-in token** — no section or role gate in front of the route; the handler may still decide.
@@ -373,7 +373,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | PUT | `/api/surface-access/user` | `role[admin]` `step-up` | full-access only · confirmed action |
 | GET | `/api/surface-access/user/:userId` | `role[admin]` | full-access only |
 
-## Every route (1088)
+## Every route (1091)
 
 | Method | Path | Gates | Token |
 |---|---|---|---|
@@ -536,6 +536,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/driver-app/settings` | `section(roster/view)` | within its scopes |
 | PUT | `/api/driver-app/settings/:featureKey` | `section(roster/manage)` | within its scopes |
 | GET | `/api/driver-consent/:driverId` | `section(dispatch/view)` | within its scopes |
+| POST | `/api/driver-consent/:driverId/link` | `section(dispatch/manage)` | within its scopes |
 | POST | `/api/driver-consent/:driverId/stop` | `section(dispatch/view)` | within its scopes |
 | POST | `/api/driver-consent/:driverId/verbal` | `section(dispatch/manage)` | within its scopes |
 | POST | `/api/drug-alcohol/order` | `role[admin,recruiter,safety_manager]` | full-access only |
@@ -1150,6 +1151,8 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/public/careers/:handle` | — | not by token |
 | GET | `/api/public/careers/:handle/jobs/:openingId` | — | not by token |
 | POST | `/api/public/careers/:handle/jobs/:openingId/apply` | — | not by token |
+| GET | `/api/public/driver-consent/:token` | — | not by token |
+| POST | `/api/public/driver-consent/:token/sign` | — | not by token |
 | POST | `/api/public/hazmat/calc` | — | not by token |
 | GET | `/api/public/hazmat/products` | — | not by token |
 | POST | `/api/public/invites/lookup` | — | not by token |

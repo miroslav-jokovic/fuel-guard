@@ -1,4 +1,5 @@
 import { IDLE_EPISODE_STALE_MIN } from "../../idleTextsDetect.js";
+import type { IdlingWorkerFacts } from "./idlingWorkerFacts.js";
 import {
   IDLE_TEXT_HOLDS,
   IDLE_TEXT_MAX_PER_DRIVER_DAY,
@@ -61,6 +62,11 @@ export interface IdlingFacts {
    * (D-ORC70). Optional so the runs recorded before ORC-I1 still parse; never read by the gate.
    */
   place?: string | null;
+  /**
+   * What the worker reads beyond the gate's facts (`idlingWorkerFacts.ts`), gathered once per turn. Absent on the
+   * minute ticks and on every run recorded before ORC-I1 part 4; the tools then say each fact is unknown.
+   */
+  worker?: IdlingWorkerFacts | null;
 }
 
 /**

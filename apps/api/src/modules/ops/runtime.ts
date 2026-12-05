@@ -61,6 +61,14 @@ export interface OpsWorkerRuntime<TFacts = unknown> {
   /** Read tools over THIS run's facts (subject-scoped by construction, D-ORC49). */
   readTools: ReadonlyArray<{ def: OpsReadToolDef<Record<string, unknown>>; read(facts: TFacts): OpsReadToolResult }>;
   actionTools: ReadonlyArray<OpsWorkerActionTool<TFacts>>;
+  /**
+   * Facts only the WORKER reads, added once per turn and never on the minute tick (lane P for ORC-I1, on RED's
+   * behalf): a held run never wakes the model (D-ORC68), so reads that only the model needs — a 30-day history,
+   * consent per channel — cost nothing on the stops the rails hold. Returns the run's facts with them added; the gate's
+   * facts are unchanged, so the code rule and the freshness check decide exactly as before. A read that fails says
+   * unknown inside the facts it returns; if `prepare` itself throws, the turn reads the run's facts without them.
+   */
+  prepare?(facts: TFacts, run: OpsRunRow, now: Date): Promise<TFacts>;
 }
 
 export interface PlaybookRuntime<TFacts = unknown, THold extends string = string> {

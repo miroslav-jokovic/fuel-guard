@@ -2,7 +2,7 @@
 import { computed, ref } from "vue";
 import { AppBadge, AppButton, AppCallout, AppCheckbox, AppInput } from "@silvicom/ui";
 import type { ContactChannelView, DriverContactConsentView, DriverDetail } from "@silvicom/shared";
-import { useDriverContactConsent, useRecordOfficeStop, useRecordVerbalConsent } from "@/composables/useDriverContactConsent";
+import { useDriverContactConsent, useMakeConsentLink, useRecordOfficeStop, useRecordVerbalConsent } from "@/composables/useDriverContactConsent";
 import { useSessionStore } from "@/stores/session";
 import { useToastStore } from "@/stores/toast";
 import { formatDateTime } from "@/lib/format";
@@ -22,6 +22,26 @@ const toast = useToastStore();
 const canView = computed(() => session.canView("dispatch"));
 const consent = useDriverContactConsent(computed(() => props.driver.id), canView);
 const record = useRecordVerbalConsent();
+const makeLink = useMakeConsentLink();
+const link = ref<{ url: string; expiresAt: string } | null>(null);
+
+/**
+ * ORC-CN1: the signed form's link, for the office to hand over — copied into an email, read out, shown on a screen.
+ * Not texted: a driver without a texts yes may not be texted, and asking for one by text is the message it permits.
+ */
+async function getLink(): Promise<void> {
+  try {
+    link.value = await makeLink.mutateAsync(props.driver.id);
+  } catch (e) {
+    toast.error("No link made", e instanceof Error ? e.message : undefined);
+  }
+}
+
+async function copyLink(): Promise<void> {
+  if (!link.value) return;
+  await navigator.clipboard.writeText(link.value.url);
+  toast.success("Link copied");
+}
 
 /**
  * The answer, only when it is the shape the API promises. A page test that stubs every request with one body
@@ -101,8 +121,20 @@ async function save(): Promise<void> {
         <p v-else-if="consent.isError.value || consent.data.value" class="mt-1 text-xs text-ink-tertiary">Could not read the consent.</p>
       </div>
       <div v-if="!open && !stopping" class="flex flex-wrap justify-end gap-2">
+        <AppButton v-if="session.can('dispatch')" variant="secondary" :disabled="makeLink.isPending.value || !view?.phone" data-test="make-consent-link" @click="getLink">Get form link</AppButton>
         <AppButton v-if="session.can('dispatch')" variant="secondary" :disabled="!view" data-test="record-consent" @click="start">Record verbal consent</AppButton>
         <AppButton variant="ghost" :disabled="!view?.phone" data-test="office-stop" @click="startStop">They asked us to stop</AppButton>
+      </div>
+    </div>
+
+    <div v-if="link" class="mt-3 space-y-2" data-test="consent-link">
+      <p class="text-xs text-ink-secondary">
+        Give the driver this link — email it, or show it to them. Do not text it unless they already agreed to texts.
+        It works for 30 days, until {{ formatDateTime(link.expiresAt) }}; a new link replaces it.
+      </p>
+      <div class="flex gap-2">
+        <p class="min-w-0 flex-1 truncate rounded-surface bg-surface-muted p-2 text-sm text-ink" data-test="consent-link-url">{{ link.url }}</p>
+        <AppButton variant="secondary" @click="copyLink">Copy</AppButton>
       </div>
     </div>
 

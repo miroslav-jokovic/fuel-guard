@@ -37,6 +37,10 @@ const STRICT_REFUSED = ["minLength", "maxLength", "minimum", "maximum", "exclusi
 export function strictToolSchema(schema: z.ZodType, name: string): JsonSchema {
   const json = z.toJSONSchema(schema) as JsonSchema;
   delete json.$schema;
+  // The Messages API takes a tool input only as an OBJECT at the top: a union there ("anyOf"/"oneOf") is refused with
+  // a 400, so every turn would fail `api_error`. Refused here, where a unit test sees it, not on the first real call
+  // (2026-12-04: decide's union was, and every real turn fell back to the code rule).
+  if (json.type !== "object") throw new Error(`tool ${name}: its input must be one object at the top, not ${json.anyOf || json.oneOf ? "a union" : String(json.type)} — the API refuses anything else`);
   const walk = (node: unknown, path: string): void => {
     if (!node || typeof node !== "object") return;
     if (Array.isArray(node)) return node.forEach((n, i) => walk(n, `${path}[${i}]`));
