@@ -72,7 +72,7 @@ async function decideIt(decision: "confirm" | "reject") {
 <template>
   <section aria-labelledby="fu-case" class="space-y-2" data-test="case">
     <h3 id="fu-case" class="text-sm font-semibold text-ink">Case</h3>
-    <div v-if="call" role="status" class="space-y-1 rounded-md border border-edge-subtle bg-surface-subtle p-3" data-test="case-needs-call">
+    <div v-if="call" role="status" class="space-y-1 rounded-detail border border-edge-subtle bg-surface-subtle p-3" data-test="case-needs-call">
       <p class="text-sm font-semibold text-ink">{{ call.shadow ? "Would need a person to call" : "Needs a person to call" }}</p>
       <p class="text-sm text-ink-secondary" data-test="case-needs-call-why">{{ call.why }}<template v-if="call.shadow"> The check is in Shadow, so nothing was sent.</template></p>
       <p v-if="detail.line.driver" class="text-sm text-ink-secondary">
