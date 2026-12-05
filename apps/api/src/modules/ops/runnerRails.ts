@@ -14,7 +14,7 @@ import {
   type OpsActionStatus,
 } from "@silvicom/shared";
 import type { OpsRunnerDeps } from "./runner.js";
-import type { AnyPlaybookRuntime, OpsExecution, OpsPlannedAction, OpsSuppression } from "./runtime.js";
+import type { AnyPlaybookRuntime, OpsExecution, OpsPlannedAction, OpsShadowAnswer, OpsSuppression } from "./runtime.js";
 import type { OpsRunRow, OpsSwitches } from "./store.js";
 
 /** The capability engine cases open through (D-ORC40): lane C's `followups.open_case`, never `openOrAttachCase`. */
@@ -198,18 +198,20 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 /**
  * D-ORC110: what a Shadow action would have met at the executor — the reason its own doors would have stopped it,
  * `unchecked` when a driver-facing executor cannot say, or null when it would have gone. Recorded on the
- * `would_act` step as `wouldStop`, so Shadow's record reads as `on`'s would have. A precheck that throws is
- * `unchecked` too: Shadow measures, it never fails a run.
+ * `would_act` step as `wouldStop`, so Shadow's record reads as `on`'s would have — with `target`, where it would
+ * have gone, when the executor says (D-ORC118). A precheck that throws is `unchecked` too: Shadow measures, it never
+ * fails a run.
  */
-export async function shadowStop(d: OpsRunnerDeps, run: OpsRunRow, a: OpsPlannedAction, contract: ActionContract, idempotencyKey: string): Promise<string | null> {
+export async function shadowStop(d: OpsRunnerDeps, run: OpsRunRow, a: OpsPlannedAction, contract: ActionContract, idempotencyKey: string): Promise<OpsShadowAnswer | { wouldStop: string | null; target?: undefined }> {
   const ex = d.executors[a.capability];
-  if (!ex) return "no_executor";
-  if (!ex.precheck) return actionReachesDriver(contract) ? "unchecked" : null;
+  if (!ex) return { wouldStop: "no_executor" };
+  if (!ex.precheck) return { wouldStop: actionReachesDriver(contract) ? "unchecked" : null };
   try {
-    return await ex.precheck({ orgId: run.org_id, actionId: "shadow", idempotencyKey, request: a.request, principal: policyPrincipal(run.playbook_key), approvedBy: null });
+    const r = await ex.precheck({ orgId: run.org_id, actionId: "shadow", idempotencyKey, request: a.request, principal: policyPrincipal(run.playbook_key), approvedBy: null });
+    return r !== null && typeof r === "object" ? r : { wouldStop: r };
   } catch (e) {
     console.warn("[ops] shadow precheck failed; recorded unchecked", { orgId: run.org_id, capability: a.capability, error: e instanceof Error ? e.message : String(e) });
-    return "unchecked";
+    return { wouldStop: "unchecked" };
   }
 }
 

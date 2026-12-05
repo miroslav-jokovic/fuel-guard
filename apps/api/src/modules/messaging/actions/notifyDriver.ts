@@ -3,7 +3,7 @@ import { notifyDriverAction, notifyDriverOutcome, notifyWouldStop, type DriverSe
 import type { Env } from "../../../env.js";
 import type { DriverLineTexter } from "../driverLine.js";
 import { messageDriver, messageDriverPrecheck } from "./messageDriver.js";
-import { textDriver, textDriverPrecheck } from "./textDriver.js";
+import { textDriver, textDriverShadow, type TextShadowTarget } from "./textDriver.js";
 
 /**
  * `messaging.notify_driver` (OPERATIONS-ORCHESTRATOR-PLAN D-ORC65, D-ORC55; ORC-CN0): one message id, sent to the
@@ -43,8 +43,9 @@ export async function notifyDriver(
 
 /**
  * D-ORC110: what `notifyDriver` would come to, asked without sending — each channel's own precheck (the same
- * checks its send runs first), folded by `notifyWouldStop`. Null = it would reach the driver; else the reason the
- * runner records on Shadow's `would_act` step (`opted_out`, `quiet_hours`, `not_agreed`, `stopped` …).
+ * checks its send runs first), folded by `notifyWouldStop`. `wouldStop` null = it would reach the driver; else the
+ * reason the runner records on Shadow's `would_act` step (`opted_out`, `quiet_hours`, `not_agreed`, `stopped` …).
+ * `target` is who and which number the text would have gone to (D-ORC118), from the read the text's doors made.
  */
 export async function notifyDriverPrecheck(
   admin: SupabaseClient,
@@ -52,11 +53,11 @@ export async function notifyDriverPrecheck(
   texter: DriverLineTexter,
   ctx: { orgId: string; carrier: string; now?: Date },
   raw: NotifyDriverInput,
-): Promise<string | null> {
+): Promise<{ wouldStop: string | null; target: TextShadowTarget }> {
   const input = notifyDriverAction.input.parse(raw);
   const app = await messageDriverPrecheck(admin, ctx, input);
-  const sms = await textDriverPrecheck(admin, env, texter, ctx, input);
-  return notifyWouldStop(app, sms);
+  const sms = await textDriverShadow(admin, env, texter, ctx, input);
+  return { wouldStop: notifyWouldStop(app, sms.stop), target: sms.target };
 }
 
 async function oneChannel(name: "app" | "sms", messageId: string, send: () => Promise<DriverSendOutcome>): Promise<DriverSendOutcome> {

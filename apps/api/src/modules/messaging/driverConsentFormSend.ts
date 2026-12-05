@@ -13,6 +13,7 @@ import {
   type DriverConsentBulkResult,
   type DriverConsentFormState,
   type DriverConsentLinkFacts,
+  type DriverEmailSource,
 } from "@silvicom/shared";
 import type { Env } from "../../env.js";
 import { writeAudit } from "../../lib/audit.js";
@@ -62,11 +63,13 @@ interface DriverRow {
   id: string;
   full_name: string | null;
   email: string | null;
+  /** Who wrote `email` (0723, D-ORC114): a 28-character address the office typed is mailed. */
+  email_source: DriverEmailSource | null;
   phone: string | null;
 }
 
 async function driverRow(admin: SupabaseClient, orgId: string, driverId: string): Promise<DriverRow | null> {
-  const { data, error } = await admin.from("drivers").select("id, full_name, email, phone").eq("org_id", orgId).eq("id", driverId).maybeSingle();
+  const { data, error } = await admin.from("drivers").select("id, full_name, email, email_source, phone").eq("org_id", orgId).eq("id", driverId).maybeSingle();
   if (error) throw new Error(`drivers: ${error.message}`);
   return data as DriverRow | null;
 }
@@ -79,8 +82,8 @@ export async function emailConsentForm(admin: SupabaseClient, env: Env, ctx: For
   // Refused BEFORE a link is made: a driver with no email keeps the link they hold.
   if (!to) return { ok: false, reason: "no_email" };
   // ORC-CN1d: nor to an address lane Orange's rule says is cut off ("gmail.co", a full 28-character McLeod value) —
-  // it would bounce, and the driver would never see the form. `source` is null until 0723's reader lands.
-  const cutOff = driverEmailCutOff(to, null);
+  // it would bounce, and the driver would never see the form.
+  const cutOff = driverEmailCutOff(to, d.email_source);
   if (cutOff) return { ok: false, reason: "email_cut_off", detail: cutOff };
   const made = await makeConsentLink(admin, { orgId: ctx.orgId, actorId: ctx.actorId, webAppUrl: ctx.webAppUrl, now: ctx.now }, driverId);
   if (!made.ok) return made;
@@ -97,7 +100,7 @@ export async function emailConsentForm(admin: SupabaseClient, env: Env, ctx: For
   });
   if (!r.ok) return { ok: false, reason: "send_failed", detail: r.detail ?? "The mail provider refused it." };
   const link = (await consentFormFacts(admin, ctx.orgId, [driverId])).get(driverId) ?? null;
-  return { ok: true, state: driverConsentFormState(link, to, ctx.now) };
+  return { ok: true, state: driverConsentFormState(link, ctx.now) };
 }
 
 /**
@@ -144,7 +147,7 @@ export async function consentFormStateOf(admin: SupabaseClient, orgId: string, d
   const d = await driverRow(admin, orgId, driverId);
   if (!d) return null;
   const link = (await consentFormFacts(admin, orgId, [driverId])).get(driverId) ?? null;
-  return driverConsentFormState(link, d.email?.trim() || null, now);
+  return driverConsentFormState(link, now);
 }
 
 interface RosterRow extends DriverRow {
@@ -160,7 +163,7 @@ const isCurrent = (d: RosterRow): boolean => d.status === "active" && d.archived
 
 /** The drivers a scope names: every current one, or the ticked ones (chunked) whatever their standing — the plan names the rest. */
 async function scopeDrivers(admin: SupabaseClient, orgId: string, scope: DriverConsentBulkScope): Promise<RosterRow[]> {
-  const cols = "id, full_name, email, phone, status, archived_at";
+  const cols = "id, full_name, email, email_source, phone, status, archived_at";
   if (scope.scope === "unsigned") {
     const { data, error } = await admin.from("drivers").select(cols).eq("org_id", orgId).eq("status", "active").is("archived_at", null).order("full_name");
     if (error) throw new Error(`drivers: ${error.message}`);
@@ -180,7 +183,7 @@ export async function planConsentFormBulk(admin: SupabaseClient, orgId: string, 
   const drivers = await scopeDrivers(admin, orgId, scope);
   const facts = await consentFormFacts(admin, orgId, drivers.map((d) => d.id));
   return planDriverConsentBulk(drivers.map((d) => ({
-    driverId: d.id, name: d.full_name?.trim() || "Unnamed driver", active: isCurrent(d), email: d.email, emailSource: null,
+    driverId: d.id, name: d.full_name?.trim() || "Unnamed driver", active: isCurrent(d), email: d.email, emailSource: d.email_source,
     hasPhone: normalisePhone(d.phone) !== null, status: driverConsentFormStatus(facts.get(d.id) ?? null, now),
   })));
 }

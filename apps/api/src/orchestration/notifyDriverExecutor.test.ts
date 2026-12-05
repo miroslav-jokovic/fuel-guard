@@ -90,9 +90,10 @@ describe("notifyDriverExecutor", () => {
     expect(NOTIFY_RETRY_AFTER_ERROR_MS).toBe(300_000);
   });
 
-  it("precheck asks the channels' doors and never sends (D-ORC110)", async () => {
-    messaging.precheck.mockResolvedValue("not_agreed");
-    expect(await ex.precheck!({ orgId: ORG, actionId: "shadow", idempotencyKey: "k", request })).toBe("not_agreed");
+  it("precheck asks the channels' doors and never sends, and says where the text would have gone (D-ORC110, D-ORC118)", async () => {
+    const answer = { wouldStop: "not_agreed", target: { driverId: "d-1", driverName: "Dana Diaz", to: "+13125550100", hosVehicle: "T-12" } };
+    messaging.precheck.mockResolvedValue(answer);
+    expect(await ex.precheck!({ orgId: ORG, actionId: "shadow", idempotencyKey: "k", request })).toEqual(answer);
     expect(messaging.notify).not.toHaveBeenCalled();
     expect(messaging.precheck.mock.calls[0]![3]).toEqual({ orgId: ORG, carrier: "Silvicom Inc", now: NOW });
   });

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { escapeEmailHtml, type RenderedEmail } from "./email.js";
 import { recordId } from "./recordId.js";
-import { driverEmailProblem, driverEmailProblemText, type DriverEmailSource } from "./driverEmail.js";
+import { driverEmailCutOff, type DriverEmailSource } from "./driverEmail.js";
 
 // ─── The signed consent form (ORC-CN1; D-ORC56, D-ORC80, D-ORC81, D-ORC93) ─────────────────────────────────────────
 //
@@ -144,25 +144,9 @@ export interface DriverConsentFormState {
   openedAt: string | null;
   signedAt: string | null;
   expiresAt: string | null;
-  /** The driver's email on the roster now — the Send button needs one. */
-  email: string | null;
-  /** Why that email must not be mailed (lane Orange's rule, `driverEmailCutOff`); null when it may. Send is off while set. */
-  emailCutOff: string | null;
 }
 
-/**
- * The reason a present email must not be mailed, in the office's words, or null (ORC-CN1d). Lane Orange's rule
- * (`driverEmail.ts`, #3066) decides and words it; where to fix it is said by the screen that shows it (the bulk
- * preview's heading; the driver page is where it is fixed). `source` is `drivers.email_source` (0723) —
- * null until that column reaches production and its reader lands, which the rule reads as "not typed by the
- * office": the careful side, since a 28-character McLeod value is flagged rather than mailed.
- */
-export function driverEmailCutOff(email: string | null | undefined, source: DriverEmailSource | null): string | null {
-  const p = driverEmailProblem(email, source);
-  return p && p.kind !== "missing" ? driverEmailProblemText(p) : null;
-}
-
-export function driverConsentFormState(link: DriverConsentLinkFacts | null, email: string | null, now: Date, source: DriverEmailSource | null = null): DriverConsentFormState {
+export function driverConsentFormState(link: DriverConsentLinkFacts | null, now: Date): DriverConsentFormState {
   return {
     status: driverConsentFormStatus(link, now),
     sentTo: link?.email?.to ?? null,
@@ -170,8 +154,6 @@ export function driverConsentFormState(link: DriverConsentLinkFacts | null, emai
     openedAt: link?.openedAt ?? null,
     signedAt: link?.signedAt ?? null,
     expiresAt: link?.expiresAt ?? null,
-    email,
-    emailCutOff: driverEmailCutOff(email, source),
   };
 }
 
@@ -194,7 +176,7 @@ export interface DriverConsentBulkCandidate {
   name: string;
   active: boolean;
   email: string | null;
-  /** `drivers.email_source` (0723); null until it is read. */
+  /** `drivers.email_source` (0723): a 28-character address the office typed itself is mailed. */
   emailSource: DriverEmailSource | null;
   hasPhone: boolean;
   status: DriverConsentFormStatus;
