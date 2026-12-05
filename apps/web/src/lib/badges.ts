@@ -133,29 +133,32 @@ export function suspicionTone(level: string | null | undefined): string {
   return toneClass(level === "alert" ? "danger" : level === "review" ? "warning" : "neutral");
 }
 
-// ── Driver qualification (DQF plan D4): THREE words, mapped in exactly one place ─────────────────
+// ── Driver qualification (DQF plan D4): one vocabulary, mapped in exactly one place ───────────
 //
-// The section had grown four status vocabularies (queue/file, roster, CertManager, exports). The UI
-// vocabulary collapses to OK / Expiring / Blocked: `missing` and `expired` both read as Blocked —
-// either way the driver should not be dispatched on that item — and the distinction survives in the
-// requirement drawer and the detail columns, where it is actionable. `DqItemState` itself is
-// internal and unchanged. Done-when: no .vue file carries a DQ status string literal of its own.
+// D4 collapsed four status vocabularies into this file; no .vue file carries a DQ status string of
+// its own. One word changed since (DRIVER-PAGE-REDESIGN-PLAN Q-DP3 (c), owner 2026-12-05): D4 read
+// `missing` and `expired` both as "Blocked". On 2026-12-01, 196 of 196 active drivers had 0 papers
+// in 360 (the paper is in a cabinet) and were dispatched daily, so every row read a red "Blocked"
+// the office knew was false, and the expired items drowned in it. A missing paper now reads
+// "Missing" (neutral); only an expired one is red. Dispatch is the API's hold, not a badge.
+// `dqFileBadge` keeps D4's words: it is a verdict on a driver, not a description of one paper.
 
 export interface DqBadge {
   label: string;
   tone: BadgeTone;
 }
 
-/** Per-requirement state (DqItemState) → the three-word vocabulary. */
+/** Per-requirement state (DqItemState) → On file / Expiring / Expired / Missing (Q-DP3). */
 export function dqItemBadge(state: string): DqBadge {
   switch (state) {
     case "current":
-      return { label: "OK", tone: "success" };
+      return { label: "On file", tone: "success" };
     case "expiring":
       return { label: "Expiring", tone: "warning" };
     case "expired":
+      return { label: "Expired", tone: "danger" };
     case "missing":
-      return { label: "Blocked", tone: "danger" };
+      return { label: "Missing", tone: "neutral" };
     default:
       return { label: state, tone: "neutral" };
   }
