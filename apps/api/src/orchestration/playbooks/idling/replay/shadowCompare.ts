@@ -283,14 +283,20 @@ async function main(): Promise<void> {
     const units = new Map((await inChunks(ids, async (slice) => (await sb.from("vehicles").select("id, unit_number").eq("org_id", org).in("id", slice)).data ?? [])).map((v) => [v.id as string, v.unit_number as string]));
     writeFileSync(sheetPath, csv([SHEET_COLUMNS, ...stops.map((s) => sheetRow(s, units.get(s.vehicleId) ?? ""))]));
   }
+  // D-ORC118's wrong-fact check over the same window (loaded here: it reads this file's `readShadow`).
+  const { readIdlingFactFindings } = await import("../shadowComparison.js");
+  const findings = await readIdlingFactFindings(sb, org, since, until);
+  const wrong = findings.filter((f) => f.verdict === "wrong");
   if (process.argv.includes("--json")) {
-    console.log(JSON.stringify({ since, until, days, sheet: sheetPath }, null, 1));
+    console.log(JSON.stringify({ since, until, days, wrongFacts: wrong.length, findings, sheet: sheetPath }, null, 1));
     return;
   }
   console.log(`Idling Shadow comparison, ${since} → ${until}${sheetPath ? ` (per stop: ${sheetPath})` : ""}`);
   // The two "why" tallies are objects: printed per day below, not squeezed into a table cell.
   const TALLIES = new Set(["textsOnlyBecause", "workerOnlyIdleTextsHold"]);
   console.table(days.map((d) => Object.fromEntries(Object.entries(d).filter(([k]) => !TALLIES.has(k)))));
+  console.log(`Wrong facts (D-ORC118, bar zero): ${wrong.length}; unverified: ${findings.length - wrong.length}`);
+  for (const f of findings) console.log(`  ${f.verdict} ${f.at} run ${f.runId} ${f.stepKey} ${f.fact}: used ${f.used} (${f.usedSource}) — recorded ${f.recorded} (${f.recordedSource})`);
   for (const d of days) {
     if (d.textsOnly) console.log(`${d.day} IDLE-TEXTS texted, worker did not:`, d.textsOnlyBecause);
     if (d.workerOnly) console.log(`${d.day} worker messaged, IDLE-TEXTS did not (its hold):`, d.workerOnlyIdleTextsHold);

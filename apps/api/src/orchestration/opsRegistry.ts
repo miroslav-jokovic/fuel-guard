@@ -17,7 +17,7 @@ import { orgTimezone } from "../modules/org/index.js";
 import { startBriefingScheduler, type BriefingWorker } from "../modules/insights/index.js";
 import { notifyDriverExecutorFor } from "./notifyDriverExecutor.js";
 import { opsRails } from "./opsRails.js";
-import { gatherIdlingWorkerFacts, idlingEscalationTarget, idlingRuntime, idlingWorker, idlingWorldReader } from "./playbooks/idling/index.js";
+import { gatherIdlingWorkerFacts, idlingEscalationTarget, idlingRuntime, idlingWorker, idlingWorldReader, readIdlingShadowComparison } from "./playbooks/idling/index.js";
 import { tiresRuntime, tiresWorldReader, trailerTiresRuntime, trailerTiresWorldReader } from "./playbooks/tires/index.js";
 import { callDriverExecutor } from "./voiceRails.js";
 
@@ -93,11 +93,13 @@ export function opsSettingsRouter(env: Env): Router {
  * ORC-I2: each worker's Shadow comparison reader — what it would have done, per stop, against what the old rule it
  * replaces did (D-ORC59 (2)). Lane P's, ONE line per playbook when it ships one, beside the playbook it measures; the
  * briefing calls it and copies its answer. A worker without a line here is shown as "no comparison with the old rule
- * yet" — none is registered until lane P's idling reader lands (asked in orchestrator-log/2026-12-05-orc-i2-shadow-
- * comparison.md).
+ * yet". Idling's carries D-ORC118's wrong-fact count beside the three figures (`idling/shadowComparison.ts`).
  */
-export function opsShadowComparisons(_env: Env): Readonly<Record<string, NonNullable<BriefingWorker["compare"]>>> {
-  return {};
+export function opsShadowComparisons(env: Env): Readonly<Record<string, NonNullable<BriefingWorker["compare"]>>> {
+  const admin = getSupabaseAdmin(env);
+  return {
+    idling: (orgId, start, endExclusive) => readIdlingShadowComparison(admin, orgId, start, endExclusive),
+  };
 }
 
 /**

@@ -144,6 +144,14 @@ export interface ShadowComparison {
   workerOnly: number;
   /** Stops where only the old rule acted. */
   ruleOnly: number;
+  /**
+   * D-ORC118: would-be texts and calls whose driver, pairing, truck, place, idle minutes or duty status did not match
+   * the records for that instant (lane P's wrong-fact check). The bar is zero; one stops the Shadow-day count.
+   * Optional only so a reader that does not check yet says nothing rather than a false zero.
+   */
+  wrongFacts?: number;
+  /** Facts the records hold nothing for at that instant (no pairing, no ELD segment): reported, not counted as wrong. */
+  unverifiedFacts?: number;
 }
 
 export interface BriefingOrgShadow {
