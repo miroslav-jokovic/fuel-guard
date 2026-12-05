@@ -46,7 +46,10 @@ const GRANTS = ["drv-1", "22222222-2222-4222-8222-222222222222"].map((driver_id)
   { org_id: ORG, driver_id, phone: "+15555550123", channel: "texts", state: "granted", method: "verbal", recorded_at: "2026-12-01T00:00:00Z" }
 ));
 
-interface OpsWorld { idling?: string; globalDisabled?: boolean; acted?: number; settingsFail?: boolean }
+/** `idlingFromRead2`: the idling row's mode from the second settings read on — the worker switched up mid-minute. */
+interface OpsWorld { idling?: string; idlingFromRead2?: string; globalDisabled?: boolean; acted?: number; settingsFail?: boolean }
+
+const settingsRow = (mode: string) => ({ playbook_key: "idling", mode, pilot_vehicle_ids: [], holdout_vehicle_ids: [], pilot_all: true, limits: null });
 
 function recorder(over: { v1?: Record<string, unknown>; mode?: string; openEpisodes?: unknown[]; numbers?: unknown[]; optOuts?: unknown[]; hos?: unknown; episodes?: (q: RecordedQuery) => unknown; ops?: OpsWorld } = {}) {
   const newEpisode = { id: "ep-new", vehicle_id: "v1", idle_since: ago(25), started_lat: ELGIN.lat, started_lng: ELGIN.lng, samsara_incident_url: null };
@@ -70,7 +73,12 @@ function recorder(over: { v1?: Record<string, unknown>; mode?: string; openEpiso
             ops_global_switch: [{ disabled: over.ops.globalDisabled ?? false }],
             ops_playbook_settings: over.ops.settingsFail
               ? { error: { message: "boom" } }
-              : over.ops.idling ? [{ playbook_key: "idling", mode: over.ops.idling, pilot_vehicle_ids: [], holdout_vehicle_ids: [], pilot_all: true, limits: null }] : [],
+              : over.ops.idlingFromRead2
+                ? (() => {
+                    let reads = 0;
+                    return () => [settingsRow((reads += 1) === 1 ? (over.ops!.idling ?? "watch") : over.ops!.idlingFromRead2!)];
+                  })()
+                : over.ops.idling ? [settingsRow(over.ops.idling)] : [],
             ops_playbook_steps: { data: [], count: over.ops.acted ?? 0 },
           }
         : {}),
@@ -350,6 +358,14 @@ describe("idle texts — the handover to the idling worker (D-ORC45, built in OR
   it("before any hand-over, the worker in watch leaves IDLE-TEXTS sending as before", async () => {
     const rec = recorder({ mode: "on", numbers: AGREED, ops: { idling: "watch", acted: 0 } });
     expect(await runIdleTexts(rec.client, env, ORG, NOW)).toMatchObject({ handedOver: false, texted: 1 });
+  });
+
+  it("re-reads the handover before a real send: the worker switched up after the minute's read is not doubled", async () => {
+    const rec = recorder({ mode: "on", numbers: AGREED, ops: { idling: "watch", idlingFromRead2: "act", acted: 0 } });
+    expect(await runIdleTexts(rec.client, env, ORG, NOW)).toMatchObject({ handedOver: false, texted: 0 });
+    expect(sms.send).not.toHaveBeenCalled();
+    expect(rec.writtenRows("idle_texts")).toEqual([]);
+    expect(decisionRow(rec)).toMatchObject({ decision: "held", hold_reason: "handed_to_playbook" });
   });
 
   it("fails closed: a switch it cannot read sends nothing", async () => {

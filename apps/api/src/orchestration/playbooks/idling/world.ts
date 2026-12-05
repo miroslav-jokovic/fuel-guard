@@ -12,17 +12,21 @@
 // ── ITS OWN RECORD OF WHAT IT DID ───────────────────────────────────────────────────────────────────
 // A stop's texts so far (`textsSent`) and the driver's texts today (`idleTextsToday`) space the next text. They
 // are read from the playbook's own `would_act`/`acted` steps (`recentActs`, ORC-K3b), never from IDLE-TEXTS'
-// `idle_texts`: IDLE-TEXTS records its would-text in the same minute, and whichever tick ran first would show
-// the other a text as "already sent" the moment before it would have decided to send it.
+// `idle_texts`' WOULD-texts: IDLE-TEXTS records its would-text in the same minute, and whichever tick ran first would
+// show the other a text as "already sent" the moment before it would have decided to send it. A text IDLE-TEXTS
+// really SENT (`mode = 'sent'`, IDLE-TEXTS in On) is different: it reached the driver's phone, so it spaces the
+// worker's next message exactly as the worker's own would (`withRealSends`; quality audit 2026-12-04, P). Only
+// matters while IDLE-TEXTS was On in the last day; in Watch there are no such rows and both reads come back empty.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { IDLE_TEXT_FIRST_AT_MIN, idlingPlaybook, stateFromFormattedLocation, type IdleTextFacts, type IdleTextKind } from "@silvicom/shared";
 import type { Env } from "../../../env.js";
-import { readIdleTextMode, readOpenEpisodes, type IdleTextMode } from "../../../modules/idle/index.js";
+import { readDriverTextTimes, readEpisodeTexts, readIdleTextMode, readOpenEpisodes, type IdleTextMode } from "../../../modules/idle/index.js";
 import type { OpsActRecord, OpsStore } from "../../../modules/ops/index.js";
 import { getCarrierIdentity } from "../../../modules/org/index.js";
 import { readVehiclePositions } from "../../../modules/samsara/index.js";
 import { countingFacts, gatherIdleFacts, watchFacts } from "../../idleTextsFacts.js";
 import { readIdleTextsHandover } from "../../idleTextsHandover.js";
+import { idlingStepKind } from "./stepKind.js";
 
 export interface IdlingEpisodeView {
   vehicleId: string;
@@ -52,19 +56,8 @@ export type ReadIdlingWorld = (orgId: string, now: Date) => Promise<IdlingWorld>
 export const WORLD_TTL_MS = 20_000;
 /** As IDLE-TEXTS' `readDriverTextTimes`: a driver's texts of the last 24 hours. */
 const OWN_RECORD_MS = 24 * 3_600_000;
-const KINDS: readonly string[] = ["first", "second", "evening"] satisfies IdleTextKind[];
-
-/**
- * The worker's message of one kind is recorded as `w_notify_driver_<kind>` (`idlingWorkerKind`, harness
- * `workerStepKey`): the turn wakes only when the rule says that kind is due, and the model's message stands in for it.
- */
-export const IDLING_WORKER_STEP_PREFIX = "w_notify_driver_";
-
-/** The kind a step key records: the code rule's `first`, or the worker's `w_notify_driver_first`; else null. */
-export function idlingStepKind(stepKey: string): IdleTextKind | null {
-  const k = stepKey.startsWith(IDLING_WORKER_STEP_PREFIX) ? stepKey.slice(IDLING_WORKER_STEP_PREFIX.length) : stepKey;
-  return KINDS.includes(k) ? (k as IdleTextKind) : null;
-}
+// The step-key helpers live in stepKind.ts (a recorded-steps reader needs them without this file's live reads).
+export { IDLING_WORKER_STEP_PREFIX, idlingStepKind } from "./stepKind.js";
 
 /** The playbook's acts by stop and by driver, from its own steps — the code rule's and the worker's alike. */
 export function ownRecord(acts: readonly OpsActRecord[]): { byStop: Map<string, IdleTextFacts["episode"]["textsSent"]>; byDriver: Map<string, string[]> } {
@@ -76,6 +69,22 @@ export function ownRecord(acts: readonly OpsActRecord[]): { byStop: Map<string, 
     if (a.sourceId) byStop.set(a.sourceId, [...(byStop.get(a.sourceId) ?? []), { kind, at: a.at }]);
     if (a.driverId) byDriver.set(a.driverId, [...(byDriver.get(a.driverId) ?? []), a.at]);
   }
+  return { byStop, byDriver };
+}
+
+/** The playbook's own record with IDLE-TEXTS' real sends added, by stop and by driver (header: never its would-texts). */
+export function withRealSends(
+  own: ReturnType<typeof ownRecord>,
+  sentByStop: ReadonlyMap<string, readonly { kind: IdleTextKind; at: string; mode: string }[]>,
+  sentByDriver: ReadonlyMap<string, readonly string[]>,
+): ReturnType<typeof ownRecord> {
+  const byStop = new Map(own.byStop);
+  for (const [stop, texts] of sentByStop) {
+    const real = texts.filter((t) => t.mode === "sent").map(({ kind, at }) => ({ kind, at }));
+    if (real.length) byStop.set(stop, [...(byStop.get(stop) ?? []), ...real].sort((a, b) => a.at.localeCompare(b.at)));
+  }
+  const byDriver = new Map(own.byDriver);
+  for (const [driver, times] of sentByDriver) byDriver.set(driver, [...(byDriver.get(driver) ?? []), ...times].sort());
   return { byStop, byDriver };
 }
 
@@ -102,16 +111,21 @@ async function readIdlingWorld(admin: SupabaseClient, env: Env, store: OpsStore,
     store.recentActs(orgId, idlingPlaybook.key, ["would_act", "acted"], new Date(now.getTime() - OWN_RECORD_MS).toISOString()),
   ]);
   const mode: IdleTextMode = handover.handedOver ? "on" : textsMode;
-  const own = ownRecord(acts);
   const positions = new Map(rows.map((p) => [p.vehicle_id, p]));
   const live = episodes.flatMap((episode) => {
     const position = positions.get(episode.vehicle_id);
     return position ? [{ episode, position, state: stateFromFormattedLocation(position.formatted_location) }] : [];
   });
+  const sentByStop = await readEpisodeTexts(admin, orgId, live.map((l) => l.episode.id));
+  let own = withRealSends(ownRecord(acts), sentByStop, new Map());
   const sent = (id: string) => own.byStop.get(id) ?? [];
   const minutes = (idleSince: string) => (now.getTime() - Date.parse(idleSince)) / 60_000;
   const due = live.filter((l) => minutes(l.episode.idle_since) >= IDLE_TEXT_FIRST_AT_MIN);
   const facts = await gatherIdleFacts(admin, env, orgId, due.map((l) => ({ ...l, textsSent: sent(l.episode.id) })), now);
+  // The driver's real texts of the day, on any stop: known only now, once the gather has matched the drivers.
+  const driverIds = [...new Set([...facts.values()].flatMap((x) => (x.driverId ? [x.driverId] : [])))];
+  const since = new Date(now.getTime() - OWN_RECORD_MS).toISOString();
+  own = withRealSends(own, new Map(), await readDriverTextTimes(admin, orgId, driverIds, since, ["sent"]));
   const c = due.length > 0 ? await getCarrierIdentity(admin, orgId) : null;
 
   const out = new Map<string, IdlingEpisodeView>();
