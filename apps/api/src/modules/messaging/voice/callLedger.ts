@@ -5,7 +5,7 @@ import { recordCommunication, recordCommunicationEvent } from "../communications
 /**
  * A call in the communication ledger (D-ORC17, ORC-V1). A call is ONE `communications` row (channel `call`, provider
  * `telnyx`, `provider_message_id` = Telnyx's `CallSid`) and the facts about it in `communication_events` — the five
- * kinds 0719 added, `failed`, and the summary. Its spoken words are `call_transcripts` (one year, D-ORC100).
+ * kinds 0721 added, `failed`, and the summary. Its spoken words are `call_transcripts` (one year, D-ORC100).
  *
  * The dial follows the driver text's B3 order (`claimSmsSend`): the row is written FIRST and strict, then claimed
  * with a once-per-message event (`dial:attempt`). Only the caller whose claim landed dials, so a runner that replays
@@ -129,7 +129,7 @@ export async function callEventKinds(admin: SupabaseClient, orgId: string, commu
 /**
  * D-ORC100: the spoken words, kept a year. Telnyx sends the history so far on every update, out of order and
  * sometimes twice (checklist C13), so the LONGEST history wins: a shorter or equal one changes nothing. Only
- * `lines` and `stripped` may change (CT010, 0719).
+ * `lines` and `stripped` may change (CT010, 0721).
  */
 export async function writeCallTranscript(admin: SupabaseClient, orgId: string, communicationId: string, lines: readonly SpokenLine[], stripped: number): Promise<void> {
   if (lines.length === 0) return;

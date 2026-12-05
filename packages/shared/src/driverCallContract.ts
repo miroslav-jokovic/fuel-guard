@@ -166,14 +166,14 @@ export type CallDriverOutcome =
 
 // ─── Outcomes: Telnyx's words → the ledger's ─────────────────────────────────────────────────────
 
-/** 0719: the call's own event kinds, beside a message's. */
+/** 0721: the call's own event kinds, beside a message's. */
 export const CALL_EVENT_KINDS = ["answered", "voicemail", "no_answer", "busy", "completed"] as const;
 export type CallEventKind = (typeof CALL_EVENT_KINDS)[number];
 
 /**
  * A TeXML status callback's `CallStatus` as a ledger kind, or null for a step that is not a fact worth a row
  * (`initiated`, `ringing`, and `analyzed`, which carries the cost and is recorded by its own key). `canceled` and
- * `failed` are both `failed` (0719's header): nobody was reached, nothing more will come.
+ * `failed` are both `failed` (0721's header): nobody was reached, nothing more will come.
  */
 export function callStatusKind(callStatus: string | null | undefined): "answered" | "no_answer" | "busy" | "completed" | "failed" | null {
   switch ((callStatus ?? "").toLowerCase()) {

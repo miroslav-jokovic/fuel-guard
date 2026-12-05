@@ -274,7 +274,7 @@
         "retention_days": 365,
         "partition": null,
         "budget_rows_per_day": 200,
-        "why": "ORC-V1 (D-ORC97, D-ORC100, 0719): the spoken words of one automated call, one row per call, 0.1-0.5 KB measured on the 2026-12-04 test calls. Personal data, not evidence: kept one year by the owner's ruling, then deleted by the retention job; the summary and outcome stay on communication_events. ~20 calls a day expected once idling's third rung is on; x10 headroom."
+        "why": "ORC-V1 (D-ORC97, D-ORC100, 0721): the spoken words of one automated call, one row per call, 0.1-0.5 KB measured on the 2026-12-04 test calls. Personal data, not evidence: kept one year by the owner's ruling, then deleted by the retention job; the summary and outcome stay on communication_events. ~20 calls a day expected once idling's third rung is on; x10 headroom."
       }
     },
     "communication_events": {

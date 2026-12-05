@@ -44,7 +44,7 @@ export const RETENTION_RULES: RetentionRule[] = [
     orgScoped: true,
     why: "Owner's ruling Q-IA17: a remembered device is kept twelve months after it was last seen, then deleted with its addresses.",
   },
-  // ORC-V1 (0719): a call's spoken words — personal data; the summary, outcome and opt-out stay elsewhere for good.
+  // ORC-V1 (0721): a call's spoken words — personal data; the summary, outcome and opt-out stay elsewhere for good.
   { table: "call_transcripts", timeColumn: "created_at", keepDays: 365, strategy: "id", orgScoped: true, why: "Owner's ruling D-ORC100: a call transcript is kept one year, then deleted." },
   {
     /** IA-S6 (0620): every address a device was seen from — personal data, kept twelve months after last seen (Q-IA17). */

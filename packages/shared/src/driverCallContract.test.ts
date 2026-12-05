@@ -49,7 +49,7 @@ describe("ORC-V1 call contract", () => {
     });
   });
 
-  it("maps Telnyx's statuses and AMD verdicts onto 0719's kinds; canceled and failed are both failed", () => {
+  it("maps Telnyx's statuses and AMD verdicts onto 0721's kinds; canceled and failed are both failed", () => {
     expect(["initiated", "ringing", "analyzed"].map(callStatusKind)).toEqual([null, null, null]);
     expect(["in-progress", "completed", "no-answer", "busy", "canceled", "failed"].map(callStatusKind)).toEqual(["answered", "completed", "no_answer", "busy", "failed", "failed"]);
     expect(["human", "human_residence", "not_sure", "machine_start", "machine_end_beep", "fax_detected", "silence"].map(answeredByKind))

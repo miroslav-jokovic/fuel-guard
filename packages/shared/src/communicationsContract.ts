@@ -46,7 +46,7 @@ export const COMMUNICATION_COUNTERPART_KINDS = ["driver", "user", "alert_contact
 export type CommunicationCounterpartKind = (typeof COMMUNICATION_COUNTERPART_KINDS)[number];
 
 /**
- * D-ORC17's list, plus a call's five outcomes (D-ORC75, 0719: `answered · voicemail · no_answer · busy · completed`,
+ * D-ORC17's list, plus a call's five outcomes (D-ORC75, 0721: `answered · voicemail · no_answer · busy · completed`,
  * `CALL_EVENT_KINDS` in driverCallContract.ts). Facts, in the order they usually happen; never a state machine.
  */
 export const COMMUNICATION_EVENT_KINDS = ["queued", "sent", "delivered", "read", "failed", "replied", "opted_out", "answered", "voicemail", "no_answer", "busy", "completed"] as const;
@@ -163,7 +163,7 @@ export type CommunicationStatus = CommunicationEventKind | "unknown";
 const PROGRESS: readonly CommunicationEventKind[] = ["queued", "sent", "delivered", "read", "replied"];
 
 /**
- * A call's outcome (0719), when it has one: a voicemail beats `answered` (AMD can report a pick-up before it hears
+ * A call's outcome (0721), when it has one: a voicemail beats `answered` (AMD can report a pick-up before it hears
  * the greeting), and a call that rang out or was busy says so. `completed` only means the line closed, so it is
  * the answer last, after the outcome it closed.
  */

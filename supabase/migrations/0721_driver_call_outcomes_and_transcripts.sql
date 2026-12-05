@@ -1,4 +1,4 @@
--- Silvicom 360 — 0719 ORC-V1: an AI call's outcome in the communication ledger, and its spoken transcript kept
+-- Silvicom 360 — 0721 ORC-V1: an AI call's outcome in the communication ledger, and its spoken transcript kept
 -- one year (docs/plans/architecture/OPERATIONS-ORCHESTRATOR-PLAN.md D-ORC75; orchestrator-log
 -- 2026-12-04-ORC-V1-calls-tab.md D-ORC97, D-ORC99, D-ORC100; step ORC-V1, lane V).
 --
