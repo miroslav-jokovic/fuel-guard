@@ -12,7 +12,7 @@ import { describeDriverEdit } from "@/lib/format";
  *
  * The carrier keeps emails in McLeod's Spouse Name field, which holds 28 characters, so some arrive cut
  * off ("…@gmail.co"). The consent form and a unit's papers go by email, so the office has to see the
- * address and be able to fix it here. Until 0723 an email edit was overwritten by the next McLeod sweep;
+ * address and be able to fix it here. Until 0724 an email edit was overwritten by the next McLeod sweep;
  * now it claims THIS FIELD only (`email_source = 'manual'`), and McLeod keeps the rest of the row.
  *
  * Not one of `DRIVER_INLINE_EDITABLE`: McLeod writes this field, so saving it is an edit that claims

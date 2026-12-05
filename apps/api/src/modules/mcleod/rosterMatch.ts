@@ -36,7 +36,7 @@ export interface Candidate {
    * expiry date (0286). Equipment only; undefined for a driver.
    */
   inspection_source?: string | null;
-  /** The office typed this driver's email in 360 and it is not empty (0723 `email_source = 'manual'`, D-ORC114). */
+  /** The office typed this driver's email in 360 and it is not empty (0724 `email_source = 'manual'`, D-ORC114). */
   email_held?: boolean;
 }
 
@@ -169,7 +169,7 @@ export function provenanceLookup(candidates: Candidate[]): (id: string) => strin
 
 /**
  * The columns a row holds against the sweep while McLeod keeps the rest: a certified inspection's
- * expiry date (0286), and an email the office typed in 360 (0723, D-ORC114 — a per-field claim, so a
+ * expiry date (0286), and an email the office typed in 360 (0724, D-ORC114 — a per-field claim, so a
  * corrected address does not cost the driver McLeod's licence and medical card refresh).
  *
  * Read from the SAME candidate rows as provenance, for the same reason: the ownership rules run per

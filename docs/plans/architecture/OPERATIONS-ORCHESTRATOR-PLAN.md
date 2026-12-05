@@ -799,7 +799,7 @@ Evidence: `orchestrator-log/2026-12-04-quality-audit.md`.
 
 Evidence and steps: `orchestrator-log/2026-12-05-ORC-EM-driver-email.md`.
 
-- **D-ORC114.** An office email correction claims the email field only (`drivers.email_source`, 0723); the sweep
+- **D-ORC114.** An office email correction claims the email field only (`drivers.email_source`, 0724); the sweep
   never overwrites it and fills it when 360 has none. SEND-PAPERS-PLAN Q-PS1 → (a).
 - **D-ORC115.** One "looks cut off" rule in `@silvicom/shared` (`driverEmail.ts`): a cut well-known domain from any
   source, or a McLeod value at its 28-character limit. Page, list, PATCH and consent send all call it.

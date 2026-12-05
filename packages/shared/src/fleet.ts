@@ -406,7 +406,7 @@ export interface Driver {
    */
   archived_at: string | null;
   /**
-   * The roster's email and who wrote it (0723, D-ORC114). Optional for the same reason as
+   * The roster's email and who wrote it (0724, D-ORC114). Optional for the same reason as
    * `return_to_duty_required`: the name-lookup surfaces never select them. The Drivers list does, for
    * its "Email to fix" filter (D-ORC116, `driverEmailProblem`).
    */

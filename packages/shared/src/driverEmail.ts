@@ -30,7 +30,7 @@ export const WELL_KNOWN_MAIL_DOMAINS = [
   "protonmail.com", "proton.me", "mail.com", "gmx.com", "zoho.com",
 ] as const;
 
-/** Who owns `drivers.email` (0723). NULL on a row = written before 0723, origin not recorded. */
+/** Who owns `drivers.email` (0724). NULL on a row = written before 0724, origin not recorded. */
 export const DRIVER_EMAIL_SOURCES = ["mcleod", "manual"] as const;
 export type DriverEmailSource = (typeof DRIVER_EMAIL_SOURCES)[number];
 

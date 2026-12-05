@@ -3,10 +3,10 @@ import { createSupabaseRecorder, expectOrgScoped } from "../../testing/supabaseR
 import { ingestDrivers } from "./rosterIngest.js";
 
 /**
- * The per-field email claim (0723, D-ORC114), the driver's version of 0286's inspection date.
+ * The per-field email claim (0724, D-ORC114), the driver's version of 0286's inspection date.
  *
  * McLeod's email comes out of a char(28) column (`name_of_spouse`), so the office corrects cut-off
- * addresses in 360. Before 0723 the next sweep wrote the cut-off one back. Claiming the whole row to
+ * addresses in 360. Before 0724 the next sweep wrote the cut-off one back. Claiming the whole row to
  * 'manual' would have stopped that and also stopped McLeod refreshing the licence and medical card,
  * which is why the claim is one column — and why the second test matters as much as the first.
  *
@@ -47,7 +47,7 @@ describe("an email the office typed (D-ORC114)", () => {
     expect(patch).toMatchObject({ email: "cut-off-address@gmail.co", email_source: "mcleod" });
   });
 
-  it("a McLeod-written or pre-0723 email is refreshed as before, stamped 'mcleod'", async () => {
+  it("a McLeod-written or pre-0724 email is refreshed as before, stamped 'mcleod'", async () => {
     for (const email_source of ["mcleod", null]) {
       const { patch } = await sweep({ email: "old@example.com", email_source });
       expect(patch).toMatchObject({ email: "cut-off-address@gmail.co", email_source: "mcleod" });

@@ -33,8 +33,8 @@ addresses cannot go back into McLeod** — 29 characters do not fit — so they 
 ## Decisions
 
 - **D-ORC114. The office's email correction is a claim on the email field only** (SEND-PAPERS-PLAN Q-PS1 → (a)).
-  New column `drivers.email_source` (0723): `'mcleod'` = the sweep wrote it; `'manual'` = the office typed it in
-  360; NULL = written before 0723. The sweep never overwrites a `'manual'` email and fills the address when 360 has
+  New column `drivers.email_source` (0724): `'mcleod'` = the sweep wrote it; `'manual'` = the office typed it in
+  360; NULL = written before 0724. The sweep never overwrites a `'manual'` email and fills the address when 360 has
   none. Claiming the whole row to `'manual'` is rejected: it would stop McLeod maintaining the licence, medical
   card, hire date and address, the 0286 trailer-VIN failure again. Every edit writes the existing `driver.updated`
   audit row, which now also says the email was claimed.
@@ -61,14 +61,14 @@ addresses cannot go back into McLeod** — 29 characters do not fit — so they 
 ORANGE owns the rule; CYAN owns the send. The bulk planner (`planDriverConsentBulk`) and the per-driver send
 should refuse an address where `emailLooksCutOff(email, emailSource)` is true, name the driver in a new
 `withCutOffEmail` group, and show `driverEmailProblemText(driverEmailProblem(email, emailSource))` as the reason.
-`emailSource` reaches the API once 0723 is on main and the reader PR (ORC-EM2) ships.
+`emailSource` reaches the API once 0724 is on main and the reader PR (ORC-EM2) ships.
 
 ## Steps
 
 | Step | What | Migration |
 |---|---|---|
-| ORC-EM0 | `drivers.email_source` (#3064) | 0723 |
+| ORC-EM0 | `drivers.email_source` (#3064) | 0724 |
 | ORC-EM1 | The shared rule + this entry | — |
-| ORC-EM2 | Sweep honours the claim; PATCH claims + refuses a cut domain; driver page shows email, source and warning; Drivers list "Email to fix" filter | — (reads 0723) |
+| ORC-EM2 | Sweep honours the claim; PATCH claims + refuses a cut domain; driver page shows email, source and warning; Drivers list "Email to fix" filter | — (reads 0724) |
 | ORC-EM3 | Consent send refuses a cut-off address (CYAN) | — |
 | ORC-EM4 | Correct the 4 cut-off addresses above (owner asked 2026-12-05) through the audited driver PATCH, so each is a `driver.updated` row with `claimedEmail`. **Only after ORC-EM2 is on production**: before it, the next McLeod sweep writes the cut copy back. The 14 missing ones need the driver — the "Email to fix" filter is the office's list. | — |

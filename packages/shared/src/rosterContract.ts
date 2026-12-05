@@ -157,8 +157,8 @@ export const driverListItemSchema = z.object({
   phone: z.string().nullable(),
   email: z.string().nullable(),
   /**
-   * Who wrote `email` (0723, D-ORC114): 'mcleod' = the sweep, 'manual' = the office in 360, null = before
-   * 0723. The page says where the address came from and `driverEmailProblem` reads it. Defaulted, so a
+   * Who wrote `email` (0724, D-ORC114): 'mcleod' = the sweep, 'manual' = the office in 360, null = before
+   * 0724. The page says where the address came from and `driverEmailProblem` reads it. Defaulted, so a
    * response from before the column still parses.
    */
   email_source: z.enum(DRIVER_EMAIL_SOURCES).nullable().default(null),
@@ -421,7 +421,7 @@ export interface ResolvedDriverUpdate {
  *
  * 4. **Typing an email claims the email, and only the email** (D-ORC114). The McLeod sweep writes
  *    `email` from a char(28) column, so a corrected address used to be overwritten with the same cut-off
- *    one. The claim is per field (`email_source`, 0723) because claiming the row would also stop McLeod
+ *    one. The claim is per field (`email_source`, 0724) because claiming the row would also stop McLeod
  *    maintaining the licence and medical card. Clearing the email releases it: the sweep fills it again.
  */
 export function resolveDriverUpdate(
