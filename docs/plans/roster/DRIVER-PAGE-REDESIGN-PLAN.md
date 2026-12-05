@@ -191,6 +191,17 @@ production on the next approved release.
   (edit drawer only); (c) everyone with the page. **Rec (a)**.
 - **Q-DP5 · Date of birth.** (a) masked + Show; (b) shown; (c) edit drawer only. **Rec (a)**.
 - **Q-DP6 · Default view of the file.** (a) cards; (b) list. **Rec (a)**, list one click away.
+- **Q-DP7 · The staging pass with real data (§8.6) cannot sign in.** OPEN, found 2026-12-05 in DP6.
+  Every office role must enter an emailed two-step code (`twoStepRequired`), and staging sends no
+  email: `/silvicom/staging/api` holds no `BREVO_API_KEY` or `RESEND_API_KEY`, so the code page says
+  "Sign-in codes can't be sent right now" to the fleet-manager and dispatcher test members alike (the
+  same gap blocked the CN1b consent-email check the same day). Getting past it without the code —
+  writing a trusted-browser row into staging's database, or a test-only bypass — would route around
+  a security control, so DP6 did not. (a) The owner puts a Brevo key in staging's Parameter Store and
+  re-runs `image.yml` `deploy-staging`; the pass then runs as written (agent SSM writes are refused).
+  (b) The owner does the five-driver walk on staging in their own browser. (c) Walk it on production
+  after the release, read-only, as the owner. **Rec (a)**: it unblocks every staging check that needs
+  a sign-in or an email, not only this one. Until then the pass ran on fixtures (§9, DP6).
 
 ## 8. Production-ready means (done when)
 
@@ -249,3 +260,28 @@ production on the next approved release.
     the File tab's requirement drawer records them; the drawer edits only the date of birth, as the
     screening card did.
   - **"App and messages" spans the row.** The consent row's four actions stack at half width.
+- 2026-12-05 — DP6 (production-readiness pass). §8 item by item:
+  1. **Role matrix** — pinned by `driverPageRoleMatrix.test.ts`, which reads the SHIPPED matrix
+     (`sectionAccess`) and the real `routeOpens`: the page opens for admin, fleet manager, safety
+     manager, auditor, dispatcher and recruiter, and not for technician, accountant or driver; per
+     role, the Fuel tab, Edit driver, status, pay, Equipment and Export each follow their gate. A
+     dispatcher's File tab reads through roster `view` with restricted papers locked per kind — the
+     plan's "file per its existing `safety` grant" is that lock, not a hidden tab.
+  2. **Per-card states** — the attention card, the file and the fuel panels each have their own
+     loading line, failure with Retry and empty text; the Overview cards read the driver record the
+     page already waited for, so they have no read of their own to fail.
+  3. **Old links** — every inbound link names `?section=qualification` (roster File cell and date
+     cells, notifications, hazmat load, paper intake, hiring artefacts, the unit strip) and still means
+     File; `/compliance/:id`, the relocated recruiting sections and the section map are each pinned
+     (`complianceRedirect.test.ts`, `driverSectionRelocation.test.ts`, `driverSections.test.ts`).
+  4. **Widths** — 375, 768 and 1440 px, every tab: no horizontal scroll; header actions fold into
+     More on a phone.
+  5. **Keyboard and screen reader** — each tab panel is labelled by its tab and controlled by it;
+     arrow keys move between tabs and keep focus (measured in Chromium).
+  6. **Staging walk — BLOCKED, Q-DP7.** Ran on fixtures instead: a driver with no papers, and a hazmat
+     driver with an expired medical card (Expired leads Needs attention; the Hazmat folder appears).
+     The no-papers fixture shows the facts card's synced CDL date beside a Missing licence card; in
+     production `evidence/syncedCredentials.ts` files McLeod's dates as certifications, so real
+     drivers read "Date on file, no scan" there — a fixture artefact, not a defect.
+  7. **Budgets** — `DriverDetailPage.vue` 273 lines (≤ 300), `SubjectFile.vue` 151;
+     `QualificationSection` and `UnitFileSection` both shrank.
