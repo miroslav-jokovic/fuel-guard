@@ -3,7 +3,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { OPS_AI_DAILY_BUDGET_MICRO_USD, definePlaybook, opsActionDecisionResultSchema, opsPlaybookListSchema, opsPlaybookSettingsViewSchema, type UserRole } from "@silvicom/shared";
-import { createSupabaseRecorder, expectOrgScoped, type SupabaseRecorder } from "../../testing/supabaseRecorder.js";
+import { createSupabaseRecorder, expectOrgScoped, type RecordedQuery, type SupabaseRecorder } from "../../testing/supabaseRecorder.js";
 import { closeTestServer } from "../../testing/httpServer.js";
 import { WEEK_FIGURES, weekTables } from "./weekReads.fixture.js";
 
@@ -65,6 +65,8 @@ const playbook = definePlaybook<Record<string, never>, "not_yet">({
 });
 
 let extra: (typeof playbook)[] = [];
+/** OPS_SHADOW_COUNTS_FROM as the registry hands it in (ORC-I2); empty = no release named. */
+let shadowSince: Record<string, string> = {};
 
 const row = (mode: string, over: Record<string, unknown> = {}) => ({
   playbook_key: "tires", mode, pilot_vehicle_ids: [], holdout_vehicle_ids: [], limits: null, escalation_minutes: null, updated_at: "2026-12-03T10:00:00Z", ...over,
@@ -73,6 +75,7 @@ const row = (mode: string, over: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   audit.mockClear();
   extra = [];
+  shadowSince = {};
   tables = { ops_global_switch: [{ disabled: false, reason: null }], ops_playbook_settings: [], ops_promotions: [], ops_actions: [] };
   rpc = { ops_save_settings: [{ mode: "watch", promotion_id: PROMO, updated_at: "2026-12-03T11:00:00Z" }] };
   rec = createSupabaseRecorder({ tables: tables as never, rpc: (fn) => rpc[fn] });
@@ -85,7 +88,7 @@ async function call(role: UserRole, method: string, path: string, body?: unknown
   rec = createSupabaseRecorder({ tables: tables as never, rpc: (fn) => rpc[fn] });
   const app = express();
   app.use(express.json());
-  app.use("/api/ops", opsRouter({ contracts: () => [playbook, ...extra], timezone: async () => ZONE }));
+  app.use("/api/ops", opsRouter({ contracts: () => [playbook, ...extra], timezone: async () => ZONE, shadowSince: (k) => shadowSince[k] }));
   const server: Server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
   try {
     const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`, {
@@ -128,6 +131,29 @@ describe("/api/ops settings (ORC-K4b) — the admin's alone", () => {
         expect.arrayContaining([["ended_at", "2026-11-25T06:00:00.000Z"], ["ended_at", "2026-12-02T06:00:00.000Z"]]),
       );
       expectOrgScoped(rec, ORG, { exempt: ["ops_global_switch"] });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("counts the finished Shadow days since the release that put the worker in Shadow, by the briefing's own reader (ORC-I2, D-ORC111)", async () => {
+    // Noon on 12/01 in Chicago. The release went live at 06:17 on 11/25, so that day began under the one before.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-01T18:00:00Z") });
+    try {
+      const turns = ["2026-11-25T20:00:00+00:00", "2026-11-26T15:00:00+00:00", "2026-11-27T15:00:00+00:00", "2026-12-01T15:00:00+00:00"].map((created_at) => ({ created_at }));
+      const week = weekTables();
+      tables.ops_playbook_runs = week.ops_playbook_runs;
+      // `readShadowDays` asks the turns' times alone; every other step read is the week's.
+      tables.ops_playbook_steps = (q: RecordedQuery) =>
+        q.ops.find((o) => o.method === "select")?.args[0] === "created_at" ? turns : (week.ops_playbook_steps as (x: RecordedQuery) => unknown[])(q);
+      shadowSince = { tires: "2026-11-25T12:17:31.926Z" };
+      const { json } = await call("admin", "GET", "/api/ops/playbooks/tires/settings");
+      // The 26th and the 27th: the 25th began before the release, and today (12/01) is not over.
+      expect(opsPlaybookSettingsViewSchema.parse(json).shadowDays).toEqual({ counted: 2, since: "2026-11-25", needed: 3 });
+      expectOrgScoped(rec, ORG, { exempt: ["ops_global_switch"] });
+
+      shadowSince = {};
+      expect(opsPlaybookSettingsViewSchema.parse((await call("admin", "GET", "/api/ops/playbooks/tires/settings")).json).shadowDays).toEqual({ counted: 0, since: null, needed: 3 });
     } finally {
       vi.useRealTimers();
     }

@@ -90,3 +90,16 @@ export function useSetOpsCap() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["ops", "settings"] }),
   });
 }
+
+/**
+ * A worker's switch for ANY worker (D-ORC50): the Automations table flips a row's, the worker's page its own, through
+ * the same PUT `useSaveOpsSettings` sends, so the table needs no hook per row. The answer is that worker's view.
+ */
+export function useSaveOpsSwitch() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { key: string; mode: OpsMode; from: OpsMode }) =>
+      settingsCall(`/api/ops/playbooks/${encodeURIComponent(v.key)}/settings`, "PUT", { mode: v.mode, from: v.from }, "Could not save the settings"),
+    onSuccess: (view) => qc.setQueryData(opsSettingsKey(view.playbook.key), view),
+  });
+}

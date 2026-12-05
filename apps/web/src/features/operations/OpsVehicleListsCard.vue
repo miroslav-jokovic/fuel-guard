@@ -12,6 +12,7 @@ import {
 } from "@silvicom/ui";
 import { matchesRecordSearch, type OpsPlaybookSettingsView, type Vehicle } from "@silvicom/shared";
 import FilterSelect from "@/components/ui/FilterSelect.vue";
+import SettingsSection from "@/components/ui/SettingsSection.vue";
 import { useVehiclesQuery } from "@/composables/useVehicles";
 import { useToastStore } from "@/stores/toast";
 import { useSaveOpsSettings } from "./useOpsSettings";
@@ -107,15 +108,14 @@ async function onSave(): Promise<void> {
 </script>
 
 <template>
-  <DataWorkspace aria-labelledby="ops-lists-heading" data-test="ops-lists">
-    <div class="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
-      <div>
-        <h2 id="ops-lists-heading" class="text-sm font-semibold text-ink">Pilot and holdout</h2>
-        <p class="mt-1 text-sm text-ink-muted">
-          The check may act only on pilot trucks. Holdout trucks are only watched, so the difference can be measured.
-          <span class="font-medium text-ink-secondary" data-test="ops-lists-count">Pilot {{ ids("pilot").length }} · Holdout {{ ids("holdout").length }}</span>
-        </p>
-      </div>
+  <SettingsSection
+    title="Pilot and holdout"
+    description="The check may act only on pilot trucks. Holdout trucks are only watched, so the difference can be measured."
+    data-test="ops-lists"
+  >
+  <DataWorkspace aria-label="Pilot and holdout trucks">
+    <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+      <p class="text-sm text-ink-secondary" data-test="ops-lists-count">Pilot {{ ids("pilot").length }} · Holdout {{ ids("holdout").length }}</p>
       <div class="flex gap-2">
         <BaseButton :disabled="!dirty || save.isPending.value" @click="reset">Undo changes</BaseButton>
         <BaseButton variant="primary" :disabled="!dirty || save.isPending.value" data-test="ops-lists-save" @click="onSave">
@@ -167,4 +167,5 @@ async function onSave(): Promise<void> {
       </template>
     </DataTable>
   </DataWorkspace>
+  </SettingsSection>
 </template>

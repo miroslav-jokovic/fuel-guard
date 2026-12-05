@@ -34,6 +34,7 @@ export const SHADOW_VIEW: OpsPlaybookSettingsView = {
   switch: { position: "shadow", raiseNeedsFreshSignIn: true },
   aiToday: { playbookMicroUsd: 840_000, orgMicroUsd: 840_000, ceilingMicroUsd: 25_000_000 },
   week: { from: "2026-11-28", to: "2026-12-04", closedAlone: 12, closedLegit: 3, escalated: 2, reopened: 1, fallbackTurns: 1, aiCostMicroUsd: 4_210_000 },
+  shadowDays: { counted: 2, since: "2026-12-05", needed: 3 },
 };
 
 /** `GET /api/ops/playbooks` (ORC-K6): the runner's list, idling alone, for the Automations card (ORC-R5b). */

@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from "express";
 import {
+  OPS_SHADOW_DAYS_NEEDED,
   ACTION_REGISTRY,
   OPS_AI_DAILY_BUDGET_MICRO_USD,
   dayRangeInstants,
@@ -35,6 +36,7 @@ import { getAppLocals } from "../../lib/appLocals.js";
 import { writeAudit, type AuditEntry } from "../../lib/audit.js";
 import type { AnyPlaybookRuntime } from "./runtime.js";
 import { readAiSpendSince, readWorkerWeeks } from "./weekReads.js";
+import { readShadowDays } from "./shadowDays.js";
 import { decideAction, OpsWriteRefused, readActionForDecision, readGlobalSwitch, readOrgModes, readPlaybookSettings, saveSettings } from "./settingsStore.js";
 
 /**
@@ -67,6 +69,11 @@ export interface OpsRouterDeps {
   contracts(): readonly AnyContract[];
   /** The carrier's zone: the review day is the carrier's day (D-ORC31). */
   timezone(orgId: string): Promise<string>;
+  /**
+   * D-ORC111: the instant the release that put this worker in Shadow went live (opsRegistry.ts
+   * `OPS_SHADOW_COUNTS_FROM`, the briefing's own source). Undefined = none named, and its Shadow days are not counted.
+   */
+  shadowSince?(playbookKey: string): string | undefined;
 }
 
 const ceilingOf = (c: AnyContract): OpsMode => playbookCeiling(c.actions.flatMap((k) => (ACTION_REGISTRY[k] ? [ACTION_REGISTRY[k]!.risk] : [])));
@@ -110,7 +117,16 @@ async function buildView(admin: ReturnType<typeof getSupabaseAdmin>, deps: OpsRo
     const { mode: _mode, ...figures } = (await readWorkerWeeks(admin, orgId, [c.key], range.start, range.endExclusive)).get(c.key)!;
     return { from: weekFrom, to: day, ...figures };
   };
-  const [{ own, cap }, global, spend, thisWeek] = await Promise.all([readPlaybookSettings(admin, orgId, c.key), readGlobalSwitch(admin), today(), week()]);
+  // ORC-I2 on the page (owner 12-05: "seen first"): the Shadow days the weekly briefing counts, by the same reader, from
+  // the same declared release — FINISHED days only, through yesterday, because the count gates the switch.
+  const shadowDays = async () => {
+    const since = deps.shadowSince?.(c.key);
+    if (!since) return { counted: 0, since: null };
+    const from = todayInZone(new Date(since), zone);
+    const to = shiftDay(day, -1);
+    return { counted: to < from ? 0 : (await readShadowDays(admin, orgId, c.key, from, to, zone, since)).length, since: from };
+  };
+  const [{ own, cap }, global, spend, thisWeek, shadow] = await Promise.all([readPlaybookSettings(admin, orgId, c.key), readGlobalSwitch(admin), today(), week(), shadowDays()]);
   const mode = own?.mode ?? "watch";
   const ceiling = ceilingOf(c);
   return {
@@ -135,6 +151,7 @@ async function buildView(admin: ReturnType<typeof getSupabaseAdmin>, deps: OpsRo
     switch: { position: switchPosition(mode), raiseNeedsFreshSignIn: true },
     aiToday: { ...spend, ceilingMicroUsd: OPS_AI_DAILY_BUDGET_MICRO_USD },
     week: thisWeek,
+    shadowDays: { ...shadow, needed: OPS_SHADOW_DAYS_NEEDED },
   };
 }
 

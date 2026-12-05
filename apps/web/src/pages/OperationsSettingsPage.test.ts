@@ -32,6 +32,7 @@ function view(over: Partial<OpsPlaybookSettingsView> = {}): OpsPlaybookSettingsV
     switch: { position: "shadow", raiseNeedsFreshSignIn: true },
     aiToday: { playbookMicroUsd: 840_000, orgMicroUsd: 840_000, ceilingMicroUsd: 25_000_000 },
     week: { from: "2026-11-28", to: "2026-12-04", closedAlone: 12, closedLegit: 3, escalated: 2, reopened: 1, fallbackTurns: 1, aiCostMicroUsd: 4_210_000 },
+    shadowDays: { counted: 2, since: "2026-12-05", needed: 3 },
     ...over,
   };
 }
@@ -54,14 +55,25 @@ async function render(at = "/settings/operations?playbook=idling") {
   return w;
 }
 const button = (w: VueWrapper, test: string) => w.find(`[data-test='${test}']`);
+/** One position of the worker's switch (`AppSegmentedControl`: a radio per position). */
+const position = (w: VueWrapper, label: string) => w.findAll("[data-test='ops-switch'] [role='radio']").find((b) => b.text() === label)!;
+/** Opens a row's menu (teleported to the body) and clicks one of its items. */
+async function fromMenu(w: VueWrapper, rowName: string, item: string): Promise<void> {
+  await w.find(`button[aria-label='${rowName} actions']`).trigger("click");
+  await flushPromises();
+  (document.querySelector(`[data-test='${item}']`) as HTMLButtonElement).click();
+  await flushPromises();
+}
 
 describe("OperationsSettingsPage", () => {
   it("shows the switch at Shadow, with no evidence and no promotion on the page", async () => {
     apiFetch.mockResolvedValue({ ok: true, status: 200, data: view() });
     const w = await render();
     expect(apiFetch).toHaveBeenCalledWith("/api/ops/playbooks/idling/settings", { method: "GET" });
-    expect(button(w, "ops-switch-shadow").attributes("aria-pressed")).toBe("true");
-    expect(button(w, "ops-switch-on").attributes("disabled")).toBeUndefined();
+    expect(position(w, "Shadow").attributes("aria-checked")).toBe("true");
+    expect(position(w, "On").attributes("disabled")).toBeUndefined();
+    // ORC-I2: the Shadow days of the 3 needed, first among the facts beside the switch.
+    expect(w.find("[data-test='ops-mode']").text()).toContain("Shadow days2 of 3 since 12/05/2026");
     expect(w.find("[data-test='ops-promotion']").exists()).toBe(false);
     expect(w.text()).not.toMatch(/evidence|promot/i);
   });
@@ -74,7 +86,7 @@ describe("OperationsSettingsPage", () => {
     );
     const asked = answerConfirm(true);
     const w = await render();
-    await button(w, "ops-switch-on").trigger("click");
+    await position(w, "On").trigger("click");
     await flushPromises();
     expect(asked).toHaveBeenCalledWith(expect.objectContaining({ title: "Turn on Idling?", tone: "danger" }));
     expect(apiFetch).toHaveBeenCalledWith("/api/ops/playbooks/idling/settings", { method: "PUT", body: { mode: "act", from: "watch" } });
@@ -85,42 +97,61 @@ describe("OperationsSettingsPage", () => {
     apiFetch.mockResolvedValue({ ok: true, status: 200, data: view({ settings: { ...view().settings, mode: "act" }, switch: { position: "on", raiseNeedsFreshSignIn: true } }) });
     const asked = answerConfirm(true);
     const w = await render();
-    await button(w, "ops-switch-off").trigger("click");
+    await position(w, "Off").trigger("click");
     await flushPromises();
     expect(asked).toHaveBeenCalledWith(expect.objectContaining({ title: "Turn off Idling?", tone: "danger" }));
     expect(apiFetch).toHaveBeenCalledWith("/api/ops/playbooks/idling/settings", { method: "PUT", body: { mode: "off", from: "act" } });
+  });
+
+  it("the worker's page states its whole week and the AI budget all workers share, as the API read them (D-ORC58, Q-ORC36)", async () => {
+    apiFetch.mockResolvedValue({ ok: true, status: 200, data: view({ aiToday: { playbookMicroUsd: 840_000, orgMicroUsd: 3_100_000, ceilingMicroUsd: 25_000_000 } }) });
+    const t = (await render()).find("[data-test='ops-week']").text();
+    for (const shown of ["11/28/2026 – 12/04/2026", "Closed on its own12", "Needed no action3", "Escalated to a person2", "Reopened within 24 hours1", "Turns by the fixed rule1", "AI cost, 7 days$4.21", "AI today$0.84", "Shared budget today$3.10 of $25.00"])
+      expect(t).toContain(shown);
+  });
+
+  it("a cancelled confirm sends nothing and leaves the switch where it was", async () => {
+    apiFetch.mockResolvedValue({ ok: true, status: 200, data: view() });
+    answerConfirm(false);
+    const w = await render();
+    await position(w, "Off").trigger("click");
+    await flushPromises();
+    expect(apiFetch).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ method: "PUT" }));
+    expect(position(w, "Shadow").attributes("aria-checked")).toBe("true");
   });
 
   const LIST = { playbooks: [{ key: "idling", version: 1, label: "Idling", caseCategory: "idling", reviewSection: "maintenance", effectiveMode: "watch", canConfigure: true, canReview: true }] };
   const answer = (v: OpsPlaybookSettingsView) => async (path: string, o?: { method?: string }) =>
     path === "/api/ops/playbooks" ? { ok: true, status: 200, data: LIST } : o?.method === "PUT" ? { ok: true, status: 200, data: view({ settings: { ...v.settings, mode: "off" }, switch: { position: "off", raiseNeedsFreshSignIn: true } }) } : { ok: true, status: 200, data: v };
 
-  it("without a worker in the link, lists each automation the runner loads with its switch, trucks and AI budget today (Q-ORC36)", async () => {
+  it("without a worker in the link, lists each worker the runner loads with short cells: its switch badge, Shadow days, trucks, the week's figures and AI today (Q-ORC36, ORC-I2)", async () => {
     apiFetch.mockImplementation(answer(view()));
     const w = await render("/settings/operations");
     expect(apiFetch).toHaveBeenCalledWith("/api/ops/playbooks", { method: "GET" });
     expect(apiFetch).toHaveBeenCalledWith("/api/ops/playbooks/idling/settings", { method: "GET" });
     expect(button(w, "automation-idling").text()).toBe("Idling");
-    expect(button(w, "ops-switch-shadow").attributes("aria-pressed")).toBe("true");
+    expect(button(w, "automation-switch-idling").text()).toBe("Shadow");
+    expect(button(w, "automation-shadow-idling").text()).toBe("2 of 3");
     expect(button(w, "automation-trucks-idling").text()).toBe("No trucks yet");
-    expect(button(w, "automation-ai-idling").text()).toBe("$0.84 of $25.00 today");
-    // D-ORC58's six figures, as the API read them for the row — never recounted here.
-    expect(button(w, "automation-week-idling").text()).toBe("12 closed on its own · 3 needed no action · 2 escalated · 1 reopened · 1 turn by the fixed rule · AI $4.21");
+    // D-ORC58's figures, one per cell, as the API read them for the row — never recounted here.
+    expect(["closedAlone", "escalated"].map((k) => button(w, `automation-${k}-idling`).text())).toEqual(["12", "2"]);
+    expect(button(w, "automation-ai-idling").text()).toBe("$0.84");
   });
 
-  it("names the other automations' spend when the shared ceiling holds more than this worker's, and every-truck coverage", async () => {
-    apiFetch.mockImplementation(answer(view({ settings: { ...view().settings, pilotAll: true }, aiToday: { playbookMicroUsd: 840_000, orgMicroUsd: 3_100_000, ceilingMicroUsd: 25_000_000 } })));
+  it("shows every-truck coverage, and a worker whose Shadow start is not named as not counted", async () => {
+    apiFetch.mockImplementation(
+      answer(view({ settings: { ...view().settings, pilotAll: true }, aiToday: { playbookMicroUsd: 840_000, orgMicroUsd: 3_100_000, ceilingMicroUsd: 25_000_000 }, shadowDays: { counted: 0, since: null, needed: 3 } })),
+    );
     const w = await render("/settings/operations");
     expect(button(w, "automation-trucks-idling").text()).toBe("Every truck");
-    expect(button(w, "automation-ai-idling").text()).toBe("$0.84 of $25.00 today ($3.10 with the other automations)");
+    expect(button(w, "automation-shadow-idling").text()).toBe("Not counted");
   });
 
-  it("turning a worker off from its row is the same one click and a confirm", async () => {
+  it("turning a worker off from its row's menu is the same one click and a confirm", async () => {
     apiFetch.mockImplementation(answer(view({ settings: { ...view().settings, mode: "act" }, switch: { position: "on", raiseNeedsFreshSignIn: true } })));
     const asked = answerConfirm(true);
     const w = await render("/settings/operations");
-    await button(w, "ops-switch-off").trigger("click");
-    await flushPromises();
+    await fromMenu(w, "Idling", "automation-off-idling");
     expect(asked).toHaveBeenCalledWith(expect.objectContaining({ title: "Turn off Idling?", tone: "danger" }));
     expect(apiFetch).toHaveBeenCalledWith("/api/ops/playbooks/idling/settings", { method: "PUT", body: { mode: "off", from: "act" } });
   });
