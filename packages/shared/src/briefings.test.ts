@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  briefingAutomationsWindow,
   briefingDue,
   briefingFacts,
   briefingPeriod,
@@ -11,7 +12,7 @@ import {
 import { renderBriefingEmail } from "./briefingEmail.js";
 import { alertDefinition, resolveAlertRecipients, type AlertMember } from "./alertRouting.js";
 import type { FleetIdleVerdict } from "./idleBreakdown.js";
-import type { BriefingRecord } from "./briefingsContract.js";
+import { briefingViewSchema, type BriefingRecord } from "./briefingsContract.js";
 
 /**
  * ORC-R1 — the pure half of the operations briefing: which days, what each reader may see, and that the
@@ -54,6 +55,7 @@ const FIGURES: BriefingOrgFigures = {
       { kind: "truck", unit: "764", truck: null, driver: "Dee Hill", episodes: 1, hoursOn: null, stillOn: false },
     ],
   },
+  automations: { from: "2026-11-25", to: "2026-12-01", workers: [] },
 };
 
 const member = (role: AlertMember["role"], over: Partial<AlertMember> = {}): AlertMember => ({ userId: `u-${role}`, role, ...over });
@@ -166,6 +168,48 @@ describe("the on-call people an urgent text cannot reach (Q-ORC21)", () => {
   it("says nothing of it to a reader who cannot open Settings › Notifications, or when everybody on call can be texted", () => {
     expect(briefingViewFor(member("dispatcher"), withGap).onCallWithoutNumber).toBeNull();
     expect(briefingFacts(period, briefingViewFor(member("admin"), FIGURES)).some((f) => f.startsWith("On call"))).toBe(false);
+  });
+});
+
+describe("the AI workers' week in the email (D-ORC58, ORC-R5)", () => {
+  const IDLING = { key: "idling", label: "Idling", position: "shadow" as const, closedAlone: 12, closedLegit: 3, escalated: 2, reopened: 1, fallbackTurns: 1, aiCostUsd: 4.2137 };
+  const withWorker: BriefingOrgFigures = { ...FIGURES, automations: { from: "2026-11-25", to: "2026-12-01", workers: [IDLING] } };
+  const period = briefingPeriod("daily", "2026-12-02");
+
+  it("covers the seven carrier days ending on the period's last day, for the daily and the weekly alike", () => {
+    expect(briefingAutomationsWindow(period)).toEqual({ from: "2026-11-25", to: "2026-12-01" });
+    expect(briefingAutomationsWindow(briefingPeriod("weekly", "2026-11-30"))).toEqual({ from: "2026-11-23", to: "2026-11-29" });
+  });
+
+  it("states the six figures in one sentence per worker, with its switch position and the cost to the cent", () => {
+    const view = briefingViewFor(member("admin"), withWorker);
+    expect(view.automations?.workers[0]?.aiCostUsd).toBe(4.21);
+    expect(briefingFacts(period, view)).toContain(
+      "Idling worker (in Shadow, sending nothing), 11/25/2026 – 12/01/2026: 12 problems closed on its own, 3 closed as needing no action, 2 escalated to a person, 1 reopened within 24 hours, 1 turn decided by the fixed rule instead of the AI, AI cost $4.21.",
+    );
+  });
+
+  it("goes only to a reader who can open Settings › Automations — the admin, who switches the workers", () => {
+    for (const role of ["fleet_manager", "dispatcher", "safety_manager"] as const) expect(briefingViewFor(member(role), withWorker).automations, role).toBeNull();
+    expect(briefingFacts(period, briefingViewFor(member("fleet_manager"), withWorker)).join(" ")).not.toContain("worker");
+  });
+
+  it("says nothing when the runner has no worker", () => {
+    expect(briefingViewFor(member("admin"), FIGURES).automations).toBeNull();
+  });
+
+  it("links Settings › Automations beside the figures it sent", () => {
+    const view = briefingViewFor(member("admin"), withWorker);
+    const record: BriefingRecord = {
+      version: 1, kind: "daily", period: { from: "2026-12-01", to: "2026-12-01", label: "Tuesday 12/01/2026" }, view, facts: briefingFacts(period, view), paragraphs: ["x"],
+      prose: { source: "template", promptVersion: "v", model: null, inputHash: null, requestId: null, inputTokens: null, outputTokens: null, fallbackReason: null }, generatedAt: "2026-12-02T13:00:00Z",
+    };
+    expect(renderBriefingEmail(record, "https://app.example.com", "/operations/briefings").text).toContain("Automations: https://app.example.com/settings/operations");
+  });
+
+  it("reads a briefing stored before the block existed as having none", () => {
+    const { automations: _gone, ...old } = briefingViewFor(member("admin"), FIGURES);
+    expect(briefingViewSchema.parse(old).automations).toBeNull();
   });
 });
 

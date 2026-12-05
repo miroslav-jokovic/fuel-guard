@@ -8,6 +8,7 @@ import { getAppLocals } from "../../../lib/appLocals.js";
 import type { DriverLineTexter } from "../driverLine.js";
 import { driverContactConsentView, recordOfficeStop, recordVerbalConsent, type ScriptOf, type VerbalConsentRefusal } from "../driverVerbalConsent.js";
 import { makeConsentLink } from "../driverConsentLinks.js";
+import { consentFormStateOf, emailConsentForm, planConsentFormBulk, sendConsentFormBulk, type FormSendCtx } from "../driverConsentFormSend.js";
 
 /**
  * A driver's consent to texts and to automated calls, on the driver's page (ORC-CN0, Q-ORC45 (a)).
@@ -36,6 +37,32 @@ export function driverConsentRouter(deps: { texter: DriverLineTexter; carrierNam
   const scriptOf = async (req: Request, admin: SupabaseClient): Promise<ScriptOf> =>
     ({ carrier: await deps.carrierName(admin, req.auth!.orgId!), siteHost: siteHostOf(getAppLocals(req).env.WEB_APP_URL) });
 
+  /** ORC-CN1b: what an email from Send needs, with the carrier the email names. */
+  const sendCtx = async (req: Request, admin: SupabaseClient): Promise<FormSendCtx> => ({
+    orgId: req.auth!.orgId!, actorId: req.auth!.userId, carrier: await deps.carrierName(admin, req.auth!.orgId!),
+    webAppUrl: getAppLocals(req).env.WEB_APP_URL, now: new Date(),
+  });
+
+  // ── ORC-CN1b, the bulk send from the driver list. Before `/:driverId`, so `forms` is never read as a driver id. ──
+  /** Who "Send consent forms" would email, and who it would skip — the count the office sees before sending. */
+  router.get(
+    "/forms/plan",
+    requireSection("dispatch"),
+    asyncHandler(async (req, res) => {
+      res.json(await planConsentFormBulk(getSupabaseAdmin(getAppLocals(req).env), req.auth!.orgId!, new Date()));
+    }),
+  );
+  /** Email every active driver who has not signed and holds no live emailed link. The plan is re-read here. */
+  router.post(
+    "/forms/send-all",
+    requireSection("dispatch"),
+    asyncHandler(async (req, res) => {
+      const env = getAppLocals(req).env;
+      const admin = getSupabaseAdmin(env);
+      res.json(await sendConsentFormBulk(admin, env, await sendCtx(req, admin)));
+    }),
+  );
+
   router.get(
     "/:driverId",
     requireSection("dispatch", "view"),
@@ -46,7 +73,7 @@ export function driverConsentRouter(deps: { texter: DriverLineTexter; carrierNam
         res.status(404).json(apiError("not_found", REFUSALS.unknown_driver[1]));
         return;
       }
-      res.json(view);
+      res.json({ ...view, form: (await consentFormStateOf(admin, req.auth!.orgId!, driverIdOf(req), new Date())) ?? undefined });
     }),
   );
 
@@ -94,6 +121,33 @@ export function driverConsentRouter(deps: { texter: DriverLineTexter; carrierNam
       }
       res.setHeader("Cache-Control", "no-store");
       res.json(r.view);
+    }),
+  );
+  /**
+   * ORC-CN1b: email the driver a new link to the form (D-ORC80). Replaces the link they hold. Email only — see
+   * driverConsentFormSend.ts — so a driver with no email on the roster is refused with the way round it.
+   */
+  router.post(
+    "/:driverId/send",
+    requireSection("dispatch"),
+    asyncHandler(async (req, res) => {
+      const env = getAppLocals(req).env;
+      const admin = getSupabaseAdmin(env);
+      const r = await emailConsentForm(admin, env, await sendCtx(req, admin), driverIdOf(req));
+      if (r.ok) {
+        res.json(r.state);
+        return;
+      }
+      if (r.reason === "send_failed") {
+        res.status(502).json(apiError("send_failed", `The email was not sent: ${r.detail} Send again, or copy the link.`));
+        return;
+      }
+      if (r.reason === "no_email") {
+        res.status(422).json(apiError("no_email", "This driver has no email on file. Add it on the roster, or use Get form link and hand it over."));
+        return;
+      }
+      const [status, message] = REFUSALS[r.reason];
+      res.status(status).json(apiError(r.reason, message));
     }),
   );
   /**

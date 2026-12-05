@@ -1,10 +1,10 @@
 import type { Page } from "@playwright/test";
-import type { OpsPlaybookSettingsView } from "@silvicom/shared";
+import type { OpsPlaybookList, OpsPlaybookSettingsView } from "@silvicom/shared";
 import { ORIGIN } from "./stubApi";
 
 /**
- * Settings › Automatic checks (ORC-R2b), stubbed — the Operations page and Review left with ORC-W6. Lane R's own
- * fixture (`e2e-apply/operations*`, plan §8.2): `stubApi.ts` is every spec's and is not edited for one page.
+ * Settings › Automations (ORC-R2b, ORC-R5b), stubbed — the Operations page and Review decisions left with ORC-W6.
+ * Lane R's own fixture (`e2e-apply/operations*`, plan §8.2): `stubApi.ts` is every spec's and is not edited for one page.
  *
  * Raw JSON, as `/api/ops` answers, typed against lane K's contracts so a shape that drifts fails the build
  * rather than the browser. The signed-in session is the follow-up desk's: an admin, whose token the app only
@@ -32,6 +32,13 @@ export const SHADOW_VIEW: OpsPlaybookSettingsView = {
   global: { disabled: false, reason: null },
   effective: { mode: "watch", limits: { perDriverPerDay: 3, perOrgPerDay: 600 }, escalation: { rungs: [], source: "declared", ignored: null } },
   switch: { position: "shadow", raiseNeedsFreshSignIn: true },
+  aiToday: { playbookMicroUsd: 840_000, orgMicroUsd: 840_000, ceilingMicroUsd: 25_000_000 },
+  week: { from: "2026-11-28", to: "2026-12-04", closedAlone: 12, closedLegit: 3, escalated: 2, reopened: 1, fallbackTurns: 1, aiCostMicroUsd: 4_210_000 },
+};
+
+/** `GET /api/ops/playbooks` (ORC-K6): the runner's list, idling alone, for the Automations card (ORC-R5b). */
+export const PLAYBOOKS: OpsPlaybookList = {
+  playbooks: [{ key: "idling", version: 1, label: "Idling", caseCategory: "idling", reviewSection: "maintenance", effectiveMode: "watch", canConfigure: true, canReview: true }],
 };
 
 export interface OpsCall { method: string; path: string; body: unknown }
@@ -46,6 +53,7 @@ export async function stubOperations(page: Page, opts: { view?: OpsPlaybookSetti
     const url = new URL(req.url());
     if (url.origin === ORIGIN && !url.pathname.startsWith("/api/")) return route.continue();
     if (url.pathname.startsWith("/api/ops/")) calls.push({ method: req.method(), path: `${url.pathname}${url.search}`, body: req.postDataJSON() ?? null });
+    if (url.pathname === "/api/ops/playbooks") return route.fulfill({ json: PLAYBOOKS });
     if (url.pathname === "/api/ops/playbooks/idling/settings") return route.fulfill({ json: opts.view ?? SHADOW_VIEW });
     if (url.pathname === "/rest/v1/vehicles") return route.fulfill({ json: TRUCKS });
     if (url.pathname === "/api/me") return route.fulfill({ json: { fullName: "E2E Admin", surfaces: {}, permissions: null } });

@@ -32,6 +32,12 @@ export const OPS_TIMELINE_DETAIL_KEYS = [
   "fact",
   /** resolve: `fixed` or `not_a_problem`. */
   "outcome",
+  /**
+   * act `would_act` (D-ORC110): what the executor's own doors would have answered in Shadow — `not_agreed`,
+   * `stopped`, `opted_out`, `quiet_hours`, `unchecked` — a reason code, never a value. The desk's "needs a person to
+   * call" reads it (followUpNeedsCall.ts, ORC-C5b).
+   */
+  "wouldStop",
 ] as const;
 export type OpsTimelineDetailKey = (typeof OPS_TIMELINE_DETAIL_KEYS)[number];
 

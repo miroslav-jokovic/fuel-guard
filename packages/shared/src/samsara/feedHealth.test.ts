@@ -29,6 +29,9 @@ const CADENCES: Record<SamsaraFeedId, number> = {
   idle: 6 * HOUR,
   // The only tier configured in SECONDS — Samsara's own stated floor for live tracking (LM4).
   positions: 5_000,
+  // ORC-P3: the truck TPMS poll (SAMSARA_TIRES_SYNC_MINUTES) and the warning desk's tick the lamps ride on.
+  tires: 5 * MIN,
+  atis: 5 * MIN,
 };
 
 const specs = (over: Partial<Record<SamsaraFeedId, number>> = {}) =>

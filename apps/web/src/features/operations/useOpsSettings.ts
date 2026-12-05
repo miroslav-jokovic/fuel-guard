@@ -1,7 +1,9 @@
 import { computed, type Ref } from "vue";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/vue-query";
 import {
+  opsPlaybookListSchema,
   opsPlaybookSettingsViewSchema,
+  type OpsPlaybookList,
   type OpsMode,
   type OpsPlaybookSettingsView,
   type OpsSettingsPatch,
@@ -30,6 +32,33 @@ export function useOpsPlaybookSettings(key: Ref<string>) {
     queryKey: computed(() => opsSettingsKey(key.value)),
     queryFn: () => settingsCall(`/api/ops/playbooks/${encodeURIComponent(key.value)}/settings`, "GET", undefined, "Could not load this check's settings"),
     enabled: computed(() => key.value !== ""),
+  });
+}
+
+/** `GET /api/ops/playbooks` — the runner's own list (ORC-K6), which the Automations card lists one row each of. */
+export function useOpsPlaybookList() {
+  return useQuery({
+    queryKey: ["ops", "playbooks"] as const,
+    queryFn: async (): Promise<OpsPlaybookList> => {
+      const r = await apiFetch<unknown>("/api/ops/playbooks", { method: "GET" });
+      if (!r.ok) throw apiRefusal(r.error, "Could not list the automations");
+      return opsPlaybookListSchema.parse(r.data);
+    },
+  });
+}
+
+/**
+ * Each listed playbook's settings view, under the same cache key its own page reads (`opsSettingsKey`), so a switch
+ * flipped on a row is the switch the worker's page shows, and the other way round.
+ */
+export function useOpsSettingsFor(keys: Ref<readonly string[]>) {
+  return useQueries({
+    queries: computed(() =>
+      keys.value.map((key) => ({
+        queryKey: opsSettingsKey(key),
+        queryFn: () => settingsCall(`/api/ops/playbooks/${encodeURIComponent(key)}/settings`, "GET", undefined, "Could not load this automation's settings"),
+      })),
+    ),
   });
 }
 
