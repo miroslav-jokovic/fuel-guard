@@ -1,11 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { canSendSmsInZones, DRIVER_TEXT_CONSENT, driverTextHelpReply, isHelpMessage, isOptOutIntent, isStartMessage, isStopMessage, normalisePhone, siteHostOf } from "@silvicom/shared";
+import { canSendSmsInZones, contactAllowed, DRIVER_TEXT_CONSENT, driverTextHelpReply, isHelpMessage, isOptOutIntent, isStartMessage, isStopMessage, normalisePhone, siteHostOf } from "@silvicom/shared";
 import type { Env } from "../../env.js";
 import { writeAudit } from "../../lib/audit.js";
 import { redactNumber, sendSms, smsConfigured, type SmsLine } from "../../lib/sms.js";
 import { driverLineStops, recordDriverLineInbound, type DriverLineStop } from "./actions/driverMessageFacts.js";
 import { claimSmsSend, driverForPhone, recordSmsSend, settleSmsSend, type SmsSendRecord } from "./communicationsSenders.js";
-import { answerLineStopOrStart } from "./driverContactConsents.js";
+import { answerLineStopOrStart, readDriverContactConsents } from "./driverContactConsents.js";
 
 /**
  * The driver-operations texting line (D-TR19; SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS Q-TR9 (a), 0666).
@@ -136,6 +136,17 @@ export const driverLineTexter = (zonesOf: DriverLineZones): DriverLineTexter => 
     const state = stateOf(await readNumber(admin, orgId, phone));
     if (state === "stopped") return refused("stopped", "They replied STOP to our texts.");
     if (state !== "agreed") return refused("not_agreed", "They have not agreed to texts at this number.");
+    // Audit 2026-12-04 SHOULD-FIX: the number's row is not the only word. A driver's own consent record (0713) must
+    // also hold a standing texts grant FOR THIS NUMBER — so a revocation said to the office, in the app or on a call
+    // holds the text even if the line's row was never stopped, and a grant for an old phone does not cover a new
+    // one. Both, never either: a form grant (CN1, `web_form`) has no line row, so it cannot text from this number,
+    // whose filing names the spoken script only (D-ORC93). A number that is no roster driver's (a training link to a
+    // phone-number recipient), or is several drivers' at once, has no consent record to read; it keeps the line's
+    // own rule. Every agreement path writes both now (verbal button, training's "they agreed", START).
+    const driverId = ledger?.driverId ?? (await driverForPhone(admin, orgId, phone, true));
+    if (driverId && !contactAllowed((await readDriverContactConsents(admin, orgId, [driverId])).get(driverId)!, "texts", phone)) {
+      return refused("not_agreed", "They have not agreed to texts at this number.");
+    }
     // D-ORC74 (2026-12-03 audit §6.5): 9 am–8 pm where the person's truck is — the rule idle texts already used
     // (`smsZonesFor`), replacing this line's old carrier-time-zone clock, so the gate that decides a text and the
     // line that sends it can no longer disagree. A driver whose truck reported no position in the last day, or a
@@ -143,8 +154,8 @@ export const driverLineTexter = (zonesOf: DriverLineZones): DriverLineTexter => 
     // (1–6 pm Central, `canSendSmsAt`'s rule) — never a guess from the carrier's own zone. Measured 2026-12-04: 177
     // of 206 active drivers resolve to a truck position under a day old. Refused here, not held: an office Send
     // is refused with this sentence; a worker's text is HELD by `textDriver`, which maps the reason.
-    // The driver is the caller's when it knows (a worker's text); else the ledger's own lookup by number.
-    const zones = ledger?.zones ?? (await zonesOf(admin, orgId, ledger?.driverId ?? (await driverForPhone(admin, orgId, phone))));
+    // The driver is the caller's when it knows (a worker's text); else the lookup by number above.
+    const zones = ledger?.zones ?? (await zonesOf(admin, orgId, driverId));
     if (!canSendSmsInZones(now, zones)) {
       return refused("quiet_hours", "Not texted: we text between 9 am and 8 pm where their truck is (1 to 6 pm Central when we cannot tell). Send again then, or copy the link.");
     }

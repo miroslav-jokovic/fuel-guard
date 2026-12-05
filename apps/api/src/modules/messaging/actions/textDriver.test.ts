@@ -14,13 +14,17 @@ const input = { driverId: DRIVER, messageId: MESSAGE, text: "Truck 765 has idled
 const env = testEnv({ SMS_PROVIDER: "telnyx", TELNYX_API_KEY: "k", TELNYX_DRIVERS_FROM: "+13125559999" });
 const texter = driverLineTexter(async () => ["America/Chicago"]);
 
-function world(opts: { stopped?: boolean; agreed?: boolean; prior?: boolean; phone?: string | null } = {}) {
+/** The driver's own consent record (0713): a standing texts grant for the number, as the verbal button writes it. */
+const GRANT = { org_id: ORG, driver_id: DRIVER, phone: "+13125550100", channel: "texts", state: "granted", method: "verbal", recorded_at: "2026-12-01T00:00:00Z" };
+
+function world(opts: { stopped?: boolean; agreed?: boolean; prior?: boolean; phone?: string | null; consents?: Record<string, unknown>[] } = {}) {
   return createSupabaseRecorder({
     tables: {
       communications: opts.prior ? [{ id: COMM }] : [],
       communication_events: opts.prior ? [{ id: "ev-claim" }] : [],
       drivers: [{ id: DRIVER, phone: opts.phone === undefined ? "(312) 555-0100" : opts.phone }],
       driver_text_numbers: opts.agreed === false ? [] : [{ id: "n1", stopped_at: opts.stopped ? "2026-11-30T00:00:00Z" : null }],
+      driver_contact_consents: opts.consents ?? (opts.agreed === false ? [] : [GRANT]),
     },
     rpc: claimOnce(),
   });
@@ -92,6 +96,7 @@ describe("messaging.text_driver (D-ORC18 amended: consented SMS second)", () => 
         communications: [],
         drivers: [{ id: DRIVER, phone: "(312) 555-0100" }],
         driver_text_numbers: () => [{ id: "n1", stopped_at: ++reads > 1 ? "2026-12-02T17:59:00Z" : null }],
+        driver_contact_consents: [GRANT],
       },
       rpc: claimOnce(),
     });
@@ -110,6 +115,27 @@ describe("messaging.text_driver (D-ORC18 amended: consented SMS second)", () => 
       expect(ledgerRows(rec)).toHaveLength(0);
       vi.restoreAllMocks();
     }
+  });
+
+  it("an agreed number is not enough: the driver's own consent must hold texts for THIS number (audit SHOULD-FIX)", async () => {
+    const revokedToOffice = { ...GRANT, state: "revoked", method: "office", recorded_at: "2026-12-02T00:00:00Z" };
+    const oldPhone = { ...GRANT, phone: "+13125550199" };
+    const formOnly = { ...GRANT, method: "web_form" };
+    for (const consents of [[], [GRANT, revokedToOffice], [oldPhone]]) {
+      const f = telnyx(200);
+      const rec = world({ consents });
+      expect(await textDriver(rec.client, env, texter, { orgId: ORG, carrier: "Silvicom Inc", policyRef: null, now: INSIDE }, input))
+        .toEqual({ outcome: "refused", reason: "not_agreed", communicationId: null });
+      expect(f).not.toHaveBeenCalled();
+      expect(ledgerRows(rec)).toHaveLength(0);
+      vi.restoreAllMocks();
+    }
+    // A form grant with no line row (CN1; D-ORC93: 877's filing names the spoken script only) texts nobody either.
+    const f = telnyx(200);
+    const rec = world({ agreed: false, consents: [formOnly] });
+    expect(await textDriver(rec.client, env, texter, { orgId: ORG, carrier: "Silvicom Inc", policyRef: null, now: INSIDE }, input))
+      .toEqual({ outcome: "refused", reason: "not_agreed", communicationId: null });
+    expect(f).not.toHaveBeenCalled();
   });
 
   it("outside the texting hours it is held, not sent and not refused", async () => {
