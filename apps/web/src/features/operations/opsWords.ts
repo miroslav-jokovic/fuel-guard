@@ -28,10 +28,19 @@ export function keyWords(key: string): string {
 /** A playbook's name on screen. The contract declares no label (finding for lane K), so it is its key's words. */
 export const playbookName = (key: string): string => keyWords(key);
 
-/** Which trucks a worker reaches (D-ORC64): the whole fleet, its pilot list, or — with an empty list — none. */
-export function vehicleListWords(s: Pick<OpsPlaybookSettingsView["settings"], "pilotAll" | "pilotVehicleIds">): string {
-  if (s.pilotAll) return "Every truck";
-  const n = s.pilotVehicleIds.length;
+/**
+ * Which trucks a worker reaches (D-ORC64), read the way the runner reads it (`effectiveMode`, shared ops/modes.ts):
+ * - Off (the switch, or the platform's `ops.disabled`) — none.
+ * - Shadow — every truck: in `watch` the pilot list is never read, so Shadow measures the whole fleet ("Trucks: No
+ *   trucks yet" for a worker in Shadow was wrong, coordinator's check of PR 3075, 12-05).
+ * - On — the pilot list: the whole fleet when the owner chose it (`pilotAll`), else the trucks on it; a truck off the
+ *   list is lowered to Shadow there.
+ */
+export function vehicleListWords(v: Pick<OpsPlaybookSettingsView, "settings" | "effective" | "global">): string {
+  if (v.global.disabled || v.effective.mode === "off") return "None (Off)";
+  if (v.effective.mode === "watch") return "All trucks (Shadow)";
+  if (v.settings.pilotAll) return "Every truck";
+  const n = v.settings.pilotVehicleIds.length;
   return n === 0 ? "No trucks yet" : `${n} ${n === 1 ? "truck" : "trucks"}`;
 }
 
