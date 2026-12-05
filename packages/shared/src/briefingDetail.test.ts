@@ -125,6 +125,7 @@ const FIGURES: BriefingOrgFigures = {
   idleTrucks: [truck("812", 12.34, ["Ana Road"]), truck("790", 4.2, [])],
   tires: briefingTiresView([lamp({ stillActive: true, endedAt: null })], W),
   automations: { from: "2026-11-25", to: "2026-12-01", workers: [] },
+  shadow: { from: "2026-12-01", to: "2026-12-01", workers: [] },
 };
 
 describe("the lists in the briefing — shown to who can open their page, in the email under the figures", () => {

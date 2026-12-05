@@ -53,12 +53,12 @@ export const OPS_HARNESS_CHECKS = [
   "wrong_subject", // the call names another truck/driver than the problem's (D-ORC49)
   "switched_off", // the worker's switch, or the org/global kill switch (0700), reads off
   "stale_data", // a fact the action rests on is older than its bound, or its source's breaker is open (D-ORC6/36)
-  "driving", // fresh HOS says driving — or HOS is older than 10 min, which is unknown and holds (D-ORC71)
+  "driving", // fresh HOS says driving — or HOS older than `HOS_FRESH_MS`, which is unknown and holds (D-ORC71)
   "in_shop", // the unit is in the shop or inactive (D-ORC35)
   "no_consent", // no grant for the channel, or an opt-out on it (D-ORC72/73)
-  "quiet_hours", // 9:00–20:00 at the truck's location for SMS and calls (D-ORC74) — deferred, not refused
+  "quiet_hours", // outside `SEND_WINDOW` at the truck's location, for SMS and calls (D-ORC74) — deferred, not refused
   "limit_reached", // per-driver or per-org daily limit (D-ORC11)
-  "frame_failed", // the message fails its frame: a digit outside a slot, a foreign link, > 320 chars (D-ORC52/70)
+  "frame_failed", // the message fails its frame: a digit outside a slot, a foreign link, over `OPS_MESSAGE_MAX` (D-ORC52/70)
   "already_done", // the same action tool already ran this cycle (D-ORC62's idempotency key)
   "needs_approval", // an `approve`-class action: prepared and waiting for a person (D-ORC65)
 ] as const;

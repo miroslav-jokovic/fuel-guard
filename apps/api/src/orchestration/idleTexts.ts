@@ -177,7 +177,12 @@ export async function runIdleTexts(admin: SupabaseClient, env: Env, orgId: strin
     let decided = sent.filter((t) => t.mode !== "failed").length;
     if ("send" in answer && f) {
       const body = idleTextMessage(carrier, f.truck?.unitNumber ?? "", minutes(l), answer.send);
-      if (mode === "on" && f.facts.driver?.phone) {
+      // The minute's handover read is up to a minute old by this send (the gather, Samsara's call, earlier sends):
+      // a real text re-reads it first, so a worker switched up mid-minute is never doubled by a send IDLE-TEXTS had
+      // already decided (quality audit 2026-12-04, P). Watch sends nothing, so it keeps the minute's read.
+      if (mode === "on" && f.facts.driver?.phone && (await readIdleTextsHandover(store, orgId, now)).handedOver) {
+        answer = { hold: "handed_to_playbook" };
+      } else if (mode === "on" && f.facts.driver?.phone) {
         const out = await sendIdleText(
           admin,
           env,

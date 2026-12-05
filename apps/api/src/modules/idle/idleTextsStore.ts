@@ -211,6 +211,8 @@ export async function readDriverTextTimes(
   orgId: string,
   driverIds: readonly string[],
   sinceIso: string,
+  /** Default: every text that was not refused (Watch's would-texts too). The idling world asks for `sent` only. */
+  modes: readonly IdleTextRowMode[] = ["watch", "sent"],
 ): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>();
   if (driverIds.length === 0) return out;
@@ -219,7 +221,7 @@ export async function readDriverTextTimes(
     .select("driver_id, decided_at")
     .eq("org_id", orgId)
     .in("driver_id", [...driverIds])
-    .neq("mode", "failed")
+    .in("mode", [...modes])
     .gte("decided_at", sinceIso)
     .limit(1000);
   if (error) throw new Error(`idle_texts by driver: ${error.message}`);

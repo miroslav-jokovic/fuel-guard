@@ -40,6 +40,24 @@ describe("idling read tools over the recorded corpus (ORC-I1 on ORC-I0)", () => 
     expect(disagree).toEqual([]);
   });
 
+  // A closed stop (D-ORC112). The corpus keeps decision points, all on open stops, so each one is closed here — the
+  // field's own fact shapes with `gate: null`, as a run's facts read once its stop ended mid-turn. The worker's wrapper
+  // must answer every tool "stop open: false", never an assertion failure on `gate` that would end the turn thrown.
+  it("each recorded point, its stop closed: every worker tool answers 'stop open: false' and throws nothing", () => {
+    const broken = points.flatMap(({ file, p }) =>
+      IDLING_WORKER_READ_TOOLS.flatMap((t) => {
+        try {
+          const facts = t.read({ ...(p.facts as unknown as IdlingFacts), gate: null }).facts;
+          const open = facts.find((x) => x.id.endsWith(".stop_open"));
+          return t.def.key === "idling_policy" || open?.value === false ? [] : [`${file} ${p.at} ${t.def.key}: no stop_open=false`];
+        } catch (e) {
+          return [`${file} ${p.at} ${t.def.key}: threw ${(e as Error).message}`];
+        }
+      }),
+    );
+    expect(broken).toEqual([]);
+  });
+
   it("the worker's tools give every point unique fact ids, dated, with a fact for every message slot", () => {
     const broken = points.flatMap(({ file, p }) => {
       const f = factsOf(p.facts);

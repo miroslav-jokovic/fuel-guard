@@ -26,6 +26,8 @@ const BOB = "22222222-2222-4222-8222-2222222222b2"; // phone, no email
 const CAL = "22222222-2222-4222-8222-2222222222c3"; // email, no phone
 const DEE = "22222222-2222-4222-8222-2222222222d4"; // signed
 const EVE = "22222222-2222-4222-8222-2222222222e5"; // emailed a live link last week
+const HAL = "22222222-2222-4222-8222-2222222222a7"; // email + phone, never asked, no link on file
+const GUS = "22222222-2222-4222-8222-2222222222f6"; // archived (status still "active"), email + phone, never asked
 const NEW_LINK = "new-link";
 const ctx = (userId: string, role: string): AuthContext => ({ userId, email: `${role}@x.test`, orgId: ORG, role } as AuthContext);
 const CTX: Record<string, AuthContext> = { dispatcher: ctx(DANA, "dispatcher"), recruiter: ctx(REX, "recruiter") };
@@ -36,10 +38,13 @@ let server: Server;
 let baseUrl: string;
 let rec: SupabaseRecorder;
 
-const call = (path: string, method = "GET", token = "dispatcher") =>
-  fetch(`${baseUrl}${path}`, { method, headers: { "content-type": "application/json", Authorization: `Bearer ${token}` } });
+const call = (path: string, method = "GET", token = "dispatcher", body?: unknown) =>
+  fetch(`${baseUrl}${path}`, { method, headers: { "content-type": "application/json", Authorization: `Bearer ${token}` }, body: body === undefined ? undefined : JSON.stringify(body) });
+const UNSIGNED = { scope: "unsigned" };
+const ticked = (...driverIds: string[]) => ({ scope: "selected", driverIds });
 
-const driver = (id: string, full_name: string, email: string | null, phone: string | null) => ({ org_id: ORG, id, full_name, email, phone, status: "active" });
+const driver = (id: string, full_name: string, email: string | null, phone: string | null, archived_at: string | null = null) =>
+  ({ org_id: ORG, id, full_name, email, phone, status: "active", archived_at });
 
 function seed(o: { failed?: boolean } = {}): void {
   const link = (id: string, driver_id: string, extra: Record<string, unknown> = {}) =>
@@ -64,6 +69,8 @@ function seed(o: { failed?: boolean } = {}): void {
         driver(CAL, "Cal Cole", "cal@x.test", null),
         driver(DEE, "Dee Dunn", "dee@x.test", "(708) 555-0104"),
         driver(EVE, "Eve East", "eve@x.test", "(708) 555-0105"),
+        driver(HAL, "Hal Hill", "hal@x.test", "(708) 555-0107"),
+        driver(GUS, "Gus Gray", "gus@x.test", "(708) 555-0106", "2026-11-01T00:00:00Z"),
       ]),
       driver_consent_links: (q: RecordedQuery) => (q.write?.method === "insert" ? [{ id: NEW_LINK }] : q.write ? [] : links(q)),
       communications: comms,
@@ -148,7 +155,7 @@ describe("Send form — one driver (ORC-CN1b)", () => {
   it("is refused to a person without Dispatch", async () => {
     seed();
     expect((await call(`/api/driver-consent/${AMY}/send`, "POST", "recruiter")).status).toBe(403);
-    expect((await call("/api/driver-consent/forms/plan", "GET", "recruiter")).status).toBe(403);
+    expect((await call("/api/driver-consent/forms/plan", "POST", "recruiter", UNSIGNED)).status).toBe(403);
     expect(holder.mail).not.toHaveBeenCalled();
   });
 });
@@ -156,20 +163,23 @@ describe("Send form — one driver (ORC-CN1b)", () => {
 describe("Send consent forms — every active driver (ORC-CN1b)", () => {
   it("counts before sending: who gets one, who is skipped and why, who is waiting or signed", async () => {
     seed();
-    const plan = (await (await call("/api/driver-consent/forms/plan")).json()) as DriverConsentBulkPlan;
+    const plan = (await (await call("/api/driver-consent/forms/plan", "POST", "dispatcher", UNSIGNED)).json()) as DriverConsentBulkPlan;
     // Amy's only link is the one Send would make; with none on file she is "not sent" — the fixture's NEW_LINK row
     // reads as hers only after a send, so it is left out of this property by checking names, not counts of links.
     expect(plan.withoutEmail).toEqual([{ driverId: BOB, name: "Bob Baker" }]);
     expect(plan.withoutPhone).toEqual([{ driverId: CAL, name: "Cal Cole" }]);
     expect(plan.signed).toBe(1);
     expect(plan.toSend.map((d) => d.name)).not.toContain("Eve East");
+    // Every current driver: the archived one — whose status still reads "active" — is not a candidate, so not named.
+    expect(plan.notActive).toEqual([]);
+    expect(plan.toSend.map((d) => d.name)).not.toContain("Gus Gray");
     expect(holder.mail).not.toHaveBeenCalled();
     expectOrgScoped(rec, ORG, { exempt: OFFICE_EXEMPT });
   });
 
   it("sends to nobody it skipped, and returns the skipped drivers by name", async () => {
     seed();
-    const r = (await (await call("/api/driver-consent/forms/send-all", "POST")).json()) as DriverConsentBulkResult;
+    const r = (await (await call("/api/driver-consent/forms/send", "POST", "dispatcher", UNSIGNED)).json()) as DriverConsentBulkResult;
     const to = holder.mail.mock.calls.map((c: unknown[]) => (c[1] as { to: string[] }).to[0]);
     expect(to).not.toContain("eve@x.test");
     expect(to).not.toContain("dee@x.test");
@@ -177,5 +187,30 @@ describe("Send consent forms — every active driver (ORC-CN1b)", () => {
     expect(r.withoutEmail.map((d) => d.name)).toEqual(["Bob Baker"]);
     expect(r.withoutPhone.map((d) => d.name)).toEqual(["Cal Cole"]);
     expect(r.sent + r.failed.length).toBe(to.length);
+  });
+});
+
+describe("Send consent form — the ticked drivers only (ORC-CN1c)", () => {
+  it("emails only the ticked drivers who need it, and names a ticked driver who is archived or has no email", async () => {
+    seed();
+    const scope = ticked(HAL, BOB, DEE, GUS);
+    const plan = (await (await call("/api/driver-consent/forms/plan", "POST", "dispatcher", scope)).json()) as DriverConsentBulkPlan;
+    expect(plan).toMatchObject({
+      toSend: [{ driverId: HAL, name: "Hal Hill" }], notActive: [{ driverId: GUS, name: "Gus Gray" }],
+      withoutEmail: [{ driverId: BOB, name: "Bob Baker" }], withoutPhone: [], waiting: 0, signed: 1,
+    });
+    expect(holder.mail).not.toHaveBeenCalled();
+    expectOrgScoped(rec, ORG, { exempt: OFFICE_EXEMPT });
+
+    const r = (await (await call("/api/driver-consent/forms/send", "POST", "dispatcher", scope)).json()) as DriverConsentBulkResult;
+    expect(holder.mail.mock.calls.map((c: unknown[]) => (c[1] as { to: string[] }).to[0])).toEqual(["hal@x.test"]);
+    expect(r).toMatchObject({ sent: 1, notActive: [{ name: "Gus Gray" }], withoutEmail: [{ name: "Bob Baker" }] });
+  });
+
+  it("refuses an empty selection, or none at all, before reading anything", async () => {
+    seed();
+    expect((await call("/api/driver-consent/forms/send", "POST", "dispatcher", ticked())).status).toBe(400);
+    expect((await call("/api/driver-consent/forms/send", "POST", "dispatcher", {})).status).toBe(400);
+    expect(holder.mail).not.toHaveBeenCalled();
   });
 });

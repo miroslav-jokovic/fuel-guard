@@ -4,14 +4,17 @@ import { computed, ref } from "vue";
 import { createRouter, createMemoryHistory } from "vue-router";
 import { VueQueryPlugin } from "@tanstack/vue-query";
 import UnitFileSection from "@/components/files/UnitFileSection.vue";
-import RequirementTable from "@/components/files/RequirementTable.vue";
+import SubjectFile from "@/components/files/SubjectFile.vue";
+import PaperCard from "@/components/files/PaperCard.vue";
 
 /**
  * One truck's file as a section of its page (UNIT-FILES-PLAN UF5, D-UF1). What is pinned: the rows
  * are the ROLLUP's items with the catalogue's words, a date-only item and a fleet-covered item say
  * so (D-UF3, D-UF6), unknown ownership is asked here and answered here (D-UF11), the relations are
  * read from where they live with the lists' own chips (D-UF2), and a reader without `equipment:
- * manage` sees the file and none of the controls (D-UF5).
+ * manage` sees the file and none of the controls (D-UF5). The file is drawn by the shared
+ * `SubjectFile` as paper cards (DRIVER-PAGE-REDESIGN-PLAN §5, Q-DP1 (a)); its own layout is pinned in
+ * `SubjectFile.test.ts`, this pins what the unit hands it.
  */
 const T1 = "00000000-0000-4000-8000-0000000000a1";
 const unitRow = {
@@ -29,6 +32,7 @@ const trailerRow = { ...unitRow, subject_type: "trailer", subject_id: "t1", unit
 const q = <T,>(data: T) => ({ data: ref(data), isLoading: ref(false), isError: ref(false), isFetching: ref(false), refetch: vi.fn() });
 
 const docReads = vi.hoisted(() => [] as Array<{ type: string; id: string | null }>);
+const uploadDocument = vi.hoisted(() => ({ mutateAsync: vi.fn(async () => ({ documentId: "new1" })), isPending: { value: false } }));
 const setVehicleOwnership = vi.hoisted(() => ({ mutateAsync: vi.fn(async () => undefined), isPending: { value: false } }));
 vi.mock("@/composables/useCompliance", () => ({
   useUnitFilesQuery: (type: string) => q({ units: [type === "tractor" ? unitRow : trailerRow] }),
@@ -39,6 +43,7 @@ vi.mock("@/composables/useCompliance", () => ({
       ? [{ id: "pol", kind: "insurance", contentType: "application/pdf", url: "https://signed.test/pol.pdf", thumbUrl: null }]
       : [{ id: "reg1", kind: "registration", contentType: "application/pdf", url: "https://signed.test/reg1.pdf", thumbUrl: null }]);
   },
+  useUploadDocument: () => uploadDocument,
   useComplianceOverviewQuery: () => q({ drivers: [{ driver_id: "d1", state: "incomplete", counts: { current: 3, expiring: 1, expired: 0, missing: 0 }, attention: [], requirements: [] }] }),
 }));
 vi.mock("@/composables/useVehicles", () => ({
@@ -63,7 +68,7 @@ vi.mock("@/stores/session", async () => {
 });
 vi.mock("@/stores/toast", () => ({ useToastStore: () => ({ success: vi.fn(), error: vi.fn() }) }));
 
-const STUBS = { DocumentDropCard: true, CertificationHistory: true, RequirementDrawer: true, DocumentPreview: true };
+const STUBS = { SlideOver: { props: ["open"], template: "<div v-if='open'><slot /></div>" }, DocumentDropCard: true, CertificationHistory: true, RequirementDrawer: true, DocumentPreview: true };
 async function mountSection() {
   const router = createRouter({
     history: createMemoryHistory(),
@@ -78,6 +83,8 @@ async function mountSection() {
   await flushPromises();
   return w;
 }
+const rowsOf = (w: Awaited<ReturnType<typeof mountSection>>) =>
+  w.findComponent(SubjectFile).props("rows") as Array<{ key: string; documentUrl: string | null; note?: string | null }>;
 const session = async () => (await import("@/stores/session")) as unknown as { __session: import("@/testing/fakeSession").FakeSession };
 
 describe("UnitFileSection", () => {
@@ -86,19 +93,30 @@ describe("UnitFileSection", () => {
     setVehicleOwnership.mutateAsync.mockClear();
   });
 
-  it("draws the rollup's items with the catalogue's words, and says what a date-only or fleet-covered item is", async () => {
+  it("draws every item of the rollup as a paper card in its folder, and says what a date-only or fleet-covered item is", async () => {
     const w = await mountSection();
-    // Attention first: the missing inspection, with McLeod's date beside it (D-UF3) — not the fine registration.
+    // The whole file, not only what needs attention (§5): the fine registration shows beside the missing inspection.
     expect(w.text()).toContain("Annual inspection");
-    expect(w.text()).toContain("Date only, no paper — McLeod says 11/01/2026");
-    expect(w.text()).not.toContain("Registration / IRP cab card");
-
-    await w.findAll("button").find((b) => b.text().startsWith("Show all"))!.trigger("click");
-    await flushPromises();
     expect(w.text()).toContain("Registration / IRP cab card");
+    expect(w.text()).toContain("Date only, no paper — McLeod says 11/01/2026");
     expect(w.text()).toContain("Covered by the fleet's paper");
+    expect(w.findAllComponents(PaperCard)).toHaveLength(3);
+    // The summary line replaces the tiles: 2 of 3 on file, the third missing.
+    expect(w.find("[data-test=file-summary]").text()).toBe("2 of 3 on file · 1 missing");
     // A unit's file has no stamped release — D-BD10 stamps a driver.
-    expect(w.findComponent(RequirementTable).props("releasable")).toBe(false);
+    expect(w.findComponent(SubjectFile).props("releasable")).toBe(false);
+  });
+
+  it("files a scan dropped on a missing paper's card as that item, then opens the drawer citing it (§5, D-DQ10)", async () => {
+    uploadDocument.mutateAsync.mockClear();
+    const w = await mountSection();
+    const file = new File(["x"], "annual.pdf", { type: "application/pdf" });
+    w.findComponent(SubjectFile).vm.$emit("drop", { key: "annual_inspection", file });
+    await flushPromises();
+    expect(uploadDocument.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ subjectType: "tractor", subjectId: T1, file }));
+    const drawer = w.findComponent({ name: "RequirementDrawer" });
+    expect(drawer.props("itemKey")).toBe("annual_inspection");
+    expect(drawer.props("presetDocument")).toEqual({ id: "new1", name: "annual.pdf" });
   });
 
   // Q-UF13: the McLeod import filed the scan and no certification. The row says so, and recording the
@@ -110,7 +128,7 @@ describe("UnitFileSection", () => {
       const w = await mountSection();
       expect(w.text()).toContain("Paper on file, not dated — McLeod says 11/01/2026");
       expect(w.text()).not.toContain("Date only, no paper");
-      w.findComponent(RequirementTable).vm.$emit("open", "annual_inspection");
+      w.findComponent(SubjectFile).vm.$emit("open", "annual_inspection");
       await flushPromises();
       const drawer = w.findComponent({ name: "RequirementDrawer" });
       expect(drawer.props("itemKey")).toBe("annual_inspection");
@@ -142,22 +160,21 @@ describe("UnitFileSection", () => {
     expect(strip.find('a[href="/trailers/t1?section=file"]').exists()).toBe(true);
   });
 
-  it("offers no drop zone and no ownership control to a reader who cannot manage equipment (D-UF5)", async () => {
+  it("offers no drop zone, no upload and no ownership control to a reader who cannot manage equipment (D-UF5)", async () => {
     (await session()).__session.role = "dispatcher";
     const w = await mountSection();
-    expect(w.findComponent({ name: "DocumentDropCard" }).exists()).toBe(false);
+    expect(w.findAll("button").some((b) => b.text() === "Upload a paper")).toBe(false);
+    expect(w.findComponent({ name: "FileDropzone" }).exists()).toBe(false);
     expect(w.find("[data-test=ownership-unknown]").exists()).toBe(true);
     expect(w.findAll("button").some((b) => b.text() === "Set ownership")).toBe(false);
-    expect(w.findComponent(RequirementTable).props("canManage")).toBe(false);
+    expect(w.findComponent(SubjectFile).props("canManage")).toBe(false);
   });
 
   it("opens the fleet's insurance scan from a truck's file, read from the organization's papers (DD5)", async () => {
     Object.assign((await session()).__session, { orgId: "org-1" });
     docReads.length = 0;
     const w = await mountSection();
-    await w.findAll("button").find((b) => b.text().startsWith("Show all"))!.trigger("click");
-    await flushPromises();
-    const rows = w.findComponent(RequirementTable).props("rows") as Array<{ key: string; documentUrl: string | null }>;
+    const rows = rowsOf(w);
     expect(rows.find((r) => r.key === "insurance")?.documentUrl).toBe("https://signed.test/pol.pdf");
     expect(docReads).toContainEqual({ type: "organization", id: "org-1" });
   });
