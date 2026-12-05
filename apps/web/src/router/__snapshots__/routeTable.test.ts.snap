@@ -686,8 +686,12 @@ exports[`the route table survives being split by area > resolution 1`] = `
     "url": "/notes",
   },
   {
-    "name": "operations",
-    "params": {},
+    "name": "not-found",
+    "params": {
+      "pathMatch": [
+        "operations",
+      ],
+    },
     "url": "/operations",
   },
   {
@@ -696,8 +700,13 @@ exports[`the route table survives being split by area > resolution 1`] = `
     "url": "/operations/briefings",
   },
   {
-    "name": "ops-review",
-    "params": {},
+    "name": "not-found",
+    "params": {
+      "pathMatch": [
+        "operations",
+        "review",
+      ],
+    },
     "url": "/operations/review",
   },
   {
@@ -1466,31 +1475,12 @@ exports[`the route table survives being split by area > route table 1`] = `
   },
   {
     "meta": {
-      "requiresAuth": true,
-      "title": "Automation",
-    },
-    "name": "operations",
-    "path": "/operations",
-    "redirect": null,
-  },
-  {
-    "meta": {
-      "parent": "/operations",
+      "parent": "/settings/operations",
       "requiresAuth": true,
       "title": "Briefings",
     },
     "name": "ops-briefings",
     "path": "/operations/briefings",
-    "redirect": null,
-  },
-  {
-    "meta": {
-      "parent": "/operations",
-      "requiresAuth": true,
-      "title": "Review decisions",
-    },
-    "name": "ops-review",
-    "path": "/operations/review",
     "redirect": null,
   },
   {

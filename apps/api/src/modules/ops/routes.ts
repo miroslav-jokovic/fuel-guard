@@ -30,7 +30,6 @@ import { getSupabaseAdmin } from "../../lib/supabaseAdmin.js";
 import { getAppLocals } from "../../lib/appLocals.js";
 import { writeAudit, type AuditEntry } from "../../lib/audit.js";
 import type { AnyPlaybookRuntime } from "./runtime.js";
-import { mountReviewRoutes } from "./reviewRoutes.js";
 import { decideAction, OpsWriteRefused, readActionForDecision, readGlobalSwitch, readOrgModes, readPlaybookSettings, saveSettings } from "./settingsStore.js";
 
 /**
@@ -52,7 +51,6 @@ import { decideAction, OpsWriteRefused, readActionForDecision, readGlobalSwitch,
  *    run's case, plus admins, never the action's preparer. The section is a fact of the row's playbook, so no
  *    static gate can express it (routeLedger.ts OPEN_ROUTES). Settings, the switch and the cap stay the
  *    admin's: confirming one message is operations, changing how far a check may act is policy.
- *  · `GET /reviews/sample` and `POST /reviews` — the review ledger (ORC-K5, D-ORC31), reviewRoutes.ts.
  *
  * The playbooks are the ones the runner loads, handed in by `orchestration/opsRegistry.ts` — the one list,
  * so a playbook has settings exactly when it has runs, and this module imports no playbook (D-ORC1).
@@ -303,6 +301,5 @@ export function opsRouter(deps: OpsRouterDeps): Router {
   );
 
   mountActionDecisions(router, deps, admin);
-  mountReviewRoutes(router, deps, { admin, audited, refused });
   return router;
 }

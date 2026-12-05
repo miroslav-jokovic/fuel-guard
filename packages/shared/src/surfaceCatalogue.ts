@@ -67,9 +67,7 @@ export const SURFACES: readonly Surface[] = [
   // ORC-W0 (D-ORC57, owner 2026-12-03: no Operations pages): out of the sidebar, admin-only, routes kept until W6 deletes them. A child
   // cannot carry its own fleet/safety start (it would start ON for all staff), so each answers to Automatic checks (D-SURF8). The
   // briefing EMAIL's readers are its alert routing now (`briefingAlerts.ts`). Prod held 0 overrides on any ops.* key (read 2026-12-04).
-  { key: "ops.overview", label: "Automation", path: "/operations", group: "top", gate: ADMIN, parent: "admin.settings.operations" },
   { key: "ops.briefings", label: "Briefings", path: "/operations/briefings", group: "top", gate: ADMIN, parent: "admin.settings.operations" },
-  { key: "ops.review", label: "Review decisions", path: "/operations/review", group: "top", gate: ADMIN, parent: "admin.settings.operations" },
 
   // ── fuel ──────────────────────────────────────────────────────────────────────────────────────
   /**
