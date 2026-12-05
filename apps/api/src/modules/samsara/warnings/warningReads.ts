@@ -6,6 +6,10 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { TIRE_PRESSURE_TRIGGER, warningSubjectId, type DeskWarning, type WarningSubject } from "@silvicom/shared";
+import { readFeedCursor } from "../lib/feedCursor.js";
+
+/** The collector's watermark for the ATIS lamps (`syncWarnings.ts` feed `warnings:atis`). */
+export const ATIS_WATERMARK = "warnings:atis";
 
 export interface StoredWarning extends DeskWarning {
   id: string;
@@ -146,4 +150,30 @@ export async function listTireWarnings(admin: SupabaseClient, orgId: string, fro
     ),
   ]);
   return [...lamps, ...alerts];
+}
+
+/**
+ * The trailer tire lamps for the `trailer_tires` playbook (OPERATIONS-ORCHESTRATOR-PLAN ORC-P3): every ATIS lamp
+ * episode still on, and those that went off since `sinceIso` (a run whose lamp went off reads it to resolve), with
+ * `checkedAt` — when the collector last read the lamps successfully (its `warnings:atis` watermark, written only
+ * after a lamp read Samsara answered). A lamp row is only as current as the last read that could have ended it,
+ * so `checkedAt` is the time the playbook dates the fact by (D-ORC6). Null = never read.
+ */
+export async function readAtisLampEpisodes(admin: SupabaseClient, orgId: string, sinceIso: string): Promise<{ checkedAt: string | null; episodes: StoredWarning[] }> {
+  const [checkedAt, episodes] = await Promise.all([
+    readFeedCursor(admin, orgId, ATIS_WATERMARK),
+    allPages(
+      () =>
+        admin
+          .from("samsara_warnings")
+          .select(COLUMNS)
+          .eq("org_id", orgId)
+          .eq("source", "atis")
+          .or(`still_active.eq.true,ended_at.gte.${sinceIso}`)
+          .order("id") as unknown as RangeQuery,
+      "atis",
+    ),
+  ]);
+  const t = checkedAt ? Date.parse(checkedAt) : NaN;
+  return { checkedAt: Number.isFinite(t) ? new Date(t).toISOString() : null, episodes };
 }

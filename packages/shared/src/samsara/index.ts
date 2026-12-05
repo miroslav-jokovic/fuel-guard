@@ -128,6 +128,7 @@ export {
   worstSamsaraFeed,
   oldestSamsaraFeed,
   samsaraFeedPulse,
+  SAMSARA_WARNINGS_INTERVAL_MS,
 } from "./feedHealth.js";
 export type {
   SamsaraFeedId,
@@ -146,3 +147,30 @@ export type {
 } from "./feedAlerts.js";
 export { parseSamsaraDocument, SAMSARA_LOAD_REF_LABEL } from "./documents.js";
 export type { SamsaraDocumentRow, SamsaraDocumentField } from "./documents.js";
+export {
+  KPA_PER_PSI,
+  kpaToPsi,
+  TIRE_DROPOUT_FLOOR_KPA,
+  TIRE_DEAD_SENSOR_READINGS,
+  TIRE_LOW_CONFIRM_COUNT,
+  TIRE_CONFIRM_SPAN_MS,
+  TIRE_BANDS,
+  TIRE_BAND_BELOW_BASELINE,
+  TIRE_ABSOLUTE_FLOOR_KPA,
+  TIRE_ACTION,
+  TIRE_BAND_SEVERITY,
+  tireBandRank,
+  TIRE_BASELINE_BOOTSTRAP,
+  TIRE_BASELINE_QUANTILE,
+  TIRE_BASELINE_STEP_KPA,
+  TIRE_POSITIONS,
+  tireReadingId,
+  tirePositionOf,
+  tirePositionName,
+  tireBandOf,
+  isTireDropout,
+  EMPTY_TIRE_STATE,
+  foldTireReadings,
+  isDeadTireSensor,
+} from "./tirePressure.js";
+export type { TireBand, TirePositionState, TireEpisode, TireReading, TireFoldResult } from "./tirePressure.js";
