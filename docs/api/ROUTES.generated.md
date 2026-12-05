@@ -539,8 +539,8 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/driver-consent/:driverId/send` | `section(dispatch/manage)` | within its scopes |
 | POST | `/api/driver-consent/:driverId/stop` | `section(dispatch/view)` | within its scopes |
 | POST | `/api/driver-consent/:driverId/verbal` | `section(dispatch/manage)` | within its scopes |
-| GET | `/api/driver-consent/forms/plan` | `section(dispatch/manage)` | within its scopes |
-| POST | `/api/driver-consent/forms/send-all` | `section(dispatch/manage)` | within its scopes |
+| POST | `/api/driver-consent/forms/plan` | `section(dispatch/manage)` | within its scopes |
+| POST | `/api/driver-consent/forms/send` | `section(dispatch/manage)` | within its scopes |
 | POST | `/api/drug-alcohol/order` | `role[admin,recruiter,safety_manager]` | full-access only |
 | POST | `/api/drug-alcohol/order/:requestId/close` | `role[admin,recruiter,safety_manager]` | full-access only |
 | POST | `/api/drug-alcohol/order/:requestId/close/preview` | `role[admin,recruiter,safety_manager]` | full-access only |

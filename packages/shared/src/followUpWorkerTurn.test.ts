@@ -53,9 +53,24 @@ describe("workerTurns — one turn in words (ORC-C5)", () => {
       {
         at: "2026-12-04T15:00:00Z",
         ended: "decided",
-        lines: ["Looked at: vehicle now, driver on truck, weather at truck", "Did: notify driver", "Acted · would have acted (watch only, nothing sent)", "Decided: wait and check again — “Messaged the driver; checking again shortly.”"],
+        lines: ["Looked at: vehicle now, driver on truck, weather at truck", "Would have: notify driver — nothing sent (watch only)", "Decided: wait and check again — “Messaged the driver; checking again shortly.”"],
       },
     ]);
+  });
+
+  it("says an action by what its act step recorded, as production's first worker turns wrote it (ORC-C5c)", () => {
+    // 2026-12-05, production run of Truck 675: tool step (mode null), then the runner's act step with Shadow's wouldStop.
+    const turn = (act: OpsTimelineStep) => workerTurns([
+      step("turn", "done", { round: 1 }),
+      { ...step("tool", "done", { tool: "messaging_notify_driver", kind: "action", input: { text: "…" }, capability: "messaging.notify_driver" }), mode: null },
+      act,
+      step("decide", "done", { decision: { outcome: "waiting", minutes: 30, summary: "Asked the driver to shut down." } }),
+    ])[0]!.lines[0];
+    const act = (outcome: OpsTimelineStep["outcome"], o: Partial<OpsTimelineStep> = {}) => ({ ...step("act", outcome, {}), worker: null, ...o });
+    expect(turn(act("would_act", { detail: { capability: "messaging.notify_driver", wouldStop: "no_executor" } }))).toBe("Would have: notify driver — but it would have been stopped: Nothing can send this yet");
+    expect(turn(act("would_act", { detail: { wouldStop: "quiet_hours" } }))).toBe("Would have: notify driver — but it would have been stopped: Outside texting hours where the truck is");
+    expect(turn(act("acted", { mode: "act" }))).toBe("Did: notify driver");
+    expect(turn(act("held", { mode: "act", holdReason: "driver_limit" }))).toBe("Tried to: notify driver — held: Driver's daily limit reached");
   });
 
   it("says an action the harness refused with the check's own words (D-ORC51)", () => {

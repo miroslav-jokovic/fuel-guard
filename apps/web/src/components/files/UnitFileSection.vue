@@ -5,16 +5,13 @@ import {
   EQUIPMENT_ITEMS,
   OWNERSHIP_LABELS,
   OWNERSHIP_TYPES,
-  unitGroups,
   type DocumentRow,
   type OwnershipType,
   type UnitFileCell,
-  type UnitFileItem,
   type UnitFileRow,
 } from "@silvicom/shared";
-import { AppCallout, AppCard as BaseCard, AppButton as BaseButton, AppSelect, FilterBar, DataWorkspace, useQueryState } from "@silvicom/ui";
-import FilterSelect from "@/components/ui/FilterSelect.vue";
-import { BADGE_BASE, dqItemBadge, toneClass } from "@/lib/badges";
+import { AppCallout, AppCard as BaseCard, AppButton as BaseButton, AppIcon, AppSelect } from "@silvicom/ui";
+import { ArrowUpTrayIcon } from "@silvicom/ui/icons";
 import { formatDate } from "@/lib/format";
 import { useSessionStore } from "@/stores/session";
 import { useToastStore } from "@/stores/toast";
@@ -25,8 +22,11 @@ import DocumentDropCard from "@/components/files/DocumentDropCard.vue";
 import RequirementDrawer from "@/components/files/RequirementDrawer.vue";
 import CertificationHistory from "@/components/files/CertificationHistory.vue";
 import DocumentPreview from "@/components/DocumentPreview.vue";
-import RequirementTable, { type RequirementRow } from "@/components/files/RequirementTable.vue";
+import SlideOver from "@/components/SlideOver.vue";
+import SubjectFile from "@/components/files/SubjectFile.vue";
+import type { RequirementRow } from "@/components/files/requirementRow";
 import UnitRelationStrip from "./UnitRelationStrip.vue";
+import { usePaperDrop } from "./usePaperDrop";
 import { useUnitDropItems } from "@/composables/useFileDropItems";
 import type { UnitFileSubject } from "./fileSubject";
 
@@ -39,9 +39,10 @@ import type { UnitFileSubject } from "./fileSubject";
  * the same truck. The page adds only what a list cell does not need: the papers' signed URLs for the
  * scan column and the viewer, the catalogue's labels, and the relations (D-UF2).
  *
- * What a driver's `QualificationSection` has and this does not, by decision rather than omission:
- * no stamped release (D-BD10 stamps a driver), no restricted kinds (equipment has none), no group
- * tiles for groups the unit does not have. "Print QR label" (UF9) and "Build binder" (UF8) are
+ * The file itself is drawn by `SubjectFile`, the one layout a driver's file shares
+ * (DRIVER-PAGE-REDESIGN-PLAN §5, Q-DP1 (a)); this keeps the reads, the ownership question and the
+ * drawer. What a driver's file has and this does not, by decision rather than omission: no stamped
+ * release (D-BD10 stamps a driver), no restricted kinds (equipment has none). "Print QR label" (UF9) and "Build binder" (UF8) are
  * HIDDEN until those steps ship — not drawn disabled, which would promise them.
  *
  * Writes are the equipment section's (D-UF5): a reader without `equipment: manage` sees the rows and
@@ -85,26 +86,6 @@ function retry(): void {
 }
 
 const specByKey = new Map(EQUIPMENT_ITEMS.map((s) => [s.key, s]));
-/**
- * The rollup's cells as the engine's items, so the group tiles come from `unitGroups` — the same fold
- * the driver page's tiles use — rather than a second count written here.
- */
-const items = computed<UnitFileItem[]>(() =>
-  (row.value?.items ?? []).flatMap((c) => {
-    const spec = specByKey.get(c.key);
-    return spec ? [{ spec, state: c.state, goodUntil: c.goodUntil, evidenceDate: c.evidenceDate, expiryUnknown: c.expiryUnknown, documentId: c.documentId, dateOnly: c.dateOnly, paperOnFile: c.paperOnFile, fleetWide: c.fleetWide }] : [];
-  }),
-);
-const groups = computed(() =>
-  row.value
-    ? unitGroups({
-        items: items.value,
-        state: row.value.state,
-        counts: row.value.counts,
-        ownershipUnknown: row.value.ownership_unknown.flatMap((k) => specByKey.get(k) ?? []),
-      })
-    : [],
-);
 
 // ── the ownership question (D-UF11) ──────────────────────────────────────────────────────────────
 // Title and lease wait on it: while it is unknown they are neither required nor missing, and the office
@@ -129,14 +110,11 @@ async function saveOwnership(): Promise<void> {
 }
 
 // ── the rows ──────────────────────────────────────────────────────────────────────────────────────
-const qs = useQueryState("uf");
-const showAll = qs.flag("all");
 const docById = computed(() => {
   const m = new Map<string, DocumentRow>();
   for (const d of [...(docsQ.data.value ?? []), ...(orgDocsQ.data.value ?? [])]) if (d.url) m.set(d.id, d);
   return m;
 });
-const needsAttention = (c: UnitFileCell) => c.state !== "current";
 const toRow = (c: UnitFileCell): RequirementRow => {
   const spec = specByKey.get(c.key);
   // A paper on file that nobody has dated (Q-UF13) is drawn and opened like evidence — it is the
@@ -167,19 +145,7 @@ const toRow = (c: UnitFileCell): RequirementRow => {
         : null,
   };
 };
-const rows = computed<RequirementRow[]>(() => (row.value?.items ?? []).filter((c) => showAll.value || needsAttention(c)).map(toRow));
-const search = qs.param("search");
-const group = qs.param("group", Object.keys(EQUIPMENT_GROUP_LABELS));
-const groupOptions = [{ value: "", label: "All groups" }, ...Object.entries(EQUIPMENT_GROUP_LABELS).map(([value, label]) => ({ value, label }))];
-const filteredRows = computed(() => {
-  const term = search.value.trim().toLowerCase();
-  // ui-adoption: not-a-record-search — finds a requirement by its label inside one unit's file, not a record in a list.
-  return rows.value.filter((r) => (!group.value || r.group === group.value) && (!term || r.label.toLowerCase().includes(term)));
-});
-const filterCount = computed(() => [search.value.trim(), group.value].filter(Boolean).length);
-function clearFilters(): void {
-  qs.set({ search: undefined, group: undefined });
-}
+const rows = computed<RequirementRow[]>(() => (row.value?.items ?? []).map(toRow));
 
 // ── the viewer, the drawer, the drop card ─────────────────────────────────────────────────────────
 const previewDocId = ref<string | null>(null);
@@ -209,9 +175,22 @@ function openRequirement(key: string): void {
   openKey.value = key;
 }
 function onFiled(payload: { documentId: string; name: string; key: string }): void {
+  uploadOpen.value = false;
   presetDoc.value = { id: payload.documentId, name: payload.name };
   openKey.value = payload.key;
 }
+/** A scan dropped on one paper's card: upload it as that item, then record its dates (§5). */
+const { uploadingKey, dropPaper } = usePaperDrop(() => props.subject, () => dropItems.value);
+async function onDrop(payload: { key: string; file: File }): Promise<void> {
+  const filed = await dropPaper(payload);
+  if (filed) onFiled(filed);
+}
+/**
+ * "Upload a paper" — the drop-first card (D-DQ10) for a paper whose item the office names after
+ * dropping it, e.g. a newer registration over one on file. It stood under the file as a full card;
+ * an empty paper's card is its own drop target now, so it waits behind a button.
+ */
+const uploadOpen = ref(false);
 </script>
 
 <template>
@@ -237,51 +216,36 @@ function onFiled(payload: { documentId: string; name: string; key: string }): vo
       </div>
     </AppCallout>
 
-    <!-- The tiles are a verdict on the file; before the read answers they would read every group
-         "Blocked", so they wait, and the table below carries the loading line and the retry. -->
-    <div v-if="!loading && !errorMessage && groups.length" class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <BaseCard v-for="g in groups" :key="g.group" padding="sm">
-        <p class="text-sm font-medium text-ink">{{ g.label }}</p>
-        <p class="mt-2">
-          <span :class="[BADGE_BASE, toneClass(dqItemBadge(g.state).tone)]">{{ dqItemBadge(g.state).label }}</span>
-        </p>
-        <p v-if="g.state !== 'current'" class="mt-2 text-xs text-ink-muted">
-          {{ g.counts.expired + g.counts.missing }} blocked · {{ g.counts.expiring }} expiring
-        </p>
-      </BaseCard>
-    </div>
-
     <p v-if="!loading && !errorMessage && !row" class="text-sm text-ink-muted">This unit is not in the file rollup yet.</p>
 
-    <DataWorkspace>
-      <FilterBar v-model:search="search" search-placeholder="Search requirements…" :count="filteredRows.length" count-label="requirements" embedded :active-count="filterCount" @clear-all="clearFilters">
-        <template #filters>
-          <FilterSelect v-model="group" label="Group" :options="groupOptions" />
-        </template>
-        <template #actions>
-          <BaseButton variant="ghost" size="sm" @click="showAll = !showAll">
-            {{ showAll ? "Show only what needs attention" : `Show all ${row?.items.length ?? 0} requirements` }}
-          </BaseButton>
-        </template>
-      </FilterBar>
-      <!-- ui-adoption: unpaged — one unit's requirements are a filter of EQUIPMENT_ITEMS (seven entries, packages/shared equipmentFileCatalogue.ts), so the list never passes one page (D-US8). -->
-      <RequirementTable
-        :rows="filteredRows"
-        :loading="loading"
-        :error="errorMessage"
-        :retrying="retrying"
-        :empty-text="filterCount ? 'No requirements match these filters.' : showAll ? 'Nothing on file yet. Drop a paper below to start.' : 'Nothing needs attention. This file is complete.'"
-        :releasing-key="null"
-        :can-manage="canManage"
-        :releasable="false"
-        embedded
-        @retry="retry"
-        @open="openRequirement"
-        @preview="openPreview"
-      />
-    </DataWorkspace>
+    <SubjectFile
+      :rows="rows"
+      :group-labels="EQUIPMENT_GROUP_LABELS"
+      :loading="loading"
+      :error="errorMessage"
+      :retrying="retrying"
+      :can-manage="canManage"
+      :releasable="false"
+      :releasing-key="null"
+      :uploading-key="uploadingKey"
+      query-prefix="uf"
+      empty-text="Nothing on file yet."
+      @retry="retry"
+      @open="openRequirement"
+      @preview="openPreview"
+      @drop="onDrop"
+    >
+      <template v-if="canManage" #actions>
+        <BaseButton variant="secondary" size="sm" @click="uploadOpen = true">
+          <AppIcon :icon="ArrowUpTrayIcon" class="size-4" aria-hidden="true" />
+          Upload a paper
+        </BaseButton>
+      </template>
+    </SubjectFile>
 
-    <DocumentDropCard v-if="canManage" :subject="subject" :items="dropItems" @filed="onFiled" />
+    <SlideOver :open="uploadOpen" size="lg" :title="`Upload a paper — ${label}`" @close="uploadOpen = false">
+      <DocumentDropCard v-if="uploadOpen" :subject="subject" :items="dropItems" @filed="onFiled" />
+    </SlideOver>
 
     <CertificationHistory :subject="subject" />
 
