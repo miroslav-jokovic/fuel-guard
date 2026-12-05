@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ref } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
+import { driverEmailCutOff } from "@silvicom/shared";
 import type { DriverConsentFormState, DriverContactConsentView, DriverDetail } from "@silvicom/shared";
 import DriverContactConsent from "@/features/roster/DriverContactConsent.vue";
 
@@ -36,7 +37,8 @@ vi.mock("@/composables/useDriverContactConsent", () => ({
 vi.mock("@/stores/toast", () => ({ useToastStore: () => toast }));
 vi.mock("@/stores/session", () => ({ useSessionStore: () => ({ can: () => state.manages, canView: () => state.views }) }));
 
-const driver = { id: "d-1", full_name: "Dana Driver" } as unknown as DriverDetail;
+const driver = { id: "d-1", full_name: "Dana Driver", email: "dana@x.test", email_source: "mcleod" } as unknown as DriverDetail;
+const withEmail = (email: string | null, email_source: "mcleod" | "manual" | null = "mcleod") => ({ ...driver, email, email_source }) as DriverDetail;
 
 beforeEach(() => {
   state.data = view();
@@ -117,7 +119,7 @@ describe("DriverContactConsent", () => {
 
   describe("Send form (ORC-CN1b, D-ORC80)", () => {
     const form = (o: Partial<DriverConsentFormState> = {}): DriverConsentFormState =>
-      ({ status: "not_sent", sentTo: null, sentAt: null, openedAt: null, signedAt: null, expiresAt: null, email: "dana@x.test", emailCutOff: null, ...o });
+      ({ status: "not_sent", sentTo: null, sentAt: null, openedAt: null, signedAt: null, expiresAt: null, ...o });
 
     it("emails the driver a link and says where the form stands", async () => {
       state.data = view({ form: form({ status: "opened", openedAt: "2026-12-04T15:00:00Z", sentTo: "dana@x.test" }) });
@@ -131,19 +133,37 @@ describe("DriverContactConsent", () => {
     });
 
     it("is off for a driver with no email, and gone once they signed", () => {
-      state.data = view({ form: form({ email: null }) });
-      expect(mount(DriverContactConsent, { props: { driver } }).get("[data-test='send-consent-form']").attributes("disabled")).toBeDefined();
-      // ORC-CN1d: an address lane Orange's rule says is cut off — Send is off, and the panel says why and where to fix it.
-      const why = 'Looks cut off: it ends in "gmail.co", which is probably "gmail.com". Mail to it bounces.';
-      state.data = view({ form: form({ email: "dana1975@gmail.co", emailCutOff: why }) });
-      const cut = mount(DriverContactConsent, { props: { driver } });
-      expect(cut.get("[data-test='send-consent-form']").attributes("disabled")).toBeDefined();
-      expect(cut.get("[data-test='send-consent-form']").attributes("title")).toBe(why);
-      expect(cut.get("[data-test='consent-email-cut-off']").text()).toContain('probably "gmail.com"');
+      state.data = view({ form: form() });
+      expect(mount(DriverContactConsent, { props: { driver: withEmail(null) } }).get("[data-test='send-consent-form']").attributes("disabled")).toBeDefined();
       state.data = view({ form: form({ status: "signed", signedAt: "2026-12-04T15:00:00Z" }) });
       const w = mount(DriverContactConsent, { props: { driver } });
       expect(w.find("[data-test='send-consent-form']").exists()).toBe(false);
       expect(w.get("[data-test='consent-form-status']").text()).toContain("Signed");
+    });
+
+    /**
+     * ORC-CN1e: the panel's address is the driver page's own driver row — the one the Contact card shows and Edit
+     * corrects — and its warning is the card's rule (`driverEmailCutOff`), so the two can never disagree.
+     */
+    it("names the address Send emails, from the driver row the Contact card shows", () => {
+      state.data = view({ form: form() });
+      expect(mount(DriverContactConsent, { props: { driver } }).get("[data-test='consent-form-to']").text()).toBe("Send form emails dana@x.test");
+    });
+
+    it("a cut-off address turns Send off with the Contact card's sentence; the office's own typed 28 characters does not", () => {
+      state.data = view({ form: form() });
+      const cut = mount(DriverContactConsent, { props: { driver: withEmail("dana1975@gmail.co") } });
+      const why = driverEmailCutOff("dana1975@gmail.co", "mcleod")!;
+      expect(cut.get("[data-test='send-consent-form']").attributes("disabled")).toBeDefined();
+      expect(cut.get("[data-test='send-consent-form']").attributes("title")).toBe(why);
+      expect(cut.get("[data-test='consent-email-cut-off']").text()).toContain(why);
+      expect(cut.find("[data-test='consent-form-to']").exists()).toBe(false);
+
+      const at28 = "abcdefghijklmnop@example.org";
+      expect(mount(DriverContactConsent, { props: { driver: withEmail(at28, "mcleod") } }).find("[data-test='consent-email-cut-off']").exists()).toBe(true);
+      const typed = mount(DriverContactConsent, { props: { driver: withEmail(at28, "manual") } });
+      expect(typed.find("[data-test='consent-email-cut-off']").exists()).toBe(false);
+      expect(typed.get("[data-test='send-consent-form']").attributes("disabled")).toBeUndefined();
     });
   });
 });

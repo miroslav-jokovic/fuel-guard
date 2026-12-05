@@ -58,11 +58,36 @@ export async function textDriverPrecheck(
   ctx: { orgId: string; carrier: string; now?: Date },
   raw: TextDriverInput,
 ): Promise<DriverSendOutcome | null> {
+  return (await textDriverShadow(admin, env, texter, ctx, raw)).stop;
+}
+
+/**
+ * Where the text would have gone, from the SAME read the doors used (D-ORC118: Shadow's wrong-fact check compares the
+ * would-be text's driver and number with the records at that moment). `to` is null when the doors stopped before the
+ * driver was read (no carrier name, opted out) or the driver has no usable number.
+ */
+export type TextShadowTarget = {
+  driverId: string;
+  driverName: string | null;
+  /** The E.164 number the line would have texted (`normalisePhone` of `drivers.phone`, as the send uses). */
+  to: string | null;
+  /** The truck Samsara's duty status has the driver in now (`drivers.current_hos_vehicle`). */
+  hosVehicle: string | null;
+};
+
+/** `textDriverPrecheck`'s answer with where the text would have gone (D-ORC118). */
+export async function textDriverShadow(
+  admin: SupabaseClient,
+  env: Env,
+  texter: DriverLineTexter,
+  ctx: { orgId: string; carrier: string; now?: Date },
+  raw: TextDriverInput,
+): Promise<{ stop: DriverSendOutcome | null; target: TextShadowTarget }> {
   const input = textDriverAction.input.parse(raw);
   const pre = await textPreflight(admin, ctx, input);
-  if ("stop" in pre) return pre.stop;
+  if ("stop" in pre) return { stop: pre.stop, target: pre.target ?? { driverId: input.driverId, driverName: null, to: null, hosVehicle: null } };
   const r = await texter.check(admin, env, ctx.orgId, pre.phone, ctx.now ?? new Date(), { driverId: pre.driverId });
-  return r ? outcomeOfLine(r) : null;
+  return { stop: r ? outcomeOfLine(r) : null, target: pre.target };
 }
 
 /** This file's checks before the line's: the carrier's name (B6), the category opt-out (D-ORC37), the driver's phone. */
@@ -70,20 +95,21 @@ async function textPreflight(
   admin: SupabaseClient,
   ctx: { orgId: string; carrier: string },
   input: { driverId: string; templateKey: string | null },
-): Promise<{ stop: DriverSendOutcome } | { driverId: string; phone: string }> {
+): Promise<{ stop: DriverSendOutcome; target?: TextShadowTarget } | { driverId: string; phone: string; target: TextShadowTarget }> {
   // B6: the carrier's name and how to stop go on every worker text, in code. No name, no text.
   if (!ctx.carrier.trim()) return { stop: { outcome: "refused", reason: "no_carrier_name", communicationId: null } };
   const optedOut = await optedOutOf(admin, ctx.orgId, input.driverId, input.templateKey, null);
   if (optedOut) return { stop: { outcome: "opted_out", category: optedOut, communicationId: null } };
 
-  const { data: row, error } = await admin.from("drivers").select("id, phone")
+  const { data: row, error } = await admin.from("drivers").select("id, phone, full_name, current_hos_vehicle")
     .eq("org_id", ctx.orgId).eq("id", input.driverId).maybeSingle();
   if (error) throw new Error(`drivers: ${error.message}`);
-  const driver = row as { id: string; phone: string | null } | null;
+  const driver = row as { id: string; phone: string | null; full_name: string | null; current_hos_vehicle: string | null } | null;
   if (!driver) return { stop: { outcome: "refused", reason: "unknown_driver", communicationId: null } };
   const phone = normalisePhone(driver.phone);
-  if (!phone) return { stop: { outcome: "refused", reason: "no_phone", communicationId: null } };
-  return { driverId: driver.id, phone };
+  const target: TextShadowTarget = { driverId: driver.id, driverName: driver.full_name, to: phone, hosVehicle: driver.current_hos_vehicle };
+  if (!phone) return { stop: { outcome: "refused", reason: "no_phone", communicationId: null }, target };
+  return { driverId: driver.id, phone, target };
 }
 
 /** The line's answer in `DriverSendOutcome`'s codes: out of hours is HELD for a worker (the office's Send is refused). */

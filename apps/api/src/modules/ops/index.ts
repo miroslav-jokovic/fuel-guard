@@ -11,7 +11,7 @@
  */
 export { startOpsRunner, opsTick, type OpsRunnerInputs, type OpsTickMetricLine, OPS_RUNNER_INTERVAL_MS, OPS_LEASE_SECONDS, OPS_PARTITIONS_EVERY_MS } from "./scheduler.js";
 export { runOne, factsHash, type OpsRunnerDeps, type OpsRunVerdict } from "./runner.js";
-export type { PlaybookRuntime, AnyPlaybookRuntime, OpsWorkerRuntime, OpsWorkerActionTool, OpsPlannedAction, OpsFactsRead, OpsActionExecutor, OpsExecuteCall, OpsExecution, OpsSuppression, OpsSuppressionReader, OpsDeferralOf, OpsSourceHealthReader } from "./runtime.js";
+export type { PlaybookRuntime, AnyPlaybookRuntime, OpsWorkerRuntime, OpsWorkerActionTool, OpsPlannedAction, OpsFactsRead, OpsActionExecutor, OpsExecuteCall, OpsShadowAnswer, OpsExecution, OpsSuppression, OpsSuppressionReader, OpsDeferralOf, OpsSourceHealthReader } from "./runtime.js";
 // ORC-K6 (D-ORC38): lane M's driver-send outcome in the runner's words, for lane P's executor seam.
 export { opsExecutionOfDriverSend } from "./runtime.js";
 export { supabaseOpsStore, type OpsStore, type OpsRunRow, type OpsSourceRun, type OpsActRecord, type OpsSwitches } from "./store.js";

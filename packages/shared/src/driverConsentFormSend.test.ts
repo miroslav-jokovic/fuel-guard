@@ -3,14 +3,13 @@ import {
   DRIVER_CONSENT_LINK_DAYS,
   DRIVER_CONSENT_SELECT_MAX,
   driverConsentBulkScopeSchema,
-  driverEmailCutOff,
   driverConsentFormEmail,
   driverConsentFormStatus,
   planDriverConsentBulk,
   type DriverConsentBulkCandidate,
   type DriverConsentLinkFacts,
 } from "./driverConsentForm.js";
-import { MCLEOD_EMAIL_MAX_LENGTH } from "./driverEmail.js";
+import { MCLEOD_EMAIL_MAX_LENGTH, driverEmailCutOff } from "./driverEmail.js";
 
 /** ORC-CN1b (D-ORC80): where a driver's signed form stands, who a bulk send reaches, and what the email says. */
 const NOW = new Date("2026-12-04T18:00:00Z");

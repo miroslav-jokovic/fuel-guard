@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { AppBadge, AppButton, AppCallout, AppCheckbox, AppInput } from "@silvicom/ui";
-import { DRIVER_CONSENT_FORM_STATUS_LABELS, type ContactChannelView, type DriverContactConsentView, type DriverDetail } from "@silvicom/shared";
+import { DRIVER_CONSENT_FORM_STATUS_LABELS, driverEmailCutOff, type ContactChannelView, type DriverContactConsentView, type DriverDetail } from "@silvicom/shared";
 import { useDriverContactConsent, useMakeConsentLink, useRecordOfficeStop, useRecordVerbalConsent, useSendConsentForm } from "@/composables/useDriverContactConsent";
 import { useSessionStore } from "@/stores/session";
 import { useToastStore } from "@/stores/toast";
 import { formatDateTime } from "@/lib/format";
+import EmailText from "./EmailText.vue";
 
 /**
  * "Record verbal consent" (ORC-CN0, Q-ORC45 answered (a) by the owner 2026-12-04). The office reads the filed
@@ -43,6 +44,13 @@ async function getLink(): Promise<void> {
  */
 const sendForm = useSendConsentForm();
 const form = computed(() => view.value?.form ?? null);
+/**
+ * The address Send form emails, and why it would not (ORC-CN1e): the driver page's OWN driver row — the one the
+ * Contact card shows and Edit corrects — read through lane Orange's one rule (`driverEmailCutOff`). Not the consent
+ * API's copy: an Edit refreshes this row at once, and the panel and the card can never disagree.
+ */
+const email = computed(() => props.driver.email?.trim() || null);
+const emailCutOff = computed(() => driverEmailCutOff(email.value, props.driver.email_source));
 async function emailForm(): Promise<void> {
   try {
     const f = await sendForm.mutateAsync(props.driver.id);
@@ -144,17 +152,23 @@ async function save(): Promise<void> {
         </p>
         <p v-else-if="consent.isError.value || consent.data.value" class="mt-1 text-xs text-ink-tertiary">Could not read the consent.</p>
         <p v-if="formLine" class="mt-1 text-xs text-ink-tertiary" data-test="consent-form-status">Signed form: {{ formLine }}</p>
-        <!-- ORC-CN1d: lane Orange's rule — an address that would bounce is not mailed, and the panel says why first. -->
-        <p v-if="form?.emailCutOff && form.status !== 'signed'" class="mt-1 text-xs text-warning-700" data-test="consent-email-cut-off">
-          Not emailed: {{ form.emailCutOff }}
+        <p v-if="form && form.status !== 'signed' && email && !emailCutOff" class="mt-1 text-xs text-ink-tertiary" data-test="consent-form-to">
+          Send form emails <EmailText :email="email" />
+        </p>
+        <!-- ORC-CN1d: lane Orange's rule — an address that would bounce is not mailed, and the panel says why first,
+             in the Contact card's words. -->
+        <p v-if="form && emailCutOff && form.status !== 'signed'" class="mt-1 text-xs text-warning-700" data-test="consent-email-cut-off">
+          Not emailed to <EmailText :email="email" />: {{ emailCutOff }} Fix it with Edit on the Contact card.
         </p>
       </div>
-      <div v-if="!open && !stopping" class="flex flex-wrap gap-2 sm:justify-end">
+      <!-- One row at a desk (CN1e design check, 1440 px: a long cut-off sentence on the left pushed the four actions
+           into two ragged rows); the words wrap instead. Between sm and lg the actions may still wrap. -->
+      <div v-if="!open && !stopping" class="flex flex-wrap gap-2 sm:justify-end lg:shrink-0 lg:flex-nowrap">
         <AppButton
           v-if="session.can('dispatch') && form?.status !== 'signed'"
           variant="secondary"
-          :disabled="sendForm.isPending.value || !view?.phone || !form?.email || !!form?.emailCutOff"
-          :title="form && !form.email ? 'No email on file — add it on the roster, or use Get form link' : (form?.emailCutOff ?? undefined)"
+          :disabled="sendForm.isPending.value || !view?.phone || !email || !!emailCutOff"
+          :title="!email ? 'No email on file — add it with Edit, or use Get form link' : (emailCutOff ?? undefined)"
           data-test="send-consent-form"
           @click="emailForm"
         >{{ form && form.status !== "not_sent" && form.status !== "made" ? "Send form again" : "Send form" }}</AppButton>
