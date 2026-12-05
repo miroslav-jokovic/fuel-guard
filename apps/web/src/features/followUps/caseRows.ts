@@ -17,6 +17,8 @@ import {
   groupRunSteps,
   policyActorName,
   runHoldText,
+  splitTurns,
+  workerTurns,
   type FollowUpCommunication,
   type FollowUpLine,
   type OpsRunTimeline,
@@ -94,16 +96,39 @@ export function pendingConfirm(timeline: Pick<OpsRunTimeline, "run" | "steps">):
   return null;
 }
 
+/** One row of the run's history: an engine step (or a folded run of identical ones), or one AI worker turn. */
+export type RunRow =
+  | { key: string; type: "step"; text: string; when: string }
+  | { key: string; type: "turn"; ended: "decided" | "fell_back" | "open"; lines: string[]; when: string };
+
+/** A worker turn's heading, by how it ended. */
+export const TURN_HEADINGS: Record<Extract<RunRow, { type: "turn" }>["ended"], string> = {
+  decided: "The AI worker looked at it",
+  fell_back: "The AI worker could not finish",
+  open: "The AI worker is looking at it",
+};
+
 /**
- * The run's history, oldest first, with a minute-by-minute re-check folded into one row (`groupRunSteps`):
- * "Checked · held: counting" × 240 over four hours reads as one row with its count and span.
+ * The run's history, oldest first. The engine's steps keep their rows, with a minute-by-minute re-check folded into
+ * one (`groupRunSteps`): "Checked · held: counting" × 240 over four hours reads as one row with its count and span.
+ * An AI worker's `turn · tool · decide · fallback` steps (ORC-C5) become one row per turn in words (`workerTurns`):
+ * what it looked at, what it did or was not allowed to do, and what it decided — never "Used tool · done" × 6.
  */
-export function runRows(timeline: Pick<OpsRunTimeline, "steps">, holdLabels: HoldLabels = {}): { key: string; text: string; when: string }[] {
-  return groupRunSteps(timeline.steps).map((g, i) => {
-    const what = `${FOLLOW_UP_RUN_STEP_KIND_LABELS[g.kind]} · ${FOLLOW_UP_RUN_STEP_OUTCOME_LABELS[g.outcome]}`;
-    const why = g.holdReason ? `: ${runHoldText(g.holdReason, holdLabels)}` : "";
-    const times = g.count > 1 ? ` (×${g.count})` : "";
-    const when = g.count > 1 ? `${formatDisplayDateTime(g.firstAt)} – ${formatDisplayDateTime(g.lastAt)}` : formatDisplayDateTime(g.firstAt);
-    return { key: `${i}:${g.firstAt}`, text: `${what}${why}${times}`, when };
-  });
+export function runRows(timeline: Pick<OpsRunTimeline, "steps">, holdLabels: HoldLabels = {}): RunRow[] {
+  const out: RunRow[] = [];
+  for (const { from, to, turn } of splitTurns(timeline.steps)) {
+    const seg = timeline.steps.slice(from, to);
+    if (turn) {
+      for (const t of workerTurns(seg, holdLabels)) out.push({ key: `turn:${out.length}:${t.at}`, type: "turn", ended: t.ended, lines: t.lines, when: formatDisplayDateTime(t.at) });
+    } else {
+      for (const g of groupRunSteps(seg)) {
+        const what = `${FOLLOW_UP_RUN_STEP_KIND_LABELS[g.kind]} · ${FOLLOW_UP_RUN_STEP_OUTCOME_LABELS[g.outcome]}`;
+        const why = g.holdReason ? `: ${runHoldText(g.holdReason, holdLabels)}` : "";
+        const times = g.count > 1 ? ` (×${g.count})` : "";
+        const when = g.count > 1 ? `${formatDisplayDateTime(g.firstAt)} – ${formatDisplayDateTime(g.lastAt)}` : formatDisplayDateTime(g.firstAt);
+        out.push({ key: `${out.length}:${g.firstAt}`, type: "step", text: `${what}${why}${times}`, when });
+      }
+    }
+  }
+  return out;
 }

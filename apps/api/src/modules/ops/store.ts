@@ -200,6 +200,56 @@ const fail = (what: string, error: { message: string } | null): never => {
   throw new Error(`ops store: ${what} failed: ${error?.message ?? "no data"}`);
 };
 
+/** Every step kind but `turn`: 0691 `ops_record_step`, idempotent per (run, step key, attempt). */
+async function recordPlainStep(admin: SupabaseClient, s: OpsStepInput): Promise<{ stepId: string; replayed: boolean }> {
+  const { data, error } = await admin.rpc("ops_record_step", {
+    p_org: s.orgId,
+    p_run: s.run.id,
+    p_run_created_at: s.run.created_at,
+    p_step_key: s.stepKey,
+    p_attempt: s.attempt,
+    p_kind: s.kind,
+    p_outcome: s.outcome,
+    p_playbook_version: s.run.playbook_version,
+    p_hold_reason: s.holdReason ?? null,
+    p_mode: s.mode ?? null,
+    p_principal: s.principal ?? null,
+    p_facts_hash: s.factsHash ?? null,
+    p_action: s.actionId ?? null,
+    p_ai: s.ai ?? null,
+    p_detail: s.detail ?? null,
+  });
+  const row = (Array.isArray(data) ? data[0] : data) as { step_id: string; replayed: boolean } | null;
+  if (error || !row) return fail("ops_record_step", error);
+  return { stepId: row.step_id, replayed: row.replayed };
+}
+
+/**
+ * A model turn's step goes through 0715 `ops_record_turn`, which writes the `turn` step AND adds its tokens to
+ * `org_usage_month` in one transaction, once per step key (a replayed turn counts nothing twice) — so the month's AI
+ * usage counts the workers as it counts Ask 360 (D-ORC67). Every other step kind is `ops_record_step`'s.
+ */
+async function recordTurnStep(admin: SupabaseClient, s: OpsStepInput): Promise<{ stepId: string; replayed: boolean }> {
+  const { data, error } = await admin.rpc("ops_record_turn", {
+    p_org: s.orgId,
+    p_run: s.run.id,
+    p_run_created_at: s.run.created_at,
+    p_step_key: s.stepKey,
+    p_attempt: s.attempt,
+    p_outcome: s.outcome,
+    p_playbook_version: s.run.playbook_version,
+    p_ai: s.ai ?? null,
+    p_hold_reason: s.holdReason ?? null,
+    p_mode: s.mode ?? null,
+    p_principal: s.principal ?? null,
+    p_facts_hash: s.factsHash ?? null,
+    p_detail: s.detail ?? null,
+  });
+  const row = (Array.isArray(data) ? data[0] : data) as { step_id: string; replayed: boolean } | null;
+  if (error || !row) return fail("ops_record_turn", error);
+  return { stepId: row.step_id, replayed: row.replayed };
+}
+
 export function supabaseOpsStore(admin: SupabaseClient): OpsStore {
   return {
     async ensurePartitions() {
@@ -228,28 +278,7 @@ export function supabaseOpsStore(admin: SupabaseClient): OpsStore {
       if (error) fail(`ops_settle_run(${s.event})`, error);
     },
 
-    async recordStep(s) {
-      const { data, error } = await admin.rpc("ops_record_step", {
-        p_org: s.orgId,
-        p_run: s.run.id,
-        p_run_created_at: s.run.created_at,
-        p_step_key: s.stepKey,
-        p_attempt: s.attempt,
-        p_kind: s.kind,
-        p_outcome: s.outcome,
-        p_playbook_version: s.run.playbook_version,
-        p_hold_reason: s.holdReason ?? null,
-        p_mode: s.mode ?? null,
-        p_principal: s.principal ?? null,
-        p_facts_hash: s.factsHash ?? null,
-        p_action: s.actionId ?? null,
-        p_ai: s.ai ?? null,
-        p_detail: s.detail ?? null,
-      });
-      const row = (Array.isArray(data) ? data[0] : data) as { step_id: string; replayed: boolean } | null;
-      if (error || !row) return fail("ops_record_step", error);
-      return { stepId: row.step_id, replayed: row.replayed };
-    },
+    recordStep: (s) => (s.kind === "turn" ? recordTurnStep(admin, s) : recordPlainStep(admin, s)),
 
     turnCostSince: (orgId, since) => readTurnCostSince(admin, orgId, since),
 

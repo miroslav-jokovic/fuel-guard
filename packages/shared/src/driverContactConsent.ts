@@ -99,12 +99,34 @@ export const DRIVER_VERBAL_CALLS_CONSENT = {
 } as const;
 
 /**
+ * One step of the verbal script as the API built it for this carrier (audit 2026-12-04 SHOULD-FIX): what the office
+ * reads aloud, what it confirms by recording, and the version of those words. The page shows exactly these, so the
+ * words a grant stores are the words that were on the office's screen — never a copy the page assembled itself.
+ */
+export interface VerbalScriptStep {
+  read: string;
+  confirm: string;
+  version: string;
+}
+export interface DriverVerbalScript {
+  texts: VerbalScriptStep;
+  calls: VerbalScriptStep;
+}
+
+/**
  * What the office sends when it records a spoken yes. Two answers, never one: a driver may say yes to texts and no
  * to calls (D-ORC72e). At least one must be yes — a "no" to both is recorded by not pressing the button.
+ * `versions` echoes the version of each step the office read, from the GET; a ticked channel without one is refused
+ * here, and one that is not the version the API would store now is refused there (`script_changed`) — the words
+ * changed while the panel was open, so what was read is not what would be recorded.
  */
+const scriptVersion = z.string().trim().min(1).max(100).optional();
 export const recordVerbalConsentSchema = z
-  .object({ texts: z.boolean(), calls: z.boolean() })
-  .refine((b) => b.texts || b.calls, { message: "Tick what they said yes to" });
+  .object({ texts: z.boolean(), calls: z.boolean(), versions: z.object({ texts: scriptVersion, calls: scriptVersion }) })
+  .refine((b) => b.texts || b.calls, { message: "Tick what they said yes to" })
+  .refine((b) => (!b.texts || !!b.versions.texts) && (!b.calls || !!b.versions.calls), {
+    message: "Reload the page: the script you read did not say which version it was",
+  });
 export type RecordVerbalConsentRequest = z.infer<typeof recordVerbalConsentSchema>;
 
 /**
@@ -133,4 +155,6 @@ export interface DriverContactConsentView {
   calls: ContactChannelView;
   /** The number replied STOP on the driver line: only their START lifts it, never the office (0666). */
   lineStopped: boolean;
+  /** The script to read for this carrier, word for word, with each step's version (echoed back on record). */
+  script: DriverVerbalScript;
 }

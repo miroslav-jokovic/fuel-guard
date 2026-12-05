@@ -29,7 +29,10 @@ let rec: SupabaseRecorder;
 
 const call = (path: string, token: string, init: RequestInit = {}) =>
   fetch(`${baseUrl}${path}`, { ...init, headers: { "content-type": "application/json", Authorization: `Bearer ${token}` } });
-const post = (token: string, body: unknown) => call(`/api/driver-consent/${DRIVER}/verbal`, token, { method: "POST", body: JSON.stringify(body) });
+/** The versions on screen, as the page echoes them (audit SHOULD-FIX): what was read is what is stored. */
+const READ = { texts: DRIVER_TEXT_CONSENT.version, calls: DRIVER_VERBAL_CALLS_CONSENT.version };
+const post = (token: string, body: Record<string, unknown>) =>
+  call(`/api/driver-consent/${DRIVER}/verbal`, token, { method: "POST", body: JSON.stringify({ versions: READ, ...body }) });
 
 function seed(o: { phone?: string | null; stopped?: boolean; consents?: Record<string, unknown>[] } = {}): void {
   const consents = postgrestFixture(o.consents ?? []);
@@ -102,6 +105,16 @@ describe("recording a driver's spoken yes", () => {
     expect(inserts("driver_contact_consents")).toEqual([]);
   });
 
+  it("refuses words that are not the ones the API would store now, and a ticked step with no version, writing nothing", async () => {
+    seed();
+    const res = await post("dispatcher", { texts: true, calls: true, versions: { ...READ, texts: "driver-texts-2025-01-01" } });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: { code: "script_changed" } });
+    expect((await post("dispatcher", { texts: false, calls: true, versions: { texts: READ.texts } })).status).toBe(400);
+    expect(inserts("driver_contact_consents")).toEqual([]);
+    expect(inserts("driver_text_numbers")).toEqual([]);
+  });
+
   it("is dispatch's: a recruiter can neither read nor record", async () => {
     seed();
     expect((await call(`/api/driver-consent/${DRIVER}`, "recruiter")).status).toBe(403);
@@ -117,12 +130,25 @@ describe("reading a driver's standing", () => {
     ] });
     const res = await call(`/api/driver-consent/${DRIVER}`, "dispatcher");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({
+    const body = (await res.json()) as Record<string, unknown> & { script: { texts: Record<string, string>; calls: Record<string, string> } };
+    expect(body).toMatchObject({
       phone: "+17085550100",
       texts: { state: "revoked", at: "2026-12-05T15:00:00Z", method: "sms_stop" },
       calls: { state: "none", at: null, method: null },
       lineStopped: false,
     });
+    // The script to read is the API's, for this carrier, with the version a record echoes back.
+    expect(body.script.texts).toMatchObject({ confirm: DRIVER_TEXT_CONSENT.text, version: DRIVER_TEXT_CONSENT.version });
+    expect(body.script.texts.read).toContain("Silvicom Inc");
+    expect(body.script.calls).toMatchObject({ confirm: DRIVER_VERBAL_CALLS_CONSENT.text, version: DRIVER_VERBAL_CALLS_CONSENT.version });
+  });
+
+  it("what the page shows is what a grant stores: the read and confirmed words, together", async () => {
+    seed();
+    const shown = (await (await call(`/api/driver-consent/${DRIVER}`, "dispatcher")).json()) as { script: { texts: { read: string; confirm: string } } };
+    seed();
+    await post("dispatcher", { texts: true, calls: false });
+    expect(inserts("driver_contact_consents")[0]!.words).toBe(`${shown.script.texts.read}\n\n${shown.script.texts.confirm}`);
   });
 });
 

@@ -34,17 +34,9 @@ export async function messageDriver(
 ): Promise<DriverSendOutcome> {
   const input = messageDriverAction.input.parse(raw);
   const now = ctx.now ?? new Date();
-  const optedOut = await optedOutOf(admin, ctx.orgId, input.driverId, input.templateKey, `driver_app:${input.messageId}`);
-  if (optedOut) return { outcome: "opted_out", category: optedOut, communicationId: null };
-
-  const { data: row, error } = await admin.from("drivers").select("id, user_id")
-    .eq("org_id", ctx.orgId).eq("id", input.driverId).maybeSingle();
-  if (error) throw new Error(`drivers: ${error.message}`);
-  const driver = row as { id: string; user_id: string | null } | null;
-  if (!driver) return { outcome: "refused", reason: "unknown_driver", communicationId: null };
-  if (!driver.user_id) return { outcome: "refused", reason: "no_app_login", communicationId: null };
-  const seen = (await lastAppCheckIns(admin, ctx.orgId, [driver.user_id])).get(driver.user_id);
-  if (!isDriverAppLive(seen, now)) return { outcome: "refused", reason: "no_live_app", communicationId: null };
+  const pre = await appPreflight(admin, ctx.orgId, input, `driver_app:${input.messageId}`, now);
+  if ("stop" in pre) return pre.stop;
+  const driver = pre.driver;
 
   const communicationId = await recordCommunication(admin, {
     orgId: ctx.orgId, channel: "driver_app", direction: "outbound", counterpartKind: "driver", driverId: driver.id,
@@ -71,4 +63,36 @@ export async function messageDriver(
     });
   }
   return { outcome: "sent", communicationId };
+}
+
+/**
+ * Shadow's question (D-ORC110): what `messageDriver` would answer, without writing the ledger row or posting. The
+ * same checks, from the one function below. Null = it would go.
+ */
+export async function messageDriverPrecheck(admin: SupabaseClient, ctx: { orgId: string; now?: Date }, raw: MessageDriverInput): Promise<DriverSendOutcome | null> {
+  const input = messageDriverAction.input.parse(raw);
+  const pre = await appPreflight(admin, ctx.orgId, input, null, ctx.now ?? new Date());
+  return "stop" in pre ? pre.stop : null;
+}
+
+/** The app channel's doors, in order: the category opt-out (D-ORC37), the driver, their login, a live app. */
+async function appPreflight(
+  admin: SupabaseClient,
+  orgId: string,
+  input: { driverId: string; templateKey: string | null },
+  ledgerKey: string | null,
+  now: Date,
+): Promise<{ stop: DriverSendOutcome } | { driver: { id: string; user_id: string } }> {
+  const optedOut = await optedOutOf(admin, orgId, input.driverId, input.templateKey, ledgerKey);
+  if (optedOut) return { stop: { outcome: "opted_out", category: optedOut, communicationId: null } };
+
+  const { data: row, error } = await admin.from("drivers").select("id, user_id")
+    .eq("org_id", orgId).eq("id", input.driverId).maybeSingle();
+  if (error) throw new Error(`drivers: ${error.message}`);
+  const driver = row as { id: string; user_id: string | null } | null;
+  if (!driver) return { stop: { outcome: "refused", reason: "unknown_driver", communicationId: null } };
+  if (!driver.user_id) return { stop: { outcome: "refused", reason: "no_app_login", communicationId: null } };
+  const seen = (await lastAppCheckIns(admin, orgId, [driver.user_id])).get(driver.user_id);
+  if (!isDriverAppLive(seen, now)) return { stop: { outcome: "refused", reason: "no_live_app", communicationId: null } };
+  return { driver: { id: driver.id, user_id: driver.user_id } };
 }

@@ -13,6 +13,11 @@ const view = (o: Partial<DriverContactConsentView> = {}): DriverContactConsentVi
   texts: { state: "none", at: null, method: null },
   calls: { state: "none", at: null, method: null },
   lineStopped: false,
+  // The API's script for this carrier (audit SHOULD-FIX): the page shows these words, never its own copy.
+  script: {
+    texts: { read: "\"This is [your name] from Silvicom Inc. … Reply STOP to end, HELP for help. Do you agree?\"", confirm: "They agreed to texts.", version: "texts-v9" },
+    calls: { read: "\"And may we also call you with an automated assistant?\"", confirm: "They agreed to calls.", version: "calls-v9" },
+  },
   ...o,
 });
 const state = vi.hoisted(() => ({ data: null as unknown, manages: true, views: true }));
@@ -45,8 +50,8 @@ describe("DriverContactConsent", () => {
     expect(w.text()).toContain("Agreed");
     expect(w.text()).toContain("Not asked");
     await w.get("[data-test='record-consent']").trigger("click");
-    expect(w.get("[data-test='consent-script']").text()).toContain("Reply STOP to end");
-    expect(w.text()).toContain("automated assistant");
+    expect(w.get("[data-test='consent-script']").text()).toContain("from Silvicom Inc.");
+    expect(w.get("[data-test='consent-calls-question']").text()).toContain("automated assistant");
   });
 
   it("sends texts and calls as two answers — a calls-only yes stays calls-only", async () => {
@@ -56,7 +61,8 @@ describe("DriverContactConsent", () => {
     await w.get("input[data-test='consent-calls']").setValue(true);
     await w.get("[data-test='consent-save']").trigger("click");
     await flushPromises();
-    expect(record.mutateAsync).toHaveBeenCalledWith({ driverId: "d-1", input: { texts: false, calls: true } });
+    // The versions of the words on screen go back with the answer, so the API can refuse words that moved.
+    expect(record.mutateAsync).toHaveBeenCalledWith({ driverId: "d-1", input: { texts: false, calls: true, versions: { texts: "texts-v9", calls: "calls-v9" } } });
     expect(toast.success).toHaveBeenCalled();
   });
 
@@ -74,7 +80,8 @@ describe("DriverContactConsent", () => {
     const loading = mount(DriverContactConsent, { props: { driver } });
     expect(loading.find("[data-test='contact-consent']").exists()).toBe(true);
     expect(loading.text()).not.toContain("Could not read");
-    for (const bad of [{}, { texts: { state: "granted", at: null, method: null } }, "<html>"]) {
+    const { script: _script, ...noScript } = view();
+    for (const bad of [{}, { texts: { state: "granted", at: null, method: null } }, "<html>", noScript]) {
       state.data = bad;
       expect(mount(DriverContactConsent, { props: { driver } }).text()).toContain("Could not read the consent");
     }

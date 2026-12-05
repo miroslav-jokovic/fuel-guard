@@ -45,7 +45,8 @@ export interface ApplicantTexter {
 export interface DriverLineTexter {
   available(env: Env): boolean;
   state(admin: SupabaseClient, orgId: string, phone: string): Promise<"agreed" | "stopped" | "none">;
-  agree(admin: SupabaseClient, orgId: string, phone: string, actorId: string, now: Date): Promise<"agreed" | "stopped" | "none">;
+  /** Records the office's word that the number agreed — and, for a roster driver, the driver's texts grant (`driverId`, null = a phone-number recipient). */
+  agree(admin: SupabaseClient, orgId: string, phone: string, actorId: string, now: Date, driverId: string | null): Promise<"agreed" | "stopped" | "none">;
   send(admin: SupabaseClient, env: Env, orgId: string, phone: string, body: string, now: Date): Promise<{ ok: boolean; detail: string | null }>;
 }
 
@@ -67,11 +68,12 @@ async function textOnDriverLine(
   agreedBy: string | null,
   carrier: string,
   link: string,
+  driverId: string | null,
 ): Promise<{ ok: boolean; detail: string | null } | null> {
   const phone = normaliseUsPhone(rawPhone);
   if (!phone || !line.available(env)) return null;
   const now = new Date();
-  const state = agreedBy ? await line.agree(admin, orgId, phone, agreedBy, now) : await line.state(admin, orgId, phone);
+  const state = agreedBy ? await line.agree(admin, orgId, phone, agreedBy, now, driverId) : await line.state(admin, orgId, phone);
   if (state === "none") return null;
   if (state === "stopped") return { ok: false, detail: "They replied STOP to our texts, so this was not texted." };
   return line.send(admin, env, orgId, phone, trainingLinkText(carrier, link), now);
@@ -250,7 +252,7 @@ async function textOrCopy(
   token: string,
 ): Promise<TrainingSendOutcome> {
   const link = linkOf(env, token);
-  const r = await textOnDriverLine(admin, env, texter.drivers, orgId, phone, agreedBy, await carrierName(admin, orgId), link);
+  const r = await textOnDriverLine(admin, env, texter.drivers, orgId, phone, agreedBy, await carrierName(admin, orgId), link, null);
   if (r?.ok) {
     const { error } = await admin.from("training_assignments").update({ last_sent_at: new Date().toISOString(), last_sent_via: "sms" }).eq("org_id", orgId).eq("id", assignmentId);
     if (error) fail("send not recorded", error);
@@ -285,7 +287,7 @@ async function deliver(
       else detail = r.detail;
     }
   } else {
-    const r = await textOnDriverLine(admin, env, texter.drivers, orgId, d.phone, agreedBy, carrier, link);
+    const r = await textOnDriverLine(admin, env, texter.drivers, orgId, d.phone, agreedBy, carrier, link, d.id);
     if (r?.ok) via = "sms";
     else if (r) detail = r.detail;
   }
