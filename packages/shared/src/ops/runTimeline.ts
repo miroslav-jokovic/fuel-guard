@@ -38,6 +38,15 @@ export const OPS_TIMELINE_DETAIL_KEYS = [
    * call" reads it (followUpNeedsCall.ts, ORC-C5b).
    */
   "wouldStop",
+  /**
+   * ORC-W2 (desk C5): escalate `worker_escalated` — the worker's own words for why a person must take it (≤ 400);
+   * fallback — which `OpsTurnFailure` sent the run to the code rule.
+   */
+  "reason",
+  /** ORC-W2 (desk C5): decide — the worker's one-line account of its turn (≤ 400). */
+  "summary",
+  /** ORC-W2: a `wake_<event>` recheck — the ledger event that woke the run before its recheck (`replied`). */
+  "woke",
 ] as const;
 export type OpsTimelineDetailKey = (typeof OPS_TIMELINE_DETAIL_KEYS)[number];
 

@@ -236,6 +236,33 @@ describe("ORC-W1 — closing needs evidence (D-ORC69)", () => {
     expect(w.store.runs[0]).toMatchObject({ state: "resolved" });
   });
 
+  it("a turn an answer woke must cite a fact OBSERVED after the run's last act, not one merely read later (ORC-W2)", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const w = workerWorld([
+      reply([use("vehicle_now")]),
+      reply([use(MSG, { text: "Truck {truck}, please shut off." })]),
+      reply([use("decide", { outcome: "waiting", minutes: 15, summary: "texted; waiting" })]),
+      // Woken 2 minutes later by the driver's reply: the truck's last sample is from before the text.
+      reply([use("vehicle_now")]),
+      reply([use("decide", { outcome: "resolved", factIds: ["vehicle_now.engine_idling"], summary: "off" })]),
+      reply([use("decide", { outcome: "waiting", minutes: 10, summary: "driver says leaving soon; recheck" })]),
+    ]);
+    const run = w.store.runs[0]!;
+    await runOne(w.deps, await w.claim());
+    const actedAt = w.now().toISOString();
+    const tool = (w.runtime as unknown as { worker: OpsWorkerRuntime<WorldFacts> }).worker.readTools[0]!;
+    const read = tool.read.bind(tool);
+    tool.read = (f) => ({ facts: read(f).facts.map((x) => ({ ...x, observedAt: actedAt })) }); // sampled at, not after, the text
+    w.advance(2);
+    w.store.answers.push({ eventId: "11111111-2222-4333-8444-555555555555", runId: run.id, kind: "replied" });
+    await w.store.wakeFromLedger(new Date(w.now().getTime() - 600_000).toISOString(), ["replied"]);
+    expect(w.calls).toHaveLength(1);
+    expect(await runOne(w.deps, await w.claim())).toBe("waiting");
+    expect(w.toldAt(5)).toContain(`observed after this problem's last action (${actedAt})`);
+    expect(w.steps("decide").map((s) => s.detail?.summary)).toEqual(["texted; waiting", "driver says leaving soon; recheck"]);
+    log.mockRestore();
+  });
+
   it("legit needs a reason from the card's list and facts it read; a fact it never read is refused", async () => {
     const w = workerWorld([
       reply([use("decide", { outcome: "legit", reason: "dpf_regen", factIds: ["vehicle_now.unit"], summary: "s" })]),

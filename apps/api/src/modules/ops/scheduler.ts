@@ -12,6 +12,7 @@ import { memoSourceHealth, newTickMetrics, type OpsTickMetrics } from "./breaker
 import { openHarmCases } from "./runnerRails.js";
 import { OPS_RUNNER_INTERVAL_MS, type AnyPlaybookRuntime, type OpsActionExecutor, type OpsDeferralOf, type OpsSourceHealthReader, type OpsSuppressionReader } from "./runtime.js";
 import { supabaseOpsStore } from "./store.js";
+import { sweepWakes } from "./wakes.js";
 
 export { OPS_RUNNER_INTERVAL_MS };
 /** Runs claimed per tick, and how long a claim holds before another runner may take it (> any action timeout). */
@@ -49,6 +50,8 @@ export interface OpsTickResult {
   verdicts: Partial<Record<OpsRunVerdict | "error", number>>;
   /** Urgent engine cases opened this tick for harmful sends (D-ORC33, D-ORC40); null when the sweep failed. */
   harmCases: number | null;
+  /** ORC-W2: runs an answer woke before this tick's claim (wakes.ts); null when the sweep failed. */
+  woken: number | null;
   /** D-ORC42: the tick's one structured log line, which CloudWatch's metric filters read (infra/server/cloudwatch/ops-runner.sh). */
   metric: OpsTickMetricLine;
 }
@@ -79,6 +82,8 @@ export interface OpsTickMetricLine {
   runErrors: number;
   /** Claimed runs handed back unstarted: the tick ran out of budget (audit 2026-12-04). */
   released: number;
+  /** ORC-W2: runs a driver's answer woke this tick (-1 when the sweep failed). */
+  woken: number;
 }
 
 function metricLine(m: OpsTickMetrics, r: Omit<OpsTickResult, "metric">, now: Date, startedMs: number, dueLagSec: number, leasesExpired: number): OpsTickMetricLine {
@@ -100,6 +105,7 @@ function metricLine(m: OpsTickMetrics, r: Omit<OpsTickResult, "metric">, now: Da
     harmCases: r.harmCases ?? -1,
     runErrors: r.verdicts.error ?? 0,
     released: r.released,
+    woken: r.woken ?? -1,
   };
 }
 
@@ -112,9 +118,11 @@ export async function opsTick(outer: OpsRunnerDeps, ensurePartitions: boolean): 
   // Per tick: fresh counters, and each org's source freshness read once however many of its runs are due.
   const metrics = newTickMetrics();
   const d: OpsRunnerDeps = { ...outer, metrics, ...(outer.sourceHealth ? { sourceHealth: memoSourceHealth(outer.sourceHealth) } : {}) };
-  const r: Omit<OpsTickResult, "metric"> = { partitionsCreated: null, claimed: 0, released: 0, verdicts: {}, harmCases: 0 };
+  const r: Omit<OpsTickResult, "metric"> = { partitionsCreated: null, claimed: 0, released: 0, verdicts: {}, harmCases: 0, woken: 0 };
   if (ensurePartitions) r.partitionsCreated = await d.store.ensurePartitions();
   const leasesExpired = await d.store.countExpiredLeases();
+  // ORC-W2: before the claim, so a run an answer woke is taken by THIS tick — a reply is read within one tick.
+  r.woken = await sweepWakes(d.store, d.now());
   const runs = await d.store.claimRuns(d.worker, OPS_CLAIM_LIMIT, OPS_LEASE_SECONDS);
   r.claimed = runs.length;
   const now = d.now();
@@ -208,6 +216,7 @@ export function startOpsRunner(env: Env, { playbooks, executors, dayStart, suppr
       if (r.partitionsCreated?.length) console.log(`[ops-runner] created partitions: ${r.partitionsCreated.join(", ")}`);
       if (r.claimed) console.log(`[ops-runner] ${r.claimed} run(s):`, JSON.stringify(r.verdicts));
       if (r.harmCases) console.log(`[ops-runner] opened ${r.harmCases} harm case(s)`);
+      if (r.woken) console.log(`[ops-runner] ${r.woken} run(s) woken by an answer`);
     } catch (e) {
       console.error("[ops-runner] tick failed:", e instanceof Error ? e.message : e);
     } finally {
