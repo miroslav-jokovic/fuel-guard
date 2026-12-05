@@ -94,10 +94,12 @@ export const briefingShadowWorkerSchema = z.object({
   fallbackTurns: count,
   aiCostUsd: moneySchema,
   /**
-   * The weekly briefing's line: carrier days in Shadow on production (`readShadowDays`: a turn that day, the switch
-   * at Shadow all day), over the four weeks to the period's end, against `OPS_SHADOW_DAYS_NEEDED`. Null in the daily.
+   * The weekly briefing's line: carrier days in Shadow on production (`readShadowDays`: begun after the release that
+   * put the worker in Shadow went live, a turn that day, the switch at Shadow all day), over the four weeks to the
+   * period's end, against `OPS_SHADOW_DAYS_NEEDED`. `since` is that release's carrier day; null when no release is
+   * named yet (then `counted` is 0 and the line says it is not counted). Null in the daily.
    */
-  shadowDays: count.nullable(),
+  shadowDays: z.object({ counted: count, since: z.string().nullable() }).nullable(),
 });
 export type BriefingShadowWorker = z.infer<typeof briefingShadowWorkerSchema>;
 

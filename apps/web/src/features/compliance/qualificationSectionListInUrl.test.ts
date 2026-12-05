@@ -4,11 +4,11 @@ import { createRouter, createMemoryHistory } from "vue-router";
 import { ref } from "vue";
 
 /**
- * D-US2 (UI-STANDARDIZATION, 2026-10-12) — a filtered list keeps its filters in the URL.
- *
- * The qualification file is a SECTION of the driver page, so its keys are scoped `dq.` and must sit
- * beside the page's own `?section=` without disturbing it. "Show all requirements" is a URL flag
- * too (it chooses which list this is), and Clear filters leaves it alone, as it always did.
+ * D-US2 (UI-STANDARDIZATION, 2026-10-12) — a list keeps its state in the URL. The qualification file
+ * is a SECTION of the driver page, so its key is scoped `dq.` and sits beside the page's own
+ * `?section=` without disturbing it. Since DRIVER-PAGE-REDESIGN-PLAN DP2 the one thing it keeps
+ * there is the view (cards or the table, Q-DP6); the search, group filter and "Show all" went with
+ * the table-first layout — every paper is drawn, in its folder.
  */
 
 const query = <T>(data: T) => ({ data: ref(data), isLoading: ref(false), isFetching: ref(false), isError: ref(false), error: ref(null), refetch: vi.fn() });
@@ -16,6 +16,7 @@ vi.mock("@/composables/useCompliance", () => ({
   useCertificationsQuery: () => query([]),
   useDocumentsQuery: () => query([]),
   useQualificationRecordsQuery: () => query([]),
+  useUploadDocument: () => ({ mutateAsync: vi.fn(), isPending: { value: false } }),
   useDispatchHoldQuery: () => query({ held: false, cause: null, violationOn: null }),
 }));
 // The carrier's calendar day (`useOrgToday`), fixed: the real one reads the org row through vue-query.
@@ -34,9 +35,6 @@ vi.mock("@/stores/session", () => ({ useSessionStore: () => ({ can: () => false,
 vi.mock("@/stores/toast", () => ({ useToastStore: () => ({ success: vi.fn(), error: vi.fn() }) }));
 
 import QualificationSection from "./QualificationSection.vue";
-import FilterSelect from "@/components/ui/FilterSelect.vue";
-
-const RequirementTable = { name: "RequirementTable", props: ["rows"], template: "<div />" };
 
 async function mountAt(url: string) {
   const router = createRouter({
@@ -50,7 +48,7 @@ async function mountAt(url: string) {
     global: {
       plugins: [router],
       stubs: {
-        RequirementTable,
+        SlideOver: true,
         ScreeningIdentityCard: true,
         DocumentDropCard: true,
         CertificationHistory: true,
@@ -63,55 +61,48 @@ async function mountAt(url: string) {
   return { w, query: () => router.currentRoute.value.query };
 }
 type Mounted = Awaited<ReturnType<typeof mountAt>>["w"];
-const rows = (w: Mounted) => w.findComponent(RequirementTable).props("rows") as Array<{ group: string; label: string }>;
-const group = (w: Mounted) => w.findAllComponents(FilterSelect).find((c) => c.props("label") === "Group")!;
+const cards = (w: Mounted) => w.findAll("[data-test^=paper-]");
 
-describe("the qualification file keeps its requirement list in the URL", () => {
-  it("reads the group from a pasted link, scoped beside the page's own section", async () => {
-    const { w } = await mountAt("/drivers/d1?section=qualification&dq.group=medical");
-    expect(group(w).props("modelValue")).toBe("medical");
-    expect(rows(w).length).toBeGreaterThan(0);
-    expect(rows(w).every((r) => r.group === "medical")).toBe(true);
+describe("the qualification file keeps its view in the URL", () => {
+  it("draws every paper as a card in its folder by default", async () => {
+    const { w } = await mountAt("/drivers/d1?section=qualification");
+    expect(cards(w).length).toBeGreaterThan(10);
+    expect(w.find("[data-test=folder-hiring]").exists()).toBe(true);
+    expect(w.find("[data-test=folder-medical]").exists()).toBe(true);
   });
 
-  it("writes a group change under its scope and leaves the page's section alone", async () => {
+  it("reads the table view from a pasted link, scoped beside the page's own section", async () => {
+    const { w } = await mountAt("/drivers/d1?section=qualification&dq.view=list");
+    expect(cards(w)).toHaveLength(0);
+    expect(w.findComponent({ name: "RequirementTable" }).exists()).toBe(true);
+  });
+
+  it("writes a view change under its scope and leaves the page's section alone", async () => {
     const { w, query } = await mountAt("/drivers/d1?section=qualification");
-    group(w).vm.$emit("update:modelValue", "licence");
+    w.findComponent({ name: "AppSegmentedControl" }).vm.$emit("update:modelValue", "list");
     await flushPromises();
-    expect(query()).toEqual({ section: "qualification", "dq.group": "licence" });
-  });
-
-  it("reads a group outside the catalogue as no filter", async () => {
-    const { w } = await mountAt("/drivers/d1?dq.group=bogus");
-    expect(group(w).props("modelValue")).toBe("");
-    expect(new Set(rows(w).map((r) => r.group)).size).toBeGreaterThan(1);
-  });
-
-  it("Clear filters keeps the show-all switch and the page's section", async () => {
-    const { w, query } = await mountAt("/drivers/d1?section=qualification&dq.group=medical&dq.search=card&dq.all=1");
-    w.findComponent({ name: "FilterBar" }).vm.$emit("clear-all");
-    await flushPromises();
-    expect(query()).toEqual({ section: "qualification", "dq.all": "1" });
+    expect(query()).toEqual({ section: "qualification", "dq.view": "list" });
   });
 });
 
 /**
- * F10 (US6b): the group tiles are a verdict on the file, built from five reads. Before, a failed driver
- * read drew every group "Blocked" above a table that said the file could not be loaded.
+ * F10 (US6b): a verdict on the file is built from five reads. Before, a failed driver read drew every
+ * group "Blocked" above a table that said the file could not be loaded. The tiles are gone (DP2); the
+ * summary line that replaced them keeps the rule.
  */
-describe("the group tiles wait for the file's reads", () => {
+describe("the summary line waits for the file's reads", () => {
   beforeEach(() => {
     driverRead.fails = false;
   });
 
-  it("draws the tiles once every read has answered", async () => {
+  it("counts the file once every read has answered", async () => {
     const { w } = await mountAt("/drivers/d1");
-    expect(w.text()).toMatch(/blocked/i);
+    expect(w.find("[data-test=file-summary]").text()).toMatch(/of \d+ on file/);
   });
 
-  it("draws no verdict when a read failed", async () => {
+  it("prints no count when a read failed", async () => {
     driverRead.fails = true;
     const { w } = await mountAt("/drivers/d1");
-    expect(w.text()).not.toMatch(/blocked/i);
+    expect(w.find("[data-test=file-summary]").text()).not.toMatch(/on file/);
   });
 });

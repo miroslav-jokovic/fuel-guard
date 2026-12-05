@@ -285,6 +285,12 @@ export const driverDetailSchema = driverListItemSchema.extend({
   return_to_duty_required: z.boolean().nullable().default(false),
   samsara_driver_id: z.string().nullable(),
   /**
+   * The truck Samsara last saw this driver in (0111, read-only — the sync writes it). The driver page
+   * names it in its header (DRIVER-PAGE-REDESIGN-PLAN D-DP4); the roster's "Current truck" column reads
+   * the same column. Defaulted, so a response from before the API selected it still parses.
+   */
+  current_hos_vehicle: z.string().nullable().default(null),
+  /**
    * A shared login ("Mechanic On The Road"), not a person — the follow-up desk opens no line for it
    * (0667, WARNING-DESK-V2-PLAN Q-WD17). Defaulted, so a response from before 0667 still parses.
    */

@@ -3,10 +3,13 @@
 // because only this module names an `ops_*` table). Read from the engine's own records, never from a calendar:
 //
 // ── WHAT COUNTS AS A SHADOW DAY ────────────────────────────────────────────────────────────────────────────────────
-// A carrier day (the org's zone) counts when ALL three hold:
-//  · the worker took at least one model turn that day (a `turn` step). This is D-ORC111 in the records: the turn
-//    step exists only once the release carrying W1 (the worker and its recorder) serves production, so the count
-//    cannot start before that release, and a day the host was down or the worker never woke does not count;
+// A carrier day (the org's zone) counts when ALL four hold:
+//  · it began at or after `since`, the instant the release D-ORC111 names went live on production — the caller's,
+//    declared once beside the worker (orchestration/opsRegistry.ts `OPS_SHADOW_COUNTS_FROM`). A turn alone is not
+//    proof: v2026.12.04.1 carried W1's turn WITHOUT its recorder (#3036) and A2's checks (#3043), and wrote 21 turns
+//    on 12-04 that D-ORC111 does not count. So the release's own day, begun under the old one, never counts;
+//  · the worker took at least one model turn that day (a `turn` step), so a day the host was down or the worker
+//    never woke does not count;
 //  · the playbook's switch stood at Shadow (`watch`) when the day began, under the org cap (`orgPlaybookMode`),
 //    read from `ops_promotions` — every mode change is written there in the same transaction (0701). No row before
 //    the day is the default, Watch (D-ORC11);
@@ -27,8 +30,10 @@ const fail = (what: string, e: Error): never => {
 type Promotion = { playbook_key: string; to_mode: OpsMode; created_at: string };
 
 /** The carrier days in [from, to] (inclusive) on which `playbookKey`'s worker stood in Shadow all day, oldest first. */
-export async function readShadowDays(admin: SupabaseClient, orgId: string, playbookKey: string, from: CalendarDay, to: CalendarDay, zone: string): Promise<CalendarDay[]> {
+export async function readShadowDays(admin: SupabaseClient, orgId: string, playbookKey: string, from: CalendarDay, to: CalendarDay, zone: string, since: string): Promise<CalendarDay[]> {
   const range = dayRangeInstants(from, to, zone);
+  const sinceMs = Date.parse(since);
+  if (Number.isNaN(sinceMs)) throw new Error(`ops shadow days: "${since}" is not an instant`);
   const [turns, promotions] = await Promise.all([
     fetchAllPaged<{ created_at: string }>((a, b) =>
       admin
@@ -68,6 +73,7 @@ export async function readShadowDays(admin: SupabaseClient, orgId: string, playb
     const bounds = dayRangeInstants(day, day, zone);
     const start = Date.parse(bounds.start);
     const end = Date.parse(bounds.endExclusive);
+    if (start < sinceMs) continue;
     if (orgPlaybookMode(modeAt(playbookKey, start), modeAt("*", start)) !== "watch") continue;
     if (changes.some((p) => p.at >= start && p.at < end)) continue;
     out.push(day);

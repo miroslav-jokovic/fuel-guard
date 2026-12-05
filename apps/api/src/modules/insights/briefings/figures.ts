@@ -4,6 +4,7 @@ import {
   briefingAutomationsWindow,
   briefingShadowDaysWindow,
   dayRangeInstants,
+  todayInZone,
   samsaraFeedPulse,
   switchPosition,
   type BriefingFuelProblems,
@@ -70,6 +71,11 @@ export interface BriefingWorker {
    * until that lane registers one; the email then says there is no comparison yet.
    */
   compare?: (orgId: string, start: string, endExclusive: string) => Promise<ShadowComparison>;
+  /**
+   * D-ORC111: the instant the release that put this worker in Shadow went live on production (opsRegistry.ts
+   * `OPS_SHADOW_COUNTS_FROM`). Absent = no release is named yet, and the weekly line says the days are not counted.
+   */
+  shadowSince?: string;
 }
 
 async function readAutomations(admin: SupabaseClient, orgId: string, period: BriefingPeriod, workers: readonly BriefingWorker[]): Promise<BriefingOrgAutomations> {
@@ -101,7 +107,11 @@ async function readShadow(admin: SupabaseClient, orgId: string, period: Briefing
         const f = figures.get(w.key)!;
         const [comparison, shadowDays] = await Promise.all([
           w.compare ? w.compare(orgId, range.start, range.endExclusive) : null,
-          period.kind === "weekly" ? readShadowDays(admin, orgId, w.key, back.from, back.to, zone).then((d) => d.length) : null,
+          period.kind !== "weekly"
+            ? null
+            : w.shadowSince
+              ? readShadowDays(admin, orgId, w.key, back.from, back.to, zone, w.shadowSince).then((d) => ({ counted: d.length, since: todayInZone(new Date(w.shadowSince!), zone) }))
+              : { counted: 0, since: null },
         ]);
         return { key: w.key, label: w.label, comparison, fallbackTurns: f.fallbackTurns, aiCostUsd: f.aiCostMicroUsd / 1_000_000, shadowDays };
       }),
