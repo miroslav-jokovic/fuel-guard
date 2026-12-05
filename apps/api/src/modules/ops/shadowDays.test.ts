@@ -18,7 +18,7 @@ const TURNS = [
   { created_at: "2026-12-11T15:00:00+00:00" },
   { created_at: "2026-12-12T15:00:00+00:00" },
   { created_at: "2026-12-13T15:00:00+00:00" },
-  // 12-08 has none (the release with the worker had not reached production) and 12-14 none (it never woke)
+  // 12-08 has none (the worker never woke: no idle past the rails) and 12-14 none
 ];
 const PROMOTIONS = [
   { playbook_key: "*", to_mode: "act", created_at: "2026-11-01T12:00:00+00:00" }, // a cap above Watch lowers nothing
@@ -26,23 +26,32 @@ const PROMOTIONS = [
   { playbook_key: "idling", to_mode: "watch", created_at: "2026-12-12T22:00:00+00:00" }, // the 12th began On, and changed
 ];
 
+/** A release live before the week: every day of it may count. */
+const LONG_AGO = "2026-11-01T00:00:00Z";
+
 function world(promotions: unknown[] = PROMOTIONS) {
   return createSupabaseRecorder({ tables: { ops_playbook_steps: TURNS, ops_promotions: promotions } });
 }
 
 describe("readShadowDays (ORC-I2, D-ORC59, D-ORC111)", () => {
   it("counts the carrier days with a turn, in Shadow from start to end, and nothing else", async () => {
-    expect(await readShadowDays(world().client, ORG, "idling", "2026-12-08", "2026-12-14", ZONE)).toEqual(["2026-12-09", "2026-12-10", "2026-12-13"]);
+    expect(await readShadowDays(world().client, ORG, "idling", "2026-12-08", "2026-12-14", ZONE, LONG_AGO)).toEqual(["2026-12-09", "2026-12-10", "2026-12-13"]);
+  });
+
+  it("counts only days begun after the release that put the worker in Shadow went live — not its own day, whatever turns it took (D-ORC111)", async () => {
+    // Live at 06:17 Chicago on the 10th: the 9th's turns ran under the release before, and the 10th began under it.
+    expect(await readShadowDays(world().client, ORG, "idling", "2026-12-08", "2026-12-14", ZONE, "2026-12-10T12:17:31.926Z")).toEqual(["2026-12-13"]);
+    await expect(readShadowDays(world().client, ORG, "idling", "2026-12-08", "2026-12-14", ZONE, "not a date")).rejects.toThrow(/not an instant/);
   });
 
   it("a cap at Off before the day takes it out of Shadow", async () => {
     const capped = [{ playbook_key: "*", to_mode: "off", created_at: "2026-12-01T12:00:00+00:00" }];
-    expect(await readShadowDays(world(capped).client, ORG, "idling", "2026-12-08", "2026-12-14", ZONE)).toEqual([]);
+    expect(await readShadowDays(world(capped).client, ORG, "idling", "2026-12-08", "2026-12-14", ZONE, LONG_AGO)).toEqual([]);
   });
 
   it("reads only this org's records, this playbook's turns and switch changes, up to the window's end", async () => {
     const rec = world();
-    await readShadowDays(rec.client, ORG, "idling", "2026-12-08", "2026-12-14", ZONE);
+    await readShadowDays(rec.client, ORG, "idling", "2026-12-08", "2026-12-14", ZONE, LONG_AGO);
     expectOrgScoped(rec, ORG);
     const [steps] = rec.forTable("ops_playbook_steps");
     expect(eqOf(steps!).get("detail->>playbook")).toBe("idling");
@@ -54,6 +63,6 @@ describe("readShadowDays (ORC-I2, D-ORC59, D-ORC111)", () => {
 
   it("a failed read fails the count rather than reading as no Shadow days", async () => {
     const rec = createSupabaseRecorder({ tables: { ops_playbook_steps: TURNS, ops_promotions: { data: null, error: { message: "boom" } } } });
-    await expect(readShadowDays(rec.client, ORG, "idling", "2026-12-08", "2026-12-14", ZONE)).rejects.toThrow(/boom/);
+    await expect(readShadowDays(rec.client, ORG, "idling", "2026-12-08", "2026-12-14", ZONE, LONG_AGO)).rejects.toThrow(/boom/);
   });
 });

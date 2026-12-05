@@ -323,11 +323,15 @@ function shadowFacts(sh: NonNullable<BriefingView["shadow"]>): string[] {
       : "no comparison with the old rule yet";
     const cost = w.aiCostUsd !== null ? `, AI cost $${w.aiCostUsd.toFixed(2)}` : "";
     const out = [`${w.label} worker in Shadow, ${days}: ${compared}; ${counted(w.fallbackTurns, "turn", "turns")} decided by the fixed rule instead of the AI${cost}.`];
-    if (w.shadowDays !== null) {
+    const sd = w.shadowDays;
+    if (sd !== null) {
+      const need = whole(OPS_SHADOW_DAYS_NEEDED);
       out.push(
-        w.shadowDays >= OPS_SHADOW_DAYS_NEEDED
-          ? `${w.label} worker: ${counted(w.shadowDays, "day", "days")} in Shadow on production, so the ${whole(OPS_SHADOW_DAYS_NEEDED)} days needed before it may be switched On are done.`
-          : `${w.label} worker: ${counted(w.shadowDays, "day", "days")} in Shadow on production of the ${whole(OPS_SHADOW_DAYS_NEEDED)} needed before it may be switched On.`,
+        sd.since === null
+          ? `${w.label} worker: its Shadow days are not counted yet, because no release is named as the one that put it in Shadow; ${need} are needed before it may be switched On.`
+          : sd.counted >= OPS_SHADOW_DAYS_NEEDED
+            ? `${w.label} worker: ${counted(sd.counted, "day", "days")} in Shadow on production since the release of ${formatDisplayDate(sd.since)}, so the ${need} days needed before it may be switched On are done.`
+            : `${w.label} worker: ${counted(sd.counted, "day", "days")} in Shadow on production since the release of ${formatDisplayDate(sd.since)}, of the ${need} needed before it may be switched On.`,
       );
     }
     return out;

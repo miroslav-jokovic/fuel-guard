@@ -60,7 +60,7 @@ async function mountFile(props: Partial<InstanceType<typeof SubjectFile>["$props
   const w = mount(SubjectFile, {
     props: {
       rows: ROWS, groupLabels: LABELS, loading: false, error: null, retrying: false, canManage: true,
-      releasable: true, releasingKey: null, uploadingKey: null, queryPrefix: "dq", emptyText: "Nothing yet.", ...props,
+      releasable: true, releasingKey: null, uploadingKey: null, droppable: new Set(["mvr", "cdl", "application"]), queryPrefix: "dq", emptyText: "Nothing yet.", ...props,
     },
     global: { plugins: [router] },
   });
@@ -77,14 +77,17 @@ describe("SubjectFile", () => {
     expect(w.findComponent(RequirementTable).exists()).toBe(false);
   });
 
-  it("makes a missing paper's card a drop target only for a reader who may file it", async () => {
+  it("makes a missing paper's card a drop target only for a reader who may file that paper", async () => {
     const { w } = await mountFile();
     const mvr = w.find("[data-test=paper-mvr]");
     expect(mvr.text()).toContain("Missing");
-    expect(mvr.text()).toContain("Drop or upload");
+    expect(mvr.text()).toContain("Drop or click to upload");
     const file = new File(["x"], "mvr.pdf", { type: "application/pdf" });
     w.findAllComponents(PaperCard).find((c) => (c.props("row") as RequirementRow).key === "mvr")!.vm.$emit("drop", { key: "mvr", file });
     expect(w.emitted("drop")).toEqual([[{ key: "mvr", file }]]);
+
+    const { w: notFileable } = await mountFile({ droppable: new Set() });
+    expect(notFileable.find("[data-test=paper-mvr]").text()).toContain("No paper on file");
 
     const { w: reader } = await mountFile({ canManage: false });
     expect(reader.find("[data-test=paper-mvr]").text()).toContain("No paper on file");

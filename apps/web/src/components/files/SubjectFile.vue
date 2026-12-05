@@ -39,6 +39,13 @@ const props = defineProps<{
   releasingKey: string | null;
   /** The item whose dropped scan is uploading. */
   uploadingKey: string | null;
+  /**
+   * The items a dropped scan may be filed as — the caller's drop list (`useDriverDropItems` /
+   * `useUnitDropItems`), which already leaves out restricted kinds this reader may not file (D-DQ15).
+   * Managing the file is not enough: a safety manager may record a drug test's dates where a fleet
+   * manager may not file its scan, and a card offering a drop the API refuses is a broken promise.
+   */
+  droppable: ReadonlySet<string>;
   /** The URL namespace for the view choice — two files on one page must not share it. */
   queryPrefix: string;
   emptyText: string;
@@ -112,19 +119,20 @@ const answered = computed(() => !props.loading && !props.error);
         <!-- Folders FLOW side by side and each card has one width from sm up, so a truck's five papers in
              four folders stand on one row instead of four rows of one card each (browser pass
              2026-12-05, 1440 px: 1,500 px of height for five cards), and a driver's eleven hiring
-             papers wrap within their own folder. Below sm a folder takes the row and two cards share it. -->
+             papers wrap within their own folder. Below sm a folder takes the row and each card is a row. -->
         <div v-else class="flex flex-wrap gap-x-8 gap-y-6">
           <section v-for="f in folders" :key="f.group" class="w-full sm:w-auto" :aria-labelledby="`${queryPrefix}-folder-${f.group}`" :data-test="`folder-${f.group}`">
             <h3 :id="`${queryPrefix}-folder-${f.group}`" class="mb-3 flex items-baseline gap-2 text-sm font-semibold text-ink">
               {{ f.label }}
               <span class="text-xs font-normal text-ink-muted">{{ f.onFile }} of {{ f.required }} on file</span>
             </h3>
-            <ul class="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
+            <ul class="grid grid-cols-1 gap-3 sm:flex sm:flex-wrap">
               <li v-for="row in f.rows" :key="row.key" class="flex sm:w-48">
                 <PaperCard
                   class="w-full"
                   :row="row"
                   :can-manage="mayManage(row.key)"
+                  :can-drop="droppable.has(row.key)"
                   :releasable="releasable"
                   :releasing="releasingKey === row.key"
                   :busy="uploadingKey === row.key"
