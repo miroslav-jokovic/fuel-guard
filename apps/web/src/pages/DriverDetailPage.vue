@@ -1,55 +1,37 @@
 <script setup lang="ts">
-import { afterReset, epochGated, useDetectionEpoch } from "@/features/anomalies/useDetectionEpoch";
-import { computed, nextTick, watch } from "vue";
+import { computed, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { useQuery } from "@tanstack/vue-query";
-import type { ChartConfiguration } from "chart.js";
-import {
-  computeSubjectMpg,
-  dispatchHoldNotice,
-  plausibleFillMpg,
-  type Anomaly,
-  type FuelTransaction,
-} from "@silvicom/shared";
-import { supabase } from "@/lib/supabase";
-import BaseChart from "@/components/BaseChart.vue";
+import { dispatchHoldNotice, DRIVER_TYPE_LABELS, type DriverType } from "@silvicom/shared";
 import StatusBadge from "@/components/StatusBadge.vue";
-import {
-  AppCallout,
-  AppCard as BaseCard,
-  AppTabs,
-  type TabItem,
-  FactList,
-  type Fact,
-  QueryState,
-  isNotFound,
-} from "@silvicom/ui";
+import { AppCallout, AppCard as BaseCard, AppTabs, type TabItem, FactList, type Fact, QueryState, isNotFound } from "@silvicom/ui";
 import {
   DRIVER_PAGE_SECTIONS,
   relocatedSectionPath,
   resolveDriverSection,
   type DriverSection,
 } from "./driverSections";
-import { viz, areaFill } from "@/lib/chartTheme";
 import PageHeader from "@/components/ui/PageHeader.vue";
+import PhoneContact from "@/components/PhoneContact.vue";
 import NotesButton from "@/components/notes/NotesButton.vue";
 import HomeTimeButton from "@/components/homeTime/HomeTimeButton.vue";
 import NotesDrawer from "@/components/notes/NotesDrawer.vue";
 import ExportButton from "@/components/ExportButton.vue";
 import QualificationSection from "@/features/compliance/QualificationSection.vue";
+import DriverAttentionCard from "@/features/compliance/DriverAttentionCard.vue";
 import SevenDayStatementSection from "@/features/roster/SevenDayStatementSection.vue";
 import DriverContactSection from "@/features/roster/DriverContactSection.vue";
+import DriverFuelSection from "@/features/roster/DriverFuelSection.vue";
 import HolderEquipmentCard from "@/features/inventory/HolderEquipmentCard.vue";
 import ChatAboutCard from "@/features/chat/ChatAboutCard.vue";
 import { useDriverQuery } from "@/composables/useDrivers";
-import DriverRecentFills from "@/features/roster/DriverRecentFills.vue";
 import { useDispatchHoldQuery } from "@/composables/useCompliance";
-import { formatDate } from "@/lib/format";
+import { displayPersonName, formatDate } from "@/lib/format";
 import { useRequestBinder } from "@/composables/useDqExports";
 import { useToastStore } from "@/stores/toast";
 import { useSessionStore } from "@/stores/session";
 
 const route = useRoute();
+const session = useSessionStore();
 const router = useRouter();
 const id = computed(() => String(route.params.id ?? ""));
 
@@ -78,8 +60,20 @@ const id = computed(() => String(route.params.id ?? ""));
  * meant the history all along and is untouched.
  */
 type Section = DriverSection;
-const SECTIONS: TabItem[] = DRIVER_PAGE_SECTIONS.map((s) => ({ value: s.value, label: s.label }));
-const section = computed<Section>(() => resolveDriverSection(route.query.section));
+/**
+ * Fuel is a tab only for a reader who may read fuel: a recruiter holds roster `view` (so opens a
+ * driver) without `fuel`. Until migration 0416 refused that read at the database (audit 2026-10-03
+ * finding 1) this page queried the fills for every role; the tab is not drawn, so its component is
+ * never mounted and no request leaves — and `?section=fuel` from such a reader lands on Overview.
+ */
+const canSeeFuel = computed(() => session.canView("fuel"));
+const SECTIONS = computed<TabItem[]>(() =>
+  DRIVER_PAGE_SECTIONS.filter((s) => s.value !== "fuel" || canSeeFuel.value).map((s) => ({ value: s.value, label: s.label })),
+);
+const section = computed<Section>(() => {
+  const s = resolveDriverSection(route.query.section);
+  return s === "fuel" && !canSeeFuel.value ? "profile" : s;
+});
 
 /**
  * The three sections whose content left for the recruitment surface at R7 (D-ROS6).
@@ -98,50 +92,23 @@ watch(
   { immediate: true },
 );
 /**
- * `?section=` is an ANCHOR, not a tab switch (R6b, D-ROS5).
+ * `?section=` is a TAB again (DRIVER-PAGE-REDESIGN-PLAN D-DP2, owner 2026-12-05) — Overview · File ·
+ * Fuel, one at a time, the truck page's pattern (owner ruling 2026-10-28, "one thing at a time, in a
+ * tab").
  *
- * ── WHY THE TABS BECAME ONE SCROLL ──────────────────────────────────────────────────────────────
- * Tabs were the right answer while this page carried six sections spanning four regulations and
- * three different readers (U6/D-UI7). R7 moved the recruiting half to its own surface, and what is
- * left — who this person is, whether they may be dispatched, and what they have burned — is one
- * reader's single question about one driver. Three tabs to answer it is three clicks to see a whole
- * that fits on a page.
- *
- * ── AND WHY THE QUERY STRING SURVIVED IT ────────────────────────────────────────────────────────
- * Every existing value still resolves and still lands the reader in the right place; it scrolls
- * instead of switching. `/compliance/:id` redirects into `?section=qualification`, the binder cites
- * it, and it is in bookmarks — so the vocabulary is the one thing this change was not allowed to
- * touch. `driverSections.test.ts` passes unchanged, which is how that is checkable rather than
- * merely asserted.
+ * ── WHY R6b'S ONE SCROLL WENT ─────────────────────────────────────────────────────────────────
+ * R6b (D-ROS5) made the tabs a jump-nav over one scroll, on the reasoning that what was left after R7
+ * "fits on a page". It did not: the 16-row file came first, contact third, fuel after both, and the
+ * strip LOOKED like tabs while switching nothing — the owner's "tabs are not separating data"
+ * (2026-12-04). The vocabulary is untouched: `profile`, `qualification` and `fuel` keep their values
+ * (only their LABELS changed, to Overview and File), so `/compliance/:id`, the binder's citations and
+ * every bookmark still land on the right tab — `driverSections.test.ts` pins that.
  */
-function scrollToSection(s: Section): void {
-  // `getElementById` rather than a template ref: these are plain markup sections, and an id is what
-  // the URL is naming.
-  const el = typeof document !== "undefined" ? document.getElementById(`section-${s}`) : null;
-  el?.scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
-watch(
-  section,
-  (s) => {
-    // After render, or the anchor is not in the DOM yet on a cold load from a deep link.
-    void nextTick(() => scrollToSection(s));
-  },
-  { immediate: true },
-);
-
 function setSection(s: Section): void {
   void router.replace({ query: { ...route.query, section: s === "profile" ? undefined : s } });
 }
 
 // The export action stays on the HOST header (D1's split): it belongs to the page, not the section.
-const session = useSessionStore();
-// Fuel history belongs to the fuel section, and a recruiter holds roster `view` (so can open a driver's
-// file) without it. Until migration 0416 refused that read at the database (audit 2026-10-03 finding 1)
-// this page queried the fills for every role that could open it. The queries are switched off rather
-// than the cards merely hidden, so no role without the section sends the request, and the cards go with
-// them: a summary reading "Fills 0 · Gallons 0" would claim the driver has never fuelled.
-const canSeeFuel = computed(() => session.canView("fuel"));
 // DE2b: the tablets this driver holds come from the shop's assets route (`maintenance: view`), which a
 // recruiter on this page may not hold — so the card is the matrix's answer, not everybody's.
 const canSeeEquipment = computed(() => session.canView("maintenance"));
@@ -152,30 +119,6 @@ async function exportWholeFile(): Promise<void> {
   // Where the ledger now lives (DQ-INTO-DRIVERS-PLAN DD2): the Drivers page's Audit binders panel.
   toast.success("Building the file", "It appears under Audit binders on the Drivers page shortly.");
 }
-const PAGE = 500;
-
-async function fetchAllFills(driverId: string): Promise<FuelTransaction[]> {
-  const rows: FuelTransaction[] = [];
-  for (let offset = 0; ; offset += PAGE) {
-    const { data, error } = await supabase
-      .from("fuel_transactions")
-      // `miles_since_last` is selected because this driver's MPG is now a ratio of sums over those
-      // spans (M4, D-MPG3) rather than a gallon-weighted mean of `computed_mpg` — see `driverMpg`.
-      .select(
-        "id, org_id, vehicle_id, driver_id, fueled_at, odometer, miles_since_last, gallons, price_per_gal, total_cost, location_text, state, source, computed_mpg, has_anomaly, max_severity, ai_risk_level, created_at",
-      )
-      .eq("driver_id", driverId)
-      .eq("is_canonical", true)
-      .order("fueled_at", { ascending: true })
-      .order("id", { ascending: true })
-      .range(offset, offset + PAGE - 1);
-    if (error) throw new Error(error.message);
-    const batch = (data ?? []) as FuelTransaction[];
-    rows.push(...batch);
-    if (batch.length < PAGE) return rows;
-  }
-}
-
 /**
  * The full profile, through the roster API rather than a browser `select("*")`.
  *
@@ -196,145 +139,58 @@ const missing = computed(() => isNotFound(driverQuery.error.value));
 // testing-record reader is told it is Med-Stop's; everybody else reads "outstanding safety review".
 const holdQ = useDispatchHoldQuery(id);
 const holdNotice = computed(() => (holdQ.data.value ? dispatchHoldNotice(holdQ.data.value, formatDate) : null));
-const binderExportScope = computed(() =>
-  driver.value?.full_name
-    ? `${driver.value.full_name} · Complete qualification file`
-    : "Complete qualification file",
-);
 
-// The fuel panels wait for their reads (F9/F10, US6b): a failed read drew "No fills yet" and "No
-// anomalies", claims about the driver made by a request that never reached them.
-const txnsQuery = useQuery({
-  queryKey: ["driver-fills", id],
-  enabled: computed(() => Boolean(id.value) && canSeeFuel.value),
-  queryFn: () => fetchAllFills(id.value),
-});
-const txns = txnsQuery.data;
-
-// D-CF9 (0439): cases before the org's detection start date are not listed (useDetectionEpoch.ts).
-const epochGate = useDetectionEpoch();
-const { epoch: detectionEpoch, ready: epochReady } = epochGate;
-const anomaliesQuery = useQuery({
-  queryKey: ["driver-anomalies", id, detectionEpoch],
-  enabled: computed(
-    () => Boolean(id.value) && canSeeFuel.value && txns.value !== undefined && epochReady.value,
-  ),
-  queryFn: async (): Promise<Anomaly[]> => {
-    const transactionIds = (txns.value ?? []).map((t) => t.id);
-    if (transactionIds.length === 0) return [];
-    const { data, error } = await afterReset(
-      supabase
-        .from("anomalies")
-        .select(
-          "id, severity, status, rule_id, message, created_at, transaction_id, org_id, vehicle_id, evidence, source, assigned_to, resolved_by, resolved_at, resolution_note, version, updated_at, fueled_at",
-        )
-        .in("transaction_id", transactionIds)
-        .neq("status", "superseded"),
-      detectionEpoch.value,
-    ).order("created_at", { ascending: false });
-    if (error) throw new Error(error.message);
-    return (data ?? []) as Anomaly[];
-  },
-});
-const anomalies = anomaliesQuery.data;
 /**
- * The anomalies are read for the fills' ids and after the detection date, so a failed read of either
- * is their failure too (`epochGated` folds the date in; the fills are this page's own).
+ * The header and the facts card (DRIVER-PAGE-REDESIGN-PLAN D-DP3, D-DP4): who this is and how to reach
+ * them, before anything else — the owner's brief, 2026-12-04: "missing phone number, email". Every
+ * value is the driver record's own; the truck is the column the roster's "Current truck" shows (DP3).
  */
-const anomaliesRead = epochGated(anomaliesQuery, epochGate);
-const anomaliesFailed = computed(() => anomaliesRead.isError.value || txnsQuery.isError.value);
-function retryAnomalies(): void {
-  if (txnsQuery.isError.value) void txnsQuery.refetch();
-  else anomaliesRead.refetch();
-}
-
-// The band is `MPG_PLAUSIBLE_MIN/MAX` from `@silvicom/shared`, not the `>= 1 && <= 40` this line used
-// to hardcode. One definition of "this odometer reading is corrupt", and it lives beside the
-// arithmetic that applies it (M4, D-MPG1).
-const mpgPoints = computed(() =>
-  (txns.value ?? []).filter(
-    (t) => t.computed_mpg != null && plausibleFillMpg(Number(t.computed_mpg)),
-  ),
-);
-const mpgChart = computed<ChartConfiguration>(() => ({
-  type: "line",
-  data: {
-    labels: mpgPoints.value.map((t) => t.fueled_at.slice(0, 10)),
-    datasets: [
-      {
-        label: "MPG",
-        data: mpgPoints.value.map((t) => Number(t.computed_mpg)),
-        borderColor: viz.brand,
-        backgroundColor: areaFill("--viz-brand"),
-        fill: true,
-        tension: 0.35,
-        borderWidth: 2.5,
-        pointRadius: 0,
-        pointHitRadius: 12,
-      },
-    ],
-  },
-  options: { responsive: true, maintainAspectRatio: false },
-}));
-
-const recent = computed(() => [...(txns.value ?? [])].reverse().slice(0, 20));
-// A dash until the list has answered — a count of an unread list is not zero.
-const openAnomalies = computed(() =>
-  anomalies.value
-    ? anomalies.value.filter((a) => a.status === "open" || a.status === "investigating").length
-    : null,
-);
-const totalGallons = computed(() =>
-  (txns.value ?? []).reduce((sum, t) => sum + Number(t.gallons || 0), 0),
-);
-/**
- * This driver's MPG — a DIFFERENT figure from the fleet's, and labelled as one (M4, D-MPG3).
- *
- * It answers "what did this driver's fills achieve", over odometer spans between their own fills. The
- * fleet number answers "how far did the fleet go on the fuel it bought", from two odometer readings
- * the vendor asserted at the ends of a period. Different miles, different gallons, different edges —
- * so the label says whose figure this is rather than inviting the two to be compared.
- *
- * The arithmetic moved into `computeSubjectMpg`: it sums the spans and recovers each span's real
- * gallons instead of multiplying a stored ratio back out by `gallons` alone, which is the
- * intermediate-gallons bias the plan measured at 1.31–2.41% low.
- */
-const driverMpg = computed(() =>
-  computeSubjectMpg(
-    (txns.value ?? []).map((t) => ({
-      miles: t.miles_since_last == null ? null : Number(t.miles_since_last),
-      mpg: t.computed_mpg == null ? null : Number(t.computed_mpg),
-      gallons: Number(t.gallons || 0),
-    })),
-  ),
-);
-const avgMpg = computed(() => driverMpg.value.mpg);
-/** The summary card's fuel facts (D-US6). A blank is `null`, so `FactList` draws its em dash. */
-const fuelFacts = computed<Fact[]>(() => [
-  { label: "Fills", value: txns.value?.length ?? null, numeric: true },
-  { label: "Gallons", value: txns.value ? Math.round(totalGallons.value).toLocaleString() : null, numeric: true },
-  { key: "mpg", label: "MPG on this driver's fills", value: avgMpg.value != null ? avgMpg.value.toFixed(1) : null, numeric: true },
-  { label: "Open anomalies", value: openAnomalies.value, numeric: true },
-]);
+const title = computed(() => (driver.value ? displayPersonName(driver.value.full_name) : "Driver"));
+const description = computed(() => {
+  const d = driver.value;
+  if (!d) return undefined;
+  const type = d.driver_type ? (DRIVER_TYPE_LABELS[d.driver_type as DriverType] ?? null) : null;
+  return [d.current_hos_vehicle ? `Truck ${d.current_hos_vehicle}` : null, type, d.hire_date ? `Hired ${formatDate(d.hire_date)}` : null]
+    .filter(Boolean)
+    .join(" · ") || undefined;
+});
+const expires = (date: string | null | undefined) => (date ? `Expires ${formatDate(date)}` : null);
+const facts = computed<Fact[]>(() => {
+  const d = driver.value;
+  if (!d) return [];
+  const cdl = [d.cdl_class ? `Class ${d.cdl_class}` : null, d.cdl_state].filter(Boolean).join(" · ");
+  return [
+    { key: "phone", label: "Phone", value: d.phone },
+    { label: "Email", value: d.email },
+    { label: "Truck", value: d.current_hos_vehicle },
+    { key: "cdl", label: cdl ? `CDL · ${cdl}` : "CDL", value: expires(d.cdl_expires_at) },
+    { label: "Medical card", value: expires(d.medical_card_expires_at) },
+    { label: "Employee ID", value: d.employee_id },
+  ];
+});
 </script>
 
 <template>
   <div class="space-y-6">
-    <PageHeader
-      :title="driver?.full_name ?? 'Driver'"
-      description="Profile, qualification file and fueling history"
-    >
+    <PageHeader :title="title">
+      <!-- The status beside what describes the driver, not among the buttons (browser pass 2026-12-05). -->
+      <span v-if="driver" class="inline-flex flex-wrap items-center gap-2">
+        <StatusBadge :status="driver.status" />
+        <span v-if="description">{{ description }}</span>
+      </span>
       <template #actions>
         <!-- The driver's notes (UNIT-NOTES-PLAN D-UN12): the drawer the roster's Notes cell opens. -->
         <NotesButton v-if="driver" kind="driver" :id="id" :label="driver.full_name" />
         <HomeTimeButton v-if="driver" :driver-id="id" />
-        <!-- No longer gated on the qualification TAB being open: there are no tabs, and the button
-             exports the §391.51 file whichever part of the page the reader has scrolled to. -->
+      </template>
+      <template v-if="session.can('roster') && !missing" #more>
+        <!-- The §391.51 export, whichever tab is open. Its scope sentence is the page's title — the driver
+             — so it is not printed again beside the button (the owner's "loose text", 2026-12-04); the
+             binder itself still names the driver on every page (D-FUI15). -->
         <ExportButton
-          v-if="session.can('roster') && !missing"
           :run="exportWholeFile"
-          :scope="binderExportScope"
-          label="Export this file"
+          :scope="''"
+          label="Export the file"
           busy-label="Building…"
           error-title="Could not start the export"
           :disabled="requestBinder.isPending.value"
@@ -354,126 +210,52 @@ const fuelFacts = computed<Fact[]>(() => [
       @retry="driverQuery.refetch()"
     />
 
-    <template v-if="!missing">
-      <!-- §40.25(j) (0237). Above the tab strip and outside every section, because it is not a fact
-           about one part of this driver's file — it is a limit on what the driver may be given to do,
-           and somebody arriving on the fuel history has as much reason to see it as somebody on
-           qualification. ⚠ The admission reads the same to everybody who can open this page; a Med-Stop
-           violation names its result and day only to a testing-record reader (`dispatchHoldNotice`).
-           The document that lifts either is a testing record behind Qualification's own access rules. -->
+    <template v-if="!missing && driver">
+      <!-- §40.25(j) (0237). Above the tabs and outside every one, because it is not a fact about one part
+           of this driver's file — it is a limit on what the driver may be given to do. ⚠ The admission
+           reads the same to everybody who can open this page; a Med-Stop violation names its result and
+           day only to a testing-record reader (`dispatchHoldNotice`). -->
       <AppCallout v-if="holdNotice" tone="warning">
         {{ holdNotice }}
       </AppCallout>
 
-      <!-- U4/D-UI4's strip, now a JUMP NAV rather than a tab strip: every section is on the page and
-           this scrolls to one. ⚠ Still no `id-prefix` — `aria-controls` names a panel the strip
-           controls, and these sections are named by the URL rather than owned by the strip. -->
-      <AppTabs
-        :model-value="section"
-        :tabs="SECTIONS"
-        label="Driver sections"
-        @update:model-value="setSection($event as Section)"
-      />
-
-      <section id="section-qualification" class="scroll-mt-6">
-        <QualificationSection :driver-id="id" />
-      </section>
-
-      <!-- §395.8(j)(2) — a record about EMPLOYMENT, not about hiring, so R7 left it behind when the
-           recruiting sections went. It sits under Profile until R6b gives it the "Employment & pay"
-           section it belongs in; parking it on the recruitment surface would have been filing an
-           hours-of-service record with the hiring paperwork because that is where it happened to be. -->
-      <SevenDayStatementSection :driver-id="id" />
-
-      <!-- D-ROS1's "the record page writes", scoped by D-ROS2: the fields no sync owns and nothing
-           legal turns on, editable in place. Everything dangerous stays in the roster's drawer, which
-           warns before it claims and reports what the edit meant (R6a) — no field is editable in two
-           places, which is the whole answer to §6 Q8. -->
-      <div id="section-profile" class="scroll-mt-6">
-        <DriverContactSection :driver="driver ?? null" />
-      </div>
-
-      <BaseCard v-if="driver">
-        <div class="flex items-center justify-between">
-          <div>
-            <h2 class="text-sm font-semibold text-ink">Driver summary</h2>
-          </div>
-          <StatusBadge :status="driver.status" />
-        </div>
-        <FactList v-if="canSeeFuel" class="mt-4" :facts="fuelFacts">
-          <!-- Why there is no MPG, under the dash: the reason belongs to the figure, not to a tooltip only. -->
-          <template #value-mpg="{ fact }">
-            <span :title="driverMpg.reason ?? undefined">
-              <template v-if="fact.value != null">{{ fact.value }}</template>
-              <span v-else class="font-normal text-ink-tertiary">—</span>
-            </span>
-            <span v-if="driverMpg.reason" class="block text-xs font-normal text-ink-tertiary">{{ driverMpg.reason }}</span>
+      <BaseCard data-test="driver-facts">
+        <FactList :facts="facts" :columns="3">
+          <template #value-phone>
+            <!-- On a phone the number takes its line and the Call and Text buttons stand together under it —
+                 beside it, a half-width column broke the number over three lines, then left Text alone on
+                 a line of its own (browser passes 2026-12-05, 390 px). A desk shows the number only. -->
+            <PhoneContact v-if="driver.phone" class="flex-wrap [&>a:first-child]:basis-full" :phone="driver.phone" :name="title" />
+            <span v-else class="font-normal text-ink-tertiary">—</span>
           </template>
         </FactList>
       </BaseCard>
 
-      <HolderEquipmentCard v-if="canSeeEquipment && driver" :target="{ kind: 'driver', id, label: driver.full_name }" />
-      <!-- CH11c: the viewer's own conversations about this driver, and Chat about this. -->
-      <ChatAboutCard v-if="driver" kind="driver" :record-id="id" :label="driver.full_name" />
+      <DriverAttentionCard :driver-id="id" @open-file="setSection('qualification')" />
 
-      <BaseCard v-if="canSeeFuel" id="section-fuel" class="scroll-mt-6">
-        <h3 class="mb-3 text-sm font-semibold text-ink">MPG history</h3>
-        <QueryState
-          compact
-          :loading="txnsQuery.isLoading.value"
-          :error="txnsQuery.isError.value"
-          :retrying="txnsQuery.isFetching.value"
-          loading-text="Loading the fills…"
-          error-text="Could not load the fills."
-          @retry="txnsQuery.refetch()"
-        >
-          <BaseChart v-if="mpgPoints.length" :config="mpgChart" :height="260" />
-          <p v-else class="text-sm text-ink-muted">Not enough valid data to chart MPG yet.</p>
-        </QueryState>
-      </BaseCard>
+      <AppTabs
+        :model-value="section"
+        :tabs="SECTIONS"
+        label="Driver"
+        id-prefix="driver"
+        @update:model-value="setSection($event as Section)"
+      />
 
-      <div v-if="canSeeFuel" class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div class="space-y-3">
-          <h3 class="text-sm font-semibold text-ink">Recent fills</h3>
-          <DriverRecentFills
-            :fills="recent"
-            :loading="txnsQuery.isLoading.value"
-            :failed="txnsQuery.isError.value"
-            :retrying="txnsQuery.isFetching.value"
-            @retry="txnsQuery.refetch()"
-          />
-        </div>
-        <BaseCard padding="none">
-          <h3 class="border-b border-edge-subtle px-5 py-3 text-sm font-semibold text-ink">
-            Anomalies
-          </h3>
-          <!-- `isPending`: the read waits on the fills and the detection epoch, and while it is
-               disabled `isLoading` is false — which drew "No anomalies" before anything was asked. -->
-          <div v-if="anomaliesQuery.isPending.value || anomaliesFailed" class="px-5 py-3">
-            <QueryState
-              compact
-              :loading="!anomaliesFailed"
-              :error="anomaliesFailed"
-              :retrying="anomaliesRead.isFetching.value || txnsQuery.isFetching.value"
-              loading-text="Loading the anomalies…"
-              error-text="Could not load the anomalies."
-              @retry="retryAnomalies"
-            />
-          </div>
-          <ul v-else class="divide-y divide-edge-subtle text-sm">
-            <li
-              v-for="a in anomalies ?? []"
-              :key="a.id"
-              class="flex items-center justify-between px-5 py-2"
-            >
-              <span class="text-ink-secondary" :title="a.rule_id">{{ a.rule_id }}</span>
-              <StatusBadge :status="a.status" />
-            </li>
-            <li v-if="(anomalies ?? []).length === 0" class="px-5 py-3 text-ink-muted">
-              No anomalies.
-            </li>
-          </ul>
-        </BaseCard>
+      <div :id="`driver-panel-${section}`" role="tabpanel" :aria-labelledby="`driver-tab-${section}`" class="space-y-6">
+        <QualificationSection v-if="section === 'qualification'" :driver-id="id" />
+
+        <DriverFuelSection v-else-if="section === 'fuel'" :driver-id="id" />
+
+        <template v-else>
+          <!-- D-ROS1's "the record page writes", scoped by D-ROS2 — DP5 turns these into read-only cards
+               with one Edit drawer (D-DP6). -->
+          <DriverContactSection :driver="driver" />
+          <!-- §395.8(j)(2) — a record about EMPLOYMENT, not about hiring (R7 left it here). -->
+          <SevenDayStatementSection :driver-id="id" />
+          <HolderEquipmentCard v-if="canSeeEquipment" :target="{ kind: 'driver', id, label: driver.full_name }" />
+          <!-- CH11c: the viewer's own conversations about this driver, and Chat about this. -->
+          <ChatAboutCard kind="driver" :record-id="id" :label="driver.full_name" />
+        </template>
       </div>
     </template>
     <NotesDrawer />

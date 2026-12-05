@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { afterReset, epochGated, useDetectionEpoch } from "@/features/anomalies/useDetectionEpoch";
+import { afterReset, epochGated, useDetectionEpoch } from "@/composables/useDetectionEpoch";
 import { computed, nextTick, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQuery } from "@tanstack/vue-query";

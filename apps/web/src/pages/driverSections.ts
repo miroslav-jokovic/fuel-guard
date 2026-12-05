@@ -7,8 +7,8 @@
  * what is sitting in somebody's bookmarks and in binder references.
  */
 export const DRIVER_SECTIONS = [
-  { value: "profile", label: "Profile" },
-  { value: "qualification", label: "Qualification" },
+  { value: "profile", label: "Overview" },
+  { value: "qualification", label: "File" },
   { value: "application", label: "Application" },
   { value: "employment", label: "Employment" },
   { value: "screening", label: "Screening" },

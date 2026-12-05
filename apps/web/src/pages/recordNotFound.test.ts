@@ -46,9 +46,9 @@ vi.mock("@/stores/session", async () => {
   return { useSessionStore: () => ({ ...fakeSession("admin"), isAuthenticated: true }) };
 });
 vi.mock("@/stores/toast", () => ({ useToastStore: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }) }));
-vi.mock("@/features/anomalies/useDetectionEpoch", async () => {
+vi.mock("@/composables/useDetectionEpoch", async () => {
   const { ref } = await import("vue");
-  const actual = await vi.importActual<typeof import("@/features/anomalies/useDetectionEpoch")>("@/features/anomalies/useDetectionEpoch");
+  const actual = await vi.importActual<typeof import("@/composables/useDetectionEpoch")>("@/composables/useDetectionEpoch");
   return {
     useDetectionEpoch: () => ({ epoch: ref(null), ready: ref(true), failed: ref(false), isFetching: ref(false), retry: () => {} }),
     afterReset: (q: unknown) => q,

@@ -113,3 +113,19 @@ describe("describeDriverEdit", () => {
     expect(said).toContain("termination date");
   });
 });
+
+describe("displayPersonName (DRIVER-PAGE-REDESIGN-PLAN D-DP3)", () => {
+  it("word-capitalises a name McLeod sent in capitals, across hyphens and apostrophes", async () => {
+    const { displayPersonName } = await import("./format");
+    expect(displayPersonName("JASON HOFFMAN")).toBe("Jason Hoffman");
+    expect(displayPersonName("MARY O'BRIEN-SMITH")).toBe("Mary O'Brien-Smith");
+    expect(displayPersonName("  JOSÉ ÁLVAREZ ")).toBe("José Álvarez");
+  });
+
+  it("leaves a name a person typed exactly as typed", async () => {
+    const { displayPersonName } = await import("./format");
+    expect(displayPersonName("Ronald McDonald")).toBe("Ronald McDonald");
+    expect(displayPersonName("maria de la Cruz")).toBe("maria de la Cruz");
+    expect(displayPersonName(null)).toBe("");
+  });
+});
