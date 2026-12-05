@@ -158,7 +158,7 @@ export async function runTurn(d: OpsRunnerDeps, x: TurnInput): Promise<TurnOutco
     const verdict = await checkAction(h(), actionTool, actionTool?.key ?? name, input);
     if (!verdict.ok) {
       toolErrors += 1;
-      await rec(key, "tool", "held", { holdReason: verdict.check, detail: { tool: name, kind: "action", input, held: verdict.check } });
+      await rec(key, "tool", "held", { holdReason: verdict.check, detail: { tool: name, kind: "action", input, held: verdict.check, why: verdict.words } });
       return { content: { refused: verdict.check, why: verdict.words }, isError: true };
     }
     await rec(key, "tool", "done", { detail: { tool: name, kind: "action", input, capability: verdict.planned.capability } });

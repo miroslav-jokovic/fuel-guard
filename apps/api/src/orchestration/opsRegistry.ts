@@ -17,13 +17,19 @@ import { orgTimezone } from "../modules/org/index.js";
 import { operationsRouter } from "../modules/insights/index.js";
 import { notifyDriverExecutorFor } from "./notifyDriverExecutor.js";
 import { feedConnectors, opsRails } from "./opsRails.js";
-import { idlingRuntime, idlingWorldReader } from "./playbooks/idling/index.js";
+import { gatherIdlingWorkerFacts, idlingRuntime, idlingWorker, idlingWorldReader } from "./playbooks/idling/index.js";
 
 /** The playbooks the runner loads. A function of env because a playbook's facts are read through the env's clients. */
 export function opsPlaybooks(env: Env): readonly AnyPlaybookRuntime[] {
   const admin = getSupabaseAdmin(env);
   return [
-    idlingRuntime(idlingWorldReader(admin, env, supabaseOpsStore(admin))) as AnyPlaybookRuntime, // ORC-P1, Watch
+    // ORC-P1, Watch; ORC-I1: with its worker. The worker wakes only past every rail (D-ORC68) and only with an
+    // ANTHROPIC_API_KEY on the host; without one every turn falls back to the code rule (D-ORC54). Its messages are
+    // recorded as `would_act` until the playbook's mode is raised (D-ORC11) — IDLE-TEXTS stays the system of record.
+    idlingRuntime(
+      idlingWorldReader(admin, env, supabaseOpsStore(admin)),
+      idlingWorker((orgId, s, now) => gatherIdlingWorkerFacts(admin, orgId, s, now)),
+    ) as AnyPlaybookRuntime,
   ];
 }
 
