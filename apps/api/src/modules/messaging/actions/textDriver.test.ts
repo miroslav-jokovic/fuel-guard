@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseRecorder, expectOrgScoped } from "../../../testing/supabaseRecorder.js";
 import { testEnv } from "../../../testing/testEnv.js";
 import { driverLineTexter } from "../driverLine.js";
-import { textDriver } from "./textDriver.js";
+import { textDriver, textDriverPrecheck } from "./textDriver.js";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const DRIVER = "22222222-2222-4222-8222-222222222222";
@@ -197,3 +197,26 @@ describe("messaging.text_driver (D-ORC18 amended: consented SMS second)", () => 
     expect(g).not.toHaveBeenCalled();
   });
 });
+
+describe("textDriverPrecheck (D-ORC110: Shadow asks the text's doors without sending)", () => {
+  const ctx = (now: Date) => ({ orgId: ORG, carrier: "Silvicom Inc", now });
+  const writes = (rec: ReturnType<typeof world>) => [...rec.rpcs(), ...rec.queries.filter((q) => q.write)];
+
+  it("answers null for a text that would go, and neither claims a ledger row nor calls Telnyx", async () => {
+    const f = telnyx(200);
+    const rec = world();
+    expect(await textDriverPrecheck(rec.client, env, texter, ctx(INSIDE), input)).toBeNull();
+    expect(f).not.toHaveBeenCalled();
+    expect(writes(rec)).toEqual([]);
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("answers what the send would: held out of hours, refused without the driver's grant, refused after STOP", async () => {
+    const f = telnyx(200);
+    expect(await textDriverPrecheck(world().client, env, texter, ctx(OUTSIDE), input)).toEqual({ outcome: "held", reason: "quiet_hours", communicationId: null });
+    expect(await textDriverPrecheck(world({ consents: [] }).client, env, texter, ctx(INSIDE), input)).toMatchObject({ outcome: "refused", reason: "not_agreed" });
+    expect(await textDriverPrecheck(world({ stopped: true }).client, env, texter, ctx(INSIDE), input)).toMatchObject({ outcome: "refused", reason: "stopped" });
+    expect(f).not.toHaveBeenCalled();
+  });
+});
+

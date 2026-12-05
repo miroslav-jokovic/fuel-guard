@@ -211,6 +211,20 @@ export function notifyDriverOutcome(app: DriverSendOutcome, sms: DriverSendOutco
   return { app: a, sms: t, reached: a.outcome === "sent" || t.outcome === "sent" };
 }
 
+/**
+ * Shadow's answer for a `notify_driver` (D-ORC110): what each channel's precheck said (null = it would go), folded
+ * into the one reason the runner records as `wouldStop`, or null when the message would have reached the driver.
+ * The same fold as a real send: an opt-out holds both channels (they read one category); out of hours holds the
+ * text, and a held text is a deferral even when the app would post (D-ORC55, together); otherwise it reaches when
+ * either channel would go; else the TEXT's refusal names why, because the text is what reaches drivers today. Pure.
+ */
+export function notifyWouldStop(app: DriverSendOutcome | null, sms: DriverSendOutcome | null): string | null {
+  if (app?.outcome === "opted_out" || sms?.outcome === "opted_out") return "opted_out";
+  if (sms?.outcome === "held") return sms.reason;
+  if (app === null || sms === null) return null;
+  return sms.outcome === "refused" ? sms.reason : app.outcome === "refused" ? app.reason : null;
+}
+
 export type DriverSendRefusal =
   | "unknown_driver"
   | "no_app_login"

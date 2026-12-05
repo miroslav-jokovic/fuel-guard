@@ -55,11 +55,17 @@ const URGENT = {
   ...line(URGENT_ID, 1), ruleKey: "lamp_stop", ruleLabel: "Stop lamp on", category: "maintenance", severity: "urgent", subjectKind: "truck",
   subjectName: "1299", trailer: null, truck: { id: null, number: "1299" }, colour: "red", colourReason: "critical", personKey: "samsara:driver-9",
 };
-/** The idling playbook's case (`play:idling`), titled from its rule key as the API does. */
+/**
+ * The idling playbook's case (`play:idling`), titled from its rule key as the API does. Its run is the AI worker's
+ * (`WORKER_RUN`, ORC-C5), which handed it to a person: red `worker_escalated`, rung 1 taken at once.
+ */
 export const IDLING_ID = "00000000-0000-4000-8000-0000000000e8";
+export const WORKER_RUN_ID = "00000000-0000-4000-8000-0000000002a2";
 const IDLING = {
   ...line(IDLING_ID, 1), ruleKey: "play:idling", ruleLabel: "Automatic check · idling", category: "idling", subjectKind: "truck",
   subjectName: "1207", trailer: null, truck: { id: null, number: "1207" }, personKey: "samsara:driver-7",
+  colour: "red", colourReason: "worker_escalated", source: { kind: "idle_episode", id: "00000000-0000-4000-8000-0000000006a1" }, runId: WORKER_RUN_ID,
+  escalationLevel: 1, escalatedAt: "2026-11-28T19:31:00Z",
 };
 /**
  * A SAFETY case whose run holds a text for a person (Q-ORC23): the safety desk's managers decide it. Its run is
@@ -109,8 +115,8 @@ function detail(id: string, role: DeskRole) {
     actions: [],
     history: [],
     communications: id === LINE_IDS[0] ? MESSAGES : [],
-    run: id === LINE_IDS[0] ? RUN : id === HELD_ID ? HELD_RUN : null,
-    holdLabels: id === LINE_IDS[0] ? { counting: "Counting the idle minutes" } : {},
+    run: id === LINE_IDS[0] ? RUN : id === HELD_ID ? HELD_RUN : id === IDLING_ID ? WORKER_RUN : null,
+    holdLabels: id === LINE_IDS[0] || id === IDLING_ID ? { counting: "Counting the idle minutes" } : {},
   };
 }
 
@@ -146,6 +152,44 @@ const HELD_RUN = {
   steps: [
     step(1, "detect", "done", null, "2026-11-28T18:57:00Z"),
     { ...step(2, "act", "awaiting_confirm", null, "2026-11-28T18:58:00Z"), mode: "confirm", principal: "policy:seatbelt", actionId: HELD_ACTION, detail: { capability: "messaging.message_driver" } },
+  ],
+  truncated: false,
+};
+
+/**
+ * The AI worker's run on the idling case (ORC-W1's steps, as `readRunTimeline` sends them with each worker step's
+ * `worker` record, ORC-C5): turn 1 read three facts, texted and chose to wait; turn 2's model call failed and the
+ * standard rule stood in; turn 3 read the truck again and handed the stop to a person.
+ */
+type Worker = Record<"round" | "tool" | "toolKind" | "factCount" | "heldBy" | "capability" | "decision" | "fallback", unknown>;
+const W: Worker = { round: null, tool: null, toolKind: null, factCount: null, heldBy: null, capability: null, decision: null, fallback: null };
+const wstep = (n: number, kind: string, outcome: string, at: string, worker: Partial<Worker> | null, holdReason: string | null = null) => ({
+  ...step(n, kind, outcome, holdReason, at), mode: "watch", worker: worker && { ...W, ...worker },
+});
+const readTool = (n: number, tool: string, at: string) => wstep(n, "tool", "done", at, { tool, toolKind: "read", factCount: 2 });
+const WORKER_RUN = {
+  run: {
+    id: WORKER_RUN_ID, playbookKey: "idling", playbookVersion: 3, state: "held", outcome: null, reason: "worker_escalated",
+    dueAt: "2026-11-28T19:30:00Z", createdAt: "2026-11-28T18:57:00Z", endedAt: "2026-11-28T19:30:05Z",
+  },
+  steps: [
+    wstep(1, "detect", "done", "2026-11-28T18:57:00Z", null),
+    wstep(2, "verify", "held", "2026-11-28T18:58:00Z", null, "counting"),
+    wstep(3, "verify", "held", "2026-11-28T18:59:00Z", null, "counting"),
+    wstep(4, "turn", "done", "2026-11-28T19:00:00Z", { round: 1 }),
+    readTool(5, "vehicle_now", "2026-11-28T19:00:01Z"),
+    readTool(6, "driver_on_truck", "2026-11-28T19:00:01Z"),
+    readTool(7, "weather_at_truck", "2026-11-28T19:00:02Z"),
+    wstep(8, "tool", "done", "2026-11-28T19:00:03Z", { tool: "messaging_notify_driver", toolKind: "action", capability: "messaging.notify_driver" }),
+    { ...wstep(9, "act", "would_act", "2026-11-28T19:00:03Z", null), detail: { capability: "messaging.notify_driver" } },
+    wstep(10, "decide", "done", "2026-11-28T19:00:04Z", { decision: { outcome: "waiting", summary: "Idling 40 minutes at 72°F with no load stop; texted the driver to shut down.", reason: null } }),
+    wstep(11, "wait", "done", "2026-11-28T19:00:04Z", null),
+    wstep(12, "fallback", "done", "2026-11-28T19:15:00Z", { fallback: { reason: "api_error", acted: false } }),
+    wstep(13, "recheck", "done", "2026-11-28T19:15:01Z", null),
+    wstep(14, "turn", "done", "2026-11-28T19:30:00Z", { round: 1 }),
+    readTool(15, "vehicle_now", "2026-11-28T19:30:01Z"),
+    wstep(16, "decide", "done", "2026-11-28T19:30:02Z", { factCount: 1, decision: { outcome: "escalate", summary: "Still idling 70 minutes, no reply to the text.", reason: "No reply 30 minutes after the text and the engine is still on." } }),
+    wstep(17, "escalate", "held", "2026-11-28T19:30:02Z", null, "worker_escalated"),
   ],
   truncated: false,
 };

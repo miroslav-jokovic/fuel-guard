@@ -17,6 +17,7 @@ import {
   OPS_TIMELINE_MAX_STEPS,
   fetchAllPaged,
   timelineDetail,
+  timelineWorker,
   type CaseColourRun,
   type OpsMode,
   type OpsRunOutcome,
@@ -179,6 +180,7 @@ export async function readRunTimeline(admin: SupabaseClient, orgId: string, runI
     actionId: s.action_id,
     createdAt: s.created_at,
     detail: timelineDetail(s.detail),
+    worker: timelineWorker(s.kind, s.detail),
   }));
   return {
     run: {
