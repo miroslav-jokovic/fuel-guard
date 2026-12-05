@@ -1,0 +1,70 @@
+{
+ "fixture": "2026-12-03-321aa81c35",
+ "case": 18,
+ "prompt_version": "idling@3",
+ "model": "claude-opus-5-5",
+ "recorded_at": "2026-12-04T21:55:47.226Z",
+ "decided": "message",
+ "verdict": "waiting",
+ "message": "Hi, truck T5959 has been idling for 37 minutes. If the engine isn't needed, could you please turn it off, or reply and let us know why it needs to run? Thanks!",
+ "ended": {
+  "decide": {
+   "outcome": "waiting",
+   "minutes": 30,
+   "summary": "T5959 has idled 37 minutes with the driver off duty. No allowed reason applies: the break allowance has run out, it's 72°F outside, the PTO is off and the truck is not at a yard. We messaged the driver and will check again in 30 minutes."
+  }
+ },
+ "tools": [
+  {
+   "tool": "vehicle_now",
+   "outcome": "done",
+   "held": null
+  },
+  {
+   "tool": "driver_on_truck",
+   "outcome": "done",
+   "held": null
+  },
+  {
+   "tool": "weather_at_truck",
+   "outcome": "done",
+   "held": null
+  },
+  {
+   "tool": "stop_context",
+   "outcome": "done",
+   "held": null
+  },
+  {
+   "tool": "equipment",
+   "outcome": "done",
+   "held": null
+  },
+  {
+   "tool": "idling_policy",
+   "outcome": "done",
+   "held": null
+  },
+  {
+   "tool": "rule_answer",
+   "outcome": "done",
+   "held": null
+  },
+  {
+   "tool": "messaging_notify_driver",
+   "outcome": "done",
+   "held": null,
+   "input": {
+    "text": "Hi, truck {truck} has been idling for {minutes} minutes. If the engine isn't needed, could you please turn it off, or reply and let us know why it needs to run? Thanks!"
+   }
+  }
+ ],
+ "usage": {
+  "rounds": 3,
+  "inputTokens": 473,
+  "outputTokens": 575,
+  "cacheReadTokens": 17083,
+  "costMicroUsd": 17738.6
+ },
+ "worker_facts": "unknown: not in the corpus"
+}

@@ -33,7 +33,7 @@ import { router } from "./index";
 
 /** Every URL worth pinning: one per declared route, with the ambiguous pairs written out. */
 const PROBES = [
-  "/login", "/placard-calculator", "/apply/tok_123", "/apply/tok_123/videos", "/careers/silvicom", "/careers/silvicom/jobs/op_1", "/accept-invite", "/two-step", "/too-many-devices", "/pending", "/use-the-app",
+  "/login", "/placard-calculator", "/apply/tok_123", "/apply/tok_123/videos", "/consent/tok_123", "/careers/silvicom", "/careers/silvicom/jobs/op_1", "/accept-invite", "/two-step", "/too-many-devices", "/pending", "/use-the-app",
   "/forgot-password", "/reset-password",
   "/",
   "/assignments",
@@ -228,6 +228,7 @@ describe("the route table survives being split by area", () => {
       // deliberately indexable. Served on careers.silvicominc.com too (D-AP9).
       "/careers/:handle",
       "/careers/:handle/jobs/:openingId",
+      "/consent/:token", // ORC-CN1 — a driver's signed consent form; the token IS the access control
       "/developers", // API-5 — the API portal a partner reads before holding a token; built from the shared contracts, reads no server data
       "/error",
       "/forgot-password", // 0363 — asks for a reset link; the API answers one sentence for every address

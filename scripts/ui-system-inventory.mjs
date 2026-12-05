@@ -950,6 +950,8 @@ function verifyAdoption() {
     "ApplyDoorPage.vue",
     // HW8a: the orientation videos on the same applicant link, in the same ApplyLayout — the same reason.
     "ApplyVideosPage.vue",
+    // ORC-CN1: a driver's signed consent form, on a public link in the same ApplyLayout, for somebody with no session.
+    "DriverConsentFormPage.vue",
     // APPLY-PAGE-PLAN AP3: the public careers list and job, in the same ApplyLayout for somebody with no session.
     // The same no-workspace reason, and one of their own: a header's breadcrumb walks into the office app, which
     // the careers host (D-AP9) does not serve.

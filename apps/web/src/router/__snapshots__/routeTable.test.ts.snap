@@ -27,6 +27,13 @@ exports[`the route table survives being split by area > resolution 1`] = `
     "url": "/apply/tok_123/videos",
   },
   {
+    "name": "driver-consent-form",
+    "params": {
+      "token": "tok_123",
+    },
+    "url": "/consent/tok_123",
+  },
+  {
     "name": "careers",
     "params": {
       "handle": "silvicom",
@@ -1028,6 +1035,17 @@ exports[`the route table survives being split by area > route table 1`] = `
     "name": "driver-qualification",
     "path": "/compliance/:id",
     "redirect": "fn",
+  },
+  {
+    "meta": {
+      "layout": "apply",
+      "noindex": true,
+      "public": true,
+      "title": "Texts and calls",
+    },
+    "name": "driver-consent-form",
+    "path": "/consent/:token",
+    "redirect": null,
   },
   {
     "meta": {

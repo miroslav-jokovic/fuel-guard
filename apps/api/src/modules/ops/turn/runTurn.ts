@@ -113,6 +113,17 @@ export async function runTurn(d: OpsRunnerDeps, x: TurnInput): Promise<TurnOutco
     return fallback("budget", false);
   }
 
+  // The worker's own facts, once per turn (`OpsWorkerRuntime.prepare`): past the budget, so a turn that cannot run
+  // reads nothing more. A throw leaves the run's facts as they were — the worker's tools then say unknown.
+  let read = x.read;
+  if (w.prepare) {
+    try {
+      read = { ...x.read, facts: await w.prepare(x.read.facts, run, x.now) };
+    } catch (e) {
+      console.error(`[ops] turn prepare failed for run ${run.id}; the worker reads the run's facts only:`, e instanceof Error ? e.message : e);
+    }
+  }
+
   // What the turn has read (D-ORC69 cites these by id) and when, in tool order; what it has acted on.
   const facts = new Map<string, OpsFact & { seq: number }>();
   const taken = new Set<string>();
@@ -123,14 +134,14 @@ export async function runTurn(d: OpsRunnerDeps, x: TurnInput): Promise<TurnOutco
   const subjectDrivers = new Set(x.codePlan.map((a) => a.driverId).filter((id): id is string => id !== null));
   const registry = d.registry ?? ACTION_REGISTRY;
   let toolErrors = 0;
-  const h = (): HarnessContext => ({ run, pb, read: x.read, subjectDrivers, facts, taken, registry, store: d.store, ...(d.suppression ? { suppression: d.suppression } : {}), now: d.now() });
+  const h = (): HarnessContext => ({ run, pb, read, subjectDrivers, facts, taken, registry, store: d.store, ...(d.suppression ? { suppression: d.suppression } : {}), now: d.now() });
 
   const reads = new Map(w.readTools.map((t) => [t.def.key, t]));
   const actions = new Map(w.actionTools.map((t) => [toolName(t.key), t]));
   const tools: TurnTool[] = [
     ...w.readTools.filter((t) => card.tools.read.includes(t.def.key)).map((t) => ({ name: t.def.key, description: t.def.description, inputSchema: strictToolSchema(t.def.input, t.def.key) })),
     ...w.actionTools.filter((t) => card.tools.action.includes(t.key)).map((t) => ({ name: toolName(t.key), description: t.description, inputSchema: strictToolSchema(t.input, t.key) })),
-    { name: DECIDE, description: `End this turn. Exactly one of: ${OPS_DECIDE_OUTCOMES.join(", ")}. resolved and legit must cite the ids of facts you read in this turn; resolved needs one read after your last action. waiting is clamped to ${card.recheckMin.min}–${card.recheckMin.max} minutes.`, inputSchema: strictToolSchema(opsDecideWireSchema, DECIDE) },
+    { name: DECIDE, description: `End this turn. Exactly one of: ${OPS_DECIDE_OUTCOMES.join(", ")}. resolved and legit must cite the ids of facts you read in this turn; resolved needs one read after your last action. waiting is clamped to ${card.recheckMin.min}–${card.recheckMin.max} minutes. Fill the fields your outcome uses — resolved: factIds; waiting: minutes; escalate: reason; legit: reason and factIds — and set the others to null.`, inputSchema: strictToolSchema(opsDecideWireSchema, DECIDE) },
   ];
 
   const callTool = async (name: string, input: unknown) => {
@@ -138,7 +149,7 @@ export async function runTurn(d: OpsRunnerDeps, x: TurnInput): Promise<TurnOutco
     const key = `tool_${toolSeq}`;
     const readTool = reads.get(name);
     if (readTool && card.tools.read.includes(name)) {
-      const out = readTool.read(x.read.facts);
+      const out = readTool.read(read.facts);
       for (const f of out.facts) facts.set(f.id, { ...f, seq: toolSeq });
       await rec(key, "tool", "done", { detail: { tool: name, kind: "read", factIds: out.facts.map((f) => f.id) } });
       return { content: out.facts.map(({ id, text, observedAt }) => ({ id, text, observedAt })) };
@@ -147,7 +158,7 @@ export async function runTurn(d: OpsRunnerDeps, x: TurnInput): Promise<TurnOutco
     const verdict = await checkAction(h(), actionTool, actionTool?.key ?? name, input);
     if (!verdict.ok) {
       toolErrors += 1;
-      await rec(key, "tool", "held", { holdReason: verdict.check, detail: { tool: name, kind: "action", input, held: verdict.check } });
+      await rec(key, "tool", "held", { holdReason: verdict.check, detail: { tool: name, kind: "action", input, held: verdict.check, why: verdict.words } });
       return { content: { refused: verdict.check, why: verdict.words }, isError: true };
     }
     await rec(key, "tool", "done", { detail: { tool: name, kind: "action", input, capability: verdict.planned.capability } });
@@ -184,7 +195,7 @@ export async function runTurn(d: OpsRunnerDeps, x: TurnInput): Promise<TurnOutco
   const system = w.system();
   const out = await runToolTurn({
     client: turnDeps.client, model: turnDeps.model, effort: card.effort, system: system.text, promptVersion: system.version,
-    opening: w.opening(x.read.facts, run), tools, finalTool: DECIDE, maxToolCalls: card.maxToolCalls,
+    opening: w.opening(read.facts, run), tools, finalTool: DECIDE, maxToolCalls: card.maxToolCalls,
     validateFinal, callTool,
     onRound: async (ai) => {
       rounds += 1;

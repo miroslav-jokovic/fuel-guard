@@ -13,16 +13,23 @@ const view = (o: Partial<DriverContactConsentView> = {}): DriverContactConsentVi
   texts: { state: "none", at: null, method: null },
   calls: { state: "none", at: null, method: null },
   lineStopped: false,
+  // The API's script for this carrier (audit SHOULD-FIX): the page shows these words, never its own copy.
+  script: {
+    texts: { read: "\"This is [your name] from Silvicom Inc. … Reply STOP to end, HELP for help. Do you agree?\"", confirm: "They agreed to texts.", version: "texts-v9" },
+    calls: { read: "\"And may we also call you with an automated assistant?\"", confirm: "They agreed to calls.", version: "calls-v9" },
+  },
   ...o,
 });
 const state = vi.hoisted(() => ({ data: null as unknown, manages: true, views: true }));
 const record = vi.hoisted(() => ({ isPending: { value: false }, mutateAsync: vi.fn(async (_v: unknown) => ({})) }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const makeLink = vi.hoisted(() => ({ isPending: { value: false }, mutateAsync: vi.fn(async (_id: string) => ({ url: "https://360.example/consent/Abcdefghijklmnopqrstuv_-", expiresAt: "2027-01-03T15:00:00Z" })) }));
 const stopRec = vi.hoisted(() => ({ isPending: { value: false }, mutateAsync: vi.fn(async (_v: unknown) => ({})) }));
 vi.mock("@/composables/useDriverContactConsent", () => ({
   useDriverContactConsent: () => ({ data: ref(state.data), isError: ref(false) }),
   useRecordVerbalConsent: () => record,
   useRecordOfficeStop: () => stopRec,
+  useMakeConsentLink: () => makeLink,
 }));
 vi.mock("@/stores/toast", () => ({ useToastStore: () => toast }));
 vi.mock("@/stores/session", () => ({ useSessionStore: () => ({ can: () => state.manages, canView: () => state.views }) }));
@@ -43,8 +50,8 @@ describe("DriverContactConsent", () => {
     expect(w.text()).toContain("Agreed");
     expect(w.text()).toContain("Not asked");
     await w.get("[data-test='record-consent']").trigger("click");
-    expect(w.get("[data-test='consent-script']").text()).toContain("Reply STOP to end");
-    expect(w.text()).toContain("automated assistant");
+    expect(w.get("[data-test='consent-script']").text()).toContain("from Silvicom Inc.");
+    expect(w.get("[data-test='consent-calls-question']").text()).toContain("automated assistant");
   });
 
   it("sends texts and calls as two answers — a calls-only yes stays calls-only", async () => {
@@ -54,7 +61,8 @@ describe("DriverContactConsent", () => {
     await w.get("input[data-test='consent-calls']").setValue(true);
     await w.get("[data-test='consent-save']").trigger("click");
     await flushPromises();
-    expect(record.mutateAsync).toHaveBeenCalledWith({ driverId: "d-1", input: { texts: false, calls: true } });
+    // The versions of the words on screen go back with the answer, so the API can refuse words that moved.
+    expect(record.mutateAsync).toHaveBeenCalledWith({ driverId: "d-1", input: { texts: false, calls: true, versions: { texts: "texts-v9", calls: "calls-v9" } } });
     expect(toast.success).toHaveBeenCalled();
   });
 
@@ -72,10 +80,26 @@ describe("DriverContactConsent", () => {
     const loading = mount(DriverContactConsent, { props: { driver } });
     expect(loading.find("[data-test='contact-consent']").exists()).toBe(true);
     expect(loading.text()).not.toContain("Could not read");
-    for (const bad of [{}, { texts: { state: "granted", at: null, method: null } }, "<html>"]) {
+    const { script: _script, ...noScript } = view();
+    for (const bad of [{}, { texts: { state: "granted", at: null, method: null } }, "<html>", noScript]) {
       state.data = bad;
       expect(mount(DriverContactConsent, { props: { driver } }).text()).toContain("Could not read the consent");
     }
+  });
+
+  it("hands the office a link to the signed form, to copy — never a send button (ORC-CN1)", async () => {
+    const w = mount(DriverContactConsent, { props: { driver } });
+    await w.get("[data-test='make-consent-link']").trigger("click");
+    await flushPromises();
+    expect(makeLink.mutateAsync).toHaveBeenCalledWith("d-1");
+    expect(w.get("[data-test='consent-link-url']").text()).toContain("/consent/");
+    expect(w.get("[data-test='consent-link']").text()).toContain("Do not text it");
+  });
+
+  it("offers no form link for a driver without a mobile number", () => {
+    state.data = view({ phone: null });
+    const w = mount(DriverContactConsent, { props: { driver } });
+    expect(w.get("[data-test='make-consent-link']").attributes("disabled")).toBeDefined();
   });
 
   it("anybody who sees the row can record that the driver asked us to stop, per channel (B4)", async () => {

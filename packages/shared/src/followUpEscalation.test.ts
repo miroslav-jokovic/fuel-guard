@@ -77,6 +77,12 @@ describe("nextRung — each rung once, on an open unresolved case", () => {
     expect(nextRung(kase({ escalationLevel: 1 }), exhausted, LADDER, at(5))).toEqual({ take: false, why: "not_due" });
   });
 
+  it("a run an AI worker escalated (worker_escalated) pulls rung 1 forward too, red under its own reason (ORC-C5)", () => {
+    const handed = run({ state: "held", reason: "worker_escalated" });
+    expect(nextRung(kase(), handed, LADDER, at(1))).toMatchObject({ take: true, level: 1, ring: true, colourAfter: { colour: "red", reason: "worker_escalated" } });
+    expect(nextRung(kase({ escalationLevel: 1 }), handed, LADDER, at(1))).toEqual({ take: false, why: "not_due" });
+  });
+
   it("a run held at a limit climbs on the clock; one with no executor climbs but stays yellow, so its rung is written without a ring", () => {
     expect(nextRung(kase(), run({ state: "held", reason: "driver_limit" }), LADDER, at(29))).toEqual({ take: false, why: "not_due" });
     expect(nextRung(kase(), run({ state: "held", reason: "driver_limit" }), LADDER, at(30))).toMatchObject({ take: true, level: 1 });

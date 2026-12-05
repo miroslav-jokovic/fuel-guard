@@ -41,13 +41,20 @@ const tenDigits = (p: string) => p.replace(/\D/g, "").slice(-10);
  * sender does not know who it texted (the driver-operations line is keyed by number, D-TR19). Several
  * matches stay unattributed rather than guessed: a message on the wrong driver's history is worse than one
  * recorded against the number alone.
+ *
+ * `strict` (the driver line's consent gate): a read error THROWS instead of answering "nobody" — a gate that
+ * cannot tell whose number it is must not fall back to the looser number-only rule. Attribution stays lenient: a
+ * ledger row recorded against the number alone is the honest fallback there.
  */
-export async function driverForPhone(admin: SupabaseClient, orgId: string, phone: string): Promise<string | null> {
+export async function driverForPhone(admin: SupabaseClient, orgId: string, phone: string, strict = false): Promise<string | null> {
   const digits = tenDigits(phone);
   if (digits.length !== 10) return null;
   const { data, error } = await admin.from("drivers").select("id, phone")
     .eq("org_id", orgId).ilike("phone", `%${digits.slice(-4)}%`).limit(50);
-  if (error) return null;
+  if (error) {
+    if (strict) throw new Error(`drivers: ${error.message}`);
+    return null;
+  }
   const hits = ((data ?? []) as Array<{ id: string; phone: string | null }>).filter((d) => d.phone && tenDigits(d.phone) === digits);
   return hits.length === 1 ? hits[0]!.id : null;
 }

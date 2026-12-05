@@ -34,9 +34,15 @@ describe("the AI worker contract", () => {
   });
 
   it("shows the model the same four decide branches as the contract validates, without strict's refused bounds", () => {
-    const branches = (schema: typeof opsDecideWireSchema | typeof opsDecideSchema) => schema.options.map((o) => o.shape.outcome.value).sort();
-    expect(branches(opsDecideWireSchema)).toEqual([...OPS_DECIDE_OUTCOMES].sort());
-    expect(branches(opsDecideSchema)).toEqual([...OPS_DECIDE_OUTCOMES].sort());
-    for (const o of opsDecideWireSchema.options) expect(Object.keys(o.shape).sort()).toEqual(Object.keys(opsDecideSchema.options.find((x) => x.shape.outcome.value === o.shape.outcome.value)!.shape).sort());
+    expect(opsDecideWireSchema.shape.outcome.options).toEqual([...OPS_DECIDE_OUTCOMES]);
+    expect(opsDecideSchema.options.map((o) => o.shape.outcome.value).sort()).toEqual([...OPS_DECIDE_OUTCOMES].sort());
+    // Every branch's fields are on the wire object, so whatever branch the model picks it can fill.
+    const wire = Object.keys(opsDecideWireSchema.shape);
+    for (const o of opsDecideSchema.options) for (const k of Object.keys(o.shape)) expect(wire).toContain(k);
+  });
+
+  it("a wire answer, nulls and all, is held to the contract's branch", () => {
+    expect(opsDecideSchema.safeParse({ outcome: "waiting", summary: "recheck", minutes: 15, reason: null, factIds: null })).toMatchObject({ success: true, data: { outcome: "waiting", minutes: 15 } });
+    expect(opsDecideSchema.safeParse({ outcome: "resolved", summary: "gone", minutes: null, reason: null, factIds: null }).success).toBe(false);
   });
 });

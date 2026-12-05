@@ -185,10 +185,16 @@ function checkWorker(dir, b, n) {
     const recDir = join(at, "recordings");
     const recs = existsSync(recDir) ? readdirSync(recDir).filter((f) => f.endsWith(".json")) : [];
     if (recs.length === 0) say(`its runtime hands the runner a worker, but there is no model recording under ${version} (recordings/)`);
+    const labelled = new Set(existsSync(labelsPath) ? (JSON.parse(readFileSync(labelsPath, "utf8")).cases ?? []).map((c) => c.fixture) : []);
     for (const f of recs) {
-      const r = JSON.parse(readFileSync(join(recDir, f), "utf8"));
+      const text = readFileSync(join(recDir, f), "utf8");
+      const r = JSON.parse(text);
       if (r.prompt_version !== version) say(`recordings/${f} was recorded under ${r.prompt_version}, not ${version}`);
       if (!r.model || r.model === "pending") say(`recordings/${f} claims a model recording but holds none`);
+      if (`${r.fixture}.json` !== f || !labelled.has(r.fixture)) say(`recordings/${f} is not a recording of a labelled stop`);
+      // The repository is public: a recording is the model's words about an anonymised stop, and must stay that.
+      if (/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(text)) say(`recordings/${f} holds a UUID (the repository is public)`);
+      if (/\+1\d{10}/.test(text)) say(`recordings/${f} holds a phone number (the repository is public)`);
     }
     const base = join(at, "baseline.json");
     if (!existsSync(base)) say("its runtime hands the runner a worker, but baseline.json is missing");
@@ -214,7 +220,11 @@ function selfTestPlaybooks() {
     ["a skipped replay", (d) => edit(d, `${b}.replay.test.ts`, (s) => s.replace("it.each(", "it.skip.each(")), /skips, focuses or defers/],
     ["a newer prompt nobody reads", (d) => writeFileSync(join(d, b, "prompt.v99.md"), "prompt"), /prompt\.ts does not read prompt\.v99\.md/],
     ["a labelled case naming no fixture", (d) => edit(d, "labels.json", (s) => s.replace(/"fixture": "[^"]+"/, '"fixture": "no-such-fixture"')), /names a fixture that does not exist/],
-    ["a worker wired into the runner with no recording", (d) => edit(d, "runtime.ts", (s) => s.replace("    contract:", "    worker: null as never,\n    contract:")), /hands the runner a worker, but there is no model recording/],
+    ["a worker wired into the runner with no recording", (d) => rmSync(join(d, b, "recordings"), { recursive: true, force: true }), /hands the runner a worker, but there is no model recording/],
+    ["no baseline for the wired worker", (d) => rmSync(join(d, b, "baseline.json")), /baseline\.json is missing/],
+    ["a recording under an older prompt", (d) => { const r = readdirSync(join(d, b, "recordings"))[0]; edit(d, `recordings/${r}`, (s) => s.replace(/"prompt_version": "[^"]+"/, '"prompt_version": "idling@1"')); }, /was recorded under idling@1/],
+    ["a recording holding a UUID", (d) => { const r = readdirSync(join(d, b, "recordings"))[0]; edit(d, `recordings/${r}`, (s) => s.replace(/"verdict": "/, '"verdict": "7c636caa-f810-4bee-9b69-857c6fc5d7ce ')); }, /recordings\/.* holds a UUID/],
+    ["a recording of no labelled stop", (d) => { const r = readdirSync(join(d, b, "recordings"))[0]; edit(d, `recordings/${r}`, (s) => s.replace(/"fixture": "[^"]+"/, '"fixture": "elsewhere"')); }, /is not a recording of a labelled stop/],
   ];
   let failed = 0;
   const clean = checkPlaybooks(fresh());

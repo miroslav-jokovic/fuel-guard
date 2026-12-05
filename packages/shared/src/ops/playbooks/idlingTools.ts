@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { IDLE_HISTORY_DAYS } from "./idlingWorkerFacts.js";
 import { metersBetween } from "../../idleEngine/timeline.js";
 import { IDLE_THRESHOLD_DEFAULTS } from "../../idleScoring.js";
 import {
@@ -95,6 +96,8 @@ export const vehicleNowSchema = z.object({
   moved_m_from_start: z.number(),
   sample_age_min: z.number(),
   sample_fresh: z.boolean(),
+  /** Samsara's fuel level now; null when the truck does not report one or the turn did not read it. */
+  fuel_percent: z.number().nullable(),
 }).strict();
 
 export function vehicleNow(f: OpenIdlingFacts): z.infer<typeof vehicleNowSchema> {
@@ -108,6 +111,7 @@ export function vehicleNow(f: OpenIdlingFacts): z.infer<typeof vehicleNowSchema>
     moved_m_from_start: Math.round(metersBetween(e.startedAt, e.latest)),
     sample_age_min: minutesSince(e.latest.sampledAt, nowOf(f)),
     sample_fresh: nowOf(f).getTime() - Date.parse(e.latest.sampledAt) <= POSITION_FRESH_MS,
+    fuel_percent: f.worker?.fuel ? Math.round(f.worker.fuel.percent) : null,
   };
 }
 
@@ -121,6 +125,9 @@ export const driverSchema = z.object({
   others_on_truck: z.number(),
   has_phone: z.boolean(),
   texts_consent: z.enum(["agreed", "stopped", "none"]).nullable(),
+  /** Per channel, from the consent record (CN0, D-ORC72): granted, revoked, or never asked; null when not read. */
+  consent_texts: z.enum(["granted", "revoked", "none"]).nullable(),
+  consent_calls: z.enum(["granted", "revoked", "none"]).nullable(),
   messages_today: z.number(),
 }).strict();
 
@@ -136,6 +143,8 @@ export function driverOnTruck(f: OpenIdlingFacts): z.infer<typeof driverSchema> 
     others_on_truck: hos?.othersOnTruck ?? 0,
     has_phone: !!g.driver?.phone,
     texts_consent: g.driver?.consent ?? null,
+    consent_texts: f.worker?.consent?.texts ?? null,
+    consent_calls: f.worker?.consent?.calls ?? null,
     messages_today: g.driver?.idleTextsToday.length ?? 0,
   };
 }
@@ -179,10 +188,35 @@ export function stopContext(f: OpenIdlingFacts): z.infer<typeof stopContextSchem
   };
 }
 
-export const equipmentSchema = z.object({ has_apu: z.boolean().nullable(), pto_active: z.boolean().nullable() }).strict();
+export const equipmentSchema = z.object({
+  has_apu: z.boolean().nullable(),
+  pto_active: z.boolean().nullable(),
+  has_optimized_idle: z.boolean().nullable(),
+  trailer_type: z.string().nullable(),
+  trailer_is_reefer: z.boolean().nullable(),
+}).strict();
 
 export function equipment(f: OpenIdlingFacts): z.infer<typeof equipmentSchema> {
-  return { has_apu: f.gate.hasApu, pto_active: f.gate.ptoActive };
+  const t = f.worker?.trailer ?? null;
+  return { has_apu: f.gate.hasApu, pto_active: f.gate.ptoActive, has_optimized_idle: f.worker?.hasOptimizedIdle ?? null, trailer_type: t?.type ?? null, trailer_is_reefer: t?.isReefer ?? null };
+}
+
+const periodSchema = z.object({ stops: z.number(), idle_hours: z.number() }).strict();
+export const idleHistorySchema = z.object({
+  known: z.boolean(),
+  days: z.number(),
+  truck: periodSchema.nullable(),
+  driver: periodSchema.nullable(),
+  truck_idled_here_before: z.number().nullable(),
+}).strict();
+
+/** The last 30 days' idle stops for this truck and driver, and how often the truck idled where it stands (§5). */
+export function idleHistory(f: IdlingFacts): z.infer<typeof idleHistorySchema> {
+  const h = f.worker?.history;
+  const period = (p: { stops: number; idleHours: number } | null) => (p ? { stops: p.stops, idle_hours: p.idleHours } : null);
+  return h
+    ? { known: true, days: h.days, truck: period(h.truck), driver: period(h.driver), truck_idled_here_before: h.truckHereBefore }
+    : { known: false, days: IDLE_HISTORY_DAYS, truck: null, driver: null, truck_idled_here_before: null };
 }
 
 export const ruleAnswerSchema = z.object({
@@ -206,6 +240,7 @@ export const IDLING_READ_TOOLS = [
   { name: "driver_on_truck", purpose: "The driver logged into the truck: HOS duty status and its age, team, phone, texts consent, messages today.", output: driverSchema, read: driverOnTruck },
   { name: "weather_at_truck", purpose: "Outside air temperature at the truck and whether it is outside the ruled comfort band.", output: weatherSchema, read: weatherAtTruck },
   { name: "stop_context", purpose: "Whether the truck is in our yard or near a stop of its own load, with the stop's window.", output: stopContextSchema, read: stopContext },
-  { name: "equipment", purpose: "Whether the truck has an APU and whether its PTO is engaged.", output: equipmentSchema, read: equipment },
+  { name: "equipment", purpose: "Whether the truck has an APU, optimized idle, an engaged PTO, and its trailer's type.", output: equipmentSchema, read: equipment },
+  { name: "idle_history", purpose: "The truck's and driver's idle stops in the last 30 days, and the truck's earlier stops here.", output: idleHistorySchema, read: idleHistory },
   { name: "rule_answer", purpose: "What the fixed idle-text rule answers for these facts (the fallback when you cannot decide).", output: ruleAnswerSchema, read: ruleAnswer },
 ] as const;

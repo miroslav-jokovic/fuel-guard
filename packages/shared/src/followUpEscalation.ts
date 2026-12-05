@@ -3,6 +3,7 @@ import type { FollowUpSeverity } from "./followUpRules.js";
 import type { AlertMember, AlertRelationTargets } from "./alertRouting.js";
 import { caseColour, type CaseColourCase, type CaseColourRun, type CaseColourVerdict } from "./followUpCaseColour.js";
 import type { OpsEscalationRung } from "./ops/playbookContract.js";
+import { OPS_WORKER_ESCALATED } from "./ops/worker.js";
 
 /**
  * The escalation ladder, as a step a case takes (OPERATIONS-ORCHESTRATOR-PLAN D-ORC22, Q-ORC8, Q-ORC12;
@@ -28,7 +29,8 @@ import type { OpsEscalationRung } from "./ops/playbookContract.js";
  *    first seen — so "30 minutes" means 30 minutes of a problem, not 30 minutes since the last rung. A tick
  *    that was missed catches up one rung per tick; each rung is still taken, recorded and rung ONCE (the
  *    door makes a replayed rung a no-op, 0695), so nobody on rung 2 is skipped because rung 3 is also due.
- * 5. One exception to the clock: a run held `attempts_exhausted` pulls the FIRST rung forward — due at once.
+ * 5. One exception to the clock: a run held `attempts_exhausted` — or `worker_escalated`, an AI worker's
+ *    `decide: escalate` (ORC-C5, the W1 hand-over) — pulls the FIRST rung forward — due at once.
  *    The playbook did all it may and the problem is still there (ORC-K3 hands that held run to this step);
  *    waiting out rung 1's minutes would only delay the person who must act now. Only rung 1: the run stays
  *    held, so pulling every rung forward would ring the whole ladder in as many minutes. Later rungs keep
@@ -87,7 +89,7 @@ export function nextRung(
   const level = c.escalationLevel + 1;
   const rung = ladder[level - 1];
   if (!rung) return { take: false, why: "top_of_ladder" };
-  const exhausted = level === 1 && run?.state === "held" && run.reason === "attempts_exhausted";
+  const exhausted = level === 1 && run?.state === "held" && (run.reason === "attempts_exhausted" || run.reason === OPS_WORKER_ESCALATED);
   if (!exhausted && !opts.pullForward && nowMs - Date.parse(c.firstAt) < rung.afterMin * 60_000) return { take: false, why: "not_due" };
   const colourAfter = caseColour({ ...c, escalationLevel: level }, run, nowMs);
   return { take: true, level, toRole: rung.toRole, afterMin: rung.afterMin, colourAfter, ring: colourAfter.colour === "red" };
