@@ -132,15 +132,33 @@ describe("OperationsSettingsPage", () => {
     expect(button(w, "automation-idling").text()).toBe("Idling");
     expect(button(w, "automation-switch-idling").text()).toBe("Shadow");
     expect(button(w, "automation-shadow-idling").text()).toBe("2 of 3");
-    expect(button(w, "automation-trucks-idling").text()).toBe("No trucks yet");
+    // In Shadow the pilot list is never read: every truck is watched (`effectiveMode`, coordinator's check 12-05).
+    expect(button(w, "automation-trucks-idling").text()).toBe("All trucks (Shadow)");
     // D-ORC58's figures, one per cell, as the API read them for the row — never recounted here.
     expect(["closedAlone", "escalated"].map((k) => button(w, `automation-${k}-idling`).text())).toEqual(["12", "2"]);
     expect(button(w, "automation-ai-idling").text()).toBe("$0.84");
   });
 
+  it("names the pilot list only once a worker is On, and no trucks when it is Off", async () => {
+    const at = (mode: "act" | "off", pilot: string[]) => view({ settings: { ...view().settings, pilotVehicleIds: pilot }, effective: { ...view().effective, mode } });
+    apiFetch.mockImplementation(answer(at("act", [])));
+    expect(button(await render("/settings/operations"), "automation-trucks-idling").text()).toBe("No trucks yet");
+    apiFetch.mockImplementation(answer(at("act", ["v1", "v2"])));
+    expect(button(await render("/settings/operations"), "automation-trucks-idling").text()).toBe("2 trucks");
+    apiFetch.mockImplementation(answer(at("off", ["v1"])));
+    expect(button(await render("/settings/operations"), "automation-trucks-idling").text()).toBe("None (Off)");
+  });
+
+  it("titles the table as a section, as Follow-up rules does — not an uppercase label", async () => {
+    apiFetch.mockImplementation(answer(view()));
+    const h = (await render("/settings/operations")).find("h2.text-lg");
+    expect(h.text()).toBe("AI workers");
+    expect(h.classes()).not.toContain("uppercase");
+  });
+
   it("shows every-truck coverage, and a worker whose Shadow start is not named as not counted", async () => {
     apiFetch.mockImplementation(
-      answer(view({ settings: { ...view().settings, pilotAll: true }, aiToday: { playbookMicroUsd: 840_000, orgMicroUsd: 3_100_000, ceilingMicroUsd: 25_000_000 }, shadowDays: { counted: 0, since: null, needed: 3 } })),
+      answer(view({ settings: { ...view().settings, pilotAll: true }, effective: { ...view().effective, mode: "act" }, aiToday: { playbookMicroUsd: 840_000, orgMicroUsd: 3_100_000, ceilingMicroUsd: 25_000_000 }, shadowDays: { counted: 0, since: null, needed: 3 } })),
     );
     const w = await render("/settings/operations");
     expect(button(w, "automation-trucks-idling").text()).toBe("Every truck");

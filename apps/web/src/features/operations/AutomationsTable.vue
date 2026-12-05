@@ -63,6 +63,7 @@ const WEEK_KEYS = ["closedAlone", "escalated"] as const;
 
 <template>
   <SettingsSection
+    heading="title"
     title="AI workers"
     description="Each worker's switch, its days in Shadow of the 3 needed before it may be switched On, what it did in the last seven days, and the AI budget it used today. Open one to change its trucks and limits."
   >
@@ -89,7 +90,7 @@ const WEEK_KEYS = ["closedAlone", "escalated"] as const;
         <span v-if="r(row).view?.shadowDays" :data-test="`automation-shadow-${r(row).key}`">{{ shadowDaysWords(r(row).view!.shadowDays!) }}</span>
       </template>
       <template #cell-trucks="{ row }">
-        <span v-if="r(row).view" class="text-ink-secondary" :data-test="`automation-trucks-${r(row).key}`">{{ vehicleListWords(r(row).view!.settings) }}</span>
+        <span v-if="r(row).view" class="text-ink-secondary" :data-test="`automation-trucks-${r(row).key}`">{{ vehicleListWords(r(row).view!) }}</span>
       </template>
       <template v-for="k in WEEK_KEYS" :key="k" #[`cell-${k}`]="{ row }">
         <span v-if="r(row).view?.week" :data-test="`automation-${k}-${r(row).key}`">{{ r(row).view!.week![k] }}</span>

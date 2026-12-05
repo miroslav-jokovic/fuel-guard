@@ -32,6 +32,10 @@ test("the Automations list shows each worker as a card of short values — switc
   await expect(page.locator("[data-test='automation-shadow-idling']").first()).toHaveText("2 of 3");
   await expect(page.locator("[data-test='automation-closedAlone-idling']").first()).toHaveText("12");
   await expect(page.locator("[data-test='automation-ai-idling']").first()).toHaveText("$0.84");
+  // In Shadow every truck is watched (`effectiveMode` never reads the pilot list there) — never "No trucks yet".
+  await expect(page.locator("[data-test='automation-trucks-idling']").first()).toHaveText("All trucks (Shadow)");
+  // A section title, as Follow-up rules' "Samsara warnings" — not an uppercase label.
+  await expect(page.getByRole("heading", { name: "AI workers", level: 2 })).toHaveCSS("text-transform", "none");
   expect(stub.calls.filter((c) => c.method !== "GET")).toEqual([]);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow, "the page scrolls sideways").toBeLessThanOrEqual(0);
