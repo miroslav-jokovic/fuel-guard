@@ -103,6 +103,17 @@ describe("SubjectFile", () => {
     expect(dt.findAll("button").some((b) => b.attributes("aria-label")?.startsWith("View"))).toBe(false);
   });
 
+  it("draws a missing restricted item as a short card with the lock on a line, not a picture-sized box", async () => {
+    const { w } = await mountFile({
+      rows: [row({ key: "clearinghouse", group: "hiring", state: "missing", restricted: true })],
+    });
+    const card = w.find("[data-test=paper-clearinghouse]");
+    expect(card.text()).toContain("Missing");
+    expect(card.text()).toContain("Restricted");
+    expect(card.find(".aspect-\\[3\\/4\\]").exists()).toBe(false);
+    expect(card.findComponent({ name: "FileDropzone" }).exists()).toBe(false);
+  });
+
   it("opens a paper from its thumbnail", async () => {
     const { w } = await mountFile();
     await w.find("[data-test=paper-cdl]").find('button[aria-label="View cdl"]').trigger("click");

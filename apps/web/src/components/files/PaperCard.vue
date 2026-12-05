@@ -20,7 +20,10 @@ import type { RequirementRow } from "./RequirementTable.vue";
  * who may not file it sees an empty box that says so, and no control the API would refuse.
  *
  * Restricted evidence (Phase G, D-DQ15) draws a lock and no thumbnail: the STATE stays visible to
- * everyone, the paper does not.
+ * everyone, the paper does not. The picture-sized lock is drawn only where a paper EXISTS (any state
+ * but missing) — it says "there is a paper here you may not see". A missing restricted item has no
+ * paper to withhold, so it is a short card with the lock on a line (staging walk 2026-12-05: five of a
+ * fleet manager's eleven hiring cards were grey boxes standing in for papers that did not exist).
  */
 const props = defineProps<{
   row: RequirementRow;
@@ -47,6 +50,8 @@ const dateLine = computed(() => {
   return null;
 });
 const hasPaper = computed(() => Boolean(props.row.documentUrl));
+/** A restricted item with a paper behind it — the API withholds the paper, not the fact of it. */
+const lockedPaper = computed(() => props.row.restricted && props.row.state !== "missing");
 /** A card with no paper that this reader may file a scan as (the caller's drop list, D-DQ15). */
 const dropTarget = computed(() => !hasPaper.value && !props.row.restricted && props.canManage && props.canDrop);
 const recordLabel = computed(() => (props.row.state === "missing" ? "Record dates" : "Renew"));
@@ -57,8 +62,8 @@ const uploadAccept = acceptFor(DOCUMENT_CONTENT_TYPES);
   <BaseCard as="article" padding="none" class="relative flex overflow-hidden sm:flex-col" :data-test="`paper-${row.key}`">
     <!-- A phone draws the card as a row (thumbnail beside the words, one card per line) — two columns
          of 170 px cut every label to one word (browser pass 2026-12-05, 390 px). -->
-    <div v-if="row.restricted || hasPaper" class="aspect-[3/4] w-20 shrink-0 bg-surface-subtle sm:aspect-[4/3] sm:w-auto">
-      <div v-if="row.restricted" class="flex h-full flex-col items-center justify-center gap-1 text-ink-muted">
+    <div v-if="lockedPaper || (hasPaper && !row.restricted)" class="aspect-[3/4] w-20 shrink-0 bg-surface-subtle sm:aspect-[4/3] sm:w-auto">
+      <div v-if="lockedPaper" class="flex h-full flex-col items-center justify-center gap-1 text-ink-muted">
         <AppIcon :icon="LockIcon" class="size-6" aria-hidden="true" />
         <span class="text-xs">Restricted</span>
       </div>
@@ -103,6 +108,10 @@ const uploadAccept = acceptFor(DOCUMENT_CONTENT_TYPES);
         <p v-if="dropTarget" class="flex items-center gap-1 text-xs font-medium text-link">
           <AppIcon :icon="ArrowUpTrayIcon" class="size-3.5" aria-hidden="true" />
           {{ busy ? "Uploading…" : "Drop or click to upload" }}
+        </p>
+        <p v-else-if="row.restricted && !lockedPaper" class="flex items-center gap-1 text-xs text-ink-tertiary">
+          <AppIcon :icon="LockIcon" class="size-3.5" aria-hidden="true" />
+          Restricted — filed by someone with access
         </p>
         <p v-else-if="!hasPaper && !row.restricted" class="text-xs text-ink-tertiary">No paper on file</p>
       </div>

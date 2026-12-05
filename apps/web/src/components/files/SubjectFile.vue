@@ -126,7 +126,9 @@ const answered = computed(() => !props.loading && !props.error);
               {{ f.label }}
               <span class="text-xs font-normal text-ink-muted">{{ f.onFile }} of {{ f.required }} on file</span>
             </h3>
-            <ul class="grid grid-cols-1 gap-3 sm:flex sm:flex-wrap">
+            <!-- `sm:items-start`: each card keeps its own height. Stretched to the row's tallest, a short
+                 missing card became a tall empty dashed box beside a thumbnail (staging walk 2026-12-05). -->
+            <ul class="grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-start">
               <li v-for="row in f.rows" :key="row.key" class="flex sm:w-48">
                 <PaperCard
                   class="w-full"
