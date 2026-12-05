@@ -16,7 +16,7 @@ import {
 } from "@silvicom/shared";
 import type { Env } from "../../../env.js";
 import { emailOnRoute, keysAlreadySent, notify, readAlertAudience, recipientsFor } from "../../messaging/index.js";
-import { BriefingFiguresError, readBriefingFigures } from "./figures.js";
+import { BriefingFiguresError, readBriefingFigures, type BriefingWorker } from "./figures.js";
 import type { BriefingProseResult } from "./prose.js";
 
 /**
@@ -52,6 +52,8 @@ export interface BriefingRunResult {
 
 export interface BriefingRunDeps {
   writeProse: (kind: BriefingKind, facts: readonly string[]) => Promise<BriefingProseResult>;
+  /** The runner's AI workers, for D-ORC58's figures (ORC-R5): orchestration/opsRegistry.ts `opsWorkers`. */
+  workers?: () => readonly BriefingWorker[];
 }
 
 /** Where the Briefings page lives — the email's last link and the bell's deep link (web `notificationRoute.ts`). */
@@ -87,7 +89,7 @@ export async function runBriefing(
 
   let figures;
   try {
-    figures = await readBriefingFigures(admin, env, orgId, period, recipients.map((r) => r.member.role), now);
+    figures = await readBriefingFigures(admin, env, orgId, period, recipients.map((r) => r.member.role), now, deps.workers?.() ?? []);
   } catch (e) {
     const figure = e instanceof BriefingFiguresError ? e.figure : "a figure";
     console.error(`[briefings] org ${orgId}: ${kind} briefing for ${period.label} not sent — ${e instanceof Error ? e.message : String(e)}`);

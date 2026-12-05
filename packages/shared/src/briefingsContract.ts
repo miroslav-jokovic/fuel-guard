@@ -58,6 +58,28 @@ export const briefingTiresViewSchema = z.object({
 });
 export type BriefingTiresView = z.infer<typeof briefingTiresViewSchema>;
 
+/** One AI worker's week (D-ORC58): every count is the engine's step records, read by `ops/weekReads.ts`. */
+export const briefingWorkerWeekSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  /** Where its switch stands now (D-ORC50); null for a mode the switch has no position for (`confirm`). */
+  position: z.enum(["off", "shadow", "on"]).nullable(),
+  closedAlone: count,
+  closedLegit: count,
+  escalated: count,
+  reopened: count,
+  fallbackTurns: count,
+  aiCostUsd: moneySchema,
+});
+export type BriefingWorkerWeek = z.infer<typeof briefingWorkerWeekSchema>;
+
+export const briefingAutomationsViewSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  workers: z.array(briefingWorkerWeekSchema),
+});
+export type BriefingAutomationsView = z.infer<typeof briefingAutomationsViewSchema>;
+
 export const briefingViewSchema = z.object({
   idle: z
     .object({
@@ -98,6 +120,12 @@ export const briefingViewSchema = z.object({
    * open the Follow-ups desk, where those warnings are worked. Null otherwise, and before 2026-12-04.
    */
   tires: briefingTiresViewSchema.nullable().default(null),
+  /**
+   * D-ORC58's measure, per AI worker, over the seven carrier days ending on the period's last day (ORC-R5) — to a
+   * reader who can open Settings › Automations, where each worker is switched; `aiCostUsd` null without
+   * `accounting`. Null otherwise, and on every briefing stored before 2026-12-05.
+   */
+  automations: briefingAutomationsViewSchema.nullable().default(null),
 });
 export type BriefingView = z.infer<typeof briefingViewSchema>;
 

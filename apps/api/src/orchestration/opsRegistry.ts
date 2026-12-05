@@ -14,7 +14,7 @@ import type { Router } from "express";
 import { opsRouter, startOpsRunner, supabaseOpsStore, type AnyPlaybookRuntime, type OpsActionExecutor } from "../modules/ops/index.js";
 import { openCaseExecutor, startFollowUpLadderScheduler } from "../modules/followups/index.js";
 import { orgTimezone } from "../modules/org/index.js";
-import { operationsRouter } from "../modules/insights/index.js";
+import { operationsRouter, startBriefingScheduler } from "../modules/insights/index.js";
 import { notifyDriverExecutorFor } from "./notifyDriverExecutor.js";
 import { feedConnectors, opsRails } from "./opsRails.js";
 import { gatherIdlingWorkerFacts, idlingRuntime, idlingWorker, idlingWorldReader } from "./playbooks/idling/index.js";
@@ -90,4 +90,14 @@ export function opsSettingsRouter(env: Env): Router {
 export function operationsOverviewRouter(env: Env): Router {
   let contracts: AnyPlaybookRuntime["contract"][] | null = null;
   return operationsRouter({ contracts: () => (contracts ??= opsPlaybooks(env).map((p) => p.contract)), connectors: (orgId, now) => feedConnectors(getSupabaseAdmin(env), env)(orgId, now) });
+}
+
+/**
+ * The briefing email's scheduler (schedulers.ts, lane `general`; ORC-R1), handed the runner's AI workers for D-ORC58's
+ * figures (ORC-R5) — the one list, so a worker is measured exactly when it has runs, and insights imports no playbook.
+ * A playbook without a worker card is the code rule alone: D-ORC58 measures workers, so it is not listed.
+ */
+export function startOpsBriefings(env: Env): void {
+  let workers: { key: string; label: string }[] | null = null;
+  startBriefingScheduler(env, () => (workers ??= opsPlaybooks(env).filter((p) => p.worker).map((p) => ({ key: p.contract.key, label: p.contract.label }))));
 }

@@ -5,6 +5,7 @@ import { anthropicClient } from "../../../lib/anthropic.js";
 import { getSupabaseAdmin } from "../../../lib/supabaseAdmin.js";
 import { writeBriefingProse } from "./prose.js";
 import { runBriefing, type BriefingRunDeps } from "./run.js";
+import type { BriefingWorker } from "./figures.js";
 
 /**
  * The `ops-briefings` scheduler (OPERATIONS-ORCHESTRATOR-PLAN ORC-R1; docs/WORKER-DEPLOYMENT.md).
@@ -47,10 +48,12 @@ export async function runDueBriefings(admin: SupabaseClient, env: Env, deps: Bri
   }
 }
 
-export function startBriefingScheduler(env: Env): void {
+/** `workers` is the runner's own list of AI workers (orchestration/opsRegistry.ts), so this module imports no playbook. */
+export function startBriefingScheduler(env: Env, workers: () => readonly BriefingWorker[] = () => []): void {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return;
   const deps: BriefingRunDeps = {
     writeProse: (kind, facts) => writeBriefingProse(env.ANTHROPIC_API_KEY ? anthropicClient(env) : null, kind, facts),
+    workers,
   };
   let running = false;
   const run = async (): Promise<void> => {
