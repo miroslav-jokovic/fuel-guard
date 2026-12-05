@@ -137,6 +137,15 @@ export const opsPlaybookSettingsViewSchema = z.object({
     })
     .nullable()
     .default(null),
+  /**
+   * ORC-I2 (D-ORC59 (2), D-ORC111): finished carrier days in Shadow on production since the release that put the worker
+   * in Shadow (`since`, its carrier day; null = no release named, then `counted` is 0), by `readShadowDays` — the
+   * weekly briefing's reader — against the `needed` before it may be switched On. Null from an API older than this.
+   */
+  shadowDays: z
+    .object({ counted: z.number().int().nonnegative(), since: z.string().nullable(), needed: z.number().int().positive() })
+    .nullable()
+    .default(null),
 });
 export type OpsPlaybookSettingsView = z.infer<typeof opsPlaybookSettingsViewSchema>;
 

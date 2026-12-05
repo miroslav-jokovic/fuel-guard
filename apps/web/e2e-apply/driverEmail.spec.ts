@@ -88,20 +88,25 @@ for (const [width, label] of [[390, "phone"], [1440, "desk"]] as const) {
   test.describe(`at ${label} width`, () => {
     test.use(width === 1440 ? { viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false } : {});
 
-    test("the driver page shows a cut-off McLeod email with the likely fix, and the office corrects it", async ({ page }) => {
+    test("the driver page shows a cut-off McLeod email with the likely fix, and the office corrects it in Edit driver", async ({ page }) => {
       const s = await stub(page);
-      await page.goto("/drivers/d-amy?section=profile");
-      const field = page.locator("[data-test='driver-email']");
-      await field.scrollIntoViewIfNeeded();
-      await expect(page.locator("[data-test='driver-email-value']")).toHaveText("amy.able.driver1975@gmail.co");
-      await expect(page.locator("[data-test='driver-email-source']")).toHaveText("From McLeod");
-      await expect(page.locator("[data-test='driver-email-problem']")).toContainText('probably "gmail.com"');
+      await page.goto("/drivers/d-amy");
+      const card = page.locator("[data-test='overview-contact']");
+      await card.scrollIntoViewIfNeeded();
+      await expect(card.locator("[data-test='driver-email-value']")).toHaveText("amy.able.driver1975@gmail.co");
+      await expect(card.locator("[data-test='driver-email-source']")).toHaveText("From McLeod");
+      await expect(card.locator("[data-test='driver-email-problem']")).toContainText('probably "gmail.com"');
       await shot(page, `driver-email-${label}`);
 
-      await page.locator("[data-test='driver-email-edit']").click();
-      await page.locator("[data-test='driver-email-input']").fill("amy.able.driver1975@gmail.com");
+      // The one Edit driver drawer (D-DP6): the address is corrected there, and the drawer says what that means.
+      await card.getByRole("button", { name: "Edit the driver's contact" }).click();
+      const input = page.locator("[data-test='driver-form-email']");
+      await expect(input).toHaveValue("amy.able.driver1975@gmail.co");
+      await input.fill("amy.able.driver1975@gmail.com");
+      await expect(page.getByText("Once saved, McLeod no longer changes this email.")).toBeVisible();
+      await input.scrollIntoViewIfNeeded();
       await shot(page, `driver-email-edit-${label}`);
-      await page.locator("[data-test='driver-email-save']").click();
+      await page.getByRole("button", { name: "Save driver" }).click();
       await expect.poll(() => s.patches).toEqual([{ email: "amy.able.driver1975@gmail.com" }]);
     });
 

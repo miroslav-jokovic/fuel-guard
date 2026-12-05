@@ -38,7 +38,7 @@ async function openApplication(kind = "employment_application") {
   await router.isReady();
   const w = mount(QualificationSection, {
     props: { driverId: "d1" },
-    global: { plugins: [router], stubs: { SubjectFile, SlideOver: true, DocumentPreview, ScreeningIdentityCard: true, DocumentDropCard: true, CertificationHistory: true, RequirementDrawer: true } },
+    global: { plugins: [router], stubs: { SubjectFile, SlideOver: true, DocumentPreview, DocumentDropCard: true, CertificationHistory: true, RequirementDrawer: true } },
   });
   await flushPromises();
   w.findComponent(SubjectFile).vm.$emit("preview", { documentId: "doc-app", label: "Employment application" });

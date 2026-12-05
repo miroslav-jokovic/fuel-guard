@@ -591,7 +591,7 @@ Full text of each is in `OPERATIONS-ORCHESTRATOR-PLAN-V1.md` §4 / §4b / §7.
   20 min. "DPF regeneration" is dropped until a DPF read exists (D-ORC69). Candidates: (a) the ruled policy,
   unchanged (recommended: one policy for the fallback rule and the worker); (b) the figures above, which needs
   the owner to re-rule Q-IT8; (c) let the worker judge freely, which is refused because nothing could check it.
-- **Q-ORC32. Who gets the idling escalation at 30 minutes.** Recommend: derived as D-ORC22 (the dispatch
+- **Q-ORC32. Who gets the idling escalation at 30 minutes.** **→ Ruled D-ORC117 (2026-12-05): the truck's own dispatcher first, the role after the rung's minutes or at once.** Recommend: derived as D-ORC22 (the dispatch
   section's people on the notification route). If McLeod tells us the truck's own dispatcher, that person first
   — measured in I1 before it is built.
   **(audit) Measured, and the recommendation stands with its source named:** reuse `placardApproverFor`
@@ -794,6 +794,21 @@ Evidence: `orchestrator-log/2026-12-04-quality-audit.md`.
   `RETENTION_FORBIDDEN`. `ops_promotions` stays as the harm breaker's (0703 `ops_trip_breaker`) and the switch's
   (0714 `ops_save_settings`) ledger. ORC-W6's "drop `ops_reviews`/`ops_promotions` a release later" is replaced by
   that function drop.
+- **D-ORC118. Three full Shadow days, and none of them may show a wrong fact (coordinator 2026-12-05, on the owner's
+  delegation: "make sure we are working really precise ... we don't want to call or text drivers with wrong and
+  incorrect data").** The owner asked whether Shadow could be shortened to one day or skipped; the coordinator chose
+  to keep D-ORC111's three days (`OPS_SHADOW_DAYS_NEEDED = 3`, unchanged), first eligible `on` Tue 12-08, and adds a
+  precision bar the count alone does not give:
+  1. Each Shadow day's comparison (ORC-I2, lanes P + R) is read by the coordinator, and **every** stop where the
+     worker and the old rule disagree is explained in that day's log entry.
+  2. A **wrong-fact case** is any would-be text or call whose driver, truck, place, idle minutes or duty status does
+     not match the records at that moment (wrong pairing, stale reading, another driver's truck). The bar is **zero**.
+     One wrong-fact case stops the count; the cause is fixed and released, and the three days start again from that
+     release.
+  3. Calls stay on the office phone (`VOICE_SHADOW_TO`) until idling texts have run `on` for three days with zero
+     wrong-fact cases; then the owner is asked about calls separately.
+  4. `on` still needs D-ORC112's person-confirmed labels and the consent rows (D-ORC83). The owner moved both to
+     after the build (2026-12-05), so the switch date follows them; it is not waived.
 
 ### Driver email the consent form can trust (lane ORANGE, D-ORC114–D-ORC116, Q-ORC53)
 
@@ -805,6 +820,27 @@ Evidence and steps: `orchestrator-log/2026-12-05-ORC-EM-driver-email.md`.
   source, or a McLeod value at its 28-character limit. Page, list, PATCH and consent send all call it.
 - **D-ORC116.** "Email to fix" is a Drivers list filter, not a page.
 - **Q-ORC53.** Does an applicant's own email count as typed in 360? Recommend yes (the log has the candidates).
+
+### Who an idling escalation reaches first (lane C, D-ORC117)
+
+Evidence and steps: `orchestrator-log/2026-12-05-ORC-C5c.md`, `orchestrator-log/2026-12-05-ORC-C6.md`.
+
+- **D-ORC117. The truck's own dispatcher first, then the role (Q-ORC32 "that person first", coordinator ruling
+  2026-12-05).** An idling escalation goes first to the truck's own dispatcher ONLY (`idlingEscalationTarget`:
+  truck → load → McLeod dispatcher → `tms_dispatchers.user_id`). If nobody has acted on the case (a
+  `follow_up_actions` row with a person, 0695's own test) within the ladder's first-rung minutes after that
+  dispatcher was told, the ladder widens to the whole dispatch role. It goes to the role AT ONCE when there is no
+  own dispatcher, that dispatcher has no linked 360 login, or that login has not signed in for 14 days. The sign-in
+  is read from Supabase's own record (`last_sign_in_at`): no new list. Built as `ownerFirst` (followUpEscalation.ts
+  rule 5c): the first rung becomes an `owner` rung and a `widen` rung, each written and said in the case's history.
+- **Blocker (owner: staging data, not lane C).** Staging has no McLeod dispatchers, fleets or loads (measured
+  2026-12-05: 0 `tms_dispatchers`, 0 `tms_fleets`, 0 `loads`, 0 trucks with a McLeod fleet code). So every staging
+  truck resolves to "no load", and only the role path can run there. D-ORC117's own-dispatcher path cannot be proven
+  on staging until staging carries McLeod data, through the collector or an anonymised seed, whichever the staging
+  data owner chooses. It is NOT seeded around: the proof is the unit tests on production-shaped rows and a read-only
+  production check after the release. Production, the same day: 7 of 8 dispatcher-role logins and 9 of 18 active
+  McLeod dispatchers are linked; 80 of 159 open loads (50%) resolve to a person; 4 of the 9 linked logins signed in
+  within 14 days.
 
 ## 12. What this plan deliberately does not do
 

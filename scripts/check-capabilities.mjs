@@ -10,8 +10,8 @@
  *     `session.can(section)` now.
  *  2. `requiresManage` NAMES a section (D-ROS7). It used to be a bare `true` resolved against that
  *     same boolean; a route meta that says `true` again is a route with no idea what it is guarding.
- *  3. A surface that edits driver fields either builds from `DRIVER_INLINE_EDITABLE` or is one of
- *     the two sanctioned editors (D-ROS2). A third one hand-picking its own fields is how a field
+ *  3. A surface that edits driver fields either builds from `DRIVER_OFFICE_FIELDS` (until
+ *     DRIVER-PAGE-REDESIGN-PLAN DP5, `DRIVER_INLINE_EDITABLE`) or is a sanctioned editor (D-ROS2). A third one hand-picking its own fields is how a field
  *     ends up with two editors and two different amounts of honesty.
  *
  * ── WHY RULE 1 STRIPS COMMENTS INSTEAD OF GREPPING THE TEXT ─────────────────────────────────────
@@ -71,17 +71,17 @@ function walk(dir, out = []) {
 const SANCTIONED_DRIVER_EDITORS = new Set([
   // The roster's drawer — the fields that need a warning before they claim a row from telematics.
   "apps/web/src/pages/DriversPage.vue",
-  // Screening identity: date of birth, captured where the screening happens (P0b).
-  "apps/web/src/features/compliance/ScreeningIdentityCard.vue",
+  // The driver page's ONE Edit driver drawer (DRIVER-PAGE-REDESIGN-PLAN D-DP6, DP5). It took the place of
+  // two editors at once — the record page's inline contact form and `ScreeningIdentityCard`'s date of
+  // birth (P0b) — so the list did not grow: it saves `DriverForm`, the roster drawer's own form, whose
+  // contact section is built from DRIVER_OFFICE_FIELDS.
+  "apps/web/src/features/roster/DriverEditDrawer.vue",
+  // Screening readiness: the fleet's missing dates of birth, captured in a row each (P0b).
   "apps/web/src/pages/ScreeningReadinessPage.vue",
   // "Shared login, not a person" (WARNING-DESK-V2-PLAN Q-WD17, 0667): one boolean that no sync writes, but
   // NOT an inline field — it silences the follow-up desk for the record, so the API refuses it to anybody
   // who cannot manage the roster and audits it. It saves on its own and edits nothing else.
   "apps/web/src/features/roster/SharedLoginSwitch.vue",
-  // The email (OPERATIONS-ORCHESTRATOR-PLAN D-ORC114, 0724): McLeod writes it, so it cannot be an inline
-  // field — saving claims THAT FIELD from the sweep (`email_source = 'manual'`). It says so before the
-  // Save, refuses a cut-off domain by the shared rule, and edits nothing else.
-  "apps/web/src/features/roster/DriverEmailField.vue",
 ]);
 
 export function findViolations(files) {
@@ -111,9 +111,9 @@ export function findViolations(files) {
 
     // A CALL, not the declaration: `useDrivers.ts` defines this composable and is not an editor.
     if (/(?<!function\s)useUpdateDriverProfile\s*\(/.test(code) && !SANCTIONED_DRIVER_EDITORS.has(path)) {
-      if (!/DRIVER_INLINE_EDITABLE/.test(code)) {
+      if (!/DRIVER_OFFICE_FIELDS/.test(code)) {
         out.push(
-          `${path}: edits driver fields without building from DRIVER_INLINE_EDITABLE (D-ROS2). ` +
+          `${path}: edits driver fields without building from DRIVER_OFFICE_FIELDS (D-ROS2). ` +
             `Either derive the fields from that list, or add this file to SANCTIONED_DRIVER_EDITORS with why.`,
         );
       }
@@ -129,7 +129,7 @@ function selfTest() {
     ["c.ts", 'meta: { requiresManage: "banana" }', /must NAME a section/],
     ["e.ts", "meta: { requiresView: true }", /requiresView: true — must NAME a section/],
     ["f.ts", 'meta: { requiresView: "banana" }', /requiresView: "banana" — must NAME a section/],
-    ["d.vue", "const s = useUpdateDriverProfile();", /DRIVER_INLINE_EDITABLE/],
+    ["d.vue", "const s = useUpdateDriverProfile();", /DRIVER_OFFICE_FIELDS/],
   ];
   const failures = [];
   for (const [path, src, expected] of cases) {

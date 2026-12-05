@@ -1,28 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import {
-  buildDqFile,
-  DQ_GROUP_LABELS,
-  DQ_ITEMS,
-  FULL_SSN_PERMISSION,
-  moduleEnabled,
-  type DqFileItem,
-  type DocumentRow,
-} from "@silvicom/shared";
+import { DQ_GROUP_LABELS, DQ_ITEMS, FULL_SSN_PERMISSION, type DqFileItem, type DocumentRow } from "@silvicom/shared";
 import { AppButton as BaseButton, AppIcon } from "@silvicom/ui";
 import { ArrowUpTrayIcon } from "@silvicom/ui/icons";
 import { useSessionStore } from "@/stores/session";
 import { useToastStore } from "@/stores/toast";
-import { useModulesQuery } from "@/composables/useModules";
-import { useDriverQuery } from "@/composables/useDrivers";
-import {
-  useCertificationsQuery,
-  useDispatchHoldQuery,
-  useDocumentsQuery,
-  useQualificationRecordsQuery,
-} from "@/composables/useCompliance";
+import { useDriverFile } from "./useDriverFile";
 import DocumentDropCard from "@/components/files/DocumentDropCard.vue";
-import ScreeningIdentityCard from "@/features/compliance/ScreeningIdentityCard.vue";
 import RequirementDrawer from "@/components/files/RequirementDrawer.vue";
 import CertificationHistory from "@/components/files/CertificationHistory.vue";
 import DocumentPreview from "@/components/DocumentPreview.vue";
@@ -34,9 +18,6 @@ import type { FileSubject } from "@/components/files/fileSubject";
 import { useExportDocument } from "@/composables/useDqExports";
 import { useDriverDropItems } from "@/composables/useFileDropItems";
 import { openPdf } from "@/lib/documentDownload";
-import { useOrgToday } from "@/composables/useOrgTimezone";
-
-const orgToday = useOrgToday();
 
 /**
  * One driver's §391.51 file (DQ redesign, D-DQ7).
@@ -59,83 +40,9 @@ const driverId = computed(() => props.driverId);
 /** This driver as a file subject — what the shared file components take (UNIT-FILES-PLAN UF0). */
 const fileSubject = computed<FileSubject>(() => ({ type: "driver", id: props.driverId }));
 
-const driverQ = useDriverQuery(driverId);
-const subjectType = ref("driver");
-const certsQ = useCertificationsQuery(subjectType, driverId);
-const recordsQ = useQualificationRecordsQuery(driverId);
-const docsQ = useDocumentsQuery(subjectType, driverId);
-// A Med-Stop violation's day reaches only a testing-record reader (the api redacts it); for them the
-// return-to-duty item appears and stays missing until a record dated on or after it (§7A.15).
-const holdQ = useDispatchHoldQuery(driverId);
-const modules = useModulesQuery();
-
-const loading = computed(
-  () =>
-    driverQ.isLoading.value ||
-    certsQ.isLoading.value ||
-    recordsQ.isLoading.value ||
-    docsQ.isLoading.value ||
-    holdQ.isLoading.value ||
-    modules.isLoading.value,
-);
-const retrying = computed(
-  () =>
-    driverQ.isFetching.value ||
-    certsQ.isFetching.value ||
-    recordsQ.isFetching.value ||
-    docsQ.isFetching.value ||
-    holdQ.isFetching.value ||
-    modules.isFetching.value,
-);
-const errorMessage = computed<string | null>(() => {
-  const failed = [driverQ, certsQ, recordsQ, docsQ, holdQ, modules].find((q) => q.isError.value);
-  return failed ? "Could not load the qualification file." : null;
-});
-function retry(): void {
-  void driverQ.refetch();
-  void certsQ.refetch();
-  void recordsQ.refetch();
-  void docsQ.refetch();
-  void holdQ.refetch();
-  void modules.refetch();
-}
-
-// A computed, so it is the carrier's day once the zone loads rather than the fallback's at setup.
-const today = computed(() => orgToday());
-
-const file = computed(() =>
-  buildDqFile({
-    today: today.value,
-    includeHazmat: moduleEnabled(modules.data.value ?? null, "hazmatguard"),
-    // §391.51(b)(8) applies to non-CDL drivers only (D8) — same derivation the overview uses,
-    // so the fleet queue and this page cannot disagree about the registry note.
-    hasCdl: Boolean(driverQ.data.value?.cdl_number),
-    // §40.25(j) (0237). Without this the file would never show the requirement, and the paperwork
-    // that lifts a dispatch block would have nowhere to be filed from.
-    returnToDutyRequired: driverQ.data.value?.return_to_duty_required === true,
-    returnToDutyViolationOn: holdQ.data.value?.violationOn ?? null,
-    certs: (certsQ.data.value ?? []).map((c) => ({
-      kind: c.kind,
-      qualifier: c.qualifier,
-      trainingType: c.training_type,
-      issuedAt: c.issued_at,
-      expiresAt: c.expires_at,
-      documentId: c.document_id,
-    })),
-    records: (recordsQ.data.value ?? []).map((r) => ({
-      kind: r.kind,
-      occurredOn: r.occurred_on,
-      coversUntil: r.covers_until,
-      documentId: r.document_id,
-    })),
-    documents: (docsQ.data.value ?? []).map((d) => ({ id: d.id, kind: d.kind })),
-  }),
-);
-
-
-// The requirement list's state lives in the URL (D-US2), so Back from a document returns to the
-// same narrowed list. Scoped `dq.`: this section shares the driver page's route with the page's own
-// `?section=` and with the other sections' lists, and an unscoped `?search=` would be theirs too.
+// The file's five reads and the engine's verdict, shared with the page's Needs attention card so the
+// two cannot disagree about one driver (DRIVER-PAGE-REDESIGN-PLAN D-DP5).
+const { driverQ, docsQ, loading, retrying, errorMessage, retry, today, file } = useDriverFile(driverId);
 
 const docById = computed(() => {
   const m = new Map<string, DocumentRow>();
@@ -282,10 +189,6 @@ const uploadOpen = ref(false);
 
 <template>
   <div class="space-y-6">
-
-    <!-- Above the file on purpose: a driver with no date of birth cannot be screened at all, which is
-         upstream of every paper below (PSP-PLAN.md P0). Moves to the Overview tab in DP5 (D-DP7). -->
-    <ScreeningIdentityCard :driver="driverQ.data.value ?? null" />
 
     <SubjectFile
       :rows="rows"

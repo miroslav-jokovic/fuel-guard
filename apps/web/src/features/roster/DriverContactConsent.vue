@@ -133,7 +133,9 @@ async function save(): Promise<void> {
 
 <template>
   <div v-if="canView" class="border-t border-edge-subtle pt-4" data-test="contact-consent">
-    <div class="flex items-start justify-between gap-4">
+    <!-- Stacked on a phone, side by side from sm (CN1d: at 390 px the words had a third of the width beside a ragged
+         column of four buttons). -->
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
       <div>
         <p class="text-sm font-medium text-ink">Texts and automated calls</p>
         <p v-if="view" class="mt-1 flex flex-wrap gap-2 text-xs text-ink-tertiary">
@@ -142,13 +144,17 @@ async function save(): Promise<void> {
         </p>
         <p v-else-if="consent.isError.value || consent.data.value" class="mt-1 text-xs text-ink-tertiary">Could not read the consent.</p>
         <p v-if="formLine" class="mt-1 text-xs text-ink-tertiary" data-test="consent-form-status">Signed form: {{ formLine }}</p>
+        <!-- ORC-CN1d: lane Orange's rule — an address that would bounce is not mailed, and the panel says why first. -->
+        <p v-if="form?.emailCutOff && form.status !== 'signed'" class="mt-1 text-xs text-warning-700" data-test="consent-email-cut-off">
+          Not emailed: {{ form.emailCutOff }}
+        </p>
       </div>
-      <div v-if="!open && !stopping" class="flex flex-wrap justify-end gap-2">
+      <div v-if="!open && !stopping" class="flex flex-wrap gap-2 sm:justify-end">
         <AppButton
           v-if="session.can('dispatch') && form?.status !== 'signed'"
           variant="secondary"
-          :disabled="sendForm.isPending.value || !view?.phone || !form?.email"
-          :title="form && !form.email ? 'No email on file — add it on the roster, or use Get form link' : undefined"
+          :disabled="sendForm.isPending.value || !view?.phone || !form?.email || !!form?.emailCutOff"
+          :title="form && !form.email ? 'No email on file — add it on the roster, or use Get form link' : (form?.emailCutOff ?? undefined)"
           data-test="send-consent-form"
           @click="emailForm"
         >{{ form && form.status !== "not_sent" && form.status !== "made" ? "Send form again" : "Send form" }}</AppButton>

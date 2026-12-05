@@ -43,6 +43,19 @@ const RELATION_HINTS: Record<string, string> = {
   order_dispatcher: "The dispatcher on the McLeod order, when that McLeod login is linked to a person in Settings, McLeod fleets. Nobody, when it is not.",
 };
 
+/**
+ * Where one alert finds a relation another way than the others do, its own words. An escalated follow-up finds "the
+ * truck's dispatcher" from the truck's LOAD first, then its fleet (`idlingEscalationTarget` through
+ * `placardApproverFor`, D-ORC117), not from the fleet alone as home time does. It is told first and alone, and the
+ * role only if they do not act; the generic hint would have said the wrong person and left that out.
+ */
+const RELATION_HINTS_BY_ALERT: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  follow_up_urgent: {
+    truck_dispatcher:
+      "Told first, alone: the dispatcher on the truck's McLeod load (else its fleet's), if linked in Settings, McLeod fleets and signed in within 14 days. If they do not act in the rung's minutes, the role is told.",
+  },
+};
+
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /**
@@ -72,7 +85,7 @@ export function recipientRows(alert: RoutingAlert, members: readonly RoutingMemb
     .map((id) => members.find((m) => m.userId === id))
     .filter((m): m is RoutingMember => !!m);
   return [
-    ...alert.relations.map((r) => row("relation", r.key, r.label, RELATION_HINTS[r.key] ?? "")),
+    ...alert.relations.map((r) => row("relation", r.key, r.label, RELATION_HINTS_BY_ALERT[alert.key]?.[r.key] ?? RELATION_HINTS[r.key] ?? "")),
     ...alert.roles.map((r) => row("role", r.key, `Everyone with the role ${r.label}`, plural(members.filter((m) => m.role === r.key).length, "person today", "people today"))),
     ...people.map((m) => row("user", m.userId, m.name, PERSON_HINT)),
   ];

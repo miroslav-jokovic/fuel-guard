@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ref, type Ref } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
+import { createMemoryHistory, createRouter } from "vue-router";
 import type { DriverConsentBulkPlan, DriverConsentBulkScope } from "@silvicom/shared";
 import DriverConsentBulkSend from "@/features/roster/DriverConsentBulkSend.vue";
 
@@ -13,6 +14,7 @@ const PLAN: DriverConsentBulkPlan = {
   toSend: [{ driverId: "a", name: "Amy Able" }, { driverId: "f", name: "Fay Fox" }],
   notActive: [{ driverId: "g", name: "Gus Gray" }],
   withoutEmail: [{ driverId: "b", name: "Bob Baker" }],
+  emailCutOff: [{ driverId: "i", name: "Ike Ives", reason: 'Looks cut off: it ends in "gmail.co", which is probably "gmail.com". Mail to it bounces.' }],
   withoutPhone: [{ driverId: "c", name: "Cal Cole" }],
   waiting: 3,
   signed: 4,
@@ -20,7 +22,7 @@ const PLAN: DriverConsentBulkPlan = {
 const seen = vi.hoisted(() => ({ scope: null as unknown as Ref<DriverConsentBulkScope | null> }));
 const send = vi.hoisted(() => ({
   isPending: { value: false },
-  mutateAsync: vi.fn(async (_scope: unknown) => ({ sent: 2, failed: [], notActive: [], withoutEmail: [{ driverId: "b", name: "Bob Baker" }], withoutPhone: [] })),
+  mutateAsync: vi.fn(async (_scope: unknown) => ({ sent: 2, failed: [], notActive: [], emailCutOff: [], withoutEmail: [{ driverId: "b", name: "Bob Baker" }], withoutPhone: [] })),
 }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("@/composables/useDriverContactConsent", () => ({
@@ -34,11 +36,13 @@ vi.mock("@/stores/toast", () => ({ useToastStore: () => toast }));
 
 beforeEach(() => send.mutateAsync.mockClear());
 
+const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/drivers/:id", name: "driver-detail", component: { template: "<div />" } }, { path: "/", component: { template: "<div />" } }] });
+const global = { plugins: [router] };
 const q = (sel: string) => document.body.querySelector(sel);
 const radio = (value: string) =>
   [...document.body.querySelectorAll("[data-test='consent-bulk-choice'] input")].find((i) => (i as HTMLInputElement).value === value) as HTMLInputElement;
 const open = (mode: "selected" | "unsigned", selected: string[] = []) =>
-  mount(DriverConsentBulkSend, { attachTo: document.body, props: { mode, selected } });
+  mount(DriverConsentBulkSend, { attachTo: document.body, global, props: { mode, selected } });
 
 describe("DriverConsentBulkSend", () => {
   it("counts first, names who is skipped and why, and sends only on the press", async () => {
@@ -49,6 +53,11 @@ describe("DriverConsentBulkSend", () => {
     expect(q("[data-test='consent-bulk-not-active']")!.textContent).toContain("Gus Gray");
     expect(q("[data-test='consent-bulk-no-email']")!.textContent).toContain("Bob Baker");
     expect(q("[data-test='consent-bulk-no-phone']")!.textContent).toContain("Cal Cole");
+    // ORC-CN1d: a cut-off email is named with why, and the name opens the driver's page where it is fixed.
+    const cut = q("[data-test='consent-bulk-cut-off']")!;
+    expect(cut.textContent).toContain("Email looks cut off — fix it on the driver's page");
+    expect(cut.textContent).toContain('probably "gmail.com"');
+    expect(cut.querySelector("a")!.getAttribute("href")).toBe("/drivers/i");
     // Nothing ticked: no choice to make, and the scope is every unsigned driver.
     expect(q("[data-test='consent-bulk-choice']")).toBeNull();
     expect(seen.scope.value).toEqual({ scope: "unsigned" });
@@ -79,7 +88,7 @@ describe("DriverConsentBulkSend", () => {
   });
 
   it("is closed, and asks for nothing, until the page opens it", () => {
-    const w = mount(DriverConsentBulkSend, { attachTo: document.body, props: { mode: null, selected: ["a"] } });
+    const w = mount(DriverConsentBulkSend, { attachTo: document.body, global, props: { mode: null, selected: ["a"] } });
     expect(q("[data-test='consent-bulk']")).toBeNull();
     expect(seen.scope.value).toBeNull();
     w.unmount();

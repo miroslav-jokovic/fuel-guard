@@ -130,3 +130,13 @@ describe("a person the carrier gave the section to by name (Q-HT8)", () => {
     expect(personRow(def.key, recipientRows(alert(), [...MEMBERS, rex]), rex)).toMatchObject({ id: "user:u-rex", bell: true, email: false });
   });
 });
+
+describe("the truck's dispatcher, as each alert finds them (D-ORC117)", () => {
+  it("an urgent follow-up says the load's dispatcher is told first and alone, and when the role hears; home time keeps the fleet's", () => {
+    const urgent = { ...alert(), key: "follow_up_urgent" as const };
+    const hint = (a: RoutingAlert) => recipientRows(a, MEMBERS).find((r) => r.id === "relation:truck_dispatcher")!.hint;
+    expect(hint(urgent)).toMatch(/^Told first, alone: the dispatcher on the truck's McLeod load \(else its fleet's\)/);
+    expect(hint(urgent)).toContain("signed in within 14 days");
+    expect(hint(alert())).toBe("The dispatcher linked to the truck's McLeod fleet in Settings, McLeod fleets. Nobody, when the fleet is not linked.");
+  });
+});
