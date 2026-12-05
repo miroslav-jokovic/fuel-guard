@@ -14,6 +14,7 @@ vi.mock("@/composables/useCompliance", () => ({
   useCertificationsQuery: () => query([]),
   useDocumentsQuery: () => query(state.docs),
   useQualificationRecordsQuery: () => query([]),
+  useUploadDocument: () => ({ mutateAsync: vi.fn(), isPending: { value: false } }),
   useDispatchHoldQuery: () => query({ held: false, cause: null, violationOn: null }),
 }));
 // The carrier's calendar day (`useOrgToday`), fixed: the real one reads the org row through vue-query.
@@ -27,7 +28,7 @@ vi.mock("@/lib/documentDownload", () => ({ openPdf: opened }));
 
 import QualificationSection from "./QualificationSection.vue";
 
-const RequirementTable = { name: "RequirementTable", props: ["rows"], emits: ["preview"], template: "<div />" };
+const SubjectFile = { name: "SubjectFile", props: ["rows"], emits: ["preview"], template: "<div />" };
 const DocumentPreview = { name: "DocumentPreview", props: ["open", "doc", "label"], template: "<div><slot name='actions' /></div>" };
 
 async function openApplication(kind = "employment_application") {
@@ -37,10 +38,10 @@ async function openApplication(kind = "employment_application") {
   await router.isReady();
   const w = mount(QualificationSection, {
     props: { driverId: "d1" },
-    global: { plugins: [router], stubs: { RequirementTable, DocumentPreview, ScreeningIdentityCard: true, DocumentDropCard: true, CertificationHistory: true, RequirementDrawer: true } },
+    global: { plugins: [router], stubs: { SubjectFile, SlideOver: true, DocumentPreview, ScreeningIdentityCard: true, DocumentDropCard: true, CertificationHistory: true, RequirementDrawer: true } },
   });
   await flushPromises();
-  w.findComponent(RequirementTable).vm.$emit("preview", { documentId: "doc-app", label: "Employment application" });
+  w.findComponent(SubjectFile).vm.$emit("preview", { documentId: "doc-app", label: "Employment application" });
   await flushPromises();
   return w;
 }

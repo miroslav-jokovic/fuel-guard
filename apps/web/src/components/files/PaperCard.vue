@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import { acceptFor, DOCUMENT_CONTENT_TYPES } from "@silvicom/shared";
 import { AppIcon, AppButton as BaseButton, AppCard as BaseCard } from "@silvicom/ui";
-import { ArrowDownTrayIcon, ArrowPathIcon, ClipboardDocumentCheckIcon, DocumentTextIcon, LockIcon } from "@silvicom/ui/icons";
+import { ArrowDownTrayIcon, ArrowPathIcon, ArrowUpTrayIcon, ClipboardDocumentCheckIcon, DocumentTextIcon, LockIcon } from "@silvicom/ui/icons";
 import KebabMenu from "@/components/KebabMenu.vue";
 import FileDropzone from "@/components/ui/FileDropzone.vue";
 import { BADGE_BASE, dqItemBadge, toneClass } from "@/lib/badges";
@@ -14,7 +14,7 @@ import type { RequirementRow } from "./RequirementTable.vue";
  * trucks and trailers). The paper is the thing a file is made of, so it leads: the thumbnail (the
  * 40 KB derivative, B4 — never the original), then what it is, its state and its date.
  *
- * An item with no paper is a DROP TARGET for that item — drop or browse, and the parent uploads the
+ * An item with no paper is a short card that is itself a DROP TARGET for that item — drop or browse, and the parent uploads the
  * scan as this item's evidence kind and opens the requirement drawer citing it (D-DQ10's drop-first
  * path, without the "What does it prove?" question: the card already says what it proves). A reader
  * who may not file it sees an empty box that says so, and no control the API would refuse.
@@ -25,6 +25,8 @@ import type { RequirementRow } from "./RequirementTable.vue";
 const props = defineProps<{
   row: RequirementRow;
   canManage: boolean;
+  /** May a scan be filed as this item by dropping it here (the caller's drop list). */
+  canDrop: boolean;
   releasable: boolean;
   releasing: boolean;
   /** This card's upload is in flight. */
@@ -45,19 +47,23 @@ const dateLine = computed(() => {
   return null;
 });
 const hasPaper = computed(() => Boolean(props.row.documentUrl));
+/** A card with no paper that this reader may file a scan as (the caller's drop list, D-DQ15). */
+const dropTarget = computed(() => !hasPaper.value && !props.row.restricted && props.canManage && props.canDrop);
 const recordLabel = computed(() => (props.row.state === "missing" ? "Record dates" : "Renew"));
 const uploadAccept = acceptFor(DOCUMENT_CONTENT_TYPES);
 </script>
 
 <template>
-  <BaseCard as="article" padding="none" class="flex flex-col overflow-hidden" :data-test="`paper-${row.key}`">
-    <div class="aspect-[4/3] bg-surface-subtle">
+  <BaseCard as="article" padding="none" class="relative flex overflow-hidden sm:flex-col" :data-test="`paper-${row.key}`">
+    <!-- A phone draws the card as a row (thumbnail beside the words, one card per line) — two columns
+         of 170 px cut every label to one word (browser pass 2026-12-05, 390 px). -->
+    <div v-if="row.restricted || hasPaper" class="aspect-[3/4] w-20 shrink-0 bg-surface-subtle sm:aspect-[4/3] sm:w-auto">
       <div v-if="row.restricted" class="flex h-full flex-col items-center justify-center gap-1 text-ink-muted">
         <AppIcon :icon="LockIcon" class="size-6" aria-hidden="true" />
         <span class="text-xs">Restricted</span>
       </div>
       <BaseButton
-        v-else-if="hasPaper"
+        v-else
         variant="ghost"
         class="size-full overflow-hidden rounded-none p-0"
         :aria-label="`View ${row.label}`"
@@ -69,22 +75,24 @@ const uploadAccept = acceptFor(DOCUMENT_CONTENT_TYPES);
           <span class="text-xs">View</span>
         </span>
       </BaseButton>
-      <FileDropzone
-        v-else-if="canManage"
-        class="h-full rounded-none border-0"
-        compact
-        :accept="uploadAccept"
-        :busy="busy"
-        busy-label="Uploading…"
-        label="Drop or upload"
-        @files="(files) => files[0] && emit('drop', { key: row.key, file: files[0] })"
-      />
-      <div v-else class="flex h-full items-center justify-center text-xs text-ink-tertiary">No paper on file</div>
     </div>
+    <!-- No paper: the WHOLE card is the drop target and the browse button (browser pass 2026-12-05 —
+         a picture-sized empty box per missing paper made a mostly-empty file, which is every driver's
+         in production today, a wall of blank boxes). It lies under the text, which lets clicks and
+         drags through; only the menu takes its own. -->
+    <FileDropzone
+      v-else-if="dropTarget"
+      class="absolute inset-0"
+      compact
+      :button-label="`Upload the ${row.label.toLowerCase()}`"
+      :accept="uploadAccept"
+      :busy="busy"
+      @files="(files) => files[0] && emit('drop', { key: row.key, file: files[0] })"
+    />
 
-    <div class="flex flex-1 items-start gap-2 p-3">
+    <div class="flex flex-1 items-start gap-2 p-3" :class="dropTarget ? 'pointer-events-none relative' : ''">
       <div class="min-w-0 flex-1 space-y-1.5">
-        <p class="line-clamp-2 text-sm font-medium text-ink" :title="row.label">{{ row.label }}</p>
+        <p class="line-clamp-3 text-sm font-medium text-ink" :title="row.label">{{ row.label }}</p>
         <p class="flex flex-wrap items-center gap-1.5">
           <span :class="[BADGE_BASE, toneClass(badge.tone)]">{{ badge.label }}</span>
           <span v-if="row.advisory" :class="[BADGE_BASE, toneClass('neutral')]">tracked, not required</span>
@@ -92,8 +100,13 @@ const uploadAccept = acceptFor(DOCUMENT_CONTENT_TYPES);
         <p v-if="dateLine" class="text-xs text-ink-muted">{{ dateLine }}</p>
         <p v-if="row.expiryUnknown" class="text-xs text-warning-700">No expiry recorded.</p>
         <p v-if="row.note" class="text-xs text-warning-700">{{ row.note }}</p>
+        <p v-if="dropTarget" class="flex items-center gap-1 text-xs font-medium text-link">
+          <AppIcon :icon="ArrowUpTrayIcon" class="size-3.5" aria-hidden="true" />
+          {{ busy ? "Uploading…" : "Drop or click to upload" }}
+        </p>
+        <p v-else-if="!hasPaper && !row.restricted" class="text-xs text-ink-tertiary">No paper on file</p>
       </div>
-      <KebabMenu v-if="canManage && !row.restricted" :trigger-label="`${recordLabel} — ${row.label}`">
+      <KebabMenu v-if="canManage && !row.restricted" class="pointer-events-auto" :trigger-label="`${recordLabel} — ${row.label}`">
         <BaseButton type="button" class="kebab-item" @click="emit('open', row.key)">
           <AppIcon :icon="row.state === 'missing' ? ClipboardDocumentCheckIcon : ArrowPathIcon" class="size-4" aria-hidden="true" />
           {{ row.state === "missing" ? "Record requirement" : "Renew requirement" }}
