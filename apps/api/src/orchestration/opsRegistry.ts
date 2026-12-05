@@ -96,6 +96,19 @@ export function opsShadowComparisons(_env: Env): Readonly<Record<string, NonNull
 }
 
 /**
+ * D-ORC111: per worker, the instant the release that put it in Shadow went live on production — what its Shadow days
+ * count from (`readShadowDays`). ONE line per worker, written when that release is live, with the evidence beside it;
+ * a release is not recorded anywhere the API can read (the running host knows only its own tag), so this is the one
+ * place the fact lives. A worker without a line is reported as "not counted yet", never as zero days.
+ */
+export const OPS_SHADOW_COUNTS_FROM: Readonly<Record<string, string>> = {
+  // v2026.12.05 (069554e69): the first release with W1's turn recorder (#3036) and A2's Shadow-asks-its-doors
+  // executor (#3043); `pnpm verify:live` 2026-12-05: "up since 2026-12-05T12:17:31.926Z". v2026.12.04.1 ran the
+  // turn without either, and its 21 turns on 12-04 do not count.
+  idling: "2026-12-05T12:17:31.926Z",
+};
+
+/**
  * The briefing email's scheduler (schedulers.ts, lane `general`; ORC-R1), handed the runner's AI workers for D-ORC58's
  * figures (ORC-R5) and ORC-I2's Shadow comparison — the one list, so a worker is measured exactly when it has runs, and
  * insights imports no playbook. A playbook without a worker card is the code rule alone: D-ORC58 measures workers, so
@@ -108,5 +121,8 @@ export function startOpsBriefings(env: Env): void {
 
 /** The runner's workers as the briefing reads them: key, name, and the comparison reader registered for it, if any. */
 export function briefingWorkers(playbooks: readonly AnyPlaybookRuntime[], compare: Readonly<Record<string, NonNullable<BriefingWorker["compare"]>>>): BriefingWorker[] {
-  return playbooks.filter((p) => p.worker).map((p) => ({ key: p.contract.key, label: p.contract.label, ...(compare[p.contract.key] ? { compare: compare[p.contract.key] } : {}) }));
+  return playbooks.filter((p) => p.worker).map((p) => {
+    const key = p.contract.key;
+    return { key, label: p.contract.label, ...(compare[key] ? { compare: compare[key] } : {}), ...(OPS_SHADOW_COUNTS_FROM[key] ? { shadowSince: OPS_SHADOW_COUNTS_FROM[key] } : {}) };
+  });
 }
