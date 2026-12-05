@@ -300,11 +300,11 @@ async function actOne(d: OpsRunnerDeps, run: OpsRunRow, pb: AnyPlaybookRuntime, 
     actionRisk: contract.risk,
   });
   const principal = policyPrincipal(c.key);
-  const record = (outcome: OpsStepOutcome, extra: { holdReason?: string; actionId?: string; why?: string; wouldStop?: string | null } = {}) =>
+  const record = (outcome: OpsStepOutcome, extra: { holdReason?: string; actionId?: string; why?: string; wouldStop?: string | null; target?: Readonly<Record<string, string | null>> } = {}) =>
     d.store.recordStep({
       orgId: run.org_id, run, stepKey: a.stepKey, attempt: cycle, kind: "act", outcome, mode, principal, factsHash: cf.hash,
       holdReason: extra.holdReason ?? null, actionId: extra.actionId ?? null,
-      detail: { playbook: c.key, capability: a.capability, driverId: a.driverId, ...(extra.why ? { why: extra.why } : {}), ...("wouldStop" in extra ? { wouldStop: extra.wouldStop } : {}), ...cf.stored },
+      detail: { playbook: c.key, capability: a.capability, driverId: a.driverId, ...(extra.why ? { why: extra.why } : {}), ...("wouldStop" in extra ? { wouldStop: extra.wouldStop } : {}), ...(extra.target ? { target: extra.target } : {}), ...cf.stored },
     });
 
   // Read immediately before the action: a switch thrown between two actions stops the second (D-ORC11).
@@ -330,7 +330,10 @@ async function actOne(d: OpsRunnerDeps, run: OpsRunRow, pb: AnyPlaybookRuntime, 
   if (mode === "watch") {
     // Watch (Shadow): what it WOULD do, nothing opened or sent — with what the executor's own doors would have
     // said (D-ORC110), so Shadow measures `on`'s policy and not a shorter one.
-    await record("would_act", { wouldStop: await shadowStop(d, run, a, contract, opsIdempotencyKey(run.id, a.stepKey, cycle)) });
+    // D-ORC118: and WHERE it would have gone (`target`: the driver and number the text would have reached), so the
+    // wrong-fact check compares the would-be text with the records at that moment.
+    const shadow = await shadowStop(d, run, a, contract, opsIdempotencyKey(run.id, a.stepKey, cycle));
+    await record("would_act", { wouldStop: shadow.wouldStop, ...(shadow.target ? { target: shadow.target } : {}) });
     return "next";
   }
   if (!d.executors[a.capability]) {

@@ -339,6 +339,16 @@ describe("ORC-W1 — Shadow and replay (D-ORC110, D-ORC4)", () => {
     expect(w.toldAt(2)).toContain("Recorded, not sent");
   });
 
+  it("Shadow records where the text would have gone when the executor says (D-ORC118), beside why it would have stopped", async () => {
+    const w = workerWorld([reply([use("vehicle_now")]), reply([use(MSG, { text: "Truck {truck}, please shut off." })]), reply([use("decide", { outcome: "waiting", minutes: 15, summary: "s" })])]);
+    w.store.switches.playbookMode = "watch";
+    const target = { driverId: "d-1", driverName: "Amy Able", to: "+13125550100", hosVehicle: "T-12" };
+    w.deps.executors["samsara.message_driver"]!.precheck = async () => ({ wouldStop: null, target });
+    await runOne(w.deps, await w.claim());
+    expect(w.calls).toEqual([]);
+    expect(w.steps("act")[0]).toMatchObject({ outcome: "would_act", detail: { wouldStop: null, target } });
+  });
+
   it("a driver-facing executor that cannot say is recorded unchecked in Shadow, never as fine", async () => {
     const w = workerWorld([reply([use("vehicle_now")]), reply([use(MSG, { text: "Truck {truck}, please shut off." })]), reply([use("decide", { outcome: "waiting", minutes: 15, summary: "s" })])]);
     w.store.switches.playbookMode = "watch";

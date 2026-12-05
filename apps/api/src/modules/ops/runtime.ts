@@ -147,8 +147,18 @@ export interface OpsActionExecutor {
    * real call would have been held or deferred (`no_consent`, `opted_out`, `quiet_hours` …), or null when it would
    * have gone. Reads only; never sends, never writes. Absent on a driver-facing executor = the shadow record says
    * `unchecked`, which is a measured gap, never "fine".
+   *
+   * It may also say WHERE the action would have gone (`OpsShadowAnswer.target`, D-ORC118): the driver and the number
+   * a text would have reached, read by the same doors. Shadow's wrong-fact check compares those with the records at
+   * that moment; the runner stores them on the `would_act` step beside `wouldStop`.
    */
-  precheck?(a: OpsExecuteCall): Promise<string | null>;
+  precheck?(a: OpsExecuteCall): Promise<string | null | OpsShadowAnswer>;
+}
+
+/** A precheck's answer with where the action would have gone (D-ORC118). Values are plain strings, read at the time. */
+export interface OpsShadowAnswer {
+  wouldStop: string | null;
+  target: Readonly<Record<string, string | null>>;
 }
 
 /** Why a driver may not be messaged now (D-ORC35), with what says so — the in-shop line and its date, the status. */

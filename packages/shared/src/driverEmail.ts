@@ -94,3 +94,13 @@ export function driverEmailProblemText(p: DriverEmailProblem): string {
       return `Looks cut off: McLeod keeps only ${MCLEOD_EMAIL_MAX_LENGTH} characters and this address uses all of them. Check it with the driver and save it here.`;
   }
 }
+
+/**
+ * The office's sentence when a present address must not be mailed, or null when it may (or there is none). The one
+ * reader the driver page's Contact card, its consent panel and every consent send call (ORC-CN1d/CN1e: the same
+ * email, the same warning, wherever it shows).
+ */
+export function driverEmailCutOff(email: string | null | undefined, source: DriverEmailSource | null | undefined): string | null {
+  const p = driverEmailProblem(email, source);
+  return p && p.kind !== "missing" ? driverEmailProblemText(p) : null;
+}

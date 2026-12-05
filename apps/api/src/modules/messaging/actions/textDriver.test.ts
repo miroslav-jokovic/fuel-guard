@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseRecorder, expectOrgScoped } from "../../../testing/supabaseRecorder.js";
 import { testEnv } from "../../../testing/testEnv.js";
 import { driverLineTexter } from "../driverLine.js";
-import { textDriver, textDriverPrecheck } from "./textDriver.js";
+import { textDriver, textDriverPrecheck, textDriverShadow } from "./textDriver.js";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const DRIVER = "22222222-2222-4222-8222-222222222222";
@@ -22,7 +22,7 @@ function world(opts: { stopped?: boolean; agreed?: boolean; prior?: boolean; pho
     tables: {
       communications: opts.prior ? [{ id: COMM }] : [],
       communication_events: opts.prior ? [{ id: "ev-claim" }] : [],
-      drivers: [{ id: DRIVER, phone: opts.phone === undefined ? "(312) 555-0100" : opts.phone }],
+      drivers: [{ id: DRIVER, phone: opts.phone === undefined ? "(312) 555-0100" : opts.phone, full_name: "Dana Diaz", current_hos_vehicle: "T-12" }],
       driver_text_numbers: opts.agreed === false ? [] : [{ id: "n1", stopped_at: opts.stopped ? "2026-11-30T00:00:00Z" : null }],
       driver_contact_consents: opts.consents ?? (opts.agreed === false ? [] : [GRANT]),
     },
@@ -220,3 +220,23 @@ describe("textDriverPrecheck (D-ORC110: Shadow asks the text's doors without sen
   });
 });
 
+describe("textDriverShadow (D-ORC118: where Shadow's text would have gone)", () => {
+  const ctx = (now: Date) => ({ orgId: ORG, carrier: "Silvicom Inc", now });
+
+  it("names the driver, the number the line would have texted and their truck, from the read the doors made — sending nothing", async () => {
+    const f = telnyx(200);
+    const rec = world();
+    const r = await textDriverShadow(rec.client, env, texter, ctx(INSIDE), input);
+    expect(r).toEqual({ stop: null, target: { driverId: DRIVER, driverName: "Dana Diaz", to: "+13125550100", hosVehicle: "T-12" } });
+    expect(f).not.toHaveBeenCalled();
+    expect(rec.forTable("drivers")).toHaveLength(1);
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("still names the driver when the doors stop it — the number is null when there is none to text", async () => {
+    expect((await textDriverShadow(world({ consents: [] }).client, env, texter, ctx(INSIDE), input)).target.to).toBe("+13125550100");
+    expect(await textDriverShadow(world({ phone: null }).client, env, texter, ctx(INSIDE), input)).toMatchObject({
+      stop: { outcome: "refused", reason: "no_phone" }, target: { driverId: DRIVER, driverName: "Dana Diaz", to: null },
+    });
+  });
+});

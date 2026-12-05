@@ -2,8 +2,7 @@
 import { computed, ref, watch } from "vue";
 import {
   DRIVER_TYPE_LABELS,
-  driverEmailProblem,
-  driverEmailProblemText,
+  driverEmailCutOff,
   usd2,
   type DriverDetail,
   type DriverType,
@@ -109,13 +108,11 @@ const screeningGaps = computed(() => {
 });
 /**
  * An email McLeod cut off at its 28 characters (D-ORC115), said on the card that shows it, as the
- * licence card says what screening lacks. The shared rule decides; a missing email is not said here —
+ * licence card says what screening lacks. The shared rule decides (`driverEmailCutOff`, the one the consent panel
+ * and the consent sends call too); a missing email is not said here —
  * the "—" already says it, and the Drivers list's Email filter is where the office finds them all.
  */
-const emailCutOff = computed(() => {
-  const p = driverEmailProblem(props.driver.email, props.driver.email_source);
-  return p && p.kind !== "missing" ? driverEmailProblemText(p) : null;
-});
+const emailCutOff = computed(() => driverEmailCutOff(props.driver.email, props.driver.email_source));
 const maskedDob = computed(() => (props.driver.date_of_birth ? `••/••/${props.driver.date_of_birth.slice(0, 4)}` : null));
 </script>
 
