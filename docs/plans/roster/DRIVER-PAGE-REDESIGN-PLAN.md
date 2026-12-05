@@ -1,4 +1,4 @@
-# Driver page redesign (2026-12-04) — **PROPOSED, waits on the owner's rulings (§7)**
+# Driver page redesign (2026-12-04) — **ACCEPTED 2026-12-05 — building (§9)**
 
 > Scope: `/drivers/:id` (`apps/web/src/pages/DriverDetailPage.vue`) and the file section every
 > subject shares (`components/files/`). Not in scope: the Drivers list, recruiting (`/recruitment/:id`),
@@ -213,3 +213,7 @@ production on the next approved release.
 ## 9. Progress log
 
 - 2026-12-04 — Plan written from the owner's brief and a read of `main`. Waits Q-DP1–6.
+- 2026-12-05 — Owner: "proceed as proposed". Q-DP1 (a) one shared file design for trucks, trailers
+  and drivers; Q-DP2 (a) Overview · File · Fuel; Q-DP3 (c) Missing neutral / Expired red now,
+  revisit after PI6; Q-DP4 (a) pay only with roster `manage`; Q-DP5 (a) DOB masked + Show;
+  Q-DP6 (a) cards by default, list one click away. DP1 starts.
