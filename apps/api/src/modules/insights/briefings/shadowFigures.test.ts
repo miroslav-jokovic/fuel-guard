@@ -24,8 +24,11 @@ const { readBriefingFigures } = await import("./figures.js");
 const ORG = "00000000-0000-4000-8000-0000000000a1";
 const env = loadEnv({ NODE_ENV: "test", SECRETS_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64") } as NodeJS.ProcessEnv);
 
-/** Turns on three Chicago days of the four weeks to Sunday 11/29, two of them on the 24th. */
+/** The release that put the worker in Shadow went live at 06:17 Chicago on 11/23 (a Monday). */
+const SHADOW_SINCE = "2026-11-23T12:17:31.926Z";
+/** Turns on four Chicago days of the four weeks to Sunday 11/29: the release's own day, and two on the 24th. */
 const TURN_TIMES = [
+  { created_at: "2026-11-23T20:00:00+00:00" }, // the release's day began under the release before: not counted
   { created_at: "2026-11-24T15:00:00+00:00" },
   { created_at: "2026-11-24T19:00:00+00:00" },
   { created_at: "2026-11-26T15:00:00+00:00" },
@@ -54,7 +57,7 @@ describe("the briefing's Shadow block, read from the engine's records (ORC-I2)",
   it("the Shadow block's fallbacks, AI cost and Shadow days equal the step records, and the comparison is the worker's own answer", async () => {
     const rec = world();
     const compare = vi.fn(async () => ({ agreed: 14, workerOnly: 3, ruleOnly: 2 }));
-    const f = await readBriefingFigures(rec.client, env, ORG, briefingPeriod("weekly", "2026-11-30"), ["admin"], new Date("2026-11-30T13:00:00Z"), [{ key: "idling", label: "Idling", compare }]);
+    const f = await readBriefingFigures(rec.client, env, ORG, briefingPeriod("weekly", "2026-11-30"), ["admin"], new Date("2026-11-30T13:00:00Z"), [{ key: "idling", label: "Idling", compare, shadowSince: SHADOW_SINCE }]);
     expect(f.shadow).toEqual({
       from: "2026-11-23",
       to: "2026-11-29",
@@ -65,7 +68,7 @@ describe("the briefing's Shadow block, read from the engine's records (ORC-I2)",
           comparison: { agreed: 14, workerOnly: 3, ruleOnly: 2 },
           fallbackTurns: WEEK_FIGURES.fallbackTurns,
           aiCostUsd: WEEK_FIGURES.aiCostMicroUsd / 1_000_000,
-          shadowDays: 2, // the 24th and the 26th; the 28th's switch changed
+          shadowDays: { counted: 2, since: "2026-11-23" }, // the 24th and the 26th; the 23rd began before the release, the 28th's switch changed
         },
       ],
     });

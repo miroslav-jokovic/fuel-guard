@@ -44,6 +44,8 @@ const TRUCK_812 = { vehicleId: "v-812", unit: "812", idleH: 12.3, avoidableH: 6.
 const TIRES = { trucks: 1, trailers: 0, stillOn: 0, rows: [{ kind: "truck", unit: "764", truck: null, driver: "Dee Hill", episodes: 1, hoursOn: null, stillOn: false }] };
 const WEEK = { mode: "watch", closedAlone: 12, closedLegit: 3, escalated: 2, reopened: 1, fallbackTurns: 1, aiCostMicroUsd: 4_210_000 };
 const IDLING = [{ key: "idling", label: "Idling" }];
+/** The idling worker with the release that put it in Shadow named (opsRegistry.ts OPS_SHADOW_COUNTS_FROM). */
+const IDLING_SINCE = [{ key: "idling", label: "Idling", shadowSince: "2026-11-03T12:17:31.926Z" }];
 const FEEDS = [
   { id: "stats", label: "Vehicle stats", what: "", cadenceMs: 0, targetMs: 0, targetSource: "ruling", lastSuccessAt: null, ageMinutes: 4, targetMinutes: 60, cadenceMinutes: 1, lastError: "secret vendor text", state: "fresh", targetUnreachable: false, alertable: true, needsAttention: false, lead: "Vehicle stats are current." },
 ];
@@ -124,10 +126,16 @@ describe("readBriefingFigures — each figure is its page's reader, asked the pa
     expect(readers.readShadowDays).not.toHaveBeenCalled(); // the day count is the weekly line
   });
 
-  it("the weekly briefing counts the Shadow days over the four weeks to its Sunday, and a worker without a reader has no comparison", async () => {
+  it("the weekly briefing counts the Shadow days from the worker's named release, over the four weeks to its Sunday, and a worker without a reader has no comparison", async () => {
+    const f = await readBriefingFigures(admin, env, ORG, briefingPeriod("weekly", "2026-11-30"), ["admin"], NOW, IDLING_SINCE);
+    expect(readers.readShadowDays).toHaveBeenCalledWith(admin, ORG, "idling", "2026-11-02", "2026-11-29", "America/Chicago", "2026-11-03T12:17:31.926Z");
+    expect(f.shadow.workers).toEqual([{ key: "idling", label: "Idling", comparison: null, fallbackTurns: 1, aiCostUsd: 4.21, shadowDays: { counted: 2, since: "2026-11-03" } }]);
+  });
+
+  it("a worker with no release named is not counted — no read, and no zero passed off as a count", async () => {
     const f = await readBriefingFigures(admin, env, ORG, briefingPeriod("weekly", "2026-11-30"), ["admin"], NOW, IDLING);
-    expect(readers.readShadowDays).toHaveBeenCalledWith(admin, ORG, "idling", "2026-11-02", "2026-11-29", "America/Chicago");
-    expect(f.shadow.workers).toEqual([{ key: "idling", label: "Idling", comparison: null, fallbackTurns: 1, aiCostUsd: 4.21, shadowDays: 2 }]);
+    expect(readers.readShadowDays).not.toHaveBeenCalled();
+    expect(f.shadow.workers[0]?.shadowDays).toEqual({ counted: 0, since: null });
   });
 
   it("a worker not in Shadow is not compared", async () => {
@@ -168,7 +176,7 @@ describe("readBriefingFigures — a figure that fails stops the briefing, and sa
     ["shadow comparison", () => readers.readShadowDays.mockRejectedValue(new Error("ops shadow days: turns failed: boom"))],
   ])("%s", async (figure, breakIt) => {
     breakIt();
-    const err = await readBriefingFigures(admin, env, ORG, briefingPeriod("weekly", "2026-11-30"), ["admin"], NOW, IDLING).catch((e: unknown) => e);
+    const err = await readBriefingFigures(admin, env, ORG, briefingPeriod("weekly", "2026-11-30"), ["admin"], NOW, IDLING_SINCE).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(BriefingFiguresError);
     expect((err as InstanceType<typeof BriefingFiguresError>).figure).toBe(figure);
   });

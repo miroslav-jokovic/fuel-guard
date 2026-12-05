@@ -56,3 +56,27 @@ idling: (orgId, start, endExclusive) => readIdlingShadowComparison(admin, orgId,
   over recorded runs, steps and switch changes, against the same hand count as `weekReads.test.ts`.
 - `figures.test.ts`: the daily period's instants, the weekly look-back, a worker not in Shadow is not compared, and a
   failed read stops the briefing. `briefings.test.ts` holds the sentences, the gate and the old-record read.
+
+## Correction (same day): Shadow days count from the release, not from the first turn
+
+As merged in #3060, a day counted when the worker took a turn. Production showed why that is not D-ORC111:
+**v2026.12.04.1 already carried W1's turn** but not its recorder (#3036) or A2's Shadow executor (#3043), and it wrote
+21 idling turns on 12-04 between 20:00 and 22:00 CT. Under the merged rule 12-04 would have been Shadow day 1.
+
+Now a day also has to **begin at or after the instant the release that put the worker in Shadow went live**. That
+instant is declared once, per worker, in `orchestration/opsRegistry.ts` `OPS_SHADOW_COUNTS_FROM`, with the evidence
+beside it. No table records releases (the running host knows only its own tag), so this is the one place the fact
+lives. For idling it is **v2026.12.05**, live since `2026-12-05T12:17:31.926Z` (06:17 CT, from `pnpm verify:live`). 12-05
+began under the old release, so **the first day that can count is Sun 12-06**, and 3 days are reached at the earliest
+on Wed 12-09. A worker with no line is reported as "not counted yet", never as zero days. The weekly line now names the
+release's day: "N days in Shadow on production since the release of 12/05/2026, of the 3 needed before it may be
+switched On".
+
+Production read on 12-05 at ~07:40 CT (read-only): no settings row and no `ops_promotions` for idling, so it is at
+Shadow (Watch) by default. No turns since the release. Since 22:00 CT every verify was held by the rails (quiet hours,
+stale position, on break, …), as expected overnight. If there are still no turns by the end of 12-06, that day does
+not count, and that is the thing to look at.
+
+Proof: `shadowDays.test.ts` "counts only days begun after the release that put the worker in Shadow went live — not
+its own day, whatever turns it took (D-ORC111)"; `shadowFigures.test.ts` now includes a turn on the release's own day
+that does not count; `opsRegistry.test.ts` holds idling's declared start.
