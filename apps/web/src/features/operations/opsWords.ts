@@ -2,6 +2,7 @@ import {
   formatDisplayDateTime,
   type OpsHarmKind,
   type OpsMode,
+  type OpsPlaybookSettingsView,
   type OpsReviewItem,
   type OpsReviewVerdict,
 } from "@silvicom/shared";
@@ -119,4 +120,32 @@ export function factLines(facts: unknown): FactLine[] {
   };
   walk(facts, [], 0);
   return out;
+}
+
+/** Which trucks a worker reaches (D-ORC64): the whole fleet, its pilot list, or — with an empty list — none. */
+export function vehicleListWords(s: Pick<OpsPlaybookSettingsView["settings"], "pilotAll" | "pilotVehicleIds">): string {
+  if (s.pilotAll) return "Every truck";
+  const n = s.pilotVehicleIds.length;
+  return n === 0 ? "No trucks yet" : `${n} ${n === 1 ? "truck" : "trucks"}`;
+}
+
+const dollars = (micro: number): string => `$${(micro / 1_000_000).toFixed(2)}`;
+
+/**
+ * Q-ORC36's "budget used today": this worker's model turns and the one daily ceiling every worker shares (D-ORC53),
+ * with the others' spend named when there is any, since it is the SHARED total that stops a turn.
+ */
+export function aiTodayWords(a: NonNullable<OpsPlaybookSettingsView["aiToday"]>): string {
+  const others = a.orgMicroUsd - a.playbookMicroUsd;
+  const shared = others > 0 ? ` (${dollars(a.orgMicroUsd)} with the other automations)` : "";
+  return `${dollars(a.playbookMicroUsd)} of ${dollars(a.ceilingMicroUsd)} today${shared}`;
+}
+
+/**
+ * D-ORC58's week on the Automations row (ORC-R5b): the six figures the briefing email states, over the seven carrier
+ * days the API read with `readWorkerWeeks` — the email's own reader, so the row and the email count alike.
+ */
+export function weekWords(w: NonNullable<OpsPlaybookSettingsView["week"]>): string {
+  const turns = `${w.fallbackTurns} ${w.fallbackTurns === 1 ? "turn" : "turns"} by the fixed rule`;
+  return `${w.closedAlone} closed on its own · ${w.closedLegit} needed no action · ${w.escalated} escalated · ${w.reopened} reopened · ${turns} · AI ${dollars(w.aiCostMicroUsd)}`;
 }

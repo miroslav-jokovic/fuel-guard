@@ -109,6 +109,34 @@ export const opsPlaybookSettingsViewSchema = z.object({
    * `step_up_required` without one).
    */
   switch: z.object({ position: z.enum(OPS_SWITCH_POSITIONS).nullable(), raiseNeedsFreshSignIn: z.literal(true) }),
+  /**
+   * The AI budget used today, on the carrier's day (Q-ORC36's "budget used today", ORC-R5b): this playbook's model
+   * turns, every worker's together, and the one daily ceiling they share (D-ORC53, `OPS_AI_DAILY_BUDGET_MICRO_USD`) —
+   * the sums the turn's own budget check reads (`turnCostSince`), so the row and the refusal cannot disagree. Null
+   * from an API older than this field.
+   */
+  aiToday: z
+    .object({ playbookMicroUsd: z.number().nonnegative(), orgMicroUsd: z.number().nonnegative(), ceilingMicroUsd: z.number().nonnegative() })
+    .nullable()
+    .default(null),
+  /**
+   * D-ORC58's six figures for the seven carrier days ending today (today so far), read by `readWorkerWeeks` — the one
+   * reader the briefing email's Automations block reads too (ORC-R5), so a row and the email count alike. Null from an
+   * API older than this field.
+   */
+  week: z
+    .object({
+      from: z.string(),
+      to: z.string(),
+      closedAlone: z.number().int().nonnegative(),
+      closedLegit: z.number().int().nonnegative(),
+      escalated: z.number().int().nonnegative(),
+      reopened: z.number().int().nonnegative(),
+      fallbackTurns: z.number().int().nonnegative(),
+      aiCostMicroUsd: z.number().nonnegative(),
+    })
+    .nullable()
+    .default(null),
 });
 export type OpsPlaybookSettingsView = z.infer<typeof opsPlaybookSettingsViewSchema>;
 

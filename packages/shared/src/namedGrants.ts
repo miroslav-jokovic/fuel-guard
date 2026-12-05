@@ -116,8 +116,8 @@ export const ADMIN_ONLY_CAPABILITIES = [
     // OPERATIONS-ORCHESTRATOR-PLAN ORC-K4b, Q-ORC7 ("/settings/operations admin only", ruled 2026-12-02).
     // Not `manage("settings")`: fleet_manager holds that by default, and the ruling is the admin's alone.
     key: "ops.playbooks",
-    label: "Automatic checks: modes, pilot and promotion",
-    why: "Decides how far each automatic check may go on its own — watching, preparing messages for a person to confirm, or sending them — which trucks are in its pilot and holdout, its daily limits and how fast its cases escalate. Promoting one is the owner's act the plan requires, recorded with the evidence shown.",
+    label: "Automations: switches, trucks and limits",
+    why: "Switches each AI worker off, to Shadow (it records what it would do and sends nothing) or on, and decides which trucks it reaches, its daily limits and how fast its cases escalate. Turning one up asks for a fresh sign-in, and every change is audited (D-ORC50).",
   },
   {
     key: "hazmat.policy",
