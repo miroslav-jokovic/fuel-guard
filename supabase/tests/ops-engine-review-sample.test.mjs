@@ -2,10 +2,10 @@
 // coordinator's engine audit of 2026-12-03, defects 2 and 5; OPERATIONS-ORCHESTRATOR-PLAN D-ORC31, D-ORC34).
 //
 // What these pin:
-//   · a verdict on a decision its day's sample did not draw is refused — the sample, not the reviewer, chooses;
-//   · a harm may still be flagged on any send, and trips the breaker;
-//   · the evidence counts only sampled decisions, and still counts every harm;
-//   · the sample is append-only, recorded once per decision, and only for this org's and this playbook's decisions;
+//   · (0723, D-ORC113) the sample's writer `ops_record_review_sample` and the verdict writer are gone with the
+//     Review decisions screen (ORC-W6); the rows already drawn stay, append-only — how a draw was refused is 0707's
+//     history;
+//   · the evidence counts only sampled decisions, even when a review row exists for one the sample did not draw;
 //   · (0714, ORC-W1a, D-ORC63) defect 5's list rule is gone with the promotion ladder: above Watch a list may be
 //     emptied or take a winding-down truck; what stays is that a listed vehicle is the org's own and on one list.
 //
@@ -52,7 +52,6 @@ await db.exec(`
 for (const f of MIGRATIONS) await db.exec(read(join("migrations", f)).replace(/create extension if not exists pgcrypto;?/gi, ""));
 
 const ORG = (await one(`insert into organizations (id,name) values (gen_random_uuid(),'Silvicom') returning id`)).id;
-const OTHER = (await one(`insert into organizations (id,name) values (gen_random_uuid(),'Other') returning id`)).id;
 const user = async (email) => (await one(`insert into auth.users (email) values ($1) returning id`, [email])).id;
 const OWNER = await user("owner@example.com");
 const REVIEWER = await user("reviewer@example.com");
@@ -97,52 +96,30 @@ async function decision(subject, outcome = "would_act", day = "2026-11-10") {
     [r.id, r.created_at, ORG, outcome, `${day}T18:00:00Z`]);
   return r;
 }
-const item = (r, why = "sampled") => ({ runId: r.id, runCreatedAt: r.created_at, stepKey: "first", attempt: 1, version: 1, why });
-const recordSample = (items, org = ORG, playbook = "idling") =>
-  one(`select ops_record_review_sample($1,$2,'2026-11-10','seed',$3::jsonb) n`, [org, playbook, JSON.stringify(items)]);
-const recordState = (items, org = ORG, playbook = "idling") =>
-  sqlstate(`select ops_record_review_sample($1,$2,'2026-11-10','seed',$3::jsonb)`, [org, playbook, JSON.stringify(items)]);
-const reviewState = (r, verdict, harm = null) =>
-  sqlstate(`select * from ops_record_review($1,$2,'idling',$3,$4,'first',1,$5,$6)`, [ORG, REVIEWER, r.id, r.created_at, verdict, harm]);
+// The frozen tables' rows as production holds them (0723: no writer is left).
+const drawn = (r) =>
+  db.query(`insert into ops_review_samples (org_id, playbook_key, day, seed, run_id, run_created_at, step_key, attempt, playbook_version, why)
+            values ($1,'idling','2026-11-10','seed',$2,$3,'first',1,1,'sampled')`, [ORG, r.id, r.created_at]);
+const verdict = (r, v) =>
+  db.query(`insert into ops_reviews (org_id, run_id, run_created_at, step_key, attempt, playbook_key, playbook_version, reviewer, verdict)
+            values ($1,$2,$3,'first',1,'idling',1,$4,$5)`, [ORG, r.id, r.created_at, REVIEWER, v]);
 const evidence = () => one(`select * from ops_promotion_evidence($1,'idling',1,1,null,'UTC')`, [ORG]);
 
+ok("the sample's and the verdict's writers are gone (0723, D-ORC113)",
+  (await one(`select count(*)::int n from pg_proc where proname in ('ops_record_review_sample','ops_record_review')`)).n === 0);
 const SAMPLED = await decision("s-1");
 const PICKED = await decision("s-2");
-ok("the day's draw is recorded once: a second call with the same draw adds nothing",
-  (await recordSample([item(SAMPLED)])).n === 1 && (await recordSample([item(SAMPLED)])).n === 0);
-ok("a verdict on a decision the sample drew is recorded", (await reviewState(SAMPLED, "real")) === null);
-ok("a verdict on a decision the sample did NOT draw is refused: the reviewer does not choose", (await reviewState(PICKED, "real")) === "22023");
+await drawn(SAMPLED);
+await verdict(SAMPLED, "real");
+await verdict(PICKED, "real");
 const ev = await evidence();
-ok("the evidence counts the sampled decision and nothing a reviewer picked", ev.reviewed === 1 && ev.judged_real === 1, JSON.stringify(ev));
-
-await db.query(`insert into ops_reviews (org_id, run_id, run_created_at, step_key, attempt, playbook_key, playbook_version, reviewer, verdict)
-                values ($1,$2,$3,'first',1,'idling',1,$4,'real')`, [ORG, PICKED.id, PICKED.created_at, REVIEWER]);
-ok("even a review row written around the function is not evidence unless its decision was sampled", (await evidence()).reviewed === 1);
-
-// A harm on a send outside the sample: recorded, and the breaker trips.
-await save({ pilotVehicleIds: [V1], holdoutVehicleIds: [V2] });
-await save({ mode: "confirm" }, "watch", { reviewed: 100 });
-const s3 = await one(`select * from ops_start_run($1,'idling',1,'vehicle','s-3')`, [ORG]);
-const R3 = await one(`select id, created_at from ops_playbook_runs where id=$1`, [s3.run_id]);
-const act = (await one(`select * from ops_open_action($1,$2,$3,'first',1,'messaging.message_driver','policy:idling','{}'::jsonb)`, [ORG, R3.id, R3.created_at])).action_id;
-await one(`select * from ops_record_step($1,$2,$3,'first',1,'act','acted',1,null,null,'policy:idling',null,$4,null,'{"playbook":"idling"}'::jsonb)`, [ORG, R3.id, R3.created_at, act]);
-await one(`select ops_action_transition($1,$2,'mark_sent')`, [ORG, act]);
-await one(`select ops_action_transition($1,$2,'succeed')`, [ORG, act]);
-const harm = await one(`select * from ops_record_review($1,$2,'idling',$3,$4,'first',1,'real','wrong_content')`, [ORG, REVIEWER, R3.id, R3.created_at]);
-ok("a harm may be flagged on a send the sample did not draw, and it trips the breaker",
-  harm.demoted === true && (await lists()).mode === "watch");
-const ev2 = await evidence();
-ok("that harm counts against the playbook, while its verdict is not counted as a reviewed decision",
-  ev2.harmful_sends === 1 && ev2.reviewed === 1, JSON.stringify(ev2));
-
-ok("another org's decision cannot be put in this org's sample", (await recordState([item(SAMPLED)], OTHER)) === "22023");
-ok("another playbook's sample cannot take this playbook's decision", (await recordState([item(PICKED)], ORG, "tires")) === "22023");
+ok("the evidence counts the sampled decision and not a review row of one the sample did not draw", ev.reviewed === 1 && ev.judged_real === 1, JSON.stringify(ev));
 ok("a sample row cannot be edited or deleted, even by the service role",
   (await sqlstate(`update ops_review_samples set why='disputed'`)) === "OP001" && (await sqlstate(`delete from ops_review_samples`)) === "OP001");
 
 // ── grants and RLS ──────────────────────────────────────────────────────────────────────────────────
 ok("ops_review_samples has RLS on", (await one(`select relrowsecurity r from pg_class where relname='ops_review_samples'`)).r === true);
-for (const fn of ["ops_record_review_sample", "ops_record_review", "ops_promotion_evidence", "ops_save_settings"]) {
+for (const fn of ["ops_promotion_evidence", "ops_save_settings"]) {
   const g = await one(`select bool_or(has_function_privilege('anon', p.oid, 'execute')) a, bool_or(has_function_privilege('authenticated', p.oid, 'execute')) u,
                               bool_or(has_function_privilege('service_role', p.oid, 'execute')) s from pg_proc p where p.proname=$1`, [fn]);
   ok(`${fn} is the service role's alone`, g.a === false && g.u === false && g.s === true);
