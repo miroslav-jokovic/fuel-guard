@@ -80,6 +80,32 @@ export const briefingAutomationsViewSchema = z.object({
 });
 export type BriefingAutomationsView = z.infer<typeof briefingAutomationsViewSchema>;
 
+/**
+ * ORC-I2 (D-ORC59 (2)): per worker standing in Shadow, the period's per-stop comparison of what it would have done
+ * against what the old rule it replaces actually did — read by the worker's own comparison reader (lane P's, one per
+ * playbook, handed in by orchestration/opsRegistry.ts; this side never restates it) — plus its fallback turns and AI
+ * cost from the engine's step records (`ops/weekReads.ts`, the same reader as D-ORC58's figures).
+ */
+export const briefingShadowWorkerSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  /** Null while the worker has no comparison reader registered: the email says so rather than showing zeros. */
+  comparison: z.object({ agreed: count, workerOnly: count, ruleOnly: count }).nullable(),
+  fallbackTurns: count,
+  aiCostUsd: moneySchema,
+  /**
+   * The weekly briefing's line: carrier days in Shadow on production (`readShadowDays`: begun after the release that
+   * put the worker in Shadow went live, a turn that day, the switch at Shadow all day), over the four weeks to the
+   * period's end, against `OPS_SHADOW_DAYS_NEEDED`. `since` is that release's carrier day; null when no release is
+   * named yet (then `counted` is 0 and the line says it is not counted). Null in the daily.
+   */
+  shadowDays: z.object({ counted: count, since: z.string().nullable() }).nullable(),
+});
+export type BriefingShadowWorker = z.infer<typeof briefingShadowWorkerSchema>;
+
+export const briefingShadowViewSchema = z.object({ from: z.string(), to: z.string(), workers: z.array(briefingShadowWorkerSchema) });
+export type BriefingShadowView = z.infer<typeof briefingShadowViewSchema>;
+
 export const briefingViewSchema = z.object({
   idle: z
     .object({
@@ -126,6 +152,11 @@ export const briefingViewSchema = z.object({
    * `accounting`. Null otherwise, and on every briefing stored before 2026-12-05.
    */
   automations: briefingAutomationsViewSchema.nullable().default(null),
+  /**
+   * ORC-I2's daily Shadow comparison (and, weekly, the Shadow-day count) — to the same readers as `automations`, with
+   * `aiCostUsd` null without `accounting`. Null when no worker stands in Shadow, and before 2026-12-05.
+   */
+  shadow: briefingShadowViewSchema.nullable().default(null),
 });
 export type BriefingView = z.infer<typeof briefingViewSchema>;
 

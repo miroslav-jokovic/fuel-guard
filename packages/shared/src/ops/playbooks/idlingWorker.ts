@@ -5,6 +5,7 @@ import { HOS_FRESH_MS, IDLE_CALL_AFTER_TEXT_MIN } from "../../idleTexts.js";
 import { opsDataBlock, type OpsFact, type OpsReadToolDef, type OpsReadToolResult, type OpsWorkerCard } from "../worker.js";
 import { idlingPlaybook, type IdlingFacts, type IdlingHold } from "./idling.js";
 import { IDLING_LEGIT_REASONS, IDLING_READ_TOOLS, idlingPolicy, isOpenStop, type OpenIdlingFacts } from "./idlingTools.js";
+import { IDLE_HISTORY_DAYS } from "./idlingWorkerFacts.js";
 
 /**
  * The idling worker's card (OPERATIONS-ORCHESTRATOR-PLAN v2 §5, D-ORC48; ORC-I1), on W1's contract (`worker.ts`).
@@ -64,7 +65,7 @@ const DESCRIPTIONS: Record<(typeof IDLING_READ_TOOLS)[number]["name"], string> =
   weather_at_truck: "The outside air temperature at the truck and whether it is outside the ruled comfort band or below the sleeper-cold mark. Unknown temperature means no weather reason holds.",
   stop_context: "Whether the truck is inside one of our yards, and each stop of its own load with its distance and appointment window. It does not know about places that are not on the truck's load.",
   equipment: "Whether the truck has an APU or optimized idle, whether its PTO is engaged, and its trailer's type and whether it is a reefer. A truck with an APU has no weather reason to idle the main engine.",
-  idle_history: "How often this truck and this driver idled in the last 30 days, in stops and hours, and how many times the truck idled where it stands now before. Context for the message and the office; it is never a reason by itself.",
+  idle_history: `How often this truck and this driver idled in the last ${IDLE_HISTORY_DAYS} days, in stops and hours, and how many times the truck idled where it stands now before. Context for the message and the office; it is never a reason by itself.`,
   rule_answer: "What the fixed idle-text rule answers for the same facts: message (and which), or hold (and why). It is the fallback when you cannot decide; it does not bind you.",
 };
 

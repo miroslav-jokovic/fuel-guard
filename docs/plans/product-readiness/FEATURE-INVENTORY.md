@@ -204,7 +204,7 @@ There are 22 features. For each one:
 - **Pages:**
   - `/compliance` → redirect to `/drivers?file=attention&sort=file` since 2026-11-06: the list folded into Drivers (`safety-dqf/DQ-INTO-DRIVERS-PLAN.md`); binders and exports on Drivers, carrier records at `/settings/carrier-records`
   - Sections inside `DriverDetailPage`
-- **Components:** `features/compliance`: QualificationSection, CertificationHistory, ExportHistory, DriverFilesWidget; `components/files`: RequirementTable, RequirementDrawer, DocumentDropCard; `features/roster`: DriverBinderBar
+- **Components:** `features/compliance`: QualificationSection, CertificationHistory, ExportHistory, DriverFilesWidget; `components/files`: RequirementTable, RequirementDrawer, DocumentDropCard; `features/roster`: DriverSelectionBar (was DriverBinderBar)
 - **API:** `/api/compliance` · module `evidence`
 - **Data:**
   - `certifications` (74 in 30 days)

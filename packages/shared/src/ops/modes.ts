@@ -93,6 +93,12 @@ export const OPS_SWITCH_POSITIONS = ["off", "shadow", "on"] as const;
 export type OpsSwitchPosition = (typeof OPS_SWITCH_POSITIONS)[number];
 export const OPS_SWITCH_MODE: Readonly<Record<OpsSwitchPosition, OpsMode>> = { off: "off", shadow: "watch", on: "act" };
 
+/**
+ * D-ORC59 (2): a worker stays in Shadow on production for at least this many carrier days before it may be switched
+ * on, counted from the release that carries W1 (D-ORC111). What counts as one is `readShadowDays` (ops/shadowDays.ts).
+ */
+export const OPS_SHADOW_DAYS_NEEDED = 3;
+
 /** The switch position a stored mode reads as; null for `confirm`, a v1 rung no position names (D-ORC63 keeps it). */
 export function switchPosition(mode: OpsMode): OpsSwitchPosition | null {
   return OPS_SWITCH_POSITIONS.find((p) => OPS_SWITCH_MODE[p] === mode) ?? null;

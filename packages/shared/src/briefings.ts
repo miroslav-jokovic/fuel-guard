@@ -9,7 +9,8 @@ import type { SamsaraFeedPulse } from "./samsara/feedHealth.js";
 import { SURFACES } from "./surfaceCatalogue.js";
 import { surfaceAllowed } from "./surfaces.js";
 import type { AlertMember } from "./alertRouting.js";
-import type { BriefingTiresView, BriefingView, BriefingWorkerWeek } from "./briefingsContract.js";
+import type { BriefingShadowWorker, BriefingTiresView, BriefingView, BriefingWorkerWeek } from "./briefingsContract.js";
+import { OPS_SHADOW_DAYS_NEEDED } from "./ops/modes.js";
 import { briefingIdleTrucksView, idleTruckFacts, tireFacts, type BriefingIdleTruck } from "./briefingDetail.js";
 
 /**
@@ -131,7 +132,28 @@ export interface BriefingOrgFigures {
    * `accounting`. Empty `workers` when no playbook has a worker.
    */
   automations: BriefingOrgAutomations;
+  /** ORC-I2: the workers standing in Shadow, over the period itself; empty `workers` when none does. */
+  shadow: BriefingOrgShadow;
 }
+
+/** The per-stop comparison a worker's own reader answers (lane P's; ORC-I2). Each stop is counted once. */
+export interface ShadowComparison {
+  /** Stops where the worker and the old rule decided alike. */
+  agreed: number;
+  /** Stops where only the worker would have acted. */
+  workerOnly: number;
+  /** Stops where only the old rule acted. */
+  ruleOnly: number;
+}
+
+export interface BriefingOrgShadow {
+  from: CalendarDay;
+  to: CalendarDay;
+  workers: readonly (Omit<BriefingShadowWorker, "aiCostUsd"> & { aiCostUsd: number })[];
+}
+
+/** The weekly line's look-back for `readShadowDays` (ORC-I2): long enough that 3 days are seen once they exist. */
+export const briefingShadowDaysWindow = (period: Pick<BriefingPeriod, "to">): { from: CalendarDay; to: CalendarDay } => ({ from: shiftDay(period.to, -27), to: period.to });
 
 export interface BriefingOrgAutomations {
   from: CalendarDay;
@@ -211,6 +233,10 @@ export function briefingViewFor(member: AlertMember, org: BriefingOrgFigures): B
       opens(member, BRIEFING_PAGES.automations) && org.automations.workers.length > 0
         ? { from: org.automations.from, to: org.automations.to, workers: org.automations.workers.map((w) => ({ ...w, aiCostUsd: money ? Math.round(w.aiCostUsd * 100) / 100 : null })) }
         : null,
+    shadow:
+      opens(member, BRIEFING_PAGES.automations) && org.shadow.workers.length > 0
+        ? { from: org.shadow.from, to: org.shadow.to, workers: org.shadow.workers.map((w) => ({ ...w, aiCostUsd: money ? Math.round(w.aiCostUsd * 100) / 100 : null })) }
+        : null,
   };
 }
 
@@ -256,6 +282,7 @@ export function briefingFacts(period: BriefingPeriod, view: BriefingView): strin
   const late = view.connectors.feeds.filter((f) => f.state !== "fresh" && f.state !== "disabled");
   out.push(late.length === 0 ? "Samsara data feeds: all on time." : `Samsara data feeds: ${whole(late.length)} need attention — ${late.map((f) => f.lead).join(" ")}`);
   if (view.automations) out.push(...automationFacts(view.automations));
+  if (view.shadow) out.push(...shadowFacts(view.shadow));
   // Q-ORC21: named every day until each confirms, so the gap is never silent. Nothing said when there is none.
   const unreachable = view.onCallWithoutNumber ?? [];
   if (unreachable.length > 0) out.push(`On call without a confirmed mobile number, so urgent texts cannot reach them: ${unreachable.join(", ")}. Send each a confirmation code from Settings › Notifications.`);
@@ -279,6 +306,35 @@ function automationFacts(a: NonNullable<BriefingView["automations"]>): string[] 
       `${whole(w.closedLegit)} closed as needing no action, ${whole(w.escalated)} escalated to a person, ` +
       `${whole(w.reopened)} reopened within 24 hours, ${counted(w.fallbackTurns, "turn", "turns")} decided by the fixed rule instead of the AI${cost}.`
     );
+  });
+}
+
+/**
+ * ORC-I2: what each Shadow worker would have done against what the old rule did, then (weekly) how many Shadow days it
+ * has of the ones D-ORC59 asks for before On. A worker without a comparison reader says so: zeros would read as "it
+ * agreed with nothing".
+ */
+function shadowFacts(sh: NonNullable<BriefingView["shadow"]>): string[] {
+  const days = sh.from === sh.to ? formatDisplayDate(sh.from) : `${formatDisplayDate(sh.from)} – ${formatDisplayDate(sh.to)}`;
+  return sh.workers.flatMap((w) => {
+    const c = w.comparison;
+    const compared = c
+      ? `${counted(c.agreed, "stop", "stops")} where it and the old rule decided alike, ${counted(c.workerOnly, "stop", "stops")} where only it would have acted, ${counted(c.ruleOnly, "stop", "stops")} where only the old rule acted`
+      : "no comparison with the old rule yet";
+    const cost = w.aiCostUsd !== null ? `, AI cost $${w.aiCostUsd.toFixed(2)}` : "";
+    const out = [`${w.label} worker in Shadow, ${days}: ${compared}; ${counted(w.fallbackTurns, "turn", "turns")} decided by the fixed rule instead of the AI${cost}.`];
+    const sd = w.shadowDays;
+    if (sd !== null) {
+      const need = whole(OPS_SHADOW_DAYS_NEEDED);
+      out.push(
+        sd.since === null
+          ? `${w.label} worker: its Shadow days are not counted yet, because no release is named as the one that put it in Shadow; ${need} are needed before it may be switched On.`
+          : sd.counted >= OPS_SHADOW_DAYS_NEEDED
+            ? `${w.label} worker: ${counted(sd.counted, "day", "days")} in Shadow on production since the release of ${formatDisplayDate(sd.since)}, so the ${need} days needed before it may be switched On are done.`
+            : `${w.label} worker: ${counted(sd.counted, "day", "days")} in Shadow on production since the release of ${formatDisplayDate(sd.since)}, of the ${need} needed before it may be switched On.`,
+      );
+    }
+    return out;
   });
 }
 

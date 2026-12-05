@@ -795,6 +795,17 @@ Evidence: `orchestrator-log/2026-12-04-quality-audit.md`.
   (0714 `ops_save_settings`) ledger. ORC-W6's "drop `ops_reviews`/`ops_promotions` a release later" is replaced by
   that function drop.
 
+### Driver email the consent form can trust (lane ORANGE, D-ORC114–D-ORC116, Q-ORC53)
+
+Evidence and steps: `orchestrator-log/2026-12-05-ORC-EM-driver-email.md`.
+
+- **D-ORC114.** An office email correction claims the email field only (`drivers.email_source`, 0723); the sweep
+  never overwrites it and fills it when 360 has none. SEND-PAPERS-PLAN Q-PS1 → (a).
+- **D-ORC115.** One "looks cut off" rule in `@silvicom/shared` (`driverEmail.ts`): a cut well-known domain from any
+  source, or a McLeod value at its 28-character limit. Page, list, PATCH and consent send all call it.
+- **D-ORC116.** "Email to fix" is a Drivers list filter, not a page.
+- **Q-ORC53.** Does an applicant's own email count as typed in 360? Recommend yes (the log has the candidates).
+
 ## 12. What this plan deliberately does not do
 
 - No new dashboard pages. No review queue. No promotion ladder.

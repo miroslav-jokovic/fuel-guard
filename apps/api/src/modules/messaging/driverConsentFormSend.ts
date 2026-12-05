@@ -8,6 +8,7 @@ import {
   normalisePhone,
   planDriverConsentBulk,
   type DriverConsentBulkPlan,
+  type DriverConsentBulkScope,
   type DriverConsentBulkResult,
   type DriverConsentFormState,
   type DriverConsentLinkFacts,
@@ -137,25 +138,51 @@ export async function consentFormStateOf(admin: SupabaseClient, orgId: string, d
   return driverConsentFormState(link, d.email?.trim() || null, now);
 }
 
+interface RosterRow extends DriverRow {
+  status: string;
+  archived_at: string | null;
+}
+
+/**
+ * A driver who drives for us now: `active` AND not archived. Archiving (0235) hides a driver from the roster and
+ * leaves `status` alone, so `status` by itself would email somebody the office already put away.
+ */
+const isCurrent = (d: RosterRow): boolean => d.status === "active" && d.archived_at === null;
+
+/** The drivers a scope names: every current one, or the ticked ones (chunked) whatever their standing — the plan names the rest. */
+async function scopeDrivers(admin: SupabaseClient, orgId: string, scope: DriverConsentBulkScope): Promise<RosterRow[]> {
+  const cols = "id, full_name, email, phone, status, archived_at";
+  if (scope.scope === "unsigned") {
+    const { data, error } = await admin.from("drivers").select(cols).eq("org_id", orgId).eq("status", "active").is("archived_at", null).order("full_name");
+    if (error) throw new Error(`drivers: ${error.message}`);
+    return (data ?? []) as RosterRow[];
+  }
+  const rows: RosterRow[] = [];
+  for (const ids of chunks([...new Set(scope.driverIds)])) {
+    const { data, error } = await admin.from("drivers").select(cols).eq("org_id", orgId).in("id", ids);
+    if (error) throw new Error(`drivers: ${error.message}`);
+    rows.push(...((data ?? []) as RosterRow[]));
+  }
+  return rows.sort((a, b) => (a.full_name ?? "").localeCompare(b.full_name ?? ""));
+}
+
 /** Who a bulk send would reach, and who it would skip — what the office sees before pressing Send. */
-export async function planConsentFormBulk(admin: SupabaseClient, orgId: string, now: Date): Promise<DriverConsentBulkPlan> {
-  const { data, error } = await admin.from("drivers").select("id, full_name, email, phone").eq("org_id", orgId).eq("status", "active").order("full_name");
-  if (error) throw new Error(`drivers: ${error.message}`);
-  const drivers = (data ?? []) as DriverRow[];
+export async function planConsentFormBulk(admin: SupabaseClient, orgId: string, now: Date, scope: DriverConsentBulkScope): Promise<DriverConsentBulkPlan> {
+  const drivers = await scopeDrivers(admin, orgId, scope);
   const facts = await consentFormFacts(admin, orgId, drivers.map((d) => d.id));
   return planDriverConsentBulk(drivers.map((d) => ({
-    driverId: d.id, name: d.full_name?.trim() || "Unnamed driver", email: d.email, hasPhone: normalisePhone(d.phone) !== null,
-    status: driverConsentFormStatus(facts.get(d.id) ?? null, now),
+    driverId: d.id, name: d.full_name?.trim() || "Unnamed driver", active: isCurrent(d), email: d.email,
+    hasPhone: normalisePhone(d.phone) !== null, status: driverConsentFormStatus(facts.get(d.id) ?? null, now),
   })));
 }
 
 /** Sends at once: enough to finish ~200 drivers in seconds, few enough not to look like a burst to the mail provider. */
 const POOL = 4;
 
-/** Email every driver the plan says to, a few at a time. The plan is read again here, never taken from the client. */
-export async function sendConsentFormBulk(admin: SupabaseClient, env: Env, ctx: FormSendCtx): Promise<DriverConsentBulkResult> {
-  const plan = await planConsentFormBulk(admin, ctx.orgId, ctx.now);
-  const result: DriverConsentBulkResult = { sent: 0, failed: [], withoutEmail: plan.withoutEmail, withoutPhone: plan.withoutPhone };
+/** Email every driver the plan says to, a few at a time. The plan is read again here; only the scope comes from the client. */
+export async function sendConsentFormBulk(admin: SupabaseClient, env: Env, ctx: FormSendCtx, scope: DriverConsentBulkScope): Promise<DriverConsentBulkResult> {
+  const plan = await planConsentFormBulk(admin, ctx.orgId, ctx.now, scope);
+  const result: DriverConsentBulkResult = { sent: 0, failed: [], notActive: plan.notActive, withoutEmail: plan.withoutEmail, withoutPhone: plan.withoutPhone };
   const queue = [...plan.toSend];
   const worker = async () => {
     for (let who = queue.shift(); who; who = queue.shift()) {

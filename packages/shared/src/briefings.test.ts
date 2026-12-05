@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   briefingAutomationsWindow,
   briefingDue,
+  briefingShadowDaysWindow,
   briefingFacts,
   briefingPeriod,
   briefingViewFor,
@@ -56,6 +57,7 @@ const FIGURES: BriefingOrgFigures = {
     ],
   },
   automations: { from: "2026-11-25", to: "2026-12-01", workers: [] },
+  shadow: { from: "2026-12-01", to: "2026-12-01", workers: [] },
 };
 
 const member = (role: AlertMember["role"], over: Partial<AlertMember> = {}): AlertMember => ({ userId: `u-${role}`, role, ...over });
@@ -210,6 +212,52 @@ describe("the AI workers' week in the email (D-ORC58, ORC-R5)", () => {
   it("reads a briefing stored before the block existed as having none", () => {
     const { automations: _gone, ...old } = briefingViewFor(member("admin"), FIGURES);
     expect(briefingViewSchema.parse(old).automations).toBeNull();
+  });
+});
+
+describe("the Shadow comparison in the email (ORC-I2, D-ORC59 (2), D-ORC111)", () => {
+  const SHADOW: BriefingOrgFigures["shadow"]["workers"][number] = { key: "idling", label: "Idling", comparison: { agreed: 14, workerOnly: 3, ruleOnly: 2 }, fallbackTurns: 1, aiCostUsd: 0.8449, shadowDays: null };
+  const daily = briefingPeriod("daily", "2026-12-10");
+  const withShadow = (w: Partial<typeof SHADOW> = {}): BriefingOrgFigures => ({ ...FIGURES, shadow: { from: "2026-12-09", to: "2026-12-09", workers: [{ ...SHADOW, ...w }] } });
+
+  it("says, per stop, where the worker and the old rule agreed and where only one acted, with its fallbacks and cost", () => {
+    expect(briefingFacts(daily, briefingViewFor(member("admin"), withShadow()))).toContain(
+      "Idling worker in Shadow, 12/09/2026: 14 stops where it and the old rule decided alike, 3 stops where only it would have acted, 2 stops where only the old rule acted; 1 turn decided by the fixed rule instead of the AI, AI cost $0.84.",
+    );
+  });
+
+  it("says there is no comparison yet, never zeros, while the worker has no comparison reader", () => {
+    const facts = briefingFacts(daily, briefingViewFor(member("admin"), withShadow({ comparison: null }))).join(" ");
+    expect(facts).toContain("Idling worker in Shadow, 12/09/2026: no comparison with the old rule yet; 1 turn decided");
+    expect(facts).not.toContain("0 stops");
+  });
+
+  it("the weekly line counts the Shadow days against the 3 needed before On, and says when they are done", () => {
+    const weekly = briefingPeriod("weekly", "2026-12-14");
+    expect(briefingShadowDaysWindow(weekly)).toEqual({ from: "2026-11-16", to: "2026-12-13" });
+    const week = (shadowDays: { counted: number; since: string | null }) => ({ ...FIGURES, shadow: { from: "2026-12-07", to: "2026-12-13", workers: [{ ...SHADOW, shadowDays }] } });
+    const line = (sd: { counted: number; since: string | null }) => briefingFacts(weekly, briefingViewFor(member("admin"), week(sd)));
+    expect(line({ counted: 2, since: "2026-12-05" })).toContain("Idling worker: 2 days in Shadow on production since the release of 12/05/2026, of the 3 needed before it may be switched On.");
+    expect(line({ counted: 4, since: "2026-12-05" })).toContain("Idling worker: 4 days in Shadow on production since the release of 12/05/2026, so the 3 days needed before it may be switched On are done.");
+    expect(line({ counted: 0, since: null })).toContain(
+      "Idling worker: its Shadow days are not counted yet, because no release is named as the one that put it in Shadow; 3 are needed before it may be switched On.",
+    );
+    expect(briefingFacts(daily, briefingViewFor(member("admin"), withShadow())).join(" ")).not.toContain("days in Shadow");
+  });
+
+  it("goes only to the readers of Settings › Automations, and the cost only to one who sees money", () => {
+    for (const role of ["fleet_manager", "dispatcher", "safety_manager"] as const) expect(briefingViewFor(member(role), withShadow()).shadow, role).toBeNull();
+    expect(briefingViewFor(member("admin"), FIGURES).shadow).toBeNull();
+  });
+
+  it("reads a briefing stored before the block existed as having none", () => {
+    const { shadow: _gone, ...old } = briefingViewFor(member("admin"), withShadow());
+    expect(briefingViewSchema.parse(old).shadow).toBeNull();
+  });
+
+  it("every number in the comparison is a fact the prose may quote", () => {
+    const facts = briefingFacts(daily, briefingViewFor(member("admin"), withShadow()));
+    expect(proseQuotesOnlyFacts(["The idling worker agreed with the old rule on 14 stops and acted alone on 3."], facts)).toBe(true);
   });
 });
 
