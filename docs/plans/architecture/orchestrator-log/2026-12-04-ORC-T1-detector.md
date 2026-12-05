@@ -43,3 +43,37 @@ patch's `readAtisLampEpisodes`), `idling/runtime.ts` (I1's worker imports kept; 
   sits inside the hot/cold swing. The comment now states the real values; the owner or the shop lead picks
   before T1 leaves Shadow.
 - **Labels (D-ORC112):** the tire replay will need person-confirmed labels just as idling does; none exist yet.
+
+## Slice 2 — the tire playbooks on the engine, in Shadow (2026-12-04, branch `claude/orc-t1-tires-engine`)
+
+- **Registered** in `opsRegistry.ts`: `tires` (trucks, factory TPMS, D-ORC89) and `trailer_tires` (ATIS lamp,
+  D-ORC85), the code rule alone. With no settings row a playbook is in Shadow (`watch`), so from the release
+  carrying this they record what they would send and send nothing. Each has its own switch on Settings → Operations.
+- **Detector** (`tires/detector.ts`): one run per open truck tire episode (subject `tire` = `<vehicle>:<position>`)
+  and one per lit lamp (subject `trailer` = its Samsara id, keyed to the paired truck for the pilot lists), called
+  from the warning desk's five-minute pass — no new scheduler. It never fails the desk's pass. The "start again
+  after a data failure, up to five" rule moved out of idling's detector into `playbooks/sourceRuns.ts`, so idling
+  and both tire playbooks share it; idling's detector tests run through it unchanged.
+- **Dropouts never fire**: the fold opens no episode on a 0 reading, and an open episode whose newest reading is a
+  dropout holds `dropout` (tested on the engine: ten ticks, nothing would be sent).
+- **Sends by `notify_driver`** (app + SMS, as idling's card): both declarations stay version 1 — no run of the
+  `message_driver` version ever existed. Both texts now end "Reply STOP to end.", as idling's fallback texts do.
+- **Read tools** (`packages/shared/src/ops/playbooks/tiresTools.ts`): `tire_now`, `lamp_now`, `rule_answer` and
+  each policy, projections of the facts the runs gather, with the legitimate closes derived from the gates' own
+  holds (D-ORC69). The desk's 4-hour "serious lamp" mark is now a named constant (`ATIS_SERIOUS_AFTER_MS`) the
+  trailer policy reads instead of restating.
+
+### Why the replay is slice 3, not this one
+
+The replay runs over **recorded runs** (D-ORC76: `exportCorpus.ts` exports production runs' recorded facts), and
+the collector keeps no raw readings (§9). Until 0720 and this registration are released, production has no tire
+episode and no tire run, so there is nothing to replay. Slice 3, after ~3 Shadow days: export the tire corpus
+(anonymised like idling's), the replay test, the card + prompt + worker, and recordings under the prompt. Labels need
+a person (D-ORC112).
+
+### Gaps named, not routed around
+
+Tire temperature and the "hot tire" signal (§6) — the collector keeps pressure only; a trend over hours — the
+baseline row keeps the newest reading; the driver's duty status and consent per channel for the tire worker —
+idling's per-turn reads are not shared yet; nearest tire shops (RS1's reader); `maintenance.open_problem` and
+`fleetpal.draft_work_order` (unregistered actions).

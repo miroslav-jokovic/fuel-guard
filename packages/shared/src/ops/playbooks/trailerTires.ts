@@ -1,4 +1,4 @@
-import { driverMessageTemplateKey } from "../../driverMessagingContract.js";
+import { driverMessageTemplateKey, notifyDriverAction } from "../../driverMessagingContract.js";
 import { FIXED_RULES, warningSeverity, type DeskWarning } from "../../followUpRules.js";
 import { TIRE_ACTION, TIRE_BAND_SEVERITY, type TireBand } from "../../samsara/tirePressure.js";
 import { definePlaybook, type OpsGateResult } from "../playbookContract.js";
@@ -69,7 +69,7 @@ function gate(f: TrailerTiresFacts): OpsGateResult<TrailerTiresHold> {
 
 export function trailerTiresMessage(f: Pick<TrailerTiresFacts, "carrier" | "trailerUnit" | "minutesOn" | "band">): string {
   const who = f.carrier.trim() || "Your carrier";
-  return `${who}: the tire-pressure lamp on trailer ${f.trailerUnit} has been on ${Math.floor(f.minutesOn)} min — a trailer tire is losing air. Please ${TIRE_ACTION[f.band]}.`;
+  return `${who}: the tire-pressure lamp on trailer ${f.trailerUnit} has been on ${Math.floor(f.minutesOn)} min — a trailer tire is losing air. Please ${TIRE_ACTION[f.band]}. Reply STOP to end.`;
 }
 
 export const trailerTiresTemplateKey = (band: TireBand): string => driverMessageTemplateKey("maintenance", `trailer_tires.${band}`);
@@ -86,7 +86,8 @@ export const trailerTiresPlaybook = definePlaybook<TrailerTiresFacts, TrailerTir
   holdRecheckMin: 5,
   holdLabels: TRAILER_TIRES_HOLD_LABELS,
   gate,
-  actions: ["messaging.message_driver"],
+  // As `tires` (tires.ts): `notify_driver`, version 1 — no run of the earlier declaration ever existed.
+  actions: [notifyDriverAction.key],
   recheckAfterMin: 30,
   // A lamp can say two bands: one message for each at most.
   maxAttempts: 2,

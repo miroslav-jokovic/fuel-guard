@@ -1,9 +1,10 @@
 // The tire playbooks' runtimes (OPERATIONS-ORCHESTRATOR-PLAN ORC-P3, D-ORC21.2): what only the API can do around the
 // pure declarations in packages/shared (`tiresPlaybook`, `trailerTiresPlaybook`) — read the facts for one run's
 // episode, say whether it is over, and name the message the gate's "act" means. In Watch the runner records that
-// message as `would_act` and sends nothing (D-ORC11); no executor for `messaging.message_driver` is registered.
+// message as `would_act` and sends nothing (D-ORC11); above Watch it goes by `messaging.notify_driver` (ORC-T1).
 import {
   atisBand,
+  notifyDriverAction,
   isDeadTireSensor,
   tiresMessage,
   tiresPlaybook,
@@ -70,7 +71,7 @@ export function tiresRuntime(readWorld: ReadTiresWorld): PlaybookRuntime<TiresFa
         {
           // The band is the step key: each band is told once per episode, and only when worse than the last.
           stepKey: band,
-          capability: "messaging.message_driver",
+          capability: notifyDriverAction.key,
           request: {
             driverId: f.driverId,
             text: tiresMessage(f, f.episode),
@@ -120,7 +121,7 @@ export function trailerTiresRuntime(readWorld: ReadTrailerTiresWorld): PlaybookR
       return [
         {
           stepKey: band,
-          capability: "messaging.message_driver",
+          capability: notifyDriverAction.key,
           request: {
             driverId: f.driverId,
             text: trailerTiresMessage({ ...f, band }),
