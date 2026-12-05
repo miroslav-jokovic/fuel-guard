@@ -64,7 +64,7 @@ describe("tires playbook (ORC-P3) — trucks", () => {
   it("the message names the tire in plain words, the pressure against its usual, and the fixed action — never a roadside call", () => {
     const f = truck();
     const text = tiresMessage(f, f.episode!);
-    expect(text).toBe("Silvicom: truck 765, the left front steer tire is low — 90 psi, it usually runs about 118 psi. Please check and inflate it at your next stop.");
+    expect(text).toBe("Silvicom: truck 765, the left front steer tire is low — 90 psi, it usually runs about 118 psi. Please check and inflate it at your next stop. Reply STOP to end.");
     expect(tiresMessage(f, { ...f.episode!, band: "do_not_move_call" })).toContain("do not move the truck — call the office");
     expect(tiresMessage(f, { ...f.episode!, band: "stop_safe_place" })).toContain("stop at the nearest safe place and check it");
   });
@@ -83,7 +83,11 @@ describe("tires playbook (ORC-P3) — trucks", () => {
 
   it("its one fact is the reading, dated by the TPMS feed so a stalled poll holds every run (D-ORC6, D-ORC36)", () => {
     expect(tiresPlaybook.facts).toEqual([{ key: "reading", maxAgeMs: 30 * 60_000, source: "samsara_tires" }]);
-    expect(tiresPlaybook.actions).toEqual(["messaging.message_driver"]);
+  });
+
+  it("both reach the driver by notify_driver, app and text together, with the STOP line every text carries (ORC-T1)", () => {
+    expect(tiresPlaybook.actions).toEqual(["messaging.notify_driver"]);
+    expect(trailerTiresPlaybook.actions).toEqual(["messaging.notify_driver"]);
   });
 });
 
@@ -149,7 +153,7 @@ describe("trailer_tires playbook (ORC-P3) — the ATIS lamp, read from the warni
   });
 
   it("the message names the trailer and the fixed action; it is the maintenance category's", () => {
-    expect(trailerTiresMessage(trailer())).toBe("Silvicom: the tire-pressure lamp on trailer T-512 has been on 25 min — a trailer tire is losing air. Please check and inflate it at your next stop.");
+    expect(trailerTiresMessage(trailer())).toBe("Silvicom: the tire-pressure lamp on trailer T-512 has been on 25 min — a trailer tire is losing air. Please check and inflate it at your next stop. Reply STOP to end.");
     expect(trailerTiresTemplateKey("check_next_stop")).toBe("maintenance.trailer_tires.check_next_stop");
     expect(trailerTiresPlaybook.caseCategory).toBe("maintenance");
   });

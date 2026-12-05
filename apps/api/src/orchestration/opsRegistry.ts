@@ -18,18 +18,25 @@ import { operationsRouter } from "../modules/insights/index.js";
 import { notifyDriverExecutorFor } from "./notifyDriverExecutor.js";
 import { feedConnectors, opsRails } from "./opsRails.js";
 import { gatherIdlingWorkerFacts, idlingRuntime, idlingWorker, idlingWorldReader } from "./playbooks/idling/index.js";
+import { tiresRuntime, tiresWorldReader, trailerTiresRuntime, trailerTiresWorldReader } from "./playbooks/tires/index.js";
 
 /** The playbooks the runner loads. A function of env because a playbook's facts are read through the env's clients. */
 export function opsPlaybooks(env: Env): readonly AnyPlaybookRuntime[] {
   const admin = getSupabaseAdmin(env);
+  const store = supabaseOpsStore(admin);
   return [
     // ORC-P1, Watch; ORC-I1: with its worker. The worker wakes only past every rail (D-ORC68) and only with an
     // ANTHROPIC_API_KEY on the host; without one every turn falls back to the code rule (D-ORC54). Its messages are
     // recorded as `would_act` until the playbook's mode is raised (D-ORC11) — IDLE-TEXTS stays the system of record.
     idlingRuntime(
-      idlingWorldReader(admin, env, supabaseOpsStore(admin)),
+      idlingWorldReader(admin, env, store),
       idlingWorker((orgId, s, now) => gatherIdlingWorkerFacts(admin, orgId, s, now)),
     ) as AnyPlaybookRuntime,
+    // ORC-T1 (D-ORC85, D-ORC89): truck tires on their factory TPMS, trailers on the ATIS lamp — the code rule alone,
+    // with no worker yet: a worker joins with its prompt and the recordings `lint:agent-fixtures` then requires (T1
+    // slice 3). A playbook with no settings row is in Shadow (`watch`), so these record what they would send.
+    tiresRuntime(tiresWorldReader(admin, store)) as AnyPlaybookRuntime,
+    trailerTiresRuntime(trailerTiresWorldReader(admin, store)) as AnyPlaybookRuntime,
   ];
 }
 

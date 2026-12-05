@@ -1,4 +1,4 @@
-import { driverMessageTemplateKey } from "../../driverMessagingContract.js";
+import { driverMessageTemplateKey, notifyDriverAction } from "../../driverMessagingContract.js";
 import {
   kpaToPsi,
   TIRE_ACTION,
@@ -96,12 +96,15 @@ function gate(f: TiresFacts): OpsGateResult<TiresHold> {
   return { act: true };
 }
 
-/** The message (D-ORC21.2): the tire in plain words, its pressure against its usual, and the fixed action. */
+/**
+ * The message (D-ORC21.2): the tire in plain words, its pressure against its usual, and the fixed action — framed as
+ * every `notify_driver` text is (carrier first, the STOP line last), as idling's fallback texts are (`idleTextMessage`).
+ */
 export function tiresMessage(f: Pick<TiresFacts, "carrier" | "unitNumber" | "positionName">, ep: Pick<TireEpisodeFact, "band" | "minKpa" | "baselineKpa">): string {
   const who = f.carrier.trim() || "Your carrier";
   const now = Math.round(kpaToPsi(ep.minKpa));
   const usual = Math.round(kpaToPsi(ep.baselineKpa));
-  return `${who}: truck ${f.unitNumber}, the ${f.positionName} is low — ${now} psi, it usually runs about ${usual} psi. Please ${TIRE_ACTION[ep.band]}.`;
+  return `${who}: truck ${f.unitNumber}, the ${f.positionName} is low — ${now} psi, it usually runs about ${usual} psi. Please ${TIRE_ACTION[ep.band]}. Reply STOP to end.`;
 }
 
 /** `maintenance.tires.<band>` (D-ORC37): a tire is the shop's — the maintenance desk's category (D-ORC41). */
@@ -130,7 +133,10 @@ export const tiresPlaybook = definePlaybook<TiresFacts, TiresHold, { band: TireB
   holdRecheckMin: 5,
   holdLabels: TIRES_HOLD_LABELS,
   gate,
-  actions: ["messaging.message_driver"],
+  // ORC-T1 (D-ORC55/D-ORC65): app + SMS together by `notify_driver`, the one way a worker or its fallback reaches a
+  // driver — as idling's card does. Version 1 still: no run of the `message_driver` declaration ever existed (it was
+  // never registered), so there is no earlier version for a step to have been judged under.
+  actions: [notifyDriverAction.key],
   // Thirty minutes after a message the tire is judged again: still low and WORSE is a new message; the same band
   // is `already_told`; back in band ends the episode and the run resolves.
   recheckAfterMin: 30,
