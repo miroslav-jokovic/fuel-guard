@@ -1,11 +1,24 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { FOLLOW_UP_CATEGORIES, samsaraFeedPulse, type BriefingFuelProblems, type BriefingOrgFigures, type BriefingPeriod, type UserRole } from "@silvicom/shared";
+import {
+  FOLLOW_UP_CATEGORIES,
+  briefingAutomationsWindow,
+  dayRangeInstants,
+  samsaraFeedPulse,
+  switchPosition,
+  type BriefingFuelProblems,
+  type BriefingOrgAutomations,
+  type BriefingOrgFigures,
+  type BriefingPeriod,
+  type UserRole,
+} from "@silvicom/shared";
 import type { Env } from "../../../env.js";
 import { countOpenByCategory } from "../../followups/index.js";
 import { readOnCallTextGaps } from "../../messaging/index.js";
 import { readFindingsSummary } from "../../fuel-spend/index.js";
 import { readFleetIdleVerdict, readIdleTruckBoard } from "../../idle/index.js";
 import { readSamsaraFeedHealth } from "../../samsara/index.js";
+import { readWorkerWeeks } from "../../ops/index.js";
+import { orgTimezone } from "../../org/index.js";
 import { readBriefingTires } from "./tireFigures.js";
 
 /**
@@ -24,6 +37,9 @@ import { readBriefingTires } from "./tireFigures.js";
  *  · Data feeds — `readSamsaraFeedHealth` projected by `samsaraFeedPulse`, exactly `/samsara/feed-pulse`.
  *  · On-call numbers — `readOnCallTextGaps`, Settings › Notifications' own list of the on-call people an urgent
  *    text cannot reach (Q-ORC21), by name.
+ *  · Automations — `readWorkerWeeks` (ops/weekReads.ts), D-ORC58's six figures per AI worker straight off the
+ *    engine's step records, over the seven carrier days ending on the period's last day (ORC-R5). The workers are
+ *    the runner's own list (`BriefingWorker`, handed in by orchestration/opsRegistry.ts), never a copy of it.
  * `figures.test.ts` holds each of them to the page's answer ("puts the page's own numbers in the email, unchanged").
  *
  * ── A FIGURE THAT FAILS STOPS THE BRIEFING ────────────────────────────────────────────────────────────
@@ -35,7 +51,27 @@ import { readBriefingTires } from "./tireFigures.js";
  * ORG-SCOPED: the service role bypasses RLS; every reader above filters `org_id` itself.
  */
 
-export type BriefingFigure = "idle" | "tires" | "fuel problems" | "follow-ups" | "data feeds" | "on-call numbers";
+export type BriefingFigure = "idle" | "tires" | "fuel problems" | "follow-ups" | "data feeds" | "on-call numbers" | "automations";
+
+/** A playbook the runner loads WITH an AI worker (D-ORC58 measures workers): its key and its name. */
+export interface BriefingWorker {
+  key: string;
+  label: string;
+}
+
+async function readAutomations(admin: SupabaseClient, orgId: string, period: BriefingPeriod, workers: readonly BriefingWorker[]): Promise<BriefingOrgAutomations> {
+  const days = briefingAutomationsWindow(period);
+  if (workers.length === 0) return { ...days, workers: [] };
+  const range = dayRangeInstants(days.from, days.to, await orgTimezone(admin, orgId));
+  const weeks = await readWorkerWeeks(admin, orgId, workers.map((w) => w.key), range.start, range.endExclusive);
+  return {
+    ...days,
+    workers: workers.map((w) => {
+      const { mode, aiCostMicroUsd, ...counts } = weeks.get(w.key)!;
+      return { key: w.key, label: w.label, position: switchPosition(mode), ...counts, aiCostUsd: aiCostMicroUsd / 1_000_000 };
+    }),
+  };
+}
 
 export class BriefingFiguresError extends Error {
   constructor(
@@ -60,9 +96,11 @@ export async function readBriefingFigures(
   /** The roles of the people this briefing goes to: the fuel-problems summary is read once per role. */
   roles: readonly UserRole[],
   now: Date = new Date(),
+  /** The runner's AI workers (ORC-R5); none = no Automations block. */
+  workers: readonly BriefingWorker[] = [],
 ): Promise<BriefingOrgFigures> {
   const distinctRoles = [...new Set(roles)];
-  const [board, previous, tires, fuel, followUpsOpen, feeds, onCall] = await Promise.all([
+  const [board, previous, tires, fuel, followUpsOpen, feeds, onCall, automations] = await Promise.all([
     named("idle", readIdleTruckBoard(admin, orgId, period.from, period.to)),
     named("idle", readFleetIdleVerdict(admin, orgId, period.previous.from, period.previous.to)),
     named("tires", readBriefingTires(admin, orgId, period, now)),
@@ -79,6 +117,7 @@ export async function readBriefingFigures(
       }),
     ),
     named("on-call numbers", readOnCallTextGaps(admin, orgId)),
+    named("automations", readAutomations(admin, orgId, period, workers)),
   ]);
   const fuelProblemsByRole: Partial<Record<UserRole, BriefingFuelProblems>> = {};
   for (const [role, s] of fuel) fuelProblemsByRole[role] = { open: s.open, recoveredThisQuarter: s.recoveredThisQuarter, quarterFrom: s.quarterFrom };
@@ -92,5 +131,6 @@ export async function readBriefingFigures(
     followUpsOpen,
     connectors: feeds,
     onCallWithoutNumber: onCall.map((g) => g.name),
+    automations,
   };
 }

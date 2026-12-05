@@ -31,6 +31,7 @@ export function briefingLinks(view: BriefingView, appUrl: string, briefingsPath:
   if (view.idle) out.push({ label: "Idling", url: base + pathOf(BRIEFING_PAGES.idle) });
   if (view.fuelProblems) out.push({ label: "Fuel problems", url: base + pathOf(BRIEFING_PAGES.fuelProblems) });
   if (view.followUps) out.push({ label: "Follow-ups", url: base + pathOf(BRIEFING_PAGES.followUps) });
+  if (view.automations) out.push({ label: "Automations", url: base + pathOf(BRIEFING_PAGES.automations) });
   out.push({ label: "Past briefings", url: base + briefingsPath });
   return out;
 }
