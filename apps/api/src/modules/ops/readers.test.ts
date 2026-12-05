@@ -58,7 +58,7 @@ describe("ops readers (ORC-K4a) — what the desk asks of the engine", () => {
       },
     });
     const runs = await readRunsForCases(rec.client, ORG, [R1, R2, R3, R1]);
-    expect(runs.get(R1)).toEqual({ state: "waiting", outcome: null, recheckDueAt: "2026-12-03T14:35:00Z", stillPresent: true, playbookKey: "idling", reason: null });
+    expect(runs.get(R1)).toEqual({ state: "waiting", outcome: null, recheckDueAt: "2026-12-03T14:35:00Z", stillPresent: true, playbookKey: "idling", reason: null, vehicleId: null });
     expect(runs.get(R2)).toMatchObject({ recheckDueAt: "2026-12-03T15:05:00Z", stillPresent: null });
     expect(runs.get(R3)).toMatchObject({ state: "resolved", outcome: "fixed", stillPresent: false });
 
