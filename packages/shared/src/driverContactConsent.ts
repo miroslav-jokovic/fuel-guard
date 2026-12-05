@@ -1,3 +1,4 @@
+import type { DriverConsentFormState } from "./driverConsentForm.js";
 import { z } from "zod";
 
 /**
@@ -157,4 +158,6 @@ export interface DriverContactConsentView {
   lineStopped: boolean;
   /** The script to read for this carrier, word for word, with each step's version (echoed back on record). */
   script: DriverVerbalScript;
+  /** ORC-CN1b: where the signed form stands — sent, opened, signed, expired (`driverConsentFormStatus`). */
+  form?: DriverConsentFormState;
 }

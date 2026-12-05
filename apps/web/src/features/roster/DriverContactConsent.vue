@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { AppBadge, AppButton, AppCallout, AppCheckbox, AppInput } from "@silvicom/ui";
-import type { ContactChannelView, DriverContactConsentView, DriverDetail } from "@silvicom/shared";
-import { useDriverContactConsent, useMakeConsentLink, useRecordOfficeStop, useRecordVerbalConsent } from "@/composables/useDriverContactConsent";
+import { DRIVER_CONSENT_FORM_STATUS_LABELS, type ContactChannelView, type DriverContactConsentView, type DriverDetail } from "@silvicom/shared";
+import { useDriverContactConsent, useMakeConsentLink, useRecordOfficeStop, useRecordVerbalConsent, useSendConsentForm } from "@/composables/useDriverContactConsent";
 import { useSessionStore } from "@/stores/session";
 import { useToastStore } from "@/stores/toast";
 import { formatDateTime } from "@/lib/format";
@@ -36,6 +36,28 @@ async function getLink(): Promise<void> {
     toast.error("No link made", e instanceof Error ? e.message : undefined);
   }
 }
+
+/**
+ * ORC-CN1b (D-ORC80): Send form emails the driver a new link — the one they hold stops working. Email only: a driver
+ * without a texts yes may not be texted. With no email on file the button is off and says why.
+ */
+const sendForm = useSendConsentForm();
+const form = computed(() => view.value?.form ?? null);
+async function emailForm(): Promise<void> {
+  try {
+    const f = await sendForm.mutateAsync(props.driver.id);
+    link.value = null;
+    toast.success("Form sent", f.sentTo ? `Emailed to ${f.sentTo}` : undefined);
+  } catch (e) {
+    toast.error("Form not sent", e instanceof Error ? e.message : undefined);
+  }
+}
+const formLine = computed(() => {
+  const f = form.value;
+  if (!f) return null;
+  const at = f.signedAt ?? f.openedAt ?? f.sentAt;
+  return `${DRIVER_CONSENT_FORM_STATUS_LABELS[f.status]}${at && f.status !== "expired" ? ` · ${formatDateTime(at)}` : ""}${f.sentTo && f.status === "sent" ? ` · to ${f.sentTo}` : ""}`;
+});
 
 async function copyLink(): Promise<void> {
   if (!link.value) return;
@@ -119,8 +141,17 @@ async function save(): Promise<void> {
           <span>Calls: <AppBadge :tone="LABEL[view.calls.state].tone">{{ describe(view.calls) }}</AppBadge></span>
         </p>
         <p v-else-if="consent.isError.value || consent.data.value" class="mt-1 text-xs text-ink-tertiary">Could not read the consent.</p>
+        <p v-if="formLine" class="mt-1 text-xs text-ink-tertiary" data-test="consent-form-status">Signed form: {{ formLine }}</p>
       </div>
       <div v-if="!open && !stopping" class="flex flex-wrap justify-end gap-2">
+        <AppButton
+          v-if="session.can('dispatch') && form?.status !== 'signed'"
+          variant="secondary"
+          :disabled="sendForm.isPending.value || !view?.phone || !form?.email"
+          :title="form && !form.email ? 'No email on file — add it on the roster, or use Get form link' : undefined"
+          data-test="send-consent-form"
+          @click="emailForm"
+        >{{ form && form.status !== "not_sent" && form.status !== "made" ? "Send form again" : "Send form" }}</AppButton>
         <AppButton v-if="session.can('dispatch')" variant="secondary" :disabled="makeLink.isPending.value || !view?.phone" data-test="make-consent-link" @click="getLink">Get form link</AppButton>
         <AppButton v-if="session.can('dispatch')" variant="secondary" :disabled="!view" data-test="record-consent" @click="start">Record verbal consent</AppButton>
         <AppButton variant="ghost" :disabled="!view?.phone" data-test="office-stop" @click="startStop">They asked us to stop</AppButton>
