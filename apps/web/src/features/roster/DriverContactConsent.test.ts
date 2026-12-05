@@ -117,7 +117,7 @@ describe("DriverContactConsent", () => {
 
   describe("Send form (ORC-CN1b, D-ORC80)", () => {
     const form = (o: Partial<DriverConsentFormState> = {}): DriverConsentFormState =>
-      ({ status: "not_sent", sentTo: null, sentAt: null, openedAt: null, signedAt: null, expiresAt: null, email: "dana@x.test", ...o });
+      ({ status: "not_sent", sentTo: null, sentAt: null, openedAt: null, signedAt: null, expiresAt: null, email: "dana@x.test", emailCutOff: null, ...o });
 
     it("emails the driver a link and says where the form stands", async () => {
       state.data = view({ form: form({ status: "opened", openedAt: "2026-12-04T15:00:00Z", sentTo: "dana@x.test" }) });
@@ -133,6 +133,13 @@ describe("DriverContactConsent", () => {
     it("is off for a driver with no email, and gone once they signed", () => {
       state.data = view({ form: form({ email: null }) });
       expect(mount(DriverContactConsent, { props: { driver } }).get("[data-test='send-consent-form']").attributes("disabled")).toBeDefined();
+      // ORC-CN1d: an address lane Orange's rule says is cut off — Send is off, and the panel says why and where to fix it.
+      const why = 'Looks cut off: it ends in "gmail.co", which is probably "gmail.com". Mail to it bounces.';
+      state.data = view({ form: form({ email: "dana1975@gmail.co", emailCutOff: why }) });
+      const cut = mount(DriverContactConsent, { props: { driver } });
+      expect(cut.get("[data-test='send-consent-form']").attributes("disabled")).toBeDefined();
+      expect(cut.get("[data-test='send-consent-form']").attributes("title")).toBe(why);
+      expect(cut.get("[data-test='consent-email-cut-off']").text()).toContain('probably "gmail.com"');
       state.data = view({ form: form({ status: "signed", signedAt: "2026-12-04T15:00:00Z" }) });
       const w = mount(DriverContactConsent, { props: { driver } });
       expect(w.find("[data-test='send-consent-form']").exists()).toBe(false);

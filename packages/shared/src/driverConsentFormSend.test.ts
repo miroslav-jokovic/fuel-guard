@@ -3,12 +3,14 @@ import {
   DRIVER_CONSENT_LINK_DAYS,
   DRIVER_CONSENT_SELECT_MAX,
   driverConsentBulkScopeSchema,
+  driverEmailCutOff,
   driverConsentFormEmail,
   driverConsentFormStatus,
   planDriverConsentBulk,
   type DriverConsentBulkCandidate,
   type DriverConsentLinkFacts,
 } from "./driverConsentForm.js";
+import { MCLEOD_EMAIL_MAX_LENGTH } from "./driverEmail.js";
 
 /** ORC-CN1b (D-ORC80): where a driver's signed form stands, who a bulk send reaches, and what the email says. */
 const NOW = new Date("2026-12-04T18:00:00Z");
@@ -32,9 +34,10 @@ describe("driverConsentFormStatus", () => {
   });
 });
 
+const d = (name: string, o: Partial<DriverConsentBulkCandidate> = {}): DriverConsentBulkCandidate =>
+  ({ driverId: name, name, active: true, email: `${name}@x.test`, emailSource: null, hasPhone: true, status: "not_sent", ...o });
+
 describe("planDriverConsentBulk", () => {
-  const d = (name: string, o: Partial<DriverConsentBulkCandidate> = {}): DriverConsentBulkCandidate =>
-    ({ driverId: name, name, active: true, email: `${name}@x.test`, hasPhone: true, status: "not_sent", ...o });
 
   it("sends to the not-asked, the failed and the expired; names those without an email or a phone; counts the rest", () => {
     const plan = planDriverConsentBulk([
@@ -53,6 +56,26 @@ describe("planDriverConsentBulk", () => {
     expect(plan.toSend.map((x) => x.name)).toEqual(["amy"]);
     expect(plan.notActive.map((x) => x.name)).toEqual(["old", "gone"]);
     expect(plan.signed).toBe(0);
+  });
+});
+
+describe("an email that looks cut off (ORC-CN1d, lane Orange's rule)", () => {
+  it("is named with why and where to fix it, and sent nothing — a whole address is sent as before", () => {
+    const plan = planDriverConsentBulk([
+      d("amy"), d("cut", { email: "jsmith1975@gmail.co" }), d("full", { email: "abcdefghijklmnop@example.org" }), d("whole", { email: "w@gmail.com" }),
+    ]);
+    expect(plan.toSend.map((x) => x.name)).toEqual(["amy", "whole"]);
+    expect(plan.emailCutOff.map((x) => x.name)).toEqual(["cut", "full"]);
+    expect(plan.emailCutOff[0]!.reason).toContain('"gmail.com"');
+    expect(plan.emailCutOff[0]!.reason).toContain("Mail to it bounces.");
+  });
+
+  it("a 28-character address the office typed itself is mailed: the rule's way out, once its source is read", () => {
+    const at28 = "abcdefghijklmnop@example.org";
+    expect(at28).toHaveLength(MCLEOD_EMAIL_MAX_LENGTH);
+    expect(driverEmailCutOff(at28, "manual")).toBeNull();
+    expect(driverEmailCutOff(at28, null)).toContain("McLeod keeps only");
+    expect(driverEmailCutOff(null, null)).toBeNull();
   });
 });
 
