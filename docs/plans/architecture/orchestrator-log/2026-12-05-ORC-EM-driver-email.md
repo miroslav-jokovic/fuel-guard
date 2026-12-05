@@ -69,6 +69,18 @@ should refuse an address where `emailLooksCutOff(email, emailSource)` is true, n
 |---|---|---|
 | ORC-EM0 | `drivers.email_source` (#3064) | 0724 |
 | ORC-EM1 | The shared rule + this entry | — |
-| ORC-EM2 | Sweep honours the claim; PATCH claims + refuses a cut domain; driver page shows email, source and warning; Drivers list "Email to fix" filter | — (reads 0724) |
+| ORC-EM2 | Sweep honours the claim; PATCH claims + refuses a cut domain; driver page shows email, source and warning; Drivers list "Email to fix" filter — **merged #3077** | — (reads 0724) |
 | ORC-EM3 | Consent send refuses a cut-off address (CYAN) | — |
 | ORC-EM4 | Correct the 4 cut-off addresses above (owner asked 2026-12-05) through the audited driver PATCH, so each is a `driver.updated` row with `claimedEmail`. **Only after ORC-EM2 is on production**: before it, the next McLeod sweep writes the cut copy back. The 14 missing ones need the driver — the "Email to fix" filter is the office's list. | — |
+
+### 2026-12-05 — ORC-EM2 merged (#3077), and where the email lives after DP5
+
+The first build gave the email its own editor in the driver page's inline contact section. While #3077 was
+in CI, DRIVER-PAGE-REDESIGN-PLAN DP5 (#3078) replaced that section with read-only Overview cards and ONE
+Edit driver drawer (D-DP6). Keeping a separate email editor would have been a second driver editor beside
+the drawer, so the email moved with the design instead: the Contact card shows the address, its source and
+the cut-off sentence (`DriverEmailValue.vue`), and the drawer's form (`DriverForm`, detail mode) has an Email
+field that refuses a cut domain by the shared rule and says, once changed, that McLeod stops changing it.
+The email is not one of `DRIVER_OFFICE_FIELDS` because McLeod writes it; `SANCTIONED_DRIVER_EDITORS` did not
+grow. Desk and phone screenshots are in #3077. Next: ORC-EM4 once a release carries #3077 to production;
+ORC-EM3 is CYAN's.
