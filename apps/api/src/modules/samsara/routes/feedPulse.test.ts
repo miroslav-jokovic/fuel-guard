@@ -1,7 +1,7 @@
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { AuthContext, SamsaraFeedPulse } from "@silvicom/shared";
+import { SAMSARA_FEED_IDS, type AuthContext, type SamsaraFeedPulse } from "@silvicom/shared";
 import { createApp } from "../../../app.js";
 import { loadEnv } from "../../../env.js";
 import {
@@ -132,7 +132,8 @@ describe("GET /api/integrations/samsara/feed-pulse", () => {
     // permission the Dashboard itself does not ask for.
     const { status, body } = await ask("driver");
     expect(status).toBe(200);
-    expect(body.feeds).toHaveLength(9);
+    // Every catalogued feed, read from the catalogue: a literal count went stale when ORC-P3 added two.
+    expect(body.feeds).toHaveLength(SAMSARA_FEED_IDS.length);
   });
 
   it("refuses an unauthenticated caller", async () => {

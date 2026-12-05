@@ -3,7 +3,7 @@
 // collector reads, the collector writes its staging, and the desk turns it into follow-ups. Composed
 // from each owner's exported interface; no table is named here.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { alertRuleKey, isEvidenceOnlyAlert, resolveFollowUpRules, type WarningSource } from "@silvicom/shared";
+import { alertRuleKey, isEvidenceOnlyAlert, resolveFollowUpRules, SAMSARA_WARNINGS_INTERVAL_MS, type WarningSource } from "@silvicom/shared";
 import type { Env } from "../env.js";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
 import {
@@ -22,8 +22,12 @@ import { enqueueJob } from "../queue/enqueue.js";
 import { orgsToSync } from "../modules/samsara/lib/tierRunner.js";
 import { ringUrgentFollowUps } from "./warningDeskBell.js";
 
-/** Every five minutes (D-WD2): a call made about a warning an hour old is a call about the past. */
-export const WARNING_DESK_INTERVAL_MS = 5 * 60_000;
+/**
+ * Every five minutes (D-WD2): a call made about a warning an hour old is a call about the past. Read from shared
+ * since ORC-P3, because the trailer tire lamps are read inside this tick and the feed catalogue states their
+ * cadence (`SAMSARA_WARNINGS_INTERVAL_MS`, feed `atis`) — one number, not two.
+ */
+export const WARNING_DESK_INTERVAL_MS = SAMSARA_WARNINGS_INTERVAL_MS;
 /** First tick after the deploy window (docs/MIGRATION-DISCIPLINE.md §the-deploy-window). */
 const FIRST_DELAY_MS = 6 * 60_000;
 /** Re-evaluate what changed since the last good pass, less this overlap; at most this far back. */
