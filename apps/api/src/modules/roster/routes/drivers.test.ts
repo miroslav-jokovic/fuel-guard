@@ -344,3 +344,27 @@ describe("resolveDriverUpdate — what an edit MEANS", () => {
     expect(r.patch.termination_date).toBeUndefined();
   });
 });
+
+/**
+ * The detail route's select literal and the contract it is parsed with are two lists of one shape.
+ * A column the contract carries and the select omits does not fail — it parses as its default and the
+ * page shows a blank as if it were the answer (found 2026-12-05: `archived_at`, since 0235). So the
+ * contract's keys are held to the literal; the literal may carry more (the contract is narrower).
+ */
+describe("GET /api/roster/drivers/:id — the select covers the contract", () => {
+  it("selects every column the detail contract carries", async () => {
+    const { DRIVER_DETAIL_COLS } = await import("./drivers.js");
+    const { driverDetailSchema } = await import("@silvicom/shared");
+    const selected = new Set(DRIVER_DETAIL_COLS.split(",").map((c) => c.trim()));
+    expect(Object.keys(driverDetailSchema.shape).filter((k) => !selected.has(k))).toEqual([]);
+    expect(selected.has("current_hos_vehicle")).toBe(true);
+  });
+
+  it("reads a response from before the truck was selected as no truck", async () => {
+    const { driverDetailSchema } = await import("@silvicom/shared");
+    const shape = driverDetailSchema.shape;
+    expect(shape.current_hos_vehicle.parse(undefined)).toBeNull();
+    expect(shape.current_hos_vehicle.parse("654")).toBe("654");
+  });
+});
+
