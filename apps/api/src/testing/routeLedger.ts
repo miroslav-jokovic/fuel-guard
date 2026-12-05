@@ -38,7 +38,6 @@ export const AUTH_ONLY_MOUNTS = new Map<string, string>([
   ["/api/public/careers", "the carrier's public careers page and its apply form — a stranger looking for a job has no account by definition; the handle names one carrier's page only while the office has it ON, every read after the handle is scoped to that org, another carrier's opening answers the same 404 as none, and the only write is a lead through the LeadSink. Its robot checks FLAG a lead and never refuse one (D-AP5), so `/api/public`'s 60-a-minute bucket in app.ts is its limiter (2026-11-20)"],
   ["/api/public/training", "a driver's safety-training link (SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS D-TR2): the token in the path is the credential — 144 random bits, stored only as a sha256 — and opens ONE assignment; every read after it is scoped to that assignment's org and id, an unknown, cancelled or expired link answers the same 404/410, and its writes are that driver's own watch progress and quiz answers, graded on the server. Its own 120-a-minute bucket in app.ts (2026-11-25)"],
   ["/api/public/driver-consent", "a driver's signed consent form (ORC-CN1, D-ORC80): the driver has no account, so the token in the path is the credential — 144 random bits, only its sha256 kept, opening one driver's form at one number and nothing more; every read after the link is scoped to the link's carrier. Its own 30-a-minute limiter in app.ts (2026-12-04)"],
-  ["/api/operations", "the Operations page (OPERATIONS-ORCHESTRATOR-PLAN ORC-R2, D-ORC28). Gated by `requireSurface(\"ops.overview\")` — the screen, which the catalogue gives admin, fleet_manager and safety_manager (Q-ORC7) and Settings may change; a role gate here would restate that list. Read-only, and every read names the caller's org"],
   ["/api/briefings", "the reader's OWN past operations briefings (OPERATIONS-ORCHESTRATOR-PLAN ORC-R1). Gated by `requireSurface(\"ops.briefings\")` — the screen, which the catalogue gives admin, fleet_manager and safety_manager (Q-ORC7) and Settings may change; a role gate here would restate that list. Every read also filters `user_id` to the caller, so the gate decides only whether the page opens, never whose briefings are seen"],
   ["/api/webhooks", "provider-signed (Samsara HMAC, Telnyx Ed25519) — authenticated, just not by a user role"],
   // F21 R5 (D-AI1, owner's Q-AI2/Q-AI5 rulings 2026-11-10): Ask AI's DATA is gated per TOOL, inside the
@@ -114,16 +113,6 @@ export const OPEN_ROUTES = new Map<string, string>([
   [
     "POST /api/ops/actions/:id/reject",
     "rejecting an action a playbook prepared in `confirm` (ORC-K4b) — the same per-ACTION gate as confirming it, for the same reason: refusing a message to a driver is as much that section's decision as sending it. Pinned by \"a technician without manage on the safety section is refused a safety-desk action\" in modules/ops/routes.test.ts",
-  ],
-  // ORC-K5 (D-ORC31): the review ledger. The section is the PLAYBOOK's — the one owning its case category —
-  // a fact of the declaration the handler is given, so no gate at the mount can name it.
-  [
-    "GET /api/ops/reviews/sample",
-    "one carrier day's seeded sample of a playbook's decisions for review (ORC-K5, D-ORC31). Gated per PLAYBOOK: the handler finds the declaration, derives the section that owns its case category (`opsReviewSection`, lane C's `FOLLOW_UP_CATEGORY_SECTION`) and admits only a caller who may MANAGE that section. Every read names the org. Pinned by \"the managers of the section owning the case category review it: maintenance's managers may, a dispatcher and an auditor may not\" in modules/ops/reviewRoutes.test.ts",
-  ],
-  [
-    "POST /api/ops/reviews",
-    "one person's verdict on one engine decision (ORC-K5, D-ORC31) — the same per-PLAYBOOK section gate as the sample, for the same reason. 0703 `ops_record_review` then refuses a decision outside the org or the playbook and a reviewer grading an action they approved. Pinned by \"the managers of the section owning the case category review it: maintenance's managers may, a dispatcher and an auditor may not\" in modules/ops/reviewRoutes.test.ts",
   ],
   // ORC-K6 (for ORC-R2b): the list of playbooks the runner loads. Each row carries the caller's own answers.
   [

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { escapeEmailHtml, type RenderedEmail } from "./email.js";
 
 // ─── The signed consent form (ORC-CN1; D-ORC56, D-ORC80, D-ORC81, D-ORC93) ─────────────────────────────────────────
 //
@@ -76,3 +77,148 @@ export interface DriverConsentLinkView {
   url: string;
   expiresAt: string;
 }
+
+// ─── Sending the form (ORC-CN1b; D-ORC80: "send the link to ALL drivers to sign, like the applicant signing") ──────
+//
+// The office sends the link by EMAIL — one driver from the consent panel, or every active driver who has not signed
+// from the driver list. Never by text: a driver without a texts yes may not be texted, and asking for one by text is
+// the message the grant exists to permit. Every send is a row in the communications ledger (append-only, 0694),
+// keyed to the link (`email:driver_consent_link:<linkId>`), and an audit row; the status below is read from those
+// rows and the link's own stamps (0718), never stored a second time.
+
+/** The ledger's template key for the form's email. */
+export const DRIVER_CONSENT_FORM_EMAIL_TEMPLATE = "consent.form_email";
+
+/** The ledger key of the email that carried one link: one link, at most one email (a re-send makes a new link). */
+export const driverConsentFormEmailKey = (linkId: string): string => `email:driver_consent_link:${linkId}`;
+
+/**
+ * Where a driver's form stands, newest link first:
+ *   · `not_sent` — no link ever made; `made` — a link was made and copied by hand, never emailed;
+ *   · `send_failed` — the email to the newest link was refused by the mail provider (send again);
+ *   · `sent` — emailed, not opened yet; `opened` — the driver opened it, not signed yet;
+ *   · `signed`; `expired` — the newest link ran out unsigned (send again).
+ * A replaced link is never the newest one, so "replaced" is not a state a driver is in.
+ */
+export const DRIVER_CONSENT_FORM_STATUSES = ["not_sent", "made", "send_failed", "sent", "opened", "signed", "expired"] as const;
+export type DriverConsentFormStatus = (typeof DRIVER_CONSENT_FORM_STATUSES)[number];
+
+export const DRIVER_CONSENT_FORM_STATUS_LABELS: Record<DriverConsentFormStatus, string> = {
+  not_sent: "Not sent",
+  made: "Link made, not emailed",
+  send_failed: "Email not sent",
+  sent: "Emailed, not opened",
+  opened: "Opened, not signed",
+  signed: "Signed",
+  expired: "Link expired",
+};
+
+/** The newest link and the email that carried it, as the API reads them. */
+export interface DriverConsentLinkFacts {
+  createdAt: string;
+  expiresAt: string;
+  openedAt: string | null;
+  signedAt: string | null;
+  /** The email for this link: null = never emailed. */
+  email: { to: string; at: string; ok: boolean } | null;
+}
+
+/** The status rule. Pure: signed beats everything, then expiry, then opened, then the email's own outcome. */
+export function driverConsentFormStatus(link: DriverConsentLinkFacts | null, now: Date): DriverConsentFormStatus {
+  if (!link) return "not_sent";
+  if (link.signedAt) return "signed";
+  if (Date.parse(link.expiresAt) <= now.getTime()) return "expired";
+  if (link.openedAt) return "opened";
+  if (!link.email) return "made";
+  return link.email.ok ? "sent" : "send_failed";
+}
+
+/** The form's state on the driver's consent panel (`DriverContactConsentView.form`). */
+export interface DriverConsentFormState {
+  status: DriverConsentFormStatus;
+  /** The address the newest link was emailed to, and when; null when never emailed. */
+  sentTo: string | null;
+  sentAt: string | null;
+  openedAt: string | null;
+  signedAt: string | null;
+  expiresAt: string | null;
+  /** The driver's email on the roster now — the Send button needs one. */
+  email: string | null;
+}
+
+export function driverConsentFormState(link: DriverConsentLinkFacts | null, email: string | null, now: Date): DriverConsentFormState {
+  return {
+    status: driverConsentFormStatus(link, now),
+    sentTo: link?.email?.to ?? null,
+    sentAt: link?.email?.at ?? null,
+    openedAt: link?.openedAt ?? null,
+    signedAt: link?.signedAt ?? null,
+    expiresAt: link?.expiresAt ?? null,
+    email,
+  };
+}
+
+/** One driver the bulk send names but does not send to, so the office can fix the roster or hand the link over. */
+export interface DriverConsentSkip {
+  driverId: string;
+  name: string;
+}
+
+/**
+ * Who a bulk send reaches: every ACTIVE driver whose form is not signed and who does not already hold a live emailed
+ * link (`sent`, `opened` — they have it; a per-driver re-send replaces it). A driver with no email or no mobile
+ * number is skipped and named: the link is for a number, and email is the only way it is sent. Pure.
+ */
+export interface DriverConsentBulkCandidate {
+  driverId: string;
+  name: string;
+  email: string | null;
+  hasPhone: boolean;
+  status: DriverConsentFormStatus;
+}
+export interface DriverConsentBulkPlan {
+  toSend: DriverConsentSkip[];
+  withoutEmail: DriverConsentSkip[];
+  withoutPhone: DriverConsentSkip[];
+  /** Already emailed a live link, or signed: counted, not sent to again. */
+  waiting: number;
+  signed: number;
+}
+
+export function planDriverConsentBulk(drivers: readonly DriverConsentBulkCandidate[]): DriverConsentBulkPlan {
+  const plan: DriverConsentBulkPlan = { toSend: [], withoutEmail: [], withoutPhone: [], waiting: 0, signed: 0 };
+  for (const d of drivers) {
+    const who = { driverId: d.driverId, name: d.name };
+    if (d.status === "signed") plan.signed += 1;
+    else if (d.status === "sent" || d.status === "opened") plan.waiting += 1;
+    else if (!d.hasPhone) plan.withoutPhone.push(who);
+    else if (!d.email?.trim()) plan.withoutEmail.push(who);
+    else plan.toSend.push(who);
+  }
+  return plan;
+}
+
+/** `POST /api/driver-consent/forms/send-all` — what went, what did not, and who was skipped. */
+export interface DriverConsentBulkResult {
+  sent: number;
+  failed: Array<DriverConsentSkip & { detail: string }>;
+  withoutEmail: DriverConsentSkip[];
+  withoutPhone: DriverConsentSkip[];
+}
+
+/** The email. Plain words; the link is the driver's own and opens the form that holds the full terms. */
+export function driverConsentFormEmail(carrier: string, firstName: string, url: string): RenderedEmail {
+  const hi = firstName.trim() || "there";
+  const text =
+    `Hi ${hi},\n\n${carrier} asks how we may contact you about your truck and your work: by text message, by automated ` +
+    `call, both, or neither. It is your choice, and saying no changes nothing about your job.\n\n` +
+    `Open your form and sign it (it takes a minute):\n${url}\n\n` +
+    `The link is yours; please do not share it. It works for ${DRIVER_CONSENT_LINK_DAYS} days.\n`;
+  const html =
+    `<p>Hi ${escapeEmailHtml(hi)},</p><p>${escapeEmailHtml(carrier)} asks how we may contact you about your truck and your work: ` +
+    `by text message, by automated call, both, or neither. It is your choice, and saying no changes nothing about your job.</p>` +
+    `<p><a href="${escapeEmailHtml(url)}" style="display:inline-block;padding:12px 18px;background:#1f4e8c;color:#fff;border-radius:8px;text-decoration:none;font-weight:600">Open my form</a></p>` +
+    `<p>The link is yours; please do not share it. It works for ${DRIVER_CONSENT_LINK_DAYS} days.</p>`;
+  return { subject: `${carrier}: how may we contact you?`, text, html };
+}
+

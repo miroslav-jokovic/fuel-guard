@@ -60,6 +60,10 @@ export const SAMSARA_FEED_IDS = [
   "hos",
   "idle",
   "positions",
+  // OPERATIONS-ORCHESTRATOR-PLAN ORC-P3: the two tire signals the `tires` / `trailer_tires` playbooks read, so
+  // their facts have a source the breaker can ask (D-ORC36) and the freshness page shows them like every feed.
+  "tires",
+  "atis",
 ] as const;
 export type SamsaraFeedId = (typeof SAMSARA_FEED_IDS)[number];
 
@@ -102,7 +106,16 @@ const COPY: Record<SamsaraFeedId, { label: string; what: string }> = {
   hos: { label: "Hours of service", what: "Duty status. Late here dates the driver-home checks." },
   idle: { label: "Idle time", what: "Engine idling by truck. Late here dates the idle report." },
   positions: { label: "Live truck positions", what: "Where each truck is, every few seconds. Late here freezes the live map." },
+  tires: { label: "Truck tire pressure", what: "Each tire's pressure on trucks with sensors. Late here pauses the tire checks." },
+  atis: { label: "Trailer tire lamps", what: "Whether a trailer's tire-inflation lamp is on. Late here pauses the trailer tire checks." },
 };
+
+/**
+ * The warning desk's tick (orchestration/warningDesk.ts reads it), which is also the trailer tire lamps' cadence:
+ * the lamps are read inside it. A constant, not an environment variable, so it can live here; the other cadences
+ * stay in apps/api for the reason `samsaraFeedSpecs` gives.
+ */
+export const SAMSARA_WARNINGS_INTERVAL_MS = 5 * 60_000;
 
 export interface SamsaraFeedSpec {
   id: SamsaraFeedId;

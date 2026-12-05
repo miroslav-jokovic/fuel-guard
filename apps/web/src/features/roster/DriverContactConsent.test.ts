@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ref } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
-import type { DriverContactConsentView, DriverDetail } from "@silvicom/shared";
+import type { DriverConsentFormState, DriverContactConsentView, DriverDetail } from "@silvicom/shared";
 import DriverContactConsent from "@/features/roster/DriverContactConsent.vue";
 
 /**
@@ -24,12 +24,14 @@ const state = vi.hoisted(() => ({ data: null as unknown, manages: true, views: t
 const record = vi.hoisted(() => ({ isPending: { value: false }, mutateAsync: vi.fn(async (_v: unknown) => ({})) }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 const makeLink = vi.hoisted(() => ({ isPending: { value: false }, mutateAsync: vi.fn(async (_id: string) => ({ url: "https://360.example/consent/Abcdefghijklmnopqrstuv_-", expiresAt: "2027-01-03T15:00:00Z" })) }));
+const sendForm = vi.hoisted(() => ({ isPending: { value: false }, mutateAsync: vi.fn(async (_id: string) => ({ status: "sent", sentTo: "dana@x.test" })) }));
 const stopRec = vi.hoisted(() => ({ isPending: { value: false }, mutateAsync: vi.fn(async (_v: unknown) => ({})) }));
 vi.mock("@/composables/useDriverContactConsent", () => ({
   useDriverContactConsent: () => ({ data: ref(state.data), isError: ref(false) }),
   useRecordVerbalConsent: () => record,
   useRecordOfficeStop: () => stopRec,
   useMakeConsentLink: () => makeLink,
+  useSendConsentForm: () => sendForm,
 }));
 vi.mock("@/stores/toast", () => ({ useToastStore: () => toast }));
 vi.mock("@/stores/session", () => ({ useSessionStore: () => ({ can: () => state.manages, canView: () => state.views }) }));
@@ -111,5 +113,30 @@ describe("DriverContactConsent", () => {
     await w.get("[data-test='stop-save']").trigger("click");
     await flushPromises();
     expect(stopRec.mutateAsync).toHaveBeenCalledWith({ driverId: "d-1", input: { texts: true, calls: false, said: "" } });
+  });
+
+  describe("Send form (ORC-CN1b, D-ORC80)", () => {
+    const form = (o: Partial<DriverConsentFormState> = {}): DriverConsentFormState =>
+      ({ status: "not_sent", sentTo: null, sentAt: null, openedAt: null, signedAt: null, expiresAt: null, email: "dana@x.test", ...o });
+
+    it("emails the driver a link and says where the form stands", async () => {
+      state.data = view({ form: form({ status: "opened", openedAt: "2026-12-04T15:00:00Z", sentTo: "dana@x.test" }) });
+      const w = mount(DriverContactConsent, { props: { driver } });
+      expect(w.get("[data-test='consent-form-status']").text()).toContain("Opened, not signed");
+      expect(w.get("[data-test='send-consent-form']").text()).toBe("Send form again");
+      await w.get("[data-test='send-consent-form']").trigger("click");
+      await flushPromises();
+      expect(sendForm.mutateAsync).toHaveBeenCalledWith("d-1");
+      expect(toast.success).toHaveBeenCalledWith("Form sent", "Emailed to dana@x.test");
+    });
+
+    it("is off for a driver with no email, and gone once they signed", () => {
+      state.data = view({ form: form({ email: null }) });
+      expect(mount(DriverContactConsent, { props: { driver } }).get("[data-test='send-consent-form']").attributes("disabled")).toBeDefined();
+      state.data = view({ form: form({ status: "signed", signedAt: "2026-12-04T15:00:00Z" }) });
+      const w = mount(DriverContactConsent, { props: { driver } });
+      expect(w.find("[data-test='send-consent-form']").exists()).toBe(false);
+      expect(w.get("[data-test='consent-form-status']").text()).toContain("Signed");
+    });
   });
 });

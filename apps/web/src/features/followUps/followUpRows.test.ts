@@ -15,6 +15,11 @@ const line = (o: Partial<FollowUpLine> = {}): FollowUpLine => ({
 });
 
 describe("stateBadge", () => {
+  it("says a case whose driver cannot be texted needs a call, over every other open state, and not once it is closed (ORC-C5b)", () => {
+    expect(stateBadge({ ...line({ status: "called", warnedAgain: true }), colourReason: "needs_call" })).toEqual({ tone: "danger", text: "Needs a call — can't text" });
+    expect(stateBadge({ ...line({ status: "closed", outcome: "fixed" }), colourReason: "needs_call" }).text).toBe("Closed — fixed");
+  });
+
   it("lets 'warned again after the call' outrank the status, then 'looks fixed'", () => {
     expect(stateBadge(line({ status: "called", warnedAgain: true, looksFixed: true })).text).toBe("Warned again after the call");
     expect(stateBadge(line({ status: "called", looksFixed: true })).text).toBe("Looks fixed — confirm");

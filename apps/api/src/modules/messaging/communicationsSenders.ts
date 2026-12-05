@@ -169,6 +169,10 @@ export interface EmailSendRecord {
   ok: boolean;
   templateKey?: string | null;
   secret?: string;
+  /** A key the caller chose (ORC-CN1b: one per consent link), so the row can be found again; else a random one. */
+  dedupKey?: string;
+  /** The office member who pressed Send; absent = the system sent it. */
+  actorId?: string;
 }
 
 /** A mail to an applicant or driver (Brevo). Office mail is not a communication with a person outside. */
@@ -177,7 +181,8 @@ export async function recordEmailSend(admin: SupabaseClient, r: EmailSendRecord)
     orgId: r.orgId, channel: "email", direction: "outbound", counterpartKind: "driver", driverId: r.driverId,
     counterpartAddress: r.to, templateKey: r.templateKey ?? null,
     subject: redactLinks(r.subject).slice(0, 300), body: ledgerBody(r.text, r.secret).slice(0, 20_000),
-    provider: "brevo", dedupKey: `email:${randomUUID()}`, authorKind: "system", firstEvent: r.ok ? "sent" : "failed",
+    provider: "brevo", dedupKey: r.dedupKey ?? `email:${randomUUID()}`,
+    authorKind: r.actorId ? "user" : "system", authorRef: r.actorId ?? null, firstEvent: r.ok ? "sent" : "failed",
   });
 }
 

@@ -11,4 +11,5 @@ export * from "./harm.js";
 export * from "./reviews.js";
 export * from "./breaker.js";
 export * from "./deciders.js";
+export * from "./wake.js";
 export * from "./worker.js";

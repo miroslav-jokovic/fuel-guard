@@ -528,8 +528,9 @@ const API_ALLOW = new Set([
   //   trailer and driver with roster's `readSamsaraSubjects`, the read the Follow-ups desk draws its lines with,
   //   so the email and the desk name the same people. roster imports nothing insights'.
   "insights -> roster",
-  // · insights -> ops — the Operations page (OPERATIONS-ORCHESTRATOR-PLAN ORC-R2, D-ORC28): each check's mode, day,
-  //   confirmations and harm breaker are ops' `readPlaybookOverview`, read through its index; ops imports no module.
+  // · insights -> ops — the briefing email's weekly figures per AI worker (ORC-R5, D-ORC58) are ops' `readWorkerWeeks`,
+  //   read through its index, the reader the Automations rows use too; ops imports no module. (The Operations page,
+  //   this edge's first reader, left with ORC-W6.)
   "insights -> ops",
   // ── FleetPal's two edges (FLEETPAL-INTEGRATION-PLAN.md F5, D-FP1/D-FP2) ──────────────────────
   //   · fleetpal -> roster — the matcher needs the candidate set, and `vehicles`/`trailers` are

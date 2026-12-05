@@ -35,12 +35,12 @@ export const settingsRoutes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, title: "Follow-up rules", parent: "/settings" },
   },
   {
-    // Automatic checks: a playbook's mode, pilot and holdout, limits and promotion (OPERATIONS-ORCHESTRATOR-PLAN
-    // D-ORC28, D-ORC34, ORC-R2b). The catalogue's ADMIN gate decides it (Q-ORC7); the API's is `ops.playbooks`.
+    // Automations: the Automations card (Q-ORC36, ORC-R5b), and one worker's switch, trucks and limits
+    // (OPERATIONS-ORCHESTRATOR-PLAN D-ORC50, ORC-R2b). The catalogue's ADMIN gate decides it (Q-ORC7); the API's is `ops.playbooks`.
     path: "/settings/operations",
     name: "operations-settings",
     component: () => import("@/pages/OperationsSettingsPage.vue"),
-    meta: { requiresAuth: true, title: "Automatic checks", parent: "/settings" },
+    meta: { requiresAuth: true, title: "Automations", parent: "/settings" },
   },
   {
     // Tokens for approved systems and companies (INTEGRATION-API-PLAN D-API17–D-API20). No section meta:

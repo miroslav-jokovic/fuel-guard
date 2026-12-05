@@ -63,6 +63,12 @@ export const FOLLOW_UP_COMMUNICATION_STATUS_LABELS: Record<CommunicationStatus, 
   failed: "Failed",
   replied: "Replied",
   opted_out: "Opted out",
+  // A call's outcome (ORC-V1, 0721).
+  answered: "Answered",
+  voicemail: "Voicemail",
+  no_answer: "No answer",
+  busy: "Busy",
+  completed: "Call ended",
   unknown: "No receipt yet",
 };
 

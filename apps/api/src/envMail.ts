@@ -50,6 +50,16 @@ export const mailEnvFields = {
   // (telnyx.com/pricing/number-lookup, 2026-11-19), 500 a day is at most $1.25. 0 turns the lookup off. It runs
   // only where `TELNYX_API_KEY` is set; `SMS_PROVIDER` is about sending and does not gate it.
   TELNYX_LOOKUP_DAILY_MAX: z.coerce.number().int().min(0).max(100_000).default(500),
+  // ORC-V1 (D-ORC75): the automated driver call. The TeXML app (`connection_id` of `POST /v2/texml/ai_calls/{app}`),
+  // the assistant, and the assistant VERSION every call pins (checklist B6: a prompt edit never changes live calls
+  // unseen — edit as a draft, test, promote, then move this). All three unset = no call is ever placed (`not_configured`).
+  // The calls leave from TELNYX_DRIVERS_FROM, the driver line's number, so a driver sees one number for both.
+  TELNYX_VOICE_APP_ID: z.string().optional(),
+  TELNYX_VOICE_ASSISTANT_ID: z.string().optional(),
+  TELNYX_VOICE_ASSISTANT_VERSION: z.string().optional(),
+  // D-ORC97: OUR model writes the call's one-line summary (Telnyx's was absent or wrong with retention off). A
+  // sentence from a short transcript, so the small model; no ANTHROPIC_API_KEY = no summary, the outcome still lands.
+  VOICE_SUMMARY_MODEL: z.string().min(1).default("claude-haiku-5-5"),
 
   // Phase 8 — email notifications. Default 'none' = no-op (the app still runs).
   // Auto-detected: if RESEND_API_KEY or BREVO_API_KEY is set and MAIL_PROVIDER is not explicitly

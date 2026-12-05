@@ -236,6 +236,33 @@ describe("ORC-W1 — closing needs evidence (D-ORC69)", () => {
     expect(w.store.runs[0]).toMatchObject({ state: "resolved" });
   });
 
+  it("a turn an answer woke must cite a fact OBSERVED after the run's last act, not one merely read later (ORC-W2)", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const w = workerWorld([
+      reply([use("vehicle_now")]),
+      reply([use(MSG, { text: "Truck {truck}, please shut off." })]),
+      reply([use("decide", { outcome: "waiting", minutes: 15, summary: "texted; waiting" })]),
+      // Woken 2 minutes later by the driver's reply: the truck's last sample is from before the text.
+      reply([use("vehicle_now")]),
+      reply([use("decide", { outcome: "resolved", factIds: ["vehicle_now.engine_idling"], summary: "off" })]),
+      reply([use("decide", { outcome: "waiting", minutes: 10, summary: "driver says leaving soon; recheck" })]),
+    ]);
+    const run = w.store.runs[0]!;
+    await runOne(w.deps, await w.claim());
+    const actedAt = w.now().toISOString();
+    const tool = (w.runtime as unknown as { worker: OpsWorkerRuntime<WorldFacts> }).worker.readTools[0]!;
+    const read = tool.read.bind(tool);
+    tool.read = (f) => ({ facts: read(f).facts.map((x) => ({ ...x, observedAt: actedAt })) }); // sampled at, not after, the text
+    w.advance(2);
+    w.store.answers.push({ eventId: "11111111-2222-4333-8444-555555555555", runId: run.id, kind: "replied" });
+    await w.store.wakeFromLedger(new Date(w.now().getTime() - 600_000).toISOString(), ["replied"]);
+    expect(w.calls).toHaveLength(1);
+    expect(await runOne(w.deps, await w.claim())).toBe("waiting");
+    expect(w.toldAt(5)).toContain(`observed after this problem's last action (${actedAt})`);
+    expect(w.steps("decide").map((s) => s.detail?.summary)).toEqual(["texted; waiting", "driver says leaving soon; recheck"]);
+    log.mockRestore();
+  });
+
   it("legit needs a reason from the card's list and facts it read; a fact it never read is refused", async () => {
     const w = workerWorld([
       reply([use("decide", { outcome: "legit", reason: "dpf_regen", factIds: ["vehicle_now.unit"], summary: "s" })]),
@@ -329,5 +356,34 @@ describe("ORC-W1 — Shadow and replay (D-ORC110, D-ORC4)", () => {
     expect(w.calls).toHaveLength(1);
     expect(w.store.actions).toHaveLength(1);
     expect(w.steps("turn")).toHaveLength(6); // both wakes are on the record, each under its own claim
+  });
+
+  // Audit 2026-12-04 should-fix: "#3008 undercounts spend when a turn crashes after the model call — record spend
+  // straight after the call". `runToolTurn` hands each round to `onRound` before any tool runs, and `onRound` writes the
+  // `turn` step that carries the round's cost (0715 `ops_record_turn`), so a death anywhere after the answer arrives
+  // finds the money already counted — and the re-claim's new answers are counted again, because they were paid again.
+  it("a process that dies right after the model answered has already counted that round's spend, and the re-claim's rounds count again", async () => {
+    const turn = () => [reply([use("vehicle_now")]), reply([use("decide", { outcome: "escalate", reason: "x", summary: "y" })])];
+    const w = workerWorld([...turn(), ...turn()]);
+    const record = w.store.recordStep.bind(w.store);
+    let died = false;
+    w.store.recordStep = async (s) => {
+      if (s.kind === "decide" && !died) {
+        died = true; // the last answer arrived and was paid for; the process dies writing what it decided
+        throw new Error("process died in recordStep");
+      }
+      return record(s);
+    };
+    await expect(runOne(w.deps, await w.claim())).rejects.toThrow("process died");
+    const since = new Date(0).toISOString();
+    const one = w.steps("turn")[0]!.ai as { costMicroUsd: number };
+    expect(w.steps("turn")).toHaveLength(2);
+    expect(one.costMicroUsd).toBeGreaterThan(0);
+    expect(await w.store.turnCostSince(w.store.runs[0]!.org_id, since)).toBe(2 * one.costMicroUsd);
+
+    w.store.expireLease(w.store.runs[0]!.id);
+    await runOne(w.deps, await w.claim());
+    expect(w.steps("turn")).toHaveLength(4);
+    expect(await w.store.turnCostSince(w.store.runs[0]!.org_id, since)).toBe(4 * one.costMicroUsd);
   });
 });
