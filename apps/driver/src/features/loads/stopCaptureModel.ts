@@ -266,3 +266,14 @@ export function buildStopPhotos(args: {
     };
   });
 }
+
+/**
+ * Whether a document page just scanned is posted at once instead of waiting for Complete (LOAD-WIZARD-PLAN Q-LW8,
+ * owner ruling 2026-12-04; migration 0716). Only when the SERVER has this stop as arrived: the stop says `arrived`
+ * and no Arrive for it is still in the outbox — an Arrive still on the phone means the server has the stop pending
+ * and would refuse the page (DL003), and a refused page must never be the one copy. Otherwise the page stays in the
+ * session and travels with Complete, as before. Things (seal, trailer) always wait: nothing reads them early.
+ */
+export function postsPagesNow(stopStatus: LoadStop['status'], slot: string, arrivalUnsent: boolean): boolean {
+  return isDocumentSlot(slot) && stopStatus === 'arrived' && !arrivalUnsent;
+}
