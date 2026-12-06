@@ -139,7 +139,7 @@ export async function runTurn(d: OpsRunnerDeps, x: TurnInput): Promise<TurnOutco
   const subjectDrivers = new Set(x.codePlan.map((a) => a.driverId).filter((id): id is string => id !== null));
   const registry = d.registry ?? ACTION_REGISTRY;
   let toolErrors = 0;
-  const h = (): HarnessContext => ({ run, pb, read, subjectDrivers, facts, taken, registry, store: d.store, ...(d.suppression ? { suppression: d.suppression } : {}), now: d.now() });
+  const h = (): HarnessContext => ({ run, pb, read, subjectDrivers, facts, taken, registry, store: d.store, ...(d.suppression ? { suppression: d.suppression } : {}), ...(d.position ? { position: d.position } : {}), now: d.now() });
 
   const reads = new Map(w.readTools.map((t) => [t.def.key, t]));
   const actions = new Map(w.actionTools.map((t) => [toolName(t.key), t]));
@@ -166,7 +166,8 @@ export async function runTurn(d: OpsRunnerDeps, x: TurnInput): Promise<TurnOutco
       await rec(key, "tool", "held", { holdReason: verdict.check, detail: { tool: name, kind: "action", input, held: verdict.check, why: verdict.words } });
       return { content: { refused: verdict.check, why: verdict.words }, isError: true };
     }
-    await rec(key, "tool", "done", { detail: { tool: name, kind: "action", input, capability: verdict.planned.capability } });
+    // D-ORC118: the position re-read at this call goes on the step, so the wrong-fact check judges the act on it.
+    await rec(key, "tool", "done", { detail: { tool: name, kind: "action", input, capability: verdict.planned.capability, ...(verdict.positionNow ? { positionNow: verdict.positionNow } : {}) } });
     const r = await x.act(verdict.planned);
     taken.add(verdict.planned.stepKey);
     lastActSeq = toolSeq;

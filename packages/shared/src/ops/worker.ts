@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { ActionApproval } from "../capabilities/action.js";
 import type { ModelPrice } from "../assistantUsage.js";
 import type { PlaybookContract } from "./playbookContract.js";
-import { HOS_FRESH_MS } from "../idleTexts.js";
+import { HOS_FRESH_MS, POSITION_FRESH_MS, SAME_PLACE_METERS } from "../idleTexts.js";
 import { SEND_WINDOW_END_HOUR, SEND_WINDOW_START_HOUR } from "../smsQuietHours.js";
 
 /** D-ORC52/D-ORC70: a worker's message, slots filled, is at most this long — two SMS segments' worth. */
@@ -53,7 +53,10 @@ export const OPS_HARNESS_CHECKS = [
   "wrong_subject", // the call names another truck/driver than the problem's (D-ORC49)
   "switched_off", // the worker's switch, or the org/global kill switch (0700), reads off
   "stale_data", // a fact the action rests on is older than its bound, or its source's breaker is open (D-ORC6/36)
+  "position_stale", // the truck's live-map row, read again at the action, is missing or older than POSITION_FRESH_MS (D-ORC118)
+  "position_changed", // that row puts the truck more than SAME_PLACE_METERS from where the decision did (D-ORC118)
   "driving", // fresh HOS says driving — or HOS older than `HOS_FRESH_MS`, which is unknown and holds (D-ORC71)
+  "duty_disagree", // the live HOS clock and the ELD log disagree on duty status; neither is acted on alone (D-ORC118)
   "in_shop", // the unit is in the shop or inactive (D-ORC35)
   "no_consent", // no grant for the channel, or an opt-out on it (D-ORC72/73)
   "quiet_hours", // outside `SEND_WINDOW` at the truck's location, for SMS and calls (D-ORC74) — deferred, not refused
@@ -70,7 +73,10 @@ export const OPS_HARNESS_WORDS: Readonly<Record<OpsHarnessCheck, string>> = {
   wrong_subject: "That names a different truck or driver than this problem's.",
   switched_off: "This worker is switched off for now; nothing may be sent.",
   stale_data: "The facts this rests on are too old to act on; read them again or wait.",
+  position_stale: `The truck's position, read again just now, is missing or more than ${POSITION_FRESH_MS / 1000} seconds old; nothing may be done on where it was. Wait and look again.`,
+  position_changed: `The truck has moved more than ${SAME_PLACE_METERS} metres from where these facts put it; they no longer describe it. Wait and look again.`,
   driving: `The driver is driving, or their duty status is not known in the last ${HOS_FRESH_MIN} minutes; nothing may reach them now.`,
+  duty_disagree: "The driver's live duty clock and their logbook disagree about their duty status right now; nothing may reach them until they agree. Wait and look again.",
   in_shop: "The truck is in the shop or not in service.",
   no_consent: "The driver has not agreed to this channel, or asked to stop it.",
   quiet_hours: `It is outside ${SEND_WINDOW} where the truck is; the message waits until then.`,

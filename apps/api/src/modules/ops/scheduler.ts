@@ -10,7 +10,7 @@ import { getSupabaseAdmin } from "../../lib/supabaseAdmin.js";
 import { runOne, type OpsRunnerDeps, type OpsRunVerdict } from "./runner.js";
 import { memoSourceHealth, newTickMetrics, type OpsTickMetrics } from "./breakerRails.js";
 import { openHarmCases } from "./runnerRails.js";
-import { OPS_RUNNER_INTERVAL_MS, type AnyPlaybookRuntime, type OpsActionExecutor, type OpsDeferralOf, type OpsSourceHealthReader, type OpsSuppressionReader } from "./runtime.js";
+import { OPS_RUNNER_INTERVAL_MS, type AnyPlaybookRuntime, type OpsActionExecutor, type OpsDeferralOf, type OpsPositionReader, type OpsSourceHealthReader, type OpsSuppressionReader } from "./runtime.js";
 import { supabaseOpsStore } from "./store.js";
 import { sweepWakes } from "./wakes.js";
 
@@ -178,13 +178,15 @@ export interface OpsRunnerInputs {
   dayStart: OpsRunnerDeps["dayStart"];
   /** D-ORC35's suppression, composed where modules may meet (orchestration/opsRails.ts). */
   suppression: OpsSuppressionReader;
+  /** D-ORC118's position re-read before an action (orchestration/opsRails.ts), required for the same reason. */
+  position: OpsPositionReader;
   /** D-ORC38: lane M's `samsaraDeferralOf`, so a governed read's "not now" defers instead of failing. */
   deferralOf?: OpsDeferralOf;
   /** D-ORC36: each fact source's freshness, from which the breakers are derived (orchestration/opsRails.ts). */
   sourceHealth: OpsSourceHealthReader;
 }
 
-export function startOpsRunner(env: Env, { playbooks, executors, dayStart, suppression, deferralOf, sourceHealth }: OpsRunnerInputs): void {
+export function startOpsRunner(env: Env, { playbooks, executors, dayStart, suppression, position, deferralOf, sourceHealth }: OpsRunnerInputs): void {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return;
   const admin = getSupabaseAdmin(env);
   const deps: OpsRunnerDeps = {
@@ -194,6 +196,7 @@ export function startOpsRunner(env: Env, { playbooks, executors, dayStart, suppr
     audit: (entry) => writeAudit(admin, entry),
     dayStart,
     suppression,
+    position,
     ...(deferralOf ? { deferralOf } : {}),
     sourceHealth,
     breakerCases: new Set(),

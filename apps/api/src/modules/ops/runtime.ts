@@ -4,7 +4,7 @@
 // Its RUNTIME adds the two things only the API can do — read facts, and say which actions the gate's "act"
 // means for this subject. Playbooks live in `orchestration/playbooks/<key>/` (lane P, D-ORC3); the runner
 // receives them as a list, so this module never imports `orchestration/` (dependency direction, D-ORC1).
-import type { DriverSendOutcome, OpsExecutionHold, OpsHarmFacts, OpsReadToolDef, OpsReadToolResult, OpsRunOutcome, OpsSourceFreshness, OpsSuppressionHold, OpsWorkerCard, PlaybookContract } from "@silvicom/shared";
+import type { DriverSendOutcome, OpsExecutionHold, OpsHarmFacts, OpsPosition, OpsReadToolDef, OpsReadToolResult, OpsRunOutcome, OpsSourceFreshness, OpsSuppressionHold, OpsWorkerCard, PlaybookContract } from "@silvicom/shared";
 import type { z } from "zod";
 import type { OpsRunRow } from "./store.js";
 
@@ -96,6 +96,12 @@ export interface PlaybookRuntime<TFacts = unknown, THold extends string = string
    * Reviewers still see the whole facts (D-ORC31), stored whenever this projection changes.
    */
   decisionFacts?(facts: TFacts): unknown;
+  /**
+   * D-ORC118: where the decision put the truck — the sample its gate judged — so the runner can read the truck's
+   * live-map row again right before an action and hold if it is stale or elsewhere (`positionRecheck`). Absent, or
+   * null for these facts, = the playbook decides nothing on a position, and nothing is re-read.
+   */
+  usedPosition?(facts: TFacts): OpsPosition | null;
 }
 
 /**
@@ -174,6 +180,12 @@ export interface OpsSuppression {
  * (D-ORC1); the runner is handed the function, as it is handed playbooks and executors.
  */
 export type OpsSuppressionReader = (orgId: string, subject: { vehicleId: string | null; driverId: string | null }, now: Date) => Promise<OpsSuppression | null>;
+
+/**
+ * D-ORC118: the truck's current position as the live map holds it (`vehicle_positions`, samsara's `readVehiclePosition`),
+ * composed in `orchestration/opsRails.ts`. Null = no row. Throws when it cannot read: a failed read is not "fresh".
+ */
+export type OpsPositionReader = (orgId: string, vehicleId: string) => Promise<OpsPosition | null>;
 
 /** The runner's tick (ORC-K3). Here, not in scheduler.ts, because the breaker's "2 ticks in a row" reads it too. */
 export const OPS_RUNNER_INTERVAL_MS = 30_000;

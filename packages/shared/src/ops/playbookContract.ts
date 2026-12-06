@@ -145,7 +145,12 @@ export type OpsEngineHold = (typeof OPS_ENGINE_HOLDS)[number];
  * and "not known" cannot rule it out). Its own name, so the desk says "not known" rather than "is driving"; not the
  * idle gate's `hos_unknown`, which is a playbook's hold and may not be an engine's too.
  */
-export const OPS_SUPPRESSION_HOLDS = ["in_shop", "inactive", "driving", "duty_unknown"] as const;
+/**
+ * `duty_disagree` (D-ORC118, 2026-12-06): Samsara's live HOS clock and the driver's ELD log say different duty statuses
+ * for now. On 12-05 the live clock said on duty three times while the log said off duty (once inside a break the fixed
+ * rule would have excused). Neither is trusted alone: the message holds until they agree.
+ */
+export const OPS_SUPPRESSION_HOLDS = ["in_shop", "inactive", "driving", "duty_unknown", "duty_disagree"] as const;
 export type OpsSuppressionHold = (typeof OPS_SUPPRESSION_HOLDS)[number];
 export const OPS_SUPPRESSION_RECHECK_MIN = 15;
 
@@ -165,11 +170,21 @@ export const OPS_DEFERRED_HOLD = "deferred";
  */
 export const OPS_BREAKER_HOLD = "connector_stale";
 
+/**
+ * D-ORC118 (2026-12-06, owner's wrong fact #4 of 12-05): right before an action, the truck's position is read again
+ * from the live map's own row (`vehicle_positions`) and compared with the one the decision used (`positionRecheck`,
+ * positionRecheck.ts). `position_stale`: that row is missing or older than the idle gate's `POSITION_FRESH_MS`;
+ * `position_changed`: the truck is more than `SAME_PLACE_METERS` from where the decision put it. Both WAIT — the
+ * next look gathers fresh facts and decides again — and spend no attempt.
+ */
+export const OPS_POSITION_HOLDS = ["position_stale", "position_changed"] as const;
+export type OpsPositionHold = (typeof OPS_POSITION_HOLDS)[number];
+
 /** The engine's holds that WAIT rather than end a run (ORC-K6), for the desk's words (followUpCaseDetail.ts). */
-export type OpsEngineWaitHold = OpsSuppressionHold | OpsExecutionHold | typeof OPS_DEFERRED_HOLD | typeof OPS_BREAKER_HOLD;
+export type OpsEngineWaitHold = OpsSuppressionHold | OpsPositionHold | OpsExecutionHold | typeof OPS_DEFERRED_HOLD | typeof OPS_BREAKER_HOLD;
 
 /** Every hold reason the engine writes itself; a playbook may not declare one of these as its own. */
-const ENGINE_OWNED_HOLDS: readonly string[] = [...OPS_ENGINE_HOLDS, ...OPS_SUPPRESSION_HOLDS, ...OPS_EXECUTION_HOLDS, OPS_DEFERRED_HOLD, OPS_BREAKER_HOLD];
+const ENGINE_OWNED_HOLDS: readonly string[] = [...OPS_ENGINE_HOLDS, ...OPS_SUPPRESSION_HOLDS, ...OPS_POSITION_HOLDS, ...OPS_EXECUTION_HOLDS, OPS_DEFERRED_HOLD, OPS_BREAKER_HOLD];
 
 export class PlaybookContractError extends Error {
   constructor(key: string, problem: string) {
