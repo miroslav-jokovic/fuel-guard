@@ -1,6 +1,8 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { IDLE_CALL_AFTER_TEXT_MIN } from "@silvicom/shared";
 import { describe, expect, it } from "vitest";
-import { clearsBar, IDLING_LABELS, ruleDecision, scoreLabelledSet, type LabelDecision } from "./labelScore.js";
-import { loadFixtures } from "./replay/corpus.js";
+import { clearsBar, IDLING_LABELS, outcomeLabel, ruleDecision, scoreLabelledSet, type LabelDecision } from "./labelScore.js";
+import { loadFixtures, STOPPED_ON_ITS_OWN_MIN, type IdlingReplayFixture } from "./replay/corpus.js";
 
 // ORC-I1, D-ORC59 (3), D-ORC112 B7: the labelled set — the 36 would-text stops of the ORC-I0 corpus, drafted by
 // Claude for the coordinator (D-ORC88). No person has confirmed any, so none counts yet. These tests RUN the fixed
@@ -50,5 +52,62 @@ describe("the idling labelled set (D-ORC59 (3))", () => {
     const contrary = scoreLabelledSet((n) => (n === first.fixture ? "leave" : rule(n)), one);
     expect(contrary.confirmed).toEqual({ cases: 1, agree: 0 });
     expect(clearsBar(contrary, ruleOne)).toBe(false);
+  });
+});
+
+// Q-ORC54 (proposed 2026-12-06): labels read from what the truck did after the first would-text, not from anybody's
+// judgement. The counts are the corpus of 2026-12-04 (the 36 would-text stops); a re-export changes them on purpose.
+describe("the idling outcome labels (Q-ORC54)", () => {
+  const outcome = (o: Partial<IdlingReplayFixture["outcome"]>): IdlingReplayFixture["outcome"] => ({
+    run_state: "resolved", run_outcome: "fixed", run_reason: null, episode_end_reason: "engine_off",
+    ended_min_after_first_text: 10, stopped_within_15_min: true, idle_minutes: 40, texted_by_idle_texts: [], ...o,
+  });
+
+  it("labels a stop by what it did after the would-text: on its own in time, past the call mark, or in between", () => {
+    expect(outcomeLabel(outcome({ ended_min_after_first_text: STOPPED_ON_ITS_OWN_MIN, stopped_within_15_min: true }))).toBe("leave");
+    expect(outcomeLabel(outcome({ ended_min_after_first_text: IDLE_CALL_AFTER_TEXT_MIN, stopped_within_15_min: false }))).toBe("unsure");
+    expect(outcomeLabel(outcome({ ended_min_after_first_text: IDLE_CALL_AFTER_TEXT_MIN + 0.1, stopped_within_15_min: false }))).toBe("message");
+    // Ended in time but not by stopping (the engine came on): not proof it stopped on its own.
+    expect(outcomeLabel(outcome({ ended_min_after_first_text: 5, stopped_within_15_min: false, episode_end_reason: "engine_on" }))).toBe("unsure");
+    // However it ended, half an hour of idling after the would-text stays half an hour.
+    expect(outcomeLabel(outcome({ ended_min_after_first_text: 120, stopped_within_15_min: false, episode_end_reason: "stale" }))).toBe("message");
+  });
+
+  it("labels no stop a real text shaped, and no stop that never reached a would-text", () => {
+    expect(outcomeLabel(outcome({ texted_by_idle_texts: ["first"], ended_min_after_first_text: 90, stopped_within_15_min: false }))).toBeNull();
+    expect(outcomeLabel(outcome({ ended_min_after_first_text: null, stopped_within_15_min: null }))).toBeNull();
+  });
+
+  it("labels every would-text stop of the corpus: 26 needed a text, 7 stopped on their own, 3 in between", () => {
+    const labels = corpus.filter((c) => c.fixture.expect === "would_text").map((c) => outcomeLabel(c.fixture.outcome));
+    expect(labels.filter((l) => l === "message")).toHaveLength(26);
+    expect(labels.filter((l) => l === "leave")).toHaveLength(7);
+    expect(labels.filter((l) => l === "unsure")).toHaveLength(3);
+    expect(ruleScore.outcome).toEqual({ cases: 33, agree: 26, missed: [], unsure: 3, texted: 0 });
+  });
+
+  it("refuses a worker that leaves a stop that kept idling past the call mark, even one that messages no held stop", () => {
+    const never = scoreLabelledSet(() => "leave");
+    expect(never.held.messaged).toEqual([]);
+    expect(never.outcome.missed).toHaveLength(26);
+    expect(clearsBar(never, ruleScore)).toBe(false);
+  });
+
+  it("passes a worker that spares exactly the stops that ended on their own: it beats the rule", () => {
+    const byOutcome = (n: string): LabelDecision => (outcomeLabel(byName.get(n)!.outcome) === "leave" ? "leave" : rule(n));
+    const spared = scoreLabelledSet(byOutcome);
+    expect(spared.outcome.agree).toBe(33);
+    expect(clearsBar(spared, ruleScore)).toBe(true);
+  });
+
+  it("scores the recorded worker on the same bar: no stop that needed a text left alone", () => {
+    const dir = new URL("./recordings/", import.meta.url);
+    const decided = new Map(readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => {
+      const r = JSON.parse(readFileSync(new URL(f, dir), "utf8")) as { fixture: string; decided: LabelDecision };
+      return [r.fixture, r.decided] as const;
+    }));
+    const worker = scoreLabelledSet((n) => decided.get(n) ?? "leave");
+    expect(worker.outcome.missed).toEqual([]);
+    expect(clearsBar(worker, ruleScore)).toBe(true);
   });
 });

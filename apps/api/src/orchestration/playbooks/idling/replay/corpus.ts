@@ -47,6 +47,12 @@ export const PLACEHOLDER_PHONE = "+15555550100";
 const YARD_STAND_IN_METERS = 50;
 /** The anonymisation this module writes; `lint:agent-fixtures` and the manifest hold the corpus to it. */
 export const ANONYMISATION_VERSION = 2;
+/**
+ * D-ORC59 (2) and D-ORC76's Shadow measure: a stop "stopped on its own" when the engine went off or the truck moved
+ * within this many minutes of the first would-text. One home, read by the export below and by the outcome labels
+ * (`labelScore.ts`, Q-ORC54), so the Shadow comparison and the labelled set cannot measure two different things.
+ */
+export const STOPPED_ON_ITS_OWN_MIN = 15;
 /** No anonymised position may fall in here (lint:agent-fixtures reads this box from this file). */
 export const NORTH_AMERICA = { south: 5, north: 84, west: -170, east: -50 } as const;
 const inNorthAmerica = (p: { lat: number; lng: number }) =>
@@ -295,7 +301,7 @@ export function fixtureFromRun(run: RunRow, steps: readonly StepRow[], episode: 
       run_reason: run.reason,
       episode_end_reason: episode?.end_reason ?? null,
       ended_min_after_first_text: endedAfter,
-      stopped_within_15_min: endedAfter === null ? null : stoppedBy && endedAfter <= 15,
+      stopped_within_15_min: endedAfter === null ? null : stoppedBy && endedAfter <= STOPPED_ON_ITS_OWN_MIN,
       idle_minutes: episode?.idle_minutes ?? 0,
       texted_by_idle_texts: texts.filter((t) => t.mode === "sent").map((t) => t.kind),
     },
