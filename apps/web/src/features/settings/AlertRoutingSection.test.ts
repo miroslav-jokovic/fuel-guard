@@ -27,6 +27,8 @@ const state = vi.hoisted(() => ({
   memberIds: null as null | Record<string, string[]>,
   gaps: [] as AlertRoutingView["alerts"][number]["onCallWithoutNumber"],
   sendCode: vi.fn(),
+  saveBriefing: vi.fn(),
+  briefings: { daily: { on: false, updatedAt: null, updatedByName: null }, weekly: { on: false, updatedAt: null, updatedByName: null } } as Record<string, { on: boolean; updatedAt: string | null; updatedByName: string | null }>,
 }));
 
 const MEMBERS = [
@@ -72,6 +74,8 @@ vi.mock("./useAlertRouting", () => ({
   useSendOnCallCode: mutation((v) => state.sendCode(v)),
   useLumperReminderStatus: () => query(false, { remindersOn: false, updatedAt: null, updatedByName: null, lastRun: null }),
   useSaveLumperReminders: mutation((v) => state.saveLumper(v)),
+  useBriefingSending: () => query(false, state.briefings),
+  useSaveBriefingSending: mutation((v) => state.saveBriefing(v)),
 }));
 
 async function mountSection() {
@@ -87,8 +91,9 @@ const DISP = "Everyone with the role Dispatcher";
 
 beforeEach(() => {
   setActivePinia(createPinia());
-  Object.assign(state, { gaps: [], memberIds: null, routingFail: false, thresholdsFail: false, routes: null, mine: [], texts: false, contact: { available: true, state: "none", last4: null } });
-  for (const f of [state.saveRoutes, state.resetRoutes, state.saveThresholds, state.confirm, state.refetch, state.contactStep, state.saveHours, state.saveLumper, state.sendCode]) f.mockReset();
+  const OFF = { on: false, updatedAt: null, updatedByName: null };
+  Object.assign(state, { briefings: { daily: OFF, weekly: OFF }, gaps: [], memberIds: null, routingFail: false, thresholdsFail: false, routes: null, mine: [], texts: false, contact: { available: true, state: "none", last4: null } });
+  for (const f of [state.saveRoutes, state.resetRoutes, state.saveThresholds, state.confirm, state.refetch, state.contactStep, state.saveHours, state.saveLumper, state.sendCode, state.saveBriefing]) f.mockReset();
   document.body.innerHTML = "";
 });
 
@@ -130,6 +135,23 @@ describe("the operations briefing emails (ORC-R1)", () => {
       expect(briefings.find(`[data-testid="alert-routes-${key}"]`).exists(), key).toBe(true);
       expect(other.find(`[data-testid="alert-routes-${key}"]`).exists(), key).toBe(false);
     }
+  });
+
+  it("shows both briefings off with no setting saved, and says so (0727)", async () => {
+    const w = await mountSection();
+    expect(toggle(w, "Send the daily briefing").attributes("aria-checked")).toBe("false");
+    expect(toggle(w, "Send the weekly briefing").attributes("aria-checked")).toBe("false");
+    expect(w.find('[data-testid="briefing-sending-who-daily"]').text()).toBe("Off — never switched on.");
+  });
+
+  it("switches one briefing at a time, and says who switched it on", async () => {
+    state.briefings = { ...state.briefings, daily: { on: true, updatedAt: "2026-12-06T15:00:00Z", updatedByName: "Miki Owner" } };
+    const w = await mountSection();
+    expect(toggle(w, "Send the daily briefing").attributes("aria-checked")).toBe("true");
+    expect(w.find('[data-testid="briefing-sending-who-daily"]').text()).toContain("by Miki Owner");
+    await toggle(w, "Send the weekly briefing").trigger("click");
+    await flushPromises();
+    expect(state.saveBriefing).toHaveBeenCalledWith({ kind: "weekly", on: true });
   });
 });
 
