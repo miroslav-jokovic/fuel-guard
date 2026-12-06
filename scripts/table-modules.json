@@ -4105,6 +4105,17 @@
         "why": "LUMPER-REVISED-RC-PLAN D-LRC3 (0601): the broker's revised rate confirmation filed on a lumper case, one or two papers a case and under one case a day (256 orders in 2026 to 10-09). The row is the record that the RC arrived, so it is never deleted and has no window; a wrong paper is marked removed."
       }
     },
+    "briefing_settings": {
+      "module": "insights",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "fleet",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": null,
+        "why": "ORC-R1 (0727, owner ruling 2026-12-06): whether the daily / weekly operations briefing is sent, at most two rows per org, written by an admin; bounded by the number of orgs."
+      }
+    },
     "lumper_reminder_settings": {
       "module": "mcleod",
       "layer": "core",

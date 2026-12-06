@@ -59,4 +59,5 @@ export { placardApproverFor, placardApproverOf } from "./placardApprover.js";
 // `mcleod` reads its raw tables and calls this; it never writes `loads` for the mirror itself.
 export { applyMirroredLoads, readMirroredLinks, type MirroredLinks, type MirroredLoad, type MirrorWriteResult } from "./mirrorLoads.js";
 export { sendLoadToDriver } from "./sendLoad.js"; // Send, with its audit: the board and POST /v1/loads/{id}/dispatch
-export { getLoadStopV1, getLoadV1, listLoadStopsV1, listLoadsV1 } from "./v1Loads.js"; // INTEGRATION-API-PLAN API-4b: GET /v1/loads, /v1/load-stops
+// INTEGRATION-API-PLAN API-4b / API-5w: GET /v1/loads, /v1/load-stops, /v1/load-dispatches
+export { getLoadDispatchV1, getLoadStopV1, getLoadV1, listLoadDispatchesV1, listLoadStopsV1, listLoadsV1 } from "./v1Loads.js";

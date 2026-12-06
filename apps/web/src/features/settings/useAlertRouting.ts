@@ -2,11 +2,14 @@ import { computed, type Ref } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import {
   alertRoutingViewSchema,
+  briefingSendingSchema,
   homeTimeSettingsSchema,
   lumperReminderStatusSchema,
   myAlertContactSchema,
   myAlertsSchema,
   type AlertKey,
+  type BriefingKind,
+  type BriefingSending,
   type AlertTextQuiet,
   type MyAlertContact,
   type AlertRoute,
@@ -27,6 +30,7 @@ export const ALERT_ROUTING_KEY = ["alert-routing"] as const;
 const MY_ALERTS_KEY = ["my-alerts"] as const;
 const THRESHOLDS_KEY = ["home-time-settings"] as const;
 const LUMPER_REMINDERS_KEY = ["lumper-reminder-settings"] as const;
+const BRIEFING_SENDING_KEY = ["briefing-sending"] as const;
 
 async function read<T>(call: Promise<ApiResult<T>>, fallback: string): Promise<T> {
   const res = await call;
@@ -159,5 +163,24 @@ export function useSaveLumperReminders() {
       void qc.invalidateQueries({ queryKey: LUMPER_REMINDERS_KEY });
       void qc.invalidateQueries({ queryKey: ["lumper-cases"] });
     },
+  });
+}
+
+/** Whether each operations briefing is sent (0727): off until an admin switches it on, owner ruling 2026-12-06. */
+export function useBriefingSending() {
+  return useQuery({
+    queryKey: BRIEFING_SENDING_KEY,
+    queryFn: async (): Promise<BriefingSending> =>
+      briefingSendingSchema.parse(await read(apiFetch<BriefingSending>("/api/briefing-settings"), "Could not load whether the briefings are sent.")),
+  });
+}
+
+export function useSaveBriefingSending() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { kind: BriefingKind; on: boolean }): Promise<void> => {
+      await read(apiFetch("/api/briefing-settings", { method: "PUT", body: v }), "Could not save whether the briefing is sent.");
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: BRIEFING_SENDING_KEY }),
   });
 }

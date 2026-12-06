@@ -1,4 +1,4 @@
-import { isRecordId, type V1ListQuery } from "@silvicom/shared";
+import { isRecordId, type V1ChangeColumn, type V1ListQuery } from "@silvicom/shared";
 
 /**
  * Cursor paging for `/v1` lists (INTEGRATION-API-PLAN D-API13; the rule is in
@@ -51,28 +51,35 @@ export interface ChangeOrderedQuery extends PromiseLike<{ data: unknown; error: 
 
 export type V1Page<T> = { ok: true; data: T[]; next_cursor: string | null } | { ok: false; code: "invalid_cursor" | "db_error"; message: string };
 
-type Changed = { id: string; updated_at: string };
-
 /**
  * One page. Reads `limit + 1` rows so "is there another page" needs no second count query; the extra
  * row is dropped and the last KEPT row becomes the cursor.
+ *
+ * `column` is the resource's change time (`V1_RESOURCES[].changedAt`): `updated_at` for every table
+ * that is edited, `sent_at` for an append-only one (`load_dispatches`, API-5w), whose rows have no
+ * `updated_at` because the time they were written IS their only change. One rule either way — same
+ * order, same inclusive `updated_since`, same cursor — so a partner's sync loop does not care which.
  */
-export async function pageByChange<T extends Changed>(query: ChangeOrderedQuery, page: V1ListQuery): Promise<V1Page<T>> {
+export async function pageByChange<T extends { id: string }>(
+  query: ChangeOrderedQuery,
+  page: V1ListQuery,
+  column: V1ChangeColumn = "updated_at",
+): Promise<V1Page<T>> {
   let q = query;
-  if (page.updated_since) q = q.gte("updated_at", page.updated_since);
+  if (page.updated_since) q = q.gte(column, page.updated_since);
   if (page.cursor !== undefined) {
     const c = decodeV1Cursor(page.cursor);
     if (!c) return { ok: false, code: "invalid_cursor", message: "cursor is not one this API returned" };
     // Values are quoted: an instant holds `:` and `.`, which PostgREST's or() grammar reserves.
-    q = q.or(`updated_at.gt."${c.updatedAt}",and(updated_at.eq."${c.updatedAt}",id.gt.${c.id})`);
+    q = q.or(`${column}.gt."${c.updatedAt}",and(${column}.eq."${c.updatedAt}",id.gt.${c.id})`);
   }
-  const { data, error } = await q.order("updated_at", { ascending: true }).order("id", { ascending: true }).limit(page.limit + 1);
+  const { data, error } = await q.order(column, { ascending: true }).order("id", { ascending: true }).limit(page.limit + 1);
   if (error) return { ok: false, code: "db_error", message: error.message };
-  const rows = (data ?? []) as T[];
+  const rows = (data ?? []) as (T & Record<V1ChangeColumn, string>)[];
   const more = rows.length > page.limit;
   const kept = more ? rows.slice(0, page.limit) : rows;
   const last = kept.at(-1);
-  return { ok: true, data: kept, next_cursor: more && last ? encodeV1Cursor({ updatedAt: last.updated_at, id: last.id }) : null };
+  return { ok: true, data: kept, next_cursor: more && last ? encodeV1Cursor({ updatedAt: last[column], id: last.id }) : null };
 }
 
 /** The slice of a PostgREST query `getOneById` drives: the caller's query, narrowed to one id. */

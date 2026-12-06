@@ -224,3 +224,17 @@ export const briefingDetailSchema = z.object({
   record: briefingRecordSchema,
 });
 export type BriefingDetail = z.infer<typeof briefingDetailSchema>;
+
+/**
+ * Whether each operations briefing is sent at all (`briefing_settings`, 0727) — Settings › Notifications'
+ * switch on each briefing's card. No row = OFF: owner ruling 2026-12-06, "stop sending these emails by
+ * default". Who receives a briefing that is on is still only its alert route (briefingAlerts.ts); the
+ * switch answers "is it sent", the route "to whom", and neither restates the other.
+ */
+export const briefingSendingSaveSchema = z.object({ kind: z.enum(["daily", "weekly"]), on: z.boolean() });
+export type BriefingSendingSave = z.infer<typeof briefingSendingSaveSchema>;
+
+const briefingSendingOneSchema = z.object({ on: z.boolean(), updatedAt: z.string().nullable(), updatedByName: z.string().nullable() });
+/** `GET /api/briefings/sending` — each briefing's switch and who last moved it. */
+export const briefingSendingSchema = z.object({ daily: briefingSendingOneSchema, weekly: briefingSendingOneSchema });
+export type BriefingSending = z.infer<typeof briefingSendingSchema>;
