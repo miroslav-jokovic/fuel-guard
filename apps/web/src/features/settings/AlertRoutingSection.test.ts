@@ -120,6 +120,19 @@ describe("the lumper fee reminders (LUMPER-REVISED-RC-PLAN LRC4, D-LRC9)", () =>
   });
 });
 
+describe("the operations briefing emails (ORC-R1)", () => {
+  it("draws both briefings under their own heading, and not under Other alerts", async () => {
+    const w = await mountSection();
+    const sections = w.findAll("section");
+    const briefings = sections.find((x) => x.text().includes("Operations briefing emails"))!;
+    const other = sections.find((x) => x.text().includes("Other alerts"))!;
+    for (const key of ["ops_briefing_daily", "ops_briefing_weekly"]) {
+      expect(briefings.find(`[data-testid="alert-routes-${key}"]`).exists(), key).toBe(true);
+      expect(other.find(`[data-testid="alert-routes-${key}"]`).exists(), key).toBe(false);
+    }
+  });
+});
+
 describe("who is told", () => {
   it("shows every alert of the catalogue on its defaults, with Save off until something moves", async () => {
     const w = await mountSection();
