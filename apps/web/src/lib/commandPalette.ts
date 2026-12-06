@@ -27,6 +27,11 @@ export interface PaletteEntry {
   section: string | null;
   /** A record's second line — "Freightliner Cascadia", "ACME FOODS · Ana Petrovic". Pages have none. */
   detail?: string | null;
+  /**
+   * A PLACE row (D-SB10, `recordPlaces.ts`): the name of the record it opens a page for — "848" under
+   * "Fuel log" — drawn indented beneath that record and announced as "848, Fuel log".
+   */
+  under?: string;
 }
 
 export interface SettingsScreenEntry {

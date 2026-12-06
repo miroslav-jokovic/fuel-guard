@@ -63,6 +63,9 @@ export const DASHBOARD_TABS: readonly DashboardTab[] = [
    */
   { key: "ops", label: "Operations", gate: manage("equipment"), defaultFor: ["fleet_manager"] },
   { key: "fleet", label: "Fleet overview", gate: section("fuel") },
+  // The live map's tab. The key stays a LITERAL because `check-surfaces.mjs` parses this array as text;
+  // `LIVE_MAP_TAB` in `dispatchBoardLinkContract.ts` is pinned equal to it by the test "names the live
+  // map's tab by a key the tab catalogue has, the one every map link writes" (recordPlaces.test.ts).
   { key: "dispatch", label: "Dispatch", gate: section("dispatch"), defaultFor: ["dispatcher"] },
 ];
 

@@ -4,17 +4,22 @@ import { useQuery } from "@tanstack/vue-query";
 import {
   DRIVER_STATUS_LABELS,
   EMPLOYED_DRIVER_STATUSES,
+  RECORD_SEARCH_FETCH,
   RECORD_SEARCH_LIMIT,
   isInServiceVehicleStatus,
+  recordMatchRank,
   recordSearchPattern,
   recordSearchTerm,
+  splitKindWord,
   type DriverStatus,
   type LoadSearchResponse,
 } from "@silvicom/shared";
 import { supabase } from "@/lib/supabase";
 import { apiFetch } from "@/lib/api";
 import { useOpens } from "@/composables/useOpens";
+import { useSessionStore } from "@/stores/session";
 import type { PaletteEntry } from "@/lib/commandPalette";
+import { placesFor } from "@/lib/recordPlaces";
 import {
   anyColumnIlike,
   detailOf,
@@ -30,8 +35,8 @@ import {
  * in `lib/recordSearch.ts`; this file only asks.
  *
  * Each read is the one its list page already makes — the same table, the same RLS, the same status
- * rule (Drivers lists the EMPLOYED, so an applicant is found in Recruitment, not here) — narrowed to
- * five rows by the term. A kind that fails is reported by name and the others still answer, so one
+ * rule (Drivers lists the EMPLOYED, so an applicant is found in Recruitment, not here) — narrowed by
+ * the term, then ranked so the name typed exactly comes first and five are kept (D-SB10). A kind that fails is reported by name and the others still answer, so one
  * slow table does not blank the palette.
  */
 
@@ -51,7 +56,7 @@ const FETCHERS: Record<RecordKind, Fetcher> = {
         .select("id, unit_number, year, make, model, status")
         .or(anyColumnIlike(["unit_number", "plate", "vin"], pattern))
         .order("unit_number", { ascending: true })
-        .limit(RECORD_SEARCH_LIMIT),
+        .limit(RECORD_SEARCH_FETCH),
     );
     return found.map((v) => ({
       id: v.id,
@@ -67,7 +72,7 @@ const FETCHERS: Record<RecordKind, Fetcher> = {
         .select("id, unit_number, make, trailer_type")
         .or(anyColumnIlike(["unit_number", "plate"], pattern))
         .order("unit_number", { ascending: true })
-        .limit(RECORD_SEARCH_LIMIT),
+        .limit(RECORD_SEARCH_FETCH),
     );
     return found.map((t) => ({ id: t.id, name: t.unit_number, detail: detailOf(t.make, t.trailer_type) }));
   },
@@ -80,7 +85,7 @@ const FETCHERS: Record<RecordKind, Fetcher> = {
         .in("status", [...EMPLOYED_DRIVER_STATUSES])
         .or(anyColumnIlike(["full_name", "employee_id"], pattern))
         .order("full_name", { ascending: true })
-        .limit(RECORD_SEARCH_LIMIT),
+        .limit(RECORD_SEARCH_FETCH),
     );
     return found.map((d) => ({
       id: d.id,
@@ -95,28 +100,68 @@ const FETCHERS: Record<RecordKind, Fetcher> = {
   },
 };
 
+/** One record found, ranked against the term (`recordMatchRank`: 0 is the name exactly). */
+export interface FoundRecord {
+  kind: RecordKind;
+  hit: RecordHit;
+  rank: number;
+  entry: PaletteEntry;
+}
+
 export interface RecordSearchResult {
+  /** Best first: exact names, then names that start with the term, then the rest; ties keep kind order. */
+  found: FoundRecord[];
   entries: PaletteEntry[];
   /** Kinds whose read failed, by noun, so the palette can say which part of the answer is missing. */
   failed: string[];
 }
 
-export async function runRecordSearch(term: string, kinds: readonly SearchableKind[]): Promise<RecordSearchResult> {
+const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+/**
+ * Ask every kind, then rank (D-SB10). A kind word typed beside the name ("848 truck") narrows the
+ * search to that kind and is not searched for; each kind's rows are ranked exact-first and cut to
+ * `RECORD_SEARCH_LIMIT` (the read fetched `RECORD_SEARCH_FETCH`, because the database's text order
+ * would otherwise put 1848 ahead of 848 and could cut 848 off), and the kinds are then merged by rank.
+ */
+export async function runRecordSearch(typed: string, searchable: readonly SearchableKind[]): Promise<RecordSearchResult> {
+  const split = splitKindWord(typed, searchable);
+  const term = split.term;
+  const kinds = split.kind ? searchable.filter((k) => k.kind === split.kind) : searchable;
   const pattern = recordSearchPattern(term);
   const settled = await Promise.allSettled(kinds.map((k) => FETCHERS[k.kind](pattern, term)));
-  const entries: PaletteEntry[] = [];
+  const found: FoundRecord[] = [];
   const failed: string[] = [];
   settled.forEach((s, i) => {
     const kind = kinds[i]!;
-    if (s.status === "fulfilled") entries.push(...s.value.map((hit) => recordEntry(kind, hit)));
-    else failed.push(`${kind.noun}s`);
+    if (s.status !== "fulfilled") {
+      failed.push(`${kind.noun}s`);
+      return;
+    }
+    const ranked = s.value
+      .map((hit) => ({ hit, rank: recordMatchRank(hit.name, term) }))
+      .sort((a, b) => a.rank - b.rank || byName.compare(a.hit.name, b.hit.name))
+      .slice(0, RECORD_SEARCH_LIMIT);
+    for (const r of ranked) found.push({ kind: kind.kind, hit: r.hit, rank: r.rank, entry: recordEntry(kind, r.hit) });
   });
-  return { entries, failed };
+  // A stable sort: equal ranks keep the kinds' order (trucks, trailers, drivers, loads).
+  found.sort((a, b) => a.rank - b.rank);
+  return { found, entries: found.map((f) => f.entry), failed };
+}
+
+/**
+ * The rows the palette lists: each record, and under the ones the person evidently MEANT — the name typed
+ * exactly, or the only record found — the pages it can be opened on (`recordPlaces.ts`). Every record
+ * expanded would bury five trucks under fifty rows; none expanded is the "only Vehicles" report.
+ */
+export function withPlaces(found: readonly FoundRecord[], places: (f: FoundRecord) => PaletteEntry[]): PaletteEntry[] {
+  return found.flatMap((f) => (f.rank === 0 || found.length === 1 ? [f.entry, ...places(f)] : [f.entry]));
 }
 
 /** Debounced record search for the palette's query, over the kinds `entries` and the guard allow. */
 export function useRecordSearch(query: Ref<string>, entries: Ref<PaletteEntry[]>) {
   const opens = useOpens();
+  const session = useSessionStore();
   const kinds = computed(() => searchableKinds(entries.value, opens));
   const debounced = refDebounced(query, 200);
   const term = computed(() => recordSearchTerm(debounced.value));
@@ -137,7 +182,11 @@ export function useRecordSearch(query: Ref<string>, entries: Ref<PaletteEntry[]>
 
   return {
     kinds,
-    records: computed(() => current.value?.entries ?? []),
+    records: computed(() =>
+      withPlaces(current.value?.found ?? [], (f) =>
+        placesFor(f.kind, f.hit, { entries: entries.value, opens, role: session.role, sections: session.sections }),
+      ),
+    ),
     failed: computed(() => current.value?.failed ?? []),
     /** True from the keystroke until the answer for what is typed NOW has arrived. */
     searching: computed(

@@ -27,8 +27,14 @@ export const FUEL_COSTS_QUERY_KEYS = {
 } as const;
 
 export interface FuelCostsLinkFilters {
-  from: string;
-  to: string;
+  /**
+   * The window, both days inclusive. OPTIONAL since D-SB10 (2026-12-06): a link with no window opens the
+   * page's own default (`defaultWindow`, on the carrier's clock — `useSpendFilters`), which is what the
+   * ⌘K palette means by "this truck's fuel costs". Writing that default into the link instead would be a
+   * second reading of "today" taken on the reader's clock, not the carrier's. Ask AI always passes one.
+   */
+  from?: string;
+  to?: string;
   vehicleIds?: readonly string[];
   states?: readonly string[];
   siteIds?: readonly string[];
@@ -38,7 +44,9 @@ export interface FuelCostsLinkFilters {
 /** The page's query for these filters. An empty list is left out: on this page it means "all", not "none". */
 export function fuelCostsToQuery(f: FuelCostsLinkFilters): Record<string, string> {
   const K = FUEL_COSTS_QUERY_KEYS;
-  const q: Record<string, string> = { [K.from]: f.from, [K.to]: f.to };
+  const q: Record<string, string> = {};
+  if (f.from) q[K.from] = f.from;
+  if (f.to) q[K.to] = f.to;
   const put = (key: string, v: readonly string[] | undefined) => {
     if (v && v.length) q[key] = v.join(",");
   };

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type { DispatchBoardRow } from "@silvicom/shared";
+import { liveMapToQuery, type DispatchBoardRow } from "@silvicom/shared";
 import { AppButton as BaseButton, QueryState, FactList, type Fact } from "@silvicom/ui";
 import SlideOver from "@/components/SlideOver.vue";
 import TimelineRail, { type TimelineEntry } from "@/components/ui/TimelineRail.vue";
@@ -273,7 +273,7 @@ const description = computed(() => {
 
     <template #footer>
       <nav v-if="row" aria-label="Open" class="flex flex-wrap items-center justify-end gap-4 text-sm font-medium">
-        <BaseButton v-if="row.position" variant="link" :to="{ name: 'dashboard', query: { tab: 'dispatch', truck: row.unitNumber } }">
+        <BaseButton v-if="row.position" variant="link" :to="{ name: 'dashboard', query: liveMapToQuery(row.unitNumber) }">
           On the map
         </BaseButton>
         <BaseButton variant="link" :to="{ name: 'vehicle-detail', params: { id: row.vehicleId } }">Truck page</BaseButton>

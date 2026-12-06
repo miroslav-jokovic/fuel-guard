@@ -85,6 +85,7 @@ export * from "./fuelAlertsLinkContract.js";
 export * from "./fuelCostsLinkContract.js";
 export * from "./iftaLinkContract.js";
 export * from "./loadsLinkContract.js";
+export * from "./dispatchBoardLinkContract.js";
 export * from "./linkContract.js";
 export * from "./applicantsLinkContract.js";
 export * from "./driversLinkContract.js";
