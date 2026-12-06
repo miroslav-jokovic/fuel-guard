@@ -12,6 +12,8 @@ import {
   type FollowUpEngineCaseKind,
   type FollowUpSeverity,
   type OpsActionStatus,
+  type OpsLimits,
+  type OpsMode,
 } from "@silvicom/shared";
 import type { OpsRunnerDeps } from "./runner.js";
 import type { AnyPlaybookRuntime, OpsExecution, OpsPlannedAction, OpsShadowAnswer, OpsSuppression } from "./runtime.js";
@@ -231,4 +233,28 @@ export async function readSwitchesOrNull(d: OpsRunnerDeps, run: OpsRunRow, key: 
     console.error("[ops] switch read failed; the run holds and rechecks", { orgId: run.org_id, playbook: key, error: e instanceof Error ? e.message : String(e) });
   }
   return null;
+}
+
+/** The D-ORC11 limit an action would break now, or null. */
+export function limitHit(limits: OpsLimits, org: number, driver: number | null): "org_limit" | "driver_limit" | null {
+  return org >= limits.perOrgPerDay ? "org_limit" : driver !== null && driver >= limits.perDriverPerDay ? "driver_limit" : null;
+}
+
+/**
+ * Today's acts as the limits count them (D-ORC39): in Watch what it WOULD have done; above it every `acted` step
+ * and every prepared action still pending — so `confirm` can never prepare, nor a person approve, past a limit.
+ */
+export async function actsToday(d: OpsRunnerDeps, run: OpsRunRow, playbookKey: string, mode: OpsMode, driverId: string | null, now: Date): Promise<{ org: number; driver: number | null }> {
+  const since = await d.dayStart(run.org_id, now);
+  if (mode === "watch") {
+    return {
+      org: await d.store.countSteps(run.org_id, playbookKey, ["would_act"], since, null),
+      driver: driverId ? await d.store.countSteps(run.org_id, playbookKey, ["would_act"], since, driverId) : null,
+    };
+  }
+  const sum = (n: { acted: number; approvedPending: number; unapprovedPending: number }) => n.acted + n.approvedPending + n.unapprovedPending;
+  return {
+    org: sum(await d.store.countActs(run.org_id, playbookKey, since, null)),
+    driver: driverId ? sum(await d.store.countActs(run.org_id, playbookKey, since, driverId)) : null,
+  };
 }

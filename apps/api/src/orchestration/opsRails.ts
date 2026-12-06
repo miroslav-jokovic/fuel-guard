@@ -15,6 +15,13 @@
 //   collector's copy of the ELD), mapped from Samsara's driver id to ours by the roster (`readSamsaraSubjects`).
 //   A status older than HOS_FRESH_MS (10 min), or none, is `duty_unknown` and holds the same way (D-ORC71, ORC-W1):
 //   until 2026-12-04 no seat, or a stale one, passed as "not driving" — the age was never read.
+// - `duty_disagree` — the live clock and the driver's ELD log (`hos_duty_segments`, samsara's `readDutySegments`) say
+//   different duty statuses now (D-ORC118, 2026-12-06). The log's word for now is the segment in force at `now`, else
+//   its newest segment before `now` (the log syncs every few hours and closes its last segment at the sync). On 12-05
+//   the live clock said on duty three times while the log said off duty — once 20 minutes into a break the fixed rule
+//   would have excused (orchestrator-log/2026-12-05-ORC-I2-wrong-fact-check.md). Neither is trusted alone: the message
+//   holds until they agree. A driver with no log segment in `ELD_LOOKBACK_MS` is `duty_unknown` — the log cannot
+//   confirm the clock, and unknown holds.
 // Each check is asked only when the one before it said nothing, so a truck in the shop costs one read.
 //
 // ── D-ORC36: EACH FACT SOURCE'S FRESHNESS, FOR THE BREAKER ─────────────────────────────────────────────
@@ -27,10 +34,20 @@ import { HOS_FRESH_MS, isInServiceVehicleStatus, normalizeHosStatus, type OpsFac
 import type { Env } from "../env.js";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
 import { vehicleInShop } from "../modules/followups/index.js";
-import type { OpsRunnerInputs, OpsSourceHealthReader, OpsSuppressionReader } from "../modules/ops/index.js";
+import type { OpsPositionReader, OpsRunnerInputs, OpsSourceHealthReader, OpsSuppressionReader } from "../modules/ops/index.js";
 import { readFleetIdentities, readSamsaraSubjects } from "../modules/roster/index.js";
-import { readHosSeats, readSamsaraFeedHealth, samsaraDeferralOf } from "../modules/samsara/index.js";
+import { readDutySegments, readHosSeats, readVehiclePosition, readSamsaraFeedHealth, samsaraDeferralOf, type DutySegmentRead } from "../modules/samsara/index.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
+
+/** How far back the ELD log is asked for the driver's newest segment: a day covers a sync tier's hours many times over. */
+export const ELD_LOOKBACK_MS = 24 * 60 * 60_000;
+
+/** The ELD log's duty status for `now`: the segment in force then, else the newest that began before it. Pure. */
+export function eldStatusAt(segments: readonly DutySegmentRead[], now: Date): DutySegmentRead | null {
+  const t = now.getTime();
+  const began = segments.filter((s) => Date.parse(s.startedAt) <= t).sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+  return began.find((s) => s.endedAt === null || Date.parse(s.endedAt) > t) ?? began[0] ?? null;
+}
 
 export function subjectSuppression(admin: SupabaseClient): OpsSuppressionReader {
   return async (orgId, { vehicleId, driverId }, now) => {
@@ -50,7 +67,16 @@ export function subjectSuppression(admin: SupabaseClient): OpsSuppressionReader 
         .reduce<(typeof seats)[number] | null>((m, s) => (!m || s.fetchedAt > m.fetchedAt ? s : m), null);
       // D-ORC71: a status older than the idle gate's own bound, or none at all, is unknown — and unknown holds.
       if (!newest || now.getTime() - Date.parse(newest.fetchedAt) > HOS_FRESH_MS) return { hold: "duty_unknown", detail: { dutyStatusAt: newest?.fetchedAt ?? null } };
-      if (normalizeHosStatus(newest.dutyStatus) === "driving") return { hold: "driving", detail: { dutyStatusAt: newest.fetchedAt } };
+      const live = normalizeHosStatus(newest.dutyStatus);
+      if (live === "driving") return { hold: "driving", detail: { dutyStatusAt: newest.fetchedAt } };
+      // D-ORC118: the clock alone is not enough — the log must say the same.
+      const eld = eldStatusAt(await readDutySegments(admin, orgId, [driverId], new Date(now.getTime() - ELD_LOOKBACK_MS).toISOString(), now.toISOString()), now);
+      if (!eld) return { hold: "duty_unknown", detail: { dutyStatusAt: newest.fetchedAt, eld: null } };
+      const logged = normalizeHosStatus(eld.status);
+      if (logged === "driving") return { hold: "driving", detail: { dutyStatusAt: newest.fetchedAt, eldSince: eld.startedAt } };
+      if (logged !== live) {
+        return { hold: "duty_disagree", detail: { live, liveAt: newest.fetchedAt, eld: logged, eldSince: eld.startedAt, eldUntil: eld.endedAt } };
+      }
     }
     return null;
   };
@@ -68,7 +94,9 @@ export function sourceFreshness(admin: SupabaseClient, env: Env): OpsSourceHealt
 }
 
 /** The rails `startOrchestrator` hands the runner (opsRegistry.ts): the suppression, lane M's deferral reader, the sources' freshness. */
-export function opsRails(env: Env): Pick<OpsRunnerInputs, "suppression" | "deferralOf" | "sourceHealth"> {
+export function opsRails(env: Env): Pick<OpsRunnerInputs, "suppression" | "position" | "deferralOf" | "sourceHealth"> {
   const admin = getSupabaseAdmin(env);
-  return { suppression: subjectSuppression(admin), deferralOf: samsaraDeferralOf, sourceHealth: sourceFreshness(admin, env) };
+  // D-ORC118: the position re-read is the live map's own row (samsara's `readVehiclePosition`), never a Samsara call.
+  const position: OpsPositionReader = (orgId, vehicleId) => readVehiclePosition(admin, orgId, vehicleId);
+  return { suppression: subjectSuppression(admin), position, deferralOf: samsaraDeferralOf, sourceHealth: sourceFreshness(admin, env) };
 }

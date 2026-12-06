@@ -75,3 +75,26 @@ export async function readVehiclePositions(
   const rows = (data ?? []) as unknown as VehiclePositionRow[];
   return { rows, truncated: rows.length >= POSITION_PAGE_CAP };
 }
+
+/**
+ * One truck's current fix — the same row the live map draws (D-ORC118, 2026-12-06). The orchestrator reads it right
+ * before an action to confirm the truck is still where its decision put it, from the 5-second positions feed
+ * (`samsaraPositionsFeed.ts`) rather than with a Samsara call of its own. Null = the truck has no row. Org-scoped in
+ * the query, as above: the service role bypasses RLS.
+ */
+export async function readVehiclePosition(
+  admin: SupabaseClient,
+  orgId: string,
+  vehicleId: string,
+): Promise<{ lat: number; lng: number; sampledAt: string } | null> {
+  const { data, error } = await admin
+    .from("vehicle_positions")
+    .select("lat, lng, sampled_at")
+    .eq("org_id", orgId)
+    .eq("vehicle_id", vehicleId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  const row = data as { lat: number; lng: number; sampled_at: string };
+  return { lat: Number(row.lat), lng: Number(row.lng), sampledAt: row.sampled_at };
+}

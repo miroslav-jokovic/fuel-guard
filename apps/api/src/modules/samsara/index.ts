@@ -39,6 +39,7 @@ export {
 // The owner's read for `vehicle_positions` — a raw table `check-table-access.mjs` seals to this
 // module, so the live map reaches it through here rather than selecting from it (LM6, D-ARC3).
 export {
+  readVehiclePosition,
   readVehiclePositions,
   type VehiclePositionRow,
   type VehiclePositionsResult,

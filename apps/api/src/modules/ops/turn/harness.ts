@@ -3,7 +3,8 @@
 // `hold_reason` and its words (`OPS_HARNESS_WORDS`) are what the model reads back, so it can choose otherwise.
 //
 // D-ORC51's twelve checks, and where each one lives — the harness restates none of the runner's:
-//   1 tool_not_on_card  · 2 wrong_subject · 3 switched_off · 4 stale_data · 5 driving · 6 in_shop   — HERE, in order
+//   1 tool_not_on_card  · 2 wrong_subject · 3 switched_off · 4 stale_data, position_stale/_changed
+//   · 5 driving / duty_disagree · 6 in_shop                                                   — HERE, in order
 //   7 consent / opt-out · 8 quiet hours                                — the channel's executor (lane M), which answers
 //                                                                        `held: opted_out` or `deferred`; the runner
 //                                                                        records either and the turn stops there
@@ -13,11 +14,12 @@
 // So the order holds end to end: everything here runs before `actOne` is asked, and `actOne` asks its own in turn.
 // Check 3 is read here AND in `actOne` (D-ORC11: read before every action, never cached) — here only so the model
 // is told "switched off" in words instead of the turn ending without a reason it can read.
-import { actionReachesDriver, freshnessHold, OPS_HARNESS_WORDS, OPS_MESSAGE_MAX, orgPlaybookMode, type ActionContract, type OpsFact, type OpsHarnessCheck, type OpsMessageSlot } from "@silvicom/shared";
+import { actionReachesDriver, freshnessHold, OPS_HARNESS_WORDS, OPS_MESSAGE_MAX, orgPlaybookMode, type ActionContract, type OpsFact, type OpsHarnessCheck, type OpsMessageSlot, type OpsPosition } from "@silvicom/shared";
 import type { OpsRunRow, OpsStore } from "../store.js";
-import type { OpsFactsRead, OpsPlannedAction, OpsSuppressionReader, OpsWorkerActionTool, PlaybookRuntime } from "../runtime.js";
+import type { OpsFactsRead, OpsPlannedAction, OpsPositionReader, OpsSuppressionReader, OpsWorkerActionTool, PlaybookRuntime } from "../runtime.js";
+import { checkPositionNow } from "../positionRail.js";
 
-export type HarnessVerdict = { ok: true; planned: OpsPlannedAction } | { ok: false; check: OpsHarnessCheck; words: string };
+export type HarnessVerdict = { ok: true; planned: OpsPlannedAction; positionNow?: OpsPosition } | { ok: false; check: OpsHarnessCheck; words: string };
 
 const no = (check: OpsHarnessCheck, more = ""): HarnessVerdict => ({ ok: false, check, words: more ? `${OPS_HARNESS_WORDS[check]} ${more}` : OPS_HARNESS_WORDS[check] });
 
@@ -82,6 +84,8 @@ export interface HarnessContext {
   registry: Readonly<Record<string, ActionContract>>;
   store: OpsStore;
   suppression?: OpsSuppressionReader;
+  /** D-ORC118: the live map's row for the truck, read again at this call. */
+  position?: OpsPositionReader;
   now: Date;
 }
 
@@ -112,14 +116,21 @@ export async function checkAction(h: HarnessContext, tool: OpsWorkerActionTool<u
   if (sw.globalDisabled || orgPlaybookMode(sw.playbookMode, sw.orgCap) === "off") return no("switched_off");
   // 4. The facts the run decided on are still inside their bounds (D-ORC6).
   if (freshnessHold(c.facts, h.read.observedAt, h.now)) return no("stale_data");
+  // 4b. D-ORC118: the truck is still where the decision put it, NOW — its live-map row read again at this call, fresh
+  // and within the gate's own same-place radius. A turn that took two minutes acted on a 2 min 5 s old sample (12-05).
+  const pos = await checkPositionNow(h.position, h.run, h.pb, h.read.facts, h.now);
+  if (pos?.verdict) {
+    const d = pos.verdict.detail;
+    return no(pos.verdict.hold, d.ageMs === null ? "" : `Read ${Math.round(d.ageMs / 1000)} s ago, ${d.movedMeters} m from where these facts put it.`);
+  }
   // 5–6. The one suppression (D-ORC35, D-ORC71), for an action that reaches a driver.
   if (actionReachesDriver(contract) && h.suppression) {
     const s = await h.suppression(h.run.org_id, { vehicleId: h.run.vehicle_id, driverId: planned.driverId }, h.now);
-    if (s) return s.hold === "driving" || s.hold === "duty_unknown" ? no("driving") : no("in_shop");
+    if (s) return s.hold === "driving" || s.hold === "duty_unknown" ? no("driving") : s.hold === "duty_disagree" ? no("duty_disagree") : no("in_shop");
   }
   // 10. The frame.
   if (frame && !frame.ok) return no("frame_failed", frame.why);
   // 11. Once per cycle.
   if ([...h.taken].some((k) => isWorkerStepOf(name, k))) return no("already_done");
-  return { ok: true, planned: { ...planned, stepKey: workerStepKey(name, planned.stepKey) } };
+  return { ok: true, planned: { ...planned, stepKey: workerStepKey(name, planned.stepKey) }, ...(pos?.live ? { positionNow: pos.live } : {}) };
 }

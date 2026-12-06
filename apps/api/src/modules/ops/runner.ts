@@ -30,6 +30,9 @@
 //   count approved actions before they run. Executors are told `policy:<key>@<version>` and the approver.
 //   An approval-`none` action (a case) runs in confirm without waiting: the case IS the checkpoint (D-ORC40).
 // - D-ORC40: a limit breach opens the playbook's `limit_breach` engine case, in every mode but off.
+// - D-ORC118: right before acting, the truck's live-map row (`vehicle_positions`) is read again and must be fresh and
+//   in the same place as the decision's (`positionRail.ts`) — here before the code rule's actions, in the harness
+//   before each of a worker's; and the suppression holds `duty_disagree` when the live clock and the ELD log differ.
 // - D-ORC36: a source whose breaker is open holds the run `connector_stale` before it gathers (breakerRails.ts).
 // - D-ORC43: a verify step that leaves the run waiting is written when its hold or facts hash changed, and
 //   otherwise at most every OPS_VERIFY_HEARTBEAT_MIN — not on every re-check.
@@ -50,6 +53,7 @@ import {
   OPS_BREAKER_HOLD,
   OPS_BREAKER_RECHECK_MIN,
   OPS_DEFERRED_HOLD,
+  OPS_POSITION_RECHECK_MIN,
   OPS_SUPPRESSION_RECHECK_MIN,
   OPS_VERIFY_HEARTBEAT_MIN,
   policyPrincipal,
@@ -60,8 +64,9 @@ import {
 } from "@silvicom/shared";
 import type { AuditEntry } from "../../lib/audit.js";
 import { openBreakerFor, openConnectorCase, type OpsTickMetrics } from "./breakerRails.js";
-import { auditAction, callExecutor, cancelPending, openEngineCase, readSwitchesOrNull, shadowStop, SWITCH_UNREADABLE_RECHECK_MIN, suppressionFor } from "./runnerRails.js";
-import { OPS_RUNNER_INTERVAL_MS, type AnyPlaybookRuntime, type OpsActionExecutor, type OpsDeferralOf, type OpsPlannedAction, type OpsSourceHealthReader, type OpsSuppressionReader } from "./runtime.js";
+import { actsToday, auditAction, callExecutor, cancelPending, limitHit, openEngineCase, readSwitchesOrNull, shadowStop, SWITCH_UNREADABLE_RECHECK_MIN, suppressionFor } from "./runnerRails.js";
+import { OPS_RUNNER_INTERVAL_MS, type AnyPlaybookRuntime, type OpsActionExecutor, type OpsDeferralOf, type OpsPlannedAction, type OpsPositionReader, type OpsSourceHealthReader, type OpsSuppressionReader } from "./runtime.js";
+import { checkPositionNow } from "./positionRail.js";
 import type { OpsRunRow, OpsSettle, OpsStore } from "./store.js";
 import { runTurn, type OpsTurnDeps } from "./turn/runTurn.js";
 
@@ -80,6 +85,8 @@ export interface OpsRunnerDeps {
    * that is not about suppression need not stub it — absent reads as "nothing suppressed".
    */
   suppression?: OpsSuppressionReader;
+  /** D-ORC118: the truck's live-map row, read again right before acting (positionRail.ts); absent = not re-read. */
+  position?: OpsPositionReader;
   /** D-ORC38: the deferral an error carries (lane M's governor); absent = no error is a deferral. */
   deferralOf?: OpsDeferralOf;
   /** D-ORC36: each source's freshness for an org (orchestration/opsRails.ts); absent = no breaker opens. */
@@ -203,8 +210,15 @@ export async function runOne(d: OpsRunnerDeps, run: OpsRunRow): Promise<OpsRunVe
   const suppressed = await suppressionFor(d, run, planned, now);
   const held = [...suppressed.values()][0] ?? null;
   const recheckAt = minutesFrom(now, OPS_SUPPRESSION_RECHECK_MIN);
+  // D-ORC118: and is the truck still where these facts put it? Its live-map row, read again right before acting.
+  const pos = held ? null : await checkPositionNow(d.position, run, pb, read.facts, now);
+  if (pos?.verdict) {
+    const dueAt = minutesFrom(now, OPS_POSITION_RECHECK_MIN);
+    await waitVerify(pos.verdict.hold, hash, verified(pos.verdict.hold, { recheckAt: dueAt, ...pos.verdict.detail }));
+    return settle("waiting", { event: "wait", dueAt });
+  }
   if (held) await waitVerify(held.hold, hash, verified(held.hold, { recheckAt, ...(held.detail ?? {}) }));
-  else await step("verify", attempt, "verify", "done", { factsHash: hash, detail: verified(null) });
+  else await step("verify", attempt, "verify", "done", { factsHash: hash, detail: verified(null, pos?.live ? { positionNow: pos.live } : {}) });
 
   // ORC-W1 (D-ORC62, D-ORC68): past every rail, a worker takes the turn; `planned` is its fallback rule (D-ORC54).
   if (pb.worker && !held) {
@@ -253,30 +267,6 @@ function storedFacts(playbookKey: string, facts: unknown): Record<string, unknow
   const out = opsStoredFacts(facts);
   if ("factsOmittedBytes" in out) console.warn("[ops] facts too large to store on the step; reviewers will see none", { playbook: playbookKey, bytes: out.factsOmittedBytes });
   return out;
-}
-
-/** The D-ORC11 limit an action would break now, or null. */
-function limitHit(limits: OpsLimits, org: number, driver: number | null): "org_limit" | "driver_limit" | null {
-  return org >= limits.perOrgPerDay ? "org_limit" : driver !== null && driver >= limits.perDriverPerDay ? "driver_limit" : null;
-}
-
-/**
- * Today's acts as the limits count them (D-ORC39): in Watch what it WOULD have done; above it every `acted` step
- * and every prepared action still pending — so `confirm` can never prepare, nor a person approve, past a limit.
- */
-async function actsToday(d: OpsRunnerDeps, run: OpsRunRow, playbookKey: string, mode: OpsMode, driverId: string | null, now: Date): Promise<{ org: number; driver: number | null }> {
-  const since = await d.dayStart(run.org_id, now);
-  if (mode === "watch") {
-    return {
-      org: await d.store.countSteps(run.org_id, playbookKey, ["would_act"], since, null),
-      driver: driverId ? await d.store.countSteps(run.org_id, playbookKey, ["would_act"], since, driverId) : null,
-    };
-  }
-  const sum = (n: { acted: number; approvedPending: number; unapprovedPending: number }) => n.acted + n.approvedPending + n.unapprovedPending;
-  return {
-    org: sum(await d.store.countActs(run.org_id, playbookKey, since, null)),
-    driver: driverId ? sum(await d.store.countActs(run.org_id, playbookKey, since, driverId)) : null,
-  };
 }
 
 /** One planned action under the mode read for it NOW. "next" = carry on to the run's next action. */

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { definePlaybook, OPS_HARNESS_WORDS, type OpsWorkerCard } from "@silvicom/shared";
 import { z } from "zod";
-import { DRIVER, opsRunnerWorld, type WorldFacts } from "../../../testing/opsRunnerWorld.js";
+import { DRIVER, opsRunnerWorld, T0, type WorldFacts } from "../../../testing/opsRunnerWorld.js";
 import type { TurnClient } from "../../../lib/toolTurn.js";
 import { runOne } from "../runner.js";
 import type { OpsSuppressionReader, OpsWorkerRuntime } from "../runtime.js";
@@ -207,6 +207,19 @@ describe("ORC-W1 — the harness (D-ORC51): each check refuses in order and the 
     expect(w2.calls).toEqual([]);
   });
 
+  it("live clock and ELD log disagreeing DURING the turn is refused as duty_disagree, nothing sent (D-ORC118, 12-05 16:28)", async () => {
+    let asked = 0;
+    const w = workerWorld([
+      reply([use("vehicle_now")]),
+      reply([use(MSG, { text: "Truck {truck}, please shut off." })]),
+      reply([use("decide", { outcome: "waiting", minutes: 15, summary: "s" })]),
+    ], { suppression: async () => (asked++ === 0 ? null : { hold: "duty_disagree", detail: { live: "on_duty", eld: "off_duty" } }) });
+    await runOne(w.deps, await w.claim());
+    expect(w.steps("tool").map((s) => s.holdReason)).toEqual([null, "duty_disagree"]);
+    expect(w.toldAt(2)).toContain(OPS_HARNESS_WORDS.duty_disagree);
+    expect(w.calls).toEqual([]);
+  });
+
   it("a switch thrown mid-turn refuses the next action as switched off", async () => {
     const w = workerWorld([
       reply([use("vehicle_now")]),
@@ -218,6 +231,63 @@ describe("ORC-W1 — the harness (D-ORC51): each check refuses in order and the 
     w.store.readSwitches = async (o, k) => (++n >= 2 ? { ...(await read(o, k)), globalDisabled: true } : read(o, k));
     await runOne(w.deps, await w.claim());
     expect(w.steps("tool").map((s) => s.holdReason)).toEqual([null, "switched_off"]);
+    expect(w.calls).toEqual([]);
+  });
+});
+
+// D-ORC118, the owner's wrong fact #4 of 12-05 (anonymised): gathered 4 s after the sample, acted 2 min 5 s later.
+describe("D-ORC118 — the truck's position is read again from its live-map row right before an action", () => {
+  const at = (ms: number) => new Date(T0.getTime() + ms).toISOString();
+  const USED = { lat: 39.1, lng: -94.6, sampledAt: at(-4_000) };
+  /** The world on idling's own fact bound (30 min), so only the re-read can catch the slow turn — as on 12-05. */
+  function positioned(script: Parameters<typeof workerWorld>[0], live: () => { lat: number; lng: number; sampledAt: string } | null) {
+    const w = workerWorld(script);
+    const rt = w.runtime as unknown as { contract: { facts: unknown }; usedPosition: () => typeof USED };
+    rt.contract = { ...w.runtime.contract, facts: [{ key: "position", maxAgeMs: 30 * 60_000, source: "samsara_positions" }] };
+    rt.usedPosition = () => USED;
+    w.deps.position = vi.fn(async () => live());
+    const impl = w.create.getMockImplementation()!;
+    w.create.mockImplementation(async (...a: unknown[]) => (w.create.mock.calls.length === 2 && w.advance(125 / 60), impl(...(a as []))));
+    return w;
+  }
+  const script = () => [reply([use("vehicle_now")]), reply([use(MSG, { text: "Truck {truck}, please shut off." })]), reply([use("decide", { outcome: "waiting", minutes: 15, summary: "s" })])];
+
+  it("20:33:21 — the row still says 20:31:16 when the AI turn acts: held position_stale, nothing sent", async () => {
+    const w = positioned(script(), () => USED);
+    await runOne(w.deps, await w.claim());
+    expect(w.steps("verify").at(-1)!.detail).toMatchObject({ positionNow: USED });
+    expect(w.steps("tool").map((s) => s.holdReason)).toEqual([null, "position_stale"]);
+    expect(w.toldAt(2)).toContain(OPS_HARNESS_WORDS.position_stale);
+    expect(w.calls).toEqual([]);
+  });
+
+  it("a fresh row in the same place lets it act, and the act's tool step carries the row it was checked on", async () => {
+    const w = positioned(script(), () => ({ lat: 39.1003, lng: -94.6, sampledAt: w.now().toISOString() }));
+    await runOne(w.deps, await w.claim());
+    const tool = w.steps("tool").at(-1)!;
+    expect(tool.outcome).toBe("done");
+    expect(tool.detail).toMatchObject({ positionNow: { lat: 39.1003, sampledAt: at(125_000) } });
+    expect(w.calls).toHaveLength(1);
+  });
+
+  it("a fresh row 400 m away is position_changed; no row at all is position_stale", async () => {
+    // Still there when gathered; 400 m on by the time the turn acts.
+    let m = 0;
+    const moved = positioned(script(), () => ({ lat: m++ === 0 ? 39.1 : 39.1036, lng: -94.6, sampledAt: moved.now().toISOString() }));
+    await runOne(moved.deps, await moved.claim());
+    expect(moved.steps("tool").map((s) => s.holdReason)).toEqual([null, "position_changed"]);
+    let n = 0;
+    const gone = positioned(script(), () => (n++ === 0 ? USED : null));
+    await runOne(gone.deps, await gone.claim());
+    expect(gone.steps("tool").map((s) => s.holdReason)).toEqual([null, "position_stale"]);
+    expect([...moved.calls, ...gone.calls]).toEqual([]);
+  });
+
+  it("the code rule's path re-reads too: a row already stale at the act waits, verify held, no turn and no send", async () => {
+    const w = positioned(script(), () => ({ ...USED, sampledAt: at(-130_000) }));
+    expect(await runOne(w.deps, await w.claim())).toBe("waiting");
+    expect(w.steps("verify").at(-1)).toMatchObject({ outcome: "held", holdReason: "position_stale" });
+    expect(w.create).not.toHaveBeenCalled();
     expect(w.calls).toEqual([]);
   });
 });

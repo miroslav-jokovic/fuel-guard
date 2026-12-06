@@ -50,6 +50,10 @@ export function idlingRuntime(readWorld: ReadIdlingWorld, worker?: OpsWorkerRunt
       };
     },
 
+    // D-ORC118: the sample the gate judged — the runner reads the truck's live-map row again right before acting
+    // and holds unless it is fresh and within SAME_PLACE_METERS of this one.
+    usedPosition: (f) => (f.gate ? { lat: f.gate.episode.latest.lat, lng: f.gate.episode.latest.lng, sampledAt: f.gate.episode.latest.sampledAt } : null),
+
     // A stop that ended while the truck still reports ended because the engine went off or the truck drove on:
     // the idling is over (GREEN). Ended on a data gap, the position is stale and the engine holds first.
     resolved: (f) => (f.open ? null : "fixed"),
