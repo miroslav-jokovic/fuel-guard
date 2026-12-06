@@ -8,6 +8,7 @@ import {
   APU_TYPES,
 } from "./constants.js";
 import type { FuelType, VehicleStatus, DriverStatus, ApuType } from "./constants.js";
+import type { DriverEmailSource } from "./driverEmail.js";
 import { OWNERSHIP_TYPES, type OwnershipType } from "./equipmentFileCatalogue.js";
 import type { TruckPmVerdict } from "./maintenanceDue.js";
 
@@ -404,6 +405,13 @@ export interface Driver {
    * this field itself; everybody else keeps the whole set.
    */
   archived_at: string | null;
+  /**
+   * The roster's email and who wrote it (0724, D-ORC114). Optional for the same reason as
+   * `return_to_duty_required`: the name-lookup surfaces never select them. The Drivers list does, for
+   * its "Email to fix" filter (D-ORC116, `driverEmailProblem`).
+   */
+  email?: string | null;
+  email_source?: DriverEmailSource | null;
   /**
    * §40.25(j) (migration 0237) — this driver's application admitted a positive or refused
    * pre-employment test for a job they applied for but did not obtain, within the preceding two

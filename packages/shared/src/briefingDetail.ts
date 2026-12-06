@@ -75,7 +75,7 @@ export interface BriefingTireWarning {
   /** Samsara's id for the truck or trailer — what episodes of one unit are grouped by. */
   unitKey: string;
   unit: string;
-  /** For a trailer, the truck it is paired with now (`trailers.assigned_vehicle_id`); null for a truck. */
+  /** For a trailer, the truck it was with when its lamp came on (GPS at that moment, Q-BD1); null for a truck. */
   truck: string | null;
   driver: string | null;
   happenedAt: string;
@@ -192,12 +192,12 @@ export function briefingTables(idle: BriefingIdleTrucksView | null, tires: Brief
     const left = tires.trucks + tires.trailers - tires.rows.length;
     out.push({
       title: "Tire pressure",
-      note: `Truck tire alerts (Samsara TPMS) and trailer tire lamps (ATIS), still-on first${left > 0 ? `; ${whole(left)} more on the Follow-ups desk` : ""}. A trailer's truck is the one it is paired with now.`,
+      note: `Truck tire alerts (Samsara TPMS) and trailer tire lamps (ATIS), still-on first${left > 0 ? `; ${whole(left)} more on the Follow-ups desk` : ""}. A trailer's truck is the one it was with when the lamp came on.`,
       head: ["Unit", "Type", "Truck", "Driver", "Times", "Hours on", "Now"],
       rows: tires.rows.map((r) => [
         r.unit,
         r.kind === "truck" ? "Truck tire alert" : "Trailer tire lamp",
-        r.kind === "truck" ? r.unit : (r.truck ?? "Not paired"),
+        r.kind === "truck" ? r.unit : (r.truck ?? "Not known"),
         r.driver ?? "Not known",
         whole(r.episodes),
         r.hoursOn === null ? "—" : hours(r.hoursOn),

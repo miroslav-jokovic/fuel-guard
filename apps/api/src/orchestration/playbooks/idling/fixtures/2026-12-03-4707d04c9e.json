@@ -1,6 +1,6 @@
 {
  "name": "2026-12-03-4707d04c9e",
- "about": "Idling stop of 2026-12-03 in IL, 16 min: held throughout; ended engine_off.",
+ "about": "Idling stop of 2026-12-03 in a state answering as AL, 16 min: held throughout; ended engine_off.",
  "input": {
   "points": [
    {
@@ -17,18 +17,18 @@
       "driver": null,
       "hasApu": null,
       "episode": {
-       "state": "IL",
+       "state": "AL",
        "latest": {
-        "lat": 41.915602,
-        "lng": -92.39320000000001,
+        "lat": 27.2291505876231,
+        "lng": 28.436832736078642,
         "speedMph": 0,
         "sampledAt": "2026-12-03T21:46:56.018+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-03T21:31:26+00:00",
        "startedAt": {
-        "lat": 41.915632,
-        "lng": -92.393212
+        "lat": 27.229178357300086,
+        "lng": 28.436816493800375
        },
        "textsSent": []
       },
@@ -61,8 +61,7 @@
  },
  "recorded": {
   "source": "production",
-  "exported_at": "2026-12-04T14:59:06.695Z",
   "playbook_version": 1,
-  "anonymised": true
+  "anonymisation": 2
  }
 }

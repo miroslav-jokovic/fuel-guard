@@ -98,6 +98,8 @@ export function isTerminal(status: LoadStatus): boolean {
 // ── acceptance semantics (D46) ────────────────────────────────────────────────
 export const DRIVER_TYPES = ["company", "owner_operator"] as const;
 export type DriverType = (typeof DRIVER_TYPES)[number];
+/** The words for a driver's type, where a person reads it (the driver page's header, D-DP3). */
+export const DRIVER_TYPE_LABELS: Record<DriverType, string> = { company: "Company driver", owner_operator: "Owner-operator" };
 
 /** Driver override wins, else the org default, else `company`. Mirrors `resolve_driver_type()`. */
 export function resolveDriverType(

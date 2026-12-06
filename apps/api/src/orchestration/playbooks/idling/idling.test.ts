@@ -18,7 +18,7 @@ const STOP = "00000000-0000-4000-8000-0000000000e1";
 const DRIVER = "00000000-0000-4000-8000-00000000d001";
 /** 11:00 Chicago: the texting window (9–20) is open for the whole of every scenario. */
 const T0 = new Date("2026-12-01T17:00:00Z");
-const ELGIN = { lat: 42.0372, lng: -88.2812 };
+const ELGIN = { lat: 40, lng: -100 };
 const at = (min: number) => new Date(T0.getTime() + min * 60_000);
 const minuteOf = (iso: string) => Math.round((Date.parse(iso) - T0.getTime()) / 60_000);
 
@@ -43,7 +43,7 @@ function gate(s: Scenario, now: Date, textsSent: IdleTextFacts["episode"]["texts
     airTempF: 55,
     hasApu: false,
     ptoActive: false,
-    driver: { phone: "+17085550123", consent: "agreed", idleTextsToday: driverToday },
+    driver: { phone: "+15555550123", consent: "agreed", idleTextsToday: driverToday },
   };
 }
 

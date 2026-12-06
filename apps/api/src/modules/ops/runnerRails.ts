@@ -12,10 +12,12 @@ import {
   type FollowUpEngineCaseKind,
   type FollowUpSeverity,
   type OpsActionStatus,
+  type OpsLimits,
+  type OpsMode,
 } from "@silvicom/shared";
 import type { OpsRunnerDeps } from "./runner.js";
-import type { AnyPlaybookRuntime, OpsExecution, OpsPlannedAction, OpsSuppression } from "./runtime.js";
-import type { OpsRunRow } from "./store.js";
+import type { AnyPlaybookRuntime, OpsExecution, OpsPlannedAction, OpsShadowAnswer, OpsSuppression } from "./runtime.js";
+import type { OpsRunRow, OpsSwitches } from "./store.js";
 
 /** The capability engine cases open through (D-ORC40): lane C's `followups.open_case`, never `openOrAttachCase`. */
 export const OPEN_CASE = "followups.open_case";
@@ -143,7 +145,8 @@ export async function openEngineCase(d: OpsRunnerDeps, run: OpsRunRow, pb: AnyPl
   const c = pb.contract;
   const registry = d.registry ?? ACTION_REGISTRY;
   const contract = registry[OPEN_CASE];
-  const sw = await d.store.readSwitches(run.org_id, c.key);
+  const sw = await readSwitchesOrNull(d, run, c.key);
+  if (!sw) return "skipped"; // unreadable: the case is asked for again on the next claim, never on a guess
   const mode = orgPlaybookMode(sw.playbookMode, sw.orgCap);
   if (sw.globalDisabled || mode === "off") return "skipped";
   if (!contract || !d.executors[OPEN_CASE]) {
@@ -192,4 +195,66 @@ export async function openHarmCases(d: OpsRunnerDeps, now: Date): Promise<number
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   let timer: NodeJS.Timeout;
   return Promise.race([p, new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms)))]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * D-ORC110: what a Shadow action would have met at the executor — the reason its own doors would have stopped it,
+ * `unchecked` when a driver-facing executor cannot say, or null when it would have gone. Recorded on the
+ * `would_act` step as `wouldStop`, so Shadow's record reads as `on`'s would have — with `target`, where it would
+ * have gone, when the executor says (D-ORC118). A precheck that throws is `unchecked` too: Shadow measures, it never
+ * fails a run.
+ */
+export async function shadowStop(d: OpsRunnerDeps, run: OpsRunRow, a: OpsPlannedAction, contract: ActionContract, idempotencyKey: string): Promise<OpsShadowAnswer | { wouldStop: string | null; target?: undefined }> {
+  const ex = d.executors[a.capability];
+  if (!ex) return { wouldStop: "no_executor" };
+  if (!ex.precheck) return { wouldStop: actionReachesDriver(contract) ? "unchecked" : null };
+  try {
+    const r = await ex.precheck({ orgId: run.org_id, actionId: "shadow", idempotencyKey, request: a.request, principal: policyPrincipal(run.playbook_key), approvedBy: null });
+    return r !== null && typeof r === "object" ? r : { wouldStop: r };
+  } catch (e) {
+    console.warn("[ops] shadow precheck failed; recorded unchecked", { orgId: run.org_id, capability: a.capability, error: e instanceof Error ? e.message : String(e) });
+    return { wouldStop: "unchecked" };
+  }
+}
+
+/**
+ * A switch that cannot be READ is not a switch that is off (audit 2026-12-04, should-fix): one failed read used to
+ * cancel every run the tick claimed, and their detectors then opened new runs under new keys. Now nothing acts — the
+ * failed read still reads as disabled — and the run waits this long and reads again.
+ */
+export const SWITCH_UNREADABLE_RECHECK_MIN = 2;
+
+/** The switches, or null when they could not be read (an error, or `ops.disabled` unreadable). Never throws. */
+export async function readSwitchesOrNull(d: OpsRunnerDeps, run: OpsRunRow, key: string): Promise<OpsSwitches | null> {
+  try {
+    const sw = await d.store.readSwitches(run.org_id, key);
+    if (!sw.unreadable) return sw;
+  } catch (e) {
+    console.error("[ops] switch read failed; the run holds and rechecks", { orgId: run.org_id, playbook: key, error: e instanceof Error ? e.message : String(e) });
+  }
+  return null;
+}
+
+/** The D-ORC11 limit an action would break now, or null. */
+export function limitHit(limits: OpsLimits, org: number, driver: number | null): "org_limit" | "driver_limit" | null {
+  return org >= limits.perOrgPerDay ? "org_limit" : driver !== null && driver >= limits.perDriverPerDay ? "driver_limit" : null;
+}
+
+/**
+ * Today's acts as the limits count them (D-ORC39): in Watch what it WOULD have done; above it every `acted` step
+ * and every prepared action still pending — so `confirm` can never prepare, nor a person approve, past a limit.
+ */
+export async function actsToday(d: OpsRunnerDeps, run: OpsRunRow, playbookKey: string, mode: OpsMode, driverId: string | null, now: Date): Promise<{ org: number; driver: number | null }> {
+  const since = await d.dayStart(run.org_id, now);
+  if (mode === "watch") {
+    return {
+      org: await d.store.countSteps(run.org_id, playbookKey, ["would_act"], since, null),
+      driver: driverId ? await d.store.countSteps(run.org_id, playbookKey, ["would_act"], since, driverId) : null,
+    };
+  }
+  const sum = (n: { acted: number; approvedPending: number; unapprovedPending: number }) => n.acted + n.approvedPending + n.unapprovedPending;
+  return {
+    org: sum(await d.store.countActs(run.org_id, playbookKey, since, null)),
+    driver: driverId ? sum(await d.store.countActs(run.org_id, playbookKey, since, driverId)) : null,
+  };
 }

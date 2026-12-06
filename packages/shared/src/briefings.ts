@@ -9,7 +9,8 @@ import type { SamsaraFeedPulse } from "./samsara/feedHealth.js";
 import { SURFACES } from "./surfaceCatalogue.js";
 import { surfaceAllowed } from "./surfaces.js";
 import type { AlertMember } from "./alertRouting.js";
-import type { BriefingTiresView, BriefingView } from "./briefingsContract.js";
+import type { BriefingShadowWorker, BriefingTiresView, BriefingView, BriefingWorkerWeek } from "./briefingsContract.js";
+import { OPS_SHADOW_DAYS_NEEDED } from "./ops/modes.js";
 import { briefingIdleTrucksView, idleTruckFacts, tireFacts, type BriefingIdleTruck } from "./briefingDetail.js";
 
 /**
@@ -125,7 +126,55 @@ export interface BriefingOrgFigures {
   idleTrucks: readonly BriefingIdleTruck[] | null;
   /** The tire list, grouped per unit (`briefingTiresView`) — the same for every reader who may see it. */
   tires: BriefingTiresView;
+  /**
+   * D-ORC58, per AI worker the runner loads, over `briefingAutomationsWindow(period)` — the engine's step records
+   * (`ops/weekReads.ts`), with the dollars unrounded to the cent; the view hides them from a reader without
+   * `accounting`. Empty `workers` when no playbook has a worker.
+   */
+  automations: BriefingOrgAutomations;
+  /** ORC-I2: the workers standing in Shadow, over the period itself; empty `workers` when none does. */
+  shadow: BriefingOrgShadow;
 }
+
+/** The per-stop comparison a worker's own reader answers (lane P's; ORC-I2). Each stop is counted once. */
+export interface ShadowComparison {
+  /** Stops where the worker and the old rule decided alike. */
+  agreed: number;
+  /** Stops where only the worker would have acted. */
+  workerOnly: number;
+  /** Stops where only the old rule acted. */
+  ruleOnly: number;
+  /**
+   * D-ORC118: would-be texts and calls whose driver, pairing, truck, place, idle minutes or duty status did not match
+   * the records for that instant (lane P's wrong-fact check). The bar is zero; one stops the Shadow-day count.
+   * Optional only so a reader that does not check yet says nothing rather than a false zero.
+   */
+  wrongFacts?: number;
+  /** Facts the records hold nothing for at that instant (no pairing, no ELD segment): reported, not counted as wrong. */
+  unverifiedFacts?: number;
+}
+
+export interface BriefingOrgShadow {
+  from: CalendarDay;
+  to: CalendarDay;
+  workers: readonly (Omit<BriefingShadowWorker, "aiCostUsd"> & { aiCostUsd: number })[];
+}
+
+/** The weekly line's look-back for `readShadowDays` (ORC-I2): long enough that 3 days are seen once they exist. */
+export const briefingShadowDaysWindow = (period: Pick<BriefingPeriod, "to">): { from: CalendarDay; to: CalendarDay } => ({ from: shiftDay(period.to, -27), to: period.to });
+
+export interface BriefingOrgAutomations {
+  from: CalendarDay;
+  to: CalendarDay;
+  workers: readonly (Omit<BriefingWorkerWeek, "aiCostUsd"> & { aiCostUsd: number })[];
+}
+
+/**
+ * D-ORC58 is a WEEKLY measure ("per worker per week"), carried in the daily email: so both briefings show the seven
+ * carrier days ending on the period's last day. For the weekly briefing that is its own Monday-to-Sunday week; for the
+ * daily one it is the week to yesterday, which moves a day each morning.
+ */
+export const briefingAutomationsWindow = (period: Pick<BriefingPeriod, "to">): { from: CalendarDay; to: CalendarDay } => ({ from: shiftDay(period.to, -6), to: period.to });
 
 const surface = (key: string) => {
   const s = SURFACES.find((x) => x.key === key);
@@ -140,6 +189,8 @@ export const BRIEFING_PAGES = {
   followUps: "maintenance.follow-ups",
   /** Where an on-call number is confirmed or a code sent (Q-ORC21). */
   notifications: "admin.settings.notifications",
+  /** Where each AI worker is switched (Q-ORC36): D-ORC58's figures go to the people who can switch it. */
+  automations: "admin.settings.operations",
 } as const;
 
 const opens = (m: AlertMember, key: string): boolean => surfaceAllowed(surface(key), m.role, m.sections ?? null, m.surfaces ?? null);
@@ -186,6 +237,14 @@ export function briefingViewFor(member: AlertMember, org: BriefingOrgFigures): B
     idleTrucks: opens(member, BRIEFING_PAGES.idle) && org.idleTrucks ? briefingIdleTrucksView(org.idleTrucks, money) : null,
     // Tire warnings are worked on the Follow-ups desk, so a reader who cannot open it is not shown them.
     tires: opens(member, BRIEFING_PAGES.followUps) ? org.tires : null,
+    automations:
+      opens(member, BRIEFING_PAGES.automations) && org.automations.workers.length > 0
+        ? { from: org.automations.from, to: org.automations.to, workers: org.automations.workers.map((w) => ({ ...w, aiCostUsd: money ? Math.round(w.aiCostUsd * 100) / 100 : null })) }
+        : null,
+    shadow:
+      opens(member, BRIEFING_PAGES.automations) && org.shadow.workers.length > 0
+        ? { from: org.shadow.from, to: org.shadow.to, workers: org.shadow.workers.map((w) => ({ ...w, aiCostUsd: money ? Math.round(w.aiCostUsd * 100) / 100 : null })) }
+        : null,
   };
 }
 
@@ -230,11 +289,70 @@ export function briefingFacts(period: BriefingPeriod, view: BriefingView): strin
   }
   const late = view.connectors.feeds.filter((f) => f.state !== "fresh" && f.state !== "disabled");
   out.push(late.length === 0 ? "Samsara data feeds: all on time." : `Samsara data feeds: ${whole(late.length)} need attention — ${late.map((f) => f.lead).join(" ")}`);
+  if (view.automations) out.push(...automationFacts(view.automations));
+  if (view.shadow) out.push(...shadowFacts(view.shadow));
   // Q-ORC21: named every day until each confirms, so the gap is never silent. Nothing said when there is none.
   const unreachable = view.onCallWithoutNumber ?? [];
   if (unreachable.length > 0) out.push(`On call without a confirmed mobile number, so urgent texts cannot reach them: ${unreachable.join(", ")}. Send each a confirmation code from Settings › Notifications.`);
   return out;
 }
+
+const POSITION_WORDS = { off: "off", shadow: "in Shadow, sending nothing", on: "on" } as const;
+const counted = (n: number, one: string, many: string): string => `${whole(n)} ${n === 1 ? one : many}`;
+
+/**
+ * D-ORC58's six figures, one sentence per worker. In Shadow a "closed on its own" problem went away while the worker
+ * only recorded what it would have sent — the position is in the sentence so the reader never takes it for a send.
+ */
+function automationFacts(a: NonNullable<BriefingView["automations"]>): string[] {
+  const days = `${formatDisplayDate(a.from)} – ${formatDisplayDate(a.to)}`;
+  return a.workers.map((w) => {
+    const position = w.position ? POSITION_WORDS[w.position] : "set to ask a person first";
+    const cost = w.aiCostUsd !== null ? `, AI cost $${w.aiCostUsd.toFixed(2)}` : "";
+    return (
+      `${w.label} worker (${position}), ${days}: ${counted(w.closedAlone, "problem", "problems")} closed on its own, ` +
+      `${whole(w.closedLegit)} closed as needing no action, ${whole(w.escalated)} escalated to a person, ` +
+      `${whole(w.reopened)} reopened within 24 hours, ${counted(w.fallbackTurns, "turn", "turns")} decided by the fixed rule instead of the AI${cost}.`
+    );
+  });
+}
+
+/**
+ * ORC-I2: what each Shadow worker would have done against what the old rule did, then (weekly) how many Shadow days it
+ * has of the ones D-ORC59 asks for before On. A worker without a comparison reader says so: zeros would read as "it
+ * agreed with nothing".
+ */
+function shadowFacts(sh: NonNullable<BriefingView["shadow"]>): string[] {
+  const days = sh.from === sh.to ? formatDisplayDate(sh.from) : `${formatDisplayDate(sh.from)} – ${formatDisplayDate(sh.to)}`;
+  return sh.workers.flatMap((w) => {
+    const c = w.comparison;
+    const compared = c
+      ? `${counted(c.agreed, "stop", "stops")} where it and the old rule decided alike, ${counted(c.workerOnly, "stop", "stops")} where only it would have acted, ${counted(c.ruleOnly, "stop", "stops")} where only the old rule acted${wrongFactWords(c.wrongFacts)}`
+      : "no comparison with the old rule yet";
+    const cost = w.aiCostUsd !== null ? `, AI cost $${w.aiCostUsd.toFixed(2)}` : "";
+    const out = [`${w.label} worker in Shadow, ${days}: ${compared}; ${counted(w.fallbackTurns, "turn", "turns")} decided by the fixed rule instead of the AI${cost}.`];
+    const sd = w.shadowDays;
+    if (sd !== null) {
+      const need = whole(OPS_SHADOW_DAYS_NEEDED);
+      out.push(
+        sd.wrongFactOn !== null
+          ? `${w.label} worker: Shadow day count restarted — wrong fact on ${formatDisplayDate(sd.wrongFactOn)}; it counts again from the release that fixes it, ${need} days needed before it may be switched On.`
+          : sd.since === null
+          ? `${w.label} worker: its Shadow days are not counted yet, because no release is named as the one that put it in Shadow; ${need} are needed before it may be switched On.`
+          : sd.counted >= OPS_SHADOW_DAYS_NEEDED
+            ? `${w.label} worker: ${counted(sd.counted, "day", "days")} in Shadow on production since the release of ${formatDisplayDate(sd.since)}, so the ${need} days needed before it may be switched On are done.`
+            : `${w.label} worker: ${counted(sd.counted, "day", "days")} in Shadow on production since the release of ${formatDisplayDate(sd.since)}, of the ${need} needed before it may be switched On.`,
+      );
+    }
+    return out;
+  });
+}
+
+/**
+ * D-ORC118's bar beside the comparison: "wrong facts: N", where 0 is the clean day the count needs. Nothing at all
+ * while the worker's reader does not check facts — a zero there would claim a check that never ran.
+ */
+const wrongFactWords = (n: number | null): string => (n === null ? "" : `; wrong facts: ${whole(n)}${n === 0 ? " (clean)" : ""}`);
 
 /** The plain text: the facts, one paragraph. What the reader gets when the model is off, fails or strays. */
 export const briefingFallbackProse = (facts: readonly string[]): string[] => [facts.join(" ")];

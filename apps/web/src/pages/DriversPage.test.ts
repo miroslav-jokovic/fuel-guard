@@ -405,6 +405,12 @@ describe("DriversPage roster table", () => {
     expect(rows[1]!.text()).not.toContain("Missing");
   });
 
+  it("opens the driver's page from the name, as Vehicles and Trailers open a unit from its number", async () => {
+    const w = await mountPage();
+    const link = w.findAll("tbody tr")[0]!.find("[data-test=roster-driver-link]");
+    expect(link.attributes("href")).toBe("/drivers/d-1");
+  });
+
   it("links an expiry to the driver's qualification section rather than editing in place", async () => {
     // D-ROS1: the grid reads and navigates. D-ROS5: `?section=` is the public surface. A requirement
     // is recorded inside its file, never from a grid cell, so the link is the sanctioned path.
@@ -646,11 +652,12 @@ describe("DriversPage roster table", () => {
     }
   });
 
-  it("offers a dispatcher neither the checkboxes nor the ledger", async () => {
+  it("offers a dispatcher no binder and no ledger", async () => {
     const restore = await asRole("dispatcher");
     try {
       const w = await mountPage();
-      expect(w.findAll("tbody input[type=checkbox]")).toHaveLength(0);
+      await w.findAll("tbody input[type=checkbox]")[0]!.setValue(true);
+      expect(w.text()).not.toContain("Build audit binder");
       expect(header(w)).not.toContain("Audit binders");
     } finally {
       restore();
@@ -679,6 +686,53 @@ describe("DriversPage roster table", () => {
     expect(w.find("[role=dialog]").text()).toContain("No binders yet");
     // The selection is spent: the bar is gone and no box is still ticked.
     expect(w.text()).not.toContain("1 selected");
+  });
+
+  /**
+   * ORC-CN1c (the owner, 12-05): filter, tick, send the consent form to the ticked drivers — "every driver not
+   * signed" stays in the header.
+   */
+  it("lets an admin tick every driver the filters leave and open the consent form for them", async () => {
+    const w = await mountPage();
+    const shown = w.findAll("tbody tr").length;
+    await w.findAll("tbody input[type=checkbox]")[0]!.setValue(true);
+    await w.get("[data-test='select-all-matching']").trigger("click");
+    expect(w.text()).toContain(`${shown} selected`);
+    await w.get("[data-test='consent-selected-open']").trigger("click");
+    await flushPromises();
+    expect(w.get("[data-test='consent-bulk-choice']").text()).toContain(`The ${shown} drivers you selected`);
+    expect(w.find("header").find("[data-test='consent-bulk-open']").exists()).toBe(true);
+  });
+
+  /**
+   * ORC-CN1d: the send is offered by the consent section's own gate — Dispatch manage, `SECTION_ACCESS` — now that
+   * cut-off emails are skipped. A dispatcher ticks drivers for it without being offered the binder; a safety manager
+   * (no Dispatch) keeps the binder and is offered no send; an auditor (Dispatch view) neither.
+   */
+  it("offers the consent send to whoever manages Dispatch — a dispatcher ticks for it, and gets no binder", async () => {
+    const restore = await asRole("dispatcher");
+    try {
+      const w = await mountPage();
+      expect(w.find("header").find("[data-test='consent-bulk-open']").exists()).toBe(true);
+      await w.findAll("tbody input[type=checkbox]")[0]!.setValue(true);
+      expect(w.find("[data-test='consent-selected-open']").exists()).toBe(true);
+      expect(w.text()).not.toContain("Build audit binder");
+    } finally {
+      restore();
+    }
+  });
+
+  it("offers no consent send to a role without Dispatch manage", async () => {
+    for (const role of ["safety_manager", "auditor"] as const) {
+      const restore = await asRole(role);
+      try {
+        const w = await mountPage();
+        expect(w.find("header").find("[data-test='consent-bulk-open']").exists()).toBe(false);
+        expect(w.find("[data-test='consent-selected-open']").exists()).toBe(false);
+      } finally {
+        restore();
+      }
+    }
   });
 
   it("hides a column from the table when the picker turns it off", async () => {

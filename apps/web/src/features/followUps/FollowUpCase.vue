@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { ACTION_REGISTRY, canDecideHeldAction, formatDisplayDateTime, type FollowUpDetail } from "@silvicom/shared";
-import { AppBadge, AppButton } from "@silvicom/ui";
+import { ACTION_REGISTRY, canDecideHeldAction, formatDisplayDateTime, needsCall, workerProblem, type FollowUpDetail } from "@silvicom/shared";
+import { formatPhone, phoneDialString } from "@/lib/format";
+import { AppBadge, AppButton, AppCallout } from "@silvicom/ui";
+import { PhoneIcon } from "@silvicom/ui/icons";
 import { useSessionStore } from "@/stores/session";
 import { useToastStore } from "@/stores/toast";
-import { caseBadge, caseFacts, messageHeading, messageStatusText, messageTone, pendingConfirm, runRows, runStateText } from "./caseRows";
+import { caseBadge, caseFacts, messageHeading, messageStatusText, messageTone, pendingConfirm, runRows, runStateText, TURN_HEADINGS } from "./caseRows";
 import { useOpsActionDecision } from "./useFollowUps";
 
 /**
@@ -24,6 +26,14 @@ const messages = computed(() => props.detail.communications);
 const run = computed(() => props.detail.run);
 const holdLabels = computed(() => props.detail.holdLabels ?? {});
 const steps = computed(() => (run.value ? runRows(run.value, holdLabels.value) : []));
+/** The problem an AI worker handed to a person: who, and why in its own words (ORC-C5, plan §7.3). */
+const raised = computed(() => (run.value ? workerProblem(run.value.steps) : null));
+/**
+ * The check cannot text this driver, so a person must call (ORC-C5b; D-ORC56, D-ORC92): said first, with the number
+ * to call, so dispatch reads the act before the history. In Shadow it "would" need one: nothing was sent either way.
+ */
+const call = computed(() => (run.value && props.detail.line.status !== "closed" ? needsCall(run.value) : null));
+const dial = computed(() => (props.detail.line.driver?.phone ? phoneDialString(props.detail.line.driver.phone) : null));
 
 /**
  * Confirm or Reject the action a run prepared in `confirm` mode (ORC-C4, through ORC-K4b's route). Who may is
@@ -63,6 +73,18 @@ async function decideIt(decision: "confirm" | "reject") {
 <template>
   <section aria-labelledby="fu-case" class="space-y-2" data-test="case">
     <h3 id="fu-case" class="text-sm font-semibold text-ink">Case</h3>
+    <!-- The contract's in-drawer notice (DESIGN-SYSTEM-CONTRACT §3.4, `AppCallout`): danger while a call is needed now,
+         info in Shadow, where nothing was sent. C5b shipped it as a grey bordered box, the most urgent fact in the case
+         in the least urgent shape (lane C design audit, 2026-12-05). -->
+    <AppCallout v-if="call" role="status" :tone="call.shadow ? 'info' : 'danger'" :icon="PhoneIcon" data-test="case-needs-call">
+      <p class="font-semibold">{{ call.shadow ? "Would need a person to call" : "Needs a person to call" }}</p>
+      <p class="font-normal" data-test="case-needs-call-why">{{ call.why }}<template v-if="call.shadow"> The check is in Shadow, so nothing was sent.</template></p>
+      <p v-if="detail.line.driver" class="font-normal">
+        Call {{ detail.line.driver.name }}<template v-if="detail.line.driver.phone"> at
+          <a v-if="dial" :href="`tel:${dial}`" class="font-semibold text-link hover:text-link-hover" data-test="case-needs-call-tel">{{ formatPhone(detail.line.driver.phone) }}</a>
+          <template v-else>{{ detail.line.driver.phone }}</template></template><template v-else> — there is no phone number on the driver's record</template>.
+      </p>
+    </AppCallout>
     <div class="flex flex-wrap items-center gap-2">
       <AppBadge :tone="badge.tone" data-test="case-colour">{{ badge.text }}</AppBadge>
       <span class="text-sm text-ink-secondary" data-test="case-reason">{{ badge.reason }}</span>
@@ -70,6 +92,11 @@ async function decideIt(decision: "confirm" | "reject") {
     <ul v-if="facts.length" class="space-y-1">
       <li v-for="f in facts" :key="f.key" class="text-sm text-ink-secondary" :data-test="`case-${f.key}`">{{ f.text }}</li>
     </ul>
+    <div v-if="raised" class="space-y-1 border-l-2 border-edge-subtle pl-3" data-test="case-raised">
+      <p class="text-sm text-ink-secondary">Handed to a person by {{ raised.by }}, {{ formatDisplayDateTime(raised.at) }}</p>
+      <p class="text-sm text-ink" data-test="case-raised-words">“{{ raised.words }}”</p>
+      <p v-if="raised.summary !== raised.words" class="text-xs text-ink-tertiary">What it saw: {{ raised.summary }}</p>
+    </div>
   </section>
 
   <section v-if="run" aria-labelledby="fu-run" data-test="run">
@@ -86,10 +113,19 @@ async function decideIt(decision: "confirm" | "reject") {
     </div>
     <p v-if="run.truncated" class="mt-1 text-xs text-ink-muted">Showing the latest steps; the start is cut.</p>
     <ol class="mt-2 space-y-1">
-      <li v-for="s in steps" :key="s.key" class="text-sm" data-test="run-step">
-        <span class="text-ink-secondary">{{ s.text }}</span>
-        <span class="block text-xs text-ink-tertiary">{{ s.when }}</span>
-      </li>
+      <template v-for="s in steps" :key="s.key">
+        <li v-if="s.type === 'step'" class="text-sm" data-test="run-step">
+          <span class="text-ink-secondary">{{ s.text }}</span>
+          <span class="block text-xs text-ink-tertiary">{{ s.when }}</span>
+        </li>
+        <li v-else class="text-sm border-l-2 border-edge-subtle pl-3" data-test="run-turn" :data-ended="s.ended">
+          <span class="font-medium text-ink">{{ TURN_HEADINGS[s.ended] }}</span>
+          <span class="block text-xs text-ink-tertiary">{{ s.when }}</span>
+          <ul class="mt-1 space-y-0.5">
+            <li v-for="(l, n) in s.lines" :key="n" class="text-ink-secondary" data-test="run-turn-line">{{ l }}</li>
+          </ul>
+        </li>
+      </template>
     </ol>
   </section>
 

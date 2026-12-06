@@ -10,6 +10,7 @@ import {
 import type { OpsStepKind, OpsStepOutcome } from "./ops/actionState.js";
 import type { OpsRunState } from "./ops/runState.js";
 import type { OpsEngineHold, OpsEngineWaitHold } from "./ops/playbookContract.js";
+import type { OPS_WORKER_ESCALATED } from "./ops/worker.js";
 
 /**
  * The case half of a follow-up's drawer (OPERATIONS-ORCHESTRATOR-PLAN ORC-C3): the messages about it and the
@@ -62,6 +63,12 @@ export const FOLLOW_UP_COMMUNICATION_STATUS_LABELS: Record<CommunicationStatus, 
   failed: "Failed",
   replied: "Replied",
   opted_out: "Opted out",
+  // A call's outcome (ORC-V1, 0721).
+  answered: "Answered",
+  voicemail: "Voicemail",
+  no_answer: "No answer",
+  busy: "Busy",
+  completed: "Call ended",
   unknown: "No receipt yet",
 };
 
@@ -113,17 +120,23 @@ export const FOLLOW_UP_RUN_STATE_LABELS: Record<OpsRunState, string> = {
  * and the run-ending ones the runner writes (`attempts_exhausted`, `no_executor`, ORC-K3), in the desk's words. A stale or missing fact names
  * the fact after a colon (`stale_fact: position`), which the words keep.
  */
-export const FOLLOW_UP_ENGINE_HOLD_LABELS: Record<OpsEngineHold | OpsEngineWaitHold | "attempts_exhausted" | "no_executor", string> = {
+export const FOLLOW_UP_ENGINE_HOLD_LABELS: Record<OpsEngineHold | OpsEngineWaitHold | "attempts_exhausted" | "no_executor" | typeof OPS_WORKER_ESCALATED, string> = {
   stale_fact: "Data too old",
   missing_fact: "Data missing",
   driver_limit: "Driver's daily limit reached",
   org_limit: "Company's daily limit reached",
   attempts_exhausted: "Ran out of attempts",
+  // ORC-C5: an AI worker's `decide: escalate` (OPS_WORKER_ESCALATED, ORC-W1).
+  worker_escalated: "Handed to a person",
   no_executor: "Nothing can send this yet",
   // ORC-K6 (D-ORC35, D-ORC36, D-ORC38): the engine's holds that wait rather than end, assigned to lane K.
   in_shop: "Truck is in the shop",
   inactive: "Truck is not in service",
   driving: "Driver is driving",
+  duty_unknown: "Driver's duty status not known",
+  duty_disagree: "Driver's duty clock and logbook disagree",
+  position_stale: "Truck's position too old to act on",
+  position_changed: "Truck moved since it was checked",
   opted_out: "Driver opted out of these messages",
   deferred: "Waiting for its time",
   connector_stale: "A data feed is down",
@@ -147,6 +160,10 @@ export interface FollowUpRunStepGroup {
   kind: OpsStepKind;
   outcome: OpsStepOutcome;
   holdReason: string | null;
+  /** Shadow's would-be refusal on a `would_act` (D-ORC110), or null; two different ones are two rows (ORC-C5c). */
+  wouldStop: string | null;
+  /** What woke the run early on a `wake_<event>` recheck (ORC-W2), or null; each wake is its own row. */
+  woke: string | null;
   /** How many steps in a row said the same thing. */
   count: number;
   firstAt: string;
@@ -159,14 +176,16 @@ export interface FollowUpRunStepGroup {
  * (ORC-K3b), so a four-hour stop is ~240 identical "Checked · held · counting" steps; the desk shows one
  * row, "×240, 10:02–14:01", and the steps where something changed stand out. Order kept (oldest first).
  */
-export function groupRunSteps(steps: readonly { kind: OpsStepKind; outcome: OpsStepOutcome; holdReason: string | null; createdAt: string }[]): FollowUpRunStepGroup[] {
+export function groupRunSteps(steps: readonly { kind: OpsStepKind; outcome: OpsStepOutcome; holdReason: string | null; createdAt: string; detail?: { wouldStop?: string; woke?: string } }[]): FollowUpRunStepGroup[] {
   const out: FollowUpRunStepGroup[] = [];
   for (const s of steps) {
     const last = out[out.length - 1];
-    if (last && last.kind === s.kind && last.outcome === s.outcome && last.holdReason === s.holdReason) {
+    const wouldStop = s.detail?.wouldStop || null;
+    const woke = s.detail?.woke || null;
+    if (last && !woke && last.kind === s.kind && last.outcome === s.outcome && last.holdReason === s.holdReason && last.wouldStop === wouldStop && !last.woke) {
       last.count += 1;
       last.lastAt = s.createdAt;
-    } else out.push({ kind: s.kind, outcome: s.outcome, holdReason: s.holdReason, count: 1, firstAt: s.createdAt, lastAt: s.createdAt });
+    } else out.push({ kind: s.kind, outcome: s.outcome, holdReason: s.holdReason, wouldStop, woke, count: 1, firstAt: s.createdAt, lastAt: s.createdAt });
   }
   return out;
 }

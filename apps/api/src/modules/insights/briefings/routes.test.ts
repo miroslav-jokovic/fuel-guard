@@ -84,7 +84,7 @@ describe("GET /api/briefings", () => {
     const mine = await ask("admin", `/${MINE}`);
     expect(mine.status).toBe(200);
     // A briefing stored before Q-ORC21 reads with no on-call list, never an empty one that says "nobody".
-    expect(mine.body.record).toEqual({ ...record, view: { ...record.view, onCallWithoutNumber: null, idleTrucks: null, tires: null } });
+    expect(mine.body.record).toEqual({ ...record, view: { ...record.view, onCallWithoutNumber: null, idleTrucks: null, tires: null, automations: null, shadow: null } });
     expect((await ask("admin", `/${THEIRS}`)).status).toBe(404);
     expect((await ask("admin", "/not-an-id")).status).toBe(404);
   });

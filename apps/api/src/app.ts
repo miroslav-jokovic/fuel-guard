@@ -1,3 +1,4 @@
+import { siteHostOf } from "@silvicom/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import express, { type Express, type RequestHandler } from "express";
 import cors from "cors";
@@ -42,7 +43,7 @@ import { dispatchLinksRouter, lumperCasesRouter, lumperReminderSettingsRouter, t
 import { brokerMailRouter } from "./modules/broker-mail/index.js";
 import { followUpsRouter } from "./modules/followups/index.js";
 import { breakdownsRouter } from "./modules/roadrepair/index.js";
-import { operationsOverviewRouter, opsPlaybooks, opsSettingsRouter } from "./orchestration/opsRegistry.js";
+import { opsPlaybooks, opsSettingsRouter } from "./orchestration/opsRegistry.js";
 import { driverLineZones } from "./orchestration/driverLineZones.js";
 import { fuelingRouter } from "./routes/fueling.js";
 import { fuelCardCapabilityRouter } from "./modules/efs/router.js";
@@ -73,7 +74,7 @@ import { hazmatRouter, meHazmatRouter, publicHazmatRouter } from "./modules/hazm
 import { applicantTrainingTexter, publicApplicationRouter, publicCareersRouter, turnstileBootWarning, recordOrderedDrugTest, recruitingBriefSource, recruitingLeadSources, recruitmentRouter, releaseOrderedDrugTest, TENSTREET_WEBHOOK_PATH, tenstreetBootWarning, tenstreetWebhookRouter } from "./modules/recruiting/index.js";
 import { complianceRouter } from "./modules/evidence/index.js";
 import { driverAppSettingsRouter, meRouter } from "./modules/driver-app/index.js";
-import { alertRoutingRouter, chatRouters, driverConsentRouter, driverLineTexter, myAlertsRouter, notificationsRouter, messagesRouter } from "./modules/messaging/index.js";
+import { alertRoutingRouter, chatRouters, driverConsentRouter, driverLineTexter, trainingDriverLine, myAlertsRouter, notificationsRouter, messagesRouter, publicDriverConsentRouter } from "./modules/messaging/index.js";
 import { readMemberRosterPhones, rosterArchiveRouter, rosterCredentialsRouter, rosterDriversRouter, rosterHomeTimeRouter, rosterSevenDayRouter } from "./modules/roster/index.js";
 import { unitNotesRouter } from "./modules/roster/notes/routes.js";
 import { authRouter } from "./routes/auth.js";
@@ -107,6 +108,12 @@ import { stepUpBootWarning } from "./envAuth.js";
  * The vendor budget is keyed on the org whose EFS account it protects, so the key needs `req.auth`.
  * See `fuelCardVendorRateLimitKey`.
  */
+/**
+ * The carrier's name for a consent's words (ORC-CN0/CN1): the script and the form name the carrier, and the words stored
+ * are the words shown. Handed into messaging, which may not import org.
+ */
+const carrierName = async (admin: SupabaseClient, orgId: string) => { const c = await getCarrierIdentity(admin, orgId); return "name" in c ? c.name : ""; };
+
 function mountFuelCardPrefix(app: Express, env: Env, vendorLimiter: RequestHandler): void {
   if (!env.EFS_ROUTES_ENABLED) {
     app.use("/api/fuel-cards", refuseEfsRoute);
@@ -170,6 +177,10 @@ function mountPublic(app: Express): void {
   // Wi-Fi and still bounds a guessing run, which 144 random bits make pointless anyway. Same one-line rule as above.
   app.use("/api/public/training", rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: "draft-7", legacyHeaders: false }));
   app.use("/api/public/training", publicTrainingRouter());
+  // The driver's signed consent form (ORC-CN1, D-ORC80): one page load and one signature per driver, so 30 a minute per
+  // address is generous and still bounds a guessing run, which 144 random bits make pointless anyway. Same one-line rule.
+  app.use("/api/public/driver-consent", rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: "draft-7", legacyHeaders: false }));
+  app.use("/api/public/driver-consent", publicDriverConsentRouter({ carrierName }));
 }
 
 /** The P5 finance sections — split out of createApp at the 200-line function budget. The
@@ -271,15 +282,16 @@ function mountApiRouters(app: Express, env: Env): void {
   app.use("/api/tolls", tollsRouter()); // toll tags on trucks, gated on equipment (TOLLS-PER-TRUCK-PLAN TL2)
   // Safety → Training (SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS): gated safety + the training module. Applicants are texted by
   // recruiting's texter on their own number (D-TR11); everybody else on messaging's driver-operations line (D-TR19).
-  app.use("/api/training", trainingRouter({ texter: { applicants: applicantTrainingTexter, drivers: driverLineTexter(driverLineZones) } }));
   // ORC-CN0 (Q-ORC45 (a)): a driver's consent to texts and automated calls, recorded from the driver's page. The
   // script names the carrier, so its name is handed in (messaging may not import org).
-  const carrierName = async (admin: SupabaseClient, orgId: string) => { const c = await getCarrierIdentity(admin, orgId); return "name" in c ? c.name : ""; };
+  // Training's "they agreed to texts" also writes the driver's texts grant (audit 2026-12-04 SHOULD-FIX): the line
+  // it hands training records the consent with the words the verbal button stores, then agrees the number.
+  const scriptOf = async (admin: SupabaseClient, orgId: string) => ({ carrier: await carrierName(admin, orgId), siteHost: siteHostOf(env.WEB_APP_URL) });
+  app.use("/api/training", trainingRouter({ texter: { applicants: applicantTrainingTexter, drivers: trainingDriverLine(driverLineTexter(driverLineZones), scriptOf) } }));
   app.use("/api/driver-consent", driverConsentRouter({ texter: driverLineTexter(driverLineZones), carrierName }));
   app.use("/api/lumper-cases", lumperCasesRouter()); // every load where we paid a lumper, and whether the revised RC is on file (LUMPER-REVISED-RC LRC3)
   app.use("/api/lumper-reminders/settings", lumperReminderSettingsRouter()); // the daily reminder's switch, on Settings › Notifications (LRC4, D-LRC9)
   app.use("/api/broker-mail", brokerMailRouter()); // the Broker mail page and Settings › Broker mail (BROKER-MAIL-READER-PLAN P2)
-  app.use("/api/operations", operationsOverviewRouter(env)); // the Operations page (OPERATIONS-ORCHESTRATOR-PLAN ORC-R2, D-ORC28)
   app.use("/api/ops", opsSettingsRouter(env)); // the orchestrator's settings, promotion and confirmations (OPERATIONS-ORCHESTRATOR-PLAN ORC-K4b)
   app.use("/api/follow-ups", followUpsRouter({ playbooks: () => opsPlaybooks(env).map((p) => p.contract) })); // the follow-up desks (WARNING-DESK-PLAN WD4, D-ORC41: maintenance, safety, route) and Settings › Follow-up rules; the playbooks' hold words for the drawer (ORC-C4)
   app.use("/api/breakdowns", breakdownsRouter()); // the breakdown case (REPAIR-SEARCH-PLAN RS5b, D-IRS2); module roadrepair, off by default

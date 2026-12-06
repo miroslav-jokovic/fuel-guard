@@ -39,6 +39,7 @@ export {
 // The owner's read for `vehicle_positions` — a raw table `check-table-access.mjs` seals to this
 // module, so the live map reaches it through here rather than selecting from it (LM6, D-ARC3).
 export {
+  readVehiclePosition,
   readVehiclePositions,
   type VehiclePositionRow,
   type VehiclePositionsResult,
@@ -76,6 +77,7 @@ export { reconcileWithSamsara, SamsaraUnavailableError } from "./samsaraRecon.js
 export { startSamsaraScheduler } from "./samsaraScheduler.js";
 export { runSamsaraDiagnostics } from "./samsaraDiagnostics.js";
 export { syncHosDutySegments, syncHosCurrentStatus } from "./hosSync.js";
+export { readDutySegments, type DutySegmentRead } from "./dutySegmentsRead.js";
 export {
   processSamsaraWebhook,
   readSamsaraWebhookStatus,
@@ -117,3 +119,8 @@ export { readTruckFaultCodes, type TruckFaultCodesRead } from "./warnings/faultC
 // Every Samsara tier's staleness (SAM-S5): the operations briefing's connector figures (ORC-R1) read the
 // same reader `/samsara/feed-freshness` and `/samsara/feed-pulse` serve, never a second heartbeat (D-ORC27).
 export { readSamsaraFeedHealth, type SamsaraFeedHealthResult } from "./samsaraFeedHealth.js";
+// Truck tire pressure (OPERATIONS-ORCHESTRATOR-PLAN ORC-P3): the TPMS poll's reads for the `tires` playbook, and the
+// ATIS lamp episodes for `trailer_tires` — the warning desk's own episodes, read, never collected twice.
+export { syncTirePressure, TIRE_PRESSURE_FEED, type TirePressureSyncResult } from "./tirePressureFeed.js";
+export { readTirePositions, readTireEpisodes, type TirePositionRead, type TireEpisodeRead } from "./tirePressureReads.js";
+export { readAtisLampEpisodes } from "./warnings/warningReads.js";

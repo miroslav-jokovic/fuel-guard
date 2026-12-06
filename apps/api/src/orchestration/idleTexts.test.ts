@@ -27,11 +27,11 @@ const { __resetHandoverMemory } = await import("./idleTextsHandover.js");
 const ORG = "org-1";
 const NOW = new Date("2026-12-01T18:00:00Z"); // noon in Illinois, inside the texting window
 const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
-const ELGIN = { lat: 42.0372, lng: -88.2812 };
+const ELGIN = { lat: 40, lng: -100 };
 const env = testEnv();
 
 const position = (vehicle: string, over: Record<string, unknown> = {}) => ({
-  vehicle_id: vehicle, ...ELGIN, heading_degrees: 0, speed_mph: 0, is_ecu_speed: true, formatted_location: "Airport Rd, Elgin, IL, 60123",
+  vehicle_id: vehicle, ...ELGIN, heading_degrees: 0, speed_mph: 0, is_ecu_speed: true, formatted_location: "1 Example Rd, Testville, IL",
   sampled_at: ago(0.2), received_at: ago(0.2), engine_state: "Idle", engine_state_at: ago(25), ...over,
 });
 
@@ -41,7 +41,15 @@ const HOS_D1 = { samsara_driver_id: "d1", samsara_vehicle_id: "s1", duty_status:
  * The idling worker's switches (D-ORC45). Absent, the engine's tables are empty: the platform switch reads as
  * disabled (fail closed, 0700), the org's idling row as the default `watch`, and the worker as never having acted.
  */
-interface OpsWorld { idling?: string; globalDisabled?: boolean; acted?: number; settingsFail?: boolean }
+/** The drivers' standing texts grants (0713): the line's send gate reads them beside the number's row. */
+const GRANTS = ["drv-1", "22222222-2222-4222-8222-222222222222"].map((driver_id) => (
+  { org_id: ORG, driver_id, phone: "+15555550123", channel: "texts", state: "granted", method: "verbal", recorded_at: "2026-12-01T00:00:00Z" }
+));
+
+/** `idlingFromRead2`: the idling row's mode from the second settings read on — the worker switched up mid-minute. */
+interface OpsWorld { idling?: string; idlingFromRead2?: string; globalDisabled?: boolean; acted?: number; settingsFail?: boolean }
+
+const settingsRow = (mode: string) => ({ playbook_key: "idling", mode, pilot_vehicle_ids: [], holdout_vehicle_ids: [], pilot_all: true, limits: null });
 
 function recorder(over: { v1?: Record<string, unknown>; mode?: string; openEpisodes?: unknown[]; numbers?: unknown[]; optOuts?: unknown[]; hos?: unknown; episodes?: (q: RecordedQuery) => unknown; ops?: OpsWorld } = {}) {
   const newEpisode = { id: "ep-new", vehicle_id: "v1", idle_since: ago(25), started_lat: ELGIN.lat, started_lng: ELGIN.lng, samsara_incident_url: null };
@@ -54,8 +62,9 @@ function recorder(over: { v1?: Record<string, unknown>; mode?: string; openEpiso
       vehicles: [{ id: "v1", unit_number: "816", samsara_vehicle_id: "s1", has_apu: false }],
       loads: [],
       driver_hos_clocks: (over.hos ?? [HOS_D1]) as never,
-      drivers: [{ id: "drv-1", phone: "(708) 555-0123", samsara_driver_id: "d1" }],
+      drivers: [{ id: "drv-1", phone: "(555) 555-0123", samsara_driver_id: "d1" }],
       driver_text_numbers: over.numbers ?? [],
+      driver_contact_consents: GRANTS,
       driver_message_optouts: (over.optOuts ?? []) as never,
       samsara_warnings: [],
       organizations: [{ name: "Silvicom", dot_number: null, address_line1: null, city: null, state: null, postal_code: null }],
@@ -64,7 +73,12 @@ function recorder(over: { v1?: Record<string, unknown>; mode?: string; openEpiso
             ops_global_switch: [{ disabled: over.ops.globalDisabled ?? false }],
             ops_playbook_settings: over.ops.settingsFail
               ? { error: { message: "boom" } }
-              : over.ops.idling ? [{ playbook_key: "idling", mode: over.ops.idling, pilot_vehicle_ids: [], holdout_vehicle_ids: [], pilot_all: true, limits: null }] : [],
+              : over.ops.idlingFromRead2
+                ? (() => {
+                    let reads = 0;
+                    return () => [settingsRow((reads += 1) === 1 ? (over.ops!.idling ?? "watch") : over.ops!.idlingFromRead2!)];
+                  })()
+                : over.ops.idling ? [settingsRow(over.ops.idling)] : [],
             ops_playbook_steps: { data: [], count: over.ops.acted ?? 0 },
           }
         : {}),
@@ -104,7 +118,7 @@ describe("idle texts — the minute tick (Watch)", () => {
   it("keeps the phone on the record when the number really agreed, and holds a driver who replied STOP", async () => {
     const agreed = recorder({ numbers: [{ id: "n1", stopped_at: null }] });
     await runIdleTexts(agreed.client, env, ORG, NOW);
-    expect(agreed.writtenRows("idle_texts")[0]).toMatchObject({ phone: "+17085550123" });
+    expect(agreed.writtenRows("idle_texts")[0]).toMatchObject({ phone: "+15555550123" });
 
     const stopped = recorder({ numbers: [{ id: "n1", stopped_at: ago(600) }] });
     const r = await runIdleTexts(stopped.client, env, ORG, NOW);
@@ -205,8 +219,8 @@ describe("idle texts — On sends (IT5, D-IT5, D-IT7)", () => {
     const r = await runIdleTexts(rec.client, env, ORG, NOW);
     expect(r).toMatchObject({ texted: 1, wouldText: 0, failed: 0 });
     expect(sms.send).toHaveBeenCalledTimes(1);
-    expect((sms.send.mock.calls[0] as unknown[])[1]).toMatchObject({ to: "+17085550123", line: "drivers" });
-    expect(rec.writtenRows("idle_texts")[0]).toMatchObject({ mode: "sent", kind: "first", phone: "+17085550123", error: null });
+    expect((sms.send.mock.calls[0] as unknown[])[1]).toMatchObject({ to: "+15555550123", line: "drivers" });
+    expect(rec.writtenRows("idle_texts")[0]).toMatchObject({ mode: "sent", kind: "first", phone: "+15555550123", error: null });
     expect(rec.writtenRows("idle_episodes").find((row) => row.decision)).toMatchObject({ decision: "texted", hold_reason: null });
     // ops_global_switch: the idling detector (ORC-P1) reads the platform kill switch, which has no org (0700).
     expectOrgScoped(rec, ORG, { exempt: ["ops_global_switch"] });
@@ -224,7 +238,7 @@ describe("idle texts — On sends (IT5, D-IT5, D-IT7)", () => {
     expect(rec.writtenRows("idle_episodes").find((row) => row.decision)).toMatchObject({ decision: "held", hold_reason: "stopped" });
 
     const direct = recorder({ mode: "on", numbers: AGREED, optOuts: IDLING_OUT });
-    const t = { episodeId: "ep-new", startedAt: ELGIN, samsaraVehicleId: "s1", driverId: "drv-1", phone: "+17085550123", kind: "first" as const, body: "x", zones: ["America/Chicago"] };
+    const t = { episodeId: "ep-new", startedAt: ELGIN, samsaraVehicleId: "s1", driverId: "drv-1", phone: "+15555550123", kind: "first" as const, body: "x", zones: ["America/Chicago"] };
     expect(await sendIdleText(direct.client, env, ORG, t, NOW)).toEqual({ kind: "held", hold: "stopped" });
     expect(sms.send).not.toHaveBeenCalled();
     expectOrgScoped(direct, ORG);
@@ -239,10 +253,10 @@ describe("idle texts — On sends (IT5, D-IT5, D-IT7)", () => {
     const org = "11111111-1111-4111-8111-111111111111";
     const driverId = "22222222-2222-4222-8222-222222222222";
     const rec = createSupabaseRecorder({
-      tables: { driver_text_numbers: AGREED, driver_message_optouts: [], organizations: [{ timezone: "America/Chicago" }] },
+      tables: { driver_text_numbers: AGREED, driver_contact_consents: GRANTS, driver_message_optouts: [], organizations: [{ timezone: "America/Chicago" }] },
       rpc: { record_communication: "comm-1" },
     });
-    const t = { episodeId: "ep-new", startedAt: ELGIN, samsaraVehicleId: "s1", driverId, phone: "+17085550123", kind: "second" as const, body: "x", zones: ["America/Chicago"] };
+    const t = { episodeId: "ep-new", startedAt: ELGIN, samsaraVehicleId: "s1", driverId, phone: "+15555550123", kind: "second" as const, body: "x", zones: ["America/Chicago"] };
     await sendIdleText(rec.client, env, org, t, NOW);
     expect(sms.send).toHaveBeenCalledTimes(1);
     const ledger = rec.rpcs().find((c) => c.fn === "record_communication");
@@ -251,9 +265,9 @@ describe("idle texts — On sends (IT5, D-IT5, D-IT7)", () => {
 
   it("the line holds the text on the gate's own zones, not on a second answer (D-ORC74)", async () => {
     const org = "11111111-1111-4111-8111-111111111111";
-    const rec = createSupabaseRecorder({ tables: { driver_text_numbers: AGREED, driver_message_optouts: [] }, rpc: { record_communication: "comm-1" } });
+    const rec = createSupabaseRecorder({ tables: { driver_text_numbers: AGREED, driver_contact_consents: GRANTS, driver_message_optouts: [] }, rpc: { record_communication: "comm-1" } });
     // Noon Central (18:00Z) is 8 am in Hawaii: a stop the gate placed nowhere (`[]`) is held by the line too.
-    const t = { episodeId: "ep-new", startedAt: ELGIN, samsaraVehicleId: "s1", driverId: "22222222-2222-4222-8222-222222222222", phone: "+17085550123", kind: "first" as const, body: "x", zones: [] };
+    const t = { episodeId: "ep-new", startedAt: ELGIN, samsaraVehicleId: "s1", driverId: "22222222-2222-4222-8222-222222222222", phone: "+15555550123", kind: "first" as const, body: "x", zones: [] };
     expect(await sendIdleText(rec.client, env, org, t, NOW)).toMatchObject({ kind: "failed" });
     expect(sms.send).not.toHaveBeenCalled();
   });
@@ -344,6 +358,14 @@ describe("idle texts — the handover to the idling worker (D-ORC45, built in OR
   it("before any hand-over, the worker in watch leaves IDLE-TEXTS sending as before", async () => {
     const rec = recorder({ mode: "on", numbers: AGREED, ops: { idling: "watch", acted: 0 } });
     expect(await runIdleTexts(rec.client, env, ORG, NOW)).toMatchObject({ handedOver: false, texted: 1 });
+  });
+
+  it("re-reads the handover before a real send: the worker switched up after the minute's read is not doubled", async () => {
+    const rec = recorder({ mode: "on", numbers: AGREED, ops: { idling: "watch", idlingFromRead2: "act", acted: 0 } });
+    expect(await runIdleTexts(rec.client, env, ORG, NOW)).toMatchObject({ handedOver: false, texted: 0 });
+    expect(sms.send).not.toHaveBeenCalled();
+    expect(rec.writtenRows("idle_texts")).toEqual([]);
+    expect(decisionRow(rec)).toMatchObject({ decision: "held", hold_reason: "handed_to_playbook" });
   });
 
   it("fails closed: a switch it cannot read sends nothing", async () => {

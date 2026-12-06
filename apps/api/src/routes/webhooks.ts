@@ -4,7 +4,7 @@ import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
 import { getAppLocals } from "../lib/appLocals.js";
 import { processSamsaraWebhook } from "../modules/samsara/index.js";
 import { handleInboundSms, recordDeliveryReceipt } from "../modules/recruiting/index.js";
-import { handleAlertInboundSms, handleDriverLineInboundSms, recordAlertTextReceipt, recordDriverSmsReceipt } from "../modules/messaging/index.js";
+import { handleAlertInboundSms, handleDriverLineInboundSms, recordAlertTextReceipt, recordDriverSmsReceipt, voiceSettleDeps, voiceWebhooksRouter } from "../modules/messaging/index.js";
 import { inboundSmsLine, parseTelnyxDeliveryReceipt, parseTelnyxInboundSms } from "../lib/sms.js";
 import { verifyTelnyxSignature } from "../lib/telnyxSignature.js";
 import { receiveDelivery } from "../modules/fleetpal/index.js";
@@ -154,6 +154,12 @@ export function webhooksRouter(): Router {
       }
     }),
   );
+
+  /**
+   * The automated driver call's callbacks (ORC-V1, D-ORC75): status, answering-machine result, conversation and the
+   * assistant's opt-out tool. Every request Ed25519-verified, GETs over their query string (voiceWebhooks.ts).
+   */
+  router.use("/voice", voiceWebhooksRouter({ env: (req) => getAppLocals(req).env, admin: getSupabaseAdmin, settle: voiceSettleDeps }));
 
   return router;
 }

@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import { RouterLink } from "vue-router";
 import type { Driver, DqRosterCell, DqRosterColumnKey, HomeTimePeriod } from "@silvicom/shared";
-import { canManageDriverIdentity, driverAppAccess, unitsByDriver } from "@silvicom/shared";
+import { canManageDriverIdentity, driverAppAccess, driverEmailProblem, driverEmailProblemText, unitsByDriver } from "@silvicom/shared";
 import {
   AppButton as BaseButton,
   DataTable,
@@ -21,6 +21,7 @@ import NotesCell from "@/components/notes/NotesCell.vue";
 import { useUnitNoteSummary } from "@/components/notes/useUnitNotes";
 import { useDriversQuery } from "@/composables/useDrivers";
 import PhoneContact from "@/components/PhoneContact.vue";
+import EmailText from "./EmailText.vue";
 import { formatDate } from "@/lib/format";
 import { BADGE_BASE, appAccessBadge, dqExpiryBadge, hosStatusBadge, toneClass } from "@/lib/badges";
 
@@ -62,6 +63,11 @@ const props = defineProps<{
   homeTimes?: ReadonlyMap<string, HomeTimePeriod>;
   /** The carrier's clock, for the home-time badge's day. */
   zone?: string;
+  /**
+   * The "Email to fix" filter is on (D-ORC116): each row's email goes under the NAME, the column that never
+   * scrolls away, as home time does — the Email column itself sits past the fold at 1440 px.
+   */
+  showEmail?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -94,6 +100,11 @@ function hosAgo(iso: string | null): string {
       : `as of ${Math.round(mins / 60)}h ago`;
 }
 
+/** A present address the shared rule flags (D-ORC115); a missing one is the cell's dash, not a badge. */
+const emailProblem = (d: Driver) => {
+  const p = driverEmailProblem(d.email, d.email_source);
+  return p && p.kind !== "missing" ? p : null;
+};
 const accessBadge = (d: Driver) => appAccessBadge(driverAppAccess(d.user_id, d.app_access_enabled));
 
 /**
@@ -162,12 +173,26 @@ const notes = useUnitNoteSummary("driver", useDriversQuery().dataUpdatedAt);
     <!-- Home time under the NAME (HOME-TIME-VISIBILITY-PLAN D-HT24), the one column that never scrolls
          away. It first sat beside the employment badge in Status — the last of fifteen columns, off the
          screen at 1440 px on staging 2026-11-23, so the roster "showed" it to nobody. Opens the period. -->
+    <!-- The name opens the driver's page, as the unit number does on Vehicles and Trailers. Until
+         2026-12-06 it was plain text and the list had no way into a driver's page at all — only the
+         expiry dates linked, and only to the File tab (owner, after the DRIVER-PAGE-REDESIGN ship). -->
     <template #cell-full_name="{ row }">
-      <div>{{ row.full_name }}</div>
+      <RouterLink :to="`/drivers/${row.id}`" class="font-medium text-link hover:text-link-hover" data-test="roster-driver-link">{{ row.full_name }}</RouterLink>
       <HomeTimeBadge v-if="zone && homeTimes?.get(row.id)" :period="homeTimes.get(row.id)!" :zone="zone" class="mt-0.5" />
+      <div v-if="showEmail" class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs font-normal text-ink-muted" data-test="roster-email">
+        <EmailText :email="row.email" empty="No email" />
+        <span v-if="emailProblem(row)" :class="[BADGE_BASE, toneClass('warning')]" :title="driverEmailProblemText(emailProblem(row)!)">Looks cut off</span>
+      </div>
     </template>
     <template #cell-samsara_username="{ row }">{{ row.samsara_username || "—" }}</template>
     <template #cell-phone="{ row }"><PhoneContact :phone="row.phone" :name="row.full_name" /></template>
+    <template #cell-email="{ row }">
+      <div v-if="row.email" class="space-y-0.5">
+        <div><EmailText :email="row.email" /></div>
+        <span v-if="emailProblem(row)" :class="[BADGE_BASE, toneClass('warning')]" :title="driverEmailProblemText(emailProblem(row)!)">Looks cut off</span>
+      </div>
+      <span v-else class="text-ink-tertiary">—</span>
+    </template>
     <template #cell-current_hos_status="{ row }">
       <span
         v-if="row.current_hos_status"

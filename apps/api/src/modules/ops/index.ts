@@ -11,11 +11,13 @@
  */
 export { startOpsRunner, opsTick, type OpsRunnerInputs, type OpsTickMetricLine, OPS_RUNNER_INTERVAL_MS, OPS_LEASE_SECONDS, OPS_PARTITIONS_EVERY_MS } from "./scheduler.js";
 export { runOne, factsHash, type OpsRunnerDeps, type OpsRunVerdict } from "./runner.js";
-export type { PlaybookRuntime, AnyPlaybookRuntime, OpsPlannedAction, OpsFactsRead, OpsActionExecutor, OpsExecuteCall, OpsExecution, OpsSuppression, OpsSuppressionReader, OpsDeferralOf, OpsSourceHealthReader } from "./runtime.js";
+export type { PlaybookRuntime, AnyPlaybookRuntime, OpsWorkerRuntime, OpsWorkerActionTool, OpsPlannedAction, OpsFactsRead, OpsActionExecutor, OpsExecuteCall, OpsShadowAnswer, OpsExecution, OpsSuppression, OpsSuppressionReader, OpsPositionReader, OpsDeferralOf, OpsSourceHealthReader } from "./runtime.js";
 // ORC-K6 (D-ORC38): lane M's driver-send outcome in the runner's words, for lane P's executor seam.
 export { opsExecutionOfDriverSend } from "./runtime.js";
 export { supabaseOpsStore, type OpsStore, type OpsRunRow, type OpsSourceRun, type OpsActRecord, type OpsSwitches } from "./store.js";
 export { readRunsForCases, readRunTimeline, readPlaybookEscalation, type OpsCaseRun } from "./readers.js";
 export { opsRouter, type OpsRouterDeps } from "./routes.js"; // ORC-K4b: settings, promotion and confirmation (/api/ops)
 // ORC-R2 (lane R asked, D-ORC28): the Operations page's per-playbook figures — mode, lists, today, confirmations, breaker.
-export { readPlaybookOverview, type OpsPlaybookOverview, type OpsOverviewRead } from "./overviewReads.js";
+// ORC-R5 (lane R asked): D-ORC58's weekly figures per worker, for the briefing email and the Automations rows.
+export { readWorkerWeeks, OPS_REOPEN_WINDOW_MS, type OpsWorkerWeek } from "./weekReads.js";
+export { readShadowCount, readShadowDays, type ShadowCount, type ShadowWrongFacts } from "./shadowDays.js"; // ORC-I2 (lane R asked): D-ORC59 (2)'s Shadow days, from the records

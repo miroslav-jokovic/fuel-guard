@@ -408,6 +408,9 @@ export function decideOpen(
   };
 }
 
+/** An ATIS lamp on this long is serious (D-WD12): the desk raises it to `high`, and the trailer tire worker reads it. */
+export const ATIS_SERIOUS_AFTER_MS = 4 * HOUR;
+
 /** Severity a line should carry given its warnings (D-WD12) — never lower than the rule's. */
 export function warningSeverity(rule: FollowUpRule, warnings: readonly DeskWarning[], nowMs: number): FollowUpSeverity {
   let sev = rule.severity;
@@ -415,7 +418,7 @@ export function warningSeverity(rule: FollowUpRule, warnings: readonly DeskWarni
     if (w.kind.startsWith("safety") && w.label.split(", ").includes("Crash")) sev = higherSeverity(sev, "urgent");
     if (rule.key === "atis") {
       const end = w.stillActive || !w.endedAt ? nowMs : Date.parse(w.endedAt);
-      if (end - Date.parse(w.happenedAt) >= 4 * HOUR) sev = higherSeverity(sev, "high");
+      if (end - Date.parse(w.happenedAt) >= ATIS_SERIOUS_AFTER_MS) sev = higherSeverity(sev, "high");
     }
   }
   return sev;

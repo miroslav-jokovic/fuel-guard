@@ -266,6 +266,17 @@
         "why": "OFFICE-CHAT-PLAN D-CHAT24 (0523): one person's saved lines, a bookmark like read_seq; not ledgered, removed when unsaved. A few a person a day at most. Lives and dies with its message (on delete cascade)."
       }
     },
+    "call_transcripts": {
+      "module": "messaging",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": 365,
+        "partition": null,
+        "budget_rows_per_day": 200,
+        "why": "ORC-V1 (D-ORC97, D-ORC100, 0721): the spoken words of one automated call, one row per call, 0.1-0.5 KB measured on the 2026-12-04 test calls. Personal data, not evidence: kept one year by the owner's ruling, then deleted by the retention job; the summary and outcome stay on communication_events. ~20 calls a day expected once idling's third rung is on; x10 headroom."
+      }
+    },
     "communication_events": {
       "module": "messaging",
       "layer": "core",
@@ -308,6 +319,17 @@
         "partition": null,
         "budget_rows_per_day": 50,
         "why": "ORC-CN0 (D-ORC72b, 0713): one row per grant or revocation of a driver's consent to texts or to automated calls, per channel. Evidence, append-only, in RETENTION_FORBIDDEN; the applicant purge refuses (PA011). Estimate: two rows per driver when the consent portal goes out (~400 once), then a handful a week."
+      }
+    },
+    "driver_consent_links": {
+      "module": "messaging",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": 50,
+        "why": "ORC-CN1 (D-ORC80, 0718): one row per consent-form link the office makes; signed or revoked once. Evidence of the signature, in RETENTION_FORBIDDEN. Estimate: one per driver when the form goes out (~200 once), then a few a week for new hires and re-sends."
       }
     },
     "credential_source_dates": {
@@ -4312,6 +4334,28 @@
         "partition": null,
         "budget_rows_per_day": 1500,
         "why": "new in 0653 (WARNING-DESK-PLAN D-WD4): one row per Samsara warning the desk counts \u2014 measured 2026-11-26 at ~150/day after idling is excluded (alerts ~95, safety ~44, ATIS episodes before merging ~150, HOS ~25, defects ~1.5); refreshed in place; RETENTION_RULES 90 days. IDLE-TEXTS IT3 (2026-12-01): Samsara's idle alerts (trigger 1019) are now collected too, as evidence only (their rule stays off): ~300/day for the 15-minute driver-app alert (one per parked idle of 15+ min, ~299/day measured 2026-11-30) plus ~52/day for the 30-minute office alert, so ~500/day in all; budget x3."
+      }
+    },
+    "tire_pressure_baselines": {
+      "module": "samsara",
+      "layer": "derived",
+      "lifecycle": {
+        "growth": "fleet",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": null,
+        "why": "new in 0720 (OPERATIONS-ORCHESTRATOR-PLAN ORC-T1, D-ORC89): one row per truck \u00d7 tire position, overwritten in place every five-minute TPMS poll; the raw readings are never stored (plan \u00a79). 70 trucks ever reported per-tire pressure (measured 2026-12-04), at most 24 positions each, so ~1,700 rows at most; grows only as factory-TPMS trucks join the fleet."
+      }
+    },
+    "tire_pressure_episodes": {
+      "module": "samsara",
+      "layer": "derived",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": 50,
+        "why": "new in 0720 (ORC-T1, D-ORC21.2): one row per truck tire low-pressure episode \u2014 two low readings at least ten minutes apart, dropouts (0 psi) never open one. The tires playbook's signal (D-ORC7), so kept like idle_episodes. Expected a handful a day across ~57 reporting trucks; budget 50 leaves room for a cold morning."
       }
     },
     "follow_up_rules": {

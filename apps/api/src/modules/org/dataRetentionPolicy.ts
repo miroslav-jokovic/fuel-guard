@@ -21,21 +21,8 @@
  *    product's own data history is not a policy — measured 2026-09-21, retention had run 381 times
  *    in seven days and deleted nothing, because every table was younger than its own 400-day rule.
  */
-export interface RetentionRule {
-  table: string;
-  /** Column the cutoff compares against (rows strictly older are pruned). */
-  timeColumn: string;
-  keepDays: number;
-  /** "id": select ids past cutoff → delete by id (needs an `id` column). "timeSlice": delete oldest-first
-   *  30-day slices (for composite-PK tables). */
-  strategy: "id" | "timeSlice";
-  /** False for global caches without an org_id column. */
-  orgScoped: boolean;
-  /** Extra filter, e.g. jobs: only finished runs. Column → value-list (IN). */
-  onlyWhenIn?: { column: string; values: string[] };
-  /** Why this retention is safe — the policy rationale, kept next to the number. */
-  why: string;
-}
+import type { RetentionRule } from "./dataRetentionRule.js";
+export type { RetentionRule } from "./dataRetentionRule.js";
 
 /**
  * The policy. Raw telematics: 400 days (rolling ~13 months) — idle_rollup_days carries the history the
@@ -57,6 +44,8 @@ export const RETENTION_RULES: RetentionRule[] = [
     orgScoped: true,
     why: "Owner's ruling Q-IA17: a remembered device is kept twelve months after it was last seen, then deleted with its addresses.",
   },
+  // ORC-V1 (0721): a call's spoken words — personal data; the summary, outcome and opt-out stay elsewhere for good.
+  { table: "call_transcripts", timeColumn: "created_at", keepDays: 365, strategy: "id", orgScoped: true, why: "Owner's ruling D-ORC100: a call transcript is kept one year, then deleted." },
   {
     /** IA-S6 (0620): every address a device was seen from — personal data, kept twelve months after last seen (Q-IA17). */
     table: "member_device_addresses",

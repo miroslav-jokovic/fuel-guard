@@ -5,10 +5,10 @@ import { FOLLOW_UP_CATEGORIES } from "../followUpRules.js";
 import { recordId } from "../recordId.js";
 import { OPS_RUN_STATES } from "./runState.js";
 import { OPS_ACTION_STATUSES } from "./actionState.js";
-import { opsModeSchema, opsPromotionEvidenceSchema, type OpsEvidenceField } from "./modes.js";
+import { opsModeSchema, OPS_SWITCH_POSITIONS } from "./modes.js";
 
 /**
- * The wire contract of the orchestrator's settings, promotion and confirmation API (OPERATIONS-ORCHESTRATOR-PLAN
+ * The wire contract of the orchestrator's settings, switch and confirmation API (OPERATIONS-ORCHESTRATOR-PLAN
  * ORC-K4b; D-ORC11, D-ORC28, Q-ORC6, Q-ORC7). The API is lane K's; the screen at `/settings/operations` is
  * lane R's and parses these, so neither restates the other's shape (D-ARC2).
  *
@@ -26,8 +26,9 @@ export const opsLimitsSchema = z.object({ perDriverPerDay: posInt.optional(), pe
 
 /**
  * `PUT /api/ops/playbooks/:key/settings`. A key left out is unchanged; `null` clears `limits` or
- * `escalationMinutes` back to the declaration. `mode` here may only go DOWN — lowering a mode is the kill
- * switch and asks for nothing (D-ORC11); going up is `POST …/promote`, with its evidence.
+ * `escalationMinutes` back to the declaration. `mode` is the worker's switch (D-ORC50): lowering it is the kill
+ * switch and asks for nothing; raising it (to `watch` = Shadow, or `act` = On) asks for a fresh sign-in and is
+ * audited. `confirm` is refused as a raise: it is an action's risk class now, not a position.
  */
 export const opsSettingsPatchSchema = z
   .object({
@@ -37,10 +38,9 @@ export const opsSettingsPatchSchema = z
     limits: opsLimitsSchema.nullable().optional(),
     escalationMinutes: z.array(z.number().int().min(1).max(100_000)).max(20).nullable().optional(),
     /**
-     * D-ORC34, Q-ORC15 (ORC-K6): the explicit fleet-wide act — every truck in the run's mode, not only the pilot
-     * list. Only on a playbook in confirm or act (0703 `ops_save_settings` refuses it otherwise, and clears it
-     * when the mode falls below confirm). Turning it ON widens what automation may do as much as a promotion
-     * does, so the route asks for the same fresh sign-in; turning it off is a kill switch and asks for nothing.
+     * D-ORC64: which trucks the worker covers — every truck, not only the pilot list. Its own setting since 0714,
+     * kept across switch changes. Turning it ON widens what automation may do as much as switching a worker on,
+     * so the route asks for the same fresh sign-in; turning it off is a kill switch and asks for nothing.
      */
     pilotAll: z.boolean().optional(),
     /** The mode the owner saw. Required with `mode`, so two people changing it at once cannot both win. */
@@ -51,25 +51,6 @@ export const opsSettingsPatchSchema = z
   .refine((p) => Object.keys(p).some((k) => k !== "from" && k !== "note"), { message: "Nothing to change" })
   .refine((p) => p.mode === undefined || p.from !== undefined, { message: "Say which mode you are changing from" });
 export type OpsSettingsPatch = z.infer<typeof opsSettingsPatchSchema>;
-
-/**
- * Counsel's review of driver messages (Q-ORC4, D-ORC34): a promotion to `act` of a playbook with a driver-facing
- * action carries its reference and date, and 0703 `ops_save_settings` refuses one without it. The owner
- * commissions the review; the system records that it was cited, by whom and when, on the promotion row.
- */
-export const opsCounselAttestationSchema = z
-  .object({
-    reference: z.string().trim().min(3).max(200),
-    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "A date as YYYY-MM-DD"),
-  })
-  .strict();
-export type OpsCounselAttestation = z.infer<typeof opsCounselAttestationSchema>;
-
-/** `POST /api/ops/playbooks/:key/promote` — one rung up from `from`, only with evidence (D-ORC11, D-ORC34). */
-export const opsPromoteRequestSchema = z
-  .object({ from: opsModeSchema, note: z.string().trim().max(1000).optional(), attestation: opsCounselAttestationSchema.optional() })
-  .strict();
-export type OpsPromoteRequest = z.infer<typeof opsPromoteRequestSchema>;
 
 /** `PUT /api/ops/cap` — the org's cap over every playbook (0691 row `*`); it only ever lowers. */
 export const opsCapRequestSchema = z.object({ mode: opsModeSchema, from: opsModeSchema, note: z.string().trim().max(1000).optional() }).strict();
@@ -87,26 +68,6 @@ export const opsActionDecisionResultSchema = z.object({
   approvalsNeeded: z.number().int().min(1).max(2),
 });
 export type OpsActionDecisionResult = z.infer<typeof opsActionDecisionResultSchema>;
-
-const EVIDENCE_FIELDS = [
-  "reviewed", "real", "reviewedDays", "confirmed", "approvedUnchanged", "confirmedDays", "harmful", "harmUnchecked",
-] as const satisfies readonly OpsEvidenceField[];
-
-/** What a promotion would read now (D-ORC26, D-ORC32), and what nothing records yet (`OPS_PROMOTION_NEEDS`). */
-export const opsEvidenceViewSchema = z.object({
-  counts: opsPromotionEvidenceSchema,
-  /** Fields the schema has no record of. They are 0 in `counts` and refuse any promotion that needs them. */
-  unrecorded: z.array(z.enum(EVIDENCE_FIELDS)),
-  /** Counted from when the playbook entered its current mode; null when it has always been in it. */
-  since: z.string().nullable(),
-  /** The playbook versions counted (D-ORC32): the current one, from `evidenceCarriesFrom` when it declares one. */
-  versions: z.object({ from: z.number().int().positive(), to: z.number().int().positive() }),
-  /** The Wilson 95% lower bound beside each rate (`wilsonLowerBound`); null with nothing counted. */
-  lowerBound: z.object({ real: z.number().nullable(), approvedUnchanged: z.number().nullable() }),
-  /** Prepared actions nobody decided before their run ended: reported, never counted (D-ORC32). */
-  expired: z.number().int().nonnegative(),
-});
-export type OpsEvidenceView = z.infer<typeof opsEvidenceViewSchema>;
 
 const rungSchema = z.object({ afterMin: z.number().int().min(1), toRole: z.enum(USER_ROLES) });
 
@@ -142,20 +103,51 @@ export const opsPlaybookSettingsViewSchema = z.object({
     limits: z.object({ perDriverPerDay: posInt, perOrgPerDay: posInt }),
     escalation: z.object({ rungs: z.array(rungSchema), source: z.enum(["owner", "declared"]), ignored: z.enum(["rung_count", "not_whole_minutes", "not_rising"]).nullable() }),
   }),
-  evidence: opsEvidenceViewSchema,
-  /** The next rung up from the saved mode and whether it may be taken now; null at the top. */
-  promotion: z
+  /**
+   * The saved mode as the switch reads it (D-ORC50); null for a v1 `confirm` row, which the page shows as a mode
+   * with no position — lowering it is still one click. Raising asks for a fresh sign-in (the API answers
+   * `step_up_required` without one).
+   */
+  switch: z.object({ position: z.enum(OPS_SWITCH_POSITIONS).nullable(), raiseNeedsFreshSignIn: z.literal(true) }),
+  /**
+   * The AI budget used today, on the carrier's day (Q-ORC36's "budget used today", ORC-R5b): this playbook's model
+   * turns, every worker's together, and the one daily ceiling they share (D-ORC53, `OPS_AI_DAILY_BUDGET_MICRO_USD`) —
+   * the sums the turn's own budget check reads (`turnCostSince`), so the row and the refusal cannot disagree. Null
+   * from an API older than this field.
+   */
+  aiToday: z
+    .object({ playbookMicroUsd: z.number().nonnegative(), orgMicroUsd: z.number().nonnegative(), ceilingMicroUsd: z.number().nonnegative() })
+    .nullable()
+    .default(null),
+  /**
+   * D-ORC58's six figures for the seven carrier days ending today (today so far), read by `readWorkerWeeks` — the one
+   * reader the briefing email's Automations block reads too (ORC-R5), so a row and the email count alike. Null from an
+   * API older than this field.
+   */
+  week: z
     .object({
-      to: opsModeSchema,
-      allowed: z.boolean(),
-      /** Evidence refusals (`promotionVerdict`) and the list preconditions (D-ORC34: `pilot_empty`, `holdout_empty`). */
-      refusals: z.array(z.string()),
-      /** The request must cite counsel's review (D-ORC34): `act` of a playbook with a driver-facing action. */
-      needsAttestation: z.boolean(),
-      /** Every promotion needs a fresh sign-in (D-ORC34); the API answers `step_up_required` without one. */
-      needsFreshSignIn: z.literal(true),
+      from: z.string(),
+      to: z.string(),
+      closedAlone: z.number().int().nonnegative(),
+      closedLegit: z.number().int().nonnegative(),
+      escalated: z.number().int().nonnegative(),
+      reopened: z.number().int().nonnegative(),
+      fallbackTurns: z.number().int().nonnegative(),
+      aiCostMicroUsd: z.number().nonnegative(),
     })
-    .nullable(),
+    .nullable()
+    .default(null),
+  /**
+   * ORC-I2 (D-ORC59 (2), D-ORC111): finished carrier days in Shadow on production since the release that put the worker
+   * in Shadow (`since`, its carrier day; null = no release named, then `counted` is 0), by `readShadowDays` — the
+   * weekly briefing's reader — against the `needed` before it may be switched On. Null from an API older than this.
+   * `wrongFactOn` (D-ORC118): the latest carrier day since that release with a wrong-fact case — then `counted` is 0
+   * until the release that fixes it is declared; null when there is none.
+   */
+  shadowDays: z
+    .object({ counted: z.number().int().nonnegative(), since: z.string().nullable(), needed: z.number().int().positive(), wrongFactOn: z.string().nullable().default(null) })
+    .nullable()
+    .default(null),
 });
 export type OpsPlaybookSettingsView = z.infer<typeof opsPlaybookSettingsViewSchema>;
 

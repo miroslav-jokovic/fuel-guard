@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { OPS_STEP_KINDS } from "./actionState.js";
-import { OPS_HARNESS_CHECKS, OPS_HARNESS_WORDS, OPS_TURN_STEP_KINDS, opsDecideSchema, opsWorkerRiskClass } from "./worker.js";
+import { OPS_DECIDE_OUTCOMES, OPS_HARNESS_CHECKS, OPS_HARNESS_WORDS, OPS_TURN_STEP_KINDS, opsDecideSchema, opsDecideWireSchema, opsWorkerRiskClass } from "./worker.js";
 
 /** ORC-W1's published contract (D-ORC51, D-ORC63, D-ORC65, D-ORC69). */
 describe("the AI worker contract", () => {
@@ -31,5 +31,18 @@ describe("the AI worker contract", () => {
     expect(opsDecideSchema.safeParse({ outcome: "resolved", factIds: ["f1"], summary: "engine off" }).success).toBe(true);
     expect(opsDecideSchema.safeParse({ outcome: "legit", reason: "sleeper_cold", factIds: [], summary: "x" }).success).toBe(false);
     expect(opsDecideSchema.safeParse({ outcome: "waiting", minutes: 0, summary: "x" }).success).toBe(false);
+  });
+
+  it("shows the model the same four decide branches as the contract validates, without strict's refused bounds", () => {
+    expect(opsDecideWireSchema.shape.outcome.options).toEqual([...OPS_DECIDE_OUTCOMES]);
+    expect(opsDecideSchema.options.map((o) => o.shape.outcome.value).sort()).toEqual([...OPS_DECIDE_OUTCOMES].sort());
+    // Every branch's fields are on the wire object, so whatever branch the model picks it can fill.
+    const wire = Object.keys(opsDecideWireSchema.shape);
+    for (const o of opsDecideSchema.options) for (const k of Object.keys(o.shape)) expect(wire).toContain(k);
+  });
+
+  it("a wire answer, nulls and all, is held to the contract's branch", () => {
+    expect(opsDecideSchema.safeParse({ outcome: "waiting", summary: "recheck", minutes: 15, reason: null, factIds: null })).toMatchObject({ success: true, data: { outcome: "waiting", minutes: 15 } });
+    expect(opsDecideSchema.safeParse({ outcome: "resolved", summary: "gone", minutes: null, reason: null, factIds: null }).success).toBe(false);
   });
 });

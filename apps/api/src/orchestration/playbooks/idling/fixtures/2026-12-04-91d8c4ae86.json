@@ -1,6 +1,6 @@
 {
  "name": "2026-12-04-91d8c4ae86",
- "about": "Idling stop of 2026-12-04 in MO, 17 min: held throughout; ended moved.",
+ "about": "Idling stop of 2026-12-04 in a state answering as AL, 17 min: held throughout; ended moved.",
  "input": {
   "points": [
    {
@@ -17,18 +17,18 @@
       "driver": null,
       "hasApu": null,
       "episode": {
-       "state": "MO",
+       "state": "AL",
        "latest": {
-        "lat": 38.941888,
-        "lng": -100.393202,
+        "lat": 26.642587444847194,
+        "lng": 55.829487805532295,
         "speedMph": 0,
         "sampledAt": "2026-12-04T13:48:33.051+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-04T13:31:51+00:00",
        "startedAt": {
-        "lat": 38.941888,
-        "lng": -100.393202
+        "lat": 26.642587444847194,
+        "lng": 55.829487805532295
        },
        "textsSent": []
       },
@@ -63,8 +63,8 @@
       "now": "2026-12-04T13:56:09.160Z",
       "stops": [
        {
-        "lat": 38.8583,
-        "lng": -103.19669999999999,
+        "lat": 28.75825293579367,
+        "lng": 56.43863768889158,
         "leftOrEndsAt": "2026-12-04T23:00:00+00:00",
         "arrivedOrDueAt": "2026-12-04T13:00:00+00:00",
         "arrivedNotDeparted": false
@@ -78,18 +78,18 @@
       },
       "hasApu": false,
       "episode": {
-       "state": "MO",
+       "state": "AL",
        "latest": {
-        "lat": 38.952258,
-        "lng": -100.42391800000001,
+        "lat": 26.66283951560756,
+        "lng": 55.84780684957328,
         "speedMph": 67.108,
         "sampledAt": "2026-12-04T13:56:02.052+00:00",
         "engineState": "On"
        },
        "idleSince": "2026-12-04T13:31:51+00:00",
        "startedAt": {
-        "lat": 38.941888,
-        "lng": -100.393202
+        "lat": 26.642587444847194,
+        "lng": 55.829487805532295
        },
        "textsSent": []
       },
@@ -122,8 +122,7 @@
  },
  "recorded": {
   "source": "production",
-  "exported_at": "2026-12-04T14:59:06.695Z",
   "playbook_version": 1,
-  "anonymised": true
+  "anonymisation": 2
  }
 }

@@ -27,6 +27,13 @@ exports[`the route table survives being split by area > resolution 1`] = `
     "url": "/apply/tok_123/videos",
   },
   {
+    "name": "driver-consent-form",
+    "params": {
+      "token": "tok_123",
+    },
+    "url": "/consent/tok_123",
+  },
+  {
     "name": "careers",
     "params": {
       "handle": "silvicom",
@@ -679,8 +686,12 @@ exports[`the route table survives being split by area > resolution 1`] = `
     "url": "/notes",
   },
   {
-    "name": "operations",
-    "params": {},
+    "name": "not-found",
+    "params": {
+      "pathMatch": [
+        "operations",
+      ],
+    },
     "url": "/operations",
   },
   {
@@ -689,8 +700,13 @@ exports[`the route table survives being split by area > resolution 1`] = `
     "url": "/operations/briefings",
   },
   {
-    "name": "ops-review",
-    "params": {},
+    "name": "not-found",
+    "params": {
+      "pathMatch": [
+        "operations",
+        "review",
+      ],
+    },
     "url": "/operations/review",
   },
   {
@@ -1028,6 +1044,17 @@ exports[`the route table survives being split by area > route table 1`] = `
     "name": "driver-qualification",
     "path": "/compliance/:id",
     "redirect": "fn",
+  },
+  {
+    "meta": {
+      "layout": "apply",
+      "noindex": true,
+      "public": true,
+      "title": "Texts and calls",
+    },
+    "name": "driver-consent-form",
+    "path": "/consent/:token",
+    "redirect": null,
   },
   {
     "meta": {
@@ -1448,31 +1475,12 @@ exports[`the route table survives being split by area > route table 1`] = `
   },
   {
     "meta": {
-      "requiresAuth": true,
-      "title": "Automation",
-    },
-    "name": "operations",
-    "path": "/operations",
-    "redirect": null,
-  },
-  {
-    "meta": {
-      "parent": "/operations",
+      "parent": "/settings/operations",
       "requiresAuth": true,
       "title": "Briefings",
     },
     "name": "ops-briefings",
     "path": "/operations/briefings",
-    "redirect": null,
-  },
-  {
-    "meta": {
-      "parent": "/operations",
-      "requiresAuth": true,
-      "title": "Review decisions",
-    },
-    "name": "ops-review",
-    "path": "/operations/review",
     "redirect": null,
   },
   {
@@ -1865,7 +1873,7 @@ exports[`the route table survives being split by area > route table 1`] = `
     "meta": {
       "parent": "/settings",
       "requiresAuth": true,
-      "title": "Automatic checks",
+      "title": "Automations",
     },
     "name": "operations-settings",
     "path": "/settings/operations",

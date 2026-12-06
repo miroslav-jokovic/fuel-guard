@@ -13,6 +13,8 @@ import {
   makeAssetMatcher,
   vehicleUnitKey,
   trailerUnitMatchKey,
+  provenanceLookup,
+  heldColumnsLookup,
   type Candidate,
   type MatchOutcome,
 } from "./rosterMatch.js";
@@ -163,7 +165,7 @@ async function loadCandidates(
   const link = LINK_COLUMNS[entity].link;
   const cols =
     entity === "drivers"
-      ? `id, status, identity_source, cdl_number, full_name, ${link}`
+      ? `id, status, identity_source, cdl_number, full_name, email, email_source, ${link}`
       : `id, status, identity_source, dot_annual_inspection_source, vin, unit_number, ${link}`;
   // Archived rows are excluded for drivers: 0235 made archiving the retirement act, and an archived
   // driver is not a candidate for a live employment record.
@@ -181,27 +183,8 @@ async function loadCandidates(
     vin: (r.vin as string | null) ?? null,
     unit_number: (r.unit_number as string | null) ?? null,
     inspection_source: (r.dot_annual_inspection_source as string | null) ?? null,
+    email_held: r.email_source === "manual" && Boolean(r.email),
   }));
-}
-
-/** Provenance by row id, so the ownership rule can be applied without a second read. */
-function provenanceLookup(candidates: Candidate[]): (id: string) => string | null {
-  const m = new Map(candidates.map((c) => [c.id, c.identity_source]));
-  return (id) => m.get(id) ?? null;
-}
-
-/**
- * Which rows hold a certified inspection's claim on their expiry date (0286).
- *
- * Read from the SAME candidate rows as provenance, for the same reason: the ownership rules run per
- * outcome and a second query per row would be a query per vehicle.
- */
-/** A driver has no annual-inspection expiry, so the rule cannot apply to one. */
-const NEVER_INSPECTION_OWNED = (): boolean => false;
-
-function inspectionOwnedLookup(candidates: Candidate[]): (id: string) => boolean {
-  const owned = new Set(candidates.filter((c) => c.inspection_source === "inspection").map((c) => c.id));
-  return (id) => owned.has(id);
 }
 
 /** Apply one match outcome. The ONLY write this module performs. */
@@ -215,7 +198,7 @@ async function applyOutcome(
   out: RosterIngestResult,
   patch: Record<string, unknown> | null,
   candidateSource: (id: string) => string | null,
-  inspectionOwned: (id: string) => boolean,
+  heldColumns: (id: string) => readonly string[],
   insert: Record<string, unknown> | null,
   write: boolean,
 ): Promise<string | null> {
@@ -263,7 +246,7 @@ async function applyOutcome(
          *
          * Now only the date stands off. Everything else about the row is still McLeod's to maintain.
          */
-        if (inspectionOwned(outcome.id)) delete body.dot_annual_inspection_expires_at;
+        for (const col of heldColumns(outcome.id)) delete body[col];
         // Taking over identity IS the ownership transfer, so it is recorded on the row. Nothing else
         // in the product infers provenance from the presence of a link.
         body.identity_source = "mcleod";
@@ -363,7 +346,7 @@ export async function ingestDrivers(
     // Never beside a former row a person must review (D-MR7a) or McLeod ended (D-RL10): the matcher's pool
     // leaves archived rows out, so that driver reads `unmatched` and would be created a second time (RL3).
     const insert = mode === "create" && name && !heldBack(out, r.external_id) ? { ...patch, full_name: name, status: "active" } : null;
-    const driverId = await applyOutcome(admin, orgId, "drivers", r.external_id, r.company_id, outcome, out, patch, sourceOf, NEVER_INSPECTION_OWNED, insert, WRITES[mode]);
+    const driverId = await applyOutcome(admin, orgId, "drivers", r.external_id, r.company_id, outcome, out, patch, sourceOf, heldColumnsLookup(candidates), insert, WRITES[mode]);
 
     /**
      * The licence and the medical card also become EVIDENCE, not just columns (D-ARC3; Q2 answered
@@ -406,7 +389,7 @@ export async function ingestVehicles(
   out.received = rows.length;
   const candidates = await loadCandidates(admin, orgId, "vehicles");
   const sourceOf = provenanceLookup(candidates);
-  const inspectionOwned = inspectionOwnedLookup(candidates);
+  const heldColumns = heldColumnsLookup(candidates);
   const matcher = makeAssetMatcher(candidates, vehicleUnitKey);
   // One carrier day for the whole sweep, so every exclusion change it records carries the same date.
   const day = todayInZone(now, DEFAULT_ORG_TIMEZONE);
@@ -426,7 +409,7 @@ export async function ingestVehicles(
     const insert = mode === "create" ? { ...patch, unit_number: unit, tank_capacity_gal: 0 } : null;
     const before = out.created;
     const ambiguousBefore = out.ambiguous.length;
-    const written = await applyOutcome(admin, orgId, "vehicles", r.external_id, r.company_id, outcome, out, patch, sourceOf, inspectionOwned, insert, WRITES[mode]);
+    const written = await applyOutcome(admin, orgId, "vehicles", r.external_id, r.company_id, outcome, out, patch, sourceOf, heldColumns, insert, WRITES[mode]);
     // Only a truck that was actually inserted needs finishing — a matched one already has its capacity.
     if (out.created > before) out.needsCompletion.push(unit);
 
@@ -482,7 +465,7 @@ export async function ingestTrailers(
   out.received = rows.length;
   const candidates = await loadCandidates(admin, orgId, "trailers");
   const sourceOf = provenanceLookup(candidates);
-  const inspectionOwned = inspectionOwnedLookup(candidates);
+  const heldColumns = heldColumnsLookup(candidates);
   // Unit first for trailers, VIN second: Silvicom 360 holds no trailer VINs at all today, so VIN can only
   // ever be a tiebreak until McLeod has populated them.
   const matcher = makeAssetMatcher(candidates, trailerUnitMatchKey, ["unit", "vin"]);
@@ -493,7 +476,7 @@ export async function ingestTrailers(
     // rows that already exist; inventing it for a new one would be this sync deciding a naming policy.
     const insert =
       mode === "create" ? { ...patch, unit_number: r.unit_number ?? r.external_id, status: "active" } : null;
-    await applyOutcome(admin, orgId, "trailers", r.external_id, r.company_id, outcome, out, patch, sourceOf, inspectionOwned, insert, WRITES[mode]);
+    await applyOutcome(admin, orgId, "trailers", r.external_id, r.company_id, outcome, out, patch, sourceOf, heldColumns, insert, WRITES[mode]);
   }
   return withRetry(out);
 }

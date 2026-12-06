@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import type { CaseColourRun, EffectiveEscalation } from "@silvicom/shared";
+import { ownerFirst, type CaseColourRun, type EffectiveEscalation } from "@silvicom/shared";
 import { createSupabaseRecorder, expectOrgScoped } from "../../testing/supabaseRecorder.js";
-import { climbLadders, LADDER_PAGE, rungLine, type LadderDeps, type RungAlert } from "./escalation.js";
+import { climbLadders, LADDER_PAGE, rungLine, type LadderDeps, type LadderOwner, type RungAlert } from "./escalation.js";
 import type { FollowUpRow } from "./lines.js";
 
 /**
@@ -25,11 +25,11 @@ const row = (o: Partial<FollowUpRow> = {}): FollowUpRow => ({
 });
 
 function setup(
-  o: { rows?: FollowUpRow[]; rpcError?: { code: string; message: string }; ladder?: EffectiveEscalation | null; runs?: Map<string, CaseColourRun>; ringFails?: boolean; textNobodyAt?: number[] } = {},
+  o: { rows?: FollowUpRow[]; rpcError?: { code: string; message: string }; ladder?: LadderDeps extends { ladderOf(...a: never[]): Promise<infer L> } ? L : never; runs?: Map<string, CaseColourRun & { vehicleId?: string | null }>; ringFails?: boolean; textNobodyAt?: number[]; owner?: LadderOwner; actions?: Array<{ follow_up_id: string; created_at: string; actor_id: string | null }> } = {},
 ) {
   const order: string[] = [];
   const rec = createSupabaseRecorder({
-    tables: { follow_ups: o.rows ?? [row()] },
+    tables: { follow_ups: o.rows ?? [row()], follow_up_actions: (o.actions ?? []).filter((a) => a.actor_id !== null) },
     rpc: (fn) => {
       order.push(`rpc:${fn}`);
       return o.rpcError ? { data: null, error: o.rpcError } : { follow_up_id: CASE, changed: true };
@@ -39,6 +39,7 @@ function setup(
   const deps: LadderDeps = {
     ladderOf: vi.fn(async () => (o.ladder === undefined ? LADDER : o.ladder)),
     runsOf: vi.fn(async () => o.runs ?? new Map()),
+    ownerOf: vi.fn(async () => o.owner ?? { kind: "role" as const, via: "no_owner_rule" }),
     ring: vi.fn(async (_org: string, a: RungAlert) => {
       order.push("ring");
       if (o.ringFails) throw new Error("mail down");
@@ -62,7 +63,7 @@ describe("climbLadders — D-ORC22", () => {
     const r = await climbLadders(s.rec.client, ORG, at(30), s.deps);
     expect(r).toMatchObject({ climbed: 1, rang: 1, failed: 0 });
     expect(s.order).toEqual(["ring", "rpc:act_on_follow_up_as_policy"]);
-    expect(s.rung).toEqual([{ caseId: CASE, level: 1, toRole: "fleet_manager", severity: "normal", category: "maintenance", line: "Truck 765: low fuel still unresolved after 30 min — escalated to Fleet manager" }]);
+    expect(s.rung).toEqual([{ caseId: CASE, level: 1, toRole: "fleet_manager", severity: "normal", category: "maintenance", line: "Truck 765: low fuel still unresolved after 30 min — escalated to Fleet manager", owner: null }]);
     expect(s.rec.rpcs()[0]!.args).toMatchObject({
       p_org_id: ORG, p_follow_up_id: CASE, p_policy: "policy:low_fuel", p_action: "escalated", p_expected_version: 3, p_escalation_level: 1,
     });
@@ -161,6 +162,60 @@ describe("climbLadders — D-ORC22", () => {
     expect(reads[0]!.ops.filter((op) => op.method === "order").map((op) => op.args[0])).toEqual(["first_at", "id"]);
     expect(reads[0]!.ops.find((op) => op.method === "order")!.args[1]).toEqual({ ascending: true });
     expectOrgScoped(rec, ORG);
+  });
+});
+
+describe("climbLadders — the truck's own dispatcher first, then the role (D-ORC117)", () => {
+  const IDLING = { rungs: ownerFirst([{ afterMin: 30, toRole: "dispatcher" }]), source: "declared" as const, ignored: null };
+  const idle = (o: Partial<FollowUpRow> = {}) => row({ rule_key: "play:idling", category: "idling", ...o });
+  const RUNS = new Map([[RUN, { state: "waiting" as const, outcome: null, recheckDueAt: null, stillPresent: null, vehicleId: "v-765" }]]);
+  const note = (s: ReturnType<typeof setup>, i = 0) => String((s.rec.rpcs()[i]!.args as Record<string, unknown>).p_note);
+
+  it("at the first rung's minutes it tells the truck's own dispatcher only, asked with the run's truck", async () => {
+    const s = setup({ rows: [idle()], ladder: IDLING, runs: RUNS, owner: { kind: "user", userId: "disp-7" } });
+    const r = await climbLadders(s.rec.client, ORG, at(30), s.deps);
+    expect(r).toMatchObject({ climbed: 1, rang: 1 });
+    expect(s.deps.ownerOf).toHaveBeenCalledWith(ORG, "idling", RUNS.get(RUN));
+    expect(s.rung).toEqual([expect.objectContaining({ level: 1, owner: "disp-7", line: "Truck 765: idling still unresolved after 30 min — escalated to the truck's dispatcher" })]);
+    expect(note(s)).toBe("Rung 1 of 2: the truck's own dispatcher only, 30 minutes after it was first seen.");
+  });
+
+  it("with no own dispatcher to tell it rings nobody on that rung and tells the role at once, saying why", async () => {
+    const s = setup({ rows: [idle()], ladder: IDLING, runs: RUNS, owner: { kind: "role", via: "login_idle" } });
+    const r = await climbLadders(s.rec.client, ORG, at(30), s.deps);
+    expect(r).toMatchObject({ climbed: 2, rang: 1 });
+    expect(s.rung).toEqual([expect.objectContaining({ level: 2, toRole: "dispatcher", owner: null })]);
+    expect(note(s, 0)).toBe("Rung 1 of 2: the truck's own dispatcher — there is none to tell (their 360 login has not signed in for 14 days), so the role is told at once.");
+    expect(note(s, 1)).toBe("Rung 2 of 2: Dispatcher, at once.");
+  });
+
+  it("widens to the role the rung's minutes after the dispatcher was told, when nobody acted", async () => {
+    const told = at(50).toISOString(); // handed over by the worker at minute 50
+    const s = setup({ rows: [idle({ escalation_level: 1, escalated_at: told })], ladder: IDLING, runs: RUNS });
+    expect((await climbLadders(s.rec.client, ORG, at(79), s.deps)).notYet).toEqual({ not_due: 1 });
+    expect(await climbLadders(s.rec.client, ORG, at(80), s.deps)).toMatchObject({ climbed: 1, rang: 1 });
+    expect(s.rung).toEqual([expect.objectContaining({ level: 2, toRole: "dispatcher", owner: null })]);
+    expect(note(s)).toBe("Rung 2 of 2: Dispatcher, 30 minutes after the truck's dispatcher was told and nobody acted.");
+    expect(s.deps.ownerOf).not.toHaveBeenCalled();
+  });
+
+  it("does not widen when a person acted after the dispatcher was told — the rung is written, rung to nobody", async () => {
+    const told = at(30).toISOString();
+    const actions = [
+      { follow_up_id: CASE, created_at: at(10).toISOString(), actor_id: "u-early" }, // before the rung: not an answer to it
+      { follow_up_id: CASE, created_at: at(41).toISOString(), actor_id: "disp-7" },
+    ];
+    const s = setup({ rows: [idle({ escalation_level: 1, escalated_at: told })], ladder: IDLING, runs: RUNS, actions });
+    expect(await climbLadders(s.rec.client, ORG, at(60), s.deps)).toMatchObject({ climbed: 1, rang: 0 });
+    expect(note(s)).toBe("Rung 2 of 2: Dispatcher not told: a person acted on it after the truck's dispatcher was told.");
+    const read = s.rec.forTable("follow_up_actions")[0]!;
+    expect(read.ops.some((op) => op.method === "not" && op.args[0] === "actor_id")).toBe(true);
+    expectOrgScoped(s.rec, ORG);
+  });
+
+  it("an action from before the rung is not an answer: it still widens", async () => {
+    const s = setup({ rows: [idle({ escalation_level: 1, escalated_at: at(30).toISOString() })], ladder: IDLING, runs: RUNS, actions: [{ follow_up_id: CASE, created_at: at(10).toISOString(), actor_id: "u-early" }] });
+    expect(await climbLadders(s.rec.client, ORG, at(60), s.deps)).toMatchObject({ climbed: 1, rang: 1 });
   });
 });
 

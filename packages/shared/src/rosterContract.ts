@@ -7,6 +7,7 @@ import { z } from "zod";
 import { recordId } from "./recordId.js";
 import { DRIVER_STATUSES } from "./constants.js";
 import { DRIVER_TYPES } from "./loadsLifecycle.js";
+import { DRIVER_EMAIL_SOURCES } from "./driverEmail.js";
 
 /**
  * Roster (master data) API contract — `/api/roster/*`.
@@ -155,6 +156,12 @@ export const driverListItemSchema = z.object({
   employee_id: z.string().nullable(),
   phone: z.string().nullable(),
   email: z.string().nullable(),
+  /**
+   * Who wrote `email` (0724, D-ORC114): 'mcleod' = the sweep, 'manual' = the office in 360, null = before
+   * 0724. The page says where the address came from and `driverEmailProblem` reads it. Defaulted, so a
+   * response from before the column still parses.
+   */
+  email_source: z.enum(DRIVER_EMAIL_SOURCES).nullable().default(null),
   driver_type: z.string().nullable(),
   identity_source: z.string(),
   /** True once an invite bound a login to this row — the "has the app" column. */
@@ -278,6 +285,12 @@ export const driverDetailSchema = driverListItemSchema.extend({
   return_to_duty_required: z.boolean().nullable().default(false),
   samsara_driver_id: z.string().nullable(),
   /**
+   * The truck Samsara last saw this driver in (0111, read-only — the sync writes it). The driver page
+   * names it in its header (DRIVER-PAGE-REDESIGN-PLAN D-DP4); the roster's "Current truck" column reads
+   * the same column. Defaulted, so a response from before the API selected it still parses.
+   */
+  current_hos_vehicle: z.string().nullable().default(null),
+  /**
    * A shared login ("Mechanic On The Road"), not a person — the follow-up desk opens no line for it
    * (0667, WARNING-DESK-V2-PLAN Q-WD17). Defaulted, so a response from before 0667 still parses.
    */
@@ -389,6 +402,8 @@ export interface ResolvedDriverUpdate {
   stampedTerminationDate: boolean;
   /** `full_name` was recomputed from the structured parts because the caller changed them. */
   derivedFullName: boolean;
+  /** The edit typed an email, which claims THAT FIELD from the McLeod sweep (email_source → 'manual', D-ORC114). */
+  claimedEmail: boolean;
 }
 
 /**
@@ -409,6 +424,11 @@ export interface ResolvedDriverUpdate {
  *    the end of employment, so a termination with no date is a retention rule with no start. If the
  *    caller sets `status: 'terminated'` without a date and the row has none, today's date is stamped.
  *    An existing date is never overwritten — a correction to the status is not a correction to when.
+ *
+ * 4. **Typing an email claims the email, and only the email** (D-ORC114). The McLeod sweep writes
+ *    `email` from a char(28) column, so a corrected address used to be overwritten with the same cut-off
+ *    one. The claim is per field (`email_source`, 0724) because claiming the row would also stop McLeod
+ *    maintaining the licence and medical card. Clearing the email releases it: the sweep fills it again.
  */
 export function resolveDriverUpdate(
   req: DriverUpdateRequest, current: DriverUpdateContext, today: string,
@@ -440,7 +460,10 @@ export function resolveDriverUpdate(
     req.status === "terminated" && !touched.has("termination_date") && current.termination_date == null;
   if (stampedTerminationDate) patch.termination_date = today;
 
-  return { patch, claimedFromTelematics, stampedTerminationDate, derivedFullName };
+  const claimedEmail = touched.has("email") && Boolean(req.email?.trim());
+  if (touched.has("email")) patch.email_source = claimedEmail ? "manual" : null;
+
+  return { patch, claimedFromTelematics, stampedTerminationDate, derivedFullName, claimedEmail };
 }
 
 // ── name derivation (pure — shared by API create/update and any UI preview) ────

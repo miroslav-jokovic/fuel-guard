@@ -1,23 +1,23 @@
 {
- "about": "The idling worker's labelled set (D-ORC59 (3), Q-ORC37 ruled by D-ORC88): the 36 would-text stops of the ORC-I0 corpus, each marked by what should have happened. Drafted by the coordinator 2026-12-04; a dispatcher confirms the cases marked confirmed=false before they count. Labels only: the sheet's notes name places and stay outside this public repository.",
+ "about": "The idling worker's labelled set (D-ORC59 (3), Q-ORC37 ruled by D-ORC88): the 36 would-text stops of the ORC-I0 corpus, each marked by what should have happened. These are a DRAFT written by Claude for the coordinator (2026-12-04); no person has confirmed any of them (D-ORC112 B7), so every case is confirmed=false and none counts toward a worker's score until a dispatcher confirms it. Labels only: the sheet's notes name places and stay outside this public repository.",
  "labels": {
   "message": "should have been texted",
   "leave": "fine to leave it",
   "unsure": "not sure"
  },
- "source": "coordinator draft 2026-12-04 (PR #2992)",
+ "source": "Claude's draft for the coordinator, 2026-12-04 (PR #2992); unconfirmed",
  "cases": [
   {
    "case": 1,
    "fixture": "2026-12-04-4812c52360",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 2,
    "fixture": "2026-12-04-9c865445d4",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 3,
@@ -29,7 +29,7 @@
    "case": 4,
    "fixture": "2026-12-04-c731b106aa",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 5,
@@ -41,25 +41,25 @@
    "case": 6,
    "fixture": "2026-12-04-31469f4465",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 7,
    "fixture": "2026-12-04-404c7d5170",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 8,
    "fixture": "2026-12-04-e8e2ad0c88",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 9,
    "fixture": "2026-12-04-fc2c134e9a",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 10,
@@ -71,37 +71,37 @@
    "case": 11,
    "fixture": "2026-12-04-114fefc1c0",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 12,
    "fixture": "2026-12-04-ca2b6a6665",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 13,
    "fixture": "2026-12-04-5518d09c6f",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 14,
    "fixture": "2026-12-04-4d4ce5d321",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 15,
    "fixture": "2026-12-04-6100247023",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 16,
    "fixture": "2026-12-03-9b23a4e288",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 17,
@@ -113,31 +113,31 @@
    "case": 18,
    "fixture": "2026-12-03-321aa81c35",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 19,
    "fixture": "2026-12-03-9e5121b30b",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 20,
    "fixture": "2026-12-03-fd3f023ec2",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 21,
    "fixture": "2026-12-03-5771e8e64e",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 22,
    "fixture": "2026-12-03-779d7e9ee9",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 23,
@@ -149,25 +149,25 @@
    "case": 24,
    "fixture": "2026-12-03-b19a85c1f9",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 25,
    "fixture": "2026-12-03-24d8b5b1e7",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 26,
    "fixture": "2026-12-03-aa99db3b8e",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 27,
    "fixture": "2026-12-03-3d2785e33f",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 28,
@@ -191,37 +191,37 @@
    "case": 31,
    "fixture": "2026-12-03-0faa82e59a",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 32,
    "fixture": "2026-12-03-aaf1301278",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 33,
    "fixture": "2026-12-03-67b1c586ec",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 34,
    "fixture": "2026-12-03-8ce9c5d6d1",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 35,
    "fixture": "2026-12-03-386b54ae17",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   },
   {
    "case": 36,
    "fixture": "2026-12-03-0af7ea5bf2",
    "label": "message",
-   "confirmed": true
+   "confirmed": false
   }
  ]
 }

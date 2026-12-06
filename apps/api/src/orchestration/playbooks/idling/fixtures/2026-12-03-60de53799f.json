@@ -1,6 +1,6 @@
 {
  "name": "2026-12-03-60de53799f",
- "about": "Idling stop of 2026-12-03 in TX, 24 min: held throughout; ended engine_off.",
+ "about": "Idling stop of 2026-12-03 in a state answering as KS, 24 min: held throughout; ended engine_off.",
  "input": {
   "points": [
    {
@@ -20,8 +20,8 @@
       "now": "2026-12-03T22:41:29.202Z",
       "stops": [
        {
-        "lat": 31.5744,
-        "lng": -90.51429999999999,
+        "lat": 23.76018461521411,
+        "lng": -177.67956183092937,
         "leftOrEndsAt": "2026-12-04T04:00:00+00:00",
         "arrivedOrDueAt": "2026-12-04T04:00:00+00:00",
         "arrivedNotDeparted": false
@@ -35,18 +35,18 @@
       },
       "hasApu": true,
       "episode": {
-       "state": "TX",
+       "state": "KS",
        "latest": {
-        "lat": 31.651071,
-        "lng": -90.52326099999999,
+        "lat": 23.71973456448441,
+        "lng": -177.75120185062568,
         "speedMph": 0,
         "sampledAt": "2026-12-03T22:40:20.529+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-03T22:18:01+00:00",
        "startedAt": {
-        "lat": 31.651071,
-        "lng": -90.52326099999999
+        "lat": 23.71973456448441,
+        "lng": -177.75120185062568
        },
        "textsSent": []
       },
@@ -81,8 +81,8 @@
       "now": "2026-12-03T22:42:59.222Z",
       "stops": [
        {
-        "lat": 31.5744,
-        "lng": -90.51429999999999,
+        "lat": 23.76018461521411,
+        "lng": -177.67956183092937,
         "leftOrEndsAt": "2026-12-04T04:00:00+00:00",
         "arrivedOrDueAt": "2026-12-04T04:00:00+00:00",
         "arrivedNotDeparted": false
@@ -96,18 +96,18 @@
       },
       "hasApu": true,
       "episode": {
-       "state": "TX",
+       "state": "KS",
        "latest": {
-        "lat": 31.651071,
-        "lng": -90.52326099999999,
+        "lat": 23.71973456448441,
+        "lng": -177.75120185062568,
         "speedMph": 0,
         "sampledAt": "2026-12-03T22:40:20.529+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-03T22:18:01+00:00",
        "startedAt": {
-        "lat": 31.651071,
-        "lng": -90.52326099999999
+        "lat": 23.71973456448441,
+        "lng": -177.75120185062568
        },
        "textsSent": []
       },
@@ -140,8 +140,7 @@
  },
  "recorded": {
   "source": "production",
-  "exported_at": "2026-12-04T14:59:06.695Z",
   "playbook_version": 1,
-  "anonymised": true
+  "anonymisation": 2
  }
 }

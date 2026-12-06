@@ -3,6 +3,7 @@ import type { FollowUpSeverity } from "./followUpRules.js";
 import type { AlertMember, AlertRelationTargets } from "./alertRouting.js";
 import { caseColour, type CaseColourCase, type CaseColourRun, type CaseColourVerdict } from "./followUpCaseColour.js";
 import type { OpsEscalationRung } from "./ops/playbookContract.js";
+import { OPS_WORKER_ESCALATED } from "./ops/worker.js";
 
 /**
  * The escalation ladder, as a step a case takes (OPERATIONS-ORCHESTRATOR-PLAN D-ORC22, Q-ORC8, Q-ORC12;
@@ -28,7 +29,8 @@ import type { OpsEscalationRung } from "./ops/playbookContract.js";
  *    first seen — so "30 minutes" means 30 minutes of a problem, not 30 minutes since the last rung. A tick
  *    that was missed catches up one rung per tick; each rung is still taken, recorded and rung ONCE (the
  *    door makes a replayed rung a no-op, 0695), so nobody on rung 2 is skipped because rung 3 is also due.
- * 5. One exception to the clock: a run held `attempts_exhausted` pulls the FIRST rung forward — due at once.
+ * 5. One exception to the clock: a run held `attempts_exhausted` — or `worker_escalated`, an AI worker's
+ *    `decide: escalate` (ORC-C5, the W1 hand-over) — pulls the FIRST rung forward — due at once.
  *    The playbook did all it may and the problem is still there (ORC-K3 hands that held run to this step);
  *    waiting out rung 1's minutes would only delay the person who must act now. Only rung 1: the run stays
  *    held, so pulling every rung forward would ring the whole ladder in as many minutes. Later rungs keep
@@ -37,6 +39,13 @@ import type { OpsEscalationRung } from "./ops/playbookContract.js";
  *    no confirmed number — pulls the NEXT rung forward too (`pullForward`). The sender has already told those
  *    people by push and email instead (`sendAlerts`' `textFallback`), so the rung never passes in silence, and
  *    the ladder climbs to people who may be reachable rather than waiting out minutes on people who are not.
+ * 5c. D-ORC117 (coordinator ruling, 2026-12-05): a playbook that knows the case's own person (idling: the
+ *    truck's own dispatcher, `idlingEscalationTarget`) takes its FIRST rung in two steps (`ownerFirst`). The
+ *    `owner` rung tells that person only, at the first rung's minutes. The `widen` rung tells the first rung's
+ *    role the same number of minutes AFTER the owner was told (`escalatedAt`, not `firstAt`), unless a person
+ *    acted on the case since. Then it is taken without a ring, so later rungs still climb on their own clock.
+ *    With no own person to tell (none, no 360 login, or not signed in for `FOLLOW_UP_OWNER_SIGNED_IN_DAYS`) the
+ *    owner rung rings nobody, and the role is told at once through the 5b pull.
  * 6. After the rung the case is RED by its own colour (`escalationLevel > 0` → `escalated`, D-ORC9). The
  *    alert rings only when it is: `ring` carries that answer, asked of the same function, rather than
  *    assumed — a future colour rule that outranks `escalated` must silence the ring, not be bypassed by it.
@@ -55,6 +64,36 @@ export function playbookOfRuleKey(ruleKey: string): string | null {
 /** What the ladder needs to know about the case: its colour's inputs, and when the problem was first seen. */
 export interface LadderCase extends CaseColourCase {
   firstAt: string;
+  /** When its last rung was taken (`follow_ups.escalated_at`); the `widen` rung's clock (rule 5c). */
+  escalatedAt?: string | null;
+  /** A person acted on the case since its last rung (a `follow_up_actions` row with an actor, 0695's own test). */
+  actedSinceRung?: boolean;
+}
+
+/**
+ * Who a rung tells (rule 5c). `role`: the rung's role, as D-ORC22 always did. `owner`: the case's own person
+ * only. `widen`: the role, once the owner has had the rung's minutes and nobody acted.
+ */
+export type LadderAudience = "role" | "owner" | "widen";
+export interface LadderRung extends OpsEscalationRung {
+  audience?: LadderAudience;
+}
+
+/**
+ * D-ORC117: how long a person's 360 login may go without a sign-in and still be the one an escalation goes to
+ * first. Past it, the role is told at once. Read from the sign-in record Supabase keeps (`last_sign_in_at`).
+ * Measured 2026-12-05: for every linked dispatcher it agrees within a day with the device record (0620).
+ */
+export const FOLLOW_UP_OWNER_SIGNED_IN_DAYS = 14;
+
+/**
+ * D-ORC117: a ladder whose first rung goes to the case's own person first. The first rung becomes the `owner`
+ * rung and, behind it, the `widen` rung to the same role with the same minutes. Every later rung keeps its own.
+ * The owner's minutes per rung (Q-ORC8) still set the first rung's minutes: both steps read them.
+ */
+export function ownerFirst(rungs: readonly OpsEscalationRung[]): LadderRung[] {
+  const [first, ...rest] = rungs;
+  return first ? [{ ...first, audience: "owner" }, { ...first, audience: "widen" }, ...rest] : [];
 }
 
 export type LadderNotYet = "closed" | "snoozed" | "settled" | "top_of_ladder" | "not_due";
@@ -66,6 +105,10 @@ export type LadderStep =
       level: number;
       toRole: UserRole;
       afterMin: number;
+      /** Who it tells (rule 5c). */
+      audience: LadderAudience;
+      /** A `widen` rung a person already answered: taken, rung to nobody (rule 5c). */
+      answered: boolean;
       /** The case's colour once the rung is taken; the alert rings only when it is RED (D-ORC22). */
       colourAfter: CaseColourVerdict;
       ring: boolean;
@@ -75,7 +118,7 @@ export type LadderStep =
 export function nextRung(
   c: LadderCase,
   run: CaseColourRun | null,
-  ladder: readonly OpsEscalationRung[],
+  ladder: readonly LadderRung[],
   nowMs: number,
   /** Rule 5b: the rung just taken texted nobody, so this one is due now. */
   opts: { pullForward?: boolean } = {},
@@ -87,10 +130,15 @@ export function nextRung(
   const level = c.escalationLevel + 1;
   const rung = ladder[level - 1];
   if (!rung) return { take: false, why: "top_of_ladder" };
-  const exhausted = level === 1 && run?.state === "held" && run.reason === "attempts_exhausted";
-  if (!exhausted && !opts.pullForward && nowMs - Date.parse(c.firstAt) < rung.afterMin * 60_000) return { take: false, why: "not_due" };
+  const audience = rung.audience ?? "role";
+  const exhausted = level === 1 && run?.state === "held" && (run.reason === "attempts_exhausted" || run.reason === OPS_WORKER_ESCALATED);
+  // Rule 5c: the widening's clock starts when the owner was told, never at first sight — a run that pulled the owner
+  // rung forward would otherwise widen in the same minute.
+  const since = audience === "widen" && c.escalatedAt ? Date.parse(c.escalatedAt) : Date.parse(c.firstAt);
+  if (!exhausted && !opts.pullForward && nowMs - since < rung.afterMin * 60_000) return { take: false, why: "not_due" };
+  const answered = audience === "widen" && !opts.pullForward && c.actedSinceRung === true;
   const colourAfter = caseColour({ ...c, escalationLevel: level }, run, nowMs);
-  return { take: true, level, toRole: rung.toRole, afterMin: rung.afterMin, colourAfter, ring: colourAfter.colour === "red" };
+  return { take: true, level, toRole: rung.toRole, afterMin: rung.afterMin, audience, answered, colourAfter, ring: colourAfter.colour === "red" && !answered };
 }
 
 /**

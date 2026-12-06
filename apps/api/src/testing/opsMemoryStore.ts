@@ -3,7 +3,7 @@
 // an action move `transitionAction` refuses throws, and a step key is unique per (run, step, attempt). So a
 // runner bug that SQL would refuse fails here too — the SQL itself is proven by ops-engine.test.mjs.
 import { randomUUID } from "node:crypto";
-import { transitionAction, transitionRun, type OpsActionEventType, type OpsActionStatus, type OpsRunEvent, type OpsStepOutcome } from "@silvicom/shared";
+import { OPS_WAKE_STEP_PREFIX, transitionAction, transitionRun, type OpsActionEventType, type OpsActionStatus, type OpsRunEvent, type OpsStepOutcome } from "@silvicom/shared";
 import type { OpsRunRow, OpsSettle, OpsStepInput, OpsStore, OpsSwitches } from "../modules/ops/store.js";
 
 export interface MemoryAction {
@@ -40,6 +40,12 @@ export interface OpsMemoryStore extends OpsStore {
   expireLease(runId: string): void;
   /** Throws from this method's next call, once — how a test kills the process at an exact point. */
   crashOn(method: keyof OpsStore): void;
+  /**
+   * ORC-W2: the ledger events `wakeFromEvents` sweeps — an event of `kind` (under `key`, default `k:<eventId>`) on a
+   * communication run `runId` placed, recorded at `at` (default now), `optedOut` as its detail says. Stands in for
+   * `communication_events` joined to `communications.run_id` (0725).
+   */
+  answers: Array<{ eventId: string; runId: string; kind: string; key?: string; optedOut?: boolean; at?: string }>;
 }
 
 const settleEvent = (s: OpsSettle): OpsRunEvent =>
@@ -74,6 +80,7 @@ export function createOpsMemoryStore(now: () => Date, orgId = "00000000-0000-400
     actions,
     harmFlags: [],
     breakerTrips: [],
+    answers: [],
     partitionCalls: 0,
     // `pilotAll: true`: a runner test is about the runner, so its vehicle is in reach unless the test says
     // otherwise. An empty pilot list is nobody (D-ORC34), and tests of THAT set `pilotAll: false`.
@@ -124,6 +131,9 @@ export function createOpsMemoryStore(now: () => Date, orgId = "00000000-0000-400
       if (s.event === "wait") r.due_at = s.dueAt;
       if ("reason" in s) reasons.set(r.id, s.reason);
     },
+    async turnCostSince(_orgId, since) {
+      return steps.filter((x) => x.kind === "turn" && x.createdAt >= since).reduce((n, x) => n + (Number((x.ai as { costMicroUsd?: number } | null)?.costMicroUsd) || 0), 0);
+    },
     async recordStep(s) {
       maybeCrash("recordStep");
       const hit = steps.find((x) => x.run.id === s.run.id && x.stepKey === s.stepKey && x.attempt === s.attempt);
@@ -172,9 +182,7 @@ export function createOpsMemoryStore(now: () => Date, orgId = "00000000-0000-400
           s.detail?.playbook === playbookKey && (driverId === null || s.detail?.driverId === driverId),
       ).length;
     },
-    async countWaits(org, run, at) {
-      return steps.filter((s) => s.orgId === org && s.run.id === run.id && s.kind === "wait" && String(s.detail?.dueAt) <= at.toISOString()).length;
-    },
+    ...memoryWakes({ steps, runs, now, maybeCrash, store: () => store }),
     async readStep(org, run, stepKey, attempt) {
       const s = steps.find((x) => x.orgId === org && x.run.id === run.id && x.stepKey === stepKey && x.attempt === attempt);
       return s ? { outcome: s.outcome, actionId: s.actionId ?? null } : null;
@@ -279,6 +287,50 @@ function memoryRails(ctx: {
         due.push({ run: { ...run }, actionId: a.id, attempt, kind, flaggedAt: f.at ?? ctx.now().toISOString() });
       }
       return due;
+    },
+  };
+}
+
+/** ORC-W2's store methods (wakes.ts, 0725), as the SQL answers them; apart so the store stays in its function budget. */
+function memoryWakes(ctx: {
+  steps: OpsMemoryStore["steps"];
+  runs: OpsRunRow[];
+  now: () => Date;
+  maybeCrash: (m: keyof OpsStore) => void;
+  store: () => OpsMemoryStore;
+}): Pick<OpsStore, "countWaits" | "wakeFromEvents" | "lastActAt"> {
+  const { steps, runs, now, maybeCrash } = ctx;
+  return {
+    async countWaits(org, run, at) {
+      // As wakes.ts `elapsedWaits`: due time passed, or cut short by a later wake step.
+      const mine = steps.filter((s) => s.orgId === org && s.run.id === run.id);
+      const lastWake = mine.filter((s) => s.kind === "recheck" && s.stepKey.startsWith(OPS_WAKE_STEP_PREFIX)).reduce((m, s) => Math.max(m, Date.parse(s.createdAt)), Number.NEGATIVE_INFINITY);
+      return mine.filter((s) => s.kind === "wait" && (String(s.detail?.dueAt) <= at.toISOString() || Date.parse(s.createdAt) < lastWake)).length;
+    },
+    async wakeFromEvents(since, events) {
+      // 0725's rules, as ops-wake-on-call-end.test.mjs proves them in SQL.
+      maybeCrash("wakeFromEvents");
+      if (events.some((e) => e.kind === "opted_out")) throw new Error("22023 an opt-out never wakes a run to act");
+      const t = now();
+      const woke: Awaited<ReturnType<OpsStore["wakeFromEvents"]>> = [];
+      for (const a of ctx.store().answers) {
+        const at = a.at ?? t.toISOString();
+        const evKey = a.key ?? `k:${a.eventId}`;
+        const spec = events.find((e) => e.kind === a.kind && (e.key === undefined || e.key === evKey));
+        if (at < since || !spec || a.optedOut) continue;
+        const r = runs.find((x) => x.id === a.runId && (x.state === "scheduled" || x.state === "waiting"));
+        if (!r || at < r.created_at) continue;
+        const key = `${OPS_WAKE_STEP_PREFIX}${a.eventId.replace(/-/g, "")}`;
+        if (steps.some((x) => x.run.id === r.id && x.stepKey === key)) continue;
+        await ctx.store().recordStep({ orgId: r.org_id, run: r, stepKey: key, attempt: r.attempts + 1, kind: "recheck", outcome: "done", principal: `policy:${r.playbook_key}`, detail: { playbook: r.playbook_key, woke: spec.key ?? a.kind, eventId: a.eventId, wasDueAt: r.due_at } });
+        if (Date.parse(r.due_at) > t.getTime()) r.due_at = t.toISOString();
+        r.version += 1;
+        woke.push({ orgId: r.org_id, runId: r.id, eventId: a.eventId, eventKind: a.kind, eventKey: evKey, playbookKey: r.playbook_key });
+      }
+      return woke;
+    },
+    async lastActAt(org, run) {
+      return steps.filter((s) => s.orgId === org && s.run.id === run.id && s.kind === "act" && (s.outcome === "acted" || s.outcome === "would_act")).at(-1)?.createdAt ?? null;
     },
   };
 }

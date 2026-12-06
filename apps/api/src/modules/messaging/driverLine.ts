@@ -1,11 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { canSendSmsInZones, DRIVER_TEXT_CONSENT, driverTextHelpReply, isHelpMessage, isStartMessage, isStopMessage, normalisePhone, siteHostOf } from "@silvicom/shared";
+import { canSendSmsInZones, contactAllowed, DRIVER_TEXT_CONSENT, driverTextHelpReply, isHelpMessage, isOptOutIntent, isStartMessage, isStopMessage, normalisePhone, siteHostOf } from "@silvicom/shared";
 import type { Env } from "../../env.js";
 import { writeAudit } from "../../lib/audit.js";
 import { redactNumber, sendSms, smsConfigured, type SmsLine } from "../../lib/sms.js";
 import { driverLineStops, recordDriverLineInbound, type DriverLineStop } from "./actions/driverMessageFacts.js";
-import { driverForPhone, recordSmsSend, type SmsSendRecord } from "./communicationsSenders.js";
-import { answerLineStopOrStart } from "./driverContactConsents.js";
+import { claimSmsSend, driverForPhone, recordSmsSend, settleSmsSend, type SmsSendRecord } from "./communicationsSenders.js";
+import { answerLineStopOrStart, readDriverContactConsents } from "./driverContactConsents.js";
 
 /**
  * The driver-operations texting line (D-TR19; SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS Q-TR9 (a), 0666).
@@ -42,6 +42,12 @@ export interface DriverLineTexter {
   agree(admin: SupabaseClient, orgId: string, phone: string, actorId: string, now: Date): Promise<DriverNumberState>;
   /** Text an agreed number, inside the hours that are civil everywhere in the US. */
   send(admin: SupabaseClient, env: Env, orgId: string, phone: string, body: string, now: Date, ledger?: DriverLineLedger): Promise<DriverLineSendResult>;
+  /**
+   * What `send` would answer before it claims and texts — the SAME gates, read only (D-ORC110: Shadow's precheck
+   * asks a driver-facing executor's own doors without sending). `send` runs exactly this first, so the two cannot
+   * disagree. Null = it would go; else the refusal `send` would return, `quiet_hours` included.
+   */
+  check(admin: SupabaseClient, env: Env, orgId: string, phone: string, now: Date, ledger?: DriverLineLedger): Promise<DriverLineSendResult | null>;
 }
 
 /**
@@ -65,7 +71,7 @@ export interface DriverLineSendResult {
    * The same refusal as a code, for a caller that is not a person (ORC-M2). `uncertain` = Telnyx did not
    * answer (network, timeout, 5xx): it may have sent, so it is never retried (D-ORC15).
    */
-  reason: "texting_off" | "stopped" | "not_agreed" | "quiet_hours" | "provider_refused" | "uncertain" | null;
+  reason: "texting_off" | "stopped" | "not_agreed" | "quiet_hours" | "provider_refused" | "uncertain" | "replayed" | null;
   /** Telnyx's id, when it accepted the text — what its delivery receipt names. */
   messageId: string | null;
   communicationId: string | null;
@@ -101,6 +107,46 @@ export async function driverNumberState(admin: SupabaseClient, orgId: string, ph
  */
 export type DriverLineZones = (admin: SupabaseClient, orgId: string, driverId: string | null) => Promise<string[]>;
 
+const lineRefusal = (reason: NonNullable<DriverLineSendResult["reason"]>, detail: string): DriverLineSendResult =>
+  ({ ok: false, detail, reason, messageId: null, communicationId: null });
+
+/**
+ * The line's gates, in order, read only: configured, the number's row, the driver's own grant for this number, and
+ * the hours at the truck's location. `send` runs them first and `check` runs only them (D-ORC110), so a Shadow
+ * precheck and a real send answer from one list. Null = every gate passed.
+ */
+async function lineGates(zonesOf: DriverLineZones, admin: SupabaseClient, env: Env, orgId: string, phone: string, now: Date, ledger?: DriverLineLedger): Promise<DriverLineSendResult | null> {
+  const refused = lineRefusal;
+    if (!smsConfigured(env, DRIVER_TEXT_LINE)) return refused("texting_off", "Texting drivers is not set up on this server.");
+    const state = stateOf(await readNumber(admin, orgId, phone));
+    if (state === "stopped") return refused("stopped", "They replied STOP to our texts.");
+    if (state !== "agreed") return refused("not_agreed", "They have not agreed to texts at this number.");
+    // Audit 2026-12-04 SHOULD-FIX: the number's row is not the only word. A driver's own consent record (0713) must
+    // also hold a standing texts grant FOR THIS NUMBER — so a revocation said to the office, in the app or on a call
+    // holds the text even if the line's row was never stopped, and a grant for an old phone does not cover a new
+    // one. Both, never either: a form grant (CN1, `web_form`) has no line row, so it cannot text from this number,
+    // whose filing names the spoken script only (D-ORC93). A number that is no roster driver's (a training link to a
+    // phone-number recipient), or is several drivers' at once, has no consent record to read; it keeps the line's
+    // own rule. Every agreement path writes both now (verbal button, training's "they agreed", START).
+    const driverId = ledger?.driverId ?? (await driverForPhone(admin, orgId, phone, true));
+    if (driverId && !contactAllowed((await readDriverContactConsents(admin, orgId, [driverId])).get(driverId)!, "texts", phone)) {
+      return refused("not_agreed", "They have not agreed to texts at this number.");
+    }
+    // D-ORC74 (2026-12-03 audit §6.5): 9 am–8 pm where the person's truck is — the rule idle texts already used
+    // (`smsZonesFor`), replacing this line's old carrier-time-zone clock, so the gate that decides a text and the
+    // line that sends it can no longer disagree. A driver whose truck reported no position in the last day, or a
+    // person with no truck at all, is UNKNOWN, and unknown is the window that is civil in every US zone at once
+    // (1–6 pm Central, `canSendSmsAt`'s rule) — never a guess from the carrier's own zone. Measured 2026-12-04: 177
+    // of 206 active drivers resolve to a truck position under a day old. Refused here, not held: an office Send
+    // is refused with this sentence; a worker's text is HELD by `textDriver`, which maps the reason.
+    // The driver is the caller's when it knows (a worker's text); else the lookup by number above.
+    const zones = ledger?.zones ?? (await zonesOf(admin, orgId, driverId));
+    if (!canSendSmsInZones(now, zones)) {
+      return refused("quiet_hours", "Not texted: we text between 9 am and 8 pm where their truck is (1 to 6 pm Central when we cannot tell). Send again then, or copy the link.");
+    }
+  return null;
+}
+
 /** The texter, given how to find where the person is. */
 export const driverLineTexter = (zonesOf: DriverLineZones): DriverLineTexter => ({
   available: (env) => smsConfigured(env, DRIVER_TEXT_LINE),
@@ -129,35 +175,52 @@ export const driverLineTexter = (zonesOf: DriverLineZones): DriverLineTexter => 
     return "agreed";
   },
 
+  check: (admin, env, orgId, phone, now, ledger) => lineGates(zonesOf, admin, env, orgId, phone, now, ledger),
+
   async send(admin, env, orgId, phone, body, now, ledger) {
-    const refused = (reason: NonNullable<DriverLineSendResult["reason"]>, detail: string): DriverLineSendResult =>
-      ({ ok: false, detail, reason, messageId: null, communicationId: null });
-    if (!smsConfigured(env, DRIVER_TEXT_LINE)) return refused("texting_off", "Texting drivers is not set up on this server.");
-    const state = stateOf(await readNumber(admin, orgId, phone));
-    if (state === "stopped") return refused("stopped", "They replied STOP to our texts.");
-    if (state !== "agreed") return refused("not_agreed", "They have not agreed to texts at this number.");
-    // D-ORC74 (2026-12-03 audit §6.5): 9 am–8 pm where the person's truck is — the rule idle texts already used
-    // (`smsZonesFor`), replacing this line's old carrier-time-zone clock, so the gate that decides a text and the
-    // line that sends it can no longer disagree. A driver whose truck reported no position in the last day, or a
-    // person with no truck at all, is UNKNOWN, and unknown is the window that is civil in every US zone at once
-    // (1–6 pm Central, `canSendSmsAt`'s rule) — never a guess from the carrier's own zone. Measured 2026-12-04: 177
-    // of 206 active drivers resolve to a truck position under a day old. Refused here, not held: an office Send
-    // is refused with this sentence; a worker's text is HELD by `textDriver`, which maps the reason.
-    // The driver is the caller's when it knows (a worker's text); else the ledger's own lookup by number.
-    const zones = ledger?.zones ?? (await zonesOf(admin, orgId, ledger?.driverId ?? (await driverForPhone(admin, orgId, phone))));
-    if (!canSendSmsInZones(now, zones)) {
-      return refused("quiet_hours", "Not texted: we text between 9 am and 8 pm where their truck is (1 to 6 pm Central when we cannot tell). Send again then, or copy the link.");
+    const gated = await lineGates(zonesOf, admin, env, orgId, phone, now, ledger);
+    if (gated) return gated;
+    const { zones: _zones, ...record } = ledger ?? {};
+    // B3 (audit 2026-12-04): a caller with a key chosen before the call (a worker's `driver_sms:<messageId>`) gets
+    // the ledger row FIRST, strict, and only the run whose claim is written sends — two runs of one action text
+    // the driver once. The office's own Send has no key and records after, as before (ORC-M3).
+    // A STOP can land while the gates above ran (the zones read can take a second): the number's state is read again
+    // at the last moment (audit SHOULD-FIX) — before the claim, so a claim is never written for a text that then
+    // cannot go (a claim with no send would answer every retry `replayed`).
+    if (stateOf(await readNumber(admin, orgId, phone)) !== "agreed") return lineRefusal("stopped", "They replied STOP to our texts.");
+    let claimed: string | null = null;
+    if (record.sourceKey) {
+      const c = await claimSmsSend(admin, { orgId, to: phone, body, ...record, sourceKey: record.sourceKey, occurredAt: now.toISOString() });
+      if (!c.claimed) return { ok: false, detail: "Already sent.", reason: "replayed", messageId: null, communicationId: c.communicationId };
+      claimed = c.communicationId;
     }
     const r = await sendSms(env, { to: phone, body, line: DRIVER_TEXT_LINE });
     // No answer from Telnyx (a thrown fetch carries no status) or its own 5xx: the text may have gone, so it
     // is `uncertain`, never `failed` (ORC-M2). `none` = withheld or unconfigured: certainly not sent.
     const uncertain = !r.ok && r.provider !== "none" && (r.status === undefined || r.status >= 500);
-    const { zones: _zones, ...record } = ledger ?? {};
-    const communicationId = await recordSmsSend(admin, { orgId, to: phone, body, ok: r.ok, uncertain, messageId: r.messageId, ...record }); // ORC-M3, D-ORC17
+    const communicationId = claimed
+      ? (await settleSmsSend(admin, orgId, claimed, { ok: r.ok, uncertain, messageId: r.messageId }, now.toISOString()), claimed)
+      : await recordSmsSend(admin, { orgId, to: phone, body, ok: r.ok, uncertain, messageId: r.messageId, ...record }); // ORC-M3, D-ORC17
     if (r.ok) return { ok: true, detail: null, reason: null, messageId: r.messageId ?? null, communicationId };
     return { ok: false, detail: `Not texted${r.detail ? `: ${r.detail}` : "."}`, reason: uncertain ? "uncertain" : "provider_refused", messageId: null, communicationId };
   },
 });
+
+/**
+ * The office heard the driver say stop (B4): the number is stopped on the line exactly as their STOP would stop it,
+ * in this carrier only (the office speaks for its own carrier), so only the driver's own START lifts it (0666).
+ * A number that never agreed has no row to stop; the consent revocation the caller writes is then the record.
+ */
+export async function stopNumberForOffice(admin: SupabaseClient, orgId: string, phone: string, actorId: string, now: Date): Promise<boolean> {
+  const { data, error } = await admin.from("driver_text_numbers").update({ stopped_at: now.toISOString(), updated_at: now.toISOString() })
+    .eq("org_id", orgId).eq("phone", phone).is("stopped_at", null).select("id");
+  if (error) throw new Error(`driver_text_numbers: ${error.message}`);
+  const rows = (data ?? []) as { id: string }[];
+  for (const r of rows) {
+    await writeAudit(admin, { orgId, actorId, action: "driver_texts.stopped", entity: "driver_text_numbers", entityId: r.id, meta: { by: "office" } });
+  }
+  return rows.length > 0;
+}
 
 export interface DriverLineInboundResult {
   stopped: number;
@@ -184,7 +247,10 @@ export async function handleDriverLineInboundSms(admin: SupabaseClient, env: Env
     if (!sent.ok) console.error(`[driver-texts] HELP reply not sent to=${redactNumber(phone)}: ${sent.detail ?? "send failed"}`);
     return { ...none, helped: sent.ok };
   }
-  const stop = isStopMessage(body);
+  // B4 (audit 2026-12-04; D-ORC73, FCC 26-67): "don't text me" is a STOP said without the keyword. It stops the
+  // number exactly as STOP does; its facts name how it was said (`reply`), so the record does not claim a keyword.
+  const intent = !isStopMessage(body) && !isStartMessage(body) && isOptOutIntent(body);
+  const stop = isStopMessage(body) || intent;
   if (!stop && !isStartMessage(body)) {
     await tieToLedger(admin, phone, body, "reply", inboundId, now);
     return none;
@@ -198,8 +264,8 @@ export async function handleDriverLineInboundSms(admin: SupabaseClient, env: Env
     await writeAudit(admin, { orgId: r.org_id, actorId: null, action: stop ? "driver_texts.stopped" : "driver_texts.resumed", entity: "driver_text_numbers", entityId: r.id, meta: { by: "reply" } });
   }
   if (rows.length > 0) console.log(`[driver-texts] ${stop ? "STOP" : "START"} honoured to=${redactNumber(phone)} rows=${rows.length}`);
-  await tieToLedger(admin, phone, body, stop ? "stop" : "start", inboundId, now); // ORC-M4: STOP and START also move the category opt-outs (D-ORC37)
-  await tieToConsents(admin, phone, stop, body, inboundId, now); // ORC-CN0: and the consent record (D-ORC72c)
+  await tieToLedger(admin, phone, body, stop ? "stop" : "start", inboundId, now, intent ? "reply" : "sms_stop"); // ORC-M4: STOP and START also move the category opt-outs (D-ORC37)
+  await tieToConsents(admin, phone, stop, body, inboundId, now, intent ? "reply" : "sms_stop"); // ORC-CN0: and the consent record (D-ORC72c)
   return stop ? { ...none, stopped: rows.length, stops: await stopsOf(admin, phone, now) } : { ...none, resumed: rows.length };
 }
 
@@ -219,9 +285,9 @@ async function stopsOf(admin: SupabaseClient, phone: string, now: Date): Promise
  * still reads `driver_text_numbers`. After the line's own work, and never able to undo it: an error is logged,
  * the STOP above already stands (and the send path still reads the row it set).
  */
-async function tieToConsents(admin: SupabaseClient, phone: string, stop: boolean, body: string, inboundId: string, now: Date): Promise<void> {
+async function tieToConsents(admin: SupabaseClient, phone: string, stop: boolean, body: string, inboundId: string, now: Date, how: "sms_stop" | "reply"): Promise<void> {
   try {
-    await answerLineStopOrStart(admin, phone, stop, body, now.toISOString(), inboundId ? `sms:${inboundId}` : null);
+    await answerLineStopOrStart(admin, phone, stop, body, now.toISOString(), inboundId ? `sms:${inboundId}` : null, how);
   } catch (e) {
     console.error(`[driver-texts] consent ${stop ? "revocation" : "restore"} not recorded to=${redactNumber(phone)}: ${e instanceof Error ? e.message : e}`);
   }
@@ -231,9 +297,9 @@ async function tieToConsents(admin: SupabaseClient, phone: string, stop: boolean
  * ORC-M2 (D-ORC15): a reply or a STOP, tied to the text we last sent this driver on the line. After the
  * line's own work, and never able to undo it: a ledger error is logged, the STOP above already stands.
  */
-async function tieToLedger(admin: SupabaseClient, phone: string, body: string, kind: "reply" | "stop" | "start", inboundId: string, now: Date): Promise<void> {
+async function tieToLedger(admin: SupabaseClient, phone: string, body: string, kind: "reply" | "stop" | "start", inboundId: string, now: Date, how: "sms_stop" | "reply" = "sms_stop"): Promise<void> {
   try {
-    await recordDriverLineInbound(admin, phone, body, kind, inboundId, now);
+    await recordDriverLineInbound(admin, phone, body, kind, inboundId, now, how);
   } catch (e) {
     console.error(`[driver-texts] ledger ${kind} not recorded to=${redactNumber(phone)}: ${e instanceof Error ? e.message : e}`);
   }

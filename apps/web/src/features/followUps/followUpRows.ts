@@ -23,11 +23,14 @@ export interface StateBadge {
 }
 
 /**
- * The State column. The two derived states outrank the status because each asks for an act: a warning
- * after the call means the call did not fix it; "looks fixed" asks a person to confirm and close.
+ * The State column. The derived states outrank the status because each asks for an act: an automatic check that
+ * cannot text the driver asks for a call (`needs_call`, ORC-C5b — D-ORC56: "nothing but a desk problem", which
+ * D-ORC92 puts on dispatch's desk); a warning after the call means the call did not fix it; "looks fixed" asks a
+ * person to confirm and close.
  */
-export function stateBadge(line: Pick<FollowUpLine, "status" | "outcome" | "warnedAgain" | "looksFixed">): StateBadge {
+export function stateBadge(line: Pick<FollowUpLine, "status" | "outcome" | "warnedAgain" | "looksFixed"> & Partial<Pick<FollowUpLine, "colourReason">>): StateBadge {
   if (line.status === "closed") return { tone: "neutral", text: line.outcome === "not_a_problem" ? "Closed — not a problem" : "Closed — fixed" };
+  if (line.colourReason === "needs_call") return { tone: "danger", text: "Needs a call — can't text" };
   if (line.warnedAgain) return { tone: "danger", text: "Warned again after the call" };
   if (line.looksFixed) return { tone: "success", text: "Looks fixed — confirm" };
   if (line.status === "new") return { tone: "info", text: FOLLOW_UP_STATUS_LABELS.new };

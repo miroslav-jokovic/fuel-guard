@@ -9,7 +9,7 @@ import { writeAudit } from "../../lib/audit.js";
  * type level, and a concatenation widens to `string`, which collapses the row type to an error union.
  */
 export const DRIVER_LIST_COLS =
-  "id, full_name, status, employee_id, phone, email, driver_type, identity_source, app_access_enabled, user_id, cdl_number, cdl_expires_at, medical_card_expires_at, hire_date, created_at, archived_at";
+  "id, full_name, status, employee_id, phone, email, driver_type, identity_source, app_access_enabled, user_id, cdl_number, cdl_expires_at, medical_card_expires_at, hire_date, created_at, archived_at, email_source";
 
 /**
  * Create one driver row — the only way a `drivers` row is made by a person, and roster's to own
@@ -41,6 +41,8 @@ export async function createDriverRecord(
       // Never client-supplied: this row is admin-owned, so telematics must not overwrite its
       // identity fields on the next sync (plan §4).
       identity_source: "manual",
+      // An email typed here is the office's, so the McLeod sweep fills it only if it is empty (D-ORC114).
+      ...(rest.email ? { email_source: "manual" } : {}),
     })
     .select(DRIVER_LIST_COLS)
     .single();

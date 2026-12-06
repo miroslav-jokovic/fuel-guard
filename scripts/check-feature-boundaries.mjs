@@ -479,6 +479,12 @@ const API_ALLOW = new Set([
   // DF-19 (S8h): a driver's referral enters by recruiting's one lead door (`acceptDriverReferral`), never a second
   // insert into recruiting_leads.
   "driver-app -> recruiting",
+  // S8a (Q-DA3 (a)): the driver's breakdown report opens the case through roadrepair's own doors, stamped driver_app.
+  "driver-app -> roadrepair",
+  // S8g (Q-DA4): a driver's med card or CDL photo uses the reader's own upload and intake (document-reading) and lands
+  // in paper intake's review queue (evidence) — the same two doors the office's scans use, never a second store.
+  "driver-app -> document-reading",
+  "driver-app -> evidence",
   // The hazmat me-surface resolves the calling driver the same way the main one does.
   "hazmat -> driver-app",
   // Every scheduler leans on org's job bookkeeping (start/finish/heartbeat — the SKIP LOCKED
@@ -522,8 +528,9 @@ const API_ALLOW = new Set([
   //   trailer and driver with roster's `readSamsaraSubjects`, the read the Follow-ups desk draws its lines with,
   //   so the email and the desk name the same people. roster imports nothing insights'.
   "insights -> roster",
-  // · insights -> ops — the Operations page (OPERATIONS-ORCHESTRATOR-PLAN ORC-R2, D-ORC28): each check's mode, day,
-  //   confirmations and harm breaker are ops' `readPlaybookOverview`, read through its index; ops imports no module.
+  // · insights -> ops — the briefing email's weekly figures per AI worker (ORC-R5, D-ORC58) are ops' `readWorkerWeeks`,
+  //   read through its index, the reader the Automations rows use too; ops imports no module. (The Operations page,
+  //   this edge's first reader, left with ORC-W6.)
   "insights -> ops",
   // ── FleetPal's two edges (FLEETPAL-INTEGRATION-PLAN.md F5, D-FP1/D-FP2) ──────────────────────
   //   · fleetpal -> roster — the matcher needs the candidate set, and `vehicles`/`trailers` are

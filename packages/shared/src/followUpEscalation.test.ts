@@ -4,6 +4,7 @@ import {
   escalationRelations,
   FOLLOW_UP_ON_CALL_ROLES,
   nextRung,
+  ownerFirst,
   playbookOfRuleKey,
   playbookRuleKey,
   type LadderCase,
@@ -77,6 +78,12 @@ describe("nextRung — each rung once, on an open unresolved case", () => {
     expect(nextRung(kase({ escalationLevel: 1 }), exhausted, LADDER, at(5))).toEqual({ take: false, why: "not_due" });
   });
 
+  it("a run an AI worker escalated (worker_escalated) pulls rung 1 forward too, red under its own reason (ORC-C5)", () => {
+    const handed = run({ state: "held", reason: "worker_escalated" });
+    expect(nextRung(kase(), handed, LADDER, at(1))).toMatchObject({ take: true, level: 1, ring: true, colourAfter: { colour: "red", reason: "worker_escalated" } });
+    expect(nextRung(kase({ escalationLevel: 1 }), handed, LADDER, at(1))).toEqual({ take: false, why: "not_due" });
+  });
+
   it("a run held at a limit climbs on the clock; one with no executor climbs but stays yellow, so its rung is written without a ring", () => {
     expect(nextRung(kase(), run({ state: "held", reason: "driver_limit" }), LADDER, at(29))).toEqual({ take: false, why: "not_due" });
     expect(nextRung(kase(), run({ state: "held", reason: "driver_limit" }), LADDER, at(30))).toMatchObject({ take: true, level: 1 });
@@ -94,6 +101,41 @@ describe("nextRung — each rung once, on an open unresolved case", () => {
   it("climbs on a case already red for another reason (critical, past due), and still rings", () => {
     expect(nextRung(kase({ severity: "urgent" }), null, LADDER, at(30))).toMatchObject({ take: true, level: 1, ring: true });
     expect(nextRung(kase({ dueAt: "2026-12-03T10:05:00Z" }), run(), LADDER, at(30))).toMatchObject({ take: true, ring: true });
+  });
+});
+
+describe("D-ORC117 — the truck's own dispatcher first, then the role", () => {
+  const IDLING = ownerFirst([{ afterMin: 30, toRole: "dispatcher" }]);
+  const atLevel1 = (o: Partial<LadderCase> = {}) => kase({ escalationLevel: 1, escalatedAt: new Date(at(30)).toISOString(), ...o });
+
+  it("splits the first rung into the owner and the widening, same role and minutes; later rungs keep theirs", () => {
+    expect(ownerFirst(LADDER)).toEqual([
+      { afterMin: 30, toRole: "fleet_manager", audience: "owner" },
+      { afterMin: 30, toRole: "fleet_manager", audience: "widen" },
+      { afterMin: 120, toRole: "admin" },
+    ]);
+    expect(ownerFirst([])).toEqual([]);
+  });
+
+  it("tells the owner at the first rung's minutes, the owner only", () => {
+    expect(nextRung(kase(), run(), IDLING, at(29))).toEqual({ take: false, why: "not_due" });
+    expect(nextRung(kase(), run(), IDLING, at(30))).toMatchObject({ take: true, level: 1, audience: "owner", ring: true, answered: false });
+  });
+
+  it("widens to the role the first rung's minutes after the owner was told — not after first sight", () => {
+    // The worker handed it over at minute 50: the owner is told at once, and the role 30 minutes after THAT.
+    const handed = atLevel1({ escalatedAt: new Date(at(50)).toISOString() });
+    const held = run({ state: "held", reason: "worker_escalated" });
+    expect(nextRung(handed, held, IDLING, at(79))).toEqual({ take: false, why: "not_due" });
+    expect(nextRung(handed, held, IDLING, at(80))).toMatchObject({ take: true, level: 2, toRole: "dispatcher", audience: "widen", ring: true });
+  });
+
+  it("does not widen once a person acted after the owner was told: the rung is taken, rung to nobody", () => {
+    expect(nextRung(atLevel1({ actedSinceRung: true }), run(), IDLING, at(60))).toMatchObject({ take: true, level: 2, audience: "widen", answered: true, ring: false });
+  });
+
+  it("widens at once when the owner rung reached nobody (no own dispatcher, no login, or not signed in for 14 days)", () => {
+    expect(nextRung(atLevel1({ actedSinceRung: true }), run(), IDLING, at(30), { pullForward: true })).toMatchObject({ take: true, level: 2, answered: false, ring: true });
   });
 });
 
@@ -147,7 +189,7 @@ describe("recipients are derived (D-ORC22, Q-ORC12)", () => {
     const def = alertDefinition("follow_up_urgent");
     expect(def.section).toBeNull();
     expect(alertRolesFor(def, {})).toEqual(expect.arrayContaining(["dispatcher", "safety_manager", "technician", "fleet_manager", "admin"]));
-    expect(alertsForMember("follow_up_urgent", [], { userId: "sm", role: "safety_manager" }).whenMine.map((w) => w.relation)).toEqual(["escalation_role", "on_call"]);
+    expect(alertsForMember("follow_up_urgent", [], { userId: "sm", role: "safety_manager" }).whenMine.map((w) => w.relation)).toEqual(["truck_dispatcher", "escalation_role", "on_call"]);
   });
 
   it("a carrier can add a person on Settings › Notifications, and cannot switch the derived recipients off (mandatory)", () => {

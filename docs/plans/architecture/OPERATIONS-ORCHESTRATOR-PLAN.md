@@ -493,7 +493,7 @@ approves), so "on in production" is a release date, not a merge date.
 | **ORC-C5** | C | Worker timeline on the desk row. | W1 step shapes | e2e-apply spec on the desk |
 | **ORC-R5** | R | D-ORC58's numbers in the daily email; the Automations card on Settings (Q-ORC36). | W1 | Figures equal the step records (test) |
 | **ORC-O1** | K | (audit) D-ORC77: alarms, the runbook, the kill-switch drill done once on production and logged. | W1 | Drill log entry before I3 |
-| **ORC-W6** | K/R | Delete the four pages' code and the review/promotion UI once nothing links to them; a later release drops `ops_reviews`/`ops_promotions` only after their last reader is gone (MIGRATION-DISCIPLINE). | W0 + a release | `lint:surfaces` green with the surfaces removed |
+| **ORC-W6** | K/R | Delete the four pages' code and the review/promotion UI once nothing links to them; a later release drops only `ops_reviews`' writer functions once W6 is released — both tables stay (D-ORC113). | W0 + a release | `lint:surfaces` green with the surfaces removed |
 | **ORC-M5** | M | `chat.post_problem` + the chat wake (D-ORC61). | W2, office on 360 Chat | e2e: a worker post, a reply wakes the run |
 
 **Calendar to the target (Thu 2026-12-03 → Fri 2026-12-11), (audit) corrected to the release train:**
@@ -591,7 +591,7 @@ Full text of each is in `OPERATIONS-ORCHESTRATOR-PLAN-V1.md` §4 / §4b / §7.
   20 min. "DPF regeneration" is dropped until a DPF read exists (D-ORC69). Candidates: (a) the ruled policy,
   unchanged (recommended: one policy for the fallback rule and the worker); (b) the figures above, which needs
   the owner to re-rule Q-IT8; (c) let the worker judge freely, which is refused because nothing could check it.
-- **Q-ORC32. Who gets the idling escalation at 30 minutes.** Recommend: derived as D-ORC22 (the dispatch
+- **Q-ORC32. Who gets the idling escalation at 30 minutes.** **→ Ruled D-ORC117 (2026-12-05): the truck's own dispatcher first, the role after the rung's minutes or at once.** Recommend: derived as D-ORC22 (the dispatch
   section's people on the notification route). If McLeod tells us the truck's own dispatcher, that person first
   — measured in I1 before it is built.
   **(audit) Measured, and the recommendation stands with its source named:** reuse `placardApproverFor`
@@ -761,6 +761,106 @@ Log: `orchestrator-log/2026-12-04-coordinator-rulings.md`.
   is met. A prepaid balance that runs dry fails texts and calls silently, which is the failure D-ORC73's opt-outs
   and quiet hours least tolerate. Recommended setting: top up $100 when the balance falls below $25. That is an
   owner act in the Telnyx portal (billing). V1 still waits on W1's turn step and CN0's calls grant on main.
+
+### Coordinator rulings from the 2026-12-04 quality audit (D-ORC110–D-ORC112)
+
+Evidence: `orchestrator-log/2026-12-04-quality-audit.md`.
+
+- **D-ORC110. Shadow runs the whole check order and stops only at the executor.** D-ORC51 listed the switch third,
+  which in Shadow would skip stale data, driving, consent, quiet hours, limits and the frame check, so Shadow would
+  measure a different policy from `on`. Every check runs in Shadow, and the would-be action is recorded with the
+  check that would have stopped it. This amends D-ORC51's order for Shadow only.
+- **D-ORC111. Shadow days count only from the release that carries W1 with its §8 recorder tests and the audit's
+  A1/A2.** `on` (D-ORC83, Mon 12-14) additionally needs B1–B9 of the audit closed. If any is open on 12-14, the date
+  moves (D-ORC83's condition), it is not waived.
+- **D-ORC112. Labels count only when a person confirmed them.** Claude's draft (D-ORC88) is stored unconfirmed, all
+  36; the labelled-set test scores the fixed rule and the worker and gates on the contested and held cases, so a
+  worker that always messages cannot pass.
+- **Q-ORC52. Do `ops_reviews` and `ops_promotions` get dropped at all?** (numbered Q-ORC49 when raised; lane V already
+  held Q-ORC49–51, `orchestrator-log/2026-12-04-ORC-V1-*.md`, so it was renumbered; raised by RED in ORC-W6, 2026-12-05;
+  `orchestrator-log/2026-12-05-orc-w6-delete-pages.md`). ORC-W6 assumed the DROP is cleanup once the review UI is gone.
+  It is not, on two counts. (1) `ops_promotions` is written by the running engine: the harm breaker records each trip
+  there (0703 `ops_trip_breaker`, read back by the tick to open its case) and the settings writer records each mode
+  change (0714). (2) Both tables are pinned in `RETENTION_FORBIDDEN` as evidence, and a DROP deletes real production
+  rows. Candidates: (a) keep both: `ops_reviews` frozen (no writer, its functions dropped), `ops_promotions` kept as
+  the breaker's and the switch's ledger; (b) move the breaker and the switch history to `ops_action_events` and the
+  audit log, then drop both after an export the owner keeps; (c) drop `ops_reviews` only, after an export. **Recommend
+  (a):** neither table costs anything at its size, the breaker's record has a working home, and a DROP of evidence is
+  the audited, explicit act the repo's rules reserve for the owner. Under (a) ORC-W6's later DROP step becomes
+  "drop `ops_record_review` and the sample function".
+- **D-ORC113. Both tables stay; no DROP TABLE (Q-ORC52 → (a), coordinator 2026-12-05 under the owner's best-practice
+  delegation).** `ops_reviews` is frozen: nothing writes it after ORC-W6, and a later release drops only its writer
+  functions, `ops_record_review` and `ops_record_review_sample` — never the table, which keeps its rows as evidence in
+  `RETENTION_FORBIDDEN`. `ops_promotions` stays as the harm breaker's (0703 `ops_trip_breaker`) and the switch's
+  (0714 `ops_save_settings`) ledger. ORC-W6's "drop `ops_reviews`/`ops_promotions` a release later" is replaced by
+  that function drop.
+- **D-ORC118. Three full Shadow days, and none of them may show a wrong fact (coordinator 2026-12-05, on the owner's
+  delegation: "make sure we are working really precise ... we don't want to call or text drivers with wrong and
+  incorrect data").** The owner asked whether Shadow could be shortened to one day or skipped; the coordinator chose
+  to keep D-ORC111's three days (`OPS_SHADOW_DAYS_NEEDED = 3`, unchanged), first eligible `on` Tue 12-08, and adds a
+  precision bar the count alone does not give:
+  1. Each Shadow day's comparison (ORC-I2, lanes P + R) is read by the coordinator, and **every** stop where the
+     worker and the old rule disagree is explained in that day's log entry.
+  2. A **wrong-fact case** is any would-be text or call whose driver, truck, place, idle minutes or duty status does
+     not match the records at that moment (wrong pairing, stale reading, another driver's truck). The bar is **zero**.
+     One wrong-fact case stops the count; the cause is fixed and released, and the three days start again from that
+     release.
+  3. Calls stay on the office phone (`VOICE_SHADOW_TO`) until idling texts have run `on` for three days with zero
+     wrong-fact cases; then the owner is asked about calls separately.
+  4. `on` still needs D-ORC112's person-confirmed labels and the consent rows (D-ORC83). The owner moved both to
+     after the build (2026-12-05), so the switch date follows them; it is not waived.
+  - *Applied 2026-12-06:* the first production run of the check (#3084, `orchestrator-log/2026-12-05-ORC-I2-wrong-fact-check.md`)
+    found 4 wrong-fact cases on 12-05 — 3 duty statuses where Samsara's live HOS clock said on duty while the ELD
+    log said off duty, and 1 position about 2 minutes old by the time the turn acted. 12-05 is not a Shadow day.
+    The count restarts from the release carrying lane K's two rail fixes (duty: the two sources must agree, else
+    hold; position age re-measured at action time, not at gather).
+- **D-ORC119. "One call per problem" is keyed on the run, not on a desk case (coordinator 2026-12-06, on the owner's
+  delegation).** PURPLE found (`orchestrator-log/2026-12-05-ORC-I-calls-rung-blocker.md`) that V1's dialer keys
+  "already called" and "rung 3: messaged with no reply since" on `caseId`, while an idling problem has no case until it
+  escalates, and its messages carry `case_id = null`. Candidates: (a) open a desk case for every idling run at its
+  first message; (b) key both dialer checks on the run (`communications.run_id`, 0719), the problem's own id; (c) pass
+  the run id in the case-id field. (c) is a workaround and is refused. (a) puts every messaged truck (~19 a day) on the
+  dispatch desk before a person is needed, which is the noise D-ORC92 and D-ORC117 exist to avoid. **(b) is chosen**:
+  the run IS the problem, both checks read the ledger's own `run_id`, the desk still sees a case only on escalation,
+  and a call made inside a case (later workers) keeps `caseId` as an optional second key. Lane V changes the dialer
+  and contract (code only, no migration); lane P then wires the rung with `runId` required and `caseId` optional.
+
+- **D-ORC119. An applicant's own email counts as typed in 360 (Q-ORC53 → (a), 2026-12-06).** Applicant rows carry
+  `email_source = 'manual'` (0726 backfills the 5 made before 0724; 0594's office correction stamps it), so
+  McLeod's hire keeps the whole address rather than its 28-character copy. Detail and measurements:
+  `orchestrator-log/2026-12-05-ORC-EM-driver-email.md`.
+
+### Driver email the consent form can trust (lane ORANGE, D-ORC114–D-ORC116, Q-ORC53)
+
+Evidence and steps: `orchestrator-log/2026-12-05-ORC-EM-driver-email.md`.
+
+- **D-ORC114.** An office email correction claims the email field only (`drivers.email_source`, 0724); the sweep
+  never overwrites it and fills it when 360 has none. SEND-PAPERS-PLAN Q-PS1 → (a).
+- **D-ORC115.** One "looks cut off" rule in `@silvicom/shared` (`driverEmail.ts`): a cut well-known domain from any
+  source, or a McLeod value at its 28-character limit. Page, list, PATCH and consent send all call it.
+- **D-ORC116.** "Email to fix" is a Drivers list filter, not a page.
+- **Q-ORC53.** Does an applicant's own email count as typed in 360? Recommend yes (the log has the candidates).
+
+### Who an idling escalation reaches first (lane C, D-ORC117)
+
+Evidence and steps: `orchestrator-log/2026-12-05-ORC-C5c.md`, `orchestrator-log/2026-12-05-ORC-C6.md`.
+
+- **D-ORC117. The truck's own dispatcher first, then the role (Q-ORC32 "that person first", coordinator ruling
+  2026-12-05).** An idling escalation goes first to the truck's own dispatcher ONLY (`idlingEscalationTarget`:
+  truck → load → McLeod dispatcher → `tms_dispatchers.user_id`). If nobody has acted on the case (a
+  `follow_up_actions` row with a person, 0695's own test) within the ladder's first-rung minutes after that
+  dispatcher was told, the ladder widens to the whole dispatch role. It goes to the role AT ONCE when there is no
+  own dispatcher, that dispatcher has no linked 360 login, or that login has not signed in for 14 days. The sign-in
+  is read from Supabase's own record (`last_sign_in_at`): no new list. Built as `ownerFirst` (followUpEscalation.ts
+  rule 5c): the first rung becomes an `owner` rung and a `widen` rung, each written and said in the case's history.
+- **Blocker (owner: staging data, not lane C).** Staging has no McLeod dispatchers, fleets or loads (measured
+  2026-12-05: 0 `tms_dispatchers`, 0 `tms_fleets`, 0 `loads`, 0 trucks with a McLeod fleet code). So every staging
+  truck resolves to "no load", and only the role path can run there. D-ORC117's own-dispatcher path cannot be proven
+  on staging until staging carries McLeod data, through the collector or an anonymised seed, whichever the staging
+  data owner chooses. It is NOT seeded around: the proof is the unit tests on production-shaped rows and a read-only
+  production check after the release. Production, the same day: 7 of 8 dispatcher-role logins and 9 of 18 active
+  McLeod dispatchers are linked; 80 of 159 open loads (50%) resolve to a person; 4 of the 9 linked logins signed in
+  within 14 days.
 
 ## 12. What this plan deliberately does not do
 

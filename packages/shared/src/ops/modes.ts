@@ -77,154 +77,41 @@ export function orgPlaybookMode(playbookMode: OpsMode | null, orgCap: OpsMode | 
   return orgCap === null ? own : lower(own, orgCap);
 }
 
-// ─── Promotion ─────────────────────────────────────────────────────────────────────────────────
+// ─── The switch (D-ORC50) ──────────────────────────────────────────────────────────────────────
 
 /**
- * The evidence a promotion needs (Q-ORC6, ruled "as D-ORC11", sharpened by D-ORC32 on 2026-12-03). Our
- * numbers — no authoritative industry threshold exists (plan §3) — and changing them is a ruling, not a tweak.
+ * A worker's switch, per worker per org: `off · shadow · on` (D-ORC50, superseding D-ORC11's confirm/act rungs and
+ * D-ORC31–D-ORC34's evidence ladder). Stored in the existing modes — `shadow` is `watch`, `on` is `act` — so the
+ * runner, the cap and the kill switches read exactly what they read before. `confirm` is no longer a position: it is
+ * what an action's risk class asks (D-ORC49), and `effectiveMode` still caps a `money`/`irreversible` action there.
  *
- * `minSpanDays` (D-ORC32): the sample must span at least seven CALENDAR days in the carrier's own zone, first
- * decision's day to last decision's day inclusive, so one unusual day cannot carry a promotion.
+ * No evidence threshold is computed anywhere: the evidence for turning a worker on is D-ORC59's replay and Shadow
+ * report, read by the owner. What guards the raise is who may make it (the admin, `ops.playbooks`), a fresh sign-in,
+ * and the audit row 0714 writes for every mode change — the route's, `modules/ops/routes.ts`.
  */
-export const OPS_PROMOTION_RULES = {
-  /** ≥ 100 decisions reviewed, ≥ 95% "the problem was real", over ≥ 7 calendar days, zero harmful. */
-  watchToConfirm: { minReviewed: 100, minRealRate: 0.95, minSpanDays: 7, maxHarmful: 0 },
-  /** ≥ 100 confirmed actions, ≥ 98% approved unchanged, over ≥ 7 calendar days, and zero harmful sends. */
-  confirmToAct: { minConfirmed: 100, minUnchangedRate: 0.98, minSpanDays: 7, maxHarmful: 0 },
-} as const;
+export const OPS_SWITCH_POSITIONS = ["off", "shadow", "on"] as const;
+export type OpsSwitchPosition = (typeof OPS_SWITCH_POSITIONS)[number];
+export const OPS_SWITCH_MODE: Readonly<Record<OpsSwitchPosition, OpsMode>> = { off: "off", shadow: "watch", on: "act" };
 
 /**
- * What D-ORC26's playbook health measures, as the promotion screen shows it. Counted for the playbook's
- * CURRENT version only (plus the versions it declares `evidenceCarriesFrom`, D-ORC32), from when it entered
- * its current mode (ORC-K4b). Every field is computed by 0703 `ops_promotion_evidence`; how each is defined
- * is said there, once.
+ * D-ORC59 (2): a worker stays in Shadow on production for at least this many carrier days before it may be switched
+ * on, counted from the release that carries W1 (D-ORC111). What counts as one is `readShadowDays` (ops/shadowDays.ts).
  */
-export const opsPromotionEvidenceSchema = z.object({
-  /** Act decisions (`would_act`, `acted`, `awaiting_confirm`) a person reviewed (D-ORC31). */
-  reviewed: z.number().int().nonnegative(),
-  /** Of those, how many EVERY reviewer's newest verdict said were a real problem. */
-  real: z.number().int().nonnegative(),
-  /** Calendar days the reviewed decisions span, first to last inclusive (D-ORC32). */
-  reviewedDays: z.number().int().nonnegative(),
-  /** `confirm` actions a person decided on: approved (final approval) or rejected (0701). */
-  confirmed: z.number().int().nonnegative(),
-  /** Of those, approved exactly as prepared (D-ORC32: a rejected or edited one counts against). */
-  approvedUnchanged: z.number().int().nonnegative(),
-  /** Calendar days the decided actions span, first to last inclusive (D-ORC32). */
-  confirmedDays: z.number().int().nonnegative(),
-  /** Sends the machine checker or a reviewer found harmful (D-ORC33). One is enough to refuse. */
-  harmful: z.number().int().nonnegative(),
-  /**
-   * Sends whose machine harm check is missing or could not see every fact it needs. "Zero harmful" over sends
-   * nobody could check is a number nothing measured (ORC-K4b's rule), so one is enough to refuse.
-   */
-  harmUnchecked: z.number().int().nonnegative(),
-});
-export type OpsPromotionEvidence = z.infer<typeof opsPromotionEvidenceSchema>;
+export const OPS_SHADOW_DAYS_NEEDED = 3;
 
-export type PromotionRefusal =
-  | "same_mode"
-  | "skips_a_rung"
-  | "above_risk_ceiling"
-  | "too_few_reviewed"
-  | "real_rate_below_threshold"
-  | "too_few_confirmed"
-  | "unchanged_rate_below_threshold"
-  | "span_too_short"
-  | "harmful_sends"
-  | "harm_unchecked"
-  | "evidence_inconsistent"
-  | "evidence_not_recorded";
-
-export type OpsEvidenceField = keyof OpsPromotionEvidence;
-
-/**
- * The evidence each promotion reads (D-ORC11, D-ORC32). A field the schema has no record of is passed to
- * `promotionVerdict` as UNRECORDED, and a promotion that needs it is refused `evidence_not_recorded` — never
- * counted as zero. Zero would be a lie both ways: zero reviews refuses honestly, but zero HARMFUL sends would
- * pass a check nothing measured (ORC-K4b). Since ORC-K5 (0703: `ops_reviews`, the harm checks) every field is
- * recorded; the mechanism stays for the next field a rule adds before its record exists.
- */
-export const OPS_PROMOTION_NEEDS: Readonly<Record<"confirm" | "act", readonly OpsEvidenceField[]>> = {
-  confirm: ["reviewed", "real", "reviewedDays", "harmful", "harmUnchecked"],
-  act: ["confirmed", "approvedUnchanged", "confirmedDays", "harmful", "harmUnchecked"],
-};
-
-export type PromotionVerdict = { allowed: true } | { allowed: false; refusals: PromotionRefusal[] };
-
-/**
- * May the owner move a playbook from `from` to `to`? Returns EVERY refusal, not the first, so the screen
- * can say all of what is missing at once.
- *
- * - Going DOWN is always allowed and needs no evidence: lowering a mode is the kill switch, and a kill
- *   switch that asks for numbers is not one.
- * - Going UP is one rung at a time. `off → watch` needs nothing (watch sends nothing). `watch → confirm`
- *   and `confirm → act` need their evidence.
- * - The thresholds are on the RATE itself (Q-ORC6's numbers stand, D-ORC32); the Wilson lower bound
- *   (`wilsonLowerBound`) is shown beside it so 95 of 100 reads as "at least ~89%", not used to refuse.
- * - `ceiling` is the highest risk ceiling among the playbook's actions (`modeCeilingForRisk`); promoting
- *   above it would record a mode `effectiveMode` will never honour, which is a lie on the settings page.
- * - `unrecorded` names evidence nothing in the schema records yet (`OPS_PROMOTION_NEEDS`, ORC-K4b).
- * - The preconditions that are not evidence (pilot and holdout lists, the counsel attestation, the fresh
- *   sign-in, D-ORC34) are the route's and 0703 `ops_save_settings`' — they are facts about the request, not
- *   about the playbook's record.
- */
-export function promotionVerdict(
-  from: OpsMode,
-  to: OpsMode,
-  evidence: OpsPromotionEvidence,
-  ceiling: OpsMode,
-  unrecorded: readonly OpsEvidenceField[] = [],
-): PromotionVerdict {
-  if (from === to) return { allowed: false, refusals: ["same_mode"] };
-  if (OPS_MODE_RANK[to] < OPS_MODE_RANK[from]) return { allowed: true };
-  const refusals: PromotionRefusal[] = [];
-  if (OPS_MODE_RANK[to] - OPS_MODE_RANK[from] > 1) refusals.push("skips_a_rung");
-  if (OPS_MODE_RANK[to] > OPS_MODE_RANK[ceiling]) refusals.push("above_risk_ceiling");
-  if ((to === "confirm" || to === "act") && OPS_PROMOTION_NEEDS[to].some((f) => unrecorded.includes(f))) refusals.push("evidence_not_recorded");
-  if (evidence.real > evidence.reviewed || evidence.approvedUnchanged > evidence.confirmed) refusals.push("evidence_inconsistent");
-  if (to === "confirm") {
-    const r = OPS_PROMOTION_RULES.watchToConfirm;
-    if (evidence.reviewed < r.minReviewed) refusals.push("too_few_reviewed");
-    if (evidence.reviewed === 0 || evidence.real / evidence.reviewed < r.minRealRate) refusals.push("real_rate_below_threshold");
-    if (evidence.reviewedDays < r.minSpanDays) refusals.push("span_too_short");
-  }
-  if (to === "act") {
-    const r = OPS_PROMOTION_RULES.confirmToAct;
-    if (evidence.confirmed < r.minConfirmed) refusals.push("too_few_confirmed");
-    if (evidence.confirmed === 0 || evidence.approvedUnchanged / evidence.confirmed < r.minUnchangedRate) refusals.push("unchanged_rate_below_threshold");
-    if (evidence.confirmedDays < r.minSpanDays) refusals.push("span_too_short");
-  }
-  if (to === "confirm" || to === "act") {
-    // Both rungs: zero harmful (Q-ORC6; §8.3b's first-promotion gate 3 says it for watch → confirm too), and
-    // every send checked. In Watch nothing is sent, so both are 0 there unless a reviewer flagged a send
-    // made before a demotion back to Watch.
-    const maxHarmful = to === "confirm" ? OPS_PROMOTION_RULES.watchToConfirm.maxHarmful : OPS_PROMOTION_RULES.confirmToAct.maxHarmful;
-    if (evidence.harmful > maxHarmful) refusals.push("harmful_sends");
-    if (evidence.harmUnchecked > 0) refusals.push("harm_unchecked");
-  }
-  return refusals.length ? { allowed: false, refusals } : { allowed: true };
+/** The switch position a stored mode reads as; null for `confirm`, a v1 rung no position names (D-ORC63 keeps it). */
+export function switchPosition(mode: OpsMode): OpsSwitchPosition | null {
+  return OPS_SWITCH_POSITIONS.find((p) => OPS_SWITCH_MODE[p] === mode) ?? null;
 }
 
-/**
- * The lower end of the Wilson score 95% interval for `successes` of `n` (D-ORC32) — what the promotion screen
- * shows beside each rate, so a small sample's uncertainty is on the screen: 95 of 100 is "at least ~0.888".
- * Null for n = 0 (no rate, so no bound). z = 1.96 (two-sided 95%).
- */
-export function wilsonLowerBound(successes: number, n: number, z = 1.959964): number | null {
-  if (n <= 0) return null;
-  const p = Math.min(Math.max(successes / n, 0), 1);
-  const z2 = z * z;
-  const centre = p + z2 / (2 * n);
-  const margin = z * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n));
-  return Math.max(0, (centre - margin) / (1 + z2 / n));
-}
+/** A mode change is a raise when it widens what automation may do; a raise needs a fresh sign-in, a lowering nothing. */
+export const isModeRaise = (from: OpsMode, to: OpsMode): boolean => OPS_MODE_RANK[to] > OPS_MODE_RANK[from];
 
 /**
- * The highest mode any of a playbook's actions allows — the `ceiling` argument above.
+ * The highest mode any of a playbook's actions allows (shown on the settings page as its ceiling).
  *
  * The HIGHEST, not the lowest: a fuel-exception playbook that messages a driver (`reversible`) and proposes
- * a card hold (`money`) may be promoted to `act`, because `effectiveMode` caps the card hold at `confirm`
+ * a card hold (`money`) may be switched on (`act`), because `effectiveMode` caps the card hold at `confirm`
  * per action anyway. Taking the lowest would keep the message in `confirm` for ever because of an action
  * it never calls on that run. A playbook with no actions can only observe, so its ceiling is `watch`.
  */

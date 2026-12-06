@@ -10,6 +10,7 @@ import {
   stopFooter,
   stopMcleodNote,
   type SessionCapture,
+  postsPagesNow,
 } from '@/features/loads/stopCaptureModel';
 
 function cap(slot: string, over: Partial<SessionCapture> = {}): SessionCapture {
@@ -215,5 +216,18 @@ describe('a McLeod stop (T1 N-17)', () => {
     expect(stopMcleodNote(s({ mcleod_removed_at: '2026-12-02T09:15:00Z' }), clock)).toBe('Removed in McLeod — your photos still go to the office.');
     expect(stopMcleodNote(s({ status: 'completed', actual_departure_at: '2026-12-02T09:15:00Z' }), clock)).toBeNull();
     expect(stopMcleodNote(s({}), clock)).toBeNull();
+  });
+});
+
+describe('postsPagesNow (Q-LW8, 0716)', () => {
+  it('posts a BOL page at once on a stop the server has as arrived', () => {
+    expect(postsPagesNow('arrived', 'bol', false)).toBe(true);
+  });
+  it('holds the page for Complete while the Arrive is still on the phone, or before arriving', () => {
+    expect(postsPagesNow('arrived', 'bol', true)).toBe(false);
+    expect(postsPagesNow('pending', 'bol', false)).toBe(false);
+  });
+  it('never posts a photo of a thing early: nothing reads it', () => {
+    expect(postsPagesNow('arrived', 'seal', false)).toBe(false);
   });
 });

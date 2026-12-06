@@ -2,26 +2,42 @@
 // (OPERATIONS-ORCHESTRATOR-PLAN ORC-K3): the playbooks (lane P) and, per capability, the collector's executor
 // (lane M). ONE line each when a lane ships one; the runner loads exactly these.
 //
-// ORC-P1 adds the first playbook, `idling`, in Watch. No executor is registered yet: a run records what it
-// WOULD send, and any mode above Watch holds `no_executor` (ORC-K3) until lane M's executor line lands here.
+// ORC-P1 adds the first playbook, `idling`, in Watch: a run records what it WOULD send. Lane M's
+// `messaging.notify_driver` executor is registered below, so Shadow asks its doors by precheck (D-ORC110) and a
+// mode above Watch sends through it — the mode, not a missing executor, is what keeps it from sending today.
 // ORC-K6 registers lane C's `followups.open_case` (the engine's own cases open through it, D-ORC40) and hands the
 // runner its rails (opsRails.ts: D-ORC35's suppression, D-ORC38's deferral reader).
-import { dayRangeInstants, todayInZone } from "@silvicom/shared";
+import { dayRangeInstants, idlingWorkerCard, todayInZone } from "@silvicom/shared";
 import type { Env } from "../env.js";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
 import type { Router } from "express";
 import { opsRouter, startOpsRunner, supabaseOpsStore, type AnyPlaybookRuntime, type OpsActionExecutor } from "../modules/ops/index.js";
 import { openCaseExecutor, startFollowUpLadderScheduler } from "../modules/followups/index.js";
 import { orgTimezone } from "../modules/org/index.js";
-import { operationsRouter } from "../modules/insights/index.js";
-import { feedConnectors, opsRails } from "./opsRails.js";
-import { idlingRuntime, idlingWorldReader } from "./playbooks/idling/index.js";
+import { startBriefingScheduler, type BriefingWorker } from "../modules/insights/index.js";
+import { notifyDriverExecutorFor } from "./notifyDriverExecutor.js";
+import { opsRails } from "./opsRails.js";
+import { gatherIdlingWorkerFacts, idlingEscalationTarget, idlingRuntime, idlingWorker, idlingWorldReader, readIdlingShadowComparison } from "./playbooks/idling/index.js";
+import { tiresRuntime, tiresWorldReader, trailerTiresRuntime, trailerTiresWorldReader } from "./playbooks/tires/index.js";
+import { callDriverExecutor } from "./voiceRails.js";
 
 /** The playbooks the runner loads. A function of env because a playbook's facts are read through the env's clients. */
 export function opsPlaybooks(env: Env): readonly AnyPlaybookRuntime[] {
   const admin = getSupabaseAdmin(env);
+  const store = supabaseOpsStore(admin);
   return [
-    idlingRuntime(idlingWorldReader(admin, env, supabaseOpsStore(admin))) as AnyPlaybookRuntime, // ORC-P1, Watch
+    // ORC-P1, Watch; ORC-I1: with its worker. The worker wakes only past every rail (D-ORC68) and only with an
+    // ANTHROPIC_API_KEY on the host; without one every turn falls back to the code rule (D-ORC54). Its messages are
+    // recorded as `would_act` until the playbook's mode is raised (D-ORC11) — IDLE-TEXTS stays the system of record.
+    idlingRuntime(
+      idlingWorldReader(admin, env, store),
+      idlingWorker((orgId, s, now) => gatherIdlingWorkerFacts(admin, orgId, s, now)),
+    ) as AnyPlaybookRuntime,
+    // ORC-T1 (D-ORC85, D-ORC89): truck tires on their factory TPMS, trailers on the ATIS lamp — the code rule alone,
+    // with no worker yet: a worker joins with its prompt and the recordings `lint:agent-fixtures` then requires (T1
+    // slice 3). A playbook with no settings row is in Shadow (`watch`), so these record what they would send.
+    tiresRuntime(tiresWorldReader(admin, store)) as AnyPlaybookRuntime,
+    trailerTiresRuntime(trailerTiresWorldReader(admin, store)) as AnyPlaybookRuntime,
   ];
 }
 
@@ -29,6 +45,8 @@ export function opsPlaybooks(env: Env): readonly AnyPlaybookRuntime[] {
 export function opsExecutors(env: Env): Readonly<Record<string, OpsActionExecutor>> {
   return {
     "followups.open_case": openCaseExecutor(getSupabaseAdmin(env)), // ORC-K6 (lane C's capability, D-ORC40): playbook and engine cases
+    "messaging.notify_driver": notifyDriverExecutorFor(env), // lane M (D-ORC65, D-ORC110): app + text together; Shadow asks its doors by precheck
+    "messaging.call_driver": callDriverExecutor(env), // ORC-V1 (lane V, D-ORC75): Shadow only — it rings the office test phone
   };
 }
 
@@ -53,7 +71,8 @@ export function startOrchestrator(env: Env): void {
  * so the ladder's start is here too.
  */
 export function startFollowUpLadder(env: Env): void {
-  startFollowUpLadderScheduler(env, opsPlaybooks(env).map((p) => p.contract));
+  // D-ORC117: idling's case goes to the truck's own dispatcher first (Q-ORC32's `idlingEscalationTarget`).
+  startFollowUpLadderScheduler(env, opsPlaybooks(env).map((p) => p.contract), { [idlingWorkerCard.key]: idlingEscalationTarget });
 }
 
 /**
@@ -63,15 +82,60 @@ export function startFollowUpLadder(env: Env): void {
  */
 export function opsSettingsRouter(env: Env): Router {
   let contracts: AnyPlaybookRuntime["contract"][] | null = null;
-  return opsRouter({ contracts: () => (contracts ??= opsPlaybooks(env).map((p) => p.contract)), timezone: (orgId) => orgTimezone(getSupabaseAdmin(env), orgId) });
+  let compares: ReturnType<typeof opsShadowComparisons> | null = null;
+  return opsRouter({
+    contracts: () => (contracts ??= opsPlaybooks(env).map((p) => p.contract)),
+    timezone: (orgId) => orgTimezone(getSupabaseAdmin(env), orgId),
+    shadowSince: (key) => OPS_SHADOW_COUNTS_FROM[key],
+    // D-ORC118: the page's count is stopped by the same wrong-fact reader as the email's (`opsShadowComparisons`).
+    shadowWrongFacts: (key, orgId) => {
+      const compare = (compares ??= opsShadowComparisons(env))[key];
+      return compare ? (start, end) => compare(orgId, start, end).then((c) => c.wrongFacts) : undefined;
+    },
+  });
 }
 
 /**
- * `/api/operations` — the Operations page (ORC-R2, D-ORC28), handed the same one list of playbooks as `/api/ops`, and
- * the data feeds through the seam the runner's breaker reads (`feedConnectors`, opsRails.ts), for the same reason.
- * Both are reached on first use, not at boot, so serving a request is what reads the env's clients.
+ * ORC-I2: each worker's Shadow comparison reader — what it would have done, per stop, against what the old rule it
+ * replaces did (D-ORC59 (2)). Lane P's, ONE line per playbook when it ships one, beside the playbook it measures; the
+ * briefing calls it and copies its answer. A worker without a line here is shown as "no comparison with the old rule
+ * yet". Idling's carries D-ORC118's wrong-fact count beside the three figures (`idling/shadowComparison.ts`).
  */
-export function operationsOverviewRouter(env: Env): Router {
-  let contracts: AnyPlaybookRuntime["contract"][] | null = null;
-  return operationsRouter({ contracts: () => (contracts ??= opsPlaybooks(env).map((p) => p.contract)), connectors: (orgId, now) => feedConnectors(getSupabaseAdmin(env), env)(orgId, now) });
+export function opsShadowComparisons(env: Env): Readonly<Record<string, NonNullable<BriefingWorker["compare"]>>> {
+  const admin = getSupabaseAdmin(env);
+  return {
+    idling: (orgId, start, endExclusive) => readIdlingShadowComparison(admin, orgId, start, endExclusive),
+  };
+}
+
+/**
+ * D-ORC111: per worker, the instant the release that put it in Shadow went live on production — what its Shadow days
+ * count from (`readShadowDays`). ONE line per worker, written when that release is live, with the evidence beside it;
+ * a release is not recorded anywhere the API can read (the running host knows only its own tag), so this is the one
+ * place the fact lives. A worker without a line is reported as "not counted yet", never as zero days.
+ */
+export const OPS_SHADOW_COUNTS_FROM: Readonly<Record<string, string>> = {
+  // v2026.12.05 (069554e69): the first release with W1's turn recorder (#3036) and A2's Shadow-asks-its-doors
+  // executor (#3043); `pnpm verify:live` 2026-12-05: "up since 2026-12-05T12:17:31.926Z". v2026.12.04.1 ran the
+  // turn without either, and its 21 turns on 12-04 do not count.
+  idling: "2026-12-05T12:17:31.926Z",
+};
+
+/**
+ * The briefing email's scheduler (schedulers.ts, lane `general`; ORC-R1), handed the runner's AI workers for D-ORC58's
+ * figures (ORC-R5) and ORC-I2's Shadow comparison — the one list, so a worker is measured exactly when it has runs, and
+ * insights imports no playbook. A playbook without a worker card is the code rule alone: D-ORC58 measures workers, so
+ * it is not listed.
+ */
+export function startOpsBriefings(env: Env): void {
+  let workers: BriefingWorker[] | null = null;
+  startBriefingScheduler(env, () => (workers ??= briefingWorkers(opsPlaybooks(env), opsShadowComparisons(env))));
+}
+
+/** The runner's workers as the briefing reads them: key, name, and the comparison reader registered for it, if any. */
+export function briefingWorkers(playbooks: readonly AnyPlaybookRuntime[], compare: Readonly<Record<string, NonNullable<BriefingWorker["compare"]>>>): BriefingWorker[] {
+  return playbooks.filter((p) => p.worker).map((p) => {
+    const key = p.contract.key;
+    return { key, label: p.contract.label, ...(compare[key] ? { compare: compare[key] } : {}), ...(OPS_SHADOW_COUNTS_FROM[key] ? { shadowSince: OPS_SHADOW_COUNTS_FROM[key] } : {}) };
+  });
 }

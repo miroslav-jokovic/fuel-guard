@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { DqItemState } from "@silvicom/shared";
+import type { RequirementRow } from "./requirementRow";
 import { AppIcon, AppButton as BaseButton, DataTable, type DataTableColumn } from "@silvicom/ui";
 import { ArrowDownTrayIcon, ArrowPathIcon, ClipboardDocumentCheckIcon, EyeIcon } from "@silvicom/ui/icons";
 import KebabMenu from "@/components/KebabMenu.vue";
@@ -17,34 +17,7 @@ import { formatDate } from "@/lib/format";
  * the same table. Who may record or renew is therefore the CALLER's question, passed in as
  * `canManage`: a driver's file asks the `roster` section, a truck's asks `equipment` (D-UF5).
  */
-export interface RequirementRow {
-  key: string;
-  label: string;
-  group: string;
-  state: DqItemState;
-  evidenceDate: string | null;
-  goodUntil: string | null;
-  expiryUnknown: boolean;
-  documentId: string | null;
-  documentUrl: string | null;
-  /**
-   * The 40 KB derivative for the cell (B4). An image falls back to its original until the derive job
-   * runs; a PDF has one only once its page-1 thumb is derived (D-UF10), and shows "View" until then.
-   */
-  documentThumbUrl: string | null;
-  documentIsImage: boolean;
-  /** Phase G (D-DQ15): state visible to everyone; evidence and capture hidden when THIS reader
-   *  may not read the requirement's evidence kinds — resolved by the caller, per reader. */
-  restricted: boolean;
-  /** Tracked-not-required (D8): renders only because evidence exists; labelled as such. */
-  advisory: boolean;
-  /**
-   * A line under the state, when the state alone misleads (UNIT-FILES-PLAN D-UF3): a truck's item
-   * with no paper but McLeod's typed date reads "Date only, no paper — 11/01/2026". A driver's rows
-   * never set it.
-   */
-  note?: string | null;
-}
+export type { RequirementRow } from "./requirementRow";
 
 const props = defineProps<{
   rows: RequirementRow[];

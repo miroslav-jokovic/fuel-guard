@@ -5,17 +5,20 @@ import {
   DRIVER_VERBAL_CALLS_CONSENT,
   driverTextVerbalScript,
   newestContactFacts,
+  contactAllowed,
   normalisePhone,
   type ContactChannel,
   type ContactChannelView,
   type ContactConsentFact,
   type DriverContactConsentView,
+  type DriverVerbalScript,
   type RecordVerbalConsentRequest,
 } from "@silvicom/shared";
 import { writeAudit } from "../../lib/audit.js";
 import { redactNumber } from "../../lib/sms.js";
-import { recordDriverContactConsent } from "./driverContactConsents.js";
-import { driverNumberState, type DriverLineTexter } from "./driverLine.js";
+import { driverForPhone } from "./communicationsSenders.js";
+import { readDriverContactConsents, recordDriverContactConsent } from "./driverContactConsents.js";
+import { driverNumberState, stopNumberForOffice, type DriverLineTexter, type DriverNumberState } from "./driverLine.js";
 
 /**
  * "Record verbal consent" on the driver's page (Q-ORC45 answered (a) by the owner, 2026-12-04; ORC-CN0, D-ORC72a).
@@ -39,9 +42,15 @@ import { driverNumberState, type DriverLineTexter } from "./driverLine.js";
  * Every query is org-scoped: the service role bypasses RLS.
  */
 
-export type VerbalConsentRefusal = "unknown_driver" | "no_phone" | "stopped";
+export type VerbalConsentRefusal = "unknown_driver" | "no_phone" | "stopped" | "script_changed";
 
-async function driverPhone(admin: SupabaseClient, orgId: string, driverId: string): Promise<{ found: boolean; phone: string | null }> {
+/** Who the script names and where its terms live: the carrier says its own name, the terms are on its site. */
+export interface ScriptOf {
+  carrier: string;
+  siteHost: string;
+}
+
+export async function driverPhone(admin: SupabaseClient, orgId: string, driverId: string): Promise<{ found: boolean; phone: string | null }> {
   const { data, error } = await admin.from("drivers").select("id, phone").eq("org_id", orgId).eq("id", driverId).maybeSingle();
   if (error) throw new Error(`drivers: ${error.message}`);
   const row = data as { id: string; phone: string | null } | null;
@@ -51,8 +60,20 @@ async function driverPhone(admin: SupabaseClient, orgId: string, driverId: strin
 const viewOf = (f: ContactConsentFact | undefined): ContactChannelView =>
   f ? { state: f.state, at: f.recordedAt, method: f.method } : { state: "none", at: null, method: null };
 
-/** The driver page's view: each channel's newest fact, and whether the number said STOP. Null for another carrier's driver. */
-export async function driverContactConsentView(admin: SupabaseClient, orgId: string, driverId: string): Promise<DriverContactConsentView | null> {
+/**
+ * The verbal script for this carrier, as the page shows it and as a grant stores it (audit 2026-12-04 SHOULD-FIX):
+ * built HERE, once, so the screen and the record cannot drift. Before this the page assembled its own copy with a
+ * blank carrier and the browser's host, while the grant stored the carrier's name and the configured site.
+ */
+export function verbalScript({ carrier, siteHost }: ScriptOf): DriverVerbalScript {
+  return {
+    texts: { read: driverTextVerbalScript(carrier, siteHost), confirm: DRIVER_TEXT_CONSENT.text, version: DRIVER_TEXT_CONSENT.version },
+    calls: { read: DRIVER_CALLS_QUESTION, confirm: DRIVER_VERBAL_CALLS_CONSENT.text, version: DRIVER_VERBAL_CALLS_CONSENT.version },
+  };
+}
+
+/** The driver page's view: each channel's newest fact, whether the number said STOP, and the script to read. Null for another carrier's driver. */
+export async function driverContactConsentView(admin: SupabaseClient, orgId: string, driverId: string, script: ScriptOf): Promise<DriverContactConsentView | null> {
   const { found, phone } = await driverPhone(admin, orgId, driverId);
   if (!found) return null;
   const { data, error } = await admin.from("driver_contact_consents").select("channel, state, method, phone, recorded_at")
@@ -62,14 +83,13 @@ export async function driverContactConsentView(admin: SupabaseClient, orgId: str
     .map((r): ContactConsentFact => ({ channel: r.channel, state: r.state, method: r.method, phone: r.phone, recordedAt: r.recorded_at }));
   const newest = newestContactFacts(facts);
   const lineStopped = phone ? (await driverNumberState(admin, orgId, phone)) === "stopped" : false;
-  return { phone, texts: viewOf(newest.get("texts")), calls: viewOf(newest.get("calls")), lineStopped };
+  return { phone, texts: viewOf(newest.get("texts")), calls: viewOf(newest.get("calls")), lineStopped, script: verbalScript(script) };
 }
 
 /** The words a verbal grant stores: what was read, then what the office confirmed. */
-export function verbalWords(channel: ContactChannel, carrier: string, siteHost: string): { words: string; version: string } {
-  return channel === "texts"
-    ? { words: `${driverTextVerbalScript(carrier, siteHost)}\n\n${DRIVER_TEXT_CONSENT.text}`, version: DRIVER_TEXT_CONSENT.version }
-    : { words: `${DRIVER_CALLS_QUESTION}\n\n${DRIVER_VERBAL_CALLS_CONSENT.text}`, version: DRIVER_VERBAL_CALLS_CONSENT.version };
+export function verbalWords(channel: ContactChannel, script: ScriptOf): { words: string; version: string } {
+  const step = verbalScript(script)[channel];
+  return { words: `${step.read}\n\n${step.confirm}`, version: step.version };
 }
 
 export async function recordVerbalConsent(
@@ -82,11 +102,13 @@ export async function recordVerbalConsent(
   const { found, phone } = await driverPhone(admin, ctx.orgId, driverId);
   if (!found) return { ok: false, reason: "unknown_driver" };
   if (!phone) return { ok: false, reason: "no_phone" };
+  const channels = (["texts", "calls"] as const).filter((c) => body[c]);
+  // What was read must be what is stored: a step whose version moved while the panel was open is refused whole.
+  if (channels.some((c) => body.versions[c] !== verbalScript(ctx)[c].version)) return { ok: false, reason: "script_changed" };
   if (body.texts && (await driverNumberState(admin, ctx.orgId, phone)) === "stopped") return { ok: false, reason: "stopped" };
 
-  const channels = (["texts", "calls"] as const).filter((c) => body[c]);
   for (const channel of channels) {
-    const { words, version } = verbalWords(channel, ctx.carrier, ctx.siteHost);
+    const { words, version } = verbalWords(channel, ctx);
     await recordDriverContactConsent(admin, {
       orgId: ctx.orgId, driverId, phone, channel, state: "granted", method: "verbal", words, wordsVersion: version,
       recordedBy: ctx.actorId, at: ctx.now.toISOString(),
@@ -98,5 +120,79 @@ export async function recordVerbalConsent(
     orgId: ctx.orgId, actorId: ctx.actorId, action: "driver_consent.verbal_recorded", entity: "drivers", entityId: driverId,
     meta: { channels, phone: redactNumber(phone) },
   });
-  return { ok: true, view: (await driverContactConsentView(admin, ctx.orgId, driverId))! };
+  return { ok: true, view: (await driverContactConsentView(admin, ctx.orgId, driverId, ctx))! };
+}
+
+/**
+ * "They asked us to stop" (B4; D-ORC73, FCC 26-67 "any reasonable means"): the driver told a person. One `office`
+ * revocation per channel named, with what they said and who heard it, written even when the newest fact is already
+ * a revocation (the office's hearing it is its own fact). A texts stop also stops the number on the line, so the
+ * line refuses to text it until the driver's own START — the office cannot lift what it records here.
+ */
+export async function recordOfficeStop(
+  admin: SupabaseClient,
+  ctx: { orgId: string; actorId: string; now: Date } & ScriptOf,
+  driverId: string,
+  body: { texts: boolean; calls: boolean; said: string },
+): Promise<{ ok: true; view: DriverContactConsentView } | { ok: false; reason: VerbalConsentRefusal }> {
+  const { found, phone } = await driverPhone(admin, ctx.orgId, driverId);
+  if (!found) return { ok: false, reason: "unknown_driver" };
+  if (!phone) return { ok: false, reason: "no_phone" };
+  const channels = (["texts", "calls"] as const).filter((c) => body[c]);
+  const words = body.said.trim() || `Told the office to stop ${channels.join(" and ")}.`;
+  for (const channel of channels) {
+    await recordDriverContactConsent(admin, {
+      orgId: ctx.orgId, driverId, phone, channel, state: "revoked", method: "office", words, wordsVersion: null,
+      recordedBy: ctx.actorId, at: ctx.now.toISOString(),
+    });
+  }
+  if (body.texts) await stopNumberForOffice(admin, ctx.orgId, phone, ctx.actorId, ctx.now);
+  await writeAudit(admin, {
+    orgId: ctx.orgId, actorId: ctx.actorId, action: "driver_consent.office_stop", entity: "drivers", entityId: driverId,
+    meta: { channels, phone: redactNumber(phone) },
+  });
+  return { ok: true, view: (await driverContactConsentView(admin, ctx.orgId, driverId, ctx))! };
+}
+
+/**
+ * Training's "they agreed to texts" (audit 2026-12-04 SHOULD-FIX): the training Send box shows the same filed script
+ * (D-TR19), and its tick was recorded only on the line (`driver_text_numbers`), so the driver's consent record said
+ * "not asked" for a driver the line would text. Now the tick writes the driver's texts grant FIRST — the same
+ * `verbal` grant, words and version the verbal button stores — then agrees the number; the send gate reads both.
+ *
+ * A stopped number records nothing (only their START lifts it). A grant already standing for this number is not
+ * written again: the office ticking the box on every Send is one consent, not many. A number that is no roster
+ * driver's (a phone-number recipient) has no record to write; the line's row is its only record, as before.
+ */
+export async function agreeTextsOnTheirWord(
+  admin: SupabaseClient,
+  texter: DriverLineTexter,
+  ctx: { orgId: string; actorId: string; now: Date } & ScriptOf,
+  phone: string,
+  driverId: string | null,
+): Promise<DriverNumberState> {
+  if ((await texter.state(admin, ctx.orgId, phone)) === "stopped") return "stopped";
+  const driver = driverId ?? (await driverForPhone(admin, ctx.orgId, phone, true));
+  if (driver && !contactAllowed((await readDriverContactConsents(admin, ctx.orgId, [driver])).get(driver)!, "texts", phone)) {
+    const { words, version } = verbalWords("texts", ctx);
+    await recordDriverContactConsent(admin, {
+      orgId: ctx.orgId, driverId: driver, phone, channel: "texts", state: "granted", method: "verbal", words, wordsVersion: version,
+      recordedBy: ctx.actorId, sourceRef: "training_send", at: ctx.now.toISOString(),
+    });
+  }
+  return texter.agree(admin, ctx.orgId, phone, ctx.actorId, ctx.now);
+}
+
+/**
+ * The driver line as training holds it (handed in by app.ts — training may not import messaging): the same texter,
+ * with `agree` writing the consent record too. `scriptOf` names the carrier and site the grant's words carry.
+ */
+export function trainingDriverLine(texter: DriverLineTexter, scriptOf: (admin: SupabaseClient, orgId: string) => Promise<ScriptOf>) {
+  return {
+    available: texter.available,
+    state: texter.state,
+    send: texter.send,
+    agree: async (admin: SupabaseClient, orgId: string, phone: string, actorId: string, now: Date, driverId: string | null) =>
+      agreeTextsOnTheirWord(admin, texter, { orgId, actorId, now, ...(await scriptOf(admin, orgId)) }, phone, driverId),
+  };
 }

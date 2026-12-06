@@ -12,19 +12,20 @@ import {
 } from "@silvicom/ui";
 import { matchesRecordSearch, type OpsPlaybookSettingsView, type Vehicle } from "@silvicom/shared";
 import FilterSelect from "@/components/ui/FilterSelect.vue";
+import SettingsSection from "@/components/ui/SettingsSection.vue";
 import { useVehiclesQuery } from "@/composables/useVehicles";
 import { useToastStore } from "@/stores/toast";
 import { useSaveOpsSettings } from "./useOpsSettings";
 
 /**
- * The pilot and holdout lists (D-ORC34, D-ORC44, Q-ORC5): which of the company's trucks the check may act on,
- * and which it compares them against. Leaving Watch needs both, neither empty, and no truck on both.
+ * The pilot and holdout lists (D-ORC44, D-ORC64, Q-ORC5): which of the company's trucks the check may act on,
+ * and which it compares them against. An empty pilot list (and "every truck" off) means the worker reaches no truck;
+ * the lists no longer gate the switch (0714, D-ORC50), and no truck may be on both.
  *
  * ONE answer per truck — Pilot, Holdout or neither — so a truck can never be put on both lists here; 0703
  * `ops_save_settings` refuses an overlap too, and its refusal is shown if one ever reaches it. The trucks
- * offered are the company's active ones (0703: `status = 'active'` and not winding down, the same test the
- * promotion applies). A truck already on a list that has since gone inactive stays in the table, marked, so it
- * can be taken off — the promotion would refuse it.
+ * offered are the company's active ones (0703: `status = 'active'` and not winding down). A truck already on a list
+ * that has since gone inactive stays in the table, marked, so it can be taken off.
  *
  * Who is on the lists is the owner's to confirm (Q-ORC5); P2's `selectPilot` proposes the matched pairs from
  * production data, and this page is where the confirmed list is saved.
@@ -107,15 +108,14 @@ async function onSave(): Promise<void> {
 </script>
 
 <template>
-  <DataWorkspace aria-labelledby="ops-lists-heading" data-test="ops-lists">
-    <div class="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
-      <div>
-        <h2 id="ops-lists-heading" class="text-sm font-semibold text-ink">Pilot and holdout</h2>
-        <p class="mt-1 text-sm text-ink-muted">
-          The check may act only on pilot trucks. Holdout trucks are only watched, so the difference can be measured.
-          <span class="font-medium text-ink-secondary" data-test="ops-lists-count">Pilot {{ ids("pilot").length }} · Holdout {{ ids("holdout").length }}</span>
-        </p>
-      </div>
+  <SettingsSection
+    title="Pilot and holdout"
+    description="The check may act only on pilot trucks. Holdout trucks are only watched, so the difference can be measured."
+    data-test="ops-lists"
+  >
+  <DataWorkspace aria-label="Pilot and holdout trucks">
+    <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+      <p class="text-sm text-ink-secondary" data-test="ops-lists-count">Pilot {{ ids("pilot").length }} · Holdout {{ ids("holdout").length }}</p>
       <div class="flex gap-2">
         <BaseButton :disabled="!dirty || save.isPending.value" @click="reset">Undo changes</BaseButton>
         <BaseButton variant="primary" :disabled="!dirty || save.isPending.value" data-test="ops-lists-save" @click="onSave">
@@ -167,4 +167,5 @@ async function onSave(): Promise<void> {
       </template>
     </DataTable>
   </DataWorkspace>
+  </SettingsSection>
 </template>

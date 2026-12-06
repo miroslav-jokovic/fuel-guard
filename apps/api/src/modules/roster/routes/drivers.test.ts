@@ -200,6 +200,16 @@ describe("PATCH /api/roster/drivers/:id — write gate (fleet ∪ recruitment, m
     expect((await call(path, { method: "PATCH", body: "{}", token: "admin" })).status).toBe(400);
   });
 
+  it("422 on an email whose domain is cut short, with the page's sentence (D-ORC115)", async () => {
+    for (const method of ["PATCH", "POST"]) {
+      const res = await call(method === "PATCH" ? path : "", {
+        method, body: JSON.stringify({ full_name: "A Driver", email: "driver@gmail.co" }), token: "admin",
+      });
+      expect(res.status).toBe(422);
+      expect(JSON.stringify(await res.json())).toContain('probably \\"gmail.com\\"');
+    }
+  });
+
   it("400 on a field the roster does not own", async () => {
     // `identity_source` is derived, not supplied. Strict rejection beats a silent no-op.
     const res = await call(path, { method: "PATCH", body: JSON.stringify({ identity_source: "manual" }), token: "admin" });
@@ -292,6 +302,21 @@ describe("resolveDriverUpdate — what an edit MEANS", () => {
     expect(r.patch.identity_source).toBeUndefined();
   });
 
+  it("typing an email claims the email only, never the row (D-ORC114)", () => {
+    const r = resolveDriverUpdate({ email: "whole.address@example.com" }, base, TODAY);
+    expect(r.claimedEmail).toBe(true);
+    expect(r.patch.email_source).toBe("manual");
+    expect(r.claimedFromTelematics).toBe(false);
+    expect(r.patch.identity_source).toBeUndefined();
+  });
+
+  it("clearing the email releases it to McLeod, and an edit without one leaves it alone", () => {
+    const cleared = resolveDriverUpdate({ email: null }, base, TODAY);
+    expect(cleared.claimedEmail).toBe(false);
+    expect(cleared.patch.email_source).toBeNull();
+    expect(resolveDriverUpdate({ pay_rate: 0.62 }, base, TODAY).patch).not.toHaveProperty("email_source");
+  });
+
   it("does not re-claim a row the office already owns", () => {
     const r = resolveDriverUpdate({ phone: "555-0100" }, { ...base, identity_source: "manual" }, TODAY);
     expect(r.claimedFromTelematics).toBe(false);
@@ -344,3 +369,27 @@ describe("resolveDriverUpdate — what an edit MEANS", () => {
     expect(r.patch.termination_date).toBeUndefined();
   });
 });
+
+/**
+ * The detail route's select literal and the contract it is parsed with are two lists of one shape.
+ * A column the contract carries and the select omits does not fail — it parses as its default and the
+ * page shows a blank as if it were the answer (found 2026-12-05: `archived_at`, since 0235). So the
+ * contract's keys are held to the literal; the literal may carry more (the contract is narrower).
+ */
+describe("GET /api/roster/drivers/:id — the select covers the contract", () => {
+  it("selects every column the detail contract carries", async () => {
+    const { DRIVER_DETAIL_COLS } = await import("./drivers.js");
+    const { driverDetailSchema } = await import("@silvicom/shared");
+    const selected = new Set(DRIVER_DETAIL_COLS.split(",").map((c) => c.trim()));
+    expect(Object.keys(driverDetailSchema.shape).filter((k) => !selected.has(k))).toEqual([]);
+    expect(selected.has("current_hos_vehicle")).toBe(true);
+  });
+
+  it("reads a response from before the truck was selected as no truck", async () => {
+    const { driverDetailSchema } = await import("@silvicom/shared");
+    const shape = driverDetailSchema.shape;
+    expect(shape.current_hos_vehicle.parse(undefined)).toBeNull();
+    expect(shape.current_hos_vehicle.parse("654")).toBe("654");
+  });
+});
+

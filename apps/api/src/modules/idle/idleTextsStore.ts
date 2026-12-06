@@ -211,6 +211,8 @@ export async function readDriverTextTimes(
   orgId: string,
   driverIds: readonly string[],
   sinceIso: string,
+  /** Default: every text that was not refused (Watch's would-texts too). The idling world asks for `sent` only. */
+  modes: readonly IdleTextRowMode[] = ["watch", "sent"],
 ): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>();
   if (driverIds.length === 0) return out;
@@ -219,7 +221,7 @@ export async function readDriverTextTimes(
     .select("driver_id, decided_at")
     .eq("org_id", orgId)
     .in("driver_id", [...driverIds])
-    .neq("mode", "failed")
+    .in("mode", [...modes])
     .gte("decided_at", sinceIso)
     .limit(1000);
   if (error) throw new Error(`idle_texts by driver: ${error.message}`);
@@ -271,6 +273,8 @@ export interface IdleTruck {
   unitNumber: string;
   samsaraVehicleId: string | null;
   hasApu: boolean | null;
+  /** OEM optimized idle (0048): the idling worker's `equipment.has_optimized_idle` (ORC-I1); the gate does not read it. */
+  hasOptimizedIdle: boolean | null;
 }
 
 export async function readIdleTrucks(admin: SupabaseClient, orgId: string, vehicleIds: readonly string[]): Promise<Map<string, IdleTruck>> {
@@ -278,12 +282,12 @@ export async function readIdleTrucks(admin: SupabaseClient, orgId: string, vehic
   if (vehicleIds.length === 0) return out;
   const { data, error } = await admin
     .from("vehicles")
-    .select("id, unit_number, samsara_vehicle_id, has_apu")
+    .select("id, unit_number, samsara_vehicle_id, has_apu, has_optimized_idle")
     .eq("org_id", orgId)
     .in("id", [...vehicleIds]);
   if (error) throw new Error(`vehicles for idle texts: ${error.message}`);
-  for (const v of (data ?? []) as { id: string; unit_number: string; samsara_vehicle_id: string | null; has_apu: boolean | null }[]) {
-    out.set(v.id, { id: v.id, unitNumber: v.unit_number, samsaraVehicleId: v.samsara_vehicle_id, hasApu: v.has_apu });
+  for (const v of (data ?? []) as { id: string; unit_number: string; samsara_vehicle_id: string | null; has_apu: boolean | null; has_optimized_idle: boolean | null }[]) {
+    out.set(v.id, { id: v.id, unitNumber: v.unit_number, samsaraVehicleId: v.samsara_vehicle_id, hasApu: v.has_apu, hasOptimizedIdle: v.has_optimized_idle });
   }
   return out;
 }

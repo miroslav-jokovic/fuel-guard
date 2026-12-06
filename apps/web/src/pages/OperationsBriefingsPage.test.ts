@@ -23,7 +23,7 @@ const DETAIL: BriefingDetail = {
   record: {
     version: 1, kind: "daily", period: { from: "2026-12-01", to: "2026-12-01", label: "Tuesday 12/01/2026" },
     view: { idle: null, fuelProblems: null, followUps: null, connectors: { needingAttention: 0, feeds: [] }, onCallWithoutNumber: null, idleTrucks: null,
-      tires: { trucks: 1, trailers: 0, stillOn: 1, rows: [{ kind: "truck", unit: "764", truck: null, driver: "Dee Hill", episodes: 2, hoursOn: 3.5, stillOn: true }] } },
+      tires: { trucks: 1, trailers: 0, stillOn: 1, rows: [{ kind: "truck", unit: "764", truck: null, driver: "Dee Hill", episodes: 2, hoursOn: 3.5, stillOn: true }] }, automations: null, shadow: null },
     facts: ["Period: Tuesday 12/01/2026.", "Follow-ups: 20 open (12 maintenance, 3 safety, 5 route)."],
     paragraphs: ["Twenty follow-ups are open; maintenance holds most."],
     prose: { source: "model", promptVersion: "v", model: "m", inputHash: null, requestId: null, inputTokens: 1, outputTokens: 1, fallbackReason: null },

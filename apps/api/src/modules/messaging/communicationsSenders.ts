@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { recordCommunication } from "./communications.js";
+import { recordCommunication, recordCommunicationEvent, setProviderMessageId } from "./communications.js";
 
 /**
  * The existing senders' one-line doors into the communication ledger (OPERATIONS-ORCHESTRATOR-PLAN
@@ -41,13 +41,20 @@ const tenDigits = (p: string) => p.replace(/\D/g, "").slice(-10);
  * sender does not know who it texted (the driver-operations line is keyed by number, D-TR19). Several
  * matches stay unattributed rather than guessed: a message on the wrong driver's history is worse than one
  * recorded against the number alone.
+ *
+ * `strict` (the driver line's consent gate): a read error THROWS instead of answering "nobody" — a gate that
+ * cannot tell whose number it is must not fall back to the looser number-only rule. Attribution stays lenient: a
+ * ledger row recorded against the number alone is the honest fallback there.
  */
-export async function driverForPhone(admin: SupabaseClient, orgId: string, phone: string): Promise<string | null> {
+export async function driverForPhone(admin: SupabaseClient, orgId: string, phone: string, strict = false): Promise<string | null> {
   const digits = tenDigits(phone);
   if (digits.length !== 10) return null;
   const { data, error } = await admin.from("drivers").select("id, phone")
     .eq("org_id", orgId).ilike("phone", `%${digits.slice(-4)}%`).limit(50);
-  if (error) return null;
+  if (error) {
+    if (strict) throw new Error(`drivers: ${error.message}`);
+    return null;
+  }
   const hits = ((data ?? []) as Array<{ id: string; phone: string | null }>).filter((d) => d.phone && tenDigits(d.phone) === digits);
   return hits.length === 1 ? hits[0]!.id : null;
 }
@@ -96,6 +103,63 @@ export async function recordSmsSend(admin: SupabaseClient, r: SmsSendRecord): Pr
   });
 }
 
+/**
+ * B3 (coordinator audit 2026-12-04, migration 0717): a text with a key chosen BEFORE the call — a worker's
+ * `driver_sms:<messageId>` — is written to the ledger first, strict, as `queued`, then CLAIMED with the ledger's
+ * once-per-key event (`send:attempt`, locked per message). Only the caller whose claim is written sends; a second
+ * run of the same action, at the same time or later, gets `claimed: false` and must not call Telnyx. A ledger
+ * error throws: the orchestrator does not send what it could not record (messageDriver's order, D-ORC14).
+ */
+export async function claimSmsSend(admin: SupabaseClient, r: Omit<SmsSendRecord, "ok" | "messageId" | "uncertain"> & { sourceKey: string; occurredAt: string }): Promise<{ communicationId: string; claimed: boolean }> {
+  const driverId = r.driverId ?? (r.userId ? null : await driverForPhone(admin, r.orgId, r.to));
+  const counterpart = driverId
+    ? { counterpartKind: "driver" as const, driverId }
+    : r.userId
+      ? { counterpartKind: "user" as const, counterpartId: r.userId }
+      : { counterpartKind: "address" as const };
+  const communicationId = await recordCommunication(admin, {
+    orgId: r.orgId, channel: "sms", direction: "outbound", ...counterpart, counterpartAddress: r.to,
+    templateKey: r.templateKey ?? null, body: ledgerBody(r.body, r.secret),
+    caseId: r.caseId ?? null, runId: r.runId ?? null, actionId: r.actionId ?? null,
+    provider: "telnyx", providerMessageId: null, dedupKey: r.sourceKey,
+    authorKind: r.authorKind ?? "system", authorRef: r.authorRef ?? null, firstEvent: "queued", occurredAt: r.occurredAt,
+  }, { strict: true });
+  if (!communicationId) throw new Error(`[communications] record ${r.sourceKey}: no row`);
+  const claim = await recordCommunicationEvent(admin, {
+    orgId: r.orgId, communicationId, kind: "queued", eventKey: "send:attempt", occurredAt: r.occurredAt, detail: {},
+  }, { strict: true });
+  return { communicationId, claimed: claim !== null };
+}
+
+/**
+ * Whether this ledger key was CLAIMED for sending (B3): the row alone is not enough — a row whose claim never landed
+ * (a database error between the two writes) sent nothing, and a retry must claim and send it, not call it a replay.
+ */
+export async function smsSendClaimed(admin: SupabaseClient, orgId: string, sourceKey: string): Promise<string | null> {
+  const { data, error } = await admin.from("communications").select("id").eq("org_id", orgId).eq("dedup_key", sourceKey).maybeSingle();
+  if (error) throw new Error(`communications: ${error.message}`);
+  const id = (data as { id: string } | null)?.id;
+  if (!id) return null;
+  const ev = await admin.from("communication_events").select("id")
+    .eq("org_id", orgId).eq("communication_id", id).eq("event_key", "send:attempt").limit(1);
+  if (ev.error) throw new Error(`communication_events: ${ev.error.message}`);
+  return (ev.data ?? []).length > 0 ? id : null;
+}
+
+/**
+ * What Telnyx answered, on the row `claimSmsSend` wrote: its id set once (what the delivery receipt names, 0717)
+ * and `sent`; or `failed` when it certainly did not go. An uncertain answer writes nothing: the row stays
+ * `queued`, which is the truth. Non-strict: the text has already gone or not; a ledger hiccup here is logged.
+ */
+export async function settleSmsSend(admin: SupabaseClient, orgId: string, communicationId: string, outcome: { ok: boolean; uncertain: boolean; messageId?: string | null }, at: string): Promise<void> {
+  if (outcome.uncertain) return;
+  if (outcome.ok && outcome.messageId) await setProviderMessageId(admin, orgId, communicationId, outcome.messageId);
+  await recordCommunicationEvent(admin, {
+    orgId, communicationId, kind: outcome.ok ? "sent" : "failed", eventKey: outcome.ok ? "telnyx:accepted" : "telnyx:refused",
+    occurredAt: at, detail: {},
+  });
+}
+
 export interface EmailSendRecord {
   orgId: string;
   driverId: string;
@@ -105,6 +169,10 @@ export interface EmailSendRecord {
   ok: boolean;
   templateKey?: string | null;
   secret?: string;
+  /** A key the caller chose (ORC-CN1b: one per consent link), so the row can be found again; else a random one. */
+  dedupKey?: string;
+  /** The office member who pressed Send; absent = the system sent it. */
+  actorId?: string;
 }
 
 /** A mail to an applicant or driver (Brevo). Office mail is not a communication with a person outside. */
@@ -113,7 +181,8 @@ export async function recordEmailSend(admin: SupabaseClient, r: EmailSendRecord)
     orgId: r.orgId, channel: "email", direction: "outbound", counterpartKind: "driver", driverId: r.driverId,
     counterpartAddress: r.to, templateKey: r.templateKey ?? null,
     subject: redactLinks(r.subject).slice(0, 300), body: ledgerBody(r.text, r.secret).slice(0, 20_000),
-    provider: "brevo", dedupKey: `email:${randomUUID()}`, authorKind: "system", firstEvent: r.ok ? "sent" : "failed",
+    provider: "brevo", dedupKey: r.dedupKey ?? `email:${randomUUID()}`,
+    authorKind: r.actorId ? "user" : "system", authorRef: r.actorId ?? null, firstEvent: r.ok ? "sent" : "failed",
   });
 }
 

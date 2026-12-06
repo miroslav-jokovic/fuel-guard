@@ -78,6 +78,8 @@ export const GOVERNED: ReadonlyArray<{ method: "GET"; path: string; tier: Samsar
   { method: "GET", path: "/fleet/vehicles/stats", tier: "level_two", readBy: "idling (readIdleLiveStats, readVehicleNow)" },
   // Our yards, read at most hourly per org (`yardFences`).
   { method: "GET", path: "/addresses", tier: "level_two", readBy: "idling (readSamsaraAddresses)" },
+  // ORC-P3: the truck TPMS poll the `tires` playbook reads (tirePressureFeed.ts), ~10 requests every five minutes.
+  { method: "GET", path: "/readings/latest", tier: "level_two", readBy: "tires (syncTirePressure)" },
 ];
 
 /** The tier of a request this governor manages, or null for one it lets through. */

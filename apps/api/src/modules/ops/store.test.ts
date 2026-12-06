@@ -14,9 +14,17 @@ describe("ops store (ORC-K3) — org-scoped, and the global switch fails closed"
     await store.readStep(ORG, run, "message_driver", 1);
     await store.countSteps(ORG, "idling", ["acted"], "2026-12-03T06:00:00Z", "d1");
     await store.countWaits(ORG, run, new Date("2026-12-03T15:00:00Z"));
+    await store.lastActAt(ORG, run);
     await store.runsForSources(ORG, "idling", "idle_episode", ["e1"], "2026-12-03T00:00:00Z");
     await store.recentActs(ORG, "idling", ["would_act"], "2026-12-03T00:00:00Z");
     expectOrgScoped(rec, ORG, { exempt: ["ops_global_switch"] });
+  });
+
+  it("the wake sweep calls 0725 with its look-back and events, keys only where named, and carries each woken run's own org (ORC-W2)", async () => {
+    const rec = createSupabaseRecorder({ rpc: { ops_wake_from_events: [{ org_id: ORG, run_id: run.id, run_created_at: run.created_at, event_id: "e1", event_kind: "completed", event_key: "call:summary", playbook_key: "idling" }] } });
+    const woke = await supabaseOpsStore(rec.client).wakeFromEvents("2026-12-03T14:50:00Z", [{ kind: "replied" }, { kind: "completed", key: "call:summary" }]);
+    expect(rec.rpcs()).toEqual([{ fn: "ops_wake_from_events", args: { p_since: "2026-12-03T14:50:00Z", p_events: [{ kind: "replied" }, { kind: "completed", key: "call:summary" }] } }]);
+    expect(woke).toEqual([{ orgId: ORG, runId: run.id, eventId: "e1", eventKind: "completed", eventKey: "call:summary", playbookKey: "idling" }]);
   });
 
   it("the switches read the playbook's row and the org cap row together, and the fleet-wide act (ORC-K6)", async () => {
@@ -30,7 +38,7 @@ describe("ops store (ORC-K3) — org-scoped, and the global switch fails closed"
       },
     });
     expect(await supabaseOpsStore(rec.client).readSwitches(ORG, "idling")).toEqual({
-      globalDisabled: false, playbookMode: "act", orgCap: "confirm", pilotVehicleIds: ["v1"], holdoutVehicleIds: [], pilotAll: true, limits: { perOrgPerDay: 5 },
+      globalDisabled: false, unreadable: false, playbookMode: "act", orgCap: "confirm", pilotVehicleIds: ["v1"], holdoutVehicleIds: [], pilotAll: true, limits: { perOrgPerDay: 5 },
     });
   });
 
@@ -40,7 +48,10 @@ describe("ops store (ORC-K3) — org-scoped, and the global switch fails closed"
     ["the switch is on", { data: [{ disabled: true }] }],
   ])("global switch reads DISABLED when %s", async (_why, fixture) => {
     const rec = createSupabaseRecorder({ tables: { ops_global_switch: fixture } });
-    expect((await supabaseOpsStore(rec.client).readSwitches(ORG, "idling")).globalDisabled).toBe(true);
+    const sw = await supabaseOpsStore(rec.client).readSwitches(ORG, "idling");
+    expect(sw.globalDisabled).toBe(true);
+    // Only a FAILED read is unreadable (the runner holds on it); a missing row or the switch on is a real "off".
+    expect(sw.unreadable).toBe("error" in fixture);
   });
 
   it("a settle names the version it read, so a stale runner's settle is refused in SQL", async () => {
@@ -111,5 +122,16 @@ describe("ops store (ORC-K3) — org-scoped, and the global switch fails closed"
     expect(await store.recentActs(ORG, "idling", ["would_act"], "2026-12-02T15:00:00Z")).toHaveLength(1001);
     expect(await store.runsForSources(ORG, "idling", "idle_episode", ["e1"], "2026-12-02T15:00:00Z")).toHaveLength(1001);
     expectOrgScoped(rec, ORG);
+  });
+
+  it("a turn step goes through 0715 ops_record_turn, which also counts its tokens into the month; other kinds through ops_record_step", async () => {
+    const rec = createSupabaseRecorder({ rpc: () => [{ step_id: "s1", replayed: false }] });
+    const store = supabaseOpsStore(rec.client);
+    const ai = { model: "claude-opus-5-5", requestedModel: "claude-opus-5-5", promptVersion: 1, inputTokens: 10, cacheReadTokens: 20, cacheWriteTokens: 0, outputTokens: 5, costMicroUsd: 1, latencyMs: 9, stopReason: "tool_use", fellBack: false, toolErrors: 0 };
+    await store.recordStep({ orgId: ORG, run, stepKey: "turn_1", attempt: 1, kind: "turn", outcome: "done", principal: "policy:idling", ai, detail: { round: 1 } });
+    await store.recordStep({ orgId: ORG, run, stepKey: "decide", attempt: 1, kind: "decide", outcome: "done", principal: "policy:idling" });
+    expect(rec.rpcs().map((r) => r.fn)).toEqual(["ops_record_turn", "ops_record_step"]);
+    expect(rec.rpcs()[0]!.args).toMatchObject({ p_org: ORG, p_run: run.id, p_step_key: "turn_1", p_outcome: "done", p_ai: ai, p_playbook_version: 1 });
+    expect(rec.rpcs()[0]!.args).not.toHaveProperty("p_kind");
   });
 });

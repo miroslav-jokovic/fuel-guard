@@ -48,7 +48,7 @@ function desk() {
 const inserts = (rec: ReturnType<typeof desk>["rec"]) => rec.writtenRows("follow_ups").filter((r) => "rule_key" in r);
 
 describe("a driver's STOP opens a case for the people who manage the driver (Q-ORC22)", () => {
-  it("a STOP to an idling text opens one idling case on the maintenance desk, about the driver, through followups.open_case", async () => {
+  it("a STOP to an idling text opens one idling case on the dispatch desk, about the driver, through followups.open_case", async () => {
     const { rec } = desk();
     expect(await openDriverStopCases(rec.client, [stop()], "in-1", NOW)).toBe(1);
     expect(inserts(rec)).toHaveLength(1);
@@ -57,7 +57,7 @@ describe("a driver's STOP opens a case for the people who manage the driver (Q-O
       subject_samsara_id: "sd-42", subject_name: "Ana Petrovic", status: "new", source_kind: null, run_id: null,
     });
     // The desk is derived from the category, never chosen here.
-    expect(FOLLOW_UP_CATEGORY_SECTION[inserts(rec)[0]!.category as "idling"]).toBe("maintenance");
+    expect(FOLLOW_UP_CATEGORY_SECTION[inserts(rec)[0]!.category as "idling"]).toBe("dispatch");
     expect(rec.writtenRows("audit_logs")[0]).toMatchObject({ org_id: ORG, action: "followups.case_opened", actor_id: null });
     expectOrgScoped(rec, ORG);
   });

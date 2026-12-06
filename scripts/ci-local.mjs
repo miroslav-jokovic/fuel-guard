@@ -47,6 +47,8 @@ const CONDITIONS = {
   "github.event_name == 'pull_request'": true,
   "runner.environment == 'github-hosted'": false,
   "!cancelled() && needs.plan.outputs.reuse != 'true'": true,
+  // A local run is never the release PR (main → production), so its skip never applies here.
+  "!cancelled() && needs.plan.outputs.reuse != 'true' && github.head_ref != 'main'": true,
 };
 
 /** `${{ }}` expressions in env and run lines. Functions are evaluated once, on first use. */

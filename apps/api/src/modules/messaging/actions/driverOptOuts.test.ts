@@ -15,7 +15,7 @@ const COMM = "66666666-6666-4666-8666-666666666666";
 const NOW = new Date("2026-12-02T18:00:00Z"); // noon Central, inside the texting hours
 const env = testEnv({ SMS_PROVIDER: "telnyx", TELNYX_API_KEY: "k", TELNYX_DRIVERS_FROM: "+13125559999" });
 const texter = driverLineTexter(async () => ["America/Chicago"]);
-const ctx = { orgId: ORG, policyRef: "policy:idling", now: NOW };
+const ctx = { orgId: ORG, carrier: "Silvicom Inc", policyRef: "policy:idling", now: NOW };
 const text = "Truck 765 has idled 40 min — please shut it down.";
 
 type Fact = { category: string; state: "opted_out" | "resumed"; source: string; recorded_at: string };
@@ -26,12 +26,15 @@ function world(facts: Fact[], opts: { prior?: boolean } = {}) {
     tables: {
       driver_message_optouts: facts.map((f) => ({ driver_id: DRIVER, ...f })),
       communications: opts.prior ? [{ id: COMM }] : [],
+      // B3: a text already sent carries its claim (`send:attempt`); a row alone is not a send.
+      communication_events: opts.prior ? [{ id: "ev-claim" }] : [],
       drivers: [{ id: DRIVER, user_id: DRIVER_USER, phone: "(312) 555-0100" }],
       device_push_tokens: [{ user_id: DRIVER_USER, last_seen_at: "2026-12-02T12:00:00Z" }],
       memberships: [],
       thread_participants: [],
       messages: [],
       driver_text_numbers: [{ id: "n1", stopped_at: null }],
+      driver_contact_consents: [{ org_id: ORG, driver_id: DRIVER, phone: "+13125550100", channel: "texts", state: "granted", method: "verbal", recorded_at: "2026-12-01T00:00:00Z" }],
     },
     rpc: (fn) => (fn === "record_communication" ? COMM : fn === "emit_notification" ? "n" : fn === "record_communication_event" ? "ev" : null),
   });

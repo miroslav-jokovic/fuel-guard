@@ -58,6 +58,60 @@ export const briefingTiresViewSchema = z.object({
 });
 export type BriefingTiresView = z.infer<typeof briefingTiresViewSchema>;
 
+/** One AI worker's week (D-ORC58): every count is the engine's step records, read by `ops/weekReads.ts`. */
+export const briefingWorkerWeekSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  /** Where its switch stands now (D-ORC50); null for a mode the switch has no position for (`confirm`). */
+  position: z.enum(["off", "shadow", "on"]).nullable(),
+  closedAlone: count,
+  closedLegit: count,
+  escalated: count,
+  reopened: count,
+  fallbackTurns: count,
+  aiCostUsd: moneySchema,
+});
+export type BriefingWorkerWeek = z.infer<typeof briefingWorkerWeekSchema>;
+
+export const briefingAutomationsViewSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  workers: z.array(briefingWorkerWeekSchema),
+});
+export type BriefingAutomationsView = z.infer<typeof briefingAutomationsViewSchema>;
+
+/**
+ * ORC-I2 (D-ORC59 (2)): per worker standing in Shadow, the period's per-stop comparison of what it would have done
+ * against what the old rule it replaces actually did — read by the worker's own comparison reader (lane P's, one per
+ * playbook, handed in by orchestration/opsRegistry.ts; this side never restates it) — plus its fallback turns and AI
+ * cost from the engine's step records (`ops/weekReads.ts`, the same reader as D-ORC58's figures).
+ */
+export const briefingShadowWorkerSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  /**
+   * Null while the worker has no comparison reader registered: the email says so rather than showing zeros.
+   * `wrongFacts` (D-ORC118, lane P's check): would-be texts and calls whose facts did not match the records; null
+   * while the reader does not check, so the email says nothing rather than a false zero.
+   */
+  comparison: z.object({ agreed: count, workerOnly: count, ruleOnly: count, wrongFacts: count.nullable().default(null) }).nullable(),
+  fallbackTurns: count,
+  aiCostUsd: moneySchema,
+  /**
+   * The weekly briefing's line: carrier days in Shadow on production (`readShadowDays`: begun after the release that
+   * put the worker in Shadow went live, a turn that day, the switch at Shadow all day), over the four weeks to the
+   * period's end, against `OPS_SHADOW_DAYS_NEEDED`. `since` is that release's carrier day; null when no release is
+   * named yet (then `counted` is 0 and the line says it is not counted). Null in the daily. `wrongFactOn` (D-ORC118):
+   * the latest carrier day since that release with a wrong-fact case; then `counted` is 0 and the line says the count
+   * restarted, until the release that fixes it is declared.
+   */
+  shadowDays: z.object({ counted: count, since: z.string().nullable(), wrongFactOn: z.string().nullable().default(null) }).nullable(),
+});
+export type BriefingShadowWorker = z.infer<typeof briefingShadowWorkerSchema>;
+
+export const briefingShadowViewSchema = z.object({ from: z.string(), to: z.string(), workers: z.array(briefingShadowWorkerSchema) });
+export type BriefingShadowView = z.infer<typeof briefingShadowViewSchema>;
+
 export const briefingViewSchema = z.object({
   idle: z
     .object({
@@ -98,6 +152,17 @@ export const briefingViewSchema = z.object({
    * open the Follow-ups desk, where those warnings are worked. Null otherwise, and before 2026-12-04.
    */
   tires: briefingTiresViewSchema.nullable().default(null),
+  /**
+   * D-ORC58's measure, per AI worker, over the seven carrier days ending on the period's last day (ORC-R5) — to a
+   * reader who can open Settings › Automations, where each worker is switched; `aiCostUsd` null without
+   * `accounting`. Null otherwise, and on every briefing stored before 2026-12-05.
+   */
+  automations: briefingAutomationsViewSchema.nullable().default(null),
+  /**
+   * ORC-I2's daily Shadow comparison (and, weekly, the Shadow-day count) — to the same readers as `automations`, with
+   * `aiCostUsd` null without `accounting`. Null when no worker stands in Shadow, and before 2026-12-05.
+   */
+  shadow: briefingShadowViewSchema.nullable().default(null),
 });
 export type BriefingView = z.infer<typeof briefingViewSchema>;
 

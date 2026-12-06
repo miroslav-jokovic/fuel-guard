@@ -62,3 +62,5 @@ export { assistantDriverFiles, driverFilesCapability, DRIVER_FILE_STATES } from 
 export { DRIVER_FILES_DATASET, readDriverFilesDataset } from "./assistantDriverFilesDataset.js";
 // Ask 360's `find_documents` (owner 2026-12-01): papers on file, offered as Download buttons in the chat.
 export { assistantFindDocuments, findDocumentsTool, type DocumentCaller } from "./assistantFindDocuments.js";
+// S8g (Q-DA4): a driver's med card or CDL photo becomes one row of paper intake's review queue.
+export { queueDriverPaper } from "./intake/driverPaper.js";

@@ -31,16 +31,21 @@ import { followUpAlertDoors } from "./followUpDesks.js";
  * category for the ladder (D-ORC22). The description says both, so the Settings card does not claim to
  * steer the warning desk's bell.
  *
+ * ── THE TRUCK'S OWN DISPATCHER FIRST (D-ORC117, coordinator ruling 2026-12-05) ──────────────────────
+ * A third relation, `truck_dispatcher` (the catalogue's own, home time's): the case's own person, named by the
+ * playbook (idling: `idlingEscalationTarget`), told alone on the owner rung (`ownerFirst`, followUpEscalation.ts).
+ * The role hears only if that person does not act within the rung's minutes. By bell, like the role.
+ *
  * Literal routes, not alertRouting.ts's `on()`: that file imports this one.
  */
-const bell = (key: "escalation_role" | "on_call") => ({ recipientKind: "relation", recipientKey: key, channel: "bell", enabled: true }) as const;
+const bell = (key: "escalation_role" | "on_call" | "truck_dispatcher") => ({ recipientKind: "relation", recipientKey: key, channel: "bell", enabled: true }) as const;
 
 export const FOLLOW_UP_ALERTS = [
   {
     key: "follow_up_urgent",
     label: "Urgent follow-ups",
     description:
-      "A follow-up an automatic check opened is still unresolved and climbs a rung of its escalation ladder: the role that rung names is told, and for a critical one the safety managers and admins on call, by text too, day or night. An urgent Samsara warning rings everyone on the desk on its own.",
+      "A follow-up an automatic check opened is still unresolved and climbs a rung of its escalation ladder: the truck's own dispatcher first where there is one, then the role that rung names, and for a critical one the safety managers and admins on call, by text too, day or night. An urgent Samsara warning rings everyone on the desk on its own.",
     action: "Open the case's Follow-ups desk in Silvicom 360.",
     // Each EVENT names its case's own desk — and for an urgent case the on-call desk — as its audience
     // (`followUpAlertAudience`, ORC-K6b), and its link opens that desk (`followUpEntityType`, notificationRoute.ts).
@@ -49,8 +54,8 @@ export const FOLLOW_UP_ALERTS = [
     section: null,
     doors: followUpAlertDoors(),
     plural: "follow-ups",
-    relations: ["escalation_role", "on_call"],
-    defaults: [bell("escalation_role"), bell("on_call"), { recipientKind: "relation", recipientKey: "on_call", channel: "sms", enabled: true }],
+    relations: ["truck_dispatcher", "escalation_role", "on_call"],
+    defaults: [bell("truck_dispatcher"), bell("escalation_role"), bell("on_call"), { recipientKind: "relation", recipientKey: "on_call", channel: "sms", enabled: true }],
     mandatory: true,
   },
 ] as const;

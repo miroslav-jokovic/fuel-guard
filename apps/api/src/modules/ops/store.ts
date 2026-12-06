@@ -6,7 +6,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { OpsActionEventType, OpsActionStatus, OpsMode, OpsRunOutcome, OpsRunState, OpsStepKind, OpsStepOutcome } from "@silvicom/shared";
 import { countActs, countExpiredLeases, deferAction, readHarmCasesDue, readPendingActions } from "./storeRails.js";
-import { readRecentActs, readRunsForSources } from "./storeReads.js";
+import { readRecentActs, readRunsForSources, readTurnCostSince } from "./storeReads.js";
+import { countElapsedWaits, readLastActAt, wakeFromEvents, type OpsWake } from "./wakes.js";
+import type { OpsWakeEvent } from "@silvicom/shared";
 
 export interface OpsRunRow {
   id: string;
@@ -46,6 +48,8 @@ export interface OpsStepInput {
   principal?: string | null;
   factsHash?: string | null;
   actionId?: string | null;
+  /** A `turn` step's model usage (D-ORC67, `opsTurnAiSchema`); 0691's `ai` column, unwritten before ORC-W1. */
+  ai?: Record<string, unknown> | null;
   detail?: Record<string, unknown> | null;
 }
 
@@ -95,6 +99,12 @@ export interface OpsHarmCaseDue {
 export interface OpsSwitches {
   /** `ops.disabled` (0700). True when the row could not be read — fail closed. */
   globalDisabled: boolean;
+  /**
+   * The global switch's read FAILED (an error, not an absent row). `globalDisabled` is still true, so nothing acts;
+   * this says why, so the runner holds and rechecks instead of cancelling every run in the tick on one failed read
+   * (audit 2026-12-04). Absent = readable.
+   */
+  unreadable?: boolean;
   playbookMode: OpsMode | null;
   orgCap: OpsMode | null;
   pilotVehicleIds: string[];
@@ -109,6 +119,8 @@ export interface OpsStore {
   claimRuns(worker: string, limit: number, leaseSeconds: number): Promise<OpsRunRow[]>;
   settleRun(run: OpsRunRow, worker: string, s: OpsSettle): Promise<void>;
   recordStep(s: OpsStepInput): Promise<{ stepId: string; replayed: boolean }>;
+  /** D-ORC67: what the org's model turns cost since `since` (micro-dollars) — the daily budget, derived, no ledger. */
+  turnCostSince(orgId: string, since: string): Promise<number>;
   openAction(a: { orgId: string; run: OpsRunRow; stepKey: string; attempt: number; capability: string; principal: string; request: Record<string, unknown> }): Promise<{ actionId: string; status: OpsActionStatus; replayed: boolean }>;
   readAction(orgId: string, actionId: string): Promise<{ status: OpsActionStatus; approvedBy: string | null } | null>;
   actionTransition(orgId: string, actionId: string, event: OpsActionEventType, result?: Record<string, unknown> | null, error?: string | null): Promise<OpsActionStatus>;
@@ -151,8 +163,17 @@ export interface OpsStore {
    * ELAPSED waits of a run — its cycle is this + 1, the attempt every action key of the cycle uses. Only a
    * wait whose due time has passed counts: the wait step is written before the run is settled, so a process
    * that dies between the two must find the SAME cycle on replay, not the next one (which would act again).
+   * ORC-W2: a wait cut short by a later wake (`wake_<event>` step) is over too — the woken cycle is a new one
+   * (wakes.ts `countElapsedWaits`).
    */
   countWaits(orgId: string, run: OpsRunRow, now: Date): Promise<number>;
+  /**
+   * ORC-W2 (0725): makes due now every sleeping run whose communication got a matching event since `since` (a text reply,
+   * a call's summary) — fleet-wide, once per event.
+   */
+  wakeFromEvents(since: string, events: readonly OpsWakeEvent[]): Promise<OpsWake[]>;
+  /** ORC-W2: when the run last acted (`acted` / `would_act`), or null — what a woken turn's `resolved` must post-date. */
+  lastActAt(orgId: string, run: OpsRunRow): Promise<string | null>;
   /**
    * The run's newest `verify` decision (ORC-K5): its hold reason (null = it acted) and facts hash. A verify step
    * stores its facts only when one of the two changed (D-ORC31 "changed verify steps"), so a minute-by-minute
@@ -190,6 +211,56 @@ const fail = (what: string, error: { message: string } | null): never => {
   throw new Error(`ops store: ${what} failed: ${error?.message ?? "no data"}`);
 };
 
+/** Every step kind but `turn`: 0691 `ops_record_step`, idempotent per (run, step key, attempt). */
+async function recordPlainStep(admin: SupabaseClient, s: OpsStepInput): Promise<{ stepId: string; replayed: boolean }> {
+  const { data, error } = await admin.rpc("ops_record_step", {
+    p_org: s.orgId,
+    p_run: s.run.id,
+    p_run_created_at: s.run.created_at,
+    p_step_key: s.stepKey,
+    p_attempt: s.attempt,
+    p_kind: s.kind,
+    p_outcome: s.outcome,
+    p_playbook_version: s.run.playbook_version,
+    p_hold_reason: s.holdReason ?? null,
+    p_mode: s.mode ?? null,
+    p_principal: s.principal ?? null,
+    p_facts_hash: s.factsHash ?? null,
+    p_action: s.actionId ?? null,
+    p_ai: s.ai ?? null,
+    p_detail: s.detail ?? null,
+  });
+  const row = (Array.isArray(data) ? data[0] : data) as { step_id: string; replayed: boolean } | null;
+  if (error || !row) return fail("ops_record_step", error);
+  return { stepId: row.step_id, replayed: row.replayed };
+}
+
+/**
+ * A model turn's step goes through 0715 `ops_record_turn`, which writes the `turn` step AND adds its tokens to
+ * `org_usage_month` in one transaction, once per step key (a replayed turn counts nothing twice) — so the month's AI
+ * usage counts the workers as it counts Ask 360 (D-ORC67). Every other step kind is `ops_record_step`'s.
+ */
+async function recordTurnStep(admin: SupabaseClient, s: OpsStepInput): Promise<{ stepId: string; replayed: boolean }> {
+  const { data, error } = await admin.rpc("ops_record_turn", {
+    p_org: s.orgId,
+    p_run: s.run.id,
+    p_run_created_at: s.run.created_at,
+    p_step_key: s.stepKey,
+    p_attempt: s.attempt,
+    p_outcome: s.outcome,
+    p_playbook_version: s.run.playbook_version,
+    p_ai: s.ai ?? null,
+    p_hold_reason: s.holdReason ?? null,
+    p_mode: s.mode ?? null,
+    p_principal: s.principal ?? null,
+    p_facts_hash: s.factsHash ?? null,
+    p_detail: s.detail ?? null,
+  });
+  const row = (Array.isArray(data) ? data[0] : data) as { step_id: string; replayed: boolean } | null;
+  if (error || !row) return fail("ops_record_turn", error);
+  return { stepId: row.step_id, replayed: row.replayed };
+}
+
 export function supabaseOpsStore(admin: SupabaseClient): OpsStore {
   return {
     async ensurePartitions() {
@@ -218,27 +289,9 @@ export function supabaseOpsStore(admin: SupabaseClient): OpsStore {
       if (error) fail(`ops_settle_run(${s.event})`, error);
     },
 
-    async recordStep(s) {
-      const { data, error } = await admin.rpc("ops_record_step", {
-        p_org: s.orgId,
-        p_run: s.run.id,
-        p_run_created_at: s.run.created_at,
-        p_step_key: s.stepKey,
-        p_attempt: s.attempt,
-        p_kind: s.kind,
-        p_outcome: s.outcome,
-        p_playbook_version: s.run.playbook_version,
-        p_hold_reason: s.holdReason ?? null,
-        p_mode: s.mode ?? null,
-        p_principal: s.principal ?? null,
-        p_facts_hash: s.factsHash ?? null,
-        p_action: s.actionId ?? null,
-        p_detail: s.detail ?? null,
-      });
-      const row = (Array.isArray(data) ? data[0] : data) as { step_id: string; replayed: boolean } | null;
-      if (error || !row) return fail("ops_record_step", error);
-      return { stepId: row.step_id, replayed: row.replayed };
-    },
+    recordStep: (s) => (s.kind === "turn" ? recordTurnStep(admin, s) : recordPlainStep(admin, s)),
+
+    turnCostSince: (orgId, since) => readTurnCostSince(admin, orgId, since),
 
     async openAction(a) {
       const { data, error } = await admin.rpc("ops_open_action", {
@@ -283,6 +336,7 @@ export function supabaseOpsStore(admin: SupabaseClient): OpsStore {
       return {
         // No row, or an error reading it, is "disabled": a kill switch that fails open is not one.
         globalDisabled: global.error !== null || g === null || g.disabled,
+        unreadable: global.error !== null,
         playbookMode: own?.mode ?? null,
         orgCap: cap?.mode ?? null,
         pilotVehicleIds: own?.pilot_vehicle_ids ?? [],
@@ -372,18 +426,9 @@ export function supabaseOpsStore(admin: SupabaseClient): OpsStore {
       return { replayed: row.replayed, demoted: row.demoted };
     },
 
-    async countWaits(orgId, run, now) {
-      const { count, error } = await admin
-        .from("ops_playbook_steps")
-        .select("id", { count: "exact", head: true })
-        .eq("org_id", orgId)
-        .eq("run_id", run.id)
-        .eq("run_created_at", run.created_at)
-        .eq("kind", "wait")
-        .lte("detail->>dueAt", now.toISOString());
-      if (error) fail("count waits", error);
-      return count ?? 0;
-    },
+    countWaits: (orgId, run, now) => countElapsedWaits(admin, orgId, run, now),
+    wakeFromEvents: (since, events) => wakeFromEvents(admin, since, events),
+    lastActAt: (orgId, run) => readLastActAt(admin, orgId, run),
   };
 }
 

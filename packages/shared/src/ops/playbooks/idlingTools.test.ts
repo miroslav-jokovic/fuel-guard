@@ -1,17 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { IDLE_THRESHOLD_DEFAULTS } from "../../idleScoring.js";
 import { AT_STOP_EXCUSED_MIN, IDLE_TEXT_HOLDS, SLEEPER_COLD_F, type IdleTextFacts } from "../../idleTexts.js";
-import { IDLING_HOLDS, type IdlingFacts } from "./idling.js";
+import { IDLING_HOLDS } from "./idling.js";
+import type { OpenIdlingFacts } from "./idlingTools.js";
 import { IDLING_LEGIT_REASONS, IDLING_READ_TOOLS, idlingPolicy, ruleAnswer, stopContext, driverOnTruck } from "./idlingTools.js";
 
 // ORC-I1's read tools (D-ORC69: the policy is read, not restated). The replay over the real corpus is
 // apps/api/src/orchestration/playbooks/idling/idlingTools.replay.test.ts.
 
 const NOW = new Date("2026-12-01T17:00:00Z");
-const ELGIN = { lat: 42.0372, lng: -88.2812 };
+const ELGIN = { lat: 40, lng: -100 };
 const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
 
-function facts(over: Partial<IdleTextFacts> = {}): IdlingFacts {
+function facts(over: Partial<IdleTextFacts> = {}): OpenIdlingFacts {
   return {
     open: true, position: { sampledAt: ago(0.2) }, driverId: "d", carrier: "C", unitNumber: "816", idleMinutes: 25,
     gate: {
@@ -60,6 +61,16 @@ describe("the read tools", () => {
     const out = stopContext(facts({ stops: [near] }));
     expect(out.load_stops[0]).toMatchObject({ within_stop_radius: true });
     expect(out.load_stops[0]!.distance_m).toBeGreaterThan(400);
+  });
+
+  // The 2026-12-05 Shadow day: truck 701 was 70 m from a stop whose appointment was two days off, and the worker
+  // closed it as "at a stop". Near is not enough: the stop excuses only inside its time window, as the rule says.
+  it("a stop that is near but whose appointment is days away does not count as at the stop now; one due within the window does", () => {
+    const days = new Date(NOW.getTime() + 2 * 24 * 60 * 60_000).toISOString();
+    const far = { lat: ELGIN.lat + 0.0006, lng: ELGIN.lng, arrivedOrDueAt: days, leftOrEndsAt: days, arrivedNotDeparted: false };
+    const due = { ...far, arrivedOrDueAt: ago(10), leftOrEndsAt: null };
+    const out = stopContext(facts({ stops: [far, due] }));
+    expect(out.load_stops.map((s) => [s.within_stop_radius, s.counts_as_at_stop_now])).toEqual([[true, false], [true, true]]);
   });
 
   it("reports the fixed rule's answer in its own words", () => {

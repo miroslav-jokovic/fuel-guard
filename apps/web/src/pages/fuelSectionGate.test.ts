@@ -111,25 +111,27 @@ describe("VehicleDetailPage — fuel history follows the fuel section", () => {
 });
 
 describe("DriverDetailPage — fuel history follows the fuel section", () => {
-  it("sends no fuel_transactions request and shows no fuel card to a role with fuel none", async () => {
+  // Since DRIVER-PAGE-REDESIGN-PLAN DP4 fuel is its own TAB, mounted only while open: a role without
+  // fuel gets no tab at all, and even a fuel reader sends no fills request until they open it.
+  it("sends no fuel_transactions request and draws no Fuel tab for a role with fuel none, even at ?section=fuel", async () => {
     fuelAccess = "none";
-    const w = await mountPage(DriverDetailPage, "/drivers/d-1", "/drivers/:id");
+    const w = await mountPage(DriverDetailPage, "/drivers/d-1?section=fuel", "/drivers/:id");
     expect(tables).not.toContain("fuel_transactions");
-    expect(w.find("#section-fuel").exists()).toBe(false);
+    expect(w.findAll("[role=tab]").map((t) => t.text())).not.toContain("Fuel");
     expect(w.text()).not.toContain("Recent fills");
     expect(w.text()).not.toContain("MPG on this driver's fills");
   });
   it("keeps the driver's status badge when the fuel stats are withheld", async () => {
     fuelAccess = "none";
     const w = await mountPage(DriverDetailPage, "/drivers/d-1", "/drivers/:id");
-    expect(w.text()).toContain("Driver summary");
-    expect(w.text().toLowerCase()).toContain("active");
+    expect(w.find("header").text().toLowerCase()).toContain("active");
   });
-  it("still reads and shows fuel history to a view-only role", async () => {
+  it("reads no fills on Overview, and reads and shows them to a view-only role on the Fuel tab", async () => {
     fuelAccess = "view";
-    const w = await mountPage(DriverDetailPage, "/drivers/d-1", "/drivers/:id");
+    await mountPage(DriverDetailPage, "/drivers/d-1", "/drivers/:id");
+    expect(tables).not.toContain("fuel_transactions");
+    const w = await mountPage(DriverDetailPage, "/drivers/d-1?section=fuel", "/drivers/:id");
     expect(tables).toContain("fuel_transactions");
-    expect(w.find("#section-fuel").exists()).toBe(true);
     expect(w.text()).toContain("MPG on this driver's fills");
   });
 });

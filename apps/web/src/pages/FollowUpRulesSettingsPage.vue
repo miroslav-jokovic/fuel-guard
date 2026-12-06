@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SettingsSection from "@/components/ui/SettingsSection.vue";
 import { computed, ref } from "vue";
 import { FOLLOW_UP_CATEGORY_LABELS, type FollowUpRuleView } from "@silvicom/shared";
 import { AppBadge, AppButton, AppCallout, DataTable, QueryState, type DataTableColumn } from "@silvicom/ui";
@@ -85,11 +86,7 @@ const ruleOf = (r: unknown) => r as FollowUpRuleView;
           Samsara did not answer, so its alerts are not listed. The rules below still apply; try again in a few minutes to see the alerts.
         </AppCallout>
 
-        <section v-for="group in groups" :key="group.id" :aria-labelledby="group.id" class="space-y-3">
-          <div>
-            <h2 :id="group.id" class="text-lg font-semibold text-ink">{{ group.title }}</h2>
-            <p class="text-sm text-ink-muted">{{ group.hint }}</p>
-          </div>
+        <SettingsSection v-for="group in groups" :key="group.id" heading="title" :title="group.title" :description="group.hint">
           <!-- ui-adoption: unpaged — 8 fixed kinds and one row per Samsara alert (17 on 2026-11-26). -->
           <DataTable :columns="columns" :rows="group.rows" row-key="key" empty-text="Samsara has no alerts set up." @row-click="editing = ruleOf($event)">
             <template #cell-label="{ row }">
@@ -117,7 +114,7 @@ const ruleOf = (r: unknown) => r as FollowUpRuleView;
               </KebabMenu>
             </template>
           </DataTable>
-        </section>
+        </SettingsSection>
       </template>
     </QueryState>
     <FollowUpRuleDrawer :rule="editing" @close="editing = null" />

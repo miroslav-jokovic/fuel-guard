@@ -1,6 +1,6 @@
 import { computed, type Ref } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
-import type { DriverContactConsentView, RecordVerbalConsentRequest } from "@silvicom/shared";
+import type { DriverConsentBulkPlan, DriverConsentBulkResult, DriverConsentBulkScope, DriverConsentFormState, DriverConsentLinkView, DriverContactConsentView, RecordOfficeStopRequest, RecordVerbalConsentRequest } from "@silvicom/shared";
 import { apiFetch } from "@/lib/api";
 
 /**
@@ -30,5 +30,72 @@ export function useRecordVerbalConsent() {
       return res.data;
     },
     onSuccess: (view, p) => qc.setQueryData(key(p.driverId), view),
+  });
+}
+
+/** ORC-CN1: a private link to the signed form, for the office to hand over. Replaces the driver's open link. */
+export function useMakeConsentLink() {
+  return useMutation({
+    mutationFn: async (driverId: string): Promise<DriverConsentLinkView> => {
+      const res = await apiFetch<DriverConsentLinkView>(`/api/driver-consent/${driverId}/link`, { method: "POST" });
+      if (!res.ok || !res.data) throw new Error(res.error?.message ?? "Could not make the link.");
+      return res.data;
+    },
+  });
+}
+
+/** B4: the driver told the office to stop texts, calls or both. Recorded as their word; only their START lifts a texts stop. */
+export function useRecordOfficeStop() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (p: { driverId: string; input: RecordOfficeStopRequest }): Promise<DriverContactConsentView> => {
+      const res = await apiFetch<DriverContactConsentView>(`/api/driver-consent/${p.driverId}/stop`, { method: "POST", body: p.input });
+      if (!res.ok || !res.data) throw new Error(res.error?.message ?? "Could not record it.");
+      return res.data;
+    },
+    onSuccess: (view, p) => qc.setQueryData(["driver-consent", p.driverId], view),
+  });
+}
+
+/** ORC-CN1b: email the driver a new link to the signed form; the panel's form status updates from the answer. */
+export function useSendConsentForm() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (driverId: string): Promise<DriverConsentFormState> => {
+      const res = await apiFetch<DriverConsentFormState>(`/api/driver-consent/${driverId}/send`, { method: "POST" });
+      if (!res.ok || !res.data) throw new Error(res.error?.message ?? "The form was not sent.");
+      return res.data;
+    },
+    onSuccess: (form, driverId) =>
+      qc.setQueryData(key(driverId), (v: DriverContactConsentView | undefined) => (v ? { ...v, form } : v)),
+  });
+}
+
+/**
+ * ORC-CN1b/CN1c: who a bulk send would email and who it would skip, for the scope the dialog holds — every unsigned
+ * driver, or the ones ticked on the list. Null while the dialog is closed. Read fresh each time it opens.
+ */
+export function useConsentFormPlan(scope: Ref<DriverConsentBulkScope | null>) {
+  return useQuery({
+    queryKey: computed(() => ["driver-consent", "forms", "plan", scope.value] as const),
+    enabled: computed(() => scope.value !== null),
+    staleTime: 0,
+    queryFn: async (): Promise<DriverConsentBulkPlan> => {
+      const res = await apiFetch<DriverConsentBulkPlan>("/api/driver-consent/forms/plan", { method: "POST", body: scope.value ?? undefined });
+      if (!res.ok || !res.data) throw new Error(res.error?.message ?? "Could not count the drivers.");
+      return res.data;
+    },
+  });
+}
+
+export function useSendConsentForms() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (scope: DriverConsentBulkScope): Promise<DriverConsentBulkResult> => {
+      const res = await apiFetch<DriverConsentBulkResult>("/api/driver-consent/forms/send", { method: "POST", body: scope });
+      if (!res.ok || !res.data) throw new Error(res.error?.message ?? "The forms were not sent.");
+      return res.data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["driver-consent"] }),
   });
 }

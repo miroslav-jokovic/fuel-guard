@@ -129,6 +129,23 @@ jobs:
             echo "No proof for ${GITHUB_SHA::7}'s tree — running everything."
           fi
 
+  # ── THE RELEASE PR (main → production) runs the gates and nothing else (2026-12-04) ─────────────
+  # release-candidate.yml keeps one PR open from main to production, so every merge to main moves its
+  # head and starts this workflow a second time for a commit main's own push run is already testing.
+  # Measured 2026-12-03/04 over 700 runs and 4,544 jobs: 61 such runs in ~25 h, 44 of them cancelled
+  # by the next merge after taking runners, and 20% of ALL the account's runner minutes — while the
+  # account sat at or near its 40-concurrent-job ceiling 39% of its busy time, so feature PRs queued
+  # behind it (per-run worst queue median 154 s, p90 450 s). Nothing reads those heavy results:
+  # require-ci-green drops release-PR runs on purpose (its 2026-10-05 note), production's ruleset
+  # requires no status check, and the release approval reads reviews and console approvals only.
+  #
+  # So on that PR — the only PR whose head branch is main — the heavy jobs, native-android and
+  # `build` are skipped (`github.head_ref != 'main'` in their `if:`). `gates` STILL RUNS: its
+  # migration-ordering step checks the release merge by merge (MIGRATION_ORDERING_MERGES_TO below),
+  # which nothing else does. Main's push run remains the record for every commit on main, and the
+  # nightly still runs everything. Hotfix PRs (hotfix/<topic> → production) are unaffected: their head
+  # is not main.
+
   # ── Static gates ──────────────────────────────────────────────────────────────────────────────
   # Every check that reads source and answers in seconds. They share a runner because together they
   # are ~95s; giving each its own would spend more on runner start-up than the checks themselves
@@ -466,7 +483,7 @@ jobs:
   # duplication this removed.
   typecheck:
     needs: plan
-    if: ${{ !cancelled() && needs.plan.outputs.reuse != 'true' }}
+    if: ${{ !cancelled() && needs.plan.outputs.reuse != 'true' && github.head_ref != 'main' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
@@ -480,7 +497,7 @@ jobs:
   # tests read apps/web/dist, which only exists after a build. This is the only job that builds.
   bundle:
     needs: plan
-    if: ${{ !cancelled() && needs.plan.outputs.reuse != 'true' }}
+    if: ${{ !cancelled() && needs.plan.outputs.reuse != 'true' && github.head_ref != 'main' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     env:
       VITE_SUPABASE_URL: https://example.supabase.co
@@ -551,7 +568,7 @@ jobs:
   # sees a matrix job as failed if any one shard failed.
   test-api:
     needs: plan
-    if: ${{ !cancelled() && needs.plan.outputs.reuse != 'true' }}
+    if: ${{ !cancelled() && needs.plan.outputs.reuse != 'true' && github.head_ref != 'main' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
@@ -574,7 +591,7 @@ jobs:
 
   test-web:
     needs: plan
-    if: ${{ !cancelled() && needs.plan.outputs.reuse != 'true' }}
+    if: ${{ !cancelled() && needs.plan.outputs.reuse != 'true' && github.head_ref != 'main' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
@@ -597,7 +614,7 @@ jobs:
   # `lint:tests` exists to catch one level down, at the file.
   test-packages:
     needs: plan
-    if: ${{ !cancelled() && needs.plan.outputs.reuse != 'true' }}
+    if: ${{ !cancelled() && needs.plan.outputs.reuse != 'true' && github.head_ref != 'main' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
@@ -617,7 +634,7 @@ jobs:
   # 153 matrices. Each matrix's seconds are in its shard's summary, for rebalancing.
   matrices:
     needs: plan
-    if: ${{ !cancelled() && needs.plan.outputs.reuse != 'true' }}
+    if: ${{ !cancelled() && needs.plan.outputs.reuse != 'true' && github.head_ref != 'main' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
@@ -687,6 +704,8 @@ jobs:
   # driver's JS — app.config.ts imports only node:fs and expo/config — and shared changes with most
   # contract work, so listing it would give back most of the saving for no coverage.
   native-android:
+    # Not on the release PR (main → production): see "THE RELEASE PR" above `gates`.
+    if: github.head_ref != 'main'
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     env:
       NATIVE_INPUTS: >-
@@ -885,8 +904,13 @@ jobs:
   # a successful `plan` said the tree was already proven, and nowhere else; native-android never.
   # `plan`'s own result is not a verdict — skipped on a PR, and if it breaks, its answer is
   # ignored and the heavy jobs (which then ran) decide. Everything else must be `success`, as before.
+  #
+  # Skipped on the release PR (main → production), and only there: the heavy jobs it would judge do
+  # not run on that PR (see "THE RELEASE PR" above `gates`), production's ruleset requires no status
+  # check, and a `ci/tested-tree` posted from a run that tested only the gates would be a false proof.
+  # Leaving the verdict script itself untouched keeps scripts/check-ci-verdict.sh's cases true as written.
   build:
-    if: always()
+    if: always() && github.head_ref != 'main'
     needs: [plan, gates, typecheck, bundle, test-api, test-web, test-packages, matrices, native-android]
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:

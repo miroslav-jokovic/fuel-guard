@@ -58,7 +58,7 @@ describe("ops readers (ORC-K4a) — what the desk asks of the engine", () => {
       },
     });
     const runs = await readRunsForCases(rec.client, ORG, [R1, R2, R3, R1]);
-    expect(runs.get(R1)).toEqual({ state: "waiting", outcome: null, recheckDueAt: "2026-12-03T14:35:00Z", stillPresent: true, playbookKey: "idling", reason: null });
+    expect(runs.get(R1)).toEqual({ state: "waiting", outcome: null, recheckDueAt: "2026-12-03T14:35:00Z", stillPresent: true, playbookKey: "idling", reason: null, vehicleId: null });
     expect(runs.get(R2)).toMatchObject({ recheckDueAt: "2026-12-03T15:05:00Z", stillPresent: null });
     expect(runs.get(R3)).toMatchObject({ state: "resolved", outcome: "fixed", stillPresent: false });
 
@@ -127,9 +127,28 @@ describe("ops readers (ORC-K4a) — what the desk asks of the engine", () => {
     // The driver id and anything a later writer adds (a phone here) never reach a screen.
     expect(t!.steps[1]).toEqual({
       id: "s2", kind: "act", outcome: "would_act", holdReason: null, stepKey: "first", attempt: 1, mode: "watch", principal: "policy:idling", actionId: null, createdAt: "2026-12-03T14:20:01Z",
-      detail: { capability: "messaging.message_driver" },
+      detail: { capability: "messaging.message_driver" }, worker: null,
     });
     expect(rec.forTable("ops_playbook_steps")[0]!.ops).toContainEqual({ method: "order", args: ["created_at", { ascending: false }] });
+  });
+
+  it("an AI worker's decide step reaches the desk as its typed record, never its fact ids (ORC-C5)", async () => {
+    const rec = createSupabaseRecorder({
+      tables: {
+        ops_playbook_runs: [{ id: R1, created_at: "2026-12-03T14:00:00Z", playbook_key: "idling", playbook_version: 3, state: "held", outcome: null, reason: "worker_escalated", due_at: "2026-12-03T14:30:00Z", ended_at: null }],
+        ops_playbook_steps: [
+          {
+            id: "w1", kind: "decide", outcome: "done", hold_reason: null, step_key: "decide", attempt: 1, mode: "watch", principal: "policy:idling", action_id: null, created_at: "2026-12-03T14:30:00Z",
+            detail: { playbook: "idling", decision: { outcome: "legit", reason: "stated_mechanical_reason", factIds: ["vehicle_now#1"], summary: "APU is down." } },
+          },
+        ],
+      },
+    });
+    const t = await readRunTimeline(rec.client, ORG, R1);
+    expect(opsRunTimelineSchema.parse(t)).toEqual(t);
+    expect(t!.steps[0]!.worker).toMatchObject({ factCount: 1, decision: { outcome: "legit", reason: "stated_mechanical_reason", summary: "APU is down." } });
+    expect(JSON.stringify(t)).not.toContain("vehicle_now#1");
+    expectOrgScoped(rec, ORG);
   });
 
   it("a timeline past its cap keeps the latest steps and says it is cut; a run this org does not own is null", async () => {

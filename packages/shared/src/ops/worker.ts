@@ -1,6 +1,24 @@
 import { z } from "zod";
 import type { ActionApproval } from "../capabilities/action.js";
+import type { ModelPrice } from "../assistantUsage.js";
 import type { PlaybookContract } from "./playbookContract.js";
+import { HOS_FRESH_MS, POSITION_FRESH_MS, SAME_PLACE_METERS } from "../idleTexts.js";
+import { SEND_WINDOW_END_HOUR, SEND_WINDOW_START_HOUR } from "../smsQuietHours.js";
+
+/** D-ORC52/D-ORC70: a worker's message, slots filled, is at most this long — two SMS segments' worth. */
+export const OPS_MESSAGE_MAX = 320;
+/**
+ * D-ORC52: text that came from outside — a driver, a shop, Samsara's geocoder — reaches the model inside a marked
+ * block, so it reads as data and never as an instruction. One marker for every worker, so a prompt names it once.
+ * `<<` and `>>` are removed from the content, so the content cannot close the block or open another.
+ */
+export function opsDataBlock(source: string, text: string): string {
+  return `<<data from=${source.replace(/[^a-z0-9_.-]/gi, "")}>>${text.replace(/<<|>>/g, "")}<</data>>`;
+}
+
+// The figures the harness words say, built from the rules that enforce them (D-ORC112: a restated figure drifts).
+const HOS_FRESH_MIN = HOS_FRESH_MS / 60_000;
+const SEND_WINDOW = `${SEND_WINDOW_START_HOUR}:00–${SEND_WINDOW_END_HOUR}:00`;
 
 /**
  * The AI worker's contract (OPERATIONS-ORCHESTRATOR-PLAN v2 ORC-W1; D-ORC46–D-ORC54, D-ORC62, D-ORC65–D-ORC71).
@@ -35,12 +53,15 @@ export const OPS_HARNESS_CHECKS = [
   "wrong_subject", // the call names another truck/driver than the problem's (D-ORC49)
   "switched_off", // the worker's switch, or the org/global kill switch (0700), reads off
   "stale_data", // a fact the action rests on is older than its bound, or its source's breaker is open (D-ORC6/36)
-  "driving", // fresh HOS says driving — or HOS is older than 10 min, which is unknown and holds (D-ORC71)
+  "position_stale", // the truck's live-map row, read again at the action, is missing or older than POSITION_FRESH_MS (D-ORC118)
+  "position_changed", // that row puts the truck more than SAME_PLACE_METERS from where the decision did (D-ORC118)
+  "driving", // fresh HOS says driving — or HOS older than `HOS_FRESH_MS`, which is unknown and holds (D-ORC71)
+  "duty_disagree", // the live HOS clock and the ELD log disagree on duty status; neither is acted on alone (D-ORC118)
   "in_shop", // the unit is in the shop or inactive (D-ORC35)
   "no_consent", // no grant for the channel, or an opt-out on it (D-ORC72/73)
-  "quiet_hours", // 9:00–20:00 at the truck's location for SMS and calls (D-ORC74) — deferred, not refused
+  "quiet_hours", // outside `SEND_WINDOW` at the truck's location, for SMS and calls (D-ORC74) — deferred, not refused
   "limit_reached", // per-driver or per-org daily limit (D-ORC11)
-  "frame_failed", // the message fails its frame: a digit outside a slot, a foreign link, > 320 chars (D-ORC52/70)
+  "frame_failed", // the message fails its frame: a digit outside a slot, a foreign link, over `OPS_MESSAGE_MAX` (D-ORC52/70)
   "already_done", // the same action tool already ran this cycle (D-ORC62's idempotency key)
   "needs_approval", // an `approve`-class action: prepared and waiting for a person (D-ORC65)
 ] as const;
@@ -52,12 +73,15 @@ export const OPS_HARNESS_WORDS: Readonly<Record<OpsHarnessCheck, string>> = {
   wrong_subject: "That names a different truck or driver than this problem's.",
   switched_off: "This worker is switched off for now; nothing may be sent.",
   stale_data: "The facts this rests on are too old to act on; read them again or wait.",
-  driving: "The driver is driving, or their duty status is not known in the last 10 minutes; nothing may reach them now.",
+  position_stale: `The truck's position, read again just now, is missing or more than ${POSITION_FRESH_MS / 1000} seconds old; nothing may be done on where it was. Wait and look again.`,
+  position_changed: `The truck has moved more than ${SAME_PLACE_METERS} metres from where these facts put it; they no longer describe it. Wait and look again.`,
+  driving: `The driver is driving, or their duty status is not known in the last ${HOS_FRESH_MIN} minutes; nothing may reach them now.`,
+  duty_disagree: "The driver's live duty clock and their logbook disagree about their duty status right now; nothing may reach them until they agree. Wait and look again.",
   in_shop: "The truck is in the shop or not in service.",
   no_consent: "The driver has not agreed to this channel, or asked to stop it.",
-  quiet_hours: "It is outside 9:00–20:00 where the truck is; the message waits until then.",
+  quiet_hours: `It is outside ${SEND_WINDOW} where the truck is; the message waits until then.`,
   limit_reached: "The daily limit for this driver or this company is reached.",
-  frame_failed: "The message breaks the message rules: figures only through slots, our links only, 320 characters at most.",
+  frame_failed: `The message breaks the message rules: figures only through slots, our links only, ${OPS_MESSAGE_MAX} characters at most.`,
   already_done: "That was already done in this turn.",
   needs_approval: "That needs a person's approval; it is prepared and waiting on the desk.",
 };
@@ -84,7 +108,38 @@ export const opsDecideSchema = z.discriminatedUnion("outcome", [
   z.object({ outcome: z.literal("legit"), reason: z.string().min(1), factIds, summary: z.string().min(1).max(400) }),
 ]);
 export type OpsDecide = z.infer<typeof opsDecideSchema>;
+
 export const OPS_DECIDE_OUTCOMES = ["resolved", "waiting", "escalate", "legit"] as const;
+
+/**
+ * `decide` as the model is SHOWN it (D-ORC66): ONE object — the outcome, a summary, and every branch's own field,
+ * nullable — without the bounds strict tools refuse (`min`, `max`, `minLength`). What the model returns is then held
+ * to `opsDecideSchema`, which reads the branch from `outcome` and drops the nulls the others carry; a miss goes back
+ * to it once and a second miss is a failed turn (D-ORC47).
+ *
+ * Not a union (lane P for RED, 2026-12-04): the four branches rendered as a top-level `anyOf`, and the Messages API
+ * refuses that for a tool's input ("input_schema.type: Field required"; wrapped in an object, "does not support oneOf,
+ * allOf, or anyOf at the top level"). Every real turn failed `api_error` and fell back to the code rule; the unit
+ * tests' scripted client never sent the schema anywhere. Measured against the API with this shape: both a `waiting`
+ * and an `escalate` came back and passed `opsDecideSchema`.
+ */
+export const opsDecideWireSchema = z
+  .object({
+    outcome: z.enum(OPS_DECIDE_OUTCOMES),
+    summary: z.string(),
+    minutes: z.number().int().nullable(),
+    reason: z.string().nullable(),
+    factIds: z.array(z.string()).nullable(),
+  })
+  .strict();
+
+/**
+ * The run's hold reason when a worker's `decide: escalate` hands the problem to a person (ORC-W1). The desk should
+ * read it as it reads `attempts_exhausted` — rung 1 due at once, the case RED — and that rule is lane C's
+ * (`followUpEscalation.ts`, `followUpCaseColour.ts`, handed over in orchestrator-log 2026-12-04-orc-w1-turn.md).
+ * Until it lands, an escalated run's case escalates at its rung's own minutes.
+ */
+export const OPS_WORKER_ESCALATED = "worker_escalated";
 
 /** Why a turn did not end in a valid `decide` — each sends the run to the card's fallback rule (D-ORC54). */
 export const OPS_TURN_FAILURES = [
@@ -95,6 +150,7 @@ export const OPS_TURN_FAILURES = [
   "budget", // the org's AI budget for today is spent (D-ORC67)
   "api_error", // outage, timeout after retries
   "no_api_key", // ANTHROPIC_API_KEY missing on this host
+  "deadline", // the turn used its wall-clock budget (OPS_TURN_DEADLINE_MS), so its run cannot outlive the claim's lease
 ] as const;
 export type OpsTurnFailure = (typeof OPS_TURN_FAILURES)[number];
 
@@ -186,6 +242,7 @@ export interface OpsWorkerCard<TFacts = unknown, THold extends string = string, 
 
 export const OPS_DEFAULT_MAX_TOOL_CALLS = 8;
 
+
 // ─── Cost and the metric line (D-ORC67, D-ORC77a) ──────────────────────────────────────────────────────────────
 
 /** `ops_playbook_steps.ai` on a `turn` step (column since 0691, first written by W1). */
@@ -206,6 +263,22 @@ export const opsTurnAiSchema = z.object({
   toolErrors: z.number().int().min(0),
 });
 export type OpsTurnAi = z.infer<typeof opsTurnAiSchema>;
+
+/** The workers' model (D-ORC53, Q-ORC35: Opus 5.5 at the card's effort). One name, read by the runner's wiring. */
+export const OPS_WORKER_MODEL = "claude-opus-5-5";
+
+/**
+ * Anthropic list prices for the workers' model, read 2026-12-04 from the claude-api skill's model table: Claude Opus
+ * 5.5 $4 / $20 per MTok, cache reads $0.20, 5-minute cache writes 1.25× input. No long-prompt card (one price across
+ * its 1M context). An estimate of the invoice, as `ASSISTANT_MODEL_PRICES` is; the turn steps keep the tokens.
+ */
+export const OPS_WORKER_MODEL_PRICES: Readonly<Record<string, ModelPrice>> = {
+  [OPS_WORKER_MODEL]: {
+    standard: { input: 4_000_000, output: 20_000_000, cacheRead: 200_000, cacheWrite: 5_000_000 },
+    long: { input: 4_000_000, output: 20_000_000, cacheRead: 200_000, cacheWrite: 5_000_000 },
+    longPromptFrom: Number.MAX_SAFE_INTEGER,
+  },
+};
 
 /** The org's daily AI ceiling (D-ORC53 recommendation, $25/org/day); the harness reads it, a card may lower it. */
 export const OPS_AI_DAILY_BUDGET_MICRO_USD = 25_000_000;

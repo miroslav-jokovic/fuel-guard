@@ -23,5 +23,5 @@ export { readDashboardSummary } from "./dashboardSummary.js";
  */
 export { briefingsRouter } from "./briefings/routes.js";
 export { startBriefingScheduler } from "./briefings/scheduler.js";
+export type { BriefingWorker } from "./briefings/figures.js"; // ORC-I2: the seam lane P's comparison reader plugs into
 // The Operations page (ORC-R2, D-ORC28): every check's mode and day, the open cases' colours, the feeds the checks read.
-export { operationsRouter, type OperationsOverviewDeps } from "./briefings/overview.js";

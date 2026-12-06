@@ -1,4 +1,4 @@
-// The settings, promotion and confirmation reads and writes (OPERATIONS-ORCHESTRATOR-PLAN ORC-K4b). Every
+// The settings, switch and confirmation reads and writes (OPERATIONS-ORCHESTRATOR-PLAN ORC-K4b). Every
 // write goes through one of 0701's two functions, so a mode never changes without its `ops_promotions` row
 // and a confirmation never moves an action without moving its run.
 //
@@ -7,7 +7,7 @@
 // that says what is not recorded" and "a safety manager confirms a held action on the safety desk"
 // (`expectOrgScoped`).
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { wilsonLowerBound, type OpsActionStatus, type OpsEvidenceView, type OpsMode, type OpsPromotionEvidence, type OpsRunState, type OpsSettingsPatch } from "@silvicom/shared";
+import { type OpsActionStatus, type OpsMode, type OpsRunState, type OpsSettingsPatch } from "@silvicom/shared";
 
 /** A refusal from 0701's functions, by Postgres errcode — the route maps it to a status. */
 export class OpsWriteRefused extends Error {
@@ -145,62 +145,4 @@ export async function decideAction(
   const row = (Array.isArray(data) ? data[0] : data) as { action_status: OpsActionStatus; run_state: OpsRunState; approvals: number } | null;
   if (!row) return fail("ops_confirm_action", null);
   return { actionStatus: row.action_status, runState: row.run_state, approvals: row.approvals };
-}
-
-/**
- * The promotion evidence (D-ORC11, D-ORC26, D-ORC32) from when the playbook entered `mode`, for the versions
- * whose decisions count (`evidenceVersions`). Every count is 0703 `ops_promotion_evidence`'s — what each means
- * is defined there, once — and the Wilson lower bound is put beside each rate here, so the screen shows a
- * small sample's uncertainty (D-ORC32). Since ORC-K5 every field is recorded, so `unrecorded` is empty; it
- * stays in the view for the next rule whose record is not built yet (ORC-K4b).
- */
-export async function readPromotionEvidence(
-  admin: SupabaseClient,
-  orgId: string,
-  playbook: { key: string; versions: { from: number; to: number } },
-  mode: OpsMode,
-  timezone: string,
-): Promise<OpsEvidenceView> {
-  const { data: entered, error: enteredError } = await admin
-    .from("ops_promotions")
-    .select("created_at")
-    .eq("org_id", orgId)
-    .eq("playbook_key", playbook.key)
-    .eq("to_mode", mode)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (enteredError) fail("read ops_promotions", enteredError);
-  const since = (entered as { created_at: string } | null)?.created_at ?? null;
-
-  const { data, error } = await admin.rpc("ops_promotion_evidence", {
-    p_org: orgId,
-    p_playbook: playbook.key,
-    p_version_from: playbook.versions.from,
-    p_version_to: playbook.versions.to,
-    p_since: since,
-    p_tz: timezone,
-  });
-  if (error) fail("ops_promotion_evidence", error);
-  type Row = { reviewed: number; judged_real: number; reviewed_days: number; confirmed: number; approved_unchanged: number; confirmed_days: number; harmful_sends: number; harm_unchecked: number; expired: number };
-  const row = (Array.isArray(data) ? data[0] : data) as Row | null;
-  if (!row) return fail("ops_promotion_evidence", null);
-  const counts: OpsPromotionEvidence = {
-    reviewed: row.reviewed,
-    real: row.judged_real,
-    reviewedDays: row.reviewed_days,
-    confirmed: row.confirmed,
-    approvedUnchanged: row.approved_unchanged,
-    confirmedDays: row.confirmed_days,
-    harmful: row.harmful_sends,
-    harmUnchecked: row.harm_unchecked,
-  };
-  return {
-    counts,
-    unrecorded: [],
-    since,
-    versions: playbook.versions,
-    lowerBound: { real: wilsonLowerBound(counts.real, counts.reviewed), approvedUnchanged: wilsonLowerBound(counts.approvedUnchanged, counts.confirmed) },
-    expired: row.expired,
-  };
 }

@@ -11,6 +11,7 @@ import { formatDate } from "@/lib/format";
 import { useToastStore } from "@/stores/toast";
 import { fetchPieceUrl, pagesLabel, usePaperBatch, useUploadStack } from "@/features/roster/usePaperIntake";
 import PaperReviewDrawer from "@/features/roster/PaperReviewDrawer.vue";
+import DriverSentPapers from "@/features/roster/DriverSentPapers.vue";
 
 /**
  * Drivers › Upload scanned files (DRIVER-PAPER-INTAKE-PLAN PI4). The office drops the PDFs the Brother
@@ -22,6 +23,9 @@ import PaperReviewDrawer from "@/features/roster/PaperReviewDrawer.vue";
  *
  * The drop's id is in the URL (`?batch=`), so a reload, a second tab or a link to a colleague shows the
  * same drop; a new drop on a page with no batch starts one.
+ *
+ * Above the drop, the med card and CDL photos drivers sent from the app (DOC2): the same review queue, the same
+ * drawer, shown only while something waits.
  */
 const route = useRoute();
 const router = useRouter();
@@ -116,6 +120,8 @@ async function view(i: PaperIntakeItemDto): Promise<void> {
       description="Upload the PDFs the scanner saved: several driver folders per file, each under its cover sheet. Each paper is found and listed for you to check. Nothing is filed until somebody does."
     />
 
+    <DriverSentPapers />
+
     <BaseCard>
       <FileDropzone
         accept="application/pdf,.pdf"
@@ -179,7 +185,13 @@ async function view(i: PaperIntakeItemDto): Promise<void> {
       </DataTable>
     </template>
 
-    <PaperReviewDrawer :open="reviewing !== null" :item="reviewing" @close="reviewing = null" @view="view" />
+    <PaperReviewDrawer
+      :open="reviewing !== null"
+      :item="reviewing"
+      :where="reviewing ? pagesLabel(reviewing.pages) : ''"
+      @close="reviewing = null"
+      @view="reviewing && view(reviewing)"
+    />
 
     <SlideOver :open="viewing !== null" size="xl" :title="viewing?.title ?? 'Scan'" @close="viewing = null">
       <iframe v-if="viewing" :src="viewing.url" title="Scanned pages" class="h-[80vh] w-full rounded-control ring-1 ring-edge" />

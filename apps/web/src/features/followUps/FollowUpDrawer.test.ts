@@ -230,7 +230,7 @@ describe("the follow-up drawer's case (ORC-C3)", () => {
   it("shows the run working the case: where it stands, and its steps with the re-checks folded", () => {
     const before = detail.run;
     const step = (id: string, kind: "detect" | "verify", outcome: "done" | "held", holdReason: string | null, createdAt: string) => ({
-      id, kind, outcome, holdReason, stepKey: kind, attempt: 1, mode: "watch" as const, principal: "policy:idling", actionId: null, createdAt, detail: {},
+      id, kind, outcome, holdReason, stepKey: kind, attempt: 1, mode: "watch" as const, principal: "policy:idling", actionId: null, createdAt, detail: {}, worker: null,
     });
     detail.run = {
       run: { id: "r1", playbookKey: "idling", playbookVersion: 1, state: "held", outcome: null, reason: "attempts_exhausted", dueAt: "2026-11-28T10:00:00Z", createdAt: "2026-11-28T10:00:00Z", endedAt: "2026-11-28T11:00:00Z" },

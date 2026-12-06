@@ -2,16 +2,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import express, { type NextFunction, type Request, type Response } from "express";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
-import { definePlaybook, opsActionDecisionResultSchema, opsPlaybookListSchema, opsPlaybookSettingsViewSchema, type UserRole } from "@silvicom/shared";
-import { createSupabaseRecorder, expectOrgScoped, type SupabaseRecorder } from "../../testing/supabaseRecorder.js";
+import { OPS_AI_DAILY_BUDGET_MICRO_USD, definePlaybook, opsActionDecisionResultSchema, opsPlaybookListSchema, opsPlaybookSettingsViewSchema, type UserRole } from "@silvicom/shared";
+import { createSupabaseRecorder, expectOrgScoped, type RecordedQuery, type SupabaseRecorder } from "../../testing/supabaseRecorder.js";
 import { closeTestServer } from "../../testing/httpServer.js";
+import { WEEK_FIGURES, weekTables } from "./weekReads.fixture.js";
 
 /**
  * `/api/ops` (ORC-K4b, ORC-K5) through the shipped gates — only `requireAuth` and the step-up token's
- * signature check are replaced. The promises: the settings are the admin's alone (Q-ORC7); a mode goes up only
- * by promotion, one rung, on 0703's evidence, with a fresh sign-in, a pilot and a holdout, and counsel's
- * attestation for a driver-facing `act` (D-ORC11, D-ORC32, D-ORC34); every change is one 0701/0703 call plus
- * an audit row; and a held action is decided by the managers of the desk that lists its case, plus admins,
+ * signature check are replaced. The promises: the settings are the admin's alone (Q-ORC7); the worker's switch is
+ * `off · shadow · on` (D-ORC50) — lowering asks nothing, raising asks for a fresh sign-in and no evidence (audit
+ * 2026-12-04 B1); every change is one `ops_save_settings` call plus an audit row; and a held action is decided by the managers of the desk that lists its case, plus admins,
  * never its preparer (Q-ORC23), twice over for a second-approver action.
  */
 const ORG = "00000000-0000-4000-8000-0000000000aa";
@@ -64,24 +64,23 @@ const playbook = definePlaybook<Record<string, never>, "not_yet">({
   limits: { perDriverPerDay: 3, perOrgPerDay: 100 },
 });
 
-// A playbook about something other than a truck keeps no pilot or holdout (D-ORC34's lists are vehicles').
-const dispatchNote = definePlaybook<Record<string, never>, "not_yet">({ ...playbook, key: "dispatch_note", vehicleSubjects: false });
-let extra: (typeof dispatchNote)[] = [];
+let extra: (typeof playbook)[] = [];
+/** OPS_SHADOW_COUNTS_FROM as the registry hands it in (ORC-I2); empty = no release named. */
+let shadowSince: Record<string, string> = {};
+/** D-ORC118: instants of wrong-fact cases the worker's own reader would find; none by default. */
+let wrongAt: string[] | null = null;
 
 const row = (mode: string, over: Record<string, unknown> = {}) => ({
   playbook_key: "tires", mode, pilot_vehicle_ids: [], holdout_vehicle_ids: [], limits: null, escalation_minutes: null, updated_at: "2026-12-03T10:00:00Z", ...over,
 });
 
-/** 0703 `ops_promotion_evidence`'s answer; every count 0 unless a test says otherwise. */
-const evidenceRow = (over: Record<string, number> = {}) => [{
-  reviewed: 0, judged_real: 0, reviewed_days: 0, confirmed: 0, approved_unchanged: 0, confirmed_days: 0, harmful_sends: 0, harm_unchecked: 0, expired: 0, ...over,
-}];
-
 beforeEach(() => {
   audit.mockClear();
   extra = [];
+  shadowSince = {};
+  wrongAt = null;
   tables = { ops_global_switch: [{ disabled: false, reason: null }], ops_playbook_settings: [], ops_promotions: [], ops_actions: [] };
-  rpc = { ops_save_settings: [{ mode: "watch", promotion_id: PROMO, updated_at: "2026-12-03T11:00:00Z" }], ops_promotion_evidence: evidenceRow() };
+  rpc = { ops_save_settings: [{ mode: "watch", promotion_id: PROMO, updated_at: "2026-12-03T11:00:00Z" }] };
   rec = createSupabaseRecorder({ tables: tables as never, rpc: (fn) => rpc[fn] });
 });
 
@@ -92,7 +91,15 @@ async function call(role: UserRole, method: string, path: string, body?: unknown
   rec = createSupabaseRecorder({ tables: tables as never, rpc: (fn) => rpc[fn] });
   const app = express();
   app.use(express.json());
-  app.use("/api/ops", opsRouter({ contracts: () => [playbook, ...extra], timezone: async () => ZONE }));
+  app.use(
+    "/api/ops",
+    opsRouter({
+      contracts: () => [playbook, ...extra],
+      timezone: async () => ZONE,
+      shadowSince: (k) => shadowSince[k],
+      shadowWrongFacts: () => (wrongAt ? async (start, end) => wrongAt!.filter((t) => Date.parse(t) >= Date.parse(start) && Date.parse(t) < Date.parse(end)).length : undefined),
+    }),
+  );
   const server: Server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
   try {
     const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`, {
@@ -121,37 +128,102 @@ describe("GET /api/ops/playbooks (ORC-K6, for ORC-R2b)", () => {
 });
 
 describe("/api/ops settings (ORC-K4b) — the admin's alone", () => {
+  it("each Automations row's last seven days equal the step records, through the briefing email's own reader (ORC-R5b, D-ORC58)", async () => {
+    // Noon on 12/01 in Chicago: the row's week is 11/25–12/01, the week the shared records sit in.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-01T18:00:00Z") });
+    try {
+      Object.assign(tables, weekTables());
+      const { status, json } = await call("admin", "GET", "/api/ops/playbooks/tires/settings");
+      expect(status).toBe(200);
+      expect(opsPlaybookSettingsViewSchema.parse(json).week).toEqual({ from: "2026-11-25", to: "2026-12-01", ...WEEK_FIGURES });
+      // The window is the carrier's seven days to the end of today, as instants: 11/25 00:00 to 12/02 00:00 CST.
+      const closed = rec.forTable("ops_playbook_runs").find((q) => q.filters().some((f) => f.col === "state"))!;
+      expect(closed.ops.filter((o) => o.method === "gte" || o.method === "lt").map((o) => o.args)).toEqual(
+        expect.arrayContaining([["ended_at", "2026-11-25T06:00:00.000Z"], ["ended_at", "2026-12-02T06:00:00.000Z"]]),
+      );
+      expectOrgScoped(rec, ORG, { exempt: ["ops_global_switch"] });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("counts the finished Shadow days since the release that put the worker in Shadow, by the briefing's own reader (ORC-I2, D-ORC111)", async () => {
+    // Noon on 12/01 in Chicago. The release went live at 06:17 on 11/25, so that day began under the one before.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-01T18:00:00Z") });
+    try {
+      const turns = ["2026-11-25T20:00:00+00:00", "2026-11-26T15:00:00+00:00", "2026-11-27T15:00:00+00:00", "2026-12-01T15:00:00+00:00"].map((created_at) => ({ created_at }));
+      const week = weekTables();
+      tables.ops_playbook_runs = week.ops_playbook_runs;
+      // `readShadowDays` asks the turns' times alone; every other step read is the week's.
+      tables.ops_playbook_steps = (q: RecordedQuery) =>
+        q.ops.find((o) => o.method === "select")?.args[0] === "created_at" ? turns : (week.ops_playbook_steps as (x: RecordedQuery) => unknown[])(q);
+      shadowSince = { tires: "2026-11-25T12:17:31.926Z" };
+      const { json } = await call("admin", "GET", "/api/ops/playbooks/tires/settings");
+      // The 26th and the 27th: the 25th began before the release, and today (12/01) is not over.
+      expect(opsPlaybookSettingsViewSchema.parse(json).shadowDays).toEqual({ counted: 2, since: "2026-11-25", needed: 3, wrongFactOn: null });
+      expectOrgScoped(rec, ORG, { exempt: ["ops_global_switch"] });
+
+      // D-ORC118: a wrong fact on the 26th, by the worker's own reader, restarts the count and names the day; one today
+      // (12/01, not over) is not in the finished days the page counts.
+      wrongAt = ["2026-11-26T16:00:00Z"];
+      expect(opsPlaybookSettingsViewSchema.parse((await call("admin", "GET", "/api/ops/playbooks/tires/settings")).json).shadowDays).toEqual({ counted: 0, since: "2026-11-25", needed: 3, wrongFactOn: "2026-11-26" });
+      wrongAt = ["2026-12-01T16:00:00Z"];
+      expect(opsPlaybookSettingsViewSchema.parse((await call("admin", "GET", "/api/ops/playbooks/tires/settings")).json).shadowDays).toEqual({ counted: 2, since: "2026-11-25", needed: 3, wrongFactOn: null });
+
+      shadowSince = {};
+      expect(opsPlaybookSettingsViewSchema.parse((await call("admin", "GET", "/api/ops/playbooks/tires/settings")).json).shadowDays).toEqual({ counted: 0, since: null, needed: 3, wrongFactOn: null });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("answers the AI budget used today on the carrier's day: this worker's turns, every worker's, and the shared ceiling (Q-ORC36, ORC-R5b)", async () => {
+    tables.ops_playbook_steps = [
+      { ai: { costMicroUsd: 840_000 }, playbook: "tires" },
+      { ai: { costMicroUsd: 160_000 }, playbook: "tires" },
+      { ai: { costMicroUsd: 2_000_000 }, playbook: "idling" },
+      { ai: null, playbook: "tires" },
+    ];
+    const { json } = await call("admin", "GET", "/api/ops/playbooks/tires/settings");
+    expect(opsPlaybookSettingsViewSchema.parse(json).aiToday).toEqual({ playbookMicroUsd: 1_000_000, orgMicroUsd: 3_000_000, ceilingMicroUsd: OPS_AI_DAILY_BUDGET_MICRO_USD });
+    const turns = rec.forTable("ops_playbook_steps")[0]!;
+    expect(turns.filters()).toEqual(expect.arrayContaining([{ col: "org_id", val: ORG }, { col: "kind", val: "turn" }]));
+    // From the carrier's midnight, as the turn's own budget check counts (D-ORC67), never UTC's.
+    const since = turns.ops.find((o) => o.method === "gte")!.args;
+    expect(since[0]).toBe("created_at");
+    expect(new Date(since[1] as string).toLocaleTimeString("en-US", { timeZone: ZONE, hour12: false })).toBe("00:00:00");
+  });
+
   it("only an admin reaches the settings: a fleet manager, who holds settings:manage, is refused (Q-ORC7)", async () => {
     for (const role of ["fleet_manager", "safety_manager", "dispatcher", "auditor"] as UserRole[]) {
       expect((await call(role, "GET", "/api/ops/playbooks/tires/settings")).status).toBe(403);
-      expect((await call(role, "POST", "/api/ops/playbooks/tires/promote", { from: "watch" }, FRESH)).status).toBe(403);
+      expect((await call(role, "PUT", "/api/ops/playbooks/tires/settings", { mode: "act", from: "watch" }, FRESH)).status).toBe(403);
       expect((await call(role, "PUT", "/api/ops/cap", { mode: "off", from: "act" })).status).toBe(403);
     }
     expect((await call("admin", "GET", "/api/ops/playbooks/tires/settings")).status).toBe(200);
     expect((await call("admin", "GET", "/api/ops/playbooks/nope/settings")).status).toBe(404);
   });
 
-  it("a playbook never saved reads watch, under the cap, beside the global switch, with 0703's evidence and why it cannot leave watch yet", async () => {
+  it("a playbook never saved reads watch — the switch in Shadow — under the cap, beside the global switch, and computes no evidence (D-ORC50)", async () => {
     tables.ops_playbook_settings = [{ ...row("act"), playbook_key: "*" }];
-    rpc.ops_promotion_evidence = evidenceRow({ reviewed: 100, judged_real: 95, reviewed_days: 3, expired: 2 });
     const { status, json } = await call("admin", "GET", "/api/ops/playbooks/tires/settings");
     expect(status).toBe(200);
     expect(opsPlaybookSettingsViewSchema.parse(json)).toEqual(json);
     expect(json.settings).toMatchObject({ mode: "watch", saved: false, escalationMinutes: null });
+    expect(json.switch).toEqual({ position: "shadow", raiseNeedsFreshSignIn: true });
     expect(json.orgCap).toBe("act");
     expect(json.global).toEqual({ disabled: false, reason: null });
     expect(json.playbook).toMatchObject({ key: "tires", version: 2, ceiling: "act" });
     expect(json.effective.escalation).toEqual({ rungs: playbook.escalation, source: "declared", ignored: null });
-    expect(json.evidence).toEqual({
-      counts: { reviewed: 100, real: 95, reviewedDays: 3, confirmed: 0, approvedUnchanged: 0, confirmedDays: 0, harmful: 0, harmUnchecked: 0 },
-      unrecorded: [],
-      since: null,
-      versions: { from: 2, to: 2 },
-      lowerBound: { real: expect.closeTo(0.888, 2), approvedUnchanged: null },
-      expired: 2,
-    });
-    expect(json.promotion).toEqual({ to: "confirm", allowed: false, refusals: ["span_too_short", "pilot_empty", "holdout_empty"], needsAttestation: false, needsFreshSignIn: true });
+    expect(json).not.toHaveProperty("evidence");
+    expect(json).not.toHaveProperty("promotion");
+    expect(rec.rpcs().map((r) => r.fn)).not.toContain("ops_promotion_evidence");
     expectOrgScoped(rec, ORG, { exempt: ["ops_global_switch"] });
+  });
+
+  it("a v1 confirm row reads as no switch position", async () => {
+    tables.ops_playbook_settings = [row("confirm")];
+    expect((await call("admin", "GET", "/api/ops/playbooks/tires/settings")).json.switch.position).toBeNull();
   });
 
   it("the owner's minutes are laid over the declared rungs, and the global switch reads off when it cannot be read", async () => {
@@ -163,86 +235,61 @@ describe("/api/ops settings (ORC-K4b) — the admin's alone", () => {
   });
 });
 
-describe("/api/ops promotion (D-ORC11, D-ORC32, D-ORC34, Q-ORC6)", () => {
-  it("every promotion needs a fresh sign-in: without the step-up proof it is refused before anything is read or written", async () => {
-    tables.ops_playbook_settings = [row("off")];
-    const { status, json } = await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "off" });
-    expect([status, json.error.code]).toEqual([403, "step_up_required"]);
-    expect(rec.rpcs()).toEqual([]);
-    expect(audit).not.toHaveBeenCalled();
-  });
-
-  it("watch → confirm is refused on too little evidence and on an empty pilot, and nothing is written", async () => {
+describe("/api/ops the switch (D-ORC50, audit 2026-12-04 B1)", () => {
+  it("turning a worker on needs a fresh sign-in: without the step-up proof it is refused before anything is written", async () => {
     tables.ops_playbook_settings = [row("watch")];
-    const { status, json } = await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "watch" }, FRESH);
-    expect(status).toBe(409);
-    expect(json.error.code).toBe("promotion_refused");
-    expect(json.refusals).toEqual(expect.arrayContaining(["too_few_reviewed", "span_too_short", "pilot_empty", "holdout_empty"]));
+    const { status, json } = await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { mode: "act", from: "watch" });
+    expect([status, json.error.code]).toEqual([403, "step_up_required"]);
     expect(saves()).toEqual([]);
     expect(audit).not.toHaveBeenCalled();
   });
 
-  it("enough evidence still cannot leave watch without a holdout", async () => {
-    tables.ops_playbook_settings = [row("watch", { pilot_vehicle_ids: [V1] })];
-    rpc.ops_promotion_evidence = evidenceRow({ reviewed: 100, judged_real: 100, reviewed_days: 7 });
-    const { json } = await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "watch" }, FRESH);
-    expect(json.refusals).toEqual(["holdout_empty"]);
-    expect(saves()).toEqual([]);
-  });
-
-  it("off → watch needs no evidence: one 0703 call carries the evidence shown and what the declaration says, and the audit row names the promotion", async () => {
-    tables.ops_playbook_settings = [row("off")];
-    const { status } = await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "off", note: "start watching" }, FRESH);
+  it("Shadow → On with a fresh sign-in is one save straight to act — no rung, no evidence, no lists, no attestation — and an audited raise", async () => {
+    tables.ops_playbook_settings = [row("watch")];
+    rpc.ops_save_settings = [{ mode: "act", promotion_id: PROMO, updated_at: "2026-12-04T11:00:00Z" }];
+    const { status } = await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { mode: "act", from: "watch", note: "pilot week done" }, FRESH);
     expect(status).toBe(200);
     expect(saves()).toEqual([
       expect.objectContaining({
-        p_org: ORG, p_playbook: "tires", p_user: USER, p_patch: { mode: "watch" }, p_from_mode: "off", p_note: "start watching",
-        p_evidence: expect.objectContaining({ unrecorded: [], ceiling: "act", playbookVersion: 2, versions: { from: 2, to: 2 }, vehicleSubjects: true, driverFacing: true }),
+        p_org: ORG, p_playbook: "tires", p_user: USER, p_patch: { mode: "act" }, p_from_mode: "watch", p_note: "pilot week done",
+        p_evidence: { playbookVersion: 2, driverFacing: true, ceiling: "act" },
       }),
     ]);
-    expect(audit).toHaveBeenCalledWith(rec.client, expect.objectContaining({ orgId: ORG, actorId: USER, action: "ops.mode.promote", entity: "ops_promotions", entityId: PROMO }));
+    expect(rec.rpcs().map((r) => r.fn)).not.toContain("ops_promotion_evidence");
+    expect(audit).toHaveBeenCalledWith(rec.client, expect.objectContaining({ orgId: ORG, actorId: USER, action: "ops.mode.raise", entity: "ops_promotions", entityId: PROMO }));
   });
 
-  it("act of a playbook that messages drivers needs counsel's attestation, and the promotion row carries it", async () => {
-    tables.ops_playbook_settings = [row("confirm", { pilot_vehicle_ids: [V1], holdout_vehicle_ids: [V2] })];
-    rpc.ops_promotion_evidence = evidenceRow({ confirmed: 100, approved_unchanged: 99, confirmed_days: 8 });
-    const view = await call("admin", "GET", "/api/ops/playbooks/tires/settings");
-    expect(view.json.promotion).toEqual({ to: "act", allowed: true, refusals: [], needsAttestation: true, needsFreshSignIn: true });
-
-    const bare = await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "confirm" }, FRESH);
-    expect([bare.status, bare.json.error.code]).toEqual([409, "attestation_required"]);
-    expect(saves()).toEqual([]);
-
-    const attestation = { reference: "Counsel memo 7", date: "2026-11-30" };
-    rpc.ops_save_settings = [{ mode: "act", promotion_id: PROMO, updated_at: "2026-12-03T11:00:00Z" }];
-    expect((await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "confirm", attestation }, FRESH)).status).toBe(200);
-    expect(saves()).toEqual([expect.objectContaining({ p_patch: { mode: "act" }, p_evidence: expect.objectContaining({ attestation, driverFacing: true, confirmed: 100 }) })]);
-  });
-
-  it("0703's own refusal of a promotion is an answer, not a crash", async () => {
+  it("Off → On skips Shadow when the owner chooses: the switch has no rungs", async () => {
     tables.ops_playbook_settings = [row("off")];
-    rpc.ops_save_settings = { error: { code: "22023", message: "leaving watch needs a pilot list and a holdout list, neither empty" } };
-    expect((await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "off" }, FRESH)).status).toBe(400);
+    expect((await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { mode: "act", from: "off" }, FRESH)).status).toBe(200);
+    expect(saves()).toEqual([expect.objectContaining({ p_patch: { mode: "act" }, p_from_mode: "off" })]);
+  });
+
+  it("confirm is not a switch position: raising to it is refused, nothing written", async () => {
+    tables.ops_playbook_settings = [row("watch")];
+    const r = await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { mode: "confirm", from: "watch" }, FRESH);
+    expect([r.status, r.json.error.code]).toEqual([400, "invalid_request"]);
+    expect(saves()).toEqual([]);
+  });
+
+  it("the database's own refusal of a switch is an answer, not a crash", async () => {
+    tables.ops_playbook_settings = [row("off")];
+    rpc.ops_save_settings = { error: { code: "OP002", message: "mode moved: it is watch now, not off" } };
+    expect((await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { mode: "act", from: "off" }, FRESH)).status).toBe(409);
     expect(audit).not.toHaveBeenCalled();
   });
 
-  it("a promotion from a mode that is no longer the saved one is refused before anything is written", async () => {
-    tables.ops_playbook_settings = [row("watch")];
-    expect((await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "off" }, FRESH)).status).toBe(409);
-    expect(saves()).toEqual([]);
+  it("the v1 promotion route is gone", async () => {
+    expect((await call("admin", "POST", "/api/ops/playbooks/tires/promote", { from: "watch" }, FRESH)).status).toBe(404);
   });
 });
 
 describe("/api/ops settings writes", () => {
-  it("raising a mode through PUT is refused as a promotion; lowering it is one 0701 call from the mode seen", async () => {
+  it("lowering the switch is the kill switch: no fresh sign-in, one save from the mode seen, audited as a lowering", async () => {
     tables.ops_playbook_settings = [row("confirm")];
-    const up = await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { mode: "act", from: "confirm" });
-    expect([up.status, up.json.error.code]).toEqual([409, "promote_instead"]);
-    expect(saves()).toEqual([]);
-
     const down = await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { mode: "off", from: "confirm" });
     expect(down.status).toBe(200);
-    expect(saves()).toEqual([expect.objectContaining({ p_patch: { mode: "off" }, p_from_mode: "confirm", p_evidence: {} })]);
+    expect(saves()).toEqual([expect.objectContaining({ p_patch: { mode: "off" }, p_from_mode: "confirm", p_evidence: { playbookVersion: 2, driverFacing: true, ceiling: "act" } })]);
     expect(audit).toHaveBeenCalledWith(rec.client, expect.objectContaining({ action: "ops.mode.lower", entityId: PROMO }));
   });
 
@@ -250,30 +297,13 @@ describe("/api/ops settings writes", () => {
     rpc.ops_save_settings = [{ mode: "watch", promotion_id: null, updated_at: "2026-12-03T11:00:00Z" }];
     const ok = await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { pilotVehicleIds: [V1], limits: { perOrgPerDay: 20 }, escalationMinutes: [15, 45] });
     expect(ok.status).toBe(200);
-    expect(saves()).toEqual([expect.objectContaining({ p_patch: { pilotVehicleIds: [V1], limits: { perOrgPerDay: 20 }, escalationMinutes: [15, 45] }, p_from_mode: null, p_evidence: { vehicleSubjects: true } })]);
+    expect(saves()).toEqual([expect.objectContaining({ p_patch: { pilotVehicleIds: [V1], limits: { perOrgPerDay: 20 }, escalationMinutes: [15, 45] }, p_from_mode: null, p_evidence: null })]);
     expect(audit).toHaveBeenCalledWith(rec.client, expect.objectContaining({ action: "ops.settings.change", entity: "ops_playbook_settings" }));
 
     const bad = await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { escalationMinutes: [15] });
     expect(bad.status).toBe(400);
     expect(saves()).toEqual([]);
     expect((await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { mode: "off" })).status).toBe(400); // no `from`
-  });
-
-  it("a list edit tells 0707 whether the check is about vehicles, so its lists keep D-ORC34's rule above Watch (audit 2026-12-03, defect 5)", async () => {
-    rpc.ops_save_settings = [{ mode: "confirm", promotion_id: null, updated_at: "2026-12-03T11:00:00Z" }];
-    extra = [dispatchNote];
-    await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { holdoutVehicleIds: [] });
-    expect(saves()).toEqual([expect.objectContaining({ p_patch: { holdoutVehicleIds: [] }, p_evidence: { vehicleSubjects: true } })]);
-    await call("admin", "PUT", "/api/ops/playbooks/dispatch_note/settings", { pilotVehicleIds: [] });
-    expect(saves()).toEqual([expect.objectContaining({ p_playbook: "dispatch_note", p_evidence: { vehicleSubjects: false } })]);
-    // A change that touches no list is not held to the lists, so it carries nothing for them.
-    await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { limits: { perOrgPerDay: 20 } });
-    expect(saves()).toEqual([expect.objectContaining({ p_evidence: null })]);
-    // 0707's refusal of an emptied holdout above Watch is an answer, not a crash.
-    rpc.ops_save_settings = { error: { code: "22023", message: "above watch a check needs a pilot list and a holdout list, neither empty" } };
-    const refused = await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { holdoutVehicleIds: [] });
-    expect(refused.status).toBe(400);
-    expect(refused.json.error.message).toMatch(/neither empty/);
   });
 
   it("0701's refusals become answers: another org's vehicle is 400, a mode that moved is 409", async () => {
@@ -284,7 +314,7 @@ describe("/api/ops settings writes", () => {
     expect(audit).not.toHaveBeenCalled();
   });
 
-  it("acting on every truck needs a fresh sign-in to turn on and nothing to turn off, and the view reads it back (D-ORC34, Q-ORC15)", async () => {
+  it("acting on every truck needs a fresh sign-in to turn on and nothing to turn off, and the view reads it back (D-ORC64)", async () => {
     rpc.ops_save_settings = [{ mode: "confirm", promotion_id: null, updated_at: "2026-12-03T11:00:00Z" }];
     const stale = await call("admin", "PUT", "/api/ops/playbooks/tires/settings", { pilotAll: true });
     expect([stale.status, stale.json.error.code]).toEqual([403, "step_up_required"]);
@@ -402,11 +432,11 @@ describe("/api/ops/actions/:id — the desk's managers decide a held action (Q-O
     expect((await call("admin", "POST", `/api/ops/actions/${ACTION}/confirm`, {})).status).toBe(409);
   });
 
-  it("a safety manager who may confirm cannot promote, change the pilot or holdout lists or limits, or move the kill switch (Q-ORC23)", async () => {
+  it("a safety manager who may confirm cannot switch a check on, change the pilot or holdout lists or limits, or move the kill switch (Q-ORC23)", async () => {
     held("seatbelt");
     tables.ops_playbook_settings = [row("watch", { playbook_key: "seatbelt" })];
     const sm = (method: string, path: string, body?: unknown) => call("safety_manager", method, path, body, FRESH);
-    expect((await sm("POST", "/api/ops/playbooks/seatbelt/promote", { from: "watch" })).status).toBe(403);
+    expect((await sm("PUT", "/api/ops/playbooks/seatbelt/settings", { mode: "act", from: "watch" })).status).toBe(403);
     expect((await sm("PUT", "/api/ops/playbooks/seatbelt/settings", { pilotVehicleIds: [V1] })).status).toBe(403);
     expect((await sm("PUT", "/api/ops/playbooks/seatbelt/settings", { holdoutVehicleIds: [V2] })).status).toBe(403);
     expect((await sm("PUT", "/api/ops/playbooks/seatbelt/settings", { limits: { perOrgPerDay: 5 } })).status).toBe(403);
@@ -415,15 +445,4 @@ describe("/api/ops/actions/:id — the desk's managers decide a held action (Q-O
     expect(saves()).toEqual([]);
     expect(audit).not.toHaveBeenCalled();
   });
-});
-
-// The evidence reader's own call, for the record: 0703 counts; the route says which versions, since when, in which zone.
-it("asks 0703 for the declared versions' evidence from when the playbook entered its mode, in the carrier's zone", async () => {
-  tables.ops_playbook_settings = [row("confirm")];
-  tables.ops_promotions = [{ created_at: "2026-12-01T00:00:00Z" }];
-  await call("admin", "GET", "/api/ops/playbooks/tires/settings");
-  expect(rec.rpcs().filter((r) => r.fn === "ops_promotion_evidence").map((r) => r.args)).toEqual([
-    { p_org: ORG, p_playbook: "tires", p_version_from: 2, p_version_to: 2, p_since: "2026-12-01T00:00:00Z", p_tz: ZONE },
-  ]);
-  expect(rec.forTable("ops_promotions")[0]!.ops).toContainEqual({ method: "eq", args: ["to_mode", "confirm"] });
 });

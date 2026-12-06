@@ -1,6 +1,6 @@
 {
  "name": "2026-12-03-e9ca822a83",
- "about": "Idling stop of 2026-12-03 in FL, 175 min: held throughout; ended engine_off.",
+ "about": "Idling stop of 2026-12-03 in a state answering as FL, 175 min: held throughout; ended engine_off.",
  "input": {
   "points": [
    {
@@ -29,16 +29,16 @@
       "episode": {
        "state": "FL",
        "latest": {
-        "lat": 25.9363,
-        "lng": -73.699807,
+        "lat": 23.77995279162482,
+        "lng": 128.94718317692278,
         "speedMph": 0,
         "sampledAt": "2026-12-03T21:35:08.52+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-03T18:44:35+00:00",
        "startedAt": {
-        "lat": 25.936297,
-        "lng": -73.699802
+        "lat": 23.77995699707689,
+        "lng": 128.9471794660156
        },
        "textsSent": []
       },
@@ -82,16 +82,16 @@
       "episode": {
        "state": "FL",
        "latest": {
-        "lat": 25.9363,
-        "lng": -73.699807,
+        "lat": 23.77995279162482,
+        "lng": 128.94718317692278,
         "speedMph": 0,
         "sampledAt": "2026-12-03T21:35:08.52+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-03T18:44:35+00:00",
        "startedAt": {
-        "lat": 25.936297,
-        "lng": -73.699802
+        "lat": 23.77995699707689,
+        "lng": 128.9471794660156
        },
        "textsSent": []
       },
@@ -135,16 +135,16 @@
       "episode": {
        "state": "FL",
        "latest": {
-        "lat": 25.9363,
-        "lng": -73.699807,
+        "lat": 23.77995279162482,
+        "lng": 128.94718317692278,
         "speedMph": 0,
         "sampledAt": "2026-12-03T21:35:08.52+00:00",
         "engineState": "Idle"
        },
        "idleSince": "2026-12-03T18:44:35+00:00",
        "startedAt": {
-        "lat": 25.936297,
-        "lng": -73.699802
+        "lat": 23.77995699707689,
+        "lng": 128.9471794660156
        },
        "textsSent": []
       },
@@ -177,8 +177,7 @@
  },
  "recorded": {
   "source": "production",
-  "exported_at": "2026-12-04T14:59:06.695Z",
   "playbook_version": 1,
-  "anonymised": true
+  "anonymisation": 2
  }
 }

@@ -26,9 +26,11 @@ export { readCaseCommunications, type CaseCommunication, type CaseCommunicationS
 // The orchestrator's driver actions and what became of them (ORC-M2, D-ORC15/D-ORC18 amended 2026-12-02).
 export { messageDriver } from "./actions/messageDriver.js";
 export { textDriver } from "./actions/textDriver.js";
-export { notifyDriver } from "./actions/notifyDriver.js";
+export { notifyDriver, notifyDriverPrecheck } from "./actions/notifyDriver.js";
 export { readDriverContactConsents, recordDriverContactConsent, type ContactConsentRecord } from "./driverContactConsents.js";
 export { driverConsentRouter } from "./routes/driverConsent.js";
+export { trainingDriverLine } from "./driverVerbalConsent.js";
+export { publicDriverConsentRouter } from "./routes/publicDriverConsent.js";
 export { recordDriverSmsReceipt, settleDriverMessages, type DriverLineStop } from "./actions/driverMessageFacts.js";
 export { startDriverMessageSettleScheduler } from "./actions/driverMessageSettle.js";
 // ORC-M4: a driver's category opt-outs (D-ORC37), and the two reach facts a playbook chooses a channel on
@@ -57,3 +59,5 @@ export { handleAlertInboundSms } from "./alertContacts.js";
 export { readOnCallTextGaps } from "./onCallNumbers.js";
 // The driver-operations line (D-TR19): consent by number, STOP by reply; training texts through it.
 export { driverLineTexter, driverNumberState, handleDriverLineInboundSms, type DriverLineInboundResult, type DriverLineTexter, type DriverNumberState } from "./driverLine.js";
+// ORC-V1 (lane V, D-ORC75): the automated driver call — Shadow only, to the office test phone.
+export { callDriver, callDriverPrecheck, officeTestCall, voiceConfig, voiceSettleDeps, voiceWebhooksRouter, type CallContext, type CallRails } from "./voice/index.js";

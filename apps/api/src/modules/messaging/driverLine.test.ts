@@ -25,11 +25,15 @@ const env = loadEnv({ NODE_ENV: "test" } as NodeJS.ProcessEnv);
 
 let rec: SupabaseRecorder;
 const row = (o: Record<string, unknown> = {}) => ({ id: "d0000000-0000-4000-8000-000000000001", org_id: ORG, phone: PHONE, stopped_at: null, ...o });
-function seed(rows: Record<string, unknown>[] = []): void {
+/** DANA's standing texts grant for PHONE (0713), as the verbal button writes it — the send gate's second record. */
+const GRANT = { org_id: ORG, driver_id: DANA, phone: PHONE, channel: "texts", state: "granted", method: "verbal", recorded_at: "2026-11-29T00:00:00Z" };
+function seed(rows: Record<string, unknown>[] = [], o: { consents?: Record<string, unknown>[]; drivers?: unknown } = {}): void {
   const read = postgrestFixture(rows);
   // The fixture answers reads; an insert answers with the new row's id, as PostgREST's `.select("id")` would.
   const table = (q: RecordedQuery) => (q.write?.method === "insert" ? [{ id: "d0000000-0000-4000-8000-0000000000ff" }] : read(q));
-  rec = createSupabaseRecorder({ tables: { driver_text_numbers: table, audit_logs: [] } });
+  rec = createSupabaseRecorder({
+    tables: { driver_text_numbers: table, audit_logs: [], driver_contact_consents: o.consents ?? [GRANT], ...(o.drivers ? { drivers: o.drivers } : {}) },
+  });
 }
 const writes = (method: string): RecordedQuery[] => rec.forTable("driver_text_numbers").filter((q) => q.write?.method === method);
 
@@ -104,12 +108,36 @@ describe("quiet hours at the truck's location (D-ORC74)", () => {
   });
 });
 
+describe("the driver's own consent record, beside the number's row (audit 2026-12-04 SHOULD-FIX)", () => {
+  it("a roster driver's number is texted only while their consent holds texts for it; a revocation to the office holds it", async () => {
+    const revoked = { ...GRANT, state: "revoked", method: "office", recorded_at: "2026-11-30T00:00:00Z" };
+    seed([row()], { consents: [GRANT, revoked] });
+    expect(await driverLineTexter.send(rec.client, env, ORG, PHONE, "x", DAY, { driverId: DANA })).toMatchObject({ ok: false, reason: "not_agreed" });
+    expect(sms.send).not.toHaveBeenCalled();
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("finds the driver by the number when the caller does not say, and refuses rather than guess when it cannot read", async () => {
+    seed([row()], { consents: [], drivers: [{ id: DANA, phone: "(708) 555-0100" }] });
+    expect(await driverLineTexter.send(rec.client, env, ORG, PHONE, "x", DAY)).toMatchObject({ ok: false, reason: "not_agreed" });
+    seed([row()], { drivers: { error: { message: "boom" } } });
+    await expect(driverLineTexter.send(rec.client, env, ORG, PHONE, "x", DAY)).rejects.toThrow(/drivers: boom/);
+    expect(sms.send).not.toHaveBeenCalled();
+  });
+});
+
 describe("replies to the driver-operations number", () => {
   it("STOP stops every carrier's row for the number, and START lifts it", async () => {
     seed([row(), row({ id: "d0000000-0000-4000-8000-000000000002", org_id: OTHER_ORG })]);
     expect((await handleDriverLineInboundSms(rec.client, env, "+1 (708) 555-0100", "STOP", DAY)).stopped).toBe(2);
     expect(writes("update")[0]!.write!.payload).toMatchObject({ stopped_at: DAY.toISOString() });
     expect((await handleDriverLineInboundSms(rec.client, env, PHONE, "START", DAY)).resumed).toBe(2);
+  });
+
+  it("\"don't text me\" stops the number as STOP does, though it has no keyword (B4, D-ORC73)", async () => {
+    seed([row()]);
+    expect((await handleDriverLineInboundSms(rec.client, env, PHONE, "Please don't text me anymore", DAY)).stopped).toBe(1);
+    expect(writes("update")[0]!.write!.payload).toMatchObject({ stopped_at: DAY.toISOString() });
   });
 
   it("answers HELP from the driver line, and ignores anything else", async () => {
