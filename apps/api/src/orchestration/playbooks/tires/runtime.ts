@@ -21,7 +21,7 @@ import {
 } from "@silvicom/shared";
 import type { OpsPlannedAction, OpsRunRow, PlaybookRuntime } from "../../../modules/ops/index.js";
 import { playbookMessageId } from "../messageId.js";
-import { tireSubjectId, type ReadTiresWorld, type ReadTrailerTiresWorld } from "./world.js";
+import { lampTruck, tireSubjectId, type ReadTiresWorld, type ReadTrailerTiresWorld } from "./world.js";
 
 /** The signal a truck run is started from: one `tire_pressure_episodes` row (D-ORC7's `tpms_episode`). */
 export const TIRES_SOURCE_KIND = "tpms_episode";
@@ -96,7 +96,8 @@ export function trailerTiresRuntime(readWorld: ReadTrailerTiresWorld): PlaybookR
       const w = await readWorld(orgId, now);
       const lamp = run.source_id ? w.lamps.get(run.source_id) : undefined;
       const trailer = lamp?.trailerSamsaraId ? w.trailers.get(lamp.trailerSamsaraId) : undefined;
-      const truck = trailer?.vehicleId ? w.trucks.get(trailer.vehicleId) : undefined;
+      const pulled = lamp ? lampTruck(lamp, w) : null;
+      const truck = pulled?.vehicleId ? w.trucks.get(pulled.vehicleId) : undefined;
       const checkedMs = w.checkedAt ? Date.parse(w.checkedAt) : now.getTime();
       const onUntil = lamp && !lamp.stillActive && lamp.endedAt ? Date.parse(lamp.endedAt) : checkedMs;
       const facts: TrailerTiresFacts = {
@@ -105,6 +106,7 @@ export function trailerTiresRuntime(readWorld: ReadTrailerTiresWorld): PlaybookR
         minutesOn: lamp ? Math.max(0, (onUntil - Date.parse(lamp.happenedAt)) / 60_000) : 0,
         band: lamp ? atisBand(lamp, checkedMs) : "check_next_stop",
         trailerUnit: trailer?.unitNumber ?? lamp?.unitName ?? "",
+        truckFrom: pulled?.from ?? null,
         truckUnit: truck?.unitNumber ?? null,
         driverId: truck?.driverId ?? null,
         carrier: w.carrier,

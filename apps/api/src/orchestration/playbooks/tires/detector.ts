@@ -9,7 +9,7 @@ import { tiresPlaybook, trailerTiresPlaybook } from "@silvicom/shared";
 import type { OpsStore } from "../../../modules/ops/index.js";
 import { startSourceRuns, type LiveSource } from "../sourceRuns.js";
 import { TIRES_SOURCE_KIND, TRAILER_TIRES_SOURCE_KIND } from "./runtime.js";
-import { tireSubjectId, type TiresWorld, type TrailerTiresWorld } from "./world.js";
+import { lampTruck, tireSubjectId, type TiresWorld, type TrailerTiresWorld } from "./world.js";
 
 /** As idling's per-stop bound: a chronic low tire flapping on the data is watched, not restarted forever. */
 export const TIRES_MAX_RUNS_PER_SOURCE = 5;
@@ -25,15 +25,15 @@ export function liveTireEpisodes(w: Pick<TiresWorld, "episodes">): LiveSource[] 
     .map((e) => ({ sourceId: e.id, subjectKind: TIRE_SUBJECT_KIND, subjectId: tireSubjectId(e.vehicleId, e.position), vehicleId: e.vehicleId, since: e.startedAt }));
 }
 
-/** Lit lamps on a trailer Samsara names. The truck is the trailer's pairing now, for the pilot and holdout lists. */
-export function liveLamps(w: Pick<TrailerTiresWorld, "lamps" | "trailers">): LiveSource[] {
+/** Lit lamps on a trailer Samsara names. The truck is the one the runtime will name (`lampTruck`), for the pilot lists. */
+export function liveLamps(w: Pick<TrailerTiresWorld, "lamps" | "trailers" | "trucksBySamsaraId">): LiveSource[] {
   return [...w.lamps.values()]
     .filter((l) => l.stillActive && !!l.trailerSamsaraId)
     .map((l) => ({
       sourceId: l.id,
       subjectKind: TRAILER_SUBJECT_KIND,
       subjectId: l.trailerSamsaraId!,
-      vehicleId: w.trailers.get(l.trailerSamsaraId!)?.vehicleId ?? null,
+      vehicleId: lampTruck(l, w).vehicleId,
       since: l.happenedAt,
     }));
 }

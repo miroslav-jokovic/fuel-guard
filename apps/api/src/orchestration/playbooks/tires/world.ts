@@ -12,7 +12,7 @@
 // Which bands a driver was already told about, per episode, comes from the playbook's own `would_act`/`acted`
 // steps (`recentActs`), never from a message table: in Watch nothing is sent, and the decision is what is judged.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { TIRE_BANDS, tiresPlaybook, trailerTiresPlaybook, type TireBand } from "@silvicom/shared";
+import { TIRE_BANDS, tiresPlaybook, trailerTiresPlaybook, type TireBand, type TrailerTruckFrom } from "@silvicom/shared";
 import type { OpsActRecord, OpsStore } from "../../../modules/ops/index.js";
 import { getCarrierIdentity } from "../../../modules/org/index.js";
 import { readFleetIdentities, readSamsaraSubjects } from "../../../modules/roster/index.js";
@@ -56,6 +56,8 @@ export interface TrailerTiresWorld {
   /** By Samsara trailer id: the roster's trailer and the truck it is paired with. */
   trailers: Map<string, { id: string; unitNumber: string; vehicleId: string | null }>;
   trucks: Map<string, { unitNumber: string; driverId: string | null }>;
+  /** Samsara vehicle id → roster truck id, for the trucks the lamps' recorded haulers name (Q-BD2). */
+  trucksBySamsaraId: Map<string, string>;
   told: Map<string, TireBand[]>;
 }
 export type ReadTrailerTiresWorld = (orgId: string, now: Date) => Promise<TrailerTiresWorld>;
@@ -116,14 +118,37 @@ export function trailerTiresWorldReader(admin: SupabaseClient, store: OpsStore):
       store.recentActs(orgId, trailerTiresPlaybook.key, ["would_act", "acted"], since(OWN_RECORD_MS)),
     ]);
     const trailerIds = episodes.map((e) => e.trailerSamsaraId).filter((id): id is string => !!id);
-    const subjects = await readSamsaraSubjects(admin, orgId, { vehicleSamsaraIds: [], trailerSamsaraIds: trailerIds, driverSamsaraIds: [] });
+    // The lamps' recorded haulers (`vehicle_samsara_id`, stamped by the desk's hauler pass) are read beside the
+    // trailers' pairings, so `lampTruck` can prefer the hauler (Q-BD2, T1-9).
+    const haulerIds = episodes.map((e) => e.vehicleSamsaraId).filter((id): id is string => !!id);
+    const subjects = await readSamsaraSubjects(admin, orgId, { vehicleSamsaraIds: haulerIds, trailerSamsaraIds: trailerIds, driverSamsaraIds: [] });
     return {
       carrier,
       checkedAt,
       lamps: new Map(episodes.map((e) => [e.id, e])),
       trailers: subjects.trailersBySamsaraId,
       trucks: new Map([...subjects.trucksById.values()].map((t) => [t.id, { unitNumber: t.unitNumber, driverId: t.driverId }])),
+      trucksBySamsaraId: new Map([...subjects.trucksBySamsaraId].map(([sid, t]) => [sid, t.id])),
       told: toldBands(acts),
     };
   });
+}
+
+/**
+ * The truck a lit lamp's run is about, and where that came from (Q-BD2, ORC-T1 v2 step T1-9). Measured 2026-12-06:
+ * the desk's recorded hauler answered 102 of 102 lamps on ≥ 10 min and agreed with McLeod 47 of 47, while the GPS
+ * pairing (`trailers.assigned_vehicle_id`) missed 11 of 88 on 12-04 when it went stale. So:
+ * - the hauler, once the desk has answered it (it asks only after the lamp's window has passed, ~30 min);
+ * - `parked` when it answered and no truck moved with the trailer — nobody is pulling it, nobody is texted;
+ * - the pairing before the hauler is answered, said so in the facts (`truckFrom: "pairing"`).
+ */
+export function lampTruck(
+  lamp: Pick<StoredWarning, "trailerSamsaraId" | "vehicleSamsaraId" | "detail">,
+  w: Pick<TrailerTiresWorld, "trailers" | "trucksBySamsaraId">,
+): { vehicleId: string | null; from: TrailerTruckFrom } {
+  if (lamp.vehicleSamsaraId) return { vehicleId: w.trucksBySamsaraId.get(lamp.vehicleSamsaraId) ?? null, from: "hauler" };
+  const hauler = lamp.detail?.hauler as { found?: boolean } | undefined;
+  if (hauler && hauler.found === false) return { vehicleId: null, from: "parked" };
+  const paired = lamp.trailerSamsaraId ? w.trailers.get(lamp.trailerSamsaraId)?.vehicleId ?? null : null;
+  return { vehicleId: paired, from: "pairing" };
 }

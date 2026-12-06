@@ -30,10 +30,13 @@ export type TrailerTiresHold = (typeof TRAILER_TIRES_HOLDS)[number];
 
 export const TRAILER_TIRES_HOLD_LABELS: Readonly<Record<TrailerTiresHold, string>> = {
   atis_short: "The tire lamp has been on under 10 minutes",
-  no_truck: "No truck is paired with the trailer",
+  no_truck: "No truck is pulling the trailer (parked, or its truck is not in 360)",
   no_driver: "No driver on the trailer's truck",
   already_told: "The driver was already told about this",
 };
+
+/** Where a trailer run's truck came from (`truckFrom`). */
+export type TrailerTruckFrom = "hauler" | "pairing" | "parked";
 
 export interface TrailerTiresFacts {
   /** The lamp episode is still on. Off = the desk ended it (GREEN). */
@@ -47,7 +50,13 @@ export interface TrailerTiresFacts {
   minutesOn: number;
   band: TireBand;
   trailerUnit: string;
-  /** The truck the trailer is paired with (`trailers.assigned_vehicle_id`), and its driver. */
+  /**
+   * The truck pulling the trailer, and its driver. Where that came from (Q-BD2, ORC-T1 v2 step T1-9): the lamp's
+   * recorded hauler (`hauler`, GPS co-movement over the lamp's own window) once the desk has answered it, else the
+   * trailer's current pairing (`pairing`) for the half hour before that; `parked` = the hauler was asked and no
+   * truck moved with the trailer, so nobody is told. Null = no lamp.
+   */
+  truckFrom: TrailerTruckFrom | null;
   truckUnit: string | null;
   driverId: string | null;
   carrier: string;

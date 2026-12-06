@@ -159,6 +159,8 @@ export const lampNowSchema = z.object({
   open: z.boolean(),
   trailer: z.string(),
   truck: z.string().nullable(),
+  /** How the truck was found: the lamp's recorded hauler, the trailer's pairing (before the hauler is answered), or parked. */
+  truck_from: z.enum(["hauler", "pairing", "parked"]).nullable(),
   driver_known: z.boolean(),
   lamp_on_min: z.number(),
   band: z.enum(TIRE_BANDS),
@@ -172,6 +174,7 @@ export function lampNow(f: TrailerTiresFacts, now: Date): z.infer<typeof lampNow
     open: f.open,
     trailer: f.trailerUnit,
     truck: f.truckUnit,
+    truck_from: f.truckFrom,
     driver_known: !!f.driverId,
     lamp_on_min: Math.floor(f.minutesOn),
     band: f.band,

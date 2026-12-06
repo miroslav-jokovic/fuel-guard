@@ -46,6 +46,7 @@ function trailer(over: Partial<TrailerTiresFacts> = {}): TrailerTiresFacts {
     minutesOn: 25,
     band: "check_next_stop",
     trailerUnit: "T-512",
+    truckFrom: "hauler",
     truckUnit: "765",
     driverId: "drv-1",
     carrier: "Silvicom",
@@ -107,7 +108,7 @@ describe("tire worker read tools (ORC-T1) — trucks, factory TPMS (D-ORC89)", (
 
 describe("tire worker read tools (ORC-T1) — trailers, ATIS lamp (D-ORC85)", () => {
   it("lamp_now reads the lamp, its truck and how fresh the lamp read is, by the run's clock", () => {
-    expect(lampNow(trailer(), new Date(NOW))).toEqual({ open: true, trailer: "T-512", truck: "765", driver_known: true, lamp_on_min: 25, band: "check_next_stop", lamp_checked_min_ago: 3 });
+    expect(lampNow(trailer(), new Date(NOW))).toEqual({ open: true, trailer: "T-512", truck: "765", truck_from: "hauler", driver_known: true, lamp_on_min: 25, band: "check_next_stop", lamp_checked_min_ago: 3 });
     expect(lampNow(trailer({ lamp: null }), new Date(NOW)).lamp_checked_min_ago).toBeNull();
   });
 
