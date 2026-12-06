@@ -22,7 +22,15 @@ const routing = useAlertRouting();
 const alerts = computed(() => routing.data.value?.alerts ?? []);
 const homeTime = computed(() => alerts.value.filter((a) => a.key.startsWith("home_time_")));
 const lumper = computed(() => alerts.value.filter((a) => a.key.startsWith("lumper_")));
-const other = computed(() => alerts.value.filter((a) => !a.key.startsWith("home_time_") && !a.key.startsWith("lumper_")));
+/**
+ * The daily and weekly operations briefing emails (OPERATIONS-ORCHESTRATOR-PLAN ORC-R1, briefingAlerts.ts):
+ * their own heading since 2026-12-06, when the owner asked for one place to choose who receives them —
+ * under "Other alerts" they read as two more bell alerts among the follow-up ladder's. Who receives
+ * them is still only these routes (Q-ORC11), so this is a heading, not a second setting.
+ */
+const briefings = computed(() => alerts.value.filter((a) => a.key.startsWith("ops_briefing_")));
+const grouped = ["home_time_", "lumper_", "ops_briefing_"];
+const other = computed(() => alerts.value.filter((a) => !grouped.some((p) => a.key.startsWith(p))));
 /** Each alert's editor is offered only the people who can receive THAT alert (`memberIds`). */
 const membersFor = (alert: { memberIds: string[] }) => (routing.data.value?.members ?? []).filter((m) => alert.memberIds.includes(m.userId));
 const channels = computed(() => `on the dashboard, by email${routing.data.value?.texts.available ? " and by text" : ""}`);
@@ -51,6 +59,16 @@ const channels = computed(() => `on the dashboard, by email${routing.data.value?
         <LumperReminderSwitch />
         <div class="space-y-4">
           <AlertRoutesEditor v-for="alert in lumper" :key="alert.key" :alert="alert" :members="membersFor(alert)" :texts-available="routing.data.value.texts.available" />
+        </div>
+      </SettingsSection>
+      <SettingsSection
+        v-if="briefings.length"
+        title="Operations briefing emails"
+        description="The morning summary of idling, fuel problems, open follow-ups and data feeds — daily at 7:00, and weekly on Mondays. Turn a role off and add people by name to choose exactly who receives each one."
+        data-testid="briefing-routes"
+      >
+        <div class="space-y-4">
+          <AlertRoutesEditor v-for="alert in briefings" :key="alert.key" :alert="alert" :members="membersFor(alert)" :texts-available="routing.data.value.texts.available" />
         </div>
       </SettingsSection>
       <SettingsSection v-if="other.length" title="Other alerts" :description="`Who is told ${channels}.`">
