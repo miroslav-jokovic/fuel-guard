@@ -9,6 +9,7 @@ import {
   TIRE_READY_DAYS,
   tireSignals,
   toGaugeKpa,
+  TIRE_GAUGE_REFERENCE_KPA,
   type TireSensorState,
   type TireTruckContext,
 } from "./tireSignal.js";
@@ -136,10 +137,19 @@ describe("tireSignals — air loss and leak against the tire's own seven days", 
 });
 
 describe("toGaugeKpa", () => {
-  it("absolute minus the truck's own barometer, gauge as is, unknown never", () => {
+  it("absolute minus the truck's own barometer, unknown never", () => {
     expect(toGaugeKpa(800, "absolute", 85)).toBe(715);
     expect(toGaugeKpa(800, "absolute", null)).toBeNull();
-    expect(toGaugeKpa(700, "gauge", 85)).toBe(700);
     expect(toGaugeKpa(700, "unknown", 100)).toBeNull();
+  });
+  it("a gauge sensor is absolute less a fixed sea-level atmosphere, so it is re-referenced to the truck's own barometer", () => {
+    // One air-tight tire, 801.325 kPa absolute, read by a gauge sensor (700) at sea level and at ~2,000 m (79 kPa):
+    // its true gauge pressure rises by the 22 kPa of atmosphere the truck climbed out of.
+    expect(toGaugeKpa(700, "gauge", TIRE_GAUGE_REFERENCE_KPA)).toBeCloseTo(700, 6);
+    expect(toGaugeKpa(700, "gauge", 79)).toBeCloseTo(722.325, 6);
+    // …and agrees with an absolute sensor on the same tire at the same place.
+    expect(toGaugeKpa(700, "gauge", 79)).toBeCloseTo(toGaugeKpa(801.325, "absolute", 79)!, 6);
+    // No barometer: gauge against sea level, as reported.
+    expect(toGaugeKpa(700, "gauge", null)).toBe(700);
   });
 });

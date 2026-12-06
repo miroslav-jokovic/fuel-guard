@@ -301,9 +301,25 @@ function trendOf(ring: readonly TireDay[]): number | null {
   return sxx ? sxy / sxx : null;
 }
 
-/** Reported units → gauge: absolute minus the barometer (the truck's own, F3), gauge as is, unknown → null. */
+/**
+ * The standard atmosphere a `gauge` sensor subtracts. Measured 2026-12-06 (orchestrator-log
+ * `2026-12-06-ORC-T1-trailer-tire-data.md` §1): no TPMS truck's reading follows its own barometer — regressing each
+ * tire's temperature-corrected reading on the truck's `barometerPressure` over 30 days (55 trucks that drove through
+ * ≥ 6 kPa of altitude) gives a fleet median slope of −0.15, and −0.12 to −0.56 on the Freightliners, where a true
+ * gauge would give −1. So a `gauge` sensor reports the tire's ABSOLUTE pressure minus a FIXED sea-level atmosphere,
+ * not minus the air around it: its flat reads ~0 (F2) because the trucks were at ~sea level, and at 79 kPa (~2,000 m)
+ * the same reading is ~3 psi under the tire's true gauge pressure.
+ */
+export const TIRE_GAUGE_REFERENCE_KPA = 101.325;
+
+/**
+ * Reported units → gauge pressure against the air the truck is in. Both encodings carry the tire's absolute pressure
+ * (above): `absolute` as is, `gauge` less the fixed TIRE_GAUGE_REFERENCE_KPA. So gauge = absolute − the truck's own
+ * barometer (F3) for both. Without a barometer a `gauge` reading is returned as reported — gauge against sea level,
+ * at most ~3 psi off in the mountains — and an `absolute` one is null; `unknown` is always null.
+ */
 export function toGaugeKpa(kpa: number, encoding: TireEncoding, baroKpa: number | null): number | null {
-  if (encoding === "gauge") return kpa;
+  if (encoding === "gauge") return baroKpa === null ? kpa : kpa + TIRE_GAUGE_REFERENCE_KPA - baroKpa;
   if (encoding === "absolute" && baroKpa !== null) return kpa - baroKpa;
   return null;
 }
