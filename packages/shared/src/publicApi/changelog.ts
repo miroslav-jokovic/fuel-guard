@@ -18,6 +18,14 @@ export interface V1ChangelogEntry {
 export const V1_CHANGELOG: readonly V1ChangelogEntry[] = [
   {
     date: "2026-12-06",
+    title: "fuel fills carry their money, with its currency",
+    items: [
+      "`/v1/fuel-transactions` adds `total_cost` and `price_per_gal` as decimal strings (`\"540.10\"`, never a float) and `currency` (ISO 4217, from the fuel card's own record of the purchase). Money is published only beside its currency: a fill whose currency is not known has all three null.",
+      "Fills written before this date did not change their `updated_at` when they gained a currency, so a sync by `updated_since` will not bring them back. Read the list once from the start to pick up their money.",
+    ],
+  },
+  {
+    date: "2026-12-06",
     title: "the dispatch history",
     items: [
       "`GET /v1/load-dispatches` and `GET /v1/load-dispatches/{id}`: every time a load was sent to a driver, from the dispatch board or from `POST /v1/loads/{id}/dispatch`, as the same record that write answers with. Includes sends that did not reach the driver (`outcome` `not_sent` or `failed`, with `outcome_reason`). Needs Dispatch switched on for the carrier and a token with Dispatch at Read.",
