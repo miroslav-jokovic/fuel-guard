@@ -810,6 +810,11 @@ Evidence: `orchestrator-log/2026-12-04-quality-audit.md`.
   4. `on` still needs D-ORC112's person-confirmed labels and the consent rows (D-ORC83). The owner moved both to
      after the build (2026-12-05), so the switch date follows them; it is not waived.
 
+- **D-ORC119. An applicant's own email counts as typed in 360 (Q-ORC53 → (a), 2026-12-06).** Applicant rows carry
+  `email_source = 'manual'` (0726 backfills the 5 made before 0724; 0594's office correction stamps it), so
+  McLeod's hire keeps the whole address rather than its 28-character copy. Detail and measurements:
+  `orchestrator-log/2026-12-05-ORC-EM-driver-email.md`.
+
 ### Driver email the consent form can trust (lane ORANGE, D-ORC114–D-ORC116, Q-ORC53)
 
 Evidence and steps: `orchestrator-log/2026-12-05-ORC-EM-driver-email.md`.
