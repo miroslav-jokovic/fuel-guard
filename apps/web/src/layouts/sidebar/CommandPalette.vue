@@ -29,6 +29,11 @@ import { useRecordSearch } from "@/composables/useRecordSearch";
  * Pages answer at once, from memory; trucks, trailers, drivers and loads (D-SB8) answer a moment later
  * from the server and are listed under the pages, so the rows a person is already arrowing through
  * never move when the records arrive.
+ *
+ * Under a record typed exactly — or the only one found — come the pages it can be opened ON (D-SB10,
+ * `lib/recordPlaces.ts`): "848", then "On the map", "Dispatch board", "Fuel log"… each indented beneath
+ * it, each opening that page narrowed to truck 848. They are ordinary options, so the arrow keys walk
+ * into them; each is announced with its record's name ("848, Fuel log"), because the indent is visual.
  */
 const props = defineProps<{ open: boolean; entries: PaletteEntry[] }>();
 const emit = defineEmits<{ close: [] }>();
@@ -114,6 +119,18 @@ function go(entry: PaletteEntry | null) {
                 </li>
                 <ComboboxOption v-for="entry in records" :key="entry.key" v-slot="{ active }" :value="entry" as="template">
                   <li
+                    v-if="entry.under"
+                    class="flex cursor-default select-none items-center gap-3 rounded-control py-1.5 pl-11 pr-3 text-sm"
+                    :class="active ? 'bg-selected-surface text-ink' : 'text-ink-secondary'"
+                    :aria-label="`${entry.under}, ${entry.name}`"
+                    data-test="palette-place"
+                  >
+                    <AppIcon :icon="entry.icon" class="size-4 shrink-0" :class="active ? 'text-brand-accent-strong' : 'text-ink-tertiary'" aria-hidden="true" />
+                    <span class="min-w-0 flex-1 truncate">{{ entry.name }}</span>
+                    <span v-if="entry.section" class="shrink-0 text-xs text-ink-tertiary">{{ entry.section }}</span>
+                  </li>
+                  <li
+                    v-else
                     class="flex cursor-default select-none items-center gap-3 rounded-control px-3 py-2 text-sm"
                     :class="active ? 'bg-selected-surface text-ink' : 'text-ink-secondary'"
                     data-test="palette-record"

@@ -19,7 +19,7 @@
  * data — the worst a wrong one does is open the wrong tab of a set the gates already approved — so
  * it is the one place a role may legitimately be named. Every gate above it is still a section.
  */
-import { manage, section, type Gated, type SurfaceGate, type UserRole } from "@silvicom/shared";
+import { LIVE_MAP_TAB, manage, section, type Gated, type SurfaceGate, type UserRole } from "@silvicom/shared";
 
 export interface DashboardTab extends Gated {
   key: string;
@@ -63,7 +63,8 @@ export const DASHBOARD_TABS: readonly DashboardTab[] = [
    */
   { key: "ops", label: "Operations", gate: manage("equipment"), defaultFor: ["fleet_manager"] },
   { key: "fleet", label: "Fleet overview", gate: section("fuel") },
-  { key: "dispatch", label: "Dispatch", gate: section("dispatch"), defaultFor: ["dispatcher"] },
+  // The live map's tab: its key is the one every "on the map" link writes (`dispatchBoardLinkContract.ts`).
+  { key: LIVE_MAP_TAB, label: "Dispatch", gate: section("dispatch"), defaultFor: ["dispatcher"] },
 ];
 
 /**

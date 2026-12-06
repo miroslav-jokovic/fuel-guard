@@ -112,6 +112,38 @@ grey and iconless with air above; rows in full ink with blue icons. What shipped
   system palette.
 Row heights are unchanged (36 px desk, 48 px touch).
 
+**D-SB10 — A found record lists every page it can be opened on, exact match first (2026-12-06).** The
+owner: "it is not really precise — we have multiple pages where we have some items like truck number,
+and it is showing only Vehicles page when I type 848". Measured on origin/main c75122e: a record could
+go to ONE place, its detail page; about 25 screens show a unit number, and only the ones with an exact
+URL filter can be opened on one truck. Two further faults made the answer imprecise: the reads ordered
+unit numbers as TEXT and kept five, so "1848" listed before "848" and a sixth-place "848" was cut; and
+"848 truck" was searched for literally and found nothing. What shipped:
+- **Places** (`apps/web/src/lib/recordPlaces.ts`). Under the record typed exactly — or the only record
+  found — the palette lists the pages it is on, each opened narrowed to that record: a truck → On the
+  map, Dispatch board, Loads, Maintenance (its shop file), Fuel log, Fuel costs, Fuel problems, Fuel
+  alerts, Fuel cards; a trailer → Maintenance; a driver → Loads. Every link is built by the page's own
+  link contract (`fuelLogToQuery`, `loadsToQuery` …, the ones Ask AI's `open_view` uses), so the key and
+  whether it holds a unit number or an id are the page's answer. The board's and the live map's `?truck=`
+  had no contract and was spelled by hand in five places; `dispatchBoardLinkContract.ts` is now the one
+  spelling, read by the board, the map, the Dashboard's tab catalogue and every link into them.
+- **Who sees a place** is the two questions records already ask (D-SB8): its page (or a detail page's
+  parent list) is in the caller's palette — the sidebar's answer, modules included — and the guard
+  opens the link; a place on a page TAB also passes that tab's gate (`DASHBOARD_TABS`), so a role
+  without Dispatch gets no live map. Nothing restates a permission.
+- **Only pages that narrow to exactly that record.** Pages whose only door is a free-text search box —
+  Follow-ups, Idling, Tolls, the inspection lists — are left out: `?search=848` there also finds 1848,
+  the imprecision reported. See Q-SB5.
+- **Ranking.** Trucks, trailers and drivers fetch 25 rows and rank them — the name exactly, then names
+  starting with the term, then names whose words start with the term's words, then anything else (a
+  plate, a VIN, an employee id) — and keep five per kind; kinds are then merged by rank. Loads cannot be
+  fetched wide (years of them), so `searchLoads` asks for the number whole in a second read and puts it
+  first. Both rules in `recordSearchContract.ts` (`recordMatchRank`, `RECORD_SEARCH_FETCH`).
+- **The kind word.** "848 truck", "truck 848", "driver ana", "loads 5512": a kind noun as the first or
+  last word chooses the kind and is not searched for (`splitKindWord`). "Ana Truckee" is a name.
+- `fuelCostsToQuery`'s window became optional: no window opens the page's own default, on the carrier's
+  clock. Ask AI still always passes one.
+
 ## 3. Open questions
 
 - **Q-SB1 — Search records, not just pages?** Typing a unit number, a driver name or a load number
@@ -132,6 +164,14 @@ Row heights are unchanged (36 px desk, 48 px touch).
   office's word, but the page's own text says vehicles throughout. Left as Vehicles.
   **Ruled 2026-11-01 — owner: "proceed as recommended". Stays "Vehicles".**
 
+- **Q-SB5 — Give the search-box-only pages an exact record filter, so they become places?** Follow-ups
+  (safety and shop), Idling, Tolls, Annual and Roadside inspections, Open work orders and defects show a
+  unit number but can only be opened with `?search=`, which is a contains match. Each needs a filter that
+  selects one truck by id (or unit number matched whole), read through a link contract, and then one
+  line in `RECORD_PLACES`. Roughly half a day per page. Recommendation: Safety follow-ups, Idling (Trucks
+  tab), Open work orders and Tolls first — the pages a truck's day most often sends someone to — then the
+  rest. Driver pages (Driver performance, Drug & alcohol, Training) the same way for drivers.
+
 ## 4. Progress log
 
 - **2026-11-01** — Built D-SB1..D-SB6 on `claude/sidebar-redesign`. The 26 moved nav snapshots
@@ -151,3 +191,10 @@ Row heights are unchanged (36 px desk, 48 px touch).
   loads just now"; with no Dispatch module the placeholder dropped "load" and no load request was made.
 - **2026-11-30, D-SB9** — Built on `claude/sidebar-legibility` after the owner's "proceed and make updates as
   proposed" (option (a): blue icons and a blue active marker).
+- **2026-12-06, D-SB10** — Built on `claude/search-everywhere` after the owner's "lets build this
+  improvements in Global search". Browser pass (built app, dev-bypass admin, every module on, stubbed
+  reads returning trucks 1848, 8480 and 848 in that order; 1440 wide light and dark, 390 wide): "848"
+  listed truck 848 first, then 8480, then 1848; nine places under 848 only; two ↓ and Enter opened
+  `/?tab=dispatch&truck=848`; "848 truck" gave the same answer and read only the vehicles table. Found
+  "On the map" with an empty right-hand column — it now names the Dashboard tab it opens on, "Dispatch",
+  from the tab catalogue. No page errors. Q-SB5 (the search-box-only pages) is open.

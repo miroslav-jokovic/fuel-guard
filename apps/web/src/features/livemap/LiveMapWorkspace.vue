@@ -3,7 +3,7 @@ import { computed, nextTick, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { AppButton as BaseButton, AppIcon } from "@silvicom/ui";
 import { TruckIcon, XMarkIcon } from "@silvicom/ui/icons";
-import type { LiveMapVehicle } from "@silvicom/shared";
+import { LIVE_MAP_QUERY_KEYS, type LiveMapVehicle } from "@silvicom/shared";
 import { type MapBounds } from "./liveMapLayer";
 import { boardSummarySentence } from "./liveMapWords";
 import LiveMapCanvas from "./LiveMapCanvas.vue";
@@ -199,12 +199,12 @@ function select(vehicle: LiveMapVehicle): void {
 const route = useRoute();
 const router = useRouter();
 watch(
-  [() => route.query.truck, () => board.data.value],
+  [() => route.query[LIVE_MAP_QUERY_KEYS.truck], () => board.data.value],
   ([truck, data]) => {
     if (typeof truck !== "string" || !truck || !data) return;
     const vehicle = data.vehicles.find((v) => v.unitNumber === truck);
     if (vehicle) select(vehicle);
-    const { truck: _consumed, ...rest } = route.query;
+    const { [LIVE_MAP_QUERY_KEYS.truck]: _consumed, ...rest } = route.query;
     void router.replace({ query: rest });
   },
   { immediate: true },

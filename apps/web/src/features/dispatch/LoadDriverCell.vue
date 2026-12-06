@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type { HomeTimePeriod } from "@silvicom/shared";
+import { dispatchBoardToQuery, type HomeTimePeriod } from "@silvicom/shared";
 import { AppButton as BaseButton } from "@silvicom/ui";
 import HomeTimeBadge from "@/components/homeTime/HomeTimeBadge.vue";
 import type { DispatchLoad } from "./useDispatchLoads";
@@ -35,7 +35,7 @@ const homes = computed(() =>
     <BaseButton
       v-if="row.vehicle_unit"
       variant="link"
-      :to="{ name: 'assignments', query: { truck: row.vehicle_unit } }"
+      :to="{ name: 'assignments', query: dispatchBoardToQuery(row.vehicle_unit) }"
       @click.stop
     >{{ row.vehicle_unit }}</BaseButton><template v-else>No truck</template> / {{ row.trailer_unit ?? "no trailer" }}
   </p>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useRoute } from "vue-router";
-import { isDispatchable, loadBoardState, LOAD_EVENT_LABELS, photoSlotLabel } from "@silvicom/shared";
+import { dispatchBoardToQuery, isDispatchable, loadBoardState, LOAD_EVENT_LABELS, photoSlotLabel } from "@silvicom/shared";
 import PageHeader from "@/components/ui/PageHeader.vue";
 import ChatAboutCard from "@/features/chat/ChatAboutCard.vue";
 import LumperOnLoadCard from "@/features/lumper/LumperOnLoadCard.vue";
@@ -228,7 +228,7 @@ function markBroken(id: string) {
           <FactList class="mt-4" :facts="loadFacts">
             <!-- DISPATCH-BOARD-PLAN D-DB6 point 4: the truck opens on the Dispatch board, its drawer open. -->
             <template #value-truck="{ fact }">
-              <RouterLink v-if="fact.value" :to="{ name: 'assignments', query: { truck: fact.value } }" class="text-link hover:text-link-hover">
+              <RouterLink v-if="fact.value" :to="{ name: 'assignments', query: dispatchBoardToQuery(String(fact.value)) }" class="text-link hover:text-link-hover">
                 {{ fact.value }}
               </RouterLink>
               <span v-else class="font-normal text-ink-tertiary">—</span>

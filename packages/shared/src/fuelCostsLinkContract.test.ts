@@ -12,6 +12,10 @@ describe("fuelCostsToQuery — the Fuel Costs page's URL (F21 R4b)", () => {
     expect(fuelCostsToQuery({ from: "2026-10-01", to: "2026-10-31", vehicleIds: [] })).toEqual({ from: "2026-10-01", to: "2026-10-31" });
   });
 
+  it("leaves the window out when none is given, so the page opens on its own default window", () => {
+    expect(fuelCostsToQuery({ vehicleIds: ["v1"] })).toEqual({ trucks: "v1" });
+  });
+
   it("names the six keys the page reads", () => {
     expect(Object.values(FUEL_COSTS_QUERY_KEYS)).toEqual(["from", "to", "trucks", "states", "sites", "networks"]);
   });

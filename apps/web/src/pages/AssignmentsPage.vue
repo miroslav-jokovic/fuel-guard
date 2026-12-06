@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, watch } from "vue";
-import type { DispatchBoardRow } from "@silvicom/shared";
+import { DISPATCH_BOARD_QUERY_KEYS, dispatchBoardToQuery, type DispatchBoardRow } from "@silvicom/shared";
 import {
   AppCallout,
   AppLinkArrow,
@@ -227,10 +227,10 @@ const leavesHint = (driverId: string): string | null => {
   return row?.current && row.available?.at && row.available.basis !== "home_time" ? row.available.at : null;
 };
 
-const openUnit = computed(() => qs.one("truck") ?? null);
+const openUnit = computed(() => qs.one(DISPATCH_BOARD_QUERY_KEYS.truck) ?? null);
 const openRow = computed(() => (openUnit.value ? (rows.value.find((r) => r.unitNumber === openUnit.value) ?? null) : null));
-const openTruck = (row: DispatchBoardRow) => qs.set({ truck: row.unitNumber });
-const closeTruck = () => qs.set({ truck: undefined });
+const openTruck = (row: DispatchBoardRow) => qs.set(dispatchBoardToQuery(row.unitNumber));
+const closeTruck = () => qs.set({ [DISPATCH_BOARD_QUERY_KEYS.truck]: undefined });
 
 const at = (iso: string | null | undefined) => formatDateTime(iso, "—", zone.value);
 const description = computed(() => {
