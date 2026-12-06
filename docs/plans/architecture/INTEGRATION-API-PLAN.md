@@ -777,8 +777,10 @@ build straight through. (c) Wait for Phase 2 for all of it.
     and **all 22,087** join an `efs_transactions` line on `(org_id, transaction_id)`; every joined line
     is `USD`, and no transaction mixes currencies (16,075 join more than one line — fuel plus DEF — all
     in one currency). The other 466 have no `transaction_id`: one week, 2026-02-04 → 02-11, all
-    canonical, from before the ingest stored it. So (a) is buildable: migration adds
-    `fuel_transactions.currency` and back-fills it from the EFS line by `transaction_id`; the 466 stay
-    null (not known — `/v1` withholds money for a row whose currency it does not know, rather than
-    guess); the ingest writes it for new fills in the NEXT merge (lint:migration-ordering), and `/v1`
-    publishes `total_cost` / `price_per_gal` with it after that.
+    canonical, from before the ingest stored it. So (a) is buildable, as migration **0727**:
+    `fuel_transactions.currency` DERIVED by a trigger from the EFS lines sharing the fill's
+    `transaction_id` (as `business_date` is, 0287/0444) — both writers store the line before the fill,
+    so no writer changes — and back-filled quietly (no `updated_at` move, no satellite rewrite). The
+    466 stay null: not known, and `/v1` withholds money for a row whose currency it does not know
+    rather than guess. `/v1` publishes `total_cost` / `price_per_gal` with it in the merge after 0727
+    is applied on staging (a reader behind its migration).
