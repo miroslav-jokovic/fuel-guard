@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
-import { MODULE_KEYS, SURFACES, type ModuleSet, type UserRole } from "@silvicom/shared";
+import { LIVE_MAP_TAB, MODULE_KEYS, SURFACES, type ModuleSet, type UserRole } from "@silvicom/shared";
+import { DASHBOARD_TABS } from "@/features/dashboard/dashboardTabs";
 import { ROUTE_TABLE } from "@/router/table";
 import { buildNavGroups } from "./nav";
 import { paletteEntries } from "./commandPalette";
@@ -105,6 +106,10 @@ describe("the catalogue", () => {
       const href = placeHref(surface!.path, place.link({ id: "abc", name: "848" }));
       expect(router.resolve(href).name, href).not.toBe("not-found");
     }
+  });
+
+  it("names the live map's tab by a key the tab catalogue has, the one every map link writes", () => {
+    expect(DASHBOARD_TABS.map((t) => t.key)).toContain(LIVE_MAP_TAB);
   });
 
   it("gives every place a key that is unique within its kind", () => {
