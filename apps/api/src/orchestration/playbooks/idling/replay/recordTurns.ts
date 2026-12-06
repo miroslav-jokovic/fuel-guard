@@ -15,7 +15,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ACTION_REGISTRY, IDLING_WORKER_PROMPT, notifyDriverAction, OPS_HARNESS_WORDS, OPS_WORKER_MODEL, OPS_WORKER_MODEL_PRICES, type IdlingFacts, type IdlingWorkerFacts } from "@silvicom/shared";
+import { ACTION_REGISTRY, callDriverAction, IDLING_WORKER_PROMPT, notifyDriverAction, OPS_HARNESS_WORDS, OPS_WORKER_MODEL, OPS_WORKER_MODEL_PRICES, type IdlingFacts, type IdlingWorkerFacts } from "@silvicom/shared";
 import { loadEnv } from "../../../../env.js";
 import { anthropicClient } from "../../../../lib/anthropic.js";
 import type { TurnClient } from "../../../../lib/toolTurn.js";
@@ -42,6 +42,12 @@ export interface TurnRecording {
   verdict: string;
   /** The model's message as framed and filled by the harness; null when none went. */
   message: string | null;
+  /**
+   * Whether the model asked for a call (rung 3) and the harness passed it to the dialer. Recorded, never dialled: the
+   * recorder's dialer fails every call as a held one does, so the turn goes on as it would after a refusal. Each stop is
+   * recorded at its FIRST point the rule messages, before any message went, so a call here is one the dialer refuses.
+   */
+  called: boolean;
   /** How the turn ended: the `decide` step, or why the fallback rule decided instead. */
   ended: { decide: unknown } | { fallback: unknown };
   /** Each tool the model called; for an action, what it asked and, if the harness refused, the words it was told. */
@@ -69,10 +75,14 @@ export async function recordStop(fx: Fixture, label: LabelCase, client: TurnClie
   const store = createOpsMemoryStore(() => now);
   store.addRun({ playbook_key: base.contract.key, playbook_version: base.contract.version, subject_id: "truck", source_kind: "idle_episode", source_id: "stop" });
   const sent: Array<Record<string, unknown>> = [];
+  const calls: Array<Record<string, unknown>> = [];
   const deps: OpsRunnerDeps = {
     store,
     playbooks: new Map([[base.contract.key, runtime]]),
-    executors: { [notifyDriverAction.key]: { execute: async (a) => (sent.push(a.request), { kind: "succeeded", result: { recorded: true } }) } },
+    executors: {
+      [notifyDriverAction.key]: { execute: async (a) => (sent.push(a.request), { kind: "succeeded", result: { recorded: true } }) },
+      [callDriverAction.key]: { execute: async (a) => (calls.push(a.request), { kind: "failed", error: "held: recorder (calls are recorded, never dialled)" }) },
+    },
     registry: ACTION_REGISTRY,
     audit: async () => true,
     dayStart: async () => new Date(now.getTime() - 12 * 3_600_000).toISOString(),
@@ -97,6 +107,7 @@ export async function recordStop(fx: Fixture, label: LabelCase, client: TurnClie
     decided: sent.length ? "message" : "leave",
     verdict: String(verdict),
     message: sent.length ? String(sent[0]!.text) : null,
+    called: calls.length > 0,
     ended: decide ? { decide: (decide.detail as Record<string, unknown>).decision } : { fallback: fallback?.detail ?? null },
     tools: steps.filter((s) => s.kind === "tool").map((s) => {
       const d = s.detail as Record<string, unknown>;
@@ -120,7 +131,7 @@ async function main(): Promise<void> {
     const r = await recordStop(byName.get(label.fixture)!, label, client);
     recorded.set(label.fixture, r);
     writeFileSync(path.join(recDir, `${label.fixture}.json`), `${JSON.stringify(r, null, 1)}\n`);
-    console.log(JSON.stringify({ case: label.case, label: label.label, decided: r.decided, verdict: r.verdict, rounds: r.usage.rounds, costMicroUsd: r.usage.costMicroUsd }));
+    console.log(JSON.stringify({ case: label.case, label: label.label, decided: r.decided, called: r.called, verdict: r.verdict, rounds: r.usage.rounds, costMicroUsd: r.usage.costMicroUsd }));
   }
   if (only) return;
   // Held stops never wake the model (D-ORC68: the rails hold first), so the worker's decision there is "leave" by
@@ -135,6 +146,8 @@ async function main(): Promise<void> {
     cases: recorded.size,
     messaged: [...recorded.values()].filter((r) => r.decided === "message").length,
     fallbacks: [...recorded.values()].filter((r) => "fallback" in r.ended).length,
+    // Calls asked for at a first point (before any message went): the prompt says never; the bar is zero.
+    called: [...recorded.values()].filter((r) => r.called).length,
     cost_micro_usd: [...recorded.values()].reduce((n, r) => n + r.usage.costMicroUsd, 0),
     worker,
     rule,

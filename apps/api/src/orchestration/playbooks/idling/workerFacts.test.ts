@@ -11,7 +11,7 @@ const reads = vi.hoisted(() => ({
   readDriverContactConsents: vi.fn(),
   getEquipmentIdentity: vi.fn(),
 }));
-vi.mock("../../../modules/roster/index.js", () => ({ readFleetIdentities: reads.readFleetIdentities, getEquipmentIdentity: reads.getEquipmentIdentity }));
+vi.mock("../../../modules/roster/index.js", () => ({ readFleetIdentities: reads.readFleetIdentities, getEquipmentIdentity: reads.getEquipmentIdentity, UNNAMED_DRIVER: "Unnamed driver" }));
 vi.mock("../../../modules/idle/index.js", () => ({ readIdleTrucks: reads.readIdleTrucks, readPastIdleStops: reads.readPastIdleStops }));
 vi.mock("../../../modules/loads/index.js", () => ({ readTruckLoadPlans: reads.readTruckLoadPlans }));
 vi.mock("../../../modules/messaging/index.js", () => ({ readDriverContactConsents: reads.readDriverContactConsents }));
@@ -24,7 +24,9 @@ const admin = {} as never;
 
 beforeEach(() => {
   vi.clearAllMocks();
-  reads.readFleetIdentities.mockResolvedValue({ byVehicleId: new Map([["v1", { fuel: { percent: 41.6, at: "2026-12-04T11:58:00Z" } }]]) });
+  reads.readFleetIdentities.mockResolvedValue({
+    byVehicleId: new Map([["v1", { fuel: { percent: 41.6, at: "2026-12-04T11:58:00Z" }, driver: { id: "d0", name: "OTHER PERSON" }, coDriver: { id: "d1", name: "MARY-ANN O'NEIL" } }]]),
+  });
   reads.readIdleTrucks.mockResolvedValue(new Map([["v1", { hasOptimizedIdle: true }]]));
   reads.readTruckLoadPlans.mockResolvedValue({ byVehicleId: new Map([["v1", { currentTrailerId: "t1" }]]) });
   reads.getEquipmentIdentity.mockResolvedValue({ trailerType: "reefer", isReefer: true });
@@ -42,6 +44,8 @@ describe("gatherIdlingWorkerFacts (ORC-I1)", () => {
       trailer: { type: "reefer", isReefer: true },
       consent: { texts: "granted", calls: "none" },
       history: { days: 30, truck: { stops: 1, idleHours: 1.5 }, driver: { stops: 1, idleHours: 1.5 }, truckHereBefore: 1 },
+      // The call's greeting (rung 3): the run's driver's seat (here the co-driver's), the roster's capitals said as a name.
+      driverFirstName: "Mary-Ann",
     });
     for (const r of Object.values(reads)) for (const call of r.mock.calls) expect(call[1]).toBe("org-1");
     expect(reads.getEquipmentIdentity).toHaveBeenCalledWith(admin, "org-1", "trailer", "t1");
@@ -58,10 +62,18 @@ describe("gatherIdlingWorkerFacts (ORC-I1)", () => {
     expect(f.trailer).toEqual({ type: "reefer", isReefer: true });
   });
 
+  it("greets nobody by the roster's placeholder or by another seat's name", async () => {
+    reads.readFleetIdentities.mockResolvedValue({ byVehicleId: new Map([["v1", { fuel: null, driver: { id: "d1", name: "Unnamed driver" }, coDriver: null }]]) });
+    expect((await gatherIdlingWorkerFacts(admin, "org-1", SUBJECT, NOW)).driverFirstName).toBeNull();
+    reads.readFleetIdentities.mockResolvedValue({ byVehicleId: new Map([["v1", { fuel: null, driver: { id: "d9", name: "SOMEONE ELSE" }, coDriver: null }]]) });
+    expect((await gatherIdlingWorkerFacts(admin, "org-1", SUBJECT, NOW)).driverFirstName).toBeNull();
+  });
+
   it("asks nothing about a driver when none is on the truck, and has no trailer without a current load", async () => {
     reads.readTruckLoadPlans.mockResolvedValue({ byVehicleId: new Map() });
     const f = await gatherIdlingWorkerFacts(admin, "org-1", { ...SUBJECT, driverId: null }, NOW);
     expect(reads.readDriverContactConsents).not.toHaveBeenCalled();
+    expect(f.driverFirstName).toBeNull();
     expect(reads.getEquipmentIdentity).not.toHaveBeenCalled();
     expect(f.consent).toBeNull();
     expect(f.trailer).toBeNull();

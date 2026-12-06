@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { IDLE_CALL_AFTER_TEXT_MIN, IDLE_TEXT_HOLDS } from "../../idleTexts.js";
 import { notifyDriverAction } from "../../driverMessagingContract.js";
+import { callDriverAction } from "../../driverCallContract.js";
 import { opsDecideSchema } from "../worker.js";
 import { idlingPlaybook, type IdlingFacts } from "./idling.js";
 import { IDLING_LEGIT_REASONS } from "./idlingTools.js";
@@ -28,13 +29,14 @@ describe("the idling worker's card (ORC-I1)", () => {
   it("keeps the P1 gate (the fallback rule, D-ORC54) and changes only what the worker adds", () => {
     expect(idlingWorkerCard.gate).toBe(idlingPlaybook.gate);
     expect(idlingWorkerCard.holdReasons).toEqual(idlingPlaybook.holdReasons);
-    expect(idlingWorkerCard.version).toBe(idlingPlaybook.version + 1);
+    // 2: notify_driver replaced P1's message_driver; 3: the call joined as the third step (ORC-V1 rung 3).
+    expect(idlingWorkerCard.version).toBe(idlingPlaybook.version + 2);
   });
 
-  it("reaches a driver only through notify_driver, app and SMS together (D-ORC55, D-ORC65)", () => {
-    expect(idlingWorkerCard.actions).toEqual([notifyDriverAction.key]);
-    expect(idlingWorkerCard.tools.action).toEqual([notifyDriverAction.key]);
-    expect(idlingWorkerCard.channels).toEqual(["app", "sms"]);
+  it("reaches a driver through notify_driver (app and SMS together), then the call as the third step (D-ORC55, D-ORC75)", () => {
+    expect(idlingWorkerCard.actions).toEqual([notifyDriverAction.key, callDriverAction.key]);
+    expect(idlingWorkerCard.tools.action).toEqual([notifyDriverAction.key, callDriverAction.key]);
+    expect(idlingWorkerCard.channels).toEqual(["app", "sms", "call"]);
   });
 
   it("is an idling case that escalates to dispatch 30 minutes after the text (D-ORC92, D-IT12)", () => {
