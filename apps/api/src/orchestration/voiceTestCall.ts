@@ -4,7 +4,7 @@
 //   Office test (fixed test facts, no driver; exercises webhooks, signatures, outcome kinds and the transcript):
 //     node --env-file=<api .env> --import tsx src/orchestration/voiceTestCall.ts --org <orgId> --user <userId>
 //   A real problem, every checklist-A gate asked about the REAL driver, the phone still the office's:
-//     … voiceTestCall.ts --org <orgId> --driver <driverId> --case <followUpId> --truck 4411 --place "Love's, Joliet IL" \
+//     … voiceTestCall.ts --org <orgId> --driver <driverId> --run <opsRunId> [--case <followUpId>] --truck 4411 --place "Love's, Joliet IL" \
 //       --minutes 40 --first Sam [--vehicle <vehicleId>]
 //
 // ⚠ It places a real Telnyx call that costs money (6–13 ¢). The coordinator's rule: confirm with the owner first.
@@ -20,7 +20,7 @@ import { voiceRails } from "./voiceRails.js";
 async function main(): Promise<void> {
   const { values: a } = parseArgs({
     options: {
-      org: { type: "string" }, user: { type: "string" }, driver: { type: "string" }, case: { type: "string" }, vehicle: { type: "string" },
+      org: { type: "string" }, user: { type: "string" }, driver: { type: "string" }, run: { type: "string" }, case: { type: "string" }, vehicle: { type: "string" },
       truck: { type: "string" }, place: { type: "string" }, minutes: { type: "string" }, first: { type: "string" },
     },
   });
@@ -29,9 +29,10 @@ async function main(): Promise<void> {
   const env = loadEnv(process.env);
   const admin = getSupabaseAdmin(env);
   const rails = voiceRails(admin);
+  if (a.driver && !a.run) throw new Error("--run (the worker's run the call is about, D-ORC119) is required with --driver");
   const out = a.driver
     ? await callDriver(admin, env, { orgId: a.org, policyRef: "person:voice-test", rails }, {
-        driverId: a.driver, callId: randomUUID(), caseId: a.case ?? "", vehicleId: a.vehicle ?? null, templateKey: "idling.call",
+        driverId: a.driver, callId: randomUUID(), runId: a.run ?? "", caseId: a.case ?? null, vehicleId: a.vehicle ?? null, templateKey: "idling.call",
         facts: { truck: a.truck ?? "", place: a.place ?? "", idleMinutes: Number(a.minutes), driverFirstName: a.first ?? "" },
       })
     : await officeTestCall(admin, env, { orgId: a.org, userId: a.user ?? "", rails });

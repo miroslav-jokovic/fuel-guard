@@ -26,6 +26,14 @@ describe("ORC-V1 call contract", () => {
     expect(callDriverAction.approval).toBe("none");
   });
 
+  it("D-ORC119: a worker's call names its run; the desk case is optional", () => {
+    const base = { driverId: "22222222-2222-4222-8222-222222222222", callId: "44444444-4444-4444-8444-444444444444", templateKey: "idling.call",
+      facts: { driverFirstName: "Sam", truck: "4411", place: "Joliet IL", idleMinutes: 40 } };
+    const run = "88888888-8888-4888-8888-888888888888";
+    expect(callDriverAction.input.safeParse(base).success).toBe(false);
+    expect(callDriverAction.input.parse({ ...base, runId: run })).toMatchObject({ runId: run, caseId: null });
+  });
+
   it("checklist A: every gate must pass, and each failure names its reason", () => {
     expect(callPreDial(ok)).toEqual({ dial: true });
     const cases: Array<[Partial<CallPreDialFacts>, unknown]> = [
