@@ -405,6 +405,12 @@ describe("DriversPage roster table", () => {
     expect(rows[1]!.text()).not.toContain("Missing");
   });
 
+  it("opens the driver's page from the name, as Vehicles and Trailers open a unit from its number", async () => {
+    const w = await mountPage();
+    const link = w.findAll("tbody tr")[0]!.find("[data-test=roster-driver-link]");
+    expect(link.attributes("href")).toBe("/drivers/d-1");
+  });
+
   it("links an expiry to the driver's qualification section rather than editing in place", async () => {
     // D-ROS1: the grid reads and navigates. D-ROS5: `?section=` is the public surface. A requirement
     // is recorded inside its file, never from a grid cell, so the link is the sanctioned path.

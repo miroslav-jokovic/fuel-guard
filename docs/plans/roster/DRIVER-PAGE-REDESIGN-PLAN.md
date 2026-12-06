@@ -299,3 +299,8 @@ production on the next approved release.
   - Cards stretched to the tallest in their row, so short missing cards became tall empty dashed
     boxes beside it (`sm:items-start` on the folder's list). Cards now measure 144–166 px at desk.
   Screenshots stay out of the repo: staging holds real drivers' names and numbers (the repo is public).
+- 2026-12-06 — Owner: "I still can't open the Driver view page from a row on Drivers." The roster had never
+  linked a driver's page (checked back to September): only its expiry dates linked, to the File tab. The
+  name is now a link to `/drivers/:id`, the pattern Vehicles and Trailers use for the unit number (owner's
+  ask). Checked on staging data as fleet manager and dispatcher, 1440 and 375 px: 20 of 20 names link and
+  open the Overview tab.

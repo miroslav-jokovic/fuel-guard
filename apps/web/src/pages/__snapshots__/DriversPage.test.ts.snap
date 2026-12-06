@@ -70,8 +70,7 @@ exports[`DriversPage roster table > renders the archived view unchanged by the R
   <tbody class="divide-y divide-edge-subtle">
     <tr class="hover:bg-surface-subtle">
       <td class="w-10 pl-6 pr-2 py-3"><input type="checkbox" class="size-4 rounded-control border-edge-control accent-brand-600" aria-label="Select Gone Away"></td>
-      <td class="px-4 py-3 text-left font-medium text-ink">
-        <div>Gone Away</div>
+      <td class="px-4 py-3 text-left font-medium text-ink"><a href="/drivers/d-3" class="font-medium text-link hover:text-link-hover" data-test="roster-driver-link">Gone Away</a>
         <!--v-if-->
         <!--v-if-->
       </td>
@@ -178,8 +177,7 @@ exports[`DriversPage roster table > renders the roster table unchanged by the R2
   <tbody class="divide-y divide-edge-subtle">
     <tr class="hover:bg-surface-subtle">
       <td class="w-10 pl-6 pr-2 py-3"><input type="checkbox" class="size-4 rounded-control border-edge-control accent-brand-600" aria-label="Select Marcus Reyes"></td>
-      <td class="px-4 py-3 text-left font-medium text-ink">
-        <div>Marcus Reyes</div>
+      <td class="px-4 py-3 text-left font-medium text-ink"><a href="/drivers/d-1" class="font-medium text-link hover:text-link-hover" data-test="roster-driver-link">Marcus Reyes</a>
         <!--v-if-->
         <!--v-if-->
       </td>
@@ -244,8 +242,7 @@ exports[`DriversPage roster table > renders the roster table unchanged by the R2
     <!--v-if-->
     <tr class="hover:bg-surface-subtle">
       <td class="w-10 pl-6 pr-2 py-3"><input type="checkbox" class="size-4 rounded-control border-edge-control accent-brand-600" aria-label="Select Ana Whitfield"></td>
-      <td class="px-4 py-3 text-left font-medium text-ink">
-        <div>Ana Whitfield</div>
+      <td class="px-4 py-3 text-left font-medium text-ink"><a href="/drivers/d-2" class="font-medium text-link hover:text-link-hover" data-test="roster-driver-link">Ana Whitfield</a>
         <!--v-if-->
         <!--v-if-->
       </td>

@@ -173,8 +173,11 @@ const notes = useUnitNoteSummary("driver", useDriversQuery().dataUpdatedAt);
     <!-- Home time under the NAME (HOME-TIME-VISIBILITY-PLAN D-HT24), the one column that never scrolls
          away. It first sat beside the employment badge in Status — the last of fifteen columns, off the
          screen at 1440 px on staging 2026-11-23, so the roster "showed" it to nobody. Opens the period. -->
+    <!-- The name opens the driver's page, as the unit number does on Vehicles and Trailers. Until
+         2026-12-06 it was plain text and the list had no way into a driver's page at all — only the
+         expiry dates linked, and only to the File tab (owner, after the DRIVER-PAGE-REDESIGN ship). -->
     <template #cell-full_name="{ row }">
-      <div>{{ row.full_name }}</div>
+      <RouterLink :to="`/drivers/${row.id}`" class="font-medium text-link hover:text-link-hover" data-test="roster-driver-link">{{ row.full_name }}</RouterLink>
       <HomeTimeBadge v-if="zone && homeTimes?.get(row.id)" :period="homeTimes.get(row.id)!" :zone="zone" class="mt-0.5" />
       <div v-if="showEmail" class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs font-normal text-ink-muted" data-test="roster-email">
         <EmailText :email="row.email" empty="No email" />
