@@ -16,9 +16,9 @@ import type { BriefingWorker } from "./figures.js";
  * which stops at once for a period somebody already received, so eleven of the day's twelve ticks after
  * a success cost one ledger read per carrier and kind.
  *
- * No variable switches it on or off: a carrier turns briefings off with its own notifications switch
- * (`organizations.notifications_enabled`, the weekly digest's) or by routing them to nobody it chooses
- * on Settings › Notifications; the platform's AI switch (no `ANTHROPIC_API_KEY`, D-AIN11) leaves the
+ * No variable switches it on or off: each briefing has the carrier's own switch on Settings › Notifications
+ * (`briefing_settings`, 0727 — OFF until an admin turns it on, owner ruling 2026-12-06), and the carrier's
+ * notifications switch (`organizations.notifications_enabled`) silences all of them; the platform's AI switch (no `ANTHROPIC_API_KEY`, D-AIN11) leaves the
  * figures and sends the plain text.
  *
  * Vendor calls: none but the model, at most one per distinct view per carrier per day. Bound: the

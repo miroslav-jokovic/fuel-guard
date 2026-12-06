@@ -465,6 +465,8 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/breakdowns/` | `module` `anySection(dispatch/manage | maintenance/manage)` | within its scopes |
 | GET | `/api/breakdowns/:id` | `module` `anySection(dispatch/view | maintenance/view)` | within its scopes |
 | POST | `/api/breakdowns/:id/acts` | `module` `anySection(dispatch/manage | maintenance/manage)` | within its scopes |
+| GET | `/api/briefing-settings/` | `section(settings/manage)` `screen(admin.settings.notifications)` | within its scopes |
+| PUT | `/api/briefing-settings/` | `section(settings/manage)` `screen(admin.settings.notifications)` | within its scopes |
 | GET | `/api/briefings/` | `screen(ops.briefings)` | full-access only |
 | GET | `/api/briefings/:id` | `screen(ops.briefings)` | full-access only |
 | GET | `/api/broker-mail/admin` | `module` `section(settings/manage)` `screen(admin.settings.broker-mail)` | full-access only |

@@ -565,6 +565,9 @@
   "lumper_reminder_runs": [
     "apps/api/src/modules/mcleod/lumper/lumperReminders.ts"
   ],
+  "briefing_settings": [
+    "apps/api/src/modules/insights/briefings/sending.ts"
+  ],
   "lumper_reminder_settings": [
     "apps/api/src/modules/mcleod/lumper/lumperReminders.ts"
   ],
