@@ -3,7 +3,7 @@ import { computed, ref } from "vue";
 import { AppBadge, AppButton, AppCallout, AppCheckbox, AppInput } from "@silvicom/ui";
 import { DRIVER_CONSENT_FORM_STATUS_LABELS, driverEmailCutOff, type ContactChannelView, type DriverContactConsentView, type DriverDetail } from "@silvicom/shared";
 import { useDriverContactConsent, useMakeConsentLink, useRecordOfficeStop, useRecordVerbalConsent, useSendConsentForm } from "@/composables/useDriverContactConsent";
-import { useSessionStore } from "@/stores/session";
+import { useConsentAccess } from "@/composables/useConsentAccess";
 import { useToastStore } from "@/stores/toast";
 import { formatDateTime } from "@/lib/format";
 import EmailText from "./EmailText.vue";
@@ -13,14 +13,14 @@ import EmailText from "./EmailText.vue";
  * script to the driver, then the calls question, and ticks what the driver said yes to. Texts and calls are two
  * answers (D-ORC72e, D-ORC81), each recorded as its own grant with the words read and who recorded it.
  *
- * Shown to people who can see Dispatch (the API refuses anybody else); the button to people who manage it.
+ * Shown to people who can see Dispatch or Safety (the API refuses anybody else); the buttons to people who manage either.
  * In the driver page's contact section, beside the phone the consent is for — no new page (D-ORC57).
  */
 const props = defineProps<{ driver: DriverDetail }>();
 
-const session = useSessionStore();
 const toast = useToastStore();
-const canView = computed(() => session.canView("dispatch"));
+// ORC-CN4: Dispatch OR Safety (`useConsentAccess`), the API's own list.
+const { canView, canManage } = useConsentAccess();
 const consent = useDriverContactConsent(computed(() => props.driver.id), canView);
 const record = useRecordVerbalConsent();
 const makeLink = useMakeConsentLink();
@@ -165,15 +165,15 @@ async function save(): Promise<void> {
            into two ragged rows); the words wrap instead. Between sm and lg the actions may still wrap. -->
       <div v-if="!open && !stopping" class="flex flex-wrap gap-2 sm:justify-end lg:shrink-0 lg:flex-nowrap">
         <AppButton
-          v-if="session.can('dispatch') && form?.status !== 'signed'"
+          v-if="canManage && form?.status !== 'signed'"
           variant="secondary"
           :disabled="sendForm.isPending.value || !view?.phone || !email || !!emailCutOff"
           :title="!email ? 'No email on file — add it with Edit, or use Get form link' : (emailCutOff ?? undefined)"
           data-test="send-consent-form"
           @click="emailForm"
         >{{ form && form.status !== "not_sent" && form.status !== "made" ? "Send form again" : "Send form" }}</AppButton>
-        <AppButton v-if="session.can('dispatch')" variant="secondary" :disabled="makeLink.isPending.value || !view?.phone" data-test="make-consent-link" @click="getLink">Get form link</AppButton>
-        <AppButton v-if="session.can('dispatch')" variant="secondary" :disabled="!view" data-test="record-consent" @click="start">Record verbal consent</AppButton>
+        <AppButton v-if="canManage" variant="secondary" :disabled="makeLink.isPending.value || !view?.phone" data-test="make-consent-link" @click="getLink">Get form link</AppButton>
+        <AppButton v-if="canManage" variant="secondary" :disabled="!view" data-test="record-consent" @click="start">Record verbal consent</AppButton>
         <AppButton variant="ghost" :disabled="!view?.phone" data-test="office-stop" @click="startStop">They asked us to stop</AppButton>
       </div>
     </div>

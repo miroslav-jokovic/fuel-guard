@@ -33,6 +33,12 @@ export const DRIVER_ROSTER_COLUMNS: DataTableColumn[] = [
     width: "md",
     cellClass: "text-ink-secondary",
   },
+  /**
+   * Texts and calls consent (ORC-CN4, owner 2026-12-06): agreed, said no, or how far the form got — the column
+   * Dispatch and Safety sort to see who to call. Early in the row so it is on screen at 1440 px; dropped for a reader
+   * outside the consent sections (`useRosterConsent.columns`), whose read the API would refuse.
+   */
+  { key: "consent", label: "Consent", sortable: true, width: "lg", card: "detail" },
   { key: "current_hos_status", label: "HOS status", sortable: true, width: "md", card: "sentence" },
   {
     key: "current_hos_vehicle",

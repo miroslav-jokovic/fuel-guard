@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { ComplianceOverviewResponse, Driver, DriverConsentBulkPlan, DriverConsentBulkResult, DriverConsentBulkScope, DriverSentPapersResponse, RosterFreshness, RosterHeld, UnitNoteSummary } from "@silvicom/shared";
+import type { ComplianceOverviewResponse, Driver, DriverConsentRosterResponse, DriverConsentRosterRow, DriverConsentBulkPlan, DriverConsentBulkResult, DriverConsentBulkScope, DriverSentPapersResponse, RosterFreshness, RosterHeld, UnitNoteSummary } from "@silvicom/shared";
 import { ORIGIN } from "./stubApi";
 
 /**
@@ -37,6 +37,17 @@ const driverRow = (id: string, full_name: string): Driver => ({
   updated_at: "2026-01-01T00:00:00Z", archived_at: null,
 });
 const DRIVERS = [driverRow("d-amy", "Amy Able"), driverRow("d-abe", "Abe Able"), driverRow("d-bob", "Bob Baker")];
+/** ORC-CN4: each driver's consent, as `GET /api/driver-consent/roster` answers it. */
+const consentRow = (driverId: string, over: Partial<DriverConsentRosterRow>): DriverConsentRosterRow => ({
+  driverId, progress: "not_sent", texts: "none", calls: "none", agreedBy: null, signedAt: null, sentAt: null, openedAt: null, ...over,
+});
+const CONSENT: DriverConsentRosterResponse = {
+  drivers: [
+    consentRow("d-amy", { progress: "agreed", texts: "granted", calls: "granted", agreedBy: "form", signedAt: "2026-12-05T15:00:00Z" }),
+    consentRow("d-abe", { progress: "opened", openedAt: "2026-12-04T15:00:00Z", sentAt: "2026-12-03T15:00:00Z" }),
+    consentRow("d-bob", { progress: "not_sent" }),
+  ],
+};
 /** What a ticked send plans: only the ticked drivers, whatever the stub's fixed plan says for everybody. */
 const planFor = (scope: DriverConsentBulkScope): DriverConsentBulkPlan =>
   scope.scope === "unsigned"
@@ -59,6 +70,7 @@ async function stub(page: Page, role = "admin") {
       sends.push(scope);
       return route.fulfill({ json: { ...RESULT, sent: planFor(scope).toSend.length } satisfies DriverConsentBulkResult });
     }
+    if (url.pathname === "/api/driver-consent/roster") return route.fulfill({ json: CONSENT });
     if (url.pathname === "/rest/v1/drivers") return route.fulfill({ json: DRIVERS });
     // The driver list's own reads, empty, in their real shapes (an array where an object is read fails the page).
     const empty: Record<string, unknown> = {
@@ -111,6 +123,42 @@ test("an admin emails the consent form to every driver who has not signed, after
   expect(s.sends).toEqual([{ scope: "unsigned" }]);
   expect(s.unstubbed).toEqual([]);
 });
+
+/**
+ * ORC-CN4 (owner 2026-12-06): Dispatch and Safety follow up on who has not signed. A safety manager — who had no
+ * consent at all before, holding `dispatch: none` — opens the list on "Not finished", sorted by Consent, and sees the
+ * drivers to call with how far each got; the driver who signed is not on it. `E2E_SHOTS=<dir>` keeps the screenshots
+ * the design check compares with the contract's reference list.
+ */
+for (const [name, size] of [["desk", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
+  test.describe(`the Consent column and filter (${name})`, () => {
+    test.use({ viewport: size, isMobile: name === "phone", hasTouch: name === "phone" });
+    test(`a safety manager sees who has not finished the consent form, least done first (${name})`, async ({ page }) => {
+      const s = await stub(page, "safety_manager");
+      await page.goto("/drivers");
+      await expect(page.getByRole("link", { name: "Amy Able" })).toBeVisible();
+      if (name === "desk") {
+        await expect(page.locator("[data-test='roster-consent']").filter({ hasText: "Agreed" })).toContainText("Texts · Calls · signed");
+        await expect(page.locator("thead")).toContainText("Consent");
+      }
+      if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/cn4-${name}-all.png`, fullPage: true });
+
+      await page.goto("/drivers?consent=unfinished&sort=consent");
+      await expect(page.getByRole("link", { name: "Bob Baker" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Amy Able" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Remove filter Consent: Not finished" })).toBeVisible();
+      const order = await page.locator("[data-test='roster-driver-link']").allTextContents();
+      expect(order).toEqual(["Bob Baker", "Abe Able"]);
+      if (name === "desk") await expect(page.locator("[data-test='roster-consent']").filter({ hasText: "Opened, not signed" })).toBeVisible();
+      if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/cn4-${name}-unfinished.png`, fullPage: true });
+      // The send is a safety manager's too now.
+      const send = page.locator("[data-test='consent-bulk-open']");
+      if (!(await send.isVisible())) await page.locator("[data-test='header-more']").click();
+      await expect(send).toBeVisible();
+      expect(s.unstubbed).toEqual([]);
+    });
+  });
+}
 
 test("a dispatcher filters the list, ticks every driver it leaves, and emails the consent form to those only", async ({ page }) => {
   // A dispatcher, not an admin: the send follows the consent section's gate, Dispatch manage (ORC-CN1d).

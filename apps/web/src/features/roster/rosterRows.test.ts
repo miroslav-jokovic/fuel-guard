@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { Driver } from "@silvicom/shared";
-import { filterRoster, homeTimeFilterCounts, type RosterRowFilters } from "./rosterRows";
+import { consentFilterCounts, filterRoster, homeTimeFilterCounts, sortRoster, type RosterRowFilters } from "./rosterRows";
 
 const driver = (id: string, over: Partial<Driver> = {}): Driver =>
   ({ id, full_name: id.toUpperCase(), status: "active", archived_at: null, phone: null, employee_id: null, samsara_username: null, current_hos_vehicle: null, ...over }) as Driver;
 
-const base: RosterRowFilters = { term: "", status: "", showArchived: false, seat: "", seated: new Set(), units: new Map(), file: "", due: "", req: "", home: "", homeStates: new Map(), email: "" };
+const base: RosterRowFilters = { term: "", status: "", showArchived: false, seat: "", seated: new Set(), units: new Map(), file: "", due: "", req: "", home: "", homeStates: new Map(), email: "", consent: "", consentOf: new Map() };
 const names = (ds: Driver[]) => ds.map((d) => d.id);
 
 describe("the Drivers list's search (HOME-TIME-VISIBILITY-PLAN D-HT22)", () => {
@@ -66,5 +66,23 @@ describe("the Drivers list's Email filter (D-ORC116)", () => {
 
   it("an unknown word is no filter, as ?home= and ?file= are", () => {
     expect(names(filterRoster(ds, new Map(), { ...base, email: "banana" }))).toHaveLength(5);
+  });
+});
+
+describe("the Drivers list's Consent filter and sort (ORC-CN4)", () => {
+  const ds = ["agreed", "opened", "sent", "never", "no", "fired"].map((id) => driver(id, id === "fired" ? { status: "terminated" } : {}));
+  const consentOf = new Map([["agreed", "agreed"], ["opened", "opened"], ["sent", "sent"], ["never", "not_sent"], ["no", "declined"], ["fired", "opened"]] as const);
+  const f: RosterRowFilters = { ...base, status: "active", consentOf };
+
+  it("Not finished leaves the drivers to call, and each count is the rows its word would leave, the other filters as set", () => {
+    expect(names(filterRoster(ds, new Map(), { ...f, consent: "unfinished" }))).toEqual(["opened", "sent", "never"]);
+    expect(consentFilterCounts(ds, new Map(), f)).toMatchObject({ finished: 1, unfinished: 3, opened: 1, sent: 1, not_sent: 1, declined: 1 });
+  });
+
+  it("sorts least done first and agreed last, either way round", () => {
+    const asc = sortRoster(filterRoster(ds, new Map(), f), { key: "consent", dir: "asc" }, new Map(), consentOf);
+    expect(names(asc)).toEqual(["never", "sent", "opened", "no", "agreed"]);
+    const desc = sortRoster(filterRoster(ds, new Map(), f), { key: "consent", dir: "desc" }, new Map(), consentOf);
+    expect(names(desc)[0]).toBe("agreed");
   });
 });

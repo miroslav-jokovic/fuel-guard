@@ -31,6 +31,7 @@ import ColumnPicker from "@/components/ui/ColumnPicker.vue";
 import NotesDrawer from "@/components/notes/NotesDrawer.vue";
 import HomeTimeDrawer from "@/components/homeTime/HomeTimeDrawer.vue";
 import { useRosterHomeTime } from "@/features/roster/useRosterHomeTime";
+import { useRosterConsent } from "@/features/roster/useRosterConsent";
 import { EMAIL_FILTER_OPTIONS, emailFilterChips } from "@/features/roster/rosterEmailFilter";
 import { useOrgTimezone } from "@/composables/useOrgTimezone";
 import { withNotesColumn } from "@/components/notes/notesColumn";
@@ -110,12 +111,8 @@ const reconcileOpen = ref(false);
  */
 const canBuildBinder = computed(() => session.can("roster"));
 const canSeeBinders = computed(() => session.canView("safety"));
-/**
- * The consent form's send from the list (ORC-CN1b/CN1c): offered to whoever the consent section already lets send —
- * Dispatch manage, the gate `POST /api/driver-consent/forms/*` asks and the driver page's Send form shows on. The
- * admin-only hold of CN1c ended with CN1d, which skips the addresses lane Orange's rule says are cut off.
- */
-const canSendConsent = computed(() => session.can("dispatch"));
+// The consent send (ORC-CN1b/CN1c): whoever manages Dispatch or Safety since ORC-CN4 — the API's own gate.
+const canSendConsent = computed(() => consent.canManage.value);
 const selected = ref<Set<string>>(new Set());
 const selectAllMatching = () => (selected.value = new Set(sorted.value.map((d) => d.id)));
 const consentMode = ref<"selected" | "unsigned" | null>(null);
@@ -135,9 +132,8 @@ const bindersOpen = ref(false);
 const ROSTER_TABLE = SAVED_VIEW_TABLES[0];
 const DQ_DUE_OPTIONS = dqDueFilterOptions();
 
-/** Which columns this reader keeps (R3b). */
+// Which columns this reader keeps (R3b): `rosterColumns`, below `useRosterConsent`, which drops Consent for a non-reader.
 const notesOn = useNotesAccess(); // the Notes column only for the `notes` surface (UNIT-NOTES-PLAN D-UN14)
-const rosterColumns = useTableColumns(ROSTER_TABLE, () => withNotesColumn(DRIVER_ROSTER_COLUMNS, notesOn.value, "file"));
 
 /**
  * Search, status, the archived toggle, sort and page — all in the URL (R3c), so this view can be
@@ -152,8 +148,10 @@ const rosterColumns = useTableColumns(ROSTER_TABLE, () => withNotesColumn(DRIVER
  */
 const {
   search, status: statusFilter, defaultStatus, dqDue, dqRequirement, file: fileFilter, seat, home,
-  email: emailFilter, view, showArchived, sort, onSort, page, reset,
+  email: emailFilter, consent: consentFilter, view, showArchived, sort, onSort, page, reset,
 } = useRosterFilters();
+const consent = useRosterConsent(consentFilter); // ORC-CN4: column, sort and the follow-up filter
+const rosterColumns = useTableColumns(ROSTER_TABLE, () => consent.columns(withNotesColumn(DRIVER_ROSTER_COLUMNS, notesOn.value, "file")));
 const { data: vehicles } = useVehiclesQuery();
 const seated = computed(() => seatedDriverIds(vehicles.value ?? []));
 const units = computed(() => unitsByDriver(vehicles.value ?? []));
@@ -167,7 +165,7 @@ const units = computed(() => unitsByDriver(vehicles.value ?? []));
  */
 const activeFilterCount = computed(
   () =>
-    [search.value, dqDue.value, dqRequirement.value, fileFilter.value, seat.value, home.value, emailFilter.value].filter(Boolean).length +
+    [search.value, dqDue.value, dqRequirement.value, fileFilter.value, seat.value, home.value, emailFilter.value, consent.filter.value].filter(Boolean).length +
     (statusFilter.value !== defaultStatus.value ? 1 : 0) +
     (showArchived.value ? 1 : 0),
 );
@@ -262,9 +260,10 @@ const rowFilters = computed<RosterRowFilters>(() => ({
   due: dqDue.value,
   req: dqRequirement.value,
   home: homeTime.filter.value, homeStates: homeTime.states.value,
-  email: emailFilter.value,
+  email: emailFilter.value, consent: consent.filter.value, consentOf: consent.progress.value,
 }));
-const moreChips = computed(() => [...homeTime.chips.value, ...emailFilterChips(emailFilter.value)]);
+const moreChips = computed(() => [...consent.chips.value, ...homeTime.chips.value, ...emailFilterChips(emailFilter.value)]);
+const consentOptions = consent.options(computed(() => drivers.value ?? []), overviewRows, computed(() => rowFilters.value));
 const filtered = computed(() => filterRoster(drivers.value ?? [], overviewRows.value, rowFilters.value));
 
 /**
@@ -281,7 +280,7 @@ const fileOptions = computed(() => {
   );
 });
 
-const sorted = computed(() => sortRoster(filtered.value, sort.value, overviewRows.value));
+const sorted = computed(() => sortRoster(filtered.value, sort.value, overviewRows.value, consent.progress.value));
 
 const pageRows = computed(() =>
   sorted.value.slice((page.value - 1) * ROSTER_PAGE_SIZE, page.value * ROSTER_PAGE_SIZE),
@@ -364,7 +363,7 @@ async function onSubmit(input: DriverInput) {
       :active-count="activeFilterCount"
       :more-count="moreChips.length"
       :chips="moreChips"
-      @remove="(key: string) => (key === 'email' ? (emailFilter = '') : (home = ''))"
+      @remove="(key: string) => (key === 'email' ? (emailFilter = '') : key === 'consent' ? (consentFilter = '') : (home = ''))"
       @clear-all="reset"
     >
       <template #filters>
@@ -379,6 +378,7 @@ async function onSubmit(input: DriverInput) {
         <FilterSelect v-model="dqDue" label="Due" :options="DQ_DUE_OPTIONS" />
       </template>
       <template #more>
+        <FilterSelect v-if="consent.visible.value" v-model="consentFilter" label="Consent" :options="consentOptions" block />
         <FilterSelect v-if="homeTime.visible.value" v-model="home" label="Home time" :options="homeOptions" block />
         <!-- D-ORC116: the office's fix list before consent forms go out. -->
         <FilterSelect v-model="emailFilter" label="Email" :options="EMAIL_FILTER_OPTIONS" block />
@@ -414,7 +414,7 @@ async function onSubmit(input: DriverInput) {
       :selected="selected"
       :rows="pageRows"
       :columns="rosterColumns.visible.value"
-      :show-email="emailFilter === DRIVERS_EMAIL_TO_FIX"
+      :show-email="emailFilter === DRIVERS_EMAIL_TO_FIX" :consent="consent.visible.value ? consent.byDriver.value : undefined"
       :loading="isLoading"
       :error="isError ? 'Could not load the drivers.' : null"
       :retrying="isFetching"

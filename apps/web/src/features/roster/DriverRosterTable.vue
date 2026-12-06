@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { RouterLink } from "vue-router";
-import type { Driver, DqRosterCell, DqRosterColumnKey, HomeTimePeriod } from "@silvicom/shared";
+import type { Driver, DqRosterCell, DqRosterColumnKey, DriverConsentRosterRow, HomeTimePeriod } from "@silvicom/shared";
 import { canManageDriverIdentity, driverAppAccess, driverEmailProblem, driverEmailProblemText, unitsByDriver } from "@silvicom/shared";
 import {
   AppButton as BaseButton,
@@ -22,6 +22,7 @@ import { useUnitNoteSummary } from "@/components/notes/useUnitNotes";
 import { useDriversQuery } from "@/composables/useDrivers";
 import PhoneContact from "@/components/PhoneContact.vue";
 import EmailText from "./EmailText.vue";
+import DriverConsentCell from "./DriverConsentCell.vue";
 import { formatDate } from "@/lib/format";
 import { BADGE_BASE, appAccessBadge, dqExpiryBadge, hosStatusBadge, toneClass } from "@/lib/badges";
 
@@ -68,6 +69,8 @@ const props = defineProps<{
    * scrolls away, as home time does — the Email column itself sits past the fold at 1440 px.
    */
   showEmail?: boolean;
+  /** Each driver's consent (ORC-CN4), for a reader in a consent section; absent for anybody else. */
+  consent?: ReadonlyMap<string, DriverConsentRosterRow>;
 }>();
 
 const emit = defineEmits<{
@@ -184,6 +187,7 @@ const notes = useUnitNoteSummary("driver", useDriversQuery().dataUpdatedAt);
         <span v-if="emailProblem(row)" :class="[BADGE_BASE, toneClass('warning')]" :title="driverEmailProblemText(emailProblem(row)!)">Looks cut off</span>
       </div>
     </template>
+    <template #cell-consent="{ row }"><DriverConsentCell :row="consent?.get(row.id)" /></template>
     <template #cell-samsara_username="{ row }">{{ row.samsara_username || "—" }}</template>
     <template #cell-phone="{ row }"><PhoneContact :phone="row.phone" :name="row.full_name" /></template>
     <template #cell-email="{ row }">
