@@ -4369,6 +4369,39 @@
         "why": "new in 0720 (ORC-T1, D-ORC21.2): one row per truck tire low-pressure episode \u2014 two low readings at least ten minutes apart, dropouts (0 psi) never open one. The tires playbook's signal (D-ORC7), so kept like idle_episodes. Expected a handful a day across ~57 reporting trucks; budget 50 leaves room for a cold morning."
       }
     },
+    "tire_sensor_states": {
+      "module": "samsara",
+      "layer": "derived",
+      "lifecycle": {
+        "growth": "fleet",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": null,
+        "why": "new in 0729 (ORC-T1 v2, T1-5, orchestrator-log 2026-12-06-ORC-T1-v2-plan.md): one row per truck \u00d7 tire position holding the tire data contract's fold state, overwritten in place each five-minute TPMS poll; raw readings are never stored. 70 TPMS trucks \u00d7 10 positions today (~700 rows), growing only as sensors are added (at most 24 positions a truck)."
+      }
+    },
+    "tire_truck_states": {
+      "module": "samsara",
+      "layer": "derived",
+      "lifecycle": {
+        "growth": "fleet",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": null,
+        "why": "new in 0729 (ORC-T1 v2, T1-5, orchestrator-log 2026-12-06-ORC-T1-v2-plan.md): one row per TPMS truck (encoding with its evidence, newest barometer, swaps, usual temperature excess), overwritten in place each poll; ~70 rows today, one per truck that ever reports tires."
+      }
+    },
+    "tire_signal_episodes": {
+      "module": "samsara",
+      "layer": "derived",
+      "lifecycle": {
+        "growth": "fleet",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": null,
+        "why": "new in 0729 (ORC-T1 v2, T1-5, orchestrator-log 2026-12-06-ORC-T1-v2-plan.md): one row per tire signal episode (flat, air loss, slow leak, dead sensor, hot wheel), inserted when it opens and updated by id. The first 30-day sanity replay opened ~200 episodes a month across 70 trucks: a few thousand rows a year, small enough to keep whole."
+      }
+    },
     "follow_up_rules": {
       "module": "followups",
       "layer": "core",

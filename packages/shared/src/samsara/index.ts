@@ -177,3 +177,4 @@ export type { TireBand, TirePositionState, TireEpisode, TireReading, TireFoldRes
 // ORC-T1 v2 (T1-4): the tire data contract — one position (tireSignal) and the truck around it (tireFrame).
 export * from "./tireSignal.js";
 export * from "./tireFrame.js";
+export * from "./tireStateSchema.js";
