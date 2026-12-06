@@ -63,6 +63,16 @@ describe("the read tools", () => {
     expect(out.load_stops[0]!.distance_m).toBeGreaterThan(400);
   });
 
+  // The 2026-12-05 Shadow day: truck 701 was 70 m from a stop whose appointment was two days off, and the worker
+  // closed it as "at a stop". Near is not enough: the stop excuses only inside its time window, as the rule says.
+  it("a stop that is near but whose appointment is days away does not count as at the stop now; one due within the window does", () => {
+    const days = new Date(NOW.getTime() + 2 * 24 * 60 * 60_000).toISOString();
+    const far = { lat: ELGIN.lat + 0.0006, lng: ELGIN.lng, arrivedOrDueAt: days, leftOrEndsAt: days, arrivedNotDeparted: false };
+    const due = { ...far, arrivedOrDueAt: ago(10), leftOrEndsAt: null };
+    const out = stopContext(facts({ stops: [far, due] }));
+    expect(out.load_stops.map((s) => [s.within_stop_radius, s.counts_as_at_stop_now])).toEqual([[true, false], [true, true]]);
+  });
+
   it("reports the fixed rule's answer in its own words", () => {
     expect(ruleAnswer(facts())).toEqual({ rule_says: "message", message_kind: "first", hold: null, hold_label: null });
     expect(ruleAnswer(facts({ airTempF: 10 }))).toMatchObject({ rule_says: "hold", hold: "extreme_temperature" });

@@ -63,6 +63,9 @@ export const SLEEPER_COLD_F = 35;
 
 /** How near a stop of the truck's own load counts as "at the stop". */
 export const AT_STOP_METERS = 800;
+/** ...and when: from this long before the stop's arrival or appointment to this long after it ends (D-IT4 check 3). */
+export const AT_STOP_EARLY_MIN = 6 * 60;
+export const AT_STOP_LATE_MIN = 2 * 60;
 /** How far a truck may drift and still be in the same stop (a GPS fix wanders; a truck that moved did not idle there). */
 export const SAME_PLACE_METERS = 150;
 /** The newest position must be this fresh, and HOS this fresh, or the decision has no live facts. */
@@ -216,18 +219,24 @@ export function insideFence(p: LatLng, f: YardFence): boolean {
   return inside;
 }
 
+/**
+ * One stop of the truck's own load excuses the truck now: within AT_STOP_METERS, in the stop's time window (or the plan
+ * says the truck is there). Exported so the idling worker's `stop_context` answers per stop from this, never a copy.
+ */
+export function atLoadStopNow(p: LatLng, s: LoadStopFact, now: Date): boolean {
+  const before = AT_STOP_EARLY_MIN * 60_000;
+  const after = AT_STOP_LATE_MIN * 60_000;
+  if (s.lat === null || s.lng === null) return s.arrivedNotDeparted;
+  if (metersBetween(p, { lat: s.lat, lng: s.lng }) > AT_STOP_METERS) return false;
+  if (s.arrivedNotDeparted) return true;
+  const start = s.arrivedOrDueAt ? Date.parse(s.arrivedOrDueAt) : NaN;
+  const end = s.leftOrEndsAt ? Date.parse(s.leftOrEndsAt) : start;
+  if (!Number.isFinite(start)) return false;
+  return now.getTime() >= start - before && now.getTime() <= end + after;
+}
+
 function atOwnStop(p: LatLng, stops: readonly LoadStopFact[], now: Date): boolean {
-  const before = 6 * 60 * 60_000;
-  const after = 2 * 60 * 60_000;
-  return stops.some((s) => {
-    if (s.lat === null || s.lng === null) return s.arrivedNotDeparted;
-    if (metersBetween(p, { lat: s.lat, lng: s.lng }) > AT_STOP_METERS) return false;
-    if (s.arrivedNotDeparted) return true;
-    const start = s.arrivedOrDueAt ? Date.parse(s.arrivedOrDueAt) : NaN;
-    const end = s.leftOrEndsAt ? Date.parse(s.leftOrEndsAt) : start;
-    if (!Number.isFinite(start)) return false;
-    return now.getTime() >= start - before && now.getTime() <= end + after;
-  });
+  return stops.some((s) => atLoadStopNow(p, s, now));
 }
 
 /** Which text is due now, before any check about the driver or the hour. */

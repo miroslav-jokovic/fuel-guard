@@ -3,7 +3,10 @@ import { IDLE_HISTORY_DAYS } from "./idlingWorkerFacts.js";
 import { metersBetween } from "../../idleEngine/timeline.js";
 import { IDLE_THRESHOLD_DEFAULTS } from "../../idleScoring.js";
 import {
+  atLoadStopNow,
+  AT_STOP_EARLY_MIN,
   AT_STOP_EXCUSED_MIN,
+  AT_STOP_LATE_MIN,
   AT_STOP_METERS,
   AT_YARD_EXCUSED_MIN,
   BREAK_EXCUSED_MIN,
@@ -53,7 +56,9 @@ export const isOpenStop = (f: IdlingFacts): f is OpenIdlingFacts => f.gate !== n
 const POLICY_HOLDS = ["at_stop", "at_yard", "on_break", "sleeper_cold", "extreme_temperature", "pto_running"] as const satisfies readonly IdleTextHold[];
 
 const RULED_FIGURES: Record<(typeof POLICY_HOLDS)[number], string> = {
-  at_stop: `within ${AT_STOP_METERS} m of a stop of the truck's own load, for the first ${AT_STOP_EXCUSED_MIN} min`,
+  // The time window is part of the rule (the 2026-12-05 Shadow day: a truck 70 m from a stop whose appointment was two
+  // days off was closed as legit by the worker, because these words left the window out).
+  at_stop: `within ${AT_STOP_METERS} m of a stop of the truck's own load, from ${AT_STOP_EARLY_MIN / 60} h before its arrival or appointment to ${AT_STOP_LATE_MIN / 60} h after it ends (or while the plan says the truck is there), for the first ${AT_STOP_EXCUSED_MIN} min`,
   at_yard: `inside one of our yards, for the first ${AT_YARD_EXCUSED_MIN} min`,
   on_break: `driver off duty or in the sleeper, for the first ${BREAK_EXCUSED_MIN} min`,
   sleeper_cold: `driver in the sleeper, outside air below ${SLEEPER_COLD_F} °F, truck without an APU`,
@@ -173,6 +178,8 @@ export const stopContextSchema = z.object({
     arrived_or_due_at: z.string().nullable(),
     left_or_ends_at: z.string().nullable(),
     arrived_not_departed: z.boolean(),
+    /** The fixed rule's own answer for this stop now (`atLoadStopNow`): distance AND time window. */
+    counts_as_at_stop_now: z.boolean(),
   }).strict()),
 }).strict();
 
@@ -183,7 +190,7 @@ export function stopContext(f: OpenIdlingFacts): z.infer<typeof stopContextSchem
     inside_our_yard: g.yards.some((y) => insideFence(p, y)),
     load_stops: g.stops.map((s) => {
       const d = s.lat === null || s.lng === null ? null : Math.round(metersBetween(p, { lat: s.lat, lng: s.lng }));
-      return { distance_m: d, within_stop_radius: d !== null && d <= AT_STOP_METERS, arrived_or_due_at: s.arrivedOrDueAt, left_or_ends_at: s.leftOrEndsAt, arrived_not_departed: s.arrivedNotDeparted };
+      return { distance_m: d, within_stop_radius: d !== null && d <= AT_STOP_METERS, arrived_or_due_at: s.arrivedOrDueAt, left_or_ends_at: s.leftOrEndsAt, arrived_not_departed: s.arrivedNotDeparted, counts_as_at_stop_now: atLoadStopNow(p, s, new Date(g.now)) };
     }),
   };
 }

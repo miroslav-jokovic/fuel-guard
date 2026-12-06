@@ -67,6 +67,14 @@ describe("the idling Shadow comparison reader (ORC-I2) — figures equal the rec
     ]);
   });
 
+  it("both sides are read inside the window: the worker's steps are cut at its start exactly as IDLE-TEXTS' texts are", async () => {
+    const rec = db();
+    await readIdlingShadowComparison(rec.client, ORG, START, END);
+    const stepReads = rec.queries.filter((q) => q.table === "ops_playbook_steps");
+    expect(stepReads.length).toBeGreaterThan(0);
+    for (const q of stepReads) expect(q.ops.map((o) => [o.method, o.args[0]])).toEqual(expect.arrayContaining([["gte", "created_at"], ["lt", "created_at"]]));
+  });
+
   it("a failed read throws, so the briefing stops and names the comparison instead of printing zeros", async () => {
     const rec = createSupabaseRecorder({ tables: { ops_playbook_runs: { error: { message: "boom" } } } });
     await expect(readIdlingShadowComparison(rec.client, ORG, START, END)).rejects.toThrow("boom");
