@@ -2580,6 +2580,42 @@
             "type": "number",
             "description": "US gallons."
           },
+          "total_cost": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?\\d+(\\.\\d+)?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the fill cost, a decimal string in `currency` (e.g. \"540.10\"). Null when the source gave none, or when `currency` is null."
+          },
+          "price_per_gal": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?\\d+(\\.\\d+)?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Price per US gallon, a decimal string in `currency` (up to three decimals). Null when the source gave none, or when `currency` is null."
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z]{3}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code of `total_cost` and `price_per_gal`, from the fuel card's own record of the purchase. Null when not known — the money is then withheld too."
+          },
           "odometer": {
             "description": "Odometer at the fill, miles; null when not reported.",
             "type": [
@@ -2628,6 +2664,9 @@
           "is_canonical",
           "business_date",
           "gallons",
+          "total_cost",
+          "price_per_gal",
+          "currency",
           "odometer",
           "location_text",
           "state",

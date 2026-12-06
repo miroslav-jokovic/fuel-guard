@@ -66,6 +66,8 @@ export interface FuelTransaction {
   gallons: number;
   price_per_gal: number | null;
   total_cost: number | null;
+  /** ISO 4217 code of `price_per_gal` / `total_cost` (0727): derived from the fill's EFS lines; null when not known. */
+  currency?: string | null;
   location_text: string | null;
   /** Station state (2-letter) — used to render fueling times in the station's local timezone. */
   state?: string | null;

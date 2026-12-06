@@ -12,6 +12,15 @@ fields, new optional parameters. Something that has to go is first marked `depre
 A change that cannot keep this promise becomes `/v2`, served beside `/v1`. `pnpm lint:api-compat`
 enforces all of it on every pull request.
 
+## 2026-12-06 — fuel fills carry their money, with its currency
+
+- `/v1/fuel-transactions` adds `total_cost` and `price_per_gal` as decimal strings (`"540.10"`, never a
+  float) and `currency` (ISO 4217, from the fuel card's own record of the purchase). Money is published
+  only beside its currency: a fill whose currency is not known has all three null.
+- Fills written before this date did not change their `updated_at` when they gained a currency, so a
+  sync by `updated_since` will not bring them back. Read the list once from the start to pick up their
+  money.
+
 ## 2026-12-06 — the dispatch history
 
 - `GET /v1/load-dispatches` and `GET /v1/load-dispatches/{id}`: every time a load was sent to a driver,
