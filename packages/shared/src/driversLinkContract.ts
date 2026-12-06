@@ -29,6 +29,8 @@ export const DRIVERS_QUERY_KEYS = {
   home: "home",
   /** D-ORC116: `email=fix` — drivers whose email is missing or looks cut off (`driverEmailProblem`). */
   email: "email",
+  /** ORC-CN4: `DRIVER_CONSENT_FILTERS` — the follow-up list for consent forms. */
+  consent: "consent",
 } as const;
 
 /** `email=fix`: the drivers whose email the office must fix before a consent form can go (D-ORC116). */

@@ -33,6 +33,7 @@ export * from "./driverMessagingContract.js";
 export * from "./driverContactConsent.js";
 export * from "./driverCallContract.js";
 export * from "./driverConsentForm.js";
+export * from "./driverConsentRoster.js";
 export * from "./driverEmail.js";
 export * from "./dqExportContract.js";
 export * from "./driverCoverSheet.js";

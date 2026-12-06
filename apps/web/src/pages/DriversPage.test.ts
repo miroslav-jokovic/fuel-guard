@@ -706,8 +706,9 @@ describe("DriversPage roster table", () => {
 
   /**
    * ORC-CN1d: the send is offered by the consent section's own gate — Dispatch manage, `SECTION_ACCESS` — now that
-   * cut-off emails are skipped. A dispatcher ticks drivers for it without being offered the binder; a safety manager
-   * (no Dispatch) keeps the binder and is offered no send; an auditor (Dispatch view) neither.
+   * cut-off emails are skipped. A dispatcher ticks drivers for it without being offered the binder. ORC-CN4 (owner
+   * 2026-12-06) widened the gate to Dispatch OR Safety manage: a safety manager now sends too; an auditor (view only)
+   * still does not.
    */
   it("offers the consent send to whoever manages Dispatch — a dispatcher ticks for it, and gets no binder", async () => {
     const restore = await asRole("dispatcher");
@@ -722,16 +723,20 @@ describe("DriversPage roster table", () => {
     }
   });
 
-  it("offers no consent send to a role without Dispatch manage", async () => {
-    for (const role of ["safety_manager", "auditor"] as const) {
-      const restore = await asRole(role);
-      try {
-        const w = await mountPage();
-        expect(w.find("header").find("[data-test='consent-bulk-open']").exists()).toBe(false);
-        expect(w.find("[data-test='consent-selected-open']").exists()).toBe(false);
-      } finally {
-        restore();
-      }
+  it("offers the consent send to a safety manager too, and to nobody who only views Dispatch and Safety", async () => {
+    const safety = await asRole("safety_manager");
+    try {
+      expect((await mountPage()).find("header").find("[data-test='consent-bulk-open']").exists()).toBe(true);
+    } finally {
+      safety();
+    }
+    const restore = await asRole("auditor");
+    try {
+      const w = await mountPage();
+      expect(w.find("header").find("[data-test='consent-bulk-open']").exists()).toBe(false);
+      expect(w.find("[data-test='consent-selected-open']").exists()).toBe(false);
+    } finally {
+      restore();
     }
   });
 

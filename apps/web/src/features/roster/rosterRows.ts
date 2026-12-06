@@ -16,6 +16,11 @@ import {
   driverEmailProblem,
   matchesDriverSearch,
   matchesHomeTimeFilter,
+  DRIVER_CONSENT_FILTERS,
+  driverConsentRank,
+  matchesDriverConsentFilter,
+  type DriverConsentFilter,
+  type DriverConsentProgress,
 } from "@silvicom/shared";
 
 /**
@@ -46,6 +51,12 @@ export interface RosterRowFilters {
   homeStates: ReadonlyMap<string, HomeTimeState>;
   /** `?email=fix` (D-ORC116): only drivers whose email is missing or looks cut off — the shared rule, not a copy. */
   email: string;
+  /**
+   * `?consent=` (ORC-CN4) and each driver's consent progress, empty for a reader outside the consent sections, whose
+   * filter is then always "" — so the predicate never hides a row on a read it could not make.
+   */
+  consent: string;
+  consentOf: ReadonlyMap<string, DriverConsentProgress>;
 }
 
 /** Everything but the File word: the half of the predicate the counts hold still. */
@@ -58,6 +69,7 @@ function matchesExceptFile(
   if (f.status && d.status !== f.status) return false;
   if (f.seat === "none" && f.seated.has(d.id)) return false;
   if (f.email === DRIVERS_EMAIL_TO_FIX && !driverEmailProblem(d.email, d.email_source)) return false;
+  if (f.consent && !matchesDriverConsentFilter(f.consentOf.get(d.id) ?? null, f.consent)) return false;
   if (f.home && !matchesHomeTimeFilter(f.homeStates.get(d.id) ?? null, f.home)) return false;
   if (f.due || f.req) {
     const row = overview.get(d.id);
@@ -122,6 +134,20 @@ export function homeTimeFilterCounts(
   return counts;
 }
 
+/** How many rows each Consent word would leave, every other control as set (D-DQ18, for ORC-CN4). */
+export function consentFilterCounts(
+  drivers: readonly Driver[],
+  overview: ReadonlyMap<string, DriverOverviewRow>,
+  f: RosterRowFilters,
+): Record<DriverConsentFilter, number> {
+  const counts = Object.fromEntries(DRIVER_CONSENT_FILTERS.map((k) => [k, 0])) as Record<DriverConsentFilter, number>;
+  for (const d of filterRoster(drivers, overview, { ...f, consent: "" })) {
+    const progress = f.consentOf.get(d.id) ?? null;
+    for (const k of DRIVER_CONSENT_FILTERS) if (matchesDriverConsentFilter(progress, k)) counts[k] += 1;
+  }
+  return counts;
+}
+
 /** The three expiry columns, by the requirement each one reads (R4, D-ROS9). */
 export const EXPIRY_SORT_KEYS: Record<string, DqRosterColumnKey> = {
   cdl_expiry: "cdl",
@@ -143,7 +169,15 @@ export function sortRoster(
   rows: readonly Driver[],
   sort: SortState,
   overview: ReadonlyMap<string, DriverOverviewRow>,
+  consentOf: ReadonlyMap<string, DriverConsentProgress> = new Map(),
 ): Driver[] {
+  // ORC-CN4: least done first (not sent … opened), then said no, then agreed; a driver not yet read sorts last.
+  if (sort.key === "consent") {
+    return sortRows([...rows], sort, (d) => {
+      const p = consentOf.get(d.id);
+      return p ? driverConsentRank(p) : null;
+    });
+  }
   if (sort.key === "file") {
     const known = rows.filter((d) => overview.has(d.id));
     const unknown = rows.filter((d) => !overview.has(d.id));

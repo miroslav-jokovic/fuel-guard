@@ -75,6 +75,8 @@ export interface RosterFilters {
   email: WritableComputedRef<string>;
   /** Home time (HOME-TIME-VISIBILITY-PLAN D-HT23): a `HOME_TIME_FILTERS` word, or "" for no filter. */
   home: WritableComputedRef<string>;
+  /** ORC-CN4: `?consent=`; `useRosterConsent` checks the word against `DRIVER_CONSENT_FILTERS`. */
+  consent: WritableComputedRef<string>;
   /** `live` or `archived` — the value the "Show" control binds to. */
   view: WritableComputedRef<string>;
   showArchived: ComputedRef<boolean>;
@@ -182,6 +184,11 @@ export function useRosterFilters(): RosterFilters {
     set: (v) => setFiltering({ [K.home]: v || undefined }),
   });
 
+  const consent = computed<string>({
+    get: () => one(K.consent) ?? "",
+    set: (v) => setFiltering({ [K.consent]: v || undefined }),
+  });
+
   const view = computed<string>({
     get: () => (showArchived.value ? "archived" : "live"),
     // Anything that is not the word `archived` means the live roster — including `?show=banana`.
@@ -208,7 +215,7 @@ export function useRosterFilters(): RosterFilters {
   });
 
   const active = computed(
-    () => Boolean(one(K.search) || one(K.status) || one(K.show) || one("dq") || one(K.due) || one(K.requirement) || one(K.file) || one(K.seat) || one(K.home) || one(K.email)),
+    () => Boolean(one(K.search) || one(K.status) || one(K.show) || one("dq") || one(K.due) || one(K.requirement) || one(K.file) || one(K.seat) || one(K.home) || one(K.email) || one(K.consent)),
   );
 
   // Clears what narrows the roster and keeps the sort: the sort orders the list rather than
@@ -216,11 +223,11 @@ export function useRosterFilters(): RosterFilters {
   const reset = (): void =>
     set({
       q: undefined, status: undefined, show: undefined,
-      dq: undefined, due: undefined, req: undefined, file: undefined, seat: undefined, home: undefined, email: undefined, page: undefined,
+      dq: undefined, due: undefined, req: undefined, file: undefined, seat: undefined, home: undefined, email: undefined, consent: undefined, page: undefined,
     });
 
   return {
-    search, status, defaultStatus, dqDue, dqRequirement, file, seat, email, home,
+    search, status, defaultStatus, dqDue, dqRequirement, file, seat, email, home, consent,
     view, showArchived, sort, onSort, page, active, reset,
   };
 }

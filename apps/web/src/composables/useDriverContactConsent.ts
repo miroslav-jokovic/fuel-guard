@@ -1,6 +1,6 @@
 import { computed, type Ref } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
-import type { DriverConsentBulkPlan, DriverConsentBulkResult, DriverConsentBulkScope, DriverConsentFormState, DriverConsentLinkView, DriverContactConsentView, RecordOfficeStopRequest, RecordVerbalConsentRequest } from "@silvicom/shared";
+import type { DriverConsentRosterResponse, DriverConsentBulkPlan, DriverConsentBulkResult, DriverConsentBulkScope, DriverConsentFormState, DriverConsentLinkView, DriverContactConsentView, RecordOfficeStopRequest, RecordVerbalConsentRequest } from "@silvicom/shared";
 import { apiFetch } from "@/lib/api";
 
 /**
@@ -8,6 +8,24 @@ import { apiFetch } from "@/lib/api";
  * "Record verbal consent". The API answers both; nothing here decides who may text whom.
  */
 const key = (driverId: string) => ["driver-consent", driverId] as const;
+const ROSTER_KEY = ["driver-consent", "roster"] as const;
+
+/**
+ * ORC-CN4: every driver's consent, for the Drivers list's Consent column and filter. Off for a reader outside the
+ * consent sections (the API would refuse them). Every write below refreshes it, so a yes recorded on the driver's
+ * page shows on the list without a reload.
+ */
+export function useDriverConsentRoster(enabled: Ref<boolean>) {
+  return useQuery({
+    queryKey: ROSTER_KEY,
+    enabled,
+    queryFn: async (): Promise<DriverConsentRosterResponse> => {
+      const res = await apiFetch<DriverConsentRosterResponse>("/api/driver-consent/roster");
+      if (!res.ok || !res.data) throw new Error(res.error?.message ?? "Could not read the drivers' consent.");
+      return res.data;
+    },
+  });
+}
 
 export function useDriverContactConsent(driverId: Ref<string | null>, enabled: Ref<boolean>) {
   return useQuery({
@@ -29,7 +47,10 @@ export function useRecordVerbalConsent() {
       if (!res.ok || !res.data) throw new Error(res.error?.message ?? "Could not record the consent.");
       return res.data;
     },
-    onSuccess: (view, p) => qc.setQueryData(key(p.driverId), view),
+    onSuccess: (view, p) => {
+      qc.setQueryData(key(p.driverId), view);
+      void qc.invalidateQueries({ queryKey: ROSTER_KEY });
+    },
   });
 }
 
@@ -53,7 +74,10 @@ export function useRecordOfficeStop() {
       if (!res.ok || !res.data) throw new Error(res.error?.message ?? "Could not record it.");
       return res.data;
     },
-    onSuccess: (view, p) => qc.setQueryData(["driver-consent", p.driverId], view),
+    onSuccess: (view, p) => {
+      qc.setQueryData(["driver-consent", p.driverId], view);
+      void qc.invalidateQueries({ queryKey: ROSTER_KEY });
+    },
   });
 }
 
@@ -66,8 +90,10 @@ export function useSendConsentForm() {
       if (!res.ok || !res.data) throw new Error(res.error?.message ?? "The form was not sent.");
       return res.data;
     },
-    onSuccess: (form, driverId) =>
-      qc.setQueryData(key(driverId), (v: DriverContactConsentView | undefined) => (v ? { ...v, form } : v)),
+    onSuccess: (form, driverId) => {
+      qc.setQueryData(key(driverId), (v: DriverContactConsentView | undefined) => (v ? { ...v, form } : v));
+      void qc.invalidateQueries({ queryKey: ROSTER_KEY });
+    },
   });
 }
 
