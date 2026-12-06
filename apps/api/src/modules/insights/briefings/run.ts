@@ -17,11 +17,14 @@ import {
 import type { Env } from "../../../env.js";
 import { emailOnRoute, keysAlreadySent, notify, readAlertAudience, recipientsFor } from "../../messaging/index.js";
 import { BriefingFiguresError, readBriefingFigures, type BriefingWorker } from "./figures.js";
+import { readBriefingSendingOn } from "./sending.js";
 import type { BriefingProseResult } from "./prose.js";
 
 /**
  * One operations briefing for one carrier (OPERATIONS-ORCHESTRATOR-PLAN D-ORC25, ORC-R1, Q-ORC11).
  *
+ *   0. ON? — the briefing's own switch (`briefing_settings`, 0727). No row = off: owner ruling 2026-12-06, "stop
+ *      sending these emails by default". Read before anything else, so an off briefing costs one row read.
  *   1. WHO — the alert's route (`ops_briefing_daily` / `_weekly`, Settings › Notifications): the same
  *      resolver every routed alert uses, so nobody outside the Briefings page is ever mailed and a person
  *      the carrier named by hand is. Email only goes to a member with a login address.
@@ -39,7 +42,7 @@ import type { BriefingProseResult } from "./prose.js";
  * Every read is org-scoped by the functions it calls; this file adds one (the carrier's timezone).
  */
 
-export type BriefingRunStatus = "no_recipients" | "already_sent" | "figures_failed" | "sent";
+export type BriefingRunStatus = "off" | "no_recipients" | "already_sent" | "figures_failed" | "sent";
 
 export interface BriefingRunResult {
   status: BriefingRunStatus;
@@ -75,6 +78,8 @@ export async function runBriefing(
   const period = briefingPeriod(kind, todayInZone(now, await orgTimezone(admin, orgId)));
   const alert = BRIEFING_ALERT[kind];
   const result = (status: BriefingRunStatus, extra: Partial<BriefingRunResult> = {}): BriefingRunResult => ({ status, periodLabel: period.label, sent: 0, failed: 0, ...extra });
+
+  if (!(await readBriefingSendingOn(admin, orgId, kind))) return result("off");
 
   const audience = await readAlertAudience(admin, env, orgId, alert);
   const routed = recipientsFor(alert, audience, {});

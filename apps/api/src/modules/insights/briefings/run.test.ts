@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { briefingRecordSchema, type AlertMember, type BriefingOrgFigures, type FleetIdleVerdict } from "@silvicom/shared";
 import { loadEnv } from "../../../env.js";
-import { createSupabaseRecorder } from "../../../testing/supabaseRecorder.js";
+import { createSupabaseRecorder, expectOrgScoped } from "../../../testing/supabaseRecorder.js";
 
 /**
  * ORC-R1 — one briefing for one carrier: routed recipients, sent once per period, not sent at all when a
@@ -53,7 +53,10 @@ const writeProse = vi.fn(async (_kind: string, facts: readonly string[]) => ({
   paragraphs: [facts.join(" ")],
   source: { source: "template" as const, promptVersion: "v", model: null, inputHash: null, requestId: null, inputTokens: null, outputTokens: null, fallbackReason: "no_key" },
 }));
-const admin = () => createSupabaseRecorder({ tables: { organizations: [{ id: ORG, operating_hours: { tz: "America/Chicago" } }] } }).client;
+const ON = [{ org_id: ORG, kind: "daily", sending_on: true }, { org_id: ORG, kind: "weekly", sending_on: true }];
+const recorder = (switches: object[] = ON) =>
+  createSupabaseRecorder({ tables: { organizations: [{ id: ORG, operating_hours: { tz: "America/Chicago" } }], briefing_settings: switches } });
+const admin = () => recorder().client;
 
 beforeEach(() => {
   for (const fn of Object.values(m)) fn.mockReset();
@@ -70,6 +73,17 @@ beforeEach(() => {
 });
 
 describe("runBriefing", () => {
+  it("sends nothing and reads nobody while the briefing is switched off, and a carrier with no row is off (0727)", async () => {
+    for (const switches of [[], [{ org_id: ORG, kind: "daily", sending_on: false }, { org_id: ORG, kind: "weekly", sending_on: true }]]) {
+      const rec = recorder(switches);
+      expect((await runBriefing(rec.client, env, ORG, "daily", { writeProse }, NOW)).status).toBe("off");
+      expectOrgScoped(rec, ORG);
+    }
+    expect(m.readAlertAudience).not.toHaveBeenCalled();
+    expect(m.readBriefingFigures).not.toHaveBeenCalled();
+    expect(m.emailOnRoute).not.toHaveBeenCalled();
+  });
+
   it("hands the figures the runner's own AI workers, for D-ORC58's figures (ORC-R5)", async () => {
     const workers = [{ key: "idling", label: "Idling" }];
     await runBriefing(admin(), env, ORG, "daily", { writeProse, workers: () => workers }, NOW);

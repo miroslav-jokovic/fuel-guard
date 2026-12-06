@@ -22,6 +22,7 @@ export { readDashboardSummary } from "./dashboardSummary.js";
  * Still a writer of none of its own tables: what was sent lives in messaging's delivery ledger.
  */
 export { briefingsRouter } from "./briefings/routes.js";
+export { briefingSendingRouter } from "./briefings/sendingRoutes.js"; // the on/off switch per briefing (0727)
 export { startBriefingScheduler } from "./briefings/scheduler.js";
 export type { BriefingWorker } from "./briefings/figures.js"; // ORC-I2: the seam lane P's comparison reader plugs into
 // The Operations page (ORC-R2, D-ORC28): every check's mode and day, the open cases' colours, the feeds the checks read.

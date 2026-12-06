@@ -4,6 +4,7 @@ import { QueryState } from "@silvicom/ui";
 import SettingsSection from "@/components/ui/SettingsSection.vue";
 import AlertRoutesEditor from "./AlertRoutesEditor.vue";
 import AlertTextHoursForm from "./AlertTextHoursForm.vue";
+import BriefingSendingSwitch from "./BriefingSendingSwitch.vue";
 import HomeTimeThresholdsForm from "./HomeTimeThresholdsForm.vue";
 import LumperReminderSwitch from "./LumperReminderSwitch.vue";
 import { useAlertRouting } from "./useAlertRouting";
@@ -26,7 +27,8 @@ const lumper = computed(() => alerts.value.filter((a) => a.key.startsWith("lumpe
  * The daily and weekly operations briefing emails (OPERATIONS-ORCHESTRATOR-PLAN ORC-R1, briefingAlerts.ts):
  * their own heading since 2026-12-06, when the owner asked for one place to choose who receives them —
  * under "Other alerts" they read as two more bell alerts among the follow-up ladder's. Who receives
- * them is still only these routes (Q-ORC11), so this is a heading, not a second setting.
+ * them is still only these routes (Q-ORC11). WHETHER each is sent is its switch above the cards (0727, off
+ * until switched on), because a route cannot say "nobody".
  */
 const briefings = computed(() => alerts.value.filter((a) => a.key.startsWith("ops_briefing_")));
 const grouped = ["home_time_", "lumper_", "ops_briefing_"];
@@ -64,9 +66,10 @@ const channels = computed(() => `on the dashboard, by email${routing.data.value?
       <SettingsSection
         v-if="briefings.length"
         title="Operations briefing emails"
-        description="The morning summary of idling, fuel problems, open follow-ups and data feeds — daily at 7:00, and weekly on Mondays. Turn a role off and add people by name to choose exactly who receives each one."
+        description="The morning summary of idling, fuel problems, open follow-ups and data feeds. Each one is sent only while its switch is on; then choose who receives it — turn a role off and add people by name."
         data-testid="briefing-routes"
       >
+        <BriefingSendingSwitch />
         <div class="space-y-4">
           <AlertRoutesEditor v-for="alert in briefings" :key="alert.key" :alert="alert" :members="membersFor(alert)" :texts-available="routing.data.value.texts.available" />
         </div>
