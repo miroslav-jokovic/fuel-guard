@@ -17,6 +17,14 @@ export interface V1ChangelogEntry {
 
 export const V1_CHANGELOG: readonly V1ChangelogEntry[] = [
   {
+    date: "2026-12-06",
+    title: "the dispatch history",
+    items: [
+      "`GET /v1/load-dispatches` and `GET /v1/load-dispatches/{id}`: every time a load was sent to a driver, from the dispatch board or from `POST /v1/loads/{id}/dispatch`, as the same record that write answers with. Includes sends that did not reach the driver (`outcome` `not_sent` or `failed`, with `outcome_reason`). Needs Dispatch switched on for the carrier and a token with Dispatch at Read.",
+      "A dispatch is written once and never edited, so this list is ordered by `sent_at` instead of `updated_at`: keep the newest `sent_at` you have seen and send it as `updated_since`. Paging and cursors work as on every other list.",
+    ],
+  },
+  {
     date: "2026-12-04",
     title: "one row by id, and the first write: send a load to a driver",
     items: [

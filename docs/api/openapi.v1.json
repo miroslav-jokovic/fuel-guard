@@ -33,6 +33,9 @@
       "name": "Load stops"
     },
     {
+      "name": "Load dispatches"
+    },
+    {
       "name": "Fuel transactions"
     }
   ],
@@ -885,6 +888,187 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LoadStop"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The query is not valid (a bad `limit`, `cursor` or `updated_since`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or a token that is unknown, revoked, expired, or used from an address its allow-list refuses.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token is valid but its scopes do not include this section.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such row in this carrier.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests for this token. Wait for `Retry-After` seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/load-dispatches": {
+      "get": {
+        "operationId": "listLoad dispatches",
+        "tags": [
+          "Load dispatches"
+        ],
+        "summary": "List every time a load was sent to a driver",
+        "description": "Oldest first by `sent_at`. These rows are written once and never edited, so `sent_at` is their change time: keep the newest `sent_at` you have seen and send it as `updated_since` next time to read only the new ones.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Rows per page, 1–500.",
+            "schema": {
+              "default": 100,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "The `next_cursor` of the previous page. Omit for the first page.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "description": "Only rows changed at or after this instant (inclusive). ISO-8601 with `Z` or an offset.",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of rows.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoadDispatchList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The query is not valid (a bad `limit`, `cursor` or `updated_since`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or a token that is unknown, revoked, expired, or used from an address its allow-list refuses.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token is valid but its scopes do not include this section.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests for this token. Wait for `Retry-After` seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/load-dispatches/{id}": {
+      "get": {
+        "operationId": "getLoadDispatch",
+        "tags": [
+          "Load dispatches"
+        ],
+        "summary": "Get one row of load-dispatches by id",
+        "description": "The same row the list returns. 404 for an id this carrier does not have, or one the list would not show.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoadDispatch"
                 }
               }
             }
@@ -2242,6 +2426,92 @@
           "next_cursor"
         ]
       },
+      "LoadDispatch": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "load_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "driver_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "sent_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "An instant, ISO-8601 in UTC."
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "sms",
+              "app"
+            ],
+            "description": "`app`: the load is now in the driver's app. `sms`: the driver has no app login, so a text was the channel."
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "not_sent",
+              "failed"
+            ],
+            "description": "`sent`, or `not_sent` / `failed` with the reason in `outcome_reason`. A load that was not sent is still recorded."
+          },
+          "outcome_reason": {
+            "description": "Null when sent; otherwise a stable code, e.g. `sms_not_configured`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "body": {
+            "type": "string",
+            "description": "The exact text the driver was shown."
+          }
+        },
+        "required": [
+          "id",
+          "load_id",
+          "driver_id",
+          "sent_at",
+          "channel",
+          "outcome",
+          "outcome_reason",
+          "body"
+        ],
+        "description": "One dispatch: the load sent to one driver, as recorded."
+      },
+      "LoadDispatchList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LoadDispatch"
+            }
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` for the next page; null when this is the last.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
       "FuelTransaction": {
         "type": "object",
         "properties": {
@@ -2403,70 +2673,6 @@
         "required": [
           "driver_id"
         ]
-      },
-      "LoadDispatch": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
-          },
-          "load_id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
-          },
-          "driver_id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
-          },
-          "sent_at": {
-            "type": "string",
-            "format": "date-time",
-            "description": "An instant, ISO-8601 in UTC."
-          },
-          "channel": {
-            "type": "string",
-            "enum": [
-              "sms",
-              "app"
-            ],
-            "description": "`app`: the load is now in the driver's app. `sms`: the driver has no app login, so a text was the channel."
-          },
-          "outcome": {
-            "type": "string",
-            "enum": [
-              "sent",
-              "not_sent",
-              "failed"
-            ],
-            "description": "`sent`, or `not_sent` / `failed` with the reason in `outcome_reason`. A load that was not sent is still recorded."
-          },
-          "outcome_reason": {
-            "description": "Null when sent; otherwise a stable code, e.g. `sms_not_configured`.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "body": {
-            "type": "string",
-            "description": "The exact text the driver was shown."
-          }
-        },
-        "required": [
-          "id",
-          "load_id",
-          "driver_id",
-          "sent_at",
-          "channel",
-          "outcome",
-          "outcome_reason",
-          "body"
-        ],
-        "description": "One dispatch: the load sent to one driver, as recorded."
       }
     }
   }
