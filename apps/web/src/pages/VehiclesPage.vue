@@ -310,7 +310,7 @@ async function onRetire(v: Vehicle) {
     <FilterBar
       v-model:search="search"
       embedded
-      search-placeholder="Search unit, make, model, plate, VIN, toll tag…"
+      search-placeholder="Search unit, VIN, plate, make, driver…"
       :count="filtered.length"
       count-label="vehicles"
       :active-count="activeFilterCount"
