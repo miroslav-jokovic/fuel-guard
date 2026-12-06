@@ -55,6 +55,18 @@ describe("pageByChange", () => {
     );
   });
 
+  it("an append-only resource pages the same way by its own column: sent_at orders, filters and cursors", async () => {
+    const sent = (id: string, sent_at: string) => ({ id, sent_at });
+    const rec = createSupabaseRecorder({ tables: { t: { data: [sent(A, "2026-12-01T00:00:00+00:00"), sent(B, "2026-12-02T00:00:00+00:00"), sent(C, "2026-12-03T00:00:00+00:00")] } } });
+    const q = rec.client.from("t").select("id, sent_at") as unknown as ChangeOrderedQuery;
+    const cursor = encodeV1Cursor({ updatedAt: "2026-11-30T00:00:00+00:00", id: A });
+    const out = await pageByChange<{ id: string; sent_at: string }>(q, { limit: 2, updated_since: "2026-11-29T00:00:00Z", cursor }, "sent_at");
+    expect(out.ok && decodeV1Cursor(out.next_cursor!)).toEqual({ updatedAt: "2026-12-02T00:00:00+00:00", id: B });
+    const ops = rec.queries[0]!.ops.map((o) => `${o.method}(${o.args.map((a) => JSON.stringify(a)).join(",")})`);
+    expect(ops).toEqual(expect.arrayContaining(['gte("sent_at","2026-11-29T00:00:00Z")', 'order("sent_at",{"ascending":true})']));
+    expect(ops.join(" ")).not.toContain("updated_at");
+  });
+
   it("answers a bad cursor without reading, and a database error as an error", async () => {
     const bad = query([]);
     expect(await pageByChange(bad.q, { limit: 2, cursor: "nope" })).toMatchObject({ ok: false, code: "invalid_cursor" });

@@ -1,9 +1,19 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { V1_LOAD_COLUMNS, V1_LOAD_STOP_COLUMNS, type V1ListQuery, type V1Load, type V1LoadStop } from "@silvicom/shared";
+import {
+  V1_LOAD_COLUMNS,
+  V1_LOAD_DISPATCH_COLUMNS,
+  V1_LOAD_STOP_COLUMNS,
+  type V1ChangeColumn,
+  type V1ListQuery,
+  type V1Load,
+  type V1LoadDispatch,
+  type V1LoadStop,
+} from "@silvicom/shared";
 import { getOneById, pageByChange, type ChangeOrderedQuery, type OneRowQuery, type V1One, type V1Page } from "../../lib/v1Paging.js";
 
 /**
- * `GET /v1/loads` and `GET /v1/load-stops` (INTEGRATION-API-PLAN API-4b). Loads owns both tables.
+ * `GET /v1/loads`, `GET /v1/load-stops` (INTEGRATION-API-PLAN API-4b) and `GET /v1/load-dispatches` (API-5w).
+ * Loads owns all three tables.
  *
  * Every load and every stop, all statuses: a delivered or canceled load keeps its row, and a stop McLeod
  * stopped listing keeps its row with `mcleod_removed_at` set, so a partner syncing by `updated_since`
@@ -32,4 +42,25 @@ export function listLoadStopsV1(admin: SupabaseClient, orgId: string, page: V1Li
 
 export function getLoadStopV1(admin: SupabaseClient, orgId: string, id: string): Promise<V1One<V1LoadStop>> {
   return getOneById<V1LoadStop>(rowsLoadStopsV1(admin, orgId) as unknown as OneRowQuery, id);
+}
+
+/**
+ * The rows `/v1` publishes from `load_dispatches` (API-5w): every Send, whichever door it came through.
+ * Ordered by `sent_at`, not `updated_at` — the table is append-only and has none; the catalogue's `changedAt`
+ * says so and the router passes it in (`publicApi/loadDispatch.ts`).
+ */
+const rowsLoadDispatchesV1 = (admin: SupabaseClient, orgId: string) =>
+  admin.from("load_dispatches").select(V1_LOAD_DISPATCH_COLUMNS).eq("org_id", orgId);
+
+export function listLoadDispatchesV1(
+  admin: SupabaseClient,
+  orgId: string,
+  page: V1ListQuery,
+  column: V1ChangeColumn,
+): Promise<V1Page<V1LoadDispatch>> {
+  return pageByChange<V1LoadDispatch>(rowsLoadDispatchesV1(admin, orgId) as unknown as ChangeOrderedQuery, page, column);
+}
+
+export function getLoadDispatchV1(admin: SupabaseClient, orgId: string, id: string): Promise<V1One<V1LoadDispatch>> {
+  return getOneById<V1LoadDispatch>(rowsLoadDispatchesV1(admin, orgId) as unknown as OneRowQuery, id);
 }

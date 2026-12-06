@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { v1ErrorSchema, v1ListQuerySchema, v1ListResponseSchema } from "./envelope.js";
-import { V1_ACTIONS, V1_RESOURCES, v1ActionPath } from "./resources.js";
+import { V1_ACTIONS, V1_RESOURCES, v1ActionPath, v1ChangeColumn, type V1Resource } from "./resources.js";
 
 /**
  * The OpenAPI 3.1 document for `/v1`, generated from the Zod contracts (INTEGRATION-API-PLAN D-API13).
@@ -64,6 +64,15 @@ function listParameters(): Json[] {
   });
 }
 
+/** How to sync a list, in the words of its own change column (`changedAt`). */
+function listDescription(r: V1Resource): string {
+  const col = v1ChangeColumn(r);
+  if (col === "updated_at") {
+    return "Oldest change first. Keep the newest `updated_at` you have seen and send it as `updated_since` next time to read only what changed.";
+  }
+  return `Oldest first by \`${col}\`. These rows are written once and never edited, so \`${col}\` is their change time: keep the newest \`${col}\` you have seen and send it as \`updated_since\` next time to read only the new ones.`;
+}
+
 export function buildOpenApiV1(): Json {
   const registry = z.registry<{ id: string }>();
   registry.add(v1ErrorSchema, { id: "Error" });
@@ -73,7 +82,8 @@ export function buildOpenApiV1(): Json {
   }
   for (const a of V1_ACTIONS) {
     registry.add(a.request, { id: a.requestName });
-    registry.add(a.response, { id: a.responseName });
+    // A write may answer with a resource's own row (dispatch → `LoadDispatch`): one component, not two.
+    if (!registry.has(a.response)) registry.add(a.response, { id: a.responseName });
   }
   const { schemas } = z.toJSONSchema(registry, { io: "output", uri: (id) => `#/components/schemas/${id}` }) as { schemas: Json };
 
@@ -87,8 +97,7 @@ export function buildOpenApiV1(): Json {
         operationId: `list${r.tag}`,
         tags: [r.tag],
         summary: r.summary,
-        description:
-          "Oldest change first. Keep the newest `updated_at` you have seen and send it as `updated_since` next time to read only what changed.",
+        description: listDescription(r),
         parameters: listParameters(),
         responses: {
           "200": {

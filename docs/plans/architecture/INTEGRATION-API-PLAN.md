@@ -414,6 +414,20 @@ Samsara?
 (b) Build unit groups first, then token tag access.
 **Recommend (a):** no consumer has asked, and it touches every list query.
 
+**Q-API11 — Dispatch exceptions on `/v1` (2026-12-06, API-5w).** The board's exceptions feed
+(`dispatchLoads/exceptions.ts`) is a DERIVED queue, not a table: seven kinds from five sources, two of
+them with synthetic ids (`auto_timeout:<session>`, `dispatch_not_visible:<load>`), an English `summary`
+written for a dispatcher, and a free-form `detail` that is each event's raw payload. Published as-is on
+`/v1`, every one of those becomes a promise D-API14 cannot keep: a payload key renamed in a migration
+would be a breaking change nobody sees coming, and the synthetic ids are not the uuids every `/v1` id is.
+(a) Wait for API-6 and publish each kind as an EVENT (`load.declined`, `load.stop_mirror_refused`, …)
+with a typed body per kind — the partner is told when it happens instead of polling a derived queue;
+(b) a `/v1/dispatch-exceptions` snapshot now, with a typed `detail` per kind (a discriminated union over
+seven payloads) and string ids, plus `POST …/{id}/resolve` taking a non-uuid id;
+(c) publish the raw feed. **Recommend (a):** an exception is something that HAPPENED, which is what a
+webhook is for; (b) is roughly the API-6 event contracts built twice; (c) breaks D-API14 on the first
+payload change. Until then a partner sees every Send and its `outcome` on `/v1/load-dispatches`.
+
 ---
 
 ## 3. Shape
@@ -746,3 +760,27 @@ build straight through. (c) Wait for Phase 2 for all of it.
     and the dispatches list (`load_dispatches` is append-only with no `updated_at`; paging by `sent_at`
     is a second paging rule, decided when a partner asks). The portal's per-section coverage table is
     still to come.
+- 2026-12-06 — **API-5w dispatch wave merged (#3027, merge `eb1b259ab`).** Then, owner: "proceed with
+  proper solutions as proposed":
+  - **`GET /v1/load-dispatches` (+ by id), no migration.** The "second paging rule" above turned out
+    not to be one: `pageByChange` takes the column, and the catalogue names it per resource
+    (`V1_RESOURCES[].changedAt`, default `updated_at`; `sent_at` here). Same order, same inclusive
+    `updated_since`, same cursor — a partner's sync loop is unchanged. The router passes the column from
+    the catalogue, and the spec's sync wording is written from it, so the order is stated once. The row
+    is the write's own `LoadDispatch` (one component in the spec, not two). Not published: `recipient`
+    (the driver's phone), `provider_message_id`, `sent_by`. ⚠ The list scans by `org_id` and sorts by
+    `sent_at` with no `(org_id, sent_at, id)` index — right at today's volume (the table was 0 rows on
+    2026-11-27); add the index in the migration that first finds it slow, not before.
+  - **Dispatch exceptions: not built — Q-API11** (derived queue, synthetic ids, free-form payloads;
+    recommend publishing them as API-6 events).
+  - **Q-API10 path measured on production (read-only):** 22,553 fills; 22,087 carry `transaction_id`
+    and **all 22,087** join an `efs_transactions` line on `(org_id, transaction_id)`; every joined line
+    is `USD`, and no transaction mixes currencies (16,075 join more than one line — fuel plus DEF — all
+    in one currency). The other 466 have no `transaction_id`: one week, 2026-02-04 → 02-11, all
+    canonical, from before the ingest stored it. So (a) is buildable, as migration **0727**:
+    `fuel_transactions.currency` DERIVED by a trigger from the EFS lines sharing the fill's
+    `transaction_id` (as `business_date` is, 0287/0444) — both writers store the line before the fill,
+    so no writer changes — and back-filled quietly (no `updated_at` move, no satellite rewrite). The
+    466 stay null: not known, and `/v1` withholds money for a row whose currency it does not know
+    rather than guess. `/v1` publishes `total_cost` / `price_per_gal` with it in the merge after 0727
+    is applied on staging (a reader behind its migration).
