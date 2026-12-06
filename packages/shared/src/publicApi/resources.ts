@@ -22,7 +22,13 @@ import { v1DispatchLoadRequestSchema, v1LoadDispatchSchema } from "./loadDispatc
  *
  * Every entry is served twice (API-5w): the list at `path`, and one row at `path/{id}`, read through the
  * same row rule as the list, so a row the list would not show is a 404 by id too.
+ *
+ * `changedAt` names the column a list is ordered, cursored and `updated_since`-filtered by. Absent means
+ * `updated_at`. An append-only table has no `updated_at` — its rows are written once — so it names the
+ * time it was written instead (`sent_at` on dispatches): the same sync loop then reads it unchanged.
  */
+export type V1ChangeColumn = "updated_at" | "sent_at";
+
 export interface V1Resource {
   /** Path under `/v1`, plural noun (`/drivers`). */
   path: `/${string}`;
@@ -34,7 +40,11 @@ export interface V1Resource {
   /** The row's name in the spec's `components/schemas`; its page is `<schemaName>List`. */
   schemaName: string;
   item: z.ZodObject;
+  changedAt?: V1ChangeColumn;
 }
+
+/** The column a resource's list is ordered by (see `changedAt`). */
+export const v1ChangeColumn = (r: V1Resource): V1ChangeColumn => r.changedAt ?? "updated_at";
 
 export const V1_RESOURCES = [
   {
@@ -78,6 +88,16 @@ export const V1_RESOURCES = [
     summary: "List the stops of the carrier's loads",
     schemaName: "LoadStop",
     item: v1LoadStopSchema,
+  },
+  {
+    path: "/load-dispatches",
+    section: "dispatch",
+    module: "dispatch",
+    tag: "Load dispatches",
+    summary: "List every time a load was sent to a driver",
+    schemaName: "LoadDispatch",
+    item: v1LoadDispatchSchema,
+    changedAt: "sent_at",
   },
   {
     path: "/fuel-transactions",

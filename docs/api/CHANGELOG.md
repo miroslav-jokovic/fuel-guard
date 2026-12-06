@@ -12,6 +12,16 @@ fields, new optional parameters. Something that has to go is first marked `depre
 A change that cannot keep this promise becomes `/v2`, served beside `/v1`. `pnpm lint:api-compat`
 enforces all of it on every pull request.
 
+## 2026-12-06 — the dispatch history
+
+- `GET /v1/load-dispatches` and `GET /v1/load-dispatches/{id}`: every time a load was sent to a driver,
+  from the dispatch board or from `POST /v1/loads/{id}/dispatch`, as the same record that write answers
+  with. Includes sends that did not reach the driver (`outcome` `not_sent` or `failed`, with
+  `outcome_reason`). Needs Dispatch switched on for the carrier and a token with Dispatch at Read.
+- A dispatch is written once and never edited, so this list is ordered by `sent_at` instead of
+  `updated_at`: keep the newest `sent_at` you have seen and send it as `updated_since`. Paging and
+  cursors work as on every other list.
+
 ## 2026-12-04 — one row by id, and the first write: send a load to a driver
 
 - `GET /v1/<resource>/{id}` for every list: drivers, trucks, trailers, loads, load stops and fuel

@@ -1,7 +1,18 @@
 import { describe, it, expect } from "vitest";
 import { driverListItemSchema } from "../rosterContract.js";
 import { LOAD_DISPATCH_CHANNELS, type LoadDispatch } from "../loadDispatchContract.js";
-import { buildOpenApiV1, toV1LoadDispatch, V1_ACTIONS, v1ActionPath, V1_DRIVER_COLUMNS, v1DriverSchema, v1ListQuerySchema, v1LoadDispatchSchema, V1_RESOURCES } from "./index.js";
+import {
+  buildOpenApiV1,
+  toV1LoadDispatch,
+  V1_ACTIONS,
+  v1ActionPath,
+  V1_DRIVER_COLUMNS,
+  v1DriverSchema,
+  v1ListQuerySchema,
+  V1_LOAD_DISPATCH_COLUMNS,
+  v1LoadDispatchSchema,
+  V1_RESOURCES,
+} from "./index.js";
 
 describe("/v1 contracts", () => {
   it("the driver row is derived from the roster's row: every field it shares has the roster's name", () => {
@@ -45,5 +56,15 @@ describe("/v1 contracts", () => {
     const v1 = toV1LoadDispatch(d);
     expect(Object.keys(v1).sort()).toEqual(Object.keys(v1LoadDispatchSchema.shape).sort());
     expect(v1).toMatchObject({ load_id: "l", driver_id: "d", outcome_reason: "sms_not_configured" });
+  });
+
+  it("the dispatch list reads back exactly what the write answers: one LoadDispatch component, synced by sent_at", () => {
+    const doc = buildOpenApiV1() as { paths: Record<string, { get?: { description: string } }>; components: { schemas: Record<string, unknown> } };
+    const write = V1_ACTIONS.find((a) => a.operationId === "dispatchLoad")!;
+    const list = V1_RESOURCES.find((r) => r.path === "/load-dispatches")!;
+    expect(list.item).toBe(write.response);
+    expect(Object.keys(doc.components.schemas).filter((k) => k === "LoadDispatch")).toHaveLength(1);
+    expect(doc.paths["/load-dispatches"]?.get?.description).toContain("`sent_at`");
+    expect(V1_LOAD_DISPATCH_COLUMNS.split(", ").sort()).toEqual(Object.keys(v1LoadDispatchSchema.shape).sort());
   });
 });

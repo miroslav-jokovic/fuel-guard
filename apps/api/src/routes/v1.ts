@@ -1,13 +1,31 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { V1_ACTIONS, V1_RESOURCES, isRecordId, toV1LoadDispatch, v1ActionRoute, v1ListQuerySchema, type V1ListQuery } from "@silvicom/shared";
+import {
+  V1_ACTIONS,
+  V1_RESOURCES,
+  isRecordId,
+  toV1LoadDispatch,
+  v1ActionRoute,
+  v1ChangeColumn,
+  v1ListQuerySchema,
+  type V1ChangeColumn,
+  type V1ListQuery,
+} from "@silvicom/shared";
 import { requireAuth, requireOrg, requireSection } from "../middleware/auth.js";
 import { apiError, asyncHandler, validateBody } from "../lib/http.js";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
 import { getAppLocals } from "../lib/appLocals.js";
 import { decodeV1Cursor, type V1One, type V1Page } from "../lib/v1Paging.js";
 import { getDriverV1, getTrailerV1, getTruckV1, listDriversV1, listTrailersV1, listTrucksV1 } from "../modules/roster/index.js";
-import { getLoadStopV1, getLoadV1, listLoadStopsV1, listLoadsV1, sendLoadToDriver } from "../modules/loads/index.js";
+import {
+  getLoadDispatchV1,
+  getLoadStopV1,
+  getLoadV1,
+  listLoadDispatchesV1,
+  listLoadStopsV1,
+  listLoadsV1,
+  sendLoadToDriver,
+} from "../modules/loads/index.js";
 import { getFuelTransactionV1, listFuelTransactionsV1 } from "../modules/fuel/index.js";
 import type { Env } from "../env.js";
 import { requireModule } from "../middleware/requireModule.js";
@@ -33,7 +51,8 @@ import { v1Idempotency } from "../middleware/v1Idempotency.js";
  * (generated from the same catalogue) does not describe. `v1.test.ts` walks the real app to hold that.
  */
 
-type V1List = (admin: SupabaseClient, orgId: string, page: V1ListQuery) => Promise<V1Page<unknown>>;
+/** `column` is the catalogue's `changedAt` (`updated_at` unless the table is append-only), passed in so the order is read from one place. */
+type V1List = (admin: SupabaseClient, orgId: string, page: V1ListQuery, column: V1ChangeColumn) => Promise<V1Page<unknown>>;
 type V1Get = (admin: SupabaseClient, orgId: string, id: string) => Promise<V1One<unknown>>;
 
 const LISTS: { [P in (typeof V1_RESOURCES)[number]["path"]]: V1List } = {
@@ -42,6 +61,7 @@ const LISTS: { [P in (typeof V1_RESOURCES)[number]["path"]]: V1List } = {
   "/trailers": listTrailersV1,
   "/loads": listLoadsV1,
   "/load-stops": listLoadStopsV1,
+  "/load-dispatches": listLoadDispatchesV1,
   "/fuel-transactions": listFuelTransactionsV1,
 };
 
@@ -52,6 +72,7 @@ const GETS: { [P in (typeof V1_RESOURCES)[number]["path"]]: V1Get } = {
   "/trailers": getTrailerV1,
   "/loads": getLoadV1,
   "/load-stops": getLoadStopV1,
+  "/load-dispatches": getLoadDispatchV1,
   "/fuel-transactions": getFuelTransactionV1,
 };
 
@@ -111,7 +132,7 @@ export function v1Router(): Router {
           res.status(400).json(apiError("invalid_request", "cursor: not one this API returned"));
           return;
         }
-        const page = await list(getSupabaseAdmin(getAppLocals(req).env), req.auth!.orgId!, q.data);
+        const page = await list(getSupabaseAdmin(getAppLocals(req).env), req.auth!.orgId!, q.data, v1ChangeColumn(resource));
         if (!page.ok) {
           if (page.code === "invalid_cursor") res.status(400).json(apiError("invalid_request", `cursor: ${page.message}`));
           else res.status(500).json(apiError("db_error", "Could not read this list"));

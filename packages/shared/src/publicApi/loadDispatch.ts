@@ -36,6 +36,15 @@ export const v1LoadDispatchSchema = z
   .meta({ description: "One dispatch: the load sent to one driver, as recorded." });
 export type V1LoadDispatch = z.infer<typeof v1LoadDispatchSchema>;
 
+/**
+ * `GET /v1/load-dispatches` (API-5w): the same record, read back — every Send, from the board or from
+ * `/v1`, in the order it happened. The field names ARE `load_dispatches`' column names, so the list
+ * selects exactly the published fields and nothing else (`recipient`, the driver's phone, and
+ * `provider_message_id` stay home). `load_dispatches` is append-only (0370's guard), so the list is
+ * ordered by `sent_at` — the one time a row changes — under the shared paging rule (`changedAt`).
+ */
+export const V1_LOAD_DISPATCH_COLUMNS = Object.keys(v1LoadDispatchSchema.shape).join(", ");
+
 /** The board's record in the `/v1` spelling — the only mapping between the two. */
 export function toV1LoadDispatch(d: LoadDispatch): V1LoadDispatch {
   return {
