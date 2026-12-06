@@ -3,21 +3,13 @@
   "permissions": {
     "allow": [
       "Edit(supabase/migrations/**)",
-      "Write(supabase/migrations/**)",
       "Edit(//Users/miroslavjokovic/Projects/FuelGuard-release/supabase/migrations/**)",
-      "Write(//Users/miroslavjokovic/Projects/FuelGuard-release/supabase/migrations/**)",
       "Bash(pnpm mcleod:inspect)",
       "Bash(pnpm mcleod:report)",
       "Bash(pnpm lint:mcleod-recon)",
       "Bash(node scripts/check-mcleod-recon.mjs)"
     ],
-    "deny": [
-      "Read(.env)",
-      "Read(.env.*)",
-      "Read(!.env.example)",
-      "Read(*.env)",
-      "Read(!*.example.env)"
-    ]
+    "deny": []
   },
   "extraKnownMarketplaces": {
     "ui-ux-pro-max-skill": {

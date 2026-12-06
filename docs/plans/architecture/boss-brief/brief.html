@@ -1,0 +1,743 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Silvicom 360 — The platform and the Operations Orchestrator</title>
+<style>
+  @page { size: 11in 8.5in; margin: 0; }
+  :root {
+    --navy: #18274d; --navy-2: #2c3e6e; --ink: #1d2433; --muted: #5d6576; --line: #dfe3ea;
+    --paper: #ffffff; --wash: #f4f6fa; --plum: #8e4aa6; --plum-soft: #efe3f4;
+    --green: #2e9d5b; --green-soft: #e3f4ea; --yellow: #e0a316; --yellow-soft: #fcf1d6;
+    --red: #d2453b; --red-soft: #fbe3e1; --gray: #8a919e; --gray-soft: #eceef2;
+    --teal: #1f8a9a; --teal-soft: #ddf1f3;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: var(--ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .page { width: 11in; height: 8.5in; padding: 0.55in 0.65in 0.5in; position: relative; overflow: hidden; page-break-after: always; background: var(--paper); }
+  .page:last-child { page-break-after: auto; }
+  .kicker { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--plum); font-weight: 700; margin-bottom: 6px; }
+  h1 { font-size: 30px; line-height: 1.15; margin: 0 0 8px; color: var(--navy); font-weight: 700; letter-spacing: -.01em; }
+  .lede { font-size: 15px; line-height: 1.45; color: var(--muted); margin: 0 0 18px; max-width: 8.6in; }
+  .foot { position: absolute; left: .65in; right: .65in; bottom: .28in; display: flex; justify-content: space-between; font-size: 11px; color: #6b7280; border-top: 1px solid var(--line); padding-top: 6px; }
+  svg text { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+  .note { font-size: 11px; color: var(--muted); font-style: italic; }
+  .grid { display: grid; gap: 14px; }
+  .card { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: #fff; }
+  .card h3 { margin: 0 0 6px; font-size: 15px; color: var(--navy); }
+  .card p { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--ink); }
+  .pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 99px; letter-spacing: .03em; }
+  table.t { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.t th { text-align: left; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 8px 10px; border-bottom: 2px solid var(--navy); }
+  table.t td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; line-height: 1.4; }
+  table.t td:first-child { font-weight: 700; color: var(--navy); white-space: nowrap; }
+
+  /* cover */
+  .cover { background: var(--navy); color: #fff; padding: 0; }
+  .cover .band { position: absolute; inset: 0; }
+  .cover .inner { position: absolute; left: .9in; top: 1.35in; right: .9in; }
+  .cover .logo { background: #fff; border-radius: 14px; padding: 14px 22px; display: inline-block; }
+  .cover .logo img { height: 54px; display: block; }
+  .cover h1 { color: #fff; font-size: 44px; margin: 40px 0 12px; max-width: 7.6in; }
+  .cover .sub { font-size: 19px; line-height: 1.45; color: #c9d1e6; max-width: 7.4in; }
+  .cover .meta { position: absolute; left: .9in; bottom: .7in; font-size: 12px; color: #9fabc9; letter-spacing: .04em; }
+  .loop .card { padding: 8px 14px; } .loop .card h3 { font-size: 13.5px; margin-bottom: 3px; } .loop .card p { font-size: 12px; line-height: 1.35; }
+</style>
+</head>
+<body>
+
+<!-- ============ 1. COVER ============ -->
+<section class="page cover">
+  <svg class="band" viewBox="0 0 1056 816" preserveAspectRatio="none">
+    <defs>
+      <linearGradient id="cg" x1="0" x2="1" y1="0" y2="1">
+        <stop offset="0" stop-color="#8e4aa6" stop-opacity=".55"/>
+        <stop offset="1" stop-color="#8e4aa6" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+    <circle cx="930" cy="140" r="260" fill="url(#cg)"/>
+    <circle cx="930" cy="140" r="170" fill="none" stroke="#ffffff" stroke-opacity=".12" stroke-width="2"/>
+    <circle cx="930" cy="140" r="95" fill="none" stroke="#ffffff" stroke-opacity=".12" stroke-width="2"/>
+    <g fill="#fff" fill-opacity=".85">
+      <circle cx="930" cy="-30" r="6"/><circle cx="1090" cy="140" r="6"/><circle cx="770" cy="140" r="6"/><circle cx="930" cy="310" r="6"/>
+    </g>
+  </svg>
+  <div class="inner">
+    <div class="logo"><img src="logo.svg" alt="Silvicom 360"></div>
+    <h1>What we are building: Silvicom 360 and its Operations Orchestrator</h1>
+    <div class="sub">One place that collects all of our fleet data. On top of it, a system that watches the fleet around the clock. It notices a problem, checks that it is real, contacts the driver, checks again and calls in a person when needed. People stay in charge.</div>
+  </div>
+  <div class="meta">MANAGEMENT BRIEFING · DECEMBER 2026 · NON-TECHNICAL OVERVIEW</div>
+</section>
+
+<!-- ============ 2. ONE PAGE SUMMARY ============ -->
+<section class="page">
+  <div class="kicker">In one page</div>
+  <h1>Silvicom 360 brings many systems into one picture, and adds an assistant that works on it</h1>
+  <p class="lede">Today our data sits in Samsara, McLeod, EFS, FleetPal, Pilot, Outlook and spreadsheets. Silvicom 360 brings it together. The orchestrator we started this week adds the part that <b>works on that data</b> all day and night.</p>
+
+  <svg viewBox="0 0 940 430" width="100%">
+    <!-- before -->
+    <text x="0" y="18" font-size="13" font-weight="700" fill="#8a919e" letter-spacing="1.5">TODAY</text>
+    <g font-size="12" fill="#1d2433">
+      <rect x="0" y="34" width="120" height="40" rx="8" fill="#eceef2"/><text x="60" y="59" text-anchor="middle">Samsara</text>
+      <rect x="0" y="84" width="120" height="40" rx="8" fill="#eceef2"/><text x="60" y="109" text-anchor="middle">McLeod</text>
+      <rect x="0" y="134" width="120" height="40" rx="8" fill="#eceef2"/><text x="60" y="159" text-anchor="middle">EFS fuel cards</text>
+      <rect x="0" y="184" width="120" height="40" rx="8" fill="#eceef2"/><text x="60" y="209" text-anchor="middle">FleetPal</text>
+      <rect x="0" y="234" width="120" height="40" rx="8" fill="#eceef2"/><text x="60" y="259" text-anchor="middle">Outlook e-mail</text>
+      <rect x="0" y="284" width="120" height="40" rx="8" fill="#eceef2"/><text x="60" y="309" text-anchor="middle">Spreadsheets</text>
+    </g>
+    <!-- tangled lines -->
+    <g stroke="#c3c8d2" stroke-width="1.6" fill="none">
+      <path d="M120 54 C200 54 200 200 270 190"/><path d="M120 104 C210 120 190 260 270 210"/>
+      <path d="M120 154 C190 60 220 150 270 170"/><path d="M120 204 C200 300 210 110 270 230"/>
+      <path d="M120 254 C200 120 230 290 270 200"/><path d="M120 304 C220 330 180 160 270 220"/>
+    </g>
+    <circle cx="300" cy="200" r="34" fill="#fbe3e1"/>
+    <text x="300" y="196" text-anchor="middle" font-size="11" fill="#d2453b" font-weight="700">Office</text>
+    <text x="300" y="210" text-anchor="middle" font-size="11" fill="#d2453b" font-weight="700">staff</text>
+    <text x="300" y="262" text-anchor="middle" font-size="11.5" fill="#5d6576">Checks each system</text>
+    <text x="300" y="277" text-anchor="middle" font-size="11.5" fill="#5d6576">by hand, calls drivers,</text>
+    <text x="300" y="292" text-anchor="middle" font-size="11.5" fill="#5d6576">writes reports</text>
+
+    <!-- arrow -->
+    <path d="M380 200 L450 200" stroke="#8e4aa6" stroke-width="4" marker-end="url(#ah)"/>
+    <defs><marker id="ah" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8e4aa6"/></marker>
+      <marker id="ahn" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#18274d"/></marker></defs>
+
+    <!-- after -->
+    <text x="480" y="18" font-size="13" font-weight="700" fill="#8e4aa6" letter-spacing="1.5">WITH SILVICOM 360</text>
+    <g font-size="11" fill="#fff">
+      <rect x="480" y="34" width="440" height="32" rx="8" fill="#5d6576"/><text x="700" y="55" text-anchor="middle">All sources flow in automatically</text>
+      <rect x="480" y="76" width="440" height="52" rx="8" fill="#2c3e6e"/><text x="700" y="99" text-anchor="middle" font-size="13" font-weight="700">ONE STORE: one version of every truck, driver, load, fill</text><text x="700" y="117" text-anchor="middle" font-size="11" fill="#c9d1e6">checked, cleaned, kept with history</text>
+      <rect x="480" y="138" width="440" height="52" rx="8" fill="#18274d"/><text x="700" y="161" text-anchor="middle" font-size="13" font-weight="700">TOOLS: fuel, idling, compliance, hiring, maintenance, map…</text><text x="700" y="179" text-anchor="middle" font-size="11" fill="#c9d1e6">pages and reports the office uses today</text>
+      <rect x="480" y="200" width="440" height="62" rx="10" fill="#8e4aa6"/><text x="700" y="225" text-anchor="middle" font-size="14" font-weight="700">NEW: OPERATIONS ORCHESTRATOR</text><text x="700" y="244" text-anchor="middle" font-size="11.5" fill="#f3e6f8">watches 24/7 · verifies · acts · follows up · reports</text>
+    </g>
+    <!-- results -->
+    <g font-size="12">
+      <rect x="480" y="286" width="140" height="120" rx="12" fill="#e3f4ea"/>
+      <text x="550" y="320" text-anchor="middle" font-size="26" font-weight="700" fill="#2e9d5b">24/7</text>
+      <text x="550" y="345" text-anchor="middle" fill="#1d2433">no problem waits</text><text x="550" y="361" text-anchor="middle" fill="#1d2433">for someone to</text><text x="550" y="377" text-anchor="middle" fill="#1d2433">notice it</text>
+      <rect x="630" y="286" width="140" height="120" rx="12" fill="#efe3f4"/>
+      <text x="700" y="320" text-anchor="middle" font-size="26" font-weight="700" fill="#8e4aa6">1 list</text>
+      <text x="700" y="345" text-anchor="middle" fill="#1d2433">every open problem,</text><text x="700" y="361" text-anchor="middle" fill="#1d2433">its owner and its</text><text x="700" y="377" text-anchor="middle" fill="#1d2433">traffic-light colour</text>
+      <rect x="780" y="286" width="140" height="120" rx="12" fill="#ddf1f3"/>
+      <text x="850" y="320" text-anchor="middle" font-size="26" font-weight="700" fill="#1f8a9a">07:00</text>
+      <text x="850" y="345" text-anchor="middle" fill="#1d2433">daily briefing in</text><text x="850" y="361" text-anchor="middle" fill="#1d2433">your inbox, weekly</text><text x="850" y="377" text-anchor="middle" fill="#1d2433">every Monday</text>
+    </g>
+  </svg>
+  <div class="foot"><span>Silvicom 360 · Management briefing</span><span>2</span></div>
+</section>
+
+<!-- ============ 3. FOUR LAYERS ============ -->
+<section class="page">
+  <div class="kicker">How it is built</div>
+  <h1>Four layers. Each does one job and passes it up.</h1>
+  <p class="lede">Think of a warehouse. Trucks bring goods in (layer 1), everything is put on labelled shelves (layer 2), departments use what is on the shelves (layer 3), and a supervisor watches the floor and sends people where they are needed (layer 4, new).</p>
+
+  <svg viewBox="0 0 940 470" width="100%">
+    <defs>
+      <marker id="up" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#9aa1ad"/></marker>
+    </defs>
+    <!-- layer 4 -->
+    <rect x="0" y="0" width="700" height="92" rx="14" fill="#8e4aa6"/>
+    <text x="24" y="32" font-size="12" fill="#f3e6f8" font-weight="700" letter-spacing="1.5">LAYER 4 · NEW · THE ORCHESTRATOR</text>
+    <text x="24" y="58" font-size="18" fill="#fff" font-weight="700">The shift supervisor that never sleeps</text>
+    <text x="24" y="79" font-size="12.5" fill="#f3e6f8">Watches for problems, double-checks them, messages drivers, follows up, escalates, writes the reports</text>
+    <!-- layer 3 -->
+    <rect x="0" y="118" width="700" height="100" rx="14" fill="#18274d"/>
+    <text x="24" y="146" font-size="12" fill="#c9d1e6" font-weight="700" letter-spacing="1.5">LAYER 3 · THE TOOLS (LIVE)</text>
+    <g font-size="11.5" fill="#fff">
+      <rect x="24" y="160" width="100" height="40" rx="7" fill="#2c3e6e"/><text x="74" y="184" text-anchor="middle">Fuel security</text>
+      <rect x="132" y="160" width="100" height="40" rx="7" fill="#2c3e6e"/><text x="182" y="184" text-anchor="middle">Idling</text>
+      <rect x="240" y="160" width="100" height="40" rx="7" fill="#2c3e6e"/><text x="290" y="184" text-anchor="middle">Compliance / DQ</text>
+      <rect x="348" y="160" width="100" height="40" rx="7" fill="#2c3e6e"/><text x="398" y="184" text-anchor="middle">Hiring</text>
+      <rect x="456" y="160" width="100" height="40" rx="7" fill="#2c3e6e"/><text x="506" y="184" text-anchor="middle">Maintenance</text>
+      <rect x="564" y="160" width="112" height="40" rx="7" fill="#2c3e6e"/><text x="620" y="184" text-anchor="middle">Map · Dispatch</text>
+    </g>
+    <!-- layer 2 -->
+    <rect x="0" y="244" width="700" height="80" rx="14" fill="#2c3e6e"/>
+    <text x="24" y="272" font-size="12" fill="#c9d1e6" font-weight="700" letter-spacing="1.5">LAYER 2 · ONE STORE (LIVE)</text>
+    <text x="24" y="298" font-size="14" fill="#fff">One clean record of every truck, trailer, driver, load, fuel fill and document</text>
+    <text x="24" y="315" font-size="11.5" fill="#c9d1e6">protected per company · nothing silently deleted · full history kept as evidence</text>
+    <!-- layer 1 -->
+    <rect x="0" y="350" width="700" height="112" rx="14" fill="#eef0f5"/>
+    <text x="24" y="378" font-size="12" fill="#5d6576" font-weight="700" letter-spacing="1.5">LAYER 1 · COLLECTORS (LIVE)</text>
+    <g font-size="11.5" fill="#18274d" font-weight="700">
+      <rect x="24" y="394" width="88" height="48" rx="8" fill="#fff" stroke="#d3d8e2"/><text x="68" y="422" text-anchor="middle">Samsara</text>
+      <rect x="120" y="394" width="88" height="48" rx="8" fill="#fff" stroke="#d3d8e2"/><text x="164" y="422" text-anchor="middle">McLeod</text>
+      <rect x="216" y="394" width="88" height="48" rx="8" fill="#fff" stroke="#d3d8e2"/><text x="260" y="422" text-anchor="middle">EFS / WEX</text>
+      <rect x="312" y="394" width="88" height="48" rx="8" fill="#fff" stroke="#d3d8e2"/><text x="356" y="422" text-anchor="middle">FleetPal</text>
+      <rect x="408" y="394" width="88" height="48" rx="8" fill="#fff" stroke="#d3d8e2"/><text x="452" y="422" text-anchor="middle">Pilot prices</text>
+      <rect x="504" y="394" width="88" height="48" rx="8" fill="#fff" stroke="#d3d8e2"/><text x="548" y="422" text-anchor="middle">FMCSA / PSP</text>
+      <rect x="600" y="394" width="76" height="48" rx="8" fill="#fff" stroke="#d3d8e2"/><text x="638" y="422" text-anchor="middle">Uploads</text>
+    </g>
+    <!-- arrows between layers -->
+    <g stroke="#9aa1ad" stroke-width="2.5" marker-end="url(#up)">
+      <line x1="350" y1="348" x2="350" y2="330"/><line x1="350" y1="242" x2="350" y2="224"/><line x1="350" y1="116" x2="350" y2="98"/>
+    </g>
+    <!-- side: writes back -->
+    <path d="M706 46 C800 46 800 418 690 418" fill="none" stroke="#8e4aa6" stroke-width="2.5" stroke-dasharray="6 5" marker-end="url(#ahp)"/>
+    <defs><marker id="ahp" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8e4aa6"/></marker></defs>
+    <text x="800" y="200" font-size="12.5" fill="#8e4aa6" font-weight="700">…and acts back</text>
+    <text x="800" y="218" font-size="12" fill="#5d6576">message a driver in our</text>
+    <text x="800" y="234" font-size="12" fill="#5d6576">driver app or by text, open</text>
+    <text x="800" y="250" font-size="12" fill="#5d6576">a FleetPal work order,</text>
+    <text x="800" y="266" font-size="12" fill="#5d6576">prepare a card hold for</text>
+    <text x="800" y="282" font-size="12" fill="#5d6576">a person to approve</text>
+  </svg>
+  <div class="foot"><span>Silvicom 360 · Management briefing</span><span>3</span></div>
+</section>
+
+<!-- ============ 4. WHAT IS LIVE ============ -->
+<section class="page">
+  <div class="kicker">Where we stand</div>
+  <h1>Layers 1–3 already work. The orchestrator builds on them, it does not start over.</h1>
+  <p class="lede">These parts of Silvicom 360 are in daily use or built and waiting for a final step. The orchestrator connects them so a problem found by one is handled from start to finish.</p>
+
+  <svg viewBox="0 0 940 440" width="100%">
+    <g font-size="12.5">
+      <!-- column headers -->
+      <text x="0" y="14" font-size="11" font-weight="700" fill="#2e9d5b" letter-spacing="1.4">IN DAILY USE</text>
+      <text x="320" y="14" font-size="11" font-weight="700" fill="#e0a316" letter-spacing="1.4">BUILT, FINISHING</text>
+      <text x="640" y="14" font-size="11" font-weight="700" fill="#8e4aa6" letter-spacing="1.4">STARTED DEC 2, 2026</text>
+    </g>
+    <g font-size="12.5" fill="#1d2433">
+      <!-- live -->
+      <g>
+        <rect x="0" y="28" width="300" height="46" rx="9" fill="#e3f4ea"/><text x="16" y="49" font-weight="700" fill="#18274d">Fuel security &amp; card control</text><text x="16" y="65" font-size="11" fill="#5d6576">suspicious fills, card holds with approval</text>
+        <rect x="0" y="82" width="300" height="46" rx="9" fill="#e3f4ea"/><text x="16" y="103" font-weight="700" fill="#18274d">Fuel spend &amp; IFTA</text><text x="16" y="119" font-size="11" fill="#5d6576">statements, reconciliation, tax miles</text>
+        <rect x="0" y="136" width="300" height="46" rx="9" fill="#e3f4ea"/><text x="16" y="157" font-weight="700" fill="#18274d">Idling &amp; driver performance</text><text x="16" y="173" font-size="11" fill="#5d6576">idle evidence, cost, avoidable idle</text>
+        <rect x="0" y="190" width="300" height="46" rx="9" fill="#e3f4ea"/><text x="16" y="211" font-weight="700" fill="#18274d">Roster: drivers, trucks, trailers</text><text x="16" y="227" font-size="11" fill="#5d6576">synced from McLeod and Samsara</text>
+        <rect x="0" y="244" width="300" height="46" rx="9" fill="#e3f4ea"/><text x="16" y="265" font-weight="700" fill="#18274d">Live map &amp; dispatch board</text><text x="16" y="281" font-size="11" fill="#5d6576">where every truck is, what it carries</text>
+        <rect x="0" y="298" width="300" height="46" rx="9" fill="#e3f4ea"/><text x="16" y="319" font-weight="700" fill="#18274d">Follow-ups desk</text><text x="16" y="335" font-size="11" fill="#5d6576">warnings from Samsara to work through</text>
+        <rect x="0" y="352" width="300" height="46" rx="9" fill="#e3f4ea"/><text x="16" y="373" font-weight="700" fill="#18274d">Ask 360</text><text x="16" y="389" font-size="11" fill="#5d6576">ask a question in plain English, get the figure</text>
+      </g>
+      <!-- finishing -->
+      <g>
+        <rect x="320" y="28" width="300" height="46" rx="9" fill="#fcf1d6"/><text x="336" y="49" font-weight="700" fill="#18274d">Driver files (DQ) &amp; compliance</text><text x="336" y="65" font-size="11" fill="#5d6576">binders, expirations, inspections</text>
+        <rect x="320" y="82" width="300" height="46" rx="9" fill="#fcf1d6"/><text x="336" y="103" font-weight="700" fill="#18274d">Hiring &amp; online applications</text><text x="336" y="119" font-size="11" fill="#5d6576">application → packet → decision</text>
+        <rect x="320" y="136" width="300" height="46" rx="9" fill="#fcf1d6"/><text x="336" y="157" font-weight="700" fill="#18274d">Maintenance with FleetPal</text><text x="336" y="173" font-size="11" fill="#5d6576">work orders, parts, shop inventory</text>
+        <rect x="320" y="190" width="300" height="46" rx="9" fill="#fcf1d6"/><text x="336" y="211" font-weight="700" fill="#18274d">Finance / fleet report</text><text x="336" y="227" font-size="11" fill="#5d6576">per-truck and per-driver profit</text>
+        <rect x="320" y="244" width="300" height="46" rx="9" fill="#fcf1d6"/><text x="336" y="265" font-weight="700" fill="#18274d">Driver app</text><text x="336" y="281" font-size="11" fill="#5d6576">BOL scanning, documents, training videos</text>
+        <rect x="320" y="298" width="300" height="46" rx="9" fill="#fcf1d6"/><text x="336" y="319" font-weight="700" fill="#18274d">Hazmat placard calculator</text><text x="336" y="335" font-size="11" fill="#5d6576">rules engine on regulatory data</text>
+        <rect x="320" y="352" width="300" height="46" rx="9" fill="#fcf1d6"/><text x="336" y="373" font-weight="700" fill="#18274d">Idle text messages to drivers</text><text x="336" y="389" font-size="11" fill="#5d6576">becomes the orchestrator's first job</text>
+      </g>
+      <!-- started -->
+      <g>
+        <rect x="640" y="28" width="300" height="100" rx="9" fill="#efe3f4"/>
+        <text x="656" y="52" font-weight="700" fill="#18274d">Orchestrator engine</text>
+        <text x="656" y="72" font-size="11.5" fill="#5d6576">rules and building blocks: done</text>
+        <text x="656" y="89" font-size="11.5" fill="#5d6576">record-keeping tables: done</text>
+        <text x="656" y="106" font-size="11.5" fill="#5d6576">the part that runs jobs: next</text>
+        <rect x="640" y="136" width="300" height="46" rx="9" fill="#efe3f4"/><text x="656" y="157" font-weight="700" fill="#18274d">Daily / weekly briefings</text><text x="656" y="173" font-size="11" fill="#5d6576">in progress</text>
+        <rect x="640" y="190" width="300" height="46" rx="9" fill="#efe3f4"/><text x="656" y="211" font-weight="700" fill="#18274d">One problem list with colours</text><text x="656" y="227" font-size="11" fill="#5d6576">in progress</text>
+        <rect x="640" y="244" width="300" height="46" rx="9" fill="#efe3f4"/><text x="656" y="265" font-weight="700" fill="#18274d">Driver messaging</text><text x="656" y="281" font-size="11" fill="#5d6576">our driver app + text messages</text>
+        <rect x="640" y="298" width="300" height="46" rx="9" fill="#efe3f4"/><text x="656" y="319" font-weight="700" fill="#18274d">The first five “playbooks”</text><text x="656" y="335" font-size="11" fill="#5d6576">after the engine (see page 10)</text>
+      </g>
+    </g>
+  </svg>
+  <div class="foot"><span>Silvicom 360 · Management briefing</span><span>4</span></div>
+</section>
+
+<!-- ============ 5. THE LOOP ============ -->
+<section class="page">
+  <div class="kicker">How the orchestrator works</div>
+  <h1>Every problem goes round the same six-step loop</h1>
+  <p class="lede">The same loop is used for idling, tires, low fuel, fuel-card problems and engine faults. Only the rules inside each step change. Every step is written down, so we can always see what happened and why.</p>
+
+  <div style="display:flex; gap:24px; align-items:flex-start;">
+  <svg viewBox="0 0 520 470" width="520">
+    <defs>
+      <marker id="arw" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#b9bfcb"/></marker>
+    </defs>
+    <circle cx="260" cy="235" r="170" fill="none" stroke="#e5e8ee" stroke-width="26"/>
+    <!-- arrows along circle -->
+    <g fill="none" stroke="#b9bfcb" stroke-width="3" marker-end="url(#arw)">
+      <path d="M318 82 A170 170 0 0 1 402 150"/>
+      <path d="M428 255 A170 170 0 0 1 395 335"/>
+      <path d="M318 388 A170 170 0 0 1 202 388"/>
+      <path d="M125 335 A170 170 0 0 1 92 255"/>
+      <path d="M118 150 A170 170 0 0 1 202 82"/>
+    </g>
+    <!-- center -->
+    <circle cx="260" cy="235" r="92" fill="#18274d"/>
+    <text x="260" y="222" text-anchor="middle" font-size="15" fill="#fff" font-weight="700">One problem</text>
+    <text x="260" y="242" text-anchor="middle" font-size="15" fill="#fff" font-weight="700">= one case</text>
+    <text x="260" y="264" text-anchor="middle" font-size="11.5" fill="#c9d1e6">with an owner and</text>
+    <text x="260" y="279" text-anchor="middle" font-size="11.5" fill="#c9d1e6">a traffic-light colour</text>
+    <!-- nodes -->
+    <g font-size="13" font-weight="700" text-anchor="middle">
+      <circle cx="260" cy="65" r="44" fill="#1f8a9a"/><text x="260" y="62" fill="#fff">1</text><text x="260" y="80" fill="#fff">Notice</text>
+      <circle cx="407" cy="150" r="44" fill="#2c3e6e"/><text x="407" y="147" fill="#fff">2</text><text x="407" y="165" fill="#fff">Verify</text>
+      <circle cx="407" cy="320" r="44" fill="#8e4aa6"/><text x="407" y="317" fill="#fff">3</text><text x="407" y="335" fill="#fff">Act</text>
+      <circle cx="260" cy="405" r="44" fill="#e0a316"/><text x="260" y="402" fill="#fff">4</text><text x="260" y="420" fill="#fff">Recheck</text>
+      <circle cx="113" cy="320" r="44" fill="#d2453b"/><text x="113" y="317" fill="#fff">5</text><text x="113" y="335" fill="#fff">Escalate</text>
+      <circle cx="113" cy="150" r="44" fill="#2e9d5b"/><text x="113" y="147" fill="#fff">6</text><text x="113" y="165" fill="#fff">Report</text>
+    </g>
+  </svg>
+  <div class="grid loop" style="flex:1; gap:7px;">
+    <div class="card" style="border-left:5px solid #1f8a9a"><h3>1 · Notice</h3><p>Reads Samsara, EFS, FleetPal and McLeod data as it arrives. “Truck 765 has idled 15 minutes.”</p></div>
+    <div class="card" style="border-left:5px solid #2c3e6e"><h3>2 · Verify</h3><p>Checks it is a real problem before bothering anyone: is the truck at a customer, in the shop, in extreme cold, is the data fresh? If not sure, it holds back.</p></div>
+    <div class="card" style="border-left:5px solid #8e4aa6"><h3>3 · Act</h3><p>Messages the driver in our Silvicom driver app or by text, opens a work order, or prepares an action for a person to approve.</p></div>
+    <div class="card" style="border-left:5px solid #e0a316"><h3>4 · Recheck</h3><p>Looks again after a set time. Fixed → closes the case. Not fixed → moves on.</p></div>
+    <div class="card" style="border-left:5px solid #d2453b"><h3>5 · Escalate</h3><p>Hands it to the right person (dispatcher, then manager), chosen from their role.</p></div>
+    <div class="card" style="border-left:5px solid #2e9d5b"><h3>6 · Report</h3><p>Every case lands in the daily and weekly briefings and on one Operations page.</p></div>
+  </div>
+  </div>
+  <div class="foot"><span>Silvicom 360 · Management briefing</span><span>5</span></div>
+</section>
+
+<!-- ============ 6. EXAMPLE TIMELINE ============ -->
+<section class="page">
+  <div class="kicker">A real example, minute by minute</div>
+  <h1>A truck idling at a truck stop on a mild afternoon</h1>
+  <p class="lede">This is the first job we are automating. Today someone has to spot it on a report. With the orchestrator it is handled in minutes, and a person only gets involved if the driver doesn’t respond.</p>
+
+  <svg viewBox="0 60 940 380" width="100%">
+    <!-- axis -->
+    <line x1="30" y1="120" x2="910" y2="120" stroke="#18274d" stroke-width="3"/>
+    <g font-size="12" fill="#5d6576" text-anchor="middle">
+      <text x="40" y="150">14:02</text><text x="210" y="150">14:17</text><text x="390" y="150">14:18</text><text x="560" y="150">14:32</text><text x="730" y="150">14:47</text><text x="890" y="150">same day</text>
+    </g>
+    <g>
+      <circle cx="40" cy="120" r="11" fill="#1f8a9a"/>
+      <circle cx="210" cy="120" r="11" fill="#2c3e6e"/>
+      <circle cx="390" cy="120" r="11" fill="#8e4aa6"/>
+      <circle cx="560" cy="120" r="11" fill="#e0a316"/>
+      <circle cx="730" cy="120" r="11" fill="#d2453b"/>
+      <circle cx="890" cy="120" r="11" fill="#2e9d5b"/>
+    </g>
+    <!-- labels above -->
+    <g font-size="13" font-weight="700" text-anchor="middle" fill="#18274d">
+      <text x="40" y="95">Engine idles</text><text x="210" y="95">Checks pass</text><text x="390" y="95">Driver messaged</text><text x="560" y="95">Recheck</text><text x="730" y="95">Escalate</text><text x="890" y="95">Reported</text>
+    </g>
+    <!-- detail cards -->
+    <g font-size="11.5" fill="#1d2433">
+      <rect x="0" y="178" width="160" height="130" rx="10" fill="#ddf1f3"/>
+      <text x="12" y="200">Samsara shows truck 765</text><text x="12" y="216">parked, engine running.</text><text x="12" y="240" fill="#5d6576">The case opens in</text><text x="12" y="256" fill="#5d6576">the background.</text>
+
+      <rect x="170" y="178" width="160" height="130" rx="10" fill="#e8ebf3"/>
+      <text x="182" y="200">Not at a customer stop.</text><text x="182" y="216">Not in the shop.</text><text x="182" y="232">Weather 58°F, no reefer.</text><text x="182" y="248">Data fresh. Not already</text><text x="182" y="264">messaged today.</text>
+
+      <rect x="350" y="178" width="160" height="130" rx="10" fill="#efe3f4"/>
+      <text x="362" y="200">Short, polite message in</text><text x="362" y="216">our driver app or by text:</text><text x="362" y="238" font-style="italic" fill="#5d6576">“Your engine has been</text><text x="362" y="254" font-style="italic" fill="#5d6576">idling 15 min. Please</text><text x="362" y="270" font-style="italic" fill="#5d6576">shut it off if you can.”</text>
+
+      <rect x="520" y="178" width="160" height="130" rx="10" fill="#fcf1d6"/>
+      <text x="532" y="200">Engine off?</text>
+      <text x="532" y="222" font-weight="700" fill="#2e9d5b">Yes → case GREEN,</text><text x="532" y="238" font-weight="700" fill="#2e9d5b">closed. Done.</text>
+      <text x="532" y="262" font-weight="700" fill="#d2453b">No → case RED,</text><text x="532" y="278" font-weight="700" fill="#d2453b">keep going.</text>
+
+      <rect x="690" y="178" width="160" height="130" rx="10" fill="#fbe3e1"/>
+      <text x="702" y="200">Shown on the dispatcher’s</text><text x="702" y="216">desk with the call button,</text><text x="702" y="232">the message history and</text><text x="702" y="248">the facts that were</text><text x="702" y="264">checked.</text>
+
+      <rect x="860" y="178" width="80" height="130" rx="10" fill="#e3f4ea"/>
+      <text x="870" y="200">Idle hours</text><text x="870" y="216">and $ in</text><text x="870" y="232">the daily</text><text x="870" y="248">and weekly</text><text x="870" y="264">briefing.</text>
+    </g>
+    <!-- bottom strip: holds -->
+    <rect x="0" y="336" width="940" height="92" rx="12" fill="#f4f6fa"/>
+    <text x="20" y="362" font-size="13" font-weight="700" fill="#18274d">When does it NOT message the driver?</text>
+    <g font-size="12" fill="#1d2433">
+      <text x="20" y="386">• At a pickup or delivery, waiting at a dock</text>
+      <text x="20" y="406">• In the shop, or a known reason to idle</text>
+      <text x="330" y="386">• Extreme heat or cold, or a running reefer</text>
+      <text x="330" y="406">• On a break that needs the cab warm or cool</text>
+      <text x="640" y="386">• Data is old or missing (it never guesses)</text>
+      <text x="640" y="406">• The driver was already messaged recently</text>
+    </g>
+  </svg>
+  <p class="note">The times and checks follow the plan for the idling playbook (15-minute recheck, call step at 30 minutes). They are written as rules in code and can be adjusted.</p>
+  <div class="foot"><span>Silvicom 360 · Management briefing</span><span>6</span></div>
+</section>
+
+<!-- ============ 7. TRAFFIC LIGHTS ============ -->
+<section class="page">
+  <div class="kicker">Reading the status at a glance</div>
+  <h1>Every problem has one of four colours</h1>
+  <p class="lede">The colour is worked out automatically from what has happened to the case, so the page, the e-mail briefing and Ask 360 always show the same answer.</p>
+
+  <svg viewBox="0 0 940 210" width="100%">
+    <g font-size="12.5">
+      <rect x="0" y="0" width="220" height="200" rx="16" fill="#e3f4ea"/>
+      <circle cx="40" cy="40" r="18" fill="#2e9d5b"/>
+      <text x="70" y="46" font-size="20" font-weight="700" fill="#2e9d5b">GREEN</text>
+      <text x="20" y="88" font-weight="700" fill="#18274d">Resolved</text>
+      <text x="20" y="112" fill="#1d2433">The problem is fixed and</text><text x="20" y="130" fill="#1d2433">confirmed fixed.</text>
+      <text x="20" y="170" fill="#5d6576" font-style="italic">Driver shut the engine off</text>
+
+      <rect x="240" y="0" width="220" height="200" rx="16" fill="#fcf1d6"/>
+      <circle cx="280" cy="40" r="18" fill="#e0a316"/>
+      <text x="310" y="46" font-size="20" font-weight="700" fill="#b98307">YELLOW</text>
+      <text x="260" y="88" font-weight="700" fill="#18274d">Waiting</text>
+      <text x="260" y="112" fill="#1d2433">Someone was contacted;</text><text x="260" y="130" fill="#1d2433">waiting for the recheck.</text>
+      <text x="260" y="170" fill="#5d6576" font-style="italic">Message sent at 14:18</text>
+
+      <rect x="480" y="0" width="220" height="200" rx="16" fill="#fbe3e1"/>
+      <circle cx="520" cy="40" r="18" fill="#d2453b"/>
+      <text x="550" y="46" font-size="20" font-weight="700" fill="#d2453b">RED</text>
+      <text x="500" y="88" font-weight="700" fill="#18274d">Needs a person</text>
+      <text x="500" y="112" fill="#1d2433">Confirmed and still not</text><text x="500" y="130" fill="#1d2433">fixed, or escalated.</text>
+      <text x="500" y="170" fill="#5d6576" font-style="italic">Still idling after recheck</text>
+
+      <rect x="720" y="0" width="220" height="200" rx="16" fill="#eceef2"/>
+      <circle cx="760" cy="40" r="18" fill="#8a919e"/>
+      <text x="790" y="46" font-size="20" font-weight="700" fill="#6b7280">GRAY</text>
+      <text x="740" y="88" font-weight="700" fill="#18274d">Not a problem</text>
+      <text x="740" y="112" fill="#1d2433">A false alarm, or not</text><text x="740" y="130" fill="#1d2433">enough data to tell.</text>
+      <text x="740" y="170" fill="#5d6576" font-style="italic">Tire sensor dropped out</text>
+    </g>
+  </svg>
+
+  <div style="display:flex; gap:26px; margin-top:18px; align-items:center;">
+    <svg viewBox="0 0 560 220" width="560">
+      <text x="0" y="14" font-size="12" font-weight="700" fill="#18274d">What the Operations page shows each morning (example layout)</text>
+      <g font-size="11.5" fill="#5d6576">
+        <text x="0" y="56">Idling</text><text x="0" y="96">Tires</text><text x="0" y="136">Low fuel</text><text x="0" y="176">Fuel card</text><text x="0" y="216">Engine faults</text>
+      </g>
+      <!-- stacked bars: illustrative -->
+      <g>
+        <rect x="90" y="40" width="250" height="24" fill="#2e9d5b"/><rect x="340" y="40" width="60" height="24" fill="#e0a316"/><rect x="400" y="40" width="40" height="24" fill="#d2453b"/><rect x="440" y="40" width="70" height="24" fill="#8a919e"/>
+        <rect x="90" y="80" width="90" height="24" fill="#2e9d5b"/><rect x="180" y="80" width="30" height="24" fill="#e0a316"/><rect x="210" y="80" width="20" height="24" fill="#d2453b"/><rect x="230" y="80" width="80" height="24" fill="#8a919e"/>
+        <rect x="90" y="120" width="70" height="24" fill="#2e9d5b"/><rect x="160" y="120" width="20" height="24" fill="#e0a316"/><rect x="180" y="120" width="10" height="24" fill="#d2453b"/><rect x="190" y="120" width="20" height="24" fill="#8a919e"/>
+        <rect x="90" y="160" width="40" height="24" fill="#2e9d5b"/><rect x="130" y="160" width="20" height="24" fill="#e0a316"/><rect x="150" y="160" width="20" height="24" fill="#d2453b"/><rect x="170" y="160" width="30" height="24" fill="#8a919e"/>
+        <rect x="90" y="200" width="60" height="18" fill="#2e9d5b"/><rect x="150" y="200" width="40" height="18" fill="#e0a316"/><rect x="190" y="200" width="20" height="18" fill="#d2453b"/><rect x="210" y="200" width="20" height="18" fill="#8a919e"/>
+      </g>
+    </svg>
+    <div style="flex:1">
+      <div class="card" style="background:#f4f6fa; border:none">
+        <h3>How to read it</h3>
+        <p>Long green bars mean problems are being fixed without anyone lifting a phone. Red is the short list that needs a person today. A lot of gray tells us a rule is too sensitive, so we tighten it.</p>
+        <p style="margin-top:10px" class="note">Bar lengths are illustrative, not real counts.</p>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>Silvicom 360 · Management briefing</span><span>7</span></div>
+</section>
+
+<!-- ============ 8. WHO DECIDES / SAFETY ============ -->
+<section class="page">
+  <div class="kicker">Control and safety</div>
+  <h1>Written rules decide. AI only writes. People approve anything risky.</h1>
+  <p class="lede">We do not let an AI decide on its own what to do with a truck, a driver or money. Decisions come from clear written rules that we can test and explain. AI is used to write messages and summaries and to sort driver replies.</p>
+
+  <svg viewBox="0 0 940 250" width="100%">
+    <g font-size="12.5">
+      <rect x="0" y="0" width="296" height="240" rx="16" fill="#18274d"/>
+      <text x="24" y="40" font-size="13" font-weight="700" fill="#c9d1e6" letter-spacing="1.4">RULES IN CODE</text>
+      <text x="24" y="72" font-size="22" font-weight="700" fill="#fff">Decide</text>
+      <g fill="#dde3f2"><text x="24" y="108">• Is this a real problem?</text><text x="24" y="132">• Should we contact anyone?</text><text x="24" y="156">• Who, and how soon?</text><text x="24" y="180">• Same input → same answer,</text><text x="38" y="198">every time, testable</text></g>
+
+      <rect x="322" y="0" width="296" height="240" rx="16" fill="#8e4aa6"/>
+      <text x="346" y="40" font-size="13" font-weight="700" fill="#f3e6f8" letter-spacing="1.4">AI</text>
+      <text x="346" y="72" font-size="22" font-weight="700" fill="#fff">Writes &amp; explains</text>
+      <g fill="#f6ecfa"><text x="346" y="108">• Drafts the driver message</text><text x="346" y="132">• Reads a driver’s reply</text><text x="346" y="156">• Writes the briefing text</text><text x="346" y="180">• Never chooses the action</text><text x="346" y="204">• Costs about $1–5 a month</text></g>
+
+      <rect x="644" y="0" width="296" height="240" rx="16" fill="#2e9d5b"/>
+      <text x="668" y="40" font-size="13" font-weight="700" fill="#e3f4ea" letter-spacing="1.4">PEOPLE</text>
+      <text x="668" y="72" font-size="22" font-weight="700" fill="#fff">Approve &amp; own</text>
+      <g fill="#effaf3"><text x="668" y="108">• Approve anything with money</text><text x="682" y="128" font-size="11.5">(card holds need 2 people)</text><text x="668" y="156">• Get every RED case</text><text x="668" y="180">• Decide when a job may run</text><text x="682" y="198">more on its own</text></g>
+    </g>
+  </svg>
+
+  <div class="grid" style="grid-template-columns: repeat(4, 1fr); margin-top:18px;">
+    <div class="card"><h3>Off switch</h3><p>One switch stops every automatic action across the company at once.</p></div>
+    <div class="card"><h3>Full record</h3><p>Each step is written down and never edited: what was seen, what was checked, what was sent and who read it.</p></div>
+    <div class="card"><h3>Daily limits</h3><p>Each job has a cap on actions per day. If it hits the cap, it stops and alerts the office.</p></div>
+    <div class="card"><h3>Urgent = straight to people</h3><p>A crash, a dangerously low tire or confirmed fuel theft goes to the office straight away, day or night. It is not left to the automatic steps.</p></div>
+  </div>
+  <div class="foot"><span>Silvicom 360 · Management briefing</span><span>8</span></div>
+</section>
+
+<!-- ============ 9. AUTONOMY LADDER ============ -->
+<section class="page">
+  <div class="kicker">How a job earns trust</div>
+  <h1>Each job climbs a four-step ladder, and only when the numbers prove it is ready</h1>
+  <p class="lede">A new job never starts by acting on its own. It first runs silently and we compare what it <i>would</i> have done with what actually happened. You approve each step up, and only when the results meet the bar shown below.</p>
+
+  <svg viewBox="0 0 940 320" width="100%">
+    <g>
+      <rect x="0" y="250" width="220" height="70" fill="#eceef2"/>
+      <rect x="230" y="190" width="220" height="130" fill="#ddf1f3"/>
+      <rect x="460" y="130" width="220" height="190" fill="#fcf1d6"/>
+      <rect x="690" y="70" width="250" height="250" fill="#efe3f4"/>
+    </g>
+    <g font-size="20" font-weight="700">
+      <text x="18" y="280" fill="#6b7280">OFF</text>
+      <text x="248" y="220" fill="#1f8a9a">WATCH</text>
+      <text x="478" y="160" fill="#b98307">CONFIRM</text>
+      <text x="708" y="100" fill="#8e4aa6">ACT</text>
+    </g>
+    <g font-size="12" fill="#1d2433">
+      <text x="18" y="302">Nothing runs.</text>
+      <text x="248" y="244">Finds and checks problems,</text><text x="248" y="262">records what it <tspan font-style="italic">would</tspan> do.</text><text x="248" y="280">Sends nothing.</text><text x="248" y="306" fill="#5d6576">Every new job starts here.</text>
+      <text x="478" y="184">Prepares the action;</text><text x="478" y="202">a person taps “confirm”</text><text x="478" y="220">before it goes out.</text><text x="478" y="306" fill="#5d6576">Money actions stop here, for good.</text>
+      <text x="708" y="124">Acts by itself within limits</text><text x="708" y="142">you set, on the pilot trucks</text><text x="708" y="160">only, with the off switch.</text><text x="708" y="306" fill="#5d6576">Only low-risk actions, like a message.</text>
+    </g>
+    <g font-size="11">
+      <rect x="470" y="66" width="200" height="54" rx="10" fill="#fff" stroke="#1f8a9a" stroke-width="2"/>
+      <text x="570" y="87" text-anchor="middle" fill="#1f8a9a" font-weight="700">To reach CONFIRM</text>
+      <text x="570" y="105" text-anchor="middle" fill="#1d2433">100 reviewed, at least 95% real</text>
+      <rect x="700" y="2" width="230" height="58" rx="10" fill="#fff" stroke="#b98307" stroke-width="2"/>
+      <text x="815" y="22" text-anchor="middle" fill="#b98307" font-weight="700">To reach ACT</text>
+      <text x="815" y="38" text-anchor="middle" fill="#1d2433">100 confirmed, at least 98% unchanged</text>
+      <text x="815" y="53" text-anchor="middle" fill="#1d2433">and zero harmful sends</text>
+    </g>
+  </svg>
+
+  <div style="display:flex; gap:24px; margin-top:14px; align-items:center">
+    <svg viewBox="0 0 470 150" width="470">
+      <text x="0" y="14" font-size="12" font-weight="700" fill="#18274d">Fair test: pilot trucks vs. holdout trucks</text>
+      <g>
+        <!-- 20 pilot -->
+        <g fill="#8e4aa6">
+          <rect x="0" y="30" width="18" height="12" rx="2"/><rect x="22" y="30" width="18" height="12" rx="2"/><rect x="44" y="30" width="18" height="12" rx="2"/><rect x="66" y="30" width="18" height="12" rx="2"/><rect x="88" y="30" width="18" height="12" rx="2"/>
+          <rect x="0" y="46" width="18" height="12" rx="2"/><rect x="22" y="46" width="18" height="12" rx="2"/><rect x="44" y="46" width="18" height="12" rx="2"/><rect x="66" y="46" width="18" height="12" rx="2"/><rect x="88" y="46" width="18" height="12" rx="2"/>
+          <rect x="0" y="62" width="18" height="12" rx="2"/><rect x="22" y="62" width="18" height="12" rx="2"/><rect x="44" y="62" width="18" height="12" rx="2"/><rect x="66" y="62" width="18" height="12" rx="2"/><rect x="88" y="62" width="18" height="12" rx="2"/>
+          <rect x="0" y="78" width="18" height="12" rx="2"/><rect x="22" y="78" width="18" height="12" rx="2"/><rect x="44" y="78" width="18" height="12" rx="2"/><rect x="66" y="78" width="18" height="12" rx="2"/><rect x="88" y="78" width="18" height="12" rx="2"/>
+        </g>
+        <g fill="#1f8a9a">
+          <rect x="150" y="30" width="18" height="12" rx="2"/><rect x="172" y="30" width="18" height="12" rx="2"/><rect x="194" y="30" width="18" height="12" rx="2"/><rect x="216" y="30" width="18" height="12" rx="2"/><rect x="238" y="30" width="18" height="12" rx="2"/>
+          <rect x="150" y="46" width="18" height="12" rx="2"/><rect x="172" y="46" width="18" height="12" rx="2"/><rect x="194" y="46" width="18" height="12" rx="2"/><rect x="216" y="46" width="18" height="12" rx="2"/><rect x="238" y="46" width="18" height="12" rx="2"/>
+          <rect x="150" y="62" width="18" height="12" rx="2"/><rect x="172" y="62" width="18" height="12" rx="2"/><rect x="194" y="62" width="18" height="12" rx="2"/><rect x="216" y="62" width="18" height="12" rx="2"/><rect x="238" y="62" width="18" height="12" rx="2"/>
+          <rect x="150" y="78" width="18" height="12" rx="2"/><rect x="172" y="78" width="18" height="12" rx="2"/><rect x="194" y="78" width="18" height="12" rx="2"/><rect x="216" y="78" width="18" height="12" rx="2"/><rect x="238" y="78" width="18" height="12" rx="2"/>
+        </g>
+        <g fill="#d3d8e2">
+          <rect x="300" y="30" width="170" height="60" rx="6"/>
+        </g>
+        <g font-size="11.5" font-weight="700">
+          <text x="0" y="112" fill="#8e4aa6">20 PILOT trucks</text><text x="150" y="112" fill="#1f8a9a">20 HOLDOUT trucks</text><text x="300" y="112" fill="#6b7280">REST OF FLEET</text>
+        </g>
+        <g font-size="11" fill="#5d6576">
+          <text x="0" y="128">get the new job</text><text x="150" y="128">matched, left alone</text><text x="300" y="128">watch only until proven</text>
+        </g>
+      </g>
+    </svg>
+    <div class="card" style="flex:1; background:#f4f6fa; border:none">
+      <h3>Why a holdout group?</h3>
+      <p>Idling also drops in warm weeks and on short routes. Comparing similar trucks that did and did not get the messages shows the real effect, in hours and dollars, before we switch it on fleet-wide. You choose both lists.</p>
+    </div>
+  </div>
+  <div class="foot"><span>Silvicom 360 · Management briefing</span><span>9</span></div>
+</section>
+
+<!-- ============ 10. FIVE PLAYBOOKS ============ -->
+<section class="page">
+  <div class="kicker">The first five jobs (“playbooks”)</div>
+  <h1>Idling first, then tires, low fuel, fuel-card problems and engine faults</h1>
+  <p class="lede">Each playbook is one job handled from start to finish with the same loop. Idling goes first because the rules are already written and tested. The others reuse everything idling builds.</p>
+
+  <table class="t">
+    <thead><tr><th style="width:15%">Playbook</th><th style="width:26%">What it watches</th><th style="width:27%">How it checks it is real</th><th style="width:32%">What happens</th></tr></thead>
+    <tbody>
+      <tr><td><span class="pill" style="background:#efe3f4;color:#8e4aa6">1</span>&nbsp; Idling</td><td>Engines running while parked, across the fleet (about 300 idle stops of 15+ minutes a day)</td><td>Not at a customer, not in shop, weather, reefer, fresh data, not already messaged</td><td>Message in our driver app or by text → recheck at 15 min → call at 30 min → weekly report of repeat idlers by truck, driver and $</td></tr>
+      <tr><td><span class="pill" style="background:#efe3f4;color:#8e4aa6">2</span>&nbsp; Tires</td><td>Tire pressure on the 61 trucks with sensors; tire warning lights on 120+ trailers</td><td>Ignores sensor dropouts; needs 2 low readings 10+ min apart</td><td>Tells the driver what to do, from a fixed table: inflate at next stop / stop safely / do not move, call. A very low tire goes straight to the office.</td></tr>
+      <tr><td><span class="pill" style="background:#efe3f4;color:#8e4aa6">3</span>&nbsp; Low fuel</td><td>Fuel level below a set floor</td><td>Only trucks with a reliable tank sensor; checked against GPS and recent fills</td><td>Messages the driver with the nearest in-network stop on their route</td></tr>
+      <tr><td><span class="pill" style="background:#efe3f4;color:#8e4aa6">4</span>&nbsp; Fuel card</td><td>Suspected card fraud, out-of-network fills</td><td>Existing fraud rules (already live), GPS vs. fill location</td><td>Opens a case for the office. A card hold is prepared but <b>always needs two people</b> to approve it.</td></tr>
+      <tr><td><span class="pill" style="background:#efe3f4;color:#8e4aa6">5</span>&nbsp; Engine faults</td><td>Active, repeating fault codes from Samsara</td><td>Severity and repetition; whether the unit is already in the shop</td><td>Maintenance case → FleetPal work order for a person to confirm → tracks downtime until the truck is back on the road</td></tr>
+    </tbody>
+  </table>
+  <p class="note" style="margin-top:14px">Later candidates use the same engine: broker e-mails left unanswered, loads that need a driver, document expirations, hours-of-service risks.</p>
+  <div class="foot"><span>Silvicom 360 · Management briefing</span><span>10</span></div>
+</section>
+
+<!-- ============ 11. ROADMAP ============ -->
+<section class="page">
+  <div class="kicker">Timeline</div>
+  <h1>About seven weeks to have the first five jobs running, with proof built in at each stage</h1>
+  <p class="lede">Five work streams are being built in parallel. These are estimates from the plan. Each job then spends at least one week in “watch” and one in “confirm” before it may act on its own.</p>
+
+  <svg viewBox="0 0 940 370" width="100%">
+    <!-- week grid -->
+    <g font-size="11.5" fill="#5d6576" text-anchor="middle">
+      <text x="275" y="14">Wk 1</text><text x="365" y="14">Wk 2</text><text x="455" y="14">Wk 3</text><text x="545" y="14">Wk 4</text><text x="635" y="14">Wk 5</text><text x="725" y="14">Wk 6</text><text x="815" y="14">Wk 7</text><text x="900" y="14">then</text>
+    </g>
+    <g stroke="#eceef2"><line x1="230" y1="22" x2="230" y2="330"/><line x1="320" y1="22" x2="320" y2="330"/><line x1="410" y1="22" x2="410" y2="330"/><line x1="500" y1="22" x2="500" y2="330"/><line x1="590" y1="22" x2="590" y2="330"/><line x1="680" y1="22" x2="680" y2="330"/><line x1="770" y1="22" x2="770" y2="330"/><line x1="860" y1="22" x2="860" y2="330"/></g>
+    <g font-size="12.5" font-weight="700" fill="#18274d">
+      <text x="0" y="52">Engine (the brain)</text>
+      <text x="0" y="98">Driver messaging</text>
+      <text x="0" y="144">One problem list + colours</text>
+      <text x="0" y="190">Idling job</text>
+      <text x="0" y="236">Tires · fuel · faults</text>
+      <text x="0" y="282">Briefings + Operations page</text>
+    </g>
+    <g font-size="11" fill="#5d6576">
+      <text x="0" y="68">runs jobs safely, records all</text>
+      <text x="0" y="114">our driver app + text messages</text>
+      <text x="0" y="160">upgrade of Follow-ups desk</text>
+      <text x="0" y="206">watch → confirm → act on pilot</text>
+      <text x="0" y="252">each after idling</text>
+      <text x="0" y="298">daily 07:00 · Monday weekly</text>
+    </g>
+    <g>
+      <rect x="232" y="36" width="230" height="26" rx="6" fill="#18274d"/>
+      <rect x="232" y="36" width="60" height="26" rx="6" fill="#2e9d5b"/>
+      <rect x="300" y="82" width="200" height="26" rx="6" fill="#1f8a9a"/>
+      <rect x="250" y="128" width="250" height="26" rx="6" fill="#2c3e6e"/>
+      <rect x="410" y="174" width="90" height="26" rx="6" fill="#1f8a9a" opacity=".65"/>
+      <rect x="500" y="174" width="90" height="26" rx="6" fill="#e0a316"/>
+      <rect x="590" y="174" width="270" height="26" rx="6" fill="#8e4aa6"/>
+      <rect x="500" y="220" width="270" height="26" rx="6" fill="#8e4aa6" opacity=".8"/>
+      <rect x="232" y="266" width="90" height="26" rx="6" fill="#2e9d5b"/>
+      <rect x="590" y="266" width="180" height="26" rx="6" fill="#2c3e6e"/>
+    </g>
+    <g font-size="11" fill="#fff" font-weight="700">
+      <text x="262" y="53" text-anchor="middle">done</text>
+      <text x="455" y="191" text-anchor="middle">watch</text><text x="545" y="191" text-anchor="middle">confirm</text><text x="725" y="191" text-anchor="middle">act on pilot trucks</text>
+      <text x="277" y="283" text-anchor="middle">v0 now</text><text x="680" y="283" text-anchor="middle">full page + job health</text>
+    </g>
+    <!-- today marker -->
+    <line x1="300" y1="24" x2="300" y2="330" stroke="#d2453b" stroke-width="2" stroke-dasharray="4 4"/>
+    <text x="304" y="344" font-size="11" fill="#d2453b" font-weight="700">today · Dec 2</text>
+    <!-- Dec 8 -->
+    <line x1="320" y1="24" x2="320" y2="330" stroke="#8e4aa6" stroke-width="2" stroke-dasharray="2 4"/>
+    <text x="330" y="362" font-size="11" fill="#8e4aa6" font-weight="700">Dec 8 · Samsara AI training</text>
+  </svg>
+
+  <div class="grid" style="grid-template-columns: repeat(5,1fr); gap:10px; margin-top:4px">
+    <div class="card" style="padding:10px 12px"><h3 style="font-size:12.5px">Your phase 1</h3><p style="font-size:11px">Connect &amp; verify data → the engine + Samsara/McLeod links</p></div>
+    <div class="card" style="padding:10px 12px"><h3 style="font-size:12.5px">Your phase 2</h3><p style="font-size:11px">Idling, tires, messaging, follow-up → jobs 1–2</p></div>
+    <div class="card" style="padding:10px 12px"><h3 style="font-size:12.5px">Your phase 3</h3><p style="font-size:11px">Fuel, maintenance, escalation → jobs 3–5</p></div>
+    <div class="card" style="padding:10px 12px"><h3 style="font-size:12.5px">Your phase 4</h3><p style="font-size:11px">Loads &amp; broker e-mail → separate plans already underway</p></div>
+    <div class="card" style="padding:10px 12px"><h3 style="font-size:12.5px">Your phase 5</h3><p style="font-size:11px">Reports &amp; AI dashboard → briefings + Operations page</p></div>
+  </div>
+  <div class="foot"><span>Silvicom 360 · Management briefing</span><span>11</span></div>
+</section>
+
+<!-- ============ 12. COST & VALUE ============ -->
+<section class="page">
+  <div class="kicker">Cost and how we prove the value</div>
+  <h1>Almost no new running cost. We prove the savings with numbers before we expand.</h1>
+  <p class="lede">The orchestrator runs on the servers and database we already pay for. The main cost is building it. The savings are measured on the pilot trucks against the holdout trucks, not guessed.</p>
+
+  <div style="display:flex; gap:26px">
+    <svg viewBox="0 0 430 330" width="430">
+      <text x="0" y="16" font-size="13" font-weight="700" fill="#18274d">New monthly running cost (estimates)</text>
+      <g font-size="12" fill="#1d2433">
+        <text x="0" y="62">New servers</text><text x="0" y="112">AI (messages, briefings)</text><text x="0" y="162">Driver app messages</text><text x="0" y="212">Text messages</text>
+      </g>
+      <g>
+        <rect x="170" y="48" width="3" height="22" fill="#2e9d5b"/>
+        <rect x="170" y="98" width="40" height="22" rx="3" fill="#8e4aa6"/>
+        <rect x="170" y="148" width="3" height="22" fill="#2e9d5b"/>
+        <rect x="170" y="198" width="26" height="22" rx="3" fill="#1f8a9a"/>
+      </g>
+      <g font-size="13" font-weight="700">
+        <text x="184" y="64" fill="#2e9d5b">$0</text>
+        <text x="220" y="114" fill="#8e4aa6">$1 – $5</text>
+        <text x="184" y="164" fill="#2e9d5b">$0 <tspan font-weight="400" fill="#5d6576" font-size="11">our own app</tspan></text>
+        <text x="206" y="214" fill="#1f8a9a">a few $ <tspan font-weight="400" fill="#5d6576" font-size="11">per-message</tspan></text>
+      </g>
+      <line x1="0" y1="250" x2="430" y2="250" stroke="#dfe3ea"/>
+      <text x="0" y="282" font-size="12" fill="#5d6576">Only open question: Samsara’s Agent Studio</text>
+      <text x="0" y="300" font-size="12" fill="#5d6576">pricing. We will ask at the Dec 8 training.</text>
+    </svg>
+
+    <svg viewBox="0 0 470 330" width="470">
+      <text x="0" y="16" font-size="13" font-weight="700" fill="#18274d">Idle reduction: what to expect, and what we will prove</text>
+      <!-- axis -->
+      <line x1="40" y1="40" x2="40" y2="270" stroke="#dfe3ea"/>
+      <line x1="40" y1="270" x2="460" y2="270" stroke="#dfe3ea"/>
+      <g font-size="11" fill="#6b7280" text-anchor="end"><text x="34" y="274">0%</text><text x="34" y="216">15%</text><text x="34" y="159">30%</text><text x="34" y="101">45%</text><text x="34" y="44">60%</text></g>
+      <g stroke="#f0f2f6"><line x1="40" y1="212" x2="460" y2="212"/><line x1="40" y1="155" x2="460" y2="155"/><line x1="40" y1="97" x2="460" y2="97"/></g>
+      <!-- vendor range 14–59 -->
+      <rect x="60" y="45" width="100" height="172" rx="6" fill="#eceef2"/>
+      <text x="110" y="290" text-anchor="middle" font-size="11.5" fill="#5d6576">Vendor case</text><text x="110" y="305" text-anchor="middle" font-size="11.5" fill="#5d6576">studies: 14–59%</text>
+      <!-- our planning 10-30 -->
+      <rect x="200" y="155" width="100" height="77" rx="6" fill="#8e4aa6"/>
+      <text x="250" y="198" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">10–30%</text>
+      <text x="250" y="290" text-anchor="middle" font-size="11.5" fill="#5d6576">What we plan on</text><text x="250" y="305" text-anchor="middle" font-size="11.5" fill="#5d6576">(conservative)</text>
+      <text x="325" y="150" font-size="11.5" fill="#8e4aa6" font-weight="700">Real number</text>
+      <text x="325" y="166" font-size="11" fill="#5d6576">from pilot vs.</text>
+      <text x="325" y="182" font-size="11" fill="#5d6576">holdout, in the</text>
+      <text x="325" y="198" font-size="11" fill="#5d6576">weekly briefing</text>
+    </svg>
+  </div>
+  <p class="note">Vendor case studies measure whole idle programs, not automated messages alone, which is why we plan on the lower range and measure our own result.</p>
+  <div class="foot"><span>Silvicom 360 · Management briefing</span><span>12</span></div>
+</section>
+
+<!-- ============ 13. SAMSARA VS 360 ============ -->
+<section class="page">
+  <div class="kicker">Samsara’s AI vs. ours</div>
+  <h1>Samsara sees its own data. Silvicom 360 sees the whole company, so it makes the decisions.</h1>
+  <p class="lede">Samsara launched AI agents (Agent Studio) in October 2026. They are useful, but they only see Samsara’s data. Deciding whether a problem is real usually needs McLeod loads, EFS fills, FleetPal history and our yard list as well, and that combination only exists in Silvicom 360.</p>
+
+  <svg viewBox="0 0 940 300" width="100%">
+    <rect x="0" y="0" width="290" height="290" rx="16" fill="#ddf1f3"/>
+    <text x="22" y="34" font-size="16" font-weight="700" fill="#1f8a9a">Samsara (incl. Agent Studio)</text>
+    <g font-size="12.5" fill="#1d2433">
+      <text x="22" y="70">• GPS, engine, hours of service</text>
+      <text x="22" y="96">• Tire sensors and fault codes</text>
+      <text x="22" y="122">• Its own driver app for</text><text x="34" y="139">hours of service</text>
+      <text x="22" y="165">• Possible: answering driver</text><text x="34" y="182">questions by voice or chat</text>
+      <text x="22" y="230" fill="#5d6576" font-style="italic">Sees only Samsara’s data</text>
+    </g>
+    <rect x="320" y="0" width="140" height="290" rx="16" fill="#fff" stroke="#d3d8e2"/>
+    <path d="M300 145 L480 145" stroke="#9aa1ad" stroke-width="2"/>
+    <circle cx="390" cy="145" r="44" fill="#18274d"/>
+    <text x="390" y="141" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff">Message</text>
+    <text x="390" y="156" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff">the driver</text>
+    <text x="390" y="215" text-anchor="middle" font-size="11.5" fill="#5d6576">360 decides and</text>
+    <text x="390" y="231" text-anchor="middle" font-size="11.5" fill="#5d6576">sends: our app + text</text>
+    <rect x="490" y="0" width="260" height="290" rx="16" fill="#efe3f4"/>
+    <text x="512" y="34" font-size="16" font-weight="700" fill="#8e4aa6">Silvicom 360</text>
+    <g font-size="12.5" fill="#1d2433">
+      <text x="512" y="70">• All of Samsara’s data, plus</text>
+      <text x="512" y="92">• McLeod loads and stops</text>
+      <text x="512" y="114">• EFS fuel cards</text>
+      <text x="512" y="136">• FleetPal maintenance</text>
+      <text x="512" y="158">• Yard and shop lists</text>
+      <g font-weight="700" fill="#18274d"><text x="512" y="196">Verification rules</text><text x="512" y="216">One problem list, escalation</text><text x="512" y="236">Reports and briefings</text><text x="512" y="256">Record of every message</text></g>
+    </g>
+    <rect x="770" y="0" width="170" height="290" rx="16" fill="#f4f6fa"/>
+    <text x="786" y="32" font-size="13" font-weight="700" fill="#18274d">Dec 8 training:</text>
+    <text x="786" y="50" font-size="13" font-weight="700" fill="#18274d">we will ask</text>
+    <g font-size="11.5" fill="#1d2433">
+      <text x="786" y="82">• Can its agents call</text><text x="798" y="98">our system?</text>
+      <text x="786" y="124">• What does it cost?</text>
+      <text x="786" y="150">• Can it answer driver</text><text x="798" y="166">policy questions using</text><text x="798" y="182">our rules?</text>
+    </g>
+  </svg>
+  <p class="lede" style="margin-top:6px"><b>Our plan:</b> we decide after the Dec 8 training. The likely role for Samsara’s agents is answering drivers’ questions about company policy. Decisions, cases, escalation and reports stay in Silvicom 360.</p>
+  <div class="foot"><span>Silvicom 360 · Management briefing</span><span>13</span></div>
+</section>
+
+<!-- ============ 14. ASKS ============ -->
+<section class="page">
+  <div class="kicker">What we need from you</div>
+  <h1>Three decisions keep this moving</h1>
+  <p class="lede">The plan is approved and building started on December 2. These are the only things that need you.</p>
+
+  <svg viewBox="0 0 940 330" width="100%">
+    <g>
+      <rect x="0" y="0" width="296" height="300" rx="18" fill="#fbe3e1"/>
+      <circle cx="44" cy="46" r="24" fill="#d2453b"/><text x="44" y="53" text-anchor="middle" font-size="20" font-weight="700" fill="#fff">1</text>
+      <text x="22" y="104" font-size="17" font-weight="700" fill="#18274d">Get pilot drivers on</text>
+      <text x="22" y="126" font-size="17" font-weight="700" fill="#18274d">our app and texts</text>
+      <g font-size="12.5" fill="#1d2433"><text x="22" y="160">Messages go through our own</text><text x="22" y="178">driver app and by text. Pilot</text><text x="22" y="196">drivers need the app installed</text><text x="22" y="214">and to agree to receive texts.</text></g>
+      <text x="22" y="262" font-size="12" font-weight="700" fill="#d2453b">BLOCKS: idling going</text><text x="22" y="280" font-size="12" font-weight="700" fill="#d2453b">live on the pilot trucks</text>
+
+      <rect x="322" y="0" width="296" height="300" rx="18" fill="#fcf1d6"/>
+      <circle cx="366" cy="46" r="24" fill="#e0a316"/><text x="366" y="53" text-anchor="middle" font-size="20" font-weight="700" fill="#fff">2</text>
+      <text x="344" y="104" font-size="17" font-weight="700" fill="#18274d">Pick the pilot and</text>
+      <text x="344" y="126" font-size="17" font-weight="700" fill="#18274d">holdout trucks</text>
+      <g font-size="12.5" fill="#1d2433"><text x="344" y="160">About 20 + 20 trucks. We will</text><text x="344" y="178">propose matched lists from</text><text x="344" y="196">the data. You confirm or swap</text><text x="344" y="214">trucks.</text></g>
+      <text x="344" y="262" font-size="12" font-weight="700" fill="#b98307">NEEDED BY: week 3,</text><text x="344" y="280" font-size="12" font-weight="700" fill="#b98307">before idling acts</text>
+
+      <rect x="644" y="0" width="296" height="300" rx="18" fill="#e3f4ea"/>
+      <circle cx="688" cy="46" r="24" fill="#2e9d5b"/><text x="688" y="53" text-anchor="middle" font-size="20" font-weight="700" fill="#fff">3</text>
+      <text x="666" y="104" font-size="17" font-weight="700" fill="#18274d">Approve each step</text>
+      <text x="666" y="126" font-size="17" font-weight="700" fill="#18274d">up the ladder</text>
+      <g font-size="12.5" fill="#1d2433"><text x="666" y="160">When a job meets the bar</text><text x="666" y="178">(page 9), the evidence is on</text><text x="666" y="196">screen and you click approve.</text><text x="666" y="214">Nothing moves up on its own.</text></g>
+      <text x="666" y="262" font-size="12" font-weight="700" fill="#2e9d5b">ONGOING: a few minutes</text><text x="666" y="280" font-size="12" font-weight="700" fill="#2e9d5b">per job, every 1–2 weeks</text>
+    </g>
+  </svg>
+  <div class="card" style="background:#18274d; border:none; margin-top:4px">
+    <p style="color:#fff; font-size:14px; line-height:1.5"><b>What you will see next:</b> the first daily briefing e-mail at 07:00, then the Operations page with every open problem in colour, then idling messages starting on the pilot trucks, with the pilot vs. holdout result in each Monday briefing.</p>
+  </div>
+  <div class="foot"><span>Silvicom 360 · Management briefing</span><span>14</span></div>
+</section>
+
+</body>
+</html>
