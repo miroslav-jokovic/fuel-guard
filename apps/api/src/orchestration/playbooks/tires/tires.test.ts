@@ -15,6 +15,8 @@ const TRUCK = "00000000-0000-4000-8000-00000000c765";
 const DRIVER = "00000000-0000-4000-8000-00000000d001";
 const EPISODE = "00000000-0000-4000-8000-0000000000e1";
 const LAMP = "00000000-0000-4000-8000-0000000000f1";
+const HAULER = "00000000-0000-4000-8000-00000000c801";
+const HAULER_DRIVER = "00000000-0000-4000-8000-00000000d002";
 const POS = "axle1tirefromleft1";
 const T0 = new Date("2026-12-04T17:00:00Z");
 const ago = (min: number, from = T0) => new Date(from.getTime() - min * 60_000).toISOString();
@@ -45,7 +47,11 @@ function trailersWorld(store: OpsMemoryStore, lamps: StoredWarning[]) {
     checkedAt: ago(1, now),
     lamps: new Map(lamps.map((l) => [l.id, l])),
     trailers: new Map([["st-512", { id: "trl-1", unitNumber: "T-512", vehicleId: TRUCK }]]),
-    trucks: new Map([[TRUCK, { unitNumber: "765", driverId: DRIVER }]]),
+    trucks: new Map([
+      [TRUCK, { unitNumber: "765", driverId: DRIVER }],
+      [HAULER, { unitNumber: "801", driverId: HAULER_DRIVER }],
+    ]),
+    trucksBySamsaraId: new Map([["sv-801", HAULER]]),
     told: toldBands(await store.recentActs(ORG, "trailer_tires", ["would_act", "acted"], ago(60 * 24, now))),
   });
 }
@@ -81,15 +87,16 @@ describe("tire detector (ORC-T1) — one run per open episode, one per lit lamp"
   it("an ended episode and an unlit lamp are not live; a lamp with no Samsara trailer cannot be a subject", () => {
     expect(liveTireEpisodes({ episodes: new Map([[EPISODE, episode({ endedAt: ago(1) })]]) })).toEqual([]);
     const trailers = new Map([["st-512", { id: "trl-1", unitNumber: "T-512", vehicleId: TRUCK }]]);
-    expect(liveLamps({ lamps: new Map([[LAMP, lamp({ stillActive: false })]]), trailers })).toEqual([]);
-    expect(liveLamps({ lamps: new Map([[LAMP, lamp({ trailerSamsaraId: null } as Partial<DeskWarning>)]]), trailers })).toEqual([]);
+    const trucksBySamsaraId = new Map<string, string>();
+    expect(liveLamps({ lamps: new Map([[LAMP, lamp({ stillActive: false })]]), trailers, trucksBySamsaraId })).toEqual([]);
+    expect(liveLamps({ lamps: new Map([[LAMP, lamp({ trailerSamsaraId: null } as Partial<DeskWarning>)]]), trailers, trucksBySamsaraId })).toEqual([]);
   });
 
   it("a truck run's subject is the tire and a trailer run's the trailer, keyed to the paired truck for the pilot lists", () => {
     expect(liveTireEpisodes({ episodes: new Map([[EPISODE, episode()]]) })).toEqual([
       { sourceId: EPISODE, subjectKind: "tire", subjectId: `${TRUCK}:${POS}`, vehicleId: TRUCK, since: ago(15) },
     ]);
-    const live = liveLamps({ lamps: new Map([[LAMP, lamp()]]), trailers: new Map([["st-512", { id: "trl-1", unitNumber: "T-512", vehicleId: TRUCK }]]) });
+    const live = liveLamps({ lamps: new Map([[LAMP, lamp()]]), trailers: new Map([["st-512", { id: "trl-1", unitNumber: "T-512", vehicleId: TRUCK }]]), trucksBySamsaraId: new Map() });
     expect(live).toEqual([{ sourceId: LAMP, subjectKind: "trailer", subjectId: "st-512", vehicleId: TRUCK, since: ago(25) }]);
   });
 });
@@ -125,5 +132,27 @@ describe("tire playbooks on the engine (ORC-T1), in Shadow", () => {
     for (let i = 0; i < 10; i++) await h.tick();
     expect(h.store.runs.map((r) => [r.playbook_key, r.subject_id])).toEqual([["trailer_tires", "st-512"]]);
     expect(h.wouldAct().map((a) => a.stepKey)).toEqual(["check_next_stop"]);
+  });
+
+  it("the lamp's recorded hauler is the truck told, not the trailer's pairing (Q-BD2, T1-9)", async () => {
+    const h = harness([], [lamp({ vehicleSamsaraId: "sv-801", detail: { hauler: { found: true } } } as Partial<StoredWarning>)]);
+    for (let i = 0; i < 10; i++) await h.tick();
+    expect(h.wouldAct()).toHaveLength(1);
+    expect(JSON.stringify(h.wouldAct()[0]!.detail)).toContain(HAULER_DRIVER);
+    expect(JSON.stringify(h.wouldAct()[0]!.detail)).not.toContain(DRIVER);
+    expect(h.store.runs[0]!.vehicle_id).toBe(HAULER);
+  });
+
+  it("before the hauler is answered the pairing is used, and the facts say so", async () => {
+    const rt = trailerTiresRuntime(trailersWorld(createOpsMemoryStore(() => T0, ORG), [lamp({ detail: {} } as Partial<StoredWarning>)]));
+    const { facts } = await rt.gather(ORG, { id: "run-1", source_id: LAMP } as never, T0);
+    expect(facts).toMatchObject({ truckFrom: "pairing", truckUnit: "765", driverId: DRIVER });
+  });
+
+  it("a hauler answered with no truck moving with the trailer is parked: nobody would be texted", async () => {
+    const h = harness([], [lamp({ detail: { hauler: { found: false } } } as Partial<StoredWarning>)]);
+    for (let i = 0; i < 10; i++) await h.tick();
+    expect(h.wouldAct()).toEqual([]);
+    expect(h.store.steps.some((s) => s.holdReason === "no_truck")).toBe(true);
   });
 });

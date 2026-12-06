@@ -112,6 +112,7 @@ function trailer(over: Partial<TrailerTiresFacts> = {}): TrailerTiresFacts {
     minutesOn: 25,
     band: "check_next_stop",
     trailerUnit: "T-512",
+    truckFrom: "hauler",
     truckUnit: "765",
     driverId: "00000000-0000-4000-8000-00000000d001",
     carrier: "Silvicom",
