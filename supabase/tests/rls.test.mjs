@@ -2388,6 +2388,18 @@ async function main() {
         `with v as (insert into vehicles (org_id, unit_number, fuel_type, tank_capacity_gal) values ('${org}', 'rls ' || gen_random_uuid(), 'diesel', 100) returning id) ` +
         `insert into tire_pressure_episodes (org_id, vehicle_id, position, started_at, last_low_at, min_kpa, baseline_kpa, severity, low_count) ` +
         `select '${org}', id, 'axle1tirefromleft1', now() - interval '20 minutes', now(), 500, 700, 'check_next_stop', 2 from v`,
+      // 0729 (ORC-T1 v2): the position shape-check, the encoding ⇔ evidence CHECKs and the positions array's shape
+      // are CHECKs the seeder's generic values cannot meet. Each names its own truck.
+      tire_sensor_states: (org) =>
+        `with v as (insert into vehicles (org_id, unit_number, fuel_type, tank_capacity_gal) values ('${org}', 'rls ' || gen_random_uuid(), 'diesel', 100) returning id) ` +
+        `insert into tire_sensor_states (org_id, vehicle_id, position) select '${org}', id, 'axle1tirefromleft1' from v`,
+      tire_truck_states: (org) =>
+        `with v as (insert into vehicles (org_id, unit_number, fuel_type, tank_capacity_gal) values ('${org}', 'rls ' || gen_random_uuid(), 'diesel', 100) returning id) ` +
+        `insert into tire_truck_states (org_id, vehicle_id) select '${org}', id from v`,
+      tire_signal_episodes: (org) =>
+        `with v as (insert into vehicles (org_id, unit_number, fuel_type, tank_capacity_gal) values ('${org}', 'rls ' || gen_random_uuid(), 'diesel', 100) returning id) ` +
+        `insert into tire_signal_episodes (org_id, vehicle_id, positions, kind, started_at, last_at) ` +
+        `select '${org}', id, array['axle3tirefromleft1', 'axle3tirefromleft3'], 'flat', now() - interval '10 minutes', now() from v`,
       // 0652: a file past `failed` must carry its kept copy (hash + storage path) — a two-column CHECK.
       pilot_sftp_files: (org) =>
         `insert into pilot_sftp_files (org_id, remote_path, remote_size, remote_mtime, kind, state, file_sha256, storage_path)

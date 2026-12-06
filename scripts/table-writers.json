@@ -977,5 +977,14 @@
   ],
   "broker_mail_drafts": [
     "apps/api/src/modules/broker-mail/brokerMailDraft.ts"
+  ],
+  "tire_sensor_states": [
+    "apps/api/src/modules/samsara/tireStateStore.ts"
+  ],
+  "tire_truck_states": [
+    "apps/api/src/modules/samsara/tireStateStore.ts"
+  ],
+  "tire_signal_episodes": [
+    "apps/api/src/modules/samsara/tireStateStore.ts"
   ]
 }
