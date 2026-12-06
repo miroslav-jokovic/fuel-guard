@@ -27,6 +27,11 @@
 -- whole table for a field `/v1` does not publish yet) and the recon/score satellites are not rewritten.
 -- When `/v1` publishes the money, its changelog tells partners to re-read once.
 
+-- raw-access-waiver: efs_transactions is read only to finish the EFS collector's own write — the fill
+-- is produced from the EFS line by modules/efs (efsIngest.ts, efsSync.ts), the owner of both tables'
+-- writes; the trigger copies one field of that line onto the row the collector derives from it, and no
+-- harness feature reads the raw table through it.
+
 alter table fuel_transactions add column if not exists currency text;
 
 alter table fuel_transactions drop constraint if exists fuel_transactions_currency_check;
