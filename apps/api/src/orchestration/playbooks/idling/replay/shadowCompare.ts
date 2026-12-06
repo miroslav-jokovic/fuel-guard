@@ -213,10 +213,13 @@ export async function readShadow(sb: SupabaseClient, org: string, since: string,
   const runs = await all<StopRun>((a, b) => sb.from("ops_playbook_runs").select("id, source_id, created_at").eq("org_id", org).eq("playbook_key", "idling")
     .lt("created_at", until).or(`ended_at.is.null,ended_at.gte.${since}`).order("created_at").range(a, b));
   // Steps without `detail` (a verify step carries the whole facts), then the few kinds whose detail is the answer.
+  // Both sides are read INSIDE the window, the worker's steps as IDLE-TEXTS' texts below: a run open across the
+  // window's start carries steps from before it, and comparing those with texts cut at the start showed the first
+  // night's would-texts as "worker only" (the 12-05 morning report, two stops of 12-04).
   const steps = await inChunks(runs.map((r) => r.id), (ids) => all<StopStep>((a, b) => sb.from("ops_playbook_steps")
-    .select("run_id, kind, outcome, hold_reason, step_key, created_at").eq("org_id", org).in("run_id", ids).order("created_at").range(a, b)));
+    .select("run_id, kind, outcome, hold_reason, step_key, created_at").eq("org_id", org).in("run_id", ids).gte("created_at", since).lt("created_at", until).order("created_at").range(a, b)));
   const said = await inChunks(runs.map((r) => r.id), (ids) => all<{ run_id: string; kind: string; created_at: string; detail: { decision?: StopStep["decision"]; reason?: string } | null }>((a, b) => sb.from("ops_playbook_steps")
-    .select("run_id, kind, created_at, detail").eq("org_id", org).in("run_id", ids).in("kind", ["decide", "fallback"]).order("created_at").range(a, b)));
+    .select("run_id, kind, created_at, detail").eq("org_id", org).in("run_id", ids).in("kind", ["decide", "fallback"]).gte("created_at", since).lt("created_at", until).order("created_at").range(a, b)));
   const saidKey = (s: { run_id: string; kind: string; created_at: string }) => `${s.run_id}|${s.kind}|${s.created_at}`;
   const detail = new Map(said.map((s) => [saidKey(s), s.detail]));
   for (const s of steps) {
