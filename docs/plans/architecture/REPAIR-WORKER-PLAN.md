@@ -1,0 +1,443 @@
+# Repair workers — the orchestrator closes truck problems and their paperwork · 2026-12-06
+
+**Status:** PLAN, written 2026-12-06 on `origin/main`. It is built **switched off** (owner, 2026-12-06).
+It is the third worker of the operations orchestrator, after idling and tires
+(`OPERATIONS-ORCHESTRATOR-PLAN.md` v2). The harness, Shadow/on switch, turns, wakes, outbox and
+driver channels are that plan's, and are not restated here. Shop search is
+`docs/plans/maintenance/REPAIR-SEARCH-PLAN.md` (RS0–RS13). Writing to FleetPal extends
+`docs/plans/maintenance/FLEETPAL-INTEGRATION-PLAN.md`.
+
+**Owner direction, 2026-12-06, in their words:**
+- *"System detects problem, system analyze and research problem, system solve the problem or communicate with
+  drivers. That is our goal."* Same as idling and tires.
+- *"The goal of our orchestrator is not reporting, we have enough reporting already, the point is automation of
+  work."*
+- *"We need to automatically upload invoices and receipts to work orders when the repair is done (pulled from
+  email, we have some logic for this already)."*
+- *"Involve AI in orchestration, but make sure we have real benefits from it with low risk."*
+- *"Our maintenance manager is deciding on repair cost limits in coordination with the bosses."*
+- *"We will build it on our end but it will be turned off."*
+
+IDs in this file: **D-RW\*** (decisions), **Q-RW\*** (open questions), **RW-\*** (steps), **M\*** (measurements).
+Progress goes in `orchestrator-log/`, one file per entry, named `<date>-RW-<step>-<what>.md`. It never goes in this
+file's body.
+
+---
+
+## 0. What we build, in one paragraph
+
+There are two workers on the orchestrator's harness.
+
+**`repair_bills`** works in the back office. It does the job a person does today by hand, about 140 times a month:
+a shop's bill arrives, and the person types a work order, a purchase order and an invoice into FleetPal, attaches
+the PDF, and closes the work order (M2). The worker reads the bill from the mailbox and matches it to the unit, the
+shop and any existing work order. Then it writes to FleetPal and completes the work order. It hands a person only
+the bills it cannot match exactly.
+
+**`repairs`** works on the road. A driver report, a stop lamp, a DVIR defect, a tire handoff or a message opens
+the unit's breakdown case. The worker researches the case: codes, the unit's repair history, PM due, the load and
+hours of service. It decides **can wait**, **shop now** or **tow**. Then it acts: a FleetPal issue, or a shop
+picked from code's ranked list with an open work order and a message to the driver. Approval is asked only where
+the spend limit says so. When the bill comes, `repair_bills` closes the loop on the same work order.
+
+AI reads and judges. Code matches, limits, deduplicates and writes. There are no new pages: a person sees only what
+the workers could not finish, on the Follow-ups desk row and the bell.
+
+---
+
+## 1. Measured facts this plan stands on
+
+Production was read-only, org `86d6…769b`, on 2026-12-06. The FleetPal API facts come from the vendor's live
+document (`GET https://openapi.fleetpal.io/v1/openapi.json`, 174 paths) on the same day.
+
+### 1.1 How repairs reach FleetPal today
+
+- **M1 — volume.** 185–340 FleetPal work orders a month (Jun–Nov 2026). Over the last 90 days there were
+  **862**:
+  - **427 outside-vendor** work orders, meaning they carry a `WORK_ORDER`-type purchase order;
+  - 435 in-house, at the one FleetPal shop, "Silvicom, Inc".
+- **M1, unit mix.** Of the 427 outside work orders, 271 are on trucks and 156 on trailers. All 427 resolve to one of
+  our units through `fleetpal_units`.
+- **M2 — outside repairs are typed in after the fact, from the bill.** Of 398 outside work orders that have an
+  invoice (90 days):
+  - **395 were created on or after the invoice date.** The median work order was created **6.9 days** after
+    the invoice date, the 90th percentile 53 days after.
+  - **379 were completed within an hour of being created.** The invoice was created in the same sitting (median
+    0.0 h after the work order).
+  - The work order's `started` date is a median **4.0 days** before its creation.
+  - In-house work orders are created the day the work starts (median 0.0 days).
+- **M3 — amounts.** Outside, standard invoices over 90 days (n = 399): median **$451**, 90th percentile
+  **$1,656**, largest **$25,033**. There are 3–9 credit invoices a month.
+- **M4 — the bill is already a PDF.** On 2026-11-18, 358 of the 365 invoices updated since 10-01 carried an
+  attached file, a PDF on every one sampled (`fleetpal/invoiceFiles.ts` header). **So FleetPal holds about 400
+  past bills, each beside the fields a person typed from it. That is the answer key (D-RW6).**
+- **M5 — vendors are a long tail.**
+  - About 300 distinct vendor locations in 90 days, most with one or two bills each.
+  - Love's stores dominate, then TA/Petro, Southern Tire Mart and Rush. A few heavy suppliers stand out:
+    Hankook Tire 27, MK Global Trading 19, PS Group 11.
+  - One template per vendor cannot scale, which is the case for an AI read (D-RW3).
+- **M6 — FleetPal's own issue/defect flow is barely used.** Jobs by source, all time: MANUAL 12,387,
+  PM_SCHEDULE 2,220, ISSUE 244, DEFECT 65. Every job on an outside work order in 90 days carries a VMRS component
+  (463 of 463), and the names are short ("hubcap", "Radar", "Jump start").
+  `fleetpal_jobs.vendor_created_at` is null on every row (a staging gap, RW-F2).
+
+### 1.2 What signals a problem today
+
+- **M7 — 30 days of signals** (`samsara_warnings`):
+
+  | Signal | Count | Units |
+  |---|---|---|
+  | Amber lamp | 509 | 110 trucks |
+  | Stop lamp | 30 | 10 trucks |
+  | ATIS lamp | 847 | 105 trailers |
+  | Open DVIR | 30 | 19 units |
+  | Samsara alert: battery near-dead, engine off | 288 | 31 |
+  | Samsara alert: parasitic drain | 161 | 58 |
+  | Samsara alert: TPMS low or leak | 115 | 27 |
+  | Samsara alert: cranking voltage drop | 22 | 15 |
+
+- **M8 — fault codes.** The lamp episodes of those 30 days carried 712 codes:
+  - 438 (62%) are **maker-specific**;
+  - only 231 (32%) come with a description. Samsara gives `description: null` for maker-specific SPNs.
+
+  **We cannot explain most codes from data we hold.** The worker must say "maker-specific code — needs a scan"
+  rather than guess (D-RW12).
+- **M9 — signals rarely become a repair record.**
+  - Of 51 open DVIRs 30–120 days old, **14 (27%)** had a work order on that unit within 7 days.
+  - Within 72 h of creation, over 90 days: ATIS 79 of 947, amber lamp 19 of 510, stop lamp 2 of 30.
+
+  M2's lag means those windows undercount. Even so, **the signal stream is not an answer key for "what should
+  have been done."** The `repairs` worker's replay needs labels (D-RW13).
+- **M10 — people barely use our messaging.**
+  - 360 Chat carried **7 messages from 4 people** in 30 days.
+  - The `communications` ledger has **0 rows ever**, and `driver_contact_consents` has **0 rows**.
+  - `breakdowns` has **0 rows**: module `roadrepair` is off.
+
+  The driver-reply and chat triggers are built but will carry nothing until the office and drivers are on them.
+
+### 1.3 What already exists (on `origin/main`)
+
+- **M11 — harness.**
+  - `modules/ops` provides runner, turns (W1), wakes from the ledger (0719), call end (0725) and the global
+    switch (0700).
+  - Playbooks are loaded from `orchestration/opsRegistry.ts`.
+  - Executors: `followups.open_case`, `messaging.notify_driver`, `messaging.call_driver`.
+  - `ops_playbook_settings` has **0 rows**, so every playbook is in its default Shadow. Its `limits` column is
+    jsonb: the spend limits live there, with no migration (D-RW9).
+  - Runs in the last 7 days: idling 921, trailer_tires 55.
+- **M12 — breakdown case (0681).**
+  - Statuses: `open → shop_chosen → driver_sent → in_repair → closed`.
+  - `opened_from`: `follow_up | unit_page | list | driver_app`.
+  - One open case per unit (unique index).
+  - It already has `fleetpal_work_order_id`, `chosen_shop_id` and close reasons.
+  - Module `roadrepair` (0682) is off.
+  - The driver app's "Report breakdown" opens it (S8a), hidden.
+- **M13 — repair shops.**
+  - `repair_shops` has 2,744 rows: 1,363 exact, 436 approximate, 165 city-level, 780 with no precision yet.
+  - Most rows carry a phone.
+  - `fleetpal_vendor_locations` holds the exact FleetPal vendor stores (RS1).
+  - "Used before" comes from FleetPal repairs (RS3).
+  - Not built: Overture (RS4), the search engine (RS6), the screen (RS7).
+- **M14 — mail.**
+  - `lib/graphFolder.ts` reads one named folder, read-only, PDFs through `$value`.
+  - `fuel-spend/pilotBillMail.ts` is the bill-from-email pattern: a per-message ledger (0644), SHA-256 dedupe,
+    retry only `failed`.
+  - The broker `mail_gateway_*` tables have 0 rows (off).
+  - ⚠ The Microsoft 365 app's mailbox restriction (Application Access Policy) was never recorded as applied, so its
+    `Mail.ReadWrite` may reach every company mailbox. This is Q-RW2.
+- **M15 — document reading.**
+  - `modules/document-reading` reads stored bytes under a **profile** (`intakeStoredBytes` → `readOfBytes`) with
+    per-field evidence.
+  - The roadside report (IC10) is a consumer of this exact path.
+  - A repair bill becomes one more profile (D-RW4).
+- **M16 — FleetPal writes we will use.**
+
+  | Call | Required fields |
+  |---|---|
+  | `POST /v1/work-orders` | `unit, status, priority, repair_priority_class`; optional `vendor_location, description, started, po_number, …` |
+  | `POST /v1/jobs` | `work_order, name, component` (VMRS) |
+  | `POST /v1/purchase-orders` | `shop, vendor_location` |
+  | `POST /v1/purchase-order-invoices` | `purchase_order, number, date, amount` |
+  | `POST /v1/purchase-order-invoices/{id}/attachments` | multipart `file` |
+  | `POST /v1/work-orders/{id}/complete` and `/close` | — |
+  | `POST /v1/issues` | `unit, name, component, priority` |
+
+  - **FleetPal accepts no idempotency key**: no header parameter on any path. Its only idempotency key is the
+    webhook delivery id.
+  - Look-up filters exist: invoices by `purchase_order` + `number`; purchase orders by `work_order`; work orders by
+    `unit` + `updated_after`.
+  - Our client attempts a write **once** (`fleetpal/client.ts:133`). Today it writes only webhook subscriptions.
+  - **Whether our live key's role may write work orders and invoices is untested** (Q-RW3).
+
+---
+
+## 2. Words (every chat uses these)
+
+| Word | Meaning |
+|---|---|
+| **Bill** | A shop's invoice or receipt, as a PDF or image, arriving by email |
+| **Bill read** | The AI's structured read of one bill, with per-field evidence (D-RW4) |
+| **Match** | Code's answer to "which unit, which vendor store, which existing work order/PO/invoice" (D-RW5) |
+| **Paperwork** | The FleetPal records one bill needs: work order + job(s) + PO + invoice + attachment + completion |
+| **Case** | The unit's breakdown case (`breakdowns`, 0681): one open per unit |
+| **Outcome** | The `repairs` worker's choice: `can_wait` · `shop_now` · `tow` · `not_a_repair` |
+| **Hand-off** | What a person gets when a worker stops: a Follow-ups desk row + a bell, with the reason in one line |
+
+---
+
+## 3. How it works
+
+```
+EMAIL (bills folder) ─► detector: one run per new bill (ledger, SHA-256 dedupe)
+                          │
+                          ▼  repair_bills worker
+   read bill (AI, profile repair_bill) ─► arithmetic check (code) ─► match (code)
+                          │
+     exact + within limit ─┼─► fleetpal.* actions (outbox → look-up → write) ─► complete WO ─► case closed
+     anything else ────────┴─► hand-off on the desk (why, what it would have written)
+
+SIGNALS (driver app report · stop lamp + codes · DVIR · tire hand-off · driver reply · 360 Chat)
+                          │
+                          ▼  detector: open or update the unit's ONE case
+                          ▼  repairs worker
+   research tools: codes · FleetPal history/comebacks · PM due · open issues · load/HOS · position
+                          │
+   can_wait  ─► fleetpal.create_issue + tell driver                       (auto)
+   shop_now  ─► ranked shops (code, RS6) → AI picks → WO open at store → message driver (auto ≤ limit)
+   tow       ─► prepared, one click                                       (approve)
+                          │
+   bill arrives later ─► repair_bills matches the OPEN work order ─► attach, complete ─► case closed
+```
+
+---
+
+## 4. Decisions (D-RW1–D-RW20)
+
+### Shape
+
+- **D-RW1 — Two workers, one harness, bills first.**
+  - `repair_bills` is built and proven first. It replaces measured manual work (M2), its answer key already exists
+    (M4), and its failure is contained: a wrong match goes to a person, not a truck.
+  - `repairs` follows. Both are playbooks under `apps/api/src/orchestration/playbooks/<key>/` with cards in
+    `packages/shared/src/ops/playbooks/`, exactly like idling and tires.
+- **D-RW2 — The bill is the trigger, and the paperwork is the job.**
+  - The `repair_bills` detector opens one run per new bill message.
+  - It never waits for a work order to exist. Per M2, today the bill comes first.
+  - When a work order is already open (opened by `repairs`, or by a person), the match finds it and only the
+    remaining paperwork is written.
+
+### AI vs code (the owner's "real benefit, low risk")
+
+- **D-RW3 — AI does three things only.**
+  1. Reads the bill.
+  2. Reads a free-text report from a driver or dispatcher into case facts.
+  3. Chooses the `repairs` outcome and one shop **from code's ranked list**.
+
+  Everything that decides *where money is recorded or spent* is code: matching, amounts, dedupe, limits, the
+  FleetPal write. This amends REPAIR-SEARCH-PLAN **D-IRS5** ("no AI in the critical path") for (3) only, and
+  that amendment needs the owner's ruling (Q-RW6). Licence red lines stay: no HERE, Google or TruckDown content
+  ever enters a model (REPAIR-SEARCH §1). The AI sees our tables, FleetPal, Samsara and Overture only.
+- **D-RW4 — A bill is read through `document-reading` with a new profile, `repair_bill`.**
+  - Bytes go in by `intakeStoredBytes`, the read comes back by `readOfBytes` (M15).
+  - It carries the same evidence model, the same cache and the same model tiering, rather than a second reader.
+  - Fields:
+    - vendor: name, street, city, state, phone, store number;
+    - invoice: number, date;
+    - our references: PO/WO number if printed;
+    - the unit: unit number, VIN, odometer;
+    - lines: type labor/part/fee/tax/tow/discount, description, quantity, amount;
+    - the total;
+    - complaint/cause/correction text.
+  - **Arithmetic is checked in code** with the existing `arithmeticWitness`: lines + tax + fees = total. A bill
+    that does not add up is never written. It is handed off.
+- **D-RW5 — Matching is a code ladder, stop at the first exact rung, never guess.**
+
+  | # | What | Result |
+  |---|---|---|
+  | 1 | **Duplicate:** the same SHA-256 already settled, or invoice `number` already on a FleetPal PO for that vendor store | settle `duplicate` |
+  | 2 | **Unit:** a VIN that passes its check digit and matches `fleetpal_units.vin` exactly, else a unit number matching exactly one `fleetpal_units.number` | — |
+  | 3 | **Vendor store:** FleetPal vendor location by store number (chains), else phone (E.164 exact), else street + ZIP exact | — |
+  | 4 | **Existing paperwork:** an open WO on that unit with a PO at that store (from `repairs` or a person) → attach to it; a PO/WO number printed on the bill must equal it | attach to existing |
+  | 5 | Nothing open | create new paperwork |
+
+  - Rungs 2–4 never create anything. No unit, two candidate units, or no store means **hand off**, with what was
+    found.
+  - **Vendors are never created by a worker.** A new shop is a person's act in FleetPal; the next sync makes the
+    store available.
+- **D-RW6 — Proof is a replay against FleetPal's own history, before anything is switched on.** No Shadow report.
+  - The corpus is every outside invoice with an attached PDF (about 400 in 90 days; M2, M4).
+  - Input: the PDF. Answer: what a person typed: unit, vendor location, invoice number, date, amount, job
+    components.
+  - Scored per field in a test (`repairBills.replay.test.ts` over recordings), not on a page.
+  - A **wrong write** is any field the worker would have written that differs from the person's. Each write class
+    goes `on` only when its replay shows **0 wrong writes** and the owner accepts the hand-off rate (Q-RW8).
+    Classes that cannot reach 0 stay `approve`.
+- **D-RW7 — Fixtures are anonymised; bills stay out of git.** The repo is public.
+  - The exporter keeps PDFs in a gitignored local directory and commits only anonymised field sets and the
+    model's recordings. This is the ORC-I0 `corpus.ts` pattern, and the anonymisation gate applies.
+  - CI replays recordings. A live re-score is a script a person runs.
+
+### Writes
+
+- **D-RW8 — Every FleetPal write is an ops action with a `fleetpal.*` executor.**
+  - Actions: `create_work_order`, `create_job`, `create_purchase_order`, `create_invoice`, `attach_invoice_file`,
+    `complete_work_order`, `create_issue`.
+  - The outbox row is written before the call (the runner's existing order). FleetPal has no idempotency key
+    (M16), so **every create first looks up**: invoice by PO + number, PO by work order, work order by unit +
+    `updated_after` + our marker in `description`.
+  - **On a timeout, look up before any retry; never retry blind.** This keeps `client.ts:133`'s "once" rule.
+  - Each executor reports the FleetPal id it wrote, and the run records it.
+- **D-RW9 — Risk classes and spend limits.** Limits live in `ops_playbook_settings.limits` (jsonb, exists, M11):
+  `repair_bills.autoMaxAmount`, `repairs.autoMaxEstimate`, `repairs.towAlwaysApprove = true`. The maintenance
+  manager fills them in (Q-RW5). **Until a limit is set, its classes are `approve`.**
+
+  | Action | Class |
+  |---|---|
+  | Attach file to an existing invoice | `auto` |
+  | Create invoice on an existing PO, amount ≤ limit | `auto` |
+  | Create a full paperwork set (rung 5), unit + store exact, amount ≤ limit, not a credit | `auto` |
+  | Credit invoice, amount > limit, or arithmetic failed | `approve` / hand-off |
+  | Complete/close WO when every PO on it is invoiced | `auto` |
+  | `create_issue` (can_wait) | `auto` |
+  | Open WO at a chosen store (shop_now), estimate ≤ limit | `auto` |
+  | Tow, out of service, estimate > limit | `approve` |
+
+- **D-RW10 — Job components come from our VMRS table, never free text.** The AI proposes a component from
+  `fleetpal/vmrs.ts` / `componentCodes.ts`. A component outside that table means hand-off. The replay scores the
+  component against the person's (M6: every outside job has one).
+- **D-RW11 — We keep the bill's bytes only as document-reading keeps any source.** The ledger holds message id,
+  SHA-256, outcome and FleetPal ids. FleetPal holds the file of record (it is attached). No second copy is made
+  for display: the work order drawer already reads FleetPal's file live (D-FP28).
+
+### The road worker
+
+- **D-RW12 — Research tools say what they do not know.**
+  - Codes: a standard SPN/FMI with Samsara's description is explained. A maker-specific code (62%, M8) is
+    reported as "maker-specific — needs a scan" plus its module and FMI text.
+  - No fault-code database is bought or scraped in this plan (Q-RW10).
+  - Other tools: FleetPal history on the same VMRS system for 30/90 days (comebacks), PM due (`pmDue.ts`), open
+    issues/defects, the load (loaded, reefer, hazmat, appointment), HOS left, position and its age. All read
+    through existing readers.
+- **D-RW13 — The `repairs` replay is labelled, not derived.** M9 shows signals rarely map to a work order, so
+  "what should have happened" needs a person's label on a sample. This is the ORC-I0 labelling-sheet pattern.
+  Claude may draft labels; a person confirms them (D-ORC88, D-ORC112: labels count only once a person confirmed them).
+- **D-RW14 — Driver messages go through `messaging.notify_driver`** (app + SMS, consent-gated), as idling.
+  Nothing is sent through Samsara. REPAIR-SEARCH D-IRS8/Q-IRS11 ("send through Samsara") are superseded by the
+  2026-12-02 channel ruling. Until consents exist (M10: 0 rows), `repairs` can still act on FleetPal and the case,
+  and its driver message is held by the existing consent rail.
+- **D-RW15 — Detectors only open or update the unit's ONE case** (0681's unique index). A second signal adds an
+  event, never a second case. `breakdowns.opened_from` gains values for the new sources (migration, RW-R1).
+- **D-RW16 — Shop choice uses REPAIR-SEARCH RS6's ranked list.** The worker cannot name a shop that is not on it.
+  "Open now / can do it" is never claimed from data; only a call proves it (RW-V1, later).
+
+### Process
+
+- **D-RW17 — No new pages.** A hand-off is a Follow-ups case (`followups.open_case`, category `maintenance`,
+  rule `play:repair_bills:<reason>` / `play:repairs:<reason>`) plus the bell to whoever holds maintenance-manage.
+  The roles come from the section × role matrix, never a hand-written list.
+- **D-RW18 — Built off, switched per worker per org** (`ops_playbook_settings.mode`). `roadrepair` stays off until
+  the owner switches it on. The bills mailbox is read only once Q-RW1 and Q-RW2 are answered.
+- **D-RW19 — Measure work done, not activity.** Each week: bills settled with no person (and their share),
+  hand-offs by reason, FleetPal writes later corrected by a person (from the sync), and cases closed with no
+  person. This goes in the weekly numbers the orchestrator already sends (D-ORC58). There is no new report.
+- **D-RW20 — Lanes own files (§7).** Two lanes never edit one file on the same day. The coordinator owns
+  `opsRegistry.ts`, this plan, and migration merges.
+
+---
+
+## 5. Steps
+
+`RW-*`. "Proven by" is the gate a coordinator checks before merging. Production moves only by release, and each
+worker stays `off` after release until the owner switches it.
+
+| Step | Lane | What | Waits on | Proven by |
+|---|---|---|---|---|
+| **RW-0** | coord | This plan merged; pointer in OPERATIONS-ORCHESTRATOR-PLAN §6b | — | docs PR green |
+| **RW-F0** | F | **FleetPal write spike**, only after the owner's OK (Q-RW3): on the test unit, create WO (with `vendor_location`) → job → PO → invoice → attach a dummy PDF → complete → cancel. Record whether a WO with `vendor_location` creates its own `WORK_ORDER` PO, which fields the response returns, the error shape of a refused role, and whether `updated_after` sees the new rows | Q-RW3 | Log file with each request/response (keys redacted); contract drafted from real responses |
+| **RW-F1** | F | `fleetpal.*` executors (D-RW8): look-up-before-create, timeout → look-up, FleetPal ids into the step; contract `packages/shared/src/fleetpalWriteContract.ts` | F0 | Recorder tests: a create after a timeout finds the first row and does not write twice; an invoice already on the PO settles duplicate; every query org-scoped (`expectOrgScoped`) |
+| **RW-F2** | F | Stage `fleetpal_jobs.vendor_created_at` (null today, M6); add `invoice.attachment_count` if Q-RR4 proved the webhook moves | — | Matrix/test on the sweep |
+| **RW-B0** | B | **Replay corpus exporter**: outside invoices with PDFs (read live from FleetPal, D-FP28), the human answer per bill, anonymised fixtures (D-RW7) | — (starts day 1) | `lint:agent-fixtures` + anonymisation gate green; corpus count logged |
+| **RW-B1** | B | `repair_bill` profile in document-reading (fields D-RW4), prompt, arithmetic check | B0 | Replay: per-field exact rate on the corpus, logged; arithmetic refuses every non-adding fixture |
+| **RW-B2** | B | Matcher (D-RW5) + VMRS component pick (D-RW10) | B0 | Replay: 0 wrong unit/store/WO picks; every miss is a hand-off with its reason |
+| **RW-B3** | B | Mail intake: migration `repair_bill_mails` ledger (new table, RLS, append-style outcomes as `pilot_bill_mails`), folder reader from a setting, detector opening one run per message | B0 | Matrix on the ledger; recorder test: the same PDF twice settles once |
+| **RW-B4** | B | `repair_bills` worker: card, `prompt.v1.md`, tools (read, match, `fleetpal.*`), fallback rule = code only (rung 1–4 exact → attach; else hand-off), Shadow | B1–B3, F1 | Replay with recordings: 0 wrong writes; Shadow on staging writes nothing |
+| **RW-B5** | coord | Owner switches `repair_bills` on per class (D-RW6, D-RW9) | B4 released + Q-RW1/2/5/8 | First week's D-RW19 numbers |
+| **RW-S1** | S | REPAIR-SEARCH **RS4** (Overture) + **RS6** (search engine) as that plan specifies | — (parallel now) | That plan's gates |
+| **RW-R1** | R | Detectors → the unit's case: stop lamp + codes, open DVIR, tire worker hand-off, driver reply / 360 Chat (AI read into facts); migration widening `opened_from` (changed CHECK → its writer ships in a later merge) | — | Matrix: second signal → event, not second case; recorder tests per source |
+| **RW-R2** | R | Research tools (D-RW12) over existing readers | R1 | Tool tests: maker-specific code reads "needs a scan"; history counts match FleetPal fixtures |
+| **RW-R3** | R | `repairs` worker: card, prompt, outcomes; `can_wait` → `fleetpal.create_issue` + driver message | R2, F1 | Labelled replay (D-RW13): 0 wrong `can_wait` on labelled `shop_now`/`tow` |
+| **RW-R4** | R | `shop_now`: RS6 list → pick → `fleetpal.create_work_order` at store → driver message; case → `driver_sent` | R3, S1 | Replay + e2e on staging with the test unit |
+| **RW-R5** | R | `tow`/over-limit approval; close loop: WO completed (sync) → case closed; driver "fixed?" check-back; same VMRS system within 30 days reopens a linked case | R4, B4 | Recorder tests |
+| **RW-V1** | V | Later: Telnyx call to the chosen shop ("can you take it, when") | ORC-V1 live | ORC lane V's gates |
+
+**Order:** RW-0 → (F0 ∥ B0 ∥ S1 ∥ R1) → F1 → B1–B3 → B4 → R2 → R3 → R4 → R5. **The first worker that can go on is
+`repair_bills`**, because it needs neither consents nor shop search.
+
+---
+
+## 6. Open questions (recommendation; the build proceeds on the recommendation unless ruled otherwise)
+
+- **Q-RW1 — Which mailbox or folder do shop bills arrive in today, and who types them into FleetPal?**
+  *Rec:* an Outlook rule moves bills into one folder (e.g. `Repair-Bills`) in one mailbox, as `Pilot-Bills` is
+  for Pilot. The setting names mailbox + folder. Blocks only the live read in B3/B5, not the build.
+- **Q-RW2 — Restrict the Microsoft 365 app to the mailboxes it reads, before it reads a new one.** *Rec:* yes,
+  as one complete IT request: Application Access Policy (or RBAC for Applications) scoped to the EFS, Pilot and
+  bills mailboxes. Blocks B5.
+- **Q-RW3 — May RW-F0 write to the real FleetPal on one test unit?** *Rec:* yes. A dedicated test unit; every
+  record created is cancelled afterwards; the owner sees each request before it is sent. If FleetPal offers a
+  sandbox company, use that instead. Blocks F0 → F1 → B4.
+- **Q-RW4 — Should `repairs` open the FleetPal work order when the truck goes to the shop**, instead of after the
+  bill (today's practice, M2)? *Rec:* yes. The case and the shop are known at that moment, and the bill then only
+  attaches (rung 4). It changes nothing for in-house work.
+- **Q-RW5 — Spend limits** (maintenance manager with the bosses): auto limit for a bill, auto limit for sending a
+  truck to a shop, and whether a tow is always approved. *Rec:* until set, every class is `approve` (D-RW9).
+- **Q-RW6 — Amend D-IRS5 so the AI may choose among code-ranked shops** (D-RW3 (3)). *Rec:* yes, inside the
+  licence red lines.
+- **Q-RW7 — Who receives hand-offs?** *Rec:* everyone holding maintenance-manage in the section × role matrix,
+  bell + desk row; dispatchers see `repairs` hand-offs on their own trucks.
+- **Q-RW8 — The bar to switch a write class on.** *Rec:* 0 wrong writes on the full replay, and hand-offs ≤ 30%
+  of bills in the first month (the owner may accept higher).
+- **Q-RW9 — Credit invoices (3–9 a month)** — *Rec:* always a hand-off in phase 1.
+- **Q-RW10 — Fault-code knowledge for maker-specific SPNs (62%).** *Rec:* not in this plan. Revisit with measured
+  value after R3, e.g. OEM portal access or the shop's scan report read from the bill.
+
+---
+
+## 7. Lanes, chats and files
+
+Process v2 applies (`orchestrator-log/2026-12-02-process-v2.md`):
+- Each lane works in its own worktree from `origin/main`; never `git stash`.
+- Merge commits only.
+- Migration PRs say "ready to merge" and the **coordinator** merges them in number order. The next free number is
+  **0729** on 2026-12-06; re-check before pushing.
+- Non-migration PRs merge themselves when green.
+- One log file per step.
+
+| Lane | Chat | Owns (may edit) | Never edits |
+|---|---|---|---|
+| **coord** | MAIN | this plan, `orchestrator-log/*-RW-*`, `apps/api/src/orchestration/opsRegistry.ts` (registry lines), migration merges, rulings | lane code |
+| **F** FleetPal writes | 1 | `apps/api/src/modules/fleetpal/write/**`, `packages/shared/src/fleetpalWriteContract.ts`, the `fleetpal` ingest for F2, `fleetpal/index.ts` export lines | playbooks |
+| **B** bills worker | 2 | `apps/api/src/orchestration/playbooks/repairBills/**`, `packages/shared/src/ops/playbooks/repairBills*.ts`, `apps/api/src/modules/fleetpal/bills/**` (ledger + intake), the `repair_bill` profile + prompt in `document-reading` (profile list, `read/prompts.ts` entry only) | `modules/ops/**`, `fleetpal/write/**` |
+| **S** shop search | 3 | `apps/api/src/modules/roadrepair/**` per REPAIR-SEARCH-PLAN (RS4, RS6) | playbooks |
+| **R** road worker | 4 (starts with R1 now) | `apps/api/src/orchestration/playbooks/repairs/**`, `packages/shared/src/ops/playbooks/repairs*.ts`, the 0681-widening migration (a changed CHECK: its first writer waits for migrate-staging, `lint:migration-ordering`) | `roadrepair/**` internals (asks S), `fleetpal/**` (asks F) |
+
+- **An engine gap is not patched in a lane.** If the harness lacks something (`modules/ops/**`), the lane writes
+  it as a blocker in its log, and the coordinator opens it as an ORC lane K step (D-ORC60).
+- **Shared touch points, each with one owner:**
+  - `opsRegistry.ts` (coord);
+  - `fleetpal/index.ts` (F; B asks F for an export line, or B's `bills/` exports through F's PR);
+  - document-reading's profile list (B only).
+- Lane prompts live outside git: `~/Projects/repair-worker-lane-prompts-2026-12-06.md`.
+
+---
+
+## 8. Blockers (named, not routed around)
+
+| # | Blocker | Removed by | Owner action? |
+|---|---|---|---|
+| RB1 | Our FleetPal key may not write | RW-F0 | Yes, Q-RW3 |
+| RB2 | Bills mailbox unknown | Q-RW1 | Yes |
+| RB3 | Graph app may reach every mailbox | IT request, Q-RW2 | Yes |
+| RB4 | No spend limits | Q-RW5 | Maintenance manager |
+| RB5 | Drivers cannot be texted (0 consents, M10) | ORC CN0/CN1 (idling's) | Already on the idling path |
+| RB6 | Shop search engine not built | RW-S1 (RS4, RS6) | No |
