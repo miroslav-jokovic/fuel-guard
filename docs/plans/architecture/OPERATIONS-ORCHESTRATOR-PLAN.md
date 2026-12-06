@@ -809,6 +809,21 @@ Evidence: `orchestrator-log/2026-12-04-quality-audit.md`.
      wrong-fact cases; then the owner is asked about calls separately.
   4. `on` still needs D-ORC112's person-confirmed labels and the consent rows (D-ORC83). The owner moved both to
      after the build (2026-12-05), so the switch date follows them; it is not waived.
+  - *Applied 2026-12-06:* the first production run of the check (#3084, `orchestrator-log/2026-12-05-ORC-I2-wrong-fact-check.md`)
+    found 4 wrong-fact cases on 12-05 — 3 duty statuses where Samsara's live HOS clock said on duty while the ELD
+    log said off duty, and 1 position about 2 minutes old by the time the turn acted. 12-05 is not a Shadow day.
+    The count restarts from the release carrying lane K's two rail fixes (duty: the two sources must agree, else
+    hold; position age re-measured at action time, not at gather).
+- **D-ORC119. "One call per problem" is keyed on the run, not on a desk case (coordinator 2026-12-06, on the owner's
+  delegation).** PURPLE found (`orchestrator-log/2026-12-05-ORC-I-calls-rung-blocker.md`) that V1's dialer keys
+  "already called" and "rung 3: messaged with no reply since" on `caseId`, while an idling problem has no case until it
+  escalates, and its messages carry `case_id = null`. Candidates: (a) open a desk case for every idling run at its
+  first message; (b) key both dialer checks on the run (`communications.run_id`, 0719), the problem's own id; (c) pass
+  the run id in the case-id field. (c) is a workaround and is refused. (a) puts every messaged truck (~19 a day) on the
+  dispatch desk before a person is needed, which is the noise D-ORC92 and D-ORC117 exist to avoid. **(b) is chosen**:
+  the run IS the problem, both checks read the ledger's own `run_id`, the desk still sees a case only on escalation,
+  and a call made inside a case (later workers) keeps `caseId` as an optional second key. Lane V changes the dialer
+  and contract (code only, no migration); lane P then wires the rung with `runId` required and `caseId` optional.
 
 ### Driver email the consent form can trust (lane ORANGE, D-ORC114–D-ORC116, Q-ORC53)
 
