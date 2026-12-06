@@ -74,3 +74,21 @@ export async function pageByChange<T extends Changed>(query: ChangeOrderedQuery,
   const last = kept.at(-1);
   return { ok: true, data: kept, next_cursor: more && last ? encodeV1Cursor({ updatedAt: last.updated_at, id: last.id }) : null };
 }
+
+/** The slice of a PostgREST query `getOneById` drives: the caller's query, narrowed to one id. */
+export interface OneRowQuery {
+  eq(column: string, value: string): { maybeSingle(): PromiseLike<{ data: unknown; error: { message: string } | null }> };
+}
+
+export type V1One<T> = { ok: true; row: T | null } | { ok: false; code: "db_error"; message: string };
+
+/**
+ * `GET /v1/<resource>/{id}`: one row through the SAME query the list pages (its org filter and its row
+ * rules), so a row the list would not show is not found by id either. The caller has already refused a
+ * malformed id (`routes/v1.ts`), before any client was made.
+ */
+export async function getOneById<T>(query: OneRowQuery, id: string): Promise<V1One<T>> {
+  const { data, error } = await query.eq("id", id).maybeSingle();
+  if (error) return { ok: false, code: "db_error", message: error.message };
+  return { ok: true, row: (data ?? null) as T | null };
+}

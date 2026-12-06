@@ -58,4 +58,5 @@ export { placardApproverFor, placardApproverOf } from "./placardApprover.js";
 // McLeod's projected loads, written by the one module that owns `loads` (LOADS-MIRROR-PLAN.md LR4).
 // `mcleod` reads its raw tables and calls this; it never writes `loads` for the mirror itself.
 export { applyMirroredLoads, readMirroredLinks, type MirroredLinks, type MirroredLoad, type MirrorWriteResult } from "./mirrorLoads.js";
-export { listLoadStopsV1, listLoadsV1 } from "./v1Loads.js"; // INTEGRATION-API-PLAN API-4b: GET /v1/loads, /v1/load-stops
+export { sendLoadToDriver } from "./sendLoad.js"; // Send, with its audit: the board and POST /v1/loads/{id}/dispatch
+export { getLoadStopV1, getLoadV1, listLoadStopsV1, listLoadsV1 } from "./v1Loads.js"; // INTEGRATION-API-PLAN API-4b: GET /v1/loads, /v1/load-stops

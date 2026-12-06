@@ -42,8 +42,8 @@ export { recordVehicleFleetCodes, recordVehicleWindingDown, type FleetPlacement,
 // The one door a person's driver row is made through — the roster route and recruiting's lead conversion
 // (ads D1c) both call it, so `identity_source: "manual"` and the `driver.created` audit cannot drift.
 export { createDriverRecord } from "./driverCreate.js";
-export { listDriversV1 } from "./v1Drivers.js"; // INTEGRATION-API-PLAN API-4a: GET /v1/drivers
-export { listTrailersV1, listTrucksV1 } from "./v1Equipment.js"; // API-4b: GET /v1/trucks, /v1/trailers
+export { getDriverV1, listDriversV1 } from "./v1Drivers.js"; // INTEGRATION-API-PLAN API-4a: GET /v1/drivers
+export { getTrailerV1, getTruckV1, listTrailersV1, listTrucksV1 } from "./v1Equipment.js"; // API-4b: GET /v1/trucks, /v1/trailers
 export { rosterDriversRouter } from "./routes/drivers.js";
 export { rosterArchiveRouter } from "./routes/archive.js";
 export { rosterCredentialsRouter } from "./routes/credentials.js";

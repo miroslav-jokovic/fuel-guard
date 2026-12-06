@@ -7,12 +7,12 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 
 | What a token may do | Routes |
 |---|---:|
-| within its scopes | 593 |
+| within its scopes | 600 |
 | any signed-in token | 46 |
 | full-access only | 344 |
 | refused | 18 |
 | not by token | 95 |
-| **all** | **1096** |
+| **all** | **1103** |
 
 - **within its scopes** — the route asks for sections; a token's Read/Write grid narrows them.
 - **any signed-in token** — no section or role gate in front of the route; the handler may still decide.
@@ -372,7 +372,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | PUT | `/api/surface-access/user` | `role[admin]` `step-up` | full-access only · confirmed action |
 | GET | `/api/surface-access/user/:userId` | `role[admin]` | full-access only |
 
-## Every route (1096)
+## Every route (1103)
 
 | Method | Path | Gates | Token |
 |---|---|---|---|
@@ -1467,8 +1467,15 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/webhooks/voice/texml` | — | not by token |
 | POST | `/api/webhooks/voice/tool/record_opt_out` | — | not by token |
 | GET | `/v1/drivers` | `section(roster/view)` | within its scopes |
+| GET | `/v1/drivers/:id` | `section(roster/view)` | within its scopes |
 | GET | `/v1/fuel-transactions` | `section(fuel/view)` | within its scopes |
+| GET | `/v1/fuel-transactions/:id` | `section(fuel/view)` | within its scopes |
 | GET | `/v1/load-stops` | `module` `section(dispatch/view)` | within its scopes |
+| GET | `/v1/load-stops/:id` | `module` `section(dispatch/view)` | within its scopes |
 | GET | `/v1/loads` | `module` `section(dispatch/view)` | within its scopes |
+| GET | `/v1/loads/:id` | `module` `section(dispatch/view)` | within its scopes |
+| POST | `/v1/loads/:id/dispatch` | `module` `section(dispatch/manage)` | within its scopes |
 | GET | `/v1/trailers` | `section(equipment/view)` | within its scopes |
+| GET | `/v1/trailers/:id` | `section(equipment/view)` | within its scopes |
 | GET | `/v1/trucks` | `section(equipment/view)` | within its scopes |
+| GET | `/v1/trucks/:id` | `section(equipment/view)` | within its scopes |

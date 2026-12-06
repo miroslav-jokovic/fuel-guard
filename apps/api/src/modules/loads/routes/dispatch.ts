@@ -27,7 +27,8 @@ import {
   searchLoads,
   type DispatchResult,
 } from "../dispatchLoads.js";
-import { dispatchLoad, previewLoadDispatch } from "../dispatchToDriver.js";
+import { previewLoadDispatch } from "../dispatchToDriver.js";
+import { sendLoadToDriver } from "../sendLoad.js";
 import { readTrailersOnLoads } from "../liveLoadReads.js";
 
 /**
@@ -272,25 +273,11 @@ export function dispatchRouter(): Router {
       const { env } = getAppLocals(req);
       const admin = getSupabaseAdmin(env);
       const loadId = param(req, "id");
-      const result = await dispatchLoad(admin, env, req.auth!.orgId!, req.auth!.userId, loadId, body.driverId);
+      const result = await sendLoadToDriver(admin, env, req.auth!.orgId!, req.auth!.userId, loadId, body.driverId);
       if (!result.ok) {
         res.status(result.status).json(apiError(result.code, result.message));
         return;
       }
-      await writeAudit(admin, {
-        orgId: req.auth!.orgId!,
-        actorId: req.auth!.userId,
-        action: "dispatch.load_dispatched",
-        entity: "loads",
-        entityId: loadId,
-        meta: {
-          dispatchId: result.data.id,
-          driverId: result.data.driverId,
-          channel: result.data.channel,
-          outcome: result.data.outcome,
-          outcomeReason: result.data.outcomeReason,
-        },
-      });
       res.status(201).json({ dispatch: result.data });
     }),
   );

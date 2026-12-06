@@ -5,6 +5,7 @@ import { v1DriverSchema } from "./drivers.js";
 import { v1TrailerSchema, v1TruckSchema } from "./equipment.js";
 import { v1FuelTransactionSchema } from "./fuel.js";
 import { v1LoadSchema, v1LoadStopSchema } from "./loads.js";
+import { v1DispatchLoadRequestSchema, v1LoadDispatchSchema } from "./loadDispatch.js";
 
 /**
  * The `/v1` catalogue: every resource the Stable tier serves (INTEGRATION-API-PLAN D-API13, API-4).
@@ -18,6 +19,9 @@ import { v1LoadSchema, v1LoadStopSchema } from "./loads.js";
  * token whose grid does not tick it is refused with 403 (`requireSection`), exactly as on `/api`.
  * `module`, when set, is the per-carrier switch the page's own router checks (`requireModule`): a carrier
  * without Dispatch has no loads to serve, on `/api` or here.
+ *
+ * Every entry is served twice (API-5w): the list at `path`, and one row at `path/{id}`, read through the
+ * same row rule as the list, so a row the list would not show is a 404 by id too.
  */
 export interface V1Resource {
   /** Path under `/v1`, plural noun (`/drivers`). */
@@ -84,3 +88,60 @@ export const V1_RESOURCES = [
     item: v1FuelTransactionSchema,
   },
 ] as const satisfies readonly V1Resource[];
+
+/**
+ * The `/v1` writes (INTEGRATION-API-PLAN API-5w): actions on a resource, as sub-resources
+ * (D-API13: `POST /v1/loads/{id}/dispatch`), each one a button an office page already offers.
+ *
+ * Same single-catalogue rule as `V1_RESOURCES`: the router mounts one route per entry and the OpenAPI
+ * generator writes one operation per entry, so neither can describe a write the other lacks. `section`
+ * is checked at `manage`, the level the page's own route checks, and `module` first where that page's
+ * router has one. Every POST needs `Idempotency-Key` (API-4i), which the router applies to all of `/v1`.
+ */
+export interface V1Action {
+  /** The resource it acts on (a `V1_RESOURCES` path), and the action's own segment after `/{id}`. */
+  resource: (typeof V1_RESOURCES)[number]["path"];
+  action: string;
+  section: AppSection;
+  module?: ModuleKey;
+  operationId: string;
+  summary: string;
+  description: string;
+  /** Status of a successful answer. */
+  status: 200 | 201;
+  request: z.ZodObject;
+  response: z.ZodObject;
+  /** `components/schemas` names for request and response. */
+  requestName: string;
+  responseName: string;
+  /** Refusals specific to this action, by status, worded for a partner. */
+  refusals: Readonly<Record<string, string>>;
+}
+
+export const V1_ACTIONS = [
+  {
+    resource: "/loads",
+    action: "dispatch",
+    section: "dispatch",
+    module: "dispatch",
+    operationId: "dispatchLoad",
+    summary: "Send a load to a driver",
+    description:
+      "What Send does on the dispatch board: puts the load in the driver's app when they have an app login, otherwise records it on the text channel with the reason it was not texted. Only an open McLeod load can be sent. Each call records a new dispatch; send the same `Idempotency-Key` to retry safely.",
+    status: 201,
+    request: v1DispatchLoadRequestSchema,
+    response: v1LoadDispatchSchema,
+    requestName: "DispatchLoadRequest",
+    responseName: "LoadDispatch",
+    refusals: {
+      "404": "No such load in this carrier (`not_found`).",
+      "409":
+        "The load or the driver cannot be used now: `load_closed` (delivered or canceled), `not_a_mcleod_load`, or `return_to_duty_required` (the driver may not be put on a load yet).",
+      "422": "`unknown_driver`: not an active driver of this carrier.",
+    },
+  },
+] as const satisfies readonly V1Action[];
+
+/** The Express path of an action (`/loads/:id/dispatch`) and its OpenAPI path (`/loads/{id}/dispatch`). */
+export const v1ActionRoute = (a: Pick<V1Action, "resource" | "action">): string => `${a.resource}/:id/${a.action}`;
+export const v1ActionPath = (a: Pick<V1Action, "resource" | "action">): string => `${a.resource}/{id}/${a.action}`;
