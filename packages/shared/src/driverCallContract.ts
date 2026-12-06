@@ -82,9 +82,14 @@ export const callDriverAction = defineAction({
   input: z.object({
     driverId: recordId(),
     callId: recordId(),
-    /** The problem. One call per problem (D-ORC75) is counted on the case, so a call needs one. */
-    caseId: recordId(),
-    runId: recordId().nullable().default(null),
+    /**
+     * The problem (D-ORC119): the worker's run that asks. One call per problem (D-ORC75) and rung 3 are both read
+     * from the ledger's `communications.run_id` (0719): an idling problem has no desk case until it escalates, and its
+     * messages carry `case_id = null`, so a case cannot be the key.
+     */
+    runId: recordId(),
+    /** The desk case, when the call is made inside one: a second key for both checks, and written on the call's row. */
+    caseId: recordId().nullable().default(null),
     actionId: recordId().nullable().default(null),
     vehicleId: recordId().nullable().default(null),
     templateKey: z.string().trim().min(1).max(120).refine((k) => driverMessageCategory(k) !== null, {
@@ -121,9 +126,9 @@ export interface CallPreDialFacts {
   speedMph: number | null;
   /** A2: 09:00–20:00 at the truck (D-ORC74, `canSendSmsInZones`). */
   inHours: boolean;
-  /** A2: a call was already placed for this problem (D-ORC75: at most one). */
+  /** A2: a call was already placed for this problem — its run, or its case when it has one (D-ORC75, D-ORC119). */
   alreadyCalled: boolean;
-  /** A3: rung 3 — a message (app or text) about this problem went out, and no reply came back after it. */
+  /** A3: rung 3 — a message (app or text) from this problem's run (or case) went out, and no reply came back after it. */
   messagedWithoutReply: boolean;
 }
 

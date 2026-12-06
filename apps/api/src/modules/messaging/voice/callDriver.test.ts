@@ -10,14 +10,17 @@ const CASE = "33333333-3333-4333-8333-333333333333";
 const CALL = "44444444-4444-4444-8444-444444444444";
 const COMM = "66666666-6666-4666-8666-666666666666";
 const MSG = "77777777-7777-4777-8777-777777777777";
+const RUN = "88888888-8888-4888-8888-888888888888";
+const OTHER_RUN = "99999999-9999-4999-8999-999999999999";
 const NOW = new Date("2026-12-08T18:00:00Z"); // noon Central
 
 const env = testEnv({
   TELNYX_API_KEY: "k", TELNYX_DRIVERS_FROM: "+18775030525", TELNYX_VOICE_APP_ID: "app-1", TELNYX_VOICE_ASSISTANT_ID: "assistant-1",
   TELNYX_VOICE_ASSISTANT_VERSION: "20261204T165756218869", PUBLIC_API_URL: "https://360.example.com",
 });
+/** A worker's call: the run is the problem (D-ORC119); idling's problem has no desk case yet. */
 const input = {
-  driverId: DRIVER, callId: CALL, caseId: CASE, templateKey: "idling.call",
+  driverId: DRIVER, callId: CALL, runId: RUN, templateKey: "idling.call",
   facts: { driverFirstName: "Sam", truck: "4411", place: "Love's, Joliet IL", idleMinutes: 40 },
 };
 
@@ -32,8 +35,14 @@ function rails(over: Partial<{ off: boolean; duty: "driving" | "not_driving" | "
 
 const has = (q: RecordedQuery, col: string, val?: unknown) => q.filters().some((f) => f.col === col && (val === undefined || f.val === val || (Array.isArray(f.val) && f.val.includes(val))));
 
-/** A driver with a calls grant at their number, texted about the case with no reply since — unless told otherwise. */
-function world(o: { grant?: "calls" | "texts"; calledBefore?: boolean; replied?: boolean; texted?: boolean; claimed?: boolean } = {}) {
+/**
+ * A driver with a calls grant at their number, texted by the run with no reply since — unless told otherwise. The
+ * ledger answers by the key each query names: a call or a message exists only under the run (or case) it was made for.
+ */
+function world(o: {
+  grant?: "calls" | "texts"; calledOnRun?: string; calledOnCase?: boolean; replied?: boolean; texted?: boolean; textedOnCase?: boolean; claimed?: boolean;
+} = {}) {
+  const onRun = (q: RecordedQuery, run: string | undefined) => run !== undefined && has(q, "run_id", run);
   const seen = new Set<string>();
   return createSupabaseRecorder({
     tables: {
@@ -42,12 +51,14 @@ function world(o: { grant?: "calls" | "texts"; calledBefore?: boolean; replied?:
       driver_message_optouts: [],
       communications: (q) => {
         if (has(q, "dedup_key")) return o.claimed ? [{ id: COMM }] : [];
-        if (has(q, "channel", "call")) return o.calledBefore ? [{ id: "old-call" }] : [];
+        if (has(q, "channel", "call")) return onRun(q, o.calledOnRun) || (o.calledOnCase && has(q, "case_id", CASE)) ? [{ id: "old-call", occurred_at: "2026-12-08T17:30:00Z" }] : [];
         if (has(q, "direction", "inbound")) return o.replied ? [{ id: "reply" }] : [];
-        return o.texted === false ? [] : [{ id: MSG, occurred_at: "2026-12-08T17:00:00Z" }];
+        const text = [{ id: MSG, occurred_at: "2026-12-08T17:00:00Z" }];
+        if (has(q, "run_id", RUN)) return o.texted === false ? [] : text;
+        return o.textedOnCase && has(q, "case_id", CASE) ? text : [];
       },
       communication_events: (q) => {
-        if (has(q, "event_key", "dial:attempt")) return o.claimed || o.calledBefore ? [{ id: "claim" }] : [];
+        if (has(q, "event_key", "dial:attempt")) return o.claimed || o.calledOnRun !== undefined || o.calledOnCase ? [{ id: "claim" }] : [];
         return [{ communication_id: MSG, kind: "sent" }];
       },
     },
@@ -89,7 +100,7 @@ describe("messaging.call_driver (ORC-V1, checklist A, Shadow to the office phone
     expect(body).not.toHaveProperty("Record");
     // The ledger row names the driver it was ABOUT and the number it actually rang.
     const row = rec.rpcs().find((c) => c.fn === "record_communication")!.args as Record<string, unknown>;
-    expect(row).toMatchObject({ p_channel: "call", p_driver_id: DRIVER, p_counterpart_address: VOICE_SHADOW_TO, p_case_id: CASE, p_dedup_key: `driver_call:${CALL}`, p_first_event: "queued" });
+    expect(row).toMatchObject({ p_channel: "call", p_driver_id: DRIVER, p_counterpart_address: VOICE_SHADOW_TO, p_run_id: RUN, p_case_id: null, p_dedup_key: `driver_call:${CALL}`, p_first_event: "queued" });
     // Telnyx's id is kept on the row: it is what binds every later callback to this call.
     expect(rec.forTable("communications").find((q) => q.write?.method === "update")?.write?.payload).toEqual({ provider_message_id: "v3:sid-1" });
     expectOrgScoped(rec, ORG);
@@ -106,11 +117,36 @@ describe("messaging.call_driver (ORC-V1, checklist A, Shadow to the office phone
   it("one call per problem, rung three only, and the kill switch: each refuses before any write", async () => {
     const f = telnyx(200);
     const ctx = (r: CallRails) => ({ orgId: ORG, policyRef: null, rails: r, now: NOW });
-    expect((await callDriver(world({ calledBefore: true }).client, env, ctx(rails()), input)).outcome).toBe("refused");
+    expect(await callDriver(world({ calledOnRun: RUN }).client, env, ctx(rails()), input)).toMatchObject({ reason: "already_called" });
     expect(await callDriver(world({ replied: true }).client, env, ctx(rails()), input)).toMatchObject({ reason: "not_rung_three" });
     expect(await callDriver(world({ texted: false }).client, env, ctx(rails()), input)).toMatchObject({ reason: "not_rung_three" });
     expect(await callDriver(world().client, env, ctx(rails({ off: true })), input)).toMatchObject({ reason: "switched_off" });
     expect(f).not.toHaveBeenCalled();
+  });
+
+  it("D-ORC119: the run is the problem — a second call on the same run is refused, another run's call is not, and rung 3 reads messages by run_id", async () => {
+    const f = telnyx(200);
+    const ctx = { orgId: ORG, policyRef: null, rails: rails(), now: NOW };
+    expect(await callDriver(world({ calledOnRun: RUN }).client, env, ctx, input)).toEqual({ outcome: "refused", reason: "already_called", communicationId: null });
+    expect(f).not.toHaveBeenCalled();
+    // Rung 3 is asked of the ledger by the run's own id; a run that texted nothing is not at rung 3.
+    const rec = world({ calledOnRun: OTHER_RUN });
+    expect((await callDriver(rec.client, env, ctx, input)).outcome).toBe("dialled");
+    const reads = rec.forTable("communications").filter((q) => !q.write && has(q, "direction", "outbound"));
+    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.every((q) => has(q, "run_id", RUN) && !q.filters().some((x) => x.col === "case_id"))).toBe(true);
+    expect(await callDriver(world().client, env, ctx, { ...input, runId: OTHER_RUN })).toMatchObject({ reason: "not_rung_three" });
+  });
+
+  it("D-ORC119: a call made inside a desk case also counts the case — a call or a text on the case answers both checks", async () => {
+    const f = telnyx(200);
+    const ctx = { orgId: ORG, policyRef: null, rails: rails(), now: NOW };
+    const inCase = { ...input, runId: OTHER_RUN, caseId: CASE };
+    expect(await callDriver(world({ calledOnCase: true }).client, env, ctx, inCase)).toMatchObject({ reason: "already_called" });
+    expect(f).not.toHaveBeenCalled();
+    const rec = world({ textedOnCase: true });
+    expect((await callDriver(rec.client, env, ctx, inCase)).outcome).toBe("dialled");
+    expect(rec.rpcs().find((c) => c.fn === "record_communication")!.args).toMatchObject({ p_run_id: OTHER_RUN, p_case_id: CASE });
   });
 
   it("holds while the driver is driving, the truck moves or its speed is unknown, and outside 9–8 at the truck", async () => {

@@ -27,7 +27,7 @@ import { callEventKinds, callHasEvent, readCallTranscript, writeCallTranscript, 
  * for opt-out words and records the opt-out on a match (the assistant's tool is the fast path, this is the
  * guarantee — D-ORC73 "unclear = stop"), asks our model for one line (D-ORC97), and records the outcome. It never
  * dials again: a call that went unanswered is left to the problem's run, whose next rung is a text, the app or the
- * office — never a redial loop (D-ORC75: one call per problem, which `caseWasCalled` counts).
+ * office — never a redial loop (D-ORC75: one call per problem, which `problemWasCalled` counts on the run — D-ORC119).
  */
 
 /** A callback's fields, whichever way Telnyx sent them (TeXML's form fields, or a JSON event). */
