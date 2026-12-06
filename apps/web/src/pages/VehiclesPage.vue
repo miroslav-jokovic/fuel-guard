@@ -13,13 +13,14 @@ import {
   AppButton as BaseButton,
   useConfirm,
   sortRows,
+  AppCallout,
 } from "@silvicom/ui";
 import {
   PlusIcon,
 } from "@silvicom/ui/icons";
 import { ref, computed, watch } from "vue";
 import { RouterLink } from "vue-router";
-import { FILE_FILTERS, fileFilterOptions, isInServiceVehicleStatus, VEHICLE_CHECKS, VEHICLE_CHECK_LABELS, VEHICLE_STATUSES, isStatusFromTms, matchesFileFilter, matchesRecordSearch, matchesVehicleCheck, paperStanding, PAPER_CHECK_ITEMS, todayInZone, unitFileChip, type Vehicle, type VehicleInput } from "@silvicom/shared";
+import { FILE_FILTERS, fileFilterOptions, isInServiceVehicleStatus, VEHICLE_CHECKS, VEHICLE_CHECK_LABELS, VEHICLE_STATUSES, isStatusFromTms, matchesFileFilter, matchesVehicleCheck, searchRecords, type RecordSearchFields, paperStanding, PAPER_CHECK_ITEMS, todayInZone, unitFileChip, type Vehicle, type VehicleInput } from "@silvicom/shared";
 import { useSessionStore } from "@/stores/session";
 import { useVehiclesQuery, useCreateVehicle, useUpdateVehicle, useRetireVehicle, useBulkUpdateVehicles } from "@/composables/useVehicles";
 import { useDriversQuery } from "@/composables/useDrivers";
@@ -32,6 +33,7 @@ import type { FileSubject } from "@/components/files/fileSubject";
 import SlideOver from "@/components/SlideOver.vue";
 import StatusBadge from "@/components/StatusBadge.vue";
 import FilterSelect from "@/components/ui/FilterSelect.vue";
+import SearchMissEmpty from "@/components/ui/SearchMissEmpty.vue";
 import KebabMenu from "@/components/KebabMenu.vue";
 import InspectionExpiryCell from "@/features/maintenance/InspectionExpiryCell.vue";
 import NextPmCell from "@/features/maintenance/NextPmCell.vue";
@@ -107,23 +109,36 @@ function resetFilters() {
   qs.set({ search: undefined, status: undefined, check: undefined, file: undefined });
 }
 
-const filtered = computed(() => {
-  return (vehicles.value ?? []).filter((v) => {
-    if (statusFilter.value === IN_SERVICE ? !isInServiceVehicleStatus(v.status) : statusFilter.value && v.status !== statusFilter.value) return false;
-    if (checkFilter.value && !matchesVehicleCheck(v, checkFilter.value, fileById.value.get(v.id))) return false;
-    if (fileFilter.value) {
-      const chip = chipById.value.get(v.id);
-      if (!chip || !matchesFileFilter(chip, fileFilter.value)) return false;
-    }
-    // The driver is searched because the Driver column shows him (small-screen page audit 2026-11-28).
-    const driver = v.assigned_driver_id ? drivers.value?.find((d) => d.id === v.assigned_driver_id)?.full_name : null;
-    return matchesRecordSearch(search.value, {
-      names: [v.make, v.model, v.year == null ? null : String(v.year), driver],
-      units: [v.unit_number],
-      ids: [v.plate, v.vin, ...(tagsByVehicle.value.get(v.id) ?? []).map((t) => t.tagNumber)],
-    });
-  });
+const passesFilters = (v: Vehicle) => {
+  if (statusFilter.value === IN_SERVICE ? !isInServiceVehicleStatus(v.status) : statusFilter.value && v.status !== statusFilter.value) return false;
+  if (checkFilter.value && !matchesVehicleCheck(v, checkFilter.value, fileById.value.get(v.id))) return false;
+  if (fileFilter.value) {
+    const chip = chipById.value.get(v.id);
+    if (!chip || !matchesFileFilter(chip, fileFilter.value)) return false;
+  }
+  return true;
+};
+/** What the search reads: every column a person reads the truck by — the driver because the Driver column shows him (small-screen page audit 2026-11-28). */
+const searchFields = (v: Vehicle): RecordSearchFields => ({
+  names: [v.make, v.model, v.year == null ? null : String(v.year), v.assigned_driver_id ? drivers.value?.find((d) => d.id === v.assigned_driver_id)?.full_name : null],
+  units: [v.unit_number],
+  ids: [v.plate, v.vin, ...(tagsByVehicle.value.get(v.id) ?? []).map((t) => t.tagNumber)],
 });
+/**
+ * Sorted first, then searched: `searchRecords` keeps the order and lifts the truck the term names
+ * exactly to the top, and falls back to close (misspelt) matches only when nothing matched as typed.
+ */
+const found = computed(() => searchRecords(sortRows((vehicles.value ?? []).filter(passesFilters), sort.value, getVal), search.value, searchFields));
+const filtered = computed(() => found.value.rows);
+/** Trucks the search finds that the other filters hide — the empty state offers them (SearchMissEmpty). */
+const hiddenMatches = computed(() =>
+  search.value.trim() && filtered.value.length === 0 ? searchRecords(vehicles.value ?? [], search.value, searchFields).rows.length : 0,
+);
+function showHidden() {
+  statusFilter.value = ""; // "All statuses" — written `any`, since "In service" is where the list opens
+  checkFilter.value = "";
+  fileFilter.value = "";
+}
 
 /**
  * The two paper columns show the truck's standing on the paper — its filed date, else McLeod's marked
@@ -143,7 +158,6 @@ const getVal = (v: Vehicle, key: string): unknown => {
   const raw = (v as unknown as Record<string, unknown>)[key];
   return typeof raw === "string" && raw !== "" && !isNaN(Number(raw)) ? Number(raw) : raw;
 };
-const sorted = computed(() => sortRows(filtered.value, sort.value, getVal));
 
 /*
  * `card:` — where each column stands on a phone (SMALL-SCREENS-PLAN.md D-SM2, A3, 2026-11-14). Chosen
@@ -192,7 +206,7 @@ const { items: uploadItems, outstanding: uploadOutstanding } = useUnitDropItems(
 function openUpload(v: Vehicle, file?: File) {
   if (session.can("equipment")) upload.value = { unit: v, file: file ?? null };
 }
-const pageRows = computed(() => sorted.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE));
+const pageRows = computed(() => filtered.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE));
 const createVehicle = useCreateVehicle();
 const updateVehicle = useUpdateVehicle();
 const retireVehicle = useRetireVehicle();
@@ -290,6 +304,8 @@ async function onRetire(v: Vehicle) {
       <template #freshness><RosterFreshnessLine /></template>
     </PageHeader>
 
+    <AppCallout v-if="found.close" tone="info">No vehicle matches “{{ search.trim() }}” as typed — these are the close matches.</AppCallout>
+
     <DataWorkspace>
     <FilterBar
       v-model:search="search"
@@ -328,7 +344,6 @@ async function onRetire(v: Vehicle) {
       :error="isError ? 'Could not load the vehicles.' : null"
       :retrying="isFetching"
       :sort="sort"
-      :empty-text="(vehicles ?? []).length === 0 ? 'No vehicles yet.' : 'No vehicles match these filters.'"
       @sort="onSort"
       @retry="refetch"
       @update:selected="selected = $event"
@@ -357,7 +372,16 @@ async function onRetire(v: Vehicle) {
       </template>
       <template #cell-toll_tags="{ row }"><TollTagsCell :tags="tagsByVehicle.get(row.id)" :loaded="tollTagsQ.isSuccess.value" /></template>
       <template #cell-notes="{ row }"><NotesCell kind="vehicle" :id="row.id" :label="row.unit_number" :summary="notes.summary.value[row.id]" /></template>
-      <template #cell-vehicle="{ row }">{{ [row.year, row.make, row.model].filter(Boolean).join(" ") || "—" }}</template>
+      <template #empty>
+        <p v-if="(vehicles ?? []).length === 0">No vehicles yet.</p>
+        <SearchMissEmpty v-else :hidden="hiddenMatches" noun="vehicles" @show="showHidden" />
+      </template>
+      <!-- The VIN under the truck it names (owner, 2026-12-06): read beside year/make/model, without a
+           column of its own across an already wide list. Searchable by its whole, its start or its tail. -->
+      <template #cell-vehicle="{ row }">
+        {{ [row.year, row.make, row.model].filter(Boolean).join(" ") || "—" }}
+        <span v-if="row.vin" class="block font-mono text-xs text-ink-tertiary">{{ row.vin }}</span>
+      </template>
       <template #cell-tank_capacity_gal="{ row }">
         <span v-if="Number(row.tank_capacity_gal) > 0">{{ row.tank_capacity_gal }} gal</span>
         <span v-else-if="needsSetup(row)" :class="[BADGE_BASE, toneClass('warning')]">Set tank</span>

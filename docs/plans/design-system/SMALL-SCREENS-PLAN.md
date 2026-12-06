@@ -158,6 +158,22 @@ Read before the build, and each one changed the design:
   `ui-adoption: not-a-record-search — <why>`. On a phone the search field's placeholder is
   "Search <the count's noun>" — the page's long sentence was cut mid-word on every list — and the
   sentence stays the field's accessible name.
+- **D-SM19 (2026-12-06, owner: "make sure it is really intelligent search"): the rule, measured on
+  the fleet, and a list-level search.** Every truck, trailer, VIN and plate in production was typed
+  through `matchesRecordSearch`. Whole numbers, VINs and plates were exact (223 trucks, 244 trailers),
+  but: a VIN pasted with spaces found none of 223; no reefer was found without McLeod's "R" (0 of
+  46); a truck's number found the trailer it hauls for none of 219, and "806" listed nine trailers
+  whose plates start 806; typing truck "6" listed 192 of 223 trucks through "LT625" and "2027"; and
+  "frieghtliner", "internatonal", "intl" found nothing. So, in the shared rule: separators in an id
+  never matter; a digits-only term reads a unit without its letter prefix; an id's START needs four
+  characters (a whole short id still matches); a number is never read from inside a word; a make's
+  office shorthand reads as the make. And `searchRecords` — the list-level search — lifts the row the
+  term names exactly to the top, and only when nothing matched as typed falls back to close matches
+  (one slip from five letters, two from nine, in `names` ONLY — never a unit, id or phone: one wrong
+  digit is another truck, D-HT22), which the page says in an `AppCallout`. A search that finds rows
+  only outside the other filters says how many and offers them (`SearchMissEmpty`). On Vehicles,
+  Trailers and Reefer coverage; the other lists keep `matchesRecordSearch` row by row and get every
+  rule but the close matches and the exact-first order until each is moved (Q-SM7).
 
 ## 5. Open questions
 
@@ -211,6 +227,13 @@ Read before the build, and each one changed the design:
   stops new ones, the marking follows the most-used pages first.
   **Ruled 2026-11-28 (owner: "proceed with recommended solutions and as proposed"): (c).** See the
   log entry of that date.
+
+- **Q-SM7 (2026-12-06): move the other lists onto `searchRecords`?** About forty lists filter row by
+  row with `matchesRecordSearch`; they have D-SM19's matching but not its close matches, its
+  exact-first order or the "outside these filters" offer. Candidates: (a) move each list when it is
+  next touched; (b) one sweep PR per area; (c) move it into `FilterBar`/`DataTable` so a list cannot
+  opt out. Recommendation: (b), because (c) needs every list's filters as data the table can read,
+  which they are not today.
 
 ## 6. Phases
 
@@ -569,3 +592,11 @@ Table layout at desk widths. New data on any card.
     the status place where it is the row's only way in (Chat compliance's Open, Paper intake's
     "Check and file"); Alert routes' three switches are its figures.
   - **Seen:** gates and the tests beside each file. Not seen with real rows.
+- **2026-12-06 — D-SM19, Vehicles/Trailers search audit (`claude/vin-and-smart-search`).** The rule
+  widened in `driverSearch.ts`, `searchRecords` + close matches in `recordSearch.ts`, both pinned by
+  the fleet-shaped cases in `recordSearch.test.ts`. Vehicles and Trailers draw the VIN as the second
+  line of the year/make/model cell (Trailers' own VIN column folded in), search through
+  `searchRecords`, and offer matches the filters hide; Trailers' search reads both truck columns and
+  the load. Reefer coverage leaves its hand-written substring search — which `lint:ui-adoption` never
+  saw, because the lower-casing and the `includes` sat on two lines. Re-measured on the production
+  fleet: every miss above is now found, and "6" lists 62 trucks instead of 192.

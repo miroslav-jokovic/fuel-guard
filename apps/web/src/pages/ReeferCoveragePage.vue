@@ -18,6 +18,7 @@ import { useDriversQuery } from "@/composables/useDrivers";
 import FilterSelect from "@/components/ui/FilterSelect.vue";
 import PageHeader from "@/components/ui/PageHeader.vue";
 import { formatDate } from "@/lib/format";
+import { matchesRecordSearch } from "@silvicom/shared";
 
 const { data, isLoading, isError, refetch, isFetching } = useReeferCoverage();
 const { data: vehicles } = useVehiclesQuery();
@@ -90,14 +91,15 @@ function resetFilters() {
   qs.set({ search: undefined, pairing: undefined });
 }
 const active = computed(() => {
-  const q = search.value.trim().toLowerCase();
+  const q = search.value;
   return activeAll.value.filter((t) => {
     if (pairing.value && pairingOf(t.vehicleId) !== pairing.value) return false;
-    if (q) {
-      const hay = `${unit(t.vehicleId)} ${trailerFor(t.vehicleId).text} ${driverName(t.primaryDriverId)}`.toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    return true;
+    // The fleet's one search rule (small-screen page audit 2026-11-28), here since the 2026-12-06 search
+    // audit: a hand-rolled substring found truck 1676 for "676" and reefer R535965 never by "535965".
+    return matchesRecordSearch(q, {
+      names: [driverName(t.primaryDriverId)],
+      units: [unit(t.vehicleId), ...(reefersByVehicle.value.get(t.vehicleId) ?? []).map((r) => r.unit_number)],
+    });
   });
 });
 
