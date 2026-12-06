@@ -16,7 +16,8 @@ export const IDLING_SOURCE_KIND = "idle_episode";
  * 9562 version-5-shaped uuid so the driver thread can store it as `messages.id` (`messaging.notify_driver`'s app message,
  * M2), and the same id keys its text.
  */
-export function idlingMessageId(runId: string, kind: IdleTextKind): string {
+/** `kind` is a text's kind, or `"call"` for the run's one call (ORC-V1 rung 3, D-ORC119: one call per run). */
+export function idlingMessageId(runId: string, kind: IdleTextKind | "call"): string {
   return playbookMessageId(`idling:${runId}:${kind}`);
 }
 

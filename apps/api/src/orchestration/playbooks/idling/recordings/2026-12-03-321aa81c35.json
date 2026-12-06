@@ -1,17 +1,18 @@
 {
  "fixture": "2026-12-03-321aa81c35",
  "case": 18,
- "prompt_version": "idling@3",
+ "prompt_version": "idling@4",
  "model": "claude-opus-5-5",
- "recorded_at": "2026-12-04T21:55:47.226Z",
+ "recorded_at": "2026-12-06T14:50:33.969Z",
  "decided": "message",
  "verdict": "waiting",
- "message": "Hi, truck T5959 has been idling for 37 minutes. If the engine isn't needed, could you please turn it off, or reply and let us know why it needs to run? Thanks!",
+ "message": "Hi, truck T5959 has been idling for 37 minutes. If the engine isn't needed, could you please turn it off, or reply to let us know why it needs to run?",
+ "called": false,
  "ended": {
   "decide": {
    "outcome": "waiting",
    "minutes": 30,
-   "summary": "T5959 has idled 37 minutes with the driver off duty. No allowed reason applies: the break allowance has run out, it's 72°F outside, the PTO is off and the truck is not at a yard. We messaged the driver and will check again in 30 minutes."
+   "summary": "T5959 has idled 37 minutes with no legitimate reason (the driver's off-duty break window ended at 35 minutes, it is 72 °F, the PTO is off and the truck is not at a load stop or yard), so the driver was messaged and we will check again in 30 minutes."
   }
  },
  "tools": [
@@ -55,16 +56,16 @@
    "outcome": "done",
    "held": null,
    "input": {
-    "text": "Hi, truck {truck} has been idling for {minutes} minutes. If the engine isn't needed, could you please turn it off, or reply and let us know why it needs to run? Thanks!"
+    "text": "Hi, truck {truck} has been idling for {minutes} minutes. If the engine isn't needed, could you please turn it off, or reply to let us know why it needs to run?"
    }
   }
  ],
  "usage": {
   "rounds": 3,
-  "inputTokens": 473,
-  "outputTokens": 575,
-  "cacheReadTokens": 17083,
-  "costMicroUsd": 17738.6
+  "inputTokens": 2164,
+  "outputTokens": 744,
+  "cacheReadTokens": 19906,
+  "costMicroUsd": 37842.2
  },
  "worker_facts": "unknown: not in the corpus"
 }

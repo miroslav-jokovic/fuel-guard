@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { notifyDriverAction } from "../../driverMessagingContract.js";
+import { callDriverAction } from "../../driverCallContract.js";
 import { definePlaybook } from "../playbookContract.js";
 import { HOS_FRESH_MS, IDLE_CALL_AFTER_TEXT_MIN } from "../../idleTexts.js";
 import { opsDataBlock, type OpsFact, type OpsReadToolDef, type OpsReadToolResult, type OpsWorkerCard } from "../worker.js";
@@ -11,9 +12,9 @@ import { IDLE_HISTORY_DAYS } from "./idlingWorkerFacts.js";
  * The idling worker's card (OPERATIONS-ORCHESTRATOR-PLAN v2 §5, D-ORC48; ORC-I1), on W1's contract (`worker.ts`).
  *
  * It is the P1 playbook (`idlingPlaybook`) with what the worker adds; the gate stays `idleTextDecision`, which is
- * also the fallback rule (D-ORC54), so the code rule and the worker read one policy. Version 2, because the action
- * changes: the worker reaches a driver by `messaging.notify_driver` (app + SMS together, D-ORC55/D-ORC65), never
- * by P1's `message_driver`. The runtime declares this card from ORC-I1's wiring on, with or without the worker, so the
+ * also the fallback rule (D-ORC54), so the code rule and the worker read one policy. Version 2 when the action
+ * changed: the worker reaches a driver by `messaging.notify_driver` (app + SMS together, D-ORC55/D-ORC65), never
+ * by P1's `message_driver`; version 3 when `messaging.call_driver` joined as the third step (ORC-V1 rung 3). The runtime declares this card from ORC-I1's wiring on, with or without the worker, so the
  * code rule (the fallback) sends by `notify_driver` too.
  *
  * ── WHAT IS DERIVED, AND FROM WHERE ─────────────────────────────────────────────────────────────────────────
@@ -55,7 +56,8 @@ const SLOTS = [
 // v3 (the first real turn, 2026-12-04): the model wrote "Hi from Silvicom 360" — "Name the company" and its own
 // product name, whose digits fail the frame — then gave up. v3 says the send path adds the carrier and the STOP line
 // (B6), and that a wording refusal is fixed and sent once more.
-export const IDLING_WORKER_PROMPT = { file: "prompt.v3.md", version: 3 } as const;
+// v4 (ORC-V1 rung 3): the call, when to ask for it, and that the dialer decides whether it may go.
+export const IDLING_WORKER_PROMPT = { file: "prompt.v4.md", version: 4 } as const;
 
 // ─── The read tools in the contract's shape (D-ORC49) ────────────────────────────────────────────────────────
 
@@ -143,8 +145,11 @@ export const IDLING_WORKER_READ_TOOLS: ReadonlyArray<{ def: OpsReadToolDef<Recor
 export const idlingWorkerCard: OpsWorkerCard<IdlingFacts, IdlingHold> = {
   ...definePlaybook<IdlingFacts, IdlingHold>({
     ...idlingPlaybook,
-    version: 2,
-    actions: [notifyDriverAction.key],
+    // ORC-V1 rung 3 (D-ORC75, D-ORC119): the call, after the app message and the text. Version 3: the action set
+    // changes. When a call may be placed (rung 3, consent for calls, duty, speed, hours, one per run, the switch) is
+    // the dialer's `callPreDial`, never restated here (D-ORC51).
+    version: 3,
+    actions: [notifyDriverAction.key, callDriverAction.key],
     caseCategory: "idling",
     // D-ORC92 (Q-ORC48 ruled (a)): idling cases list on the DISPATCH desk, so this rung reaches a role that can open
     // them — the reachability check (Q-ORC19, `followUpDesks.test.ts`) passes it. 30 minutes after the text with
@@ -153,15 +158,17 @@ export const idlingWorkerCard: OpsWorkerCard<IdlingFacts, IdlingHold> = {
   }),
   goal: "The truck stops idling when the engine is not needed, and is left alone when the ruled policy says it is.",
   prompt: IDLING_WORKER_PROMPT,
-  tools: { read: IDLING_WORKER_READ_TOOLS.map((t) => t.def.key), action: [notifyDriverAction.key] },
+  tools: { read: IDLING_WORKER_READ_TOOLS.map((t) => t.def.key), action: [notifyDriverAction.key, callDriverAction.key] },
   effort: "medium",
   // Every read tool once, the message, and one rewording a refusal asks for: the default 8 left no room to send after
   // reading (the recordings of 2026-12-04: 9 of 36 turns ran out before their message went).
-  maxToolCalls: IDLING_WORKER_READ_TOOLS.length + 2,
+  // ...and one call (rung 3).
+  maxToolCalls: IDLING_WORKER_READ_TOOLS.length + 3,
   // §5: "Recheck in 15 minutes (card bounds 10–30)".
   recheckMin: { min: 10, max: 30 },
   legitReasons: IDLING_LEGIT_REASONS.map((r) => r.key),
   slots: SLOTS,
-  // D-ORC55: app + SMS together; the call (lane V) joins when V1 is on.
-  channels: ["app", "sms"],
+  // D-ORC55: app + SMS together, then the call (ORC-V1, lane V) as the third step. V1 rings only the office test
+  // phone (`VOICE_SHADOW_TO`); the dialer refuses any other number.
+  channels: ["app", "sms", "call"],
 };

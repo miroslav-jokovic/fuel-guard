@@ -23,6 +23,11 @@ export interface IdlingWorkerFacts {
   consent: { texts: ContactConsentState | "none"; calls: ContactConsentState | "none" } | null;
   /** The last 30 days of idle stops, this one excluded (`idleHistoryFacts`); null when the read failed. */
   history: IdleHistoryFacts | null;
+  /**
+   * The driver's first name as a call greets them (`callFirstName` of the roster's display name), for the call's facts only —
+   * no read tool shows it and no text uses it. Optional: absent on a recording made before calls (ORC-V1 rung 3).
+   */
+  driverFirstName?: string | null;
 }
 
 export interface IdleHistoryFacts {

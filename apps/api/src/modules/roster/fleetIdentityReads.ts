@@ -83,8 +83,10 @@ type DriverRow = { id: string; first_name: string | null; last_name: string | nu
  */
 function displayName(d: DriverRow): string {
   const name = [d.first_name, d.last_name].filter((p) => typeof p === "string" && p.trim()).join(" ");
-  return name.trim() || "Unnamed driver";
+  return name.trim() || UNNAMED_DRIVER;
 }
+/** The placeholder above, exported so a reader that must not say it aloud (the idling call's greeting) can refuse it. */
+export const UNNAMED_DRIVER = "Unnamed driver";
 
 /**
  * The fuel pair, or null — the ONE place the vendor's two columns become one fact.

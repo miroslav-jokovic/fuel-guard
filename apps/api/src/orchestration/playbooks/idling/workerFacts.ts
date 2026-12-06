@@ -6,6 +6,8 @@
 //   · trailer type      → loads' `readTruckLoadPlans` (the current load's trailer) → roster's `getEquipmentIdentity`
 //   · consent per channel → messaging's `readDriverContactConsents` (CN0, 0713)
 //   · 30-day history    → idle's `readPastIdleStops`, summarised by shared `idleHistoryFacts`
+//   · driver's first name → roster's `readFleetIdentities` (the seat whose driver is the run's): its display name is
+//                           first_name then last_name, so its first word is the first name (`callFirstName`)
 //
 // Called once per worker turn by the engine's turn hook (W1), never on the minute tick: only a run the rails do not
 // hold wakes the worker (D-ORC68), and these are five reads. A read that fails leaves ITS fact unknown and the rest
@@ -16,7 +18,7 @@ import { IDLE_HISTORY_DAYS, idleHistoryFacts, type IdlingWorkerFacts } from "@si
 import { readPastIdleStops, readIdleTrucks } from "../../../modules/idle/index.js";
 import { readTruckLoadPlans } from "../../../modules/loads/index.js";
 import { readDriverContactConsents } from "../../../modules/messaging/index.js";
-import { getEquipmentIdentity, readFleetIdentities } from "../../../modules/roster/index.js";
+import { getEquipmentIdentity, readFleetIdentities, UNNAMED_DRIVER, type FleetIdentity } from "../../../modules/roster/index.js";
 
 export interface WorkerFactsSubject {
   vehicleId: string;
@@ -24,6 +26,25 @@ export interface WorkerFactsSubject {
   /** The stop's `idle_since`: excluded from its own history. */
   idleSince: string;
   at: { lat: number; lng: number };
+}
+
+/** The truck's seat (driver or co-driver) held by the run's driver; none when the roster pairs someone else. */
+function seatOf(t: FleetIdentity | undefined, driverId: string | null) {
+  if (!t || !driverId) return null;
+  return [t.driver, t.coDriver].find((d) => d?.id === driverId) ?? null;
+}
+
+/**
+ * The name a call greets the driver by: the first word of the roster's display name, in title case — most production
+ * names are stored in capitals (2026-12-06), and the voice reads them as written. Null for no name or the roster's
+ * placeholder: the call's input then refuses the call, never a guess. Production 2026-12-06: all 187 drivers on a
+ * truck have a first name.
+ */
+export function callFirstName(displayName: string | null | undefined): string | null {
+  if (!displayName || displayName === UNNAMED_DRIVER) return null;
+  const first = displayName.trim().split(/\s+/)[0] ?? "";
+  if (!first) return null;
+  return first.toLowerCase().replace(/(^|[-'])(\p{L})/gu, (_m, sep: string, ch: string) => sep + ch.toUpperCase()).slice(0, 60);
 }
 
 async function settled<T>(what: string, orgId: string, read: () => Promise<T>): Promise<T | null> {
@@ -55,5 +76,6 @@ export async function gatherIdlingWorkerFacts(admin: SupabaseClient, orgId: stri
     trailer,
     consent: consent ? { texts: consent.texts, calls: consent.calls } : null,
     history: past ? idleHistoryFacts(past.stops, s) : null,
+    driverFirstName: callFirstName(seatOf(fleet?.byVehicleId.get(s.vehicleId), s.driverId)?.name),
   };
 }

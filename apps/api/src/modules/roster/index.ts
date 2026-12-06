@@ -26,7 +26,7 @@
 // Unit number + assigned driver for a whole fleet, for the live map's board (LM6). Narrow on
 // purpose: `vehicles` and `drivers` are roster's, and one question is what this answers.
 export { writeAssignmentHistory, type HistoryWrite } from "./driverVehicleAssignmentWrites.js";
-export { readFleetIdentities, readTrailerAnnualInspections, type FleetIdentity } from "./fleetIdentityReads.js";
+export { readFleetIdentities, readTrailerAnnualInspections, UNNAMED_DRIVER, type FleetIdentity } from "./fleetIdentityReads.js";
 // The warning desk's line (WARNING-DESK-PLAN WD4, D-WD15): Samsara ids → unit numbers, the driver to call and their phone.
 export { readSamsaraSubjects, readSharedLoginSamsaraIds, type SamsaraSubjects, type SubjectDriver, type SubjectTrailer, type SubjectTruck } from "./samsaraSubjectReads.js";
 // The Dispatch Board's note chips (UNIT-NOTES-PLAN D-UN18): open mentions of a unit, one value per carrier.

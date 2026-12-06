@@ -1,17 +1,18 @@
 {
  "fixture": "2026-12-03-cf629118c6",
  "case": 30,
- "prompt_version": "idling@3",
+ "prompt_version": "idling@4",
  "model": "claude-opus-5-5",
- "recorded_at": "2026-12-04T21:57:29.995Z",
+ "recorded_at": "2026-12-06T14:52:29.724Z",
  "decided": "message",
  "verdict": "waiting",
- "message": "Hi, truck T9004 has been idling for about 143 minutes. If the engine isn't needed, could you please turn it off? If it is needed, just reply and let us know why.",
+ "message": "Hi, truck T9004 has been idling for 143 minutes. Please turn the engine off if it isn't needed, or reply to let us know why it is.",
+ "called": false,
  "ended": {
   "decide": {
    "outcome": "waiting",
    "minutes": 30,
-   "summary": "T9004 has idled 143 min off duty at 85 °F with no stop, yard, PTO or extreme-temperature reason; first message sent to the driver, checking back in 30 min."
+   "summary": "T9004 had idled 143 minutes with no legitimate reason, so the driver was sent a first message asking them to turn the engine off or explain why it's needed; we'll check again in 30 minutes."
   }
  },
  "tools": [
@@ -55,16 +56,16 @@
    "outcome": "done",
    "held": null,
    "input": {
-    "text": "Hi, truck {truck} has been idling for about {minutes} minutes. If the engine isn't needed, could you please turn it off? If it is needed, just reply and let us know why."
+    "text": "Hi, truck {truck} has been idling for {minutes} minutes. Please turn the engine off if it isn't needed, or reply to let us know why it is."
    }
   }
  ],
  "usage": {
   "rounds": 3,
-  "inputTokens": 124,
-  "outputTokens": 534,
-  "cacheReadTokens": 13885,
-  "costMicroUsd": 30658
+  "inputTokens": 126,
+  "outputTokens": 671,
+  "cacheReadTokens": 16820,
+  "costMicroUsd": 42678
  },
  "worker_facts": "unknown: not in the corpus"
 }
