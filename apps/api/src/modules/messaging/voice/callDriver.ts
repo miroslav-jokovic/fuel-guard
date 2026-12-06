@@ -18,7 +18,7 @@ import type { Env } from "../../../env.js";
 import { recordCommunicationEvent, setProviderMessageId } from "../communications.js";
 import { driverMessageOptOuts } from "../communicationsOptOuts.js";
 import { readDriverContactConsents } from "../driverContactConsents.js";
-import { callClaimed, caseWasCalled, claimCall, messagedWithoutReply } from "./callLedger.js";
+import { callClaimed, claimCall, messagedWithoutReply, problemWasCalled } from "./callLedger.js";
 import { dialAiCall, voiceConfig, type VoiceConfig, type VoiceFetch } from "./telnyxVoice.js";
 
 /**
@@ -76,13 +76,14 @@ async function gate(admin: SupabaseClient, env: Env, ctx: CallContext, input: Re
   const phone = normalisePhone(driver.phone);
   if (!phone) return { early: { outcome: "refused", reason: "no_phone", communicationId: null } };
   const category = driverMessageCategory(input.templateKey);
+  const problem = { runId: input.runId, caseId: input.caseId }; // D-ORC119: the run, and the case when there is one
 
   const [switchedOff, consents, optOuts, alreadyCalled, rung3, duty, speedMph, zones] = await Promise.all([
     ctx.rails.switchedOff(ctx.orgId),
     readDriverContactConsents(admin, ctx.orgId, [driver.id]),
     driverMessageOptOuts(admin, ctx.orgId, [driver.id], "call"),
-    caseWasCalled(admin, ctx.orgId, input.caseId),
-    messagedWithoutReply(admin, ctx.orgId, driver.id, input.caseId),
+    problemWasCalled(admin, ctx.orgId, problem),
+    messagedWithoutReply(admin, ctx.orgId, driver.id, problem),
     ctx.rails.duty(ctx.orgId, driver.id, now),
     ctx.rails.speedMph(ctx.orgId, driver.id, input.vehicleId, now),
     ctx.rails.zones(ctx.orgId, driver.id, now),

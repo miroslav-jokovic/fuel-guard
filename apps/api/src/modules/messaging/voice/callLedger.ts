@@ -59,11 +59,35 @@ export async function callClaimed(admin: SupabaseClient, orgId: string, dedupKey
   return (ev.data ?? []).length > 0 ? id : null;
 }
 
-/** D-ORC75: at most one call per problem. Any CLAIMED call on the case counts, whatever became of it. */
-export async function caseWasCalled(admin: SupabaseClient, orgId: string, caseId: string): Promise<boolean> {
-  const { data, error } = await admin.from("communications").select("id").eq("org_id", orgId).eq("case_id", caseId).eq("channel", "call").eq("direction", "outbound");
-  if (error) throw new Error(`communications: ${error.message}`);
-  const ids = ((data ?? []) as Array<{ id: string }>).map((r) => r.id);
+/**
+ * The problem a call is counted on (D-ORC119): the run that asks, and the desk case when the call is made inside one.
+ * Both are columns of the ledger row (`run_id`, 0719; `case_id`), so each check reads the ledger once per key and
+ * takes the union — a message or call that names either belongs to the problem.
+ */
+export interface CallProblem {
+  runId: string;
+  caseId: string | null;
+}
+
+type ProblemRow = { id: string; occurred_at: string };
+
+/** The ledger's outbound rows of these channels about the problem, by run and then by case; each row once. */
+async function problemRows(admin: SupabaseClient, orgId: string, p: CallProblem, channels: readonly string[]): Promise<ProblemRow[]> {
+  const keys: Array<["run_id" | "case_id", string]> = [["run_id", p.runId]];
+  if (p.caseId) keys.push(["case_id", p.caseId]);
+  const rows = new Map<string, ProblemRow>();
+  for (const [col, id] of keys) {
+    const { data, error } = await admin.from("communications").select("id, occurred_at")
+      .eq("org_id", orgId).eq(col, id).eq("direction", "outbound").in("channel", [...channels]);
+    if (error) throw new Error(`communications: ${error.message}`);
+    for (const r of (data ?? []) as ProblemRow[]) rows.set(r.id, r);
+  }
+  return [...rows.values()];
+}
+
+/** D-ORC75: at most one call per problem (D-ORC119: its run, or its case). Any CLAIMED call counts, whatever became of it. */
+export async function problemWasCalled(admin: SupabaseClient, orgId: string, p: CallProblem): Promise<boolean> {
+  const ids = (await problemRows(admin, orgId, p, ["call"])).map((r) => r.id);
   if (ids.length === 0) return false;
   const ev = await admin.from("communication_events").select("id").eq("org_id", orgId).in("communication_id", ids).eq("event_key", CALL_CLAIM_KEY).limit(1);
   if (ev.error) throw new Error(`communication_events: ${ev.error.message}`);
@@ -74,14 +98,11 @@ const REACHED = new Set(["sent", "delivered", "read"]);
 
 /**
  * Checklist A3, rung 3 (the Hirschbach pattern, §7.1): the app message and the text went first. True when a message
- * about this case (app or text) is known to have gone out, and the driver has written nothing since the first one.
- * A read error throws: a dialer that cannot tell must not call.
+ * from this problem's run (or case) — app or text — is known to have gone out, and the driver has written nothing
+ * since the first one. A read error throws: a dialer that cannot tell must not call.
  */
-export async function messagedWithoutReply(admin: SupabaseClient, orgId: string, driverId: string, caseId: string): Promise<boolean> {
-  const { data, error } = await admin.from("communications").select("id, occurred_at")
-    .eq("org_id", orgId).eq("case_id", caseId).eq("direction", "outbound").in("channel", ["sms", "driver_app"]);
-  if (error) throw new Error(`communications: ${error.message}`);
-  const out = (data ?? []) as Array<{ id: string; occurred_at: string }>;
+export async function messagedWithoutReply(admin: SupabaseClient, orgId: string, driverId: string, p: CallProblem): Promise<boolean> {
+  const out = await problemRows(admin, orgId, p, ["sms", "driver_app"]);
   if (out.length === 0) return false;
   const ev = await admin.from("communication_events").select("communication_id, kind").eq("org_id", orgId).in("communication_id", out.map((o) => o.id));
   if (ev.error) throw new Error(`communication_events: ${ev.error.message}`);
