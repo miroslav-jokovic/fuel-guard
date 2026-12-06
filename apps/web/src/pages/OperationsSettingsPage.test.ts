@@ -32,7 +32,7 @@ function view(over: Partial<OpsPlaybookSettingsView> = {}): OpsPlaybookSettingsV
     switch: { position: "shadow", raiseNeedsFreshSignIn: true },
     aiToday: { playbookMicroUsd: 840_000, orgMicroUsd: 840_000, ceilingMicroUsd: 25_000_000 },
     week: { from: "2026-11-28", to: "2026-12-04", closedAlone: 12, closedLegit: 3, escalated: 2, reopened: 1, fallbackTurns: 1, aiCostMicroUsd: 4_210_000 },
-    shadowDays: { counted: 2, since: "2026-12-05", needed: 3 },
+    shadowDays: { counted: 2, since: "2026-12-05", needed: 3, wrongFactOn: null },
     ...over,
   };
 }
@@ -110,6 +110,14 @@ describe("OperationsSettingsPage", () => {
       expect(t).toContain(shown);
   });
 
+  it("a wrong fact since the release shows the count as restarted, naming the day, on the page and in the list (D-ORC118)", async () => {
+    const restarted = view({ shadowDays: { counted: 0, since: "2026-12-05", needed: 3, wrongFactOn: "2026-12-05" } });
+    apiFetch.mockResolvedValue({ ok: true, status: 200, data: restarted });
+    expect((await render()).find("[data-test='ops-mode']").text()).toContain("Shadow daysRestarted — wrong fact on 12/05/2026");
+    apiFetch.mockImplementation(answer(restarted));
+    expect(button(await render("/settings/operations"), "automation-shadow-idling").text()).toBe("Restarted");
+  });
+
   it("a cancelled confirm sends nothing and leaves the switch where it was", async () => {
     apiFetch.mockResolvedValue({ ok: true, status: 200, data: view() });
     answerConfirm(false);
@@ -158,7 +166,7 @@ describe("OperationsSettingsPage", () => {
 
   it("shows every-truck coverage, and a worker whose Shadow start is not named as not counted", async () => {
     apiFetch.mockImplementation(
-      answer(view({ settings: { ...view().settings, pilotAll: true }, effective: { ...view().effective, mode: "act" }, aiToday: { playbookMicroUsd: 840_000, orgMicroUsd: 3_100_000, ceilingMicroUsd: 25_000_000 }, shadowDays: { counted: 0, since: null, needed: 3 } })),
+      answer(view({ settings: { ...view().settings, pilotAll: true }, effective: { ...view().effective, mode: "act" }, aiToday: { playbookMicroUsd: 840_000, orgMicroUsd: 3_100_000, ceilingMicroUsd: 25_000_000 }, shadowDays: { counted: 0, since: null, needed: 3, wrongFactOn: null } })),
     );
     const w = await render("/settings/operations");
     expect(button(w, "automation-trucks-idling").text()).toBe("Every truck");

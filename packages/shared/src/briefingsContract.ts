@@ -89,17 +89,23 @@ export type BriefingAutomationsView = z.infer<typeof briefingAutomationsViewSche
 export const briefingShadowWorkerSchema = z.object({
   key: z.string(),
   label: z.string(),
-  /** Null while the worker has no comparison reader registered: the email says so rather than showing zeros. */
-  comparison: z.object({ agreed: count, workerOnly: count, ruleOnly: count }).nullable(),
+  /**
+   * Null while the worker has no comparison reader registered: the email says so rather than showing zeros.
+   * `wrongFacts` (D-ORC118, lane P's check): would-be texts and calls whose facts did not match the records; null
+   * while the reader does not check, so the email says nothing rather than a false zero.
+   */
+  comparison: z.object({ agreed: count, workerOnly: count, ruleOnly: count, wrongFacts: count.nullable().default(null) }).nullable(),
   fallbackTurns: count,
   aiCostUsd: moneySchema,
   /**
    * The weekly briefing's line: carrier days in Shadow on production (`readShadowDays`: begun after the release that
    * put the worker in Shadow went live, a turn that day, the switch at Shadow all day), over the four weeks to the
    * period's end, against `OPS_SHADOW_DAYS_NEEDED`. `since` is that release's carrier day; null when no release is
-   * named yet (then `counted` is 0 and the line says it is not counted). Null in the daily.
+   * named yet (then `counted` is 0 and the line says it is not counted). Null in the daily. `wrongFactOn` (D-ORC118):
+   * the latest carrier day since that release with a wrong-fact case; then `counted` is 0 and the line says the count
+   * restarted, until the release that fixes it is declared.
    */
-  shadowDays: z.object({ counted: count, since: z.string().nullable() }).nullable(),
+  shadowDays: z.object({ counted: count, since: z.string().nullable(), wrongFactOn: z.string().nullable().default(null) }).nullable(),
 });
 export type BriefingShadowWorker = z.infer<typeof briefingShadowWorkerSchema>;
 

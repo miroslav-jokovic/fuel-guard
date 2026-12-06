@@ -216,7 +216,7 @@ describe("the AI workers' week in the email (D-ORC58, ORC-R5)", () => {
 });
 
 describe("the Shadow comparison in the email (ORC-I2, D-ORC59 (2), D-ORC111)", () => {
-  const SHADOW: BriefingOrgFigures["shadow"]["workers"][number] = { key: "idling", label: "Idling", comparison: { agreed: 14, workerOnly: 3, ruleOnly: 2 }, fallbackTurns: 1, aiCostUsd: 0.8449, shadowDays: null };
+  const SHADOW: BriefingOrgFigures["shadow"]["workers"][number] = { key: "idling", label: "Idling", comparison: { agreed: 14, workerOnly: 3, ruleOnly: 2, wrongFacts: null }, fallbackTurns: 1, aiCostUsd: 0.8449, shadowDays: null };
   const daily = briefingPeriod("daily", "2026-12-10");
   const withShadow = (w: Partial<typeof SHADOW> = {}): BriefingOrgFigures => ({ ...FIGURES, shadow: { from: "2026-12-09", to: "2026-12-09", workers: [{ ...SHADOW, ...w }] } });
 
@@ -235,14 +235,32 @@ describe("the Shadow comparison in the email (ORC-I2, D-ORC59 (2), D-ORC111)", (
   it("the weekly line counts the Shadow days against the 3 needed before On, and says when they are done", () => {
     const weekly = briefingPeriod("weekly", "2026-12-14");
     expect(briefingShadowDaysWindow(weekly)).toEqual({ from: "2026-11-16", to: "2026-12-13" });
-    const week = (shadowDays: { counted: number; since: string | null }) => ({ ...FIGURES, shadow: { from: "2026-12-07", to: "2026-12-13", workers: [{ ...SHADOW, shadowDays }] } });
-    const line = (sd: { counted: number; since: string | null }) => briefingFacts(weekly, briefingViewFor(member("admin"), week(sd)));
+    const week = (shadowDays: { counted: number; since: string | null; wrongFactOn: string | null }) => ({ ...FIGURES, shadow: { from: "2026-12-07", to: "2026-12-13", workers: [{ ...SHADOW, shadowDays }] } });
+    const line = (sd: { counted: number; since: string | null; wrongFactOn?: string | null }) => briefingFacts(weekly, briefingViewFor(member("admin"), week({ wrongFactOn: null, ...sd })));
     expect(line({ counted: 2, since: "2026-12-05" })).toContain("Idling worker: 2 days in Shadow on production since the release of 12/05/2026, of the 3 needed before it may be switched On.");
     expect(line({ counted: 4, since: "2026-12-05" })).toContain("Idling worker: 4 days in Shadow on production since the release of 12/05/2026, so the 3 days needed before it may be switched On are done.");
     expect(line({ counted: 0, since: null })).toContain(
       "Idling worker: its Shadow days are not counted yet, because no release is named as the one that put it in Shadow; 3 are needed before it may be switched On.",
     );
     expect(briefingFacts(daily, briefingViewFor(member("admin"), withShadow())).join(" ")).not.toContain("days in Shadow");
+  });
+
+  it("says the wrong facts beside the comparison — 0 is clean — and nothing while the reader does not check them (D-ORC118)", () => {
+    const facts = (wrongFacts: number | null) => briefingFacts(daily, briefingViewFor(member("admin"), withShadow({ comparison: { ...SHADOW.comparison!, wrongFacts } })));
+    expect(facts(0).join(" ")).toContain("2 stops where only the old rule acted; wrong facts: 0 (clean); 1 turn decided by the fixed rule");
+    expect(facts(4).join(" ")).toContain("2 stops where only the old rule acted; wrong facts: 4; 1 turn decided by the fixed rule");
+    expect(facts(null).join(" ")).toContain("2 stops where only the old rule acted; 1 turn decided by the fixed rule");
+    expect(facts(null).join(" ")).not.toContain("wrong facts");
+    // The number is a fact the prose may quote.
+    expect(proseQuotesOnlyFacts(["The idling worker had 4 wrong facts."], facts(4))).toBe(true);
+  });
+
+  it("the weekly line says the Shadow day count restarted, naming the day of the wrong fact, and counts from the fix's release (D-ORC118)", () => {
+    const weekly = briefingPeriod("weekly", "2026-12-14");
+    const view = briefingViewFor(member("admin"), { ...FIGURES, shadow: { from: "2026-12-07", to: "2026-12-13", workers: [{ ...SHADOW, shadowDays: { counted: 0, since: "2026-12-05", wrongFactOn: "2026-12-05" } }] } });
+    const facts = briefingFacts(weekly, view).join(" ");
+    expect(facts).toContain("Idling worker: Shadow day count restarted — wrong fact on 12/05/2026; it counts again from the release that fixes it, 3 days needed before it may be switched On.");
+    expect(facts).not.toContain("days in Shadow on production");
   });
 
   it("goes only to the readers of Settings › Automations, and the cost only to one who sees money", () => {

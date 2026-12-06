@@ -141,9 +141,11 @@ export const opsPlaybookSettingsViewSchema = z.object({
    * ORC-I2 (D-ORC59 (2), D-ORC111): finished carrier days in Shadow on production since the release that put the worker
    * in Shadow (`since`, its carrier day; null = no release named, then `counted` is 0), by `readShadowDays` — the
    * weekly briefing's reader — against the `needed` before it may be switched On. Null from an API older than this.
+   * `wrongFactOn` (D-ORC118): the latest carrier day since that release with a wrong-fact case — then `counted` is 0
+   * until the release that fixes it is declared; null when there is none.
    */
   shadowDays: z
-    .object({ counted: z.number().int().nonnegative(), since: z.string().nullable(), needed: z.number().int().positive() })
+    .object({ counted: z.number().int().nonnegative(), since: z.string().nullable(), needed: z.number().int().positive(), wrongFactOn: z.string().nullable().default(null) })
     .nullable()
     .default(null),
 });

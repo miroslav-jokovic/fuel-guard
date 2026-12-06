@@ -4,7 +4,6 @@ import {
   briefingAutomationsWindow,
   briefingShadowDaysWindow,
   dayRangeInstants,
-  todayInZone,
   samsaraFeedPulse,
   switchPosition,
   type BriefingFuelProblems,
@@ -21,7 +20,7 @@ import { readOnCallTextGaps } from "../../messaging/index.js";
 import { readFindingsSummary } from "../../fuel-spend/index.js";
 import { readFleetIdleVerdict, readIdleTruckBoard } from "../../idle/index.js";
 import { readSamsaraFeedHealth } from "../../samsara/index.js";
-import { readShadowDays, readWorkerWeeks } from "../../ops/index.js";
+import { readShadowCount, readWorkerWeeks } from "../../ops/index.js";
 import { orgTimezone } from "../../org/index.js";
 import { readBriefingTires } from "./tireFigures.js";
 
@@ -105,14 +104,17 @@ async function readShadow(admin: SupabaseClient, orgId: string, period: Briefing
     workers: await Promise.all(
       inShadow.map(async (w) => {
         const f = figures.get(w.key)!;
-        const [comparison, shadowDays] = await Promise.all([
+        // D-ORC118: the same reader, asked per window, is what stops the count — no second definition of a wrong fact.
+        const wrongFacts = w.compare ? (start: string, end: string) => w.compare!(orgId, start, end).then((c) => c.wrongFacts) : undefined;
+        const [c, shadowDays] = await Promise.all([
           w.compare ? w.compare(orgId, range.start, range.endExclusive) : null,
           period.kind !== "weekly"
             ? null
             : w.shadowSince
-              ? readShadowDays(admin, orgId, w.key, back.from, back.to, zone, w.shadowSince).then((d) => ({ counted: d.length, since: todayInZone(new Date(w.shadowSince!), zone) }))
-              : { counted: 0, since: null },
+              ? readShadowCount(admin, orgId, w.key, back.from, back.to, zone, w.shadowSince, wrongFacts)
+              : { counted: 0, since: null, wrongFactOn: null },
         ]);
+        const comparison = c ? { agreed: c.agreed, workerOnly: c.workerOnly, ruleOnly: c.ruleOnly, wrongFacts: c.wrongFacts ?? null } : null;
         return { key: w.key, label: w.label, comparison, fallbackTurns: f.fallbackTurns, aiCostUsd: f.aiCostMicroUsd / 1_000_000, shadowDays };
       }),
     ),

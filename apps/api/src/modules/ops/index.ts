@@ -20,4 +20,4 @@ export { opsRouter, type OpsRouterDeps } from "./routes.js"; // ORC-K4b: setting
 // ORC-R2 (lane R asked, D-ORC28): the Operations page's per-playbook figures — mode, lists, today, confirmations, breaker.
 // ORC-R5 (lane R asked): D-ORC58's weekly figures per worker, for the briefing email and the Automations rows.
 export { readWorkerWeeks, OPS_REOPEN_WINDOW_MS, type OpsWorkerWeek } from "./weekReads.js";
-export { readShadowDays } from "./shadowDays.js"; // ORC-I2 (lane R asked): D-ORC59 (2)'s Shadow days, from the records
+export { readShadowCount, readShadowDays, type ShadowCount, type ShadowWrongFacts } from "./shadowDays.js"; // ORC-I2 (lane R asked): D-ORC59 (2)'s Shadow days, from the records

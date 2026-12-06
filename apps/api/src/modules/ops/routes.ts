@@ -36,7 +36,7 @@ import { getAppLocals } from "../../lib/appLocals.js";
 import { writeAudit, type AuditEntry } from "../../lib/audit.js";
 import type { AnyPlaybookRuntime } from "./runtime.js";
 import { readAiSpendSince, readWorkerWeeks } from "./weekReads.js";
-import { readShadowDays } from "./shadowDays.js";
+import { readShadowCount, type ShadowWrongFacts } from "./shadowDays.js";
 import { decideAction, OpsWriteRefused, readActionForDecision, readGlobalSwitch, readOrgModes, readPlaybookSettings, saveSettings } from "./settingsStore.js";
 
 /**
@@ -74,6 +74,12 @@ export interface OpsRouterDeps {
    * `OPS_SHADOW_COUNTS_FROM`, the briefing's own source). Undefined = none named, and its Shadow days are not counted.
    */
   shadowSince?(playbookKey: string): string | undefined;
+  /**
+   * D-ORC118: the wrong-fact cases the worker's own comparison reader finds in a window (opsRegistry.ts
+   * `opsShadowComparisons`, lane P's — the briefing's own reader). Undefined = the worker has none, and its count is
+   * not stopped by one.
+   */
+  shadowWrongFacts?(playbookKey: string, orgId: string): ShadowWrongFacts | undefined;
 }
 
 const ceilingOf = (c: AnyContract): OpsMode => playbookCeiling(c.actions.flatMap((k) => (ACTION_REGISTRY[k] ? [ACTION_REGISTRY[k]!.risk] : [])));
@@ -118,13 +124,13 @@ async function buildView(admin: ReturnType<typeof getSupabaseAdmin>, deps: OpsRo
     return { from: weekFrom, to: day, ...figures };
   };
   // ORC-I2 on the page (owner 12-05: "seen first"): the Shadow days the weekly briefing counts, by the same reader, from
-  // the same declared release — FINISHED days only, through yesterday, because the count gates the switch.
+  // the same declared release — FINISHED days only, through yesterday, because the count gates the switch — and
+  // stopped, as the email's is, by a wrong-fact case after that release (D-ORC118, `readShadowCount`).
   const shadowDays = async () => {
     const since = deps.shadowSince?.(c.key);
-    if (!since) return { counted: 0, since: null };
+    if (!since) return { counted: 0, since: null, wrongFactOn: null };
     const from = todayInZone(new Date(since), zone);
-    const to = shiftDay(day, -1);
-    return { counted: to < from ? 0 : (await readShadowDays(admin, orgId, c.key, from, to, zone, since)).length, since: from };
+    return readShadowCount(admin, orgId, c.key, from, shiftDay(day, -1), zone, since, deps.shadowWrongFacts?.(c.key, orgId));
   };
   const [{ own, cap }, global, spend, thisWeek, shadow] = await Promise.all([readPlaybookSettings(admin, orgId, c.key), readGlobalSwitch(admin), today(), week(), shadowDays()]);
   const mode = own?.mode ?? "watch";

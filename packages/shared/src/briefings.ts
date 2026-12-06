@@ -327,7 +327,7 @@ function shadowFacts(sh: NonNullable<BriefingView["shadow"]>): string[] {
   return sh.workers.flatMap((w) => {
     const c = w.comparison;
     const compared = c
-      ? `${counted(c.agreed, "stop", "stops")} where it and the old rule decided alike, ${counted(c.workerOnly, "stop", "stops")} where only it would have acted, ${counted(c.ruleOnly, "stop", "stops")} where only the old rule acted`
+      ? `${counted(c.agreed, "stop", "stops")} where it and the old rule decided alike, ${counted(c.workerOnly, "stop", "stops")} where only it would have acted, ${counted(c.ruleOnly, "stop", "stops")} where only the old rule acted${wrongFactWords(c.wrongFacts)}`
       : "no comparison with the old rule yet";
     const cost = w.aiCostUsd !== null ? `, AI cost $${w.aiCostUsd.toFixed(2)}` : "";
     const out = [`${w.label} worker in Shadow, ${days}: ${compared}; ${counted(w.fallbackTurns, "turn", "turns")} decided by the fixed rule instead of the AI${cost}.`];
@@ -335,7 +335,9 @@ function shadowFacts(sh: NonNullable<BriefingView["shadow"]>): string[] {
     if (sd !== null) {
       const need = whole(OPS_SHADOW_DAYS_NEEDED);
       out.push(
-        sd.since === null
+        sd.wrongFactOn !== null
+          ? `${w.label} worker: Shadow day count restarted — wrong fact on ${formatDisplayDate(sd.wrongFactOn)}; it counts again from the release that fixes it, ${need} days needed before it may be switched On.`
+          : sd.since === null
           ? `${w.label} worker: its Shadow days are not counted yet, because no release is named as the one that put it in Shadow; ${need} are needed before it may be switched On.`
           : sd.counted >= OPS_SHADOW_DAYS_NEEDED
             ? `${w.label} worker: ${counted(sd.counted, "day", "days")} in Shadow on production since the release of ${formatDisplayDate(sd.since)}, so the ${need} days needed before it may be switched On are done.`
@@ -345,6 +347,12 @@ function shadowFacts(sh: NonNullable<BriefingView["shadow"]>): string[] {
     return out;
   });
 }
+
+/**
+ * D-ORC118's bar beside the comparison: "wrong facts: N", where 0 is the clean day the count needs. Nothing at all
+ * while the worker's reader does not check facts — a zero there would claim a check that never ran.
+ */
+const wrongFactWords = (n: number | null): string => (n === null ? "" : `; wrong facts: ${whole(n)}${n === 0 ? " (clean)" : ""}`);
 
 /** The plain text: the facts, one paragraph. What the reader gets when the model is off, fails or strays. */
 export const briefingFallbackProse = (facts: readonly string[]): string[] => [facts.join(" ")];

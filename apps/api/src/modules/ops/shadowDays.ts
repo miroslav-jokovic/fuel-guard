@@ -80,3 +80,58 @@ export async function readShadowDays(admin: SupabaseClient, orgId: string, playb
   }
   return out;
 }
+
+/**
+ * The wrong-fact cases (D-ORC118) the worker's OWN comparison reader finds in [start, endExclusive) — lane P's
+ * `readIdlingShadowComparison`, registered beside its playbook and handed in by the caller, never restated here.
+ * `undefined` = that reader does not check facts yet, which stops nothing (a missing check is not a clean day, but
+ * nor is it a wrong fact: the line says the count, as before the check existed).
+ */
+export type ShadowWrongFacts = (start: string, endExclusive: string) => Promise<number | undefined>;
+
+export interface ShadowCount {
+  /** Shadow days that count toward `OPS_SHADOW_DAYS_NEEDED`: 0 while a wrong fact stands after the release. */
+  counted: number;
+  /** The carrier day the declared release went live. */
+  since: CalendarDay;
+  /** The latest carrier day, on or after the release, with a wrong-fact case; null when there is none. */
+  wrongFactOn: CalendarDay | null;
+}
+
+/**
+ * D-ORC118 on top of D-ORC111: the Shadow days since the declared release, unless a wrong-fact case was found on or
+ * after it — then the count is 0 and names that day. It counts again only from the release that fixes the cause:
+ * when that release is declared as the worker's `since` (`OPS_SHADOW_COUNTS_FROM`), a wrong fact before it is no
+ * longer in range. Days between the wrong fact and the fix never count — the fix is what makes them comparable.
+ *
+ * One read of the whole range first (the usual answer: zero); only when it finds a case are the days read one by one,
+ * newest first, to name the latest. The count's own window is `[from, to]`, as `readShadowDays`'.
+ */
+export async function readShadowCount(
+  admin: SupabaseClient,
+  orgId: string,
+  playbookKey: string,
+  from: CalendarDay,
+  to: CalendarDay,
+  zone: string,
+  since: string,
+  wrongFacts?: ShadowWrongFacts,
+): Promise<ShadowCount> {
+  const sinceDay = todayInZone(new Date(since), zone);
+  const first = from > sinceDay ? from : sinceDay;
+  if (to < first) return { counted: 0, since: sinceDay, wrongFactOn: null };
+  const sinceMs = Date.parse(since);
+  // A day's window starts no earlier than the release: the release's own day is checked from the instant it went live.
+  const window = (a: CalendarDay, b: CalendarDay): [string, string] => {
+    const r = dayRangeInstants(a, b, zone);
+    return [Date.parse(r.start) < sinceMs ? new Date(sinceMs).toISOString() : r.start, r.endExclusive];
+  };
+  const [days, total] = await Promise.all([readShadowDays(admin, orgId, playbookKey, from, to, zone, since), wrongFacts ? wrongFacts(...window(first, to)) : undefined]);
+  let wrongFactOn: CalendarDay | null = null;
+  if (wrongFacts && (total ?? 0) > 0) {
+    for (let day = to; day >= first && wrongFactOn === null; day = shiftDay(day, -1)) {
+      if (((await wrongFacts(...window(day, day))) ?? 0) > 0) wrongFactOn = day;
+    }
+  }
+  return { counted: wrongFactOn ? 0 : days.length, since: sinceDay, wrongFactOn };
+}

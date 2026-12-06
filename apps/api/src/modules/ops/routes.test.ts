@@ -67,6 +67,8 @@ const playbook = definePlaybook<Record<string, never>, "not_yet">({
 let extra: (typeof playbook)[] = [];
 /** OPS_SHADOW_COUNTS_FROM as the registry hands it in (ORC-I2); empty = no release named. */
 let shadowSince: Record<string, string> = {};
+/** D-ORC118: instants of wrong-fact cases the worker's own reader would find; none by default. */
+let wrongAt: string[] | null = null;
 
 const row = (mode: string, over: Record<string, unknown> = {}) => ({
   playbook_key: "tires", mode, pilot_vehicle_ids: [], holdout_vehicle_ids: [], limits: null, escalation_minutes: null, updated_at: "2026-12-03T10:00:00Z", ...over,
@@ -76,6 +78,7 @@ beforeEach(() => {
   audit.mockClear();
   extra = [];
   shadowSince = {};
+  wrongAt = null;
   tables = { ops_global_switch: [{ disabled: false, reason: null }], ops_playbook_settings: [], ops_promotions: [], ops_actions: [] };
   rpc = { ops_save_settings: [{ mode: "watch", promotion_id: PROMO, updated_at: "2026-12-03T11:00:00Z" }] };
   rec = createSupabaseRecorder({ tables: tables as never, rpc: (fn) => rpc[fn] });
@@ -88,7 +91,15 @@ async function call(role: UserRole, method: string, path: string, body?: unknown
   rec = createSupabaseRecorder({ tables: tables as never, rpc: (fn) => rpc[fn] });
   const app = express();
   app.use(express.json());
-  app.use("/api/ops", opsRouter({ contracts: () => [playbook, ...extra], timezone: async () => ZONE, shadowSince: (k) => shadowSince[k] }));
+  app.use(
+    "/api/ops",
+    opsRouter({
+      contracts: () => [playbook, ...extra],
+      timezone: async () => ZONE,
+      shadowSince: (k) => shadowSince[k],
+      shadowWrongFacts: () => (wrongAt ? async (start, end) => wrongAt!.filter((t) => Date.parse(t) >= Date.parse(start) && Date.parse(t) < Date.parse(end)).length : undefined),
+    }),
+  );
   const server: Server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
   try {
     const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`, {
@@ -149,11 +160,18 @@ describe("/api/ops settings (ORC-K4b) — the admin's alone", () => {
       shadowSince = { tires: "2026-11-25T12:17:31.926Z" };
       const { json } = await call("admin", "GET", "/api/ops/playbooks/tires/settings");
       // The 26th and the 27th: the 25th began before the release, and today (12/01) is not over.
-      expect(opsPlaybookSettingsViewSchema.parse(json).shadowDays).toEqual({ counted: 2, since: "2026-11-25", needed: 3 });
+      expect(opsPlaybookSettingsViewSchema.parse(json).shadowDays).toEqual({ counted: 2, since: "2026-11-25", needed: 3, wrongFactOn: null });
       expectOrgScoped(rec, ORG, { exempt: ["ops_global_switch"] });
 
+      // D-ORC118: a wrong fact on the 26th, by the worker's own reader, restarts the count and names the day; one today
+      // (12/01, not over) is not in the finished days the page counts.
+      wrongAt = ["2026-11-26T16:00:00Z"];
+      expect(opsPlaybookSettingsViewSchema.parse((await call("admin", "GET", "/api/ops/playbooks/tires/settings")).json).shadowDays).toEqual({ counted: 0, since: "2026-11-25", needed: 3, wrongFactOn: "2026-11-26" });
+      wrongAt = ["2026-12-01T16:00:00Z"];
+      expect(opsPlaybookSettingsViewSchema.parse((await call("admin", "GET", "/api/ops/playbooks/tires/settings")).json).shadowDays).toEqual({ counted: 2, since: "2026-11-25", needed: 3, wrongFactOn: null });
+
       shadowSince = {};
-      expect(opsPlaybookSettingsViewSchema.parse((await call("admin", "GET", "/api/ops/playbooks/tires/settings")).json).shadowDays).toEqual({ counted: 0, since: null, needed: 3 });
+      expect(opsPlaybookSettingsViewSchema.parse((await call("admin", "GET", "/api/ops/playbooks/tires/settings")).json).shadowDays).toEqual({ counted: 0, since: null, needed: 3, wrongFactOn: null });
     } finally {
       vi.useRealTimers();
     }
