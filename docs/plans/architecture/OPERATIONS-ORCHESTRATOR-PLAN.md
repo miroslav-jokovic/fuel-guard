@@ -425,6 +425,14 @@ and open a "fix sensor" maintenance problem. Recheck: back to baseline = closed;
 locations first, REPAIR-SEARCH-PLAN RS1 — the shop search is that plan's, read here, not copied) ·
 `maintenance.open_problem` (`auto`) · `fleetpal.draft_work_order` (`approve`).
 
+## 6b. Worker 3 — Repairs (planned 2026-12-06, built off)
+
+Its own plan: `REPAIR-WORKER-PLAN.md` (D-RW1–D-RW20, Q-RW1–Q-RW10, steps RW-*). Two playbooks on this harness:
+`repair_bills` (a shop's emailed bill → FleetPal work order, PO, invoice, attachment, completion — measured as work
+a person types by hand ~140 times a month, after the fact) first, then `repairs` (a reported or detected truck
+problem → the unit's breakdown case → research → can wait / shop now / tow). Nothing in §4–§6 changes; an engine gap
+it finds is a lane K step (D-ORC60).
+
 ## 7. In parallel
 
 ### 7.1 AI phone calls (lane V)
