@@ -82,10 +82,16 @@ export function startFollowUpLadder(env: Env): void {
  */
 export function opsSettingsRouter(env: Env): Router {
   let contracts: AnyPlaybookRuntime["contract"][] | null = null;
+  let compares: ReturnType<typeof opsShadowComparisons> | null = null;
   return opsRouter({
     contracts: () => (contracts ??= opsPlaybooks(env).map((p) => p.contract)),
     timezone: (orgId) => orgTimezone(getSupabaseAdmin(env), orgId),
     shadowSince: (key) => OPS_SHADOW_COUNTS_FROM[key],
+    // D-ORC118: the page's count is stopped by the same wrong-fact reader as the email's (`opsShadowComparisons`).
+    shadowWrongFacts: (key, orgId) => {
+      const compare = (compares ??= opsShadowComparisons(env))[key];
+      return compare ? (start, end) => compare(orgId, start, end).then((c) => c.wrongFacts) : undefined;
+    },
   });
 }
 

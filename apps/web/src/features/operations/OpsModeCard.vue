@@ -30,6 +30,7 @@ const positions = OPS_SWITCH_POSITIONS.map((p) => ({ value: p, label: OPS_MODE_W
 const shadowDays = computed(() => {
   const d = props.view.shadowDays;
   if (!d) return null;
+  if (d.wrongFactOn) return `Restarted — wrong fact on ${formatDisplayDate(d.wrongFactOn)}`;
   return d.since === null ? shadowDaysWords(d) : `${shadowDaysWords(d)} since ${formatDisplayDate(d.since)}`;
 });
 const facts = computed<Fact[]>(() => [

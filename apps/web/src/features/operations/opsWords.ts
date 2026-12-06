@@ -79,10 +79,12 @@ export const SWITCH_BADGE: Record<OpsSwitchPosition | "none", { text: string; to
 /**
  * ORC-I2's Shadow days as a cell: "2 of 3" — finished carrier days in Shadow since the release that put the worker in
  * Shadow, of the ones D-ORC59 asks for before On (the API's count, `readShadowDays`). "Not counted" when no release is
- * named for it, never "0 of 3", which would be a count.
+ * named for it, never "0 of 3", which would be a count. "Restarted" when a wrong-fact case stands since that release
+ * (D-ORC118): the count waits for the release that fixes it.
  */
 export function shadowDaysWords(d: NonNullable<OpsPlaybookSettingsView["shadowDays"]>): string {
-  return d.since === null ? "Not counted" : `${d.counted} of ${d.needed}`;
+  if (d.since === null) return "Not counted";
+  return d.wrongFactOn ? "Restarted" : `${d.counted} of ${d.needed}`;
 }
 
 /**

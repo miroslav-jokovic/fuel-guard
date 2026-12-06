@@ -20,7 +20,7 @@ const readers = vi.hoisted(() => ({
   readSamsaraFeedHealth: vi.fn(),
   readOnCallTextGaps: vi.fn(),
   readWorkerWeeks: vi.fn(),
-  readShadowDays: vi.fn(),
+  readShadowCount: vi.fn(),
 }));
 vi.mock("../../idle/index.js", () => ({ readFleetIdleVerdict: readers.readFleetIdleVerdict, readIdleTruckBoard: readers.readIdleTruckBoard }));
 vi.mock("./tireFigures.js", () => ({ readBriefingTires: readers.readBriefingTires }));
@@ -28,7 +28,7 @@ vi.mock("../../fuel-spend/index.js", () => ({ readFindingsSummary: readers.readF
 vi.mock("../../followups/index.js", () => ({ countOpenByCategory: readers.countOpenByCategory }));
 vi.mock("../../samsara/index.js", () => ({ readSamsaraFeedHealth: readers.readSamsaraFeedHealth }));
 vi.mock("../../messaging/index.js", () => ({ readOnCallTextGaps: readers.readOnCallTextGaps }));
-vi.mock("../../ops/index.js", () => ({ readWorkerWeeks: readers.readWorkerWeeks, readShadowDays: readers.readShadowDays }));
+vi.mock("../../ops/index.js", () => ({ readWorkerWeeks: readers.readWorkerWeeks, readShadowCount: readers.readShadowCount }));
 vi.mock("../../org/index.js", () => ({ orgTimezone: async () => "America/Chicago" }));
 const { readBriefingFigures, BriefingFiguresError } = await import("./figures.js");
 
@@ -59,7 +59,7 @@ beforeEach(() => {
   readers.countOpenByCategory.mockResolvedValue({ maintenance: 12, safety: 3, compliance: 0, route: 5 });
   readers.readSamsaraFeedHealth.mockResolvedValue({ feeds: FEEDS, alerting: [], error: null });
   readers.readWorkerWeeks.mockResolvedValue(new Map([["idling", WEEK]]));
-  readers.readShadowDays.mockResolvedValue(["2026-11-24", "2026-11-25"]);
+  readers.readShadowCount.mockResolvedValue({ counted: 2, since: "2026-11-03", wrongFactOn: null });
   readers.readOnCallTextGaps.mockResolvedValue([{ userId: "u-sam", name: "Sam Safety", role: "safety_manager", reason: "no_number", codeTo: null }]);
 });
 
@@ -122,20 +122,20 @@ describe("readBriefingFigures — each figure is its page's reader, asked the pa
     // The daily period is yesterday, 12/01, in Chicago: the comparison and the fallbacks read the same instants.
     expect(compare).toHaveBeenCalledWith(ORG, "2026-12-01T06:00:00.000Z", "2026-12-02T06:00:00.000Z");
     expect(readers.readWorkerWeeks).toHaveBeenCalledWith(admin, ORG, ["idling"], "2026-12-01T06:00:00.000Z", "2026-12-02T06:00:00.000Z");
-    expect(f.shadow).toEqual({ from: "2026-12-01", to: "2026-12-01", workers: [{ key: "idling", label: "Idling", comparison: { agreed: 9, workerOnly: 2, ruleOnly: 1 }, fallbackTurns: 1, aiCostUsd: 4.21, shadowDays: null }] });
-    expect(readers.readShadowDays).not.toHaveBeenCalled(); // the day count is the weekly line
+    expect(f.shadow).toEqual({ from: "2026-12-01", to: "2026-12-01", workers: [{ key: "idling", label: "Idling", comparison: { agreed: 9, workerOnly: 2, ruleOnly: 1, wrongFacts: null }, fallbackTurns: 1, aiCostUsd: 4.21, shadowDays: null }] });
+    expect(readers.readShadowCount).not.toHaveBeenCalled(); // the day count is the weekly line
   });
 
   it("the weekly briefing counts the Shadow days from the worker's named release, over the four weeks to its Sunday, and a worker without a reader has no comparison", async () => {
     const f = await readBriefingFigures(admin, env, ORG, briefingPeriod("weekly", "2026-11-30"), ["admin"], NOW, IDLING_SINCE);
-    expect(readers.readShadowDays).toHaveBeenCalledWith(admin, ORG, "idling", "2026-11-02", "2026-11-29", "America/Chicago", "2026-11-03T12:17:31.926Z");
-    expect(f.shadow.workers).toEqual([{ key: "idling", label: "Idling", comparison: null, fallbackTurns: 1, aiCostUsd: 4.21, shadowDays: { counted: 2, since: "2026-11-03" } }]);
+    expect(readers.readShadowCount).toHaveBeenCalledWith(admin, ORG, "idling", "2026-11-02", "2026-11-29", "America/Chicago", "2026-11-03T12:17:31.926Z", undefined);
+    expect(f.shadow.workers).toEqual([{ key: "idling", label: "Idling", comparison: null, fallbackTurns: 1, aiCostUsd: 4.21, shadowDays: { counted: 2, since: "2026-11-03", wrongFactOn: null } }]);
   });
 
   it("a worker with no release named is not counted — no read, and no zero passed off as a count", async () => {
     const f = await readBriefingFigures(admin, env, ORG, briefingPeriod("weekly", "2026-11-30"), ["admin"], NOW, IDLING);
-    expect(readers.readShadowDays).not.toHaveBeenCalled();
-    expect(f.shadow.workers[0]?.shadowDays).toEqual({ counted: 0, since: null });
+    expect(readers.readShadowCount).not.toHaveBeenCalled();
+    expect(f.shadow.workers[0]?.shadowDays).toEqual({ counted: 0, since: null, wrongFactOn: null });
   });
 
   it("a worker not in Shadow is not compared", async () => {
@@ -173,7 +173,7 @@ describe("readBriefingFigures — a figure that fails stops the briefing, and sa
     ["data feeds", () => readers.readSamsaraFeedHealth.mockResolvedValue({ feeds: [], alerting: [], error: "jobs: permission denied" })],
     ["on-call numbers", () => readers.readOnCallTextGaps.mockRejectedValue(new Error("notification_contacts: boom"))],
     ["automations", () => readers.readWorkerWeeks.mockRejectedValue(new Error("ops week: runs closed failed: boom"))],
-    ["shadow comparison", () => readers.readShadowDays.mockRejectedValue(new Error("ops shadow days: turns failed: boom"))],
+    ["shadow comparison", () => readers.readShadowCount.mockRejectedValue(new Error("ops shadow days: turns failed: boom"))],
   ])("%s", async (figure, breakIt) => {
     breakIt();
     const err = await readBriefingFigures(admin, env, ORG, briefingPeriod("weekly", "2026-11-30"), ["admin"], NOW, IDLING_SINCE).catch((e: unknown) => e);

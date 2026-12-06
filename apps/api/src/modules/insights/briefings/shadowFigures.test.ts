@@ -65,15 +65,36 @@ describe("the briefing's Shadow block, read from the engine's records (ORC-I2)",
         {
           key: "idling",
           label: "Idling",
-          comparison: { agreed: 14, workerOnly: 3, ruleOnly: 2 },
+          comparison: { agreed: 14, workerOnly: 3, ruleOnly: 2, wrongFacts: null },
           fallbackTurns: WEEK_FIGURES.fallbackTurns,
           aiCostUsd: WEEK_FIGURES.aiCostMicroUsd / 1_000_000,
-          shadowDays: { counted: 2, since: "2026-11-23" }, // the 24th and the 26th; the 23rd began before the release, the 28th's switch changed
+          shadowDays: { counted: 2, since: "2026-11-23", wrongFactOn: null }, // the 24th and the 26th; the 23rd began before the release, the 28th's switch changed
         },
       ],
     });
     // The week the comparison was asked about is the briefing's own, Monday to Sunday in Chicago.
     expect(compare).toHaveBeenCalledWith(ORG, "2026-11-23T06:00:00.000Z", "2026-11-30T06:00:00.000Z");
     expectOrgScoped(rec, ORG);
+  });
+  it("a wrong fact after the release restarts the count, naming its day, and one before the release is out of range (D-ORC118)", async () => {
+    // The worker's own reader, asked per window: wrong facts at the instants given, none elsewhere.
+    const at = (instants: string[]) =>
+      vi.fn(async (_org: string, start: string, end: string) => ({
+        agreed: 14,
+        workerOnly: 3,
+        ruleOnly: 2,
+        wrongFacts: instants.filter((t) => Date.parse(t) >= Date.parse(start) && Date.parse(t) < Date.parse(end)).length,
+      }));
+    const read = (compare: ReturnType<typeof at>) =>
+      readBriefingFigures(world().client, env, ORG, briefingPeriod("weekly", "2026-11-30"), ["admin"], new Date("2026-11-30T13:00:00Z"), [{ key: "idling", label: "Idling", compare, shadowSince: SHADOW_SINCE }]);
+
+    // 11/26 at 9:00 Chicago, after the release: the count stops, and the day is named.
+    const after = (await read(at(["2026-11-26T15:00:00Z"]))).shadow.workers[0]!;
+    expect(after.shadowDays).toEqual({ counted: 0, since: "2026-11-23", wrongFactOn: "2026-11-26" });
+    expect(after.comparison).toEqual({ agreed: 14, workerOnly: 3, ruleOnly: 2, wrongFacts: 1 });
+
+    // 11/23 at 05:00 Chicago, an hour before the release went live: not this release's, so the count stands.
+    const before = (await read(at(["2026-11-23T11:00:00Z"]))).shadow.workers[0]!;
+    expect(before.shadowDays).toEqual({ counted: 2, since: "2026-11-23", wrongFactOn: null });
   });
 });
