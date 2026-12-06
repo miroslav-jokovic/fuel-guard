@@ -174,3 +174,6 @@ export {
   isDeadTireSensor,
 } from "./tirePressure.js";
 export type { TireBand, TirePositionState, TireEpisode, TireReading, TireFoldResult } from "./tirePressure.js";
+// ORC-T1 v2 (T1-4): the tire data contract — one position (tireSignal) and the truck around it (tireFrame).
+export * from "./tireSignal.js";
+export * from "./tireFrame.js";
