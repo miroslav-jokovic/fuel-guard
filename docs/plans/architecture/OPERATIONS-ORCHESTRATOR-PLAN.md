@@ -825,6 +825,11 @@ Evidence: `orchestrator-log/2026-12-04-quality-audit.md`.
   and a call made inside a case (later workers) keeps `caseId` as an optional second key. Lane V changes the dialer
   and contract (code only, no migration); lane P then wires the rung with `runId` required and `caseId` optional.
 
+- **D-ORC119. An applicant's own email counts as typed in 360 (Q-ORC53 → (a), 2026-12-06).** Applicant rows carry
+  `email_source = 'manual'` (0726 backfills the 5 made before 0724; 0594's office correction stamps it), so
+  McLeod's hire keeps the whole address rather than its 28-character copy. Detail and measurements:
+  `orchestrator-log/2026-12-05-ORC-EM-driver-email.md`.
+
 ### Driver email the consent form can trust (lane ORANGE, D-ORC114–D-ORC116, Q-ORC53)
 
 Evidence and steps: `orchestrator-log/2026-12-05-ORC-EM-driver-email.md`.

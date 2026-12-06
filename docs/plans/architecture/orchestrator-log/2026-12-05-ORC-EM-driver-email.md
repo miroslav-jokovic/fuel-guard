@@ -47,9 +47,20 @@ addresses cannot go back into McLeod** — 29 characters do not fit — so they 
 - **D-ORC116. The fix list is a filter on the Drivers list, not a page.** "Email to fix" = missing or looks cut
   off, so the office can correct them before consent forms go out.
 
+- **D-ORC119. An applicant's own email is typed in 360 (Q-ORC53 → (a), 2026-12-06, owner delegated the ruling:
+  "rule on these questions with the best solution in flow with our app").** The application is where the
+  only whole copy is typed; McLeod's is a 28-character field. So every applicant email carries
+  `email_source = 'manual'`: new rows already did through `createDriverRecord` (ORC-EM2), and 0726 stamps
+  the 5 production applicant rows made before 0724 and makes 0594's office correction stamp what it writes.
+  McLeod's hire then keeps the applicant's address; the office can still change it in Edit driver, and
+  clearing it hands it to McLeod. (b) would make the office repair every hire; (c) "keep the longer one" is a
+  guess dressed as a rule — a driver who gave payroll a NEW, shorter address would be kept on the old one.
+  Measured before ruling (prod, read-only, 2026-12-06): 5 applicants, all with an email; 1 driver hired from
+  an application so far, whose email still matches it, so nothing to repair backwards.
+
 ## Open
 
-- **Q-ORC53. Should an applicant's own email count as typed in 360?** An applicant types their address into the
+- ~~**Q-ORC53.**~~ → **(a), D-ORC119 (2026-12-06).** **Q-ORC53. Should an applicant's own email count as typed in 360?** An applicant types their address into the
   application; 0594 moves an office correction onto the roster. Neither stamps `email_source`, so when McLeod's
   hire arrives the sweep overwrites the applicant's whole address with McLeod's 28-character copy. Candidates:
   (a) the application paths stamp `'manual'`, so the applicant's address survives the hire; (b) leave it — McLeod
@@ -71,6 +82,7 @@ should refuse an address where `emailLooksCutOff(email, emailSource)` is true, n
 | ORC-EM1 | The shared rule + this entry | — |
 | ORC-EM2 | Sweep honours the claim; PATCH claims + refuses a cut domain; driver page shows email, source and warning; Drivers list "Email to fix" filter — **merged #3077** | — (reads 0724) |
 | ORC-EM3 | Consent send refuses a cut-off address (CYAN) | — |
+| ORC-EM5 | Applicant emails are typed in 360 (D-ORC119): backfill + 0594 stamps the source | 0726 |
 | ORC-EM4 | Correct the 4 cut-off addresses above (owner asked 2026-12-05) through the audited driver PATCH, so each is a `driver.updated` row with `claimedEmail`. **Only after ORC-EM2 is on production**: before it, the next McLeod sweep writes the cut copy back. The 14 missing ones need the driver — the "Email to fix" filter is the office's list. | — |
 
 ### 2026-12-05 — ORC-EM2 merged (#3077), and where the email lives after DP5
@@ -84,3 +96,10 @@ field that refuses a cut domain by the shared rule and says, once changed, that 
 The email is not one of `DRIVER_OFFICE_FIELDS` because McLeod writes it; `SANCTIONED_DRIVER_EDITORS` did not
 grow. Desk and phone screenshots are in #3077. Next: ORC-EM4 once a release carries #3077 to production;
 ORC-EM3 is CYAN's.
+
+### 2026-12-06 — Q-ORC53 ruled (a), D-ORC119; ORC-EM5 = 0726
+
+`0726_applicant_email_is_typed_in_360.sql` (backfill + 0594's function stamps 'manual'), matrix
+`supabase/tests/applicant-email-source.test.mjs` ("an applicant's email from before 0724 becomes typed in 360",
+"⚠ a hired driver's email is never claimed by the backfill"). Migration-only PR; no reader changes, so it ships
+alone. Still open: ORC-EM3 (CYAN), ORC-EM4 (after a release carries #3077 and 0726 to production).
