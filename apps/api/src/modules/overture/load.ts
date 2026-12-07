@@ -18,7 +18,6 @@
  * uncompressed text is streamed and never held, and at most one 1,000-row batch is in memory at a time.
  */
 import { createHash } from "node:crypto";
-import { Readable } from "node:stream";
 import { createGunzip } from "node:zlib";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { CsvReader } from "./csv.js";
@@ -120,7 +119,9 @@ async function stage(
       if (batch.length === BATCH) await flush();
     }
   };
-  const text = Readable.from(gz).pipe(createGunzip());
+  // The whole verified download is already in memory, so it is written to the gunzip stream in one piece.
+  const text = createGunzip();
+  text.end(gz);
   text.setEncoding("utf8");
   for await (const chunk of text) await take(reader.push(chunk as string));
   await take(reader.end());
