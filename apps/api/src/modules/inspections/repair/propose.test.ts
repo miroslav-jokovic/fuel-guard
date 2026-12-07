@@ -12,7 +12,7 @@ import { proposeRepair, type UnitToPropose } from "./propose.js";
 const ZONE = "America/Chicago";
 const order = (o: Partial<UnitWorkOrder>): UnitWorkOrder => ({
   vehicleId: "v-1", trailerId: null, fleetpalId: "wo", reference: "WO-1", status: "OPEN",
-  openedAt: "2026-10-03T15:00:00Z", completedAt: null, description: null, jobs: [], jobComponents: [], ...o,
+  openedAt: "2026-10-03T15:00:00Z", completedAt: null, description: null, jobs: [], jobComponents: [], jobDescriptions: [], ...o,
 });
 const fleet = (orders: UnitWorkOrder[], vehicles = ["v-1"], trailers: string[] = []) => ({
   vehiclesInFleetpal: new Set(vehicles), trailersInFleetpal: new Set(trailers), orders,
