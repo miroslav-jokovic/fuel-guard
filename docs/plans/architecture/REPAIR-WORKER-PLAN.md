@@ -1,6 +1,6 @@
 # Repair workers — the orchestrator closes truck problems and their paperwork · 2026-12-06
 
-**Status:** PLAN, written 2026-12-06 on `origin/main`. **Owner rulings of 2026-12-07 are §4c (D-RW21–D-RW27); they win over §4–§7 where they differ.** It is built **switched off** (owner, 2026-12-06).
+**Status:** PLAN, written 2026-12-06 on `origin/main`. **Owner rulings of 2026-12-07 are §4c (D-RW21–D-RW27) and §4d (D-RW28–D-RW30: every question ruled as recommended, and the pre-build audit's seven corrections); they win over §4–§7 where they differ. APPROVED FOR BUILD 2026-12-07.** It is built **switched off** (owner, 2026-12-06).
 It is the third worker of the operations orchestrator, after idling and tires
 (`OPERATIONS-ORCHESTRATOR-PLAN.md` v2). The harness, Shadow/on switch, turns, wakes, outbox and
 driver channels are that plan's, and are not restated here. Shop search is
@@ -502,6 +502,109 @@ with the `repair_bills` purpose (D-RW22).
 - **Q-RW4:** answered (D-RW24).
 - **Q-RW5:** withdrawn (D-RW27).
 - **Q-RW6** to **Q-RW10:** open, as written above.
+
+---
+
+## 4d. Owner go-ahead and the pre-build audit, 2026-12-07 (D-RW28–D-RW30)
+
+**D-RW28 — The owner rules every open question as recommended.** Owner, 2026-12-07: *"Yes build as recommended and
+proposed, making sure that all solutions are assumptions free."*
+
+| Question | Ruling |
+|---|---|
+| **Q-RW6** | The AI may choose among code-ranked shops. REPAIR-SEARCH D-IRS5 is amended for that choice only. The licence red lines are unchanged |
+| **Q-RW7** | Hand-offs go to holders of maintenance-manage, from the matrix. Dispatchers also get hand-offs on their own trucks |
+| **Q-RW8** | A class goes `on` with 0 wrong writes on the full replay and hand-offs ≤ 30% in the first month |
+| **Q-RW9** | A credit invoice is always a hand-off in phase 1 |
+| **Q-RW10** | No fault-code database in this plan |
+| **Q-RW11** | (b): dispatchers stay derived; the admin adds and removes any mailbox |
+| **Q-RW12** | (a): per-person grants of named permissions, built once as a general capability (RW-W3) |
+| **Q-RW13** | Any amount above the approved estimate goes back to the approver (0% tolerance) |
+
+Q-RW3 stays open: the test write waits for FleetPal's write access (D-RW26) **and** a test unit (A5).
+
+**D-RW29 — The pre-build audit.** Every claim the lanes will build on was checked against `origin/main` (newest migration 0731)
+and production (read-only) on 2026-12-07. Five claims in §4–§4c were wrong or incomplete. Each correction below
+replaces the text it names.
+
+- **A1 — `arithmeticWitness` cannot check a bill.**
+  - It is the BOL weight-and-count witness. It takes two readers' `ShippingDocument`s, and `judgeWeights` and
+    `judgeCounts` work on `grossWeightLb` and `netWeightLb` (`document-reading/evidence/arithmeticWitness.ts:62`).
+  - D-RW4's "with the existing `arithmeticWitness`" is withdrawn. The bill check is a **new pure function** in
+    `packages/shared` (lane B), `repairBillArithmetic`:
+    - lines + fees + tax − discounts = total, within $0.01 per printed line;
+    - it returns "adds up / does not / cannot tell".
+  - Only "adds up" may be drafted without a hand-off.
+- **A2 — a new profile needs a migration.**
+  - `document_reads.profile` has a CHECK listing exactly four profiles: `shipping_document`,
+    `roadside_inspection_report`, `compliance_paper`, `mvr_report`.
+  - `repair_bill` therefore means two things:
+    1. an entry in `DOCUMENT_PROFILES` (`packages/shared/src/documentReadingContract.ts`);
+    2. **a migration widening that CHECK.** This is a changed CHECK, so the first code that writes the profile
+       ships in a later merge (`lint:migration-ordering`).
+  - New step **RW-B1a** (lane B, migration only).
+- **A3 — the mail gateway has never run in production.**
+  - On 2026-12-07 production had `mail_gateway_config` 0 rows, `mail_gateway_mailboxes` 0, `mail_gateway_cycles`
+    0, `broker_mail_messages` 0.
+  - It waits on IT's P0 in BROKER-MAIL-READER-PLAN (badges, scope groups, canary). Simo's list has been written since
+    2026-11-24.
+  - **So reading Thomas's bills live waits on P0.** This is new blocker **RB7**, and the owner is handling it
+    ("I am working on it", 2026-12-07).
+  - Nothing else waits on it: the replay corpus comes from FleetPal's own invoices (RW-B0), not from mail.
+  - The older Graph app (EFS, Pilot) does run in production (`pilot_bill_mails` 3 rows). It is **not** used for bills,
+    so bills never go around the scoped gateway (D-RW23).
+- **A4 — how a bill's bytes leave the gateway.**
+  - The gateway holds only a Postgres login: role `mail_gateway`, door functions, `statement_timeout 15s`,
+    `connection limit 3` (0643; `apps/mail-gateway/src/lambda.ts:47`). It holds no storage key, on purpose
+    (D-BMR15).
+  - D-RW23 never said how the bytes reach document-reading. That is now **Q-RW14**:
+    - (a) a new door function `mailgw_record_attachment` writes the bytes into a short-lived
+      `mail_attachment_inbox` table (bytea; size cap 25 MB, matching `graphFolder.ts`'s `MAX_PDF_BYTES`; one row
+      per message × attachment SHA-256; purged once intake has taken it). An API worker moves the bytes into
+      document intake (`intakeStoredBytes`) and opens the bill run.
+    - (b) give the gateway a storage key. This widens the one isolated credential D-BMR15 keeps small.
+    - (c) have the API's older Graph app read Thomas's folder. That is a second, unscoped reader.
+  - *Rec and coordinator's ruling under D-RW28:* **(a)**.
+  - RW-M2 must prove a 25 MB attachment lands inside the role's 15 s timeout. If it does not, only that function gets
+    a longer `statement_timeout`, which is named in its migration.
+  - The largest bill-like PDF measured so far is 4.3 MB (Pilot INV-59656).
+- **A5 — FleetPal has no test unit.**
+  - No `fleetpal_units` row has "test" in its number or name (2026-12-07).
+  - RW-F0 needs a person to **create one test unit in FleetPal** (owner list, §8).
+- **A6 — how a per-person grant fits the existing check.**
+  - A named permission is answered by `effectivePermission(role, key, grants)`, over grants that
+    `loadPermissionGrants` reads from `org_role_permissions` on every request (`org/namedPermissionGate.ts`).
+    Production holds 0 rows there, so every role is on its defaults.
+  - RW-W3 adds the person's own grants to **that same read and that same function**, so every gate
+    (`requireNamedPermission`, its boolean twin, `callerPermissions`) answers per person with no second check.
+  - A narrowed API token is still refused (D-API18).
+- **A7 — migration numbers.** Main's newest is `0731_trailer_air_days.sql`; production is at `0730`. **The next free
+  number is 0732.** Lanes re-check before every push.
+
+Checked and true (kept as written):
+- `ops_playbook_settings.limits` is jsonb.
+- Follow-ups cases with `play:<key>:<reason>` rule keys in category `maintenance` already exist in production
+  (`play:trailer_tires:limit_breach`).
+- `/shop/work-orders` is surface `maintenance.work-orders`.
+- `intakeStoredBytes` and `readOfBytes` are exported by document-reading.
+- `pilot_bill_mails` (0644) is the ledger pattern.
+- FleetPal's write paths and required fields (M16) come from the live document, 2026-12-06.
+
+**D-RW30 — Steps added or changed by the audit** (these replace the §5/§4c rows they name):
+
+| Step | Lane | What | Waits on | Proven by |
+|---|---|---|---|---|
+| **RW-B1a** | B | **Migration only:** `document_reads.profile` CHECK gains `repair_bill` | — | Matrix: a `repair_bill` read inserts; an unknown profile is still refused |
+| **RW-B1** | B | *(changed)* `repair_bill` in `DOCUMENT_PROFILES`, its schema, prompt, criticality, plus `repairBillArithmetic` in shared | B0, B1a **on staging** | Replay per-field rate logged; arithmetic unit tests: adds up, off by a cent per line, missing tax line → "cannot tell", every non-adding fixture refused |
+| **RW-M1** | M | *(changed)* adds `mail_attachment_inbox` + `mailgw_record_attachment` (Q-RW14 (a)) to the mailbox-list migration | — | Matrix: only `mail_gateway` writes the inbox, only for a `repair_bills` mailbox; a second write of the same SHA-256 is a no-op; `rls.test.mjs` pins the table |
+| **RW-M2** | M | *(changed)* plus the 25 MB timing proof (A4) and the API worker that moves inbox bytes into intake and purges the row | M1 on staging | Recorder test: inbox row → intake → purged; a failed intake keeps the row for retry |
+
+**Blockers added to §8:**
+
+| # | Blocker | Removed by | Owner action? |
+|---|---|---|---|
+| RB7 | The mail gateway has never run in production; it waits on IT's P0 | P0 done by IT (Simo) | Yes, in progress |
+| RB8 | No FleetPal test unit for RW-F0 | A person creates one in FleetPal | Yes |
 
 ---
 
