@@ -23,6 +23,7 @@ import { startDocumentsTier } from "./samsaraDocumentsSync.js";
 import { startHosClocksTier } from "./hosClocksFeed.js";
 import { startTrailerPairingTier } from "./samsaraTrailerSync.js";
 import { startTirePressureTier } from "./tirePressureFeed.js";
+import { startTrailerAirTier } from "./trailerAirSync.js";
 
 /**
  * Tier 5 — PER-FILL TELEMATICS (SAM-S3, D-SAM1). The tier that stops the collection hole growing.
@@ -450,6 +451,7 @@ export function startSamsaraScheduler(env: Env): void {
   if (env.SAMSARA_HOS_CLOCKS_SYNC_MINUTES > 0) startHosClocksTier(env);
   if (env.SAMSARA_TRAILER_PAIRING_SYNC_HOURS > 0) startTrailerPairingTier(env);
   if (env.SAMSARA_TIRES_SYNC_MINUTES > 0) startTirePressureTier(env); // ORC-P3: truck TPMS → baselines + episodes
+  if (env.SAMSARA_TRAILER_AIR_SYNC_HOURS > 0) startTrailerAirTier(env); // ORC-T1 TA-2: trailer ATIS lamp → trailer_air_days
   startRetentionTier(env);
   // Reads what the tiers above recorded and says so when one of them has stopped delivering.
   startFeedAlarmTier(env);

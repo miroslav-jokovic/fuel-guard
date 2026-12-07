@@ -4369,6 +4369,17 @@
         "why": "new in 0720 (ORC-T1, D-ORC21.2): one row per truck tire low-pressure episode \u2014 two low readings at least ten minutes apart, dropouts (0 psi) never open one. The tires playbook's signal (D-ORC7), so kept like idle_episodes. Expected a handful a day across ~57 reporting trucks; budget 50 leaves room for a cold morning."
       }
     },
+    "trailer_air_days": {
+      "module": "samsara",
+      "layer": "derived",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": 250,
+        "why": "new in 0731 (ORC-T1 trailers, orchestrator-log 2026-12-06-ORC-T1-trailer-tire-data.md \u00a75/\u00a78): one row per trailer per Central day of ATIS lamp facts derived from atisLamp, trailerVoltage and gpsSpeed; raw readings are never stored. ~185 reporting trailers a day (~68k rows a year, a few hundred bytes each). Kept: the per-trailer leak history the shop reads, and too small to need a window."
+      }
+    },
     "tire_sensor_states": {
       "module": "samsara",
       "layer": "derived",

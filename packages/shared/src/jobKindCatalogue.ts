@@ -45,6 +45,7 @@ export const JOB_KIND_CATALOGUE = {
   warning_desk: { label: "Collecting Samsara warnings for follow-up", area: "telematics" },
   sync_documents: { label: "Syncing driver documents from Samsara", area: "documents" },
   sync_odometer: { label: "Syncing odometer readings from Samsara", area: "telematics" },
+  sync_trailer_air: { label: "Reading trailer tire air (ATIS lamp) from Samsara", area: "telematics" },
   idle_engine: { label: "Working out idle hours and stops", area: "telematics" },
   sync_hos: { label: "Syncing hours of service from Samsara", area: "telematics" },
   sync_stats: { label: "Syncing truck readings from Samsara", area: "telematics" },

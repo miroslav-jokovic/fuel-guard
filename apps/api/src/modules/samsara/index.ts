@@ -123,6 +123,7 @@ export { readSamsaraFeedHealth, type SamsaraFeedHealthResult } from "./samsaraFe
 // Truck tire pressure (OPERATIONS-ORCHESTRATOR-PLAN ORC-P3): the TPMS poll's reads for the `tires` playbook, and the
 // ATIS lamp episodes for `trailer_tires` — the warning desk's own episodes, read, never collected twice.
 export { syncTirePressure, TIRE_PRESSURE_FEED, type TirePressureSyncResult } from "./tirePressureFeed.js";
+export { syncTrailerAir, type TrailerAirSyncResult } from "./trailerAirSync.js";
 export { readTirePositions, readTireEpisodes, type TirePositionRead, type TireEpisodeRead } from "./tirePressureReads.js";
 export { readTireSignals, type TireSignalReads } from "./tireSignalReads.js";
 export { readAtisLampEpisodes } from "./warnings/warningReads.js";
