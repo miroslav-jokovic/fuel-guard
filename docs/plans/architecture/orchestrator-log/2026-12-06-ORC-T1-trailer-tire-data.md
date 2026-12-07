@@ -204,3 +204,8 @@ p90 is 7.5 min, so the 15-minute line sits clear of normal top-ups. A trailer's 
 (`SAMSARA_TRAILER_AIR_SYNC_HOURS`, 0 disables). A trailer gets a day's row when its lamp reported that day, and a
 lamp trailer with no 360 trailer row is counted as `unmapped` in the job's stats. Next, **TA-2b**: the Samsara feed
 health card and the freshness alarm get a `trailer_air` feed. After that, **TA-3** (cases).
+
+Dry run of the real job (TA-2) against live Samsara at 2026-12-06 23:00Z, with the database writes recorded and not
+sent: 30 days, 122 lamp trailers (1 unmapped), 3,577 trailer-days, 150 requests, ~10 min, 365 MB heap. Its 14-day
+verdict: `leak` on 537632 (19 finished refills, median 87 min); `refillNeverFinishes` on R536320, 537025, R539013 and
+537640. That matches the scratch replay above; 537640 is added because the window now runs through 12-06.
