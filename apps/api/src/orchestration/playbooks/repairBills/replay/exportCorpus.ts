@@ -79,7 +79,7 @@ async function main(): Promise<void> {
   for (const id of new Set(rows.flatMap((r) => r.jobs.flatMap((j) => (j.componentId ? [j.componentId] : []))))) {
     for (let attempt = 1; ; attempt += 1) {
       try { codes.set(id, (await source.componentCodes([id])).get(id) ?? null); break; } catch (e) {
-        if (attempt === 3) throw new Error(`FleetPal did not answer for component ${id}: ${e instanceof Error ? e.message : e}`);
+        if (attempt === 3) throw new Error(`FleetPal did not answer for component ${id}: ${e instanceof Error ? e.message : e}`, { cause: e });
       }
     }
   }
