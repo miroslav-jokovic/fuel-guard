@@ -36,7 +36,7 @@ const fixtureHash = () =>
     {
       vehiclesInFleetpal: new Set(["v-1"]),
       trailersInFleetpal: new Set(),
-      orders: [{ vehicleId: "v-1", trailerId: null, fleetpalId: "wo-1", reference: "WO-1", status: "OPEN", openedAt: "2026-10-07T15:00:00Z", completedAt: null, description: "DOT", jobs: ["Brake chamber"], jobComponents: ["c-brake"] }],
+      orders: [{ vehicleId: "v-1", trailerId: null, fleetpalId: "wo-1", reference: "WO-1", status: "OPEN", openedAt: "2026-10-07T15:00:00Z", completedAt: null, description: "DOT", jobs: ["Brake chamber"], jobComponents: ["c-brake"], jobDescriptions: [null] }],
     },
     ZONE,
   ).sha256;

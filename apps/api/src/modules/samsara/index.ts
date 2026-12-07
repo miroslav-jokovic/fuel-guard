@@ -24,6 +24,7 @@ export { syncDriversFromSamsara } from "./samsaraDriverSync.js";
 // every page as Samsara sent it, so `inspections` hashes bytes, not our parse of them.
 export { makeSamsaraRawFetcher, type SamsaraRawAnswer, type SamsaraRawFetcher } from "./lib/samsaraEvidence.js";
 export { loadSamsaraToken } from "./lib/samsaraToken.js";
+export { fetchReadingHistory, type ReadingHistoryRow } from "./readingHistory.js";
 // The read governor's deferral (D-ORC16, ORC-M4): a playbook reads inside `withSamsaraDeferral`, and a 429 or
 // a spent bucket surfaces as `SamsaraDeferral` for lane K's K6 to map to `deferred` (D-ORC38).
 export { samsaraDeferralOf, SamsaraDeferredError, withSamsaraDeferral, type SamsaraDeferral } from "./lib/samsaraGovernor.js";

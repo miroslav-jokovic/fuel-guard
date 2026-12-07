@@ -31,6 +31,11 @@ export interface UnitWorkOrder {
   jobs: string[];
   /** FleetPal's component id on each job (`fleetpal_jobs.component`, an opaque id — resolve to a VMRS code). */
   jobComponents: string[];
+  /**
+   * Each job's own description, in job order (null where the shop wrote none). Where the shop says WHAT happened to a
+   * part ("LRO tire is flat, bolt in tire") — the tire replay's labels read it (ORC-T1 v2 T1-7) and never store it.
+   */
+  jobDescriptions: Array<string | null>;
 }
 
 export interface UnitWorkOrderIndex {
@@ -102,12 +107,14 @@ export async function readWorkOrdersOnUnits(
 
   const jobsOf = new Map<string, string[]>();
   const componentsOf = new Map<string, string[]>();
+  const descriptionsOf = new Map<string, Array<string | null>>();
   for (const ids of chunks(orders.map((o) => o.fleetpal_id))) {
-    const jobs = await fetchAllPaged<{ work_order_fleetpal_id: string; name: string | null; component: string | null }>((from, to) =>
-      admin.from("fleetpal_jobs").select("work_order_fleetpal_id, name, component").eq("org_id", orgId).in("work_order_fleetpal_id", ids).order("id").range(from, to),
+    const jobs = await fetchAllPaged<{ work_order_fleetpal_id: string; name: string | null; component: string | null; description: string | null }>((from, to) =>
+      admin.from("fleetpal_jobs").select("work_order_fleetpal_id, name, component, description").eq("org_id", orgId).in("work_order_fleetpal_id", ids).order("id").range(from, to),
     );
     for (const j of jobs) {
       if (j.name) jobsOf.set(j.work_order_fleetpal_id, [...(jobsOf.get(j.work_order_fleetpal_id) ?? []), j.name]);
+      descriptionsOf.set(j.work_order_fleetpal_id, [...(descriptionsOf.get(j.work_order_fleetpal_id) ?? []), j.description]);
       if (j.component) componentsOf.set(j.work_order_fleetpal_id, [...(componentsOf.get(j.work_order_fleetpal_id) ?? []), j.component]);
     }
   }
@@ -125,6 +132,7 @@ export async function readWorkOrdersOnUnits(
       description: o.description,
       jobs: jobsOf.get(o.fleetpal_id) ?? [],
       jobComponents: componentsOf.get(o.fleetpal_id) ?? [],
+      jobDescriptions: descriptionsOf.get(o.fleetpal_id) ?? [],
     });
   }
   return out;
