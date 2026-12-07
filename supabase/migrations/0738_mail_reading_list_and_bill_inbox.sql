@@ -93,7 +93,7 @@ create table if not exists public.mail_gateway_list (
 );
 alter table public.mail_gateway_list enable row level security;
 comment on table public.mail_gateway_list is
-  '0734 RW-M1 (REPAIR-WORKER-PLAN D-RW22): the admin''s edits to the mail gateway''s list — mailboxes ADDED with their purposes (broker_mail, repair_bills) and mailboxes REMOVED (derived or added). Dispatchers are derived, not stored here. Written only by mail_gateway_set_mailbox / mail_gateway_remove_mailbox; no role may write it directly. Service-role only.';
+  '0738 RW-M1 (REPAIR-WORKER-PLAN D-RW22): the admin''s edits to the mail gateway''s list — mailboxes ADDED with their purposes (broker_mail, repair_bills) and mailboxes REMOVED (derived or added). Dispatchers are derived, not stored here. Written only by mail_gateway_set_mailbox / mail_gateway_remove_mailbox; no role may write it directly. Service-role only.';
 
 create table if not exists public.mail_gateway_list_events (
   id              uuid primary key default gen_random_uuid(),
@@ -108,7 +108,7 @@ create table if not exists public.mail_gateway_list_events (
 alter table public.mail_gateway_list_events enable row level security;
 create index if not exists mail_gateway_list_events_org_idx on public.mail_gateway_list_events (org_id, at desc);
 comment on table public.mail_gateway_list_events is
-  '0734 RW-M1 (D-RW22): append-only record of every change to the mail gateway''s list — who added, changed, removed or restored which mailbox, with which purposes. Written only by the two list functions. Service-role only.';
+  '0738 RW-M1 (D-RW22): append-only record of every change to the mail gateway''s list — who added, changed, removed or restored which mailbox, with which purposes. Written only by the two list functions. Service-role only.';
 
 create or replace function public.guard_mail_gateway_list_events_append_only()
 returns trigger language plpgsql as $$
@@ -147,7 +147,7 @@ create table if not exists public.mail_attachment_inbox (
 alter table public.mail_attachment_inbox enable row level security;
 create index if not exists mail_attachment_inbox_recorded_idx on public.mail_attachment_inbox (org_id, recorded_at);
 comment on table public.mail_attachment_inbox is
-  '0734 RW-M1 (REPAIR-WORKER-PLAN Q-RW14 (a)): a repair bill''s PDF or image, on its way from the mail gateway to document intake. Written only by mailgw_record_attachment for a repair_bills mailbox; the API''s mover (RW-M2) hands each row to intake and deletes it. Max 25 MB. Service-role only.';
+  '0738 RW-M1 (REPAIR-WORKER-PLAN Q-RW14 (a)): a repair bill''s PDF or image, on its way from the mail gateway to document intake. Written only by mailgw_record_attachment for a repair_bills mailbox; the API''s mover (RW-M2) hands each row to intake and deletes it. Max 25 MB. Service-role only.';
 
 -- ── 4. the list, in one function ────────────────────────────────────────────────────────────────
 -- Dispatcher mailboxes now honour an address-keyed removal too: `left_out` covers both kinds of "on purpose".
@@ -491,10 +491,10 @@ grant execute on function public.mail_gateway_set_mailbox(uuid, uuid, text, text
 grant execute on function public.mail_gateway_remove_mailbox(uuid, uuid, text, boolean) to service_role;
 
 comment on function public.mailgw_record_attachment(uuid, text, text, timestamptz, text, text, bytea) is
-  '0734 RW-M1 (Q-RW14 (a)): one PDF or image attachment of a repair_bills mailbox''s message into mail_attachment_inbox; SHA-256 computed here; the same (message, SHA-256) twice is a no-op. Executable only by mail_gateway.';
+  '0738 RW-M1 (Q-RW14 (a)): one PDF or image attachment of a repair_bills mailbox''s message into mail_attachment_inbox; SHA-256 computed here; the same (message, SHA-256) twice is a no-op. Executable only by mail_gateway.';
 comment on function public.mailgw_mailbox_list(uuid) is
-  '0734 RW-M1 (D-RW22): every mailbox the mail gateway reads — derived dispatchers (broker_mail) and admin-added mailboxes, minus removed ones — with owner and purposes. service_role (Settings) and the door functions.';
+  '0738 RW-M1 (D-RW22): every mailbox the mail gateway reads — derived dispatchers (broker_mail) and admin-added mailboxes, minus removed ones — with owner and purposes. service_role (Settings) and the door functions.';
 comment on function public.mail_gateway_set_mailbox(uuid, uuid, text, text[], uuid) is
-  '0734 RW-M1 (D-RW22): the admin adds a mailbox to the mail gateway''s list, or changes an added one; audited in mail_gateway_list_events. service_role only, after the API''s admin check.';
+  '0738 RW-M1 (D-RW22): the admin adds a mailbox to the mail gateway''s list, or changes an added one; audited in mail_gateway_list_events. service_role only, after the API''s admin check.';
 comment on function public.mail_gateway_remove_mailbox(uuid, uuid, text, boolean) is
-  '0734 RW-M1 (D-RW22): the admin removes any mailbox from the list, or takes the removal back; audited in mail_gateway_list_events. service_role only, after the API''s admin check.';
+  '0738 RW-M1 (D-RW22): the admin removes any mailbox from the list, or takes the removal back; audited in mail_gateway_list_events. service_role only, after the API''s admin check.';

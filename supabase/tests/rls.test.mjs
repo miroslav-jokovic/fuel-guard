@@ -2525,7 +2525,7 @@ async function main() {
         `insert into mail_gateway_mailboxes (org_id, mailbox) values ('${org}', 'rls@example.com') on conflict do nothing;` +
         `insert into mail_gateway_cursors (org_id, mailbox, folder_id, folder_role, delta_link) ` +
         `values ('${org}', 'rls@example.com', 'rls-folder', 'inbox', 'https://graph.microsoft.com/rls');`,
-      // 0734 (RW-M1, REPAIR-WORKER-PLAN D-RW22): an added mailbox must carry a purpose (kind = 'added' iff purposes
+      // 0738 (RW-M1, REPAIR-WORKER-PLAN D-RW22): an added mailbox must carry a purpose (kind = 'added' iff purposes
       // are not empty) and names the admin who added it — a cross-column rule the generic seeder cannot meet. An
       // inbox row's size must equal its bytes' length, and its type is PDF or an image.
       mail_gateway_list: (org) =>

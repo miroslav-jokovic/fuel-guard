@@ -1,8 +1,8 @@
-// Silvicom 360 — the mail gateway's database door (migrations 0643, 0656 and 0734, BROKER-MAIL-READER-PLAN.md D-BMR3).
+// Silvicom 360 — the mail gateway's database door (migrations 0643, 0656 and 0738, BROKER-MAIL-READER-PLAN.md D-BMR3).
 //
 // The gateway logs in as `mail_gateway`. The promise is that this login can execute exactly the nine
 // mailgw_* door functions (six since 0643, the two draft functions since 0656, the repair-bill attachment
-// since 0734 — its behaviour is mail-reading-list.test.mjs's) and touch NO table — and that the functions themselves refuse what the
+// since 0738 — its behaviour is mail-reading-list.test.mjs's) and touch NO table — and that the functions themselves refuse what the
 // gateway must not do: name a mailbox off the derived list, write outside its lease, keep an internal
 // message, close a thread on unrelated mail, or keep running once the canary has opened.
 //

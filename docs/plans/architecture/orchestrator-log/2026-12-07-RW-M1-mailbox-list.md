@@ -1,11 +1,11 @@
 # RW-M1 — the mail gateway's one list with purposes, and the repair-bill inbox · 2026-12-07
 
 Lane M (Chat 2), REPAIR-WORKER-PLAN §4c D-RW22/D-RW23, §4d D-RW29 A4 / Q-RW14 (a), D-RW30's RW-M1 row.
-Migration **0734** (number reserved by MAIN). Migration-only PR; nothing reads the new objects from app code yet.
+Migration **0738** (number assigned by MAIN; reserved as 0734, renumbered by MAIN on 2026-12-07 after 0735 merged first). Migration-only PR; nothing reads the new objects from app code yet.
 
 ## What was built
 
-`supabase/migrations/0734_mail_reading_list_and_bill_inbox.sql`:
+`supabase/migrations/0738_mail_reading_list_and_bill_inbox.sql`:
 
 - **`mail_gateway_list`** — the admin's edits: mailboxes `added` with purposes (`broker_mail`, `repair_bills`) and
   mailboxes `removed` (derived or added). Dispatchers stay derived (Q-RW11 (b)); they are not copied here.
