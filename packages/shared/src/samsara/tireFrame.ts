@@ -14,7 +14,7 @@
  *    hand-kept make list, so a retrofit brand nobody has proven stays `unknown` and is judged in percent only.
  */
 import { KPA_PER_PSI } from "./tirePressure.js";
-import { TIRE_FLAT_MAX_KPA, type TireEncoding } from "./tireSignal.js";
+import { TIRE_FLAT_CONFIRM_COUNT, TIRE_FLAT_MAX_KPA, type TireEncoding } from "./tireSignal.js";
 
 const psi = (p: number) => p * KPA_PER_PSI;
 const median = (xs: readonly number[]): number | null => {
@@ -139,6 +139,24 @@ export function encodingFromFlat(run: TireFlatRun): Exclude<TireEncoding, "unkno
   if (run.baroKpa === null || run.kpa.length < TIRE_ABSOLUTE_FLAT_READINGS) return null;
   const parked = run.kpa.every((k) => k <= TIRE_FLAT_MAX_KPA && Math.abs(k - run.baroKpa!) <= TIRE_ABSOLUTE_FLAT_BAND_KPA);
   return parked ? "absolute" : null;
+}
+
+/**
+ * The same proof read from a position's fold state (what the collector keeps between polls: the run's length and
+ * its newest reading, not every reading). Only while the NEWEST reading is itself a flat measurement: a dropout
+ * after a flat leaves `lastKpa` at 0, and that zero is a sensor that did not answer, not a tire at zero — measured
+ * on the 2026-12-06 replay, where one such dropout on an absolute International (842) read as "gauge" and would
+ * have cost every truck of its model its inherited encoding. Gauge needs TIRE_FLAT_CONFIRM_COUNT flat readings, the
+ * newest near zero; absolute needs a run of TIRE_ABSOLUTE_FLAT_READINGS still parked at the barometer.
+ */
+export function encodingFromFlatState(
+  s: { flatCount: number; dropoutCount: number; lastKpa: number | null },
+  baroKpa: number | null,
+): Exclude<TireEncoding, "unknown"> | null {
+  if (s.dropoutCount > 0 || s.flatCount < TIRE_FLAT_CONFIRM_COUNT || s.lastKpa === null) return null;
+  if (s.lastKpa <= TIRE_GAUGE_FLAT_MAX_KPA) return "gauge";
+  if (s.flatCount >= TIRE_ABSOLUTE_FLAT_READINGS && baroKpa !== null && Math.abs(s.lastKpa - baroKpa) <= TIRE_ABSOLUTE_FLAT_BAND_KPA) return "absolute";
+  return null;
 }
 
 export interface TruckEncoding {

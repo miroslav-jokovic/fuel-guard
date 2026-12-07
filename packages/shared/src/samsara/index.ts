@@ -178,3 +178,4 @@ export type { TireBand, TirePositionState, TireEpisode, TireReading, TireFoldRes
 export * from "./tireSignal.js";
 export * from "./tireFrame.js";
 export * from "./tireStateSchema.js";
+export * from "./tirePoll.js";
