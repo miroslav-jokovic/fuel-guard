@@ -287,5 +287,5 @@ ok("a browser role can neither write the list nor its events (RLS, no policy)",
 ok("the gateway cannot call the admin's door", (await gw(`select mail_gateway_set_mailbox('${ORG}', '${U.adm}', 'x@carrier.com', '{repair_bills}', null)`)).error === "42501");
 
 await db.close();
-console.log(`\nRESULT mail-reading-list: ${pass} passed, ${fail} failed`);
+console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
