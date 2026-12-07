@@ -68,8 +68,11 @@ export interface DriverConsentRosterRow {
   progress: DriverConsentProgress;
   texts: ContactConsentNow["texts"];
   calls: ContactConsentNow["calls"];
-  /** How an `agreed` driver agreed: the signed form, else a yes recorded by the office. Null otherwise. */
-  agreedBy: "form" | "phone" | null;
+  /**
+   * How an `agreed` driver agreed: the signed form; the owner's attestation for a company driver (D-ORC121, method
+   * `attested` on a standing grant); else a yes recorded by the office. Null otherwise.
+   */
+  agreedBy: "form" | "attested" | "phone" | null;
   signedAt: string | null;
   sentAt: string | null;
   openedAt: string | null;
@@ -78,6 +81,10 @@ export interface DriverConsentRosterResponse {
   drivers: DriverConsentRosterRow[];
 }
 
+/** A standing grant the owner's attestation wrote (D-ORC121), on either channel. */
+const attestedNow = (now: ContactConsentNow): boolean =>
+  (now.texts === "granted" && now.textsMethod === "attested") || (now.calls === "granted" && now.callsMethod === "attested");
+
 export function driverConsentRosterRow(driverId: string, now: ContactConsentNow, link: DriverConsentLinkFacts | null, at: Date): DriverConsentRosterRow {
   const progress = driverConsentProgress(now, link, at);
   return {
@@ -85,7 +92,7 @@ export function driverConsentRosterRow(driverId: string, now: ContactConsentNow,
     progress,
     texts: now.texts,
     calls: now.calls,
-    agreedBy: progress !== "agreed" ? null : link?.signedAt ? "form" : "phone",
+    agreedBy: progress !== "agreed" ? null : link?.signedAt ? "form" : attestedNow(now) ? "attested" : "phone",
     signedAt: link?.signedAt ?? null,
     sentAt: link?.email?.at ?? null,
     openedAt: link?.openedAt ?? null,

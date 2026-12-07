@@ -5,6 +5,7 @@
 // IP; another carrier's driver is refused; the table is append-only for every role except the roster merge's
 // `driver_id` move; the applicant purge refuses (PA011) rather than lose one; RLS is on with no client policy.
 // 0722: the fact may name which of our numbers it came through, is checked, and is never edited.
+// 0730 (D-ORC121): `attested` grants — the owner's word for a company driver's consent — name who attested, and only grant.
 // And 0702's opt-outs: `calls` is a channel, `call` and `reply` are sources that can only opt out.
 import { PGlite } from "@electric-sql/pglite";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
@@ -89,6 +90,16 @@ ok("a channel other than texts or calls is refused (23514)", (await tryGrant({ c
 ok("a grant without its words' version is refused (23514)", (await tryGrant({ words_version: null })) === "23514");
 ok("empty words are refused (23514)", (await tryGrant({ words: "  " })) === "23514");
 ok("a verbal grant nobody recorded is refused (23514)", (await tryGrant({ recorded_by: null })) === "23514");
+
+// ── 0730 (D-ORC121): the owner's attestation of a company driver's consent ─────────────────────────
+const ATTESTED = { method: "attested", words: "I confirm, for Carrier: this driver is a W-2 employee …", words_version: "driver-employment-attested-2026-12-07" };
+ok("an attested texts grant naming who attested it is recorded (0730)", (await tryGrant(ATTESTED)) === null);
+ok("an attested calls grant is its own row (0730)", (await tryGrant({ ...ATTESTED, channel: "calls" })) === null);
+ok("an attestation nobody vouches for is refused (23514)", (await tryGrant({ ...ATTESTED, recorded_by: null })) === "23514");
+ok("an attestation without its words' version is refused (23514)", (await tryGrant({ ...ATTESTED, words_version: null })) === "23514");
+ok("an attestation cannot revoke (23514): only the driver's own word takes consent away",
+  (await tryGrant({ ...ATTESTED, state: "revoked", words_version: null })) === "23514");
+ok("an attestation is not a signature: an IP on it is refused (23514)", (await tryGrant({ ...ATTESTED, ip: "203.0.113.7" })) === "23514");
 
 // ── 0722 (D-ORC93): which of our numbers the fact came through ──────────────────────────────────────
 ok("a grant may name our number it came through (D-ORC93, 0722)", (await tryGrant({ via_number: "+18775030525" })) === null);

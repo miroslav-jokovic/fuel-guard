@@ -87,6 +87,10 @@ const names = (xs: readonly DriverConsentSkip[]) => xs.map((x) => x.name).join("
             Not sent again: {{ plan.data.value.waiting }} already emailed a link that still works, and
             {{ plan.data.value.signed }} who signed. Use Send form on a driver's page to send one of them a new link.
           </p>
+          <!-- D-ORC121: company drivers the owner recorded, and yeses taken by phone, are not asked to sign. -->
+          <p v-if="plan.data.value.agreed" class="mt-2" data-test="consent-bulk-agreed">
+            Not sent: {{ plan.data.value.agreed }} who already agreed — company drivers recorded by the owner, or a yes taken by phone.
+          </p>
         </section>
       </template>
       <!-- ORC-CN1d: lane Orange's rule. Each name opens the driver's page, where the email is fixed. -->

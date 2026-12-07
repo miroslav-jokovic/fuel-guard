@@ -9,10 +9,10 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 |---|---:|
 | within its scopes | 605 |
 | any signed-in token | 46 |
-| full-access only | 344 |
+| full-access only | 346 |
 | refused | 18 |
 | not by token | 95 |
-| **all** | **1108** |
+| **all** | **1110** |
 
 - **within its scopes** — the route asks for sections; a token's Read/Write grid narrows them.
 - **any signed-in token** — no section or role gate in front of the route; the handler may still decide.
@@ -21,7 +21,7 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 - **not by token** — public, or authenticated by its own credential.
 - **confirmed action** — also asks for the password step-up; a token passes only with "may perform confirmed actions".
 
-## Role-gated: full-access tokens only (344)
+## Role-gated: full-access tokens only (346)
 
 This list may only shrink (D-API18). Moving a route from a role gate to `requireSection` takes it off the list and opens it to scoped tokens.
 
@@ -49,6 +49,8 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | PUT | `/api/broker-mail/mailboxes/:userId/left-out` | `module` `section(settings/manage)` `screen(admin.settings.broker-mail)` | full-access only |
 | PUT | `/api/broker-mail/settings` | `module` `section(settings/manage)` `screen(admin.settings.broker-mail)` | full-access only |
 | GET | `/api/broker-mail/week` | `module` `section(settings/manage)` `screen(admin.settings.broker-mail)` | full-access only |
+| POST | `/api/driver-consent/attest` | `adminOnly(drivers.consent-attestation)` | full-access only |
+| POST | `/api/driver-consent/attest/plan` | `adminOnly(drivers.consent-attestation)` | full-access only |
 | POST | `/api/drug-alcohol/order` | `role[admin,recruiter,safety_manager]` | full-access only |
 | POST | `/api/drug-alcohol/order/:requestId/close` | `role[admin,recruiter,safety_manager]` | full-access only |
 | POST | `/api/drug-alcohol/order/:requestId/close/preview` | `role[admin,recruiter,safety_manager]` | full-access only |
@@ -372,7 +374,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | PUT | `/api/surface-access/user` | `role[admin]` `step-up` | full-access only · confirmed action |
 | GET | `/api/surface-access/user/:userId` | `role[admin]` | full-access only |
 
-## Every route (1108)
+## Every route (1110)
 
 | Method | Path | Gates | Token |
 |---|---|---|---|
@@ -541,6 +543,8 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/driver-consent/:driverId/send` | `anySection(dispatch/manage | safety/manage)` | within its scopes |
 | POST | `/api/driver-consent/:driverId/stop` | `anySection(dispatch/view | safety/view)` | within its scopes |
 | POST | `/api/driver-consent/:driverId/verbal` | `anySection(dispatch/manage | safety/manage)` | within its scopes |
+| POST | `/api/driver-consent/attest` | `adminOnly(drivers.consent-attestation)` | full-access only |
+| POST | `/api/driver-consent/attest/plan` | `adminOnly(drivers.consent-attestation)` | full-access only |
 | POST | `/api/driver-consent/forms/plan` | `anySection(dispatch/manage | safety/manage)` | within its scopes |
 | POST | `/api/driver-consent/forms/send` | `anySection(dispatch/manage | safety/manage)` | within its scopes |
 | GET | `/api/driver-consent/roster` | `anySection(dispatch/view | safety/view)` | within its scopes |

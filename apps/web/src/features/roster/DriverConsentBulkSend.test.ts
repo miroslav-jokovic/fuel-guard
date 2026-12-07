@@ -18,6 +18,7 @@ const PLAN: DriverConsentBulkPlan = {
   withoutPhone: [{ driverId: "c", name: "Cal Cole" }],
   waiting: 3,
   signed: 4,
+  agreed: 0,
 };
 const seen = vi.hoisted(() => ({ scope: null as unknown as Ref<DriverConsentBulkScope | null> }));
 const send = vi.hoisted(() => ({

@@ -170,6 +170,11 @@ export interface DriverConsentSkip {
  * link (`sent`, `opened` — they have it; a per-driver re-send on the driver's page replaces it). Every driver not
  * sent to is counted or NAMED with the reason — not active, no mobile number, no email, an email that looks cut off
  * (lane Orange's rule, ORC-CN1d) — so the office can fix the roster or hand the link over. Pure.
+ *
+ * D-ORC121 (owner 2026-12-07): a driver whose consent already stands — the owner's attestation for a company driver,
+ * a yes recorded by phone — is counted and not emailed. So once the owner has recorded the company drivers, "every
+ * active driver who has not signed" reaches the drivers who drive for owner-operators (1099), and anyone else the
+ * attestation could not cover, and nobody is asked to sign what they already agreed to.
  */
 export interface DriverConsentBulkCandidate {
   driverId: string;
@@ -180,6 +185,8 @@ export interface DriverConsentBulkCandidate {
   emailSource: DriverEmailSource | null;
   hasPhone: boolean;
   status: DriverConsentFormStatus;
+  /** A texts or calls grant stands now (any method): they agreed, so a form would ask them twice. */
+  agreed: boolean;
 }
 export interface DriverConsentBulkPlan {
   toSend: DriverConsentSkip[];
@@ -192,6 +199,8 @@ export interface DriverConsentBulkPlan {
   /** Already emailed a live link, or signed: counted, not sent to again. */
   waiting: number;
   signed: number;
+  /** Agreed some other way — the owner's attestation (D-ORC121) or a yes by phone: counted, not sent a form. */
+  agreed: number;
 }
 
 export interface DriverConsentCutOff extends DriverConsentSkip {
@@ -199,11 +208,12 @@ export interface DriverConsentCutOff extends DriverConsentSkip {
 }
 
 export function planDriverConsentBulk(drivers: readonly DriverConsentBulkCandidate[]): DriverConsentBulkPlan {
-  const plan: DriverConsentBulkPlan = { toSend: [], notActive: [], withoutEmail: [], emailCutOff: [], withoutPhone: [], waiting: 0, signed: 0 };
+  const plan: DriverConsentBulkPlan = { toSend: [], notActive: [], withoutEmail: [], emailCutOff: [], withoutPhone: [], waiting: 0, signed: 0, agreed: 0 };
   for (const d of drivers) {
     const who = { driverId: d.driverId, name: d.name };
     if (!d.active) plan.notActive.push(who);
     else if (d.status === "signed") plan.signed += 1;
+    else if (d.agreed) plan.agreed += 1;
     else if (d.status === "sent" || d.status === "opened") plan.waiting += 1;
     else if (!d.hasPhone) plan.withoutPhone.push(who);
     else if (!d.email?.trim()) plan.withoutEmail.push(who);

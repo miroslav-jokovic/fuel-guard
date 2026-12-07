@@ -120,6 +120,13 @@ export const ADMIN_ONLY_CAPABILITIES = [
     why: "Switches each AI worker off, to Shadow (it records what it would do and sends nothing) or on, and decides which trucks it reaches, its daily limits and how fast its cases escalate. Turning one up asks for a fresh sign-in, and every change is audited (D-ORC50).",
   },
   {
+    // OPERATIONS-ORCHESTRATOR-PLAN D-ORC121 (owner 2026-12-07): the carrier's word that its company drivers already
+    // agreed. A statement made for the carrier, so it is the admin's alone, like the connections above.
+    key: "drivers.consent-attestation",
+    label: "Record company drivers' existing consent",
+    why: "States, for the carrier, that its company drivers (W-2) already agreed to work texts and calls at their numbers, and records it as each driver's consent, which the automated texts and calls are sent on. Owner-operators' drivers are never included; they sign the form.",
+  },
+  {
     key: "hazmat.policy",
     label: "HazmatGuard policy",
     why: "Sets the organisation-wide rules every hazmat load is analysed against; the database's own write policy is admin-only too.",

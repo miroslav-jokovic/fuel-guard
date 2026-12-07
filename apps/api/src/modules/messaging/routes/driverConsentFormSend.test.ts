@@ -50,7 +50,8 @@ const ticked = (...driverIds: string[]) => ({ scope: "selected", driverIds });
 const driver = (id: string, full_name: string, email: string | null, phone: string | null, archived_at: string | null = null) =>
   ({ org_id: ORG, id, full_name, email, phone, status: "active", archived_at });
 
-function seed(o: { failed?: boolean } = {}): void {
+function seed(o: { failed?: boolean; grants?: Record<string, unknown>[] } = {}): void {
+  const grants = postgrestFixture(o.grants ?? []);
   const link = (id: string, driver_id: string, extra: Record<string, unknown> = {}) =>
     ({ id, org_id: ORG, driver_id, created_at: "2026-12-01T00:00:00Z", expires_at: FUTURE, opened_at: null, signed_at: null, revoked_at: null, ...extra });
   const links = postgrestFixture([
@@ -82,6 +83,7 @@ function seed(o: { failed?: boolean } = {}): void {
       driver_consent_links: (q: RecordedQuery) => (q.write?.method === "insert" ? [{ id: NEW_LINK }] : q.write ? [] : links(q)),
       communications: comms,
       communication_events: events,
+      driver_contact_consents: grants,
       organizations: [{ name: "Silvicom Inc", dot_number: "1", address_line1: "a", city: "c", state: "IL", postal_code: "6" }],
       audit_logs: [],
     },
@@ -197,6 +199,17 @@ describe("Send consent forms — every active driver (ORC-CN1b)", () => {
   });
 });
 
+describe("a driver who already agreed is not asked to sign (D-ORC121)", () => {
+  it("an attested company driver is counted as agreed and not emailed; the form goes to the rest", async () => {
+    seed({ grants: [{ org_id: ORG, driver_id: HAL, phone: "+17085550107", channel: "texts", state: "granted", method: "attested", recorded_at: "2026-12-07T00:00:00Z" }] });
+    const plan = (await (await call("/api/driver-consent/forms/plan", "POST", "dispatcher", UNSIGNED)).json()) as DriverConsentBulkPlan;
+    expect(plan.agreed).toBe(1);
+    expect(plan.toSend.map((d) => d.name)).not.toContain("Hal Hill");
+    expect(plan.toSend.map((d) => d.name)).toEqual(["Jo Jones"]); // Hal, the one other it would email, agreed
+    expectOrgScoped(rec, ORG, { exempt: OFFICE_EXEMPT });
+  });
+});
+
 describe("an email that looks cut off (ORC-CN1d, lane Orange's rule)", () => {
   it("the single send refuses it with why and where to fix it — no link is made, nothing is mailed", async () => {
     seed();
@@ -243,7 +256,7 @@ describe("Send consent form — the ticked drivers only (ORC-CN1c)", () => {
     const plan = (await (await call("/api/driver-consent/forms/plan", "POST", "dispatcher", scope)).json()) as DriverConsentBulkPlan;
     expect(plan).toMatchObject({
       toSend: [{ driverId: HAL, name: "Hal Hill" }], notActive: [{ driverId: GUS, name: "Gus Gray" }],
-      withoutEmail: [{ driverId: BOB, name: "Bob Baker" }], withoutPhone: [], waiting: 0, signed: 1,
+      withoutEmail: [{ driverId: BOB, name: "Bob Baker" }], withoutPhone: [], waiting: 0, signed: 1, agreed: 0,
     });
     expect(holder.mail).not.toHaveBeenCalled();
     expectOrgScoped(rec, ORG, { exempt: OFFICE_EXEMPT });

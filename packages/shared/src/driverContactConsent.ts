@@ -11,8 +11,10 @@ import { z } from "zod";
  * replays a history cannot fold it two ways. A channel with no row is `none`, and `none` sends nothing.
  *
  * ── TEXTS AND CALLS ARE TWO GRANTS ──────────────────────────────────────────────────────────────────
- * D-ORC72e / D-ORC81: a consent recorded for texts never covers a call. The form (CN1) and, if Q-ORC45 keeps it,
- * the verbal script ask both, and each answer is its own row, so a driver can say yes to one and no to the other.
+ * D-ORC72e / D-ORC81: a consent recorded for texts never covers a call. The form (CN1) and the verbal script ask
+ * both, and each answer is its own row, so a driver can say yes to one and no to the other. The owner's attestation
+ * for company drivers (D-ORC121, `driverConsentAttestation.ts`) also writes one row per channel — the consent it
+ * records covers both, but a driver's own "no" to one channel still stands on that channel alone.
  *
  * ── WHAT THIS IS NOT, YET ───────────────────────────────────────────────────────────────────────────
  * `driver_text_numbers` (0666) is still what the driver line's send reads (D-ORC72c). Its reader moves here in
@@ -26,8 +28,12 @@ export type ContactChannel = (typeof CONTACT_CHANNELS)[number];
 export const CONTACT_CONSENT_STATES = ["granted", "revoked"] as const;
 export type ContactConsentState = (typeof CONTACT_CONSENT_STATES)[number];
 
-/** How a grant was given — the 0713 CHECK's `granted` half. `web_form` counts for texts only once CN2 is verified. */
-export const CONTACT_GRANT_METHODS = ["verbal", "web_form", "sms_start"] as const;
+/**
+ * How a grant was given — the 0713 CHECK's `granted` half, widened by 0720. `web_form` counts for texts only once CN2
+ * is verified. `attested`: the owner recorded the consent a company driver (W-2) already gave by giving their number
+ * for work (D-ORC121) — the owner is `recorded_by`, the owner's confirmed words are `words`.
+ */
+export const CONTACT_GRANT_METHODS = ["verbal", "web_form", "sms_start", "attested"] as const;
 /** How a revocation was said — every reasonable means (D-ORC73, FCC 26-67). */
 export const CONTACT_REVOKE_METHODS = ["sms_stop", "call", "driver_app", "reply", "office"] as const;
 export type ContactConsentMethod = (typeof CONTACT_GRANT_METHODS)[number] | (typeof CONTACT_REVOKE_METHODS)[number];
@@ -50,6 +56,9 @@ export interface ContactConsentNow {
   /** The number the newest GRANT names, per channel — consent is to be reached at a number (0713). */
   textsPhone: string | null;
   callsPhone: string | null;
+  /** How the newest fact per channel was given or taken (`verbal`, `attested`, `sms_stop` …); null when never asked. */
+  textsMethod: ContactConsentMethod | null;
+  callsMethod: ContactConsentMethod | null;
 }
 
 /** The newest fact per channel, the one that decides. Ties on the instant go to the revocation: unclear is "no" (D-ORC73). */
@@ -69,7 +78,10 @@ export function contactConsentNow(facts: readonly ContactConsentFact[]): Contact
   const newest = newestContactFacts(facts);
   const of = (c: ContactChannel) => newest.get(c);
   const phoneOf = (c: ContactChannel) => (of(c)?.state === "granted" ? of(c)!.phone : null);
-  return { texts: of("texts")?.state ?? "none", calls: of("calls")?.state ?? "none", textsPhone: phoneOf("texts"), callsPhone: phoneOf("calls") };
+  return {
+    texts: of("texts")?.state ?? "none", calls: of("calls")?.state ?? "none", textsPhone: phoneOf("texts"), callsPhone: phoneOf("calls"),
+    textsMethod: of("texts")?.method ?? null, callsMethod: of("calls")?.method ?? null,
+  };
 }
 
 /**

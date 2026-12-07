@@ -297,7 +297,9 @@ Evidence for each: `orchestrator-log/2026-12-03-v2-audit.md` (section in bracket
   - (c) `driver_text_numbers` stays the line's send state until its reader moves to the new table, in two steps.
   - (d) CN1's signed web form is used only once CN2's filing amendment is verified.
   - (e) A call goes only to a driver whose consent version names calls. Consent recorded under the current
-    texts-only script never covers calls. [B1, B3, §6.2]
+    texts-only script never covers calls. [B1, B3, §6.2] **→ For company drivers, D-ORC121: the owner's
+    attestation names calls; their number given for work is consent to work calls (FCC 24-17 asks prior express
+    consent, not a separate kind).**
 - **D-ORC73. Opting out works on every channel and is honoured at once.** FCC 26-67 has been in force since
   2026-11-25: any reasonable means, honoured within ≤ 10 business days, category-specific revocation allowed.
   - SMS STOP, a "stop" in the app, "stop calling" on a call (the voice assistant's `record_opt_out` webhook tool),
@@ -662,6 +664,8 @@ Miki answered the audit's list in one message. Each answer is recorded as a deci
 date or a step, the decision says how. Log: `orchestrator-log/2026-12-03-owner-rulings-evening.md`.
 
 - **D-ORC80. Consent comes by a signed web portal sent to every driver (Q-ORC38 → its candidate (c), chosen).**
+  **→ Narrowed by D-ORC121 (2026-12-07): company drivers' existing consent is recorded by the owner; the form is for
+  owner-operators' drivers.**
   Every driver gets a link and signs, built on the applicant signing pattern (token link → public route →
   append-only evidence). So **CN1 is now the critical path**, and CN0 shrinks to its evidence table (D-ORC72b),
   `notify_driver` (D-ORC65), the `calls` opt-out channel (D-ORC73) and the quiet-hours rule (D-ORC74).
@@ -888,6 +892,49 @@ Evidence: `orchestrator-log/2026-12-06-ORC-I-outcome-labels.md` (built in #3104)
   missed, so both clear the bar. D-ORC118 §4's label condition is met; `on` still needs three clean Shadow days
   (D-ORC118) and the consent rows (D-ORC83). Open for the worker, not a gate: it texts the 7 trucks that stopped on
   their own; sparing them without missing one is how a later prompt beats the rule.
+
+### Company drivers' consent is already given; the owner records it (D-ORC121, Q-ORC55)
+
+Evidence and the research: `orchestrator-log/2026-12-07-orc-cn-employment-attestation.md`.
+
+- **D-ORC121. A company driver's consent is the one they already gave; the owner records it, and the signed form is
+  for owner-operators' drivers (owner 2026-12-07).** The owner: "we are not sending them promotional and advertising
+  messages … they are all company employees … this is part of internal communication"; "we have oral consent from all
+  drivers already … all load information they are already receiving in SMS"; "only drivers that are driving for owner
+  operators are 1099, so we can send the consent forms to them". Narrows D-ORC56/D-ORC80 (the form goes to every
+  driver) and D-ORC72e/D-ORC81 (calls need their own yes) for company drivers only; both stand for everyone else.
+  - **Why it is consent.** For texts and calls about the driver's work, never marketing, the TCPA asks for prior
+    express consent, which may be oral; a number given to the employer for the work is that consent for calls closely
+    related to it (FCC 1992 order; the 2015 order's "closely related"). Written consent is the telemarketing rule
+    (47 CFR §64.1200(a)(2)). An AI voice is an "artificial voice" (FCC 24-17), so it needs prior express consent, the
+    same kind, not a separate one. A plain text from a stored list is likely not an autodialer call at all after
+    *Facebook v. Duguid* (2021). Opting out still works on every channel (D-ORC73).
+  - **What is built.** "Record existing consent" on the Drivers list, the admin's alone (`drivers.consent-attestation`).
+    It names every active driver: company drivers to record; owner-operators' drivers (`drivers.driver_type`, else
+    the carrier's default) apart, for the form; no number; said no. The owner confirms one statement
+    (`DRIVER_EMPLOYMENT_ATTESTATION`), and each company driver gets an `attested` grant per channel (0730) with the
+    owner as `recorded_by`, then the line's agreement with the same words. It never overrides a STOP or a revoked
+    channel. The bulk form send now skips anyone already agreed, so after the attestation it reaches the 1099 drivers.
+  - **Why `attested` and not `verbal`.** A `verbal` row says the office read the filed script to the driver. Nobody
+    did, so writing one would be false evidence in an evidence table.
+  - **The carrier filing (the one constraint the law does not set).** +1 877 503 0525's filing names a spoken opt-in
+    recorded in 360. An attested grant is oral consent recorded in 360, but not the script read. Attested company
+    drivers are texted from the 877 now, by the owner's direction; the remaining risk is a carrier reviewer reading
+    "script" narrowly, which is small for employees already texting with dispatch. CN2 (D-ORC93's third number) adds
+    the employment path to its opt-in field: "(3) Company drivers (W-2 employees) give their mobile number to
+    Silvicom for their work and agree orally, at hire, to work texts and calls at it; the owner's record of that
+    consent is kept in our software, per driver, with the exact words and date." The signed form stays the opt-in
+    for owner-operators' drivers.
+  - **New hires.** Until the hiring paperwork carries a texts-and-calls sentence (Q-ORC55), a new company driver is
+    covered by pressing "Record existing consent" again (it records only drivers not yet recorded, and names them), or
+    by the verbal button.
+- **Q-ORC55. Counsel's confirmation and the hiring-paperwork sentence.** (1) Counsel (memo Q12) confirms that a W-2
+  driver's number given for work is prior express consent for automated work texts and AI calls, and that the
+  owner's attestation is adequate documentation. (2) The hiring packet gains: "Silvicom will text and call you,
+  including automated calls, about your work at the mobile number you give us. Reply STOP or tell the office to
+  stop." Recommend (a): ship D-ORC121 now and ask both in parallel. Neither is a gate the law sets; both make the
+  record stronger. (b) wait for counsel before any attested text: refused, because it rests the whole fleet on a
+  review with no date for a question the law answers plainly.
 
 ## 12. What this plan deliberately does not do
 

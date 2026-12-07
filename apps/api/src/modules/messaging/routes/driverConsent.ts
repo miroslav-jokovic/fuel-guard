@@ -1,7 +1,7 @@
 import { Router, type Request } from "express";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { DRIVER_CONSENT_SECTIONS, driverConsentBulkScopeSchema, recordOfficeStopSchema, recordVerbalConsentSchema, siteHostOf, type DriverConsentBulkScope, type RecordVerbalConsentRequest } from "@silvicom/shared";
-import { requireAnySection, requireAuth, requireOrg } from "../../../middleware/auth.js";
+import { DRIVER_CONSENT_SECTIONS, driverConsentBulkScopeSchema, recordEmploymentAttestationSchema, recordOfficeStopSchema, recordVerbalConsentSchema, siteHostOf, type DriverConsentBulkScope, type RecordEmploymentAttestationRequest, type RecordVerbalConsentRequest } from "@silvicom/shared";
+import { requireAdminOnly, requireAnySection, requireAuth, requireOrg } from "../../../middleware/auth.js";
 import { apiError, asyncHandler, validateBody } from "../../../lib/http.js";
 import { getSupabaseAdmin } from "../../../lib/supabaseAdmin.js";
 import { getAppLocals } from "../../../lib/appLocals.js";
@@ -9,6 +9,7 @@ import type { DriverLineTexter } from "../driverLine.js";
 import { driverContactConsentView, recordOfficeStop, recordVerbalConsent, type ScriptOf, type VerbalConsentRefusal } from "../driverVerbalConsent.js";
 import { makeConsentLink } from "../driverConsentLinks.js";
 import { driverConsentRoster } from "../driverConsentRoster.js";
+import { planAttestation, recordAttestation } from "../driverConsentAttestation.js";
 import { consentFormStateOf, emailConsentForm, planConsentFormBulk, sendConsentFormBulk, type FormSendCtx } from "../driverConsentFormSend.js";
 
 /**
@@ -71,6 +72,37 @@ export function driverConsentRouter(deps: { texter: DriverLineTexter; carrierNam
       const env = getAppLocals(req).env;
       const admin = getSupabaseAdmin(env);
       res.json(await sendConsentFormBulk(admin, env, await sendCtx(req, admin), req.body as DriverConsentBulkScope));
+    }),
+  );
+
+  // ── D-ORC121: the owner records the consent company drivers (W-2) already gave. Admin-only by name: it is a
+  // statement made for the carrier. POST for the plan, as the form's: it is re-read on record, and the record carries
+  // the ids the owner saw, never a scope, so the attestation covers exactly the drivers on the owner's screen.
+  router.post(
+    "/attest/plan",
+    requireAdminOnly("drivers.consent-attestation"),
+    asyncHandler(async (req, res) => {
+      const admin = getSupabaseAdmin(getAppLocals(req).env);
+      res.json(await planAttestation(admin, req.auth!.orgId!, await deps.carrierName(admin, req.auth!.orgId!)));
+    }),
+  );
+  router.post(
+    "/attest",
+    requireAdminOnly("drivers.consent-attestation"),
+    validateBody(recordEmploymentAttestationSchema),
+    asyncHandler(async (req, res) => {
+      const admin = getSupabaseAdmin(getAppLocals(req).env);
+      const orgId = req.auth!.orgId!;
+      const r = await recordAttestation(
+        admin, deps.texter,
+        { orgId, actorId: req.auth!.userId, carrier: await deps.carrierName(admin, orgId), now: new Date() },
+        res.locals.body as RecordEmploymentAttestationRequest,
+      );
+      if (!r.ok) {
+        res.status(409).json(apiError("words_changed", "The words changed while this was open. Close it, read the new words, and record again."));
+        return;
+      }
+      res.json(r.result);
     }),
   );
 

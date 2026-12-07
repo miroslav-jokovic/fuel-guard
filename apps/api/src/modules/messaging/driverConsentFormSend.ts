@@ -19,6 +19,7 @@ import type { Env } from "../../env.js";
 import { writeAudit } from "../../lib/audit.js";
 import { sendEmail } from "../../lib/mailer.js";
 import { recordEmailSend } from "./communicationsSenders.js";
+import { readDriverContactConsents } from "./driverContactConsents.js";
 import { makeConsentLink } from "./driverConsentLinks.js";
 
 /**
@@ -181,11 +182,16 @@ async function scopeDrivers(admin: SupabaseClient, orgId: string, scope: DriverC
 /** Who a bulk send would reach, and who it would skip — what the office sees before pressing Send. */
 export async function planConsentFormBulk(admin: SupabaseClient, orgId: string, now: Date, scope: DriverConsentBulkScope): Promise<DriverConsentBulkPlan> {
   const drivers = await scopeDrivers(admin, orgId, scope);
-  const facts = await consentFormFacts(admin, orgId, drivers.map((d) => d.id));
-  return planDriverConsentBulk(drivers.map((d) => ({
-    driverId: d.id, name: d.full_name?.trim() || "Unnamed driver", active: isCurrent(d), email: d.email, emailSource: d.email_source,
-    hasPhone: normalisePhone(d.phone) !== null, status: driverConsentFormStatus(facts.get(d.id) ?? null, now),
-  })));
+  const ids = drivers.map((d) => d.id);
+  const [facts, grants] = await Promise.all([consentFormFacts(admin, orgId, ids), readDriverContactConsents(admin, orgId, ids)]);
+  return planDriverConsentBulk(drivers.map((d) => {
+    const g = grants.get(d.id)!;
+    return {
+      driverId: d.id, name: d.full_name?.trim() || "Unnamed driver", active: isCurrent(d), email: d.email, emailSource: d.email_source,
+      hasPhone: normalisePhone(d.phone) !== null, status: driverConsentFormStatus(facts.get(d.id) ?? null, now),
+      agreed: g.texts === "granted" || g.calls === "granted", // D-ORC121: the attested company drivers are not asked again
+    };
+  }));
 }
 
 /** Sends at once: enough to finish ~200 drivers in seconds, few enough not to look like a burst to the mail provider. */
