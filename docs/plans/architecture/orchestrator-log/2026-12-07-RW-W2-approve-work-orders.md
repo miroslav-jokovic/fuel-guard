@@ -31,7 +31,7 @@ Plan: `docs/plans/architecture/REPAIR-WORKER-PLAN.md` D-RW24, D-RW25. Built on m
     → `{ id, status, version } | RepairWorkOrderRefusal` — lane F; reads the version itself, retries once on conflict.
   - `getRepairWorkOrder(admin, orgId, id)` → `RepairWorkOrderDto | null` — lane F reads before writing.
 
-## Not built — waits on MAIN (raised 2026-12-07)
+## Not built — moved to RW-W4 by MAIN's ruling D-RW31 (2026-12-07)
 
 "Approve enqueues `fleetpal.open_work_order` by name" and "bell + desk row for approvers through `followups.open_case`"
 have no door in the engine today:
@@ -47,6 +47,9 @@ have no door in the engine today:
 Recommendation sent to MAIN: one `repair_work_orders` playbook, subject = the 360 order — opens the approvers' case
 while `awaiting_approval`, plans `fleetpal.open_work_order` once `approved` with no FleetPal id, and its detector
 sweeps approved-without-FleetPal-id orders so no approval is lost. Approve/submit call `startRun` for the subject.
+
+MAIN accepted it as D-RW31: RW-W2 ships with no enqueue (Approve and Reject only move the 360 order and write its
+event); the playbook, the approvers' case and the FleetPal hand-off are RW-W4 (`claude/rw-w4-work-order-playbook`).
 
 ## Open for later
 
