@@ -14,7 +14,7 @@ import { TWO_STEP_CODE_MINUTES, TWO_STEP_DAYS } from "./secondFactorContract.js"
  */
 export function renderTwoStepCodeEmail(code: string): RenderedEmail {
   const subject = `${code} is your Silvicom 360 sign-in code`;
-  const life = `The code works once, for ${TWO_STEP_CODE_MINUTES} minutes. After it, this browser is not asked again for ${TWO_STEP_DAYS} days.`;
+  const life = `The code works once, for ${TWO_STEP_CODE_MINUTES} minutes. After it you stay signed in for ${TWO_STEP_DAYS} days, then you sign in again with your password and a new code.`;
   const unasked =
     "If you didn't just sign in, somebody has your password: don't share this code, and change your password from the sign-in page (Forgot password).";
   const spaced = code.split("").join(" ");

@@ -26,7 +26,7 @@ import * as Sentry from "@sentry/node";
 class AccessChanged extends Error {}
 /** The token is genuine but its session was ended — the device was signed out (Q-IA10, 0616). */
 class SignedOut extends Error {}
-/** The token is genuine but its device owes the emailed code: never given, or not in the last week (IA-S1 rev 2, 0662). */
+/** The token is genuine but its sign-in owes the emailed code: this session never gave one (IA-S1, 0662; per sign-in since 0732, Q-IA22). */
 class SecondStepNeeded extends Error {}
 /** The token is genuine but its device is a fourth: the account already holds its three places (IA-S6, 0620). */
 class DeviceLimit extends Error {}

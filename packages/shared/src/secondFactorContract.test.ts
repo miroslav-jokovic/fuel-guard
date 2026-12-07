@@ -12,8 +12,8 @@ import {
 import { renderTwoStepCodeEmail } from "./twoStepEmail.js";
 
 /**
- * Two-step sign-in, revision 2 (INSTALLED-APP-PLAN IA-S1, Q-IA20): every office role is asked for an emailed code,
- * and a device that gave one is trusted for a week.
+ * Two-step sign-in (INSTALLED-APP-PLAN IA-S1, Q-IA20; revision 3, Q-IA22): every office role is asked for an emailed
+ * code at every sign-in, and the sign-in that gave one lasts a week from it.
  */
 const NOW = new Date("2026-12-01T12:00:00Z");
 const DAY = 86_400_000;
@@ -81,6 +81,8 @@ describe("small pieces", () => {
     expect(m.html).toContain("042917");
     expect(m.html).not.toMatch(/href=/);
     expect(m.text).toContain("0 4 2 9 1 7");
+    // Q-IA22: the email tells the week the way it now works — the sign-in's, then password and a new code.
+    expect(m.text).toContain("stay signed in for 7 days, then you sign in again with your password and a new code");
     expect(m.text).toMatch(/didn't just sign in/);
   });
 });

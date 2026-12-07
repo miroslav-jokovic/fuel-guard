@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, beforeEach, vi } from "vitest";
+import { SESSION_IDLE_HOURS, TWO_STEP_DAYS } from "@silvicom/shared";
 import { createSupabaseRecorder } from "../testing/supabaseRecorder.js";
 import { membershipVerdict, forgetMembership, resetMembershipCache, MEMBERSHIP_CACHE_MS } from "./membershipCurrent.js";
 
@@ -36,7 +38,7 @@ const NOW = Date.now();
 const daysAgo = (d: number) => new Date(NOW - d * DAY).toISOString();
 /** This device gave its code yesterday: the ordinary state of an office member at work. */
 const ALIVE = { role: "dispatcher", suspended_at: null, session_alive: true, two_step_at: daysAgo(1) };
-const ARGS = { p_device_key: null, p_limit: 3, p_idle_hours: 12, p_two_step_days: 7, p_two_step_required: true };
+const ARGS = { p_device_key: null, p_limit: 3, p_idle_hours: 168, p_two_step_days: 7, p_two_step_required: true };
 
 beforeEach(() => {
   resetMembershipCache();
@@ -225,5 +227,17 @@ describe("membershipVerdict — a database behind the code", () => {
     });
     expect(await membershipVerdict(without.client, ctx, 1_000)).toBe("current");
     expect(await membershipVerdict(recorderWith(null).client, ctx, 1_001)).toBe("stale");
+  });
+});
+
+describe("the idle hours the gate is given are the ones Supabase is set to (Q-IA22)", () => {
+  it("SESSION_IDLE_HOURS equals sessions_inactivity_timeout in supabase/auth-settings.json, and spans the sign-in's week", () => {
+    // The file is what each release and staging migration applies (scripts/supabase-auth-settings.mjs); the
+    // constant restates it for code that cannot ask Supabase. This keeps the two from parting.
+    const declared = JSON.parse(readFileSync(new URL("../../../../supabase/auth-settings.json", import.meta.url), "utf8")) as {
+      settings: { sessions_inactivity_timeout: number };
+    };
+    expect(SESSION_IDLE_HOURS).toBe(declared.settings.sessions_inactivity_timeout);
+    expect(SESSION_IDLE_HOURS).toBeGreaterThanOrEqual(TWO_STEP_DAYS * 24);
   });
 });

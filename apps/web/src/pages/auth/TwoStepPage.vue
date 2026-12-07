@@ -7,10 +7,11 @@ import { apiFetch } from "@/lib/api";
 import { useSessionStore } from "@/stores/session";
 
 /**
- * Two-step sign-in, revision 2 (INSTALLED-APP-PLAN IA-S1; the owner's ruling of 2026-11-27, Q-IA20): a 6-digit code
- * emailed to the person's sign-in address, after which this browser is not asked again for a week.
+ * Two-step sign-in (INSTALLED-APP-PLAN IA-S1, Q-IA20; revision 3, Q-IA22 of 2026-12-07): a 6-digit code emailed to
+ * the person's sign-in address at EVERY sign-in, after which the sign-in lasts a week and then ends — the person
+ * signs in again with password and a new code. The week is the sign-in's, not the browser's (`secondFactorContract`).
  *
- * The router holds a device that owes its code on this page and nowhere else (`session.secondFactor`, the API's
+ * The router holds a sign-in that owes its code on this page and nowhere else (`session.secondFactor`, the API's
  * 403). Opening it SENDS the code — there is nothing to choose first — and the API mails nothing new if a code
  * went out in the last minute, so a reload does not fill the inbox. Nothing to set up, nothing to turn off, no lost
  * phone: revision 1's authenticator app, its QR code and its recovery acts are gone with it.
@@ -89,11 +90,11 @@ async function signOut() {
     <h2 class="text-lg font-semibold text-ink">Check your email</h2>
     <p class="mt-1 text-sm text-ink-muted" data-testid="two-step-lead">
       <template v-if="mode === 'done'">
-        This browser has its sign-in code<template v-if="trustedUntil"> until {{ trustedUntil }}</template>.
+        You're signed in<template v-if="trustedUntil"> until {{ trustedUntil }}</template>.
       </template>
       <template v-else>
         We sent a {{ TWO_STEP_CODE_LENGTH }}-digit sign-in code to <strong class="text-ink-secondary">{{ where }}</strong>. Enter it
-        below. This browser won't ask again for {{ TWO_STEP_DAYS }} days.
+        below. You'll stay signed in for {{ TWO_STEP_DAYS }} days.
       </template>
     </p>
 

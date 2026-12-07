@@ -71,7 +71,7 @@ describe("requireAuth with the membership check", () => {
     rec = state({ role: "dispatcher", suspended_at: null, session_alive: true, two_step_at: FRESH });
     await hit();
     expect(rec.rpcs().find((c) => c.fn === "member_access_gate")!.args).toEqual({
-      p_org: ORG, p_user: USER, p_session: SESSION, p_device_key: null, p_limit: 3, p_idle_hours: 12, p_two_step_days: 7, p_two_step_required: true,
+      p_org: ORG, p_user: USER, p_session: SESSION, p_device_key: null, p_limit: 3, p_idle_hours: 168, p_two_step_days: 7, p_two_step_required: true,
     });
   });
 

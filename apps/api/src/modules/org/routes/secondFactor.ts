@@ -13,7 +13,7 @@ import { isTwoStepRefusal, sendTwoStepCode, verifyTwoStepCode, type TwoStepWho }
  *   GET  /        what the second step asks of the caller on THIS device: required, satisfied, where the code
  *                 goes (masked), until when this device is trusted
  *   POST /code    email a code to the caller's sign-in address (or say one went out moments ago)
- *   POST /verify  enter it; the right one trusts this device for TWO_STEP_DAYS
+ *   POST /verify  enter it; the right one satisfies this sign-in, which then lasts TWO_STEP_DAYS (0732, Q-IA22)
  *
  * The three routes behind `requireAuthFirstStep`: a token whose device still owes its code is answered here and
  * refused everywhere else — the app could not otherwise ask for the code it needs. Everything about the person is

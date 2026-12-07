@@ -46,15 +46,17 @@ import {
  * the same 401 `access_changed` — the web's answer to that is a refresh, which fails, and a sign-in.
  * A token that names no session (`session_alive` NULL) is "cannot tell" and stands.
  *
- * ── AND HAS THIS DEVICE GIVEN ITS CODE THIS WEEK? (INSTALLED-APP-PLAN IA-S1 rev 2, Q-IA20; migration 0662) ──
- * The second step is a 6-digit code emailed to the person, and a DEVICE that gave one is trusted for
- * `TWO_STEP_DAYS`. The read reports when this device last gave its code (`two_step_at`); the RULE —
- * who is asked (`twoStepRequired`), and whether the week still holds (`twoStepSatisfied`) — is in
- * `@silvicom/shared`, and this file only asks it. An office token whose device owes its code is
- * `second_factor`: never cached, and answered by `requireAuth` with 403 `second_factor_required`. The week
- * runs out mid-session too: a "current" answer is cached for 15 s, so the refusal comes within 15 s of the
- * seventh day. (Revision 1, 2026-11-15, read Supabase's authenticator-app `aal2` claim instead; the owner
- * replaced it on 2026-11-27 as too complicated.)
+ * ── AND HAS THIS SIGN-IN GIVEN ITS CODE? (INSTALLED-APP-PLAN IA-S1, Q-IA20 → Q-IA22; migrations 0662, 0732) ──
+ * The second step is a 6-digit code emailed to the person at EVERY sign-in. The read reports when THIS
+ * SESSION gave its code (`two_step_at`, null when it has not); the RULE — who is asked (`twoStepRequired`),
+ * and whether the week still holds (`twoStepSatisfied`) — is in `@silvicom/shared`, and this file only asks
+ * it. An office token whose sign-in owes its code is `second_factor`: never cached, and answered by
+ * `requireAuth` with 403 `second_factor_required`. A sign-in lasts `TWO_STEP_DAYS` from its code, and then the
+ * read itself ENDS the session (0732), so the week arrives here as `signed_out` — a sign-in page, never a code
+ * page mid-week. A "current" answer is cached for 15 s, so that comes within 15 s of the seventh day.
+ * (Revision 2, 2026-11-27, trusted the DEVICE for the week across sign-outs — no code at one sign-in, a code
+ * page mid-session days later; the owner replaced it on 2026-12-07. Revision 1, 2026-11-15, read Supabase's
+ * authenticator-app `aal2` claim.)
  *
  * ── AND WHICH DEVICE IS THIS? (INSTALLED-APP-PLAN IA-S6; migration 0620, carried into 0662's `member_access_gate`) ──
  * The read also REMEMBERS the device the request

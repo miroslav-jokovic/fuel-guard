@@ -154,7 +154,8 @@ const VERDICT_REFUSAL: Record<Exclude<TwoStepVerdict, "ok">, TwoStepRefusal> = {
 };
 
 /**
- * Enter a code. The right one trusts this device for the week (0662 writes `two_step_devices`). Audited on the two
+ * Enter a code. The right one satisfies THIS sign-in (0662 writes `two_step_devices` with the session; since 0732,
+ * Q-IA22, the gate honours it for that session only, and ends the session a week later). Audited on the two
  * outcomes worth a question later: passed, and a code killed by wrong entries — the latter is what a guessing
  * attacker looks like.
  */
