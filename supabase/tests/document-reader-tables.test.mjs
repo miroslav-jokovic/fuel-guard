@@ -118,8 +118,8 @@ const VOCABULARIES = [
 // contract does not yet, each appended after the contract's own. Every one must still be ABSENT from the
 // contract, so the step that adds it to the contract fails here until it deletes its entry — the allowance
 // cannot outlive its reason.
-//   - 0735 (RW-B1a, REPAIR-WORKER-PLAN D-RW29 A2): `repair_bill`, until RW-B1 adds it to DOCUMENT_PROFILES.
-const SQL_AHEAD_OF_CONTRACT = { document_reads_profile_check: ["repair_bill"] };
+// Empty today: 0735's `repair_bill` (RW-B1a) left it when RW-B1 added the word to DOCUMENT_PROFILES.
+const SQL_AHEAD_OF_CONTRACT = {};
 const drift = [];
 for (const [table, conname, name, contract] of VOCABULARIES) {
   const sql = await checkLiterals(table, conname);
