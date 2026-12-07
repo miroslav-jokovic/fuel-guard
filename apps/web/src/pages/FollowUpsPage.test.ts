@@ -3,7 +3,7 @@ import { ref } from "vue";
 import { createPinia } from "pinia";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter, type Router } from "vue-router";
-import type { FollowUpLine } from "@silvicom/shared";
+import { followUpsToQuery, type FollowUpLine } from "@silvicom/shared";
 
 /**
  * Follow-ups opens newest activity first (WARNING-DESK-PLAN D-WD18, owner 2026-11-27; contract §5.3):
@@ -22,8 +22,8 @@ const line = (id: string, o: Partial<FollowUpLine> = {}): FollowUpLine => ({
 
 const lines = [
   line("red-light", { ruleKey: "safety_serious", ruleLabel: "Serious driving event", severity: "high", lastAt: "2026-11-27T21:31:36Z", personKey: "driver:ana" }),
-  line("following", { lastAt: "2026-11-28T00:23:57Z", personKey: "driver:ana" }),
-  line("braking", { lastAt: "2026-11-28T00:14:23Z", looksFixed: true, status: "called", personKey: "driver:bo" }),
+  line("following", { lastAt: "2026-11-28T00:23:57Z", personKey: "driver:ana", truck: { id: "v848", number: "848" } }),
+  line("braking", { lastAt: "2026-11-28T00:14:23Z", looksFixed: true, status: "called", personKey: "driver:bo", truck: { id: "v1848", number: "1848" } }),
 ];
 
 /** The API's answer for the desk under test (D-ORC41): the shop's desk unless a test says otherwise. */
@@ -51,6 +51,10 @@ vi.mock("@/features/followUps/useFollowUps", () => ({
     dataUpdatedAt: ref(Date.parse("2026-12-01T18:00:00Z")),
     isLoading: ref(false), isError: ref(false), isFetching: ref(false), refetch: vi.fn(),
   }),
+}));
+// The Trucks filter's menu: the fleet, by unit number.
+vi.mock("@/composables/useVehicles", () => ({
+  useVehiclesQuery: () => ({ data: ref([{ id: "v848", unit_number: "848" }, { id: "v1848", unit_number: "1848" }]) }),
 }));
 // An office admin.
 const session = { can: () => true, canView: () => true, canManage: true, role: "admin", sections: null, surfaces: null as Record<string, boolean> | null };
@@ -96,6 +100,12 @@ describe("FollowUpsPage — newest activity first", () => {
     const { order } = await mountAt("/shop/follow-ups?view=all&severity=high");
     expect(order()).toHaveLength(1);
     expect(order()[0]).toContain("Driver red-light");
+  });
+
+  it("narrows to one truck by its id, so 848 is not 1848 too (Q-SB5)", async () => {
+    const { order } = await mountAt(`/shop/follow-ups?${new URLSearchParams(followUpsToQuery({ vehicleIds: ["v848"], allOpen: true }))}`);
+    expect(order()).toHaveLength(1);
+    expect(order()[0]).toContain("Driver following");
   });
 });
 

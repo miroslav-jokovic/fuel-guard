@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { FOLLOW_UP_SNOOZE_MAX_DAYS, type FollowUpLine } from "@silvicom/shared";
-import { callBackAt, linesByPerson, linesOfView, snoozeUntil, SNOOZE_FOR, todayGroup, todaySummary } from "./deskViews";
+import { FOLLOW_UP_SNOOZE_MAX_DAYS, FOLLOW_UPS_ALL_OPEN_VIEW, type FollowUpLine } from "@silvicom/shared";
+import { callBackAt, DESK_VIEWS, linesByPerson, linesOfView, snoozeUntil, SNOOZE_FOR, todayGroup, todaySummary } from "./deskViews";
 
 /** How the desk is read (WARNING-DESK-V2-PLAN C2, D-WD23/25/26/27). */
 const line = (id: string, o: Partial<FollowUpLine> = {}): FollowUpLine => ({
@@ -91,5 +91,12 @@ describe("call-back and snooze times (D-WD23, D-WD25)", () => {
     expect(snoozeUntil("1", NOW, "America/Chicago")).toBe("2026-11-27T14:00:00.000Z");
     const longest = Math.max(...SNOOZE_FOR.map((o) => Date.parse(snoozeUntil(o.value, NOW, "America/Chicago"))));
     expect(longest - NOW).toBeLessThanOrEqual(FOLLOW_UP_SNOOZE_MAX_DAYS * 86_400_000);
+  });
+});
+
+describe("the link contract's All open view", () => {
+  // ⌘K's truck links open on it (`followUpsLinkContract.ts`); a view the desk does not have reads as Today.
+  it("is one of the desk's views", () => {
+    expect(DESK_VIEWS).toContain(FOLLOW_UPS_ALL_OPEN_VIEW);
   });
 });

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, toRef, watch } from "vue";
 import { useElementSize, useMediaQuery } from "@vueuse/core";
-import { FOLLOW_UP_SEVERITIES, FOLLOW_UP_SNOOZE_REASON_LABELS, formatDisplayDate, formatDisplayDateTime, type FollowUpDeskSection, type FollowUpLine } from "@silvicom/shared";
+import { FOLLOW_UP_SEVERITIES, FOLLOW_UP_SNOOZE_REASON_LABELS, FOLLOW_UPS_QUERY_KEYS, formatDisplayDate, formatDisplayDateTime, type FollowUpDeskSection, type FollowUpLine } from "@silvicom/shared";
 import {
   AppBadge,
   AppButton,
@@ -24,6 +24,7 @@ import SideColumn from "@/components/sideColumn/SideColumn.vue";
 import { SIDE_COLUMN_DOCKED, type ColumnWidthSpec } from "@/components/sideColumn/sideColumns";
 import FilterSelect from "@/components/ui/FilterSelect.vue";
 import { formatPhone, phoneDialString } from "@/lib/format";
+import { useVehiclesQuery } from "@/composables/useVehicles";
 import { useFollowUpsQuery } from "@/features/followUps/useFollowUps";
 import FollowUpDrawer from "@/features/followUps/FollowUpDrawer.vue";
 import FollowUpGroupDrawer from "@/features/followUps/FollowUpGroupDrawer.vue";
@@ -85,7 +86,15 @@ const props = withDefaults(defineProps<{ desk?: FollowUpDeskSection }>(), { desk
 const PAGE_SIZE = 20;
 const qs = useQueryState();
 const search = qs.param("search");
-const view = qs.param("view", DESK_VIEWS.filter((v) => v !== "today"));
+const view = qs.param(FOLLOW_UPS_QUERY_KEYS.view, DESK_VIEWS.filter((v) => v !== "today"));
+/**
+ * The trucks themselves, by roster id (`FollowUpLine.truck.id`, `followUpsLinkContract.ts`): ⌘K's
+ * "848 → Safety follow-ups" opens on truck 848's lines, not on every line whose text holds "848" (Q-SB5).
+ */
+const vehicleIds = computed<string[]>({
+  get: () => qs.list(FOLLOW_UPS_QUERY_KEYS.trucks),
+  set: (v) => qs.set({ [FOLLOW_UPS_QUERY_KEYS.trucks]: v.length ? v.join(",") : undefined }),
+});
 const whose = qs.param("whose", ["mine"]);
 const severity = qs.param("severity", FOLLOW_UP_SEVERITIES);
 const openId = useHistoryStep(qs.param("open"), "open", qs.set);
@@ -99,7 +108,9 @@ const tab = computed<DeskTab>({
 });
 const closed = computed(() => currentView.value === "closed");
 const mine = computed(() => whose.value === "mine");
-watch([search, view, whose, severity, tab], () => (page.value = 1));
+// The ids as one string: `qs.list` answers a new array on every URL write, and writing page 1 is one, so
+// watching the array itself would reset the page forever.
+watch([search, () => vehicleIds.value.join(","), view, whose, severity, tab], () => (page.value = 1));
 
 // The Idle stops tab lists no cases, but the desk's counts still feed the tabs: ask for the desk's All then.
 const listCategory = computed(() => (tab.value === "idle_stops" ? "all" : tab.value));
@@ -119,9 +130,15 @@ const sortParam = qs.param("sort", columns.filter((c) => c.sortable).map((c) => 
 const { sort: urlSort, onSort } = useUrlSort(sortParam, qs.param("dir", SORT_DIRECTIONS));
 const sort = computed(() => followUpListSort(urlSort.value, closed.value));
 
-const filtered = computed(() =>
-  (data.value?.lines ?? []).filter((l) => (!severity.value || l.severity === severity.value) && matchesFollowUpSearch(l, search.value)),
-);
+const filtered = computed(() => {
+  const ids = new Set(vehicleIds.value);
+  return (data.value?.lines ?? []).filter(
+    (l) =>
+      (!ids.size || (l.truck?.id != null && ids.has(l.truck.id))) &&
+      (!severity.value || l.severity === severity.value) &&
+      matchesFollowUpSearch(l, search.value),
+  );
+});
 /** Today keeps its group order until a header is clicked; every other view reads the URL's sort. */
 const rows = computed(() => {
   const inView = linesOfView(filtered.value, currentView.value);
@@ -178,12 +195,19 @@ const VIEW_OPTIONS = DESK_VIEWS.map((v) => ({ value: v === "today" ? "" : v, lab
 const WHOSE_OPTIONS = [{ value: "mine", label: "Mine" }];
 // The badge's own words, so the filter and the line cannot name a severity differently.
 const SEVERITY_OPTIONS = FOLLOW_UP_SEVERITIES.map((s) => ({ value: s, label: SEVERITY_BADGE[s]?.text ?? "Normal" }));
+// Unit numbers on the menu, ids in the URL — the fuel pages' one truck vocabulary.
+const { data: vehicles } = useVehiclesQuery();
+const TRUCK_OPTIONS = computed(() =>
+  [...(vehicles.value ?? [])]
+    .sort((a, b) => a.unit_number.localeCompare(b.unit_number, undefined, { numeric: true }))
+    .map((v) => ({ value: v.id, label: v.unit_number })),
+);
 const activeFilterCount = computed(
-  () => (search.value.trim() ? 1 : 0) + (view.value ? 1 : 0) + (whose.value ? 1 : 0) + (severity.value ? 1 : 0),
+  () => (search.value.trim() ? 1 : 0) + (vehicleIds.value.length ? 1 : 0) + (view.value ? 1 : 0) + (whose.value ? 1 : 0) + (severity.value ? 1 : 0),
 );
 /** Clears what narrows the list and keeps the sort (contract §5.5 rule 5). Back to Today. */
 function resetFilters() {
-  qs.set({ search: undefined, view: undefined, whose: undefined, severity: undefined });
+  qs.set({ search: undefined, [FOLLOW_UPS_QUERY_KEYS.trucks]: undefined, view: undefined, whose: undefined, severity: undefined });
 }
 
 const emptyText = computed(() => {
@@ -269,6 +293,7 @@ const touch = useTouchTargets();
           >
             <template #filters>
               <FilterSelect v-model="view" label="View" :options="VIEW_OPTIONS" />
+              <FilterSelect v-model="vehicleIds" label="Trucks" :options="TRUCK_OPTIONS" multiple />
               <FilterSelect v-model="severity" label="Severity" :options="SEVERITY_OPTIONS" />
               <FilterSelect v-model="whose" label="Whose" :options="WHOSE_OPTIONS" />
             </template>
