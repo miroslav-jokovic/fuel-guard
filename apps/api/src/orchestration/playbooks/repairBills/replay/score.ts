@@ -9,7 +9,7 @@
 //   · total          — `moneyCents` (shared, the arithmetic's own parser) against the typed amount in cents;
 //   · unit number    — trimmed and upper-cased only. A bill printing "#848" or "UNIT 848" scores a miss here on
 //                      purpose: how far to normalise a printed unit number is RW-B2's ruling, made on these counts.
-import { moneyCents, repairBillArithmetic, type RepairBill, type RepairBillArithmeticVerdict } from "@silvicom/shared";
+import { moneyCents, repairBillArithmetic, type RepairBill, type RepairBillArithmeticReason, type RepairBillArithmeticVerdict } from "@silvicom/shared";
 import type { Anonymiser, RepairBillAnswer } from "./corpus.js";
 
 export const SCORED_FIELDS = ["invoice_number", "invoice_date", "total", "unit"] as const;
@@ -20,6 +20,7 @@ export type FieldScore = "match" | "differs" | "not_read";
 export interface BillScore {
   fields: Record<ScoredField, FieldScore>;
   arithmetic: RepairBillArithmeticVerdict;
+  arithmeticReason: RepairBillArithmeticReason;
   /** The one combination that must be zero before a draft is trusted: "adds up" on a total that is not the person's. */
   addsUpOnWrongTotal: boolean;
   title: string | null;
@@ -66,7 +67,8 @@ export function scoreRead(read: RepairBill, answer: RepairBillAnswer, anon: Anon
     blank(printed) ? "not_read" : same(printed!) ? "match" : "differs";
   const answerCents = Math.round(answer.amount * 100);
   const total = cmp(read.total, (v) => moneyCents(v) === answerCents);
-  const arithmetic = repairBillArithmetic(read).verdict;
+  const sum = repairBillArithmetic(read);
+  const arithmetic = sum.verdict;
   return {
     fields: {
       invoice_number: cmp(read.invoiceNumber, (v) => anon.invoiceNumber(v) === answer.invoice_number),
@@ -75,6 +77,7 @@ export function scoreRead(read: RepairBill, answer: RepairBillAnswer, anon: Anon
       unit: cmp(read.unit?.unitNumber, (v) => anon.unit(v) === answer.unit),
     },
     arithmetic,
+    arithmeticReason: sum.reason,
     addsUpOnWrongTotal: arithmetic === "adds_up" && total !== "match",
     title: read.title,
   };
@@ -84,6 +87,7 @@ export interface ScoreSummary {
   bills: number;
   fields: Record<ScoredField, Record<FieldScore, number> & { rate: number }>;
   arithmetic: Record<RepairBillArithmeticVerdict, number>;
+  arithmeticReasons: Partial<Record<RepairBillArithmeticReason, number>>;
   addsUpOnWrongTotal: number;
   /** Bills where the arithmetic adds up AND the total is the person's — the share a draft could stand on. */
   addsUpAndTotalRight: number;
@@ -97,11 +101,16 @@ export function summarise(scores: readonly BillScore[]): ScoreSummary {
     return [f, { ...c, rate: scores.length ? Number((c.match / scores.length).toFixed(4)) : 0 }];
   })) as ScoreSummary["fields"];
   const arithmetic = { adds_up: 0, does_not_add_up: 0, cannot_tell: 0 };
-  for (const s of scores) arithmetic[s.arithmetic] += 1;
+  const arithmeticReasons: Partial<Record<RepairBillArithmeticReason, number>> = {};
+  for (const s of scores) {
+    arithmetic[s.arithmetic] += 1;
+    arithmeticReasons[s.arithmeticReason] = (arithmeticReasons[s.arithmeticReason] ?? 0) + 1;
+  }
   return {
     bills: scores.length,
     fields,
     arithmetic,
+    arithmeticReasons,
     addsUpOnWrongTotal: scores.filter((s) => s.addsUpOnWrongTotal).length,
     addsUpAndTotalRight: scores.filter((s) => s.arithmetic === "adds_up" && s.fields.total === "match").length,
   };

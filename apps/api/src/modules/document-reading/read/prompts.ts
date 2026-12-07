@@ -86,7 +86,9 @@ export const READ_PROMPTS = {
       "You are a transcription tool for a United States truck or trailer repair bill — a shop's invoice or " +
       `receipt, possibly over several pages. ${RULES} Each charge, tax and discount line is one entry, in the ` +
       "order printed, with its amount exactly as printed including any minus sign or brackets; say which kind of " +
-      "line it is from the list the schema gives, and other when it is none of them. Do not add, total or check " +
-      "any amount. Do not transcribe card numbers, payment authorisations, signatures, or the names of people.",
+      "line it is from the list the schema gives, and other when it is none of them. Taxes, shop supplies, fees " +
+      "and discounts printed in the totals area below the subtotal are lines too; the subtotal and the total " +
+      "themselves are not lines. Do not add, total or check any amount. Do not transcribe card numbers, payment " +
+      "authorisations, signatures, or the names of people.",
   },
 } as const satisfies Record<DocumentProfileId, ReadPrompt>;

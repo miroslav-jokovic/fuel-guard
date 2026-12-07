@@ -83,6 +83,18 @@ export type RepairBillLine = RepairBill["lines"][number];
 export const emptyRepairBill = (): RepairBill => repairBillSchema.parse({});
 
 /**
+ * Read in two requests (DOCUMENT-READER-PLAN Q-DR11), because the whole bill is 29 nullable fields and structured
+ * outputs refuse more than 16 per request: measured 2026-12-07, the API answered 400 "29 parameters with type arrays
+ * or anyOf … limit: 16". Who and which bill in one; the truck, the work and the money in the other — so every amount
+ * the arithmetic sums, and the total it sums to, are read in ONE answer. Each section stays strictly under 16
+ * (`wireSchema.test.ts` pins every sectioned profile): header 14, body 15.
+ */
+export const REPAIR_BILL_SECTIONS = [
+  { name: "header", groups: ["title", "invoiceNumber", "invoiceDate", "vendor", "references"] },
+  { name: "body", groups: ["unit", "complaint", "cause", "correction", "lines", "subtotal", "total"] },
+] as const;
+
+/**
  * What the money and the match rest on: a wrong one records money against the wrong truck or shop, or a wrong amount.
  * Read at the engine's bar.
  */

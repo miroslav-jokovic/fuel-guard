@@ -53,11 +53,19 @@ describe("repairBillArithmetic", () => {
   it.each([
     ["no_total", bill([line("10.00")], null)],
     ["total_not_money", bill([line("10.00")], "see attached")],
-    ["no_lines", bill([], "10.00")],
-    ["line_without_amount", bill([line("10.00"), line(null)], "10.00")],
+    ["no_line_amounts", bill([], "10.00")],
+    ["no_line_amounts", bill([line(null), line("  ")], "10.00")],
     ["line_amount_not_money", bill([line("1O.00")], "10.00")],
   ] as const)("cannot tell: %s", (reason, b) => {
     expect(repairBillArithmetic(b)).toMatchObject({ verdict: "cannot_tell", reason });
+  });
+
+  it("adds nothing for a line printed without an amount (a job header, an unpriced part)", () => {
+    expect(repairBillArithmetic(bill([line(null), line("320.00"), line(null, "part"), line("62.06", "part")], "382.06")).verdict).toBe("adds_up");
+  });
+
+  it("does not add up when the reader dropped an amount that was printed: the lines fall short", () => {
+    expect(repairBillArithmetic(bill([line("320.00"), line(null, "part")], "382.06")).verdict).toBe("does_not_add_up");
   });
 
   it("names the line that stopped the sum", () => {

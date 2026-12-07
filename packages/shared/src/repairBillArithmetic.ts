@@ -11,9 +11,14 @@ import type { RepairBill } from "./repairBillContract.js";
  * hand-off (D-RW29 A1):
  *   · `adds_up` — every line and the total read as money, and they agree.
  *   · `does_not_add_up` — they all read as money and they do not agree, with no printed explanation.
- *   · `cannot_tell` — something the sum needs is missing or is not money (no total, no lines, a line without an
- *     amount), or the bill itself says why the lines fall short: a subtotal that equals the lines and a total above
- *     it with no tax line means a tax or fee printed outside the lines, which this cannot see.
+ *   · `cannot_tell` — something the sum needs is missing or is not money (no total, no line with an amount, an
+ *     amount that is not money), or the bill itself says why the lines fall short: a subtotal that equals the lines
+ *     and a total above it with no tax line means a tax or fee printed outside the lines, which this cannot see.
+ *
+ * A line read with NO amount adds nothing: bills print job headers and parts without an extended price (measured on
+ * the RW-B0 corpus, 2026-12-07: four of five sampled bills had one). That is safe for the verdict's direction — an
+ * amount the reader dropped can only leave the lines short of the total, which is `does_not_add_up`, never a false
+ * `adds_up`. An amount that IS printed but is not money still stops the sum (`line_amount_not_money`).
  *
  * Signs: an amount printed negative (`-25.00`, `25.00-`, `(25.00)`, `25.00 CR`) counts negative whatever its kind; a
  * `discount` line printed without a sign still subtracts, because shops print discounts both ways.
@@ -25,8 +30,7 @@ export type RepairBillArithmeticReason =
   | "lines_differ_from_total"
   | "no_total"
   | "total_not_money"
-  | "no_lines"
-  | "line_without_amount"
+  | "no_line_amounts"
   | "line_amount_not_money"
   | "tax_outside_lines";
 
@@ -37,7 +41,7 @@ export interface RepairBillArithmetic {
   linesCents: number | null;
   /** The printed total in cents; null when there is none or it is not money. */
   totalCents: number | null;
-  /** How far apart the two may be and still add up: one cent per printed line. */
+  /** How far apart the two may be and still add up: one cent per printed line (with or without an amount). */
   toleranceCents: number;
   /** The 0-based index of the first line that stopped the sum, when one did. */
   line?: number;
@@ -81,11 +85,12 @@ export function repairBillArithmetic(bill: Pick<RepairBill, "lines" | "subtotal"
   if (bill.total === null || bill.total.trim() === "") return { ...base, verdict: "cannot_tell", reason: "no_total" };
   const totalCents = moneyCents(bill.total);
   if (totalCents === null) return { ...base, verdict: "cannot_tell", reason: "total_not_money" };
-  if (bill.lines.length === 0) return { ...base, totalCents, verdict: "cannot_tell", reason: "no_lines" };
+  const priced = bill.lines.filter((l) => l.amount !== null && l.amount.trim() !== "").length;
+  if (priced === 0) return { ...base, totalCents, verdict: "cannot_tell", reason: "no_line_amounts" };
 
   let linesCents = 0;
   for (const [i, line] of bill.lines.entries()) {
-    if (line.amount === null || line.amount.trim() === "") return { ...base, totalCents, verdict: "cannot_tell", reason: "line_without_amount", line: i };
+    if (line.amount === null || line.amount.trim() === "") continue;
     const c = moneyCents(line.amount);
     if (c === null) return { ...base, totalCents, verdict: "cannot_tell", reason: "line_amount_not_money", line: i };
     linesCents += line.kind === "discount" && c > 0 ? -c : c;

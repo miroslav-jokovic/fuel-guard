@@ -23,7 +23,7 @@ import {
   emptyCompliancePaperBatch,
 } from "./compliancePaperContract.js";
 import { MVR_REPORT_PROFILE_VERSION, emptyMvrReport, mvrReportFieldCriticality, mvrReportSchema } from "./mvrReportContract.js";
-import { REPAIR_BILL_PROFILE_VERSION, emptyRepairBill, repairBillFieldCriticality, repairBillSchema } from "./repairBillContract.js";
+import { REPAIR_BILL_PROFILE_VERSION, REPAIR_BILL_SECTIONS, emptyRepairBill, repairBillFieldCriticality, repairBillSchema } from "./repairBillContract.js";
 
 /**
  * The document reader's routes, closed vocabularies and profile registry (DOCUMENT-READER-PLAN.md §2).
@@ -272,12 +272,13 @@ export const DOCUMENT_PROFILES = {
     empty: emptyMvrReport,
     criticality: mvrReportFieldCriticality,
   },
-  // REPAIR-WORKER-PLAN D-RW4 (RW-B1, migration 0735). One outside shop's bill — a PDF or a phone photo — read WHOLE
-  // with ONE reader: a person approves every work order drafted from it (D-RW24), and `repairBillArithmetic` is the
+  // REPAIR-WORKER-PLAN D-RW4 (RW-B1, migration 0735). One outside shop's bill — a PDF or a phone photo — read in TWO
+  // sections (REPAIR_BILL_SECTIONS: 29 nullable fields, the API's limit is 16) with ONE reader: a person approves every work order drafted from it (D-RW24), and `repairBillArithmetic` is the
   // money's code witness. Every page class, for the roadside report's reason: the classifier's vocabulary is the BOL's.
   repair_bill: {
     version: REPAIR_BILL_PROFILE_VERSION,
     schema: repairBillSchema,
+    sections: REPAIR_BILL_SECTIONS,
     readsPageClasses: PAGE_CLASSES,
     readers: 1,
     empty: emptyRepairBill,

@@ -37,7 +37,7 @@ describe("scoreRead", () => {
   it("matches every field of a bill read as the person typed it", () => {
     expect(scoreRead(read(), answer, anon)).toEqual({
       fields: { invoice_number: "match", invoice_date: "match", total: "match", unit: "match" },
-      arithmetic: "adds_up", addsUpOnWrongTotal: false, title: null,
+      arithmetic: "adds_up", arithmeticReason: "adds_up", addsUpOnWrongTotal: false, title: null,
     });
   });
 
