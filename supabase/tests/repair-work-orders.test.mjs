@@ -1,4 +1,4 @@
-// Silvicom 360 — 360 repair work orders (migration 0733, REPAIR-WORKER-PLAN RW-W1, D-RW24).
+// Silvicom 360 — 360 repair work orders (migration 0737, REPAIR-WORKER-PLAN RW-W1, D-RW24).
 //
 // What the database promises before any route is written against it: a work order moves only through
 // act_on_repair_work_order, versioned and in a legal order; every move is an append-only event naming its
@@ -67,8 +67,6 @@ const BO = (await one(`insert into auth.users (email) values ('clerk@example.tes
 const TRUCK = (await one(`insert into vehicles (org_id, unit_number, tank_capacity_gal) values ($1,'T100',150) returning id`, [ORG])).id;
 const TRAILER = (await one(`insert into trailers (org_id, unit_number) values ($1,'TR-1') returning id`, [ORG])).id;
 const THEIR_TRUCK = (await one(`insert into vehicles (org_id, unit_number, tank_capacity_gal) values ($1,'T900',150) returning id`, [OTHER])).id;
-await db.query(`insert into fleetpal_vendor_locations (org_id, fleetpal_id, name, kinds) values ($1,'loc-a1','Store 1',array['REPAIR_SERVICES'])`, [ORG]);
-await db.query(`insert into fleetpal_vendor_locations (org_id, fleetpal_id, name, kinds) values ($1,'loc-b1','Store 9',array['REPAIR_SERVICES'])`, [OTHER]);
 const sha = (c) => c.repeat(64);
 const source = async (org, c) =>
   (await one(`insert into document_sources (org_id, origin, storage_path, sha256, mime, byte_size, page_count)
@@ -105,8 +103,11 @@ ok("the draft is an event with its person",
   (await one(`select count(*)::int n from repair_work_order_events where work_order_id=$1 and kind='drafted' and actor_id=$2 and run_id is null`, [p.id, ANA])).n === 1);
 ok("⚠ another organization's truck is refused (RW001) — the tenant is the parameter",
   (await code(() => draft({ source: "person", unit_kind: "truck", vehicle_id: THEIR_TRUCK }))) === "RW001");
-ok("⚠ another organization's vendor location is refused (RW001)",
-  (await code(() => draft({ source: "person", unit_kind: "truck", vehicle_id: TRUCK, work_place: "vendor", fleetpal_vendor_location_id: "loc-b1" }))) === "RW001");
+// The store's existence is the API's check through `fleetpal`'s reader (D-ARC3); the database holds the pair whole.
+ok("work_place vendor without its vendor location is refused (RW004)",
+  (await code(() => draft({ source: "person", unit_kind: "truck", vehicle_id: TRUCK, work_place: "vendor" }))) === "RW004");
+ok("our own shop names no vendor location (RW004)",
+  (await code(() => draft({ source: "person", unit_kind: "truck", vehicle_id: TRUCK, work_place: "own_shop", fleetpal_vendor_location_id: "loc-a1" }))) === "RW004");
 ok("an act naming both a person and a run is refused (RW004)",
   (await code(() => draft({ source: "bill", unit_kind: "truck", vehicle_id: TRUCK, bill: bill("a", 100, SRC_A) }, { run: RUN }))) === "RW004");
 ok("an act naming neither a person nor a run is refused (RW004)",

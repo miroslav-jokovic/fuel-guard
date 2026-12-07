@@ -1,10 +1,10 @@
-# RW-W1 — 360 repair work orders (migration 0733) · 2026-12-07
+# RW-W1 — 360 repair work orders (migration 0737) · 2026-12-07
 
 Lane W (Chat 1). Plan: `REPAIR-WORKER-PLAN.md` D-RW24, D-RW25, D-RW28 (Q-RW13), D-RW29. Migration-only PR; MAIN merges it.
 
 ## What was built
 
-- `supabase/migrations/0733_repair_work_orders.sql`:
+- `supabase/migrations/0737_repair_work_orders.sql`:
   - `repair_work_orders`: unit (truck | trailer), where the work is done (`vendor` + a staged FleetPal vendor location,
     or `own_shop`), job lines (`component_fleetpal_id`, `description`, optional `amount`), estimate, the bill
     (invoice number, date, amount, SHA-256, document-reading source), source (`bill | case | person`), breakdown,
@@ -45,6 +45,14 @@ Lane W (Chat 1). Plan: `REPAIR-WORKER-PLAN.md` D-RW24, D-RW25, D-RW28 (Q-RW13), 
 - **No FleetPal shop column.** Which FleetPal shop an outside work order hangs on, and whether a vendor-location work
   order creates its own `WORK_ORDER` purchase order, are RW-F0 open items. Only the real call can answer them, so
   this migration does not guess.
+- **The vendor location is NOT checked in SQL.** The first draft read `fleetpal_vendor_locations` inside the function;
+  `lint:boundaries` (check-table-access) refused it, because that table is the `fleetpal` collector's raw layer and
+  raw data is read only through its owner's interface (D-ARC3). A `raw-access-waiver` is meant for a collector's own
+  DDL (every existing waiver is that), so using one here would have been a workaround. Instead the database holds the
+  pair whole (`vendor` ⇔ a location id), and **RW-W2's API checks the id against this org's stores through
+  `fleetpal`'s exported `readRepairVendorLocations`** before it calls either function. An unchecked id cannot reach
+  another tenant: it is only ever sent to FleetPal under this org's key, which answers 404 for another company's object
+  (`fleetpal/errors.ts:19`).
 
 ## Facts verified, with sources
 
@@ -52,23 +60,24 @@ Lane W (Chat 1). Plan: `REPAIR-WORKER-PLAN.md` D-RW24, D-RW25, D-RW28 (Q-RW13), 
 |---|---|
 | Versioned-function style, SQLSTATE header, append-only guard trigger | `supabase/migrations/0681_breakdowns.sql` |
 | VMRS component on a job is FleetPal's opaque id; TMC words are licensed and never written to a table | `apps/api/src/modules/fleetpal/vmrs.ts` header (D-FP8); `fleetpal_jobs.component`, 0349 |
-| Vendor locations are keyed `(org_id, fleetpal_id)`; 2,799 rows | 0672; production `fleetpal_vendor_locations_org_location_key` + count, read-only, 2026-12-07 |
+| Vendor locations are keyed `(org_id, fleetpal_id)`; 2,799 rows; raw layer of `fleetpal` | 0672; `scripts/table-modules.json`; production `fleetpal_vendor_locations_org_location_key` + count, read-only, 2026-12-07 |
+| FleetPal answers 404 for another company's object | `apps/api/src/modules/fleetpal/errors.ts:19` |
 | `document_sources` has unique `(id, org_id)` for a composite FK, and `sha256` per source | 0448; production `uq_document_sources_id_org`, 2026-12-07 |
 | `ops_playbook_runs` primary key is `(id, created_at)`, so there is no single-column FK | 0691; production `PRIMARY KEY (id, created_at)`, 2026-12-07 |
 | Volume: 862 FleetPal work orders in 90 days, which sets the lifecycle budget | plan M1; production count of `fleetpal_work_orders` with `vendor_created_at` in the last 90 days = 862, 2026-12-07 |
 | Largest outside invoice $25,033 (fits numeric(12,2)); credit invoices are a hand-off | plan M3; Q-RW9 (D-RW28) |
-| Production migrations end at 0730; main's newest before this was 0732 | production `schema_migrations`, 2026-12-07; `git ls-tree origin/main` |
+| Production migrations end at 0730; main's newest before this was 0735; MAIN renumbered this step 0733 → 0737 (brief, first-ready-first) | production `schema_migrations`, 2026-12-07; `git ls-tree origin/main` |
 
 ## Gates run locally
 
-- `repair-work-orders.test.mjs`: 73 passed, 0 failed.
+- `repair-work-orders.test.mjs`: 74 passed, 0 failed.
 - `rls.test.mjs`: 1034 passed, 0 failed (both tables covered).
-- `lint:migrations`, `lint:migration-ordering`, `check-table-modules`, `check-table-lifecycle`, `check-rls`: green.
-- One `pnpm ci:local` before the push (result in the PR).
+- `lint:migrations`, `lint:migration-ordering`, `check-table-modules`, `check-table-lifecycle`, `check-rls`, `lint:boundaries`: green.
+- `pnpm ci:local` was stopped part-way by the machine running low on memory (not a failure). Before the stop, 56 steps had passed and one had failed: `lint:boundaries`, on this file's first draft (fixed above, then re-run green). test-api, test-web and the full matrix shards did not finish locally, so GitHub CI is their gate.
 
 ## Blockers
 
-None for W1. RW-W2 waits for MAIN to say 0733 is on staging.
+None for W1. RW-W2 waits for MAIN to say 0737 is on staging.
 
 ## For other lanes
 

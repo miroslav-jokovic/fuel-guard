@@ -53,8 +53,13 @@
 -- pick can miss, D-RW10); submitting needs every line's component.
 --
 -- ── WHERE THE WORK IS DONE ──────────────────────────────────────────────────────────────────────────
--- `work_place` = `vendor` names a staged FleetPal vendor location (`fleetpal_vendor_locations.fleetpal_id`,
--- 0672) — checked here against THIS org's staged rows, so a typo or another tenant's store cannot be named.
+-- `work_place` = `vendor` names a FleetPal vendor location by its FleetPal id (`fleetpal_vendor_locations.fleetpal_id`,
+-- 0672). It is NOT checked here: that table is the `fleetpal` collector's raw layer, and raw data is read only
+-- through its owner's interface (D-ARC3, `lint:boundaries` → check-table-access). A SQL read from a
+-- `maintenance` function would be exactly the cross-module read that gate exists to stop, so the API checks
+-- the id against this org's stores through `fleetpal`'s exported reader before it calls these functions
+-- (RW-W2). Neither function can reach another tenant's row with the text alone: the id is only ever sent to
+-- FleetPal with this org's own key, which answers 404 for another company's object (`fleetpal/errors.ts`).
 -- `own_shop` is our own FleetPal shop (435 of 862 work orders in 90 days, plan M1). Which FleetPal shop
 -- record an outside work order hangs on, and whether a vendor-location work order creates its own
 -- `WORK_ORDER` purchase order, are lane F's RW-F0 open items (only the real call can tell), so no column
@@ -233,9 +238,9 @@ begin
       raise exception 'missing_value: our own shop names no vendor location' using errcode = 'RW004';
     end if;
   elsif p_place = 'vendor' then
-    if p_location is null
-       or not exists (select 1 from public.fleetpal_vendor_locations where org_id = p_org and fleetpal_id = p_location) then
-      raise exception 'not_found: vendor location % is not staged for organization %', p_location, p_org using errcode = 'RW001';
+    -- Whether the store exists is the API's check, through `fleetpal`'s exported reader (see the header).
+    if p_location is null then
+      raise exception 'missing_value: work_place vendor names its FleetPal vendor location' using errcode = 'RW004';
     end if;
   else
     raise exception 'missing_value: work_place must be vendor or own_shop' using errcode = 'RW004';

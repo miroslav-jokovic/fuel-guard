@@ -2400,7 +2400,7 @@ async function main() {
         `with v as (insert into vehicles (org_id, unit_number, fuel_type, tank_capacity_gal) values ('${org}', 'rls ' || gen_random_uuid(), 'diesel', 100) returning id) ` +
         `insert into tire_signal_episodes (org_id, vehicle_id, positions, kind, started_at, last_at) ` +
         `select '${org}', id, array['axle3tirefromleft1', 'axle3tirefromleft3'], 'flat', now() - interval '10 minutes', now() from v`,
-      // 0733 (RW-W1): a work order names exactly one drafter (a person or a run) and one unit of its kind —
+      // 0737 (RW-W1): a work order names exactly one drafter (a person or a run) and one unit of its kind —
       // pair CHECKs the seeder's generic values cannot meet. Each names its own truck and its own person.
       repair_work_orders: (org) =>
         `with v as (insert into vehicles (org_id, unit_number, fuel_type, tank_capacity_gal) values ('${org}', 'rls ' || gen_random_uuid(), 'diesel', 100) returning id), ` +
