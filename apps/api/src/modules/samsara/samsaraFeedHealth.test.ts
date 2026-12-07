@@ -71,6 +71,7 @@ const healthy = (): Record<string, Job[]> => ({
   sync_odometer: [done(ago(2 * HOUR))],
   sync_hos: [done(ago(HOUR))],
   sync_idle: [done(ago(HOUR))],
+  sync_trailer_air: [done(ago(HOUR))],
 });
 const jobKinds = (rec: ReturnType<typeof seed>) => rec.forTable("jobs").map((q) => q.filters().find((f) => f.col === "kind")?.val);
 const feed = (r: Awaited<ReturnType<typeof readSamsaraFeedHealth>>, id: string) => r.feeds.find((f) => f.id === id)!;
