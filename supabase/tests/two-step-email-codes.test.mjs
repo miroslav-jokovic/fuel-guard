@@ -1,11 +1,13 @@
-// Silvicom 360 — two-step sign-in by an emailed code, trusted on a device for seven days
-// (migration 0662, INSTALLED-APP-PLAN IA-S1 rev 2; the owner's ruling of 2026-11-27, Q-IA20).
+// Silvicom 360 — two-step sign-in by an emailed code (migration 0662, INSTALLED-APP-PLAN IA-S1 rev 2, Q-IA20),
+// revised by 0731 (Q-IA22, 2026-12-07): the code satisfies the SIGN-IN it was entered in, not the device, and a
+// sign-in lasts seven days from its code — then the gate ends it and the person signs in again, password and code.
 //
 // What the database itself must guarantee, whoever calls these functions:
 //   · a code is one live row per device; a second send inside the resend window mails nothing; the hourly budget holds;
 //   · entering it is spent once, five wrong entries kill it, an expired or revoked code is never accepted;
-//   · the right code trusts THAT device (and no other, and in no other company) from that moment;
-//   · `member_access_gate` reports when this device last gave its code, and takes one of 0620's device places only
+//   · the right code satisfies THAT sign-in on THAT device (and no other, and in no other company) from that moment;
+//   · a sign-in asked for codes is ended a week after its code (or its start); a driver's is not;
+//   · `member_access_gate` reports when this sign-in gave its code, and takes one of 0620's device places only
 //     once the code is not owed — a password alone cannot fill the three;
 //   · a browser can call none of the functions and read neither table.
 //
@@ -166,13 +168,36 @@ await issue(ANA, N1, KEY(30), H(303030), { perHour: 50 });
 await verify(ANA, N1, KEY(30), H(303030));
 const given = await gate(ANA, N1, KEY(30));
 ok("after the code: two_step_at is now, and the device takes its place", given.two_step_at !== null && given.device_admitted === true && (await devices(ANA)) === 1);
+ok("the session that gave the code keeps it on its next request", (await gate(ANA, N1, KEY(30))).two_step_at !== null);
+// Q-IA22 (0731): the code belongs to the SIGN-IN. 0662 trusted the device for a week across sign-outs, which is
+// how the owner was let in with no code on one day and asked for one mid-session on another.
 const N2 = await signIn(ANA);
-ok("a NEW sign-in on the same device is trusted — the week belongs to the device, not the session", (await gate(ANA, N2, KEY(30))).two_step_at !== null);
-ok("the same person on another device is not", (await gate(ANA, N2, KEY(31))).two_step_at === null);
+const resigned = await gate(ANA, N2, KEY(30));
+ok("a NEW sign-in on the same device owes a new code — the code belongs to the sign-in, not the device",
+  resigned.two_step_at === null && resigned.session_alive === true && resigned.device_admitted === null);
+ok("the same person on another device owes one too", (await gate(ANA, N2, KEY(31))).two_step_at === null);
 ok("...nor the same device under another company", (await gate(ANA, N2, KEY(30), { org: ORG_B })) === undefined);
-await db.query(`update two_step_devices set verified_at = now() - interval '8 days' where user_id=$1`, [ANA]);
-const stale = await gate(ANA, await signIn(ANA), KEY(30));
-ok("eight days on: the date is still reported (the API decides), and no new place is taken", stale.two_step_at !== null && stale.device_admitted === null);
+await issue(ANA, N2, KEY(30), H(313131), { perHour: 50 });
+ok("the new sign-in's own code satisfies it", (await verify(ANA, N2, KEY(30), H(313131))) === "ok" && (await gate(ANA, N2, KEY(30))).two_step_at !== null);
+ok("...and the earlier sign-in on that device now owes one again", (await gate(ANA, N1, KEY(30))).two_step_at === null);
+
+console.log("\n-- a sign-in lasts a week (Q-IA22) --");
+await db.query(`update two_step_devices set verified_at = now() - interval '6 days 23 hours' where user_id=$1 and last_session_id=$2`, [ANA, N2]);
+ok("six days and 23 hours after the code: still signed in", (await gate(ANA, N2, KEY(30))).session_alive === true);
+await db.query(`update two_step_devices set verified_at = now() - interval '7 days 1 minute' where user_id=$1 and last_session_id=$2`, [ANA, N2]);
+const ended = await gate(ANA, N2, KEY(30));
+ok("a week after the code: the sign-in is ENDED, not asked for a code mid-session", ended.session_alive === false && ended.two_step_at === null && ended.device_admitted === null);
+ok("...its session row is gone, so a refresh fails and the person signs in again", Number((await one(`select count(*) n from auth.sessions where id=$1`, [N2])).n) === 0);
+ok("...and only that session: the person's other sign-ins stand", Number((await one(`select count(*) n from auth.sessions where id=$1`, [N1])).n) === 1);
+const oldNoCode = await signIn(ANA);
+await db.query(`update auth.sessions set created_at = now() - interval '8 days' where id=$1`, [oldNoCode]);
+ok("a session a week old that never gave a code is ended too (counted from its start)", (await gate(ANA, oldNoCode, KEY(32))).session_alive === false);
+const freshNoCode = await signIn(ANA);
+ok("a fresh session with no code yet is alive and owes its code", (await gate(ANA, freshNoCode, KEY(33))).session_alive === true);
+const oldDriver = await signIn(DRIVER);
+await db.query(`update auth.sessions set created_at = now() - interval '30 days' where id=$1`, [oldDriver]);
+ok("a role not asked for codes (a driver) has no week: a month-old session stands",
+  (await gate(DRIVER, oldDriver, KEY(42), { required: false })).session_alive === true);
 ok("not required (a driver's role, said by the API): admitted without a code", (await gate(DRIVER, await signIn(DRIVER), KEY(40), { required: false })).device_admitted === true);
 ok("required left null is read as required", (await all(`select * from member_access_gate($1,$2,$3,$4,3,12,7,null)`, [ORG, ANA, await signIn(ANA), KEY(41)]))[0].device_admitted === null);
 const deadS = await signIn(BEN);

@@ -80,7 +80,7 @@ describe("GET /api/me/devices — a person's own devices, remembered", () => {
   it("asks for the caller's own, in the caller's company, with the owner's idle window", async () => {
     const res = await call("/api/me/devices");
     expect(res.status).toBe(200);
-    expect(asked()).toEqual([{ p_org: ORG, p_user: ME, p_idle_hours: 12 }]);
+    expect(asked()).toEqual([{ p_org: ORG, p_user: ME, p_idle_hours: 168 }]);
   });
 
   it("names each device as a browser would, marks the one in use, and keeps every address", async () => {
@@ -119,7 +119,7 @@ describe("GET /api/members/:userId/devices — an admin, for a member of their c
     me = { ...me, role: "admin" };
     const res = await call(`/api/members/${BEN}/devices`);
     expect(res.status).toBe(200);
-    expect(asked()).toEqual([{ p_org: ORG, p_user: BEN, p_idle_hours: 12 }]);
+    expect(asked()).toEqual([{ p_org: ORG, p_user: BEN, p_idle_hours: 168 }]);
   });
 
   it("is 404 for somebody who is not a member of the admin's company — never asked about", async () => {

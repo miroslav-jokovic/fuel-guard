@@ -12,11 +12,13 @@ import { recordId } from "./recordId.js";
 export const DEVICE_LIMIT = 3;
 
 /**
- * A device not seen for this long has lost its place (0620's `p_idle_hours`). The owner ruled the 12-hour
- * inactivity sign-out (Q-IA2) and it is Supabase's dashboard setting — ⚠ which no code can read, so this is a
- * restatement of it, labelled as one: if the dashboard value is ever changed, this changes with it.
+ * A device not seen for this long has lost its place (0620's `p_idle_hours`). It restates Supabase's inactivity
+ * sign-out, a dashboard setting — ⚠ which no code can read, so this is a restatement of it, labelled as one: if the
+ * dashboard value is ever changed, this changes with it. The owner ruled 12 hours (Q-IA2, 2026-11-15); on
+ * 2026-12-07 a sign-in became "valid for 1 week" (Q-IA22), which a 12-hour idle sign-out would cut short every
+ * night, so both are now the week: 168 hours, the same `TWO_STEP_DAYS` after which the API ends an office sign-in.
  */
-export const SESSION_IDLE_HOURS = 12;
+export const SESSION_IDLE_HOURS = 168;
 
 /** The API's refusal of a fourth device (Q-IA14 (b)): 403, the token kept, the person shown their devices. */
 export const DEVICE_LIMIT_REACHED = "device_limit";

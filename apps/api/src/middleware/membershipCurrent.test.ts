@@ -36,7 +36,7 @@ const NOW = Date.now();
 const daysAgo = (d: number) => new Date(NOW - d * DAY).toISOString();
 /** This device gave its code yesterday: the ordinary state of an office member at work. */
 const ALIVE = { role: "dispatcher", suspended_at: null, session_alive: true, two_step_at: daysAgo(1) };
-const ARGS = { p_device_key: null, p_limit: 3, p_idle_hours: 12, p_two_step_days: 7, p_two_step_required: true };
+const ARGS = { p_device_key: null, p_limit: 3, p_idle_hours: 168, p_two_step_days: 7, p_two_step_required: true };
 
 beforeEach(() => {
   resetMembershipCache();
