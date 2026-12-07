@@ -16,13 +16,14 @@ import { definePlaybook, type OpsEscalationRung, type OpsGateResult } from "../p
  * against the truck's OTHER tires (common mode removed), and its flat is the fold's confirmed flat, read from the
  * first reading on a new sensor. Facts and gate both changed, so no `evidenceCarriesFrom` (D-ORC32).
  *
- * ── THE TEXT LINE IS THE REPLAY'S, AN ESTIMATE UNTIL T1-Q1 IS RULED ───────────────────────────────────────
+ * ── THE TEXT LINE: 20 % AGAINST THE TRUCK, RULED 2026-12-07 ─────────────────────────────────────────────
  * T1-7's labelled replay (plan §6): every air-loss episode at ≥ 20 % against the truck led to a shop tire job within
  * a week, none appeared on a truck the shop never touched, while at 15 % half were on untouched trucks. So ≥ 20 % is
- * "stop at a safe place and check it", and below it the episode is a SHOP fact (`shop_only`): recorded, never
- * texted. Slow leaks, dead sensors and hot wheels never start a run at all: they are the shop's, and the shop's
- * capability (`maintenance.open_problem`) is not registered yet — a named gap (plan §3), not routed into a text.
- *
+ * texted, and below it the episode is a SHOP fact (`shop_only`): recorded, never texted. The owner ruled the levels
+ * and the words on 2026-12-07 (T1-Q1; orchestrator-log 2026-12-07-ORC-T1-rulings-and-signals.md): a flat and a tire
+ * 20 % under the truck's other tires both say "do not add air … call the office" (`TIRE_ACTION`), because the tire
+ * makers count a tire run 20 % low as flat. Slow leaks, dead sensors and hot wheels never start a run at all: they
+ * are the shop's, and reach it through the repair worker's hand-off (2026-12-07 worker audit, A6), not a text.
  * ── A TIRE THE SHOP IS ALREADY WORKING ON IS NOT THE DRIVER'S NEWS ──────────────────────────────────────
  * Two cases in T1-7's replay, both on the day of a tire job: 842's old sensor, left in the tire bay after the tire was
  * replaced, read the atmosphere for hours — a perfect flat on a tire that was new; and 800's new steer tire read 78 %
@@ -30,13 +31,17 @@ import { definePlaybook, type OpsEscalationRung, type OpsGateResult } from "../p
  * opened from a day before the signal on holds it (`tire_job`, rechecked): the shop has the tire. Over the corpus this
  * hold removes exactly those two texts and keeps every flat the shop later wrote (`tires.replay.test.ts`).
  *
- * ── PERCENT, NOT PSI, UNTIL A PERSON HAS CHECKED THE SENSOR TYPE ─────────────────────────────────────────
- * A psi figure depends on the encoding (absolute vs gauge, F2/F4). Only an encoding a person proved with a gauge
- * (`tire_check`, T1-Q2) puts a psi number in a text; inferred ones (a flat seen, the same model) give the loss in
- * percent against the truck's other tires, which no encoding changes.
+ * ── PSI FROM THE TRUCK'S OWN DATA, NEVER FROM A GAUGE ────────────────────────────────────────────────────
+ * A psi figure depends on the encoding (absolute vs gauge, F2/F4). The owner ruled on 2026-12-06 that nobody gauges a
+ * tire for this (the trucks are on the road; every variable comes from the data), so the T1-Q2 yard check is
+ * withdrawn and the proof is the data's own: a flat the truck reported (`observed_flat`, a gauge sensor reads ~0, an
+ * absolute one parks at the barometer) or the agreement of every proven truck of the same make, model and year
+ * (`same_model`). With either, the text gives the gauge psi now and usual (reading + offset − the truck's barometer,
+ * `tireFrame.ts`); with neither (`none`), only the percent against the other tires, which no encoding changes.
+ * `tire_check` stays a source only so a gauge reading somebody does write down is never thrown away.
  */
 
-/** T1-7's text line: air loss against the truck's other tires that is texted (T1-Q1, ESTIMATE until ruled). */
+/** The text line: air loss against the truck's other tires that is texted (T1-Q1, ruled 2026-12-07). */
 export const TIRE_TEXT_LOSS = 0.2;
 /** A FleetPal tire job opened this long before the signal, or after it, means the shop has the tire. */
 export const TIRE_JOB_BEFORE_MS = 24 * 3_600_000;
@@ -123,9 +128,14 @@ function gate(f: TiresFacts): OpsGateResult<TiresHold> {
   return { act: true };
 }
 
-/** Pressures in psi only where a person proved the encoding with a gauge (T1-Q2). */
-const psiShown = (f: Pick<TiresFacts, "encodingSource">, s: Pick<TireSignalFact, "gaugeNowKpa" | "gaugeUsualKpa">) =>
-  f.encodingSource === "tire_check" && s.gaugeNowKpa !== null && s.gaugeUsualKpa !== null
+/**
+ * The data proved the truck's encoding — a flat it reported, or its proven make, model and year (header) — so its gauge
+ * psi is a fact. One rule for the text and the worker's `tire_now` tool.
+ */
+export const psiProven = (f: Pick<TiresFacts, "encoding" | "encodingSource">): boolean => f.encodingSource !== "none" && f.encoding !== "unknown";
+
+const psiShown = (f: Pick<TiresFacts, "encoding" | "encodingSource">, s: Pick<TireSignalFact, "gaugeNowKpa" | "gaugeUsualKpa">) =>
+  psiProven(f) && s.gaugeNowKpa !== null && s.gaugeUsualKpa !== null
     ? ` — ${Math.round(kpaToPsi(s.gaugeNowKpa))} psi, it usually runs about ${Math.round(kpaToPsi(s.gaugeUsualKpa))} psi`
     : "";
 
@@ -133,7 +143,7 @@ const psiShown = (f: Pick<TiresFacts, "encodingSource">, s: Pick<TireSignalFact,
  * The message (D-ORC21.2's frame, as idling's fallback texts: carrier first, the STOP line last). A flat says flat; an
  * air loss says how much lower than the truck's other tires, in percent.
  */
-export function tiresMessage(f: Pick<TiresFacts, "carrier" | "unitNumber" | "positionName" | "encodingSource">, s: TireSignalFact, band: TireBand): string {
+export function tiresMessage(f: Pick<TiresFacts, "carrier" | "unitNumber" | "positionName" | "encoding" | "encodingSource">, s: TireSignalFact, band: TireBand): string {
   const who = f.carrier.trim() || "Your carrier";
   const what =
     s.kind === "flat"
