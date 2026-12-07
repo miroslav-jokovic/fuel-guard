@@ -1124,6 +1124,39 @@
         "why": "append-only evidence about a shop: what a dispatcher heard on a call and what the repair feedback said (REPAIR-SEARCH-PLAN RS2a, D-IRS7). ~150 breakdowns a month x ~3 calls x ~3 claims is ~45 rows a day; 200 is the ceiling. Kept: corrections are new claims, never deletions."
       }
     },
+    "overture_releases": {
+      "module": "overture",
+      "layer": "raw",
+      "lifecycle": {
+        "growth": "static",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": null,
+        "why": "one row per Overture release: at most one loading, one current and one previous (unique on state), so never more than three; a monthly release replaces the oldest (RW-S1a, REPAIR-SEARCH-PLAN RS4)."
+      }
+    },
+    "overture_places": {
+      "module": "overture",
+      "layer": "raw",
+      "lifecycle": {
+        "growth": "static",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": null,
+        "why": "Overture's US truck repair, tow and tire places of the current and previous release only (86,127 per release measured 2026-11-30, REPAIR-SEARCH \u00a71.4); a new release replaces the oldest at its flip, so the table holds two releases and does not grow with time or fleet (RW-S1a)."
+      }
+    },
+    "overture_localities": {
+      "module": "overture",
+      "layer": "raw",
+      "lifecycle": {
+        "growth": "static",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": null,
+        "why": "Overture's US localities of the current and previous release only (144,114 locality divisions measured 2026-12-07 in release 2026-11-18.0); replaced per release like overture_places, so it does not grow with time or fleet (RW-S1a)."
+      }
+    },
     "repair_shops": {
       "module": "roadrepair",
       "layer": "core",
