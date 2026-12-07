@@ -5,7 +5,8 @@ import { clearsBar, IDLING_LABELS, outcomeLabel, ruleDecision, scoreLabelledSet,
 import { loadFixtures, STOPPED_ON_ITS_OWN_MIN, type IdlingReplayFixture } from "./replay/corpus.js";
 
 // ORC-I1, D-ORC59 (3), D-ORC112 B7: the labelled set — the 36 would-text stops of the ORC-I0 corpus, drafted by
-// Claude for the coordinator (D-ORC88). No person has confirmed any, so none counts yet. These tests RUN the fixed
+// Claude for the coordinator (D-ORC88). No person has confirmed any, so none counts; since D-ORC120 the gate is the
+// outcome labels below, and the draft is history and the CONTESTED report. These tests RUN the fixed
 // rule over the corpus and score it, and run an always-message worker to prove the bar refuses it. The idling
 // worker is scored by the same `scoreLabelledSet` over its recorded turns, which the fixture gate requires the
 // moment the engine can run a turn.
@@ -55,9 +56,9 @@ describe("the idling labelled set (D-ORC59 (3))", () => {
   });
 });
 
-// Q-ORC54 (proposed 2026-12-06): labels read from what the truck did after the first would-text, not from anybody's
+// D-ORC120 (Q-ORC54 → (a), owner 2026-12-06): labels read from what the truck did after the first would-text, not from anybody's
 // judgement. The counts are the corpus of 2026-12-04 (the 36 would-text stops); a re-export changes them on purpose.
-describe("the idling outcome labels (Q-ORC54)", () => {
+describe("the idling outcome labels (D-ORC120)", () => {
   const outcome = (o: Partial<IdlingReplayFixture["outcome"]>): IdlingReplayFixture["outcome"] => ({
     run_state: "resolved", run_outcome: "fixed", run_reason: null, episode_end_reason: "engine_off",
     ended_min_after_first_text: 10, stopped_within_15_min: true, idle_minutes: 40, texted_by_idle_texts: [], ...o,

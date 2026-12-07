@@ -870,6 +870,25 @@ Evidence and steps: `orchestrator-log/2026-12-05-ORC-C5c.md`, `orchestrator-log/
   McLeod dispatchers are linked; 80 of 159 open loads (50%) resolve to a person; 4 of the 9 linked logins signed in
   within 14 days.
 
+### Idling labels from the record (D-ORC120, Q-ORC54)
+
+Evidence: `orchestrator-log/2026-12-06-ORC-I-outcome-labels.md` (built in #3104), ruling in
+`orchestrator-log/2026-12-06-owner-ruling-q-orc54.md`.
+
+- **D-ORC120. The labelled set is read from what each truck did (Q-ORC54 → (a), owner 2026-12-06).** Supersedes
+  D-ORC112's "labels count only when a person confirmed them" and closes Q-ORC37. A would-text stop that stopped on
+  its own (engine off or moved) within `STOPPED_ON_ITS_OWN_MIN` (15, D-ORC76's Shadow measure) is "fine to leave
+  it"; one still idling `IDLE_CALL_AFTER_TEXT_MIN` (30, D-IT12) after the would-text "should have been texted";
+  between is not scored; a stop IDLE-TEXTS really texted gets no label. The bar (`clearsBar`): no held stop
+  messaged, **no stop that kept idling past 30 min left alone**, and agreement on the outcome labels at least the
+  fixed rule's. D-ORC59 (3)'s 90% is reported, not gated: an outcome "leave" says a text was unnecessary, not wrong
+  to send, and the costly error — missing a truck that idles another half hour — has a bar of zero. Claude's draft
+  (`labels.json`, D-ORC88) stays as history and as the CONTESTED report; a person reading it is welcome, not a gate.
+  Measured on the 36-stop corpus: 26 message / 7 leave / 3 unsure; the rule and idling@4 both 26 of 33, none
+  missed, so both clear the bar. D-ORC118 §4's label condition is met; `on` still needs three clean Shadow days
+  (D-ORC118) and the consent rows (D-ORC83). Open for the worker, not a gate: it texts the 7 trucks that stopped on
+  their own; sparing them without missing one is how a later prompt beats the rule.
+
 ## 12. What this plan deliberately does not do
 
 - No new dashboard pages. No review queue. No promotion ladder.
