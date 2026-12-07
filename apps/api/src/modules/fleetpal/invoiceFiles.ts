@@ -155,6 +155,20 @@ export async function downloadInvoiceFiles(
   if (invoiceIds.length === 0) return { state: "read", files: [] };
   const client = await clientFor(admin, env, orgId, fetchImpl);
   if (!client) return { state: "not_connected" };
+  return downloadInvoiceFilesWith(client, invoiceIds, fetchImpl);
+}
+
+/**
+ * `downloadInvoiceFiles` with the client already made — for a caller that holds its key another way. The repair-bill
+ * replay exporter (REPAIR-WORKER-PLAN RW-B0) runs on an operator's machine with the read-only key from
+ * `apps/api/.env`, where the sealed production key cannot be opened, and asks one invoice at a time so that one
+ * unreachable file excludes one bill, not the corpus. Same all-or-nothing answer per call.
+ */
+export async function downloadInvoiceFilesWith(
+  client: FleetpalClient,
+  invoiceIds: readonly string[],
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ state: "read"; files: DownloadedInvoiceFile[] } | { state: "unreachable" | "too_large" }> {
   const files: DownloadedInvoiceFile[] = [];
   for (const invoiceId of [...new Set(invoiceIds)]) {
     let invoice: FleetpalInvoiceFiles;

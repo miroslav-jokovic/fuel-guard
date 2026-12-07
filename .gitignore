@@ -231,3 +231,9 @@ WARP.md
 .ads-certify/
 ads-certifications.draft.json
 packages/capture-engine/tools/edges/tflite/out/
+
+# Repair bills fetched from FleetPal for the repair-bills replay (REPAIR-WORKER-PLAN RW-B0, D-RW7), with the private
+# answer file that names units and invoice numbers. Production paper; the repository is public. The exporter refuses
+# any in-repository directory outside .local/. No trailing slash, for the same reason as the capture-engine entry
+# above: a worktree may symlink it to the main checkout's copy. Anchored to the root: only this one directory.
+/.local
