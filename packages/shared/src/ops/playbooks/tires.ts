@@ -1,78 +1,99 @@
 import { driverMessageTemplateKey, notifyDriverAction } from "../../driverMessagingContract.js";
-import {
-  kpaToPsi,
-  TIRE_ACTION,
-  TIRE_BAND_SEVERITY,
-  TIRE_BANDS,
-  TIRE_CONFIRM_SPAN_MS,
-  TIRE_LOW_CONFIRM_COUNT,
-  tireBandOf,
-  tireBandRank,
-  isTireDropout,
-  type TireBand,
-} from "../../samsara/tirePressure.js";
+import type { TireEncodingSource } from "../../samsara/tireFrame.js";
+import { kpaToPsi, TIRE_ACTION, TIRE_BAND_SEVERITY, TIRE_BANDS, tireBandRank, type TireBand } from "../../samsara/tirePressure.js";
+import type { TireEncoding } from "../../samsara/tireSignal.js";
 import { definePlaybook, type OpsEscalationRung, type OpsGateResult } from "../playbookContract.js";
 
 /**
- * The `tires` playbook (OPERATIONS-ORCHESTRATOR-PLAN D-ORC21.2, step ORC-P3): a truck tire low against its own
- * baseline, from the TPMS episodes the samsara collector keeps (`tire_pressure_episodes`, folded by
- * `foldTireReadings`). In WATCH: it records the message it would send the driver, and sends nothing.
+ * The `tires` playbook, VERSION 2 (ORC-T1 v2 step T1-8; plan `orchestrator-log/2026-12-06-ORC-T1-v2-plan.md`): a
+ * truck tire the tire data contract calls flat, or losing air against the truck's other tires — the signal episodes
+ * the collector folds (`tire_signal_episodes`, `foldTruckPoll`), no longer the 0720 baseline's bands. In WATCH it
+ * records the message it would send and sends nothing.
  *
- * ── TWO DECLARATIONS, NOT ONE (trailers are `trailer_tires`, trailerTires.ts) ────────────────────────────
- * D-ORC21.2 names trucks and trailers under one heading. They are two declarations because the contract makes
- * every fact a run reads a fact EVERY run of the playbook reads (D-ORC6 `freshnessHold` checks each declared fact,
- * and D-ORC36's breaker holds every run of a playbook when any of its sources is stale). A truck's tire reading and
- * a trailer's ATIS lamp come from two collectors on two cadences; one declaration would hold every trailer run
- * when the truck TPMS poll stalled, or ask a trailer run for a tire reading it can never have. Two declarations
- * also keep their promotion evidence apart (D-ORC32): "the trailer lamp was right 95% of the time" says nothing
- * about the TPMS bands, and the owner promotes each on its own numbers.
+ * ── WHAT CHANGED FROM VERSION 1, AND WHY THE EVIDENCE DOES NOT CARRY OVER ─────────────────────────────────
+ * Version 1 judged one tire against its own slow baseline, so a cold morning lowered every tire of a truck together
+ * and read as three "low" tires (the 2026-12-06 study: weather is most of the 0720 episodes). Version 2's air loss is
+ * against the truck's OTHER tires (common mode removed), and its flat is the fold's confirmed flat, read from the
+ * first reading on a new sensor. Facts and gate both changed, so no `evidenceCarriesFrom` (D-ORC32).
  *
- * ── THE SIGNAL IS CONFIRMED BEFORE IT EXISTS; THE GATE CHECKS IT AGAIN ─────────────────────────────────
- * The fold opens an episode only on two low readings ten minutes apart, ignoring dropouts (D-ORC21.2). The gate
- * re-asserts both (`single_low`, `under_10_min`) on the facts it was handed rather than trusting the row, so a
- * row written by anything else — a hand fix, a future writer — is judged by the same rule. A run's position
- * going silent is `dropout` (wait) or `dead_sensor` (ended): a silent sensor never sends a message.
+ * ── THE TEXT LINE IS THE REPLAY'S, AN ESTIMATE UNTIL T1-Q1 IS RULED ───────────────────────────────────────
+ * T1-7's labelled replay (plan §6): every air-loss episode at ≥ 20 % against the truck led to a shop tire job within
+ * a week, none appeared on a truck the shop never touched, while at 15 % half were on untouched trucks. So ≥ 20 % is
+ * "stop at a safe place and check it", and below it the episode is a SHOP fact (`shop_only`): recorded, never
+ * texted. Slow leaks, dead sensors and hot wheels never start a run at all: they are the shop's, and the shop's
+ * capability (`maintenance.open_problem`) is not registered yet — a named gap (plan §3), not routed into a text.
+ *
+ * ── A TIRE THE SHOP IS ALREADY WORKING ON IS NOT THE DRIVER'S NEWS ──────────────────────────────────────
+ * Two cases in T1-7's replay, both on the day of a tire job: 842's old sensor, left in the tire bay after the tire was
+ * replaced, read the atmosphere for hours — a perfect flat on a tire that was new; and 800's new steer tire read 78 %
+ * "lost" fifteen minutes after its replacement job opened — a tire being mounted. A FleetPal tire job on the truck
+ * opened from a day before the signal on holds it (`tire_job`, rechecked): the shop has the tire. Over the corpus this
+ * hold removes exactly those two texts and keeps every flat the shop later wrote (`tires.replay.test.ts`).
+ *
+ * ── PERCENT, NOT PSI, UNTIL A PERSON HAS CHECKED THE SENSOR TYPE ─────────────────────────────────────────
+ * A psi figure depends on the encoding (absolute vs gauge, F2/F4). Only an encoding a person proved with a gauge
+ * (`tire_check`, T1-Q2) puts a psi number in a text; inferred ones (a flat seen, the same model) give the loss in
+ * percent against the truck's other tires, which no encoding changes.
  */
 
-export const TIRES_HOLDS = ["dead_sensor", "dropout", "back_in_band", "single_low", "under_10_min", "no_driver", "already_told"] as const;
+/** T1-7's text line: air loss against the truck's other tires that is texted (T1-Q1, ESTIMATE until ruled). */
+export const TIRE_TEXT_LOSS = 0.2;
+/** A FleetPal tire job opened this long before the signal, or after it, means the shop has the tire. */
+export const TIRE_JOB_BEFORE_MS = 24 * 3_600_000;
+/**
+ * A FleetPal job is a tire job when its name or description says tire, flat or TPMS (an order's own description lists
+ * every job on it, so the job's words are read, not the order's). One rule for the runtime's `tire_job` hold and the
+ * replay corpus's labels (T1-7), so the two cannot disagree on what the shop did.
+ */
+export const isTireJobText = (text: string): boolean => /tire|flat|tpms/i.test(text);
+/** The signal kinds that start a run. The others (slow leak, dead sensor, hot wheel) are the shop's facts. */
+export const TIRES_RUN_KINDS = ["flat", "air_loss"] as const;
+export type TiresRunKind = (typeof TIRES_RUN_KINDS)[number];
+
+export const TIRES_HOLDS = ["tire_job", "not_compared", "shop_only", "no_driver", "already_told"] as const;
 export type TiresHold = (typeof TIRES_HOLDS)[number];
-/** The one hold that ends the run: a dead sensor says nothing more about this tire (TIRE_DEAD_SENSOR_READINGS). */
-export const TIRES_FINAL_HOLDS: readonly TiresHold[] = ["dead_sensor"];
 
 export const TIRES_HOLD_LABELS: Readonly<Record<TiresHold, string>> = {
-  dead_sensor: "The tire's sensor has sent nothing for hours",
-  dropout: "The tire's sensor dropped out (reads 0) — waiting for a real reading",
-  back_in_band: "Back to normal pressure — waiting for a second reading to be sure",
-  single_low: "Only one low reading so far",
-  under_10_min: "Low for under 10 minutes so far",
+  tire_job: "The shop has a tire job on this truck — the reading may be the tire being worked on",
+  not_compared: "Too few of the truck's other tires report to rule out the weather",
+  shop_only: "A small loss — a fact for the shop, not a text",
   no_driver: "No driver on the truck",
   already_told: "The driver was already told about this",
 };
 
-/** The episode as the gate reads it — the row's facts, never its id. */
-export interface TireEpisodeFact {
-  band: TireBand;
+/** The signal episode as the gate reads it — the row's facts, never its id. */
+export interface TireSignalFact {
+  kind: TiresRunKind;
+  /** One tire, or the two of a swapped pair (the fold cannot say which of the two it is). */
+  positions: readonly string[];
   startedAt: string;
-  lastLowAt: string;
-  lowCount: number;
-  minKpa: number;
-  baselineKpa: number;
+  lastAt: string;
+  /** Air loss against the truck NOW (fraction); null for a flat. */
+  lossNow: number | null;
+  /** The worst loss of the episode (fraction); a flat's is its reading. */
+  peak: number | null;
+  /** The loss was measured against at least three other tires of the truck (common mode removed). */
+  commonModeChecked: boolean;
+  /** Gauge pressure now and usual, in kPa, where the encoding is known; read only when a person proved it. */
+  gaugeNowKpa: number | null;
+  gaugeUsualKpa: number | null;
 }
 
 export interface TiresFacts {
-  /** The episode is still open: the signal. Ended = back in band on two readings ten minutes apart (GREEN). */
+  /** The episode is still open: the signal. Ended = refuted by real readings (the fold's rule). */
   open: boolean;
-  /** The position's newest reading — the one fact the engine dates (D-ORC6). Null = the truck sent none. */
+  /** The newest reading of the episode's tire — the one fact the engine dates (D-ORC6). Null = none yet. */
   reading: { kpa: number; at: string } | null;
-  /** The position's baseline now (an estimate, tirePressure.ts); null before it is ready. */
-  baselineKpa: number | null;
-  episode: TireEpisodeFact | null;
-  deadSensor: boolean;
+  signal: TireSignalFact | null;
+  encoding: TireEncoding;
+  encodingSource: TireEncodingSource;
+  /** When a FleetPal tire job on the truck was opened, from TIRE_JOB_BEFORE_MS before the signal on; else null. */
+  tireJobAt: string | null;
   /** The driver the roster puts on the truck (`vehicles.assigned_driver_id`). */
   driverId: string | null;
   carrier: string;
   unitNumber: string;
-  /** "left front steer tire" (`tirePositionName`). */
+  /** "left front steer tire", or "left outer or left inner tire on the rear axle" for a swapped pair. */
   positionName: string;
   /** Bands this playbook already decided to message for this episode — its own steps (`recentActs`). */
   toldBands: readonly TireBand[];
@@ -84,27 +105,41 @@ export function untoldBand(band: TireBand, told: readonly TireBand[]): TireBand 
   return tireBandRank(band) < best ? band : null;
 }
 
+/** The band a signal means: a flat is "do not move", air loss past the text line is "stop and check"; else none. */
+export function signalBand(s: Pick<TireSignalFact, "kind" | "lossNow">): TireBand | null {
+  if (s.kind === "flat") return "do_not_move_call";
+  return s.lossNow !== null && s.lossNow >= TIRE_TEXT_LOSS ? "stop_safe_place" : null;
+}
+
 function gate(f: TiresFacts): OpsGateResult<TiresHold> {
-  if (f.deadSensor) return { hold: "dead_sensor" };
-  if (!f.reading || isTireDropout(f.reading.kpa)) return { hold: "dropout" };
-  if (!f.episode) return { hold: "single_low" };
-  if (tireBandOf(f.reading.kpa, f.baselineKpa ?? f.episode.baselineKpa) === null) return { hold: "back_in_band" };
-  if (f.episode.lowCount < TIRE_LOW_CONFIRM_COUNT) return { hold: "single_low" };
-  if (Date.parse(f.episode.lastLowAt) - Date.parse(f.episode.startedAt) < TIRE_CONFIRM_SPAN_MS) return { hold: "under_10_min" };
+  const s = f.signal;
+  if (!s) return { hold: "shop_only" };
+  if (f.tireJobAt !== null) return { hold: "tire_job" };
+  if (s.kind === "air_loss" && !s.commonModeChecked) return { hold: "not_compared" };
+  const band = signalBand(s);
+  if (!band) return { hold: "shop_only" };
   if (!f.driverId) return { hold: "no_driver" };
-  if (!untoldBand(f.episode.band, f.toldBands)) return { hold: "already_told" };
+  if (!untoldBand(band, f.toldBands)) return { hold: "already_told" };
   return { act: true };
 }
 
+/** Pressures in psi only where a person proved the encoding with a gauge (T1-Q2). */
+const psiShown = (f: Pick<TiresFacts, "encodingSource">, s: Pick<TireSignalFact, "gaugeNowKpa" | "gaugeUsualKpa">) =>
+  f.encodingSource === "tire_check" && s.gaugeNowKpa !== null && s.gaugeUsualKpa !== null
+    ? ` — ${Math.round(kpaToPsi(s.gaugeNowKpa))} psi, it usually runs about ${Math.round(kpaToPsi(s.gaugeUsualKpa))} psi`
+    : "";
+
 /**
- * The message (D-ORC21.2): the tire in plain words, its pressure against its usual, and the fixed action — framed as
- * every `notify_driver` text is (carrier first, the STOP line last), as idling's fallback texts are (`idleTextMessage`).
+ * The message (D-ORC21.2's frame, as idling's fallback texts: carrier first, the STOP line last). A flat says flat; an
+ * air loss says how much lower than the truck's other tires, in percent.
  */
-export function tiresMessage(f: Pick<TiresFacts, "carrier" | "unitNumber" | "positionName">, ep: Pick<TireEpisodeFact, "band" | "minKpa" | "baselineKpa">): string {
+export function tiresMessage(f: Pick<TiresFacts, "carrier" | "unitNumber" | "positionName" | "encodingSource">, s: TireSignalFact, band: TireBand): string {
   const who = f.carrier.trim() || "Your carrier";
-  const now = Math.round(kpaToPsi(ep.minKpa));
-  const usual = Math.round(kpaToPsi(ep.baselineKpa));
-  return `${who}: truck ${f.unitNumber}, the ${f.positionName} is low — ${now} psi, it usually runs about ${usual} psi. Please ${TIRE_ACTION[ep.band]}. Reply STOP to end.`;
+  const what =
+    s.kind === "flat"
+      ? `the ${f.positionName} reads flat`
+      : `the ${f.positionName} is about ${Math.round((s.lossNow ?? s.peak ?? 0) * 100)}% lower than the truck's other tires${psiShown(f, s)}`;
+  return `${who}: truck ${f.unitNumber}, ${what}. Please ${TIRE_ACTION[band]}. Reply STOP to end.`;
 }
 
 /** `maintenance.tires.<band>` (D-ORC37): a tire is the shop's — the maintenance desk's category (D-ORC41). */
@@ -123,34 +158,33 @@ export const TIRES_ESCALATION: readonly OpsEscalationRung[] = [
 export const tiresPlaybook = definePlaybook<TiresFacts, TiresHold, { band: TireBand }>({
   key: "tires",
   label: "Truck tire pressure",
-  version: 1,
-  signals: ["tire_pressure_episodes"],
+  version: 2,
+  signals: ["tire_signal_episodes"],
   // Thirty minutes: six of the collector's five-minute polls. A parked truck's sensors go quiet, so a run whose
   // truck stopped reporting holds on the data (GRAY) and the detector starts it again when readings return.
   facts: [{ key: "reading", maxAgeMs: 30 * 60_000, source: "samsara_tires" }],
   holdReasons: TIRES_HOLDS,
-  recheckHolds: TIRES_HOLDS.filter((h) => !TIRES_FINAL_HOLDS.includes(h)),
+  // Every hold can change: the job closes, the other tires report, the loss grows, a driver is assigned.
+  recheckHolds: TIRES_HOLDS,
   holdRecheckMin: 5,
   holdLabels: TIRES_HOLD_LABELS,
   gate,
-  // ORC-T1 (D-ORC55/D-ORC65): app + SMS together by `notify_driver`, the one way a worker or its fallback reaches a
-  // driver — as idling's card does. Version 1 still: no run of the `message_driver` declaration ever existed (it was
-  // never registered), so there is no earlier version for a step to have been judged under.
+  // ORC-T1 (D-ORC55/D-ORC65): app + SMS together by `notify_driver`, as idling's card does.
   actions: [notifyDriverAction.key],
-  // Thirty minutes after a message the tire is judged again: still low and WORSE is a new message; the same band
-  // is `already_told`; back in band ends the episode and the run resolves.
+  // Thirty minutes after a message the tire is judged again: worse is a new message (air loss → flat); the same band
+  // is `already_told`; an episode the fold ended resolves the run.
   recheckAfterMin: 30,
-  // One message per band at most, worst last.
-  maxAttempts: TIRE_BANDS.length,
+  // One message per band at most, worst last: a loss, then a flat.
+  maxAttempts: 2,
   escalation: TIRES_ESCALATION,
   caseCategory: "maintenance",
   severityOf: (s) => TIRE_BAND_SEVERITY[s.band],
   weeklyReport: { metrics: ["episodes_by_band", "would_message", "holds_by_reason", "dead_sensors", "dropouts_ignored"] },
   limits: {
-    // One message per band per episode, and a driver rarely has two tires going at once. ESTIMATE.
+    // A flat after a loss is the most a driver is told about one tire; two tires at once is rare. ESTIMATE.
     perDriverPerDay: TIRE_BANDS.length,
-    // ESTIMATE: 61 equipped trucks × three bands is 183; past 200 in a day is a detector or band bug, and the
-    // engine holds and opens one case rather than counting on (OWASP ASI08).
+    // ESTIMATE: the replay's month had 6 flats and 4 losses past the line on 70 trucks; past 200 in a day is a
+    // detector or fold bug, and the engine holds and opens one case rather than counting on (OWASP ASI08).
     perOrgPerDay: 200,
   },
 });

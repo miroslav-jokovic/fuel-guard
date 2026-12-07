@@ -23,7 +23,7 @@
 // re-exporting gives the same names. `lint:agent-fixtures` refuses a fixture holding a UUID or a phone number.
 import { createHmac } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
-import { foldTruckPoll, type TirePollReading, type TireSensorState, type TireSignalEpisode, type TireTruckState } from "@silvicom/shared";
+import { foldTruckPoll, TIRE_JOB_BEFORE_MS, tiresPlaybook, type TirePollReading, type TireSensorState, type TireSignalEpisode, type TireTruckState } from "@silvicom/shared";
 import { z } from "zod";
 
 /** The anonymisation this module writes; `lint:agent-fixtures` and the manifest hold the corpus to it. */
@@ -37,6 +37,8 @@ export const POLL_MS = 5 * 60_000;
 /** A shop job explains a flat that was open in this window around the job (the job is dated when the order opened). */
 export const FLAT_BEFORE_JOB_MS = 96 * 3_600_000;
 export const FLAT_AFTER_JOB_MS = 24 * 3_600_000;
+/** An air loss that ends this close before a flat on the same tire is the flat's beginning. */
+export const LED_TO_FLAT_MS = 3_600_000;
 /** Air loss "leads" to a shop job when it opened in the week before it (T1-Q1's band table). */
 export const LEAD_BEFORE_JOB_MS = 7 * 86_400_000;
 
@@ -289,5 +291,52 @@ export function airLossBands(rows: ReadonlyArray<{ fx: TireReplayFixture; r: Rep
       }
     }
     return { band, beforeJob, otherwise, clean };
+  });
+}
+
+// ── Today's gate over the corpus ───────────────────────────────────────────────────────────────────────
+
+export interface CorpusVerdict {
+  kind: "flat" | "air_loss";
+  /** What the gate says as the episode opens: "text", or the hold. */
+  verdict: string;
+  /** A shop job explains the episode (a tire job around it, as `scoreFixture` reads one). */
+  explained: boolean;
+}
+
+/**
+ * The playbook's gate on each flat and air-loss episode the replay opens, as the runner would judge it the moment the
+ * episode opens: the shop's jobs opened from TIRE_JOB_BEFORE_MS before it up to that moment (a job opened later did not
+ * exist yet), a driver on the truck, nothing told. An air loss is judged at its worst (`peak`): the replay keeps no
+ * per-poll loss, and the gate texts the first time the loss is past the line. Everything else in the facts is what a
+ * replay cannot know (driver, readings' age), set so it never holds.
+ */
+export function corpusVerdicts(fx: TireReplayFixture, r: ReplayResult): CorpusVerdict[] {
+  const start = Date.parse(fx.input.start);
+  const jobAt = (j: TireJob) => start + j.atMin * 60_000;
+  const explainedEp = (e: ReplayedEpisode) => fx.input.jobs.some((j) => overlaps(e, jobAt(j) - FLAT_BEFORE_JOB_MS, jobAt(j) + FLAT_AFTER_JOB_MS));
+  // An air loss that ended in a flat on the same tire is that flat's beginning, explained when the flat is (800's rear
+  // tire lost air for two hours, went flat, and was repaired four days later).
+  const ledToExplainedFlat = (e: ReplayedEpisode) =>
+    e.kind === "air_loss" &&
+    r.episodes.some((f) => f.kind === "flat" && f.positions.join() === e.positions.join() && f.startMs >= e.startMs && f.startMs - (e.endMs ?? e.startMs) <= LED_TO_FLAT_MS && explainedEp(f));
+  return r.episodes.flatMap((e) => {
+    if (e.kind !== "flat" && e.kind !== "air_loss") return [];
+    const job = fx.input.jobs.some((j) => jobAt(j) >= e.startMs - TIRE_JOB_BEFORE_MS && jobAt(j) <= e.startMs);
+    const at = new Date(e.startMs).toISOString();
+    const g = tiresPlaybook.gate({
+      open: true,
+      reading: null,
+      signal: { kind: e.kind, positions: e.positions, startedAt: at, lastAt: at, lossNow: e.kind === "air_loss" ? e.peak : null, peak: e.peak, commonModeChecked: true, gaugeNowKpa: null, gaugeUsualKpa: null },
+      encoding: "unknown",
+      encodingSource: "none",
+      tireJobAt: job ? at : null,
+      driverId: "replay",
+      carrier: "",
+      unitNumber: "",
+      positionName: "",
+      toldBands: [],
+    });
+    return [{ kind: e.kind, verdict: "act" in g ? "text" : g.hold, explained: explainedEp(e) || ledToExplainedFlat(e) }];
   });
 }

@@ -17,8 +17,8 @@ import {
   trailerTiresRuleAnswer,
 } from "./tiresTools.js";
 
-// ORC-T1 slice 2: the tire workers' read tools are projections of the facts the playbooks gather. The same truck as
-// tires.test.ts — left steer at 90 psi against its usual 118, low for ten minutes over three readings.
+// ORC-T1 v2: the tire workers' read tools are projections of the facts the playbooks gather. The same truck as
+// tires.test.ts — left steer 25 % lower than the truck's other tires.
 const kpa = (psi: number) => psi * KPA_PER_PSI;
 const NOW = "2026-12-04T18:00:00Z";
 const ago = (min: number) => new Date(Date.parse(NOW) - min * 60_000).toISOString();
@@ -27,9 +27,10 @@ function truck(over: Partial<TiresFacts> = {}): TiresFacts {
   return {
     open: true,
     reading: { kpa: kpa(90), at: ago(1) },
-    baselineKpa: kpa(118),
-    episode: { band: "check_next_stop", startedAt: ago(11), lastLowAt: ago(1), lowCount: 3, minKpa: kpa(90), baselineKpa: kpa(118) },
-    deadSensor: false,
+    signal: { kind: "air_loss", positions: ["axle1tirefromleft1"], startedAt: ago(41), lastAt: ago(1), lossNow: 0.25, peak: 0.3, commonModeChecked: true, gaugeNowKpa: kpa(90), gaugeUsualKpa: kpa(118) },
+    encoding: "gauge",
+    encodingSource: "observed_flat",
+    tireJobAt: null,
     driverId: "drv-1",
     carrier: "Silvicom",
     unitNumber: "765",
@@ -55,51 +56,52 @@ function trailer(over: Partial<TrailerTiresFacts> = {}): TrailerTiresFacts {
   };
 }
 
-describe("tire worker read tools (ORC-T1) — trucks, factory TPMS (D-ORC89)", () => {
-  it("tire_now reads the tire against its own usual pressure, in psi, with how long it has been low", () => {
+describe("tire worker read tools (ORC-T1 v2) — trucks, the tire data contract's signals", () => {
+  it("tire_now reads the signal against the truck's other tires, in percent, with how long it has been open", () => {
     expect(tireNow(truck())).toEqual({
       open: true,
       unit: "765",
       tire: "left front steer tire",
-      reading_psi: 90,
-      reading_is_dropout: false,
-      dead_sensor: false,
-      usual_psi: 118,
-      below_usual_pct: 24,
-      band: "check_next_stop",
-      lowest_psi: 90,
-      low_readings: 3,
-      low_for_min: 10,
+      kind: "air_loss",
+      swapped_pair: false,
+      loss_now_pct: 25,
+      loss_worst_pct: 30,
+      compared_with_other_tires: true,
+      psi_now: null,
+      psi_usual: null,
+      encoding_source: "observed_flat",
+      band: "stop_safe_place",
+      open_for_min: 40,
+      shop_tire_job: false,
     });
   });
 
-  it("a dropout is reported as one, with no percentage below usual, and the rule holds — it never fires (D-ORC21.2)", () => {
-    const f = truck({ reading: { kpa: 0, at: ago(1) } });
-    expect(tireNow(f)).toMatchObject({ reading_psi: 0, reading_is_dropout: true, below_usual_pct: null });
-    expect(tiresRuleAnswer(f)).toMatchObject({ rule_says: "hold", hold: "dropout", band: null });
+  it("psi appears only where a person checked the sensor's encoding with a gauge (T1-Q2)", () => {
+    expect(tireNow(truck({ encodingSource: "tire_check" }))).toMatchObject({ psi_now: 90, psi_usual: 118 });
+    expect(tireNow(truck({ encodingSource: "same_model" }))).toMatchObject({ psi_now: null, psi_usual: null });
   });
 
   it("rule_answer gives the band the rule would message, and holds a band already told", () => {
-    expect(tiresRuleAnswer(truck())).toEqual({ rule_says: "message", band: "check_next_stop", hold: null, hold_label: null, bands_already_told: [] });
-    expect(tiresRuleAnswer(truck({ toldBands: ["check_next_stop"] }))).toMatchObject({ rule_says: "hold", hold: "already_told", hold_label: TIRES_HOLD_LABELS.already_told });
+    expect(tiresRuleAnswer(truck())).toEqual({ rule_says: "message", band: "stop_safe_place", hold: null, hold_label: null, bands_already_told: [] });
+    expect(tiresRuleAnswer(truck({ toldBands: ["stop_safe_place"] }))).toMatchObject({ rule_says: "hold", hold: "already_told", hold_label: TIRES_HOLD_LABELS.already_told });
   });
 
-  it("the policy is the ruled constants, read: bands 20/30/40% below usual, the 80 psi floor, the 20 psi dropout (T1-Q1)", () => {
+  it("the policy is the declared constants, read: a flat is do-not-move, air loss from 20 % against the other tires is stop-and-check", () => {
     const p = tiresPolicy();
-    expect(p.bands.map((b) => [b.band, b.starts_pct_below_usual])).toEqual([["do_not_move_call", 40], ["stop_safe_place", 30], ["check_next_stop", 20]]);
-    expect(p.always_worst_band_below_psi).toBe(80);
-    expect(p.dropout_below_psi).toBe(20);
-    expect(p.low_confirmed_after_readings).toBe(2);
-    expect(p.low_confirmed_over_min).toBe(10);
+    expect(p.flat.band).toBe("do_not_move_call");
+    expect(p.air_loss).toMatchObject({ band: "stop_safe_place", from_pct_below_other_tires: 20 });
+    expect(p.psi_only_after_a_tire_check).toBe(true);
   });
 
   it("the legitimate closes are the gate's own excusing holds, in its own words (D-ORC69)", () => {
-    expect(TIRES_LEGIT_REASONS.map((r) => r.key)).toEqual(["dead_sensor", "dropout", "back_in_band"]);
+    expect(TIRES_LEGIT_REASONS.map((r) => r.key)).toEqual(["tire_job", "shop_only", "not_compared"]);
     for (const r of TIRES_LEGIT_REASONS) expect(r.label).toBe(TIRES_HOLD_LABELS[r.key]);
   });
 
-  it("every tool's answer parses against its own strict schema, on an open, a dropout and a closed tire", () => {
-    for (const f of [truck(), truck({ reading: { kpa: 0, at: ago(1) } }), truck({ open: false, episode: null, reading: null, baselineKpa: null })]) {
+  it("every tool's answer parses against its own strict schema, on a loss, a flat on a swapped pair and a closed tire", () => {
+    const pairFlat = truck({ signal: { ...truck().signal!, kind: "flat", positions: ["axle3tirefromleft1", "axle3tirefromleft2"], lossNow: null, peak: 4 } });
+    expect(tireNow(pairFlat)).toMatchObject({ kind: "flat", swapped_pair: true, loss_now_pct: null, loss_worst_pct: null, band: "do_not_move_call" });
+    for (const f of [truck(), pairFlat, truck({ open: false, signal: null, reading: null })]) {
       for (const t of TIRES_READ_TOOLS) expect(() => t.output.parse(t.read(f))).not.toThrow();
     }
     expect(tireNowSchema.safeParse({ ...tireNow(truck()), extra: 1 }).success).toBe(false);
