@@ -1,0 +1,115 @@
+import { policyPrincipal } from "../modes.js";
+import { truckFaultCodeSchema, type TruckFaultCode } from "../../truckFaultCodes.js";
+
+/**
+ * The road worker's detectors, pure (REPAIR-WORKER-PLAN RW-R1b, D-RW15): which Samsara warnings are a signal that a
+ * unit may need a repair, and what the unit's ONE breakdown case is told about each. The API side
+ * (`orchestration/playbooks/repairs/detector.ts`) reads the warnings and opens or updates the case through 0740's
+ * `open_breakdown_as_policy`; nothing here reads or writes.
+ *
+ * ── WHICH SIGNALS (verified 2026-12-07 at the call site) ─────────────────────────────────────────────────────
+ *   stop_lamp  a `samsara_warnings` row with kind `lamp_stop` — the red STOP lamp episode, its fault codes in
+ *              `detail.codes` (`modules/samsara/warnings/syncWarnings.ts` `episodeRow`, TruckFaultCode[]).
+ *   dvir       kind `dvir_open` — one row per DVIR defect, open while Samsara's `isResolved` is false, a trailer
+ *              defect on the trailer, otherwise on the truck (`warningRows.ts` `defectRow`).
+ * The amber lamp is NOT a signal: the follow-up desk already handles it as "check-engine lamp on for days"
+ * (followUpRules.ts `lamp_amber`, 72 h), and the plan names the stop lamp (D-RW15, M7). `tire_worker`,
+ * `driver_reply` and `chat` are 0740's other origins; their detectors wait on the blockers in the RW-R1b log.
+ *
+ * ── WHAT THE CASE KEEPS ──────────────────────────────────────────────────────────────────────────────────
+ * Our own keys and the facts read from them: the warning row's id (the replay key the door dedups on), when it
+ * happened, and for a lamp the codes as data. A maker-specific code (`makerSpecific`, Samsara's own flag — 53% of
+ * the fleet's codes, truckFaultCodes.ts) is kept as such; saying "needs a scan" is the research tool's words
+ * (RW-R2, D-RW12), not a stored sentence. Everything fits 0681's 4 KB event payload: codes past the budget are
+ * counted, not stored.
+ */
+
+/** The playbook these detectors belong to, and the principal they write under (AI-NATIVE §10). */
+export const REPAIRS_PLAYBOOK_KEY = "repairs";
+export const REPAIRS_POLICY = policyPrincipal(REPAIRS_PLAYBOOK_KEY);
+
+/**
+ * 0740's detector origins — the values of `breakdowns_detector_origin_is_policy`. Held equal to that CHECK by
+ * `supabase/tests/breakdown-signal-sources.test.mjs`, so a drift fails there, not in production.
+ */
+export const DETECTOR_BREAKDOWN_ORIGINS = ["stop_lamp", "dvir", "tire_worker", "driver_reply", "chat"] as const;
+export type DetectorBreakdownOrigin = (typeof DETECTOR_BREAKDOWN_ORIGINS)[number];
+
+/** The warning kinds these detectors read, and the origin each opens a case from. */
+export const REPAIRS_WARNING_ORIGINS = { lamp_stop: "stop_lamp", dvir_open: "dvir" } as const satisfies Record<string, DetectorBreakdownOrigin>;
+export const REPAIRS_WARNING_KINDS = Object.keys(REPAIRS_WARNING_ORIGINS) as (keyof typeof REPAIRS_WARNING_ORIGINS)[];
+
+/** `follow_ups.source_kind`'s word for a warning row (FOLLOW_UP_SOURCE_KINDS) — one vocabulary for "which signal". */
+export const REPAIRS_WARNING_SOURCE_KIND = "samsara_warning";
+
+/** The fields of a stored warning a detector reads (`modules/samsara` `StoredWarning`). */
+export interface RepairsWarning {
+  id: string;
+  kind: string;
+  subjectKind: "truck" | "trailer" | "driver";
+  vehicleSamsaraId: string | null;
+  trailerSamsaraId: string | null;
+  happenedAt: string;
+  stillActive: boolean;
+  detail: Record<string, unknown>;
+}
+
+/** One code as the case keeps it. */
+export type RepairsCodeFact = Pick<TruckFaultCode, "module" | "moduleName" | "spn" | "fmi" | "description" | "fmiDescription" | "makerSpecific">;
+
+export interface BreakdownSignal {
+  unitKind: "truck" | "trailer";
+  /** Samsara's id for the unit; the API resolves it to the roster's row. */
+  unitSamsaraId: string;
+  openedFrom: DetectorBreakdownOrigin;
+  source: { kind: string; id: string };
+  at: string;
+  facts: { codes?: RepairsCodeFact[]; codesOmitted?: number };
+}
+
+/**
+ * Bytes the facts may take. 0681 caps an event's payload at 4096; the door adds `opened_from` and the signal's keys
+ * and time around the facts (~200 bytes), so 3 KB leaves room with margin.
+ */
+export const REPAIRS_FACTS_BUDGET_BYTES = 3072;
+
+/** UTF-8 length without TextEncoder (this package carries no DOM or Node lib), as breakdownContract counts it. */
+const utf8Bytes = (s: string): number => encodeURIComponent(s).replace(/%[0-9A-F]{2}/g, "x").length;
+
+function codeFacts(detail: Record<string, unknown>): BreakdownSignal["facts"] {
+  const raw = Array.isArray(detail.codes) ? detail.codes : [];
+  const parsed = raw.map((c) => truckFaultCodeSchema.safeParse(c)).filter((r) => r.success).map((r) => r.data);
+  if (parsed.length === 0) return {};
+  const codes: RepairsCodeFact[] = [];
+  for (const c of parsed) {
+    const fact: RepairsCodeFact = {
+      module: c.module, moduleName: c.moduleName, spn: c.spn, fmi: c.fmi,
+      description: c.description, fmiDescription: c.fmiDescription, makerSpecific: c.makerSpecific,
+    };
+    if (utf8Bytes(JSON.stringify({ codes: [...codes, fact], codesOmitted: parsed.length })) > REPAIRS_FACTS_BUDGET_BYTES) break;
+    codes.push(fact);
+  }
+  const omitted = parsed.length - codes.length;
+  return omitted > 0 ? { codes, codesOmitted: omitted } : { codes };
+}
+
+/**
+ * The signal a still-active warning is, or null when it is none: an ended warning, a kind these detectors do not
+ * read, or a subject that names no unit (a driver, or a unit with no Samsara id).
+ */
+export function signalOfWarning(w: RepairsWarning): BreakdownSignal | null {
+  if (!w.stillActive) return null;
+  const origin = (REPAIRS_WARNING_ORIGINS as Record<string, DetectorBreakdownOrigin | undefined>)[w.kind];
+  if (!origin) return null;
+  const unitKind = w.subjectKind === "trailer" ? "trailer" : w.subjectKind === "truck" ? "truck" : null;
+  const unitSamsaraId = unitKind === "trailer" ? w.trailerSamsaraId : unitKind === "truck" ? w.vehicleSamsaraId : null;
+  if (!unitKind || !unitSamsaraId) return null;
+  return {
+    unitKind,
+    unitSamsaraId,
+    openedFrom: origin,
+    source: { kind: REPAIRS_WARNING_SOURCE_KIND, id: w.id },
+    at: w.happenedAt,
+    facts: origin === "stop_lamp" ? codeFacts(w.detail) : {},
+  };
+}
