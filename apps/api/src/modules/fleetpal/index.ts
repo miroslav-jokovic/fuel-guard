@@ -92,6 +92,8 @@ export { readComponentCodes } from "./componentCodes.js";
 export { readRepairVendorLocations, type RepairVendorLocation } from "./vendorLocationReads.js";
 // REPAIR-SEARCH-PLAN RS3: what each store near a truck has fixed for us ("used before").
 export { readUsedBefore, type UsedBeforeAnswer } from "./usedBeforeReads.js";
+// REPAIR-WORKER-PLAN RW-B1 (lane B): the `repair_bill` profile's read gate, wired in the document_read handler.
+export { repairBillReadGate } from "./bills/repairBillReadGate.js";
 export { labelRepairs } from "./componentLabels.js";
 export {
   sweepRepairRecord,
