@@ -224,3 +224,8 @@ reads so a stopped job holds the trailer cases instead of judging on old figures
   over 14 days, so a day's delay changes nothing, but a job dead for a day means the leak list is going stale unnoticed;
   24 h is four missed runs, so one slow Samsara night does not page); (b) no bound, the card only, like the truck tire
   and trailer lamp feeds today; (c) the owner's number.
+
+**Audit 2026-12-07** (`2026-12-07-ORC-T1-worker-audit.md`): `trailer_tires` v1's 25 production would-texts were 19
+hook-up refills, 3 parked, 3 after the lamp went off and 0 on the road, 23 of them on five trailers this verdict
+already flags. The on-road lamp becomes a recorded fact first (Q-T5), and TA-3's cases go through the repair plan's
+`tire_worker` hand-off.
