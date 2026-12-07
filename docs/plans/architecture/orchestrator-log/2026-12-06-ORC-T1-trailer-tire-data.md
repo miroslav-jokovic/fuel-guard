@@ -58,6 +58,10 @@ reading). Split by when they start:
 | **On-road**: starts later, trailer moving | 58 / 3,137 | Air flowing to a tire while driving — a leak happening now. 2,965 of the 3,137 are one reading (< 1 min): noise |
 | **Parked, powered** | 186 / 1,434 | Tractor attached, standing (loading, waiting) |
 
+> **Corrected the same evening (§8):** the table below mixes two different things. Its "median refill" counts an
+> episode cut short by the tractor unplugging as a finished refill. Five of these trailers almost never finish one.
+> §8 has the measure built on finished refills only, and it replaces this table, the paragraph under it, and Q-T1.
+
 **Per trailer, the hook-up refill is the strongest fact we have** (lamp-lit hook-ups / all hook-ups, median
 refill minutes, first half of the month → second half):
 
@@ -136,3 +140,47 @@ tire job".
   Recommended yes: it catches 4 of 12 jobs and leaves 27 cases nobody contacted.
 - **Q-T3 — The 39 trailers with a gateway and `digioInput1` but no ATIS, and the trailers with no gateway**: the
   cable list from 12-04 stands; the data contract reports coverage daily, so the list stays current.
+
+## 8. Correction, same evening — a refill counts only when it finishes on power
+
+Built to check §3 before coding it. For each lamp episode of 10 minutes or more: did the lamp go off while the
+trailer still had tractor power (the ATIS finished filling), or only when the voltage dropped (the tractor
+unplugged, so the refill was cut short and its real length is unknown)? 698 such episodes: 250 finished on power,
+321 ended at the unhook, and in 127 the lamp still read "on" after the power had gone.
+
+**Two different trailer patterns, which §3 mixed together:**
+
+| Trailer | Hook-up refills finished on power (median / p90 min) | Cut short by the unhook | Reading |
+|---|---|---|---|
+| R539013 | 3 (11 / 11) | 151 | **Refill never finishes** — RRO blown 12-03 |
+| R536320 | 2 (26 / 26) | 64 | **Refill never finishes** |
+| 537640 | 9 (11 / 20) | 52 | **Refill never finishes** |
+| 537025 | 2 (0 / 0) | 51 | **Refill never finishes** |
+| 539228 | 0 | 18 | **Refill never finishes** |
+| 537632 | 29 (67 / 581) | 122 | Both: a long real refill, and most cut short |
+| 5370241 | 35 (47 / 667) | 17 | **Real leak**, measured |
+| 533758 | 18 (17 / 262) | 16 | **Real leak**, measured |
+| 532232, R535964, 534395 … (most trailers) | median 0–7 min | few | A normal top-up |
+
+- **"Refill never finishes"** — the lamp comes on at almost every hook-up and goes off only at the unhook. From
+  the data alone, that is either a lamp, valve or wiring fault, or a leak bigger than the ATIS can keep up with. Both
+  need the shop, and the case wording must say "lamp on whenever the trailer is connected — check lamp and
+  system", never claim a measured leak.
+- **Real leak** — the lamp goes off on its own while the tractor is still connected, so the minutes are a real
+  measure. 5370241 got WORSE after its air bag was replaced on 11-17 (finished refills: median 14 min before, 49 after).
+  §3's "refill fell to 1 min" counted one-reading blips. 537632 also got worse: 2 → 67 min.
+- "Six trailers leak every night" in §3 is therefore withdrawn. The precise statement: **five trailers whose refill
+  never finishes, and three with a measured leak of 17–67 min (537632, 5370241, 533758)**. None has a leak repair
+  in FleetPal.
+
+**What changes in §5's contract:** each lamp episode records how it ENDED — `finished` (off while powered),
+`unhooked` (cut short by the unhook: a lower bound, never a measurement), or `open`. Refill minutes come from
+finished refills only. Unhooked refills are counted, and the share of lit hook-ups cut short is its own fact.
+The "stuck lamp" rule of §5.5 becomes **"refill never finishes"**: over 14 days, at least 10 lit hook-ups and at
+least 80% of them cut short by the unhook.
+
+**Q-T1, re-asked on finished refills:** a trailer is a **leaker** when, over 14 days, it has at least 5 finished
+hook-up refills and their median is 15 minutes or more. That picks 537632, 5370241 and 533758, and none of the
+0–7-minute top-ups. "Refill never finishes" is the separate rule above. Both are maintenance cases, never a driver
+text. Recommended; the thresholds sit beside the code as named constants, and the replay table prints what each
+candidate picks.
