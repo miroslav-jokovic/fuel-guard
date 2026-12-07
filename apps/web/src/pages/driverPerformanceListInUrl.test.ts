@@ -36,6 +36,8 @@ vi.mock("@/features/drivers/useDriverPerformanceWeeks", () => ({
   }),
 }));
 vi.mock("@/components/SamsaraFeedLine.vue", () => ({ default: { template: "<div />" } }));
+// The Drivers filter's menu (Q-SB5); the roster read it would make is not what this file tests.
+vi.mock("@/composables/useRosterOptions", () => ({ useDriverOptions: () => computed(() => []) }));
 vi.mock("@vueuse/core", async (orig) => ({ ...((await orig()) as object), useMediaQuery: () => ref(true) }));
 
 import DriverPerformancePage from "./DriverPerformancePage.vue";

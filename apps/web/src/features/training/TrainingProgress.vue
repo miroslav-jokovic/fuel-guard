@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { matchesRecordSearch, type TrainingAssignmentRow } from "@silvicom/shared";
+import { matchesRecordSearch, TRAINING_QUERY_KEYS, type TrainingAssignmentRow } from "@silvicom/shared";
 import { AppBadge, AppButton, AppCard as BaseCard, DataTable, DataWorkspace, FilterBar, TablePagination, useConfirm, useQueryState, type DataTableColumn } from "@silvicom/ui";
 import FilterSelect from "@/components/ui/FilterSelect.vue";
+import { useDriverOptions } from "@/composables/useRosterOptions";
 import KebabMenu from "@/components/KebabMenu.vue";
 import { useToastStore } from "@/stores/toast";
 import { useOrgTimezone } from "@/composables/useOrgTimezone";
@@ -25,7 +26,18 @@ const qs = useQueryState();
 const search = qs.param("search");
 const show = qs.param("status", ["finished", "in_progress", "not_opened", "overdue", "cancelled"] as const);
 const page = qs.page();
-watch([search, show], () => (page.value = 1));
+/**
+ * The drivers themselves, by id (`trainingLinkContract.ts`): ⌘K's "Ana Petrovic → Training" opens here on
+ * what she was sent, not on every name holding "Ana" (Q-SB5).
+ */
+const driverIds = computed<string[]>({
+  get: () => qs.list(TRAINING_QUERY_KEYS.drivers),
+  set: (v) => qs.set({ [TRAINING_QUERY_KEYS.drivers]: v.length ? v.join(",") : undefined }),
+});
+const driverOptions = useDriverOptions();
+// The driver ids as one string: `qs.list` answers a new array on every URL write, and resetting the page
+// is one, so watching the array itself would reset the page forever.
+watch([search, show, () => driverIds.value.join(",")], () => (page.value = 1));
 
 /** The office's calendar day, in the carrier's zone: a due date is a day, not an instant. */
 const today = computed(() => new Intl.DateTimeFormat("en-CA", { timeZone: zone.value }).format(new Date()));
@@ -34,6 +46,7 @@ const all = computed(() => (assignments.data.value ?? []).map((a) => ({ ...a, st
 const rows = computed(() =>
   all.value.filter(
     (a) =>
+      (!driverIds.value.length || (a.driverId != null && driverIds.value.includes(a.driverId))) &&
       (!show.value || a.standing === show.value) &&
       matchesRecordSearch(search.value, { names: [a.driverName, a.courseTitle], phones: [a.recipientPhone] }),
   ),
@@ -101,8 +114,9 @@ async function copy(link: string) {
     </BaseCard>
 
     <DataWorkspace>
-      <FilterBar v-model:search="search" embedded search-placeholder="Search driver or course…" :count="rows.length" count-label="drivers" :active-count="(search.trim() ? 1 : 0) + (show ? 1 : 0)" @clear-all="qs.set({ search: undefined, status: undefined })">
+      <FilterBar v-model:search="search" embedded search-placeholder="Search driver or course…" :count="rows.length" count-label="drivers" :active-count="(search.trim() ? 1 : 0) + (show ? 1 : 0) + (driverIds.length ? 1 : 0)" @clear-all="qs.set({ search: undefined, status: undefined, [TRAINING_QUERY_KEYS.drivers]: undefined })">
         <template #filters>
+          <FilterSelect v-model="driverIds" label="Drivers" :options="driverOptions" multiple />
           <FilterSelect v-model="show" label="Status" :options="showOptions" />
         </template>
       </FilterBar>

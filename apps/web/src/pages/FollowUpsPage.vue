@@ -24,7 +24,7 @@ import SideColumn from "@/components/sideColumn/SideColumn.vue";
 import { SIDE_COLUMN_DOCKED, type ColumnWidthSpec } from "@/components/sideColumn/sideColumns";
 import FilterSelect from "@/components/ui/FilterSelect.vue";
 import { formatPhone, phoneDialString } from "@/lib/format";
-import { useVehiclesQuery } from "@/composables/useVehicles";
+import { useTruckOptions } from "@/composables/useRosterOptions";
 import { useFollowUpsQuery } from "@/features/followUps/useFollowUps";
 import FollowUpDrawer from "@/features/followUps/FollowUpDrawer.vue";
 import FollowUpGroupDrawer from "@/features/followUps/FollowUpGroupDrawer.vue";
@@ -196,12 +196,7 @@ const WHOSE_OPTIONS = [{ value: "mine", label: "Mine" }];
 // The badge's own words, so the filter and the line cannot name a severity differently.
 const SEVERITY_OPTIONS = FOLLOW_UP_SEVERITIES.map((s) => ({ value: s, label: SEVERITY_BADGE[s]?.text ?? "Normal" }));
 // Unit numbers on the menu, ids in the URL — the fuel pages' one truck vocabulary.
-const { data: vehicles } = useVehiclesQuery();
-const TRUCK_OPTIONS = computed(() =>
-  [...(vehicles.value ?? [])]
-    .sort((a, b) => a.unit_number.localeCompare(b.unit_number, undefined, { numeric: true }))
-    .map((v) => ({ value: v.id, label: v.unit_number })),
-);
+const TRUCK_OPTIONS = useTruckOptions();
 const activeFilterCount = computed(
   () => (search.value.trim() ? 1 : 0) + (vehicleIds.value.length ? 1 : 0) + (view.value ? 1 : 0) + (whose.value ? 1 : 0) + (severity.value ? 1 : 0),
 );

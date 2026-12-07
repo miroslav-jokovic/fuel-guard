@@ -39,6 +39,13 @@ export interface RoadsideInspectionUnitDto {
    * rather than guessing it is ours.
    */
   matched: boolean;
+  /**
+   * The truck or trailer of ours the projection tied the unit to (0458's `vehicle_id`/`trailer_id`; at most
+   * one is set, and only when `matched`). What a unit filter keys on (`roadsideInspectionsLinkContract.ts`).
+   * Optional because only the list read carries them; a reader without them filters nothing in.
+   */
+  vehicleId?: string | null;
+  trailerId?: string | null;
 }
 
 export interface RoadsideInspectionDto {

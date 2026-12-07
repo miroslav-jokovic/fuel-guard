@@ -4,6 +4,7 @@ import { MEDSTOP_OUTCOME_LABELS, MEDSTOP_ORDER_REASONS, type MedstopOrderReason,
 import { AppButton as BaseButton, DataTable, type DataTableColumn, DataWorkspace, FilterBar, TablePagination, useQueryState } from "@silvicom/ui";
 import DateRangeFilter from "@/components/DateRangeFilter.vue";
 import FilterSelect from "@/components/ui/FilterSelect.vue";
+import { useDriverOptions } from "@/composables/useRosterOptions";
 import ListIntro from "@/features/drugAlcohol/ListIntro.vue";
 import PersonCell from "@/features/drugAlcohol/PersonCell.vue";
 import { KIND_OPTIONS, KINDS, kindText, useProgramList } from "@/features/drugAlcohol/useProgramList";
@@ -74,6 +75,16 @@ const showOptions = computed(() => [
   { value: "history", label: `${LISTS.history.label} (${props.history.length})` },
 ]);
 const kind = qs.param("test", KINDS);
+/**
+ * The people themselves, by driver id (`drugAlcoholLinkContract.ts`): ⌘K's "Ana Petrovic → Drug & alcohol"
+ * opens here on her tests, not on every name holding "Ana" (Q-SB5). Comma-joined, like every id list.
+ */
+const drivers = qs.param("drivers");
+const driverIds = computed<string[]>({
+  get: () => drivers.value.split(",").filter(Boolean),
+  set: (v) => (drivers.value = v.join(",")),
+});
+const driverOptions = useDriverOptions();
 const OUTCOMES = Object.keys(MEDSTOP_OUTCOME_LABELS) as MedstopTestOutcome[];
 const outcome = qs.param("result", OUTCOMES);
 const reason = qs.param("reason");
@@ -110,11 +121,12 @@ const { search, page, sort, onSort, filtered, pageRows, activeCount, clearAll, p
   columns,
   text: (r) => [r.name, r.reason],
   narrow: (r) =>
+    (!driverIds.value.length || (r.driverId != null && driverIds.value.includes(r.driverId))) &&
     (!kind.value || r.kind === kind.value) &&
     (!outcome.value || r.outcome === outcome.value) &&
     (!reason.value || r.reason === reason.value) &&
     inRange(r.collectedOn),
-  filters: () => ({ test: kind.value, reason: reason.value, result: outcome.value, from: from.value, to: to.value }),
+  filters: () => ({ drivers: drivers.value, test: kind.value, reason: reason.value, result: outcome.value, from: from.value, to: to.value }),
   showMoved: () => show.value !== "",
   onShown: (n) => emit("shown", n),
 });
@@ -131,16 +143,18 @@ const { search, page, sort, onSort, filtered, pageRows, activeCount, clearAll, p
         :count="filtered.length"
         count-label="results"
         :active-count="activeCount"
-        :more-count="outcome ? 1 : 0"
+        :more-count="(outcome ? 1 : 0) + (reason ? 1 : 0)"
         @clear-all="clearAll"
       >
         <template #filters>
           <FilterSelect v-model="show" label="Show" :options="showOptions" />
+          <FilterSelect v-model="driverIds" label="People" :options="driverOptions" multiple />
           <FilterSelect v-model="kind" label="Test" :options="[...KIND_OPTIONS]" />
-          <FilterSelect v-model="reason" label="Reason" :options="reasonOptions" />
           <DateRangeFilter v-model:from="from" v-model:to="to" label="Collected" :presets="false" />
         </template>
         <template #more>
+          <!-- Four inline (contract §5.5): People took Reason's place there when ⌘K began opening this tab on one person (Q-SB5). -->
+          <FilterSelect v-model="reason" label="Reason" :options="reasonOptions" block />
           <FilterSelect v-model="outcome" label="Result" :options="outcomeOptions" block />
         </template>
       </FilterBar>

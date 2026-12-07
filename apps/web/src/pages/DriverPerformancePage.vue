@@ -17,12 +17,13 @@ import {
   TrophyIcon,
 } from "@silvicom/ui/icons";
 import { computed, ref, watch } from "vue";
-import { matchesRecordSearch } from "@silvicom/shared";
+import { DRIVER_PERFORMANCE_QUERY_KEYS, matchesRecordSearch } from "@silvicom/shared";
 import { useDriverPerformance, type PerformanceDisplayRow } from "@/features/drivers/useDriverPerformance";
 import { useDriverPerformanceWeeksList, useDriverPerformanceWeek } from "@/features/drivers/useDriverPerformanceWeeks";
 import PageHeader from "@/components/ui/PageHeader.vue";
 import SamsaraFeedLine from "@/components/SamsaraFeedLine.vue";
 import FilterSelect from "@/components/ui/FilterSelect.vue";
+import { useDriverOptions } from "@/composables/useRosterOptions";
 import ReportScopeBar from "@/components/ui/ReportScopeBar.vue";
 import { toneClass } from "@/lib/badges";
 import { formatDate, formatDateRange } from "@/lib/format";
@@ -93,18 +94,28 @@ const statusOptions = [
 ];
 const statusSel = qs.param("status", statusOptions.map((o) => o.value).filter(Boolean));
 const search = qs.param("search");
+/**
+ * The drivers themselves, by id (`driverPerformanceLinkContract.ts`): ⌘K's "Ana Petrovic → Driver
+ * performance" opens on her row, not on every name holding "Ana" (Q-SB5).
+ */
+const driverIds = computed<string[]>({
+  get: () => qs.list(DRIVER_PERFORMANCE_QUERY_KEYS.drivers),
+  set: (v) => qs.set({ [DRIVER_PERFORMANCE_QUERY_KEYS.drivers]: v.length ? v.join(",") : undefined }),
+});
+const driverOptions = useDriverOptions();
 
 const filtered = computed(() => {
-  let out = rows.value.filter((r) => matchesRecordSearch(search.value, { names: [r.driverName] }));
+  const ids = new Set(driverIds.value);
+  let out = rows.value.filter((r) => (!ids.size || ids.has(r.driverId)) && matchesRecordSearch(search.value, { names: [r.driverName] }));
   if (statusSel.value === "eligible") out = out.filter((r) => r.eligible);
   else if (statusSel.value === "ineligible") out = out.filter((r) => !r.eligible);
   return out;
 });
 
 // The week is not counted or cleared: it chooses which report this is, not which drivers it lists.
-const activeFilterCount = computed(() => [search.value.trim(), statusSel.value].filter(Boolean).length);
+const activeFilterCount = computed(() => [search.value.trim(), driverIds.value.length ? "drivers" : "", statusSel.value].filter(Boolean).length);
 function clearFilters(): void {
-  qs.set({ search: undefined, status: undefined });
+  qs.set({ search: undefined, [DRIVER_PERFORMANCE_QUERY_KEYS.drivers]: undefined, status: undefined });
 }
 
 // Column keys are display groupings, so map each to the underlying row field for sorting.
@@ -127,7 +138,9 @@ const page = qs.page();
 const paged = computed(() => sorted.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE));
 // On the inputs, not on `filtered`: `filtered` also changes when the scores arrive, and watching it
 // would throw a pasted `?page=2` away the moment the list loaded (D-US2).
-watch([search, statusSel, selectedWeek], () => (page.value = 1));
+// The driver ids as one string: `qs.list` answers a new array on every URL write, and resetting the page
+// is one, so watching the array itself would reset the page forever.
+watch([search, () => driverIds.value.join(","), statusSel, selectedWeek], () => (page.value = 1));
 
 const weekLabel = computed(() => {
   if (isLive.value) {
@@ -226,6 +239,7 @@ const { sort, onSort } = useUrlSort(
       @clear-all="clearFilters"
     >
       <template #filters>
+        <FilterSelect v-model="driverIds" label="Drivers" :options="driverOptions" multiple />
         <FilterSelect v-model="statusSel" label="Status" :options="statusOptions" />
       </template>
     </FilterBar>
