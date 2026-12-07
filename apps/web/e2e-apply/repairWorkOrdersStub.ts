@@ -1,0 +1,95 @@
+import type { Page } from "@playwright/test";
+import type { RepairWorkOrderDto, RepairWorkOrderListResponse, ShopWorkOrderDto } from "@silvicom/shared";
+import { ORIGIN } from "./stubApi";
+
+/**
+ * The Open work orders page with 360 repair work orders waiting for approval (REPAIR-WORKER-PLAN D-RW24, RW-W2),
+ * stubbed. Lane W's own fixture: `stubApi.ts` is every spec's and is not edited for one page. Raw JSON, as
+ * `/api/maintenance/…` answers, typed against the shared contracts so a shape that drifts fails the build rather
+ * than the browser. Signed in as an admin, whose token the app only decodes — the admin holds every named
+ * permission. Every write is recorded with its parsed body, so a spec asserts what the page SENT. Invented data.
+ */
+const b64url = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
+const exp = Math.floor(Date.now() / 1000) + 365 * 86400;
+const ACCESS = `${b64url({ alg: "HS256", typ: "JWT" })}.${b64url({ sub: "u-admin", email: "admin@e2e.test", org_id: "org-e2e", user_role: "admin", exp })}.e2e`;
+const SESSION = {
+  access_token: ACCESS, refresh_token: "e2e-refresh", token_type: "bearer", expires_in: 365 * 86400, expires_at: exp,
+  user: { id: "u-admin", email: "admin@e2e.test", aud: "authenticated", app_metadata: { provider: "email" }, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" },
+};
+
+const order = (o: Partial<RepairWorkOrderDto> & Pick<RepairWorkOrderDto, "id">): RepairWorkOrderDto => ({
+  status: "awaiting_approval",
+  version: 2,
+  unit: { kind: "truck", id: "00000000-0000-4000-8000-000000000702", number: "702" },
+  workPlace: "vendor",
+  vendorPlace: { fleetpalId: "loc-1", name: "Interstate Tire 14", vendorName: "Interstate Tire", city: "Joliet", state: "IL" },
+  fleetpalVendorLocationId: "loc-1",
+  jobLines: [{ componentFleetpalId: "cmp-1", description: "Replace left steer tire", amount: 412.5 }],
+  estimate: 412.5,
+  approvedAmount: null,
+  bill: null,
+  source: "case",
+  breakdownId: null,
+  draftedBy: { kind: "run", name: null },
+  approvedAt: null,
+  approvedBy: null,
+  fleetpalWorkOrderId: null,
+  createdAt: "2026-12-07T14:10:00.000Z",
+  updatedAt: "2026-12-07T14:10:00.000Z",
+  ...o,
+});
+
+export const WAITING: RepairWorkOrderDto[] = [
+  order({ id: "10000000-0000-4000-8000-000000000001" }),
+  order({
+    id: "10000000-0000-4000-8000-000000000002",
+    unit: { kind: "trailer", id: "00000000-0000-4000-8000-000000005310", number: "5310" },
+    vendorPlace: { fleetpalId: "loc-2", name: "Road Ready Trailer Repair", vendorName: "Road Ready", city: "Gary", state: "IN" },
+    fleetpalVendorLocationId: "loc-2",
+    jobLines: [
+      { componentFleetpalId: "cmp-2", description: "Replace right rear marker lamp", amount: 64 },
+      { componentFleetpalId: "cmp-3", description: "Re-seal roof seam, driver side", amount: 310 },
+    ],
+    estimate: null,
+    approvedAmount: 300,
+    bill: { invoiceNumber: "RR-88213", invoiceDate: "2026-12-05", amount: 374 },
+    source: "bill",
+  }),
+  order({ id: "10000000-0000-4000-8000-000000000003", status: "approved", approvedAmount: 900, approvedBy: "E2E Admin", approvedAt: "2026-12-07T13:00:00.000Z" }),
+];
+
+const FLEETPAL_OPEN: ShopWorkOrderDto[] = [
+  { id: "wo-1", referenceNumber: "WO-4471", unitNumber: "1204", vehicleId: null, trailerId: null, description: "PM service A, oil and filters", priority: "Normal", openedAt: "2026-12-03T15:00:00.000Z" },
+  { id: "wo-2", referenceNumber: "WO-4475", unitNumber: "1188", vehicleId: null, trailerId: null, description: "Check engine light, DEF sensor", priority: "High", openedAt: "2026-12-06T12:00:00.000Z" },
+] as ShopWorkOrderDto[];
+
+export interface RepairCall { method: string; path: string; body: unknown }
+
+/** Signs in and answers every request the Shop page and the shell make. */
+export async function stubRepairWorkOrders(page: Page, opts: { orders?: RepairWorkOrderDto[] } = {}): Promise<{ calls: RepairCall[]; unstubbed: string[] }> {
+  const calls: RepairCall[] = [];
+  const unstubbed: string[] = [];
+  const list: RepairWorkOrderListResponse = { orders: opts.orders ?? WAITING };
+  await page.addInitScript((s) => localStorage.setItem("sb-example-auth-token", s), JSON.stringify(SESSION));
+  await page.route("**/*", (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.origin === ORIGIN && !url.pathname.startsWith("/api/")) return route.continue();
+    if (url.pathname.startsWith("/api/maintenance/repair-work-orders")) {
+      if (req.method() !== "GET") {
+        calls.push({ method: req.method(), path: url.pathname, body: req.postDataJSON() ?? null });
+        const id = url.pathname.split("/")[4]!;
+        const status = url.pathname.endsWith("/approve") ? "approved" : url.pathname.endsWith("/reject") ? "rejected" : "awaiting_approval";
+        return route.fulfill({ json: { id, status, version: 3 } });
+      }
+      return route.fulfill({ json: list });
+    }
+    if (url.pathname === "/api/maintenance/work-orders") return route.fulfill({ json: { data: FLEETPAL_OPEN } });
+    if (url.pathname === "/api/me") return route.fulfill({ json: { fullName: "E2E Admin", surfaces: {}, permissions: null } });
+    if (url.pathname === "/rest/v1/org_modules") return route.fulfill({ json: ["maintenance", "dispatch"].map((module_key) => ({ module_key, enabled: true, config: {} })) });
+    if (url.origin === ORIGIN || url.pathname.startsWith("/rest/v1/")) return route.fulfill({ json: [] });
+    unstubbed.push(url.href);
+    return route.abort();
+  });
+  return { calls, unstubbed };
+}
