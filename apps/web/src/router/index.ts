@@ -56,6 +56,16 @@ declare module "vue-router" {
      */
     hero?: string;
     heroDark?: string;
+    /**
+     * A page for somebody OUTSIDE the office — a driver signing their consent form, an applicant, a careers visitor —
+     * opened from a link, often on a device somebody else signs in to. It opens for whoever holds the link, and the
+     * browser's own 360 sign-in is never consulted: no two-step, no "pending", no driver-app or dashboard redirect.
+     *
+     * Why (owner, 2026-12-06): the consent email's link, opened in a browser holding a staging session that still
+     * wanted its emailed code, landed on the sign-in screen instead of the form. `public` alone only answers for a
+     * signed-OUT browser; every signed-in branch below it redirected first. Implies `public`.
+     */
+    outsideLink?: boolean;
   }
 }
 import { ROUTE_TABLE } from "./table";
@@ -84,6 +94,8 @@ router.beforeEach(async (to) => {
   if (designSystemLabEnabled && to.meta.layout === "lab") return true;
   const session = useSessionStore();
   if (!session.initialized) await session.init();
+  // Before any branch that reads the session: who is signed in on this browser has nothing to say about it.
+  if (to.meta.outsideLink) return true;
 
   if (!session.isAuthenticated) {
     return to.meta.public ? true : { name: "login" };
