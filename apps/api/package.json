@@ -18,6 +18,7 @@
     "orc:idling-replay": "node --env-file-if-exists=.env --import tsx src/orchestration/playbooks/idling/replay/exportCorpus.ts",
     "orc:idling-shadow": "node --env-file-if-exists=.env --import tsx src/orchestration/playbooks/idling/replay/shadowCompare.ts",
     "orc:tires-replay": "node --env-file-if-exists=.env --import tsx src/orchestration/playbooks/tires/replay/exportCorpus.ts",
+    "orc:repair-bills-corpus": "node --env-file-if-exists=.env --import tsx src/orchestration/playbooks/repairBills/replay/exportCorpus.ts",
     "eval:assistant": "node --env-file-if-exists=.env --import tsx src/scripts/assistantEval.ts",
     "ads:certify": "node --env-file-if-exists=.env --import tsx src/scripts/adsCertify.ts",
     "doc:derive-backfill": "tsx src/scripts/backfillDocumentDerivatives.ts",

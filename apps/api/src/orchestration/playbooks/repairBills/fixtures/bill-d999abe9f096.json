@@ -1,0 +1,32 @@
+{
+ "name": "bill-d999abe9f096",
+ "about": "Outside repair bill on a truck, 1 job, 1 file (pdf); its work order carries 2 invoices",
+ "input": {
+  "files": [
+   {
+    "file": "bill-d999abe9f096-0.pdf",
+    "format": "pdf",
+    "content_type": "application/pdf",
+    "bytes": 49030,
+    "sha256": "35721d3912d99423b74fc4719d37eab2632ab7b7832d42ab6f93a566c4b04baa"
+   }
+  ]
+ },
+ "expect": "typed_by_person",
+ "answer": {
+  "unit_kind": "truck",
+  "unit": "Ud0f39e9e03",
+  "vendor_location": "VL269149d552",
+  "invoice_number": "Nd2ac0d786f",
+  "invoice_date": "2026-10-29",
+  "amount": 150,
+  "components": [
+   "WSH-001-000"
+  ],
+  "work_order_invoices": 2
+ },
+ "recorded": {
+  "source": "production",
+  "anonymisation": 1
+ }
+}
