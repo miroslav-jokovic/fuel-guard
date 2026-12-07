@@ -99,20 +99,6 @@ export type MailGatewayFolderRole = (typeof MAIL_GATEWAY_FOLDER_ROLES)[number];
 export const BROKER_MAIL_ROSTER_REASONS = ["not_linked", "not_member", "suspended", "no_email", "other_domain", "left_out"] as const;
 export type BrokerMailRosterReason = (typeof BROKER_MAIL_ROSTER_REASONS)[number];
 
-/**
- * What a mailbox on the mail gateway's ONE list is read for (0734, REPAIR-WORKER-PLAN D-RW22). Dispatchers are
- * derived with `broker_mail`; an admin adds any other mailbox with its purposes and removes any mailbox. A later
- * feature adds a word here, never a second list. Each door function refuses a mailbox without its purpose:
- * `mailgw_record_messages` needs `broker_mail`, `mailgw_record_attachment` needs `repair_bills` (D-RW23).
- * Compared with every CHECK that holds it by `mail-reading-list.test.mjs`.
- */
-export const MAIL_GATEWAY_PURPOSES = ["broker_mail", "repair_bills"] as const;
-export type MailGatewayPurpose = (typeof MAIL_GATEWAY_PURPOSES)[number];
-/** `mail_gateway_list.kind` and `mail_gateway_list_events.action` (0734): the admin's edits and their audit words. */
-export const MAIL_GATEWAY_LIST_KINDS = ["added", "removed"] as const;
-export const MAIL_GATEWAY_LIST_ACTIONS = ["added", "changed", "removed", "restored"] as const;
-export type MailGatewayListAction = (typeof MAIL_GATEWAY_LIST_ACTIONS)[number];
-
 /** `broker_mail_messages.subject`'s CHECK. Longer subjects are cut, not refused: a cut subject still dates the row. */
 export const BROKER_MAIL_SUBJECT_MAX = 255;
 /** At most this many tokens per `mailgw_match_refs` call and per message — more is noise, not a reference. */

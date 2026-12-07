@@ -27,11 +27,13 @@
 -- NOT NULL and the page shows each person their own mail (Q-BM9). An owner who leaves or is suspended takes the
 -- `broker_mail` purpose off that row (fails closed); `repair_bills` needs no owner.
 --
--- ── 3. WHY THE LIST IS WRITTEN ONLY BY TWO FUNCTIONS, AND AUDITED IN THE DATABASE ─────────────────
+-- ── 3. WHY THE LIST IS WRITTEN BY TWO FUNCTIONS, AUDITED IN THE SAME TRANSACTION ──────────────────
 -- `mail_gateway_set_mailbox` and `mail_gateway_remove_mailbox` are the admin's door (the API calls them after its
--- own admin check, RW-M2). No role holds INSERT/UPDATE/DELETE on the list or its events, not even service_role, so
--- "every change is an audited row" is a property of the database, not of a code path. Each change writes one
--- `mail_gateway_list_events` row with its person, in the same transaction; events are append-only.
+-- own admin check, RW-M2). Each change writes one `mail_gateway_list_events` row with its person in the same
+-- statement, so a list change without its audit row cannot happen through the door. Table grants stay the
+-- platform's (0413: clients keep the four RLS-governed privileges, service_role all eight —
+-- client-table-privileges.test.mjs); RLS with no policy refuses every client, and the API writes no `.from()` on
+-- either table (lint:table-writers would name a new writer). Events are append-only by trigger.
 --
 -- ── 4. WHY A BYTEA INBOX (Q-RW14 (a), D-RW29 A4) ──────────────────────────────────────────────────
 -- The gateway holds only a Postgres login (0643: `mail_gateway`, 15 s statement_timeout, 3 connections) and no
@@ -476,12 +478,7 @@ begin
 end $$;
 
 -- ── 9. grants ───────────────────────────────────────────────────────────────────────────────────
--- Nobody writes the list or its events except the two functions above (their owner); the inbox is written only by
--- the gateway's door, and read and purged by the API.
-revoke insert, update, delete, truncate on public.mail_gateway_list from public, anon, authenticated, service_role;
-revoke insert, update, delete, truncate on public.mail_gateway_list_events from public, anon, authenticated, service_role;
-revoke insert, update, truncate on public.mail_attachment_inbox from public, anon, authenticated, service_role;
-
+-- Table grants are the platform's (0413); RLS with no policy refuses every client. The functions are the doors.
 revoke all on function public.mailgw_mailbox_list(uuid) from public, anon, authenticated, service_role;
 revoke all on function public.mailgw_record_attachment(uuid, text, text, timestamptz, text, text, bytea) from public, anon, authenticated, service_role;
 revoke all on function public.mail_gateway_set_mailbox(uuid, uuid, text, text[], uuid) from public, anon, authenticated, service_role;

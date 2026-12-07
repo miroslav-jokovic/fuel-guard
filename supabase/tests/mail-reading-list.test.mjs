@@ -7,7 +7,10 @@
 //   · only `mail_gateway` writes the inbox, and only for a `repair_bills` mailbox; a dispatcher's (broker_mail)
 //     mailbox is refused, and a repair_bills mailbox can never become broker-mail rows;
 //   · the same SHA-256 of the same message twice is a no-op; the SHA-256 is the database's own;
-//   · every vocabulary is the shared contract's (purposes, kinds, actions) or document intake's (content types, 25 MB).
+//   · the inbox's content types and 25 MB cap are document intake's own (FORMAT_MIMES, INTAKE_LIMITS).
+// The purpose/kind/action words are written out below, once: the shared contract gains them in RW-M2 with their
+// first reader (a contract naming the new column in this merge would be the reader lint:migration-ordering refuses),
+// and RW-M2 moves these three comparisons onto the contract's constants.
 // The seeder pin (`rls.test.mjs` builds a row of each new table) is the RLS matrix's job and lives there.
 //
 // Setup as mail-gateway-door.test.mjs: the platform's default ACL first, so "cannot" is never free; the gateway's
@@ -20,10 +23,11 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import {
-  MAIL_GATEWAY_PURPOSES, MAIL_GATEWAY_LIST_KINDS, MAIL_GATEWAY_LIST_ACTIONS, FORMAT_MIMES, INTAKE_LIMITS,
-  mailGatewayCycleStartSchema,
-} from "../../packages/shared/dist/index.js";
+import { FORMAT_MIMES, INTAKE_LIMITS, mailGatewayCycleStartSchema } from "../../packages/shared/dist/index.js";
+
+const MAIL_GATEWAY_PURPOSES = ["broker_mail", "repair_bills"];
+const MAIL_GATEWAY_LIST_KINDS = ["added", "removed"];
+const MAIL_GATEWAY_LIST_ACTIONS = ["added", "changed", "removed", "restored"];
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SUPA = join(HERE, "..");
@@ -75,19 +79,19 @@ const sr = as("service_role");
 const au = as("authenticated");
 
 // ── 1. the contract's words are the CHECKs' words ────────────────────────────────────────────────
-console.log("\nvocabularies: brokerMailContract and document intake = the CHECKs");
+console.log("\nvocabularies: the CHECKs agree with each other and with document intake");
 const checks = async (table) => (await all(`select pg_get_constraintdef(c.oid) d from pg_constraint c join pg_class t on t.oid = c.conrelid
                                               where t.relname = $1 and c.contype = 'c'`, [table])).map((r) => r.d);
 const words = (def) => [...def.matchAll(/'([a-z_/.-]+)'::text/g)].map((m) => m[1]).sort();
 const sorted = (xs) => JSON.stringify([...xs].sort());
 for (const table of ["mail_gateway_list", "mail_gateway_list_events", "mail_gateway_mailboxes"]) {
   const d = (await checks(table)).find((s) => s.includes("purposes <@"));
-  ok(`${table}.purposes: contract ${sorted(MAIL_GATEWAY_PURPOSES)} = CHECK`, d && sorted(words(d)) === sorted(MAIL_GATEWAY_PURPOSES), d);
+  ok(`${table}.purposes: CHECK = ${sorted(MAIL_GATEWAY_PURPOSES)}`, d && sorted(words(d)) === sorted(MAIL_GATEWAY_PURPOSES), d);
 }
 const kindCheck = (await checks("mail_gateway_list")).find((s) => s.includes("kind = ANY"));
-ok(`mail_gateway_list.kind: contract ${sorted(MAIL_GATEWAY_LIST_KINDS)} = CHECK`, kindCheck && sorted(words(kindCheck)) === sorted(MAIL_GATEWAY_LIST_KINDS), kindCheck);
+ok(`mail_gateway_list.kind: CHECK = ${sorted(MAIL_GATEWAY_LIST_KINDS)}`, kindCheck && sorted(words(kindCheck)) === sorted(MAIL_GATEWAY_LIST_KINDS), kindCheck);
 const actionCheck = (await checks("mail_gateway_list_events")).find((s) => s.includes("action = ANY"));
-ok(`mail_gateway_list_events.action: contract ${sorted(MAIL_GATEWAY_LIST_ACTIONS)} = CHECK`, actionCheck && sorted(words(actionCheck)) === sorted(MAIL_GATEWAY_LIST_ACTIONS), actionCheck);
+ok(`mail_gateway_list_events.action: CHECK = ${sorted(MAIL_GATEWAY_LIST_ACTIONS)}`, actionCheck && sorted(words(actionCheck)) === sorted(MAIL_GATEWAY_LIST_ACTIONS), actionCheck);
 const typeCheck = (await checks("mail_attachment_inbox")).find((s) => s.includes("content_type = ANY"));
 const intakeTypes = Object.values(FORMAT_MIMES).flat();
 ok(`mail_attachment_inbox.content_type = every FORMAT_MIMES type intake reads (${intakeTypes.length})`,
@@ -108,15 +112,7 @@ for (const sig of [SET, REMOVE, LIST]) {
     await can("service_role", sig) && !(await can("mail_gateway", sig)) && !(await can("authenticated", sig)) && !(await can("anon", sig)));
 }
 const dml = async (role, table, priv) => (await one(`select has_table_privilege($1, $2, $3) x`, [role, `public.${table}`, priv])).x;
-for (const table of ["mail_gateway_list", "mail_gateway_list_events"]) {
-  const held = [];
-  for (const role of ["service_role", "authenticated", "anon", "mail_gateway"]) for (const p of ["insert", "update", "delete", "truncate"]) if (await dml(role, table, p)) held.push(`${role}:${p}`);
-  ok(`${table}: no role may write it directly, not even service_role (only the admin's door)`, held.length === 0, JSON.stringify(held));
-}
-ok("mail_attachment_inbox: service_role may read and purge it, never insert or update (only the gateway's door writes)",
-  await dml("service_role", "mail_attachment_inbox", "select") && await dml("service_role", "mail_attachment_inbox", "delete") &&
-  !(await dml("service_role", "mail_attachment_inbox", "insert")) && !(await dml("service_role", "mail_attachment_inbox", "update")));
-ok("mail_gateway holds no privilege on the three new tables",
+ok("mail_gateway holds no privilege on the three new tables (its only way in is mailgw_record_attachment)",
   !(await Promise.all(["mail_gateway_list", "mail_gateway_list_events", "mail_attachment_inbox"].flatMap((t) =>
     ["select", "insert", "update", "delete"].map((p) => dml("mail_gateway", t, p))))).some(Boolean));
 
@@ -219,8 +215,9 @@ ok("a mailbox not on the list is refused (42501)", r.error === "42501");
 r = await attach("00000000-0000-0000-0000-000000000000", "tom@carrier.com", PDF, "application/pdf", "<bill-7@vendor.com>");
 ok("outside the cycle's lease is refused (55P03)", r.error === "55P03");
 ok("a browser role cannot write the inbox through the function", (await au(`select mailgw_record_attachment(null, 'tom@carrier.com', 'x', now(), null, 'application/pdf', '\\x25'::bytea)`)).error === "42501");
-ok("service_role cannot insert into the inbox directly", (await sr(`insert into mail_attachment_inbox (org_id, mailbox, internet_message_id, received_at, content_type, size_bytes, sha256, bytes)
-  values ('${ORG}', 'tom@carrier.com', 'x', now(), 'application/pdf', 1, '${"0".repeat(64)}', '\\x25'::bytea)`)).error === "42501");
+ok("a browser role cannot write the inbox directly (RLS, no policy)", !!(await au(`insert into mail_attachment_inbox (org_id, mailbox, internet_message_id, received_at, content_type, size_bytes, sha256, bytes)
+  values ('${ORG}', 'tom@carrier.com', 'x', now(), 'application/pdf', 1, '${"0".repeat(64)}', '\\x25'::bytea)`)).error);
+ok("a browser role reads nothing from the inbox", ((await au(`select * from mail_attachment_inbox`)).rows ?? []).length === 0);
 r = await sr(`delete from mail_attachment_inbox where internet_message_id = '<bill-2@vendor.com>'`);
 ok("service_role (the API's mover, RW-M2) purges a moved row", !r.error && (await one(`select count(*)::int n from mail_attachment_inbox`)).n === 1);
 await end(C1);
@@ -283,11 +280,12 @@ ok("changing an added mailbox's purposes is a 'changed' event",
   !(await setMb("bob@carrier.com", ["repair_bills"])).error && (await events()).at(-1).action === "changed");
 ok("an event cannot be edited, even by the table's owner (append-only)",
   await db.query(`update mail_gateway_list_events set action = 'added'`).then(() => false, (e) => e.code === "42501"));
-ok("service_role cannot delete an event", (await sr(`delete from mail_gateway_list_events`)).error === "42501");
-ok("service_role cannot write the list around the door", (await sr(`insert into mail_gateway_list (org_id, mailbox, kind, purposes, updated_by)
-  values ('${ORG}', 'x@carrier.com', 'added', '{repair_bills}', '${U.adm}')`)).error === "42501" &&
-  (await sr(`update mail_gateway_list set purposes = '{broker_mail}'`)).error === "42501");
+ok("service_role cannot edit an event either", (await sr(`update mail_gateway_list_events set action = 'added'`)).error === "42501");
+ok("a browser role can neither write the list nor its events (RLS, no policy)",
+  !!(await au(`insert into mail_gateway_list (org_id, mailbox, kind, purposes, updated_by) values ('${ORG}', 'x@carrier.com', 'added', '{repair_bills}', '${U.adm}')`)).error &&
+  !!(await au(`insert into mail_gateway_list_events (org_id, mailbox, action, actor_user_id) values ('${ORG}', 'x@carrier.com', 'added', '${U.adm}')`)).error);
 ok("the gateway cannot call the admin's door", (await gw(`select mail_gateway_set_mailbox('${ORG}', '${U.adm}', 'x@carrier.com', '{repair_bills}', null)`)).error === "42501");
 
+await db.close();
 console.log(`\nRESULT mail-reading-list: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
