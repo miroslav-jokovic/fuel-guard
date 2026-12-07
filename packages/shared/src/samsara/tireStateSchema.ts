@@ -6,7 +6,8 @@
  * — three days of learning lost beats a slope or a yardstick invented from a half-read document.
  */
 import { z } from "zod";
-import type { TireSensorState } from "./tireSignal.js";
+import type { TireEncodingSource } from "./tireFrame.js";
+import type { TireEncoding, TireSensorState } from "./tireSignal.js";
 
 const iso = z.string().refine((s) => Number.isFinite(Date.parse(s)), "not a timestamp");
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -54,3 +55,34 @@ export function parseTireSensorState(doc: unknown): TireSensorState | null {
   const r = tireSensorStateSchema.safeParse(doc);
   return r.success ? r.data : null;
 }
+
+/** One truck's stored tire facts (`tire_truck_states`). */
+export interface TireTruckState {
+  vehicleId: string;
+  encoding: TireEncoding;
+  encodingSource: TireEncodingSource;
+  encodingProvenAt: string | null;
+  baroKpa: number | null;
+  baroAt: string | null;
+  /** `"<posA>|<posB>"` → last swap time. */
+  swaps: Record<string, string>;
+  /** position → usual °C over the truck's other tires. */
+  usualExcess: Record<string, number>;
+}
+
+/** One stored signal episode (`tire_signal_episodes`). */
+export interface TireSignalEpisode {
+  id: string;
+  vehicleId: string;
+  /** One position, or a swapped pair, sorted. */
+  positions: string[];
+  kind: TireSignalKind;
+  startedAt: string;
+  lastAt: string;
+  endedAt: string | null;
+  peak: number | null;
+  detail: Record<string, unknown>;
+}
+
+/** An episode's identity on its truck: kind + its sorted positions (one open per identity, 0729's unique index). */
+export const tireSignalKey = (kind: TireSignalKind, positions: readonly string[]): string => `${kind}\u0000${[...positions].sort().join(",")}`;

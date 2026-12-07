@@ -41,6 +41,7 @@ import { samsaraFetch } from "./lib/samsaraHttp.js";
 import { persistFeedCursorQuietly } from "./lib/feedCursor.js";
 import { orgsToSync, startTier } from "./lib/tierRunner.js";
 import { NoSamsaraTokenError } from "./samsaraVehicleSync.js";
+import { syncTireSignals, type TireSignalSyncResult } from "./tireSignalFeed.js";
 
 /** The cursor whose `updated_at` is this feed's freshness stamp (feed `tires`, samsaraFeedHealth.ts). */
 export const TIRE_PRESSURE_FEED = "tire_pressure";
@@ -56,11 +57,22 @@ export interface TireReadingRow {
   at: string;
 }
 
-/** Every truck's newest reading of every tire position. Read-only. */
-export async function fetchLatestTireReadings(env: Env, token: string, fetchImpl?: typeof fetch): Promise<TireReadingRow[]> {
-  const out: TireReadingRow[] = [];
-  for (let i = 0; i < TIRE_POSITIONS.length; i += TIRE_READING_IDS_PER_REQUEST) {
-    const ids = TIRE_POSITIONS.slice(i, i + TIRE_READING_IDS_PER_REQUEST).map(tireReadingId);
+/** One reading as `/readings/latest` answers it: the reading id, the Samsara entity (vehicle), its value and time. */
+export interface LatestReading {
+  readingId: string;
+  entityId: string;
+  value: number;
+  at: string;
+}
+
+/**
+ * The newest value of each reading id for every asset, TIRE_READING_IDS_PER_REQUEST ids a request, paged. Read-only.
+ * Shared by the 0720 fold (pressure) and the T1-6 contract fold (pressure, temperature and the barometer).
+ */
+export async function fetchLatestReadings(env: Env, token: string, readingIds: readonly string[], fetchImpl?: typeof fetch): Promise<LatestReading[]> {
+  const out: LatestReading[] = [];
+  for (let i = 0; i < readingIds.length; i += TIRE_READING_IDS_PER_REQUEST) {
+    const ids = readingIds.slice(i, i + TIRE_READING_IDS_PER_REQUEST);
     let after: string | undefined;
     for (let page = 0; ; page++) {
       if (page >= MAX_PAGES) throw new Error(`Samsara /readings/latest: more than ${MAX_PAGES} pages — refusing a partial read`);
@@ -73,17 +85,25 @@ export async function fetchLatestTireReadings(env: Env, token: string, fetchImpl
       const json = (await res.json()) as { data?: unknown[]; pagination?: { endCursor?: string; hasNextPage?: boolean } };
       for (const raw of json.data ?? []) {
         const r = raw as { readingId?: unknown; entityId?: unknown; value?: unknown; happenedAtTime?: unknown };
-        const position = typeof r.readingId === "string" ? tirePositionOf(r.readingId) : null;
-        if (!position || typeof r.entityId !== "string" || typeof r.value !== "number" || typeof r.happenedAtTime !== "string") continue;
+        if (typeof r.readingId !== "string" || typeof r.entityId !== "string" || typeof r.value !== "number" || typeof r.happenedAtTime !== "string") continue;
         const t = Date.parse(r.happenedAtTime);
         if (!Number.isFinite(t) || !Number.isFinite(r.value)) continue;
-        out.push({ entityId: r.entityId, position, kpa: r.value, at: new Date(t).toISOString() });
+        out.push({ readingId: r.readingId, entityId: r.entityId, value: r.value, at: new Date(t).toISOString() });
       }
       if (!json.pagination?.hasNextPage || !json.pagination.endCursor) break;
       after = json.pagination.endCursor;
     }
   }
   return out;
+}
+
+/** Every truck's newest reading of every tire position. Read-only. */
+export async function fetchLatestTireReadings(env: Env, token: string, fetchImpl?: typeof fetch): Promise<TireReadingRow[]> {
+  const rows = await fetchLatestReadings(env, token, TIRE_POSITIONS.map(tireReadingId), fetchImpl);
+  return rows.flatMap((r) => {
+    const position = tirePositionOf(r.readingId);
+    return position ? [{ entityId: r.entityId, position, kpa: r.value, at: r.at }] : [];
+  });
 }
 
 type BaselineRow = {
@@ -218,6 +238,8 @@ export interface TirePressureSyncResult {
   dropouts: number;
   opened: number;
   ended: number;
+  /** The T1-6 contract fold that runs after this one on the same readings; `error` when it failed (this one stood). */
+  signals?: TireSignalSyncResult | { error: string };
 }
 
 /** One poll for one org (header). */
@@ -277,6 +299,13 @@ export async function syncTirePressure(
     if (error) throw new Error(`tire_pressure_baselines write: ${error.message}`);
   }
   await persistFeedCursorQuietly(admin, orgId, TIRE_PRESSURE_FEED, now);
+  // ORC-T1 v2 (T1-6): the tire data contract's fold, beside this one until the playbook v2 that reads it is released.
+  // Its own failure is reported, never thrown: the 0720 record and its freshness stamp stand on their own.
+  try {
+    result.signals = await syncTireSignals(admin, env, orgId, token, readings, { fetchImpl: opts.fetchImpl, now: opts.now });
+  } catch (e) {
+    result.signals = { error: e instanceof Error ? e.message : String(e) };
+  }
   return result;
 }
 
@@ -290,6 +319,11 @@ export function startTirePressureTier(env: Env): void {
       try {
         const r = await syncTirePressure(admin, env, orgId);
         if (r.opened > 0 || r.ended > 0) console.log(`[samsara-sched] tires org ${orgId}: ${r.opened} episode(s) opened, ${r.ended} ended, ${r.positionsMoved} position(s) moved`);
+        const sig = r.signals;
+        if (sig && "error" in sig) console.error(`[samsara-sched] tire signals failed for org ${orgId}: ${sig.error}`);
+        else if (sig && (sig.opened > 0 || sig.ended > 0 || sig.invalidStates > 0)) {
+          console.log(`[samsara-sched] tire signals org ${orgId}: ${sig.opened} opened, ${sig.ended} ended, ${sig.positionsMoved} moved on ${sig.trucks} truck(s), ${sig.invalidStates} invalid state(s)`);
+        }
       } catch (e) {
         if (e instanceof NoSamsaraTokenError) continue; // an unconfigured org is not a failure
         console.error(`[samsara-sched] tires failed for org ${orgId}:`, e instanceof Error ? e.message : e);

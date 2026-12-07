@@ -63,6 +63,16 @@ export const TIRE_NOW_READINGS = 3;
 /** Days of medians the tire's own trend needs (a fact only — the leak is judged against the truck, `tireFrame.ts`). */
 export const TIRE_TREND_MIN_DAYS = 4;
 
+/** Samsara's per-tire temperature reading id (°C), sent at the same instant as the pressure (F1). */
+export const tireTemperatureReadingId = (position: string): string => `${position}temperature`;
+/** The position a temperature reading id names, or null for any other reading. */
+export function tirePositionOfTemperature(readingId: string): string | null {
+  const p = readingId.endsWith("temperature") ? readingId.slice(0, -"temperature".length) : "";
+  return /^axle[1-6]tirefromleft[1-4]$/.test(p) ? p : null;
+}
+/** The truck's own barometer (kPa, F3) — what turns an absolute sensor's pressure into gauge. */
+export const TIRE_BAROMETER_READING_ID = "barometerPressure";
+
 export type TireReadingClass = "dropout" | "measurement";
 
 /** F4: a dropout is pressure 0 AND temperature 0 (or no temperature sent). Pressure 0 with a live temperature is a flat. */

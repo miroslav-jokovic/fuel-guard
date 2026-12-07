@@ -16,35 +16,12 @@ import {
   parseTireSensorState,
   type TireEncoding,
   type TireEncodingSource,
+  tireSignalKey,
   type TireSensorState,
+  type TireSignalEpisode,
   type TireSignalKind,
+  type TireTruckState,
 } from "@silvicom/shared";
-
-export interface TireTruckState {
-  vehicleId: string;
-  encoding: TireEncoding;
-  encodingSource: TireEncodingSource;
-  encodingProvenAt: string | null;
-  baroKpa: number | null;
-  baroAt: string | null;
-  /** `"<posA>|<posB>"` → last swap time. */
-  swaps: Record<string, string>;
-  /** position → usual °C over the truck's other tires. */
-  usualExcess: Record<string, number>;
-}
-
-export interface TireSignalEpisode {
-  id: string;
-  vehicleId: string;
-  /** One position, or a swapped pair, sorted. */
-  positions: string[];
-  kind: TireSignalKind;
-  startedAt: string;
-  lastAt: string;
-  endedAt: string | null;
-  peak: number | null;
-  detail: Record<string, unknown>;
-}
 
 export interface TireStates {
   /** By `tireStateKey(vehicleId, position)`. */
@@ -58,7 +35,7 @@ export interface TireStates {
 
 export const tireStateKey = (vehicleId: string, position: string): string => `${vehicleId}\u0000${position}`;
 export const tireEpisodeKey = (vehicleId: string, kind: TireSignalKind, positions: readonly string[]): string =>
-  `${vehicleId}\u0000${kind}\u0000${[...positions].sort().join(",")}`;
+  `${vehicleId}\u0000${tireSignalKey(kind, positions)}`;
 
 const LIMIT = 20_000;
 const BATCH = 500;
