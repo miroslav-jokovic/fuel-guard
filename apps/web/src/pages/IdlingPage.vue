@@ -24,7 +24,7 @@ import IdleBurnRatesPanel from "@/features/idle/IdleBurnRatesPanel.vue";
 const {
   isLoading, isError, isFetching, refetch,
   fleet, trkLoading, trkIsError, trkFetching, trkRefetch,
-  trkSearch, trkCapFilter, trkCapOptions, trkConfSel, trkConfOptions, trkSort, onTrkSort, trkPage,
+  trkSearch, trkVehicleIds, trkTruckOptions, trkCapFilter, trkCapOptions, trkConfSel, trkConfOptions, trkSort, onTrkSort, trkPage,
   trkFilterCount, trkFiltered, trkPaged, clearTrk, trkColumns, trkExpanded, toggleTrk, trkDetail,
   usd, usd2, PAGE_SIZE,
   settings, confidence, adoptBand, onAdoptBand,
@@ -206,6 +206,7 @@ const truckFacts = (row: Parameters<typeof trkDetail>[0]): Fact[] => [
       >
         <template #filters>
           <DateRangeFilter v-model:from="dateFrom" v-model:to="dateTo" />
+          <FilterSelect v-model="trkVehicleIds" label="Trucks" :options="trkTruckOptions" multiple />
           <FilterSelect v-model="trkCapFilter" label="Capability" :options="trkCapOptions" />
           <FilterSelect v-model="trkConfSel" label="Data" :options="trkConfOptions" />
         </template>

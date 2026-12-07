@@ -133,7 +133,7 @@ unit numbers as TEXT and kept five, so "1848" listed before "848" and a sixth-pl
   without Dispatch gets no live map. Nothing restates a permission.
 - **Only pages that narrow to exactly that record.** Pages whose only door is a free-text search box —
   Follow-ups, Idling, Tolls, the inspection lists — are left out: `?search=848` there also finds 1848,
-  the imprecision reported. See Q-SB5.
+  the imprecision reported. See Q-SB5 (the follow-up desks and Idling have since gained one).
 - **Ranking.** Trucks, trailers and drivers fetch 25 rows and rank them — the name exactly, then names
   starting with the term, then names whose words start with the term's words, then anything else (a
   plate, a VIN, an employee id) — and keep five per kind; kinds are then merged by rank. Loads cannot be
@@ -171,6 +171,20 @@ unit numbers as TEXT and kept five, so "1848" listed before "848" and a sixth-pl
   line in `RECORD_PLACES`. Roughly half a day per page. Recommendation: Safety follow-ups, Idling (Trucks
   tab), Open work orders and Tolls first — the pages a truck's day most often sends someone to — then the
   rest. Driver pages (Driver performance, Drug & alcohol, Training) the same way for drivers.
+  **Ruled 2026-12-06 — owner: "proceed as proposed".** Built for the follow-up desks and Idling; two of
+  the four were dropped on a closer look, not deferred:
+  - **Follow-ups** is one page serving three desks (D-ORC41), so one Trucks filter (`?trucks=<vehicle
+    ids>`, matched on `FollowUpLine.truck.id`) made three places: Route follow-ups, Follow-ups (shop) and
+    Safety follow-ups, each kept or dropped by its own section. The link opens All open, not Today, so a
+    line set aside still shows (`followUpsLinkContract.ts`).
+  - **Idling**: a Trucks filter on the Trucks tab (`?trucks.vehicles=<ids>`, the tab's scope spelled whole
+    in `IDLING_QUERY_KEYS.truckIds`); the link opens that tab on the page's default window.
+  - **Open work orders — not a place.** The truck's shop file (the "Maintenance" place) already lists its
+    open orders, matched to the roster row by the reconciliation (F5) where the list matches unit-number
+    text; a filtered list would be the same orders a second time.
+  - **Tolls — not a place.** The page holds providers' statements and the tag register, not a truck's
+    tolls; the truck's own page already shows its tags. A truck's tolls have no page to open.
+  Still open: the inspection lists (Annual, Roadside), Open defects, and the driver pages for drivers.
 
 ## 4. Progress log
 
@@ -198,3 +212,6 @@ unit numbers as TEXT and kept five, so "1848" listed before "848" and a sixth-pl
   `/?tab=dispatch&truck=848`; "848 truck" gave the same answer and read only the vehicles table. Found
   "On the map" with an empty right-hand column — it now names the Dashboard tab it opens on, "Dispatch",
   from the tab catalogue. No page errors. Q-SB5 (the search-box-only pages) is open.
+- **2026-12-06, Q-SB5 first batch** — Built on `claude/search-places-batch1` after the owner's "proceed as
+  proposed": a found truck now also lists Route follow-ups, Follow-ups, Safety follow-ups and Idling,
+  each opened on that truck's id. Open work orders and Tolls were dropped (Q-SB5 says why).

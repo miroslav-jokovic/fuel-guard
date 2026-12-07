@@ -57,6 +57,10 @@ vi.mock("@/features/idle/useIdleSettings", () => ({
   useAdoptComfortBand: () => ({ mutateAsync: vi.fn(), isPending: ref(false) }),
 }));
 vi.mock("@/features/idle/useIdleConfidence", () => ({ useIdleConfidence: () => ({ data: computed(() => null) }) }));
+// The Trucks filter's menu: the fleet, by unit number.
+vi.mock("@/composables/useVehicles", () => ({
+  useVehiclesQuery: () => ({ data: computed(() => [{ id: "v1", unit_number: "701" }, { id: "v2", unit_number: "754" }]) }),
+}));
 
 import IdlingPage from "./IdlingPage.vue";
 import { DataWorkspace, FilterBar } from "@silvicom/ui";
@@ -328,5 +332,16 @@ describe("IdlingPage keeps what the reader was looking at in the URL", () => {
     w.findComponent(FilterBar).vm.$emit("clear-all");
     await flushPromises();
     expect(query()).toEqual({ from: "2026-09-01", "trucks.sort": "unit", "trucks.dir": "desc" });
+  });
+
+  it("narrows the Trucks tab to the trucks a link names by id, and Clear filters lets them go (Q-SB5)", async () => {
+    rows.trucks = [...rows.trucks, truck({ vehicleId: "v3", unit: "1701" })];
+    const w = await mountPage(`/idling?${new URLSearchParams(idlingToQuery({ vehicleIds: ["v1"] }))}`);
+    // 701 alone — not 1701, which the search box would also have matched.
+    expect(units(w)).toEqual(["701"]);
+    expect(w.findComponent(FilterBar).props("activeCount")).toBe(1);
+    w.findComponent(FilterBar).vm.$emit("clear-all");
+    await flushPromises();
+    expect(query()).toEqual({ tab: "trucks" });
   });
 });

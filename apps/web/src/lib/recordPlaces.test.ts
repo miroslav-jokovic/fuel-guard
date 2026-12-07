@@ -30,7 +30,11 @@ describe("who sees which places", () => {
       "On the map",
       "Dispatch board",
       "Loads",
+      "Route follow-ups",
       "Maintenance",
+      "Follow-ups",
+      "Safety follow-ups",
+      "Idling",
       "Fuel log",
       "Fuel costs",
       "Fuel problems",
@@ -47,7 +51,15 @@ describe("who sees which places", () => {
 
   it("offers no live map to a role without the Dashboard's Dispatch tab, nor a shop file without Maintenance", () => {
     // safety_manager holds fuel and safety but neither dispatch nor maintenance.
-    expect(placesOf(callerFor("safety_manager"))).toEqual(["Fuel log", "Fuel costs", "Fuel problems", "Fuel alerts", "Fuel cards"]);
+    expect(placesOf(callerFor("safety_manager"))).toEqual([
+      "Safety follow-ups",
+      "Idling",
+      "Fuel log",
+      "Fuel costs",
+      "Fuel problems",
+      "Fuel alerts",
+      "Fuel cards",
+    ]);
   });
 
   it("drops a place whose link the router guard would turn away", () => {
@@ -66,7 +78,11 @@ describe("how each place links", () => {
       "On the map": "/?tab=dispatch&truck=848",
       "Dispatch board": "/assignments?truck=848",
       Loads: "/loads?truck=v1&scope=all",
+      "Route follow-ups": "/loads/follow-ups?trucks=v1&view=all",
       Maintenance: "/shop/units/tractor/v1",
+      "Follow-ups": "/shop/follow-ups?trucks=v1&view=all",
+      "Safety follow-ups": "/safety/follow-ups?trucks=v1&view=all",
+      Idling: "/idling?tab=trucks&trucks.vehicles=v1",
       "Fuel log": "/fuel-log?unit=848",
       "Fuel costs": "/fuel-spend?trucks=v1",
       "Fuel problems": "/fuel-problems?trucks=v1",

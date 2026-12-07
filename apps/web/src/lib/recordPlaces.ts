@@ -9,6 +9,8 @@ import {
   fuelCostsToQuery,
   fuelLogToQuery,
   fuelProblemsToQuery,
+  followUpsToQuery,
+  idlingToQuery,
   liveMapToQuery,
   loadsToQuery,
   surfaceGateAllows,
@@ -25,8 +27,8 @@ import type { RecordKind } from "./recordSearch";
  *
  * The owner, 2026-12-06: "we have multiple pages where we have some items like truck number, and it is
  * showing only Vehicles page when I type 848". ⌘K found truck 848 and could send it to one place, its
- * Vehicles detail — while the same truck is on the live map, the Dispatch board, Loads, its shop file
- * and five fuel pages. Under an exact match the palette now lists those pages, each opened narrowed to
+ * Vehicles detail — while the same truck is on the live map, the Dispatch board, Loads, its shop file,
+ * the three follow-up desks, Idling and five fuel pages. Under an exact match the palette now lists those pages, each opened narrowed to
  * that one truck: "848 → On the map", "848 → Fuel log", and so on.
  *
  * ── EVERY LINK IS ITS PAGE'S OWN CONTRACT ────────────────────────────────────────────────────────
@@ -38,10 +40,16 @@ import type { RecordKind } from "./recordSearch";
  *
  * ── ONLY PAGES THAT NARROW TO EXACTLY THIS RECORD ────────────────────────────────────────────────
  * A place is listed only when its page has a filter that selects THIS record and nothing else — an id,
- * or a unit number matched whole. Pages whose only way in is a free-text search box (Follow-ups,
- * Idling, Tolls, inspections) are not here: `?search=848` there also finds 1848 and every load whose
+ * or a unit number matched whole. Pages whose only way in is a free-text search box (the inspection
+ * lists, Driver performance) are not here: `?search=848` there also finds 1848 and every load whose
  * number holds 848, which is the imprecision the owner reported. Each of those joins this list when it
- * gains an exact filter (Q-SB5), not before.
+ * gains an exact filter (Q-SB5), not before — the follow-up desks and Idling's Trucks tab did so first.
+ *
+ * Two pages a truck appears on are left out on purpose (Q-SB5, 2026-12-06). Open work orders: the
+ * truck's own shop file ("Maintenance" below) already lists its open orders, matched to this roster row
+ * by the reconciliation rather than by unit-number text, so the filtered list would be the same orders
+ * a second time. Tolls: the page holds providers' statements and the tag register, not a truck's tolls,
+ * and the truck's own page already shows its tags.
  *
  * ── WHO SEES A PLACE: THE TWO QUESTIONS THE RECORDS ALREADY ASK ─────────────────────────────────
  * The page (or, for a detail route, its parent list — D-SURF8) must be in the caller's palette, which
@@ -95,6 +103,9 @@ export const RECORD_PLACES: readonly RecordPlace[] = [
   { key: "dispatch-board", kind: "truck", surfaceKey: "dispatch.assignments", link: (r) => ({ query: dispatchBoardToQuery(r.name) }) },
   // `scope=all`: a dispatcher's Loads opens on their own fleets (D-DB3), and the truck asked for may not be one.
   { key: "loads", kind: "truck", surfaceKey: "dispatch.loads", link: (r) => ({ query: loadsToQuery({ vehicleId: r.id, scope: "all" }) }) },
+  // The three follow-up desks are one page (D-ORC41) with one truck filter; each is its own section's
+  // screen, so each is its own place, kept or dropped by that section's grant like any page.
+  { key: "route-follow-ups", kind: "truck", surfaceKey: "dispatch.route-follow-ups", link: (r) => ({ query: followUpsToQuery({ vehicleIds: [r.id], allOpen: true }) }) },
   {
     key: "shop",
     kind: "truck",
@@ -104,6 +115,9 @@ export const RECORD_PLACES: readonly RecordPlace[] = [
     name: "Maintenance",
     link: (r) => ({ params: { kind: "tractor", id: r.id } }),
   },
+  { key: "shop-follow-ups", kind: "truck", surfaceKey: "maintenance.follow-ups", link: (r) => ({ query: followUpsToQuery({ vehicleIds: [r.id], allOpen: true }) }) },
+  { key: "safety-follow-ups", kind: "truck", surfaceKey: "safety.follow-ups", link: (r) => ({ query: followUpsToQuery({ vehicleIds: [r.id], allOpen: true }) }) },
+  { key: "idling", kind: "truck", surfaceKey: "safety.idling", link: (r) => ({ query: idlingToQuery({ vehicleIds: [r.id] }) }) },
   { key: "fuel-log", kind: "truck", surfaceKey: "fuel.log", link: (r) => ({ query: fuelLogToQuery({ units: [r.name] }) }) },
   { key: "fuel-costs", kind: "truck", surfaceKey: "fuel.spend", link: (r) => ({ query: fuelCostsToQuery({ vehicleIds: [r.id] }) }) },
   { key: "fuel-problems", kind: "truck", surfaceKey: "fuel.exceptions", link: (r) => ({ query: fuelProblemsToQuery({ vehicleIds: [r.id] }) }) },

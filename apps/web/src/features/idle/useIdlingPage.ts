@@ -3,6 +3,7 @@ import { type IdleDateFilter } from "./useIdleScores";
 import { useIdleBreakdown, type TruckBreakdown } from "@/composables/useIdleBreakdown";
 import { useIdleDrivers } from "./useIdleDrivers";
 import { useIdleCostBasis } from "@/composables/useIdleCostBasis";
+import { useVehiclesQuery } from "@/composables/useVehicles";
 import { useIdleCapabilities } from "./useIdleCapabilities";
 import { useIdleSettings, useAdoptComfortBand } from "./useIdleSettings";
 import { useIdleConfidence } from "./useIdleConfidence";
@@ -175,10 +176,30 @@ const trkConfOptions = [
 const trkCapFilter = trkQs.param("capability", trkCapOptions.map((o) => o.value).filter(Boolean));
 const trkConfSel = trkQs.param("data", trkConfOptions.map((o) => o.value).filter(Boolean));
 const trkConfidentOnly = computed(() => trkConfSel.value === "confident");
-const trkFilterCount = computed(() => (trkSearch.value.trim() ? 1 : 0) + (trkCapFilter.value ? 1 : 0) + (trkConfidentOnly.value ? 1 : 0));
+/**
+ * The trucks themselves, by vehicle id (Q-SB5): ⌘K's "848 → Idling" opens here narrowed to truck 848 and
+ * not to every unit number holding "848", which is what the search box reads. The key is the link
+ * contract's whole (`IDLING_QUERY_KEYS.truckIds`), read through the page's unscoped state for that reason.
+ * Unit numbers on the menu, ids in the URL — the fuel pages' one truck vocabulary.
+ */
+const trkVehicleIds = computed<string[]>({
+  get: () => qs.list(IDLING_QUERY_KEYS.truckIds),
+  set: (v) => qs.set({ [IDLING_QUERY_KEYS.truckIds]: v.length ? v.join(",") : undefined }),
+});
+const { data: vehicles } = useVehiclesQuery();
+const trkTruckOptions = computed(() =>
+  [...(vehicles.value ?? [])]
+    .sort((a, b) => a.unit_number.localeCompare(b.unit_number, undefined, { numeric: true }))
+    .map((v) => ({ value: v.id, label: v.unit_number })),
+);
+const trkFilterCount = computed(
+  () => (trkSearch.value.trim() ? 1 : 0) + (trkVehicleIds.value.length ? 1 : 0) + (trkCapFilter.value ? 1 : 0) + (trkConfidentOnly.value ? 1 : 0),
+);
 const trkFiltered = computed(() => {
+  const ids = new Set(trkVehicleIds.value);
   return trkRows.value.filter(
     (t) =>
+      (!ids.size || ids.has(t.vehicleId)) &&
       matchesRecordSearch(trkSearch.value, { units: [t.unit] }) &&
       (!trkCapFilter.value || t.capability === trkCapFilter.value) &&
       (!trkConfidentOnly.value || t.confident),
@@ -190,10 +211,13 @@ const trkSorted = computed(() =>
 const trkPaged = computed(() => trkSorted.value.slice((trkPage.value - 1) * PAGE_SIZE, trkPage.value * PAGE_SIZE));
 function clearTrk() {
   trkQs.set({ search: undefined, capability: undefined, data: undefined });
+  trkVehicleIds.value = [];
 }
 // On the inputs, not on `trkFiltered`: the filtered list also changes when the breakdown arrives, and
 // watching it would throw a pasted `?trucks.page=2` away the moment the table loaded (D-US2).
-watch([trkSearch, trkCapFilter, trkConfSel, dateFrom, dateTo], () => (trkPage.value = 1));
+// The truck ids as one string: `qs.list` answers a new array on every URL write, and writing page 1 is
+// one, so watching the array itself would reset the page forever.
+watch([trkSearch, () => trkVehicleIds.value.join(","), trkCapFilter, trkConfSel, dateFrom, dateTo], () => (trkPage.value = 1));
 /**
  * The Trucks table leads with money: truck, the two costs and their hours, how much of the running was idle,
  * and whether the data can be trusted — seven columns, so the costs are on screen at a desktop width
@@ -343,7 +367,7 @@ const { sort: capSort, onSort: onCapSort } = useUrlSort(
   return {
     isLoading, isError, error, isFetching, refetch,
     breakdown, fleet, trkLoading, trkIsError, trkError, trkFetching, trkRefetch,
-    trkSearch, trkCapFilter, trkCapOptions, trkConfSel, trkConfOptions, trkSort, onTrkSort, trkPage,
+    trkSearch, trkVehicleIds, trkTruckOptions, trkCapFilter, trkCapOptions, trkConfSel, trkConfOptions, trkSort, onTrkSort, trkPage,
     trkFilterCount, trkFiltered, trkPaged, clearTrk, trkColumns, trkExpanded, toggleTrk, trkDetail,
     usd, usd2, dateFmt, PAGE_SIZE,
     settings, confidence, adoptBand, onAdoptBand,
