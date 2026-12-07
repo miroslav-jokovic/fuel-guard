@@ -16,6 +16,9 @@
 --   · A load is complete only when the staged counts equal the counts the extract wrote (the workflow's manifest).
 --     Anything else is refused at the flip (OV003) and the current release keeps serving.
 --
+-- raw-access-waiver: the four functions are the `overture` collector's own load doors over its own raw tables,
+-- called only from apps/api/src/modules/overture/ — no other module's code reaches these tables through them.
+--
 -- Functions (service role only; anon and authenticated cannot execute):
 --   overture_begin_release(p_release, p_places, p_localities)  start (or restart) loading a release
 --   overture_stage_places(p_release, p_rows jsonb)               add up to one batch of places; a repeat is a no-op
