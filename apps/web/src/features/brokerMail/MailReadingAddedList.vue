@@ -22,7 +22,7 @@ const drawer = ref<{ editing: MailReadingAdded | null } | null>(null);
 function status(m: MailReadingAdded): { tone: BadgeTone; text: string; hint: string | null } {
   if (m.readFor.length === 0) return { tone: "caution", text: "Not read", hint: "Broker mail needs its owner, who is no longer an active member." };
   if (m.state === "connected") return { tone: "success", text: "Read", hint: m.lastReadAt ? `last read ${formatDisplayDateTime(m.lastReadAt)}` : null };
-  if (m.state === "not_connected") return { tone: "caution", text: "Not connected", hint: `Not connected — ask IT to add ${m.mailbox} to the mail group.` };
+  if (m.state === "not_connected") return { tone: "caution", text: "Not connected", hint: `Ask IT to add ${m.mailbox} to the mail group.` };
   if (m.state === "over_quota") return { tone: "warning", text: "Mailbox full", hint: "Outlook refuses new reads until the mailbox has room." };
   return { tone: "neutral", text: "Not read yet", hint: "Read on the next run after mail reading is switched on." };
 }
@@ -37,12 +37,14 @@ async function onRemove(m: MailReadingAdded) {
   }
 }
 
-// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28). Graph's word
+// with its hint is the row's one sentence; on the top line it pushed Change and Remove off a 390 px card. What it is
+// read for and whose it is sit behind the card's disclosure, as the dispatchers' backups do.
 const columns: DataTableColumn[] = [
   { key: "mailbox", label: "Mailbox", card: "title" },
-  { key: "purposes", label: "Read for", card: "sentence" },
-  { key: "owner", label: "Whose", card: "sentence" },
-  { key: "status", label: "Outlook", card: "status" },
+  { key: "purposes", label: "Read for", card: "detail" },
+  { key: "owner", label: "Whose", card: "detail" },
+  { key: "status", label: "Outlook", card: "sentence" },
   { key: "act", label: "", align: "right", card: "status" },
 ];
 const rowOf = (r: unknown) => r as MailReadingAdded;
@@ -67,9 +69,9 @@ const rowOf = (r: unknown) => r as MailReadingAdded;
         <span v-if="status(rowOf(row)).hint" class="block text-xs text-ink-tertiary" data-test="mr-hint">{{ status(rowOf(row)).hint }}</span>
       </template>
       <template #cell-act="{ row }">
-        <div class="flex justify-end gap-2">
-          <AppButton size="sm" variant="secondary" @click="drawer = { editing: rowOf(row) }">Change</AppButton>
-          <AppButton size="sm" variant="secondary" :disabled="remove.isPending.value" @click="onRemove(rowOf(row))">Remove</AppButton>
+        <div class="flex flex-col items-end gap-1">
+          <AppButton variant="link" @click="drawer = { editing: rowOf(row) }">Change</AppButton>
+          <AppButton variant="link" :disabled="remove.isPending.value" @click="onRemove(rowOf(row))">Remove</AppButton>
         </div>
       </template>
     </DataTable>

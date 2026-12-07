@@ -82,7 +82,7 @@ async function onSave() {
         <p v-if="errors.purposes" class="mt-1 text-xs text-danger" role="alert">{{ errors.purposes }}</p>
       </fieldset>
       <AppFormField v-slot="{ id }" label="Whose mailbox" :error="errors.ownerUserId" hint="Needed for broker mail; optional for repair bills.">
-        <AppSelect :id="id" v-model="owner" :options="ownerOptions" :invalid="Boolean(errors.ownerUserId)" data-test="mr-owner" />
+        <AppSelect :id="id" v-model="owner" :options="ownerOptions" placeholder="Nobody" :invalid="Boolean(errors.ownerUserId)" data-test="mr-owner" />
       </AppFormField>
     </form>
     <template #footer>

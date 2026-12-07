@@ -115,17 +115,19 @@ function status(m: BrokerMailMailbox): { tone: BadgeTone; text: string; hint: st
   if (m.reason === "not_linked") return { tone: "caution", text: "Not linked", hint: "Link this McLeod login to a person on Settings › McLeod fleets." };
   if (m.reason) return { tone: "caution", text: BROKER_MAIL_REASON_LABELS[m.reason], hint: null };
   if (m.state === "connected") return { tone: "success", text: "Read", hint: m.lastReadAt ? `last read ${formatDisplayDateTime(m.lastReadAt)}` : null };
-  if (m.state === "not_connected") return { tone: "caution", text: "Not connected", hint: `Not connected — ask IT to add ${m.email ?? "this mailbox"} to the mail group.` };
+  if (m.state === "not_connected") return { tone: "caution", text: "Not connected", hint: `Ask IT to add ${m.email ?? "this mailbox"} to the mail group.` };
   if (m.state === "over_quota") return { tone: "warning", text: "Mailbox full", hint: "Outlook refuses new reads until the mailbox has room." };
   return { tone: "neutral", text: "Not read yet", hint: "Read on the first run after mail reading is switched on." };
 }
 
-// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28). Outlook's word
+// with its hint is the row's one sentence: on the top line, beside "Leave out" or "Link", it ran 48 px past a 390 px
+// card (measured 2026-12-07, RW-M2's design check).
 const columns: DataTableColumn[] = [
   { key: "name", label: "Dispatcher", card: "title" },
-  { key: "email", label: "Sign-in email", card: "sentence" },
-  { key: "mcleodLogins", label: "McLeod login", card: "sentence" },
-  { key: "status", label: "Outlook", card: "status" },
+  { key: "email", label: "Sign-in email", card: "meta" },
+  { key: "mcleodLogins", label: "McLeod login", card: "meta" },
+  { key: "status", label: "Outlook", card: "sentence" },
   { key: "texts", label: "Texts", card: "figure" },
   { key: "backups", label: "Backups", card: "detail" },
   { key: "act", label: "", align: "right", card: "status" },
