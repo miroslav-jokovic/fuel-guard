@@ -383,6 +383,7 @@ export * from "./scannerRelayContract.js";
 export * from "./inventoryRules.js";
 export * from "./fleetpalContract.js";
 export * from "./fleetpalRollup.js";
+export * from "./fleetpalWriteContract.js";
 export * from "./shopSummaryContract.js";
 export * from "./workOrderRecordContract.js";
 export * from "./unitShopContract.js";

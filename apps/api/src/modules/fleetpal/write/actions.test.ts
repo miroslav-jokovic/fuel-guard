@@ -1,0 +1,339 @@
+import { describe, expect, it } from "vitest";
+import { fleetpalJobMarker, fleetpalWorkOrderMarker } from "@silvicom/shared";
+import { createSupabaseRecorder, expectOrgScoped } from "../../../testing/supabaseRecorder.js";
+import { FleetpalClient } from "../client.js";
+import { runFleetpalWrite, writerOfClient, type FleetpalWriteDeps } from "./actions.js";
+import { fakeFleetpal, type FakeFleetpal, type Fault } from "./fakeFleetpal.js";
+import type { FleetpalIdsToRecord, RepairOrderForFleetpal } from "./ports.js";
+import { billFileName } from "./steps.js";
+
+/**
+ * RW-F1 (REPAIR-WORKER-PLAN D-RW8, D-RW24): the FleetPal writes against an in-memory FleetPal, through the real
+ * client. The brief's three proofs are the `describe` blocks marked ⚠; the rest pins the gate and the outcomes.
+ */
+
+const ORG = "11111111-1111-1111-1111-111111111111";
+const ORDER_ID = "22222222-2222-4222-8222-222222222222";
+const TRUCK = "33333333-3333-4333-8333-333333333333";
+const SHA = "a".repeat(64);
+
+const approvedBillOrder = (over: Partial<RepairOrderForFleetpal> = {}): RepairOrderForFleetpal => ({
+  id: ORDER_ID,
+  version: 4,
+  status: "approved",
+  unitKind: "truck",
+  vehicleId: TRUCK,
+  trailerId: null,
+  workPlace: "vendor",
+  vendorLocationId: "VL01",
+  jobLines: [
+    { componentFleetpalId: "cmpBrake", description: "Replace brake chamber" },
+    { componentFleetpalId: "cmpTire", description: "Mount and balance steer tire" },
+  ],
+  bill: { invoiceNumber: "INV-7781", invoiceDate: "2026-12-01", amount: 612.4, sha256: SHA, documentSourceId: "44444444-4444-4444-8444-444444444444" },
+  approvedAt: "2026-12-07T17:00:00Z",
+  priority: "LOW",
+  repairPriorityClass: "NON_SCHEDULED",
+  startedAt: "2026-12-01T12:00:00Z",
+  fleetpal: { workOrderId: null, purchaseOrderId: null, invoiceId: null, jobIds: {} },
+  ...over,
+});
+
+/** Lane W's `recordFleetpalIds` as 0737's `fleetpal_recorded` act behaves: versioned, a different id refused (RW006). */
+function orderStore(initial: RepairOrderForFleetpal) {
+  let order = structuredClone(initial);
+  const recorded: Array<{ orgId: string; version: number; ids: FleetpalIdsToRecord }> = [];
+  const reads: string[] = [];
+  return {
+    get order() {
+      return order;
+    },
+    recorded,
+    reads,
+    port: {
+      read: async (orgId: string, id: string) => {
+        reads.push(orgId);
+        return orgId === ORG && id === order.id ? structuredClone(order) : null;
+      },
+      recordFleetpalIds: async (orgId: string, id: string, version: number, ids: FleetpalIdsToRecord) => {
+        if (orgId !== ORG || id !== order.id) throw new Error("RW001 not found");
+        if (version !== order.version) throw new Error("RW002 version conflict");
+        const f = order.fleetpal;
+        for (const [k, cur] of [["work_order_id", f.workOrderId], ["purchase_order_id", f.purchaseOrderId], ["invoice_id", f.invoiceId]] as const) {
+          if (ids[k] && cur && cur !== ids[k]) throw new Error(`RW006 a different FleetPal ${k}`);
+        }
+        recorded.push({ orgId, version, ids });
+        order = {
+          ...order,
+          version: order.version + 1,
+          status: order.status === "approved" && (f.workOrderId ?? ids.work_order_id) ? "in_fleetpal" : order.status,
+          fleetpal: {
+            workOrderId: f.workOrderId ?? ids.work_order_id ?? null,
+            purchaseOrderId: f.purchaseOrderId ?? ids.purchase_order_id ?? null,
+            invoiceId: f.invoiceId ?? ids.invoice_id ?? null,
+            jobIds: { ...f.jobIds, ...(ids.job_ids ?? {}) },
+          },
+        };
+        return { version: order.version };
+      },
+    },
+  };
+}
+
+function setup(opts: { order?: RepairOrderForFleetpal; faults?: Fault[]; raisesPurchaseOrder?: boolean; units?: string[]; shops?: string[] } = {}) {
+  const fp = fakeFleetpal({ faults: opts.faults, raisesPurchaseOrder: opts.raisesPurchaseOrder });
+  const store = orderStore(opts.order ?? approvedBillOrder());
+  const rec = createSupabaseRecorder({
+    tables: {
+      fleetpal_units: (q) =>
+        q.filters().some((f) => f.col === "vehicle_id" && f.val === TRUCK) ? (opts.units ?? ["UN01"]).map((fleetpal_id) => ({ fleetpal_id })) : [],
+      fleetpal_shops: (opts.shops ?? ["SH01"]).map((fleetpal_id) => ({ fleetpal_id })),
+    },
+  });
+  const deps: FleetpalWriteDeps = {
+    admin: rec.client,
+    orders: store.port,
+    billFiles: { read: async (orgId) => (orgId === ORG ? { bytes: new Uint8Array([37, 80, 68, 70]), filename: "scan.pdf", contentType: "application/pdf" } : null) },
+    writerFor: async (orgId) => (orgId === ORG ? fp.writer : null),
+    now: () => new Date("2026-12-07T18:00:00Z"),
+  };
+  const run = (action: Parameters<typeof runFleetpalWrite>[1] = "fleetpal.open_work_order", request: unknown = { repairWorkOrderId: ORDER_ID }) =>
+    runFleetpalWrite(deps, action, { orgId: ORG, request });
+  return { fp, store, rec, deps, run };
+}
+
+const writes = (fp: FakeFleetpal) => fp.calls.filter((c) => c.startsWith("POST"));
+
+describe("writes run only from an approved 360 work order (D-RW24)", () => {
+  it.each(["draft", "awaiting_approval", "rejected", "cancelled", "completed"] as const)("refuses a %s order before FleetPal is reached", async (status) => {
+    const { fp, run } = setup({ order: approvedBillOrder({ status }) });
+    expect(await run()).toEqual({ kind: "refused", reason: `order_not_approved: ${status}` });
+    expect(fp.calls).toEqual([]);
+  });
+
+  it("refuses an order this org does not hold, and an org with no FleetPal key", async () => {
+    const { fp, run, deps } = setup();
+    expect(await run("fleetpal.open_work_order", { repairWorkOrderId: "55555555-5555-4555-8555-555555555555" })).toEqual({ kind: "refused", reason: "order_not_found" });
+    deps.writerFor = async () => null;
+    expect(await run()).toEqual({ kind: "refused", reason: "fleetpal_not_connected" });
+    expect(fp.calls).toEqual([]);
+  });
+
+  it("refuses a request that carries anything but the order (the amount and unit are the approved order's, never the request's)", async () => {
+    const { run } = setup();
+    const out = await run("fleetpal.open_work_order", { repairWorkOrderId: ORDER_ID, amount: 1 });
+    expect(out.kind).toBe("refused");
+  });
+
+  it("resumes an in_fleetpal order — the same approved order after its work order was recorded", async () => {
+    const { fp, run } = setup();
+    await run("fleetpal.create_work_order");
+    const out = await run();
+    expect(out.kind).toBe("done");
+    expect(fp.posts("/v1/work-orders/")).toBe(2); // one create, one complete
+  });
+});
+
+describe("the whole paperwork for a bill (fleetpal.open_work_order)", () => {
+  it("writes the work order at our shop with the store, each job, the invoice and its file, then completes it", async () => {
+    const { fp, store, run } = setup();
+    const out = await run();
+    expect(out.kind).toBe("done");
+    expect(writes(fp)).toEqual([
+      "POST /v1/work-orders/",
+      "POST /v1/jobs/",
+      "POST /v1/jobs/",
+      "POST /v1/purchase-order-invoices/",
+      `POST /v1/purchase-order-invoices/${fp.invoices[0]!.id}/attachments/`,
+      `POST /v1/work-orders/${fp.workOrders[0]!.id}/complete/`,
+    ]);
+    const wo = fp.workOrders[0]!;
+    expect(wo).toMatchObject({ unit: "UN01", shop: "SH01", status: "COMPLETED", priority: "LOW", repair_priority_class: "NON_SCHEDULED", started: "2026-12-01T12:00:00Z" });
+    expect(String(wo.description)).toContain(fleetpalWorkOrderMarker(ORDER_ID));
+    expect(fp.jobs.map((j) => [j.component, j.name])).toEqual([["cmpBrake", "Replace brake chamber"], ["cmpTire", "Mount and balance steer tire"]]);
+    expect(fp.invoices[0]).toMatchObject({ purchase_order: fp.purchaseOrders[0]!.id, number: "INV-7781", date: "2026-12-01", amount: 612.4 });
+    expect((fp.invoices[0]!.attachments as Array<{ filename: string }>).map((a) => a.filename)).toEqual([billFileName(SHA, "application/pdf")]);
+    // Each id recorded on the 360 order as it was found or written, at the version the order then had.
+    expect(store.recorded.map((r) => [r.version, Object.keys(r.ids)[0]])).toEqual([
+      [4, "work_order_id"], [5, "job_ids"], [6, "job_ids"], [7, "purchase_order_id"], [8, "invoice_id"],
+    ]);
+    expect(store.order.status).toBe("in_fleetpal");
+  });
+
+  it("a second run of a finished order writes nothing", async () => {
+    const { fp, run } = setup();
+    await run();
+    const before = writes(fp).length;
+    expect((await run()).kind).toBe("done");
+    expect(writes(fp).length).toBe(before);
+  });
+
+  it("an own-shop order without a bill writes the work order and its jobs, and no purchase order, invoice or completion", async () => {
+    const { fp, run } = setup({ order: approvedBillOrder({ workPlace: "own_shop", vendorLocationId: null, bill: null }) });
+    expect((await run()).kind).toBe("done");
+    expect(writes(fp)).toEqual(["POST /v1/work-orders/", "POST /v1/jobs/", "POST /v1/jobs/"]);
+    expect(fp.workOrders[0]).not.toHaveProperty("vendor_location");
+  });
+});
+
+describe("⚠ a create after a timeout finds the first row and writes nothing twice (D-RW8, M16)", () => {
+  it("the work order: the first run is unconfirmed, the next finds the row by unit + marker and does not create it again", async () => {
+    const { fp, store, run } = setup({ faults: [{ when: "POST /v1/work-orders/", kind: "timeout_after_write" }] });
+    const first = await run();
+    expect(first.kind).toBe("unconfirmed");
+    expect(fp.workOrders).toHaveLength(1); // it landed
+    expect(store.order.fleetpal.workOrderId).toBeNull(); // and we never saw its id
+    const second = await run();
+    expect(second.kind).toBe("done");
+    expect(fp.workOrders).toHaveLength(1);
+    expect(fp.calls.filter((c) => c === "POST /v1/work-orders/")).toHaveLength(1);
+    expect(store.order.fleetpal.workOrderId).toBe(fp.workOrders[0]!.id);
+  });
+
+  it("a job line: found again by its work order + line marker", async () => {
+    const { fp, run } = setup({ faults: [{ when: "POST /v1/jobs/", kind: "timeout_after_write" }] });
+    expect((await run()).kind).toBe("unconfirmed");
+    expect((await run()).kind).toBe("done");
+    expect(fp.jobs.map((j) => String(j.description).endsWith(fleetpalJobMarker(0)) || String(j.description).endsWith(fleetpalJobMarker(1)))).toEqual([true, true]);
+    expect(fp.jobs).toHaveLength(2);
+  });
+
+  it("the invoice: found again on its purchase order by number", async () => {
+    const { fp, run } = setup({ faults: [{ when: "POST /v1/purchase-order-invoices/", kind: "timeout_after_write" }] });
+    expect((await run()).kind).toBe("unconfirmed");
+    expect((await run()).kind).toBe("done");
+    expect(fp.invoices).toHaveLength(1);
+    expect(fp.calls.filter((c) => c === "POST /v1/purchase-order-invoices/")).toHaveLength(1);
+  });
+
+  it("the file: an attachment of ours already on the invoice is not uploaded again", async () => {
+    const { fp, run, deps } = setup();
+    const upload = fp.writer.upload;
+    let uploads = 0;
+    deps.writerFor = async () => ({ ...fp.writer, upload: async (...a) => { uploads++; await upload(...a); throw new Error("socket hang up"); } });
+    expect((await run()).kind).toBe("unconfirmed");
+    deps.writerFor = async () => ({ ...fp.writer, upload: async (...a) => { uploads++; return upload(...a); } });
+    expect((await run()).kind).toBe("done");
+    expect(uploads).toBe(1);
+  });
+});
+
+describe("⚠ an invoice number already on the purchase order settles as the duplicate it is", () => {
+  it("records the invoice FleetPal already holds and creates none", async () => {
+    const { fp, store, run } = setup();
+    await run("fleetpal.create_work_order");
+    await run("fleetpal.create_purchase_order");
+    const po = fp.purchaseOrders[0]!.id;
+    fp.invoices.push({ url: "", id: "INTYPED", purchase_order: po, type: "STANDARD", number: "INV-7781", date: "2026-12-01", amount: 612.4, payable_to: null, payment_term: null, created: "x", updated: "x", attachments: [] });
+    const out = await run("fleetpal.create_invoice");
+    expect(out).toMatchObject({ kind: "done", ids: { invoice_id: "INTYPED" }, wrote: [] });
+    expect(fp.calls.filter((c) => c === "POST /v1/purchase-order-invoices/")).toHaveLength(0);
+    expect(store.order.fleetpal.invoiceId).toBe("INTYPED");
+  });
+
+  it("matches the number byte-exact (D-FP16): a different spelling is not ours, and FleetPal's own duplicate refusal is reported, not swallowed", async () => {
+    const { fp, run } = setup();
+    await run("fleetpal.create_work_order");
+    await run("fleetpal.create_purchase_order");
+    // Typed by a person on ANOTHER order at the same store: FleetPal refuses the repeat with code `duplicate`.
+    fp.purchaseOrders.push({ ...fp.purchaseOrders[0]!, id: "POOTHER", work_order: "WOOTHER" });
+    fp.invoices.push({ url: "", id: "INELSE", purchase_order: "POOTHER", type: "STANDARD", number: "INV-7781", date: "2026-11-01", amount: 1, payable_to: null, payment_term: null, created: "x", updated: "x", attachments: [] });
+    const out = await run("fleetpal.create_invoice");
+    expect(out).toMatchObject({ kind: "refused" });
+    expect(out.kind === "refused" && out.reason).toContain("number=duplicate");
+  });
+});
+
+describe("⚠ every DB read is org-scoped — the service role bypasses RLS", () => {
+  it("reads the unit and the shop with this org's filter, and the order through the port with this org", async () => {
+    const { rec, store, run } = setup();
+    await run();
+    expect(rec.queries.map((q) => q.table).sort()).toEqual(["fleetpal_shops", "fleetpal_units"]);
+    expectOrgScoped(rec, ORG);
+    expect(new Set(store.reads)).toEqual(new Set([ORG]));
+  });
+});
+
+describe("refusing rather than choosing", () => {
+  it("two active FleetPal units for one truck is unit_ambiguous, before any FleetPal call", async () => {
+    const { fp, run } = setup({ units: ["UN01", "UN02"] });
+    expect(await run()).toMatchObject({ kind: "refused", reason: expect.stringContaining("unit_ambiguous") });
+    expect(fp.calls).toEqual([]);
+  });
+
+  it("no unit, or not exactly one shop, refuses", async () => {
+    expect(await setup({ units: [] }).run()).toEqual({ kind: "refused", reason: "unit_not_in_fleetpal" });
+    expect(await setup({ shops: ["SH01", "SH02"] }).run()).toMatchObject({ kind: "refused", reason: expect.stringContaining("shop_ambiguous") });
+  });
+
+  it.each([
+    ["priority", { priority: null }, "order_missing_priority"],
+    ["repair class", { repairPriorityClass: null }, "order_missing_repair_priority_class"],
+    ["start", { startedAt: null }, "order_missing_started_at"],
+  ] as const)("an order without its %s is refused, never defaulted", async (_what, over, reason) => {
+    const { fp, run } = setup({ order: approvedBillOrder(over) });
+    expect(await run()).toEqual({ kind: "refused", reason });
+    expect(fp.calls).toEqual([]);
+  });
+
+  it("no WORK_ORDER purchase order raised is a stop, never a POST — and after the work order and jobs went out it is unconfirmed", async () => {
+    const { fp, run } = setup({ raisesPurchaseOrder: false });
+    const out = await run();
+    expect(out.kind).toBe("unconfirmed");
+    expect(out.kind === "unconfirmed" && out.detail).toContain("no_work_order_po");
+    expect(fp.calls.some((c) => c === "POST /v1/purchase-orders/")).toBe(false);
+  });
+});
+
+describe("what the runner is told", () => {
+  it("a look-up FleetPal rate-limits, before anything was sent, waits for Retry-After", async () => {
+    const limit: Fault = { when: "GET /v1/work-orders/", kind: "status", status: 429, body: { detail: "slow down" }, retryAfter: "120" };
+    const { fp, run } = setup({ faults: [limit, limit, limit, limit, limit] });
+    expect(await run()).toEqual({ kind: "retry_later", until: "2026-12-07T18:02:00.000Z", reason: "fleetpal_rate_limit" });
+    expect(writes(fp)).toEqual([]);
+  });
+
+  it("a 403 on the first create is refused with the vendor's detail, nothing recorded", async () => {
+    const { store, run } = setup({ faults: [{ when: "POST /v1/work-orders/", kind: "status", status: 403, body: { detail: "Access denied by policy work-orders" } }] });
+    expect(await run()).toEqual({ kind: "refused", reason: "fleetpal_forbidden_403: Access denied by policy work-orders" });
+    expect(store.recorded).toEqual([]);
+  });
+
+  it("a 5xx on a write is unconfirmed — it may have landed", async () => {
+    const { run } = setup({ faults: [{ when: "POST /v1/work-orders/", kind: "status", status: 502, body: null }] });
+    expect((await run()).kind).toBe("unconfirmed");
+  });
+});
+
+describe("the single actions", () => {
+  it("create_job needs its line, and a job before its work order is refused", async () => {
+    const { run } = setup();
+    expect(await run("fleetpal.create_job")).toEqual({ kind: "refused", reason: "bad_request: create_job needs lineIndex" });
+    expect(await run("fleetpal.create_job", { repairWorkOrderId: ORDER_ID, lineIndex: 0 })).toEqual({ kind: "refused", reason: "no_fleetpal_work_order_yet" });
+  });
+
+  it("create_issue writes one issue on the unit and finds it again by its marker", async () => {
+    const { fp, run } = setup();
+    const first = await run("fleetpal.create_issue");
+    expect(first).toMatchObject({ kind: "done", ids: { issue_id: fp.issues[0]!.id } });
+    expect(fp.issues[0]).toMatchObject({ unit: "UN01", component: "cmpBrake", priority: "LOW", name: "Replace brake chamber" });
+    await run("fleetpal.create_issue");
+    expect(fp.issues).toHaveLength(1);
+  });
+
+  it("an attach, a complete or an invoice for an order with no bill is refused", async () => {
+    const { run } = setup({ order: approvedBillOrder({ bill: null }) });
+    for (const a of ["fleetpal.attach_invoice_file", "fleetpal.complete_work_order", "fleetpal.create_invoice"] as const) {
+      expect((await run(a)).kind).toBe("refused");
+    }
+  });
+});
+
+describe("the production writer", () => {
+  it("refuses an upload before anything is sent — FleetpalClient has no multipart send yet (BLOCKED-ON MAIN)", async () => {
+    let sent = 0;
+    const client = new FleetpalClient({ apiKey: "k", baseUrl: "https://openapi.fleetpal.io", fetchImpl: (async () => { sent++; throw new Error("no"); }) as unknown as typeof fetch });
+    await expect(writerOfClient(client).upload("/v1/x/", { bytes: new Uint8Array(), filename: "a.pdf", contentType: "application/pdf" }, {} as never)).rejects.toThrow(/not built/);
+    expect(sent).toBe(0);
+  });
+});
