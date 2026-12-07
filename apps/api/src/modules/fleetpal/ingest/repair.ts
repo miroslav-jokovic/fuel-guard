@@ -84,6 +84,13 @@ export const jobsIngest: ResourceIngest<FleetpalJob> = {
     billable: row.billable,
     items_count: row.items_count,
     total: row.total,
+    // ⚠ Missing from this mapping from F6 (2026-09) until RW-F2 (2026-12-07): 0349's table and
+    // `stage_fleetpal_jobs` both carry the two columns, but nothing sent them, so production held
+    // 14,926 jobs with both null. "When was this job typed in" is what REPAIR-WORKER-PLAN M2/M6
+    // measure the after-the-bill lag with. `mappingParity.test.ts` now fails any mapper that
+    // drops a column its stage function accepts.
+    vendor_created_at: row.created,
+    vendor_updated_at: row.updated,
   }),
 };
 
