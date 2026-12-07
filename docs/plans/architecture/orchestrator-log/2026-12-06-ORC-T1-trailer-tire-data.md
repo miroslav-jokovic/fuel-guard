@@ -199,3 +199,8 @@ Replay of TA-1 over the study's 30 days (one Central day at a time, as the job w
 537632. Across the 45 trailers with any finished refill in the last 14 days, the median refill is 2.6 min and the
 p90 is 7.5 min, so the 15-minute line sits clear of normal top-ups. A trailer's pattern changes within a month
 (537632 went from cut-short refills to measured ones), so the verdict is always over the newest 14 days.
+
+**TA-2 built (2026-12-06):** `apps/api/src/modules/samsara/trailerAirSync.ts`, kind `sync_trailer_air`, every 6 h
+(`SAMSARA_TRAILER_AIR_SYNC_HOURS`, 0 disables). A trailer gets a day's row when its lamp reported that day, and a
+lamp trailer with no 360 trailer row is counted as `unmapped` in the job's stats. Next, **TA-2b**: the Samsara feed
+health card and the freshness alarm get a `trailer_air` feed. After that, **TA-3** (cases).

@@ -76,6 +76,11 @@ export const samsaraEnvFields = {
   // (ODOMETER_SOURCE_WINDOW_DAYS), so a skipped tick is repaired by the next one rather than leaving
   // a hole a fleet denominator would silently absorb. 0 disables the tier outright.
   SAMSARA_ODOMETER_SYNC_HOURS: z.coerce.number().min(0).default(24),
+  // Trailer air (ORC-T1 TA-2, trailerAirSync.ts): each trailer's ATIS lamp read against its tractor power and speed,
+  // today and yesterday re-derived every run (~14 Samsara requests). Six hours: the verdict is over 14 days, so a
+  // faster run would learn nothing a person acts on sooner, and a day's late uploads are folded in by the next run.
+  // 0 disables the tier outright.
+  SAMSARA_TRAILER_AIR_SYNC_HOURS: z.coerce.number().min(0).default(6),
   // The idle engine's collector (IE2, kind `idle_engine`): the trailing three hours every hour, and
   // the previous two days once a night from inside the same run. 0 disables it outright — it runs in
   // PARALLEL with today's idle numbers and nothing reads it yet, so turning it off loses nothing a

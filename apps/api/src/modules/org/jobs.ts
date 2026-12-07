@@ -26,6 +26,7 @@ export type JobKind =
   | "sync_ifta" // Samsara IFTA jurisdiction miles, monthly grain (0255, SAMSARA-IFTA-MILEAGE-PLAN S1)
   | "warning_desk" | "sync_documents" // Samsara driver documents — BOL, delivery copies, call forms (0445, DOCUMENT-READER-PLAN 0.1)
   | "sync_odometer" // Samsara cumulative odometer readings, one per truck per day per counter (0311, W3b)
+  | "sync_trailer_air" // each trailer's ATIS lamp against tractor power and speed, one row per trailer per day (0730, ORC-T1 TA-2)
   | "idle_engine" // our own idle engine's hour/stop/day rows, hourly + a nightly 2-day recompute (0404, IE2)
   | "sync_hos" | "sync_stats"
   | "sync_drivers"

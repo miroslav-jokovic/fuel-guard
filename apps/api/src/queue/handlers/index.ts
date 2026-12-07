@@ -1,4 +1,5 @@
 import { registerHandler } from "../registry.js";
+import { syncTrailerAirHandler } from "./trailerAir.js";
 import { fleetpalSyncHandler } from "./fleetpal.js";
 import { medstopSyncHandler } from "./medstop.js";
 import { adsStepHandler } from "./adsStep.js";
@@ -94,6 +95,7 @@ export function registerAllHandlers(): void {
   registerHandler("idle_event_twins", idleEventTwinsHandler);
   registerHandler("sync_ifta", syncIftaHandler);
   registerHandler("sync_odometer", syncOdometerHandler);
+  registerHandler("sync_trailer_air", syncTrailerAirHandler);
   registerHandler("sync_documents", syncDocumentsHandler);
   registerHandler("sync_hos", syncHosHandler);
   registerHandler("sync_drivers", syncDriversHandler);
