@@ -90,6 +90,7 @@ await db.exec(
 ok("0448 present", MIGRATIONS.some((f) => f.startsWith("0448_document_reader_tables")));
 ok("0449 present", MIGRATIONS.some((f) => f.startsWith("0449_document_page_classes")));
 ok("0456 present", MIGRATIONS.some((f) => f.startsWith("0456_document_page_rotation")));
+ok("0735 present", MIGRATIONS.some((f) => f.startsWith("0735_document_reads_repair_bill_profile")));
 for (const f of MIGRATIONS)
   await db.exec(read(join("migrations", f)).replace(/create extension if not exists pgcrypto;?/gi, ""));
 
@@ -112,14 +113,25 @@ const VOCABULARIES = [
   ["document_read_reviews", "document_read_reviews_action_check", "REVIEW_ACTIONS", REVIEW_ACTIONS],
   ["document_read_reviews", "document_read_reviews_consumer_check", "REVIEW_CONSUMERS", REVIEW_CONSUMERS],
 ];
+// A changed CHECK ships one merge AHEAD of the code that writes its new word (`lint:migration-ordering`'s
+// deploy-window rule, docs/MIGRATION-DISCIPLINE.md). These are the only words a CHECK may hold that its
+// contract does not yet, each appended after the contract's own. Every one must still be ABSENT from the
+// contract, so the step that adds it to the contract fails here until it deletes its entry — the allowance
+// cannot outlive its reason.
+//   - 0735 (RW-B1a, REPAIR-WORKER-PLAN D-RW29 A2): `repair_bill`, until RW-B1 adds it to DOCUMENT_PROFILES.
+const SQL_AHEAD_OF_CONTRACT = { document_reads_profile_check: ["repair_bill"] };
 const drift = [];
 for (const [table, conname, name, contract] of VOCABULARIES) {
   const sql = await checkLiterals(table, conname);
+  const ahead = SQL_AHEAD_OF_CONTRACT[conname] ?? [];
   const same = Array.isArray(contract) && contract.length > 0 && sql !== null
-    && JSON.stringify(sql) === JSON.stringify([...contract]);
-  if (!same) drift.push(`${conname}: sql ${JSON.stringify(sql)} vs ${name} ${JSON.stringify(contract)}`);
+    && JSON.stringify(sql) === JSON.stringify([...contract, ...ahead]);
+  if (!same) drift.push(`${conname}: sql ${JSON.stringify(sql)} vs ${name} ${JSON.stringify(contract)} + ahead ${JSON.stringify(ahead)}`);
+  const landed = ahead.filter((w) => contract.includes(w));
+  if (landed.length) drift.push(`${conname}: ${JSON.stringify(landed)} reached ${name} — delete it from SQL_AHEAD_OF_CONTRACT`);
 }
-ok("every CHECK vocabulary equals its contract array", drift.length === 0, drift.join(" | "));
+ok("every CHECK vocabulary equals its contract array (plus only the named words still ahead of it)",
+  drift.length === 0, drift.join(" | "));
 // 0456: an integer vocabulary, so the catalog renders it without quotes.
 const rot = await one(`select pg_get_constraintdef(oid) as d from pg_constraint
   where conrelid = 'public.document_page_classes'::regclass and conname = 'document_page_classes_rotation_check'`);
@@ -318,6 +330,8 @@ ok("a read cannot be inserted already done", (await sqlstate(
    values ($1, $2, 'shipping_document', 'sd-1', 'done', now(), now(), '{}')`, [ORG, S1])) === "DO012");
 ok("a profile outside DOCUMENT_PROFILE_IDS is refused", (await sqlstate(
   `insert into document_reads (org_id, source_id, profile, profile_version) values ($1, $2, 'fuel_receipt', 'x')`, [ORG, S1])) === "23514");
+ok("a repair_bill read inserts (0735, RW-B1a)", (await sqlstate(
+  `insert into document_reads (org_id, source_id, profile, profile_version) values ($1, $2, 'repair_bill', 'rb-1')`, [ORG, S1])) === null);
 ok("a read of another carrier's source is refused", (await sqlstate(
   `insert into document_reads (org_id, source_id, profile, profile_version) values ($1, $2, 'shipping_document', 'x')`, [ORG, SX])) === "23503");
 ok("a direct UPDATE of a read's status is refused (only the RPC moves it)",
