@@ -206,3 +206,47 @@ describe("the File column (UNIT-FILES-PLAN UF4)", () => {
     }
   });
 });
+
+describe("the VIN and the search (Vehicles/Trailers search audit, 2026-12-06)", () => {
+  const before = vehicles.value;
+  const fleet = [
+    { id: "v1", unit_number: "689", status: "active", make: "International", model: "LT625", year: 2027, vin: "3AKJHHDR1SSVP9440", assigned_driver_id: null },
+    { id: "v2", unit_number: "6890", status: "active", make: "Freightliner", model: "Cascadia", year: 2026, vin: "1FUJHHDR2SSVP1111", assigned_driver_id: null },
+    { id: "v3", unit_number: "512", status: "retired", make: "Freightliner", model: "Cascadia", year: 2021, vin: "1FUJHHDR3MSVP2222", assigned_driver_id: null },
+  ];
+  beforeEach(() => { vehicles.value = fleet as never; });
+  afterEach(() => { vehicles.value = before; });
+
+  it("draws each truck's VIN under its year, make and model, with no column of its own", async () => {
+    const { w } = await mountAt("/vehicles");
+    await flushPromises();
+    expect(w.text()).toContain("2027 International LT625 3AKJHHDR1SSVP9440");
+    expect(w.findAll("span.font-mono").map((s) => s.text())).toContain("3AKJHHDR1SSVP9440");
+    expect(w.findAll("th").map((th) => th.text())).not.toContain("VIN");
+  });
+
+  it("lists the truck the term names exactly first", async () => {
+    const { w } = await mountAt("/vehicles?search=689&sort=unit_number&dir=desc");
+    await flushPromises();
+    expect(w.text()).toContain("3AKJHHDR1SSVP9440");
+    expect(w.text().indexOf("3AKJHHDR1SSVP9440")).toBeLessThan(w.text().indexOf("1FUJHHDR2SSVP1111"));
+  });
+
+  it("says when a search finds a truck only outside the filters, and shows it on a click", async () => {
+    const { w, router } = await mountAt("/vehicles?search=MSVP2222");
+    await flushPromises();
+    expect(w.text()).toContain("1 vehicle matches outside these filters");
+    await w.findAll("button").find((b) => b.text() === "Show it")!.trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.query.status).toBe("any");
+    expect(w.text()).toContain("1FUJHHDR3MSVP2222");
+  });
+
+  it("shows the close matches when nothing matched as typed, and says so", async () => {
+    const { w } = await mountAt("/vehicles?search=frieghtliner");
+    await flushPromises();
+    expect(w.text()).toContain("these are the close matches");
+    expect(w.text()).toContain("1FUJHHDR2SSVP1111");
+    expect(w.text()).not.toContain("3AKJHHDR1SSVP9440");
+  });
+});

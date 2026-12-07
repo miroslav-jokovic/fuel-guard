@@ -78,16 +78,36 @@ describe("the Trailers page opens a trailer's own page", () => {
  * and no screen showed it. The list shows it in its own column, and finds a trailer by it.
  */
 describe("the Trailers page shows each trailer's VIN", () => {
-  it("draws the VIN in its own column, and a VIN search finds the trailer", async () => {
+  it("draws the VIN under the make and model, and a VIN search finds the trailer", async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/trailers", component: { template: "<div/>" }, meta: { title: "Trailers" } }] });
     await router.push("/trailers?search=2756034");
     await router.isReady();
     const w = mount(TrailersPage, { global: { plugins: [router, createPinia()], stubs: { SlideOver: true, RosterFreshnessLine: true, KebabMenu: true } } });
     await flushPromises();
-    expect(w.findAll("thead th").map((th) => th.text())).toContain("VIN");
+    expect(w.findAll("thead th").map((th) => th.text())).not.toContain("VIN");
     const rows = w.findAll("tbody tr").map((r) => r.text());
     expect(rows).toHaveLength(1);
     expect(rows[0]).toContain("R-501");
     expect(rows[0]).toContain("1UYVS2538L2756034");
+    expect(w.find("tbody tr").findAll("td").some((td) => td.find("span.font-mono").exists() && td.text().includes("1UYVS2538L2756034"))).toBe(true);
+  });
+});
+
+/** Search audit, 2026-12-06: the two truck columns and the load are searched, as every column shown is. */
+describe("the Trailers search reads the trucks and the load the list shows", () => {
+  it.each([
+    ["718", "the GPS pairing's truck"],
+    ["512", "the McLeod load's truck"],
+    ["291013", "the load"],
+    ["501", "the unit without its R"],
+  ])("finds R-501 by %s (%s)", async (term) => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/trailers", component: { template: "<div/>" }, meta: { title: "Trailers" } }] });
+    await router.push(`/trailers?search=${term}`);
+    await router.isReady();
+    const w = mount(TrailersPage, { global: { plugins: [router, createPinia()], stubs: { SlideOver: true, RosterFreshnessLine: true, KebabMenu: true } } });
+    await flushPromises();
+    const rows = w.findAll("tbody tr").map((r) => r.text());
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toContain("R-501");
   });
 });
