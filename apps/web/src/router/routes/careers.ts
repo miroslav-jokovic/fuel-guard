@@ -18,12 +18,12 @@ export const careersRoutes: RouteRecordRaw[] = [
     path: "/careers/:handle",
     name: "careers",
     component: () => import("@/pages/CareersListPage.vue"),
-    meta: { public: true, layout: "apply", title: "Careers" },
+    meta: { public: true, outsideLink: true, layout: "apply", title: "Careers" },
   },
   {
     path: "/careers/:handle/jobs/:openingId",
     name: "careers-job",
     component: () => import("@/pages/CareersJobPage.vue"),
-    meta: { public: true, layout: "apply", title: "Job" },
+    meta: { public: true, outsideLink: true, layout: "apply", title: "Job" },
   },
 ];

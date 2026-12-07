@@ -41,7 +41,7 @@ export const authRoutes: RouteRecordRaw[] = [
     name: "driver-application",
     // The door: the application's own page, or the documents-only link's (`ApplyDoorPage`, Q-AM19).
     component: () => import("@/pages/ApplyDoorPage.vue"),
-    meta: { public: true, layout: "apply", title: "Driver application", noindex: true },
+    meta: { public: true, outsideLink: true, layout: "apply", title: "Driver application", noindex: true },
   },
   /**
    * HW8a (0539): the orientation videos the office sent, on the application link's own token — the
@@ -51,7 +51,7 @@ export const authRoutes: RouteRecordRaw[] = [
     path: "/apply/:token/videos",
     name: "driver-application-videos",
     component: () => import("@/pages/ApplyVideosPage.vue"),
-    meta: { public: true, layout: "apply", title: "Orientation videos", noindex: true },
+    meta: { public: true, outsideLink: true, layout: "apply", title: "Orientation videos", noindex: true },
   },
   /**
    * ORC-CN1 (D-ORC80): a driver's signed consent form to texts and automated calls, from a link the office hands
@@ -61,7 +61,7 @@ export const authRoutes: RouteRecordRaw[] = [
     path: "/consent/:token",
     name: "driver-consent-form",
     component: () => import("@/pages/DriverConsentFormPage.vue"),
-    meta: { public: true, layout: "apply", title: "Texts and calls", noindex: true },
+    meta: { public: true, outsideLink: true, layout: "apply", title: "Texts and calls", noindex: true },
   },
   /**
    * The invited user's landing page. `public: true` since 2026-09-02, and that is the fix rather
