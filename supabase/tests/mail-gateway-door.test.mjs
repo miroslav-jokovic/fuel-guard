@@ -1,7 +1,8 @@
-// Silvicom 360 — the mail gateway's database door (migrations 0643 and 0656, BROKER-MAIL-READER-PLAN.md D-BMR3).
+// Silvicom 360 — the mail gateway's database door (migrations 0643, 0656 and 0734, BROKER-MAIL-READER-PLAN.md D-BMR3).
 //
-// The gateway logs in as `mail_gateway`. The promise is that this login can execute exactly the eight
-// mailgw_* door functions (six since 0643, the two draft functions since 0656) and touch NO table — and that the functions themselves refuse what the
+// The gateway logs in as `mail_gateway`. The promise is that this login can execute exactly the nine
+// mailgw_* door functions (six since 0643, the two draft functions since 0656, the repair-bill attachment
+// since 0734 — its behaviour is mail-reading-list.test.mjs's) and touch NO table — and that the functions themselves refuse what the
 // gateway must not do: name a mailbox off the derived list, write outside its lease, keep an internal
 // message, close a thread on unrelated mail, or keep running once the canary has opened.
 //
@@ -70,7 +71,7 @@ for (const f of MIGRATIONS) {
 }
 
 const DOOR = ["mailgw_begin_cycle", "mailgw_save_cursor", "mailgw_record_messages", "mailgw_mark_threads", "mailgw_record_probe", "mailgw_end_cycle",
-  "mailgw_claim_drafts", "mailgw_complete_draft"];
+  "mailgw_claim_drafts", "mailgw_complete_draft", "mailgw_record_attachment"];
 
 // ── 1. the login itself ──────────────────────────────────────────────────────────────────────────
 console.log("\nthe role");
@@ -86,7 +87,7 @@ const memberOf = await all(`select r.rolname from pg_auth_members am join pg_rol
                              join pg_roles m on m.oid = am.member where m.rolname = 'mail_gateway'`);
 ok("member of no role (it holds only what PUBLIC holds, plus its own grants)", memberOf.length === 0, JSON.stringify(memberOf));
 
-// ── 2. the door: exactly eight functions, no table ─────────────────────────────────────────────────
+// ── 2. the door: exactly nine functions, no table ─────────────────────────────────────────────────
 console.log("\nthe door, walked from the catalog");
 const fns = await all(`select p.oid, p.proname, p.prosecdef from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                         where n.nspname = 'public' and p.prokind in ('f', 'p')`);
@@ -98,7 +99,7 @@ for (const f of fns) {
 const trig = new Set((await all(`select p.oid from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                                     where n.nspname = 'public' and p.prorettype = 'trigger'::regtype`)).map((r) => r.oid));
 const reachableDefiner = reachable.filter((f) => f.prosecdef && !trig.has(f.oid)).map((f) => f.proname).sort();
-ok("the callable SECURITY DEFINER functions mail_gateway can execute are exactly the eight door functions",
+ok("the callable SECURITY DEFINER functions mail_gateway can execute are exactly the nine door functions",
   JSON.stringify(reachableDefiner) === JSON.stringify([...DOOR].sort()), `got ${JSON.stringify(reachableDefiner)}`);
 // Trigger functions created before 0412 still carry PUBLIC execute; Postgres refuses to call one
 // directly, which is the only reason they may stay reachable. Proved by calling one.
@@ -214,7 +215,7 @@ await db.exec(`update mail_gateway_config set enabled = true`);
 s = await begin();
 ok("begin_cycle's answer parses with mailGatewayCycleStartSchema", mailGatewayCycleStartSchema.safeParse(s).success, JSON.stringify(mailGatewayCycleStartSchema.safeParse(s).error?.issues?.[0]));
 ok("derived list = Ann only: two McLeod logins are one mailbox; gmail, suspended, McLeod-inactive, excluded, system and the other org are out",
-  JSON.stringify(s.mailboxes) === JSON.stringify([{ mailbox: "ann@carrier.com", owner_user_id: U.ann }]), JSON.stringify(s.mailboxes));
+  JSON.stringify(s.mailboxes.map((m) => [m.mailbox, m.owner_user_id, m.purposes])) === JSON.stringify([["ann@carrier.com", U.ann, ["broker_mail"]]]), JSON.stringify(s.mailboxes));
 ok("the lease is held: a second begin_cycle gets no cycle", (await begin()).cycle_id === null);
 const C1 = s.cycle_id;
 ok("mail_gateway cannot read a table directly", (await gw(`select * from broker_mail_messages`)).error === "42501");

@@ -4215,6 +4215,39 @@
         "why": "new in 0643 (2026-11-24, P1): exactly one row (unique index on a constant): the org the gateway serves and its switches (D-BMR3, D-BMR12)."
       }
     },
+    "mail_gateway_list": {
+      "module": "broker-mail",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "fleet",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": null,
+        "why": "new in 0734 (2026-12-07, RW-M1, REPAIR-WORKER-PLAN D-RW22): one row per mailbox an admin added to, or removed from, the mail gateway's list; a handful per company (maintenance's mailbox, a few removals), grows with the office, never with time."
+      }
+    },
+    "mail_gateway_list_events": {
+      "module": "broker-mail",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "fleet",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": null,
+        "why": "new in 0734 (RW-M1): append-only audit of each change to the mail gateway's list, one row per admin act; a few a year per company. Kept as long as the list: it is the record of who decided whose mail 360 reads."
+      }
+    },
+    "mail_attachment_inbox": {
+      "module": "broker-mail",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": 50,
+        "why": "new in 0734 (RW-M1, Q-RW14 (a)): one row per PDF or image attachment of a repair_bills mailbox's new mail, on its way to document intake. About 400 outside bills in FleetPal's whole history (REPAIR-WORKER-PLAN §1.1); budgeted 50 a day. No retention rule: RW-M2's mover deletes each row the minute intake has it; a row older than that is a stuck mover, which a timed purge would hide by losing the bill."
+      }
+    },
     "training_courses": {
       "module": "training",
       "layer": "core",
