@@ -32,6 +32,7 @@ const CADENCES: Record<SamsaraFeedId, number> = {
   // ORC-P3: the truck TPMS poll (SAMSARA_TIRES_SYNC_MINUTES) and the warning desk's tick the lamps ride on.
   tires: 5 * MIN,
   atis: 5 * MIN,
+  trailer_air: 6 * HOUR,
 };
 
 const specs = (over: Partial<Record<SamsaraFeedId, number>> = {}) =>

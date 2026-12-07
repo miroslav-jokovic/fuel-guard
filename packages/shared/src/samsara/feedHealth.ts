@@ -64,6 +64,10 @@ export const SAMSARA_FEED_IDS = [
   // their facts have a source the breaker can ask (D-ORC36) and the freshness page shows them like every feed.
   "tires",
   "atis",
+  // ORC-T1 TA-2b: the trailer air job (`sync_trailer_air`, trailer_air_days). A separate feed from `atis` because it
+  // is a separate read on a separate tier: the desk's 5-minute lamp read can be fresh while the 6-hourly job that
+  // turns the lamp into leak figures has stopped, and the trailer leak verdict (TA-3) reads only the second.
+  "trailer_air",
 ] as const;
 export type SamsaraFeedId = (typeof SAMSARA_FEED_IDS)[number];
 
@@ -108,6 +112,7 @@ const COPY: Record<SamsaraFeedId, { label: string; what: string }> = {
   positions: { label: "Live truck positions", what: "Where each truck is, every few seconds. Late here freezes the live map." },
   tires: { label: "Truck tire pressure", what: "Each tire's pressure on trucks with sensors. Late here pauses the tire checks." },
   atis: { label: "Trailer tire lamps", what: "Whether a trailer's tire-inflation lamp is on. Late here pauses the trailer tire checks." },
+  trailer_air: { label: "Trailer air figures", what: "Each trailer's daily refill minutes from its tire lamp. Late here dates the trailer leak list." },
 };
 
 /**

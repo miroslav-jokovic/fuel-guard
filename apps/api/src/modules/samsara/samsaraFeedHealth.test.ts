@@ -72,6 +72,7 @@ const healthy = (): Record<string, Job[]> => ({
   sync_hos: [done(ago(HOUR))],
   sync_idle: [done(ago(HOUR))],
 });
+const jobKinds = (rec: ReturnType<typeof seed>) => rec.forTable("jobs").map((q) => q.filters().find((f) => f.col === "kind")?.val);
 const feed = (r: Awaited<ReturnType<typeof readSamsaraFeedHealth>>, id: string) => r.feeds.find((f) => f.id === id)!;
 
 describe("samsaraFeedCadences", () => {
@@ -91,6 +92,12 @@ describe("samsaraFeedCadences", () => {
     expect(samsaraFeedCadences(testEnv({ SAMSARA_RECON_BATCH: 0 })).telematics).toBe(0);
     expect(samsaraFeedCadences(testEnv({ SAMSARA_RECON_SYNC_MINUTES: 0 })).telematics).toBe(0);
     expect(samsaraFeedCadences(testEnv({ SAMSARA_IFTA_SYNC_HOURS: 0 })).ifta).toBe(0);
+    expect(samsaraFeedCadences(testEnv({ SAMSARA_TRAILER_AIR_SYNC_HOURS: 0 })).trailer_air).toBe(0);
+  });
+
+  it("reads the trailer air tier's interval from the setting the scheduler starts it with", () => {
+    expect(samsaraFeedCadences(ENV).trailer_air).toBe(6 * HOUR);
+    expect(samsaraFeedCadences(testEnv({ SAMSARA_TRAILER_AIR_SYNC_HOURS: 12 })).trailer_air).toBe(12 * HOUR);
   });
 });
 
@@ -171,6 +178,34 @@ describe("readSamsaraFeedHealth", () => {
     expect(feed(r, "positions").targetMinutes).toBe(15);
     expect(feed(r, "positions").targetSource).toBe("ruling");
     expect(feed(r, "positions").state).toBe("fresh");
+  });
+
+  it("judges the trailer air figures by the trailer air job's own runs, and a tokenless skip is not a delivery", async () => {
+    // ORC-T1 TA-2b. Its own kind, not `atis`'s cursor: the desk's lamp read can be fresh while the job that turns
+    // the lamp into leak figures has stopped. Three missed 6-hour runs (18 h) make it late.
+    const late = seed({ ...healthy(), sync_trailer_air: [done(ago(MIN), { skipped: true }), done(ago(20 * HOUR))] });
+    const r = await readSamsaraFeedHealth(late.client, ENV, ORG, NOW);
+    const f = feed(r, "trailer_air");
+    expect(f.state).toBe("late");
+    expect(f.ageMinutes).toBe(20 * 60);
+    expect(f.targetMinutes).toBe(18 * 60);
+    expect(jobKinds(late)).toContain("sync_trailer_air");
+    const fresh = seed({ ...healthy(), sync_trailer_air: [done(ago(2 * HOUR))] });
+    expect(feed(await readSamsaraFeedHealth(fresh.client, ENV, ORG, NOW), "trailer_air").state).toBe("fresh");
+    const refused = seed({ ...healthy(), sync_trailer_air: [failed(ago(HOUR), "Samsara 400"), done(ago(7 * HOUR))] });
+    const rf = feed(await readSamsaraFeedHealth(refused.client, ENV, ORG, NOW), "trailer_air");
+    expect(rf.state).toBe("failing");
+    expect(rf.lastError).toBe("Samsara 400");
+  });
+
+  it("shows a late trailer air feed without paging anybody, because no owner has ruled its bound", async () => {
+    // Q-SAM1: only a ruled bound may page. The trailer air bound is arithmetic off its cadence until the owner
+    // rules one (orchestrator-log 2026-12-06-ORC-T1-trailer-tire-data.md, Q-T4).
+    const rec = seed({ ...healthy(), sync_trailer_air: [done(ago(3 * 24 * HOUR))] });
+    const r = await readSamsaraFeedHealth(rec.client, ENV, ORG, NOW);
+    expect(feed(r, "trailer_air").targetSource).toBe("cadence");
+    expect(feed(r, "trailer_air").needsAttention).toBe(true);
+    expect(r.alerting).toEqual([]);
   });
 
   it("lets only a ruled, meetable, breached bound page somebody", async () => {
