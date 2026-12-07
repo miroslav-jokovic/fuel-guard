@@ -63,8 +63,6 @@ recording, or equality cannot be scored.
 
 ## Blockers
 
-- `BLOCKED-ON: one export line in apps/api/src/modules/fleetpal/index.ts (lane F's file) — owner → MAIN.` The
-  exporter reaches `bills/corpusReads.ts` through the module's index, as every other reader does. The line is in this
-  PR, marked; it merges only once MAIN or lane F says yes (plan §7: "B's `bills/` exports through F's PR" is the
-  alternative).
-- The edit to `fleetpal/invoiceFiles.ts` (no lane owns it) is the same question; one behaviour-preserving split.
+None. MAIN (2026-12-07) allowed lane B's own export lines in `fleetpal/index.ts` and the change to
+`fleetpal/invoiceFiles.ts`. That change is a behaviour-preserving split, so the exporter can pass its own read-only key:
+the sealed production key opens only on the server.
