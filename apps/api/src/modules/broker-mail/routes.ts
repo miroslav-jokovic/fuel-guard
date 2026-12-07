@@ -28,6 +28,7 @@ import { replaceBackups } from "./brokerMailBackups.js";
 import { readBrokerMailAdmin, saveBrokerMailSettings, setLeftOut } from "./brokerMailAdmin.js";
 import { readBrokerMailWeek } from "./brokerMailWeek.js";
 import { mountDraftRoutes } from "./draftRoutes.js";
+import { mountMailReadingRoutes } from "./mailReadingRoutes.js";
 
 /**
  * `/api/broker-mail` (BROKER-MAIL-READER-PLAN P2).
@@ -44,6 +45,7 @@ import { mountDraftRoutes } from "./draftRoutes.js";
  *    `POST /messages/:id/compose`, `POST /messages/:id/draft` and `POST /messages/:id/close` — the
  *    MAILBOX OWNER's alone, because the draft lands in their Outlook and a close silences their text.
  *    Queueing and closing are audited; a composition is on the cost ledger (0656), never its words.
+ *  · RW-M2 (0738): `POST /list` and `POST /list/remove` — Settings › Mail reading's added mailboxes.
  */
 
 const listQuery = z.object({
@@ -85,6 +87,8 @@ export function brokerMailRouter(): Router {
 
   // P4 (0656): the email panel and the owner's three acts (`draftRoutes.ts`).
   mountDraftRoutes(router);
+  // RW-M2: Settings › Mail reading's added mailboxes (`mailReadingRoutes.ts`).
+  mountMailReadingRoutes(router);
 
   router.get(
     "/admin",

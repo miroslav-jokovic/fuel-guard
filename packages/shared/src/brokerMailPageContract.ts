@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { recordId } from "./recordId.js";
-import { BROKER_MAIL_MATCH_STATES, BROKER_MAIL_ROSTER_REASONS, BROKER_MAIL_THREAD_STATES, MAIL_GATEWAY_MAILBOX_STATES, MAIL_GATEWAY_PROBE_RESULTS } from "./brokerMailContract.js";
+import {
+  BROKER_MAIL_MATCH_STATES, BROKER_MAIL_ROSTER_REASONS, BROKER_MAIL_THREAD_STATES, MAIL_GATEWAY_MAILBOX_STATES, MAIL_GATEWAY_PROBE_RESULTS, MAIL_GATEWAY_PURPOSES,
+} from "./brokerMailContract.js";
 
 /**
  * The Broker mail page and Settings › Broker mail — the API's wire with the web (BROKER-MAIL-READER-PLAN
@@ -129,6 +131,46 @@ export const brokerMailMailboxSchema = z.object({
 });
 export type BrokerMailMailbox = z.infer<typeof brokerMailMailboxSchema>;
 
+/**
+ * A mailbox the admin ADDED to the mail gateway's list (0738, REPAIR-WORKER-PLAN D-RW22) — Settings › Mail reading's
+ * second list, beside the derived dispatchers. `purposes` is what the admin chose; `readFor` is what the gateway
+ * reads it for now (`mailgw_mailbox_list`, the gateway's own list): `broker_mail` drops out when its owner is
+ * suspended or leaves, because every broker-mail row belongs to a person (fails closed).
+ */
+export const mailReadingAddedSchema = z.object({
+  mailbox: z.string(),
+  purposes: z.array(z.enum(MAIL_GATEWAY_PURPOSES)),
+  readFor: z.array(z.enum(MAIL_GATEWAY_PURPOSES)),
+  ownerUserId: id.nullable(),
+  ownerName: z.string().nullable(),
+  /** What Graph last said, when the gateway has tried it; null = never tried. */
+  state: z.enum(MAIL_GATEWAY_MAILBOX_STATES).nullable(),
+  lastReadAt: instant.nullable(),
+});
+export type MailReadingAdded = z.infer<typeof mailReadingAddedSchema>;
+
+/** The words Settings prints for a purpose. One home. */
+export const MAIL_GATEWAY_PURPOSE_LABELS: Record<(typeof MAIL_GATEWAY_PURPOSES)[number], string> = {
+  broker_mail: "Broker mail",
+  repair_bills: "Repair bills",
+};
+
+/**
+ * `POST /api/broker-mail/list` — add a mailbox, or change an added one's purposes or owner (0738's
+ * `mail_gateway_set_mailbox`, which repeats every rule here and the company-domain rule the form cannot know).
+ */
+export const mailReadingSetSchema = z.object({
+  mailbox: z.string().trim().toLowerCase().max(320).regex(/^[^@\s]+@[^@\s]+\.[^@\s]+$/, "An email address"),
+  purposes: z.array(z.enum(MAIL_GATEWAY_PURPOSES)).min(1, "Choose what it is read for"),
+  ownerUserId: id.nullable(),
+}).refine((v) => !v.purposes.includes("broker_mail") || v.ownerUserId !== null, {
+  path: ["ownerUserId"], message: "Broker mail needs the person whose mailbox it is",
+});
+export type MailReadingSet = z.infer<typeof mailReadingSetSchema>;
+/** `POST /api/broker-mail/list/remove` — take an added mailbox off the list (`mail_gateway_remove_mailbox`). */
+export const mailReadingRemoveSchema = z.object({ mailbox: z.string().trim().toLowerCase().min(3).max(320) });
+export type MailReadingRemove = z.infer<typeof mailReadingRemoveSchema>;
+
 export const brokerMailAdminSchema = z.object({
   settings: brokerMailSettingsSchema,
   gateway: z.object({
@@ -144,6 +186,8 @@ export const brokerMailAdminSchema = z.object({
     disabledReason: z.string().nullable(),
   }),
   mailboxes: z.array(brokerMailMailboxSchema),
+  /** RW-M2: the mailboxes the admin added (repair bills, or broker mail for a shared address). */
+  added: z.array(mailReadingAddedSchema),
   /** P3: the office members an admin may choose as a backup (anyone who can open the page once it is on). */
   members: z.array(z.object({ userId: id, name: z.string() })),
   /** Mailboxes that left the roster but still open — IT has not taken them out of the mail group. */

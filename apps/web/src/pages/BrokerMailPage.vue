@@ -67,7 +67,7 @@ const mailboxNotice = computed(() => {
   if (m.reason === "off") return { tone: "info" as const, text: "Broker mail reading is switched off, so no Outlook is read yet." };
   if (seesAll.value) return null;
   const why = m.reason ? BROKER_MAIL_REASON_LABELS[m.reason] : "";
-  return { tone: "caution" as const, text: `Your Outlook is not read: ${why.toLowerCase()}. An admin can see why on Settings › Broker mail.` };
+  return { tone: "caution" as const, text: `Your Outlook is not read: ${why.toLowerCase()}. An admin can see why on Settings › Mail reading.` };
 });
 
 /**
@@ -174,7 +174,7 @@ const openId = computed<string | null>({ get: () => qs.one("email") || null, set
     </p>
     <!-- Q-BM10: the admin chooses a dispatcher's backups; the dispatcher sees them, read-only. -->
     <p v-if="myBackups.length" class="text-xs text-ink-tertiary" data-test="my-backups">
-      Your backups, told a few minutes later if it is still unanswered: {{ myBackups.join(", ") }}. An admin changes them on Settings › Broker mail.
+      Your backups, told a few minutes later if it is still unanswered: {{ myBackups.join(", ") }}. An admin changes them on Settings › Mail reading.
     </p>
     <BrokerMailPanel :message-id="openId" @close="openId = null" />
   </div>
