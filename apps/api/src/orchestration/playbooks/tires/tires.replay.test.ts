@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { airLossBands, loadFixtures, replayFixture, scoreFixture } from "./replay/corpus.js";
+import { airLossBands, corpusVerdicts, loadFixtures, replayFixture, scoreFixture } from "./replay/corpus.js";
 
 // ORC-T1 v2 T1-7: the tire replay corpus — trucks around the shop's own tire jobs and trucks the shop never touched,
 // anonymised (replay/corpus.ts), replayed through today's collector fold. The shop's work order is the label (D-ORC112:
 // a person looked at the tire). A fixture that stops scoring the way it does is a fold or threshold change: the PR
 // that makes it says so and re-quotes the table in the plan log — the corpus is never edited to pass.
+
+/** T1-8's verdicts over the corpus of 2026-12-06 (plan §7): 7 texts, every one explained by the shop's record. */
+const PINNED = { texts: 7, textsUnexplained: 0, textsOnUntouchedTrucks: 0, flatsTexted: 4, heldTireJob: 4, shopOnly: 16 };
 
 const corpus = loadFixtures().map(({ file, fixture }) => ({ file, fixture, replay: replayFixture(fixture) }));
 
@@ -31,4 +34,21 @@ describe("tire replay corpus (ORC-T1 v2, T1-7)", () => {
       { band: 0.3, beforeJob: 4, otherwise: 0, clean: 0 },
     ]);
   });
+
+  // T1-8: today's gate (tires v2) over every flat and air-loss episode the corpus opens, judged as each one opens. Every
+  // text is on a truck whose shop record explains it; the two the tire-job hold removes are 842's old sensor and 800's
+  // tire being mounted, both on the day of their job. Pinned so a gate change says what it moves.
+  it("today's gate texts only what the shop's record explains, and holds the tires the shop was working on", () => {
+    const verdicts = corpus.flatMap((c) => corpusVerdicts(c.fixture, c.replay).map((v) => ({ ...v, expect: c.fixture.expect })));
+    const count = (pred: (v: (typeof verdicts)[number]) => boolean) => verdicts.filter(pred).length;
+    expect({
+      texts: count((v) => v.verdict === "text"),
+      textsUnexplained: count((v) => v.verdict === "text" && !v.explained),
+      textsOnUntouchedTrucks: count((v) => v.verdict === "text" && v.expect === "clean"),
+      flatsTexted: count((v) => v.kind === "flat" && v.verdict === "text"),
+      heldTireJob: count((v) => v.verdict === "tire_job"),
+      shopOnly: count((v) => v.verdict === "shop_only"),
+    }).toEqual(PINNED);
+  });
 });
+

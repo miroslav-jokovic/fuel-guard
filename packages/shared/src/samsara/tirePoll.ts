@@ -192,7 +192,7 @@ export function foldTruckPoll(input: TireTruckPollInput): TireTruckPollResult {
     const loss = g.relAirLoss ?? g.airLoss;
     const lossHolds = loss !== null && loss >= (isOpen("air_loss", positions) ? TIRE_AIR_LOSS_END : TIRE_AIR_LOSS_RECORD);
     if (g.status === "measuring" && lossHolds) {
-      wanted.push({ kind: "air_loss", positions, peak: loss, detail: { ...facts, ownAirLoss: g.airLoss, gaugeNowKpa: g.gaugeNowKpa, gaugeUsualKpa: g.gaugeUsualKpa } });
+      wanted.push({ kind: "air_loss", positions, peak: loss, detail: { ...facts, lossNow: loss, ownAirLoss: g.airLoss, gaugeNowKpa: g.gaugeNowKpa, gaugeUsualKpa: g.gaugeUsualKpa } });
     }
     // Air loss is over when measured back above the line, or when it went on to a flat (the flat's episode carries it).
     refute("air_loss", (g.status === "measuring" && loss !== null && !lossHolds) || (g.status === "flat" && g.flatConfirmed));

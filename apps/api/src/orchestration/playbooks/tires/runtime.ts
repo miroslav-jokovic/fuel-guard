@@ -5,7 +5,8 @@
 import {
   atisBand,
   notifyDriverAction,
-  isDeadTireSensor,
+  signalBand,
+  TIRE_JOB_BEFORE_MS,
   tiresMessage,
   tiresPlaybook,
   tiresTemplateKey,
@@ -14,23 +15,86 @@ import {
   trailerTiresPlaybook,
   trailerTiresTemplateKey,
   untoldBand,
+  type TireSignalEpisode,
   type TiresFacts,
   type TiresHold,
+  type TiresRunKind,
   type TrailerTiresFacts,
   type TrailerTiresHold,
 } from "@silvicom/shared";
 import type { OpsPlannedAction, OpsRunRow, PlaybookRuntime } from "../../../modules/ops/index.js";
 import { playbookMessageId } from "../messageId.js";
-import { lampTruck, tireSubjectId, type ReadTiresWorld, type ReadTrailerTiresWorld } from "./world.js";
+import { lampTruck, tireSubjectId, type ReadTiresWorld, type ReadTrailerTiresWorld, type TiresWorld } from "./world.js";
 
-/** The signal a truck run is started from: one `tire_pressure_episodes` row (D-ORC7's `tpms_episode`). */
+/**
+ * The signal a truck run is started from: one TPMS episode (D-ORC7's `tpms_episode`, "Tire pressure readings" on the
+ * desk). Since version 2 (T1-8) a `tire_signal_episodes` row; version 1's runs named `tire_pressure_episodes` rows,
+ * which version 2 never reads, so such a run finds no episode and resolves GRAY (`not_a_problem`), never GREEN.
+ */
 export const TIRES_SOURCE_KIND = "tpms_episode";
 /** A trailer run's signal: one ATIS lamp episode on the warning desk (`samsara_warnings`, D-ORC7's `samsara_warning`). */
 export const TRAILER_TIRES_SOURCE_KIND = "samsara_warning";
 
 /** D-ORC43: the facts as the decision reads them, without the clock, so an unchanged hold is not re-written. */
 export function tiresDecisionFacts(f: TiresFacts): unknown {
-  return { open: f.open, gate: tiresPlaybook.gate(f), band: f.episode?.band ?? null, hasDriver: !!f.driverId, told: [...f.toldBands].sort() };
+  const s = f.signal;
+  return {
+    open: f.open,
+    gate: tiresPlaybook.gate(f),
+    band: s ? signalBand(s) : null,
+    // The loss in whole percent: a tenth of a point between polls is not a new decision.
+    lossPct: s?.lossNow == null ? null : Math.round(s.lossNow * 100),
+    hasDriver: !!f.driverId,
+    told: [...f.toldBands].sort(),
+  };
+}
+
+/** "left front steer tire", or both tires of a swapped pair (the fold cannot say which of the two it is). */
+function positionsName(positions: readonly string[], vehicleId: string, w: Pick<TiresWorld, "axleTires">): string {
+  const name = (p: string) => tirePositionName(p, w.axleTires.get(vehicleId)?.get(Number(/^axle(\d)/.exec(p)?.[1] ?? 0)) ?? 2);
+  return positions.map(name).join(" or the ");
+}
+
+/** The newest reading among the episode's tires — the fact the engine dates. */
+function newestReading(ep: TireSignalEpisode, w: Pick<TiresWorld, "readings">): { kpa: number; at: string } | null {
+  const rs = ep.positions.flatMap((p) => w.readings.get(tireSubjectId(ep.vehicleId, p)) ?? []);
+  return rs.reduce<{ kpa: number; at: string } | null>((best, r) => (!best || r.at > best.at ? r : best), null);
+}
+
+const numOrNull = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+/** The run's facts from the world: pure, so the tests judge exactly what the runner would. */
+export function tiresFactsOf(w: TiresWorld, run: Pick<OpsRunRow, "source_id">): TiresFacts {
+  const ep = run.source_id ? w.episodes.get(run.source_id) : undefined;
+  const truck = ep ? w.trucks.get(ep.vehicleId) : undefined;
+  const enc = ep ? w.encodings.get(ep.vehicleId) : undefined;
+  const jobFrom = ep ? Date.parse(ep.startedAt) - TIRE_JOB_BEFORE_MS : Infinity;
+  const jobs = ep ? (w.tireJobs.get(ep.vehicleId) ?? []).filter((at) => Date.parse(at) >= jobFrom).sort() : [];
+  return {
+    open: !!ep && ep.endedAt === null,
+    reading: ep ? newestReading(ep, w) : null,
+    signal: ep
+      ? {
+          kind: ep.kind as TiresRunKind,
+          positions: ep.positions,
+          startedAt: ep.startedAt,
+          lastAt: ep.lastAt,
+          lossNow: ep.kind === "air_loss" ? numOrNull(ep.detail.lossNow) ?? ep.peak : null,
+          peak: ep.peak,
+          commonModeChecked: ep.detail.commonModeChecked === true,
+          gaugeNowKpa: numOrNull(ep.detail.gaugeNowKpa),
+          gaugeUsualKpa: numOrNull(ep.detail.gaugeUsualKpa),
+        }
+      : null,
+    encoding: enc?.encoding ?? "unknown",
+    encodingSource: enc?.encodingSource ?? "none",
+    tireJobAt: jobs.at(-1) ?? null,
+    driverId: truck?.driverId ?? null,
+    carrier: w.carrier,
+    unitNumber: truck?.unitNumber ?? "",
+    positionName: ep ? positionsName(ep.positions, ep.vehicleId, w) : "tire",
+    toldBands: (run.source_id && w.told.get(run.source_id)) || [],
+  };
 }
 
 export function tiresRuntime(readWorld: ReadTiresWorld): PlaybookRuntime<TiresFacts, TiresHold> {
@@ -38,46 +102,29 @@ export function tiresRuntime(readWorld: ReadTiresWorld): PlaybookRuntime<TiresFa
     contract: tiresPlaybook,
 
     async gather(orgId: string, run: OpsRunRow, now: Date) {
-      const w = await readWorld(orgId, now);
-      const ep = run.source_id ? w.episodes.get(run.source_id) : undefined;
-      const position = ep?.position ?? run.subject_id.split(":")[1] ?? "";
-      const vehicleId = ep?.vehicleId ?? run.vehicle_id ?? "";
-      const state = w.positions.get(tireSubjectId(vehicleId, position));
-      const truck = w.trucks.get(vehicleId);
-      const reading = state?.lastKpa != null && state.lastAt ? { kpa: state.lastKpa, at: state.lastAt } : null;
-      const facts: TiresFacts = {
-        open: !!ep && ep.endedAt === null,
-        reading,
-        baselineKpa: state && state.samples > 0 ? state.baselineKpa : null,
-        episode: ep ? { band: ep.band, startedAt: ep.startedAt, lastLowAt: ep.lastLowAt, lowCount: ep.lowCount, minKpa: ep.minKpa, baselineKpa: ep.baselineKpa } : null,
-        deadSensor: state ? isDeadTireSensor(state) : false,
-        driverId: truck?.driverId ?? null,
-        carrier: w.carrier,
-        unitNumber: truck?.unitNumber ?? "",
-        positionName: tirePositionName(position, w.axleTires.get(vehicleId)?.get(Number(/^axle(\d)/.exec(position)?.[1] ?? 0)) ?? 2),
-        toldBands: (run.source_id && w.told.get(run.source_id)) || [],
-      };
-      return { facts, observedAt: { reading: reading?.at ?? null } };
+      const facts = tiresFactsOf(await readWorld(orgId, now), run);
+      return { facts, observedAt: { reading: facts.reading?.at ?? null } };
     },
 
-    // An episode that ended did so on two in-band readings ten minutes apart: the tire is back (GREEN). An episode
-    // no longer read at all (ended over a day ago) is equally over.
-    resolved: (f) => (f.open ? null : "fixed"),
+    // An episode the fold ended was refuted by real readings: the tire is back (GREEN). No episode at all — a version 1
+    // run, or one ended over a day ago and no longer read — says nothing about the tire (GRAY).
+    resolved: (f) => (f.open ? null : f.signal ? "fixed" : "not_a_problem"),
 
     plan(f: TiresFacts, run: OpsRunRow): readonly OpsPlannedAction[] {
-      const band = f.episode && untoldBand(f.episode.band, f.toldBands);
-      if (!band || !f.driverId || !f.episode) return [];
+      const band = f.signal && signalBand(f.signal);
+      const untold = band && untoldBand(band, f.toldBands);
+      if (!untold || !f.driverId || !f.signal) return [];
       return [
         {
           // The band is the step key: each band is told once per episode, and only when worse than the last.
-          stepKey: band,
+          stepKey: untold,
           capability: notifyDriverAction.key,
           request: {
             driverId: f.driverId,
-            text: tiresMessage(f, f.episode),
-            messageId: playbookMessageId(`tires:${run.id}:${band}`),
+            text: tiresMessage(f, f.signal, untold),
+            messageId: playbookMessageId(`tires:${run.id}:${untold}`),
             runId: run.id,
-            templateKey: tiresTemplateKey(band),
+            templateKey: tiresTemplateKey(untold),
           },
           driverId: f.driverId,
         },

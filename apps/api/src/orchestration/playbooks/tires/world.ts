@@ -1,6 +1,7 @@
-// The tire playbooks' facts (ORC-P3): what the TPMS poll keeps and what the warning desk folded from the ATIS lamps,
-// read through the samsara module's exported reads; the trucks, trailers and drivers through the roster's; the
-// carrier's name through org's. No table is named here (orchestration/, P1.8).
+// The tire playbooks' facts (ORC-P3; trucks from ORC-T1 v2 T1-8): the tire data contract's signal episodes and the
+// warning desk's ATIS lamps, read through the samsara module's exported reads; the shop's tire jobs through
+// fleetpal's; the trucks, trailers and drivers through the roster's; the carrier's name through org's. No table is
+// named here (orchestration/, P1.8).
 //
 // ── ONE READ PER ORG PER TICK, NOT ONE PER RUN ──────────────────────────────────────────────────────
 // Idling's reasoning (idling/world.ts): the runner asks for one run's facts at a time, and ten low tires would be
@@ -12,11 +13,24 @@
 // Which bands a driver was already told about, per episode, comes from the playbook's own `would_act`/`acted`
 // steps (`recentActs`), never from a message table: in Watch nothing is sent, and the decision is what is judged.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { TIRE_BANDS, tiresPlaybook, trailerTiresPlaybook, type TireBand, type TrailerTruckFrom } from "@silvicom/shared";
+import {
+  isTireJobText,
+  TIRE_BANDS,
+  TIRE_JOB_BEFORE_MS,
+  tiresPlaybook,
+  TIRES_RUN_KINDS,
+  trailerTiresPlaybook,
+  type TireBand,
+  type TireEncoding,
+  type TireEncodingSource,
+  type TireSignalEpisode,
+  type TrailerTruckFrom,
+} from "@silvicom/shared";
 import type { OpsActRecord, OpsStore } from "../../../modules/ops/index.js";
 import { getCarrierIdentity } from "../../../modules/org/index.js";
 import { readFleetIdentities, readSamsaraSubjects } from "../../../modules/roster/index.js";
-import { readAtisLampEpisodes, readTireEpisodes, readTirePositions, type StoredWarning, type TireEpisodeRead, type TirePositionRead } from "../../../modules/samsara/index.js";
+import { readWorkOrdersOnUnits } from "../../../modules/fleetpal/index.js";
+import { readAtisLampEpisodes, readTireSignals, type StoredWarning } from "../../../modules/samsara/index.js";
 
 export const WORLD_TTL_MS = 20_000;
 /** An episode that ended this long ago is still read, so a run that has not been claimed since can resolve. */
@@ -38,11 +52,19 @@ export function toldBands(acts: readonly OpsActRecord[]): Map<string, TireBand[]
 
 export interface TiresWorld {
   carrier: string;
-  episodes: Map<string, TireEpisodeRead>;
-  /** Each position's state, by `tireSubjectId`. */
-  positions: Map<string, TirePositionRead["state"]>;
+  /** Flat and air-loss episodes, open or ended in the last day, by id. */
+  episodes: Map<string, TireSignalEpisode>;
+  /** Each position's newest reading, by `tireSubjectId`. */
+  readings: Map<string, { kpa: number; at: string }>;
   /** How many positions each truck reports on each axle (2 = singles, 4 = duals), for the position's name. */
   axleTires: Map<string, Map<number, number>>;
+  encodings: Map<string, { encoding: TireEncoding; encodingSource: TireEncodingSource }>;
+  /**
+   * When each FleetPal tire job was opened, by truck — read only for trucks with an open signal (the `tire_job` hold),
+   * from TIRE_JOB_BEFORE_MS before the earliest. A failed read fails the world, as every read here does: the tick is tried
+   * again, and no flat is judged on a shop record nobody could read.
+   */
+  tireJobs: Map<string, string[]>;
   trucks: Map<string, { unitNumber: string; driverId: string | null }>;
   told: Map<string, TireBand[]>;
 }
@@ -80,29 +102,46 @@ async function carrierName(admin: SupabaseClient, orgId: string): Promise<string
   return c && "name" in c ? c.name : "";
 }
 
+/** The shop's tire jobs on the trucks with an open signal, opened from a day before the earliest of those signals. */
+async function tireJobsFor(admin: SupabaseClient, orgId: string, episodes: readonly TireSignalEpisode[], now: Date): Promise<Map<string, string[]>> {
+  const live = episodes.filter((e) => e.endedAt === null);
+  if (!live.length) return new Map();
+  const from = new Date(Math.min(...live.map((e) => Date.parse(e.startedAt))) - TIRE_JOB_BEFORE_MS).toISOString();
+  const wo = await readWorkOrdersOnUnits(admin, orgId, { vehicleIds: live.map((e) => e.vehicleId), trailerIds: [] }, from, new Date(now.getTime() + 60_000).toISOString());
+  const out = new Map<string, string[]>();
+  for (const o of wo.orders) {
+    if (!o.vehicleId || !o.jobs.some((name, i) => isTireJobText(`${name} ${o.jobDescriptions[i] ?? ""}`))) continue;
+    out.set(o.vehicleId, [...(out.get(o.vehicleId) ?? []), o.openedAt]);
+  }
+  return out;
+}
+
 export function tiresWorldReader(admin: SupabaseClient, store: OpsStore): ReadTiresWorld {
   return memoised(async (orgId, now) => {
     const since = (ms: number) => new Date(now.getTime() - ms).toISOString();
-    const [positions, episodes, fleet, carrier, acts] = await Promise.all([
-      readTirePositions(admin, orgId),
-      readTireEpisodes(admin, orgId, since(ENDED_LOOKBACK_MS)),
+    const [signals, fleet, carrier, acts] = await Promise.all([
+      readTireSignals(admin, orgId, TIRES_RUN_KINDS, since(ENDED_LOOKBACK_MS)),
       readFleetIdentities(admin, orgId),
       carrierName(admin, orgId),
       store.recentActs(orgId, tiresPlaybook.key, ["would_act", "acted"], since(OWN_RECORD_MS)),
     ]);
     const axleTires = new Map<string, Map<number, number>>();
-    for (const p of positions) {
+    const readings = new Map<string, { kpa: number; at: string }>();
+    for (const p of signals.positions) {
       const axle = Number(/^axle(\d)/.exec(p.position)?.[1] ?? 0);
       const m = axleTires.get(p.vehicleId) ?? new Map<number, number>();
       m.set(axle, (m.get(axle) ?? 0) + 1);
       axleTires.set(p.vehicleId, m);
+      if (p.lastKpa !== null && p.lastAt) readings.set(tireSubjectId(p.vehicleId, p.position), { kpa: p.lastKpa, at: p.lastAt });
     }
     const trucks = new Map([...fleet.byVehicleId.values()].map((t) => [t.vehicleId, { unitNumber: t.unitNumber, driverId: t.driver?.id ?? null }]));
     return {
       carrier,
-      episodes: new Map(episodes.map((e) => [e.id, e])),
-      positions: new Map(positions.map((p) => [tireSubjectId(p.vehicleId, p.position), p.state])),
+      episodes: new Map(signals.episodes.map((e) => [e.id, e])),
+      readings,
       axleTires,
+      encodings: signals.encodings,
+      tireJobs: await tireJobsFor(admin, orgId, signals.episodes, now),
       trucks,
       told: toldBands(acts),
     };

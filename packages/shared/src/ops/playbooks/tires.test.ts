@@ -3,22 +3,29 @@ import { driverMessageCategory } from "../../driverMessagingContract.js";
 import type { DeskWarning } from "../../followUpRules.js";
 import { KPA_PER_PSI } from "../../samsara/tirePressure.js";
 import { isRecheckHold, playbookHoldLabel } from "../playbookContract.js";
-import { TIRES_FINAL_HOLDS, TIRES_HOLDS, tiresMessage, tiresPlaybook, tiresTemplateKey, untoldBand, type TiresFacts, type TiresHold } from "./tires.js";
+import { signalBand, TIRE_TEXT_LOSS, TIRES_HOLDS, tiresMessage, tiresPlaybook, tiresTemplateKey, untoldBand, type TireSignalFact, type TiresFacts, type TiresHold } from "./tires.js";
 import { atisBand, TRAILER_TIRES_HOLDS, trailerTiresMessage, trailerTiresPlaybook, trailerTiresTemplateKey, type TrailerTiresFacts, type TrailerTiresHold } from "./trailerTires.js";
 
-// ORC-P3 (OPERATIONS-ORCHESTRATOR-PLAN D-ORC20: "a gate test per hold reason"). A truck's left steer tire at 90 psi
-// against a 118 psi baseline, confirmed by three low readings over ten minutes, a driver on the truck, nothing told.
+// ORC-T1 v2 T1-8 (OPERATIONS-ORCHESTRATOR-PLAN D-ORC20: "a gate test per hold reason"). A truck's left steer tire 25 %
+// lower than the truck's other tires, measured against seven of them, a driver on the truck, nothing told.
 const kpa = (psi: number) => psi * KPA_PER_PSI;
 const NOW = "2026-12-03T18:00:00Z";
 const ago = (min: number) => new Date(Date.parse(NOW) - min * 60_000).toISOString();
+
+const loss = (over: Partial<TireSignalFact> = {}): TireSignalFact => ({
+  kind: "air_loss", positions: ["axle1tirefromleft1"], startedAt: ago(40), lastAt: ago(1), lossNow: 0.25, peak: 0.25, commonModeChecked: true,
+  gaugeNowKpa: kpa(90), gaugeUsualKpa: kpa(118), ...over,
+});
+const flat = (over: Partial<TireSignalFact> = {}): TireSignalFact => loss({ kind: "flat", lossNow: null, peak: 4, ...over });
 
 function truck(over: Partial<TiresFacts> = {}): TiresFacts {
   return {
     open: true,
     reading: { kpa: kpa(90), at: ago(1) },
-    baselineKpa: kpa(118),
-    episode: { band: "check_next_stop", startedAt: ago(11), lastLowAt: ago(1), lowCount: 3, minKpa: kpa(90), baselineKpa: kpa(118) },
-    deadSensor: false,
+    signal: loss(),
+    encoding: "gauge",
+    encodingSource: "observed_flat",
+    tireJobAt: null,
     driverId: "00000000-0000-4000-8000-00000000d001",
     carrier: "Silvicom",
     unitNumber: "765",
@@ -29,60 +36,74 @@ function truck(over: Partial<TiresFacts> = {}): TiresFacts {
 }
 
 const TRUCK_HOLDS: Record<TiresHold, () => TiresFacts> = {
-  dead_sensor: () => truck({ deadSensor: true, reading: { kpa: 0, at: ago(1) } }),
-  dropout: () => truck({ reading: { kpa: 0, at: ago(1) } }),
-  back_in_band: () => truck({ reading: { kpa: kpa(116), at: ago(1) } }),
-  single_low: () => truck({ episode: { ...truck().episode!, lowCount: 1 } }),
-  under_10_min: () => truck({ episode: { ...truck().episode!, startedAt: ago(6) } }),
+  tire_job: () => truck({ signal: flat(), tireJobAt: ago(300) }),
+  not_compared: () => truck({ signal: loss({ commonModeChecked: false }) }),
+  shop_only: () => truck({ signal: loss({ lossNow: 0.15, peak: 0.15 }) }),
   no_driver: () => truck({ driverId: null }),
-  already_told: () => truck({ toldBands: ["check_next_stop"] }),
+  already_told: () => truck({ toldBands: ["stop_safe_place"] }),
 };
 
-describe("tires playbook (ORC-P3) — trucks", () => {
-  it("acts on a confirmed low tire with a driver on the truck", () => {
+describe("tires playbook v2 (ORC-T1 v2, T1-8) — trucks, the tire data contract's signals", () => {
+  it("acts on a loss past the text line against the truck's other tires, and on a flat, with a driver on the truck", () => {
     expect(tiresPlaybook.gate(truck())).toEqual({ act: true });
+    expect(tiresPlaybook.gate(truck({ signal: flat() }))).toEqual({ act: true });
+    expect(tiresPlaybook.version).toBe(2);
+    expect(tiresPlaybook.evidenceCarriesFrom).toBeUndefined();
   });
 
   it.each(TIRES_HOLDS)("holds with %s", (h) => {
     expect(tiresPlaybook.gate(TRUCK_HOLDS[h]())).toEqual({ hold: h });
   });
 
-  it("declares every hold the gate returns, each with words, and only a dead sensor ends the run", () => {
+  it("declares every hold the gate returns, each with words, and every hold is rechecked", () => {
     expect([...TIRES_HOLDS].sort()).toEqual(Object.keys(TRUCK_HOLDS).sort());
     for (const h of TIRES_HOLDS) {
       expect(playbookHoldLabel(tiresPlaybook, h)).toBeTruthy();
-      expect(isRecheckHold(tiresPlaybook, h)).toBe(!TIRES_FINAL_HOLDS.includes(h));
+      expect(isRecheckHold(tiresPlaybook, h)).toBe(true);
     }
   });
 
-  it("a band WORSE than any told is told; the same or a milder one is not", () => {
-    expect(untoldBand("stop_safe_place", ["check_next_stop"])).toBe("stop_safe_place");
-    expect(untoldBand("check_next_stop", ["stop_safe_place"])).toBeNull();
-    expect(tiresPlaybook.gate(truck({ toldBands: ["check_next_stop"], episode: { ...truck().episode!, band: "do_not_move_call" } }))).toEqual({ act: true });
+  it("the text line is the replay's 20 %, on the loss NOW: a loss that was worse and came back under it is the shop's", () => {
+    expect(TIRE_TEXT_LOSS).toBe(0.2);
+    expect(signalBand({ kind: "air_loss", lossNow: 0.2 })).toBe("stop_safe_place");
+    expect(signalBand({ kind: "air_loss", lossNow: 0.19 })).toBeNull();
+    expect(tiresPlaybook.gate(truck({ signal: loss({ lossNow: 0.12, peak: 0.4 }) }))).toEqual({ hold: "shop_only" });
   });
 
-  it("the message names the tire in plain words, the pressure against its usual, and the fixed action — never a roadside call", () => {
+  it("a shop tire job on the truck holds a flat (842's old sensor) and an air loss (800's tire being mounted) alike", () => {
+    expect(tiresPlaybook.gate(truck({ tireJobAt: ago(300) }))).toEqual({ hold: "tire_job" });
+    expect(tiresPlaybook.gate(truck({ signal: flat(), tireJobAt: ago(300) }))).toEqual({ hold: "tire_job" });
+  });
+
+  it("a flat after a loss already told is worse, so it is told; the same loss again is not", () => {
+    expect(untoldBand("do_not_move_call", ["stop_safe_place"])).toBe("do_not_move_call");
+    expect(untoldBand("stop_safe_place", ["do_not_move_call"])).toBeNull();
+    expect(tiresPlaybook.gate(truck({ signal: flat(), toldBands: ["stop_safe_place"] }))).toEqual({ act: true });
+  });
+
+  it("the message says flat, or how much lower than the other tires in percent — psi only where a person checked the sensor type", () => {
     const f = truck();
-    const text = tiresMessage(f, f.episode!);
-    expect(text).toBe("Silvicom: truck 765, the left front steer tire is low — 90 psi, it usually runs about 118 psi. Please check and inflate it at your next stop. Reply STOP to end.");
-    expect(tiresMessage(f, { ...f.episode!, band: "do_not_move_call" })).toContain("do not move the truck — call the office");
-    expect(tiresMessage(f, { ...f.episode!, band: "stop_safe_place" })).toContain("stop at the nearest safe place and check it");
+    expect(tiresMessage(f, f.signal!, "stop_safe_place")).toBe(
+      "Silvicom: truck 765, the left front steer tire is about 25% lower than the truck's other tires. Please stop at the nearest safe place and check it. Reply STOP to end.",
+    );
+    expect(tiresMessage(truck({ encodingSource: "tire_check" }), f.signal!, "stop_safe_place")).toContain("25% lower than the truck's other tires — 90 psi, it usually runs about 118 psi.");
+    expect(tiresMessage(f, flat(), "do_not_move_call")).toBe("Silvicom: truck 765, the left front steer tire reads flat. Please do not move the truck — call the office. Reply STOP to end.");
   });
 
   it("its messages are the maintenance category's (D-ORC37), so the opt-out and the desk read the same word", () => {
     expect(tiresTemplateKey("stop_safe_place")).toBe("maintenance.tires.stop_safe_place");
-    expect(driverMessageCategory(tiresTemplateKey("check_next_stop"))).toBe("maintenance");
+    expect(driverMessageCategory(tiresTemplateKey("do_not_move_call"))).toBe("maintenance");
     expect(tiresPlaybook.caseCategory).toBe("maintenance");
   });
 
-  it("severity follows the band; the worst band is critical (D-ORC12)", () => {
-    expect(tiresPlaybook.severityOf({ band: "check_next_stop" })).toBe("normal");
+  it("severity follows the band; a flat is critical (D-ORC12)", () => {
     expect(tiresPlaybook.severityOf({ band: "stop_safe_place" })).toBe("high");
     expect(tiresPlaybook.severityOf({ band: "do_not_move_call" })).toBe("critical");
   });
 
   it("its one fact is the reading, dated by the TPMS feed so a stalled poll holds every run (D-ORC6, D-ORC36)", () => {
     expect(tiresPlaybook.facts).toEqual([{ key: "reading", maxAgeMs: 30 * 60_000, source: "samsara_tires" }]);
+    expect(tiresPlaybook.signals).toEqual(["tire_signal_episodes"]);
   });
 
   it("both reach the driver by notify_driver, app and text together, with the STOP line every text carries (ORC-T1)", () => {

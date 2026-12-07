@@ -124,4 +124,5 @@ export { readSamsaraFeedHealth, type SamsaraFeedHealthResult } from "./samsaraFe
 // ATIS lamp episodes for `trailer_tires` — the warning desk's own episodes, read, never collected twice.
 export { syncTirePressure, TIRE_PRESSURE_FEED, type TirePressureSyncResult } from "./tirePressureFeed.js";
 export { readTirePositions, readTireEpisodes, type TirePositionRead, type TireEpisodeRead } from "./tirePressureReads.js";
+export { readTireSignals, type TireSignalReads } from "./tireSignalReads.js";
 export { readAtisLampEpisodes } from "./warnings/warningReads.js";
