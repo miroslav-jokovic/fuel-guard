@@ -54,10 +54,20 @@ describe("assistantDatasetsFor", () => {
     expect(assistantDatasetsFor("dispatcher", null, ALL)).not.toContain("alerts");
   });
 
-  it("a driver, and a role with no dataset page (the technician), is never offered query_data", () => {
+  it("a driver, and a role with no dataset page, is never offered query_data", () => {
     expect(assistantDatasetsFor("driver", null, ALL)).toEqual([]);
-    expect(assistantDatasetsFor("technician", null, ALL)).toEqual([]);
-    expect(assistantToolsFor("technician", null, ALL)).not.toContain("query_data");
+    // A technician narrowed off Vehicles opens no dataset's page.
+    expect(assistantDatasetsFor("technician", { equipment: "none" }, ALL)).toEqual([]);
+    expect(assistantToolsFor("technician", { equipment: "none" }, ALL)).not.toContain("query_data");
     expect(assistantToolsFor("safety_manager", null, ALL)).toContain("query_data");
+  });
+
+  it("the trucks follow Vehicles (equipment view): technician and dispatcher yes, recruiter no (D-AIN14)", () => {
+    // 2026-12-07: "what is fuel level for 848" — the Vehicles page's Fuel level column, so whoever opens it.
+    expect(assistantDatasetsFor("technician", null, ALL)).toEqual(["trucks"]);
+    expect(assistantDatasetsFor("dispatcher", null, ALL)).toContain("trucks");
+    expect(assistantDatasetsFor("admin", null, ALL)).toContain("trucks");
+    expect(assistantDatasetsFor("recruiter", null, ALL)).not.toContain("trucks");
+    expect(assistantDatasetsFor("dispatcher", { equipment: "none" }, ALL)).not.toContain("trucks");
   });
 });

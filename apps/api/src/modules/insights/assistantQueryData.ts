@@ -45,6 +45,7 @@ import { DRIVER_FILES_DATASET, readDriverFilesDataset } from "../evidence/index.
 import { IDLE_DAYS_DATASET, readIdleDataset } from "../idle/index.js";
 import { INSPECTIONS_DATASET, readInspectionsDataset } from "../inspections/index.js";
 import { LOADS_DATASET, readLoadsDataset } from "../loads/index.js";
+import { TRUCKS_DATASET, readTrucksDataset } from "../roster/index.js";
 
 /** The carrier's inclusive days, and the clock a dataset dates its instants on (loads; fills are station days). */
 interface DataRange {
@@ -71,6 +72,8 @@ export const DATASETS: Record<AssistantDataset, DatasetSource> = {
   // As of today: the file is judged on the carrier's day, whatever period the question named.
   driver_files: { dataset: DRIVER_FILES_DATASET, read: (admin, orgId) => readDriverFilesDataset(admin, orgId) },
   alerts: { dataset: ALERTS_DATASET, read: (admin, orgId, r) => readAlertsDataset(admin, orgId, r) },
+  // As of now, like driver_files: a truck's fuel level and make are today's, whatever period was named.
+  trucks: { dataset: TRUCKS_DATASET, read: (admin, orgId) => readTrucksDataset(admin, orgId) },
 };
 
 /** The caller's cut of one dataset: the fields their named permissions reach (`datasetForCaller`). */
