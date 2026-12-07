@@ -393,6 +393,8 @@ export * from "./compliancePaperContract.js";
 export * from "./mvrReportContract.js";
 export * from "./mvrReportFindings.js";
 export * from "./mvrCheckContract.js";
+export * from "./repairBillContract.js";
+export * from "./repairBillArithmetic.js";
 export * from "./roadsideReportCheckContract.js";
 export * from "./roadsideRepairContract.js";
 export * from "./roadsideRepairMatch.js";

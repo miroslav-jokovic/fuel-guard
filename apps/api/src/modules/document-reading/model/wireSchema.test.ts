@@ -46,8 +46,9 @@ describe("wireSchemaFor — the profile schema as structured outputs accepts it"
   // How many objects each profile's wire schema holds at least — the guard that the walk below found the
   // profile's objects at all, so "every object is closed" cannot pass over an empty list. The officer's
   // report has four: the document, its driver, a unit, a violation. A pile of papers has three: the
-  // batch, a paper, a plate. An MVR has three: the record, an event (violation or crash), a withdrawal.
-  const MIN_OBJECTS = { shipping_document: 6, roadside_inspection_report: 4, compliance_paper: 3, mvr_report: 3 } as const satisfies Record<(typeof DOCUMENT_PROFILE_IDS)[number], number>;
+  // batch, a paper, a plate. An MVR has three: the record, an event (violation or crash), a withdrawal. A repair
+  // bill has five: the bill, its vendor, its references, its unit, a line (read in two sections, each pinned below).
+  const MIN_OBJECTS = { shipping_document: 6, roadside_inspection_report: 4, compliance_paper: 3, mvr_report: 3, repair_bill: 5 } as const satisfies Record<(typeof DOCUMENT_PROFILE_IDS)[number], number>;
   it.each(DOCUMENT_PROFILE_IDS)("%s: every object is closed and lists every property as required", (id) => {
     const objects = everyObject(wireSchemaFor(DOCUMENT_PROFILES[id].schema));
     expect(objects.length).toBeGreaterThanOrEqual(MIN_OBJECTS[id]);
@@ -169,6 +170,13 @@ describe("profile sections — each one request the API will compile", () => {
       expect(c.optionalParameters).toBeLessThanOrEqual(STRUCTURED_OUTPUT_LIMITS.optionalParameters);
     },
   );
+  it("repair_bill's measured packing: header 14, body 15 unions; none optional (whole, 29 was refused live)", () => {
+    const counts = sectionWireSchemas("repair_bill").map((s) => [s.name, schemaComplexity(s.wire)]);
+    expect(Object.fromEntries(counts)).toEqual({
+      header: { optionalParameters: 0, unionParameters: 14 },
+      body: { optionalParameters: 0, unionParameters: 15 },
+    });
+  });
   it("shipping_document's measured packing: identity 15, load 14, lines 15 unions; none optional", () => {
     const counts = sectionWireSchemas("shipping_document").map((s) => [s.name, schemaComplexity(s.wire)]);
     expect(Object.fromEntries(counts)).toEqual({

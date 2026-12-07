@@ -2525,6 +2525,16 @@ async function main() {
         `insert into mail_gateway_mailboxes (org_id, mailbox) values ('${org}', 'rls@example.com') on conflict do nothing;` +
         `insert into mail_gateway_cursors (org_id, mailbox, folder_id, folder_role, delta_link) ` +
         `values ('${org}', 'rls@example.com', 'rls-folder', 'inbox', 'https://graph.microsoft.com/rls');`,
+      // 0738 (RW-M1, REPAIR-WORKER-PLAN D-RW22): an added mailbox must carry a purpose (kind = 'added' iff purposes
+      // are not empty) and names the admin who added it — a cross-column rule the generic seeder cannot meet. An
+      // inbox row's size must equal its bytes' length, and its type is PDF or an image.
+      mail_gateway_list: (org) =>
+        `insert into mail_gateway_list (org_id, mailbox, kind, purposes, updated_by) ` +
+        `values ('${org}', 'rls-' || gen_random_uuid() || '@example.com', 'added', '{repair_bills}', (select id from auth.users limit 1));`,
+      mail_attachment_inbox: (org) =>
+        `insert into mail_attachment_inbox (org_id, mailbox, internet_message_id, received_at, content_type, size_bytes, sha256, bytes) ` +
+        `values ('${org}', 'rls@example.com', '<rls-' || gen_random_uuid() || '>', now(), 'application/pdf', 5, ` +
+        `encode(sha256('%PDF-'::bytea), 'hex'), '%PDF-'::bytea);`,
       application_trusted_devices: (org) =>
         `with d as (insert into drivers (org_id, full_name) values ('${org}', 'rls ' || gen_random_uuid()) returning id), ` +
         `i as (insert into application_invitations (org_id, driver_id, token_hash, expires_at) ` +

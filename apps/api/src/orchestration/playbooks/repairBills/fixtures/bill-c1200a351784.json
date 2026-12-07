@@ -1,0 +1,32 @@
+{
+ "name": "bill-c1200a351784",
+ "about": "Outside repair bill on a truck, 1 job, 1 file (pdf)",
+ "input": {
+  "files": [
+   {
+    "file": "bill-c1200a351784-0.pdf",
+    "format": "pdf",
+    "content_type": "application/pdf",
+    "bytes": 281649,
+    "sha256": "9c6c9614ff3e78bfa7db6f25c1ee3ff658b078a9ecaa9abf7841d9216c84a30a"
+   }
+  ]
+ },
+ "expect": "typed_by_person",
+ "answer": {
+  "unit_kind": "truck",
+  "unit": "U263a003e04",
+  "vendor_location": "VL6684f8dc37",
+  "invoice_number": "N15d3a011f3",
+  "invoice_date": "2026-10-02",
+  "amount": 828.64,
+  "components": [
+   "OCH-001-000"
+  ],
+  "work_order_invoices": 1
+ },
+ "recorded": {
+  "source": "production",
+  "anonymisation": 1
+ }
+}

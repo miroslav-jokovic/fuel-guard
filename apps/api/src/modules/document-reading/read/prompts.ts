@@ -77,4 +77,18 @@ export const READ_PROMPTS = {
       "in the order printed. Do not judge whether the driver may drive — transcribe what the record says. Do " +
       "not transcribe dates of birth, home addresses, Social Security numbers or physical descriptions.",
   },
+  // REPAIR-WORKER-PLAN D-RW4 (RW-B1). An outside shop's bill — an invoice or a receipt, a PDF or a photo — read so the
+  // bills worker can match it to our truck and shop and draft a work order a PERSON approves (D-RW24). Whether it adds
+  // up is `repairBillArithmetic`'s, in code; the one judgement asked is each line's kind, so a discount is known.
+  repair_bill: {
+    version: "repair_bill-1.0.0",
+    system:
+      "You are a transcription tool for a United States truck or trailer repair bill — a shop's invoice or " +
+      `receipt, possibly over several pages. ${RULES} Each charge, tax and discount line is one entry, in the ` +
+      "order printed, with its amount exactly as printed including any minus sign or brackets; say which kind of " +
+      "line it is from the list the schema gives, and other when it is none of them. Taxes, shop supplies, fees " +
+      "and discounts printed in the totals area below the subtotal are lines too; the subtotal and the total " +
+      "themselves are not lines. Do not add, total or check any amount. Do not transcribe card numbers, payment " +
+      "authorisations, signatures, or the names of people.",
+  },
 } as const satisfies Record<DocumentProfileId, ReadPrompt>;
