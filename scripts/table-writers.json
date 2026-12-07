@@ -984,6 +984,9 @@
   "tire_truck_states": [
     "apps/api/src/modules/samsara/tireStateStore.ts"
   ],
+  "trailer_air_days": [
+    "apps/api/src/modules/samsara/trailerAirSync.ts"
+  ],
   "tire_signal_episodes": [
     "apps/api/src/modules/samsara/tireStateStore.ts"
   ]

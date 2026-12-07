@@ -158,6 +158,6 @@ $$;
 revoke all on function member_access_gate(uuid, uuid, uuid, text, integer, integer, integer, boolean) from public, anon, authenticated;
 grant execute on function member_access_gate(uuid, uuid, uuid, text, integer, integer, integer, boolean) to service_role;
 comment on function member_access_gate(uuid, uuid, uuid, text, integer, integer, integer, boolean) is
-  'requireAuth''s one read (Q-IA22, 0731): membership, session, when THIS SESSION gave its emailed code, and 0620''s device places. A sign-in asked for codes lasts p_two_step_days from its code (or start) and is then ended here.';
+  'requireAuth''s one read (Q-IA22, 0732): membership, session, when THIS SESSION gave its emailed code, and 0620''s device places. A sign-in asked for codes lasts p_two_step_days from its code (or start) and is then ended here.';
 comment on table two_step_devices is
-  'The last emailed sign-in code a device gave, and the session it gave it for (Q-IA22, 0731): it satisfies that session only, for the API''s TWO_STEP_DAYS.';
+  'The last emailed sign-in code a device gave, and the session it gave it for (Q-IA22, 0732): it satisfies that session only, for the API''s TWO_STEP_DAYS.';

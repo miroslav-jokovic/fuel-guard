@@ -21,7 +21,7 @@
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { TIRE_BAROMETER_READING_ID, TIRE_POSITIONS, tireReadingId, tireTemperatureReadingId } from "@silvicom/shared";
+import { isTireJobText, TIRE_BAROMETER_READING_ID, TIRE_POSITIONS, tireReadingId, tireTemperatureReadingId } from "@silvicom/shared";
 import { loadEnv } from "../../../../env.js";
 import { getSupabaseAdmin } from "../../../../lib/supabaseAdmin.js";
 import { readWorkOrdersOnUnits } from "../../../../modules/fleetpal/index.js";
@@ -31,8 +31,6 @@ import { ANONYMISATION_VERSION, jobAxles, jobKind, makeAnonymiser, MANIFEST_FILE
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const FIXTURES_DIR = path.resolve(here, "../fixtures");
 const DAY = 86_400_000;
-/** A tire job: the job's own name or words say tire, flat or TPMS (an order's description lists every job on it). */
-const TIRE_JOB = /tire|flat|tpms/i;
 /** The barometer moves slowly; one reading in this many minutes keeps the fixture small and the gauge correction whole. */
 const BARO_EVERY_MS = 30 * 60_000;
 
@@ -74,7 +72,7 @@ async function main(): Promise<void> {
     if (!o.vehicleId) continue;
     o.jobs.forEach((name, i) => {
       const text = `${name} ${o.jobDescriptions[i] ?? ""}`;
-      if (!TIRE_JOB.test(text)) return;
+      if (!isTireJobText(text)) return;
       jobsOf.set(o.vehicleId!, [...(jobsOf.get(o.vehicleId!) ?? []), { at: Date.parse(o.openedAt), kind: jobKind(text), axles: jobAxles(text) }]);
     });
   }

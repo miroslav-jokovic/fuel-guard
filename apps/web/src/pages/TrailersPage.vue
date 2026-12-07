@@ -13,11 +13,12 @@ import {
   AppButton as BaseButton,
   useConfirm,
   sortRows,
+  AppCallout,
 } from "@silvicom/ui";
 import { PlusIcon } from "@silvicom/ui/icons";
 import { ref, computed, watch } from "vue";
 import { RouterLink } from "vue-router";
-import { FILE_FILTERS, fileFilterOptions, PAPER_CHECK_ITEMS, TRAILER_TYPE_LABELS, VEHICLE_STATUSES, handPairingPatch, isStatusFromTms, matchesFileFilter, matchesRecordSearch, paperStanding, todayInZone, unitFileChip, type Trailer, type TrailerInput, type TrailerWrite } from "@silvicom/shared";
+import { FILE_FILTERS, fileFilterOptions, PAPER_CHECK_ITEMS, TRAILER_TYPE_LABELS, VEHICLE_STATUSES, handPairingPatch, isStatusFromTms, matchesFileFilter, paperStanding, searchRecords, type RecordSearchFields, todayInZone, unitFileChip, type Trailer, type TrailerInput, type TrailerWrite } from "@silvicom/shared";
 import { useTrailersOnLoadsQuery } from "@/composables/useTrailerLink";
 import { gpsPairingNote } from "@/lib/trailerPairingNote";
 import { useSessionStore } from "@/stores/session";
@@ -43,6 +44,7 @@ import type { FileSubject } from "@/components/files/fileSubject";
 import SlideOver from "@/components/SlideOver.vue";
 import StatusBadge from "@/components/StatusBadge.vue";
 import FilterSelect from "@/components/ui/FilterSelect.vue";
+import SearchMissEmpty from "@/components/ui/SearchMissEmpty.vue";
 import KebabMenu from "@/components/KebabMenu.vue";
 import InspectionExpiryCell from "@/features/maintenance/InspectionExpiryCell.vue";
 import RosterFreshnessLine from "@/components/RosterFreshnessLine.vue";
@@ -96,26 +98,44 @@ const reeferOptions = [
   { value: "non", label: "Non-reefers" },
 ];
 
-const filtered = computed(() => {
-  return (trailers.value ?? []).filter((t) => {
-    if (statusFilter.value && t.status !== statusFilter.value) return false;
-    if (reeferFilter.value === "reefer" && !t.is_reefer) return false;
-    if (reeferFilter.value === "non" && t.is_reefer) return false;
-    if (fileFilter.value) {
-      const chip = chipById.value.get(t.id);
-      if (!chip || !matchesFileFilter(chip, fileFilter.value)) return false;
-    }
-    return matchesRecordSearch(search.value, {
-      names: [t.make, t.model, t.trailer_type ? TRAILER_TYPE_LABELS[t.trailer_type] : null],
-      units: [t.unit_number],
-      ids: [t.plate, t.vin],
-    });
-  });
-});
+const passesFilters = (t: Trailer) => {
+  if (statusFilter.value && t.status !== statusFilter.value) return false;
+  if (reeferFilter.value === "reefer" && !t.is_reefer) return false;
+  if (reeferFilter.value === "non" && t.is_reefer) return false;
+  if (fileFilter.value) {
+    const chip = chipById.value.get(t.id);
+    if (!chip || !matchesFileFilter(chip, fileFilter.value)) return false;
+  }
+  return true;
+};
+/**
+ * What the search reads — every column the list shows, the two truck columns included. Until
+ * 2026-12-06 they were not searched: a truck's number found the trailer it hauls for none of 219
+ * paired trucks, and "806" listed nine trailers whose plates start 806 instead (search audit).
+ */
+const searchFields = (t: Trailer): RecordSearchFields => {
+  const load = onLoads.byTrailerId.value.get(t.id);
+  return {
+    names: [t.make, t.model, t.year == null ? null : String(t.year), t.trailer_type ? TRAILER_TYPE_LABELS[t.trailer_type] : null],
+    units: [t.unit_number, vehUnitOrNull(t.assigned_vehicle_id), vehUnitOrNull(load?.vehicleId ?? null)],
+    ids: [t.plate, t.vin, load?.ref],
+  };
+};
 
 const getVal = (t: Trailer, key: string): unknown =>
   key === "dot_annual_inspection_expires_at" ? inspection(t).goodUntil : (t as unknown as Record<string, unknown>)[key];
-const sorted = computed(() => sortRows(filtered.value, sort.value, getVal));
+/** Sorted, then searched: the trailer the term names exactly first, close matches only when nothing matched as typed. */
+const found = computed(() => searchRecords(sortRows((trailers.value ?? []).filter(passesFilters), sort.value, getVal), search.value, searchFields));
+const filtered = computed(() => found.value.rows);
+/** Trailers the search finds that the other filters hide — the empty state offers them (SearchMissEmpty). */
+const hiddenMatches = computed(() =>
+  search.value.trim() && filtered.value.length === 0 ? searchRecords(trailers.value ?? [], search.value, searchFields).rows.length : 0,
+);
+function showHidden() {
+  statusFilter.value = ""; // "All statuses" — written `any`, since "Active" is where the list opens
+  reeferFilter.value = "";
+  fileFilter.value = "";
+}
 
 const page = qs.page();
 watch([search, statusFilter, reeferFilter, fileFilter], () => (page.value = 1));
@@ -136,12 +156,12 @@ function openUpload(t: Trailer, file?: File) {
   if (session.can("equipment")) upload.value = { unit: t, file: file ?? null };
 }
 const pageRows = computed(() =>
-  sorted.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE),
+  filtered.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE),
 );
 
 const onLoads = useTrailersOnLoadsQuery();
-const vehUnit = (id: string | null) =>
-  id ? (vehicles.value?.find((v) => v.id === id)?.unit_number ?? "—") : "—";
+const vehUnitOrNull = (id: string | null) => (id ? (vehicles.value?.find((v) => v.id === id)?.unit_number ?? null) : null);
+const vehUnit = (id: string | null) => vehUnitOrNull(id) ?? "—";
 
 /*
  * `card:` — where each column stands on a phone (SMALL-SCREENS-PLAN.md D-SM2, A3, 2026-11-14). Chosen
@@ -151,9 +171,9 @@ const vehUnit = (id: string | null) =>
 const columns: DataTableColumn[] = [
   { key: "unit_number", label: "Unit", sortable: true, cellClass: "font-medium text-ink", card: "title" },
   { key: "file", label: "File", card: "detail" },
+  // The VIN — McLeod's dbo.trailer.serial_number, on all 244 active trailers (2026-12-06) — is the
+  // cell's second line, as on the Vehicles list (owner, 2026-12-06), not a column of its own.
   { key: "trailer", label: "Make / Model", cellClass: "text-ink-secondary", card: "sentence" },
-  // From McLeod's dbo.trailer.serial_number (roster sweep); on all 234 active trailers, 2026-11-17.
-  { key: "vin", label: "VIN", cellClass: "font-mono text-xs text-ink-secondary", card: "detail" },
   { key: "trailer_type", label: "Type", sortable: true, card: "sentence" },
   {
     key: "reefer_tank_capacity_gal",
@@ -281,11 +301,13 @@ async function onRetire(t: Trailer) {
       <template #freshness><RosterFreshnessLine /></template>
     </PageHeader>
 
+    <AppCallout v-if="found.close" tone="info">No trailer matches “{{ search.trim() }}” as typed — these are the close matches.</AppCallout>
+
     <DataWorkspace>
     <FilterBar
       v-model:search="search"
       embedded
-      search-placeholder="Search unit, make, model, plate, VIN…"
+      search-placeholder="Search unit, truck, VIN, plate, load…"
       :count="filtered.length"
       count-label="trailers"
       :active-count="activeFilterCount"
@@ -317,11 +339,6 @@ async function onRetire(t: Trailer) {
       :sort="sort"
       :selectable="session.can('equipment')"
       :selected="selected"
-      :empty-text="
-        (trailers ?? []).length === 0
-          ? 'No trailers yet. Add one, or sync from Samsara.'
-          : 'No trailers match these filters.'
-      "
       @update:selected="selected = $event"
       @sort="onSort"
       @retry="refetch"
@@ -343,10 +360,14 @@ async function onRetire(t: Trailer) {
         <span v-else class="text-ink-tertiary">—</span>
       </template>
       <template #cell-notes="{ row }"><NotesCell kind="trailer" :id="row.id" :label="row.unit_number" :summary="notes.summary.value[row.id]" /></template>
-      <template #cell-vin="{ row }">{{ row.vin || "—" }}</template>
-      <template #cell-trailer="{ row }">{{
-        [row.year, row.make, row.model].filter(Boolean).join(" ") || "—"
-      }}</template>
+      <template #empty>
+        <p v-if="(trailers ?? []).length === 0">No trailers yet. Add one, or sync from Samsara.</p>
+        <SearchMissEmpty v-else :hidden="hiddenMatches" noun="trailers" @show="showHidden" />
+      </template>
+      <template #cell-trailer="{ row }">
+        {{ [row.year, row.make, row.model].filter(Boolean).join(" ") || "—" }}
+        <span v-if="row.vin" class="block font-mono text-xs text-ink-tertiary">{{ row.vin }}</span>
+      </template>
       <template #cell-trailer_type="{ row }">
         <span v-if="row.trailer_type === 'tanker'" :class="[BADGE_BASE, toneClass('caution')]">Tanker</span>
         <span v-else-if="row.trailer_type" :class="[BADGE_BASE, toneClass('neutral')]">

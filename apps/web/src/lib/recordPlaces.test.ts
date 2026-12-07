@@ -35,6 +35,7 @@ describe("who sees which places", () => {
       "Follow-ups",
       "Safety follow-ups",
       "Idling",
+      "Roadside inspections",
       "Fuel log",
       "Fuel costs",
       "Fuel problems",
@@ -54,12 +55,22 @@ describe("who sees which places", () => {
     expect(placesOf(callerFor("safety_manager"))).toEqual([
       "Safety follow-ups",
       "Idling",
+      "Roadside inspections",
       "Fuel log",
       "Fuel costs",
       "Fuel problems",
       "Fuel alerts",
       "Fuel cards",
     ]);
+  });
+
+  it("offers a driver's test results only to the roles that may read testing records (§382.401)", () => {
+    const driver = { id: "d1", name: "Ana Petrovic" };
+    expect(placesOf(callerFor("safety_manager"), "driver", driver)).toContain("Drug & alcohol");
+    // A recruiter is not one; a guard that opened the page would still not draw the Results tab.
+    const recruiter = callerFor("recruiter");
+    const withSafety = { ...recruiter, entries: callerFor("admin").entries };
+    expect(placesOf(withSafety, "driver", driver)).not.toContain("Drug & alcohol");
   });
 
   it("drops a place whose link the router guard would turn away", () => {
@@ -83,6 +94,7 @@ describe("how each place links", () => {
       "Follow-ups": "/shop/follow-ups?trucks=v1&view=all",
       "Safety follow-ups": "/safety/follow-ups?trucks=v1&view=all",
       Idling: "/idling?tab=trucks&trucks.vehicles=v1",
+      "Roadside inspections": "/roadside-inspections?view=all&units=v1",
       "Fuel log": "/fuel-log?unit=848",
       "Fuel costs": "/fuel-spend?trucks=v1",
       "Fuel problems": "/fuel-problems?trucks=v1",
@@ -91,9 +103,17 @@ describe("how each place links", () => {
     });
   });
 
-  it("opens a trailer's shop file and a driver's loads", () => {
-    expect(byName("trailer", { id: "t1", name: "T1042" })).toEqual({ Maintenance: "/shop/units/trailer/t1" });
-    expect(byName("driver", { id: "d1", name: "Ana Petrovic" })).toEqual({ Loads: "/loads?driver=d1&scope=all" });
+  it("opens a trailer's shop file and roadside record, and a driver's loads, scores, test results and training", () => {
+    expect(byName("trailer", { id: "t1", name: "T1042" })).toEqual({
+      Maintenance: "/shop/units/trailer/t1",
+      "Roadside inspections": "/roadside-inspections?view=all&units=t1",
+    });
+    expect(byName("driver", { id: "d1", name: "Ana Petrovic" })).toEqual({
+      Loads: "/loads?driver=d1&scope=all",
+      "Driver performance": "/driver-performance?drivers=d1",
+      "Drug & alcohol": "/drug-alcohol?tab=results&results.drivers=d1",
+      Training: "/training?view=progress&drivers=d1",
+    });
   });
 
   it("encodes a unit number a URL would misread", () => {

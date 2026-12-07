@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { driverMessageCategory, KPA_PER_PSI, type DeskWarning } from "@silvicom/shared";
+import { driverMessageCategory, type DeskWarning, type TireSignalEpisode } from "@silvicom/shared";
 import { createOpsMemoryStore, type OpsMemoryStore } from "../../../testing/opsMemoryStore.js";
 import { opsTick, type AnyPlaybookRuntime, type OpsRunnerDeps } from "../../../modules/ops/index.js";
-import type { StoredWarning, TireEpisodeRead } from "../../../modules/samsara/index.js";
+import type { StoredWarning } from "../../../modules/samsara/index.js";
 import { liveLamps, liveTireEpisodes, startTireRuns } from "./detector.js";
-import { tiresRuntime, trailerTiresRuntime } from "./runtime.js";
+import { tiresFactsOf, tiresRuntime, trailerTiresRuntime } from "./runtime.js";
 import { tireSubjectId, toldBands, type TiresWorld, type TrailerTiresWorld } from "./world.js";
 
-// ORC-T1 slice 2: the tire playbooks run on the engine in Shadow (`watch`) — detector → runner → gate → `would_act`
-// by `notify_driver` — trucks on their factory TPMS episodes (D-ORC89), trailers on the desk's ATIS lamps (D-ORC85).
+// ORC-T1: the tire playbooks run on the engine in Shadow (`watch`) — detector → runner → gate → `would_act` by
+// `notify_driver` — trucks on the tire data contract's signal episodes (v2, T1-8), trailers on the desk's ATIS lamps.
 
 const ORG = "00000000-0000-4000-8000-0000000000a1";
 const TRUCK = "00000000-0000-4000-8000-00000000c765";
@@ -20,18 +20,27 @@ const HAULER_DRIVER = "00000000-0000-4000-8000-00000000d002";
 const POS = "axle1tirefromleft1";
 const T0 = new Date("2026-12-04T17:00:00Z");
 const ago = (min: number, from = T0) => new Date(from.getTime() - min * 60_000).toISOString();
-const kpa = (psi: number) => psi * KPA_PER_PSI;
+const POS2 = "axle1tirefromleft2";
 
-function episode(over: Partial<TireEpisodeRead> = {}): TireEpisodeRead {
-  return { id: EPISODE, vehicleId: TRUCK, position: POS, startedAt: ago(15), lastLowAt: ago(2), endedAt: null, minKpa: kpa(90), baselineKpa: kpa(118), band: "check_next_stop", lowCount: 3, ...over };
+function episode(over: Partial<TireSignalEpisode> = {}): TireSignalEpisode {
+  return {
+    id: EPISODE, vehicleId: TRUCK, positions: [POS], kind: "air_loss", startedAt: ago(15), lastAt: ago(2), endedAt: null, peak: 0.28,
+    detail: { lossNow: 0.25, commonModeChecked: true, encoding: "unknown", ready: true, pair: false, gaugeNowKpa: null, gaugeUsualKpa: null },
+    ...over,
+  };
 }
 
-function trucksWorld(store: OpsMemoryStore, eps: TireEpisodeRead[], readingPsi = 90) {
+function trucksWorld(store: OpsMemoryStore, eps: TireSignalEpisode[], opts: { readingAgoMin?: number; jobs?: string[] } = {}) {
   return async (_org: string, now: Date): Promise<TiresWorld> => ({
     carrier: "Silvicom",
     episodes: new Map(eps.map((e) => [e.id, e])),
-    positions: new Map([[tireSubjectId(TRUCK, POS), { baselineKpa: kpa(118), samples: 40, lastKpa: kpa(readingPsi), lastAt: ago(2, now), dropoutCount: 0 }]]),
+    readings: new Map([
+      [tireSubjectId(TRUCK, POS), { kpa: 560, at: ago(opts.readingAgoMin ?? 2, now) }],
+      [tireSubjectId(TRUCK, POS2), { kpa: 760, at: ago(opts.readingAgoMin ?? 3, now) }],
+    ]),
     axleTires: new Map([[TRUCK, new Map([[1, 2]])]]),
+    encodings: new Map([[TRUCK, { encoding: "absolute", encodingSource: "same_model" }]]),
+    tireJobs: new Map(opts.jobs ? [[TRUCK, opts.jobs]] : []),
     trucks: new Map([[TRUCK, { unitNumber: "765", driverId: DRIVER }]]),
     told: toldBands(await store.recentActs(ORG, "tires", ["would_act", "acted"], ago(60 * 24, now))),
   });
@@ -56,11 +65,11 @@ function trailersWorld(store: OpsMemoryStore, lamps: StoredWarning[]) {
   });
 }
 
-function harness(eps: TireEpisodeRead[], lamps: StoredWarning[], readingPsi = 90) {
+function harness(eps: TireSignalEpisode[], lamps: StoredWarning[], opts: { readingAgoMin?: number; jobs?: string[] } = {}) {
   let now = T0;
   const store = createOpsMemoryStore(() => now, ORG);
   store.switches.playbookMode = "watch";
-  const trucks = trucksWorld(store, eps, readingPsi);
+  const trucks = trucksWorld(store, eps, opts);
   const trailers = trailersWorld(store, lamps);
   const deps: OpsRunnerDeps = {
     store,
@@ -92,39 +101,83 @@ describe("tire detector (ORC-T1) — one run per open episode, one per lit lamp"
     expect(liveLamps({ lamps: new Map([[LAMP, lamp({ trailerSamsaraId: null } as Partial<DeskWarning>)]]), trailers, trucksBySamsaraId })).toEqual([]);
   });
 
-  it("a truck run's subject is the tire and a trailer run's the trailer, keyed to the paired truck for the pilot lists", () => {
+  it("a truck run's subject is the tire, or a swapped pair's two; a trailer run's the trailer, keyed to the paired truck", () => {
     expect(liveTireEpisodes({ episodes: new Map([[EPISODE, episode()]]) })).toEqual([
       { sourceId: EPISODE, subjectKind: "tire", subjectId: `${TRUCK}:${POS}`, vehicleId: TRUCK, since: ago(15) },
     ]);
+    expect(liveTireEpisodes({ episodes: new Map([[EPISODE, episode({ positions: [POS, POS2] })]]) })[0]!.subjectId).toBe(`${TRUCK}:${POS}+${POS2}`);
     const live = liveLamps({ lamps: new Map([[LAMP, lamp()]]), trailers: new Map([["st-512", { id: "trl-1", unitNumber: "T-512", vehicleId: TRUCK }]]), trucksBySamsaraId: new Map() });
     expect(live).toEqual([{ sourceId: LAMP, subjectKind: "trailer", subjectId: "st-512", vehicleId: TRUCK, since: ago(25) }]);
   });
 });
 
+describe("tires v2 facts (T1-8) — read from the signal episode, the truck's encoding and the shop's jobs", () => {
+  const world = (eps: TireSignalEpisode[], opts: { jobs?: string[] } = {}) => trucksWorld(createOpsMemoryStore(() => T0, ORG), eps, opts)(ORG, T0);
+
+  it("the loss is the collector's loss NOW against the truck, the reading is the newest of the episode's tires", async () => {
+    const f = tiresFactsOf(await world([episode({ positions: [POS, POS2] })]), { source_id: EPISODE });
+    expect(f.signal).toMatchObject({ kind: "air_loss", lossNow: 0.25, peak: 0.28, commonModeChecked: true });
+    expect(f.reading).toEqual({ kpa: 560, at: ago(2) });
+    expect(f.positionName).toBe("left front steer tire or the right front steer tire");
+    expect(f).toMatchObject({ encoding: "absolute", encodingSource: "same_model", unitNumber: "765", driverId: DRIVER });
+  });
+
+  it("a tire job counts from a day before the flat on; an older one is another tire's story", async () => {
+    const flat = episode({ kind: "flat", peak: 104, startedAt: ago(60), detail: {} });
+    expect(tiresFactsOf(await world([flat], { jobs: [ago(60 + 23 * 60)] }), { source_id: EPISODE }).tireJobAt).toBe(ago(60 + 23 * 60));
+    expect(tiresFactsOf(await world([flat], { jobs: [ago(60 + 25 * 60)] }), { source_id: EPISODE }).tireJobAt).toBeNull();
+    expect(tiresFactsOf(await world([episode({ startedAt: ago(60) })], { jobs: [ago(30)] }), { source_id: EPISODE }).tireJobAt).toBe(ago(30));
+  });
+
+  it("an episode the fold ended resolves GREEN; a run whose episode is not read at all (a version 1 run) resolves GRAY", async () => {
+    const rt = tiresRuntime(trucksWorld(createOpsMemoryStore(() => T0, ORG), [episode({ endedAt: ago(1) })]));
+    expect(rt.resolved((await rt.gather(ORG, { source_id: EPISODE } as never, T0)).facts)).toBe("fixed");
+    expect(rt.resolved((await rt.gather(ORG, { source_id: "a-0720-episode" } as never, T0)).facts)).toBe("not_a_problem");
+  });
+});
+
 describe("tire playbooks on the engine (ORC-T1), in Shadow", () => {
-  it("a confirmed low tire: one run, one would-be message by notify_driver, told once however long it stays low", async () => {
+  it("a tire 25 % under the truck's others: one run, one would-be message by notify_driver, told once however long it stays", async () => {
     const h = harness([episode()], []);
     for (let i = 0; i < 20; i++) await h.tick();
     expect(h.store.runs.map((r) => [r.playbook_key, r.subject_id])).toEqual([["tires", `${TRUCK}:${POS}`]]);
-    const acts = h.wouldAct();
-    expect(acts.map((a) => a.stepKey)).toEqual(["check_next_stop"]);
+    expect(h.wouldAct().map((a) => a.stepKey)).toEqual(["stop_safe_place"]);
     expect(h.store.actions).toEqual([]); // Shadow sends nothing and opens nothing
   });
 
-  it("the would-be message is categorised maintenance and ends with the STOP line every text carries", async () => {
+  it("the would-be message is categorised maintenance, in percent (the encoding is inferred), with the STOP line", async () => {
     const rt = tiresRuntime(trucksWorld(createOpsMemoryStore(() => T0, ORG), [episode()]));
     const { facts } = await rt.gather(ORG, { id: "run-1", source_id: EPISODE, subject_id: `${TRUCK}:${POS}`, vehicle_id: TRUCK } as never, T0);
     const [a] = rt.plan(facts, { id: "run-1" } as never);
     expect(a!.capability).toBe("messaging.notify_driver");
     expect(driverMessageCategory(String(a!.request.templateKey))).toBe("maintenance");
-    expect(String(a!.request.text)).toMatch(/^Silvicom: truck 765, .* Reply STOP to end\.$/);
+    expect(String(a!.request.text)).toBe(
+      "Silvicom: truck 765, the left front steer tire is about 25% lower than the truck's other tires. Please stop at the nearest safe place and check it. Reply STOP to end.",
+    );
   });
 
-  it("a sensor reading 0 never fires: the open episode's run holds on the dropout and nothing would be sent (D-ORC21.2)", async () => {
-    const h = harness([episode()], [], 0);
+  it("a small loss is the shop's: the run holds shop_only and nothing would be sent", async () => {
+    const h = harness([episode({ peak: 0.14, detail: { ...episode().detail, lossNow: 0.14 } })], []);
     for (let i = 0; i < 10; i++) await h.tick();
     expect(h.wouldAct()).toEqual([]);
-    expect(h.store.steps.some((s) => s.holdReason === "dropout")).toBe(true);
+    expect(h.store.steps.some((s) => s.holdReason === "shop_only")).toBe(true);
+  });
+
+  it("a flat on a truck the shop opened a tire job on is held (842's sensor left in the bay); without the job it is do-not-move", async () => {
+    const flat = episode({ kind: "flat", peak: 104, detail: {} });
+    const held = harness([flat], [], { jobs: [ago(120)] });
+    for (let i = 0; i < 10; i++) await held.tick();
+    expect(held.wouldAct()).toEqual([]);
+    expect(held.store.steps.some((s) => s.holdReason === "tire_job")).toBe(true);
+    const told = harness([flat], []);
+    for (let i = 0; i < 10; i++) await told.tick();
+    expect(told.wouldAct().map((a) => a.stepKey)).toEqual(["do_not_move_call"]);
+  });
+
+  it("a truck whose tires stopped reporting is held on the data (GRAY), and nothing would be sent", async () => {
+    const h = harness([episode()], [], { readingAgoMin: 45 });
+    for (let i = 0; i < 5; i++) await h.tick();
+    expect(h.wouldAct()).toEqual([]);
   });
 
   it("a lit trailer lamp on a paired truck: one run on the trailer, one would-be message", async () => {

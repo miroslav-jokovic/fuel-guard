@@ -3,7 +3,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { createRouter, createMemoryHistory, type Router } from "vue-router";
 import { computed, ref } from "vue";
-import type { DrugAlcoholProgram, InProgressRow } from "@silvicom/shared";
+import { drugAlcoholResultsToQuery, type DrugAlcoholProgram, type InProgressRow } from "@silvicom/shared";
 
 /**
  * Safety › Drug & Alcohol, mounted (MEDSTOP-PLAN.md §7A, MS-UX1). Pinned: five tabs with the count of
@@ -27,6 +27,10 @@ vi.mock("@/features/drugAlcohol/useDrugAlcoholProgram", () => ({
   }),
 }));
 
+// The People filter's menu.
+vi.mock("@/composables/useRosterOptions", () => ({
+  useDriverOptions: () => computed(() => [{ value: "d1", label: "Ana Petrovic" }, { value: "d2", label: "Anabel Ruiz" }]),
+}));
 import DrugAlcoholPage from "./DrugAlcoholPage.vue";
 import FilterSelect from "@/components/ui/FilterSelect.vue";
 import DateRangeFilter from "@/components/DateRangeFilter.vue";
@@ -217,6 +221,14 @@ describe("DrugAlcoholPage", () => {
     expect(w.text()).toContain("2 random draws");
   });
 
+  it("opens Results on one person by driver id from the link ⌘K writes (Q-SB5)", async () => {
+    const row = (id: string, name: string) => ({ source: "test" as const, medstopId: `m${id}`, person: person(id, name), kind: "drug" as const, reason: "RANDOM", collectedOn: "2026-10-09", outcome: "positive" as const });
+    const rows = [row("d1", "Ana Petrovic"), row("d2", "Anabel Ruiz")];
+    const w = await render(program({ results: { all: rows, recent: rows, history: [] } }), `/drug-alcohol?${new URLSearchParams(drugAlcoholResultsToQuery({ driverIds: ["d1"] }))}`);
+    expect(w.text()).toContain("Ana Petrovic");
+    expect(w.text()).not.toContain("Anabel Ruiz");
+  });
+
   it("filters results by what they were, offering only results the list holds", async () => {
     const row = (id: string, outcome: "positive" | "refusal", name: string) => ({ source: "test" as const, medstopId: id, person: person(id, name), kind: "drug" as const, reason: "RANDOM", collectedOn: "2026-10-09", outcome });
     const w = await render(program({ results: { all: [row("t1", "positive", "Pat Positive"), row("t2", "refusal", "Rae Refused")], recent: [row("t1", "positive", "Pat Positive"), row("t2", "refusal", "Rae Refused")], history: [] } }), "/drug-alcohol?tab=results&results.result=refusal");
@@ -293,6 +305,9 @@ describe("DrugAlcoholPage", () => {
     expect(w.text()).toContain("Rand Recent");
     expect(w.text()).toContain("Rand Older");
     expect(w.text()).not.toContain("Pree Recent");
+    // Reason sits in the bar's "Filters" popover, beside Result: four inline (People is the fourth, Q-SB5).
+    await w.find('button[aria-haspopup="dialog"]').trigger("click");
+    await flushPromises();
     const reasons = w.findAllComponents(FilterSelect).find((f) => f.props("label") === "Reason")!;
     expect((reasons.props("options") as { value: string }[]).map((o) => o.value)).toEqual(["POST-ACCIDENT", "PRE-EMPLOYMENT", "RANDOM"]);
 

@@ -1,10 +1,11 @@
-// The tire playbooks' detector (ORC-T1): one run per open truck tire episode (`tires`, D-ORC89) and one per lit trailer
+// The tire playbooks' detector (ORC-T1): one run per open truck flat or air-loss episode (`tires` v2, T1-8: the tire
+// data contract's signals; slow leaks, dead sensors and hot wheels are the shop's and start no run) and one per lit trailer
 // ATIS lamp (`trailer_tires`, D-ORC85), from the same worlds the runtimes read — so the detector starts exactly the
 // runs the runtimes can then judge. Called from the warning desk's five-minute pass (warningDesk.ts), which already
 // reads the lamps on that cadence; the TPMS poll folds episodes on the same five minutes.
 //
-// A dropout never starts anything: the fold opens an episode only on two real low readings ten minutes apart, so a
-// tire reading 0 has no episode to run on (D-ORC21.2). When a run is started again is `startSourceRuns`'s rule.
+// A dropout never starts anything: the fold never calls a dropout (0 kPa at 0 °C) a flat (F1). When a run is started
+// again is `startSourceRuns`'s rule.
 import { tiresPlaybook, trailerTiresPlaybook } from "@silvicom/shared";
 import type { OpsStore } from "../../../modules/ops/index.js";
 import { startSourceRuns, type LiveSource } from "../sourceRuns.js";
@@ -14,7 +15,10 @@ import { lampTruck, tireSubjectId, type TiresWorld, type TrailerTiresWorld } fro
 /** As idling's per-stop bound: a chronic low tire flapping on the data is watched, not restarted forever. */
 export const TIRES_MAX_RUNS_PER_SOURCE = 5;
 
-/** A truck run's subject is the tire (`<vehicleId>:<position>`), so two low tires on one truck are two runs. */
+/**
+ * A truck run's subject is the tire (`<vehicleId>:<position>`), or a swapped pair's two (`<vehicleId>:<a>+<b>`), so two
+ * low tires on one truck are two runs.
+ */
 export const TIRE_SUBJECT_KIND = "tire";
 /** A trailer run's subject is the trailer, by its Samsara id: the one id every lamp episode carries. */
 export const TRAILER_SUBJECT_KIND = "trailer";
@@ -22,7 +26,7 @@ export const TRAILER_SUBJECT_KIND = "trailer";
 export function liveTireEpisodes(w: Pick<TiresWorld, "episodes">): LiveSource[] {
   return [...w.episodes.values()]
     .filter((e) => e.endedAt === null)
-    .map((e) => ({ sourceId: e.id, subjectKind: TIRE_SUBJECT_KIND, subjectId: tireSubjectId(e.vehicleId, e.position), vehicleId: e.vehicleId, since: e.startedAt }));
+    .map((e) => ({ sourceId: e.id, subjectKind: TIRE_SUBJECT_KIND, subjectId: tireSubjectId(e.vehicleId, e.positions.join("+")), vehicleId: e.vehicleId, since: e.startedAt }));
 }
 
 /** Lit lamps on a trailer Samsara names. The truck is the one the runtime will name (`lampTruck`), for the pilot lists. */

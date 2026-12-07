@@ -1,6 +1,6 @@
 # Repair workers — the orchestrator closes truck problems and their paperwork · 2026-12-06
 
-**Status:** PLAN, written 2026-12-06 on `origin/main`. It is built **switched off** (owner, 2026-12-06).
+**Status:** PLAN, written 2026-12-06 on `origin/main`. **Owner rulings of 2026-12-07 are §4c (D-RW21–D-RW27); they win over §4–§7 where they differ.** It is built **switched off** (owner, 2026-12-06).
 It is the third worker of the operations orchestrator, after idling and tires
 (`OPERATIONS-ORCHESTRATOR-PLAN.md` v2). The harness, Shadow/on switch, turns, wakes, outbox and
 driver channels are that plan's, and are not restated here. Shop search is
@@ -342,6 +342,166 @@ SIGNALS (driver app report · stop lamp + codes · DVIR · tire hand-off · driv
   person. This goes in the weekly numbers the orchestrator already sends (D-ORC58). There is no new report.
 - **D-RW20 — Lanes own files (§7).** Two lanes never edit one file on the same day. The coordinator owns
   `opsRegistry.ts`, this plan, and migration merges.
+
+---
+
+## 4c. Owner rulings, 2026-12-07 (D-RW21–D-RW27)
+
+The owner answered Q-RW1, Q-RW3 and Q-RW4, and reframed Q-RW5. Each decision below amends the earlier text where
+it says so. Where §4–§7 above disagree with this section, **this section wins**.
+
+**D-RW21 — Bills arrive at `thomas@silvicominc.com`** (maintenance; answers Q-RW1). This is the first mailbox
+with the `repair_bills` purpose (D-RW22).
+
+**D-RW22 — One editable list of mailboxes that 360 reads, each mailbox tagged with what it is read for.**
+- The owner, 2026-12-07: *"for a couple of features we will read messages from users' emails, Dispatch and Thomas
+  (Maintenance), but we should be able to add and edit the email list we want to read messages from."*
+- **The list lives in the mail gateway**, which is built, isolated and holds its own scoped Microsoft badge
+  (BROKER-MAIL-READER-PLAN). It does not live in a second reader.
+- **Purposes:**
+  - `broker_mail`: dispatchers, as today;
+  - `repair_bills`: Thomas, from this plan.
+  - A later feature adds a purpose. It never adds a second list.
+- **Who are the rows** (recommended answer to Q-RW11):
+  - Dispatchers stay **derived** as D-BMR5 says, so a new dispatcher is read without anyone remembering to add
+    them.
+  - Any other mailbox is **added by the admin** with its purpose.
+  - Any mailbox, derived or added, can be **removed** by the admin. This generalises
+    `mail_gateway_config.excluded_user_ids`.
+- **Where:** the existing Settings › Broker mail page gains the list editor and is renamed *Mail reading*. No new
+  page.
+- This amends **D-BMR5** ("no address typed"): an address may now be typed, by an admin only, and every change is
+  an audited row.
+- **The 360 list can never read wider than Microsoft allows.** The gateway's badge reaches only the mailboxes IT
+  put in its mail group (RBAC for Applications scope, D-BMR14). Adding a mailbox in 360 therefore has two halves:
+  1. the admin adds it in 360;
+  2. IT adds it to the mail group.
+
+  Until both are done, the D-BMR14 probe shows the admin *"Not connected — ask IT to add thomas@… to the mail
+  group"*. The second half is the safety, and it is deliberate.
+
+**D-RW23 — Bills are read by the mail gateway, not by the API's older Graph app.**
+- The gateway gains exactly one new Graph call: list a message's attachments, then fetch a PDF or image attachment's
+  bytes.
+- It is allowed **only for mailboxes whose purpose is `repair_bills`**. A unit test proves a `broker_mail` mailbox
+  is refused before any request.
+- This amends **D-BMR4** ("no attachments") for that purpose alone.
+- The bytes go to document-reading (`intakeStoredBytes`, D-RW4). The per-message ledger (`repair_bill_mails`,
+  RW-B3) keys on `internetMessageId` + SHA-256, as `pilot_bill_mails` does.
+- **Q-RW2 (restrict the API's older app) no longer blocks bills.** It still matters for EFS and Pilot. The owner
+  is handling it (2026-12-07).
+
+**D-RW24 — A work order is created in 360 first, and FleetPal sees it only after a person approves it.**
+- The owner, 2026-12-07: *"we should first create a WO on 360 and after Maintenance (or dedicated person, or person
+  we assign) approve, then WO will be open on FleetPal."*
+- This answers Q-RW4 (the work order is opened when the truck goes to the shop) and replaces D-RW9's `auto`
+  classes for FleetPal writes. **In phase 1 no FleetPal record is written without an approved 360 work order.**
+- **The 360 work order** (`repair_work_orders` + append-only `repair_work_order_events`):
+  - Owner module: `maintenance`. It is the office's record; FleetPal is a collector and writes no table it does not
+    own (D-FP2).
+  - Fields:
+    - unit;
+    - FleetPal vendor location (or "our shop");
+    - job lines, each with a VMRS component (D-RW10) and a description;
+    - estimate;
+    - when it came from a bill: invoice number, date and amount, plus the bill's SHA-256 and document-reading
+      source;
+    - source: `bill · case · person`;
+    - who drafted it (a worker run or a person);
+    - who approved it, and when;
+    - the FleetPal ids once written.
+  - Statuses: `draft → awaiting_approval → approved → in_fleetpal → completed`, plus `rejected` and `cancelled`.
+  - It moves only through versioned functions, like `act_on_breakdown` (0681). Each move is an event row with its
+    person.
+- **Who drafts it:**
+  - the `repair_bills` worker from a bill;
+  - the `repairs` worker from a case at `shop_now`;
+  - a person by hand.
+- **Approve** enqueues one ops action, `fleetpal.open_work_order` (lane F). It writes the work order, jobs, PO and,
+  for a bill, the invoice, the attachment and the completion, then records each FleetPal id. The lookup-first rule
+  of D-RW8 is unchanged.
+- **Reject** needs a reason. A rejected bill draft becomes a hand-off.
+- **Where people see it:**
+  - the existing **Open work orders** page (`/shop/work-orders`, surface `maintenance.work-orders`) lists the 360
+    work orders waiting for approval at the top, with Approve, Edit and Reject;
+  - the approver gets the bell plus a Follow-ups desk row (D-RW17).
+
+  No new page.
+- **A bill that arrives for an already-approved work order** attaches with no second approval **only when its
+  total is at or below the approved estimate**. Otherwise the 360 work order goes back to `awaiting_approval`
+  showing both amounts (Q-RW13).
+
+**D-RW25 — Who approves is a named permission: `maintenance.approve_work_orders`.**
+- It is listed on Settings → Permissions like `notes.manage_all`.
+- It ships to the admin and to **every role that manages Maintenance**, derived from the matrix (the
+  `roster.home_time` pattern), never from a hand-written role list.
+- The owner's *"or a dedicated person, or a person we assign"* asks for a **per-person** grant. Today named
+  permissions are per role only (`rolePermissions.ts`, the `dispatch.broker_mail_all` note: "per person would need
+  per-person named grants, which nothing has yet"). The candidate answers are in Q-RW12.
+
+**D-RW26 — FleetPal write access is the owner's step this week.**
+- The owner asks FleetPal for API write permission (2026-12-07).
+- RW-F0 (the spike) starts only once FleetPal confirms. It then runs on one test unit, with each request shown to
+  the owner first (Q-RW3 as before).
+- Until then, lane F builds the executors against a recorder (F1). Nothing is sent.
+
+**D-RW27 — "Spend limits" (Q-RW5) explained, and mostly retired.**
+- Q-RW5 meant **money** limits, not speed: the dollar amount below which the system could act without asking a
+  person.
+- Under D-RW24 every work order is approved by a person, so **phase 1 needs no dollar limit**. Q-RW5 is withdrawn.
+- One money rule remains: a bill above its work order's approved estimate goes back to the approver (D-RW24,
+  Q-RW13).
+- A dollar limit returns only if the owner later wants small bills approved automatically. That would be a new
+  question with the replay's numbers behind it.
+
+### Steps added or changed on 2026-12-07 (these replace the §5 rows they name)
+
+| Step | Lane | What | Waits on | Proven by |
+|---|---|---|---|---|
+| **RW-W1** | W | **Migration:** `repair_work_orders` + `repair_work_order_events` (RLS, append-only events, versioned move functions `draft_/act_on_repair_work_order`). Permission `maintenance.approve_work_orders` in `EDITABLE_PERMISSIONS`, derived to roles that manage Maintenance | — (starts now) | Matrix: only an approver's move reaches `approved`; every move writes an event with its person; a closed or rejected order refuses moves; org isolation (`rls.test.mjs` seeder pins the new tables) |
+| **RW-W2** | W | API + the **Open work orders** page: 360 work orders waiting for approval on top, with Approve, Edit and Reject (reason). Bell + desk row to approvers. Approve enqueues `fleetpal.open_work_order` (an executor stub until F1) | W1 on staging | Route tests org-scoped (`expectOrgScoped`); e2e-apply spec on the page; desk + phone screenshots in the PR (design check) |
+| **RW-W3** | W | Per-person grants of named permissions (Q-RW12 (a)), if the owner rules (a) | Q-RW12 | Matrix + route tests: a person granted by name passes the same check a role does |
+| **RW-M1** | M | **Migration:** the mail gateway's mailbox list becomes editable with purposes (D-RW22): derived dispatchers + admin-added rows + admin removals, all audited. `mailgw_begin_cycle` returns each mailbox **with its purposes** | — (starts now) | Matrix: an added mailbox appears in the cycle list with its purpose; a removed derived one does not; only the admin's door writes |
+| **RW-M2** | M | Settings › Broker mail → **Mail reading**: the list editor and each mailbox's Graph state ("Not connected — ask IT to add …"). Gateway: the attachment call for `repair_bills` only (D-RW23); the attachment bytes passed to the API's bill intake | M1 on staging | Gateway unit test: the allowlist holds exactly one new shape, refused for a `broker_mail` mailbox before any request; route + e2e tests; screenshots |
+| **RW-B3** | B | *(replaces §5's B3)* `repair_bill_mails` ledger (migration) + the intake that receives the gateway's bytes, opening one run per message | M2's handover contract | Matrix on the ledger; the same PDF twice settles once |
+| **RW-B4** | B | *(replaces §5's B4)* `repair_bills` worker: its output is a **360 work order draft** (`awaiting_approval`) with invoice + file, or an attach to an approved one ≤ estimate. It never writes FleetPal itself | B1–B3, W1 | Replay: 0 wrong fields on the drafts; Shadow writes no draft |
+| **RW-F1** | F | *(changed)* The executors, plus the composite `fleetpal.open_work_order` (D-RW24), run only from an approved 360 work order | F0 **or**, until FleetPal grants writes, recorder only | As §5. Plus: an executor called for a work order that is not `approved` refuses |
+| **RW-R4** | R | *(changed)* `shop_now` drafts a 360 work order at the chosen store, and the case moves to `shop_chosen`. The driver is sent only after approval, then the case moves to `driver_sent` | R3, S1, W2 | Replay + e2e |
+
+**Lanes (replace §7's table rows for the new lanes):**
+
+| Lane | Chat | Owns (may edit) |
+|---|---|---|
+| **W** 360 work orders | 5 | `apps/api/src/modules/maintenance/workOrders/**`, the `repair_work_order*` migrations, `packages/shared/src/repairWorkOrderContract.ts`, the `maintenance.approve_work_orders` entry in `rolePermissions.ts`, the Open work orders page (`apps/web/src/features/maintenance/**` work-orders view only) |
+| **M** mail list | 6 (or lane B's chat after B2, if the owner prefers fewer chats) | `apps/mail-gateway/**`, `apps/api/src/modules/broker-mail/**` (the admin list only), the mailbox-list migration, the Settings › Mail reading page |
+
+### New open questions
+
+- **Q-RW11 — Who is on the mail list.**
+  - (a) Only typed rows, seeded once from today's derived dispatchers.
+  - (b) Dispatchers stay derived, and the admin adds and removes any mailbox.
+
+  *Rec:* **(b)**. A typed copy of the dispatcher list would go stale the day a dispatcher is hired; that is
+  CLAUDE.md's "a copy is a workaround with a delay fuse".
+- **Q-RW12 — "A person we assign" as an approver.**
+  - (a) Per-person grants of named permissions, built once as a general capability (one table, read by the same
+    permission check), so every named permission can be given to a person.
+  - (b) Per role only: the owner makes an "Approver" role.
+  - (c) A per-feature approver list like `efs_card_control_approvers`.
+
+  *Rec:* **(a)**. (c) would be a second pattern for the same question, and the broker-mail note already names the
+  gap. Cost: one migration plus one Settings → Permissions change, about one lane-day (RW-W3).
+- **Q-RW13 — A bill above the approved estimate.** *Rec:* any amount above it goes back to the approver with both
+  figures (0% tolerance). The owner may set a tolerance later.
+
+### Answered or changed
+
+- **Q-RW1:** answered (D-RW21).
+- **Q-RW2:** no longer blocks bills (D-RW23); the owner is handling it.
+- **Q-RW3:** waits on FleetPal granting write access (D-RW26).
+- **Q-RW4:** answered (D-RW24).
+- **Q-RW5:** withdrawn (D-RW27).
+- **Q-RW6** to **Q-RW10:** open, as written above.
 
 ---
 

@@ -11,7 +11,7 @@ import { APP_NAME, isRosterIssuedRole, type UserRole } from "./constants.js";
  *     sign in to the driver app with a company-issued password). Nothing to set up, so nobody is exempt and there
  *     is no notice period: everyone already has the one thing it needs, their sign-in email address;
  *   · the step is a 6-digit code EMAILED to that address;
- *   · EVERY sign-in asks for it: the code satisfies the session it was entered in, and no other (0731);
+ *   · EVERY sign-in asks for it: the code satisfies the session it was entered in, and no other (0732);
  *   · a sign-in lasts `TWO_STEP_DAYS` from its code, then the API ENDS it and the person signs in again — password,
  *     then a new code. "Once logged in this should be valid for 1 week, and every week the user should log in again
  *     with credentials and code" (Q-IA22). Never a code page in the middle of the week.

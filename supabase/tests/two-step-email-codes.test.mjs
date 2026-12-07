@@ -1,5 +1,5 @@
 // Silvicom 360 — two-step sign-in by an emailed code (migration 0662, INSTALLED-APP-PLAN IA-S1 rev 2, Q-IA20),
-// revised by 0731 (Q-IA22, 2026-12-07): the code satisfies the SIGN-IN it was entered in, not the device, and a
+// revised by 0732 (Q-IA22, 2026-12-07): the code satisfies the SIGN-IN it was entered in, not the device, and a
 // sign-in lasts seven days from its code — then the gate ends it and the person signs in again, password and code.
 //
 // What the database itself must guarantee, whoever calls these functions:
@@ -169,7 +169,7 @@ await verify(ANA, N1, KEY(30), H(303030));
 const given = await gate(ANA, N1, KEY(30));
 ok("after the code: two_step_at is now, and the device takes its place", given.two_step_at !== null && given.device_admitted === true && (await devices(ANA)) === 1);
 ok("the session that gave the code keeps it on its next request", (await gate(ANA, N1, KEY(30))).two_step_at !== null);
-// Q-IA22 (0731): the code belongs to the SIGN-IN. 0662 trusted the device for a week across sign-outs, which is
+// Q-IA22 (0732): the code belongs to the SIGN-IN. 0662 trusted the device for a week across sign-outs, which is
 // how the owner was let in with no code on one day and asked for one mid-session on another.
 const N2 = await signIn(ANA);
 const resigned = await gate(ANA, N2, KEY(30));

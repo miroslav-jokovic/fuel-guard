@@ -3,7 +3,10 @@ import { LiveLocationIcon, type Icon } from "@silvicom/ui/icons";
 import {
   LIVE_MAP_TAB,
   SURFACES,
+  canReadTestingRecords,
   dispatchBoardToQuery,
+  driverPerformanceToQuery,
+  drugAlcoholResultsToQuery,
   fuelAlertsToQuery,
   fuelCardsToQuery,
   fuelCostsToQuery,
@@ -13,7 +16,9 @@ import {
   idlingToQuery,
   liveMapToQuery,
   loadsToQuery,
+  roadsideInspectionsToQuery,
   surfaceGateAllows,
+  trainingProgressToQuery,
   type Gated,
   type SectionClaim,
   type UserRole,
@@ -28,7 +33,7 @@ import type { RecordKind } from "./recordSearch";
  * The owner, 2026-12-06: "we have multiple pages where we have some items like truck number, and it is
  * showing only Vehicles page when I type 848". ⌘K found truck 848 and could send it to one place, its
  * Vehicles detail — while the same truck is on the live map, the Dispatch board, Loads, its shop file,
- * the three follow-up desks, Idling and five fuel pages. Under an exact match the palette now lists those pages, each opened narrowed to
+ * the three follow-up desks, Idling, its roadside record and five fuel pages. Under an exact match the palette now lists those pages, each opened narrowed to
  * that one truck: "848 → On the map", "848 → Fuel log", and so on.
  *
  * ── EVERY LINK IS ITS PAGE'S OWN CONTRACT ────────────────────────────────────────────────────────
@@ -40,16 +45,15 @@ import type { RecordKind } from "./recordSearch";
  *
  * ── ONLY PAGES THAT NARROW TO EXACTLY THIS RECORD ────────────────────────────────────────────────
  * A place is listed only when its page has a filter that selects THIS record and nothing else — an id,
- * or a unit number matched whole. Pages whose only way in is a free-text search box (the inspection
- * lists, Driver performance) are not here: `?search=848` there also finds 1848 and every load whose
- * number holds 848, which is the imprecision the owner reported. Each of those joins this list when it
- * gains an exact filter (Q-SB5), not before — the follow-up desks and Idling's Trucks tab did so first.
+ * or a unit number matched whole. A page whose only way in is a free-text search box is not here:
+ * `?search=848` there also finds 1848 and every load whose number holds 848, which is the imprecision the
+ * owner reported. Every page below gained its exact filter for this list (Q-SB5).
  *
- * Two pages a truck appears on are left out on purpose (Q-SB5, 2026-12-06). Open work orders: the
- * truck's own shop file ("Maintenance" below) already lists its open orders, matched to this roster row
- * by the reconciliation rather than by unit-number text, so the filtered list would be the same orders
- * a second time. Tolls: the page holds providers' statements and the tag register, not a truck's tolls,
- * and the truck's own page already shows its tags.
+ * Pages a record appears on that are left out on purpose (Q-SB5, 2026-12-06/07), because the record's own
+ * page already shows the same thing, matched to the roster row rather than by text, under the same grant:
+ * Open work orders, Open defects and Annual inspections (all three on the unit's shop file, "Maintenance"
+ * below); Tolls (the page holds statements and the tag register, not a truck's tolls; the truck page shows
+ * its tags).
  *
  * ── WHO SEES A PLACE: THE TWO QUESTIONS THE RECORDS ALREADY ASK ─────────────────────────────────
  * The page (or, for a detail route, its parent list — D-SURF8) must be in the caller's palette, which
@@ -80,6 +84,11 @@ export interface RecordPlace {
   gate?: Gated;
   /** Where it lives, on the row's right, when the page's sidebar group would not say (a Dashboard tab). */
   section?: string;
+  /**
+   * A rule of the shared auth module the place's TAB answers to, where that tab is a regulated record the
+   * page's own gate does not cover — the Drug & alcohol Results tab (`canReadTestingRecords`, §382.401).
+   */
+  allows?: (role: UserRole | null) => boolean;
   /** Route params for a detail path, and the query, from the page's link contract. */
   link: (r: RecordRef) => { params?: Record<string, string>; query?: Record<string, string> };
 }
@@ -118,6 +127,8 @@ export const RECORD_PLACES: readonly RecordPlace[] = [
   { key: "shop-follow-ups", kind: "truck", surfaceKey: "maintenance.follow-ups", link: (r) => ({ query: followUpsToQuery({ vehicleIds: [r.id], allOpen: true }) }) },
   { key: "safety-follow-ups", kind: "truck", surfaceKey: "safety.follow-ups", link: (r) => ({ query: followUpsToQuery({ vehicleIds: [r.id], allOpen: true }) }) },
   { key: "idling", kind: "truck", surfaceKey: "safety.idling", link: (r) => ({ query: idlingToQuery({ vehicleIds: [r.id] }) }) },
+  // A safety reader without the shop has no shop file, so the roadside record is their door to a unit's inspections.
+  { key: "roadside", kind: "truck", surfaceKey: "safety.roadside-inspections", link: (r) => ({ query: roadsideInspectionsToQuery({ unitIds: [r.id] }) }) },
   { key: "fuel-log", kind: "truck", surfaceKey: "fuel.log", link: (r) => ({ query: fuelLogToQuery({ units: [r.name] }) }) },
   { key: "fuel-costs", kind: "truck", surfaceKey: "fuel.spend", link: (r) => ({ query: fuelCostsToQuery({ vehicleIds: [r.id] }) }) },
   { key: "fuel-problems", kind: "truck", surfaceKey: "fuel.exceptions", link: (r) => ({ query: fuelProblemsToQuery({ vehicleIds: [r.id] }) }) },
@@ -132,8 +143,18 @@ export const RECORD_PLACES: readonly RecordPlace[] = [
     name: "Maintenance",
     link: (r) => ({ params: { kind: "trailer", id: r.id } }),
   },
+  { key: "roadside", kind: "trailer", surfaceKey: "safety.roadside-inspections", link: (r) => ({ query: roadsideInspectionsToQuery({ unitIds: [r.id] }) }) },
 
   { key: "loads", kind: "driver", surfaceKey: "dispatch.loads", link: (r) => ({ query: loadsToQuery({ driverId: r.id, scope: "all" }) }) },
+  { key: "performance", kind: "driver", surfaceKey: "safety.driver-performance", link: (r) => ({ query: driverPerformanceToQuery({ driverIds: [r.id] }) }) },
+  {
+    key: "drug-alcohol",
+    kind: "driver",
+    surfaceKey: "safety.drug-alcohol",
+    allows: canReadTestingRecords,
+    link: (r) => ({ query: drugAlcoholResultsToQuery({ driverIds: [r.id] }) }),
+  },
+  { key: "training", kind: "driver", surfaceKey: "safety.training", link: (r) => ({ query: trainingProgressToQuery({ driverIds: [r.id] }) }) },
 ];
 
 /** `/shop/units/:kind/:id` with its params filled, plus the query — a string `RouterLink` and `useOpens` both take. */
@@ -165,6 +186,7 @@ export function placesFor(kind: RecordKind, record: RecordRef, caller: PlaceCall
     const listEntry = caller.entries.find((e) => e.key === (surface.parent ?? surface.key));
     if (!listEntry) continue;
     if (place.gate && !surfaceGateAllows(place.gate, caller.role, caller.sections)) continue;
+    if (place.allows && !place.allows(caller.role)) continue;
     const to = placeHref(surface.path, place.link(record));
     if (!caller.opens(to)) continue;
     out.push({

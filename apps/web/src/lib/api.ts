@@ -119,7 +119,7 @@ async function onAccessChanged(): Promise<void> {
  * The API refused a genuine token because this sign-in owes its emailed code (INSTALLED-APP-PLAN IA-S1,
  * `requireAuth`'s 403). The session is GOOD and is kept — the same one is let in once the code is entered — so
  * this only takes the person to the page that asks for it. The router guard normally gets there first; this is
- * for a page that was already open when the refusal came. Since 0731 (Q-IA22) the week no longer ends in this
+ * for a page that was already open when the refusal came. Since 0732 (Q-IA22) the week no longer ends in this
  * refusal: the API ENDS the session at the week, which arrives as `access_changed` above and lands on the sign-in
  * page. A full navigation, once: the open page can do nothing until the code is given.
  */

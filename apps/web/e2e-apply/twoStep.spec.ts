@@ -13,8 +13,8 @@ import { ORIGIN } from "./stubApi";
  *
  * ── WHAT IT DOES NOT SEE ──────────────────────────────────────────────────────────────────────────
  * The email itself, and the database's week: those are `secondFactor.test.ts` (API) and
- * `two-step-email-codes.test.mjs` (0662, 0731). The stub keys the code to the browser's device header; this spec's
- * one token is one session, so that is the sign-in's code — 0731 (Q-IA22) binds it to the session, and the
+ * `two-step-email-codes.test.mjs` (0662, 0732). The stub keys the code to the browser's device header; this spec's
+ * one token is one session, so that is the sign-in's code — 0732 (Q-IA22) binds it to the session, and the
  * week then ends the session, which the matrix proves.
  */
 const b64url = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");

@@ -179,3 +179,5 @@ export * from "./tireSignal.js";
 export * from "./tireFrame.js";
 export * from "./tireStateSchema.js";
 export * from "./tirePoll.js";
+// ORC-T1 (trailers first): trailer air facts from the ATIS lamp, 7-way voltage and GPS speed (orchestrator-log 2026-12-06-ORC-T1-trailer-tire-data.md §5, §8).
+export * from "./trailerAir.js";

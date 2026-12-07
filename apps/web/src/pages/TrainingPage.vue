@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { AppTabs, useQueryState } from "@silvicom/ui";
+import { TRAINING_QUERY_KEYS } from "@silvicom/shared";
 import PageHeader from "@/components/ui/PageHeader.vue";
 import { useSessionStore } from "@/stores/session";
 import TrainingVideos from "@/features/training/TrainingVideos.vue";
@@ -27,7 +28,7 @@ const tabs = [
 ];
 /** Switching tab clears the other tab's search, filter, page and open film, which share the URL's names. */
 function setView(v: string) {
-  qs.set({ view: v === "send" || v === "progress" ? v : undefined, film: undefined, search: undefined, status: undefined, page: undefined });
+  qs.set({ view: v === "send" || v === "progress" ? v : undefined, film: undefined, search: undefined, status: undefined, [TRAINING_QUERY_KEYS.drivers]: undefined, page: undefined });
 }
 </script>
 

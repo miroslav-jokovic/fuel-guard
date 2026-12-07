@@ -184,3 +184,28 @@ hook-up refills and their median is 15 minutes or more. That picks 537632, 53702
 0–7-minute top-ups. "Refill never finishes" is the separate rule above. Both are maintenance cases, never a driver
 text. Recommended; the thresholds sit beside the code as named constants, and the replay table prints what each
 candidate picks.
+
+## 9. Build (owner: "proceed as proposed", 2026-12-06)
+
+| Step | What | State |
+|---|---|---|
+| **TA-1** | `packages/shared/src/samsara/trailerAir.ts`: the day's facts (`deriveTrailerAirDay`) and the 14-day verdict (`trailerAirVerdict`: `leak`, `refillNeverFinishes`). Migration 0731 adds `trailer_air_days`. | this merge |
+| **TA-2** | The trailer air job: each run re-derives the last two Central days, reading `atisLamp` + `trailerVoltage` for the lamp trailers and `gpsSpeed` only for trailers whose lamp lit (Samsara's `entityIds` filter, measured exact). A day costs 2 + 2 + ~1 requests. The first run backfills the 30 days Samsara keeps. | next |
+| **TA-3** | Maintenance cases from the verdict (one per trailer; closed by a FleetPal tire/ATIS job plus a verdict that clears), and the desk's `atis` rule retired (Q-T2). | after TA-2 has run a week |
+
+Replay of TA-1 over the study's 30 days (one Central day at a time, as the job will run). Last 14 days (11-22 → 12-05):
+`refillNeverFinishes` on R536320, 537025 and R539013; `leak` on 537632 (19 finished refills, median 87 min). First
+15 days: `leak` on 5370241 and 533758, and `refillNeverFinishes` on R536320, 539228, 537025, R539013, 537640 and
+537632. Across the 45 trailers with any finished refill in the last 14 days, the median refill is 2.6 min and the
+p90 is 7.5 min, so the 15-minute line sits clear of normal top-ups. A trailer's pattern changes within a month
+(537632 went from cut-short refills to measured ones), so the verdict is always over the newest 14 days.
+
+**TA-2 built (2026-12-06):** `apps/api/src/modules/samsara/trailerAirSync.ts`, kind `sync_trailer_air`, every 6 h
+(`SAMSARA_TRAILER_AIR_SYNC_HOURS`, 0 disables). A trailer gets a day's row when its lamp reported that day, and a
+lamp trailer with no 360 trailer row is counted as `unmapped` in the job's stats. Next, **TA-2b**: the Samsara feed
+health card and the freshness alarm get a `trailer_air` feed. After that, **TA-3** (cases).
+
+Dry run of the real job (TA-2) against live Samsara at 2026-12-06 23:00Z, with the database writes recorded and not
+sent: 30 days, 122 lamp trailers (1 unmapped), 3,577 trailer-days, 150 requests, ~10 min, 365 MB heap. Its 14-day
+verdict: `leak` on 537632 (19 finished refills, median 87 min); `refillNeverFinishes` on R536320, 537025, R539013 and
+537640. That matches the scratch replay above; 537640 is added because the window now runs through 12-06.
