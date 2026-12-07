@@ -2884,6 +2884,28 @@
         "why": "no rows in production 2026-09-21; bounded by the number of orgs."
       }
     },
+    "repair_work_orders": {
+      "module": "maintenance",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": 30,
+        "why": "one 360 repair work order per repair before FleetPal sees it (REPAIR-WORKER-PLAN RW-W1, D-RW24). Measured: 862 FleetPal work orders in 90 days (~10 a day, plan M1); 30 is the ceiling. Kept: the office's record of who approved which repair."
+      }
+    },
+    "repair_work_order_events": {
+      "module": "maintenance",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": 300,
+        "why": "append-only acts on a 360 repair work order (draft, edit, submit, bill, approve, reject, cancel, FleetPal ids, complete): ~8 per order x ~10 orders a day is ~80 a day; 300 is the ceiling. Kept with its order (RW-W1)."
+      }
+    },
     "part_stock": {
       "module": "maintenance",
       "layer": "core",

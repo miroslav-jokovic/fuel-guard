@@ -2400,6 +2400,20 @@ async function main() {
         `with v as (insert into vehicles (org_id, unit_number, fuel_type, tank_capacity_gal) values ('${org}', 'rls ' || gen_random_uuid(), 'diesel', 100) returning id) ` +
         `insert into tire_signal_episodes (org_id, vehicle_id, positions, kind, started_at, last_at) ` +
         `select '${org}', id, array['axle3tirefromleft1', 'axle3tirefromleft3'], 'flat', now() - interval '10 minutes', now() from v`,
+      // 0733 (RW-W1): a work order names exactly one drafter (a person or a run) and one unit of its kind —
+      // pair CHECKs the seeder's generic values cannot meet. Each names its own truck and its own person.
+      repair_work_orders: (org) =>
+        `with v as (insert into vehicles (org_id, unit_number, fuel_type, tank_capacity_gal) values ('${org}', 'rls ' || gen_random_uuid(), 'diesel', 100) returning id), ` +
+        `u as (insert into auth.users (email) values ('rls-' || gen_random_uuid() || '@example.test') returning id) ` +
+        `insert into repair_work_orders (org_id, unit_kind, vehicle_id, source, drafted_by_kind, drafted_by_user) ` +
+        `select '${org}', 'truck', v.id, 'person', 'user', u.id from v, u`,
+      repair_work_order_events: (org) =>
+        `with v as (insert into vehicles (org_id, unit_number, fuel_type, tank_capacity_gal) values ('${org}', 'rls ' || gen_random_uuid(), 'diesel', 100) returning id), ` +
+        `u as (insert into auth.users (email) values ('rls-' || gen_random_uuid() || '@example.test') returning id), ` +
+        `w as (insert into repair_work_orders (org_id, unit_kind, vehicle_id, source, drafted_by_kind, drafted_by_user) ` +
+        `select '${org}', 'truck', v.id, 'person', 'user', u.id from v, u returning id, drafted_by_user) ` +
+        `insert into repair_work_order_events (org_id, work_order_id, kind, to_status, actor_id) ` +
+        `select '${org}', w.id, 'drafted', 'draft', w.drafted_by_user from w`,
       // 0652: a file past `failed` must carry its kept copy (hash + storage path) — a two-column CHECK.
       pilot_sftp_files: (org) =>
         `insert into pilot_sftp_files (org_id, remote_path, remote_size, remote_mtime, kind, state, file_sha256, storage_path)
