@@ -1,0 +1,11 @@
+{
+ "exported_at": "2026-12-07T17:58:30.652Z",
+ "since": "2026-09-08",
+ "anonymisation": 1,
+ "invoices": 313,
+ "fixtures": 304,
+ "excluded": {
+  "no_file": 5,
+  "no_readable_file": 4
+ }
+}

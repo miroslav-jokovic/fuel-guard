@@ -1,0 +1,32 @@
+{
+ "name": "bill-6bb531989e93",
+ "about": "Outside repair bill on a trailer, 1 job, 1 file (jpeg)",
+ "input": {
+  "files": [
+   {
+    "file": "bill-6bb531989e93-0.jpg",
+    "format": "jpeg",
+    "content_type": "image/jpeg",
+    "bytes": 3529961,
+    "sha256": "1083f99a0c97fed238bae2a61400cb8f52bf2dcb9ba64a0bb27ed18bb8189b00"
+   }
+  ]
+ },
+ "expect": "typed_by_person",
+ "answer": {
+  "unit_kind": "trailer",
+  "unit": "U17ab078e82",
+  "vendor_location": "VL21e9c6bd80",
+  "invoice_number": "N6253e565e0",
+  "invoice_date": "2026-10-24",
+  "amount": 74.5,
+  "components": [
+   "017-001-000"
+  ],
+  "work_order_invoices": 1
+ },
+ "recorded": {
+  "source": "production",
+  "anonymisation": 1
+ }
+}

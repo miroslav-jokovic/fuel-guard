@@ -1,0 +1,32 @@
+{
+ "name": "bill-17cec4275d3d",
+ "about": "Outside repair bill on a trailer, 1 job, 1 file (pdf)",
+ "input": {
+  "files": [
+   {
+    "file": "bill-17cec4275d3d-0.pdf",
+    "format": "pdf",
+    "content_type": "application/pdf",
+    "bytes": 34935,
+    "sha256": "86712169cef0d708e089af46d18816d134c82d2747ba6095030f0731970e15b1"
+   }
+  ]
+ },
+ "expect": "typed_by_person",
+ "answer": {
+  "unit_kind": "trailer",
+  "unit": "U91525e8924",
+  "vendor_location": "VL68e8529a36",
+  "invoice_number": "Nc8b61dd37e",
+  "invoice_date": "2026-10-26",
+  "amount": 368.53,
+  "components": [
+   "014-014-000"
+  ],
+  "work_order_invoices": 1
+ },
+ "recorded": {
+  "source": "production",
+  "anonymisation": 1
+ }
+}
