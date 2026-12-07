@@ -338,6 +338,22 @@ jobs:
           echo "::error::${msg} Nothing was released. Check Supabase → Database → Backups, then re-run."
           exit 1
 
+      # Q-IA22 (2026-12-07): the Auth settings the sign-in rules lean on — no self sign-up, 12-character passwords,
+      # and the idle sign-out at the week a sign-in lasts — come from supabase/auth-settings.json, not the dashboard.
+      # Only the fields named there are sent, only the ones that differ, and they are read back. BEFORE the
+      # migrations: a refusal (a token without the right, a plan without the feature) stops the release with
+      # nothing changed. A rehearsal only says what it would set. Rollback and init leave them as they are.
+      - uses: actions/setup-node@v4
+        if: needs.plan.outputs.mode == 'nightly' || needs.plan.outputs.mode == 'hotfix'
+        with:
+          node-version: 22
+      - name: Supabase Auth settings as declared
+        if: needs.plan.outputs.mode == 'nightly' || needs.plan.outputs.mode == 'hotfix'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: node scripts/supabase-auth-settings.mjs "$([ "$DRY" = "true" ] && echo check || echo apply)"
+
       # Same CLI pin as migrate.yml. A rollback never touches the schema (D-REL9), and init ships nothing.
       - uses: supabase/setup-cli@v1
         if: needs.plan.outputs.mode == 'nightly' || needs.plan.outputs.mode == 'hotfix'

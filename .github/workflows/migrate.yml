@@ -125,3 +125,12 @@ jobs:
         run: supabase db push
       - name: Report the applied version
         run: supabase migration list --linked | tail -20
+      # Q-IA22: the same Auth settings a release puts on production (supabase/auth-settings.json), so staging signs
+      # people in and out by the same rules. After the migrations, so a refusal here never holds schema back.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Supabase Auth settings as declared
+        env:
+          SUPABASE_PROJECT_REF: ${{ secrets.STAGING_SUPABASE_PROJECT_REF }}
+        run: node scripts/supabase-auth-settings.mjs apply
