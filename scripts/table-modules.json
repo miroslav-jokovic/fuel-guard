@@ -1124,6 +1124,39 @@
         "why": "append-only evidence about a shop: what a dispatcher heard on a call and what the repair feedback said (REPAIR-SEARCH-PLAN RS2a, D-IRS7). ~150 breakdowns a month x ~3 calls x ~3 claims is ~45 rows a day; 200 is the ceiling. Kept: corrections are new claims, never deletions."
       }
     },
+    "overture_releases": {
+      "module": "overture",
+      "layer": "raw",
+      "lifecycle": {
+        "growth": "static",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": null,
+        "why": "one row per Overture release: at most one loading, one current and one previous (unique on state), so never more than three; a monthly release replaces the oldest (RW-S1a, REPAIR-SEARCH-PLAN RS4)."
+      }
+    },
+    "overture_places": {
+      "module": "overture",
+      "layer": "raw",
+      "lifecycle": {
+        "growth": "static",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": null,
+        "why": "Overture's US truck repair, tow and tire places of the current and previous release only (86,127 per release measured 2026-11-30, REPAIR-SEARCH \u00a71.4); a new release replaces the oldest at its flip, so the table holds two releases and does not grow with time or fleet (RW-S1a)."
+      }
+    },
+    "overture_localities": {
+      "module": "overture",
+      "layer": "raw",
+      "lifecycle": {
+        "growth": "static",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": null,
+        "why": "Overture's US localities of the current and previous release only (144,114 locality divisions measured 2026-12-07 in release 2026-11-18.0); replaced per release like overture_places, so it does not grow with time or fleet (RW-S1a)."
+      }
+    },
     "repair_shops": {
       "module": "roadrepair",
       "layer": "core",
@@ -4213,6 +4246,39 @@
         "partition": null,
         "budget_rows_per_day": null,
         "why": "new in 0643 (2026-11-24, P1): exactly one row (unique index on a constant): the org the gateway serves and its switches (D-BMR3, D-BMR12)."
+      }
+    },
+    "mail_gateway_list": {
+      "module": "broker-mail",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "fleet",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": null,
+        "why": "new in 0738 (2026-12-07, RW-M1, REPAIR-WORKER-PLAN D-RW22): one row per mailbox an admin added to, or removed from, the mail gateway's list; a handful per company (maintenance's mailbox, a few removals), grows with the office, never with time."
+      }
+    },
+    "mail_gateway_list_events": {
+      "module": "broker-mail",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "fleet",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": null,
+        "why": "new in 0738 (RW-M1): append-only audit of each change to the mail gateway's list, one row per admin act; a few a year per company. Kept as long as the list: it is the record of who decided whose mail 360 reads."
+      }
+    },
+    "mail_attachment_inbox": {
+      "module": "broker-mail",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": 50,
+        "why": "new in 0738 (RW-M1, Q-RW14 (a)): one row per PDF or image attachment of a repair_bills mailbox's new mail, on its way to document intake. About 400 outside bills in FleetPal's whole history (REPAIR-WORKER-PLAN §1.1); budgeted 50 a day. No retention rule: RW-M2's mover deletes each row the minute intake has it; a row older than that is a stuck mover, which a timed purge would hide by losing the bill."
       }
     },
     "training_courses": {

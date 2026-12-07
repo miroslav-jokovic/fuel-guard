@@ -180,7 +180,8 @@ for (const role of ["anon", "authenticated"]) {
   const checkValues = async (table, column) => {
     const def = (await db.query(
       `select pg_get_constraintdef(c.oid) d from pg_constraint c join pg_class t on t.oid = c.conrelid
-        where t.relname = $1 and c.contype = 'c' and pg_get_constraintdef(c.oid) like '%' || $2 || '%' || 'ANY%'`, [table, column])).rows[0]?.d ?? "";
+        where t.relname = $1 and c.contype = 'c' and pg_get_constraintdef(c.oid) like '%' || $2 || '%' || 'ANY%'
+        order by (c.conname = $1 || '_' || $2 || '_check') desc`, [table, column])).rows[0]?.d ?? ""; // 0740: the column's own CHECK first
     return [...def.matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1]).sort();
   };
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -188,10 +189,14 @@ for (const role of ["anon", "authenticated"]) {
   ok("BREAKDOWN_STATUSES is 0681's status CHECK", statuses.length > 0 && same(listOf("BREAKDOWN_STATUSES"), statuses), JSON.stringify(statuses));
   const reasons = await checkValues("breakdowns", "close_reason");
   ok("BREAKDOWN_CLOSE_REASONS is 0681's close_reason CHECK", reasons.length > 0 && same(listOf("BREAKDOWN_CLOSE_REASONS"), reasons), JSON.stringify(reasons));
-  const kinds = (await checkValues("breakdown_events", "kind")).filter((k) => k !== "opened");
-  ok("BREAKDOWN_ACTIONS is breakdown_events' kinds less `opened`", kinds.length > 0 && same(listOf("BREAKDOWN_ACTIONS"), kinds), JSON.stringify(kinds));
-  const origins = (await checkValues("breakdowns", "opened_from")).filter((o) => o !== "driver_app");
-  ok("OFFICE_BREAKDOWN_ORIGINS is opened_from less `driver_app`", origins.length > 0 && same(listOf("OFFICE_BREAKDOWN_ORIGINS"), origins), JSON.stringify(origins));
+  // 0740 (RW-R1): `signal` is a detector's event, never a person's act.
+  const kinds = (await checkValues("breakdown_events", "kind")).filter((k) => k !== "opened" && k !== "signal");
+  ok("BREAKDOWN_ACTIONS is breakdown_events' kinds less `opened` and `signal` (0740)", kinds.length > 0 && same(listOf("BREAKDOWN_ACTIONS"), kinds), JSON.stringify(kinds));
+  // 0740 (RW-R1): the detectors' origins are no office's to pick — read from their own CHECK, not restated.
+  const detectorDef = (await db.query(`select pg_get_constraintdef(oid) d from pg_constraint where conname = 'breakdowns_detector_origin_is_policy'`)).rows[0]?.d ?? "";
+  const detector = [...detectorDef.slice(0, detectorDef.indexOf("opened_by_policy")).matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1]);
+  const origins = (await checkValues("breakdowns", "opened_from")).filter((o) => o !== "driver_app" && !detector.includes(o));
+  ok("OFFICE_BREAKDOWN_ORIGINS is opened_from less `driver_app` and the detectors' origins (0740)", origins.length > 0 && same(listOf("OFFICE_BREAKDOWN_ORIGINS"), origins), JSON.stringify(origins));
 }
 
 await db.close();

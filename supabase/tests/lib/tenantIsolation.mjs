@@ -51,6 +51,9 @@ const NO_ORG_COLUMN = {
   weather_cache: "global weather cache shared across organizations, service-role only (0049)",
   ops_global_switch: "the one platform-wide orchestrator kill switch (ops.disabled) — stops every carrier's playbooks at once, so it has no tenant; one row, service-role only (0700, D-ORC11)",
   samsara_read_budget: "the Samsara read governor's token bucket per Samsara account (token digest) × tier, service-role only through two functions — the budget is the Samsara account's, not a tenant's (0708, Q-ORC20)",
+  overture_releases: "which Overture open-data release is loading, current and previous — the same for every carrier; service-role only (0739, RW-S1a)",
+  overture_places: "Overture's US truck repair, tow and tire places, open data shared across organizations; service-role only (0739, RW-S1a)",
+  overture_localities: "Overture's US locality points (city centres), open data shared across organizations; service-role only (0739, RW-S1a)",
   ads_market_wages: "global cache of public BLS wage series for the ads planner's market evidence, the same for every carrier; service-role only (0630, D-AD35)",
 };
 

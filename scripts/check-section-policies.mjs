@@ -90,6 +90,9 @@ const MODULE_SECTIONS = {
   // REPAIR-SEARCH-PLAN (0673, D-IRS6): breakdowns serve TWO sections — Maintenance and Dispatch — so no one
   // section owns the policy. Its tables carry no client policy (deny-all); the API checks either section.
   roadrepair: null,
+  // RW-S1a (0739, D-IRS10): Overture's open map layer is global collector data — no tenant, no section, no client
+  // policy (deny-all); read only by roadrepair through the API.
+  overture: null,
   // OPERATIONS-ORCHESTRATOR (0691, D-ORC3): the engine's tables are platform machinery — deny-all to every
   // client, read only through the admin-only settings API (manage("settings"), ORC-K4) and the runner.
   ops: null,

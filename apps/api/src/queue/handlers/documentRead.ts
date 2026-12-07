@@ -16,6 +16,7 @@ import { shippingDocumentReadGate } from "../../modules/hazmat/index.js";
 import { roadsideReportReadGate } from "../../modules/inspections/index.js";
 import { mvrReportReadGate } from "../../modules/recruiting/index.js";
 import { compliancePaperReadGate } from "../../modules/evidence/index.js";
+import { repairBillReadGate } from "../../modules/fleetpal/index.js";
 import type { JobHandler } from "../types.js";
 import { queueStopPlacardProposal } from "./stopPlacardProposal.js";
 
@@ -49,6 +50,7 @@ const gatesFor = (env: Env) =>
     roadside_inspection_report: async () => roadsideReportReadGate(env),
     compliance_paper: async () => compliancePaperReadGate(env),
     mvr_report: async () => mvrReportReadGate(env),
+    repair_bill: async () => repairBillReadGate(env),
   }) as const satisfies Record<DocumentProfileId, (...a: Parameters<ReadGateFor>) => ReturnType<ReadGateFor>>;
 const gateForEnv = (env: Env): ReadGateFor => (admin, orgId, profile) => gatesFor(env)[profile](admin, orgId);
 
