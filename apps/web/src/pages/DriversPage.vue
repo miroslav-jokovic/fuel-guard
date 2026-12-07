@@ -25,6 +25,7 @@ import DriverAccessModal from "@/features/roster/DriverAccessModal.vue";
 import DriverRosterTable from "@/features/roster/DriverRosterTable.vue";
 import DriverSelectionBar from "@/features/roster/DriverSelectionBar.vue";
 import DriverConsentBulkSend from "@/features/roster/DriverConsentBulkSend.vue";
+import DriverConsentAttestation from "@/features/roster/DriverConsentAttestation.vue";
 import ExportHistory from "@/features/compliance/ExportHistory.vue";
 import { DRIVER_ROSTER_COLUMNS } from "@/features/roster/driverRosterColumns";
 import ColumnPicker from "@/components/ui/ColumnPicker.vue";
@@ -326,6 +327,7 @@ async function onSubmit(input: DriverInput) {
         <!-- The signed consent form, emailed to every active driver who has not signed (ORC-CN1b, D-ORC80); the
              selection bar sends it to the ticked ones (CN1c). Outside the roster block: it is Dispatch's. -->
         <BaseButton v-if="canSendConsent" data-test="consent-bulk-open" @click="consentMode = 'unsigned'">Send consent forms</BaseButton>
+        <DriverConsentAttestation /><!-- D-ORC121: the owner's, admin-only; it decides who sees it -->
         <template v-if="session.can('roster')">
           <!-- Merging drivers is irreversible and granted by NAME (DRIVER_IDENTITY_ROLES, SP11), so a
                safety manager — who manages the roster — is not offered a button the API refuses. -->

@@ -20,7 +20,7 @@ const f = (o: Partial<ContactConsentFact>): ContactConsentFact =>
 
 describe("what a driver has agreed to now", () => {
   it("is nothing until asked, and a texts grant never answers for calls", () => {
-    expect(contactConsentNow([])).toEqual({ texts: "none", calls: "none", textsPhone: null, callsPhone: null });
+    expect(contactConsentNow([])).toEqual({ texts: "none", calls: "none", textsPhone: null, callsPhone: null, textsMethod: null, callsMethod: null });
     const now = contactConsentNow([f({})]);
     expect(contactAllowed(now, "texts", PHONE)).toBe(true);
     expect(contactAllowed(now, "calls", PHONE)).toBe(false);

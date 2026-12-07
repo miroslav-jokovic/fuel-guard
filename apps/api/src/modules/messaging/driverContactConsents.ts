@@ -11,8 +11,8 @@ import {
 
 /**
  * A driver's consent to texts and to automated calls (OPERATIONS-ORCHESTRATOR-PLAN D-ORC72b, ORC-CN0; table
- * `driver_contact_consents`, 0713). The one reader and the one writer: the portal (CN1) and, if Q-ORC45 keeps
- * it, the verbal button record grants through `recordDriverContactConsent`; the driver line's STOP and START
+ * `driver_contact_consents`, 0713). The one reader and the one writer: the portal (CN1), the verbal button and the
+ * owner's attestation (D-ORC121, `recordDriverContactConsents`) record grants here; the driver line's STOP and START
  * record through `answerLineStopOrStart`; the call channel (lane V) asks `readDriverContactConsents` for a
  * calls grant before it dials (D-ORC72e).
  *
@@ -70,13 +70,25 @@ export interface ContactConsentRecord {
   at: string;
 }
 
+const rowOf = (f: ContactConsentRecord) => ({
+  org_id: f.orgId, driver_id: f.driverId, phone: f.phone, channel: f.channel, state: f.state, method: f.method,
+  words: f.words, words_version: f.wordsVersion, recorded_by: f.recordedBy, ip: f.ip ?? null, user_agent: f.userAgent ?? null,
+  source_ref: f.sourceRef ?? null, recorded_at: f.at,
+});
+
 /** Records one fact. The table's CHECKs refuse a method that cannot say what `state` says (0713). */
 export async function recordDriverContactConsent(admin: SupabaseClient, f: ContactConsentRecord): Promise<void> {
-  const { error } = await admin.from("driver_contact_consents").insert({
-    org_id: f.orgId, driver_id: f.driverId, phone: f.phone, channel: f.channel, state: f.state, method: f.method,
-    words: f.words, words_version: f.wordsVersion, recorded_by: f.recordedBy, ip: f.ip ?? null, user_agent: f.userAgent ?? null,
-    source_ref: f.sourceRef ?? null, recorded_at: f.at,
-  });
+  const { error } = await admin.from("driver_contact_consents").insert(rowOf(f));
+  if (error) throw new Error(`driver_contact_consents: ${error.message}`);
+}
+
+/**
+ * Records many facts in ONE insert — the owner's attestation writes two per company driver (D-ORC121), ~400 rows,
+ * and one statement means they all stand or none do (a CHECK refusing one refuses the batch).
+ */
+export async function recordDriverContactConsents(admin: SupabaseClient, facts: readonly ContactConsentRecord[]): Promise<void> {
+  if (facts.length === 0) return;
+  const { error } = await admin.from("driver_contact_consents").insert(facts.map(rowOf));
   if (error) throw new Error(`driver_contact_consents: ${error.message}`);
 }
 

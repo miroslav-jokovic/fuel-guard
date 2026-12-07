@@ -26,6 +26,7 @@ const PLAN: DriverConsentBulkPlan = {
   withoutPhone: [{ driverId: "d-cal", name: "Cal Cole" }],
   waiting: 1,
   signed: 1,
+  agreed: 0,
 };
 const RESULT: DriverConsentBulkResult = { sent: 2, failed: [], notActive: [], emailCutOff: PLAN.emailCutOff, withoutEmail: PLAN.withoutEmail, withoutPhone: PLAN.withoutPhone };
 
@@ -52,7 +53,7 @@ const CONSENT: DriverConsentRosterResponse = {
 const planFor = (scope: DriverConsentBulkScope): DriverConsentBulkPlan =>
   scope.scope === "unsigned"
     ? PLAN
-    : { toSend: DRIVERS.filter((d) => scope.driverIds.includes(d.id)).map((d) => ({ driverId: d.id, name: d.full_name })), notActive: [], withoutEmail: [], emailCutOff: [], withoutPhone: [], waiting: 0, signed: 0 };
+    : { toSend: DRIVERS.filter((d) => scope.driverIds.includes(d.id)).map((d) => ({ driverId: d.id, name: d.full_name })), notActive: [], withoutEmail: [], emailCutOff: [], withoutPhone: [], waiting: 0, signed: 0, agreed: 0 };
 
 async function stub(page: Page, role = "admin") {
   const sends: DriverConsentBulkScope[] = [];

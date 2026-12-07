@@ -34,9 +34,15 @@ describe("driverConsentFormStatus", () => {
 });
 
 const d = (name: string, o: Partial<DriverConsentBulkCandidate> = {}): DriverConsentBulkCandidate =>
-  ({ driverId: name, name, active: true, email: `${name}@x.test`, emailSource: null, hasPhone: true, status: "not_sent", ...o });
+  ({ driverId: name, name, active: true, email: `${name}@x.test`, emailSource: null, hasPhone: true, status: "not_sent", agreed: false, ...o });
 
 describe("planDriverConsentBulk", () => {
+  it("a driver who already agreed — the owner's attestation, a yes by phone — is counted, not asked to sign (D-ORC121)", () => {
+    const plan = planDriverConsentBulk([d("amy", { agreed: true }), d("oli")]);
+    expect(plan.toSend.map((x) => x.name)).toEqual(["oli"]);
+    expect(plan.agreed).toBe(1);
+  });
+
 
   it("sends to the not-asked, the failed and the expired; names those without an email or a phone; counts the rest", () => {
     const plan = planDriverConsentBulk([

@@ -15,7 +15,8 @@ const line = computed(() => {
   if (!r) return null;
   if (r.progress === "agreed") {
     const what = [r.texts === "granted" && "Texts", r.calls === "granted" && "Calls"].filter(Boolean).join(" · ");
-    return r.agreedBy === "form" && r.signedAt ? `${what} · signed ${formatDate(r.signedAt)}` : `${what} · by phone`;
+    if (r.agreedBy === "form" && r.signedAt) return `${what} · signed ${formatDate(r.signedAt)}`;
+    return r.agreedBy === "attested" ? `${what} · company driver, on file` : `${what} · by phone`;
   }
   if (r.progress === "opened" && r.openedAt) return `Opened ${formatDate(r.openedAt)}`;
   if (r.progress === "sent" && r.sentAt) return `Emailed ${formatDate(r.sentAt)}`;

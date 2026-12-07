@@ -38,8 +38,12 @@ export interface DriverLineTexter {
   /** Is the driver-operations number configured on this server at all. */
   available(env: Env): boolean;
   state(admin: SupabaseClient, orgId: string, phone: string): Promise<DriverNumberState>;
-  /** Record the office's word that the number agreed. A stopped number stays stopped. */
-  agree(admin: SupabaseClient, orgId: string, phone: string, actorId: string, now: Date): Promise<DriverNumberState>;
+  /**
+   * Record the office's word that the number agreed. A stopped number stays stopped. `consent` is the words agreed
+   * to when they are not the filed script's (`DRIVER_TEXT_CONSENT`) — the owner's attestation (D-ORC121) — so the
+   * line's row keeps what was actually agreed.
+   */
+  agree(admin: SupabaseClient, orgId: string, phone: string, actorId: string, now: Date, consent?: { text: string; version: string }): Promise<DriverNumberState>;
   /** Text an agreed number, inside the hours that are civil everywhere in the US. */
   send(admin: SupabaseClient, env: Env, orgId: string, phone: string, body: string, now: Date, ledger?: DriverLineLedger): Promise<DriverLineSendResult>;
   /**
@@ -153,12 +157,12 @@ export const driverLineTexter = (zonesOf: DriverLineZones): DriverLineTexter => 
 
   state: driverNumberState,
 
-  async agree(admin, orgId, phone, actorId, now) {
+  async agree(admin, orgId, phone, actorId, now, consent = DRIVER_TEXT_CONSENT) {
     const existing = await readNumber(admin, orgId, phone);
     if (existing) return stateOf(existing);
     const { data, error } = await admin
       .from("driver_text_numbers")
-      .insert({ org_id: orgId, phone, agreed_at: now.toISOString(), agreed_by: actorId, consent_text: DRIVER_TEXT_CONSENT.text })
+      .insert({ org_id: orgId, phone, agreed_at: now.toISOString(), agreed_by: actorId, consent_text: consent.text })
       .select("id")
       .single();
     // Two sends for one number at once: the other one's row stands, and it says the same thing.
@@ -170,7 +174,7 @@ export const driverLineTexter = (zonesOf: DriverLineZones): DriverLineTexter => 
       action: "driver_texts.agreed",
       entity: "driver_text_numbers",
       entityId: (data as { id: string }).id,
-      meta: { phone: redactNumber(phone), consentVersion: DRIVER_TEXT_CONSENT.version },
+      meta: { phone: redactNumber(phone), consentVersion: consent.version },
     });
     return "agreed";
   },

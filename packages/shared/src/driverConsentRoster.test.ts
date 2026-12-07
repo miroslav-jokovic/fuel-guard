@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { DRIVER_CONSENT_SECTIONS, driverConsentProgress, driverConsentRank, matchesDriverConsentFilter, type DriverConsentProgress } from "./driverConsentRoster.js";
+import { DRIVER_CONSENT_SECTIONS, driverConsentProgress, driverConsentRank, driverConsentRosterRow, matchesDriverConsentFilter, type DriverConsentProgress } from "./driverConsentRoster.js";
 import { sectionAccess } from "./auth.js";
 import type { ContactConsentNow } from "./driverContactConsent.js";
 import type { DriverConsentLinkFacts } from "./driverConsentForm.js";
 
 const NOW = new Date("2026-12-06T12:00:00Z");
-const none: ContactConsentNow = { texts: "none", calls: "none", textsPhone: null, callsPhone: null };
+const none: ContactConsentNow = { texts: "none", calls: "none", textsPhone: null, callsPhone: null, textsMethod: null, callsMethod: null };
 const link = (over: Partial<DriverConsentLinkFacts> = {}): DriverConsentLinkFacts => ({
   createdAt: "2026-12-01T00:00:00Z", expiresAt: "2026-12-31T00:00:00Z", openedAt: null, signedAt: null,
   email: { to: "a@x.test", at: "2026-12-01T00:00:00Z", ok: true }, ...over,
@@ -15,6 +15,14 @@ describe("a driver's consent progress on the Drivers list (ORC-CN4)", () => {
   it("a grant on either channel is agreed, whatever the form says — a yes by phone counts as finished", () => {
     expect(driverConsentProgress({ ...none, texts: "granted" }, null, NOW)).toBe("agreed");
     expect(driverConsentProgress({ ...none, calls: "granted" }, link(), NOW)).toBe("agreed");
+  });
+
+  it("an agreement is told apart by how it was given: the form, the owner's attestation (D-ORC121), else by phone", () => {
+    const granted = { ...none, texts: "granted" as const, textsPhone: "+17085550100" };
+    expect(driverConsentRosterRow("d", { ...granted, textsMethod: "attested" }, null, NOW).agreedBy).toBe("attested");
+    expect(driverConsentRosterRow("d", { ...granted, textsMethod: "verbal" }, null, NOW).agreedBy).toBe("phone");
+    expect(driverConsentRosterRow("d", { ...granted, textsMethod: "attested" }, link({ signedAt: "2026-12-02T00:00:00Z" }), NOW).agreedBy).toBe("form");
+    expect(driverConsentRosterRow("d", { ...none, texts: "revoked", textsMethod: "sms_stop" }, null, NOW).agreedBy).toBeNull();
   });
 
   it("nothing granted and a channel withdrawn is said no, not a driver to chase", () => {

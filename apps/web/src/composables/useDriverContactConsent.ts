@@ -1,6 +1,6 @@
 import { computed, type Ref } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
-import type { DriverConsentRosterResponse, DriverConsentBulkPlan, DriverConsentBulkResult, DriverConsentBulkScope, DriverConsentFormState, DriverConsentLinkView, DriverContactConsentView, RecordOfficeStopRequest, RecordVerbalConsentRequest } from "@silvicom/shared";
+import type { DriverAttestationPlan, DriverAttestationResult, RecordEmploymentAttestationRequest, DriverConsentRosterResponse, DriverConsentBulkPlan, DriverConsentBulkResult, DriverConsentBulkScope, DriverConsentFormState, DriverConsentLinkView, DriverContactConsentView, RecordOfficeStopRequest, RecordVerbalConsentRequest } from "@silvicom/shared";
 import { apiFetch } from "@/lib/api";
 
 /**
@@ -120,6 +120,35 @@ export function useSendConsentForms() {
     mutationFn: async (scope: DriverConsentBulkScope): Promise<DriverConsentBulkResult> => {
       const res = await apiFetch<DriverConsentBulkResult>("/api/driver-consent/forms/send", { method: "POST", body: scope });
       if (!res.ok || !res.data) throw new Error(res.error?.message ?? "The forms were not sent.");
+      return res.data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["driver-consent"] }),
+  });
+}
+
+/**
+ * D-ORC121: the owner records the consent company drivers already gave. The plan names every active driver and where
+ * they fall; read fresh each time the dialog opens (`open`), and the record re-plans on the API anyway.
+ */
+export function useAttestationPlan(open: Ref<boolean>) {
+  return useQuery({
+    queryKey: ["driver-consent", "attest", "plan"] as const,
+    enabled: open,
+    staleTime: 0,
+    queryFn: async (): Promise<DriverAttestationPlan> => {
+      const res = await apiFetch<DriverAttestationPlan>("/api/driver-consent/attest/plan", { method: "POST" });
+      if (!res.ok || !res.data) throw new Error(res.error?.message ?? "Could not count the drivers.");
+      return res.data;
+    },
+  });
+}
+
+export function useRecordAttestation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: RecordEmploymentAttestationRequest): Promise<DriverAttestationResult> => {
+      const res = await apiFetch<DriverAttestationResult>("/api/driver-consent/attest", { method: "POST", body });
+      if (!res.ok || !res.data) throw new Error(res.error?.message ?? "Nothing was recorded.");
       return res.data;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["driver-consent"] }),
