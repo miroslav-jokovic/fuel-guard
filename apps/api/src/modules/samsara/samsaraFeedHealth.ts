@@ -72,6 +72,8 @@ const FEED_JOB_KIND: Partial<Record<SamsaraFeedId, JobKind>> = {
   odometer: "sync_odometer",
   hos: "sync_hos",
   idle: "sync_idle",
+  // ORC-T1 TA-2b: the trailer air tier records each run under its own kind (trailerAirSync.ts `startTrailerAirTier`).
+  trailer_air: "sync_trailer_air",
 };
 
 /**
@@ -102,6 +104,8 @@ export function samsaraFeedCadences(env: Env): Record<SamsaraFeedId, number> {
     tires: env.SAMSARA_TIRES_SYNC_MINUTES * MIN_MS,
     // ORC-P3: the trailer tire lamps are read inside the warning desk's tick, on its fixed interval.
     atis: SAMSARA_WARNINGS_INTERVAL_MS,
+    // ORC-T1 TA-2b: the trailer air tier, gated on the same zero by `startSamsaraScheduler`.
+    trailer_air: env.SAMSARA_TRAILER_AIR_SYNC_HOURS * HOUR_MS,
   };
 }
 

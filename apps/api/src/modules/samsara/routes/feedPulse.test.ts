@@ -67,7 +67,7 @@ interface JobFixture {
 
 /** Every tier delivered five minutes ago, so a test only has to state the one feed it is about. */
 const HEALTHY: JobFixture[] = [
-  "sync_stats", "sync_vehicles", "sync_driver_scores", "sync_ifta", "sync_odometer", "sync_hos", "sync_idle",
+  "sync_stats", "sync_vehicles", "sync_driver_scores", "sync_ifta", "sync_odometer", "sync_hos", "sync_idle", "sync_trailer_air",
 ].map((kind) => ({ kind, status: "done", error: null, created_at: minsAgo(5), finished_at: minsAgo(5), stats: null }));
 
 let rec: SupabaseRecorder;

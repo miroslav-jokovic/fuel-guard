@@ -189,8 +189,9 @@ candidate picks.
 
 | Step | What | State |
 |---|---|---|
-| **TA-1** | `packages/shared/src/samsara/trailerAir.ts`: the day's facts (`deriveTrailerAirDay`) and the 14-day verdict (`trailerAirVerdict`: `leak`, `refillNeverFinishes`). Migration 0731 adds `trailer_air_days`. | this merge |
-| **TA-2** | The trailer air job: each run re-derives the last two Central days, reading `atisLamp` + `trailerVoltage` for the lamp trailers and `gpsSpeed` only for trailers whose lamp lit (Samsara's `entityIds` filter, measured exact). A day costs 2 + 2 + ~1 requests. The first run backfills the 30 days Samsara keeps. | next |
+| **TA-1** | `packages/shared/src/samsara/trailerAir.ts`: the day's facts (`deriveTrailerAirDay`) and the 14-day verdict (`trailerAirVerdict`: `leak`, `refillNeverFinishes`). Migration 0731 adds `trailer_air_days`. | merged (#3118) |
+| **TA-2** | The trailer air job: each run re-derives the last two Central days, reading `atisLamp` + `trailerVoltage` for the lamp trailers and `gpsSpeed` only for trailers whose lamp lit (Samsara's `entityIds` filter, measured exact). A day costs 2 + 2 + ~1 requests. The first run backfills the 30 days Samsara keeps. | merged (#3118) |
+| **TA-2b** | The freshness card's `trailer_air` feed, judged by the job's own `sync_trailer_air` runs. | this merge |
 | **TA-3** | Maintenance cases from the verdict (one per trailer; closed by a FleetPal tire/ATIS job plus a verdict that clears), and the desk's `atis` rule retired (Q-T2). | after TA-2 has run a week |
 
 Replay of TA-1 over the study's 30 days (one Central day at a time, as the job will run). Last 14 days (11-22 → 12-05):
@@ -209,3 +210,17 @@ Dry run of the real job (TA-2) against live Samsara at 2026-12-06 23:00Z, with t
 sent: 30 days, 122 lamp trailers (1 unmapped), 3,577 trailer-days, 150 requests, ~10 min, 365 MB heap. Its 14-day
 verdict: `leak` on 537632 (19 finished refills, median 87 min); `refillNeverFinishes` on R536320, 537025, R539013 and
 537640. That matches the scratch replay above; 537640 is added because the window now runs through 12-06.
+
+**TA-2b built (2026-12-07):** `trailer_air` joins the Samsara feed catalogue (`packages/shared/src/samsara/feedHealth.ts`)
+as its own feed, not as `atis`: the warning desk reads the lamp every 5 minutes, and that read can stay fresh while the
+6-hourly job that turns the lamp into leak figures has stopped. It is judged by its own job rows
+(`samsaraFeedHealth.ts`): a run skipped for want of a Samsara token is not a delivery, and a refused run reads
+`failing` with Samsara's error. Its bound is cadence-derived, 3 × 6 h = 18 h, so the freshness card shows it late and
+it **never emails**: only an owner-ruled bound may page (Q-SAM1), and adding one is a decision (Q-T4). The orchestrator
+also gains the fact source `samsara_trailer_air` (D-ORC36 derives sources from the catalogue), which TA-3's playbook
+reads so a stopped job holds the trailer cases instead of judging on old figures.
+
+- **Q-T4 — Should a stopped trailer air job email the office?** (a) Rule a 24-hour bound (recommended: the verdict is
+  over 14 days, so a day's delay changes nothing, but a job dead for a day means the leak list is going stale unnoticed;
+  24 h is four missed runs, so one slow Samsara night does not page); (b) no bound, the card only, like the truck tire
+  and trailer lamp feeds today; (c) the owner's number.
