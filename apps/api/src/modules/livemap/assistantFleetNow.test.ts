@@ -66,8 +66,8 @@ describe("fleet_now — the live map's board, counted by its own states", () => 
   it("lists the trucks in the state asked, with the map's own facts", async () => {
     const out = (await assistantFleetNow({} as never, ORG, { state: "moving", limit: 2 })) as Out;
     expect(out.trucks).toEqual([
-      { unit: "748", driver: "ANA", state: "moving", speed_mph: 0, location: "Near 748", position_age_seconds: 10, in_shop: false, load: null, next_stop: null },
-      { unit: "751", driver: "BEN", state: "moving", speed_mph: 61, location: "Near 751", position_age_seconds: 10, in_shop: false, load: "L-100", next_stop: "Joliet, IL" },
+      { unit: "748", driver: "ANA", state: "moving", speed_mph: 0, location: "Near 748", position_age_seconds: 10, in_shop: false, load: null, next_stop: null, fuel_percent: null, fuel_read_at: null },
+      { unit: "751", driver: "BEN", state: "moving", speed_mph: 61, location: "Near 751", position_age_seconds: 10, in_shop: false, load: "L-100", next_stop: "Joliet, IL", fuel_percent: null, fuel_read_at: null },
     ]);
     expect(out.trucks_note).toBe("2 of 3 moving trucks listed.");
   });
@@ -75,5 +75,18 @@ describe("fleet_now — the live map's board, counted by its own states", () => 
   it("ignores a state the map does not have rather than guessing one", async () => {
     const out = (await assistantFleetNow({} as never, ORG, { state: "driving" })) as Out;
     expect(out.trucks).toBeUndefined();
+  });
+
+  it("answers named trucks whatever their state, with the board's fuel, and names a unit the map does not hold (D-AIN14)", async () => {
+    // "is 748 moving" (2026-11-13) and "fuel level on 639" (2026-12-07) were both asked and neither answered.
+    readLiveMapBoardCached.mockResolvedValueOnce({
+      ...BOARD,
+      vehicles: BOARD.vehicles.map((x) => (x.unitNumber === "748" ? { ...x, fuel: { percent: 89, at: "2026-11-10T18:45:00Z" } } : x)),
+    });
+    const out = (await assistantFleetNow({} as never, ORG, { units: ["748", "999"], state: "moving" })) as Out;
+    expect(out.trucks).toEqual([expect.objectContaining({ unit: "748", fuel_percent: 89, fuel_read_at: "2026-11-10T18:45:00Z" })]);
+    expect(out.trucks_not_on_map).toEqual(["999"]);
+    // The fleet's counts still come with it, so "and the rest of the fleet?" needs no second call.
+    expect(out.by_state).toBeDefined();
   });
 });

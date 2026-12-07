@@ -164,6 +164,7 @@ rewrite D-ARC1 and D-PH1 already ruled against.
 | **D-AIN11** | **AI off = product works.** Every capability is a plain function the page calls; the assistant and readers degrade to "unavailable" and manual entry; no page waits on a model. Kill switches already exist and are not rebuilt (*amended at AIN-0, measured*): per role/person the `ask-ai` surface (`routes/ai.ts`, `requireSurface`); per org the document-reading entitlement and kill switch (0451 `reading_disabled`) and ads' `kill_switch` (0537); platform-wide, unsetting `ANTHROPIC_API_KEY` — every caller goes through `anthropicClient(env)` and the request paths already degrade on a missing key. An `AI_DISABLED` variable would need the same redeploy, so it would add nothing. | Provider outage, cost cap, or incident. |
 | **D-AIN12** | **Sequenced behind the platform lane (D-PH11).** AIN-0–AIN-3 are refactors inside existing modules + `packages/shared` (no new module, no new table except `ai_runs`), so they may run beside Phases 0–2. AIN-4+ (writes, policies, outbox) waits for PH-62 and, for anything reachable by an external client, D-PH4. | Respect the owner's ordering ruling. |
 | **D-AIN13** | **A general data tool: the model composes its own query over a dataset (owner ruling 2026-11-30, Q-AIN11).** `query_data`: filter, group, count/sum/avg/min/max/count-distinct (each optionally conditioned), ratios, having, sort, ≤50 rows, ≤366 days. The model sends a STRUCTURE, never SQL; fields are checked against the dataset's catalogue before any read; each dataset is its owning module's org-scoped read of rows; a field not in a catalogue does not exist (D-AI7's list pinned out). Engine pure in shared (`assistantDataQuery.ts`); first dataset `fuel_fills` = `fuel_spend_lines`. **Amends D-AIN4:** the page rule now binds only figures with ONE official definition (fuel spend totals, price per gallon, MPG, cost per mile, IFTA) — those stay their page tools' and the dataset says so; `ASSISTANT_PAGELESS_CAPABILITIES = [query_data]` is the one exception and widening it is an owner ruling. | The owner: "answer all questions it can reach in our database", "without hardcoded rules". One tool per question shape never gets there. |
+| **D-AIN14** | **"Any question" is a COVERAGE target, not a new grant (owner 2026-12-07).** Who may ask about what stays derived from the permissions page: each dataset and page tool is gated by its page (`assistantDatasetsFor`, `callerMayUseTool`), so the admin, who reaches every page, already reaches every answer there is, and every other role reaches exactly the pages Settings → Permissions gives them (per role and per person). What the admin could not ask on 2026-12-07 ("what is fuel level for 848") was a page with no dataset, so the work is datasets. `packages/shared/src/assistantCoverage.ts` makes it countable: every sidebar page is ANSWERED (derived from the tools and datasets naming it), a GAP (written, with what would answer it), or holds NO RECORDS — pinned by "every page is answered, a gap, or holds no records". Measured at the slice that added it: 57 pages, 14 answered, 33 gaps, 10 hold no records. | The owner: "respond to any question based on role and permission; admin should be able to ask any question". A second gate for the AI would be a second source of truth beside the matrix. |
 
 ## 7. Target architecture
 
@@ -455,6 +456,20 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   both use; (c) leave alerts out of `query_data` (the `count_signal` tool already counts them).
   **Recommend (a):** the smallest change that leaves one definition, no new route for the page to adopt.
   Cost: about a day with the hook's tests. **RULED 2026-12-01: (a).**
+- **Q-AIN15 — AI access tiers, assigned per person in Settings (owner 2026-12-07: "maybe we should create access tiers for AI and assign them to users in settings")?**
+  Measured first: what a person may ASK about is already per person. Every dataset and tool is gated by
+  its page (D-AIN14), and Settings → Permissions already sets each section per role AND per person
+  (SURFACE-ENTITLEMENTS S6), including the `ask-ai` surface itself (Ask 360 on or off for one person).
+  Candidates: (a) tiers that decide WHICH DATA the AI may read (e.g. Basic / Operations / Full) — a second
+  list beside the section matrix: a person given Fuel on the permissions page but "Basic" AI would see
+  fuel on the page and be refused it in chat, or the reverse would hand the chat data the page refuses;
+  this is the "hand-written role list beside a derived matrix" CLAUDE.md names as a workaround;
+  (b) no data tiers — the AI follows the permissions page, and per-person control is the existing
+  `ask-ai` switch plus the section overrides; (c) (b) plus a tier for what is genuinely the AI's own and
+  not a page's: a per-person monthly spend cap (today the cap is per carrier, Q-AI1 $50) and, only if
+  Q-AI6 is ever reopened, whether the AI may ACT (writes) or only report.
+  **Recommend (b) now, (c)'s spend cap only if one person's use is seen to crowd the carrier's cap**
+  (`ai_assistant_usage` has `user_id`, so it can be read per person before anything is built).
 - **Q-AIN7 — the HOS-availability and hazmat-eligibility capabilities (§8): plan them now?**
   **Recommend: one plan each, after PH-60 shows dispatch minutes justify them.**
 
@@ -661,3 +676,18 @@ figure" (D-AIN4) — every tool added before them is a tool to migrate.
   fleet/safety manager, dispatcher, auditor, recruiter (driver papers), technician (truck and trailer
   papers); not the accountant. Eval on production, 3 of 3, $0.004. Driver papers work the moment they are
   filed — nothing more to build for the year-end upload.
+- 2026-12-07 — **D-AIN14: coverage ledger, `trucks` dataset (seventh), `fleet_now` answers named trucks.**
+  Production's last 30 days of questions read first: on 12-07 the office asked the fuel level of 639, 848
+  and 825 five ways; Ask 360 called `query_data`, `fleet_now` and `fuel_report` and answered with fuel
+  bought, then "if it shows in samsara why cant you see it here". The level was in `vehicles` (639 89%,
+  848 54%, 825 56%, read minutes earlier; 138 of 216 active trucks read within the hour) and on the
+  Vehicles page; no dataset described a truck. `roster/assistantTrucksDataset.ts`: one row per truck as
+  of now, the Vehicles page's columns (make/model/year, status, driver, fuel % and its age, tank, estimated
+  gallons only where a tank is entered — 825 and 848 carry 0 — odometer, APU, annual, registration, PM),
+  gated by Vehicles (`equipment` view): the technician gains `query_data` with it, the recruiter does not.
+  No position in it: that is the live map's, behind `dispatch`. `fleet_now` takes `units` ("is 748
+  moving", 11-13, unanswered) and returns the board's fuel pair. `assistantCoverage.ts` ledger: 14 of 57
+  sidebar pages answered, 33 gaps, 10 hold no records. Q-AIN15 (AI tiers) opened with a recommendation.
+  Next gaps, by questions asked: trailers, maintenance follow-ups (fault codes/PM), driver scores,
+  tolls, users and the audit log; then an honest "could not answer" outcome on `ai_assistant_usage`
+  (12-07's failed answers were all recorded `answered`).

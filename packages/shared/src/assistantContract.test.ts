@@ -74,7 +74,8 @@ describe("assistantToolsFor — every role, every tool, from the section matrix"
     expect(assistantToolsFor("recruiter", null, ALL_MODULES)).toEqual(["query_data", "driver_file_expirations", "recruiting_counts", "open_view", "find_documents"]);
     // R6b: the technician's first tool is the truck page's repair bills, because the matrix lets them open it.
     // …and the truck's and trailer's papers (`equipment` view), the annual inspection a shop reprints.
-    expect(assistantToolsFor("technician", null, ALL_MODULES)).toEqual(["annual_inspections_due", "maintenance_cost", "find_documents"]);
+    // D-AIN14 (2026-12-07): and `query_data`, for its `trucks` dataset, gated by the Vehicles page they open.
+    expect(assistantToolsFor("technician", null, ALL_MODULES)).toEqual(["query_data", "annual_inspections_due", "maintenance_cost", "find_documents"]);
     // A dispatcher sees fuel (view) and roster/equipment (view) but not safety: no idling or driver scores.
     const dispatcher = assistantToolsFor("dispatcher", null, ALL_MODULES);
     expect(dispatcher).toContain("fuel_report");
@@ -142,10 +143,12 @@ describe("assistantToolsFor — every role, every tool, from the section matrix"
 
   it("query_data is gated per dataset, by each dataset's page, and has no page of its own", () => {
     expect(ASSISTANT_TOOL_ACCESS.query_data).toEqual([]);
-    // The technician opens no dataset's page; the recruiter opens Drivers, so the driver files are theirs.
-    expect(callerMayUseTool("technician", null, ALL_MODULES, "query_data")).toBe(false);
+    // A technician narrowed off Vehicles opens no dataset's page; the recruiter opens Drivers, so the driver
+    // files are theirs; the technician opens Vehicles, so the trucks are theirs (D-AIN14).
+    expect(callerMayUseTool("technician", { equipment: "none" }, ALL_MODULES, "query_data")).toBe(false);
+    expect(callerMayUseTool("technician", null, ALL_MODULES, "query_data")).toBe(true);
     expect(callerMayUseTool("recruiter", null, ALL_MODULES, "query_data")).toBe(true);
-    expect(callerMayUseTool("accountant", { fuel: "none" }, ALL_MODULES, "query_data")).toBe(false);
+    expect(callerMayUseTool("accountant", { fuel: "none", equipment: "none" }, ALL_MODULES, "query_data")).toBe(false);
     expect(ASSISTANT_TOOL_PAGE.query_data).toBeNull();
   });
 
