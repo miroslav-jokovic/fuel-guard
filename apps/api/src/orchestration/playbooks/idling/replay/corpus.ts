@@ -50,7 +50,7 @@ export const ANONYMISATION_VERSION = 2;
 /**
  * D-ORC59 (2) and D-ORC76's Shadow measure: a stop "stopped on its own" when the engine went off or the truck moved
  * within this many minutes of the first would-text. One home, read by the export below and by the outcome labels
- * (`labelScore.ts`, Q-ORC54), so the Shadow comparison and the labelled set cannot measure two different things.
+ * (`labelScore.ts`, D-ORC120), so the Shadow comparison and the labelled set cannot measure two different things.
  */
 export const STOPPED_ON_ITS_OWN_MIN = 15;
 /** No anonymised position may fall in here (lint:agent-fixtures reads this box from this file). */
