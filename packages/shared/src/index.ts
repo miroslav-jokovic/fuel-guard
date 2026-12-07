@@ -79,6 +79,7 @@ export * from "./assistantStreamContract.js";
 export * from "./assistantViews.js";
 export * from "./assistantDataQuery.js";
 export * from "./assistantDatasets.js";
+export * from "./assistantCoverage.js";
 export * from "./fuelAlertsList.js";
 export * from "./documentDownloadAccess.js";
 export * from "./fuelProblemsLinkContract.js";
