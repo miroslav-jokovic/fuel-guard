@@ -3,7 +3,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { createPinia, setActivePinia } from "pinia";
 import { computed, ref, type Ref } from "vue";
-import type { RoadsideFeed, RoadsideInspectionDto, RoadsideInspectionWorkDto } from "@silvicom/shared";
+import { roadsideInspectionsToQuery, type RoadsideFeed, type RoadsideInspectionDto, type RoadsideInspectionWorkDto } from "@silvicom/shared";
 import { ROUTE_TABLE } from "@/router/table";
 
 /**
@@ -42,6 +42,10 @@ vi.mock("@/features/roadside/useRoadsideInspections", async () => {
 });
 vi.mock("@/composables/useOrgTimezone", () => ({
   useOrgTimezone: () => ({ zone: computed(() => "America/Los_Angeles"), isResolved: computed(() => true) }),
+}));
+// The Units filter's menu: trucks, then trailers.
+vi.mock("@/composables/useRosterOptions", () => ({
+  useUnitOptions: () => computed(() => [{ value: "v848", label: "848" }, { value: "v1848", label: "1848" }, { value: "t848", label: "Trailer 848" }]),
 }));
 let canManageSafety = true;
 vi.mock("@/stores/session", () => ({ useSessionStore: () => ({ can: () => canManageSafety, canView: () => true }) }));
@@ -101,6 +105,24 @@ describe("roadside inspections", () => {
     const hazmat = await page("/roadside-inspections?view=all&from=2026-07-15&to=2026-10-12&oos=hazmat");
     expect(hazmat.text()).toContain("1 roadside inspection");
     expect(hazmat.findAll("[data-test='oos']").map((c) => c.text())).toEqual(["Vehicle · Hazmat"]);
+  });
+
+  it("narrows to one of our units by its roster id, so truck 848 is neither 1848 nor trailer 848 (Q-SB5)", async () => {
+    const unit = (companyNumber: string, ids: { vehicleId?: string; trailerId?: string }, kind: "tractor" | "trailer" = "tractor") =>
+      ({ seq: 1, kind, companyNumber, plate: null, plateState: null, matched: true, vehicleId: ids.vehicleId ?? null, trailerId: ids.trailerId ?? null });
+    inspections.value = [
+      insp("1", [0, 0, 0], { units: [unit("848", { vehicleId: "v848" })] }),
+      insp("2", [0, 0, 0], { units: [unit("1848", { vehicleId: "v1848" })] }),
+      insp("3", [0, 0, 0], { units: [unit("848", { trailerId: "t848" }, "trailer")] }),
+      // Printed 848 but not tied to our roster (D-IC7): nobody's as far as anybody knows.
+      insp("4", [0, 0, 0], { units: [{ ...unit("848", {}), matched: false }] }),
+    ];
+    const w = await page(`/roadside-inspections?${new URLSearchParams(roadsideInspectionsToQuery({ unitIds: ["v848"] }))}`);
+    expect(w.text()).toContain("1 roadside inspection");
+    expect(w.text()).toContain("IL1");
+    const trailer = await page(`/roadside-inspections?${new URLSearchParams(roadsideInspectionsToQuery({ unitIds: ["t848"] }))}`);
+    expect(trailer.text()).toContain("1 roadside inspection");
+    expect(trailer.text()).toContain("IL3");
   });
 
   it("shows an unmatched unit as the officer wrote it, marked, never dropped (D-IC7)", async () => {

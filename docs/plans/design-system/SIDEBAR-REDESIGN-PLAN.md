@@ -184,7 +184,19 @@ unit numbers as TEXT and kept five, so "1848" listed before "848" and a sixth-pl
     text; a filtered list would be the same orders a second time.
   - **Tolls — not a place.** The page holds providers' statements and the tag register, not a truck's
     tolls; the truck's own page already shows its tags. A truck's tolls have no page to open.
-  Still open: the inspection lists (Annual, Roadside), Open defects, and the driver pages for drivers.
+  **Second batch, ruled 2026-12-07 — owner: "proceed as proposed".** The rest, each looked at the same way:
+  - **Roadside inspections — a place for trucks and trailers.** The list now carries each inspected unit's
+    roster id, the truck or trailer 0458 tied it to (`vehicle_id`/`trailer_id`, never read until now), and
+    the page gained a Units filter on those ids (`?units=`); the link opens All, the unit's whole record. A
+    safety reader without the shop has no shop file, so this is their only door to a unit's inspections.
+    Not for drivers: an inspection's driver carries a name and whose word it is, no driver id.
+  - **Driver performance, Drug & alcohol, Training — places for drivers**, each with a Drivers (People)
+    filter on driver id. Drug & alcohol opens its Results tab, a §382.401 testing record, so the place is
+    offered only to the roles `canReadTestingRecords` admits — the rule the API already sends that tab by.
+    Its Reason filter moved into the Filters popover so four stay inline (contract §5.5).
+  - **Open defects and Annual inspections — not places**, for Open work orders' reason: the unit's shop file
+    shows its open defects (Repairs) and its annual inspection (Inspections) under the same grant.
+  Q-SB5 is closed: every page that shows a truck, trailer or driver is either a place or covered by one.
 
 ## 4. Progress log
 
@@ -215,3 +227,6 @@ unit numbers as TEXT and kept five, so "1848" listed before "848" and a sixth-pl
 - **2026-12-06, Q-SB5 first batch** — Built on `claude/search-places-batch1` after the owner's "proceed as
   proposed": a found truck now also lists Route follow-ups, Follow-ups, Safety follow-ups and Idling,
   each opened on that truck's id. Open work orders and Tolls were dropped (Q-SB5 says why).
+- **2026-12-07, Q-SB5 second batch** — Built on `claude/search-places-batch2` after the owner's "proceed as
+  proposed": Roadside inspections for trucks and trailers; Driver performance, Drug & alcohol (testing-record
+  roles only) and Training for drivers. Open defects and Annual inspections dropped (Q-SB5 says why).

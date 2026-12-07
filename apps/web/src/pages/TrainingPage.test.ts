@@ -3,7 +3,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { createRouter, createMemoryHistory } from "vue-router";
 import { createPinia, setActivePinia } from "pinia";
 import { ref } from "vue";
-import type { TrainingAssignmentRow, TrainingCourseSummary, TrainingSendOutcome, TrainingVersionSummary } from "@silvicom/shared";
+import { trainingProgressToQuery, type TrainingAssignmentRow, type TrainingCourseSummary, type TrainingSendOutcome, type TrainingVersionSummary } from "@silvicom/shared";
 import TrainingPage from "./TrainingPage.vue";
 
 /**
@@ -253,5 +253,21 @@ describe("TrainingPage › Progress", () => {
     expect(w.findComponent({ name: "KebabMenu" }).exists()).toBe(false);
     state.manage = true;
     w.unmount();
+  });
+});
+
+describe("TrainingPage › Progress for one driver (Q-SB5)", () => {
+  it("opens Progress on the driver a link names by id — not every name holding theirs, nor a phone recipient", async () => {
+    const row = (id: string, driverId: string | null, driverName: string): TrainingAssignmentRow => ({
+      id, driverId, driverName, recipientPhone: driverId ? null : "+13125550188", courseId: "c1", courseTitle: "Act I",
+      sentAt: "2026-11-20T15:00:00Z", lastSentVia: "copy", dueOn: null, firstOpenedAt: null, completedAt: null, revokedAt: null, lessons: [],
+    });
+    state.assignments = [row("a1", "d1", "Ana Petrovic"), row("a2", "d2", "Anabel Ruiz"), row("a3", null, "Ana P.")];
+    const { w } = await mountPage(`/training?${new URLSearchParams(trainingProgressToQuery({ driverIds: ["d1"] }))}`);
+    expect(w.text()).toContain("Ana Petrovic");
+    expect(w.text()).not.toContain("Anabel Ruiz");
+    expect(w.text()).not.toContain("Ana P.");
+    w.unmount();
+    state.assignments = [];
   });
 });

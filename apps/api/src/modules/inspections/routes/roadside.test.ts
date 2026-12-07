@@ -76,6 +76,7 @@ const unit = (inspection_id: string, seq: number, type: string, method: string, 
   inspection_id, org_id: org, unit_seq: seq, unit_type_id: type, company_number: `${700 + seq}`, plate: "P123",
   plate_state: "IL", match_method: method, vanished_at: vanished, make: "FRHT", vin: `VIN${seq}`, decal: false,
   vehicle_id: method === "vin" && type === "11" ? "veh-701" : null,
+  trailer_id: method === "plate" && type === "9" ? `trl-${700 + seq}` : null,
 });
 type Viol = { id: string; org_id: string; inspection_id: string; seq_no: number; viol_code: string; description: string; viol_unit: string; out_of_service: boolean; category_id: number | null; defect_verification_id: string | null; citation_number: string | null; vanished_at: string | null };
 const viol = (id: string, inspection_id: string, seq: number, unitCol: string, oos: boolean, extra: Partial<Viol> = {}): Viol => ({
@@ -298,12 +299,12 @@ describe("the list", () => {
     }
   });
 
-  it("carries each unit with whether 0458 matched it to our roster — an unmatched unit shows, never guessed (D-IC7)", async () => {
+  it("carries each unit with whether 0458 matched it to our roster, and to which truck or trailer — an unmatched unit shows, never guessed (D-IC7)", async () => {
     const rows = (await call("/")).body.data as RoadsideInspectionDto[];
     const byId = new Map(rows.map((r) => [r.id, r]));
     expect(byId.get("i1")!.units).toEqual([
-      { seq: 1, kind: "tractor", companyNumber: "701", plate: "P123", plateState: "IL", matched: true },
-      { seq: 2, kind: "trailer", companyNumber: "702", plate: "P123", plateState: "IL", matched: false },
+      { seq: 1, kind: "tractor", companyNumber: "701", plate: "P123", plateState: "IL", matched: true, vehicleId: "veh-701", trailerId: null },
+      { seq: 2, kind: "trailer", companyNumber: "702", plate: "P123", plateState: "IL", matched: false, vehicleId: null, trailerId: null },
       // seq 3 vanished with its record and is off, as its inspection would be.
     ]);
     expect(byId.get("i2")!.units!.map((u) => u.matched)).toEqual([false]); // kind_mismatch is not a match

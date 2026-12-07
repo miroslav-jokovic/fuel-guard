@@ -34,10 +34,12 @@ import {
   type RoadsideOosKind,
   type RoadsideRate,
   matchesRecordSearch,
+  ROADSIDE_INSPECTIONS_QUERY_KEYS,
 } from "@silvicom/shared";
 import PageHeader from "@/components/ui/PageHeader.vue";
 import FilterSelect from "@/components/ui/FilterSelect.vue";
 import DateRangeFilter from "@/components/DateRangeFilter.vue";
+import { useUnitOptions } from "@/composables/useRosterOptions";
 import { useRoadsideFeedQuery, useRoadsideInspectionsQuery, useRoadsideWorkQuery, type OpenDayRange } from "@/features/roadside/useRoadsideInspections";
 import { BADGE_BASE, toneClass } from "@/lib/badges";
 import BulkReportUploadDrawer from "@/features/roadside/BulkReportUploadDrawer.vue";
@@ -83,7 +85,17 @@ const qs = useQueryState();
  * each is the length of the whole list it opens (D-FM7).
  */
 const VIEWS = ["needs", "all"] as const;
-const view = qs.param("view", VIEWS, "needs");
+const view = qs.param(ROADSIDE_INSPECTIONS_QUERY_KEYS.view, VIEWS, "needs");
+/**
+ * The units themselves, by OUR truck or trailer id — the roster row 0458 tied each inspected unit to
+ * (`roadsideInspectionsLinkContract.ts`). ⌘K's "848 → Roadside inspections" opens here on truck 848's
+ * record, not on every report whose printed company number holds "848" (Q-SB5).
+ */
+const unitIds = computed<string[]>({
+  get: () => qs.list(ROADSIDE_INSPECTIONS_QUERY_KEYS.units),
+  set: (v) => qs.set({ [ROADSIDE_INSPECTIONS_QUERY_KEYS.units]: v.length ? v.join(",") : undefined }),
+});
+const unitOptions = useUnitOptions();
 const search = qs.param("search");
 // The range: the whole record until the reader picks days, or arrives from the card with its own.
 const fromParam = qs.param("from");
@@ -92,7 +104,7 @@ const oos = qs.param("oos", ROADSIDE_OOS_KINDS);
 const insp = qs.param("insp", ROADSIDE_INSPECTION_KINDS);
 const clean = qs.param("clean", ["1"]);
 const category = qs.param("category");
-const activeFilterCount = computed(() => [search.value.trim(), fromParam.value || toParam.value, oos.value, insp.value, clean.value, category.value].filter(Boolean).length);
+const activeFilterCount = computed(() => [search.value.trim(), unitIds.value.length ? "units" : "", fromParam.value || toParam.value, oos.value, insp.value, clean.value, category.value].filter(Boolean).length);
 
 const { zone } = useOrgTimezone();
 const day = (v: string) => (isCalendarDay(v) ? v : null);
@@ -143,7 +155,9 @@ const rows = computed<Row[]>(() => {
   const kind = oos.value as RoadsideOosKind | "";
   const counted = insp.value as RoadsideInspectionKind | "";
   const cat = category.value ? Number(category.value) : null;
+  const units = new Set(unitIds.value);
   const found = (inspections.data.value ?? [])
+    .filter((i) => !units.size || (i.units ?? []).some((u) => (u.vehicleId != null && units.has(u.vehicleId)) || (u.trailerId != null && units.has(u.trailerId))))
     .filter((i) => !kind || hasOosOf(i, kind))
     .filter((i) => !counted || isInspectionOfKind(i, counted))
     .filter((i) => !clean.value || isCleanInspection(i))
@@ -202,9 +216,11 @@ const { sort, onSort } = useUrlSort(
   qs.param("sort", COLUMNS.filter((c) => c.sortable).map((c) => c.key)),
   qs.param("dir", SORT_DIRECTIONS),
 );
-watch([view, search, fromParam, toParam, oos, insp, clean, category, () => sort.value.key, () => sort.value.dir], () => (page.value = 1));
+// The unit ids as one string: `qs.list` answers a new array on every URL write, and resetting the page is
+// one, so watching the array itself would reset the page forever.
+watch([view, search, () => unitIds.value.join(","), fromParam, toParam, oos, insp, clean, category, () => sort.value.key, () => sort.value.dir], () => (page.value = 1));
 
-const clearAll = () => qs.set({ search: undefined, from: undefined, to: undefined, oos: undefined, insp: undefined, clean: undefined, category: undefined });
+const clearAll = () => qs.set({ search: undefined, [ROADSIDE_INSPECTIONS_QUERY_KEYS.units]: undefined, from: undefined, to: undefined, oos: undefined, insp: undefined, clean: undefined, category: undefined });
 
 // A real page rather than a drawer, so it can be linked and Back keeps this list's filters (§5.7).
 const router = useRouter();
@@ -284,6 +300,7 @@ const openInspection = (row: Row) => void router.push({ name: "roadside-inspecti
       >
         <template #filters>
           <DateRangeFilter :from="fromParam || undefined" :to="toParam || undefined" @update:from="(v) => (fromParam = v ?? '')" @update:to="(v) => (toParam = v ?? '')" />
+          <FilterSelect v-model="unitIds" label="Units" :options="unitOptions" multiple />
           <FilterSelect v-model="oos" label="Out of service" :options="oosOptions" />
           <FilterSelect v-model="insp" label="Inspection type" :options="kindOptions" />
         </template>

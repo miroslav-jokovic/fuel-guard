@@ -50,6 +50,8 @@ interface UnitRow {
   plate: string | null;
   plate_state: string | null;
   match_method: string;
+  vehicle_id: string | null;
+  trailer_id: string | null;
 }
 
 export const INSPECTION_COLS =
@@ -69,7 +71,7 @@ async function unitsByInspection(
   for (let i = 0; i < ids.length; i += IN_CHUNK) {
     const { data, error } = await admin
       .from("roadside_inspection_units")
-      .select("inspection_id, unit_seq, unit_type_id, company_number, plate, plate_state, match_method")
+      .select("inspection_id, unit_seq, unit_type_id, company_number, plate, plate_state, match_method, vehicle_id, trailer_id")
       .eq("org_id", orgId)
       .is("vanished_at", null)
       .in("inspection_id", ids.slice(i, i + IN_CHUNK))
@@ -84,6 +86,9 @@ async function unitsByInspection(
         plate: u.plate,
         plateState: u.plate_state,
         matched: MATCHED.has(u.match_method),
+        // The roster row itself, so a page can narrow to one truck by id rather than by the printed number.
+        vehicleId: u.vehicle_id,
+        trailerId: u.trailer_id,
       });
       out.set(u.inspection_id, list);
     }

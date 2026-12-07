@@ -3,7 +3,7 @@ import { type IdleDateFilter } from "./useIdleScores";
 import { useIdleBreakdown, type TruckBreakdown } from "@/composables/useIdleBreakdown";
 import { useIdleDrivers } from "./useIdleDrivers";
 import { useIdleCostBasis } from "@/composables/useIdleCostBasis";
-import { useVehiclesQuery } from "@/composables/useVehicles";
+import { useTruckOptions } from "@/composables/useRosterOptions";
 import { useIdleCapabilities } from "./useIdleCapabilities";
 import { useIdleSettings, useAdoptComfortBand } from "./useIdleSettings";
 import { useIdleConfidence } from "./useIdleConfidence";
@@ -186,12 +186,7 @@ const trkVehicleIds = computed<string[]>({
   get: () => qs.list(IDLING_QUERY_KEYS.truckIds),
   set: (v) => qs.set({ [IDLING_QUERY_KEYS.truckIds]: v.length ? v.join(",") : undefined }),
 });
-const { data: vehicles } = useVehiclesQuery();
-const trkTruckOptions = computed(() =>
-  [...(vehicles.value ?? [])]
-    .sort((a, b) => a.unit_number.localeCompare(b.unit_number, undefined, { numeric: true }))
-    .map((v) => ({ value: v.id, label: v.unit_number })),
-);
+const trkTruckOptions = useTruckOptions();
 const trkFilterCount = computed(
   () => (trkSearch.value.trim() ? 1 : 0) + (trkVehicleIds.value.length ? 1 : 0) + (trkCapFilter.value ? 1 : 0) + (trkConfidentOnly.value ? 1 : 0),
 );
