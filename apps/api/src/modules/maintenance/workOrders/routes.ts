@@ -1,0 +1,120 @@
+import { Router, type Request, type Response } from "express";
+import {
+  APPROVE_WORK_ORDERS_PERMISSION,
+  isRecordId,
+  repairWorkOrderApproveSchema,
+  repairWorkOrderEditSchema,
+  repairWorkOrderRejectSchema,
+  type RepairWorkOrderApprove,
+  type RepairWorkOrderEdit,
+  type RepairWorkOrderListResponse,
+  type RepairWorkOrderReject,
+} from "@silvicom/shared";
+import { requireAuth, requireOrg, requireSection } from "../../../middleware/auth.js";
+import { apiError, asyncHandler, validateBody } from "../../../lib/http.js";
+import { getSupabaseAdmin } from "../../../lib/supabaseAdmin.js";
+import { getAppLocals } from "../../../lib/appLocals.js";
+import { writeAudit } from "../../../lib/audit.js";
+import { requireNamedPermission } from "../../org/index.js";
+import {
+  approveRepairWorkOrder,
+  editRepairWorkOrder,
+  isRepairWorkOrderRefusal,
+  listRepairWorkOrders,
+  rejectRepairWorkOrder,
+  type RepairWorkOrderRefusal,
+} from "./repairWorkOrders.js";
+
+/**
+ * `/api/maintenance/repair-work-orders` — the 360 repair work orders on the Open work orders page
+ * (REPAIR-WORKER-PLAN D-RW24, D-RW25, RW-W2).
+ *
+ * ── WHO READS, WHO DECIDES ───────────────────────────────────────────────────────────────────────────
+ * Reading is the page's own gate, `maintenance: view`: whoever sees FleetPal's open work orders sees the ones
+ * waiting to become them. Approving, rejecting and editing are the named permission
+ * `maintenance.approve_work_orders` (D-RW25), asked in front of each act. Edit sits behind it too: changing a
+ * waiting order's lines or estimate changes the figure the approver approves, so it is the approver's act,
+ * not every maintenance editor's.
+ *
+ * ── EVERY ACT IS AUDITED ─────────────────────────────────────────────────────────────────────────────
+ * `repair_work_order.approved | rejected | edited` beside 0737's own event row, which already names the
+ * person; the audit log is where the office looks for "who approved this", across every kind of record.
+ *
+ * Mounted at `/repair-work-orders`, not under `/work-orders`: that path is FleetPal's open list
+ * (`shopSummary.ts`), and these are not FleetPal's yet.
+ */
+export function repairWorkOrdersRouter(): Router {
+  const router = Router();
+  router.use(requireAuth, requireOrg, requireSection("maintenance", "view"));
+  const mayApprove = requireNamedPermission(APPROVE_WORK_ORDERS_PERMISSION);
+  const adminOf = (req: Request) => getSupabaseAdmin(getAppLocals(req).env);
+
+  const refuse = (res: Response, r: RepairWorkOrderRefusal): void => {
+    const status = r.code === "not_found" ? 404 : r.code === "invalid" ? 422 : 409;
+    res.status(status).json(apiError(r.code, r.message));
+  };
+  /** The order id from the path, or a 404 written and null: a malformed id is not a Postgres cast error. */
+  const orderId = (req: Request, res: Response): string | null => {
+    const id = String(req.params.id ?? "").toLowerCase();
+    if (isRecordId(id)) return id;
+    res.status(404).json(apiError("not_found", "Work order not found"));
+    return null;
+  };
+  const audit = (req: Request, action: string, id: string, meta: Record<string, unknown>) =>
+    writeAudit(adminOf(req), { orgId: req.auth!.orgId!, actorId: req.auth!.userId, action, entity: "repair_work_orders", entityId: id, meta });
+
+  router.get(
+    "/",
+    asyncHandler(async (req, res) => {
+      const body: RepairWorkOrderListResponse = { orders: await listRepairWorkOrders(adminOf(req), req.auth!.orgId!) };
+      res.json(body);
+    }),
+  );
+
+  router.patch(
+    "/:id",
+    mayApprove,
+    validateBody(repairWorkOrderEditSchema),
+    asyncHandler(async (req, res) => {
+      const id = orderId(req, res);
+      if (!id) return;
+      const edit = res.locals.body as RepairWorkOrderEdit;
+      const out = await editRepairWorkOrder(adminOf(req), req.auth!.orgId!, req.auth!.userId, id, edit);
+      if (isRepairWorkOrderRefusal(out)) return refuse(res, out);
+      await audit(req, "repair_work_order.edited", id, { fields: Object.keys(edit).filter((k) => k !== "version"), version: out.version });
+      res.json(out);
+    }),
+  );
+
+  router.post(
+    "/:id/approve",
+    mayApprove,
+    validateBody(repairWorkOrderApproveSchema),
+    asyncHandler(async (req, res) => {
+      const id = orderId(req, res);
+      if (!id) return;
+      const { version } = res.locals.body as RepairWorkOrderApprove;
+      const out = await approveRepairWorkOrder(adminOf(req), req.auth!.orgId!, req.auth!.userId, id, version);
+      if (isRepairWorkOrderRefusal(out)) return refuse(res, out);
+      await audit(req, "repair_work_order.approved", id, { version: out.version });
+      res.json(out);
+    }),
+  );
+
+  router.post(
+    "/:id/reject",
+    mayApprove,
+    validateBody(repairWorkOrderRejectSchema),
+    asyncHandler(async (req, res) => {
+      const id = orderId(req, res);
+      if (!id) return;
+      const { version, reason } = res.locals.body as RepairWorkOrderReject;
+      const out = await rejectRepairWorkOrder(adminOf(req), req.auth!.orgId!, req.auth!.userId, id, version, reason);
+      if (isRepairWorkOrderRefusal(out)) return refuse(res, out);
+      await audit(req, "repair_work_order.rejected", id, { reason, version: out.version });
+      res.json(out);
+    }),
+  );
+
+  return router;
+}
