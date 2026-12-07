@@ -68,7 +68,7 @@ export const tireNowSchema = z.object({
   loss_now_pct: z.number().nullable(),
   loss_worst_pct: z.number().nullable(),
   compared_with_other_tires: z.boolean(),
-  /** Gauge psi where the data proved the sensor's encoding (a flat it reported, or its proven model); null otherwise. */
+  /** Gauge psi where the data proved the sensor's encoding (a flat it reported, or its model's flats); null otherwise. */
   psi_now: z.number().nullable(),
   psi_usual: z.number().nullable(),
   encoding_source: z.enum(TIRE_ENCODING_SOURCES as unknown as readonly [string, ...string[]]),

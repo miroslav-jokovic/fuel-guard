@@ -35,8 +35,8 @@ import { definePlaybook, type OpsEscalationRung, type OpsGateResult } from "../p
  * A psi figure depends on the encoding (absolute vs gauge, F2/F4). The owner ruled on 2026-12-06 that nobody gauges a
  * tire for this (the trucks are on the road; every variable comes from the data), so the T1-Q2 yard check is
  * withdrawn and the proof is the data's own: a flat the truck reported (`observed_flat`, a gauge sensor reads ~0, an
- * absolute one parks at the barometer) or the agreement of every proven truck of the same make, model and year
- * (`same_model`). With either, the text gives the gauge psi now and usual (reading + offset − the truck's barometer,
+ * absolute one parks at the barometer) or the agreement of every truck of the same make, model and year that
+ * showed its own flat (`same_model`). With either, the text gives the gauge psi now and usual (reading + offset − the truck's barometer,
  * `tireFrame.ts`); with neither (`none`), only the percent against the other tires, which no encoding changes.
  * `tire_check` stays a source only so a gauge reading somebody does write down is never thrown away.
  */
@@ -129,8 +129,8 @@ function gate(f: TiresFacts): OpsGateResult<TiresHold> {
 }
 
 /**
- * The data proved the truck's encoding — a flat it reported, or its proven make, model and year (header) — so its gauge
- * psi is a fact. One rule for the text and the worker's `tire_now` tool.
+ * The data proved the truck's encoding — a flat it reported, or the trucks of its make, model and year that did
+ * (header) — so its gauge psi is a fact. One rule for the text and the worker's `tire_now` tool.
  */
 export const psiProven = (f: Pick<TiresFacts, "encoding" | "encodingSource">): boolean => f.encodingSource !== "none" && f.encoding !== "unknown";
 
