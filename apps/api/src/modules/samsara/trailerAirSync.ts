@@ -1,7 +1,7 @@
 /**
  * The trailer air job (ORC-T1 TA-2; `docs/plans/architecture/orchestrator-log/2026-12-06-ORC-T1-trailer-tire-data.md`
  * §5, §8, §9): each trailer's ATIS lamp read against its tractor power and speed, one row per trailer per day in
- * `trailer_air_days` (0730). The derivation is pure and lives in `@silvicom/shared` (`deriveTrailerAirDay`); this
+ * `trailer_air_days` (0731). The derivation is pure and lives in `@silvicom/shared` (`deriveTrailerAirDay`); this
  * file reads Samsara and writes the rows. Read-only against Samsara.
  *
  * ── WHAT A RUN READS ─────────────────────────────────────────────────────────────────────────────────────
