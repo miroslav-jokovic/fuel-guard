@@ -39,6 +39,8 @@ export type Fetch = (url: string, init: { headers: Record<string, string> }) => 
   status: number;
   headers: { get(name: string): string | null };
   json(): Promise<unknown>;
+  /** Shape 9's raw bytes (RW-M2). Optional so a JSON-only test fetch still fits; the Lambda's fetch has it. */
+  arrayBuffer?(): Promise<ArrayBuffer>;
 }>;
 
 export interface GraphGet {
@@ -49,6 +51,11 @@ export interface GraphGet {
   probe(url: string): Promise<number>;
   /** Shape 4 on a derived mailbox: the Inbox's id, which its subfolders name as their parent. */
   inboxId(url: string): Promise<string>;
+  /**
+   * Shape 9 with an attachment id: the file's raw bytes, or "too_large" when Graph's Content-Length, or the
+   * bytes themselves, pass `maxBytes` — the body is then never read into memory when the header says so.
+   */
+  bytes(url: string, maxBytes: number): Promise<Uint8Array | "too_large">;
 }
 
 export function graphGet(fetch: Fetch, tokens: TokenSource): GraphGet {
@@ -57,10 +64,7 @@ export function graphGet(fetch: Fetch, tokens: TokenSource): GraphGet {
     if (res.status === 401) res = await fetch(url, { headers: { authorization: `Bearer ${await tokens.get(true)}`, ...headers } });
     return res;
   }
-  async function ok(url: string, headers?: Record<string, string>): Promise<Record<string, unknown>> {
-    const res = await send(url, headers);
-    const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-    if (res.status >= 200 && res.status < 300) return json;
+  function fail(res: { status: number; headers: { get(name: string): string | null } }, json: Record<string, unknown>): never {
     const code = ((json.error as { code?: string } | undefined)?.code) ?? null;
     if (res.status === 429 || res.status === 503) {
       throw new GraphThrottled(Math.min(Number(res.headers.get("retry-after")) || 60, 3600));
@@ -69,6 +73,12 @@ export function graphGet(fetch: Fetch, tokens: TokenSource): GraphGet {
     if (res.status === 410 || code === "SyncStateNotFound" || code === "SyncStateInvalid") throw new CursorReset();
     if (res.status === 403 || res.status === 404) throw new MailboxRefused(res.status);
     throw new GraphFailed(res.status, code);
+  }
+  async function ok(url: string, headers?: Record<string, string>): Promise<Record<string, unknown>> {
+    const res = await send(url, headers);
+    const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (res.status >= 200 && res.status < 300) return json;
+    fail(res, json);
   }
   return {
     async page(url) {
@@ -88,6 +98,14 @@ export function graphGet(fetch: Fetch, tokens: TokenSource): GraphGet {
     async probe(url) {
       const res = await send(url);
       return res.status;
+    },
+    async bytes(url, maxBytes) {
+      const res = await send(url);
+      if (res.status < 200 || res.status >= 300) fail(res, (await res.json().catch(() => ({}))) as Record<string, unknown>);
+      if (Number(res.headers.get("content-length") ?? 0) > maxBytes) return "too_large";
+      if (!res.arrayBuffer) throw new GraphFailed(res.status, "NoBytes");
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      return bytes.byteLength > maxBytes ? "too_large" : bytes;
     },
     async inboxId(url) {
       const json = await ok(url);

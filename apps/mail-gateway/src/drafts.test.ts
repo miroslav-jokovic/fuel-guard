@@ -4,7 +4,7 @@ import { graphWrite } from "./graphWrite.js";
 import { at, captureLog, fakeDoor, fakeGraph, fakeWrite } from "./fakes.test-support.js";
 
 /** P4's draft step (D-BMR11): never step on a human, never write outside Drafts, never log a word. */
-const ANN = { mailbox: "ann@carrier.com", owner_user_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" };
+const ANN = { mailbox: "ann@carrier.com", owner_user_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", purposes: ["broker_mail" as const] };
 const D1 = "d1111111-1111-4111-8111-111111111111";
 const D2 = "d2222222-2222-4222-8222-222222222222";
 const NOW = at("2026-11-24T16:00:00Z");

@@ -5,10 +5,10 @@
  * DO with that token is decided here, not by Graph: a URL is only ever built by `graphUrl()` from one
  * of the shapes below, or accepted from Graph as a paging link only when it parses back into one of
  * them for the same mailbox. There is no free-form request function in this program. A test
- * enumerates `CALL_SHAPES` and fails on a fifth, so adding a call is a visible decision in a diff.
+ * enumerates `CALL_SHAPES` and fails on a tenth, so adding a call is a visible decision in a diff.
  *
- * No send, no move, no mark-read, no attachments, no folder or rule changes — none of those can be
- * expressed. P4 (0656) added the four draft shapes, and each is narrower than Graph's general call:
+ * No send, no move, no mark-read, no folder or rule changes — none of those can be expressed. A
+ * dispatcher's attachments are never read either: shape 9 exists for `repair_bills` mailboxes only. P4 (0656) added the four draft shapes, and each is narrower than Graph's general call:
  *   5. `find_message` — one message by the `internetMessageId` 360 stored, `$select=id,conversationId`;
  *   6. `conversation_drafts` — the DRAFTS folder's messages on one conversation, `$select=id` only:
  *      "has a person already started a reply here?" (never step on a human);
@@ -16,6 +16,11 @@
  *      Graph saves it in Drafts and sends nothing; the dispatcher presses Send in Outlook;
  *   8. `delete_draft` — DELETE of a message id 360 recorded, addressed UNDER the Drafts folder, so a
  *      draft the dispatcher already sent (Outlook moved it to Sent Items) answers 404 and survives.
+ *   9. `bill_attachments` — RW-M2 (0738, D-RW23): a message's attachment list with metadata only
+ *      (`$select=id,name,contentType,size,isInline` — no `contentBytes`), or ONE attachment's raw bytes
+ *      (`/attachments/{id}/$value`, Graph's "raw contents of a file attachment"). Built only for a
+ *      mailbox in the cycle's `repair_bills` set (`opts.billMailboxes`): a `broker_mail` mailbox is
+ *      refused here, before any request exists, exactly as a mailbox off the list is.
  * PATCH of a draft's body (D-BMR4's first list) is not a shape: createReply's `comment` writes our text
  * in the same call, above the broker's quoted message, so there is no second write to allow.
  *
@@ -34,6 +39,7 @@ export const ENVELOPE_SELECT =
 export const CALL_SHAPES = [
   "folder_delta", "message_delta", "message_body", "inbox_probe",
   "find_message", "conversation_drafts", "create_reply", "delete_draft",
+  "bill_attachments",
 ] as const;
 /** The shapes that change a mailbox. Only `graphWrite.ts` sends them, and only these. */
 export const WRITE_SHAPES = ["create_reply", "delete_draft"] as const satisfies readonly CallShape[];
@@ -50,7 +56,12 @@ export type GraphCall =
   | { shape: "find_message"; mailbox: string; internetMessageId: string }
   | { shape: "conversation_drafts"; mailbox: string; conversationId: string }
   | { shape: "create_reply"; mailbox: string; messageId: string }
-  | { shape: "delete_draft"; mailbox: string; draftId: string };
+  | { shape: "delete_draft"; mailbox: string; draftId: string }
+  /** Without `attachmentId`: the list (metadata only). With it: that one attachment's raw bytes. */
+  | { shape: "bill_attachments"; mailbox: string; messageId: string; attachmentId?: string };
+
+/** The attachment fields shape 9's list asks for — never `contentBytes`; the bytes come one file at a time. */
+export const ATTACHMENT_SELECT = "id,name,contentType,size,isInline";
 
 export class RefusedCall extends Error {
   constructor(reason: string) {
@@ -85,7 +96,11 @@ function folderPath(folder: FolderRef): string {
  * probe set for shape 4 — the caller passes the right set; a shape-4 call is the only one the probe
  * set may make.
  */
-export function graphUrl(call: GraphCall, allowed: ReadonlySet<string>, opts: { bodyReading: boolean } = { bodyReading: false }): string {
+export function graphUrl(
+  call: GraphCall,
+  allowed: ReadonlySet<string>,
+  opts: { bodyReading?: boolean; billMailboxes?: ReadonlySet<string> } = {},
+): string {
   const base = mailboxPath(call.mailbox, allowed);
   switch (call.shape) {
     case "folder_delta":
@@ -97,7 +112,7 @@ export function graphUrl(call: GraphCall, allowed: ReadonlySet<string>, opts: { 
     }
     case "message_body":
       // Shape 3 exists only while the config says so (Q-BMR9: days 1–3 run without it at all).
-      if (!opts.bodyReading) throw new RefusedCall("body reading is off");
+      if (opts.bodyReading !== true) throw new RefusedCall("body reading is off");
       if (!ID.test(call.messageId)) throw new RefusedCall("not a message id");
       return `${base}/messages/${encodeURIComponent(call.messageId)}?$select=body`;
     case "inbox_probe":
@@ -114,6 +129,15 @@ export function graphUrl(call: GraphCall, allowed: ReadonlySet<string>, opts: { 
     case "delete_draft":
       if (!ID.test(call.draftId)) throw new RefusedCall("not a draft id");
       return `${base}/mailFolders/drafts/messages/${encodeURIComponent(call.draftId)}`;
+    case "bill_attachments": {
+      // The purpose check (D-RW23): the cycle's list says which mailboxes are read for repair bills.
+      if (!opts.billMailboxes?.has(call.mailbox.toLowerCase())) throw new RefusedCall("mailbox is not read for repair bills");
+      if (!ID.test(call.messageId)) throw new RefusedCall("not a message id");
+      const msg = `${base}/messages/${encodeURIComponent(call.messageId)}/attachments`;
+      if (call.attachmentId === undefined) return `${msg}?$select=${ATTACHMENT_SELECT}`;
+      if (!ID.test(call.attachmentId)) throw new RefusedCall("not an attachment id");
+      return `${msg}/${encodeURIComponent(call.attachmentId)}/$value`;
+    }
   }
 }
 

@@ -23,11 +23,9 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { FORMAT_MIMES, INTAKE_LIMITS, mailGatewayCycleStartSchema } from "../../packages/shared/dist/index.js";
-
-const MAIL_GATEWAY_PURPOSES = ["broker_mail", "repair_bills"];
-const MAIL_GATEWAY_LIST_KINDS = ["added", "removed"];
-const MAIL_GATEWAY_LIST_ACTIONS = ["added", "changed", "removed", "restored"];
+import {
+  FORMAT_MIMES, INTAKE_LIMITS, MAIL_GATEWAY_LIST_ACTIONS, MAIL_GATEWAY_LIST_KINDS, MAIL_GATEWAY_PURPOSES, mailGatewayCycleStartSchema,
+} from "../../packages/shared/dist/index.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SUPA = join(HERE, "..");
@@ -150,7 +148,7 @@ console.log("\nthe list: derived dispatchers + the admin's additions − removal
 let s = await begin();
 ok("before any edit, the list is the derived dispatchers, each read for broker_mail (Eve stays out by excluded_user_ids)",
   JSON.stringify(s.mailboxes) === JSON.stringify([{ mailbox: "ann@carrier.com", owner_user_id: U.ann, purposes: ["broker_mail"] }]), JSON.stringify(s.mailboxes));
-ok("begin_cycle's answer still parses with today's gateway schema (purposes is an extra key it drops)", mailGatewayCycleStartSchema.safeParse(s).success);
+ok("begin_cycle's answer parses with the gateway's schema, purposes included", JSON.stringify(mailGatewayCycleStartSchema.safeParse(s).data?.mailboxes) === JSON.stringify(s.mailboxes));
 await end(s.cycle_id);
 
 ok("adding outside our mail domains is refused (22023, Q-BMR10)", (await setMb("bills@vendor.com", ["repair_bills"])).error === "22023");
@@ -210,6 +208,32 @@ r = await attach(C1, "tom@carrier.com", Buffer.alloc(0), "application/pdf", "<bi
 ok("empty bytes are refused (23514)", r.error === "23514", JSON.stringify(r));
 r = await attach(C1, "tom@carrier.com", Buffer.alloc(INTAKE_LIMITS.maxBytes + 1, 0x41), "application/pdf", "<bill-5@vendor.com>");
 ok("one byte over 25 MB is refused (23514)", r.error === "23514", r.error);
+
+// RW-M2's timing proof: the gateway's login runs every statement under `statement_timeout = '15s'` (0643: `alter
+// role mail_gateway set statement_timeout`), and one call carries one file. PGlite does NOT enforce
+// statement_timeout (measured 2026-12-07: `pg_sleep(1)` under a 200 ms timeout returned after 1015 ms), so the
+// proof is the measured time of the call, asserted under 15 s — on PGlite's single-threaded WASM, slower than the
+// real server. Two forms: the bytes as a binary parameter, and as the `\x…` hex text `postgres` sends a Buffer as,
+// parsed by bytea's input function. What this cannot measure is the wire: in the extended protocol the timer
+// starts when Parse arrives, so sending the ~50 MB Bind counts too (orchestrator-log RW-M2 §timeout).
+const biggest = Buffer.alloc(INTAKE_LIMITS.maxBytes, 0x41);
+biggest.write("%PDF-1.7\n");
+const timed = async (label, mid, sql, value) => {
+  const t0 = performance.now();
+  const res = await gw(`select mailgw_record_attachment($1, 'tom@carrier.com', $2, now(), 'big.pdf', 'application/pdf', ${sql}) r`, [C1, mid, value]);
+  const ms = Math.round(performance.now() - t0);
+  console.log(`        ${label}: ${ms} ms`);
+  return { res, ms };
+};
+for (const [label, mid, sql, value] of [
+  ["25 MB as a binary parameter", "<big-bin@vendor.com>", "$3", biggest],
+  ["25 MB as postgres's hex text", "<big-hex@vendor.com>", "$3::text::bytea", `\\x${biggest.toString("hex")}`],
+]) {
+  const { res, ms } = await timed(label, mid, sql, value);
+  ok(`a 25 MB file (exactly INTAKE_LIMITS.maxBytes) is stored in under the gateway's 15 s statement_timeout — ${label}`,
+    !res.error && res.rows[0].r.stored === true && ms < 15_000, `${ms} ms ${JSON.stringify(res.error ?? "")}`);
+}
+await sr(`delete from mail_attachment_inbox where internet_message_id in ('<big-bin@vendor.com>', '<big-hex@vendor.com>')`);
 r = await attach(C1, "nobody@carrier.com", PDF, "application/pdf", "<bill-6@vendor.com>");
 ok("a mailbox not on the list is refused (42501)", r.error === "42501");
 r = await attach("00000000-0000-0000-0000-000000000000", "tom@carrier.com", PDF, "application/pdf", "<bill-7@vendor.com>");
