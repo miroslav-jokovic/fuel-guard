@@ -17,6 +17,9 @@ export const DEVICE_LIMIT = 3;
  * dashboard value is ever changed, this changes with it. The owner ruled 12 hours (Q-IA2, 2026-11-15); on
  * 2026-12-07 a sign-in became "valid for 1 week" (Q-IA22), which a 12-hour idle sign-out would cut short every
  * night, so both are now the week: 168 hours, the same `TWO_STEP_DAYS` after which the API ends an office sign-in.
+ * The dashboard value itself is now declared in `supabase/auth-settings.json` and applied by every release; the
+ * test "SESSION_IDLE_HOURS equals sessions_inactivity_timeout in supabase/auth-settings.json, and spans the sign-in's week"
+ * holds this constant to it.
  */
 export const SESSION_IDLE_HOURS = 168;
 
