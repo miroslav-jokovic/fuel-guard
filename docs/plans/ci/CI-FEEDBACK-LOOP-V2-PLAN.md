@@ -152,3 +152,17 @@ authority · draft-deferred full CI · merge queue (needs an organization-owned 
   not speed. Self-test: four mutants are caught (an unknown expression or `if:` skipped instead of
   refused, an unknown job dropped, a new ci.yml step it cannot read).
 - 2026-10-16 — **D-CIF6: research closed step 5.** See step 5's measurements; step 6 parked.
+- 2026-12-08 — **`test-api` had become the pole again, and one FILE was why.** A PR run now takes 12–13 min
+  (run 47925253806: 12 m 35 s). Its `test-api` shards ran 472 / 484 / **698 s**; the api suite is now 1,105
+  files (546 on 2026-10-16), and shard 3 held `document-reading/ocr/prepareOcrView.test.ts` at **473 s**: two
+  property sweeps (54 + 64 photographs, ~2 s of single-threaded opencv.js each) in one file, which vitest
+  never splits across workers or shards. No shard count could have helped. Fix: the sweeps moved to
+  `prepareOcrView.fixture.ts` and run as `prepareOcrView.photographed-{1,2,3}.test.ts` +
+  `prepareOcrView.twoSheets-{1,2}.test.ts`, one part per file; every scenario still runs, and
+  `prepareOcrView.test.ts` fails if the part files on disk are not exactly parts 1..n (two mutants caught:
+  a part file deleted, a count bumped). Local, 4 cores: the six files 240 s → 97 s wall, test-seconds
+  unchanged (247 s). Expected on CI: `test-api` shards near-equal at ~8 min, the run ~9 min. **Owed:** the
+  measured run on this PR; then Q-CIF1 again — a 4th api shard only if `test-api` is still the pole by more
+  than a minute. Next largest single files, for whoever looks next: `ads/compose/creativePictures.test.ts`
+  249 s, `ads/compose/creativeMotion.test.ts` 93 s.
+
