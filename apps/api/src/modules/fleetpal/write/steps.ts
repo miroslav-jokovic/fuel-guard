@@ -42,9 +42,11 @@ export interface WriteRun {
   billFiles: BillFilePort;
   now: Date;
   order: RepairOrderForFleetpal;
+  /** The ops run this action belongs to: who 0737 records as having recorded the ids. */
+  runId: string;
   /** The writes this run has sent, by step — what turns a later stop into "unconfirmed". */
   wrote: string[];
-  ids: FleetpalIdsToRecord & { issue_id?: string };
+  ids: FleetpalIdsToRecord & { issueId?: string };
 }
 
 /** How far before approval the work-order look-up reads (`updated_after` is exclusive; clocks are not ours). */
@@ -72,18 +74,19 @@ async function create<T>(run: WriteRun, step: string, call: () => Promise<T>): P
 }
 
 async function record(run: WriteRun, ids: FleetpalIdsToRecord): Promise<void> {
-  const { version } = await run.orders.recordFleetpalIds(run.orgId, run.order.id, run.order.version, ids);
+  const answer = await run.orders.recordFleetpalIds(run.orgId, run.runId, run.order.id, ids);
+  if ("refused" in answer) throw new Error(`order_record_refused: ${answer.code}: ${answer.message}`);
+  const jobs = Object.fromEntries(Object.entries(ids.jobIds ?? {}).map(([k, v]) => [String(k), v]));
   run.order = {
     ...run.order,
-    version,
     fleetpal: {
-      workOrderId: run.order.fleetpal.workOrderId ?? ids.work_order_id ?? null,
-      purchaseOrderId: run.order.fleetpal.purchaseOrderId ?? ids.purchase_order_id ?? null,
-      invoiceId: run.order.fleetpal.invoiceId ?? ids.invoice_id ?? null,
-      jobIds: { ...run.order.fleetpal.jobIds, ...(ids.job_ids ?? {}) },
+      workOrderId: run.order.fleetpal.workOrderId ?? ids.workOrderId ?? null,
+      purchaseOrderId: run.order.fleetpal.purchaseOrderId ?? ids.purchaseOrderId ?? null,
+      invoiceId: run.order.fleetpal.invoiceId ?? ids.invoiceId ?? null,
+      jobIds: { ...run.order.fleetpal.jobIds, ...jobs },
     },
   };
-  Object.assign(run.ids, ids, ids.job_ids ? { job_ids: { ...(run.ids.job_ids ?? {}), ...ids.job_ids } } : {});
+  run.ids = { ...run.ids, ...ids, ...(ids.jobIds ? { jobIds: { ...(run.ids.jobIds ?? {}), ...ids.jobIds } } : {}) };
 }
 
 const one = <T>(rows: T[], what: string): T | null => {
@@ -135,7 +138,7 @@ export async function ensureWorkOrder(run: WriteRun): Promise<string> {
           ),
         )
       ).id;
-  await record(run, { work_order_id: id });
+  await record(run, { workOrderId: id });
   return id;
 }
 
@@ -165,7 +168,7 @@ export async function ensureJob(run: WriteRun, lineIndex: number, existing?: Rea
           ),
         )
       ).id;
-  await record(run, { job_ids: { [String(lineIndex)]: id } });
+  await record(run, { jobIds: { [lineIndex]: id } });
   return id;
 }
 
@@ -194,7 +197,7 @@ export async function ensurePurchaseOrder(run: WriteRun): Promise<string | null>
     "purchase_order",
   );
   if (!found) throw new WriteStop("no_work_order_po: FleetPal raised no WORK_ORDER purchase order for this work order (RW-F0 item)");
-  await record(run, { purchase_order_id: found.id });
+  await record(run, { purchaseOrderId: found.id });
   return found.id;
 }
 
@@ -228,7 +231,7 @@ export async function ensureInvoice(run: WriteRun): Promise<string | null> {
           ),
         )
       ).id;
-  await record(run, { invoice_id: id });
+  await record(run, { invoiceId: id });
   return id;
 }
 
@@ -297,6 +300,6 @@ export async function ensureIssue(run: WriteRun): Promise<string> {
           ),
         )
       ).id;
-  run.ids.issue_id = id;
+  run.ids = { ...run.ids, issueId: id };
   return id;
 }

@@ -4,10 +4,12 @@
 // order gate, lookup-first, write-once — is `fleetpal/write`'s.
 //
 // ── NOT REGISTERED YET ───────────────────────────────────────────────────────────────────────────────────────
-// `opsExecutors` (opsRegistry.ts) is MAIN's. Its line needs two ports this PR cannot fill: the 360 order with lane
-// W's `recordFleetpalIds` (RW-W2), and the bill's bytes from document-reading. And no FleetPal write is sent before
-// RB1 + RB8 + the owner's look at each request (RW-F0). Until all of that, these run in tests against a recorder.
-import { FLEETPAL_WRITE_ACTIONS, type FleetpalWriteAction } from "@silvicom/shared";
+// `opsExecutors` (opsRegistry.ts) is MAIN's. Its line needs two ports this PR cannot fill: the 360 order through lane
+// W's `getRepairWorkOrder` + `recordFleetpalIds` (RW-W2, not yet on main), and the bill's bytes from
+// document-reading. And no FleetPal write is sent before RB1 + RB8 + the owner's look at each request (RW-F0).
+// Until all of that, these run in tests against a recorder. The ACTION_REGISTRY entry IS declared (shared
+// `fleetpalWriteContract.ts`), so lane W's RW-W4 playbook can name `fleetpal.open_work_order`.
+import { FLEETPAL_WRITE_ACTIONS, fleetpalWriteRequestSchema, type FleetpalWriteAction } from "@silvicom/shared";
 import { runFleetpalWrite, type FleetpalWriteDeps, type FleetpalWriteOutcome } from "../modules/fleetpal/index.js";
 import type { OpsActionExecutor, OpsExecution } from "../modules/ops/index.js";
 
@@ -39,9 +41,9 @@ export function fleetpalWriteExecutors(deps: FleetpalWriteDeps): Readonly<Record
       execute: async (a) => opsExecutionOfFleetpalWrite(await runFleetpalWrite(deps, action, { orgId: a.orgId, request: a.request })),
       // D-ORC110: Shadow asks the same gate without writing — the order exists, is approved, and the org is connected.
       precheck: async (a) => {
-        const id = (a.request as { repairWorkOrderId?: unknown }).repairWorkOrderId;
-        if (typeof id !== "string") return "bad_request";
-        const order = await deps.orders.read(a.orgId, id);
+        const parsed = fleetpalWriteRequestSchema.safeParse(a.request);
+        if (!parsed.success) return "bad_request";
+        const order = await deps.orders.read(a.orgId, parsed.data.repairWorkOrderId);
         if (!order) return "order_not_found";
         if (order.status !== "approved" && order.status !== "in_fleetpal") return `order_not_approved: ${order.status}`;
         return (await deps.writerFor(a.orgId)) ? null : "fleetpal_not_connected";

@@ -61,23 +61,49 @@ Live spec = `GET https://openapi.fleetpal.io/v1/openapi.json`, 174 paths, fetche
 Mutation runs, each reverted: removing the work-order look-up → 1 test fails; the invoice look-up → 2; the org
 filter on the unit read → 1; the approval gate → 5.
 
+## Wired to lane W's RW-W2 exports (MAIN, 2026-12-07)
+
+MAIN gave the signatures, and lane W's branch `claude/rw-w2-approve-work-orders` (read only, not edited) confirms
+them: `getRepairWorkOrder(admin, orgId, id) → RepairWorkOrderDto | null` and `recordFleetpalIds(admin, orgId, runId,
+id, { workOrderId?, purchaseOrderId?, invoiceId?, jobIds? }) → { id, status, version } | RepairWorkOrderRefusal`.
+W reads the version itself and retries once on a conflict.
+
+- `RepairOrderPort.recordFleetpalIds(orgId, runId, id, ids)` has W's shape minus `admin`, and W's camelCase ids.
+  A refusal is answered, not thrown. Before any write it means "refused"; after one it means "unconfirmed".
+- **`runId` travels in the action request.** The runner hands an executor the action, not its run
+  (`OpsExecuteCall`; `runnerRails.ts` `callExecutor`). The planning playbook puts its run in, as
+  `followups.open_case`'s input does (`followUpCaseAction.ts`, `runId`).
+- **`fleetpal.open_work_order` is in `ACTION_REGISTRY`** (`fleetpalWriteActions()`), declared as follows:
+  - `risk: money`, because it enters a vendor invoice amount and the spec has no delete for an invoice
+    (`/v1/purchase-order-invoices/{id}`: get, put, patch only). The registry then requires an approval and caps the
+    action at `confirm`.
+  - `approval: user_confirm`.
+  - `timeoutMs: 120_000`, the registry's maximum. The runner records `unknown` when it passes and does not cancel
+    the call (`withTimeout`), so each request inside a write run is held to 15 s with at most one read retry.
+- The adapter from W's DTO to `RepairOrderForFleetpal` is written in `orchestration/` once RW-W2 is on main, because
+  `fleetpal` cannot import an export that does not exist yet.
+
 ## Blockers and open items
 
-- **BLOCKED-ON lane W (RW-W2):**
-  - `recordFleetpalIds` and an order reader matching `RepairOrderPort`;
-  - three fields 0737 does not hold — `priority`, `repair_priority_class`, `started`. FleetPal requires each one,
-    and production shows no single value to default to. Until they exist, every write stops with
+- **BLOCKED-ON lane W (fields lane F reads that W2's `RepairWorkOrderDto` does not carry):**
+  - `bill.sha256` and `bill.documentSourceId`. Without them the file cannot be read or recognised, so every
+    `fleetpal.open_work_order` for a bill stops at the attachment.
+  - `priority`, `repair_priority_class` and `started`. They are on neither 0737 nor the DTO; FleetPal requires all
+    three; production shows no single value to default to. Until they exist, every write stops with
     `order_missing_<field>`.
+  - The FleetPal purchase-order, invoice and job ids. Not a correctness gap, because every step looks up first and
+    the same id recorded twice is a no-op. Without them a resumed run repeats its look-ups.
+- **For MAIN to rule (RW-W4):** `fleetpal.open_work_order` is `money` / `user_confirm`. Is the 360 approval (D-RW24,
+  `maintenance.approve_work_orders`) that confirmation, or does the desk confirm a second time? The declaration
+  does not decide this.
 - **BLOCKED-ON MAIN:**
   - `FleetpalClient` has no multipart send, and `client.ts` is outside lane F's files. Until it has one, an attach
     is refused before anything is sent.
-  - The registry line.
-  - The bill-bytes port (document-reading).
-  - Extending `gen-fleetpal-manifest.mjs` / `check-fleetpal-contract.mjs` so the gate also checks request schemas.
-    Today it checks only read contracts.
-- **Question for MAIN:** `fleetpal.create_issue` (plan D-RW9 `can_wait`) has no work order in the plan. The brief
-  says writes run only from an approved 360 order, so this build gates it on one. If the `repairs` worker should
-  write an issue without an order, that needs a ruling.
+  - The `opsExecutors` registry line, with W's adapter and a document-reading bill-bytes port.
+  - Extending the FleetPal contract gate to request schemas.
+  - `fleetpal.create_issue`: the plan's `can_wait` has no work order, but this build refuses one without an
+    approved order. That needs a ruling.
+  - A migration number for RW-F2b.
 - **RW-F0 items (only a real call can tell):**
   - whether `updated_after` sees a row created a moment earlier (the work-order look-up depends on it);
   - whether the WORK_ORDER purchase order exists as soon as the work order is created;

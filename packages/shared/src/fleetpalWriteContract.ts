@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { defineAction, type ActionContract } from "./capabilities/action.js";
+import { recordId } from "./recordId.js";
 import { FLEETPAL_ISSUE_PRIORITIES, FLEETPAL_REPAIR_PRIORITY_CLASSES, FLEETPAL_WORK_ORDER_PRIORITIES } from "./fleetpal/primitives.js";
 
 /**
@@ -40,9 +42,14 @@ export type FleetpalWriteAction = (typeof FLEETPAL_WRITE_ACTIONS)[number];
  * write from: the FleetPal fields are read from that order, which is what a person approved (D-RW24). A request
  * carrying its own amount or unit would be a second, unapproved source of the same facts. `lineIndex` picks one
  * job line for `fleetpal.create_job`.
+ *
+ * `runId` is the ops run that planned the action — the playbook puts it in, as `followups.open_case`'s input does,
+ * because the runner hands an executor the action, not its run (`OpsExecuteCall`). Lane W's `recordFleetpalIds`
+ * records the FleetPal ids as that run (0737 requires a person or a run, and checks the run is this org's).
  */
 export const fleetpalWriteRequestSchema = z.strictObject({
-  repairWorkOrderId: z.uuid(),
+  repairWorkOrderId: recordId(),
+  runId: recordId(),
   lineIndex: z.number().int().min(0).max(99).optional(),
 });
 export type FleetpalWriteRequest = z.infer<typeof fleetpalWriteRequestSchema>;
@@ -110,3 +117,38 @@ export type FleetpalIssueCreate = z.infer<typeof fleetpalIssueCreateSchema>;
 export const fleetpalWorkOrderMarker = (repairWorkOrderId: string): string => `[360 ${repairWorkOrderId}]`;
 export const fleetpalJobMarker = (lineIndex: number): string => `[360 line ${lineIndex + 1}]`;
 export const fleetpalIssueMarker = (repairWorkOrderId: string): string => `[360 issue ${repairWorkOrderId}]`;
+
+/**
+ * `fleetpal.open_work_order` in the capability registry (D-ORC13), planned by lane W's `repair_work_orders`
+ * playbook (RW-W4) once a 360 order is approved. Only the composite is declared: it is the one action any playbook
+ * plans (D-RW24). The single writes run through the same gate but are declared when a playbook plans one.
+ *
+ * - `risk: money` — it enters a vendor invoice with its amount into FleetPal's payables (`POInvoiceRequest.amount`)
+ *   and the spec offers no delete for one. `defineAction` then requires an approval, and `modeCeilingForRisk` caps
+ *   it at `confirm`.
+ * - `approval: user_confirm` — the narrowest the registry allows for `money`. ⚠ Whether the 360 approval
+ *   (D-RW24/25, `maintenance.approve_work_orders`) is that confirmation, or the desk asks a second time, is MAIN's
+ *   to rule for RW-W4 — this declaration does not decide it.
+ * - `timeoutMs: 120_000` — the registry's maximum (`ACTION_MAX_TIMEOUT_MS`): a full bill is about a dozen calls at
+ *   15 s each at most (`WRITE_REQUEST_TIMEOUT_MS`), and each id is recorded as its step finishes, so a run cut
+ *   off resumes from its look-ups.
+ * - `sectionRequired: maintenance` — the section whose work it is.
+ */
+export const fleetpalOpenWorkOrderAction = defineAction({
+  key: "fleetpal.open_work_order",
+  module: "fleetpal",
+  target: "fleetpal.work_order",
+  intent: "open_work_order",
+  input: fleetpalWriteRequestSchema.omit({ lineIndex: true }),
+  risk: "money",
+  approval: "user_confirm",
+  idempotency: "required",
+  timeoutMs: 120_000,
+  auditAction: "fleetpal.work_order_opened",
+  sectionRequired: "maintenance",
+});
+
+/** Spread into `ACTION_REGISTRY` (capabilities/index.ts) with one line. */
+export function fleetpalWriteActions(): ActionContract[] {
+  return [fleetpalOpenWorkOrderAction];
+}

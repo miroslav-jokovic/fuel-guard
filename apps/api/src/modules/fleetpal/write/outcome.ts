@@ -21,7 +21,7 @@ import type { FleetpalIdsToRecord } from "./ports.js";
  *     [detail]`), which `errors.ts` already reads.
  */
 export type FleetpalWriteOutcome =
-  | { kind: "done"; ids: FleetpalIdsToRecord & { issue_id?: string }; wrote: string[] }
+  | { kind: "done"; ids: FleetpalIdsToRecord & { issueId?: string }; wrote: string[] }
   | { kind: "refused"; reason: string }
   | { kind: "retry_later"; until: string; reason: string }
   | { kind: "unconfirmed"; detail: string; wrote: string[] };
@@ -81,7 +81,7 @@ export function outcomeOfStop(err: unknown, wrote: readonly string[]): FleetpalW
     if (err.retryAt) return { kind: "retry_later", until: err.retryAt, reason: err.reason.split(":")[0]! };
     return { kind: "refused", reason: err.reason };
   }
-  // Our own bug, or the order port refusing (0737 RW002 stale version, RW006 a different id): never "nothing went
+  // Our own bug, or the order port refusing (`order_record_refused`, e.g. RW006 a different id already recorded): never "nothing went
   // out" once a write was sent — the id that failed to record is found again by the next run's look-up.
   const message = err instanceof Error ? err.message : String(err);
   return wrote.length > 0 ? { kind: "unconfirmed", detail: `${message}${sent}`, wrote: [...wrote] } : { kind: "refused", reason: message };

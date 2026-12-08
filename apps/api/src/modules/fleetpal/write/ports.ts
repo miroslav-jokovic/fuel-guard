@@ -6,10 +6,12 @@ import type { FLEETPAL_REPAIR_PRIORITY_CLASSES, FLEETPAL_WORK_ORDER_PRIORITIES }
  *
  * The 360 repair work order is `maintenance`'s (0737, lane W): the `fleetpal` collector writes no table it does
  * not own (D-FP2) and reads another module's tables only through its exported interface (D-ARC3,
- * `lint:boundaries`). So the order arrives through `RepairOrderPort`, and its FleetPal ids go back through the same
- * port's `recordFleetpalIds` — lane W's export in RW-W2, which calls 0737's `act_on_repair_work_order(…,
- * 'fleetpal_recorded', …)` as a worker run. Until W2 lands this is a TYPED PORT with no production
- * implementation, and the composition that hands it to the executors is `orchestration/`'s (the registry, MAIN's).
+ * `lint:boundaries`). So the order arrives through `RepairOrderPort`, shaped on lane W's two RW-W2 exports:
+ *   • `getRepairWorkOrder(admin, orgId, id)` → `read(orgId, id)`, its DTO mapped to `RepairOrderForFleetpal`;
+ *   • `recordFleetpalIds(admin, orgId, runId, id, ids)` → `recordFleetpalIds(orgId, runId, id, ids)`, which reads
+ *     the version itself and calls 0737's `fleetpal_recorded` act as the worker run.
+ * ⚠ A TYPED PORT until RW-W2 is on main: the one-line adapter (and the DTO mapping) is written in
+ * `orchestration/` when it lands, because `fleetpal` cannot import a function that does not exist yet.
  *
  * The bill's bytes are document-reading's (`document_sources`, 0448): `BillFilePort` reads one by its source id.
  */
@@ -23,8 +25,6 @@ export type RepairOrderStatus = "draft" | "awaiting_approval" | "approved" | "in
 /** One 360 repair work order as the FleetPal writes read it — 0737's columns, in lane F's words. */
 export interface RepairOrderForFleetpal {
   id: string;
-  /** 0737's `version`: `act_on_repair_work_order` refuses a stale one (RW002). */
-  version: number;
   status: RepairOrderStatus;
   unitKind: "truck" | "trailer";
   vehicleId: string | null;
@@ -55,22 +55,29 @@ export interface RepairOrderForFleetpal {
   };
 }
 
-/** The ids one step wrote or found — 0737's `fleetpal_recorded` payload keys. */
+/** The ids one step wrote or found — lane W's `RepairFleetpalIds` (job ids keyed by the line's index). */
 export interface FleetpalIdsToRecord {
-  work_order_id?: string;
-  purchase_order_id?: string;
-  invoice_id?: string;
-  job_ids?: Record<string, string>;
+  workOrderId?: string;
+  purchaseOrderId?: string;
+  invoiceId?: string;
+  jobIds?: Record<number, string>;
+}
+
+/** Lane W's `RepairWorkOrderRefusal`: 0737's SQLSTATEs in words (`conflict`, `fleetpal_conflict`, …). */
+export interface RepairOrderRefusal {
+  refused: true;
+  code: string;
+  message: string;
 }
 
 export interface RepairOrderPort {
   /** This org's order, or null. MUST be org-scoped: the service role bypasses RLS. */
   read(orgId: string, repairWorkOrderId: string): Promise<RepairOrderForFleetpal | null>;
   /**
-   * Lane W's `recordFleetpalIds` (RW-W2): records the ids against the order at `version` and answers the new
-   * version. Throws on a refusal (0737: RW002 stale version, RW006 a different id already recorded).
+   * Lane W's `recordFleetpalIds` (RW-W2), as the worker run `runId` (0737 requires a person or a run, and checks
+   * the run is this org's). The same id again is a no-op; a different one is refused `fleetpal_conflict` (RW006).
    */
-  recordFleetpalIds(orgId: string, repairWorkOrderId: string, version: number, ids: FleetpalIdsToRecord): Promise<{ version: number }>;
+  recordFleetpalIds(orgId: string, runId: string, repairWorkOrderId: string, ids: FleetpalIdsToRecord): Promise<{ version: number } | RepairOrderRefusal>;
 }
 
 export interface BillFile {

@@ -15,11 +15,11 @@ import { billFileName } from "./steps.js";
 const ORG = "11111111-1111-1111-1111-111111111111";
 const ORDER_ID = "22222222-2222-4222-8222-222222222222";
 const TRUCK = "33333333-3333-4333-8333-333333333333";
+const RUN = "66666666-6666-4666-8666-666666666666";
 const SHA = "a".repeat(64);
 
 const approvedBillOrder = (over: Partial<RepairOrderForFleetpal> = {}): RepairOrderForFleetpal => ({
   id: ORDER_ID,
-  version: 4,
   status: "approved",
   unitKind: "truck",
   vehicleId: TRUCK,
@@ -39,10 +39,14 @@ const approvedBillOrder = (over: Partial<RepairOrderForFleetpal> = {}): RepairOr
   ...over,
 });
 
-/** Lane W's `recordFleetpalIds` as 0737's `fleetpal_recorded` act behaves: versioned, a different id refused (RW006). */
+/**
+ * Lane W's `recordFleetpalIds` (RW-W2) as it behaves: it reads the version itself, records as the run, answers
+ * `{id, status, version}`, and REFUSES (does not throw) a different id already recorded — 0737's RW006.
+ */
 function orderStore(initial: RepairOrderForFleetpal) {
   let order = structuredClone(initial);
-  const recorded: Array<{ orgId: string; version: number; ids: FleetpalIdsToRecord }> = [];
+  let version = 4;
+  const recorded: Array<{ orgId: string; runId: string; ids: FleetpalIdsToRecord }> = [];
   const reads: string[] = [];
   return {
     get order() {
@@ -55,26 +59,26 @@ function orderStore(initial: RepairOrderForFleetpal) {
         reads.push(orgId);
         return orgId === ORG && id === order.id ? structuredClone(order) : null;
       },
-      recordFleetpalIds: async (orgId: string, id: string, version: number, ids: FleetpalIdsToRecord) => {
-        if (orgId !== ORG || id !== order.id) throw new Error("RW001 not found");
-        if (version !== order.version) throw new Error("RW002 version conflict");
+      recordFleetpalIds: async (orgId: string, runId: string, id: string, ids: FleetpalIdsToRecord) => {
+        if (orgId !== ORG || id !== order.id) return { refused: true as const, code: "not_found", message: "Work order not found" };
         const f = order.fleetpal;
-        for (const [k, cur] of [["work_order_id", f.workOrderId], ["purchase_order_id", f.purchaseOrderId], ["invoice_id", f.invoiceId]] as const) {
-          if (ids[k] && cur && cur !== ids[k]) throw new Error(`RW006 a different FleetPal ${k}`);
+        for (const [k, cur] of [["workOrderId", f.workOrderId], ["purchaseOrderId", f.purchaseOrderId], ["invoiceId", f.invoiceId]] as const) {
+          if (ids[k] && cur && cur !== ids[k]) return { refused: true as const, code: "fleetpal_conflict", message: `already records a different ${k}` };
         }
-        recorded.push({ orgId, version, ids });
+        recorded.push({ orgId, runId, ids });
+        version += 1;
+        const jobs = Object.fromEntries(Object.entries(ids.jobIds ?? {}).map(([k, v]) => [String(k), v]));
         order = {
           ...order,
-          version: order.version + 1,
-          status: order.status === "approved" && (f.workOrderId ?? ids.work_order_id) ? "in_fleetpal" : order.status,
+          status: order.status === "approved" && (f.workOrderId ?? ids.workOrderId) ? "in_fleetpal" : order.status,
           fleetpal: {
-            workOrderId: f.workOrderId ?? ids.work_order_id ?? null,
-            purchaseOrderId: f.purchaseOrderId ?? ids.purchase_order_id ?? null,
-            invoiceId: f.invoiceId ?? ids.invoice_id ?? null,
-            jobIds: { ...f.jobIds, ...(ids.job_ids ?? {}) },
+            workOrderId: f.workOrderId ?? ids.workOrderId ?? null,
+            purchaseOrderId: f.purchaseOrderId ?? ids.purchaseOrderId ?? null,
+            invoiceId: f.invoiceId ?? ids.invoiceId ?? null,
+            jobIds: { ...f.jobIds, ...jobs },
           },
         };
-        return { version: order.version };
+        return { id, status: order.status, version };
       },
     },
   };
@@ -97,7 +101,7 @@ function setup(opts: { order?: RepairOrderForFleetpal; faults?: Fault[]; raisesP
     writerFor: async (orgId) => (orgId === ORG ? fp.writer : null),
     now: () => new Date("2026-12-07T18:00:00Z"),
   };
-  const run = (action: Parameters<typeof runFleetpalWrite>[1] = "fleetpal.open_work_order", request: unknown = { repairWorkOrderId: ORDER_ID }) =>
+  const run = (action: Parameters<typeof runFleetpalWrite>[1] = "fleetpal.open_work_order", request: unknown = { repairWorkOrderId: ORDER_ID, runId: RUN }) =>
     runFleetpalWrite(deps, action, { orgId: ORG, request });
   return { fp, store, rec, deps, run };
 }
@@ -113,7 +117,7 @@ describe("writes run only from an approved 360 work order (D-RW24)", () => {
 
   it("refuses an order this org does not hold, and an org with no FleetPal key", async () => {
     const { fp, run, deps } = setup();
-    expect(await run("fleetpal.open_work_order", { repairWorkOrderId: "55555555-5555-4555-8555-555555555555" })).toEqual({ kind: "refused", reason: "order_not_found" });
+    expect(await run("fleetpal.open_work_order", { repairWorkOrderId: "55555555-5555-4555-8555-555555555555", runId: RUN })).toEqual({ kind: "refused", reason: "order_not_found" });
     deps.writerFor = async () => null;
     expect(await run()).toEqual({ kind: "refused", reason: "fleetpal_not_connected" });
     expect(fp.calls).toEqual([]);
@@ -121,7 +125,7 @@ describe("writes run only from an approved 360 work order (D-RW24)", () => {
 
   it("refuses a request that carries anything but the order (the amount and unit are the approved order's, never the request's)", async () => {
     const { run } = setup();
-    const out = await run("fleetpal.open_work_order", { repairWorkOrderId: ORDER_ID, amount: 1 });
+    const out = await run("fleetpal.open_work_order", { repairWorkOrderId: ORDER_ID, runId: RUN, amount: 1 });
     expect(out.kind).toBe("refused");
   });
 
@@ -153,10 +157,11 @@ describe("the whole paperwork for a bill (fleetpal.open_work_order)", () => {
     expect(fp.jobs.map((j) => [j.component, j.name])).toEqual([["cmpBrake", "Replace brake chamber"], ["cmpTire", "Mount and balance steer tire"]]);
     expect(fp.invoices[0]).toMatchObject({ purchase_order: fp.purchaseOrders[0]!.id, number: "INV-7781", date: "2026-12-01", amount: 612.4 });
     expect((fp.invoices[0]!.attachments as Array<{ filename: string }>).map((a) => a.filename)).toEqual([billFileName(SHA, "application/pdf")]);
-    // Each id recorded on the 360 order as it was found or written, at the version the order then had.
-    expect(store.recorded.map((r) => [r.version, Object.keys(r.ids)[0]])).toEqual([
-      [4, "work_order_id"], [5, "job_ids"], [6, "job_ids"], [7, "purchase_order_id"], [8, "invoice_id"],
+    // Each id recorded on the 360 order as it was found or written, as the run that planned the action.
+    expect(store.recorded.map((r) => [r.runId, Object.keys(r.ids)[0]])).toEqual([
+      [RUN, "workOrderId"], [RUN, "jobIds"], [RUN, "jobIds"], [RUN, "purchaseOrderId"], [RUN, "invoiceId"],
     ]);
+    expect(store.recorded[1]!.ids).toEqual({ jobIds: { 0: fp.jobs[0]!.id } });
     expect(store.order.status).toBe("in_fleetpal");
   });
 
@@ -226,7 +231,7 @@ describe("⚠ an invoice number already on the purchase order settles as the dup
     const po = fp.purchaseOrders[0]!.id;
     fp.invoices.push({ url: "", id: "INTYPED", purchase_order: po, type: "STANDARD", number: "INV-7781", date: "2026-12-01", amount: 612.4, payable_to: null, payment_term: null, created: "x", updated: "x", attachments: [] });
     const out = await run("fleetpal.create_invoice");
-    expect(out).toMatchObject({ kind: "done", ids: { invoice_id: "INTYPED" }, wrote: [] });
+    expect(out).toMatchObject({ kind: "done", ids: { invoiceId: "INTYPED" }, wrote: [] });
     expect(fp.calls.filter((c) => c === "POST /v1/purchase-order-invoices/")).toHaveLength(0);
     expect(store.order.fleetpal.invoiceId).toBe("INTYPED");
   });
@@ -285,6 +290,23 @@ describe("refusing rather than choosing", () => {
   });
 });
 
+describe("lane W refusing to record an id", () => {
+  it("after a write went out, a refused record is unconfirmed — never 'nothing went out'", async () => {
+    const { store, run } = setup();
+    store.port.recordFleetpalIds = async () => ({ refused: true as const, code: "fleetpal_conflict", message: "already records a different workOrderId" });
+    const out = await run();
+    expect(out.kind).toBe("unconfirmed");
+    expect(out.kind === "unconfirmed" && out.detail).toContain("order_record_refused: fleetpal_conflict");
+  });
+
+  it("a request without the run that planned it is refused before anything is read", async () => {
+    const { fp, store, run } = setup();
+    expect((await run("fleetpal.open_work_order", { repairWorkOrderId: ORDER_ID })).kind).toBe("refused");
+    expect(store.reads).toEqual([]);
+    expect(fp.calls).toEqual([]);
+  });
+});
+
 describe("what the runner is told", () => {
   it("a look-up FleetPal rate-limits, before anything was sent, waits for Retry-After", async () => {
     const limit: Fault = { when: "GET /v1/work-orders/", kind: "status", status: 429, body: { detail: "slow down" }, retryAfter: "120" };
@@ -309,13 +331,13 @@ describe("the single actions", () => {
   it("create_job needs its line, and a job before its work order is refused", async () => {
     const { run } = setup();
     expect(await run("fleetpal.create_job")).toEqual({ kind: "refused", reason: "bad_request: create_job needs lineIndex" });
-    expect(await run("fleetpal.create_job", { repairWorkOrderId: ORDER_ID, lineIndex: 0 })).toEqual({ kind: "refused", reason: "no_fleetpal_work_order_yet" });
+    expect(await run("fleetpal.create_job", { repairWorkOrderId: ORDER_ID, runId: RUN, lineIndex: 0 })).toEqual({ kind: "refused", reason: "no_fleetpal_work_order_yet" });
   });
 
   it("create_issue writes one issue on the unit and finds it again by its marker", async () => {
     const { fp, run } = setup();
     const first = await run("fleetpal.create_issue");
-    expect(first).toMatchObject({ kind: "done", ids: { issue_id: fp.issues[0]!.id } });
+    expect(first).toMatchObject({ kind: "done", ids: { issueId: fp.issues[0]!.id } });
     expect(fp.issues[0]).toMatchObject({ unit: "UN01", component: "cmpBrake", priority: "LOW", name: "Replace brake chamber" });
     await run("fleetpal.create_issue");
     expect(fp.issues).toHaveLength(1);

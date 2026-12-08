@@ -43,6 +43,9 @@ export interface FleetpalWriteDeps {
   now?: () => Date;
 }
 
+/** Per FleetPal request inside a write run. */
+export const WRITE_REQUEST_TIMEOUT_MS = 15_000;
+
 const OPEN_FOR_WRITES = new Set(["approved", "in_fleetpal"]);
 
 export async function runFleetpalWrite(
@@ -52,7 +55,7 @@ export async function runFleetpalWrite(
 ): Promise<FleetpalWriteOutcome> {
   const parsed = fleetpalWriteRequestSchema.safeParse(call.request);
   if (!parsed.success) return { kind: "refused", reason: `bad_request: ${parsed.error.issues[0]?.message ?? "invalid"}` };
-  const { repairWorkOrderId, lineIndex } = parsed.data;
+  const { repairWorkOrderId, runId, lineIndex } = parsed.data;
   const now = (deps.now ?? (() => new Date()))();
   const wrote: string[] = [];
   try {
@@ -61,7 +64,7 @@ export async function runFleetpalWrite(
     if (!OPEN_FOR_WRITES.has(order.status)) return { kind: "refused", reason: `order_not_approved: ${order.status}` };
     const fleetpal = await deps.writerFor(call.orgId);
     if (!fleetpal) return { kind: "refused", reason: "fleetpal_not_connected" };
-    const run: WriteRun = { admin: deps.admin, orgId: call.orgId, fleetpal, orders: deps.orders, billFiles: deps.billFiles, now, order, wrote, ids: {} };
+    const run: WriteRun = { admin: deps.admin, orgId: call.orgId, fleetpal, orders: deps.orders, billFiles: deps.billFiles, now, order, runId, wrote, ids: {} };
 
     switch (action) {
       case "fleetpal.create_work_order":
@@ -112,7 +115,11 @@ export async function runFleetpalWrite(
 }
 
 /**
- * The production writer: this org's sealed key, the ordinary client (a write attempted once, 30 s deadline).
+ * The production writer: this org's sealed key, the ordinary client — a write attempted once, each request
+ * deadlined at `WRITE_REQUEST_TIMEOUT_MS` and a read retried at most once, so one `fleetpal.open_work_order`
+ * (about a dozen calls) fits the runner's `timeoutMs`. Past it the runner records `unknown` without cancelling
+ * the call (`runnerRails.ts` `withTimeout`); every id is recorded as its step finishes, so the next run's
+ * look-ups resume where this one got to.
  *
  * ⚠ `upload` is NOT built. `POST /v1/purchase-order-invoices/{id}/attachments` takes `multipart/form-data` and
  * `FleetpalClient` sends only JSON; the method belongs in `client.ts`, outside lane F's files (BLOCKED-ON MAIN). Until
@@ -123,7 +130,7 @@ export function fleetpalWriterFor(admin: SupabaseClient, env: Env): (orgId: stri
   return async (orgId) => {
     const credential = await getApiKey(admin, env, orgId);
     if (!credential) return null;
-    return writerOfClient(new FleetpalClient({ apiKey: credential.apiKey, baseUrl: credential.baseUrl }));
+    return writerOfClient(new FleetpalClient({ apiKey: credential.apiKey, baseUrl: credential.baseUrl, timeoutMs: WRITE_REQUEST_TIMEOUT_MS, maxRetries: 1 }));
   };
 }
 
