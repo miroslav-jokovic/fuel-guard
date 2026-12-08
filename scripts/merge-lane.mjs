@@ -27,7 +27,7 @@
  * State lives on GitHub, not here: every step re-reads the PR, so a lane killed at any point is simply
  * run again, and a PR it already merged is reported as merged.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 
 export const MAIN = "main";
 /** How long the lane waits on one PR (its CI after an update, GitHub computing mergeability). */
@@ -104,7 +104,7 @@ export function decide(f) {
   if (pr.draft) return { act: "stop", why: "is a draft" };
   if (f.sensitive.length) return { act: "stop", why: `owner merges by hand: ${f.sensitive.map((s) => `${s.file} (${s.why})`).join("; ")}` };
   if (f.migrations) return { act: "stop", why: `coder renumbers: migration ${f.migrations.clash.join(", ")} is not above main's; next free is ${String(f.migrations.next).padStart(4, "0")}` };
-  if (pr.mergeable === null) return { act: "wait", why: "GitHub is computing whether it merges cleanly" };
+  if (pr.mergeable === null) return { act: "wait", why: "whether it merges cleanly is not known yet" };
   if (pr.mergeable === false) return { act: "stop", why: "coder resolves the conflicts with main" };
   if (!f.build || f.build.status !== "completed") return { act: "wait", why: `CI is running on ${short(pr.headSha)}` };
   if (f.build.conclusion !== "success") return { act: "stop", why: `coder fixes CI: build is ${f.build.conclusion} on ${short(pr.headSha)}` };
@@ -112,6 +112,12 @@ export function decide(f) {
   if (f.requireAudit && !f.audited) return { act: "stop", why: "auditor reviews it: no `audit` success on the PR's own changes" };
   if (f.testedTree !== f.mergeTree) return { act: "update", why: `main moved since CI tested ${short(pr.headSha)}` };
   return { act: "merge", why: `the merge now is tree ${short(f.mergeTree)}, the one CI proved` };
+}
+
+/** After a merge: whether main got the tree CI proved. If not, main moved during the merge (D-ML9). Pure. */
+export function mergedOnto(testedTree, mergedTree, mergeSha) {
+  if (mergedTree === testedTree) return { act: "done", why: `merged as ${short(mergeSha)}, tree ${short(mergedTree)} as CI proved` };
+  return { act: "stop", why: `merged as ${short(mergeSha)}, but main moved during the merge: tree ${short(mergedTree)} is not the proven ${short(testedTree)}, so main's CI runs in full — watch it` };
 }
 
 const short = (sha) => (sha ? String(sha).slice(0, 7) : "?");
@@ -162,6 +168,22 @@ function status(repo, sha, context, creator) {
 const treeOf = (repo, sha) => ghJson(`repos/${repo}/git/commits/${sha}`).tree.sha;
 
 /**
+ * The merge of `head` into main as main is on GitHub NOW, computed here by git: its tree, or null when it
+ * conflicts. NOT the PR's `merge_commit_sha`: GitHub recomputes that lazily, and on 2026-12-08 it still
+ * named the merge onto the previous main 46 s after #3144 had moved main, with `mergeable: true` — the
+ * lane's first run merged #3146 onto a tree no CI had tested (MERGE-LANE-PLAN D-ML9). A clean three-way
+ * merge is deterministic, so git's tree is the tree GitHub's merge commit gets if main does not move.
+ */
+function mergeNow(n, head) {
+  git("fetch", "--quiet", "origin", MAIN, `pull/${n}/head`);
+  const main = git("rev-parse", `origin/${MAIN}`);
+  const r = spawnSync("git", ["merge-tree", "--write-tree", main, head], { encoding: "utf8" });
+  if (r.status === 0) return { main, tree: r.stdout.split("\n")[0].trim() };
+  if (r.status === 1) return { main, tree: null }; // conflicts
+  throw new Error(`git merge-tree failed: ${(r.stderr || "").trim().split("\n")[0]}`);
+}
+
+/**
  * Whether the auditor's `audit` success covers the PR's own changes at `sha`: it is on `sha`, or `sha` is a
  * merge that only brought main in — git's own clean merge of its two parents gives exactly its tree, so
  * it changed nothing the auditor did not read — and the audit is on its first parent. Fails closed: a
@@ -185,7 +207,7 @@ function facts(repo, n, requireAudit) {
   const p = ghJson(`repos/${repo}/pulls/${n}`);
   const pr = {
     number: n, state: p.state, merged: p.merged, draft: p.draft, baseRef: p.base.ref, headSha: p.head.sha,
-    sameRepo: p.head.repo?.full_name === repo, mergeable: p.mergeable, mergeCommitSha: p.merge_commit_sha,
+    sameRepo: p.head.repo?.full_name === repo, mergeable: null, mergeCommitSha: p.merge_commit_sha,
   };
   const f = { pr, sensitive: [], migrations: null, build: null, testedTree: null, mergeTree: null, requireAudit, audited: false };
   if (pr.merged || pr.state !== "open") return f;
@@ -194,8 +216,10 @@ function facts(repo, n, requireAudit) {
   f.migrations = migrationClash(files, mainMigrationNumbers());
   f.build = buildCheck(repo, pr.headSha);
   f.testedTree = status(repo, pr.headSha, "ci/tested-tree", "github-actions[bot]")?.description ?? null;
-  // GitHub recomputes the PR's test merge when main moves; trust it only once it says the PR merges cleanly.
-  if (pr.mergeable === true && pr.mergeCommitSha) f.mergeTree = treeOf(repo, pr.mergeCommitSha);
+  const now = mergeNow(n, pr.headSha);
+  f.main = now.main;
+  f.mergeTree = now.tree;
+  pr.mergeable = now.tree !== null;
   if (requireAudit) f.audited = audited(repo, n, pr.headSha);
   return f;
 }
@@ -218,13 +242,21 @@ async function runOne(repo, n, { write, requireAudit }) {
       gh(["-X", "PUT", `repos/${repo}/pulls/${n}/update-branch`, "-f", `expected_head_sha=${f.pr.headSha}`]);
       lastHead = f.pr.headSha;
     } else if (d.act === "merge") {
-      // `sha` makes GitHub refuse if the head moved after this read; a refusal is read again, never retried blind.
+      // Main must still be the main the tree was computed on. Merges outside the lane can move it at any
+      // moment, so this narrows the race to the seconds between here and GitHub's merge; mergedOnto() below
+      // reports if it was lost anyway. `sha` makes GitHub refuse if the HEAD moved; a refusal is read again.
+      git("fetch", "--quiet", "origin", MAIN);
+      if (git("rev-parse", `origin/${MAIN}`) !== f.main) { console.log("          main moved while deciding; reading again"); continue; }
+      let merged;
       try {
-        gh(["-X", "PUT", `repos/${repo}/pulls/${n}/merge`, "-f", "merge_method=merge", "-f", `sha=${f.pr.headSha}`]);
+        merged = JSON.parse(gh(["-X", "PUT", `repos/${repo}/pulls/${n}/merge`, "-f", "merge_method=merge", "-f", `sha=${f.pr.headSha}`]));
       } catch (e) {
         console.log(`          GitHub refused the merge (${String(e.stderr || e.message).trim().split("\n")[0]}); reading the PR again`);
+        continue;
       }
-      continue;
+      const result = mergedOnto(f.testedTree, treeOf(repo, merged.sha), merged.sha);
+      say(n, result);
+      return result;
     }
     await sleep(POLL_MS);
   }
@@ -301,7 +333,8 @@ function selfTest() {
     if (JSON.stringify(got?.clash ?? null) !== JSON.stringify(want)) { bad++; console.error(`✗ migrationClash(${files.map((f) => f.filename).join(", ")}): wanted ${JSON.stringify(want)}, got ${JSON.stringify(got)}`); }
   }
   if (migrationClash([file("supabase/migrations/0740_a.sql", "")], main)?.next !== 741) { bad++; console.error("✗ migrationClash: next free number is not main's highest + 1"); }
-  const total = cases.length + sens.length + mig.length + 1;
+  if (mergedOnto("t1", "t1", "s").act !== "done" || mergedOnto("t1", "t2", "s").act !== "stop") { bad++; console.error("✗ mergedOnto: a merged tree other than the proven one must be reported"); }
+  const total = cases.length + sens.length + mig.length + 2;
   if (bad) { console.error(`merge-lane self-test: ${bad} of ${total} failed`); process.exit(1); }
   console.log(`✓ merge-lane self-test: ${total} cases`);
 }

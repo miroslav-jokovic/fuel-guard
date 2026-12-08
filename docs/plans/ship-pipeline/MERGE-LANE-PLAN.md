@@ -20,8 +20,8 @@ finding H1 was that parallel coding has no safe way onto main. Nothing here chan
 ## 2. Decisions
 
 - **D-ML1 — Merge only the proven tree.** A PR merges when `ci/tested-tree` on its head (ci.yml's `build`
-  posts the tree of the merge it tested) equals the tree of the merge GitHub would make now
-  (`merge_commit_sha`, read only once `mergeable` is true). Otherwise main has moved: the lane calls
+  posts the tree of the merge it tested) equals the tree of the merge onto main as it is now, computed by
+  git (D-ML9). Otherwise main has moved: the lane calls
   GitHub's update-branch and waits for CI on the new head. It is the question `tested-tree.sh` asks before
   a deploy, so every lane merge is also one main's CI and `migrate-staging` reuse instead of re-running.
 - **D-ML2 — One at a time, in the order given.** The serial order is the safety: while one PR is being
@@ -45,6 +45,19 @@ finding H1 was that parallel coding has no safe way onto main. Nothing here chan
   audit cannot outlive a change it did not read. Fails closed when the history is not reachable.
 - **D-ML8 — State lives on GitHub.** Every step re-reads the PR; a killed lane is simply run again, a
   merged PR reports `done`, and a refused merge is read again, never retried blind.
+- **D-ML9 — The merge is computed here, never read from GitHub's PR (2026-12-08, the lane's first run).**
+  GitHub recomputes a PR's `merge_commit_sha` lazily: 46 s after #3144 moved main, the API still named
+  the merge onto the previous main, with `mergeable: true`, and the lane merged #3146 onto tree `4bc63a4`,
+  which no CI had tested (the proven tree was `986df76`, onto `b02afb1`). Now the lane fetches main and
+  runs `git merge-tree --write-tree origin/main <head>`; a conflict is git's exit 1. Right before merging
+  it fetches main again and starts over if main moved, and after merging it compares the merge commit's
+  tree with the proven one and reports a mismatch as a stop, never as done. Replayed on the incident, the
+  fixed lane answers `update` (git's merge onto `af5db14` is `4bc63a4`, not `986df76`).
+- **D-ML10 — The lane is only as safe as the share of merges that go through it.** A merge made outside it
+  (a chat merging its own PR) can still land in the seconds between the lane's last check and its merge;
+  D-ML9 then reports it, but cannot undo it. Main's own CI still runs everything on an unproven tree, as
+  it did here (`plan` fails closed). **Rule from now:** coding chats open PRs and stop; only the lane
+  merges to main.
 
 ## 3. Use
 
@@ -84,3 +97,8 @@ The auditor posts its verdict with
   ignored, `alter role` missed). First plan run against the open PRs: #3142 merge (proven tree current),
   #3146 and #3144 wait (CI running), #3143 stop (the release PR), #3145 and #3141 stop (sensitive
   paths), #3138 done. No `--merge` run yet. Owed: the first supervised `--merge` run.
+- 2026-12-08 — **First supervised `--merge` run, on #3146: merged, but not onto the proven tree.** #3144 was
+  merged by a chat at 02:39:52; the lane read the PR at 02:40:38, GitHub still served the merge onto the
+  old main, and the lane merged (`aa0568d`, tree `4bc63a4`). Main's CI found no proof for that tree and
+  ran everything. Root cause and fix: D-ML9; the gap left: D-ML10. Self-test 42 cases (adds the post-merge
+  check).
