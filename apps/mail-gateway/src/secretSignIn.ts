@@ -18,6 +18,8 @@
  * Half a configuration is refused, never guessed: one of the two parameters without the other throws.
  * The date window and the approved list are enforced in the database (0741) and by `runCycle`.
  */
+import { isRecordId } from "@silvicom/shared";
+
 export const SECRET_PARAM_PATH = "/silvicom-mailgw/production";
 export const EFS_SECRET_PARAMETER = "/silvicom/production/api/EFS_GRAPH_CLIENT_SECRET";
 
@@ -40,6 +42,7 @@ export function secretSignInFrom(
   if (!param || !clientId) throw new SecretSignInRefused("CLIENT_SECRET_PARAM and SECRET_CLIENT_ID come together");
   if (paramPath !== SECRET_PARAM_PATH) throw new SecretSignInRefused("only the production gateway may use it");
   if (param !== EFS_SECRET_PARAMETER) throw new SecretSignInRefused("CLIENT_SECRET_PARAM names another parameter");
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clientId)) throw new SecretSignInRefused("SECRET_CLIENT_ID is not an application id");
+  // An Entra application id is a GUID — the platform's one id rule (D-US13), not a copy of it.
+  if (!isRecordId(clientId)) throw new SecretSignInRefused("SECRET_CLIENT_ID is not an application id");
   return { parameter: param, clientId };
 }
