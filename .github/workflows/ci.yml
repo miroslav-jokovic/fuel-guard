@@ -589,10 +589,22 @@ jobs:
       # The ads module joins a motion ad with ffmpeg (motionJoin.ts), and its test reads the file ffmpeg wrote.
       # The server gets Debian's package (infra/image/Dockerfile); the runner gets Ubuntu's, the same family.
       # motionJoin.test.ts FAILS in CI when ffmpeg is absent, so removing this step cannot go unnoticed.
+      # The .deb files are cached by runner image (2026-12-08): the mirror fetch they replace took a
+      # median 19 s but up to 22 minutes, and one slow shard sets the run's time. scripts/install-ffmpeg.sh
+      # has the measurements and falls back to the mirror on a miss or a bad cache. A self-hosted runner
+      # brings its own ffmpeg, as the Mac brings its own Chromium.
+      - name: ffmpeg's cache key
+        id: ffmpeg-key
+        if: runner.environment == 'github-hosted'
+        run: echo "key=ffmpeg-debs-${ImageOS:-unknown}-${ImageVersion:-unknown}-$(uname -m)" >> "$GITHUB_OUTPUT"
+      - name: ffmpeg's packages
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache@v4
+        with:
+          path: ~/ffmpeg-debs
+          key: ${{ steps.ffmpeg-key.outputs.key }}
       - name: ffmpeg for the motion-ad join
-        run: |
-          command -v ffmpeg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg; }
-          ffmpeg -hide_banner -version | head -1
+        run: bash scripts/install-ffmpeg.sh ~/ffmpeg-debs
       - name: apps/api unit suites
         run: pnpm --filter @silvicom/api test --shard=$(( ${{ strategy.job-index }} + 1 ))/${{ strategy.job-total }}
 

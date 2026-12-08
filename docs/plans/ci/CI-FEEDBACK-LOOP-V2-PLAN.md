@@ -177,3 +177,15 @@ authority · draft-deferred full CI · merge queue (needs an organization-owned 
   suites are the pole again, the lever is `creativePictures.test.ts` itself (13–38 s a test: three real pictures
   through the real overlay, every pairing rendered), which is the ads module's to split, not CI's.
 
+- 2026-12-08 — **#3149's measured run, and the ffmpeg install was the pole, not the tests.** The four shards'
+  test steps took 306 / 404 / 425 / 288 s (three shards: 505–570 s; simulated: 357 s at worst), so the split did
+  what it was for. The run still took 19 m 30 s: shard 4's `apt-get update && apt-get install ffmpeg` sat silent
+  on Azure's Ubuntu mirror for 13 m 51 s, then unpacked in ~15 s. Not a one-off: over the 55 newest successful
+  `test-api` jobs that step took a median 19 s, a p90 of 126 s and 846 / 1,118 / 1,348 s at the tail, and every
+  shard rolls those dice, so a fourth shard rolls them a fourth time. Retrying does not help (a slow mirror is
+  slow for every attempt, `install-chromium.sh`'s lesson). So the job now caches the `.deb` files by runner
+  image version and installs them with dpkg, offline (`scripts/install-ffmpeg.sh`): ~0.5 s here, and a miss or a
+  cache that does not install falls back to the mirror. Checked in a container: miss (9 packages, 14 MB, cached),
+  hit (network pointed at a dead port), and a corrupted `.deb` (falls back, no half-configured package left,
+  after a first try showed `apt-get install -f ffmpeg` refuses until `-f` runs alone). The nightly run on main
+  saves the cache that PRs restore, so a new runner image costs a day of mirror fetches.
