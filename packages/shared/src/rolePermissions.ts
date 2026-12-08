@@ -102,6 +102,19 @@ export const LOAD_RATES_PERMISSION = "dispatch.load_rates";
  */
 export const BROKER_MAIL_ALL_PERMISSION = "dispatch.broker_mail_all";
 
+/**
+ * Who approves a 360 repair work order before FleetPal ever sees it, and who rejects one (REPAIR-WORKER-PLAN
+ * D-RW24, D-RW25; owner 2026-12-07: "we should first create a WO on 360 and after Maintenance (or a dedicated
+ * person, or a person we assign) approve, then the WO will be open on FleetPal"). Approving is what lets a
+ * worker write the carrier's FleetPal, so it is asked by name rather than folded into `maintenance: manage`,
+ * which would hand it to every maintenance editor for ever with no way to narrow it.
+ *
+ * Ships to every role that manages Maintenance, DERIVED from the matrix (`roster.home_time`'s pattern): a role
+ * given Maintenance tomorrow approves without this list being remembered. "A person we assign" — a grant to one
+ * person rather than a role — is RW-W3's per-person grant (D-RW29 A6); until then the switch is per role.
+ */
+export const APPROVE_WORK_ORDERS_PERMISSION = "maintenance.approve_work_orders";
+
 export const EDITABLE_PERMISSIONS = [
   {
     key: IDENTITY_NUMBER_IMAGES_PERMISSION,
@@ -158,6 +171,14 @@ export const EDITABLE_PERMISSIONS = [
       "On Broker mail, see the broker emails in every dispatcher's Outlook, not only your own. Without it a person sees only the emails their own mailbox received.",
     // Owner, Q-BM9 (2026-11-24): admins only — the admin holds every permission.
     shippedRoles: [],
+  },
+  {
+    key: APPROVE_WORK_ORDERS_PERMISSION,
+    label: "Approve repair work orders",
+    description:
+      "Approve or reject a repair work order drafted in 360 before it is opened in FleetPal. Without it a person sees the orders waiting and cannot approve them.",
+    // D-RW25: whoever manages Maintenance (the admin holds every permission and is not an editable role).
+    shippedRoles: rolesThatManage("maintenance").filter(isEditableRole),
   },
 ] as const satisfies readonly EditablePermission[];
 

@@ -17,6 +17,7 @@ import { useOpenWorkOrdersQuery } from "@/features/maintenance/useShopBacklog";
 import { useOrgTimezone } from "@/composables/useOrgTimezone";
 import { formatDate } from "@/lib/format";
 import WorkOrderDrawer from "@/components/WorkOrderDrawer.vue";
+import RepairApprovalsSection from "@/features/maintenance/RepairApprovalsSection.vue";
 
 /**
  * Open work orders — FleetPal's in-flight repairs (FLEET-MANAGER-HOME-PLAN Q-FM6 (a)).
@@ -31,6 +32,11 @@ import WorkOrderDrawer from "@/components/WorkOrderDrawer.vue";
  * (`WorkOrderDrawer`, F14) — because the owner asked on 2026-11-17 where its receipts were. The drawer
  * is in the URL (`?wo=`), so a link to one order can be sent. The reference number is still what a
  * technician types into FleetPal.
+ *
+ * ── 360's OWN ORDERS WAITING FOR APPROVAL SIT ON TOP (RW-W2) ───────────────────────────────────
+ * Repairs drafted in 360 reach FleetPal only once a person approves them (REPAIR-WORKER-PLAN D-RW24), so the
+ * ones waiting are listed above this list (`RepairApprovalsSection`) and are not counted in it: the card's
+ * number is still FleetPal's open orders, exactly.
  *
  * ── THE LIST ARRIVES WHOLE, SO IT SEARCHES, SORTS AND PAGES ITSELF ───────────────────────────
  * Same footing as `UnitsPage.vue`: the count in the toolbar is the whole answer, never a page's.
@@ -83,6 +89,7 @@ watch([search, () => sort.value.key, () => sort.value.dir], () => (page.value = 
 
 <template>
   <div class="space-y-4">
+    <RepairApprovalsSection />
     <p class="text-sm text-ink-tertiary">Repairs FleetPal has open, oldest first. They are worked and closed in FleetPal.</p>
 
     <DataWorkspace>

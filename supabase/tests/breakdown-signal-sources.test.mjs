@@ -85,6 +85,13 @@ const DETECTOR_ORIGINS = await (async () => {
 })();
 ok("the detector origins are exactly the five RW-R1 names",
   JSON.stringify(DETECTOR_ORIGINS) === JSON.stringify(["chat", "driver_reply", "dvir", "stop_lamp", "tire_worker"]), JSON.stringify(DETECTOR_ORIGINS));
+// RW-R1b: the detectors' list in shared (`repairsSignals.ts`) is 0740's CHECK — a drift fails here.
+{
+  const shared = read("../packages/shared/src/ops/playbooks/repairsSignals.ts");
+  const start = shared.indexOf("DETECTOR_BREAKDOWN_ORIGINS = [") + "DETECTOR_BREAKDOWN_ORIGINS = [".length;
+  const list = shared.slice(start, shared.indexOf("]", start)).split(",").map((v) => v.trim().replace(/"/g, "")).filter(Boolean).sort();
+  ok("DETECTOR_BREAKDOWN_ORIGINS (shared) is 0740's detector-origin CHECK", JSON.stringify(list) === JSON.stringify(DETECTOR_ORIGINS), JSON.stringify(list));
+}
 
 // ── 1. each new origin opens a case, named by its policy ───────────────────────────────────────────
 for (const [i, origin] of DETECTOR_ORIGINS.entries()) {

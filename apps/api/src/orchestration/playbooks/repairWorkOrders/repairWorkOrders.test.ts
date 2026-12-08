@@ -1,0 +1,166 @@
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { ACTION_REGISTRY, defineAction, FLEETPAL_OPEN_WORK_ORDER_ACTION, repairWorkOrdersPlaybook, type ActionContract, type RepairWorkOrderStatus } from "@silvicom/shared";
+import { createOpsMemoryStore } from "../../../testing/opsMemoryStore.js";
+import { opsTick, type AnyPlaybookRuntime, type OpsActionExecutor, type OpsRunnerDeps } from "../../../modules/ops/index.js";
+import type { RepairWorkOrderState } from "../../../modules/maintenance/index.js";
+import { liveRepairWorkOrders, repairWorkOrdersFactsOf, repairWorkOrdersRuntime, startRepairWorkOrderRuns } from "./runtime.js";
+
+// RW-W4 (MAIN ruling D-RW31): an approved 360 repair work order reaches FleetPal through a playbook whose subject is
+// the order — detector → runner → gate → `fleetpal.open_work_order` — never through an enqueue from the route.
+
+const ORG = "00000000-0000-4000-8000-0000000000a1";
+const ORDER = "00000000-0000-4000-8000-0000000000b1";
+const T0 = new Date("2026-12-07T15:00:00Z");
+
+/**
+ * Lane F's action as the tests stand it in (RW-F1 owns the real declaration in `fleetpalWriteContract.ts`). Until it
+ * is in `ACTION_REGISTRY`, the runner refuses the action, and these tests add it to their own registry.
+ */
+const openWorkOrderStandIn = defineAction({
+  key: FLEETPAL_OPEN_WORK_ORDER_ACTION,
+  module: "fleetpal",
+  target: "fleetpal.work_order",
+  intent: "open_work_order",
+  input: z.object({ repairWorkOrderId: z.string(), version: z.number().int(), runId: z.string() }).strict(),
+  risk: "reversible",
+  approval: "none",
+  idempotency: "required",
+  timeoutMs: 30_000,
+  auditAction: "fleetpal.work_order_opened",
+  sectionRequired: "maintenance",
+});
+const REGISTRY: Readonly<Record<string, ActionContract>> = { ...ACTION_REGISTRY, [FLEETPAL_OPEN_WORK_ORDER_ACTION]: openWorkOrderStandIn as ActionContract };
+
+const order = (status: RepairWorkOrderStatus, over: Partial<RepairWorkOrderState> = {}): RepairWorkOrderState => ({
+  id: ORDER,
+  status,
+  version: 3,
+  fleetpalWorkOrderId: null,
+  createdAt: "2026-12-07T14:00:00.000Z",
+  ...over,
+});
+
+function harness(mode: "watch" | "act", opts: { registry?: Readonly<Record<string, ActionContract>> | null } = {}) {
+  let now = T0;
+  const orders = new Map<string, RepairWorkOrderState>();
+  const store = createOpsMemoryStore(() => now, ORG);
+  store.switches.playbookMode = mode;
+  const calls: Array<Record<string, unknown>> = [];
+  // Lane F's executor, as the playbook needs it to behave: it writes FleetPal and records the ids, which moves the
+  // order to `in_fleetpal` (0737 `fleetpal_recorded`).
+  const executor: OpsActionExecutor = {
+    async execute(call) {
+      calls.push(call.request as Record<string, unknown>);
+      const o = orders.get(ORDER)!;
+      orders.set(ORDER, { ...o, status: "in_fleetpal", version: o.version + 1, fleetpalWorkOrderId: "fp-wo-1" });
+      return { kind: "succeeded", result: { workOrderId: "fp-wo-1" } };
+    },
+  };
+  const deps: OpsRunnerDeps = {
+    store,
+    playbooks: new Map<string, AnyPlaybookRuntime>([["repair_work_orders", repairWorkOrdersRuntime(async (_org, id) => orders.get(id) ?? null) as AnyPlaybookRuntime]]),
+    executors: { [FLEETPAL_OPEN_WORK_ORDER_ACTION]: executor },
+    ...(opts.registry === null ? {} : { registry: opts.registry ?? REGISTRY }),
+    audit: async () => true,
+    dayStart: async () => "2026-12-07T06:00:00.000Z",
+    worker: "runner-a",
+    now: () => now,
+  };
+  const sweep = () => [...orders.values()].filter((o) => o.status === "awaiting_approval" || o.status === "approved");
+  async function tick(minutes = 1) {
+    await startRepairWorkOrderRuns(store, ORG, sweep());
+    await opsTick(deps, false);
+    now = new Date(now.getTime() + minutes * 60_000);
+  }
+  const acts = (outcome: string) => store.steps.filter((s) => s.kind === "act" && s.outcome === outcome);
+  return { store, orders, calls, tick, acts };
+}
+
+describe("repair_work_orders — the declaration (RW-W4)", () => {
+  it("waits for a person while the order is a draft or waiting, and acts only once it is approved", () => {
+    const gate = (s: RepairWorkOrderStatus) => repairWorkOrdersPlaybook.gate(repairWorkOrdersFactsOf(order(s)));
+    expect(gate("draft")).toEqual({ hold: "not_submitted" });
+    expect(gate("awaiting_approval")).toEqual({ hold: "awaiting_approval" });
+    expect(gate("approved")).toEqual({ act: true });
+    expect(repairWorkOrdersPlaybook.recheckHolds).toEqual(["awaiting_approval", "not_submitted"]);
+  });
+
+  it("is done when FleetPal has the order (GREEN), and when there is nothing to open (GRAY)", () => {
+    const rt = repairWorkOrdersRuntime(async () => null);
+    expect(rt.resolved(repairWorkOrdersFactsOf(order("in_fleetpal", { fleetpalWorkOrderId: "fp-1" })))).toBe("fixed");
+    expect(rt.resolved(repairWorkOrdersFactsOf(order("completed")))).toBe("fixed");
+    expect(rt.resolved(repairWorkOrdersFactsOf(order("rejected")))).toBe("not_a_problem");
+    expect(rt.resolved(repairWorkOrdersFactsOf(order("cancelled")))).toBe("not_a_problem");
+    expect(rt.resolved(repairWorkOrdersFactsOf(null))).toBe("not_a_problem");
+    expect(rt.resolved(repairWorkOrdersFactsOf(order("approved")))).toBeNull();
+  });
+
+  it("a run's subject and signal are the 360 order, never a vehicle", () => {
+    expect(repairWorkOrdersPlaybook.vehicleSubjects).toBe(false);
+    expect(liveRepairWorkOrders([order("approved")])).toEqual([
+      { sourceId: ORDER, subjectKind: "repair_work_order", subjectId: ORDER, vehicleId: null, since: "2026-12-07T14:00:00.000Z" },
+    ]);
+  });
+});
+
+describe("repair_work_orders on the engine (RW-W4)", () => {
+  it("in Shadow, a waiting order holds for the person, and once approved records what it would open — one run throughout", async () => {
+    const h = harness("watch");
+    h.orders.set(ORDER, order("awaiting_approval"));
+    for (let i = 0; i < 3; i++) await h.tick(15);
+    expect(h.acts("would_act")).toEqual([]);
+    expect(h.store.steps.some((s) => s.holdReason === "awaiting_approval")).toBe(true);
+
+    h.orders.set(ORDER, order("approved", { version: 4 }));
+    for (let i = 0; i < 3; i++) await h.tick(15);
+    expect(h.store.runs).toHaveLength(1);
+    // Shadow never moves the order, so each cycle records the same would-be call — at most `maxAttempts` of them.
+    const would = h.acts("would_act");
+    expect(would.length).toBeGreaterThanOrEqual(1);
+    expect(would.length).toBeLessThanOrEqual(repairWorkOrdersPlaybook.maxAttempts);
+    expect(new Set(would.map((s) => `${s.stepKey} ${String(s.detail?.capability)}`))).toEqual(new Set([`open_in_fleetpal ${FLEETPAL_OPEN_WORK_ORDER_ACTION}`]));
+    expect(h.calls).toEqual([]); // Shadow opens nothing
+  });
+
+  it("switched on, an approved order is opened in FleetPal once, with the approved version, and the run ends GREEN", async () => {
+    const h = harness("act");
+    h.orders.set(ORDER, order("approved", { version: 4 }));
+    for (let i = 0; i < 4; i++) await h.tick(15);
+    expect(h.calls).toEqual([{ repairWorkOrderId: ORDER, version: 4, runId: h.store.runs[0]!.id }]);
+    expect(h.store.runs.map((r) => r.state)).toEqual(["resolved"]);
+  });
+
+  it("an approval the detector sees late is still carried: a run starts for an order already approved", async () => {
+    const h = harness("act");
+    h.orders.set(ORDER, order("approved"));
+    await h.tick();
+    expect(h.store.runs.map((r) => [r.playbook_key, r.subject_kind, r.subject_id, r.source_kind])).toEqual([["repair_work_orders", "repair_work_order", ORDER, "repair_work_order"]]);
+  });
+
+  it("a rejected order ends its run GRAY and opens nothing", async () => {
+    const h = harness("act");
+    h.orders.set(ORDER, order("awaiting_approval"));
+    await h.tick(15);
+    h.orders.set(ORDER, order("rejected"));
+    for (let i = 0; i < 3; i++) await h.tick(15);
+    expect(h.calls).toEqual([]);
+    expect(h.store.runs.map((r) => r.state)).toEqual(["resolved"]);
+  });
+
+  it("switched off, the detector starts no run", async () => {
+    const h = harness("act");
+    h.store.switches.playbookMode = "off";
+    h.orders.set(ORDER, order("approved"));
+    await h.tick();
+    expect(h.store.runs).toEqual([]);
+  });
+
+  it("without lane F's registry entry an approved order's run fails undeclared_action, even in Shadow — why the wiring waits for RW-F1", async () => {
+    const h = harness("watch", { registry: null });
+    h.orders.set(ORDER, order("approved"));
+    await h.tick();
+    expect(h.store.runs.map((r) => r.state)).toEqual(["failed"]);
+    expect(h.acts("would_act")).toEqual([]);
+  });
+});

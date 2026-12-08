@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /**
- * Vendor collectors on a timer: FleetPal (maintenance) and Med-Stop (drug testing).
+ * Vendor collectors on a timer: FleetPal (maintenance), Med-Stop (drug testing) and Overture (open map data).
  *
  * Split out of `env.ts` by concern (2026-11-06, ads Track G env-split): that file had reached its 500-line
  * budget, and the first casualty was a setting read from `process.env` beside the typed `Env` because there was
@@ -46,5 +46,11 @@ export const collectorsEnvFields = {
     .default("false")
     .transform((v) => v === "true"),
   FLEETPAL_SYNC_HOURS: z.coerce.number().min(1).default(1),
+  /**
+   * The Overture load's cadence in hours (RW-S1a, REPAIR-SEARCH-PLAN §5.3): how often the worker asks whether a newer
+   * monthly extract is published, and loads it. **0 = off, the default** — the repair workers ship switched off; 24 is
+   * the intended setting. Runs on the `general` lane.
+   */
+  OVERTURE_LOAD_HOURS: z.coerce.number().min(0).max(168).default(0),
   MEDSTOP_SYNC_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"), // api service only (D-MS3); the key is per org, sealed — MEDSTOP-PLAN §6
 };

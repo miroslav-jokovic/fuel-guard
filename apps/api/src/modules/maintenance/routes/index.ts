@@ -26,6 +26,7 @@ import { fleetpalUnitsRouter } from "./fleetpalUnits.js";
 import { shopSummaryRouter } from "./shopSummary.js";
 import { workOrderFilesRouter } from "./workOrderFiles.js";
 import { unitHubRouter } from "./unitHub.js";
+import { repairWorkOrdersRouter } from "../workOrders/routes.js";
 
 const spendSchema = z.object({
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}/),
@@ -125,6 +126,8 @@ router.use("/inventory/items", inventoryItemsRouter());
   // A work order's vendor paper, read live from FleetPal (F16, D-FP28), and the drawer by FleetPal's id
   // for the roadside inspection page.
   router.use(workOrderFilesRouter());
+  // 360 repair work orders waiting for approval before FleetPal sees them (REPAIR-WORKER-PLAN D-RW24, RW-W2).
+  router.use("/repair-work-orders", repairWorkOrdersRouter());
 
   router.get(
     "/spend",

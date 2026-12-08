@@ -67,8 +67,8 @@ describe("tire worker read tools (ORC-T1 v2) — trucks, the tire data contract'
       loss_now_pct: 25,
       loss_worst_pct: 30,
       compared_with_other_tires: true,
-      psi_now: null,
-      psi_usual: null,
+      psi_now: 90,
+      psi_usual: 118,
       encoding_source: "observed_flat",
       band: "stop_safe_place",
       open_for_min: 40,
@@ -76,9 +76,10 @@ describe("tire worker read tools (ORC-T1 v2) — trucks, the tire data contract'
     });
   });
 
-  it("psi appears only where a person checked the sensor's encoding with a gauge (T1-Q2)", () => {
-    expect(tireNow(truck({ encodingSource: "tire_check" }))).toMatchObject({ psi_now: 90, psi_usual: 118 });
-    expect(tireNow(truck({ encodingSource: "same_model" }))).toMatchObject({ psi_now: null, psi_usual: null });
+  it("psi appears wherever the data proved the sensor's encoding, with no gauge check (owner, 2026-12-06)", () => {
+    expect(tireNow(truck({ encodingSource: "same_model" }))).toMatchObject({ psi_now: 90, psi_usual: 118 });
+    expect(tireNow(truck({ encodingSource: "none", encoding: "unknown" }))).toMatchObject({ psi_now: null, psi_usual: null });
+    expect(tireNow(truck({ encodingSource: "same_model", encoding: "unknown" }))).toMatchObject({ psi_now: null, psi_usual: null });
   });
 
   it("rule_answer gives the band the rule would message, and holds a band already told", () => {
@@ -90,7 +91,7 @@ describe("tire worker read tools (ORC-T1 v2) — trucks, the tire data contract'
     const p = tiresPolicy();
     expect(p.flat.band).toBe("do_not_move_call");
     expect(p.air_loss).toMatchObject({ band: "stop_safe_place", from_pct_below_other_tires: 20 });
-    expect(p.psi_only_after_a_tire_check).toBe(true);
+    expect(p.psi_when_the_data_proved_the_sensor_type).toBe(true);
   });
 
   it("the legitimate closes are the gate's own excusing holds, in its own words (D-ORC69)", () => {
@@ -114,17 +115,17 @@ describe("tire worker read tools (ORC-T1) — trailers, ATIS lamp (D-ORC85)", ()
     expect(lampNow(trailer({ lamp: null }), new Date(NOW)).lamp_checked_min_ago).toBeNull();
   });
 
-  it("rule_answer holds a lamp with no truck, and messages one that is on long enough", () => {
-    expect(trailerTiresRuleAnswer(trailer({ truckUnit: null, driverId: null }))).toMatchObject({ rule_says: "hold", hold: "no_truck", hold_label: TRAILER_TIRES_HOLD_LABELS.no_truck });
-    expect(trailerTiresRuleAnswer(trailer())).toMatchObject({ rule_says: "message", band: "check_next_stop" });
+  it("rule_answer holds every lamp as the shop's meter, version 2: a lamp on long enough with a driver is still no text", () => {
+    expect(trailerTiresRuleAnswer(trailer())).toMatchObject({ rule_says: "hold", band: null, hold: "shop_meter", hold_label: TRAILER_TIRES_HOLD_LABELS.shop_meter });
+    expect(trailerTiresRuleAnswer(trailer({ truckUnit: null, driverId: null }))).toMatchObject({ rule_says: "hold", hold: "shop_meter" });
   });
 
-  it("the policy is the desk's atis rule, read: 10 minutes to count, 4 hours to be serious; a lamp never says do-not-move", () => {
+  it("the policy texts no driver, and still reads the desk's atis rule for the lamp's minutes", () => {
     const p = trailerTiresPolicy();
+    expect(p.texts_driver).toBe(false);
     expect(p.lamp_counts_after_min).toBe(10);
     expect(p.lamp_serious_after_min).toBe(240);
-    expect(p.bands.map((b) => b.band)).toEqual(["check_next_stop", "stop_safe_place"]);
-    expect(TRAILER_TIRES_LEGIT_REASONS.map((r) => r.key)).toEqual(["atis_short"]);
+    expect(TRAILER_TIRES_LEGIT_REASONS.map((r) => r.key)).toEqual(["shop_meter", "atis_short"]);
   });
 
   it("every tool's answer parses against its own strict schema", () => {

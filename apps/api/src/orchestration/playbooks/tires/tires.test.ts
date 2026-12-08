@@ -25,7 +25,7 @@ const POS2 = "axle1tirefromleft2";
 function episode(over: Partial<TireSignalEpisode> = {}): TireSignalEpisode {
   return {
     id: EPISODE, vehicleId: TRUCK, positions: [POS], kind: "air_loss", startedAt: ago(15), lastAt: ago(2), endedAt: null, peak: 0.28,
-    detail: { lossNow: 0.25, commonModeChecked: true, encoding: "unknown", ready: true, pair: false, gaugeNowKpa: null, gaugeUsualKpa: null },
+    detail: { lossNow: 0.25, commonModeChecked: true, encoding: "absolute", ready: true, pair: false, gaugeNowKpa: 621, gaugeUsualKpa: 814 },
     ...over,
   };
 }
@@ -145,14 +145,14 @@ describe("tire playbooks on the engine (ORC-T1), in Shadow", () => {
     expect(h.store.actions).toEqual([]); // Shadow sends nothing and opens nothing
   });
 
-  it("the would-be message is categorised maintenance, in percent (the encoding is inferred), with the STOP line", async () => {
+  it("the would-be message is categorised maintenance, in percent and psi (the model's proven encoding), never to add air, with the STOP line", async () => {
     const rt = tiresRuntime(trucksWorld(createOpsMemoryStore(() => T0, ORG), [episode()]));
     const { facts } = await rt.gather(ORG, { id: "run-1", source_id: EPISODE, subject_id: `${TRUCK}:${POS}`, vehicle_id: TRUCK } as never, T0);
     const [a] = rt.plan(facts, { id: "run-1" } as never);
     expect(a!.capability).toBe("messaging.notify_driver");
     expect(driverMessageCategory(String(a!.request.templateKey))).toBe("maintenance");
     expect(String(a!.request.text)).toBe(
-      "Silvicom: truck 765, the left front steer tire is about 25% lower than the truck's other tires. Please stop at the nearest safe place and check it. Reply STOP to end.",
+      "Silvicom: truck 765, the left front steer tire is about 25% lower than the truck's other tires — 90 psi, it usually runs about 118 psi. Please stop at the nearest safe place, do not add air to this tire, and call the office. Reply STOP to end.",
     );
   });
 
@@ -180,19 +180,20 @@ describe("tire playbooks on the engine (ORC-T1), in Shadow", () => {
     expect(h.wouldAct()).toEqual([]);
   });
 
-  it("a lit trailer lamp on a paired truck: one run on the trailer, one would-be message", async () => {
+  it("a lit trailer lamp on a paired truck: one run on the trailer, held as the shop's meter, nothing would be sent (v2)", async () => {
     const h = harness([], [lamp()]);
     for (let i = 0; i < 10; i++) await h.tick();
     expect(h.store.runs.map((r) => [r.playbook_key, r.subject_id])).toEqual([["trailer_tires", "st-512"]]);
-    expect(h.wouldAct().map((a) => a.stepKey)).toEqual(["check_next_stop"]);
+    expect(h.wouldAct()).toEqual([]);
+    expect(h.store.steps.filter((s) => s.holdReason === "shop_meter")).toHaveLength(1); // final: written once, not every tick
   });
 
-  it("the lamp's recorded hauler is the truck told, not the trailer's pairing (Q-BD2, T1-9)", async () => {
+  it("the lamp's recorded hauler is the truck the facts name, not the trailer's pairing (Q-BD2, T1-9)", async () => {
+    const rt = trailerTiresRuntime(trailersWorld(createOpsMemoryStore(() => T0, ORG), [lamp({ vehicleSamsaraId: "sv-801", detail: { hauler: { found: true } } } as Partial<StoredWarning>)]));
+    const { facts } = await rt.gather(ORG, { id: "run-1", source_id: LAMP } as never, T0);
+    expect(facts).toMatchObject({ truckFrom: "hauler", driverId: HAULER_DRIVER });
     const h = harness([], [lamp({ vehicleSamsaraId: "sv-801", detail: { hauler: { found: true } } } as Partial<StoredWarning>)]);
     for (let i = 0; i < 10; i++) await h.tick();
-    expect(h.wouldAct()).toHaveLength(1);
-    expect(JSON.stringify(h.wouldAct()[0]!.detail)).toContain(HAULER_DRIVER);
-    expect(JSON.stringify(h.wouldAct()[0]!.detail)).not.toContain(DRIVER);
     expect(h.store.runs[0]!.vehicle_id).toBe(HAULER);
   });
 
@@ -202,10 +203,9 @@ describe("tire playbooks on the engine (ORC-T1), in Shadow", () => {
     expect(facts).toMatchObject({ truckFrom: "pairing", truckUnit: "765", driverId: DRIVER });
   });
 
-  it("a hauler answered with no truck moving with the trailer is parked: nobody would be texted", async () => {
-    const h = harness([], [lamp({ detail: { hauler: { found: false } } } as Partial<StoredWarning>)]);
-    for (let i = 0; i < 10; i++) await h.tick();
-    expect(h.wouldAct()).toEqual([]);
-    expect(h.store.steps.some((s) => s.holdReason === "no_truck")).toBe(true);
+  it("a hauler answered with no truck moving with the trailer is parked: the facts name no truck and no driver", async () => {
+    const rt = trailerTiresRuntime(trailersWorld(createOpsMemoryStore(() => T0, ORG), [lamp({ detail: { hauler: { found: false } } } as Partial<StoredWarning>)]));
+    const { facts } = await rt.gather(ORG, { id: "run-1", source_id: LAMP } as never, T0);
+    expect(facts).toMatchObject({ truckFrom: "parked", truckUnit: null, driverId: null });
   });
 });
