@@ -152,4 +152,31 @@ describe("runCycle", () => {
     expect(cap.events).toContainEqual({ event: "mailbox_error", class: "RefusedCall" });
     expect(d.envelopes.map((e) => e.internet_message_id)).toEqual(["<a@x>"]);
   });
+
+  describe("the EFS-secret sign-in's window (D-BMR16)", () => {
+    it("runs while the database hands out a future end date", async () => {
+      const d = fakeDoor({ mailboxes: [ANN], secret_sign_in_until: "2027-01-15T06:00:00Z" });
+      const { graph } = fakeGraph({ "ann@carrier.com": { pages: { inbox: [[msg({ id: "m1" })]] } } });
+      expect(await runCycle({ ...base, secretSignIn: true, door: d.door, graph })).toBe("done");
+      expect(d.envelopes.length).toBe(1);
+    });
+
+    for (const [why, until] of [["no date (a database before 0741, or the owner cleared it)", undefined], ["a null date", null], ["a past date", "2026-11-24T15:59:59Z"]] as const) {
+      it(`with ${why}, no Graph call is made — the secret is never even read — and the cycle is ended`, async () => {
+        const d = fakeDoor({ mailboxes: [ANN], secret_sign_in_until: until, canary_due: true });
+        const { graph, requested } = fakeGraph({ "ann@carrier.com": { pages: { inbox: [[msg({ id: "m1" })]] } } });
+        const log = captureLog();
+        expect(await runCycle({ ...base, log: log.log, secretSignIn: true, door: d.door, graph })).toBe("skipped");
+        expect(requested).toEqual([]);
+        expect(d.ended).not.toBeNull();
+        expect(log.events).toContainEqual({ event: "cycle_skipped", reason: "secret_window_closed" });
+      });
+    }
+
+    it("a federated gateway ignores the date", async () => {
+      const d = fakeDoor({ mailboxes: [ANN] });
+      const { graph } = fakeGraph({ "ann@carrier.com": { pages: { inbox: [[msg({ id: "m1" })]] } } });
+      expect(await runCycle({ ...base, door: d.door, graph })).toBe("done");
+    });
+  });
 });
