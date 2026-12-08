@@ -146,7 +146,10 @@ export function pushCommit(root, { host, dir }) {
   const sha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
   execFileSync(
     "git",
-    ["push", "-q", "--force", "--no-verify", `${host}:${dir}`, `${sha}:refs/heads/ci-local`, "refs/remotes/origin/main:refs/remotes/origin/main"],
+    // push.negotiate off: with it on (a cloud session's ~/.gitconfig), a push from a shallow checkout
+    // into a new clone lost its second ref ("remote failed to report status"). On a cable the
+    // round trips it saves are nothing.
+    ["-c", "push.negotiate=false", "push", "-q", "--force", "--no-verify", `${host}:${dir}`, `${sha}:refs/heads/ci-local`, "refs/remotes/origin/main:refs/remotes/origin/main"],
     { cwd: root, stdio: ["ignore", "inherit", "inherit"] },
   );
   return sha;
