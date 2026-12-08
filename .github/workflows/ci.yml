@@ -434,6 +434,10 @@ jobs:
       # Added in the same PR as the gate (RELEASE-TRAIN-PLAN R5): the rules release.yml ships by.
       - name: Release-train rules self-test
         run: pnpm lint:release-train
+      # The merge lane runs by hand (pnpm merge-lane), never in CI, so its rules are checked here or
+      # nowhere: a wrong rule would merge a stale tree onto main, and a merge to main deploys staging.
+      - name: Merge-lane rules self-test
+        run: pnpm lint:merge-lane
       # The Supabase secret-key watcher (AWS-MIGRATION-PLAN §5) runs outside CI — launchd on a Mac
       # tonight, the AWS server later — so this is the only place its address rules are checked.
       - name: Supabase key watcher self-test
