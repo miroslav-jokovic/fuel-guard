@@ -1,11 +1,12 @@
-// Silvicom 360 — 360 repair work orders (migration 0737, REPAIR-WORKER-PLAN RW-W1, D-RW24).
+// Silvicom 360 — 360 repair work orders (migrations 0737 and 0742, REPAIR-WORKER-PLAN RW-W1, RW-W1b, D-RW24, D-RW33).
 //
 // What the database promises before any route is written against it: a work order moves only through
 // act_on_repair_work_order, versioned and in a legal order; every move is an append-only event naming its
 // person or its worker run; approving, rejecting and cancelling are a person's acts; a closed or rejected
 // order refuses every move; a bill is one live order, and a bill above what was approved goes back to the
 // approver (Q-RW13); FleetPal ids are recorded once; no unit, store, bill or run of another tenant can be
-// named; no browser can touch any of it. Every fixture is invented (the repository is public).
+// named; no browser can touch any of it; nothing is approved without the three fields FleetPal requires
+// (priority, repair class, start time — 0742, D-RW33). Every fixture is invented (the repository is public).
 
 import { PGlite } from "@electric-sql/pglite";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
@@ -87,6 +88,8 @@ const act = async (id, version, action, payload = {}, { org = ORG, actor = ANA, 
   (await db.query(`select act_on_repair_work_order($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7::jsonb) as r`,
     [org, actor, run, id, version, action, JSON.stringify(payload)])).rows[0].r;
 const code = async (fn) => { try { await fn(); return null; } catch (e) { return e.code ?? String(e.message); } };
+// FleetPal's three required fields (0742, D-RW33): every approval below needs them.
+const FP = { priority: "MEDIUM", repair_priority_class: "NON_SCHEDULED", started: "2026-12-08T14:30:00-06:00" };
 const LINES = [{ component_fleetpal_id: "cmp-1", description: "Replace air dryer cartridge", amount: 180.5 }];
 const bill = (c, amount, src) => ({ invoice_number: `INV-${c}`, invoice_date: "2026-12-01", amount, sha256: sha(c), document_source_id: src });
 
@@ -162,7 +165,7 @@ ok("⚠ a stale version is refused (RW002) — a second screen cannot overwrite 
   (await code(() => act(p.id, 0, "note", { note: "x" }))) === "RW002");
 ok("submitting an incomplete order is refused (RW004)", (await code(() => act(p.id, v, "submitted"))) === "RW004");
 ok("approving a draft is refused — it must be submitted first (RW003)", (await code(() => act(p.id, v, "approved"))) === "RW003");
-const edited = await act(p.id, v, "edited", { work_place: "own_shop", job_lines: LINES, estimate: 250 });
+const edited = await act(p.id, v, "edited", { work_place: "own_shop", job_lines: LINES, estimate: 250, ...FP });
 ok("editing moves the version, not the status", edited.status === "draft" && edited.version === v + 1);
 v = edited.version;
 const submitted = await act(p.id, v, "submitted", {}, { actor: BO });
@@ -224,7 +227,7 @@ ok("a cancelled order refuses every move (RW003)", (await code(() => act(c.id, c
 
 // ── 5. a bill after approval (Q-RW13, 0% tolerance) ────────────────────────────────────────────
 const s = await draft({ source: "case", breakdown_id: CASE, unit_kind: "truck", vehicle_id: TRUCK, work_place: "vendor",
-  fleetpal_vendor_location_id: "loc-a1", job_lines: LINES, estimate: 300, submit: true }, { actor: null, run: RUN });
+  fleetpal_vendor_location_id: "loc-a1", job_lines: LINES, estimate: 300, ...FP, submit: true }, { actor: null, run: RUN });
 let sv = (await act(s.id, s.version, "approved")).version;
 sv = (await act(s.id, sv, "fleetpal_recorded", { work_order_id: "wo-9" }, { actor: null, run: RUN })).version;
 ok("⚠ a bill already on another live order cannot be attached (RW007)",
@@ -233,7 +236,7 @@ const atOrBelow = await act(s.id, sv, "bill_attached", bill("b", 300, SRC_B), { 
 ok("a bill at the approved amount attaches with no second approval", atOrBelow.status === "in_fleetpal");
 ok("a second bill on one order is refused (RW003)",
   (await code(() => act(s.id, atOrBelow.version, "bill_attached", bill("c", 1, SRC_C), { actor: null, run: RUN }))) === "RW003");
-const t = await draft({ source: "person", unit_kind: "truck", vehicle_id: TRUCK, work_place: "own_shop", job_lines: LINES, estimate: 300, submit: true });
+const t = await draft({ source: "person", unit_kind: "truck", vehicle_id: TRUCK, work_place: "own_shop", job_lines: LINES, estimate: 300, ...FP, submit: true });
 let tv = (await act(t.id, t.version, "approved")).version;
 const above = await act(t.id, tv, "bill_attached", bill("c", 300.01, SRC_C), { actor: null, run: RUN });
 const ta = await one(`select approved_amount::text a, bill_amount::text b from repair_work_orders where id=$1`, [t.id]);
@@ -250,6 +253,63 @@ ok("⚠ an order cannot be acted on from another organization (RW001)",
   (await code(() => act(t.id, reapproved.version, "note", { note: "x" }, { org: OTHER }))) === "RW001");
 ok("an order cannot be moved to another organization",
   (await code(() => db.query(`update repair_work_orders set org_id=$1 where id=$2`, [OTHER, t.id]))) !== null);
+
+// ── 7. FleetPal's three required fields (0742, D-RW33) ─────────────────────────────────────────
+// Value sets are FleetPal's live-spec enums: WorkOrderPriorityEnum, RepairPriorityClassEnum (read 2026-12-08).
+const WHOLE = { source: "person", unit_kind: "truck", vehicle_id: TRUCK, work_place: "own_shop", job_lines: LINES, estimate: 120 };
+const f = await draft({ ...WHOLE, submit: true });
+ok("an order may be submitted with none of the three — submitting does not need them", f.status === "awaiting_approval");
+const refusal = async (fn) => { try { await fn(); return null; } catch (e) { return e; } };
+const noneErr = await refusal(() => act(f.id, f.version, "approved"));
+ok("⚠ approving is refused (RW004) while priority, repair class and start time are all empty",
+  noneErr?.code === "RW004" && /priority, repair_priority_class, started/.test(noneErr.message), noneErr?.message);
+ok("the refused approval left the order waiting, with no event and no approver",
+  (await one(`select status, approved_by from repair_work_orders where id=$1`, [f.id])).status === "awaiting_approval" &&
+  (await one(`select count(*)::int n from repair_work_order_events where work_order_id=$1 and kind='approved'`, [f.id])).n === 0);
+let fv = (await act(f.id, f.version, "edited", { priority: "HIGH" })).version;
+const twoErr = await refusal(() => act(f.id, fv, "approved"));
+ok("⚠ with only the priority set, approving is still refused and names the two still empty",
+  twoErr?.code === "RW004" && /FleetPal's repair_priority_class, started/.test(twoErr.message), twoErr?.message);
+for (const [label, payload] of [
+  ["a priority outside WorkOrderPriorityEnum (URGENT)", { priority: "URGENT" }],
+  ["a lower-case priority (high) — the enum is exact", { priority: "high" }],
+  ["a repair class outside RepairPriorityClassEnum (ROADSIDE)", { repair_priority_class: "ROADSIDE" }],
+  ["a start date with no time", { started: "2026-12-08" }],
+  ["a start time with no offset — never read in the server's zone", { started: "2026-12-08T14:30:00" }],
+  ["a start time that is not a real date (30 February)", { started: "2026-02-30T10:00:00Z" }],
+  ["a start time that is not a time at all", { started: "this morning" }],
+]) ok(`⚠ an edit with ${label} is refused (RW004)`, (await code(() => act(f.id, fv, "edited", payload))) === "RW004");
+for (const [label, input] of [
+  ["a priority outside the enum", { priority: "CRITICAL" }],
+  ["a repair class outside the enum", { repair_priority_class: "URGENT" }],
+  ["a start time with no offset", { started: "2026-12-08 08:00" }],
+]) ok(`⚠ a draft proposing ${label} is refused (RW004)`, (await code(() => draft({ ...WHOLE, ...input }))) === "RW004");
+fv = (await act(f.id, fv, "edited", { repair_priority_class: "SCHEDULED", started: "2026-12-08T14:30:00-06:00" })).version;
+const fOk = await act(f.id, fv, "approved");
+const fRow = await one(`select priority, repair_priority_class, started = '2026-12-08T20:30:00Z'::timestamptz same_instant from repair_work_orders where id=$1`, [f.id]);
+ok("with all three set the order is approved, the start time kept as the instant it names",
+  fOk.status === "approved" && fRow.priority === "HIGH" && fRow.repair_priority_class === "SCHEDULED" && fRow.same_instant === true, JSON.stringify(fRow));
+ok("an approved order's three fields cannot be edited (RW003) — a change needs a new approval",
+  (await code(() => act(f.id, fOk.version, "edited", { priority: "LOW" }))) === "RW003");
+
+const g = await draft({ source: "case", breakdown_id: CASE, unit_kind: "truck", vehicle_id: TRUCK, work_place: "vendor",
+  fleetpal_vendor_location_id: "loc-a1", job_lines: LINES, estimate: 900, repair_priority_class: "EMERGENCY", submit: true }, { actor: null, run: RUN });
+const gRow = await one(`select priority, repair_priority_class, started from repair_work_orders where id=$1`, [g.id]);
+ok("a breakdown's draft PROPOSES EMERGENCY and nothing else — no default fills the other two",
+  gRow.repair_priority_class === "EMERGENCY" && gRow.priority === null && gRow.started === null, JSON.stringify(gRow));
+ok("the drafted event records what was proposed",
+  (await one(`select payload->>'repair_priority_class' c from repair_work_order_events where work_order_id=$1 and kind='drafted'`, [g.id])).c === "EMERGENCY");
+ok("⚠ a proposal is not an approval: the breakdown's order is refused until the approver fills the rest",
+  (await code(() => act(g.id, g.version, "approved"))) === "RW004");
+let gv = (await act(g.id, g.version, "edited", { ...FP, repair_priority_class: "EMERGENCY" })).version;
+gv = (await act(g.id, gv, "edited", { priority: "" })).version;
+ok("an approver can clear a proposed field before approving, and approval is refused again",
+  (await one(`select priority from repair_work_orders where id=$1`, [g.id])).priority === null &&
+  (await code(() => act(g.id, gv, "approved"))) === "RW004");
+ok("the schema refuses a priority outside the enum when written around the functions",
+  (await code(() => db.query(`update repair_work_orders set priority='URGENT' where id=$1`, [g.id]))) === "23514");
+ok("the schema refuses a repair class outside the enum when written around the functions",
+  (await code(() => db.query(`update repair_work_orders set repair_priority_class='emergency' where id=$1`, [g.id]))) === "23514");
 
 async function asClient(role, sql, params = []) {
   await db.exec("begin");
@@ -268,6 +328,11 @@ for (const role of ["anon", "authenticated"]) {
     (await asClient(role, `select draft_repair_work_order($1::uuid, $2::uuid, null, '{}'::jsonb)`, [ORG, ANA])).error === "42501");
   ok(`⚠ ${role} cannot call act_on_repair_work_order`,
     (await asClient(role, `select act_on_repair_work_order($1::uuid, $2::uuid, null, $3::uuid, 1, 'note', '{}'::jsonb)`, [ORG, ANA, t.id])).error === "42501");
+  for (const [fn, call] of [
+    ["repair_wo_check_fleetpal_fields", `select repair_wo_check_fleetpal_fields('HIGH', 'SCHEDULED')`],
+    ["repair_wo_started", `select repair_wo_started('2026-12-08T14:30:00Z')`],
+    ["repair_wo_assert_fleetpal_fields", `select repair_wo_assert_fleetpal_fields('HIGH', 'SCHEDULED', now())`],
+  ]) ok(`⚠ ${role} cannot call ${fn}`, (await asClient(role, call)).error === "42501");
   for (const t of ["repair_work_orders", "repair_work_order_events"]) {
     const r = await asClient(role, `select count(*)::int n from ${t}`);
     ok(`${role} reads nothing from ${t}`, r.error === null && r.rows[0]?.n === 0, JSON.stringify(r));
