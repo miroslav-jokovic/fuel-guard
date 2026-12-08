@@ -55,9 +55,10 @@ Ten successful PR runs, per job (seconds):
   vitest leak bug, so it is parked as optional step 6.
 - **D-CIF7 — A second machine shares `ci:local`'s jobs; it never becomes a runner (2026-12-08).**
   `pnpm ci:local --remote <ssh-host>` pushes the commit (and this machine's `origin/main`) into a
-  clone on the other machine and runs its share of the jobs there with that machine's own cores,
-  the split taken longest-first from the previous run's measured job times
-  (`scripts/ci-local-remote.mjs`). It refuses an uncommitted tree, since only the commit crosses.
+  clone on the other machine and runs its share of the jobs there with that machine's own cores;
+  this machine's share runs in a clean worktree (`~/silvicom-ci/fuel-guard-here`), never in the
+  working folder. Jobs are split longest-first from each machine's own measured job times
+  (`scripts/ci-local-remote.mjs`). It refuses an uncommitted tree, since only the commit is tested.
   The 2026-09-30 runner trial is not reopened: GitHub stays the authority, the Macs stay off it.
 - **D-CIF5 — Main reuses a proven tree.** When main's merge commit carries the exact tree a PR's
   green `build` recorded in `ci/tested-tree`, main's run skips the heavy jobs and says so; anything
@@ -212,3 +213,18 @@ authority · draft-deferred full CI · merge queue (needs an organization-owned 
   `receive.shallowUpdate`, and a push carrying both refs into a new clone landed one and lost the
   other ("remote failed to report status"), with or without push negotiation. Each ref is now pushed
   alone. Checked from an empty far side: clone made, installed, `test-packages` run there, 50/50.
+- 2026-12-08 — **The owner's two real runs, and what they changed.** Run 1 (no timings, so an even
+  split): the mini made its clone, installed in ~2 min and passed `typecheck`, `test-api` (470 s) and
+  `test-packages`; the MacBook failed Lint, the browser tests and `test-web`. Run 2 (split by run 1's
+  times): the mini ran `gates`, `matrices` and `bundle` in 204 s, 54/55 (3 training-film video tests in
+  `e2e-apply/trainingLink.spec.ts` fail on the Mac's Chromium and pass on GitHub's Linux — open); the
+  MacBook took 1,441 s and failed four checks. Every MacBook failure was the MacBook's: a draft
+  `today-preview.tsx` only its folder had (eslint), expo's stale generated route types in
+  `apps/driver/.expo/types` (typecheck), Node 26 where CI and the mini run 22 (one `ops/routes` test,
+  409 vs 404), and load: `test-api` took 1,440 s there against 470 s on the mini, and `test-web` hit
+  30 timeouts. Two changes followed. This machine's half now runs in a clean worktree, so only the
+  commit is tested (checked: a draft with a `require()` that fails eslint in the working folder left
+  the clean run green, 50/50). And timings are kept per machine, the split estimating a job on the
+  machine that never ran it from the speed both measured on shared jobs — on run 2's numbers that sends
+  both `test-api` and `test-web` to the mini. Mutants caught: an inverted speed estimate, and a split
+  that ignores the measured speed. Owed: run 3 on the Macs, with the MacBook on Node 22.
