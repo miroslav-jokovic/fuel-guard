@@ -21,16 +21,29 @@
  *   - There it checks the commit out, reinstalls only when the lockfile differs from the installed one
  *     (setupProblems' test), rebuilds @silvicom/shared as CI's setup does, and runs `ci-local.mjs --job`
  *     FROM THE COMMIT — the copy under test, not one installed beside it.
- *   - The split is measured, not listed: each run records every job's seconds (the sum of its steps,
- *     from both machines) in node_modules/.cache/ci-local-timings.json, and the next run hands jobs
- *     out longest-first to whichever machine is less loaded per core. A first run with no timings
- *     alternates.
+ *   - THIS machine's half runs in a clean copy too: a git worktree at ~/silvicom-ci/fuel-guard-here,
+ *     checked out at the same commit. The second real run (2026-12-08) failed three checks on the
+ *     MacBook that GitHub and the mini passed, all from files only the working folder had: a draft
+ *     .tsx that eslint linted, and expo's generated route types (apps/driver/.expo/types, ignored by
+ *     git) from an older checkout. With both halves in clean copies, only the commit is tested.
+ *   - The split is measured, not listed, and per machine: each run records every job's seconds (the
+ *     sum of its steps) under the machine that ran it, in node_modules/.cache/ci-local-timings.json.
+ *     The next run hands jobs out longest-first to whichever machine would finish its load sooner,
+ *     estimating a job never run on one machine from the other's time and how much slower that machine
+ *     measured on jobs both have run. Seconds alone were not enough: the same run measured test-api at
+ *     1,440 s on the busy MacBook and 470 s on the mini, so a job timed on a slow machine looked heavy
+ *     and stayed there. With nothing measured yet, the core counts stand in; with no timings, it alternates.
  */
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
 
 export const DEFAULT_DIR = "silvicom-ci/fuel-guard";
+export const HERE_DIR = join(homedir(), "silvicom-ci", "fuel-guard-here");
+
+/** "miroslavjokovic@miroslavs-Mac-mini.local" → "miroslavs-Mac-mini"; the label lines and timings carry. */
+export const machineLabel = (host) => host.replace(/^.*@/, "").replace(/\.local$/, "");
 
 /** "user@host" or "user@host:dir" (dir relative to that user's home, as in git's scp-like URLs). */
 export function parseTarget(text) {
@@ -43,26 +56,29 @@ export function parseTarget(text) {
 export const shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
 /**
- * Jobs → machines. Longest first, each to the machine whose load per core would be lower; a tie
- * stays here. Jobs without a timing weigh the mean of those with one (1 when none have one), so a
- * first run alternates.
+ * Jobs → machines, from each machine's own measured seconds a job (`here`, `there`). Longest first,
+ * each to the machine that would finish its load sooner; a tie stays here. A job measured on one
+ * machine only is estimated on the other by how much slower that one measured on jobs both have run
+ * (the core counts stand in until there is such a job); a job measured nowhere weighs the mean.
  */
-export function splitJobs(names, timings, localCores, remoteCores) {
-  const known = names.map((n) => timings[n]).filter((t) => t > 0);
+export function splitJobs(names, here, there, hereCores, thereCores) {
+  const sum = (t, ns) => ns.reduce((a, n) => a + t[n], 0);
+  const both = names.filter((n) => here[n] > 0 && there[n] > 0);
+  const slower = both.length ? sum(here, both) / sum(there, both) : thereCores / hereCores;
+  const known = names.flatMap((n) => [here[n], there[n]]).filter((t) => t > 0);
   const fallback = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 1;
-  const weight = (n) => (timings[n] > 0 ? timings[n] : fallback);
-  const order = [...names].sort((a, b) => weight(b) - weight(a) || names.indexOf(a) - names.indexOf(b));
+  const est = {
+    here: (n) => (here[n] > 0 ? here[n] : there[n] > 0 ? there[n] * slower : fallback),
+    there: (n) => (there[n] > 0 ? there[n] : here[n] > 0 ? here[n] / slower : fallback),
+  };
+  const size = (n) => Math.max(est.here(n), est.there(n));
+  const order = [...names].sort((a, b) => size(b) - size(a) || names.indexOf(a) - names.indexOf(b));
   const out = { local: [], remote: [] };
-  let here = 0;
-  let there = 0;
+  const load = { here: 0, there: 0 };
   for (const n of order) {
-    if ((here + weight(n)) / localCores <= (there + weight(n)) / remoteCores) {
-      out.local.push(n);
-      here += weight(n);
-    } else {
-      out.remote.push(n);
-      there += weight(n);
-    }
+    const side = load.here + est.here(n) <= load.there + est.there(n) ? "here" : "there";
+    load[side] += est[side](n);
+    out[side === "here" ? "local" : "remote"].push(n);
   }
   return out;
 }
@@ -71,7 +87,7 @@ export function splitJobs(names, timings, localCores, remoteCores) {
 export function remoteScript({ dir, sha, jobs, limit }) {
   const log = "${TMPDIR:-/tmp}/ci-local-remote-setup.log";
   return [
-    `cd ${shq(dir)} || { echo "no clone at ~/${dir}"; exit 3; }`,
+    `cd ${shq(dir)} || { echo "no clone at ${dir}"; exit 3; }`,
     `git checkout -q --detach -f ${sha} && git clean -fdq || exit 4`,
     `{ cmp -s pnpm-lock.yaml node_modules/.pnpm/lock.yaml || pnpm install --frozen-lockfile --prefer-offline; } >"${log}" 2>&1 \\`,
     `  && pnpm --filter @silvicom/shared build:rn >>"${log}" 2>&1 \\`,
@@ -88,23 +104,27 @@ export function parseStepLine(line) {
 
 const timingsFile = (root) => join(root, "node_modules", ".cache", "ci-local-timings.json");
 
+/** { "<machine>": { "<job>": seconds } }. The first format (one flat map) mixed machines: dropped. */
 export function loadTimings(root) {
   try {
-    return JSON.parse(readFileSync(timingsFile(root), "utf8"));
+    const t = JSON.parse(readFileSync(timingsFile(root), "utf8"));
+    return Object.values(t).every((v) => v && typeof v === "object") ? t : {};
   } catch {
     return {};
   }
 }
 
-/** Every job's seconds this run (steps run in sequence, so a job's time is their sum), merged in. */
+/** Every job's seconds this run (its steps run in sequence, so their sum), under the machine that ran it. */
 export function saveTimings(root, steps) {
   const timings = loadTimings(root);
   const run = {};
   for (const s of steps) {
-    const job = s.job.replace(/ \[[^\]]+\]$/, ""); // "test-api [mac-mini]" is still test-api
-    run[job] = (run[job] ?? 0) + s.seconds;
+    run[s.where] ??= {};
+    run[s.where][s.job] = (run[s.where][s.job] ?? 0) + s.seconds;
   }
-  Object.assign(timings, Object.fromEntries(Object.entries(run).map(([k, v]) => [k, Math.round(v)])));
+  for (const [where, jobs] of Object.entries(run)) {
+    timings[where] = { ...timings[where], ...Object.fromEntries(Object.entries(jobs).map(([k, v]) => [k, Math.round(v)])) };
+  }
   const file = timingsFile(root);
   if (!existsSync(dirname(file))) mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, `${JSON.stringify(timings, null, 2)}\n`);
@@ -141,6 +161,15 @@ export function ensureClone({ host, dir }) {
   }
 }
 
+/** This machine's clean copy: a worktree of this repository, so it shares objects and origin/main. */
+export function ensureWorktree(root, dir, sha) {
+  execFileSync("git", ["worktree", "prune"], { cwd: root });
+  if (existsSync(join(dir, ".git"))) return;
+  mkdirSync(dirname(dir), { recursive: true });
+  execFileSync("git", ["worktree", "add", "-q", "--detach", dir, sha], { cwd: root, stdio: ["ignore", "inherit", "inherit"] });
+  console.log(`Created ${dir}, a clean worktree for this machine's half; its first run installs the workspace there.`);
+}
+
 /** Push HEAD and this machine's origin/main into the other machine's clone. */
 export function pushCommit(root, { host, dir }) {
   const sha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
@@ -158,14 +187,17 @@ export function pushCommit(root, { host, dir }) {
 }
 
 /**
- * Runs the jobs there, streaming each line prefixed with the host. Resolves to the steps it reported
- * and the exit code; a run that never started reports no steps and a non-zero code.
+ * Runs one machine's jobs in its clean copy — over ssh, or here when `host` is absent — streaming each
+ * line prefixed with the machine. Resolves to the steps it reported and the exit code; a run that
+ * never started reports no steps and a non-zero code.
  */
-export function runRemote({ host, dir, sha, jobs, limit }) {
-  const label = host.replace(/^.*@/, "").replace(/\.local$/, "");
+export function runPart({ label, host, dir, sha, jobs, limit }) {
   const script = remoteScript({ dir, sha, jobs, limit });
-  // The login shell, interactive, so the PATH a person gets in Terminal (Homebrew, nvm) is the PATH here.
-  const child = spawn("ssh", [...SSH, host, `exec "$SHELL" -lic ${shq(script)}`], { stdio: ["ignore", "pipe", "pipe"] });
+  // There: the login shell, interactive, so the PATH a person gets in Terminal (Homebrew, nvm) is the
+  // PATH the jobs get. Here: this process's own environment, which already found node and pnpm.
+  const child = host
+    ? spawn("ssh", [...SSH, host, `exec "$SHELL" -lic ${shq(script)}`], { stdio: ["ignore", "pipe", "pipe"] })
+    : spawn("bash", ["-c", script], { stdio: ["ignore", "pipe", "pipe"] });
   const steps = [];
   let partial = "";
   const onData = (chunk) => {
@@ -173,8 +205,7 @@ export function runRemote({ host, dir, sha, jobs, limit }) {
     partial = lines.pop();
     for (const line of lines) {
       const step = parseStepLine(line);
-      // Its log and failure tail stay on that machine; the tail was just streamed, prefixed, above.
-      if (step) steps.push({ ...step, job: `${step.job} [${label}]`, log: `on ${label}, above`, tail: "" });
+      if (step) steps.push({ ...step, where: label });
       process.stdout.write(`[${label}] ${line}\n`);
     }
   };
@@ -189,6 +220,43 @@ export function runRemote({ host, dir, sha, jobs, limit }) {
   });
 }
 
+/**
+ * `ci:local --remote`: both halves in clean copies at HEAD, split by measured time, run at once.
+ * Each half prints its own failures (prefixed) as it ends; this prints the one verdict.
+ */
+export async function runShared({ root, names, limit, target, hereCores }) {
+  const sha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+  const thereCores = remoteCores(target.host);
+  const me = machineLabel(hostname());
+  const them = machineLabel(target.host);
+  const timings = loadTimings(root);
+  const split = splitJobs(names, timings[me] ?? {}, timings[them] ?? {}, hereCores, thereCores);
+  const parts = [];
+  if (split.local.length) {
+    ensureWorktree(root, HERE_DIR, sha);
+    parts.push({ label: me, dir: HERE_DIR, jobs: split.local });
+  }
+  if (split.remote.length) {
+    ensureClone(target);
+    pushCommit(root, target);
+    parts.push({ label: them, host: target.host, dir: target.dir, jobs: split.remote });
+  }
+  for (const p of parts) console.log(`${p.label}: ${p.jobs.join(", ")}`);
+  console.log(`Testing ${sha.slice(0, 9)} in clean copies.\n`);
+  const started = Date.now();
+  const results = await Promise.all(parts.map((p) => runPart({ ...p, sha, limit })));
+  const steps = results.flatMap((r) => r.steps);
+  saveTimings(root, steps);
+  const failed = steps.filter((s) => s.code !== 0).map((s) => `${s.job} [${s.where}] › ${s.label}`);
+  for (const r of results) {
+    if (r.code !== 0 && !r.steps.some((s) => s.code !== 0)) failed.push(`${r.label}: did not run (exit ${r.code}${r.error ? `, ${r.error}` : ""})`);
+  }
+  const wall = ((Date.now() - started) / 1000).toFixed(0);
+  console.log(`\n${steps.length - steps.filter((s) => s.code !== 0).length}/${steps.length} steps passed in ${wall}s.`);
+  if (failed.length) console.log(`FAILED: ${failed.join("; ")}`);
+  return failed.length ? 1 : 0;
+}
+
 /** Pure checks, run from ci-local.mjs's --self-test (so they are in CI's gates job). */
 export function remoteSelfTest() {
   const bad = [];
@@ -196,12 +264,18 @@ export function remoteSelfTest() {
   if (t.host !== "me@mini.local" || t.dir !== DEFAULT_DIR) bad.push(`parseTarget default gave ${JSON.stringify(t)}`);
   if (parseTarget("mini:ci/fg").dir !== "ci/fg") bad.push("parseTarget dropped an explicit dir");
 
-  const timed = splitJobs(["a", "b", "c", "d"], { a: 600, b: 300, c: 300, d: 100 }, 14, 12);
+  const timed = splitJobs(["a", "b", "c", "d"], { a: 600, b: 300, c: 300, d: 100 }, {}, 14, 12);
   if (JSON.stringify(timed) !== JSON.stringify({ local: ["a", "d"], remote: ["b", "c"] })) {
-    bad.push(`a timed split gave ${JSON.stringify(timed)}`);
+    bad.push(`a split timed on one machine gave ${JSON.stringify(timed)}`);
+  }
+  // The 2026-12-08 run: test-api took 1,440 s on the busy MacBook and 470 s on the mini, so the mini
+  // is ~3× faster, and test-web (timed only on the MacBook) belongs there too.
+  const slow = splitJobs(["test-api", "test-web"], { "test-api": 1440, "test-web": 1220 }, { "test-api": 470 }, 14, 12);
+  if (JSON.stringify(slow) !== JSON.stringify({ local: [], remote: ["test-api", "test-web"] })) {
+    bad.push(`a machine measured 3× slower was still given work: ${JSON.stringify(slow)}`);
   }
   const names = ["gates", "typecheck", "bundle", "test-api", "test-web", "matrices"];
-  const cold = splitJobs(names, {}, 14, 12);
+  const cold = splitJobs(names, {}, {}, 14, 12);
   if (!cold.local.length || !cold.remote.length) bad.push(`a first run kept every job on one side: ${JSON.stringify(cold)}`);
   if ([...cold.local, ...cold.remote].sort().join() !== [...names].sort().join()) bad.push("a split lost or doubled a job");
 
@@ -216,5 +290,6 @@ export function remoteSelfTest() {
   const step = parseStepLine("✗ test-api › apps/api unit suites  412.3s");
   if (step?.job !== "test-api" || step.code !== 1 || step.seconds !== 412.3) bad.push(`parseStepLine gave ${JSON.stringify(step)}`);
   if (parseStepLine("12/48 steps passed in 235s.")) bad.push("parseStepLine took the summary for a step");
+  if (machineLabel("me@miroslavs-Mac-mini.local") !== "miroslavs-Mac-mini") bad.push("machineLabel kept the user or .local");
   return bad;
 }

@@ -32,7 +32,7 @@ import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rm
 import { cpus, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ensureClone, loadTimings, parseTarget, pushCommit, remoteCores, remoteSelfTest, runRemote, saveTimings, splitJobs } from "./ci-local-remote.mjs";
+import { parseTarget, remoteSelfTest, runShared } from "./ci-local-remote.mjs";
 
 const ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 const WORKFLOW = join(ROOT, ".github", "workflows", "ci.yml");
@@ -328,6 +328,19 @@ async function main() {
     return 0;
   }
 
+  const remote = option("remote");
+  if (remote) {
+    // Neither half runs in this folder (ci-local-remote.mjs), so its install state is not asked about;
+    // what is refused is a change the commit does not hold, since only the commit is tested.
+    if (git("status", "--porcelain", "--untracked-files=no")) {
+      throw new Error("--remote tests the COMMIT, in clean copies: commit first");
+    }
+    for (const j of jobs.filter((x) => x.skip)) console.log(`- ${j.name}: skipped — ${j.skip}`);
+    const names = jobs.filter((j) => !j.skip).map((j) => j.name);
+    const limit = Math.max(1, Number(option("jobs")) || 3);
+    return runShared({ root: ROOT, names, limit, target: parseTarget(remote), hereCores: cpus().length });
+  }
+
   const problems = setupProblems();
   if (problems.length) {
     console.error(`ci:local: not set up the way CI's setup step leaves a runner — ${problems.join("; ")}.`);
@@ -335,12 +348,10 @@ async function main() {
     return 2;
   }
   warnIfUncommitted();
-  let runnable = jobs.filter((j) => !j.skip);
+  const runnable = jobs.filter((j) => !j.skip);
   for (const j of jobs.filter((x) => x.skip)) console.log(`- ${j.name}: skipped — ${j.skip}`);
   const limit = Math.max(1, Number(option("jobs")) || 3);
-  const remote = startRemote(runnable, limit);
-  if (remote) runnable = runnable.filter((j) => remote.local.includes(j.name));
-  coreShare = Math.max(2, Math.floor(cpus().length / Math.max(1, Math.min(limit, runnable.length))));
+  coreShare = Math.max(2, Math.floor(cpus().length / Math.min(limit, runnable.length)));
   const logDir = join(tmpdir(), `ci-local-${Date.now()}`);
   mkdirSync(logDir, { recursive: true });
   console.log(
@@ -348,13 +359,8 @@ async function main() {
   );
 
   const started = Date.now();
-  const [here, there] = await Promise.all([pool(runnable, limit, (job) => runJob(job, logDir)), remote?.run]);
-  const results = [...here, ...(there?.steps ?? [])];
-  saveTimings(ROOT, results);
+  const results = await pool(runnable, limit, (job) => runJob(job, logDir));
   const failed = results.filter((r) => r.code !== 0);
-  if (there && there.code !== 0 && !there.steps.some((s) => s.code !== 0)) {
-    failed.push({ job: `${there.label} (remote)`, label: "did not run", code: there.code, log: "above", tail: there.error ?? "" });
-  }
   for (const f of failed) {
     console.log(`\n──── ✗ ${f.job} › ${f.label} (exit ${f.code}) — ${f.log}\n${f.tail.split("\n").slice(-25).join("\n")}`);
   }
@@ -362,24 +368,6 @@ async function main() {
   console.log(`\n${results.length - failed.length}/${results.length} steps passed in ${wall}s.`);
   if (failed.length) console.log(`FAILED: ${failed.map((f) => `${f.job} › ${f.label}`).join("; ")}`);
   return failed.length ? 1 : 0;
-}
-
-/** With --remote: push the commit, split the jobs by measured time, start the other machine's share. */
-function startRemote(runnable, limit) {
-  const option_ = option("remote");
-  if (!option_) return null;
-  const target = parseTarget(option_);
-  if (git("status", "--porcelain", "--untracked-files=no")) {
-    throw new Error("--remote tests the COMMIT on the other machine: commit first, so both halves test the same code");
-  }
-  const cores = remoteCores(target.host);
-  const split = splitJobs(runnable.map((j) => j.name), loadTimings(ROOT), cpus().length, cores);
-  if (!split.remote.length) return null;
-  ensureClone(target);
-  const sha = pushCommit(ROOT, target);
-  console.log(`Here (${cpus().length} cores): ${split.local.join(", ") || "nothing"}`);
-  console.log(`${target.host} (${cores} cores): ${split.remote.join(", ")}\n`);
-  return { local: split.local, run: runRemote({ ...target, sha, jobs: split.remote, limit }) };
 }
 
 main().then(
