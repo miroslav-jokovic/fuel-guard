@@ -28,6 +28,10 @@ const order = (o: Partial<RepairWorkOrderDto> & Pick<RepairWorkOrderDto, "id">):
   estimate: 412.5,
   approvedAmount: null,
   bill: null,
+  // FleetPal's three fields (D-RW33): set on the truck's order, so it can be approved.
+  priority: "HIGH",
+  repairPriorityClass: "EMERGENCY",
+  started: "2026-12-07T13:30:00.000Z",
   source: "case",
   breakdownId: null,
   draftedBy: { kind: "run", name: null },
@@ -52,7 +56,11 @@ export const WAITING: RepairWorkOrderDto[] = [
     ],
     estimate: null,
     approvedAmount: 300,
-    bill: { invoiceNumber: "RR-88213", invoiceDate: "2026-12-05", amount: 374 },
+    bill: { invoiceNumber: "RR-88213", invoiceDate: "2026-12-05", amount: 374, sha256: "b".repeat(64), documentSourceId: "20000000-0000-4000-8000-000000000002" },
+    // A bill proposed only the class; the approver still owes the priority and the start time.
+    priority: null,
+    repairPriorityClass: "NON_SCHEDULED",
+    started: null,
     source: "bill",
   }),
   order({ id: "10000000-0000-4000-8000-000000000003", status: "approved", approvedAmount: 900, approvedBy: "E2E Admin", approvedAt: "2026-12-07T13:00:00.000Z" }),

@@ -34,7 +34,8 @@ for (const [name, viewport] of [["desk", { width: 1440, height: 900 }], ["phone"
       await section.getByRole("button", { name: /Trailer 5310/ }).click();
       const drawer = page.getByRole("dialog");
       await expect(drawer).toContainText("above the $300.00 approved earlier");
-      await expect(drawer.getByRole("button", { name: "Approve" })).toBeVisible();
+      // D-RW33: the bill proposed only the repair class, so Approve waits for the other two.
+      await expect(drawer.getByRole("button", { name: "Approve" })).toBeDisabled();
       await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
       await shot(page, `${name}-drawer`);
       expect(stub.unstubbed).toEqual([]);
@@ -49,6 +50,31 @@ for (const [name, viewport] of [["desk", { width: 1440, height: 900 }], ["phone"
       await expect.poll(() => stub.calls).toEqual([
         { method: "POST", path: "/api/maintenance/repair-work-orders/10000000-0000-4000-8000-000000000001/approve", body: { version: 2 } },
       ]);
+    });
+
+    test("FleetPal's three fields: Approve waits for them, Edit sets them, and the start time goes as an instant", async ({ page }) => {
+      const stub = await stubRepairWorkOrders(page);
+      await page.goto("/shop/work-orders?rwo=10000000-0000-4000-8000-000000000002");
+      const drawer = page.getByRole("dialog");
+      await expect(drawer).toContainText("Before approving, set the priority and when the work began in Edit");
+      await expect(drawer.getByRole("button", { name: "Approve" })).toBeDisabled();
+      await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+      await shot(page, `${name}-needs-fields`);
+
+      await drawer.getByRole("button", { name: "Edit" }).click();
+      await drawer.getByLabel("Priority").selectOption("MEDIUM");
+      await expect(drawer.getByLabel("Repair class")).toHaveValue("NON_SCHEDULED");
+      await drawer.getByRole("group", { name: "For FleetPal" }).scrollIntoViewIfNeeded();
+      await shot(page, `${name}-pickers`);
+      await drawer.getByRole("button", { name: "Save" }).click();
+      await expect.poll(() => stub.calls).toEqual([
+        {
+          method: "PATCH",
+          path: "/api/maintenance/repair-work-orders/10000000-0000-4000-8000-000000000002",
+          body: expect.objectContaining({ version: 2, priority: "MEDIUM", repairPriorityClass: "NON_SCHEDULED", started: null }),
+        },
+      ]);
+      await noSideways(page);
     });
 
     test("Reject needs a reason before it sends", async ({ page }) => {

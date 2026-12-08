@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { repairPlaceLabel, repairSourceLabel, repairUnitLabel } from "./repairWorkOrderWords";
+import { REPAIR_PRIORITY_CLASSES, REPAIR_WORK_ORDER_PRIORITIES } from "@silvicom/shared";
+import { repairClassOptions, repairMissingWords, repairPlaceLabel, repairPriorityOptions, repairSourceLabel, repairUnitLabel } from "./repairWorkOrderWords";
 
 describe("repair work order words (RW-W2)", () => {
   it("names the unit by its kind and number, and says when the roster no longer has it", () => {
@@ -18,5 +19,17 @@ describe("repair work order words (RW-W2)", () => {
   it("says where the draft came from and who drafted it", () => {
     expect(repairSourceLabel({ source: "bill", draftedBy: { kind: "run", name: null } })).toBe("A repair bill · drafted automatically");
     expect(repairSourceLabel({ source: "person", draftedBy: { kind: "user", name: "Morgan Shop" } })).toBe("Entered by hand · Morgan Shop");
+  });
+
+  it("offers exactly FleetPal's enum values, in the contract's order (D-RW33)", () => {
+    expect(repairPriorityOptions().map((o) => o.value)).toEqual([...REPAIR_WORK_ORDER_PRIORITIES]);
+    expect(repairClassOptions().map((o) => o.value)).toEqual([...REPAIR_PRIORITY_CLASSES]);
+    expect(repairClassOptions().find((o) => o.value === "EMERGENCY")!.label).toBe("Emergency — roadside or breakdown");
+  });
+
+  it("names what an approval still needs as one phrase", () => {
+    expect(repairMissingWords(["priority", "repairPriorityClass", "started"])).toBe("priority, repair class and when the work began");
+    expect(repairMissingWords(["started"])).toBe("when the work began");
+    expect(repairMissingWords([])).toBe("");
   });
 });
