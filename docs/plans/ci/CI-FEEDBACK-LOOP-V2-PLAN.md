@@ -53,6 +53,12 @@ Ten successful PR runs, per job (seconds):
   authority; merge queue needs an org-owned repo; bigger runners are paid even on public repos.
   The only large proven win, `isolate: false`, needs ~120 test files' mocks fixed and has a known
   vitest leak bug, so it is parked as optional step 6.
+- **D-CIF7 — A second machine shares `ci:local`'s jobs; it never becomes a runner (2026-12-08).**
+  `pnpm ci:local --remote <ssh-host>` pushes the commit (and this machine's `origin/main`) into a
+  clone on the other machine and runs its share of the jobs there with that machine's own cores,
+  the split taken longest-first from the previous run's measured job times
+  (`scripts/ci-local-remote.mjs`). It refuses an uncommitted tree, since only the commit crosses.
+  The 2026-09-30 runner trial is not reopened: GitHub stays the authority, the Macs stay off it.
 - **D-CIF5 — Main reuses a proven tree.** When main's merge commit carries the exact tree a PR's
   green `build` recorded in `ci/tested-tree`, main's run skips the heavy jobs and says so; anything
   else runs everything. A nightly full run of main stays as the independent safety net.
@@ -189,3 +195,12 @@ authority · draft-deferred full CI · merge queue (needs an organization-owned 
   hit (network pointed at a dead port), and a corrupted `.deb` (falls back, no half-configured package left,
   after a first try showed `apt-get install -f ffmpeg` refuses until `-f` runs alone). The nightly run on main
   saves the cache that PRs restore, so a new runner image costs a day of mirror fetches.
+- 2026-12-08 — **D-CIF7 built: `ci:local --remote`** (the owner's Mac mini on a Thunderbolt Bridge
+  to the M4 Pro MacBook, 0.7 ms; 12 + 14 cores, 24 GB each). Checked in a container whose second
+  "machine" was a stand-in `ssh` running a separate clone in a separate home: 50/50 steps with
+  `gates` here and `test-packages` there, the far clone on the same commit and `origin/main`; a dirty
+  tree refused (exit 2); a missing clone reported as exit 3 instead of a silent pass. With the CI
+  job times above, the split gives each Mac ~177 s of work per core (`test-api`, `bundle`,
+  `test-packages`, `gates` here; `test-web`, `matrices`, `typecheck` there). Owed: the first real
+  run on the two Macs, timed against `ci:local` on the MacBook alone. A real ssh server could not be
+  used in the container (the session's permission check refused it).

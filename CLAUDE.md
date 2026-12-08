@@ -49,7 +49,8 @@ A new `RAILWAY_*` read is never the answer: read the platform-neutral name (`GIT
 
 - Check in three tiers. While coding: the changed code's test file and its package's typecheck. Once the whole
   change is written: commit, then ONE `pnpm ci:local` (runs `ci.yml`'s PR steps, lists every failure; `--job gates`
-  narrows it; a fresh worktree first needs `pnpm install --frozen-lockfile && pnpm --filter @silvicom/shared build:rn`).
+  narrows it; `--remote <ssh-host>` runs part of the jobs on a second machine's clone, D-CIF7; a fresh worktree first
+  needs `pnpm install --frozen-lockfile && pnpm --filter @silvicom/shared build:rn`).
   Then push once: CI is the full gate, so a red CI means fixing that gate, not re-running everything locally.
 - `pnpm test` — unit suites AND every `supabase/tests/*.test.mjs` matrix, unconditionally. Matrices are
   auto-discovered and must print a `RESULT` line; a silent matrix fails.
