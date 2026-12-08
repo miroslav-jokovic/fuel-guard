@@ -618,6 +618,15 @@ const API_ALLOW = new Set([
   //   in `mail_attachment_inbox` is handed to the reader through `intakeStoredBytes` under the `repair_bill` profile
   //   (`billInboxMover.ts`) — the IC10 shape, one pipeline (D-DR1). document-reading imports nothing of broker-mail's.
   "broker-mail -> document-reading",
+  // · fleetpal -> broker-mail — REPAIR-WORKER-PLAN RW-B3: the bills code (`fleetpal/bills/`) implements lane M's
+  //   `OpenRepairBillRun` against its exported `BillArrival` type and schedules its exported `moveBillInbox` with that
+  //   opener (`billIntakeScheduler.ts`). broker-mail imports nothing of fleetpal's: the opener is injected, so the
+  //   arrow points one way.
+  "fleetpal -> broker-mail",
+  // · fleetpal -> document-reading — REPAIR-WORKER-PLAN D-RW35: `readBillBytes` reads a bill's stored file back from
+  //   the reader's private bucket through its exported `DOCUMENT_BUCKET`, at the source row's own `storage_path`,
+  //   for lane F's FleetPal invoice attachment. document-reading imports nothing of fleetpal's.
+  "fleetpal -> document-reading",
   // · inspections -> fleetpal — IC11 (INSPECTION-CHALLENGE-PLAN D-IC14): the repair record proposes the
   //   FleetPal work orders on an inspected unit; FleetPal's tables are read through its index
   //   (`readWorkOrdersOnUnits`), as the dispatch board reads `readUnitMaintenance`.
