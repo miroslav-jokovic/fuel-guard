@@ -450,7 +450,7 @@ export const SURFACES: readonly Surface[] = [
   // API access (INTEGRATION-API-PLAN D-API23): STAFF so a role the admin turns it on for can ASK for a token
   // (D-API19); starts admin-only (Q-SET2). Issuing is the API's `requireAdminOnly("api.tokens")`.
   { key: "admin.settings.api", label: "API access", path: "/settings/api", group: "admin", gate: STAFF, module: "api_access", reachedFrom: "admin.settings", startsOnFor: [] },
-  { key: "admin.settings.broker-mail", label: "Broker mail", path: "/settings/broker-mail", group: "admin", gate: ADMIN, reachedFrom: "admin.settings" },
+  { key: "admin.settings.broker-mail", label: "Mail reading", path: "/settings/broker-mail", group: "admin", gate: ADMIN, reachedFrom: "admin.settings" },
   // D-WD10, owner ruling 2026-11-26: "only Admin set rules" — ADMIN, never offered to another role.
   { key: "maintenance.follow-ups.rules", label: "Follow-up rules", path: "/settings/follow-up-rules", group: "admin", gate: ADMIN, reachedFrom: "admin.settings" },
   { key: "admin.settings.thresholds", label: "Anomaly thresholds", path: "/settings/thresholds", group: "admin", gate: manage("settings"), reachedFrom: "admin.settings", startsOnFor: [] },

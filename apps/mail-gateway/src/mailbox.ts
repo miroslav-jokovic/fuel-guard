@@ -1,5 +1,6 @@
 import type { BrokerMailAnswer, BrokerMailEnvelope, MailGatewayCycleStart, MailGatewayFolderRole } from "@silvicom/shared";
 import { answerFrom, askKindsIn, classifyInbox, tokensIn } from "./classify.js";
+import { readBillMessage, type BillCounts } from "./bills.js";
 import type { Door } from "./door.js";
 import { acceptPagingLink, graphUrl, type FolderRef } from "./graphCalls.js";
 import { CursorReset, type GraphGet } from "./graphClient.js";
@@ -18,12 +19,18 @@ import { CursorReset, type GraphGet } from "./graphClient.js";
  * Sent Items is read only when every Inbox folder reached the end of its changes this cycle, and
  * only then is the mailbox "checked" — the stamp 360's text door trusts (D-BMR10). A mailbox that ran
  * out of time is simply read further next minute.
+ *
+ * Purposes (0738, D-RW22/23): everything above is the `broker_mail` reading. A `repair_bills` mailbox's
+ * Inbox messages also go through `readBillMessage` (bills.ts) — Inbox itself only, never its subfolders or
+ * Sent Items, because a bill is what ARRIVES. A mailbox read only for bills therefore reads one folder, and
+ * records no envelope and closes no thread: it is nobody's broker mail. Both purposes share the Inbox's one
+ * cursor, so the page is read once and saved once, after both have finished with it.
  */
 
 export const FIRST_READ_DAYS = 7;
 const MAX_FOLDERS = 100;
 
-export interface MailboxCounts {
+export interface MailboxCounts extends BillCounts {
   messages_in: number; external: number; candidates: number; bodies_read: number; cursor_resets: number;
 }
 
@@ -33,6 +40,9 @@ export interface MailboxDeps {
   cycle: string;
   start: MailGatewayCycleStart;
   allowed: ReadonlySet<string>;
+  /** The cycle's mailboxes listed for `broker_mail`, and for `repair_bills` (shape 9's only door). */
+  brokerMailboxes: ReadonlySet<string>;
+  billMailboxes: ReadonlySet<string>;
   now: () => Date;
   /** Epoch ms after which no new page is started. */
   deadline: number;
@@ -68,6 +78,8 @@ async function readFolder(mailbox: string, folder: Folder, d: MailboxDeps, out: 
     ? acceptPagingLink(saved.delta_link, { mailbox, shape: "message_delta" }, d.allowed)
     : graphUrl({ shape: "message_delta", mailbox, folder: folder.ref, receivedSince: since }, d.allowed);
   const known = new Set(d.start.known_sender_domains);
+  const broker = d.brokerMailboxes.has(mailbox);
+  const bills = folder.role === "inbox" && d.billMailboxes.has(mailbox);
   try {
     while (url) {
       if (d.now().getTime() > d.deadline) return false;
@@ -76,6 +88,8 @@ async function readFolder(mailbox: string, folder: Folder, d: MailboxDeps, out: 
       const answers: BrokerMailAnswer[] = [];
       for (const msg of page.value) {
         out.counts.messages_in++;
+        if (bills) await readBillMessage(mailbox, msg, { door: d.door, graph: d.graph, cycle: d.cycle, allowed: d.allowed, billMailboxes: d.billMailboxes }, out.counts);
+        if (!broker) continue;
         if (folder.role === "sent") {
           const a = answerFrom(msg, { mailbox, folder: "sent" });
           if (a) answers.push(a);
@@ -104,7 +118,7 @@ async function readFolder(mailbox: string, folder: Folder, d: MailboxDeps, out: 
         const ask_kinds = v.candidate ? askKindsIn(v.envelope.subject, body) : [];
         envelopes.push({ ...v.envelope, tokens, body_was_read: bodyWasRead, ask_kinds });
       }
-      await d.door.recordMessages(d.cycle, envelopes);
+      if (broker) await d.door.recordMessages(d.cycle, envelopes);
       if (answers.length) await d.door.markThreads(d.cycle, answers, []);
       out.answers.push(...answers);
       const next = page.nextLink ?? page.deltaLink;
@@ -124,6 +138,7 @@ async function readFolder(mailbox: string, folder: Folder, d: MailboxDeps, out: 
 /** Reads the mailbox; resolves true when it was read to the end (the "checked" stamp is then earned). */
 export async function readMailbox(mailbox: string, d: MailboxDeps, counts: MailboxCounts): Promise<boolean> {
   const out = { answers: [] as BrokerMailAnswer[], counts };
+  if (!d.brokerMailboxes.has(mailbox)) return readFolder(mailbox, { ref: { kind: "inbox" }, folderId: "inbox", role: "inbox" }, d, out);
   let complete = true;
   for (const folder of await inboxFolders(mailbox, d)) {
     if (!(await readFolder(mailbox, folder, d, out))) complete = false;

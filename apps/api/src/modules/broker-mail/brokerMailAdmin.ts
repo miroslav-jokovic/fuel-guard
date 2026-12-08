@@ -5,15 +5,19 @@ import { listOfficeMembers } from "../org/index.js";
 import { getGatewayHealth } from "./gatewayHealth.js";
 import { readRoster, readSettingsRow } from "./brokerMailList.js";
 import { readBackups, readTextStates } from "./brokerMailBackups.js";
+import { readAddedMailboxes } from "./mailReadingList.js";
 
 /**
- * Settings › Broker mail (BROKER-MAIL-READER-PLAN P2; Q-BM9: the admin alone). Three things:
+ * Settings › Mail reading, formerly Broker mail (BROKER-MAIL-READER-PLAN P2; Q-BM9: the admin alone; RW-M2 added the
+ * fourth). Four things:
  *  · the gateway's state — shown, never switched here: `enabled` and `body_reading` stay owner-run
  *    (`infra/mail-gateway/db-login.sh`), because turning mail reading on is an act on Microsoft's side too;
  *  · the company's answer-by time (`broker_mail_settings`, 0649);
  *  · the mailbox list (D-BMR14): the roster (0649) — every McLeod dispatcher and why their mailbox is or
  *    is not read — with what Graph last said about each, plus mailboxes that left the roster but still
- *    open, which IT has to take out of the mail group.
+ *    open, which IT has to take out of the mail group;
+ *  · the mailboxes the admin ADDED (0738, D-RW22): repair bills, or broker mail for a shared address
+ *    (`mailReadingList.ts`).
  * Every read is org-filtered; the roster function takes the org itself. Asserted in `routes.test.ts` by
  * "gives the admin the gateway's state and the roster with Graph's word on each mailbox, org-scoped".
  */
@@ -54,7 +58,10 @@ export async function readBrokerMailAdmin(admin: SupabaseClient, env: Env, orgId
   const boxes = (boxesRes.data ?? []) as MailboxRow[];
   const byMailbox = new Map(boxes.map((b) => [b.mailbox, b]));
   const names = new Map(members.map((m) => [m.userId, m.fullName ?? m.email]));
-  const texts = await readTextStates(admin, orgId, roster.map((r) => r.user_id).filter((u): u is string => Boolean(u)));
+  const [texts, added] = await Promise.all([
+    readTextStates(admin, orgId, roster.map((r) => r.user_id).filter((u): u is string => Boolean(u))),
+    readAddedMailboxes(admin, orgId, names),
+  ]);
 
   const mailboxes: BrokerMailMailbox[] = roster.map((r) => {
     const box = r.email ? byMailbox.get(r.email) : undefined;
@@ -89,6 +96,7 @@ export async function readBrokerMailAdmin(admin: SupabaseClient, env: Env, orgId
       disabledReason: cfg?.disabled_reason ?? null,
     },
     mailboxes,
+    added,
     members: members.map((m) => ({ userId: m.userId, name: m.fullName ?? m.email ?? "Unnamed" })).sort((a, b) => a.name.localeCompare(b.name)),
     stillConnected: boxes
       .filter((b) => b.unlinked_at && b.state === "still_connected_after_unlink")
