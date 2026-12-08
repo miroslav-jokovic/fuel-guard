@@ -131,6 +131,9 @@
   "broker_mail_settings": [
     "apps/api/src/modules/broker-mail/brokerMailAdmin.ts"
   ],
+  "mail_attachment_inbox": [
+    "apps/api/src/modules/broker-mail/billInboxMover.ts"
+  ],
   "card_fraud_incidents": [
     "apps/api/src/modules/anomalies/assignAnomalies.ts",
     "apps/api/src/modules/anomalies/transitionCardFraudIncident.ts"

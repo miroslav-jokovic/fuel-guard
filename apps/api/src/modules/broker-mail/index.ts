@@ -7,3 +7,5 @@
 export { getGatewayHealth, gatewayHealthy, type GatewayHealth } from "./gatewayHealth.js";
 export { brokerMailRouter } from "./routes.js";
 export { startBrokerMailTextScheduler } from "./brokerMailTexts.js";
+// RW-M2: the bill inbox's mover; lane B's RW-B3 schedules it with its bill-run opener.
+export { moveBillInbox, type BillArrival, type OpenRepairBillRun, type MoveCounts } from "./billInboxMover.js";

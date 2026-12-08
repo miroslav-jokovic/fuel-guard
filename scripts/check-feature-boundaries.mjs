@@ -614,6 +614,10 @@ const API_ALLOW = new Set([
   //   whose BOL it was read from, through the reader's own read → photos join (`driverScanOfRead`), so the four-side
   //   placard photo is asked for at that stop. document-reading imports nothing hazmat's.
   "hazmat -> document-reading",
+  // · broker-mail -> document-reading — REPAIR-WORKER-PLAN RW-M2 (Q-RW14 (a)): a repair bill the mail gateway stored
+  //   in `mail_attachment_inbox` is handed to the reader through `intakeStoredBytes` under the `repair_bill` profile
+  //   (`billInboxMover.ts`) — the IC10 shape, one pipeline (D-DR1). document-reading imports nothing of broker-mail's.
+  "broker-mail -> document-reading",
   // · inspections -> fleetpal — IC11 (INSPECTION-CHALLENGE-PLAN D-IC14): the repair record proposes the
   //   FleetPal work orders on an inspected unit; FleetPal's tables are read through its index
   //   (`readWorkOrdersOnUnits`), as the dispatch board reads `readUnitMaintenance`.

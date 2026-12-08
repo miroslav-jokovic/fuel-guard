@@ -17,9 +17,11 @@ import { useToastStore } from "@/stores/toast";
 import { useBrokerMailAdminQuery, useSaveBrokerMailSettings, useSetLeftOut } from "@/features/brokerMail/useBrokerMail";
 import BrokerMailBackupsDrawer from "@/features/brokerMail/BrokerMailBackupsDrawer.vue";
 import BrokerMailWeekReport from "@/features/brokerMail/BrokerMailWeekReport.vue";
+import MailReadingAddedList from "@/features/brokerMail/MailReadingAddedList.vue";
 
 /**
- * Settings › Broker mail (BROKER-MAIL-READER-PLAN P2; Q-BM9: the admin's alone).
+ * Settings › Mail reading — Broker mail until RW-M2 (BROKER-MAIL-READER-PLAN P2; Q-BM9: the admin's alone). The
+ * mail gateway reads more than broker mail since 0738 (REPAIR-WORKER-PLAN D-RW22), so the screen is named for it.
  *
  *  · Mail reading — the gateway's state, SHOWN and not switched: turning it on is an act on Microsoft's
  *    side as well as ours, so it stays the owner's script (`infra/mail-gateway/db-login.sh`).
@@ -27,6 +29,8 @@ import BrokerMailWeekReport from "@/features/brokerMail/BrokerMailWeekReport.vue
  *  · Mailboxes (D-BMR14) — every McLeod dispatcher, whether their Outlook is read, and if not why, in the
  *    database's own words (`mailgw_mailbox_roster`, 0649: the same rule the gateway reads by, so this
  *    list cannot disagree with it). "Leave out" is Q-BMR11's choice, audited.
+ *  · Other mailboxes (RW-M2) — the mailboxes an admin added, with what each is read for
+ *    (`MailReadingAddedList.vue`): maintenance's mailbox for repair bills is the first.
  *  · Measure week (§8) — the report the go / change / stop ruling is made on, once the reader runs.
  */
 const { data, isLoading, isError, error, isFetching, refetch } = useBrokerMailAdminQuery();
@@ -59,7 +63,7 @@ async function onSave() {
   }
   try {
     await save.mutateAsync(parsed.data);
-    toast.success("Broker mail settings saved");
+    toast.success("Mail reading settings saved");
   } catch (e) {
     toast.error("Could not save", e instanceof Error ? e.message : undefined);
   }
@@ -113,17 +117,19 @@ function status(m: BrokerMailMailbox): { tone: BadgeTone; text: string; hint: st
   if (m.reason === "not_approved") return { tone: "warning", text: "Not approved", hint: "Only the owner can approve it." };
   if (m.reason) return { tone: "caution", text: BROKER_MAIL_REASON_LABELS[m.reason], hint: null };
   if (m.state === "connected") return { tone: "success", text: "Read", hint: m.lastReadAt ? `last read ${formatDisplayDateTime(m.lastReadAt)}` : null };
-  if (m.state === "not_connected") return { tone: "caution", text: "Not connected", hint: "Microsoft refused this mailbox: ask IT to add it to the broker mail group." };
+  if (m.state === "not_connected") return { tone: "caution", text: "Not connected", hint: `Ask IT to add ${m.email ?? "this mailbox"} to the mail group.` };
   if (m.state === "over_quota") return { tone: "warning", text: "Mailbox full", hint: "Outlook refuses new reads until the mailbox has room." };
   return { tone: "neutral", text: "Not read yet", hint: "Read on the first run after mail reading is switched on." };
 }
 
-// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28).
+// `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28). Outlook's word
+// with its hint is the row's one sentence: on the top line, beside "Leave out" or "Link", it ran 48 px past a 390 px
+// card (measured 2026-12-07, RW-M2's design check).
 const columns: DataTableColumn[] = [
   { key: "name", label: "Dispatcher", card: "title" },
-  { key: "email", label: "Sign-in email", card: "sentence" },
-  { key: "mcleodLogins", label: "McLeod login", card: "sentence" },
-  { key: "status", label: "Outlook", card: "status" },
+  { key: "email", label: "Sign-in email", card: "meta" },
+  { key: "mcleodLogins", label: "McLeod login", card: "meta" },
+  { key: "status", label: "Outlook", card: "sentence" },
   { key: "texts", label: "Texts", card: "figure" },
   { key: "backups", label: "Backups", card: "detail" },
   { key: "act", label: "", align: "right", card: "status" },
@@ -133,28 +139,28 @@ const rowOf = (r: unknown) => r as BrokerMailMailbox;
 
 <template>
   <div class="space-y-6">
-    <PageHeader description="Whose Outlook the broker mail reader reads, why a dispatcher's is not, and when an unanswered broker email turns red." />
+    <PageHeader description="Which Outlook mailboxes 360 reads and what for — broker mail in the dispatchers' own, repair bills in maintenance's — and when an unanswered broker email turns red." />
 
     <QueryState
       :loading="isLoading"
       :error="isError ? error : null"
       :retrying="isFetching"
-      loading-text="Loading the broker mail settings…"
-      error-text="Could not load the broker mail settings."
+      loading-text="Loading the mail reading settings…"
+      error-text="Could not load the mail reading settings."
       @retry="refetch()"
     >
       <template v-if="data && gateway">
         <AppCard as="section" aria-labelledby="bm-reading">
           <div class="flex items-center justify-between gap-3">
-            <h3 id="bm-reading" class="text-sm font-semibold text-ink">Mail reading</h3>
+            <h3 id="bm-reading" class="text-sm font-semibold text-ink">Reading</h3>
             <AppBadge :tone="gatewayWord.tone" data-test="gateway-state">{{ gatewayWord.text }}</AppBadge>
           </div>
           <p class="mt-1 text-sm text-ink-muted">
-            Only the envelope of each email is kept: sender, time, subject, and whether it was answered. Switching reading on or off is done with IT, not here.
+            For broker mail only the envelope of each email is kept: sender, time, subject, and whether it was answered. For repair bills only the PDF or photo attachments are taken. Switching reading on or off is done with IT, not here.
           </p>
           <FactList class="mt-4" :facts="readingFacts" :columns="3" />
           <AppCallout v-if="gateway.state === 'stopped'" tone="danger" class="mt-4" data-test="canary">
-            Mail reading shut itself off: a mailbox it must never open could be opened, so Microsoft's limits are wrong. Ask IT to check the broker mail group before it is switched on again.
+            Mail reading shut itself off: a mailbox it must never open could be opened, so Microsoft's limits are wrong. Ask IT to check the mail group before it is switched on again.
           </AppCallout>
           <AppCallout v-else-if="!gateway.configured" tone="info" class="mt-4">Mail reading is not set up for this company yet.</AppCallout>
         </AppCard>
@@ -189,11 +195,11 @@ const rowOf = (r: unknown) => r as BrokerMailMailbox;
 
         <section aria-labelledby="bm-mailboxes" class="space-y-3">
           <div>
-            <h2 id="bm-mailboxes" class="text-lg font-semibold text-ink">Mailboxes</h2>
-            <p class="text-sm text-ink-muted">Every McLeod dispatcher. An Outlook is read when its McLeod login is linked to a member whose sign-in email is a company address.</p>
+            <h2 id="bm-mailboxes" class="text-lg font-semibold text-ink">Dispatchers' mailboxes</h2>
+            <p class="text-sm text-ink-muted">Every McLeod dispatcher, read for broker mail. An Outlook is read when its McLeod login is linked to a member whose sign-in email is a company address.</p>
           </div>
           <AppCallout v-if="data.stillConnected.length" tone="caution" data-test="still-connected">
-            No longer read, but IT's broker mail group still includes {{ data.stillConnected.map((s) => s.mailbox).join(", ") }}. Ask IT to remove {{ data.stillConnected.length === 1 ? "it" : "them" }}.
+            No longer read, but IT's mail group still includes {{ data.stillConnected.map((s) => s.mailbox).join(", ") }}. Ask IT to remove {{ data.stillConnected.length === 1 ? "it" : "them" }}.
           </AppCallout>
           <!-- ui-adoption: unpaged — one row per McLeod dispatcher, 23 in production on 2026-11-24. -->
           <DataTable :columns="columns" :rows="data.mailboxes" :row-key="(r) => rowOf(r).userId ?? `login:${rowOf(r).mcleodLogins[0]}`" empty-text="No McLeod dispatcher is known yet.">
@@ -229,6 +235,8 @@ const rowOf = (r: unknown) => r as BrokerMailMailbox;
             </template>
           </DataTable>
         </section>
+
+        <MailReadingAddedList :added="data.added" :members="data.members" :mail-domains="gateway.mailDomains" :configured="gateway.configured" />
 
         <BrokerMailWeekReport v-if="gateway.configured" />
       </template>
