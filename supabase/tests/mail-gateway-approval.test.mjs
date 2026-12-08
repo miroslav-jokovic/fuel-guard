@@ -146,5 +146,6 @@ ok("both columns null again: every linked dispatcher is read, as the design (Mic
   ["ann@carrier.com", "bob@carrier.com", "ceo@carrier.com", "tom@carrier.com"].every((m) => s.mailboxes.some((x) => x.mailbox === m)), JSON.stringify(s.mailboxes.map(shape)));
 await end(s.cycle_id);
 
+await db.close();
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
