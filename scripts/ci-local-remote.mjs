@@ -144,14 +144,16 @@ export function ensureClone({ host, dir }) {
 /** Push HEAD and this machine's origin/main into the other machine's clone. */
 export function pushCommit(root, { host, dir }) {
   const sha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
-  execFileSync(
-    "git",
-    // push.negotiate off: with it on (a cloud session's ~/.gitconfig), a push from a shallow checkout
-    // into a new clone lost its second ref ("remote failed to report status"). On a cable the
-    // round trips it saves are nothing.
-    ["-c", "push.negotiate=false", "push", "-q", "--force", "--no-verify", `${host}:${dir}`, `${sha}:refs/heads/ci-local`, "refs/remotes/origin/main:refs/remotes/origin/main"],
-    { cwd: root, stdio: ["ignore", "inherit", "inherit"] },
-  );
+  // One ref a push. From a shallow checkout (a cloud session's depth-50 clone) into a new clone, a
+  // push carrying both refs landed the first and lost the second ("remote failed to report status"),
+  // with or without push negotiation; each pushed alone landed. On a cable a second push costs nothing.
+  // push.negotiate is off because a cloud session's ~/.gitconfig turns it on and it failed there too.
+  for (const refspec of [`${sha}:refs/heads/ci-local`, "refs/remotes/origin/main:refs/remotes/origin/main"]) {
+    execFileSync("git", ["-c", "push.negotiate=false", "push", "-q", "--force", "--no-verify", `${host}:${dir}`, refspec], {
+      cwd: root,
+      stdio: ["ignore", "inherit", "inherit"],
+    });
+  }
   return sha;
 }
 
