@@ -54,6 +54,11 @@ A new `RAILWAY_*` read is never the answer: read the platform-neutral name (`GIT
 - `pnpm test` — unit suites AND every `supabase/tests/*.test.mjs` matrix, unconditionally. Matrices are
   auto-discovered and must print a `RESULT` line; a silent matrix fails.
 - `pnpm typecheck` · `pnpm lint` · `pnpm build` (artefacts only: the web and admin bundles and tokens.css — `pnpm typecheck` is the one type gate).
+- `pnpm merge-lane [--merge] [--audit] <pr>…` — merges PRs into main one at a time, only when the merge
+  GitHub would make now has the tree CI proved (`ci/tested-tree`); a PR behind main is updated and
+  re-tested first. Plans unless `--merge`. Stops, with the reason, on conflicts, red CI, a migration not
+  numbered above main's, and sensitive paths the owner merges by hand. Rules and open questions:
+  `docs/plans/ship-pipeline/MERGE-LANE-PLAN.md`.
 - `pnpm verify:live` — answers "why don't I see my changes?": compares a deployed `GET /api/version`
   (commit, release tag, migration) with the git ref that host follows. Production trails main BY
   DESIGN until the next release, so it takes a target: no argument = production vs
