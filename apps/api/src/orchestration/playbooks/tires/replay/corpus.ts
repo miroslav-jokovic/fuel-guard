@@ -294,6 +294,37 @@ export function airLossBands(rows: ReadonlyArray<{ fx: TireReplayFixture; r: Rep
   });
 }
 
+/**
+ * The shop-only kinds (`slow_leak`, `dead_sensor`, `hot_wheel`) against the shop's own tire jobs, the way
+ * `airLossBands` scores air loss: opened in the week BEFORE a tire job on the truck, on a job truck otherwise, or on a
+ * truck with no tire job at all. `afterJob` counts those that opened in the week AFTER a tire job ("dead since the
+ * tire was worked on", HQ4). The corpus's jobs are tire jobs only (`TireJobKind`), so a hot wheel's own causes —
+ * brakes, hubs, bearings — are not in it, and its column here cannot say whether one was real.
+ */
+export function shopKindTable(rows: ReadonlyArray<{ fx: TireReplayFixture; r: ReplayResult }>) {
+  const kinds = ["slow_leak", "dead_sensor", "hot_wheel"] as const;
+  return kinds.map((kind) => {
+    let beforeJob = 0;
+    let otherwise = 0;
+    let clean = 0;
+    let afterJob = 0;
+    const trucks = new Set<string>();
+    for (const { fx, r } of rows) {
+      const start = Date.parse(fx.input.start);
+      const jobs = fx.input.jobs.map((j) => start + j.atMin * 60_000);
+      for (const e of r.episodes) {
+        if (e.kind !== kind) continue;
+        trucks.add(fx.name);
+        if (jobs.some((at) => e.startMs >= at && e.startMs - at <= LEAD_BEFORE_JOB_MS)) afterJob++;
+        if (fx.expect === "clean") clean++;
+        else if (jobs.some((at) => e.startMs <= at && e.startMs >= at - LEAD_BEFORE_JOB_MS)) beforeJob++;
+        else otherwise++;
+      }
+    }
+    return { kind, beforeJob, otherwise, clean, afterJob, trucks: trucks.size };
+  });
+}
+
 // ── Today's gate over the corpus ───────────────────────────────────────────────────────────────────────
 
 export interface CorpusVerdict {
