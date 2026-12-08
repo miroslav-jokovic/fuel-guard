@@ -96,6 +96,14 @@ export { readRepairVendorLocations, type RepairVendorLocation } from "./vendorLo
 export { readUsedBefore, type UsedBeforeAnswer } from "./usedBeforeReads.js";
 // REPAIR-WORKER-PLAN RW-B1 (lane B): the `repair_bill` profile's read gate, wired in the document_read handler.
 export { repairBillReadGate } from "./bills/repairBillReadGate.js";
+export {
+  matchBill, normalBillNumber, BILL_HAND_OFF_REASONS,
+  type BillMatch, type BillHandOffReason, type BillMatchSources, type BillNumberFrom, type StoreRung, type UnitRung,
+} from "./bills/matchBill.js";
+export { readBillMatchBase, billMatchSources, type BillMatchBase } from "./bills/matchSources.js";
+export {
+  VMRS_CODE, componentChoices, pickComponent, readComponentChoices, readJobComponents, type ComponentChoice, type ComponentPick,
+} from "./bills/vmrsPick.js";
 export { labelRepairs } from "./componentLabels.js";
 export {
   sweepRepairRecord,

@@ -3,6 +3,7 @@ import { FleetpalClient } from "../client.js";
 import { getCredential } from "../credentials.js";
 import { downloadInvoiceFilesWith, type DownloadedInvoiceFile } from "../invoiceFiles.js";
 import { componentCodes } from "../vmrs.js";
+import { all, inChunks } from "./pagedReads.js";
 
 /**
  * The repair-bill replay corpus's reads (REPAIR-WORKER-PLAN RW-B0, D-RW6): every outside-shop invoice FleetPal holds,
@@ -35,6 +36,8 @@ export interface BillCorpusRow {
   invoiceNumber: string | null;
   /** The invoice date as FleetPal holds it (an instant; the bill prints a calendar day). */
   invoiceDate: string | null;
+  /** When the invoice was entered in FleetPal: the replay's "as of" — what existed before a person typed it. */
+  invoiceCreatedAt: string | null;
   amount: number | null;
   invoiceType: string | null;
   purchaseOrderId: string;
@@ -47,35 +50,17 @@ export interface BillCorpusRow {
   jobs: BillCorpusJob[];
 }
 
-interface InvoiceRow { fleetpal_id: string; purchase_order_fleetpal_id: string | null; invoice_type: string | null; invoice_number: string | null; invoice_date: string | null; amount: number | string | null }
+interface InvoiceRow { fleetpal_id: string; purchase_order_fleetpal_id: string | null; invoice_type: string | null; invoice_number: string | null; invoice_date: string | null; amount: number | string | null; vendor_created_at: string | null }
 interface PoRow { fleetpal_id: string; vendor_location_fleetpal_id: string | null; work_order_fleetpal_id: string | null }
 interface WoRow { fleetpal_id: string; number: number | null; unit_fleetpal_id: string | null }
 interface UnitRow { fleetpal_id: string; number: string | null; vehicle_id: string | null; trailer_id: string | null }
 interface JobRow { fleetpal_id: string; work_order_fleetpal_id: string | null; component: string | null; name: string | null }
 
-/** Every row of a filtered select, 1,000 at a time (PostgREST's page). */
-async function all<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
-  const out: T[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await page(from, from + 999);
-    if (error) throw new Error(error.message);
-    out.push(...(data ?? []));
-    if ((data ?? []).length < 1000) return out;
-  }
-}
-
-/** `ids` in slices of 100, so no `.in()` list outgrows a URL (the 2026-12-03 follow-ups outage). */
-async function inChunks<T>(ids: readonly string[], read: (slice: string[]) => Promise<T[]>): Promise<T[]> {
-  const out: T[] = [];
-  for (let i = 0; i < ids.length; i += 100) out.push(...(await read(ids.slice(i, i + 100))));
-  return out;
-}
-
 /** Every `WORK_ORDER` purchase order's invoice dated on or after `since` (a calendar day), with its work order, unit and jobs. */
 export async function readBillCorpus(admin: SupabaseClient, orgId: string, since: string): Promise<BillCorpusRow[]> {
   // From the dated invoices inward, so every later read is bounded by the corpus (reading every WORK_ORDER purchase
   // order ever first timed out on 2026-12-07).
-  const INVOICE_COLUMNS = "fleetpal_id, purchase_order_fleetpal_id, invoice_type, invoice_number, invoice_date, amount";
+  const INVOICE_COLUMNS = "fleetpal_id, purchase_order_fleetpal_id, invoice_type, invoice_number, invoice_date, amount, vendor_created_at";
   const dated = await all<InvoiceRow>((a, b) => admin.from("fleetpal_po_invoices").select(INVOICE_COLUMNS)
     .eq("org_id", orgId).gte("invoice_date", since).order("fleetpal_id").range(a, b));
   const datedPoIds = [...new Set(dated.flatMap((i) => (i.purchase_order_fleetpal_id ? [i.purchase_order_fleetpal_id] : [])))];
@@ -119,6 +104,7 @@ export async function readBillCorpus(admin: SupabaseClient, orgId: string, since
       invoiceId: i.fleetpal_id,
       invoiceNumber: i.invoice_number,
       invoiceDate: i.invoice_date,
+      invoiceCreatedAt: i.vendor_created_at,
       amount: i.amount === null ? null : Number(i.amount),
       invoiceType: i.invoice_type,
       purchaseOrderId: po.fleetpal_id,
