@@ -165,4 +165,27 @@ authority · draft-deferred full CI · merge queue (needs an organization-owned 
   measured run on this PR; then Q-CIF1 again — a 4th api shard only if `test-api` is still the pole by more
   than a minute. Next largest single files, for whoever looks next: `ads/compose/creativePictures.test.ts`
   249 s, `ads/compose/creativeMotion.test.ts` 93 s.
+- 2026-12-08 — **#3146 measured, and Q-CIF1 answered: `test-api` gets a 4th shard.** #3146's own run took
+  9 m 40 s (12 m 35 s before), shards 553 / 570 / 505 s. Over the next PR runs `test-api` stayed the pole by
+  3–6 min: shards up to 649 and 777 s, against ≤ 400 s for any other job. Same disease, different files: vitest
+  shards by the sha1 of each file's path, so the ads image suites (`creativePictures` 258–305 s, `creativeMotion`
+  121–140 s, `composeCreative` 53–63 s) always land together, and that shard ran 624–743 s of tests against
+  239–407 s for its siblings. vitest 4.1.9's `BaseSequencer.shard` was replayed over main's 1,114 api test files,
+  each with its time measured on runs 47972975572 and 47976818298 (4 workers, +3.6 s import a file). Slowest
+  shard: **3 → 506 s, 4 → 357 s, 5 → 307 s, 6 → 285 s** (the floor is `creativePictures` alone). Four, because
+  five buys ~15 % more for one more runner a run. Jobs a run: 16 → 17. Owed: this PR's measured run. If the ads
+  suites are the pole again, the lever is `creativePictures.test.ts` itself (13–38 s a test: three real pictures
+  through the real overlay, every pairing rendered), which is the ads module's to split, not CI's.
 
+- 2026-12-08 — **#3149's measured run, and the ffmpeg install was the pole, not the tests.** The four shards'
+  test steps took 306 / 404 / 425 / 288 s (three shards: 505–570 s; simulated: 357 s at worst), so the split did
+  what it was for. The run still took 19 m 30 s: shard 4's `apt-get update && apt-get install ffmpeg` sat silent
+  on Azure's Ubuntu mirror for 13 m 51 s, then unpacked in ~15 s. Not a one-off: over the 55 newest successful
+  `test-api` jobs that step took a median 19 s, a p90 of 126 s and 846 / 1,118 / 1,348 s at the tail, and every
+  shard rolls those dice, so a fourth shard rolls them a fourth time. Retrying does not help (a slow mirror is
+  slow for every attempt, `install-chromium.sh`'s lesson). So the job now caches the `.deb` files by runner
+  image version and installs them with dpkg, offline (`scripts/install-ffmpeg.sh`): ~0.5 s here, and a miss or a
+  cache that does not install falls back to the mirror. Checked in a container: miss (9 packages, 14 MB, cached),
+  hit (network pointed at a dead port), and a corrupted `.deb` (falls back, no half-configured package left,
+  after a first try showed `apt-get install -f ffmpeg` refuses until `-f` runs alone). The nightly run on main
+  saves the cache that PRs restore, so a new runner image costs a day of mirror fetches.
