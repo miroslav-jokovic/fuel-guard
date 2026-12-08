@@ -165,4 +165,15 @@ authority · draft-deferred full CI · merge queue (needs an organization-owned 
   measured run on this PR; then Q-CIF1 again — a 4th api shard only if `test-api` is still the pole by more
   than a minute. Next largest single files, for whoever looks next: `ads/compose/creativePictures.test.ts`
   249 s, `ads/compose/creativeMotion.test.ts` 93 s.
+- 2026-12-08 — **#3146 measured, and Q-CIF1 answered: `test-api` gets a 4th shard.** #3146's own run took
+  9 m 40 s (12 m 35 s before), shards 553 / 570 / 505 s. Over the next PR runs `test-api` stayed the pole by
+  3–6 min: shards up to 649 and 777 s, against ≤ 400 s for any other job. Same disease, different files: vitest
+  shards by the sha1 of each file's path, so the ads image suites (`creativePictures` 258–305 s, `creativeMotion`
+  121–140 s, `composeCreative` 53–63 s) always land together, and that shard ran 624–743 s of tests against
+  239–407 s for its siblings. vitest 4.1.9's `BaseSequencer.shard` was replayed over main's 1,114 api test files,
+  each with its time measured on runs 47972975572 and 47976818298 (4 workers, +3.6 s import a file). Slowest
+  shard: **3 → 506 s, 4 → 357 s, 5 → 307 s, 6 → 285 s** (the floor is `creativePictures` alone). Four, because
+  five buys ~15 % more for one more runner a run. Jobs a run: 16 → 17. Owed: this PR's measured run. If the ads
+  suites are the pole again, the lever is `creativePictures.test.ts` itself (13–38 s a test: three real pictures
+  through the real overlay, every pairing rendered), which is the ads module's to split, not CI's.
 

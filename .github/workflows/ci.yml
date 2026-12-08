@@ -566,6 +566,13 @@ jobs:
   # GitHub's strategy context, never from a second hand-written number: adding a shard means adding
   # one value to `shard`. `fail-fast: false` so every shard returns a verdict, and `build` below
   # sees a matrix job as failed if any one shard failed.
+  #
+  # test-api has FOUR shards since 2026-12-08 (CI-FEEDBACK-LOOP-V2-PLAN Q-CIF1): vitest gives a file to a shard
+  # by the hash of its path, blind to how long it runs, and at three the ads image suites (creativePictures
+  # ~280 s, creativeMotion ~130 s, composeCreative ~60 s) all hashed into one shard, which ran 624–743 s of
+  # tests against 239–407 s for its siblings. Simulating vitest's own split with every file's measured time,
+  # four shards put those three in different shards (slowest shard's work 2,020 s → 1,424 s); five buy
+  # ~15 % more for one more runner, and past six one file, creativePictures, is the floor.
   test-api:
     needs: plan
     if: ${{ !cancelled() && needs.plan.outputs.reuse != 'true' && github.head_ref != 'main' }}
@@ -573,7 +580,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
