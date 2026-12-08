@@ -16,6 +16,7 @@ import {
   isModeRaise,
   isNarrowedToken,
   isRecordId,
+  needsDeskConfirm,
   opsActionDecisionRequestSchema,
   opsCapRequestSchema,
   opsReviewSection,
@@ -216,6 +217,15 @@ function mountActionDecisions(router: Router, deps: OpsRouterDeps, admin: (req: 
         const ac = ACTION_REGISTRY[action.capability];
         if (!ac) {
           res.status(409).json(apiError("conflict", `"${action.capability}" is not in the capability registry, so nobody can be named to decide it.`));
+          return;
+        }
+        // D-RW41: an action whose person approves its RECORD is never decided here — the runner does not hold it for
+        // the desk, and a desk "yes" would be a second approval path that skips the named permission (D-RW24). Read
+        // off the declaration through the runner's own predicate, before anyone's role is asked: nobody decides it
+        // here, the admin included.
+        if (!needsDeskConfirm(ac)) {
+          const where = ac.recordApproval?.where;
+          res.status(409).json(apiError("conflict", where ? `This is approved on ${where}, not here.` : "This action asks no one to confirm it on the desk."));
           return;
         }
         // Q-ORC23: the managers of the desk that lists the case decide it, plus admins — the playbook's case

@@ -1,7 +1,8 @@
 import type { BrokerMailAnswer, BrokerMailEnvelope, MailGatewayCycleCounts, MailGatewayCycleStart, MailGatewayDraftWork } from "@silvicom/shared";
 import type { GraphWrite } from "./graphWrite.js";
 import type { Door } from "./door.js";
-import { DoorNotReady } from "./door.js";
+import { AttachmentRefused, AttachmentTimedOut, DoorNotReady, type BillFile } from "./door.js";
+import { createHash } from "node:crypto";
 import { CursorReset, GraphThrottled, MailboxOverQuota, MailboxRefused, type GraphGet, type GraphPage } from "./graphClient.js";
 import type { LogEvent } from "./log.js";
 
@@ -26,6 +27,8 @@ export type MailboxScript = {
   /** P4: messages by internetMessageId → Graph id + conversation; drafts by conversation id. */
   byInternetId?: Record<string, { id: string; conversationId: string }>;
   draftsByConversation?: Record<string, string[]>;
+  /** RW-M2: attachments by Graph message id — the list's metadata, and each file's bytes by attachment id. */
+  attachments?: Record<string, { meta: Record<string, unknown>; bytes?: Uint8Array | "too_large" }[]>;
 };
 
 export function fakeGraph(scripts: Record<string, MailboxScript>, probes: Record<string, number> = {}) {
@@ -39,12 +42,20 @@ export function fakeGraph(scripts: Record<string, MailboxScript>, probes: Record
   const graph: GraphGet = {
     async inboxId(url) { requested.push(url); const s = scripts[who(url)]; fail(s); return s?.inboxId ?? "INBOX"; },
     async probe(url) { requested.push(url); return probes[who(url)] ?? 403; },
+    async bytes(url) {
+      requested.push(url);
+      const [, mid, aid] = /messages\/([^/]+)\/attachments\/([^/]+)\/\$value$/.exec(url) ?? [];
+      const a = scripts[who(url)]?.attachments?.[decodeURIComponent(mid ?? "")]?.find((x) => x.meta.id === decodeURIComponent(aid ?? ""));
+      return a?.bytes ?? new Uint8Array();
+    },
     async body(url) { requested.push(url); const id = decodeURIComponent(/messages\/([^?]+)/.exec(url)?.[1] ?? ""); return scripts[who(url)]?.bodies?.[id] ?? null; },
     async page(url): Promise<GraphPage> {
       requested.push(url);
       const mb = who(url);
       const s = scripts[mb];
       fail(s);
+      const att = /messages\/([^/]+)\/attachments\?/.exec(url);
+      if (att) return { value: (s?.attachments?.[decodeURIComponent(att[1]!)] ?? []).map((a) => a.meta), nextLink: null, deltaLink: null };
       if (url.includes("/messages?$filter=internetMessageId")) {
         const want = decodeURIComponent(/eq%20(.+?)&/.exec(url)?.[1] ?? "").replace(/^'|'$/g, "").replace(/''/g, "'");
         const m = s?.byInternetId?.[want];
@@ -71,7 +82,7 @@ export function fakeGraph(scripts: Record<string, MailboxScript>, probes: Record
   return { graph, requested };
 }
 
-export function fakeDoor(start: Partial<MailGatewayCycleStart> & { mailboxes: MailGatewayCycleStart["mailboxes"] }, opts: { notReady?: boolean; drafts?: MailGatewayDraftWork; draftsNotReady?: boolean } = {}) {
+export function fakeDoor(start: Partial<MailGatewayCycleStart> & { mailboxes: MailGatewayCycleStart["mailboxes"] }, opts: { notReady?: boolean; drafts?: MailGatewayDraftWork; draftsNotReady?: boolean; refuseAttachments?: boolean; timeoutAttachments?: boolean } = {}) {
   const calls: { fn: string; args: unknown[] }[] = [];
   const envelopes: BrokerMailEnvelope[] = [];
   const answers: BrokerMailAnswer[] = [];
@@ -79,6 +90,7 @@ export function fakeDoor(start: Partial<MailGatewayCycleStart> & { mailboxes: Ma
   const cursors: { mailbox: string; folder: string; link: string | null }[] = [];
   let ended: { counts: MailGatewayCycleCounts; states: unknown[] } | null = null;
   const completed: { draft: string; result: string; id: string | null }[] = [];
+  const files: BillFile[] = [];
   let canaryOpenedStops = true;
   const door: Door = {
     async begin(commit) {
@@ -98,9 +110,18 @@ export function fakeDoor(start: Partial<MailGatewayCycleStart> & { mailboxes: Ma
       return opts.drafts ?? { create: [], remove: [] };
     },
     async completeDraft(_c, draft, result, id) { calls.push({ fn: "completeDraft", args: [draft, result, id] }); completed.push({ draft, result, id }); },
+    async recordAttachment(_c, f) {
+      calls.push({ fn: "recordAttachment", args: [f.mailbox, f.internetMessageId] });
+      if (opts.refuseAttachments) throw new AttachmentRefused();
+      if (opts.timeoutAttachments) throw new AttachmentTimedOut();
+      const sha256 = createHash("sha256").update(f.bytes).digest("hex");
+      const stored = !files.some((x) => x.internetMessageId === f.internetMessageId && createHash("sha256").update(x.bytes).digest("hex") === sha256);
+      if (stored) files.push(f);
+      return { sha256, stored };
+    },
   };
   return {
-    door, calls, envelopes, answers, checked, cursors, completed,
+    door, calls, envelopes, answers, checked, cursors, completed, files,
     get ended() { return ended; },
     set canaryOpenedStops(v: boolean) { canaryOpenedStops = v; },
   };

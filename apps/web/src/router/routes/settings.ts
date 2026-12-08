@@ -52,12 +52,12 @@ export const settingsRoutes: RouteRecordRaw[] = [
   },
 
   {
-    // Whose Outlook is read and why not, who is left out, the answer-by time (BROKER-MAIL-READER-PLAN
-    // P2). The catalogue's ADMIN gate decides it (Q-BM9); the guard reads it from there.
+    // Mail reading (Broker mail until RW-M2): whose Outlook is read and why not, who is left out, the other
+    // mailboxes an admin added (repair bills, 0738), the answer-by time (BROKER-MAIL-READER-PLAN P2). The catalogue's ADMIN gate decides it (Q-BM9); the guard reads it from there.
     path: "/settings/broker-mail",
     name: "broker-mail-settings",
     component: () => import("@/pages/BrokerMailSettingsPage.vue"),
-    meta: { requiresAuth: true, title: "Broker mail", parent: "/settings" },
+    meta: { requiresAuth: true, title: "Mail reading", parent: "/settings" },
   },
   {
     /**

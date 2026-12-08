@@ -102,6 +102,20 @@ export type MailGatewayFolderRole = (typeof MAIL_GATEWAY_FOLDER_ROLES)[number];
 export const BROKER_MAIL_ROSTER_REASONS = ["not_linked", "not_member", "suspended", "no_email", "other_domain", "left_out", "not_approved"] as const;
 export type BrokerMailRosterReason = (typeof BROKER_MAIL_ROSTER_REASONS)[number];
 
+/**
+ * What a mailbox on the mail gateway's ONE list is read for (0738, REPAIR-WORKER-PLAN D-RW22). Dispatchers are
+ * derived with `broker_mail`; an admin adds any other mailbox with its purposes and removes any mailbox. A later
+ * feature adds a word here, never a second list. Each door function refuses a mailbox without its purpose:
+ * `mailgw_record_messages` needs `broker_mail`, `mailgw_record_attachment` needs `repair_bills` (D-RW23).
+ * Compared with every CHECK that holds them by `mail-reading-list.test.mjs`.
+ */
+export const MAIL_GATEWAY_PURPOSES = ["broker_mail", "repair_bills"] as const;
+export type MailGatewayPurpose = (typeof MAIL_GATEWAY_PURPOSES)[number];
+/** `mail_gateway_list.kind` and `mail_gateway_list_events.action` (0738): the admin's edits and their audit words. */
+export const MAIL_GATEWAY_LIST_KINDS = ["added", "removed"] as const;
+export const MAIL_GATEWAY_LIST_ACTIONS = ["added", "changed", "removed", "restored"] as const;
+export type MailGatewayListAction = (typeof MAIL_GATEWAY_LIST_ACTIONS)[number];
+
 /** `broker_mail_messages.subject`'s CHECK. Longer subjects are cut, not refused: a cut subject still dates the row. */
 export const BROKER_MAIL_SUBJECT_MAX = 255;
 /** At most this many tokens per `mailgw_match_refs` call and per message — more is noise, not a reference. */
@@ -118,7 +132,16 @@ export const mailGatewayCycleStartSchema = z.object({
   body_reading: z.boolean(),
   /** Q-BMR10: what "internal" means. Empty = no mailbox is derived at all. */
   mail_domains: z.array(z.string()),
-  mailboxes: z.array(z.object({ mailbox: address, owner_user_id: recordId() })),
+  /**
+   * The list (0738, D-RW22): each mailbox with what it is read for. `owner_user_id` is null only for an added
+   * mailbox without `broker_mail`. A database before 0738 sends no `purposes`; every mailbox there was a derived
+   * dispatcher, which is what the default says.
+   */
+  mailboxes: z.array(z.object({
+    mailbox: address,
+    owner_user_id: recordId().nullable(),
+    purposes: z.array(z.enum(MAIL_GATEWAY_PURPOSES)).min(1).default(["broker_mail"]),
+  })),
   /** Folder delta positions this gateway saved, per mailbox (D-BMR6). */
   cursors: z.array(z.object({ mailbox: address, folder_id: z.string(), folder_role: z.enum(MAIL_GATEWAY_FOLDER_ROLES), delta_link: z.string() })),
   /** Mailboxes due a daily probe: the canary is not here (it comes from Parameter Store), only unlinked ones. */
@@ -204,6 +227,16 @@ export const mailGatewayCycleCountsSchema = z.object({
   drafts_refused: z.number().int().nonnegative(),
   drafts_removed: z.number().int().nonnegative(),
   drafts_failed: z.number().int().nonnegative(),
+  // RW-M2 (0738): repair bills — Inbox messages of a `repair_bills` mailbox looked at, files handed to the bill
+  // inbox, files left out (not a file attachment, inline, not a PDF or image by its bytes, over 25 MB), and files whose
+  // store timed out.
+  // `mailgw_end_cycle` keeps any numeric key, so a database without these columns needs no change.
+  bill_messages_read: z.number().int().nonnegative(),
+  bill_files_stored: z.number().int().nonnegative(),
+  bill_files_skipped: z.number().int().nonnegative(),
+  // A file whose store passed the login's 15 s statement_timeout (57014): counted, not retried forever — a retry
+  // would hold the Inbox cursor on that page every minute. The heartbeat shows it; the file is still in Outlook.
+  bill_files_timed_out: z.number().int().nonnegative(),
 });
 export type MailGatewayCycleCounts = z.infer<typeof mailGatewayCycleCountsSchema>;
 
