@@ -32,7 +32,7 @@ import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rm
 import { cpus, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadTimings, parseTarget, pushCommit, remoteCores, remoteSelfTest, runRemote, saveTimings, splitJobs } from "./ci-local-remote.mjs";
+import { ensureClone, loadTimings, parseTarget, pushCommit, remoteCores, remoteSelfTest, runRemote, saveTimings, splitJobs } from "./ci-local-remote.mjs";
 
 const ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 const WORKFLOW = join(ROOT, ".github", "workflows", "ci.yml");
@@ -375,6 +375,7 @@ function startRemote(runnable, limit) {
   const cores = remoteCores(target.host);
   const split = splitJobs(runnable.map((j) => j.name), loadTimings(ROOT), cpus().length, cores);
   if (!split.remote.length) return null;
+  ensureClone(target);
   const sha = pushCommit(ROOT, target);
   console.log(`Here (${cpus().length} cores): ${split.local.join(", ") || "nothing"}`);
   console.log(`${target.host} (${cores} cores): ${split.remote.join(", ")}\n`);

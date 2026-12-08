@@ -71,7 +71,7 @@ export function splitJobs(names, timings, localCores, remoteCores) {
 export function remoteScript({ dir, sha, jobs, limit }) {
   const log = "${TMPDIR:-/tmp}/ci-local-remote-setup.log";
   return [
-    `cd ${shq(dir)} || { echo "no clone at ~/${dir}: git clone the repository there first"; exit 3; }`,
+    `cd ${shq(dir)} || { echo "no clone at ~/${dir}"; exit 3; }`,
     `git checkout -q --detach -f ${sha} && git clean -fdq || exit 4`,
     `{ cmp -s pnpm-lock.yaml node_modules/.pnpm/lock.yaml || pnpm install --frozen-lockfile --prefer-offline; } >"${log}" 2>&1 \\`,
     `  && pnpm --filter @silvicom/shared build:rn >>"${log}" 2>&1 \\`,
@@ -120,6 +120,22 @@ export function remoteCores(host) {
   const n = Number(out.trim());
   if (!(n > 0)) throw new Error(`could not read ${host}'s core count (got "${out.trim()}")`);
   return n;
+}
+
+/**
+ * The other machine's clone, created on first use. The first real run (2026-12-08, the owner's Mac
+ * mini) had no clone, and `git push` died with "does not appear to be a git repository" before the
+ * remote script's own "no clone" message could run. Making one needs nothing from GitHub: an empty
+ * repository there, then the push below fills it over the cable, and the remote script's
+ * lockfile check installs the workspace on that first run.
+ */
+export function ensureClone({ host, dir }) {
+  const said = execFileSync("ssh", [...SSH, host, `test -d ${shq(dir)}/.git || { git init -q ${shq(dir)} && echo created; }`], {
+    encoding: "utf8",
+  });
+  if (said.includes("created")) {
+    console.log(`Created ~/${dir} on ${host}; its first run also installs the workspace there (a few minutes).`);
+  }
 }
 
 /** Push HEAD and this machine's origin/main into the other machine's clone. */
