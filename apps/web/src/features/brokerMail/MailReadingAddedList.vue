@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import { MAIL_GATEWAY_PURPOSE_LABELS, formatDisplayDateTime, type MailReadingAdded } from "@silvicom/shared";
+import { BROKER_MAIL_REASON_LABELS, MAIL_GATEWAY_PURPOSE_LABELS, formatDisplayDateTime, type MailReadingAdded } from "@silvicom/shared";
 import { AppBadge, AppButton, DataTable, type DataTableColumn } from "@silvicom/ui";
 import type { BadgeTone } from "@/lib/badges";
 import { useToastStore } from "@/stores/toast";
@@ -20,6 +20,8 @@ const drawer = ref<{ editing: MailReadingAdded | null } | null>(null);
 
 /** One mailbox's Graph state in the words an admin acts on — the gateway's same four states as the dispatchers'. */
 function status(m: MailReadingAdded): { tone: BadgeTone; text: string; hint: string | null } {
+  // 0741 (D-BMR16): only the owner adds a mailbox to the approved list (`db-login.sh approve`), never this page.
+  if (m.notApproved) return { tone: "caution", text: "Not read", hint: `${BROKER_MAIL_REASON_LABELS.not_approved}.` };
   if (m.readFor.length === 0) return { tone: "caution", text: "Not read", hint: "Broker mail needs its owner, who is no longer an active member." };
   if (m.state === "connected") return { tone: "success", text: "Read", hint: m.lastReadAt ? `last read ${formatDisplayDateTime(m.lastReadAt)}` : null };
   if (m.state === "not_connected") return { tone: "caution", text: "Not connected", hint: `Ask IT to add ${m.mailbox} to the mail group.` };

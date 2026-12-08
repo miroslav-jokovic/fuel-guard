@@ -141,6 +141,8 @@ export const mailReadingAddedSchema = z.object({
   mailbox: z.string(),
   purposes: z.array(z.enum(MAIL_GATEWAY_PURPOSES)),
   readFor: z.array(z.enum(MAIL_GATEWAY_PURPOSES)),
+  /** 0741 D-BMR16: the owner's approved list is in force and this mailbox is not on it, so nothing reads it. */
+  notApproved: z.boolean(),
   ownerUserId: id.nullable(),
   ownerName: z.string().nullable(),
   /** What Graph last said, when the gateway has tried it; null = never tried. */
