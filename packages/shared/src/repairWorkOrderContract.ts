@@ -52,7 +52,7 @@ export const repairJobLineSchema = z
   .strict();
 export type RepairJobLine = z.infer<typeof repairJobLineSchema>;
 
-export const repairBillSchema = z
+export const repairWorkOrderBillSchema = z
   .object({
     invoiceNumber: z.string().trim().min(1).max(100),
     invoiceDate: z.iso.date(),
@@ -61,7 +61,7 @@ export const repairBillSchema = z
     documentSourceId: recordId(),
   })
   .strict();
-export type RepairBill = z.infer<typeof repairBillSchema>;
+export type RepairWorkOrderBill = z.infer<typeof repairWorkOrderBillSchema>;
 
 /** A unit: a truck (`vehicles.id`) or a trailer (`trailers.id`). */
 export const repairUnitSchema = z.object({ kind: z.enum(["truck", "trailer"]), id: recordId() }).strict();
@@ -82,7 +82,7 @@ export const repairWorkOrderDraftSchema = z
     estimate: money.nullable().default(null),
     source: z.enum(REPAIR_WORK_ORDER_SOURCES),
     breakdownId: recordId().nullable().default(null),
-    bill: repairBillSchema.nullable().default(null),
+    bill: repairWorkOrderBillSchema.nullable().default(null),
     submit: z.boolean().default(false),
   })
   .strict();
