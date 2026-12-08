@@ -754,7 +754,7 @@ measurements on `origin/main` 2ce8b0403. **Where a ruling here differs from §4�
     turned false) and a FleetPal tire/ATIS job read with the one shared `isTireJobText`.
 
 **Migration numbers (reservations; first-ready-first, the coordinator renumbers):** 0741 RW-R1c · 0742 RW-W1b ·
-0743 RW-B3 · 0744 RW-F2b. Each one is its own migration-only PR with the labels `repair-workers` + `rw-migration`,
+0743 RW-B3 · 0744 RW-F2b · 0745 RW-M3 (lane M: `mailgw_claim_drafts` re-checks the `broker_mail` purpose itself, plus a remove door that deletes only an addition; not urgent). Each one is its own migration-only PR with the labels `repair-workers` + `rw-migration`,
 and the coordinator merges it.
 
 **Steps added or changed by §4e** (these replace the §5 rows they name):
