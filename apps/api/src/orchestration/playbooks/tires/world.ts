@@ -102,18 +102,37 @@ async function carrierName(admin: SupabaseClient, orgId: string): Promise<string
   return c && "name" in c ? c.name : "";
 }
 
-/** The shop's tire jobs on the trucks with an open signal, opened from a day before the earliest of those signals. */
-async function tireJobsFor(admin: SupabaseClient, orgId: string, episodes: readonly TireSignalEpisode[], now: Date): Promise<Map<string, string[]>> {
-  const live = episodes.filter((e) => e.endedAt === null);
-  if (!live.length) return new Map();
-  const from = new Date(Math.min(...live.map((e) => Date.parse(e.startedAt))) - TIRE_JOB_BEFORE_MS).toISOString();
-  const wo = await readWorkOrdersOnUnits(admin, orgId, { vehicleIds: live.map((e) => e.vehicleId), trailerIds: [] }, from, new Date(now.getTime() + 60_000).toISOString());
+/**
+ * When the shop opened a tire job on each of these trucks, between `fromIso` and `toIso`: FleetPal orders on the truck
+ * with a job `isTireJobText` reads as tire work (one rule for the `tires` hold, the replay's labels and the shop
+ * hand-off's "dead after a tire job", D-RW44). The `tires` world reads it for its `tire_job` hold; the repair worker's
+ * tire detector (RW-R1t) reads it for `truckDeadSensorHandoffs` — one reader, not a copy per caller.
+ */
+export async function readTruckTireJobs(
+  admin: SupabaseClient,
+  orgId: string,
+  vehicleIds: readonly string[],
+  fromIso: string,
+  toIso: string,
+): Promise<Map<string, string[]>> {
+  if (!vehicleIds.length) return new Map();
+  const wo = await readWorkOrdersOnUnits(admin, orgId, { vehicleIds: [...new Set(vehicleIds)], trailerIds: [] }, fromIso, toIso);
   const out = new Map<string, string[]>();
   for (const o of wo.orders) {
-    if (!o.vehicleId || !o.jobs.some((name, i) => isTireJobText(`${name} ${o.jobDescriptions[i] ?? ""}`))) continue;
+    // Names and descriptions are read one by one, not zipped: `readWorkOrdersOnUnits` drops a job with no name from
+    // `jobs` but keeps its description, so the two lists need not line up, and a nameless job's "replaced TPMS" counts.
+    if (!o.vehicleId || ![...o.jobs, ...o.jobDescriptions].some((t) => t !== null && isTireJobText(t))) continue;
     out.set(o.vehicleId, [...(out.get(o.vehicleId) ?? []), o.openedAt]);
   }
   return out;
+}
+
+/** The shop's tire jobs on the trucks with an open signal, opened from a day before the earliest of those signals. */
+function tireJobsFor(admin: SupabaseClient, orgId: string, episodes: readonly TireSignalEpisode[], now: Date): Promise<Map<string, string[]>> {
+  const live = episodes.filter((e) => e.endedAt === null);
+  if (!live.length) return Promise.resolve(new Map());
+  const from = new Date(Math.min(...live.map((e) => Date.parse(e.startedAt))) - TIRE_JOB_BEFORE_MS).toISOString();
+  return readTruckTireJobs(admin, orgId, live.map((e) => e.vehicleId), from, new Date(now.getTime() + 60_000).toISOString());
 }
 
 export function tiresWorldReader(admin: SupabaseClient, store: OpsStore): ReadTiresWorld {
