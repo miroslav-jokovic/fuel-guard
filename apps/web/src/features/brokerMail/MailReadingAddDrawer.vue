@@ -79,7 +79,7 @@ async function onSave() {
             <p class="ml-7 text-xs text-ink-tertiary">{{ HINTS[p] }}</p>
           </div>
         </div>
-        <p v-if="errors.purposes" class="mt-1 text-xs text-danger" role="alert">{{ errors.purposes }}</p>
+        <p v-if="errors.purposes" class="mt-1 text-sm text-danger-700" role="alert">{{ errors.purposes }}</p>
       </fieldset>
       <AppFormField v-slot="{ id }" label="Whose mailbox" :error="errors.ownerUserId" hint="Needed for broker mail; optional for repair bills.">
         <AppSelect :id="id" v-model="owner" :options="ownerOptions" placeholder="Nobody" :invalid="Boolean(errors.ownerUserId)" data-test="mr-owner" />

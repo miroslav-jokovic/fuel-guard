@@ -41,7 +41,10 @@ import { join } from "node:path";
 // 344 → 346 (D-ORC121, 2026-12-07): `POST /api/driver-consent/attest/plan` and `/attest` — the owner's statement, for the
 // carrier, that its company drivers already agreed to work texts and calls (`requireAdminOnly("drivers.consent-attestation")`).
 // An API token must never make that statement for the owner, so a section gate is the wrong door.
-const ROLE_GATED_CEILING = 346;
+// 346 → 348 (REPAIR-WORKER-PLAN RW-M2, 2026-12-07): `POST /api/broker-mail/list` and `/list/remove` — Settings › Mail
+// reading's added mailboxes, behind the same `admin.settings.broker-mail` gate as that screen's four routes (Q-BM9:
+// the admin's alone). Choosing which Outlook mailboxes 360 reads is never a scoped token's act.
+const ROLE_GATED_CEILING = 348;
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const TARGET = join(ROOT, "docs/api/ROUTES.generated.md");
