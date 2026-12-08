@@ -76,11 +76,17 @@ export const TIRE_ABSOLUTE_FLOOR_KPA = psi(80);
 /**
  * The corrective action, by band — the FIXED table D-ORC21.2 asks for. Never a roadside call on its own: the
  * worst band tells the driver to call the office, and a person decides what comes next.
+ *
+ * The two texted bands say "do not add air" (owner approved the wording 2026-12-07, orchestrator-log
+ * 2026-12-07-ORC-T1-rulings-and-signals.md): a truck tire run at 80 % or less of its pressure counts as flat to the
+ * tire makers (USTMA, *Care and Service of Truck and Bus Tires*) and to TMC RP 235A, and is demounted and inspected
+ * before it is aired up, because a sidewall run low can fail when it is reinflated. Both texted bands are at or past
+ * that line (a flat; 20 % or more below the truck's other tires), so neither may say "inflate".
  */
 export const TIRE_ACTION: Readonly<Record<TireBand, string>> = {
   check_next_stop: "check and inflate it at your next stop",
-  stop_safe_place: "stop at the nearest safe place and check it",
-  do_not_move_call: "do not move the truck — call the office",
+  stop_safe_place: "stop at the nearest safe place, do not add air to this tire, and call the office",
+  do_not_move_call: "do not move the truck, do not add air to this tire, and call the office",
 };
 
 /** The engine's severity for each band (D-ORC12: `critical` is the desk's `urgent`). */
