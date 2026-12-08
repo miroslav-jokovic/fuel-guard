@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { runCycle } from "./runCycle.js";
 import { at, captureLog, fakeDoor, fakeGraph, fakeWrite, msg } from "./fakes.test-support.js";
 
-const ANN = { mailbox: "ann@carrier.com", owner_user_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" };
-const BOB = { mailbox: "bob@carrier.com", owner_user_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" };
+const ANN = { mailbox: "ann@carrier.com", owner_user_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", purposes: ["broker_mail" as const] };
+const BOB = { mailbox: "bob@carrier.com", owner_user_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", purposes: ["broker_mail" as const] };
 const NOW = at("2026-11-24T16:00:00Z");
 const base = { write: fakeWrite().write, log: captureLog().log, now: () => NOW, commit: "abc1234", canaryMailbox: "mail-canary@carrier.com" };
 
@@ -81,7 +81,7 @@ describe("runCycle", () => {
   });
 
   it("a refused or full mailbox is a state; throttling skips it; another mailbox still runs", async () => {
-    const d = fakeDoor({ mailboxes: [ANN, BOB, { mailbox: "cat@carrier.com", owner_user_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" }, { mailbox: "dan@carrier.com", owner_user_id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd" }] });
+    const d = fakeDoor({ mailboxes: [ANN, BOB, { mailbox: "cat@carrier.com", owner_user_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", purposes: ["broker_mail" as const] }, { mailbox: "dan@carrier.com", owner_user_id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", purposes: ["broker_mail" as const] }] });
     const { graph } = fakeGraph({
       "ann@carrier.com": { fail: "refused" }, "bob@carrier.com": { fail: "over_quota" }, "cat@carrier.com": { fail: "throttled" },
       "dan@carrier.com": { pages: { inbox: [[msg({ id: "d1" })]] } },
@@ -151,5 +151,32 @@ describe("runCycle", () => {
     await runCycle({ ...base, log: cap.log, door: d.door, graph: evil });
     expect(cap.events).toContainEqual({ event: "mailbox_error", class: "RefusedCall" });
     expect(d.envelopes.map((e) => e.internet_message_id)).toEqual(["<a@x>"]);
+  });
+
+  describe("the EFS-secret sign-in's window (D-BMR16)", () => {
+    it("runs while the database hands out a future end date", async () => {
+      const d = fakeDoor({ mailboxes: [ANN], secret_sign_in_until: "2027-01-15T06:00:00Z" });
+      const { graph } = fakeGraph({ "ann@carrier.com": { pages: { inbox: [[msg({ id: "m1" })]] } } });
+      expect(await runCycle({ ...base, secretSignIn: true, door: d.door, graph })).toBe("done");
+      expect(d.envelopes.length).toBe(1);
+    });
+
+    for (const [why, until] of [["no date (a database before 0741, or the owner cleared it)", undefined], ["a null date", null], ["a past date", "2026-11-24T15:59:59Z"]] as const) {
+      it(`with ${why}, no Graph call is made — the secret is never even read — and the cycle is ended`, async () => {
+        const d = fakeDoor({ mailboxes: [ANN], secret_sign_in_until: until, canary_due: true });
+        const { graph, requested } = fakeGraph({ "ann@carrier.com": { pages: { inbox: [[msg({ id: "m1" })]] } } });
+        const log = captureLog();
+        expect(await runCycle({ ...base, log: log.log, secretSignIn: true, door: d.door, graph })).toBe("skipped");
+        expect(requested).toEqual([]);
+        expect(d.ended).not.toBeNull();
+        expect(log.events).toContainEqual({ event: "cycle_skipped", reason: "secret_window_closed" });
+      });
+    }
+
+    it("a federated gateway ignores the date", async () => {
+      const d = fakeDoor({ mailboxes: [ANN] });
+      const { graph } = fakeGraph({ "ann@carrier.com": { pages: { inbox: [[msg({ id: "m1" })]] } } });
+      expect(await runCycle({ ...base, door: d.door, graph })).toBe("done");
+    });
   });
 });

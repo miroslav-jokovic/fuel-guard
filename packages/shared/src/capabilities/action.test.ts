@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { CARD_CAPABILITY_CONTRACTS } from "../efs/registry.js";
-import { actionReachesDriver, buildActionRegistry, defineAction, modeCeilingForRisk, type ActionContract } from "./action.js";
+import { ACTION_APPROVALS, actionReachesDriver, buildActionRegistry, defineAction, modeCeilingForRisk, needsDeskConfirm, type ActionContract } from "./action.js";
 import { EFS_CARD_ACTION_RISK, efsCardActions } from "./efs.js";
 import { ACTION_REGISTRY } from "./index.js";
 
@@ -47,6 +47,46 @@ describe("defineAction (D-ORC13)", () => {
 
   it("the registry refuses a duplicate key", () => {
     expect(() => buildActionRegistry([message, message])).toThrow(/declared twice/);
+  });
+});
+
+describe("record_approval (REPAIR-WORKER-PLAN D-RW41, ORC-K7)", () => {
+  // A money write whose person approves the record on its own page — fleetpal.open_work_order's shape (D-RW41 §5).
+  const recordApproved: ActionContract = {
+    ...message,
+    key: "fleetpal.open_work_order",
+    module: "fleetpal",
+    target: "fleetpal.work_order",
+    intent: "open",
+    risk: "money",
+    approval: "record_approval",
+    recordApproval: { permission: "maintenance.approve_work_orders", where: "Shop › Open work orders" },
+  };
+
+  it("accepts a record-approved money action that names its permission and page, and the ceiling stays confirm", () => {
+    expect(defineAction(recordApproved)).toBe(recordApproved);
+    expect(modeCeilingForRisk(recordApproved.risk)).toBe("confirm");
+  });
+
+  it.each<[string, Partial<ActionContract>]>([
+    ["no recordApproval", { recordApproval: undefined }],
+    ["a permission that is not in the named-permission catalogue", { recordApproval: { permission: "maintenance.anything" as never, where: "Shop › Open work orders" } }],
+    ["an empty page", { recordApproval: { permission: "maintenance.approve_work_orders", where: "  " } }],
+  ])("defineAction refuses record_approval with %s", (_n, patch) => {
+    expect(() => defineAction({ ...recordApproved, ...patch })).toThrow(/recordApproval/);
+  });
+
+  it("defineAction refuses recordApproval declared on a desk-confirmed action, where nothing would read it", () => {
+    expect(() => defineAction({ ...recordApproved, approval: "user_confirm" })).toThrow(/belongs only to a record_approval action/);
+  });
+
+  it("needsDeskConfirm: only user_confirm and second_approver are held for the desk", () => {
+    expect(ACTION_APPROVALS.map((approval) => [approval, needsDeskConfirm({ approval })])).toEqual([
+      ["none", false],
+      ["user_confirm", true],
+      ["second_approver", true],
+      ["record_approval", false],
+    ]);
   });
 });
 

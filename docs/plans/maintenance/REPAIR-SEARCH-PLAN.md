@@ -971,3 +971,15 @@ Append one entry per merged step, at the end, with the PR number and date.
     keep-previous ruling is with the owner.
   - **Not built: the freshness alarm.** It is blocked on an `apps/api` reader of `platform_alert_recipients` (owned
     by `org`).
+
+- **2026-12-08 — RS6 engine** (RW-S1b of REPAIR-WORKER-PLAN, lane S; log `docs/plans/architecture/orchestrator-log/2026-12-08-RW-S1b-shop-search.md`).
+  - **Rules (pure, `shared/roadRepair`).** `chips.ts` (§6.1), `dedupe.ts` (§6.5), `rank.ts` + `rankModel.ts` (§6.3–§6.4):
+    eligibility, the four groups, order, plain reasons, and each fact with its source and date (D-IRS7). Every rule has a
+    test that a broken rule fails (18 mutations, all caught).
+  - **Reader.** `findRepairShops` in `orchestration/repairShopSearch.ts`, the one door lane R's `repairs` worker uses
+    (D-RW16). `roadrepair` reads its own shops and claims org-scoped; `overture` exports the serving release's places in a
+    box; `fleetpal`'s `readUsedBefore` gives the history. There is no search RPC and no migration: two read rounds at most.
+  - **p95 (§6.6).** 18 ms in the database and ranking; 123 ms at 20 ms per round trip; 789 ms at a pessimistic 150 ms.
+    Production-sized synthetic data in PGlite (`apps/api/src/scripts/shopSearchBench.ts`).
+  - **Not built here.** The DVIR and lamp-module chip tables (S5, §6.2) and the 24/7 catalogue (§7.3). The backtest and
+    truth set (§9.2–§9.3) remain the go-live exits.

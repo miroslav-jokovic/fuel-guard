@@ -14,6 +14,15 @@
 # None of them is a secret, but none belongs in this public repo either, so they are typed at run time.
 # Badge 2 has NO Microsoft secret: nothing like a client secret or certificate is ever written here.
 #
+# WORKAROUND (D-BMR16, owner ruling 2026-12-08), PRODUCTION ONLY:
+#   MAILGW_EFS_SECRET=on MAILGW_SECRET_CLIENT_ID=<EFS app id> … setup.sh production   the gateway signs in
+#        with the EFS registration's secret: its role may read that ONE app-server parameter, and the
+#        gateway's CLIENT_SECRET_PARAM / SECRET_CLIENT_ID parameters name it (never its value).
+#   MAILGW_EFS_SECRET=off … setup.sh production   undo: both parameters deleted, the statement removed.
+# Unset = keep whatever state the parameters show. It works around Exchange not scoping badge 2 (no
+# Exchange admin until ~2026-12-28); the database keeps it narrow (0741: the owner's approved list and an
+# end date, `db-login.sh approve` / `secret-until`). What removes it: IT scopes badge 2, then `=off`.
+#
 # Idempotent: every step looks first and says what it found. Re-running repairs drift (a policy edited
 # by hand is put back) but never replaces the function's CODE — after P1 that belongs to the deploy
 # jobs (image.yml for staging, aws-production.yml for production), so production runs only released
@@ -118,6 +127,22 @@ trust=$(cat <<JSON
  "Action":"sts:AssumeRole","Condition":{"StringEquals":{"aws:SourceAccount":"$ACCOUNT"}}}]}
 JSON
 )
+# D-BMR16 workaround state: the parameter is the record of it, so a plain re-run keeps what is there.
+EFS_SECRET_PARAM="/silvicom/production/api/EFS_GRAPH_CLIENT_SECRET"   # the app server's own copy (secretSignIn.ts)
+param_exists() { aws ssm describe-parameters --parameter-filters "Key=Name,Values=$PARAMS/$1" --query 'Parameters[0].Name' --output text | grep -qv None; }
+HAVE_EFS=false; param_exists CLIENT_SECRET_PARAM && HAVE_EFS=true
+case "${MAILGW_EFS_SECRET:-}" in on) WANT_EFS=true ;; off) WANT_EFS=false ;; "") WANT_EFS=$HAVE_EFS ;;
+  *) echo "MAILGW_EFS_SECRET: on or off" >&2; exit 2 ;; esac
+if $WANT_EFS && [ "$ENV_NAME" != production ]; then
+  echo "the EFS-secret sign-in is production-only: staging deploys every merge without a release approval (D-BMR16)" >&2; exit 2
+fi
+if $WANT_EFS && [ -n "${MAILGW_SECRET_CLIENT_ID:-}" ] && ! [[ "$MAILGW_SECRET_CLIENT_ID" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
+  echo "MAILGW_SECRET_CLIENT_ID is not an application id" >&2; exit 2
+fi
+if $WANT_EFS && [ -z "${MAILGW_SECRET_CLIENT_ID:-}" ] && ! param_exists SECRET_CLIENT_ID; then
+  echo "MAILGW_EFS_SECRET=on needs MAILGW_SECRET_CLIENT_ID (the EFS registration's application id)" >&2; exit 2
+fi
+
 # The token conditions are the V7 traps made impossible rather than remembered: only Entra's audience,
 # only RS256 (Entra rejects ES384), at most five minutes, and only the role's own ARN as subject.
 policy=$(cat <<JSON
@@ -133,6 +158,12 @@ policy=$(cat <<JSON
 ]}
 JSON
 )
+# The workaround's one extra read: GetParameter (not ByPath) on one exact ARN. The key is the account's
+# default aws/ssm key, which any principal allowed the SSM call may decrypt through, so no KMS grant is added.
+if $WANT_EFS; then
+  policy=$(jq -c --arg r "arn:aws:ssm:$REGION:$ACCOUNT:parameter$EFS_SECRET_PARAM" \
+    '.Statement += [{"Sid":"EfsSecretWorkaroundDBMR16","Effect":"Allow","Action":"ssm:GetParameter","Resource":$r}]' <<<"$policy")
+fi
 if aws iam get-role --role-name "$NAME" >/dev/null 2>&1; then say "role $NAME exists"; else
   todo "create role $NAME"
   run aws iam create-role --role-name "$NAME" --assume-role-policy-document "$trust" \
@@ -161,6 +192,18 @@ for p in TENANT_ID CLIENT_ID CANARY_MAILBOX; do
     say "parameter $PARAMS/$p exists (value not read)"
   else warn "parameter $PARAMS/$p missing — re-run with $var=… once Simo has answered"; fi
 done
+if $WANT_EFS; then
+  if ! $CHECK; then
+    put_param CLIENT_SECRET_PARAM "$EFS_SECRET_PARAM"
+    [ -z "${MAILGW_SECRET_CLIENT_ID:-}" ] || put_param SECRET_CLIENT_ID "$MAILGW_SECRET_CLIENT_ID"
+  fi
+  warn "D-BMR16 WORKAROUND ON: the gateway signs in with the EFS secret ($EFS_SECRET_PARAM). Microsoft does not limit it —"
+  warn "  only the owner's approved list and end date do: bash infra/mail-gateway/db-login.sh $ENV_NAME check"
+elif $HAVE_EFS; then
+  todo "delete $PARAMS/CLIENT_SECRET_PARAM and $PARAMS/SECRET_CLIENT_ID (workaround off)"
+  run aws ssm delete-parameters --names "$PARAMS/CLIENT_SECRET_PARAM" "$PARAMS/SECRET_CLIENT_ID" >/dev/null
+fi
+[ "$HAVE_EFS" = "$WANT_EFS" ] || say "the gateway reads its parameters at a cold start: the change applies to its next one (a deploy, or idle > ~15 min)"
 
 # ---- 6. The function ----------------------------------------------------------------------------
 build_probe() { # → path of a zip of probe/ with its locked dependencies (npm ci: exact bytes)
@@ -260,21 +303,37 @@ else
 fi
 
 # ---- 10. D-BMR15: the app servers can neither move the gateway nor read its settings ------------
-# Simulated, not assumed. `allowed` on any line is a finding: whoever controls the app server would
-# then control what reads the dispatchers' mail.
+# Asked of each role's own policies, one action and one resource at a time (infra/lib/iam-own-policies.sh
+# says why `simulate-principal-policy` cannot answer this from here). `allowed` on any line is a finding:
+# whoever controls the app server would then control what reads the dispatchers' mail.
+# shellcheck source=../lib/iam-own-policies.sh
+. "$HERE/../lib/iam-own-policies.sh"
+P_ARN="arn:aws:ssm:$REGION:$ACCOUNT:parameter"
 for r in "${SERVER_ROLES[@]}"; do
   aws iam get-role --role-name "$r" >/dev/null 2>&1 || { warn "role $r not found"; continue; }
-  out=$(aws iam simulate-principal-policy --policy-source-arn "arn:aws:iam::$ACCOUNT:role/$r" \
-    --action-names lambda:UpdateFunctionCode lambda:UpdateFunctionConfiguration lambda:UpdateAlias iam:PassRole ssm:GetParameter ssm:GetParametersByPath \
-    --resource-arns "$FN_ARN" "$ROLE_ARN" "arn:aws:ssm:$REGION:$ACCOUNT:parameter$PARAMS/DATABASE_URL" \
-    --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text | sort -u)
-  if grep -q allowed <<<"$out"; then echo "✘ D-BMR15 FAILS for $r:"; grep allowed <<<"$out"; else say "D-BMR15: $r is denied every gateway action"; fi
+  bad=""
+  for q in "lambda:UpdateFunctionCode $FN_ARN" "lambda:UpdateFunctionConfiguration $FN_ARN" "lambda:UpdateAlias $FN_ARN" \
+           "iam:PassRole $ROLE_ARN" "ssm:GetParameter $P_ARN$PARAMS/DATABASE_URL" "ssm:GetParametersByPath $P_ARN$PARAMS"; do
+    d=$(role_can "$r" ${q% *} ${q#* }); [ "$d" = allowed ] || [ "$d" = error ] && bad+=" ${q% *}=$d"
+  done
+  if [ -n "$bad" ]; then echo "✘ D-BMR15 FAILS for $r:$bad  (fix: infra/server/lock-parameter-reads.sh)"; else say "D-BMR15: $r is denied every gateway action"; fi
 done
 if [ "$ENV_NAME" = production ]; then
-  out=$(aws iam simulate-principal-policy --policy-source-arn "arn:aws:iam::$ACCOUNT:role/silvicom-github-deploy" \
-    --action-names lambda:UpdateFunctionCode lambda:UpdateAlias --resource-arns "$FN_ARN" --query 'EvaluationResults[].EvalDecision' --output text)
-  grep -q allowed <<<"$out" && echo "✘ D-BMR15 FAILS: the staging deploy role can move the PRODUCTION gateway" || say "D-BMR15: the staging deploy role cannot move the production gateway"
+  d1=$(role_can silvicom-github-deploy lambda:UpdateFunctionCode "$FN_ARN"); d2=$(role_can silvicom-github-deploy lambda:UpdateAlias "$FN_ARN")
+  [ "$d1" = allowed ] || [ "$d2" = allowed ] && echo "✘ D-BMR15 FAILS: the staging deploy role can move the PRODUCTION gateway" || say "D-BMR15: the staging deploy role cannot move the production gateway"
 fi
+
+# ---- 10b. D-BMR16: the gateway's own role reads the EFS secret only while the workaround is on, and
+# never any other app-server setting.
+efs_get=$(role_can "$NAME" ssm:GetParameter "$P_ARN$EFS_SECRET_PARAM")
+others=""
+for x in "/silvicom/$ENV_NAME/api/SUPABASE_SERVICE_ROLE_KEY" "/silvicom/staging/api/EFS_GRAPH_CLIENT_SECRET" "/silvicom/$ENV_NAME/api"; do
+  for a in ssm:GetParameter ssm:GetParametersByPath; do d=$(role_can "$NAME" "$a" "$P_ARN$x"); [ "$d" = implicitDeny ] || [ "$d" = explicitDeny ] || others+=" $a $x=$d"; done
+done
+if [ -n "$others" ]; then echo "✘ D-BMR16: the gateway role may read an app-server setting it must not:$others"
+else say "D-BMR16: the gateway role reads no app-server setting but (while on) the EFS secret"; fi
+if $WANT_EFS; then [ "$efs_get" = allowed ] && say "D-BMR16: EFS secret readable (workaround on)" || echo "✘ D-BMR16: workaround on but the EFS secret is not readable ($efs_get)"
+else [ "$efs_get" = allowed ] && echo "✘ D-BMR16: workaround OFF but the role can still read the EFS secret" || say "D-BMR16: workaround off; EFS secret not readable"; fi
 
 # ---- 11. What Simo needs (P0 list, item 3) ------------------------------------------------------
 cat <<TXT

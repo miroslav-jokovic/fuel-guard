@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import type { AppSection } from "../auth.js";
+import { isEditablePermissionKey, type EditablePermissionKey } from "../rolePermissions.js";
 
 /**
  * One typed action on an outside system or on our own data — the WRITE half of the capability registry
@@ -24,9 +25,35 @@ import type { AppSection } from "../auth.js";
 export const ACTION_RISKS = ["read", "reversible", "irreversible", "money"] as const;
 export type ActionRisk = (typeof ACTION_RISKS)[number];
 
-/** Who must say yes before the action runs in `confirm`. */
-export const ACTION_APPROVALS = ["none", "user_confirm", "second_approver"] as const;
+/**
+ * Who must say yes before the action runs in `confirm`.
+ *
+ * `user_confirm` and `second_approver` are said on the desk: the runner holds the action until one or two people
+ * confirm it there. `record_approval` (REPAIR-WORKER-PLAN D-RW41, ORC-K7) is said somewhere else — a person holding
+ * a named permission approves the action's SUBJECT RECORD on that record's own page (a 360 work order on
+ * "Shop › Open work orders", D-RW24), and the executor proves that approval at run time, refusing when it is
+ * missing, stale or given by someone who no longer holds the permission. The desk never confirms such an action:
+ * a desk "yes" would be a second approval path that skips the permission (D-RW41's "why not a test edit").
+ */
+export const ACTION_APPROVALS = ["none", "user_confirm", "second_approver", "record_approval"] as const;
 export type ActionApproval = (typeof ACTION_APPROVALS)[number];
+
+/** Where a `record_approval` action's approval is given, and who may give it (D-RW41). */
+export interface RecordApproval {
+  /** The named permission the approver must hold — read from the one catalogue, never a free string. */
+  permission: EditablePermissionKey;
+  /** The page a person sees, as the app names it — e.g. "Shop › Open work orders". The desk's refusal quotes it. */
+  where: string;
+}
+
+/**
+ * Does the runner hold this action in `confirm` until a person decides it on the desk? The ONE predicate the
+ * runner's hold, its resume and the desk's confirm/reject route all ask (D-RW41), so "who confirms" is read off
+ * the declaration in one place, never off a capability's name.
+ */
+export function needsDeskConfirm(contract: Pick<ActionContract, "approval">): boolean {
+  return contract.approval === "user_confirm" || contract.approval === "second_approver";
+}
 
 /**
  * The highest mode an action of this risk may ever run in. `confirm` means a person with the action's
@@ -57,6 +84,8 @@ export interface ActionContract<TInput extends z.ZodType = z.ZodType> {
   input: TInput;
   risk: ActionRisk;
   approval: ActionApproval;
+  /** Required exactly when `approval` is `record_approval`; refused on any other approval (D-RW41). */
+  recordApproval?: RecordApproval;
   /**
    * Always `required`. A field, not an assumption, so a reader of the declaration sees it and the
    * registry test can assert it: the key is persisted BEFORE the outside call (D-ORC14, brandur.org).
@@ -103,6 +132,16 @@ export function defineAction<TInput extends z.ZodType>(contract: ActionContract<
   if (contract.risk === "read" && contract.approval !== "none") throw new ActionContractError(key, "a read needs no approval");
   if ((contract.risk === "money" || contract.risk === "irreversible") && contract.approval === "none") {
     throw new ActionContractError(key, `a ${contract.risk} action must name an approval`);
+  }
+  // D-RW41: a record approval names who approves and where, or the executor has nothing to prove and the desk's
+  // refusal has no page to name. Declared on any other approval it would be a claim nothing reads.
+  if (contract.approval === "record_approval") {
+    const ra = contract.recordApproval;
+    if (!ra) throw new ActionContractError(key, "a record_approval action must declare recordApproval { permission, where }");
+    if (!isEditablePermissionKey(ra.permission)) throw new ActionContractError(key, `recordApproval.permission "${ra.permission}" is not a named permission`);
+    if (!ra.where?.trim()) throw new ActionContractError(key, "recordApproval.where must name the page the approval is given on");
+  } else if (contract.recordApproval !== undefined) {
+    throw new ActionContractError(key, `recordApproval belongs only to a record_approval action, not "${contract.approval}"`);
   }
   if (!contract.auditAction.trim()) throw new ActionContractError(key, "auditAction is required");
   return contract;

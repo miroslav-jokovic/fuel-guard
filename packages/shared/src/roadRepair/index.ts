@@ -3,3 +3,7 @@ export * from "./locate.js";
 export * from "./usedBefore.js";
 export * from "./breakdownContract.js";
 export * from "./driverBreakdown.js";
+export * from "./chips.js";
+export * from "./dedupe.js";
+export * from "./rankModel.js";
+export * from "./rank.js";

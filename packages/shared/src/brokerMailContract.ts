@@ -94,10 +94,27 @@ export type MailGatewayFolderRole = (typeof MAIL_GATEWAY_FOLDER_ROLES)[number];
  *  · no_email     — the user has no sign-in email
  *  · other_domain — the sign-in email is outside `mail_gateway_config.mail_domains` (Q-BMR10)
  *  · left_out     — an admin left them out on purpose (Q-BMR11); a choice, never a refusal
+ *  · not_approved — D-BMR16 WORKAROUND (0741): the owner's approved list is in force and this address is
+ *                   not on it; the drift alarm for a new dispatcher or a wrong McLeod link while Exchange
+ *                   does not scope the gateway. Fixed only by the owner (`db-login.sh approve`).
  * Compared with the SQL by `mail-gateway-door.test.mjs` ("every roster reason is a word of …").
  */
-export const BROKER_MAIL_ROSTER_REASONS = ["not_linked", "not_member", "suspended", "no_email", "other_domain", "left_out"] as const;
+export const BROKER_MAIL_ROSTER_REASONS = ["not_linked", "not_member", "suspended", "no_email", "other_domain", "left_out", "not_approved"] as const;
 export type BrokerMailRosterReason = (typeof BROKER_MAIL_ROSTER_REASONS)[number];
+
+/**
+ * What a mailbox on the mail gateway's ONE list is read for (0738, REPAIR-WORKER-PLAN D-RW22). Dispatchers are
+ * derived with `broker_mail`; an admin adds any other mailbox with its purposes and removes any mailbox. A later
+ * feature adds a word here, never a second list. Each door function refuses a mailbox without its purpose:
+ * `mailgw_record_messages` needs `broker_mail`, `mailgw_record_attachment` needs `repair_bills` (D-RW23).
+ * Compared with every CHECK that holds them by `mail-reading-list.test.mjs`.
+ */
+export const MAIL_GATEWAY_PURPOSES = ["broker_mail", "repair_bills"] as const;
+export type MailGatewayPurpose = (typeof MAIL_GATEWAY_PURPOSES)[number];
+/** `mail_gateway_list.kind` and `mail_gateway_list_events.action` (0738): the admin's edits and their audit words. */
+export const MAIL_GATEWAY_LIST_KINDS = ["added", "removed"] as const;
+export const MAIL_GATEWAY_LIST_ACTIONS = ["added", "changed", "removed", "restored"] as const;
+export type MailGatewayListAction = (typeof MAIL_GATEWAY_LIST_ACTIONS)[number];
 
 /** `broker_mail_messages.subject`'s CHECK. Longer subjects are cut, not refused: a cut subject still dates the row. */
 export const BROKER_MAIL_SUBJECT_MAX = 255;
@@ -115,7 +132,16 @@ export const mailGatewayCycleStartSchema = z.object({
   body_reading: z.boolean(),
   /** Q-BMR10: what "internal" means. Empty = no mailbox is derived at all. */
   mail_domains: z.array(z.string()),
-  mailboxes: z.array(z.object({ mailbox: address, owner_user_id: recordId() })),
+  /**
+   * The list (0738, D-RW22): each mailbox with what it is read for. `owner_user_id` is null only for an added
+   * mailbox without `broker_mail`. A database before 0738 sends no `purposes`; every mailbox there was a derived
+   * dispatcher, which is what the default says.
+   */
+  mailboxes: z.array(z.object({
+    mailbox: address,
+    owner_user_id: recordId().nullable(),
+    purposes: z.array(z.enum(MAIL_GATEWAY_PURPOSES)).min(1).default(["broker_mail"]),
+  })),
   /** Folder delta positions this gateway saved, per mailbox (D-BMR6). */
   cursors: z.array(z.object({ mailbox: address, folder_id: z.string(), folder_role: z.enum(MAIL_GATEWAY_FOLDER_ROLES), delta_link: z.string() })),
   /** Mailboxes due a daily probe: the canary is not here (it comes from Parameter Store), only unlinked ones. */
@@ -124,6 +150,12 @@ export const mailGatewayCycleStartSchema = z.object({
   known_sender_domains: z.array(z.string()),
   /** The canary was last probed over a day ago (D-BMR14). */
   canary_due: z.boolean(),
+  /**
+   * D-BMR16 (0741): the end of the EFS-secret sign-in, or null when it is not in use. A gateway signing in
+   * with a secret refuses a cycle without a future date here (runCycle `secretSignIn`). Optional only so a
+   * gateway meets a database from before 0741; for a secret-signed gateway, absent is refused like null.
+   */
+  secret_sign_in_until: z.string().nullable().optional(),
 });
 export type MailGatewayCycleStart = z.infer<typeof mailGatewayCycleStartSchema>;
 
@@ -195,6 +227,16 @@ export const mailGatewayCycleCountsSchema = z.object({
   drafts_refused: z.number().int().nonnegative(),
   drafts_removed: z.number().int().nonnegative(),
   drafts_failed: z.number().int().nonnegative(),
+  // RW-M2 (0738): repair bills — Inbox messages of a `repair_bills` mailbox looked at, files handed to the bill
+  // inbox, files left out (not a file attachment, inline, not a PDF or image by its bytes, over 25 MB), and files whose
+  // store timed out.
+  // `mailgw_end_cycle` keeps any numeric key, so a database without these columns needs no change.
+  bill_messages_read: z.number().int().nonnegative(),
+  bill_files_stored: z.number().int().nonnegative(),
+  bill_files_skipped: z.number().int().nonnegative(),
+  // A file whose store passed the login's 15 s statement_timeout (57014): counted, not retried forever — a retry
+  // would hold the Inbox cursor on that page every minute. The heartbeat shows it; the file is still in Outlook.
+  bill_files_timed_out: z.number().int().nonnegative(),
 });
 export type MailGatewayCycleCounts = z.infer<typeof mailGatewayCycleCountsSchema>;
 

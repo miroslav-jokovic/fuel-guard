@@ -1,6 +1,6 @@
 /**
  * roadrepair — breakdowns and repair search (docs/plans/maintenance/REPAIR-SEARCH-PLAN.md, D-S360-9). A
- * harness module: owns `repair_shops` and `repair_shop_claims` (0673), and later `breakdowns` and
+ * harness module: owns `repair_shops` and `repair_shop_claims` (0673), and `breakdowns` and
  * `breakdown_events` (RS5).
  *
  * It imports no other module. Its inputs from FleetPal (the repair stores) and fuel (chain stations by
@@ -19,3 +19,12 @@ export { breakdownsRouter } from "./routes/breakdowns.js";
 export { actOnBreakdown, isBreakdownFailure, listBreakdowns, openBreakdown, readBreakdown, type BreakdownFailure } from "./breakdowns.js";
 // S8a (Q-DA3 (a)): the driver's report, through the same doors.
 export { reportBreakdownFromDriver } from "./driverReport.js";
+// RS6 (RW-S1b): the repair search. Callers outside this module use `orchestration/repairShopSearch.ts`'s
+// `findRepairShops`, which wires Overture's and FleetPal's readers into it.
+export {
+  searchRepairShops,
+  type SearchQuestion,
+  type ShopSearchDeps,
+  type ShopSearchInput,
+  type ShopSearchResult,
+} from "./shopSearch.js";

@@ -4281,6 +4281,17 @@
         "why": "new in 0738 (RW-M1, Q-RW14 (a)): one row per PDF or image attachment of a repair_bills mailbox's new mail, on its way to document intake. About 400 outside bills in FleetPal's whole history (REPAIR-WORKER-PLAN §1.1); budgeted 50 a day. No retention rule: RW-M2's mover deletes each row the minute intake has it; a row older than that is a stuck mover, which a timed purge would hide by losing the bill."
       }
     },
+    "repair_bill_mails": {
+      "module": "fleetpal",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": 50,
+        "why": "new in 0743 (RW-B3a, REPAIR-WORKER-PLAN D-RW23): one row per repair bill file that arrived by mail (message x SHA-256) and the bills worker's outcome for it. Fed only by 0738's inbox, budgeted the same 50 a day; about 400 outside bills in FleetPal's whole history (plan section 1.1). Kept: the record that a bill arrived once the inbox row is purged, and what became of it."
+      }
+    },
     "training_courses": {
       "module": "training",
       "layer": "core",

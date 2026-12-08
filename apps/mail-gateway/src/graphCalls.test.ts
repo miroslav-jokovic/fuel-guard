@@ -4,10 +4,11 @@ import { acceptPagingLink, CALL_SHAPES, graphUrl, RefusedCall, WRITE_SHAPES } fr
 const ALLOWED = new Set(["ann@carrier.com"]);
 
 describe("the Graph allowlist (D-BMR4)", () => {
-  it("has exactly eight call shapes since P4 — a ninth is a decision, made here in a diff", () => {
+  it("has exactly nine call shapes since RW-M2 — a tenth is a decision, made here in a diff", () => {
     expect([...CALL_SHAPES]).toEqual([
       "folder_delta", "message_delta", "message_body", "inbox_probe",
       "find_message", "conversation_drafts", "create_reply", "delete_draft",
+      "bill_attachments",
     ]);
     expect([...WRITE_SHAPES]).toEqual(["create_reply", "delete_draft"]);
   });
@@ -46,6 +47,25 @@ describe("the Graph allowlist (D-BMR4)", () => {
     for (const u of urls) expect(u.startsWith("https://graph.microsoft.com/v1.0/users/ann%40carrier.com/")).toBe(true);
     expect(urls[1]).toContain("changeType=created");
     expect(urls.join(" ")).not.toMatch(/send|move|copy|attachments|\$value|rules|delete/i);
+  });
+
+  it("shape 9 lists a message's attachments without their bytes, and fetches one file's raw bytes", () => {
+    const bills = new Set(["ann@carrier.com"]);
+    const list = graphUrl({ shape: "bill_attachments", mailbox: "ann@carrier.com", messageId: "AAMk" }, ALLOWED, { billMailboxes: bills });
+    expect(list).toBe("https://graph.microsoft.com/v1.0/users/ann%40carrier.com/messages/AAMk/attachments?$select=id,name,contentType,size,isInline");
+    expect(list).not.toMatch(/contentBytes|\$expand/);
+    const one = graphUrl({ shape: "bill_attachments", mailbox: "ann@carrier.com", messageId: "AAMk", attachmentId: "AAMkA1=" }, ALLOWED, { billMailboxes: bills });
+    expect(one).toBe("https://graph.microsoft.com/v1.0/users/ann%40carrier.com/messages/AAMk/attachments/AAMkA1%3D/$value");
+    expect(() => graphUrl({ shape: "bill_attachments", mailbox: "ann@carrier.com", messageId: "AAMk", attachmentId: "../../send" }, ALLOWED, { billMailboxes: bills })).toThrow(RefusedCall);
+    expect(() => graphUrl({ shape: "bill_attachments", mailbox: "ann@carrier.com", messageId: "x/../send" }, ALLOWED, { billMailboxes: bills })).toThrow(RefusedCall);
+  });
+
+  it("shape 9 refuses a broker_mail mailbox, and a mailbox off the list, before any URL exists", () => {
+    // Ann is on the cycle's list, but for broker mail only: her attachments cannot be asked for (D-RW23).
+    expect(() => graphUrl({ shape: "bill_attachments", mailbox: "ann@carrier.com", messageId: "AAMk" }, ALLOWED)).toThrow(/not read for repair bills/);
+    expect(() => graphUrl({ shape: "bill_attachments", mailbox: "ann@carrier.com", messageId: "AAMk" }, ALLOWED, { billMailboxes: new Set(["bills@carrier.com"]) })).toThrow(/not read for repair bills/);
+    // A bills set naming a mailbox the cycle's list does not hold is still refused by the list check.
+    expect(() => graphUrl({ shape: "bill_attachments", mailbox: "bills@carrier.com", messageId: "AAMk" }, ALLOWED, { billMailboxes: new Set(["bills@carrier.com"]) })).toThrow(/not in this cycle's list/);
   });
 
   it("a mailbox outside the cycle's list is refused before any URL exists", () => {

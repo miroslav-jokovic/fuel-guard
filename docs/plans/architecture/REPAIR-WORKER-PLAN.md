@@ -608,7 +608,7 @@ Checked and true (kept as written):
 
 ---
 
-## 4e. Coordinator rulings during the build, 2026-12-07 → 2026-12-08 (D-RW31–D-RW43)
+## 4e. Coordinator rulings during the build, 2026-12-07 → 2026-12-08 (D-RW31–D-RW45)
 
 D-RW31–D-RW40 were ruled on the evening of 2026-12-07. Until now they were written only in the lane brief, which is
 kept outside git. They are recorded here word for word in substance. D-RW41–D-RW43 were ruled on 2026-12-08 from
@@ -662,10 +662,10 @@ measurements on `origin/main` 2ce8b0403. **Where a ruling here differs from §4�
 - **D-RW37 (B) — a bill with nothing open is a HAND-OFF in phase 1.**
   - This was RW-B2's recommendation, and it is measured: 25 of 25 "create" picks were the wrong unit.
   - Revisit only with a replay that shows create picking right.
-- **D-RW38 (R, migration 0741, RW-R1c) — `open_breakdown_as_policy` v2.**
+- **D-RW38 (R, migration 0746 (was 0741, D-RW45), RW-R1c) — `open_breakdown_as_policy` v2.**
   - A signal whose `source_kind` + `source_id` is already on ANY of the unit's cases (open or closed) returns that
     case with `{created:false, recorded:false}`. A person's close stands.
-  - RW-R1b's detectors (PR 3142, merged unwired) are NOT wired until 0741 is on staging.
+  - RW-R1b's detectors (PR 3142, merged unwired) are NOT wired until 0746 is on staging.
 - **D-RW39 (R, S) — lane R writes `openBreakdownAsPolicy(admin, orgId, policy, input)` in
   `roadrepair/breakdowns.ts`.** Lane R also widens `breakdownContract.ts` itself: origins from
   `DETECTOR_BREAKDOWN_ORIGINS`, kind `signal`, `policy`. Lane S does not touch those two files until lane R's PR
@@ -740,7 +740,7 @@ measurements on `origin/main` 2ce8b0403. **Where a ruling here differs from §4�
     - `truck_dead_sensor` and `truck_hot_wheel` are not handed off (HQ4, HQ5).
     - `truck_air_loss` < 20 % is never handed off one by one; a persistent loss becomes a `slow_leak`.
   - *Order:*
-    1. 0741 on staging (D-RW38).
+    1. 0746 on staging (D-RW38, D-RW45).
     2. `tireHandoff.ts` merged (tire chat).
     3. Lane R's detector.
     4. Trailer cases are switched on only after a week of production `trailer_air_days`, which needs the release
@@ -753,7 +753,26 @@ measurements on `origin/main` 2ce8b0403. **Where a ruling here differs from §4�
   - RW-R5's close loop owns the close. Its inputs are the tire side's "cleared" fact (the first day the verdict
     turned false) and a FleetPal tire/ATIS job read with the one shared `isTireJobText`.
 
-**Migration numbers (reservations; first-ready-first, the coordinator renumbers):** 0741 RW-R1c · 0742 RW-W1b ·
+- **D-RW44 (owner, 2026-12-08; R, tire chat; answers HQ4) — a dead tire sensor right after a tire job IS handed
+  to the shop, as a fifth kind `truck_dead_sensor_after_tire_job`.**
+  - *Measured by the tire chat* (`orchestrator-log/2026-12-08-ORC-T1-shop-kinds-score.md`): 5 of 10 dead-sensor
+    episodes followed a tire replacement or flat repair on that truck, every one of them; 0 dead sensors on trucks
+    the shop never touched. A plain `dead_sensor` is still NOT handed off (HQ4's other half), and `slow_leak`
+    (HQ3) and `hot_wheel` (HQ5) stay held.
+  - *Ruling:* the tire chat adds the kind to `tireHandoff.ts` (its file) with the "after a tire job" test written
+    against the one shared `isTireJobText`; lane R's tire detector (RW-R1t) wires it beside the four kinds of
+    D-RW42. It only opens or updates the unit's case; nothing reaches FleetPal without a person (D-RW24, D-RW36).
+  - This amends D-RW42's "Kinds wired first" list; everything else in D-RW42 stands.
+- **D-RW45 (coordinator, 2026-12-08) — migration 0741 was taken by the mail gateway's owner-approval list (PR 3155,
+  `0741_mail_gateway_owner_approval.sql`, not a repair-workers PR). RW-R1c moves to 0746.** The other reservations
+  stand. Every lane re-checks `git ls-tree --name-only origin/main supabase/migrations/ | tail` before pushing a
+  migration, and asks the coordinator, never takes a number itself. Lane M reads 0741 before RW-M3: it changes
+  the gateway lane M owns.
+- **Owner, 2026-12-08 — external blockers expected cleared "in a couple of days":** FleetPal write access + a test
+  unit (RB1, RB8) and the mail gateway's IT step (RB7). The build proceeds now; RW-F0 runs the day RB1 + RB8 are
+  confirmed, with the owner seeing each request first (Q-RW3).
+
+**Migration numbers (reservations; first-ready-first, the coordinator renumbers):** ~~0741~~ 0746 RW-R1c (D-RW45) · 0742 RW-W1b ·
 0743 RW-B3 · 0744 RW-F2b · 0745 RW-M3 (lane M: `mailgw_claim_drafts` re-checks the `broker_mail` purpose itself, plus a remove door that deletes only an addition; not urgent). Each one is its own migration-only PR with the labels `repair-workers` + `rw-migration`,
 and the coordinator merges it.
 
@@ -765,9 +784,9 @@ and the coordinator merges it.
 | **RW-F1** | F | *(changed)* executors recorder-only; `fleetpal.open_work_order` declared `money` / `record_approval` | ORC-K7 merged; any reader of 0742's columns after 0742 on staging | As §5, plus: the executor refuses an order not `approved`, a stale version, or an approver without the permission |
 | **RW-F1w** | coord | `opsExecutors` line for F1, and the RW-W4 playbook's registry + sweep lines, in one PR | F1 merged | Registry gates green; the playbook in `watch` on staging records `would_act` for an approved order |
 | **RW-W1b** | W | **Migration only (0742):** D-RW33's three columns | — | Matrix: Approve refused while any is empty; values outside FleetPal's enums refused |
-| **RW-R1c** | R | **Migration only (0741):** D-RW38's `open_breakdown_as_policy` v2 | — | Matrix: the same source on a closed case returns it `{created:false, recorded:false}` and reopens nothing |
-| **RW-R1d** | R | Wire RW-R1b's stop-lamp + DVIR detectors | 0741 on staging | Recorder tests per source |
-| **RW-R1t** | R + tire chat | Tire detector over `tireHandoff.ts` (D-RW42) | 0741 on staging; `tireHandoff.ts` merged | Recorder tests: one episode = one signal; a trailer streak re-signals only after the verdict went false |
+| **RW-R1c** | R | **Migration only (0746, D-RW45):** D-RW38's `open_breakdown_as_policy` v2 | — | Matrix: the same source on a closed case returns it `{created:false, recorded:false}` and reopens nothing |
+| **RW-R1d** | R | Wire RW-R1b's stop-lamp + DVIR detectors | 0746 on staging | Recorder tests per source |
+| **RW-R1t** | R + tire chat | Tire detector over `tireHandoff.ts` (D-RW42, D-RW44) | 0746 on staging; `tireHandoff.ts` merged | Recorder tests: one episode = one signal; a trailer streak re-signals only after the verdict went false |
 | **RW-B3** | B | *(changed)* also implements D-RW35's `readBillBytes` | 0743 on staging for its readers | As §5 |
 
 ---

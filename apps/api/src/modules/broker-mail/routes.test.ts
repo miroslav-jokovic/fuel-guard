@@ -22,6 +22,7 @@ let surfaceGrants: Record<string, Record<string, boolean>> = {};
 let permissionRows: Array<{ role: string; permission: string; allowed: boolean }> = [];
 let rpcError: { code: string; message: string } | null = null;
 let settingsRows: Record<string, unknown>[] = [];
+let listRows: Array<{ mailbox: string; purposes: string[]; owner_user_id: string | null }> = [];
 const audit = vi.hoisted(() => vi.fn(async () => true));
 
 vi.mock("../../lib/supabaseAdmin.js", () => ({ getSupabaseAdmin: () => rec.client }));
@@ -51,11 +52,15 @@ const ROSTER = [
   { user_id: null, mcleod_logins: ["ANETA"], email: null, reason: "not_linked" },
 ];
 
+let approvedMailboxes: string[] | null = null;
+
 beforeEach(() => {
+  approvedMailboxes = null;
   surfaceGrants = {};
   permissionRows = [];
   rpcError = null;
   settingsRows = [];
+  listRows = [{ mailbox: "bills@silvicominc.com", purposes: ["repair_bills"], owner_user_id: null }, { mailbox: "ivo@silvicominc.com", purposes: ["repair_bills"], owner_user_id: null }];
   audit.mockClear();
   rec = createSupabaseRecorder({
     tables: {
@@ -79,13 +84,25 @@ beforeEach(() => {
       broker_mail_settings: () => settingsRows,
       broker_mail_backups: [{ org_id: ORG, dispatcher_user_id: USER, backup_user_id: OTHER }],
       notification_contacts: [{ org_id: ORG, user_id: USER, verified_at: "2026-11-01T00:00:00Z", stopped_at: null }],
-      mail_gateway_config: [{ org_id: ORG, enabled: true, body_reading: false, mail_domains: ["silvicominc.com"], canary_result: "refused", canary_checked_at: null, disabled_reason: null }],
-      mail_gateway_mailboxes: [{ org_id: ORG, mailbox: "ivo@silvicominc.com", owner_user_id: USER, state: "connected", last_read_at: "2026-11-25T15:00:00Z", unlinked_at: null, last_probe_at: null }],
+      mail_gateway_config: () => [{ org_id: ORG, enabled: true, body_reading: false, mail_domains: ["silvicominc.com"], canary_result: "refused", canary_checked_at: null, disabled_reason: null, approved_mailboxes: approvedMailboxes }],
+      mail_gateway_mailboxes: [
+        { org_id: ORG, mailbox: "ivo@silvicominc.com", owner_user_id: USER, state: "connected", last_read_at: "2026-11-25T15:00:00Z", unlinked_at: null, last_probe_at: null },
+        { org_id: ORG, mailbox: "bills@silvicominc.com", owner_user_id: null, state: "not_connected", last_read_at: null, unlinked_at: null, last_probe_at: null },
+      ],
+      mail_gateway_list: (q) => {
+        const mb = q.filters().find((f) => f.col === "mailbox")?.val;
+        return listRows.filter((r) => mb === undefined || r.mailbox === mb);
+      },
     },
     rpc: (fn: string) => {
       if (fn === "mailgw_mailbox_roster") return ROSTER;
       if (fn === "org_member_directory") return [{ user_id: USER, full_name: "Ivo", email: "ivo@silvicominc.com", role: "dispatcher" }, { user_id: OTHER, full_name: "Asen", email: "asen@silvicominc.com", role: "dispatcher" }];
       if (fn === "broker_mail_set_left_out") return rpcError ? { error: rpcError } : [OTHER];
+      if (fn === "mailgw_mailbox_list") return [
+        { mailbox: "bills@silvicominc.com", owner_user_id: null, purposes: ["repair_bills"], derived: false },
+        { mailbox: "ivo@silvicominc.com", owner_user_id: USER, purposes: ["broker_mail", "repair_bills"], derived: true },
+      ];
+      if (fn === "mail_gateway_set_mailbox" || fn === "mail_gateway_remove_mailbox") return rpcError ? { error: rpcError } : null;
       return null;
     },
   });
@@ -289,5 +306,76 @@ describe("the email panel's routes (P4) sit behind the page's own gate", () => {
   it("an id that is not a record id is a 404, and an unknown close word a 400", async () => {
     expect((await call("admin", "GET", "/api/broker-mail/messages/not-an-id")).status).toBe(404);
     expect((await call("admin", "POST", "/api/broker-mail/messages/00000000-0000-4000-8000-0000000000d1/close", { how: "ignored" })).status).toBe(400);
+  });
+});
+
+describe("Settings › Mail reading — the admin's added mailboxes (RW-M2, D-RW22)", () => {
+  const rpcCalls = (fn: string) => rec.queries.filter((q) => q.table === `rpc:${fn}`);
+
+  it("lists each added mailbox with what the gateway reads it for and Graph's word, org-scoped", async () => {
+    const r = await call("admin", "GET", "/api/broker-mail/admin");
+    expect(brokerMailAdminSchema.safeParse(r.json).success).toBe(true);
+    expect(r.json.added).toEqual([
+      { mailbox: "bills@silvicominc.com", purposes: ["repair_bills"], readFor: ["repair_bills"], notApproved: false, ownerUserId: null, ownerName: null, state: "not_connected", lastReadAt: null },
+      { mailbox: "ivo@silvicominc.com", purposes: ["repair_bills"], readFor: ["broker_mail", "repair_bills"], notApproved: false, ownerUserId: null, ownerName: null, state: "connected", lastReadAt: "2026-11-25T15:00:00Z" },
+    ]);
+    expectOrgScoped(rec, ORG, { exempt: ["org_role_surface_access", "user_surface_access"] });
+  });
+
+  it("while the owner's approved list is in force (0741), an added mailbox off it says so, not that its owner left", async () => {
+    approvedMailboxes = ["ivo@silvicominc.com"];
+    const r = await call("admin", "GET", "/api/broker-mail/admin");
+    expect(brokerMailAdminSchema.safeParse(r.json).success).toBe(true);
+    expect(r.json.added.map((a: { mailbox: string; notApproved: boolean }) => [a.mailbox, a.notApproved])).toEqual([
+      ["bills@silvicominc.com", true],
+      ["ivo@silvicominc.com", false],
+    ]);
+    expectOrgScoped(rec, ORG, { exempt: ["org_role_surface_access", "user_surface_access"] });
+  });
+
+  it("refuses a fleet manager the writes, even granted the screen", async () => {
+    surfaceGrants = { fleet_manager: { "admin.settings.broker-mail": true } };
+    expect((await call("fleet_manager", "POST", "/api/broker-mail/list", { mailbox: "tom@silvicominc.com", purposes: ["repair_bills"], ownerUserId: null })).status).toBe(403);
+    expect((await call("fleet_manager", "POST", "/api/broker-mail/list/remove", { mailbox: "bills@silvicominc.com" })).status).toBe(403);
+    expect(rpcCalls("mail_gateway_set_mailbox").length + rpcCalls("mail_gateway_remove_mailbox").length).toBe(0);
+  });
+
+  it("adds a mailbox through the database's door for the caller's org, audited; broker mail without an owner never reaches it", async () => {
+    expect((await call("admin", "POST", "/api/broker-mail/list", { mailbox: "tom@silvicominc.com", purposes: ["broker_mail"], ownerUserId: null })).status).toBe(400);
+    expect(rpcCalls("mail_gateway_set_mailbox")).toHaveLength(0);
+    const r = await call("admin", "POST", "/api/broker-mail/list", { mailbox: " Tom@Silvicominc.com ", purposes: ["repair_bills"], ownerUserId: null });
+    expect(r.status).toBe(200);
+    expect(rec.rpcs().find((c) => c.fn === "mail_gateway_set_mailbox")?.args).toEqual({ p_org: ORG, p_actor: USER, p_mailbox: "tom@silvicominc.com", p_purposes: ["repair_bills"], p_owner: null });
+    expect(audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ action: "settings.mail_reading_added", entityId: "tom@silvicominc.com", orgId: ORG }));
+    expectOrgScoped(rec, ORG, { exempt: ["org_role_surface_access", "user_surface_access"] });
+  });
+
+  it("states the database's refusal and writes no audit row", async () => {
+    rpcError = { code: "22023", message: "mail reading: tom@vendor.com is outside our mail domains" };
+    const r = await call("admin", "POST", "/api/broker-mail/list", { mailbox: "tom@vendor.com", purposes: ["repair_bills"], ownerUserId: null });
+    expect(r.status).toBe(400);
+    expect(r.json.message ?? r.json.error?.message ?? JSON.stringify(r.json)).toContain("outside our mail domains");
+    rpcError = { code: "P0002", message: "no config" };
+    expect((await call("admin", "POST", "/api/broker-mail/list", { mailbox: "tom@silvicominc.com", purposes: ["repair_bills"], ownerUserId: null })).status).toBe(409);
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it("removes an added mailbox; on a dispatcher's own address it takes the removal back, so their broker mail stays read", async () => {
+    expect((await call("admin", "POST", "/api/broker-mail/list/remove", { mailbox: "bills@silvicominc.com" })).status).toBe(200);
+    expect(rec.rpcs().filter((c) => c.fn === "mail_gateway_remove_mailbox").map((c) => (c.args as { p_removed: boolean }).p_removed)).toEqual([true]);
+    rec.reset();
+    expect((await call("admin", "POST", "/api/broker-mail/list/remove", { mailbox: "ivo@silvicominc.com" })).status).toBe(200);
+    expect(rec.rpcs().filter((c) => c.fn === "mail_gateway_remove_mailbox").map((c) => (c.args as { p_removed: boolean }).p_removed)).toEqual([true, false]);
+    expect(audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ action: "settings.mail_reading_removed", entityId: "ivo@silvicominc.com" }));
+    expect((await call("admin", "POST", "/api/broker-mail/list/remove", { mailbox: "nobody@silvicominc.com" })).status).toBe(404);
+    expectOrgScoped(rec, ORG, { exempt: ["org_role_surface_access", "user_surface_access"] });
+  });
+
+  it("removing an addition on a dispatcher the list does not derive (off the owner's approved list, 0741) leaves no removal behind", async () => {
+    // asen is on the roster but not `derived` in the list fixture — what 0741's `not_approved` does to a dispatcher.
+    listRows.push({ mailbox: "asen@silvicominc.com", purposes: ["repair_bills"], owner_user_id: null });
+    expect((await call("admin", "POST", "/api/broker-mail/list/remove", { mailbox: "asen@silvicominc.com" })).status).toBe(200);
+    expect(rec.rpcs().filter((c) => c.fn === "mail_gateway_remove_mailbox").map((c) => (c.args as { p_removed: boolean }).p_removed)).toEqual([true, false]);
+    expectOrgScoped(rec, ORG, { exempt: ["org_role_surface_access", "user_surface_access"] });
   });
 });

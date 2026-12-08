@@ -32,6 +32,12 @@ export interface CycleDeps {
   now: () => Date;
   commit: string;
   canaryMailbox: string;
+  /**
+   * D-BMR16 WORKAROUND: true when the gateway signs in with the EFS registration's secret (lambda.ts). Then a
+   * cycle runs only while the database hands out a future `secret_sign_in_until` (0741) — which the database
+   * allows only while the owner's approved list is in force — so neither side alone can keep the secret live.
+   */
+  secretSignIn?: boolean;
   /** How long the cycle may start new pages, in ms (Lambda's 50 s timeout leaves margin at 40 s). */
   budgetMs?: number;
   concurrency?: number;
@@ -55,13 +61,26 @@ export async function runCycle(deps: CycleDeps): Promise<CycleOutcome> {
   }
   const cycle = start.cycle_id;
   const counts: MailGatewayCycleCounts = { mailboxes_read: 0, mailboxes_skipped: 0, messages_in: 0, external: 0, candidates: 0, bodies_read: 0, graph_throttled: 0, errors: 0,
-    drafts_created: 0, drafts_stood_back: 0, drafts_refused: 0, drafts_removed: 0, drafts_failed: 0 };
-  const per: MailboxCounts = { messages_in: 0, external: 0, candidates: 0, bodies_read: 0, cursor_resets: 0 };
+    drafts_created: 0, drafts_stood_back: 0, drafts_refused: 0, drafts_removed: 0, drafts_failed: 0,
+    bill_messages_read: 0, bill_files_stored: 0, bill_files_skipped: 0, bill_files_timed_out: 0 };
+  const per: MailboxCounts = { messages_in: 0, external: 0, candidates: 0, bodies_read: 0, cursor_resets: 0,
+    bill_messages_read: 0, bill_files_stored: 0, bill_files_skipped: 0, bill_files_timed_out: 0 };
   const states: { mailbox: string; state: "not_connected" | "over_quota" }[] = [];
   const allowed = new Set(start.mailboxes.map((m) => m.mailbox));
+  // What each mailbox is read for (0738, D-RW22): the database's list says, and shape 9 is built only for the
+  // second set — a broker_mail mailbox's attachments cannot be asked for (graphCalls.ts).
+  const brokerMailboxes = new Set(start.mailboxes.filter((m) => m.purposes.includes("broker_mail")).map((m) => m.mailbox));
+  const billMailboxes = new Set(start.mailboxes.filter((m) => m.purposes.includes("repair_bills")).map((m) => m.mailbox));
   const probeSet = new Set([deps.canaryMailbox.toLowerCase(), ...start.probe_unlinked]);
   let outcome: CycleOutcome = "done";
   try {
+    // Before any Graph call, so the secret is never even read for a cycle outside the owner's window.
+    const until = start.secret_sign_in_until ? Date.parse(start.secret_sign_in_until) : NaN;
+    if (deps.secretSignIn && !(until > deps.now().getTime())) {
+      deps.log({ event: "cycle_skipped", reason: "secret_window_closed" });
+      outcome = "skipped";
+      return outcome;
+    }
     if (start.canary_due) {
       const result = probeResult(await deps.graph.probe(graphUrl({ shape: "inbox_probe", mailbox: deps.canaryMailbox }, probeSet)));
       deps.log({ event: "canary", result });
@@ -73,7 +92,7 @@ export async function runCycle(deps: CycleDeps): Promise<CycleOutcome> {
     const worker = async () => {
       for (let mb = queue.shift(); mb; mb = queue.shift()) {
         try {
-          if (await readMailbox(mb, { door: deps.door, graph: deps.graph, cycle, start, allowed, now: deps.now, deadline }, per)) counts.mailboxes_read++;
+          if (await readMailbox(mb, { door: deps.door, graph: deps.graph, cycle, start, allowed, brokerMailboxes, billMailboxes, now: deps.now, deadline }, per)) counts.mailboxes_read++;
           else counts.mailboxes_skipped++;
         } catch (e) {
           counts.mailboxes_skipped++;
@@ -86,8 +105,11 @@ export async function runCycle(deps: CycleDeps): Promise<CycleOutcome> {
     };
     await Promise.all(Array.from({ length: Math.min(deps.concurrency ?? 4, Math.max(queue.length, 1)) }, worker));
 
+    // Drafts are broker mail's: their mailbox must be listed for it. Until `mailgw_claim_drafts` re-checks the
+    // purpose itself (a function change, its own migration), this set refuses a draft for any other mailbox
+    // before a request exists — the draft is completed as `failed`, nothing is written in Outlook.
     try {
-      Object.assign(counts, await runDrafts({ door: deps.door, graph: deps.graph, write: deps.write, log: deps.log, cycle, allowed, now: deps.now, deadline }));
+      Object.assign(counts, await runDrafts({ door: deps.door, graph: deps.graph, write: deps.write, log: deps.log, cycle, allowed: brokerMailboxes, now: deps.now, deadline }));
     } catch (e) {
       if (!(e instanceof DoorNotReady)) { counts.errors++; deps.log({ event: "draft_error", class: errorClass(e) }); }
     }
@@ -103,7 +125,8 @@ export async function runCycle(deps: CycleDeps): Promise<CycleOutcome> {
     deps.log({ event: "cycle_error", class: errorClass(e) });
     throw e;
   } finally {
-    Object.assign(counts, { messages_in: per.messages_in, external: per.external, candidates: per.candidates, bodies_read: per.bodies_read });
+    Object.assign(counts, { messages_in: per.messages_in, external: per.external, candidates: per.candidates, bodies_read: per.bodies_read,
+      bill_messages_read: per.bill_messages_read, bill_files_stored: per.bill_files_stored, bill_files_skipped: per.bill_files_skipped, bill_files_timed_out: per.bill_files_timed_out });
     await deps.door.end(cycle, counts, states);
     deps.log({ event: "cycle_end", counts, ms: deps.now().getTime() - started });
   }
