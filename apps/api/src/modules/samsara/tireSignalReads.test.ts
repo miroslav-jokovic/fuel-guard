@@ -36,4 +36,16 @@ describe("readTireSignals (the tire playbook's read, T1-8)", () => {
     ]);
     expect(r.encodings.get(TRUCK)).toEqual({ encoding: "absolute", encodingSource: "same_model" });
   });
+
+  it("reads every tire past PostgREST's 1,000-row cap, so the playbook's world is never missing trucks", async () => {
+    const tires = Array.from({ length: 1_001 }, (_, i) => ({ vehicle_id: `veh-${String(i).padStart(4, "0")}`, position: "axle1tirefromleft1", last_at: NOW, last_kpa: 700 }));
+    const rec = createSupabaseRecorder({
+      tables: { tire_signal_episodes: [], tire_sensor_states: { data: [], error: null, pages: [tires.slice(0, 1_000), tires.slice(1_000)] }, tire_truck_states: [] },
+    });
+    const r = await readTireSignals(rec.client, ORG, ["flat"], NOW);
+    expectOrgScoped(rec, ORG);
+    expect(r.positions).toHaveLength(1_001);
+    expect(rec.forTable("tire_sensor_states")).toHaveLength(2);
+    expect(rec.queries.every((q) => q.ops.some((o) => o.method === "order"))).toBe(true);
+  });
 });

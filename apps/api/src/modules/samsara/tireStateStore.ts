@@ -13,6 +13,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   EMPTY_SENSOR_STATE,
+  fetchAllPaged,
   parseTireSensorState,
   type TireEncoding,
   type TireEncodingSource,
@@ -37,7 +38,6 @@ export const tireStateKey = (vehicleId: string, position: string): string => `${
 export const tireEpisodeKey = (vehicleId: string, kind: TireSignalKind, positions: readonly string[]): string =>
   `${vehicleId}\u0000${tireSignalKey(kind, positions)}`;
 
-const LIMIT = 20_000;
 const BATCH = 500;
 const iso = (v: unknown): string | null => (v ? new Date(Date.parse(String(v))).toISOString() : null);
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
@@ -60,26 +60,40 @@ export function signalEpisodeOf(r: Record<string, unknown>): TireSignalEpisode {
   };
 }
 
+/**
+ * Every row of an org-scoped read, page by page. PostgREST caps a response at its `max-rows` (Supabase's default is
+ * 1,000) whatever `.limit()` asks for, and truncation is not an error (audit P0-7, `efsCardMirror.ts`). Production on
+ * 2026-12-08: 680 sensor rows for 68 trucks, so a single read would start dropping tires at about 100 trucks.
+ */
+export async function pagedRows(
+  table: string,
+  page: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>,
+): Promise<Array<Record<string, unknown>>> {
+  try {
+    return (await fetchAllPaged<unknown>(page)) as Array<Record<string, unknown>>;
+  } catch (err) {
+    throw new Error(`${table}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
 /** Everything the next poll folds onto, for one org. */
 export async function loadTireStates(admin: SupabaseClient, orgId: string): Promise<TireStates> {
-  const [s, t, e] = await Promise.all([
-    admin.from("tire_sensor_states").select(SENSOR_COLUMNS).eq("org_id", orgId).limit(LIMIT),
-    admin.from("tire_truck_states").select(TRUCK_COLUMNS).eq("org_id", orgId).limit(LIMIT),
-    admin.from("tire_signal_episodes").select(SIGNAL_COLUMNS).eq("org_id", orgId).is("ended_at", null).limit(LIMIT),
+  // PAGED (header): a sensor missing from this read would fold from an empty state and be saved over its history.
+  const [sRows, tRows, eRows] = await Promise.all([
+    pagedRows("tire_sensor_states", (a, b) => admin.from("tire_sensor_states").select(SENSOR_COLUMNS).eq("org_id", orgId).order("vehicle_id").order("position").range(a, b)),
+    pagedRows("tire_truck_states", (a, b) => admin.from("tire_truck_states").select(TRUCK_COLUMNS).eq("org_id", orgId).order("vehicle_id").range(a, b)),
+    pagedRows("tire_signal_episodes", (a, b) => admin.from("tire_signal_episodes").select(SIGNAL_COLUMNS).eq("org_id", orgId).is("ended_at", null).order("id").range(a, b)),
   ]);
-  if (s.error) throw new Error(`tire_sensor_states: ${s.error.message}`);
-  if (t.error) throw new Error(`tire_truck_states: ${t.error.message}`);
-  if (e.error) throw new Error(`tire_signal_episodes: ${e.error.message}`);
 
   const sensors = new Map<string, TireSensorState>();
   let invalid = 0;
-  for (const r of (s.data ?? []) as Array<Record<string, unknown>>) {
+  for (const r of sRows) {
     const state = parseTireSensorState(r.state);
     if (!state) invalid += 1;
     sensors.set(tireStateKey(String(r.vehicle_id), String(r.position)), state ?? EMPTY_SENSOR_STATE);
   }
   const trucks = new Map<string, TireTruckState>();
-  for (const r of (t.data ?? []) as Array<Record<string, unknown>>) {
+  for (const r of tRows) {
     trucks.set(String(r.vehicle_id), {
       vehicleId: String(r.vehicle_id),
       encoding: r.encoding as TireEncoding,
@@ -92,7 +106,7 @@ export async function loadTireStates(admin: SupabaseClient, orgId: string): Prom
     });
   }
   const open = new Map<string, TireSignalEpisode>();
-  for (const r of (e.data ?? []) as Array<Record<string, unknown>>) {
+  for (const r of eRows) {
     const ep = signalEpisodeOf(r);
     open.set(tireEpisodeKey(ep.vehicleId, ep.kind, ep.positions), ep);
   }
