@@ -72,7 +72,7 @@ export async function pagedRows(
   try {
     return (await fetchAllPaged<unknown>(page)) as Array<Record<string, unknown>>;
   } catch (err) {
-    throw new Error(`${table}: ${err instanceof Error ? err.message : String(err)}`);
+    throw new Error(`${table}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
 }
 
