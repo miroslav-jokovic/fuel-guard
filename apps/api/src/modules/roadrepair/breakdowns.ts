@@ -6,6 +6,7 @@ import {
   type BreakdownEvent,
   type BreakdownListQuery,
   type BreakdownSummary,
+  type DetectorBreakdownOrigin,
 } from "@silvicom/shared";
 
 /**
@@ -15,13 +16,15 @@ import {
  * the reads (the service role bypasses RLS) and turning the functions' SQLSTATEs into answers.
  *
  * The office's route and the driver's (S8a, DRIVER-APP-ENTERPRISE-PLAN Q-DA3) both call `openBreakdown`; the
- * driver's stamps `opened_from = 'driver_app'` itself.
+ * driver's stamps `opened_from = 'driver_app'` itself. The road worker's detectors call `openBreakdownAsPolicy`
+ * (0740 + 0746, REPAIR-WORKER-PLAN D-RW15, D-RW38, D-RW39) — written here by lane R under D-RW39, beside the
+ * person's door, because `breakdowns` is this module's table.
  */
 
 const COLUMNS =
   "id, unit_kind, vehicle_id, trailer_id, status, opened_from, problem_chips, problem_note, can_move, loaded, hazmat, " +
   "reefer_running, origin_lat, origin_lng, origin_source, origin_at, chosen_shop_id, fleetpal_work_order_id, " +
-  "close_reason, closed_at, version, created_at, updated_at";
+  "close_reason, closed_at, version, created_at, updated_at, opened_by_policy";
 
 /** Oldest first is how a case reads; the list puts the newest change on top. */
 const LIST_LIMIT = 200;
@@ -42,6 +45,7 @@ export function toSummary(r: Row): BreakdownSummary {
     trailerId: (r.trailer_id as string | null) ?? null,
     status: r.status as BreakdownSummary["status"],
     openedFrom: r.opened_from as BreakdownSummary["openedFrom"],
+    openedByPolicy: (r.opened_by_policy as string | null) ?? null,
     problemChips: (r.problem_chips as string[] | null) ?? [],
     problemNote: (r.problem_note as string | null) ?? null,
     canMove: (r.can_move as boolean | null) ?? null,
@@ -90,7 +94,7 @@ export async function readBreakdown(admin: SupabaseClient, orgId: string, id: st
   if (!data) return null;
   const ev = await admin
     .from("breakdown_events")
-    .select("id, kind, from_status, to_status, payload, actor_id, created_at")
+    .select("id, kind, from_status, to_status, payload, actor_id, policy, created_at")
     .eq("org_id", orgId)
     .eq("breakdown_id", id)
     .order("created_at", { ascending: true });
@@ -102,6 +106,7 @@ export async function readBreakdown(admin: SupabaseClient, orgId: string, id: st
     toStatus: e.to_status as BreakdownEvent["toStatus"],
     payload: (e.payload as Record<string, unknown>) ?? {},
     actorId: (e.actor_id as string | null) ?? null,
+    policy: (e.policy as string | null) ?? null,
     at: iso(e.created_at),
   }));
   return { ...toSummary(data as unknown as Row), events };
@@ -124,6 +129,33 @@ export async function openBreakdown(
   if (error) return refusal(error);
   const r = data as { id: string; created: boolean };
   return { id: r.id, created: r.created };
+}
+
+/** What the detectors' door takes: 0740's `open_breakdown_as_policy` p_input, exactly. */
+export interface BreakdownPolicyInput {
+  unit_kind: "truck" | "trailer";
+  vehicle_id?: string;
+  trailer_id?: string;
+  opened_from: DetectorBreakdownOrigin;
+  signal: { source_kind: string; source_id: string; at?: string; facts?: unknown };
+}
+
+/**
+ * The detectors' door (0740 + 0746): opens the unit's case as `policy:<playbook>`, or records the signal as ONE
+ * event on the unit's open case (`created: false, recorded: true`). A source already on ANY of the unit's cases —
+ * open, or closed by a person — returns that case and writes nothing (`recorded: false`, D-RW38), so a person's
+ * close stands against a fault Samsara keeps re-sending. The org, unit and policy are checked by the function.
+ */
+export async function openBreakdownAsPolicy(
+  admin: SupabaseClient,
+  orgId: string,
+  policy: string,
+  input: BreakdownPolicyInput,
+): Promise<{ id: string; created: boolean; recorded: boolean } | BreakdownFailure> {
+  const { data, error } = await admin.rpc("open_breakdown_as_policy", { p_org: orgId, p_policy: policy, p_input: input });
+  if (error) return refusal(error);
+  const r = data as { id: string; created: boolean; recorded: boolean };
+  return { id: r.id, created: r.created, recorded: r.recorded };
 }
 
 export async function actOnBreakdown(

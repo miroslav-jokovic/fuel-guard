@@ -23,6 +23,7 @@ import { orgsToSync } from "../modules/samsara/lib/tierRunner.js";
 import { ringUrgentFollowUps } from "./warningDeskBell.js";
 import { supabaseOpsStore } from "../modules/ops/index.js";
 import { startTireRuns, tiresWorldReader, trailerTiresWorldReader } from "./playbooks/tires/index.js";
+import { detectRepairSignals, repairsDetectorReaders, type RepairsDetectorResult } from "./playbooks/repairs/index.js";
 
 /**
  * Every five minutes (D-WD2): a call made about a warning an hour old is a call about the past. Read from shared
@@ -43,6 +44,8 @@ export interface WarningDeskResult {
   rang: number;
   /** Tire runs started this pass (ORC-T1); null when the detector failed, which never fails the pass. */
   tireRuns: { tires: number; trailerTires: number } | null;
+  /** Breakdown cases opened or updated from stop lamps and open DVIRs (RW-R1d); null when the detector failed. */
+  repairCases: RepairsDetectorResult | null;
 }
 
 /**
@@ -58,6 +61,23 @@ async function detectTireRuns(admin: SupabaseClient, orgId: string, now: Date): 
     return await startTireRuns(store, orgId, trucks, trailers);
   } catch (e) {
     console.error(`[warning-desk] tire detector failed for org ${orgId}:`, e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
+/**
+ * RW-R1d (REPAIR-WORKER-PLAN D-RW15, D-RW38): every still-active red STOP lamp and open DVIR defect opens, or adds
+ * one event to, its unit's ONE breakdown case. Here because this pass has just collected those very warnings
+ * (sources `lamp`, `dvir`) — no new scheduler (docs/WORKER-DEPLOYMENT.md). Like the tire detector it runs after the
+ * desk's own work and never fails it. It ships off three ways (`repairs/detector.ts`): no `repairs` playbook is
+ * declared until RW-R3, so its mode cannot be `act`; `roadrepair` is off; and below `act` it writes nothing. While
+ * off it costs one settings read per org per pass.
+ */
+async function detectRepairCases(admin: SupabaseClient, orgId: string): Promise<RepairsDetectorResult | null> {
+  try {
+    return await detectRepairSignals(repairsDetectorReaders(admin, supabaseOpsStore(admin)), orgId);
+  } catch (e) {
+    console.error(`[warning-desk] repairs detector failed for org ${orgId}:`, e instanceof Error ? e.message : e);
     return null;
   }
 }
@@ -111,12 +131,13 @@ export async function runWarningDesk(admin: SupabaseClient, env: Env, orgId: str
   }
 
   const tireRuns = await detectTireRuns(admin, orgId, now);
+  const repairCases = await detectRepairCases(admin, orgId);
 
   if (syncError) {
     const err = new Error(`${syncError.message} (evaluated: ${evaluate.opened} opened, ${evaluate.refreshed} refreshed)`);
     throw err;
   }
-  return { sync, evaluate, rang, tireRuns };
+  return { sync, evaluate, rang, tireRuns, repairCases };
 }
 
 /** The tick, in-process or queued, through the jobs ledger like every Samsara tier (one run per org at a time). */

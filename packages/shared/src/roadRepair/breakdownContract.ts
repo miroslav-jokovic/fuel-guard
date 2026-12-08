@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { recordId } from "../recordId.js";
+import { DETECTOR_BREAKDOWN_ORIGINS } from "../ops/playbooks/repairsSignals.js";
 
 /**
  * The breakdown case's API contract (REPAIR-SEARCH-PLAN RS5b, D-IRS2). The lists are 0681's CHECKs and the cases of
@@ -23,6 +24,14 @@ export type BreakdownCloseReason = (typeof BREAKDOWN_CLOSE_REASONS)[number];
  * driver's own route (S8a, DRIVER-APP-ENTERPRISE-PLAN Q-DA3) stamps it, so no office caller can claim a driver opened it.
  */
 export const OFFICE_BREAKDOWN_ORIGINS = ["follow_up", "unit_page", "list"] as const;
+
+/**
+ * Every value `breakdowns.opened_from` can hold: the office's, the driver's, and 0740's five detector origins, read
+ * from `DETECTOR_BREAKDOWN_ORIGINS` (repairsSignals.ts) rather than restated — that list is held equal to 0740's
+ * CHECK by `breakdown-signal-sources.test.mjs` (RW-R1d, D-RW39). A detector's origin is never a request's: the open
+ * request above still takes only the office's three.
+ */
+export type BreakdownOrigin = (typeof OFFICE_BREAKDOWN_ORIGINS)[number] | "driver_app" | (typeof DETECTOR_BREAKDOWN_ORIGINS)[number];
 
 export const breakdownOpenRequestSchema = z
   .discriminatedUnion("unit_kind", [
@@ -68,7 +77,9 @@ export interface BreakdownSummary {
   vehicleId: string | null;
   trailerId: string | null;
   status: BreakdownStatus;
-  openedFrom: (typeof OFFICE_BREAKDOWN_ORIGINS)[number] | "driver_app";
+  openedFrom: BreakdownOrigin;
+  /** 0740: `policy:<playbook>` when a detector opened the case; null when a person did. */
+  openedByPolicy: string | null;
   problemChips: string[];
   problemNote: string | null;
   canMove: boolean | null;
@@ -87,11 +98,14 @@ export interface BreakdownSummary {
 
 export interface BreakdownEvent {
   id: string;
-  kind: "opened" | BreakdownAction;
+  /** `signal` (0740) is a detector's event — never a person's act, so it is not in `BREAKDOWN_ACTIONS`. */
+  kind: "opened" | "signal" | BreakdownAction;
   fromStatus: BreakdownStatus | null;
   toStatus: BreakdownStatus;
   payload: Record<string, unknown>;
   actorId: string | null;
+  /** 0740: `policy:<playbook>` when a detector recorded the event; null when a person did. Never both. */
+  policy: string | null;
   at: string;
 }
 
