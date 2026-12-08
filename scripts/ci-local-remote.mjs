@@ -130,7 +130,10 @@ export function remoteCores(host) {
  * lockfile check installs the workspace on that first run.
  */
 export function ensureClone({ host, dir }) {
-  const said = execFileSync("ssh", [...SSH, host, `test -d ${shq(dir)}/.git || { git init -q ${shq(dir)} && echo created; }`], {
+  // receive.shallowUpdate: a shallow checkout (a cloud session's depth-50 clone) pushes history whose
+  // oldest commits have no parents on record, and git refuses that unless the receiver opts in.
+  const make = `test -d ${shq(dir)}/.git || { git init -q ${shq(dir)} && echo created; }`;
+  const said = execFileSync("ssh", [...SSH, host, `${make}; git -C ${shq(dir)} config receive.shallowUpdate true`], {
     encoding: "utf8",
   });
   if (said.includes("created")) {
