@@ -1,0 +1,318 @@
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { APPROVE_WORK_ORDERS_PERMISSION, shippedPermission, type AuthContext, type RepairWorkOrderListResponse } from "@silvicom/shared";
+import { createApp } from "../../../app.js";
+import { loadEnv } from "../../../env.js";
+import { createSupabaseRecorder, expectOrgScoped, type SupabaseRecorder } from "../../../testing/supabaseRecorder.js";
+import { closeTestServer } from "../../../testing/httpServer.js";
+import { postgrestFixture } from "../../../testing/postgrestFixture.js";
+import { checkRepairStore, draftRepairWorkOrder, recordFleetpalIds } from "./repairWorkOrders.js";
+
+/**
+ * `/api/maintenance/repair-work-orders` through the real mount (REPAIR-WORKER-PLAN D-RW24, D-RW25, RW-W2): who
+ * reads and who approves, what each act asks of 0737's functions, how their SQLSTATEs reach the screen, that the
+ * vendor store is checked through fleetpal's reader, and that every query is the session's carrier. The SQL is
+ * `supabase/tests/repair-work-orders.test.mjs`'s. Fixtures are invented.
+ */
+
+const holder = vi.hoisted(() => ({ client: null as unknown }));
+vi.mock("../../../lib/supabaseAdmin.js", () => ({ getSupabaseAdmin: () => holder.client }));
+
+const ORG = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+const TRUCK = "77777777-8888-4999-8aaa-bbbbbbbbbbbb";
+const ORDER = "50000000-0000-4000-8000-00000000000a";
+const RUN = "60000000-0000-4000-8000-00000000000a";
+const MANAGER = "90000000-0000-4000-8000-0000000000a0";
+const STORE = "fp-loc-1";
+const OLD_STORE = "fp-loc-2";
+
+const ctx = (userId: string, role: string): AuthContext => ({ userId, email: `${role}@example.test`, orgId: ORG, role } as AuthContext);
+const CTX: Record<string, AuthContext> = {
+  manager: ctx(MANAGER, "fleet_manager"),
+  admin: ctx("90000000-0000-4000-8000-0000000000a1", "admin"),
+  // Views Maintenance, manages nothing: reads the list, approves nothing.
+  auditor: ctx("90000000-0000-4000-8000-0000000000a2", "auditor"),
+  driver: ctx("90000000-0000-4000-8000-0000000000a4", "driver"),
+};
+
+let server: Server;
+let baseUrl: string;
+let rec: SupabaseRecorder;
+
+const call = (path: string, token: string, init: RequestInit = {}) =>
+  fetch(`${baseUrl}/api/maintenance/repair-work-orders${path}`, { ...init, headers: { "content-type": "application/json", Authorization: `Bearer ${token}` } });
+const post = (path: string, token: string, body: unknown = {}) => call(path, token, { method: "POST", body: JSON.stringify(body) });
+const patch = (path: string, token: string, body: unknown) => call(path, token, { method: "PATCH", body: JSON.stringify(body) });
+
+const order = (o: Record<string, unknown> = {}) => ({
+  id: ORDER,
+  org_id: ORG,
+  status: "awaiting_approval",
+  version: 3,
+  unit_kind: "truck",
+  vehicle_id: TRUCK,
+  trailer_id: null,
+  work_place: "vendor",
+  fleetpal_vendor_location_id: STORE,
+  job_lines: [{ component_fleetpal_id: "cmp-1", description: "Replace left steer tire", amount: "412.50" }],
+  estimate: "412.50",
+  approved_amount: null,
+  bill_invoice_number: null,
+  bill_invoice_date: null,
+  bill_amount: null,
+  source: "case",
+  breakdown_id: null,
+  drafted_by_kind: "user",
+  drafted_by_user: MANAGER,
+  approved_by: null,
+  approved_at: null,
+  fleetpal_work_order_id: null,
+  created_at: "2026-12-07T15:00:00.000Z",
+  updated_at: "2026-12-07T15:00:00.000Z",
+  ...o,
+});
+
+type RpcAnswer = unknown | { error: { code: string; message: string } };
+
+function seed(over: { orders?: Record<string, unknown>[]; grants?: Record<string, unknown>[]; rpc?: Record<string, RpcAnswer> } = {}): SupabaseRecorder {
+  rec = createSupabaseRecorder({
+    tables: {
+      org_role_surface_access: [],
+      user_surface_access: [],
+      org_role_permissions: postgrestFixture((over.grants ?? []).map((g) => ({ org_id: ORG, ...g }))),
+      repair_work_orders: postgrestFixture(over.orders ?? [order()]),
+      vehicles: postgrestFixture([{ id: TRUCK, org_id: ORG, unit_number: "702", vin: null, plate: null }]),
+      trailers: postgrestFixture([]),
+      fleetpal_vendor_locations: postgrestFixture([
+        { org_id: ORG, fleetpal_id: STORE, vendor_fleetpal_id: "v-1", name: "Interstate Tire 14", phone: null, address: null, city: "Joliet", state: "IL", zip_code: null, archived_at: null, kinds: ["REPAIR_SERVICES"] },
+        { org_id: ORG, fleetpal_id: OLD_STORE, vendor_fleetpal_id: "v-1", name: "Interstate Tire 9", phone: null, address: null, city: "Gary", state: "IN", zip_code: null, archived_at: "2026-01-01T00:00:00Z", kinds: ["REPAIR_SERVICES"] },
+      ]),
+      fleetpal_vendors: postgrestFixture([{ org_id: ORG, fleetpal_id: "v-1", name: "Interstate Tire" }]),
+      user_profiles: [],
+      audit_logs: [],
+    },
+    rpc: (fn: string) => {
+      if (over.rpc && fn in over.rpc) return over.rpc[fn];
+      if (fn === "org_member_directory") return [{ user_id: MANAGER, email: "manager@example.test", full_name: "Morgan Shop" }];
+      if (fn === "act_on_repair_work_order") return { id: ORDER, status: "approved", version: 4 };
+      return null;
+    },
+  });
+  holder.client = rec.client;
+  return rec;
+}
+
+const rpcArgs = (fn: string) => rec.rpcs().filter((r) => r.fn === fn).map((r) => r.args as Record<string, unknown>);
+const audits = () => rec.writtenRows("audit_logs") as Record<string, unknown>[];
+// `user_profiles` is keyed by user; `memberLabels` reads it only for somebody who left the carrier.
+const EXEMPT = { exempt: ["user_profiles"] };
+
+beforeAll(async () => {
+  const app = createApp(loadEnv({ NODE_ENV: "test" } as NodeJS.ProcessEnv));
+  app.locals.verifyToken = async (t: string): Promise<AuthContext> => {
+    const found = CTX[t];
+    if (!found) throw new Error("bad token");
+    return found;
+  };
+  await new Promise<void>((done) => {
+    server = app.listen(0, () => {
+      baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      done();
+    });
+  });
+});
+afterAll(async () => closeTestServer(server));
+
+describe("who reads and who approves (D-RW25)", () => {
+  it("ships the approval to the roles that manage Maintenance, derived from the matrix, and to no viewer", () => {
+    expect(shippedPermission("fleet_manager", APPROVE_WORK_ORDERS_PERMISSION)).toBe(true);
+    expect(shippedPermission("auditor", APPROVE_WORK_ORDERS_PERMISSION)).toBe(false);
+    expect(shippedPermission("driver", APPROVE_WORK_ORDERS_PERMISSION)).toBe(false);
+    expect(shippedPermission("admin", APPROVE_WORK_ORDERS_PERMISSION)).toBe(true);
+  });
+
+  it("lets a Maintenance viewer read the list and refuses a driver", async () => {
+    seed();
+    expect((await call("/", "auditor")).status).toBe(200);
+    expect((await call("/", "driver")).status).toBe(403);
+  });
+
+  it("refuses approve, reject and edit to a viewer without the permission, before any function is called", async () => {
+    seed();
+    expect((await post(`/${ORDER}/approve`, "auditor", { version: 3 })).status).toBe(403);
+    expect((await post(`/${ORDER}/reject`, "auditor", { version: 3, reason: "Too dear" })).status).toBe(403);
+    expect((await patch(`/${ORDER}`, "auditor", { version: 3, estimate: 100 })).status).toBe(403);
+    expect(rpcArgs("act_on_repair_work_order")).toHaveLength(0);
+  });
+
+  it("follows the carrier's switch: a manager switched off is refused, an auditor switched on approves", async () => {
+    seed({ grants: [{ role: "fleet_manager", permission: APPROVE_WORK_ORDERS_PERMISSION, allowed: false }] });
+    expect((await post(`/${ORDER}/approve`, "manager", { version: 3 })).status).toBe(403);
+    seed({ grants: [{ role: "auditor", permission: APPROVE_WORK_ORDERS_PERMISSION, allowed: true }] });
+    expect((await post(`/${ORDER}/approve`, "auditor", { version: 3 })).status).toBe(200);
+  });
+});
+
+describe("the list", () => {
+  it("names the unit, the store and the person who drafted it, and reads only this carrier's rows", async () => {
+    seed();
+    const res = await call("/", "auditor");
+    const body = (await res.json()) as RepairWorkOrderListResponse;
+    expect(body.orders).toHaveLength(1);
+    const o = body.orders[0]!;
+    expect(o.unit).toEqual({ kind: "truck", id: TRUCK, number: "702" });
+    expect(o.vendorPlace).toMatchObject({ name: "Interstate Tire 14", vendorName: "Interstate Tire", city: "Joliet" });
+    expect(o.jobLines).toEqual([{ componentFleetpalId: "cmp-1", description: "Replace left steer tire", amount: 412.5 }]);
+    expect(o.estimate).toBe(412.5);
+    expect(o.draftedBy).toEqual({ kind: "user", name: "Morgan Shop" });
+    expectOrgScoped(rec, ORG, EXEMPT);
+  });
+});
+
+describe("approve and reject", () => {
+  it("approves as the person, at the version the screen saw, and audits it", async () => {
+    seed();
+    const res = await post(`/${ORDER}/approve`, "manager", { version: 3 });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ id: ORDER, status: "approved", version: 4 });
+    expect(rpcArgs("act_on_repair_work_order")).toEqual([
+      { p_org: ORG, p_actor: MANAGER, p_run: null, p_id: ORDER, p_version: 3, p_action: "approved", p_payload: {} },
+    ]);
+    expect(audits()).toEqual([expect.objectContaining({ org_id: ORG, actor_id: MANAGER, action: "repair_work_order.approved", entity_id: ORDER })]);
+    expectOrgScoped(rec, ORG, EXEMPT);
+  });
+
+  it("needs a reason to reject, and passes it to the function", async () => {
+    seed();
+    expect((await post(`/${ORDER}/reject`, "manager", { version: 3, reason: " " })).status).toBe(400);
+    expect(rpcArgs("act_on_repair_work_order")).toHaveLength(0);
+    seed({ rpc: { act_on_repair_work_order: { id: ORDER, status: "rejected", version: 4 } } });
+    expect((await post(`/${ORDER}/reject`, "manager", { version: 3, reason: "Tire is under warranty" })).status).toBe(200);
+    expect(rpcArgs("act_on_repair_work_order")[0]).toMatchObject({ p_action: "rejected", p_payload: { reason: "Tire is under warranty" } });
+  });
+
+  it("turns 0737's SQLSTATEs into refusals in words: a stale screen is a 409 conflict, a closed order a 409", async () => {
+    seed({ rpc: { act_on_repair_work_order: { error: { code: "RW002", message: "conflict: work order x is at version 4, expected 3" } } } });
+    const stale = await post(`/${ORDER}/approve`, "manager", { version: 3 });
+    expect(stale.status).toBe(409);
+    expect(((await stale.json()) as { error: { code: string } }).error.code).toBe("conflict");
+    expect(audits()).toHaveLength(0);
+    seed({ rpc: { act_on_repair_work_order: { error: { code: "RW001", message: "not_found: work order x does not exist" } } } });
+    expect((await post(`/${ORDER}/approve`, "manager", { version: 3 })).status).toBe(404);
+  });
+
+  it("answers a malformed id with a 404, never a database cast error", async () => {
+    seed();
+    expect((await post("/not-an-id/approve", "manager", { version: 3 })).status).toBe(404);
+    expect(rpcArgs("act_on_repair_work_order")).toHaveLength(0);
+  });
+});
+
+describe("edit", () => {
+  it("sends only the keys changed, in 0737's words", async () => {
+    seed({ rpc: { act_on_repair_work_order: { id: ORDER, status: "awaiting_approval", version: 4 } } });
+    const res = await patch(`/${ORDER}`, "manager", {
+      version: 3,
+      estimate: 380,
+      jobLines: [{ componentFleetpalId: "cmp-1", description: "Replace left steer tire", amount: 380 }],
+    });
+    expect(res.status).toBe(200);
+    expect(rpcArgs("act_on_repair_work_order")[0]).toMatchObject({
+      p_action: "edited",
+      p_payload: { estimate: 380, job_lines: [{ component_fleetpal_id: "cmp-1", description: "Replace left steer tire", amount: 380 }] },
+    });
+    expectOrgScoped(rec, ORG, EXEMPT);
+  });
+
+  it("clears the store when the work moves to our own shop", async () => {
+    seed({ rpc: { act_on_repair_work_order: { id: ORDER, status: "awaiting_approval", version: 4 } } });
+    await patch(`/${ORDER}`, "manager", { version: 3, workPlace: "own_shop" });
+    expect(rpcArgs("act_on_repair_work_order")[0]!.p_payload).toEqual({ work_place: "own_shop", fleetpal_vendor_location_id: null });
+  });
+
+  it("refuses a store that is not one of the carrier's repair stores, or is archived, before the function", async () => {
+    seed();
+    const unknown = await patch(`/${ORDER}`, "manager", { version: 3, workPlace: "vendor", fleetpalVendorLocationId: "fp-loc-elsewhere" });
+    expect(unknown.status).toBe(422);
+    const archived = await patch(`/${ORDER}`, "manager", { version: 3, fleetpalVendorLocationId: OLD_STORE });
+    expect(archived.status).toBe(422);
+    expect(rpcArgs("act_on_repair_work_order")).toHaveLength(0);
+    expectOrgScoped(rec, ORG, EXEMPT);
+  });
+
+  it("refuses an edit that changes nothing", async () => {
+    seed();
+    expect((await patch(`/${ORDER}`, "manager", { version: 3 })).status).toBe(400);
+  });
+});
+
+describe("the doors other lanes write through", () => {
+  it("draftRepairWorkOrder drafts as a worker run, in 0737's words, and checks the store first", async () => {
+    seed({ rpc: { draft_repair_work_order: { id: ORDER, created: true, status: "awaiting_approval", version: 1 } } });
+    const out = await draftRepairWorkOrder(rec.client as never, ORG, { runId: RUN }, {
+      unit: { kind: "truck", id: TRUCK },
+      workPlace: "vendor",
+      fleetpalVendorLocationId: STORE,
+      jobLines: [{ componentFleetpalId: "cmp-1", description: "Replace left steer tire", amount: 412.5 }],
+      estimate: 412.5,
+      source: "case",
+      breakdownId: "40000000-0000-4000-8000-00000000000a",
+      submit: true,
+    });
+    expect(out).toEqual({ id: ORDER, created: true, status: "awaiting_approval", version: 1 });
+    expect(rpcArgs("draft_repair_work_order")[0]).toMatchObject({
+      p_org: ORG,
+      p_actor: null,
+      p_run: RUN,
+      p_input: { unit_kind: "truck", vehicle_id: TRUCK, trailer_id: null, work_place: "vendor", fleetpal_vendor_location_id: STORE, source: "case", submit: true },
+    });
+    expectOrgScoped(rec, ORG, EXEMPT);
+
+    seed();
+    const refused = await draftRepairWorkOrder(rec.client as never, ORG, { runId: RUN }, {
+      unit: { kind: "truck", id: TRUCK },
+      workPlace: "vendor",
+      fleetpalVendorLocationId: "fp-loc-elsewhere",
+      source: "case",
+      breakdownId: "40000000-0000-4000-8000-00000000000a",
+    });
+    expect(refused).toMatchObject({ refused: true, code: "invalid" });
+    expect(rpcArgs("draft_repair_work_order")).toHaveLength(0);
+  });
+
+  it("draftRepairWorkOrder answers the same bill's open order with created false", async () => {
+    seed({ rpc: { draft_repair_work_order: { id: ORDER, created: false } } });
+    const out = await draftRepairWorkOrder(rec.client as never, ORG, { runId: RUN }, {
+      unit: { kind: "truck", id: TRUCK },
+      source: "bill",
+      bill: { invoiceNumber: "INV-1001", invoiceDate: "2026-12-01", amount: 412.5, sha256: "a".repeat(64), documentSourceId: "30000000-0000-4000-8000-00000000000a" },
+    });
+    expect(out).toEqual({ id: ORDER, created: false, status: null, version: null });
+  });
+
+  it("recordFleetpalIds records at the order's current version as the run, and maps a different id to fleetpal_conflict", async () => {
+    seed({ rpc: { act_on_repair_work_order: { id: ORDER, status: "in_fleetpal", version: 5 } } });
+    const out = await recordFleetpalIds(rec.client as never, ORG, RUN, ORDER, { workOrderId: "fp-wo-1", jobIds: { 0: "fp-job-1" } });
+    expect(out).toEqual({ id: ORDER, status: "in_fleetpal", version: 5 });
+    expect(rpcArgs("act_on_repair_work_order")[0]).toEqual({
+      p_org: ORG,
+      p_actor: null,
+      p_run: RUN,
+      p_id: ORDER,
+      p_version: 3,
+      p_action: "fleetpal_recorded",
+      p_payload: { work_order_id: "fp-wo-1", job_ids: { "0": "fp-job-1" } },
+    });
+    expectOrgScoped(rec, ORG, EXEMPT);
+
+    seed({ rpc: { act_on_repair_work_order: { error: { code: "RW006", message: "fleetpal_conflict: work order x already records a different FleetPal work_order_id" } } } });
+    expect(await recordFleetpalIds(rec.client as never, ORG, RUN, ORDER, { workOrderId: "fp-wo-2" })).toMatchObject({ refused: true, code: "fleetpal_conflict" });
+  });
+
+  it("checkRepairStore passes an empty store and our own shop through without reading", async () => {
+    const read = vi.fn();
+    expect(await checkRepairStore({} as never, ORG, null, read)).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+  });
+});

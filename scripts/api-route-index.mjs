@@ -41,7 +41,11 @@ import { join } from "node:path";
 // 344 → 346 (D-ORC121, 2026-12-07): `POST /api/driver-consent/attest/plan` and `/attest` — the owner's statement, for the
 // carrier, that its company drivers already agreed to work texts and calls (`requireAdminOnly("drivers.consent-attestation")`).
 // An API token must never make that statement for the owner, so a section gate is the wrong door.
-const ROLE_GATED_CEILING = 346;
+// 346 → 349 (RW-W2, 2026-12-07): `PATCH /api/maintenance/repair-work-orders/:id`, `POST …/:id/approve` and `…/:id/reject`
+// behind `requireNamedPermission("maintenance.approve_work_orders")` (D-RW25). A named permission is a role's grant,
+// and a token narrowed below its role is refused (D-API18), as for home time and the full SSN: approving a repair
+// spend is a person's act, so a section gate is the wrong door.
+const ROLE_GATED_CEILING = 349;
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const TARGET = join(ROOT, "docs/api/ROUTES.generated.md");

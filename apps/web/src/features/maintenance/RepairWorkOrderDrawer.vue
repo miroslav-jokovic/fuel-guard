@@ -1,0 +1,223 @@
+<script setup lang="ts">
+import { computed, reactive, ref, watch } from "vue";
+import {
+  AppButton,
+  AppCallout,
+  AppFormField as FormField,
+  AppInput,
+  AppTextarea,
+  FactList,
+  useConfirm,
+} from "@silvicom/ui";
+import { repairWorkOrderAskedAmount, usd2 as money, type RepairWorkOrderDto } from "@silvicom/shared";
+import SlideOver from "@/components/SlideOver.vue";
+import { useToastStore } from "@/stores/toast";
+import { formatDate, formatDateTime } from "@/lib/format";
+import {
+  useApproveRepairWorkOrder,
+  useCanApproveWorkOrders,
+  useEditRepairWorkOrder,
+  useRejectRepairWorkOrder,
+} from "@/features/maintenance/useRepairWorkOrders";
+import { repairPlaceLabel, repairSourceLabel, repairUnitLabel } from "@/features/maintenance/repairWorkOrderWords";
+
+/**
+ * One 360 repair work order waiting for approval (REPAIR-WORKER-PLAN D-RW24, RW-W2): what it is, where, for how
+ * much, and who drafted it — then Approve, Edit or Reject for a holder of `maintenance.approve_work_orders`.
+ *
+ * ── THE FIGURE APPROVED IS THE ONE SHOWN ──────────────────────────────────────────────────────────────
+ * Approving approves the larger of the estimate and the bill (0737 `approved_amount`), so that is the figure the
+ * button's question names. A bill that came in above an earlier approval sends the order back (Q-RW13, 0%
+ * tolerance); the callout shows both amounts so the approver sees why it is here again.
+ *
+ * ── EDIT IS THE LINES AND THE ESTIMATE ────────────────────────────────────────────────────────────────
+ * An approver corrects what the worker read: a line's words or amount, a line that should not be there, the
+ * estimate. A line's VMRS component and the shop are kept as drafted — choosing either needs FleetPal's
+ * catalogue and store search, which this drawer does not carry; a wrong shop is a Reject with the reason.
+ */
+const props = defineProps<{ order: RepairWorkOrderDto | null }>();
+const emit = defineEmits<{ close: [] }>();
+
+const toast = useToastStore();
+const ask = useConfirm();
+const canApprove = useCanApproveWorkOrders();
+const approve = useApproveRepairWorkOrder();
+const reject = useRejectRepairWorkOrder();
+const edit = useEditRepairWorkOrder();
+
+type Mode = "review" | "edit" | "reject";
+const mode = ref<Mode>("review");
+const reason = ref("");
+const draft = reactive({ estimate: "", lines: [] as { componentFleetpalId: string | null; description: string; amount: string }[] });
+const busy = ref(false);
+
+watch(
+  () => props.order?.id,
+  () => {
+    mode.value = "review";
+    reason.value = "";
+  },
+);
+
+const asked = computed(() => (props.order ? repairWorkOrderAskedAmount(props.order) : null));
+const returned = computed(
+  () => !!props.order && props.order.approvedAmount != null && props.order.bill != null && props.order.bill.amount > props.order.approvedAmount,
+);
+
+const facts = computed(() => {
+  const o = props.order;
+  if (!o) return [];
+  return [
+    { label: "Unit", value: repairUnitLabel(o) },
+    { label: "Where", value: repairPlaceLabel(o) },
+    { label: "Estimate", value: money(o.estimate), numeric: true },
+    { label: "Bill", value: o.bill ? `${money(o.bill.amount)} · invoice ${o.bill.invoiceNumber} · ${formatDate(o.bill.invoiceDate)}` : null },
+    { label: "From", value: repairSourceLabel(o) },
+    { label: "Drafted", value: formatDateTime(o.createdAt) },
+  ];
+});
+
+function startEdit() {
+  const o = props.order;
+  if (!o) return;
+  draft.estimate = o.estimate == null ? "" : String(o.estimate);
+  draft.lines = o.jobLines.map((l) => ({ componentFleetpalId: l.componentFleetpalId, description: l.description, amount: l.amount == null ? "" : String(l.amount) }));
+  mode.value = "edit";
+}
+
+const toAmount = (s: string): number | null => (s.trim() === "" ? null : Number(s));
+const editReady = computed(
+  () =>
+    draft.lines.length > 0 &&
+    draft.lines.every((l) => l.description.trim() && (l.amount.trim() === "" || Number.isFinite(Number(l.amount)))) &&
+    (draft.estimate.trim() === "" || Number.isFinite(Number(draft.estimate))),
+);
+
+async function run(what: () => Promise<unknown>, done: string, failed: string, close = true) {
+  if (busy.value) return;
+  busy.value = true;
+  try {
+    await what();
+    toast.success(done);
+    if (close) emit("close");
+    else mode.value = "review";
+  } catch (e) {
+    toast.error(failed, e instanceof Error ? e.message : undefined);
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function onApprove() {
+  const o = props.order;
+  if (!o) return;
+  const ok = await ask({
+    title: `Approve ${money(asked.value)} for ${repairUnitLabel(o)}?`,
+    message: "The work order is then opened in FleetPal as approved. A bill above this amount comes back to you.",
+    confirmLabel: "Approve",
+    tone: "primary",
+  });
+  if (!ok) return;
+  await run(() => approve.mutateAsync({ id: o.id, version: o.version }), "Work order approved", "Could not approve the work order");
+}
+
+async function onReject() {
+  const o = props.order;
+  if (!o || !reason.value.trim()) return;
+  await run(() => reject.mutateAsync({ id: o.id, version: o.version, reason: reason.value.trim() }), "Work order rejected", "Could not reject the work order");
+}
+
+async function onSave() {
+  const o = props.order;
+  if (!o || !editReady.value) return;
+  await run(
+    () =>
+      edit.mutateAsync({
+        id: o.id,
+        edit: {
+          version: o.version,
+          estimate: toAmount(draft.estimate),
+          jobLines: draft.lines.map((l) => ({ componentFleetpalId: l.componentFleetpalId, description: l.description.trim(), amount: toAmount(l.amount) })),
+        },
+      }),
+    "Work order saved",
+    "Could not save the work order",
+    false,
+  );
+}
+</script>
+
+<template>
+  <SlideOver :open="!!order" size="lg" :title="order ? `Work order for ${repairUnitLabel(order)}` : 'Work order'" @close="emit('close')">
+    <div v-if="order" class="space-y-6">
+      <AppCallout v-if="returned" tone="warning">
+        The bill of {{ money(order.bill!.amount) }} is above the {{ money(order.approvedAmount) }} approved earlier, so it needs approving again.
+      </AppCallout>
+
+      <section aria-labelledby="rwo-what">
+        <h3 id="rwo-what" class="text-sm font-semibold text-ink">The order</h3>
+        <div class="mt-3"><FactList :facts="facts" :columns="2" /></div>
+      </section>
+
+      <section v-if="mode !== 'edit'" aria-labelledby="rwo-lines">
+        <h3 id="rwo-lines" class="text-sm font-semibold text-ink">Repairs</h3>
+        <ul class="mt-3 divide-y divide-edge-subtle">
+          <li v-for="(l, i) in order.jobLines" :key="i" class="flex items-start justify-between gap-4 py-2 text-sm">
+            <span class="text-ink">{{ l.description }}</span>
+            <span class="shrink-0 tabular-nums text-ink-secondary">{{ money(l.amount) }}</span>
+          </li>
+        </ul>
+      </section>
+
+      <form v-else id="rwo-edit" aria-labelledby="rwo-edit-heading" @submit.prevent="onSave">
+        <h3 id="rwo-edit-heading" class="text-sm font-semibold text-ink">Repairs</h3>
+        <p class="mt-1 text-sm text-ink-muted">Correct what was read. Each repair keeps the part of the truck it was filed under.</p>
+        <div class="mt-4 space-y-4">
+          <div v-for="(l, i) in draft.lines" :key="i" class="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_8rem_auto] sm:items-end">
+            <FormField v-slot="{ id }" :label="`Repair ${i + 1}`">
+              <AppInput :id="id" v-model="l.description" />
+            </FormField>
+            <FormField v-slot="{ id }" label="Amount">
+              <AppInput :id="id" v-model="l.amount" inputmode="decimal" />
+            </FormField>
+            <AppButton variant="ghost" :disabled="draft.lines.length === 1" @click="draft.lines.splice(i, 1)">Remove</AppButton>
+          </div>
+          <FormField v-slot="{ id }" label="Estimate" hint="The whole order, in dollars.">
+            <AppInput :id="id" v-model="draft.estimate" inputmode="decimal" />
+          </FormField>
+        </div>
+      </form>
+
+      <section v-if="mode === 'reject'" aria-labelledby="rwo-reject">
+        <h3 id="rwo-reject" class="text-sm font-semibold text-ink">Why reject it</h3>
+        <p class="mt-1 text-sm text-ink-muted">Whoever drafted it reads this. Nothing is sent to FleetPal.</p>
+        <div class="mt-4">
+          <FormField v-slot="{ id }" label="Reason">
+            <AppTextarea :id="id" v-model="reason" :rows="3" />
+          </FormField>
+        </div>
+      </section>
+
+      <p v-if="!canApprove" class="text-sm text-ink-muted">Only a person who may approve repair work orders can approve, edit or reject this one.</p>
+    </div>
+
+    <template #footer>
+      <template v-if="!canApprove || !order">
+        <AppButton variant="ghost" @click="emit('close')">Close</AppButton>
+      </template>
+      <template v-else-if="mode === 'edit'">
+        <AppButton variant="ghost" :disabled="busy" @click="mode = 'review'">Cancel</AppButton>
+        <AppButton form="rwo-edit" type="submit" variant="primary" :disabled="busy || !editReady">{{ busy ? "Saving…" : "Save" }}</AppButton>
+      </template>
+      <template v-else-if="mode === 'reject'">
+        <AppButton variant="ghost" :disabled="busy" @click="mode = 'review'">Cancel</AppButton>
+        <AppButton variant="danger" :disabled="busy || !reason.trim()" @click="onReject">{{ busy ? "Rejecting…" : "Reject" }}</AppButton>
+      </template>
+      <template v-else>
+        <AppButton variant="ghost" :disabled="busy" @click="mode = 'reject'">Reject</AppButton>
+        <AppButton :disabled="busy" @click="startEdit">Edit</AppButton>
+        <AppButton variant="primary" :disabled="busy" @click="onApprove">{{ busy ? "Approving…" : "Approve" }}</AppButton>
+      </template>
+    </template>
+  </SlideOver>
+</template>
