@@ -113,11 +113,13 @@ export { labelRepairs } from "./componentLabels.js";
 export {
   runFleetpalWrite,
   fleetpalWriterFor,
+  proveApproval,
   LOOKUP_RETRY_MS,
   type FleetpalWriteDeps,
   type FleetpalWriteOutcome,
   type RepairOrderForFleetpal,
   type RepairOrderPort,
+  type RepairOrderApproval,
   type BillFilePort,
   type FleetpalIdsToRecord,
 } from "./write/index.js";

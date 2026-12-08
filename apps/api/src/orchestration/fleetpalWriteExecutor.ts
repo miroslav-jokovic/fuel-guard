@@ -10,7 +10,7 @@
 // Until all of that, these run in tests against a recorder. The ACTION_REGISTRY entry IS declared (shared
 // `fleetpalWriteContract.ts`), so lane W's RW-W4 playbook can name `fleetpal.open_work_order`.
 import { FLEETPAL_WRITE_ACTIONS, fleetpalWriteRequestSchema, type FleetpalWriteAction } from "@silvicom/shared";
-import { runFleetpalWrite, type FleetpalWriteDeps, type FleetpalWriteOutcome } from "../modules/fleetpal/index.js";
+import { proveApproval, runFleetpalWrite, type FleetpalWriteDeps, type FleetpalWriteOutcome } from "../modules/fleetpal/index.js";
 import type { OpsActionExecutor, OpsExecution } from "../modules/ops/index.js";
 
 /**
@@ -23,7 +23,7 @@ import type { OpsActionExecutor, OpsExecution } from "../modules/ops/index.js";
 export function opsExecutionOfFleetpalWrite(out: FleetpalWriteOutcome): OpsExecution {
   switch (out.kind) {
     case "done":
-      return { kind: "succeeded", result: { ...out.ids, wrote: out.wrote } };
+      return { kind: "succeeded", result: { ...out.ids, wrote: out.wrote, approvedBy: out.approvedBy, approvedVersion: out.approvedVersion } };
     case "refused":
       return { kind: "failed", error: out.reason };
     case "retry_later":
@@ -46,6 +46,9 @@ export function fleetpalWriteExecutors(deps: FleetpalWriteDeps): Readonly<Record
         const order = await deps.orders.read(a.orgId, parsed.data.repairWorkOrderId);
         if (!order) return "order_not_found";
         if (order.status !== "approved" && order.status !== "in_fleetpal") return `order_not_approved: ${order.status}`;
+        // The same proof the write asks (D-RW41), read-only: Shadow measures `on`'s policy, not a shorter one.
+        const approval = await proveApproval(deps, a.orgId, parsed.data);
+        if (!approval.ok) return approval.reason;
         return (await deps.writerFor(a.orgId)) ? null : "fleetpal_not_connected";
       },
     };

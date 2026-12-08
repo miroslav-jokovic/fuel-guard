@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { defineAction, type ActionContract } from "./capabilities/action.js";
 import { recordId } from "./recordId.js";
+import { APPROVE_WORK_ORDERS_PERMISSION } from "./rolePermissions.js";
 import { FLEETPAL_ISSUE_PRIORITIES, FLEETPAL_REPAIR_PRIORITY_CLASSES, FLEETPAL_WORK_ORDER_PRIORITIES } from "./fleetpal/primitives.js";
 
 /**
@@ -46,10 +47,15 @@ export type FleetpalWriteAction = (typeof FLEETPAL_WRITE_ACTIONS)[number];
  * `runId` is the ops run that planned the action — the playbook puts it in, as `followups.open_case`'s input does,
  * because the runner hands an executor the action, not its run (`OpsExecuteCall`). Lane W's `recordFleetpalIds`
  * records the FleetPal ids as that run (0737 requires a person or a run, and checks the run is this org's).
+ *
+ * `version` is the order's version when the run planned the action, as lane W's `repair_work_orders` playbook puts
+ * it (`playbooks/repairWorkOrders/runtime.ts`: `{ repairWorkOrderId, version, runId }`). It is the approved version
+ * the executor proves the order still stands at (D-RW32) and names on its result (D-RW41).
  */
 export const fleetpalWriteRequestSchema = z.strictObject({
   repairWorkOrderId: recordId(),
   runId: recordId(),
+  version: z.number().int().min(1),
   lineIndex: z.number().int().min(0).max(99).optional(),
 });
 export type FleetpalWriteRequest = z.infer<typeof fleetpalWriteRequestSchema>;
@@ -126,9 +132,11 @@ export const fleetpalIssueMarker = (repairWorkOrderId: string): string => `[360 
  * - `risk: money` — it enters a vendor invoice with its amount into FleetPal's payables (`POInvoiceRequest.amount`)
  *   and the spec offers no delete for one. `defineAction` then requires an approval, and `modeCeilingForRisk` caps
  *   it at `confirm`.
- * - `approval: user_confirm` — the narrowest the registry allows for `money`. ⚠ Whether the 360 approval
- *   (D-RW24/25, `maintenance.approve_work_orders`) is that confirmation, or the desk asks a second time, is MAIN's
- *   to rule for RW-W4 — this declaration does not decide it.
+ * - `approval: record_approval` (D-RW32, D-RW41 — ORC-K7) — the 360 approval IS the confirmation: a person
+ *   holding `maintenance.approve_work_orders` approves the order on Shop › Open work orders, the runner runs the
+ *   action in `confirm` without a desk hold, the desk refuses to decide it, and the executor proves the approval
+ *   before any FleetPal call (`fleetpal/write/approval.ts`). A desk confirm would be a second approval path that
+ *   skips the permission (D-RW24).
  * - `timeoutMs: 120_000` — the registry's maximum (`ACTION_MAX_TIMEOUT_MS`): a full bill is about a dozen calls at
  *   15 s each at most (`WRITE_REQUEST_TIMEOUT_MS`), and each id is recorded as its step finishes, so a run cut
  *   off resumes from its look-ups.
@@ -141,7 +149,8 @@ export const fleetpalOpenWorkOrderAction = defineAction({
   intent: "open_work_order",
   input: fleetpalWriteRequestSchema.omit({ lineIndex: true }),
   risk: "money",
-  approval: "user_confirm",
+  approval: "record_approval",
+  recordApproval: { permission: APPROVE_WORK_ORDERS_PERMISSION, where: "Shop › Open work orders" },
   idempotency: "required",
   timeoutMs: 120_000,
   auditAction: "fleetpal.work_order_opened",

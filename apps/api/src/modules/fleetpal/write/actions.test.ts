@@ -17,6 +17,9 @@ const ORDER_ID = "22222222-2222-4222-8222-222222222222";
 const TRUCK = "33333333-3333-4333-8333-333333333333";
 const RUN = "66666666-6666-4666-8666-666666666666";
 const SHA = "a".repeat(64);
+const APPROVER = "77777777-7777-4777-8777-777777777777";
+/** The order's version when the run planned the action — `orderStore`'s starting version (lane W's plan, D-RW32). */
+const PLANNED = 4;
 
 const approvedBillOrder = (over: Partial<RepairOrderForFleetpal> = {}): RepairOrderForFleetpal => ({
   id: ORDER_ID,
@@ -48,13 +51,23 @@ function orderStore(initial: RepairOrderForFleetpal) {
   let version = 4;
   const recorded: Array<{ orgId: string; runId: string; ids: FleetpalIdsToRecord }> = [];
   const reads: string[] = [];
+  /** 0737's raw `approved_by` (the DTO names them only) — a test moves it or the version to break the proof. */
+  const approval = { approvedBy: APPROVER as string | null, bump: 0 };
   return {
     get order() {
       return order;
     },
     recorded,
     reads,
+    approval,
     port: {
+      // Lane W's approval reader as 0737 behaves: every act raises the version by one, and the run's own
+      // `fleetpal_recorded` events are counted by its run id.
+      readApproval: async (orgId: string, id: string, runId: string) => {
+        reads.push(orgId);
+        if (orgId !== ORG || id !== order.id) return null;
+        return { approvedBy: approval.approvedBy, version: version + approval.bump, recordedByRun: recorded.filter((r) => r.runId === runId).length };
+      },
       read: async (orgId: string, id: string) => {
         reads.push(orgId);
         return orgId === ORG && id === order.id ? structuredClone(order) : null;
@@ -84,7 +97,17 @@ function orderStore(initial: RepairOrderForFleetpal) {
   };
 }
 
-function setup(opts: { order?: RepairOrderForFleetpal; faults?: Fault[]; raisesPurchaseOrder?: boolean; units?: string[]; shops?: string[] } = {}) {
+function setup(
+  opts: {
+    order?: RepairOrderForFleetpal;
+    faults?: Fault[];
+    raisesPurchaseOrder?: boolean;
+    units?: string[];
+    shops?: string[];
+    approverRole?: string;
+    grants?: Array<{ role: string; permission: string; allowed: boolean }>;
+  } = {},
+) {
   const fp = fakeFleetpal({ faults: opts.faults, raisesPurchaseOrder: opts.raisesPurchaseOrder });
   const store = orderStore(opts.order ?? approvedBillOrder());
   const rec = createSupabaseRecorder({
@@ -92,6 +115,9 @@ function setup(opts: { order?: RepairOrderForFleetpal; faults?: Fault[]; raisesP
       fleetpal_units: (q) =>
         q.filters().some((f) => f.col === "vehicle_id" && f.val === TRUCK) ? (opts.units ?? ["UN01"]).map((fleetpal_id) => ({ fleetpal_id })) : [],
       fleetpal_shops: (opts.shops ?? ["SH01"]).map((fleetpal_id) => ({ fleetpal_id })),
+      // The approver's role here, and the org's switches (none = the shipped default: maintenance managers hold it).
+      memberships: (q) => (q.filters().some((f) => f.col === "user_id" && f.val === APPROVER) ? [{ role: opts.approverRole ?? "fleet_manager" }] : []),
+      org_role_permissions: opts.grants ?? [],
     },
   });
   const deps: FleetpalWriteDeps = {
@@ -101,7 +127,7 @@ function setup(opts: { order?: RepairOrderForFleetpal; faults?: Fault[]; raisesP
     writerFor: async (orgId) => (orgId === ORG ? fp.writer : null),
     now: () => new Date("2026-12-07T18:00:00Z"),
   };
-  const run = (action: Parameters<typeof runFleetpalWrite>[1] = "fleetpal.open_work_order", request: unknown = { repairWorkOrderId: ORDER_ID, runId: RUN }) =>
+  const run = (action: Parameters<typeof runFleetpalWrite>[1] = "fleetpal.open_work_order", request: unknown = { repairWorkOrderId: ORDER_ID, runId: RUN, version: PLANNED }) =>
     runFleetpalWrite(deps, action, { orgId: ORG, request });
   return { fp, store, rec, deps, run };
 }
@@ -117,7 +143,7 @@ describe("writes run only from an approved 360 work order (D-RW24)", () => {
 
   it("refuses an order this org does not hold, and an org with no FleetPal key", async () => {
     const { fp, run, deps } = setup();
-    expect(await run("fleetpal.open_work_order", { repairWorkOrderId: "55555555-5555-4555-8555-555555555555", runId: RUN })).toEqual({ kind: "refused", reason: "order_not_found" });
+    expect(await run("fleetpal.open_work_order", { repairWorkOrderId: "55555555-5555-4555-8555-555555555555", runId: RUN, version: PLANNED })).toEqual({ kind: "refused", reason: "order_not_found" });
     deps.writerFor = async () => null;
     expect(await run()).toEqual({ kind: "refused", reason: "fleetpal_not_connected" });
     expect(fp.calls).toEqual([]);
@@ -125,7 +151,7 @@ describe("writes run only from an approved 360 work order (D-RW24)", () => {
 
   it("refuses a request that carries anything but the order (the amount and unit are the approved order's, never the request's)", async () => {
     const { run } = setup();
-    const out = await run("fleetpal.open_work_order", { repairWorkOrderId: ORDER_ID, runId: RUN, amount: 1 });
+    const out = await run("fleetpal.open_work_order", { repairWorkOrderId: ORDER_ID, runId: RUN, version: PLANNED, amount: 1 });
     expect(out.kind).toBe("refused");
   });
 
@@ -135,6 +161,51 @@ describe("writes run only from an approved 360 work order (D-RW24)", () => {
     const out = await run();
     expect(out.kind).toBe("done");
     expect(fp.posts("/v1/work-orders/")).toBe(2); // one create, one complete
+  });
+});
+
+describe("the executor proves the 360 approval before FleetPal is reached (D-RW32, D-RW41)", () => {
+  it("names the approver and the approved version on its result; the desk's approved_by is not asked", async () => {
+    const { run } = setup();
+    expect(await run()).toMatchObject({ kind: "done", approvedBy: APPROVER, approvedVersion: PLANNED });
+  });
+
+  it("refuses an order with no approver recorded", async () => {
+    const { fp, store, run } = setup();
+    store.approval.approvedBy = null;
+    expect(await run()).toEqual({ kind: "refused", reason: "order_not_approved: no approver recorded" });
+    expect(fp.calls).toEqual([]);
+  });
+
+  it("refuses a stale version: a person's act on the order after the plan stops the write", async () => {
+    const { fp, store, run } = setup();
+    store.approval.bump = 1; // e.g. a bill attached within the approved amount, after the run planned at PLANNED
+    expect(await run()).toMatchObject({ kind: "refused", reason: expect.stringMatching(/^stale_version: planned at version 4, the order is at 5/) });
+    // A plan from before an earlier version is as stale as one from after.
+    expect(await run("fleetpal.open_work_order", { repairWorkOrderId: ORDER_ID, runId: RUN, version: PLANNED + 2 })).toMatchObject({ kind: "refused", reason: expect.stringMatching(/^stale_version/) });
+    expect(fp.calls).toEqual([]);
+  });
+
+  it("a resumed run's own recorded ids are not a stale version; another run's are", async () => {
+    const { store, run } = setup();
+    expect((await run("fleetpal.create_work_order")).kind).toBe("done"); // records the work order as RUN: version 5
+    expect(await run()).toMatchObject({ kind: "done", approvedVersion: PLANNED });
+    const other = setup();
+    await other.run("fleetpal.create_work_order", { repairWorkOrderId: ORDER_ID, runId: "88888888-8888-4888-8888-888888888888", version: PLANNED });
+    expect((await other.run()).kind).toBe("refused");
+    expect(store.recorded.length).toBeGreaterThan(0);
+  });
+
+  it("refuses an approver who no longer holds maintenance.approve_work_orders, or is no longer a member", async () => {
+    const switchedOff = setup({ grants: [{ role: "fleet_manager", permission: "maintenance.approve_work_orders", allowed: false }] });
+    expect(await switchedOff.run()).toEqual({ kind: "refused", reason: "approver_lacks_permission: the fleet_manager role does not hold maintenance.approve_work_orders" });
+    expect(switchedOff.fp.calls).toEqual([]);
+    const auditor = setup({ approverRole: "auditor" });
+    expect((await auditor.run()).kind).toBe("refused");
+    const gone = setup();
+    gone.store.approval.approvedBy = "99999999-9999-4999-8999-999999999999";
+    expect(await gone.run()).toEqual({ kind: "refused", reason: "approver_lacks_permission: no longer a member of this organisation" });
+    expect(gone.fp.calls).toEqual([]);
   });
 });
 
@@ -253,7 +324,7 @@ describe("⚠ every DB read is org-scoped — the service role bypasses RLS", ()
   it("reads the unit and the shop with this org's filter, and the order through the port with this org", async () => {
     const { rec, store, run } = setup();
     await run();
-    expect(rec.queries.map((q) => q.table).sort()).toEqual(["fleetpal_shops", "fleetpal_units"]);
+    expect(rec.queries.map((q) => q.table).sort()).toEqual(["fleetpal_shops", "fleetpal_units", "memberships", "org_role_permissions"]);
     expectOrgScoped(rec, ORG);
     expect(new Set(store.reads)).toEqual(new Set([ORG]));
   });
@@ -331,7 +402,7 @@ describe("the single actions", () => {
   it("create_job needs its line, and a job before its work order is refused", async () => {
     const { run } = setup();
     expect(await run("fleetpal.create_job")).toEqual({ kind: "refused", reason: "bad_request: create_job needs lineIndex" });
-    expect(await run("fleetpal.create_job", { repairWorkOrderId: ORDER_ID, runId: RUN, lineIndex: 0 })).toEqual({ kind: "refused", reason: "no_fleetpal_work_order_yet" });
+    expect(await run("fleetpal.create_job", { repairWorkOrderId: ORDER_ID, runId: RUN, version: PLANNED, lineIndex: 0 })).toEqual({ kind: "refused", reason: "no_fleetpal_work_order_yet" });
   });
 
   it("create_issue writes one issue on the unit and finds it again by its marker", async () => {

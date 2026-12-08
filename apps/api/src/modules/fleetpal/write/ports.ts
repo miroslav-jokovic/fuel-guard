@@ -70,9 +70,26 @@ export interface RepairOrderRefusal {
   message: string;
 }
 
+/**
+ * The order's approval as `write/approval.ts` proves it (D-RW32, D-RW41): the raw approver (0737
+ * `repair_work_orders.approved_by`, the user id the `approved` act records — W's DTO carries only their name), the
+ * order's `version` now, and how many `fleetpal_recorded` events `runId` itself wrote
+ * (`repair_work_order_events.run_id`). Read by lane W's module, whose tables these are, org-scoped.
+ */
+export interface RepairOrderApproval {
+  approvedBy: string | null;
+  version: number;
+  recordedByRun: number;
+}
+
 export interface RepairOrderPort {
   /** This org's order, or null. MUST be org-scoped: the service role bypasses RLS. */
   read(orgId: string, repairWorkOrderId: string): Promise<RepairOrderForFleetpal | null>;
+  /**
+   * ⚠ A TYPED PORT: lane W exports no reader of the raw approver or of a run's own events today (BLOCKED-ON lane W,
+   * asked through MAIN in RW-F1's PR). This org's order's approval, or null. MUST be org-scoped.
+   */
+  readApproval(orgId: string, repairWorkOrderId: string, runId: string): Promise<RepairOrderApproval | null>;
   /**
    * Lane W's `recordFleetpalIds` (RW-W2), as the worker run `runId` (0737 requires a person or a run, and checks
    * the run is this org's). The same id again is a no-op; a different one is refused `fleetpal_conflict` (RW006).

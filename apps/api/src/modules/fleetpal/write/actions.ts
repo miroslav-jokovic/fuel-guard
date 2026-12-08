@@ -4,6 +4,7 @@ import type { Env } from "../../../env.js";
 import { FleetpalClient } from "../client.js";
 import { getApiKey } from "../credentials.js";
 import { FleetpalError } from "../errors.js";
+import { proveApproval } from "./approval.js";
 import { outcomeOfStop, type FleetpalWriteOutcome } from "./outcome.js";
 import type { BillFilePort, FleetpalWriter, RepairOrderPort } from "./ports.js";
 import {
@@ -55,13 +56,16 @@ export async function runFleetpalWrite(
 ): Promise<FleetpalWriteOutcome> {
   const parsed = fleetpalWriteRequestSchema.safeParse(call.request);
   if (!parsed.success) return { kind: "refused", reason: `bad_request: ${parsed.error.issues[0]?.message ?? "invalid"}` };
-  const { repairWorkOrderId, runId, lineIndex } = parsed.data;
+  const { repairWorkOrderId, runId, version, lineIndex } = parsed.data;
   const now = (deps.now ?? (() => new Date()))();
   const wrote: string[] = [];
   try {
     const order = await deps.orders.read(call.orgId, repairWorkOrderId);
     if (!order) return { kind: "refused", reason: "order_not_found" };
     if (!OPEN_FOR_WRITES.has(order.status)) return { kind: "refused", reason: `order_not_approved: ${order.status}` };
+    // D-RW32 / D-RW41: the person, the version and the permission, proved before FleetPal is reached.
+    const approval = await proveApproval(deps, call.orgId, { repairWorkOrderId, runId, version });
+    if (!approval.ok) return { kind: "refused", reason: approval.reason };
     const fleetpal = await deps.writerFor(call.orgId);
     if (!fleetpal) return { kind: "refused", reason: "fleetpal_not_connected" };
     const run: WriteRun = { admin: deps.admin, orgId: call.orgId, fleetpal, orders: deps.orders, billFiles: deps.billFiles, now, order, runId, wrote, ids: {} };
@@ -108,7 +112,7 @@ export async function runFleetpalWrite(
         return { kind: "refused", reason: `unknown_action: ${String(never)}` };
       }
     }
-    return { kind: "done", ids: run.ids, wrote: [...wrote] };
+    return { kind: "done", ids: run.ids, wrote: [...wrote], approvedBy: approval.approvedBy, approvedVersion: approval.approvedVersion };
   } catch (e) {
     return outcomeOfStop(e, wrote);
   }

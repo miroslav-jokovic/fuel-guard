@@ -93,9 +93,8 @@ W reads the version itself and retries once on a conflict.
     `order_missing_<field>`.
   - The FleetPal purchase-order, invoice and job ids. Not a correctness gap, because every step looks up first and
     the same id recorded twice is a no-op. Without them a resumed run repeats its look-ups.
-- **For MAIN to rule (RW-W4):** `fleetpal.open_work_order` is `money` / `user_confirm`. Is the 360 approval (D-RW24,
-  `maintenance.approve_work_orders`) that confirmation, or does the desk confirm a second time? The declaration
-  does not decide this.
+- ~~For MAIN to rule (RW-W4): `user_confirm` or the 360 approval?~~ Ruled D-RW32 and D-RW41, built as ORC-K7 (PR 3165),
+  applied below (2026-12-08).
 - **BLOCKED-ON MAIN:**
   - `FleetpalClient` has no multipart send, and `client.ts` is outside lane F's files. Until it has one, an attach
     is refused before anything is sent.
@@ -108,3 +107,38 @@ W reads the version itself and retries once on a conflict.
   - whether `updated_after` sees a row created a moment earlier (the work-order look-up depends on it);
   - whether the WORK_ORDER purchase order exists as soon as the work order is created;
   - the exact refusal shape for a role without write access.
+
+## 2026-12-08 — rebased onto ORC-K7, approval proved by the executor (D-RW32, D-RW41)
+
+Rebased onto origin/main `4adb0377f` (ORC-K7 merged, PR 3165). The rebase was clean.
+
+- **Declaration:** `fleetpal.open_work_order` is `money` / `record_approval`, with
+  `{ permission: "maintenance.approve_work_orders", where: "Shop › Open work orders" }`. The runner runs it in
+  `confirm` without a desk hold, the desk answers 409, and the ceiling stays `confirm`.
+- **The request carries `version`.** Lane W's playbook on main plans `{ repairWorkOrderId, version, runId }`
+  (`orchestration/playbooks/repairWorkOrders/runtime.ts:59`). F1's strict request schema had no `version`, so it
+  would have refused every action W plans. `version` is now required, and it is the approved version.
+- **`write/approval.ts` `proveApproval`** runs before any FleetPal call and in Shadow's precheck. It refuses:
+  - `order_not_approved: no approver recorded`;
+  - `stale_version` — the order's version now, minus the plan's version, must equal the number of this run's own
+    `fleetpal_recorded` events. Source: 0737 `act_on_repair_work_order`, where every act sets `version = version + 1`
+    and inserts one `repair_work_order_events` row carrying `run_id`; the draft insert starts at version 1 with
+    one event.
+  - `approver_lacks_permission` — the approver's role in this org (`org`'s `lookupMemberRole`) under
+    `effectivePermission` over `loadPermissionGrants`. This is the same resolver as the Approve route's
+    `requireNamedPermission`. It fails closed, and the admin always holds the permission. `fleetpal -> org` is an
+    allowed edge (`check-feature-boundaries.mjs`).
+- **Result:** `done` names `approvedBy` and `approvedVersion`, and `opsExecutionOfFleetpalWrite` puts both on the
+  `succeeded` result. `ops_actions.approved_by` is never written (D-RW41 §4).
+- **0742 (MAIN, 2026-12-08: on staging):** `priority`, `repair_priority_class` and `started` reach F1 through
+  `RepairOrderForFleetpal`, which already carries them. W's `RepairWorkOrderDto` on main (`c1bf0b9ad`) does not have
+  them yet, so the RW-F1w adapter maps them once W's reader exports them. Until then every write stops with
+  `order_missing_<field>`.
+- **BLOCKED-ON lane W:** `RepairOrderPort.readApproval(orgId, id, runId) → { approvedBy, version, recordedByRun }`.
+  W's DTO names the approver by label only, and `repair_work_order_events` is W's table, so the reader must be W's
+  export.
+- **Proofs:** `actions.test.ts` "the executor proves the 360 approval before FleetPal is reached (D-RW32, D-RW41)"
+  (5 tests); `fleetpalWriteExecutor.test.ts` Shadow precheck `stale_version`, plus the registry test "is declared
+  money-risk and record-approved on Shop › Open work orders, so it never runs in act and the desk never confirms it
+  (D-RW41)". Mutation runs, each reverted: stale check off → 3 tests fail; permission check off → 1; a null approver
+  allowed → 1.

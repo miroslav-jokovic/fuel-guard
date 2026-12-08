@@ -21,7 +21,8 @@ import type { FleetpalIdsToRecord } from "./ports.js";
  *     [detail]`), which `errors.ts` already reads.
  */
 export type FleetpalWriteOutcome =
-  | { kind: "done"; ids: FleetpalIdsToRecord & { issueId?: string }; wrote: string[] }
+  /** `approvedBy` + `approvedVersion`: the person and the 360 order version the write was proved against (D-RW41 §4). */
+  | { kind: "done"; ids: FleetpalIdsToRecord & { issueId?: string }; wrote: string[]; approvedBy: string; approvedVersion: number }
   | { kind: "refused"; reason: string }
   | { kind: "retry_later"; until: string; reason: string }
   | { kind: "unconfirmed"; detail: string; wrote: string[] };
