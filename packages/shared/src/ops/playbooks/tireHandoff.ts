@@ -10,7 +10,7 @@ import { isTiresRunKind, signalBand, tireSignalFactOf, TIRE_TEXT_LOSS } from "./
  * functions, and opens or updates the unit's ONE breakdown case through 0740's `open_breakdown_as_policy` under
  * `policy:repairs`, `opened_from = tire_worker`. The tire workers never write `breakdowns` and never write FleetPal.
  *
- * ── WHICH FACTS, AND WHY ONLY THESE FOUR (D-RW42) ──────────────────────────────────────────────────────────
+ * ── WHICH FACTS, AND WHY ONLY THESE FIVE (D-RW42, D-RW44) ──────────────────────────────────────────────────────────
  *   truck_flat                     an open `flat` episode — the fold's confirmed flat (`tirePoll.ts`).
  *   truck_air_loss                 an open `air_loss` episode the `tires` gate would text: compared with the truck's
  *                                  other tires, and at or past the 20 % line (`signalBand`, T1-Q1). Below it the
@@ -18,8 +18,14 @@ import { isTiresRunKind, signalBand, tireSignalFactOf, TIRE_TEXT_LOSS } from "./
  *                                  never touched), so one-off small losses are not handed over.
  *   trailer_leak                   the 14-day verdict's measured leak (`trailerAir.ts`).
  *   trailer_refill_never_finishes  the verdict's "lit at almost every hook-up, dark only at the unhook".
- * Not handed over yet: `slow_leak` (waits for its score against FleetPal tire jobs, HQ3), `dead_sensor` and
- * `hot_wheel` (never scored, HQ4/HQ5). Adding one is a change to this file, after its score.
+ *   truck_dead_sensor_after_tire_job  an open `dead_sensor` episode that opened within TIRE_DEAD_AFTER_JOB_MS after
+ *                                  a FleetPal tire job on the truck (`isTireJobText`): the sensor died when the tire
+ *                                  was worked on, so the shop that touched it is the one to fix it. Scored on the
+ *                                  replay corpus (`shopKindTable`, ORC-T1 shop-kinds score): 5 of 7 dead-sensor trucks'
+ *                                  episodes opened in the week after a tire job; ruled YES by the owner (D-RW44).
+ * Not handed over: a plain `dead_sensor` (no tire job before it — a battery or a lost sensor, not shop work),
+ * `slow_leak` (HQ3: mostly on trucks the shop never touched) and `hot_wheel` (HQ5: brakes, hubs and bearings are
+ * not in the corpus, so it cannot be scored). Adding one is a change to this file, after its score.
  *
  * ── THE KEY DECIDES REOPENING (D-RW38) ─────────────────────────────────────────────────────────────────────
  * The door returns the case already carrying a `source_kind` + `source_id`, open or closed, and records nothing.
@@ -36,12 +42,24 @@ import { isTiresRunKind, signalBand, tireSignalFactOf, TIRE_TEXT_LOSS } from "./
  *     ops steps, which the ops harness owns and RW-R3's turn reads. A copy here would be a second source.
  */
 
-export const TIRE_HANDOFF_KINDS = ["truck_flat", "truck_air_loss", "trailer_leak", "trailer_refill_never_finishes"] as const;
+export const TIRE_HANDOFF_KINDS = [
+  "truck_flat",
+  "truck_air_loss",
+  "truck_dead_sensor_after_tire_job",
+  "trailer_leak",
+  "trailer_refill_never_finishes",
+] as const;
 export type TireHandoffKind = (typeof TIRE_HANDOFF_KINDS)[number];
 
 /** The door's `signal.source_kind` values (0740: `^[a-z][a-z0-9_]*$`). */
 export const TIRE_HANDOFF_SOURCE_KINDS = ["tire_signal_episode", "trailer_air_streak"] as const;
 export type TireHandoffSourceKind = (typeof TIRE_HANDOFF_SOURCE_KINDS)[number];
+
+/**
+ * A dead sensor is "after a tire job" when it opened at most this long after the job's order was opened — the window
+ * the HQ4 score counted (`shopKindTable`'s `afterJob`, which reads this constant), so the rule and its evidence agree.
+ */
+export const TIRE_DEAD_AFTER_JOB_MS = 7 * 86_400_000;
 
 /** Each handed-over fact's JSON stays under this, well inside 0681's 4 KB event payload. */
 export const TIRE_HANDOFF_MAX_BYTES = 1_024;
@@ -51,7 +69,7 @@ export type TireHandoffFacts = Readonly<Record<string, number | string | boolean
 export type TireHandoff =
   | {
       unit: { kind: "truck"; vehicleId: string };
-      kind: "truck_flat" | "truck_air_loss";
+      kind: "truck_flat" | "truck_air_loss" | "truck_dead_sensor_after_tire_job";
       sourceKind: "tire_signal_episode";
       sourceId: string;
       /** When the episode started (ISO instant) — the door's `signal.at`. */
@@ -92,6 +110,37 @@ export function truckTireHandoffs(episodes: readonly TireSignalEpisode[]): TireH
         gaugeNowKpa: round(s.gaugeNowKpa, 1),
         gaugeUsualKpa: round(s.gaugeUsualKpa, 1),
       },
+    });
+  }
+  return out;
+}
+
+/**
+ * The open dead sensors that died after the shop worked on the truck's tires (D-RW44). `tireJobs` is when each truck's
+ * FleetPal tire jobs were opened, by vehicle id — the api's `readTruckTireJobs`, read from TIRE_DEAD_AFTER_JOB_MS before
+ * the earliest open episode. The newest job before the episode is the one named. Every other kind is skipped.
+ */
+export function truckDeadSensorHandoffs(
+  episodes: readonly TireSignalEpisode[],
+  tireJobs: ReadonlyMap<string, readonly string[]>,
+): TireHandoff[] {
+  const out: TireHandoff[] = [];
+  for (const ep of episodes) {
+    if (ep.endedAt !== null || ep.kind !== "dead_sensor") continue;
+    const started = Date.parse(ep.startedAt);
+    const before = (tireJobs.get(ep.vehicleId) ?? []).filter((at) => {
+      const t = Date.parse(at);
+      return t <= started && started - t <= TIRE_DEAD_AFTER_JOB_MS;
+    });
+    if (!before.length) continue;
+    const tireJobAt = before.reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a));
+    out.push({
+      unit: { kind: "truck", vehicleId: ep.vehicleId },
+      kind: "truck_dead_sensor_after_tire_job",
+      sourceKind: "tire_signal_episode",
+      sourceId: ep.id,
+      since: ep.startedAt,
+      facts: { positions: [...ep.positions].sort().join(","), lastAt: ep.lastAt, tireJobAt },
     });
   }
   return out;
@@ -140,6 +189,8 @@ export function tireHandoffSummary(h: TireHandoff): string {
       return `A tire reads flat (${f.positions}).`;
     case "truck_air_loss":
       return `A tire is ${Math.round(Number(f.lossNow ?? f.peak ?? 0) * 100)}% below the truck's other tires (${f.positions}); the line for telling the shop is ${Math.round(TIRE_TEXT_LOSS * 100)}%.`;
+    case "truck_dead_sensor_after_tire_job":
+      return `A tire sensor stopped reporting after a tire job (${f.positions}; job opened ${String(f.tireJobAt).slice(0, 10)}): check the sensor was refitted.`;
     case "trailer_leak":
       return `The trailer's tires lose air while it is parked: over ${f.days} days its tire inflation system took a median of ${f.refillMedianMin} minutes to refill after hook-up (${f.refillsFinished} refills).`;
     case "trailer_refill_never_finishes":

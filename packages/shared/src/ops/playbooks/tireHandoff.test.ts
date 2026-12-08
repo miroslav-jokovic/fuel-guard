@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TireSignalEpisode } from "../../samsara/tireStateSchema.js";
 import type { TrailerAirStanding, TrailerAirVerdict } from "../../samsara/trailerAir.js";
-import { TIRE_HANDOFF_MAX_BYTES, tireHandoffSummary, trailerTireHandoffs, truckTireHandoffs } from "./tireHandoff.js";
+import { TIRE_DEAD_AFTER_JOB_MS, TIRE_HANDOFF_MAX_BYTES, tireHandoffSummary, trailerTireHandoffs, truckDeadSensorHandoffs, truckTireHandoffs } from "./tireHandoff.js";
 import { TIRE_TEXT_LOSS } from "./tires.js";
 
 // Synthetic ids and shapes, no fleet data.
@@ -50,6 +50,41 @@ describe("truck tire hand-offs", () => {
     const [h] = truckTireHandoffs([ep({ peak: 0.31, detail: { commonModeChecked: true } })]);
     expect(h!.facts.lossNow).toBe(0.31);
     expect(tireHandoffSummary(h!)).toContain("31% below the truck's other tires");
+  });
+});
+
+describe("dead sensor after a tire job (D-RW44)", () => {
+  const dead = (over: Partial<TireSignalEpisode>) => ep({ id: "ep-dead", kind: "dead_sensor", peak: null, detail: {}, ...over });
+  const at = (ms: number) => new Date(Date.parse("2026-12-08T10:00:00.000Z") - ms).toISOString();
+
+  it("an open dead sensor that opened within the week after a tire job is handed over, naming the newest job before it", () => {
+    const jobs = new Map([[TRUCK, [at(5 * 86_400_000), at(3_600_000), "2026-12-09T10:00:00.000Z"]]]);
+    const [h, ...rest] = truckDeadSensorHandoffs([dead({})], jobs);
+    expect(rest).toEqual([]);
+    expect([h!.kind, h!.sourceKind, h!.sourceId, h!.since]).toEqual(["truck_dead_sensor_after_tire_job", "tire_signal_episode", "ep-dead", "2026-12-08T10:00:00.000Z"]);
+    expect(h!.facts.tireJobAt).toBe(at(3_600_000));
+    expect(tireHandoffSummary(h!)).toBe("A tire sensor stopped reporting after a tire job (axle2tirefromleft1; job opened 2026-12-08): check the sensor was refitted.");
+  });
+
+  it("a plain dead sensor is not: no job, a job only after it, a job older than the week, an ended episode, another truck's job", () => {
+    const old = new Map([[TRUCK, [at(TIRE_DEAD_AFTER_JOB_MS + 1)]]]);
+    expect(truckDeadSensorHandoffs([dead({})], new Map())).toEqual([]);
+    expect(truckDeadSensorHandoffs([dead({})], new Map([[TRUCK, ["2026-12-08T10:00:00.001Z"]]]))).toEqual([]);
+    expect(truckDeadSensorHandoffs([dead({})], old)).toEqual([]);
+    expect(truckDeadSensorHandoffs([dead({ endedAt: "2026-12-08T12:00:00.000Z" })], new Map([[TRUCK, [at(3_600_000)]]]))).toEqual([]);
+    expect(truckDeadSensorHandoffs([dead({ vehicleId: "00000000-0000-4000-8000-0000000000c2" })], new Map([[TRUCK, [at(3_600_000)]]]))).toEqual([]);
+  });
+
+  it("the week's edge counts, and the other kinds never come out of it, even on a job truck", () => {
+    const edge = new Map([[TRUCK, [at(TIRE_DEAD_AFTER_JOB_MS)]]]);
+    expect(truckDeadSensorHandoffs([dead({})], edge)).toHaveLength(1);
+    expect(truckDeadSensorHandoffs([ep({ kind: "flat" }), ep({ kind: "slow_leak" }), ep({ kind: "hot_wheel" })], edge)).toEqual([]);
+  });
+
+  it("stays under the payload budget", () => {
+    const [h] = truckDeadSensorHandoffs([dead({ positions: ["axle4tirefromleft4", "axle4tirefromleft3"] })], new Map([[TRUCK, [at(1)]]]));
+    expect(JSON.stringify(h).length).toBeLessThan(TIRE_HANDOFF_MAX_BYTES);
+    expect(h!.facts.positions).toBe("axle4tirefromleft3,axle4tirefromleft4");
   });
 });
 
