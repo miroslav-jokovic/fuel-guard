@@ -33,6 +33,19 @@ vi.mock("../../lib/supabaseAdmin.js", () => ({ getSupabaseAdmin: () => rec.clien
 vi.mock("../../lib/appLocals.js", () => ({ getAppLocals: () => ({ env: {} }) }));
 vi.mock("../../lib/audit.js", () => ({ writeAudit: audit }));
 vi.mock("../../lib/stepUpToken.js", () => ({ STEP_UP_TOKEN_HEADER: "x-step-up-token", verifyStepUpToken: (_env: unknown, token: string) => token === "fresh" }));
+// D-RW41: one record-approved action beside the real registry, under a key no module will ever declare — so the
+// desk route is tested against the declaration's shape, never against a real capability's name.
+const RECORD_APPROVED = "testshop.open_approved_order";
+vi.mock("@silvicom/shared", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@silvicom/shared")>();
+  const { z } = await import("zod");
+  const recordApproved = real.defineAction({
+    key: "testshop.open_approved_order", module: "testshop", target: "testshop.work_order", intent: "open", input: z.object({}),
+    risk: "money", approval: "record_approval", recordApproval: { permission: "maintenance.approve_work_orders", where: "Shop › Open work orders" },
+    idempotency: "required", timeoutMs: 1_000, auditAction: "testshop.opened", sectionRequired: "maintenance",
+  });
+  return { ...real, ACTION_REGISTRY: real.buildActionRegistry([...Object.values(real.ACTION_REGISTRY), recordApproved]) };
+});
 vi.mock("../../middleware/auth.js", async (importOriginal) => {
   const real = await importOriginal<typeof import("../../middleware/auth.js")>();
   return {
@@ -425,11 +438,26 @@ describe("/api/ops/actions/:id — the desk's managers decide a held action (Q-O
     expect((await call("admin", "POST", `/api/ops/actions/${ACTION}/confirm`, {})).status).toBe(409);
     expect(audit).not.toHaveBeenCalled();
 
-    held("tires", { capability_key: "fleetpal.open_work_order" });
+    // Unregistered for real: no module declares this key. (It was `fleetpal.open_work_order` until RW-F1 registered
+    // that one; its refusal is now the record-approval rule below, D-RW41.)
+    held("tires", { capability_key: "nowhere.never_declared" });
     expect((await call("admin", "POST", `/api/ops/actions/${ACTION}/confirm`, {})).status).toBe(409);
 
     held("gone");
     expect((await call("admin", "POST", `/api/ops/actions/${ACTION}/confirm`, {})).status).toBe(409);
+  });
+
+  it("an action whose person approves its record is never decided on the desk: confirm and reject are 409 and name the page it is approved on, for the admin too (D-RW41)", async () => {
+    held("tires", { capability_key: RECORD_APPROVED });
+    for (const role of ["admin", "fleet_manager"] as const) {
+      for (const decision of ["confirm", "reject"]) {
+        const res = await call(role, "POST", `/api/ops/actions/${ACTION}/${decision}`, {});
+        expect(res.status).toBe(409);
+        expect(res.json.error.message).toBe("This is approved on Shop › Open work orders, not here.");
+      }
+    }
+    expect(decisions()).toEqual([]);
+    expect(audit).not.toHaveBeenCalled();
   });
 
   it("a safety manager who may confirm cannot switch a check on, change the pilot or holdout lists or limits, or move the kill switch (Q-ORC23)", async () => {

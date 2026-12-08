@@ -45,6 +45,7 @@ import {
   freshnessHold,
   harmCheckStepKey,
   isRecheckHold,
+  needsDeskConfirm,
   OPS_MODE_RANK,
   orgPlaybookMode,
   opsDeferredMaxMin,
@@ -331,9 +332,11 @@ async function actOne(d: OpsRunnerDeps, run: OpsRunRow, pb: AnyPlaybookRuntime, 
     return { verdict: "held", settle: { event: "hold", reason: `no_executor: ${a.capability}` }, cancel: "no_executor" };
   }
   const opened = await d.store.openAction({ orgId: run.org_id, run, stepKey: a.stepKey, attempt: cycle, capability: a.capability, principal, request: a.request });
-  // D-ORC39 / D-ORC40: confirm waits for a person only when the action asks for one. An approval-`none` action —
-  // a case, which IS the human checkpoint — runs in confirm as in act.
-  if (mode === "confirm" && contract.approval !== "none") {
+  // D-ORC39 / D-ORC40: confirm waits for a person only when the action asks for one ON THE DESK. An approval-`none`
+  // action — a case, which IS the human checkpoint — runs in confirm as in act; so does a `record_approval` one
+  // (D-RW41), whose person approved its record on that record's page and whose executor refuses unless it can prove
+  // it. The ceiling still holds such an action at confirm: it never runs in act.
+  if (mode === "confirm" && needsDeskConfirm(contract)) {
     await record("awaiting_confirm", { actionId: opened.actionId });
     return { verdict: "awaiting_confirm", settle: { event: "request_confirm" } };
   }
@@ -382,7 +385,9 @@ async function resumeAction(d: OpsRunnerDeps, run: OpsRunRow, a: OpsPlannedActio
     await auditAction(d, run, prior.actionId, status, { capability: a.capability, why: "mode_lowered", lowered: byPlaybook ? "playbook" : "vehicle", playbookMode: modes.orgMode, vehicleId: run.vehicle_id, approvedBy: action.approvedBy });
     return "next";
   }
-  if (action.approvedBy === null && mode !== "act" && contract.approval !== "none") return { verdict: "awaiting_confirm", settle: { event: "request_confirm" } };
+  // The same predicate as the hold above (D-RW41): a record-approved action resumed in confirm runs, it is not
+  // re-held for a desk confirm that the desk will refuse to give.
+  if (action.approvedBy === null && mode !== "act" && needsDeskConfirm(contract)) return { verdict: "awaiting_confirm", settle: { event: "request_confirm" } };
   if (action.approvedBy !== null) {
     const r = await actOnApproval(d, run, a, prior.actionId, action.approvedBy, mode, cycle, send);
     if (r !== "next") return r;
