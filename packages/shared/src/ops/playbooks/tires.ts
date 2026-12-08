@@ -2,6 +2,7 @@ import { driverMessageTemplateKey, notifyDriverAction } from "../../driverMessag
 import type { TireEncodingSource } from "../../samsara/tireFrame.js";
 import { kpaToPsi, TIRE_ACTION, TIRE_BAND_SEVERITY, TIRE_BANDS, tireBandRank, type TireBand } from "../../samsara/tirePressure.js";
 import type { TireEncoding } from "../../samsara/tireSignal.js";
+import type { TireSignalEpisode } from "../../samsara/tireStateSchema.js";
 import { definePlaybook, type OpsEscalationRung, type OpsGateResult } from "../playbookContract.js";
 
 /**
@@ -83,6 +84,29 @@ export interface TireSignalFact {
   gaugeNowKpa: number | null;
   gaugeUsualKpa: number | null;
 }
+
+const numOrNull = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+/**
+ * A `flat` or `air_loss` episode row as the gate reads it. The row's `detail` holds the facts at the episode's worst
+ * moment (0729), so an air loss's `lossNow` is that moment's loss, falling back to `peak`. One reader for the run's
+ * facts (the `tires` runtime) and the shop hand-off (`tireHandoff.ts`), so the two cannot disagree on what a loss is.
+ */
+export function tireSignalFactOf(ep: TireSignalEpisode & { kind: TiresRunKind }): TireSignalFact {
+  return {
+    kind: ep.kind,
+    positions: ep.positions,
+    startedAt: ep.startedAt,
+    lastAt: ep.lastAt,
+    lossNow: ep.kind === "air_loss" ? numOrNull(ep.detail.lossNow) ?? ep.peak : null,
+    peak: ep.peak,
+    commonModeChecked: ep.detail.commonModeChecked === true,
+    gaugeNowKpa: numOrNull(ep.detail.gaugeNowKpa),
+    gaugeUsualKpa: numOrNull(ep.detail.gaugeUsualKpa),
+  };
+}
+
+export const isTiresRunKind = (kind: string): kind is TiresRunKind => (TIRES_RUN_KINDS as readonly string[]).includes(kind);
 
 export interface TiresFacts {
   /** The episode is still open: the signal. Ended = refuted by real readings (the fold's rule). */

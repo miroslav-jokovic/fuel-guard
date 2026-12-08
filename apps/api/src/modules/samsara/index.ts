@@ -124,6 +124,8 @@ export { readSamsaraFeedHealth, type SamsaraFeedHealthResult } from "./samsaraFe
 // ATIS lamp episodes for `trailer_tires` — the warning desk's own episodes, read, never collected twice.
 export { syncTirePressure, TIRE_PRESSURE_FEED, type TirePressureSyncResult } from "./tirePressureFeed.js";
 export { syncTrailerAir, type TrailerAirSyncResult } from "./trailerAirSync.js";
+// Each trailer's air standing for the repair worker's tire detector (D-RW42): the only way out of trailer_air_days.
+export { readTrailerAirStandings, type TrailerAirStandingsRead } from "./trailerAirReads.js";
 export { readTirePositions, readTireEpisodes, type TirePositionRead, type TireEpisodeRead } from "./tirePressureReads.js";
 export { readTireSignals, type TireSignalReads } from "./tireSignalReads.js";
 export { readAtisLampEpisodes } from "./warnings/warningReads.js";
