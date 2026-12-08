@@ -204,3 +204,11 @@ authority · draft-deferred full CI · merge queue (needs an organization-owned 
   `test-packages`, `gates` here; `test-web`, `matrices`, `typecheck` there). Owed: the first real
   run on the two Macs, timed against `ci:local` on the MacBook alone. A real ssh server could not be
   used in the container (the session's permission check refused it).
+- 2026-12-08 — **D-CIF7's first real run, on the owner's Macs, found the far side had no clone**, and
+  `git push` died ("does not appear to be a git repository") before ci:local's own message could run.
+  So `--remote` now makes the clone on first use (`git init` there, then the push fills it over the
+  cable, and the lockfile check installs the workspace). Building that from this cloud session's
+  depth-50 clone found two more: git refuses a shallow push unless the receiver sets
+  `receive.shallowUpdate`, and a push carrying both refs into a new clone landed one and lost the
+  other ("remote failed to report status"), with or without push negotiation. Each ref is now pushed
+  alone. Checked from an empty far side: clone made, installed, `test-packages` run there, 50/50.
