@@ -109,6 +109,8 @@ const gatewayWord = computed(() => GATEWAY_WORDS[gateway.value?.state ?? "unknow
 function status(m: BrokerMailMailbox): { tone: BadgeTone; text: string; hint: string | null } {
   if (m.reason === "left_out") return { tone: "neutral", text: BROKER_MAIL_REASON_LABELS.left_out, hint: null };
   if (m.reason === "not_linked") return { tone: "caution", text: "Not linked", hint: "Link this McLeod login to a person on Settings › McLeod fleets." };
+  // D-BMR16 workaround (0741): the drift alarm. A new dispatcher, or a wrong McLeod link, shows here instead of being read.
+  if (m.reason === "not_approved") return { tone: "warning", text: "Not approved", hint: "Only the owner can approve it." };
   if (m.reason) return { tone: "caution", text: BROKER_MAIL_REASON_LABELS[m.reason], hint: null };
   if (m.state === "connected") return { tone: "success", text: "Read", hint: m.lastReadAt ? `last read ${formatDisplayDateTime(m.lastReadAt)}` : null };
   if (m.state === "not_connected") return { tone: "caution", text: "Not connected", hint: "Microsoft refused this mailbox: ask IT to add it to the broker mail group." };

@@ -14,10 +14,10 @@ import type { MailGatewayCycleCounts } from "@silvicom/shared";
  */
 export type ErrorClass =
   | "MailboxRefused" | "MailboxOverQuota" | "GraphThrottled" | "CursorReset" | "GraphFailed"
-  | "RefusedCall" | "DoorNotReady" | "TokenFailed" | "Timeout" | "Unexpected";
+  | "RefusedCall" | "DoorNotReady" | "TokenFailed" | "SecretSignInRefused" | "Timeout" | "Unexpected";
 
 export type LogEvent =
-  | { event: "cycle_skipped"; reason: "lease_held" | "disabled" | "not_ready" }
+  | { event: "cycle_skipped"; reason: "lease_held" | "disabled" | "not_ready" | "secret_window_closed" }
   | { event: "cycle_end"; counts: MailGatewayCycleCounts; ms: number }
   | { event: "mailbox_error"; class: ErrorClass }
   | { event: "cycle_error"; class: ErrorClass }
@@ -31,7 +31,7 @@ export const consoleLogger: Logger = (e) => {
   console.log(JSON.stringify(e));
 };
 
-const KNOWN = new Set<ErrorClass>(["MailboxRefused", "MailboxOverQuota", "GraphThrottled", "CursorReset", "GraphFailed", "RefusedCall", "DoorNotReady", "TokenFailed", "Timeout"]);
+const KNOWN = new Set<ErrorClass>(["MailboxRefused", "MailboxOverQuota", "GraphThrottled", "CursorReset", "GraphFailed", "RefusedCall", "DoorNotReady", "TokenFailed", "SecretSignInRefused", "Timeout"]);
 
 /** An error's class name if it is one of ours, else "Unexpected" — never its message. */
 export function errorClass(e: unknown): ErrorClass {

@@ -243,6 +243,43 @@ role can touch only the staging function, which holds only the staging registrat
 script's `--check` proves with `simulate-principal-policy` that the app server's role can neither
 update the function nor read the gateway's parameters.
 
+**D-BMR16 — WORKAROUND, production only, until IT scopes badge 2: the gateway signs in with the EFS
+registration's secret, and the owner's own list is the outer limit.** Ruled by the owner 2026-12-07
+("proceed with the password we have") and hardened 2026-12-08 after a security review.
+- *What it works around.* Measured 2026-12-07: badge 2 opens no mailbox, because the Exchange scope was
+  never applied, and the EFS registration's Entra consent opens EVERY company mailbox. Nobody with an
+  Exchange-admin role is available until about 2026-12-28, and the owner's account holds no directory role.
+- *What it costs.* D-BMR14's outer limit (Microsoft's scope) and the canary that proves it are gone: under
+  this grant a canary would open. The review found four ordinary acts that would then widen reading to a
+  person who is not a dispatcher: an admin adding a mailbox (0738), a wrong manual McLeod link, an
+  automatic link by e-mail local part (`planAutoLinks`), and a code change.
+- *What closes each one.*
+  - **The owner's approved list** (`mail_gateway_config.approved_mailboxes`, 0741), written only by
+    `db-login.sh approve`. A derived dispatcher off it gets roster reason `not_approved` and shows on
+    Settings › Mail reading as "Not approved". This is the drift alarm that replaces the canary: a new
+    hire or a wrong link is seen, not read. An added mailbox off it is not listed. Repair bills (thomas@)
+    stay unapproved until the scope exists (owner, 2026-12-08).
+  - **An end date** (`secret_sign_in_until`, ruled 2027-01-15, at most 60 days per setting). At the date
+    the database switches the gateway off. A gateway on the secret also refuses any cycle without a
+    future date. The date cannot be set without the list (a CHECK).
+  - **Production only, one parameter.** `secretSignIn.ts` refuses the secret on staging, because staging
+    deploys every merge with no release approval. It also refuses any parameter but
+    `/silvicom/production/api/EFS_GRAPH_CLIENT_SECRET`, read by name: one copy in AWS, so a rotation
+    reaches the gateway. `setup.sh` grants GetParameter on that one ARN and `--check` simulates it.
+  - **Code changes.** GitHub cannot require the owner's review here: one account writes and merges
+    every PR, and an author's own review never counts. So the release PR names every mail-reader file
+    at its top (`release-train.mjs` `mailReaderFilesIn`). The owner approves every production release
+    already; that approval is the review.
+  - The daily unlink probe is not handed out while the list is in force. Under this grant it can only
+    say "still connected", so it would be a call on an unapproved mailbox.
+- *What it does not close.* The secret itself is tenant-wide, wherever it is held: the app server has
+  had it since before this plan. Body reading and drafts are limited by our code and `body_reading`,
+  not by Microsoft.
+- *What removes it.* IT applies the Exchange scope to badge 2 (Mail.ReadBasic, then Mail.Read, on the
+  dispatch group) and removes the EFS registration's tenant-wide consent (MAIL-APP-LOCKDOWN step B). Then,
+  in this order: `setup.sh production` with `MAILGW_EFS_SECRET=off`, `db-login.sh production secret-until
+  off`, `db-login.sh production approve-off`, create the canary mailbox.
+
 ## 6. Build, deploy, release
 
 | Piece | Definition |
@@ -648,6 +685,15 @@ D-BMR9's two-part proof; API tests with `supabaseRecorder` asserting org + owner
   because the bell reuses `line` as its title and links by itself (`notificationRoute.ts`: the
   dispatcher's alert opens the panel; a backup's notice opens the list, since a backup cannot open a
   colleague's email).
+- 2026-12-08 — **D-BMR16 built: the EFS-secret sign-in, made narrow.** The owner ruled the workaround on
+  2026-12-07, and a security review on 2026-12-08 found it unsafe as first written (see D-BMR16). The
+  owner then ruled "proceed as proposed": the approved list, production only, end date 2027-01-15,
+  thomas@ not approved, release-note flag. Migration 0741 and matrix `mail-gateway-approval.test.mjs`
+  cover the list, the reason word, the date, and the undo. In the gateway, `secretSignIn.ts` and
+  `secretTokens` were added, and `runCycle` gained its window check. `setup.sh` gained
+  `MAILGW_EFS_SECRET` and the `--check` simulation. `db-login.sh` gained `approve`, `approve-off` and
+  `secret-until`. Not done: the per-person CODEOWNERS review proposed in the review, because one GitHub
+  account cannot review its own PRs; the release-note flag stands in.
 
 ## Sources
 

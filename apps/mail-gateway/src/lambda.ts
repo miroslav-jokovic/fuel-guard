@@ -1,4 +1,4 @@
-import { GetParametersByPathCommand, SSMClient } from "@aws-sdk/client-ssm";
+import { GetParameterCommand, GetParametersByPathCommand, SSMClient } from "@aws-sdk/client-ssm";
 import { GetWebIdentityTokenCommand, STSClient } from "@aws-sdk/client-sts";
 import postgres from "postgres";
 import { pgDoor, type Sql, type SqlJson } from "./door.js";
@@ -6,13 +6,19 @@ import { graphGet } from "./graphClient.js";
 import { graphWrite } from "./graphWrite.js";
 import { consoleLogger, errorClass } from "./log.js";
 import { runCycle } from "./runCycle.js";
-import { federatedTokens } from "./token.js";
+import { secretSignInFrom, type SecretSignIn } from "./secretSignIn.js";
+import { federatedTokens, secretTokens } from "./token.js";
 
 /**
  * The Lambda host (D-BMR1): builds the deps and calls `runCycle`. Nothing here decides anything.
  *
  * Settings come from Parameter Store under MAILGW_PARAM_PATH (setup.sh): DATABASE_URL (db-login.sh),
- * TENANT_ID, CLIENT_ID, CANARY_MAILBOX. There is no Microsoft secret to read — badge 2 has none.
+ * TENANT_ID, CLIENT_ID, CANARY_MAILBOX. Badge 2 has no Microsoft secret. The one exception is the
+ * WORKAROUND sign-in (D-BMR16, `secretSignIn.ts` says when it is allowed): CLIENT_SECRET_PARAM holds the
+ * NAME of the app server's own EFS_GRAPH_CLIENT_SECRET parameter, never a value, and SECRET_CLIENT_ID the
+ * EFS registration's id. The secret is read at each token renewal (so a rotation is picked up within the
+ * hour) and kept only in this call's memory; the role may read that one parameter and no other outside
+ * its own path (setup.sh). Without both, the gateway signs in exactly as before, with no secret.
  * They are read once per cold start; a rotated database password reaches the next cold start.
  *
  * The invoke payload is ignored: the schedule sends `{}`, and P4's wake-up invoke sends nothing
@@ -25,10 +31,11 @@ import { federatedTokens } from "./token.js";
 declare const __MAILGW_COMMIT__: string | undefined;
 const COMMIT = typeof __MAILGW_COMMIT__ === "string" ? __MAILGW_COMMIT__ : "";
 
-type Settings = { DATABASE_URL: string; TENANT_ID: string; CLIENT_ID: string; CANARY_MAILBOX: string };
-let ready: Promise<{ settings: Settings; sql: ReturnType<typeof postgres> }> | null = null;
+type Settings = { DATABASE_URL: string; TENANT_ID: string; CLIENT_ID: string; CANARY_MAILBOX: string; CLIENT_SECRET_PARAM?: string; SECRET_CLIENT_ID?: string };
+type Loaded = { settings: Settings; secret: SecretSignIn | null; sql: ReturnType<typeof postgres> };
+let ready: Promise<Loaded> | null = null;
 
-async function load(): Promise<{ settings: Settings; sql: ReturnType<typeof postgres> }> {
+async function load(): Promise<Loaded> {
   const path = process.env.MAILGW_PARAM_PATH;
   if (!path) throw new Error("MAILGW_PARAM_PATH is not set");
   const ssm = new SSMClient({});
@@ -43,18 +50,30 @@ async function load(): Promise<{ settings: Settings; sql: ReturnType<typeof post
     if (!got[k]) throw new Error(`parameter ${k} is missing`);
   }
   const settings = got as Settings;
+  // Before the database connection: a refused secret configuration runs nothing at all.
+  const secret = secretSignInFrom(path, settings);
   // Transaction pooler: no prepared statements (D-BMR2); one connection, closed when idle.
   const sql = postgres(settings.DATABASE_URL, { prepare: false, max: 1, idle_timeout: 20, connect_timeout: 10 });
-  return { settings, sql };
+  return { settings, secret, sql };
 }
 
 export async function handler(): Promise<{ outcome: string }> {
   try {
     ready ??= load().catch((e) => { ready = null; throw e; });
-    const { settings, sql } = await ready;
+    const { settings, secret, sql } = await ready;
     // GetWebIdentityToken is served only by regional STS endpoints (V7), so the endpoint is pinned.
     const sts = new STSClient({ endpoint: `https://sts.${process.env.AWS_REGION}.amazonaws.com` });
-    const tokens = federatedTokens({
+    const tokens = secret ? secretTokens({
+      tenantId: settings.TENANT_ID,
+      clientId: secret.clientId,
+      now: () => new Date(),
+      secret: async () => {
+        const r = await new SSMClient({}).send(new GetParameterCommand({ Name: secret.parameter, WithDecryption: true }));
+        if (!r.Parameter?.Value) throw new Error("no secret");
+        return r.Parameter.Value;
+      },
+      post: (url, body) => fetch(url, { method: "POST", body }),
+    }) : federatedTokens({
       tenantId: settings.TENANT_ID,
       clientId: settings.CLIENT_ID,
       now: () => new Date(),
@@ -73,6 +92,7 @@ export async function handler(): Promise<{ outcome: string }> {
       now: () => new Date(),
       commit: COMMIT,
       canaryMailbox: settings.CANARY_MAILBOX,
+      secretSignIn: secret !== null,
     });
     return { outcome };
   } catch (e) {
