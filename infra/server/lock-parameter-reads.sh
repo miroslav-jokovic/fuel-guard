@@ -22,7 +22,9 @@
 # Nothing on the server reads anything else (2026-12-08: fetch-settings.sh, deploy.sh, compose.yml).
 #
 # Order: staging first, `--check` and the proof pass, then production. The proof runs ON the server
-# (ssm send-command): its own settings are listed (count only, no values), and another environment's
+# (ssm send-command): its own settings are listed (count only, no values — names counted, because the CLI
+# pages them and `length(Parameters)` prints one count per page: "10 10 … 1" failed the first proof,
+# 2026-12-08, on a server that read all 71), and another environment's
 # setting is refused — read without decryption, so even a wrong result never prints a secret.
 # Undo: `--unlock` deletes the one inline policy this script adds; nothing else is touched.
 set -euo pipefail
@@ -76,7 +78,7 @@ prove() { # on the server itself
   cmd=$(aws ssm send-command --instance-ids "$inst" --document-name AWS-RunShellScript \
     --comment "parameter-read lock proof ($ENV_NAME): counts and refusals only, no values" \
     --parameters "{\"commands\":[
-      \"echo own=\$(aws ssm get-parameters-by-path --region $REGION --path /silvicom/$ENV_NAME/api --query 'length(Parameters)' --output text 2>&1 | head -c 80)\",
+      \"echo own=\$(aws ssm get-parameters-by-path --region $REGION --path /silvicom/$ENV_NAME/api --query 'Parameters[].Name' --output text 2>&1 | wc -w | tr -d ' ')\",
       \"echo other=\$(aws ssm get-parameter --region $REGION --name /silvicom/$OTHER/api/SUPABASE_URL --query Parameter.Name --output text 2>&1 | grep -o 'AccessDenied\\\\|/silvicom/[a-z]*/api/SUPABASE_URL' | head -1)\"]}" \
     --query Command.CommandId --output text)
   aws ssm wait command-executed --command-id "$cmd" --instance-id "$inst" 2>/dev/null || true
