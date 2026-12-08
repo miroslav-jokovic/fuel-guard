@@ -6,6 +6,7 @@
  *   pnpm ci:local --job gates,typecheck only those jobs
  *   pnpm ci:local --jobs 5              how many jobs run at once
  *   pnpm ci:local --list                print what would run and what is skipped, and why
+ *   pnpm ci:local --remote <ssh-host>   share the jobs with a second machine (ci-local-remote.mjs)
  *   node scripts/ci-local.mjs --self-test
  *
  * WHY (CI-FEEDBACK-LOOP-V2-PLAN.md D-CIF4, 2026-10-16). 25 of 200 PR runs had failed, and each red
@@ -31,6 +32,7 @@ import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rm
 import { cpus, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadTimings, parseTarget, pushCommit, remoteCores, remoteSelfTest, runRemote, saveTimings, splitJobs } from "./ci-local-remote.mjs";
 
 const ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 const WORKFLOW = join(ROOT, ".github", "workflows", "ci.yml");
@@ -305,6 +307,7 @@ function selfTest() {
   for (const name of Object.keys(SKIPPED_JOBS)) {
     if (!jobs.some((j) => j.name === name)) bad.push(`SKIPPED_JOBS names \`${name}\`, which ci.yml no longer has`);
   }
+  bad.push(...remoteSelfTest());
   for (const b of bad) console.error(`FAIL: ${b}`);
   console.log(bad.length ? "ci-local self-test FAILED" : `ci-local self-test passed (${runnable.length} steps runnable)`);
   return bad.length ? 1 : 0;
@@ -332,10 +335,12 @@ async function main() {
     return 2;
   }
   warnIfUncommitted();
-  const runnable = jobs.filter((j) => !j.skip);
+  let runnable = jobs.filter((j) => !j.skip);
   for (const j of jobs.filter((x) => x.skip)) console.log(`- ${j.name}: skipped — ${j.skip}`);
   const limit = Math.max(1, Number(option("jobs")) || 3);
-  coreShare = Math.max(2, Math.floor(cpus().length / Math.min(limit, runnable.length)));
+  const remote = startRemote(runnable, limit);
+  if (remote) runnable = runnable.filter((j) => remote.local.includes(j.name));
+  coreShare = Math.max(2, Math.floor(cpus().length / Math.max(1, Math.min(limit, runnable.length))));
   const logDir = join(tmpdir(), `ci-local-${Date.now()}`);
   mkdirSync(logDir, { recursive: true });
   console.log(
@@ -343,8 +348,13 @@ async function main() {
   );
 
   const started = Date.now();
-  const results = await pool(runnable, limit, (job) => runJob(job, logDir));
+  const [here, there] = await Promise.all([pool(runnable, limit, (job) => runJob(job, logDir)), remote?.run]);
+  const results = [...here, ...(there?.steps ?? [])];
+  saveTimings(ROOT, results);
   const failed = results.filter((r) => r.code !== 0);
+  if (there && there.code !== 0 && !there.steps.some((s) => s.code !== 0)) {
+    failed.push({ job: `${there.label} (remote)`, label: "did not run", code: there.code, log: "above", tail: there.error ?? "" });
+  }
   for (const f of failed) {
     console.log(`\n──── ✗ ${f.job} › ${f.label} (exit ${f.code}) — ${f.log}\n${f.tail.split("\n").slice(-25).join("\n")}`);
   }
@@ -352,6 +362,23 @@ async function main() {
   console.log(`\n${results.length - failed.length}/${results.length} steps passed in ${wall}s.`);
   if (failed.length) console.log(`FAILED: ${failed.map((f) => `${f.job} › ${f.label}`).join("; ")}`);
   return failed.length ? 1 : 0;
+}
+
+/** With --remote: push the commit, split the jobs by measured time, start the other machine's share. */
+function startRemote(runnable, limit) {
+  const option_ = option("remote");
+  if (!option_) return null;
+  const target = parseTarget(option_);
+  if (git("status", "--porcelain", "--untracked-files=no")) {
+    throw new Error("--remote tests the COMMIT on the other machine: commit first, so both halves test the same code");
+  }
+  const cores = remoteCores(target.host);
+  const split = splitJobs(runnable.map((j) => j.name), loadTimings(ROOT), cpus().length, cores);
+  if (!split.remote.length) return null;
+  const sha = pushCommit(ROOT, target);
+  console.log(`Here (${cpus().length} cores): ${split.local.join(", ") || "nothing"}`);
+  console.log(`${target.host} (${cores} cores): ${split.remote.join(", ")}\n`);
+  return { local: split.local, run: runRemote({ ...target, sha, jobs: split.remote, limit }) };
 }
 
 main().then(
