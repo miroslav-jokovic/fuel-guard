@@ -94,9 +94,12 @@ export type MailGatewayFolderRole = (typeof MAIL_GATEWAY_FOLDER_ROLES)[number];
  *  · no_email     — the user has no sign-in email
  *  · other_domain — the sign-in email is outside `mail_gateway_config.mail_domains` (Q-BMR10)
  *  · left_out     — an admin left them out on purpose (Q-BMR11); a choice, never a refusal
+ *  · not_approved — D-BMR16 WORKAROUND (0741): the owner's approved list is in force and this address is
+ *                   not on it; the drift alarm for a new dispatcher or a wrong McLeod link while Exchange
+ *                   does not scope the gateway. Fixed only by the owner (`db-login.sh approve`).
  * Compared with the SQL by `mail-gateway-door.test.mjs` ("every roster reason is a word of …").
  */
-export const BROKER_MAIL_ROSTER_REASONS = ["not_linked", "not_member", "suspended", "no_email", "other_domain", "left_out"] as const;
+export const BROKER_MAIL_ROSTER_REASONS = ["not_linked", "not_member", "suspended", "no_email", "other_domain", "left_out", "not_approved"] as const;
 export type BrokerMailRosterReason = (typeof BROKER_MAIL_ROSTER_REASONS)[number];
 
 /**
@@ -147,6 +150,12 @@ export const mailGatewayCycleStartSchema = z.object({
   known_sender_domains: z.array(z.string()),
   /** The canary was last probed over a day ago (D-BMR14). */
   canary_due: z.boolean(),
+  /**
+   * D-BMR16 (0741): the end of the EFS-secret sign-in, or null when it is not in use. A gateway signing in
+   * with a secret refuses a cycle without a future date here (runCycle `secretSignIn`). Optional only so a
+   * gateway meets a database from before 0741; for a secret-signed gateway, absent is refused like null.
+   */
+  secret_sign_in_until: z.string().nullable().optional(),
 });
 export type MailGatewayCycleStart = z.infer<typeof mailGatewayCycleStartSchema>;
 

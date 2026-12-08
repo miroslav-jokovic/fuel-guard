@@ -32,6 +32,12 @@ export interface CycleDeps {
   now: () => Date;
   commit: string;
   canaryMailbox: string;
+  /**
+   * D-BMR16 WORKAROUND: true when the gateway signs in with the EFS registration's secret (lambda.ts). Then a
+   * cycle runs only while the database hands out a future `secret_sign_in_until` (0741) — which the database
+   * allows only while the owner's approved list is in force — so neither side alone can keep the secret live.
+   */
+  secretSignIn?: boolean;
   /** How long the cycle may start new pages, in ms (Lambda's 50 s timeout leaves margin at 40 s). */
   budgetMs?: number;
   concurrency?: number;
@@ -68,6 +74,13 @@ export async function runCycle(deps: CycleDeps): Promise<CycleOutcome> {
   const probeSet = new Set([deps.canaryMailbox.toLowerCase(), ...start.probe_unlinked]);
   let outcome: CycleOutcome = "done";
   try {
+    // Before any Graph call, so the secret is never even read for a cycle outside the owner's window.
+    const until = start.secret_sign_in_until ? Date.parse(start.secret_sign_in_until) : NaN;
+    if (deps.secretSignIn && !(until > deps.now().getTime())) {
+      deps.log({ event: "cycle_skipped", reason: "secret_window_closed" });
+      outcome = "skipped";
+      return outcome;
+    }
     if (start.canary_due) {
       const result = probeResult(await deps.graph.probe(graphUrl({ shape: "inbox_probe", mailbox: deps.canaryMailbox }, probeSet)));
       deps.log({ event: "canary", result });

@@ -958,3 +958,16 @@ Append one entry per merged step, at the end, with the PR number and date.
   - **Tests.** `breakdowns.test.ts` (route, 10), `breakdownContract.test.ts` (2), and the matrix now holds the four
     shared lists equal to 0681's CHECKs (41/41).
 
+- **2026-12-07 — RS4** (RW-S1a of REPAIR-WORKER-PLAN, lane S; log `docs/plans/architecture/orchestrator-log/2026-12-07-RW-S1a-overture.md`).
+  - **Tables.** #3136 (0739): `overture_releases`, `overture_places`, `overture_localities`, global. A release is
+    staged under its own key and flipped in only when its counts equal the extract's (OV003).
+  - **Pipeline.** The monthly workflow `overture-places.yml` → release `overture-<release>` (two CSVs + manifest) →
+    the `overture` module's loader (SHA-256, header, counts), on the `general` lane. Off until `OVERTURE_LOAD_HOURS`
+    is set.
+  - **Corrections to §5.3.** Overture's category is now `taxonomy.primary` (no `categories` column). The extract
+    reproduces §1.4's 86,127 places exactly. The load is a scheduler, not a queue kind, because `jobs.org_id` is NOT
+    NULL. Localities are 144,114, not ~30k.
+  - **S2.** About 76 MB per release; about 150 MB with the previous release kept, above the "<100 MB" estimate. The
+    keep-previous ruling is with the owner.
+  - **Not built: the freshness alarm.** It is blocked on an `apps/api` reader of `platform_alert_recipients` (owned
+    by `org`).

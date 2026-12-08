@@ -10,6 +10,7 @@ import {
   tiresMessage,
   tiresPlaybook,
   tiresTemplateKey,
+  tireSignalFactOf,
   tirePositionName,
   trailerTiresMessage,
   trailerTiresPlaybook,
@@ -61,8 +62,6 @@ function newestReading(ep: TireSignalEpisode, w: Pick<TiresWorld, "readings">): 
   return rs.reduce<{ kpa: number; at: string } | null>((best, r) => (!best || r.at > best.at ? r : best), null);
 }
 
-const numOrNull = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
-
 /** The run's facts from the world: pure, so the tests judge exactly what the runner would. */
 export function tiresFactsOf(w: TiresWorld, run: Pick<OpsRunRow, "source_id">): TiresFacts {
   const ep = run.source_id ? w.episodes.get(run.source_id) : undefined;
@@ -73,19 +72,7 @@ export function tiresFactsOf(w: TiresWorld, run: Pick<OpsRunRow, "source_id">): 
   return {
     open: !!ep && ep.endedAt === null,
     reading: ep ? newestReading(ep, w) : null,
-    signal: ep
-      ? {
-          kind: ep.kind as TiresRunKind,
-          positions: ep.positions,
-          startedAt: ep.startedAt,
-          lastAt: ep.lastAt,
-          lossNow: ep.kind === "air_loss" ? numOrNull(ep.detail.lossNow) ?? ep.peak : null,
-          peak: ep.peak,
-          commonModeChecked: ep.detail.commonModeChecked === true,
-          gaugeNowKpa: numOrNull(ep.detail.gaugeNowKpa),
-          gaugeUsualKpa: numOrNull(ep.detail.gaugeUsualKpa),
-        }
-      : null,
+    signal: ep ? tireSignalFactOf({ ...ep, kind: ep.kind as TiresRunKind }) : null,
     encoding: enc?.encoding ?? "unknown",
     encodingSource: enc?.encodingSource ?? "none",
     tireJobAt: jobs.at(-1) ?? null,

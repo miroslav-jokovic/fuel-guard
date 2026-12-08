@@ -210,6 +210,7 @@ export const BROKER_MAIL_REASON_LABELS: Record<(typeof BROKER_MAIL_ROSTER_REASON
   no_email: "No sign-in email",
   other_domain: "Sign-in email is not a company address",
   left_out: "Left out on purpose",
+  not_approved: "Not on the owner's approved list",
   not_dispatcher: "No McLeod dispatcher login is linked to you",
   off: "Broker mail reading is switched off",
 };

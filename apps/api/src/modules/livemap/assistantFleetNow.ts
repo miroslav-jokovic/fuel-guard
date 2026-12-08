@@ -28,6 +28,7 @@ export const MAX_FLEET_NOW_TRUCKS = 25;
 export interface AssistantFleetNowInput {
   state?: unknown;
   limit?: unknown;
+  units?: unknown;
 }
 
 const truck = (v: LiveMapVehicle) => ({
@@ -41,6 +42,10 @@ const truck = (v: LiveMapVehicle) => ({
   in_shop: v.inShop,
   load: v.load?.ref ?? null,
   next_stop: v.load?.nextStop ? [v.load.nextStop.city, v.load.nextStop.state].filter(Boolean).join(", ") || null : null,
+  // The board's own fuel pair (the roster's `toFuel`), aged against the board's clock — what the map's card shows.
+  // D-AIN14 (2026-12-07): "is 639 moving and how much fuel" was answered with neither.
+  fuel_percent: v.fuel?.percent ?? null,
+  fuel_read_at: v.fuel?.at ?? null,
 });
 
 export async function assistantFleetNow(admin: SupabaseClient, orgId: string, input: AssistantFleetNowInput): Promise<unknown> {
@@ -71,6 +76,17 @@ export async function assistantFleetNow(admin: SupabaseClient, orgId: string, in
       offline_after_seconds_silent: board.bounds.offlineBoundSeconds,
     },
   };
+  // Named trucks ("is 748 moving", 2026-11-13, unanswered): those rows, whatever their state. A unit the board
+  // does not hold is said by name — never positioned, retired, or not ours — rather than silently missing.
+  const units = Array.isArray(input.units) ? input.units.map((u) => String(u).trim()).filter(Boolean) : [];
+  if (units.length) {
+    const wanted = new Set(units);
+    result.trucks = board.vehicles.filter((v) => wanted.has(v.unitNumber)).slice(0, MAX_FLEET_NOW_TRUCKS).map(truck);
+    const found = new Set((result.trucks as { unit: string }[]).map((t) => t.unit));
+    const missing = units.filter((u) => !found.has(u));
+    if (missing.length) result.trucks_not_on_map = missing;
+    return result;
+  }
   if (state) {
     const rows = board.vehicles.filter((v) => v.state === state);
     result.trucks = rows.slice(0, limit).map(truck);
@@ -88,10 +104,11 @@ export const fleetNowCapability = assistantCapability({
     "Right now, from the live map: how many trucks are moving, stopped (engine on, not moving), parked or offline, " +
       "how many of each have a driver assigned ('how many drivers are moving'), how many are in the shop, and how many " +
       "trucks have never sent a position. Set state to list those trucks (unit, driver, speed, location, load, next " +
-      "stop, position age). Always say the as_of time. The states are the live map's own; never re-judge them from speed.",
+      "stop, position age, fuel level). Set units to ask about named trucks ('is 748 moving', 'where is 639'). Always say the as_of time. The states are the live map's own; never re-judge them from speed.",
   input: z.object({
     state: z.enum(FLEET_NOW_STATES).describe("List the trucks in this state.").optional(),
     limit: z.number().int().describe(`How many trucks to list (at most ${MAX_FLEET_NOW_TRUCKS}).`).optional(),
+    units: z.array(z.string()).describe("Truck unit numbers to report on, e.g. [\"748\"]; state and limit are then ignored.").optional(),
   }),
   run: (admin, orgId, input) => assistantFleetNow(admin, orgId, input),
 });

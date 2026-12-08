@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { ATIS_SERIOUS_AFTER_MS } from "../../followUpRules.js";
 import { TIRE_ENCODING_SOURCES } from "../../samsara/tireFrame.js";
-import { kpaToPsi, TIRE_ACTION, TIRE_BANDS, type TireBand } from "../../samsara/tirePressure.js";
-import { signalBand, TIRE_JOB_BEFORE_MS, TIRE_TEXT_LOSS, tiresPlaybook, TIRES_HOLD_LABELS, TIRES_RUN_KINDS, untoldBand, type TiresFacts, type TiresHold } from "./tires.js";
+import { kpaToPsi, TIRE_ACTION, TIRE_BANDS } from "../../samsara/tirePressure.js";
+import { psiProven, signalBand, TIRE_JOB_BEFORE_MS, TIRE_TEXT_LOSS, tiresPlaybook, TIRES_HOLD_LABELS, TIRES_RUN_KINDS, untoldBand, type TiresFacts, type TiresHold } from "./tires.js";
 import { TRAILER_TIRES_HOLD_LABELS, TRAILER_TIRES_MIN_ON_MS, trailerTiresPlaybook, type TrailerTiresFacts, type TrailerTiresHold } from "./trailerTires.js";
 
 /**
@@ -52,7 +52,7 @@ export function tiresPolicy() {
   return {
     flat: { band: "do_not_move_call" as const, action: TIRE_ACTION.do_not_move_call },
     air_loss: { band: "stop_safe_place" as const, from_pct_below_other_tires: pct(TIRE_TEXT_LOSS), action: TIRE_ACTION.stop_safe_place },
-    psi_only_after_a_tire_check: true,
+    psi_when_the_data_proved_the_sensor_type: true,
     recheck_after_message_min: tiresPlaybook.recheckAfterMin,
     legit_reasons: TIRES_LEGIT_REASONS,
   };
@@ -68,7 +68,7 @@ export const tireNowSchema = z.object({
   loss_now_pct: z.number().nullable(),
   loss_worst_pct: z.number().nullable(),
   compared_with_other_tires: z.boolean(),
-  /** Gauge psi, only where a person proved the sensor's encoding; null otherwise. */
+  /** Gauge psi where the data proved the sensor's encoding (a flat it reported, or its model's flats); null otherwise. */
   psi_now: z.number().nullable(),
   psi_usual: z.number().nullable(),
   encoding_source: z.enum(TIRE_ENCODING_SOURCES as unknown as readonly [string, ...string[]]),
@@ -81,7 +81,7 @@ export const tireNowSchema = z.object({
 /** The tire now: its signal, its loss against the truck's other tires, and whether the shop already has it. */
 export function tireNow(f: TiresFacts): z.infer<typeof tireNowSchema> {
   const s = f.signal;
-  const proven = f.encodingSource === "tire_check";
+  const proven = psiProven(f);
   return {
     open: f.open,
     unit: f.unitNumber,
@@ -127,21 +127,24 @@ export const TIRES_READ_TOOLS = [
 
 // ─── Trailers: the ATIS lamp (D-ORC85) ──────────────────────────────────────────────────────────────────────
 
-/** A lamp has one excusing hold: on too briefly to be the desk's episode. The others are "nobody to tell". */
-const TRAILER_POLICY_HOLDS = ["atis_short"] as const satisfies readonly TrailerTiresHold[];
+/**
+ * Version 2 (trailerTires.ts header): every lamp is the shop's meter, so `shop_meter` is the excusing hold. Version 1's
+ * `atis_short` stays listed so its recorded closes keep their reason.
+ */
+const TRAILER_POLICY_HOLDS = ["shop_meter", "atis_short"] as const satisfies readonly TrailerTiresHold[];
 
-export const TRAILER_TIRES_LEGIT_REASONS = TRAILER_POLICY_HOLDS.map((key) => ({
-  key,
-  label: TRAILER_TIRES_HOLD_LABELS[key],
-  when: `the lamp was on under ${TRAILER_TIRES_MIN_ON_MS / 60_000} min (Samsara's own lamp definition)`,
-}));
+const TRAILER_RULED: Record<(typeof TRAILER_POLICY_HOLDS)[number], string> = {
+  shop_meter: "always, since version 2: the lamp says which trailers leak, not which day a driver should act (2026-12-07)",
+  atis_short: `version 1 only: the lamp was on under ${TRAILER_TIRES_MIN_ON_MS / 60_000} min (Samsara's own lamp definition)`,
+};
+
+export const TRAILER_TIRES_LEGIT_REASONS = TRAILER_POLICY_HOLDS.map((key) => ({ key, label: TRAILER_TIRES_HOLD_LABELS[key], when: TRAILER_RULED[key] }));
 
 export function trailerTiresPolicy() {
   return {
+    texts_driver: false,
     lamp_counts_after_min: TRAILER_TIRES_MIN_ON_MS / 60_000,
     lamp_serious_after_min: ATIS_SERIOUS_AFTER_MS / 60_000,
-    bands: (["check_next_stop", "stop_safe_place"] as const satisfies readonly TireBand[]).map((band) => ({ band, action: TIRE_ACTION[band] })),
-    recheck_after_message_min: trailerTiresPlaybook.recheckAfterMin,
     legit_reasons: TRAILER_TIRES_LEGIT_REASONS,
   };
 }

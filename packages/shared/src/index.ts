@@ -79,6 +79,7 @@ export * from "./assistantStreamContract.js";
 export * from "./assistantViews.js";
 export * from "./assistantDataQuery.js";
 export * from "./assistantDatasets.js";
+export * from "./assistantCoverage.js";
 export * from "./fuelAlertsList.js";
 export * from "./documentDownloadAccess.js";
 export * from "./fuelProblemsLinkContract.js";
@@ -281,6 +282,7 @@ export * from "./applicantDocumentsContract.js";
 // Q-WF4: who may open an SSN card's or a passport's picture.
 export * from "./identityPaperImages.js";
 export * from "./rolePermissions.js";
+export * from "./repairWorkOrderContract.js";
 export * from "./signatureAdoptionContract.js";
 export * from "./applicationSections.js";
 export * from "./applicationScreens.js";

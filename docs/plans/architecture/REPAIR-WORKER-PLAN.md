@@ -608,7 +608,192 @@ Checked and true (kept as written):
 
 ---
 
+## 4e. Coordinator rulings during the build, 2026-12-07 → 2026-12-08 (D-RW31–D-RW45)
+
+D-RW31–D-RW40 were ruled on the evening of 2026-12-07. Until now they were written only in the lane brief, which is
+kept outside git. They are recorded here word for word in substance. D-RW41–D-RW43 were ruled on 2026-12-08 from
+measurements on `origin/main` 2ce8b0403. **Where a ruling here differs from §4–§4d, this section wins.**
+
+- **D-RW31 (W) — Approve does not enqueue anything. A playbook plans the FleetPal write.**
+  - The engine has no door that lets a route enqueue an action. An action runs only as a planned step of a loaded
+    playbook: `runner.ts` fails a run with no playbook (`no_playbook`) and an action the playbook does not
+    declare (`undeclared_action`).
+  - So RW-W2 shipped Approve and Reject as moves of the 360 order alone, each writing its event (PR 3144).
+  - **RW-W4** (PR 3148) adds the `repair_work_orders` playbook. Its subject is the 360 order, and it plans
+    `fleetpal.open_work_order` once the order is `approved`.
+  - Its sweep finds every order waiting for approval or approved, so an approval is never lost to a crashed route
+    or a deploy.
+  - It is not wired yet. The registry and sweep lines land with RW-F1 (D-RW41).
+- **D-RW32 (F, W) — the 360 approval IS `fleetpal.open_work_order`'s confirmation.** No second desk confirm. The
+  executor proceeds only when all of these hold:
+  - the order is `approved`;
+  - the order names its approver;
+  - the approved `version` equals the order's current version. An edit after approval sends the order back to
+    `awaiting_approval` (D-RW27).
+
+  *How the approval reaches the engine is ruled by D-RW41, which replaces this ruling's "passed as the action's
+  approver".*
+- **D-RW33 (W, migration 0742, RW-W1b) — FleetPal's three required fields live on the 360 order.**
+  - Three columns on `repair_work_orders`: `priority` (`HIGH|MEDIUM|LOW`), `repair_priority_class`
+    (`SCHEDULED|NON_SCHEDULED|EMERGENCY`) and `started` (timestamptz).
+  - The value sets are FleetPal's live-spec enums (`WorkOrderPriorityEnum`, `RepairPriorityClassEnum`), read from
+    the spec, never invented.
+  - All three may be empty on a draft, but **Approve is refused while any is empty**. The drawer shows them as
+    required pickers.
+  - A drafter may PROPOSE values but never sets a default; the approver confirms. Lane R's breakdown proposes
+    `EMERGENCY`. A bill proposes `NON_SCHEDULED` only if the bill says so.
+  - `started` is when the work began: a bill's work date if one is printed, else the approver enters it.
+  - `bill.sha256` and `bill.documentSourceId` join `RepairWorkOrderDto`. Their columns already exist in 0737.
+  - The new columns' first READER (F1's use, the drawer) merges only after 0742 is on staging.
+- **D-RW34 (F) — lane F may add a multipart send to `fleetpal/client.ts`.** It makes one attempt and returns the
+  same error shape as the other writes. Lane F may also extend the FleetPal contract gate to request schemas, in
+  its own PR. Nobody else touches `client.ts` meanwhile.
+- **D-RW35 (F, B) — bill bytes.**
+  - Lane F declares the port `readBillBytes(orgId, documentSourceId) → bytes + sha256`.
+  - Lane B implements it in RW-B3 from document intake's stored file.
+  - The coordinator wires both in `opsExecutors`; lanes put the registry lines in their PR bodies.
+- **D-RW36 (F, R) — `fleetpal.create_issue` for a "can wait" case also needs a person.** Nothing reaches FleetPal
+  without a person's approval in 360 (D-RW24).
+  - The executor takes `{ breakdownId, approvedBy }`. It refuses unless an approving person holds
+    `maintenance.approve_work_orders`.
+  - Lane R's "can wait" decision (RW-R4) is what records that approval on the breakdown case.
+  - An issue needs no work order. *How that approval reaches the engine follows D-RW41's `record_approval`, with
+    the breakdown case as the record.*
+- **D-RW37 (B) — a bill with nothing open is a HAND-OFF in phase 1.**
+  - This was RW-B2's recommendation, and it is measured: 25 of 25 "create" picks were the wrong unit.
+  - Revisit only with a replay that shows create picking right.
+- **D-RW38 (R, migration 0746 (was 0741, D-RW45), RW-R1c) — `open_breakdown_as_policy` v2.**
+  - A signal whose `source_kind` + `source_id` is already on ANY of the unit's cases (open or closed) returns that
+    case with `{created:false, recorded:false}`. A person's close stands.
+  - RW-R1b's detectors (PR 3142, merged unwired) are NOT wired until 0746 is on staging.
+- **D-RW39 (R, S) — lane R writes `openBreakdownAsPolicy(admin, orgId, policy, input)` in
+  `roadrepair/breakdowns.ts`.** Lane R also widens `breakdownContract.ts` itself: origins from
+  `DETECTOR_BREAKDOWN_ORIGINS`, kind `signal`, `policy`. Lane S does not touch those two files until lane R's PR
+  merges.
+- **D-RW40 (R) — ~~the tire hand-off reader `modules/ops/heldRuns.ts`~~ — withdrawn by D-RW42.** Still in force:
+  driver-reply and Chat signals are read in RW-R3's turn (an AI read, bounded by the harness), not by a standalone
+  detector.
+- **D-RW41 (F, engine) — an action whose person approves the RECORD, not the desk, says so in the capability
+  registry.** The desk refuses to confirm it, and the refusal is derived from the registry, never from a
+  capability's name.
+  - *Measured 2026-12-08:*
+    - `ACTION_APPROVALS` is `none | user_confirm | second_approver` (`capabilities/action.ts`).
+    - A `money` action must name an approval other than `none`, and `modeCeilingForRisk` caps it at `confirm`.
+    - In `confirm`, the runner holds every approval except `none` for a desk confirm (`runner.ts:336`, `:385`).
+    - F1 (unpushed, 5dc8b95d8) declares `fleetpal.open_work_order` as `money` / `user_confirm`. That holds it for
+      exactly the second confirm D-RW32 forbids.
+    - F1 makes `POST /api/ops/actions/:id/confirm` answer 200 for it. The route test on main ("an action that is
+      not the org's is 404; one already decided is 409; an unknown capability or an unloaded playbook is nobody's
+      to decide") expects 409.
+    - The test's premise was "unregistered capability". That premise is stale. Its outcome, a refusal, is right
+      for a new reason.
+  - *Ruling:*
+    1. A fourth approval kind, **`record_approval`**. It means that a person holding a named permission approves
+       the action's SUBJECT RECORD on that record's own page, and that the executor proves the approval at run
+       time. A contract that declares it must also declare `recordApproval: { permission, where }`, which
+       `defineAction` validates. Here `permission` is a named permission key and `where` is the page a person
+       sees, e.g. "Shop › Open work orders". It satisfies "a `money` action must name an approval"; the ceiling
+       stays `confirm`.
+    2. **The runner runs a `record_approval` action in `confirm` without a desk hold**, as it runs `none`. One
+       predicate, `needsDeskConfirm(contract)` (true for `user_confirm` and `second_approver`), replaces both
+       `contract.approval !== "none"` tests in `runner.ts`. `watch` still records `would_act`. The executor's own
+       refusal is the gate: not `approved`, a different version, or an approver who no longer holds the permission
+       each stop the action with that reason.
+    3. **The desk confirm/reject route answers 409 for every action where `needsDeskConfirm` is false.** The
+       reason names the contract's `where` ("This is approved on Shop › Open work orders, not here"). The route
+       test keeps its 409 under a new title that names this rule. Its old premise (unregistered capability)
+       stays tested with a capability that really is unregistered.
+    4. **The approval is not copied onto the action.** `ops_actions.approved_by` stays empty for a
+       `record_approval` action, because no desk decision happened. The evidence is the record's own approval
+       event (`repair_work_order_events`, 0737). The executor's result names `approvedBy` and `approvedVersion`
+       read from that row, and the acted step and audit carry them. A copy would be a second source of the
+       approver.
+    5. `fleetpal.open_work_order` declares `approval: "record_approval"` with
+       `{ permission: "maintenance.approve_work_orders", where: "Shop › Open work orders" }`. `fleetpal.create_issue`
+       declares the same, with the breakdown case's page, when RW-R3 plans it.
+  - *Build:* this is an engine change, so it is a lane K step (D-ORC60, §7): **ORC-K7**. Lane F builds it in its own
+    PR, before F1, with the coordinator's written leave to edit only `packages/shared/src/capabilities/action.ts`,
+    `apps/api/src/modules/ops/runner.ts`, `apps/api/src/modules/ops/routes.ts` and those files' tests. F1 then
+    declares `record_approval` and merges after ORC-K7.
+  - *Why not a test edit:* making the test expect 200 would let a desk manager approve a FleetPal money write
+    without holding `maintenance.approve_work_orders`. That is the second approval path D-RW24 rules out.
+- **D-RW42 (R, tire chat; answers HQ1 of `orchestrator-log/2026-12-08-ORC-T1-shop-handoff.md`) — tire facts reach
+  the shop through a tire-owned pure module and lane R's detector, not through held runs.**
+  - *Measured:* only `flat` and `air_loss` start a `tires` run (`TIRES_RUN_KINDS`, `tires.ts:55`). `slow_leak`,
+    `dead_sensor` and `hot_wheel` exist only as `tire_signal_episodes` rows (0729). The trailer's shop fact is the
+    14-day `trailerAirVerdict` over `trailer_air_days` (0731), and `trailer_tires` holds are explicitly not the
+    shop's (`trailerTires.ts:31`). A held-runs reader would see none of these.
+  - *Ruling:*
+    - The tire chat owns the pure `packages/shared/src/ops/playbooks/tireHandoff.ts`, as that log's §3
+      specifies.
+    - Lane R's tire detector runs inside `repairs` and opens or updates the case through
+      `open_breakdown_as_policy` under `policy:repairs`, with `opened_from = tire_worker`.
+    - Its dedup keys: `tire_signal_episode` / episode id, and `trailer_air_streak` /
+      `<trailerId>:<kind>:<first day true>`. Both pass 0740's `source_kind` pattern `^[a-z][a-z0-9_]*$`.
+    - Lane R does not query tire tables. `tire_signal_episodes` and `trailer_air_days` belong to the `samsara`
+      module (`scripts/table-modules.json`). The episode reader exists (`samsara/tireSignalReads.ts`). The tire
+      chat exports the trailer-verdict reader from `samsara` in the same PR as `tireHandoff.ts`.
+    - **D-RW40's `heldRuns.ts` is withdrawn.** No other consumer exists, and a reader without one is not built.
+  - *Kinds wired first:* `trailer_leak`, `trailer_refill_never_finishes`, `truck_flat`, and `truck_air_loss`
+    ≥ 20 %.
+    - `truck_slow_leak` waits for HQ3's score against FleetPal tire jobs (tire chat).
+    - `truck_dead_sensor` and `truck_hot_wheel` are not handed off (HQ4, HQ5).
+    - `truck_air_loss` < 20 % is never handed off one by one; a persistent loss becomes a `slow_leak`.
+  - *Order:*
+    1. 0746 on staging (D-RW38, D-RW45).
+    2. `tireHandoff.ts` merged (tire chat).
+    3. Lane R's detector.
+    4. Trailer cases are switched on only after a week of production `trailer_air_days`, which needs the release
+       that carries PR 3118 (TA-3).
+- **D-RW43 (R; answers HQ2) — a trailer's chronic leak lives on the unit's ONE breakdown case.**
+  - This is D-RW15 and 0681's open-case unique index per trailer. A separate maintenance item would be a second
+    source of truth for "what is wrong with this unit".
+  - RW-R3 decides it, and `can_wait` → `fleetpal.create_issue` with a person's approval (D-RW36, D-RW41).
+  - A real breakdown of the same trailer while that case is open is a `signal` on it, not a second case (0740).
+  - RW-R5's close loop owns the close. Its inputs are the tire side's "cleared" fact (the first day the verdict
+    turned false) and a FleetPal tire/ATIS job read with the one shared `isTireJobText`.
+
+- **D-RW44 (owner, 2026-12-08; R, tire chat; answers HQ4) — a dead tire sensor right after a tire job IS handed
+  to the shop, as a fifth kind `truck_dead_sensor_after_tire_job`.**
+  - *Measured by the tire chat* (`orchestrator-log/2026-12-08-ORC-T1-shop-kinds-score.md`): 5 of 10 dead-sensor
+    episodes followed a tire replacement or flat repair on that truck, every one of them; 0 dead sensors on trucks
+    the shop never touched. A plain `dead_sensor` is still NOT handed off (HQ4's other half), and `slow_leak`
+    (HQ3) and `hot_wheel` (HQ5) stay held.
+  - *Ruling:* the tire chat adds the kind to `tireHandoff.ts` (its file) with the "after a tire job" test written
+    against the one shared `isTireJobText`; lane R's tire detector (RW-R1t) wires it beside the four kinds of
+    D-RW42. It only opens or updates the unit's case; nothing reaches FleetPal without a person (D-RW24, D-RW36).
+  - This amends D-RW42's "Kinds wired first" list; everything else in D-RW42 stands.
+- **D-RW45 (coordinator, 2026-12-08) — migration 0741 was taken by the mail gateway's owner-approval list (PR 3155,
+  `0741_mail_gateway_owner_approval.sql`, not a repair-workers PR). RW-R1c moves to 0746.** The other reservations
+  stand. Every lane re-checks `git ls-tree --name-only origin/main supabase/migrations/ | tail` before pushing a
+  migration, and asks the coordinator, never takes a number itself. Lane M reads 0741 before RW-M3: it changes
+  the gateway lane M owns.
+- **Owner, 2026-12-08 — external blockers expected cleared "in a couple of days":** FleetPal write access + a test
+  unit (RB1, RB8) and the mail gateway's IT step (RB7). The build proceeds now; RW-F0 runs the day RB1 + RB8 are
+  confirmed, with the owner seeing each request first (Q-RW3).
+
+**Migration numbers (reservations; first-ready-first, the coordinator renumbers):** ~~0741~~ 0746 RW-R1c (D-RW45) · 0742 RW-W1b ·
+0743 RW-B3 · 0744 RW-F2b · 0745 RW-M3 (lane M: `mailgw_claim_drafts` re-checks the `broker_mail` purpose itself, plus a remove door that deletes only an addition; not urgent). Each one is its own migration-only PR with the labels `repair-workers` + `rw-migration`,
+and the coordinator merges it.
+
+**Steps added or changed by §4e** (these replace the §5 rows they name):
+
+| Step | Lane | What | Waits on | Proven by |
+|---|---|---|---|---|
+| **ORC-K7** | F (engine leave, D-RW41) | `record_approval` approval kind + `recordApproval` contract field; `needsDeskConfirm` in the runner; desk route 409 for record-approved actions | — | `defineAction` refuses `record_approval` without `recordApproval`; runner test: a `record_approval` action in `confirm` runs without a hold and a `user_confirm` one still holds; route test: desk confirm of a record-approved action is 409 with the page named |
+| **RW-F1** | F | *(changed)* executors recorder-only; `fleetpal.open_work_order` declared `money` / `record_approval` | ORC-K7 merged; any reader of 0742's columns after 0742 on staging | As §5, plus: the executor refuses an order not `approved`, a stale version, or an approver without the permission |
+| **RW-F1w** | coord | `opsExecutors` line for F1, and the RW-W4 playbook's registry + sweep lines, in one PR | F1 merged | Registry gates green; the playbook in `watch` on staging records `would_act` for an approved order |
+| **RW-W1b** | W | **Migration only (0742):** D-RW33's three columns | — | Matrix: Approve refused while any is empty; values outside FleetPal's enums refused |
+| **RW-R1c** | R | **Migration only (0746, D-RW45):** D-RW38's `open_breakdown_as_policy` v2 | — | Matrix: the same source on a closed case returns it `{created:false, recorded:false}` and reopens nothing |
+| **RW-R1d** | R | Wire RW-R1b's stop-lamp + DVIR detectors | 0746 on staging | Recorder tests per source |
+| **RW-R1t** | R + tire chat | Tire detector over `tireHandoff.ts` (D-RW42, D-RW44) | 0746 on staging; `tireHandoff.ts` merged | Recorder tests: one episode = one signal; a trailer streak re-signals only after the verdict went false |
+| **RW-B3** | B | *(changed)* also implements D-RW35's `readBillBytes` | 0743 on staging for its readers | As §5 |
+
+---
+
 ## 5. Steps
+
+The rows below are as first planned. Rows named in §4c, §4d (D-RW30) or §4e are replaced there.
 
 `RW-*`. "Proven by" is the gate a coordinator checks before merging. Production moves only by release, and each
 worker stays `off` after release until the owner switches it.

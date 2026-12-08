@@ -88,6 +88,11 @@ export const ASSISTANT_EVAL_SET: AssistantEvalCase[] = [
   // Q-AIN14 (a): the Fuel alerts list, by its shared rules.
   { id: "alerts-by-rule", kind: "tool", role: "safety_manager", source: "Q-AIN14 alerts", question: "Which fuel alert rules fired most last month, and how many of each were dismissed as not a problem?", expectTools: ["query_data"], expectInput: { dataset: "alerts" } },
   { id: "files-most-missing", kind: "tool", role: "recruiter", source: "D-AIN13 driver_files", question: "Which driver file items are most often expired or missing for our active drivers?", expectTools: ["query_data", "driver_file_expirations"] },
+  // D-AIN14 (2026-12-07): asked in production five ways and answered with fuel BOUGHT; the level is the Vehicles page's
+  // (`trucks`) and the live map's card (`fleet_now`) — the same pair, so either is right; the answer must give a percent.
+  { id: "fuel-level-one-truck", kind: "real", role: "admin", source: "2026-12-07 (production)", question: "what is fuel level for 848 currant", expectTools: ["query_data", "fleet_now"], mustMention: [/848/, /\d+\s*%/] },
+  { id: "trucks-low-fuel", kind: "tool", role: "dispatcher", source: "D-AIN14 trucks", question: "Which trucks are under 25% fuel right now?", expectTools: ["query_data"], expectInput: { dataset: "trucks" } },
+  { id: "is-truck-moving", kind: "real", role: "dispatcher", source: "2026-11-13 (production)", question: "truck 748 — is it moving", expectTools: ["fleet_now"] },
   // Owner 2026-12-01: papers found and offered as Download buttons.
   { id: "truck-papers", kind: "real", role: "admin", source: "2026-12-01 (owner)", question: "I need the registration and the annual inspection for truck 789", expectTools: ["find_documents"], expectInput: { subject: "truck" } },
   { id: "trailer-registration", kind: "tool", role: "dispatcher", source: "find_documents", question: "Send me the registration for trailer R537390", expectTools: ["find_documents"], expectInput: { subject: "trailer" } },

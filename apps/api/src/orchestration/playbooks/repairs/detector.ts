@@ -1,0 +1,127 @@
+// The road worker's detectors (REPAIR-WORKER-PLAN RW-R1b, D-RW15): every still-active red STOP lamp and open DVIR
+// defect opens, or adds one event to, its unit's ONE breakdown case — through 0740's `open_breakdown_as_policy`,
+// as `policy:repairs`. Which warnings are signals, and what the case keeps of each, is shared's `repairsSignals.ts`.
+//
+// ── SWITCHED OFF, THREE WAYS ──────────────────────────────────────────────────────────────────────────────
+// A case opened here is a write people act on, so it is an ACT, never a watch (D-ORC50: Shadow writes nothing).
+// The detector writes only when all three say yes, and otherwise only counts what it would have opened:
+//   1. the platform kill switch and the `repairs` playbook's mode for the org, under the org's cap and the pilot
+//      and holdout lists (`effectiveMode`, the runner's own rule) — `act`, at `reversible` risk: a case a person
+//      closes as "not needed" is undone;
+//   2. the `roadrepair` module for the org (0682, off) — the module whose screens show the case;
+//   3. the door itself (`openFromSignal`), which is lane S's `roadrepair` export and is handed in, not imported:
+//      `breakdowns` is roadrepair's table (docs/ARCHITECTURE.md), and its door's TypeScript belongs beside
+//      `open_breakdown`'s (roadrepair/breakdowns.ts). See the RW-R1b log's BLOCKED-ON list.
+// No `repairs` playbook is declared yet (RW-R3), so nothing can save its mode as `act`: the detector ships off.
+//
+// ── WHICH VEHICLE A SIGNAL'S MODE IS JUDGED ON ───────────────────────────────────────────────────────────────
+// The pilot and holdout lists are lists of trucks (D-ORC34). A truck signal is judged on the truck. A trailer
+// signal is judged on the truck it is paired with now (`trailers.assigned_vehicle_id`, as the tire worker's lamp
+// names its truck). A trailer paired with no truck is judged on the trailer's own id, which no truck list holds,
+// so only the owner's explicit fleet-wide act (`pilotAll`) reaches it — never `effectiveMode`'s "no vehicle"
+// rule, which would skip the pilot list altogether and act on every unpaired trailer.
+//
+// Every read is org-scoped (the readers it is handed are: `listActiveWarnings`, `readSamsaraSubjects`); the API
+// reads with the service role, which bypasses RLS.
+import {
+  effectiveMode,
+  orgPlaybookMode,
+  REPAIRS_POLICY,
+  REPAIRS_WARNING_KINDS,
+  signalOfWarning,
+  type BreakdownSignal,
+  type RepairsWarning,
+} from "@silvicom/shared";
+import type { OpsSwitches } from "../../../modules/ops/index.js";
+
+/** What 0740's door takes (`open_breakdown_as_policy` p_input) and returns. */
+export interface BreakdownSignalInput {
+  unit_kind: "truck" | "trailer";
+  vehicle_id?: string;
+  trailer_id?: string;
+  opened_from: BreakdownSignal["openedFrom"];
+  signal: { source_kind: string; source_id: string; at: string; facts: BreakdownSignal["facts"] };
+}
+export interface BreakdownSignalResult {
+  id: string;
+  created: boolean;
+  recorded: boolean;
+}
+
+export interface RepairsDetectorDeps {
+  /** The `repairs` playbook's switches for the org (`OpsStore.readSwitches`). */
+  readSwitches(orgId: string): Promise<OpsSwitches>;
+  /** Whether the org has the `roadrepair` module (`org_module_enabled`). */
+  roadrepairOn(orgId: string): Promise<boolean>;
+  listActiveWarnings(orgId: string, kinds: readonly string[]): Promise<RepairsWarning[]>;
+  /** Samsara ids → the roster's rows (`readSamsaraSubjects`). */
+  readUnits(orgId: string, ids: { vehicleSamsaraIds: string[]; trailerSamsaraIds: string[] }): Promise<{
+    trucksBySamsaraId: ReadonlyMap<string, { id: string }>;
+    trailersBySamsaraId: ReadonlyMap<string, { id: string; vehicleId: string | null }>;
+  }>;
+  /** 0740's door, as lane S's roadrepair export (BLOCKED-ON in the RW-R1b log). */
+  openFromSignal(orgId: string, policy: string, input: BreakdownSignalInput): Promise<BreakdownSignalResult>;
+}
+
+export interface RepairsDetectorResult {
+  /** Why nothing was read, when nothing was. */
+  skipped: "off" | "roadrepair_off" | null;
+  signals: number;
+  opened: number;
+  /** A new event on the unit's open case. */
+  added: number;
+  /** Already on the unit's open case: nothing written. */
+  unchanged: number;
+  /** Would have opened or added, in a mode below `act` for its truck. */
+  wouldOpen: number;
+  /** A Samsara id the roster does not hold ("783 - OLD"): no case can name it. */
+  unknownUnit: number;
+}
+
+const empty = (skipped: RepairsDetectorResult["skipped"]): RepairsDetectorResult =>
+  ({ skipped, signals: 0, opened: 0, added: 0, unchanged: 0, wouldOpen: 0, unknownUnit: 0 });
+
+export async function detectRepairSignals(d: RepairsDetectorDeps, orgId: string): Promise<RepairsDetectorResult> {
+  const sw = await d.readSwitches(orgId);
+  const orgMode = orgPlaybookMode(sw.playbookMode, sw.orgCap);
+  // Off reads nothing: an off worker costs one settings read per pass. Watch reads and counts (Shadow).
+  if (sw.globalDisabled || orgMode === "off") return empty("off");
+  if (!(await d.roadrepairOn(orgId))) return empty("roadrepair_off");
+
+  const signals = (await d.listActiveWarnings(orgId, REPAIRS_WARNING_KINDS)).map(signalOfWarning).filter((s): s is BreakdownSignal => s !== null);
+  const out = { ...empty(null), signals: signals.length };
+  if (signals.length === 0) return out;
+
+  const units = await d.readUnits(orgId, {
+    vehicleSamsaraIds: signals.filter((s) => s.unitKind === "truck").map((s) => s.unitSamsaraId),
+    trailerSamsaraIds: signals.filter((s) => s.unitKind === "trailer").map((s) => s.unitSamsaraId),
+  });
+
+  for (const s of signals) {
+    const truck = s.unitKind === "truck" ? units.trucksBySamsaraId.get(s.unitSamsaraId) : undefined;
+    const trailer = s.unitKind === "trailer" ? units.trailersBySamsaraId.get(s.unitSamsaraId) : undefined;
+    if (!truck && !trailer) {
+      out.unknownUnit += 1;
+      continue;
+    }
+    const judgedOn = truck ? truck.id : (trailer!.vehicleId ?? trailer!.id);
+    const mode = effectiveMode({
+      globalDisabled: sw.globalDisabled, orgMode, pilotVehicleIds: sw.pilotVehicleIds, holdoutVehicleIds: sw.holdoutVehicleIds,
+      pilotAll: sw.pilotAll, vehicleId: judgedOn, actionRisk: "reversible",
+    });
+    if (mode !== "act") {
+      out.wouldOpen += 1;
+      continue;
+    }
+    const r = await d.openFromSignal(orgId, REPAIRS_POLICY, {
+      unit_kind: s.unitKind,
+      ...(truck ? { vehicle_id: truck.id } : { trailer_id: trailer!.id }),
+      opened_from: s.openedFrom,
+      signal: { source_kind: s.source.kind, source_id: s.source.id, at: s.at, facts: s.facts },
+    });
+    if (r.created) out.opened += 1;
+    else if (r.recorded) out.added += 1;
+    else out.unchanged += 1;
+  }
+  return out;
+}

@@ -25,6 +25,7 @@
  * Both are maintenance facts, never a driver text (study §6). The thresholds are the study's recommendation to
  * Q-T1, pending the owner's word; they are named here so the replay and the shop can read them.
  */
+import { lastDaysStart, shiftDay, type CalendarDay } from "../calendarDay.js";
 
 /** Voltage at or above which the trailer is on tractor power (7-way: 13.9 V plugged in, ~0 V alone). */
 export const TRAILER_POWERED_VOLTS = 11;
@@ -293,4 +294,52 @@ export function trailerAirVerdict(daysOldestFirst: readonly TrailerAirDay[]): Tr
     refillNeverFinishes:
       litHookups >= TRAILER_NEVER_FINISHES_MIN_LIT && all.length + unhooked > 0 && unhooked / (all.length + unhooked) >= TRAILER_NEVER_FINISHES_SHARE,
   };
+}
+
+/** One stored day of one trailer (`trailer_air_days`), keyed by its org-zone calendar day. */
+export interface TrailerAirDayRow {
+  day: CalendarDay;
+  facts: TrailerAirDay;
+}
+
+/**
+ * Where a trailer stands on `asOfDay`, and since when. The verdict is over the 14 CALENDAR days ending on `asOfDay`:
+ * a row exists only on a day the lamp reported, so `trailerAirVerdict`'s "last 14 rows" would judge a trailer that
+ * rarely reports on weeks-old refills. The rows are cut to the calendar window here, and the verdict then reads all
+ * of them.
+ *
+ * `leakSince` / `refillNeverFinishesSince` are the first day of the unbroken run of days, ending on `asOfDay`, on
+ * each of which that verdict was true (each day judged over its own 14-day window); null when it is false on
+ * `asOfDay`. This is the shop hand-off's key (`tireHandoff.ts`): it stays the same while the trailer stays bad, so a
+ * person's close stands, and a trailer that clears and goes bad again gets a new one. It depends on every row back to
+ * the run's start, so the caller passes them all — `trailer_air_days` keeps every row (0731 has no retention).
+ */
+export interface TrailerAirStanding {
+  trailerId: string;
+  asOfDay: CalendarDay;
+  verdict: TrailerAirVerdict;
+  leakSince: CalendarDay | null;
+  refillNeverFinishesSince: CalendarDay | null;
+}
+
+const windowRows = (rows: readonly TrailerAirDayRow[], to: CalendarDay): TrailerAirDay[] => {
+  const from = lastDaysStart(to, TRAILER_AIR_WINDOW_DAYS);
+  return rows.filter((r) => r.day >= from && r.day <= to).map((r) => r.facts);
+};
+
+/** The trailer's standing on `asOfDay` (above). `rows` = every stored day of this one trailer, any order. */
+export function trailerAirStanding(trailerId: string, rows: readonly TrailerAirDayRow[], asOfDay: CalendarDay): TrailerAirStanding {
+  const sorted = [...rows].filter((r) => r.day <= asOfDay).sort((a, b) => (a.day < b.day ? -1 : 1));
+  const verdict = trailerAirVerdict(windowRows(sorted, asOfDay));
+  const since = (pick: (v: TrailerAirVerdict) => boolean): CalendarDay | null => {
+    if (!pick(verdict) || sorted.length === 0) return null;
+    const first = sorted[0]!.day;
+    let start = asOfDay;
+    for (let d = shiftDay(asOfDay, -1); d >= first; d = shiftDay(d, -1)) {
+      if (!pick(trailerAirVerdict(windowRows(sorted, d)))) break;
+      start = d;
+    }
+    return start;
+  };
+  return { trailerId, asOfDay, verdict, leakSince: since((v) => v.leak), refillNeverFinishesSince: since((v) => v.refillNeverFinishes) };
 }

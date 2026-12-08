@@ -33,6 +33,23 @@ describe("loadTireStates", () => {
     expect(s.open.get(tireEpisodeKey(TRUCK, "flat", ["axle3tirefromleft1", "axle3tirefromleft3"]))).toMatchObject({ id: "ep-1", peak: 104 });
   });
 
+  it("reads every sensor past PostgREST's 1,000-row cap, page by page, so no tire folds from empty and is saved over its history", async () => {
+    // A server cap of 1,000 answers a single read with the first 1,000 rows and no error; 1,001 tires is two pages.
+    const sensors = Array.from({ length: 1_001 }, (_, i) => ({ vehicle_id: `veh-${String(i).padStart(4, "0")}`, position: POS, state: folded }));
+    const rec = createSupabaseRecorder({
+      tables: { tire_sensor_states: { data: [], error: null, pages: [sensors.slice(0, 1_000), sensors.slice(1_000)] }, tire_truck_states: [], tire_signal_episodes: [] },
+    });
+    const s = await loadTireStates(rec.client, ORG);
+    expectOrgScoped(rec, ORG);
+    expect(s.sensors.size).toBe(1_001);
+    expect(s.sensors.get(tireStateKey("veh-1000", POS))).toEqual(folded);
+    const reads = rec.forTable("tire_sensor_states");
+    expect(reads).toHaveLength(2);
+    // a stable order, or a page boundary could skip one tire and repeat another
+    expect(reads.every((q) => q.ops.some((o) => o.method === "order" && o.args[0] === "vehicle_id"))).toBe(true);
+    expect(reads[1]!.ops.find((o) => o.method === "range")?.args).toEqual([1_000, 1_999]);
+  });
+
   it("a stored state that fails the contract's schema restarts empty and is counted, never half-read", async () => {
     const rec = createSupabaseRecorder({
       tables: { tire_sensor_states: [{ vehicle_id: TRUCK, position: POS, state: { ...folded, ring: "corrupt" } }], tire_truck_states: [], tire_signal_episodes: [] },

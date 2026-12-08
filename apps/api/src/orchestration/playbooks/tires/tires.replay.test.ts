@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { airLossBands, corpusVerdicts, loadFixtures, replayFixture, scoreFixture } from "./replay/corpus.js";
+import { airLossBands, corpusVerdicts, loadFixtures, replayFixture, scoreFixture, shopKindTable } from "./replay/corpus.js";
 
 // ORC-T1 v2 T1-7: the tire replay corpus — trucks around the shop's own tire jobs and trucks the shop never touched,
 // anonymised (replay/corpus.ts), replayed through today's collector fold. The shop's work order is the label (D-ORC112:
@@ -32,6 +32,17 @@ describe("tire replay corpus (ORC-T1 v2, T1-7)", () => {
       { band: 0.15, beforeJob: 4, otherwise: 1, clean: 5 },
       { band: 0.2, beforeJob: 4, otherwise: 0, clean: 0 },
       { band: 0.3, beforeJob: 4, otherwise: 0, clean: 0 },
+    ]);
+  });
+
+  // HQ3–HQ5 of the shop hand-off (orchestrator-log 2026-12-08-ORC-T1-shop-kinds-score.md): the kinds that never text,
+  // scored like air loss above. Slow leak sits at the ≥ 15 % air-loss noise level (5 of 11 on untouched trucks), so it
+  // is not handed to the shop; pinned so a fold change that moves it is named.
+  it("the shop-only kinds against the shop's tire jobs are the table the hand-off log quotes", () => {
+    expect(shopKindTable(corpus.map((c) => ({ fx: c.fixture, r: c.replay })))).toEqual([
+      { kind: "slow_leak", beforeJob: 4, otherwise: 2, clean: 5, afterJob: 3, trucks: 8 },
+      { kind: "dead_sensor", beforeJob: 5, otherwise: 5, clean: 0, afterJob: 5, trucks: 7 },
+      { kind: "hot_wheel", beforeJob: 10, otherwise: 9, clean: 4, afterJob: 16, trucks: 6 },
     ]);
   });
 

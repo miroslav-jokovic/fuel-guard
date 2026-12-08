@@ -3,7 +3,9 @@ import {
   deriveTrailerAirDay,
   lampEpisodes,
   poweredAt,
+  trailerAirStanding,
   trailerAirVerdict,
+  type TrailerAirDayRow,
   TRAILER_LEAK_MIN_FINISHED,
   TRAILER_NEVER_FINISHES_MIN_LIT,
   type LampReading,
@@ -155,5 +157,50 @@ describe("the 14-day verdict", () => {
     const old = Array.from({ length: 10 }, () => ({ ...quiet, litHookups: 1, refillsFinishedMin: [90] }));
     const recent = Array.from({ length: 14 }, () => ({ ...quiet, litHookups: 1, refillsFinishedMin: [2] }));
     expect(trailerAirVerdict([...old, ...recent])).toMatchObject({ days: 14, leak: false, refillMedianMin: 2 });
+  });
+});
+
+/** One row per calendar day from `first` for `n` days, each `day(i)`. */
+const rowsFrom = (first: string, n: number, day: (i: number) => TrailerAirDay): TrailerAirDayRow[] =>
+  Array.from({ length: n }, (_, i) => {
+    const t = new Date(Date.parse(`${first}T00:00:00Z`) + i * 86_400_000);
+    return { day: t.toISOString().slice(0, 10), facts: day(i) };
+  });
+const leaky: TrailerAirDay = { ...quiet, litHookups: 1, refillsFinishedMin: [40] };
+const cutShort: TrailerAirDay = { ...quiet, litHookups: 1, refillsUnhooked: 1 };
+
+describe("a trailer's standing on a day (the shop hand-off's key, D-RW42)", () => {
+  it("judges the 14 CALENDAR days ending on the day, not the newest 14 rows: weeks-old refills of a rarely seen trailer are not judged", () => {
+    const old = rowsFrom("2026-10-01", 10, () => leaky); // 10-01 … 10-10
+    const st = trailerAirStanding("tr-1", [...old, { day: "2026-11-30", facts: quiet }], "2026-11-30");
+    expect(st.verdict).toMatchObject({ days: 1, leak: false });
+    expect(st.leakSince).toBeNull();
+  });
+
+  it("a leak's run starts on the first day its own window turned bad, and that day stays put while it stays bad", () => {
+    // leaky every day from 11-01: the 5th finished refill (TRAILER_LEAK_MIN_FINISHED) is on 11-05, so 11-05 is the first bad day
+    const rows = rowsFrom("2026-11-01", 40, () => leaky);
+    expect(trailerAirStanding("tr-1", rows, "2026-11-20").leakSince).toBe("2026-11-05");
+    expect(trailerAirStanding("tr-1", rows, "2026-12-10").leakSince).toBe("2026-11-05");
+  });
+
+  it("a trailer that clears and goes bad again gets a new run, so a closed case is not the same signal", () => {
+    const rows = [...rowsFrom("2026-11-01", 10, () => leaky), ...rowsFrom("2026-11-11", 20, () => ({ ...quiet, litHookups: 1, refillsFinishedMin: [2] })), ...rowsFrom("2026-12-01", 10, () => leaky)];
+    const before = trailerAirStanding("tr-1", rows, "2026-11-10");
+    const after = trailerAirStanding("tr-1", rows, "2026-12-10");
+    expect(before.leakSince).toBe("2026-11-05");
+    // 12-08's window (11-25 … 12-08) is six 2-minute days and eight 40-minute ones: its median is 40, 12-07's is 2
+    expect(after.leakSince).toBe("2026-12-08");
+  });
+
+  it("'refill never finishes' has its own run, and rows after the day are ignored", () => {
+    const rows = rowsFrom("2026-11-01", 30, () => cutShort);
+    const st = trailerAirStanding("tr-1", rows, "2026-11-20");
+    expect(st).toMatchObject({ leakSince: null, refillNeverFinishesSince: "2026-11-10", asOfDay: "2026-11-20" });
+    expect(st.verdict.days).toBe(14);
+  });
+
+  it("no rows on or before the day is no verdict and no run", () => {
+    expect(trailerAirStanding("tr-1", rowsFrom("2026-12-01", 3, () => leaky), "2026-11-30")).toMatchObject({ verdict: { days: 0, leak: false }, leakSince: null, refillNeverFinishesSince: null });
   });
 });

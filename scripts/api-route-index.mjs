@@ -41,10 +41,14 @@ import { join } from "node:path";
 // 344 → 346 (D-ORC121, 2026-12-07): `POST /api/driver-consent/attest/plan` and `/attest` — the owner's statement, for the
 // carrier, that its company drivers already agreed to work texts and calls (`requireAdminOnly("drivers.consent-attestation")`).
 // An API token must never make that statement for the owner, so a section gate is the wrong door.
-// 346 → 348 (REPAIR-WORKER-PLAN RW-M2, 2026-12-07): `POST /api/broker-mail/list` and `/list/remove` — Settings › Mail
+// 346 → 349 (RW-W2, 2026-12-07): `PATCH /api/maintenance/repair-work-orders/:id`, `POST …/:id/approve` and `…/:id/reject`
+// behind `requireNamedPermission("maintenance.approve_work_orders")` (D-RW25). A named permission is a role's grant,
+// and a token narrowed below its role is refused (D-API18), as for home time and the full SSN: approving a repair
+// spend is a person's act, so a section gate is the wrong door.
+// 349 → 351 (REPAIR-WORKER-PLAN RW-M2, 2026-12-07): `POST /api/broker-mail/list` and `/list/remove` — Settings › Mail
 // reading's added mailboxes, behind the same `admin.settings.broker-mail` gate as that screen's four routes (Q-BM9:
 // the admin's alone). Choosing which Outlook mailboxes 360 reads is never a scoped token's act.
-const ROLE_GATED_CEILING = 348;
+const ROLE_GATED_CEILING = 351;
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const TARGET = join(ROOT, "docs/api/ROUTES.generated.md");

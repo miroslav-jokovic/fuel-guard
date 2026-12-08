@@ -57,6 +57,19 @@ export function isReleaseNight(now) {
 /** What the driver app ships: its own tree and the workspace packages it bundles (what a driver build bundles). */
 export const DRIVER_PATHS = ["apps/driver/", "packages/"];
 export const driverChanged = (files) => files.some((f) => DRIVER_PATHS.some((p) => f.startsWith(p)));
+/**
+ * D-BMR16 (BROKER-MAIL-READER-PLAN, security review 2026-12-08): the files that decide whose Outlook the mail
+ * gateway opens and what it may do there. While the production gateway signs in with the EFS registration's
+ * tenant-wide secret, a change to these is the one widening path the database cannot close, and GitHub cannot
+ * require the owner's review (one account writes and merges every PR; an author's own review never counts).
+ * So the release PR — which the owner approves before anything reaches production — names them at the top.
+ * Migrations are matched by name: a migration that rewrites a mailgw_* function under another name is missed,
+ * which is why every gateway migration so far is named for the gateway (0643, 0649, 0656, 0738, 0741).
+ */
+export const MAIL_READER_PATHS = ["apps/mail-gateway/", "infra/mail-gateway/", "packages/shared/src/brokerMailContract.ts"];
+export const mailReaderFilesIn = (files) =>
+  files.filter((f) => MAIL_READER_PATHS.some((p) => f.startsWith(p))
+    || /^supabase\/migrations\/\d{4}_.*(mail_gateway|mailgw|broker_mail|mail_reading).*\.sql$/.test(f)).sort();
 export const migrationsIn = (files) =>
   files.filter((f) => /^supabase\/migrations\/\d{4}_.+\.sql$/.test(f)).map((f) => f.split("/").pop()).sort();
 
@@ -75,7 +88,7 @@ export const AREAS = [
     api: ["efs", "fuel", "fuel-spend", "idle", "posted-prices", "anomalies", "routing"],
     web: ["fuel", "fuelCards", "fueling", "idle", "anomalies", "reconcile", "import"], plans: ["fuel"] },
   { id: "maintenance", title: "Maintenance and inventory",
-    api: ["maintenance", "fleetpal", "followups", "roadrepair"], web: ["maintenance", "inventory", "devices", "followUps"], packages: ["qr"], plans: ["maintenance"] },
+    api: ["maintenance", "fleetpal", "followups", "roadrepair", "overture"], web: ["maintenance", "inventory", "devices", "followUps"], packages: ["qr"], plans: ["maintenance"] },
   { id: "drivers", title: "Drivers, hiring and compliance",
     api: ["recruiting", "ads", "evidence", "psp", "roster", "hazmat", "performance", "document-reading", "inspections", "medstop", "training"],
     web: ["apply", "careers", "recruitment", "ads", "compliance", "drivers", "roster", "paper-intake", "hazmat", "legal", "drugAlcohol", "roadside", "training"],
@@ -150,8 +163,13 @@ export function prNumbers(subjects) {
 }
 
 /** The notes, markdown. `prs` is [{ number, title, area }], area an AREAS id. Pure. */
-export function renderNotes({ before, after, prs, migrations, driver }) {
+export function renderNotes({ before, after, prs, migrations, driver, mailReader = [] }) {
   const lines = [`Changes \`${before.slice(0, 7)}\` → \`${after.slice(0, 7)}\` — ${prs.length} pull request(s).`, ""];
+  if (mailReader.length) {
+    lines.push("**⚠ Mail reader changed — this decides whose Outlook 360 opens (D-BMR16). Read these before approving:**");
+    for (const f of mailReader) lines.push(`- \`${f}\``);
+    lines.push("");
+  }
   if (migrations.length) {
     lines.push("**⚠ Migrations — applied to production BEFORE the code (D-REL6):**");
     for (const m of migrations) lines.push(`- \`${m}\``);
@@ -266,7 +284,7 @@ function notes(before, after) {
     const area = AREAS.some((a) => a.id === label) ? label : prArea((pr.files ?? []).map((f) => f.path));
     return { number, title: pr.title, area };
   });
-  return renderNotes({ before: before || after, after, prs, migrations: migrationsIn(files), driver: driverChanged(files) });
+  return renderNotes({ before: before || after, after, prs, migrations: migrationsIn(files), driver: driverChanged(files), mailReader: mailReaderFilesIn(files) });
 }
 
 function selfTest() {
@@ -303,6 +321,13 @@ function selfTest() {
   eq("notes group PRs by area, in AREAS order, unknown area under Platform",
     grouped.split("\n").filter((l) => l.startsWith("**") || l.startsWith("- #")),
     ["**Driver app:** unchanged.", "**Fuel:**", "- #8 Idle", "**Dispatch and live map:**", "- #9 Map", "**Platform:**", "- #10 Odd"]);
+  eq("the mail reader's files are named, and nothing else is",
+    mailReaderFilesIn(["apps/mail-gateway/src/graphCalls.ts", "infra/mail-gateway/setup.sh", "supabase/migrations/0741_mail_gateway_owner_approval.sql",
+      "supabase/migrations/0740_breakdown_signal_sources.sql", "apps/api/src/modules/broker-mail/x.ts", "packages/shared/src/brokerMailContract.ts"]),
+    ["apps/mail-gateway/src/graphCalls.ts", "infra/mail-gateway/setup.sh", "packages/shared/src/brokerMailContract.ts", "supabase/migrations/0741_mail_gateway_owner_approval.sql"]);
+  const mail = renderNotes({ before: "a".repeat(40), after: "b".repeat(40), prs: [], migrations: [], driver: false, mailReader: ["apps/mail-gateway/src/x.ts"] });
+  eq("notes put a mail-reader change at the top, before anything else", mail.split("\n")[2].startsWith("**⚠ Mail reader changed") && mail.includes("`apps/mail-gateway/src/x.ts`"), true);
+  eq("…and say nothing when it is unchanged", md.includes("Mail reader"), false);
   eq("a file in a mapped api module", fileArea("apps/api/src/modules/fleetpal/sync.ts"), "maintenance");
   eq("a file in a mapped web feature", fileArea("apps/web/src/features/fuelCards/x.vue"), "fuel");
   eq("the driver app", fileArea("apps/driver/src/features/scanner/a.tsx"), "driver-app");

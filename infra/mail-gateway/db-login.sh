@@ -11,6 +11,17 @@
 #   bash infra/mail-gateway/db-login.sh <staging|production> seed         write the ONE config row (P1)
 #   bash infra/mail-gateway/db-login.sh <staging|production> on|off       switch the gateway on / off
 #   bash infra/mail-gateway/db-login.sh <staging|production> body on|off  body reading (Q-BMR9: day 4)
+#   bash infra/mail-gateway/db-login.sh <staging|production> approve       D-BMR16: the owner's approved list
+#   bash infra/mail-gateway/db-login.sh <staging|production> approve-off   …taken out of force (after IT scopes badge 2)
+#   bash infra/mail-gateway/db-login.sh <staging|production> secret-until YYYY-MM-DD|off   the workaround's end
+#
+# D-BMR16 WORKAROUND (0741): while the production gateway signs in with the EFS registration's tenant-wide
+# secret, Microsoft does not limit whose mail it opens; these three commands are the limit. `approve` takes
+# MAILGW_APPROVE_EMAILS (comma-separated, lower-case, each inside the gateway's mail domains) and REPLACES the
+# list — a dispatcher, a wrongly linked person or an admin-added mailbox off it is not read, and Settings ›
+# Mail reading shows a dispatcher off it as "Not approved". `secret-until` sets the date at which the
+# database switches the gateway off (at most 60 days ahead; needs the list). Both are written here, as the
+# postgres user, and nowhere else: no API code and no gateway function can change them.
 #
 # `seed` takes MAILGW_ORG_ID (the org's id), MAILGW_MAIL_DOMAINS (e.g. "silvicominc.com", Q-BMR10) and
 # MAILGW_EXCLUDE_EMAILS (Q-BMR11: linked dispatchers left out on purpose, comma-separated sign-in
@@ -43,9 +54,9 @@
 set -euo pipefail
 
 ENV_NAME="${1:?environment: staging or production}"
-MODE="${2:?mode: check | probe | probe-drop | login | seed | on | off | body}"
+MODE="${2:?mode: check | probe | probe-drop | login | seed | on | off | body | approve | approve-off | secret-until}"
 case "$ENV_NAME" in staging|production) ;; *) echo "unknown environment: $ENV_NAME" >&2; exit 2 ;; esac
-case "$MODE" in check|probe|probe-drop|login|seed|on|off|body) ;; *) echo "unknown mode: $MODE" >&2; exit 2 ;; esac
+case "$MODE" in check|probe|probe-drop|login|seed|on|off|body|approve|approve-off|secret-until) ;; *) echo "unknown mode: $MODE" >&2; exit 2 ;; esac
 
 ACCOUNT=891568748437
 export AWS_DEFAULT_REGION=us-west-2
@@ -92,7 +103,9 @@ say "environment $ENV_NAME, project $REF, pooler $POOLER_HOST"
 case "$MODE" in
 check)
   for r in mail_gateway mailgw_probe; do say "role $r: $(role_state "$r")   ([] = does not exist)"; done
-  say "config row: $(q "select org_id, enabled, body_reading, mail_domains, cardinality(excluded_user_ids) excluded, canary_result, disabled_reason from mail_gateway_config")"
+  say "config row: $(q "select org_id, enabled, body_reading, mail_domains, cardinality(excluded_user_ids) excluded, canary_result, disabled_reason, cardinality(approved_mailboxes) approved, secret_sign_in_until from mail_gateway_config")"
+  say "read now (D-BMR16 — compare with your approved list): $(q "select coalesce(array_agg(l.mailbox order by l.mailbox), '{}') from mail_gateway_config c, mailgw_mailbox_list(c.org_id) l")"
+  say "dispatchers NOT read for approval: $(q "select coalesce(array_agg(r.email order by r.email), '{}') from mail_gateway_config c, mailgw_mailbox_roster(c.org_id) r where r.reason = 'not_approved'")"
   for p in DATABASE_URL DATABASE_URL_PROBE; do
     if aws ssm describe-parameters --parameter-filters "Key=Name,Values=$PARAMS/$p" --query 'Parameters[0].LastModifiedDate' --output text | grep -qv None; then
       say "parameter $PARAMS/$p exists (value not read)"; else say "parameter $PARAMS/$p: none"; fi
@@ -169,6 +182,41 @@ on|off)
            returning enabled, canary_result, disabled_reason")
   [ "$out" != "[]" ] || { echo "no config row — run seed first" >&2; exit 4; }
   say "gateway: $out"
+  ;;
+approve)
+  emails="${MAILGW_APPROVE_EMAILS:?set MAILGW_APPROVE_EMAILS to the comma-separated mailboxes the gateway may read}"
+  [[ "$emails" =~ ^[a-z0-9._+-]+@[a-z0-9.-]+(,[a-z0-9._+-]+@[a-z0-9.-]+)*$ ]] || { echo "MAILGW_APPROVE_EMAILS: lower-case addresses, comma-separated, nothing else" >&2; exit 2; }
+  # One statement: every address inside the gateway's own mail domains, or nothing is written.
+  out=$(q "with want as (select distinct unnest(string_to_array('$emails', ',')) e)
+           update public.mail_gateway_config c
+              set approved_mailboxes = (select array_agg(e order by e) from want), updated_at = now()
+            where not exists (select 1 from want where split_part(e, '@', 2) <> all (select lower(d) from unnest(c.mail_domains) d))
+           returning cardinality(approved_mailboxes) approved")
+  [ "$out" != "[]" ] || { echo "nothing written: an address is outside the gateway's mail domains, or there is no config row" >&2; exit 4; }
+  say "approved: $out"
+  say "read from the next cycle: $(q "select coalesce(array_agg(l.mailbox order by l.mailbox), '{}') from mail_gateway_config c, mailgw_mailbox_list(c.org_id) l")"
+  say "dispatchers NOT read for approval: $(q "select coalesce(array_agg(r.email order by r.email), '{}') from mail_gateway_config c, mailgw_mailbox_roster(c.org_id) r where r.reason = 'not_approved'")"
+  ;;
+approve-off)
+  out=$(q "update public.mail_gateway_config set approved_mailboxes = null, updated_at = now() where secret_sign_in_until is null returning org_id")
+  [ "$out" != "[]" ] || { echo "refused: the secret sign-in still has a date — first '$0 $ENV_NAME secret-until off' (and setup.sh MAILGW_EFS_SECRET=off)" >&2; exit 4; }
+  say "approved list out of force: Microsoft's scope is the limit again"
+  ;;
+secret-until)
+  d="${3:-}"
+  if [ "$d" = off ]; then
+    say "secret sign-in date: $(q "update public.mail_gateway_config set secret_sign_in_until = null, updated_at = now() returning secret_sign_in_until")"
+    echo "  (a gateway still signing in with the secret now refuses every cycle — run setup.sh $ENV_NAME with MAILGW_EFS_SECRET=off)"
+  else
+    [[ "$d" =~ ^20[0-9]{2}-[01][0-9]-[0-3][0-9]$ ]] || { echo "secret-until YYYY-MM-DD | off" >&2; exit 2; }
+    # Noon Central on that day; never more than 60 days ahead — a workaround is renewed by a person, on purpose.
+    out=$(q "update public.mail_gateway_config set secret_sign_in_until = ('$d 12:00'::timestamp at time zone 'America/Chicago'), updated_at = now()
+             where ('$d 12:00'::timestamp at time zone 'America/Chicago') between now() and now() + interval '60 days'
+               and approved_mailboxes is not null
+           returning secret_sign_in_until")
+    [ "$out" != "[]" ] || { echo "nothing written: the date must be within the next 60 days, and the approved list must be set first ('approve')" >&2; exit 4; }
+    say "the database switches the gateway off at: $out"
+  fi
   ;;
 body)
   case "${3:-}" in on) v=true ;; off) v=false ;; *) echo "body on|off" >&2; exit 2 ;; esac
