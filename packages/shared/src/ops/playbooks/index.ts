@@ -7,3 +7,4 @@ export * from "./tires.js";
 export * from "./trailerTires.js";
 export * from "./tiresTools.js";
 export * from "./repairWorkOrders.js";
+export * from "./repairsSignals.js";
