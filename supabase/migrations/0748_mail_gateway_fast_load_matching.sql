@@ -9,19 +9,25 @@
 -- same first page and failed again ("Unexpected" in the gateway's log; the call never appears in
 -- pg_stat_statements, which counts only statements that finish).
 --
--- WHAT. Four expression indexes on exactly the expressions the door compares — `mailgw_norm_token` is
--- IMMUTABLE, so Postgres can index it — and the lookup asks each index for the message's tokens
--- (at most 50) instead. Same answer: a load still counts only when the org owns it and it was updated
+-- WHAT. Four expression indexes on the normalisation `mailgw_norm_token` applies, and the lookup asks each
+-- index for the message's tokens (at most 50) instead.
+--
+-- The indexes spell the normalisation out in built-ins rather than calling `mailgw_norm_token`. Postgres
+-- evaluates an index expression as whoever writes the row, and that function is executable by the
+-- `mail_gateway` login alone (0643), so indexing the function made every office user's load insert fail.
+-- The rls matrix caught it: "manager may create a load (dispatch write policy)". Same matches: the token
+-- side is `mailgw_norm_token`'s output, never null and always 4–64 characters, so equality with the bare
+-- normalised value implies the length rule too. Same answer: a load still counts only when the org owns it and it was updated
 -- in the last 45 days, and `v_hits` is still the set of tokens that matched such a load. The rest of
 -- the body is 0738's, unchanged.
 --
 -- The indexes are small (13k loads and their stops) and built inside this migration's transaction, so
 -- writers to `loads` / `load_stops` wait for well under a second, once.
 
-create index if not exists idx_loads_org_norm_ref on public.loads (org_id, public.mailgw_norm_token(ref));
-create index if not exists idx_loads_org_norm_pickup on public.loads (org_id, public.mailgw_norm_token(pickup_number));
-create index if not exists idx_loads_org_norm_consignee on public.loads (org_id, public.mailgw_norm_token(consignee_ref));
-create index if not exists idx_load_stops_org_norm_po on public.load_stops (org_id, public.mailgw_norm_token(po_number));
+create index if not exists idx_loads_org_norm_ref on public.loads (org_id, (upper(regexp_replace(coalesce(ref, ''), '[^A-Za-z0-9]', '', 'g'))));
+create index if not exists idx_loads_org_norm_pickup on public.loads (org_id, (upper(regexp_replace(coalesce(pickup_number, ''), '[^A-Za-z0-9]', '', 'g'))));
+create index if not exists idx_loads_org_norm_consignee on public.loads (org_id, (upper(regexp_replace(coalesce(consignee_ref, ''), '[^A-Za-z0-9]', '', 'g'))));
+create index if not exists idx_load_stops_org_norm_po on public.load_stops (org_id, (upper(regexp_replace(coalesce(po_number, ''), '[^A-Za-z0-9]', '', 'g'))));
 
 create or replace function public.mailgw_record_messages(p_cycle uuid, p_envelopes jsonb)
  RETURNS integer
@@ -63,21 +69,21 @@ begin
     select coalesce(array_agg(distinct m.load_id), '{}'), coalesce(array_agg(distinct m.tok), '{}')
       into v_loads, v_hits
       from (
-        select l.id, public.mailgw_norm_token(l.ref) from public.loads l
-         where l.org_id = v_org and public.mailgw_norm_token(l.ref) = any (v_tokens)
+        select l.id, upper(regexp_replace(coalesce(l.ref, ''), '[^A-Za-z0-9]', '', 'g')) from public.loads l
+         where l.org_id = v_org and upper(regexp_replace(coalesce(l.ref, ''), '[^A-Za-z0-9]', '', 'g')) = any (v_tokens)
            and l.updated_at > now() - interval '45 days'
         union all
-        select l.id, public.mailgw_norm_token(l.pickup_number) from public.loads l
-         where l.org_id = v_org and public.mailgw_norm_token(l.pickup_number) = any (v_tokens)
+        select l.id, upper(regexp_replace(coalesce(l.pickup_number, ''), '[^A-Za-z0-9]', '', 'g')) from public.loads l
+         where l.org_id = v_org and upper(regexp_replace(coalesce(l.pickup_number, ''), '[^A-Za-z0-9]', '', 'g')) = any (v_tokens)
            and l.updated_at > now() - interval '45 days'
         union all
-        select l.id, public.mailgw_norm_token(l.consignee_ref) from public.loads l
-         where l.org_id = v_org and public.mailgw_norm_token(l.consignee_ref) = any (v_tokens)
+        select l.id, upper(regexp_replace(coalesce(l.consignee_ref, ''), '[^A-Za-z0-9]', '', 'g')) from public.loads l
+         where l.org_id = v_org and upper(regexp_replace(coalesce(l.consignee_ref, ''), '[^A-Za-z0-9]', '', 'g')) = any (v_tokens)
            and l.updated_at > now() - interval '45 days'
         union all
-        select l.id, public.mailgw_norm_token(s.po_number) from public.load_stops s
+        select l.id, upper(regexp_replace(coalesce(s.po_number, ''), '[^A-Za-z0-9]', '', 'g')) from public.load_stops s
           join public.loads l on l.id = s.load_id and l.org_id = s.org_id
-         where s.org_id = v_org and public.mailgw_norm_token(s.po_number) = any (v_tokens)
+         where s.org_id = v_org and upper(regexp_replace(coalesce(s.po_number, ''), '[^A-Za-z0-9]', '', 'g')) = any (v_tokens)
            and l.updated_at > now() - interval '45 days'
       ) m(load_id, tok)
      where cardinality(v_tokens) > 0;
