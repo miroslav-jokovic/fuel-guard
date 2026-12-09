@@ -10,8 +10,15 @@
  *      anywhere back (`trailerAirStanding`). 0731 keeps every row, so that day never moves.
  * Both are paged past PostgREST's 1,000-row cap (`fetchAllPaged`), and both are org-scoped: the API reads with the
  * service role, which bypasses RLS.
+ *
+ * Kept for TRAILER_AIR_STANDINGS_TTL_MS per org and judged day (audit T1#9): the road worker's detector asks every five
+ * minutes, but the rows change only when `sync_trailer_air` runs (four times a day) and 0731 keeps every row, so a bad
+ * trailer's whole history was re-read 288 times a day for a fact that moves a few times. The sync forgets the org's
+ * entry when it writes (`forgetTrailerAirStandings`), so in its own process a new verdict shows at once; in another
+ * process within the hour. A failed read is never kept (`createTtlCache`).
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { createTtlCache } from "../../lib/ttlCache.js";
 import {
   fetchAllPaged,
   fetchAllPagedIn,
@@ -70,10 +77,22 @@ export interface TrailerAirStandingsRead {
   standings: TrailerAirStanding[];
 }
 
+export const TRAILER_AIR_STANDINGS_TTL_MS = 3_600_000;
+const standingsCache = createTtlCache<TrailerAirStandingsRead>(TRAILER_AIR_STANDINGS_TTL_MS);
+
+/** Called by the sync after it writes an org's rows, so the next read in this process judges them. */
+export function forgetTrailerAirStandings(orgId: string): void {
+  standingsCache.forget((key) => key.startsWith(`${orgId}:`));
+}
+
 export async function readTrailerAirStandings(admin: SupabaseClient, orgId: string, now: Date): Promise<TrailerAirStandingsRead> {
   const org = await admin.from("organizations").select("operating_hours").eq("id", orgId).maybeSingle();
   if (org.error) throw new Error(`organizations: ${org.error.message}`);
   const asOfDay = shiftDay(todayInZone(now, organizationTimezone(org.data?.operating_hours as object | null | undefined)), -1);
+  return standingsCache.get(`${orgId}:${asOfDay}`, () => standingsOn(admin, orgId, asOfDay));
+}
+
+async function standingsOn(admin: SupabaseClient, orgId: string, asOfDay: CalendarDay): Promise<TrailerAirStandingsRead> {
   const from = lastDaysStart(asOfDay, TRAILER_AIR_WINDOW_DAYS);
 
   const window = await fetchAllPaged<Record<string, unknown>>((a, b) =>

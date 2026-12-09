@@ -42,6 +42,7 @@ import { loadSamsaraToken } from "./lib/samsaraToken.js";
 import { samsaraFetch } from "./lib/samsaraHttp.js";
 import { orgsToSync, runOrgTier, startTier } from "./lib/tierRunner.js";
 import { NoSamsaraTokenError } from "./samsaraVehicleSync.js";
+import { forgetTrailerAirStandings } from "./trailerAirReads.js";
 
 /** Days re-derived on every run: today and yesterday. */
 export const TRAILER_AIR_REREAD_DAYS = 2;
@@ -217,6 +218,8 @@ export async function syncTrailerAir(admin: SupabaseClient, env: Env, orgId: str
   }
   result.lampTrailers = lampSeen.size;
   result.unmapped = unmappedSeen.size;
+  // New rows: the standings this process keeps for the org are now older than the table (trailerAirReads.ts).
+  forgetTrailerAirStandings(orgId);
   return result;
 }
 
