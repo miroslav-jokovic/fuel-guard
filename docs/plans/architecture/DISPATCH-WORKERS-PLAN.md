@@ -48,8 +48,8 @@ its own past mistakes: what it says now is what holds.
 **Owner direction, 2026-12-09, on starting:** *"Analyze and research and update plan with proper solutions to
 unblock Build 1."* Everything Build 1 waited for was taken to the code or to production the same day. What they
 answered is §1.8 and §2.6; what was decided on those answers is D-DSW95 – D-DSW101; and Build 1 starts with
-nobody. Of the two things it then waited for from the owner, the ruling on rate confirmations was given the
-same day, below; the one cost is still his (D-DSW101, §9).
+nobody. Of the two things it then waited for from the owner, both were given the
+same day, below (D-DSW101, §9).
 
 **Owner ruling, 2026-12-09, on rate confirmations.** Told that the ruling had three parts — whether 360 may
 take the PDF of a rate-confirmation e-mail from the seven dispatcher mailboxes it already reads and have the
@@ -60,6 +60,11 @@ only?"*, the owner answered: *"Yes, start now."* That rules Q-DSW2 and Q-DSW24 f
 for Shadow. He did not speak to how long a document is kept: the figure put with the question stands until he
 says otherwise (§17). Nothing wider is ruled — not showing a draft made from such a document to anyone, and not
 any other mailbox.
+
+**Owner ruling, 2026-12-09, on staging's size.** Asked: *"Do you approve staging one size larger, about $25 a
+month?"*, the owner answered: *"Yes, approve staging one size larger."* The staging server was changed from
+`t4g.medium` to `t4g.large` the same day (E50). That closes the first line of Q-DSW33; its second line — the
+spending ceiling, and production's size — is not ruled.
 
 **The zero-assumption rule of this file.** Every statement is one of three kinds and says which:
 **measured** (a number read from production or from code on a named day, with its method and its caveat),
@@ -602,8 +607,10 @@ Read on `be239de54`, 2026-12-09. Each of these was an unknown of §7 until that 
   equipment field on an order is filled on 5 orders in 2026 (`tools/mcleod-agent/queries.mjs:1070-1072`). A
   dispatcher's trucks are derived through two confirmed links (`mcleod/dispatchLinks.ts:27-64`) and filtered
   in the browser; no server function returns them.
-- **E50 — the staging server** is one `t4g.medium`, 4 GB. Over the eight days to 2026-12-08 it used 57 – 63%
-  on average and 70 – 76% at each day's peak: about 1 GB free at the worst hour.
+- **E50 — the staging server** was one `t4g.medium`, 4 GB, until 2026-12-09. Over the eight days to
+  2026-12-08 it used 57 – 63% on average and 70 – 76% at each day's peak: about 1 GB free at the worst hour.
+  On the owner's ruling it was changed that day to `t4g.large`, 8 GB — production's size — and came back
+  serving the same commit and schema. Its use at the new size is not measured yet.
 - **E51 — endorsements an applicant declared** stay on the application (`application_intakes.endorsements`,
   0376:115-120): a declaration has no start date, and nothing copies it to `certifications` at hire. The one
   endorsement paper an applicant can file is hazmat's.
@@ -1224,8 +1231,7 @@ or the question named.
   McLeod; the first outside source with its reader and broker checks; the market benchmarks that an outside
   posting is compared with. **Build 4, judgement:** JDG-1 and JDG-2 (D-DSW89). **Parked** — designed here and
   not started until Build 3 has met its bar: stage 2 (§13) beyond its read-only counts, the rest of
-  the market layer and its brief (§15), stages 3 and 4 (§14). The thin path comes first of all: before any unit is wired into a flow in its full form, each flow runs end to end against the simulators (D-DSW84) — in containers on a build machine, then on
-  staging once it has room (D-DSW93) — with the simplest honest
+  the market layer and its brief (§15), stages 3 and 4 (§14). The thin path comes first of all: before any unit is wired into a flow in its full form, each flow runs end to end against the simulators (D-DSW84) — in containers on a build machine, then on staging — with the simplest honest
   version of every unit — a document in, a draft, an approval, a simulated order, the read-back, the reconcile,
   an alarm — so that the joins between units are proven before the units are.
 - **D-DSW92. Coverage is measured before anything is shown.** A rule that fails closed on a missing fact is
@@ -1236,15 +1242,15 @@ or the question named.
   shown to dispatchers below the coverage the owner sets with the first week's figure in hand (Q-DSW36). The
   facts are filled where they belong — a trailer's type by DSW-P0b, a company rule per trailer type where a
   general rule has no data (D-DSW71) — and never by a default the code assumes.
-- **D-DSW93. The server is measured before the lane is added, and staging grows first.** Production is one
+- **D-DSW93. The server is measured before the lane is added, and staging grew first.** Production is one
   server with 8 GB, and its containers' limits already add up to more than that (E35). Over the eight days to
   2026-12-08 it used 48 – 49% on average and between 55% and 75% at each day's peak: about 2 GB free at the
-  worst hour, where a process that reads documents holds about 1.2 GB (E32). Staging is half that size and has
-  about 1 GB free at its worst hour (E50), so a document read does not fit there at all. DSW-R0 therefore
-  measures the reader's real peak first in a container on a build machine — it is a property of the code, not
-  of the server — and sets the lane's limit from it. Staging goes up one size before the thin path and the
-  drills run there. Production goes up one size only if the measured peak does not fit its 2 GB, and that is
-  put to the owner with the measurement (Q-DSW33).
+  worst hour, where a process that reads documents holds about 1.2 GB (E32). Staging was half that size, with
+  about 1 GB free at its worst hour, so a document read did not fit there at all; on the owner's ruling of
+  2026-12-09 it is now production's size (E50, Q-DSW33). DSW-R0 measures the reader's real peak first in a
+  container on a build machine — it is a property of the code, not of the server — and sets the lane's limit
+  from it. Production goes up one size only if the measured peak does not fit its 2 GB, and that is put to the
+  owner with the measurement (Q-DSW33 (2)).
 - **D-DSW94. Shadow needs no dispatcher; "on" is one dispatcher at a time.** Build 1 proves itself against what
   dispatchers key in McLeod, with nobody opening 360. A flow is switched on for a dispatcher — that dispatcher's
   trucks on the pilot list for flows A and C (E7, `tms_fleets`), the approval permission for flow B (Q-DSW20) —
@@ -1318,19 +1324,17 @@ or the question named.
   longest quiet stretch in office hours and outside them (U46). The lasting fix is a checkpoint after every
   read, as the roster has; it is the mirror's (O11), and it is a gate on showing anything outside office
   hours, where a quiet stretch can be hours long.
-- **D-DSW101. Build 1 starts with nobody, and waits for the owner on one cost.** Everything else it waited
-  for is answered above, or moved to the build where a person first relies on it: the architecture question
-  (D-DSW95, D-DSW96); the product inventory (X-14); the hours model's signature, the sender's verdict from the
-  mail headers (U50) and the company's authorities (U51) — each a gate on showing, not on running unseen; the
-  error rate the owner accepts (Q-DSW19), which ends Build 1 and does not start it; who is told when a worker
-  breaks (Q-DSW34) — a gate on the first write. Two things were the owner's. The ruling on rate
-  confirmations — that 360 may fetch them (Q-DSW2) and read them with the model (Q-DSW24) — he gave on
-  2026-12-09: yes, starting now, in Shadow only. What is left is one cost: staging one size larger
-  (Q-DSW33 (1)), without which staging cannot hold a document read; production's size is asked only if the
-  measured peak does not fit (Q-DSW33 (2)). Until it comes, everything that does not run on staging is built:
-  the lane, the flow record, the thin path on planted documents in containers, the readers, the rules, the
-  hours model with its replay, the rate-confirmation profile, the door for real rate confirmations, and both
-  flows in Shadow (§9).
+- **D-DSW101. Build 1 waits for nobody.** Everything it waited for is answered above, ruled, or moved to the
+  build where a person first relies on it: the architecture question (D-DSW95, D-DSW96); the product inventory
+  (X-14); the hours model's signature, the sender's verdict from the mail headers (U50) and the company's
+  authorities (U51) — each a gate on showing, not on running unseen; the error rate the owner accepts
+  (Q-DSW19), which ends Build 1 and does not start it; who is told when a worker breaks (Q-DSW34) — a gate on
+  the first write. Two things were the owner's, and he ruled both on 2026-12-09: 360 may fetch rate
+  confirmations (Q-DSW2) and read them with the model (Q-DSW24), starting now, in Shadow only; and staging is
+  one size larger (Q-DSW33 (1)), so it can hold a document read. Production's size is asked only if the
+  measured peak does not fit (Q-DSW33 (2)). Every step of Build 1 can be built and run: the lane, the flow
+  record, the thin path in containers and then on staging, the readers, the rules, the hours model with its
+  replay, the rate-confirmation profile, the door for real rate confirmations, and both flows in Shadow (§9).
 
 ---
 
@@ -1746,7 +1750,7 @@ writes the messages; the owner sends them. No host, login or address is written 
   named reads; restricting the key to one address; the token's lifetime and how it is revoked (D-DSW62); whether a key is bound to an address (D-DSW80); which
   field of an order can carry our own reference and be searched (D-DSW76); what
   an order needs for a stop — a location code or an address (U3).
-- **The owner:** first, what Build 1 still waits for — staging's size (Q-DSW33 (1), D-DSW101); then the rest
+- **The owner:** nothing for Build 1 (D-DSW101); the rest
   of Q-DSW1 – Q-DSW36 as each build reaches it; the go-live contact (API Kit Q-9);
   dispatcher logins and their McLeod links (M7), since an approval needs a person.
 
@@ -1767,11 +1771,11 @@ A step that adds a table is two merges on separate nights, the migration first (
 | **DSW-0b** | 0 | Load-source access requests (LS0), one per company; owner sends | — | — |
 | **DSW-0c** | 0 | Read-only answers we can get ourselves. **Done 2026-12-09** for U28, U41, U43, U49, U62 and the measurable halves of U12, U50, U54 and U57 (§1.8, §2.6); U26 and U31 – U33 the same day (§1.6). Left: U11 and U12's EDI count, only from the office network or the API, and not asked there while U24 is open (D-DSW15) | — | — |
 | **DSW-F0** | F | Platform groundwork: partition creation for any declared table; a purge that keeps up with a days-retention table; the health check on the oldest posting (D-DSW75, E28) | — | — |
-| **DSW-R0** | R | The `dispatch` lane and its container, with its claim loop; the reader's real peak and a child process's cost measured in a container first, and the lane's memory limit set from them inside the server's headroom (D-DSW60, D-DSW73, D-DSW93) | — | the rules of `docs/WORKER-DEPLOYMENT.md`; Q-DSW33 (1) before the lane runs on staging; Q-DSW33 (2) only if production must grow |
+| **DSW-R0** | R | The `dispatch` lane and its container, with its claim loop; the reader's real peak and a child process's cost measured in a container first, and the lane's memory limit set from them inside the server's headroom (D-DSW60, D-DSW73, D-DSW93) | — | the rules of `docs/WORKER-DEPLOYMENT.md`; Q-DSW33 (2) only if production must grow |
 | **DSW-R1** | R | Metric lines, alarms and the runbook (D-DSW83) | — | R0. Q-DSW34 before Build 3 |
 | **DSW-R2** | R | The simulator source and the simulator McLeod endpoint; the lane on in staging; the failure drills (D-DSW84) | — | R0 |
 | **DSW-R3** | R | The nightly reconcile and the restore procedure (D-DSW76) | CHK-18 | B2 |
-| **DSW-F2** | F | The thin path: each flow end to end against the simulators — first in containers on a build machine, then on staging once it has room (D-DSW93) — with the simplest honest version of every unit, before any unit is wired into a flow in its full form (D-DSW91). Its draft, approval and simulated order live in the flow record; it adds no table | stub versions only — among them ACT-3, ACT-5, ACT-6, CHK-13, CHK-14 and CHK-18, each built in full in its own step | F1; R2. It also measures the delay Q-DSW17 is ruled on (D-DSW96) |
+| **DSW-F2** | F | The thin path: each flow end to end against the simulators — first in containers on a build machine, then on staging — with the simplest honest version of every unit, before any unit is wired into a flow in its full form (D-DSW91). Its draft, approval and simulated order live in the flow record; it adds no table | stub versions only — among them ACT-3, ACT-5, ACT-6, CHK-13, CHK-14 and CHK-18, each built in full in its own step | F1; R2. It also measures the delay Q-DSW17 is ruled on (D-DSW96) |
 | **DSW-F1** | F | The unit contract (name, version, input, output or `unknownWhy`) and the flow record: three tables, row level security on, unit runs append-only (D-DSW16, 18, 19, 46, 75); the job that runs a flow (D-DSW27); the three flows' keys declared and read as D-DSW96 states; the tables in `loads` with their lifecycle (D-DSW95) | — | F0; R0 |
 | **DSW-E1** | F | The single-question test kit moved out of the ads module to a shared place, unchanged (EF2) | — | — |
 | **DSW-P0a** | P | The board's free time, put right: rest already taken is credited, and a team's two clocks are no longer added together (§2.3). Owned by the dispatch board plan (Q-DB4); this plan waits for it and does not build it (O4) | feeds RES-1, RES-3 | that plan's step |
@@ -1816,8 +1820,7 @@ A step that adds a table is two merges on separate nights, the migration first (
 
 | | Steps | Waits for |
 |---|---|---|
-| Nobody | DSW-E1; DSW-F0; DSW-R0 and its measurement in a container; DSW-R1; DSW-R2's simulators; DSW-F1; DSW-F2 in containers; DSW-S2a; DSW-S2 with the hours model and its replay; DSW-S0, then DSW-S4 on our own open loads; DSW-B1 on planted documents; DSW-B2; DSW-B0, then DSW-B3 on real rate confirmations (Q-DSW2 and Q-DSW24, ruled 2026-12-09); DSW-M0's per-rung count | — |
-| The owner, one cost | the lane on staging: DSW-R2's drills and DSW-F2's run there | Q-DSW33 (1) |
+| Nobody | DSW-E1; DSW-F0; DSW-R0 and its measurement in a container; DSW-R1; DSW-R2 with its drills on staging; DSW-F1; DSW-F2, in containers and then on staging; DSW-S2a; DSW-S2 with the hours model and its replay; DSW-S0, then DSW-S4 on our own open loads; DSW-B1 on planted documents; DSW-B2; DSW-B0, then DSW-B3 on real rate confirmations (Q-DSW2 and Q-DSW24, ruled 2026-12-09); DSW-M0's per-rung count | — |
 | The owner, before anything is shown | DSW-B4 and DSW-S5 (Q-DSW5, Q-DSW7, Q-DSW16, Q-DSW19, Q-DSW20, Q-DSW23, Q-DSW25, Q-DSW29, Q-DSW31, Q-DSW36; U51; Q-DSW21 for an outside posting) | those questions |
 | The safety office and the dispatch manager, before anything is shown | the hours model's signature with its replay in hand (Q-DSW26); the company rules of D-DSW71 | U52, U59 |
 | The coordinator of the orchestrator plan | before Build 2: a flow's switch and what carries its acts (Q-DSW17). Later: the two judges (DSW-J1, DSW-J2) and where the three flows are listed | Q-DSW17; EF1, EF4 and EF10 as steps there |
@@ -1838,13 +1841,13 @@ designed in its own step first.
 
 **What two weeks cannot contain, whatever we build:** any McLeod write (U1, U6, U24 and a proving run), and
 any search on a source that has not given us a credential. The owner's "couple of weeks" can hold the first row
-of that table whole, and — with the one cost in its first days — the thin path on staging and the start of
+of that table whole, the thin path on staging among it, and the start of
 both Shadow runs. How long Shadow then runs is arithmetic on the error rate he accepts (D-DSW90): two to three
 weeks for the looser bar at today's mail. It is not a date this plan can give for Build 2, and Build 3 waits
 on parties who have not answered.
 
 **The order inside Build 1, and why.** The lane with its measurement (R0), the groundwork (F0) and the flow
-record (F1) first, then the simulators (R2), so that the thin path (F2) can run the day staging has room: the
+record (F1) first, then the simulators (R2), so that the thin path (F2) can run on staging as soon as the lane is there: the
 joins are proven before any unit is deep. Beside them: S2a's readers with their measurement of U27, whose
 number says which data gaps leave trucks with nothing shown; then S2's pure rules and the hours model, whose
 replay against loads really hauled since April is the first proof that the rules agree with what the fleet
@@ -1893,7 +1896,7 @@ there. A rule's correctness is checked by replay in CI; a flow's, by Shadow in p
 | Q-DSW30 | This repository is public. The plan names the brokers we haul most for with their share of our freight (M6), our customer concentration (M13), rate movement (M11) and people by name. A forger learns which broker to imitate. | Keep the names of load sources, because the plan is about their APIs; replace shares and concentration with ranges; the owner rules on the people's names, which other plans in this repository also carry. |
 | Q-DSW31 | How fast is "fast"? Three targets: from a dispatcher asking to proposals on screen; from a rate confirmation arriving to its draft; from approval to the write starting, and when an unsent approval lapses. Nothing is measured yet (U25, U60, U61). | Starting targets to be confirmed or changed by Shadow's first week, for nine times in ten: one minute; three minutes; ten seconds, lapsing at one minute. |
 | Q-DSW32 | Point-in-time recovery for the database (+$100 a month) before the first real McLeod write? Without it a restore can lose a day of approvals while McLeod keeps the orders (D-DSW76). The owner's own trigger for buying it — evidence written in-app that no vendor can re-send — is met by approvals. | Yes, before DSW-B7. The nightly reconcile is built either way. |
-| Q-DSW33 | Two things. (1) Now: staging one server size larger, so that the thin path and the drills can read a document there — about $25 a month more at Amazon's list price for the region, read 2026-12-09 (E50, D-DSW93). (2) Later: the monthly ceiling for what these flows spend — model calls, routing, load-board seats, and production one size larger, about $49 a month, only if the reader's measured peak does not fit. The platform's whole target is $250 a month (E29). | (1) Yes. (2) Set as each build's first week of Shadow puts its measured daily figures on the table (D-DSW78); until then each spender runs under its own cap. |
+| Q-DSW33 | Two things. (1) Now: staging one server size larger, so that the thin path and the drills can read a document there — about $25 a month more at Amazon's list price for the region, read 2026-12-09 (E50, D-DSW93). (2) Later: the monthly ceiling for what these flows spend — model calls, routing, load-board seats, and production one size larger, about $49 a month, only if the reader's measured peak does not fit. The platform's whole target is $250 a month (E29). | (1) **Ruled 2026-12-09: yes**, and done the same day (E50). (2) Set as each build's first week of Shadow puts its measured daily figures on the table (D-DSW78); until then each spender runs under its own cap. |
 | Q-DSW34 | Who is told when a dispatch worker breaks, in office hours and after them? Alarms go to one e-mail address today and nobody is on call. | A named person in office hours for everything; after hours only a write whose outcome is unknown, which waits for the morning unless the owner says otherwise. Needed before the first write (Build 3); until then alarms go where they go today. |
 | Q-DSW35 | May the second company in production be the canary for flow B before our own trucks? | The owner's; it depends on what that company is used for. |
 | Q-DSW36 | What share of free trucks must a flow be able to serve before it is shown to dispatchers? Today the records serve about one truck in five (M26), almost all of the gap being the trailer's type. | Set with Shadow's first week in hand. Until the trailer type is fixed (DSW-P0b), nothing of flow A is shown: a board where four trucks in five say nothing teaches dispatchers not to look. |
