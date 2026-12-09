@@ -2,6 +2,7 @@
 export {
   detectRepairSignals,
   type BreakdownSignalInput,
+  type BreakdownSignalRefusal,
   type BreakdownSignalResult,
   type RepairsDetectorDeps,
   type RepairsDetectorResult,

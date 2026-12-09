@@ -130,25 +130,91 @@ describe("repairs detector (RW-R1b)", () => {
   });
 });
 
-describe("repairs detector readers (RW-R1b)", () => {
-  it("every query the real readers make is scoped to the org", async () => {
-    const rec = createSupabaseRecorder({
-      tables: {
-        samsara_warnings: [{ id: "w-1", source: "lamp", source_key: "k", kind: "lamp_stop", subject_kind: "truck", vehicle_samsara_id: "sam-truck-1",
-          trailer_samsara_id: null, driver_samsara_id: null, unit_name: "101", driver_name: null, label: "Red STOP lamp on",
-          happened_at: "2026-12-07T15:00:00Z", ended_at: null, still_active: true, samsara_url: null, detail: {}, updated_at: "2026-12-07T15:05:00Z" }],
-        vehicles: [{ id: TRUCK, samsara_vehicle_id: "sam-truck-1", unit_number: "101", assigned_driver_id: null }],
-        trailers: [],
-        drivers: [],
-      },
-      rpc: { org_module_enabled: true },
-    });
-    const store = { readSwitches: async (orgId: string, key: string) => { expect([orgId, key]).toEqual([ORG, "repairs"]); return switches(); } };
-    const opened: BreakdownSignalInput[] = [];
-    const r = await detectRepairSignals({ ...repairsDetectorReaders(rec.client, store), openFromSignal: async (_o, _p, i) => { opened.push(i); return { id: "bd-1", created: true, recorded: true }; } }, ORG);
-    expect(r).toMatchObject({ signals: 1, opened: 1 });
-    expect(opened[0]).toMatchObject({ vehicle_id: TRUCK, opened_from: "stop_lamp" });
-    expect(rec.rpcs()).toEqual([{ fn: "org_module_enabled", args: { p_org: ORG, p_module: "roadrepair" } }]);
+// RW-R1d: the real readers and roadrepair's real door (`openBreakdownAsPolicy`, D-RW39) against the recorder, one
+// test per source. What the database does with the call (open, event, or nothing on a closed case's source) is
+// 0740's and 0746's matrices; what these pin is that each source reaches the door with the right unit, origin and
+// replay key, under policy:repairs, and that every read and the RPC are the org's own.
+const TRAILER = "trl-1";
+const stored = (over: Record<string, unknown>) => ({
+  id: "w-1", source: "lamp", source_key: "k", kind: "lamp_stop", subject_kind: "truck", vehicle_samsara_id: "sam-truck-1",
+  trailer_samsara_id: null, driver_samsara_id: null, unit_name: "101", driver_name: null, label: "Red STOP lamp on",
+  happened_at: "2026-12-07T15:00:00Z", ended_at: null, still_active: true, samsara_url: null, detail: {}, updated_at: "2026-12-07T15:05:00Z",
+  ...over,
+});
+function recorded(warnings: Record<string, unknown>[], door: unknown = { id: "bd-1", created: true, recorded: true }) {
+  const rec = createSupabaseRecorder({
+    tables: {
+      samsara_warnings: warnings,
+      vehicles: [
+        { id: TRUCK, samsara_vehicle_id: "sam-truck-1", unit_number: "101", assigned_driver_id: null },
+        { id: PAIRED_TRUCK, samsara_vehicle_id: "sam-truck-2", unit_number: "102", assigned_driver_id: null },
+      ],
+      trailers: [{ id: TRAILER, samsara_asset_id: "sam-trailer-1", unit_number: "T-1", assigned_vehicle_id: PAIRED_TRUCK }],
+      drivers: [],
+    },
+    rpc: { org_module_enabled: true, open_breakdown_as_policy: door },
+  });
+  const store = { readSwitches: async (orgId: string, key: string) => { expect([orgId, key]).toEqual([ORG, "repairs"]); return switches(); } };
+  return { rec, deps: repairsDetectorReaders(rec.client, store) };
+}
+const doorCalls = (rec: ReturnType<typeof createSupabaseRecorder>) => rec.rpcs().filter((c) => c.fn === "open_breakdown_as_policy");
+
+describe("repairs detector, real readers and door (RW-R1d)", () => {
+  it("a stop lamp reaches the door as the truck's stop_lamp signal, keyed by its warning row, and every query is the org's", async () => {
+    const codes = [{ module: 0, moduleName: "Engine #1", spn: 520192, fmi: 31, description: null, fmiDescription: null, makerSpecific: true, occurrences: 2 }];
+    const { rec, deps } = recorded([stored({ detail: { codes } })]);
+    expect(await detectRepairSignals(deps, ORG)).toMatchObject({ signals: 1, opened: 1, refused: 0 });
+    expect(doorCalls(rec)).toEqual([{ fn: "open_breakdown_as_policy", args: {
+      p_org: ORG, p_policy: "policy:repairs",
+      p_input: { unit_kind: "truck", vehicle_id: TRUCK, opened_from: "stop_lamp",
+        signal: { source_kind: "samsara_warning", source_id: "w-1", at: "2026-12-07T15:00:00.000Z",
+          facts: { codes: [{ module: 0, moduleName: "Engine #1", spn: 520192, fmi: 31, description: null, fmiDescription: null, makerSpecific: true }] } } },
+    } }]);
+    expect(rec.rpcs().map((c) => c.fn)).toEqual(["org_module_enabled", "open_breakdown_as_policy"]);
     expectOrgScoped(rec, ORG);
+  });
+
+  it("a truck's open DVIR defect reaches the door as the truck's dvir signal", async () => {
+    const { rec, deps } = recorded([stored({ id: "w-d1", source: "dvir", kind: "dvir_open", label: "Air leak" })]);
+    expect(await detectRepairSignals(deps, ORG)).toMatchObject({ signals: 1, opened: 1 });
+    expect(doorCalls(rec)[0]!.args).toMatchObject({ p_org: ORG, p_policy: "policy:repairs",
+      p_input: { unit_kind: "truck", vehicle_id: TRUCK, opened_from: "dvir", signal: { source_kind: "samsara_warning", source_id: "w-d1", facts: {} } } });
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("a trailer's open DVIR defect reaches the door as the trailer's, with no truck named", async () => {
+    const { rec, deps } = recorded([stored({ id: "w-d2", source: "dvir", kind: "dvir_open", subject_kind: "trailer", vehicle_samsara_id: null, trailer_samsara_id: "sam-trailer-1" })]);
+    expect(await detectRepairSignals(deps, ORG)).toMatchObject({ signals: 1, opened: 1 });
+    const input = (doorCalls(rec)[0]!.args as { p_input: Record<string, unknown> }).p_input;
+    expect(input).toMatchObject({ unit_kind: "trailer", trailer_id: TRAILER, opened_from: "dvir", signal: { source_id: "w-d2" } });
+    expect(input).not.toHaveProperty("vehicle_id");
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("⚠ the door's answer for a source already on a case — open, or closed by a person (0746) — is counted unchanged, nothing more", async () => {
+    const { deps } = recorded([stored({})], { id: "bd-closed", created: false, recorded: false });
+    expect(await detectRepairSignals(deps, ORG)).toMatchObject({ signals: 1, opened: 0, added: 0, unchanged: 1 });
+  });
+
+  it("⚠ a refusal for one signal (BD001: the unit left the org) is counted and the other signals still reach the door", async () => {
+    let n = 0;
+    // The door answers BD001 for the first signal and opens a case for the second, in call order.
+    const rec2 = createSupabaseRecorder({
+      tables: { samsara_warnings: [stored({ id: "w-1" }), stored({ id: "w-d1", source: "dvir", kind: "dvir_open" })],
+        vehicles: [{ id: TRUCK, samsara_vehicle_id: "sam-truck-1", unit_number: "101", assigned_driver_id: null }], trailers: [], drivers: [] },
+      rpc: (fn) => fn === "org_module_enabled" ? true
+        : (n++ === 0 ? { error: { code: "BD001", message: "not_found" } } : { id: "bd-1", created: true, recorded: true }),
+    });
+    const real = repairsDetectorReaders(rec2.client, { readSwitches: async () => switches() });
+    expect(await detectRepairSignals(real, ORG)).toMatchObject({ signals: 2, refused: 1, opened: 1 });
+    expect(doorCalls(rec2)).toHaveLength(2);
+  });
+
+  it("a fault from the door (not a SQLSTATE refusal) throws — the warning desk logs it and its pass goes on", async () => {
+    const rec = createSupabaseRecorder({
+      tables: { samsara_warnings: [stored({})], vehicles: [{ id: TRUCK, samsara_vehicle_id: "sam-truck-1", unit_number: "101", assigned_driver_id: null }], trailers: [], drivers: [] },
+      rpc: (fn) => (fn === "org_module_enabled" ? true : { error: { code: "57014", message: "statement timeout" } }),
+    });
+    await expect(detectRepairSignals(repairsDetectorReaders(rec.client, { readSwitches: async () => switches() }), ORG)).rejects.toThrow(/statement timeout/);
   });
 });

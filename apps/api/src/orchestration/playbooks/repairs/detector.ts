@@ -1,6 +1,8 @@
 // The road worker's detectors (REPAIR-WORKER-PLAN RW-R1b, D-RW15): every still-active red STOP lamp and open DVIR
 // defect opens, or adds one event to, its unit's ONE breakdown case — through 0740's `open_breakdown_as_policy`,
-// as `policy:repairs`. Which warnings are signals, and what the case keeps of each, is shared's `repairsSignals.ts`.
+// as `policy:repairs` (v2 since 0746: a source already on ANY of the unit's cases, closed included, writes nothing — a
+// person's close stands, D-RW38). Which warnings are signals, and what the case keeps of each, is shared's
+// `repairsSignals.ts`. RW-R1d wires it into the warning desk's five-minute pass (`warningDesk.ts`).
 //
 // ── SWITCHED OFF, THREE WAYS ──────────────────────────────────────────────────────────────────────────────
 // A case opened here is a write people act on, so it is an ACT, never a watch (D-ORC50: Shadow writes nothing).
@@ -9,9 +11,9 @@
 //      and holdout lists (`effectiveMode`, the runner's own rule) — `act`, at `reversible` risk: a case a person
 //      closes as "not needed" is undone;
 //   2. the `roadrepair` module for the org (0682, off) — the module whose screens show the case;
-//   3. the door itself (`openFromSignal`), which is lane S's `roadrepair` export and is handed in, not imported:
-//      `breakdowns` is roadrepair's table (docs/ARCHITECTURE.md), and its door's TypeScript belongs beside
-//      `open_breakdown`'s (roadrepair/breakdowns.ts). See the RW-R1b log's BLOCKED-ON list.
+//   3. the door itself (`openFromSignal`): roadrepair's `openBreakdownAsPolicy` (D-RW39), handed in by the readers
+//      so the tests can record it. `breakdowns` is roadrepair's table (docs/ARCHITECTURE.md). A refusal for one
+//      signal (a unit deleted between the read and the write: BD001) is counted and the pass goes on; a fault throws.
 // No `repairs` playbook is declared yet (RW-R3), so nothing can save its mode as `act`: the detector ships off.
 //
 // ── WHICH VEHICLE A SIGNAL'S MODE IS JUDGED ON ───────────────────────────────────────────────────────────────
@@ -34,7 +36,7 @@ import {
 } from "@silvicom/shared";
 import type { OpsSwitches } from "../../../modules/ops/index.js";
 
-/** What 0740's door takes (`open_breakdown_as_policy` p_input) and returns. */
+/** What 0740's door takes (`open_breakdown_as_policy` p_input — roadrepair's `BreakdownPolicyInput`) and returns. */
 export interface BreakdownSignalInput {
   unit_kind: "truck" | "trailer";
   vehicle_id?: string;
@@ -46,6 +48,12 @@ export interface BreakdownSignalResult {
   id: string;
   created: boolean;
   recorded: boolean;
+}
+/** The door's refusal by SQLSTATE (roadrepair's `BreakdownFailure`). */
+export interface BreakdownSignalRefusal {
+  status: number;
+  code: string;
+  message: string;
 }
 
 export interface RepairsDetectorDeps {
@@ -59,8 +67,8 @@ export interface RepairsDetectorDeps {
     trucksBySamsaraId: ReadonlyMap<string, { id: string }>;
     trailersBySamsaraId: ReadonlyMap<string, { id: string; vehicleId: string | null }>;
   }>;
-  /** 0740's door, as lane S's roadrepair export (BLOCKED-ON in the RW-R1b log). */
-  openFromSignal(orgId: string, policy: string, input: BreakdownSignalInput): Promise<BreakdownSignalResult>;
+  /** The detectors' door, roadrepair's `openBreakdownAsPolicy` (0740 + 0746, D-RW39). */
+  openFromSignal(orgId: string, policy: string, input: BreakdownSignalInput): Promise<BreakdownSignalResult | BreakdownSignalRefusal>;
 }
 
 export interface RepairsDetectorResult {
@@ -70,8 +78,10 @@ export interface RepairsDetectorResult {
   opened: number;
   /** A new event on the unit's open case. */
   added: number;
-  /** Already on the unit's open case: nothing written. */
+  /** Already on one of the unit's cases, open or closed (0746): nothing written. */
   unchanged: number;
+  /** Refused by the door (its SQLSTATE answer); counted, and the pass goes on. */
+  refused: number;
   /** Would have opened or added, in a mode below `act` for its truck. */
   wouldOpen: number;
   /** A Samsara id the roster does not hold ("783 - OLD"): no case can name it. */
@@ -79,7 +89,7 @@ export interface RepairsDetectorResult {
 }
 
 const empty = (skipped: RepairsDetectorResult["skipped"]): RepairsDetectorResult =>
-  ({ skipped, signals: 0, opened: 0, added: 0, unchanged: 0, wouldOpen: 0, unknownUnit: 0 });
+  ({ skipped, signals: 0, opened: 0, added: 0, unchanged: 0, refused: 0, wouldOpen: 0, unknownUnit: 0 });
 
 export async function detectRepairSignals(d: RepairsDetectorDeps, orgId: string): Promise<RepairsDetectorResult> {
   const sw = await d.readSwitches(orgId);
@@ -119,7 +129,8 @@ export async function detectRepairSignals(d: RepairsDetectorDeps, orgId: string)
       opened_from: s.openedFrom,
       signal: { source_kind: s.source.kind, source_id: s.source.id, at: s.at, facts: s.facts },
     });
-    if (r.created) out.opened += 1;
+    if (!("id" in r)) out.refused += 1;
+    else if (r.created) out.opened += 1;
     else if (r.recorded) out.added += 1;
     else out.unchanged += 1;
   }
