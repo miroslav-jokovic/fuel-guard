@@ -121,6 +121,15 @@ later without the features above noticing.
   store for each one. **D-S360-9: a breakdown is its own case, reachable from Dispatch and Maintenance; it
   ranks only on data Silvicom may keep and puts no AI in the critical path.** Plan:
   `docs/plans/maintenance/REPAIR-SEARCH-PLAN.md`; provider and licence research beside it.
+- **Dispatch workers: find the load, plan the truck, key the order** — the owner's direction, 2026-12-08
+  ("search loads, plan trucks and drivers, create loads in McLeod"), and his confirmation the same day that
+  360 creates and assigns loads in McLeod with the dispatcher approving each one. Three flows of small
+  single-job workers under the operations orchestrator's switches. Each runs unseen against what dispatchers
+  really did before anything is shown, and is built in four stages: unseen, shown to pilot dispatchers,
+  writing to McLeod and searching outside sources, then AI judgement. **D-S360-10: load sourcing, truck
+  planning and order creation are one feature; code checks and ranks, a model reads documents and may later
+  reorder what code already passed, and a person approves every order before McLeod is written.** Plan:
+  `docs/plans/architecture/DISPATCH-WORKERS-PLAN.md`.
 - **Roadside inspection challenges (DataQs)** — the owner's go, 2026-10-10. FMCSA's public open data
   holds **1,390** roadside inspections for USDOT 1864495 (2023-10-11 → 2026-10-07): 1,422 violations,
   230 out-of-service inspections, and 741 violations in the current SMS snapshot. Nothing in the
