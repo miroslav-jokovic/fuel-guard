@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+import type { BreakdownDetail } from "@silvicom/shared";
+import { loadEnv } from "../../../env.js";
+import { createSupabaseRecorder, expectOrgScoped } from "../../../testing/supabaseRecorder.js";
+import { gatherRepairsFacts, repairsGatherReaders, type RepairsGatherDeps } from "./gather.js";
+
+// RW-R2 (D-RW12): one case's research facts, read from the owners' existing readers. What this pins: a truck's
+// facts come from its own readers, a trailer's truck-bound facts say "not known" (no trailer → truck reader is
+// exported), a reader that throws is that tool's "not known" and never the turn's failure, and every query the
+// real readers make is the org's own. Synthetic ids only.
+
+const ORG = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+const CASE = "33333333-4444-4555-8666-777777777777";
+const TRUCK = "22222222-3333-4444-8555-666666666666";
+const TRAILER = "44444444-5555-4666-8777-888888888888";
+const NOW = new Date("2026-12-08T18:00:00.000Z");
+const code = { module: 0, moduleName: "Engine #1", spn: 520192, fmi: 31, description: null, fmiDescription: null, makerSpecific: true };
+
+const theCase = (over: Partial<BreakdownDetail> = {}): BreakdownDetail => ({
+  id: CASE, unitKind: "truck", vehicleId: TRUCK, trailerId: null, status: "open", openedFrom: "stop_lamp", openedByPolicy: "policy:repairs",
+  problemChips: [], problemNote: null, canMove: null, loaded: null, hazmat: null, reeferRunning: null, origin: null, chosenShopId: null,
+  fleetpalWorkOrderId: null, closeReason: null, closedAt: null, version: 1, createdAt: "2026-12-08T17:00:00.000Z", updatedAt: "2026-12-08T17:30:00.000Z",
+  events: [
+    { id: "e1", kind: "opened", fromStatus: null, toStatus: "open", actorId: null, policy: "policy:repairs", at: "2026-12-08T17:00:00.000Z",
+      payload: { opened_from: "stop_lamp", signal: { source_kind: "samsara_warning", source_id: "w-1", at: "2026-12-08T16:58:00.000Z", facts: { codes: [code] } } } },
+    { id: "e2", kind: "signal", fromStatus: "open", toStatus: "open", actorId: null, policy: "policy:repairs", at: "2026-12-08T17:30:00.000Z",
+      payload: { opened_from: "dvir", signal: { source_kind: "samsara_warning", source_id: "w-2", facts: {} } } },
+  ],
+  ...over,
+});
+
+function fake(over: Partial<RepairsGatherDeps> = {}): RepairsGatherDeps {
+  return {
+    readCase: async () => theCase(),
+    readTruck: async () => ({ unitNumber: "101", driver: { id: "drv-1", name: "A. Driver" }, odometerMiles: 412000 }),
+    readPosition: async () => ({ lat: 41.5, lng: -88.1, place: "Joliet, IL", speedMph: 0, engine: "Off", sampledAt: "2026-12-08T17:59:30.000Z" }),
+    readHos: async () => ({ linked: true, hos: { status: "onDuty", driveRemainingMs: 18_000_000, shiftRemainingMs: 25_200_000, cycleRemainingMs: null, breakRemainingMs: null, fetchedAt: "2026-12-08T17:55:00.000Z" } }),
+    readLoad: async () => ({ ref: "L-1", reefer: true, hazmat: false, leftFirstStopAt: "2026-12-08T09:00:00.000Z", nextStop: null }),
+    readShop: async () => ({ openWorkOrders: [], openDefects: [], pm: [], odometerMiles: 412000 }),
+    readRepairs: async () => ({ orders: [], codesKnown: true }),
+    ...over,
+  };
+}
+
+describe("repairs research gather (RW-R2)", () => {
+  it("a truck's case: its codes from the signals that carried them, and each source from its own reader", async () => {
+    const f = (await gatherRepairsFacts(fake(), ORG, CASE, NOW))!;
+    expect(f.unit).toEqual({ kind: "truck", id: TRUCK, unitNumber: "101" });
+    expect(f.codes).toEqual([{ at: "2026-12-08T16:58:00.000Z", codes: [code], codesOmitted: 0 }]);
+    expect(f.hos).toMatchObject({ driverName: "A. Driver", driveLeftMin: 300, shiftLeftMin: 420, cycleLeftMin: null });
+    expect(f.load).toMatchObject({ ref: "L-1", reefer: true });
+    expect(f.gatheredAt).toBe(NOW.toISOString());
+  });
+
+  it("⚠ a trailer's position, hours and load say they are not known — never guessed from a GPS pairing — and no truck reader is asked", async () => {
+    const asked: string[] = [];
+    const d = fake({
+      readCase: async () => theCase({ unitKind: "trailer", vehicleId: null, trailerId: TRAILER }),
+      readTruck: async () => { asked.push("truck"); return null; },
+      readPosition: async () => { asked.push("position"); return null; },
+      readHos: async () => { asked.push("hos"); return { linked: false, hos: null }; },
+      readLoad: async () => { asked.push("load"); return null; },
+    });
+    const f = (await gatherRepairsFacts(d, ORG, CASE, NOW))!;
+    for (const k of ["position", "hos", "load"] as const) expect(f[k]).toMatchObject({ unknownWhy: expect.stringContaining("no reader from a trailer") });
+    expect(asked).toEqual([]);
+    expect(f.unit).toEqual({ kind: "trailer", id: TRAILER, unitNumber: null });
+  });
+
+  it("each missing source names why: no driver, a driver with no Samsara id, no position, no load", async () => {
+    expect((await gatherRepairsFacts(fake({ readTruck: async () => ({ unitNumber: "101", driver: null, odometerMiles: null }) }), ORG, CASE, NOW))!.hos)
+      .toEqual({ unknownWhy: "no driver is assigned to the truck on the roster" });
+    expect((await gatherRepairsFacts(fake({ readHos: async () => ({ linked: false, hos: null }) }), ORG, CASE, NOW))!.hos)
+      .toEqual({ unknownWhy: "the assigned driver has no Samsara id, so there is no hours clock" });
+    expect((await gatherRepairsFacts(fake({ readPosition: async () => null }), ORG, CASE, NOW))!.position).toEqual({ unknownWhy: "the truck has no position on record" });
+    expect((await gatherRepairsFacts(fake({ readLoad: async () => null }), ORG, CASE, NOW))!.load).toEqual({ unknownWhy: "the truck is on no load in McLeod" });
+  });
+
+  it("⚠ a reader that throws is that tool's 'not known', and the rest of the turn's facts still arrive", async () => {
+    const f = (await gatherRepairsFacts(fake({ readShop: async () => { throw new Error("statement timeout"); } }), ORG, CASE, NOW))!;
+    expect(f.shop).toEqual({ unknownWhy: "the shop record could not be read just now (statement timeout)" });
+    expect(f.position).toMatchObject({ lat: 41.5 });
+  });
+
+  it("a case that is not this org's gathers nothing", async () => {
+    expect(await gatherRepairsFacts(fake({ readCase: async () => null }), ORG, CASE, NOW)).toBeNull();
+  });
+
+  it("the real readers: every query is the org's own, and an unmatched FleetPal unit says so", async () => {
+    const rec = createSupabaseRecorder({
+      tables: {
+        breakdowns: [{ id: CASE, org_id: ORG, unit_kind: "truck", vehicle_id: TRUCK, trailer_id: null, status: "open", opened_from: "stop_lamp", opened_by_policy: "policy:repairs",
+          problem_chips: [], problem_note: null, can_move: null, loaded: null, hazmat: null, reefer_running: null, origin_lat: null, origin_lng: null, origin_source: null, origin_at: null,
+          chosen_shop_id: null, fleetpal_work_order_id: null, close_reason: null, closed_at: null, version: 1, created_at: "2026-12-08T17:00:00Z", updated_at: "2026-12-08T17:00:00Z" }],
+        breakdown_events: [{ id: "e1", org_id: ORG, breakdown_id: CASE, kind: "opened", from_status: null, to_status: "open", actor_id: null, policy: "policy:repairs",
+          payload: { opened_from: "stop_lamp", signal: { source_kind: "samsara_warning", source_id: "w-1", facts: { codes: [code] } } }, created_at: "2026-12-08T17:00:00Z" }],
+      },
+      rpc: {},
+    });
+    const deps = repairsGatherReaders(rec.client, loadEnv({ NODE_ENV: "test" } as NodeJS.ProcessEnv));
+    const f = (await gatherRepairsFacts(deps, ORG, CASE, NOW))!;
+    expect(f.codes).toHaveLength(1);
+    // Each real reader ran and answered empty — none threw into "could not be read", which would hide a broken read.
+    expect(f.position).toEqual({ unknownWhy: "the truck has no position on record" });
+    expect(f.hos).toEqual({ unknownWhy: "no driver is assigned to the truck on the roster" });
+    expect(f.load).toEqual({ unknownWhy: "the truck is on no load in McLeod" });
+    expect(f.shop).toEqual({ unknownWhy: "FleetPal holds no unit matched to this one" });
+    expect(f.repairs).toEqual({ unknownWhy: "FleetPal holds no unit matched to this one" });
+    // `organizations` is read by its own id (the org), not `org_id`.
+    expectOrgScoped(rec, ORG, { exempt: ["organizations"] });
+  });
+});

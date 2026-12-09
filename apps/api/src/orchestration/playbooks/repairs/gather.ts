@@ -1,0 +1,153 @@
+// The road worker's research gather (REPAIR-WORKER-PLAN RW-R2, D-RW12): one breakdown case's `RepairsFacts`, read
+// once per turn from the modules that own each table — EXISTING readers only, no table named here (D-ARC3):
+//   the case and its signals       roadrepair `readBreakdown`
+//   unit number, driver, odometer  roster `readFleetIdentities`
+//   position                       samsara `readVehiclePositions`
+//   hours left                     samsara `readDriverHosClock` (the truck's assigned driver)
+//   the load                       loads `readTruckLoadPlans` (ref, next stop) + `readLoadForRoute` (hazmat, reefer,
+//                                  left the pickup)
+//   the shop's record              fleetpal `readUnitShopRecord` (open orders, open defects, PM)
+//   repairs in 90 days             fleetpal `readWorkOrdersOnUnits` + `readComponentCodes` (VMRS)
+// Every reader is org-scoped (the API reads with the service role, which bypasses RLS); the recorder test proves it.
+//
+// ── WHAT IT CANNOT READ, NAMED (D-RW12, the brief's "assumption-free") ────────────────────────────────────────────
+// • A TRAILER's position, hours and load are its hauling truck's, and no exported reader goes from a trailer's id to
+//   that truck: `loads/liveLoadReads.ts` `readTrailersOnLoads` (McLeod's pairing, the one TRAILER-LINK D-TL2 trusts)
+//   is not exported by `loads/index.ts`. Until it is (one export line, the loads module's — BLOCKED-ON in the step
+//   log), those three tools answer "not known" for a trailer rather than guess from the stale GPS pairing.
+// • FleetPal's VMRS codes are read live (`readComponentCodes`, the org's key); an outage or no connection leaves the
+//   orders with `codesKnown: false`, and the tool says so.
+// • A source that throws is that tool's "not known", never the turn's failure: one dead feed must not blind the rest.
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { BreakdownDetail, DispatchBoardHos, RepairsCodeFact, RepairsFacts } from "@silvicom/shared";
+import type { Env } from "../../../env.js";
+import { readComponentCodes, readUnitShopRecord, readWorkOrdersOnUnits } from "../../../modules/fleetpal/index.js";
+import { readLoadForRoute, readTruckLoadPlans } from "../../../modules/loads/index.js";
+import { readBreakdown } from "../../../modules/roadrepair/index.js";
+import { readFleetIdentities } from "../../../modules/roster/index.js";
+import { readDriverHosClock, readVehiclePositions } from "../../../modules/samsara/index.js";
+
+/** How far back the repair history is read: the longest window the tool counts (`REPAIRS_HISTORY_DAYS`). */
+const HISTORY_MS = 90 * 86_400_000;
+const NO_TRAILER_TRUCK = "a trailer's position, driver hours and load are its hauling truck's, and no reader from a trailer to that truck is exported yet";
+
+export interface RepairsGatherDeps {
+  readCase(orgId: string, breakdownId: string): Promise<BreakdownDetail | null>;
+  readTruck(orgId: string, vehicleId: string): Promise<{ unitNumber: string; driver: { id: string; name: string } | null; odometerMiles: number | null } | null>;
+  readPosition(orgId: string, vehicleId: string): Promise<{ lat: number; lng: number; place: string | null; speedMph: number | null; engine: string | null; sampledAt: string } | null>;
+  readHos(orgId: string, driverId: string): Promise<{ linked: boolean; hos: DispatchBoardHos | null }>;
+  readLoad(orgId: string, vehicleId: string): Promise<Extract<RepairsFacts["load"], { ref: string | null }> | null>;
+  readShop(orgId: string, unit: RepairsFacts["unit"], odometerMiles: number | null, now: Date): Promise<RepairsFacts["shop"]>;
+  readRepairs(orgId: string, unit: RepairsFacts["unit"], now: Date): Promise<RepairsFacts["repairs"]>;
+}
+
+const why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+async function orUnknown<T>(what: string, run: () => Promise<T | { unknownWhy: string }>): Promise<T | { unknownWhy: string }> {
+  try {
+    return await run();
+  } catch (e) {
+    return { unknownWhy: `the ${what} could not be read just now (${why(e)})` };
+  }
+}
+
+/** The fault codes each `opened`/`signal` event carried (repairsSignals' `facts.codes`), newest first. */
+function codesOf(c: BreakdownDetail): RepairsFacts["codes"] {
+  const out: RepairsFacts["codes"] = [];
+  for (const e of [...c.events].reverse()) {
+    if (e.kind !== "opened" && e.kind !== "signal") continue;
+    const signal = (e.payload as { signal?: { at?: string; facts?: { codes?: RepairsCodeFact[]; codesOmitted?: number } } }).signal;
+    const codes = signal?.facts?.codes;
+    if (!Array.isArray(codes) || codes.length === 0) continue;
+    out.push({ at: signal?.at ?? e.at, codes, codesOmitted: signal?.facts?.codesOmitted ?? 0 });
+  }
+  return out;
+}
+
+const minutes = (ms: number | null): number | null => (ms === null ? null : Math.floor(ms / 60_000));
+
+/** The case's facts, or null when the case is not this org's. */
+export async function gatherRepairsFacts(d: RepairsGatherDeps, orgId: string, breakdownId: string, now: Date): Promise<RepairsFacts | null> {
+  const c = await d.readCase(orgId, breakdownId);
+  if (!c) return null;
+  const unitId = c.unitKind === "truck" ? c.vehicleId : c.trailerId;
+  if (!unitId) return null;
+  const truck = c.unitKind === "truck" ? await d.readTruck(orgId, unitId).catch(() => null) : null;
+  const unit: RepairsFacts["unit"] = { kind: c.unitKind, id: unitId, unitNumber: truck?.unitNumber ?? null };
+
+  const onTruck = async <T>(what: string, run: (vehicleId: string) => Promise<T | { unknownWhy: string }>): Promise<T | { unknownWhy: string }> =>
+    c.unitKind === "trailer" ? { unknownWhy: NO_TRAILER_TRUCK } : orUnknown(what, () => run(unitId));
+
+  const [position, hos, load, shop, repairs] = await Promise.all([
+    onTruck("position", async (v) => (await d.readPosition(orgId, v)) ?? { unknownWhy: "the truck has no position on record" }),
+    onTruck("driver's hours", async () => {
+      if (!truck?.driver) return { unknownWhy: "no driver is assigned to the truck on the roster" };
+      const r = await d.readHos(orgId, truck.driver.id);
+      if (!r.linked) return { unknownWhy: "the assigned driver has no Samsara id, so there is no hours clock" };
+      if (!r.hos) return { unknownWhy: "the assigned driver has no hours clock on record" };
+      return {
+        driverName: truck.driver.name, status: r.hos.status, driveLeftMin: minutes(r.hos.driveRemainingMs),
+        shiftLeftMin: minutes(r.hos.shiftRemainingMs), cycleLeftMin: minutes(r.hos.cycleRemainingMs), fetchedAt: r.hos.fetchedAt,
+      };
+    }),
+    onTruck("load", async (v) => (await d.readLoad(orgId, v)) ?? { unknownWhy: "the truck is on no load in McLeod" }),
+    orUnknown("shop record", () => d.readShop(orgId, unit, truck?.odometerMiles ?? null, now)),
+    orUnknown("repair history", () => d.readRepairs(orgId, unit, now)),
+  ]);
+  return { gatheredAt: now.toISOString(), unit, codes: codesOf(c), position, hos, load, shop, repairs };
+}
+
+/** The real readers. `env` is for FleetPal's live VMRS codes (`readComponentCodes`). */
+export function repairsGatherReaders(admin: SupabaseClient, env: Env): RepairsGatherDeps {
+  return {
+    readCase: (orgId, id) => readBreakdown(admin, orgId, id),
+    readTruck: async (orgId, vehicleId) => {
+      const t = (await readFleetIdentities(admin, orgId)).byVehicleId.get(vehicleId);
+      return t ? { unitNumber: t.unitNumber, driver: t.driver, odometerMiles: t.odometerMiles } : null;
+    },
+    readPosition: async (orgId, vehicleId) => {
+      const p = (await readVehiclePositions(admin, orgId)).rows.find((r) => r.vehicle_id === vehicleId);
+      return p ? { lat: p.lat, lng: p.lng, place: p.formatted_location, speedMph: p.speed_mph, engine: p.engine_state, sampledAt: p.sampled_at } : null;
+    },
+    readHos: (orgId, driverId) => readDriverHosClock(admin, orgId, driverId),
+    readLoad: async (orgId, vehicleId) => {
+      const current = (await readTruckLoadPlans(admin, orgId)).byVehicleId.get(vehicleId)?.current;
+      if (!current) return null;
+      const route = await readLoadForRoute(admin, orgId, current.loadId);
+      if (!route) return null;
+      const n = current.nextStop;
+      return {
+        ref: current.ref, reefer: route.trailerIsReefer, hazmat: route.hazmat, leftFirstStopAt: route.departedAt,
+        nextStop: n ? { name: n.name, city: n.city, state: n.state, appointmentStart: n.appointmentStart, appointmentEnd: n.appointmentEnd } : null,
+      };
+    },
+    readShop: async (orgId, unit, odometerMiles, now) => {
+      const r = await readUnitShopRecord(admin, orgId, unit.kind === "truck" ? "tractor" : "trailer", unit.id, odometerMiles, now);
+      if (r.fleetpal.unitIds.length === 0) return { unknownWhy: "FleetPal holds no unit matched to this one" };
+      return {
+        openWorkOrders: r.openWorkOrders.map((o) => ({ reference: o.referenceNumber, description: o.description, priority: o.priority, openedAt: o.openedAt })),
+        openDefects: r.openDefects.map((x) => ({ name: x.name, description: x.description, driverComment: x.driverComment, detectedAt: x.detectedAt })),
+        pm: r.pm.schedules.map((s) => ({ name: s.name, verdict: s.verdict, lastDone: s.lastDone })),
+        odometerMiles: r.pm.odometerMiles,
+      };
+    },
+    readRepairs: async (orgId, unit, now) => {
+      const ids = unit.kind === "truck" ? { vehicleIds: [unit.id], trailerIds: [] } : { vehicleIds: [], trailerIds: [unit.id] };
+      const wo = await readWorkOrdersOnUnits(admin, orgId, ids, new Date(now.getTime() - HISTORY_MS).toISOString(), now.toISOString());
+      const inFleetpal = unit.kind === "truck" ? wo.vehiclesInFleetpal.has(unit.id) : wo.trailersInFleetpal.has(unit.id);
+      if (!inFleetpal) return { unknownWhy: "FleetPal holds no unit matched to this one" };
+      let codes: Map<string, string | null> | null = null;
+      try {
+        codes = await readComponentCodes(admin, env, orgId, [...new Set(wo.orders.flatMap((o) => o.jobComponents))]);
+      } catch {
+        codes = null;
+      }
+      return {
+        codesKnown: codes !== null,
+        orders: wo.orders.map((o) => ({
+          openedAt: o.openedAt, completedAt: o.completedAt, jobNames: o.jobs,
+          vmrs: o.jobComponents.map((id) => codes?.get(id) ?? null),
+        })),
+      };
+    },
+  };
+}
