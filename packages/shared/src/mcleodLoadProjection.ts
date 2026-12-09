@@ -27,6 +27,8 @@ export interface RawDispatchMovement {
   weight_um: string | null;
   pieces: number | null;
   consignee_refno: string | null;
+  /** McLeod `orders.blnum` — at Silvicom the BROKER'S load number, not the bill of lading's (0749). */
+  blnum: string | null;
   move_distance: number | string | null;
   closed_at: string | null;
   // The order's charges (0638, LOAD-RATES-PLAN D-RATE1). Null until the Board VM's connector reads them.
@@ -114,6 +116,8 @@ export interface ProjectedLoad {
   weight_lbs: number | null;
   pieces: number | null;
   consignee_ref: string | null;
+  /** The broker's own load number (`orders.blnum`, 0749): what broker mail is matched by (D-BMW3). Never `bol_number`. */
+  broker_ref: string | null;
   loaded: boolean | null;
   external_closed_at: string | null;
   stops: ProjectedStop[];
@@ -317,6 +321,7 @@ export function projectMcleodMovement(m: RawDispatchMovement, stops: RawDispatch
       // on the 2026-09-24 board carried 0 pieces too, and zero-weight orders carry pieces on 2 of 8,526.
       pieces: m.pieces != null && m.pieces > 0 ? m.pieces : null,
       consignee_ref: m.consignee_refno,
+      broker_ref: m.blnum?.trim() || null,
       loaded: m.loaded === "L" ? true : m.loaded === "E" ? false : null,
       external_closed_at: m.closed_at,
       stops: projected,
