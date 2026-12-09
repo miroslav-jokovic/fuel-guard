@@ -58,7 +58,10 @@ export const REPAIR_BILL_WORKER_HAND_OFF_REASONS = [
   "cannot_tell_if_it_adds_up",
   // The same invoice number is already on a purchase order at that store: very likely entered by hand already.
   "invoice_already_in_fleetpal",
-  // The same file was already settled by an earlier ledger row.
+  // The same file was already settled by an earlier ledger row. ⚖ Defence in depth (lane B audit B#8, ruled to stay):
+  // 0743's `record_repair_bill_mail` makes every later arrival of the same bytes a `duplicate` at insert, org-wide, so
+  // an open row is always the first with its SHA-256 and this cannot happen today. It stays so that a change to the
+  // insert rule (or a row recorded another way) can never place the same file twice.
   "file_already_settled",
   // D-RW52: an exact match to an open FleetPal work order that no 360 order stands behind.
   "fleetpal_wo_without_360_order",
@@ -145,7 +148,8 @@ export const repairBillsPlaybook = definePlaybook<RepairBillsFacts, RepairBillsH
   actions: [REPAIR_BILLS_OPEN_CASE_ACTION],
   // After the hand-off, look again: the action's record is there by then and the run settles the ledger.
   recheckAfterMin: 5,
-  // Three hand-offs that never completed is the engine's to report (attempts_exhausted).
+  // Three cycles whose hand-off never completed end the run `held attempts_exhausted` (runner.ts); the bill's ledger
+  // row is marked `failed` once its runs are used up (lane B audit B#6, `usedUpBills`).
   maxAttempts: 3,
   // The hand-off IS the person's turn; no ladder above it until the bills desk asks for one.
   escalation: [],

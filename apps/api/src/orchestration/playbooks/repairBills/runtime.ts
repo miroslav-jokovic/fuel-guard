@@ -2,16 +2,17 @@
 // pure declaration in packages/shared (`repairBillsPlaybook`) — read the ledger row a run is about, the bill's read,
 // the matcher's answer, and plan the hand-off. The subject of a run IS the ledger row (`repair_bill_mails.id`).
 //
-// ── NOT WIRED YET, ON PURPOSE ─────────────────────────────────────────────────────────────────────────────
-// Neither the runtime nor the detector is called until MAIN adds two lines together (they are in RW-B4's PR body):
-// the runtime in `opsRegistry.ts`'s `opsPlaybooks`, and `startRepairBillRuns` in the five-minute pass over the orgs
-// with a `repair_bills` mailbox (D-RW48). A detector without its runtime starts runs the runner fails `no_playbook`.
+// ── WIRED (RW-B4w, D-RW48, D-RW54) ──────────────────────────────────────────────────────────────────────────
+// The runtime is in `opsRegistry.ts`'s `opsPlaybooks`; the detector (`sweepRepairBills`) rides `repairSweeps.ts`'s
+// five-minute pass over the orgs with a `repair_bills` mailbox (lane M's `orgsWithRepairBillMailbox`).
 //
 // ── THE LEDGER SETTLES FROM THE RUN'S OWN RECORD ─────────────────────────────────────────────────────────────
 // `gather` is the one place a cycle looks at the world, so it is where the ledger catches up with it: when THIS
 // run's hand-off action has completed (`ops_actions`, `succeeded`), the row is settled `handed_off` with the reason.
 // The case's own table cannot say it — a second bill on the same truck attaches to the same case and re-stamps its
-// run — and a run in Shadow completes no action, so it settles nothing and the bill stays open for the real run.
+// run — and a run in Shadow completes no action, so it settles nothing. Its runs end `held attempts_exhausted`
+// after `maxAttempts` watched cycles; D-RW62 (MAIN, the engine's `startSourceRuns`) starts such a source again once
+// the playbook is switched above watch, which is what carries a bill that arrived in Shadow to a person.
 import {
   isTerminalRunState,
   REPAIR_BILL_READ_WAIT_HOURS,
