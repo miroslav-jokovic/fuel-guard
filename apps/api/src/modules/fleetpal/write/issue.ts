@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fleetpalIssueCreateSchema, fleetpalIssueMarker, fleetpalIssueRequestSchema, fleetpalIssueSchema } from "@silvicom/shared";
 import { proveRecordApproval } from "./approval.js";
-import { outcomeOfStop, WriteStop, type FleetpalWriteOutcome } from "./outcome.js";
+import { outcomeOfStop, read360, WriteStop, type FleetpalWriteOutcome } from "./outcome.js";
 import type { BreakdownForIssue, BreakdownIssuePort, FleetpalWriter } from "./ports.js";
 import { create, lookup, one } from "./steps.js";
 import { fleetpalUnitOf } from "./targets.js";
@@ -41,9 +41,9 @@ export async function gateFleetpalIssue(deps: Pick<FleetpalIssueDeps, "admin" | 
   const parsed = fleetpalIssueRequestSchema.safeParse(request);
   if (!parsed.success) return { ok: false, reason: `bad_request: ${parsed.error.issues[0]?.message ?? "invalid"}` };
   const { breakdownId, runId, version } = parsed.data;
-  const breakdown = await deps.breakdowns.read(orgId, breakdownId);
+  const breakdown = await read360("breakdown case", () => deps.breakdowns.read(orgId, breakdownId));
   if (!breakdown) return { ok: false, reason: "case_not_found" };
-  const ownActs = await deps.breakdowns.readApproval(orgId, breakdownId, runId);
+  const ownActs = await read360("breakdown case approval", () => deps.breakdowns.readApproval(orgId, breakdownId, runId));
   const facts = ownActs ? { approvedBy: breakdown.approvedBy, version: breakdown.version, recordedByRun: ownActs.recordedByRun } : null;
   const proof = await proveRecordApproval(deps.admin, orgId, "case", facts, version);
   if (!proof.ok) return proof;
@@ -72,7 +72,7 @@ export async function runFleetpalIssue(deps: FleetpalIssueDeps, call: { orgId: s
     const issueId = await ensureIssue({ deps, orgId: call.orgId, runId, fleetpal, now, wrote }, gate.breakdown, gate.unit);
     return { kind: "done", ids: { issueId }, wrote: [...wrote], approvedBy: gate.approvedBy, approvedVersion: gate.approvedVersion };
   } catch (e) {
-    return outcomeOfStop(e, wrote);
+    return outcomeOfStop(e, wrote, now);
   }
 }
 

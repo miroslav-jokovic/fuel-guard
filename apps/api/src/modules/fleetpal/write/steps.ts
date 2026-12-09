@@ -10,7 +10,7 @@ import {
   fleetpalWorkOrderMarker,
   fleetpalWorkOrderSchema,
 } from "@silvicom/shared";
-import { stopOfRead, stopOfWrite, WriteStop } from "./outcome.js";
+import { read360, stopOfRead, stopOfWrite, WriteStop } from "./outcome.js";
 import { BILL_ON_OWN_SHOP, jobLineStop, orderFieldsStop } from "./preflight.js";
 import type { BillFilePort, FleetpalIdsToRecord, FleetpalWriter, RepairOrderForFleetpal, RepairOrderPort } from "./ports.js";
 import { fleetpalShopOf, fleetpalUnitOf } from "./targets.js";
@@ -237,7 +237,7 @@ export async function ensureAttachment(run: WriteRun): Promise<void> {
   if (!bill) return;
   const invoice = run.order.fleetpal.invoiceId;
   if (!invoice) throw new WriteStop("no_invoice_yet");
-  const file = await run.billFiles.read(run.orgId, bill.documentSourceId);
+  const file = await read360("bill file", () => run.billFiles.read(run.orgId, bill.documentSourceId));
   if (!file) throw new WriteStop("bill_file_missing");
   const name = billFileName(bill.sha256, file.contentType);
   const current = await lookup(run, () => run.fleetpal.get(`/v1/purchase-order-invoices/${invoice}/`, fleetpalPoInvoiceSchema));

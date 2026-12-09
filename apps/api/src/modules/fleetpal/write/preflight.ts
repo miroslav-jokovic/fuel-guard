@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { FleetpalOrderWriteAction } from "@silvicom/shared";
-import { WriteStop } from "./outcome.js";
+import { read360, WriteStop } from "./outcome.js";
 import type { BillFilePort, RepairOrderForFleetpal } from "./ports.js";
 import { fleetpalShopOf, fleetpalUnitOf } from "./targets.js";
 
@@ -15,7 +15,8 @@ import { fleetpalShopOf, fleetpalUnitOf } from "./targets.js";
  * It asks only what the action still has to write: a recorded work order needs no unit or shop look-up, a line
  * with its FleetPal job recorded needs no component. Read-only — 360's tables and the bill's bytes; FleetPal is
  * never called. The steps keep the same stops (they share `orderFieldsStop` / `jobLineStop`), so a step can never
- * be reached by a path that skipped this.
+ * be reached by a path that skipped this. A failed read is not a refusal: it throws `ReadFailed` (F#4), which the
+ * write answers `retry_later` and Shadow records `unchecked`.
  */
 
 /** The order's own fields a FleetPal work order needs (`WorkOrderRequest`, D-RW33): the first one missing, or null. */
@@ -80,7 +81,7 @@ export async function preflightFleetpalWrite(
       if (stop) return stop;
     }
     if (order.bill && WRITES_INVOICE.has(action) && order.workPlace !== "vendor") return BILL_ON_OWN_SHOP;
-    if (order.bill && WRITES_FILE.has(action) && !(await deps.billFiles.read(orgId, order.bill.documentSourceId))) return "bill_file_missing";
+    if (order.bill && WRITES_FILE.has(action) && !(await read360("bill file", () => deps.billFiles.read(orgId, order.bill!.documentSourceId)))) return "bill_file_missing";
   } catch (e) {
     if (e instanceof WriteStop) return e.reason;
     throw e;
