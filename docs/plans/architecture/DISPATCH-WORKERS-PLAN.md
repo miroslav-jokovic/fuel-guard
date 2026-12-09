@@ -191,6 +191,7 @@ PR that builds a write the old ruling forbids (DSW-B6).
 | X-3 | `v2/RE-RULINGS.md:101-103` R-18, R-19, R-20 | "No assignment, dispatch or status writes to McLeod" | "Assignment of a 360-created order is written under D-DSW3. No other assignment, dispatch or status write." |
 | X-4 | `v2/ALEX-MESSAGE-DRAFT.md` item 1 and item 4 (`:65`); `v2/MCLEOD-MESSAGE-DRAFT.md` items 5 and 6 (`:41`) | the integration user "denies … order entry"; the write list has no order or assignment operation | Both drafts are **not sent** (headed "DRAFT — not sent", no later record). DSW-0a rewrites them before they go: order creation and assignment join the write list, and "order entry" leaves the deny list. |
 | X-5 | `AI-NATIVE-PLATFORM-PLAN.md:235-236` | dispatch planning "L1"; load sourcing "L0 … no data"; McLeod accepts no writes from 360 | pointer to this plan |
+| X-6 | `MCLEOD-API-KIT-PLAN.md:114-119` (Q-MK1, recommended (a)); `v2/T2-transport.md:17` (D-MKT1/D-MKT2) | the office machine pulls queued writes and calls `/ws` on the office network | **Not edited yet.** D-DSW15 states the owner's 2026-12-09 direction for this plan's two operations; whether the API Kit's own writes follow is Q-DSW10, and neither document changes before U24 is answered. |
 
 **On the owner's-words rule.** `RE-RULINGS.md:8-10` says a ruling that is the owner's own quoted sentence needs
 the owner's own new sentence, and that "go ahead" is not enough. It applies that label to one row (R-9, hiring).
@@ -261,6 +262,21 @@ for the owner's own sentence, that is Q-DSW1.
   driver, until endorsements are on the drivers' files (Q-DSW9).
 - **D-DSW13. Nothing here contacts a broker.** No call, no e-mail, no offer, no book-now through an API. The
   owner set calls aside "not now"; offers and book-now are the same act by another channel and wait with it.
+- **D-DSW15. New McLeod work goes through McLeod's API straight from our servers; the connector in the office
+  stays exactly as it is** (owner direction, 2026-12-09: "keep connector as is and all other things to set with
+  API and not have anything to do with this VM and Alex. Only existing things to stay there"). The connector keeps
+  its SQL reads and gains nothing. `order_create` and `movement_assign` are sent by the worker on AWS, from the
+  one fixed address every 360 container already leaves from. **This decision stands on a fact we do not have
+  (U24):** McLeod documents two ways to reach its API — Cloud-Hosted through its Innovation Hub (a tenant header
+  and an API key, called from anywhere) and Direct-Hosted on the customer's own private server address
+  (`MCLEOD-API-KIT-PLAN.md:25`). What was bought and asked for so far is Direct-Hosted, which listens inside
+  the office network, where the office machine is outbound-only and nothing comes in (`:33`). Three outcomes:
+  (a) Cloud-Hosted is available to a self-hosted 22.1 customer → the direction holds whole, with no office
+  machine and no office network change; (b) only Direct-Hosted → our servers reach it only if the office
+  firewall admits our one address to that one port, which is a change to the 2026-09-24 "nothing inbound" term
+  and is IT's to make, once; (c) neither → the API Kit plan's route through the office machine (Q-MK1 (a)) is
+  the only one left, and the owner rules again. Until U24 is answered no transport is built; everything before
+  the transport (the draft, the checks, the write pipeline's tables and switches) is the same in all three.
 
 ---
 
@@ -368,6 +384,7 @@ Nothing in §9 is built on the expected answer to any of these.
 | U20 | The cost of a worker turn at our volume. Measured in Shadow under the existing daily cap; not estimated here. | Shadow | the `on` decision |
 | U21 | Whether the load-rates history backfill can run now, and how far back it reaches. | `LOAD-RATES-PLAN.md` Part C | rate figures in §5.2 |
 | U22 | ~~How many active drivers hold each endorsement and a TWIC in `certifications`.~~ **Answered 2026-12-08: none (M9).** What remains unknown is where the endorsements are recorded at all (the paper DQ file, McLeod, nowhere). | the safety office | lifting D-DSW14 |
+| U24 | How our servers can reach McLeod's API without the office machine: whether the Cloud-Hosted form is available to a self-hosted LoadMaster 22.1 customer, what it costs, whether it carries order creation and assignment, and how it reaches our McLeod data; failing that, whether Direct-Hosted `/ws` may be opened to one outside address. | McLeod (first), then IT for the firewall only if the answer is Direct-Hosted | D-DSW15; every McLeod write and read through the API |
 | U23 | McLeod broker identity: whether McLeod's `customer` holds an MC or DOT number, and under which column. Our grant shows five columns. | Alex Tzakov | §6 row 9 for brokers we already haul for |
 
 ---
@@ -386,12 +403,18 @@ writes the messages; the owner sends them. No host, login or address is written 
   assign the truck, driver and trailer to that order" — and the security profile without the order-entry denial.
 - **Alex Tzakov:** the connector visit the API Kit plan already needs (CU-1); U10 on the test company; U11, U12
   and U23 as read-only questions answered in the same visit; the state of the Imaging grant.
+- **How D-DSW15 changes the three lists above** (2026-12-09). McLeod's message gains U24 as its first question,
+  and asks McLeod, not us, to stand up the test company (U6) and to say what a created order sets off (U10).
+  If U24 comes back (a), nothing in this plan is asked of Alex Tzakov: U12 and U23 are read through the API's
+  own order and customer reads, U11 stays open, and the Imaging grant matters only if Q-DSW2 is ruled that way.
+  If it comes back (b), one item goes to IT and no other: admit one address to one port. Alex Lockwood's
+  written OK (U7) is a separate matter from the network path and is Q-DSW10.
 - **Microsoft 365 admin:** one mailbox for rate confirmations added to the gateway's mail group, if Q-DSW2 is
   ruled (a); nothing else new.
 - **Load sources:** the research doc's LS0 list, one message per company — CHR credentials; DAT service account,
   Connexion, certification, limits and AI terms in writing (U14); Truckstop Integration ID; the API question to
   Echo, Arrive, J.B. Hunt and ArcBest; the partner application to Parade.
-- **The owner:** Q-DSW1 – Q-DSW9; a sample of rate confirmations (DSW-B0); the go-live contact (API Kit Q-9);
+- **The owner:** Q-DSW1 – Q-DSW10; a sample of rate confirmations (DSW-B0); the go-live contact (API Kit Q-9);
   dispatcher logins and their McLeod links (M7), since an approval needs a person.
 
 ---
@@ -451,6 +474,7 @@ these workers is a schema and route check. Behaviour is checked by replay in CI 
 | Q-DSW7 | Which trucks and dispatchers are the pilot? | Two dispatchers who use 360 weekly and their fleets (M7), named by the dispatch manager. |
 | Q-DSW8 | After 360 creates and assigns an order, does it also Send it to the driver? | No: D-LMR5 stays, and one driver has the app (M8). Revisit when the driver app is in drivers' hands. |
 | Q-DSW9 | No driver has an endorsement or TWIC on file in 360 (M9). Who records them, and from what paper? | The safety office enters them on the driver's file from the CDL copy already held; until then hazmat, tanker and TWIC loads are left to the dispatcher (D-DSW14). |
+| Q-DSW10 | Two things D-DSW15 leaves open. (1) Is Alex Lockwood's written OK still required before 360 writes to McLeod through the API, or is that the owner's decision alone? He set the 2026-09-24 terms for the SQL login and the office machine; the API is a product the company bought from McLeod. (2) Do the API Kit plan's own writes (stop times, papers, hire, medical card) move to the same direct route? | (1) The owner decides, and IT is told in writing what 360 will write and through what, so nobody learns it from an audit log. (2) Yes, one route for every write; two routes is two things to keep working. Both wait for U24. |
 
 ---
 
