@@ -284,6 +284,7 @@ $CHECK && say "alarms: $(aws cloudwatch describe-alarms --alarm-name-prefix "$NA
 
 # ---- 9. --live: the one-minute schedule (P1, after the real gateway is deployed) ----------------
 if $LIVE && ! $CHECK; then
+  T_ERR=$(mktemp)
   aws iam get-role --role-name "$SCHED_ROLE" >/dev/null 2>&1 || aws iam create-role --role-name "$SCHED_ROLE" \
     --assume-role-policy-document "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"scheduler.amazonaws.com\"},\"Action\":\"sts:AssumeRole\",\"Condition\":{\"StringEquals\":{\"aws:SourceAccount\":\"$ACCOUNT\"}}}]}" >/dev/null
   aws iam put-role-policy --role-name "$SCHED_ROLE" --policy-name invoke --policy-document \
@@ -291,8 +292,14 @@ if $LIVE && ! $CHECK; then
   target="{\"Arn\":\"$FN_ARN:live\",\"RoleArn\":\"arn:aws:iam::$ACCOUNT:role/$SCHED_ROLE\",\"Input\":\"{}\",\"RetryPolicy\":{\"MaximumRetryAttempts\":0}}"
   verb=create; aws scheduler get-schedule --name "$NAME" >/dev/null 2>&1 && verb=update
   # No retries: the next minute is the retry. ENABLED is set explicitly so --live also undoes --stop.
-  aws scheduler "$verb-schedule" --name "$NAME" --schedule-expression 'rate(1 minute)' --state ENABLED \
-    --flexible-time-window Mode=OFF --target "$target" >/dev/null
+  # Retried: a role created a moment ago is not yet assumable by the Scheduler, which refuses with
+  # "must allow AWS EventBridge Scheduler to assume the role" (production go-live, 2026-12-08).
+  for i in 1 2 3 4 5 6; do
+    aws scheduler "$verb-schedule" --name "$NAME" --schedule-expression 'rate(1 minute)' --state ENABLED \
+      --flexible-time-window Mode=OFF --target "$target" >/dev/null 2>"$T_ERR" && break
+    grep -q "assume the role" "$T_ERR" && [ $i -lt 6 ] || { cat "$T_ERR" >&2; exit 1; }
+    say "scheduler role not assumable yet (new IAM role) — retrying in 10 s"; sleep 10
+  done
   alarm --alarm-name "$NAME-not-running" --alarm-description "Mail gateway ($ENV_NAME): no run for 10 minutes" \
     --namespace AWS/Lambda --metric-name Invocations --dimensions Name=FunctionName,Value="$NAME" \
     --statistic Sum --period 600 --evaluation-periods 1 --threshold 1 --comparison-operator LessThanThreshold --treat-missing-data breaching

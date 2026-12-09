@@ -61,6 +61,8 @@ const order = (o: Record<string, unknown> = {}) => ({
   bill_invoice_number: null,
   bill_invoice_date: null,
   bill_amount: null,
+  bill_sha256: null,
+  document_source_id: null,
   source: "case",
   breakdown_id: null,
   drafted_by_kind: "user",
@@ -68,6 +70,9 @@ const order = (o: Record<string, unknown> = {}) => ({
   approved_by: null,
   approved_at: null,
   fleetpal_work_order_id: null,
+  priority: null,
+  repair_priority_class: null,
+  started: null,
   created_at: "2026-12-07T15:00:00.000Z",
   updated_at: "2026-12-07T15:00:00.000Z",
   ...o,
@@ -167,6 +172,69 @@ describe("the list", () => {
     expect(o.estimate).toBe(412.5);
     expect(o.draftedBy).toEqual({ kind: "user", name: "Morgan Shop" });
     expectOrgScoped(rec, ORG, EXEMPT);
+  });
+});
+
+describe("FleetPal's three fields and the bill file (D-RW33, 0742)", () => {
+  const SOURCE = "30000000-0000-4000-8000-00000000000a";
+  it("the list carries priority, repair class, start time, and the bill's SHA-256 and source for lane F", async () => {
+    seed({
+      orders: [
+        order({
+          priority: "HIGH",
+          repair_priority_class: "EMERGENCY",
+          started: "2026-12-08T20:30:00+00:00",
+          bill_invoice_number: "INV-1001",
+          bill_invoice_date: "2026-12-01",
+          bill_amount: "412.50",
+          bill_sha256: "a".repeat(64),
+          document_source_id: SOURCE,
+        }),
+      ],
+    });
+    const o = ((await (await call("/", "auditor")).json()) as RepairWorkOrderListResponse).orders[0]!;
+    expect(o).toMatchObject({ priority: "HIGH", repairPriorityClass: "EMERGENCY", started: "2026-12-08T20:30:00+00:00" });
+    expect(o.bill).toEqual({ invoiceNumber: "INV-1001", invoiceDate: "2026-12-01", amount: 412.5, sha256: "a".repeat(64), documentSourceId: SOURCE });
+    expectOrgScoped(rec, ORG, EXEMPT);
+  });
+
+  it("an empty order says so: all three null, no bill", async () => {
+    seed();
+    const o = ((await (await call("/", "auditor")).json()) as RepairWorkOrderListResponse).orders[0]!;
+    expect(o).toMatchObject({ priority: null, repairPriorityClass: null, started: null, bill: null });
+  });
+
+  it("an edit sends the three to 0742's `edited`, null clearing one", async () => {
+    seed({ rpc: { act_on_repair_work_order: { id: ORDER, status: "awaiting_approval", version: 4 } } });
+    const res = await patch(`/${ORDER}`, "manager", { version: 3, priority: "MEDIUM", repairPriorityClass: null, started: "2026-12-08T14:30:00.000Z" });
+    expect(res.status).toBe(200);
+    expect(rpcArgs("act_on_repair_work_order")[0]!.p_payload).toEqual({ priority: "MEDIUM", repair_priority_class: null, started: "2026-12-08T14:30:00.000Z" });
+  });
+
+  it("values outside FleetPal's enums, and a start time with no offset, are refused before the database", async () => {
+    seed();
+    for (const body of [{ priority: "URGENT" }, { priority: "high" }, { repairPriorityClass: "ROADSIDE" }, { started: "2026-12-08T14:30:00" }, { started: "2026-12-08" }]) {
+      expect((await patch(`/${ORDER}`, "manager", { version: 3, ...body })).status).toBe(400);
+    }
+    expect(rpcArgs("act_on_repair_work_order")).toHaveLength(0);
+  });
+
+  it("approving without them is 0742's RW004, answered 422 with the missing fields named", async () => {
+    seed({ rpc: { act_on_repair_work_order: { error: { code: "RW004", message: "missing_value: approving needs FleetPal's priority, repair_priority_class, started (D-RW33)" } } } });
+    const res = await post(`/${ORDER}/approve`, "manager", { version: 3 });
+    expect(res.status).toBe(422);
+    expect(JSON.stringify(await res.json())).toContain("priority, repair_priority_class, started");
+  });
+
+  it("a worker's draft passes its proposal through, and no default for the rest", async () => {
+    seed({ rpc: { draft_repair_work_order: { id: ORDER, created: true, status: "draft", version: 1 } } });
+    await draftRepairWorkOrder(rec.client as never, ORG, { runId: RUN }, {
+      unit: { kind: "truck", id: TRUCK },
+      source: "case",
+      breakdownId: "40000000-0000-4000-8000-00000000000a",
+      repairPriorityClass: "EMERGENCY",
+    });
+    expect(rpcArgs("draft_repair_work_order")[0]!.p_input).toMatchObject({ priority: null, repair_priority_class: "EMERGENCY", started: null });
   });
 });
 

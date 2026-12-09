@@ -59,7 +59,7 @@ begin
     select coalesce(array_agg(distinct k order by k), '{}') into v_asks
       from jsonb_array_elements_text(case when jsonb_typeof(e->'ask_kinds') = 'array' then e->'ask_kinds' else '[]'::jsonb end) k
      where k in ('eta', 'location', 'tracking_link', 'appointment', 'pod', 'delay_reason', 'other');
-    -- 0747: four index lookups instead of a walk over every load of the last 45 days (see the header).
+    -- 0748: four index lookups instead of a walk over every load of the last 45 days (see the header).
     select coalesce(array_agg(distinct m.load_id), '{}'), coalesce(array_agg(distinct m.tok), '{}')
       into v_loads, v_hits
       from (

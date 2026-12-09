@@ -39,8 +39,10 @@ export type WarningSubject = (typeof WARNING_SUBJECTS)[number];
  * D-ORC7): Samsara's three warning subjects, plus a fuel `card` and a `connector` (a data feed gone stale —
  * one case for the office, not one per truck, D-ORC6). A warning is still only ever about the first three
  * (`WARNING_SUBJECTS`, `samsara_warnings`' CHECK). The warning-desk matrix pins this list to the CHECK.
+ * Since 0747 (REPAIR-WORKER-PLAN D-RW49) also a `repair_bill`: a bill the bills worker hands to a person when it
+ * found no unit to raise the case on; its key is the `repair_bill_mails` id.
  */
-export const FOLLOW_UP_SUBJECTS = [...WARNING_SUBJECTS, "card", "connector"] as const;
+export const FOLLOW_UP_SUBJECTS = [...WARNING_SUBJECTS, "card", "connector", "repair_bill"] as const;
 export type FollowUpSubject = (typeof FOLLOW_UP_SUBJECTS)[number];
 
 /**

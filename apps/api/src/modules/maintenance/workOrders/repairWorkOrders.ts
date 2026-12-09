@@ -72,8 +72,9 @@ export type RepairActor = { userId: string; runId?: undefined } | { runId: strin
 
 const COLUMNS =
   "id, status, version, unit_kind, vehicle_id, trailer_id, work_place, fleetpal_vendor_location_id, job_lines, estimate, " +
-  "approved_amount, bill_invoice_number, bill_invoice_date, bill_amount, source, breakdown_id, drafted_by_kind, " +
-  "drafted_by_user, approved_by, approved_at, fleetpal_work_order_id, created_at, updated_at";
+  "approved_amount, bill_invoice_number, bill_invoice_date, bill_amount, bill_sha256, document_source_id, source, breakdown_id, drafted_by_kind, " +
+  "drafted_by_user, approved_by, approved_at, fleetpal_work_order_id, priority, repair_priority_class, started, " +
+  "created_at, updated_at";
 
 interface Row {
   id: string;
@@ -90,6 +91,8 @@ interface Row {
   bill_invoice_number: string | null;
   bill_invoice_date: string | null;
   bill_amount: number | string | null;
+  bill_sha256: string | null;
+  document_source_id: string | null;
   source: RepairWorkOrderDto["source"];
   breakdown_id: string | null;
   drafted_by_kind: "run" | "user";
@@ -97,6 +100,9 @@ interface Row {
   approved_by: string | null;
   approved_at: string | null;
   fleetpal_work_order_id: string | null;
+  priority: RepairWorkOrderDto["priority"];
+  repair_priority_class: RepairWorkOrderDto["repairPriorityClass"];
+  started: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -160,9 +166,19 @@ async function toDtos(admin: SupabaseClient, orgId: string, rows: readonly Row[]
       estimate: num(r.estimate),
       approvedAmount: num(r.approved_amount),
       bill:
-        r.bill_invoice_number && r.bill_invoice_date && r.bill_amount != null
-          ? { invoiceNumber: r.bill_invoice_number, invoiceDate: r.bill_invoice_date, amount: Number(r.bill_amount) }
+        // 0737's `repair_work_orders_bill_whole` keeps all five present or all five absent.
+        r.bill_invoice_number && r.bill_invoice_date && r.bill_amount != null && r.bill_sha256 && r.document_source_id
+          ? {
+              invoiceNumber: r.bill_invoice_number,
+              invoiceDate: r.bill_invoice_date,
+              amount: Number(r.bill_amount),
+              sha256: r.bill_sha256,
+              documentSourceId: r.document_source_id,
+            }
           : null,
+      priority: r.priority,
+      repairPriorityClass: r.repair_priority_class,
+      started: r.started,
       source: r.source,
       breakdownId: r.breakdown_id,
       draftedBy: { kind: r.drafted_by_kind, name: r.drafted_by_user ? labelOf(people.get(r.drafted_by_user)) : null },
@@ -234,6 +250,9 @@ export async function draftRepairWorkOrder(
           }
         : null,
       submit: d.submit,
+      priority: d.priority,
+      repair_priority_class: d.repairPriorityClass,
+      started: d.started,
     },
   });
   if (error) return refusalOf(error);
@@ -284,6 +303,10 @@ export async function editRepairWorkOrder(
   }
   if (edit.jobLines !== undefined) payload.job_lines = edit.jobLines.map(lineRow);
   if (edit.estimate !== undefined) payload.estimate = edit.estimate;
+  // FleetPal's three fields (0742, D-RW33): `null` clears one; approving then refuses until it is set again.
+  if (edit.priority !== undefined) payload.priority = edit.priority;
+  if (edit.repairPriorityClass !== undefined) payload.repair_priority_class = edit.repairPriorityClass;
+  if (edit.started !== undefined) payload.started = edit.started;
   const storeRefusal = await checkRepairStore(admin, orgId, payload.fleetpal_vendor_location_id as string | null | undefined);
   if (storeRefusal) return storeRefusal;
   return act(admin, orgId, { userId }, id, edit.version, "edited", payload);
