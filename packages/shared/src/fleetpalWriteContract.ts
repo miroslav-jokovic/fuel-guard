@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { defineAction, type ActionContract } from "./capabilities/action.js";
 import { recordId } from "./recordId.js";
+import type { RepairWorkOrderStatus } from "./repairWorkOrderContract.js";
 import { APPROVE_WORK_ORDERS_PERMISSION } from "./rolePermissions.js";
 import { FLEETPAL_ISSUE_PRIORITIES, FLEETPAL_REPAIR_PRIORITY_CLASSES, FLEETPAL_WORK_ORDER_PRIORITIES } from "./fleetpal/primitives.js";
 
@@ -204,6 +205,57 @@ export const fleetpalCreateIssueAction = defineAction({
   auditAction: "fleetpal.issue_created",
   sectionRequired: "maintenance",
 });
+
+/**
+ * ── WHAT FLEETPAL STILL LACKS FOR ONE 360 ORDER (D-RW63) ─────────────────────────────────────────
+ * A `repair_work_orders` run is done only when FleetPal holds everything the order needs, never merely when a work
+ * order id is on it (audit 2026-12-09, F#1/W#1: an office's work order stored at draft, a bill attached after the
+ * work order was recorded, or a run stopped after its first step all read as "done" by the id alone, and their
+ * bills never reached FleetPal). Lane W's playbook asks this list: empty = `fixed`, anything in it = plan
+ * `fleetpal.open_work_order` again, whose steps are each a no-op when already done.
+ *
+ * It reads the 360 order's own record of each step, in the composite's order (`fleetpal/write/actions.ts`):
+ *   - `work_order` — no FleetPal work order id recorded;
+ *   - `job_line_<n>` — line n (1-based, as `fleetpalJobMarker` names it) has no FleetPal job id recorded;
+ *   - `purchase_order` — a store's repair (`workPlace: "vendor"`) has no WORK_ORDER purchase order recorded; an
+ *     own-shop repair has none and needs none;
+ *   - for an order with a bill: `invoice` — no invoice id recorded; `bill_file` and `completion` — the order is not
+ *     `completed`. 360 records no id for an attachment (FleetPal returns none; `POInvoice.attachments` is read-only),
+ *     so the file counts as attached only once the order is completed: the composite attaches it BEFORE it
+ *     completes, and records `completed` on the 360 order only after FleetPal has the completion.
+ * A `completed` order lacks nothing. The list says nothing about `draft` / `rejected` / `cancelled`: whether such an
+ * order belongs in FleetPal at all is the playbook's gate, not this list's.
+ */
+export type FleetpalMissingItem = "work_order" | `job_line_${number}` | "purchase_order" | "invoice" | "bill_file" | "completion";
+
+/** The part of a 360 repair work order `fleetpalMissing` reads; lane W's reader fills it from 0737's columns. */
+export interface FleetpalProgress {
+  status: RepairWorkOrderStatus;
+  workPlace: "vendor" | "own_shop" | null;
+  jobLineCount: number;
+  hasBill: boolean;
+  fleetpal: {
+    workOrderId: string | null;
+    purchaseOrderId: string | null;
+    invoiceId: string | null;
+    /** 0737's `fleetpal_job_ids`, keyed by the job line's 0-based index. */
+    jobIds: Readonly<Record<string, string>>;
+  };
+}
+
+export function fleetpalMissing(order: FleetpalProgress): FleetpalMissingItem[] {
+  if (order.status === "completed") return [];
+  const f = order.fleetpal;
+  const missing: FleetpalMissingItem[] = [];
+  if (!f.workOrderId) missing.push("work_order");
+  for (let i = 0; i < order.jobLineCount; i++) if (!f.jobIds[String(i)]) missing.push(`job_line_${i + 1}`);
+  if (order.workPlace === "vendor" && !f.purchaseOrderId) missing.push("purchase_order");
+  if (order.hasBill) {
+    if (!f.invoiceId) missing.push("invoice");
+    missing.push("bill_file", "completion");
+  }
+  return missing;
+}
 
 /** Spread into `ACTION_REGISTRY` (capabilities/index.ts) with one line. */
 export function fleetpalWriteActions(): ActionContract[] {
