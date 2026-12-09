@@ -182,7 +182,7 @@ export function trailerTireHandoffs(standings: readonly TrailerAirStanding[]): T
  * flat is still a flat), so the summary always says when the tire last reported — the shop reads its age, nothing
  * hides it. UTC, because this pure function has no org zone; the instant is in `facts.lastAt` for a reader that has one.
  */
-function lastRead(at: TireHandoffFacts[string]): string {
+function lastRead(at: TireHandoffFacts[string] | undefined): string {
   return typeof at === "string" && Number.isFinite(Date.parse(at)) ? `Last read ${new Date(Date.parse(at)).toISOString().slice(0, 16).replace("T", " ")} UTC.` : "Last read: unknown.";
 }
 
