@@ -156,11 +156,14 @@ describe("repair_work_orders on the engine (RW-W4)", () => {
     expect(h.store.runs).toEqual([]);
   });
 
-  it("without lane F's registry entry an approved order's run fails undeclared_action, even in Shadow — why the wiring waits for RW-F1", async () => {
+  it("with lane F's registry entry (RW-F1) an approved order's run in Shadow records one would_act and waits for its recheck, against the shipped ACTION_REGISTRY", async () => {
+    // Was "without lane F's registry entry … fails undeclared_action" — true until RW-F1 registered
+    // `fleetpal.open_work_order` (D-RW41). Shadow (`watch`) records what it would do and the run then waits
+    // `recheckAfterMin`, as every watched run does (runner.test.ts "watch records what it would do and opens nothing").
     const h = harness("watch", { registry: null });
     h.orders.set(ORDER, order("approved"));
     await h.tick();
-    expect(h.store.runs.map((r) => r.state)).toEqual(["failed"]);
-    expect(h.acts("would_act")).toEqual([]);
+    expect(h.store.runs.map((r) => r.state)).toEqual(["waiting"]);
+    expect(h.acts("would_act")).toHaveLength(1);
   });
 });

@@ -109,6 +109,20 @@ export { openRepairBillRun, recordBillMail, type RecordedBillMail } from "./bill
 export { readBillBytes, type BillBytes } from "./bills/billBytes.js";
 export { startBillIntakeScheduler, runBillIntake, type BillIntakeDeps } from "./bills/billIntakeScheduler.js";
 export { labelRepairs } from "./componentLabels.js";
+// REPAIR-WORKER-PLAN RW-F1: the `fleetpal.*` writes, run only from an approved 360 work order (D-RW24).
+export {
+  runFleetpalWrite,
+  fleetpalWriterFor,
+  proveApproval,
+  LOOKUP_RETRY_MS,
+  type FleetpalWriteDeps,
+  type FleetpalWriteOutcome,
+  type RepairOrderForFleetpal,
+  type RepairOrderPort,
+  type RepairOrderApproval,
+  type BillFilePort,
+  type FleetpalIdsToRecord,
+} from "./write/index.js";
 export {
   sweepRepairRecord,
   runIngest,

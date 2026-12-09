@@ -1,0 +1,121 @@
+import type { z } from "zod";
+import type { FLEETPAL_REPAIR_PRIORITY_CLASSES, FLEETPAL_WORK_ORDER_PRIORITIES } from "@silvicom/shared";
+
+/**
+ * What lane F's executors need from modules they may not import (REPAIR-WORKER-PLAN RW-F1, D-RW20).
+ *
+ * The 360 repair work order is `maintenance`'s (0737, lane W): the `fleetpal` collector writes no table it does
+ * not own (D-FP2) and reads another module's tables only through its exported interface (D-ARC3,
+ * `lint:boundaries`). So the order arrives through `RepairOrderPort`, shaped on lane W's two RW-W2 exports:
+ *   • `getRepairWorkOrder(admin, orgId, id)` → `read(orgId, id)`, its DTO mapped to `RepairOrderForFleetpal`;
+ *   • `recordFleetpalIds(admin, orgId, runId, id, ids)` → `recordFleetpalIds(orgId, runId, id, ids)`, which reads
+ *     the version itself and calls 0737's `fleetpal_recorded` act as the worker run.
+ * ⚠ A TYPED PORT until RW-W2 is on main: the one-line adapter (and the DTO mapping) is written in
+ * `orchestration/` when it lands, because `fleetpal` cannot import a function that does not exist yet.
+ *
+ * The bill's bytes are document-reading's (`document_sources`, 0448): `BillFilePort` reads one by its source id.
+ */
+
+export type FleetpalWorkOrderPriority = (typeof FLEETPAL_WORK_ORDER_PRIORITIES)[number];
+export type FleetpalRepairPriorityClass = (typeof FLEETPAL_REPAIR_PRIORITY_CLASSES)[number];
+
+/** 0737's statuses. */
+export type RepairOrderStatus = "draft" | "awaiting_approval" | "approved" | "in_fleetpal" | "completed" | "rejected" | "cancelled";
+
+/** One 360 repair work order as the FleetPal writes read it — 0737's columns, in lane F's words. */
+export interface RepairOrderForFleetpal {
+  id: string;
+  status: RepairOrderStatus;
+  unitKind: "truck" | "trailer";
+  vehicleId: string | null;
+  trailerId: string | null;
+  /** `vendor` = an outside store, named by its FleetPal vendor-location id; `own_shop` = our own FleetPal shop. */
+  workPlace: "vendor" | "own_shop" | null;
+  vendorLocationId: string | null;
+  /** 0737's `job_lines`: FleetPal's opaque VMRS component id (never TMC words, D-FP8) and our words for the repair. */
+  jobLines: ReadonlyArray<{ componentFleetpalId: string | null; description: string }>;
+  /** The bill this order was drafted from or later given, whole or absent (0737 `repair_work_orders_bill_whole`). */
+  bill: { invoiceNumber: string; invoiceDate: string; amount: number; sha256: string; documentSourceId: string } | null;
+  approvedAt: string | null;
+  /**
+   * ⚠ NOT ON 0737 TODAY. FleetPal requires `priority` and `repair_priority_class` on every work order and `started`
+   * on an OPEN one, and production's outside work orders use all three classes (90 days, read-only 2026-12-07:
+   * NON_SCHEDULED 334, EMERGENCY 60, SCHEDULED 39), so choosing one in code would be a guess about each repair.
+   * They come from the approved order; null → the write stops with `order_missing_<field>` (BLOCKED-ON lane W).
+   */
+  priority: FleetpalWorkOrderPriority | null;
+  repairPriorityClass: FleetpalRepairPriorityClass | null;
+  startedAt: string | null;
+  fleetpal: {
+    workOrderId: string | null;
+    purchaseOrderId: string | null;
+    invoiceId: string | null;
+    /** By job-line index, as 0737's `fleetpal_job_ids` holds them: `{"0": "<id>"}`. */
+    jobIds: Readonly<Record<string, string>>;
+  };
+}
+
+/** The ids one step wrote or found — lane W's `RepairFleetpalIds` (job ids keyed by the line's index). */
+export interface FleetpalIdsToRecord {
+  workOrderId?: string;
+  purchaseOrderId?: string;
+  invoiceId?: string;
+  jobIds?: Record<number, string>;
+}
+
+/** Lane W's `RepairWorkOrderRefusal`: 0737's SQLSTATEs in words (`conflict`, `fleetpal_conflict`, …). */
+export interface RepairOrderRefusal {
+  refused: true;
+  code: string;
+  message: string;
+}
+
+/**
+ * The order's approval as `write/approval.ts` proves it (D-RW32, D-RW41): the raw approver (0737
+ * `repair_work_orders.approved_by`, the user id the `approved` act records — W's DTO carries only their name), the
+ * order's `version` now, and how many `fleetpal_recorded` events `runId` itself wrote
+ * (`repair_work_order_events.run_id`). Read by lane W's module, whose tables these are, org-scoped.
+ */
+export interface RepairOrderApproval {
+  approvedBy: string | null;
+  version: number;
+  recordedByRun: number;
+}
+
+export interface RepairOrderPort {
+  /** This org's order, or null. MUST be org-scoped: the service role bypasses RLS. */
+  read(orgId: string, repairWorkOrderId: string): Promise<RepairOrderForFleetpal | null>;
+  /**
+   * ⚠ A TYPED PORT: lane W exports no reader of the raw approver or of a run's own events today (BLOCKED-ON lane W,
+   * asked through MAIN in RW-F1's PR). This org's order's approval, or null. MUST be org-scoped.
+   */
+  readApproval(orgId: string, repairWorkOrderId: string, runId: string): Promise<RepairOrderApproval | null>;
+  /**
+   * Lane W's `recordFleetpalIds` (RW-W2), as the worker run `runId` (0737 requires a person or a run, and checks
+   * the run is this org's). The same id again is a no-op; a different one is refused `fleetpal_conflict` (RW006).
+   */
+  recordFleetpalIds(orgId: string, runId: string, repairWorkOrderId: string, ids: FleetpalIdsToRecord): Promise<{ version: number } | RepairOrderRefusal>;
+}
+
+export interface BillFile {
+  bytes: Uint8Array;
+  filename: string;
+  contentType: string;
+}
+
+export interface BillFilePort {
+  /** The stored bill by its document-reading source id, org-scoped; null when this org holds no such source. */
+  read(orgId: string, documentSourceId: string): Promise<BillFile | null>;
+}
+
+/**
+ * The FleetPal calls a write makes — `FleetpalClient`'s `walk`/`get`/`send`, plus the one multipart upload
+ * `POST /v1/purchase-order-invoices/{id}/attachments` needs. `send` is attempted ONCE (`client.ts`, "A write is
+ * attempted ONCE"); `walk` and `get` retry as every read does.
+ */
+export interface FleetpalWriter {
+  walk<T>(path: string, schema: z.ZodType<T>, params?: Record<string, string | number | undefined>): Promise<T[]>;
+  get<T>(path: string, schema: z.ZodType<T>): Promise<T>;
+  send<T>(method: "POST" | "PATCH", path: string, body: unknown, schema: z.ZodType<T>): Promise<T>;
+  upload<T>(path: string, file: BillFile, schema: z.ZodType<T>): Promise<T>;
+}
