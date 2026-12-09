@@ -33,7 +33,17 @@ export interface RepairsFacts {
   /** When the gather ran (ISO): the time of every fact read from our own stored records. */
   gatheredAt: string;
   /** `driverId`: the driver the roster puts on the truck — who a message reaches; null for a trailer or none. */
-  unit: { kind: "truck" | "trailer"; id: string; unitNumber: string | null; driverId: string | null };
+  unit: {
+    kind: "truck" | "trailer";
+    id: string;
+    unitNumber: string | null;
+    driverId: string | null;
+    /**
+     * A trailer's hauling truck (McLeod's load, D-RW57): position, driver, hours and load are that truck's. Null for a
+     * truck, and for a trailer on no load a truck is hauling. Optional so a fact set recorded before it still reads.
+     */
+    haulingTruck?: { id: string; unitNumber: string | null } | null;
+  };
   /** The fault codes the case's signals carried (stop lamp), newest signal first. Empty = no coded signal. */
   codes: Array<{ at: string; codes: RepairsCodeFact[]; codesOmitted: number }>;
   /** The truck's newest position; for a trailer, null with `unknownWhy` (no trailer → truck reader yet). */

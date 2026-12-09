@@ -105,6 +105,19 @@ describe("the road worker's card (RW-R3)", () => {
     expect(read({ case: REPAIRS_CASE_NOT_FOUND, research: null }).facts.map((f) => f.id)).toEqual(["the_case.known"]);
   });
 
+  it("a trailer's case says which truck hauls it, or that none does (D-RW57)", () => {
+    const read = REPAIRS_WORKER_READ_TOOLS[0]!.read;
+    const research = (haulingTruck: { id: string; unitNumber: string | null } | null) => ({
+      gatheredAt: "2026-12-09T10:00:00.000Z", unit: { kind: "trailer" as const, id: "t1", unitNumber: null, driverId: null, haulingTruck }, codes: [],
+      position: { unknownWhy: "x" }, hos: { unknownWhy: "x" }, load: { unknownWhy: "x" }, shop: { unknownWhy: "x" }, repairs: { unknownWhy: "x" },
+    });
+    const unitText = (h: { id: string; unitNumber: string | null } | null) =>
+      read({ case: { ...openCase, unitKind: "trailer" }, research: research(h) }).facts.find((f) => f.id === "the_case.unit")!.text;
+    expect(unitText({ id: "v1", unitNumber: "101" })).toContain("hauled now by truck 101 (McLeod's load): position, driver, hours and load are that truck's");
+    expect(unitText(null)).toContain("on no load a truck is hauling");
+    expect(read(run()).facts.find((f) => f.id === "the_case.unit")!.text).not.toContain("hauled");
+  });
+
   it("without the turn's research facts every research tool answers known: false, never an empty list", () => {
     for (const t of REPAIRS_WORKER_READ_TOOLS.slice(1)) {
       const [only, ...rest] = t.read(run()).facts;
