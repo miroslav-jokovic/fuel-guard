@@ -72,7 +72,8 @@ describe("decideRepairBill — why the bill goes to a person (RW-B4)", () => {
 });
 
 const mailRow = (over: Partial<BillMailRow> = {}): BillMailRow => ({
-  id: MAIL, state: "received", fileSha256: SHA, fileName: "bill.pdf", receivedAt: "2026-12-09T14:00:00.000Z", firstSeenAt: "2026-12-09T14:01:00.000Z", ...over,
+  id: MAIL, state: "received", fileSha256: SHA, fileName: "bill.pdf", receivedAt: "2026-12-09T14:00:00.000Z", firstSeenAt: "2026-12-09T14:01:00.000Z",
+  documentSourceId: "src-1", intakeRefusal: null, ...over,
 });
 const doneRead = (b: RepairBill): ReadOfBytes => ({ status: "done", sourceId: "src-1", readId: "read-1", failureCode: null, result: b, evidence: [] });
 
@@ -185,6 +186,16 @@ describe("repair_bills on the engine (RW-B4)", () => {
     never.mails.set(MAIL, mailRow({ firstSeenAt: "2026-12-08T14:00:00.000Z" }));
     for (let i = 0; i < 3; i++) await never.tick(5);
     expect(never.settles).toEqual([{ id: MAIL, reason: "read_never_finished" }]);
+  });
+
+  it("a file intake refused goes to a person on the bill at once, asking the reader nothing (B#2, 0755)", async () => {
+    const h = harness("act", { read: { status: "no_source" } });
+    h.mails.set(MAIL, mailRow({ fileName: "logo.png", documentSourceId: null, intakeRefusal: "too_small" }));
+    for (let i = 0; i < 3; i++) await h.tick(5);
+    expect(h.settles).toEqual([{ id: MAIL, reason: "intake_refused" }]);
+    expect(h.calls).toHaveLength(1);
+    expect(h.calls[0]).toMatchObject({ subjectKind: "repair_bill", subjectKey: MAIL, subjectName: "logo.png" });
+    expect(h.store.steps.some((s) => s.holdReason === "bill_being_read")).toBe(false);
   });
 
   it("a bill already settled ends its run and raises nothing; switched off, no run starts", async () => {

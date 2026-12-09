@@ -85,7 +85,10 @@ export async function gatherRepairBill(deps: RepairBillsDeps, orgId: string, run
   const base = { found: true, receivedAt: mail.receivedAt, handedOff: false };
   if (isSettledBillMail(mail.state)) return { ...base, settled: true, read: "done", handOffReason: null, subject: billSubject(mail, null) };
 
-  const verdict = readVerdict(await deps.readBill(orgId, mail.fileSha256), mail, now);
+  // 0755 (B#2): intake refused the file, so there is no source and no read to wait for — a person's, at once.
+  const verdict: ReadVerdict = mail.intakeRefusal
+    ? { read: "failed", reason: "intake_refused" }
+    : readVerdict(await deps.readBill(orgId, mail.fileSha256), mail, now);
   let facts: RepairBillsFacts;
   if (verdict.read === "pending") facts = { ...base, settled: false, read: "pending", handOffReason: null, subject: billSubject(mail, null) };
   else if (verdict.read === "failed") facts = { ...base, settled: false, read: "failed", handOffReason: verdict.reason, subject: billSubject(mail, null) };

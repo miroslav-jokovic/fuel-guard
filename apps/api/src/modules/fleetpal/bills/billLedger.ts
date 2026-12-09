@@ -19,11 +19,21 @@ export interface BillMailRow {
   fileName: string | null;
   receivedAt: string;
   firstSeenAt: string;
+  /** The file's document source; null exactly when intake refused it (0755). */
+  documentSourceId: string | null;
+  /** Intake's refusal code when it would not read the file (0755, `INTAKE_REFUSALS`), else null. */
+  intakeRefusal: string | null;
 }
 
-interface Row { id: string; state: string; file_sha256: string; file_name: string | null; received_at: string; first_seen_at: string }
-const COLUMNS = "id, state, file_sha256, file_name, received_at, first_seen_at";
-const rowOf = (r: Row): BillMailRow => ({ id: r.id, state: r.state, fileSha256: r.file_sha256, fileName: r.file_name, receivedAt: r.received_at, firstSeenAt: r.first_seen_at });
+interface Row {
+  id: string; state: string; file_sha256: string; file_name: string | null; received_at: string; first_seen_at: string;
+  document_source_id: string | null; intake_refusal: string | null;
+}
+const COLUMNS = "id, state, file_sha256, file_name, received_at, first_seen_at, document_source_id, intake_refusal";
+const rowOf = (r: Row): BillMailRow => ({
+  id: r.id, state: r.state, fileSha256: r.file_sha256, fileName: r.file_name, receivedAt: r.received_at, firstSeenAt: r.first_seen_at,
+  documentSourceId: r.document_source_id, intakeRefusal: r.intake_refusal,
+});
 
 export const isSettledBillMail = (state: string): boolean => !(OPEN_BILL_MAIL_STATES as readonly string[]).includes(state);
 

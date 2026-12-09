@@ -47,6 +47,8 @@ export const REPAIR_BILL_WORKER_HAND_OFF_REASONS = [
   // The read failed (refusal, unreadable pages…), or never finished within `REPAIR_BILL_READ_WAIT_HOURS`.
   "read_failed",
   "read_never_finished",
+  // 0755 (lane B audit B#2): document intake would not read the file at all (too small, too many pages, encrypted…).
+  "intake_refused",
   // An estimate or quote is not a bill: nothing was repaired yet.
   "not_a_bill",
   // Q-RW9: a credit invoice is always a person's in phase 1.
