@@ -1,0 +1,162 @@
+// The `repair_bills` playbook's runtime and detector (REPAIR-WORKER-PLAN RW-B4): what only the API can do around the
+// pure declaration in packages/shared (`repairBillsPlaybook`) — read the ledger row a run is about, the bill's read,
+// the matcher's answer, and plan the hand-off. The subject of a run IS the ledger row (`repair_bill_mails.id`).
+//
+// ── NOT WIRED YET, ON PURPOSE ─────────────────────────────────────────────────────────────────────────────
+// Neither the runtime nor the detector is called until MAIN adds two lines together (they are in RW-B4's PR body):
+// the runtime in `opsRegistry.ts`'s `opsPlaybooks`, and `startRepairBillRuns` in the five-minute pass over the orgs
+// with a `repair_bills` mailbox (D-RW48). A detector without its runtime starts runs the runner fails `no_playbook`.
+//
+// ── THE LEDGER SETTLES FROM THE RUN'S OWN RECORD ─────────────────────────────────────────────────────────────
+// `gather` is the one place a cycle looks at the world, so it is where the ledger catches up with it: when THIS
+// run's hand-off action has completed (`ops_actions`, `succeeded`), the row is settled `handed_off` with the reason.
+// The case's own table cannot say it — a second bill on the same truck attaches to the same case and re-stamps its
+// run — and a run in Shadow completes no action, so it settles nothing and the bill stays open for the real run.
+import {
+  REPAIR_BILL_READ_WAIT_HOURS,
+  REPAIR_BILLS_OPEN_CASE_ACTION,
+  repairBillSchema,
+  repairBillsPlaybook,
+  repairBillsResolved,
+  type RepairBill,
+  type RepairBillCaseSubject,
+  type RepairBillsFacts,
+  type RepairBillsHold,
+} from "@silvicom/shared";
+import type { OpsPlannedAction, OpsRunRow, OpsStore, PlaybookRuntime } from "../../../modules/ops/index.js";
+import type { ReadOfBytes } from "../../../modules/document-reading/index.js";
+import { isSettledBillMail, type BillMailRow, type BillMatch, type BillUnitSubject } from "../../../modules/fleetpal/index.js";
+import { startSourceRuns, type LiveSource } from "../sourceRuns.js";
+import { decideRepairBill } from "./decide.js";
+
+/** A run's signal and its subject are both the ledger row. */
+export const REPAIR_BILL_SOURCE_KIND = "repair_bill_mail";
+export const REPAIR_BILL_SUBJECT_KIND = "repair_bill";
+/** The one step this version plans. */
+export const REPAIR_BILL_HAND_OFF_STEP = "hand_off";
+
+/**
+ * Runs per bill: a run cancelled by a switch, or failed on a read that threw, is started again. Three, not five: a
+ * bill is one decision, and a bill whose run failed three times is a person's — the engine's attempts case says so.
+ */
+export const REPAIR_BILLS_MAX_RUNS_PER_SOURCE = 3;
+
+/** How far back a closed case of this playbook on the same subject is re-opened rather than a new one opened (D-ORC8). */
+const CASE_WINDOW_DAYS = 1;
+
+/** The composition root binds each to the admin client (`repairBillsDeps`); tests stand them in. */
+export interface RepairBillsDeps {
+  readMail(orgId: string, id: string): Promise<BillMailRow | null>;
+  /** The newest `repair_bill` read of these bytes (document-reading's `readOfBytes`). */
+  readBill(orgId: string, sha256: string): Promise<ReadOfBytes>;
+  /** The matcher against FleetPal as it stands now (`matchBill` over `billMatchSources`). */
+  matchBill(orgId: string, bill: RepairBill, mail: BillMailRow): Promise<BillMatch>;
+  unitSubject(orgId: string, unitFleetpalId: string): Promise<BillUnitSubject | null>;
+  /** The step keys of this run's COMPLETED `followups.open_case` actions (ops' `readRunSucceededSteps`). */
+  handOffSteps(orgId: string, runId: string): Promise<string[]>;
+  settleHandedOff(orgId: string, id: string, reason: string, now: Date): Promise<unknown>;
+}
+
+type ReadVerdict = { read: "pending" } | { read: "failed"; reason: string } | { read: "done"; bill: RepairBill };
+
+function readVerdict(r: ReadOfBytes, mail: BillMailRow, now: Date): ReadVerdict {
+  if (r.status === "done") {
+    const parsed = repairBillSchema.safeParse(r.result);
+    return parsed.success ? { read: "done", bill: parsed.data } : { read: "failed", reason: "read_failed" };
+  }
+  if (r.status === "failed") return { read: "failed", reason: "read_failed" };
+  const waitedMs = now.getTime() - Date.parse(mail.firstSeenAt);
+  return waitedMs > REPAIR_BILL_READ_WAIT_HOURS * 3_600_000 ? { read: "failed", reason: "read_never_finished" } : { read: "pending" };
+}
+
+function billSubject(mail: BillMailRow, bill: RepairBill | null): RepairBillCaseSubject {
+  const printed = [bill?.vendor?.name, bill?.invoiceNumber ? `#${bill.invoiceNumber}` : null].filter(Boolean).join(" ");
+  return { kind: "repair_bill", key: mail.id, name: (printed || mail.fileName || "Repair bill").slice(0, 200) };
+}
+
+const NOT_FOUND = (id: string): RepairBillsFacts => ({
+  found: false, settled: false, read: "pending", handOffReason: null,
+  subject: { kind: "repair_bill", key: id, name: null }, receivedAt: new Date(0).toISOString(), handedOff: false,
+});
+
+export async function gatherRepairBill(deps: RepairBillsDeps, orgId: string, run: OpsRunRow, now: Date): Promise<RepairBillsFacts> {
+  const mail = await deps.readMail(orgId, run.subject_id);
+  if (!mail) return NOT_FOUND(run.subject_id);
+  const base = { found: true, receivedAt: mail.receivedAt, handedOff: false };
+  if (isSettledBillMail(mail.state)) return { ...base, settled: true, read: "done", handOffReason: null, subject: billSubject(mail, null) };
+
+  const verdict = readVerdict(await deps.readBill(orgId, mail.fileSha256), mail, now);
+  let facts: RepairBillsFacts;
+  if (verdict.read === "pending") facts = { ...base, settled: false, read: "pending", handOffReason: null, subject: billSubject(mail, null) };
+  else if (verdict.read === "failed") facts = { ...base, settled: false, read: "failed", handOffReason: verdict.reason, subject: billSubject(mail, null) };
+  else {
+    const decision = decideRepairBill(verdict.bill, await deps.matchBill(orgId, verdict.bill, mail));
+    const unit = decision.unitFleetpalId ? await deps.unitSubject(orgId, decision.unitFleetpalId) : null;
+    facts = { ...base, settled: false, read: "done", handOffReason: decision.reason, subject: unit ?? billSubject(mail, verdict.bill) };
+  }
+
+  // The run's own record: its hand-off completed, so the ledger says so (see the top).
+  const handedOff = (await deps.handOffSteps(orgId, run.id)).includes(REPAIR_BILL_HAND_OFF_STEP);
+  if (handedOff && facts.handOffReason) {
+    await deps.settleHandedOff(orgId, mail.id, facts.handOffReason, now);
+    return { ...facts, handedOff: true, settled: true };
+  }
+  return { ...facts, handedOff };
+}
+
+export function planRepairBill(f: RepairBillsFacts, run: OpsRunRow): OpsPlannedAction[] {
+  if (!f.handOffReason) return [];
+  return [
+    {
+      // One key for the run: a cycle is its own attempt (the cycle is in the action's key), and the case dedupes on
+      // its subject, so a second cycle attaches to the case the first one opened.
+      stepKey: REPAIR_BILL_HAND_OFF_STEP,
+      capability: REPAIR_BILLS_OPEN_CASE_ACTION,
+      request: {
+        playbookKey: repairBillsPlaybook.key,
+        engineCase: null,
+        category: repairBillsPlaybook.caseCategory,
+        severity: "normal",
+        subjectKind: f.subject.kind,
+        subjectKey: f.subject.key,
+        subjectName: f.subject.name,
+        // 0695's source kinds name live signals (a warning, an idle stop); a bill is none of them, and its run and
+        // its subject already point at it.
+        source: null,
+        runId: run.id,
+        at: f.receivedAt,
+        windowDays: CASE_WINDOW_DAYS,
+      },
+      driverId: null,
+    },
+  ];
+}
+
+export function repairBillsRuntime(deps: RepairBillsDeps): PlaybookRuntime<RepairBillsFacts, RepairBillsHold> {
+  return {
+    contract: repairBillsPlaybook,
+    async gather(orgId: string, run: OpsRunRow, now: Date) {
+      // Our own ledger and the reader's own row, read now: the playbook declares no fact freshness bound.
+      return { facts: await gatherRepairBill(deps, orgId, run, now), observedAt: {} };
+    },
+    resolved: repairBillsResolved,
+    plan: planRepairBill,
+  };
+}
+
+/** Every open ledger row is a live signal: one run per bill. */
+export function liveRepairBills(rows: readonly BillMailRow[]): LiveSource[] {
+  return rows.map((r) => ({
+    sourceId: r.id,
+    subjectKind: REPAIR_BILL_SUBJECT_KIND,
+    subjectId: r.id,
+    // The subject is a bill, not a vehicle (`vehicleSubjects: false`): no pilot list reads it.
+    vehicleId: null,
+    since: r.firstSeenAt,
+  }));
+}
+
+/** The detector's sweep of one org: a run per open bill, none twice (`startSourceRuns`). */
+export async function startRepairBillRuns(store: OpsStore, orgId: string, openRows: readonly BillMailRow[]): Promise<{ started: number }> {
+  return startSourceRuns(store, orgId, repairBillsPlaybook, REPAIR_BILL_SOURCE_KIND, REPAIR_BILLS_MAX_RUNS_PER_SOURCE, liveRepairBills(openRows));
+}
