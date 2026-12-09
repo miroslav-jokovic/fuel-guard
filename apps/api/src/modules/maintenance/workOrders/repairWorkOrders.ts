@@ -376,6 +376,21 @@ export const approveRepairWorkOrder = (admin: SupabaseClient, orgId: string, use
 export const rejectRepairWorkOrder = (admin: SupabaseClient, orgId: string, userId: string, id: string, version: number, reason: string) =>
   act(admin, orgId, { userId }, id, version, "rejected", { reason });
 
+/** A person asks for approval of a draft that is now whole (0737 `submitted`; an incomplete one is RW004). */
+export const submitRepairWorkOrder = (admin: SupabaseClient, orgId: string, userId: string, id: string, version: number) =>
+  act(admin, orgId, { userId }, id, version, "submitted", {});
+
+/**
+ * A person closes an order nobody will carry on (0737 `cancelled`): a draft, a waiting order, or an approved one
+ * FleetPal does not hold yet. Since 0754 an order FleetPal holds is refused (RW003 → 409).
+ */
+export const cancelRepairWorkOrder = (admin: SupabaseClient, orgId: string, userId: string, id: string, version: number, reason?: string) =>
+  act(admin, orgId, { userId }, id, version, "cancelled", reason ? { reason } : {});
+
+/** A person's note on an open order (0737 `note`): the status stays, the version moves, the event keeps the words. */
+export const noteRepairWorkOrder = (admin: SupabaseClient, orgId: string, userId: string, id: string, version: number, note: string) =>
+  act(admin, orgId, { userId }, id, version, "note", { note });
+
 /**
  * Lane B (D-RW53): a shop's bill put on an order that is already open, as the worker run `runId` — 0737's
  * `bill_attached`. Above what was approved, the act itself sends the order back for approval with both figures

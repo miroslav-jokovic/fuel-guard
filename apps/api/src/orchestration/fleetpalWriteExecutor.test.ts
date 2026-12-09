@@ -79,6 +79,8 @@ describe("the executors", () => {
   it("answers every order-written fleetpal.* action; create_issue is the breakdown case's own executor (D-RW55)", () => {
     expect(Object.keys(fleetpalWriteExecutors(deps("approved"))).sort()).toEqual([...FLEETPAL_ORDER_WRITE_ACTIONS].sort());
     expect(FLEETPAL_ORDER_WRITE_ACTIONS).not.toContain("fleetpal.create_issue");
+    // F#10: the composite is the only order action; its six single writes are steps, not actions.
+    expect([...FLEETPAL_ORDER_WRITE_ACTIONS]).toEqual(["fleetpal.open_work_order"]);
   });
 
   it("Shadow's precheck asks the same gate and writes nothing", async () => {

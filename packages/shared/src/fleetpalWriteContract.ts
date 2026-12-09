@@ -21,22 +21,20 @@ import { FLEETPAL_ISSUE_PRIORITIES, FLEETPAL_REPAIR_PRIORITY_CLASSES, FLEETPAL_W
  * The spec: `PurchaseOrderRequest.type` — "Only `STANDARD` and `CREDIT` orders are raised here; vendor work order
  * POs follow their work order", and `WorkOrderRequest.vendor_location` — "Send the work to this vendor location:
  * raises a WORK_ORDER purchase order". So for an outside repair FleetPal raises the order when the work order names
- * the store, and `fleetpal.create_purchase_order` FINDS that order (`GET /v1/purchase-orders?work_order=&type=`)
+ * the store, and the composite's purchase-order step FINDS that order (`GET /v1/purchase-orders?work_order=&type=`)
  * and records it; it never POSTs one. Whether the raise happens on create is an RW-F0 item: until a real call shows
  * it, no order found is a stop with its reason, never a guess.
  */
 
-/** The ops actions lane F's executors answer (D-RW8). `fleetpal.open_work_order` is the composite D-RW24 enqueues. */
-export const FLEETPAL_WRITE_ACTIONS = [
-  "fleetpal.create_work_order",
-  "fleetpal.create_job",
-  "fleetpal.create_purchase_order",
-  "fleetpal.create_invoice",
-  "fleetpal.attach_invoice_file",
-  "fleetpal.complete_work_order",
-  "fleetpal.create_issue",
-  "fleetpal.open_work_order",
-] as const;
+/**
+ * The ops actions lane F's executors answer (D-RW8): the composite D-RW24 enqueues, and the breakdown case's issue
+ * (D-RW55). Nothing else is an action (audit 2026-12-09 F#10, MAIN's ruling): the six single writes the composite is
+ * made of — work order, job, purchase order, invoice, file, completion — are its internal steps
+ * (`fleetpal/write/steps.ts`). An action name no contract declares and no playbook plans was an open door to a
+ * second, partial path into FleetPal; a future planner of one FleetPal write plans `fleetpal.open_work_order` on a
+ * 360 order, whose steps are each a no-op when done.
+ */
+export const FLEETPAL_WRITE_ACTIONS = ["fleetpal.open_work_order", "fleetpal.create_issue"] as const;
 export type FleetpalWriteAction = (typeof FLEETPAL_WRITE_ACTIONS)[number];
 
 /**
@@ -51,8 +49,7 @@ export type FleetpalOrderWriteAction = (typeof FLEETPAL_ORDER_WRITE_ACTIONS)[num
 /**
  * Every action's request names the APPROVED 360 work order it writes for, and nothing else the executor could
  * write from: the FleetPal fields are read from that order, which is what a person approved (D-RW24). A request
- * carrying its own amount or unit would be a second, unapproved source of the same facts. `lineIndex` picks one
- * job line for `fleetpal.create_job`.
+ * carrying its own amount or unit would be a second, unapproved source of the same facts.
  *
  * `runId` is the ops run that planned the action — the playbook puts it in, as `followups.open_case`'s input does,
  * because the runner hands an executor the action, not its run (`OpsExecuteCall`). Lane W's `recordFleetpalIds`
@@ -66,7 +63,6 @@ export const fleetpalWriteRequestSchema = z.strictObject({
   repairWorkOrderId: recordId(),
   runId: recordId(),
   version: z.number().int().min(1),
-  lineIndex: z.number().int().min(0).max(99).optional(),
 });
 export type FleetpalWriteRequest = z.infer<typeof fleetpalWriteRequestSchema>;
 
@@ -149,8 +145,8 @@ export const fleetpalIssueMarker = (breakdownId: string): string => `[360 breakd
 
 /**
  * `fleetpal.open_work_order` in the capability registry (D-ORC13), planned by lane W's `repair_work_orders`
- * playbook (RW-W4) once a 360 order is approved. Only the composite is declared: it is the one action any playbook
- * plans (D-RW24). The single writes run through the same gate but are declared when a playbook plans one.
+ * playbook (RW-W4) once a 360 order is approved. It is the one order action (D-RW24); its single writes are its
+ * internal steps, never actions of their own (F#10).
  *
  * - `risk: money` — it enters a vendor invoice with its amount into FleetPal's payables (`POInvoiceRequest.amount`)
  *   and the spec offers no delete for one. `defineAction` then requires an approval, and `modeCeilingForRisk` caps
@@ -170,7 +166,7 @@ export const fleetpalOpenWorkOrderAction = defineAction({
   module: "fleetpal",
   target: "fleetpal.work_order",
   intent: "open_work_order",
-  input: fleetpalWriteRequestSchema.omit({ lineIndex: true }),
+  input: fleetpalWriteRequestSchema,
   risk: "money",
   approval: "record_approval",
   recordApproval: { permission: APPROVE_WORK_ORDERS_PERMISSION, where: "Shop › Open work orders" },
