@@ -208,7 +208,7 @@ export async function runOne(d: OpsRunnerDeps, run: OpsRunRow): Promise<OpsRunVe
 
   // D-ORC35: the gate says act; may the driver be messaged now? Asked of the planned driver-facing actions only.
   const planned = pb.plan(read.facts, run);
-  const suppressed = await suppressionFor(d, run, planned, now);
+  const suppressed = await suppressionFor(d, run, planned, now, pb.usedDutyStatus?.(read.facts) ?? null);
   const held = [...suppressed.values()][0] ?? null;
   const recheckAt = minutesFrom(now, OPS_SUPPRESSION_RECHECK_MIN);
   // D-ORC118: and is the truck still where these facts put it? Its live-map row, read again right before acting.

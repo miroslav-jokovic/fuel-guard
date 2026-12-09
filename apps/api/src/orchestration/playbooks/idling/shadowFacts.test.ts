@@ -61,7 +61,25 @@ describe("the wrong-fact check (D-ORC118)", () => {
       ["duty_status", "on_duty", "driving"],
       ["place", expect.stringContaining("sampled"), expect.stringContaining("older than")],
     ]);
-    expect(found[0]).toMatchObject({ usedSource: expect.stringContaining("gate.hos.dutyStatus"), recordedSource: `hos_duty_segments from ${ago(2)}` });
+    expect(found[0]).toMatchObject({ usedSource: expect.stringContaining("gate.hos.dutyStatus"), recordedSource: `hos_duty_segments as written by this instant, from ${ago(2)}` });
+  });
+
+  it("the log as it stood: a segment the collector wrote after the step is not what the step could have seen (12-09 01:42Z)", () => {
+    const r = records({ duty: new Map([[DRV, [
+      { status: "off_duty", startedAt: ago(120), endedAt: ago(2), writtenAt: ago(110) },
+      { status: "on_duty", startedAt: ago(2), endedAt: null, writtenAt: new Date(Date.parse(AT) + 43 * 60_000).toISOString() },
+    ]]]) });
+    const used = step({}, { gate: { hos: { samsaraDriverId: "s-drv-1", dutyStatus: "off_duty", fetchedAt: ago(2) }, episode: { idleSince: ago(25), latest: { lat: 41.0, lng: -88.0, sampledAt: ago(0.5) } }, driver: { phone: "+15555550123" } } });
+    expect(checkStepFacts(used, r).filter((f) => f.fact === "duty_status")).toEqual([]);
+    const none = records({ duty: new Map([[DRV, [{ status: "on_duty", startedAt: ago(2), endedAt: null, writtenAt: new Date(Date.parse(AT) + 60_000).toISOString() }]]]) });
+    expect(checkStepFacts(used, none).filter((f) => f.fact === "duty_status")).toEqual([expect.objectContaining({ verdict: "unverified" })]);
+  });
+
+  it("the phone is judged by the send's own door at that instant; without it, a different current number is unverified, not wrong", () => {
+    const later = records({ drivers: new Map([[DRV, { samsaraDriverId: "s-drv-1", phone: "+15555550999" }]]) });
+    expect(checkStepFacts(step({ targetPhone: "+15555550123" }), later).filter((f) => f.fact === "phone")).toEqual([]);
+    expect(checkStepFacts(step({ targetPhone: "+15555550777" }), later).filter((f) => f.fact === "phone")).toEqual([expect.objectContaining({ verdict: "wrong", recorded: "+15555550777" })]);
+    expect(checkStepFacts(step(), later).filter((f) => f.fact === "phone")).toEqual([expect.objectContaining({ verdict: "unverified" })]);
   });
 
   it("another driver's facts on this truck: the step's driver, the facts' driver and the HOS driver must be one person", () => {

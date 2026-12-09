@@ -22,6 +22,6 @@ export const ACTION_REGISTRY = buildActionRegistry([
   ...driverMessagingActions(),
   ...driverCallActions(), // ORC-V1 (D-ORC75): messaging.call_driver
   ...followUpCaseActions(), // ORC-C4 (D-ORC40): followups.open_case
-  ...repairWorkOrderActions(), // RW-W5 (D-RW50): maintenance.draft_repair_work_order
+  ...repairWorkOrderActions(), // RW-W5 (D-RW50): maintenance.draft_repair_work_order; D-RW53: maintenance.attach_repair_bill
   ...fleetpalWriteActions(), // RW-F1 (REPAIR-WORKER-PLAN D-RW24): fleetpal.open_work_order
 ]);

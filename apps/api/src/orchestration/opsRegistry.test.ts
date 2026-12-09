@@ -18,8 +18,8 @@ describe("briefingWorkers (ORC-I2)", () => {
     ]);
   });
 
-  it("idling's Shadow counts from the instant v2026.12.05 went live, not from the release before it", () => {
-    expect(OPS_SHADOW_COUNTS_FROM.idling).toBe("2026-12-05T12:17:31.926Z");
+  it("idling's Shadow counts from the instant v2026.12.09.3 went live, the release that fixed the act-time wrong facts", () => {
+    expect(OPS_SHADOW_COUNTS_FROM.idling).toBe("2026-12-09T17:24:11.222Z");
   });
 });
 
@@ -34,6 +34,7 @@ describe("the repair work order wiring (RW-F1w, D-RW51)", () => {
     const executors = opsExecutors(env);
     for (const action of playbook!.contract.actions) expect(executors[action], action).toBeDefined();
     expect(executors["maintenance.draft_repair_work_order"]).toBeDefined();
+    expect(executors["maintenance.attach_repair_bill"]).toBeDefined(); // D-RW53, PR 3219
     // RW-B4w: the bills worker is loaded too, and its one action (followups.open_case) has its executor.
     const bills = opsPlaybooks(env).find((p) => p.contract.key === "repair_bills");
     expect(bills).toBeDefined();

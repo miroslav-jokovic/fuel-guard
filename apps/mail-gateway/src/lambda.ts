@@ -53,9 +53,25 @@ async function load(): Promise<Loaded> {
   // Before the database connection: a refused secret configuration runs nothing at all.
   const secret = secretSignInFrom(path, settings);
   // Transaction pooler: no prepared statements (D-BMR2); one connection, closed when idle.
-  const sql = postgres(settings.DATABASE_URL, { prepare: false, max: 1, idle_timeout: 20, connect_timeout: 10 });
+  // One query on the wire at a time (`max_pipeline: 1`, 2026-12-09). postgres.js pipelines up to 100 queries on
+  // a connection by default, and the cycle reads four mailboxes at once over this one connection. Through
+  // Supavisor's transaction mode the pipelined messages stalled. The database showed the gateway's session
+  // "active, waiting for the client" (ClientRead) for 24 s inside `mailgw_record_messages`. statement_timeout
+  // never fires there, so the run waited until Lambda killed it at 50 s. That was nearly every run since go-live,
+  // and the 12 s call limit (#3209) did not change it, because it was never Graph. The queries now queue in the client.
+  const sql = postgres(settings.DATABASE_URL, { prepare: false, max: 1, max_pipeline: 1, idle_timeout: 20, connect_timeout: 10 });
   return { settings, secret, sql };
 }
+
+/**
+ * Every outside call has a time limit (2026-12-09). Before this, no Graph, token or Microsoft write call had one.
+ * One stalled request held the run until Lambda killed it at 50 s. The run's 25 s budget is checked only
+ * between pages, so it never got a turn: no cycle ended, no counts were written, and Lambda's retry of the
+ * timed-out run piled onto the lease. 12 s lets a 50-message page or a bill file arrive, and keeps the worst
+ * case (one call started at 24.9 s) at about 37 s, with time left to record the run's end.
+ */
+export const CALL_TIMEOUT_MS = 12_000;
+export const timedFetch: typeof fetch = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(CALL_TIMEOUT_MS) });
 
 export async function handler(): Promise<{ outcome: string }> {
   try {
@@ -72,7 +88,7 @@ export async function handler(): Promise<{ outcome: string }> {
         if (!r.Parameter?.Value) throw new Error("no secret");
         return r.Parameter.Value;
       },
-      post: (url, body) => fetch(url, { method: "POST", body }),
+      post: (url, body) => timedFetch(url, { method: "POST", body }),
     }) : federatedTokens({
       tenantId: settings.TENANT_ID,
       clientId: settings.CLIENT_ID,
@@ -82,12 +98,12 @@ export async function handler(): Promise<{ outcome: string }> {
         if (!r.WebIdentityToken) throw new Error("no token");
         return r.WebIdentityToken;
       },
-      post: (url, body) => fetch(url, { method: "POST", body }),
+      post: (url, body) => timedFetch(url, { method: "POST", body }),
     });
     const outcome = await runCycle({
       door: pgDoor(sql as unknown as Sql, ((v: unknown) => sql.json(v as never)) as SqlJson),
-      graph: graphGet((url, init) => fetch(url, init), tokens),
-      write: graphWrite((url, init) => fetch(url, init), tokens),
+      graph: graphGet((url, init) => timedFetch(url, init), tokens),
+      write: graphWrite((url, init) => timedFetch(url, init), tokens),
       log: consoleLogger,
       now: () => new Date(),
       commit: COMMIT,

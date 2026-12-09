@@ -21,12 +21,13 @@ import { gatherIdlingWorkerFacts, idlingEscalationTarget, idlingRuntime, idlingW
 import { tiresRuntime, tiresWorldReader, trailerTiresRuntime, trailerTiresWorldReader } from "./playbooks/tires/index.js";
 import { callDriverExecutor } from "./voiceRails.js";
 import { readRepairWorkOrderState } from "../modules/maintenance/index.js";
-import { FLEETPAL_OPEN_WORK_ORDER_ACTION, draftRepairWorkOrderAction } from "@silvicom/shared";
+import { FLEETPAL_OPEN_WORK_ORDER_ACTION, attachRepairBillAction, draftRepairWorkOrderAction } from "@silvicom/shared";
 import { fleetpalWriteExecutors } from "./fleetpalWriteExecutor.js";
 import { fleetpalWriteDeps } from "./fleetpalWritePorts.js";
 import { repairWorkOrdersRuntime } from "./playbooks/repairWorkOrders/index.js";
 import { repairBillsDeps, repairBillsRuntime } from "./playbooks/repairBills/index.js";
 import { draftRepairWorkOrderExecutor } from "./repairWorkOrderDraftExecutor.js";
+import { attachRepairBillExecutor } from "./repairWorkOrderAttachBillExecutor.js";
 
 /** The playbooks the runner loads. A function of env because a playbook's facts are read through the env's clients. */
 export function opsPlaybooks(env: Env): readonly AnyPlaybookRuntime[] {
@@ -67,6 +68,9 @@ export function opsExecutors(env: Env): Readonly<Record<string, OpsActionExecuto
     [FLEETPAL_OPEN_WORK_ORDER_ACTION]: fleetpalWriteExecutors(fleetpalWriteDeps(admin, env))[FLEETPAL_OPEN_WORK_ORDER_ACTION],
     // D-RW50 (lane W, PR 3180): a worker drafts a 360 order that itself waits for a person's approval.
     [draftRepairWorkOrderAction.key]: draftRepairWorkOrderExecutor(admin),
+    // D-RW53 (lane W, PR 3219): a worker puts a shop's bill on an approved 360 order; an over-amount bill sends the
+    // order back for approval in the SQL itself (0737 `bill_attached`). Lane B's playbook plans it in its follow-up.
+    [attachRepairBillAction.key]: attachRepairBillExecutor(admin),
   };
 }
 
@@ -135,10 +139,12 @@ export function opsShadowComparisons(env: Env): Readonly<Record<string, NonNulla
  * place the fact lives. A worker without a line is reported as "not counted yet", never as zero days.
  */
 export const OPS_SHADOW_COUNTS_FROM: Readonly<Record<string, string>> = {
-  // v2026.12.05 (069554e69): the first release with W1's turn recorder (#3036) and A2's Shadow-asks-its-doors
-  // executor (#3043); `pnpm verify:live` 2026-12-05: "up since 2026-12-05T12:17:31.926Z". v2026.12.04.1 ran the
-  // turn without either, and its 21 turns on 12-04 do not count.
-  idling: "2026-12-05T12:17:31.926Z",
+  // v2026.12.09.3 (665a8371f): the release carrying PR 3217's act-time fixes — the guard holds unless the duty status
+  // the message names is the one the clock and the log say now, and a position is 15 s inside its bound at the check
+  // (D-ORC118 (2): the count restarts from the release that fixes the cause; orchestrator-log/2026-12-09-ORC-I2-
+  // act-time-facts.md). Live per release run 48358368786: both api containers healthy at 2026-12-09T17:24:11Z.
+  // Before it: v2026.12.05 (12-05T12:17:31.926Z), whose days each held wrong facts of those two kinds.
+  idling: "2026-12-09T17:24:11.222Z",
 };
 
 /**

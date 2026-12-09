@@ -15,7 +15,7 @@
 // Reads only, every one filtered on the org (the service role bypasses RLS). A failed read throws: the briefing then
 // stops and names the comparison (D-ORC25), never a zero.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ShadowComparison } from "@silvicom/shared";
+import { fetchAllPaged, fetchAllPagedIn, type ShadowComparison } from "@silvicom/shared";
 import { readDutySegments } from "../../../modules/samsara/index.js";
 import { readShadow, type StopComparison } from "./replay/shadowCompare.js";
 import { checkStepFacts, type FactFinding, type FactRecords, type ShadowActStep, type StoredStepFacts } from "./shadowFacts.js";
@@ -47,18 +47,22 @@ export function comparisonCounts(stops: readonly StopComparison[]): Pick<ShadowC
 
 /** The would-be acts recorded in [start, endExclusive), each with what it rested on. */
 async function readActSteps(admin: SupabaseClient, orgId: string, start: string, endExclusive: string): Promise<ShadowActStep[]> {
-  const { data, error } = await admin
-    .from("ops_playbook_steps")
-    .select("run_id, step_key, created_at, detail")
-    .eq("org_id", orgId)
-    .eq("kind", "act")
-    .eq("outcome", "would_act")
-    .eq("detail->>playbook", "idling")
-    .gte("created_at", start)
-    .lt("created_at", endExclusive)
-    .limit(5000);
-  if (error) throw new Error(`ops_playbook_steps: ${error.message}`);
-  const steps = (data ?? []) as { run_id: string; step_key: string; created_at: string; detail: { driverId?: string | null; facts?: StoredStepFacts } | null }[];
+  // Paged to the end: PostgREST answers at most 1,000 rows whatever `.limit()` asks, and a would-be act left unread
+  // is a wrong fact left unchecked (measured 2026-12-09, below).
+  const steps = await fetchAllPaged<{ run_id: string; step_key: string; created_at: string; detail: { driverId?: string | null; facts?: StoredStepFacts; target?: { to?: string | null } | null } | null }>((a, b) =>
+    admin
+      .from("ops_playbook_steps")
+      .select("run_id, step_key, created_at, detail")
+      .eq("org_id", orgId)
+      .eq("kind", "act")
+      .eq("outcome", "would_act")
+      .eq("detail->>playbook", "idling")
+      .gte("created_at", start)
+      .lt("created_at", endExclusive)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(a, b),
+  ).catch((e: Error) => { throw new Error(`ops_playbook_steps: ${e.message}`); });
   const runs = new Map(
     (await inChunks<{ id: string; vehicle_id: string | null; source_id: string | null }>([...new Set(steps.map((s) => s.run_id))], (ids) =>
       admin.from("ops_playbook_runs").select("id, vehicle_id, source_id").eq("org_id", orgId).in("id", ids),
@@ -71,6 +75,7 @@ async function readActSteps(admin: SupabaseClient, orgId: string, start: string,
     vehicleId: runs.get(s.run_id)?.vehicle_id ?? null,
     episodeId: runs.get(s.run_id)?.source_id ?? null,
     driverId: s.detail?.driverId ?? null,
+    targetPhone: s.detail?.target?.to ?? null,
     facts: s.detail?.facts ?? null,
   }));
 }
@@ -87,9 +92,14 @@ async function readFactRecords(admin: SupabaseClient, orgId: string, steps: read
   ]);
   const samsaraVehicles = [...new Set(vehicles.flatMap((v) => (v.samsara_vehicle_id ? [v.samsara_vehicle_id] : [])))];
   const [pairings, duty] = await Promise.all([
-    inChunks<{ vehicle_samsara_id: string; driver_samsara_id: string; start_at: string; end_at: string | null }>(samsaraVehicles, (ids) =>
-      admin.from("driver_vehicle_assignments").select("vehicle_samsara_id, driver_samsara_id, start_at, end_at").eq("org_id", orgId).in("vehicle_samsara_id", ids)
-        .lt("start_at", endExclusive).or(`end_at.is.null,end_at.gt.${start}`).limit(5000),
+    // Paged to the end, in the primary key's order. On 2026-12-09 this read stopped at PostgREST's 1,000 rows: 70,534
+    // pairings were open in the 12-06→12-09 window (65,345 rows in the table never close), so a truck's own driver
+    // could be cut off the page and the check reported a wrong pairing the worker never made (truck 781, 14:15Z).
+    fetchAllPagedIn<{ vehicle_samsara_id: string; driver_samsara_id: string; start_at: string; end_at: string | null }>(samsaraVehicles, (ids) => (a, b) =>
+      admin.from("driver_vehicle_assignments").select("vehicle_samsara_id, driver_samsara_id, start_at, end_at").eq("org_id", orgId).in("vehicle_samsara_id", [...ids])
+        .lt("start_at", endExclusive).or(`end_at.is.null,end_at.gt.${start}`)
+        .order("vehicle_samsara_id", { ascending: true }).order("driver_samsara_id", { ascending: true }).order("start_at", { ascending: true })
+        .range(a, b),
     ),
     readDutySegments(admin, orgId, driverIds, start, endExclusive),
   ]);
@@ -103,7 +113,7 @@ async function readFactRecords(admin: SupabaseClient, orgId: string, steps: read
     episodes: new Map(episodes.map((e) => [e.id, { idleSince: e.idle_since, startedLat: e.started_lat, startedLng: e.started_lng }])),
     drivers: new Map(drivers.map((d) => [d.id, { samsaraDriverId: d.samsara_driver_id, phone: d.phone }])),
     pairings: new Map([...group(pairings, (p) => p.vehicle_samsara_id)].map(([k, v]) => [k, v.map((p) => ({ driverSamsaraId: p.driver_samsara_id, startAt: p.start_at, endAt: p.end_at }))])),
-    duty: new Map([...group(duty, (d) => d.driverId)].map(([k, v]) => [k, v.map((d) => ({ status: d.status, startedAt: d.startedAt, endedAt: d.endedAt }))])),
+    duty: new Map([...group(duty, (d) => d.driverId)].map(([k, v]) => [k, v.map((d) => ({ status: d.status, startedAt: d.startedAt, endedAt: d.endedAt, writtenAt: d.writtenAt }))])),
   };
 }
 

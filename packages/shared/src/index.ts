@@ -284,6 +284,7 @@ export * from "./identityPaperImages.js";
 export * from "./rolePermissions.js";
 export * from "./repairWorkOrderContract.js";
 export * from "./repairWorkOrderDraftAction.js";
+export * from "./repairWorkOrderAttachBillAction.js";
 export * from "./signatureAdoptionContract.js";
 export * from "./applicationSections.js";
 export * from "./applicationScreens.js";

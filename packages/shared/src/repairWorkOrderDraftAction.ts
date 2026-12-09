@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { defineAction, type ActionContract } from "./capabilities/action.js";
 import { recordId } from "./recordId.js";
+import { attachRepairBillAction } from "./repairWorkOrderAttachBillAction.js";
 import { repairWorkOrderDraftSchema } from "./repairWorkOrderContract.js";
 
 /**
@@ -62,7 +63,7 @@ export const draftRepairWorkOrderAction = defineAction({
   sectionRequired: "maintenance",
 });
 
-/** Spread into `ACTION_REGISTRY` (capabilities/index.ts) with one line. */
+/** Spread into `ACTION_REGISTRY` (capabilities/index.ts) with one line: lane W's draft (D-RW50) and attach (D-RW53). */
 export function repairWorkOrderActions(): ActionContract[] {
-  return [draftRepairWorkOrderAction];
+  return [draftRepairWorkOrderAction, attachRepairBillAction];
 }
