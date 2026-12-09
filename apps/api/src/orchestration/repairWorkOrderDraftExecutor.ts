@@ -26,7 +26,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { draftRepairWorkOrderAction, type DraftRepairWorkOrderActionResult } from "@silvicom/shared";
 import type { OpsActionExecutor } from "../modules/ops/index.js";
-import { draftRepairWorkOrder, isRepairWorkOrderRefusal } from "../modules/maintenance/index.js";
+import { draftRepairWorkOrder, isRepairWorkOrderRefusal, precheckRepairDraft } from "../modules/maintenance/index.js";
 
 const KEY = draftRepairWorkOrderAction.key;
 
@@ -58,6 +58,14 @@ export function draftRepairWorkOrderExecutor(admin: SupabaseClient): OpsActionEx
         idempotencyKey,
       };
       return { kind: "succeeded", result: { ...result } };
+    },
+    // Audit W#13: Shadow asks the door's own rules without writing — where the draft would land (a new order, or a
+    // case's or bill's live one) or the refusal it would meet. A read error throws: the runner records `unchecked`.
+    async precheck({ orgId, request }) {
+      const parsed = draftRepairWorkOrderAction.input.safeParse(request);
+      if (!parsed.success) return { wouldStop: "invalid_input", target: { outcome: "refused", repairWorkOrderId: null } };
+      const { runId: _runId, ...draft } = parsed.data;
+      return precheckRepairDraft(admin, orgId, draft);
     },
   };
 }

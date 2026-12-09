@@ -303,7 +303,7 @@ export async function draftRepairWorkOrder(
  * (RW-W5 log, open item 1), not routed around here.
  */
 /** 0737's "live" for a bill's unique index: every status but the two that release it. */
-const LIVE_STATUSES = REPAIR_WORK_ORDER_STATUSES.filter((s) => s !== "rejected" && s !== "cancelled");
+export const LIVE_STATUSES = REPAIR_WORK_ORDER_STATUSES.filter((s) => s !== "rejected" && s !== "cancelled");
 
 async function liveOrderForBreakdown(admin: SupabaseClient, orgId: string, breakdownId: string): Promise<string | null> {
   const { data, error } = await admin
