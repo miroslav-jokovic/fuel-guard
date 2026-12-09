@@ -95,13 +95,13 @@ export async function listRepairWorkOrdersToCarry(admin: SupabaseClient, orgId: 
   ]);
   if (waiting.error) throw new Error(`read repair_work_orders: ${waiting.error.message}`);
   if (inFleetpal.error) throw new Error(`read repair_work_orders: ${inFleetpal.error.message}`);
-  const unfinished = ((inFleetpal.data ?? []) as Row[]).map(toState).filter((o) => fleetpalMissing(o).length > 0);
-  return [...((waiting.data ?? []) as Row[]).map(toState), ...unfinished];
+  const unfinished = ((inFleetpal.data ?? []) as unknown as Row[]).map(toState).filter((o) => fleetpalMissing(o).length > 0);
+  return [...((waiting.data ?? []) as unknown as Row[]).map(toState), ...unfinished];
 }
 
 /** One order's state, whatever its status, or null when this org has no such order — a run's facts. */
 export async function readRepairWorkOrderState(admin: SupabaseClient, orgId: string, id: string): Promise<RepairWorkOrderState | null> {
   const { data, error } = await admin.from("repair_work_orders").select(COLUMNS).eq("org_id", orgId).eq("id", id).maybeSingle();
   if (error) throw new Error(`read repair_work_orders: ${error.message}`);
-  return data ? toState(data as Row) : null;
+  return data ? toState(data as unknown as Row) : null;
 }
