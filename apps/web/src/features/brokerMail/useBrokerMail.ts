@@ -1,6 +1,6 @@
 import type { Ref } from "vue";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
-import type { BrokerMailAdmin, BrokerMailClose, BrokerMailCompose, BrokerMailDetail, BrokerMailList, BrokerMailQueueDraft, BrokerMailSettings, BrokerMailTab, BrokerMailWeek } from "@silvicom/shared";
+import type { BrokerMailAdmin, BrokerMailClose, BrokerMailCompose, BrokerMailDetail, BrokerMailList, BrokerMailQueueDraft, BrokerMailSettings, BrokerMailTab, BrokerMailWeek, MailReadingSet } from "@silvicom/shared";
 import { apiFetch } from "@/lib/api";
 
 /**
@@ -85,6 +85,32 @@ export function useSaveBackups() {
       const r = await apiFetch(`/api/broker-mail/mailboxes/${v.userId}/backups`, { method: "PUT", body: { backupUserIds: v.backupUserIds } });
       if (!r.ok) throw new Error(r.error?.message ?? "Could not save the backups");
       return v;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
+  });
+}
+
+/** RW-M2 (D-RW22): add a mailbox to the mail gateway's list, or change an added one. The database states a refusal. */
+export function useSetListedMailbox() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: MailReadingSet) => {
+      const r = await apiFetch("/api/broker-mail/list", { method: "POST", body: v });
+      if (!r.ok) throw new Error(r.error?.message ?? "Could not save the mailbox");
+      return v;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
+  });
+}
+
+/** RW-M2: take an added mailbox off the list. */
+export function useRemoveListedMailbox() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (mailbox: string) => {
+      const r = await apiFetch("/api/broker-mail/list/remove", { method: "POST", body: { mailbox } });
+      if (!r.ok) throw new Error(r.error?.message ?? "Could not remove the mailbox");
+      return mailbox;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
   });

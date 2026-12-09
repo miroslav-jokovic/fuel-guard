@@ -13,8 +13,8 @@ import {
 } from "@silvicom/shared";
 
 /**
- * The gateway's whole database surface: the eight `mailgw_*` functions — six from migration 0643, the
- * two draft functions from 0656 — and nothing else (D-BMR3). The login cannot touch a table, so there is no query here that names one — and no
+ * The gateway's whole database surface: the nine `mailgw_*` functions — six from migration 0643, the
+ * two draft functions from 0656, the bill door from 0738 — and nothing else (D-BMR3). The login cannot touch a table, so there is no query here that names one — and no
  * function takes an org, so neither does anything below.
  *
  * `runCycle` depends on the `Door` interface, so its tests run against an in-memory fake; `pgDoor`
@@ -30,6 +30,26 @@ export interface Door {
   /** P4 (0656): this run's drafts to create and to remove. */
   claimDrafts(cycle: string): Promise<MailGatewayDraftWork>;
   completeDraft(cycle: string, draftId: string, result: MailGatewayDraftResult, graphDraftId: string | null): Promise<void>;
+  /**
+   * RW-M2 (0738): one repair bill's file into `mail_attachment_inbox`. The database computes the SHA-256 and
+   * answers whether the row is new — the same file of the same message twice stores once. Throws
+   * `AttachmentRefused` when the table's CHECKs refuse it (type or size), so one bad file never stalls a page.
+   */
+  recordAttachment(cycle: string, file: BillFile): Promise<{ sha256: string; stored: boolean }>;
+}
+
+export type BillFile = {
+  mailbox: string; internetMessageId: string; receivedAt: string; fileName: string | null; contentType: string; bytes: Uint8Array;
+};
+
+/** 57014: the store passed the login's 15 s statement_timeout (0643). A file's outcome, counted, never retried. */
+export class AttachmentTimedOut extends Error {
+  constructor() { super("attachment store timed out"); this.name = "AttachmentTimedOut"; }
+}
+
+/** 23514: `mail_attachment_inbox`'s CHECKs refused the file. A file's verdict, not the run's. */
+export class AttachmentRefused extends Error {
+  constructor() { super("attachment refused by the bill inbox"); this.name = "AttachmentRefused"; }
 }
 
 /**
@@ -52,6 +72,8 @@ export function pgDoor(sql: Sql, json: SqlJson): Door {
     try { return await run(); } catch (e) {
       const code = (e as { code?: string }).code;
       if (code && NOT_READY.has(code)) throw new DoorNotReady(code);
+      if (code === "23514") throw new AttachmentRefused();
+      if (code === "57014") throw new AttachmentTimedOut();
       throw e;
     }
   }
@@ -85,6 +107,12 @@ export function pgDoor(sql: Sql, json: SqlJson): Door {
     }),
     completeDraft: (cycle, draftId, result, graphDraftId) => call(async () => {
       await sql`select mailgw_complete_draft(${cycle}, ${draftId}, ${result}, ${graphDraftId})`;
+    }),
+    recordAttachment: (cycle, f) => call(async () => {
+      // A Buffer is sent as bytea by `postgres`; one file per call keeps each statement inside the login's 15 s.
+      const [row] = await sql<{ r: { sha256: string; stored: boolean } }>`select mailgw_record_attachment(${cycle}, ${f.mailbox}, ${f.internetMessageId}, ${f.receivedAt}, ${f.fileName}, ${f.contentType}, ${Buffer.from(f.bytes.buffer, f.bytes.byteOffset, f.bytes.byteLength)}) as r`;
+      if (!row) throw new Error("mailgw_record_attachment returned no row");
+      return { sha256: row.r.sha256, stored: row.r.stored === true };
     }),
   };
 }

@@ -30,6 +30,7 @@
 import { createHmac } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { FORMAT_EXTENSIONS, SOURCE_FORMATS, type SourceFormat } from "@silvicom/shared";
+import { normalBillNumber, VMRS_CODE } from "../../../../modules/fleetpal/index.js";
 import { z } from "zod";
 
 /** The one phone number a fixture may hold (none does today; the gate reads it). 555-01XX numbers are fiction. */
@@ -56,9 +57,10 @@ export type ExclusionReason = (typeof EXCLUSION_REASONS)[number];
 
 /**
  * A VMRS code as FleetPal answers it: `032-002-001`, or a company code in the same shape (`TOW-000-000`, measured
- * 2026-12-07 among the corpus's 81 components).
+ * 2026-12-07 among the corpus's 81 components). The matcher's own (`fleetpal/bills/vmrsPick.ts`), so the answer key
+ * and the pick cannot disagree on a code.
  */
-export const VMRS_CODE = /^[0-9A-Z]{1,3}(-[0-9A-Z]{3}){0,2}$/;
+export { VMRS_CODE };
 
 const fileSchema = z.object({
   /** The file's name in the local directory (`<fixture>-<index>.<ext>`), never the shop's own file name. */
@@ -107,9 +109,8 @@ export const repairBillManifestSchema = z.object({
 export type RepairBillManifest = z.infer<typeof repairBillManifestSchema>;
 
 /** Upper case, without spaces, `#` and dashes — "INV # 0045-12" and "inv004512" are one invoice number. */
-export function normalInvoiceNumber(raw: string): string {
-  return raw.toUpperCase().replace(/[\s#-]+/g, "");
-}
+/** The matcher's normal form (`normalBillNumber`, RW-B2): the answer key and the match compare the same way. */
+export const normalInvoiceNumber = normalBillNumber;
 
 export function makeAnonymiser(key: string) {
   if (key.length < 16) throw new Error("the pseudonym key is too short to be a secret");

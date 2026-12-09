@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { runCycle } from "./runCycle.js";
 import { at, captureLog, fakeDoor, fakeGraph, fakeWrite, msg } from "./fakes.test-support.js";
 
-const ANN = { mailbox: "ann@carrier.com", owner_user_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" };
-const BOB = { mailbox: "bob@carrier.com", owner_user_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" };
+const ANN = { mailbox: "ann@carrier.com", owner_user_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", purposes: ["broker_mail" as const] };
+const BOB = { mailbox: "bob@carrier.com", owner_user_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", purposes: ["broker_mail" as const] };
 const NOW = at("2026-11-24T16:00:00Z");
 const base = { write: fakeWrite().write, log: captureLog().log, now: () => NOW, commit: "abc1234", canaryMailbox: "mail-canary@carrier.com" };
 
@@ -81,7 +81,7 @@ describe("runCycle", () => {
   });
 
   it("a refused or full mailbox is a state; throttling skips it; another mailbox still runs", async () => {
-    const d = fakeDoor({ mailboxes: [ANN, BOB, { mailbox: "cat@carrier.com", owner_user_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" }, { mailbox: "dan@carrier.com", owner_user_id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd" }] });
+    const d = fakeDoor({ mailboxes: [ANN, BOB, { mailbox: "cat@carrier.com", owner_user_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", purposes: ["broker_mail" as const] }, { mailbox: "dan@carrier.com", owner_user_id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", purposes: ["broker_mail" as const] }] });
     const { graph } = fakeGraph({
       "ann@carrier.com": { fail: "refused" }, "bob@carrier.com": { fail: "over_quota" }, "cat@carrier.com": { fail: "throttled" },
       "dan@carrier.com": { pages: { inbox: [[msg({ id: "d1" })]] } },
