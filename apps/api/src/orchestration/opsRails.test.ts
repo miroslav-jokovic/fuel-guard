@@ -13,7 +13,7 @@ const reads = vi.hoisted(() => ({
   fleet: new Map<string, { status: string; windingDown: boolean }>(),
   seats: [] as Array<{ samsaraDriverId: string; dutyStatus: string; fetchedAt: string }>,
   drivers: new Map<string, { id: string }>(),
-  segments: [] as Array<{ driverId: string; status: string; startedAt: string; endedAt: string | null }>,
+  segments: [] as Array<{ driverId: string; status: string; startedAt: string; endedAt: string | null; writtenAt: string }>,
   segmentWindow: null as { from: string; to: string } | null,
   calls: [] as string[],
   feedHealth: { feeds: [] as Array<Record<string, unknown>>, alerting: [], error: null as string | null },
@@ -43,7 +43,7 @@ beforeEach(() => {
   reads.seats = [];
   reads.drivers = new Map([["sam-1", { id: DRIVER }]]);
   // The ELD log agrees by default — on duty since the morning, still open — so each test below changes one thing.
-  reads.segments = [{ driverId: DRIVER, status: "on_duty", startedAt: "2026-12-03T12:00:00Z", endedAt: null }];
+  reads.segments = [{ driverId: DRIVER, status: "on_duty", startedAt: "2026-12-03T12:00:00Z", endedAt: null, writtenAt: "2026-12-03T12:00:00Z" }];
   reads.segmentWindow = null;
   reads.calls = [];
 });
@@ -101,7 +101,7 @@ describe("the duty rail holds when the live clock and the ELD log disagree (D-OR
 
   it("12-05 14:44:49 — clock on duty (read 14:42:45), log off duty in force since 00:44: held duty_disagree, nothing acts", async () => {
     clock("onDuty", "2026-12-05T14:42:45Z");
-    reads.segments = [{ driverId: DRIVER, status: "off_duty", startedAt: "2026-12-05T00:44:00Z", endedAt: "2026-12-05T15:12:00Z" }];
+    reads.segments = [{ driverId: DRIVER, status: "off_duty", startedAt: "2026-12-05T00:44:00Z", endedAt: "2026-12-05T15:12:00Z", writtenAt: "2026-12-05T00:44:00Z" }];
     expect(await at("2026-12-05T14:44:49Z")).toEqual({
       hold: "duty_disagree",
       detail: { live: "on_duty", liveAt: "2026-12-05T14:42:45Z", eld: "off_duty", eldSince: "2026-12-05T00:44:00Z", eldUntil: "2026-12-05T15:12:00Z" },
@@ -112,8 +112,8 @@ describe("the duty rail holds when the live clock and the ELD log disagree (D-OR
 
   it("12-05 16:28:49 and 17:09:22 — clock on duty, log off duty since 16:08 (a break the fixed rule excuses): both held", async () => {
     reads.segments = [
-      { driverId: DRIVER, status: "on_duty", startedAt: "2026-12-05T13:00:00Z", endedAt: "2026-12-05T16:08:00Z" },
-      { driverId: DRIVER, status: "off_duty", startedAt: "2026-12-05T16:08:00Z", endedAt: "2026-12-05T17:21:00Z" },
+      { driverId: DRIVER, status: "on_duty", startedAt: "2026-12-05T13:00:00Z", endedAt: "2026-12-05T16:08:00Z", writtenAt: "2026-12-05T13:00:00Z" },
+      { driverId: DRIVER, status: "off_duty", startedAt: "2026-12-05T16:08:00Z", endedAt: "2026-12-05T17:21:00Z", writtenAt: "2026-12-05T16:08:00Z" },
     ];
     clock("onDuty", "2026-12-05T16:27:46Z");
     expect((await at("2026-12-05T16:28:49Z"))?.hold).toBe("duty_disagree");
@@ -121,18 +121,27 @@ describe("the duty rail holds when the live clock and the ELD log disagree (D-OR
     expect((await at("2026-12-05T17:09:22Z"))?.hold).toBe("duty_disagree");
   });
 
+  it("12-08 23:39 — the message says sleeper (clock read 23:35), the clock and the log both say off duty now: held duty_disagree", async () => {
+    const atUsing = (iso: string, dutyUsed: string | null) => subjectSuppression({} as SupabaseClient)(ORG, { vehicleId: TRUCK, driverId: DRIVER, dutyUsed }, new Date(iso));
+    clock("offDuty", "2026-12-08T23:38:36Z");
+    reads.segments = [{ driverId: DRIVER, status: "off_duty", startedAt: "2026-12-08T13:17:45Z", endedAt: null, writtenAt: "2026-12-08T15:06:10Z" }];
+    expect(await atUsing("2026-12-08T23:39:24Z", "sleeper")).toMatchObject({ hold: "duty_disagree", detail: { used: "sleeper", live: "off_duty", eld: "off_duty" } });
+    expect(await atUsing("2026-12-08T23:39:24Z", "off_duty")).toBeNull();
+    expect(await atUsing("2026-12-08T23:39:24Z", null)).toBeNull();
+  });
+
   it("the log's last word stands when its newest segment closed at the last sync: off duty then, on duty now, held", async () => {
     clock("onDuty", "2026-12-05T14:42:45Z");
-    reads.segments = [{ driverId: DRIVER, status: "off_duty", startedAt: "2026-12-05T00:44:00Z", endedAt: "2026-12-05T12:46:00Z" }];
+    reads.segments = [{ driverId: DRIVER, status: "off_duty", startedAt: "2026-12-05T00:44:00Z", endedAt: "2026-12-05T12:46:00Z", writtenAt: "2026-12-05T00:44:00Z" }];
     expect(await at("2026-12-05T14:44:49Z")).toMatchObject({ hold: "duty_disagree", detail: { eld: "off_duty", eldUntil: "2026-12-05T12:46:00Z" } });
   });
 
   it("when the clock and the log agree, the message may go; raw and normalised spellings agree with each other", async () => {
     clock("onDuty", "2026-12-05T16:27:46Z");
-    reads.segments = [{ driverId: DRIVER, status: "ON_DUTY", startedAt: "2026-12-05T16:10:00Z", endedAt: null }];
+    reads.segments = [{ driverId: DRIVER, status: "ON_DUTY", startedAt: "2026-12-05T16:10:00Z", endedAt: null, writtenAt: "2026-12-05T16:10:00Z" }];
     expect(await at("2026-12-05T16:28:49Z")).toBeNull();
     clock("offDuty", "2026-12-05T16:27:46Z");
-    reads.segments = [{ driverId: DRIVER, status: "off_duty", startedAt: "2026-12-05T16:08:00Z", endedAt: null }];
+    reads.segments = [{ driverId: DRIVER, status: "off_duty", startedAt: "2026-12-05T16:08:00Z", endedAt: null, writtenAt: "2026-12-05T16:08:00Z" }];
     expect(await at("2026-12-05T16:28:49Z")).toBeNull();
   });
 
@@ -140,13 +149,13 @@ describe("the duty rail holds when the live clock and the ELD log disagree (D-OR
     clock("onDuty", "2026-12-05T16:27:46Z");
     reads.segments = [];
     expect(await at("2026-12-05T16:28:49Z")).toEqual({ hold: "duty_unknown", detail: { dutyStatusAt: "2026-12-05T16:27:46Z", eld: null } });
-    reads.segments = [{ driverId: DRIVER, status: "driving", startedAt: "2026-12-05T16:20:00Z", endedAt: null }];
+    reads.segments = [{ driverId: DRIVER, status: "driving", startedAt: "2026-12-05T16:20:00Z", endedAt: null, writtenAt: "2026-12-05T16:20:00Z" }];
     expect((await at("2026-12-05T16:28:49Z"))?.hold).toBe("driving");
   });
 
   it("eldStatusAt: the segment in force wins over a newer one that has not begun, and an open one is in force", () => {
     const now = new Date("2026-12-05T16:28:49Z");
-    const seg = (status: string, startedAt: string, endedAt: string | null) => ({ driverId: DRIVER, status, startedAt, endedAt });
+    const seg = (status: string, startedAt: string, endedAt: string | null) => ({ driverId: DRIVER, status, startedAt, endedAt, writtenAt: startedAt });
     expect(eldStatusAt([seg("on_duty", "2026-12-05T13:00:00Z", "2026-12-05T16:08:00Z"), seg("off_duty", "2026-12-05T16:08:00Z", null)], now)?.status).toBe("off_duty");
     expect(eldStatusAt([seg("off_duty", "2026-12-05T16:08:00Z", "2026-12-05T17:21:00Z"), seg("on_duty", "2026-12-05T17:21:00Z", null)], now)?.status).toBe("off_duty");
     expect(eldStatusAt([], now)).toBeNull();

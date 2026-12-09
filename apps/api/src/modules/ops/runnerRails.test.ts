@@ -182,7 +182,7 @@ describe("D-ORC35 — one suppression, asked before every driver-facing action",
     const run = w.store.addRun();
     expect(await runOne(w.deps, await w.claim())).toBe("waiting");
     expect(w.calls.map((c) => c.capability)).toEqual([CASE]);
-    expect(asked).toEqual([{ vehicleId: run.vehicle_id, driverId: DRIVER }]); // asked once, for the driver-facing action only
+    expect(asked).toEqual([{ vehicleId: run.vehicle_id, driverId: DRIVER, dutyUsed: null }]); // asked once, for the driver-facing action only
     expect(w.store.steps.find((s) => s.kind === "verify")).toMatchObject({ outcome: "held", holdReason: "in_shop", detail: expect.objectContaining({ recheckAt: at(15), until: "2026-12-05" }) });
     expect(run.due_at).toBe(at(15));
     expect(w.store.steps.filter((s) => s.kind === "wait")).toEqual([]);

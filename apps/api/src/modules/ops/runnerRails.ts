@@ -105,7 +105,7 @@ export async function cancelPending(d: OpsRunnerDeps, run: OpsRunRow, why: strin
  * an office case — is never suppressed (D-ORC10: urgent office cases still open). Asked once per subject: every
  * action to the same driver on the same truck shares the answer.
  */
-export async function suppressionFor(d: OpsRunnerDeps, run: OpsRunRow, planned: readonly OpsPlannedAction[], now: Date): Promise<Map<string, OpsSuppression>> {
+export async function suppressionFor(d: OpsRunnerDeps, run: OpsRunRow, planned: readonly OpsPlannedAction[], now: Date, dutyUsed: string | null = null): Promise<Map<string, OpsSuppression>> {
   const registry = d.registry ?? ACTION_REGISTRY;
   const out = new Map<string, OpsSuppression>();
   const asked = new Map<string, OpsSuppression | null>();
@@ -114,7 +114,7 @@ export async function suppressionFor(d: OpsRunnerDeps, run: OpsRunRow, planned: 
     // An action missing from the registry is refused by actOne; only a declared driver-facing one is asked about.
     if (!contract || !actionReachesDriver(contract)) continue;
     const key = `${run.vehicle_id ?? ""}|${a.driverId ?? ""}`;
-    if (!asked.has(key)) asked.set(key, (await d.suppression?.(run.org_id, { vehicleId: run.vehicle_id, driverId: a.driverId }, now)) ?? null);
+    if (!asked.has(key)) asked.set(key, (await d.suppression?.(run.org_id, { vehicleId: run.vehicle_id, driverId: a.driverId, dutyUsed }, now)) ?? null);
     const s = asked.get(key);
     if (s) out.set(a.stepKey, s);
   }

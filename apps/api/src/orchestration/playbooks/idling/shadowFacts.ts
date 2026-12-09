@@ -9,14 +9,20 @@
 //                   HOS driver (`gate.hos.samsaraDriverId`) must be that driver's Samsara id (`drivers`).
 //  · pairing        `driver_vehicle_assignments` open on the truck at the step's instant: the driver must be one of
 //                   them. No assignment on record at that instant is UNVERIFIED (reported, not counted as wrong).
-//  · duty status    the ELD segment in effect at the step's instant (`hos_duty_segments`, via the samsara module).
+//  · duty status    the ELD log AS IT STOOD at the step's instant (owner 2026-12-09): the newest segment begun by then
+//                   among the rows the collector had WRITTEN by then (`created_at`). Samsara rewrites a day's log hours
+//                   later, and the collector syncs it in tiers, so judging by today's log calls a fact wrong that no
+//                   read at that moment could have seen (12-09 01:42Z: the "on duty" segment was written 43 min after).
+//                   No row written by then = UNVERIFIED.
 //  · idle minutes   the stop's own start (`idle_episodes.idle_since`) to the step's instant, within IDLE_MIN_SLACK.
 //  · place          the position the step used must be fresh at the step's instant (POSITION_FRESH_MS), and within
 //                   SAME_PLACE_METERS of where the stop began (`idle_episodes.started_lat/lng`): the same rules that
 //                   define a stop, read, not restated. Samsara's place NAME has no history to re-read; the point does.
-//  · phone          the number the step would have used against `drivers.phone` — the CURRENT value (no history is
-//                   kept), named as such in the report.
-import { metersBetween, normalisePhone, POSITION_FRESH_MS, SAME_PLACE_METERS } from "@silvicom/shared";
+//  · phone          the number the step used against the number the send's own door read AT THAT INSTANT
+//                   (`detail.target.to`, D-ORC118). A step without one is compared with `drivers.phone` — the CURRENT
+//                   value, no history kept — and a difference there is UNVERIFIED: two "wrong" phones on 12-06 were a
+//                   number the office changed on 12-07.
+import { metersBetween, normalizeHosStatus, normalisePhone, POSITION_FRESH_MS, SAME_PLACE_METERS } from "@silvicom/shared";
 
 /**
  * How far the step's idle minutes may sit from the record's. The world is read at most WORLD_TTL_MS (20 s) before the
@@ -45,6 +51,8 @@ export interface ShadowActStep {
   episodeId: string | null;
   /** The driver the step itself names (`detail.driverId`). */
   driverId: string | null;
+  /** The number the send's own door read at the step's instant (`detail.target.to`); null on steps before it was kept. */
+  targetPhone?: string | null;
   facts: StoredStepFacts | null;
 }
 
@@ -55,7 +63,7 @@ export interface FactRecords {
   /** By the truck's Samsara id. */
   pairings: ReadonlyMap<string, readonly { driverSamsaraId: string; startAt: string; endAt: string | null }[]>;
   /** By our driver id. */
-  duty: ReadonlyMap<string, readonly { status: string; startedAt: string; endedAt: string | null }[]>;
+  duty: ReadonlyMap<string, readonly { status: string; startedAt: string; endedAt: string | null; writtenAt?: string }[]>;
 }
 
 export type FactName = "truck" | "driver" | "pairing" | "duty_status" | "idle_minutes" | "place" | "phone";
@@ -107,10 +115,14 @@ export function checkStepFacts(step: ShadowActStep, r: FactRecords): FactFinding
   // Duty status at the instant, from the ELD log.
   const used = f.gate?.hos?.dutyStatus ?? null;
   if (driverId && used !== null) {
-    const seg = (r.duty.get(driverId) ?? []).filter((s) => openAt(at, s.startedAt, s.endedAt)).sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+    // As it stood: rows written by then, the newest begun by then. Its `ended_at` may have been set later, so it is
+    // not read — the rail's own rule (`eldStatusAt`: in force, else the newest begun).
+    const seg = (r.duty.get(driverId) ?? [])
+      .filter((s) => Date.parse(s.startedAt) <= at && (s.writtenAt === undefined || Date.parse(s.writtenAt) <= at))
+      .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))[0];
     const src = `step facts: gate.hos.dutyStatus (read ${f.gate?.hos?.fetchedAt ?? "at an unknown time"})`;
-    if (!seg) add("duty_status", used, src, null, "hos_duty_segments (no segment at this instant)", "unverified");
-    else if (seg.status !== used) add("duty_status", used, src, seg.status, `hos_duty_segments from ${seg.startedAt}`);
+    if (!seg) add("duty_status", used, src, null, "hos_duty_segments (none written by this instant)", "unverified");
+    else if (normalizeHosStatus(seg.status) !== normalizeHosStatus(used)) add("duty_status", used, src, seg.status, `hos_duty_segments as written by this instant, from ${seg.startedAt}`);
   }
 
   const ep = step.episodeId ? r.episodes.get(step.episodeId) : undefined;
@@ -133,6 +145,11 @@ export function checkStepFacts(step: ShadowActStep, r: FactRecords): FactFinding
   }
 
   const usedPhone = normalisePhone(f.gate?.driver?.phone ?? null);
-  if (driver && usedPhone !== null && usedPhone !== normalisePhone(driver.phone)) add("phone", usedPhone, "step facts: gate.driver.phone", normalisePhone(driver.phone), "drivers.phone (current; no history is kept)");
+  const doorPhone = normalisePhone(step.targetPhone ?? null);
+  if (usedPhone !== null && doorPhone !== null) {
+    if (usedPhone !== doorPhone) add("phone", usedPhone, "step facts: gate.driver.phone", doorPhone, "the send's door at this instant (detail.target.to)");
+  } else if (driver && usedPhone !== null && usedPhone !== normalisePhone(driver.phone)) {
+    add("phone", usedPhone, "step facts: gate.driver.phone", normalisePhone(driver.phone), "drivers.phone (current; no history is kept)", "unverified");
+  }
   return out;
 }

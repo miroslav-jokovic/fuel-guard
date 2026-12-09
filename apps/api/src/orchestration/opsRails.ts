@@ -50,7 +50,7 @@ export function eldStatusAt(segments: readonly DutySegmentRead[], now: Date): Du
 }
 
 export function subjectSuppression(admin: SupabaseClient): OpsSuppressionReader {
-  return async (orgId, { vehicleId, driverId }, now) => {
+  return async (orgId, { vehicleId, driverId, dutyUsed }, now) => {
     if (vehicleId) {
       const shop = (await vehicleInShop(admin, orgId, [vehicleId], now)).get(vehicleId);
       if (shop) return { hold: "in_shop", detail: { until: shop.until, followUpId: shop.followUpId } };
@@ -76,6 +76,11 @@ export function subjectSuppression(admin: SupabaseClient): OpsSuppressionReader 
       if (logged === "driving") return { hold: "driving", detail: { dutyStatusAt: newest.fetchedAt, eldSince: eld.startedAt } };
       if (logged !== live) {
         return { hold: "duty_disagree", detail: { live, liveAt: newest.fetchedAt, eld: logged, eldSince: eld.startedAt, eldUntil: eld.endedAt } };
+      }
+      // D-ORC118 (owner 2026-12-09): the status the action's words rest on must be the one both sources say NOW — a
+      // turn reads the clock minutes before it acts, and a driver who left the sleeper meanwhile is not told he is in it.
+      if (dutyUsed != null && normalizeHosStatus(dutyUsed) !== live) {
+        return { hold: "duty_disagree", detail: { used: normalizeHosStatus(dutyUsed), live, liveAt: newest.fetchedAt, eld: logged, eldSince: eld.startedAt } };
       }
     }
     return null;

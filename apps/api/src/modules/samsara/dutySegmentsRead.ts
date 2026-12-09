@@ -22,10 +22,13 @@ export interface DutySegmentRead {
   status: string;
   startedAt: string;
   endedAt: string | null;
+  /** When the collector first wrote the row: what the log held at a past instant is the rows written by then. */
+  writtenAt: string;
 }
 
-type Row = { driver_id: string; status: string; started_at: string; ended_at: string | null };
-const toRead = (r: Row): DutySegmentRead => ({ driverId: r.driver_id, status: r.status, startedAt: r.started_at, endedAt: r.ended_at });
+type Row = { driver_id: string; status: string; started_at: string; ended_at: string | null; created_at: string };
+const COLS = "driver_id, status, started_at, ended_at, created_at";
+const toRead = (r: Row): DutySegmentRead => ({ driverId: r.driver_id, status: r.status, startedAt: r.started_at, endedAt: r.ended_at, writtenAt: r.created_at });
 
 /** How many drivers' "segment in force at `from`" reads run at once: one indexed row each. */
 const AT_START_CONCURRENCY = 8;
@@ -37,7 +40,7 @@ export async function readDutySegments(admin: SupabaseClient, orgId: string, dri
   const inside = fetchAllPagedIn<Row>(ids, (slice) => (a, b) =>
     admin
       .from("hos_duty_segments")
-      .select("driver_id, status, started_at, ended_at")
+      .select(COLS)
       .eq("org_id", orgId)
       .in("driver_id", [...slice])
       .gte("started_at", from)
@@ -55,7 +58,7 @@ export async function readDutySegments(admin: SupabaseClient, orgId: string, dri
     for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
       const { data, error } = await admin
         .from("hos_duty_segments")
-        .select("driver_id, status, started_at, ended_at")
+        .select(COLS)
         .eq("org_id", orgId)
         .eq("driver_id", id)
         .lt("started_at", from)
