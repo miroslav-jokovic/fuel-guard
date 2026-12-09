@@ -26,6 +26,7 @@ describe("logs carry counts and error classes only (§6 Logs)", () => {
     expect(errorClass(timedOut)).toBe("CallTimedOut");
     expect(errorClass(new TypeError("fetch failed"))).toBe("NetworkFailed");
     expect(errorClass(Object.assign(new Error("relation x of ann@carrier.com"), { name: "PostgresError" }))).toBe("DatabaseFailed");
+    expect(errorClass(Object.assign(new Error("write CONNECTION_CLOSED db.example:6543"), { code: "CONNECTION_CLOSED" }))).toBe("DatabaseFailed");
     expect(errorClass(new TypeError("x is not a function"))).toBe("Unexpected");
   });
 
