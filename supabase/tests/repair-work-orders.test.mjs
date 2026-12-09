@@ -1,4 +1,5 @@
-// Silvicom 360 — 360 repair work orders (migrations 0737 and 0742, REPAIR-WORKER-PLAN RW-W1, RW-W1b, D-RW24, D-RW33).
+// Silvicom 360 — 360 repair work orders (migrations 0737, 0742 and 0749, REPAIR-WORKER-PLAN RW-W1, RW-W1b, RW-W1d,
+// D-RW24, D-RW33, D-RW52, D-RW53).
 //
 // What the database promises before any route is written against it: a work order moves only through
 // act_on_repair_work_order, versioned and in a legal order; every move is an append-only event naming its
@@ -6,7 +7,8 @@
 // order refuses every move; a bill is one live order, and a bill above what was approved goes back to the
 // approver (Q-RW13); FleetPal ids are recorded once; no unit, store, bill or run of another tenant can be
 // named; no browser can touch any of it; nothing is approved without the three fields FleetPal requires
-// (priority, repair class, start time — 0742, D-RW33). Every fixture is invented (the repository is public).
+// (priority, repair class, start time — 0742, D-RW33); a draft may name its FleetPal work order and purchase order,
+// and one FleetPal work order is one live 360 order (0749, D-RW52/53). Every fixture is invented (the repository is public).
 
 import { PGlite } from "@electric-sql/pglite";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
@@ -311,6 +313,47 @@ ok("the schema refuses a priority outside the enum when written around the funct
 ok("the schema refuses a repair class outside the enum when written around the functions",
   (await code(() => db.query(`update repair_work_orders set repair_priority_class='emergency' where id=$1`, [g.id]))) === "23514");
 
+// ── 8. FleetPal ids at draft (0749, D-RW52, D-RW53) ────────────────────────────────────────────
+const FPWHOLE = { ...WHOLE, ...FP };
+const h = await draft({ ...FPWHOLE, fleetpal_work_order_id: " wo-at-draft ", fleetpal_purchase_order_id: "po-at-draft", submit: true });
+const hRow = await one(`select fleetpal_work_order_id w, fleetpal_purchase_order_id po, status from repair_work_orders where id=$1`, [h.id]);
+ok("a draft naming FleetPal's work order and purchase order stores both, trimmed",
+  h.created === true && hRow.w === "wo-at-draft" && hRow.po === "po-at-draft" && hRow.status === "awaiting_approval", JSON.stringify(hRow));
+ok("the drafted event records the two ids",
+  (await one(`select payload->>'fleetpal_work_order_id' w, payload->>'fleetpal_purchase_order_id' po from repair_work_order_events where work_order_id=$1 and kind='drafted'`, [h.id])).po === "po-at-draft");
+const dupErr = await refusal(() => draft({ ...WHOLE, fleetpal_work_order_id: "wo-at-draft" }));
+ok("⚠ a second live draft on the same FleetPal work order is refused (RW007) and names it",
+  dupErr?.code === "RW007" && /FleetPal work order wo-at-draft/.test(dupErr.message), dupErr?.message);
+ok("another organization may hold the same FleetPal id — the index is per organization",
+  (await draft({ source: "person", unit_kind: "truck", vehicle_id: THEIR_TRUCK, fleetpal_work_order_id: "wo-at-draft" }, { org: OTHER })).created === true);
+ok("only the FleetPal work order is one-per-order: a purchase order id alone may repeat",
+  (await draft({ ...WHOLE, fleetpal_purchase_order_id: "po-at-draft" })).created === true);
+for (const [label, input] of [
+  ["an empty work order id", { fleetpal_work_order_id: "" }],
+  ["a blank work order id", { fleetpal_work_order_id: "   " }],
+  ["a blank purchase order id", { fleetpal_purchase_order_id: " " }],
+  ["a work order id that is a number, not text", { fleetpal_work_order_id: 123 }],
+]) ok(`⚠ a draft with ${label} is refused (RW004)`, (await code(() => draft({ ...WHOLE, ...input }))) === "RW004");
+const nul = await draft({ ...WHOLE, fleetpal_work_order_id: null, fleetpal_purchase_order_id: null });
+ok("a JSON null id is \"not known\": the draft is created with neither",
+  nul.created === true && (await one(`select fleetpal_work_order_id w, fleetpal_purchase_order_id po from repair_work_orders where id=$1`, [nul.id])).w === null);
+const hRej = await act(h.id, h.version, "rejected", { reason: "Wrong truck on the bill" });
+const freed = await draft({ ...WHOLE, fleetpal_work_order_id: "wo-at-draft" });
+ok("a rejected order frees its FleetPal work order: a corrected draft takes it", hRej.status === "rejected" && freed.created === true);
+const k = await draft({ ...FPWHOLE, submit: true });
+const kv = (await act(k.id, k.version, "approved")).version;
+const recErr = await refusal(() => act(k.id, kv, "fleetpal_recorded", { work_order_id: "wo-at-draft" }, { actor: null, run: RUN }));
+ok("⚠ recording a FleetPal work order that another live order holds is refused (RW007), named as FleetPal's — not as a bill",
+  recErr?.code === "RW007" && /FleetPal work order/.test(recErr.message) && !/bill/.test(recErr.message), recErr?.message);
+ok("the refused record left the order approved, with no FleetPal id and no event",
+  (await one(`select status, fleetpal_work_order_id w from repair_work_orders where id=$1`, [k.id])).w === null &&
+  (await one(`select count(*)::int n from repair_work_order_events where work_order_id=$1 and kind='fleetpal_recorded'`, [k.id])).n === 0);
+ok("an approved order with an id stored at draft still moves to in_fleetpal only when FleetPal's id is recorded",
+  (await one(`select status from repair_work_orders where id=$1`, [freed.id])).status === "draft");
+ok("the schema refuses a second live order on one FleetPal work order when written around the functions",
+  (await code(() => db.query(`insert into repair_work_orders (org_id, unit_kind, vehicle_id, source, drafted_by_kind, drafted_by_user, fleetpal_work_order_id)
+     values ($1,'truck',$2,'person','user',$3,'wo-at-draft')`, [ORG, TRUCK, ANA]))) === "23505");
+
 async function asClient(role, sql, params = []) {
   await db.exec("begin");
   try {
@@ -332,6 +375,7 @@ for (const role of ["anon", "authenticated"]) {
     ["repair_wo_check_fleetpal_fields", `select repair_wo_check_fleetpal_fields('HIGH', 'SCHEDULED')`],
     ["repair_wo_started", `select repair_wo_started('2026-12-08T14:30:00Z')`],
     ["repair_wo_assert_fleetpal_fields", `select repair_wo_assert_fleetpal_fields('HIGH', 'SCHEDULED', now())`],
+    ["repair_wo_fleetpal_id", `select repair_wo_fleetpal_id('{"fleetpal_work_order_id":"wo-1"}'::jsonb, 'fleetpal_work_order_id')`],
   ]) ok(`⚠ ${role} cannot call ${fn}`, (await asClient(role, call)).error === "42501");
   for (const t of ["repair_work_orders", "repair_work_order_events"]) {
     const r = await asClient(role, `select count(*)::int n from ${t}`);
