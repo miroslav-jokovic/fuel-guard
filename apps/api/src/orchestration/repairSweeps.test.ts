@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createOpsMemoryStore } from "../testing/opsMemoryStore.js";
 import { createSupabaseRecorder, expectOrgScoped } from "../testing/supabaseRecorder.js";
-import { sweepRepairs } from "./repairSweeps.js";
+import { repairBillOrgsOn, sweepRepairs } from "./repairSweeps.js";
 
 // RW-F1w (D-RW51): the five-minute repair sweep starts one run per 360 repair work order waiting or approved, and
 // decides nothing — the runner's mode gates every action. Invented ids (the repository is public).
@@ -27,5 +27,28 @@ describe("sweepRepairs (RW-F1w)", () => {
     const store = createOpsMemoryStore(() => T0, ORG);
     expect(await sweepRepairs(rec.client, store, ORG)).toEqual({ workOrderRuns: null });
     expect(store.runs).toEqual([]);
+  });
+});
+
+describe("repairBillOrgsOn (RW-B4w, D-RW18)", () => {
+  it("moves bills for an org in Shadow (no settings row) and for one switched on, never for one switched off", async () => {
+    const store = createOpsMemoryStore(() => T0, ORG);
+    const rec = createSupabaseRecorder();
+    store.switches.playbookMode = null;
+    expect(await repairBillOrgsOn(rec.client, store, async () => [ORG])).toEqual([ORG]);
+    store.switches.playbookMode = "act";
+    expect(await repairBillOrgsOn(rec.client, store, async () => [ORG])).toEqual([ORG]);
+    store.switches.playbookMode = "off";
+    expect(await repairBillOrgsOn(rec.client, store, async () => [ORG])).toEqual([]);
+  });
+
+  it("moves nothing when the org's cap is off or the global kill switch is on, as the runner cancels", async () => {
+    const store = createOpsMemoryStore(() => T0, ORG);
+    const rec = createSupabaseRecorder();
+    store.switches.orgCap = "off";
+    expect(await repairBillOrgsOn(rec.client, store, async () => [ORG])).toEqual([]);
+    store.switches.orgCap = null;
+    store.switches.globalDisabled = true;
+    expect(await repairBillOrgsOn(rec.client, store, async () => [ORG])).toEqual([]);
   });
 });

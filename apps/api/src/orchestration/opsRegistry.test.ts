@@ -34,5 +34,9 @@ describe("the repair work order wiring (RW-F1w, D-RW51)", () => {
     const executors = opsExecutors(env);
     for (const action of playbook!.contract.actions) expect(executors[action], action).toBeDefined();
     expect(executors["maintenance.draft_repair_work_order"]).toBeDefined();
+    // RW-B4w: the bills worker is loaded too, and its one action (followups.open_case) has its executor.
+    const bills = opsPlaybooks(env).find((p) => p.contract.key === "repair_bills");
+    expect(bills).toBeDefined();
+    for (const action of bills!.contract.actions) expect(executors[action], action).toBeDefined();
   });
 });
