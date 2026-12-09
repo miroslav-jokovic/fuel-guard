@@ -1,5 +1,14 @@
 # DRAFT — not sent. Message to Alex Tzakov, Cc Alex Lockwood (McLeod API Kit v2)
 
+**ON HOLD since 2026-12-09 — do not send as written.** The owner's direction that day (D-DSW15,
+`architecture/DISPATCH-WORKERS-PLAN.md`) is that Silvicom 360 reaches McLeod's API straight from its own hosting and
+the office connector stays as it is. This draft asks for the opposite: a connector update on the office machine and a
+new path from that machine to the API. What is asked of IT, if anything, follows from McLeod's answer to item 1 of
+`MCLEOD-MESSAGE-DRAFT.md` (how an application outside the office reaches the API); the McLeod message therefore goes
+first and alone. Two things in this draft are also out of date whatever McLeod answers: item 1's write list has no
+order creation or assignment (owner ruling 2026-12-08), and item 4 still denies "order entry". Whether Alex
+Lockwood's written OK is needed at all is open (Q-DSW10). The text below is kept as the record of what was drafted.
+
 **Status:** draft written 2026-11-27 for the owner to send. Claude does not send it. It is the ONE message to IT for the
 whole API Kit (memory `it-requests-are-one-complete-list`): nothing is ever added by an "also" e-mail.
 

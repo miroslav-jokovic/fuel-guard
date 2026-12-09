@@ -140,7 +140,7 @@ the two outside messages are drafts, not sent (`ALEX-MESSAGE-DRAFT.md`, `MCLEOD-
 | Store release | owner (Q-5) | every driver benefit | Android first, iOS via external TestFlight | T1 |
 | EDI customers | Alex (code read 2026-11-27: our login's `customer` grant is column-limited to `id, name, city, state_id, company_id`, `tools/mcleod-agent/review/SILVICOM-GRANTS.sql:79-83`, so no EDI field is selectable — D-MK33 step 3 applies) | `live` for deliveries | D-MK33 step 4 | T2 §T-12 |
 | `reason_for_leaving` codes | MK0 K25, else Alex | termination write | D-MK40 | T3 §D-6 |
-| Where a `/ws` image lands | McLeod (message item 14) | MK4 | both image operations `off` | T3 §D-4 |
+| Where a `/ws` image lands | McLeod (message item 19) | MK4 | both image operations `off` | T3 §D-4 |
 | Lumper receipts in McLeod (enterprise plan X6) | billing | D-2 only | not built | T3 §D-2 |
 
 Facts recorded since the register (2026-11-27):
