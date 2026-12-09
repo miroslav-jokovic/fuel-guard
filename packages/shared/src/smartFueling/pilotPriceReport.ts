@@ -56,6 +56,17 @@ const PRODUCTS: Record<string, "diesel" | "def"> = {
   DEF: "def",
 };
 
+/**
+ * One Pilot site, however a file spells it: the number with its leading zeros stripped. Until 2026-11-10
+ * the daily price file printed low sites zero-padded (`031`) while Pilot's locations export files the
+ * same site as `31`; the ingest could not find `031` in the registry, geocoded it to the city centre and
+ * created a second station, 54 of them, folded back by migration 0754. Both sides of every site lookup
+ * go through this, so a re-imported old file lands on the real station.
+ */
+export function pilotSiteKey(site: string): string {
+  return site.trim().replace(/^0+(?=\d)/, "");
+}
+
 function isHeaderRow(row: Cell[]): boolean {
   const labels = row.map((c) => cellStr(c).toLowerCase());
   return labels.includes("site") && labels.includes("prod") && labels.includes("st");
@@ -105,7 +116,7 @@ export function parsePilotPriceReport(grid: Cell[][]): PilotPriceReport {
   for (let r = headerIdx + 1; r < grid.length; r++) {
     const row = grid[r];
     if (!Array.isArray(row)) continue;
-    const site = cellStr(row[iSite]);
+    const site = pilotSiteKey(cellStr(row[iSite]));
     const state = cellStr(row[iState]).toUpperCase();
     const product = PRODUCTS[cellStr(row[iProd]).toUpperCase()];
     const netPrice = iNet >= 0 ? num(row[iNet]) : null;

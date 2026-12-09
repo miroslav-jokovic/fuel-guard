@@ -14,7 +14,7 @@
  * no-op. Stations upsert on (brand, store_number), so re-uploads never duplicate a station either.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { parsePilotPriceReport, PILOT_FAMILY_BRANDS, type Cell } from "@silvicom/shared";
+import { parsePilotPriceReport, pilotSiteKey, PILOT_FAMILY_BRANDS, type Cell } from "@silvicom/shared";
 import { eachPage } from "../../lib/paging.js";
 import type { Env } from "../../env.js";
 import { hereGeocode } from "../../lib/hereGeocode.js";
@@ -106,7 +106,14 @@ export async function ingestPilotPrices(admin: SupabaseClient, env: Env, orgId: 
     await eachPage<{ id: string; store_number: string | null }>(
       (from, to) => admin.from("fuel_stations").select("id, store_number").in("brand", PILOT_FAMILY_BRANDS).range(from, to),
       (rows) => {
-        for (const r of rows) if (r.store_number != null) stationIdBySite.set(String(r.store_number), r.id);
+        for (const r of rows) {
+          if (r.store_number == null) continue;
+          // Keyed without leading zeros, like the parsed site. Were a padded twin (`031`) ever back beside
+          // `31`, the station stored under the plain number wins: that is the one the export placed.
+          const raw = String(r.store_number);
+          const key = pilotSiteKey(raw);
+          if (!stationIdBySite.has(key) || raw === key) stationIdBySite.set(key, r.id);
+        }
       },
     );
   } catch (e) {
@@ -132,7 +139,7 @@ export async function ingestPilotPrices(admin: SupabaseClient, env: Env, orgId: 
   for (const part of chunk(stationRows, 500)) {
     const { data, error } = await admin.from("fuel_stations").upsert(part, { onConflict: "brand,store_number" }).select("id, store_number");
     if (error) return { ok: false, error: `Station upsert failed: ${error.message}`, ...base, geocodeFailed };
-    for (const row of data ?? []) if (row.store_number) stationIdBySite.set(String(row.store_number), row.id as string);
+    for (const row of data ?? []) if (row.store_number) stationIdBySite.set(pilotSiteKey(String(row.store_number)), row.id as string);
     stationsUpserted += data?.length ?? 0;
   }
 

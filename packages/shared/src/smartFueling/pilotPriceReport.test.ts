@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parsePilotPriceReport, type Cell } from "./pilotPriceReport.js";
+import { parsePilotPriceReport, pilotSiteKey, type Cell } from "./pilotPriceReport.js";
 
 // Mirrors the real "Better Of Pricing Report" layout (blank rows, title, account/effective-date, header, data).
 const HEADER: Cell[] = ["Site","City","ST","Prod","Rack ID","Rack City","Rack ST","Cost","Federal Tax/Fees","State Tax/ Fees","Sales Tax/ Fees","Lust/Insp Super Fund/Fees","Freight","Pump Fee",null,"Other","Total Cost","Retail Price","Disc Retail","Your Price","Savings Total"];
@@ -23,7 +23,9 @@ describe("parsePilotPriceReport", () => {
     expect(r.effectiveDate).toBe("2026-07-15");
     expect(r.rows).toHaveLength(3);
     expect(r.rows[0]).toEqual({ site: "602", city: "Birmingham", state: "AL", product: "diesel", postedPrice: 5.099, netPrice: 4.4877 });
-    expect(r.rows[1]!.site).toBe("075"); // leading zero preserved
+    // The old file's `075` is site 75: Pilot's locations export and today's file both print `75`, and a
+    // padded key is how 54 duplicate stations were created (migration 0754).
+    expect(r.rows[1]!.site).toBe("75");
     expect(r.rows[2]!).toMatchObject({ site: "764", state: "WY", netPrice: 4.3788 });
     expect(r.skipped).toBe(1); // the XX/no-product near-miss row
   });
@@ -59,5 +61,12 @@ describe("parsePilotPriceReport", () => {
     const r = parsePilotPriceReport([["random"], ["stuff"]]);
     expect(r.headerFound).toBe(false);
     expect(r.rows).toEqual([]);
+  });
+});
+
+describe("pilotSiteKey", () => {
+  it("spells one site one way, whatever padding the file used", () => {
+    expect(["031", "31", " 0031 ", "0"].map(pilotSiteKey)).toEqual(["31", "31", "31", "0"]);
+    expect(pilotSiteKey("1098")).toBe("1098");
   });
 });
