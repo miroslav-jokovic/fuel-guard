@@ -104,7 +104,7 @@ async function ensureIssue(run: IssueRun, breakdown: BreakdownForIssue, unit: st
     priority: breakdown.priority,
     component: breakdown.componentFleetpalId,
   });
-  const id = found ? found.id : (await create(run, "issue", () => run.fleetpal.send("POST", "/v1/issues/", body, fleetpalIssueSchema))).id;
+  const id = found ? found.id : (await create(run, "issue", () => run.fleetpal.send("POST", "/v1/issues", body, fleetpalIssueSchema))).id;
   const answer = await run.deps.breakdowns.record(run.orgId, run.runId, breakdown.id, id);
   if ("refused" in answer) throw new Error(`case_record_refused: ${answer.code}: ${answer.message}`);
   return id;
