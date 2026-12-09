@@ -54,3 +54,4 @@ export type { RepairWorkOrderForFleetpal, RepairWorkOrderApproval } from "./work
 // D-RW53: lane B's matcher reads a unit's approved orders at a FleetPal store, never 0737 itself.
 export { listRepairOrdersForBillMatch, BILL_ATTACHABLE_STATUSES, BILL_MATCH_ORDER_LIMIT } from "./workOrders/billMatchReads.js";
 export type { RepairOrderForBillMatch } from "./workOrders/billMatchReads.js";
+export { precheckRepairDraft, precheckRepairBillAttach, type RepairPrecheck } from "./workOrders/prechecks.js";
