@@ -39,6 +39,15 @@ export const FLEETPAL_WRITE_ACTIONS = [
 export type FleetpalWriteAction = (typeof FLEETPAL_WRITE_ACTIONS)[number];
 
 /**
+ * The actions written from a 360 repair work order. `fleetpal.create_issue` is not one (D-RW55): an issue is a
+ * breakdown case's "can wait", written from the case (`fleetpalIssueRequestSchema`), and needs no work order (D-RW36).
+ */
+export const FLEETPAL_ORDER_WRITE_ACTIONS = FLEETPAL_WRITE_ACTIONS.filter(
+  (a): a is Exclude<FleetpalWriteAction, "fleetpal.create_issue"> => a !== "fleetpal.create_issue",
+);
+export type FleetpalOrderWriteAction = (typeof FLEETPAL_ORDER_WRITE_ACTIONS)[number];
+
+/**
  * Every action's request names the APPROVED 360 work order it writes for, and nothing else the executor could
  * write from: the FleetPal fields are read from that order, which is what a person approved (D-RW24). A request
  * carrying its own amount or unit would be a second, unapproved source of the same facts. `lineIndex` picks one
@@ -59,6 +68,18 @@ export const fleetpalWriteRequestSchema = z.strictObject({
   lineIndex: z.number().int().min(0).max(99).optional(),
 });
 export type FleetpalWriteRequest = z.infer<typeof fleetpalWriteRequestSchema>;
+
+/**
+ * `fleetpal.create_issue`'s request (D-RW55): the breakdown case it writes for, the run that planned it, and the case's
+ * version at the plan — the same three facts `fleetpalWriteRequestSchema` carries for an order, and for the same
+ * reasons. The issue's words, component, unit and priority are read from the case a person approved, never sent here.
+ */
+export const fleetpalIssueRequestSchema = z.strictObject({
+  breakdownId: recordId(),
+  runId: recordId(),
+  version: z.number().int().min(1),
+});
+export type FleetpalIssueRequest = z.infer<typeof fleetpalIssueRequestSchema>;
 
 /** `POST /v1/work-orders` — `WorkOrderRequest`, required `unit, status, priority, repair_priority_class`. */
 export const fleetpalWorkOrderCreateSchema = z.strictObject({
@@ -122,7 +143,8 @@ export type FleetpalIssueCreate = z.infer<typeof fleetpalIssueCreateSchema>;
  */
 export const fleetpalWorkOrderMarker = (repairWorkOrderId: string): string => `[360 ${repairWorkOrderId}]`;
 export const fleetpalJobMarker = (lineIndex: number): string => `[360 line ${lineIndex + 1}]`;
-export const fleetpalIssueMarker = (repairWorkOrderId: string): string => `[360 issue ${repairWorkOrderId}]`;
+/** An issue is the breakdown case's (D-RW55), so its marker is the case id. Nothing was ever sent with the old one. */
+export const fleetpalIssueMarker = (breakdownId: string): string => `[360 breakdown ${breakdownId}]`;
 
 /**
  * `fleetpal.open_work_order` in the capability registry (D-ORC13), planned by lane W's `repair_work_orders`
@@ -157,7 +179,33 @@ export const fleetpalOpenWorkOrderAction = defineAction({
   sectionRequired: "maintenance",
 });
 
+/**
+ * `fleetpal.create_issue` (D-RW36, D-RW55): a breakdown case a person decided "can wait" becomes a FleetPal issue on
+ * the unit, planned by lane R's repairs worker (RW-R3).
+ *
+ * - `risk: irreversible` — the spec offers no delete for an issue (`/v1/issues/{id}`: get, put, patch; only
+ *   `POST …/close`), so a wrong one stays on the unit's record; `modeCeilingForRisk` caps it at `confirm`.
+ * - `approval: record_approval` (D-RW41) — the approval is the case's own, recorded by a person holding
+ *   `maintenance.approve_work_orders`; the executor proves it (`fleetpal/write/issue.ts`) and the desk refuses to
+ *   decide it. `where` is MAIN's ruling (D-RW55): Shop › Open work orders.
+ * - `timeoutMs: 60_000` — a look-up and one create, 15 s each at most (`WRITE_REQUEST_TIMEOUT_MS`), with room.
+ */
+export const fleetpalCreateIssueAction = defineAction({
+  key: "fleetpal.create_issue",
+  module: "fleetpal",
+  target: "fleetpal.issue",
+  intent: "create_issue",
+  input: fleetpalIssueRequestSchema,
+  risk: "irreversible",
+  approval: "record_approval",
+  recordApproval: { permission: APPROVE_WORK_ORDERS_PERMISSION, where: "Shop › Open work orders" },
+  idempotency: "required",
+  timeoutMs: 60_000,
+  auditAction: "fleetpal.issue_created",
+  sectionRequired: "maintenance",
+});
+
 /** Spread into `ACTION_REGISTRY` (capabilities/index.ts) with one line. */
 export function fleetpalWriteActions(): ActionContract[] {
-  return [fleetpalOpenWorkOrderAction];
+  return [fleetpalOpenWorkOrderAction, fleetpalCreateIssueAction];
 }

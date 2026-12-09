@@ -14,7 +14,8 @@ import type { MailGatewayCycleCounts } from "@silvicom/shared";
  */
 export type ErrorClass =
   | "MailboxRefused" | "MailboxOverQuota" | "GraphThrottled" | "CursorReset" | "GraphFailed"
-  | "RefusedCall" | "DoorNotReady" | "TokenFailed" | "SecretSignInRefused" | "Timeout" | "Unexpected";
+  | "RefusedCall" | "DoorNotReady" | "TokenFailed" | "SecretSignInRefused" | "Timeout"
+  | "CallTimedOut" | "NetworkFailed" | "DatabaseFailed" | "Unexpected";
 
 export type LogEvent =
   | { event: "cycle_skipped"; reason: "lease_held" | "disabled" | "not_ready" | "secret_window_closed" }
@@ -33,8 +34,19 @@ export const consoleLogger: Logger = (e) => {
 
 const KNOWN = new Set<ErrorClass>(["MailboxRefused", "MailboxOverQuota", "GraphThrottled", "CursorReset", "GraphFailed", "RefusedCall", "DoorNotReady", "TokenFailed", "SecretSignInRefused", "Timeout"]);
 
-/** An error's class name if it is one of ours, else "Unexpected" — never its message. */
+/**
+ * An error's class name if it is one of ours, else a word for the runtime's own failures, else "Unexpected".
+ * Never its message. The three runtime words were added 2026-12-09: almost every run of the previous day ended
+ * as a bare "Unexpected" or a silent 50 s timeout, and nobody could tell which call failed.
+ *  · CallTimedOut   — a call passed its own time limit (`AbortSignal.timeout` throws a `TimeoutError`).
+ *  · NetworkFailed  — `fetch` itself failed (a TypeError from undici: DNS, reset, TLS).
+ *  · DatabaseFailed — the postgres driver's error (its SQLSTATE stays in the database's own log).
+ */
 export function errorClass(e: unknown): ErrorClass {
   const name = (e as { name?: unknown } | null)?.name;
-  return typeof name === "string" && KNOWN.has(name as ErrorClass) ? (name as ErrorClass) : "Unexpected";
+  if (typeof name === "string" && KNOWN.has(name as ErrorClass)) return name as ErrorClass;
+  if (name === "TimeoutError" || name === "AbortError") return "CallTimedOut";
+  if (name === "PostgresError") return "DatabaseFailed";
+  if (e instanceof TypeError && /fetch failed/i.test(e.message)) return "NetworkFailed";
+  return "Unexpected";
 }

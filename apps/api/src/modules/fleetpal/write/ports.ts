@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { FLEETPAL_REPAIR_PRIORITY_CLASSES, FLEETPAL_WORK_ORDER_PRIORITIES } from "@silvicom/shared";
+import type { FLEETPAL_ISSUE_PRIORITIES, FLEETPAL_REPAIR_PRIORITY_CLASSES, FLEETPAL_WORK_ORDER_PRIORITIES } from "@silvicom/shared";
 
 /**
  * What lane F's executors need from modules they may not import (REPAIR-WORKER-PLAN RW-F1, D-RW20).
@@ -18,6 +18,7 @@ import type { FLEETPAL_REPAIR_PRIORITY_CLASSES, FLEETPAL_WORK_ORDER_PRIORITIES }
 
 export type FleetpalWorkOrderPriority = (typeof FLEETPAL_WORK_ORDER_PRIORITIES)[number];
 export type FleetpalRepairPriorityClass = (typeof FLEETPAL_REPAIR_PRIORITY_CLASSES)[number];
+export type FleetpalIssuePriority = (typeof FLEETPAL_ISSUE_PRIORITIES)[number];
 
 /** 0737's statuses. */
 export type RepairOrderStatus = "draft" | "awaiting_approval" | "approved" | "in_fleetpal" | "completed" | "rejected" | "cancelled";
@@ -95,6 +96,44 @@ export interface RepairOrderPort {
    * the run is this org's). The same id again is a no-op; a different one is refused `fleetpal_conflict` (RW006).
    */
   recordFleetpalIds(orgId: string, runId: string, repairWorkOrderId: string, ids: FleetpalIdsToRecord): Promise<{ version: number } | RepairOrderRefusal>;
+}
+
+/** The unit a write is for, in 360's ids: `targets.ts`'s `fleetpalUnitOf` maps it to FleetPal's. */
+export type UnitRef = Pick<RepairOrderForFleetpal, "unitKind" | "vehicleId" | "trailerId">;
+
+/**
+ * One breakdown case as `fleetpal.create_issue` reads it (D-RW55). The case is lane R's (roadrepair, 0753), so it
+ * arrives through this port; MAIN adapts it to lane R's reader once 0753 is on staging.
+ *   • `words` — the issue's name (FleetPal's `IssueRequest.name`, max 150; longer is cut) and description.
+ *   • `componentFleetpalId` — FleetPal's opaque VMRS component id (never TMC words, D-FP8); null stops the write.
+ *   • `priority` — FleetPal's issue priority as the case was approved; null stops the write (never a default, D-RW33).
+ *   • `approvedBy` — the raw user id of the person who decided "can wait" (D-RW36), null while nobody has.
+ *   • `version` — the case's version now; the proof compares it with the plan's (D-RW41).
+ */
+export interface BreakdownForIssue {
+  id: string;
+  words: string;
+  componentFleetpalId: string | null;
+  unit: UnitRef;
+  priority: FleetpalIssuePriority | null;
+  approvedBy: string | null;
+  version: number;
+}
+
+/**
+ * ⚠ A TYPED PORT (D-RW55): lane R's breakdown reader and recorder land after 0753. Every method MUST be org-scoped:
+ * the service role bypasses RLS.
+ */
+export interface BreakdownIssuePort {
+  /** This org's case, or null. */
+  read(orgId: string, breakdownId: string): Promise<BreakdownForIssue | null>;
+  /** How many acts `runId` itself wrote on the case (its own `record`s): the only acts allowed after the plan. */
+  readApproval(orgId: string, breakdownId: string, runId: string): Promise<{ recordedByRun: number } | null>;
+  /**
+   * Records the FleetPal issue id on the case as the worker run `runId`. The same id again is a no-op that writes no
+   * act; a different one is refused (`fleetpal_conflict`), as lane W's `recordFleetpalIds` does for an order.
+   */
+  record(orgId: string, runId: string, breakdownId: string, fleetpalIssueId: string): Promise<{ version: number } | RepairOrderRefusal>;
 }
 
 export interface BillFile {

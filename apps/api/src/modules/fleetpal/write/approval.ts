@@ -34,19 +34,44 @@ export async function proveApproval(
   req: { repairWorkOrderId: string; runId: string; version: number },
 ): Promise<ApprovalProof> {
   const approval = await deps.orders.readApproval(orgId, req.repairWorkOrderId, req.runId);
-  if (!approval) return { ok: false, reason: "order_not_found" };
-  if (!approval.approvedBy) return { ok: false, reason: "order_not_approved: no approver recorded" };
-  const sincePlan = approval.version - req.version;
+  return proveRecordApproval(deps.admin, orgId, "order", approval, req.version);
+}
+
+/** What a record says about its own approval, read by the module whose record it is. */
+export interface RecordApprovalFacts {
+  approvedBy: string | null;
+  version: number;
+  recordedByRun: number;
+}
+
+/**
+ * The proof itself, for any record a person approves (D-RW41): a 360 repair work order (`proveApproval`) or a
+ * breakdown case's "can wait" (D-RW55, `issue.ts`). One rule, so the issue can never be held to a shorter one.
+ * `subject` only names the record in the refusal (`order_not_approved`, `case_not_approved`, …).
+ */
+export async function proveRecordApproval(
+  admin: FleetpalWriteDeps["admin"],
+  orgId: string,
+  subject: "order" | "case",
+  approval: RecordApprovalFacts | null,
+  plannedVersion: number,
+): Promise<ApprovalProof> {
+  if (!approval) return { ok: false, reason: `${subject}_not_found` };
+  if (!approval.approvedBy) return { ok: false, reason: `${subject}_not_approved: no approver recorded` };
+  const sincePlan = approval.version - plannedVersion;
   if (sincePlan < 0 || sincePlan !== approval.recordedByRun) {
-    return { ok: false, reason: `stale_version: planned at version ${req.version}, the order is at ${approval.version} with ${approval.recordedByRun} of this run's own acts` };
+    return {
+      ok: false,
+      reason: `stale_version: planned at version ${plannedVersion}, the ${subject} is at ${approval.version} with ${approval.recordedByRun} of this run's own acts`,
+    };
   }
-  const member = await lookupMemberRole(deps.admin, orgId, approval.approvedBy);
+  const member = await lookupMemberRole(admin, orgId, approval.approvedBy);
   if (!member.ok) {
     return { ok: false, reason: member.reason === "not_found" ? "approver_lacks_permission: no longer a member of this organisation" : "approver_lacks_permission: the approver's role could not be read" };
   }
-  const grants = await loadPermissionGrants(deps.admin, orgId);
+  const grants = await loadPermissionGrants(admin, orgId);
   if (!effectivePermission(member.role as UserRole, APPROVE_WORK_ORDERS_PERMISSION, grants)) {
     return { ok: false, reason: `approver_lacks_permission: the ${member.role} role does not hold ${APPROVE_WORK_ORDERS_PERMISSION}` };
   }
-  return { ok: true, approvedBy: approval.approvedBy, approvedVersion: req.version };
+  return { ok: true, approvedBy: approval.approvedBy, approvedVersion: plannedVersion };
 }

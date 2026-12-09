@@ -608,7 +608,7 @@ Checked and true (kept as written):
 
 ---
 
-## 4e. Coordinator rulings during the build, 2026-12-07 → 2026-12-09 (D-RW31–D-RW51)
+## 4e. Coordinator rulings during the build, 2026-12-07 → 2026-12-09 (D-RW31–D-RW58)
 
 D-RW31–D-RW40 were ruled on the evening of 2026-12-07. Until now they were written only in the lane brief, which is
 kept outside git. They are recorded here word for word in substance. D-RW41–D-RW43 were ruled on 2026-12-08 from
@@ -809,6 +809,39 @@ measurements on `origin/main` 2ce8b0403. **Where a ruling here differs from §4�
 - **Migration numbers since D-RW45:** 0742 RW-W1b, 0743 RW-B3, 0745 RW-M3, 0746 RW-R1c, 0747 RW-B4a all applied on
   staging; 0744 released (D-RW46); 0748 is the mail gateway's (PR 3175, not a repair-workers PR). Next free number:
   ask the coordinator.
+- **D-RW52 (coordinator, 2026-12-09; answers lane B's QB4-1) — a bill exactly matched to a FleetPal work order the
+  office opened drafts a 360 order CARRYING that work order.** Measured: in the B2 replay, 148 of 301 bills matched an
+  open FleetPal work order on the same unit and store, every one right, and none had a 360 order behind it; the draft
+  door took no FleetPal ids, and `fleetpal_recorded` is allowed only on an approved order. Lane W's migration (0752,
+  D-RW58) lets the draft door store the FleetPal work-order and purchase-order ids and keeps one live 360 order per
+  FleetPal work order. Lane F then reuses that work order and its existing jobs, matched by component, and never
+  creates one (`office_job_missing` stops the write, nothing sent). Until both land, lane B hands such a bill off as
+  `fleetpal_wo_without_360_order`, counted on its own; Q-RW8's 30% is measured after the switch.
+- **D-RW53 (coordinator, 2026-12-09; answers QB4-2) — attaching a bill to an approved 360 order is lane W's action.**
+  0737's `bill_attached` act exists in SQL but nothing exported it. Lane W exports `attachRepairBill` and capability
+  `maintenance.attach_repair_bill` (approval `none`: the SQL itself sends an over-amount bill back for approval; the
+  same SHA-256 again is a no-op success), plus an org-scoped reader of a unit's approved/in-FleetPal orders at a store
+  for lane B's matcher, which never reads 0737 directly. Until then: `attach_needs_action`.
+- **D-RW54 (coordinator, 2026-12-09) — one reader of "orgs that get bills by mail", lane M's.** Broker-mail exports
+  `orgsWithRepairBillMailbox` (PR 3193), derived from 0738's list and checked through 0741's `mailgw_mailbox_list`, so
+  an added mailbox off the owner's approved list is not counted. Both the `repair_bills` detector and the bill mover
+  iterate it (wired in PR 3208: the detector in the five-minute `repair-sweeps`, the mover as `repair-bill-intake`,
+  whose `orgsOn` drops orgs whose worker is off by the runner's own test).
+- **D-RW55 (coordinator, 2026-12-09; answers lane R's RW-R3 Q1–Q2) — `fleetpal.create_issue` is about the breakdown
+  case, as D-RW36 and D-RW41 already say.** Measured: F1's issue step read a 360 work order. Input
+  `{ breakdownId, runId, version }`; the approver is read from the case's approval event, never carried. Lane R's
+  migration (0753, D-RW58) adds `issue_proposed` / `issue_approved` events and a versioned `approve_breakdown_issue`
+  door refusing a person without `maintenance.approve_work_orders`, then exports the readers; lane F reworks the
+  executor onto a breakdown-issue port, and the coordinator writes the adapter.
+- **D-RW56 (coordinator, 2026-12-09; R Q3) — "can wait" is approved in Shop › Open work orders.** Approvers keep one
+  list (D-RW24): lane W adds a "Can wait — FleetPal issue" section there over lane R's reader and approve call; the
+  Follow-ups breakdown case links to it. No new page.
+- **D-RW57 (coordinator, 2026-12-09; R Q5) — lane R exports `readTrailersOnLoads`** from `loads` (one export line,
+  nothing else in that module), so a trailer's case can find its driver. R Q4 (who confirms replay labels, model
+  recording spend) is the owner's.
+- **D-RW58 (coordinator, 2026-12-09) — renumbering after a collision.** 0749, 0750 and 0751 were taken on main by the
+  broker-mail work (not repair-workers) between 04:46Z and 05:58Z. Lane W's D-RW52 migration moves to **0752**, lane
+  R's D-RW55 migration to **0753**, merged in that order (D-RW46).
 
 
 **Migration numbers (reservations; first-ready-first, the coordinator renumbers):** ~~0741~~ 0746 RW-R1c (D-RW45) · 0742 RW-W1b ·
@@ -824,6 +857,12 @@ and the coordinator merges it.
 | **RW-F1w** | coord | *(changed, D-RW51)* the adapters (lane W's two readers → `RepairOrderPort`, `readBillBytes` → `BillFilePort`), the `fleetpal.*` and `maintenance.draft_repair_work_order` executor lines, and the RW-W4 playbook's registry + sweep lines, in one PR | F1 merged; RW-W6 and RW-F1u merged | Registry gates green; the playbook in `watch` on staging records `would_act` for an approved order, with its precheck reaching the same approval proof `on` would |
 | **RW-W6** | W | *(new, D-RW51)* export from `maintenance` the two reads lane F's `RepairOrderPort` needs: the order with its raw approver id and all four FleetPal ids, and a run's own `fleetpal_recorded` event count | — | Recorder tests: org-scoped; another org's order reads null; counts only that run's events |
 | **RW-F1u** | F | *(new, D-RW51)* multipart `upload` in `FleetpalClient` (`client.ts`), sent once under the write deadline and request log; `writerOfClient.upload` uses it | — | Client tests against a fake: one attempt, never retried; deadline applies; no second HTTP path |
+| **RW-B4w** | coord | *(new)* the `repair_bills` runtime in the runner; its detector in `repair-sweeps`; the bill mover as `repair-bill-intake` (D-RW48, D-RW54) | B4 + M4 merged | Registry test: loaded, its action has an executor; mover's org list drops `off` orgs — done, PR 3208 |
+| **RW-W7** | W | *(new, D-RW52)* migration 0752: draft door stores FleetPal WO/PO ids; one live 360 order per FleetPal WO | — | Matrix: stored at draft; second live draft on the same WO refused; a rejected one frees it |
+| **RW-W8** | W | *(new, D-RW52, D-RW53, D-RW56)* draft input carries the FleetPal ids; `attachRepairBill` + `maintenance.attach_repair_bill`; matcher reader for lane B; then the "Can wait" section | 0752 on staging; for the section, 0753 on staging | Recorder tests; screen PR with desk + phone shots |
+| **RW-F1o** | F | *(new, D-RW52)* reuse an office FleetPal work order and its jobs, never create; `office_job_missing` | RW-W8 | Recorder tests for both cases |
+| **RW-R3b** | R | *(new, D-RW55)* migration 0753 (issue proposal + approval on the case), then readers + exports | — | Matrix: a person without the permission is refused |
+| **RW-F1i** | F | *(new, D-RW55)* `fleetpal.create_issue` onto a breakdown-issue port, `record_approval` | RW-R3b exports | Recorder tests; refuses a stale version or an unapproved case |
 | **RW-W1b** | W | **Migration only (0742):** D-RW33's three columns | — | Matrix: Approve refused while any is empty; values outside FleetPal's enums refused |
 | **RW-R1c** | R | **Migration only (0746, D-RW45):** D-RW38's `open_breakdown_as_policy` v2 | — | Matrix: the same source on a closed case returns it `{created:false, recorded:false}` and reopens nothing |
 | **RW-R1d** | R | Wire RW-R1b's stop-lamp + DVIR detectors | 0746 on staging | Recorder tests per source |
