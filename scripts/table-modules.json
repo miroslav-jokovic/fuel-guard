@@ -4201,7 +4201,7 @@
         "retention_days": 14,
         "partition": null,
         "budget_rows_per_day": 3000,
-        "why": "new in 0643 (2026-11-24, P1): one row per external Inbox message in a derived dispatcher mailbox; 14 mailboxes x ~150 external a day ~ 2,100, budgeted 3,000. Pruned at 90 days from received_at (Q-BMR6)."
+        "why": "new in 0643 (2026-11-24, P1): one row per external Inbox message in a derived dispatcher mailbox; 14 mailboxes x ~150 external a day ~ 2,100, budgeted 3,000. Pruned at 14 days from received_at (D-BMW8, owner 2026-12-09; was 90 under Q-BMR6)."
       }
     },
     "mail_gateway_cycles": {
