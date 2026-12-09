@@ -1,4 +1,4 @@
-import type { BrokerMailAnswer, BrokerMailEnvelope, MailGatewayCycleStart, MailGatewayFolderRole } from "@silvicom/shared";
+import { BROKER_MAIL_BODY_MAX, type BrokerMailAnswer, type BrokerMailEnvelope, type MailGatewayCycleStart, type MailGatewayFolderRole } from "@silvicom/shared";
 import { answerFrom, askKindsIn, classifyInbox, tokensIn } from "./classify.js";
 import { readBillMessage, type BillCounts } from "./bills.js";
 import type { Door } from "./door.js";
@@ -28,6 +28,30 @@ import { CursorReset, type GraphGet } from "./graphClient.js";
  */
 
 export const FIRST_READ_DAYS = 7;
+
+/**
+ * The sender's own words: the text above the quoted history, capped (D-BMW4). Outlook, Gmail and most
+ * broker systems quote the thread below a separator. Everything from the first separator on is the earlier
+ * thread, which the page does not need and which can hold other people's mail. Lines starting with ">" are
+ * quoted too. Null when nothing is left.
+ */
+const QUOTE_START = [
+  /^-{2,}\s*Original Message\s*-{2,}/i,
+  /^_{8,}\s*$/,
+  /^On .{4,200}wrote:\s*$/i,
+  /^From:\s.+$/i,
+];
+export function ownWords(body: string | null): string | null {
+  if (!body) return null;
+  const kept: string[] = [];
+  for (const line of body.replace(/\r\n?/g, "\n").split("\n")) {
+    if (QUOTE_START.some((re) => re.test(line.trim()))) break;
+    if (line.trimStart().startsWith(">")) continue;
+    kept.push(line.trimEnd());
+  }
+  const text = kept.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  return text ? text.slice(0, BROKER_MAIL_BODY_MAX) : null;
+}
 const MAX_FOLDERS = 100;
 
 export interface MailboxCounts extends BillCounts {
@@ -107,8 +131,9 @@ async function readFolder(mailbox: string, folder: Folder, d: MailboxDeps, out: 
         let tokens = v.envelope.tokens;
         let body: string | null = null;
         if (v.candidate) out.counts.candidates++;
-        if (v.candidate && d.start.body_reading && v.graphId) {
-          // Held in memory for the length of one function call, searched, and dropped (D-BMR6).
+        // D-BMW4 (owner ruling R3, 2026-12-09, replacing D-BMR6's candidates-only rule): every external
+        // message's text is read. The database keeps it only for mail about one of our loads, for 7 days.
+        if (d.start.body_reading && v.graphId) {
           body = await d.graph.body(graphUrl({ shape: "message_body", mailbox, messageId: v.graphId }, d.allowed, { bodyReading: true }));
           tokens = [...new Set([...tokens, ...tokensIn(body)])].slice(0, 50);
           bodyWasRead = true;
@@ -116,7 +141,7 @@ async function readFolder(mailbox: string, folder: Folder, d: MailboxDeps, out: 
         }
         // Only a broker email has a question worth a draft; the word rules never run on anything else.
         const ask_kinds = v.candidate ? askKindsIn(v.envelope.subject, body) : [];
-        envelopes.push({ ...v.envelope, tokens, body_was_read: bodyWasRead, ask_kinds });
+        envelopes.push({ ...v.envelope, tokens, body_was_read: bodyWasRead, ask_kinds, body_text: ownWords(body) });
       }
       if (broker) await d.door.recordMessages(d.cycle, envelopes);
       if (answers.length) await d.door.markThreads(d.cycle, answers, []);

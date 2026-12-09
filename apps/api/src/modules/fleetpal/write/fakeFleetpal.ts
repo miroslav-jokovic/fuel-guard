@@ -1,5 +1,5 @@
 import { FleetpalClient } from "../client.js";
-import type { BillFile, FleetpalWriter } from "./ports.js";
+import type { FleetpalWriter } from "./ports.js";
 import { writerOfClient } from "./actions.js";
 
 /**
@@ -124,6 +124,18 @@ export function fakeFleetpal(opts: { raisesPurchaseOrder?: boolean; faults?: Fau
       f.invoices.push(inv);
       return answer(201, inv);
     }
+    // `POInvoiceAttachmentRequest`: one required multipart part `file`; answered 200 with the invoice. A body that is
+    // not multipart, or has no `file` part, is the 400 the vendor would give.
+    const att = /^\/v1\/purchase-order-invoices\/([^/]+)\/attachments\/$/.exec(p);
+    if (att && method === "POST") {
+      const row = f.invoices.find((i) => i.id === att[1]);
+      if (!row) return answer(404, { detail: "No object with that id" });
+      const file = body.file;
+      if (!(file instanceof File)) return answer(400, { file: { code: "required", message: "No file was submitted." } });
+      const list = row.attachments as Array<Record<string, unknown>>;
+      list.push({ index: list.length, filename: file.name, content_type: file.type, url: "https://files.example/x" });
+      return answer(200, row);
+    }
     const inv = /^\/v1\/purchase-order-invoices\/([^/]+)\/$/.exec(p);
     if (inv && method === "GET") {
       const row = f.invoices.find((i) => i.id === inv[1]);
@@ -150,25 +162,19 @@ export function fakeFleetpal(opts: { raisesPurchaseOrder?: boolean; faults?: Fau
     const at = faults.findIndex((x) => key.startsWith(x.when));
     const fault = at >= 0 ? faults.splice(at, 1)[0] : undefined;
     if (fault?.kind === "status") return answer(fault.status, fault.body, fault.retryAfter ? { "retry-after": fault.retryAfter } : {});
-    const res = route(method, url, init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {});
+    const res = route(method, url, readBody(init?.body));
     if (fault?.kind === "timeout_after_write") throw new Error("socket hang up");
     return res;
   }) as unknown as typeof fetch;
 
   f.client = new FleetpalClient({ apiKey: "fp_test_key", baseUrl: "https://openapi.fleetpal.io", fetchImpl, sleep: async () => undefined });
-  const base = writerOfClient(f.client);
-  // The upload the production client does not have yet (BLOCKED-ON MAIN): it lands on the fake's invoice.
-  f.writer = {
-    ...base,
-    upload: async <T>(path: string, file: BillFile, schema: import("zod").ZodType<T>): Promise<T> => {
-      f.calls.push(`POST ${path}`);
-      const m = /^\/v1\/purchase-order-invoices\/([^/]+)\/attachments\/$/.exec(path);
-      const row = m ? f.invoices.find((i) => i.id === m[1]) : undefined;
-      if (!row) throw new Error(`fake FleetPal has no invoice for ${path}`);
-      const list = row.attachments as Array<Record<string, unknown>>;
-      list.push({ index: list.length, filename: file.filename, content_type: file.contentType, url: "https://files.example/x" });
-      return schema.parse(row);
-    },
-  };
+  f.writer = writerOfClient(f.client);
   return f;
+}
+
+/** A JSON body as its object; a multipart one as `{ part: value }`, the way a form-data server sees it. */
+function readBody(body: RequestInit["body"]): Record<string, unknown> {
+  if (!body) return {};
+  if (body instanceof FormData) return Object.fromEntries(body.entries());
+  return JSON.parse(String(body)) as Record<string, unknown>;
 }

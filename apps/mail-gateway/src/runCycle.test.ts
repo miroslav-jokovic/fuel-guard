@@ -64,20 +64,25 @@ describe("runCycle", () => {
     expect(d.checked).toEqual(["ann@carrier.com"]);
   });
 
-  it("opens a body only when body reading is on AND the message is a candidate", async () => {
-    const script = { "ann@carrier.com": { pages: { inbox: [[msg({ id: "m1", subject: "status?" }), msg({ id: "m2", subject: "PO 4411 update" })]] }, bodies: { m1: "about L-55501", m2: "ref PU7788" } } };
+  it("reads every external message's text when body reading is on, and sends only the sender's own words (D-BMW4)", async () => {
+    const script = { "ann@carrier.com": { pages: { inbox: [[msg({ id: "m1", subject: "status?" }), msg({ id: "m2", subject: "PO 4411 update" })]] },
+      bodies: { m1: "Where is the truck on L-55501?\n\n-----Original Message-----\nFrom: ann@carrier.com\nolder thread", m2: "ref PU7788" } } };
     const off = fakeDoor({ mailboxes: [ANN] });
     const g1 = fakeGraph(script);
     await runCycle({ ...base, door: off.door, graph: g1.graph });
     expect(g1.requested.some((u) => u.includes("$select=body"))).toBe(false);
+    expect(off.envelopes.every((e) => e.body_text == null)).toBe(true);
     const on = fakeDoor({ mailboxes: [ANN], body_reading: true });
     const g2 = fakeGraph(script);
     await runCycle({ ...base, door: on.door, graph: g2.graph });
-    expect(g2.requested.filter((u) => u.includes("$select=body")).length).toBe(1);
+    expect(g2.requested.filter((u) => u.includes("$select=body")).length).toBe(2);
     const m2 = on.envelopes.find((e) => e.internet_message_id === "<m2@x>");
-    expect(m2).toMatchObject({ body_was_read: true });
+    expect(m2).toMatchObject({ body_was_read: true, body_text: "ref PU7788" });
     expect(m2?.tokens).toEqual(expect.arrayContaining(["4411", "PO4411", "PU7788"]));
-    expect(on.envelopes.find((e) => e.internet_message_id === "<m1@x>")).toMatchObject({ body_was_read: false });
+    // m1 had no reference in its subject; its text is read now, and the number in it becomes a token.
+    const m1 = on.envelopes.find((e) => e.internet_message_id === "<m1@x>");
+    expect(m1).toMatchObject({ body_was_read: true, body_text: "Where is the truck on L-55501?" });
+    expect(m1?.tokens).toContain("L55501");
   });
 
   it("a refused or full mailbox is a state; throttling skips it; another mailbox still runs", async () => {

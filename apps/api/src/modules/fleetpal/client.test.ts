@@ -281,3 +281,76 @@ describe("the request log", () => {
     expect(JSON.stringify(client.log)).not.toContain("fp_test_key");
   });
 });
+
+/**
+ * D-RW34 / D-RW51: the one multipart write (`POST /v1/purchase-order-invoices/{id}/attachments`, spec
+ * `POInvoiceAttachmentRequest`: one required part `file`). It must be the same request as `send` — once, deadlined,
+ * logged, the same error — because FleetPal takes no idempotency key and an upload retried after a timeout would attach
+ * the bill twice.
+ */
+describe("sending a file", () => {
+  const BILL = { bytes: new Uint8Array([37, 80, 68, 70, 45]), filename: "bill-abc.pdf", contentType: "application/pdf" };
+  const URL_ = "https://openapi.fleetpal.io/v1/purchase-order-invoices/IN1/attachments/";
+
+  /** A fetch that keeps every `init` it was given, answering each call from `reply`. */
+  const recording = (reply: (init: RequestInit) => Promise<Response> | Response) => {
+    const seen: Array<{ url: string; init: RequestInit }> = [];
+    const impl = (async (input: unknown, init?: RequestInit) => {
+      seen.push({ url: String(input), init: init ?? {} });
+      return reply(init ?? {});
+    }) as unknown as typeof fetch;
+    return { impl, seen };
+  };
+  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+  it("posts one multipart part named as asked, with the file's name, type and bytes, and parses the answer", async () => {
+    const { impl, seen } = recording(() => json(200, { id: "IN1" }));
+    const client = new FleetpalClient({ apiKey: "fp_test_key", baseUrl: "https://openapi.fleetpal.io", fetchImpl: impl });
+    await expect(client.sendFile("/v1/purchase-order-invoices/IN1/attachments/", "file", BILL, item)).resolves.toEqual({ id: "IN1" });
+
+    expect(seen).toHaveLength(1);
+    const { url, init } = seen[0]!;
+    expect(url).toBe(URL_);
+    expect(init.method).toBe("POST");
+    const headers = init.headers as Record<string, string>;
+    expect(headers.Authorization).toBe("Bearer fp_test_key");
+    // fetch writes `multipart/form-data; boundary=…` from the FormData; one of ours would carry no boundary.
+    expect(Object.keys(headers).map((h) => h.toLowerCase())).not.toContain("content-type");
+    const form = init.body as FormData;
+    expect(form).toBeInstanceOf(FormData);
+    expect([...form.keys()]).toEqual(["file"]);
+    const part = form.get("file") as File;
+    expect(part.name).toBe("bill-abc.pdf");
+    expect(part.type).toBe("application/pdf");
+    expect(new Uint8Array(await part.arrayBuffer())).toEqual(BILL.bytes);
+    expect(client.log).toMatchObject([{ path: URL_, status: 200, attempts: 1, error: null }]);
+  });
+
+  it("⚠ is attempted once: a 503 is not retried, even by a client that retries reads", async () => {
+    const { impl, seen } = recording(() => json(503, { detail: "unavailable" }));
+    const client = new FleetpalClient({ apiKey: "fp_test_key", baseUrl: "https://openapi.fleetpal.io", fetchImpl: impl, maxRetries: 4, sleep: async () => undefined });
+    await expect(client.sendFile("/v1/purchase-order-invoices/IN1/attachments/", "file", BILL, item)).rejects.toBeInstanceOf(FleetpalError);
+    expect(seen).toHaveLength(1);
+    expect(client.log).toMatchObject([{ status: 503, attempts: 1 }]);
+  });
+
+  it("⚠ is deadlined like every request, and a hung upload is not retried", async () => {
+    const { impl, seen } = recording(
+      (init) => new Promise<Response>((_, reject) => init.signal?.addEventListener("abort", () => reject(new Error("aborted")))),
+    );
+    const client = new FleetpalClient({ apiKey: "fp_test_key", baseUrl: "https://openapi.fleetpal.io", fetchImpl: impl, timeoutMs: 5, sleep: async () => undefined });
+    const err = await client.sendFile("/v1/purchase-order-invoices/IN1/attachments/", "file", BILL, item).catch((e: FleetpalError) => e);
+    expect(err).toMatchObject({ kind: "transport", message: "FleetPal request timed out after 5ms" });
+    expect(seen).toHaveLength(1);
+  });
+
+  it("fails with the same field-keyed error a JSON write gives", async () => {
+    const refusal = { file: { code: "required", message: "No file was submitted." } };
+    const upload = new FleetpalClient({ apiKey: "fp_test_key", baseUrl: "https://openapi.fleetpal.io", fetchImpl: recording(() => json(400, refusal)).impl });
+    const send = new FleetpalClient({ apiKey: "fp_test_key", baseUrl: "https://openapi.fleetpal.io", fetchImpl: recording(() => json(400, refusal)).impl });
+    const a = await upload.sendFile("/v1/purchase-order-invoices/IN1/attachments/", "file", BILL, item).catch((e: FleetpalError) => e);
+    const b = await send.send("POST", "/v1/purchase-order-invoices/IN1/attachments/", {}, item).catch((e: FleetpalError) => e);
+    expect(a).toBeInstanceOf(FleetpalError);
+    expect({ ...(a as FleetpalError), message: (a as FleetpalError).message }).toEqual({ ...(b as FleetpalError), message: (b as FleetpalError).message });
+  });
+});

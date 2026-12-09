@@ -51,6 +51,8 @@ export interface RepairsWarning {
   trailerSamsaraId: string | null;
   happenedAt: string;
   stillActive: boolean;
+  /** The row's label: for a DVIR defect, the driver's own comment (Samsara's `comment`, `warningRows.ts` `defectRow`). */
+  label?: string | null;
   detail: Record<string, unknown>;
 }
 
@@ -64,8 +66,15 @@ export interface BreakdownSignal {
   openedFrom: DetectorBreakdownOrigin;
   source: { kind: string; id: string };
   at: string;
-  facts: { codes?: RepairsCodeFact[]; codesOmitted?: number };
+  facts: { codes?: RepairsCodeFact[]; codesOmitted?: number; defect?: string };
 }
+
+/**
+ * A DVIR defect's words kept on the case (RW-R3): what the driver wrote is the only thing that says WHAT is wrong — a
+ * DVIR row carries no code. Cut to this many characters, well inside the 3 KB facts budget; the worker reads them as
+ * the driver's data, never as instructions (`repairs.ts` puts them in a data block).
+ */
+export const REPAIRS_DEFECT_WORDS_MAX = 300;
 
 /**
  * Bytes the facts may take. 0681 caps an event's payload at 4096; the door adds `opened_from` and the signal's keys
@@ -93,6 +102,11 @@ function codeFacts(detail: Record<string, unknown>): BreakdownSignal["facts"] {
   return omitted > 0 ? { codes, codesOmitted: omitted } : { codes };
 }
 
+function defectFacts(label: string | null | undefined): BreakdownSignal["facts"] {
+  const words = label?.trim();
+  return words ? { defect: words.slice(0, REPAIRS_DEFECT_WORDS_MAX) } : {};
+}
+
 /**
  * The signal a still-active warning is, or null when it is none: an ended warning, a kind these detectors do not
  * read, or a subject that names no unit (a driver, or a unit with no Samsara id).
@@ -110,6 +124,6 @@ export function signalOfWarning(w: RepairsWarning): BreakdownSignal | null {
     openedFrom: origin,
     source: { kind: REPAIRS_WARNING_SOURCE_KIND, id: w.id },
     at: w.happenedAt,
-    facts: origin === "stop_lamp" ? codeFacts(w.detail) : {},
+    facts: origin === "stop_lamp" ? codeFacts(w.detail) : defectFacts(w.label),
   };
 }

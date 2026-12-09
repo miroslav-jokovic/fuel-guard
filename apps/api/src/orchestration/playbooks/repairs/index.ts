@@ -13,3 +13,6 @@ export { repairsDetectorReaders, repairsTireReaders } from "./readers.js";
 export { detectTireHandoffs, readTireHandoffs, TIRE_HANDOFF_EPISODE_KINDS, type TireDetectorDeps, type TireDetectorResult } from "./tireDetector.js";
 // RW-R2: the research gather behind the worker's read tools (`REPAIRS_READ_TOOLS`, shared), read by RW-R3's turn.
 export { gatherRepairsFacts, repairsGatherReaders, type RepairsGatherDeps } from "./gather.js";
+// RW-R3: the `repairs` playbook runtime, its worker and its run starter (unwired: the lines are in the PR body for MAIN).
+export { liveRepairCases, repairsCaseFactsOf, repairsNotifyTool, repairsRuntime, repairsWorker, startRepairsRuns, REPAIRS_SOURCE_KIND, REPAIRS_SUBJECT_KIND } from "./runtime.js";
+export { repairsRuntimeFor, startRepairsRunsForOrg } from "./readers.js";

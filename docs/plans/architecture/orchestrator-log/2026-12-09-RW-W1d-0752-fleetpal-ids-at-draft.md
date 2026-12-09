@@ -1,6 +1,6 @@
-# RW-W1d — migration 0749: FleetPal ids at draft, one live order per FleetPal work order (D-RW52, D-RW53)
+# RW-W1d — migration 0752: FleetPal ids at draft, one live order per FleetPal work order (D-RW52, D-RW53)
 
-Lane W (Chat 1 BLACK), 2026-12-09. Migration 0749 (reserved by MAIN). Migration-only PR; MAIN merges.
+Lane W (Chat 1 BLACK), 2026-12-09. Migration 0752 (was 0749, renumbered by MAIN, D-RW58). Migration-only PR; MAIN merges.
 
 ## What was asked
 
@@ -11,7 +11,7 @@ same FleetPal WO refused; a rejected one frees it; blank refused. Regenerate `sc
 
 ## What was built
 
-- `supabase/migrations/0749_repair_work_order_fleetpal_ids_at_draft.sql`:
+- `supabase/migrations/0752_repair_work_order_fleetpal_ids_at_draft.sql`:
   - `uq_repair_work_orders_live_fleetpal_wo` (same release rule as 0737's `uq_repair_work_orders_live_bill`);
   - `repair_wo_fleetpal_id(p_in, p_key)`: absent or JSON null → null; non-empty string → trimmed; blank, number
     or object → RW004. Revoked from anon and authenticated;

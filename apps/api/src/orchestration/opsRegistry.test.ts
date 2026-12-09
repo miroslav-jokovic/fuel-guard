@@ -22,3 +22,21 @@ describe("briefingWorkers (ORC-I2)", () => {
     expect(OPS_SHADOW_COUNTS_FROM.idling).toBe("2026-12-05T12:17:31.926Z");
   });
 });
+
+describe("the repair work order wiring (RW-F1w, D-RW51)", () => {
+  it("loads the repair_work_orders playbook, and every action it declares has an executor beside it", async () => {
+    const { testEnv } = await import("../testing/testEnv.js");
+    const { opsExecutors, opsPlaybooks } = await import("./opsRegistry.js");
+    // An offline client: building the registry reads no table, so nothing is reached.
+    const env = testEnv({ SUPABASE_URL: "http://127.0.0.1:9", SUPABASE_SERVICE_ROLE_KEY: "test-service-role" });
+    const playbook = opsPlaybooks(env).find((p) => p.contract.key === "repair_work_orders");
+    expect(playbook).toBeDefined();
+    const executors = opsExecutors(env);
+    for (const action of playbook!.contract.actions) expect(executors[action], action).toBeDefined();
+    expect(executors["maintenance.draft_repair_work_order"]).toBeDefined();
+    // RW-B4w: the bills worker is loaded too, and its one action (followups.open_case) has its executor.
+    const bills = opsPlaybooks(env).find((p) => p.contract.key === "repair_bills");
+    expect(bills).toBeDefined();
+    for (const action of bills!.contract.actions) expect(executors[action], action).toBeDefined();
+  });
+});

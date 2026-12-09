@@ -16,6 +16,8 @@ export type { PlaybookRuntime, AnyPlaybookRuntime, OpsWorkerRuntime, OpsWorkerAc
 export { opsExecutionOfDriverSend } from "./runtime.js";
 export { supabaseOpsStore, type OpsStore, type OpsRunRow, type OpsSourceRun, type OpsActRecord, type OpsSwitches } from "./store.js";
 export { readRunsForCases, readRunTimeline, readPlaybookEscalation, type OpsCaseRun } from "./readers.js";
+// RW-B4 (lane B): a run's own completed actions through one capability — how `repair_bills` settles its ledger.
+export { readRunSucceededSteps } from "./storeReads.js";
 export { opsRouter, type OpsRouterDeps } from "./routes.js"; // ORC-K4b: settings, promotion and confirmation (/api/ops)
 // ORC-R2 (lane R asked, D-ORC28): the Operations page's per-playbook figures — mode, lists, today, confirmations, breaker.
 // ORC-R5 (lane R asked): D-ORC58's weekly figures per worker, for the briefing email and the Automations rows.

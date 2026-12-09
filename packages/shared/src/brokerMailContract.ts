@@ -120,6 +120,12 @@ export type MailGatewayListAction = (typeof MAIL_GATEWAY_LIST_ACTIONS)[number];
 export const BROKER_MAIL_SUBJECT_MAX = 255;
 /** At most this many tokens per `mailgw_match_refs` call and per message — more is noise, not a reference. */
 export const BROKER_MAIL_MAX_TOKENS = 50;
+/**
+ * The longest email text the gateway sends, in characters, after the quoted history is cut
+ * (BROKER-MAIL-WORKER-PLAN D-BMW4). A broker's own words are rarely more than a few hundred characters.
+ * 20,000 keeps a page of 50 envelopes well under a megabyte, and the database CHECK holds the same number.
+ */
+export const BROKER_MAIL_BODY_MAX = 20_000;
 
 const address = z.string().trim().toLowerCase().max(320).regex(/^[^@\s]+@[^@\s]+$/, "not an address");
 const isoInstant = z.iso.datetime({ offset: true });
@@ -175,6 +181,12 @@ export const brokerMailEnvelopeSchema = z.object({
   tokens: z.array(z.string().min(1).max(64)).max(BROKER_MAIL_MAX_TOKENS),
   /** What the broker asks (0656): the gateway's word rules, never the words themselves. */
   ask_kinds: z.array(z.enum(BROKER_MAIL_ASK_KINDS)).max(BROKER_MAIL_ASK_KINDS.length),
+  /**
+   * The email's own text, its quoted history cut (D-BMW4, owner ruling R3 2026-12-09). The database keeps it
+   * only when the message is about one of our loads, for 7 days, and drops it otherwise. Absent when body
+   * reading is off.
+   */
+  body_text: z.string().min(1).max(BROKER_MAIL_BODY_MAX).nullable().optional(),
 });
 export type BrokerMailEnvelope = z.infer<typeof brokerMailEnvelopeSchema>;
 

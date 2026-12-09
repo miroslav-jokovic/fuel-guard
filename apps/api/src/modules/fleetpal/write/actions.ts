@@ -3,7 +3,6 @@ import { fleetpalWriteRequestSchema, type FleetpalWriteAction } from "@silvicom/
 import type { Env } from "../../../env.js";
 import { FleetpalClient } from "../client.js";
 import { getApiKey } from "../credentials.js";
-import { FleetpalError } from "../errors.js";
 import { proveApproval } from "./approval.js";
 import { outcomeOfStop, type FleetpalWriteOutcome } from "./outcome.js";
 import type { BillFilePort, FleetpalWriter, RepairOrderPort } from "./ports.js";
@@ -125,10 +124,9 @@ export async function runFleetpalWrite(
  * the call (`runnerRails.ts` `withTimeout`); every id is recorded as its step finishes, so the next run's
  * look-ups resume where this one got to.
  *
- * ⚠ `upload` is NOT built. `POST /v1/purchase-order-invoices/{id}/attachments` takes `multipart/form-data` and
- * `FleetpalClient` sends only JSON; the method belongs in `client.ts`, outside lane F's files (BLOCKED-ON MAIN). Until
- * it lands, an attach is refused BEFORE anything is sent — never a hand-rolled second HTTP path beside the client,
- * which would skip its deadline, its once-only write rule and its request log.
+ * `upload` is the client's own `sendFile` (D-RW51): `POST /v1/purchase-order-invoices/{id}/attachments` takes
+ * `multipart/form-data` with one required field `file` (`POInvoiceAttachmentRequest`, docs/FleetPal/Fleetpal API.json),
+ * and goes through the same deadline, once-only write rule and request log as every other write.
  */
 export function fleetpalWriterFor(admin: SupabaseClient, env: Env): (orgId: string) => Promise<FleetpalWriter | null> {
   return async (orgId) => {
@@ -143,9 +141,7 @@ export function writerOfClient(client: FleetpalClient): FleetpalWriter {
     walk: (path, schema, params) => client.walk(path, schema, params),
     get: (path, schema) => client.get(path, schema),
     send: (method, path, body, schema) => client.send(method, path, body, schema),
-    upload: async () => {
-      throw new FleetpalError("attachment upload is not built: FleetpalClient has no multipart send (BLOCKED-ON MAIN)", "validation", null);
-    },
+    upload: (path, file, schema) => client.sendFile(path, "file", file, schema),
   };
 }
 

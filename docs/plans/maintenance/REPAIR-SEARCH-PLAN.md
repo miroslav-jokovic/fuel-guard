@@ -983,3 +983,13 @@ Append one entry per merged step, at the end, with the PR number and date.
     Production-sized synthetic data in PGlite (`apps/api/src/scripts/shopSearchBench.ts`).
   - **Not built here.** The DVIR and lamp-module chip tables (S5, §6.2) and the 24/7 catalogue (§7.3). The backtest and
     truth set (§9.2–§9.3) remain the go-live exits.
+
+- **2026-12-09 — §6.2 chip pre-selection** (RW-S1c of REPAIR-WORKER-PLAN, lane S; log `docs/plans/architecture/orchestrator-log/2026-12-09-RW-S1c-chip-tables.md`).
+  - **Rules (pure).** `shared/roadRepair/chipSignals.ts` `suggestChips`: lamp codes by J1939 module (all 20 addresses seen
+    on 682 lamp rows), a Samsara DVIR defect by its type's label (all 13 types seen on 84 defects; each answer is the
+    VMRS system FleetPal gave the same defect), a FleetPal defect through `chipsOfVmrsSystem`, ATIS → tire. Every answer
+    is a chip, "not a road repair" or "ask". A module or label in no table is returned as a gap to log once.
+  - **Reader.** `samsara`'s `readDvirDefectTypeLabels`: `/defects/stream` carries the type id only, and the ids are the
+    org's own, so the label comes from the org's `/defect-types` (141 types, held six hours).
+  - **Correction to §6.2.** Samsara trailer defects carry no type (0 of 46). A trailer DVIR's chip comes from FleetPal's
+    component or from a person.

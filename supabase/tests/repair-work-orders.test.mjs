@@ -1,4 +1,4 @@
-// Silvicom 360 — 360 repair work orders (migrations 0737, 0742 and 0749, REPAIR-WORKER-PLAN RW-W1, RW-W1b, RW-W1d,
+// Silvicom 360 — 360 repair work orders (migrations 0737, 0742 and 0752, REPAIR-WORKER-PLAN RW-W1, RW-W1b, RW-W1d,
 // D-RW24, D-RW33, D-RW52, D-RW53).
 //
 // What the database promises before any route is written against it: a work order moves only through
@@ -8,7 +8,7 @@
 // approver (Q-RW13); FleetPal ids are recorded once; no unit, store, bill or run of another tenant can be
 // named; no browser can touch any of it; nothing is approved without the three fields FleetPal requires
 // (priority, repair class, start time — 0742, D-RW33); a draft may name its FleetPal work order and purchase order,
-// and one FleetPal work order is one live 360 order (0749, D-RW52/53). Every fixture is invented (the repository is public).
+// and one FleetPal work order is one live 360 order (0752, D-RW52/53). Every fixture is invented (the repository is public).
 
 import { PGlite } from "@electric-sql/pglite";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
@@ -313,7 +313,7 @@ ok("the schema refuses a priority outside the enum when written around the funct
 ok("the schema refuses a repair class outside the enum when written around the functions",
   (await code(() => db.query(`update repair_work_orders set repair_priority_class='emergency' where id=$1`, [g.id]))) === "23514");
 
-// ── 8. FleetPal ids at draft (0749, D-RW52, D-RW53) ────────────────────────────────────────────
+// ── 8. FleetPal ids at draft (0752, D-RW52, D-RW53) ────────────────────────────────────────────
 const FPWHOLE = { ...WHOLE, ...FP };
 const h = await draft({ ...FPWHOLE, fleetpal_work_order_id: " wo-at-draft ", fleetpal_purchase_order_id: "po-at-draft", submit: true });
 const hRow = await one(`select fleetpal_work_order_id w, fleetpal_purchase_order_id po, status from repair_work_orders where id=$1`, [h.id]);

@@ -1,0 +1,83 @@
+// RW-F1w (REPAIR-WORKER-PLAN D-RW51): the ports lane F's FleetPal writes declare (`fleetpal/write/ports.ts`), filled
+// from the modules that own the facts. Here, in orchestration/, because `fleetpal` may import neither `maintenance`
+// (the 360 order, lane W's 0737) nor reach past its own bill reader's contract (`lint:boundaries`): this file only
+// maps one module's words onto another's — every rule stays where it was written.
+//
+// ── NOTHING IS SENT BY WIRING THIS ───────────────────────────────────────────────────────────────────────────────
+// The executor runs only when the `repair_work_orders` playbook's mode is above Watch, and every playbook without a
+// settings row is in Watch (D-ORC11); Watch asks the executor's precheck, which reads, and never `execute`. No
+// FleetPal write leaves 360 before RB1 + RB8 + the owner's look at each request (RW-F0, Q-RW3).
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Env } from "../env.js";
+import {
+  fleetpalWriterFor,
+  readBillBytes,
+  type BillFilePort,
+  type FleetpalWriteDeps,
+  type RepairOrderForFleetpal,
+  type RepairOrderPort,
+} from "../modules/fleetpal/index.js";
+import {
+  isRepairWorkOrderRefusal,
+  readRepairOrderApproval,
+  readRepairOrderForFleetpal,
+  recordFleetpalIds,
+  type RepairWorkOrderForFleetpal,
+} from "../modules/maintenance/index.js";
+
+/** Lane W's read (RW-W6) in lane F's words. The two shapes differ only in `started` → `startedAt`. */
+export function repairOrderForFleetpalOf(o: RepairWorkOrderForFleetpal): RepairOrderForFleetpal {
+  return {
+    id: o.id,
+    status: o.status,
+    unitKind: o.unitKind,
+    vehicleId: o.vehicleId,
+    trailerId: o.trailerId,
+    workPlace: o.workPlace,
+    vendorLocationId: o.fleetpalVendorLocationId,
+    jobLines: o.jobLines.map((l) => ({ componentFleetpalId: l.componentFleetpalId, description: l.description })),
+    bill: o.bill,
+    approvedAt: o.approvedAt,
+    priority: o.priority,
+    repairPriorityClass: o.repairPriorityClass,
+    startedAt: o.started,
+    fleetpal: { ...o.fleetpal },
+  };
+}
+
+/** `RepairOrderPort` over lane W's three exports; each is org-scoped in maintenance (RW-W6 tests). */
+export function repairOrderPort(admin: SupabaseClient): RepairOrderPort {
+  return {
+    read: async (orgId, id) => {
+      const o = await readRepairOrderForFleetpal(admin, orgId, id);
+      return o ? repairOrderForFleetpalOf(o) : null;
+    },
+    readApproval: (orgId, id, runId) => readRepairOrderApproval(admin, orgId, id, runId),
+    recordFleetpalIds: async (orgId, runId, id, ids) => {
+      const out = await recordFleetpalIds(admin, orgId, runId, id, ids);
+      return isRepairWorkOrderRefusal(out) ? out : { version: out.version };
+    },
+  };
+}
+
+/**
+ * `BillFilePort` over lane B's `readBillBytes` (D-RW35). A source this org does not hold, or bytes whose SHA-256 no
+ * longer matches the row, read as NO file: the write then stops `bill_file_missing` before anything is sent, because
+ * a FleetPal invoice must carry exactly the file the approver saw. A storage failure is not "no file" — it throws, so
+ * the run retries rather than settling on a fact that is only an outage.
+ */
+export function billFilePort(admin: SupabaseClient): BillFilePort {
+  return {
+    read: async (orgId, documentSourceId) => {
+      const r = await readBillBytes(admin, orgId, documentSourceId);
+      if (r.ok) return { bytes: new Uint8Array(r.bytes), filename: `bill-${r.sha256.slice(0, 16)}`, contentType: r.mime };
+      if (r.code === "storage_failed") throw new Error(`bill file ${documentSourceId}: ${r.error}`);
+      return null;
+    },
+  };
+}
+
+/** Everything lane F's executors need, for the runner (opsRegistry.ts `opsExecutors`). */
+export function fleetpalWriteDeps(admin: SupabaseClient, env: Env): FleetpalWriteDeps {
+  return { admin, orders: repairOrderPort(admin), billFiles: billFilePort(admin), writerFor: fleetpalWriterFor(admin, env) };
+}

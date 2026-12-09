@@ -615,3 +615,17 @@ VM runs it. Q-LRC8 (EFS money codes) and Q-LRC9 are open.
   what we paid; an unread amount never matches). Part 6 added to `SILVICOM-GRANTS.sql`. Grants
   re-measured: 13 of Part 4's 15 finance tables still refused on LME; no `dta` access. The owner
   sends the Imaging request alone; finance is a later, separate request.
+
+## 2026-12-09 — the revised RC is found in the dispatcher's mail (replaces LRC6's forwarding mailbox)
+
+The owner ruled (BROKER-MAIL-WORKER-PLAN R2) that the only mail followed past 7 days is the revised RC for
+a load with an open lumper case. The broker-mail worker files it with no person involved, under D-BMW6's
+test:
+- the message matches the case's order;
+- it asks about the rate or a revised RC;
+- it carries a PDF;
+- the PDF's number and amount check out.
+
+It is filed as the case's RC file, which is D-LRC3's "received", and case files stay append-only
+(D-LRC12). A failed check becomes a task on the case. Measured that day: 123 open cases, 0 RC files, median
+age 22 days. No forwarding mailbox is needed.

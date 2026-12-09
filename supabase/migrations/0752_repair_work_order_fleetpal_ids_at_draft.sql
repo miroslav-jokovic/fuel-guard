@@ -35,7 +35,7 @@
 -- New optional input keys and a new index; no column is added or dropped. Today's code sends neither key, so
 -- old code on new schema behaves exactly as before. The index builds on production's 0 rows (read-only count
 -- 2026-12-09: 0 `repair_work_orders`, 0 with a FleetPal work order id). The first writer of the keys (the draft
--- contract and executor) merges only after "0749 on staging" (`lint:migration-ordering`).
+-- contract and executor) merges only after "0752 on staging" (`lint:migration-ordering`).
 
 create unique index if not exists uq_repair_work_orders_live_fleetpal_wo
   on public.repair_work_orders (org_id, fleetpal_work_order_id)
@@ -355,7 +355,7 @@ begin
   values (p_org, p_id, p_action, r.status, v_to, v_payload, p_actor, p_run);
   return jsonb_build_object('id', p_id, 'status', v_to, 'version', r.version + 1);
 exception
-  -- 0749: two unique indexes can refuse an act now, so the refusal names the one that did.
+  -- 0752: two unique indexes can refuse an act now, so the refusal names the one that did.
   when unique_violation then
     get stacked diagnostics v_constraint = constraint_name;
     if v_constraint = 'uq_repair_work_orders_live_fleetpal_wo' then

@@ -108,6 +108,11 @@ export {
 export { openRepairBillRun, recordBillMail, type RecordedBillMail } from "./bills/billMails.js";
 export { readBillBytes, type BillBytes } from "./bills/billBytes.js";
 export { startBillIntakeScheduler, runBillIntake, type BillIntakeDeps } from "./bills/billIntakeScheduler.js";
+// RW-B4: the bills worker's ledger reads and its one write, and the truck or trailer a bill's unit is (D-RW49).
+export {
+  openBillMails, readBillMail, fileAlreadySettled, settleBillMailHandedOff, isSettledBillMail, OPEN_BILL_MAILS_LIMIT, type BillMailRow,
+} from "./bills/billLedger.js";
+export { billUnitSubject, type BillUnitSubject } from "./bills/billUnitSubject.js";
 export { labelRepairs } from "./componentLabels.js";
 // REPAIR-WORKER-PLAN RW-F1: the `fleetpal.*` writes, run only from an approved 360 work order (D-RW24).
 export {

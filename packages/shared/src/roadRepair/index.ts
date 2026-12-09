@@ -7,3 +7,4 @@ export * from "./chips.js";
 export * from "./dedupe.js";
 export * from "./rankModel.js";
 export * from "./rank.js";
+export * from "./chipSignals.js";

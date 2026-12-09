@@ -11,10 +11,10 @@
 // Every reader is org-scoped (the API reads with the service role, which bypasses RLS); the recorder test proves it.
 //
 // ── WHAT IT CANNOT READ, NAMED (D-RW12, the brief's "assumption-free") ────────────────────────────────────────────
-// • A TRAILER's position, hours and load are its hauling truck's, and no exported reader goes from a trailer's id to
-//   that truck: `loads/liveLoadReads.ts` `readTrailersOnLoads` (McLeod's pairing, the one TRAILER-LINK D-TL2 trusts)
-//   is not exported by `loads/index.ts`. Until it is (one export line, the loads module's — BLOCKED-ON in the step
-//   log), those three tools answer "not known" for a trailer rather than guess from the stale GPS pairing.
+// • A TRAILER's position, driver, hours and load are its hauling truck's: the truck on the load McLeod puts the
+//   trailer on (`readTrailersOnLoads`, the pairing TRAILER-LINK D-TL2 trusts; exported under D-RW57). A trailer on no
+//   load a truck is hauling has no truck, and those tools say so — never a guess from the GPS pairing, which was
+//   stale on 11 of 88 trailers on 2026-12-04.
 // • FleetPal's VMRS codes are read live (`readComponentCodes`, the org's key); an outage or no connection leaves the
 //   orders with `codesKnown: false`, and the tool says so.
 // • A source that throws is that tool's "not known", never the turn's failure: one dead feed must not blind the rest.
@@ -22,17 +22,19 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BreakdownDetail, DispatchBoardHos, RepairsCodeFact, RepairsFacts } from "@silvicom/shared";
 import type { Env } from "../../../env.js";
 import { readComponentCodes, readUnitShopRecord, readWorkOrdersOnUnits } from "../../../modules/fleetpal/index.js";
-import { readLoadForRoute, readTruckLoadPlans } from "../../../modules/loads/index.js";
+import { readLoadForRoute, readTrailersOnLoads, readTruckLoadPlans } from "../../../modules/loads/index.js";
 import { readBreakdown } from "../../../modules/roadrepair/index.js";
 import { readFleetIdentities } from "../../../modules/roster/index.js";
 import { readDriverHosClock, readVehiclePositions } from "../../../modules/samsara/index.js";
 
 /** How far back the repair history is read: the longest window the tool counts (`REPAIRS_HISTORY_DAYS`). */
 const HISTORY_MS = 90 * 86_400_000;
-const NO_TRAILER_TRUCK = "a trailer's position, driver hours and load are its hauling truck's, and no reader from a trailer to that truck is exported yet";
+const NO_HAULING_TRUCK = "the trailer is on no load a truck is hauling in McLeod, so there is no truck whose position, driver, hours and load are the trailer's";
 
 export interface RepairsGatherDeps {
   readCase(orgId: string, breakdownId: string): Promise<BreakdownDetail | null>;
+  /** The truck hauling the trailer now (McLeod's load), or null when it is on none. */
+  readHaulingTruck(orgId: string, trailerId: string): Promise<string | null>;
   readTruck(orgId: string, vehicleId: string): Promise<{ unitNumber: string; driver: { id: string; name: string } | null; odometerMiles: number | null } | null>;
   readPosition(orgId: string, vehicleId: string): Promise<{ lat: number; lng: number; place: string | null; speedMph: number | null; engine: string | null; sampledAt: string } | null>;
   readHos(orgId: string, driverId: string): Promise<{ linked: boolean; hos: DispatchBoardHos | null }>;
@@ -71,11 +73,20 @@ export async function gatherRepairsFacts(d: RepairsGatherDeps, orgId: string, br
   if (!c) return null;
   const unitId = c.unitKind === "truck" ? c.vehicleId : c.trailerId;
   if (!unitId) return null;
-  const truck = c.unitKind === "truck" ? await d.readTruck(orgId, unitId).catch(() => null) : null;
-  const unit: RepairsFacts["unit"] = { kind: c.unitKind, id: unitId, unitNumber: truck?.unitNumber ?? null };
+  // The truck whose position, driver, hours and load these are: the unit itself, or the trailer's hauling truck.
+  let truckId: string | null = unitId;
+  let noTruck = NO_HAULING_TRUCK;
+  if (c.unitKind === "trailer") {
+    truckId = await d.readHaulingTruck(orgId, unitId).catch((e: unknown) => ((noTruck = `the truck hauling the trailer could not be read just now (${why(e)})`), null));
+  }
+  const truck = truckId ? await d.readTruck(orgId, truckId).catch(() => null) : null;
+  const unit: RepairsFacts["unit"] = {
+    kind: c.unitKind, id: unitId, unitNumber: c.unitKind === "truck" ? (truck?.unitNumber ?? null) : null, driverId: truck?.driver?.id ?? null,
+    haulingTruck: c.unitKind === "trailer" && truckId ? { id: truckId, unitNumber: truck?.unitNumber ?? null } : null,
+  };
 
   const onTruck = async <T>(what: string, run: (vehicleId: string) => Promise<T | { unknownWhy: string }>): Promise<T | { unknownWhy: string }> =>
-    c.unitKind === "trailer" ? { unknownWhy: NO_TRAILER_TRUCK } : orUnknown(what, () => run(unitId));
+    truckId ? orUnknown(what, () => run(truckId)) : { unknownWhy: noTruck };
 
   const [position, hos, load, shop, repairs] = await Promise.all([
     onTruck("position", async (v) => (await d.readPosition(orgId, v)) ?? { unknownWhy: "the truck has no position on record" }),
@@ -100,6 +111,8 @@ export async function gatherRepairsFacts(d: RepairsGatherDeps, orgId: string, br
 export function repairsGatherReaders(admin: SupabaseClient, env: Env): RepairsGatherDeps {
   return {
     readCase: (orgId, id) => readBreakdown(admin, orgId, id),
+    // Fleet-wide, as the dispatch board reads it; one trailer per truck, the map's rule (`readTrailersOnLoads`).
+    readHaulingTruck: async (orgId, trailerId) => (await readTrailersOnLoads(admin, orgId)).find((t) => t.trailerId === trailerId)?.vehicleId ?? null,
     readTruck: async (orgId, vehicleId) => {
       const t = (await readFleetIdentities(admin, orgId)).byVehicleId.get(vehicleId);
       return t ? { unitNumber: t.unitNumber, driver: t.driver, odometerMiles: t.odometerMiles } : null;

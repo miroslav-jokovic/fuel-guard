@@ -17,7 +17,7 @@ const movement = (id: string, codes: string[], over: Record<string, unknown> = {
   company_id: "TMS", movement_id: id, order_id: `0136${id}`, movement_status: "D", loaded: "L",
   dispatcher_user_id: "romann", driver_codes: codes, tractor_id: "809", trailer_id: null, trailer_type: "V",
   commodity: null, customer_id: null, customer_name: null, weight: null, weight_um: null, pieces: null,
-  consignee_refno: null, move_distance: null, closed_at: "2026-10-14T18:00:00.000Z", ...over,
+  consignee_refno: null, blnum: null, move_distance: null, closed_at: "2026-10-14T18:00:00.000Z", ...over,
 });
 const filter = (q: RecordedQuery, col: string) => q.filters().find((f) => f.col === col)?.val;
 

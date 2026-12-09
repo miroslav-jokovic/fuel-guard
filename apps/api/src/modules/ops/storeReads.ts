@@ -92,3 +92,22 @@ export async function readTurnCostSince(admin: SupabaseClient, orgId: string, si
   ).catch((e: Error) => fail("turn cost", e));
   return rows.reduce((n, r) => n + (Number(r.ai?.costMicroUsd) || 0), 0);
 }
+
+/**
+ * The step keys of one run's actions that COMPLETED (`succeeded`) through one capability — a playbook's own record
+ * of what it did (REPAIR-WORKER-PLAN RW-B4). The `repair_bills` runtime settles its bills ledger from this, never
+ * from the case's table: another bill on the same truck attaches to that case and re-stamps its run. A Shadow run
+ * records `would_act` and opens no action, so it finds nothing here, and settles nothing.
+ */
+export async function readRunSucceededSteps(admin: SupabaseClient, orgId: string, runId: string, capability: string): Promise<string[]> {
+  const { data, error } = await admin
+    .from("ops_actions")
+    .select("step_key")
+    .eq("org_id", orgId)
+    .eq("run_id", runId)
+    .eq("capability_key", capability)
+    .eq("status", "succeeded")
+    .limit(100);
+  if (error) fail("run succeeded steps", error);
+  return [...new Set(((data ?? []) as { step_key: string }[]).map((r) => r.step_key))];
+}
