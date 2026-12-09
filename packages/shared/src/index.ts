@@ -283,6 +283,7 @@ export * from "./applicantDocumentsContract.js";
 export * from "./identityPaperImages.js";
 export * from "./rolePermissions.js";
 export * from "./repairWorkOrderContract.js";
+export * from "./repairWorkOrderDraftAction.js";
 export * from "./signatureAdoptionContract.js";
 export * from "./applicationSections.js";
 export * from "./applicationScreens.js";
