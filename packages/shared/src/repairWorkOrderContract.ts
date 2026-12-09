@@ -34,6 +34,31 @@ export type RepairWorkOrderSource = (typeof REPAIR_WORK_ORDER_SOURCES)[number];
 export const REPAIR_WORK_PLACES = ["vendor", "own_shop"] as const;
 export type RepairWorkPlace = (typeof REPAIR_WORK_PLACES)[number];
 
+/**
+ * FleetPal's three required work-order fields (D-RW33, migration 0742). The value sets are FleetPal's live-spec
+ * enums word for word — `WorkOrderPriorityEnum` and `RepairPriorityClassEnum`, read 2026-12-08 from
+ * openapi.fleetpal.io/v1/openapi.json and quoted in 0742's header, whose CHECKs hold the same lists. All three may
+ * be empty on a draft; approving is refused while any is (0742 `repair_wo_assert_fleetpal_fields`). A drafter
+ * may propose them but never defaults them: the approver confirms.
+ */
+export const REPAIR_WORK_ORDER_PRIORITIES = ["HIGH", "MEDIUM", "LOW"] as const;
+export type RepairWorkOrderPriority = (typeof REPAIR_WORK_ORDER_PRIORITIES)[number];
+export const REPAIR_PRIORITY_CLASSES = ["SCHEDULED", "NON_SCHEDULED", "EMERGENCY"] as const;
+export type RepairPriorityClass = (typeof REPAIR_PRIORITY_CLASSES)[number];
+/** When the work began, as an instant with its offset — 0742 refuses a bare date or a local time. */
+const startedAt = z.iso.datetime({ offset: true });
+
+/** The FleetPal fields an approval still lacks, in the order the drawer asks for them. Empty = approvable on them. */
+export function repairWorkOrderMissingFleetpalFields(
+  o: Pick<RepairWorkOrderDto, "priority" | "repairPriorityClass" | "started">,
+): Array<"priority" | "repairPriorityClass" | "started"> {
+  const missing: Array<"priority" | "repairPriorityClass" | "started"> = [];
+  if (!o.priority) missing.push("priority");
+  if (!o.repairPriorityClass) missing.push("repairPriorityClass");
+  if (!o.started) missing.push("started");
+  return missing;
+}
+
 /** 0737 `repair_wo_clean_lines`: at most 50 lines; description ≤ 500; component id ≤ 100. */
 export const REPAIR_WORK_ORDER_MAX_LINES = 50;
 
@@ -83,6 +108,10 @@ export const repairWorkOrderDraftSchema = z
     source: z.enum(REPAIR_WORK_ORDER_SOURCES),
     breakdownId: recordId().nullable().default(null),
     bill: repairWorkOrderBillSchema.nullable().default(null),
+    /** Proposals only (D-RW33): a breakdown proposes `EMERGENCY`; a bill `NON_SCHEDULED` only if it says so. */
+    priority: z.enum(REPAIR_WORK_ORDER_PRIORITIES).nullable().default(null),
+    repairPriorityClass: z.enum(REPAIR_PRIORITY_CLASSES).nullable().default(null),
+    started: startedAt.nullable().default(null),
     submit: z.boolean().default(false),
   })
   .strict();
@@ -97,6 +126,9 @@ export const repairWorkOrderEditSchema = z
     fleetpalVendorLocationId: z.string().trim().min(1).max(100).nullable().optional(),
     jobLines: z.array(repairJobLineSchema).max(REPAIR_WORK_ORDER_MAX_LINES).optional(),
     estimate: money.nullable().optional(),
+    priority: z.enum(REPAIR_WORK_ORDER_PRIORITIES).nullable().optional(),
+    repairPriorityClass: z.enum(REPAIR_PRIORITY_CLASSES).nullable().optional(),
+    started: startedAt.nullable().optional(),
   })
   .strict()
   .refine((b) => Object.keys(b).some((k) => k !== "version"), "Nothing to change");
@@ -139,7 +171,12 @@ export interface RepairWorkOrderDto {
   jobLines: RepairJobLine[];
   estimate: number | null;
   approvedAmount: number | null;
-  bill: { invoiceNumber: string; invoiceDate: string; amount: number } | null;
+  /** The bill as printed, its file's SHA-256 and its document-reading source (`document_sources`) — lane F sends that file. */
+  bill: { invoiceNumber: string; invoiceDate: string; amount: number; sha256: string; documentSourceId: string } | null;
+  priority: RepairWorkOrderPriority | null;
+  repairPriorityClass: RepairPriorityClass | null;
+  /** ISO instant the work began. */
+  started: string | null;
   source: RepairWorkOrderSource;
   breakdownId: string | null;
   draftedBy: { kind: "run" | "user"; name: string | null };
