@@ -1,4 +1,10 @@
-import type { RepairWorkOrderDto } from "@silvicom/shared";
+import {
+  REPAIR_PRIORITY_CLASSES,
+  REPAIR_WORK_ORDER_PRIORITIES,
+  type RepairPriorityClass,
+  type RepairWorkOrderDto,
+  type RepairWorkOrderPriority,
+} from "@silvicom/shared";
 
 /**
  * How a 360 repair work order is named on the Open work orders page and in its drawer (RW-W2). One place, so
@@ -27,4 +33,26 @@ export function repairSourceLabel(o: Pick<RepairWorkOrderDto, "source" | "drafte
   const from = o.source === "bill" ? "A repair bill" : o.source === "case" ? "A breakdown" : "Entered by hand";
   if (o.draftedBy.kind === "run") return `${from} · drafted automatically`;
   return o.draftedBy.name ? `${from} · ${o.draftedBy.name}` : from;
+}
+
+/**
+ * FleetPal's two enums in office words (D-RW33). The labels follow the spec's own descriptions — "`SCHEDULED`
+ * planned work, `NON_SCHEDULED` unplanned, `EMERGENCY` roadside or breakdown" — and the option list is the
+ * contract's, so a value FleetPal adds reaches this map through a type error, not a silent gap.
+ */
+export const REPAIR_PRIORITY_WORDS: Record<RepairWorkOrderPriority, string> = { HIGH: "High", MEDIUM: "Medium", LOW: "Low" };
+export const REPAIR_CLASS_WORDS: Record<RepairPriorityClass, string> = {
+  SCHEDULED: "Scheduled — planned work",
+  NON_SCHEDULED: "Not scheduled — unplanned",
+  EMERGENCY: "Emergency — roadside or breakdown",
+};
+export const repairPriorityOptions = () => REPAIR_WORK_ORDER_PRIORITIES.map((v) => ({ value: v, label: REPAIR_PRIORITY_WORDS[v] }));
+export const repairClassOptions = () => REPAIR_PRIORITY_CLASSES.map((v) => ({ value: v, label: REPAIR_CLASS_WORDS[v] }));
+
+const FIELD_WORDS = { priority: "priority", repairPriorityClass: "repair class", started: "when the work began" } as const;
+
+/** "priority, repair class and when the work began" — what an approval still needs, in one sentence's words. */
+export function repairMissingWords(missing: ReadonlyArray<keyof typeof FIELD_WORDS>): string {
+  const words = missing.map((k) => FIELD_WORDS[k]);
+  return words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
 }

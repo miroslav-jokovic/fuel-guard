@@ -3,13 +3,25 @@ import { computed, reactive, ref, watch } from "vue";
 import {
   AppButton,
   AppCallout,
+  AppDateTimeField,
   AppFormField as FormField,
   AppInput,
+  AppSelect,
   AppTextarea,
   FactList,
   useConfirm,
 } from "@silvicom/ui";
-import { repairWorkOrderAskedAmount, usd2 as money, type RepairWorkOrderDto } from "@silvicom/shared";
+import {
+  fieldValueToInstant,
+  instantToFieldValue,
+  repairWorkOrderAskedAmount,
+  repairWorkOrderMissingFleetpalFields,
+  usd2 as money,
+  type RepairPriorityClass,
+  type RepairWorkOrderDto,
+  type RepairWorkOrderPriority,
+} from "@silvicom/shared";
+import { useOrgTimezone } from "@/composables/useOrgTimezone";
 import SlideOver from "@/components/SlideOver.vue";
 import { useToastStore } from "@/stores/toast";
 import { formatDate, formatDateTime } from "@/lib/format";
@@ -19,7 +31,16 @@ import {
   useEditRepairWorkOrder,
   useRejectRepairWorkOrder,
 } from "@/features/maintenance/useRepairWorkOrders";
-import { repairPlaceLabel, repairSourceLabel, repairUnitLabel } from "@/features/maintenance/repairWorkOrderWords";
+import {
+  REPAIR_CLASS_WORDS,
+  REPAIR_PRIORITY_WORDS,
+  repairClassOptions,
+  repairMissingWords,
+  repairPlaceLabel,
+  repairPriorityOptions,
+  repairSourceLabel,
+  repairUnitLabel,
+} from "@/features/maintenance/repairWorkOrderWords";
 
 /**
  * One 360 repair work order waiting for approval (REPAIR-WORKER-PLAN D-RW24, RW-W2): what it is, where, for how
@@ -34,6 +55,13 @@ import { repairPlaceLabel, repairSourceLabel, repairUnitLabel } from "@/features
  * An approver corrects what the worker read: a line's words or amount, a line that should not be there, the
  * estimate. A line's VMRS component and the shop are kept as drafted — choosing either needs FleetPal's
  * catalogue and store search, which this drawer does not carry; a wrong shop is a Reject with the reason.
+ *
+ * ── FLEETPAL'S THREE FIELDS ARE THE APPROVER'S TO CONFIRM (D-RW33, 0742) ───────────────────────────────
+ * Priority, repair class and when the work began: FleetPal will not open a work order without them, and 0742
+ * refuses approval while any is empty. A worker may have proposed one (a breakdown proposes Emergency), but
+ * nothing defaults — so Approve stays disabled, and the callout names what is missing, until the approver has
+ * set all three in Edit. The start time is typed on the carrier's clock and sent as an instant
+ * (`fieldValueToInstant`, D-PREC5), because 0742 refuses a time without its offset.
  */
 const props = defineProps<{ order: RepairWorkOrderDto | null }>();
 const emit = defineEmits<{ close: [] }>();
@@ -44,11 +72,18 @@ const canApprove = useCanApproveWorkOrders();
 const approve = useApproveRepairWorkOrder();
 const reject = useRejectRepairWorkOrder();
 const edit = useEditRepairWorkOrder();
+const { zone } = useOrgTimezone();
 
 type Mode = "review" | "edit" | "reject";
 const mode = ref<Mode>("review");
 const reason = ref("");
-const draft = reactive({ estimate: "", lines: [] as { componentFleetpalId: string | null; description: string; amount: string }[] });
+const draft = reactive({
+  estimate: "",
+  lines: [] as { componentFleetpalId: string | null; description: string; amount: string }[],
+  priority: null as RepairWorkOrderPriority | null,
+  repairPriorityClass: null as RepairPriorityClass | null,
+  started: "",
+});
 const busy = ref(false);
 
 watch(
@@ -64,6 +99,8 @@ const returned = computed(
   () => !!props.order && props.order.approvedAmount != null && props.order.bill != null && props.order.bill.amount > props.order.approvedAmount,
 );
 
+const missing = computed(() => (props.order ? repairWorkOrderMissingFleetpalFields(props.order) : []));
+
 const facts = computed(() => {
   const o = props.order;
   if (!o) return [];
@@ -72,6 +109,9 @@ const facts = computed(() => {
     { label: "Where", value: repairPlaceLabel(o) },
     { label: "Estimate", value: money(o.estimate), numeric: true },
     { label: "Bill", value: o.bill ? `${money(o.bill.amount)} · invoice ${o.bill.invoiceNumber} · ${formatDate(o.bill.invoiceDate)}` : null },
+    { label: "Priority", value: o.priority ? REPAIR_PRIORITY_WORDS[o.priority] : null },
+    { label: "Repair class", value: o.repairPriorityClass ? REPAIR_CLASS_WORDS[o.repairPriorityClass] : null },
+    { label: "Work began", value: o.started ? formatDateTime(o.started, undefined, zone.value) : null },
     { label: "From", value: repairSourceLabel(o) },
     { label: "Drafted", value: formatDateTime(o.createdAt) },
   ];
@@ -81,16 +121,21 @@ function startEdit() {
   const o = props.order;
   if (!o) return;
   draft.estimate = o.estimate == null ? "" : String(o.estimate);
+  draft.priority = o.priority;
+  draft.repairPriorityClass = o.repairPriorityClass;
+  draft.started = o.started ? instantToFieldValue(o.started, zone.value) : "";
   draft.lines = o.jobLines.map((l) => ({ componentFleetpalId: l.componentFleetpalId, description: l.description, amount: l.amount == null ? "" : String(l.amount) }));
   mode.value = "edit";
 }
 
 const toAmount = (s: string): number | null => (s.trim() === "" ? null : Number(s));
+const startedInstant = computed(() => (draft.started.trim() === "" ? null : fieldValueToInstant(draft.started, zone.value)));
 const editReady = computed(
   () =>
     draft.lines.length > 0 &&
     draft.lines.every((l) => l.description.trim() && (l.amount.trim() === "" || Number.isFinite(Number(l.amount)))) &&
-    (draft.estimate.trim() === "" || Number.isFinite(Number(draft.estimate))),
+    (draft.estimate.trim() === "" || Number.isFinite(Number(draft.estimate))) &&
+    (draft.started.trim() === "" || startedInstant.value !== null),
 );
 
 async function run(what: () => Promise<unknown>, done: string, failed: string, close = true) {
@@ -110,7 +155,7 @@ async function run(what: () => Promise<unknown>, done: string, failed: string, c
 
 async function onApprove() {
   const o = props.order;
-  if (!o) return;
+  if (!o || missing.value.length > 0) return;
   const ok = await ask({
     title: `Approve ${money(asked.value)} for ${repairUnitLabel(o)}?`,
     message: "The work order is then opened in FleetPal as approved. A bill above this amount comes back to you.",
@@ -137,6 +182,9 @@ async function onSave() {
         edit: {
           version: o.version,
           estimate: toAmount(draft.estimate),
+          priority: draft.priority,
+          repairPriorityClass: draft.repairPriorityClass,
+          started: startedInstant.value,
           jobLines: draft.lines.map((l) => ({ componentFleetpalId: l.componentFleetpalId, description: l.description.trim(), amount: toAmount(l.amount) })),
         },
       }),
@@ -152,6 +200,10 @@ async function onSave() {
     <div v-if="order" class="space-y-6">
       <AppCallout v-if="returned" tone="warning">
         The bill of {{ money(order.bill!.amount) }} is above the {{ money(order.approvedAmount) }} approved earlier, so it needs approving again.
+      </AppCallout>
+
+      <AppCallout v-if="canApprove && mode === 'review' && missing.length > 0" tone="info">
+        Before approving, set the {{ repairMissingWords(missing) }} in Edit. FleetPal needs them to open the work order.
       </AppCallout>
 
       <section aria-labelledby="rwo-what">
@@ -186,6 +238,26 @@ async function onSave() {
             <AppInput :id="id" v-model="draft.estimate" inputmode="decimal" />
           </FormField>
         </div>
+        <h3 id="rwo-fleetpal" class="mt-6 text-sm font-semibold text-ink">For FleetPal</h3>
+        <p class="mt-1 text-sm text-ink-muted">All three are needed before the order can be approved.</p>
+        <div role="group" aria-labelledby="rwo-fleetpal" class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <FormField v-slot="field" label="Priority" required>
+            <AppSelect v-bind="field" v-model="draft.priority" :options="repairPriorityOptions()" placeholder="Choose…" />
+          </FormField>
+          <FormField v-slot="field" label="Repair class" required>
+            <AppSelect v-bind="field" v-model="draft.repairPriorityClass" :options="repairClassOptions()" placeholder="Choose…" />
+          </FormField>
+          <FormField
+            v-slot="field"
+            class="sm:col-span-2"
+            label="Work began"
+            required
+            :error="draft.started.trim() !== '' && startedInstant === null ? 'Not a real date and time' : undefined"
+            hint="On the company's clock. A bill's work date if it prints one."
+          >
+            <AppDateTimeField v-bind="field" v-model="draft.started" :invalid="draft.started.trim() !== '' && startedInstant === null" />
+          </FormField>
+        </div>
       </form>
 
       <section v-if="mode === 'reject'" aria-labelledby="rwo-reject">
@@ -216,7 +288,7 @@ async function onSave() {
       <template v-else>
         <AppButton variant="ghost" :disabled="busy" @click="mode = 'reject'">Reject</AppButton>
         <AppButton :disabled="busy" @click="startEdit">Edit</AppButton>
-        <AppButton variant="primary" :disabled="busy" @click="onApprove">{{ busy ? "Approving…" : "Approve" }}</AppButton>
+        <AppButton variant="primary" :disabled="busy || missing.length > 0" @click="onApprove">{{ busy ? "Approving…" : "Approve" }}</AppButton>
       </template>
     </template>
   </SlideOver>
