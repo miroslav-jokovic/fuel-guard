@@ -1,0 +1,49 @@
+import { Router } from "express";
+import { recordId, shopClaimsRequestSchema, type ShopClaimsRequest } from "@silvicom/shared";
+import { requireAnySection, requireAuth, requireOrg } from "../../../middleware/auth.js";
+import { requireModule } from "../../../middleware/requireModule.js";
+import { apiError, asyncHandler, validateBody } from "../../../lib/http.js";
+import { getSupabaseAdmin } from "../../../lib/supabaseAdmin.js";
+import { getAppLocals } from "../../../lib/appLocals.js";
+import { writeAudit } from "../../../lib/audit.js";
+import { recordShopClaims } from "../shopClaims.js";
+
+/**
+ * `/api/repair-shops` — what a person learned about a shop on a call (REPAIR-SEARCH-PLAN §7.4; audit ruling Q3,
+ * 2026-12-09: the door and route first, the call card's screen later). Same gate as the breakdown case it serves
+ * (`routes/breakdowns.ts`, D-IRS6): `manage` on Dispatch OR Maintenance, behind the `roadrepair` module switch, so it
+ * ships dark. The audit names the claims, never the note (free text).
+ */
+export function repairShopsRouter(): Router {
+  const router = Router();
+  router.use(requireAuth, requireOrg, requireModule("roadrepair"));
+  const canAct = requireAnySection(["dispatch", "manage"], ["maintenance", "manage"]);
+
+  router.post(
+    "/:id/claims",
+    canAct,
+    validateBody(shopClaimsRequestSchema),
+    asyncHandler(async (req, res) => {
+      const id = String(req.params.id ?? "");
+      if (!recordId().safeParse(id).success) {
+        res.status(404).json(apiError("not_found", "Repair shop not found"));
+        return;
+      }
+      const admin = getSupabaseAdmin(getAppLocals(req).env);
+      const orgId = req.auth!.orgId!;
+      const body = res.locals.body as ShopClaimsRequest;
+      const r = await recordShopClaims(admin, orgId, req.auth!.userId, id, body);
+      if (!r.ok) {
+        res.status(r.status).json(apiError(r.code, r.message));
+        return;
+      }
+      await writeAudit(admin, {
+        orgId, actorId: req.auth!.userId, action: "roadrepair.shop_claims_recorded", entity: "repair_shops", entityId: id,
+        meta: { source: body.source, claims: body.claims.map((c) => (c.chip ? `${c.claim}:${c.chip}=${c.value}` : `${c.claim}=${c.value}`)) },
+      });
+      res.status(201).json({ written: r.written });
+    }),
+  );
+
+  return router;
+}
