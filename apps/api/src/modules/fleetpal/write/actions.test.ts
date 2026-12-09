@@ -105,6 +105,8 @@ function setup(
     units?: string[];
     shops?: string[];
     approverRole?: string;
+    /** A 360 table whose read fails (F#4): the database did not answer. */
+    failing?: "fleetpal_units" | "memberships";
     grants?: Array<{ role: string; permission: string; allowed: boolean }>;
   } = {},
 ) {
@@ -113,10 +115,12 @@ function setup(
   const rec = createSupabaseRecorder({
     tables: {
       fleetpal_units: (q) =>
-        q.filters().some((f) => f.col === "vehicle_id" && f.val === TRUCK) ? (opts.units ?? ["UN01"]).map((fleetpal_id) => ({ fleetpal_id })) : [],
+        opts.failing === "fleetpal_units"
+          ? { error: { message: "connection reset" } }
+          : q.filters().some((f) => f.col === "vehicle_id" && f.val === TRUCK) ? (opts.units ?? ["UN01"]).map((fleetpal_id) => ({ fleetpal_id })) : [],
       fleetpal_shops: (opts.shops ?? ["SH01"]).map((fleetpal_id) => ({ fleetpal_id })),
       // The approver's role here, and the org's switches (none = the shipped default: maintenance managers hold it).
-      memberships: (q) => (q.filters().some((f) => f.col === "user_id" && f.val === APPROVER) ? [{ role: opts.approverRole ?? "fleet_manager" }] : []),
+      memberships: (q) => (opts.failing === "memberships" ? { error: { message: "connection reset" } } : q.filters().some((f) => f.col === "user_id" && f.val === APPROVER) ? [{ role: opts.approverRole ?? "fleet_manager" }] : []),
       org_role_permissions: opts.grants ?? [],
     },
   });
@@ -391,6 +395,38 @@ describe("what the runner is told", () => {
     const { store, run } = setup({ faults: [{ when: "POST /v1/work-orders/", kind: "status", status: 403, body: { detail: "Access denied by policy work-orders" } }] });
     expect(await run()).toEqual({ kind: "refused", reason: "fleetpal_forbidden_403: Access denied by policy work-orders" });
     expect(store.recorded).toEqual([]);
+  });
+
+  // Audit 2026-12-09 F#4: an outage in 360's own data is a wait, never a refusal that spends an attempt.
+  const RETRY = { kind: "retry_later", until: "2026-12-07T18:05:00.000Z", reason: "360_read_failed" };
+
+  it("a 360 table that does not answer, before anything was sent, is retried — not refused", async () => {
+    const { fp, run } = setup({ failing: "fleetpal_units" });
+    expect(await run()).toEqual(RETRY);
+    expect(writes(fp)).toEqual([]);
+  });
+
+  it("an approver's membership that cannot be read is retried, not refused as a missing permission", async () => {
+    const { fp, run } = setup({ failing: "memberships" });
+    expect(await run()).toEqual(RETRY);
+    expect(writes(fp)).toEqual([]);
+  });
+
+  it("an order port that throws is retried", async () => {
+    const { deps } = setup();
+    const broken: FleetpalWriteDeps = { ...deps, orders: { ...deps.orders, read: async () => { throw new Error("statement timeout"); } } };
+    expect(await runFleetpalWrite(broken, "fleetpal.open_work_order", { orgId: ORG, request: { repairWorkOrderId: ORDER_ID, runId: RUN, version: PLANNED } })).toEqual(RETRY);
+  });
+
+  it("bill storage that fails AFTER the work order went out is unconfirmed — never 'nothing went out'", async () => {
+    const { deps, fp } = setup();
+    let reads = 0;
+    // The pre-write check reads the file first (it is there); the attach step's read then fails.
+    const flaky: FleetpalWriteDeps = { ...deps, billFiles: { read: async (o, id) => (++reads === 1 ? deps.billFiles.read(o, id) : Promise.reject(new Error("storage 503"))) } };
+    const out = await runFleetpalWrite(flaky, "fleetpal.open_work_order", { orgId: ORG, request: { repairWorkOrderId: ORDER_ID, runId: RUN, version: PLANNED } });
+    expect(out.kind).toBe("unconfirmed");
+    expect(out.kind === "unconfirmed" && out.detail).toMatch(/^360_read_failed: bill file: storage 503/);
+    expect(writes(fp).length).toBeGreaterThan(0);
   });
 
   it("a 5xx on a write is unconfirmed — it may have landed", async () => {

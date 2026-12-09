@@ -4,7 +4,7 @@ import type { Env } from "../../../env.js";
 import { FleetpalClient } from "../client.js";
 import { getApiKey } from "../credentials.js";
 import { proveApproval, type ApprovalProof } from "./approval.js";
-import { outcomeOfStop, type FleetpalWriteOutcome } from "./outcome.js";
+import { outcomeOfStop, read360, type FleetpalWriteOutcome } from "./outcome.js";
 import type { BillFilePort, FleetpalWriter, RepairOrderForFleetpal, RepairOrderPort } from "./ports.js";
 import { preflightFleetpalWrite } from "./preflight.js";
 import {
@@ -65,7 +65,7 @@ export async function gateFleetpalWrite(
   const parsed = fleetpalWriteRequestSchema.safeParse(call.request);
   if (!parsed.success) return { ok: false, reason: `bad_request: ${parsed.error.issues[0]?.message ?? "invalid"}` };
   const { repairWorkOrderId, runId, version, lineIndex } = parsed.data;
-  const order = await deps.orders.read(call.orgId, repairWorkOrderId);
+  const order = await read360("repair work order", () => deps.orders.read(call.orgId, repairWorkOrderId));
   if (!order) return { ok: false, reason: "order_not_found" };
   if (!OPEN_FOR_WRITES.has(order.status)) return { ok: false, reason: `order_not_approved: ${order.status}` };
   // D-RW32 / D-RW41: the person, the version and the permission, proved before FleetPal is reached.
@@ -129,7 +129,7 @@ export async function runFleetpalWrite(
     }
     return { kind: "done", ids: run.ids, wrote: [...wrote], approvedBy: approval.approvedBy, approvedVersion: approval.approvedVersion };
   } catch (e) {
-    return outcomeOfStop(e, wrote);
+    return outcomeOfStop(e, wrote, now);
   }
 }
 

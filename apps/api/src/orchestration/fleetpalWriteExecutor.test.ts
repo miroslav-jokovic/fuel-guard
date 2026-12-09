@@ -107,6 +107,12 @@ describe("the executors", () => {
     expect(await runFleetpalWrite(d, "fleetpal.open_work_order", { orgId: ORG, request: REQ })).toEqual({ kind: "refused", reason });
   });
 
+  it("an outage in 360's data is not a refusal: the precheck throws, and the runner records Shadow unchecked (F#4)", async () => {
+    const d = deps("approved");
+    const down: FleetpalWriteDeps = { ...d, orders: { ...d.orders, read: async () => { throw new Error("statement timeout"); } } };
+    await expect(call(down)).rejects.toThrow(/^360_read_failed: repair work order: statement timeout/);
+  });
+
   it("asks only what is still to write: a recorded work order needs no unit, shop or order fields again", async () => {
     const d = deps("in_fleetpal", true, 4, { units: [], shops: [], order: { priority: null, fleetpal: { workOrderId: "WO1", purchaseOrderId: null, invoiceId: null, jobIds: { "0": "J1" } } } });
     expect(await call(d)).toBeNull();
