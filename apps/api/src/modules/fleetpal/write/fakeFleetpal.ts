@@ -35,8 +35,10 @@ export interface FakeFleetpal {
   purchaseOrders: Row[];
   invoices: Row[];
   issues: Row[];
-  /** Every request, in order: `"POST /v1/jobs/"`. */
+  /** Every request, in order: `"POST /v1/jobs"`. */
   calls: string[];
+  /** Every JSON write's body, by its call (`"POST /v1/work-orders/WO0001/complete"` → `{}`), last one wins. */
+  bodies: Record<string, unknown>;
   /** POSTs (creates, completes and uploads) by path prefix. */
   posts(prefix: string): number;
 }
@@ -57,6 +59,7 @@ export function fakeFleetpal(opts: { raisesPurchaseOrder?: boolean; faults?: Fau
     invoices: [],
     issues: [],
     calls: [],
+    bodies: {},
     posts: (prefix) => f.calls.filter((c) => c.startsWith(`POST ${prefix}`)).length,
   };
 
@@ -167,7 +170,9 @@ export function fakeFleetpal(opts: { raisesPurchaseOrder?: boolean; faults?: Fau
     const at = faults.findIndex((x) => key.startsWith(x.when));
     const fault = at >= 0 ? faults.splice(at, 1)[0] : undefined;
     if (fault?.kind === "status") return answer(fault.status, fault.body, fault.retryAfter ? { "retry-after": fault.retryAfter } : {});
-    const res = route(method, url, readBody(init?.body));
+    const body = readBody(init?.body);
+    if (method !== "GET" && !(init?.body instanceof FormData)) f.bodies[key] = body;
+    const res = route(method, url, body);
     if (fault?.kind === "timeout_after_write") throw new Error("socket hang up");
     return res;
   }) as unknown as typeof fetch;
