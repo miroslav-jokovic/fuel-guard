@@ -105,10 +105,14 @@ export async function readBrokerMailList(admin: SupabaseClient, input: ListInput
     const q = admin.from("broker_mail_messages").select(cols, head ? { count: "exact", head: true } : undefined).eq("org_id", input.orgId);
     return owner ? q.eq("owner_user_id", owner) : q;
   };
+  // BROKER-MAIL-WORKER-PLAN BMW-2 (D-BMW2): Samsara alerts, newsletters, load-board offers and auto-replies
+  // never enter a queue; only `load` and `other` mail does. Every row of the 7-day window has a kind: 0750
+  // set it on the week it found and writes it on every new row, so an `in` filter loses no null row.
+  const QUEUED_KINDS = ["load", "other"];
   const queue = (tab: BrokerMailTab, cols: string, head = false) => {
     const q = scoped(cols, head);
-    if (tab === "waiting") return q.eq("thread_state", "waiting").eq("match_state", "one").gte("received_at", openSince);
-    if (tab === "needs_load") return q.eq("thread_state", "waiting").neq("match_state", "one").eq("was_candidate", true).gte("received_at", openSince);
+    if (tab === "waiting") return q.eq("thread_state", "waiting").eq("match_state", "one").in("message_kind", QUEUED_KINDS).gte("received_at", openSince);
+    if (tab === "needs_load") return q.eq("thread_state", "waiting").neq("match_state", "one").eq("was_candidate", true).in("message_kind", QUEUED_KINDS).gte("received_at", openSince);
     return q.neq("thread_state", "waiting").gte("answered_at", answeredSince);
   };
 
