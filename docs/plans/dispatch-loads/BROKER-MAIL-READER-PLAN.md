@@ -706,6 +706,24 @@ D-BMR9's two-part proof; API tests with `supabaseRecorder` asserting org + owner
   `/silvicom/<env>/*` (and the CloudWatch agent's config), applied staging first and proved on each
   server. `setup.sh` asks the roles' own policies, one action and one resource at a time.
 
+## Re-rulings, 2026-12-09 (owner, after the first day live) — the worker plan takes over
+
+The reader is live (D-BMR16). It stored 7,002 messages in its first day and linked 9 to a load. The owner
+ruled that the pages are not useful, and that the feature becomes an orchestrator worker:
+`BROKER-MAIL-WORKER-PLAN.md`. These lines replace the ones named, from 2026-12-09.
+
+- **D-BMR6, replaced:** the text is read for every external message that is not noise, and stored 7 days
+  (D-BMW3, D-BMW4). The owner ruled "the email texts are shown on the page" (R3).
+- **D-BMR7, replaced:** text is kept in `broker_mail_texts` for 7 days. An attachment is kept only as a
+  revised RC on an open lumper case (D-BMW6).
+- **D-BMR11, replaced in part:** the broker's text reaches the model so it can name the ask and propose
+  references. The draft is still written from 360's facts.
+- **D-BMR4, widened by one case:** the attachment call is allowed on a dispatcher's message, only under
+  D-BMW6's test.
+- **Q-BMR6:** envelopes are kept 14 days, not 90 (D-BMW8, Q-BMW4).
+- **Q-BMR8, answered:** McLeod's broker load number is `blnum`, already mirrored on 13,089 of 13,134
+  movements. No request to Alex is needed.
+
 ## Sources
 
 - Microsoft, RBAC for Applications in Exchange Online — https://learn.microsoft.com/en-us/exchange/permissions-exo/application-rbac

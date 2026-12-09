@@ -504,3 +504,13 @@ these are the numbers that say whether the workers took work away.
 - Post our trucks to a load board.
 - Any money write beyond the rate on a created order, and that only if Q-DSW3 is ruled yes.
 - Copy a load board, or keep its postings.
+
+## Re-ruling, 2026-12-09 — the dispatcher's mailbox is no longer closed to the workers
+
+§3 listed D-BMR4, D-BMR7 and D-BMR11 as "unchanged". On 2026-12-09 the owner ruled that the email's text is
+shown and read by a worker (`dispatch-loads/BROKER-MAIL-WORKER-PLAN.md` §3, X-1–X-4, X-7). So Q-DSW2's
+option (b), reading rate confirmations in the dispatcher's own mailbox, is open again. It is not chosen
+yet: the broker-mail worker attaches only a revised RC for an open lumper case (D-BMW6). Rate confirmations
+for `load_booking` stay Q-DSW2's answer. The broker-mail worker's `blnum` matching (D-BMW3) is the same
+match `load_booking` needs to find an existing order. Build it once, in the broker-mail door, and
+reuse it.
