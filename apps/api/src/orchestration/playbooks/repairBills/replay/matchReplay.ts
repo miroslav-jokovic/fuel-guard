@@ -9,6 +9,9 @@
  * Also measured: how many of the corpus's jobs carry a VMRS code that is in our table WITHOUT that bill's own work
  * order (`pickComponent`'s ceiling: a job whose code only that work order ever used would be a hand-off).
  *
+ * RW-B4: each match also goes through the worker's decision (`decideRepairBill`), and the summary counts its reasons —
+ * what the `repair_bills` worker would hand off, and why, on the same bills (`decisions`).
+ *
  * Writes `match.private.json` beside the bills (per fixture: the match, with FleetPal ids, kept out of the
  * repository) and prints a summary of counts only. Keys: `FLEETPAL_API_KEY` (the operator's read-only key, as the
  * corpus exporter uses it) for the VMRS codes.
@@ -22,6 +25,7 @@ import { getSupabaseAdmin } from "../../../../lib/supabaseAdmin.js";
 import {
   billMatchSources, matchBill, normalBillNumber, openBillCorpusSource, readBillCorpus, readBillMatchBase, readJobComponents, VMRS_CODE,
 } from "../../../../modules/fleetpal/index.js";
+import { decideRepairBill } from "../decide.js";
 import { scoreMatch, summariseMatches, type MatchScore } from "./matchScore.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -53,7 +57,7 @@ async function main(): Promise<void> {
   const base = await readBillMatchBase(admin, org);
 
   const reads = saved.filter((o) => o.kind === "scored");
-  const results: { fixture: string; score: MatchScore; match: unknown }[] = new Array(reads.length);
+  const results: { fixture: string; score: MatchScore; match: unknown; decision: string }[] = new Array(reads.length);
   let next = 0;
   await Promise.all(Array.from({ length: CONCURRENCY }, async () => {
     while (next < reads.length) {
@@ -62,14 +66,15 @@ async function main(): Promise<void> {
       const row = corpus.get(answers[o.fixture]?.fleetpal_invoice ?? "");
       if (!row?.invoiceCreatedAt) throw new Error(`${o.fixture}: its invoice is not in the corpus read (re-export, or widen --since)`);
       const sources = billMatchSources(admin, org, base, { alreadySettled: false, asOf: row.invoiceCreatedAt });
-      const match = await matchBill(repairBillSchema.parse(o.read), sources);
+      const read = repairBillSchema.parse(o.read);
+      const match = await matchBill(read, sources);
       const score = scoreMatch(match, {
         unitFleetpalId: row.unit.fleetpalId,
         storeFleetpalId: row.vendorLocationId,
         workOrderFleetpalId: row.workOrderId,
         billNumber: row.invoiceNumber ? normalBillNumber(row.invoiceNumber) : null,
       });
-      results[i] = { fixture: o.fixture, score, match };
+      results[i] = { fixture: o.fixture, score, match, decision: decideRepairBill(read, match).reason };
     }
   }));
 
@@ -97,6 +102,7 @@ async function main(): Promise<void> {
   const summary = {
     ...summariseMatches(results.map((r) => r.score)),
     not_read: saved.length - reads.length,
+    decisions: Object.fromEntries([...results.reduce((m, r) => m.set(r.decision, (m.get(r.decision) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1])),
     vmrs: { corpusJobs, inTableWithoutOwnWorkOrder: inTable, tableSize: usesByCode.size },
   };
   writeFileSync(path.join(dir, "match.private.json"), JSON.stringify({ summary, results }, null, 1) + "\n");

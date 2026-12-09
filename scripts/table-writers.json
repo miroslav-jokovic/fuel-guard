@@ -783,6 +783,9 @@
   "recruiting_settings": [
     "apps/api/src/modules/recruiting/recruitingSettings.ts"
   ],
+  "repair_bill_mails": [
+    "apps/api/src/modules/fleetpal/bills/billLedger.ts"
+  ],
   "road_test_examiners": [
     "apps/api/src/modules/recruiting/roadTest.ts"
   ],
