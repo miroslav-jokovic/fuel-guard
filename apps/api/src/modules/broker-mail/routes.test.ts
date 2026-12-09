@@ -75,7 +75,7 @@ beforeEach(() => {
       broker_mail_messages: [{
         id: "00000000-0000-4000-8000-0000000000d1", owner_user_id: USER, received_at: "2026-11-25T14:40:00Z",
         from_address: "anna@chrobinson.com", from_domain: "chrobinson.com", subject: "RE: 48213 ETA?", match_state: "one",
-        matched_refs: ["48213"], load_id: LOAD, thread_state: "waiting", answered_at: null, addressed_directly: true, org_id: ORG,
+        matched_refs: ["48213"], load_id: LOAD, thread_state: "waiting", answered_at: null, addressed_directly: true, org_id: ORG, message_kind: "load",
       }],
       loads: [{ id: LOAD, ref: "48213", org_id: ORG, dispatcher_external_id: "IVOK" }],
       organizations: [{ id: ORG, operating_hours: { tz: "America/Chicago" } }],
@@ -151,6 +151,14 @@ describe("GET /api/broker-mail/messages — whose broker mail", () => {
     expect(messageQueries().length).toBe(4); // the queue's rows and the three counts
     for (const q of messageQueries()) expect(ownerFilter(q)).toBe(USER);
     expectOrgScoped(rec, ORG, { exempt: ["org_role_surface_access", "user_surface_access"] });
+  });
+
+  it("keeps Samsara alerts, offers and auto-replies out of both open queues (BMW-2)", async () => {
+    surfaceGrants = { dispatcher: { "dispatch.broker-mail": true } };
+    await call("dispatcher", "GET", "/api/broker-mail/messages?tab=waiting");
+    const open = messageQueries().filter((q) => q.filters().some((f) => f.col === "thread_state" && f.val === "waiting" && q.filters().some((g) => g.col === "match_state")));
+    expect(open.length).toBe(3); // the waiting rows, the waiting count, the needs-load count
+    for (const q of open) expect(q.filters().find((f) => f.col === "message_kind")?.val).toEqual(["load", "other"]);
   });
 
   it("refuses a dispatcher asking for a colleague's rows instead of answering with their own", async () => {
