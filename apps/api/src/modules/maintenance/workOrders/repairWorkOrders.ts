@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   OPEN_REPAIR_WORK_ORDER_STATUSES,
+  REPAIR_WORK_ORDER_STATUSES,
   repairWorkOrderDraftSchema,
   type RepairFleetpalIds,
   type RepairJobLine,
@@ -224,6 +225,14 @@ export async function draftRepairWorkOrder(
   const parsed = repairWorkOrderDraftSchema.safeParse(input);
   if (!parsed.success) return refuse("invalid", parsed.error.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; "));
   const d = parsed.data;
+  // One live order per breakdown case (D-RW50), as 0737 holds one per bill: a second draft lands on the first —
+  // also a bill's draft naming a case that already has an order, which the bills worker then attaches its bill to
+  // (`bill_attached`) instead of opening a second order. Bills alone are 0737's (its unique index); a breakdown has no
+  // index yet — see liveOrderForBreakdown.
+  if (d.breakdownId) {
+    const live = await liveOrderForBreakdown(admin, orgId, d.breakdownId);
+    if (live) return { id: live, created: false, status: null, version: null };
+  }
   const storeRefusal = await checkRepairStore(admin, orgId, d.fleetpalVendorLocationId);
   if (storeRefusal) return storeRefusal;
   const { data, error } = await admin.rpc("draft_repair_work_order", {
@@ -258,6 +267,29 @@ export async function draftRepairWorkOrder(
   if (error) return refusalOf(error);
   const out = data as { id: string; created: boolean; status?: RepairWorkOrderStatus; version?: number };
   return { id: out.id, created: out.created, status: out.status ?? null, version: out.version ?? null };
+}
+
+/**
+ * The live (not rejected, not cancelled) order already drafted for this breakdown case, or null. D-RW50: a case
+ * gets one work order, as a bill does. ⚠ Read-then-insert: two drafts of one case at the same instant could both
+ * pass. The runner keeps one run per subject, so only two different playbooks racing on one case could do it;
+ * the closing fix is a partial unique index on `(org_id, breakdown_id)` like 0737's bill index — raised with MAIN
+ * (RW-W5 log, open item 1), not routed around here.
+ */
+/** 0737's "live" for a bill's unique index: every status but the two that release it. */
+const LIVE_STATUSES = REPAIR_WORK_ORDER_STATUSES.filter((s) => s !== "rejected" && s !== "cancelled");
+
+async function liveOrderForBreakdown(admin: SupabaseClient, orgId: string, breakdownId: string): Promise<string | null> {
+  const { data, error } = await admin
+    .from("repair_work_orders")
+    .select("id")
+    .eq("org_id", orgId)
+    .eq("breakdown_id", breakdownId)
+    .in("status", LIVE_STATUSES)
+    .order("created_at", { ascending: true })
+    .limit(1);
+  if (error) throw new Error(`read repair_work_orders: ${error.message}`);
+  return (data as Array<{ id: string }> | null)?.[0]?.id ?? null;
 }
 
 type Moved = { id: string; status: RepairWorkOrderStatus; version: number };

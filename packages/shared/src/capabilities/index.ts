@@ -3,6 +3,7 @@ import { driverMessagingActions } from "../driverMessagingContract.js";
 import { driverCallActions } from "../driverCallContract.js";
 import { efsCardActions } from "./efs.js";
 import { followUpCaseActions } from "../followUpCaseAction.js";
+import { repairWorkOrderActions } from "../repairWorkOrderDraftAction.js";
 
 export * from "./action.js";
 export * from "./ledger.js";
@@ -20,4 +21,5 @@ export const ACTION_REGISTRY = buildActionRegistry([
   ...driverMessagingActions(),
   ...driverCallActions(), // ORC-V1 (D-ORC75): messaging.call_driver
   ...followUpCaseActions(), // ORC-C4 (D-ORC40): followups.open_case
+  ...repairWorkOrderActions(), // RW-W5 (D-RW50): maintenance.draft_repair_work_order
 ]);
