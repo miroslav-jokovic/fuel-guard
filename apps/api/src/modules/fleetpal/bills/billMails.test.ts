@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createSupabaseRecorder, expectOrgScoped } from "../../../testing/supabaseRecorder.js";
-import type { Env } from "../../../env.js";
+import { testEnv } from "../../../testing/testEnv.js";
 import type { BillArrival } from "../../broker-mail/index.js";
 import { openRepairBillRun, REPAIR_BILL_MAIL_FN } from "./billMails.js";
 import { readBillBytes } from "./billBytes.js";
@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 // Invented ids, addresses and bytes throughout (the repository is public).
 const ORG = "org-1";
 const SHA = "a".repeat(64);
-const env = {} as Env;
+const env = testEnv();
 const arrival = (over: Partial<BillArrival> = {}): BillArrival => ({
   orgId: ORG, mailbox: "shop@example.test", internetMessageId: "<m1@example.test>", receivedAt: "2026-12-01T15:00:00Z",
   fileName: "bill.pdf", contentType: "application/pdf", sizeBytes: 5, sha256: SHA, sourceId: "src-dispatched", ...over,
