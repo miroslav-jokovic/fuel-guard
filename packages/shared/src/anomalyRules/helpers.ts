@@ -8,6 +8,7 @@ import type {
   FueledAtPrecision,
 } from "./types.js";
 import type { RuleId } from "./ids.js";
+import { spanBurnGallons, tankLevelScaleGal } from "./spanBurn.js";
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -62,16 +63,27 @@ export function milesSinceLastSourced(
 }
 
 /**
- * Per-fill MPG = miles-since-last ÷ fuel consumed over that span. WP4: `extraGallons` is the fuel from
+ * Per-fill MPG = miles-since-last ÷ fuel burned over that span. WP4: `extraGallons` is the fuel from
  * INTERMEDIATE fills that carry no odometer (they're skipped when picking previousTxn, but their fuel
  * WAS burned inside the span) — omitting it inflated MPG and masked deviations after a blank-odometer
- * fill. Callers without intermediate data (recentMpgSeries) pass 0 — unchanged behavior.
+ * fill.
+ *
+ * D-MPG7: the burned fuel is corrected by the change in tank level between the two fills when both
+ * are tank-confirmed (`spanBurnGallons`), because a fill that stopped short of full made the next one
+ * read as burning fuel it only refilled — truck 844's 1.29 MPG. `tankScaleGal` is
+ * `tankLevelScaleGal(vehicle)`; it is REQUIRED so no caller can silently fall back to fill-to-full by
+ * forgetting it (0 does that on purpose, and says so at the call site).
  */
-export function computedMpg(txn: TxnView, prev: TxnView | null, extraGallons = 0): number | null {
+export function computedMpg(
+  txn: TxnView,
+  prev: TxnView | null,
+  extraGallons: number,
+  tankScaleGal: number,
+): number | null {
   const miles = milesSinceLast(txn, prev);
-  const gallons = txn.gallons + Math.max(0, extraGallons);
-  if (miles == null || gallons <= 0) return null;
-  return r2(miles / gallons);
+  const burn = spanBurnGallons(txn, prev, extraGallons, tankScaleGal);
+  if (miles == null || burn == null) return null;
+  return r2(miles / burn.gallons);
 }
 
 /**
@@ -166,17 +178,17 @@ export const IDLE_BURN_GPH = 0.8;
 export const MIN_TRAINABLE_MPG = 2;
 export const MAX_TRAINABLE_MPG = 15;
 
-export function recentMpgSeries(ordered: TxnView[]): number[] {
+export function recentMpgSeries(ordered: TxnView[], tankScaleGal: number): number[] {
   const out: number[] = [];
   for (let i = 1; i < ordered.length; i++) {
-    const mpg = computedMpg(ordered[i]!, ordered[i - 1]!, ordered[i]!.intermediateGallons ?? 0);
+    const mpg = computedMpg(ordered[i]!, ordered[i - 1]!, ordered[i]!.intermediateGallons ?? 0, tankScaleGal);
     if (mpg != null && mpg >= MIN_TRAINABLE_MPG && mpg <= MAX_TRAINABLE_MPG) out.push(mpg);
   }
   return out;
 }
 
 export function effectiveBaseline(vehicle: VehicleView, recentTxns: TxnView[]): number | null {
-  const series = recentMpgSeries(recentTxns);
+  const series = recentMpgSeries(recentTxns, tankLevelScaleGal(vehicle));
   if (series.length >= 3) return r2(median(series.slice(-5)));
   // Fallback to the stored baseline ONLY if it is itself plausible — a corrupted stored value (e.g. a 64 MPG
   // learned before the training guard existed) must never drive a rule. Implausible → null → the rule skips.

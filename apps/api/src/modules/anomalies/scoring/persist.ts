@@ -5,6 +5,7 @@ import {
   RULESET_HASH,
   correlateSignals,
   computedMpg,
+  tankLevelScaleGal,
   computeFillConfidence,
   effectiveBaseline,
   milesSinceLast,
@@ -179,7 +180,7 @@ export function buildTxnOutcomePatch(a: TxnOutcomeArgs): {
   /** The judgement about this fill, and the derived measurements the judgement rests on. */
   const verdict: Record<string, unknown> = {
     miles_since_last: milesSinceLast(txn, previousTxn),
-    computed_mpg: computedMpg(txn, previousTxn, intermediateGallons),
+    computed_mpg: computedMpg(txn, previousTxn, intermediateGallons, tankLevelScaleGal(ruleCtx.vehicle)),
     has_anomaly: !a.beforeReset && assessment.level !== "clear",
     max_severity: a.beforeReset ? null : assessment.severity,
     // WP2 "why" surface: persist the outcome even when clear, so sub-threshold signals stay visible.

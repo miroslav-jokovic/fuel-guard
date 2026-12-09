@@ -419,9 +419,13 @@ export interface SubjectMpg {
  *
  * So this never multiplies. It sums the spans as the numerator, and for the denominator it recovers
  * the gallons each span actually burned — `miles ÷ mpg`, which by the scorer's own definition IS
- * `gallons + intermediateGallons`. The intermediate fill contributes its fuel to the span that
- * consumed it instead of being dropped (which would read high) or paired with a span it did not
- * belong to (which is the bias above). The result is a ratio of sums with nothing reconstructed.
+ * the span's burned fuel: `gallons + intermediateGallons`, corrected since D-MPG7 (2026-12-08,
+ * `spanBurn.ts`) by the change in tank level when both fills are tank-confirmed. The intermediate
+ * fill contributes its fuel to the span that consumed it instead of being dropped (which would read
+ * high) or paired with a span it did not belong to (which is the bias above). The result is a ratio
+ * of sums with nothing reconstructed. Because the level corrections telescope, `gallonsWithMiles`
+ * over consecutive fills differs from the gallons bought by the change in tank level across the
+ * window — so `measuredShare` can sit slightly above 1, and that is the tank emptying, not an error.
  *
  * A fill whose span cannot be used — no odometer, or a `computed_mpg` outside `MPG_PLAUSIBLE_MIN/MAX`
  * — still counts its gallons in `gallons`, so `measuredShare` says how much of the subject's fuel the

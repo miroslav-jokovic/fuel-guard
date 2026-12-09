@@ -31,6 +31,13 @@ export interface TxnView {
   /** Fuel purchased between this fill and the prior baseline fill, used when historical rows were skipped. */
   intermediateGallons?: number;
   /**
+   * Sender level (%) just before and just after this fill — present ONLY when the recon confirmed the
+   * fill by its tank rise (`fueling_time_basis = 'tank_confirmed'`), so both readings bracket this fill
+   * and not another stop. Feeds the tank-level correction of a span's burned gallons (spanBurn.ts,
+   * D-MPG7). Absent = the span keeps the fill-to-full figure.
+   */
+  tankLevel?: { beforePct: number; afterPct: number } | null;
+  /**
    * Whether we trust the fueling INSTANT (not the day). true = corroborated by a telematics stop or a
    * manual entry; false = an uncorroborated EFS posted time (may be an auth/settlement time). When false,
    * time-of-day and inter-fill timing rules are suppressed rather than fired off a possibly-wrong clock.

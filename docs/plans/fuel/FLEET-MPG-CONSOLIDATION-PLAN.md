@@ -244,6 +244,40 @@ service's own header — the API does not refuse a legal question, but no shippe
 ---
 
 
+### D-MPG7 — a per-fill MPG's burned fuel is corrected by the change in tank level (2026-12-08)
+
+**Why.** The owner reported truck 844 "shows very low MPG". The truck page charted **1.29 MPG** for its
+12-04 fill: a new truck took 50 gal on 11-25 into a tank reading 2%, drove 193 miles, then filled 150 gal.
+`computedMpg` divided the miles by this fill's gallons — the fill-to-full method — which is exact only
+when both fills top off, and this fleet does not fill that way (`carriedFuel.ts`: trucks arrive at 33%
+and buy 78% of the empty space). Every short fill made the next span read low, and every over-full
+one made it read high.
+
+**Ruling.** When both fills of a span are tank-confirmed, the span's burned fuel is
+`bought + scale × (levelAfterPrev − levelAfterThis) / 100` (`packages/shared/src/anomalyRules/spanBurn.ts`);
+otherwise it stays fill-to-full. Three choices inside it, each measured on 3,649 tank-confirmed spans
+(120 days to 2026-12-08), scored by per-truck dispersion of per-fill MPG and the spans outside 4–10:
+
+| Variant | Dispersion | < 4 MPG | > 10 MPG | Median |
+|---|---|---|---|---|
+| Fill-to-full (before) | 7.7% | 147 | 211 | 6.99 |
+| Level after = post-fill reading | 9.4% | 138 | 316 | 6.98 |
+| Level after = before + gallons ÷ scale | 7.6% | 64 | 108 | 7.00 |
+| **Level after = the higher of the two (chosen)** | **7.2%** | **70** | **118** | **6.99** |
+| Chosen, but scaled by the ENTERED capacity | 8.7% | 90 | 199 | 7.00 |
+
+The scale is the sensor-measured capacity (`tankLevelScaleGal`), not `resolveCapacity`: a level is a
+fraction of what the sender spans, and the 240-gal nameplate on senders spanning ~200 made the
+correction worse than none. Corrections telescope, so a per-truck sum (D-MPG3's `computeSubjectMpg`)
+moves only by the change in tank level across its window; the fleet figure (D-MPG1) never read
+`computed_mpg` and does not move. `SCORING_VERSION` 5 carries it to history through the nightly sweep.
+
+**What it does not fix.** A truck with no tank scale at all (no sensor capacity learned, no entered
+capacity) keeps fill-to-full — 844 was one, with `tank_capacity_gal = 0`; the owner gave 240 gal on
+2026-12-08. And a span the sender itself reports as a big burn stays low: 844's 12-04 span corrects to
+about 2.8 MPG, because the sender read the tank falling from 35% to 6% over a new truck's first 193
+miles of short trips and idling.
+
 ## 3. What we build
 
 Each is one PR, gates green, in order. Steps marked **⛔** wait on something named.
@@ -722,3 +756,9 @@ three of these are worth re-opening if the evidence changes.
   the first case, and the reason could say so with no new input; (b) leave it, and rely on the Data
   sync card being findable. Recommend (a): it costs one branch in `computeFleetMpg`'s caller and it
   is the difference between a dash somebody can act on and a dash somebody reports as a bug.
+- 2026-12-08 · **D-MPG7 built** (branch `claude/partial-fill-mpg`). Truck 844's 1.29 MPG traced to the
+  fill-to-full denominator after a 50-gal short fill; `spanBurn.ts` corrects tank-confirmed spans by the
+  change in tank level, `SCORING_VERSION` 4 → 5. Measured effect and the variants rejected are in §2 D-MPG7.
+  Replayed through the shipped `computedMpg` over every span whose two ends are tank-confirmed (3,825,
+  including the trucks scaled by entered capacity): below 4 MPG 157 → 80, above 10 MPG 223 → 130,
+  per-truck dispersion 7.74% → 7.37%, median 7.00 → 7.00; 2,428 spans move by at least 0.01 MPG.

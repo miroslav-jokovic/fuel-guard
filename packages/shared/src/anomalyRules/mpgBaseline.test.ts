@@ -33,7 +33,7 @@ describe("MPG baseline training guard", () => {
       fill(2040, 10, 3), // 640 / 10 = 64  ← artifact, must be dropped
       fill(2800, 100, 4), // 760 / 100 = 7.6
     ];
-    const series = recentMpgSeries(txns);
+    const series = recentMpgSeries(txns, 0);
     expect(series.every((m) => m >= MIN_TRAINABLE_MPG && m <= MAX_TRAINABLE_MPG)).toBe(true);
     expect(series).not.toContain(64);
     // Baseline is the realistic ~7, NOT dragged up by the 64.
@@ -43,7 +43,7 @@ describe("MPG baseline training guard", () => {
 
   it("excludes near-zero MPG (missed/short odometer) too", () => {
     const txns = [fill(0, 100, 0), fill(50, 100, 1), fill(750, 100, 2), fill(1450, 100, 3)]; // one 0.5 MPG artifact
-    expect(recentMpgSeries(txns)).not.toContain(0.5);
+    expect(recentMpgSeries(txns, 0)).not.toContain(0.5);
   });
 
   it("includes intermediate gallons when building historical MPG intervals", () => {
@@ -51,7 +51,7 @@ describe("MPG baseline training guard", () => {
     const second = fill(700, 100, 1);
     const third = fill(1400, 100, 2);
     third.intermediateGallons = 100;
-    expect(recentMpgSeries([first, second, third])).toEqual([7, 3.5]);
+    expect(recentMpgSeries([first, second, third], 0)).toEqual([7, 3.5]);
   });
 
   it("falls back to a stored baseline only when it is itself plausible", () => {

@@ -38,9 +38,11 @@
  * a conservative one: mean 13.0 gallons against 68.5 measured, understating roughly fivefold. A total
  * mixing the two is therefore a floor, and every surface must say so rather than calling it "the cost".
  *
- * ⚠ `fuel_transactions.computed_mpg` MUST NOT be used for the burn. It equals `milesSinceLast /
- * gallons` on 95.7% of production rows, so feeding it back in reduces the burn estimate to "this fill's
- * gallons" — the fill-to-full assumption — which this fleet demonstrably violates: measured across
+ * ⚠ `fuel_transactions.computed_mpg` MUST NOT be used for the burn. It equalled `milesSinceLast /
+ * gallons` on 95.7% of production rows when this was measured; since D-MPG7 (2026-12-08) it is
+ * tank-level corrected on tank-confirmed spans, but it is still a function of the fill's own gallons,
+ * so feeding it back in reduces the burn estimate toward "this fill's gallons" — the fill-to-full
+ * assumption — which this fleet demonstrably violates: measured across
  * 1,419 fills on 240-gallon tanks, trucks arrive at 33% and buy only 78% of the empty space. The
  * estimator has to be independent of the fill, which is what `vehicles.baseline_mpg` is (validated
  * across 169 trucks against observed fuel-per-mile: 6.92 baseline against 7.08 observed, mean absolute
