@@ -42,7 +42,7 @@ import { integrationsRouter } from "./routes/integrations.js";
 import { dispatchLinksRouter, lumperCasesRouter, lumperReminderSettingsRouter, tmsIngestRouter, tmsRosterMasterRouter } from "./modules/mcleod/index.js";
 import { brokerMailRouter } from "./modules/broker-mail/index.js";
 import { followUpsRouter } from "./modules/followups/index.js";
-import { breakdownsRouter } from "./modules/roadrepair/index.js";
+import { breakdownsRouter, repairShopsRouter } from "./modules/roadrepair/index.js";
 import { opsPlaybooks, opsSettingsRouter } from "./orchestration/opsRegistry.js";
 import { driverLineZones } from "./orchestration/driverLineZones.js";
 import { fuelingRouter } from "./routes/fueling.js";
@@ -296,6 +296,7 @@ function mountApiRouters(app: Express, env: Env): void {
   app.use("/api/ops", opsSettingsRouter(env)); // the orchestrator's settings, promotion and confirmations (OPERATIONS-ORCHESTRATOR-PLAN ORC-K4b)
   app.use("/api/follow-ups", followUpsRouter({ playbooks: () => opsPlaybooks(env).map((p) => p.contract) })); // the follow-up desks (WARNING-DESK-PLAN WD4, D-ORC41: maintenance, safety, route) and Settings › Follow-up rules; the playbooks' hold words for the drawer (ORC-C4)
   app.use("/api/breakdowns", breakdownsRouter()); // the breakdown case (REPAIR-SEARCH-PLAN RS5b, D-IRS2); module roadrepair, off by default
+  app.use("/api/repair-shops", repairShopsRouter()); // what a call learned about a shop (REPAIR-SEARCH-PLAN §7.4, audit Q3); module roadrepair, off by default
   app.use("/api/transactions", transactionsRouter());
   app.use("/api/anomalies", anomaliesRouter());
   app.use("/api/card-fraud-incidents", cardFraudIncidentsRouter());

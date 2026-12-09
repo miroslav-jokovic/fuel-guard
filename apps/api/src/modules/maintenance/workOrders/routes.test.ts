@@ -7,7 +7,7 @@ import { loadEnv } from "../../../env.js";
 import { createSupabaseRecorder, expectOrgScoped, type SupabaseRecorder } from "../../../testing/supabaseRecorder.js";
 import { closeTestServer } from "../../../testing/httpServer.js";
 import { postgrestFixture } from "../../../testing/postgrestFixture.js";
-import { checkRepairStore, draftRepairWorkOrder, recordFleetpalIds } from "./repairWorkOrders.js";
+import { checkRepairStore, draftRepairWorkOrder, recordFleetpalIds, REPAIR_WORK_ORDER_LIST_LIMIT } from "./repairWorkOrders.js";
 
 /**
  * `/api/maintenance/repair-work-orders` through the real mount (REPAIR-WORKER-PLAN D-RW24, D-RW25, RW-W2): who
@@ -171,6 +171,22 @@ describe("the list", () => {
     expect(o.jobLines).toEqual([{ componentFleetpalId: "cmp-1", description: "Replace left steer tire", amount: 412.5 }]);
     expect(o.estimate).toBe(412.5);
     expect(o.draftedBy).toEqual({ kind: "user", name: "Morgan Shop" });
+    expectOrgScoped(rec, ORG, EXEMPT);
+  });
+
+  it("a newer order waiting for approval is listed even behind a full page of older orders FleetPal holds (audit W#5)", async () => {
+    const id = (n: number) => `40000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+    const held = Array.from({ length: REPAIR_WORK_ORDER_LIST_LIMIT }, (_, n) =>
+      order({ id: id(n), status: "in_fleetpal", fleetpal_work_order_id: `wo-${n}`, created_at: new Date(Date.UTC(2026, 10, 1, 0, n)).toISOString() }),
+    );
+    seed({ orders: [...held, order({ created_at: "2026-12-09T15:00:00.000Z" })] });
+    const body = (await (await call("/", "auditor")).json()) as RepairWorkOrderListResponse;
+    const waiting = body.orders.filter((o) => o.status === "awaiting_approval");
+    expect(waiting.map((o) => o.id)).toEqual([ORDER]);
+    // The held ones come newest first, at most a page of them.
+    const inFleetpal = body.orders.filter((o) => o.status === "in_fleetpal");
+    expect(inFleetpal).toHaveLength(REPAIR_WORK_ORDER_LIST_LIMIT);
+    expect(inFleetpal[0]!.id).toBe(id(REPAIR_WORK_ORDER_LIST_LIMIT - 1));
     expectOrgScoped(rec, ORG, EXEMPT);
   });
 });

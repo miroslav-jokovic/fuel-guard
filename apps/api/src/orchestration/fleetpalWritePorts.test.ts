@@ -24,7 +24,7 @@ const order: RepairWorkOrderForFleetpal = {
   started: "2026-12-01T14:00:00.000Z",
   approvedAt: "2026-12-01T15:00:00.000Z",
   approvedBy: "user-1",
-  fleetpal: { workOrderId: null, purchaseOrderId: null, invoiceId: null, jobIds: { "0": "fp-job-1" } },
+  fleetpal: { workOrderId: null, purchaseOrderId: null, invoiceId: null, jobIds: { "0": "fp-job-1" }, workOrderFromDraft: null },
 };
 
 describe("repairOrderForFleetpalOf (RW-F1w)", () => {
@@ -43,7 +43,7 @@ describe("repairOrderForFleetpalOf (RW-F1w)", () => {
       priority: order.priority,
       repairPriorityClass: order.repairPriorityClass,
       startedAt: "2026-12-01T14:00:00.000Z",
-      fleetpal: { workOrderId: null, purchaseOrderId: null, invoiceId: null, jobIds: { "0": "fp-job-1" } },
+      fleetpal: { workOrderId: null, purchaseOrderId: null, invoiceId: null, jobIds: { "0": "fp-job-1" }, workOrderFromDraft: null },
     });
   });
 });

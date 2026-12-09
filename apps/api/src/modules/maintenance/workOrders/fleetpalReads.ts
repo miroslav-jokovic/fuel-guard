@@ -41,6 +41,14 @@ export interface RepairWorkOrderForFleetpal {
     invoiceId: string | null;
     /** 0737's `fleetpal_job_ids`, keyed by the job line's index: `{"0": "<id>"}`. */
     jobIds: Record<string, string>;
+    /**
+     * The FleetPal work order the order was DRAFTED with (0752, D-RW52): one the office or the shop opened in FleetPal
+     * before the bill came, read from the order's `drafted` event — or null when the draft named none, so any
+     * `workOrderId` above was written by lane F's own open (D-RW64). Lane F reuses an office work order and its jobs
+     * and never creates one (RW-F1o); an id it wrote itself it may finish. The event is append-only (0737 RW005), so
+     * this origin cannot be rewritten after the fact, and no column was added to tell it (MAIN, D-RW64).
+     */
+    workOrderFromDraft: string | null;
   };
 }
 
@@ -86,7 +94,7 @@ interface Row {
 // PostgREST returns `numeric` as a string when it would lose precision as a JSON number.
 const num = (v: number | string | null | undefined): number | null => (v == null || v === "" ? null : Number(v));
 
-function toOrder(r: Row): RepairWorkOrderForFleetpal {
+function toOrder(r: Row, workOrderFromDraft: string | null): RepairWorkOrderForFleetpal {
   const jobIds: Record<string, string> = {};
   for (const [line, id] of Object.entries(r.fleetpal_job_ids ?? {})) if (typeof id === "string") jobIds[line] = id;
   return {
@@ -123,6 +131,7 @@ function toOrder(r: Row): RepairWorkOrderForFleetpal {
       purchaseOrderId: r.fleetpal_purchase_order_id,
       invoiceId: r.fleetpal_invoice_id,
       jobIds,
+      workOrderFromDraft,
     },
   };
 }
@@ -131,7 +140,30 @@ function toOrder(r: Row): RepairWorkOrderForFleetpal {
 export async function readRepairOrderForFleetpal(admin: SupabaseClient, orgId: string, id: string): Promise<RepairWorkOrderForFleetpal | null> {
   const { data, error } = await admin.from("repair_work_orders").select(COLUMNS).eq("org_id", orgId).eq("id", id).maybeSingle();
   if (error) throw new Error(`read repair_work_orders: ${error.message}`);
-  return data ? toOrder(data as unknown as Row) : null;
+  if (!data) return null;
+  const row = data as unknown as Row;
+  // With no FleetPal work order on the order there is no origin to tell, so the event is not read.
+  return toOrder(row, row.fleetpal_work_order_id ? await workOrderFromDraft(admin, orgId, id) : null);
+}
+
+/**
+ * The FleetPal work order id the order's `drafted` event carried (0752 writes it into that payload), or null. Every
+ * order has exactly one `drafted` event, written in the same statement as the row (0737's draft door); a missing one
+ * is a fault, thrown — never read as "lane F wrote it", which would let lane F treat an office work order as its own.
+ */
+async function workOrderFromDraft(admin: SupabaseClient, orgId: string, id: string): Promise<string | null> {
+  const { data, error } = await admin
+    .from("repair_work_order_events")
+    .select("payload")
+    .eq("org_id", orgId)
+    .eq("work_order_id", id)
+    .eq("kind", "drafted")
+    .limit(1);
+  if (error) throw new Error(`read repair_work_order_events: ${error.message}`);
+  const drafted = (data as Array<{ payload: Record<string, unknown> | null }> | null)?.[0];
+  if (!drafted) throw new Error(`read repair_work_order_events: work order ${id} has no drafted event`);
+  const wo = drafted.payload?.fleetpal_work_order_id;
+  return typeof wo === "string" && wo.length > 0 ? wo : null;
 }
 
 /**

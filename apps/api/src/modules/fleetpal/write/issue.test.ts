@@ -111,11 +111,11 @@ describe("an issue is written from the breakdown case a person approved (D-RW55)
     await run();
     expect(store.current.version).toBe(PLANNED + 1); // the run's own act — not a stale version
     expect(await run()).toMatchObject({ kind: "done", wrote: [], ids: { issueId: fp.issues[0]!.id } });
-    expect(fp.posts("/v1/issues/")).toBe(1);
+    expect(fp.posts("/v1/issues")).toBe(1);
   });
 
   it("⚠ a create that timed out after FleetPal stored it is unconfirmed, and the next run finds it instead of writing again", async () => {
-    const { fp, store, run } = setup({ faults: [{ when: "POST /v1/issues/", kind: "timeout_after_write" }] });
+    const { fp, store, run } = setup({ faults: [{ when: "POST /v1/issues", kind: "timeout_after_write" }] });
     expect((await run()).kind).toBe("unconfirmed");
     expect(store.acts).toEqual([]);
     expect(await run()).toMatchObject({ kind: "done", wrote: [], ids: { issueId: fp.issues[0]!.id } });

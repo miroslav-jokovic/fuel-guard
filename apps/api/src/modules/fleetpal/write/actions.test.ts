@@ -105,6 +105,8 @@ function setup(
     units?: string[];
     shops?: string[];
     approverRole?: string;
+    /** A 360 table whose read fails (F#4): the database did not answer. */
+    failing?: "fleetpal_units" | "memberships";
     grants?: Array<{ role: string; permission: string; allowed: boolean }>;
   } = {},
 ) {
@@ -113,10 +115,12 @@ function setup(
   const rec = createSupabaseRecorder({
     tables: {
       fleetpal_units: (q) =>
-        q.filters().some((f) => f.col === "vehicle_id" && f.val === TRUCK) ? (opts.units ?? ["UN01"]).map((fleetpal_id) => ({ fleetpal_id })) : [],
+        opts.failing === "fleetpal_units"
+          ? { error: { message: "connection reset" } }
+          : q.filters().some((f) => f.col === "vehicle_id" && f.val === TRUCK) ? (opts.units ?? ["UN01"]).map((fleetpal_id) => ({ fleetpal_id })) : [],
       fleetpal_shops: (opts.shops ?? ["SH01"]).map((fleetpal_id) => ({ fleetpal_id })),
       // The approver's role here, and the org's switches (none = the shipped default: maintenance managers hold it).
-      memberships: (q) => (q.filters().some((f) => f.col === "user_id" && f.val === APPROVER) ? [{ role: opts.approverRole ?? "fleet_manager" }] : []),
+      memberships: (q) => (opts.failing === "memberships" ? { error: { message: "connection reset" } } : q.filters().some((f) => f.col === "user_id" && f.val === APPROVER) ? [{ role: opts.approverRole ?? "fleet_manager" }] : []),
       org_role_permissions: opts.grants ?? [],
     },
   });
@@ -160,7 +164,7 @@ describe("writes run only from an approved 360 work order (D-RW24)", () => {
     await run("fleetpal.create_work_order");
     const out = await run();
     expect(out.kind).toBe("done");
-    expect(fp.posts("/v1/work-orders/")).toBe(2); // one create, one complete
+    expect(fp.posts("/v1/work-orders")).toBe(2); // one create, one complete
   });
 });
 
@@ -215,12 +219,12 @@ describe("the whole paperwork for a bill (fleetpal.open_work_order)", () => {
     const out = await run();
     expect(out.kind).toBe("done");
     expect(writes(fp)).toEqual([
-      "POST /v1/work-orders/",
-      "POST /v1/jobs/",
-      "POST /v1/jobs/",
-      "POST /v1/purchase-order-invoices/",
-      `POST /v1/purchase-order-invoices/${fp.invoices[0]!.id}/attachments/`,
-      `POST /v1/work-orders/${fp.workOrders[0]!.id}/complete/`,
+      "POST /v1/work-orders",
+      "POST /v1/jobs",
+      "POST /v1/jobs",
+      "POST /v1/purchase-order-invoices",
+      `POST /v1/purchase-order-invoices/${fp.invoices[0]!.id}/attachments`,
+      `POST /v1/work-orders/${fp.workOrders[0]!.id}/complete`,
     ]);
     const wo = fp.workOrders[0]!;
     expect(wo).toMatchObject({ unit: "UN01", shop: "SH01", status: "COMPLETED", priority: "LOW", repair_priority_class: "NON_SCHEDULED", started: "2026-12-01T12:00:00Z" });
@@ -236,6 +240,14 @@ describe("the whole paperwork for a bill (fleetpal.open_work_order)", () => {
     expect(store.order.status).toBe("in_fleetpal");
   });
 
+  it("every write goes to the spec's own path, with no trailing slash (audit F#6)", async () => {
+    const { fp, run } = setup();
+    expect((await run()).kind).toBe("done");
+    const posts = writes(fp);
+    expect(posts).toHaveLength(6);
+    for (const p of posts) expect(p).not.toMatch(/\/$/);
+  });
+
   it("a second run of a finished order writes nothing", async () => {
     const { fp, run } = setup();
     await run();
@@ -247,14 +259,14 @@ describe("the whole paperwork for a bill (fleetpal.open_work_order)", () => {
   it("an own-shop order without a bill writes the work order and its jobs, and no purchase order, invoice or completion", async () => {
     const { fp, run } = setup({ order: approvedBillOrder({ workPlace: "own_shop", vendorLocationId: null, bill: null }) });
     expect((await run()).kind).toBe("done");
-    expect(writes(fp)).toEqual(["POST /v1/work-orders/", "POST /v1/jobs/", "POST /v1/jobs/"]);
+    expect(writes(fp)).toEqual(["POST /v1/work-orders", "POST /v1/jobs", "POST /v1/jobs"]);
     expect(fp.workOrders[0]).not.toHaveProperty("vendor_location");
   });
 });
 
 describe("⚠ a create after a timeout finds the first row and writes nothing twice (D-RW8, M16)", () => {
   it("the work order: the first run is unconfirmed, the next finds the row by unit + marker and does not create it again", async () => {
-    const { fp, store, run } = setup({ faults: [{ when: "POST /v1/work-orders/", kind: "timeout_after_write" }] });
+    const { fp, store, run } = setup({ faults: [{ when: "POST /v1/work-orders", kind: "timeout_after_write" }] });
     const first = await run();
     expect(first.kind).toBe("unconfirmed");
     expect(fp.workOrders).toHaveLength(1); // it landed
@@ -262,12 +274,12 @@ describe("⚠ a create after a timeout finds the first row and writes nothing tw
     const second = await run();
     expect(second.kind).toBe("done");
     expect(fp.workOrders).toHaveLength(1);
-    expect(fp.calls.filter((c) => c === "POST /v1/work-orders/")).toHaveLength(1);
+    expect(fp.calls.filter((c) => c === "POST /v1/work-orders")).toHaveLength(1);
     expect(store.order.fleetpal.workOrderId).toBe(fp.workOrders[0]!.id);
   });
 
   it("a job line: found again by its work order + line marker", async () => {
-    const { fp, run } = setup({ faults: [{ when: "POST /v1/jobs/", kind: "timeout_after_write" }] });
+    const { fp, run } = setup({ faults: [{ when: "POST /v1/jobs", kind: "timeout_after_write" }] });
     expect((await run()).kind).toBe("unconfirmed");
     expect((await run()).kind).toBe("done");
     expect(fp.jobs.map((j) => String(j.description).endsWith(fleetpalJobMarker(0)) || String(j.description).endsWith(fleetpalJobMarker(1)))).toEqual([true, true]);
@@ -275,11 +287,11 @@ describe("⚠ a create after a timeout finds the first row and writes nothing tw
   });
 
   it("the invoice: found again on its purchase order by number", async () => {
-    const { fp, run } = setup({ faults: [{ when: "POST /v1/purchase-order-invoices/", kind: "timeout_after_write" }] });
+    const { fp, run } = setup({ faults: [{ when: "POST /v1/purchase-order-invoices", kind: "timeout_after_write" }] });
     expect((await run()).kind).toBe("unconfirmed");
     expect((await run()).kind).toBe("done");
     expect(fp.invoices).toHaveLength(1);
-    expect(fp.calls.filter((c) => c === "POST /v1/purchase-order-invoices/")).toHaveLength(1);
+    expect(fp.calls.filter((c) => c === "POST /v1/purchase-order-invoices")).toHaveLength(1);
   });
 
   it("the file: an attachment of ours already on the invoice is not uploaded again", async () => {
@@ -303,7 +315,7 @@ describe("⚠ an invoice number already on the purchase order settles as the dup
     fp.invoices.push({ url: "", id: "INTYPED", purchase_order: po, type: "STANDARD", number: "INV-7781", date: "2026-12-01", amount: 612.4, payable_to: null, payment_term: null, created: "x", updated: "x", attachments: [] });
     const out = await run("fleetpal.create_invoice");
     expect(out).toMatchObject({ kind: "done", ids: { invoiceId: "INTYPED" }, wrote: [] });
-    expect(fp.calls.filter((c) => c === "POST /v1/purchase-order-invoices/")).toHaveLength(0);
+    expect(fp.calls.filter((c) => c === "POST /v1/purchase-order-invoices")).toHaveLength(0);
     expect(store.order.fleetpal.invoiceId).toBe("INTYPED");
   });
 
@@ -324,7 +336,8 @@ describe("⚠ every DB read is org-scoped — the service role bypasses RLS", ()
   it("reads the unit and the shop with this org's filter, and the order through the port with this org", async () => {
     const { rec, store, run } = setup();
     await run();
-    expect(rec.queries.map((q) => q.table).sort()).toEqual(["fleetpal_shops", "fleetpal_units", "memberships", "org_role_permissions"]);
+    // The gate's pre-write check (F#3) and the step both read the unit and the shop: the same org-filtered tables.
+    expect([...new Set(rec.queries.map((q) => q.table))].sort()).toEqual(["fleetpal_shops", "fleetpal_units", "memberships", "org_role_permissions"]);
     expectOrgScoped(rec, ORG);
     expect(new Set(store.reads)).toEqual(new Set([ORG]));
   });
@@ -357,7 +370,7 @@ describe("refusing rather than choosing", () => {
     const out = await run();
     expect(out.kind).toBe("unconfirmed");
     expect(out.kind === "unconfirmed" && out.detail).toContain("no_work_order_po");
-    expect(fp.calls.some((c) => c === "POST /v1/purchase-orders/")).toBe(false);
+    expect(fp.calls.some((c) => c === "POST /v1/purchase-orders")).toBe(false);
   });
 });
 
@@ -387,13 +400,45 @@ describe("what the runner is told", () => {
   });
 
   it("a 403 on the first create is refused with the vendor's detail, nothing recorded", async () => {
-    const { store, run } = setup({ faults: [{ when: "POST /v1/work-orders/", kind: "status", status: 403, body: { detail: "Access denied by policy work-orders" } }] });
+    const { store, run } = setup({ faults: [{ when: "POST /v1/work-orders", kind: "status", status: 403, body: { detail: "Access denied by policy work-orders" } }] });
     expect(await run()).toEqual({ kind: "refused", reason: "fleetpal_forbidden_403: Access denied by policy work-orders" });
     expect(store.recorded).toEqual([]);
   });
 
+  // Audit 2026-12-09 F#4: an outage in 360's own data is a wait, never a refusal that spends an attempt.
+  const RETRY = { kind: "retry_later", until: "2026-12-07T18:05:00.000Z", reason: "360_read_failed" };
+
+  it("a 360 table that does not answer, before anything was sent, is retried — not refused", async () => {
+    const { fp, run } = setup({ failing: "fleetpal_units" });
+    expect(await run()).toEqual(RETRY);
+    expect(writes(fp)).toEqual([]);
+  });
+
+  it("an approver's membership that cannot be read is retried, not refused as a missing permission", async () => {
+    const { fp, run } = setup({ failing: "memberships" });
+    expect(await run()).toEqual(RETRY);
+    expect(writes(fp)).toEqual([]);
+  });
+
+  it("an order port that throws is retried", async () => {
+    const { deps } = setup();
+    const broken: FleetpalWriteDeps = { ...deps, orders: { ...deps.orders, read: async () => { throw new Error("statement timeout"); } } };
+    expect(await runFleetpalWrite(broken, "fleetpal.open_work_order", { orgId: ORG, request: { repairWorkOrderId: ORDER_ID, runId: RUN, version: PLANNED } })).toEqual(RETRY);
+  });
+
+  it("bill storage that fails AFTER the work order went out is unconfirmed — never 'nothing went out'", async () => {
+    const { deps, fp } = setup();
+    let reads = 0;
+    // The pre-write check reads the file first (it is there); the attach step's read then fails.
+    const flaky: FleetpalWriteDeps = { ...deps, billFiles: { read: async (o, id) => (++reads === 1 ? deps.billFiles.read(o, id) : Promise.reject(new Error("storage 503"))) } };
+    const out = await runFleetpalWrite(flaky, "fleetpal.open_work_order", { orgId: ORG, request: { repairWorkOrderId: ORDER_ID, runId: RUN, version: PLANNED } });
+    expect(out.kind).toBe("unconfirmed");
+    expect(out.kind === "unconfirmed" && out.detail).toMatch(/^360_read_failed: bill file: storage 503/);
+    expect(writes(fp).length).toBeGreaterThan(0);
+  });
+
   it("a 5xx on a write is unconfirmed — it may have landed", async () => {
-    const { run } = setup({ faults: [{ when: "POST /v1/work-orders/", kind: "status", status: 502, body: null }] });
+    const { run } = setup({ faults: [{ when: "POST /v1/work-orders", kind: "status", status: 502, body: null }] });
     expect((await run()).kind).toBe("unconfirmed");
   });
 });
