@@ -72,7 +72,7 @@ export async function gatherRepairsFacts(d: RepairsGatherDeps, orgId: string, br
   const unitId = c.unitKind === "truck" ? c.vehicleId : c.trailerId;
   if (!unitId) return null;
   const truck = c.unitKind === "truck" ? await d.readTruck(orgId, unitId).catch(() => null) : null;
-  const unit: RepairsFacts["unit"] = { kind: c.unitKind, id: unitId, unitNumber: truck?.unitNumber ?? null };
+  const unit: RepairsFacts["unit"] = { kind: c.unitKind, id: unitId, unitNumber: truck?.unitNumber ?? null, driverId: truck?.driver?.id ?? null };
 
   const onTruck = async <T>(what: string, run: (vehicleId: string) => Promise<T | { unknownWhy: string }>): Promise<T | { unknownWhy: string }> =>
     c.unitKind === "trailer" ? { unknownWhy: NO_TRAILER_TRUCK } : orUnknown(what, () => run(unitId));

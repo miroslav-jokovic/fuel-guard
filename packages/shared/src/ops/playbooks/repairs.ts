@@ -1,0 +1,172 @@
+import { notifyDriverAction } from "../../driverMessagingContract.js";
+import type { BreakdownCloseReason, BreakdownEvent, BreakdownStatus } from "../../roadRepair/breakdownContract.js";
+import { definePlaybook, type OpsGateResult } from "../playbookContract.js";
+import { opsDataBlock, type OpsDecide } from "../worker.js";
+import { REPAIRS_DEFECT_WORDS_MAX, REPAIRS_PLAYBOOK_KEY, type RepairsCodeFact } from "./repairsSignals.js";
+import type { RepairsFacts } from "./repairsTools.js";
+
+/**
+ * The `repairs` playbook (REPAIR-WORKER-PLAN RW-R3, D-RW3 (3), D-RW12–D-RW14): one breakdown case is one run, and
+ * the worker decides the case's next step. The four outcomes are the plan's (§2):
+ *   can_wait      — the unit can keep working; the shop gets it on record (`fleetpal.create_issue`, once ruled) and
+ *                   the driver is told
+ *   shop_now      — it needs a shop today (RW-R4 picks the shop from RS6's ranked list)
+ *   tow           — it must not move (RW-R5 prepares the tow; always a person's approval, D-RW9)
+ *   not_a_repair  — the signal is not a repair (a sensor after a tire job, a lamp that cleared, a duplicate)
+ *
+ * ── HOW AN OUTCOME RIDES ON THE TURN'S ONE `decide` (W1's contract, no new engine kind) ──────────────────────
+ * `can_wait` and `not_a_repair` end the case's question, so they are `decide: legit` with that key — the harness
+ * already refuses a `legit` reason off the card's list (`runTurn.ts`). `shop_now` and `tow` are a PERSON's until
+ * RW-R4/RW-R5 build them, so they are `decide: escalate`, whose reason starts with the outcome's key; the escalation
+ * puts the case on the maintenance desk. Anything else — an escalate without a key, a `waiting`, a failed turn — is
+ * "a person decides", never read as `can_wait`. That asymmetry is the gate's (D-RW13): a wrong `can_wait` on a unit
+ * that needed a shop or a tow is the one error that strands a truck.
+ *
+ * ── WHAT IT READS PER CYCLE, AND PER TURN ─────────────────────────────────────────────────────────────────────
+ * The gate reads the case alone (one row and its events, `readBreakdown`): open and nobody has moved it on. The
+ * research facts (`RepairsFacts`, RW-R2) are read once per TURN by the runtime's `prepare`, never on a held cycle —
+ * three of their readers are fleet-wide (RW-R2 log), and a held run must cost nothing (D-ORC68).
+ *
+ * ── SHIPS SWITCHED OFF ─────────────────────────────────────────────────────────────────────────────────────
+ * No `ops_playbook_settings` row exists for `repairs`, the `roadrepair` module is off (D-RW18), and neither the
+ * runtime nor its run starter is in `opsRegistry.ts` (MAIN's file; the lines are in RW-R3's PR body).
+ */
+
+export const REPAIRS_OUTCOMES = ["can_wait", "shop_now", "tow", "not_a_repair"] as const;
+export type RepairsOutcome = (typeof REPAIRS_OUTCOMES)[number];
+/** The outcomes a turn closes the question with (`decide: legit`): the card's `legitReasons`. */
+export const REPAIRS_LEGIT_OUTCOMES = ["can_wait", "not_a_repair"] as const satisfies readonly RepairsOutcome[];
+/** The outcomes that hand the case to a person until RW-R4/RW-R5 (`decide: escalate`, reason starting with the key). */
+export const REPAIRS_HANDOFF_OUTCOMES = ["shop_now", "tow"] as const satisfies readonly RepairsOutcome[];
+
+/** What a turn's `decide` chose: an outcome, `person` (handed off without one), or `undecided` (no decision yet). */
+export type RepairsChoice = RepairsOutcome | "person" | "undecided";
+const HANDOFF_KEY = new RegExp(`^\\s*(${REPAIRS_HANDOFF_OUTCOMES.join("|")})\\b`);
+
+export function repairsChoiceOf(d: OpsDecide): RepairsChoice {
+  if (d.outcome === "legit") return (REPAIRS_LEGIT_OUTCOMES as readonly string[]).includes(d.reason) ? (d.reason as RepairsOutcome) : "person";
+  if (d.outcome === "escalate") return (HANDOFF_KEY.exec(d.reason)?.[1] as RepairsOutcome | undefined) ?? "person";
+  return "undecided";
+}
+
+export const REPAIRS_HOLDS = ["person_on_it"] as const;
+export type RepairsHold = (typeof REPAIRS_HOLDS)[number];
+export const REPAIRS_HOLD_LABELS: Readonly<Record<RepairsHold, string>> = {
+  person_on_it: "Somebody already moved this case on (a shop chosen, the driver sent, or in repair)",
+};
+
+/** One signal on the case, in words the model reads (the `the_case` tool). */
+export interface RepairsCaseSignal {
+  at: string;
+  /** `opened_from` of the event: stop_lamp, dvir, tire_worker, driver_app, unit_page … */
+  origin: string;
+  words: string;
+}
+
+/** The case as the gate and the `the_case` tool read it — 0681's row and its events, nothing else. */
+export interface RepairsCaseFacts {
+  found: boolean;
+  status: BreakdownStatus | null;
+  closeReason: BreakdownCloseReason | null;
+  unitKind: "truck" | "trailer" | null;
+  openedAt: string | null;
+  openedFrom: string | null;
+  /** The problem chips somebody chose (`roadRepair/chips.ts`); empty until somebody says. */
+  chips: readonly string[];
+  /** Words a person or the driver typed (0681 caps them at 500): outside text, shown in a data block. */
+  note: string | null;
+  canMove: boolean | null;
+  loaded: boolean | null;
+  hazmat: boolean | null;
+  reeferRunning: boolean | null;
+  signals: readonly RepairsCaseSignal[];
+}
+
+/** A run's facts: the case (every cycle) and the research (once per turn; null before `prepare`, or if it failed). */
+export interface RepairsRunFacts {
+  case: RepairsCaseFacts;
+  research: RepairsFacts | null;
+}
+
+export const REPAIRS_CASE_NOT_FOUND: RepairsCaseFacts = {
+  found: false, status: null, closeReason: null, unitKind: null, openedAt: null, openedFrom: null, chips: [], note: null,
+  canMove: null, loaded: null, hazmat: null, reeferRunning: null, signals: [],
+};
+
+type SignalPayload = { opened_from?: string; signal?: { at?: string; facts?: Record<string, unknown> } };
+
+/** What one `opened`/`signal` event says, in words. Our own figures are words; anybody's typing is a data block. */
+function signalWords(facts: Record<string, unknown> | undefined): string {
+  if (!facts || Object.keys(facts).length === 0) return "reported, with no detail recorded";
+  const codes = Array.isArray(facts.codes) ? (facts.codes as RepairsCodeFact[]) : [];
+  if (codes.length > 0) {
+    const maker = codes.filter((c) => c.makerSpecific || !c.description).length;
+    const omitted = typeof facts.codesOmitted === "number" ? facts.codesOmitted : 0;
+    return `red STOP lamp with ${codes.length + omitted} fault code(s), ${maker} of the kept ones maker-specific (read fault_codes)`;
+  }
+  if (typeof facts.defect === "string") return `DVIR defect: ${opsDataBlock("driver", facts.defect.slice(0, REPAIRS_DEFECT_WORDS_MAX))}`;
+  if (typeof facts.kind === "string") {
+    const rest = Object.entries(facts)
+      .filter(([k, v]) => k !== "kind" && v !== null && ["number", "string", "boolean"].includes(typeof v))
+      .map(([k, v]) => `${k.replace(/_/g, " ")} ${String(v)}`);
+    return `tire hand-off: ${facts.kind.replace(/_/g, " ")}${rest.length ? ` (${rest.join(", ")})` : ""}`;
+  }
+  return "reported, with detail this worker does not read";
+}
+
+/** The case's signals, oldest first, from its `opened` and `signal` events. */
+export function repairsCaseSignals(events: readonly BreakdownEvent[]): RepairsCaseSignal[] {
+  return events
+    .filter((e) => e.kind === "opened" || e.kind === "signal")
+    .map((e) => {
+      const p = e.payload as SignalPayload;
+      return { at: p.signal?.at ?? e.at, origin: p.opened_from ?? (e.policy ? "detector" : "person"), words: signalWords(p.signal?.facts) };
+    });
+}
+
+const FIXED_CLOSES: readonly (BreakdownCloseReason | null)[] = ["repaired_on_road", "repaired_in_shop", "towed_in"];
+
+/** Is the case's question gone? Closed after a repair or a tow (GREEN), closed otherwise or gone (GRAY). */
+export function repairsResolved(f: RepairsRunFacts): "fixed" | "not_a_problem" | null {
+  if (!f.case.found) return "not_a_problem";
+  if (f.case.status !== "closed") return null;
+  return FIXED_CLOSES.includes(f.case.closeReason) ? "fixed" : "not_a_problem";
+}
+
+/** Act while the case is open and nobody has moved it on; a person (or RW-R4) moving it is the run's end. */
+function gate(f: RepairsRunFacts): OpsGateResult<RepairsHold> {
+  return f.case.status === "open" ? { act: true } : { hold: "person_on_it" };
+}
+
+export const repairsPlaybook = definePlaybook<RepairsRunFacts, RepairsHold>({
+  key: REPAIRS_PLAYBOOK_KEY,
+  label: "Road repairs",
+  version: 1,
+  signals: ["breakdowns"],
+  // The case is our own table, read at the decision: no feed to go stale. The research facts carry each source's own
+  // time and the tools say "too old" or "unknown" in words (D-RW12); none is a gate fact.
+  facts: [],
+  holdReasons: REPAIRS_HOLDS,
+  holdLabels: REPAIRS_HOLD_LABELS,
+  gate,
+  // The driver message is the only action until MAIN rules `fleetpal.create_issue`'s contract (RW-R3 step log).
+  actions: [notifyDriverAction.key],
+  // One decision per run: a new signal on the case starts a new run (the run starter's source is the case's
+  // version of the moment), so a run never loops on its own case.
+  recheckAfterMin: 30,
+  // A turn that cannot decide plans nothing (the code rule has no opinion on a repair), waits, and on its second
+  // cycle is `attempts_exhausted`: the case goes to a person. A guess is never the fallback.
+  maxAttempts: 1,
+  // ESTIMATE until the maintenance manager sets it (Q-RW5): a case nobody took in an hour is the fleet manager's.
+  escalation: [{ afterMin: 60, toRole: "fleet_manager" }],
+  caseCategory: "maintenance",
+  severityOf: () => "high",
+  weeklyReport: { metrics: ["cases_by_outcome", "handed_to_person", "can_wait_issues", "driver_messages"] },
+  limits: {
+    // One message per decision, and a unit has one open case (0681): two a day is a second signal on a new case.
+    perDriverPerDay: 2,
+    // ESTIMATE: M7 counted 30 stop-lamp episodes and 51 open DVIRs in 30 days on the fleet — a handful a day. Past 60
+    // in a day is a detector bug, and the engine holds rather than counts on (OWASP ASI08).
+    perOrgPerDay: 60,
+  },
+});

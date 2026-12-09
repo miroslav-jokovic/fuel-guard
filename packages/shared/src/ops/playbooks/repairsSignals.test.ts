@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { REPAIRS_FACTS_BUDGET_BYTES, REPAIRS_POLICY, REPAIRS_WARNING_KINDS, signalOfWarning, type RepairsWarning } from "./repairsSignals.js";
+import { REPAIRS_DEFECT_WORDS_MAX, REPAIRS_FACTS_BUDGET_BYTES, REPAIRS_POLICY, REPAIRS_WARNING_KINDS, signalOfWarning, type RepairsWarning } from "./repairsSignals.js";
 
 const warning = (over: Partial<RepairsWarning> = {}): RepairsWarning => ({
   id: "00000000-0000-4000-8000-000000000001",
@@ -62,6 +62,13 @@ describe("repairs detectors — which warnings are a signal (RW-R1b, D-RW15)", (
     expect(bytes).toBeLessThanOrEqual(REPAIRS_FACTS_BUDGET_BYTES);
     expect(s.facts.codes!.length + s.facts.codesOmitted!).toBe(200);
     expect(s.facts.codesOmitted).toBeGreaterThan(0);
+  });
+
+  it("a DVIR defect keeps the driver's words, cut to REPAIRS_DEFECT_WORDS_MAX; a lamp never carries a defect", () => {
+    expect(signalOfWarning(warning({ kind: "dvir_open", label: "  air leak at left rear brake chamber " }))?.facts).toEqual({ defect: "air leak at left rear brake chamber" });
+    expect(signalOfWarning(warning({ kind: "dvir_open", label: "x".repeat(REPAIRS_DEFECT_WORDS_MAX + 50) }))?.facts.defect).toHaveLength(REPAIRS_DEFECT_WORDS_MAX);
+    expect(signalOfWarning(warning({ kind: "dvir_open", label: "   " }))?.facts).toEqual({});
+    expect(signalOfWarning(warning({ label: "Stop lamp" }))?.facts).not.toHaveProperty("defect");
   });
 
   it("a truck DVIR defect opens from dvir on the truck; a trailer defect on the trailer", () => {
