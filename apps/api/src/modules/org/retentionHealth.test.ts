@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Env } from "../../env.js";
 import type { RetentionRule } from "./dataRetentionRule.js";
 import { RETENTION_RULES } from "./dataRetentionPolicy.js";
 import {
@@ -12,6 +11,7 @@ import {
   tableState,
 } from "./retentionHealth.js";
 import { createSupabaseRecorder } from "../../testing/supabaseRecorder.js";
+import { testEnv } from "../../testing/testEnv.js";
 
 /** DSW-F0 (DISPATCH-WORKERS-PLAN D-DSW75): the oldest row of a table that must keep up, against its window. */
 const NOW = Date.parse("2026-12-09T12:00:00Z");
@@ -26,7 +26,7 @@ const rule: RetentionRule = {
   why: "test",
 };
 const iso = (ms: number) => new Date(ms).toISOString();
-const env = {} as Env;
+const env = testEnv();
 
 describe("tableState", () => {
   it("an empty table is ok", () => expect(tableState(rule, null, NOW)).toBe("ok"));
