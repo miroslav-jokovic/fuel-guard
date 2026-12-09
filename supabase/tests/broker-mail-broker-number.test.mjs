@@ -1,14 +1,15 @@
 // Silvicom 360 — broker mail finds the load by the broker's own number, and every message gets a kind
-// (migration 0749, BROKER-MAIL-WORKER-PLAN BMW-1 + BMW-2).
+// (migrations 0749 + 0750, BROKER-MAIL-WORKER-PLAN BMW-1 + BMW-2).
 //
 // Why each setup choice:
 //   · Migrations run up to 0748 first, rows are seeded the way the reader stored them in its first live
-//     day (no kind, unmatched), and only then 0749 runs: its one-time re-match is the thing under test,
+//     day (no kind, unmatched), and only then 0749 + 0750 run: their one-time backfill and re-match is the thing under test,
 //     and it only sees rows that existed before it.
 //   · New messages are then recorded AS mail_gateway (`set role`), the gateway's real login, so a match
 //     that worked only because the test ran as the superuser fails.
 //   · Each load joins its McLeod movements on `loads.ref = order_id`, as on production (measured
-//     2026-12-09), and the broker's number sits in `blnum`.
+//     2026-12-09). The broker's number sits in the movement's `blnum`, and 0749 copies it once into
+//     `loads.broker_ref`, which the matcher reads. The raw mirror is never read by the door.
 //
 // Run:  node supabase/tests/broker-mail-broker-number.test.mjs
 import { PGlite } from "@electric-sql/pglite";
@@ -72,11 +73,12 @@ await db.exec(`
   insert into auth.users (id, email) values ('${ANN}', 'ann@carrier.com');
   insert into memberships (org_id, user_id, role) values ('${ORG}', '${ANN}', 'dispatcher');
   insert into tms_dispatchers (org_id, provider, external_id, user_id, is_system, is_active) values ('${ORG}', 'mcleod', 'ann', '${ANN}', false, true);
-  insert into loads (id, org_id, ref) values
-    ('${L(1)}', '${ORG}', '0139449'), ('${L(2)}', '${ORG}', '0139450'), ('${L(3)}', '${ORG}', '0139451'),
-    ('${L(4)}', '${ORG}', '0139452'), ('${L(5)}', '${ORG}', '0139453'), ('${L(9)}', '${OTHER}', '0139499');
+  insert into loads (id, org_id, ref, source, provider, external_id, consignee_ref) values
+    ('${L(1)}', '${ORG}', '0139449', 'tms', 'mcleod', 'TMS:1', null), ('${L(2)}', '${ORG}', '0139450', 'tms', 'mcleod', 'TMS:2', null),
+    ('${L(3)}', '${ORG}', '0139451', 'tms', 'mcleod', 'TMS:3', 'SA23976460'), ('${L(4)}', '${ORG}', '0139452', 'tms', 'mcleod', 'TMS:4', null),
+    ('${L(5)}', '${ORG}', '0139453', 'tms', 'mcleod', 'TMS:5', null), ('${L(9)}', '${OTHER}', '0139499', 'tms', 'mcleod', 'TMS:9', null);
   -- Dated at insert: an update trigger would stamp updated_at = now() again.
-  insert into loads (id, org_id, ref, updated_at) values ('${L(6)}', '${ORG}', '0100001', now() - interval '60 days');
+  insert into loads (id, org_id, ref, source, provider, external_id, updated_at) values ('${L(6)}', '${ORG}', '0100001', 'tms', 'mcleod', 'TMS:6', now() - interval '60 days');
   insert into mcleod_dispatch_movements (org_id, company_id, movement_id, order_id, blnum, consignee_refno) values
     ('${ORG}', 'TMS', 'm1', '0139449', '577927764', null),
     ('${ORG}', 'TMS', 'm1b', '0139449', '577927764', null),
@@ -156,6 +158,10 @@ ok("a marketing sub-domain is system mail", rows["<n9>"].kind === "system");
 
 // ── 3. the door stays closed ──────────────────────────────────────────────────────────────────────
 console.log("\nthe door");
+ok("the backfill copied the broker's number onto the load, and never into bol_number (BOL tie-out stays honest)",
+  (await one(`select broker_ref, bol_number from loads where id = '${L(1)}'`)).broker_ref === "577927764"
+  && (await one(`select count(*)::int n from loads where bol_number is not null`)).n === 0);
+ok("a load idle for 45 days is not backfilled", (await one(`select broker_ref from loads where id = '${L(6)}'`)).broker_ref === null);
 ok("mail_gateway cannot call the matcher directly", (await gw(`select * from mailgw_match_loads('${ORG}', '{577927764}')`)).error === "42501");
 for (const fn of ["mailgw_match_loads(uuid,text[])", "broker_mail_kind(text,text,boolean)"]) {
   const who = await one(`select has_function_privilege('anon', '${fn}', 'execute') a, has_function_privilege('authenticated', '${fn}', 'execute') u`);

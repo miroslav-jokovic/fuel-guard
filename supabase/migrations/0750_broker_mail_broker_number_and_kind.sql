@@ -6,8 +6,10 @@
 -- ("C.H. Robinson Load# 576832035"). 0738/0748 compared it with OUR order (`loads.ref`, "0139449"), an
 -- empty `pickup_number`, the consignee reference and stop POs. McLeod keeps the broker's number in the
 -- order's `blnum`, mirrored on 13,089 of 13,134 movements of the last 30 days (F10). Matched against the
--- stored subjects, it links 1,750 messages (F11). A load joins its movements on `loads.ref = order_id`
--- (measured 2026-12-09: 13,475 of 13,475 recent loads; `external_id` is "TMS:<n>", not the order).
+-- stored subjects, it links 1,750 messages (F11).
+--
+-- The broker's number is `loads.broker_ref`, added and backfilled by 0749 (why there and not `bol_number`: its
+-- header). The matcher reads only `loads`, never the raw mirror.
 --
 -- Order (D-BMW3): the broker's number (`blnum`), then McLeod's consignee reference, and only when neither
 -- finds a load, 0748's four references. A broker number that names one load wins even when a short token
@@ -43,11 +45,6 @@
 --   · The block writes only the match and the kind. A thread's state, its answer and its texts are
 --     untouched.
 
-create index if not exists idx_mcleod_moves_org_norm_blnum
-  on public.mcleod_dispatch_movements (org_id, (upper(regexp_replace(coalesce(blnum, ''), '[^A-Za-z0-9]', '', 'g'))));
-create index if not exists idx_mcleod_moves_org_norm_consignee
-  on public.mcleod_dispatch_movements (org_id, (upper(regexp_replace(coalesce(consignee_refno, ''), '[^A-Za-z0-9]', '', 'g'))));
-
 alter table public.broker_mail_messages add column if not exists kind text
   check (kind in ('load', 'system', 'auto_reply', 'offer', 'other'));
 
@@ -57,17 +54,15 @@ as $$
 begin
   loads := '{}'; hits := '{}';
   if cardinality(p_tokens) = 0 then return; end if;
-  -- 1. The broker's number and McLeod's consignee reference, through the order's movements.
-  select coalesce(array_agg(distinct l.id), '{}'), coalesce(array_agg(distinct t.tok), '{}') into loads, hits
+  -- 1. The broker's own number, then McLeod's consignee reference.
+  select coalesce(array_agg(distinct t.load_id), '{}'), coalesce(array_agg(distinct t.tok), '{}') into loads, hits
     from (
-      select m.order_id, upper(regexp_replace(coalesce(m.blnum, ''), '[^A-Za-z0-9]', '', 'g')) from public.mcleod_dispatch_movements m
-       where m.org_id = p_org and upper(regexp_replace(coalesce(m.blnum, ''), '[^A-Za-z0-9]', '', 'g')) = any (p_tokens)
+      select l.id, upper(regexp_replace(coalesce(l.broker_ref, ''), '[^A-Za-z0-9]', '', 'g')) from public.loads l
+       where l.org_id = p_org and upper(regexp_replace(coalesce(l.broker_ref, ''), '[^A-Za-z0-9]', '', 'g')) = any (p_tokens) and l.updated_at > now() - interval '45 days'
       union all
-      select m.order_id, upper(regexp_replace(coalesce(m.consignee_refno, ''), '[^A-Za-z0-9]', '', 'g')) from public.mcleod_dispatch_movements m
-       where m.org_id = p_org and upper(regexp_replace(coalesce(m.consignee_refno, ''), '[^A-Za-z0-9]', '', 'g')) = any (p_tokens)
-    ) t(order_id, tok)
-    join public.loads l on l.org_id = p_org and upper(regexp_replace(coalesce(l.ref, ''), '[^A-Za-z0-9]', '', 'g')) = upper(regexp_replace(coalesce(t.order_id, ''), '[^A-Za-z0-9]', '', 'g'))
-   where l.updated_at > now() - interval '45 days';
+      select l.id, upper(regexp_replace(coalesce(l.consignee_ref, ''), '[^A-Za-z0-9]', '', 'g')) from public.loads l
+       where l.org_id = p_org and upper(regexp_replace(coalesce(l.consignee_ref, ''), '[^A-Za-z0-9]', '', 'g')) = any (p_tokens) and l.updated_at > now() - interval '45 days'
+    ) t(load_id, tok);
   if cardinality(loads) > 0 then return; end if;
   -- 2. 0748's four references, unchanged.
   select coalesce(array_agg(distinct m.load_id), '{}'), coalesce(array_agg(distinct m.tok), '{}') into loads, hits
@@ -141,7 +136,7 @@ begin
     select coalesce(array_agg(distinct k order by k), '{}') into v_asks
       from jsonb_array_elements_text(case when jsonb_typeof(e->'ask_kinds') = 'array' then e->'ask_kinds' else '[]'::jsonb end) k
      where k in ('eta', 'location', 'tracking_link', 'appointment', 'pod', 'delay_reason', 'other');
-    -- 0749: the broker's own number first (BROKER-MAIL-WORKER-PLAN D-BMW3), in `mailgw_match_loads`.
+    -- 0750: the broker's own number first (BROKER-MAIL-WORKER-PLAN D-BMW3), in `mailgw_match_loads`.
     select m.loads, m.hits into v_loads, v_hits from public.mailgw_match_loads(v_org, v_tokens) m;
 
     insert into public.broker_mail_messages
