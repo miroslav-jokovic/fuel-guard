@@ -215,6 +215,32 @@ describe("rankRepairShops — the two questions (§6.3)", () => {
     const ok = run({ shops: [used], history: hist, hazmat: true, claims: [claim(used.id, { claim: "hazmat_ok", value: true })] });
     expect(ok.candidates[0]!.group).toBe("used_before");
   });
+
+  it("a doubt asks but keeps the earned group: order inside call_first and the ladder both read it", () => {
+    const used = shop({ miles: 20, displayName: "Used" });
+    const chain = shop({ miles: 2, kind: "chain_store", displayName: "Chain" });
+    const near = place({ miles: 1, name: "Overture near" });
+    const listed = shop({ miles: 0.5, displayName: "Listed" }); // FleetPal store, no history for brakes: earned call_first
+    const hist = new Map([history(used.fleetpalLocationId!, [["013", 2]])]);
+    const r = run({ shops: [used, chain, listed], places: [near], history: hist, hazmat: true });
+    expect(r.candidates.map((c) => [c.group, c.earnedGroup, c.name])).toEqual([
+      ["call_first", "used_before", "Used"],
+      ["call_first", "chain", "Chain"],
+      ["call_first", "other", "Overture near"],
+      ["call_first", "call_first", "Listed"],
+    ]);
+    expect([r.usedBefore, r.vouched]).toEqual([1, 3]);
+    expect(ladderSatisfied(r)).toBe(true);
+    const plain = run({ shops: [used, chain, listed], places: [near], history: hist });
+    expect(plain.candidates.map((c) => c.group === c.earnedGroup)).toEqual([true, true, true, true]);
+  });
+
+  it("a doubted used-before shop with a comeback still sorts after one without", () => {
+    const back = shop({ miles: 1, displayName: "Back" });
+    const clean = shop({ miles: 9, displayName: "Clean" });
+    const hist = new Map([history(back.fleetpalLocationId!, [["013", 2, 1]]), history(clean.fleetpalLocationId!, [["013", 1]])]);
+    expect(run({ shops: [back, clean], history: hist, hazmat: true }).candidates.map((c) => c.name)).toEqual(["Clean", "Back"]);
+  });
 });
 
 describe("rankRepairShops — chips with their own rules", () => {
