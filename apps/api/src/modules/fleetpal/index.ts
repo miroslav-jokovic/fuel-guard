@@ -104,6 +104,10 @@ export { readBillMatchBase, billMatchSources, type BillMatchBase } from "./bills
 export {
   VMRS_CODE, componentChoices, pickComponent, readComponentChoices, readJobComponents, type ComponentChoice, type ComponentPick,
 } from "./bills/vmrsPick.js";
+// RW-B3: the bill-run opener lane M's mover calls, D-RW35's bill bytes for lane F, and the mover's schedule.
+export { openRepairBillRun, recordBillMail, type RecordedBillMail } from "./bills/billMails.js";
+export { readBillBytes, type BillBytes } from "./bills/billBytes.js";
+export { startBillIntakeScheduler, runBillIntake, type BillIntakeDeps } from "./bills/billIntakeScheduler.js";
 export { labelRepairs } from "./componentLabels.js";
 export {
   sweepRepairRecord,
