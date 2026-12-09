@@ -324,7 +324,8 @@ describe("⚠ every DB read is org-scoped — the service role bypasses RLS", ()
   it("reads the unit and the shop with this org's filter, and the order through the port with this org", async () => {
     const { rec, store, run } = setup();
     await run();
-    expect(rec.queries.map((q) => q.table).sort()).toEqual(["fleetpal_shops", "fleetpal_units", "memberships", "org_role_permissions"]);
+    // The gate's pre-write check (F#3) and the step both read the unit and the shop: the same org-filtered tables.
+    expect([...new Set(rec.queries.map((q) => q.table))].sort()).toEqual(["fleetpal_shops", "fleetpal_units", "memberships", "org_role_permissions"]);
     expectOrgScoped(rec, ORG);
     expect(new Set(store.reads)).toEqual(new Set([ORG]));
   });

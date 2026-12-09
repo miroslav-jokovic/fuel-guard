@@ -7,10 +7,10 @@
 // RW-F1w (D-RW51) registers `fleetpal.open_work_order` in `opsExecutors` (opsRegistry.ts) over the ports in
 // `fleetpalWritePorts.ts`. The `repair_work_orders` playbook is in Watch until a person raises it, so Shadow asks
 // `precheck` and never `execute`; no FleetPal write is sent before RB1 + RB8 + the owner's look at each request (RW-F0).
-import { FLEETPAL_ORDER_WRITE_ACTIONS, fleetpalWriteRequestSchema, type FleetpalOrderWriteAction } from "@silvicom/shared";
+import { FLEETPAL_ORDER_WRITE_ACTIONS, type FleetpalOrderWriteAction } from "@silvicom/shared";
 import {
   gateFleetpalIssue,
-  proveApproval,
+  gateFleetpalWrite,
   runFleetpalIssue,
   runFleetpalWrite,
   type FleetpalIssueDeps,
@@ -45,16 +45,12 @@ export function fleetpalWriteExecutors(deps: FleetpalWriteDeps): Readonly<Record
   for (const action of FLEETPAL_ORDER_WRITE_ACTIONS) {
     out[action] = {
       execute: async (a) => opsExecutionOfFleetpalWrite(await runFleetpalWrite(deps, action, { orgId: a.orgId, request: a.request })),
-      // D-ORC110: Shadow asks the same gate without writing — the order exists, is approved, and the org is connected.
+      // D-ORC110 / audit F#3: Shadow asks the write's own gate — the order, its approval proof (D-RW41), every
+      // pre-write refusal in 360's data — then the org's connection, and writes nothing. One gate, so Shadow measures
+      // `on`'s policy and never a shorter one.
       precheck: async (a) => {
-        const parsed = fleetpalWriteRequestSchema.safeParse(a.request);
-        if (!parsed.success) return "bad_request";
-        const order = await deps.orders.read(a.orgId, parsed.data.repairWorkOrderId);
-        if (!order) return "order_not_found";
-        if (order.status !== "approved" && order.status !== "in_fleetpal") return `order_not_approved: ${order.status}`;
-        // The same proof the write asks (D-RW41), read-only: Shadow measures `on`'s policy, not a shorter one.
-        const approval = await proveApproval(deps, a.orgId, parsed.data);
-        if (!approval.ok) return approval.reason;
+        const gate = await gateFleetpalWrite(deps, action, { orgId: a.orgId, request: a.request });
+        if (!gate.ok) return gate.reason;
         return (await deps.writerFor(a.orgId)) ? null : "fleetpal_not_connected";
       },
     };
@@ -69,7 +65,8 @@ export function fleetpalWriteExecutors(deps: FleetpalWriteDeps): Readonly<Record
 export function fleetpalIssueExecutor(deps: FleetpalIssueDeps): OpsActionExecutor {
   return {
     execute: async (a) => opsExecutionOfFleetpalWrite(await runFleetpalIssue(deps, { orgId: a.orgId, request: a.request })),
-    // D-ORC110: Shadow asks the write's own gate — the case, its approval proof, the org's connection — and writes nothing.
+    // D-ORC110: Shadow asks the write's own gate — the case, its approval proof, its words, component, priority and
+    // FleetPal unit (F#3), the org's connection — and writes nothing.
     precheck: async (a) => {
       const gate = await gateFleetpalIssue(deps, a.orgId, a.request);
       if (!gate.ok) return gate.reason;
