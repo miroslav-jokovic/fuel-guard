@@ -96,6 +96,8 @@ export const RETENTION_RULES: RetentionRule[] = [
     table: "api_key_usage_daily", timeColumn: "day", keepDays: 400, strategy: "timeSlice", orgScoped: true,
     why: "API token call/refusal counts for the Activity tab; 400 days answers 'last quarter'. The audit rows (meta.api_key_id) keep the acts.",
   },
+  // Broker-mail email text (0751, D-BMW4): the sender's own words of mail about our loads; its envelope outlives it.
+  { table: "broker_mail_bodies", timeColumn: "stored_at", keepDays: 7, strategy: "id", orgScoped: true, why: "Email text of broker mail about our loads is kept seven days (D-BMW4, owner 2026-12-09: loads last 1–7 days)." },
   {
     /** The mail gateway's run log (0643): one row a minute — the heartbeat and the measure week's counts. */
     table: "mail_gateway_cycles",

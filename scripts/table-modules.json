@@ -4193,6 +4193,17 @@
         "why": "LUMPER-REVISED-RC-PLAN D-LRC6 (0624): one row per org per weekday the reminder runs, about 260 a year per carrier. The record that a morning's reminder went and to how many, so no window."
       }
     },
+    "broker_mail_bodies": {
+      "module": "broker-mail",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": 7,
+        "partition": null,
+        "budget_rows_per_day": 1500,
+        "why": "new in 0751 (2026-12-09, BROKER-MAIL-WORKER-PLAN D-BMW4): the email text of a broker message about one of our loads; about 700 external non-noise messages a day were measured, 25-50% of them about a load once matching runs, budgeted 1,500. Pruned at 7 days from stored_at."
+      }
+    },
     "broker_mail_messages": {
       "module": "broker-mail",
       "layer": "core",
