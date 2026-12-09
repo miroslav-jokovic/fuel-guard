@@ -405,15 +405,6 @@ describe("the single actions", () => {
     expect(await run("fleetpal.create_job", { repairWorkOrderId: ORDER_ID, runId: RUN, version: PLANNED, lineIndex: 0 })).toEqual({ kind: "refused", reason: "no_fleetpal_work_order_yet" });
   });
 
-  it("create_issue writes one issue on the unit and finds it again by its marker", async () => {
-    const { fp, run } = setup();
-    const first = await run("fleetpal.create_issue");
-    expect(first).toMatchObject({ kind: "done", ids: { issueId: fp.issues[0]!.id } });
-    expect(fp.issues[0]).toMatchObject({ unit: "UN01", component: "cmpBrake", priority: "LOW", name: "Replace brake chamber" });
-    await run("fleetpal.create_issue");
-    expect(fp.issues).toHaveLength(1);
-  });
-
   it("an attach, a complete or an invoice for an order with no bill is refused", async () => {
     const { run } = setup({ order: approvedBillOrder({ bill: null }) });
     for (const a of ["fleetpal.attach_invoice_file", "fleetpal.complete_work_order", "fleetpal.create_invoice"] as const) {

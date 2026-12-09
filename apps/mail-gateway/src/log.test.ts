@@ -20,6 +20,16 @@ describe("logs carry counts and error classes only (§6 Logs)", () => {
     expect(errorClass(named)).toBe("MailboxRefused");
   });
 
+  it("names the runtime's own failures — a timed-out call, a failed fetch, a database error — and still never a message", async () => {
+    let timedOut: unknown;
+    try { await new Promise((_, rej) => { const s = AbortSignal.timeout(1); s.addEventListener("abort", () => rej(s.reason)); }); } catch (e) { timedOut = e; }
+    expect(errorClass(timedOut)).toBe("CallTimedOut");
+    expect(errorClass(new TypeError("fetch failed"))).toBe("NetworkFailed");
+    expect(errorClass(Object.assign(new Error("relation x of ann@carrier.com"), { name: "PostgresError" }))).toBe("DatabaseFailed");
+    expect(errorClass(Object.assign(new Error("write CONNECTION_CLOSED db.example:6543"), { code: "CONNECTION_CLOSED" }))).toBe("DatabaseFailed");
+    expect(errorClass(new TypeError("x is not a function"))).toBe("Unexpected");
+  });
+
   it("an opened canary prints the bare alarm word the metric filter watches", () => {
     const lines: string[] = [];
     const orig = console.log;

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { fleetpalWriteRequestSchema, type FleetpalWriteAction } from "@silvicom/shared";
+import { fleetpalWriteRequestSchema, type FleetpalOrderWriteAction } from "@silvicom/shared";
 import type { Env } from "../../../env.js";
 import { FleetpalClient } from "../client.js";
 import { getApiKey } from "../credentials.js";
@@ -10,7 +10,6 @@ import {
   ensureAttachment,
   ensureCompleted,
   ensureInvoice,
-  ensureIssue,
   ensureJob,
   ensureJobs,
   ensurePurchaseOrder,
@@ -50,7 +49,7 @@ const OPEN_FOR_WRITES = new Set(["approved", "in_fleetpal"]);
 
 export async function runFleetpalWrite(
   deps: FleetpalWriteDeps,
-  action: FleetpalWriteAction,
+  action: FleetpalOrderWriteAction,
   call: { orgId: string; request: unknown },
 ): Promise<FleetpalWriteOutcome> {
   const parsed = fleetpalWriteRequestSchema.safeParse(call.request);
@@ -92,9 +91,6 @@ export async function runFleetpalWrite(
       case "fleetpal.complete_work_order":
         if (!order.bill) return { kind: "refused", reason: "order_has_no_bill: only a billed repair is known to be done" };
         await ensureCompleted(run);
-        break;
-      case "fleetpal.create_issue":
-        await ensureIssue(run);
         break;
       case "fleetpal.open_work_order":
         // D-RW24's composite, in the order a person types it today: work order, its jobs, the store's purchase
