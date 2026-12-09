@@ -38,6 +38,7 @@ export function jobLineStop(order: RepairOrderForFleetpal, lineIndex: number): s
   return null;
 }
 
+export const BILL_IS_A_CREDIT = "bill_is_a_credit: FleetPal takes a credit as its own CREDIT purchase order, which 360 does not write — a person enters it";
 export const BILL_ON_OWN_SHOP = "bill_on_own_shop_order: a vendor bill needs a vendor work order";
 
 export interface PreflightDeps {
@@ -65,6 +66,11 @@ export async function preflightFleetpalWrite(deps: PreflightDeps, orgId: string,
     }
     const bill = order.bill;
     if (bill && order.workPlace !== "vendor") return BILL_ON_OWN_SHOP;
+    // A credit (a negative bill) is not an invoice on a work order's purchase order: the spec raises it as its own
+    // CREDIT purchase order holding one CREDIT invoice with a POSITIVE amount (`PurchaseOrderRequest.type`,
+    // `POInvoice.type`). Lane F writes no credit order, so it is refused by name before FleetPal (audit F#13), never
+    // left to the invoice schema's `nonnegative` to fail as a generic error mid-run.
+    if (bill && bill.amount < 0) return BILL_IS_A_CREDIT;
     if (bill && !(await read360("bill file", () => deps.billFiles.read(orgId, bill.documentSourceId)))) return "bill_file_missing";
   } catch (e) {
     if (e instanceof WriteStop) return e.reason;
