@@ -18,6 +18,7 @@ import { getOrComputeRoute, type RouteGeometry } from "./routeGeometry.js";
 import { breakFuelAdvice } from "@silvicom/shared";
 import { HereUnavailableError, NoHereKeyError } from "../../lib/here.js";
 import { geocodeAddress } from "./geocode.js";
+import { fetchAllPagedIn } from "../../lib/paging.js";
 import { loadSamsaraToken } from "../samsara/lib/samsaraToken.js";
 import { makeSamsaraFetcher, makeSamsaraHosFetcher } from "../samsara/lib/samsara.js";
 import { hereReverseGeocodeState } from "../../lib/hereGeocode.js";
@@ -276,17 +277,26 @@ export async function solveOnRoute(admin: SupabaseClient, env: Env, orgId: strin
   const cutoffIso = new Date(now0 - lookbackHours * 3_600_000).toISOString();
   const historyByStation = new Map<string, { net: number | null; posted: number | null; observedAtMs: number }[]>();
   const latestByStation = new Map<string, { net: number | null; at: string }>();
-  for (let i = 0; i < candidateIds.length; i += 200) {
-    const part = candidateIds.slice(i, i + 200);
-    const { data: priceRows } = await admin
-      .from("fuel_prices").select("station_id, net_price, posted_price, observed_at").eq("org_id", orgId).eq("product", "diesel")
-      .in("station_id", part).gte("observed_at", cutoffIso).order("observed_at", { ascending: false });
-    for (const pr of (priceRows ?? []) as Array<{ station_id: string; net_price: number | string | null; posted_price: number | string | null; observed_at: string }>) {
-      const net = pr.net_price != null ? Number(pr.net_price) : null;
-      const posted = pr.posted_price != null ? Number(pr.posted_price) : null;
-      (historyByStation.get(pr.station_id) ?? historyByStation.set(pr.station_id, []).get(pr.station_id)!).push({ net, posted, observedAtMs: Date.parse(pr.observed_at) });
-      if (!latestByStation.has(pr.station_id)) latestByStation.set(pr.station_id, { net, at: pr.observed_at }); // rows are observed_at DESC
-    }
+  // Paged per chunk of stations: 200 stations × 21 days of KEPT daily reports (0245) is ~4,000 rows, and
+  // PostgREST returns 1,000, so the unpaged read silently kept only the newest ~5 days of each chunk's
+  // history (2026-12-09; the Truck Stops listing lost its prices outright to the same ceiling —
+  // `stationPriceReads.ts`). `id` breaks the observed_at ties a daily report is made of (every row of one
+  // report shares its Effective Date), so a page boundary never skips or repeats a row. Within a chunk the
+  // rows stay observed_at DESC, and a station lives in one chunk, so its first row is still its latest.
+  const priceRows = await fetchAllPagedIn<{ station_id: string; net_price: number | string | null; posted_price: number | string | null; observed_at: string }>(
+    candidateIds,
+    (part) => (from, to) =>
+      admin
+        .from("fuel_prices").select("station_id, net_price, posted_price, observed_at").eq("org_id", orgId).eq("product", "diesel")
+        .in("station_id", part).gte("observed_at", cutoffIso)
+        .order("observed_at", { ascending: false }).order("id")
+        .range(from, to),
+  );
+  for (const pr of priceRows) {
+    const net = pr.net_price != null ? Number(pr.net_price) : null;
+    const posted = pr.posted_price != null ? Number(pr.posted_price) : null;
+    (historyByStation.get(pr.station_id) ?? historyByStation.set(pr.station_id, []).get(pr.station_id)!).push({ net, posted, observedAtMs: Date.parse(pr.observed_at) });
+    if (!latestByStation.has(pr.station_id)) latestByStation.set(pr.station_id, { net, at: pr.observed_at }); // rows are observed_at DESC
   }
 
   // GLOBAL posted layer: latest posted diesel quote per corridor station (currency/unit carried so the
