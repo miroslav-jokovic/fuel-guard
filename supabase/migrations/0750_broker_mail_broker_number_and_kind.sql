@@ -19,10 +19,10 @@
 -- message use the same rule. Indexes are spelled in built-ins, never `mailgw_norm_token`: an index is
 -- computed as the writer, and only the gateway's login may run that function (0748's lesson).
 --
--- ── 2. WHY A KIND ──────────────────────────────────────────────────────────────────────────────────
+-- ── 2. WHY A MESSAGE KIND ──────────────────────────────────────────────────────────────────────────────────
 -- At least 2,700 of the 7,002 were never broker mail about a load: Samsara alerts (798), load-board and
 -- tender offers ("FedEx Custom Critical … is offering order", "requested a bid", "Capacity needed",
--- chaineapp lanes), marketing senders (`em.*`), auto-replies (F5, F6). `kind` is one of:
+-- chaineapp lanes), marketing senders (`em.*`), auto-replies (F5, F6). `message_kind` is one of:
 --   · load       — linked to one or several of our loads, whoever sent it. A linked message is never
 --                  noise: highway.com also sends real "Revised Carrier Load Tender" mail for our loads.
 --   · system     — Samsara, and marketing sub-domains (`em.`, `email.`, `news.`, `marketing.`).
@@ -30,13 +30,14 @@
 --   · offer      — load-board, bid and capacity offers that name no load of ours (kept for Load Sources,
 --                  D-BMW9, never queued).
 --   · other      — the rest. "Needs a load" is drawn from here; it can also be a dispatcher's own mail.
+-- Named `message_kind`, not `kind`: `lint:migration-ordering` reads a bare `kind` in any file as this column.
 -- Rules live in one function, so the page and the worker read one answer. Null on rows written before
 -- this migration ran; the re-match fills the last 7 days.
 --
 -- ── 3. THE ONE-TIME RE-MATCH ───────────────────────────────────────────────────────────────────────
 -- Unmatched tokens are not kept (D-BMR7), but the subject is. The block at the end re-reads the subjects of
 -- the last 7 days and re-matches every row that is not `one`. It also gives every row of those 7 days its
--- kind.
+-- message kind.
 --   · Its token rule is the run of `brokerMailTokensIn` (packages/shared/src/brokerMailContract.ts), the
 --     first of that function's two rules. The PO/BOL-prefix form is left out: those forms name our POs,
 --     not the broker's number.
@@ -45,8 +46,8 @@
 --   · The block writes only the match and the kind. A thread's state, its answer and its texts are
 --     untouched.
 
-alter table public.broker_mail_messages add column if not exists kind text
-  check (kind in ('load', 'system', 'auto_reply', 'offer', 'other'));
+alter table public.broker_mail_messages add column if not exists message_kind text
+  check (message_kind in ('load', 'system', 'auto_reply', 'offer', 'other'));
 
 create or replace function public.mailgw_match_loads(p_org uuid, p_tokens text[], out loads uuid[], out hits text[])
 language plpgsql stable security definer set search_path = ''
@@ -141,7 +142,7 @@ begin
 
     insert into public.broker_mail_messages
       (org_id, owner_user_id, mailbox, internet_message_id, conversation_id, from_address, from_domain,
-       received_at, subject, addressed_directly, was_candidate, body_was_read, matched_refs, match_state, load_id, ask_kinds, kind)
+       received_at, subject, addressed_directly, was_candidate, body_was_read, matched_refs, match_state, load_id, ask_kinds, message_kind)
     values
       (v_org, v_owner, v_mailbox, e->>'internet_message_id', nullif(e->>'conversation_id', ''), v_from, v_domain,
        (e->>'received_at')::timestamptz, left(nullif(e->>'subject', ''), 255),
@@ -182,7 +183,7 @@ begin
       end if;
     end if;
     update public.broker_mail_messages b
-       set kind = public.broker_mail_kind(b.from_domain, b.subject, b.match_state in ('one', 'several'))
+       set message_kind = public.broker_mail_kind(b.from_domain, b.subject, b.match_state in ('one', 'several'))
      where b.id = r.id;
   end loop;
 end $$;

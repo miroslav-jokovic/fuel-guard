@@ -110,7 +110,7 @@ await run(FROM);
 
 // ── 1. the one-time re-match of the last 7 days ───────────────────────────────────────────────────
 console.log("\nthe one-time re-match (rows stored before 0749)");
-const byId = async () => Object.fromEntries((await all(`select internet_message_id, match_state, load_id, matched_refs, kind from broker_mail_messages`)).map((x) => [x.internet_message_id, x]));
+const byId = async () => Object.fromEntries((await all(`select internet_message_id, match_state, load_id, matched_refs, message_kind as kind from broker_mail_messages`)).map((x) => [x.internet_message_id, x]));
 let rows = await byId();
 ok("the broker's number in a stored subject now finds the load (two movements of one order are one load)",
   rows["<b1>"].match_state === "one" && rows["<b1>"].load_id === L(1) && rows["<b1>"].matched_refs.join() === "577927764" && rows["<b1>"].kind === "load", JSON.stringify(rows["<b1>"]));
@@ -168,7 +168,7 @@ for (const fn of ["mailgw_match_loads(uuid,text[])", "broker_mail_kind(text,text
   ok(`${fn.split("(")[0]}: closed to anon and authenticated`, !who.a && !who.u, JSON.stringify(who));
 }
 const kinds = (await one(`select pg_get_constraintdef(c.oid) d from pg_constraint c join pg_class t on t.oid = c.conrelid
-                           where t.relname = 'broker_mail_messages' and pg_get_constraintdef(c.oid) like '%kind = ANY%'`))?.d ?? "";
+                           where t.relname = 'broker_mail_messages' and pg_get_constraintdef(c.oid) like '%message_kind = ANY%'`))?.d ?? "";
 ok("kind's CHECK holds exactly the five kinds", ["load", "system", "auto_reply", "offer", "other"].every((k) => kinds.includes(`'${k}'`)) && (kinds.match(/'::text/g) ?? []).length === 5, kinds);
 
 await db.close();

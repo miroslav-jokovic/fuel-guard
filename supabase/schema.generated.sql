@@ -2123,7 +2123,7 @@
   backup_alerted_at  timestamp with time zone
   ask_kinds  ARRAY  not null  default '{}'::text[]
   closed_by  uuid
-  kind  text
+  message_kind  text
   constraint broker_mail_messages_addressed_directly_not_null: NOT NULL addressed_directly
   constraint broker_mail_messages_ask_kinds_check: CHECK ((ask_kinds <@ ARRAY['eta'::text, 'location'::text, 'tracking_link'::text, 'appointment'::text, 'pod'::text, 'delay_reason'::text, 'other'::text]))
   constraint broker_mail_messages_ask_kinds_not_null: NOT NULL ask_kinds
@@ -2137,13 +2137,13 @@
   constraint broker_mail_messages_id_not_null: NOT NULL id
   constraint broker_mail_messages_internet_message_id_check: CHECK (((length(internet_message_id) >= 1) AND (length(internet_message_id) <= 998)))
   constraint broker_mail_messages_internet_message_id_not_null: NOT NULL internet_message_id
-  constraint broker_mail_messages_kind_check: CHECK ((kind = ANY (ARRAY['load'::text, 'system'::text, 'auto_reply'::text, 'offer'::text, 'other'::text])))
   constraint broker_mail_messages_load_id_fkey: FOREIGN KEY (load_id) REFERENCES loads(id) ON DELETE SET NULL
   constraint broker_mail_messages_mailbox_check: CHECK ((mailbox = lower(mailbox)))
   constraint broker_mail_messages_mailbox_not_null: NOT NULL mailbox
   constraint broker_mail_messages_match_state_check: CHECK ((match_state = ANY (ARRAY['one'::text, 'several'::text, 'none'::text, 'not_tried'::text])))
   constraint broker_mail_messages_match_state_not_null: NOT NULL match_state
   constraint broker_mail_messages_matched_refs_not_null: NOT NULL matched_refs
+  constraint broker_mail_messages_message_kind_check: CHECK ((message_kind = ANY (ARRAY['load'::text, 'system'::text, 'auto_reply'::text, 'offer'::text, 'other'::text])))
   constraint broker_mail_messages_org_id_fkey: FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE CASCADE
   constraint broker_mail_messages_org_id_mailbox_internet_message_id_key: UNIQUE (org_id, mailbox, internet_message_id)
   constraint broker_mail_messages_org_id_not_null: NOT NULL org_id
