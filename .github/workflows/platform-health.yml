@@ -43,7 +43,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
 
       - name: Self-test the decision
         run: node scripts/platform-health.mjs --self-test && node scripts/release-notify.mjs --self-test
