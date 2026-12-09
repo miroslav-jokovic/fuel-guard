@@ -1,9 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   fleetpalInvoiceCreateSchema,
-  fleetpalIssueCreateSchema,
-  fleetpalIssueMarker,
-  fleetpalIssueSchema,
   fleetpalJobCreateSchema,
   fleetpalJobMarker,
   fleetpalJobSchema,
@@ -46,13 +43,13 @@ export interface WriteRun {
   runId: string;
   /** The writes this run has sent, by step — what turns a later stop into "unconfirmed". */
   wrote: string[];
-  ids: FleetpalIdsToRecord & { issueId?: string };
+  ids: FleetpalIdsToRecord;
 }
 
 /** How far before approval the work-order look-up reads (`updated_after` is exclusive; clocks are not ours). */
 export const LOOKUP_LEAD_MS = 60 * 60_000;
 
-async function lookup<T>(run: WriteRun, call: () => Promise<T>): Promise<T> {
+export async function lookup<T>(run: Pick<WriteRun, "now">, call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (e) {
@@ -60,7 +57,7 @@ async function lookup<T>(run: WriteRun, call: () => Promise<T>): Promise<T> {
   }
 }
 
-async function create<T>(run: WriteRun, step: string, call: () => Promise<T>): Promise<T> {
+export async function create<T>(run: Pick<WriteRun, "now" | "wrote">, step: string, call: () => Promise<T>): Promise<T> {
   // Counted BEFORE the call: a request that left and never answered may have landed.
   run.wrote.push(step);
   try {
@@ -89,7 +86,7 @@ async function record(run: WriteRun, ids: FleetpalIdsToRecord): Promise<void> {
   run.ids = { ...run.ids, ...ids, ...(ids.jobIds ? { jobIds: { ...(run.ids.jobIds ?? {}), ...ids.jobIds } } : {}) };
 }
 
-const one = <T>(rows: T[], what: string): T | null => {
+export const one = <T>(rows: T[], what: string): T | null => {
   if (rows.length > 1) throw new WriteStop(`${what}_ambiguous: ${rows.length} found`);
   return rows[0] ?? null;
 };
@@ -268,38 +265,4 @@ export async function ensureCompleted(run: WriteRun): Promise<void> {
   if (current.status === "COMPLETED" || current.status === "CLOSED") return;
   if (current.status !== "OPEN") throw new WriteStop(`work_order_not_open: FleetPal says ${current.status}`);
   await create(run, "complete", () => run.fleetpal.send("POST", `/v1/work-orders/${workOrder}/complete/`, {}, fleetpalWorkOrderSchema));
-}
-
-/**
- * A FleetPal issue for the order's unit (D-RW9 `can_wait`). Its priority is the order's (FleetPal's work-order
- * priorities are a subset of its issue priorities), its component and name the first job line's. The issue id is
- * returned, not recorded: 0737 has no column for it.
- */
-export async function ensureIssue(run: WriteRun): Promise<string> {
-  const order = run.order;
-  const line = order.jobLines[0];
-  if (!line?.componentFleetpalId) throw new WriteStop("job_line_component_missing: line 1");
-  const name = line.description.trim().slice(0, 150);
-  if (!name) throw new WriteStop("job_line_description_missing: line 1");
-  if (!order.priority) throw new WriteStop("order_missing_priority");
-  const unit = await fleetpalUnitOf(run.admin, run.orgId, order);
-  const marker = fleetpalIssueMarker(order.id);
-  const found = one(
-    (await lookup(run, () => run.fleetpal.walk("/v1/issues/", fleetpalIssueSchema, { unit }))).filter((i) => i.description.includes(marker)),
-    "issue",
-  );
-  const id = found
-    ? found.id
-    : (
-        await create(run, "issue", () =>
-          run.fleetpal.send(
-            "POST",
-            "/v1/issues/",
-            fleetpalIssueCreateSchema.parse({ unit, name, description: `${summaryOf(order)} ${marker}`.trim(), priority: order.priority, component: line.componentFleetpalId }),
-            fleetpalIssueSchema,
-          ),
-        )
-      ).id;
-  run.ids = { ...run.ids, issueId: id };
-  return id;
 }

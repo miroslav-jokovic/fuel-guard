@@ -2,13 +2,11 @@
 // around the pure declaration in packages/shared (`repairWorkOrdersPlaybook`) — read the order a run is about, say
 // whether FleetPal has it, and name the one action an approval means. The subject of a run IS the 360 order.
 //
-// ── NOT WIRED YET, ON PURPOSE ─────────────────────────────────────────────────────────────────────────────
-// Neither the runtime nor the detector is called until two lines land together (they are in RW-W4's PR body for
-// MAIN): the runtime in `opsRegistry.ts`'s `opsPlaybooks`, and `startRepairWorkOrderRuns` in a five-minute pass. They
-// wait for lane F's `ACTION_REGISTRY` entry for `fleetpal.open_work_order` (RW-F1): the runner refuses an action
-// missing from the registry BEFORE it reads the mode (`runner.ts` `actOne`, `undeclared_action`), so even in Watch an
-// approved order's run would fail instead of recording `would_act`. And a detector without its runtime starts runs
-// the runner fails `no_playbook` — which `startSourceRuns` restarts, up to the per-source bound, every pass.
+// ── WIRED BY RW-F1w (D-RW51) ──────────────────────────────────────────────────────────────────────────────────
+// The runtime is in `opsRegistry.ts`'s `opsPlaybooks`, and `startRepairWorkOrderRuns` runs in `repairSweeps.ts`'s
+// five-minute pass — both together, as they must be: the runner refuses an action missing from the registry BEFORE it
+// reads the mode (`runner.ts` `actOne`, `undeclared_action`), and a detector without its runtime starts runs the
+// runner fails `no_playbook`. Lane F's `fleetpal.open_work_order` is declared (RW-F1) and its executor registered.
 import { FLEETPAL_OPEN_WORK_ORDER_ACTION, repairWorkOrdersPlaybook, repairWorkOrdersResolved, type RepairWorkOrdersFacts, type RepairWorkOrdersHold } from "@silvicom/shared";
 import type { OpsPlannedAction, OpsRunRow, OpsStore, PlaybookRuntime } from "../../../modules/ops/index.js";
 import type { RepairWorkOrderState } from "../../../modules/maintenance/index.js";

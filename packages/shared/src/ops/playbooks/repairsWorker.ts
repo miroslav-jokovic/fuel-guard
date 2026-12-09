@@ -28,9 +28,11 @@ function caseFacts(f: RepairsRunFacts): OpsReadToolResult {
   const fact = (field: string, text: string, value: OpsFact["value"] = null): OpsFact => ({ id: `the_case.${field}`, text: `${field.replace(/_/g, " ")}: ${text}`, observedAt: at, source: "the_case", value });
   if (!c.found) return { facts: [{ id: "the_case.known", text: "known: false — the case is gone or not this company's", observedAt: at, source: "the_case", value: false }] };
   const unitNumber = f.research?.unit.unitNumber ?? null;
+  const hauler = f.research?.unit.haulingTruck;
+  const hauled = c.unitKind !== "trailer" ? "" : hauler ? ` — hauled now by truck ${hauler.unitNumber ?? "(number not known)"} (McLeod's load): position, driver, hours and load are that truck's` : " — on no load a truck is hauling";
   return {
     facts: [
-      fact("unit", `${c.unitKind ?? "unit"} ${unitNumber ?? "(number not known)"}`, unitNumber),
+      fact("unit", `${c.unitKind ?? "unit"} ${unitNumber ?? "(number not known)"}${hauled}`, unitNumber),
       fact("status", c.status ?? "unknown", c.status),
       fact("opened", `${c.openedAt ?? "?"} from ${c.openedFrom ?? "?"}`, c.openedFrom),
       ...c.signals.map((s, i) => fact(`signal${i}`, `${s.at} from ${s.origin} — ${s.words}`, s.origin)),
