@@ -45,7 +45,7 @@ function fake(over: Partial<RepairsGatherDeps> = {}): RepairsGatherDeps {
 describe("repairs research gather (RW-R2)", () => {
   it("a truck's case: its codes from the signals that carried them, and each source from its own reader", async () => {
     const f = (await gatherRepairsFacts(fake(), ORG, CASE, NOW))!;
-    expect(f.unit).toEqual({ kind: "truck", id: TRUCK, unitNumber: "101" });
+    expect(f.unit).toEqual({ kind: "truck", id: TRUCK, unitNumber: "101", driverId: "drv-1" });
     expect(f.codes).toEqual([{ at: "2026-12-08T16:58:00.000Z", codes: [code], codesOmitted: 0 }]);
     expect(f.hos).toMatchObject({ driverName: "A. Driver", driveLeftMin: 300, shiftLeftMin: 420, cycleLeftMin: null });
     expect(f.load).toMatchObject({ ref: "L-1", reefer: true });
@@ -64,7 +64,7 @@ describe("repairs research gather (RW-R2)", () => {
     const f = (await gatherRepairsFacts(d, ORG, CASE, NOW))!;
     for (const k of ["position", "hos", "load"] as const) expect(f[k]).toMatchObject({ unknownWhy: expect.stringContaining("no reader from a trailer") });
     expect(asked).toEqual([]);
-    expect(f.unit).toEqual({ kind: "trailer", id: TRAILER, unitNumber: null });
+    expect(f.unit).toEqual({ kind: "trailer", id: TRAILER, unitNumber: null, driverId: null });
   });
 
   it("each missing source names why: no driver, a driver with no Samsara id, no position, no load", async () => {
