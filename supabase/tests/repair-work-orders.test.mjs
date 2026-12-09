@@ -1,4 +1,4 @@
-// Silvicom 360 — 360 repair work orders (migrations 0737, 0742 and 0752, REPAIR-WORKER-PLAN RW-W1, RW-W1b, RW-W1d,
+// Silvicom 360 — 360 repair work orders (migrations 0737, 0742, 0752 and 0754, REPAIR-WORKER-PLAN RW-W1, RW-W1b, RW-W1d,
 // D-RW24, D-RW33, D-RW52, D-RW53).
 //
 // What the database promises before any route is written against it: a work order moves only through
@@ -8,7 +8,9 @@
 // approver (Q-RW13); FleetPal ids are recorded once; no unit, store, bill or run of another tenant can be
 // named; no browser can touch any of it; nothing is approved without the three fields FleetPal requires
 // (priority, repair class, start time — 0742, D-RW33); a draft may name its FleetPal work order and purchase order,
-// and one FleetPal work order is one live 360 order (0752, D-RW52/53). Every fixture is invented (the repository is public).
+// and one FleetPal work order is one live 360 order (0752, D-RW52/53); an order FleetPal already holds can be neither
+// edited nor rejected when a bill sends it back, its FleetPal ids are still recorded then, and one breakdown case is one
+// live order (0754). Every fixture is invented (the repository is public).
 
 import { PGlite } from "@electric-sql/pglite";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
@@ -83,6 +85,10 @@ const RUN = (await one(`select id from ops_playbook_runs where org_id=$1 limit 1
 await db.query(`select ops_start_run($1, 'repair_bills', 1, 'bill', 'probe-2')`, [OTHER]);
 const THEIR_RUN = (await one(`select id from ops_playbook_runs where org_id=$1 limit 1`, [OTHER])).id;
 const CASE = (await one(`select open_breakdown($1::uuid, $2::uuid, $3::jsonb) r`, [ORG, ANA, JSON.stringify({ unit_kind: "truck", vehicle_id: TRUCK })])).r.id;
+// One live order per case (0754): each section that drafts from a case it keeps live gets its own case.
+const CASE2 = (await one(`select open_breakdown($1::uuid, $2::uuid, $3::jsonb) r`, [ORG, ANA, JSON.stringify({ unit_kind: "trailer", trailer_id: TRAILER })])).r.id;
+const TRUCK3 = (await one(`insert into vehicles (org_id, unit_number, tank_capacity_gal) values ($1,'T300',150) returning id`, [ORG])).id;
+const CASE3 = (await one(`select open_breakdown($1::uuid, $2::uuid, $3::jsonb) r`, [ORG, ANA, JSON.stringify({ unit_kind: "truck", vehicle_id: TRUCK3 })])).r.id;
 
 const draft = async (input, { org = ORG, actor = ANA, run = null } = {}) =>
   (await db.query(`select draft_repair_work_order($1::uuid, $2::uuid, $3::uuid, $4::jsonb) as r`, [org, actor, run, JSON.stringify(input)])).rows[0].r;
@@ -294,7 +300,7 @@ ok("with all three set the order is approved, the start time kept as the instant
 ok("an approved order's three fields cannot be edited (RW003) — a change needs a new approval",
   (await code(() => act(f.id, fOk.version, "edited", { priority: "LOW" }))) === "RW003");
 
-const g = await draft({ source: "case", breakdown_id: CASE, unit_kind: "truck", vehicle_id: TRUCK, work_place: "vendor",
+const g = await draft({ source: "case", breakdown_id: CASE2, unit_kind: "truck", vehicle_id: TRUCK, work_place: "vendor",
   fleetpal_vendor_location_id: "loc-a1", job_lines: LINES, estimate: 900, repair_priority_class: "EMERGENCY", submit: true }, { actor: null, run: RUN });
 const gRow = await one(`select priority, repair_priority_class, started from repair_work_orders where id=$1`, [g.id]);
 ok("a breakdown's draft PROPOSES EMERGENCY and nothing else — no default fills the other two",
@@ -353,6 +359,70 @@ ok("an approved order with an id stored at draft still moves to in_fleetpal only
 ok("the schema refuses a second live order on one FleetPal work order when written around the functions",
   (await code(() => db.query(`insert into repair_work_orders (org_id, unit_kind, vehicle_id, source, drafted_by_kind, drafted_by_user, fleetpal_work_order_id)
      values ($1,'truck',$2,'person','user',$3,'wo-at-draft')`, [ORG, TRUCK, ANA]))) === "23505");
+
+// ── 9. an order FleetPal holds stays in step; one live order per case (0754, audit W#3, W#8, W#10) ────────
+const BY_RUN = { actor: null, run: RUN };
+const SRC_D = await source(ORG, "d");
+const SRC_F = await source(ORG, "f");
+const m = await draft({ ...FPWHOLE, estimate: 200, submit: true });
+let mv = (await act(m.id, m.version, "approved")).version;
+mv = (await act(m.id, mv, "fleetpal_recorded", { work_order_id: "wo-held" }, BY_RUN)).version;
+const back = await act(m.id, mv, "bill_attached", bill("d", 250, SRC_D), BY_RUN);
+const mRow = await one(`select status, fleetpal_work_order_id w, approved_amount::text a, bill_amount::text b from repair_work_orders where id=$1`, [m.id]);
+ok("⚠ a bill above what was approved sends an in-FleetPal order back to the approver, its FleetPal work order and both figures kept",
+  back.status === "awaiting_approval" && mRow.w === "wo-held" && mRow.a === "200.00" && mRow.b === "250.00", JSON.stringify(mRow));
+const heldReject = await refusal(() => act(m.id, back.version, "rejected", { reason: "Too much" }));
+ok("⚠ an order sent back from FleetPal cannot be rejected (RW003) — FleetPal would keep it open, and its work order would be freed",
+  heldReject?.code === "RW003" && /already open in FleetPal/.test(heldReject.message), heldReject?.message);
+ok("⚠ nor edited (RW003) — FleetPal holds the unit and lines as first approved",
+  (await code(() => act(m.id, back.version, "edited", { estimate: 260 }))) === "RW003");
+ok("⚠ nor cancelled (RW003) — before 0754 only an APPROVED order with a FleetPal work order refused it", (await code(() => act(m.id, back.version, "cancelled"))) === "RW003");
+ok("the refused acts left the order waiting, with no edit, rejection or cancellation on its record",
+  (await one(`select status from repair_work_orders where id=$1`, [m.id])).status === "awaiting_approval" &&
+  (await one(`select count(*)::int n from repair_work_order_events where work_order_id=$1 and kind in ('edited','rejected','cancelled')`, [m.id])).n === 0);
+const rec = await act(m.id, back.version, "fleetpal_recorded", { work_order_id: "wo-held", job_ids: { "0": "job-held" } }, BY_RUN);
+ok("FleetPal's ids are still recorded while it waits — the same work order again, a new job id — and it keeps waiting",
+  rec.status === "awaiting_approval" && (await one(`select fleetpal_job_ids->>'0' j from repair_work_orders where id=$1`, [m.id])).j === "job-held");
+ok("⚠ a different FleetPal work order is still refused there (RW006)",
+  (await code(() => act(m.id, rec.version, "fleetpal_recorded", { work_order_id: "wo-other" }, BY_RUN))) === "RW006");
+const re = await act(m.id, rec.version, "approved");
+ok("re-approving approves the bill's figure and leaves the order approved with its FleetPal work order, for lane F to finish",
+  re.status === "approved" && (await one(`select approved_amount::text a from repair_work_orders where id=$1`, [m.id])).a === "250.00");
+ok("recording FleetPal's work order again moves it back to in_fleetpal",
+  (await act(m.id, re.version, "fleetpal_recorded", { work_order_id: "wo-held" }, BY_RUN)).status === "in_fleetpal");
+
+const n = await draft({ ...FPWHOLE, estimate: 100, submit: true });
+const nv = (await act(n.id, n.version, "approved")).version;
+const nBack = await act(n.id, nv, "bill_attached", bill("f", 100.01, SRC_F), BY_RUN);
+const nRec = await act(n.id, nBack.version, "fleetpal_recorded", { work_order_id: "wo-late" }, BY_RUN);
+ok("⚠ a FleetPal work order written just before a bill sent the order back is still recorded (W#10), and the order keeps waiting",
+  nBack.status === "awaiting_approval" && nRec.status === "awaiting_approval" &&
+  (await one(`select fleetpal_work_order_id w from repair_work_orders where id=$1`, [n.id])).w === "wo-late");
+ok("once recorded, that order can no longer be rejected either (RW003)",
+  (await code(() => act(n.id, nRec.version, "rejected", { reason: "x" }))) === "RW003");
+const never = await draft({ ...FPWHOLE, submit: true });
+ok("⚠ an order never approved cannot record a FleetPal work order (RW003)",
+  (await code(() => act(never.id, never.version, "fleetpal_recorded", { work_order_id: "wo-never" }, BY_RUN))) === "RW003");
+const o = await draft({ ...WHOLE, fleetpal_work_order_id: "wo-shop", submit: true });
+const oe = await act(o.id, o.version, "edited", FP);
+ok("a waiting order that carries the shop's own FleetPal work order (D-RW52, never approved) is still the approver's to edit and reject",
+  oe.status === "awaiting_approval" && (await act(o.id, oe.version, "rejected", { reason: "Not our repair" })).status === "rejected");
+
+const caseDraft = (extra = {}) => draft({ source: "case", breakdown_id: CASE3, unit_kind: "truck", vehicle_id: TRUCK3, ...extra }, BY_RUN);
+const q1 = await caseDraft();
+const q2 = await caseDraft({ job_lines: LINES });
+ok("⚠ a second draft of one breakdown case lands on the first (created false) — one live order per case",
+  q1.created === true && q2.created === false && q2.id === q1.id);
+const SRC_1 = await source(ORG, "1");
+const q3 = await draft({ source: "bill", breakdown_id: CASE3, unit_kind: "truck", vehicle_id: TRUCK3, bill: bill("1", 50, SRC_1) }, BY_RUN);
+ok("a bill's draft naming a case that has an order lands on that order, for the bill to be attached to it",
+  q3.created === false && q3.id === q1.id &&
+  (await one(`select count(*)::int n from repair_work_orders where bill_sha256=$1`, [sha("1")])).n === 0);
+ok("⚠ the schema refuses a second live order on one case when written around the functions",
+  (await code(() => db.query(`insert into repair_work_orders (org_id, unit_kind, vehicle_id, source, breakdown_id, drafted_by_kind, drafted_by_user)
+     values ($1,'truck',$2,'case',$3,'user',$4)`, [ORG, TRUCK3, CASE3, ANA]))) === "23505");
+await act(q1.id, q1.version, "cancelled");
+ok("a cancelled order frees its case: the next draft opens a new order", (await caseDraft()).created === true);
 
 async function asClient(role, sql, params = []) {
   await db.exec("begin");
