@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSupabaseRecorder, expectOrgScoped, type RecordedQuery } from "../../testing/supabaseRecorder.js";
 import { IN_LIST_CHUNK } from "../../lib/paging.js";
-import { readFollowUpsByIds, readRecentCalls } from "./lines.js";
+import { readFollowUpsByIds, readRecentCalls, toLine, type FollowUpRow } from "./lines.js";
 
 /**
  * The desk's id-list reads stay inside the house's `.in()` chunks. On 2026-12-03 production had 405 open
@@ -48,5 +48,25 @@ describe("follow-up id-list reads", () => {
     expect((await readRecentCalls(rec.client, ORG, [], NOW)).size).toBe(0);
     expect(await readFollowUpsByIds(rec.client, ORG, [])).toEqual([]);
     expect(rec.forTable("follow_up_actions")).toHaveLength(0);
+  });
+});
+
+describe("a repair bill's line (lane B audit B#4, 0747)", () => {
+  // Invented: a shop's bill the repair-bills worker could not place on a unit, keyed by its ledger row.
+  const row: FollowUpRow = {
+    id: "00000000-0000-4000-8000-0000000000b1", rule_key: "play:repair_bills", category: "maintenance", severity: "normal",
+    subject_kind: "repair_bill", subject_samsara_id: "00000000-0000-4000-8000-0000000000c1", subject_name: "Example Truck Repair #A-100",
+    driver_samsara_id: null, driver_name: null, status: "new", outcome: null, warning_count: 0, active_count: 0,
+    first_at: "2026-12-09T14:00:00Z", last_at: "2026-12-09T14:00:00Z", contacted_at: null, closed_at: null, assignee_id: null,
+    version: 1, due_at: null, snoozed_until: null, snoozed_at: null, snooze_reason: null, outcome_code: null, source_kind: null,
+    source_id: null, run_id: null, escalation_level: 0, escalated_at: null, closed_by_policy: null,
+  };
+  const none: Parameters<typeof toLine>[2] = {
+    trucksBySamsaraId: new Map(), trailersBySamsaraId: new Map(), driversBySamsaraId: new Map(), trucksById: new Map(), driversById: new Map(),
+  };
+
+  it("is nobody's unit and nobody to call — never \"not in roster\"", () => {
+    const line = toLine(row, new Map(), none, "user-1", NOW, { names: new Map(), recentCalls: new Map() });
+    expect(line).toMatchObject({ subjectKind: "repair_bill", subjectName: "Example Truck Repair #A-100", inRoster: true, truck: null, trailer: null, driver: null });
   });
 });

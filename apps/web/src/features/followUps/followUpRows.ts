@@ -48,9 +48,11 @@ export function problemDetail(line: Pick<FollowUpLine, "warningCount" | "firstAt
   return followUpTimesLabel(line.warningCount, line.firstAt, line.lastAt);
 }
 
-/** "Trailer R535973 · truck 847", "Truck 847", or the Samsara name with "not in roster". */
+/** "Trailer R535973 · truck 847", "Truck 847", "Bill · Example Truck Repair #A-100", or the Samsara name with "not in roster". */
 export function unitLabel(line: Pick<FollowUpLine, "subjectKind" | "subjectName" | "truck" | "trailer" | "inRoster">): string {
   if (line.subjectKind === "driver") return line.truck ? `Truck ${line.truck.number}` : "";
+  // A shop's bill the repair-bills worker could not place on a truck or trailer (0747, D-RW49): "Bill · <shop #inv>".
+  if (line.subjectKind === "repair_bill") return line.subjectName ? `Bill · ${line.subjectName}` : "Bill";
   const parts: string[] = [];
   if (line.trailer) parts.push(`Trailer ${line.trailer.number}`);
   if (line.truck) parts.push(`${line.trailer ? "truck" : "Truck"} ${line.truck.number}`);
