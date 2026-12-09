@@ -48,3 +48,6 @@ export type { RepairActor, RepairWorkOrderRefusal, RepairWorkOrderRefusalCode } 
 // RW-W4 (D-RW31): what the `repair_work_orders` playbook (orchestration/) reads of an order — its status, not its names.
 export { listRepairWorkOrdersToCarry, readRepairWorkOrderState, REPAIR_WORK_ORDER_SWEEP_LIMIT } from "./workOrders/playbookReads.js";
 export type { RepairWorkOrderState } from "./workOrders/playbookReads.js";
+// RW-W6 (D-RW51): what lane F's RepairOrderPort reads — 0737's columns, the raw approver, a run's own events.
+export { readRepairOrderForFleetpal, readRepairOrderApproval } from "./workOrders/fleetpalReads.js";
+export type { RepairWorkOrderForFleetpal, RepairWorkOrderApproval } from "./workOrders/fleetpalReads.js";
