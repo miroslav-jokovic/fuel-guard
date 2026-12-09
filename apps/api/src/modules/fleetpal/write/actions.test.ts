@@ -138,6 +138,9 @@ function setup(
 
 const writes = (fp: FakeFleetpal) => fp.calls.filter((c) => c.startsWith("POST"));
 
+/** Stops a composite run at the given POST with a refusal, so the steps before it are recorded and those after are not. */
+const refuseAt = (when: string): Fault => ({ when, kind: "status", status: 403, body: { detail: "stop here" } });
+
 describe("writes run only from an approved 360 work order (D-RW24)", () => {
   it.each(["draft", "awaiting_approval", "rejected", "cancelled", "completed"] as const)("refuses a %s order before FleetPal is reached", async (status) => {
     const { fp, run } = setup({ order: approvedBillOrder({ status }) });
@@ -160,8 +163,8 @@ describe("writes run only from an approved 360 work order (D-RW24)", () => {
   });
 
   it("resumes an in_fleetpal order — the same approved order after its work order was recorded", async () => {
-    const { fp, run } = setup();
-    await run("fleetpal.create_work_order");
+    const { fp, run } = setup({ faults: [refuseAt("POST /v1/jobs")] });
+    expect((await run()).kind).toBe("unconfirmed"); // the work order went out and was recorded; the job was refused
     const out = await run();
     expect(out.kind).toBe("done");
     expect(fp.posts("/v1/work-orders")).toBe(2); // one create, one complete
@@ -191,11 +194,11 @@ describe("the executor proves the 360 approval before FleetPal is reached (D-RW3
   });
 
   it("a resumed run's own recorded ids are not a stale version; another run's are", async () => {
-    const { store, run } = setup();
-    expect((await run("fleetpal.create_work_order")).kind).toBe("done"); // records the work order as RUN: version 5
+    const { store, run } = setup({ faults: [refuseAt("POST /v1/jobs")] });
+    expect((await run()).kind).toBe("unconfirmed"); // records the work order as RUN: version 5, then stops
     expect(await run()).toMatchObject({ kind: "done", approvedVersion: PLANNED });
-    const other = setup();
-    await other.run("fleetpal.create_work_order", { repairWorkOrderId: ORDER_ID, runId: "88888888-8888-4888-8888-888888888888", version: PLANNED });
+    const other = setup({ faults: [refuseAt("POST /v1/jobs")] });
+    await other.run("fleetpal.open_work_order", { repairWorkOrderId: ORDER_ID, runId: "88888888-8888-4888-8888-888888888888", version: PLANNED });
     expect((await other.run()).kind).toBe("refused");
     expect(store.recorded.length).toBeGreaterThan(0);
   });
@@ -308,25 +311,25 @@ describe("⚠ a create after a timeout finds the first row and writes nothing tw
 
 describe("⚠ an invoice number already on the purchase order settles as the duplicate it is", () => {
   it("records the invoice FleetPal already holds and creates none", async () => {
-    const { fp, store, run } = setup();
-    await run("fleetpal.create_work_order");
-    await run("fleetpal.create_purchase_order");
+    const { fp, store, run } = setup({ faults: [refuseAt("POST /v1/purchase-order-invoices")] });
+    await run(); // work order, jobs and purchase order recorded; the invoice POST refused
     const po = fp.purchaseOrders[0]!.id;
     fp.invoices.push({ url: "", id: "INTYPED", purchase_order: po, type: "STANDARD", number: "INV-7781", date: "2026-12-01", amount: 612.4, payable_to: null, payment_term: null, created: "x", updated: "x", attachments: [] });
-    const out = await run("fleetpal.create_invoice");
-    expect(out).toMatchObject({ kind: "done", ids: { invoiceId: "INTYPED" }, wrote: [] });
-    expect(fp.calls.filter((c) => c === "POST /v1/purchase-order-invoices")).toHaveLength(0);
+    const before = fp.calls.length;
+    const out = await run();
+    expect(out).toMatchObject({ kind: "done", ids: { invoiceId: "INTYPED" } });
+    expect(out.kind === "done" && out.wrote).not.toContain("invoice");
+    expect(fp.calls.slice(before).filter((c) => c === "POST /v1/purchase-order-invoices")).toHaveLength(0);
     expect(store.order.fleetpal.invoiceId).toBe("INTYPED");
   });
 
   it("matches the number byte-exact (D-FP16): a different spelling is not ours, and FleetPal's own duplicate refusal is reported, not swallowed", async () => {
-    const { fp, run } = setup();
-    await run("fleetpal.create_work_order");
-    await run("fleetpal.create_purchase_order");
+    const { fp, run } = setup({ faults: [refuseAt("POST /v1/purchase-order-invoices")] });
+    await run(); // stops at the invoice, everything before it recorded
     // Typed by a person on ANOTHER order at the same store: FleetPal refuses the repeat with code `duplicate`.
     fp.purchaseOrders.push({ ...fp.purchaseOrders[0]!, id: "POOTHER", work_order: "WOOTHER" });
     fp.invoices.push({ url: "", id: "INELSE", purchase_order: "POOTHER", type: "STANDARD", number: "INV-7781", date: "2026-11-01", amount: 1, payable_to: null, payment_term: null, created: "x", updated: "x", attachments: [] });
-    const out = await run("fleetpal.create_invoice");
+    const out = await run();
     expect(out).toMatchObject({ kind: "refused" });
     expect(out.kind === "refused" && out.reason).toContain("number=duplicate");
   });
@@ -443,18 +446,11 @@ describe("what the runner is told", () => {
   });
 });
 
-describe("the single actions", () => {
-  it("create_job needs its line, and a job before its work order is refused", async () => {
-    const { run } = setup();
-    expect(await run("fleetpal.create_job")).toEqual({ kind: "refused", reason: "bad_request: create_job needs lineIndex" });
-    expect(await run("fleetpal.create_job", { repairWorkOrderId: ORDER_ID, runId: RUN, version: PLANNED, lineIndex: 0 })).toEqual({ kind: "refused", reason: "no_fleetpal_work_order_yet" });
-  });
-
-  it("an attach, a complete or an invoice for an order with no bill is refused", async () => {
-    const { run } = setup({ order: approvedBillOrder({ bill: null }) });
-    for (const a of ["fleetpal.attach_invoice_file", "fleetpal.complete_work_order", "fleetpal.create_invoice"] as const) {
-      expect((await run(a)).kind).toBe("refused");
-    }
+describe("one action, not seven (audit F#10)", () => {
+  it("the six single writes are not actions: a request naming one job line is refused, and none of their names is answered", async () => {
+    const { fp, run } = setup();
+    expect((await run("fleetpal.open_work_order", { repairWorkOrderId: ORDER_ID, runId: RUN, version: PLANNED, lineIndex: 0 })).kind).toBe("refused");
+    expect(fp.calls).toEqual([]);
   });
 });
 
