@@ -114,11 +114,17 @@ export {
 } from "./bills/billLedger.js";
 export { billUnitSubject, type BillUnitSubject } from "./bills/billUnitSubject.js";
 export { labelRepairs } from "./componentLabels.js";
-// REPAIR-WORKER-PLAN RW-F1: the `fleetpal.*` writes, run only from an approved 360 work order (D-RW24).
+// REPAIR-WORKER-PLAN RW-F1: the `fleetpal.*` writes, run only from an approved 360 work order (D-RW24) — and
+// `fleetpal.create_issue`, from an approved breakdown case (D-RW55).
 export {
   runFleetpalWrite,
+  runFleetpalIssue,
+  gateFleetpalIssue,
   fleetpalWriterFor,
   proveApproval,
+  type FleetpalIssueDeps,
+  type BreakdownForIssue,
+  type BreakdownIssuePort,
   LOOKUP_RETRY_MS,
   type FleetpalWriteDeps,
   type FleetpalWriteOutcome,

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { RepairOrderForFleetpal } from "./ports.js";
+import type { UnitRef } from "./ports.js";
 import { WriteStop } from "./outcome.js";
 
 /**
@@ -20,10 +20,10 @@ import { WriteStop } from "./outcome.js";
  * people enter it today. A second shop would make that a choice, so anything but one is `shop_ambiguous`.
  */
 
-export async function fleetpalUnitOf(admin: SupabaseClient, orgId: string, order: RepairOrderForFleetpal): Promise<string> {
+export async function fleetpalUnitOf(admin: SupabaseClient, orgId: string, order: UnitRef): Promise<string> {
   const column = order.unitKind === "truck" ? "vehicle_id" : "trailer_id";
   const ours = order.unitKind === "truck" ? order.vehicleId : order.trailerId;
-  if (!ours) throw new WriteStop("order_missing_unit");
+  if (!ours) throw new WriteStop("missing_unit");
   const { data, error } = await admin
     .from("fleetpal_units")
     .select("fleetpal_id")
