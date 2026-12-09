@@ -25,6 +25,7 @@ import { FLEETPAL_OPEN_WORK_ORDER_ACTION, draftRepairWorkOrderAction } from "@si
 import { fleetpalWriteExecutors } from "./fleetpalWriteExecutor.js";
 import { fleetpalWriteDeps } from "./fleetpalWritePorts.js";
 import { repairWorkOrdersRuntime } from "./playbooks/repairWorkOrders/index.js";
+import { repairBillsDeps, repairBillsRuntime } from "./playbooks/repairBills/index.js";
 import { draftRepairWorkOrderExecutor } from "./repairWorkOrderDraftExecutor.js";
 
 /** The playbooks the runner loads. A function of env because a playbook's facts are read through the env's clients. */
@@ -48,6 +49,9 @@ export function opsPlaybooks(env: Env): readonly AnyPlaybookRuntime[] {
     // `repairSweeps.ts`; with no settings row it is in Watch, so Shadow asks lane F's precheck — the same approval
     // proof `on` asks (D-ORC110, D-RW41) — and records what it would write. Nothing is sent before RW-F0.
     repairWorkOrdersRuntime((orgId, id) => readRepairWorkOrderState(admin, orgId, id)) as AnyPlaybookRuntime,
+    // RW-B4 + RW-B4w (D-RW48): a repair bill from the bills mailbox, read, matched and handed to a person. Its runs are
+    // started by `repairSweeps.ts`; Shadow by default. Its one action is `followups.open_case`, registered above.
+    repairBillsRuntime(repairBillsDeps(admin)) as AnyPlaybookRuntime,
   ];
 }
 
