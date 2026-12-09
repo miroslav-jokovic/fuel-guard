@@ -3,12 +3,18 @@ import {
   APPROVE_WORK_ORDERS_PERMISSION,
   isRecordId,
   repairWorkOrderApproveSchema,
+  repairWorkOrderCancelSchema,
   repairWorkOrderEditSchema,
+  repairWorkOrderNoteSchema,
   repairWorkOrderRejectSchema,
+  repairWorkOrderSubmitSchema,
   type RepairWorkOrderApprove,
+  type RepairWorkOrderCancel,
   type RepairWorkOrderEdit,
   type RepairWorkOrderListResponse,
+  type RepairWorkOrderNote,
   type RepairWorkOrderReject,
+  type RepairWorkOrderSubmit,
 } from "@silvicom/shared";
 import { requireAuth, requireOrg, requireSection } from "../../../middleware/auth.js";
 import { apiError, asyncHandler, validateBody } from "../../../lib/http.js";
@@ -18,10 +24,13 @@ import { writeAudit } from "../../../lib/audit.js";
 import { requireNamedPermission } from "../../org/index.js";
 import {
   approveRepairWorkOrder,
+  cancelRepairWorkOrder,
   editRepairWorkOrder,
   isRepairWorkOrderRefusal,
   listRepairWorkOrders,
+  noteRepairWorkOrder,
   rejectRepairWorkOrder,
+  submitRepairWorkOrder,
   type RepairWorkOrderRefusal,
 } from "./repairWorkOrders.js";
 
@@ -36,8 +45,11 @@ import {
  * waiting order's lines or estimate changes the figure the approver approves, so it is the approver's act,
  * not every maintenance editor's.
  *
+ * Submit, cancel and note (audit W#7, MAIN's rulings 2026-12-09) sit behind the same permission: a worker's draft
+ * that is not whole yet is the approver's to finish and submit, or to close; a note is the approver's record.
+ *
  * ── EVERY ACT IS AUDITED ─────────────────────────────────────────────────────────────────────────────
- * `repair_work_order.approved | rejected | edited` beside 0737's own event row, which already names the
+ * `repair_work_order.approved | rejected | edited | submitted | cancelled | noted` beside 0737's own event row, which already names the
  * person; the audit log is where the office looks for "who approved this", across every kind of record.
  *
  * Mounted at `/repair-work-orders`, not under `/work-orders`: that path is FleetPal's open list
@@ -112,6 +124,52 @@ export function repairWorkOrdersRouter(): Router {
       const out = await rejectRepairWorkOrder(adminOf(req), req.auth!.orgId!, req.auth!.userId, id, version, reason);
       if (isRepairWorkOrderRefusal(out)) return refuse(res, out);
       await audit(req, "repair_work_order.rejected", id, { reason, version: out.version });
+      res.json(out);
+    }),
+  );
+
+  router.post(
+    "/:id/submit",
+    mayApprove,
+    validateBody(repairWorkOrderSubmitSchema),
+    asyncHandler(async (req, res) => {
+      const id = orderId(req, res);
+      if (!id) return;
+      const { version } = res.locals.body as RepairWorkOrderSubmit;
+      const out = await submitRepairWorkOrder(adminOf(req), req.auth!.orgId!, req.auth!.userId, id, version);
+      if (isRepairWorkOrderRefusal(out)) return refuse(res, out);
+      await audit(req, "repair_work_order.submitted", id, { version: out.version });
+      res.json(out);
+    }),
+  );
+
+  router.post(
+    "/:id/cancel",
+    mayApprove,
+    validateBody(repairWorkOrderCancelSchema),
+    asyncHandler(async (req, res) => {
+      const id = orderId(req, res);
+      if (!id) return;
+      const { version, reason } = res.locals.body as RepairWorkOrderCancel;
+      const out = await cancelRepairWorkOrder(adminOf(req), req.auth!.orgId!, req.auth!.userId, id, version, reason);
+      if (isRepairWorkOrderRefusal(out)) return refuse(res, out);
+      await audit(req, "repair_work_order.cancelled", id, { reason: reason ?? null, version: out.version });
+      res.json(out);
+    }),
+  );
+
+  router.post(
+    "/:id/note",
+    mayApprove,
+    validateBody(repairWorkOrderNoteSchema),
+    asyncHandler(async (req, res) => {
+      const id = orderId(req, res);
+      if (!id) return;
+      const { version, note } = res.locals.body as RepairWorkOrderNote;
+      const out = await noteRepairWorkOrder(adminOf(req), req.auth!.orgId!, req.auth!.userId, id, version, note);
+      if (isRepairWorkOrderRefusal(out)) return refuse(res, out);
+      // The words are in 0737's event; the audit log says that a note was left, not what it says.
+      await audit(req, "repair_work_order.noted", id, { version: out.version });
       res.json(out);
     }),
   );
