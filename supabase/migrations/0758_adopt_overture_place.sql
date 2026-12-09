@@ -35,6 +35,10 @@
 -- code reads or writes the value until the next merge (`lint:migration-ordering`). The API side (the adopt route, and
 -- `ShopRecord.locationSource` / `CandidateFact.source` learning the value) follows once this is on staging.
 --
+-- raw-access-waiver: the function READS the serving release of overture_places / overture_releases (the `overture`
+-- collector's raw layer, 0739) to copy one place into roadrepair's repair_shops. Both modules are lane S's; the read is
+-- the same one `overture`'s exported `readOverturePlacesNear` makes for the search, one row by its id.
+--
 -- Service role only, like every roadrepair door.
 
 alter table public.repair_shops drop constraint if exists repair_shops_location_source_check;
