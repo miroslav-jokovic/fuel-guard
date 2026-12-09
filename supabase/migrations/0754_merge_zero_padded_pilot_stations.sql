@@ -25,6 +25,9 @@
 -- The ingest now matches a site by its number with the zeros stripped (`pilotSiteKey`), so a backfill
 -- of a pre-11-11 file finds the real station and cannot recreate a duplicate.
 
+-- raw-access-waiver: a one-off data move that repoints rows from a deleted duplicate station to its
+-- twin; it reads no owner's data across a module line, it only rewrites a station id the FK names.
+
 create temporary table zero_padded_pilot_twins as
 select g.id as dup_id, r.id as twin_id
 from fuel_stations g
