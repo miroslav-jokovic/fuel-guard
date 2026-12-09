@@ -28,11 +28,14 @@
 import {
   effectiveMode,
   orgPlaybookMode,
+  type OpsMode,
   REPAIRS_POLICY,
   REPAIRS_WARNING_KINDS,
   signalOfWarning,
   type BreakdownSignal,
   type RepairsWarning,
+  type TireHandoffFacts,
+  type TireHandoffKind,
 } from "@silvicom/shared";
 import type { OpsSwitches } from "../../../modules/ops/index.js";
 
@@ -42,7 +45,8 @@ export interface BreakdownSignalInput {
   vehicle_id?: string;
   trailer_id?: string;
   opened_from: BreakdownSignal["openedFrom"];
-  signal: { source_kind: string; source_id: string; at: string; facts: BreakdownSignal["facts"] };
+  /** A lamp's codes (`repairsSignals.ts`), or a tire hand-off's kind and facts (`tireHandoff.ts`, RW-R1t). */
+  signal: { source_kind: string; source_id: string; at: string; facts: BreakdownSignal["facts"] | ({ kind: TireHandoffKind } & TireHandoffFacts) };
 }
 export interface BreakdownSignalResult {
   id: string;
@@ -91,11 +95,26 @@ export interface RepairsDetectorResult {
 const empty = (skipped: RepairsDetectorResult["skipped"]): RepairsDetectorResult =>
   ({ skipped, signals: 0, opened: 0, added: 0, unchanged: 0, refused: 0, wouldOpen: 0, unknownUnit: 0 });
 
-export async function detectRepairSignals(d: RepairsDetectorDeps, orgId: string): Promise<RepairsDetectorResult> {
-  const sw = await d.readSwitches(orgId);
+/**
+ * The `repairs` mode for one unit, from the switches read once per pass — or null when the worker is off for the
+ * org (the kill switch, or the playbook or the org's cap at off), in which case nothing past the switches is read.
+ * One rule for both detectors (this file and `tireDetector.ts`): `effectiveMode` at `reversible` risk, judged on the
+ * vehicle id the caller names (header, "which vehicle a signal's mode is judged on").
+ */
+export function modeOfUnit(sw: OpsSwitches): ((judgedOn: string) => OpsMode) | null {
   const orgMode = orgPlaybookMode(sw.playbookMode, sw.orgCap);
+  if (sw.globalDisabled || orgMode === "off") return null;
+  return (judgedOn) =>
+    effectiveMode({
+      globalDisabled: sw.globalDisabled, orgMode, pilotVehicleIds: sw.pilotVehicleIds, holdoutVehicleIds: sw.holdoutVehicleIds,
+      pilotAll: sw.pilotAll, vehicleId: judgedOn, actionRisk: "reversible",
+    });
+}
+
+export async function detectRepairSignals(d: RepairsDetectorDeps, orgId: string): Promise<RepairsDetectorResult> {
   // Off reads nothing: an off worker costs one settings read per pass. Watch reads and counts (Shadow).
-  if (sw.globalDisabled || orgMode === "off") return empty("off");
+  const judge = modeOfUnit(await d.readSwitches(orgId));
+  if (judge === null) return empty("off");
   if (!(await d.roadrepairOn(orgId))) return empty("roadrepair_off");
 
   const signals = (await d.listActiveWarnings(orgId, REPAIRS_WARNING_KINDS)).map(signalOfWarning).filter((s): s is BreakdownSignal => s !== null);
@@ -115,11 +134,7 @@ export async function detectRepairSignals(d: RepairsDetectorDeps, orgId: string)
       continue;
     }
     const judgedOn = truck ? truck.id : (trailer!.vehicleId ?? trailer!.id);
-    const mode = effectiveMode({
-      globalDisabled: sw.globalDisabled, orgMode, pilotVehicleIds: sw.pilotVehicleIds, holdoutVehicleIds: sw.holdoutVehicleIds,
-      pilotAll: sw.pilotAll, vehicleId: judgedOn, actionRisk: "reversible",
-    });
-    if (mode !== "act") {
+    if (judge(judgedOn) !== "act") {
       out.wouldOpen += 1;
       continue;
     }
