@@ -78,15 +78,18 @@ export const RETENTION_RULES: RetentionRule[] = [
   },
   {
     /**
-     * Broker-mail envelopes (0643, Q-BMR6): sender, time and subject of an external message in a
-     * dispatcher's mailbox. Ninety days is the ruling; nothing in 360 needs an older one.
+     * Broker-mail envelopes (0643): sender, time and subject of an external message in a dispatcher's mailbox.
+     * Fourteen days since 2026-12-09 (BROKER-MAIL-WORKER-PLAN D-BMW8, Q-BMW4; was ninety, Q-BMR6). The
+     * owner ruled that a load lasts 1–7 days and nothing older is followed; the extra week keeps the week
+     * report and the answered history. A message tied to an open lumper case outlives this once BMW-6 links
+     * one. No such link exists yet, so one window holds for every row.
      */
     table: "broker_mail_messages",
     timeColumn: "received_at",
-    keepDays: 90,
+    keepDays: 14,
     strategy: "id",
     orgScoped: true,
-    why: "Envelope facts of dispatcher mail are kept ninety days by the owner's ruling (Q-BMR6); no body was ever stored.",
+    why: "Envelope facts of dispatcher mail are kept fourteen days (D-BMW8, owner 2026-12-09: loads last 1-7 days); no body was ever stored.",
   },
   { table: "api_idempotency_keys", timeColumn: "created_at", keepDays: 2, strategy: "id", orgScoped: true, why: "0698 API-4i: /v1 Idempotency-Key answers replay for 24 h (D-API13; claim ignores older rows itself). Housekeeping." },
   { // 0680 INTEGRATION-API D-API20: composite key (api_key_id, day), so oldest-first time slices.
