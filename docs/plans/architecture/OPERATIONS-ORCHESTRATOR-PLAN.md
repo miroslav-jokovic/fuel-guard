@@ -435,6 +435,17 @@ a person types by hand ~140 times a month, after the fact) first, then `repairs`
 problem → the unit's breakdown case → research → can wait / shop now / tow). Nothing in §4–§6 changes; an engine gap
 it finds is a lane K step (D-ORC60).
 
+## 6c. Worker 4 — Broker mail (planned 2026-12-09)
+
+`dispatch-loads/BROKER-MAIL-WORKER-PLAN.md`. It reads the broker mail the gateway stores:
+- code sorts each message and matches its load by the broker's own number (McLeod `blnum`);
+- the AI reads the text for the ask and the urgency;
+- code gathers the load's facts, and the AI drafts the reply.
+
+It files a revised RC on an open lumper case by itself. The dispatcher sees one row per waiting load on
+the Dispatch board, the load page and the rebuilt Broker mail page. It is built on this harness, from
+shadow to on, with no new page (D-ORC57). Owner rulings R1–R4 and Q-BMW1–5 are in that plan.
+
 ## 7. In parallel
 
 ### 7.1 AI phone calls (lane V)
