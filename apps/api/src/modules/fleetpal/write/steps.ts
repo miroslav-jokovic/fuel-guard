@@ -117,7 +117,7 @@ export async function ensureWorkOrder(run: WriteRun): Promise<string> {
         await create(run, "work_order", () =>
           run.fleetpal.send(
             "POST",
-            "/v1/work-orders/",
+            "/v1/work-orders",
             fleetpalWorkOrderCreateSchema.parse({
               unit,
               status: "OPEN",
@@ -155,7 +155,7 @@ export async function ensureJob(run: WriteRun, lineIndex: number, existing?: Rea
         await create(run, `job_line_${lineIndex + 1}`, () =>
           run.fleetpal.send(
             "POST",
-            "/v1/jobs/",
+            "/v1/jobs",
             fleetpalJobCreateSchema.parse({ work_order: workOrder, name, description: `${line.description.trim()} ${marker}`, component: line.componentFleetpalId }),
             fleetpalJobSchema,
           ),
@@ -218,7 +218,7 @@ export async function ensureInvoice(run: WriteRun): Promise<string | null> {
         await create(run, "invoice", () =>
           run.fleetpal.send(
             "POST",
-            "/v1/purchase-order-invoices/",
+            "/v1/purchase-order-invoices",
             fleetpalInvoiceCreateSchema.parse({ purchase_order: po, number: bill.invoiceNumber, date: bill.invoiceDate, amount: bill.amount }),
             fleetpalPoInvoiceSchema,
           ),
@@ -243,7 +243,7 @@ export async function ensureAttachment(run: WriteRun): Promise<void> {
   const current = await lookup(run, () => run.fleetpal.get(`/v1/purchase-order-invoices/${invoice}/`, fleetpalPoInvoiceSchema));
   if ((current.attachments ?? []).some((a) => a.filename === name)) return;
   await create(run, "attachment", () =>
-    run.fleetpal.upload(`/v1/purchase-order-invoices/${invoice}/attachments/`, { ...file, filename: name }, fleetpalPoInvoiceSchema),
+    run.fleetpal.upload(`/v1/purchase-order-invoices/${invoice}/attachments`, { ...file, filename: name }, fleetpalPoInvoiceSchema),
   );
 }
 
@@ -260,5 +260,5 @@ export async function ensureCompleted(run: WriteRun): Promise<void> {
   const current = await lookup(run, () => run.fleetpal.get(`/v1/work-orders/${workOrder}/`, fleetpalWorkOrderSchema));
   if (current.status === "COMPLETED" || current.status === "CLOSED") return;
   if (current.status !== "OPEN") throw new WriteStop(`work_order_not_open: FleetPal says ${current.status}`);
-  await create(run, "complete", () => run.fleetpal.send("POST", `/v1/work-orders/${workOrder}/complete/`, {}, fleetpalWorkOrderSchema));
+  await create(run, "complete", () => run.fleetpal.send("POST", `/v1/work-orders/${workOrder}/complete`, {}, fleetpalWorkOrderSchema));
 }
