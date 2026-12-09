@@ -1,6 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MailGatewayPurpose, MailReadingAdded, MailReadingSet } from "@silvicom/shared";
-import { readRoster } from "./brokerMailList.js";
 
 /**
  * Settings › Mail reading's second list (REPAIR-WORKER-PLAN RW-M2, D-RW22): the mailboxes an admin ADDED to the
@@ -9,7 +8,7 @@ import { readRoster } from "./brokerMailList.js";
  *
  * Three sources, each org-filtered or taking the org itself: the admin's rows (`mail_gateway_list`, kind `added`),
  * the gateway's own list (`mailgw_mailbox_list`, 0738 — so "read for" cannot disagree with what the gateway reads),
- * and Graph's word (`mail_gateway_mailboxes`). The writes go through 0738's two doors, which check membership, the
+ * and Graph's word (`mail_gateway_mailboxes`). The writes go through 0738's set door and 0745's drop door, which check membership, the
  * company's mail domains and the owner rule, and append the list's audit (`mail_gateway_list_events`).
  *
  * 0741 (D-BMR16 WORKAROUND) gave an empty "read for" a second cause: while the owner's approved list is in force,
@@ -65,23 +64,21 @@ export async function setListedMailbox(admin: SupabaseClient, orgId: string, act
   return { ok: true, value: { before: (prev.data as AddedRow | null) ?? null } };
 }
 
-/** Take an added mailbox off the list — `mail_gateway_remove_mailbox`. Only an ADDED one: dispatchers are left out on the roster. */
+/**
+ * Take an ADDED mailbox off the list — 0745's `mail_gateway_drop_addition` (RW-M3), one call. It deletes only the
+ * addition: a dispatcher on the same address stays read as derived, a removal is never taken back, and the list's
+ * audit gets one `removed` row with the purposes that went. It replaced RW-M2's two calls to 0738's door ("removed"
+ * then "restored"), which skipped the mailbox for a minute between them and, since 0741, had to ask the roster
+ * whether the address was a dispatcher's. The row is read first for the Settings audit's "before"; the door's
+ * `false` (another admin dropped it in between) is the same 404.
+ */
 export async function removeListedMailbox(admin: SupabaseClient, orgId: string, actorId: string, mailbox: string): Promise<ListWrite<{ before: AddedRow }> | { ok: false; code: "not_found"; message: string }> {
+  const notFound = { ok: false as const, code: "not_found" as const, message: "That mailbox is not on the list." };
   const prev = await admin.from("mail_gateway_list").select("mailbox, purposes, owner_user_id").eq("org_id", orgId).eq("mailbox", mailbox).eq("kind", "added").maybeSingle();
   if (prev.error) throw new Error(prev.error.message);
-  if (!prev.data) return { ok: false, code: "not_found", message: "That mailbox is not on the list." };
-  // "A dispatcher's own address" is asked of the ROSTER, whatever its reason — not of the list's `derived` flag.
-  // Since 0741 a dispatcher off the owner's approved list is not `derived` (roster reason `not_approved`); asked of
-  // the list, removing an addition on their address would leave a `removed` row, and the day the owner approved
-  // them they would be silently left out. RW-M3 (0745) replaces both calls with one door that deletes only an addition.
-  const dispatcher = (await readRoster(admin, orgId)).some((r) => r.email === mailbox);
-  const door = (removed: boolean) => admin.rpc("mail_gateway_remove_mailbox", { p_org: orgId, p_actor: actorId, p_mailbox: mailbox, p_removed: removed });
-  let { error } = await door(true);
-  // A dispatcher's own address with a purpose added (repair bills on Ann's): 0738's door has "removed" — which would
-  // stop her broker mail too — and "take the removal back", which deletes the row. Both, in turn, delete the
-  // addition and leave her derived reading as it was; the list's audit shows "removed" then "restored". A cycle
-  // starting between the two calls skips her mailbox for that one minute.
-  if (!error && dispatcher) ({ error } = await door(false));
+  if (!prev.data) return notFound;
+  const { data, error } = await admin.rpc("mail_gateway_drop_addition", { p_org: orgId, p_actor: actorId, p_mailbox: mailbox });
   if (error) { const r = refused(error); if (r) return r; throw new Error(error.message); }
+  if (data !== true) return notFound;
   return { ok: true, value: { before: prev.data as AddedRow } };
 }

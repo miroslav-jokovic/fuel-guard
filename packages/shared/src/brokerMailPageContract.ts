@@ -169,7 +169,7 @@ export const mailReadingSetSchema = z.object({
   path: ["ownerUserId"], message: "Broker mail needs the person whose mailbox it is",
 });
 export type MailReadingSet = z.infer<typeof mailReadingSetSchema>;
-/** `POST /api/broker-mail/list/remove` — take an added mailbox off the list (`mail_gateway_remove_mailbox`). */
+/** `POST /api/broker-mail/list/remove` — take an added mailbox off the list (0745's `mail_gateway_drop_addition`: only the addition goes). */
 export const mailReadingRemoveSchema = z.object({ mailbox: z.string().trim().toLowerCase().min(3).max(320) });
 export type MailReadingRemove = z.infer<typeof mailReadingRemoveSchema>;
 
