@@ -98,6 +98,33 @@ describe("the executor", () => {
     expect(out).toEqual({ kind: "succeeded", result: { repairWorkOrderId: LIVE, created: false, status: null, version: null, idempotencyKey: "run:r:1:1" } });
   });
 
+  it("D-RW52: a bill matched to FleetPal's open work order drafts carrying its work order and purchase order", async () => {
+    const rec = world();
+    await call(rec, fromCase({ fleetpalWorkOrderId: "wo-office-1", fleetpalPurchaseOrderId: "po-office-1" }));
+    expect(drafts(rec)[0]!.p_input).toMatchObject({ fleetpal_work_order_id: "wo-office-1", fleetpal_purchase_order_id: "po-office-1" });
+  });
+
+  it("a draft that names no FleetPal ids sends them as null — not known (0752)", async () => {
+    const rec = world();
+    await call(rec, fromCase());
+    expect(drafts(rec)[0]!.p_input).toMatchObject({ fleetpal_work_order_id: null, fleetpal_purchase_order_id: null });
+  });
+
+  it("a blank FleetPal id is refused by the contract before any query", async () => {
+    const rec = world();
+    expect(await call(rec, fromCase({ fleetpalWorkOrderId: "  " }))).toMatchObject({ kind: "failed" });
+    expect(rec.rpcs()).toHaveLength(0);
+  });
+
+  it("⚠ D-RW53: a FleetPal work order already on another open 360 order is a failed draft naming duplicate", async () => {
+    const rec = world([], { error: { code: "RW007", message: "duplicate: FleetPal work order wo-office-1 is already on another open 360 work order" } });
+    const out = await call(rec, fromCase({ fleetpalWorkOrderId: "wo-office-1" }));
+    expect(out).toEqual({
+      kind: "failed",
+      error: "maintenance.draft_repair_work_order: duplicate: FleetPal work order wo-office-1 is already on another open 360 work order",
+    });
+  });
+
   it("a request the contract refuses fails before any query", async () => {
     const rec = world();
     const out = await call(rec, fromCase({ priority: "URGENT" }));
