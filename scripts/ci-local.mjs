@@ -6,6 +6,7 @@
  *   pnpm ci:local --job gates,typecheck only those jobs
  *   pnpm ci:local --jobs 5              how many jobs run at once
  *   pnpm ci:local --list                print what would run and what is skipped, and why
+ *   pnpm ci:local --remote <ssh-host>   share the jobs with a second machine (ci-local-remote.mjs)
  *   node scripts/ci-local.mjs --self-test
  *
  * WHY (CI-FEEDBACK-LOOP-V2-PLAN.md D-CIF4, 2026-10-16). 25 of 200 PR runs had failed, and each red
@@ -31,6 +32,7 @@ import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rm
 import { cpus, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseTarget, remoteSelfTest, runShared } from "./ci-local-remote.mjs";
 
 const ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 const WORKFLOW = join(ROOT, ".github", "workflows", "ci.yml");
@@ -305,6 +307,7 @@ function selfTest() {
   for (const name of Object.keys(SKIPPED_JOBS)) {
     if (!jobs.some((j) => j.name === name)) bad.push(`SKIPPED_JOBS names \`${name}\`, which ci.yml no longer has`);
   }
+  bad.push(...remoteSelfTest());
   for (const b of bad) console.error(`FAIL: ${b}`);
   console.log(bad.length ? "ci-local self-test FAILED" : `ci-local self-test passed (${runnable.length} steps runnable)`);
   return bad.length ? 1 : 0;
@@ -323,6 +326,19 @@ async function main() {
   if (process.argv.includes("--list")) {
     printPlan(jobs);
     return 0;
+  }
+
+  const remote = option("remote");
+  if (remote) {
+    // Neither half runs in this folder (ci-local-remote.mjs), so its install state is not asked about;
+    // what is refused is a change the commit does not hold, since only the commit is tested.
+    if (git("status", "--porcelain", "--untracked-files=no")) {
+      throw new Error("--remote tests the COMMIT, in clean copies: commit first");
+    }
+    for (const j of jobs.filter((x) => x.skip)) console.log(`- ${j.name}: skipped — ${j.skip}`);
+    const names = jobs.filter((j) => !j.skip).map((j) => j.name);
+    const limit = Math.max(1, Number(option("jobs")) || 3);
+    return runShared({ root: ROOT, names, limit, target: parseTarget(remote), hereCores: cpus().length });
   }
 
   const problems = setupProblems();

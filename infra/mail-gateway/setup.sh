@@ -284,6 +284,7 @@ $CHECK && say "alarms: $(aws cloudwatch describe-alarms --alarm-name-prefix "$NA
 
 # ---- 9. --live: the one-minute schedule (P1, after the real gateway is deployed) ----------------
 if $LIVE && ! $CHECK; then
+  T_ERR=$(mktemp)
   aws iam get-role --role-name "$SCHED_ROLE" >/dev/null 2>&1 || aws iam create-role --role-name "$SCHED_ROLE" \
     --assume-role-policy-document "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"scheduler.amazonaws.com\"},\"Action\":\"sts:AssumeRole\",\"Condition\":{\"StringEquals\":{\"aws:SourceAccount\":\"$ACCOUNT\"}}}]}" >/dev/null
   aws iam put-role-policy --role-name "$SCHED_ROLE" --policy-name invoke --policy-document \
@@ -291,8 +292,14 @@ if $LIVE && ! $CHECK; then
   target="{\"Arn\":\"$FN_ARN:live\",\"RoleArn\":\"arn:aws:iam::$ACCOUNT:role/$SCHED_ROLE\",\"Input\":\"{}\",\"RetryPolicy\":{\"MaximumRetryAttempts\":0}}"
   verb=create; aws scheduler get-schedule --name "$NAME" >/dev/null 2>&1 && verb=update
   # No retries: the next minute is the retry. ENABLED is set explicitly so --live also undoes --stop.
-  aws scheduler "$verb-schedule" --name "$NAME" --schedule-expression 'rate(1 minute)' --state ENABLED \
-    --flexible-time-window Mode=OFF --target "$target" >/dev/null
+  # Retried: a role created a moment ago is not yet assumable by the Scheduler, which refuses with
+  # "must allow AWS EventBridge Scheduler to assume the role" (production go-live, 2026-12-08).
+  for i in 1 2 3 4 5 6; do
+    aws scheduler "$verb-schedule" --name "$NAME" --schedule-expression 'rate(1 minute)' --state ENABLED \
+      --flexible-time-window Mode=OFF --target "$target" >/dev/null 2>"$T_ERR" && break
+    grep -q "assume the role" "$T_ERR" && [ $i -lt 6 ] || { cat "$T_ERR" >&2; exit 1; }
+    say "scheduler role not assumable yet (new IAM role) — retrying in 10 s"; sleep 10
+  done
   alarm --alarm-name "$NAME-not-running" --alarm-description "Mail gateway ($ENV_NAME): no run for 10 minutes" \
     --namespace AWS/Lambda --metric-name Invocations --dimensions Name=FunctionName,Value="$NAME" \
     --statistic Sum --period 600 --evaluation-periods 1 --threshold 1 --comparison-operator LessThanThreshold --treat-missing-data breaching
@@ -303,32 +310,34 @@ else
 fi
 
 # ---- 10. D-BMR15: the app servers can neither move the gateway nor read its settings ------------
-# Simulated, not assumed. `allowed` on any line is a finding: whoever controls the app server would
-# then control what reads the dispatchers' mail.
+# Asked of each role's own policies, one action and one resource at a time (infra/lib/iam-own-policies.sh
+# says why `simulate-principal-policy` cannot answer this from here). `allowed` on any line is a finding:
+# whoever controls the app server would then control what reads the dispatchers' mail.
+# shellcheck source=../lib/iam-own-policies.sh
+. "$HERE/../lib/iam-own-policies.sh"
+P_ARN="arn:aws:ssm:$REGION:$ACCOUNT:parameter"
 for r in "${SERVER_ROLES[@]}"; do
   aws iam get-role --role-name "$r" >/dev/null 2>&1 || { warn "role $r not found"; continue; }
-  out=$(aws iam simulate-principal-policy --policy-source-arn "arn:aws:iam::$ACCOUNT:role/$r" \
-    --action-names lambda:UpdateFunctionCode lambda:UpdateFunctionConfiguration lambda:UpdateAlias iam:PassRole ssm:GetParameter ssm:GetParametersByPath \
-    --resource-arns "$FN_ARN" "$ROLE_ARN" "arn:aws:ssm:$REGION:$ACCOUNT:parameter$PARAMS/DATABASE_URL" \
-    --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text | sort -u)
-  if grep -q allowed <<<"$out"; then echo "✘ D-BMR15 FAILS for $r:"; grep allowed <<<"$out"; else say "D-BMR15: $r is denied every gateway action"; fi
+  bad=""
+  for q in "lambda:UpdateFunctionCode $FN_ARN" "lambda:UpdateFunctionConfiguration $FN_ARN" "lambda:UpdateAlias $FN_ARN" \
+           "iam:PassRole $ROLE_ARN" "ssm:GetParameter $P_ARN$PARAMS/DATABASE_URL" "ssm:GetParametersByPath $P_ARN$PARAMS"; do
+    d=$(role_can "$r" ${q% *} ${q#* }); [ "$d" = allowed ] || [ "$d" = error ] && bad+=" ${q% *}=$d"
+  done
+  if [ -n "$bad" ]; then echo "✘ D-BMR15 FAILS for $r:$bad  (fix: infra/server/lock-parameter-reads.sh)"; else say "D-BMR15: $r is denied every gateway action"; fi
 done
 if [ "$ENV_NAME" = production ]; then
-  out=$(aws iam simulate-principal-policy --policy-source-arn "arn:aws:iam::$ACCOUNT:role/silvicom-github-deploy" \
-    --action-names lambda:UpdateFunctionCode lambda:UpdateAlias --resource-arns "$FN_ARN" --query 'EvaluationResults[].EvalDecision' --output text)
-  grep -q allowed <<<"$out" && echo "✘ D-BMR15 FAILS: the staging deploy role can move the PRODUCTION gateway" || say "D-BMR15: the staging deploy role cannot move the production gateway"
+  d1=$(role_can silvicom-github-deploy lambda:UpdateFunctionCode "$FN_ARN"); d2=$(role_can silvicom-github-deploy lambda:UpdateAlias "$FN_ARN")
+  [ "$d1" = allowed ] || [ "$d2" = allowed ] && echo "✘ D-BMR15 FAILS: the staging deploy role can move the PRODUCTION gateway" || say "D-BMR15: the staging deploy role cannot move the production gateway"
 fi
 
 # ---- 10b. D-BMR16: the gateway's own role reads the EFS secret only while the workaround is on, and
-# never any other app-server setting. Simulated, so a hand-edited policy cannot widen it unseen.
-out=$(aws iam simulate-principal-policy --policy-source-arn "$ROLE_ARN" --action-names ssm:GetParameter ssm:GetParametersByPath \
-  --resource-arns "arn:aws:ssm:$REGION:$ACCOUNT:parameter$EFS_SECRET_PARAM" \
-    "arn:aws:ssm:$REGION:$ACCOUNT:parameter/silvicom/$ENV_NAME/api/SUPABASE_SERVICE_ROLE_KEY" \
-    "arn:aws:ssm:$REGION:$ACCOUNT:parameter/silvicom/staging/api/EFS_GRAPH_CLIENT_SECRET" \
-  --query 'EvaluationResults[].[EvalActionName,EvalResourceName,EvalDecision]' --output text 2>/dev/null || echo "simulation failed")
-efs_get=$(awk -v r="parameter$EFS_SECRET_PARAM" '$1=="ssm:GetParameter" && index($2, r) {print $3}' <<<"$out")
-others=$(awk -v r="parameter$EFS_SECRET_PARAM" '$3=="allowed" && !($1=="ssm:GetParameter" && index($2, r))' <<<"$out")
-if [ -n "$others" ]; then echo "✘ D-BMR16: the gateway role may read an app-server setting it must not:"; echo "$others"
+# never any other app-server setting.
+efs_get=$(role_can "$NAME" ssm:GetParameter "$P_ARN$EFS_SECRET_PARAM")
+others=""
+for x in "/silvicom/$ENV_NAME/api/SUPABASE_SERVICE_ROLE_KEY" "/silvicom/staging/api/EFS_GRAPH_CLIENT_SECRET" "/silvicom/$ENV_NAME/api"; do
+  for a in ssm:GetParameter ssm:GetParametersByPath; do d=$(role_can "$NAME" "$a" "$P_ARN$x"); [ "$d" = implicitDeny ] || [ "$d" = explicitDeny ] || others+=" $a $x=$d"; done
+done
+if [ -n "$others" ]; then echo "✘ D-BMR16: the gateway role may read an app-server setting it must not:$others"
 else say "D-BMR16: the gateway role reads no app-server setting but (while on) the EFS secret"; fi
 if $WANT_EFS; then [ "$efs_get" = allowed ] && say "D-BMR16: EFS secret readable (workaround on)" || echo "✘ D-BMR16: workaround on but the EFS secret is not readable ($efs_get)"
 else [ "$efs_get" = allowed ] && echo "✘ D-BMR16: workaround OFF but the role can still read the EFS secret" || say "D-BMR16: workaround off; EFS secret not readable"; fi

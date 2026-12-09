@@ -6,3 +6,5 @@
 export { startOvertureScheduler } from "./scheduler.js";
 export { runOvertureLoad, type OvertureLoadResult } from "./load.js";
 export { releaseDate } from "./releases.js";
+// RW-S1b (RS6): the serving release's places near a point, for the repair search (wired in orchestration).
+export { readCurrentOvertureRelease, readOverturePlacesNear, type OvertureRelease } from "./placeReads.js";

@@ -694,6 +694,17 @@ D-BMR9's two-part proof; API tests with `supabaseRecorder` asserting org + owner
   `MAILGW_EFS_SECRET` and the `--check` simulation. `db-login.sh` gained `approve`, `approve-off` and
   `secret-until`. Not done: the per-person CODEOWNERS review proposed in the review, because one GitHub
   account cannot review its own PRs; the release-note flag stands in.
+- 2026-12-08 — **D-BMR15's check was blind, and the app servers could read every parameter.** At go-live,
+  `setup.sh --check` refused with "EFS secret not readable". The real gateway, invoked while switched off,
+  had read its settings fine. AWS's `simulate-principal-policy`, run from this member account, reports
+  every parameter read as denied by the Organization, and it names no resource when asked about several
+  at once. So the check's "app servers are denied every gateway action" proved nothing. Asked of the
+  roles' own policies instead (`infra/lib/iam-own-policies.sh`): both server roles carry
+  `AmazonSSMManagedInstanceCore`, which allows reading any parameter. The staging server, which runs
+  every merge unreviewed, could read production's service key, the EFS secret and the gateway's
+  database login. Fix: `infra/server/lock-parameter-reads.sh`, an explicit Deny outside the role's own
+  `/silvicom/<env>/*` (and the CloudWatch agent's config), applied staging first and proved on each
+  server. `setup.sh` asks the roles' own policies, one action and one resource at a time.
 
 ## Sources
 

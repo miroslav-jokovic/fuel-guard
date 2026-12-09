@@ -126,17 +126,21 @@ const cellOf = (row: FixtureRow, col: string): unknown =>
  * Each filter by its OPERATOR. ⚠ Until C2d every recorded filter was compared for equality, so a
  * `.lte("not_before", now)` matched no row at all — a test of the SMS drain passed by draining nothing,
  * the silent-empty shape `matches` below exists to prevent. Ranges compare as strings, which is how
- * PostgREST's ISO timestamps and dates order.
+ * PostgREST's ISO timestamps and dates order — except a number against a number, which compares as numbers:
+ * as text `-87.9 >= -88.2` and `10 > 9` are both false, so a map box's longitude range (RW-S1b's repair search,
+ * 2026-12-08) would have matched the wrong rows.
  */
+const order = (c: unknown, w: unknown): number =>
+  typeof c === "number" && typeof w === "number" ? c - w : String(c) < String(w) ? -1 : String(c) > String(w) ? 1 : 0;
 const COMPARE: Record<string, (cell: unknown, want: unknown) => boolean> = {
   eq: (c, w) => matches(c, w),
   in: (c, w) => matches(c, w),
   is: (c, w) => matches(c, w),
   neq: (c, w) => c !== w,
-  gt: (c, w) => c != null && String(c) > String(w),
-  gte: (c, w) => c != null && String(c) >= String(w),
-  lt: (c, w) => c != null && String(c) < String(w),
-  lte: (c, w) => c != null && String(c) <= String(w),
+  gt: (c, w) => c != null && order(c, w) > 0,
+  gte: (c, w) => c != null && order(c, w) >= 0,
+  lt: (c, w) => c != null && order(c, w) < 0,
+  lte: (c, w) => c != null && order(c, w) <= 0,
   // ⚠ C2e: an operator missing from this table matches EVERY row, so `ilike` read as "all applicants
   // are this person". Case-insensitive, `%`/`_` as wildcards, `\` escaping either, as Postgres does.
   ilike: (c, w) => c != null && ilikeRegex(String(w)).test(String(c)),
