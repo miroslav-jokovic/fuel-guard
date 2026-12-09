@@ -168,8 +168,11 @@ Each of these is an input to a proposal. Each is fixed before the worker that re
   (`MCLEOD-FIELD-GAP-PLAN.md:294-306`).
 - **Rate history.** `load_charges` covers loads open since 2026-11-20 (198 rows when measured); the history
   backfill has not run (`LOAD-RATES-PLAN.md:396-403`). There is no lane-rate benchmark of our own until it does.
-- **Hazmat.** `loads.hazmat` is `Y` on 1 of 134,996 McLeod orders (`mcleod/tmsLoadIngest.ts:225-228`). How many
-  drivers hold an endorsement row in `certifications` has not been counted (U22).
+- **Hazmat, tanker, TWIC.** `loads.hazmat` is `Y` on 1 of 134,996 McLeod orders
+  (`mcleod/tmsLoadIngest.ts:225-228`). **M9 — no endorsement is on file for any driver** (production,
+  2026-12-08): `certifications` holds 249 medical-card and 247 CDL rows for drivers, none of kind `endorsement`
+  or `twic`, no qualifier on any CDL row, and `drivers` has no endorsement column (only `cdl_class` and
+  `cdl_restrictions`). 360 cannot say today which driver may haul hazmat or enter a port (D-DSW14).
 - **The trailer on a truck.** McLeod's planned trailer is the truth; the GPS pairing agreed with it on 12 of 114
   trucks (`TRAILER-LINK-PLAN.md`).
 
@@ -252,6 +255,10 @@ for the owner's own sentence, that is Q-DSW1.
 - **D-DSW12. Built switched off; Shadow before on; correctness shown offline first.** Each worker's answer key
   is McLeod's own record of what the dispatcher did (§5). D-ORC59 holds unchanged: replay, at least 3 Shadow days
   with zero wrong facts, and a labelled set at 90% agreement, before a worker's switch may go `on`.
+- **D-DSW14. A rule with no data behind it fails closed.** Where 360 does not hold the fact a hard rule needs,
+  the rule answers "no", never "unknown, so allowed". Today that is every hazmat, tanker and TWIC load (M9):
+  `load_search` does not show one, and `load_booking` marks such a draft for the dispatcher instead of proposing a
+  driver, until endorsements are on the drivers' files (Q-DSW9).
 - **D-DSW13. Nothing here contacts a broker.** No call, no e-mail, no offer, no book-now through an API. The
   owner set calls aside "not now"; offers and book-now are the same act by another channel and wait with it.
 
@@ -360,7 +367,7 @@ Nothing in §9 is built on the expected answer to any of these.
 | U19 | Who books and who keys, per dispatcher; how a dispatcher knows today that a truck is verbally booked; who covers weekends (M2). | the dispatch manager | §5 screens; Q-DSW5 |
 | U20 | The cost of a worker turn at our volume. Measured in Shadow under the existing daily cap; not estimated here. | Shadow | the `on` decision |
 | U21 | Whether the load-rates history backfill can run now, and how far back it reaches. | `LOAD-RATES-PLAN.md` Part C | rate figures in §5.2 |
-| U22 | How many active drivers hold each endorsement and a TWIC in `certifications`. | one read-only count | the hazmat/TWIC rule |
+| U22 | ~~How many active drivers hold each endorsement and a TWIC in `certifications`.~~ **Answered 2026-12-08: none (M9).** What remains unknown is where the endorsements are recorded at all (the paper DQ file, McLeod, nowhere). | the safety office | lifting D-DSW14 |
 | U23 | McLeod broker identity: whether McLeod's `customer` holds an MC or DOT number, and under which column. Our grant shows five columns. | Alex Tzakov | §6 row 9 for brokers we already haul for |
 
 ---
@@ -384,7 +391,7 @@ writes the messages; the owner sends them. No host, login or address is written 
 - **Load sources:** the research doc's LS0 list, one message per company — CHR credentials; DAT service account,
   Connexion, certification, limits and AI terms in writing (U14); Truckstop Integration ID; the API question to
   Echo, Arrive, J.B. Hunt and ArcBest; the partner application to Parade.
-- **The owner:** Q-DSW1 – Q-DSW8; a sample of rate confirmations (DSW-B0); the go-live contact (API Kit Q-9);
+- **The owner:** Q-DSW1 – Q-DSW9; a sample of rate confirmations (DSW-B0); the go-live contact (API Kit Q-9);
   dispatcher logins and their McLeod links (M7), since an approval needs a person.
 
 ---
@@ -398,7 +405,7 @@ writes the messages; the owner sends them. No host, login or address is written 
 |---|---|---|---|
 | **DSW-0a** | 0 | Rewrite the two McLeod messages (X-4) and write Alex Tzakov's list; owner sends | this plan merged |
 | **DSW-0b** | 0 | Load-source access requests (LS0), one per company; owner sends | — |
-| **DSW-0c** | 0 | Read-only answers we can get ourselves: U11, U12 (count), U21, U22 | office network for U11/U12 |
+| **DSW-0c** | 0 | Read-only answers we can get ourselves: U11, U12 (count), U21 | office network for U11/U12 |
 | **DSW-P0a** | P | The board's free time: credit rest already taken; team clocks combined (§2.3) | — |
 | **DSW-P0b** | P | Trailer type: map McLeod's codes that have one meaning; list the rest for the office | — |
 | **DSW-P0c** | P | Load-rates history backfill, if U21 says it can run | U21 |
@@ -443,6 +450,7 @@ these workers is a schema and route check. Behaviour is checked by replay in CI 
 | Q-DSW6 | Build the rate-confirmation reader ourselves, or buy McLeod's partner product? | Decide when U8 is answered. Build B0 – B3 meanwhile: they cost no outside money and give the number that makes the comparison honest. |
 | Q-DSW7 | Which trucks and dispatchers are the pilot? | Two dispatchers who use 360 weekly and their fleets (M7), named by the dispatch manager. |
 | Q-DSW8 | After 360 creates and assigns an order, does it also Send it to the driver? | No: D-LMR5 stays, and one driver has the app (M8). Revisit when the driver app is in drivers' hands. |
+| Q-DSW9 | No driver has an endorsement or TWIC on file in 360 (M9). Who records them, and from what paper? | The safety office enters them on the driver's file from the CDL copy already held; until then hazmat, tanker and TWIC loads are left to the dispatcher (D-DSW14). |
 
 ---
 
