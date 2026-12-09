@@ -2535,6 +2535,12 @@ async function main() {
         `insert into mail_attachment_inbox (org_id, mailbox, internet_message_id, received_at, content_type, size_bytes, sha256, bytes) ` +
         `values ('${org}', 'rls@example.com', '<rls-' || gen_random_uuid() || '>', now(), 'application/pdf', 5, ` +
         `encode(sha256('%PDF-'::bytea), 'hex'), '%PDF-'::bytea);`,
+      // 0743 (RW-B3a): a bill mail names this org's document source (an email source carries its message id).
+      repair_bill_mails: (org) =>
+        `with s as (insert into document_sources (org_id, origin, origin_ref, storage_path, sha256, mime, byte_size, page_count) ` +
+        `values ('${org}', 'email', '<rls@example.test>', '${org}/rls-bill-' || gen_random_uuid() || '.pdf', '${"b".repeat(64)}', 'application/pdf', 5, 1) returning id) ` +
+        `insert into repair_bill_mails (org_id, mailbox, internet_message_id, received_at, file_sha256, document_source_id) ` +
+        `select '${org}', 'rls@example.com', '<rls-' || gen_random_uuid() || '>', now(), '${"b".repeat(64)}', id from s;`,
       application_trusted_devices: (org) =>
         `with d as (insert into drivers (org_id, full_name) values ('${org}', 'rls ' || gen_random_uuid()) returning id), ` +
         `i as (insert into application_invitations (org_id, driver_id, token_hash, expires_at) ` +

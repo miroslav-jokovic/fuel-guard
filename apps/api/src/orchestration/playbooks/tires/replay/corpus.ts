@@ -23,7 +23,7 @@
 // re-exporting gives the same names. `lint:agent-fixtures` refuses a fixture holding a UUID or a phone number.
 import { createHmac } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
-import { foldTruckPoll, TIRE_JOB_BEFORE_MS, tiresPlaybook, type TirePollReading, type TireSensorState, type TireSignalEpisode, type TireTruckState } from "@silvicom/shared";
+import { foldTruckPoll, TIRE_DEAD_AFTER_JOB_MS, TIRE_JOB_BEFORE_MS, tiresPlaybook, type TirePollReading, type TireSensorState, type TireSignalEpisode, type TireTruckState } from "@silvicom/shared";
 import { z } from "zod";
 
 /** The anonymisation this module writes; `lint:agent-fixtures` and the manifest hold the corpus to it. */
@@ -315,7 +315,7 @@ export function shopKindTable(rows: ReadonlyArray<{ fx: TireReplayFixture; r: Re
       for (const e of r.episodes) {
         if (e.kind !== kind) continue;
         trucks.add(fx.name);
-        if (jobs.some((at) => e.startMs >= at && e.startMs - at <= LEAD_BEFORE_JOB_MS)) afterJob++;
+        if (jobs.some((at) => e.startMs >= at && e.startMs - at <= TIRE_DEAD_AFTER_JOB_MS)) afterJob++;
         if (fx.expect === "clean") clean++;
         else if (jobs.some((at) => e.startMs <= at && e.startMs >= at - LEAD_BEFORE_JOB_MS)) beforeJob++;
         else otherwise++;

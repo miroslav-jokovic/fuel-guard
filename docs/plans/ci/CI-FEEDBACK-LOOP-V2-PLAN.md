@@ -53,6 +53,13 @@ Ten successful PR runs, per job (seconds):
   authority; merge queue needs an org-owned repo; bigger runners are paid even on public repos.
   The only large proven win, `isolate: false`, needs ~120 test files' mocks fixed and has a known
   vitest leak bug, so it is parked as optional step 6.
+- **D-CIF7 — A second machine shares `ci:local`'s jobs; it never becomes a runner (2026-12-08).**
+  `pnpm ci:local --remote <ssh-host>` pushes the commit (and this machine's `origin/main`) into a
+  clone on the other machine and runs its share of the jobs there with that machine's own cores;
+  this machine's share runs in a clean worktree (`~/silvicom-ci/fuel-guard-here`), never in the
+  working folder. Jobs are split longest-first from each machine's own measured job times
+  (`scripts/ci-local-remote.mjs`). It refuses an uncommitted tree, since only the commit is tested.
+  The 2026-09-30 runner trial is not reopened: GitHub stays the authority, the Macs stay off it.
 - **D-CIF5 — Main reuses a proven tree.** When main's merge commit carries the exact tree a PR's
   green `build` recorded in `ci/tested-tree`, main's run skips the heavy jobs and says so; anything
   else runs everything. A nightly full run of main stays as the independent safety net.
@@ -189,3 +196,35 @@ authority · draft-deferred full CI · merge queue (needs an organization-owned 
   hit (network pointed at a dead port), and a corrupted `.deb` (falls back, no half-configured package left,
   after a first try showed `apt-get install -f ffmpeg` refuses until `-f` runs alone). The nightly run on main
   saves the cache that PRs restore, so a new runner image costs a day of mirror fetches.
+- 2026-12-08 — **D-CIF7 built: `ci:local --remote`** (the owner's Mac mini on a Thunderbolt Bridge
+  to the M4 Pro MacBook, 0.7 ms; 12 + 14 cores, 24 GB each). Checked in a container whose second
+  "machine" was a stand-in `ssh` running a separate clone in a separate home: 50/50 steps with
+  `gates` here and `test-packages` there, the far clone on the same commit and `origin/main`; a dirty
+  tree refused (exit 2); a missing clone reported as exit 3 instead of a silent pass. With the CI
+  job times above, the split gives each Mac ~177 s of work per core (`test-api`, `bundle`,
+  `test-packages`, `gates` here; `test-web`, `matrices`, `typecheck` there). Owed: the first real
+  run on the two Macs, timed against `ci:local` on the MacBook alone. A real ssh server could not be
+  used in the container (the session's permission check refused it).
+- 2026-12-08 — **D-CIF7's first real run, on the owner's Macs, found the far side had no clone**, and
+  `git push` died ("does not appear to be a git repository") before ci:local's own message could run.
+  So `--remote` now makes the clone on first use (`git init` there, then the push fills it over the
+  cable, and the lockfile check installs the workspace). Building that from this cloud session's
+  depth-50 clone found two more: git refuses a shallow push unless the receiver sets
+  `receive.shallowUpdate`, and a push carrying both refs into a new clone landed one and lost the
+  other ("remote failed to report status"), with or without push negotiation. Each ref is now pushed
+  alone. Checked from an empty far side: clone made, installed, `test-packages` run there, 50/50.
+- 2026-12-08 — **The owner's two real runs, and what they changed.** Run 1 (no timings, so an even
+  split): the mini made its clone, installed in ~2 min and passed `typecheck`, `test-api` (470 s) and
+  `test-packages`; the MacBook failed Lint, the browser tests and `test-web`. Run 2 (split by run 1's
+  times): the mini ran `gates`, `matrices` and `bundle` in 204 s, 54/55 (3 training-film video tests in
+  `e2e-apply/trainingLink.spec.ts` fail on the Mac's Chromium and pass on GitHub's Linux — open); the
+  MacBook took 1,441 s and failed four checks. Every MacBook failure was the MacBook's: a draft
+  `today-preview.tsx` only its folder had (eslint), expo's stale generated route types in
+  `apps/driver/.expo/types` (typecheck), Node 26 where CI and the mini run 22 (one `ops/routes` test,
+  409 vs 404), and load: `test-api` took 1,440 s there against 470 s on the mini, and `test-web` hit
+  30 timeouts. Two changes followed. This machine's half now runs in a clean worktree, so only the
+  commit is tested (checked: a draft with a `require()` that fails eslint in the working folder left
+  the clean run green, 50/50). And timings are kept per machine, the split estimating a job on the
+  machine that never ran it from the speed both measured on shared jobs — on run 2's numbers that sends
+  both `test-api` and `test-web` to the mini. Mutants caught: an inverted speed estimate, and a split
+  that ignores the measured speed. Owed: run 3 on the Macs, with the MacBook on Node 22.

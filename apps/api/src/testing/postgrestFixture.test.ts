@@ -27,6 +27,14 @@ describe("postgrestFixture", () => {
     expect(await ids((q) => q.select("id").neq("org_id", "o1"))).toEqual(["c"]);
   });
 
+  it("compares a number with a number as numbers — a negative longitude, a two-digit count", async () => {
+    const rec = createSupabaseRecorder({ tables: { t: postgrestFixture([{ id: "w", lng: -88.2, n: 9 }, { id: "e", lng: -87.9, n: 10 }]) } });
+    const got = async (q: PromiseLike<{ data: unknown }>) => ((await q).data as Array<{ id: string }>).map((r) => r.id);
+    expect(await got(rec.client.from("t").select("id").gte("lng", -88))).toEqual(["e"]);
+    expect(await got(rec.client.from("t").select("id").lte("lng", -88))).toEqual(["w"]);
+    expect(await got(rec.client.from("t").select("id").gt("n", 9))).toEqual(["e"]);
+  });
+
   it("still applies eq, is, match and a JSON path", async () => {
     expect(await ids((q) => q.select("id").eq("org_id", "o1").lte("at", "2027-01-01T00:00:00Z"))).toEqual(["a"]);
     expect(await ids((q) => q.select("id").is("detail", null))).toEqual(["c"]);
