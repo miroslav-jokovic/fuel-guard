@@ -123,7 +123,7 @@ export class FleetpalClient {
   private async request<T>(
     url: string,
     schema: z.ZodType<T>,
-    write?: { method: "POST" | "PATCH" | "DELETE"; body?: unknown },
+    write?: { method: "POST" | "PATCH" | "DELETE"; body?: unknown; form?: FormData },
   ): Promise<T> {
     const target = url.startsWith("http") ? url : `${this.baseUrl}${url.startsWith("/") ? "" : "/"}${url}`;
     const started = Date.now();
@@ -142,12 +142,18 @@ export class FleetpalClient {
       try {
         const res = await this.doFetch(target, {
           method: write?.method ?? "GET",
+          // A multipart body sets NO Content-Type of ours: `fetch` writes `multipart/form-data; boundary=…` from the
+          // FormData itself, and a hand-set header would lack the boundary the vendor needs to split the parts.
           headers: {
             Authorization: `Bearer ${this.apiKey}`,
             Accept: "application/json",
-            ...(write?.body !== undefined ? { "Content-Type": "application/json" } : {}),
+            ...(write?.form === undefined && write?.body !== undefined ? { "Content-Type": "application/json" } : {}),
           },
-          ...(write?.body !== undefined ? { body: JSON.stringify(write.body) } : {}),
+          ...(write?.form !== undefined
+            ? { body: write.form }
+            : write?.body !== undefined
+              ? { body: JSON.stringify(write.body) }
+              : {}),
           signal: controller.signal,
         });
         status = res.status;
@@ -229,6 +235,27 @@ export class FleetpalClient {
    */
   async send<T>(method: "POST" | "PATCH" | "DELETE", path: string, body: unknown, schema: z.ZodType<T>): Promise<T> {
     return this.request(path, schema, { method, body });
+  }
+
+  /**
+   * A write whose body is one file, sent as `multipart/form-data` under `field` — the spec's attachment actions,
+   * e.g. `POST /v1/purchase-order-invoices/{id}/attachments` (`POInvoiceAttachmentRequest`: one required `file`,
+   * answered 200 with the invoice). D-RW34 / D-RW51: it is the SAME `request` as `send` — attempted once, never
+   * retried, under the same deadline, recorded in the same `log`, failing with the same `FleetpalError` — so there
+   * is no second HTTP path beside this client. A retry is exactly the danger here: FleetPal takes no idempotency
+   * key, and an upload that timed out after the vendor stored it would attach the file twice.
+   */
+  async sendFile<T>(
+    path: string,
+    field: string,
+    file: { bytes: Uint8Array; filename: string; contentType: string },
+    schema: z.ZodType<T>,
+  ): Promise<T> {
+    const form = new FormData();
+    // Copied into a plain ArrayBuffer: a `Uint8Array` may view a SharedArrayBuffer, which `Blob` does not take. A bill
+    // is a few hundred kilobytes, so the copy costs nothing worth avoiding.
+    form.append(field, new Blob([new Uint8Array(file.bytes)], { type: file.contentType }), file.filename);
+    return this.request(path, schema, { method: "POST", form });
   }
 
   /**
