@@ -423,10 +423,18 @@ describe("the single actions", () => {
 });
 
 describe("the production writer", () => {
-  it("refuses an upload before anything is sent — FleetpalClient has no multipart send yet (BLOCKED-ON MAIN)", async () => {
-    let sent = 0;
-    const client = new FleetpalClient({ apiKey: "k", baseUrl: "https://openapi.fleetpal.io", fetchImpl: (async () => { sent++; throw new Error("no"); }) as unknown as typeof fetch });
-    await expect(writerOfClient(client).upload("/v1/x/", { bytes: new Uint8Array(), filename: "a.pdf", contentType: "application/pdf" }, {} as never)).rejects.toThrow(/not built/);
-    expect(sent).toBe(0);
+  it("uploads through the client's own multipart send: one POST, the spec's `file` part, never retried (D-RW51)", async () => {
+    const seen: RequestInit[] = [];
+    const fetchImpl = (async (_: unknown, init?: RequestInit) => {
+      seen.push(init ?? {});
+      return new Response(JSON.stringify({ detail: "unavailable" }), { status: 503 });
+    }) as unknown as typeof fetch;
+    const client = new FleetpalClient({ apiKey: "k", baseUrl: "https://openapi.fleetpal.io", fetchImpl, maxRetries: 4, sleep: async () => undefined });
+    const file = { bytes: new Uint8Array([1, 2, 3]), filename: "a.pdf", contentType: "application/pdf" };
+    await expect(writerOfClient(client).upload("/v1/purchase-order-invoices/IN1/attachments/", file, {} as never)).rejects.toMatchObject({ status: 503 });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.method).toBe("POST");
+    expect([...(seen[0]!.body as FormData).keys()]).toEqual(["file"]);
+    expect(client.log).toHaveLength(1);
   });
 });
