@@ -47,7 +47,19 @@ its own past mistakes: what it says now is what holds.
 
 **Owner direction, 2026-12-09, on starting:** *"Analyze and research and update plan with proper solutions to
 unblock Build 1."* Everything Build 1 waited for was taken to the code or to production the same day. What they
-answered is §1.8 and §2.6; what was decided on those answers is D-DSW95 – D-DSW101; and Build 1 starts with nobody, and waits for the owner alone on two things: one ruling on rate confirmations and one cost (D-DSW101, §9).
+answered is §1.8 and §2.6; what was decided on those answers is D-DSW95 – D-DSW101; and Build 1 starts with
+nobody. Of the two things it then waited for from the owner, the ruling on rate confirmations was given the
+same day, below; the one cost is still his (D-DSW101, §9).
+
+**Owner ruling, 2026-12-09, on rate confirmations.** Told that the ruling had three parts — whether 360 may
+take the PDF of a rate-confirmation e-mail from the seven dispatcher mailboxes it already reads and have the
+model read it; whether that starts now or after IT applies the mailbox scope; and how long such a document is
+kept — with the recommendation "yes, starting now, in Shadow only, kept for the length of the Shadow run", and
+asked: *"Do you approve reading rate-confirmation PDFs from the seven mailboxes starting now, in Shadow
+only?"*, the owner answered: *"Yes, start now."* That rules Q-DSW2 and Q-DSW24 for those seven mailboxes and
+for Shadow. He did not speak to how long a document is kept: the figure put with the question stands until he
+says otherwise (§17). Nothing wider is ruled — not showing a draft made from such a document to anyone, and not
+any other mailbox.
 
 **The zero-assumption rule of this file.** Every statement is one of three kinds and says which:
 **measured** (a number read from production or from code on a named day, with its method and its caveat),
@@ -628,9 +640,9 @@ for the owner's own sentence, that is Q-DSW1.
 - **The dispatcher's mailbox** is governed by the broker-mail worker plan since the owner's re-ruling of
   2026-12-09 (`dispatch-loads/BROKER-MAIL-WORKER-PLAN.md` §3): a worker may read an e-mail's text; 360 never
   sends a reply (D-BMW10); the only attachment that worker stores is a revised rate confirmation for an open
-  lumper case (D-BMW6). Reading rate confirmations there for `load_booking` is therefore possible and not yet
-  ruled: it needs its own purpose and its own attachment rule, which D-DSW97 designs and Q-DSW2 puts to the
-  owner (X-13).
+  lumper case (D-BMW6). Reading rate confirmations there for `load_booking` needed its own
+  purpose and its own attachment rule: D-DSW97 designs them, and the owner ruled them on 2026-12-09 (Q-DSW2,
+  X-13).
 - **D-MK2's "never SQL"** and every lock of D-MK6 – D-MK14, D-MK34 – D-MK37. Two of them do not survive
   this plan untouched: D-MK2 is also a closed list of what 360 writes, which D-DSW5 widens (X-7); and several of
   the locks are written for the office machine's agent, which D-DSW15 leaves out (X-8).
@@ -650,14 +662,14 @@ or the question named.
 | X-10 | D-RATE6, D-RATE7: load rates are withheld by the server from everyone without `dispatch.load_rates` (`LOAD-RATES-PLAN.md:145-157`) | RES-12, LOG-5, MKT-10 and MKT-9 would show or feed figures from our paid rates to dispatchers and to a model | Q-DSW16 |
 | X-11 | D-ORC53: no second state store beside the runs table (`OPERATIONS-ORCHESTRATOR-PLAN.md:164`, `:958`); Q-PH8: no new module before phase 2; `dispatch` owns no tables | Neither is changed (E40): the tables are `loads`' (D-DSW95), and the flow record is a working record of the kind four workers keep. What is put to the coordinator is how a flow gets a saved mode and carries an act from Build 2 (D-DSW96) | Q-DSW17 |
 | X-12 | D-ORC50: the Automations page is the admin's alone | a dispatch manager's settings cannot live on it | Q-DSW14 |
-| X-13 | The mail gateway reads a mailbox only for a listed purpose (`REPAIR-WORKER-PLAN.md` D-RW22); each address is approved by the owner (D-BMR16's list); a dispatcher's attachment is never read but a revised rate confirmation for an open lumper case (D-BMR4 as re-ruled 2026-12-09; D-BMW6) | D-DSW97 adds a third purpose, and widens that one exception to a first-time rate confirmation | Q-DSW2 |
+| X-13 | The mail gateway reads a mailbox only for a listed purpose (`REPAIR-WORKER-PLAN.md` D-RW22); each address is approved by the owner (D-BMR16's list); a dispatcher's attachment is never read but a revised rate confirmation for an open lumper case (D-BMR4 as re-ruled 2026-12-09; D-BMW6) | D-DSW97 adds a third purpose, and widens that one exception to a first-time rate confirmation | ruled by the owner, 2026-12-09 (Q-DSW2); the mail plans' own text is theirs to bring in line (O10) |
 | X-14 | `docs/SILVICOM-360.md:145-146`: a feature not in the inventory needs a product decision before its plan starts | load sourcing, truck planning and creating orders were not in the inventory | recorded there as D-S360-10, 2026-12-09, from the owner's words at the top of this file |
 | X-15 | The return-to-duty gate "moved to Dispatch" when 360's assign door was removed (`mcleod/LOADS-MIRROR-PLAN.md:637-638`) | ACT-6 assigns again, so the gate is a rule of LOG-3 | LOG-3; U42 |
 | X-16 | "No action in the `approve` class runs without a person, ever" (`OPERATIONS-ORCHESTRATOR-PLAN.md:953`); D-AIN7's ladder | stage 3 | named in §14's table |
 | X-17 | D-ORC59 with D-ORC111, D-ORC118, D-ORC120 | D-DSW12 defers to that bar as it stands on the day; it is a judge's bar, and does not fit a flow that ranks by code; it has no outcome label for a load search | Q-DSW19 |
 | X-18 | "Irreversible external writes require `second_approver`"; money defaults to a second approver (`AI-NATIVE-PLATFORM-PLAN.md:252-253`, `:267`) | D-DSW3 asks for one recorded approval on an irreversible write that may carry a rate | Q-DSW23 |
-| X-19 | Standard model processing was ruled for "the carrier's own operating data" (Q-AI9); return-to-duty is never exposed to an assistant (D-AI7) | a rate confirmation is a third party's document — broker staff names and phones, often the driver's name and cell, a signature, the agreed rate | Q-DSW24; D-DSW58 |
-| X-20 | The broker-mail worker stores no attachment but a revised rate confirmation for an open lumper case, and keeps text 7 days (D-BMW6, D-BMW8) | flow B must keep the rate confirmation behind every draft a person acted on, as evidence | Q-DSW2's attachment rule; D-DSW56 |
+| X-19 | Standard model processing was ruled for "the carrier's own operating data" (Q-AI9); return-to-duty is never exposed to an assistant (D-AI7) | a rate confirmation is a third party's document — broker staff names and phones, often the driver's name and cell, a signature, the agreed rate | ruled 2026-12-09 for rate confirmations in Shadow (Q-DSW24); D-DSW58 |
+| X-20 | The broker-mail worker stores no attachment but a revised rate confirmation for an open lumper case, and keeps text 7 days (D-BMW6, D-BMW8) | flow B must keep the rate confirmation behind every draft a person acted on, as evidence | Q-DSW2, ruled 2026-12-09; D-DSW56 |
 
 ### 3.3 Two plans, one thing — who owns it
 
@@ -946,8 +958,8 @@ or the question named.
   (c) Posting text lives days, in its own purgeable table, so the unit-run table stays append-only. (d) A
   document that turned out not to be a rate confirmation is dropped at once, keeping its hash and class; a rate
   confirmation nobody acted on is dropped after a stated number of days (§17). In Build 1 nobody acts on any,
-  and the documents are the corpus (D-DSW97): there the number is at least the length of the Shadow run, and
-  the owner sets it with Q-DSW2.
+  and the documents are the corpus (D-DSW97): there the number is the length of the Shadow run —
+  the figure put to the owner with Q-DSW2, which his answer did not speak to and which he may change.
 - **D-DSW57. The flow record is not a back door to gated data.** It holds hours, driver-file facts and rates.
   The unit-by-unit trace is the admin's; every other reader gets a projection that applies the gate of the page
   the data came from (D-RATE6 for rates; the board's own gates for a driver's file). A unit run stores row ids
@@ -1281,9 +1293,9 @@ or the question named.
   the mechanism D-BMW6 ruled for the lumper case, built once for both (O10). Only PDFs inside the size limit
   are taken. The bytes travel the path a repair bill's already does: the attachment inbox, then a mover in the
   dispatch lane that starts the read and deletes the row. A file that is not a rate confirmation is dropped at
-  once, its hash and class kept (D-DSW56). The owner rules two things (Q-DSW2): the purpose itself on the seven
-  approved mailboxes, and whether it starts now, under the present sign-in — limited by our code and his
-  list, not yet by Microsoft (E42) — or after IT applies the mailbox scope. No sample of documents is asked
+  once, its hash and class kept (D-DSW56). The owner ruled both on 2026-12-09 (Q-DSW2): the purpose itself on the seven
+  approved mailboxes, and that it starts now, in Shadow, under the present sign-in — limited by our code and
+  his list, not yet by Microsoft (E42) — without waiting for IT's mailbox scope. No sample of documents is asked
   of anyone: the first weeks' documents are the corpus, each paired with its keyed order by the broker's number
   (D-DSW44; M29).
 - **D-DSW98. In Shadow every rule answers yes, no or unknown, and the run is scored both ways.** A rule that
@@ -1306,19 +1318,19 @@ or the question named.
   longest quiet stretch in office hours and outside them (U46). The lasting fix is a checkpoint after every
   read, as the roster has; it is the mirror's (O11), and it is a gate on showing anything outside office
   hours, where a quiet stretch can be hours long.
-- **D-DSW101. Build 1 starts with nobody, and waits for the owner alone on two things.** Everything else it
-  waited for is answered above, or moved to the build where a person first relies on it: the architecture
-  question (D-DSW95, D-DSW96); the product inventory (X-14); the hours model's signature, the sender's verdict
-  from the mail headers (U50) and the company's authorities (U51) — each a gate on showing, not on running
-  unseen; the error rate the owner accepts (Q-DSW19), which ends Build 1 and does not start it; who is told
-  when a worker breaks (Q-DSW34) — a gate on the first write. The two things are the owner's. One ruling on
-  rate confirmations: that 360 may fetch them (Q-DSW2) and read them with the model (Q-DSW24), asked together,
-  without which flow B has no real document. If he rules that it waits for the mailbox scope, flow B's real
-  documents wait for IT as well. One cost: staging one size larger (Q-DSW33 (1)), without which staging cannot
-  hold a document read; production's size is asked only if the measured peak does not fit (Q-DSW33 (2)).
-  Until they come, the lane, the flow record, the thin path on planted documents in containers, the readers,
-  the rules, the hours model with its replay, the rate-confirmation profile on planted documents, and flow A
-  in Shadow on our own open loads are all built (§9).
+- **D-DSW101. Build 1 starts with nobody, and waits for the owner on one cost.** Everything else it waited
+  for is answered above, or moved to the build where a person first relies on it: the architecture question
+  (D-DSW95, D-DSW96); the product inventory (X-14); the hours model's signature, the sender's verdict from the
+  mail headers (U50) and the company's authorities (U51) — each a gate on showing, not on running unseen; the
+  error rate the owner accepts (Q-DSW19), which ends Build 1 and does not start it; who is told when a worker
+  breaks (Q-DSW34) — a gate on the first write. Two things were the owner's. The ruling on rate
+  confirmations — that 360 may fetch them (Q-DSW2) and read them with the model (Q-DSW24) — he gave on
+  2026-12-09: yes, starting now, in Shadow only. What is left is one cost: staging one size larger
+  (Q-DSW33 (1)), without which staging cannot hold a document read; production's size is asked only if the
+  measured peak does not fit (Q-DSW33 (2)). Until it comes, everything that does not run on staging is built:
+  the lane, the flow record, the thin path on planted documents in containers, the readers, the rules, the
+  hours model with its replay, the rate-confirmation profile, the door for real rate confirmations, and both
+  flows in Shadow (§9).
 
 ---
 
@@ -1720,7 +1732,7 @@ writes the messages; the owner sends them. No host, login or address is written 
   If it comes back (b), one item goes to IT and no other: admit one address to one port. Alex Lockwood's
   written OK (U7) is a separate matter from the network path and is Q-DSW10.
 - **Microsoft 365 admin:** nothing new from this plan. The mailboxes D-DSW97 reads are already read; the
-  mailbox scope IT owes is the mail reader plan's own ask (D-BMR16), and Q-DSW2 says whether flow B waits for it.
+  mailbox scope IT owes is the mail reader plan's own ask (D-BMR16), and flow B does not wait for it (Q-DSW2).
 - **Load sources:** the research doc's LS0 list, one message per company — CHR credentials; DAT service account,
   Connexion, certification, limits and AI terms in writing (U14); Truckstop Integration ID; the API question to
   Echo, Arrive, J.B. Hunt and ArcBest; the partner application to Parade. Each message
@@ -1734,8 +1746,7 @@ writes the messages; the owner sends them. No host, login or address is written 
   named reads; restricting the key to one address; the token's lifetime and how it is revoked (D-DSW62); whether a key is bound to an address (D-DSW80); which
   field of an order can carry our own reference and be searched (D-DSW76); what
   an order needs for a stop — a location code or an address (U3).
-- **The owner:** first, what Build 1 waits for — the ruling on rate confirmations (Q-DSW2, with Q-DSW24) and
-  staging's size (Q-DSW33 (1)) (D-DSW101); then the rest
+- **The owner:** first, what Build 1 still waits for — staging's size (Q-DSW33 (1), D-DSW101); then the rest
   of Q-DSW1 – Q-DSW36 as each build reaches it; the go-live contact (API Kit Q-9);
   dispatcher logins and their McLeod links (M7), since an approval needs a person.
 
@@ -1769,10 +1780,10 @@ A step that adds a table is two merges on separate nights, the migration first (
 | **DSW-S2a** | S | The truck and driver research as units over the existing readers; the reader that lists uncovered loads (E49); Samsara's two cycle fields asked of the collector (O12); then U27 measured on production, read-only; U64; U65 | RES-1 – RES-7 (RES-2 complete only after P0b; RES-7's draft half after B2) | nothing for the readers and U27; F1 before they write to the flow record |
 | **DSW-S2** | S | The rules and the arithmetic as shared pure functions, used by flows A, B and C alike; LOG-17 built from §5.10 and replayed; the route request for distance and time only, with a time limit (D-DSW99) | LOG-3 – LOG-6, LOG-17, LOG-18; CHK-4, CHK-6 (the same rules and reads, run again); the code rule that orders loads and chooses a truck (D-DSW89) | S2a; U58 measured in this step. The hours model's signature (Q-DSW26) and P0a gate leaving Shadow, not this step |
 | **DSW-S0** | S | Flow A on our own open loads with no truck, ordered by code and shown to nobody yet, each rule's answer kept as yes, no or unknown (D-DSW98): the detector, the search plan, source zero, routing, our own history on the lane, the would-be list (D-DSW66) | SIG-1, SIG-6, LOG-1, LOG-2 and the `ExternalLoad` contract, RES-8 `source_own`, RES-12, RES-14, CHK-1; the proposals table, kept as D-DSW56 (b) states | S2a, S2; F1. No licence, no credential, no outside answer |
-| **DSW-B0** | B | The door for a rate confirmation: the third purpose, the database's naming of a message, the fetch and the mover (D-DSW97, O10); the corpus that builds itself from the first weeks' documents, held in private storage, never in this repository (D-DSW44), each paired with its keyed order; U40, U53 | SIG-3 | Q-DSW2; R0 |
+| **DSW-B0** | B | The door for a rate confirmation: the third purpose, the database's naming of a message, the fetch and the mover (D-DSW97, O10); the corpus that builds itself from the first weeks' documents, held in private storage, never in this repository (D-DSW44), each paired with its keyed order; U40, U53 | SIG-3 | R0 |
 | **DSW-B1** | B | Profile `rate_confirmation` in document reading and everything a profile is made of (E44): the page class, two readers, its own arithmetic (§2.1), its fixtures under the fixtures gate (§5.9). Built and baselined on planted documents; measured on real ones in B3 | RES-10, CHK-9; the careful opening of an outside PDF (D-DSW60) | E1; one profile shared with the lumper and broker-mail plans (O1) |
 | **DSW-B2** | B | The draft: shared contract, `load_order_drafts` (new table, row level security on), customer and location matching from mirror data; the broker's-number match reused from the broker-mail door, not built again (O2); the hand-off action | RES-11, RES-28, LOG-7, ACT-3, ACT-7, CHK-10, CHK-11, CHK-15; versions and approvals append-only and hashed (D-DSW51), keyed by customer and broker's number (D-DSW54) | F1 |
-| **DSW-B3** | B | Flow B in **Shadow**: the would-be draft, kept in the flow record and shown to nobody (D-DSW28), against the keyed order, field by field, daily | flow B to ACT-3 | B0, B1, B2; R1; Q-DSW24 before a real document reaches a model |
+| **DSW-B3** | B | Flow B in **Shadow**: the would-be draft, kept in the flow record and shown to nobody (D-DSW28), against the keyed order, field by field, daily | flow B to ACT-3 | B0, B1, B2; R1 |
 | **DSW-B4** | B | The approval screen on an existing page, with the design check (desk and phone, in the PR); flow B switched on to the draft for the pilot — read and corrected, not yet sent | CHK-13; the approval permission in the catalogue (E16); the screen's minimum and the time-to-approve record (D-DSW53) | Q-DSW5; Q-DSW16; Q-DSW17; Q-DSW20; Q-DSW23; Q-DSW25; B2; B3's run with no unmarked error over the length Q-DSW19 sets (D-DSW90); U50 read on a real message; U51; Q-DSW31 |
 | **DSW-T** | T | The McLeod write pipeline and its sender, for the route U24 settles (D-DSW15); the key's sealing, rotation and revocation written first (D-DSW62); the API Kit rows that do not depend on the route as that plan orders them | — | U1, U6, U24; Q-DSW10 |
 | **DSW-B5** | B | Operations `order_create`, `movement_assign` in the write pipeline; look-up before create; read-back after | ACT-5, ACT-6, CHK-14 | the pipeline's switches merged; U2 – U5 and U47 answered on our own docs; Q-DSW3; Q-DSW15 |
@@ -1805,8 +1816,7 @@ A step that adds a table is two merges on separate nights, the migration first (
 
 | | Steps | Waits for |
 |---|---|---|
-| Nobody | DSW-E1; DSW-F0; DSW-R0 and its measurement in a container; DSW-R1; DSW-R2's simulators; DSW-F1; DSW-F2 in containers; DSW-S2a; DSW-S2 with the hours model and its replay; DSW-S0, then DSW-S4 on our own open loads; DSW-B1 on planted documents; DSW-B2; DSW-M0's per-rung count | — |
-| The owner, one ruling | DSW-B0, then DSW-B3: flow B in Shadow on real rate confirmations | Q-DSW2, and Q-DSW24 with it |
+| Nobody | DSW-E1; DSW-F0; DSW-R0 and its measurement in a container; DSW-R1; DSW-R2's simulators; DSW-F1; DSW-F2 in containers; DSW-S2a; DSW-S2 with the hours model and its replay; DSW-S0, then DSW-S4 on our own open loads; DSW-B1 on planted documents; DSW-B2; DSW-B0, then DSW-B3 on real rate confirmations (Q-DSW2 and Q-DSW24, ruled 2026-12-09); DSW-M0's per-rung count | — |
 | The owner, one cost | the lane on staging: DSW-R2's drills and DSW-F2's run there | Q-DSW33 (1) |
 | The owner, before anything is shown | DSW-B4 and DSW-S5 (Q-DSW5, Q-DSW7, Q-DSW16, Q-DSW19, Q-DSW20, Q-DSW23, Q-DSW25, Q-DSW29, Q-DSW31, Q-DSW36; U51; Q-DSW21 for an outside posting) | those questions |
 | The safety office and the dispatch manager, before anything is shown | the hours model's signature with its replay in hand (Q-DSW26); the company rules of D-DSW71 | U52, U59 |
@@ -1828,7 +1838,7 @@ designed in its own step first.
 
 **What two weeks cannot contain, whatever we build:** any McLeod write (U1, U6, U24 and a proving run), and
 any search on a source that has not given us a credential. The owner's "couple of weeks" can hold the first row
-of that table whole, and — with his ruling and the one cost in its first days — the thin path on staging and the start of
+of that table whole, and — with the one cost in its first days — the thin path on staging and the start of
 both Shadow runs. How long Shadow then runs is arithmetic on the error rate he accepts (D-DSW90): two to three
 weeks for the looser bar at today's mail. It is not a date this plan can give for Build 2, and Build 3 waits
 on parties who have not answered.
@@ -1839,8 +1849,7 @@ joins are proven before any unit is deep. Beside them: S2a's readers with their 
 number says which data gaps leave trucks with nothing shown; then S2's pure rules and the hours model, whose
 replay against loads really hauled since April is the first proof that the rules agree with what the fleet
 does — and is what the safety office reads before it signs. Then flow A in Shadow on our own open loads,
-which needs nobody. Flow B's reader is built on planted documents meanwhile and meets real ones the day
-Q-DSW2 is answered.
+which needs nobody. Flow B's reader is built on planted documents meanwhile and meets real ones the day DSW-B0 is live.
 
 **Where it is checked.** Staging has no McLeod feed (`MCLEOD-API-KIT-PLAN-V2.md:153-155`) and runs no scheduled
 work, so it is given the dispatch lane and two simulators (DSW-R2): the thin path and the failure drills run
@@ -1853,7 +1862,7 @@ there. A rule's correctness is checked by replay in CI; a flow's, by Shadow in p
 | # | Question | Recommendation |
 |---|---|---|
 | Q-DSW1 | If Alex Lockwood asks for it: your own sentence reversing "McLeod is where a load is created, dispatched and changed". | Give it when asked; the 2026-12-08 confirmation is on file meanwhile. |
-| Q-DSW2 | May the mail reader fetch the PDF of a rate-confirmation message from the seven dispatcher mailboxes it already reads, under a purpose of its own and the tests of D-DSW97 — and does that start now, or when IT has applied the mailbox scope (about 2026-12-28 at the earliest)? Today the reader takes no attachment from a dispatcher's mailbox (X-13), and it signs in with a registration that Microsoft lets into every mailbox; your approved list and our code are the limit (E42). How long such a document is kept while nobody acts on it is set with the same answer (D-DSW56); whether the model may read it is Q-DSW24, asked with this. | Yes, and now, in Shadow only: the same list and the same code already limit what is read, the tests are run in the database before any fetch, and nothing read is shown to anyone. Kept for the length of the Shadow run. The other choice costs three weeks and changes nothing in the design. Reading the other eleven dispatchers' mailboxes is a separate, later ask (D-DSW90). |
+| Q-DSW2 | May the mail reader fetch the PDF of a rate-confirmation message from the seven dispatcher mailboxes it already reads, under a purpose of its own and the tests of D-DSW97 — and does that start now, or when IT has applied the mailbox scope (about 2026-12-28 at the earliest)? Today the reader takes no attachment from a dispatcher's mailbox (X-13), and it signs in with a registration that Microsoft lets into every mailbox; your approved list and our code are the limit (E42). How long such a document is kept while nobody acts on it is set with the same answer (D-DSW56); whether the model may read it is Q-DSW24, asked with this. | **Ruled 2026-12-09: yes, starting now, in Shadow only** — the owner's words are at the top of this file. As recommended: the same list and the same code already limit what is read, the tests are run in the database before any fetch, and nothing read is shown to anyone. Kept for the length of the Shadow run. The other choice costs three weeks and changes nothing in the design. Reading the other eleven dispatchers' mailboxes is a separate, later ask (D-DSW90). |
 | Q-DSW3 | May the order 360 creates carry the agreed rate and accessorials? D-MK5 forbids money writes; an order with no rate leaves billing to key it. | Yes, as a field of the order, read from the document and approved by the dispatcher; D-MK5 stays for everything else. |
 | Q-DSW4 | Load rates are hidden from dispatchers in 360 today (`dispatch.load_rates` is admin-only, D-RATE6). May a dispatcher see the rate on the draft of a load they booked? | Seeing a draft's rate is part of the permission to approve it (Q-DSW20): a person cannot approve a rate they cannot see. "Their own drafts only" would be an exception beside the permission catalogue (X-10). Everything else about rates is Q-DSW16. |
 | Q-DSW5 | Where does a draft wait for approval? | On the Loads page, as one more queue beside the existing ones, and on the truck's drawer; decided with the design reference, not here. |
@@ -1875,7 +1884,7 @@ there. A rule's correctness is checked by replay in CI; a flow's, by Shadow in p
 | Q-DSW21 | A posting's broker cannot be checked — the FMCSA lookup is not set up, or the broker cannot be identified. Is the load left out, or shown marked "authority not checked"? | Left out, once the lookup exists; so the lookup (U18) is a gate on showing any outside posting (DSW-S5), not on Shadow. |
 | Q-DSW22 | May a driver's safety and on-time record (RES-18) weigh in which truck is proposed for a load? | The owner's to rule; it touches how drivers are treated. Until ruled, RES-18 is shown to the dispatcher and not given to the judge. |
 | Q-DSW23 | One approver, or two? The AI platform plan says an irreversible outside write needs a second approver, and money defaults to one (X-18). D-DSW3 asks for one. | One approver for a verified draft that matches its document. A second person when the rate, the customer or the delivery was changed by hand, or the draft is unverified (D-DSW47). |
-| Q-DSW24 | May these be sent to the model? (1) A rate confirmation as a picture: it carries broker staff names and phones, often our driver's name and cell, a signature and the rate. (2) Mailbox attachments, to decide whether they are a rate confirmation. Standard processing was ruled for the carrier's own operating data (X-19). | Yes to (1), for documents that passed D-DSW59's tests, under the same processing terms. (2) only after those tests. Driver home, pay and file facts never go to a model (D-DSW58), so they need no ruling. Asked with Q-DSW2: DSW-B3 reads no real document before it. |
+| Q-DSW24 | May these be sent to the model? (1) A rate confirmation as a picture: it carries broker staff names and phones, often our driver's name and cell, a signature and the rate. (2) Mailbox attachments, to decide whether they are a rate confirmation. Standard processing was ruled for the carrier's own operating data (X-19). | **Ruled 2026-12-09 for (1), with Q-DSW2**, for rate confirmations from the seven mailboxes, in Shadow. As recommended: yes to (1), for documents that passed D-DSW59's tests, under the same processing terms. (2) only after those tests. Driver home, pay and file facts never go to a model (D-DSW58), so they need no ruling. On (2), the same answer reaches one case only: the PDF of a message the database named, which the page classifier must see in order to say it is not a rate confirmation, and which is then dropped at once (D-DSW56). No other attachment reaches a model. |
 | Q-DSW25 | Is a draft from a sender 360 could not verify shown to the dispatcher at all? | Shown, marked unverified, and not approvable in one step (D-DSW47): hiding it would hide real bookings from new brokers (M23: about 37 new customers a month). |
 | Q-DSW26 | For the safety office, with the owner, before anything that rests on hours is shown: the hours model of §5.10 to read and sign, with the replay's count of what it would have refused (U58); and what, beyond return-to-duty, holds a driver from dispatch and where that is recorded. | One "cleared for dispatch" fact that the safety office owns, its reason hidden from dispatch. |
 | Q-DSW27 | May 360 create a location in McLeod for a stop it has not seen? 70% of loads have one (M22). | Wait for U3. If an order can carry an address, no. If it needs a location code, yes for locations only, each created from the document's address and shown on the approval screen — or flow B drafts only the 30% of loads it can match. |
@@ -2257,7 +2266,7 @@ the step that sets it. A number that appears in this plan and not in this table 
 | A reader's calls per company per day and per sender | D-DSW64 | **not set**; from Shadow's first weeks, under D-DSW78's cap |
 | The time-to-approve floor that triggers a review | D-DSW53 | **not set**; from the first month's distribution, then the owner |
 | How long a dismissal keeps a load or a broker off a truck | D-DSW68 | **not set**; the dispatch manager |
-| Days an unacted rate confirmation is kept | D-DSW56 | **not set**; the owner's, with Q-DSW2; in Build 1 at least the length of the Shadow run (D-DSW56) |
+| Days an unacted rate confirmation is kept | D-DSW56 | in Build 1, the length of the Shadow run, as put to the owner with Q-DSW2 on 2026-12-09 (D-DSW56); after Build 1 **not set** |
 | Minutes without a posting before the mirror counts as stale | CHK-6, D-DSW100 | **not set**; from a week of the lane's own samples (U46) |
 | How long a "booked" mark holds without its document | D-DSW29 | **not set**; from Build 2's own marks |
 | How long evidence is kept | D-DSW56 | at least six months (49 CFR 395.8(k)); the full period is Q-DSW28 |
