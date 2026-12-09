@@ -112,6 +112,13 @@ export const repairWorkOrderDraftSchema = z
     priority: z.enum(REPAIR_WORK_ORDER_PRIORITIES).nullable().default(null),
     repairPriorityClass: z.enum(REPAIR_PRIORITY_CLASSES).nullable().default(null),
     started: startedAt.nullable().default(null),
+    /**
+     * The FleetPal work order and purchase order this order is for, when FleetPal already holds them (0752, D-RW52): a
+     * bill exactly matched to a work order the office opened. Stored at draft; one live 360 order per FleetPal work
+     * order (a second is refused `duplicate`). Lane F then reuses that work order and never creates one.
+     */
+    fleetpalWorkOrderId: z.string().trim().min(1).max(100).nullable().default(null),
+    fleetpalPurchaseOrderId: z.string().trim().min(1).max(100).nullable().default(null),
     submit: z.boolean().default(false),
   })
   .strict();
