@@ -93,6 +93,13 @@ ok("a connector case opens", (await sqlstate(`insert into follow_ups (org_id, ru
   values ($1,'connector_stale','compliance','high','connector','samsara', now(), now(), 'connector', 'samsara')`, [ORG])) === null);
 ok("an unknown subject is refused", (await sqlstate(`insert into follow_ups (org_id, rule_key, category, severity, subject_kind, subject_samsara_id, first_at, last_at)
   values ($1,'x','maintenance','normal','tractor','1', now(), now())`, [ORG])) === "23514");
+// 0747 (REPAIR-WORKER-PLAN D-RW49): a hand-off about a bill that names no unit we can trust; its key is the
+// repair_bill_mails id. 0653's open-problem index keeps it to one open case per bill.
+const bill = await kase({ rule: "play:repair_bills:hand_off", subject: "repair_bill", key: "22222222-2222-4222-8222-222222222222" });
+ok("a repair_bill case opens, the bill mail's id in subject_samsara_id", (await row(bill.id)).subject_kind === "repair_bill");
+ok("a second open case for the same bill is refused (D-ORC8 dedup, 0653's index)",
+  (await sqlstate(`insert into follow_ups (org_id, rule_key, category, severity, subject_kind, subject_samsara_id, first_at, last_at)
+    values ($1,'play:repair_bills:hand_off','maintenance','normal','repair_bill','22222222-2222-4222-8222-222222222222', now(), now())`, [ORG])) === "23505");
 ok("a source kind without its id is refused", (await sqlstate(`update follow_ups set source_id = null where id = $1`, [card.id])) === "23514");
 ok("an unknown source kind is refused", (await sqlstate(`update follow_ups set source_kind = 'email' where id = $1`, [card.id])) === "23514");
 ok("a new case starts at rung 0 with no escalation time", (await row(card.id)).escalation_level === 0 && (await row(card.id)).escalated_at === null);
