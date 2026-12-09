@@ -23,7 +23,14 @@ import { orgsToSync } from "../modules/samsara/lib/tierRunner.js";
 import { ringUrgentFollowUps } from "./warningDeskBell.js";
 import { supabaseOpsStore } from "../modules/ops/index.js";
 import { startTireRuns, tiresWorldReader, trailerTiresWorldReader } from "./playbooks/tires/index.js";
-import { detectRepairSignals, repairsDetectorReaders, type RepairsDetectorResult } from "./playbooks/repairs/index.js";
+import {
+  detectRepairSignals,
+  detectTireHandoffs,
+  repairsDetectorReaders,
+  repairsTireReaders,
+  type RepairsDetectorResult,
+  type TireDetectorResult,
+} from "./playbooks/repairs/index.js";
 
 /**
  * Every five minutes (D-WD2): a call made about a warning an hour old is a call about the past. Read from shared
@@ -44,8 +51,11 @@ export interface WarningDeskResult {
   rang: number;
   /** Tire runs started this pass (ORC-T1); null when the detector failed, which never fails the pass. */
   tireRuns: { tires: number; trailerTires: number } | null;
-  /** Breakdown cases opened or updated from stop lamps and open DVIRs (RW-R1d); null when the detector failed. */
-  repairCases: RepairsDetectorResult | null;
+  /**
+   * Breakdown cases opened or updated this pass: from stop lamps and open DVIRs (RW-R1d) and from the tire workers'
+   * hand-offs (RW-R1t). Each is null when its detector failed.
+   */
+  repairCases: { signals: RepairsDetectorResult | null; tires: TireDetectorResult | null };
 }
 
 /**
@@ -67,19 +77,28 @@ async function detectTireRuns(admin: SupabaseClient, orgId: string, now: Date): 
 
 /**
  * RW-R1d (REPAIR-WORKER-PLAN D-RW15, D-RW38): every still-active red STOP lamp and open DVIR defect opens, or adds
- * one event to, its unit's ONE breakdown case. Here because this pass has just collected those very warnings
- * (sources `lamp`, `dvir`) — no new scheduler (docs/WORKER-DEPLOYMENT.md). Like the tire detector it runs after the
+ * one event to, its unit's ONE breakdown case; RW-R1t (D-RW42, D-RW44) does the same for the tire workers'
+ * hand-offs. Here because this pass has just collected those very warnings (sources `lamp`, `dvir`) — no new scheduler (docs/WORKER-DEPLOYMENT.md). Like the tire detector it runs after the
  * desk's own work and never fails it. It ships off three ways (`repairs/detector.ts`): no `repairs` playbook is
  * declared until RW-R3, so its mode cannot be `act`; `roadrepair` is off; and below `act` it writes nothing. While
  * off it costs one settings read per org per pass.
  */
-async function detectRepairCases(admin: SupabaseClient, orgId: string): Promise<RepairsDetectorResult | null> {
-  try {
-    return await detectRepairSignals(repairsDetectorReaders(admin, supabaseOpsStore(admin)), orgId);
-  } catch (e) {
-    console.error(`[warning-desk] repairs detector failed for org ${orgId}:`, e instanceof Error ? e.message : e);
-    return null;
-  }
+async function detectRepairCases(admin: SupabaseClient, orgId: string, now: Date): Promise<WarningDeskResult["repairCases"]> {
+  const store = supabaseOpsStore(admin);
+  const guarded = async <T>(what: string, run: () => Promise<T>): Promise<T | null> => {
+    try {
+      return await run();
+    } catch (e) {
+      console.error(`[warning-desk] repairs ${what} detector failed for org ${orgId}:`, e instanceof Error ? e.message : e);
+      return null;
+    }
+  };
+  // RW-R1t: the tire hand-offs ride the same pass — the TPMS poll folds episodes on the same five minutes, and the
+  // trailers' standing is a daily fact the door dedups by its streak key (D-RW42). Each detector fails alone.
+  return {
+    signals: await guarded("signal", () => detectRepairSignals(repairsDetectorReaders(admin, store), orgId)),
+    tires: await guarded("tire", () => detectTireHandoffs(repairsTireReaders(admin, store), orgId, now)),
+  };
 }
 
 /** One org's pass: rules → collect → evaluate. A collector failure still evaluates what was collected. */
@@ -131,7 +150,7 @@ export async function runWarningDesk(admin: SupabaseClient, env: Env, orgId: str
   }
 
   const tireRuns = await detectTireRuns(admin, orgId, now);
-  const repairCases = await detectRepairCases(admin, orgId);
+  const repairCases = await detectRepairCases(admin, orgId, now);
 
   if (syncError) {
     const err = new Error(`${syncError.message} (evaluated: ${evaluate.opened} opened, ${evaluate.refreshed} refreshed)`);
