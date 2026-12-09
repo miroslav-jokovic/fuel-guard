@@ -7,7 +7,7 @@ import { codeWords, REPAIRS_READ_TOOLS, type RepairsFacts, type RepairsReadToolK
 const NOW = "2026-12-08T18:00:00.000Z";
 const base = (over: Partial<RepairsFacts> = {}): RepairsFacts => ({
   gatheredAt: NOW,
-  unit: { kind: "truck", id: "veh-1", unitNumber: "101" },
+  unit: { kind: "truck", id: "veh-1", unitNumber: "101", driverId: "drv-1" },
   codes: [],
   position: { lat: 41.5, lng: -88.1, place: "Joliet, IL", speedMph: 0, engine: "Off", sampledAt: "2026-12-08T17:59:30.000Z" },
   hos: { driverName: "A. Driver", status: "onDuty", driveLeftMin: 300, shiftLeftMin: 420, cycleLeftMin: 2000, fetchedAt: "2026-12-08T17:55:00.000Z" },

@@ -1,12 +1,12 @@
-# RW-R3 · migration 0750: a breakdown case's "can wait" FleetPal issue (2026-12-09)
+# RW-R3 · migration 0753: a breakdown case's "can wait" FleetPal issue (2026-12-09)
 
 Lane R (Chat 5, BLUE). This PR is migration-only, per MAIN's rulings of 2026-12-09:
 - D-RW55: `fleetpal.create_issue` stays lane F's capability, but it is about a BREAKDOWN case. Its input is
   `{ breakdownId, runId, version }`, and the approver is read from the case's approval event, never carried.
-- 0750 is lane R's number; 0749 is lane W's.
+- 0753 is lane R's number (D-RW58: it was 0750 until broker-mail took 0749–0751, and lane W's PR 3194 takes 0752; MAIN merges 0752 first).
 - D-RW56: the approval happens in Shop › Open work orders.
 
-**MAIN merges this PR.** Nothing calls the new doors until "0750 on staging".
+**MAIN merges this PR.** Nothing calls the new doors until "0753 on staging".
 
 ## What it adds
 
@@ -32,7 +32,7 @@ by itself:**
 - the org's switches live in `org_role_permissions` (0564);
 - per-person grants arrive with RW-W3.
 
-A SQL copy of the defaults would be a second source of truth, which CLAUDE.md's "no workarounds" rules out. So 0750
+A SQL copy of the defaults would be a second source of truth, which CLAUDE.md's "no workarounds" rules out. So 0753
 splits the work exactly as 0737 does:
 
 | Who | What it checks |
@@ -44,14 +44,14 @@ splits the work exactly as 0737 does:
 If MAIN wants the database to answer the permission too, that needs the defaults in SQL first, which is a decision
 about the permissions system (IDP), not about this migration.
 
-## What 0750 adds beyond D-RW55's list, and why
+## What 0753 adds beyond D-RW55's list, and why
 
 - **`propose_breakdown_issue`.** An approval needs something to approve. The proposal's words, priority and component
   are stored once, on the event, and never edited. What is approved is what was proposed.
 - **`record_breakdown_issue` + `issue_recorded`.** D-RW55's reader for lane F names `recordedByRun`, so FleetPal's id
   is recorded on the case. That is the lookup-first rule of D-RW8: the same id is a no-op, a different id is refused.
 
-## What follows "0750 on staging"
+## What follows "0753 on staging"
 
 These are separate PRs, per `lint:migration-ordering`:
 1. **Lane R:**

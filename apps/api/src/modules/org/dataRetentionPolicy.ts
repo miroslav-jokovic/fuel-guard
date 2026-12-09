@@ -78,21 +78,26 @@ export const RETENTION_RULES: RetentionRule[] = [
   },
   {
     /**
-     * Broker-mail envelopes (0643, Q-BMR6): sender, time and subject of an external message in a
-     * dispatcher's mailbox. Ninety days is the ruling; nothing in 360 needs an older one.
+     * Broker-mail envelopes (0643): sender, time and subject of an external message in a dispatcher's mailbox.
+     * Fourteen days since 2026-12-09 (BROKER-MAIL-WORKER-PLAN D-BMW8, Q-BMW4; was ninety, Q-BMR6). The
+     * owner ruled that a load lasts 1–7 days and nothing older is followed; the extra week keeps the week
+     * report and the answered history. A message tied to an open lumper case outlives this once BMW-6 links
+     * one. No such link exists yet, so one window holds for every row.
      */
     table: "broker_mail_messages",
     timeColumn: "received_at",
-    keepDays: 90,
+    keepDays: 14,
     strategy: "id",
     orgScoped: true,
-    why: "Envelope facts of dispatcher mail are kept ninety days by the owner's ruling (Q-BMR6); no body was ever stored.",
+    why: "Envelope facts of dispatcher mail are kept fourteen days (D-BMW8, owner 2026-12-09: loads last 1-7 days); no body was ever stored.",
   },
   { table: "api_idempotency_keys", timeColumn: "created_at", keepDays: 2, strategy: "id", orgScoped: true, why: "0698 API-4i: /v1 Idempotency-Key answers replay for 24 h (D-API13; claim ignores older rows itself). Housekeeping." },
   { // 0680 INTEGRATION-API D-API20: composite key (api_key_id, day), so oldest-first time slices.
     table: "api_key_usage_daily", timeColumn: "day", keepDays: 400, strategy: "timeSlice", orgScoped: true,
     why: "API token call/refusal counts for the Activity tab; 400 days answers 'last quarter'. The audit rows (meta.api_key_id) keep the acts.",
   },
+  // Broker-mail email text (0751, D-BMW4): the sender's own words of mail about our loads; its envelope outlives it.
+  { table: "broker_mail_bodies", timeColumn: "stored_at", keepDays: 7, strategy: "id", orgScoped: true, why: "Email text of broker mail about our loads is kept seven days (D-BMW4, owner 2026-12-09: loads last 1–7 days)." },
   {
     /** The mail gateway's run log (0643): one row a minute — the heartbeat and the measure week's counts. */
     table: "mail_gateway_cycles",

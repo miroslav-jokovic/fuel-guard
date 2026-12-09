@@ -3,12 +3,10 @@
 // and neither module imports the other (`lint:boundaries`). This file only translates; every rule — the approved-
 // order gate, lookup-first, write-once — is `fleetpal/write`'s.
 //
-// ── NOT REGISTERED YET ───────────────────────────────────────────────────────────────────────────────────────
-// `opsExecutors` (opsRegistry.ts) is MAIN's. Its line needs two ports this PR cannot fill: the 360 order through lane
-// W's `getRepairWorkOrder` + `recordFleetpalIds` (RW-W2, not yet on main), and the bill's bytes from
-// document-reading. And no FleetPal write is sent before RB1 + RB8 + the owner's look at each request (RW-F0).
-// Until all of that, these run in tests against a recorder. The ACTION_REGISTRY entry IS declared (shared
-// `fleetpalWriteContract.ts`), so lane W's RW-W4 playbook can name `fleetpal.open_work_order`.
+// ── REGISTERED, NOT SENDING ─────────────────────────────────────────────────────────────────────────────────────
+// RW-F1w (D-RW51) registers `fleetpal.open_work_order` in `opsExecutors` (opsRegistry.ts) over the ports in
+// `fleetpalWritePorts.ts`. The `repair_work_orders` playbook is in Watch until a person raises it, so Shadow asks
+// `precheck` and never `execute`; no FleetPal write is sent before RB1 + RB8 + the owner's look at each request (RW-F0).
 import { FLEETPAL_WRITE_ACTIONS, fleetpalWriteRequestSchema, type FleetpalWriteAction } from "@silvicom/shared";
 import { proveApproval, runFleetpalWrite, type FleetpalWriteDeps, type FleetpalWriteOutcome } from "../modules/fleetpal/index.js";
 import type { OpsActionExecutor, OpsExecution } from "../modules/ops/index.js";

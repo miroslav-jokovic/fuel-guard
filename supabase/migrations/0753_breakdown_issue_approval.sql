@@ -1,4 +1,4 @@
--- 0750 — A breakdown case's "can wait" FleetPal issue: proposed by the road worker, approved by a person, recorded
+-- 0753 — A breakdown case's "can wait" FleetPal issue: proposed by the road worker, approved by a person, recorded
 -- once FleetPal has it (REPAIR-WORKER-PLAN RW-R3, D-RW36, D-RW41; MAIN rulings D-RW55, D-RW56 of 2026-12-09).
 --
 -- Nothing reaches FleetPal without a person's approval in 360 (D-RW24). For a "can wait" case that approval is on the
@@ -220,4 +220,4 @@ grant execute on function public.approve_breakdown_issue(uuid, uuid, uuid, integ
 grant execute on function public.record_breakdown_issue(uuid, text, uuid, uuid, text) to service_role;
 
 comment on function public.approve_breakdown_issue(uuid, uuid, uuid, integer) is
-  '0750 (RW-R3, D-RW36, D-RW55, D-RW56): a person approves the road worker''s "can wait" FleetPal issue on Shop › Open work orders. WHETHER they hold maintenance.approve_work_orders is the API''s check (requireNamedPermission), re-asked by fleetpal.create_issue''s executor at run time — 0737''s split.';
+  '0753 (RW-R3, D-RW36, D-RW55, D-RW56): a person approves the road worker''s "can wait" FleetPal issue on Shop › Open work orders. WHETHER they hold maintenance.approve_work_orders is the API''s check (requireNamedPermission), re-asked by fleetpal.create_issue''s executor at run time — 0737''s split.';

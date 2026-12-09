@@ -5,8 +5,8 @@ import { createSupabaseRecorder, expectOrgScoped } from "../../../testing/supaba
 import { gatherRepairsFacts, repairsGatherReaders, type RepairsGatherDeps } from "./gather.js";
 
 // RW-R2 (D-RW12): one case's research facts, read from the owners' existing readers. What this pins: a truck's
-// facts come from its own readers, a trailer's truck-bound facts say "not known" (no trailer → truck reader is
-// exported), a reader that throws is that tool's "not known" and never the turn's failure, and every query the
+// facts come from its own readers, a trailer's truck-bound facts are its HAULING truck's (McLeod's load, D-RW57) or
+// say "not known" when it is on none, a reader that throws is that tool's "not known" and never the turn's failure, and every query the
 // real readers make is the org's own. Synthetic ids only.
 
 const ORG = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
@@ -32,6 +32,7 @@ const theCase = (over: Partial<BreakdownDetail> = {}): BreakdownDetail => ({
 function fake(over: Partial<RepairsGatherDeps> = {}): RepairsGatherDeps {
   return {
     readCase: async () => theCase(),
+    readHaulingTruck: async () => null,
     readTruck: async () => ({ unitNumber: "101", driver: { id: "drv-1", name: "A. Driver" }, odometerMiles: 412000 }),
     readPosition: async () => ({ lat: 41.5, lng: -88.1, place: "Joliet, IL", speedMph: 0, engine: "Off", sampledAt: "2026-12-08T17:59:30.000Z" }),
     readHos: async () => ({ linked: true, hos: { status: "onDuty", driveRemainingMs: 18_000_000, shiftRemainingMs: 25_200_000, cycleRemainingMs: null, breakRemainingMs: null, fetchedAt: "2026-12-08T17:55:00.000Z" } }),
@@ -45,14 +46,30 @@ function fake(over: Partial<RepairsGatherDeps> = {}): RepairsGatherDeps {
 describe("repairs research gather (RW-R2)", () => {
   it("a truck's case: its codes from the signals that carried them, and each source from its own reader", async () => {
     const f = (await gatherRepairsFacts(fake(), ORG, CASE, NOW))!;
-    expect(f.unit).toEqual({ kind: "truck", id: TRUCK, unitNumber: "101" });
+    expect(f.unit).toEqual({ kind: "truck", id: TRUCK, unitNumber: "101", driverId: "drv-1", haulingTruck: null });
     expect(f.codes).toEqual([{ at: "2026-12-08T16:58:00.000Z", codes: [code], codesOmitted: 0 }]);
     expect(f.hos).toMatchObject({ driverName: "A. Driver", driveLeftMin: 300, shiftLeftMin: 420, cycleLeftMin: null });
     expect(f.load).toMatchObject({ ref: "L-1", reefer: true });
     expect(f.gatheredAt).toBe(NOW.toISOString());
   });
 
-  it("⚠ a trailer's position, hours and load say they are not known — never guessed from a GPS pairing — and no truck reader is asked", async () => {
+  it("⚠ a trailer's position, driver, hours and load are its HAULING truck's — McLeod's load, never a GPS pairing", async () => {
+    const asked: string[] = [];
+    const d = fake({
+      readCase: async () => theCase({ unitKind: "trailer", vehicleId: null, trailerId: TRAILER }),
+      readHaulingTruck: async (_o, trailerId) => (asked.push(`hauler:${trailerId}`), TRUCK),
+      readTruck: async (_o, v) => (asked.push(`truck:${v}`), { unitNumber: "101", driver: { id: "drv-1", name: "A. Driver" }, odometerMiles: 412000 }),
+      readPosition: async (_o, v) => (asked.push(`position:${v}`), { lat: 41.5, lng: -88.1, place: null, speedMph: 0, engine: "Off", sampledAt: "2026-12-08T17:59:30.000Z" }),
+    });
+    const f = (await gatherRepairsFacts(d, ORG, CASE, NOW))!;
+    expect(f.unit).toEqual({ kind: "trailer", id: TRAILER, unitNumber: null, driverId: "drv-1", haulingTruck: { id: TRUCK, unitNumber: "101" } });
+    expect(asked).toEqual(expect.arrayContaining([`hauler:${TRAILER}`, `truck:${TRUCK}`, `position:${TRUCK}`]));
+    expect(f.position).toMatchObject({ lat: 41.5 });
+    expect(f.hos).toMatchObject({ driverName: "A. Driver" });
+    expect(f.load).toMatchObject({ ref: "L-1" });
+  });
+
+  it("⚠ a trailer on no load a truck is hauling: position, hours and load say so, no truck reader is asked, no driver", async () => {
     const asked: string[] = [];
     const d = fake({
       readCase: async () => theCase({ unitKind: "trailer", vehicleId: null, trailerId: TRAILER }),
@@ -62,9 +79,11 @@ describe("repairs research gather (RW-R2)", () => {
       readLoad: async () => { asked.push("load"); return null; },
     });
     const f = (await gatherRepairsFacts(d, ORG, CASE, NOW))!;
-    for (const k of ["position", "hos", "load"] as const) expect(f[k]).toMatchObject({ unknownWhy: expect.stringContaining("no reader from a trailer") });
+    for (const k of ["position", "hos", "load"] as const) expect(f[k]).toMatchObject({ unknownWhy: expect.stringContaining("on no load a truck is hauling") });
     expect(asked).toEqual([]);
-    expect(f.unit).toEqual({ kind: "trailer", id: TRAILER, unitNumber: null });
+    expect(f.unit).toEqual({ kind: "trailer", id: TRAILER, unitNumber: null, driverId: null, haulingTruck: null });
+    const failed = (await gatherRepairsFacts(fake({ readCase: d.readCase, readHaulingTruck: async () => { throw new Error("timeout"); } }), ORG, CASE, NOW))!;
+    expect(failed.position).toEqual({ unknownWhy: "the truck hauling the trailer could not be read just now (timeout)" });
   });
 
   it("each missing source names why: no driver, a driver with no Samsara id, no position, no load", async () => {

@@ -13,7 +13,7 @@ const movement = (over: Partial<RawDispatchMovement> = {}): RawDispatchMovement 
   dispatcher_user_id: "romann", driver_codes: ["DKELLY"], tractor_id: "702", trailer_id: "536686",
   trailer_type: "R", commodity: "paints", customer_id: "BATTSOL",
   customer_name: "BATTERY SOLUTIONS LLC", weight: "42000.0", weight_um: "LB",
-  pieces: 24, consignee_refno: "PO-77", move_distance: "812.0", closed_at: null,
+  pieces: 24, consignee_refno: "PO-77", blnum: " 577366303 ", move_distance: "812.0", closed_at: null,
   // As the Board VM's current connector leaves them: never asked, so null (0638).
   total_charge: null, freight_charge: null, otherchargetotal: null, total_charge_c: null,
   bill_distance: null, bill_distance_um: null, order_loaded_movements: null, ...over,
@@ -80,7 +80,7 @@ describe("the load", () => {
   });
   it("carries McLeod's words beside ours: status letter, customer, consignee, L as loaded", () => {
     const l = ok(movement(), []);
-    expect(l).toMatchObject({ external_status: "P", customer_code: "BATTSOL", consignee_ref: "PO-77", loaded: true, equipment: "Reefer" });
+    expect(l).toMatchObject({ external_status: "P", customer_code: "BATTSOL", consignee_ref: "PO-77", broker_ref: "577366303", loaded: true, equipment: "Reefer" });
     expect(ok(movement({ loaded: "E" }), []).loaded).toBe(false);
     expect(ok(movement({ loaded: null }), []).loaded).toBeNull();
   });

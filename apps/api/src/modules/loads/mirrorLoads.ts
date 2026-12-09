@@ -74,6 +74,7 @@ function loadColumns(l: MirroredLoad, syncedAt: string): Record<string, unknown>
     weight_lbs: l.weight_lbs,
     pieces: l.pieces,
     consignee_ref: l.consignee_ref,
+    broker_ref: l.broker_ref,
     loaded: l.loaded,
     external_closed_at: l.external_closed_at,
     cancel_reason: l.status === "canceled" ? "Voided in McLeod" : null,

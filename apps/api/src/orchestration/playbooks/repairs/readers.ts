@@ -6,11 +6,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { REPAIRS_PLAYBOOK_KEY } from "@silvicom/shared";
 import { orgModuleSet } from "../../../middleware/requireModule.js";
 import type { OpsStore } from "../../../modules/ops/index.js";
-import { openBreakdownAsPolicy } from "../../../modules/roadrepair/index.js";
+import type { Env } from "../../../env.js";
+import { listBreakdowns, openBreakdownAsPolicy, readBreakdown } from "../../../modules/roadrepair/index.js";
 import { readSamsaraSubjects } from "../../../modules/roster/index.js";
 import { listActiveWarnings, readTireSignals, readTrailerAirStandings } from "../../../modules/samsara/index.js";
 import { readTruckTireJobs } from "../tires/index.js";
 import type { RepairsDetectorDeps } from "./detector.js";
+import { gatherRepairsFacts, repairsGatherReaders } from "./gather.js";
+import { repairsRuntime, repairsWorker, startRepairsRuns } from "./runtime.js";
 import { TIRE_HANDOFF_EPISODE_KINDS, type TireDetectorDeps } from "./tireDetector.js";
 
 export function repairsDetectorReaders(admin: SupabaseClient, store: Pick<OpsStore, "readSwitches">): RepairsDetectorDeps {
@@ -38,4 +41,24 @@ export function repairsTireReaders(admin: SupabaseClient, store: Pick<OpsStore, 
     readTireJobs: (orgId, vehicleIds, fromIso, toIso) => readTruckTireJobs(admin, orgId, vehicleIds, fromIso, toIso),
     readTrailerStandings: async (orgId, now) => (await readTrailerAirStandings(admin, orgId, now)).standings,
   };
+}
+
+/**
+ * RW-R3: the `repairs` runtime on the real readers — the case through roadrepair's `readBreakdown`, the research through
+ * RW-R2's gather. `withWorker` hands the worker to the runner; it stays false until the labelled replay's recordings
+ * exist (D-RW13), so the line MAIN adds to `opsRegistry.ts` is `repairsRuntimeFor(admin, env)`.
+ */
+export function repairsRuntimeFor(admin: SupabaseClient, env: Env, withWorker = false) {
+  const research = repairsGatherReaders(admin, env);
+  const worker = withWorker ? repairsWorker((orgId, id, now) => gatherRepairsFacts(research, orgId, id, now)) : undefined;
+  return repairsRuntime((orgId, id) => readBreakdown(admin, orgId, id), worker);
+}
+
+/**
+ * RW-R3: the run starter for one org, for the five-minute pass. Nothing while the `roadrepair` module is off (D-RW18)
+ * — the same gate the detectors ask — and `startSourceRuns` starts nothing while the playbook is off for the org.
+ */
+export async function startRepairsRunsForOrg(admin: SupabaseClient, store: OpsStore, orgId: string): Promise<{ started: number }> {
+  if (!(await orgModuleSet(admin, orgId, ["roadrepair"])).has("roadrepair")) return { started: 0 };
+  return startRepairsRuns(store, orgId, await listBreakdowns(admin, orgId, { state: "open" }));
 }

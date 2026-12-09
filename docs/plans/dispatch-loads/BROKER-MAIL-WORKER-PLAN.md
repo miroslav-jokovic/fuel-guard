@@ -1,6 +1,6 @@
 # Broker mail worker — the orchestrator answers broker mail, files revised RCs · 2026-12-09
 
-Status: **PLAN — waiting for the owner's answers in §8.** Nothing here is built. It replaces how the broker
+Status: **APPROVED FOR BUILD 2026-12-09** (owner "go" after the audit in §10, on every recommendation in §8). BMW-1, BMW-2 and BMW-8 first. It replaces how the broker
 mail page and the reader work after the gateway went live (BROKER-MAIL-READER-PLAN D-BMR16, 2026-12-09), and
 it follows the orchestrator's rules (OPERATIONS-ORCHESTRATOR-PLAN v2: the AI chooses, the harness bounds it,
 results show where the problem already lives; D-ORC57 no new pages).
@@ -86,8 +86,11 @@ for this org: the AI may propose a number, never a load. That is the harness's r
 4. stop PO.
 
 Each match must also pass a customer check: the sender's domain belongs to the load's McLeod customer.
-That map is learned from confirmed matches and kept per org, and a mismatch makes the match `several`, not
-`one`. Matching runs in the database door (D-BMR8 kept), with index lookups (0748's pattern, built-ins in
+McLeod holds no e-mail domain for a customer, so the map is learned (audit A5):
+- **Cold start:** a match on the broker's own number (`blnum`) counts alone.
+- **Once a domain has 3 confirmed matches to a customer:** a match on that customer's load from a
+  different domain is `several`, not `one`.
+- **Kept per org.** Matching runs in the database door (D-BMR8 kept), with index lookups (0748's pattern, built-ins in
 the index expression).
 
 **D-BMW4 — Text storage.**
@@ -96,7 +99,8 @@ the index expression).
 - **Who can read it:** through the API only, by the dispatcher whose mailbox it is and by holders of
   `dispatch.broker_mail_all`.
 - **Purge:** after 7 days.
-- **Not stored:** internal mail (our own domains) and noise kinds.
+- **Stored only for the kind "broker about our load"** (audit A3): not for internal mail, noise, offers, or
+  "other". "Other" can be a dispatcher's personal mail from outside.
 - **Not evidence:** it is a working copy, not in `RETENTION_FORBIDDEN`.
 
 **D-BMW5 — What the AI is given and returns.**
@@ -110,6 +114,9 @@ the index expression).
   - `references[]`, for code to verify.
 - **Model:** the cheapest profile that passes the replay corpus (BMW-0). A per-org daily cost cap applies,
   as for the other workers (Q-ORC cap).
+- **Cost (audit A6):** 4,898 external, non-noise messages in the first 7 days, about 700 a day. At about
+  2k tokens each on the small profile, that is a few dollars a day. The cap is set at 3× the shadow week's
+  measured cost.
 
 **D-BMW6 — Revised RC: filed with no person (R2).** The test, in code:
 1. the message matches a load whose order has an **open lumper case**;
@@ -117,7 +124,9 @@ the index expression).
 3. the AI's asks include rate / revised RC, or the subject says so;
 4. the message has a PDF attachment.
 
-Then the gateway fetches that one attachment (X-4). The AI reads the PDF and returns order or broker load
+Then, and only then, the gateway fetches that one attachment (X-4). The door hands the gateway the
+message's id for this fetch only after checks 1–4 passed in the database (audit A7); the gateway's
+allowlist refuses an attachment URL for any message the door did not name. The AI reads the PDF and returns order or broker load
 number, total, and lumper line. Code checks two things:
 - the number is this load's;
 - the amount covers the lumper paid.
@@ -170,6 +179,9 @@ an ETA reply by itself is Q-BMW1, a later rung.
 | BMW-6 | Revised RC: attachment call (X-4), PDF read, lumper case filing or task | M | BMW-4, Q-BMW3 |
 | BMW-7 | Page rebuild on the queue pattern + badge on the board and load page; design check desk + phone with screenshots before merge | M | BMW-4 |
 | BMW-8 | Retention change (D-BMW8) | S | — |
+| BMW-9 | **Lumper backlog (audit A1, Q-BMW6).** A one-time search of the approved mailboxes for each open case's broker load number (`blnum`, on all 123 cases), 60 days back. Uses one new Graph shape, a mailbox search, allowed only for numbers the door hands out. Results go through D-BMW6's checks | M | BMW-6 |
+| BMW-10 | **Texts per waiting load (audit A4).** The P3 texts (D-BMR10) fire per load row, after the noise filter, never per e-mail. Stay off until this ships | S | BMW-2 |
+| BMW-11 | **The other dispatchers (audit A2, Q-BMW7).** 7 of 18 roster addresses are read. Invite and link the rest, each address approved by the owner (D-BMR16's list) | S, operational | owner |
 
 BMW-1, BMW-2 and BMW-8 can start now. Order of release: BMW-1 → BMW-2 → BMW-3 → BMW-4 (shadow) → BMW-5/7
 together → BMW-6.
@@ -188,8 +200,25 @@ Send anything to a broker; book or answer an offer; read a mailbox outside the o
 | Q-BMW3 | A revised RC that passes both checks is filed with no person? | **Yes**; a failed check becomes a task on the case |
 | Q-BMW4 | Envelopes 14 days instead of 90? | **Yes** |
 | Q-BMW5 | Daily AI cost cap for this worker | Same as the other workers' per-org cap; this worker's share measured in shadow |
+| Q-BMW6 | One-time 60-day search for the open lumper cases' revised RCs? | **Yes** (BMW-9) |
+| Q-BMW7 | Invite and link the dispatchers not read today? | **Yes**, each address on the owner's approved list |
+
+## 10. Audit, 2026-12-09 (before the build)
+
+| # | Finding | Fix |
+|---|---|---|
+| A1 | 114 of the 123 open lumper cases had no movement in the last 7 days. Their revised RC most likely came before the reader started, so D-BMW6 alone never finds it | BMW-9 |
+| A2 | Only 7 of 18 roster addresses are read, so brokers writing to the other 11 get nothing | BMW-11 |
+| A3 | D-BMW4 kept text for "not noise", which includes a dispatcher's personal mail from outside | Text only for broker-about-load (D-BMW4) |
+| A4 | P3 texts would fire per e-mail, noise included | BMW-10 |
+| A5 | The customer check had no start: McLeod holds no customer domain | Cold-start rule (D-BMW3) |
+| A6 | No AI cost estimate | Measured and capped (D-BMW5) |
+| A7 | The attachment fetch's security test was not stated | The door names the message; the allowlist refuses any other (D-BMW6) |
+
+Owner: "go" on every recommendation, Q-BMW1–7.
 
 ## 9. Progress log
 
 - 2026-12-09 — Plan written from the owner's review of the live pages ("nothing useful, no intelligence,
   not our design") and rulings R1–R4. Measurements F1–F14 taken on production the same day.
+- 2026-12-09 — Audited (§10, A1–A7) and approved. Steps BMW-9–11 and Q-BMW6–7 added.

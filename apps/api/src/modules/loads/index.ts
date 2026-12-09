@@ -19,6 +19,7 @@ export { LOADS_DATASET, readLoadsDataset } from "./assistantLoadsDataset.js";
 export {
   readLiveLoadContext,
   readLoadForRoute,
+  readTrailersOnLoads,
   readTruckLoadTrailer,
   type LiveLoadContext,
   type LiveLoadStop,
