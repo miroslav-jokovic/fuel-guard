@@ -112,19 +112,41 @@ interface Row {
 const num = (v: number | string | null | undefined): number | null => (v == null || v === "" ? null : Number(v));
 
 /**
- * Every open order (draft, waiting, approved, in FleetPal), oldest first, named for a person: the unit's
- * number (roster's reader), the store (fleetpal's), who drafted and approved it (the org's directory).
+ * The open statuses that wait on 360 — a person's decision or the FleetPal write — read apart from `in_fleetpal`
+ * (audit W#5, MAIN's rulings 2026-12-09). Orders that FleetPal holds stay `in_fleetpal` until they are completed, and
+ * they pile up: at ~18 a day (production's FleetPal work orders, 2026-12-07) one shared oldest-first page of 500
+ * would fill in about four weeks and push the newest orders waiting for approval off the page.
+ */
+const WAITING_STATUSES = OPEN_REPAIR_WORK_ORDER_STATUSES.filter((s) => s !== "in_fleetpal");
+/** The most orders read per group. Five hundred waiting at once is a stuck queue, not a busy shop. */
+export const REPAIR_WORK_ORDER_LIST_LIMIT = 500;
+
+/**
+ * Every open order, named for a person: the unit's number (roster's reader), the store (fleetpal's), who drafted
+ * and approved it (the org's directory). The orders still waiting on 360 (draft, awaiting approval, approved) come
+ * from their own read, oldest first so none starves; the ones FleetPal holds from a second read, newest first.
+ * Neither group can push the other off the list.
  */
 export async function listRepairWorkOrders(admin: SupabaseClient, orgId: string): Promise<RepairWorkOrderDto[]> {
-  const { data, error } = await admin
-    .from("repair_work_orders")
-    .select(COLUMNS)
-    .eq("org_id", orgId)
-    .in("status", [...OPEN_REPAIR_WORK_ORDER_STATUSES])
-    .order("created_at", { ascending: true })
-    .limit(500);
-  if (error) throw new Error(`read repair_work_orders: ${error.message}`);
-  return toDtos(admin, orgId, (data ?? []) as unknown as Row[]);
+  const [waiting, inFleetpal] = await Promise.all([
+    admin
+      .from("repair_work_orders")
+      .select(COLUMNS)
+      .eq("org_id", orgId)
+      .in("status", WAITING_STATUSES)
+      .order("created_at", { ascending: true })
+      .limit(REPAIR_WORK_ORDER_LIST_LIMIT),
+    admin
+      .from("repair_work_orders")
+      .select(COLUMNS)
+      .eq("org_id", orgId)
+      .eq("status", "in_fleetpal")
+      .order("created_at", { ascending: false })
+      .limit(REPAIR_WORK_ORDER_LIST_LIMIT),
+  ]);
+  if (waiting.error) throw new Error(`read repair_work_orders: ${waiting.error.message}`);
+  if (inFleetpal.error) throw new Error(`read repair_work_orders: ${inFleetpal.error.message}`);
+  return toDtos(admin, orgId, [...(waiting.data ?? []), ...(inFleetpal.data ?? [])] as unknown as Row[]);
 }
 
 /** One order of this org, or null — what lane F's executor reads before it writes FleetPal. */
