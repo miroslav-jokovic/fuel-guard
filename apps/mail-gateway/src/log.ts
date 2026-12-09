@@ -40,13 +40,18 @@ const KNOWN = new Set<ErrorClass>(["MailboxRefused", "MailboxOverQuota", "GraphT
  * as a bare "Unexpected" or a silent 50 s timeout, and nobody could tell which call failed.
  *  · CallTimedOut   — a call passed its own time limit (`AbortSignal.timeout` throws a `TimeoutError`).
  *  · NetworkFailed  — `fetch` itself failed (a TypeError from undici: DNS, reset, TLS).
- *  · DatabaseFailed — the postgres driver's error (its SQLSTATE stays in the database's own log).
+ *  · DatabaseFailed — the postgres driver's error, from the server or about the connection (the SQLSTATE stays in
+ *                     the database's own log).
  */
 export function errorClass(e: unknown): ErrorClass {
   const name = (e as { name?: unknown } | null)?.name;
   if (typeof name === "string" && KNOWN.has(name as ErrorClass)) return name as ErrorClass;
   if (name === "TimeoutError" || name === "AbortError") return "CallTimedOut";
   if (name === "PostgresError") return "DatabaseFailed";
+  // postgres.js's own connection and protocol errors are plain Errors with a code (CONNECTION_CLOSED,
+  // CONNECTION_DESTROYED, CONNECT_TIMEOUT, …, its `errors.js`). They are named too, by the code's family only.
+  const code = (e as { code?: unknown } | null)?.code;
+  if (typeof code === "string" && /^(CONNECTION_|CONNECT_|UNSAFE_TRANSACTION|MAX_PARAMETERS|SASL_|AUTH_TYPE)/.test(code)) return "DatabaseFailed";
   if (e instanceof TypeError && /fetch failed/i.test(e.message)) return "NetworkFailed";
   return "Unexpected";
 }
