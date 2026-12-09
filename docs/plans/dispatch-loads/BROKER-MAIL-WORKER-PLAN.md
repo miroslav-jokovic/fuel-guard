@@ -158,6 +158,25 @@ research) can read them later; nothing in this plan acts on an offer.
 **D-BMW10 — Replies are never sent by 360 in this plan.** The worker drafts and the dispatcher sends. Sending
 an ETA reply by itself is Q-BMW1, a later rung.
 
+**D-BMW11 — The AI's read is a stage of its own, before the worker's turn (2026-12-09, BMW-4).** Each load email
+with stored text is read once by the small model through a typed tool (`brokerMailReadSchema`): the AI's view of
+the kind, the asks, the urgency, and up to five references. The read is stored in `broker_mail_reads` (0756) with
+the model, the prompt version, the tokens and the cost. The database, not the API, checks the references against
+this org's loads (`broker_mail_record_read` → 0750's `mailgw_match_loads`): a load is named only on exactly one
+match (D-BMW2). Why a stage and not the harness's worker turn: a turn exists to choose an ACTION (D-ORC62), and
+reading an email chooses none. The repair-bills worker has the same split: the document reader reads the bill, and
+the playbook decides on the read. The `broker_mail` playbook (runs, modes, the reply draft as its action) arrives
+with BMW-5, and reads these rows as its facts.
+- **Switch:** `BROKER_MAIL_READING` (Parameter Store `/silvicom/<env>/api/BROKER_MAIL_READING`, `on`|`off`), off
+  by default, as `REPAIR_BILL_READING` is. The gateway's `body_reading` must also be on: no text, nothing to read.
+- **Bounds:**
+  - only messages received in the last 24 hours;
+  - at most 20 a minute per carrier;
+  - a daily ceiling of $2 per carrier (`BROKER_MAIL_READ_DAILY_BUDGET_MICRO_USD`, about twenty times the
+    estimate), reset to 3× the Shadow week's measured cost (D-BMW5);
+  - tokens counted in the carrier's monthly AI limit (`org_usage_month`).
+- **Shadow:** nothing shows a read to a person until BMW-7. The message's word-rule `ask_kinds` are unchanged.
+
 ## 5. How we will know it works (measured weekly, no new page)
 
 - Share of broker-about-load messages linked to one load: from 0.1 % to ≥ 80 % on the replay corpus before
@@ -174,7 +193,7 @@ an ETA reply by itself is Q-BMW1, a later rung.
 | BMW-1 | Matching on `blnum` / `consignee_refno` plus the customer check (migration, door only). Ships alone first: the biggest gain, no visual change | S | — |
 | BMW-2 | Kinds in code: system-sender list, offer and auto-reply patterns; noise leaves the queues | S | BMW-0 |
 | BMW-3 | Text: `body_reading` on, `broker_mail_texts` table + purge, gateway stores the cut text | M | Q-BMW2 |
-| BMW-4 | `broker_mail` playbook: AI reads (asks, urgency, references), code verifies, shadow first | M | BMW-1..3 |
+| BMW-4 | AI read of each load email (asks, urgency, references), code verifies, Shadow first (D-BMW11). The `broker_mail` playbook's runs come with BMW-5 | M | BMW-1..3 |
 | BMW-5 | Reply facts + draft from live load facts (Samsara, stops, HOS) | M | BMW-4 |
 | BMW-6 | Revised RC: attachment call (X-4), PDF read, lumper case filing or task | M | BMW-4, Q-BMW3 |
 | BMW-7 | Page rebuild on the queue pattern + badge on the board and load page; design check desk + phone with screenshots before merge | M | BMW-4 |
@@ -222,3 +241,8 @@ Owner: "go" on every recommendation, Q-BMW1–7.
 - 2026-12-09 — Plan written from the owner's review of the live pages ("nothing useful, no intelligence,
   not our design") and rulings R1–R4. Measurements F1–F14 taken on production the same day.
 - 2026-12-09 — Audited (§10, A1–A7) and approved. Steps BMW-9–11 and Q-BMW6–7 added.
+- 2026-12-09 — BMW-1, BMW-2, BMW-3 and BMW-8 released. Gateway runs finish again: postgres.js pipelining through
+  Supavisor stalled every run until `max_pipeline: 1`. `body_reading` was turned on by the owner at 18:38 UTC.
+  In the first 15 minutes 8 of 9 load emails had their text stored, and no other kind did.
+- 2026-12-09 — BMW-4 built: the read stage (D-BMW11), with `broker_mail_reads` (0756) and the `broker-mail-read`
+  job in the `mail` lane. It is off until the operator sets `BROKER_MAIL_READING=on` after the release.
