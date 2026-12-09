@@ -7,6 +7,7 @@ import { startDigestScheduler } from "./modules/org/index.js";
 import { startDqAlertScheduler } from "./modules/evidence/index.js";
 import { startNightlyReconcileScheduler } from "./orchestration/nightlyReconcile.js";
 import { startWarningDeskScheduler } from "./orchestration/warningDesk.js";
+import { startRepairSweeps } from "./orchestration/repairSweeps.js";
 import { startIdleTextsScheduler } from "./orchestration/idleTexts.js";
 import { startFollowUpLadder, startOpsBriefings, startOrchestrator } from "./orchestration/opsRegistry.js";
 import { startEfsIngestScheduler } from "./modules/efs/services/efsIngestScheduler.js";
@@ -98,6 +99,7 @@ export const SCHEDULERS: readonly ScheduledTask[] = [
   { name: "financial-projection", lane: "general", start: startFinancialProjectionScheduler }, // P3.4: nightly projection of staging into financial_entries
   { name: "fleetpal", lane: "general", start: startFleetpalScheduler }, // hourly per-org FleetPal sweep (F8); OFF unless FLEETPAL_SYNC_ENABLED
   { name: "medstop", lane: "general", start: startMedstopScheduler }, // hourly Med-Stop roster/pool/selection mirror (MEDSTOP MS1); OFF unless MEDSTOP_SYNC_ENABLED
+  { name: "repair-sweeps", lane: "general", start: startRepairSweeps }, // RW-F1w (D-RW51): every 5 min, per org with FleetPal, start a run per 360 repair work order waiting or approved; the runner's mode gates every action
   { name: "overture", lane: "general", start: startOvertureScheduler }, // RW-S1a (REPAIR-SEARCH RS4): daily, load a newer monthly Overture extract from its GitHub release; OFF unless OVERTURE_LOAD_HOURS
   { name: "api-token-expiry", lane: "general", start: startApiTokenExpiryScheduler }, // INTEGRATION-API-PLAN D-API20: hourly, an API token 30/7/1 day(s) from expiry (or just expired) notifies its creator and the admins; deduped per threshold
   { name: "broker-mail-texts", lane: "mail", start: startBrokerMailTextScheduler }, // BROKER-MAIL-READER-PLAN P3: minute tick + its own text drain; texts OFF until an admin switches them on

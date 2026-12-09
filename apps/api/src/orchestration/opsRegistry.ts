@@ -20,6 +20,12 @@ import { opsRails } from "./opsRails.js";
 import { gatherIdlingWorkerFacts, idlingEscalationTarget, idlingRuntime, idlingWorker, idlingWorldReader, readIdlingShadowComparison } from "./playbooks/idling/index.js";
 import { tiresRuntime, tiresWorldReader, trailerTiresRuntime, trailerTiresWorldReader } from "./playbooks/tires/index.js";
 import { callDriverExecutor } from "./voiceRails.js";
+import { readRepairWorkOrderState } from "../modules/maintenance/index.js";
+import { FLEETPAL_OPEN_WORK_ORDER_ACTION, draftRepairWorkOrderAction } from "@silvicom/shared";
+import { fleetpalWriteExecutors } from "./fleetpalWriteExecutor.js";
+import { fleetpalWriteDeps } from "./fleetpalWritePorts.js";
+import { repairWorkOrdersRuntime } from "./playbooks/repairWorkOrders/index.js";
+import { draftRepairWorkOrderExecutor } from "./repairWorkOrderDraftExecutor.js";
 
 /** The playbooks the runner loads. A function of env because a playbook's facts are read through the env's clients. */
 export function opsPlaybooks(env: Env): readonly AnyPlaybookRuntime[] {
@@ -38,15 +44,25 @@ export function opsPlaybooks(env: Env): readonly AnyPlaybookRuntime[] {
     // slice 3). A playbook with no settings row is in Shadow (`watch`), so these record what they would send.
     tiresRuntime(tiresWorldReader(admin, store)) as AnyPlaybookRuntime,
     trailerTiresRuntime(trailerTiresWorldReader(admin, store)) as AnyPlaybookRuntime,
+    // RW-W4 + RW-F1w (D-RW31, D-RW51): an approved 360 repair work order reaches FleetPal. Its runs are started by
+    // `repairSweeps.ts`; with no settings row it is in Watch, so Shadow asks lane F's precheck — the same approval
+    // proof `on` asks (D-ORC110, D-RW41) — and records what it would write. Nothing is sent before RW-F0.
+    repairWorkOrdersRuntime((orgId, id) => readRepairWorkOrderState(admin, orgId, id)) as AnyPlaybookRuntime,
   ];
 }
 
 /** The capability executors the runner calls. A function of env, as the playbooks are: each reaches its clients. */
 export function opsExecutors(env: Env): Readonly<Record<string, OpsActionExecutor>> {
+  const admin = getSupabaseAdmin(env);
   return {
-    "followups.open_case": openCaseExecutor(getSupabaseAdmin(env)), // ORC-K6 (lane C's capability, D-ORC40): playbook and engine cases
+    "followups.open_case": openCaseExecutor(admin), // ORC-K6 (lane C's capability, D-ORC40): playbook and engine cases
     "messaging.notify_driver": notifyDriverExecutorFor(env), // lane M (D-ORC65, D-ORC110): app + text together; Shadow asks its doors by precheck
     "messaging.call_driver": callDriverExecutor(env), // ORC-V1 (lane V, D-ORC75): Shadow only — it rings the office test phone
+    // RW-F1w (D-RW51): lane F's one declared FleetPal action. The other `fleetpal.*` executors stay unregistered until
+    // their actions are in ACTION_REGISTRY; `fleetpal.create_issue` waits for D-RW55's rework onto the breakdown case.
+    [FLEETPAL_OPEN_WORK_ORDER_ACTION]: fleetpalWriteExecutors(fleetpalWriteDeps(admin, env))[FLEETPAL_OPEN_WORK_ORDER_ACTION],
+    // D-RW50 (lane W, PR 3180): a worker drafts a 360 order that itself waits for a person's approval.
+    [draftRepairWorkOrderAction.key]: draftRepairWorkOrderExecutor(admin),
   };
 }
 
