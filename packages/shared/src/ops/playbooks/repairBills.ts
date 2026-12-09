@@ -72,6 +72,22 @@ export type RepairBillWorkerHandOffReason = (typeof REPAIR_BILL_WORKER_HAND_OFF_
  */
 export const REPAIR_BILL_READ_WAIT_HOURS = 24;
 
+/**
+ * How old FleetPal's paperwork may be when a bill is matched against it (lane B audit B#9). Measured on production
+ * 2026-12-09: units, work orders, purchase orders and their invoices are swept hourly (`FLEETPAL_SYNC_HOURS`, each
+ * 13 minutes old when read); three hours is two missed sweeps. Past it the matcher would read a collector that
+ * stopped — every bill `nothing_open` or `no_unit`, handed to a person for the wrong reason — so the run waits on the
+ * breaker instead (`fleetpal`, one `connector_stale` case per org). Stores and vendors are swept daily and are not
+ * in this bound: a store opened since yesterday is a `no_store` hand-off, never a wrong pick.
+ */
+export const FLEETPAL_PAPERWORK_FRESH_MS = 3 * 3_600_000;
+/**
+ * The fact's own bound sits past the breaker's (`targetMs` + one tick opens it, `opsBreaker`), so a stale FleetPal
+ * holds the run on the breaker — a wait that spends nothing — and the fact's hold (which ends the run) answers
+ * only when the breaker could not be read.
+ */
+const FLEETPAL_FACT_MAX_AGE_MS = FLEETPAL_PAPERWORK_FRESH_MS + 30 * 60_000;
+
 /** Who the case is about (D-RW49): the matched truck or trailer, else the bill itself (`repair_bill`, 0747). */
 export interface RepairBillCaseSubject {
   kind: "truck" | "trailer" | "repair_bill";
@@ -94,6 +110,8 @@ export interface RepairBillsFacts {
   receivedAt: string;
   /** This run's hand-off action completed (the run's own record, read from the ops engine). */
   handedOff: boolean;
+  /** When FleetPal's paperwork was last swept whole (`readFleetpalPaperworkSyncedAt`); null when never, or failing (B#9). */
+  fleetpalSyncedAt: string | null;
 }
 
 export function repairBillsResolved(f: RepairBillsFacts): "fixed" | "not_a_problem" | null {
@@ -116,8 +134,8 @@ export const repairBillsPlaybook = definePlaybook<RepairBillsFacts, RepairBillsH
   // truck is only the CASE's subject (D-RW49).
   vehicleSubjects: false,
   signals: ["repair_bill_mails"],
-  // Our own ledger and the reader's own row, read at the decision: no feed to go stale.
-  facts: [],
+  // Our own ledger and the reader's own row are read at the decision; FleetPal's paperwork is the one feed (B#9).
+  facts: [{ key: "fleetpalSyncedAt", maxAgeMs: FLEETPAL_FACT_MAX_AGE_MS, source: "fleetpal" }],
   holdReasons: REPAIR_BILLS_HOLDS,
   recheckHolds: REPAIR_BILLS_HOLDS,
   // A read takes under two minutes; ten is soon enough and costs one read of two rows.

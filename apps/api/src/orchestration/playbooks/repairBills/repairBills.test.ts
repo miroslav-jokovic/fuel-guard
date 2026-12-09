@@ -77,7 +77,7 @@ const mailRow = (over: Partial<BillMailRow> = {}): BillMailRow => ({
 });
 const doneRead = (b: RepairBill): ReadOfBytes => ({ status: "done", sourceId: "src-1", readId: "read-1", failureCode: null, result: b, evidence: [] });
 
-function harness(mode: "watch" | "act" | "off", opts: { read?: ReadOfBytes; match?: BillMatch; unit?: BillUnitSubject | null } = {}) {
+function harness(mode: "watch" | "act" | "off", opts: { read?: ReadOfBytes; match?: BillMatch; unit?: BillUnitSubject | null; fleetpalSyncedAt?: string | null } = {}) {
   let now = T0;
   const store = createOpsMemoryStore(() => now, ORG);
   store.switches.playbookMode = mode;
@@ -95,6 +95,8 @@ function harness(mode: "watch" | "act" | "off", opts: { read?: ReadOfBytes; matc
       settles.push({ id, reason });
       mails.set(id, { ...mails.get(id)!, state: "handed_off" });
     },
+    // FleetPal's paperwork swept ten minutes before each look, unless a test says otherwise (B#9).
+    fleetpalSyncedAt: async () => (opts.fleetpalSyncedAt !== undefined ? opts.fleetpalSyncedAt : new Date(now.getTime() - 10 * 60_000).toISOString()),
   };
   const calls: Array<Record<string, unknown>> = [];
   const executor: OpsActionExecutor = {
@@ -196,6 +198,19 @@ describe("repair_bills on the engine (RW-B4)", () => {
     expect(h.calls).toHaveLength(1);
     expect(h.calls[0]).toMatchObject({ subjectKind: "repair_bill", subjectKey: MAIL, subjectName: "logo.png" });
     expect(h.store.steps.some((s) => s.holdReason === "bill_being_read")).toBe(false);
+  });
+
+  it("does not hand a bill off on a FleetPal that stopped syncing: the run holds on the stale fact and nobody is told (B#9)", async () => {
+    const stale = harness("act", { fleetpalSyncedAt: new Date(T0.getTime() - 5 * 3_600_000).toISOString() });
+    for (let i = 0; i < 3; i++) await stale.tick(5);
+    expect(stale.calls).toEqual([]);
+    expect(stale.settles).toEqual([]);
+    expect(stale.store.steps.some((s) => s.holdReason === "stale_fact")).toBe(true);
+
+    const never = harness("act", { fleetpalSyncedAt: null });
+    for (let i = 0; i < 3; i++) await never.tick(5);
+    expect(never.calls).toEqual([]);
+    expect(never.store.steps.some((s) => s.holdReason === "missing_fact")).toBe(true);
   });
 
   it("a bill already settled ends its run and raises nothing; switched off, no run starts", async () => {

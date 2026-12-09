@@ -46,6 +46,8 @@ export {
   getSyncState,
   advance,
   recordFailure,
+  readFleetpalPaperworkSyncedAt,
+  FLEETPAL_PAPERWORK_RESOURCES,
   type FleetpalSyncState,
   type SyncPosition,
 } from "./syncState.js";

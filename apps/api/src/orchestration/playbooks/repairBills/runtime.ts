@@ -55,6 +55,8 @@ export interface RepairBillsDeps {
   /** The step keys of this run's COMPLETED `followups.open_case` actions (ops' `readRunSucceededSteps`). */
   handOffSteps(orgId: string, runId: string): Promise<string[]>;
   settleHandedOff(orgId: string, id: string, reason: string, now: Date): Promise<unknown>;
+  /** When FleetPal's paperwork was last swept whole (`readFleetpalPaperworkSyncedAt`, B#9); null = unknown. */
+  fleetpalSyncedAt(orgId: string): Promise<string | null>;
 }
 
 type ReadVerdict = { read: "pending" } | { read: "failed"; reason: string } | { read: "done"; bill: RepairBill };
@@ -74,15 +76,17 @@ function billSubject(mail: BillMailRow, bill: RepairBill | null): RepairBillCase
   return { kind: "repair_bill", key: mail.id, name: (printed || mail.fileName || "Repair bill").slice(0, 200) };
 }
 
-const NOT_FOUND = (id: string): RepairBillsFacts => ({
+const NOT_FOUND = (id: string, fleetpalSyncedAt: string | null): RepairBillsFacts => ({
   found: false, settled: false, read: "pending", handOffReason: null,
-  subject: { kind: "repair_bill", key: id, name: null }, receivedAt: new Date(0).toISOString(), handedOff: false,
+  subject: { kind: "repair_bill", key: id, name: null }, receivedAt: new Date(0).toISOString(), handedOff: false, fleetpalSyncedAt,
 });
 
 export async function gatherRepairBill(deps: RepairBillsDeps, orgId: string, run: OpsRunRow, now: Date): Promise<RepairBillsFacts> {
+  // Read first: the matcher below reads FleetPal's staged tables, and this is how old they are (B#9).
+  const fleetpalSyncedAt = await deps.fleetpalSyncedAt(orgId);
   const mail = await deps.readMail(orgId, run.subject_id);
-  if (!mail) return NOT_FOUND(run.subject_id);
-  const base = { found: true, receivedAt: mail.receivedAt, handedOff: false };
+  if (!mail) return NOT_FOUND(run.subject_id, fleetpalSyncedAt);
+  const base = { found: true, receivedAt: mail.receivedAt, handedOff: false, fleetpalSyncedAt };
   if (isSettledBillMail(mail.state)) return { ...base, settled: true, read: "done", handOffReason: null, subject: billSubject(mail, null) };
 
   // 0755 (B#2): intake refused the file, so there is no source and no read to wait for — a person's, at once.
@@ -139,8 +143,10 @@ export function repairBillsRuntime(deps: RepairBillsDeps): PlaybookRuntime<Repai
   return {
     contract: repairBillsPlaybook,
     async gather(orgId: string, run: OpsRunRow, now: Date) {
-      // Our own ledger and the reader's own row, read now: the playbook declares no fact freshness bound.
-      return { facts: await gatherRepairBill(deps, orgId, run, now), observedAt: {} };
+      // Our own ledger and the reader's own row are read now; FleetPal's paperwork is as old as its last whole sweep
+      // (B#9) — past the bound the runner holds before acting on a match made against a stalled collector.
+      const facts = await gatherRepairBill(deps, orgId, run, now);
+      return { facts, observedAt: { fleetpalSyncedAt: facts.fleetpalSyncedAt } };
     },
     resolved: repairBillsResolved,
     plan: planRepairBill,
