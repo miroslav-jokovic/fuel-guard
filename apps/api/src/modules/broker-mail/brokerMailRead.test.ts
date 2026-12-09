@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ASSISTANT_MODEL_PRICES, BROKER_MAIL_READ_DAILY_BUDGET_MICRO_USD, type ModelPrice } from "@silvicom/shared";
 import { createSupabaseRecorder, expectOrgScoped, type SupabaseRecorder } from "../../testing/supabaseRecorder.js";
 import type { MessagesClient } from "../../lib/anthropic.js";
-import type { Env } from "../../env.js";
+import { testEnv } from "../../testing/testEnv.js";
 
 /**
  * BMW-4 (D-BMW5, D-BMW11): the AI reads each load email that has stored text. It reads it once and names asks,
@@ -117,7 +117,7 @@ describe("reading a load email", () => {
 });
 
 describe("the switch", () => {
-  const env = { BROKER_MAIL_READING: "on", BROKER_MAIL_READ_MODEL: "claude-haiku-5-5", ANTHROPIC_API_KEY: "k" } as Env;
+  const env = testEnv({ BROKER_MAIL_READING: "on", BROKER_MAIL_READ_MODEL: "claude-haiku-5-5", ANTHROPIC_API_KEY: "k" });
   it("is off by default, without a key, and for a model whose price is unknown", () => {
     expect(readModelFor({ ...env, BROKER_MAIL_READING: "off" })).toEqual({ off: "BROKER_MAIL_READING is off" });
     expect(readModelFor({ ...env, ANTHROPIC_API_KEY: undefined })).toEqual({ off: "no ANTHROPIC_API_KEY" });
