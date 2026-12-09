@@ -149,6 +149,37 @@ for (const [col, val] of [
 ok("⚠ an open row cannot be turned into a duplicate later", (await upd(open.id, "state='duplicate', settled_at=now()")) === "RB004");
 ok("the run id is set once the run opens", (await upd(open.id, "run_id=gen_random_uuid()")) === null);
 
+// ── 0755: a file intake refused is recorded without a source, and only ever ends with a person ────────
+const refused = async ({ org = ORG, msg, c, why = "too_small" }) =>
+  one(`select * from record_refused_repair_bill_mail($1,'shop@example.test',$2,'2026-12-02T15:00:00Z','logo.png',$3,$4)`,
+    [org, msg, sha(c), why]);
+const logo = await refused({ msg: "<r1@example.test>", c: "f" });
+const logoRow = await one(`select * from repair_bill_mails where id=$1`, [logo.id]);
+ok("a refused file is recorded received, with its refusal and no source",
+  logo.created === true && logo.state === "received" && logoRow.document_source_id === null && logoRow.intake_refusal === "too_small",
+  JSON.stringify(logoRow));
+const logoAgain = await refused({ msg: "<r1@example.test>", c: "f" });
+ok("the same refused message and bytes again return the same row", logoAgain.id === logo.id && logoAgain.created === false);
+const logoElsewhere = await refused({ msg: "<r2@example.test>", c: "f" });
+ok("the same refused bytes in another mail are a duplicate of the first (one logo, one person)",
+  logoElsewhere.state === "duplicate" && logoElsewhere.duplicate_of === logo.id, JSON.stringify(logoElsewhere));
+ok("⚠ a row cannot carry neither a source nor a refusal",
+  (await code(() => db.query(`insert into repair_bill_mails (org_id, mailbox, internet_message_id, received_at, file_sha256)
+    values ($1,'a@example.test','<n1@example.test>',now(),$2)`, [ORG, sha("7")]))) === "23514");
+ok("⚠ a row cannot carry both a source and a refusal",
+  (await code(() => db.query(`insert into repair_bill_mails (org_id, mailbox, internet_message_id, received_at, file_sha256, document_source_id, intake_refusal)
+    values ($1,'a@example.test','<n2@example.test>',now(),$2,$3,'too_small')`, [ORG, sha("8"), SRC_B]))) === "23514");
+ok("⚠ the refusal is part of the file's name and cannot change", (await upd(logo.id, "intake_refusal='decode_failed'")) === "RB003");
+ok("⚠ a refused file is never handed off for another reason",
+  (await upd(logo.id, "state='handed_off', hand_off_reason='nothing_open', settled_at=now()")) === "23514");
+ok("⚠ a refused file is never drafted",
+  (await upd(logo.id, "state='drafted', repair_work_order_id=$2, settled_at=now()", [WO])) === "23514");
+ok("a refused file may fail and be tried again", (await upd(logo.id, "state='failed', error='case did not open'")) === null);
+ok("a refused file settles handed_off with reason intake_refused",
+  (await upd(logo.id, "state='handed_off', hand_off_reason='intake_refused', error=null, settled_at=now()")) === null);
+ok("⚠ a refusal is a code, not a sentence",
+  (await code(() => refused({ msg: "<r3@example.test>", c: "9", why: "The image is too small" }))) === "23514");
+
 // ── no browser can touch any of it ─────────────────────────────────────────────────────────────────
 async function asClient(role, sql, params = []) {
   await db.exec("begin");
@@ -169,6 +200,14 @@ for (const role of ["anon", "authenticated"]) {
   const r = await asClient(role, `select count(*)::int n from repair_bill_mails`);
   ok(`${role} reads nothing from repair_bill_mails`, r.error === null && r.rows[0]?.n === 0, JSON.stringify(r));
 }
+for (const role of ["anon", "authenticated"]) {
+  ok(`⚠ ${role} cannot call record_refused_repair_bill_mail`,
+    (await asClient(role, `select * from record_refused_repair_bill_mail($1,'a@example.test','<y>',now(),null,$2,'too_small')`,
+      [ORG, sha("a")])).error === "42501");
+}
+ok("the service role may call record_refused_repair_bill_mail",
+  (await asClient("service_role", `select * from record_refused_repair_bill_mail($1,'a@example.test','<svc2@example.test>',now(),null,$2,'too_small')`,
+    [ORG, sha("b")])).error === null);
 ok("the service role may call record_repair_bill_mail",
   (await asClient("service_role", `select * from record_repair_bill_mail($1,'a@example.test','<svc@example.test>',now(),null,$2,$3)`,
     [ORG, sha("a"), SRC_A])).error === null);
