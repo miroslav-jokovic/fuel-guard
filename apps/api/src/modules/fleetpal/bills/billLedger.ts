@@ -23,16 +23,18 @@ export interface BillMailRow {
   documentSourceId: string | null;
   /** Intake's refusal code when it would not read the file (0755, `INTAKE_REFUSALS`), else null. */
   intakeRefusal: string | null;
+  /** The run carrying it now (0743 `run_id`, stamped by the run itself — B#6); null before its first run. */
+  runId: string | null;
 }
 
 interface Row {
   id: string; state: string; file_sha256: string; file_name: string | null; received_at: string; first_seen_at: string;
-  document_source_id: string | null; intake_refusal: string | null;
+  document_source_id: string | null; intake_refusal: string | null; run_id: string | null;
 }
-const COLUMNS = "id, state, file_sha256, file_name, received_at, first_seen_at, document_source_id, intake_refusal";
+const COLUMNS = "id, state, file_sha256, file_name, received_at, first_seen_at, document_source_id, intake_refusal, run_id";
 const rowOf = (r: Row): BillMailRow => ({
   id: r.id, state: r.state, fileSha256: r.file_sha256, fileName: r.file_name, receivedAt: r.received_at, firstSeenAt: r.first_seen_at,
-  documentSourceId: r.document_source_id, intakeRefusal: r.intake_refusal,
+  documentSourceId: r.document_source_id, intakeRefusal: r.intake_refusal, runId: r.run_id,
 });
 
 export const isSettledBillMail = (state: string): boolean => !(OPEN_BILL_MAIL_STATES as readonly string[]).includes(state);
@@ -84,4 +86,28 @@ export async function settleBillMailHandedOff(admin: SupabaseClient, orgId: stri
   const row = await readBillMail(admin, orgId, id);
   if (row && isSettledBillMail(row.state)) return "already_settled";
   throw new Error(`repair_bill_mails settle: row ${id} is not this org's`);
+}
+
+/**
+ * The run now carrying an open row (lane B audit B#6): `run_id` names it, so a person or a query can go from the
+ * bill to what the worker did. Stamped by the run's own first look; only on an open row (0743: settled is final).
+ * Bookkeeping, not an outcome — it changes no state, so Shadow still decides nothing here.
+ */
+export async function stampBillMailRun(admin: SupabaseClient, orgId: string, id: string, runId: string): Promise<void> {
+  const { error } = await admin
+    .from("repair_bill_mails").update({ run_id: runId })
+    .eq("org_id", orgId).eq("id", id).in("state", [...OPEN_BILL_MAIL_STATES]);
+  if (error) throw new Error(`repair_bill_mails run: ${error.message}`);
+}
+
+/**
+ * A bill whose runs are used up without an outcome (lane B audit B#6): the row says so — `failed`, why, and how many
+ * runs it took — instead of sitting `received` with no trace. Only from `received` (a `failed` row already says it);
+ * `failed` stays an open state (0743), so a later fix that starts runs again still finds it.
+ */
+export async function markBillMailFailed(admin: SupabaseClient, orgId: string, id: string, why: string, runs: number, now: Date): Promise<void> {
+  const { error } = await admin
+    .from("repair_bill_mails").update({ state: "failed", error: why.slice(0, 2000), attempts: runs, last_tried_at: now.toISOString() })
+    .eq("org_id", orgId).eq("id", id).eq("state", "received");
+  if (error) throw new Error(`repair_bill_mails failed: ${error.message}`);
 }

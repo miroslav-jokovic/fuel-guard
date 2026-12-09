@@ -13,6 +13,7 @@
 // The case's own table cannot say it — a second bill on the same truck attaches to the same case and re-stamps its
 // run — and a run in Shadow completes no action, so it settles nothing and the bill stays open for the real run.
 import {
+  isTerminalRunState,
   REPAIR_BILL_READ_WAIT_HOURS,
   REPAIR_BILLS_OPEN_CASE_ACTION,
   repairBillSchema,
@@ -23,7 +24,7 @@ import {
   type RepairBillsFacts,
   type RepairBillsHold,
 } from "@silvicom/shared";
-import type { OpsPlannedAction, OpsRunRow, OpsStore, PlaybookRuntime } from "../../../modules/ops/index.js";
+import type { OpsPlannedAction, OpsRunRow, OpsSourceRun, OpsStore, PlaybookRuntime } from "../../../modules/ops/index.js";
 import type { ReadOfBytes } from "../../../modules/document-reading/index.js";
 import { isSettledBillMail, type BillMailRow, type BillMatch, type BillUnitSubject } from "../../../modules/fleetpal/index.js";
 import { startSourceRuns, type LiveSource } from "../sourceRuns.js";
@@ -57,6 +58,8 @@ export interface RepairBillsDeps {
   settleHandedOff(orgId: string, id: string, reason: string, now: Date): Promise<unknown>;
   /** When FleetPal's paperwork was last swept whole (`readFleetpalPaperworkSyncedAt`, B#9); null = unknown. */
   fleetpalSyncedAt(orgId: string): Promise<string | null>;
+  /** Names this run on the open ledger row (`stampBillMailRun`, B#6). */
+  stampRun(orgId: string, id: string, runId: string): Promise<void>;
 }
 
 type ReadVerdict = { read: "pending" } | { read: "failed"; reason: string } | { read: "done"; bill: RepairBill };
@@ -88,6 +91,8 @@ export async function gatherRepairBill(deps: RepairBillsDeps, orgId: string, run
   if (!mail) return NOT_FOUND(run.subject_id, fleetpalSyncedAt);
   const base = { found: true, receivedAt: mail.receivedAt, handedOff: false, fleetpalSyncedAt };
   if (isSettledBillMail(mail.state)) return { ...base, settled: true, read: "done", handOffReason: null, subject: billSubject(mail, null) };
+  // B#6: the row names the run carrying it, from the run's first look (a restarted run names itself again).
+  if (mail.runId !== run.id) await deps.stampRun(orgId, mail.id, run.id);
 
   // 0755 (B#2): intake refused the file, so there is no source and no read to wait for — a person's, at once.
   const verdict: ReadVerdict = mail.intakeRefusal
@@ -168,4 +173,24 @@ export function liveRepairBills(rows: readonly BillMailRow[]): LiveSource[] {
 /** The detector's sweep of one org: a run per open bill, none twice (`startSourceRuns`). */
 export async function startRepairBillRuns(store: OpsStore, orgId: string, openRows: readonly BillMailRow[]): Promise<{ started: number }> {
   return startSourceRuns(store, orgId, repairBillsPlaybook, REPAIR_BILL_SOURCE_KIND, REPAIR_BILLS_MAX_RUNS_PER_SOURCE, liveRepairBills(openRows));
+}
+
+/**
+ * The open bills whose runs are used up with no outcome (lane B audit B#6): `REPAIR_BILLS_MAX_RUNS_PER_SOURCE` runs,
+ * all ended, the last on a failure — a read that threw, a switch that cancelled it, data that never came. Those the
+ * detector will not start again (`startSourceRuns`), so the ledger must say so rather than keep them `received`.
+ * Not a run held `attempts_exhausted`: in Shadow that is how every bill's runs end, and D-RW62 (MAIN, the engine)
+ * restarts those once the playbook is switched up — a bill is not "failed" for having been watched.
+ */
+export function usedUpBills(prior: readonly OpsSourceRun[], rows: readonly BillMailRow[]): Array<{ id: string; why: string; runs: number }> {
+  const out: Array<{ id: string; why: string; runs: number }> = [];
+  for (const row of rows) {
+    if (row.state !== "received") continue;
+    const runs = prior.filter((r) => r.sourceId === row.id);
+    if (runs.length < REPAIR_BILLS_MAX_RUNS_PER_SOURCE || runs.some((r) => !isTerminalRunState(r.state))) continue;
+    const last = runs[runs.length - 1]!;
+    if (last.state === "resolved" || (last.state === "held" && last.reason === "attempts_exhausted")) continue;
+    out.push({ id: row.id, why: `${runs.length} runs ended without an outcome; the last: ${last.state}${last.reason ? ` — ${last.reason}` : ""}`, runs: runs.length });
+  }
+  return out;
 }
