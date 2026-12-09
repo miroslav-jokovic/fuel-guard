@@ -22,7 +22,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SUPA = join(HERE, "..");
 const read = (rel) => readFileSync(join(SUPA, rel), "utf8");
 const ALL = readdirSync(join(SUPA, "migrations")).filter((f) => f.endsWith(".sql")).sort();
-const SPLIT = "0749_";
+const SPLIT = "0749_"; // 0749-0751 run after the seed: the backfill, the re-match and the text table
 const BEFORE = ALL.filter((f) => f < SPLIT);
 const FROM = ALL.filter((f) => f >= SPLIT);
 
@@ -155,6 +155,35 @@ ok("our own order number still matches when no broker number does", rows["<n6>"]
 ok("a linked message is load mail whoever sends it (highway.com tender)", rows["<n7>"].kind === "load" && rows["<n7>"].load_id === L(2));
 ok("Samsara is system mail even when it names our load's number", rows["<n8>"].kind === "system");
 ok("a marketing sub-domain is system mail", rows["<n9>"].kind === "system");
+
+// ── 2b. the email text (0751, D-BMW4): kept only for mail about our loads ─────────────────────────────
+console.log("\nthe email text, as mail_gateway");
+const C2 = (await gw(`select mailgw_end_cycle($1, '{}'::jsonb, '[]'::jsonb)`, [C]), (await gw(`select mailgw_begin_cycle('abc1234') r`)).rows?.[0]?.r?.cycle_id);
+const r2 = await gw(`select mailgw_record_messages($1, $2::jsonb) n`, [C2, JSON.stringify([
+  env({ internet_message_id: "<t1>", tokens: ["577927764"], body_text: "Where is the truck? Need an ETA." }),
+  env({ internet_message_id: "<t2>", from_address: "friend@gmail.com", subject: "Lunch?", body_text: "Lunch on Friday?" }),
+  env({ internet_message_id: "<t3>", from_address: "alerts@samsara.com", tokens: ["577927764"], subject: "[Alert] 577927764", body_text: "Out of route" }),
+  env({ internet_message_id: "<t4>", tokens: ["LD828290"] }),
+])]);
+ok("four new rows recorded", r2.rows?.[0]?.n === 4, JSON.stringify(r2));
+const bodies = Object.fromEntries((await all(`select m.internet_message_id, b.body, b.org_id from broker_mail_bodies b join broker_mail_messages m on m.id = b.message_id`)).map((x) => [x.internet_message_id, x]));
+ok("the text of a message about our load is kept, under the message's org", bodies["<t1>"]?.body === "Where is the truck? Need an ETA." && bodies["<t1>"]?.org_id === ORG, JSON.stringify(bodies));
+ok("a dispatcher's personal mail is never stored (kind other)", !bodies["<t2>"]);
+ok("Samsara's text is never stored, though it names our load (kind system)", !bodies["<t3>"]);
+ok("a load message sent without text stores no body", !bodies["<t4>"]);
+const again = await gw(`select mailgw_record_messages($1, $2::jsonb) n`, [C2, JSON.stringify([env({ internet_message_id: "<t1>", tokens: ["577927764"], body_text: "A replayed, different text" })])]);
+ok("a replayed envelope writes nothing and keeps the first text", again.rows?.[0]?.n === 0
+  && (await one(`select body from broker_mail_bodies b join broker_mail_messages m on m.id = b.message_id where m.internet_message_id = '<t1>'`)).body === "Where is the truck? Need an ETA.");
+const tooLong = await gw(`select mailgw_record_messages($1, $2::jsonb) n`, [C2, JSON.stringify([env({ internet_message_id: "<t5>", tokens: ["577927764"], body_text: "y".repeat(25000) })])]);
+ok("a text longer than 20,000 characters is cut, never refused", tooLong.rows?.[0]?.n === 1
+  && (await one(`select length(body) n from broker_mail_bodies b join broker_mail_messages m on m.id = b.message_id where m.internet_message_id = '<t5>'`)).n === 20000);
+ok("mail_gateway cannot read the bodies table", (await gw(`select * from broker_mail_bodies`)).error === "42501");
+await db.exec(`delete from broker_mail_messages where internet_message_id = '<t1>'`);
+ok("a body goes when its envelope is pruned", (await one(`select count(*)::int n from broker_mail_bodies b join broker_mail_messages m on m.id = b.message_id where m.internet_message_id = '<t1>'`)).n === 0
+  && (await one(`select count(*)::int n from broker_mail_bodies where message_id not in (select id from broker_mail_messages)`)).n === 0);
+const bacl = await one(`select (select relrowsecurity from pg_class where relname = 'broker_mail_bodies') rls,
+                               (select count(*)::int from pg_policies where tablename = 'broker_mail_bodies') policies`);
+ok("bodies: RLS on and no policy, so no client role reads a text", bacl.rls && bacl.policies === 0, JSON.stringify(bacl));
 
 // ── 3. the door stays closed ──────────────────────────────────────────────────────────────────────
 console.log("\nthe door");
