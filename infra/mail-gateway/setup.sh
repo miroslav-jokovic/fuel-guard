@@ -300,6 +300,12 @@ if $LIVE && ! $CHECK; then
     grep -q "assume the role" "$T_ERR" && [ $i -lt 6 ] || { cat "$T_ERR" >&2; exit 1; }
     say "scheduler role not assumable yet (new IAM role) — retrying in 10 s"; sleep 10
   done
+  # The Scheduler's RetryPolicy above is not the whole answer: Lambda retries an async invocation that failed
+  # or timed out twice more on its own, and the default is not shown anywhere. On 2026-12-09 each 50 s timeout
+  # came back twice and queued behind the lease. The next minute is the retry, so Lambda's own retries are 0
+  # too, and an event older than one minute is dropped.
+  aws lambda put-function-event-invoke-config --function-name "$NAME" --qualifier live \
+    --maximum-retry-attempts 0 --maximum-event-age-in-seconds 60 >/dev/null
   alarm --alarm-name "$NAME-not-running" --alarm-description "Mail gateway ($ENV_NAME): no run for 10 minutes" \
     --namespace AWS/Lambda --metric-name Invocations --dimensions Name=FunctionName,Value="$NAME" \
     --statistic Sum --period 600 --evaluation-periods 1 --threshold 1 --comparison-operator LessThanThreshold --treat-missing-data breaching
