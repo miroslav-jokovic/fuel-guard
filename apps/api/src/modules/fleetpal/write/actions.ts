@@ -1,11 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { fleetpalWriteRequestSchema, type FleetpalOrderWriteAction } from "@silvicom/shared";
+import { fleetpalWriteRequestSchema, type FleetpalOrderWriteAction, type FleetpalWriteRequest } from "@silvicom/shared";
 import type { Env } from "../../../env.js";
 import { FleetpalClient } from "../client.js";
 import { getApiKey } from "../credentials.js";
-import { proveApproval } from "./approval.js";
+import { proveApproval, type ApprovalProof } from "./approval.js";
 import { outcomeOfStop, type FleetpalWriteOutcome } from "./outcome.js";
-import type { BillFilePort, FleetpalWriter, RepairOrderPort } from "./ports.js";
+import type { BillFilePort, FleetpalWriter, RepairOrderForFleetpal, RepairOrderPort } from "./ports.js";
+import { preflightFleetpalWrite } from "./preflight.js";
 import {
   ensureAttachment,
   ensureCompleted,
@@ -47,49 +48,68 @@ export const WRITE_REQUEST_TIMEOUT_MS = 15_000;
 
 const OPEN_FOR_WRITES = new Set(["approved", "in_fleetpal"]);
 
+type WriteGate =
+  | { ok: true; order: RepairOrderForFleetpal; approval: Extract<ApprovalProof, { ok: true }>; request: FleetpalWriteRequest }
+  | { ok: false; reason: string };
+
+/**
+ * Everything a write asks before FleetPal is reached, read-only: the request, the order and its status, the approval
+ * proof (D-RW32, D-RW41) and the pre-write check (`preflight.ts`, F#3). The write and Shadow's precheck both ask
+ * THIS, so Shadow can never pass an order `on` would refuse. Only the org's FleetPal key is asked after it.
+ */
+export async function gateFleetpalWrite(
+  deps: Pick<FleetpalWriteDeps, "admin" | "orders" | "billFiles">,
+  action: FleetpalOrderWriteAction,
+  call: { orgId: string; request: unknown },
+): Promise<WriteGate> {
+  const parsed = fleetpalWriteRequestSchema.safeParse(call.request);
+  if (!parsed.success) return { ok: false, reason: `bad_request: ${parsed.error.issues[0]?.message ?? "invalid"}` };
+  const { repairWorkOrderId, runId, version, lineIndex } = parsed.data;
+  const order = await deps.orders.read(call.orgId, repairWorkOrderId);
+  if (!order) return { ok: false, reason: "order_not_found" };
+  if (!OPEN_FOR_WRITES.has(order.status)) return { ok: false, reason: `order_not_approved: ${order.status}` };
+  // D-RW32 / D-RW41: the person, the version and the permission, proved before FleetPal is reached.
+  const approval = await proveApproval(deps, call.orgId, { repairWorkOrderId, runId, version });
+  if (!approval.ok) return approval;
+  const stop = await preflightFleetpalWrite(deps, call.orgId, order, action, lineIndex);
+  if (stop) return { ok: false, reason: stop };
+  return { ok: true, order, approval, request: parsed.data };
+}
+
 export async function runFleetpalWrite(
   deps: FleetpalWriteDeps,
   action: FleetpalOrderWriteAction,
   call: { orgId: string; request: unknown },
 ): Promise<FleetpalWriteOutcome> {
-  const parsed = fleetpalWriteRequestSchema.safeParse(call.request);
-  if (!parsed.success) return { kind: "refused", reason: `bad_request: ${parsed.error.issues[0]?.message ?? "invalid"}` };
-  const { repairWorkOrderId, runId, version, lineIndex } = parsed.data;
   const now = (deps.now ?? (() => new Date()))();
   const wrote: string[] = [];
   try {
-    const order = await deps.orders.read(call.orgId, repairWorkOrderId);
-    if (!order) return { kind: "refused", reason: "order_not_found" };
-    if (!OPEN_FOR_WRITES.has(order.status)) return { kind: "refused", reason: `order_not_approved: ${order.status}` };
-    // D-RW32 / D-RW41: the person, the version and the permission, proved before FleetPal is reached.
-    const approval = await proveApproval(deps, call.orgId, { repairWorkOrderId, runId, version });
-    if (!approval.ok) return { kind: "refused", reason: approval.reason };
+    const gate = await gateFleetpalWrite(deps, action, call);
+    if (!gate.ok) return { kind: "refused", reason: gate.reason };
+    const { order, approval } = gate;
+    const { runId, lineIndex } = gate.request;
     const fleetpal = await deps.writerFor(call.orgId);
     if (!fleetpal) return { kind: "refused", reason: "fleetpal_not_connected" };
     const run: WriteRun = { admin: deps.admin, orgId: call.orgId, fleetpal, orders: deps.orders, billFiles: deps.billFiles, now, order, runId, wrote, ids: {} };
 
+    // Every per-action refusal was answered by the gate; the steps below only write.
     switch (action) {
       case "fleetpal.create_work_order":
         await ensureWorkOrder(run);
         break;
       case "fleetpal.create_job":
-        if (lineIndex === undefined) return { kind: "refused", reason: "bad_request: create_job needs lineIndex" };
-        await ensureJob(run, lineIndex);
+        await ensureJob(run, lineIndex!);
         break;
       case "fleetpal.create_purchase_order":
-        if (order.workPlace !== "vendor") return { kind: "refused", reason: "own_shop_has_no_purchase_order" };
         await ensurePurchaseOrder(run);
         break;
       case "fleetpal.create_invoice":
-        if (!order.bill) return { kind: "refused", reason: "order_has_no_bill" };
         await ensureInvoice(run);
         break;
       case "fleetpal.attach_invoice_file":
-        if (!order.bill) return { kind: "refused", reason: "order_has_no_bill" };
         await ensureAttachment(run);
         break;
       case "fleetpal.complete_work_order":
-        if (!order.bill) return { kind: "refused", reason: "order_has_no_bill: only a billed repair is known to be done" };
         await ensureCompleted(run);
         break;
       case "fleetpal.open_work_order":

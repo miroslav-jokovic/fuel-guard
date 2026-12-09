@@ -11,6 +11,7 @@ import {
   fleetpalWorkOrderSchema,
 } from "@silvicom/shared";
 import { stopOfRead, stopOfWrite, WriteStop } from "./outcome.js";
+import { BILL_ON_OWN_SHOP, jobLineStop, orderFieldsStop } from "./preflight.js";
 import type { BillFilePort, FleetpalIdsToRecord, FleetpalWriter, RepairOrderForFleetpal, RepairOrderPort } from "./ports.js";
 import { fleetpalShopOf, fleetpalUnitOf } from "./targets.js";
 
@@ -98,12 +99,8 @@ export async function ensureWorkOrder(run: WriteRun): Promise<string> {
   const known = run.order.fleetpal.workOrderId;
   if (known) return known;
   const order = run.order;
-  if (!order.priority) throw new WriteStop("order_missing_priority");
-  if (!order.repairPriorityClass) throw new WriteStop("order_missing_repair_priority_class");
-  if (!order.startedAt) throw new WriteStop("order_missing_started_at");
-  if (!order.approvedAt) throw new WriteStop("order_missing_approved_at");
-  if (order.workPlace === null) throw new WriteStop("order_missing_work_place");
-  if (order.workPlace === "vendor" && !order.vendorLocationId) throw new WriteStop("order_missing_vendor_location");
+  const fields = orderFieldsStop(order);
+  if (fields || !order.approvedAt) throw new WriteStop(fields ?? "order_missing_approved_at");
   const unit = await fleetpalUnitOf(run.admin, run.orgId, order);
   const shop = await fleetpalShopOf(run.admin, run.orgId);
   const marker = fleetpalWorkOrderMarker(order.id);
@@ -143,11 +140,10 @@ export async function ensureWorkOrder(run: WriteRun): Promise<string> {
 export async function ensureJob(run: WriteRun, lineIndex: number, existing?: ReadonlyArray<{ id: string; description: string }>): Promise<string> {
   const known = run.order.fleetpal.jobIds[String(lineIndex)];
   if (known) return known;
-  const line = run.order.jobLines[lineIndex];
-  if (!line) throw new WriteStop(`job_line_missing: line ${lineIndex + 1}`);
-  if (!line.componentFleetpalId) throw new WriteStop(`job_line_component_missing: line ${lineIndex + 1}`);
+  const stop = jobLineStop(run.order, lineIndex);
+  if (stop) throw new WriteStop(stop);
+  const line = run.order.jobLines[lineIndex]!;
   const name = line.description.trim().slice(0, 150);
-  if (!name) throw new WriteStop(`job_line_description_missing: line ${lineIndex + 1}`);
   const workOrder = run.order.fleetpal.workOrderId;
   if (!workOrder) throw new WriteStop("no_fleetpal_work_order_yet");
   const marker = fleetpalJobMarker(lineIndex);
@@ -206,7 +202,7 @@ export async function ensurePurchaseOrder(run: WriteRun): Promise<string | null>
 export async function ensureInvoice(run: WriteRun): Promise<string | null> {
   const bill = run.order.bill;
   if (!bill) return null;
-  if (run.order.workPlace !== "vendor") throw new WriteStop("bill_on_own_shop_order: a vendor bill needs a vendor work order");
+  if (run.order.workPlace !== "vendor") throw new WriteStop(BILL_ON_OWN_SHOP);
   const known = run.order.fleetpal.invoiceId;
   if (known) return known;
   const po = run.order.fleetpal.purchaseOrderId;
