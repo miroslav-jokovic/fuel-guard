@@ -391,7 +391,7 @@ company; when MK0 shows the list differs by order, per order at send time); `--a
 lands) calls `knownMcleodImageIds` and never imports a 360 image as McLeod's; on route (b) it also skips rows whose
 `bimd_user` is `<integration user>`. That PR carries the test "an RC 360 filed is not imported back as McLeod's".
 
-**Per outcome of "where a `/ws` image lands" (D-MK30, asked in the McLeod message item 13):**
+**Per outcome of "where a `/ws` image lands" (D-MK30, asked in the McLeod message item 19):**
 
 | McLeod's answer | Build |
 |---|---|
