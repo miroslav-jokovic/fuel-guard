@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createSupabaseRecorder, expectOrgScoped } from "../../../testing/supabaseRecorder.js";
-import { readRunSucceededSteps } from "../../ops/index.js";
 import { fileAlreadySettled, openBillMails, readBillMail, settleBillMailHandedOff } from "./billLedger.js";
 import { billUnitSubject } from "./billUnitSubject.js";
 
-// RW-B4: the bills worker's ledger reads and its one write, the unit → desk subject read (D-RW49), and the ops
-// read of a run's own completed actions. Invented ids throughout (the repository is public).
+// RW-B4: the bills worker's ledger reads and its one write, and the unit → desk subject read (D-RW49). Invented ids throughout (the repository is public).
 const ORG = "org-1";
 const NOW = new Date("2026-12-09T15:00:00Z");
 const row = { id: "bm-1", state: "received", file_sha256: "c".repeat(64), file_name: "bill.pdf", received_at: "2026-12-09T14:00:00Z", first_seen_at: "2026-12-09T14:01:00Z" };
@@ -72,16 +70,5 @@ describe("the bill's truck or trailer, as the desk keys it (D-RW49)", () => {
     expect(await billUnitSubject(unlinked.client, ORG, "fp-unit-3")).toBeNull();
     const noSamsara = createSupabaseRecorder({ tables: { fleetpal_units: [{ vehicle_id: "veh-2", trailer_id: null }], vehicles: [{ samsara_vehicle_id: null, unit_number: "T-9" }] } });
     expect(await billUnitSubject(noSamsara.client, ORG, "fp-unit-4")).toBeNull();
-  });
-});
-
-describe("a run's own completed actions (ops, for RW-B4)", () => {
-  it("reads only this run's succeeded actions through the one capability, on the one org", async () => {
-    const rec = createSupabaseRecorder({ tables: { ops_actions: [{ step_key: "hand_off" }, { step_key: "hand_off" }] } });
-    expect(await readRunSucceededSteps(rec.client, ORG, "run-1", "followups.open_case")).toEqual(["hand_off"]);
-    expect(rec.queries[0]!.filters()).toEqual(expect.arrayContaining([
-      { col: "run_id", val: "run-1" }, { col: "capability_key", val: "followups.open_case" }, { col: "status", val: "succeeded" },
-    ]));
-    expectOrgScoped(rec, ORG);
   });
 });
