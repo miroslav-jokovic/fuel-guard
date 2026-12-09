@@ -38,7 +38,13 @@ export interface CycleDeps {
    * allows only while the owner's approved list is in force — so neither side alone can keep the secret live.
    */
   secretSignIn?: boolean;
-  /** How long the cycle may start new pages, in ms (Lambda's 50 s timeout leaves margin at 40 s). */
+  /**
+   * How long the cycle may START new pages, in ms. A page already started still runs to its end: Graph's page,
+   * the bill files, and `mailgw_record_messages`, which the login allows 15 s. So the margin to Lambda's 50 s
+   * timeout must hold one whole page plus drafts and `end`. 40 s did not: the production go-live (2026-12-09)
+   * timed out almost every cycle during the 30-day first read. A killed cycle never calls `end`, so the next
+   * minute found the lease held or failed, and roughly every other minute was lost. 25 s leaves 25 s.
+   */
   budgetMs?: number;
   concurrency?: number;
 }
@@ -87,7 +93,7 @@ export async function runCycle(deps: CycleDeps): Promise<CycleOutcome> {
       if (!(await deps.door.recordProbe(cycle, "canary", "canary", result))) { outcome = "stopped_by_canary"; return outcome; }
     }
 
-    const deadline = started + (deps.budgetMs ?? 40_000);
+    const deadline = started + (deps.budgetMs ?? 25_000);
     const queue = [...allowed];
     const worker = async () => {
       for (let mb = queue.shift(); mb; mb = queue.shift()) {
