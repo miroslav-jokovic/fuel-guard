@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { RESEARCH_TOPICS, checkPageReading, normaliseForQuote, type PageReading } from "@silvicom/shared";
-import { recordingSchema, type EvalWorker } from "../evalKit.js";
+import { recordingSchema, type EvalWorker } from "../../../../lib/evalKit.js";
 import { RESEARCHER_PROMPT_VERSION, buildReadRequest, itemsTool } from "./researcher.js";
 
 /**
