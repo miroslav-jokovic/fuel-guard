@@ -109,6 +109,8 @@ describe("GET /api/version", () => {
     expect(Object.keys(body.webPush as object).sort()).toEqual(["delivered24h", "failing24h", "rejected24h", "state"]);
     // A state, the gateway's commit and one timestamp (gatewayHealth.ts) — no org, no mailbox, no count.
     expect(Object.keys(body.mailGateway as object).sort()).toEqual(["commit", "lastCycleAt", "state"]);
+    // A state and, per table that must keep up, its name and state (retentionHealth.ts, DSW-F0) — no org, no count, no time.
+    expect(Object.keys(body.retention as object).sort()).toEqual(["state", "tables"]);
     const keys = Object.keys(body).sort();
     expect(keys).toEqual([
       "branch",
@@ -126,6 +128,8 @@ describe("GET /api/version", () => {
       "ok",
       // The Realtime probe's state (CHA4): is the database's broadcast reaching a subscriber.
       "realtime",
+      // Whether a table whose rows must not outlive their window holds one that has (D-DSW75): a state, never whose rows.
+      "retention",
       // Lane names and their states (D-RLY3) — what is running, never whose data; the holder is not published.
       "schedulers",
       "schema",
