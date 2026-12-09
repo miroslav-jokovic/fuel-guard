@@ -8,6 +8,7 @@ import {
   fleetpalPurchaseOrderSchema,
   fleetpalWorkOrderCreateSchema,
   fleetpalWorkOrderMarker,
+  fleetpalWorkOrderFinishSchema,
   fleetpalWorkOrderSchema,
 } from "@silvicom/shared";
 import { read360, stopOfRead, stopOfWrite, WriteStop } from "./outcome.js";
@@ -260,5 +261,8 @@ export async function ensureCompleted(run: WriteRun): Promise<void> {
   const current = await lookup(run, () => run.fleetpal.get(`/v1/work-orders/${workOrder}/`, fleetpalWorkOrderSchema));
   if (current.status === "COMPLETED" || current.status === "CLOSED") return;
   if (current.status !== "OPEN") throw new WriteStop(`work_order_not_open: FleetPal says ${current.status}`);
-  await create(run, "complete", () => run.fleetpal.send("POST", `/v1/work-orders/${workOrder}/complete`, {}, fleetpalWorkOrderSchema));
+  // `WorkOrderFinishRequest` with nothing set: `completed` defaults to now, and no PM, defect or issue is reset or
+  // closed (those are a person's to choose). Parsed like every other body, so the contract is what is sent (F#11).
+  const finish = fleetpalWorkOrderFinishSchema.parse({});
+  await create(run, "complete", () => run.fleetpal.send("POST", `/v1/work-orders/${workOrder}/complete`, finish, fleetpalWorkOrderSchema));
 }

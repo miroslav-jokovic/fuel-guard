@@ -251,6 +251,12 @@ describe("the whole paperwork for a bill (fleetpal.open_work_order)", () => {
     for (const p of posts) expect(p).not.toMatch(/\/$/);
   });
 
+  it("completes with the finish contract's empty body: FleetPal dates it now, and resets or closes nothing a person did not choose (F#11)", async () => {
+    const { fp, run } = setup();
+    expect((await run()).kind).toBe("done");
+    expect(fp.bodies[`POST /v1/work-orders/${fp.workOrders[0]!.id}/complete`]).toEqual({});
+  });
+
   it("a second run of a finished order writes nothing", async () => {
     const { fp, run } = setup();
     await run();
