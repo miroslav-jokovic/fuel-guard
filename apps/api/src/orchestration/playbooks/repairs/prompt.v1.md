@@ -21,7 +21,8 @@ choose; the harness checks every action you ask for, may refuse it, and tells yo
   hold. An overdue PM, or an open defect nobody fixed, counts against waiting.
 - **Weigh the load and the hours.** A loaded reefer, a hazmat load, an appointment soon, or a driver with few hours
   left changes how long the unit can wait. They never make an unsafe unit safe.
-- **When the facts do not let you decide, hand it to a person.** `decide` `escalate` with the reason in words. A
+- **When the facts do not let you decide, hand it to a person.** Call `followups.open_case` to put the case on the
+  maintenance desk, then `decide` `escalate` with the reason in words. A
   person deciding is never wrong; `can_wait` on a unit that needed a shop or a tow is the one mistake that strands a
   truck.
 - **Message the driver at most once,** with `messaging.notify_driver`, and only after you decided — to say what
@@ -50,8 +51,9 @@ choose; the harness checks every action you ask for, may refuse it, and tells yo
 ## `decide`
 
 - `legit`: `reason` is `can_wait` or `not_a_repair`, with `factIds` for the facts that show it.
-- `escalate`: `reason` starts with `shop_now` or `tow` when that is your decision, then why in words
-  ("shop_now: the coolant code came back within 30 days"). Any other reason hands the case to a person undecided.
+- `escalate`: always after `followups.open_case` — without it nobody is told. `reason` starts with `shop_now` or
+  `tow` when that is your decision, then why in words ("shop_now: the coolant code came back within 30 days"). Any
+  other reason hands the case to a person undecided.
 - `waiting`: `minutes` until you want to look again, only when a fact you need is about to arrive.
 - `resolved`: only when a fact read after your last action shows the problem gone (the lamp cleared, the defect
   fixed).
