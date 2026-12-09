@@ -29,7 +29,8 @@ plan this little bit more complex to secure precision and reliability: research 
 layer, and I think we should create smaller and more precise workers that will be precisely orchestrated in our
 orchestrator layer."* Asked whether the plan should be rewritten in that structure: *"Yes, rewrite it."* §0, §2.4, D-DSW1,
 D-DSW16 – D-DSW22, §5, §6 and §9 were rewritten that day for it. The first version's three workers are now three
-flows of small units.
+flows of small units. Asked the same day whether the angles a dispatcher weighs that this plan lacked, and the
+path to an autonomous dispatcher, should be added: *"Yes, add them."* Those are §13 and §14.
 
 **The zero-assumption rule of this file.** Every statement is one of three kinds and says which:
 **measured** (a number read from production or from code on a named day, with its method and its caveat),
@@ -59,7 +60,9 @@ guessing, and has its own tests. The orchestrator runs the sequence; no unit cal
 | 6 Action | show, draft, write, hand to a person | code | 7 |
 
 54 units, AI in four of them (D-DSW17). The first version of this plan named three workers; those are now the
-three flows, and their names remain the three playbooks.
+three flows, and their names remain the three playbooks. This is stage 1 of four on the way to an autonomous
+dispatcher (§14); stage 2 adds 19 further units, none of them AI, for what a dispatcher weighs beyond the law, the
+equipment and revenue per mile (§13).
 
 **Find a load.** For a truck that is coming free and has nothing booked next, 360 searches the load sources we
 hold a licence to search, drops every load the truck, the driver or the hours cannot legally and physically
@@ -175,7 +178,9 @@ Read from code and plans on `origin/main`, 2026-12-08.
 - **A customers or brokers table.** 360 holds a customer's code and name from the load, nothing else; no MC
   number, no credit or hold flag. Our SQL login's grant on McLeod's `customer` is five columns
   (`tools/mcleod-agent/review/SILVICOM-GRANTS.sql:79-83`).
-- **A per-truck cost per mile.** By design (D-FLEET1); the fleet figure exists (`getFleetReport`).
+- **A per-truck cost per mile.** Not built. D-FLEET1 forbade it until the owner reversed that on 2026-10-19
+  (`docs/plans/financial/FINANCE-FLEET-REPORT-PLAN.md:61-63`); the per-truck report is still a proposal
+  (`TRUCK-DRIVER-PNL-PLAN.md`). The fleet figure exists (`getFleetReport`).
 
 ### 2.3 Exists, and is wrong enough to mislead a worker
 
@@ -638,6 +643,13 @@ Nothing in §9 is built on the expected answer to any of these.
 | U26 | Whether the mirror shows a McLeod load before it has a truck, and how many a day. | one read of the mirror | SIG-7 |
 | U27 | For each research unit, the share of trucks and drivers it answers "unknown" for today. A rule answers no on an unknown (D-DSW14), so this is the number of trucks flow A would show nothing for. | DSW-S2a, read-only on production | which data is fixed first; whether flow A is useful before those fixes |
 | U28 | Which rule inputs we keep history of — the hours at a past moment, the trailer on a past load. It decides how much of LOG-3 the replay can prove against loads really hauled. | a read of the schema in DSW-S2 | §5.8 |
+| U29 | Outside market data: whether any load source we license includes going rates and load-to-truck figures per lane, at what price, and on what terms beside an AI. | each source's rep, in the same message as U14 – U17 | RES-16 |
+| U30 | Whether our HERE plan returns toll costs for a truck route. Our request does not ask for them today. | HERE's documentation and our account | RES-25 |
+| U31 | How many active drivers have a pay type and rate on file in 360 (typed in the roster only), and whether McLeod's pay tables can be read. | one read-only count; McLeod | RES-24; LOG-12's pay part |
+| U32 | How many locations have enough measured stops — arrival and departure both present, neither equal to the appointment — for a usual wait to mean anything. | one read on production (DSW-A0) | RES-17, LOG-16 |
+| U33 | The share of our loads in the last 30 days that touch California, Canada or Mexico. | one read on production (DSW-A0) | how much freight LOG-15 would remove while the papers are not on file |
+| U34 | Broker payment dates. McLeod's receivables are not readable by the connector's login; whether the API gives them is not known. | McLeod | RES-22 |
+| U35 | How much each stage-2 angle is worth. Nobody has measured it. | DSW-S4's flow record (§13.3) | the order of §13's steps |
 
 ---
 
@@ -666,7 +678,7 @@ writes the messages; the owner sends them. No host, login or address is written 
 - **Load sources:** the research doc's LS0 list, one message per company — CHR credentials; DAT service account,
   Connexion, certification, limits and AI terms in writing (U14); Truckstop Integration ID; the API question to
   Echo, Arrive, J.B. Hunt and ArcBest; the partner application to Parade.
-- **The owner:** Q-DSW1 – Q-DSW10; a sample of rate confirmations (DSW-B0); the go-live contact (API Kit Q-9);
+- **The owner:** Q-DSW1 – Q-DSW13; a sample of rate confirmations (DSW-B0); the go-live contact (API Kit Q-9);
   dispatcher logins and their McLeod links (M7), since an approval needs a person.
 
 ---
@@ -739,6 +751,9 @@ these workers is a schema and route check. Behaviour is checked by replay in CI 
 | Q-DSW8 | After 360 creates and assigns an order, does it also Send it to the driver? | No: D-LMR5 stays, and one driver has the app (M8). Revisit when the driver app is in drivers' hands. |
 | Q-DSW9 | No driver has an endorsement or TWIC on file in 360 (M9). Who records them, and from what paper? | The safety office enters them on the driver's file from the CDL copy already held; until then hazmat, tanker and TWIC loads are left to the dispatcher (D-DSW14). |
 | Q-DSW10 | Two things D-DSW15 leaves open. (1) Is Alex Lockwood's written OK still required before 360 writes to McLeod through the API, or is that the owner's decision alone? He set the 2026-09-24 terms for the SQL login and the office machine; the API is a product the company bought from McLeod. (2) Do the API Kit plan's own writes (stop times, papers, hire, medical card) move to the same direct route? | (1) The owner decides, and IT is told in writing what 360 will write and through what, so nobody learns it from an audit log. (2) Yes, one route for every write; two routes is two things to keep working. Both wait for U24. |
+| Q-DSW11 | Where does the office record what a driver will not or may not run (a region, a city, team only), and who keeps it? Nothing structured holds it today; notes are free text. | On the driver's file, as a short list a dispatch manager keeps. Until it exists, RES-19 answers unknown and nothing is removed on its account. |
+| Q-DSW12 | Which customers and lanes are commitments we cover before spot freight, and how many loads a week? 360 holds only the customer's name on each load. | The dispatch manager gives the list once; 360 shows beside it what history says we actually haul, so the list can be checked. |
+| Q-DSW13 | Who records each truck's California emissions status and each driver's and truck's border papers, and from what document? None is on file. | The safety office, on the truck's and driver's file, from the certificates already held. Until then such loads are left to the dispatcher (D-DSW14); U33 says how much freight that is. |
 
 ---
 
@@ -780,3 +795,117 @@ yet: the broker-mail worker attaches only a revised RC for an open lumper case (
 for `load_booking` stay Q-DSW2's answer. The broker-mail worker's `blnum` matching (D-BMW3) is the same
 match `load_booking` needs to find an existing order. Build it once, in the broker-mail door, and
 reuse it.
+
+---
+
+## 13. Stage 2 — what a dispatcher weighs that stage 1 does not
+
+Stage 1 (§5 – §9) covers what is legal, what is physical, and revenue per mile. A dispatcher weighs more than
+that. This section names each further angle as units, in the same layers and under the same rules (D-DSW16 –
+D-DSW22), and says for each what 360 holds today.
+
+**How this section was read.** Migrations and code on `origin/main`, 2026-12-09. Production was **not** queried
+for it: every coverage figure below is quoted from a dated document, and every count still to be taken is a U
+row. "Held" means a table and a reader exist; it does not mean the data is complete.
+
+**Three rules for every unit below.**
+- **No new AI.** Every unit here is code. The AI count stays at four (D-DSW17). The new facts reach JDG-1 and
+  JDG-2 as more read tools and more slots; a new hard rule joins LOG-3, and is therefore re-run by CHK-4.
+- **A cost or a fact that is not held is shown as "not counted", never as zero** (D-DSW18). A margin with no toll
+  figure says so beside the number.
+- **A soft fact ranks; only a hard fact removes.** A facility that holds trucks for hours lowers a load in the
+  ranking. A truck that may not enter a state removes the load. Which is which is written on the unit's row.
+
+### 13.1 The units
+
+| Unit | Angle | Answers | Held today | Not held, or unknown |
+|---|---|---|---|---|
+| RES-15 `destination_outlook` | the market where the load ends | from our own history: how long our trucks waited for the next load after delivering in that area, how far they ran empty to it, how many loads we took out of it | first pickup and last delivery place on every mirrored load (`load_stops`: city, state, postal code, coordinates); history from 2026-03-27 (`DISPATCH-LOADS-COUNTS-PLAN.md:341-361`); M3 is this figure for the whole fleet | the wait includes home time and resets (M3's caveat); an area we rarely deliver to answers unknown |
+| RES-16 `market_outlook` | the market where the load ends; is the rate good | load-to-truck and going rate on a lane, from outside | nothing: no spot rate, no load-to-truck figure, no rate index is held | whether any source we license includes it, its price and its terms for use beside an AI (U29) |
+| RES-17 `facility_history` | shipper and receiver behaviour | per location, from our own past stops: the usual time from arrival to departure | `load_stops.actual_arrival_at`, `actual_departure_at`, `location_code` (0366) | no reader computes it today. 30% of McLeod's actual arrivals equal the appointment exactly and are typed placeholders (`DISPATCH-BOARD-PLAN.md:651-653`): they are excluded. A place from a posting that we have never been to answers unknown. How many locations have enough measured stops is U32 |
+| RES-18 `driver_record` | driver reliability | per driver: on-time arrivals on our own past stops; Samsara's safety and efficiency scores | the same stop times; `driver_scores`, `driver_performance_weeks` | no on-time reader exists; the same placeholder caveat applies |
+| RES-19 `driver_preferences` | what a driver will not or may not run | lanes, regions or cities a driver is not sent to; solo or team by choice | nothing structured. `unit_notes` is free text; a declined load is recorded only in the driver app, which 1 of 195 drivers uses (M8) | where the office records it, and who (Q-DSW11). It is not read out of free text: a restriction is a hard fact and is entered by a person |
+| RES-20 `customer_commitments` | freight we owe before spot freight | which customers and lanes are committed, how many loads a week, with what priority | the customer's code and name on each load, nothing else (§2.2). Derivable from history: how many loads a week we haul per customer and lane — a pattern, not a commitment | no contract, dedicated-lane, priority or credit flag; McLeod's EDI tenders are not read. The list itself is the office's to give (Q-DSW12) |
+| RES-21 `region_papers` | region rules | whether this truck and driver may run a state or cross a border | `vehicles`: year, make, model, VIN, plate state, registration, IRP and IFTA accounts, engine make and model (0099); `certifications` kinds registration, IFTA, IRP, permit by state, operating authority | engine model year; any California emissions status; IRP jurisdictions; a driver's passport or FAST card; Canada or Mexico authority. How much of our freight touches California or a border is U33; who records the papers is Q-DSW13 |
+| RES-22 `broker_payment` | does the broker pay | days from bill to payment per customer | `mcleod_billing`: bill date and charges per invoice | payment dates: "in McLeod's receivables tables, which the connector's login does not read" (0629:11). Whether the API gives them is U34 |
+| RES-23 `fuel_cost_inputs` | real profit | the truck's miles per gallon; the diesel price along the route | `getFleetMpg`, narrowable to named trucks (`modules/fuel-spend/fleetMpg.ts:310`); posted and paid prices (`fuel_prices`, `fuel_prices_posted`, `fuel_price_days`); smart fueling's route planner | a single day's MPG is noisy (`fleetMpg.ts:305-308`); which truck-stop networks are priced in production today is not verified |
+| RES-24 `driver_pay_terms` | real profit | what this driver is paid for this trip | `drivers.pay_type`, `pay_rate`, typed in the roster only (0098); `mcleod_settlements`: what each past movement paid | McLeod's pay tables are not read; how many active drivers have a rate on file is U31 |
+| RES-25 `route_tolls` | real profit | tolls on the routed trip | toll statements and tags, per truck, for tolls already paid (0622 – 0636); none were in production on 2026-11-18 (`TOLLS-PER-TRUCK-PLAN.md:69`) | no estimate for a route: our routing request does not ask for tolls (`packages/shared/src/smartFueling/hereRoute.ts:45`). Whether our HERE plan returns them is U30 |
+| RES-26 `road_conditions` | will it arrive when the maths says | drive time with traffic at the hour of travel; weather on the way | hourly temperature only (`weather_cache`), used for idling | the routing request sends no departure time and stores no traffic; no forecast, wind or road data |
+| RES-27 `proposal_outcomes` | learning from what happened | for loads like this one: how often a shown proposal was called, booked or dismissed, and why | nothing yet: it is the screen's record of §5.6, which exists only after DSW-S5 | — |
+| LOG-11 `chain_plan` | two loads ahead | for each load that passed: the best follow-on out of its delivery area that still gets the driver home before booked time off | LOG-1 – LOG-6; RES-15 | each chain costs a further search per candidate; the search limits of each source are not known in writing (U14) |
+| LOG-12 `trip_cost` | real profit | fuel, tolls and driver pay for the trip, and the margin left; each part marked counted or not counted | RES-23 – RES-25 | per-truck cost was ruled in on 2026-10-19 (`FINANCE-FLEET-REPORT-PLAN.md:61-63`) and is not built (`TRUCK-DRIVER-PNL-PLAN.md`, proposed). LOG-12 is a trip estimate for ranking and does not stand in for that report |
+| LOG-13 `fleet_match` | the whole fleet at once | the best pairing of all free trucks with all open loads together, and no posting shown to two trucks as each one's best | LOG-10's candidates | — |
+| LOG-14 `commitment_guard` | freight we owe | a truck needed for a committed load in its window is not offered spot freight that would take it away (hard) | RES-20 | the commitments themselves (Q-DSW12) |
+| LOG-15 `region_rules` | region rules | a load into a state or across a border passes only with the papers on file (hard; fails closed, D-DSW14) | RES-21 | the exact conditions of each rule are read from the regulator's published text when the unit is built, not from memory |
+| LOG-16 `dwell_adjust` | shipper and receiver behaviour | adds the facility's usual wait to LOG-4's time and hours (soft for ranking; hard where the hours no longer reach the delivery) | RES-17 | — |
+
+19 units. With stage 1's 54 that is 73, AI still in four.
+
+### 13.2 Where they join the flows
+
+- **Flow A:** RES-15 – RES-27 join the research that runs for the loads still standing (§5.7); LOG-14, LOG-15
+  and LOG-16 run with LOG-3; LOG-11 and LOG-12 run after LOG-5; LOG-13 runs across the trucks of a company
+  before JDG-1, so one posting is never the top proposal on two drawers.
+- **Flow B:** RES-22 and RES-20 show on the draft, beside the broker and the customer. Nothing here changes a
+  draft's fields.
+- **Flow C:** RES-18, RES-19, LOG-13 and LOG-14 feed LOG-10 and JDG-2.
+
+### 13.3 What each one waits for
+
+| Group | Units | Waits for |
+|---|---|---|
+| **A — from data we hold, no outside party** | RES-15, RES-17, RES-18, RES-23, LOG-13, LOG-16; LOG-12's fuel part | DSW-F1 and DSW-S2a; U32 measured first for RES-17 |
+| **B — someone in the office records it first** | RES-19, RES-20, RES-21, RES-24; LOG-14, LOG-15 | Q-DSW11 – Q-DSW13; a place to record each (existing files and screens, D-DSW11); U31, U33 |
+| **C — an outside licence or access** | RES-16, RES-22, RES-25, RES-26 | U29, U34, U30; a routing request with a departure time |
+| **D — stage 1's own record** | RES-27, LOG-11 | DSW-S5 for RES-27; DSW-S4 and U14 for LOG-11 |
+
+**Which comes first is not known, and this plan does not guess it (U35).** No measurement says how much each
+angle is worth. M3 argues for the angles that shorten the wait and the empty leg — RES-15, LOG-11, LOG-13 — and
+that is all the evidence there is. DSW-S4 supplies the rest: for every load a dispatcher booked that flow A
+would not have shown, or would have ranked low, the flow record names the unit that decided it, and the angles
+are built in the order that count gives.
+
+| Step | What | Units | Gate |
+|---|---|---|---|
+| **DSW-A0** | Read-only counts on production: U31, U32, U33; RES-15's figures by delivery area | — | — |
+| **DSW-A1** | The research units over data we hold | RES-15, RES-17, RES-18, RES-23 | F1; A0 |
+| **DSW-A2** | Fleet-wide matching, proven by replay against the dispatchers' own assignments on total empty miles | LOG-13 | S2 |
+| **DSW-A3** | Facility wait in the trip maths; trip cost with the parts we hold | LOG-16, LOG-12 | A1 |
+| **DSW-A4** | The recorded facts and their rules, each after its question is answered | RES-19 – RES-21, RES-24, LOG-14, LOG-15 | Q-DSW11 – Q-DSW13 |
+| **DSW-A5** | The outside facts, each as its access arrives | RES-16, RES-22, RES-25, RES-26 | U29, U30, U34 |
+| **DSW-A6** | Chains, and the record of outcomes as a ranking fact | LOG-11, RES-27 | S4; S5; U14 |
+
+---
+
+## 14. The path to an autonomous dispatcher
+
+The owner's words (2026-12-08): *"In future we will maybe add dispatcher worker that will be able to do this
+calls by itself, but not now."* Four stages. Only the first is designed in this plan and only the second is
+named unit by unit. The third and fourth are written down so that nothing built in the first two has to be
+rebuilt for them, and so that it is clear which rulings stand in their way.
+
+| Stage | 360 does | A person does | Where |
+|---|---|---|---|
+| **1 — sees and proposes** | finds loads a truck can take; drafts the order from the rate confirmation; proposes the truck | calls and books; approves every order; everything else | §5 – §9 |
+| **2 — thinks ahead** | weighs the market where the load ends, the next load after it, the whole fleet, the real cost, the facility, the driver, what we owe customers | the same as stage 1 | §13 |
+| **3 — acts within limits** | approves by itself a named, narrow class of orders; sends the load to the driver | books; handles every order outside the class; reviews what 360 did | not designed |
+| **4 — talks** | writes to a broker; books where a source's own API allows it; later, calls | handles exceptions and relationships | not designed |
+
+**What stage 1 and 2 already build for the later stages.**
+- **The approval is a record, not a button** (D-DSW3, `record_approval`). Stage 3 changes who may give it for
+  one class of order; the write path, the checks and the read-back stay as they are.
+- **The flow record is the evidence** (D-DSW19). Whether a class of order is safe to approve without a person
+  is read from it: drafts in that class approved with no correction, and read-backs that matched.
+- **The units are the same units.** A stage-4 worker that answers a broker needs the same facts, rules and
+  checks; it adds an action, not a second system.
+
+**What must be true, and recorded, before each stage begins.**
+
+| Before | Evidence | Rulings the owner would have to change | Missing today |
+|---|---|---|---|
+| Stage 2 | flow A in Shadow (DSW-S4) for group D; nothing for groups A – C beyond their own gates | none | §13.3 |
+| Stage 3 | flow B live (DSW-B7); for the class proposed: the count of drafts approved with no correction and of read-backs that matched, over a period and to a bar the owner names then | D-DSW3 for that class only; D-LMR5 for sending to a driver | a pilot list by dispatcher or by class (F3); drivers on the app — 1 of 195 today (M8) |
+| Stage 4 | stage 3 running; the same kind of count for messages a person approved unchanged | D-DSW13; D-BMR11 (a broker's text reaching a model); the owner's "not now" on calls | whether any source's API offers booking is not established for any source; the terms of each broker and source for an automated counterpart; the law on automated calls, to be read then |
+
+No date is given for stages 3 and 4, and none can be: each begins on a count that does not exist yet.
