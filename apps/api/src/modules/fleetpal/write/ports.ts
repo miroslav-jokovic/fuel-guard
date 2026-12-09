@@ -103,7 +103,7 @@ export type UnitRef = Pick<RepairOrderForFleetpal, "unitKind" | "vehicleId" | "t
 
 /**
  * One breakdown case as `fleetpal.create_issue` reads it (D-RW55). The case is lane R's (roadrepair, 0753), so it
- * arrives through this port; MAIN adapts it to lane R's reader once 0750 is on staging.
+ * arrives through this port; MAIN adapts it to lane R's reader once 0753 is on staging.
  *   • `words` — the issue's name (FleetPal's `IssueRequest.name`, max 150; longer is cut) and description.
  *   • `componentFleetpalId` — FleetPal's opaque VMRS component id (never TMC words, D-FP8); null stops the write.
  *   • `priority` — FleetPal's issue priority as the case was approved; null stops the write (never a default, D-RW33).
