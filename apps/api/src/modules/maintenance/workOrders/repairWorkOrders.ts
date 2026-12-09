@@ -5,6 +5,7 @@ import {
   repairWorkOrderDraftSchema,
   type RepairFleetpalIds,
   type RepairJobLine,
+  type RepairWorkOrderBill,
   type RepairWorkOrderDraftInput,
   type RepairWorkOrderDto,
   type RepairWorkOrderEdit,
@@ -262,6 +263,9 @@ export async function draftRepairWorkOrder(
       priority: d.priority,
       repair_priority_class: d.repairPriorityClass,
       started: d.started,
+      // 0752 (D-RW52): stored at draft; JSON null is "not known".
+      fleetpal_work_order_id: d.fleetpalWorkOrderId,
+      fleetpal_purchase_order_id: d.fleetpalPurchaseOrderId,
     },
   });
   if (error) return refusalOf(error);
@@ -349,6 +353,49 @@ export const approveRepairWorkOrder = (admin: SupabaseClient, orgId: string, use
 
 export const rejectRepairWorkOrder = (admin: SupabaseClient, orgId: string, userId: string, id: string, version: number, reason: string) =>
   act(admin, orgId, { userId }, id, version, "rejected", { reason });
+
+/**
+ * Lane B (D-RW53): a shop's bill put on an order that is already open, as the worker run `runId` — 0737's
+ * `bill_attached`. Above what was approved, the act itself sends the order back for approval with both figures
+ * (Q-RW13); that is why it needs no approval of its own.
+ *
+ * Idempotent on the bill's SHA-256: the same bill again answers the order as it is, `attached: false`, and
+ * writes nothing — a retry after a timeout must not read as a failure. A DIFFERENT bill on an order that already
+ * carries one is refused `not_allowed`; a bill already on another open order is refused `duplicate` (0737 RW007).
+ * Like `recordFleetpalIds`, it reads the version itself and tries once more on a `conflict`.
+ */
+export async function attachRepairBill(
+  admin: SupabaseClient,
+  orgId: string,
+  runId: string,
+  id: string,
+  bill: RepairWorkOrderBill,
+): Promise<(Moved & { attached: boolean }) | RepairWorkOrderRefusal> {
+  const payload = {
+    invoice_number: bill.invoiceNumber,
+    invoice_date: bill.invoiceDate,
+    amount: bill.amount,
+    sha256: bill.sha256,
+    document_source_id: bill.documentSourceId,
+  };
+  let last: Moved | RepairWorkOrderRefusal = refuse("not_found", "Work order not found");
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const { data, error } = await admin
+      .from("repair_work_orders")
+      .select("id, status, version, bill_sha256")
+      .eq("org_id", orgId)
+      .eq("id", id)
+      .maybeSingle();
+    if (error) throw new Error(`read repair_work_orders: ${error.message}`);
+    if (!data) return refuse("not_found", "Work order not found");
+    const row = data as { id: string; status: RepairWorkOrderStatus; version: number; bill_sha256: string | null };
+    if (row.bill_sha256 === bill.sha256) return { id: row.id, status: row.status, version: row.version, attached: false };
+    last = await act(admin, orgId, { runId }, id, row.version, "bill_attached", payload);
+    if (!isRepairWorkOrderRefusal(last)) return { ...last, attached: true };
+    if (last.code !== "conflict") return last;
+  }
+  return last;
+}
 
 /**
  * Lane F: what `fleetpal.open_work_order` created, recorded back on the 360 order. Each id is written once —
