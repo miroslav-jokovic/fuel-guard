@@ -4,8 +4,10 @@ import { recordId } from "./recordId.js";
 import { repairWorkOrderBillSchema } from "./repairWorkOrderContract.js";
 
 /**
- * `maintenance.attach_repair_bill` — a worker puts a shop's bill on a 360 repair work order that is already approved
- * (REPAIR-WORKER-PLAN D-RW53, answering lane B's QB4-2). 0737's `bill_attached` act existed in SQL; nothing exported it.
+ * `maintenance.attach_repair_bill` — a worker puts a shop's bill on an open 360 repair work order: a draft, one
+ * awaiting approval, an approved one or one FleetPal holds (REPAIR-WORKER-PLAN D-RW53, answering lane B's QB4-2; the
+ * first two since audit W#9, MAIN's rulings 2026-12-09). On an order not yet approved the bill joins what the
+ * approver decides. 0737's `bill_attached` act existed in SQL; nothing exported it.
  * Lane B's `repair_bills` playbook plans it after its matcher picks an order from lane W's
  * `listRepairOrdersForBillMatch`.
  *

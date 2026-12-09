@@ -1,6 +1,6 @@
 /**
  * `maintenance.attach_repair_bill` — the effect of the capability declared in shared
- * (repairWorkOrderAttachBillAction.ts, REPAIR-WORKER-PLAN D-RW53): a shop's bill put on an approved 360 order through
+ * (repairWorkOrderAttachBillAction.ts, REPAIR-WORKER-PLAN D-RW53): a shop's bill put on an open 360 order through
  * `attachRepairBill`, the one door over 0737's `bill_attached` act.
  *
  * Nothing here reads a mode: the runner reads it before every action (ORC-K3), and Watch never calls an executor.
