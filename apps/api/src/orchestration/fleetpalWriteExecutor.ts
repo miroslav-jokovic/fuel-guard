@@ -7,8 +7,16 @@
 // RW-F1w (D-RW51) registers `fleetpal.open_work_order` in `opsExecutors` (opsRegistry.ts) over the ports in
 // `fleetpalWritePorts.ts`. The `repair_work_orders` playbook is in Watch until a person raises it, so Shadow asks
 // `precheck` and never `execute`; no FleetPal write is sent before RB1 + RB8 + the owner's look at each request (RW-F0).
-import { FLEETPAL_WRITE_ACTIONS, fleetpalWriteRequestSchema, type FleetpalWriteAction } from "@silvicom/shared";
-import { proveApproval, runFleetpalWrite, type FleetpalWriteDeps, type FleetpalWriteOutcome } from "../modules/fleetpal/index.js";
+import { FLEETPAL_ORDER_WRITE_ACTIONS, fleetpalWriteRequestSchema, type FleetpalOrderWriteAction } from "@silvicom/shared";
+import {
+  gateFleetpalIssue,
+  proveApproval,
+  runFleetpalIssue,
+  runFleetpalWrite,
+  type FleetpalIssueDeps,
+  type FleetpalWriteDeps,
+  type FleetpalWriteOutcome,
+} from "../modules/fleetpal/index.js";
 import type { OpsActionExecutor, OpsExecution } from "../modules/ops/index.js";
 
 /**
@@ -31,10 +39,10 @@ export function opsExecutionOfFleetpalWrite(out: FleetpalWriteOutcome): OpsExecu
   }
 }
 
-/** One executor per `fleetpal.*` action, all through the one gate. */
-export function fleetpalWriteExecutors(deps: FleetpalWriteDeps): Readonly<Record<FleetpalWriteAction, OpsActionExecutor>> {
-  const out = {} as Record<FleetpalWriteAction, OpsActionExecutor>;
-  for (const action of FLEETPAL_WRITE_ACTIONS) {
+/** One executor per order-written `fleetpal.*` action, all through the one gate. `fleetpal.create_issue` is the case's (below). */
+export function fleetpalWriteExecutors(deps: FleetpalWriteDeps): Readonly<Record<FleetpalOrderWriteAction, OpsActionExecutor>> {
+  const out = {} as Record<FleetpalOrderWriteAction, OpsActionExecutor>;
+  for (const action of FLEETPAL_ORDER_WRITE_ACTIONS) {
     out[action] = {
       execute: async (a) => opsExecutionOfFleetpalWrite(await runFleetpalWrite(deps, action, { orgId: a.orgId, request: a.request })),
       // D-ORC110: Shadow asks the same gate without writing — the order exists, is approved, and the org is connected.
@@ -52,4 +60,20 @@ export function fleetpalWriteExecutors(deps: FleetpalWriteDeps): Readonly<Record
     };
   }
   return out;
+}
+
+/**
+ * `fleetpal.create_issue` (D-RW55): written from a breakdown case, through `fleetpal/write/issue.ts`'s gate. Its
+ * `breakdowns` port is lane R's after 0753 (MAIN adapts it); until then this runs in tests against a recorder.
+ */
+export function fleetpalIssueExecutor(deps: FleetpalIssueDeps): OpsActionExecutor {
+  return {
+    execute: async (a) => opsExecutionOfFleetpalWrite(await runFleetpalIssue(deps, { orgId: a.orgId, request: a.request })),
+    // D-ORC110: Shadow asks the write's own gate — the case, its approval proof, the org's connection — and writes nothing.
+    precheck: async (a) => {
+      const gate = await gateFleetpalIssue(deps, a.orgId, a.request);
+      if (!gate.ok) return gate.reason;
+      return (await deps.writerFor(a.orgId)) ? null : "fleetpal_not_connected";
+    },
+  };
 }
