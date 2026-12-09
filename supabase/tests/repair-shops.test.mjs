@@ -208,6 +208,27 @@ for (const role of ["anon", "authenticated"]) {
   }
 }
 
+// Audit ruling Q3 (2026-12-09): the API's claim lists (`roadRepair/shopClaims.ts`) are 0673's CHECKs — a drift fails here.
+{
+  const shared = read("../packages/shared/src/roadRepair/shopClaims.ts");
+  const listOf = (name) => {
+    const start = shared.indexOf(`${name} = [`) + name.length + 4;
+    return shared.slice(start, shared.indexOf("]", start)).split(",").map((v) => v.trim().replace(/"/g, "")).filter(Boolean).sort();
+  };
+  const checkValues = async (column) => {
+    const def = (await db.query(
+      `select pg_get_constraintdef(c.oid) d from pg_constraint c join pg_class t on t.oid = c.conrelid
+        where t.relname = 'repair_shop_claims' and c.contype = 'c' and pg_get_constraintdef(c.oid) like '%' || $1 || ' = ANY%'`, [column])).rows[0]?.d ?? "";
+    return [...def.matchAll(/'([a-z_0-9]+)'::text/g)].map((m) => m[1]).sort();
+  };
+  const claimsCheck = await checkValues("claim");
+  ok("SHOP_CLAIMS is 0673's claim CHECK", claimsCheck.length > 0 && JSON.stringify(listOf("SHOP_CLAIMS")) === JSON.stringify(claimsCheck),
+    `${listOf("SHOP_CLAIMS")} vs ${claimsCheck}`);
+  const sourcesCheck = (await checkValues("source")).filter((v) => v !== "repair_feedback");
+  ok("PERSON_CLAIM_SOURCES is 0673's source CHECK without the system's repair_feedback",
+    sourcesCheck.length > 0 && JSON.stringify(listOf("PERSON_CLAIM_SOURCES")) === JSON.stringify(sourcesCheck), `${listOf("PERSON_CLAIM_SOURCES")} vs ${sourcesCheck}`);
+}
+
 await db.close();
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);
