@@ -12,8 +12,9 @@ lane R's RW-R4 (`shop_now`) both plan this action. The step id RW-W5 is this lan
     that drafts it. `source` is narrowed to `bill | case`, because a person's draft is never a run's (0737, RW003).
   - Registered with one additive line in `ACTION_REGISTRY` (`capabilities/index.ts`). `buildActionRegistry` refuses a
     duplicate key.
-- **Executor** `apps/api/src/modules/maintenance/workOrders/draftAction.ts` → `draftRepairWorkOrderExecutor(admin)`,
-  exported from `modules/maintenance`.
+- **Executor** `apps/api/src/orchestration/repairWorkOrderDraftExecutor.ts` → `draftRepairWorkOrderExecutor(admin)`,
+  beside `notifyDriverExecutor.ts`: `maintenance -> ops` is not a module edge, so the executor composes the two in
+  orchestration/.
   - An invalid request → `failed` before any query.
   - A refusal from `draftRepairWorkOrder` (0737's RW001–RW007, or the store check) → `failed` naming it. Nothing was
     written, and a retry fails the same way.
@@ -42,7 +43,7 @@ The engine's hold reasons (`OPS_EXECUTION_HOLDS = ["opted_out"]`) are lane M's a
 
 ## Tests
 
-- `draftAction.test.ts`, 10 tests:
+- `repairWorkOrderDraftExecutor.test.ts`, 10 tests:
   - the registry entry;
   - a person's source refused by the contract;
   - a draft as the run with the proposal passed through;
@@ -60,7 +61,7 @@ The engine's hold reasons (`OPS_EXECUTION_HOLDS = ["opted_out"]`) are lane M's a
 "maintenance.draft_repair_work_order": draftRepairWorkOrderExecutor(getSupabaseAdmin(env)), // RW-W5 (D-RW50): lanes B and R draft 360 work orders
 ```
 
-with `import { draftRepairWorkOrderExecutor } from "../modules/maintenance/index.js";`.
+with `import { draftRepairWorkOrderExecutor } from "./repairWorkOrderDraftExecutor.js";`.
 
 ## Open, with MAIN
 

@@ -18,11 +18,15 @@
  * Approval is `none` (D-RW50) — the draft itself waits for `maintenance.approve_work_orders`.
  *
  * Every query is org-scoped: `draftRepairWorkOrder` filters `org_id` and passes it as `p_org`.
+ *
+ * Here, in orchestration/, beside `notifyDriverExecutor.ts`, because it composes maintenance's door with the
+ * runner's executor type: `maintenance -> ops` is not a module edge (`lint:boundaries`), and this file needs no
+ * more of maintenance than its index exports.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { draftRepairWorkOrderAction, type DraftRepairWorkOrderActionResult } from "@silvicom/shared";
-import type { OpsActionExecutor } from "../../ops/index.js";
-import { draftRepairWorkOrder, isRepairWorkOrderRefusal } from "./repairWorkOrders.js";
+import type { OpsActionExecutor } from "../modules/ops/index.js";
+import { draftRepairWorkOrder, isRepairWorkOrderRefusal } from "../modules/maintenance/index.js";
 
 const KEY = draftRepairWorkOrderAction.key;
 

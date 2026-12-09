@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ACTION_REGISTRY, draftRepairWorkOrderAction } from "@silvicom/shared";
-import { createSupabaseRecorder, expectOrgScoped, type SupabaseRecorder } from "../../../testing/supabaseRecorder.js";
-import { postgrestFixture } from "../../../testing/postgrestFixture.js";
-import { draftRepairWorkOrderExecutor } from "./draftAction.js";
+import { createSupabaseRecorder, expectOrgScoped, type SupabaseRecorder } from "../testing/supabaseRecorder.js";
+import { postgrestFixture } from "../testing/postgrestFixture.js";
+import { draftRepairWorkOrderExecutor } from "./repairWorkOrderDraftExecutor.js";
 
 /**
  * `maintenance.draft_repair_work_order` (REPAIR-WORKER-PLAN D-RW50): the declaration in the registry, and the
