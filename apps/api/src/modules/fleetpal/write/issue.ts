@@ -9,7 +9,7 @@ import { fleetpalUnitOf } from "./targets.js";
 /**
  * `fleetpal.create_issue` (REPAIR-WORKER-PLAN D-RW36, D-RW55): a breakdown case a person decided "can wait" becomes a
  * FleetPal issue on its unit. It is written from the CASE, not from a 360 repair work order: an issue needs no work
- * order (D-RW36), and the words, component, unit and priority are what was approved on the case.
+ * order (D-RW36), and the name, description, component, unit and priority are what was approved on the case.
  *
  * ── THE SAME PROOF AS AN ORDER'S (D-RW41) ─────────────────────────────────────────────────────────
  * Before any FleetPal call the executor proves, through `proveRecordApproval` (the one rule `fleetpal.open_work_order`
@@ -33,7 +33,7 @@ export interface FleetpalIssueDeps {
 type Gate = { ok: true; breakdown: BreakdownForIssue; unit: string; approvedBy: string; approvedVersion: number } | { ok: false; reason: string };
 
 /**
- * The parse, the case read, the approval proof and the pre-write check (the case's words, component and priority,
+ * The parse, the case read, the approval proof and the pre-write check (the case's name, component and priority,
  * and exactly one FleetPal unit) — everything the write and Shadow's precheck both ask (F#3), read-only. A failed
  * read throws; it is not a refusal.
  */
@@ -47,7 +47,11 @@ export async function gateFleetpalIssue(deps: Pick<FleetpalIssueDeps, "admin" | 
   const facts = ownActs ? { approvedBy: breakdown.approvedBy, version: breakdown.version, recordedByRun: ownActs.recordedByRun } : null;
   const proof = await proveRecordApproval(deps.admin, orgId, "case", facts, version);
   if (!proof.ok) return proof;
-  if (!breakdown.words.trim()) return { ok: false, reason: "case_missing_words" };
+  // 0753 holds the name to 1–150 characters; asked again so a name FleetPal would refuse, or that we would have to
+  // cut, stops the write before FleetPal rather than sending words nobody approved (R#5).
+  const name = breakdown.name.trim();
+  if (!name) return { ok: false, reason: "case_missing_name" };
+  if (name.length > 150) return { ok: false, reason: `case_name_too_long: ${name.length} characters, FleetPal takes 150` };
   if (!breakdown.componentFleetpalId) return { ok: false, reason: "case_missing_component" };
   if (!breakdown.priority) return { ok: false, reason: "case_missing_priority" };
   let unit: string;
@@ -87,11 +91,11 @@ interface IssueRun {
 
 /**
  * The issue for the case's unit: found by the case's marker among the unit's issues, else created once, then recorded
- * on the case. Name and description are the case's words (the name cut at FleetPal's 150), the component and
- * priority the case's — the gate has already refused a case missing one, and found its one FleetPal unit.
+ * on the case. Name and description are the ones a person approved (0753), sent as they are with our marker after the
+ * description; the component and priority the case's — the gate has already refused a case missing one, and found
+ * its one FleetPal unit.
  */
 async function ensureIssue(run: IssueRun, breakdown: BreakdownForIssue, unit: string): Promise<string> {
-  const words = breakdown.words.trim();
   const marker = fleetpalIssueMarker(breakdown.id);
   const found = one(
     (await lookup(run, () => run.fleetpal.walk("/v1/issues/", fleetpalIssueSchema, { unit }))).filter((i) => i.description.includes(marker)),
@@ -99,8 +103,8 @@ async function ensureIssue(run: IssueRun, breakdown: BreakdownForIssue, unit: st
   );
   const body = fleetpalIssueCreateSchema.parse({
     unit,
-    name: words.slice(0, 150),
-    description: `${words} ${marker}`,
+    name: breakdown.name.trim(),
+    description: `${breakdown.description.trim()} ${marker}`.trim(),
     priority: breakdown.priority,
     component: breakdown.componentFleetpalId,
   });
