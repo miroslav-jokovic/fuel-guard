@@ -134,11 +134,11 @@ defineExpose({ scroller, focusLast });
 </script>
 
 <template>
-  <div class="relative flex min-h-0 flex-1 flex-col">
+  <div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
     <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
     <div
       ref="scroller"
-      class="min-h-0 flex-1 overflow-y-auto px-2 pb-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring sm:px-4"
+      class="min-h-0 min-w-0 flex-1 overflow-y-auto px-2 pb-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring sm:px-4"
       role="log"
       aria-live="polite"
       aria-relevant="additions"
@@ -154,7 +154,7 @@ defineExpose({ scroller, focusLast });
         Reconnecting… messages may take a few seconds.
       </p>
 
-      <div class="max-w-3xl">
+      <div class="min-w-0 max-w-3xl">
         <div v-if="beforeSeq" class="pt-3">
           <ChatEarlierButton :noun="noun" :loading="earlierLoading" :failed="earlierFailed" @load="emit('earlier')" />
         </div>

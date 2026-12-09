@@ -133,7 +133,7 @@ const openCatchup = () => { catchupMounted.value = true; catchupOpen.value = tru
       <template v-if="channel.general" #empty>
         <div class="py-10 text-center">
           <h3 class="text-lg font-semibold text-ink">Welcome to {{ teamName }}</h3>
-          <p v-if="teamDescription" class="mx-auto mt-1 max-w-md text-sm text-ink-secondary">{{ teamDescription }}</p>
+          <p v-if="teamDescription" class="mx-auto mt-1 max-w-md text-sm wrap-anywhere text-ink-secondary">{{ teamDescription }}</p>
           <p class="mt-1 text-sm text-ink-muted">Everybody in the team is in # General. Say hello.</p>
         </div>
       </template>
