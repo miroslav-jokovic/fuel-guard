@@ -64,7 +64,7 @@ describe("the repairs gate and its end (RW-R3)", () => {
     expect(repairsResolved(run({ status: "closed", closeReason: "repaired_on_road" }))).toBe("fixed");
     expect(repairsResolved(run({ status: "closed", closeReason: "towed_in" }))).toBe("fixed");
     expect(repairsResolved(run({ status: "closed", closeReason: "not_needed" }))).toBe("not_a_problem");
-    expect(repairsResolved({ case: REPAIRS_CASE_NOT_FOUND, research: null })).toBe("not_a_problem");
+    expect(repairsResolved({ case: REPAIRS_CASE_NOT_FOUND, desk: null, research: null })).toBe("not_a_problem");
   });
 
   it("may only message the driver until fleetpal.create_issue is ruled, and hands a failed turn to a person", () => {
