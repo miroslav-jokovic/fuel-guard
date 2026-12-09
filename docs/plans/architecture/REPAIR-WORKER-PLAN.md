@@ -608,7 +608,7 @@ Checked and true (kept as written):
 
 ---
 
-## 4e. Coordinator rulings during the build, 2026-12-07 → 2026-12-08 (D-RW31–D-RW45)
+## 4e. Coordinator rulings during the build, 2026-12-07 → 2026-12-09 (D-RW31–D-RW51)
 
 D-RW31–D-RW40 were ruled on the evening of 2026-12-07. Until now they were written only in the lane brief, which is
 kept outside git. They are recorded here word for word in substance. D-RW41–D-RW43 were ruled on 2026-12-08 from
@@ -771,6 +771,45 @@ measurements on `origin/main` 2ce8b0403. **Where a ruling here differs from §4�
 - **Owner, 2026-12-08 — external blockers expected cleared "in a couple of days":** FleetPal write access + a test
   unit (RB1, RB8) and the mail gateway's IT step (RB7). The build proceeds now; RW-F0 runs the day RB1 + RB8 are
   confirmed, with the owner seeing each request first (Q-RW3).
+- **D-RW46 (coordinator, 2026-12-08 20:30Z) — rw-migration PRs merge in ASCENDING number order.** Measured:
+  `supabase db push` (migrate.yml) refuses a local migration numbered below the newest one already applied, and
+  merge-lane's D-ML6 stops any PR whose migration is not above main's highest — a reserved number dies the moment a
+  higher one merges. A migration PR not ready (pushed, labelled, CI green) by the deadline the coordinator names is
+  passed over and renumbered to the next free number. 0744 (RW-F2b) was released: it had no content; F2b asks for a
+  number when its file is written. Every migration PR is pushed as soon as its file and matrix are done.
+- **D-RW47 (coordinator, 2026-12-09) — lane F carried lane W's one-test flip in RW-F1 (PR 3174).** The W4 test that
+  pinned "without lane F's registry entry an approved order's run fails `undeclared_action`" became the test that, with
+  the entry, the run is not failed. A flip, not a rewrite; no other lane-W file.
+- **D-RW48 (coordinator, 2026-12-09; answers lane B's Q1) — no new `ops` export of "orgs with a playbook on".**
+  Measured: detectors are called per org and do not read the mode — the runner cancels a run whose playbook is `off`
+  (`runner.ts`, KILL_SWITCH), as the tire detectors do (`warningDesk.ts` → `startSourceRuns`). The `repair_bills`
+  schedule iterates the orgs with a `repair_bills` mailbox on lane M's list (0738, through broker-mail's exported
+  reader) and calls lane B's per-org detector; lane B puts the schedule line in its PR body and the coordinator wires it.
+- **D-RW49 (coordinator, 2026-12-09; answers lane B's Q2) — a hand-off about a bill with no unit is a Follow-ups
+  case about the bill (migration 0747).** Measured: `follow_ups_subject_kind_check` (0695) allowed truck, trailer,
+  driver, card, connector — a bill the matcher could not place on a unit had no honest subject. 0747 adds
+  `repair_bill`; `subject_samsara_id` holds the `repair_bill_mails` id. When the matcher DID find a unit, the case is
+  about that truck or trailer instead. The first writer of `repair_bill` shipped only after 0747 was on staging.
+- **D-RW50 (coordinator, 2026-12-09; answers lane B's Q3) — lane W owns `maintenance.draft_repair_work_order`.**
+  The table and its `draft_repair_work_order` door are lane W's (0737). Lane W wrote the capability contract and
+  executor (PR 3180): approval `none`, because it only creates a draft, which itself waits for
+  `maintenance.approve_work_orders`; a second draft for the same bill SHA-256 or breakdown writes nothing and answers
+  the live order. Lane B's `repair_bills` playbook declares and plans it; lane R's RW-R4 drafts through the same action.
+- **D-RW51 (coordinator, 2026-12-09) — RW-F1w is wired only when every port is real.** Measured on `origin/main`
+  a46b1fe37: (1) `RepairOrderPort.readApproval` needs the raw approver id and a run's own `fleetpal_recorded` count,
+  and `read` needs the purchase-order, invoice and job ids — `getRepairWorkOrder`'s DTO carries the approver's name
+  and only the work-order id; (2) `writerOfClient.upload` throws, because `FleetpalClient` sends only JSON; (3) the
+  runner holds a run whose action has no executor (`no_executor`). Registering the playbook before (1) would make
+  Shadow's precheck measure a shorter approval proof than `on` asks (D-ORC110), and a stub reader is the workaround
+  the repo's rules forbid. So: lane W exports the two reads (RW-W6), lane F builds the multipart upload in
+  `client.ts` with the coordinator's leave (RW-F1u), and the coordinator then wires everything in one PR — including
+  the `maintenance.draft_repair_work_order` executor line D-RW50 left in PR 3180's body, and `readBillBytes` (D-RW35,
+  lane B's, `fleetpal/bills/billBytes.ts`) behind `BillFilePort`: a missing source or a hash mismatch reads as no
+  file (the write stops `bill_file_missing`, nothing sent); a storage failure throws.
+- **Migration numbers since D-RW45:** 0742 RW-W1b, 0743 RW-B3, 0745 RW-M3, 0746 RW-R1c, 0747 RW-B4a all applied on
+  staging; 0744 released (D-RW46); 0748 is the mail gateway's (PR 3175, not a repair-workers PR). Next free number:
+  ask the coordinator.
+
 
 **Migration numbers (reservations; first-ready-first, the coordinator renumbers):** ~~0741~~ 0746 RW-R1c (D-RW45) · 0742 RW-W1b ·
 0743 RW-B3 · 0744 RW-F2b · 0745 RW-M3 (lane M: `mailgw_claim_drafts` re-checks the `broker_mail` purpose itself, plus a remove door that deletes only an addition; not urgent). Each one is its own migration-only PR with the labels `repair-workers` + `rw-migration`,
@@ -782,7 +821,9 @@ and the coordinator merges it.
 |---|---|---|---|---|
 | **ORC-K7** | F (engine leave, D-RW41) | `record_approval` approval kind + `recordApproval` contract field; `needsDeskConfirm` in the runner; desk route 409 for record-approved actions | — | `defineAction` refuses `record_approval` without `recordApproval`; runner test: a `record_approval` action in `confirm` runs without a hold and a `user_confirm` one still holds; route test: desk confirm of a record-approved action is 409 with the page named |
 | **RW-F1** | F | *(changed)* executors recorder-only; `fleetpal.open_work_order` declared `money` / `record_approval` | ORC-K7 merged; any reader of 0742's columns after 0742 on staging | As §5, plus: the executor refuses an order not `approved`, a stale version, or an approver without the permission |
-| **RW-F1w** | coord | `opsExecutors` line for F1, and the RW-W4 playbook's registry + sweep lines, in one PR | F1 merged | Registry gates green; the playbook in `watch` on staging records `would_act` for an approved order |
+| **RW-F1w** | coord | *(changed, D-RW51)* the adapters (lane W's two readers → `RepairOrderPort`, `readBillBytes` → `BillFilePort`), the `fleetpal.*` and `maintenance.draft_repair_work_order` executor lines, and the RW-W4 playbook's registry + sweep lines, in one PR | F1 merged; RW-W6 and RW-F1u merged | Registry gates green; the playbook in `watch` on staging records `would_act` for an approved order, with its precheck reaching the same approval proof `on` would |
+| **RW-W6** | W | *(new, D-RW51)* export from `maintenance` the two reads lane F's `RepairOrderPort` needs: the order with its raw approver id and all four FleetPal ids, and a run's own `fleetpal_recorded` event count | — | Recorder tests: org-scoped; another org's order reads null; counts only that run's events |
+| **RW-F1u** | F | *(new, D-RW51)* multipart `upload` in `FleetpalClient` (`client.ts`), sent once under the write deadline and request log; `writerOfClient.upload` uses it | — | Client tests against a fake: one attempt, never retried; deadline applies; no second HTTP path |
 | **RW-W1b** | W | **Migration only (0742):** D-RW33's three columns | — | Matrix: Approve refused while any is empty; values outside FleetPal's enums refused |
 | **RW-R1c** | R | **Migration only (0746, D-RW45):** D-RW38's `open_breakdown_as_policy` v2 | — | Matrix: the same source on a closed case returns it `{created:false, recorded:false}` and reopens nothing |
 | **RW-R1d** | R | Wire RW-R1b's stop-lamp + DVIR detectors | 0746 on staging | Recorder tests per source |
