@@ -102,6 +102,12 @@ export interface PlaybookRuntime<TFacts = unknown, THold extends string = string
    * null for these facts, = the playbook decides nothing on a position, and nothing is re-read.
    */
   usedPosition?(facts: TFacts): OpsPosition | null;
+  /**
+   * D-ORC118 (owner 2026-12-09): the driver's duty status the decision rested on — what the message would tell the
+   * driver ("you are in the sleeper") — so the suppression right before an action holds unless the live clock and
+   * the ELD log both still say exactly that. Absent, or null for these facts, = nothing is compared.
+   */
+  usedDutyStatus?(facts: TFacts): string | null;
 }
 
 /**
@@ -179,7 +185,12 @@ export interface OpsSuppression {
  * newest ELD duty status — are composed in `orchestration/opsRails.ts`, because this module imports no other
  * (D-ORC1); the runner is handed the function, as it is handed playbooks and executors.
  */
-export type OpsSuppressionReader = (orgId: string, subject: { vehicleId: string | null; driverId: string | null }, now: Date) => Promise<OpsSuppression | null>;
+export type OpsSuppressionReader = (
+  orgId: string,
+  /** `dutyUsed`: the duty status the action's words rest on (`PlaybookRuntime.usedDutyStatus`); it must be the one in force now. */
+  subject: { vehicleId: string | null; driverId: string | null; dutyUsed?: string | null },
+  now: Date,
+) => Promise<OpsSuppression | null>;
 
 /**
  * D-ORC118: the truck's current position as the live map holds it (`vehicle_positions`, samsara's `readVehiclePosition`),

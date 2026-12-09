@@ -49,7 +49,7 @@ export function comparisonCounts(stops: readonly StopComparison[]): Pick<ShadowC
 async function readActSteps(admin: SupabaseClient, orgId: string, start: string, endExclusive: string): Promise<ShadowActStep[]> {
   // Paged to the end: PostgREST answers at most 1,000 rows whatever `.limit()` asks, and a would-be act left unread
   // is a wrong fact left unchecked (measured 2026-12-09, below).
-  const steps = await fetchAllPaged<{ run_id: string; step_key: string; created_at: string; detail: { driverId?: string | null; facts?: StoredStepFacts } | null }>((a, b) =>
+  const steps = await fetchAllPaged<{ run_id: string; step_key: string; created_at: string; detail: { driverId?: string | null; facts?: StoredStepFacts; target?: { to?: string | null } | null } | null }>((a, b) =>
     admin
       .from("ops_playbook_steps")
       .select("run_id, step_key, created_at, detail")
@@ -75,6 +75,7 @@ async function readActSteps(admin: SupabaseClient, orgId: string, start: string,
     vehicleId: runs.get(s.run_id)?.vehicle_id ?? null,
     episodeId: runs.get(s.run_id)?.source_id ?? null,
     driverId: s.detail?.driverId ?? null,
+    targetPhone: s.detail?.target?.to ?? null,
     facts: s.detail?.facts ?? null,
   }));
 }
@@ -112,7 +113,7 @@ async function readFactRecords(admin: SupabaseClient, orgId: string, steps: read
     episodes: new Map(episodes.map((e) => [e.id, { idleSince: e.idle_since, startedLat: e.started_lat, startedLng: e.started_lng }])),
     drivers: new Map(drivers.map((d) => [d.id, { samsaraDriverId: d.samsara_driver_id, phone: d.phone }])),
     pairings: new Map([...group(pairings, (p) => p.vehicle_samsara_id)].map(([k, v]) => [k, v.map((p) => ({ driverSamsaraId: p.driver_samsara_id, startAt: p.start_at, endAt: p.end_at }))])),
-    duty: new Map([...group(duty, (d) => d.driverId)].map(([k, v]) => [k, v.map((d) => ({ status: d.status, startedAt: d.startedAt, endedAt: d.endedAt }))])),
+    duty: new Map([...group(duty, (d) => d.driverId)].map(([k, v]) => [k, v.map((d) => ({ status: d.status, startedAt: d.startedAt, endedAt: d.endedAt, writtenAt: d.writtenAt }))])),
   };
 }
 

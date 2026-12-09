@@ -125,7 +125,7 @@ export async function checkAction(h: HarnessContext, tool: OpsWorkerActionTool<u
   }
   // 5–6. The one suppression (D-ORC35, D-ORC71), for an action that reaches a driver.
   if (actionReachesDriver(contract) && h.suppression) {
-    const s = await h.suppression(h.run.org_id, { vehicleId: h.run.vehicle_id, driverId: planned.driverId }, h.now);
+    const s = await h.suppression(h.run.org_id, { vehicleId: h.run.vehicle_id, driverId: planned.driverId, dutyUsed: h.pb.usedDutyStatus?.(h.read.facts) ?? null }, h.now);
     if (s) return s.hold === "driving" || s.hold === "duty_unknown" ? no("driving") : s.hold === "duty_disagree" ? no("duty_disagree") : no("in_shop");
   }
   // 10. The frame.

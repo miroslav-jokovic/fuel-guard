@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { POSITION_FRESH_MS, SAME_PLACE_METERS } from "../idleTexts.js";
-import { OPS_POSITION_RECHECK_MIN, positionRecheck } from "./positionRecheck.js";
+import { OPS_POSITION_RECHECK_MIN, POSITION_ACT_MARGIN_MS, positionRecheck } from "./positionRecheck.js";
 
 // D-ORC118, the owner's wrong fact #4 of 12-05 (anonymised place): the decision's sample was 20:31:16, the act 20:33:21.
 const USED = { lat: 39.1, lng: -94.6, sampledAt: "2026-12-05T20:31:16Z" };
@@ -11,10 +11,15 @@ describe("positionRecheck (D-ORC118)", () => {
     expect(positionRecheck(USED, USED, ACT)).toEqual({ hold: "position_stale", detail: { used: USED, now: USED, ageMs: 125_000, movedMeters: 0 } });
   });
 
-  it("a row sampled exactly POSITION_FRESH_MS before the act passes; a millisecond older holds", () => {
+  it("a row sampled exactly POSITION_FRESH_MS − POSITION_ACT_MARGIN_MS before the check passes; a millisecond older holds", () => {
     const at = (ms: number) => ({ ...USED, sampledAt: new Date(ACT.getTime() - ms).toISOString() });
-    expect(positionRecheck(USED, at(POSITION_FRESH_MS), ACT)).toBeNull();
-    expect(positionRecheck(USED, at(POSITION_FRESH_MS + 1), ACT)?.hold).toBe("position_stale");
+    expect(positionRecheck(USED, at(POSITION_FRESH_MS - POSITION_ACT_MARGIN_MS), ACT)).toBeNull();
+    expect(positionRecheck(USED, at(POSITION_FRESH_MS - POSITION_ACT_MARGIN_MS + 1), ACT)?.hold).toBe("position_stale");
+  });
+
+  it("the 12-08 act: a row 1 min 59.4 s old at the check holds, because the step it guards lands past POSITION_FRESH_MS", () => {
+    const live = { ...USED, sampledAt: new Date(ACT.getTime() - 119_400).toISOString() };
+    expect(positionRecheck(USED, live, ACT)?.hold).toBe("position_stale");
   });
 
   it("a fresh row more than SAME_PLACE_METERS away is position_changed; within it, the truck is still there", () => {
