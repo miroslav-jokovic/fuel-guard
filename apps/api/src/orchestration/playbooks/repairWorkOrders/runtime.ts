@@ -7,7 +7,15 @@
 // five-minute pass — both together, as they must be: the runner refuses an action missing from the registry BEFORE it
 // reads the mode (`runner.ts` `actOne`, `undeclared_action`), and a detector without its runtime starts runs the
 // runner fails `no_playbook`. Lane F's `fleetpal.open_work_order` is declared (RW-F1) and its executor registered.
-import { FLEETPAL_OPEN_WORK_ORDER_ACTION, repairWorkOrdersPlaybook, repairWorkOrdersResolved, type RepairWorkOrdersFacts, type RepairWorkOrdersHold } from "@silvicom/shared";
+import {
+  FLEETPAL_OPEN_WORK_ORDER_ACTION,
+  fleetpalMissing,
+  repairWorkOrderNeedsFleetpal,
+  repairWorkOrdersPlaybook,
+  repairWorkOrdersResolved,
+  type RepairWorkOrdersFacts,
+  type RepairWorkOrdersHold,
+} from "@silvicom/shared";
 import type { OpsPlannedAction, OpsRunRow, OpsStore, PlaybookRuntime } from "../../../modules/ops/index.js";
 import type { RepairWorkOrderState } from "../../../modules/maintenance/index.js";
 import { startSourceRuns, type LiveSource } from "../sourceRuns.js";
@@ -30,7 +38,8 @@ export function repairWorkOrdersFactsOf(order: RepairWorkOrderState | null): Rep
     found: !!order,
     status: order?.status ?? null,
     version: order?.version ?? null,
-    fleetpalWorkOrderId: order?.fleetpalWorkOrderId ?? null,
+    // D-RW63: done only when FleetPal holds everything the order needs — lane F's list, never an id alone.
+    missing: order ? fleetpalMissing(order) : [],
   };
 }
 
@@ -47,7 +56,9 @@ export function repairWorkOrdersRuntime(readOrder: ReadRepairWorkOrderState): Pl
     resolved: repairWorkOrdersResolved,
 
     plan(f: RepairWorkOrdersFacts, run: OpsRunRow): readonly OpsPlannedAction[] {
-      if (f.status !== "approved" || f.version === null) return [];
+      // Approved, or in FleetPal with something still missing (D-RW63): the same composite, whose steps are no-ops
+      // where already done. A re-approved order sent back by a bill is planned the same way.
+      if (!repairWorkOrderNeedsFleetpal(f) || f.version === null) return [];
       return [
         {
           // One key for the whole run: each cycle is its own attempt (the cycle is in the action's key), and lane F's
@@ -60,8 +71,8 @@ export function repairWorkOrdersRuntime(readOrder: ReadRepairWorkOrderState): Pl
       ];
     },
 
-    // The version moves on every edit and bill; the decision reads only the status and whether FleetPal has it.
-    decisionFacts: (f) => ({ found: f.found, status: f.status, inFleetpal: !!f.fleetpalWorkOrderId }),
+    // The version moves on every edit and bill; the decision reads only the status and what FleetPal still lacks.
+    decisionFacts: (f) => ({ found: f.found, status: f.status, missing: f.missing.join(",") }),
   };
 }
 
@@ -77,7 +88,10 @@ export function liveRepairWorkOrders(orders: readonly RepairWorkOrderState[]): L
   }));
 }
 
-/** The detector's sweep for one org: a run per order waiting for approval or approved, none twice (`startSourceRuns`). */
+/**
+ * The detector's sweep for one org: a run per order waiting for approval, approved, or in FleetPal with something
+ * missing (`listRepairWorkOrdersToCarry` reads exactly those), none twice (`startSourceRuns`).
+ */
 export async function startRepairWorkOrderRuns(store: OpsStore, orgId: string, orders: readonly RepairWorkOrderState[]): Promise<{ started: number }> {
   return startSourceRuns(store, orgId, repairWorkOrdersPlaybook, REPAIR_WORK_ORDER_SOURCE_KIND, REPAIR_WORK_ORDERS_MAX_RUNS_PER_SOURCE, liveRepairWorkOrders(orders));
 }

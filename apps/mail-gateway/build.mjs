@@ -10,7 +10,7 @@
 // twice gives the same bytes (and the hotfix path's own build matches the object staging stored).
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, rmSync, utimesSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, utimesSync } from "node:fs";
 
 const commit = process.env.MAILGW_COMMIT ?? "";
 if (commit && !/^[0-9a-f]{7,40}$/.test(commit)) throw new Error("MAILGW_COMMIT must be a commit sha");
@@ -22,7 +22,8 @@ await build({
   outfile: "dist/index.mjs",
   bundle: true,
   platform: "node",
-  target: "node24",
+  // The repository's one Node version (.nvmrc); setup.sh gives the Lambda the same `nodejs<N>.x` runtime.
+  target: `node${readFileSync(new URL("../../.nvmrc", import.meta.url), "utf8").trim()}`,
   format: "esm",
   minify: false,
   sourcemap: false,

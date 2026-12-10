@@ -144,3 +144,17 @@ describe("the executor", () => {
     expect(await call(rec, fromCase())).toMatchObject({ kind: "unknown" });
   });
 });
+
+describe("Shadow's precheck (audit W#13)", () => {
+  it("answers where the draft would land — the case's live order, or a new one — without drafting", async () => {
+    const shadow = (rec: SupabaseRecorder, request: Record<string, unknown>) =>
+      draftRepairWorkOrderExecutor(rec.client as never).precheck!({ orgId: ORG, actionId: "shadow", idempotencyKey: "k", request });
+    const held = world([{ id: LIVE, org_id: ORG, breakdown_id: CASE, status: "approved", created_at: "2026-12-08T10:00:00Z" }]);
+    expect(await shadow(held, fromCase())).toEqual({ wouldStop: null, target: { outcome: "existing_order", repairWorkOrderId: LIVE, why: "same_breakdown" } });
+    const fresh = world();
+    expect(await shadow(fresh, fromCase())).toEqual({ wouldStop: null, target: { outcome: "new_order", repairWorkOrderId: null, submitted: "yes" } });
+    expect(await shadow(fresh, fromCase({ runId: "not-a-run" }))).toMatchObject({ wouldStop: "invalid_input" });
+    expect([...drafts(held), ...drafts(fresh)]).toEqual([]);
+    expectOrgScoped(held, ORG);
+  });
+});

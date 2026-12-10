@@ -8,3 +8,4 @@ export * from "./dedupe.js";
 export * from "./rankModel.js";
 export * from "./rank.js";
 export * from "./chipSignals.js";
+export * from "./shopClaims.js";

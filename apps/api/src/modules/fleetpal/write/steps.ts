@@ -8,9 +8,11 @@ import {
   fleetpalPurchaseOrderSchema,
   fleetpalWorkOrderCreateSchema,
   fleetpalWorkOrderMarker,
+  fleetpalWorkOrderFinishSchema,
   fleetpalWorkOrderSchema,
 } from "@silvicom/shared";
-import { stopOfRead, stopOfWrite, WriteStop } from "./outcome.js";
+import { read360, stopOfRead, stopOfWrite, WriteStop } from "./outcome.js";
+import { BILL_ON_OWN_SHOP, jobLineStop, orderFieldsStop } from "./preflight.js";
 import type { BillFilePort, FleetpalIdsToRecord, FleetpalWriter, RepairOrderForFleetpal, RepairOrderPort } from "./ports.js";
 import { fleetpalShopOf, fleetpalUnitOf } from "./targets.js";
 
@@ -98,12 +100,8 @@ export async function ensureWorkOrder(run: WriteRun): Promise<string> {
   const known = run.order.fleetpal.workOrderId;
   if (known) return known;
   const order = run.order;
-  if (!order.priority) throw new WriteStop("order_missing_priority");
-  if (!order.repairPriorityClass) throw new WriteStop("order_missing_repair_priority_class");
-  if (!order.startedAt) throw new WriteStop("order_missing_started_at");
-  if (!order.approvedAt) throw new WriteStop("order_missing_approved_at");
-  if (order.workPlace === null) throw new WriteStop("order_missing_work_place");
-  if (order.workPlace === "vendor" && !order.vendorLocationId) throw new WriteStop("order_missing_vendor_location");
+  const fields = orderFieldsStop(order);
+  if (fields || !order.approvedAt) throw new WriteStop(fields ?? "order_missing_approved_at");
   const unit = await fleetpalUnitOf(run.admin, run.orgId, order);
   const shop = await fleetpalShopOf(run.admin, run.orgId);
   const marker = fleetpalWorkOrderMarker(order.id);
@@ -120,7 +118,7 @@ export async function ensureWorkOrder(run: WriteRun): Promise<string> {
         await create(run, "work_order", () =>
           run.fleetpal.send(
             "POST",
-            "/v1/work-orders/",
+            "/v1/work-orders",
             fleetpalWorkOrderCreateSchema.parse({
               unit,
               status: "OPEN",
@@ -143,11 +141,10 @@ export async function ensureWorkOrder(run: WriteRun): Promise<string> {
 export async function ensureJob(run: WriteRun, lineIndex: number, existing?: ReadonlyArray<{ id: string; description: string }>): Promise<string> {
   const known = run.order.fleetpal.jobIds[String(lineIndex)];
   if (known) return known;
-  const line = run.order.jobLines[lineIndex];
-  if (!line) throw new WriteStop(`job_line_missing: line ${lineIndex + 1}`);
-  if (!line.componentFleetpalId) throw new WriteStop(`job_line_component_missing: line ${lineIndex + 1}`);
+  const stop = jobLineStop(run.order, lineIndex);
+  if (stop) throw new WriteStop(stop);
+  const line = run.order.jobLines[lineIndex]!;
   const name = line.description.trim().slice(0, 150);
-  if (!name) throw new WriteStop(`job_line_description_missing: line ${lineIndex + 1}`);
   const workOrder = run.order.fleetpal.workOrderId;
   if (!workOrder) throw new WriteStop("no_fleetpal_work_order_yet");
   const marker = fleetpalJobMarker(lineIndex);
@@ -159,7 +156,7 @@ export async function ensureJob(run: WriteRun, lineIndex: number, existing?: Rea
         await create(run, `job_line_${lineIndex + 1}`, () =>
           run.fleetpal.send(
             "POST",
-            "/v1/jobs/",
+            "/v1/jobs",
             fleetpalJobCreateSchema.parse({ work_order: workOrder, name, description: `${line.description.trim()} ${marker}`, component: line.componentFleetpalId }),
             fleetpalJobSchema,
           ),
@@ -206,7 +203,7 @@ export async function ensurePurchaseOrder(run: WriteRun): Promise<string | null>
 export async function ensureInvoice(run: WriteRun): Promise<string | null> {
   const bill = run.order.bill;
   if (!bill) return null;
-  if (run.order.workPlace !== "vendor") throw new WriteStop("bill_on_own_shop_order: a vendor bill needs a vendor work order");
+  if (run.order.workPlace !== "vendor") throw new WriteStop(BILL_ON_OWN_SHOP);
   const known = run.order.fleetpal.invoiceId;
   if (known) return known;
   const po = run.order.fleetpal.purchaseOrderId;
@@ -222,7 +219,7 @@ export async function ensureInvoice(run: WriteRun): Promise<string | null> {
         await create(run, "invoice", () =>
           run.fleetpal.send(
             "POST",
-            "/v1/purchase-order-invoices/",
+            "/v1/purchase-order-invoices",
             fleetpalInvoiceCreateSchema.parse({ purchase_order: po, number: bill.invoiceNumber, date: bill.invoiceDate, amount: bill.amount }),
             fleetpalPoInvoiceSchema,
           ),
@@ -241,13 +238,13 @@ export async function ensureAttachment(run: WriteRun): Promise<void> {
   if (!bill) return;
   const invoice = run.order.fleetpal.invoiceId;
   if (!invoice) throw new WriteStop("no_invoice_yet");
-  const file = await run.billFiles.read(run.orgId, bill.documentSourceId);
+  const file = await read360("bill file", () => run.billFiles.read(run.orgId, bill.documentSourceId));
   if (!file) throw new WriteStop("bill_file_missing");
   const name = billFileName(bill.sha256, file.contentType);
   const current = await lookup(run, () => run.fleetpal.get(`/v1/purchase-order-invoices/${invoice}/`, fleetpalPoInvoiceSchema));
   if ((current.attachments ?? []).some((a) => a.filename === name)) return;
   await create(run, "attachment", () =>
-    run.fleetpal.upload(`/v1/purchase-order-invoices/${invoice}/attachments/`, { ...file, filename: name }, fleetpalPoInvoiceSchema),
+    run.fleetpal.upload(`/v1/purchase-order-invoices/${invoice}/attachments`, { ...file, filename: name }, fleetpalPoInvoiceSchema),
   );
 }
 
@@ -264,5 +261,8 @@ export async function ensureCompleted(run: WriteRun): Promise<void> {
   const current = await lookup(run, () => run.fleetpal.get(`/v1/work-orders/${workOrder}/`, fleetpalWorkOrderSchema));
   if (current.status === "COMPLETED" || current.status === "CLOSED") return;
   if (current.status !== "OPEN") throw new WriteStop(`work_order_not_open: FleetPal says ${current.status}`);
-  await create(run, "complete", () => run.fleetpal.send("POST", `/v1/work-orders/${workOrder}/complete/`, {}, fleetpalWorkOrderSchema));
+  // `WorkOrderFinishRequest` with nothing set: `completed` defaults to now, and no PM, defect or issue is reset or
+  // closed (those are a person's to choose). Parsed like every other body, so the contract is what is sent (F#11).
+  const finish = fleetpalWorkOrderFinishSchema.parse({});
+  await create(run, "complete", () => run.fleetpal.send("POST", `/v1/work-orders/${workOrder}/complete`, finish, fleetpalWorkOrderSchema));
 }

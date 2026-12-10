@@ -70,7 +70,22 @@ export interface ShopSearchResult {
   /** What a person (or the call card) must still ask before sending a unit (§6.3). */
   questions: SearchQuestion[];
   excluded: RankResult["excluded"];
-  sources: { overtureRelease: string | null; overtureAsOf: string | null; repairCodesUnavailable: boolean };
+  sources: {
+    overtureRelease: string | null;
+    overtureAsOf: string | null;
+    /**
+     * True when Overture's release or places could not be read THIS time (a database error), as opposed to no
+     * release loaded yet. Either way the list is our own shops only (§8.1); this says the open map was missed
+     * (audit S#9, ruled 2026-12-09: a failed read degrades like a missing release instead of failing the search).
+     */
+    overtureUnavailable: boolean;
+    /**
+     * True when FleetPal's VMRS codes could not be resolved: repairs are still counted, but under no system, so no
+     * shop reads as "used before for this chip" — the order falls back to chain / other / call first. The caller
+     * says so and does not pick on its own (audit Q5, ruled 2026-12-09: lane R holds auto-pick while true).
+     */
+    repairCodesUnavailable: boolean;
+  };
 }
 
 interface ShopRow {
@@ -137,13 +152,26 @@ export async function searchRepairShops(
   const history = new Map<string, StoreHistory>();
   const asked = new Set<string>();
   let codesUnavailable = false;
+  let overtureUnavailable = false;
+  const overtureMissed = (e: unknown) => {
+    if (!overtureUnavailable) console.warn("[shop-search] Overture read failed; answering from our shops:", e instanceof Error ? e.message : e);
+    overtureUnavailable = true;
+  };
 
-  const overture = await deps.readOvertureRelease();
+  const overture = await deps.readOvertureRelease().catch((e: unknown) => {
+    overtureMissed(e);
+    return null;
+  });
   const gather = async (miles: number) => {
     const box = boxAround(lat, lng, miles);
     const [shops, places] = await Promise.all([
       readShopsIn(admin, orgId, box),
-      overture ? deps.readPlacesNear(overture.release, box, categories) : Promise.resolve([]),
+      overture
+        ? deps.readPlacesNear(overture.release, box, categories).catch((e: unknown): PlaceRecord[] => {
+            overtureMissed(e);
+            return [];
+          })
+        : Promise.resolve([]),
     ]);
     const newIds = [...new Set(shops.flatMap((s) => (s.fleetpalLocationId && !asked.has(s.fleetpalLocationId) ? [s.fleetpalLocationId] : [])))];
     newIds.forEach((id) => asked.add(id));
@@ -190,6 +218,11 @@ export async function searchRepairShops(
     candidates: result.candidates,
     questions,
     excluded: result.excluded,
-    sources: { overtureRelease: overture?.release ?? null, overtureAsOf: overture?.asOf ?? null, repairCodesUnavailable: codesUnavailable },
+    sources: {
+      overtureRelease: overture?.release ?? null,
+      overtureAsOf: overture?.asOf ?? null,
+      overtureUnavailable,
+      repairCodesUnavailable: codesUnavailable,
+    },
   };
 }
