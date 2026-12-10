@@ -3,7 +3,8 @@ import { stubRepairWorkOrders } from "./repairWorkOrdersStub";
 
 /**
  * The Open work orders page with 360 repair work orders waiting for approval on top (REPAIR-WORKER-PLAN D-RW24,
- * D-RW25, RW-W2), built, in Chromium, against a stubbed API, at desk and phone width: the waiting orders are
+ * D-RW25, RW-W2) and, above them, the drafts a worker could not finish (audit W#7, "Needs details"), built, in
+ * Chromium, against a stubbed API, at desk and phone width: the waiting orders are
  * listed above FleetPal's open list (an approved one is not), one opens in its drawer with the amount to
  * approve, Approve asks once and sends the version shown, Reject needs a reason, and nothing scrolls sideways.
  * Screenshots go to `E2E_SHOTS` when it is set (the PR's design check).
@@ -75,6 +76,56 @@ for (const [name, viewport] of [["desk", { width: 1440, height: 900 }], ["phone"
         },
       ]);
       await noSideways(page);
+    });
+
+    test("Needs details: an unfinished draft names what is missing, and Edit picks a FleetPal shop (audit W#7)", async ({ page }) => {
+      const stub = await stubRepairWorkOrders(page);
+      await page.goto("/shop/work-orders");
+      const needs = page.getByRole("region", { name: "Needs details" });
+      await expect(needs.getByRole("listitem")).toHaveCount(1);
+      await expect(needs).toContainText("Truck 655");
+      await expect(needs).toContainText("Needs where the work is done, the part for 1 repair and an estimate");
+      // The draft is not among the decisions: the waiting group still holds exactly its two.
+      await expect(page.getByRole("region", { name: "Waiting for approval" }).getByRole("listitem")).toHaveCount(2);
+      await noSideways(page);
+      await shot(page, `${name}-needs-details`);
+
+      await needs.getByRole("button", { name: /Truck 655/ }).click();
+      const drawer = page.getByRole("dialog");
+      await expect(drawer).toContainText("To send it for approval, it still needs where the work is done, the part for 1 repair and an estimate.");
+      await expect(drawer.getByRole("button", { name: "Send for approval" })).toBeDisabled();
+      await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+      await shot(page, `${name}-draft-drawer`);
+
+      await drawer.getByRole("button", { name: "Edit" }).click();
+      await drawer.getByLabel("Done at").selectOption("vendor");
+      await drawer.getByLabel("Repair shop").fill("interstate");
+      // The combobox list is teleported to the body (AppCombobox), so the option is the page's, not the drawer's.
+      await page.getByRole("option", { name: /Interstate Tire 22/ }).click();
+      await drawer.getByLabel("Estimate").fill("520");
+      await shot(page, `${name}-store-picker`);
+      await drawer.getByRole("button", { name: "Save" }).click();
+      await expect.poll(() => stub.calls).toEqual([
+        {
+          method: "PATCH",
+          path: "/api/maintenance/repair-work-orders/10000000-0000-4000-8000-000000000004",
+          body: expect.objectContaining({ version: 1, workPlace: "vendor", fleetpalVendorLocationId: "loc-3", estimate: 520 }),
+        },
+      ]);
+      await noSideways(page);
+      expect(stub.unstubbed).toEqual([]);
+    });
+
+    test("Needs details: Cancel sends without a reason when none is given", async ({ page }) => {
+      const stub = await stubRepairWorkOrders(page);
+      await page.goto("/shop/work-orders?rwo=10000000-0000-4000-8000-000000000004");
+      const drawer = page.getByRole("dialog");
+      await drawer.getByRole("button", { name: "Cancel order" }).click();
+      await shot(page, `${name}-cancel`);
+      await drawer.getByRole("button", { name: "Cancel work order" }).click();
+      await expect.poll(() => stub.calls).toEqual([
+        { method: "POST", path: "/api/maintenance/repair-work-orders/10000000-0000-4000-8000-000000000004/cancel", body: { version: 1 } },
+      ]);
     });
 
     test("Reject needs a reason before it sends", async ({ page }) => {
