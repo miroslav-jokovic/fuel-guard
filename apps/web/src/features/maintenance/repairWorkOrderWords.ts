@@ -1,8 +1,12 @@
 import {
+  FOLLOW_UP_RUN_STATE_LABELS,
+  REPAIR_WORK_ORDERS_HOLD_LABELS,
+  runHoldText,
   REPAIR_PRIORITY_CLASSES,
   REPAIR_WORK_ORDER_PRIORITIES,
   type RepairPriorityClass,
   type RepairWorkOrderGap,
+  type RepairWorkOrderRunDto,
   type RepairWorkOrderDto,
   type RepairWorkOrderPriority,
 } from "@silvicom/shared";
@@ -73,4 +77,15 @@ export function repairGapWords(gaps: readonly RepairWorkOrderGap[]): string {
       return g.lines === 1 ? "the part for 1 repair" : `the part for ${g.lines} repairs`;
     }),
   );
+}
+
+/**
+ * Why an approved order is not in FleetPal, in words (D-RW66): "Held — Ran out of attempts". The state's words and
+ * the engine's hold words are the Follow-ups desk's (`FOLLOW_UP_RUN_STATE_LABELS`, `runHoldText`); the playbook's own
+ * holds read as its declaration names them (`REPAIR_WORK_ORDERS_HOLD_LABELS`) — the same three sources the desk's
+ * drawer reads, so the two pages never word one run two ways.
+ */
+export function repairRunWords(run: Pick<RepairWorkOrderRunDto, "state" | "reason">, holdLabels: Readonly<Record<string, string>> = REPAIR_WORK_ORDERS_HOLD_LABELS): string {
+  const state = FOLLOW_UP_RUN_STATE_LABELS[run.state];
+  return run.reason ? `${state} — ${runHoldText(run.reason, holdLabels)}` : state;
 }
