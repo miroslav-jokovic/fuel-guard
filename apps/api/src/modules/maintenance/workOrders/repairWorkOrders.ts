@@ -49,7 +49,7 @@ export interface RepairWorkOrderRefusal {
 export const isRepairWorkOrderRefusal = (v: unknown): v is RepairWorkOrderRefusal =>
   !!v && typeof v === "object" && (v as { refused?: unknown }).refused === true;
 
-const refuse = (code: RepairWorkOrderRefusalCode, message: string): RepairWorkOrderRefusal => ({ refused: true, code, message });
+export const refuse = (code: RepairWorkOrderRefusalCode, message: string): RepairWorkOrderRefusal => ({ refused: true, code, message });
 
 /** 0737's SQLSTATEs, in the API's words. Anything else is a fault, thrown for the route's 500. */
 const SQLSTATE_CODES: Record<string, RepairWorkOrderRefusalCode> = {
@@ -310,9 +310,10 @@ async function liveOrderForBreakdown(admin: SupabaseClient, orgId: string, break
   return (data as Array<{ id: string }> | null)?.[0]?.id ?? null;
 }
 
-type Moved = { id: string; status: RepairWorkOrderStatus; version: number };
+export type Moved = { id: string; status: RepairWorkOrderStatus; version: number };
 
-async function act(
+/** 0737's one door for every move after the draft; exported for this folder's other writers, not from the module. */
+export async function act(
   admin: SupabaseClient,
   orgId: string,
   by: RepairActor,

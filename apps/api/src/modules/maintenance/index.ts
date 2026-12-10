@@ -44,6 +44,7 @@ export { annualDueCapability, assistantAnnualDue, ANNUAL_DUE_KINDS } from "./ass
 // RW-W2 (REPAIR-WORKER-PLAN D-RW24): the 360 repair work order's two doors for other lanes — a worker run drafts
 // one (lanes B and R), `fleetpal.open_work_order` reads one and records its FleetPal ids back (lane F).
 export { draftRepairWorkOrder, recordFleetpalIds, attachRepairBill, isRepairWorkOrderRefusal } from "./workOrders/repairWorkOrders.js";
+export { recordRepairOrderCompleted } from "./workOrders/repairWorkOrderCompleted.js";
 export type { RepairActor, RepairWorkOrderRefusal, RepairWorkOrderRefusalCode } from "./workOrders/repairWorkOrders.js";
 // RW-W4 (D-RW31): what the `repair_work_orders` playbook (orchestration/) reads of an order — its status, not its names.
 export { listRepairWorkOrdersToCarry, readRepairWorkOrderState, REPAIR_WORK_ORDER_SWEEP_LIMIT } from "./workOrders/playbookReads.js";
