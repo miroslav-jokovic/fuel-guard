@@ -9,7 +9,7 @@ import { useToastStore } from "@/stores/toast";
 import { useOrgTimezone } from "@/composables/useOrgTimezone";
 import { formatDateTime, formatPhone } from "@/lib/format";
 import { useCancelTraining, useResendTraining, useTrainingAssignments } from "./useTraining";
-import { LESSON_STATUS, lessonCell, STANDING, standing, VIA_LABEL, type AssignmentStanding } from "./trainingRows";
+import { heldTextLine, LESSON_STATUS, lessonCell, sendResultLine, STANDING, standing, VIA_LABEL, type AssignmentStanding } from "./trainingRows";
 
 /**
  * Safety › Training › Progress (§8.3): who was sent what, and how far each driver got — per film, its
@@ -68,6 +68,9 @@ const columns: DataTableColumn[] = [
   { key: "standing", label: "Status", card: "status" },
 ];
 
+/** A held text's time, or why the last one did not go (0764) — on the row, not only in a toast. */
+const heldLine = (row: TrainingAssignmentRow) => heldTextLine(row, (iso) => formatDateTime(iso, "—", zone.value));
+
 const resend = useResendTraining();
 const cancel = useCancelTraining();
 const copied = ref<{ driverName: string; link: string } | null>(null);
@@ -77,7 +80,8 @@ async function doResend(a: TrainingAssignmentRow) {
   try {
     const out = await resend.mutateAsync(a.id);
     if (out.link) copied.value = { driverName: a.driverName, link: out.link };
-    if (out.ok) toast.success("New link sent", out.link ? "Copy it below and send it yourself." : VIA_LABEL[out.via]);
+    const at = (iso: string) => formatDateTime(iso, "—", zone.value);
+    if (out.ok) toast.success(out.via === "held" ? "New link waits for texting hours" : "New link sent", out.link ? "Copy it below and send it yourself." : sendResultLine(out, at));
     else toast.error("New link not sent", out.detail ?? undefined);
   } catch (e) {
     toast.error("New link not sent", e instanceof Error ? e.message : undefined);
@@ -141,6 +145,7 @@ async function copy(link: string) {
         <template #cell-sentAt="{ row }">
           <span class="block text-ink-secondary">{{ formatDateTime(row.sentAt, "—", zone) }}</span>
           <span v-if="row.lastSentVia" class="block text-xs text-ink-tertiary">{{ VIA_LABEL[row.lastSentVia as keyof typeof VIA_LABEL] }}</span>
+          <span v-if="heldLine(row)" class="block text-xs text-ink-secondary" data-test="progress-held-text">{{ heldLine(row) }}</span>
         </template>
         <template #cell-films="{ row }">
           <ul class="space-y-0.5">

@@ -97,6 +97,9 @@ describe("quiet hours at the truck's location (D-ORC74)", () => {
     const unknownPlace = makeTexter(async (_a, _o, driverId) => { asked.push(driverId); return []; });
     const out = await unknownPlace.send(rec.client, env, ORG, PHONE, "x", DAY, { driverId: DANA });
     expect(out).toMatchObject({ ok: false, reason: "quiet_hours" });
+    // 0764: the refusal says when the window opens for the same zones — 1 pm Central for an unknown place —
+    // so a held training text waits for exactly the minute this line says yes.
+    expect(out.opensAt).toBe("2026-11-30T19:00:00.000Z");
     expect(asked).toEqual([DANA]);
     expect(sms.send).not.toHaveBeenCalled();
   });

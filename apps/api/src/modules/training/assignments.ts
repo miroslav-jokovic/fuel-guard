@@ -4,20 +4,24 @@ import {
   coveredMs,
   normaliseUsPhone,
   TRAINING_LINK_DAYS,
-  trainingLinkPath,
-  trainingLinkText,
   type TrainingAssign,
   type TrainingAssignmentRow,
   type TrainingReach,
   type TrainingSendOutcome,
+  type TrainingOutcomeVia,
   type TrainingSendToPhone,
-  type TrainingSendVia,
 } from "@silvicom/shared";
 import type { Env } from "../../env.js";
 import { sendEmail } from "../../lib/mailer.js";
+import { cancelHeldText, heldTextsOf, holdText } from "./heldTexts.js";
 import { mintLinkToken } from "./media.js";
 import { refuse, type TrainingRefusal } from "./refusal.js";
 import { ASSIGNMENT_COLS, standings, type AssignmentRow, type AttemptRow, type FilmStanding } from "./standing.js";
+import { carrierName, linkOf, textOnDriverLine, type DriverLineTexter } from "./textLine.js";
+import { trainingEmail } from "./trainingEmail.js";
+
+export type { DriverLineTexter } from "./textLine.js";
+export { trainingEmail } from "./trainingEmail.js";
 
 /**
  * Sending films to drivers, and the office's view of how they are doing (D-TR3, D-TR11).
@@ -29,6 +33,8 @@ import { ASSIGNMENT_COLS, standings, type AssignmentRow, type AttemptRow, type F
  *     on the driver-operations number → a text on that number (D-TR19, Q-TR9 (a); 0666). The office
  *     confirms the agreement at Send (`textsAgreed`); a number that replied STOP stays stopped. Never
  *     on the applicant number, whose filing covers applicants only (Q-TR9 (c), refused).
+ *     Outside texting hours where they are, the text WAITS and goes when they open (`heldTexts.ts`, 0764):
+ *     the office is told when, and no email or link is sent beside it.
  *   · Anybody with an email address → an email.
  *   · Otherwise → the office gets the link to copy and send themselves.
  * The link is in the response ONLY for "copy": a link that went by text or email exists in that
@@ -41,42 +47,9 @@ export interface ApplicantTexter {
   send(admin: SupabaseClient, env: Env, orgId: string, driverId: string, carrier: string, link: string): Promise<{ ok: boolean; detail: string | null }>;
 }
 
-/** Everybody else, on the driver-operations number: messaging's `driverLineTexter` (D-TR19), handed in by app.ts. */
-export interface DriverLineTexter {
-  available(env: Env): boolean;
-  state(admin: SupabaseClient, orgId: string, phone: string): Promise<"agreed" | "stopped" | "none">;
-  /** Records the office's word that the number agreed — and, for a roster driver, the driver's texts grant (`driverId`, null = a phone-number recipient). */
-  agree(admin: SupabaseClient, orgId: string, phone: string, actorId: string, now: Date, driverId: string | null): Promise<"agreed" | "stopped" | "none">;
-  send(admin: SupabaseClient, env: Env, orgId: string, phone: string, body: string, now: Date): Promise<{ ok: boolean; detail: string | null }>;
-}
-
 export interface TrainingTexter {
   applicants: ApplicantTexter;
   drivers: DriverLineTexter;
-}
-
-/**
- * Text a link on the driver-operations number, recording the office's word first when it was given.
- * `null` = this path does not apply (texting not set up, no usable number): fall through to email/copy.
- */
-async function textOnDriverLine(
-  admin: SupabaseClient,
-  env: Env,
-  line: DriverLineTexter,
-  orgId: string,
-  rawPhone: string | null,
-  agreedBy: string | null,
-  carrier: string,
-  link: string,
-  driverId: string | null,
-): Promise<{ ok: boolean; detail: string | null } | null> {
-  const phone = normaliseUsPhone(rawPhone);
-  if (!phone || !line.available(env)) return null;
-  const now = new Date();
-  const state = agreedBy ? await line.agree(admin, orgId, phone, agreedBy, now, driverId) : await line.state(admin, orgId, phone);
-  if (state === "none") return null;
-  if (state === "stopped") return { ok: false, detail: "They replied STOP to our texts, so this was not texted." };
-  return line.send(admin, env, orgId, phone, trainingLinkText(carrier, link), now);
 }
 
 interface DriverRow { id: string; full_name: string | null; email: string | null; phone: string | null; status: string }
@@ -90,11 +63,6 @@ async function driversOf(admin: SupabaseClient, orgId: string, ids: readonly str
   const { data, error } = await admin.from("drivers").select("id, full_name, email, phone, status").eq("org_id", orgId).in("id", [...ids]);
   if (error) fail("drivers not read", error);
   return (data ?? []) as DriverRow[];
-}
-
-async function carrierName(admin: SupabaseClient, orgId: string): Promise<string> {
-  const { data } = await admin.from("organizations").select("name").eq("id", orgId).maybeSingle();
-  return ((data as { name: string } | null)?.name ?? "Your carrier").trim();
 }
 
 /** How each driver can be reached, for the Send tab's "Can we text?" column. */
@@ -123,27 +91,6 @@ async function driverLineReach(admin: SupabaseClient, env: Env, line: DriverLine
   if (state === "none") return { sms: false, smsReason: "Not agreed to texts yet. Tick that they agreed to text them.", smsIfAgreed: true };
   return { sms: true, smsReason: null, smsIfAgreed: false };
 }
-
-/**
- * The email says "training videos", not "safety videos": the platform carries more than one course since
- * the Samsara Driver app course (SAMSARA-DRIVER-APP-TRAINING-PLAN §10.1, "the same platform"), and the
- * course's own title says which. The TEXT (`trainingLinkText`) still says "safety videos" on purpose: it
- * is quoted word for word in the driver number's toll-free filing (927fc6df…, refiled 2026-12-01), and a
- * message that differs from the filing while it is under review risks the approval. It changes after the
- * number reads Verified, in its own PR.
- */
-export function trainingEmail(carrier: string, firstName: string, courseTitle: string, link: string, dueOn: string | null) {
-  const due = dueOn ? ` Please finish by ${dueOn}.` : "";
-  const text =
-    `Hi ${firstName},\n\n${carrier} has sent you training videos: ${courseTitle}. Each one is a few minutes, with a short quiz after it.${due}\n\n` +
-    `Watch them only when you are parked:\n${link}\n\nThe link is yours; please do not share it.\n`;
-  const html =
-    `<p>Hi ${esc(firstName)},</p><p>${esc(carrier)} has sent you training videos: <b>${esc(courseTitle)}</b>. Each one is a few minutes, with a short quiz after it.${esc(due)}</p>` +
-    `<p><a href="${esc(link)}" style="display:inline-block;padding:12px 18px;background:#1f4e8c;color:#fff;border-radius:8px;text-decoration:none;font-weight:600">Open my training videos</a></p>` +
-    `<p>Watch them only when you are parked. The link is yours; please do not share it.</p>`;
-  return { subject: `${carrier}: your training videos`, text, html };
-}
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 /** Send a course (or some of its films) to drivers: one assignment and one link each. */
 export async function assign(
@@ -178,7 +125,7 @@ export async function assign(
       .select("id")
       .single();
     if (error || !row) fail("assignment not made", error ?? { message: "no row" });
-    out.push(await deliver(admin, env, texter, orgId, (row as { id: string }).id, d, carrier, title, body.dueOn, token, body.textsAgreed ? userId : null));
+    out.push(await deliver(admin, env, texter, orgId, (row as { id: string }).id, d, carrier, title, body.dueOn, token, body.textsAgreed ? userId : null, userId));
   }
   return out;
 }
@@ -195,8 +142,6 @@ async function sendableCourse(admin: SupabaseClient, orgId: string, courseId: st
   }
   return { title: (course as { title: string }).title };
 }
-
-const linkOf = (env: Env, token: string) => `${env.WEB_APP_URL.replace(/\/+$/, "")}${trainingLinkPath(token)}`;
 
 /**
  * Send a course to a person by name and phone number, outside the roster (0663): texted on the
@@ -237,10 +182,13 @@ export async function assignToPhone(
     .single();
   if (error || !row) fail("assignment not made", error ?? { message: "no row" });
   const assignmentId = (row as { id: string }).id;
-  return textOrCopy(admin, env, texter, orgId, assignmentId, phone, body.textsAgreed ? userId : null, token);
+  return textOrCopy(admin, env, texter, orgId, assignmentId, phone, body.textsAgreed ? userId : null, token, userId);
 }
 
-/** A phone-number recipient's link: texted when the number agreed, otherwise back to the office to copy. */
+/**
+ * A phone-number recipient's link: texted when the number agreed, held for texting hours when it is outside
+ * them (0764), otherwise back to the office to copy.
+ */
 async function textOrCopy(
   admin: SupabaseClient,
   env: Env,
@@ -250,18 +198,27 @@ async function textOrCopy(
   phone: string,
   agreedBy: string | null,
   token: string,
+  heldBy: string | null,
 ): Promise<TrainingSendOutcome> {
   const link = linkOf(env, token);
   const r = await textOnDriverLine(admin, env, texter.drivers, orgId, phone, agreedBy, await carrierName(admin, orgId), link, null);
   if (r?.ok) {
     const { error } = await admin.from("training_assignments").update({ last_sent_at: new Date().toISOString(), last_sent_via: "sms" }).eq("org_id", orgId).eq("id", assignmentId);
     if (error) fail("send not recorded", error);
-    return { driverId: null, assignmentId, via: "sms", ok: true, detail: null, link: null };
+    return { driverId: null, assignmentId, via: "sms", ok: true, detail: null, link: null, heldUntil: null };
   }
-  return { driverId: null, assignmentId, via: "copy", ok: true, detail: r?.detail ?? null, link };
+  if (r?.opensAt) {
+    await holdText(admin, orgId, assignmentId, r.opensAt, heldBy);
+    return { driverId: null, assignmentId, via: "held", ok: true, detail: null, link: null, heldUntil: r.opensAt };
+  }
+  return { driverId: null, assignmentId, via: "copy", ok: true, detail: r?.detail ?? null, link, heldUntil: null };
 }
 
-/** Deliver one link by the best way open, and stamp how it went. */
+/**
+ * Deliver one link by the best way open, and stamp how it went. A driver-line text refused only for the hours
+ * is HELD (0764) and nothing else goes: an email now and a text at 1 pm would be two links, the first killed by
+ * the second.
+ */
 async function deliver(
   admin: SupabaseClient,
   env: Env,
@@ -274,9 +231,10 @@ async function deliver(
   dueOn: string | null,
   token: string,
   agreedBy: string | null,
+  heldBy: string | null,
 ): Promise<TrainingSendOutcome> {
   const link = linkOf(env, token);
-  let via: TrainingSendVia = "copy";
+  let via: TrainingOutcomeVia = "copy";
   const ok = true;
   let detail: string | null = null;
   if (d.status === "applicant") {
@@ -289,7 +247,10 @@ async function deliver(
   } else {
     const r = await textOnDriverLine(admin, env, texter.drivers, orgId, d.phone, agreedBy, carrier, link, d.id);
     if (r?.ok) via = "sms";
-    else if (r) detail = r.detail;
+    else if (r?.opensAt) {
+      await holdText(admin, orgId, assignmentId, r.opensAt, heldBy);
+      return { driverId: d.id, assignmentId, via: "held", ok: true, detail: null, link: null, heldUntil: r.opensAt };
+    } else if (r) detail = r.detail;
   }
   if (via === "copy" && d.email?.trim()) {
     const first = (d.full_name ?? "").trim().split(/\s+/)[0] || "there";
@@ -303,11 +264,14 @@ async function deliver(
     .eq("org_id", orgId)
     .eq("id", assignmentId);
   if (error) fail("send not recorded", error);
-  return { driverId: d.id, assignmentId, via, ok, detail, link: via === "copy" ? link : null };
+  return { driverId: d.id, assignmentId, via, ok, detail, link: via === "copy" ? link : null, heldUntil: null };
 }
 
-/** Send again: a NEW link replaces the old one (the old one stops working), delivered the same way. */
-export async function resend(admin: SupabaseClient, env: Env, texter: TrainingTexter, orgId: string, assignmentId: string): Promise<TrainingSendOutcome | TrainingRefusal> {
+/**
+ * Send again: a NEW link replaces the old one (the old one stops working), delivered the same way. A text still
+ * held for this assignment is cancelled first: the office's new send decides now, and may hold again.
+ */
+export async function resend(admin: SupabaseClient, env: Env, texter: TrainingTexter, orgId: string, userId: string, assignmentId: string): Promise<TrainingSendOutcome | TrainingRefusal> {
   const { data, error } = await admin.from("training_assignments").select(`${ASSIGNMENT_COLS}`).eq("org_id", orgId).eq("id", assignmentId).maybeSingle();
   if (error) fail("assignment not read", error);
   const a = data as AssignmentRow | null;
@@ -315,6 +279,7 @@ export async function resend(admin: SupabaseClient, env: Env, texter: TrainingTe
   if (a.revoked_at) return refuse(409, "revoked", "This link was cancelled. Send the training again.");
   const [d] = a.driver_id ? await driversOf(admin, orgId, [a.driver_id]) : [];
   if (a.driver_id && !d) return refuse(404, "not_found", "The driver is no longer in this company.");
+  await cancelHeldText(admin, orgId, assignmentId);
   const { token, hash } = mintLinkToken();
   const expires = new Date(Date.now() + TRAINING_LINK_DAYS * 86_400_000).toISOString();
   if (!d) {
@@ -325,7 +290,7 @@ export async function resend(admin: SupabaseClient, env: Env, texter: TrainingTe
       .eq("org_id", orgId)
       .eq("id", assignmentId);
     if (pe) fail("link not replaced", pe);
-    return textOrCopy(admin, env, texter, orgId, assignmentId, a.recipient_phone ?? "", null, token);
+    return textOrCopy(admin, env, texter, orgId, assignmentId, a.recipient_phone ?? "", null, token, userId);
   }
   const { error: ue } = await admin
     .from("training_assignments")
@@ -334,7 +299,7 @@ export async function resend(admin: SupabaseClient, env: Env, texter: TrainingTe
     .eq("id", assignmentId);
   if (ue) fail("link not replaced", ue);
   const { data: c } = await admin.from("training_courses").select("title").eq("org_id", orgId).eq("id", a.course_id).maybeSingle();
-  return deliver(admin, env, texter, orgId, assignmentId, d, await carrierName(admin, orgId), (c as { title: string } | null)?.title ?? "Safety training", a.due_on, token, null);
+  return deliver(admin, env, texter, orgId, assignmentId, d, await carrierName(admin, orgId), (c as { title: string } | null)?.title ?? "Safety training", a.due_on, token, null, userId);
 }
 
 export async function revoke(admin: SupabaseClient, orgId: string, userId: string, assignmentId: string): Promise<true | TrainingRefusal> {
@@ -346,6 +311,7 @@ export async function revoke(admin: SupabaseClient, orgId: string, userId: strin
     .is("revoked_at", null)
     .select("id");
   if (error) fail("not cancelled", error);
+  if ((data ?? []).length) await cancelHeldText(admin, orgId, assignmentId); // a cancelled link is never texted later
   return (data ?? []).length ? true : refuse(409, "revoked", "This link is already cancelled, or does not exist.");
 }
 
@@ -355,10 +321,11 @@ export async function progressRows(admin: SupabaseClient, orgId: string): Promis
   if (error) fail("assignments not read", error);
   const rows = (data ?? []) as AssignmentRow[];
   if (!rows.length) return [];
-  const [stand, drivers, courses] = await Promise.all([
+  const [stand, drivers, courses, held] = await Promise.all([
     standings(admin, orgId, rows),
     driversOf(admin, orgId, [...new Set(rows.flatMap((r) => (r.driver_id ? [r.driver_id] : [])))]),
     admin.from("training_courses").select("id, title").eq("org_id", orgId),
+    heldTextsOf(admin, orgId, rows.map((r) => r.id)),
   ]);
   if (courses.error) fail("courses not read", courses.error);
   const names = new Map(drivers.map((d) => [d.id, d.full_name ?? "Unnamed driver"]));
@@ -374,6 +341,8 @@ export async function progressRows(admin: SupabaseClient, orgId: string): Promis
       courseTitle: titles.get(a.course_id) ?? "",
       sentAt: a.last_sent_at ?? a.created_at,
       lastSentVia: a.last_sent_via,
+      textHeldUntil: held.get(a.id)?.until ?? null,
+      textNote: held.get(a.id)?.note ?? null,
       dueOn: a.due_on,
       firstOpenedAt: a.first_opened_at,
       completedAt: a.completed_at,

@@ -217,15 +217,25 @@ export interface TrainingReach {
   email: string | null;
 }
 
+/**
+ * How one send went, for the office. `held` (0764, owner 2026-12-10) is a text that waits for texting hours
+ * where the person is and goes out by itself at `heldUntil` — an answer, never a stored `last_sent_via`
+ * (its CHECK knows sms/email/copy only; the held row lives in `training_held_texts`).
+ */
+export type TrainingOutcomeVia = TrainingSendVia | "held";
+
 /** One driver's outcome of a send. `link` is present only when the office must deliver it (copy). */
 export interface TrainingSendOutcome {
   /** Null when the link went to a person by phone number (0663) rather than a roster driver. */
   driverId: string | null;
   assignmentId: string;
-  via: TrainingSendVia;
+  via: TrainingOutcomeVia;
   ok: boolean;
+  /** Why it did not go the way the office asked (no text: STOP, not agreed, …), in the office's words; null when it did. */
   detail: string | null;
   link: string | null;
+  /** When `via` is `held`: the instant the text goes (ISO). Null otherwise. */
+  heldUntil: string | null;
 }
 
 // The driver-operations texting line's words (consent, script, link text, HELP) live in driverTexts.ts.
@@ -297,6 +307,13 @@ export interface TrainingAssignmentRow {
   courseTitle: string;
   sentAt: string;
   lastSentVia: TrainingSendVia | null;
+  /** A text waiting for texting hours (0764): the instant it goes. Null when none waits. */
+  textHeldUntil: string | null;
+  /**
+   * Why the last held text did not go when its window opened (STOP since, consent gone, provider refused), in the
+   * office's words — kept on the row so the reason is not only in a toast. Null when nothing to say.
+   */
+  textNote: string | null;
   dueOn: string | null;
   firstOpenedAt: string | null;
   completedAt: string | null;

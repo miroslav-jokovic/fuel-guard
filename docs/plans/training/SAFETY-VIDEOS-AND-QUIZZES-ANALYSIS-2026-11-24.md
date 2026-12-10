@@ -470,3 +470,24 @@ proceeds from where he stopped if the link is closed".
 Measured while testing it: the browser spec's stub served the film without byte ranges, so Chromium marked it
 unseekable (`seekable` 0–0) and every move landed on 0:00; the earlier "skipping ahead is undone" check passed for
 that reason, not because of the page. The stub now answers ranges as Supabase Storage does.
+
+## 12. A text outside texting hours waits instead of being refused (owner, 2026-12-10)
+
+**What happened.** On 2026-12-10 the office sent a course to a phone-number recipient at 11:01 and 11:03 CT. Both
+sends read `via: "copy"` in the audit log, and nothing reached Telnyx. The number had agreed and the line was set up.
+The refusal was the hours rule (D-ORC74): 9 am–8 pm where the person's truck is, and a person with no truck gets
+1–6 pm Central, the window that is civil in every US zone at once. The page said so in a toast that disappears. The
+office read it as "the SMS never went".
+
+**D-TR21 (owner: "proceed as proposed").** A driver-line training text refused ONLY for the hours is held and goes
+out by itself when the window opens:
+- `training_held_texts` (0764), one open row per assignment. It stores no link (0232/Q-AX5), so the drain mints a
+  fresh one when it texts, rotating the assignment's `token_hash` the way Send again does.
+- The line's quiet-hours refusal now carries `opensAt` (`nextSmsWindow` of the same zones). The hold waits for
+  exactly the minute the line would say yes.
+- The drain (`training-held-texts`, `general` lane, every 2 min) asks the line again with every gate. A window
+  still shut (the truck moved zones) waits again. STOP or no consent settles the row `refused`, and the reason
+  shows on the Progress row. A cancelled link or a finished course is never texted.
+- A held driver gets no email beside the text: two links would race, and the second would kill the first.
+- Send again and Cancel link settle the open hold first.
+- The reason a send did not go as asked now stays on screen: on the Send tab's "Just sent" list, and on Progress.
