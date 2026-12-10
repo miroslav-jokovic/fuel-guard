@@ -26,3 +26,39 @@ export async function orgsWithRepairBillMailbox(admin: SupabaseClient): Promise<
   }
   return out;
 }
+
+/**
+ * Every org with at least one bill still waiting in `mail_attachment_inbox` (REPAIR-WORKER-PLAN audit M#3, MAIN's
+ * Q1 ruling 2026-12-09). A bill that arrived before its mailbox was removed is still a bill: when thomas@ was an
+ * org's only bills mailbox, removing him drops the org from `orgsWithRepairBillMailbox`, and without this list its
+ * stored rows (up to 25 MB each) would sit in the inbox for ever, read by nobody.
+ *
+ * The inbox has no distinct-org read through PostgREST and a plain `select org_id` is capped at 1,000 rows — one
+ * org's backlog could hide every org after it. So it walks the `(org_id, recorded_at)` index one org at a time:
+ * "the first org above the last one found", one row per read, as many reads as orgs with rows plus one. The same
+ * "which orgs" cross-org read `orgsWithFleetpal` makes; every read after it names its org. An error throws.
+ */
+export async function orgsWithBillInboxRows(admin: SupabaseClient): Promise<string[]> {
+  const out: string[] = [];
+  for (;;) {
+    let q = admin.from("mail_attachment_inbox").select("org_id").order("org_id", { ascending: true }).limit(1);
+    const last = out.at(-1);
+    if (last) q = q.gt("org_id", last);
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    const next = ((data ?? []) as { org_id: string }[])[0]?.org_id;
+    if (!next || next === last) return out;
+    out.push(next);
+  }
+}
+
+/**
+ * The bill mover's candidate orgs (MAIN's Q1 ruling, 2026-12-09): the orgs the gateway reads a bills mailbox for,
+ * UNION the orgs with bills still in the inbox — so a bill stored before its mailbox was removed is still moved.
+ * Only the mover takes the union; the bills detector keeps `orgsWithRepairBillMailbox`. The worker-off test is the
+ * caller's (`repairBillOrgsOn`), applied to every org here alike: an org switched off keeps its rows untouched.
+ */
+export async function billMoverOrgs(admin: SupabaseClient): Promise<string[]> {
+  const [listed, waiting] = await Promise.all([orgsWithRepairBillMailbox(admin), orgsWithBillInboxRows(admin)]);
+  return [...new Set([...listed, ...waiting])].sort();
+}
