@@ -91,7 +91,7 @@ export interface ShopSearchResult {
 interface ShopRow {
   id: string; display_name: string; kind: ShopRecord["kind"]; phone_e164: string | null;
   street: string | null; city: string | null; region: string | null; zip: string | null;
-  lat: number; lng: number; location_precision: ShopRecord["precision"]; location_source: string | null; located_at: string | null;
+  lat: number; lng: number; location_precision: ShopRecord["precision"]; location_source: ShopRecord["locationSource"]; located_at: string | null;
   fleetpal_location_id: string | null; overture_id: string | null; preferred: boolean; blocked: boolean;
   fleetpal_archived_at: string | null; updated_at: string;
 }
