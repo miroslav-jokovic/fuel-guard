@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSupabaseRecorder, expectOrgScoped, type SupabaseRecorder } from "../../testing/supabaseRecorder.js";
 import { getCredential, getApiKey, setApiKey, setEnabled } from "./credentials.js";
-import { advance, getSyncState, recordFailure } from "./syncState.js";
+import { advance, getSyncState, readFleetpalPaperworkSyncedAt, recordFailure } from "./syncState.js";
 import { countUnmatched, setMatch, stageUnit } from "./units.js";
 import { claimDelivery, finishDelivery } from "./deliveries.js";
 import { testEnv } from "../../testing/testEnv.js";
@@ -306,5 +306,32 @@ describe("webhook deliveries", () => {
     });
     await finishDelivery(rec.client, ORG, "dlv_2", { status: "processed" });
     expectOrgScoped(rec, ORG);
+  });
+});
+
+describe("readFleetpalPaperworkSyncedAt (lane B audit B#9)", () => {
+  const ORG_ID = "org-1";
+  const row = (resource: string, last_run_at: string | null, last_error: string | null = null) => ({ resource, last_run_at, last_error });
+  const all = (over: Record<string, ReturnType<typeof row>> = {}) => [
+    row("units", "2026-12-09T19:50:00Z"), row("work-orders", "2026-12-09T19:40:00Z"),
+    row("purchase-orders", "2026-12-09T19:45:00Z"), row("purchase-order-invoices", "2026-12-09T19:52:00Z"),
+  ].map((r) => over[r.resource] ?? r);
+
+  it("is the oldest of the matcher's four sweeps, read on the one org", async () => {
+    const rec = createSupabaseRecorder({ tables: { fleetpal_sync_state: all() } });
+    expect(await readFleetpalPaperworkSyncedAt(rec.client, ORG_ID)).toBe("2026-12-09T19:40:00Z");
+    expectOrgScoped(rec, ORG_ID);
+  });
+
+  it("is unknown — never fresh — when a sweep never ran, or its last run failed", async () => {
+    const missing = createSupabaseRecorder({ tables: { fleetpal_sync_state: all().filter((r) => r.resource !== "units") } });
+    expect(await readFleetpalPaperworkSyncedAt(missing.client, ORG_ID)).toBeNull();
+    const failing = createSupabaseRecorder({ tables: { fleetpal_sync_state: all({ "work-orders": row("work-orders", "2026-12-09T19:59:00Z", "HTTP 503") }) } });
+    expect(await readFleetpalPaperworkSyncedAt(failing.client, ORG_ID)).toBeNull();
+  });
+
+  it("throws on a failed read rather than answering a time", async () => {
+    const rec = createSupabaseRecorder({ tables: { fleetpal_sync_state: { data: null, error: { message: "boom" } } } });
+    await expect(readFleetpalPaperworkSyncedAt(rec.client, ORG_ID)).rejects.toThrow(/fleetpal_sync_state: boom/);
   });
 });

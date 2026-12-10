@@ -144,3 +144,33 @@ export async function recordFailure(
   if (data && data.length > 0) return;
   await admin.from("fleetpal_sync_state").insert({ org_id: orgId, resource, ...patch });
 }
+
+/**
+ * The sweeps the bills matcher reads (`matchSources.ts`): units, work orders, purchase orders and their invoices —
+ * each swept hourly (measured on production 2026-12-09). Stores and vendors are swept daily and are not here; see
+ * `FLEETPAL_PAPERWORK_FRESH_MS` (packages/shared, repairBills.ts) for why.
+ */
+export const FLEETPAL_PAPERWORK_RESOURCES = ["units", "work-orders", "purchase-orders", "purchase-order-invoices"] as const;
+
+/**
+ * When FleetPal's paperwork was last swept WHOLE for this org (lane B audit B#9): the oldest of those sweeps, so one
+ * stalled resource makes the whole answer old. Null when any of them never ran or its last run failed —
+ * `recordFailure` stamps `last_run_at` on a failure too, so a failing row says nothing about when data last arrived,
+ * and "unknown" must read as stale, never as fresh. A failed read throws.
+ */
+export async function readFleetpalPaperworkSyncedAt(admin: SupabaseClient, orgId: string): Promise<string | null> {
+  const { data, error } = await admin
+    .from("fleetpal_sync_state")
+    .select("resource, last_run_at, last_error")
+    .eq("org_id", orgId)
+    .in("resource", [...FLEETPAL_PAPERWORK_RESOURCES]);
+  if (error) throw new Error(`fleetpal_sync_state: ${error.message}`);
+  const rows = (data ?? []) as Array<{ resource: string; last_run_at: string | null; last_error: string | null }>;
+  let oldest: string | null = null;
+  for (const resource of FLEETPAL_PAPERWORK_RESOURCES) {
+    const r = rows.find((x) => x.resource === resource);
+    if (!r?.last_run_at || r.last_error) return null;
+    if (oldest === null || Date.parse(r.last_run_at) < Date.parse(oldest)) oldest = r.last_run_at;
+  }
+  return oldest;
+}

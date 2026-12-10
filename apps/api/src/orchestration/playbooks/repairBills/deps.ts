@@ -3,7 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readOfBytes } from "../../../modules/document-reading/index.js";
 import {
-  billMatchSources, billUnitSubject, fileAlreadySettled, matchBill, readBillMail, readBillMatchBase, settleBillMailHandedOff,
+  billMatchSources, billUnitSubject, fileAlreadySettled, matchBill, readBillMail, readBillMatchBase, readFleetpalPaperworkSyncedAt, settleBillMailHandedOff, stampBillMailRun,
 } from "../../../modules/fleetpal/index.js";
 import { readRunSucceededSteps } from "../../../modules/ops/index.js";
 import { REPAIR_BILLS_OPEN_CASE_ACTION } from "@silvicom/shared";
@@ -22,5 +22,7 @@ export function repairBillsDeps(admin: SupabaseClient): RepairBillsDeps {
     unitSubject: (orgId, unitFleetpalId) => billUnitSubject(admin, orgId, unitFleetpalId),
     handOffSteps: (orgId, runId) => readRunSucceededSteps(admin, orgId, runId, REPAIR_BILLS_OPEN_CASE_ACTION),
     settleHandedOff: (orgId, id, reason, now) => settleBillMailHandedOff(admin, orgId, id, reason, now),
+    fleetpalSyncedAt: (orgId) => readFleetpalPaperworkSyncedAt(admin, orgId),
+    stampRun: (orgId, id, runId) => stampBillMailRun(admin, orgId, id, runId),
   };
 }
