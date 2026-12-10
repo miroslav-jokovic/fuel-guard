@@ -232,7 +232,7 @@ export function createOpsMemoryStore(now: () => Date, orgId = "00000000-0000-400
     async runsForSources(org, playbookKey, sourceKind, sourceIds, since) {
       return runs
         .filter((x) => x.org_id === org && x.playbook_key === playbookKey && x.source_kind === sourceKind && x.source_id !== null && sourceIds.includes(x.source_id) && x.created_at >= since)
-        .map((x) => ({ sourceId: x.source_id!, state: x.state, reason: x.state === "resolved" ? null : (reasons.get(x.id) ?? null) }));
+        .map((x) => ({ sourceId: x.source_id!, state: x.state, reason: x.state === "resolved" ? null : (reasons.get(x.id) ?? null), createdAt: x.created_at }));
     },
   };
   return store;

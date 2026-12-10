@@ -53,6 +53,19 @@ describe("truck tire hand-offs", () => {
   });
 });
 
+describe("a stale open episode is still handed over, and says how old it is (audit ruling T1#3)", () => {
+  it("a flat last read a day ago is handed over, its summary naming the last reading", () => {
+    const [h] = truckTireHandoffs([ep({ kind: "flat", peak: 3, detail: {}, lastAt: "2026-12-07T19:35:14.000Z" })]);
+    expect(h!.kind).toBe("truck_flat");
+    expect(tireHandoffSummary(h!)).toBe("A tire reads flat (axle2tirefromleft1). Last read 2026-12-07 19:35 UTC.");
+  });
+
+  it("an episode with no readable last reading says so instead of inventing one", () => {
+    const [h] = truckTireHandoffs([ep({ kind: "flat", peak: 3, detail: {}, lastAt: "not a time" })]);
+    expect(tireHandoffSummary(h!)).toBe("A tire reads flat (axle2tirefromleft1). Last read: unknown.");
+  });
+});
+
 describe("dead sensor after a tire job (D-RW44)", () => {
   const dead = (over: Partial<TireSignalEpisode>) => ep({ id: "ep-dead", kind: "dead_sensor", peak: null, detail: {}, ...over });
   const at = (ms: number) => new Date(Date.parse("2026-12-08T10:00:00.000Z") - ms).toISOString();
@@ -63,7 +76,9 @@ describe("dead sensor after a tire job (D-RW44)", () => {
     expect(rest).toEqual([]);
     expect([h!.kind, h!.sourceKind, h!.sourceId, h!.since]).toEqual(["truck_dead_sensor_after_tire_job", "tire_signal_episode", "ep-dead", "2026-12-08T10:00:00.000Z"]);
     expect(h!.facts.tireJobAt).toBe(at(3_600_000));
-    expect(tireHandoffSummary(h!)).toBe("A tire sensor stopped reporting after a tire job (axle2tirefromleft1; job opened 2026-12-08): check the sensor was refitted.");
+    expect(tireHandoffSummary(h!)).toBe(
+      "A tire sensor stopped reporting after a tire job (axle2tirefromleft1; job opened 2026-12-08): check the sensor was refitted. Last read 2026-12-08 10:30 UTC.",
+    );
   });
 
   it("a plain dead sensor is not: no job, a job only after it, a job older than the week, an ended episode, another truck's job", () => {

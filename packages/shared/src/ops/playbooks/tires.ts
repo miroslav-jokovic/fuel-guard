@@ -62,7 +62,8 @@ export type TiresHold = (typeof TIRES_HOLDS)[number];
 export const TIRES_HOLD_LABELS: Readonly<Record<TiresHold, string>> = {
   tire_job: "The shop has a tire job on this truck — the reading may be the tire being worked on",
   not_compared: "Too few of the truck's other tires report to rule out the weather",
-  shop_only: "A small loss — a fact for the shop, not a text",
+  // Under the 20 % line the loss is not handed to the shop either (tireHandoff.ts), so the label says only what happens.
+  shop_only: "A small loss — recorded, not texted and not sent to the shop",
   no_driver: "No driver on the truck",
   already_told: "The driver was already told about this",
 };
