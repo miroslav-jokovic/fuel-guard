@@ -208,6 +208,49 @@ for (const role of ["anon", "authenticated"]) {
   }
 }
 
+// ── 0763: adopting an Overture place ──────────────────────────────────────────────────────────────────
+{
+  const adopt = (org, actor, id) => db.query(`select adopt_overture_place($1::uuid, $2::uuid, $3::text) as r`, [org, actor, id]).then((x) => x.rows[0].r);
+  await db.exec(`
+    insert into overture_releases (release, state, places_expected, localities_expected, places_loaded, localities_loaded, loaded_at)
+    values ('2026-10-21.0', 'previous', 1, 0, 1, 0, now()), ('2026-11-18.0', 'current', 3, 0, 3, 0, now());
+    insert into overture_places (release, overture_id, category, name, phone_digits, street, city, region, zip, lat, lng, confidence, operating_status) values
+      ('2026-11-18.0', 'ovTruck1', 'truck_repair', 'Prairie Diesel', '12175550142', '10 Route 66', 'Springfield', 'IL', '62701', 39.80, -89.64, 0.9, 'open'),
+      ('2026-11-18.0', 'ovTow1', 'towing_service', 'Hook & Haul', '2175550143', null, 'Springfield', 'IL', '62702', 39.81, -89.65, 0.8, 'open'),
+      ('2026-11-18.0', 'ovRoad1', 'roadside_assistance', 'Mobile Fix', '5550199', null, null, 'IL', null, 39.82, -89.66, 0.7, 'open'),
+      ('2026-10-21.0', 'ovOld1', 'truck_repair', 'Gone Garage', null, null, null, 'IL', null, 39.83, -89.67, 0.6, 'open');
+  `);
+  const first = await adopt(ORG, ANA, "ovTruck1");
+  const row = await one(`select * from repair_shops where id = $1`, [first.id]);
+  ok("adopting a serving-release place creates one org row with its name, phone as E.164, address and exact point",
+    first.created === true && row.org_id === ORG && row.display_name === "Prairie Diesel" && row.phone_e164 === "+12175550142"
+      && row.street === "10 Route 66" && row.zip === "62701" && row.lat === 39.8 && row.location_precision === "exact"
+      && row.location_source === "overture_place" && row.located_at !== null && row.overture_id === "ovTruck1"
+      && row.kind === "shop" && row.created_by === ANA && row.fleetpal_location_id === null, JSON.stringify(row));
+  const again = await adopt(ORG, ANA, "ovTruck1");
+  ok("⚠ adopting the same place again returns the same row and creates nothing", again.id === first.id && again.created === false
+    && (await one(`select count(*)::int n from repair_shops where org_id=$1 and overture_id='ovTruck1'`, [ORG])).n === 1);
+  const theirs = await adopt(OTHER, null, "ovTruck1");
+  ok("⚠ another org adopting the same place gets its OWN row — the open map belongs to no org", theirs.created === true && theirs.id !== first.id);
+  ok("a policy adopts with no person", (await one(`select created_by from repair_shops where id=$1`, [theirs.id])).created_by === null);
+  const tow = await one(`select kind, phone_e164 from repair_shops where id = $1`, [(await adopt(ORG, ANA, "ovTow1")).id]);
+  ok("a towing place is a tow, and its ten-digit phone reads as +1…", tow.kind === "tow" && tow.phone_e164 === "+12175550143", JSON.stringify(tow));
+  const road = await one(`select kind, phone_e164 from repair_shops where id = $1`, [(await adopt(ORG, ANA, "ovRoad1")).id]);
+  ok("roadside assistance is mobile, and a phone that is no US number is left out", road.kind === "mobile" && road.phone_e164 === null, JSON.stringify(road));
+  ok("⚠ a place only in an OLD release is refused (RS003)", (await sqlstate(`select adopt_overture_place($1::uuid, $2::uuid, 'ovOld1')`, [ORG, ANA])) === "RS003");
+  ok("an id nobody loaded is refused (RS003)", (await sqlstate(`select adopt_overture_place($1::uuid, $2::uuid, 'nope')`, [ORG, ANA])) === "RS003");
+  ok("a blank id is refused (RS004)", (await sqlstate(`select adopt_overture_place($1::uuid, $2::uuid, '  ')`, [ORG, ANA])) === "RS004");
+  ok("an adopted place takes claims like any shop", (await claims(ORG, ANA, [{ shop_id: first.id, claim: "phone_works", value: false, source: "call", observed_at: new Date().toISOString() }])).rows[0].n === 1);
+  ok("⚠ 'overture_place' is exact only — a city-precision Overture point is refused by the CHECK",
+    (await sqlstate(`update repair_shops set location_precision = 'city' where id = $1`, [first.id])) === "23514");
+  ok("the earlier sources still place as before (a fuel-station pin stays legal)",
+    (await sqlstate(`update repair_shops set location_source='fuel_station', location_precision='city' where id = $1`, [first.id])) === null);
+  for (const role of ["anon", "authenticated"]) {
+    ok(`⚠ ${role} cannot call adopt_overture_place`,
+      (await asClient(role, `select adopt_overture_place($1::uuid, $2::uuid, 'ovTruck1')`, [ORG, ANA])).error === "42501");
+  }
+}
+
 // Audit ruling Q3 (2026-12-09): the API's claim lists (`roadRepair/shopClaims.ts`) are 0673's CHECKs — a drift fails here.
 {
   const shared = read("../packages/shared/src/roadRepair/shopClaims.ts");
