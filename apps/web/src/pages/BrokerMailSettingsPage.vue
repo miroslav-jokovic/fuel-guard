@@ -7,6 +7,7 @@ import {
   BROKER_MAIL_BACKUP_MIN,
   BROKER_MAIL_REASON_LABELS,
   brokerMailSettingsSchema,
+  formatDisplayDate,
   formatDisplayDateTime,
   type BrokerMailMailbox,
 } from "@silvicom/shared";
@@ -15,6 +16,7 @@ import PageHeader from "@/components/ui/PageHeader.vue";
 import type { BadgeTone } from "@/lib/badges";
 import { useToastStore } from "@/stores/toast";
 import { useBrokerMailAdminQuery, useSaveBrokerMailSettings, useSetLeftOut } from "@/features/brokerMail/useBrokerMail";
+import { NOT_APPROVED_STATUS } from "@/features/brokerMail/brokerMailRows";
 import BrokerMailBackupsDrawer from "@/features/brokerMail/BrokerMailBackupsDrawer.vue";
 import BrokerMailWeekReport from "@/features/brokerMail/BrokerMailWeekReport.vue";
 import MailReadingAddedList from "@/features/brokerMail/MailReadingAddedList.vue";
@@ -105,6 +107,8 @@ const readingFacts = computed<Fact[]>(() => {
     { label: "Company addresses", value: g.mailDomains.length ? g.mailDomains.join(", ") : "None set — no Outlook is read" },
     { label: "Email bodies", value: g.bodyReading ? "Read for a load number, never kept" : "Not opened" },
     { label: "Last read", value: formatDisplayDateTime(g.lastCycleAt) },
+    // 0741 (D-BMR16): the secret sign-in's end — every mailbox stops being read then, and nothing else says so (M#6b).
+    ...(g.readingStopsAt ? [{ label: "Mail reading stops on", value: `${formatDisplayDate(g.readingStopsAt)} — unless the owner renews it` }] : []),
   ];
 });
 const gatewayWord = computed(() => GATEWAY_WORDS[gateway.value?.state ?? "unknown"] ?? GATEWAY_WORDS.unknown!);
@@ -114,7 +118,7 @@ function status(m: BrokerMailMailbox): { tone: BadgeTone; text: string; hint: st
   if (m.reason === "left_out") return { tone: "neutral", text: BROKER_MAIL_REASON_LABELS.left_out, hint: null };
   if (m.reason === "not_linked") return { tone: "caution", text: "Not linked", hint: "Link this McLeod login to a person on Settings › McLeod fleets." };
   // D-BMR16 workaround (0741): the drift alarm. A new dispatcher, or a wrong McLeod link, shows here instead of being read.
-  if (m.reason === "not_approved") return { tone: "warning", text: "Not approved", hint: "Only the owner can approve it." };
+  if (m.reason === "not_approved") return { ...NOT_APPROVED_STATUS };
   if (m.reason) return { tone: "caution", text: BROKER_MAIL_REASON_LABELS[m.reason], hint: null };
   if (m.state === "connected") return { tone: "success", text: "Read", hint: m.lastReadAt ? `last read ${formatDisplayDateTime(m.lastReadAt)}` : null };
   if (m.state === "not_connected") return { tone: "caution", text: "Not connected", hint: `Ask IT to add ${m.email ?? "this mailbox"} to the mail group.` };

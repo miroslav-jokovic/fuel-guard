@@ -13,7 +13,7 @@ const SHA = "a".repeat(64);
 const env = testEnv();
 const arrival = (over: Partial<BillArrival> = {}): BillArrival => ({
   orgId: ORG, mailbox: "shop@example.test", internetMessageId: "<m1@example.test>", receivedAt: "2026-12-01T15:00:00Z",
-  fileName: "bill.pdf", contentType: "application/pdf", sizeBytes: 5, sha256: SHA, sourceId: "src-dispatched", ...over,
+  fileName: "bill.pdf", contentType: "application/pdf", sizeBytes: 5, sha256: SHA, ...over,
 });
 
 describe("openRepairBillRun (RW-B3)", () => {

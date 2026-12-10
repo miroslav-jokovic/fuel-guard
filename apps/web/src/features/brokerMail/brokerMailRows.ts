@@ -1,5 +1,5 @@
 import type { BadgeTone } from "@/lib/badges";
-import { matchesRecordSearch, type BrokerMailRow } from "@silvicom/shared";
+import { BROKER_MAIL_REASON_LABELS, formatDisplayDateTime, matchesRecordSearch, type BrokerMailRow, type MailReadingAdded } from "@silvicom/shared";
 
 /**
  * Pure helpers for the Broker mail page (BROKER-MAIL-READER-PLAN P2), kept out of the component so the
@@ -54,3 +54,25 @@ export function matchesBrokerMailSearch(row: BrokerMailRow, term: string): boole
   return matchesRecordSearch(term, { names: [row.fromAddress, row.subject, row.ownerName], ids: [row.load?.ref, ...row.matchedRefs] });
 }
 
+
+/**
+ * A mailbox off the owner's approved list (0741, D-BMR16) — the same words and tone whether it is a dispatcher's
+ * or one an admin added (audit M#11, 2026-12-09: the two lists said "Not approved" in warning and "Not read" in
+ * caution for one cause). Warning, because it is the drift alarm: a mailbox the office expects read, and is not.
+ * Only the owner adds to that list (`db-login.sh approve`), never this page.
+ */
+export const NOT_APPROVED_STATUS: Readonly<{ tone: BadgeTone; text: string; hint: string }> = {
+  tone: "warning",
+  text: "Not approved",
+  hint: `${BROKER_MAIL_REASON_LABELS.not_approved}. Only the owner can approve it.`,
+};
+
+/** An added mailbox's state in the words an admin acts on (Settings › Mail reading's second list, RW-M2). */
+export function addedMailboxStatus(m: MailReadingAdded): { tone: BadgeTone; text: string; hint: string | null } {
+  if (m.notApproved) return { ...NOT_APPROVED_STATUS };
+  if (m.readFor.length === 0) return { tone: "caution", text: "Not read", hint: "Broker mail needs its owner, who is no longer an active member." };
+  if (m.state === "connected") return { tone: "success", text: "Read", hint: m.lastReadAt ? `last read ${formatDisplayDateTime(m.lastReadAt)}` : null };
+  if (m.state === "not_connected") return { tone: "caution", text: "Not connected", hint: `Ask IT to add ${m.mailbox} to the mail group.` };
+  if (m.state === "over_quota") return { tone: "warning", text: "Mailbox full", hint: "Outlook refuses new reads until the mailbox has room." };
+  return { tone: "neutral", text: "Not read yet", hint: "Read on the next run after mail reading is switched on." };
+}
