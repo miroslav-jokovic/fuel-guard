@@ -45,3 +45,16 @@ typecheck passes.
 
 RES-1 – RES-7 as units over the existing readers. Samsara's two cycle fields asked of the collector (O12). U27
 measured on production, read-only, with this reader. U64. U65.
+
+## U64 measured (same PR)
+
+Read-only on production, 2026-12-10 17:31 UTC (`jobs` where kind `sync_hos`, and the newest `hos_duty_segments`
+row of the last two days for the fleet's organization):
+
+- The collector ran at 02:12, 08:10 and 14:13 UTC: one run every six hours, each taking 3–4 minutes.
+- The newest stored period had started at 14:11 and was written at 14:15, 3 h 20 min before the read. Just
+  before the next run it is about six hours late.
+- No period was left open.
+
+**Answer:** today's part of the cycle is read from Samsara's clock (five minutes fresh), the stored periods only
+for earlier days. Recorded in the plan's U64 row.
