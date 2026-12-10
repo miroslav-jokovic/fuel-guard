@@ -1,6 +1,6 @@
-# RW-W9 · migration 0754 — an order FleetPal holds stays in step; one live order per breakdown case
+# RW-W9 · migration 0760 — an order FleetPal holds stays in step; one live order per breakdown case
 
-Lane W (Chat 1 BLACK), 2026-12-09. MAIN's audit rulings for lane W (migration 0754 reserved): refuse reject and edit
+Lane W (Chat 1 BLACK), 2026-12-09. MAIN's audit rulings for lane W (migration 0760 reserved): refuse reject and edit
 on an order holding a FleetPal WO id; allow `fleetpal_recorded` in `awaiting_approval` after a prior approval (W#10);
 a partial unique index on (org_id, breakdown_id) for live statuses (W#8); matrix cases for the send-back from
 `in_fleetpal` (W#3).

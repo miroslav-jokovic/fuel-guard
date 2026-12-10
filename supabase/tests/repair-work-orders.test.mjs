@@ -1,4 +1,4 @@
-// Silvicom 360 — 360 repair work orders (migrations 0737, 0742, 0752 and 0754, REPAIR-WORKER-PLAN RW-W1, RW-W1b, RW-W1d,
+// Silvicom 360 — 360 repair work orders (migrations 0737, 0742, 0752 and 0760, REPAIR-WORKER-PLAN RW-W1, RW-W1b, RW-W1d,
 // D-RW24, D-RW33, D-RW52, D-RW53).
 //
 // What the database promises before any route is written against it: a work order moves only through
@@ -10,7 +10,7 @@
 // (priority, repair class, start time — 0742, D-RW33); a draft may name its FleetPal work order and purchase order,
 // and one FleetPal work order is one live 360 order (0752, D-RW52/53); an order FleetPal already holds can be neither
 // edited nor rejected when a bill sends it back, its FleetPal ids are still recorded then, and one breakdown case is one
-// live order (0754). Every fixture is invented (the repository is public).
+// live order (0760). Every fixture is invented (the repository is public).
 
 import { PGlite } from "@electric-sql/pglite";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
@@ -85,7 +85,7 @@ const RUN = (await one(`select id from ops_playbook_runs where org_id=$1 limit 1
 await db.query(`select ops_start_run($1, 'repair_bills', 1, 'bill', 'probe-2')`, [OTHER]);
 const THEIR_RUN = (await one(`select id from ops_playbook_runs where org_id=$1 limit 1`, [OTHER])).id;
 const CASE = (await one(`select open_breakdown($1::uuid, $2::uuid, $3::jsonb) r`, [ORG, ANA, JSON.stringify({ unit_kind: "truck", vehicle_id: TRUCK })])).r.id;
-// One live order per case (0754): each section that drafts from a case it keeps live gets its own case.
+// One live order per case (0760): each section that drafts from a case it keeps live gets its own case.
 const CASE2 = (await one(`select open_breakdown($1::uuid, $2::uuid, $3::jsonb) r`, [ORG, ANA, JSON.stringify({ unit_kind: "trailer", trailer_id: TRAILER })])).r.id;
 const TRUCK3 = (await one(`insert into vehicles (org_id, unit_number, tank_capacity_gal) values ($1,'T300',150) returning id`, [ORG])).id;
 const CASE3 = (await one(`select open_breakdown($1::uuid, $2::uuid, $3::jsonb) r`, [ORG, ANA, JSON.stringify({ unit_kind: "truck", vehicle_id: TRUCK3 })])).r.id;
@@ -360,7 +360,7 @@ ok("the schema refuses a second live order on one FleetPal work order when writt
   (await code(() => db.query(`insert into repair_work_orders (org_id, unit_kind, vehicle_id, source, drafted_by_kind, drafted_by_user, fleetpal_work_order_id)
      values ($1,'truck',$2,'person','user',$3,'wo-at-draft')`, [ORG, TRUCK, ANA]))) === "23505");
 
-// ── 9. an order FleetPal holds stays in step; one live order per case (0754, audit W#3, W#8, W#10) ────────
+// ── 9. an order FleetPal holds stays in step; one live order per case (0760, audit W#3, W#8, W#10) ────────
 const BY_RUN = { actor: null, run: RUN };
 const SRC_D = await source(ORG, "d");
 const SRC_F = await source(ORG, "f");
@@ -376,7 +376,7 @@ ok("⚠ an order sent back from FleetPal cannot be rejected (RW003) — FleetPal
   heldReject?.code === "RW003" && /already open in FleetPal/.test(heldReject.message), heldReject?.message);
 ok("⚠ nor edited (RW003) — FleetPal holds the unit and lines as first approved",
   (await code(() => act(m.id, back.version, "edited", { estimate: 260 }))) === "RW003");
-ok("⚠ nor cancelled (RW003) — before 0754 only an APPROVED order with a FleetPal work order refused it", (await code(() => act(m.id, back.version, "cancelled"))) === "RW003");
+ok("⚠ nor cancelled (RW003) — before 0760 only an APPROVED order with a FleetPal work order refused it", (await code(() => act(m.id, back.version, "cancelled"))) === "RW003");
 ok("the refused acts left the order waiting, with no edit, rejection or cancellation on its record",
   (await one(`select status from repair_work_orders where id=$1`, [m.id])).status === "awaiting_approval" &&
   (await one(`select count(*)::int n from repair_work_order_events where work_order_id=$1 and kind in ('edited','rejected','cancelled')`, [m.id])).n === 0);

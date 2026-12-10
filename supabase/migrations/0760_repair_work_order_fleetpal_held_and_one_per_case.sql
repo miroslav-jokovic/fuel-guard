@@ -101,7 +101,7 @@ begin
       return jsonb_build_object('id', v_id, 'created', false);
     end if;
   end if;
-  -- One live order per breakdown case (D-RW50; 0754's index holds it): a second draft lands on the first, as a
+  -- One live order per breakdown case (D-RW50; 0760's index holds it): a second draft lands on the first, as a
   -- bill's does — also a bill's draft naming a case that already has an order, which the bills worker then attaches
   -- its bill to (`bill_attached`) instead of opening a second order.
   if v_breakdown is not null then
@@ -152,7 +152,7 @@ exception
     if v_constraint = 'uq_repair_work_orders_live_fleetpal_wo' then
       raise exception 'duplicate: FleetPal work order % is already on another open 360 work order', v_fp_wo using errcode = 'RW007';
     end if;
-    -- 0754: two drafts of one breakdown case at the same moment — the second lands on the first, as above.
+    -- 0760: two drafts of one breakdown case at the same moment — the second lands on the first, as above.
     if v_constraint = 'uq_repair_work_orders_live_breakdown' then
       select id into v_id from public.repair_work_orders
        where org_id = p_org and breakdown_id = v_breakdown and status not in ('rejected', 'cancelled');
@@ -202,7 +202,7 @@ begin
   if p_action in ('approved', 'rejected', 'cancelled', 'note') and p_actor is null then
     raise exception 'invalid_action: % is a person''s act', p_action using errcode = 'RW003';
   end if;
-  -- 0754 (audit W#3): an order approved before and holding its FleetPal work order is open in FleetPal. A bill above
+  -- 0760 (audit W#3): an order approved before and holding its FleetPal work order is open in FleetPal. A bill above
   -- the approved amount sends it back to awaiting_approval (Q-RW13), but editing, rejecting or cancelling it here would
   -- leave FleetPal's copy as it was — so all three are refused; the approver approves the new figure, or settles it in
   -- FleetPal. (0737 already refused cancelling an APPROVED order with a FleetPal work order; this closes the same door
@@ -220,7 +220,7 @@ begin
     when 'rejected' then case when r.status = 'awaiting_approval' then 'rejected' end
     when 'cancelled' then case when r.status in ('draft', 'awaiting_approval')
                                or (r.status = 'approved' and r.fleetpal_work_order_id is null) then 'cancelled' end
-    -- 0754 (W#10): also on an order sent back for approval after it was approved — lane F may have written FleetPal
+    -- 0760 (W#10): also on an order sent back for approval after it was approved — lane F may have written FleetPal
     -- just before the bill sent it back, and what FleetPal holds must still be recorded.
     when 'fleetpal_recorded' then case when r.status in ('approved', 'in_fleetpal', 'completed')
                                          or (r.status = 'awaiting_approval' and r.approved_at is not null) then r.status end
