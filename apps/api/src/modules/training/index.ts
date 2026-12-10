@@ -9,4 +9,5 @@
 export { trainingRouter } from "./routes/office.js";
 export { publicTrainingRouter } from "./routes/portal.js";
 export { transcodeVersion } from "./transcode.js";
+export { drainHeldTrainingTexts, type HeldDrainResult } from "./heldTexts.js";
 export type { ApplicantTexter, DriverLineTexter, TrainingTexter } from "./assignments.js";

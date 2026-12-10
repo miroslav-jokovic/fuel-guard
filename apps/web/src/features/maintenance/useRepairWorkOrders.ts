@@ -1,7 +1,9 @@
-import { computed } from "vue";
+import { computed, type Ref } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import {
   APPROVE_WORK_ORDERS_PERMISSION,
+  type RepairStoreSearchResponse,
+  type RepairWorkOrderRunResponse,
   type RepairWorkOrderEdit,
   type RepairWorkOrderListResponse,
   type RepairWorkOrderStatus,
@@ -66,3 +68,42 @@ export const useEditRepairWorkOrder = () =>
     (v) => apiFetch(`${BASE}/${v.id}`, { method: "PATCH", body: v.edit }),
     "Could not save the work order.",
   );
+
+/** A worker's draft, finished and sent for approval (W#7): 0737 refuses one that is not whole, in words. */
+export const useSubmitRepairWorkOrder = () =>
+  useRepairWrite<{ id: string; version: number }>(
+    (v) => apiFetch(`${BASE}/${v.id}/submit`, { method: "POST", body: { version: v.version } }),
+    "Could not send the work order for approval.",
+  );
+
+/** A draft nobody will carry on, closed; the reason is kept when one is given. */
+export const useCancelRepairWorkOrder = () =>
+  useRepairWrite<{ id: string; version: number; reason?: string }>(
+    (v) => apiFetch(`${BASE}/${v.id}/cancel`, { method: "POST", body: v.reason ? { version: v.version, reason: v.reason } : { version: v.version } }),
+    "Could not cancel the work order.",
+  );
+
+export const useNoteRepairWorkOrder = () =>
+  useRepairWrite<{ id: string; version: number; note: string }>(
+    (v) => apiFetch(`${BASE}/${v.id}/note`, { method: "POST", body: { version: v.version, note: v.note } }),
+    "Could not save the note.",
+  );
+
+/** The draft's store picker (W#7): the API searches the carrier's live repair stores once two letters are typed. */
+export function useRepairStoreSearch(q: Ref<string>) {
+  return useQuery({
+    queryKey: [...REPAIR_WORK_ORDERS_KEY, "stores", q] as const,
+    enabled: computed(() => q.value.trim().length >= 2),
+    queryFn: async () =>
+      (await read(apiFetch<RepairStoreSearchResponse>(`${BASE}/stores?q=${encodeURIComponent(q.value.trim())}`), "Could not search the repair shops.")).stores,
+  });
+}
+
+/** What the worker did with one order (D-RW66): its newest run, step by step. Read only while its drawer is open. */
+export function useRepairWorkOrderRunQuery(id: Ref<string>) {
+  return useQuery({
+    queryKey: [...REPAIR_WORK_ORDERS_KEY, "run", id] as const,
+    enabled: computed(() => id.value !== ""),
+    queryFn: async () => read(apiFetch<RepairWorkOrderRunResponse>(`${BASE}/${id.value}/run`), "Could not load what the worker did."),
+  });
+}

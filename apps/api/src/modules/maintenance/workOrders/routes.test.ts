@@ -1,7 +1,7 @@
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { APPROVE_WORK_ORDERS_PERMISSION, shippedPermission, type AuthContext, type RepairWorkOrderListResponse } from "@silvicom/shared";
+import { APPROVE_WORK_ORDERS_PERMISSION, shippedPermission, type AuthContext, type RepairWorkOrderListResponse, type RepairWorkOrderRunResponse } from "@silvicom/shared";
 import { createApp } from "../../../app.js";
 import { loadEnv } from "../../../env.js";
 import { createSupabaseRecorder, expectOrgScoped, type SupabaseRecorder } from "../../../testing/supabaseRecorder.js";
@@ -81,7 +81,7 @@ const order = (o: Record<string, unknown> = {}) => ({
 
 type RpcAnswer = unknown | { error: { code: string; message: string } };
 
-function seed(over: { orders?: Record<string, unknown>[]; grants?: Record<string, unknown>[]; rpc?: Record<string, RpcAnswer> } = {}): SupabaseRecorder {
+function seed(over: { orders?: Record<string, unknown>[]; grants?: Record<string, unknown>[]; rpc?: Record<string, RpcAnswer>; runs?: Record<string, unknown>[]; steps?: Record<string, unknown>[] } = {}): SupabaseRecorder {
   rec = createSupabaseRecorder({
     tables: {
       org_role_surface_access: [],
@@ -97,6 +97,8 @@ function seed(over: { orders?: Record<string, unknown>[]; grants?: Record<string
       fleetpal_vendors: postgrestFixture([{ org_id: ORG, fleetpal_id: "v-1", name: "Interstate Tire" }]),
       user_profiles: [],
       audit_logs: [],
+      ops_playbook_runs: postgrestFixture(over.runs ?? []),
+      ops_playbook_steps: postgrestFixture(over.steps ?? []),
     },
     rpc: (fn: string) => {
       if (over.rpc && fn in over.rpc) return over.rpc[fn];
@@ -152,11 +154,68 @@ describe("who reads and who approves (D-RW25)", () => {
     expect(rpcArgs("act_on_repair_work_order")).toHaveLength(0);
   });
 
+  it("the store picker searches this carrier's live repair stores, by every word typed (W#7)", async () => {
+    seed();
+    const res = await call("/stores?q=interstate%20joliet", "manager");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ stores: [{ fleetpalId: STORE, name: "Interstate Tire 14", vendorName: "Interstate Tire", city: "Joliet", state: "IL" }] });
+    expectOrgScoped(rec, ORG, EXEMPT);
+    // The archived store in Gary matches "interstate" but is never offered: `checkRepairStore` would refuse it.
+    expect(((await (await call("/stores?q=interstate", "manager")).json()) as { stores: unknown[] }).stores).toHaveLength(1);
+    expect((await call("/stores?q=i", "manager")).status).toBe(422);
+    // A read of shop names, on the page's own gate: a viewer may search, a driver (no Maintenance) may not.
+    expect((await call("/stores?q=interstate", "auditor")).status).toBe(200);
+    expect((await call("/stores?q=interstate", "driver")).status).toBe(403);
+  });
+
   it("follows the carrier's switch: a manager switched off is refused, an auditor switched on approves", async () => {
     seed({ grants: [{ role: "fleet_manager", permission: APPROVE_WORK_ORDERS_PERMISSION, allowed: false }] });
     expect((await post(`/${ORDER}/approve`, "manager", { version: 3 })).status).toBe(403);
     seed({ grants: [{ role: "auditor", permission: APPROVE_WORK_ORDERS_PERMISSION, allowed: true }] });
     expect((await post(`/${ORDER}/approve`, "auditor", { version: 3 })).status).toBe(200);
+  });
+});
+
+// D-RW66: the `repair_work_orders` worker's runs, as ops stores them (0691). Invented.
+const RUN_AT = "2026-12-09T10:00:00.000Z";
+const run = (o: Record<string, unknown> = {}) => ({
+  id: RUN, org_id: ORG, created_at: RUN_AT, updated_at: "2026-12-09T11:00:00.000Z", playbook_key: "repair_work_orders", playbook_version: 1,
+  subject_kind: "repair_work_order", subject_id: ORDER, state: "held", outcome: null, reason: "attempts_exhausted", due_at: RUN_AT, ended_at: "2026-12-09T11:00:00.000Z",
+  ...o,
+});
+
+describe("why an approved order is not in FleetPal (D-RW66)", () => {
+  it("lists an approved order with its newest worker run, and reads no run for an order still waiting on a person", async () => {
+    seed({
+      orders: [order({ status: "approved", approved_by: MANAGER, approved_at: RUN_AT }), order({ id: "50000000-0000-4000-8000-00000000000b" })],
+      runs: [run(), run({ id: "60000000-0000-4000-8000-00000000000b", created_at: "2026-12-08T10:00:00.000Z", state: "resolved", reason: null })],
+    });
+    const body = (await (await call("/", "auditor")).json()) as RepairWorkOrderListResponse;
+    const byId = new Map(body.orders.map((o) => [o.id, o]));
+    expect(byId.get(ORDER)!.fleetpalRun).toEqual({ runId: RUN, state: "held", reason: "attempts_exhausted", updatedAt: "2026-12-09T11:00:00.000Z" });
+    expect(byId.get("50000000-0000-4000-8000-00000000000b")!.fleetpalRun).toBeNull();
+    const asked = rec.forTable("ops_playbook_runs");
+    expect(asked, "one read, of the approved order only").toHaveLength(1);
+    expectOrgScoped(rec, ORG, EXEMPT);
+  });
+
+  it("answers the order's own run, step by step, with the playbook's words for its holds; none is a 404", async () => {
+    seed({
+      orders: [order({ status: "approved" })],
+      runs: [run()],
+      steps: [{ id: "s1", org_id: ORG, run_id: RUN, run_created_at: RUN_AT, kind: "gate", outcome: "held", hold_reason: "attempts_exhausted", step_key: "gate", attempt: 3, mode: "on", principal: null, action_id: null, detail: {}, created_at: "2026-12-09T11:00:00.000Z" }],
+    });
+    const res = await call(`/${ORDER}/run`, "auditor");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as RepairWorkOrderRunResponse;
+    expect(body.timeline.run).toMatchObject({ id: RUN, state: "held", reason: "attempts_exhausted" });
+    expect(body.timeline.steps).toHaveLength(1);
+    expect(body.holdLabels.not_submitted).toMatch(/draft/i);
+    expectOrgScoped(rec, ORG, EXEMPT);
+
+    seed({ orders: [order({ status: "approved" })] });
+    expect((await call(`/${ORDER}/run`, "auditor")).status).toBe(404);
+    expect((await call(`/${ORDER}/run`, "driver")).status).toBe(403);
   });
 });
 
