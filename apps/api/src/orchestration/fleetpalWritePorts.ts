@@ -22,6 +22,7 @@ import {
   readRepairOrderApproval,
   readRepairOrderForFleetpal,
   recordFleetpalIds,
+  recordRepairOrderCompleted,
   type RepairWorkOrderForFleetpal,
 } from "../modules/maintenance/index.js";
 
@@ -45,7 +46,7 @@ export function repairOrderForFleetpalOf(o: RepairWorkOrderForFleetpal): RepairO
   };
 }
 
-/** `RepairOrderPort` over lane W's three exports; each is org-scoped in maintenance (RW-W6 tests). */
+/** `RepairOrderPort` over lane W's four exports; each is org-scoped in maintenance (RW-W6 tests). */
 export function repairOrderPort(admin: SupabaseClient): RepairOrderPort {
   return {
     read: async (orgId, id) => {
@@ -56,6 +57,10 @@ export function repairOrderPort(admin: SupabaseClient): RepairOrderPort {
     recordFleetpalIds: async (orgId, runId, id, ids) => {
       const out = await recordFleetpalIds(admin, orgId, runId, id, ids);
       return isRepairWorkOrderRefusal(out) ? out : { version: out.version };
+    },
+    recordCompleted: async (orgId, runId, id) => {
+      const out = await recordRepairOrderCompleted(admin, orgId, runId, id);
+      return isRepairWorkOrderRefusal(out) ? out : { version: out.version, completed: out.completed };
     },
   };
 }
