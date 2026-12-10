@@ -1,9 +1,9 @@
-// Silvicom 360 — migration 0770 (lane M audit #2, #5; MAIN's "RED answers" Q1–Q3, 2026-12-09):
+// Silvicom 360 — migration 0771 (lane M audit #2, #5; MAIN's "RED answers" Q1–Q3, 2026-12-09):
 // a repair bill that keeps failing is given up on after ten tries and kept; a file the gateway can never store is
 // skipped on its third timeout; and a dispatcher's own address can never be read for repair bills.
 //
 // What this proves, case by case:
-//   · the strip: rows the old door allowed (repair_bills on a dispatcher's address) lose that purpose when 0770
+//   · the strip: rows the old door allowed (repair_bills on a dispatcher's address) lose that purpose when 0771
 //     applies — deleted when nothing remains — each with one `changed` event and NO actor; other rows untouched;
 //   · the door now refuses repair_bills on any address the roster derives (22023), and still adds maintenance's;
 //   · `mail_attachment_inbox_note_failure`: counts, keeps the reason, sets given_up_at at the 10th failure and not
@@ -22,7 +22,7 @@ import { dirname, join } from "node:path";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SUPA = join(HERE, "..");
-const THIS = "0770_bill_inbox_attempts_and_skips.sql";
+const THIS = "0771_bill_inbox_attempts_and_skips.sql";
 const MIGRATIONS = readdirSync(join(SUPA, "migrations")).filter((f) => f.endsWith(".sql")).sort();
 if (!MIGRATIONS.includes(THIS)) { console.error(`${THIS} not found`); process.exit(1); }
 

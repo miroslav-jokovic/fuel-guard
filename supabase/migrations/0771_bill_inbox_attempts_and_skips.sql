@@ -56,11 +56,11 @@ alter table public.mail_attachment_inbox
   add column if not exists last_error  text check (length(last_error) <= 500),
   add column if not exists given_up_at timestamptz;
 comment on column public.mail_attachment_inbox.attempts is
-  '0770 (lane M audit #2): failed moves of this row. The mover takes the fewest attempts first, then the oldest. Written only by mail_attachment_inbox_note_failure.';
+  '0771 (lane M audit #2): failed moves of this row. The mover takes the fewest attempts first, then the oldest. Written only by mail_attachment_inbox_note_failure.';
 comment on column public.mail_attachment_inbox.last_error is
-  '0770: the last failure''s reason, as the mover wrote it (≤ 500 characters). Shown on Settings › Mail reading for a row given up on.';
+  '0771: the last failure''s reason, as the mover wrote it (≤ 500 characters). Shown on Settings › Mail reading for a row given up on.';
 comment on column public.mail_attachment_inbox.given_up_at is
-  '0770: set at the 10th failure; the mover no longer takes the row, and Mail reading lists it as a bill that could not be read. Kept until the audited 30-day purge.';
+  '0771: set at the 10th failure; the mover no longer takes the row, and Mail reading lists it as a bill that could not be read. Kept until the audited 30-day purge.';
 -- The mover's own order, over the rows it still takes.
 create index if not exists mail_attachment_inbox_queue_idx
   on public.mail_attachment_inbox (org_id, attempts, recorded_at) where given_up_at is null;
@@ -84,7 +84,7 @@ begin
   return jsonb_build_object('attempts', v.attempts, 'given_up', v.given_up_at is not null);
 end $$;
 comment on function public.mail_attachment_inbox_note_failure(uuid, uuid, text) is
-  '0770 (lane M audit #2): count one failed move of an inbox row, with its reason; the 10th sets given_up_at. Null when the row is not this org''s or is gone. Service role only.';
+  '0771 (lane M audit #2): count one failed move of an inbox row, with its reason; the 10th sets given_up_at. Null when the row is not this org''s or is gone. Service role only.';
 
 -- ── 2. gateway timeouts and the skip ────────────────────────────────────────────────────────────────────────
 create table if not exists public.mail_attachment_timeouts (
@@ -102,7 +102,7 @@ create table if not exists public.mail_attachment_timeouts (
 );
 alter table public.mail_attachment_timeouts enable row level security;
 comment on table public.mail_attachment_timeouts is
-  '0770 (lane M, MAIN Q2): repair-bill attachments whose store timed out at the mail gateway, counted per Graph attachment id. At the 3rd timeout skipped_at is set and the gateway passes the file, so its page moves on; Mail reading lists it as a bill that could not be read. Written only by mailgw_note_attachment_skip. Service-role reads.';
+  '0771 (lane M, MAIN Q2): repair-bill attachments whose store timed out at the mail gateway, counted per Graph attachment id. At the 3rd timeout skipped_at is set and the gateway passes the file, so its page moves on; Mail reading lists it as a bill that could not be read. Written only by mailgw_note_attachment_skip. Service-role reads.';
 
 create or replace function public.mailgw_note_attachment_skip(
   p_cycle uuid, p_mailbox text, p_internet_message_id text, p_attachment_id text,
@@ -132,12 +132,12 @@ begin
   return jsonb_build_object('timeouts', v.timeouts, 'skip', v.skipped_at is not null);
 end $$;
 comment on function public.mailgw_note_attachment_skip(uuid, text, text, text, timestamptz, text) is
-  '0770 (lane M, MAIN Q2): the gateway reports one timed-out store of a repair-bill attachment; answers {timeouts, skip}. skip is true from the 3rd timeout on: pass the file and let the page move on. Executable only by mail_gateway.';
+  '0771 (lane M, MAIN Q2): the gateway reports one timed-out store of a repair-bill attachment; answers {timeouts, skip}. skip is true from the 3rd timeout on: pass the file and let the page move on. Executable only by mail_gateway.';
 
 -- ── 3. no repair_bills on a dispatcher's address ───────────────────────────────────────────────────────────
 alter table public.mail_gateway_list_events alter column actor_user_id drop not null;
 comment on column public.mail_gateway_list_events.actor_user_id is
-  '0738: the member who changed the list. NULL only for 0770''s defensive strip of repair_bills from a dispatcher''s address — an act of the migration, not of a person; the two doors always write a member.';
+  '0738: the member who changed the list. NULL only for 0771''s defensive strip of repair_bills from a dispatcher''s address — an act of the migration, not of a person; the two doors always write a member.';
 
 -- 0738's body; the one change is the refusal after the owner checks.
 create or replace function public.mail_gateway_set_mailbox(
@@ -172,7 +172,7 @@ begin
   if 'broker_mail' = any (v_purposes) and p_owner is null then
     raise exception 'mail reading: a broker_mail mailbox needs its owner' using errcode = '22023';
   end if;
-  -- 0770 (audit #5, Q3): a dispatcher's attachments are never read (D-BMR4, D-RW23).
+  -- 0771 (audit #5, Q3): a dispatcher's attachments are never read (D-BMR4, D-RW23).
   if 'repair_bills' = any (v_purposes)
      and exists (select 1 from public.mailgw_mailbox_roster(p_org) r where r.email = v_mailbox) then
     raise exception 'mail reading: % is a dispatcher''s own mailbox, which is never read for repair bills', v_mailbox using errcode = '22023';

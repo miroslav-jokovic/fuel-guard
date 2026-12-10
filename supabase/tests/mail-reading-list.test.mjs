@@ -253,9 +253,9 @@ await end(C1);
 
 // ── 5. purposes merge, owners, removals ──────────────────────────────────────────────────────────
 console.log("\npurposes merge; removals; owners");
-// 0770 (lane M audit #5, MAIN Q3): a dispatcher's own address is never read for repair bills (D-BMR4, D-RW23) —
+// 0771 (lane M audit #5, MAIN Q3): a dispatcher's own address is never read for repair bills (D-BMR4, D-RW23) —
 // this matrix pinned the opposite until then; the refusal's own cases are in mail-bill-inbox-attempts.test.mjs.
-ok("repair_bills on a dispatcher's own address is refused (22023, 0770)", (await setMb("ann@carrier.com", ["repair_bills"])).error === "22023");
+ok("repair_bills on a dispatcher's own address is refused (22023, 0771)", (await setMb("ann@carrier.com", ["repair_bills"])).error === "22023");
 ok("the admin adds broker_mail on a dispatcher's own address, naming somebody else as owner", !(await setMb("ann@carrier.com", ["broker_mail"], U.adm)).error);
 ok("bob's mailbox added for broker_mail with bob as owner", !(await setMb("bob@carrier.com", ["broker_mail", "repair_bills"], U.bob)).error);
 s = await begin();

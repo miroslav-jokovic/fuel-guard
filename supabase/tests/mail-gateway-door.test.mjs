@@ -72,7 +72,7 @@ for (const f of MIGRATIONS) {
 
 const DOOR = ["mailgw_begin_cycle", "mailgw_save_cursor", "mailgw_record_messages", "mailgw_mark_threads", "mailgw_record_probe", "mailgw_end_cycle",
   "mailgw_claim_drafts", "mailgw_complete_draft", "mailgw_record_attachment",
-  // 0770 (lane M, MAIN Q2): the gateway reports a repair-bill file whose store timed out; the third skips it.
+  // 0771 (lane M, MAIN Q2): the gateway reports a repair-bill file whose store timed out; the third skips it.
   "mailgw_note_attachment_skip"];
 
 // ── 1. the login itself ──────────────────────────────────────────────────────────────────────────
