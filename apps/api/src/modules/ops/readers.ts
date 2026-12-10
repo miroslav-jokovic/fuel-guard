@@ -1,6 +1,7 @@
 // What the engine tells the rest of the API about its runs (OPERATIONS-ORCHESTRATOR-PLAN ORC-K4a): the
 // Follow-ups desk's colour (D-ORC9, asked for in orchestrator-log/2026-12-02-ORC-C2b-case-api.md), a run's
-// history for the desk (ORC-C3), and the owner's escalation minutes (D-ORC22, Q-ORC8).
+// history for the desk (ORC-C3), the owner's escalation minutes (D-ORC22, Q-ORC8), and the latest run per
+// subject for a module that shows why its own record is stuck (D-RW66, Open work orders).
 //
 // Only `modules/ops` names an `ops_*` table (D-ORC3, D-ARC3), so the desk asks through these functions and
 // never reads `ops_playbook_runs` itself.
@@ -217,4 +218,50 @@ export async function readPlaybookEscalation(admin: SupabaseClient, orgId: strin
     .maybeSingle();
   if (error) fail("escalation minutes", error);
   return (data as { escalation_minutes: number[] | null } | null)?.escalation_minutes ?? null;
+}
+
+/** The newest run on one subject, as a module's own page shows it (D-RW66). */
+export interface OpsLatestRun {
+  runId: string;
+  state: OpsRunState;
+  /** Why it ended `held`, `failed` or `cancelled`; null while open or once resolved. */
+  reason: string | null;
+  updatedAt: string;
+}
+
+/**
+ * The newest run of one playbook on each subject (D-RW66, MAIN ruling 2026-12-10 BLACK Q5): Open work orders shows
+ * an approved order that is not in FleetPal under "Stuck", with the run's reason in words and a link to its
+ * timeline (`readRunTimeline`). A subject with no run is absent. Read through `ops_playbook_runs_subject_idx`
+ * (org, playbook, subject kind, subject id, 0691); every run of those subjects is paged, newest first, and the first
+ * per subject kept. A worker starts at most `maxRunsPerSource` runs per subject, so the rows stay few.
+ */
+export async function readLatestRunsBySubject(
+  admin: SupabaseClient,
+  orgId: string,
+  playbookKey: string,
+  subjectKind: string,
+  subjectIds: readonly string[],
+): Promise<Map<string, OpsLatestRun>> {
+  const out = new Map<string, OpsLatestRun>();
+  type Row = { id: string; subject_id: string; created_at: string; state: OpsRunState; reason: string | null; updated_at: string };
+  for (const ids of chunks([...new Set(subjectIds)], IDS_PER_READ)) {
+    const rows = await fetchAllPaged<Row>((from, to) =>
+      admin
+        .from("ops_playbook_runs")
+        .select("id, subject_id, created_at, state, reason, updated_at")
+        .eq("org_id", orgId)
+        .eq("playbook_key", playbookKey)
+        .eq("subject_kind", subjectKind)
+        .in("subject_id", ids)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to),
+    ).catch((e: Error) => fail("latest runs by subject", e));
+    for (const r of [...rows].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))) {
+      if (out.has(r.subject_id)) continue;
+      out.set(r.subject_id, { runId: r.id, state: r.state, reason: r.state === "resolved" ? null : r.reason, updatedAt: new Date(Date.parse(r.updated_at)).toISOString() });
+    }
+  }
+  return out;
 }
