@@ -7,7 +7,7 @@ import { loadEnv } from "../../../env.js";
 import { createSupabaseRecorder, expectOrgScoped, type SupabaseRecorder } from "../../../testing/supabaseRecorder.js";
 import { closeTestServer } from "../../../testing/httpServer.js";
 import { postgrestFixture } from "../../../testing/postgrestFixture.js";
-import { checkRepairStore, draftRepairWorkOrder, recordFleetpalIds } from "./repairWorkOrders.js";
+import { checkRepairStore, draftRepairWorkOrder, recordFleetpalIds, REPAIR_WORK_ORDER_LIST_LIMIT } from "./repairWorkOrders.js";
 
 /**
  * `/api/maintenance/repair-work-orders` through the real mount (REPAIR-WORKER-PLAN D-RW24, D-RW25, RW-W2): who
@@ -173,6 +173,22 @@ describe("the list", () => {
     expect(o.draftedBy).toEqual({ kind: "user", name: "Morgan Shop" });
     expectOrgScoped(rec, ORG, EXEMPT);
   });
+
+  it("a newer order waiting for approval is listed even behind a full page of older orders FleetPal holds (audit W#5)", async () => {
+    const id = (n: number) => `40000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+    const held = Array.from({ length: REPAIR_WORK_ORDER_LIST_LIMIT }, (_, n) =>
+      order({ id: id(n), status: "in_fleetpal", fleetpal_work_order_id: `wo-${n}`, created_at: new Date(Date.UTC(2026, 10, 1, 0, n)).toISOString() }),
+    );
+    seed({ orders: [...held, order({ created_at: "2026-12-09T15:00:00.000Z" })] });
+    const body = (await (await call("/", "auditor")).json()) as RepairWorkOrderListResponse;
+    const waiting = body.orders.filter((o) => o.status === "awaiting_approval");
+    expect(waiting.map((o) => o.id)).toEqual([ORDER]);
+    // The held ones come newest first, at most a page of them.
+    const inFleetpal = body.orders.filter((o) => o.status === "in_fleetpal");
+    expect(inFleetpal).toHaveLength(REPAIR_WORK_ORDER_LIST_LIMIT);
+    expect(inFleetpal[0]!.id).toBe(id(REPAIR_WORK_ORDER_LIST_LIMIT - 1));
+    expectOrgScoped(rec, ORG, EXEMPT);
+  });
 });
 
 describe("FleetPal's three fields and the bill file (D-RW33, 0742)", () => {
@@ -235,6 +251,63 @@ describe("FleetPal's three fields and the bill file (D-RW33, 0742)", () => {
       repairPriorityClass: "EMERGENCY",
     });
     expect(rpcArgs("draft_repair_work_order")[0]!.p_input).toMatchObject({ priority: null, repair_priority_class: "EMERGENCY", started: null });
+  });
+});
+
+describe("submit, cancel and note (audit W#7)", () => {
+  it("are the approver's acts: refused to a viewer without the permission before any function is called", async () => {
+    seed();
+    expect((await post(`/${ORDER}/submit`, "auditor", { version: 3 })).status).toBe(403);
+    expect((await post(`/${ORDER}/cancel`, "auditor", { version: 3 })).status).toBe(403);
+    expect((await post(`/${ORDER}/note`, "auditor", { version: 3, note: "Called the shop" })).status).toBe(403);
+    expect(rpcArgs("act_on_repair_work_order")).toHaveLength(0);
+  });
+
+  it("submits a draft as the person, at the version the screen saw, and audits it", async () => {
+    seed({ rpc: { act_on_repair_work_order: { id: ORDER, status: "awaiting_approval", version: 4 } } });
+    const res = await post(`/${ORDER}/submit`, "manager", { version: 3 });
+    expect(res.status).toBe(200);
+    expect(rpcArgs("act_on_repair_work_order")).toEqual([
+      { p_org: ORG, p_actor: MANAGER, p_run: null, p_id: ORDER, p_version: 3, p_action: "submitted", p_payload: {} },
+    ]);
+    expect(audits()).toEqual([expect.objectContaining({ action: "repair_work_order.submitted", entity_id: ORDER })]);
+    expectOrgScoped(rec, ORG, EXEMPT);
+  });
+
+  it("an incomplete draft's submit is 0737's RW004, answered 422 in words", async () => {
+    seed({ rpc: { act_on_repair_work_order: { error: { code: "RW004", message: "missing_value: every job line needs its VMRS component" } } } });
+    const res = await post(`/${ORDER}/submit`, "manager", { version: 3 });
+    expect(res.status).toBe(422);
+    expect(JSON.stringify(await res.json())).toContain("Every job line needs its VMRS component");
+    expect(audits()).toEqual([]);
+  });
+
+  it("cancels with or without a reason, keeping one when given", async () => {
+    seed({ rpc: { act_on_repair_work_order: { id: ORDER, status: "cancelled", version: 4 } } });
+    expect((await post(`/${ORDER}/cancel`, "manager", { version: 3 })).status).toBe(200);
+    expect((await post(`/${ORDER}/cancel`, "manager", { version: 3, reason: " Duplicate of the shop's own order " })).status).toBe(200);
+    expect(rpcArgs("act_on_repair_work_order").map((a) => [a.p_action, a.p_payload])).toEqual([
+      ["cancelled", {}],
+      ["cancelled", { reason: "Duplicate of the shop's own order" }],
+    ]);
+    expect(audits().map((a) => (a.meta as Record<string, unknown>).reason)).toEqual([null, "Duplicate of the shop's own order"]);
+  });
+
+  it("an order FleetPal already holds cannot be cancelled: 0754's RW003 is a 409", async () => {
+    seed({ rpc: { act_on_repair_work_order: { error: { code: "RW003", message: "invalid_action: work order x is already open in FleetPal, so it cannot be cancelled" } } } });
+    expect((await post(`/${ORDER}/cancel`, "manager", { version: 3 })).status).toBe(409);
+  });
+
+  it("a note needs words; it is kept in 0737's event, and the audit log says only that one was left", async () => {
+    seed();
+    expect((await post(`/${ORDER}/note`, "manager", { version: 3, note: "  " })).status).toBe(400);
+    expect(rpcArgs("act_on_repair_work_order")).toHaveLength(0);
+    seed({ rpc: { act_on_repair_work_order: { id: ORDER, status: "awaiting_approval", version: 4 } } });
+    expect((await post(`/${ORDER}/note`, "manager", { version: 3, note: "Shop says Thursday" })).status).toBe(200);
+    expect(rpcArgs("act_on_repair_work_order")[0]).toMatchObject({ p_action: "note", p_payload: { note: "Shop says Thursday" } });
+    const audit = audits()[0]!;
+    expect(audit.action).toBe("repair_work_order.noted");
+    expect(JSON.stringify(audit.meta)).not.toContain("Thursday");
   });
 });
 

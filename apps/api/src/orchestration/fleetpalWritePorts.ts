@@ -63,8 +63,9 @@ export function repairOrderPort(admin: SupabaseClient): RepairOrderPort {
 /**
  * `BillFilePort` over lane B's `readBillBytes` (D-RW35). A source this org does not hold, or bytes whose SHA-256 no
  * longer matches the row, read as NO file: the write then stops `bill_file_missing` before anything is sent, because
- * a FleetPal invoice must carry exactly the file the approver saw. A storage failure is not "no file" — it throws, so
- * the run retries rather than settling on a fact that is only an outage.
+ * a FleetPal invoice must carry exactly the file the approver saw. A storage failure is not "no file" — it throws, and
+ * lane F's `read360` turns any throw from a port into `ReadFailed`: `retry_later` before a write, `unconfirmed` after
+ * one, never a refusal (audit 2026-12-09 F#4 — this comment said "retries" before that was true).
  */
 export function billFilePort(admin: SupabaseClient): BillFilePort {
   return {

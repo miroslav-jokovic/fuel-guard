@@ -1,4 +1,5 @@
 # syntax=docker/dockerfile:1.7
+ARG NODE_VERSION=26
 #
 # It lives here, not at the repository root, because Railway builds any root `Dockerfile` it finds
 # in place of railway.json's NIXPACKS builder: #1716 put it at the root and every Railway deploy of
@@ -17,7 +18,9 @@
 #              RUN_SCHEDULERS_IN_PROCESS), never from a different image.
 #   console  — platform console (railway.admin.json): apps/admin built, apps/admin-api started.
 #
-# Node 22 (.nvmrc), not 24: the 24.10 worker thread drops the tsx loader in production only.
+# Node from .nvmrc: NODE_VERSION below must equal it (`pnpm lint:node-version`, in CI's gates). It was pinned to
+# 22 while the servers started through tsx (Node 24.10's worker thread dropped the tsx loader in production only);
+# since PH-12 they run compiled JavaScript, and on 2026-12-09 every machine moved to Node 26 (LTS to 2029-04-30).
 #
 # The office SPA inlines its VITE_* values at build time (import.meta.env), and staging and
 # production point at different Supabase projects — so `app` is built once PER ENVIRONMENT with build
@@ -26,11 +29,12 @@
 # records the runtime-config change that would make it hold for both. VITE_* values are public by
 # design (they ship to every browser); no secret is ever a build argument.
 
-FROM node:22-bookworm-slim AS source
+FROM node:${NODE_VERSION}-bookworm-slim AS source
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=true
-RUN corepack enable
 WORKDIR /app
 COPY . .
+# pnpm at the exact version package.json's `packageManager` names. Not corepack: Node 25+ no longer bundles it.
+RUN npm install --global --no-fund --no-audit "$(node -p "require('./package.json').packageManager")"
 # railway's `pnpm install --frozen-lockfile --prod=false`, filtered to what a server runs: the driver
 # app (Expo/React Native) is imported by nothing here and roughly doubles the install.
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
@@ -94,6 +98,6 @@ USER node
 WORKDIR /app/apps/admin-api
 # admin-api's own default port; Railway injects PORT, and the server's compose file will too.
 EXPOSE 8090
-# The compiled console API (PH-12), with the app target's flags. Node itself, never pnpm: pnpm as a
-# non-root user would try to download itself through corepack on every start.
+# The compiled console API (PH-12), with the app target's flags. Node itself, never pnpm: the
+# container needs no package manager to start.
 CMD ["node", "--conditions=silvicom-server", "--enable-source-maps", "dist-server/index.js"]

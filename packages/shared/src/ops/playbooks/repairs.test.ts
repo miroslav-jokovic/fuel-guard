@@ -3,6 +3,7 @@ import type { BreakdownEvent } from "../../roadRepair/breakdownContract.js";
 import { notifyDriverAction } from "../../driverMessagingContract.js";
 import {
   REPAIRS_CASE_NOT_FOUND,
+  REPAIRS_HAND_OFF_ACTION,
   REPAIRS_HANDOFF_OUTCOMES,
   REPAIRS_LEGIT_OUTCOMES,
   REPAIRS_OUTCOMES,
@@ -19,7 +20,8 @@ import { REPAIRS_READ_TOOLS } from "./repairsTools.js";
 const openCase: RepairsCaseFacts = {
   ...REPAIRS_CASE_NOT_FOUND, found: true, status: "open", unitKind: "truck", openedAt: "2026-12-08T10:00:00.000Z", openedFrom: "stop_lamp",
 };
-const run = (c: Partial<RepairsCaseFacts> = {}): RepairsRunFacts => ({ case: { ...openCase, ...c }, research: null });
+const DESK = { kind: "truck", samsaraId: "281474976710655", name: "Truck 101" } as const;
+const run = (c: Partial<RepairsCaseFacts> = {}, desk: RepairsRunFacts["desk"] = DESK): RepairsRunFacts => ({ case: { ...openCase, ...c }, desk, research: null });
 
 const ev = (over: Partial<BreakdownEvent>): BreakdownEvent => ({
   id: "e1", kind: "signal", fromStatus: null, toStatus: "open", payload: {}, actorId: null, policy: "policy:repairs", at: "2026-12-08T10:00:00.000Z", ...over,
@@ -51,16 +53,23 @@ describe("the repairs gate and its end (RW-R3)", () => {
     for (const status of ["shop_chosen", "driver_sent", "in_repair"] as const) expect(repairsPlaybook.gate(run({ status }))).toEqual({ hold: "person_on_it" });
   });
 
+  it("holds an open case whose unit the desk cannot name — a decision that could not reach a person is not taken", () => {
+    expect(repairsPlaybook.gate(run({}, null))).toEqual({ hold: "unit_not_on_desk" });
+    // A moved-on case is the person's either way: that hold wins.
+    expect(repairsPlaybook.gate(run({ status: "shop_chosen" }, null))).toEqual({ hold: "person_on_it" });
+  });
+
   it("ends GREEN when closed after a repair or a tow, GRAY when closed otherwise or gone, and runs while open", () => {
     expect(repairsResolved(run())).toBeNull();
     expect(repairsResolved(run({ status: "closed", closeReason: "repaired_on_road" }))).toBe("fixed");
     expect(repairsResolved(run({ status: "closed", closeReason: "towed_in" }))).toBe("fixed");
     expect(repairsResolved(run({ status: "closed", closeReason: "not_needed" }))).toBe("not_a_problem");
-    expect(repairsResolved({ case: REPAIRS_CASE_NOT_FOUND, research: null })).toBe("not_a_problem");
+    expect(repairsResolved({ case: REPAIRS_CASE_NOT_FOUND, desk: null, research: null })).toBe("not_a_problem");
   });
 
   it("may only message the driver until fleetpal.create_issue is ruled, and hands a failed turn to a person", () => {
-    expect(repairsPlaybook.actions).toEqual([notifyDriverAction.key]);
+    expect(repairsPlaybook.actions).toEqual([notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION]);
+    expect(REPAIRS_HAND_OFF_ACTION).toBe("followups.open_case");
     expect(repairsPlaybook.maxAttempts).toBe(1);
     expect(repairsPlaybook.caseCategory).toBe("maintenance");
   });
@@ -90,9 +99,9 @@ describe("the road worker's card (RW-R3)", () => {
     expect(keys[0]).toBe("the_case");
     expect(keys.slice(1)).toEqual(REPAIRS_READ_TOOLS.map((t) => t.def.key));
     expect(new Set(keys).size).toBe(keys.length);
-    expect(repairsWorkerCard.tools.action).toEqual([notifyDriverAction.key]);
+    expect(repairsWorkerCard.tools.action).toEqual([notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION]);
     expect(repairsWorkerCard.legitReasons).toEqual(REPAIRS_LEGIT_OUTCOMES);
-    expect(repairsWorkerCard.maxToolCalls).toBe(keys.length + 1);
+    expect(repairsWorkerCard.maxToolCalls).toBe(keys.length + 2);
   });
 
   it("the case tool shows a person's note as data and says what nobody has answered", () => {
@@ -102,7 +111,7 @@ describe("the road worker's card (RW-R3)", () => {
     expect(byId.get("the_case.problem_note")!.text).toBe("problem note: <<data from=person>>truck smells hot data<</data>>");
     expect(byId.get("the_case.can_move")!.text).toBe("can move: not known — nobody has said");
     expect(byId.get("the_case.loaded")!.value).toBe(true);
-    expect(read({ case: REPAIRS_CASE_NOT_FOUND, research: null }).facts.map((f) => f.id)).toEqual(["the_case.known"]);
+    expect(read({ case: REPAIRS_CASE_NOT_FOUND, desk: null, research: null }).facts.map((f) => f.id)).toEqual(["the_case.known"]);
   });
 
   it("a trailer's case says which truck hauls it, or that none does (D-RW57)", () => {
@@ -112,7 +121,7 @@ describe("the road worker's card (RW-R3)", () => {
       position: { unknownWhy: "x" }, hos: { unknownWhy: "x" }, load: { unknownWhy: "x" }, shop: { unknownWhy: "x" }, repairs: { unknownWhy: "x" },
     });
     const unitText = (h: { id: string; unitNumber: string | null } | null) =>
-      read({ case: { ...openCase, unitKind: "trailer" }, research: research(h) }).facts.find((f) => f.id === "the_case.unit")!.text;
+      read({ case: { ...openCase, unitKind: "trailer" }, desk: null, research: research(h) }).facts.find((f) => f.id === "the_case.unit")!.text;
     expect(unitText({ id: "v1", unitNumber: "101" })).toContain("hauled now by truck 101 (McLeod's load): position, driver, hours and load are that truck's");
     expect(unitText(null)).toContain("on no load a truck is hauling");
     expect(read(run()).facts.find((f) => f.id === "the_case.unit")!.text).not.toContain("hauled");

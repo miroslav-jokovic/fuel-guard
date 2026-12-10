@@ -149,7 +149,7 @@ for (const [col, val] of [
 ok("⚠ an open row cannot be turned into a duplicate later", (await upd(open.id, "state='duplicate', settled_at=now()")) === "RB004");
 ok("the run id is set once the run opens", (await upd(open.id, "run_id=gen_random_uuid()")) === null);
 
-// ── 0755: a file intake refused is recorded without a source, and only ever ends with a person ────────
+// ── 0761: a file intake refused is recorded without a source, and only ever ends with a person ────────
 const refused = async ({ org = ORG, msg, c, why = "too_small" }) =>
   one(`select * from record_refused_repair_bill_mail($1,'shop@example.test',$2,'2026-12-02T15:00:00Z','logo.png',$3,$4)`,
     [org, msg, sha(c), why]);

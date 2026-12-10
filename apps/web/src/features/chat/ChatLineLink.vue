@@ -44,7 +44,7 @@ function place(): string | null {
           <span class="truncate text-sm font-medium text-ink">{{ line.sender_name ?? "Someone" }} <span v-if="place()" class="font-normal text-ink-muted">in {{ place() }}</span></span>
           <time class="shrink-0 text-2xs tabular-nums text-ink-tertiary" :datetime="line.created_at">{{ chatRowTime(line.created_at) }}</time>
         </span>
-        <span class="mt-0.5 line-clamp-2 block text-sm break-words text-ink-secondary">
+        <span class="mt-0.5 line-clamp-2 block text-sm wrap-anywhere text-ink-secondary">
           <ChatBody :body="line.body ?? ''" :viewer-id="viewerId" />
         </span>
       </span>

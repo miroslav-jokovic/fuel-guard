@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { z } from "zod";
 import { AD_HOOK_FAMILIES, AD_SCENE_FAMILIES, figuresIn, normaliseForQuote, type PictureReading } from "@silvicom/shared";
-import { recordingSchema, type EvalWorker } from "../evalKit.js";
+import { recordingSchema, type EvalWorker } from "../../../../lib/evalKit.js";
 import { SWIPE_READER_PROMPT_VERSION, buildPictureRequest, describeTool } from "./swipeReader.js";
 
 /**

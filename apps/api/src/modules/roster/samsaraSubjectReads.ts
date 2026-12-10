@@ -149,3 +149,26 @@ export async function readSharedLoginSamsaraIds(admin: SupabaseClient, orgId: st
   if (error) throw new Error(`drivers (shared logins): ${error.message}`);
   return new Set(((data ?? []) as { samsara_driver_id: string }[]).map((d) => d.samsara_driver_id));
 }
+
+/**
+ * The other direction, for one unit: its Samsara id and number by its roster id — the key a playbook's follow-up case
+ * is opened on (`follow_ups.subject_samsara_id`, 0653), for a playbook whose subject is a roster row (the road worker's
+ * breakdown case, REPAIR-WORKER-PLAN D-RW67's R#2). Null when the org holds no such unit; `samsaraId` null when the
+ * unit was never matched to Samsara.
+ */
+export async function readUnitSamsaraId(
+  admin: SupabaseClient,
+  orgId: string,
+  unit: { kind: "truck" | "trailer"; id: string },
+): Promise<{ samsaraId: string | null; unitNumber: string | null } | null> {
+  if (unit.kind === "truck") {
+    const { data, error } = await admin.from("vehicles").select("samsara_vehicle_id, unit_number").eq("org_id", orgId).eq("id", unit.id).maybeSingle();
+    if (error) throw new Error(`vehicles: ${error.message}`);
+    const v = data as { samsara_vehicle_id: string | null; unit_number: string | null } | null;
+    return v ? { samsaraId: v.samsara_vehicle_id?.trim() || null, unitNumber: v.unit_number?.trim() || null } : null;
+  }
+  const { data, error } = await admin.from("trailers").select("samsara_asset_id, unit_number").eq("org_id", orgId).eq("id", unit.id).maybeSingle();
+  if (error) throw new Error(`trailers: ${error.message}`);
+  const t = data as { samsara_asset_id: string | null; unit_number: string | null } | null;
+  return t ? { samsaraId: t.samsara_asset_id?.trim() || null, unitNumber: t.unit_number?.trim() || null } : null;
+}

@@ -120,7 +120,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
 
       - name: Decide what ships
         id: plan
@@ -346,7 +346,7 @@ jobs:
       - uses: actions/setup-node@v4
         if: needs.plan.outputs.mode == 'nightly' || needs.plan.outputs.mode == 'hotfix'
         with:
-          node-version: 22
+          node-version-file: .nvmrc
       - name: Supabase Auth settings as declared
         if: needs.plan.outputs.mode == 'nightly' || needs.plan.outputs.mode == 'hotfix'
         env:
@@ -578,7 +578,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
       - uses: actions/download-artifact@v4
         continue-on-error: true
         with:

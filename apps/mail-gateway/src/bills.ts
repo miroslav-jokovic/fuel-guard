@@ -18,7 +18,22 @@ import type { GraphGet } from "./graphClient.js";
  * canonical mime, never the sender's declaration: mail clients send PDFs as `application/octet-stream`.
  *
  * Every refusal is counted, never logged with a name: the log carries counts only (§6 Logs).
+ *
+ * ── A FILE NOT STORED ENDS THE PAGE (audit M#1/M#8, ruled 2026-12-09) ─────────────────────────────────
+ * The page's cursor is saved after the page (mailbox.ts), so a message whose file was not stored must stop that save,
+ * or the message is never read again and the bill is lost without anybody seeing it. Two causes:
+ *   · the store passed the login's 15 s (57014) — the file was never written;
+ *   · the cycle's deadline passed before the file was fetched, checked before EACH file, not only before each page:
+ *     a page of several 25 MB bills could otherwise run past Lambda's 50 s, and a killed cycle never calls `end`.
+ * Both throw `BillPageUnfinished`; `readFolder` ends the page without saving its cursor and the next minute reads it
+ * again. Re-reading is safe: a file already stored is a no-op (0738, `unique (org_id, internet_message_id, sha256)`).
+ * A refused file (23514: type or size) is a verdict on the file, not on the run, and does not stop the page.
  */
+
+/** This page cannot be finished this minute; its cursor must not move. */
+export class BillPageUnfinished extends Error {
+  constructor(readonly reason: "timed_out" | "deadline") { super(`bill page unfinished: ${reason}`); this.name = "BillPageUnfinished"; }
+}
 
 export interface BillCounts { bill_messages_read: number; bill_files_stored: number; bill_files_skipped: number; bill_files_timed_out: number }
 
@@ -28,6 +43,9 @@ export interface BillDeps {
   cycle: string;
   allowed: ReadonlySet<string>;
   billMailboxes: ReadonlySet<string>;
+  now: () => Date;
+  /** Epoch ms after which no new file is fetched. */
+  deadline: number;
 }
 
 // Graph's docs show both spellings: "microsoft.graph.fileAttachment" in the list example (message-list-attachments)
@@ -50,6 +68,7 @@ export async function readBillMessage(mailbox: string, msg: Record<string, unkno
       counts.bill_files_skipped++;
       continue;
     }
+    if (d.now().getTime() > d.deadline) throw new BillPageUnfinished("deadline");
     const bytes = await d.graph.bytes(graphUrl({ shape: "bill_attachments", mailbox, messageId, attachmentId }, d.allowed, opts), INTAKE_LIMITS.maxBytes);
     const format = bytes === "too_large" || bytes.byteLength === 0 ? null : sniffFormat(bytes.subarray(0, SNIFF_BYTES));
     if (bytes === "too_large" || !format) { counts.bill_files_skipped++; continue; }
@@ -59,7 +78,7 @@ export async function readBillMessage(mailbox: string, msg: Record<string, unkno
       });
       if (r.stored) counts.bill_files_stored++;
     } catch (e) {
-      if (e instanceof AttachmentTimedOut) { counts.bill_files_timed_out++; continue; }
+      if (e instanceof AttachmentTimedOut) { counts.bill_files_timed_out++; throw new BillPageUnfinished("timed_out"); }
       if (!(e instanceof AttachmentRefused)) throw e;
       counts.bill_files_skipped++;
     }

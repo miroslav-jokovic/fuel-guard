@@ -1,4 +1,4 @@
--- RW-B5a (REPAIR-WORKER-PLAN; lane B audit finding B#2, MAIN ruling 2026-12-09, migration 0755 reserved for lane B): a
+-- RW-B5a (REPAIR-WORKER-PLAN; lane B audit finding B#2, MAIN ruling 2026-12-09, migration 0761 reserved for lane B): a
 -- mailed file that document intake REFUSES is recorded in the bills ledger and goes to a person, instead of being
 -- retried in the mail inbox for ever.
 --
@@ -56,7 +56,7 @@ alter table public.repair_bill_mails add constraint repair_bill_mails_refused_ou
   );
 
 comment on column public.repair_bill_mails.intake_refusal is
-  '0755 (lane B audit B#2): document intake''s refusal code for a file it would not read (INTAKE_REFUSALS keys); set exactly when document_source_id is null, at insert, never changed. The row ends handed_off with reason intake_refused (or is a duplicate).';
+  '0761 (lane B audit B#2): document intake''s refusal code for a file it would not read (INTAKE_REFUSALS keys); set exactly when document_source_id is null, at insert, never changed. The row ends handed_off with reason intake_refused (or is a duplicate).';
 
 -- ── the guard: 0743's, with the refusal among the columns that name the file ────────────────────────
 create or replace function public.guard_repair_bill_mails()
