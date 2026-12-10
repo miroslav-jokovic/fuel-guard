@@ -1,4 +1,4 @@
--- 0761 — two more of Samsara's cycle fields, beside the four clocks the board already keeps
+-- 0767 — two more of Samsara's cycle fields, beside the four clocks the board already keeps
 -- (DISPATCH-WORKERS-PLAN DSW-S2a, O12, E48, RES-3).
 --
 -- ── WHY ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -24,6 +24,6 @@ alter table public.driver_hos_clocks
   add column if not exists cycle_started_at timestamptz;
 
 comment on column public.driver_hos_clocks.cycle_tomorrow_ms is
-  '0761 (DSW-S2a, O12): Samsara clocks.cycle.cycleTomorrowDurationMs verbatim — cycle time at the start of tomorrow; null = not sent or not read yet.';
+  '0767 (DSW-S2a, O12): Samsara clocks.cycle.cycleTomorrowDurationMs verbatim — cycle time at the start of tomorrow; null = not sent or not read yet.';
 comment on column public.driver_hos_clocks.cycle_started_at is
-  '0761 (DSW-S2a, O12): Samsara clocks.cycle.cycleStartedAtTime — when the current cycle began; null = not sent or not read yet.';
+  '0767 (DSW-S2a, O12): Samsara clocks.cycle.cycleStartedAtTime — when the current cycle began; null = not sent or not read yet.';
