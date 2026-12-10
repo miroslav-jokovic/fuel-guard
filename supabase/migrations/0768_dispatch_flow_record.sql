@@ -1,4 +1,4 @@
--- 0766 — the dispatch workers' flow record: three tables of `loads`, read and written by nothing yet
+-- 0768 — the dispatch workers' flow record: three tables of `loads`, read and written by nothing yet
 -- (DISPATCH-WORKERS-PLAN DSW-F1; D-DSW16, D-DSW18, D-DSW19, D-DSW46, D-DSW75, D-DSW95, D-DSW98).
 --
 -- ── WHAT IT IS ──────────────────────────────────────────────────────────────────────────────────────
@@ -72,7 +72,7 @@ create index if not exists dispatch_unit_runs_flow_run_idx on public.dispatch_un
 create index if not exists dispatch_unit_runs_org_unit_idx on public.dispatch_unit_runs (org_id, flow_key, unit_key, created_at desc);
 alter table public.dispatch_unit_runs enable row level security;
 comment on table public.dispatch_unit_runs is
-  'DSW-F1 (0766, D-DSW19/75): one row per dispatch flow unit run — name, version, input and output hashes, the ids it read, its answer and time; metadata only. Append-only, partitioned by month, kept. Service-role only.';
+  'DSW-F1 (0768, D-DSW19/75): one row per dispatch flow unit run — name, version, input and output hashes, the ids it read, its answer and time; metadata only. Append-only, partitioned by month, kept. Service-role only.';
 
 -- The ops engine's append-only rule (0691), which names the table it refused: one rule, not a copy.
 drop trigger if exists dispatch_unit_runs_append_only on public.dispatch_unit_runs;
@@ -98,7 +98,7 @@ create table if not exists public.dispatch_unit_payloads (
 create index if not exists dispatch_unit_payloads_org_stored_idx on public.dispatch_unit_payloads (org_id, stored_at);
 alter table public.dispatch_unit_payloads enable row level security;
 comment on table public.dispatch_unit_payloads is
-  'DSW-F1 (0766, D-DSW46/75): a dispatch unit''s input or output by value, once per flow run, referred to by sha256 from dispatch_unit_runs; kept days, purged by dataRetention. Service-role only.';
+  'DSW-F1 (0768, D-DSW46/75): a dispatch unit''s input or output by value, once per flow run, referred to by sha256 from dispatch_unit_runs; kept days, purged by dataRetention. Service-role only.';
 
 -- ─── Postings (purged after the source's days) ──────────────────────────────────────────────────────
 
@@ -116,4 +116,4 @@ create table if not exists public.dispatch_postings (
 create index if not exists dispatch_postings_org_read_idx on public.dispatch_postings (org_id, read_at);
 alter table public.dispatch_postings enable row level security;
 comment on table public.dispatch_postings is
-  'DSW-F1 (0766, D-DSW9/75): one row per load posting per read, referred to by id from dispatch_unit_runs; kept the source''s days. No writer until DSW-S0. Service-role only.';
+  'DSW-F1 (0768, D-DSW9/75): one row per load posting per read, referred to by id from dispatch_unit_runs; kept the source''s days. No writer until DSW-S0. Service-role only.';
