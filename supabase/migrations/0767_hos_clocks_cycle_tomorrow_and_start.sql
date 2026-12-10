@@ -18,6 +18,7 @@
 -- old code meets new schema unharmed. The collector starts writing them in the NEXT merge (lint:migration-ordering),
 -- and until a poll writes a row, null means "not read yet", never "no time left".
 -- Rollback: drop the two columns.
+-- raw-access-waiver: this migration adds two columns to the samsara module's own raw table; it reads no row of it.
 
 alter table public.driver_hos_clocks
   add column if not exists cycle_tomorrow_ms bigint,
