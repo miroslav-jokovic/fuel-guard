@@ -32,7 +32,7 @@ module:
 ## Checked
 
 `uncoveredLoads.test.ts`, 4 tests:
-- only uncovered loads, with listed stops in order and their charge;
+- only uncovered loads, with listed stops in order, and no price read;
 - the filters the reads apply;
 - `truncated` at the cap;
 - a failed read throws.
