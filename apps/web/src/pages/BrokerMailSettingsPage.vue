@@ -7,7 +7,6 @@ import {
   BROKER_MAIL_BACKUP_MIN,
   BROKER_MAIL_REASON_LABELS,
   brokerMailSettingsSchema,
-  formatDisplayDate,
   formatDisplayDateTime,
   type BrokerMailMailbox,
 } from "@silvicom/shared";
@@ -108,7 +107,8 @@ const readingFacts = computed<Fact[]>(() => {
     { label: "Email bodies", value: g.bodyReading ? "Read for a load number, never kept" : "Not opened" },
     { label: "Last read", value: formatDisplayDateTime(g.lastCycleAt) },
     // 0741 (D-BMR16): the secret sign-in's end — every mailbox stops being read then, and nothing else says so (M#6b).
-    ...(g.readingStopsAt ? [{ label: "Mail reading stops on", value: `${formatDisplayDate(g.readingStopsAt)} — unless the owner renews it` }] : []),
+    // A moment, not a day (the database refuses cycles from that instant), so it is shown on the reader's clock.
+    ...(g.readingStopsAt ? [{ label: "Mail reading stops on", value: `${formatDisplayDateTime(g.readingStopsAt)} — unless the owner renews it` }] : []),
   ];
 });
 const gatewayWord = computed(() => GATEWAY_WORDS[gateway.value?.state ?? "unknown"] ?? GATEWAY_WORDS.unknown!);

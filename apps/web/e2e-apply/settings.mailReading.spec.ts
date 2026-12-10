@@ -46,6 +46,8 @@ async function stub(page: Page) {
     const url = new URL(route.request().url());
     if (url.origin === ORIGIN && !url.pathname.startsWith("/api/")) return route.continue();
     if (url.pathname === "/api/broker-mail/admin") return route.fulfill({ json: ADMIN });
+    // The measure week's report is not this spec's: it answers as unavailable, and that card shows its own error.
+    if (url.pathname === "/api/broker-mail/week") return route.fulfill({ status: 503, json: { error: "not in this spec" } });
     if (url.pathname === "/api/me") return route.fulfill({ json: { fullName: "E2E Admin", surfaces: {}, permissions: null } });
     if (url.pathname === "/rest/v1/org_modules") return route.fulfill({ json: ["dispatch", "maintenance"].map((module_key) => ({ module_key, enabled: true, config: {} })) });
     if (url.origin === ORIGIN || url.pathname.startsWith("/rest/v1/")) return route.fulfill({ json: [] });
@@ -59,7 +61,8 @@ test("Mail reading says the day all reading stops, and words 'not approved' the 
   const s = await stub(page);
   await page.goto("/settings/broker-mail");
   await expect(page.getByText("Mail reading stops on")).toBeVisible();
-  await expect(page.getByText("01/15/2027 — unless the owner renews it")).toBeVisible();
+  // The moment is on the reader's clock (CI's is UTC), so only the day and the words are pinned.
+  await expect(page.getByText(/^01\/15\/2027 \d{1,2}:\d{2} [AP]M — unless the owner renews it$/)).toBeVisible();
   const added = page.locator("section[aria-labelledby='mr-added']");
   await expect(added).toContainText("shop@carrier-e2e.test");
   await expect(added).toContainText("Not approved");
@@ -70,8 +73,13 @@ test("Mail reading says the day all reading stops, and words 'not approved' the 
 
   const dir = process.env.MAIL_READING_SHOTS;
   if (dir) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.reload();
+    await expect(page.getByText("Mail reading stops on")).toBeVisible();
     await page.screenshot({ path: `${dir}/mail-reading-desk.png`, fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    await expect(page.getByText("Mail reading stops on")).toBeVisible();
     await page.screenshot({ path: `${dir}/mail-reading-phone.png`, fullPage: true });
   }
 });
