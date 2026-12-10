@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createSupabaseRecorder, expectOrgScoped } from "../../../testing/supabaseRecorder.js";
-import { fileAlreadySettled, openBillMails, readBillMail, settleBillMailHandedOff } from "./billLedger.js";
+import { fileAlreadySettled, markBillMailFailed, openBillMails, readBillMail, settleBillMailHandedOff, stampBillMailRun } from "./billLedger.js";
 import { billUnitSubject } from "./billUnitSubject.js";
 
 // RW-B4: the bills worker's ledger reads and its one write, and the unit → desk subject read (D-RW49). Invented ids throughout (the repository is public).
@@ -70,5 +70,26 @@ describe("the bill's truck or trailer, as the desk keys it (D-RW49)", () => {
     expect(await billUnitSubject(unlinked.client, ORG, "fp-unit-3")).toBeNull();
     const noSamsara = createSupabaseRecorder({ tables: { fleetpal_units: [{ vehicle_id: "veh-2", trailer_id: null }], vehicles: [{ samsara_vehicle_id: null, unit_number: "T-9" }] } });
     expect(await billUnitSubject(noSamsara.client, ORG, "fp-unit-4")).toBeNull();
+  });
+});
+
+describe("the run's stamp and a used-up bill (lane B audit B#6)", () => {
+  it("stamps the run only on an open row of the one org", async () => {
+    const rec = createSupabaseRecorder({ tables: { repair_bill_mails: [] } });
+    await stampBillMailRun(rec.client, ORG, "bm-1", "run-1");
+    const q = rec.forTable("repair_bill_mails")[0]!;
+    expect(rec.writtenRows("repair_bill_mails")).toEqual([{ run_id: "run-1" }]);
+    expect(q.filters()).toEqual(expect.arrayContaining([{ col: "id", val: "bm-1" }, { col: "state", val: ["received", "failed"] }]));
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("marks failed only a received row, with why and how many runs", async () => {
+    const rec = createSupabaseRecorder({ tables: { repair_bill_mails: [] } });
+    await markBillMailFailed(rec.client, ORG, "bm-1", "3 runs ended without an outcome", 3, new Date("2026-12-09T15:00:00Z"));
+    expect(rec.writtenRows("repair_bill_mails")).toEqual([
+      { state: "failed", error: "3 runs ended without an outcome", attempts: 3, last_tried_at: "2026-12-09T15:00:00.000Z" },
+    ]);
+    expect(rec.forTable("repair_bill_mails")[0]!.filters()).toEqual(expect.arrayContaining([{ col: "state", val: "received" }]));
+    expectOrgScoped(rec, ORG);
   });
 });

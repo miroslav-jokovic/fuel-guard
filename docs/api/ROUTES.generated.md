@@ -7,12 +7,12 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 
 | What a token may do | Routes |
 |---|---:|
-| within its scopes | 610 |
+| within its scopes | 611 |
 | any signed-in token | 46 |
 | full-access only | 354 |
 | refused | 18 |
 | not by token | 95 |
-| **all** | **1123** |
+| **all** | **1124** |
 
 - **within its scopes** — the route asks for sections; a token's Read/Write grid narrows them.
 - **any signed-in token** — no section or role gate in front of the route; the handler may still decide.
@@ -382,7 +382,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | PUT | `/api/surface-access/user` | `role[admin]` `step-up` | full-access only · confirmed action |
 | GET | `/api/surface-access/user/:userId` | `role[admin]` | full-access only |
 
-## Every route (1123)
+## Every route (1124)
 
 | Method | Path | Gates | Token |
 |---|---|---|---|
@@ -1346,6 +1346,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/recruitment/wording` | `section(recruitment/view)` | within its scopes |
 | POST | `/api/recruitment/wording` | `section(settings/manage)` | within its scopes |
 | POST | `/api/repair-shops/:id/claims` | `module` `anySection(dispatch/manage | maintenance/manage)` | within its scopes |
+| POST | `/api/repair-shops/adopt` | `module` `anySection(dispatch/manage | maintenance/manage)` | within its scopes |
 | GET | `/api/reports/anomalies.csv` | `section(settings/view)` | within its scopes |
 | GET | `/api/reports/detection-metrics` | `section(settings/view)` | within its scopes |
 | POST | `/api/reports/digest` | `section(settings/view)` `section(settings/manage)` | within its scopes |
