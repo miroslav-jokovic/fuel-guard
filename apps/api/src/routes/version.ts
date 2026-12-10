@@ -8,7 +8,13 @@ import { getSchemaStatus } from "../lib/schemaVersion.js";
 import { getMaintenanceHealth, maintenanceHealthy } from "../lib/maintenanceHealth.js";
 import { getReleaseVersion } from "../lib/releaseVersion.js";
 import { getSchedulerHealth, laneHealthy } from "../lib/schedulerHealth.js";
-import { getDbBackupHealth, getStorageBackupHealth, storageBackupHealthy } from "../modules/org/index.js";
+import {
+  getDbBackupHealth,
+  getRetentionHealth,
+  getStorageBackupHealth,
+  retentionHealthy,
+  storageBackupHealthy,
+} from "../modules/org/index.js";
 import { getPushHealth, getRealtimeHealth, pushHealthy, realtimeHealthy } from "../modules/messaging/index.js";
 import { stepUpReadiness } from "../envAuth.js";
 import { gatewayHealthy, getGatewayHealth } from "../modules/broker-mail/index.js";
@@ -43,6 +49,9 @@ import { gatewayHealthy, getGatewayHealth } from "../modules/broker-mail/index.j
  * And since BROKER-MAIL-READER-PLAN §6 (2026-11-24), whenever the broker-mail gateway is switched on and its
  * heartbeat stopped, or the canary mailbox opened and switched it off (`mailGateway`, with the commit it runs —
  * modules/broker-mail/gatewayHealth.ts). A gateway nobody switched on is `off`, which is healthy.
+ * And since DSW-F0 (2026-12-09), whenever a table whose rows must not outlive their window has a row that does
+ * (`retention`, modules/org/retentionHealth.ts: a source's terms or an owner's ruling, D-DSW75). `none` — no such
+ * table yet — is healthy.
  *
  * `GET /api/version/ready` is the same verdict as an HTTP STATUS — 200 when `ok`, 503 when not — for
  * an external uptime monitor that can only read a status code (D-RLY5). `/healthz` cannot be that:
@@ -53,7 +62,7 @@ export function versionRouter(): Router {
   const router = Router();
 
   const read = async (env: Parameters<typeof getSchemaStatus>[0] & Parameters<typeof stepUpReadiness>[0]) => {
-    const [schema, maintenance, schedulers, storageBackup, dbBackup, realtime, webPush, version, mailGateway] = await Promise.all([
+    const [schema, maintenance, schedulers, storageBackup, dbBackup, realtime, webPush, version, mailGateway, retention] = await Promise.all([
       getSchemaStatus(env),
       getMaintenanceHealth(env),
       getSchedulerHealth(env),
@@ -63,6 +72,7 @@ export function versionRouter(): Router {
       getPushHealth(env),
       getReleaseVersion(),
       getGatewayHealth(env),
+      getRetentionHealth(env),
     ]);
     const stepUp = stepUpReadiness(env);
     const ok =
@@ -74,8 +84,9 @@ export function versionRouter(): Router {
       realtimeHealthy(realtime.state) &&
       pushHealthy(webPush.state) &&
       gatewayHealthy(mailGateway.state) &&
+      retentionHealthy(retention.state) &&
       stepUp === "ready";
-    return { schema, maintenance, schedulers, storageBackup, dbBackup, realtime, webPush, version, mailGateway, stepUp, ok };
+    return { schema, maintenance, schedulers, storageBackup, dbBackup, realtime, webPush, version, mailGateway, retention, stepUp, ok };
   };
 
   router.get(
@@ -83,7 +94,7 @@ export function versionRouter(): Router {
     asyncHandler(async (req, res) => {
       const { env } = getAppLocals(req);
       const build = getBuildInfo();
-      const { schema, maintenance, schedulers, storageBackup, dbBackup, realtime, webPush, version, mailGateway, stepUp, ok } =
+      const { schema, maintenance, schedulers, storageBackup, dbBackup, realtime, webPush, version, mailGateway, retention, stepUp, ok } =
         await read(env);
       res.setHeader("Cache-Control", "no-store");
       res.json({
@@ -110,6 +121,7 @@ export function versionRouter(): Router {
         realtime,
         webPush,
         mailGateway,
+        retention,
         stepUp,
         ok,
       });
@@ -120,7 +132,8 @@ export function versionRouter(): Router {
     "/ready",
     asyncHandler(async (req, res) => {
       const { env } = getAppLocals(req);
-      const { schema, maintenance, schedulers, storageBackup, dbBackup, realtime, webPush, mailGateway, stepUp, ok } = await read(env);
+      const { schema, maintenance, schedulers, storageBackup, dbBackup, realtime, webPush, mailGateway, retention, stepUp, ok } =
+        await read(env);
       res.setHeader("Cache-Control", "no-store");
       // The body names what failed, for the person who opens the alert; the status is the verdict.
       res.status(ok ? 200 : 503).json({
@@ -134,6 +147,7 @@ export function versionRouter(): Router {
         realtime: realtime.state,
         webPush: webPush.state,
         mailGateway: mailGateway.state,
+        retention: retention.state,
         stepUp,
       });
     }),

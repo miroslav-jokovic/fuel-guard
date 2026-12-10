@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   dbBackup: vi.fn(),
   realtime: vi.fn(),
   mailGateway: vi.fn(),
+  retention: vi.fn(),
 }));
 vi.mock("./schemaVersion.js", () => ({ getSchemaStatus: mocks.schema }));
 vi.mock("./maintenanceHealth.js", async (importOriginal) => ({
@@ -48,7 +49,14 @@ vi.mock("../modules/broker-mail/gatewayHealth.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../modules/broker-mail/gatewayHealth.js")>()),
   getGatewayHealth: mocks.mailGateway,
 }));
+// The eighth (modules/org/retentionHealth.ts, DSW-F0): a table whose rows must not outlive their window. `none` —
+// no table carries the flag — unless a case says otherwise.
+vi.mock("../modules/org/retentionHealth.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../modules/org/retentionHealth.js")>()),
+  getRetentionHealth: mocks.retention,
+}));
 const GATEWAY_OFF = { state: "off", commit: null, lastCycleAt: null };
+const RETENTION_NONE = { state: "none", tables: [] };
 const BACKUP_OFF = { state: "off", lastSucceededAt: null };
 const REALTIME_PENDING = { state: "pending", lastProbeAt: null, latencyMs: null, sendFailures24h: null };
 const LANES_HELD = [
@@ -132,6 +140,7 @@ describe("GET /api/version folds maintenance into ok", () => {
     mocks.dbBackup.mockResolvedValue(BACKUP_OFF);
     mocks.realtime.mockResolvedValue(REALTIME_PENDING);
     mocks.mailGateway.mockResolvedValue(GATEWAY_OFF);
+    mocks.retention.mockResolvedValue(RETENTION_NONE);
   });
 
   const read = async () => (await (await fetch(`${baseUrl}/api/version`)).json()) as {
@@ -189,6 +198,17 @@ describe("GET /api/version folds maintenance into ok", () => {
     }
   });
 
+  it("is NOT ok when a table that must keep up holds a row past its window, or cannot be read (DSW-F0)", async () => {
+    mocks.maintenance.mockResolvedValue(health("ok"));
+    for (const [state, ok] of [["none", true], ["ok", true], ["behind", false], ["unknown", false]] as const) {
+      mocks.retention.mockResolvedValue({ state, tables: [] });
+      const body = (await (await fetch(`${baseUrl}/api/version`)).json()) as { ok: boolean; retention: { state: string } };
+      expect([state, body.ok, body.retention.state]).toEqual([state, ok, state]);
+      const ready = (await (await fetch(`${baseUrl}/api/version/ready`)).json()) as { retention: string };
+      expect(ready.retention).toBe(state);
+    }
+  });
+
   it("is NOT ok when the mail gateway's heartbeat stopped or the canary switched it off, and stays ok while it is off or running", async () => {
     mocks.maintenance.mockResolvedValue(health("ok"));
     for (const [state, ok] of [["off", true], ["ok", true], ["stale", false], ["stopped", false], ["unknown", false]] as const) {
@@ -239,6 +259,7 @@ describe("GET /api/version/ready — the same verdict as a status code, for an e
     mocks.storageBackup.mockResolvedValue(BACKUP_OFF);
     mocks.realtime.mockResolvedValue(REALTIME_PENDING);
     mocks.mailGateway.mockResolvedValue(GATEWAY_OFF);
+    mocks.retention.mockResolvedValue(RETENTION_NONE);
   });
 
   it("answers 200 and names every input when everything is healthy", async () => {
@@ -287,6 +308,7 @@ describe("GET /api/version folds step-up readiness into ok (Q-AD41 (b))", () => 
     mocks.storageBackup.mockResolvedValue(BACKUP_OFF);
     mocks.realtime.mockResolvedValue(REALTIME_PENDING);
     mocks.mailGateway.mockResolvedValue(GATEWAY_OFF);
+    mocks.retention.mockResolvedValue(RETENTION_NONE);
   });
 
   it("is NOT ok when step-up cannot work, names the setting, and /ready answers 503", async () => {
