@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { publishBlockers, type TrainingAssignmentRow, type TrainingLessonSummary, type TrainingVersionSummary } from "@silvicom/shared";
-import { chapterAt, clock, lessonCell, parseClock, questionsPerSegment, reachLabel, standing, withChapter, workingVersion } from "./trainingRows";
+import { chapterAt, clock, heldTextLine, lessonCell, parseClock, questionsPerSegment, reachLabel, sendResultLine, standing, withChapter, workingVersion } from "./trainingRows";
 
 const FULL = [0, 1].flatMap((chapter) => [0, 1, 2].flatMap((point) => [{ chapter, point }, { chapter, point }]));
 const version = (over: Partial<TrainingVersionSummary>): TrainingVersionSummary => ({
@@ -68,7 +68,7 @@ describe("how a driver gets the link (D-TR11)", () => {
 describe("where a sent training stands", () => {
   const row = (over: Partial<TrainingAssignmentRow>): TrainingAssignmentRow => ({
     id: "a", driverId: "d", driverName: "Ana", recipientPhone: null, courseId: "c", courseTitle: "Act I", sentAt: "2026-11-20T10:00:00Z", lastSentVia: "email",
-    dueOn: null, firstOpenedAt: null, completedAt: null, revokedAt: null, lessons: [], ...over,
+    textHeldUntil: null, textNote: null, dueOn: null, firstOpenedAt: null, completedAt: null, revokedAt: null, lessons: [], ...over,
   });
   it("puts cancelled and finished ahead of a due date, and reads the due date as a calendar day", () => {
     expect(standing(row({ revokedAt: "x", completedAt: "y" }), "2026-11-25")).toBe("cancelled");
@@ -86,5 +86,26 @@ describe("where a sent training stands", () => {
   it("counts questions per stop for the Videos table", () => {
     expect(questionsPerSegment(version({}))).toBe("6 · 6");
     expect(questionsPerSegment(version({ questions: [] }))).toBe("—");
+  });
+});
+
+describe("what a send says, kept on the page (0769, owner 2026-12-10)", () => {
+  const at = (iso: string) => `[${iso}]`;
+  it("says when a held text goes, instead of handing the office a link", () => {
+    expect(sendResultLine({ via: "held", ok: true, detail: null, heldUntil: "2026-12-10T19:00:00Z" }, at)).toBe(
+      "Text waits for texting hours where they are. It goes by itself at [2026-12-10T19:00:00Z].",
+    );
+  });
+  it("keeps the reason a text did not go beside how the link went instead", () => {
+    expect(sendResultLine({ via: "copy", ok: true, detail: "They replied STOP to our texts, so this was not texted.", heldUntil: null }, at)).toBe(
+      "You send the link. They replied STOP to our texts, so this was not texted.",
+    );
+    expect(sendResultLine({ via: "sms", ok: true, detail: null, heldUntil: null }, at)).toBe("Text");
+    expect(sendResultLine({ via: "copy", ok: false, detail: null, heldUntil: null }, at)).toBe("Not sent");
+  });
+  it("puts a held text's time, or the reason the last one did not go, on the Progress row", () => {
+    expect(heldTextLine({ textHeldUntil: "2026-12-10T19:00:00Z", textNote: null }, at)).toBe("Text goes at [2026-12-10T19:00:00Z]");
+    expect(heldTextLine({ textHeldUntil: null, textNote: "They replied STOP to our texts." }, at)).toBe("They replied STOP to our texts.");
+    expect(heldTextLine({ textHeldUntil: null, textNote: null }, at)).toBeNull();
   });
 });

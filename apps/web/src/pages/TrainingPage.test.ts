@@ -156,8 +156,8 @@ describe("TrainingPage › removing", () => {
 describe("TrainingPage › Send to drivers", () => {
   it("leaves archived drivers off, and hands the office a link only for the driver it must reach itself", async () => {
     const out: TrainingSendOutcome[] = [
-      { driverId: "d1", assignmentId: "a1", via: "copy", ok: true, detail: null, link: "https://360.example.test/t/aaaaaaaaaaaaaaaaaaaaaaaa" },
-      { driverId: "d2", assignmentId: "a2", via: "email", ok: true, detail: null, link: null },
+      { driverId: "d1", assignmentId: "a1", via: "copy", ok: true, detail: null, link: "https://360.example.test/t/aaaaaaaaaaaaaaaaaaaaaaaa", heldUntil: null },
+      { driverId: "d2", assignmentId: "a2", via: "email", ok: true, detail: null, link: null, heldUntil: null },
     ];
     state.sendReturns = out;
     const { w } = await mountPage("/training?view=send");
@@ -226,7 +226,7 @@ describe("TrainingPage › Progress", () => {
     state.assignments = [
       {
         id: "ap", driverId: null, driverName: "Jordan Reyes", recipientPhone: "+13125550188", courseId: "c1", courseTitle: "Act I", sentAt: "2026-11-27T15:00:00Z", lastSentVia: "copy",
-        dueOn: null, firstOpenedAt: null, completedAt: null, revokedAt: null, lessons: [],
+        textHeldUntil: null, textNote: null, dueOn: null, firstOpenedAt: null, completedAt: null, revokedAt: null, lessons: [],
       },
     ];
     const { w } = await mountPage("/training?view=progress");
@@ -239,7 +239,7 @@ describe("TrainingPage › Progress", () => {
 
   const a = (o: Partial<TrainingAssignmentRow>): TrainingAssignmentRow => ({
     id: "a1", driverId: "d1", driverName: "Marko Petrovic", recipientPhone: null, courseId: "c1", courseTitle: "Act I", sentAt: "2026-11-20T15:00:00Z", lastSentVia: "copy",
-    dueOn: null, firstOpenedAt: null, completedAt: null, revokedAt: null,
+    textHeldUntil: null, textNote: null, dueOn: null, firstOpenedAt: null, completedAt: null, revokedAt: null,
     lessons: [{ lessonId: "l1", title: "Following distance", status: "rewatch", watchedMs: 0, durationMs: 1, firstTry: { correct: 2, total: 3 }, tries: [2, 0, 0], fast: 0, attempts: 2 }], ...o,
   });
 
@@ -260,7 +260,7 @@ describe("TrainingPage › Progress for one driver (Q-SB5)", () => {
   it("opens Progress on the driver a link names by id — not every name holding theirs, nor a phone recipient", async () => {
     const row = (id: string, driverId: string | null, driverName: string): TrainingAssignmentRow => ({
       id, driverId, driverName, recipientPhone: driverId ? null : "+13125550188", courseId: "c1", courseTitle: "Act I",
-      sentAt: "2026-11-20T15:00:00Z", lastSentVia: "copy", dueOn: null, firstOpenedAt: null, completedAt: null, revokedAt: null, lessons: [],
+      sentAt: "2026-11-20T15:00:00Z", lastSentVia: "copy", textHeldUntil: null, textNote: null, dueOn: null, firstOpenedAt: null, completedAt: null, revokedAt: null, lessons: [],
     });
     state.assignments = [row("a1", "d1", "Ana Petrovic"), row("a2", "d2", "Anabel Ruiz"), row("a3", null, "Ana P.")];
     const { w } = await mountPage(`/training?${new URLSearchParams(trainingProgressToQuery({ driverIds: ["d1"] }))}`);
