@@ -178,6 +178,15 @@ export function trailerTireHandoffs(standings: readonly TrailerAirStanding[]): T
 }
 
 /**
+ * A truck hand-off is made however old its newest reading (MAIN's audit ruling on T1#3, 2026-12-09: a parked truck's
+ * flat is still a flat), so the summary always says when the tire last reported — the shop reads its age, nothing
+ * hides it. UTC, because this pure function has no org zone; the instant is in `facts.lastAt` for a reader that has one.
+ */
+function lastRead(at: TireHandoffFacts[string] | undefined): string {
+  return typeof at === "string" && Number.isFinite(Date.parse(at)) ? `Last read ${new Date(Date.parse(at)).toISOString().slice(0, 16).replace("T", " ")} UTC.` : "Last read: unknown.";
+}
+
+/**
  * The one sentence the shop is shown, owned here so no reader claims more than the data says: "refill never
  * finishes" is a lamp, valve or wiring fault OR a leak too big for the system, and the data cannot tell which
  * (study §8), so it never says "leak".
@@ -186,11 +195,11 @@ export function tireHandoffSummary(h: TireHandoff): string {
   const f = h.facts;
   switch (h.kind) {
     case "truck_flat":
-      return `A tire reads flat (${f.positions}).`;
+      return `A tire reads flat (${f.positions}). ${lastRead(f.lastAt)}`;
     case "truck_air_loss":
-      return `A tire is ${Math.round(Number(f.lossNow ?? f.peak ?? 0) * 100)}% below the truck's other tires (${f.positions}); the line for telling the shop is ${Math.round(TIRE_TEXT_LOSS * 100)}%.`;
+      return `A tire is ${Math.round(Number(f.lossNow ?? f.peak ?? 0) * 100)}% below the truck's other tires (${f.positions}); the line for telling the shop is ${Math.round(TIRE_TEXT_LOSS * 100)}%. ${lastRead(f.lastAt)}`;
     case "truck_dead_sensor_after_tire_job":
-      return `A tire sensor stopped reporting after a tire job (${f.positions}; job opened ${String(f.tireJobAt).slice(0, 10)}): check the sensor was refitted.`;
+      return `A tire sensor stopped reporting after a tire job (${f.positions}; job opened ${String(f.tireJobAt).slice(0, 10)}): check the sensor was refitted. ${lastRead(f.lastAt)}`;
     case "trailer_leak":
       return `The trailer's tires lose air while it is parked: over ${f.days} days its tire inflation system took a median of ${f.refillMedianMin} minutes to refill after hook-up (${f.refillsFinished} refills).`;
     case "trailer_refill_never_finishes":
