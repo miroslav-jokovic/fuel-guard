@@ -18,12 +18,12 @@
 // chronic leak is a signal on the trailer's ONE case (D-RW43), never a second case.
 //
 // ── SWITCHED OFF (as `detector.ts`) ───────────────────────────────────────────────────────────────────────────
-// Writes only when the `repairs` mode is `act` for the unit and `roadrepair` is on; below `act` it counts what it
-// would have opened. Off reads nothing past the switches. A truck hand-off is judged on its truck. A TRAILER
-// hand-off is judged on the trailer's own id, which no truck list holds, so only the owner's fleet-wide act
-// (`pilotAll`) reaches it: the roster exports no reader from a trailer's id to its paired truck, and that pairing
-// is the one the tire world found stale on 11 of 88 trailers (tires/world.ts, 12-04). Trailer cases are in any case
-// switched on only after a week of production `trailer_air_days` (D-RW42 order, step 4).
+// Writes only when the detectors' `repairs_cases` mode is `act` for the unit and `roadrepair` is on; below `act` it counts what it
+// would have opened. Off reads nothing past the switches. A truck hand-off is judged on its truck; a TRAILER
+// hand-off on its hauling truck, or on its own id (`pilotAll` only) when no truck hauls it — `detector.ts`'s one
+// rule (`haulingJudge`, audit R#4), never the GPS pairing the tire world found stale on 11 of 88 trailers
+// (tires/world.ts, 12-04). Trailer cases are in any case switched on only after a week of production
+// `trailer_air_days` (D-RW42 order, step 4).
 import {
   REPAIRS_POLICY,
   TIRE_DEAD_AFTER_JOB_MS,
@@ -34,12 +34,12 @@ import {
   type TireSignalEpisode,
   type TrailerAirStanding,
 } from "@silvicom/shared";
-import { modeOfUnit, type BreakdownSignalInput, type BreakdownSignalRefusal, type BreakdownSignalResult, type RepairsDetectorDeps } from "./detector.js";
+import { haulingJudge, modeOfUnit, type BreakdownSignalInput, type BreakdownSignalRefusal, type BreakdownSignalResult, type RepairsDetectorDeps } from "./detector.js";
 
 /** The episode kinds a hand-off can come from (tireHandoff.ts): flat and air_loss, and dead_sensor after a job. */
 export const TIRE_HANDOFF_EPISODE_KINDS = ["flat", "air_loss", "dead_sensor"] as const;
 
-export interface TireDetectorDeps extends Pick<RepairsDetectorDeps, "readSwitches" | "roadrepairOn"> {
+export interface TireDetectorDeps extends Pick<RepairsDetectorDeps, "readSwitches" | "roadrepairOn" | "readHaulingTrucks"> {
   /** Open episodes of `TIRE_HANDOFF_EPISODE_KINDS` (samsara `readTireSignals`). */
   readOpenEpisodes(orgId: string, now: Date): Promise<TireSignalEpisode[]>;
   /** When the shop opened a tire job on each truck (tire playbook `readTruckTireJobs`). */
@@ -86,8 +86,9 @@ export async function detectTireHandoffs(d: TireDetectorDeps, orgId: string, now
 
   const handoffs = await readTireHandoffs(d, orgId, now);
   const out = { ...empty(null), handoffs: handoffs.length };
+  const judgeOn = haulingJudge(d, orgId);
   for (const h of handoffs) {
-    if (judge(h.unit.kind === "truck" ? h.unit.vehicleId : h.unit.trailerId) !== "act") {
+    if (judge(await judgeOn(h.unit.kind === "truck" ? { kind: "truck", vehicleId: h.unit.vehicleId } : { kind: "trailer", trailerId: h.unit.trailerId })) !== "act") {
       out.wouldOpen += 1;
       continue;
     }

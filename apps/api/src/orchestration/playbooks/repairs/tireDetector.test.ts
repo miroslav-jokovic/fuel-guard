@@ -33,7 +33,7 @@ const standing = (over: Partial<TrailerAirStanding> = {}): TrailerAirStanding =>
 } as TrailerAirStanding);
 
 /** A door that behaves like 0740 + 0746 by key: a key seen before (open or closed case) writes nothing. */
-function fake(world: { episodes?: TireSignalEpisode[]; standings?: TrailerAirStanding[]; jobs?: Map<string, string[]>; sw?: Partial<OpsSwitches>; roadrepair?: boolean }) {
+function fake(world: { episodes?: TireSignalEpisode[]; standings?: TrailerAirStanding[]; jobs?: Map<string, string[]>; hauling?: Map<string, string>; sw?: Partial<OpsSwitches>; roadrepair?: boolean }) {
   const seen = new Set<string>();
   const calls = { reads: [] as string[], door: [] as Array<{ orgId: string; policy: string; input: BreakdownSignalInput }>, jobs: [] as unknown[] };
   const deps: TireDetectorDeps = {
@@ -42,6 +42,7 @@ function fake(world: { episodes?: TireSignalEpisode[]; standings?: TrailerAirSta
     readOpenEpisodes: async (o) => { calls.reads.push(`episodes:${o}`); return world.episodes ?? []; },
     readTrailerStandings: async (o) => { calls.reads.push(`standings:${o}`); return world.standings ?? []; },
     readTireJobs: async (o, ids, from, to) => { calls.jobs.push({ o, ids, from, to }); return world.jobs ?? new Map(); },
+    readHaulingTrucks: async (o) => { calls.reads.push(`hauling:${o}`); return world.hauling ?? new Map(); },
     openFromSignal: async (orgId, policy, input) => {
       calls.door.push({ orgId, policy, input });
       const key = `${input.signal.source_kind}/${input.signal.source_id}`;
@@ -141,7 +142,14 @@ describe("repairs tire detector (RW-R1t)", () => {
     expect(rr.calls.reads).toEqual([`switches:${ORG}`, `module:${ORG}`]);
   });
 
-  it("⚠ a trailer is judged on its own id: only the owner's fleet-wide act reaches it, never a truck pilot list", async () => {
+  it("⚠ R#4: a trailer hauled by a pilot truck is judged on that truck; a holdout or outside hauling truck keeps it out", async () => {
+    const hauled = fake({ standings: [standing()], hauling: new Map([[TRAILER, TRUCK]]), sw: { pilotAll: false, pilotVehicleIds: [TRUCK] } });
+    expect(await detectTireHandoffs(hauled.deps, ORG, NOW)).toMatchObject({ opened: 1, wouldOpen: 0 });
+    const outside = fake({ standings: [standing()], hauling: new Map([[TRAILER, "veh-outside"]]), sw: { pilotAll: false, pilotVehicleIds: [TRUCK] } });
+    expect(await detectTireHandoffs(outside.deps, ORG, NOW)).toMatchObject({ opened: 0, wouldOpen: 1 });
+  });
+
+  it("⚠ a trailer no truck hauls is judged on its own id: only the owner's fleet-wide act reaches it, never a truck pilot list", async () => {
     const listed = fake({ standings: [standing()], sw: { pilotAll: false, pilotVehicleIds: [TRUCK] } });
     expect(await detectTireHandoffs(listed.deps, ORG, NOW)).toMatchObject({ wouldOpen: 1, opened: 0 });
     const truckListed = fake({ episodes: [ep({})], sw: { pilotAll: false, pilotVehicleIds: [TRUCK] } });
@@ -168,7 +176,7 @@ describe("repairs tire detector (RW-R1t)", () => {
       },
       rpc: { org_module_enabled: true, open_breakdown_as_policy: { id: "bd-1", created: true, recorded: true } },
     });
-    const deps = repairsTireReaders(rec.client, { readSwitches: async (o: string, key: string) => { expect([o, key]).toEqual([ORG, "repairs"]); return switches(); } });
+    const deps = repairsTireReaders(rec.client, { readSwitches: async (o: string, key: string) => { expect([o, key]).toEqual([ORG, "repairs_cases"]); return switches(); } });
     expect(await detectTireHandoffs(deps, ORG, NOW)).toMatchObject({ handoffs: 1, opened: 1 });
     const door = rec.rpcs().filter((c) => c.fn === "open_breakdown_as_policy");
     expect(door).toEqual([{ fn: "open_breakdown_as_policy", args: { p_org: ORG, p_policy: "policy:repairs", p_input: {

@@ -27,6 +27,12 @@ import { truckFaultCodeSchema, type TruckFaultCode } from "../../truckFaultCodes
 /** The playbook these detectors belong to, and the principal they write under (AI-NATIVE §10). */
 export const REPAIRS_PLAYBOOK_KEY = "repairs";
 export const REPAIRS_POLICY = policyPrincipal(REPAIRS_PLAYBOOK_KEY);
+/**
+ * The detectors' own switch (audit R#3, `repairsCases.ts`): whether they open cases at all. Separate from
+ * `repairs`, the worker's, so automatic cases can be on while the worker's driver texts stay in Shadow. The cases
+ * they open are still `policy:repairs`'s — the switch is the detectors', the case the road worker's.
+ */
+export const REPAIRS_CASES_KEY = "repairs_cases";
 
 /**
  * 0740's detector origins — the values of `breakdowns_detector_origin_is_policy`. Held equal to that CHECK by
