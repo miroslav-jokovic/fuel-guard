@@ -30,6 +30,8 @@ export {
 } from "./breakdowns.js";
 // RW-R3b's read half (D-RW55, D-RW60): proposed FleetPal issues and a person's approval, over 0753's door.
 export { approveBreakdownIssue, readProposedBreakdownIssues, type ProposedBreakdownIssue } from "./breakdownIssues.js";
+// RW-R4 (D-RW78, BLACK Q8 a): lane W's approve route records a 360 order's approval on its breakdown (0772).
+export { linkRepairWorkOrder, type BreakdownWorkOrderLinked } from "./breakdownWorkOrderLink.js";
 // S8a (Q-DA3 (a)): the driver's report, through the same doors.
 export { reportBreakdownFromDriver } from "./driverReport.js";
 // RS6 (RW-S1b): the repair search. Callers outside this module use `orchestration/repairShopSearch.ts`'s

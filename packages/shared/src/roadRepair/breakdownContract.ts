@@ -98,8 +98,11 @@ export interface BreakdownSummary {
 
 export interface BreakdownEvent {
   id: string;
-  /** `signal` (0740) is a detector's event — never a person's act, so it is not in `BREAKDOWN_ACTIONS`. */
-  kind: "opened" | "signal" | BreakdownAction;
+  /**
+   * `signal` (0740) is a detector's event — never a person's act, so it is not in `BREAKDOWN_ACTIONS`.
+   * `linked_repair_work_order` (0772) is written only by its own door when a person approves a 360 order for the case.
+   */
+  kind: "opened" | "signal" | BreakdownAction | "linked_repair_work_order";
   fromStatus: BreakdownStatus | null;
   toStatus: BreakdownStatus;
   payload: Record<string, unknown>;
