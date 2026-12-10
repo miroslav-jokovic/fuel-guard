@@ -69,6 +69,7 @@ const order = (o: Partial<RepairWorkOrderDto> = {}): RepairWorkOrderDto => ({
   approvedAt: null,
   approvedBy: null,
   fleetpalWorkOrderId: null,
+  fleetpalRun: null,
   createdAt: "2026-12-08T15:00:00.000Z",
   updatedAt: "2026-12-08T15:00:00.000Z",
   ...o,
