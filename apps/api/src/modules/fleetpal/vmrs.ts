@@ -1,4 +1,4 @@
-import { fleetpalVmrsComponentSchema } from "@silvicom/shared";
+import { fleetpalVmrsComponentSchema, paginated, type FleetpalComponentChoice } from "@silvicom/shared";
 import type { FleetpalClient } from "./client.js";
 import { FleetpalError } from "./errors.js";
 
@@ -113,6 +113,36 @@ export async function componentCodes(
     );
   }
   return out;
+}
+
+/** How many choices one search returns: a picker, not a browser of the tree. */
+export const COMPONENT_SEARCH_LIMIT = 25;
+
+/**
+ * Components whose words contain `text`, for a person picking a job line's component (BOARD YELLOW orders-v 2, lane
+ * W's picker). ONE page of FleetPal's own `search` (a case-insensitive substring match on `description`, per the
+ * vendor's spec), asked live every time and returned to the caller only — D-FP8 holds here exactly as above: this
+ * module imports no Supabase client. Each answer also warms the per-id cache, so the label beside the line the
+ * person picks needs no second round trip.
+ *
+ * Fewer than two characters asks nothing (the route's contract refuses them too). A failure is not hidden as an
+ * empty list — "no component matches" and "FleetPal did not answer" must read differently to the person typing — so
+ * it throws, and the route answers 502.
+ */
+export async function searchComponents(
+  client: FleetpalClient,
+  orgId: string,
+  text: string,
+  now: () => number = Date.now,
+): Promise<FleetpalComponentChoice[]> {
+  const q = text.trim();
+  if (q.length < 2) return [];
+  const query = new URLSearchParams({ search: q, limit: String(COMPONENT_SEARCH_LIMIT) });
+  const page = await client.get(`/v1/vmrs-components/?${query.toString()}`, paginated(fleetpalVmrsComponentSchema));
+  return page.results.map((c) => {
+    remember(orgId, c.id, { code: c.code, description: c.description }, now());
+    return { id: c.id, code: c.code, description: c.description, level: c.level };
+  });
 }
 
 function remember(orgId: string, id: string, label: ComponentLabel | null, at: number): void {

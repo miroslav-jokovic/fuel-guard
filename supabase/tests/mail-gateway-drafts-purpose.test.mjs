@@ -152,7 +152,12 @@ console.log("\nmail_gateway_drop_addition: an addition, nothing else");
 const can = async (role) => (await one(`select has_function_privilege($1, 'mail_gateway_drop_addition(uuid, uuid, text)', 'execute') x`, [role])).x;
 ok("service_role only — not the gateway, not a browser", await can("service_role") && !(await can("mail_gateway")) && !(await can("authenticated")) && !(await can("anon")));
 
-ok("the admin adds repair_bills on Ann's own (derived) address", !(await setMb("ann@carrier.com", ["repair_bills"])).error);
+// Since 0771 the set door refuses repair_bills on an address the roster derives (RED Q3, MAIN ruling 2026-12-09), so
+// the addition this door drops can only be a row written before 0771. It is seeded as that legacy row.
+ok("⚠ since 0771 the admin cannot add repair_bills on Ann's own (derived) address (22023)",
+  (await setMb("ann@carrier.com", ["repair_bills"])).error === "22023");
+await db.exec(`insert into mail_gateway_list (org_id, mailbox, kind, purposes, updated_by)
+  values ('${ORG}', 'ann@carrier.com', 'added', '{repair_bills}', '${U.adm}')`);
 ok("…and the list reads her for both", JSON.stringify((await list()).find((l) => l.mailbox === "ann@carrier.com")) ===
   JSON.stringify({ mailbox: "ann@carrier.com", purposes: ["broker_mail", "repair_bills"], derived: true }));
 let before = (await events()).length;

@@ -30,6 +30,7 @@ interface ConfigRow {
   canary_result: BrokerMailAdmin["gateway"]["canaryResult"];
   canary_checked_at: string | null;
   disabled_reason: string | null;
+  secret_sign_in_until: string | null;
 }
 interface MailboxRow {
   mailbox: string;
@@ -43,7 +44,7 @@ interface MailboxRow {
 export async function readBrokerMailAdmin(admin: SupabaseClient, env: Env, orgId: string): Promise<BrokerMailAdmin> {
   const [cfgRes, boxesRes, settings, roster, members, health, backups] = await Promise.all([
     admin.from("mail_gateway_config")
-      .select("org_id, enabled, body_reading, mail_domains, canary_result, canary_checked_at, disabled_reason")
+      .select("org_id, enabled, body_reading, mail_domains, canary_result, canary_checked_at, disabled_reason, secret_sign_in_until")
       .eq("org_id", orgId).limit(1),
     admin.from("mail_gateway_mailboxes").select("mailbox, owner_user_id, state, last_read_at, unlinked_at, last_probe_at").eq("org_id", orgId),
     readSettingsRow(admin, orgId),
@@ -94,6 +95,7 @@ export async function readBrokerMailAdmin(admin: SupabaseClient, env: Env, orgId
       canaryResult: cfg?.canary_result ?? null,
       canaryCheckedAt: cfg?.canary_checked_at ?? null,
       disabledReason: cfg?.disabled_reason ?? null,
+      readingStopsAt: cfg?.secret_sign_in_until ?? null,
     },
     mailboxes,
     added,

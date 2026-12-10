@@ -32,8 +32,8 @@ export interface BillArrival {
   sizeBytes: number;
   /** The file's SHA-256, hex — the database's on the way in, confirmed by intake's. */
   sha256: string;
-  /** The `document_sources` row intake made or found for these bytes. */
-  sourceId: string;
+  // No source id (audit M#9, 2026-12-09): for new bytes intake's id is a fresh UUID its job may fold into another
+  // source, so the opener finds the source by `sha256` (`sourceIdOfBytes`, D-DR12) and an id here would be a lie.
 }
 
 export type OpenRepairBillRun = (admin: SupabaseClient, env: Env, arrival: BillArrival) => Promise<{ ok: true } | { ok: false; error: string }>;
@@ -76,7 +76,7 @@ async function moveOne(admin: SupabaseClient, env: Env, orgId: string, row: Inbo
 
   const opened = await deps.open(admin, env, {
     orgId, mailbox: row.mailbox, internetMessageId: row.internet_message_id, receivedAt: row.received_at,
-    fileName: row.file_name, contentType: row.content_type, sizeBytes: row.size_bytes, sha256: out.sha256, sourceId: out.sourceId,
+    fileName: row.file_name, contentType: row.content_type, sizeBytes: row.size_bytes, sha256: out.sha256,
   });
   if (!opened.ok) return `open: ${opened.error}`;
 
