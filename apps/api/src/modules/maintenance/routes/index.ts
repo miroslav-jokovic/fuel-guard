@@ -23,6 +23,7 @@ import { printingRouter } from "./printing.js";
 import { scannersRouter } from "./scanners.js";
 import { fleetpalCostRouter } from "./fleetpalCost.js";
 import { fleetpalUnitsRouter } from "./fleetpalUnits.js";
+import { fleetpalComponentsRouter } from "./fleetpalComponents.js";
 import { shopSummaryRouter } from "./shopSummary.js";
 import { workOrderFilesRouter } from "./workOrderFiles.js";
 import { unitHubRouter } from "./unitHub.js";
@@ -107,6 +108,8 @@ router.use("/inventory/items", inventoryItemsRouter());
   // `modules/fleetpal`; this is the door a shop manager reaches it through, and its census is what
   // D-FP14 requires beside every per-unit cost figure F9 will print.
   router.use("/fleetpal", fleetpalUnitsRouter());
+  // The job-line component picker's live search (D-FP8: never stored) — see its header.
+  router.use("/fleetpal/components", fleetpalComponentsRouter());
 
   // Per-unit maintenance cost and its coverage bound (F9b). Mounted at the section root rather
   // than under `/fleetpal`, because `/units/:kind/:id/maintenance` is a question about OUR unit —
