@@ -2521,6 +2521,10 @@ async function main() {
         `insert into training_practice_runs (org_id, assignment_id, practice_id, task_no) ` +
         `select '${org}', (select id from training_assignments where org_id = '${org}' order by created_at desc limit 1), ` +
         `(select id from training_practices where org_id = '${org}' order by created_at desc limit 1), 0;`,
+      // 0769: a held text hangs off an assignment, which must be a driver's or a named number's (0663's rule).
+      training_held_texts: (org) => trainingAssignmentSeed(org) +
+        `insert into training_held_texts (org_id, assignment_id, not_before) ` +
+        `select '${org}', (select id from training_assignments where org_id = '${org}' order by created_at desc limit 1), now();`,
       mail_gateway_cursors: (org) =>
         `insert into mail_gateway_mailboxes (org_id, mailbox) values ('${org}', 'rls@example.com') on conflict do nothing;` +
         `insert into mail_gateway_cursors (org_id, mailbox, folder_id, folder_role, delta_link) ` +
