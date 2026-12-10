@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import {
   APPROVE_WORK_ORDERS_PERMISSION,
   type RepairStoreSearchResponse,
+  type RepairWorkOrderRunResponse,
   type RepairWorkOrderEdit,
   type RepairWorkOrderListResponse,
   type RepairWorkOrderStatus,
@@ -95,5 +96,14 @@ export function useRepairStoreSearch(q: Ref<string>) {
     enabled: computed(() => q.value.trim().length >= 2),
     queryFn: async () =>
       (await read(apiFetch<RepairStoreSearchResponse>(`${BASE}/stores?q=${encodeURIComponent(q.value.trim())}`), "Could not search the repair shops.")).stores,
+  });
+}
+
+/** What the worker did with one order (D-RW66): its newest run, step by step. Read only while its drawer is open. */
+export function useRepairWorkOrderRunQuery(id: Ref<string>) {
+  return useQuery({
+    queryKey: [...REPAIR_WORK_ORDERS_KEY, "run", id] as const,
+    enabled: computed(() => id.value !== ""),
+    queryFn: async () => read(apiFetch<RepairWorkOrderRunResponse>(`${BASE}/${id.value}/run`), "Could not load what the worker did."),
   });
 }
