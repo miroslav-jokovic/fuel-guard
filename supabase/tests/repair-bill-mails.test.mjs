@@ -149,6 +149,30 @@ for (const [col, val] of [
 ok("⚠ an open row cannot be turned into a duplicate later", (await upd(open.id, "state='duplicate', settled_at=now()")) === "RB004");
 ok("the run id is set once the run opens", (await upd(open.id, "run_id=gen_random_uuid()")) === null);
 
+// ── 0765: a hand-off names the Follow-ups case it went to ─────────────────────────────────────────────
+const followUp = async (org) => (await one(
+  `insert into follow_ups (org_id, rule_key, category, severity, subject_kind, subject_samsara_id, first_at, last_at)
+   values ($1, 'play:repair_bills', 'maintenance', 'normal', 'truck', 'unit-1', now(), now()) returning id`, [org])).id;
+const CASE = await followUp(ORG);
+const THEIR_CASE = await followUp(OTHER);
+const billA = await record({ msg: "<m5@example.test>", c: "1", src: await source(ORG, "1") });
+const billB = await record({ msg: "<m6@example.test>", c: "2", src: await source(ORG, "2") });
+ok("⚠ only a handed-off row names a case", (await upd(billA.id, "follow_up_id=$2", [CASE])) === "23514");
+ok("⚠ another organization's case is refused",
+  (await upd(billA.id, "state='handed_off', hand_off_reason='nothing_open', settled_at=now(), follow_up_id=$2", [THEIR_CASE])) === "RB005");
+ok("⚠ an unknown case is refused",
+  (await upd(billA.id, "state='handed_off', hand_off_reason='nothing_open', settled_at=now(), follow_up_id=$2",
+    ["00000000-0000-4000-8000-000000000000"])) === "RB005");
+ok("a hand-off names its case in the settling update",
+  (await upd(billA.id, "state='handed_off', hand_off_reason='nothing_open', settled_at=now(), follow_up_id=$2", [CASE])) === null);
+ok("a second bill on the same case names the same case",
+  (await upd(billB.id, "state='handed_off', hand_off_reason='no_match', settled_at=now(), follow_up_id=$2", [CASE])) === null);
+ok("⚠ the case a settled bill went to cannot change", (await upd(billA.id, "follow_up_id=null")) === "RB002");
+const onCase = await one(`select count(*)::int n from repair_bill_mails where org_id=$1 and follow_up_id=$2`, [ORG, CASE]);
+ok("the desk reads one line per bill on the case, neither overwriting the other", onCase.n === 2, JSON.stringify(onCase));
+ok("a hand-off without a case still settles (rows before 0765, or no case id recorded)",
+  (await one(`select follow_up_id from repair_bill_mails where id=$1`, [second.id])).follow_up_id === null);
+
 // ── no browser can touch any of it ─────────────────────────────────────────────────────────────────
 async function asClient(role, sql, params = []) {
   await db.exec("begin");
