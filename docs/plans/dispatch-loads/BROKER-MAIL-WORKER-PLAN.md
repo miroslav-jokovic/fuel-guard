@@ -1,5 +1,8 @@
 # Broker mail worker — the orchestrator answers broker mail, files revised RCs · 2026-12-09
 
+**Revised 2026-12-10: §11 rebuilds this as nine small workers and replaces D-BMW1, D-BMW9, part of D-BMW4 and §6's
+order.**
+
 Status: **APPROVED FOR BUILD 2026-12-09** (owner "go" after the audit in §10, on every recommendation in §8). BMW-1, BMW-2 and BMW-8 first. It replaces how the broker
 mail page and the reader work after the gateway went live (BROKER-MAIL-READER-PLAN D-BMR16, 2026-12-09), and
 it follows the orchestrator's rules (OPERATIONS-ORCHESTRATOR-PLAN v2: the AI chooses, the harness bounds it,
@@ -70,7 +73,7 @@ People see only what the worker could not finish.
 
 ## 4. Decisions
 
-**D-BMW1 — One worker, `broker_mail`, on the harness.** It uses the same playbook registry, settings
+**D-BMW1 (replaced by D-BMW20, 2026-12-10) — One worker, `broker_mail`, on the harness.** It uses the same playbook registry, settings
 (off / shadow / on), run ledger, cost cap and fallback as idling and repairs (D-ORC46–61). When the AI is
 down, the code steps still run (D-ORC54): kinds, matching and noise work, and asks stay `other`.
 
@@ -152,7 +155,7 @@ files stay append-only (D-LRC12).
 **D-BMW8 — Retention.** Envelopes 14 days (the week report and answered history). Text 7 days. Messages
 tied to an open lumper case are kept until the case closes. Cycle and cursor tables are unchanged.
 
-**D-BMW9 — Load-board offers are kept as a kind only.** They are not queued. Load Sources (LOAD-SOURCES
+**D-BMW9 (replaced by D-BMW23, 2026-12-10) — Load-board offers are kept as a kind only.** They are not queued. Load Sources (LOAD-SOURCES
 research) can read them later; nothing in this plan acts on an offer.
 
 **D-BMW10 — Replies are never sent by 360 in this plan.** The worker drafts and the dispatcher sends. Sending
@@ -237,6 +240,110 @@ Send anything to a broker; book or answer an offer; read a mailbox outside the o
 
 Owner: "go" on every recommendation, Q-BMW1–7.
 
+## 11. Rebuilt as small workers (2026-12-10)
+
+**Owner, 2026-12-10:** the feature should be smarter; the e-mail's text must be readable in 360; load offers must
+feed the dispatch agent; the page is confusing; the data must be organised and sorted; other features must be able to
+reuse it; and workers are built small, one job each. The longer goal (hundreds of workers, an orchestrator per
+department, a local AI server) is OPERATIONS-ORCHESTRATOR-PLAN §13, and this feature is its first chain.
+
+This section replaces D-BMW1 (one worker), the "only load e-mails" line of D-BMW4, D-BMW9 (offers kept as a kind
+only) and the order of steps in §6. The rest of the plan stands. Numbers start at 20, because other chats are
+adding to this plan.
+
+### 11.1 Measured, production, 2026-12-10 (last 7 days)
+
+| # | Fact | Number |
+|---|---|---|
+| F15 | Rows stored / distinct e-mails | 7,651 / 6,615: one e-mail to three dispatchers is three rows |
+| F16 | "Waiting" rows with one load | 737, for 197 loads |
+| F17 | ...whose load is already delivered or canceled | 545 (74 %) |
+| F18 | ...whose load is in transit or pending approval | 192 rows, 48 loads: the real queue, at most |
+| F19 | ...whose subject reads as a rate confirmation or tender | 457 (62 %) |
+| F20 | ...the word rules call `other` (no ask known) | 606 (82 %) |
+| F21 | "Needs a load" rows | 1,381 |
+| F22 | Offers recognised | about 1,100 rows |
+| F23 | More e-mails in `other` whose subject is shaped like an offer (a lane, "available load", "rate request") | about 1,150 distinct. A pattern's estimate, not a labelled count |
+| F24 | Offers with stored text | 0: text is kept only for `load` (0751) |
+| F25 | Texts stored for load e-mails | 338, shown nowhere. The panel still says "360 keeps no email text" |
+
+So the reader works, and the sorting does not. `thread_state = waiting` means "nobody replied", which is not the same
+as "a reply is needed".
+
+### 11.2 Decisions
+
+**D-BMW20 — Nine small workers, chained by records.** Each has one input record, one output record and one score.
+None calls another: it writes its row, and the next reads that row (OPERATIONS-ORCHESTRATOR-PLAN D-GROW3). Code does
+every job that has a right answer; AI does only the jobs that need reading or writing.
+
+| Worker | One job | Kind | Reads → writes | Scored by | Today |
+|---|---|---|---|---|---|
+| BM-W1 sorter | load, offer, document, notice or personal | code; AI reader when unclear | envelope → `message_kind` | share right on the corpus | code rules, weak (F23) |
+| BM-W2 load finder | which load | code | tokens, AI references → load | share linked; wrong links | built |
+| BM-W3 needs-reply checker | does a person still owe an answer | code | thread, load state → a reason | share of rows a dispatcher closes as "not for us" | new |
+| BM-W4 question reader | asks, urgency, references | AI reader | text → `broker_mail_reads` | D-BMW12's bars | built, off |
+| BM-W5 offer reader | the offered load's fields | AI reader | text → `mail_offers` | per-field accuracy | new |
+| BM-W6 document reader | the fields of a rate confirmation | AI reader | PDF → a typed record | per-field accuracy | new; built once with DISPATCH-WORKERS O1 |
+| BM-W7 reply writer | a draft from the load's facts | AI writer | load facts → draft | share sent unchanged | basic one built |
+| BM-W8 safety checker | refuse a wrong fact; flag an unknown sender | code | draft, sender → yes or why not | wrong facts let through | facts built, sender new |
+| BM-W9 reminder | one text per waiting load | code | BM-W3's answer → text | texts per load | built per e-mail, off |
+
+**D-BMW21 — "Needs a reply" is a rule with a reason (BM-W3).** A row is in the queue only when every line passes, and
+the line that removes it is stored:
+1. The latest message in the thread is the broker's.
+2. No mailbox has answered it. The same e-mail (`internet_message_id`) answered by one dispatcher closes every copy.
+3. It asks something. A rate confirmation with no question goes to Documents.
+4. The load still matters. In transit or pending: any ask counts. Delivered: only POD, detention, lumper or rate.
+   Canceled: none.
+
+An e-mail the rule cannot judge stays in the queue, marked "not sure". A hidden question costs more than an extra row.
+
+**D-BMW22 — Text is kept for load, offer and document e-mails, for 7 days.** Never for `personal` or for `other`. The
+sorter decides from sender and subject before any text is stored, so a personal e-mail's text is never written. The
+dispatcher whose mailbox it is, and holders of `dispatch.broker_mail_all`, read it in the panel as plain text: no
+images, no remote content, links shown as text.
+
+**D-BMW23 — An offer becomes a record (`mail_offers`), and the dispatch agent reads the record.** Fields: pickup and
+delivery place and window, equipment, weight, rate, the broker's own number, source message, when it was received,
+when it expires. A field the e-mail does not state is null, never guessed. Repeats (same broker, lane and pickup
+day) are one offer with a count. No sentence from the e-mail and no person's name is stored, so the record may
+outlive the 7-day text. `broker-mail` is the one writer; the dispatch module reads it through an exported reader, as
+one more `source_<name>` (RES-8). Nothing answers an offer (D-DSW13).
+
+**D-BMW24 — The page has three lists, on the existing Broker mail page** (D-ORC57: no new page).
+- **Needs reply:** one row per load, most urgent first: "Load 0139449 · ETA asked · 35 min".
+- **Offers:** one row per offer, sorted and filtered by lane, pickup day, equipment and rate; expired ones hidden.
+- **Documents:** rate confirmations and PODs, grouped by load.
+
+The side column shows the text, the load's live facts and the reply. An "I've got this" button puts a name on a row,
+so two dispatchers do not answer one broker. §5's design check applies.
+
+**D-BMW25 — Corrections are kept as labels from the first day.** "Not for us", "wrong load", "not an offer", and an
+edited draft each write one row: worker, version, what it said, what the person said. No e-mail text. It is what
+self-improvement learns from later (D-GROW6), and it cannot be collected afterwards.
+
+### 11.3 Steps (replaces §6's order; a step ships alone)
+
+| Step | What | Size | Needs |
+|---|---|---|---|
+| BMW-20 | Text in the panel; the "keeps no email text" line removed | S | — |
+| BMW-21 | BM-W3, duplicates joined, the queue by load (D-BMW21) | M | — |
+| BMW-22 | BM-W1: better rules, `document` and `personal` kinds, corrections kept (D-BMW25) | M | BMW-0 to score it |
+| BMW-23 | Offer text, `mail_offers`, BM-W5, the Offers list | M | BMW-22, Q-BMW20 |
+| BMW-24 | BM-W4 on; BM-W7 on live facts (was BMW-4, BMW-5) | M | BMW-0's score; release |
+| BMW-25 | Badges on the board and load page; texts per load (was BMW-7, BMW-10) | M | BMW-24 |
+| BMW-26 | BM-W6, Documents list, revised RC to the lumper case (was BMW-6, BMW-9) | M | DISPATCH-WORKERS O1, O10 |
+| BMW-27 | Extras, one at a time: cancellation and rate-change alerts, offered-rate history by lane, broker scorecard | S each | BMW-23, BMW-26 |
+
+BMW-11 (the dispatchers not read yet) is unchanged. A schema change and its first reader ship in separate merges.
+
+### 11.4 Open questions
+
+| # | Question | Recommendation |
+|---|---|---|
+| Q-BMW20 | May every dispatcher see every offer, whoever's mailbox it came to? Q-BM9 says each dispatcher sees only their own mail | **Yes, the offer's fields only** (D-BMW23). The e-mail itself stays with its owner. Until ruled, an offer is shown only to the mailbox's owner and to holders of `dispatch.broker_mail_all` |
+| Q-BMW21 | Does the $2 a day reading limit cover BM-W1, W4 and W5 together? | One limit per worker, so a busy day of offers cannot stop the reading of load e-mails; each set at 3× its measured week (D-BMW5) |
+
 ## 9. Progress log
 
 - 2026-12-09 — Plan written from the owner's review of the live pages ("nothing useful, no intelligence,
@@ -250,3 +357,5 @@ Owner: "go" on every recommendation, Q-BMW1–7.
 - 2026-12-10 — PR 3243 (BMW-4, 0756) merged to main as b9af203; it ships with the next release, and the reads stay off
   until `BROKER_MAIL_READING=on`. BMW-0 stopped on Q-BMW8: where a corpus of brokers' own words can live while the repo
   is public.
+- 2026-12-10 — §11 added: nine small workers, text in 360, offers as records for the dispatch agent, three lists,
+  corrections kept. Measured F15–F25 the same day. Q-BMW20 waits for the owner.
