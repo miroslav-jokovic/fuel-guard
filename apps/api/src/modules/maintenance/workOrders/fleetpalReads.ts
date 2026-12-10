@@ -2,7 +2,8 @@
  * What lane F's FleetPal writes read of a 360 repair work order (RW-W6, MAIN ruling D-RW51): the order as 0737 and
  * 0742 hold it, and the approval facts `fleetpal/write/approval.ts` checks before it writes (D-RW32, D-RW41).
  *
- * Why not `getRepairWorkOrder`: its DTO is for a person — it names the unit, the store and the people, and carries
+ * Why not the Open work orders page's read (`listRepairWorkOrders`' DTO): it is for a person — it names the unit, the
+ * store and the people, and carries
  * the approver only as a name. A write needs the raw approver id (the user the `approved` act recorded), the
  * purchase-order and invoice ids and the per-line FleetPal job ids, none of which a person's DTO has, and none of
  * the naming reads it spends. So these two read 0737's columns and nothing else.

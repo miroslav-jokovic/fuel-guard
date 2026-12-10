@@ -460,6 +460,15 @@ describe("one action, not seven (audit F#10)", () => {
   });
 });
 
+describe("a credit is refused by name (audit F#13)", () => {
+  it("a negative bill stops before FleetPal with bill_is_a_credit, never a generic error mid-run", async () => {
+    const order = approvedBillOrder();
+    const { fp, run } = setup({ order: { ...order, bill: { ...order.bill!, amount: -84.5 } } });
+    expect(await run()).toEqual({ kind: "refused", reason: expect.stringMatching(/^bill_is_a_credit: /) });
+    expect(fp.calls).toEqual([]);
+  });
+});
+
 describe("the production writer", () => {
   it("uploads through the client's own multipart send: one POST, the spec's `file` part, never retried (D-RW51)", async () => {
     const seen: RequestInit[] = [];
