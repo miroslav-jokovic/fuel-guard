@@ -9,6 +9,9 @@ import {
   repairWorkOrderRejectSchema,
   repairWorkOrderSubmitSchema,
   repairStoreSearchQuerySchema,
+  repairCanWaitApproveSchema,
+  type RepairCanWaitApprove,
+  type RepairCanWaitListResponse,
   type RepairStoreSearchResponse,
   type RepairWorkOrderApprove,
   type RepairWorkOrderCancel,
@@ -37,6 +40,7 @@ import {
 } from "./repairWorkOrders.js";
 import { searchRepairStores } from "./repairStoreSearch.js";
 import { readOrderRunTimeline } from "./orderRuns.js";
+import { approveCanWaitIssue, isCanWaitRefusal, listCanWaitIssues } from "./canWaitIssues.js";
 
 /**
  * `/api/maintenance/repair-work-orders` — the 360 repair work orders on the Open work orders page
@@ -115,6 +119,46 @@ export function repairWorkOrdersRouter(): Router {
         return;
       }
       res.json(body);
+    }),
+  );
+
+  // "Can wait — FleetPal issue" (D-RW56): the road worker's proposed issues, on the page's own gate like the list —
+  // whoever sees the queue sees what waits in it; approving is the approver's (below).
+  router.get(
+    "/can-wait",
+    asyncHandler(async (req, res) => {
+      const body: RepairCanWaitListResponse = { issues: await listCanWaitIssues(adminOf(req), req.auth!.orgId!) };
+      res.json(body);
+    }),
+  );
+
+  // Approving one sends it to FleetPal (lane F's executor, D-RW55): a spend decision, so the approver's permission
+  // (D-RW60) in front of 0753's door, audited on the breakdown it belongs to.
+  router.post(
+    "/can-wait/:breakdownId/approve",
+    mayApprove,
+    validateBody(repairCanWaitApproveSchema),
+    asyncHandler(async (req, res) => {
+      const id = String(req.params.breakdownId ?? "").toLowerCase();
+      if (!isRecordId(id)) {
+        res.status(404).json(apiError("not_found", "Breakdown not found"));
+        return;
+      }
+      const { version } = res.locals.body as RepairCanWaitApprove;
+      const out = await approveCanWaitIssue(adminOf(req), req.auth!.orgId!, req.auth!.userId, id, version);
+      if (isCanWaitRefusal(out)) {
+        res.status(out.status).json(apiError(out.code, out.message));
+        return;
+      }
+      await writeAudit(adminOf(req), {
+        orgId: req.auth!.orgId!,
+        actorId: req.auth!.userId,
+        action: "breakdown.issue_approved",
+        entity: "breakdowns",
+        entityId: id,
+        meta: { version: out.version },
+      });
+      res.json(out);
     }),
   );
 
