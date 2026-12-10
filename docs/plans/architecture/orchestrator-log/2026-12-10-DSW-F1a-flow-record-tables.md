@@ -1,6 +1,6 @@
 # DSW-F1a — the flow record's three tables (the migration half of DSW-F1)
 
-Dispatch workers, Build 1, 2026-12-10. Migration **0760**. Plan: `../DISPATCH-WORKERS-PLAN.md` §9 DSW-F1, D-DSW16,
+Dispatch workers, Build 1, 2026-12-10. Migration **0766**. Plan: `../DISPATCH-WORKERS-PLAN.md` §9 DSW-F1, D-DSW16,
 18, 19, 46, 75, 95, 98, and the new D-DSW102. Nothing reads or writes these tables yet, and nothing a person sees
 changes.
 
@@ -13,7 +13,7 @@ and the payload purge are (b), after the lane exists and Q-DSW38 is answered.
 
 ## Built
 
-1. **`0760_dispatch_flow_record.sql`**, three tables of `loads` (D-DSW95), RLS on, no client policy:
+1. **`0766_dispatch_flow_record.sql`**, three tables of `loads` (D-DSW95), RLS on, no client policy:
    - `dispatch_unit_runs`: one row per unit run, metadata only. It holds the flow key (one of the three), the flow
      run's id, the unit's name and version, the input and output hashes, the ids it read (capped at 16 KB), the
      answer (`value | unknown | yes | no | failed`, with `unknown` if and only if a reason is given), when it

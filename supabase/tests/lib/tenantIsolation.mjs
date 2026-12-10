@@ -356,7 +356,7 @@ const FORMAT_PINNED = {
   "breakdowns.opened_from": "'list'",
   "breakdowns.unit_kind": "'truck'",
   "recruiting_careers_pages.handle": "('p' || substr(md5(gen_random_uuid()::text), 1, 12))",
-  // DSW-F1 (0760): a unit's name is lower snake case and a payload is named by its sha256, unique per flow run;
+  // DSW-F1 (0766): a unit's name is lower snake case and a payload is named by its sha256, unique per flow run;
   // a posting's source is an adapter key, and one posting is one row per read (read_at defaults to now()).
   "dispatch_unit_runs.unit_key": "'seed_unit'",
   "dispatch_unit_payloads.hash": "(md5(gen_random_uuid()::text) || md5(gen_random_uuid()::text))",
