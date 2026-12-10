@@ -41,7 +41,7 @@ describe("moveBillInbox", () => {
     expect(intakeOk).toHaveBeenCalledWith(rec.client, ENV, ORG, expect.objectContaining({ profile: "repair_bill", requestedBy: null }));
     expect(open).toHaveBeenCalledWith(rec.client, ENV, {
       orgId: ORG, mailbox: "bills@carrier.com", internetMessageId: "<r1@shop.com>", receivedAt: "2026-12-07T15:00:00Z",
-      fileName: "invoice.pdf", contentType: "application/pdf", sizeBytes: PDF.length, sha256: SHA, sourceId: "src-1",
+      fileName: "invoice.pdf", contentType: "application/pdf", sizeBytes: PDF.length, sha256: SHA,
     });
     const deletes = rec.writes().filter((q) => q.write?.method === "delete");
     expect(deletes).toHaveLength(1);

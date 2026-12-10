@@ -186,6 +186,13 @@ export const brokerMailAdminSchema = z.object({
     canaryResult: z.enum(MAIL_GATEWAY_PROBE_RESULTS).nullable(),
     canaryCheckedAt: instant.nullable(),
     disabledReason: z.string().nullable(),
+    /**
+     * 0741's `secret_sign_in_until` (D-BMR16): the moment the database refuses every cycle of a gateway signing in
+     * with the EFS secret, so ALL mail reading stops — dispatchers' and repair bills' alike. Null when that sign-in
+     * is not in use. Shown on the page because nothing else tells an admin (audit M#6b, 2026-12-09); only the owner
+     * moves it (`db-login.sh secret-until`).
+     */
+    readingStopsAt: instant.nullable(),
   }),
   mailboxes: z.array(brokerMailMailboxSchema),
   /** RW-M2: the mailboxes the admin added (repair bills, or broker mail for a shared address). */
