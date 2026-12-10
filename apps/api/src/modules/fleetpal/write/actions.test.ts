@@ -50,6 +50,8 @@ function orderStore(initial: RepairOrderForFleetpal) {
   let order = structuredClone(initial);
   let version = 4;
   const recorded: Array<{ orgId: string; runId: string; ids: FleetpalIdsToRecord }> = [];
+  /** Lane W's `recordRepairOrderCompleted` calls, as 0737 answers them (F#5). */
+  const completions: Array<{ orgId: string; runId: string; completed: boolean }> = [];
   const reads: string[] = [];
   /** 0737's raw `approved_by` (the DTO names them only) — a test moves it or the version to break the proof. */
   const approval = { approvedBy: APPROVER as string | null, bump: 0 };
@@ -58,6 +60,7 @@ function orderStore(initial: RepairOrderForFleetpal) {
       return order;
     },
     recorded,
+    completions,
     reads,
     approval,
     port: {
@@ -93,6 +96,19 @@ function orderStore(initial: RepairOrderForFleetpal) {
           },
         };
         return { id, status: order.status, version };
+      },
+      // 0737's `completed` act: only from `in_fleetpal`; an order already `completed` answers as it is (no write).
+      recordCompleted: async (orgId: string, runId: string, id: string) => {
+        if (orgId !== ORG || id !== order.id) return { refused: true as const, code: "not_found", message: "Work order not found" };
+        if (order.status === "completed") {
+          completions.push({ orgId, runId, completed: false });
+          return { version, completed: false };
+        }
+        if (order.status !== "in_fleetpal") return { refused: true as const, code: "not_allowed", message: `cannot complete from ${order.status}` };
+        version += 1;
+        order = { ...order, status: "completed" };
+        completions.push({ orgId, runId, completed: true });
+        return { version, completed: true };
       },
     },
   };
@@ -241,7 +257,9 @@ describe("the whole paperwork for a bill (fleetpal.open_work_order)", () => {
       [RUN, "workOrderId"], [RUN, "jobIds"], [RUN, "jobIds"], [RUN, "purchaseOrderId"], [RUN, "invoiceId"],
     ]);
     expect(store.recorded[1]!.ids).toEqual({ jobIds: { 0: fp.jobs[0]!.id } });
-    expect(store.order.status).toBe("in_fleetpal");
+    // F#5: FleetPal finished it, so the 360 order is recorded completed, as the same run, last.
+    expect(store.completions).toEqual([{ orgId: ORG, runId: RUN, completed: true }]);
+    expect(store.order.status).toBe("completed");
   });
 
   it("every write goes to the spec's own path, with no trailing slash (audit F#6)", async () => {
@@ -258,12 +276,35 @@ describe("the whole paperwork for a bill (fleetpal.open_work_order)", () => {
     expect(fp.bodies[`POST /v1/work-orders/${fp.workOrders[0]!.id}/complete`]).toEqual({});
   });
 
-  it("a second run of a finished order writes nothing", async () => {
+  it("a second run of a finished order writes nothing: the order is completed, so it is refused before FleetPal (F#5)", async () => {
     const { fp, run } = setup();
     await run();
+    const before = fp.calls.length;
+    expect(await run()).toEqual({ kind: "refused", reason: "order_not_approved: completed" });
+    expect(fp.calls.length).toBe(before);
+  });
+
+  it("⚠ a work order FleetPal already shows COMPLETED is recorded completed on the 360 order, with no second complete (F#5)", async () => {
+    // The first run sent the completion and never heard back (it landed): unconfirmed, the order still in_fleetpal.
+    const { fp, store, run } = setup({ faults: [{ when: "POST /v1/work-orders/", kind: "timeout_after_write" }] });
+    expect((await run()).kind).toBe("unconfirmed");
+    expect(fp.workOrders[0]!.status).toBe("COMPLETED");
+    expect(store.order.status).toBe("in_fleetpal");
+    expect(store.completions).toEqual([]);
+    // The next run finds it COMPLETED, sends nothing, and records the 360 order completed.
     const before = writes(fp).length;
     expect((await run()).kind).toBe("done");
     expect(writes(fp).length).toBe(before);
+    expect(store.completions).toEqual([{ orgId: ORG, runId: RUN, completed: true }]);
+    expect(store.order.status).toBe("completed");
+  });
+
+  it("a refused completion record after FleetPal completed is unconfirmed, never done — a person looks (F#5)", async () => {
+    const { store, run } = setup();
+    store.port.recordCompleted = async () => ({ refused: true as const, code: "not_allowed", message: "cannot complete" });
+    const out = await run();
+    expect(out.kind).toBe("unconfirmed");
+    expect(JSON.stringify(out)).toContain("order_record_refused: not_allowed");
   });
 
   it("an own-shop order without a bill writes the work order and its jobs, and no purchase order, invoice or completion", async () => {
