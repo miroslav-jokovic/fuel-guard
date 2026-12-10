@@ -151,6 +151,20 @@ describe("who reads and who approves (D-RW25)", () => {
     expect(rpcArgs("act_on_repair_work_order")).toHaveLength(0);
   });
 
+  it("the store picker searches this carrier's live repair stores, by every word typed (W#7)", async () => {
+    seed();
+    const res = await call("/stores?q=interstate%20joliet", "manager");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ stores: [{ fleetpalId: STORE, name: "Interstate Tire 14", vendorName: "Interstate Tire", city: "Joliet", state: "IL" }] });
+    expectOrgScoped(rec, ORG, EXEMPT);
+    // The archived store in Gary matches "interstate" but is never offered: `checkRepairStore` would refuse it.
+    expect(((await (await call("/stores?q=interstate", "manager")).json()) as { stores: unknown[] }).stores).toHaveLength(1);
+    expect((await call("/stores?q=i", "manager")).status).toBe(422);
+    // A read of shop names, on the page's own gate: a viewer may search, a driver (no Maintenance) may not.
+    expect((await call("/stores?q=interstate", "auditor")).status).toBe(200);
+    expect((await call("/stores?q=interstate", "driver")).status).toBe(403);
+  });
+
   it("follows the carrier's switch: a manager switched off is refused, an auditor switched on approves", async () => {
     seed({ grants: [{ role: "fleet_manager", permission: APPROVE_WORK_ORDERS_PERMISSION, allowed: false }] });
     expect((await post(`/${ORDER}/approve`, "manager", { version: 3 })).status).toBe(403);
