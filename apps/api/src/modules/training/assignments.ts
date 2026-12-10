@@ -33,7 +33,7 @@ export { trainingEmail } from "./trainingEmail.js";
  *     on the driver-operations number → a text on that number (D-TR19, Q-TR9 (a); 0666). The office
  *     confirms the agreement at Send (`textsAgreed`); a number that replied STOP stays stopped. Never
  *     on the applicant number, whose filing covers applicants only (Q-TR9 (c), refused).
- *     Outside texting hours where they are, the text WAITS and goes when they open (`heldTexts.ts`, 0764):
+ *     Outside texting hours where they are, the text WAITS and goes when they open (`heldTexts.ts`, 0769):
  *     the office is told when, and no email or link is sent beside it.
  *   · Anybody with an email address → an email.
  *   · Otherwise → the office gets the link to copy and send themselves.
@@ -187,7 +187,7 @@ export async function assignToPhone(
 
 /**
  * A phone-number recipient's link: texted when the number agreed, held for texting hours when it is outside
- * them (0764), otherwise back to the office to copy.
+ * them (0769), otherwise back to the office to copy.
  */
 async function textOrCopy(
   admin: SupabaseClient,
@@ -216,7 +216,7 @@ async function textOrCopy(
 
 /**
  * Deliver one link by the best way open, and stamp how it went. A driver-line text refused only for the hours
- * is HELD (0764) and nothing else goes: an email now and a text at 1 pm would be two links, the first killed by
+ * is HELD (0769) and nothing else goes: an email now and a text at 1 pm would be two links, the first killed by
  * the second.
  */
 async function deliver(

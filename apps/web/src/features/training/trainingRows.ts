@@ -77,7 +77,7 @@ export const VIA_LABEL: Record<TrainingSendVia, string> = { sms: "Text", email: 
 
 /**
  * One send's result as the office reads it, and kept on screen (owner 2026-12-10): the reason a text did not
- * go used to live only in a toast, and was missed. A held text (0764) says when it goes; `at` formats that
+ * go used to live only in a toast, and was missed. A held text (0769) says when it goes; `at` formats that
  * instant in the carrier's time zone.
  */
 export function sendResultLine(o: Pick<TrainingSendOutcome, "via" | "ok" | "detail" | "heldUntil">, at: (iso: string) => string): string {
@@ -86,7 +86,7 @@ export function sendResultLine(o: Pick<TrainingSendOutcome, "via" | "ok" | "deta
   return o.detail ? `${VIA_LABEL[o.via]}. ${o.detail}` : VIA_LABEL[o.via];
 }
 
-/** The Progress row's word on its text (0764): a held text's time, or why the last held one did not go; null = nothing to add. */
+/** The Progress row's word on its text (0769): a held text's time, or why the last held one did not go; null = nothing to add. */
 export function heldTextLine(row: Pick<TrainingAssignmentRow, "textHeldUntil" | "textNote">, at: (iso: string) => string): string | null {
   if (row.textHeldUntil) return `Text goes at ${at(row.textHeldUntil)}`;
   return row.textNote;

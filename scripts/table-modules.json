@@ -4388,7 +4388,7 @@
         "retention_days": null,
         "partition": null,
         "budget_rows_per_day": 50,
-        "why": "new in 0764 (2026-12-10, SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS §12, D-TR21): at most one row per training send made outside texting hours, so never more than training_assignments' own 50 a day. Small (no link, no body); kept as the record of when a held text went or why it did not."
+        "why": "new in 0769 (2026-12-10, SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS §12, D-TR21): at most one row per training send made outside texting hours, so never more than training_assignments' own 50 a day. Small (no link, no body); kept as the record of when a held text went or why it did not."
       }
     },
     "training_practices": {

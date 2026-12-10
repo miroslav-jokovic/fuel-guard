@@ -81,7 +81,7 @@ export interface DriverLineSendResult {
   communicationId: string | null;
   /**
    * On `quiet_hours` only: when the window opens for the SAME zones the gate just refused on
-   * (`nextSmsWindow`), so a caller that holds the text (training's held texts, 0764) waits for exactly the
+   * (`nextSmsWindow`), so a caller that holds the text (training's held texts, 0769) waits for exactly the
    * minute this line would say yes. Absent on every other answer.
    */
   opensAt?: string;

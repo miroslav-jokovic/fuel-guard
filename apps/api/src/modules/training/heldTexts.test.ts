@@ -3,7 +3,7 @@ import { createSupabaseRecorder, expectOrgScoped, type RecordedQuery, type Supab
 import { testEnv } from "../../testing/testEnv.js";
 
 /**
- * The drain of training texts held for texting hours (0764, owner 2026-12-10): when the window opens the line
+ * The drain of training texts held for texting hours (0769, owner 2026-12-10): when the window opens the line
  * is asked again with every gate, the link is minted then (never stored), a still-shut window waits again,
  * any other refusal is kept for the office, and a cancelled link is never texted.
  */

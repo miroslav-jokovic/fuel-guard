@@ -6,7 +6,7 @@ import { mintLinkToken } from "./media.js";
 import { carrierName, linkOf, textOnDriverLine, type DriverLineSender } from "./textLine.js";
 
 /**
- * Training texts that wait for texting hours (0764; owner 2026-12-10, "proceed as proposed").
+ * Training texts that wait for texting hours (0769; owner 2026-12-10, "proceed as proposed").
  *
  * ── WHY ────────────────────────────────────────────────────────────────────────────────────────
  * The driver line texts only 9 am–8 pm where the person's truck is, and 1–6 pm Central for a person whose
@@ -49,7 +49,7 @@ export async function cancelHeldText(admin: SupabaseClient, orgId: string, assig
   if (error) fail("not cancelled", error);
 }
 
-/** Hold the assignment's text until `notBefore`. One open row per assignment (0764's unique index): any older one is cancelled first. */
+/** Hold the assignment's text until `notBefore`. One open row per assignment (0769's unique index): any older one is cancelled first. */
 export async function holdText(admin: SupabaseClient, orgId: string, assignmentId: string, notBefore: string, userId: string | null, now: Date = new Date()): Promise<void> {
   await cancelHeldText(admin, orgId, assignmentId, now);
   const { error } = await admin.from("training_held_texts").insert({ org_id: orgId, assignment_id: assignmentId, not_before: notBefore, created_by: userId });

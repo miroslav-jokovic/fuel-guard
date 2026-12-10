@@ -218,7 +218,7 @@ export interface TrainingReach {
 }
 
 /**
- * How one send went, for the office. `held` (0764, owner 2026-12-10) is a text that waits for texting hours
+ * How one send went, for the office. `held` (0769, owner 2026-12-10) is a text that waits for texting hours
  * where the person is and goes out by itself at `heldUntil` — an answer, never a stored `last_sent_via`
  * (its CHECK knows sms/email/copy only; the held row lives in `training_held_texts`).
  */
@@ -307,7 +307,7 @@ export interface TrainingAssignmentRow {
   courseTitle: string;
   sentAt: string;
   lastSentVia: TrainingSendVia | null;
-  /** A text waiting for texting hours (0764): the instant it goes. Null when none waits. */
+  /** A text waiting for texting hours (0769): the instant it goes. Null when none waits. */
   textHeldUntil: string | null;
   /**
    * Why the last held text did not go when its window opened (STOP since, consent gone, provider refused), in the

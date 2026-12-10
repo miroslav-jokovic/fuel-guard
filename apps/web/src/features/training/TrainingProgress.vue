@@ -68,7 +68,7 @@ const columns: DataTableColumn[] = [
   { key: "standing", label: "Status", card: "status" },
 ];
 
-/** A held text's time, or why the last one did not go (0764) — on the row, not only in a toast. */
+/** A held text's time, or why the last one did not go (0769) — on the row, not only in a toast. */
 const heldLine = (row: TrainingAssignmentRow) => heldTextLine(row, (iso) => formatDateTime(iso, "—", zone.value));
 
 const resend = useResendTraining();

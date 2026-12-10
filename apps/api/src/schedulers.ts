@@ -107,7 +107,7 @@ export const SCHEDULERS: readonly ScheduledTask[] = [
   { name: "api-token-expiry", lane: "general", start: startApiTokenExpiryScheduler }, // INTEGRATION-API-PLAN D-API20: hourly, an API token 30/7/1 day(s) from expiry (or just expired) notifies its creator and the admins; deduped per threshold
   { name: "broker-mail-texts", lane: "mail", start: startBrokerMailTextScheduler }, // BROKER-MAIL-READER-PLAN P3: minute tick + its own text drain; texts OFF until an admin switches them on
   { name: "broker-mail-read", lane: "mail", start: startBrokerMailReadScheduler }, // BROKER-MAIL-WORKER-PLAN BMW-4: every minute, the AI reads each load email with stored text (asks, urgency, references); OFF unless BROKER_MAIL_READING, Shadow: nothing shows it yet
-  { name: "training-held-texts", lane: "general", start: startTrainingHeldTextsScheduler }, // 0764: every 2 min, training texts held for texting hours go when the window opens at the person's truck
+  { name: "training-held-texts", lane: "general", start: startTrainingHeldTextsScheduler }, // 0769: every 2 min, training texts held for texting hours go when the window opens at the person's truck
   { name: "sms-outbox", lane: "general", start: startSmsOutboxScheduler }, // A-11/C2d: five-minutely drain of texts queued for their recipient's civil hours
   { name: "board-eta-recorder", lane: "general", start: startBoardEtaRecorder }, // DB7: hourly sample of the dispatch board's ETAs, scored later against arrivals
   { name: "home-time", lane: "general", start: startHomeTimeScheduler }, // HOME-TIME D-HT13: every 15 min, ends finished home time and sends its three alerts

@@ -89,7 +89,7 @@ describe("where a sent training stands", () => {
   });
 });
 
-describe("what a send says, kept on the page (0764, owner 2026-12-10)", () => {
+describe("what a send says, kept on the page (0769, owner 2026-12-10)", () => {
   const at = (iso: string) => `[${iso}]`;
   it("says when a held text goes, instead of handing the office a link", () => {
     expect(sendResultLine({ via: "held", ok: true, detail: null, heldUntil: "2026-12-10T19:00:00Z" }, at)).toBe(

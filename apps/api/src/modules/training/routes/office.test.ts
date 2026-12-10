@@ -176,7 +176,7 @@ describe("sending training to a phone number (0663)", () => {
   });
 });
 
-describe("a text outside texting hours waits (0764, owner 2026-12-10)", () => {
+describe("a text outside texting hours waits (0769, owner 2026-12-10)", () => {
   const OPENS = "2026-12-10T19:00:00.000Z";
   const A1 = "a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1";
 

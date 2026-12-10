@@ -481,7 +481,7 @@ office read it as "the SMS never went".
 
 **D-TR21 (owner: "proceed as proposed").** A driver-line training text refused ONLY for the hours is held and goes
 out by itself when the window opens:
-- `training_held_texts` (0764), one open row per assignment. It stores no link (0232/Q-AX5), so the drain mints a
+- `training_held_texts` (0769), one open row per assignment. It stores no link (0232/Q-AX5), so the drain mints a
   fresh one when it texts, rotating the assignment's `token_hash` the way Send again does.
 - The line's quiet-hours refusal now carries `opensAt` (`nextSmsWindow` of the same zones). The hold waits for
   exactly the minute the line would say yes.
