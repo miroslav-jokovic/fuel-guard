@@ -430,6 +430,7 @@ export * from "./driverTexts.js";
 export * from "./brokerMailPageContract.js";
 export * from "./brokerMailWeekContract.js";
 export * from "./brokerMailDraftContract.js";
+export * from "./brokerMailReadContract.js";
 export * from "./followUpRules.js";
 export * from "./followUpContract.js";
 export * from "./followUpCaseColour.js";

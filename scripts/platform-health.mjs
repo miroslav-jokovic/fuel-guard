@@ -60,6 +60,11 @@ export function classify(read) {
   // silent and only a person can fix it. `degraded` (one phone dropped off) is published, not paged, and
   // `unknown` is the database unreadable, which the checks above already name. Above drift: it does not heal.
   if (v.webPush?.state === "key_rejected") return "webPush:key_rejected";
+  // A table whose rows must not outlive their window holds one that has (DSW-F0, D-DSW75; modules/org/
+  // retentionHealth.ts): a source's terms or an owner's ruling broken, not space used. Above drift: it does not heal
+  // on a deploy. `unknown` is the database unreadable, which other checks name; `none` is no such table yet.
+  const late = v.retention?.state === "behind" && (Array.isArray(v.retention.tables) ? v.retention.tables : []).find((t) => t?.state === "behind");
+  if (late) return `retention:${late.table}:behind`;
   if (v.schema?.drift === true) return `schema:${v.schema.state ?? "drift"}`;
   return "";
 }
@@ -142,9 +147,15 @@ const WHAT = {
 function partitionWhat(problem) {
   const [, table, kind] = problem.split(":");
   if (kind === "default_rows") {
-    return `Rows of ${table} are landing in its catch-all partition (${table}_default): a month was never created, so the orchestrator's runner has stopped creating months (ops_ensure_partitions). Nothing is lost, but that month cannot be created until those rows are moved — a person's job, not a retry.`;
+    return `Rows of ${table} are landing in its catch-all partition (${table}_default): a month was never created, so neither the database's daily month-partitions job (ensure_all_month_partitions, pg_cron, 0759) nor the orchestrator's runner (ops_ensure_partitions) is creating months. Nothing is lost, but that month cannot be created until those rows are moved — a person's job, not a retry.`;
   }
-  return `Next month's partition of ${table} does not exist yet: the orchestrator's runner has not created it (ops_ensure_partitions). From the 1st, rows will land in the catch-all.`;
+  return `Next month's partition of ${table} does not exist yet: neither the database's daily month-partitions job (ensure_all_month_partitions, pg_cron, 0759) nor the orchestrator's runner (ops_ensure_partitions) has created it. From the 1st, rows will land in the catch-all.`;
+}
+
+/** A purge that fell behind (DSW-F0, D-DSW75). Pure. */
+function retentionWhat(problem) {
+  const [, table] = problem.split(":");
+  return `${table} holds a row older than its retention window allows (RETENTION_RULES, mustKeepUp): its purge has fallen behind, and for this table that breaks a source's terms or an owner's ruling, not only uses space. The daily data_retention job (Data & Sync) shows whether it ran, failed, or stopped at its time budget.`;
 }
 
 /** A scheduler lane's alarm, in words an owner can act on at night (D-RLY3). Pure. */
@@ -169,7 +180,9 @@ export function compose(send, problem, e) {
       ? laneWhat(problem)
       : problem.startsWith("partitions:")
         ? partitionWhat(problem)
-        : problem.startsWith("schema:")
+        : problem.startsWith("retention:")
+          ? retentionWhat(problem)
+          : problem.startsWith("schema:")
           ? `Production's schema does not match its code (schema.state = ${problem.slice(7)}).`
           : `Platform check: ${problem}.`);
   if (send === "recovered") {
@@ -290,6 +303,12 @@ function selfTest() {
   eq("chat push off, pending, degraded or unknown pages nothing", ["off", "pending", "degraded", "unknown"].map((state) => classify(v({ webPush: { state } }))).join(""), "");
   eq("a refused key outranks drift", classify(v({ webPush: { state: "key_rejected" }, schema: { state: "ahead", drift: true } })), "webPush:key_rejected");
   eq("a refused key's alert names the setting", compose("alert", "webPush:key_rejected", { url: "u" }).text.includes("WEB_PUSH_VAPID"), true);
+  // DSW-F0 (D-DSW75): a purge that fell behind on a table whose rows must not outlive their window.
+  const ret = (state, tables) => v({ retention: { state, tables } });
+  eq("a table behind its retention window is a problem naming it", classify(ret("behind", [{ table: "a", state: "ok" }, { table: "b", state: "behind" }])), "retention:b:behind");
+  eq("retention ok, none or unknown pages nothing", ["ok", "none", "unknown"].map((state) => classify(ret(state, []))).join(""), "");
+  eq("a purge behind outranks drift", classify({ ok: true, body: { retention: { state: "behind", tables: [{ table: "b", state: "behind" }] }, schema: { state: "ahead", drift: true } } }), "retention:b:behind");
+  eq("a purge behind's alert names the table and the job", ["b holds", "data_retention"].every((w) => compose("alert", "retention:b:behind", { url: "u" }).text.includes(w)), true);
   eq("empty catch-alls with next month ready are healthy", classifyPartitions([{ parent: "ops_playbook_runs", default_rows: "0", next_month_ready: true }]), "");
   eq("a row in a catch-all is a problem, named by table", classifyPartitions([{ parent: "ops_playbook_runs", default_rows: 0, next_month_ready: true }, { parent: "ops_action_events", default_rows: "3", next_month_ready: true }]), "partitions:ops_action_events:default_rows");
   eq("a missing next month is a problem", classifyPartitions([{ parent: "ops_playbook_steps", default_rows: 0, next_month_ready: false }]), "partitions:ops_playbook_steps:next_month_missing");

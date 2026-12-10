@@ -81,6 +81,7 @@ const DYNAMIC_FROM_ALLOWED = new Map([
   ["apps/api/src/modules/mcleod/tmsIngest.ts", "same roster entity dispatch, route layer"],
   ["apps/api/src/modules/mcleod/tmsLoadIngest.ts", "load-child dispatch over load_stops|load_events during ingest"],
   ["apps/api/src/modules/org/dataRetention.ts", "the retention sweeper iterates RETENTION rules — table names come from the pinned rule set in dataRetention.ts itself"],
+  ["apps/api/src/modules/org/retentionHealth.ts", "reads the oldest row of each mustKeepUp RETENTION rule (DSW-F0, D-DSW75) — table names come from the same pinned rule set the sweeper uses"],
   ["apps/api/src/modules/org/schemaCheck.ts", "boot-time schema drift probe iterating a pinned column list"],
   ["apps/api/src/modules/org/storageReconcile.ts", "orphaned-storage sweep iterating a pinned source-table list"],
 ]);

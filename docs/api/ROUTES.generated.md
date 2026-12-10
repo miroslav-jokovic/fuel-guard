@@ -9,10 +9,10 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 |---|---:|
 | within its scopes | 607 |
 | any signed-in token | 46 |
-| full-access only | 351 |
+| full-access only | 354 |
 | refused | 18 |
 | not by token | 95 |
-| **all** | **1117** |
+| **all** | **1120** |
 
 - **within its scopes** — the route asks for sections; a token's Read/Write grid narrows them.
 - **any signed-in token** — no section or role gate in front of the route; the handler may still decide.
@@ -21,7 +21,7 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 - **not by token** — public, or authenticated by its own credential.
 - **confirmed action** — also asks for the password step-up; a token passes only with "may perform confirmed actions".
 
-## Role-gated: full-access tokens only (351)
+## Role-gated: full-access tokens only (354)
 
 This list may only shrink (D-API18). Moving a route from a role gate to `requireSection` takes it off the list and opens it to scoped tokens.
 
@@ -128,7 +128,10 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/maintenance/inventory/locations/:id/fleetpal` | `adminOnly(fleetpal.connection)` | full-access only |
 | PATCH | `/api/maintenance/repair-work-orders/:id` | `section(maintenance/view)` `permission(maintenance.approve_work_orders)` | full-access only |
 | POST | `/api/maintenance/repair-work-orders/:id/approve` | `section(maintenance/view)` `permission(maintenance.approve_work_orders)` | full-access only |
+| POST | `/api/maintenance/repair-work-orders/:id/cancel` | `section(maintenance/view)` `permission(maintenance.approve_work_orders)` | full-access only |
+| POST | `/api/maintenance/repair-work-orders/:id/note` | `section(maintenance/view)` `permission(maintenance.approve_work_orders)` | full-access only |
 | POST | `/api/maintenance/repair-work-orders/:id/reject` | `section(maintenance/view)` `permission(maintenance.approve_work_orders)` | full-access only |
+| POST | `/api/maintenance/repair-work-orders/:id/submit` | `section(maintenance/view)` `permission(maintenance.approve_work_orders)` | full-access only |
 | POST | `/api/me/account/closure-request` | `role[driver]` | full-access only |
 | POST | `/api/me/alerts/account/closure-request` | `role[driver]` | full-access only |
 | POST | `/api/me/alerts/breakdowns` | `role[driver]` `module` | full-access only |
@@ -379,7 +382,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | PUT | `/api/surface-access/user` | `role[admin]` `step-up` | full-access only · confirmed action |
 | GET | `/api/surface-access/user/:userId` | `role[admin]` | full-access only |
 
-## Every route (1117)
+## Every route (1120)
 
 | Method | Path | Gates | Token |
 |---|---|---|---|
@@ -868,7 +871,10 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/maintenance/repair-work-orders/` | `section(maintenance/view)` | within its scopes |
 | PATCH | `/api/maintenance/repair-work-orders/:id` | `section(maintenance/view)` `permission(maintenance.approve_work_orders)` | full-access only |
 | POST | `/api/maintenance/repair-work-orders/:id/approve` | `section(maintenance/view)` `permission(maintenance.approve_work_orders)` | full-access only |
+| POST | `/api/maintenance/repair-work-orders/:id/cancel` | `section(maintenance/view)` `permission(maintenance.approve_work_orders)` | full-access only |
+| POST | `/api/maintenance/repair-work-orders/:id/note` | `section(maintenance/view)` `permission(maintenance.approve_work_orders)` | full-access only |
 | POST | `/api/maintenance/repair-work-orders/:id/reject` | `section(maintenance/view)` `permission(maintenance.approve_work_orders)` | full-access only |
+| POST | `/api/maintenance/repair-work-orders/:id/submit` | `section(maintenance/view)` `permission(maintenance.approve_work_orders)` | full-access only |
 | GET | `/api/maintenance/scanners/` | `section(maintenance/view)` | within its scopes |
 | POST | `/api/maintenance/scanners/` | `section(maintenance/manage)` | within its scopes |
 | PATCH | `/api/maintenance/scanners/:id` | `section(maintenance/manage)` | within its scopes |

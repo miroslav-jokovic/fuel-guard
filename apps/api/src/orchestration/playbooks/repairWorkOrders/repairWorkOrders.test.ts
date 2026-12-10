@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { ACTION_REGISTRY, defineAction, FLEETPAL_OPEN_WORK_ORDER_ACTION, repairWorkOrdersPlaybook, type ActionContract, type RepairWorkOrderStatus } from "@silvicom/shared";
+import { ACTION_REGISTRY, defineAction, FLEETPAL_OPEN_WORK_ORDER_ACTION, fleetpalMissing, repairWorkOrdersPlaybook, type ActionContract, type RepairWorkOrderStatus } from "@silvicom/shared";
 import { createOpsMemoryStore } from "../../../testing/opsMemoryStore.js";
 import { opsTick, type AnyPlaybookRuntime, type OpsActionExecutor, type OpsRunnerDeps } from "../../../modules/ops/index.js";
 import type { RepairWorkOrderState } from "../../../modules/maintenance/index.js";
@@ -32,11 +32,17 @@ const openWorkOrderStandIn = defineAction({
 });
 const REGISTRY: Readonly<Record<string, ActionContract>> = { ...ACTION_REGISTRY, [FLEETPAL_OPEN_WORK_ORDER_ACTION]: openWorkOrderStandIn as ActionContract };
 
+const NONE = { workOrderId: null, purchaseOrderId: null, invoiceId: null, jobIds: {} };
+/** Everything a one-line store repair needs in FleetPal before any bill: work order, job and purchase order. */
+const HELD = { workOrderId: "fp-wo-1", purchaseOrderId: "fp-po-1", invoiceId: null, jobIds: { "0": "fp-job-1" } };
 const order = (status: RepairWorkOrderStatus, over: Partial<RepairWorkOrderState> = {}): RepairWorkOrderState => ({
   id: ORDER,
   status,
   version: 3,
-  fleetpalWorkOrderId: null,
+  workPlace: "vendor",
+  jobLineCount: 1,
+  hasBill: false,
+  fleetpal: NONE,
   createdAt: "2026-12-07T14:00:00.000Z",
   ...over,
 });
@@ -52,8 +58,11 @@ function harness(mode: "watch" | "act", opts: { registry?: Readonly<Record<strin
   const executor: OpsActionExecutor = {
     async execute(call) {
       calls.push(call.request as Record<string, unknown>);
+      // As lane F's composite (D-RW63): everything missing is written; with a bill, the invoice and the completion too,
+      // and `completed` is recorded on the 360 order.
       const o = orders.get(ORDER)!;
-      orders.set(ORDER, { ...o, status: "in_fleetpal", version: o.version + 1, fleetpalWorkOrderId: "fp-wo-1" });
+      const fleetpal = { ...HELD, invoiceId: o.hasBill ? "fp-inv-1" : null };
+      orders.set(ORDER, { ...o, status: o.hasBill ? "completed" : "in_fleetpal", version: o.version + 1, fleetpal });
       return { kind: "succeeded", result: { workOrderId: "fp-wo-1" } };
     },
   };
@@ -67,7 +76,9 @@ function harness(mode: "watch" | "act", opts: { registry?: Readonly<Record<strin
     worker: "runner-a",
     now: () => now,
   };
-  const sweep = () => [...orders.values()].filter((o) => o.status === "awaiting_approval" || o.status === "approved");
+  // As `listRepairWorkOrdersToCarry` (playbookReads.test.ts): waiting, approved, or in FleetPal with something missing.
+  const sweep = () =>
+    [...orders.values()].filter((o) => o.status === "awaiting_approval" || o.status === "approved" || (o.status === "in_fleetpal" && fleetpalMissing(o).length > 0));
   async function tick(minutes = 1) {
     await startRepairWorkOrderRuns(store, ORG, sweep());
     await opsTick(deps, false);
@@ -83,17 +94,41 @@ describe("repair_work_orders — the declaration (RW-W4)", () => {
     expect(gate("draft")).toEqual({ hold: "not_submitted" });
     expect(gate("awaiting_approval")).toEqual({ hold: "awaiting_approval" });
     expect(gate("approved")).toEqual({ act: true });
+    // D-RW63: in FleetPal with something missing is still work; with nothing missing there is nothing to do.
+    expect(gate("in_fleetpal")).toEqual({ act: true });
     expect(repairWorkOrdersPlaybook.recheckHolds).toEqual(["awaiting_approval", "not_submitted"]);
   });
 
-  it("is done when FleetPal has the order (GREEN), and when there is nothing to open (GRAY)", () => {
+  it("is done when FleetPal holds everything the order needs (GREEN), and when there is nothing to open (GRAY)", () => {
     const rt = repairWorkOrdersRuntime(async () => null);
-    expect(rt.resolved(repairWorkOrdersFactsOf(order("in_fleetpal", { fleetpalWorkOrderId: "fp-1" })))).toBe("fixed");
+    expect(rt.resolved(repairWorkOrdersFactsOf(order("in_fleetpal", { fleetpal: HELD })))).toBe("fixed");
     expect(rt.resolved(repairWorkOrdersFactsOf(order("completed")))).toBe("fixed");
     expect(rt.resolved(repairWorkOrdersFactsOf(order("rejected")))).toBe("not_a_problem");
     expect(rt.resolved(repairWorkOrdersFactsOf(order("cancelled")))).toBe("not_a_problem");
     expect(rt.resolved(repairWorkOrdersFactsOf(null))).toBe("not_a_problem");
     expect(rt.resolved(repairWorkOrdersFactsOf(order("approved")))).toBeNull();
+  });
+
+  it("⚠ a FleetPal work order id alone is not done (D-RW63, audit W#1): the office's id at draft, a bill after, a stopped run", () => {
+    const rt = repairWorkOrdersRuntime(async () => null);
+    const facts = (s: RepairWorkOrderStatus, o: Partial<RepairWorkOrderState>) => repairWorkOrdersFactsOf(order(s, o));
+    // The office's work order stored at draft (0752): approval must still carry it to lane F.
+    const fromDraft = facts("approved", { fleetpal: { ...NONE, workOrderId: "office-wo" } });
+    expect(rt.resolved(fromDraft)).toBeNull();
+    expect(rt.plan(fromDraft, { id: "run-1", subject_id: ORDER } as never)).toHaveLength(1);
+    // A bill attached after the work order was recorded: its invoice, file and completion are still FleetPal's to get.
+    const billAfter = facts("in_fleetpal", { fleetpal: HELD, hasBill: true });
+    expect(billAfter.missing).toEqual(["invoice", "bill_file", "completion"]);
+    expect(rt.resolved(billAfter)).toBeNull();
+    expect(rt.plan(billAfter, { id: "run-1", subject_id: ORDER } as never)).toHaveLength(1);
+    // A run that stopped after the work order: the job line and the store's purchase order are still missing.
+    const stopped = facts("in_fleetpal", { fleetpal: { ...NONE, workOrderId: "fp-wo-1" } });
+    expect(stopped.missing).toEqual(["job_line_1", "purchase_order"]);
+    expect(rt.resolved(stopped)).toBeNull();
+    // Our own shop needs no purchase order; with its job recorded and no bill yet, FleetPal holds everything.
+    expect(rt.resolved(facts("in_fleetpal", { workPlace: "own_shop", fleetpal: { ...HELD, purchaseOrderId: null } }))).toBe("fixed");
+    // Nothing missing: nothing planned.
+    expect(rt.plan(facts("in_fleetpal", { fleetpal: HELD }), { id: "run-1", subject_id: ORDER } as never)).toEqual([]);
   });
 
   it("a run's subject and signal are the 360 order, never a vehicle", () => {
@@ -129,6 +164,22 @@ describe("repair_work_orders on the engine (RW-W4)", () => {
     for (let i = 0; i < 4; i++) await h.tick(15);
     expect(h.calls).toEqual([{ repairWorkOrderId: ORDER, version: 4, runId: h.store.runs[0]!.id }]);
     expect(h.store.runs.map((r) => r.state)).toEqual(["resolved"]);
+  });
+
+  it("switched on, a bill attached to an order FleetPal holds is carried to FleetPal and the order ends completed (D-RW63)", async () => {
+    const h = harness("act");
+    h.orders.set(ORDER, order("in_fleetpal", { version: 6, fleetpal: HELD, hasBill: true }));
+    for (let i = 0; i < 4; i++) await h.tick(15);
+    expect(h.calls).toEqual([{ repairWorkOrderId: ORDER, version: 6, runId: h.store.runs[0]!.id }]);
+    expect(h.orders.get(ORDER)!.status).toBe("completed");
+    expect(h.store.runs.map((r) => r.state)).toEqual(["resolved"]);
+  });
+
+  it("an order FleetPal already holds in full starts no run", async () => {
+    const h = harness("act");
+    h.orders.set(ORDER, order("in_fleetpal", { fleetpal: HELD }));
+    for (let i = 0; i < 3; i++) await h.tick(15);
+    expect(h.store.runs).toEqual([]);
   });
 
   it("an approval the detector sees late is still carried: a run starts for an order already approved", async () => {

@@ -110,7 +110,7 @@ describe("ops store (ORC-K3) — org-scoped, and the global switch fails closed"
   it("the detector and spacing reads page to the end instead of stopping at a silent cap (audit 2026-12-03, defect 4)", async () => {
     // A full first page means "there may be more": the read asks again until a page comes back short.
     const step = (i: number) => ({ run_id: run.id, run_created_at: run.created_at, step_key: `s${i}`, detail: { driverId: null }, created_at: "2026-12-03T15:20:00Z" });
-    const runRow = (i: number) => ({ source_id: `episode-${i}`, state: "resolved", reason: null });
+    const runRow = (i: number) => ({ source_id: `episode-${i}`, state: "resolved", reason: null, created_at: "2026-12-08T19:13:57.559899+00:00" });
     const rec = createSupabaseRecorder({
       tables: {
         ops_playbook_steps: { pages: [Array.from({ length: 1000 }, (_, i) => step(i)), [step(1000)]] },

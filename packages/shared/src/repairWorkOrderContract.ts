@@ -149,6 +149,24 @@ export const repairWorkOrderRejectSchema = z
   .strict();
 export type RepairWorkOrderReject = z.infer<typeof repairWorkOrderRejectSchema>;
 
+/**
+ * Audit W#7 (MAIN's rulings 2026-12-09): an approver finishes or closes what a worker left as a draft, and leaves a
+ * note on any open order — 0737's `submitted`, `cancelled` and `note` acts, which had no route. Submitting asks for a
+ * whole order (0737 `repair_wo_assert_whole`); cancelling needs no reason (0737) but keeps one when given.
+ */
+export const repairWorkOrderSubmitSchema = repairWorkOrderApproveSchema;
+export type RepairWorkOrderSubmit = z.infer<typeof repairWorkOrderSubmitSchema>;
+
+export const repairWorkOrderCancelSchema = z
+  .object({ version: z.number().int().min(1), reason: z.string().trim().min(1).max(500).optional() })
+  .strict();
+export type RepairWorkOrderCancel = z.infer<typeof repairWorkOrderCancelSchema>;
+
+export const repairWorkOrderNoteSchema = z
+  .object({ version: z.number().int().min(1), note: z.string().trim().min(1, "Write the note").max(1000) })
+  .strict();
+export type RepairWorkOrderNote = z.infer<typeof repairWorkOrderNoteSchema>;
+
 /** FleetPal ids `fleetpal.open_work_order` records back (lane F). Each is written once; a different one is refused. */
 export interface RepairFleetpalIds {
   workOrderId?: string;

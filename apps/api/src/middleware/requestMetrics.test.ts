@@ -30,12 +30,49 @@ const env = loadEnv({
   SECRETS_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
 } as NodeJS.ProcessEnv);
 
+/**
+ * ⚠ A RESOLVED `fetch` DOES NOT MEAN THE MIDDLEWARE HAS COUNTED THE REQUEST. It records on the
+ * server's `res.on("finish")`, and the client and the server share this process: the client can read
+ * the whole response and resolve before the server's `finish` callback runs. So a loop's last request
+ * was sometimes counted after the snapshot ("expected 11 to be 12") and landed in the NEXT test's
+ * window instead ("says nothing at all when nothing was served" got one record; the refusal test
+ * counted 26 of 25). Seen on PR 3252's CI twice, never locally: DSW-F0 made `/api/version` do one more
+ * read and send a larger body, which moved the timing, not the race, which was always there.
+ *
+ * This waits for the server's own `close` on every response it began — `close` follows `finish`, and
+ * the middleware's `finish` listener was attached inside the app's handler, before this one — so after
+ * `await drained()` every request served so far is in the counters, and none is still on its way.
+ */
+function trackResponses(s: Server): () => Promise<void> {
+  let open = 0;
+  let waiters: (() => void)[] = [];
+  s.on("request", (_req, res) => {
+    open += 1;
+    res.once("close", () => {
+      open -= 1;
+      if (open === 0) {
+        for (const w of waiters) w();
+        waiters = [];
+      }
+    });
+  });
+  return () => (open === 0 ? Promise.resolve() : new Promise<void>((r) => waiters.push(r)));
+}
+
 let server: Server;
 let baseUrl = "";
+let drained: () => Promise<void> = async () => {};
+
+/** One request to the shared server, returned only once the middleware has counted it. */
+async function get(path: string): Promise<void> {
+  await (await fetch(`${baseUrl}${path}`)).arrayBuffer();
+  await drained();
+}
 
 beforeAll(async () => {
   const app = createApp(env);
   server = app.listen(0);
+  drained = trackResponses(server);
   await new Promise<void>((r) => server.once("listening", () => r()));
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
@@ -44,8 +81,14 @@ afterAll(async () => {
   await closeTestServer(server);
 });
 
-beforeEach(() => resetRequestMetrics());
-afterEach(() => resetRequestMetrics());
+beforeEach(async () => {
+  await drained();
+  resetRequestMetrics();
+});
+afterEach(async () => {
+  await drained();
+  resetRequestMetrics();
+});
 
 /**
  * ⚠⚠ THE PRIVACY RULES, AND THEY ARE RULES RATHER THAN TIDINESS. Every one of these is a way a
@@ -101,7 +144,7 @@ describe("what a request path is reduced to before it is recorded", () => {
 
 describe("what the middleware records", () => {
   it("counts a served request under its route shape, with a duration", async () => {
-    await fetch(`${baseUrl}/api/version`);
+    await get("/api/version");
     const s = snapshotRequestMetrics();
     expect(s.requests).toBe(1);
     expect(s.statusClasses["2xx"]).toBe(1);
@@ -124,6 +167,7 @@ describe("what the middleware records", () => {
   it("counts a refusal, which is the thing nobody could see", async () => {
     const app = createApp(env);
     const rig = app.listen(0);
+    const rigDrained = trackResponses(rig);
     await new Promise<void>((r) => rig.once("listening", () => r()));
     const url = `http://127.0.0.1:${(rig.address() as AddressInfo).port}/api/public/invites/redeem`;
     try {
@@ -131,6 +175,7 @@ describe("what the middleware records", () => {
       // `/api/public/invites` carries its own 20-per-minute bucket, so 25 requests cross it —
       // reachable in a test, unlike the general 1 200 budget.
       for (let i = 0; i < 25; i += 1) await fetch(url, { method: "POST" });
+      await rigDrained();
       const s = snapshotRequestMetrics();
       expect(s.requests).toBe(25);
       expect(s.refused429).toBeGreaterThan(0);
@@ -141,7 +186,7 @@ describe("what the middleware records", () => {
   });
 
   it("folds many requests into one window rather than one record each", async () => {
-    for (let i = 0; i < 12; i += 1) await fetch(`${baseUrl}/api/version`);
+    for (let i = 0; i < 12; i += 1) await get("/api/version");
     const s = snapshotRequestMetrics();
     expect(s.requests).toBe(12);
     // Twelve requests, ONE route shape — which is the property that makes a summary possible.
@@ -163,7 +208,7 @@ describe("the summary that reaches the log", () => {
    * speed. The cadence is covered below with fake timers instead.
    */
   it("folds a hundred requests into a single line, not a hundred", async () => {
-    for (let i = 0; i < 100; i += 1) await fetch(`${baseUrl}/api/version`);
+    for (let i = 0; i < 100; i += 1) await get("/api/version");
     const line = formatMetricsLine(snapshotRequestMetrics());
     expect(line.split("\n")).toHaveLength(1);
     expect((JSON.parse(line.replace("[metrics] ", "")) as { requests: number }).requests).toBe(100);
@@ -174,7 +219,7 @@ describe("the summary that reaches the log", () => {
    * and the window is reset afterwards so the next one starts empty.
    */
   it("emits once per elapsed interval and resets the window behind it", async () => {
-    for (let i = 0; i < 5; i += 1) await fetch(`${baseUrl}/api/version`);
+    for (let i = 0; i < 5; i += 1) await get("/api/version");
     const lines: string[] = [];
     vi.useFakeTimers();
     const timer = startRequestMetricsReporter(1_000, (l) => lines.push(l));
@@ -231,7 +276,7 @@ describe("the summary that reaches the log", () => {
   });
 
   it("is one greppable line carrying the numbers a summary is read for", async () => {
-    await fetch(`${baseUrl}/api/version`);
+    await get("/api/version");
     const line = formatMetricsLine(snapshotRequestMetrics());
     expect(line.startsWith("[metrics] ")).toBe(true);
     expect(line).not.toContain("\n");

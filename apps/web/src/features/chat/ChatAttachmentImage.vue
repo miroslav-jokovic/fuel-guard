@@ -20,7 +20,7 @@ function open() {
   <BaseButton
     variant="ghost"
     size="media"
-    class="ring-1 ring-edge-subtle"
+    class="max-w-full ring-1 ring-edge-subtle"
     :aria-label="`Open ${file.file_name}`"
     :title="file.file_name"
     :disabled="!link.data.value"
@@ -30,7 +30,7 @@ function open() {
       v-if="link.data.value"
       :src="link.data.value.url"
       :alt="file.file_name"
-      class="block h-40 max-w-64 object-cover"
+      class="block h-40 max-w-full object-cover sm:max-w-64"
       loading="lazy"
     />
     <span v-else class="block h-40 w-40 animate-pulse bg-surface-muted" aria-hidden="true" />

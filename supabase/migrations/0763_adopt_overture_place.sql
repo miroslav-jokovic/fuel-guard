@@ -1,4 +1,4 @@
--- 0758 — Adopt an Overture place into an org's repair shops (REPAIR-SEARCH-PLAN §7.4–§7.5; lane S, MAIN's audit ruling
+-- 0763 — Adopt an Overture place into an org's repair shops (REPAIR-SEARCH-PLAN §7.4–§7.5; lane S, MAIN's audit ruling
 -- Q3 of 2026-12-09, number reserved for lane S).
 --
 -- The repair search ranks two kinds of row: our own `repair_shops` (FleetPal stores, shops staff add) and Overture's
@@ -109,4 +109,4 @@ revoke all on function public.adopt_overture_place(uuid, uuid, text) from public
 grant execute on function public.adopt_overture_place(uuid, uuid, text) to service_role;
 
 comment on function public.adopt_overture_place(uuid, uuid, text) is
-  '0758 (REPAIR-SEARCH §7.4): put a serving-release Overture place into one org''s repair_shops, once, so a call''s claims and a breakdown''s chosen shop can name it. Idempotent per (org, overture_id); RS003 when the place is not in the current release.';
+  '0763 (REPAIR-SEARCH §7.4): put a serving-release Overture place into one org''s repair_shops, once, so a call''s claims and a breakdown''s chosen shop can name it. Idempotent per (org, overture_id); RS003 when the place is not in the current release.';

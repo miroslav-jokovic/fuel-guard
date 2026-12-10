@@ -208,7 +208,7 @@ for (const role of ["anon", "authenticated"]) {
   }
 }
 
-// ── 0758: adopting an Overture place ──────────────────────────────────────────────────────────────────
+// ── 0763: adopting an Overture place ──────────────────────────────────────────────────────────────────
 {
   const adopt = (org, actor, id) => db.query(`select adopt_overture_place($1::uuid, $2::uuid, $3::text) as r`, [org, actor, id]).then((x) => x.rows[0].r);
   await db.exec(`

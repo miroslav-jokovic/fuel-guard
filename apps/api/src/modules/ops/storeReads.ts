@@ -20,12 +20,12 @@ const fail = (what: string, error: { message: string } | null): never => {
 
 export async function readRunsForSources(admin: SupabaseClient, orgId: string, playbookKey: string, sourceKind: string, sourceIds: readonly string[], since: string): Promise<OpsSourceRun[]> {
   if (sourceIds.length === 0) return [];
-  type Row = { source_id: string; state: OpsRunState; reason: string | null };
+  type Row = { source_id: string; state: OpsRunState; reason: string | null; created_at: string };
   // `created_at >= since` keeps the read inside the months the signals can have runs in (partition pruning).
   const rows = await fetchAllPagedIn<Row>(sourceIds, (ids) => (from, to) =>
     admin
       .from("ops_playbook_runs")
-      .select("source_id, state, reason")
+      .select("source_id, state, reason, created_at")
       .eq("org_id", orgId)
       .eq("playbook_key", playbookKey)
       .eq("source_kind", sourceKind)
@@ -35,7 +35,7 @@ export async function readRunsForSources(admin: SupabaseClient, orgId: string, p
       .order("id", { ascending: true })
       .range(from, to),
   ).catch((e: Error) => fail("runs for sources", e));
-  return rows.map((r) => ({ sourceId: r.source_id, state: r.state, reason: r.reason }));
+  return rows.map((r) => ({ sourceId: r.source_id, state: r.state, reason: r.reason, createdAt: new Date(Date.parse(r.created_at)).toISOString() }));
 }
 
 type StepRow = { run_id: string; run_created_at: string; step_key: string; detail: { driverId?: string | null; decisionStepKey?: string } | null; created_at: string };

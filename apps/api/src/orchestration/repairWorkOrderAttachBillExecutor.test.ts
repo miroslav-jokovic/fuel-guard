@@ -99,3 +99,15 @@ describe("the executor", () => {
     expect(await call(rec, request())).toMatchObject({ kind: "unknown" });
   });
 });
+
+describe("Shadow's precheck (audit W#13)", () => {
+  it("answers what the attach would do without calling the act, and refuses a malformed request by name", async () => {
+    const rec = world([order({ approved_amount: "400.00" })]);
+    const ex = attachRepairBillExecutor(rec.client as never);
+    const shadow = (request: Record<string, unknown>) => ex.precheck!({ orgId: ORG, actionId: "shadow", idempotencyKey: "k", request });
+    expect(await shadow(request())).toMatchObject({ wouldStop: null, target: { outcome: "sent_back_for_approval", repairWorkOrderId: ORDER } });
+    expect(await shadow(request({ bill: { ...BILL, sha256: "nope" } }))).toMatchObject({ wouldStop: "invalid_input" });
+    expect(acts(rec)).toEqual([]);
+    expectOrgScoped(rec, ORG);
+  });
+});

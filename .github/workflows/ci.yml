@@ -438,6 +438,8 @@ jobs:
       # nowhere: a wrong rule would merge a stale tree onto main, and a merge to main deploys staging.
       - name: Merge-lane rules self-test
         run: pnpm lint:merge-lane
+      - name: One Node version (.nvmrc) everywhere
+        run: pnpm lint:node-version
       # The Supabase secret-key watcher (AWS-MIGRATION-PLAN §5) runs outside CI — launchd on a Mac
       # tonight, the AWS server later — so this is the only place its address rules are checked.
       - name: Supabase key watcher self-test

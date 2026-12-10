@@ -1,6 +1,6 @@
 /**
  * `maintenance.attach_repair_bill` — the effect of the capability declared in shared
- * (repairWorkOrderAttachBillAction.ts, REPAIR-WORKER-PLAN D-RW53): a shop's bill put on an approved 360 order through
+ * (repairWorkOrderAttachBillAction.ts, REPAIR-WORKER-PLAN D-RW53): a shop's bill put on an open 360 order through
  * `attachRepairBill`, the one door over 0737's `bill_attached` act.
  *
  * Nothing here reads a mode: the runner reads it before every action (ORC-K3), and Watch never calls an executor.
@@ -17,7 +17,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { attachRepairBillAction, type AttachRepairBillActionResult } from "@silvicom/shared";
 import type { OpsActionExecutor } from "../modules/ops/index.js";
-import { attachRepairBill, isRepairWorkOrderRefusal } from "../modules/maintenance/index.js";
+import { attachRepairBill, isRepairWorkOrderRefusal, precheckRepairBillAttach } from "../modules/maintenance/index.js";
 
 const KEY = attachRepairBillAction.key;
 
@@ -45,6 +45,13 @@ export function attachRepairBillExecutor(admin: SupabaseClient): OpsActionExecut
         idempotencyKey,
       };
       return { kind: "succeeded", result: { ...result } };
+    },
+    // Audit W#13: Shadow asks what the attach would do without writing — attached, already there, or the order sent
+    // back for a second approval (Q-RW13) — or the refusal it would meet. A read error throws: `unchecked`.
+    async precheck({ orgId, request }) {
+      const parsed = attachRepairBillAction.input.safeParse(request);
+      if (!parsed.success) return { wouldStop: "invalid_input", target: { outcome: "refused", repairWorkOrderId: null } };
+      return precheckRepairBillAttach(admin, orgId, parsed.data.repairWorkOrderId, parsed.data.bill);
     },
   };
 }
