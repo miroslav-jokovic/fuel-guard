@@ -12,7 +12,7 @@
 // The run's source is the case at its `updatedAt`: 0740's `breakdown_record_signal` and every person's act move it,
 // so a new signal on an open case is a new question and gets a new run, while a case nothing touched never starts a
 // second one (`startSourceRuns` refuses a source that already had a decided run). A turn writes nothing to the case.
-import { driverMessageTemplateKey, notifyDriverAction, REPAIRS_CASE_NOT_FOUND, REPAIRS_WORKER_READ_TOOLS, repairsCaseSignals, repairsPlaybook, repairsResolved, repairsWorkerCard, type BreakdownDetail, type BreakdownSummary, type OpsReadToolDef, type RepairsCaseFacts, type RepairsFacts, type RepairsHold, type RepairsRunFacts } from "@silvicom/shared";
+import { driverMessageTemplateKey, notifyDriverAction, REPAIRS_CASE_NOT_FOUND, REPAIRS_HAND_OFF_ACTION, REPAIRS_HAND_OFF_STEP, REPAIRS_WORKER_READ_TOOLS, repairsCaseSignals, repairsPlaybook, repairsResolved, repairsWorkerCard, type BreakdownDetail, type BreakdownSummary, type OpsReadToolDef, type RepairsCaseFacts, type RepairsDeskSubject, type RepairsFacts, type RepairsHold, type RepairsRunFacts } from "@silvicom/shared";
 import { z } from "zod";
 import type { OpsPlannedAction, OpsRunRow, OpsStore, OpsWorkerActionTool, OpsWorkerRuntime, PlaybookRuntime } from "../../../modules/ops/index.js";
 import { playbookMessageId } from "../messageId.js";
@@ -25,6 +25,10 @@ export const REPAIRS_SUBJECT_KIND = "breakdown";
 export const REPAIRS_MAX_RUNS_PER_SOURCE = 2;
 
 export type ReadRepairsCase = (orgId: string, breakdownId: string) => Promise<BreakdownDetail | null>;
+/** A unit's Samsara id and number by its roster id (roster's `readUnitSamsaraId`); null when the org holds no such unit. */
+export type ReadRepairsUnit = (orgId: string, unit: { kind: "truck" | "trailer"; id: string }) => Promise<{ samsaraId: string | null; unitNumber: string | null } | null>;
+/** How far back the playbook's own closed desk case on the unit is re-opened rather than a new one opened (D-ORC8). */
+const HAND_OFF_WINDOW_DAYS = 1;
 export type GatherRepairsResearch = (orgId: string, breakdownId: string, now: Date) => Promise<RepairsFacts | null>;
 
 export function repairsCaseFactsOf(c: BreakdownDetail | null): RepairsCaseFacts {
@@ -59,6 +63,41 @@ export const repairsNotifyTool: OpsWorkerActionTool<RepairsRunFacts> = {
   },
 };
 
+/**
+ * The hand-off to a person (shared `repairs.ts`, "how a person decides reaches a person"): the playbook's case on the
+ * maintenance desk, on the unit. The gate acts only with a desk subject, so `desk` is set whenever this is planned.
+ */
+export function repairsHandOff(f: RepairsRunFacts, run: OpsRunRow): OpsPlannedAction {
+  const desk = f.desk;
+  return {
+    stepKey: REPAIRS_HAND_OFF_STEP,
+    capability: REPAIRS_HAND_OFF_ACTION,
+    request: {
+      playbookKey: repairsPlaybook.key,
+      engineCase: null,
+      category: repairsPlaybook.caseCategory,
+      severity: repairsPlaybook.severityOf(f),
+      subjectKind: desk?.kind ?? f.case.unitKind,
+      subjectKey: desk?.samsaraId ?? "",
+      subjectName: desk?.name ?? null,
+      // 0695's source kinds name live feeds; a breakdown case is none of them, and the run's subject points at it.
+      source: null,
+      runId: run.id,
+      at: f.case.signals[f.case.signals.length - 1]?.at ?? f.case.openedAt ?? new Date(0).toISOString(),
+      windowDays: HAND_OFF_WINDOW_DAYS,
+    },
+    driverId: null,
+  };
+}
+
+export const repairsHandOffTool: OpsWorkerActionTool<RepairsRunFacts> = {
+  key: REPAIRS_HAND_OFF_ACTION,
+  description:
+    "Put this breakdown case on the maintenance desk for a person: call it BEFORE you decide escalate (shop_now, tow, or anything you cannot decide). Without it nobody is told. Takes nothing; the unit is the case's own.",
+  input: z.object({}).strict() as z.ZodType<Record<string, unknown>>,
+  plan: (_input, f, run) => repairsHandOff(f, run),
+};
+
 const caseLine = (f: RepairsRunFacts): string => {
   const c = f.case;
   const unit = `${c.unitKind ?? "unit"} ${f.research?.unit.unitNumber ?? "(number not known)"}`;
@@ -72,7 +111,7 @@ export function repairsWorker(gather: GatherRepairsResearch): OpsWorkerRuntime<R
     system: repairsSystemPrompt,
     opening: (f) => (f.case.status === "open" ? caseLine(f) : "This breakdown case is no longer open."),
     readTools: REPAIRS_WORKER_READ_TOOLS.map((t) => ({ def: t.def as unknown as OpsReadToolDef<Record<string, unknown>>, read: t.read })),
-    actionTools: [repairsNotifyTool],
+    actionTools: [repairsNotifyTool, repairsHandOffTool],
     async prepare(f, run, now) {
       if (!run.subject_id || !f.case.found) return f;
       return { ...f, research: await gather(run.org_id, run.subject_id, now) };
@@ -80,21 +119,31 @@ export function repairsWorker(gather: GatherRepairsResearch): OpsWorkerRuntime<R
   };
 }
 
-export function repairsRuntime(readCase: ReadRepairsCase, worker?: OpsWorkerRuntime<RepairsRunFacts>): PlaybookRuntime<RepairsRunFacts, RepairsHold> {
+/** The open case's unit as the desk names it, or null (no unit, or never matched to Samsara). */
+async function deskSubjectOf(readUnit: ReadRepairsUnit, orgId: string, c: BreakdownDetail | null): Promise<RepairsDeskSubject | null> {
+  if (!c || c.status !== "open") return null;
+  const id = c.unitKind === "truck" ? c.vehicleId : c.trailerId;
+  if (!id) return null;
+  const u = await readUnit(orgId, { kind: c.unitKind, id });
+  return u?.samsaraId ? { kind: c.unitKind, samsaraId: u.samsaraId, name: u.unitNumber ? `${c.unitKind === "truck" ? "Truck" : "Trailer"} ${u.unitNumber}` : null } : null;
+}
+
+export function repairsRuntime(readCase: ReadRepairsCase, readUnit: ReadRepairsUnit, worker?: OpsWorkerRuntime<RepairsRunFacts>): PlaybookRuntime<RepairsRunFacts, RepairsHold> {
   return {
     contract: repairsPlaybook,
     ...(worker ? { worker } : {}),
     async gather(orgId: string, run: OpsRunRow) {
       const c = run.subject_id ? await readCase(orgId, run.subject_id) : null;
-      // Our own table, read now: the playbook declares no fact with a freshness bound, so none is dated.
-      return { facts: { case: repairsCaseFactsOf(c), research: null }, observedAt: {} };
+      // Our own tables, read now: the playbook declares no fact with a freshness bound, so none is dated. A failed read
+      // throws, and the runner records the cycle as failed — never "nothing to do".
+      return { facts: { case: repairsCaseFactsOf(c), desk: await deskSubjectOf(readUnit, orgId, c), research: null }, observedAt: {} };
     },
     resolved: repairsResolved,
-    // No code rule decides a repair (D-RW3 (3)): the fallback plans nothing, and the second cycle hands the case to a
-    // person (`maxAttempts: 1` → attempts_exhausted).
-    plan: () => [],
+    // No code rule decides a repair (D-RW3 (3)): the fallback only hands the case to a person — the desk case — and the
+    // second cycle is `attempts_exhausted` on it (`maxAttempts: 1`), which pulls the ladder's first rung forward.
+    plan: (f, run) => [repairsHandOff(f, run)],
     // What the decision reads: the case's state and how many signals it has, not the research's clock.
-    decisionFacts: (f) => ({ found: f.case.found, status: f.case.status, signals: f.case.signals.length }),
+    decisionFacts: (f) => ({ found: f.case.found, status: f.case.status, signals: f.case.signals.length, desk: f.desk?.samsaraId ?? null }),
   };
 }
 
