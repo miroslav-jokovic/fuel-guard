@@ -224,3 +224,35 @@ export function repairWorkOrderAskedAmount(o: Pick<RepairWorkOrderDto, "estimate
   const figures = [o.estimate, o.bill?.amount ?? null].filter((n): n is number => n != null);
   return figures.length ? Math.max(...figures) : null;
 }
+
+/**
+ * What a draft still lacks before it can be submitted for approval — 0737's `repair_wo_assert_whole`, check for check,
+ * in the order it checks them. Empty = whole, and `submitted` will not refuse it RW004 (audit W#7, MAIN's answer Q6 of
+ * 2026-12-10: the "Needs details" group names what is missing). `components` counts the lines without a VMRS component:
+ * that is almost always why a worker's draft stops here (lane B's pick missed, D-RW10), and 360 cannot choose one yet
+ * (lane F's live `searchComponents`, never stored, D-FP8), so the screen says how many and does not pretend it can.
+ */
+export type RepairWorkOrderGap = { kind: "place" } | { kind: "jobLines" } | { kind: "components"; lines: number } | { kind: "amount" };
+export function repairWorkOrderGaps(
+  o: Pick<RepairWorkOrderDto, "workPlace" | "jobLines" | "estimate" | "bill">,
+): RepairWorkOrderGap[] {
+  const gaps: RepairWorkOrderGap[] = [];
+  if (!o.workPlace) gaps.push({ kind: "place" });
+  if (o.jobLines.length === 0) gaps.push({ kind: "jobLines" });
+  const without = o.jobLines.filter((l) => !l.componentFleetpalId).length;
+  if (without > 0) gaps.push({ kind: "components", lines: without });
+  if (o.estimate == null && o.bill == null) gaps.push({ kind: "amount" });
+  return gaps;
+}
+
+/**
+ * `GET /api/maintenance/repair-work-orders/stores?q=` — the store picker of a draft's "Where" (W#7). The account holds
+ * ~2,740 repair stores (2026-11-30), too many to send a picker whole, so the API searches them: every word of `q`
+ * must appear in the store's name, its vendor's name, its city or its state. Archived stores are left out (a new
+ * repair is never sent to one; `checkRepairStore` refuses it).
+ */
+export const REPAIR_STORE_SEARCH_LIMIT = 20;
+export const repairStoreSearchQuerySchema = z.object({ q: z.string().trim().min(2, "Type at least two letters").max(100) });
+export interface RepairStoreSearchResponse {
+  stores: RepairVendorPlaceDto[];
+}
