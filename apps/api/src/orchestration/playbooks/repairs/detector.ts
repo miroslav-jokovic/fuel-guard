@@ -34,6 +34,8 @@
 // reads with the service role, which bypasses RLS.
 import {
   effectiveMode,
+  FIXED_RULES,
+  type WarningSource,
   orgPlaybookMode,
   type OpsMode,
   REPAIRS_POLICY,
@@ -52,7 +54,13 @@ export interface BreakdownSignalInput {
   vehicle_id?: string;
   trailer_id?: string;
   opened_from: BreakdownSignal["openedFrom"];
-  /** A lamp's codes (`repairsSignals.ts`), or a tire hand-off's kind and facts (`tireHandoff.ts`, RW-R1t). */
+  /**
+   * A lamp's codes (`repairsSignals.ts`), or a tire hand-off's kind and facts (`tireHandoff.ts`, RW-R1t).
+   * `at` is NOT one format (T1#11): an ISO instant for a warning or a truck tire episode, but a calendar DAY
+   * (`YYYY-MM-DD`, the first day of the bad run) for a trailer air streak — the streak is a daily fact with no
+   * instant. 0746 stores it as text and orders nothing by it; its one reader, `repairsCaseSignals` (the worker's
+   * `the_case` tool), shows it as written. Never parse it as an instant: a day is not an instant.
+   */
   signal: { source_kind: string; source_id: string; at: string; facts: BreakdownSignal["facts"] | ({ kind: TireHandoffKind } & TireHandoffFacts) };
 }
 export interface BreakdownSignalResult {
@@ -85,8 +93,10 @@ export interface RepairsDetectorDeps {
 }
 
 export interface RepairsDetectorResult {
-  /** Why nothing was read, when nothing was. */
-  skipped: "off" | "roadrepair_off" | null;
+  /** Why nothing was read, when nothing was. `samsara_stale`: no warning source it reads was collected this pass. */
+  skipped: "off" | "roadrepair_off" | "samsara_stale" | null;
+  /** The warning kinds left unread because their collector source failed or was not collected this pass (R#7). */
+  staleKinds: string[];
   signals: number;
   opened: number;
   /** A new event on the unit's open case. */
@@ -101,8 +111,27 @@ export interface RepairsDetectorResult {
   unknownUnit: number;
 }
 
-const empty = (skipped: RepairsDetectorResult["skipped"]): RepairsDetectorResult =>
-  ({ skipped, signals: 0, opened: 0, added: 0, unchanged: 0, refused: 0, wouldOpen: 0, unknownUnit: 0 });
+const empty = (skipped: RepairsDetectorResult["skipped"], staleKinds: string[] = []): RepairsDetectorResult =>
+  ({ skipped, staleKinds, signals: 0, opened: 0, added: 0, unchanged: 0, refused: 0, wouldOpen: 0, unknownUnit: 0 });
+
+/**
+ * R#7 (audit 2026-12-09): which warning kinds this pass may trust. A stored warning's `still_active` is only as new
+ * as the collector's last good read of its source; when that read failed this pass — or the source was not
+ * collected at all, because the desk rule that asks for it is off — a lamp that went dark an hour ago is still
+ * "active" in the table, and a case opened from it is a case about the past. So a kind is read only when its source
+ * was collected this pass without an error. The source of each kind is the desk's own rule catalogue
+ * (`FIXED_RULES`, whose rule key IS the warning kind), never a second list here. `collected` absent = trust every
+ * kind (a caller with no sync of its own, e.g. a replay).
+ */
+export function freshRepairsKinds(collected: ReadonlySet<WarningSource> | undefined): { fresh: string[]; stale: string[] } {
+  const fresh: string[] = [];
+  const stale: string[] = [];
+  for (const kind of REPAIRS_WARNING_KINDS) {
+    const source = FIXED_RULES.find((r) => r.key === kind)?.source;
+    (collected === undefined || (source !== undefined && collected.has(source)) ? fresh : stale).push(kind);
+  }
+  return { fresh, stale };
+}
 
 /**
  * The `repairs_cases` mode for one unit, from the switches read once per pass — or null when the worker is off for the
@@ -122,25 +151,30 @@ export function modeOfUnit(sw: OpsSwitches): ((judgedOn: string) => OpsMode) | n
 
 /**
  * The vehicle a unit's mode is judged on (header, "which vehicle"): a truck is its own; a trailer is its hauling
- * truck's, or — hauled by none — its own id, which only `pilotAll` reaches. `hauling` is read lazily, once.
+ * truck's, or — hauled by none — its own id, which only `pilotAll` reaches. The loads are read once, BEFORE the first
+ * door call and only when a trailer is there to judge: a failed read then stops the pass before anything is written
+ * (T1#1's rule), rather than halfway through it.
  */
-export function haulingJudge(d: Pick<RepairsDetectorDeps, "readHaulingTrucks">, orgId: string) {
-  let hauling: Promise<ReadonlyMap<string, string>> | null = null;
-  return async (unit: { kind: "truck"; vehicleId: string } | { kind: "trailer"; trailerId: string }): Promise<string> => {
-    if (unit.kind === "truck") return unit.vehicleId;
-    hauling ??= d.readHaulingTrucks(orgId);
-    return (await hauling).get(unit.trailerId) ?? unit.trailerId;
-  };
+export async function haulingJudge(d: Pick<RepairsDetectorDeps, "readHaulingTrucks">, orgId: string, anyTrailer: boolean) {
+  const hauling = anyTrailer ? await d.readHaulingTrucks(orgId) : new Map<string, string>();
+  return (unit: { kind: "truck"; vehicleId: string } | { kind: "trailer"; trailerId: string }): string =>
+    unit.kind === "truck" ? unit.vehicleId : (hauling.get(unit.trailerId) ?? unit.trailerId);
 }
 
-export async function detectRepairSignals(d: RepairsDetectorDeps, orgId: string): Promise<RepairsDetectorResult> {
+/**
+ * `collected`: the warning sources the desk's sync read without an error THIS pass (`warningDesk.ts`); a kind whose
+ * source is not in it is not read (`freshRepairsKinds`).
+ */
+export async function detectRepairSignals(d: RepairsDetectorDeps, orgId: string, collected?: ReadonlySet<WarningSource>): Promise<RepairsDetectorResult> {
   // Off reads nothing: an off worker costs one settings read per pass. Watch reads and counts (Shadow).
   const judge = modeOfUnit(await d.readSwitches(orgId));
   if (judge === null) return empty("off");
   if (!(await d.roadrepairOn(orgId))) return empty("roadrepair_off");
+  const { fresh, stale } = freshRepairsKinds(collected);
+  if (fresh.length === 0) return empty("samsara_stale", stale);
 
-  const signals = (await d.listActiveWarnings(orgId, REPAIRS_WARNING_KINDS)).map(signalOfWarning).filter((s): s is BreakdownSignal => s !== null);
-  const out = { ...empty(null), signals: signals.length };
+  const signals = (await d.listActiveWarnings(orgId, fresh)).map(signalOfWarning).filter((s): s is BreakdownSignal => s !== null);
+  const out = { ...empty(null, stale), signals: signals.length };
   if (signals.length === 0) return out;
 
   const units = await d.readUnits(orgId, {
@@ -148,7 +182,7 @@ export async function detectRepairSignals(d: RepairsDetectorDeps, orgId: string)
     trailerSamsaraIds: signals.filter((s) => s.unitKind === "trailer").map((s) => s.unitSamsaraId),
   });
 
-  const judgeOn = haulingJudge(d, orgId);
+  const judgeOn = await haulingJudge(d, orgId, signals.some((s) => s.unitKind === "trailer"));
   for (const s of signals) {
     const truck = s.unitKind === "truck" ? units.trucksBySamsaraId.get(s.unitSamsaraId) : undefined;
     const trailer = s.unitKind === "trailer" ? units.trailersBySamsaraId.get(s.unitSamsaraId) : undefined;
@@ -156,7 +190,7 @@ export async function detectRepairSignals(d: RepairsDetectorDeps, orgId: string)
       out.unknownUnit += 1;
       continue;
     }
-    const judgedOn = await judgeOn(truck ? { kind: "truck", vehicleId: truck.id } : { kind: "trailer", trailerId: trailer!.id });
+    const judgedOn = judgeOn(truck ? { kind: "truck", vehicleId: truck.id } : { kind: "trailer", trailerId: trailer!.id });
     if (judge(judgedOn) !== "act") {
       out.wouldOpen += 1;
       continue;

@@ -53,9 +53,10 @@ export interface WarningDeskResult {
   tireRuns: { tires: number; trailerTires: number } | null;
   /**
    * Breakdown cases opened or updated this pass: from stop lamps and open DVIRs (RW-R1d) and from the tire workers'
-   * hand-offs (RW-R1t). Each is null when its detector failed.
+   * hand-offs (RW-R1t). Each is null when its detector failed; `failed` counts those (0–2) — D-RW66: a detector
+   * failure must be visible before any worker is on, and this count is what MAIN's alarm reads.
    */
-  repairCases: { signals: RepairsDetectorResult | null; tires: TireDetectorResult | null };
+  repairCases: { signals: RepairsDetectorResult | null; tires: TireDetectorResult | null; failed: number };
 }
 
 /**
@@ -78,27 +79,56 @@ async function detectTireRuns(admin: SupabaseClient, orgId: string, now: Date): 
 /**
  * RW-R1d (REPAIR-WORKER-PLAN D-RW15, D-RW38): every still-active red STOP lamp and open DVIR defect opens, or adds
  * one event to, its unit's ONE breakdown case; RW-R1t (D-RW42, D-RW44) does the same for the tire workers'
- * hand-offs. Here because this pass has just collected those very warnings (sources `lamp`, `dvir`) — no new scheduler (docs/WORKER-DEPLOYMENT.md). Like the tire detector it runs after the
- * desk's own work and never fails it. It ships off three ways (`repairs/detector.ts`): no `repairs` playbook is
- * declared until RW-R3, so its mode cannot be `act`; `roadrepair` is off; and below `act` it writes nothing. While
- * off it costs one settings read per org per pass.
+ * hand-offs. Here because this pass has just collected those very warnings (sources `lamp`, `dvir`) — no new
+ * scheduler (docs/WORKER-DEPLOYMENT.md) — and it reads a kind only when this pass collected its source cleanly (R#7),
+ * so a failed Samsara read never opens a case from a lamp that may have gone dark since. Like the tire detector it
+ * runs after the desk's own work and never fails it; a detector that throws is logged and counted (`failed`,
+ * D-RW66). It ships off three ways (`repairs/detector.ts`): `repairs_cases` has no settings row, so it is in Shadow;
+ * `roadrepair` is off; and below `act` it writes nothing. While off it costs one settings read per org per pass.
  */
-async function detectRepairCases(admin: SupabaseClient, orgId: string, now: Date): Promise<WarningDeskResult["repairCases"]> {
+async function detectRepairCases(admin: SupabaseClient, orgId: string, now: Date, sync: WarningsSyncResult): Promise<WarningDeskResult["repairCases"]> {
   const store = supabaseOpsStore(admin);
-  const guarded = async <T>(what: string, run: () => Promise<T>): Promise<T | null> => {
+  // RW-R1t: the tire hand-offs ride the same pass — the TPMS poll folds episodes on the same five minutes, and the
+  // trailers' standing is a daily fact the door dedups by its streak key (D-RW42). R#7: the signal detector reads
+  // only the kinds whose source this pass collected cleanly (`collectedSources`).
+  return runRepairDetectors(orgId, {
+    signal: () => detectRepairSignals(repairsDetectorReaders(admin, store), orgId, collectedSources(sync)),
+    tire: () => detectTireHandoffs(repairsTireReaders(admin, store), orgId, now),
+  });
+}
+
+/**
+ * Each detector fails alone (T1#1): one that throws is logged, its result is null, the other still runs, and the pass
+ * goes on. `failed` counts them for D-RW66's alarm.
+ */
+export async function runRepairDetectors(
+  orgId: string,
+  run: { signal: () => Promise<RepairsDetectorResult>; tire: () => Promise<TireDetectorResult> },
+): Promise<WarningDeskResult["repairCases"]> {
+  const guarded = async <T>(what: string, go: () => Promise<T>): Promise<T | null> => {
     try {
-      return await run();
+      return await go();
     } catch (e) {
       console.error(`[warning-desk] repairs ${what} detector failed for org ${orgId}:`, e instanceof Error ? e.message : e);
       return null;
     }
   };
-  // RW-R1t: the tire hand-offs ride the same pass — the TPMS poll folds episodes on the same five minutes, and the
-  // trailers' standing is a daily fact the door dedups by its streak key (D-RW42). Each detector fails alone.
-  return {
-    signals: await guarded("signal", () => detectRepairSignals(repairsDetectorReaders(admin, store), orgId)),
-    tires: await guarded("tire", () => detectTireHandoffs(repairsTireReaders(admin, store), orgId, now)),
-  };
+  const signals = await guarded("signal", run.signal);
+  const tires = await guarded("tire", run.tire);
+  return { signals, tires, failed: (signals === null ? 1 : 0) + (tires === null ? 1 : 0) };
+}
+
+/**
+ * The warning sources this pass's sync read without an error (R#7): a source it never ran (its desk rule is off)
+ * or one that failed leaves its stored `still_active` rows as old as its last good read. `not due` (HOS's own
+ * interval) still counts as collected — the source is current by its own cadence.
+ */
+export function collectedSources(sync: WarningsSyncResult): ReadonlySet<WarningSource> {
+  const out = new Set<WarningSource>();
+  for (const [source, r] of Object.entries(sync) as [WarningSource, NonNullable<WarningsSyncResult[WarningSource]>][]) {
+    if (!r.error && (r.skipped === undefined || r.skipped === "not due")) out.add(source);
+  }
+  return out;
 }
 
 /** One org's pass: rules → collect → evaluate. A collector failure still evaluates what was collected. */
@@ -150,7 +180,7 @@ export async function runWarningDesk(admin: SupabaseClient, env: Env, orgId: str
   }
 
   const tireRuns = await detectTireRuns(admin, orgId, now);
-  const repairCases = await detectRepairCases(admin, orgId, now);
+  const repairCases = await detectRepairCases(admin, orgId, now, sync);
 
   if (syncError) {
     const err = new Error(`${syncError.message} (evaluated: ${evaluate.opened} opened, ${evaluate.refreshed} refreshed)`);

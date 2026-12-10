@@ -83,6 +83,7 @@ export interface RepairsDeskSubject {
 
 /** One signal on the case, in words the model reads (the `the_case` tool). */
 export interface RepairsCaseSignal {
+  /** An ISO instant, or a calendar day `YYYY-MM-DD` for a trailer air streak (T1#11) — shown as written, never parsed. */
   at: string;
   /** `opened_from` of the event: stop_lamp, dvir, tire_worker, driver_app, unit_page … */
   origin: string;
