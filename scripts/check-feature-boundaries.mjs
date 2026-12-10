@@ -168,6 +168,10 @@ const API_ALLOW = new Set([
   // above — rather than a direct `.from("vehicles")` that no gate happens to stop.
   "evidence -> roster",
   "maintenance -> org",
+  // Open work orders shows why an approved order is not in FleetPal (D-RW66; MAIN's answer to lane W's Q5,
+  // 2026-12-10): the `repair_work_orders` worker's newest run on each order and that run's timeline, through ops'
+  // index (`readLatestRunsBySubject`, `readRunTimeline`). Read-only; ops imports nothing of maintenance's.
+  "maintenance -> ops",
   // ── the live map's three reads-through-owners (LM6, D-LM11) ──────────────────────────────────
   // `livemap` owns NO table. Its whole job is to answer one question the four tables behind it
   // cannot answer separately — where is my fleet and what is it doing — and to answer it on the
