@@ -39,7 +39,7 @@ export function opsExecutionOfFleetpalWrite(out: FleetpalWriteOutcome): OpsExecu
   }
 }
 
-/** One executor per order-written `fleetpal.*` action, all through the one gate. `fleetpal.create_issue` is the case's (below). */
+/** The executor of the one order-written action, `fleetpal.open_work_order` (F#10), through the one gate. `fleetpal.create_issue` is the case's (below). */
 export function fleetpalWriteExecutors(deps: FleetpalWriteDeps): Readonly<Record<FleetpalOrderWriteAction, OpsActionExecutor>> {
   const out = {} as Record<FleetpalOrderWriteAction, OpsActionExecutor>;
   for (const action of FLEETPAL_ORDER_WRITE_ACTIONS) {
@@ -49,7 +49,7 @@ export function fleetpalWriteExecutors(deps: FleetpalWriteDeps): Readonly<Record
       // pre-write refusal in 360's data — then the org's connection, and writes nothing. One gate, so Shadow measures
       // `on`'s policy and never a shorter one.
       precheck: async (a) => {
-        const gate = await gateFleetpalWrite(deps, action, { orgId: a.orgId, request: a.request });
+        const gate = await gateFleetpalWrite(deps, { orgId: a.orgId, request: a.request });
         if (!gate.ok) return gate.reason;
         return (await deps.writerFor(a.orgId)) ? null : "fleetpal_not_connected";
       },

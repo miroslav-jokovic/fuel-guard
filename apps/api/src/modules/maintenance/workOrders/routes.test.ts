@@ -254,6 +254,63 @@ describe("FleetPal's three fields and the bill file (D-RW33, 0742)", () => {
   });
 });
 
+describe("submit, cancel and note (audit W#7)", () => {
+  it("are the approver's acts: refused to a viewer without the permission before any function is called", async () => {
+    seed();
+    expect((await post(`/${ORDER}/submit`, "auditor", { version: 3 })).status).toBe(403);
+    expect((await post(`/${ORDER}/cancel`, "auditor", { version: 3 })).status).toBe(403);
+    expect((await post(`/${ORDER}/note`, "auditor", { version: 3, note: "Called the shop" })).status).toBe(403);
+    expect(rpcArgs("act_on_repair_work_order")).toHaveLength(0);
+  });
+
+  it("submits a draft as the person, at the version the screen saw, and audits it", async () => {
+    seed({ rpc: { act_on_repair_work_order: { id: ORDER, status: "awaiting_approval", version: 4 } } });
+    const res = await post(`/${ORDER}/submit`, "manager", { version: 3 });
+    expect(res.status).toBe(200);
+    expect(rpcArgs("act_on_repair_work_order")).toEqual([
+      { p_org: ORG, p_actor: MANAGER, p_run: null, p_id: ORDER, p_version: 3, p_action: "submitted", p_payload: {} },
+    ]);
+    expect(audits()).toEqual([expect.objectContaining({ action: "repair_work_order.submitted", entity_id: ORDER })]);
+    expectOrgScoped(rec, ORG, EXEMPT);
+  });
+
+  it("an incomplete draft's submit is 0737's RW004, answered 422 in words", async () => {
+    seed({ rpc: { act_on_repair_work_order: { error: { code: "RW004", message: "missing_value: every job line needs its VMRS component" } } } });
+    const res = await post(`/${ORDER}/submit`, "manager", { version: 3 });
+    expect(res.status).toBe(422);
+    expect(JSON.stringify(await res.json())).toContain("Every job line needs its VMRS component");
+    expect(audits()).toEqual([]);
+  });
+
+  it("cancels with or without a reason, keeping one when given", async () => {
+    seed({ rpc: { act_on_repair_work_order: { id: ORDER, status: "cancelled", version: 4 } } });
+    expect((await post(`/${ORDER}/cancel`, "manager", { version: 3 })).status).toBe(200);
+    expect((await post(`/${ORDER}/cancel`, "manager", { version: 3, reason: " Duplicate of the shop's own order " })).status).toBe(200);
+    expect(rpcArgs("act_on_repair_work_order").map((a) => [a.p_action, a.p_payload])).toEqual([
+      ["cancelled", {}],
+      ["cancelled", { reason: "Duplicate of the shop's own order" }],
+    ]);
+    expect(audits().map((a) => (a.meta as Record<string, unknown>).reason)).toEqual([null, "Duplicate of the shop's own order"]);
+  });
+
+  it("an order FleetPal already holds cannot be cancelled: 0754's RW003 is a 409", async () => {
+    seed({ rpc: { act_on_repair_work_order: { error: { code: "RW003", message: "invalid_action: work order x is already open in FleetPal, so it cannot be cancelled" } } } });
+    expect((await post(`/${ORDER}/cancel`, "manager", { version: 3 })).status).toBe(409);
+  });
+
+  it("a note needs words; it is kept in 0737's event, and the audit log says only that one was left", async () => {
+    seed();
+    expect((await post(`/${ORDER}/note`, "manager", { version: 3, note: "  " })).status).toBe(400);
+    expect(rpcArgs("act_on_repair_work_order")).toHaveLength(0);
+    seed({ rpc: { act_on_repair_work_order: { id: ORDER, status: "awaiting_approval", version: 4 } } });
+    expect((await post(`/${ORDER}/note`, "manager", { version: 3, note: "Shop says Thursday" })).status).toBe(200);
+    expect(rpcArgs("act_on_repair_work_order")[0]).toMatchObject({ p_action: "note", p_payload: { note: "Shop says Thursday" } });
+    const audit = audits()[0]!;
+    expect(audit.action).toBe("repair_work_order.noted");
+    expect(JSON.stringify(audit.meta)).not.toContain("Thursday");
+  });
+});
+
 describe("approve and reject", () => {
   it("approves as the person, at the version the screen saw, and audits it", async () => {
     seed();

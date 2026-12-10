@@ -61,7 +61,7 @@ const subtitle = computed(() => (props.within ? `In ${props.withinLabel ?? "this
           {{ search.isFetchingNextPage.value ? "Loading…" : "Show earlier" }}
         </BaseButton>
       </div>
-      <div v-if="!search.items.value.length" class="flex h-full items-center justify-center px-6 text-center text-sm text-ink-muted">
+      <div v-if="!search.items.value.length" class="flex h-full items-center justify-center px-6 text-center text-sm wrap-anywhere text-ink-muted">
         <p v-if="!search.words.value">Type a word, a name or a load number. Every word must match; the beginning of a word is enough.</p>
         <QueryState
           v-else

@@ -11,7 +11,6 @@ import {
   ensureAttachment,
   ensureCompleted,
   ensureInvoice,
-  ensureJob,
   ensureJobs,
   ensurePurchaseOrder,
   ensureWorkOrder,
@@ -59,19 +58,18 @@ type WriteGate =
  */
 export async function gateFleetpalWrite(
   deps: Pick<FleetpalWriteDeps, "admin" | "orders" | "billFiles">,
-  action: FleetpalOrderWriteAction,
   call: { orgId: string; request: unknown },
 ): Promise<WriteGate> {
   const parsed = fleetpalWriteRequestSchema.safeParse(call.request);
   if (!parsed.success) return { ok: false, reason: `bad_request: ${parsed.error.issues[0]?.message ?? "invalid"}` };
-  const { repairWorkOrderId, runId, version, lineIndex } = parsed.data;
+  const { repairWorkOrderId, runId, version } = parsed.data;
   const order = await read360("repair work order", () => deps.orders.read(call.orgId, repairWorkOrderId));
   if (!order) return { ok: false, reason: "order_not_found" };
   if (!OPEN_FOR_WRITES.has(order.status)) return { ok: false, reason: `order_not_approved: ${order.status}` };
   // D-RW32 / D-RW41: the person, the version and the permission, proved before FleetPal is reached.
   const approval = await proveApproval(deps, call.orgId, { repairWorkOrderId, runId, version });
   if (!approval.ok) return approval;
-  const stop = await preflightFleetpalWrite(deps, call.orgId, order, action, lineIndex);
+  const stop = await preflightFleetpalWrite(deps, call.orgId, order);
   if (stop) return { ok: false, reason: stop };
   return { ok: true, order, approval, request: parsed.data };
 }
@@ -84,34 +82,16 @@ export async function runFleetpalWrite(
   const now = (deps.now ?? (() => new Date()))();
   const wrote: string[] = [];
   try {
-    const gate = await gateFleetpalWrite(deps, action, call);
+    const gate = await gateFleetpalWrite(deps, call);
     if (!gate.ok) return { kind: "refused", reason: gate.reason };
     const { order, approval } = gate;
-    const { runId, lineIndex } = gate.request;
+    const { runId } = gate.request;
     const fleetpal = await deps.writerFor(call.orgId);
     if (!fleetpal) return { kind: "refused", reason: "fleetpal_not_connected" };
     const run: WriteRun = { admin: deps.admin, orgId: call.orgId, fleetpal, orders: deps.orders, billFiles: deps.billFiles, now, order, runId, wrote, ids: {} };
 
-    // Every per-action refusal was answered by the gate; the steps below only write.
+    // Every refusal in 360's data was answered by the gate; the steps below only write.
     switch (action) {
-      case "fleetpal.create_work_order":
-        await ensureWorkOrder(run);
-        break;
-      case "fleetpal.create_job":
-        await ensureJob(run, lineIndex!);
-        break;
-      case "fleetpal.create_purchase_order":
-        await ensurePurchaseOrder(run);
-        break;
-      case "fleetpal.create_invoice":
-        await ensureInvoice(run);
-        break;
-      case "fleetpal.attach_invoice_file":
-        await ensureAttachment(run);
-        break;
-      case "fleetpal.complete_work_order":
-        await ensureCompleted(run);
-        break;
       case "fleetpal.open_work_order":
         // D-RW24's composite, in the order a person types it today: work order, its jobs, the store's purchase
         // order, then for a bill the invoice, its file and the completion. Each step is a no-op when done.

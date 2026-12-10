@@ -43,7 +43,7 @@ defineEmits<{ open: [query: Record<string, string>]; more: []; retry: []; back: 
                 </span>
                 <time class="shrink-0 text-2xs tabular-nums text-ink-tertiary" :datetime="item.created_at">{{ chatRowTime(item.created_at) }}</time>
               </span>
-              <span class="mt-0.5 line-clamp-2 block text-sm break-words text-ink-muted" :class="item.unread ? 'pl-4' : ''">
+              <span class="mt-0.5 line-clamp-2 block text-sm wrap-anywhere text-ink-muted" :class="item.unread ? 'pl-4' : ''">
                 <ChatBody :body="item.body ?? ''" :viewer-id="viewerId" />
               </span>
             </span>

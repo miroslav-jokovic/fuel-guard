@@ -79,6 +79,8 @@ describe("the executors", () => {
   it("answers every order-written fleetpal.* action; create_issue is the breakdown case's own executor (D-RW55)", () => {
     expect(Object.keys(fleetpalWriteExecutors(deps("approved"))).sort()).toEqual([...FLEETPAL_ORDER_WRITE_ACTIONS].sort());
     expect(FLEETPAL_ORDER_WRITE_ACTIONS).not.toContain("fleetpal.create_issue");
+    // F#10: the composite is the only order action; its six single writes are steps, not actions.
+    expect([...FLEETPAL_ORDER_WRITE_ACTIONS]).toEqual(["fleetpal.open_work_order"]);
   });
 
   it("Shadow's precheck asks the same gate and writes nothing", async () => {
@@ -147,7 +149,8 @@ describe("fleetpal.create_issue: the breakdown case's executor (D-RW55)", () => 
   const RUN = "66666666-6666-4666-8666-666666666666";
   const breakdown: BreakdownForIssue = {
     id: CASE,
-    words: "Marker lamp out, left rear",
+    name: "Marker lamp out, left rear",
+    description: "",
     componentFleetpalId: "cmpLamp",
     unit: { unitKind: "trailer", vehicleId: null, trailerId: ID },
     priority: "LOW",
@@ -177,8 +180,8 @@ describe("fleetpal.create_issue: the breakdown case's executor (D-RW55)", () => 
     expect(await precheck(deps(), { repairWorkOrderId: ID, runId: RUN, version: 3 })).toMatch(/^bad_request/);
   });
 
-  it("Shadow refuses a case the write would refuse: no words, no component, no priority, no single FleetPal unit (F#3)", async () => {
-    expect(await precheck(deps({ words: "  " }))).toBe("case_missing_words");
+  it("Shadow refuses a case the write would refuse: no name, no component, no priority, no single FleetPal unit (F#3)", async () => {
+    expect(await precheck(deps({ name: "  " }))).toBe("case_missing_name");
     expect(await precheck(deps({ componentFleetpalId: null }))).toBe("case_missing_component");
     expect(await precheck(deps({ priority: null }))).toBe("case_missing_priority");
     expect(await precheck(deps({}, true, []))).toBe("unit_not_in_fleetpal");

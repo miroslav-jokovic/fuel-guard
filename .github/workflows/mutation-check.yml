@@ -74,21 +74,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Same order as .github/actions/setup, for the same reason: on the Mac, Node 22 must exist before
-      # corepack can be enabled; on GitHub's machines corepack comes first so the pnpm cache can run.
-      - uses: actions/setup-node@v4
-        if: runner.environment == 'self-hosted'
-        with:
-          node-version: 22
-
-      - name: Enable Corepack
-        run: corepack enable
+      # Same as .github/actions/setup, for the same reason: Node from .nvmrc, pnpm from packageManager (no corepack in Node 25+).
+      - uses: pnpm/action-setup@v4
 
       - uses: actions/setup-node@v4
-        if: runner.environment == 'github-hosted'
         with:
-          node-version: 22
-          cache: pnpm
+          node-version-file: .nvmrc
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
