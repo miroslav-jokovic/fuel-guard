@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { FLEETPAL_PAPERWORK_FRESH_MS } from "@silvicom/shared";
 
 // D-ORC35 (ORC-K6): the one suppression, composed from other modules' own reads. Each read is stubbed at its
 // module's public door; what is pinned is the order, the rule each hold applies and the answer it gives.
@@ -17,7 +18,9 @@ const reads = vi.hoisted(() => ({
   segmentWindow: null as { from: string; to: string } | null,
   calls: [] as string[],
   feedHealth: { feeds: [] as Array<Record<string, unknown>>, alerting: [], error: null as string | null },
+  fleetpalSyncedAt: null as string | null,
 }));
+vi.mock("../modules/fleetpal/index.js", () => ({ readFleetpalPaperworkSyncedAt: async () => reads.fleetpalSyncedAt }));
 vi.mock("../modules/followups/index.js", () => ({ vehicleInShop: async () => (reads.calls.push("shop"), reads.shop) }));
 vi.mock("../modules/roster/index.js", () => ({
   readFleetIdentities: async () => (reads.calls.push("fleet"), { byVehicleId: reads.fleet }),
@@ -169,8 +172,13 @@ describe("sourceFreshness (D-ORC36)", () => {
       alerting: [],
       error: null,
     };
+    reads.fleetpalSyncedAt = "2026-12-03T14:13:00Z";
     const read = sourceFreshness({} as SupabaseClient, {} as never);
-    expect(await read(ORG, NOW)).toEqual([{ source: "samsara_positions", label: "Truck positions", lastSuccessAt: "2026-12-03T14:59:00Z", targetMs: 600_000 }]);
+    expect(await read(ORG, NOW)).toEqual([
+      { source: "samsara_positions", label: "Truck positions", lastSuccessAt: "2026-12-03T14:59:00Z", targetMs: 600_000 },
+      // Lane B audit B#9: FleetPal's paperwork, on the bills matcher's bound.
+      { source: "fleetpal", label: "FleetPal work orders", lastSuccessAt: "2026-12-03T14:13:00Z", targetMs: FLEETPAL_PAPERWORK_FRESH_MS },
+    ]);
     reads.feedHealth = { feeds: [], alerting: [], error: "connection reset" };
     await expect(read(ORG, NOW)).rejects.toThrow("feed health: connection reset");
   });
