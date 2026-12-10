@@ -483,7 +483,7 @@ describe("parseHosClockReadings — the clocks parseHosClocks drops (DISPATCH-BO
     ]);
   });
 
-  it("keeps the cycle's time tomorrow and its start (O12, 0761), and an unreadable start as null", () => {
+  it("keeps the cycle's time tomorrow and its start (O12, 0767), and an unreadable start as null", () => {
     const at = (cycle: Record<string, unknown>) =>
       parseHosClockReadings([{ driver: { id: "7" }, clocks: { cycle } }])[0]!;
     const r = at({ cycleRemainingDurationMs: 90_000_000, cycleTomorrowDurationMs: 0, cycleStartedAtTime: "2026-12-06T13:00:00-05:00" });

@@ -419,7 +419,7 @@ export interface HosClockReading extends HosCurrentStatus {
   timeUntilBreakMs: number | null;
   /**
    * The cycle time the driver will have at the start of tomorrow, and when the current cycle began (the last
-   * restart) — `clocks.cycle`'s other two fields (DISPATCH-WORKERS-PLAN O12, E48; 0761). Verbatim; null = not sent.
+   * restart) — `clocks.cycle`'s other two fields (DISPATCH-WORKERS-PLAN O12, E48; 0767). Verbatim; null = not sent.
    * Read so the hours research (RES-3) does not recompute the cycle Samsara already states.
    */
   cycleTomorrowMs: number | null;
