@@ -4,7 +4,7 @@ import { listUncoveredLoads, UNCOVERED_CAP } from "./uncoveredLoads.js";
 
 /**
  * The list behind `source_own` (DISPATCH-WORKERS-PLAN E49, DSW-S2a): our open loads with no truck, by the board's own
- * "uncovered" rule, with the stops, figures and charge flow A reads.
+ * "uncovered" rule, with the stops and figures flow A reads — and never its price.
  */
 const ORG = "11111111-1111-4111-8111-111111111111";
 const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -32,7 +32,7 @@ const listedStops = (rows: Record<string, unknown>[]) => (q: RecordedQuery) => {
 };
 
 describe("listUncoveredLoads", () => {
-  it("lists only loads the board calls uncovered, with their listed stops in order and their charge", async () => {
+  it("lists only loads the board calls uncovered, with their listed stops in order, and never reads a price", async () => {
     const rec = createSupabaseRecorder({
       tables: {
         loads: orgOnly([
@@ -45,7 +45,6 @@ describe("listUncoveredLoads", () => {
         load_stops: listedStops([
           stop(A, 2), stop(A, 1), stop(A, 3, { mcleod_removed_at: "2026-12-09T16:00:00Z" }), stop(B, 1),
         ]),
-        load_charges: orgOnly([{ load_id: A, total_charge: "1850.00", linehaul: "1700", other_charges: "150", currency: "USD", billed_miles: "612", order_loaded_movements: 1 }]),
       },
     });
     const { loads, truncated } = await listUncoveredLoads(rec.client, ORG);
@@ -55,8 +54,8 @@ describe("listUncoveredLoads", () => {
     expect(a.stops.map((s) => s.seq)).toEqual([1, 2]);
     expect(a.stops[0]).toMatchObject({ kind: "pickup", lat: 42.6, lon: -83.9, appointmentStart: "2026-12-11T14:00:00Z" });
     expect(a.weightLbs).toBe(42000);
-    expect(a.charges?.total_charge).toBe(1850);
-    expect(loads[1]!.charges).toBeNull();
+    expect(a).not.toHaveProperty("charges");
+    expect(rec.forTable("load_charges")).toHaveLength(0);
     expectOrgScoped(rec, ORG);
   });
 

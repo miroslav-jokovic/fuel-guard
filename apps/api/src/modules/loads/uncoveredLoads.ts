@@ -9,18 +9,19 @@
  *
  * Each load carries what flow A's rules read (§1.8 M27 measured each on production, 2026-12-09): its listed stops in
  * order with McLeod's own coordinates and appointments (E46 — no geocoder, D-DSW99), weight, pieces, commodity,
- * hazmat, the customer, the broker's number, its charge, and when the mirror first saw it. `equipment` is passed as
+ * hazmat, the customer, the broker's number, and when the mirror first saw it. `equipment` is passed as
  * the mirror holds it and is NOT the trailer the load needs: it is the type of the trailer already assigned (E49,
  * U65), so on a load with no trailer it is empty, and a reader of this list must not read it as a requirement.
  *
- * The charge is read with the service role and goes to the dispatch worker only, which shows nothing to anyone in
- * Build 1. A screen that shows it asks `dispatch.load_rates` first, as `readLoadCharges`' callers do.
+ * The load's PRICE is deliberately not here. The rates table is read only by the readers pinned in
+ * `routes/loadRatesRoutes.test.ts`, each behind `dispatch.load_rates` (D-RATE7), and a worker with no caller has no
+ * such check. Whether and how the dispatch workers read a price (RES-12, D-DSW57) is decided in the step that
+ * needs it, not slipped in with this list.
  *
  * Org-scoped on every read (the service role bypasses RLS); stops in `IN_LIST_CHUNK` slices (`chunks`).
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { chunks, loadBoardState, type LoadCharges, type LoadStatus } from "@silvicom/shared";
-import { readLoadCharges } from "./loadCharges.js";
+import { chunks, loadBoardState, type LoadStatus } from "@silvicom/shared";
 
 /** 49 were open on 2026-12-09 (M27); a list that reaches this many is marked `truncated`, never silently cut. */
 export const UNCOVERED_CAP = 500;
@@ -59,8 +60,6 @@ export interface UncoveredLoad {
   /** When the mirror first saw the load (M27's "in the mirror under a day"). */
   createdAt: string;
   stops: UncoveredStop[];
-  /** Null when McLeod states no charge for the load (D-RATE3). */
-  charges: LoadCharges | null;
 }
 
 type LoadRow = {
@@ -127,7 +126,6 @@ export async function listUncoveredLoads(
       stops.set(s.load_id, list);
     }
   }
-  const charges = await readLoadCharges(admin, orgId, uncovered.map((l) => l.id));
 
   return {
     truncated: rows.length >= UNCOVERED_CAP,
@@ -146,7 +144,6 @@ export async function listUncoveredLoads(
       equipment: l.equipment,
       createdAt: l.created_at,
       stops: (stops.get(l.id) ?? []).sort((a, b) => a.seq - b.seq),
-      charges: charges.get(l.id) ?? null,
     })),
   };
 }

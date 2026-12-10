@@ -14,13 +14,13 @@ so it needs nobody.
 `apps/api/src/modules/loads/uncoveredLoads.ts`, `listUncoveredLoads(admin, orgId)`, exported from the `loads`
 module:
 
+- **No price:** a load's charge is read only by the readers pinned in `loadRatesRoutes.test.ts`, each behind `dispatch.load_rates`. Whether the dispatch workers read one is decided in the step that needs it (RES-12).
 - **Which loads:** shared `loadBoardState(...).queue === "uncovered"`, the rule the board's `uncoveredCount`
   already uses, applied to open loads (`pending_approval` or `draft`, `external_closed_at` null). It is the same
   rule as the board, not a copy of it.
 - **What each load carries:**
   - listed stops in order, with McLeod's coordinates and appointments (`mcleod_removed_at` null, D-MK15; E46);
   - weight, pieces, commodity, hazmat, the customer and the broker's number;
-  - the charge, through the module's own `readLoadCharges`;
   - `createdAt`, when the mirror first saw the load.
 - **`equipment`** is passed as the mirror holds it and documented as the ASSIGNED trailer's type, never the one
   the load needs (E49, U65).
