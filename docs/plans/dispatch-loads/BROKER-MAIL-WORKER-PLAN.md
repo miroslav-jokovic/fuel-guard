@@ -221,6 +221,7 @@ Send anything to a broker; book or answer an offer; read a mailbox outside the o
 | Q-BMW5 | Daily AI cost cap for this worker | Same as the other workers' per-org cap; this worker's share measured in shadow |
 | Q-BMW6 | One-time 60-day search for the open lumper cases' revised RCs? | **Yes** (BMW-9) |
 | Q-BMW7 | Invite and link the dispatchers not read today? | **Yes**, each address on the owner's approved list |
+| Q-BMW8 | **Where the BMW-0 corpus lives, and who confirms its labels** (raised 2026-12-10, blocks BMW-0). The repo is public. Measured on production on 12-10: 291 load emails had their text stored in the first ~21 hours, and 169 of them carry an e-mail address and 162 a phone number, besides names, signatures and street addresses. ORC-I0's pattern pseudonymises *structured* fields; free text cannot be scrubbed with the same certainty, and a leak into a public repo cannot be taken back. (a) In the repo, scrubbed (names, phones, addresses, numbers replaced by keyed pseudonyms), with `lint:agent-fixtures` extended to free text; (b) **outside the repo**: the 200 labelled messages kept in a private store in the silvicom AWS account (S3, us-west-2, SSE), fetched by the scorer at run time; the repo holds only the scorer, the label schema and ten hand-written synthetic messages for CI; (c) labels derived from the AI's own reads in Shadow, no corpus | **(b)**: no broker's words ever enter the public repo, and the corpus can still be the answer key. Labels: Claude drafts kind, asks, urgency and the expected load for all 200; a dispatcher confirms them (the D-ORC112 rule for tires). Not (c): a read graded against itself proves nothing. The texts are purged after 7 days (D-BMW8), so the sample is drawn from one week of texts, ~12-16, when about 2,000 exist |
 
 ## 10. Audit, 2026-12-09 (before the build)
 
@@ -246,3 +247,6 @@ Owner: "go" on every recommendation, Q-BMW1–7.
   In the first 15 minutes 8 of 9 load emails had their text stored, and no other kind did.
 - 2026-12-09 — BMW-4 built: the read stage (D-BMW11), with `broker_mail_reads` (0756) and the `broker-mail-read`
   job in the `mail` lane. It is off until the operator sets `BROKER_MAIL_READING=on` after the release.
+- 2026-12-10 — PR 3243 (BMW-4, 0756) merged to main as b9af203; it ships with the next release, and the reads stay off
+  until `BROKER_MAIL_READING=on`. BMW-0 stopped on Q-BMW8: where a corpus of brokers' own words can live while the repo
+  is public.
