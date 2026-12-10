@@ -327,8 +327,8 @@ const openInspection = (row: Row) => void router.push({ name: "roadside-inspecti
               : null
         "
         :sort="sort"
-        @sort="onSort"
         :row-class="() => 'cursor-pointer'"
+        @sort="onSort"
         @retry="() => (inspections.isError.value ? inspections.refetch() : work.refetch())"
         @row-click="openInspection"
       >

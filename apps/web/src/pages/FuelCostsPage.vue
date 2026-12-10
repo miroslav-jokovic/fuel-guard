@@ -212,11 +212,11 @@ const toneClass = (t: "good" | "bad" | null) => (t === "good" ? "text-success-70
             :rows="opportunities.data.value"
             :loading="opportunities.isLoading.value"
             :error="opportunities.isError.value"
-            @retry="opportunities.refetch()"
             :from="f.from.value"
             :to="f.to.value"
             :vehicle-ids="f.vehicleIds.value"
             :can-open-inbox="opens('/fuel-problems')"
+            @retry="opportunities.refetch()"
           />
         </div>
 

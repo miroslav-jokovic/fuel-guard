@@ -409,7 +409,7 @@ const touch = useTouchTargets();
     </section>
 
     <SideColumn v-if="docked" id="follow-up" label="The open follow-up" :spec="COLUMN" :open="columnOpen" @close="openId = null">
-      <FollowUpPane v-if="shownId" :key="shownId" :id="shownId" @close="openId = null" />
+      <FollowUpPane v-if="shownId" :id="shownId" :key="shownId" @close="openId = null" />
     </SideColumn>
     <FollowUpDrawer :id="docked ? null : openId" @close="openId = null" />
     <FollowUpGroupDrawer

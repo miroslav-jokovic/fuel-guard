@@ -94,9 +94,9 @@ function onKey(e: KeyboardEvent): void {
       v-if="targets.length > 1"
       :model-value="about"
       :options="unitOptions"
-      @update:model-value="about = String($event ?? '')"
       :placeholder="''"
       aria-label="The note is about"
+      @update:model-value="about = String($event ?? '')"
     />
     <div class="relative">
       <AppTextarea

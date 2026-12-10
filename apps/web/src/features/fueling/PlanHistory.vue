@@ -180,8 +180,8 @@ const usd = (n: number | null) => (n == null ? "—" : `$${n.toLocaleString(unde
   <div class="space-y-3">
     <DataWorkspace>
     <FilterBar
-      embedded
       v-model:search="search"
+      embedded
       search-placeholder="Search route, truck, creator…"
       :count="filtered.length"
       count-label="plans"

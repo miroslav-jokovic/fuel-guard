@@ -196,8 +196,8 @@ const truckFacts = (row: Parameters<typeof trkDetail>[0]): Fact[] => [
     <div v-if="activeTab === 'trucks'" id="idling-panel-trucks" role="tabpanel" aria-labelledby="idling-tab-trucks">
       <DataWorkspace>
       <FilterBar
-        embedded
         v-model:search="trkSearch"
+        embedded
         search-placeholder="Search truck…"
         :count="answered.trucks ? trkFiltered.length : null"
         count-label="trucks"
@@ -272,8 +272,8 @@ const truckFacts = (row: Parameters<typeof trkDetail>[0]): Fact[] => [
     <div v-else-if="activeTab === 'drivers'" id="idling-panel-drivers" role="tabpanel" aria-labelledby="idling-tab-drivers">
       <DataWorkspace>
       <FilterBar
-        embedded
         v-model:search="drvSearch"
+        embedded
         search-placeholder="Search driver…"
         :count="answered.drivers ? drvFiltered.length : null"
         count-label="drivers"
@@ -320,8 +320,8 @@ const truckFacts = (row: Parameters<typeof trkDetail>[0]): Fact[] => [
     <div v-else id="idling-panel-capability" role="tabpanel" aria-labelledby="idling-tab-capability">
       <DataWorkspace>
       <FilterBar
-        embedded
         v-model:search="capSearch"
+        embedded
         search-placeholder="Search truck or batch…"
         :count="answered.capability ? capFiltered.length : null"
         count-label="trucks"

@@ -186,7 +186,8 @@ async function press(): Promise<void> {
         <BaseButton size="sm" variant="ghost" @click="previewing = 'handbook'">Preview the handbook</BaseButton>
       </div>
 
-      <BaseButton v-if="canSend" size="sm" :variant="result || lastSend !== 'none' ? 'secondary' : 'primary'"
+      <BaseButton
+v-if="canSend" size="sm" :variant="result || lastSend !== 'none' ? 'secondary' : 'primary'"
         :disabled="send.isPending.value" @click="press">
         {{ send.isPending.value ? "Sending…" : result || lastSend !== "none" ? "Send again" : "Send for signing" }}
       </BaseButton>

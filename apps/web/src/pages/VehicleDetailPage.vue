@@ -195,7 +195,7 @@ const fillColumns: DataTableColumn[] = [
       :description="vehicle ? [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ') : 'Vehicle performance and fueling history'"
     >
       <!-- The truck's notes (UNIT-NOTES-PLAN D-UN12): the drawer the Vehicles list's Notes cell opens. -->
-      <template v-if="vehicle" #actions><NotesButton kind="vehicle" :id="id" :label="vehicle.unit_number" /></template>
+      <template v-if="vehicle" #actions><NotesButton :id="id" kind="vehicle" :label="vehicle.unit_number" /></template>
     </PageHeader>
     <NotesDrawer />
     <QueryState

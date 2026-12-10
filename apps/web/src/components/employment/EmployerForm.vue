@@ -104,37 +104,37 @@ const size = computed(() => (props.touch ? "touch" : "default"));
 
 <template>
   <div class="space-y-4" data-testid="employer-form">
-    <FormField v-slot="f" :id="id('employer_name')" :label="copy.employer" :hint="copy.employerHint" :error="err('employer_name')">
+    <FormField :id="id('employer_name')" v-slot="f" :label="copy.employer" :hint="copy.employerHint" :error="err('employer_name')">
       <BaseInput v-bind="f" v-model="local.employer_name" autocomplete="off" />
     </FormField>
 
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <FormField v-slot="f" :id="id('started_on')" :label="copy.from" :error="err('started_on')">
+      <FormField :id="id('started_on')" v-slot="f" :label="copy.from" :error="err('started_on')">
         <AppTypedDate v-bind="f" v-model="local.started_on" kind="past" :language="dateLanguage" :problems="dateProblems" />
       </FormField>
-      <FormField v-slot="f" :id="id('ended_on')" :label="copy.to" :hint="copy.toHint" :error="err('ended_on')">
+      <FormField :id="id('ended_on')" v-slot="f" :label="copy.to" :hint="copy.toHint" :error="err('ended_on')">
         <AppTypedDate v-bind="f" v-model="local.ended_on" kind="past" :language="dateLanguage" :problems="dateProblems" />
       </FormField>
     </div>
 
-    <FormField v-slot="f" :id="id('position_held')" :label="copy.position" :error="err('position_held')">
+    <FormField :id="id('position_held')" v-slot="f" :label="copy.position" :error="err('position_held')">
       <BaseInput v-bind="f" v-model="local.position_held" autocomplete="off" />
     </FormField>
 
     <!-- EM-3: the street, on every surface. A filing refuses a job without it. -->
-    <FormField v-slot="f" :id="id('address_line1')" :label="copy.address" :hint="copy.addressHint" :error="err('address_line1')">
+    <FormField :id="id('address_line1')" v-slot="f" :label="copy.address" :hint="copy.addressHint" :error="err('address_line1')">
       <BaseInput v-bind="f" v-model="local.address_line1" autocomplete="off" />
     </FormField>
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <FormField v-slot="f" :id="id('city')" :label="copy.city" :error="err('city')">
+      <FormField :id="id('city')" v-slot="f" :label="copy.city" :error="err('city')">
         <BaseInput v-bind="f" v-model="local.city" autocomplete="off" />
       </FormField>
-      <FormField v-slot="f" :id="id('state')" :label="copy.state" :error="err('state')">
+      <FormField :id="id('state')" v-slot="f" :label="copy.state" :error="err('state')">
         <ComboSelect v-bind="f" v-model="local.state" :options="JURISDICTIONS" />
       </FormField>
     </div>
 
-    <FormField v-slot="f" :id="id('reason_for_leaving')" :label="copy.reason" :hint="copy.reasonHint" :error="err('reason_for_leaving')">
+    <FormField :id="id('reason_for_leaving')" v-slot="f" :label="copy.reason" :hint="copy.reasonHint" :error="err('reason_for_leaving')">
       <BaseInput v-bind="f" v-model="local.reason_for_leaving" autocomplete="off" />
     </FormField>
 
@@ -188,14 +188,14 @@ const size = computed(() => (props.touch ? "touch" : "default"));
       <p class="mt-1 text-xs text-ink-muted">{{ copy.moreAboutJobHint }}</p>
       <div class="mt-4 space-y-4">
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <FormField v-slot="f" :id="id('phone')" :label="copy.phone" :hint="copy.phoneHint" :error="err('phone')">
+          <FormField :id="id('phone')" v-slot="f" :label="copy.phone" :hint="copy.phoneHint" :error="err('phone')">
             <BaseInput v-bind="f" v-model="local.phone" type="tel" />
           </FormField>
-          <FormField v-slot="f" :id="id('email')" :label="copy.email" :hint="copy.emailHint" :error="err('email')">
+          <FormField :id="id('email')" v-slot="f" :label="copy.email" :hint="copy.emailHint" :error="err('email')">
             <BaseInput v-bind="f" v-model="local.email" type="email" />
           </FormField>
         </div>
-        <FormField v-slot="f" :id="id('usdot_number')" :label="copy.usdot" :hint="copy.usdotHint" :error="err('usdot_number')">
+        <FormField :id="id('usdot_number')" v-slot="f" :label="copy.usdot" :hint="copy.usdotHint" :error="err('usdot_number')">
           <BaseInput v-bind="f" v-model="local.usdot_number" inputmode="numeric" />
         </FormField>
       </div>

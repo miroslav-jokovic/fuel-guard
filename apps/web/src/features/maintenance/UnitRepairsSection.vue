@@ -36,7 +36,7 @@ const work = (r: UnitWorkOrderHistoryDto) => r.jobs.join(", ") || r.description 
   <section id="section-repairs" class="scroll-mt-6 space-y-4" data-test="unit-repairs">
     <BaseCard padding="none">
       <h2 class="border-b border-edge-subtle px-5 py-3 text-sm font-semibold text-ink">In the shop now</h2>
-      <WorkOrderRows openable :orders="file.openWorkOrders" @open="openId = $event" :empty-text="file.fleetpal.unitIds.length ? 'Nothing open in the shop for this unit.' : 'FleetPal has no unit linked to this one, so its work orders cannot be found. Link it under Settings → FleetPal.'" />
+      <WorkOrderRows openable :orders="file.openWorkOrders" :empty-text="file.fleetpal.unitIds.length ? 'Nothing open in the shop for this unit.' : 'FleetPal has no unit linked to this one, so its work orders cannot be found. Link it under Settings → FleetPal.'" @open="openId = $event" />
     </BaseCard>
 
     <BaseCard v-if="file.openDefects.length" padding="none" data-test="unit-defects">

@@ -134,9 +134,9 @@ const legs = computed(() => buyFills.value.filter((x) => x.inWindow !== false).l
         :lines="lines"
         :lines-loading="feedLoading"
         :lines-error="feedError"
-        @retry="refetchFeed()"
         :from="f.from.value"
         :to="f.to.value"
+        @retry="refetchFeed()"
         @narrow="(a, b) => f.setWindow(a, b)"
       />
     </QueryState>

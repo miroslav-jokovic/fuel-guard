@@ -65,8 +65,8 @@ const options = (column: { options?: readonly string[] }) =>
         />
         <ApplyDate
           v-else-if="column.kind === 'date'"
-          kind="past"
           :id="`q-${question.id}-${index}-${column.id}`"
+          kind="past"
           :model-value="(row[column.id] as string) ?? ''"
           @update:model-value="set(index, column.id, $event)"
         />

@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from "express";
-import { z } from "zod";
+import { recordId } from "@silvicom/shared";
 import { apiError, asyncHandler } from "../../../lib/http.js";
 import { getAppLocals } from "../../../lib/appLocals.js";
 import { getSupabaseAdmin } from "../../../lib/supabaseAdmin.js";
@@ -17,7 +17,7 @@ import type { FollowUpRow } from "../lines.js";
  */
 type VisibleFollowUp = (req: Request, res: Response) => Promise<{ row: FollowUpRow } | null>;
 
-const billId = z.uuid();
+const billId = recordId();
 
 /** A file name safe inside a quoted Content-Disposition: printable ASCII, no quotes or backslashes. */
 function headerFileName(name: string | null | undefined): string {

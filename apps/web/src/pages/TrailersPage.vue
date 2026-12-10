@@ -359,7 +359,7 @@ async function onRetire(t: Trailer) {
         />
         <span v-else class="text-ink-tertiary">—</span>
       </template>
-      <template #cell-notes="{ row }"><NotesCell kind="trailer" :id="row.id" :label="row.unit_number" :summary="notes.summary.value[row.id]" /></template>
+      <template #cell-notes="{ row }"><NotesCell :id="row.id" kind="trailer" :label="row.unit_number" :summary="notes.summary.value[row.id]" /></template>
       <template #empty>
         <p v-if="(trailers ?? []).length === 0">No trailers yet. Add one, or sync from Samsara.</p>
         <SearchMissEmpty v-else :hidden="hiddenMatches" noun="trailers" @show="showHidden" />

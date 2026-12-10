@@ -371,7 +371,7 @@ async function onRetire(v: Vehicle) {
         <span v-else class="text-ink-tertiary">—</span>
       </template>
       <template #cell-toll_tags="{ row }"><TollTagsCell :tags="tagsByVehicle.get(row.id)" :loaded="tollTagsQ.isSuccess.value" /></template>
-      <template #cell-notes="{ row }"><NotesCell kind="vehicle" :id="row.id" :label="row.unit_number" :summary="notes.summary.value[row.id]" /></template>
+      <template #cell-notes="{ row }"><NotesCell :id="row.id" kind="vehicle" :label="row.unit_number" :summary="notes.summary.value[row.id]" /></template>
       <template #empty>
         <p v-if="(vehicles ?? []).length === 0">No vehicles yet.</p>
         <SearchMissEmpty v-else :hidden="hiddenMatches" noun="vehicles" @show="showHidden" />

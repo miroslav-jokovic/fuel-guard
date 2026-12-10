@@ -131,8 +131,8 @@ const columns: DataTableColumn[] = [
         </template>
         <template #cell-recruiter="{ row }">
           <AppSelect
-            class="min-w-36"
             v-if="canManage && recruiters.data.value"
+            class="min-w-36"
             :model-value="(row as OpeningView).recruiter_id"
             :options="recruiterOptions((row as OpeningView).recruiter_id)"
             placeholder=""

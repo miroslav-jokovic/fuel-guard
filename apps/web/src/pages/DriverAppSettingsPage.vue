@@ -225,7 +225,8 @@ async function removeOverride(featureKey: string) {
     <PageHeader description="Shape the Driver App experience for your fleet. Changes reach drivers on their next refresh—no app update required." />
     <!-- The catalogue below draws from code, so it stays on screen (switches disabled) while the org's
          choices are missing; only the failure is drawn here, with a Retry (D-US5). Empty slot on purpose. -->
-    <QueryState :loading="false" :error="rowsQ.isError.value ? rowsQ.error.value : null" :retrying="rowsQ.isFetching.value"
+    <QueryState
+:loading="false" :error="rowsQ.isError.value ? rowsQ.error.value : null" :retrying="rowsQ.isFetching.value"
                 error-text="Could not load the Driver App settings. The controls stay unavailable until they load."
                 @retry="rowsQ.refetch()" />
     <AppTabs
@@ -419,7 +420,8 @@ async function removeOverride(featureKey: string) {
                 />
               </FormField>
               <div v-if="driversQ.isError.value" class="mt-2">
-                <QueryState compact :loading="false" error error-text="Could not load the drivers."
+                <QueryState
+compact :loading="false" error error-text="Could not load the drivers."
                   :retrying="driversQ.isFetching.value" @retry="driversQ.refetch()" />
               </div>
             </div>
@@ -433,7 +435,8 @@ async function removeOverride(featureKey: string) {
             <p class="mt-1 text-sm text-ink-muted">{{ selectedDriverName }}</p>
           </div>
           <div v-if="overridesQ.isLoading.value || overridesQ.isError.value" class="p-5">
-            <QueryState compact :loading="overridesQ.isLoading.value" :error="overridesQ.isError.value ? overridesQ.error.value : null"
+            <QueryState
+compact :loading="overridesQ.isLoading.value" :error="overridesQ.isError.value ? overridesQ.error.value : null"
                         :retrying="overridesQ.isFetching.value" loading-text="Loading exceptions…"
                         error-text="Could not load this driver's exceptions." @retry="overridesQ.refetch()" />
           </div>

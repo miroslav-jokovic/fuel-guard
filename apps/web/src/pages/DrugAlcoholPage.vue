@@ -136,11 +136,11 @@ const stale = computed(() => {
 
         <AppTabs v-model="tab" :tabs="tabs" label="Drug and alcohol" />
 
-        <RandomTab v-if="tab === 'random' && p.selections" @shown="shown = $event" :draws="p.selections.draws" :current-period="p.selections.currentPeriod" :dispatch="p.selections.dispatch" :pools="p.pools" :can-order="canOrder" @order="openOrder" />
-        <InProgressTab v-else-if="tab === 'progress'" @shown="shown = $event" :rows="p.inProgress" :can-order="canOrder" @close-order="closing = $event" />
-        <ResultsTab v-else-if="tab === 'results' && p.results" @shown="shown = $event" :all="p.results.all" :recent="p.results.recent" :history="p.results.history" :can-order="canOrder" @recollect="openRecollection" />
-        <MedicalTab v-else-if="tab === 'medical'" @shown="shown = $event" :medical="p.medical" />
-        <RosterTab v-else-if="tab === 'roster'" @shown="shown = $event" :not-in-pool="p.roster.notInPool" :left-but-in-pool="p.roster.leftButInPool" />
+        <RandomTab v-if="tab === 'random' && p.selections" :draws="p.selections.draws" :current-period="p.selections.currentPeriod" :dispatch="p.selections.dispatch" :pools="p.pools" :can-order="canOrder" @shown="shown = $event" @order="openOrder" />
+        <InProgressTab v-else-if="tab === 'progress'" :rows="p.inProgress" :can-order="canOrder" @shown="shown = $event" @close-order="closing = $event" />
+        <ResultsTab v-else-if="tab === 'results' && p.results" :all="p.results.all" :recent="p.results.recent" :history="p.results.history" :can-order="canOrder" @shown="shown = $event" @recollect="openRecollection" />
+        <MedicalTab v-else-if="tab === 'medical'" :medical="p.medical" @shown="shown = $event" />
+        <RosterTab v-else-if="tab === 'roster'" :not-in-pool="p.roster.notInPool" :left-but-in-pool="p.roster.leftButInPool" @shown="shown = $event" />
       </template>
     </QueryState>
 
