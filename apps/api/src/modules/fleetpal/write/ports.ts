@@ -53,6 +53,15 @@ export interface RepairOrderForFleetpal {
     invoiceId: string | null;
     /** By job-line index, as 0737's `fleetpal_job_ids` holds them: `{"0": "<id>"}`. */
     jobIds: Readonly<Record<string, string>>;
+    /**
+     * D-RW52/D-RW64: the FleetPal work order the OFFICE opened, as the order was drafted with it (lane W's
+     * `workOrderFromDraft`, read from the append-only `drafted` event); null when 360 is to open one. When set, the
+     * write reuses that work order and the jobs already on it, matched by component, and never creates either. It is
+     * the draft's fact, not `workOrderId`: once our own run records the work order it opened, that column holds an id
+     * too, and only the draft says whose it was. Same name and place as lane W's DTO, so MAIN's adapter
+     * (`orchestration/fleetpalWritePorts.ts`, `fleetpal: { ...o.fleetpal }`) carries it with no line of its own.
+     */
+    workOrderFromDraft: string | null;
   };
 }
 
