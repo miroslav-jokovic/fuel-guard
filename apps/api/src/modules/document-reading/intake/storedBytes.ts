@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { INTAKE_LIMITS, type DocumentProfileId } from "@silvicom/shared";
+import { INTAKE_LIMITS, type DocumentProfileId, type IntakeRefusalCode } from "@silvicom/shared";
 import type { Env } from "../../../env.js";
 import { dispatchJob } from "../../../queue/dispatch.js";
 import { DOCUMENT_BUCKET, sourceObjectPath } from "../storage.js";
@@ -52,4 +52,26 @@ export async function intakeStoredBytes(
     requestedBy: input.requestedBy,
   });
   return { ok: true, sourceId, sha256 };
+}
+
+/**
+ * Did intake REFUSE these bytes (lane B audit B#2)? A refused file writes no source, so a caller that waits for one
+ * (`sourceBySha`) waits for ever: the bills opener answered `intake_pending` on every pass and the mail mover retried
+ * the same unreadable logo every two minutes. The refusal is on the intake job (`runIntake` ends `done` with
+ * `{ outcome: "refused", refusal }`), and a job is keyed by the source id it was dispatched for — a NEW id on every
+ * pass of a file that never became a source (above) — so it is found by the bytes in its payload.
+ *
+ * `since` bounds the read to the org's intake jobs after that instant (the jobs index is (org, kind, created_at)):
+ * for a mailed file, when the mail arrived — no job for it can be older. Null while no job for these bytes has
+ * finished refused (still queued, running, failed, or it produced a source).
+ */
+export async function intakeRefusalOfBytes(admin: SupabaseClient, orgId: string, sha256: string, since: string): Promise<IntakeRefusalCode | null> {
+  const { data, error } = await admin
+    .from("jobs").select("stats")
+    .eq("org_id", orgId).eq("kind", "document_intake").gte("created_at", since)
+    .eq("payload->>sha256", sha256).eq("status", "done")
+    .order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (error) throw new Error(`jobs: ${error.message}`);
+  const stats = (data as { stats: { outcome?: string; refusal?: IntakeRefusalCode } | null } | null)?.stats;
+  return stats?.outcome === "refused" && stats.refusal ? stats.refusal : null;
 }
