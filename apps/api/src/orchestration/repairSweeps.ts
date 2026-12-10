@@ -62,7 +62,7 @@ export function startRepairSweeps(env: Env): void {
       // A failed org list throws (lane M's reader, on purpose): logged here, and the work orders above still ran.
       try {
         const bills = await sweepRepairBills(admin, store, await orgsWithRepairBillMailbox(admin));
-        if (bills.started || bills.failedOrgs) console.log(`[repair-sweeps] bills: ${bills.started} run(s) started, ${bills.failedOrgs} org(s) failed`);
+        if (bills.started || bills.failed || bills.failedOrgs) console.log(`[repair-sweeps] bills: ${bills.started} run(s) started, ${bills.failed} bill(s) marked failed, ${bills.failedOrgs} org(s) failed`);
       } catch (e) {
         console.error("[repair-sweeps] bills sweep failed:", e instanceof Error ? e.message : e);
       }
