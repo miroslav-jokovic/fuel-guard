@@ -44,6 +44,19 @@ export function repairsCaseFactsOf(c: BreakdownDetail | null): RepairsCaseFacts 
 export const REPAIRS_MESSAGE_TEMPLATE = driverMessageTemplateKey("maintenance", "repairs.update");
 export const repairsMessageId = (runId: string): string => playbookMessageId(`repairs:${runId}:driver`);
 
+/**
+ * The truck whose pilot and holdout lists govern the driver text (D-RW65, audit R#1): the truck whose driver it goes
+ * to. A truck case is the truck's; a trailer case is its HAULING truck's — the same pairing gather read the driver
+ * from and the detectors judge the case on (R#4), so one truck decides the case and the text. No hauling truck, or no
+ * research this turn, is `null`: the engine then keeps this driver-facing action at watch (`effectiveMode`'s
+ * `driverFacing`), never the run's own null vehicle, which used to skip the lists and send at the org's full mode.
+ */
+export function repairsPilotVehicleId(f: RepairsRunFacts): string | null {
+  const unit = f.research?.unit;
+  if (!unit) return null;
+  return unit.kind === "truck" ? unit.id : (unit.haulingTruck?.id ?? null);
+}
+
 export const repairsNotifyTool: OpsWorkerActionTool<RepairsRunFacts> = {
   key: notifyDriverAction.key,
   description:
@@ -56,9 +69,10 @@ export const repairsNotifyTool: OpsWorkerActionTool<RepairsRunFacts> = {
       stepKey: "w_notify_driver",
       capability: notifyDriverAction.key,
       // No driver on the roster: the request carries none and the action's input refuses it — a message never goes
-      // to a guessed driver (a trailer's hauling driver is not known yet, RW-R2's BLOCKED-ON).
+      // to a guessed driver. A trailer's driver is its hauling truck's (`gather.ts`, `readTrailersOnLoads`).
       request: { driverId, text: String(input.text), messageId: repairsMessageId(run.id), runId: run.id, templateKey: REPAIRS_MESSAGE_TEMPLATE },
       driverId,
+      pilotVehicleId: repairsPilotVehicleId(f),
     };
   },
 };
@@ -155,7 +169,8 @@ export function liveRepairCases(cases: readonly BreakdownSummary[]): LiveSource[
       sourceId: `${c.id}@${c.updatedAt}`,
       subjectKind: REPAIRS_SUBJECT_KIND,
       subjectId: c.id,
-      // A truck case is the truck's (pilot and holdout lists read it); a trailer case names no truck yet (RW-R2).
+      // A truck case is the truck's (pilot and holdout lists read it). A trailer case's run names no truck: its driver
+      // text names its own — the hauling truck, read when the run plans it (`repairsPilotVehicleId`, D-RW65).
       vehicleId: c.unitKind === "truck" ? c.vehicleId : null,
       since: c.updatedAt,
     }));
