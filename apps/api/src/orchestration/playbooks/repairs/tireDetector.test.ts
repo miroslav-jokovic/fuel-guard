@@ -168,7 +168,7 @@ describe("repairs tire detector (RW-R1t)", () => {
       },
       rpc: { org_module_enabled: true, open_breakdown_as_policy: { id: "bd-1", created: true, recorded: true } },
     });
-    const deps = repairsTireReaders(rec.client, { readSwitches: async (o: string, key: string) => { expect([o, key]).toEqual([ORG, "repairs"]); return switches(); } });
+    const deps = repairsTireReaders(rec.client, { readSwitches: async (o: string, key: string) => { expect([o, key]).toEqual([ORG, "repairs_cases"]); return switches(); } });
     expect(await detectTireHandoffs(deps, ORG, NOW)).toMatchObject({ handoffs: 1, opened: 1 });
     const door = rec.rpcs().filter((c) => c.fn === "open_breakdown_as_policy");
     expect(door).toEqual([{ fn: "open_breakdown_as_policy", args: { p_org: ORG, p_policy: "policy:repairs", p_input: {
