@@ -232,7 +232,13 @@ export function createOpsMemoryStore(now: () => Date, orgId = "00000000-0000-400
     async runsForSources(org, playbookKey, sourceKind, sourceIds, since) {
       return runs
         .filter((x) => x.org_id === org && x.playbook_key === playbookKey && x.source_kind === sourceKind && x.source_id !== null && sourceIds.includes(x.source_id) && x.created_at >= since)
-        .map((x) => ({ sourceId: x.source_id!, state: x.state, reason: x.state === "resolved" ? null : (reasons.get(x.id) ?? null) }));
+        .map((x) => {
+          const reason = x.state === "resolved" ? null : (reasons.get(x.id) ?? null);
+          // As storeReads.ts `readShadowOnlyRuns` (D-RW62): used up having only recorded would_act.
+          const acts = steps.filter((st) => st.orgId === org && st.run.id === x.id && st.kind === "act").map((st) => st.outcome);
+          const shadowExhausted = x.state === "held" && reason === "attempts_exhausted" && acts.includes("would_act") && !acts.some((o) => o === "acted" || o === "awaiting_confirm");
+          return { sourceId: x.source_id!, state: x.state, reason, createdAt: x.created_at, shadowExhausted };
+        });
     },
   };
   return store;

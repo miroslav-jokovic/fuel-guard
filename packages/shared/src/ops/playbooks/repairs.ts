@@ -1,4 +1,5 @@
 import { notifyDriverAction } from "../../driverMessagingContract.js";
+import { openCaseAction } from "../../followUpCaseAction.js";
 import type { BreakdownCloseReason, BreakdownEvent, BreakdownStatus } from "../../roadRepair/breakdownContract.js";
 import { definePlaybook, type OpsGateResult } from "../playbookContract.js";
 import { opsDataBlock, type OpsDecide } from "../worker.js";
@@ -17,10 +18,22 @@ import type { RepairsFacts } from "./repairsTools.js";
  * ── HOW AN OUTCOME RIDES ON THE TURN'S ONE `decide` (W1's contract, no new engine kind) ──────────────────────
  * `can_wait` and `not_a_repair` end the case's question, so they are `decide: legit` with that key — the harness
  * already refuses a `legit` reason off the card's list (`runTurn.ts`). `shop_now` and `tow` are a PERSON's until
- * RW-R4/RW-R5 build them, so they are `decide: escalate`, whose reason starts with the outcome's key; the escalation
- * puts the case on the maintenance desk. Anything else — an escalate without a key, a `waiting`, a failed turn — is
- * "a person decides", never read as `can_wait`. That asymmetry is the gate's (D-RW13): a wrong `can_wait` on a unit
- * that needed a shop or a tow is the one error that strands a truck.
+ * RW-R4/RW-R5 build them, so they are `decide: escalate`, whose reason starts with the outcome's key. Anything else —
+ * an escalate without a key, a `waiting`, a failed turn — is "a person decides", never read as `can_wait`. That
+ * asymmetry is the gate's (D-RW13): a wrong `can_wait` on a unit that needed a shop or a tow is the one error that
+ * strands a truck.
+ *
+ * ── HOW "A PERSON DECIDES" REACHES A PERSON (D-RW67's R#2, audit 2026-12-09) ─────────────────────────────────
+ * A held run reaches nobody by itself: the escalation ladder climbs `follow_ups` cases only (`play:<key>`), and a
+ * worker's `decide: escalate` ends the turn with no action after it. So the hand-off is an ACTION, `followups.open_case`
+ * on the unit (`REPAIRS_HAND_OFF_STEP`), taken in two places:
+ *   • the worker calls it before it decides `escalate` (its action tool; the prompt says so);
+ *   • the code rule plans it — what runs without a worker, or when a turn fails — so the run's next cycle is
+ *     `attempts_exhausted` on a case that is already on the maintenance desk, and the ladder's first rung is due at
+ *     once (followUpEscalation.ts rule 5).
+ * Under Shadow it is a `would_act` like every action: the desk shows real work only. The case's subject is the unit
+ * by its Samsara id — the desk's key (0653 `subject_samsara_id`, not null) — so a unit with none is held
+ * `unit_not_on_desk` before anything is decided: a decision that could not be handed to a person is not taken.
  *
  * ── WHAT IT READS PER CYCLE, AND PER TURN ─────────────────────────────────────────────────────────────────────
  * The gate reads the case alone (one row and its events, `readBreakdown`): open and nobody has moved it on. The
@@ -49,11 +62,24 @@ export function repairsChoiceOf(d: OpsDecide): RepairsChoice {
   return "undecided";
 }
 
-export const REPAIRS_HOLDS = ["person_on_it"] as const;
+export const REPAIRS_HOLDS = ["person_on_it", "unit_not_on_desk"] as const;
 export type RepairsHold = (typeof REPAIRS_HOLDS)[number];
 export const REPAIRS_HOLD_LABELS: Readonly<Record<RepairsHold, string>> = {
   person_on_it: "Somebody already moved this case on (a shop chosen, the driver sent, or in repair)",
+  unit_not_on_desk: "The unit has no Samsara id, so its case cannot be put on the maintenance desk",
 };
+
+/** The hand-off to a person: the playbook's case on the maintenance desk (see the top). */
+export const REPAIRS_HAND_OFF_ACTION = openCaseAction.key;
+/** One key for the run: a second cycle's hand-off attaches to the case the first opened (0653's open-case index). */
+export const REPAIRS_HAND_OFF_STEP = "hand_off";
+
+/** The case's unit as the desk names it: its Samsara id (`follow_ups.subject_samsara_id`) and its number. */
+export interface RepairsDeskSubject {
+  kind: "truck" | "trailer";
+  samsaraId: string;
+  name: string | null;
+}
 
 /** One signal on the case, in words the model reads (the `the_case` tool). */
 export interface RepairsCaseSignal {
@@ -82,9 +108,13 @@ export interface RepairsCaseFacts {
   signals: readonly RepairsCaseSignal[];
 }
 
-/** A run's facts: the case (every cycle) and the research (once per turn; null before `prepare`, or if it failed). */
+/**
+ * A run's facts: the case and its desk subject (every cycle), and the research (once per turn; null before `prepare`,
+ * or if it failed). `desk` is null when the case is not open, or its unit has no Samsara id.
+ */
 export interface RepairsRunFacts {
   case: RepairsCaseFacts;
+  desk: RepairsDeskSubject | null;
   research: RepairsFacts | null;
 }
 
@@ -133,9 +163,13 @@ export function repairsResolved(f: RepairsRunFacts): "fixed" | "not_a_problem" |
   return FIXED_CLOSES.includes(f.case.closeReason) ? "fixed" : "not_a_problem";
 }
 
-/** Act while the case is open and nobody has moved it on; a person (or RW-R4) moving it is the run's end. */
+/**
+ * Act while the case is open and nobody has moved it on; a person (or RW-R4) moving it is the run's end. An open case
+ * whose unit the desk cannot name is held before anything is decided (see the top).
+ */
 function gate(f: RepairsRunFacts): OpsGateResult<RepairsHold> {
-  return f.case.status === "open" ? { act: true } : { hold: "person_on_it" };
+  if (f.case.status !== "open") return { hold: "person_on_it" };
+  return f.desk ? { act: true } : { hold: "unit_not_on_desk" };
 }
 
 export const repairsPlaybook = definePlaybook<RepairsRunFacts, RepairsHold>({
@@ -149,15 +183,16 @@ export const repairsPlaybook = definePlaybook<RepairsRunFacts, RepairsHold>({
   holdReasons: REPAIRS_HOLDS,
   holdLabels: REPAIRS_HOLD_LABELS,
   gate,
-  // The driver message is the only action until MAIN rules `fleetpal.create_issue`'s contract (RW-R3 step log).
-  actions: [notifyDriverAction.key],
+  // The driver message, and the hand-off to a person (see the top). `can_wait`'s FleetPal issue is RW-R3b's.
+  actions: [notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION],
   // One decision per run: a new signal on the case starts a new run (the run starter's source is the case's
   // version of the moment), so a run never loops on its own case.
   recheckAfterMin: 30,
-  // A turn that cannot decide plans nothing (the code rule has no opinion on a repair), waits, and on its second
-  // cycle is `attempts_exhausted`: the case goes to a person. A guess is never the fallback.
+  // A turn that cannot decide falls back to the code rule, which only hands the case to a person (the desk case), waits,
+  // and on its second cycle is `attempts_exhausted` on that case. A guess is never the fallback.
   maxAttempts: 1,
-  // ESTIMATE until the maintenance manager sets it (Q-RW5): a case nobody took in an hour is the fleet manager's.
+  // ESTIMATE until the maintenance manager sets it (Q-RW5): a case nobody took in an hour is the fleet manager's. The
+  // rung climbs the desk case the hand-off opens; a held run with no case climbs nothing.
   escalation: [{ afterMin: 60, toRole: "fleet_manager" }],
   caseCategory: "maintenance",
   severityOf: () => "high",

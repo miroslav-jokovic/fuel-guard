@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { APPLICATION_CAPTURE_KEEP_DAYS } from "@silvicom/shared";
 import {
+  KEEP_UP_BUDGET_MS,
   runDataRetention,
   RETENTION_RULES,
   RETENTION_FORBIDDEN,
@@ -301,5 +302,67 @@ describe("runDataRetention", () => {
     await expect(runDataRetention(rec.client, ORG, [idRule])).rejects.toThrow(
       "idle_events delete: timeout — deleted this run: idle_events 400 (failed)",
     );
+  });
+});
+
+/**
+ * DSW-F0 (DISPATCH-WORKERS-PLAN D-DSW75): a table whose rows must not outlive their window is not held to the
+ * 30-batch cap that lets every other backlog converge over days. 31 full batches is one more than the cap.
+ */
+describe("runDataRetention — a table that must keep up", () => {
+  const base: RetentionRule = {
+    table: "idle_events",
+    timeColumn: "started_at",
+    keepDays: 7,
+    strategy: "id",
+    orgScoped: true,
+    why: "test",
+  };
+  /** `n` full 1,000-id select pages, then an empty one; deletes always land. */
+  const backlog = (n: number) => {
+    let selects = 0;
+    return createSupabaseRecorder({
+      tables: {
+        idle_events: (q) => {
+          if (q.write) return {};
+          const page = selects++;
+          return { data: page < n ? Array.from({ length: 1000 }, (_, i) => ({ id: `p${page}-${i}` })) : [] };
+        },
+      },
+    });
+  };
+
+  it("an ordinary table stops at the cap and says so", async () => {
+    const res = await runDataRetention(backlog(31).client, ORG, [base]);
+    expect(res.tables[0]).toMatchObject({ deleted: 30_000, capped: true });
+  });
+
+  it("a table that must keep up drains past the cap, and is not reported capped", async () => {
+    const rec = backlog(31);
+    const res = await runDataRetention(rec.client, ORG, [{ ...base, mustKeepUp: true }]);
+    expect(res.tables[0]).toMatchObject({ deleted: 31_000, capped: false });
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("…until its time budget ends, and then it is reported capped", async () => {
+    let t = 0;
+    // Each reading of the clock moves it a fortieth of the budget. It is read once for the deadline, and then only
+    // past the ordinary cap of 30 batches, once per batch: the budget has run out at the 40th of those readings —
+    // 30 batches under the cap and 39 past it.
+    const clock = () => (t += KEEP_UP_BUDGET_MS / 40);
+    const res = await runDataRetention(backlog(100).client, ORG, [{ ...base, mustKeepUp: true }], clock);
+    expect(res.tables[0]).toMatchObject({ deleted: 69_000, capped: true });
+  });
+
+  it("a last batch that comes back short is the table drained, not capped", async () => {
+    let selects = 0;
+    const rec = createSupabaseRecorder({
+      tables: {
+        idle_events: (q) =>
+          q.write ? {} : { data: Array.from({ length: selects++ < 29 ? 1000 : 10 }, (_, i) => ({ id: `${selects}-${i}` })) },
+      },
+    });
+    const res = await runDataRetention(rec.client, ORG, [base]);
+    expect(res.tables[0]).toMatchObject({ deleted: 29_010, capped: false });
   });
 });

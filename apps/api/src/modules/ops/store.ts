@@ -59,6 +59,13 @@ export interface OpsSourceRun {
   state: OpsRunState;
   /** Why it ended `held`, `failed` or `cancelled`; null while open or once resolved. */
   reason: string | null;
+  /** When the run was started (ISO instant): `startSourceRuns` compares it with the signal's `freshAt`. */
+  createdAt: string;
+  /**
+   * The run ended `held attempts_exhausted` having only ever recorded `would_act` — never `acted`, never asked a
+   * person. Shadow used it up, not a decision: D-RW62 starts it again once the playbook is switched above watch.
+   */
+  shadowExhausted: boolean;
 }
 
 /** One act a playbook recorded, as `recentActs` returns it. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createSupabaseRecorder, expectOrgScoped, type RecordedQuery } from "../../testing/supabaseRecorder.js";
-import { readTrailerAirStandings } from "./trailerAirReads.js";
+import { forgetTrailerAirStandings, readTrailerAirStandings } from "./trailerAirReads.js";
 
 // Synthetic ids and shapes, no fleet data.
 const ORG = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
@@ -65,5 +65,37 @@ describe("readTrailerAirStandings (the repair worker's only way into trailer_air
     const r = await readTrailerAirStandings(rec.client, ORG, NOW);
     expect(rec.forTable("trailer_air_days")).toHaveLength(1);
     expect(r.standings.map((s) => s.trailerId)).toEqual([FINE]);
+  });
+
+  it("audit T1#9: a second ask for the same org and day is answered without re-reading trailer_air_days; the sync's forget, or a new day, reads again", async () => {
+    const rec = createSupabaseRecorder({ tables: { organizations: { data: { operating_hours: { tz: "America/Chicago" } } }, trailer_air_days: airDays } });
+    const first = await readTrailerAirStandings(rec.client, ORG, NOW);
+    const again = await readTrailerAirStandings(rec.client, ORG, new Date(NOW.getTime() + 5 * 60_000));
+    expect(again).toBe(first);
+    expect(rec.forTable("trailer_air_days")).toHaveLength(2);
+
+    forgetTrailerAirStandings(ORG);
+    await readTrailerAirStandings(rec.client, ORG, NOW);
+    expect(rec.forTable("trailer_air_days")).toHaveLength(4);
+
+    const nextDay = await readTrailerAirStandings(rec.client, ORG, new Date(NOW.getTime() + 86_400_000));
+    expect(nextDay.asOfDay).toBe("2026-12-07");
+    expect(rec.forTable("trailer_air_days")).toHaveLength(6);
+  });
+
+  it("a failed read is never kept: the next ask reads again", async () => {
+    let fail = true;
+    const rec = createSupabaseRecorder({
+      tables: {
+        organizations: { data: { operating_hours: { tz: "America/Chicago" } } },
+        trailer_air_days: (q) => {
+          if (fail) throw new Error("connection reset");
+          return airDays(q);
+        },
+      },
+    });
+    await expect(readTrailerAirStandings(rec.client, ORG, NOW)).rejects.toThrow();
+    fail = false;
+    expect((await readTrailerAirStandings(rec.client, ORG, NOW)).standings.length).toBe(2);
   });
 });

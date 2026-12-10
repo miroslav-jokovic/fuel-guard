@@ -110,7 +110,7 @@ describe("ops store (ORC-K3) — org-scoped, and the global switch fails closed"
   it("the detector and spacing reads page to the end instead of stopping at a silent cap (audit 2026-12-03, defect 4)", async () => {
     // A full first page means "there may be more": the read asks again until a page comes back short.
     const step = (i: number) => ({ run_id: run.id, run_created_at: run.created_at, step_key: `s${i}`, detail: { driverId: null }, created_at: "2026-12-03T15:20:00Z" });
-    const runRow = (i: number) => ({ source_id: `episode-${i}`, state: "resolved", reason: null });
+    const runRow = (i: number) => ({ source_id: `episode-${i}`, state: "resolved", reason: null, created_at: "2026-12-08T19:13:57.559899+00:00" });
     const rec = createSupabaseRecorder({
       tables: {
         ops_playbook_steps: { pages: [Array.from({ length: 1000 }, (_, i) => step(i)), [step(1000)]] },
@@ -122,6 +122,30 @@ describe("ops store (ORC-K3) — org-scoped, and the global switch fails closed"
     expect(await store.recentActs(ORG, "idling", ["would_act"], "2026-12-02T15:00:00Z")).toHaveLength(1001);
     expect(await store.runsForSources(ORG, "idling", "idle_episode", ["e1"], "2026-12-02T15:00:00Z")).toHaveLength(1001);
     expectOrgScoped(rec, ORG);
+  });
+
+  it("D-RW62: a used-up run is shadowExhausted only when it recorded would_act and never acted, and steps are read only for used-up runs", async () => {
+    const at = "2026-12-08T19:13:00+00:00";
+    const runs = [
+      { id: "r-shadow", source_id: "s1", state: "held", reason: "attempts_exhausted", created_at: at },
+      { id: "r-acted", source_id: "s2", state: "held", reason: "attempts_exhausted", created_at: at },
+      { id: "r-data", source_id: "s3", state: "held", reason: "stale_fact: reading", created_at: at },
+    ];
+    const steps = [
+      { id: "1", run_id: "r-shadow", outcome: "would_act" },
+      { id: "2", run_id: "r-acted", outcome: "would_act" },
+      { id: "3", run_id: "r-acted", outcome: "acted" },
+    ];
+    const rec = createSupabaseRecorder({ tables: { ops_playbook_runs: runs, ops_playbook_steps: steps } });
+    const got = await supabaseOpsStore(rec.client).runsForSources(ORG, "repair_work_orders", "repair_work_order", ["s1", "s2", "s3"], "2026-12-08T00:00:00Z");
+    expect(got.map((r) => [r.sourceId, r.shadowExhausted])).toEqual([["s1", true], ["s2", false], ["s3", false]]);
+    const stepRead = rec.forTable("ops_playbook_steps")[0]!.filters().find((f) => f.col === "run_id");
+    expect(stepRead?.val).toEqual(["r-shadow", "r-acted"]);
+    expectOrgScoped(rec, ORG);
+
+    const none = createSupabaseRecorder({ tables: { ops_playbook_runs: [runs[2]] } });
+    await supabaseOpsStore(none.client).runsForSources(ORG, "repair_work_orders", "repair_work_order", ["s3"], "2026-12-08T00:00:00Z");
+    expect(none.forTable("ops_playbook_steps")).toEqual([]);
   });
 
   it("a turn step goes through 0715 ops_record_turn, which also counts its tokens into the month; other kinds through ops_record_step", async () => {

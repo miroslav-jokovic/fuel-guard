@@ -4435,6 +4435,17 @@
         "why": "new in 0656 (2026-11-27, P4): one row per reply draft a dispatcher asks 360 for; at most one open per broker email. 14 dispatchers x ~20 a day ~ 280, budgeted 300. Its text is cleared the minute Outlook has it; no rule of its own: the row goes with its broker_mail_messages row (on delete cascade), which dataRetention prunes at 90 days (Q-BMR6), so a second rule would only race the first."
       }
     },
+    "broker_mail_reads": {
+      "module": "broker-mail",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": 1500,
+        "why": "new in 0756 (2026-12-09, BROKER-MAIL-WORKER-PLAN BMW-4): one row per load email the AI read (asks, urgency, references checked by code, tokens, cost; never the text). At most one per broker_mail_bodies row, so the same 1,500 a day. No rule of its own: the row goes with its broker_mail_messages row (on delete cascade), which dataRetention prunes at 14 days (D-BMW8), so a second rule would only race the first."
+      }
+    },
     "broker_mail_compose_usage": {
       "module": "broker-mail",
       "layer": "core",

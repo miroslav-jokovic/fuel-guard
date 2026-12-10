@@ -262,6 +262,8 @@ const FORMAT_PINNED = {
   "chat_exports.ledger_hash": "repeat('a', 64)", // check (ledger_hash ~ '^[0-9a-f]{64}$') (0517)
   "two_step_codes.code_hash": "repeat('a', 64)", // check (code_hash ~ '^[0-9a-f]{64}$') (0662)
   "chat_exports.content_sha256": "repeat('a', 64)", // same format check (0517)
+  // 'read' (the CHECK's first literal) must carry an urgency and a kind, nullable columns the seeder leaves null (0756).
+  "broker_mail_reads.outcome": "'refused'",
   // 'conversation' (the CHECK's first literal) needs a thread_id the seeder leaves null; a search names none.
   "chat_exports.scope": "'search'",
   "chat_attachments.sha256": "repeat('a', 64)", // check (sha256 ~ '^[0-9a-f]{64}$') (0540)
