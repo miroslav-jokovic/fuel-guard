@@ -2,6 +2,7 @@ import {
   REPAIR_PRIORITY_CLASSES,
   REPAIR_WORK_ORDER_PRIORITIES,
   type RepairPriorityClass,
+  type RepairWorkOrderGap,
   type RepairWorkOrderDto,
   type RepairWorkOrderPriority,
 } from "@silvicom/shared";
@@ -49,10 +50,27 @@ export const REPAIR_CLASS_WORDS: Record<RepairPriorityClass, string> = {
 export const repairPriorityOptions = () => REPAIR_WORK_ORDER_PRIORITIES.map((v) => ({ value: v, label: REPAIR_PRIORITY_WORDS[v] }));
 export const repairClassOptions = () => REPAIR_PRIORITY_CLASSES.map((v) => ({ value: v, label: REPAIR_CLASS_WORDS[v] }));
 
+/** "a, b and c". */
+const list = (words: string[]) => (words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
+
 const FIELD_WORDS = { priority: "priority", repairPriorityClass: "repair class", started: "when the work began" } as const;
 
 /** "priority, repair class and when the work began" — what an approval still needs, in one sentence's words. */
 export function repairMissingWords(missing: ReadonlyArray<keyof typeof FIELD_WORDS>): string {
-  const words = missing.map((k) => FIELD_WORDS[k]);
-  return words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+  return list(missing.map((k) => FIELD_WORDS[k]));
+}
+
+/**
+ * What a draft still needs before it can be sent for approval (audit W#7), in one sentence's words — "where the work
+ * is done, the part for 2 repairs and an estimate". The gaps are 0737's own checks (`repairWorkOrderGaps`).
+ */
+export function repairGapWords(gaps: readonly RepairWorkOrderGap[]): string {
+  return list(
+    gaps.map((g) => {
+      if (g.kind === "place") return "where the work is done";
+      if (g.kind === "jobLines") return "at least one repair";
+      if (g.kind === "amount") return "an estimate";
+      return g.lines === 1 ? "the part for 1 repair" : `the part for ${g.lines} repairs`;
+    }),
+  );
 }

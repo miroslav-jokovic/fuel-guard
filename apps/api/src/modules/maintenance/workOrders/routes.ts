@@ -8,6 +8,8 @@ import {
   repairWorkOrderNoteSchema,
   repairWorkOrderRejectSchema,
   repairWorkOrderSubmitSchema,
+  repairStoreSearchQuerySchema,
+  type RepairStoreSearchResponse,
   type RepairWorkOrderApprove,
   type RepairWorkOrderCancel,
   type RepairWorkOrderEdit,
@@ -33,6 +35,7 @@ import {
   submitRepairWorkOrder,
   type RepairWorkOrderRefusal,
 } from "./repairWorkOrders.js";
+import { searchRepairStores } from "./repairStoreSearch.js";
 
 /**
  * `/api/maintenance/repair-work-orders` — the 360 repair work orders on the Open work orders page
@@ -79,6 +82,22 @@ export function repairWorkOrdersRouter(): Router {
     "/",
     asyncHandler(async (req, res) => {
       const body: RepairWorkOrderListResponse = { orders: await listRepairWorkOrders(adminOf(req), req.auth!.orgId!) };
+      res.json(body);
+    }),
+  );
+
+  // The store picker of a draft's "Where" (W#7). The page's own gate, `maintenance: view`, as the list: it reads shop
+  // names the list already shows, and changes nothing — the edit it serves is what sits behind the approver's
+  // permission. So it is not one more role-gated route (`ROLE_GATED_CEILING`), and a scoped token may read it.
+  router.get(
+    "/stores",
+    asyncHandler(async (req, res) => {
+      const parsed = repairStoreSearchQuerySchema.safeParse({ q: typeof req.query.q === "string" ? req.query.q : "" });
+      if (!parsed.success) {
+        res.status(422).json(apiError("invalid", parsed.error.issues[0]?.message ?? "Type at least two letters"));
+        return;
+      }
+      const body: RepairStoreSearchResponse = { stores: await searchRepairStores(adminOf(req), req.auth!.orgId!, parsed.data.q) };
       res.json(body);
     }),
   );

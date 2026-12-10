@@ -1,17 +1,22 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { AppButton, AppCard, QueryState, useQueryState } from "@silvicom/ui";
-import { repairWorkOrderAskedAmount, usd2 as money, type RepairWorkOrderDto } from "@silvicom/shared";
+import { repairWorkOrderAskedAmount, repairWorkOrderGaps, usd2 as money, type RepairWorkOrderDto } from "@silvicom/shared";
 import { formatDate } from "@/lib/format";
 import { useRepairWorkOrdersQuery } from "@/features/maintenance/useRepairWorkOrders";
-import { repairPlaceLabel, repairUnitLabel } from "@/features/maintenance/repairWorkOrderWords";
+import { repairGapWords, repairPlaceLabel, repairUnitLabel } from "@/features/maintenance/repairWorkOrderWords";
 import RepairWorkOrderDrawer from "@/features/maintenance/RepairWorkOrderDrawer.vue";
 
 /**
- * Work orders drafted in 360 and waiting for a person to approve them (REPAIR-WORKER-PLAN D-RW24, RW-W2), on top
- * of the Open work orders page — the owner's "first create the WO on 360, and after Maintenance approves, the WO
- * will be open on FleetPal". It is the same page, not a new one (owner ruling: no new pages): these are the
- * repairs about to become FleetPal's open list below.
+ * Work orders drafted in 360 that wait on a person (REPAIR-WORKER-PLAN D-RW24, RW-W2), on top of the Open work
+ * orders page — the owner's "first create the WO on 360, and after Maintenance approves, the WO will be open on
+ * FleetPal". It is the same page, not a new one (owner ruling: no new pages): these are the repairs about to become
+ * FleetPal's open list below. Two groups, each shown only when it holds something:
+ *
+ * - **Needs details** (audit W#7; MAIN's answer Q6 of 2026-12-10): drafts a worker could not finish. A worker sends
+ *   a whole order for approval itself (`submit: true`), so a draft here lacks something 0737 checks, and the row
+ *   names what (`repairWorkOrderGaps`). Its drawer finishes it, cancels it or takes a note.
+ * - **Waiting for approval**: the approver's decisions.
  *
  * ── NOTHING WAITING, NOTHING SHOWN ───────────────────────────────────────────────────────────────────
  * The workers that draft these ship switched off, so on most days at most carriers there are none, and the
@@ -29,52 +34,68 @@ const qs = useQueryState();
 const openId = qs.param("rwo");
 const orders = useRepairWorkOrdersQuery();
 
-type Row = RepairWorkOrderDto & { unitLabel: string; place: string; asked: number | null; repairs: string };
-const waiting = computed<Row[]>(() =>
-  (orders.data.value ?? [])
-    .filter((o) => o.status === "awaiting_approval")
-    .map((o) => ({
-      ...o,
-      unitLabel: repairUnitLabel(o),
-      place: repairPlaceLabel(o),
-      asked: repairWorkOrderAskedAmount(o),
-      repairs: o.jobLines.length > 1 ? `${o.jobLines[0]!.description} and ${o.jobLines.length - 1} more` : (o.jobLines[0]?.description ?? ""),
-    })),
+type Row = RepairWorkOrderDto & { unitLabel: string; place: string; repairs: string; figure: string; action: string };
+const row = (o: RepairWorkOrderDto, figure: string, action: string): Row => ({
+  ...o,
+  unitLabel: repairUnitLabel(o),
+  place: repairPlaceLabel(o),
+  repairs:
+    o.jobLines.length > 1 ? `${o.jobLines[0]!.description} and ${o.jobLines.length - 1} more` : (o.jobLines[0]?.description ?? "No repair named yet"),
+  figure,
+  action,
+});
+const list = computed(() => orders.data.value ?? []);
+const groups = computed(() =>
+  [
+    {
+      key: "draft",
+      title: "Needs details",
+      blurb: "Drafted by a worker that could not fill in everything. Finish one and send it for approval, or cancel it.",
+      rows: list.value.filter((o) => o.status === "draft").map((o) => row(o, `Needs ${repairGapWords(repairWorkOrderGaps(o))}`, "Finish")),
+    },
+    {
+      key: "awaiting_approval",
+      title: "Waiting for approval",
+      blurb: "Repairs drafted in 360. Each one is opened in FleetPal only after it is approved.",
+      rows: list.value.filter((o) => o.status === "awaiting_approval").map((o) => row(o, money(repairWorkOrderAskedAmount(o)), "Review")),
+    },
+  ].filter((g) => g.rows.length > 0),
 );
-// Only a waiting order opens here: an approved one has nothing left to decide on this page.
-const open = computed(() => waiting.value.find((o) => o.id === openId.value) ?? null);
-
+// Only an order waiting on a person opens here: an approved one has nothing left to decide on this page.
+const open = computed(() => groups.value.flatMap((g) => g.rows).find((o) => o.id === openId.value) ?? null);
 </script>
 
 <template>
-  <section v-if="orders.isError.value || waiting.length > 0" aria-labelledby="repair-approvals-heading" class="space-y-3">
-    <div>
-      <h2 id="repair-approvals-heading" class="text-sm font-semibold text-ink">Waiting for approval</h2>
-      <p class="mt-1 text-sm text-ink-muted">Repairs drafted in 360. Each one is opened in FleetPal only after it is approved.</p>
-    </div>
-    <AppCard padding="none">
-      <QueryState
-        compact
-        :loading="false"
-        :error="orders.error.value"
-        error-text="Could not load the work orders waiting for approval."
-        @retry="() => orders.refetch()"
-      >
+  <div v-if="orders.isError.value || groups.length > 0" class="space-y-6">
+    <QueryState
+      v-if="orders.isError.value"
+      compact
+      :loading="false"
+      :error="orders.error.value"
+      error-text="Could not load the work orders waiting in 360."
+      @retry="() => orders.refetch()"
+    />
+    <section v-for="g in groups" :key="g.key" :aria-labelledby="`repair-${g.key}-heading`" class="space-y-3">
+      <div>
+        <h2 :id="`repair-${g.key}-heading`" class="text-sm font-semibold text-ink">{{ g.title }}</h2>
+        <p class="mt-1 text-sm text-ink-muted">{{ g.blurb }}</p>
+      </div>
+      <AppCard padding="none">
         <ul class="divide-y divide-edge-subtle text-sm">
-          <li v-for="o in waiting" :key="o.id">
+          <li v-for="o in g.rows" :key="o.id">
             <AppButton variant="ghost" size="row" class="flex-col items-stretch rounded-none px-5 py-3 text-left sm:flex-row sm:items-center sm:gap-4" @click="openId = o.id">
               <span class="w-28 shrink-0 font-medium text-ink">{{ o.unitLabel }}</span>
               <span class="min-w-0 flex-1">
                 <span class="line-clamp-2 text-ink">{{ o.repairs }}</span>
                 <span class="block text-ink-muted">{{ o.place }} · drafted {{ formatDate(o.createdAt) }}</span>
               </span>
-              <span class="shrink-0 font-medium tabular-nums text-ink">{{ money(o.asked) }}</span>
-              <span class="shrink-0 font-medium text-brand-700">Review</span>
+              <span class="shrink-0 font-medium sm:max-w-64" :class="o.status === 'draft' ? 'text-ink-secondary' : 'tabular-nums text-ink'">{{ o.figure }}</span>
+              <span class="shrink-0 font-medium text-brand-700">{{ o.action }}</span>
             </AppButton>
           </li>
         </ul>
-      </QueryState>
-    </AppCard>
+      </AppCard>
+    </section>
     <RepairWorkOrderDrawer :order="open" @close="openId = ''" />
-  </section>
+  </div>
 </template>
