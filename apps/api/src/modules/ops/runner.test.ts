@@ -368,6 +368,50 @@ describe("ORC-K5 runner — the facts a decision stood on, and the harm check af
   });
 });
 
+describe("D-RW65 — the pilot list is read for the vehicle each action names (REPAIR-WORKER-PLAN §4e)", () => {
+  const TRUCK = "00000000-0000-4000-8000-00000000d001";
+  const msg = (pilotVehicleId?: string | null) => ({
+    stepKey: "message_driver", capability: "samsara.message_driver", request: {}, driverId: DRIVER, ...(pilotVehicleId === undefined ? {} : { pilotVehicleId }),
+  });
+
+  it("a trailer run (no vehicle) texting the hauling truck's driver acts only when that truck is on the pilot list", async () => {
+    const on = world({ plan: [msg(TRUCK)] });
+    on.store.switches.pilotAll = false;
+    on.store.switches.pilotVehicleIds = [TRUCK];
+    on.store.addRun({ vehicle_id: null, subject_kind: "trailer" });
+    await runOne(on.deps, await on.claim());
+    expect(on.calls).toHaveLength(1);
+
+    const off = world({ plan: [msg(TRUCK)] });
+    off.store.switches.pilotAll = false;
+    off.store.switches.pilotVehicleIds = ["00000000-0000-4000-8000-00000000d999"];
+    off.store.addRun({ vehicle_id: null, subject_kind: "trailer" });
+    await runOne(off.deps, await off.claim());
+    expect(off.calls).toEqual([]);
+    expect(off.store.steps.find((s) => s.kind === "act")).toMatchObject({ outcome: "would_act", mode: "watch" });
+  });
+
+  it("⚠ a driver-facing action with no vehicle is only watched, even under pilot: all — it fails closed, never open", async () => {
+    for (const named of [null, undefined]) {
+      const w = world({ plan: [msg(named)] });
+      w.store.switches.pilotAll = true;
+      w.store.addRun({ vehicle_id: null, subject_kind: "trailer" });
+      await runOne(w.deps, await w.claim());
+      expect(w.calls).toEqual([]);
+      expect(w.store.steps.find((s) => s.kind === "act")).toMatchObject({ outcome: "would_act", mode: "watch" });
+    }
+  });
+
+  it("the action's own vehicle replaces the run's: a held-out truck is watched though the run's vehicle is piloted", async () => {
+    const w = world({ plan: [msg(TRUCK)] });
+    w.store.switches.pilotAll = true;
+    w.store.switches.holdoutVehicleIds = [TRUCK];
+    w.store.addRun();
+    await runOne(w.deps, await w.claim());
+    expect(w.calls).toEqual([]);
+  });
+});
+
 describe("ORC-K3 tick", () => {
   it("creates partitions when due and only then (Q-ORC1 amendment, condition 3)", async () => {
     const w = world();
