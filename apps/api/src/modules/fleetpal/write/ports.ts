@@ -6,14 +6,15 @@ import type { FLEETPAL_ISSUE_PRIORITIES, FLEETPAL_REPAIR_PRIORITY_CLASSES, FLEET
  *
  * The 360 repair work order is `maintenance`'s (0737, lane W): the `fleetpal` collector writes no table it does
  * not own (D-FP2) and reads another module's tables only through its exported interface (D-ARC3,
- * `lint:boundaries`). So the order arrives through `RepairOrderPort`, shaped on lane W's two RW-W2 exports:
- *   • `getRepairWorkOrder(admin, orgId, id)` → `read(orgId, id)`, its DTO mapped to `RepairOrderForFleetpal`;
+ * `lint:boundaries`). So the order arrives through `RepairOrderPort`, filled from lane W's maintenance exports by
+ * the adapter in `orchestration/fleetpalWritePorts.ts` (MAIN's, D-RW51):
+ *   • `readRepairOrderForFleetpal(admin, orgId, id)` → `read(orgId, id)`, its DTO mapped to `RepairOrderForFleetpal`;
+ *   • `readRepairOrderApproval(admin, orgId, id, runId)` → `readApproval(orgId, id, runId)`;
  *   • `recordFleetpalIds(admin, orgId, runId, id, ids)` → `recordFleetpalIds(orgId, runId, id, ids)`, which reads
  *     the version itself and calls 0737's `fleetpal_recorded` act as the worker run;
  *   • `recordRepairOrderCompleted(admin, orgId, runId, id)` → `recordCompleted(orgId, runId, id)`, 0737's `completed`
  *     act as the worker run (F#5).
- * ⚠ A TYPED PORT until RW-W2 is on main: the one-line adapter (and the DTO mapping) is written in
- * `orchestration/` when it lands, because `fleetpal` cannot import a function that does not exist yet.
+ * (W#12 dropped `getRepairWorkOrder`, which this comment named until 2026-12-10.)
  *
  * The bill's bytes are document-reading's (`document_sources`, 0448): `BillFilePort` reads one by its source id.
  */

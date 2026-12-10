@@ -14,7 +14,7 @@ import {
   type BrokerMailReadOutcome,
   type ModelPrice,
 } from "@silvicom/shared";
-import { anthropicClient, callForcedTool, type ForcedTool, type MessagesClient } from "../../lib/anthropic.js";
+import { anthropicClient, callForcedTool, type ForcedTool, type ForcedToolRequest, type MessagesClient } from "../../lib/anthropic.js";
 import { getSupabaseAdmin } from "../../lib/supabaseAdmin.js";
 import type { Env } from "../../env.js";
 import { orgTimezone } from "../org/index.js";
@@ -62,11 +62,16 @@ export function brokerMailReadPrompt(m: { subject: string | null; fromDomain: st
   return `<email>${JSON.stringify({ subject: m.subject ?? "", from_domain: m.fromDomain ?? "", text: m.body })}</email>`;
 }
 
-const READ_TOOL: ForcedTool<BrokerMailRead> = {
+export const BROKER_MAIL_READ_TOOL: ForcedTool<BrokerMailRead> = {
   name: "record_broker_email_read",
   description: "Record what the broker's email asks for, how urgent it is, and the load references it names.",
   schema: brokerMailReadSchema,
 };
+
+/** The read's request, one per email. The replay scorer (`replay/scoreReads.ts`) sends this same request. */
+export function brokerMailReadRequest(model: string, m: { subject: string | null; fromDomain: string | null; body: string }): ForcedToolRequest<BrokerMailRead> {
+  return { model, system: BROKER_MAIL_READ_SYSTEM, user: brokerMailReadPrompt(m), tool: BROKER_MAIL_READ_TOOL, maxTokens: 400 };
+}
 
 export interface ReadModel {
   client: MessagesClient;
@@ -171,7 +176,7 @@ export async function readOrgMail(admin: SupabaseClient, ai: ReadModel, orgId: s
     }
     let out;
     try {
-      out = await callForcedTool(ai.client, { model: ai.model, system: BROKER_MAIL_READ_SYSTEM, user: brokerMailReadPrompt(m), tool: READ_TOOL, maxTokens: 400 });
+      out = await callForcedTool(ai.client, brokerMailReadRequest(ai.model, m));
     } catch (e) {
       // Never reached a model's answer: nothing recorded, tried again next tick.
       counts.failed += 1;

@@ -15,6 +15,7 @@
     "doc:score": "tsx src/scripts/scoreDocumentCorpus.ts",
     "doc:replay": "tsx src/scripts/replayDocumentReads.ts",
     "ads:eval": "node --env-file-if-exists=.env --import tsx src/scripts/adsEval.ts",
+    "orc:broker-mail-corpus": "node --env-file-if-exists=.env --import tsx src/modules/broker-mail/replay/corpusCli.ts",
     "orc:idling-replay": "node --env-file-if-exists=.env --import tsx src/orchestration/playbooks/idling/replay/exportCorpus.ts",
     "orc:idling-shadow": "node --env-file-if-exists=.env --import tsx src/orchestration/playbooks/idling/replay/shadowCompare.ts",
     "orc:tires-replay": "node --env-file-if-exists=.env --import tsx src/orchestration/playbooks/tires/replay/exportCorpus.ts",
