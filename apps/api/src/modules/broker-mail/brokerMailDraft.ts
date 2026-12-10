@@ -26,6 +26,7 @@ import { readLoadStatusFacts } from "../livemap/index.js";
  *
  * ── WHO MAY DO WHAT ────────────────────────────────────────────────────────────────────────────
  * Reading the panel follows the list's rule: your own email, or anyone's with `dispatch.broker_mail_all`.
+ * The email's text (0751) follows the same rule: it is read only after that check has passed (D-BMW4).
  * Composing, queueing and closing are the MAILBOX OWNER's alone, even for an admin who sees all: the
  * draft lands in that person's Outlook in their name, and a close silences their text. Every query
  * filters org (and owner, for the owner's acts): the service role bypasses RLS.
@@ -50,8 +51,9 @@ interface MessageRow {
   thread_state: string;
   ask_kinds: BrokerMailAskKind[] | null;
   load_id: string | null;
+  message_kind: string | null;
 }
-const MSG_COLS = "id, owner_user_id, mailbox, received_at, from_address, subject, thread_state, ask_kinds, load_id";
+const MSG_COLS = "id, owner_user_id, mailbox, received_at, from_address, subject, thread_state, ask_kinds, load_id, message_kind";
 const sha256 = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
 const notFound = { ok: false as const, status: 404, code: "not_found", message: "That broker email is not in your list." };
 const notOwner = { ok: false as const, status: 403, code: "not_owner", message: "Only the dispatcher whose Outlook it is can reply to or close this email." };
@@ -81,15 +83,17 @@ export async function readBrokerMailDetail(admin: SupabaseClient, orgId: string,
   const m = await readMessage(admin, orgId, id);
   if (!m || (!seesAll && m.owner_user_id !== callerId)) return notFound;
   const zone = await orgTimezone(admin, orgId);
-  const [facts, draftRes, cfgRes, refRes] = await Promise.all([
+  const [facts, draftRes, cfgRes, refRes, bodyRes] = await Promise.all([
     m.load_id ? loadFacts(admin, orgId, m.load_id, zone, now) : Promise.resolve(null),
     admin.from("broker_mail_drafts").select("id, state, requested_at, in_outlook_at, composed_by").eq("org_id", orgId).eq("message_id", m.id)
       .order("requested_at", { ascending: false }).limit(1),
     admin.from("mail_gateway_config").select("enabled").eq("org_id", orgId).limit(1),
     m.load_id ? admin.from("loads").select("id, ref").eq("org_id", orgId).eq("id", m.load_id).limit(1) : Promise.resolve({ data: [], error: null }),
+    admin.from("broker_mail_bodies").select("body").eq("org_id", orgId).eq("message_id", m.id).limit(1),
   ]);
-  for (const r of [draftRes, cfgRes, refRes]) if (r.error) throw new Error(r.error.message);
+  for (const r of [draftRes, cfgRes, refRes, bodyRes]) if (r.error) throw new Error(r.error.message);
   const d = ((draftRes.data ?? []) as { id: string; state: BrokerMailDraftState; requested_at: string; in_outlook_at: string | null; composed_by: "model" | "edited" }[])[0];
+  const text = ((bodyRes.data ?? []) as { body: string }[])[0]?.body ?? null;
   const ref = ((refRes.data ?? []) as { id: string; ref: string | null }[])[0];
   return {
     ok: true,
@@ -100,6 +104,8 @@ export async function readBrokerMailDetail(admin: SupabaseClient, orgId: string,
       subject: m.subject,
       threadState: m.thread_state,
       askKinds: m.ask_kinds ?? [],
+      text,
+      textMissing: text !== null ? null : m.message_kind === "load" ? "gone" : "not_kept",
       load: m.load_id ? { id: m.load_id, ref: ref?.ref ?? null } : null,
       facts,
       draft: d ? { id: d.id, state: d.state, requestedAt: d.requested_at, inOutlookAt: d.in_outlook_at, composedBy: d.composed_by } : null,
