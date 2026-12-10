@@ -16,8 +16,9 @@ import { intakeStoredBytes, type StoredBytesOutcome } from "../document-reading/
  * Rows are listed WITHOUT their bytes (a 25 MB file is ~50 MB of hex through PostgREST) and each file is fetched on
  * its own, so one run holds one file at a time. Every query names the org (the service role bypasses RLS).
  *
- * Not scheduled here: the opener is lane B's (RW-B3), and a mover without it would purge bills nobody opened. RW-B3
- * wires `moveBillInbox` with its opener into the worker, switched off with the bills worker (D-RW18).
+ * Not scheduled here: the opener is lane B's (RW-B3), and a mover without it would purge bills nobody opened. Lane
+ * B's `startBillIntakeScheduler` runs it with that opener every two minutes (RW-B4w, schedulers.ts), per org in
+ * `repairBillOrgsOn` — the orgs with a bills mailbox or bills still waiting here, whose worker is not off (D-RW18).
  */
 
 /** One bill on its way to the bills worker — the contract lane B's opener takes (orchestrator-log RW-M2 §opener). */
