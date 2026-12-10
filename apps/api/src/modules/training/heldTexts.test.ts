@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createSupabaseRecorder, expectOrgScoped, type RecordedQuery, type SupabaseRecorder } from "../../testing/supabaseRecorder.js";
-import type { Env } from "../../env.js";
+import { testEnv } from "../../testing/testEnv.js";
 
 /**
  * The drain of training texts held for texting hours (0764, owner 2026-12-10): when the window opens the line
@@ -16,7 +16,7 @@ const ORG = "33333333-3333-4333-8333-333333333333";
 const ASSIGNMENT = "a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1";
 const HELD = "b2b2b2b2-b2b2-4b2b-8b2b-b2b2b2b2b2b2";
 const NOW = new Date("2026-12-10T19:01:00Z");
-const env = { WEB_APP_URL: "https://360.example.test" } as Env;
+const env = testEnv({ WEB_APP_URL: "https://360.example.test" });
 
 function seed(assignment: Record<string, unknown>): SupabaseRecorder {
   return createSupabaseRecorder({
