@@ -135,7 +135,10 @@ const setMb = (mailbox, purposes, owner = null, actor = U.adm, org = ORG) =>
   sr(`select mail_gateway_set_mailbox($1, $2, $3, $4::text[], $5) r`, [org, actor, mailbox, purposes, owner]);
 const removeMb = (mailbox, removed, actor = U.adm, org = ORG) =>
   sr(`select mail_gateway_remove_mailbox($1, $2, $3, $4)`, [org, actor, mailbox, removed]);
-const events = async () => all(`select mailbox, action, purposes, owner_user_id, actor_user_id from mail_gateway_list_events order by at, id`);
+// `at` can tie between two doors called back to back (PGlite's clock); `id` is a random UUID, so a tie used to
+// order them by chance and the "in order" case failed now and then (seen 2026-12-10 on PR 3285). The table is
+// append-only (updates refused by trigger, no deletes here), so physical insert order breaks the tie truly.
+const events = async () => all(`select mailbox, action, purposes, owner_user_id, actor_user_id from mail_gateway_list_events order by at, ctid`);
 // jsonb sorts an object's keys; the list is compared field by field, in the contract's order.
 const shape = (m) => m && { mailbox: m.mailbox, owner_user_id: m.owner_user_id, purposes: m.purposes };
 const begin = async () => {
