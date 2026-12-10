@@ -20,12 +20,12 @@ const fail = (what: string, error: { message: string } | null): never => {
 
 export async function readRunsForSources(admin: SupabaseClient, orgId: string, playbookKey: string, sourceKind: string, sourceIds: readonly string[], since: string): Promise<OpsSourceRun[]> {
   if (sourceIds.length === 0) return [];
-  type Row = { source_id: string; state: OpsRunState; reason: string | null; created_at: string };
+  type Row = { id: string; source_id: string; state: OpsRunState; reason: string | null; created_at: string };
   // `created_at >= since` keeps the read inside the months the signals can have runs in (partition pruning).
   const rows = await fetchAllPagedIn<Row>(sourceIds, (ids) => (from, to) =>
     admin
       .from("ops_playbook_runs")
-      .select("source_id, state, reason, created_at")
+      .select("id, source_id, state, reason, created_at")
       .eq("org_id", orgId)
       .eq("playbook_key", playbookKey)
       .eq("source_kind", sourceKind)
@@ -35,7 +35,42 @@ export async function readRunsForSources(admin: SupabaseClient, orgId: string, p
       .order("id", { ascending: true })
       .range(from, to),
   ).catch((e: Error) => fail("runs for sources", e));
-  return rows.map((r) => ({ sourceId: r.source_id, state: r.state, reason: r.reason, createdAt: new Date(Date.parse(r.created_at)).toISOString() }));
+  const shadowOnly = await readShadowOnlyRuns(admin, orgId, rows.filter((r) => r.state === "held" && r.reason === ATTEMPTS_EXHAUSTED).map((r) => r.id), since);
+  return rows.map((r) => ({
+    sourceId: r.source_id,
+    state: r.state,
+    reason: r.reason,
+    createdAt: new Date(Date.parse(r.created_at)).toISOString(),
+    shadowExhausted: shadowOnly.has(r.id),
+  }));
+}
+
+const ATTEMPTS_EXHAUSTED = "attempts_exhausted";
+
+/**
+ * D-RW62 (REPAIR-WORKER-PLAN §4e, MAIN audit ruling 2026-12-09): of the runs that used up their attempts, the ones
+ * that only ever recorded `would_act` — Shadow's "I would have" — and never acted or asked a person
+ * (`acted`, `awaiting_confirm`). Read only for those runs, so a detector tick costs one more query only when a
+ * source has such a run at all. `run_created_at >= since` prunes the steps' partitions as the runs read does.
+ */
+async function readShadowOnlyRuns(admin: SupabaseClient, orgId: string, runIds: readonly string[], since: string): Promise<Set<string>> {
+  if (runIds.length === 0) return new Set();
+  type Step = { id: string; run_id: string; outcome: OpsStepOutcome };
+  const steps = await fetchAllPagedIn<Step>(runIds, (ids) => (from, to) =>
+    admin
+      .from("ops_playbook_steps")
+      .select("id, run_id, outcome")
+      .eq("org_id", orgId)
+      .eq("kind", "act")
+      .in("run_id", [...ids])
+      .in("outcome", ["would_act", "acted", "awaiting_confirm"])
+      .gte("run_created_at", since)
+      .order("id", { ascending: true })
+      .range(from, to),
+  ).catch((e: Error) => fail("shadow-only runs", e));
+  const would = new Set(steps.filter((x) => x.outcome === "would_act").map((x) => x.run_id));
+  for (const x of steps) if (x.outcome !== "would_act") would.delete(x.run_id);
+  return would;
 }
 
 type StepRow = { run_id: string; run_created_at: string; step_key: string; detail: { driverId?: string | null; decisionStepKey?: string } | null; created_at: string };
