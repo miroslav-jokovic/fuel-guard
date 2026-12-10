@@ -20,7 +20,7 @@ const VINNIE_DRIVER = {
   clocks: {
     drive: { driveRemainingDurationMs: 18_000_000 },
     shift: { shiftRemainingDurationMs: 25_200_000 },
-    cycle: { cycleRemainingDurationMs: 151_200_000 },
+    cycle: { cycleRemainingDurationMs: 151_200_000, cycleTomorrowDurationMs: 100_800_000, cycleStartedAtTime: "2026-10-04T12:00:00Z" },
     break: { timeUntilBreakDurationMs: 7_200_000 },
   },
 };
@@ -39,6 +39,8 @@ describe("syncHosClocks", () => {
         shift_remaining_ms: 25_200_000,
         cycle_remaining_ms: 151_200_000,
         break_remaining_ms: 7_200_000,
+        cycle_tomorrow_ms: 100_800_000,
+        cycle_started_at: "2026-10-04T12:00:00.000Z",
         fetched_at: NOW.toISOString(),
       },
     ]);

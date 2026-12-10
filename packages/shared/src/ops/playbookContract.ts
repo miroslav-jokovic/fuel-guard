@@ -26,7 +26,12 @@ export type OpsSeverity = (typeof OPS_SEVERITIES)[number];
  * listed: a source whose freshness nothing reads could never open a breaker, so it is not a source here. A lane
  * that adds McLeod or FleetPal facts adds their freshness reader and their names together.
  */
-export const OPS_FACT_SOURCES = SAMSARA_FEED_IDS.map((id) => `samsara_${id}` as const);
+export const OPS_FACT_SOURCES = [
+  ...SAMSARA_FEED_IDS.map((id) => `samsara_${id}` as const),
+  // Lane B audit B#9 (MAIN ruling 2026-12-09): FleetPal's collector, as the bills matcher reads it — its reader is
+  // `readFleetpalPaperworkSyncedAt` (modules/fleetpal), its bound `FLEETPAL_PAPERWORK_FRESH_MS`, wired in opsRails.ts.
+  "fleetpal" as const,
+];
 export type OpsFactSource = (typeof OPS_FACT_SOURCES)[number];
 
 export interface OpsFactSpec<K extends string = string> {

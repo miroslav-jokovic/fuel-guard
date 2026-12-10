@@ -18,7 +18,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Env } from "../env.js";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
 import { orgPlaybookMode, repairBillsPlaybook } from "@silvicom/shared";
-import { orgsWithRepairBillMailbox } from "../modules/broker-mail/index.js";
+import { billMoverOrgs, orgsWithRepairBillMailbox } from "../modules/broker-mail/index.js";
 import { orgsWithFleetpal } from "../modules/fleetpal/index.js";
 import { listRepairWorkOrdersToCarry } from "../modules/maintenance/index.js";
 import { supabaseOpsStore, type OpsStore } from "../modules/ops/index.js";
@@ -62,7 +62,7 @@ export function startRepairSweeps(env: Env): void {
       // A failed org list throws (lane M's reader, on purpose): logged here, and the work orders above still ran.
       try {
         const bills = await sweepRepairBills(admin, store, await orgsWithRepairBillMailbox(admin));
-        if (bills.started || bills.failedOrgs) console.log(`[repair-sweeps] bills: ${bills.started} run(s) started, ${bills.failedOrgs} org(s) failed`);
+        if (bills.started || bills.failed || bills.failedOrgs) console.log(`[repair-sweeps] bills: ${bills.started} run(s) started, ${bills.failed} bill(s) marked failed, ${bills.failedOrgs} org(s) failed`);
       } catch (e) {
         console.error("[repair-sweeps] bills sweep failed:", e instanceof Error ? e.message : e);
       }
@@ -77,8 +77,9 @@ export function startRepairSweeps(env: Env): void {
 }
 
 /**
- * Lane B's bill mover's `orgsOn` (RW-B3, D-RW18): the orgs with a repair-bills mailbox (lane M's reader) whose
- * `repair_bills` worker is not off. Moving a bill starts its read, a model call, so an org that switched the worker
+ * Lane B's bill mover's `orgsOn` (RW-B3, D-RW18): the orgs with a repair-bills mailbox OR with bills still waiting
+ * in the inbox (lane M's `billMoverOrgs` — audit M#3: a bill stored before its mailbox was removed is still moved)
+ * whose `repair_bills` worker is not off. Moving a bill starts its read, a model call, so an org that switched the worker
  * off keeps its bills in the inbox untouched. "Off" is the runner's own test, read through the store and decided by
  * shared's `orgPlaybookMode` — exactly what cancels a run (`runner.ts`, KILL_SWITCH), never a copy of it: the global
  * `ops.disabled` (which also reads true when it cannot be read — fail closed), then the playbook's row under the org's
@@ -87,7 +88,7 @@ export function startRepairSweeps(env: Env): void {
 export async function repairBillOrgsOn(
   admin: SupabaseClient,
   store: OpsStore = supabaseOpsStore(admin),
-  candidates: () => Promise<string[]> = () => orgsWithRepairBillMailbox(admin),
+  candidates: () => Promise<string[]> = () => billMoverOrgs(admin),
 ): Promise<string[]> {
   const on: string[] = [];
   for (const orgId of await candidates()) {

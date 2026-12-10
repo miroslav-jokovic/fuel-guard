@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Env } from "../../../env.js";
 import type { BillArrival, OpenRepairBillRun } from "../../broker-mail/index.js";
+import { intakeRefusalOfBytes } from "../../document-reading/index.js";
 
 /**
  * The bill-run opener lane M's mover calls (REPAIR-WORKER-PLAN RW-B3, D-RW23; the contract is RW-M2's log
@@ -25,9 +26,18 @@ import type { BillArrival, OpenRepairBillRun } from "../../broker-mail/index.js"
  * key and, until intake has written it, answers `intake_pending`: the mover keeps the inbox row, and its next
  * pass re-runs intake, which now finds the source and only re-requests the read (`reuseDone`). 0743's foreign
  * key to `document_sources` stays strict.
+ *
+ * ── A FILE INTAKE REFUSED (lane B audit B#2, 0761) ───────────────────────────────────────────────────
+ * Intake writes no source for a file it refuses (a signature logo under 800 px, a PDF over the page cap, an
+ * encrypted PDF), so "wait for the source" alone waited for ever: `intake_pending` on every pass, the inbox row
+ * kept, intake re-run every two minutes, twenty of them stopping every bill behind. While no source exists the
+ * opener therefore asks intake whether it REFUSED these bytes (`intakeRefusalOfBytes`, since the mail arrived); if
+ * so the file is recorded with its refusal and no source (`record_refused_repair_bill_mail`), the mover purges it,
+ * and the bills worker hands it to a person as `intake_refused` — through its run, so Shadow writes nothing.
  */
 
 export const REPAIR_BILL_MAIL_FN = "record_repair_bill_mail";
+export const REFUSED_BILL_MAIL_FN = "record_refused_repair_bill_mail";
 
 export type RecordedBillMail = { id: string; state: string; duplicateOf: string | null; created: boolean };
 
@@ -40,28 +50,40 @@ export async function sourceIdOfBytes(admin: SupabaseClient, orgId: string, sha2
 
 const SHA256 = /^[0-9a-f]{64}$/;
 
-export async function recordBillMail(admin: SupabaseClient, arrival: BillArrival, sourceId: string): Promise<RecordedBillMail> {
-  const { data, error } = await admin.rpc(REPAIR_BILL_MAIL_FN, {
+async function recordRow(admin: SupabaseClient, fn: string, arrival: BillArrival, last: Record<string, string>): Promise<RecordedBillMail> {
+  const { data, error } = await admin.rpc(fn, {
     p_org: arrival.orgId,
     p_mailbox: arrival.mailbox,
     p_internet_message_id: arrival.internetMessageId,
     p_received_at: arrival.receivedAt,
     p_file_name: arrival.fileName,
     p_file_sha256: arrival.sha256,
-    p_document_source_id: sourceId,
+    ...last,
   });
-  if (error) throw new Error(`${REPAIR_BILL_MAIL_FN}: ${(error as { message?: string }).message ?? String(error)}`);
+  if (error) throw new Error(`${fn}: ${(error as { message?: string }).message ?? String(error)}`);
   const row = (Array.isArray(data) ? data[0] : data) as { id: string; state: string; duplicate_of: string | null; created: boolean } | undefined;
-  if (!row?.id) throw new Error(`${REPAIR_BILL_MAIL_FN}: returned no row`);
+  if (!row?.id) throw new Error(`${fn}: returned no row`);
   return { id: row.id, state: row.state, duplicateOf: row.duplicate_of, created: row.created };
 }
+
+export const recordBillMail = (admin: SupabaseClient, arrival: BillArrival, sourceId: string): Promise<RecordedBillMail> =>
+  recordRow(admin, REPAIR_BILL_MAIL_FN, arrival, { p_document_source_id: sourceId });
+
+/** 0761: a file intake refused — no source, its refusal instead. */
+export const recordRefusedBillMail = (admin: SupabaseClient, arrival: BillArrival, refusal: string): Promise<RecordedBillMail> =>
+  recordRow(admin, REFUSED_BILL_MAIL_FN, arrival, { p_intake_refusal: refusal });
 
 /** `OpenRepairBillRun` (RW-M2): `{ ok: true }` only once the ledger row is committed. */
 export const openRepairBillRun: OpenRepairBillRun = async (admin: SupabaseClient, _env: Env, arrival: BillArrival) => {
   if (!SHA256.test(arrival.sha256)) return { ok: false, error: "the arrival's SHA-256 is not 64 lower-case hex digits" };
   try {
     const sourceId = await sourceIdOfBytes(admin, arrival.orgId, arrival.sha256);
-    if (!sourceId) return { ok: false, error: "intake_pending: document intake has not written the source yet" };
+    if (!sourceId) {
+      const refusal = await intakeRefusalOfBytes(admin, arrival.orgId, arrival.sha256, arrival.receivedAt);
+      if (!refusal) return { ok: false, error: "intake_pending: document intake has not written the source yet" };
+      await recordRefusedBillMail(admin, arrival, refusal);
+      return { ok: true };
+    }
     await recordBillMail(admin, arrival, sourceId);
     return { ok: true };
   } catch (e) {

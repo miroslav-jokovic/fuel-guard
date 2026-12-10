@@ -8,7 +8,7 @@ import { orgModuleSet } from "../../../middleware/requireModule.js";
 import type { OpsStore } from "../../../modules/ops/index.js";
 import type { Env } from "../../../env.js";
 import { listBreakdowns, openBreakdownAsPolicy, readBreakdown } from "../../../modules/roadrepair/index.js";
-import { readSamsaraSubjects } from "../../../modules/roster/index.js";
+import { readSamsaraSubjects, readUnitSamsaraId } from "../../../modules/roster/index.js";
 import { listActiveWarnings, readTireSignals, readTrailerAirStandings } from "../../../modules/samsara/index.js";
 import { readTruckTireJobs } from "../tires/index.js";
 import type { RepairsDetectorDeps } from "./detector.js";
@@ -51,7 +51,7 @@ export function repairsTireReaders(admin: SupabaseClient, store: Pick<OpsStore, 
 export function repairsRuntimeFor(admin: SupabaseClient, env: Env, withWorker = false) {
   const research = repairsGatherReaders(admin, env);
   const worker = withWorker ? repairsWorker((orgId, id, now) => gatherRepairsFacts(research, orgId, id, now)) : undefined;
-  return repairsRuntime((orgId, id) => readBreakdown(admin, orgId, id), worker);
+  return repairsRuntime((orgId, id) => readBreakdown(admin, orgId, id), (orgId, unit) => readUnitSamsaraId(admin, orgId, unit), worker);
 }
 
 /**

@@ -2,17 +2,19 @@
 // pure declaration in packages/shared (`repairBillsPlaybook`) — read the ledger row a run is about, the bill's read,
 // the matcher's answer, and plan the hand-off. The subject of a run IS the ledger row (`repair_bill_mails.id`).
 //
-// ── NOT WIRED YET, ON PURPOSE ─────────────────────────────────────────────────────────────────────────────
-// Neither the runtime nor the detector is called until MAIN adds two lines together (they are in RW-B4's PR body):
-// the runtime in `opsRegistry.ts`'s `opsPlaybooks`, and `startRepairBillRuns` in the five-minute pass over the orgs
-// with a `repair_bills` mailbox (D-RW48). A detector without its runtime starts runs the runner fails `no_playbook`.
+// ── WIRED (RW-B4w, D-RW48, D-RW54) ──────────────────────────────────────────────────────────────────────────
+// The runtime is in `opsRegistry.ts`'s `opsPlaybooks`; the detector (`sweepRepairBills`) rides `repairSweeps.ts`'s
+// five-minute pass over the orgs with a `repair_bills` mailbox (lane M's `orgsWithRepairBillMailbox`).
 //
 // ── THE LEDGER SETTLES FROM THE RUN'S OWN RECORD ─────────────────────────────────────────────────────────────
 // `gather` is the one place a cycle looks at the world, so it is where the ledger catches up with it: when THIS
 // run's hand-off action has completed (`ops_actions`, `succeeded`), the row is settled `handed_off` with the reason.
 // The case's own table cannot say it — a second bill on the same truck attaches to the same case and re-stamps its
-// run — and a run in Shadow completes no action, so it settles nothing and the bill stays open for the real run.
+// run — and a run in Shadow completes no action, so it settles nothing. Its runs end `held attempts_exhausted`
+// after `maxAttempts` watched cycles; D-RW62 (MAIN, the engine's `startSourceRuns`) starts such a source again once
+// the playbook is switched above watch, which is what carries a bill that arrived in Shadow to a person.
 import {
+  isTerminalRunState,
   REPAIR_BILL_READ_WAIT_HOURS,
   REPAIR_BILLS_OPEN_CASE_ACTION,
   repairBillSchema,
@@ -23,7 +25,7 @@ import {
   type RepairBillsFacts,
   type RepairBillsHold,
 } from "@silvicom/shared";
-import type { OpsPlannedAction, OpsRunRow, OpsStore, PlaybookRuntime } from "../../../modules/ops/index.js";
+import type { OpsPlannedAction, OpsRunRow, OpsSourceRun, OpsStore, PlaybookRuntime } from "../../../modules/ops/index.js";
 import type { ReadOfBytes } from "../../../modules/document-reading/index.js";
 import { isSettledBillMail, type BillMailRow, type BillMatch, type BillUnitSubject } from "../../../modules/fleetpal/index.js";
 import { startSourceRuns, type LiveSource } from "../sourceRuns.js";
@@ -55,6 +57,10 @@ export interface RepairBillsDeps {
   /** The step keys of this run's COMPLETED `followups.open_case` actions (ops' `readRunSucceededSteps`). */
   handOffSteps(orgId: string, runId: string): Promise<string[]>;
   settleHandedOff(orgId: string, id: string, reason: string, now: Date): Promise<unknown>;
+  /** When FleetPal's paperwork was last swept whole (`readFleetpalPaperworkSyncedAt`, B#9); null = unknown. */
+  fleetpalSyncedAt(orgId: string): Promise<string | null>;
+  /** Names this run on the open ledger row (`stampBillMailRun`, B#6). */
+  stampRun(orgId: string, id: string, runId: string): Promise<void>;
 }
 
 type ReadVerdict = { read: "pending" } | { read: "failed"; reason: string } | { read: "done"; bill: RepairBill };
@@ -74,18 +80,25 @@ function billSubject(mail: BillMailRow, bill: RepairBill | null): RepairBillCase
   return { kind: "repair_bill", key: mail.id, name: (printed || mail.fileName || "Repair bill").slice(0, 200) };
 }
 
-const NOT_FOUND = (id: string): RepairBillsFacts => ({
+const NOT_FOUND = (id: string, fleetpalSyncedAt: string | null): RepairBillsFacts => ({
   found: false, settled: false, read: "pending", handOffReason: null,
-  subject: { kind: "repair_bill", key: id, name: null }, receivedAt: new Date(0).toISOString(), handedOff: false,
+  subject: { kind: "repair_bill", key: id, name: null }, receivedAt: new Date(0).toISOString(), handedOff: false, fleetpalSyncedAt,
 });
 
 export async function gatherRepairBill(deps: RepairBillsDeps, orgId: string, run: OpsRunRow, now: Date): Promise<RepairBillsFacts> {
+  // Read first: the matcher below reads FleetPal's staged tables, and this is how old they are (B#9).
+  const fleetpalSyncedAt = await deps.fleetpalSyncedAt(orgId);
   const mail = await deps.readMail(orgId, run.subject_id);
-  if (!mail) return NOT_FOUND(run.subject_id);
-  const base = { found: true, receivedAt: mail.receivedAt, handedOff: false };
+  if (!mail) return NOT_FOUND(run.subject_id, fleetpalSyncedAt);
+  const base = { found: true, receivedAt: mail.receivedAt, handedOff: false, fleetpalSyncedAt };
   if (isSettledBillMail(mail.state)) return { ...base, settled: true, read: "done", handOffReason: null, subject: billSubject(mail, null) };
+  // B#6: the row names the run carrying it, from the run's first look (a restarted run names itself again).
+  if (mail.runId !== run.id) await deps.stampRun(orgId, mail.id, run.id);
 
-  const verdict = readVerdict(await deps.readBill(orgId, mail.fileSha256), mail, now);
+  // 0761 (B#2): intake refused the file, so there is no source and no read to wait for — a person's, at once.
+  const verdict: ReadVerdict = mail.intakeRefusal
+    ? { read: "failed", reason: "intake_refused" }
+    : readVerdict(await deps.readBill(orgId, mail.fileSha256), mail, now);
   let facts: RepairBillsFacts;
   if (verdict.read === "pending") facts = { ...base, settled: false, read: "pending", handOffReason: null, subject: billSubject(mail, null) };
   else if (verdict.read === "failed") facts = { ...base, settled: false, read: "failed", handOffReason: verdict.reason, subject: billSubject(mail, null) };
@@ -136,8 +149,10 @@ export function repairBillsRuntime(deps: RepairBillsDeps): PlaybookRuntime<Repai
   return {
     contract: repairBillsPlaybook,
     async gather(orgId: string, run: OpsRunRow, now: Date) {
-      // Our own ledger and the reader's own row, read now: the playbook declares no fact freshness bound.
-      return { facts: await gatherRepairBill(deps, orgId, run, now), observedAt: {} };
+      // Our own ledger and the reader's own row are read now; FleetPal's paperwork is as old as its last whole sweep
+      // (B#9) — past the bound the runner holds before acting on a match made against a stalled collector.
+      const facts = await gatherRepairBill(deps, orgId, run, now);
+      return { facts, observedAt: { fleetpalSyncedAt: facts.fleetpalSyncedAt } };
     },
     resolved: repairBillsResolved,
     plan: planRepairBill,
@@ -159,4 +174,24 @@ export function liveRepairBills(rows: readonly BillMailRow[]): LiveSource[] {
 /** The detector's sweep of one org: a run per open bill, none twice (`startSourceRuns`). */
 export async function startRepairBillRuns(store: OpsStore, orgId: string, openRows: readonly BillMailRow[]): Promise<{ started: number }> {
   return startSourceRuns(store, orgId, repairBillsPlaybook, REPAIR_BILL_SOURCE_KIND, REPAIR_BILLS_MAX_RUNS_PER_SOURCE, liveRepairBills(openRows));
+}
+
+/**
+ * The open bills whose runs are used up with no outcome (lane B audit B#6): `REPAIR_BILLS_MAX_RUNS_PER_SOURCE` runs,
+ * all ended, the last on a failure — a read that threw, a switch that cancelled it, data that never came. Those the
+ * detector will not start again (`startSourceRuns`), so the ledger must say so rather than keep them `received`.
+ * Not a run held `attempts_exhausted`: in Shadow that is how every bill's runs end, and D-RW62 (MAIN, the engine)
+ * restarts those once the playbook is switched up — a bill is not "failed" for having been watched.
+ */
+export function usedUpBills(prior: readonly OpsSourceRun[], rows: readonly BillMailRow[]): Array<{ id: string; why: string; runs: number }> {
+  const out: Array<{ id: string; why: string; runs: number }> = [];
+  for (const row of rows) {
+    if (row.state !== "received") continue;
+    const runs = prior.filter((r) => r.sourceId === row.id);
+    if (runs.length < REPAIR_BILLS_MAX_RUNS_PER_SOURCE || runs.some((r) => !isTerminalRunState(r.state))) continue;
+    const last = runs[runs.length - 1]!;
+    if (last.state === "resolved" || (last.state === "held" && last.reason === "attempts_exhausted")) continue;
+    out.push({ id: row.id, why: `${runs.length} runs ended without an outcome; the last: ${last.state}${last.reason ? ` — ${last.reason}` : ""}`, runs: runs.length });
+  }
+  return out;
 }

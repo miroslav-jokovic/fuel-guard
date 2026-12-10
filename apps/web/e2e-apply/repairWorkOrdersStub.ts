@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import type { RepairWorkOrderDto, RepairWorkOrderListResponse, ShopWorkOrderDto } from "@silvicom/shared";
+import type { RepairStoreSearchResponse, RepairWorkOrderDto, RepairWorkOrderListResponse, RepairWorkOrderRunResponse, ShopWorkOrderDto } from "@silvicom/shared";
 import { ORIGIN } from "./stubApi";
 
 /**
@@ -38,6 +38,7 @@ const order = (o: Partial<RepairWorkOrderDto> & Pick<RepairWorkOrderDto, "id">):
   approvedAt: null,
   approvedBy: null,
   fleetpalWorkOrderId: null,
+  fleetpalRun: null,
   createdAt: "2026-12-07T14:10:00.000Z",
   updatedAt: "2026-12-07T14:10:00.000Z",
   ...o,
@@ -63,6 +64,37 @@ export const WAITING: RepairWorkOrderDto[] = [
     started: null,
     source: "bill",
   }),
+  // Audit W#7: a worker's draft it could not finish — no place, one line without its part, no estimate.
+  order({
+    id: "10000000-0000-4000-8000-000000000004",
+    status: "draft",
+    version: 1,
+    unit: { kind: "truck", id: "00000000-0000-4000-8000-000000000655", number: "655" },
+    workPlace: null,
+    vendorPlace: null,
+    fleetpalVendorLocationId: null,
+    jobLines: [
+      { componentFleetpalId: null, description: "Replace brake chamber, axle 2 left", amount: null },
+      { componentFleetpalId: "cmp-4", description: "Replace air line to chamber", amount: null },
+    ],
+    estimate: null,
+    priority: null,
+    repairPriorityClass: null,
+    started: null,
+    source: "bill",
+  }),
+  // D-RW66: approved, and the worker that opens it in FleetPal gave up — listed "Stuck — not in FleetPal".
+  order({
+    id: "10000000-0000-4000-8000-000000000005",
+    status: "approved",
+    unit: { kind: "truck", id: "00000000-0000-4000-8000-000000000731", number: "731" },
+    jobLines: [{ componentFleetpalId: "cmp-5", description: "Replace turbo actuator", amount: 1840 }],
+    estimate: 1840,
+    approvedAmount: 1840,
+    approvedBy: "E2E Admin",
+    approvedAt: "2026-12-08T16:00:00.000Z",
+    fleetpalRun: { runId: "70000000-0000-4000-8000-000000000005", state: "held", reason: "attempts_exhausted", updatedAt: "2026-12-08T16:20:00.000Z" },
+  }),
   order({ id: "10000000-0000-4000-8000-000000000003", status: "approved", approvedAmount: 900, approvedBy: "E2E Admin", approvedAt: "2026-12-07T13:00:00.000Z" }),
 ];
 
@@ -70,6 +102,27 @@ const FLEETPAL_OPEN: ShopWorkOrderDto[] = [
   { id: "wo-1", referenceNumber: "WO-4471", unitNumber: "1204", vehicleId: null, trailerId: null, description: "PM service A, oil and filters", priority: "Normal", openedAt: "2026-12-03T15:00:00.000Z" },
   { id: "wo-2", referenceNumber: "WO-4475", unitNumber: "1188", vehicleId: null, trailerId: null, description: "Check engine light, DEF sensor", priority: "High", openedAt: "2026-12-06T12:00:00.000Z" },
 ] as ShopWorkOrderDto[];
+
+/** The store picker's answer (W#7): what `GET …/stores?q=` returns for any search. */
+const STORES: RepairStoreSearchResponse = {
+  stores: [
+    { fleetpalId: "loc-1", name: "Interstate Tire 14", vendorName: "Interstate Tire", city: "Joliet", state: "IL" },
+    { fleetpalId: "loc-3", name: "Interstate Tire 22", vendorName: "Interstate Tire", city: "Bolingbrook", state: "IL" },
+  ],
+};
+
+const step = (at: string, outcome: string) => ({
+  id: at, kind: "act", outcome, holdReason: null, stepKey: "fleetpal.open_work_order", attempt: 1, mode: "on", principal: null, actionId: null, createdAt: at, detail: {}, worker: null,
+});
+/** The stuck order's run (D-RW66 (c)): three failed tries, then held. */
+const RUN: RepairWorkOrderRunResponse = {
+  timeline: {
+    run: { id: "70000000-0000-4000-8000-000000000005", playbookKey: "repair_work_orders", playbookVersion: 1, state: "held", outcome: null, reason: "attempts_exhausted", dueAt: "2026-12-08T16:00:00.000Z", createdAt: "2026-12-08T16:00:00.000Z", endedAt: "2026-12-08T16:20:00.000Z" },
+    steps: [step("2026-12-08T16:00:00.000Z", "error"), step("2026-12-08T16:05:00.000Z", "error"), step("2026-12-08T16:15:00.000Z", "error")],
+    truncated: false,
+  },
+  holdLabels: { awaiting_approval: "Waiting for someone to approve it" },
+} as unknown as RepairWorkOrderRunResponse;
 
 export interface RepairCall { method: string; path: string; body: unknown }
 
@@ -87,9 +140,12 @@ export async function stubRepairWorkOrders(page: Page, opts: { orders?: RepairWo
       if (req.method() !== "GET") {
         calls.push({ method: req.method(), path: url.pathname, body: req.postDataJSON() ?? null });
         const id = url.pathname.split("/")[4]!;
-        const status = url.pathname.endsWith("/approve") ? "approved" : url.pathname.endsWith("/reject") ? "rejected" : "awaiting_approval";
+        const end = url.pathname.split("/").at(-1);
+        const status = end === "approve" ? "approved" : end === "reject" ? "rejected" : end === "cancel" ? "cancelled" : "awaiting_approval";
         return route.fulfill({ json: { id, status, version: 3 } });
       }
+      if (url.pathname.endsWith("/stores")) return route.fulfill({ json: STORES });
+      if (url.pathname.endsWith("/run")) return route.fulfill({ json: RUN });
       return route.fulfill({ json: list });
     }
     if (url.pathname === "/api/maintenance/work-orders") return route.fulfill({ json: { data: FLEETPAL_OPEN } });

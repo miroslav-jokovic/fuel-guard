@@ -287,8 +287,9 @@ async function actOne(d: OpsRunnerDeps, run: OpsRunRow, pb: AnyPlaybookRuntime, 
     pilotVehicleIds: sw.pilotVehicleIds,
     holdoutVehicleIds: sw.holdoutVehicleIds,
     pilotAll: sw.pilotAll,
-    vehicleId: run.vehicle_id,
+    vehicleId: a.pilotVehicleId === undefined ? run.vehicle_id : a.pilotVehicleId,
     actionRisk: contract.risk,
+    driverFacing: a.driverId !== null,
   });
   const principal = policyPrincipal(c.key);
   const record = (outcome: OpsStepOutcome, extra: { holdReason?: string; actionId?: string; why?: string; wouldStop?: string | null; target?: Readonly<Record<string, string | null>> } = {}) =>

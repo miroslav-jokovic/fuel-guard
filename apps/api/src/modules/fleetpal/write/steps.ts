@@ -12,7 +12,7 @@ import {
   fleetpalWorkOrderSchema,
 } from "@silvicom/shared";
 import { read360, stopOfRead, stopOfWrite, WriteStop } from "./outcome.js";
-import { BILL_ON_OWN_SHOP, jobLineStop, orderFieldsStop } from "./preflight.js";
+import { BILL_ON_OWN_SHOP, jobLineStop, officeWorkOrderStop, orderFieldsStop } from "./preflight.js";
 import type { BillFilePort, FleetpalIdsToRecord, FleetpalWriter, RepairOrderForFleetpal, RepairOrderPort } from "./ports.js";
 import { fleetpalShopOf, fleetpalUnitOf } from "./targets.js";
 
@@ -83,6 +83,7 @@ async function record(run: WriteRun, ids: FleetpalIdsToRecord): Promise<void> {
       purchaseOrderId: run.order.fleetpal.purchaseOrderId ?? ids.purchaseOrderId ?? null,
       invoiceId: run.order.fleetpal.invoiceId ?? ids.invoiceId ?? null,
       jobIds: { ...run.order.fleetpal.jobIds, ...jobs },
+      workOrderFromDraft: run.order.fleetpal.workOrderFromDraft,
     },
   };
   run.ids = { ...run.ids, ...ids, ...(ids.jobIds ? { jobIds: { ...(run.ids.jobIds ?? {}), ...ids.jobIds } } : {}) };
@@ -97,6 +98,7 @@ export const one = <T>(rows: T[], what: string): T | null => {
 const summaryOf = (order: RepairOrderForFleetpal): string => order.jobLines.map((l) => l.description.trim()).filter(Boolean).join("; ");
 
 export async function ensureWorkOrder(run: WriteRun): Promise<string> {
+  if (run.order.fleetpal.workOrderFromDraft) return checkOfficeWorkOrder(run, run.order.fleetpal.workOrderFromDraft);
   const known = run.order.fleetpal.workOrderId;
   if (known) return known;
   const order = run.order;
@@ -169,6 +171,7 @@ export async function ensureJob(run: WriteRun, lineIndex: number, existing?: Rea
 export async function ensureJobs(run: WriteRun): Promise<void> {
   const missing = run.order.jobLines.map((_, i) => i).filter((i) => !run.order.fleetpal.jobIds[String(i)]);
   if (missing.length === 0) return;
+  if (run.order.fleetpal.workOrderFromDraft) return claimOfficeJobs(run, missing);
   const workOrder = run.order.fleetpal.workOrderId;
   if (!workOrder) throw new WriteStop("no_fleetpal_work_order_yet");
   // One look-up for every line, not one per line.
@@ -259,10 +262,74 @@ export async function ensureCompleted(run: WriteRun): Promise<void> {
   const workOrder = run.order.fleetpal.workOrderId;
   if (!workOrder) throw new WriteStop("no_fleetpal_work_order_yet");
   const current = await lookup(run, () => run.fleetpal.get(`/v1/work-orders/${workOrder}/`, fleetpalWorkOrderSchema));
-  if (current.status === "COMPLETED" || current.status === "CLOSED") return;
+  if (current.status === "COMPLETED" || current.status === "CLOSED") return recordCompleted(run);
   if (current.status !== "OPEN") throw new WriteStop(`work_order_not_open: FleetPal says ${current.status}`);
   // `WorkOrderFinishRequest` with nothing set: `completed` defaults to now, and no PM, defect or issue is reset or
   // closed (those are a person's to choose). Parsed like every other body, so the contract is what is sent (F#11).
   const finish = fleetpalWorkOrderFinishSchema.parse({});
   await create(run, "complete", () => run.fleetpal.send("POST", `/v1/work-orders/${workOrder}/complete`, finish, fleetpalWorkOrderSchema));
+  await recordCompleted(run);
+}
+
+/**
+ * Audit F#5 (D-RW63): once FleetPal holds the work order finished — by our POST just now, or already (a person
+ * completed it, or our earlier run did and stopped before this line) — the 360 order is recorded `completed` as this
+ * run. Without it `fleetpalMissing` never empties for a billed order (FleetPal returns no attachment id, so the file
+ * and the completion are only provable by the order's own `completed`), and the order would stay planned for ever.
+ * Lane W's door is a no-op on an order already `completed`. A refusal is handled as `record()`'s is: it throws, and
+ * after a write that reads `unconfirmed`, so a person looks before the next run.
+ */
+async function recordCompleted(run: WriteRun): Promise<void> {
+  const answer = await run.orders.recordCompleted(run.orgId, run.runId, run.order.id);
+  if ("refused" in answer) throw new Error(`order_record_refused: ${answer.code}: ${answer.message}`);
+  run.order = { ...run.order, status: "completed" };
+}
+
+/**
+ * ── D-RW52: A WORK ORDER THE OFFICE OPENED IS REUSED, NEVER RE-CREATED ────────────────────────────────────────
+ * Lane B's replay: 148 of 301 bills matched an open FleetPal work order on the same unit and store, every one right,
+ * none with a 360 order behind it. Such a bill drafts a 360 order carrying that work order (0752), and the write then
+ * types only what is missing — the purchase order's invoice, its file, the completion — onto the office's work order.
+ *
+ * The work order is read first and refused, before anything is sent, when it is no longer the one the draft named:
+ * on another unit than the order's (`office_work_order_other_unit`), or `CANCELED`. Anything else the office has done
+ * to it (completed it, closed it) is the later steps' to meet, as for our own.
+ */
+async function checkOfficeWorkOrder(run: WriteRun, officeId: string): Promise<string> {
+  const mismatch = officeWorkOrderStop(run.order);
+  if (mismatch) throw new WriteStop(mismatch);
+  const recorded = run.order.fleetpal.workOrderId;
+  const unit = await fleetpalUnitOf(run.admin, run.orgId, run.order);
+  const wo = await lookup(run, () => run.fleetpal.get(`/v1/work-orders/${officeId}/`, fleetpalWorkOrderSchema));
+  if (wo.unit !== unit) throw new WriteStop("office_work_order_other_unit: the office's work order is on another FleetPal unit than this order's");
+  if (wo.status === "CANCELED") throw new WriteStop("office_work_order_canceled");
+  if (!recorded) await record(run, { workOrderId: officeId });
+  return officeId;
+}
+
+/**
+ * The office's jobs for `lines`, matched by component (D-RW10: FleetPal's VMRS id, never words) — each line to exactly
+ * one job on the work order that no other line of this order holds. Never created: a line with no such job stops
+ * the write `office_job_missing` (a person adds the job in FleetPal, or edits the 360 line), two candidates stop it
+ * `office_job_ambiguous`. All lines are matched before ANY is recorded, so a stop leaves the order as it was.
+ */
+async function claimOfficeJobs(run: WriteRun, lines: readonly number[]): Promise<void> {
+  // The office's work order is read and checked again here (one more GET): no job is claimed on it unless it is,
+  // right now, still this order's unit and not cancelled, whichever step reached it first.
+  const workOrder = await ensureWorkOrder(run);
+  const jobs = await lookup(run, () => run.fleetpal.walk("/v1/jobs/", fleetpalJobSchema, { work_order: workOrder }));
+  const held = new Set(Object.values(run.order.fleetpal.jobIds));
+  const claimed: Record<number, string> = {};
+  for (const i of lines) {
+    const stop = jobLineStop(run.order, i);
+    if (stop) throw new WriteStop(stop);
+    const line = run.order.jobLines[i]!;
+    const candidates = jobs.filter((j) => j.component === line.componentFleetpalId && !held.has(j.id));
+    if (candidates.length === 0) throw new WriteStop(`office_job_missing: line ${i + 1} — the office's work order has no unclaimed job for component ${line.componentFleetpalId}`);
+    if (candidates.length > 1 || Object.values(claimed).includes(candidates[0]!.id)) {
+      throw new WriteStop(`office_job_ambiguous: line ${i + 1} — ${candidates.length} jobs on the office's work order share component ${line.componentFleetpalId}`);
+    }
+    claimed[i] = candidates[0]!.id;
+  }
+  await record(run, { jobIds: claimed });
 }

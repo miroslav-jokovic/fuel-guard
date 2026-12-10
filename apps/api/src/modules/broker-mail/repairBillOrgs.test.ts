@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSupabaseRecorder } from "../../testing/supabaseRecorder.js";
-import { orgsWithRepairBillMailbox } from "./index.js";
+import { billMoverOrgs, orgsWithRepairBillMailbox } from "./index.js";
+import { orgsWithBillInboxRows } from "./repairBillOrgs.js";
 
 /**
  * D-RW48/D-RW54's org list. What it can get wrong: count an org the gateway reads no bill for (a broker_mail-only
@@ -53,5 +54,50 @@ describe("orgsWithRepairBillMailbox", () => {
     await expect(orgsWithRepairBillMailbox(failing.client)).rejects.toThrow("boom");
     const rpcFails = recorder([BILLS], () => ({ error: { message: "list failed" } }));
     await expect(orgsWithRepairBillMailbox(rpcFails.client)).rejects.toThrow("list failed");
+  });
+});
+
+/** The inbox as the index answers "first org above X": rows sorted by org, `gt` applied when the query set it. */
+function inboxFixture(orgsWithRows: string[]) {
+  return (q: { ops: { method: string; args: unknown[] }[] }) => {
+    const gt = q.ops.find((o) => o.method === "gt")?.args[1] as string | undefined;
+    const next = [...orgsWithRows].sort().find((o) => gt === undefined || o > gt);
+    return next ? [{ org_id: next }] : [];
+  };
+}
+
+describe("orgsWithBillInboxRows (audit M#3)", () => {
+  it("finds every org with a waiting bill, one indexed read per org plus one, however many rows one org holds", async () => {
+    const rec = createSupabaseRecorder({ tables: { mail_attachment_inbox: inboxFixture([NOT_APPROVED, BILLS]) } });
+    expect(await orgsWithBillInboxRows(rec.client)).toEqual([BILLS, NOT_APPROVED]);
+    const reads = rec.forTable("mail_attachment_inbox");
+    expect(reads).toHaveLength(3);
+    for (const r of reads) expect(r.ops).toContainEqual({ method: "limit", args: [1] });
+    expect(reads[1]!.ops).toContainEqual({ method: "gt", args: ["org_id", BILLS] });
+  });
+
+  it("an empty inbox answers none; a failed read throws", async () => {
+    expect(await orgsWithBillInboxRows(createSupabaseRecorder({ tables: { mail_attachment_inbox: [] } }).client)).toEqual([]);
+    const failing = createSupabaseRecorder({ tables: { mail_attachment_inbox: { data: null, error: { message: "inbox down" } } } });
+    await expect(orgsWithBillInboxRows(failing.client)).rejects.toThrow("inbox down");
+  });
+});
+
+describe("billMoverOrgs (Q1 ruling 2026-12-09)", () => {
+  it("still moves the bills of an org whose only bills mailbox was removed, and counts each org once", async () => {
+    // BILLS has a read mailbox AND waiting rows; NOT_APPROVED's mailbox is off the list but bills arrived before.
+    const rec = createSupabaseRecorder({
+      tables: { mail_gateway_list: [{ org_id: BILLS }, { org_id: NOT_APPROVED }], mail_attachment_inbox: inboxFixture([BILLS, NOT_APPROVED]) },
+      rpc: (_fn, args) => listOf[(args as { p_org: string }).p_org] ?? [],
+    });
+    expect(await billMoverOrgs(rec.client)).toEqual([BILLS, NOT_APPROVED]);
+  });
+
+  it("a failed inbox read throws rather than dropping the waiting orgs", async () => {
+    const rec = createSupabaseRecorder({
+      tables: { mail_gateway_list: [{ org_id: BILLS }], mail_attachment_inbox: { data: null, error: { message: "inbox down" } } },
+      rpc: (_fn, args) => listOf[(args as { p_org: string }).p_org] ?? [],
+    });
+    await expect(billMoverOrgs(rec.client)).rejects.toThrow("inbox down");
   });
 });

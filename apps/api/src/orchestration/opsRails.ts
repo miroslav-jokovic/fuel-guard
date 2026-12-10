@@ -30,9 +30,10 @@
 // playbook cannot declare a source nobody reads). The runner derives each breaker from it and stores nothing.
 // A read that failed throws: the feed reader returns an empty list WITH an error, and an empty list would read
 // as "nothing is stale".
-import { HOS_FRESH_MS, isInServiceVehicleStatus, normalizeHosStatus, type OpsFactSource, type OpsSourceFreshness, type SamsaraFeedHealth } from "@silvicom/shared";
+import { FLEETPAL_PAPERWORK_FRESH_MS, HOS_FRESH_MS, isInServiceVehicleStatus, normalizeHosStatus, type OpsFactSource, type OpsSourceFreshness, type SamsaraFeedHealth } from "@silvicom/shared";
 import type { Env } from "../env.js";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
+import { readFleetpalPaperworkSyncedAt } from "../modules/fleetpal/index.js";
 import { vehicleInShop } from "../modules/followups/index.js";
 import type { OpsPositionReader, OpsRunnerInputs, OpsSourceHealthReader, OpsSuppressionReader } from "../modules/ops/index.js";
 import { readFleetIdentities, readSamsaraSubjects } from "../modules/roster/index.js";
@@ -90,11 +91,18 @@ export function subjectSuppression(admin: SupabaseClient): OpsSuppressionReader 
 /** One feed in the engine's words: feed `positions` is source `samsara_positions` (OPS_FACT_SOURCES' own rule). */
 export const feedSourceFreshness = (f: SamsaraFeedHealth): OpsSourceFreshness => ({ source: `samsara_${f.id}` as OpsFactSource, label: f.label, lastSuccessAt: f.lastSuccessAt, targetMs: f.targetMs });
 
+/**
+ * FleetPal's paperwork as one engine source (lane B audit B#9): its last whole sweep against the bound the bills
+ * matcher needs. Null (never swept, or failing) opens the breaker, as a feed that never delivered does.
+ */
+export const fleetpalSourceFreshness = (lastSuccessAt: string | null): OpsSourceFreshness =>
+  ({ source: "fleetpal", label: "FleetPal work orders", lastSuccessAt, targetMs: FLEETPAL_PAPERWORK_FRESH_MS });
+
 export function sourceFreshness(admin: SupabaseClient, env: Env): OpsSourceHealthReader {
   return async (orgId, now) => {
     const health = await readSamsaraFeedHealth(admin, env, orgId, now);
     if (health.error) throw new Error(`feed health: ${health.error}`);
-    return health.feeds.map(feedSourceFreshness);
+    return [...health.feeds.map(feedSourceFreshness), fleetpalSourceFreshness(await readFleetpalPaperworkSyncedAt(admin, orgId))];
   };
 }
 
