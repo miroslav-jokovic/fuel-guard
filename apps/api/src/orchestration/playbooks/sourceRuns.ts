@@ -8,6 +8,13 @@
 // again — that would re-judge from cycle 1 a signal the playbook has finished with. A run that ended on the DATA
 // (stale or missing facts, a read that threw), was cancelled by a switch, or RESOLVED while the signal is live again
 // is started again, up to `maxRunsPerSource`, so one flaky tick does not end the watch over a long signal.
+//
+// ── A NEW READING RE-ARMS THE DATA HOLDS (ORC-T1 audit T1#4, MAIN ruling 2026-12-09 WHITE Q6) ──────────────────────────────
+// A signal that names `freshAt` (when its own data last moved) does not count a run that held on the data
+// (`stale_fact` / `missing_fact`) before that moment against the bound: that run judged a picture the signal has since
+// replaced. Measured on production 2026-12-08: the only open truck flat stopped reporting, and its five runs all held
+// `stale_fact: reading` within 2 h 17 min, so if the truck had reported again with the tire still flat no run would
+// have started and the driver would never be told. A signal without `freshAt` (idling's stops) keeps the plain bound.
 import { isTerminalRunState, orgPlaybookMode } from "@silvicom/shared";
 import type { OpsSourceRun, OpsStore } from "../../modules/ops/index.js";
 
@@ -21,10 +28,15 @@ export interface LiveSource {
   vehicleId: string | null;
   /** When the signal began: prior runs are read from here. */
   since: string;
+  /** When the signal's own data last moved (an episode's newest reading). Data holds before it do not count. */
+  freshAt?: string;
 }
 
-const restartable = (r: OpsSourceRun) =>
-  r.state === "cancelled" || r.state === "failed" || r.state === "resolved" || (r.state === "held" && r.reason !== null && DATA_REASON.test(r.reason));
+const heldOnData = (r: OpsSourceRun) => r.state === "held" && r.reason !== null && DATA_REASON.test(r.reason);
+const restartable = (r: OpsSourceRun) => r.state === "cancelled" || r.state === "failed" || r.state === "resolved" || heldOnData(r);
+/** The runs the bound counts: all of them, less the data holds that judged data the signal has replaced since. */
+const counted = (runs: readonly OpsSourceRun[], freshAt: string | undefined) =>
+  freshAt === undefined ? runs.length : runs.filter((r) => !(heldOnData(r) && Date.parse(r.createdAt) < Date.parse(freshAt))).length;
 
 export async function startSourceRuns(
   store: OpsStore,
@@ -46,7 +58,7 @@ export async function startSourceRuns(
   for (const s of live) {
     const runs = prior.filter((r) => r.sourceId === s.sourceId);
     if (runs.some((r) => !isTerminalRunState(r.state))) continue;
-    if (runs.some((r) => !restartable(r)) || runs.length >= maxRunsPerSource) continue;
+    if (runs.some((r) => !restartable(r)) || counted(runs, s.freshAt) >= maxRunsPerSource) continue;
     const r = await store.startRun({
       orgId,
       playbookKey: playbook.key,
