@@ -71,6 +71,9 @@ export async function syncHosClocks(
     shift_remaining_ms: r.shiftRemainingMs,
     cycle_remaining_ms: r.cycleRemainingMs,
     break_remaining_ms: r.timeUntilBreakMs,
+    // O12 (0761): the cycle's time tomorrow and its start, for the dispatch workers' hours research (RES-3).
+    cycle_tomorrow_ms: r.cycleTomorrowMs,
+    cycle_started_at: r.cycleStartedAt,
     fetched_at: fetchedAt,
   }));
   for (let i = 0; i < rows.length; i += BATCH) {

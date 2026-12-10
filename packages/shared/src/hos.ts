@@ -417,6 +417,13 @@ export interface HosClockReading extends HosCurrentStatus {
   shiftRemainingMs: number | null;
   cycleRemainingMs: number | null;
   timeUntilBreakMs: number | null;
+  /**
+   * The cycle time the driver will have at the start of tomorrow, and when the current cycle began (the last
+   * restart) — `clocks.cycle`'s other two fields (DISPATCH-WORKERS-PLAN O12, E48; 0761). Verbatim; null = not sent.
+   * Read so the hours research (RES-3) does not recompute the cycle Samsara already states.
+   */
+  cycleTomorrowMs: number | null;
+  cycleStartedAt: string | null;
 }
 
 /**
@@ -428,6 +435,12 @@ export interface HosClockReading extends HosCurrentStatus {
 export function parseHosClockReadings(data: unknown[]): HosClockReading[] {
   const out: HosClockReading[] = [];
   const ms = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  // An RFC 3339 time, normalised to ISO; anything Date cannot read is null, never a guessed time.
+  const instant = (v: unknown): string | null => {
+    if (typeof v !== "string" || v === "") return null;
+    const t = Date.parse(v);
+    return Number.isFinite(t) ? new Date(t).toISOString() : null;
+  };
   for (const raw of data) {
     const item = raw as {
       driver?: { id?: string | number };
@@ -436,7 +449,7 @@ export function parseHosClockReadings(data: unknown[]): HosClockReading[] {
       clocks?: {
         drive?: { driveRemainingDurationMs?: unknown };
         shift?: { shiftRemainingDurationMs?: unknown };
-        cycle?: { cycleRemainingDurationMs?: unknown };
+        cycle?: { cycleRemainingDurationMs?: unknown; cycleTomorrowDurationMs?: unknown; cycleStartedAtTime?: unknown };
         break?: { timeUntilBreakDurationMs?: unknown };
       };
     };
@@ -452,6 +465,8 @@ export function parseHosClockReadings(data: unknown[]): HosClockReading[] {
       shiftRemainingMs: ms(c.shift?.shiftRemainingDurationMs),
       cycleRemainingMs: ms(c.cycle?.cycleRemainingDurationMs),
       timeUntilBreakMs: ms(c.break?.timeUntilBreakDurationMs),
+      cycleTomorrowMs: ms(c.cycle?.cycleTomorrowDurationMs),
+      cycleStartedAt: instant(c.cycle?.cycleStartedAtTime),
     });
   }
   return out;
