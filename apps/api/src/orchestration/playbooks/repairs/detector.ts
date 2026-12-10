@@ -7,14 +7,16 @@
 // ── SWITCHED OFF, THREE WAYS ──────────────────────────────────────────────────────────────────────────────
 // A case opened here is a write people act on, so it is an ACT, never a watch (D-ORC50: Shadow writes nothing).
 // The detector writes only when all three say yes, and otherwise only counts what it would have opened:
-//   1. the platform kill switch and the `repairs` playbook's mode for the org, under the org's cap and the pilot
-//      and holdout lists (`effectiveMode`, the runner's own rule) — `act`, at `reversible` risk: a case a person
-//      closes as "not needed" is undone;
+//   1. the platform kill switch and the detectors' own switch, `repairs_cases` (audit R#3, `repairsCases.ts` in
+//      shared — NOT `repairs`, the worker's, so cases can open while the worker's driver texts stay in Shadow), under
+//      the org's cap and the pilot and holdout lists (`effectiveMode`, the runner's own rule) — `act`, at
+//      `reversible` risk: a case a person closes as "not needed" is undone;
 //   2. the `roadrepair` module for the org (0682, off) — the module whose screens show the case;
 //   3. the door itself (`openFromSignal`): roadrepair's `openBreakdownAsPolicy` (D-RW39), handed in by the readers
 //      so the tests can record it. `breakdowns` is roadrepair's table (docs/ARCHITECTURE.md). A refusal for one
 //      signal (a unit deleted between the read and the write: BD001) is counted and the pass goes on; a fault throws.
-// No `repairs` playbook is declared yet (RW-R3), so nothing can save its mode as `act`: the detector ships off.
+// `repairs_cases` has no settings row until the owner saves one, and a playbook without one is in Shadow (`watch`):
+// the detector ships counting, never opening.
 //
 // ── WHICH VEHICLE A SIGNAL'S MODE IS JUDGED ON ───────────────────────────────────────────────────────────────
 // The pilot and holdout lists are lists of trucks (D-ORC34). A truck signal is judged on the truck. A trailer
@@ -61,7 +63,7 @@ export interface BreakdownSignalRefusal {
 }
 
 export interface RepairsDetectorDeps {
-  /** The `repairs` playbook's switches for the org (`OpsStore.readSwitches`). */
+  /** The detectors' switches for the org — `repairs_cases`, never the worker's `repairs` (`OpsStore.readSwitches`). */
   readSwitches(orgId: string): Promise<OpsSwitches>;
   /** Whether the org has the `roadrepair` module (`org_module_enabled`). */
   roadrepairOn(orgId: string): Promise<boolean>;
@@ -96,7 +98,7 @@ const empty = (skipped: RepairsDetectorResult["skipped"]): RepairsDetectorResult
   ({ skipped, signals: 0, opened: 0, added: 0, unchanged: 0, refused: 0, wouldOpen: 0, unknownUnit: 0 });
 
 /**
- * The `repairs` mode for one unit, from the switches read once per pass — or null when the worker is off for the
+ * The `repairs_cases` mode for one unit, from the switches read once per pass — or null when the worker is off for the
  * org (the kill switch, or the playbook or the org's cap at off), in which case nothing past the switches is read.
  * One rule for both detectors (this file and `tireDetector.ts`): `effectiveMode` at `reversible` risk, judged on the
  * vehicle id the caller names (header, "which vehicle a signal's mode is judged on").

@@ -154,7 +154,7 @@ function recorded(warnings: Record<string, unknown>[], door: unknown = { id: "bd
     },
     rpc: { org_module_enabled: true, open_breakdown_as_policy: door },
   });
-  const store = { readSwitches: async (orgId: string, key: string) => { expect([orgId, key]).toEqual([ORG, "repairs"]); return switches(); } };
+  const store = { readSwitches: async (orgId: string, key: string) => { expect([orgId, key]).toEqual([ORG, "repairs_cases"]); return switches(); } };
   return { rec, deps: repairsDetectorReaders(rec.client, store) };
 }
 const doorCalls = (rec: ReturnType<typeof createSupabaseRecorder>) => rec.rpcs().filter((c) => c.fn === "open_breakdown_as_policy");

@@ -18,7 +18,7 @@
 // chronic leak is a signal on the trailer's ONE case (D-RW43), never a second case.
 //
 // ── SWITCHED OFF (as `detector.ts`) ───────────────────────────────────────────────────────────────────────────
-// Writes only when the `repairs` mode is `act` for the unit and `roadrepair` is on; below `act` it counts what it
+// Writes only when the detectors' `repairs_cases` mode is `act` for the unit and `roadrepair` is on; below `act` it counts what it
 // would have opened. Off reads nothing past the switches. A truck hand-off is judged on its truck. A TRAILER
 // hand-off is judged on the trailer's own id, which no truck list holds, so only the owner's fleet-wide act
 // (`pilotAll`) reaches it: the roster exports no reader from a trailer's id to its paired truck, and that pairing
