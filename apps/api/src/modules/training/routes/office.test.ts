@@ -47,7 +47,7 @@ vi.mock("../../../queue/inprocessDrain.js", () => ({ drainKindNow: queue.drainKi
 
 const texted: string[] = [];
 /** The driver-operations line, in memory (D-TR19): numbers that agreed, numbers that said STOP, texts sent. */
-const line = { on: false, agreed: new Set<string>(), stopped: new Set<string>(), texts: [] as { to: string; body: string }[], agreedBy: [] as string[] };
+const line = { on: false, agreed: new Set<string>(), stopped: new Set<string>(), texts: [] as { to: string; body: string }[], agreedBy: [] as string[], quietUntil: null as string | null };
 const stateOf = (phone: string) => (line.stopped.has(phone) ? "stopped" : line.agreed.has(phone) ? "agreed" : "none") as "agreed" | "stopped" | "none";
 const texter = {
   applicants: {
@@ -66,12 +66,14 @@ const texter = {
       return stateOf(phone);
     },
     send: async (_a: unknown, _e: unknown, _o: string, phone: string, body: string) => {
+      // The real line's quiet-hours answer (driverLine.ts lineGates): refused, with when the window opens.
+      if (line.quietUntil) return { ok: false, detail: "Not texted: we text between 9 am and 8 pm where their truck is.", opensAt: line.quietUntil };
       line.texts.push({ to: phone, body });
       return { ok: true, detail: null };
     },
   },
 };
-const resetLine = (on: boolean) => Object.assign(line, { on, agreed: new Set(), stopped: new Set(), texts: [], agreedBy: [] });
+const resetLine = (on: boolean) => Object.assign(line, { on, agreed: new Set(), stopped: new Set(), texts: [], agreedBy: [], quietUntil: null });
 
 const { trainingRouter } = await import("./office.js");
 
@@ -171,6 +173,69 @@ describe("sending training to a phone number (0663)", () => {
     seed();
     expect((await withServer((b) => post(`${b}/assignments/phone`, { name: " ", phone: "3125550188", courseId: COURSE }))).status).toBe(400);
     expect((await withServer((b) => post(`${b}/assignments/phone`, { name: "Jordan Reyes", phone: "3125550188", courseId: COURSE }, "safety:view"))).status).toBe(403);
+  });
+});
+
+describe("a text outside texting hours waits (0769, owner 2026-12-10)", () => {
+  const OPENS = "2026-12-10T19:00:00.000Z";
+  const A1 = "a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1";
+
+  it("holds a phone-number recipient's text until the window opens, hands the office no link, and says when it goes", async () => {
+    seed();
+    resetLine(true);
+    line.quietUntil = OPENS;
+    const res = await withServer((b) => post(`${b}/assignments/phone`, { name: "Jordan Reyes", phone: "(312) 555-0188", courseId: COURSE, textsAgreed: true }));
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { sent: { via: string; link: string | null; heldUntil: string | null } };
+    expect(body.sent).toMatchObject({ via: "held", link: null, heldUntil: OPENS });
+    expect(line.texts).toEqual([]);
+    const [held] = rec.writtenRows("training_held_texts").filter((r) => "not_before" in r);
+    expect(held).toMatchObject({ org_id: ORG, not_before: OPENS, created_by: USER });
+    // Only a hash on the assignment; the held row keeps no link at all.
+    expect(JSON.stringify(rec.writtenRows("training_held_texts"))).not.toMatch(/\/t\//);
+    expectOrgScoped(rec, ORG, { exempt: ["organizations"] });
+  });
+
+  it("holds a hired driver's text and sends no email beside it, so two links never race", async () => {
+    rec = createSupabaseRecorder({
+      tables: {
+        training_courses: [{ id: COURSE, title: "Act I", retired_at: null }],
+        organizations: [{ name: "Silvicom Inc" }],
+        // A driver the office could also email: the held text is still the only send.
+        drivers: [{ id: HIRED, full_name: "Marko Petrovic", email: "marko@example.test", phone: "+13125550141", status: "active" }],
+        training_assignments: (q: RecordedQuery) => (q.write?.method === "insert" ? [{ id: "aaaaaaa9-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }] : []),
+      },
+    });
+    resetLine(true);
+    line.quietUntil = OPENS;
+    mail.sendEmail.mockClear();
+    const res = await withServer((b) => post(`${b}/assignments`, { driverIds: [HIRED], courseId: COURSE, textsAgreed: true }));
+    expect(res.status, await res.clone().text()).toBe(201);
+    const body = (await res.json()) as { sent: Array<{ via: string; heldUntil: string | null; link: string | null }> };
+    expect(body.sent[0]).toMatchObject({ via: "held", heldUntil: OPENS, link: null });
+    expect(mail.sendEmail).not.toHaveBeenCalled();
+    expect(rec.writtenRows("training_held_texts").some((r) => r.not_before === OPENS)).toBe(true);
+  });
+
+  it("cancels the waiting text when the office sends again, or cancels the link", async () => {
+    for (const act of ["resend", "revoke"] as const) {
+      seed();
+      rec = createSupabaseRecorder({
+        tables: {
+          training_courses: [{ id: COURSE, title: "Act I", retired_at: null }],
+          organizations: [{ name: "Silvicom Inc" }],
+          training_assignments: [{ id: A1, org_id: ORG, driver_id: null, recipient_name: "Jordan Reyes", recipient_phone: "+13125550188", course_id: COURSE, revoked_at: null }],
+          training_held_texts: [],
+        },
+      });
+      resetLine(true);
+      line.agreed.add("+13125550188");
+      const res = await withServer((b) => post(`${b}/assignments/${A1}/${act}`, {}));
+      expect(res.status, act).toBe(200);
+      const cancelled = rec.forTable("training_held_texts").find((q) => q.write?.method === "update" && (q.write.payload as { outcome?: string }).outcome === "cancelled");
+      expect(cancelled, act).toBeDefined();
+      expect(cancelled!.filters()).toEqual(expect.arrayContaining([{ col: "org_id", val: ORG }, { col: "assignment_id", val: A1 }]));
+    }
   });
 });
 
