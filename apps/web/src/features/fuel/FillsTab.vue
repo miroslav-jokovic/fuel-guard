@@ -395,8 +395,7 @@ const columns: DataTableColumn[] = [
     <section v-if="!isLoading && !isError && total > 0" aria-label="Fuel summary">
       <div class="grid grid-cols-2 divide-y divide-edge-subtle sm:grid-cols-3 sm:divide-y-0 sm:divide-x lg:grid-cols-6">
         <StatCard embedded class="px-5 py-4" label="Total fill-ups" :value="total.toLocaleString()" sub="matching current filters" />
-        <StatCard
-embedded class="px-5 py-4" label="Total miles" :value="totalsReady ? fmtNum(totalMiles, 0) : NO_FIGURE"
+        <StatCard embedded class="px-5 py-4" label="Total miles" :value="totalsReady ? fmtNum(totalMiles, 0) : NO_FIGURE"
           :sub="totalsReady ? 'driven in selected range' : NO_FIGURE_NOTE" />
         <StatCard
           embedded
@@ -411,18 +410,15 @@ embedded class="px-5 py-4" label="Total miles" :value="totalsReady ? fmtNum(tota
             <p class="-ml-1.5 mt-1"><DoorLink :to="flaggedLink">Open cases</DoorLink></p>
           </template>
         </StatCard>
-        <StatCard
-embedded class="px-5 py-4" label="Clear" :value="totalsReady ? clearCount : NO_FIGURE"
+        <StatCard embedded class="px-5 py-4" label="Clear" :value="totalsReady ? clearCount : NO_FIGURE"
           :value-tone="totalsReady && clearCount ? 'text-success-600' : 'text-ink-tertiary'"
           :sub="totalsReady ? 'transactions with no flags' : NO_FIGURE_NOTE" />
         <!-- The total cost moved here from under Avg MPG when that tile took the coverage line it
              needs (M4). Gallons and what they cost belong together; cost under an efficiency figure
              never did. -->
-        <StatCard
-embedded class="px-5 py-4" label="Gallons" :value="totalsReady ? fmtNum(totalGallons, 0) : NO_FIGURE"
+        <StatCard embedded class="px-5 py-4" label="Gallons" :value="totalsReady ? fmtNum(totalGallons, 0) : NO_FIGURE"
           :sub="!totalsReady ? NO_FIGURE_NOTE : hasCost ? fmtUsd(totalCost) + ' total cost' : 'in selected range'" />
-        <StatCard
-embedded class="px-5 py-4" label="Avg MPG" :value="avgMpg != null ? avgMpg.toFixed(1) : '—'"
+        <StatCard embedded class="px-5 py-4" label="Avg MPG" :value="avgMpg != null ? avgMpg.toFixed(1) : '—'"
           :value-title="avgMpgNote" :sub="avgMpgNote" />
       </div>
     </section>

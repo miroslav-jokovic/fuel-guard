@@ -189,7 +189,7 @@ const facts = computed<Fact[]>(() => {
       </span>
       <template #actions>
         <!-- The driver's notes (UNIT-NOTES-PLAN D-UN12): the drawer the roster's Notes cell opens. -->
-        <NotesButton v-if="driver" :id="id" kind="driver" :label="driver.full_name" />
+        <NotesButton v-if="driver" kind="driver" :id="id" :label="driver.full_name" />
         <HomeTimeButton v-if="driver" :driver-id="id" />
         <BaseButton v-if="driver && canEdit" @click="editOpen = true">Edit driver</BaseButton>
       </template>

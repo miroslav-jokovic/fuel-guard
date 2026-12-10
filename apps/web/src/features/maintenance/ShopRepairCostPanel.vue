@@ -187,11 +187,9 @@ const unmatchedUnits = computed(() => answer.value?.unmatchedUnits ?? 0);
           <section aria-label="Repair cost for the window" class="grid grid-cols-1 divide-y divide-edge-subtle sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
             <StatCard embedded class="px-5 py-4" :label="WITH_LABOUR" :value="money(totals.fleet.operational)" :sub="repairsLabel(totals.fleet)" />
             <StatCard v-if="compare" embedded class="px-5 py-4" :label="WITHOUT_LABOUR" :value="money(totals.fleet.external)" sub="what McLeod's maintenance accounts should show" />
-            <StatCard
-embedded class="px-5 py-4" label="Trucks · Trailers" :value="`${money(totals.tractor.operational)} · ${money(totals.trailer.operational)}`"
+            <StatCard embedded class="px-5 py-4" label="Trucks · Trailers" :value="`${money(totals.tractor.operational)} · ${money(totals.trailer.operational)}`"
               :sub="compare ? `without shop labour ${money(totals.tractor.external)} · ${money(totals.trailer.external)}` : 'repair cost of each'" />
-            <StatCard
-embedded class="px-5 py-4" label="Not matched to a unit" :value="money(totals.unmatched.operational)"
+            <StatCard embedded class="px-5 py-4" label="Not matched to a unit" :value="money(totals.unmatched.operational)"
               :sub="`${unmatchedUnits.toLocaleString()} FleetPal unit${unmatchedUnits === 1 ? '' : 's'} not matched to a truck or trailer`" />
           </section>
 

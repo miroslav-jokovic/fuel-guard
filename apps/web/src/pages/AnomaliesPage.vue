@@ -62,8 +62,8 @@ const VIEW_TABS: TabItem[] = [
 
     <DataWorkspace>
     <FilterBar
-      v-model:search="search"
       embedded
+      v-model:search="search"
       search-placeholder="Search message or vehicle…"
       :count="total"
       count-label="alerts"

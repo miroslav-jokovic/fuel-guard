@@ -425,9 +425,9 @@ function openDetail(load: DispatchLoad) {
         :retrying="isFetching"
         :sort="sort"
         :empty-text="emptyText"
-        embedded
         @sort="onSort"
         @retry="refetch"
+        embedded
         @row-click="openDetail"
       >
         <template #cell-ref="{ row }">

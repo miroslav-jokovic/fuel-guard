@@ -92,7 +92,7 @@ const facts = computed<Fact[]>(() => {
       :description="trailer ? [trailer.year, trailer.make, trailer.model].filter(Boolean).join(' ') || 'The trailer, its file and its maintenance record' : 'The trailer, its file and its maintenance record'"
     >
       <!-- The trailer's notes (UNIT-NOTES-PLAN D-UN12): the drawer the Trailers list's Notes cell opens. -->
-      <template v-if="trailer" #actions><NotesButton :id="id" kind="trailer" :label="trailer.unit_number" /></template>
+      <template v-if="trailer" #actions><NotesButton kind="trailer" :id="id" :label="trailer.unit_number" /></template>
     </PageHeader>
     <NotesDrawer />
     <QueryState

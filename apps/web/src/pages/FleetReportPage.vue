@@ -293,10 +293,10 @@ const fleetErrorText = computed(() => (fleetError.value ? "Could not load the fl
         :statement-loading="statementLoading"
         :statement-error="statementError"
         :statement-retrying="statementRetrying"
+        @retry="statementRefetch()"
         :fleet="fleet ?? null"
         :fleet-loading="fleetLoading"
         :period="period"
-        @retry="statementRefetch()"
       />
 
       <FleetDispatchersTab

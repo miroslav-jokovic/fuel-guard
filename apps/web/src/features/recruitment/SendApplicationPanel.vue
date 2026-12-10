@@ -112,8 +112,7 @@ async function press(): Promise<void> {
 
     <ApplicantTextsStatus :driver-id="driverId" :can-manage="canSend" />
 
-    <BaseButton
-v-if="canSend" size="sm" :variant="result || sentAt ? 'secondary' : 'primary'"
+    <BaseButton v-if="canSend" size="sm" :variant="result || sentAt ? 'secondary' : 'primary'"
       :disabled="send.isPending.value" @click="press">
       {{ send.isPending.value ? "Sending…" : result || sentAt ? "Send again" : "Send the application" }}
     </BaseButton>

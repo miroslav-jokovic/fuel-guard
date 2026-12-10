@@ -274,8 +274,8 @@ const authorizationsQ = useAuthorizationsQuery(driverId);
       :done="step.state === 'done'"
       :invitation-id="invitationId"
       :identity="identity ?? null"
-      :advised-first="step.key === 'road_test' && step.advisedFirst === 'drug_test' ? advisedFirst : null"
       @correct-identity="emit('correctIdentity', $event)"
+      :advised-first="step.key === 'road_test' && step.advisedFirst === 'drug_test' ? advisedFirst : null"
     />
     <HandbookPanel v-else-if="body === 'handbook'" :driver-id="driverId" :done="step.state === 'done'" />
     <TravelPanel v-else-if="body === 'travel'" :driver-id="driverId" />

@@ -153,7 +153,7 @@ const shown = (value: unknown): string => {
     <!-- §391.21(b)(2)'s Social Security number: asked in the form since Q-AM3 and saved sealed (0589);
          shown here as on file, or asked once more for a driver who skipped it. -->
     <section class="space-y-2">
-      <SsnField id="signoff-ssn" v-model="draft" :token="token" />
+      <SsnField v-model="draft" :token="token" id="signoff-ssn" />
       <p class="text-xs text-ink-muted">{{ copy.ssnNote }}</p>
     </section>
 

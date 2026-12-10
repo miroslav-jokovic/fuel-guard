@@ -324,8 +324,8 @@ function exportRows() {
           :sort="sort"
           :loading="fillsState === 'loading'"
           :error="fillsState === 'error' ? FILLS_FAILED : null"
-          empty-text="No fuel was carried out of a dearer state in this window."
           @retry="emit('retry')"
+          empty-text="No fuel was carried out of a dearer state in this window."
           @sort="sort = toggleSort(sort, $event); page = 1"
         >
           <template #footer>

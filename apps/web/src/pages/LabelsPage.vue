@@ -333,8 +333,8 @@ const actions = computed<WalkAction[]>(() => [
              register, each its own table and selection), so it is not a filter: only the search counts,
              and clearing leaves the switch where it is. -->
         <FilterBar
-          v-model:search="search"
           embedded
+          v-model:search="search"
           :search-placeholder="source === 'assets' ? 'Search number, name, serial or tag…' : source === 'units' ? 'Search unit number or driver…' : 'Search part #, description, location…'"
           :count="targets.length"
           count-label="labels"
@@ -355,8 +355,8 @@ const actions = computed<WalkAction[]>(() => [
           </template>
         </FilterBar>
           <DataTable
-            v-if="source === 'stock'"
             embedded
+            v-if="source === 'stock'"
             :columns="stockColumns"
             :rows="stockPage"
             :loading="stockLoading"
@@ -390,8 +390,8 @@ const actions = computed<WalkAction[]>(() => [
           />
 
           <DataTable
-            v-else
             embedded
+            v-else
             :columns="assetColumns"
             :rows="assets?.assets ?? []"
             :loading="assetsLoading"

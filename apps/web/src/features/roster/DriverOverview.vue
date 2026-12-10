@@ -118,8 +118,7 @@ const maskedDob = computed(() => (props.driver.date_of_birth ? `••/••/${
 
 <template>
   <div class="grid grid-cols-1 gap-6 lg:grid-cols-2" data-test="driver-overview">
-    <BaseCard
-v-for="card in [
+    <BaseCard v-for="card in [
       { key: 'contact', title: 'Contact', facts: contact },
       { key: 'employment', title: 'Employment', facts: employment },
       { key: 'licence', title: 'Licence & medical', facts: licence },

@@ -149,8 +149,8 @@ const columns: DataTableColumn[] = [
 <template>
   <DataWorkspace>
     <FilterBar
-      v-model:search="search"
       embedded
+      v-model:search="search"
       search-placeholder="Search card, unit or driver…"
       :count="total"
       count-label="changes"
