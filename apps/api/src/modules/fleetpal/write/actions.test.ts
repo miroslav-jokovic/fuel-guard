@@ -38,7 +38,7 @@ const approvedBillOrder = (over: Partial<RepairOrderForFleetpal> = {}): RepairOr
   priority: "LOW",
   repairPriorityClass: "NON_SCHEDULED",
   startedAt: "2026-12-01T12:00:00Z",
-  fleetpal: { workOrderId: null, purchaseOrderId: null, invoiceId: null, jobIds: {} },
+  fleetpal: { workOrderId: null, purchaseOrderId: null, invoiceId: null, jobIds: {}, workOrderFromDraft: null },
   ...over,
 });
 
@@ -89,6 +89,7 @@ function orderStore(initial: RepairOrderForFleetpal) {
             purchaseOrderId: f.purchaseOrderId ?? ids.purchaseOrderId ?? null,
             invoiceId: f.invoiceId ?? ids.invoiceId ?? null,
             jobIds: { ...f.jobIds, ...jobs },
+            workOrderFromDraft: f.workOrderFromDraft,
           },
         };
         return { id, status: order.status, version };
@@ -483,5 +484,94 @@ describe("the production writer", () => {
     expect(seen[0]!.method).toBe("POST");
     expect([...(seen[0]!.body as FormData).keys()]).toEqual(["file"]);
     expect(client.log).toHaveLength(1);
+  });
+});
+
+/**
+ * D-RW52: a bill matched to a FleetPal work order the office opened drafts a 360 order carrying it (0752: stored at
+ * draft, so `fleetpal.workOrderId` already holds it). The write reuses that work order and its jobs, matched by
+ * component, and never creates either.
+ */
+describe("⚠ a work order the office opened is reused, never re-created (D-RW52)", () => {
+  const OFFICE_WO = "WOOFFICE";
+  /** The office's work order and jobs as FleetPal holds them, with the WORK_ORDER purchase order it raised. */
+  function officeSetup(opts: { jobs?: Array<{ id: string; component: string }>; unit?: string; status?: string; order?: Partial<RepairOrderForFleetpal> } = {}) {
+    const t = setup({
+      order: approvedBillOrder({
+        fleetpal: { workOrderId: OFFICE_WO, purchaseOrderId: null, invoiceId: null, jobIds: {}, workOrderFromDraft: OFFICE_WO },
+        ...opts.order,
+      }),
+    });
+    const stamp = "2026-12-01T12:00:00Z";
+    t.fp.workOrders.push({
+      url: "", id: OFFICE_WO, number: 9001, reference_number: "WO-9001", status: opts.status ?? "OPEN", unit: opts.unit ?? "UN01", shop: "SH01",
+      priority: "MEDIUM", repair_priority_class: "NON_SCHEDULED", description: "Brakes and steer tire (typed by the office)",
+      scheduled_start: null, started: stamp, expected_completion: null, completed: null, cancellation_reason: "", created: stamp, updated: stamp, total: null,
+    });
+    for (const j of opts.jobs ?? [{ id: "JBOFF1", component: "cmpBrake" }, { id: "JBOFF2", component: "cmpTire" }]) {
+      t.fp.jobs.push({
+        url: "", id: j.id, work_order: OFFICE_WO, name: "office job", description: "", source: "MANUAL", component: j.component,
+        reason_for_repair: null, complaint: null, pm_schedule: null, defect: null, issue: null, billable: false, items_count: 0, total: null, created: stamp, updated: stamp,
+      });
+    }
+    t.fp.purchaseOrders.push({
+      url: "", id: "POOFFICE", number: 9002, reference_number: "PO-9002", type: "WORK_ORDER", status: "OPEN", shop: "SH01", vendor_location: "VL01",
+      payable_to: null, work_order: OFFICE_WO, description: "", payment_method: null, date_last_received: null, closed_on: null, canceled_on: null,
+      cancellation_reason: "", invoices_count: 0, total_invoices: null, payments_count: 0, total_payments: null, total_items: null, created: stamp, updated: stamp,
+    });
+    return t;
+  }
+
+  it("types only what is missing onto the office's work order: its jobs claimed by component, then the invoice, file and completion", async () => {
+    const { fp, store, run } = officeSetup();
+    const out = await run();
+    expect(out).toMatchObject({ kind: "done", ids: { jobIds: { 0: "JBOFF1", 1: "JBOFF2" }, purchaseOrderId: "POOFFICE" } });
+    expect(fp.posts("/v1/work-orders")).toBe(1); // the completion only (`/v1/work-orders/WOOFFICE/complete`)
+    expect(fp.calls).toContain(`POST /v1/work-orders/${OFFICE_WO}/complete`);
+    expect(fp.posts("/v1/jobs")).toBe(0);
+    expect(fp.workOrders).toHaveLength(1);
+    expect(fp.jobs).toHaveLength(2);
+    expect(store.order.fleetpal).toMatchObject({ workOrderId: OFFICE_WO, jobIds: { "0": "JBOFF1", "1": "JBOFF2" } });
+  });
+
+  it("⚠ stops office_job_missing when a line's component has no job on the office's work order — nothing sent, nothing recorded", async () => {
+    const { fp, store, run } = officeSetup({ jobs: [{ id: "JBOFF1", component: "cmpBrake" }] });
+    expect(await run()).toEqual({ kind: "refused", reason: expect.stringMatching(/^office_job_missing: line 2 .*cmpTire/) });
+    expect(writes(fp)).toEqual([]);
+    expect(fp.jobs).toHaveLength(1);
+    expect(store.recorded).toEqual([]);
+  });
+
+  it("stops office_job_ambiguous on two jobs for one component, and on two lines sharing the only job", async () => {
+    const twoJobs = officeSetup({ jobs: [{ id: "JBA", component: "cmpBrake" }, { id: "JBB", component: "cmpBrake" }, { id: "JBT", component: "cmpTire" }] });
+    expect(await twoJobs.run()).toMatchObject({ kind: "refused", reason: expect.stringMatching(/^office_job_ambiguous: line 1/) });
+    const sameLine = officeSetup({
+      jobs: [{ id: "JBA", component: "cmpBrake" }],
+      order: { jobLines: [{ componentFleetpalId: "cmpBrake", description: "Left chamber" }, { componentFleetpalId: "cmpBrake", description: "Right chamber" }] },
+    });
+    expect(await sameLine.run()).toMatchObject({ kind: "refused", reason: expect.stringMatching(/^office_job_ambiguous: line 2/) });
+    expect(writes(twoJobs.fp)).toEqual([]);
+    expect(writes(sameLine.fp)).toEqual([]);
+  });
+
+  it("refuses an office work order now on another unit, or canceled, before anything is sent", async () => {
+    const moved = officeSetup({ unit: "UN99" });
+    expect(await moved.run()).toMatchObject({ kind: "refused", reason: expect.stringMatching(/^office_work_order_other_unit/) });
+    const canceled = officeSetup({ status: "CANCELED" });
+    expect(await canceled.run()).toEqual({ kind: "refused", reason: "office_work_order_canceled" });
+    expect(writes(moved.fp)).toEqual([]);
+    expect(writes(canceled.fp)).toEqual([]);
+  });
+
+  it("refuses an order whose recorded work order is not the one its draft named", async () => {
+    const { fp, run } = officeSetup({ order: { fleetpal: { workOrderId: "WOOTHER", purchaseOrderId: null, invoiceId: null, jobIds: {}, workOrderFromDraft: OFFICE_WO } } });
+    expect(await run()).toMatchObject({ kind: "refused", reason: expect.stringMatching(/^office_work_order_mismatch/) });
+    expect(fp.calls).toEqual([]);
+  });
+
+  it("a 360-opened order is untouched by the rule: with no draft id it still creates its own work order and jobs", async () => {
+    const { fp, run } = setup();
+    expect((await run()).kind).toBe("done");
+    expect(fp.posts("/v1/jobs")).toBe(2);
   });
 });

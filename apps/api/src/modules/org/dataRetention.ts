@@ -33,6 +33,17 @@ const MAX_BATCHES = 30;
 const SLICE_MS = 30 * 86_400_000;
 /** Max time slices per table per run. */
 const MAX_SLICES = 12;
+/**
+ * A `mustKeepUp` table's time per org per run (D-DSW75). Not a measured figure: it is the ceiling that keeps one
+ * table from holding the daily tier for ever if its deletes slow down. Whether the purge kept up is not inferred
+ * from it — retentionHealth.ts reads the oldest row and pages when it is past its window.
+ */
+export const KEEP_UP_BUDGET_MS = 5 * 60_000;
+
+/** Whether a table may run another batch: the cap for every table, and past it, the time budget for a `mustKeepUp`
+ *  one. `deadline` is 0 for a table without the flag. */
+const mayContinue = (done: number, cap: number, deadline: number, now: () => number): boolean =>
+  done < cap || now() < deadline;
 
 import {
   RETENTION_RULES,
@@ -68,10 +79,13 @@ async function pruneById(
   orgId: string,
   rule: RetentionRule,
   out: RetentionTableResult,
+  now: () => number,
 ): Promise<void> {
   const cutoff = cutoffFor(rule);
+  const deadline = rule.mustKeepUp ? now() + KEEP_UP_BUDGET_MS : 0;
   let batches = 0;
-  for (; batches < MAX_BATCHES; batches++) {
+  let drained = false;
+  for (; mayContinue(batches, MAX_BATCHES, deadline, now); batches++) {
     let q = admin
       .from(rule.table)
       .select("id")
@@ -83,7 +97,10 @@ async function pruneById(
     const { data, error } = await q;
     if (error) throw new Error(`${rule.table} select: ${error.message}`);
     const ids = ((data ?? []) as { id: string }[]).map((r) => r.id);
-    if (ids.length === 0) break;
+    if (ids.length === 0) {
+      drained = true;
+      break;
+    }
     for (let i = 0; i < ids.length; i += DELETE_IDS) {
       const part = ids.slice(i, i + DELETE_IDS);
       let d = admin.from(rule.table).delete().in("id", part);
@@ -93,11 +110,12 @@ async function pruneById(
       out.deleted += part.length;
     }
     if (ids.length < BATCH) {
-      batches++;
+      drained = true;
       break;
     }
   }
-  out.capped = batches >= MAX_BATCHES;
+  // Capped = stopped with rows possibly left. A last batch that came back short is the table drained, not capped.
+  out.capped = !drained;
 }
 
 /** timeSlice strategy (composite-PK tables): delete oldest-first 30-day slices up to the cutoff. */
@@ -106,10 +124,13 @@ async function pruneByTimeSlice(
   orgId: string,
   rule: RetentionRule,
   out: RetentionTableResult,
+  now: () => number,
 ): Promise<void> {
   const cutoff = cutoffFor(rule);
+  const deadline = rule.mustKeepUp ? now() + KEEP_UP_BUDGET_MS : 0;
   let slices = 0;
-  for (; slices < MAX_SLICES; slices++) {
+  let drained = false;
+  for (; mayContinue(slices, MAX_SLICES, deadline, now); slices++) {
     let oq = admin
       .from(rule.table)
       .select(rule.timeColumn)
@@ -121,7 +142,10 @@ async function pruneByTimeSlice(
     if (oerr) throw new Error(`${rule.table} oldest: ${oerr.message}`);
     const oldest = (oldestRows?.[0] as Record<string, string> | undefined)?.[rule.timeColumn];
     // Numeric compare — PostgREST may format timestamptz with "+00:00" while our cutoff uses "Z".
-    if (!oldest || Date.parse(oldest) >= Date.parse(cutoff)) break;
+    if (!oldest || Date.parse(oldest) >= Date.parse(cutoff)) {
+      drained = true;
+      break;
+    }
     const sliceEnd = new Date(
       Math.min(Date.parse(oldest) + SLICE_MS, Date.parse(cutoff)),
     ).toISOString();
@@ -135,7 +159,7 @@ async function pruneByTimeSlice(
     if (derr) throw new Error(`${rule.table} delete: ${derr.message}`);
     out.deleted += count ?? 0;
   }
-  out.capped = slices >= MAX_SLICES;
+  out.capped = !drained;
 }
 
 /** Enforce every retention rule for one org. Rules are independent — one failing table doesn't stop the
@@ -145,6 +169,7 @@ export async function runDataRetention(
   admin: SupabaseClient,
   orgId: string,
   rules: RetentionRule[] = RETENTION_RULES,
+  now: () => number = Date.now,
 ): Promise<RetentionResult> {
   const tables: RetentionTableResult[] = [];
   const failed = new Set<string>();
@@ -153,8 +178,8 @@ export async function runDataRetention(
     const r: RetentionTableResult = { table: rule.table, deleted: 0, capped: false };
     tables.push(r);
     try {
-      if (rule.strategy === "id") await pruneById(admin, orgId, rule, r);
-      else await pruneByTimeSlice(admin, orgId, rule, r);
+      if (rule.strategy === "id") await pruneById(admin, orgId, rule, r, now);
+      else await pruneByTimeSlice(admin, orgId, rule, r, now);
       if (r.deleted > 0 || r.capped) {
         console.log(
           `[retention] ${rule.table}: deleted ${r.deleted} rows older than ${rule.keepDays}d` +
