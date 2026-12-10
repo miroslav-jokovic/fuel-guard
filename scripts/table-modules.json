@@ -4391,6 +4391,17 @@
         "why": "new in 0648 (2026-11-24, SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS §8-§9): one row per quiz taken (~1.5 per film per driver); the completion record, append-only once submitted, never pruned (RETENTION_FORBIDDEN). Budgeted 400 a day."
       }
     },
+    "training_held_texts": {
+      "module": "training",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": 50,
+        "why": "new in 0769 (2026-12-10, SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS §12, D-TR21): at most one row per training send made outside texting hours, so never more than training_assignments' own 50 a day. Small (no link, no body); kept as the record of when a held text went or why it did not."
+      }
+    },
     "training_practices": {
       "module": "training",
       "layer": "core",

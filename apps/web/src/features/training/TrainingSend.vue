@@ -4,9 +4,10 @@ import { DRIVER_TEXT_CONSENT, driverTextVerbalScript, matchesRecordSearch, type 
 import { AppBadge, AppButton, AppCallout, AppCard as BaseCard, AppCheckbox, AppDateField, AppFormField, AppInput, AppRadioGroup, AppSelect, DataTable, DataWorkspace, FilterBar, TablePagination, useQueryState, type DataTableColumn } from "@silvicom/ui";
 import { useDriversQuery } from "@/composables/useDrivers";
 import { useToastStore } from "@/stores/toast";
-import { formatPhone } from "@/lib/format";
+import { formatDateTime, formatPhone } from "@/lib/format";
+import { useOrgTimezone } from "@/composables/useOrgTimezone";
 import { useSendTraining, useSendTrainingToPhone, useTrainingCatalogue, useTrainingReach } from "./useTraining";
-import { publishedVersion, reachLabel, VIA_LABEL } from "./trainingRows";
+import { publishedVersion, reachLabel, sendResultLine } from "./trainingRows";
 
 /**
  * Safety › Training › Send to drivers (§8.1, D-TR3, D-TR11). The office picks drivers from the roster
@@ -20,6 +21,8 @@ import { publishedVersion, reachLabel, VIA_LABEL } from "./trainingRows";
  */
 defineProps<{ canManage: boolean }>();
 const toast = useToastStore();
+const { zone } = useOrgTimezone();
+const at = (iso: string) => formatDateTime(iso, "—", zone.value);
 
 const drivers = useDriversQuery();
 const PAGE_SIZE = 50;
@@ -120,6 +123,7 @@ async function doSendToPhone() {
     phoneNumber.value = "";
     textsAgreed.value = false;
     if (out.via === "sms") toast.success(`Training texted to ${name}`);
+    else if (out.via === "held") toast.success(`Text to ${name} waits for texting hours`, sendResultLine(out, at));
     else toast.success(`Link made for ${name}`, out.detail ?? "Copy it below and send it from your phone.");
   } catch (e) {
     toast.error("Link not made", e instanceof Error ? e.message : undefined);
@@ -144,12 +148,13 @@ async function copy(link: string) {
         <li v-for="s in sent" :key="s.assignmentId" class="flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-sm">
           <span class="min-w-0">
             <span class="font-medium text-ink">{{ s.name }}</span>
-            <span class="block text-xs text-ink-tertiary">{{ s.ok ? VIA_LABEL[s.via] : (s.detail ?? "Not sent") }}</span>
+            <span class="block text-xs text-ink-tertiary" :data-test="`send-result-${s.driverId ?? s.assignmentId}`">{{ sendResultLine(s, at) }}</span>
           </span>
           <span v-if="s.link" class="flex items-center gap-2">
             <code class="max-w-xs truncate font-mono text-xs text-ink-secondary">{{ s.link }}</code>
             <AppButton size="sm" :data-test="`send-copy-${s.driverId ?? s.assignmentId}`" @click="copy(s.link)">Copy link</AppButton>
           </span>
+          <AppBadge v-else-if="s.via === 'held'" tone="info">Waiting</AppBadge>
           <AppBadge v-else :tone="s.ok ? 'success' : 'danger'">{{ s.ok ? "Sent" : "Not sent" }}</AppBadge>
         </li>
       </ul>

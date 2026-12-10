@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { notifyDriverAction, openCaseAction, OPS_WORKER_ESCALATED, REPAIRS_HAND_OFF_STEP, repairsPlaybook, repairsWorkerCard, type BreakdownDetail, type BreakdownSummary, type RepairsFacts } from "@silvicom/shared";
 import { createOpsMemoryStore } from "../../../testing/opsMemoryStore.js";
 import { opsTick, type AnyPlaybookRuntime, type OpsRunnerDeps, type OpsRunRow } from "../../../modules/ops/index.js";
-import { liveRepairCases, REPAIRS_MESSAGE_TEMPLATE, repairsCaseFactsOf, repairsHandOff, repairsHandOffTool, repairsMessageId, repairsNotifyTool, repairsRuntime, repairsWorker, startRepairsRuns, type ReadRepairsUnit } from "./runtime.js";
+import { liveRepairCases, REPAIRS_MESSAGE_TEMPLATE, repairsCaseFactsOf, repairsHandOff, repairsHandOffTool, repairsMessageId, repairsNotifyTool, repairsPilotVehicleId, repairsRuntime, repairsWorker, startRepairsRuns, type ReadRepairsUnit } from "./runtime.js";
 
 // RW-R3: the `repairs` playbook on the engine — one run per open case version, no code rule that decides a repair (a
 // failed or absent turn hands the case to a person: the desk case, audit R#2), and the worker's driver message planned
@@ -166,6 +166,17 @@ describe("the road worker's runtime (RW-R3)", () => {
     expect(p.request).toEqual({ driverId: DRIVER, text: "Truck {truck}: the shop has it on record.", messageId: repairsMessageId(run.id), runId: run.id, templateKey: REPAIRS_MESSAGE_TEMPLATE });
     expect(notifyDriverAction.input.safeParse({ ...p.request, text: "the shop has it on record" }).success).toBe(true);
     expect(repairsNotifyTool.input.safeParse({ text: "x", driverId: "another" }).success).toBe(false);
+  });
+
+  it("⚠ D-RW65: the text's pilot truck is the truck it goes to — the truck itself, or a trailer's HAULING truck; none → null (watch)", () => {
+    const truckCase = repairsNotifyTool.plan({ text: "x" }, { case: repairsCaseFactsOf(detail()), desk: DESK, research: research(DRIVER) }, run);
+    expect(truckCase.pilotVehicleId).toBe(TRUCK);
+    const hauled: RepairsFacts = { ...research(DRIVER), unit: { kind: "trailer", id: "trl-1", unitNumber: null, driverId: DRIVER, haulingTruck: { id: "veh-hauling", unitNumber: "202" } } };
+    expect(repairsPilotVehicleId({ case: repairsCaseFactsOf(detail()), desk: DESK, research: hauled })).toBe("veh-hauling");
+    const loose: RepairsFacts = { ...research(null), unit: { kind: "trailer", id: "trl-1", unitNumber: null, driverId: null, haulingTruck: null } };
+    expect(repairsPilotVehicleId({ case: repairsCaseFactsOf(detail()), desk: DESK, research: loose })).toBeNull();
+    // No research this turn: null, never undefined — undefined would fall back to the run's own (null) vehicle.
+    expect(repairsPilotVehicleId({ case: repairsCaseFactsOf(detail()), desk: DESK, research: null })).toBeNull();
   });
 
   it("never messages a guessed driver: no driver on the roster makes the message's input invalid", () => {

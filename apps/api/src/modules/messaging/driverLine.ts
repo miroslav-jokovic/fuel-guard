@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { canSendSmsInZones, contactAllowed, DRIVER_TEXT_CONSENT, driverTextHelpReply, isHelpMessage, isOptOutIntent, isStartMessage, isStopMessage, normalisePhone, siteHostOf } from "@silvicom/shared";
+import { canSendSmsInZones, contactAllowed, nextSmsWindow, DRIVER_TEXT_CONSENT, driverTextHelpReply, isHelpMessage, isOptOutIntent, isStartMessage, isStopMessage, normalisePhone, siteHostOf } from "@silvicom/shared";
 import type { Env } from "../../env.js";
 import { writeAudit } from "../../lib/audit.js";
 import { redactNumber, sendSms, smsConfigured, type SmsLine } from "../../lib/sms.js";
@@ -79,6 +79,12 @@ export interface DriverLineSendResult {
   /** Telnyx's id, when it accepted the text — what its delivery receipt names. */
   messageId: string | null;
   communicationId: string | null;
+  /**
+   * On `quiet_hours` only: when the window opens for the SAME zones the gate just refused on
+   * (`nextSmsWindow`), so a caller that holds the text (training's held texts, 0769) waits for exactly the
+   * minute this line would say yes. Absent on every other answer.
+   */
+  opensAt?: string;
 }
 
 interface NumberRow {
@@ -146,7 +152,7 @@ async function lineGates(zonesOf: DriverLineZones, admin: SupabaseClient, env: E
     // The driver is the caller's when it knows (a worker's text); else the lookup by number above.
     const zones = ledger?.zones ?? (await zonesOf(admin, orgId, driverId));
     if (!canSendSmsInZones(now, zones)) {
-      return refused("quiet_hours", "Not texted: we text between 9 am and 8 pm where their truck is (1 to 6 pm Central when we cannot tell). Send again then, or copy the link.");
+      return { ...refused("quiet_hours", "Not texted: we text between 9 am and 8 pm where their truck is (1 to 6 pm Central when we cannot tell). Send again then, or copy the link."), opensAt: nextSmsWindow(now, zones).toISOString() };
     }
   return null;
 }

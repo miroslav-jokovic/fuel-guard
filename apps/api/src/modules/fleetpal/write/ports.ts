@@ -9,7 +9,9 @@ import type { FLEETPAL_ISSUE_PRIORITIES, FLEETPAL_REPAIR_PRIORITY_CLASSES, FLEET
  * `lint:boundaries`). So the order arrives through `RepairOrderPort`, shaped on lane W's two RW-W2 exports:
  *   • `getRepairWorkOrder(admin, orgId, id)` → `read(orgId, id)`, its DTO mapped to `RepairOrderForFleetpal`;
  *   • `recordFleetpalIds(admin, orgId, runId, id, ids)` → `recordFleetpalIds(orgId, runId, id, ids)`, which reads
- *     the version itself and calls 0737's `fleetpal_recorded` act as the worker run.
+ *     the version itself and calls 0737's `fleetpal_recorded` act as the worker run;
+ *   • `recordRepairOrderCompleted(admin, orgId, runId, id)` → `recordCompleted(orgId, runId, id)`, 0737's `completed`
+ *     act as the worker run (F#5).
  * ⚠ A TYPED PORT until RW-W2 is on main: the one-line adapter (and the DTO mapping) is written in
  * `orchestration/` when it lands, because `fleetpal` cannot import a function that does not exist yet.
  *
@@ -105,6 +107,12 @@ export interface RepairOrderPort {
    * the run is this org's). The same id again is a no-op; a different one is refused `fleetpal_conflict` (RW006).
    */
   recordFleetpalIds(orgId: string, runId: string, repairWorkOrderId: string, ids: FleetpalIdsToRecord): Promise<{ version: number } | RepairOrderRefusal>;
+  /**
+   * Lane W's `recordRepairOrderCompleted` (audit F#5, D-RW63): 0737's `completed` act, `in_fleetpal → completed`, as
+   * the worker run `runId`, once FleetPal shows the work order COMPLETED or CLOSED. It reads the version itself; an
+   * order already `completed` answers `completed: false` and writes nothing, so a retry is not a failure.
+   */
+  recordCompleted(orgId: string, runId: string, repairWorkOrderId: string): Promise<{ version: number; completed: boolean } | RepairOrderRefusal>;
 }
 
 /** The unit a write is for, in 360's ids: `targets.ts`'s `fleetpalUnitOf` maps it to FleetPal's. */
