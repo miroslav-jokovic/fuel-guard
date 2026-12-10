@@ -97,15 +97,6 @@ connect_test() { # <role> <password> <port> → prints "ok <current_user>" or th
   PGPASSWORD="$2" PGCONNECT_TIMEOUT=10 psql "host=$POOLER_HOST port=$3 dbname=postgres user=$1.$REF sslmode=require" \
     -XAtqc "select 'ok ' || current_user" 2>&1 | head -1
 }
-# What the approved list leaves out, both kinds (audit M#6a, 2026-12-09): a dispatcher the roster derives, AND a
-# mailbox an admin added on Settings › Mail reading (maintenance's bills mailbox) — the second used to show only by
-# its absence from "read now". An added row the list function drops for any reason (off the approved list, off the
-# company domains, no purpose left) is printed; Settings › Mail reading says which reason. Reads only.
-not_read_report() {
-  say "dispatchers NOT read for approval: $(q "select coalesce(array_agg(r.email order by r.email), '{}') from mail_gateway_config c, mailgw_mailbox_roster(c.org_id) r where r.reason = 'not_approved'")"
-  say "added mailboxes NOT read (approval, domain or purpose — see Settings › Mail reading): $(q "select coalesce(array_agg(a.mailbox order by a.mailbox), '{}') from mail_gateway_config c join mail_gateway_list a on a.org_id = c.org_id and a.kind = 'added' where a.mailbox not in (select l.mailbox from mailgw_mailbox_list(c.org_id) l)")"
-  say "mail reading stops on (secret sign-in end; null = not in use): $(q "select secret_sign_in_until from mail_gateway_config")"
-}
 role_state() { q "select rolname, rolcanlogin, rolconnlimit, rolinherit from pg_roles where rolname = '$1'"; }
 
 say "environment $ENV_NAME, project $REF, pooler $POOLER_HOST"
@@ -113,9 +104,8 @@ case "$MODE" in
 check)
   for r in mail_gateway mailgw_probe; do say "role $r: $(role_state "$r")   ([] = does not exist)"; done
   say "config row: $(q "select org_id, enabled, body_reading, mail_domains, cardinality(excluded_user_ids) excluded, canary_result, disabled_reason, cardinality(approved_mailboxes) approved, secret_sign_in_until from mail_gateway_config")"
-  say "approved list (null = not in force): $(q "select approved_mailboxes from mail_gateway_config")"
   say "read now (D-BMR16 — compare with your approved list): $(q "select coalesce(array_agg(l.mailbox order by l.mailbox), '{}') from mail_gateway_config c, mailgw_mailbox_list(c.org_id) l")"
-  not_read_report
+  say "dispatchers NOT read for approval: $(q "select coalesce(array_agg(r.email order by r.email), '{}') from mail_gateway_config c, mailgw_mailbox_roster(c.org_id) r where r.reason = 'not_approved'")"
   for p in DATABASE_URL DATABASE_URL_PROBE; do
     if aws ssm describe-parameters --parameter-filters "Key=Name,Values=$PARAMS/$p" --query 'Parameters[0].LastModifiedDate' --output text | grep -qv None; then
       say "parameter $PARAMS/$p exists (value not read)"; else say "parameter $PARAMS/$p: none"; fi
@@ -204,9 +194,8 @@ approve)
            returning cardinality(approved_mailboxes) approved")
   [ "$out" != "[]" ] || { echo "nothing written: an address is outside the gateway's mail domains, or there is no config row" >&2; exit 4; }
   say "approved: $out"
-  say "approved list now: $(q "select approved_mailboxes from mail_gateway_config")"
   say "read from the next cycle: $(q "select coalesce(array_agg(l.mailbox order by l.mailbox), '{}') from mail_gateway_config c, mailgw_mailbox_list(c.org_id) l")"
-  not_read_report
+  say "dispatchers NOT read for approval: $(q "select coalesce(array_agg(r.email order by r.email), '{}') from mail_gateway_config c, mailgw_mailbox_roster(c.org_id) r where r.reason = 'not_approved'")"
   ;;
 approve-off)
   out=$(q "update public.mail_gateway_config set approved_mailboxes = null, updated_at = now() where secret_sign_in_until is null returning org_id")
