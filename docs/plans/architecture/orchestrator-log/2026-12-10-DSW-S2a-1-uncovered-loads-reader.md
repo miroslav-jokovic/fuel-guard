@@ -58,3 +58,21 @@ row of the last two days for the fleet's organization):
 
 **Answer:** today's part of the cycle is read from Samsara's clock (five minutes fresh), the stored periods only
 for earlier days. Recorded in the plan's U64 row.
+
+## U65, the mirror's half (same PR)
+
+Read-only on production, 2026-12-10. The mirror carries no temperature. `mcleod_dispatch_movements.trailer_type`
+is filled on only 75 movements in 90 days; the assigned trailer's type lives on `loads.equipment`.
+
+| Delivered McLeod loads, 90 days | Loads |
+|---|---|
+| With a trailer type | 12,707 |
+| With a commodity (65 different words) | 3,379 (27%) |
+| Whose commodity ran on one trailer type at least 95% of the time | 715 (645 of them one generic word) |
+
+The most common word ran on the leading type 59% of the time. 31 of the 39 loads uncovered at the time of the
+read carry a commodity.
+
+**Answer:** the commodity does not tell the trailer, any more than the customer does (M33). Left: McLeod's
+order temperature (API only, never SQL) and the rate confirmation's equipment line (DSW-B3). No commodity word
+is written into this public repository.
