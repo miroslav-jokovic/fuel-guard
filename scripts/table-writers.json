@@ -906,10 +906,14 @@
   "training_assignments": [
     "apps/api/src/modules/training/assignments.ts",
     "apps/api/src/modules/training/portal.ts",
-    "apps/api/src/modules/training/practicePortal.ts"
+    "apps/api/src/modules/training/practicePortal.ts",
+    "apps/api/src/modules/training/heldTexts.ts"
   ],
   "training_attempts": [
     "apps/api/src/modules/training/portal.ts"
+  ],
+  "training_held_texts": [
+    "apps/api/src/modules/training/heldTexts.ts"
   ],
   "training_courses": [
     "apps/api/src/modules/training/catalogue.ts"

@@ -276,9 +276,9 @@ export function trainingRouter(deps: { texter: TrainingTexter }): Router {
   router.post("/assignments/:id/resend", manage, asyncHandler(async (req, res) => {
     const p = ids(req, res, "id");
     if (!p) return;
-    const out = await resend(adminOf(req), envOf(req), deps.texter, org(req), p[0]!);
+    const out = await resend(adminOf(req), envOf(req), deps.texter, org(req), user(req), p[0]!);
     if (isRefusal(out)) return void send(res, out);
-    await audit(req, "resent", "training_assignments", p[0]!, { via: out.via });
+    await audit(req, "resent", "training_assignments", p[0]!, { via: out.via, heldUntil: out.heldUntil });
     res.json({ ok: true, sent: out });
   }));
 
