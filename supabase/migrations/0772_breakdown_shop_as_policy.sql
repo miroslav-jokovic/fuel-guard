@@ -34,16 +34,43 @@
 -- vehicles, D-RW65); this door records the case's move. The `sent_to_driver` event carries the run and the order.
 --
 -- `chosen`'s and `sent_to_driver`'s events name the policy and no person (`breakdown_events_policy_shape`, 0740);
--- 0681's kinds already include both, so no CHECK changes.
+-- 0681's kinds already include both.
+--
+-- ── 3. link_breakdown_repair_work_order(org, actor, id, repair_work_order) — a PERSON's act ────────────────
+-- (BLACK Q8 (a), board orders-v 11.) When a person approves a 360 work order drafted for a case, lane W's approve
+-- route records it on the case: event `linked_repair_work_order`, naming the order. It is how the worker learns of
+-- the approval — the case's version moves, so a new `repairs` run starts and may send the driver through door 2.
+-- 0681's `linked_work_order` does not fit: it needs FleetPal's work-order id (the order is not in FleetPal at
+-- approval) and moves the case to `in_repair`, which it is not. This act:
+--   • names a person (BD004 without one) — approving is a person's act (D-RW24);
+--   • takes no version: it records a fact that happened elsewhere, not a decision on the case, so a concurrent act
+--     must not make the approval go unrecorded; the row is locked while it writes;
+--   • names an order of this org drafted for THIS case (BD001 otherwise);
+--   • refuses a closed case (BD003) — nothing left to send a driver for;
+--   • changes no status and stores no FleetPal id; it moves `version`, which is what starts the run;
+--   • is idempotent: the same order linked again (a retried approve) answers `linked: false` and writes nothing.
+-- The kind CHECK gains `linked_repair_work_order`. Old code reads event kinds as text (`readBreakdown` casts), so a
+-- row of the new kind is safe for it to read in the deploy window.
 --
 -- ── THE DEPLOY WINDOW (MIGRATION-DISCIPLINE.md) ──────────────────────────────────────────────────────────────
--- Two new functions, no column, no CHECK change: old code never calls them. Their callers (the repairs runtime's
--- `shop_now` executors) merge after this is on staging.
+-- New functions and one widened CHECK (a new event kind), no column: old code never calls the functions and never
+-- writes the kind. Their callers (the repairs runtime's `shop_now` executors; lane W's approve route through
+-- `linkRepairWorkOrder`) merge after this is on staging.
 --
--- Rollback:
+-- Rollback: delete any `linked_repair_work_order` events, re-run 0753's `breakdown_events_kind_check`, and
+--   drop function public.link_breakdown_repair_work_order(uuid, uuid, uuid, uuid);
+--   drop function public.breakdown_policy_assert_no_newer_signal(uuid, uuid, uuid);
 --   drop function public.choose_breakdown_shop_as_policy(uuid, text, uuid, uuid, integer, uuid, text);
 --   drop function public.send_breakdown_driver_as_policy(uuid, text, uuid, uuid, integer);
 -- Rows they wrote are ordinary `chosen` / `sent_to_driver` events with a policy; a person's later act reads them as any.
+
+alter table public.breakdown_events
+  drop constraint if exists breakdown_events_kind_check,
+  add constraint breakdown_events_kind_check check (kind in (
+    'opened', 'located', 'described', 'searched', 'called', 'chosen', 'sent_to_driver',
+    'linked_work_order', 'note', 'closed', 'signal',
+    'issue_proposed', 'issue_approved', 'issue_recorded',
+    'linked_repair_work_order'));
 
 -- 0762's check, shared by both doors: no detector signal reached the case after the run started.
 create or replace function public.breakdown_policy_assert_no_newer_signal(p_org uuid, p_id uuid, p_run uuid)
@@ -129,6 +156,43 @@ begin
   return jsonb_build_object('id', p_id, 'status', 'driver_sent', 'version', r.version + 1, 'repairWorkOrderId', v_order);
 end;
 $$;
+
+create or replace function public.link_breakdown_repair_work_order(
+  p_org uuid, p_actor uuid, p_id uuid, p_repair_work_order uuid
+) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  r public.breakdowns%rowtype;
+begin
+  if p_actor is null then
+    raise exception 'missing_value: linking an approved work order names its person' using errcode = 'BD004';
+  end if;
+  select * into r from public.breakdowns where id = p_id and org_id = p_org for update;
+  if not found then
+    raise exception 'not_found: breakdown % does not exist in org %', p_id, p_org using errcode = 'BD001';
+  end if;
+  if not exists (select 1 from public.repair_work_orders where id = p_repair_work_order and org_id = p_org and breakdown_id = p_id) then
+    raise exception 'not_found: work order % is not this organization''s order for breakdown %', p_repair_work_order, p_id using errcode = 'BD001';
+  end if;
+  if r.status = 'closed' then
+    raise exception 'invalid_action: breakdown % is closed', p_id using errcode = 'BD003';
+  end if;
+  if exists (select 1 from public.breakdown_events where org_id = p_org and breakdown_id = p_id and kind = 'linked_repair_work_order'
+               and payload->>'repair_work_order_id' = p_repair_work_order::text) then
+    return jsonb_build_object('id', p_id, 'status', r.status, 'version', r.version, 'linked', false);
+  end if;
+
+  update public.breakdowns set version = version + 1 where id = p_id;
+  insert into public.breakdown_events (org_id, breakdown_id, kind, from_status, to_status, payload, actor_id)
+  values (p_org, p_id, 'linked_repair_work_order', r.status, r.status,
+          jsonb_build_object('repair_work_order_id', p_repair_work_order), p_actor);
+  return jsonb_build_object('id', p_id, 'status', r.status, 'version', r.version + 1, 'linked', true);
+end;
+$$;
+
+revoke all on function public.link_breakdown_repair_work_order(uuid, uuid, uuid, uuid) from public, anon, authenticated;
+grant execute on function public.link_breakdown_repair_work_order(uuid, uuid, uuid, uuid) to service_role;
+comment on function public.link_breakdown_repair_work_order(uuid, uuid, uuid, uuid) is
+  '0772 (RW-R4, D-RW78, BLACK Q8 a): a person''s approval of a 360 work order drafted for this case, recorded on the case — no status change, no FleetPal id; the version moves so the road worker''s next run may send the driver. Idempotent per order.';
 
 revoke all on function public.choose_breakdown_shop_as_policy(uuid, text, uuid, uuid, integer, uuid, text) from public, anon, authenticated;
 grant execute on function public.choose_breakdown_shop_as_policy(uuid, text, uuid, uuid, integer, uuid, text) to service_role;

@@ -4,7 +4,8 @@
 // What the database promises before any caller merges: a policy chooses only on an open case, at the version its run
 // decided on, with no person searching or calling, and only one of the org's own unblocked shops with a FleetPal
 // store; it sends the driver only from shop_chosen and only once a person approved a 360 work order for the case at
-// that shop's store. Each act names its policy. Only the service role reaches the doors.
+// that shop's store; a PERSON links an approved order to the case (no status change), once per order. Each act names
+// its policy or its person. Only the service role reaches the doors.
 
 
 import { PGlite } from "@electric-sql/pglite";
@@ -171,6 +172,30 @@ const o = await open(O);
 await orderFor(o.id, O, await storeOf(SHOP));
 ok("⚠ an open case (no shop chosen) is refused even with an approved order (BD003)", (await code(async () => send(o.id, await ver(o.id)))) === "BD003");
 
+// ── 3b. a person links the approved order (BLACK Q8 a): the event that starts the worker's next run ──────
+const link = async (id, order, o = {}) =>
+  (await db.query(`select link_breakdown_repair_work_order($1::uuid, $2::uuid, $3::uuid, $4::uuid) as r`, [o.org ?? ORG, o.actor === undefined ? ANA : o.actor, id, order])).rows[0].r;
+const [L, l] = await chosenCase("7046");
+const LORDER = await orderFor(l.id, L, await storeOf(SHOP));
+const vl = await ver(l.id);
+const linked = await link(l.id, LORDER);
+ok("a person links the approved order: the version moves, the status does not", linked.linked === true && linked.version === vl + 1 && linked.status === "shop_chosen" && (await row(l.id)).status === "shop_chosen", JSON.stringify(linked));
+const lev = (await events(l.id)).at(-1);
+ok("⚠ the event names the person and the 360 order, no policy and no FleetPal id",
+  lev.kind === "linked_repair_work_order" && lev.actor_id === ANA && lev.policy === null && lev.payload.repair_work_order_id === LORDER && !("work_order_id" in lev.payload), JSON.stringify(lev));
+const again = await link(l.id, LORDER);
+ok("a retried link writes nothing and says so", again.linked === false && (await ver(l.id)) === vl + 1 && (await events(l.id)).filter((e) => e.kind === "linked_repair_work_order").length === 1);
+ok("… and the worker's next run may then send the driver at the new version", (await send(l.id, await ver(l.id))).status === "driver_sent");
+ok("⚠ no person: refused (BD004)", (await code(() => link(l.id, LORDER, { actor: null }))) === "BD004");
+const [, lx] = await chosenCase("7056");
+ok("⚠ an order drafted for ANOTHER case: refused (BD001)", (await code(() => link(lx.id, LORDER))) === "BD001");
+ok("⚠ another organization naming our case: refused (BD001)", (await code(() => link(l.id, LORDER, { org: OTHER }))) === "BD001");
+const LC = await truck("7066");
+const lc = await open(LC);
+const LCORDER = await orderFor(lc.id, LC, await storeOf(SHOP));
+await act(lc.id, await ver(lc.id), "closed", { reason: "not_needed" });
+ok("⚠ a closed case: refused (BD003)", (await code(() => link(lc.id, LCORDER))) === "BD003");
+
 // ── 4. the caller's shape ───────────────────────────────────────────────────────────────────────────────
 const G = await truck("7008");
 const g = await open(G);
@@ -198,6 +223,8 @@ for (const role of ["anon", "authenticated"]) {
   ok(`⚠ ${role} cannot choose as a policy`, (await asRole(role, `select choose_breakdown_shop_as_policy($1::uuid, 'policy:repairs', $2::uuid, $3::uuid, 1, $4::uuid, null)`, [ORG, RUN, h.id, SHOP])) === "42501");
   ok(`⚠ ${role} cannot send as a policy`, (await asRole(role, `select send_breakdown_driver_as_policy($1::uuid, 'policy:repairs', $2::uuid, $3::uuid, 1)`, [ORG, RUN, h.id])) === "42501");
 }
+for (const role of ["anon", "authenticated"])
+  ok(`⚠ ${role} cannot link an order`, (await asRole(role, `select link_breakdown_repair_work_order($1::uuid, $2::uuid, $3::uuid, $4::uuid)`, [ORG, ANA, h.id, h.id])) === "42501");
 ok("service_role can choose", (await asRole("service_role", `select choose_breakdown_shop_as_policy($1::uuid, 'policy:repairs', $2::uuid, $3::uuid, $4, $5::uuid, null)`, [ORG, RUN, h.id, await ver(h.id), SHOP])) === null);
 
 await db.close();
