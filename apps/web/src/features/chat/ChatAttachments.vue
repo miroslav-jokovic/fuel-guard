@@ -17,8 +17,8 @@ const documents = computed(() => props.files.filter((f) => !inline(f)));
 
 <template>
   <div v-if="files.length" class="mt-1.5 flex flex-col gap-2" data-chat-attachments>
-    <ul v-if="images.length" class="flex flex-wrap gap-2" aria-label="Images">
-      <li v-for="f in images" :key="f.id"><ChatAttachmentImage :file="f" /></li>
+    <ul v-if="images.length" class="flex min-w-0 flex-wrap gap-2" aria-label="Images">
+      <li v-for="f in images" :key="f.id" class="min-w-0 max-w-full"><ChatAttachmentImage :file="f" /></li>
     </ul>
     <ul v-if="documents.length" class="flex flex-col gap-2" aria-label="Files">
       <li v-for="f in documents" :key="f.id"><ChatAttachmentFile :file="f" /></li>

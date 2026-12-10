@@ -43,7 +43,7 @@ export type { FleetpalMovement, FleetpalMovementOutcome, FleetpalShelf } from ".
 export { annualDueCapability, assistantAnnualDue, ANNUAL_DUE_KINDS } from "./assistantAnnualDue.js";
 // RW-W2 (REPAIR-WORKER-PLAN D-RW24): the 360 repair work order's two doors for other lanes — a worker run drafts
 // one (lanes B and R), `fleetpal.open_work_order` reads one and records its FleetPal ids back (lane F).
-export { draftRepairWorkOrder, getRepairWorkOrder, recordFleetpalIds, attachRepairBill, isRepairWorkOrderRefusal } from "./workOrders/repairWorkOrders.js";
+export { draftRepairWorkOrder, recordFleetpalIds, attachRepairBill, isRepairWorkOrderRefusal } from "./workOrders/repairWorkOrders.js";
 export type { RepairActor, RepairWorkOrderRefusal, RepairWorkOrderRefusalCode } from "./workOrders/repairWorkOrders.js";
 // RW-W4 (D-RW31): what the `repair_work_orders` playbook (orchestration/) reads of an order — its status, not its names.
 export { listRepairWorkOrdersToCarry, readRepairWorkOrderState, REPAIR_WORK_ORDER_SWEEP_LIMIT } from "./workOrders/playbookReads.js";
@@ -54,3 +54,4 @@ export type { RepairWorkOrderForFleetpal, RepairWorkOrderApproval } from "./work
 // D-RW53: lane B's matcher reads a unit's approved orders at a FleetPal store, never 0737 itself.
 export { listRepairOrdersForBillMatch, BILL_ATTACHABLE_STATUSES, BILL_MATCH_ORDER_LIMIT } from "./workOrders/billMatchReads.js";
 export type { RepairOrderForBillMatch } from "./workOrders/billMatchReads.js";
+export { precheckRepairDraft, precheckRepairBillAttach, type RepairPrecheck } from "./workOrders/prechecks.js";

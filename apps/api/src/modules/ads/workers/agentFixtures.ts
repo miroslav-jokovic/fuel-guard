@@ -1,10 +1,10 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { z } from "zod";
 import { AD_CAMERA_DISTANCES, AD_FOCAL_SUBJECTS, AD_FORMATS, AD_HOOK_FAMILIES, AD_PEOPLE_POLICIES, AD_SCENE_FAMILIES, AD_VISUAL_CHECKS, FINISHED_AD_CRITERIA, PLAN_FORMATS_BUILT, adBrandKitSchema, briefFacts, briefFoldSchema, adBriefSchema, adPresetRecipeSchema, evidencePackSchema, jobEvidence, judgeArt, planAngleSchema, type CampaignPlan, type EvidencePack, type PlanOffer, type ArtAnswer, type AdVisualCheck } from "@silvicom/shared";
-import { recordingSchema, type EvalWorker } from "./evalKit.js";
+import { recordingSchema, type EvalWorker } from "../../../lib/evalKit.js";
 import { RESEARCHER_EVAL } from "./researcher/researcherEval.js";
 import { SWIPE_READER_EVAL } from "./swipeReader/swipeReaderEval.js";
-export { recordingSchema, type EvalWorker } from "./evalKit.js";
+export { recordingSchema, type EvalWorker } from "../../../lib/evalKit.js";
 import { COPYWRITER_PROMPT_VERSION, buildCopyRequest, buildFitRequest, fittable, judgeSet, type CopySet } from "./copywriter/copywriter.js";
 import { CRAFT_JUDGE_PROMPT_VERSION, buildJudgeRequest, judgeAnswer, presentationOrder, type JudgeAnswer } from "./craftJudge/craftJudge.js";
 import { rankCandidates } from "@silvicom/shared";

@@ -150,7 +150,7 @@ async function onLeaveChannel() {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-1">
+  <div class="flex h-full min-h-0 min-w-0 flex-1">
     <div class="min-h-0 min-w-0 flex-1 flex-col bg-surface" :class="postId ? 'hidden xl:flex' : 'flex'">
       <ChatChannelPane
         v-if="found?.channel.joined && posts.data.value"
@@ -208,7 +208,7 @@ async function onLeaveChannel() {
       </div>
     </div>
 
-    <div v-if="postId && channelId" class="flex min-h-0 w-full flex-col xl:w-96 xl:shrink-0 xl:border-l xl:border-edge-subtle">
+    <div v-if="postId && channelId" class="flex min-h-0 min-w-0 w-full flex-col xl:w-96 xl:shrink-0 xl:border-l xl:border-edge-subtle">
       <ChatRepliesPane
         v-if="openPost && found"
         :post="openPost"

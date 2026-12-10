@@ -72,7 +72,7 @@ describe("repair-bill reading (RW-M2)", () => {
     expect(requested.some((u) => u.includes("sentitems"))).toBe(true);
   });
 
-  it("the same file twice stores once; a file the inbox refuses, or whose store times out, is counted, not fatal", async () => {
+  it("the same file twice stores once; a file the inbox refuses is counted, not fatal, and the page's cursor still moves", async () => {
     const d = fakeDoor({ mailboxes: [BILLS] });
     const script = { "bills@carrier.com": { pages: { inbox: [[msg({ id: "m1" })]] }, attachments: { m1: [{ meta: file("A1"), bytes: PDF }, { meta: file("A2"), bytes: PDF }] } } };
     await runCycle({ ...base, door: d.door, graph: fakeGraph(script).graph });
@@ -81,10 +81,39 @@ describe("repair-bill reading (RW-M2)", () => {
     await runCycle({ ...base, door: r.door, graph: fakeGraph(script).graph });
     expect(r.ended?.counts).toMatchObject({ bill_files_stored: 0, bill_files_skipped: 2, errors: 0 });
     expect(r.cursors.map((c) => c.folder)).toEqual(["inbox"]);
+  });
+
+  it("a file whose store times out ends the page WITHOUT saving its cursor, so the next minute reads the bill again (audit M#1)", async () => {
+    const script = { "bills@carrier.com": { pages: { inbox: [[msg({ id: "m1" })]] }, attachments: { m1: [{ meta: file("A1"), bytes: PDF }, { meta: file("A2"), bytes: PNG }] } } };
     const t = fakeDoor({ mailboxes: [BILLS] }, { timeoutAttachments: true });
-    await runCycle({ ...base, door: t.door, graph: fakeGraph(script).graph });
-    expect(t.ended?.counts).toMatchObject({ bill_files_stored: 0, bill_files_timed_out: 2, errors: 0 });
-    expect(t.cursors.map((c) => c.folder)).toEqual(["inbox"]);
+    expect(await runCycle({ ...base, door: t.door, graph: fakeGraph(script).graph })).toBe("done");
+    expect(t.ended?.counts).toMatchObject({ bill_files_stored: 0, bill_files_timed_out: 1, mailboxes_read: 0, mailboxes_skipped: 1, errors: 0 });
+    expect(t.cursors).toEqual([]);
+    // Without the timeout the same script stores both files and moves the cursor — the next minute's read.
+    const again = fakeDoor({ mailboxes: [BILLS] });
+    await runCycle({ ...base, door: again.door, graph: fakeGraph(script).graph });
+    expect(again.files).toHaveLength(2);
+    expect(again.cursors.map((c) => c.folder)).toEqual(["inbox"]);
+  });
+
+  it("no bill file is fetched after the deadline: the page ends unsaved, and a both-purpose mailbox records no envelope of it (audit M#8)", async () => {
+    let t = NOW.getTime();
+    const clock = () => new Date(t);
+    const d = fakeDoor({ mailboxes: [BOTH] });
+    const { graph, requested } = fakeGraph({ "cat@carrier.com": {
+      pages: { inbox: [[msg({ id: "m1", toRecipients: [{ emailAddress: { address: "cat@carrier.com" } }] }), msg({ id: "m2" })]] },
+      attachments: { m1: [{ meta: file("A1"), bytes: PDF }], m2: [{ meta: file("A2"), bytes: PDF }] },
+    } });
+    const door = { ...d.door, recordAttachment: async (c: string, f: Parameters<typeof d.door.recordAttachment>[1]) => {
+      const r = await d.door.recordAttachment(c, f);
+      t += 30_000; // a slow store: the 25 s budget is spent after the first file
+      return r;
+    } };
+    await runCycle({ ...base, now: clock, door, graph });
+    expect(d.files.map((f) => f.internetMessageId)).toEqual(["<m1@x>"]);
+    expect(requested.filter((u) => u.endsWith("/$value"))).toHaveLength(1);
+    expect(d.cursors.filter((c) => c.mailbox === "cat@carrier.com" && c.folder === "inbox")).toEqual([]);
+    expect(d.envelopes).toEqual([]);
   });
 
   it("a draft for a mailbox not read for broker mail is refused before any request", async () => {

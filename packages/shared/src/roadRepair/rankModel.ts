@@ -146,6 +146,14 @@ export interface CandidateReason {
 export interface RankedCandidate {
   rank: number;
   group: CandidateGroup;
+  /**
+   * The group the evidence earned before a doubt ("Ask: hazmat", a wrong phone, archived, listed closed) moved the
+   * row to call_first; equal to `group` when there is no doubt. A doubt is a question for the call, not evidence
+   * against the shop (D-RW audit ruling Q2, 2026-12-09): the row sorts inside call_first by this, and the radius
+   * ladder counts it by this, so an unanswered question on every shop (no `hazmat_ok` claim exists yet) neither
+   * flattens the order to distance nor widens every hazmat search to 150 miles.
+   */
+  earnedGroup: CandidateGroup;
   shopId: string | null;
   overtureId: string | null;
   fleetpalLocationId: string | null;
@@ -164,7 +172,7 @@ export interface RankedCandidate {
 
 export interface RankResult {
   candidates: RankedCandidate[];
-  /** Candidates in groups 1–3 — what the ladder counts. */
+  /** Candidates whose EARNED group is 1–3 — what the ladder counts (a doubted row counts by what it earned). */
   vouched: number;
   usedBefore: number;
   excluded: { blocked: number; closed: number; cannotDo: number; cannotReach: number; unsupported: number };

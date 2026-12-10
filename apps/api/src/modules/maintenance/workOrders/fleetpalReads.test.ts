@@ -47,17 +47,26 @@ const EVENTS = [
   { org_id: ORG, work_order_id: ORDER, kind: "fleetpal_recorded", run_id: OTHER_RUN },
   { org_id: ORG, work_order_id: ORDER, kind: "approved", run_id: RUN },
   { org_id: OTHER_ORG, work_order_id: ORDER, kind: "fleetpal_recorded", run_id: RUN },
+  // 0752 writes the FleetPal ids a draft named into its `drafted` event (D-RW52); this one named none.
+  { org_id: ORG, work_order_id: ORDER, kind: "drafted", run_id: RUN, payload: { source: "bill" } },
+  { org_id: OTHER_ORG, work_order_id: ORDER, kind: "drafted", run_id: RUN, payload: { fleetpal_work_order_id: "wo-1" } },
 ];
 
 /** The rows whose every `.eq()` column matches — what the query would select. */
 const matching = (rows: ReadonlyArray<Record<string, unknown>>, q: RecordedQuery) =>
   rows.filter((r) => q.filters().every((f) => r[f.col] === f.val));
 
+/** A head-only count answers a count; a select of rows answers the rows. */
+const eventsTable = (events: ReadonlyArray<Record<string, unknown>>) => (q: RecordedQuery) =>
+  q.ops.some((o) => o.method === "select" && (o.args[1] as { head?: boolean } | undefined)?.head)
+    ? { data: null, count: matching(events, q).length }
+    : { data: matching(events, q) };
+
 const db = () =>
   createSupabaseRecorder({
     tables: {
       repair_work_orders: (q) => matching([ROW], q),
-      repair_work_order_events: (q) => ({ data: null, count: matching(EVENTS, q).length }),
+      repair_work_order_events: eventsTable(EVENTS),
     },
   });
 
@@ -83,7 +92,7 @@ describe("the FleetPal writes' reads of a repair work order (RW-W6, D-RW51)", ()
       started: "2026-12-07T14:30:00+00:00",
       approvedAt: "2026-12-07T15:00:00+00:00",
       approvedBy: APPROVER,
-      fleetpal: { workOrderId: "wo-1", purchaseOrderId: "po-1", invoiceId: null, jobIds: { "0": "job-1" } },
+      fleetpal: { workOrderId: "wo-1", purchaseOrderId: "po-1", invoiceId: null, jobIds: { "0": "job-1" }, workOrderFromDraft: null },
     });
     expect(rec.queries[0]!.filters()).toContainEqual({ col: "id", val: ORDER });
     expectOrgScoped(rec, ORG);
@@ -98,11 +107,28 @@ describe("the FleetPal writes' reads of a repair work order (RW-W6, D-RW51)", ()
   });
 
   it("an order with no bill reads bill null and no job ids as an empty map", async () => {
-    const bare = { ...ROW, bill_invoice_number: null, bill_invoice_date: null, bill_amount: null, bill_sha256: null, document_source_id: null, fleetpal_job_ids: {} };
+    const bare = { ...ROW, fleetpal_work_order_id: null, bill_invoice_number: null, bill_invoice_date: null, bill_amount: null, bill_sha256: null, document_source_id: null, fleetpal_job_ids: {} };
     const rec = createSupabaseRecorder({ tables: { repair_work_orders: (q) => matching([bare], q) } });
     const out = await readRepairOrderForFleetpal(rec.client, ORG, ORDER);
     expect(out?.bill).toBeNull();
     expect(out?.fleetpal.jobIds).toEqual({});
+    // No FleetPal work order, no origin to tell: the events are not read.
+    expect(out?.fleetpal.workOrderFromDraft).toBeNull();
+    expect(rec.forTable("repair_work_order_events")).toHaveLength(0);
+  });
+
+  it("tells an office's FleetPal work order, named at draft, from one lane F opened (D-RW64)", async () => {
+    const drafted = [{ org_id: ORG, work_order_id: ORDER, kind: "drafted", payload: { source: "bill", fleetpal_work_order_id: "wo-1" } }];
+    const rec = createSupabaseRecorder({ tables: { repair_work_orders: (q) => matching([ROW], q), repair_work_order_events: eventsTable(drafted) } });
+    expect((await readRepairOrderForFleetpal(rec.client, ORG, ORDER))?.fleetpal.workOrderFromDraft).toBe("wo-1");
+    const read = rec.forTable("repair_work_order_events")[0]!;
+    expect(read.filters()).toEqual(expect.arrayContaining([{ col: "work_order_id", val: ORDER }, { col: "kind", val: "drafted" }]));
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("an order with a FleetPal work order but no drafted event is an error, never read as lane F's own", async () => {
+    const rec = createSupabaseRecorder({ tables: { repair_work_orders: (q) => matching([ROW], q), repair_work_order_events: eventsTable([]) } });
+    await expect(readRepairOrderForFleetpal(rec.client, ORG, ORDER)).rejects.toThrow(/no drafted event/);
   });
 
   it("the approval counts only this run's fleetpal_recorded events on this order, in this org", async () => {

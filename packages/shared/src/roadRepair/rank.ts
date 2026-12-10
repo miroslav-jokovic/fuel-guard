@@ -42,15 +42,18 @@ import type { SystemHistory } from "./usedBefore.js";
  *   3. other       — a truck shop, mobile mechanic or tow vouched for by a call or by Overture's category.
  *   4. call_first  — only a name says so, Overture is unsure (confidence < 0.5), or a fact needs asking
  *                    first (hazmat, a wrong phone, archived in FleetPal, listed as closed).
+ * A doubted row keeps the group its evidence earned (`earnedGroup`): inside call_first it sorts by that group, and
+ * the ladder counts it by that group (MAIN's audit ruling Q2, 2026-12-09).
  * `preferred` lifts a shop to the top of its own group, never across groups. Distance is straight-line.
  *
  * ── TWO READINGS OF THE PLAN, STATED ─────────────────────────────────────────────────────────────────
  *   · A FleetPal store with no history for THIS chip and no other support is shown in call_first ("in our
  *     FleetPal list — call first"), not dropped. §6.4's support list does not name it; dropping it would
  *     hide a shop we pay from a search for the one repair we have not yet had there. The tow chip is the
- *     exception: a repair store is not a tow. Recorded in the RW-S1b log for MAIN.
- *   · The radius ladder's "≥ 5 eligible" counts groups 1–3 only (`vouched`). call_first rows are the ones
- *     nobody vouches for; stopping at 25 miles on five of them would hide a verified shop at 40.
+ *     exception: a repair store is not a tow.
+ *   · The radius ladder's "≥ 5 eligible" counts EARNED groups 1–3 only (`vouched`). call_first rows nobody
+ *     vouches for do not count; stopping at 25 miles on five of them would hide a verified shop at 40.
+ *   Both readings, with four more, were ruled KEEP by MAIN in the 2026-12-09 audit.
  *
  * ── NEVER "OPEN NOW" FROM DATA (D-IRS7) ──────────────────────────────────────────────────────────────
  * "Available now" exists only as a staff call claim, which expires (0673 requires it). Every fact a row
@@ -171,6 +174,7 @@ function evaluate(shops: ShopRecord[], places: PlaceRecord[], claims: ClaimRecor
   if (shops.some((s) => s.fleetpalArchivedAt)) doubts.push({ code: "archived", text: "Archived in FleetPal" });
   if (places.some((p) => p.operatingStatus === "temporarily_closed")) doubts.push({ code: "listed_closed", text: "Listed as temporarily closed" });
   if (places.some((p) => p.operatingStatus === "permanently_closed")) doubts.push({ code: "listed_closed", text: "Overture lists it as closed" });
+  const earnedGroup = group;
   if (doubts.length) group = "call_first";
 
   const extra: CandidateReason[] = [];
@@ -193,6 +197,7 @@ function evaluate(shops: ShopRecord[], places: PlaceRecord[], claims: ClaimRecor
     confidence: Math.max(0, ...places.map((p) => p.confidence ?? 0)),
     candidate: {
       group,
+      earnedGroup,
       shopId: primary?.id ?? null,
       overtureId: place?.overtureId ?? primary?.overtureId ?? null,
       fleetpalLocationId: primary?.fleetpalLocationId ?? null,
@@ -247,8 +252,12 @@ function compare(a: Evaluated, b: Evaluated): number {
   const ga = CANDIDATE_GROUPS.indexOf(a.candidate.group);
   const gb = CANDIDATE_GROUPS.indexOf(b.candidate.group);
   if (ga !== gb) return ga - gb;
+  // Inside call_first, a doubted row keeps the order its evidence earned (ruling Q2): used-before before chain …
+  const ea = CANDIDATE_GROUPS.indexOf(a.candidate.earnedGroup);
+  const eb = CANDIDATE_GROUPS.indexOf(b.candidate.earnedGroup);
+  if (ea !== eb) return ea - eb;
   if (a.preferred !== b.preferred) return a.preferred ? -1 : 1;
-  if (a.candidate.group === "used_before" && a.comeback !== b.comeback) return a.comeback ? 1 : -1;
+  if (a.candidate.earnedGroup === "used_before" && a.comeback !== b.comeback) return a.comeback ? 1 : -1;
   if (a.candidate.distanceMiles !== b.candidate.distanceMiles) return a.candidate.distanceMiles - b.candidate.distanceMiles;
   if (a.confidence !== b.confidence) return b.confidence - a.confidence;
   return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
@@ -288,8 +297,8 @@ export function rankRepairShops(input: RankInput): RankResult {
   const candidates = kept.map((e, i) => ({ rank: i + 1, ...e.candidate }));
   return {
     candidates,
-    vouched: candidates.filter((c) => c.group !== "call_first").length,
-    usedBefore: candidates.filter((c) => c.group === "used_before").length,
+    vouched: candidates.filter((c) => c.earnedGroup !== "call_first").length,
+    usedBefore: candidates.filter((c) => c.earnedGroup === "used_before").length,
     excluded,
   };
 }

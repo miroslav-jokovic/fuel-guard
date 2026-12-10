@@ -20,7 +20,8 @@ const PLANNED = 3;
 
 const approvedCase = (over: Partial<BreakdownForIssue> = {}): BreakdownForIssue => ({
   id: CASE,
-  words: "Marker lamp out, left rear — can wait for the next yard visit",
+  name: "Marker lamp out, left rear",
+  description: "Can wait for the next yard visit; driver reports it flickers.",
   componentFleetpalId: "cmpLamp",
   unit: { unitKind: "trailer", vehicleId: null, trailerId: TRAILER },
   priority: "LOW",
@@ -88,22 +89,30 @@ function setup(opts: { breakdown?: BreakdownForIssue; faults?: Fault[]; units?: 
 }
 
 describe("an issue is written from the breakdown case a person approved (D-RW55)", () => {
-  it("writes one issue on the case's unit, in the case's words, component and priority, and records its id", async () => {
+  it("writes one issue on the case's unit, with the approved name, description, component and priority, and records its id", async () => {
     const { fp, store, run } = setup();
     const out = await run();
     expect(out).toEqual({ kind: "done", ids: { issueId: fp.issues[0]!.id }, wrote: ["issue"], approvedBy: APPROVER, approvedVersion: PLANNED });
     expect(fp.issues).toHaveLength(1);
-    expect(fp.issues[0]).toMatchObject({ unit: "UN07", component: "cmpLamp", priority: "LOW", name: approvedCase().words });
-    expect(fp.issues[0]!.description).toContain(fleetpalIssueMarker(CASE));
+    expect(fp.issues[0]).toMatchObject({ unit: "UN07", component: "cmpLamp", priority: "LOW", name: "Marker lamp out, left rear" });
+    expect(fp.issues[0]!.description).toBe(`Can wait for the next yard visit; driver reports it flickers. ${fleetpalIssueMarker(CASE)}`);
     expect(store.acts).toEqual([{ runId: RUN, issueId: fp.issues[0]!.id }]);
   });
 
-  it("cuts the name at FleetPal's 150 and keeps the whole words in the description", async () => {
-    const words = "x".repeat(180);
-    const { fp, run } = setup({ breakdown: approvedCase({ words }) });
+  // Audit 2026-12-09 R#5: the name FleetPal gets is the one a person approved — never cut, never rebuilt.
+  it("sends a 150-character approved name whole, and refuses a longer one rather than cutting it", async () => {
+    const ok = setup({ breakdown: approvedCase({ name: "x".repeat(150) }) });
+    expect((await ok.run()).kind).toBe("done");
+    expect(ok.fp.issues[0]!.name).toBe("x".repeat(150));
+    const long = setup({ breakdown: approvedCase({ name: "x".repeat(151) }) });
+    expect(await long.run()).toEqual({ kind: "refused", reason: "case_name_too_long: 151 characters, FleetPal takes 150" });
+    expect(long.fp.calls).toEqual([]);
+  });
+
+  it("an approved case with no description sends only our marker as the description", async () => {
+    const { fp, run } = setup({ breakdown: approvedCase({ description: "" }) });
     expect((await run()).kind).toBe("done");
-    expect(fp.issues[0]!.name).toHaveLength(150);
-    expect(fp.issues[0]!.description).toContain(words);
+    expect(fp.issues[0]!.description).toBe(fleetpalIssueMarker(CASE));
   });
 
   it("⚠ a run resumed after its own record finds the issue by the case's marker and writes nothing twice", async () => {
@@ -111,11 +120,11 @@ describe("an issue is written from the breakdown case a person approved (D-RW55)
     await run();
     expect(store.current.version).toBe(PLANNED + 1); // the run's own act — not a stale version
     expect(await run()).toMatchObject({ kind: "done", wrote: [], ids: { issueId: fp.issues[0]!.id } });
-    expect(fp.posts("/v1/issues/")).toBe(1);
+    expect(fp.posts("/v1/issues")).toBe(1);
   });
 
   it("⚠ a create that timed out after FleetPal stored it is unconfirmed, and the next run finds it instead of writing again", async () => {
-    const { fp, store, run } = setup({ faults: [{ when: "POST /v1/issues/", kind: "timeout_after_write" }] });
+    const { fp, store, run } = setup({ faults: [{ when: "POST /v1/issues", kind: "timeout_after_write" }] });
     expect((await run()).kind).toBe("unconfirmed");
     expect(store.acts).toEqual([]);
     expect(await run()).toMatchObject({ kind: "done", wrote: [], ids: { issueId: fp.issues[0]!.id } });
@@ -158,7 +167,7 @@ describe("refusing rather than choosing", () => {
   it.each([
     [{ componentFleetpalId: null }, "case_missing_component"],
     [{ priority: null }, "case_missing_priority"],
-    [{ words: "  " }, "case_missing_words"],
+    [{ name: "  " }, "case_missing_name"],
     [{ unit: { unitKind: "trailer" as const, vehicleId: null, trailerId: null } }, "missing_unit"],
   ])("stops on a case missing a fact (%o) before any FleetPal call", async (over, reason) => {
     const { fp, run } = setup({ breakdown: approvedCase(over) });
