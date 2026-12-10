@@ -8,6 +8,7 @@ import { createSupabaseRecorder, expectOrgScoped, type SupabaseRecorder } from "
 import { closeTestServer } from "../../../testing/httpServer.js";
 import { postgrestFixture } from "../../../testing/postgrestFixture.js";
 import { checkRepairStore, draftRepairWorkOrder, recordFleetpalIds, REPAIR_WORK_ORDER_LIST_LIMIT } from "./repairWorkOrders.js";
+import { recordRepairOrderCompleted } from "./repairWorkOrderCompleted.js";
 
 /**
  * `/api/maintenance/repair-work-orders` through the real mount (REPAIR-WORKER-PLAN D-RW24, D-RW25, RW-W2): who
@@ -449,6 +450,28 @@ describe("the doors other lanes write through", () => {
 
     seed({ rpc: { act_on_repair_work_order: { error: { code: "RW006", message: "fleetpal_conflict: work order x already records a different FleetPal work_order_id" } } } });
     expect(await recordFleetpalIds(rec.client as never, ORG, RUN, ORDER, { workOrderId: "fp-wo-2" })).toMatchObject({ refused: true, code: "fleetpal_conflict" });
+  });
+
+  it("recordRepairOrderCompleted completes an in-FleetPal order at its current version as the run", async () => {
+    seed({ orders: [order({ status: "in_fleetpal", fleetpal_work_order_id: "fp-wo-1" })], rpc: { act_on_repair_work_order: { id: ORDER, status: "completed", version: 4 } } });
+    expect(await recordRepairOrderCompleted(rec.client as never, ORG, RUN, ORDER)).toEqual({ id: ORDER, status: "completed", version: 4, completed: true });
+    expect(rpcArgs("act_on_repair_work_order")).toEqual([
+      { p_org: ORG, p_actor: null, p_run: RUN, p_id: ORDER, p_version: 3, p_action: "completed", p_payload: {} },
+    ]);
+    expectOrgScoped(rec, ORG, EXEMPT);
+  });
+
+  it("recordRepairOrderCompleted answers an order already completed as it is and writes nothing", async () => {
+    seed({ orders: [order({ status: "completed", version: 4, fleetpal_work_order_id: "fp-wo-1" })] });
+    expect(await recordRepairOrderCompleted(rec.client as never, ORG, RUN, ORDER)).toEqual({ id: ORDER, status: "completed", version: 4, completed: false });
+    expect(rpcArgs("act_on_repair_work_order")).toEqual([]);
+  });
+
+  it("recordRepairOrderCompleted passes 0737's refusal through and reads another org's order as not found", async () => {
+    seed({ rpc: { act_on_repair_work_order: { error: { code: "RW003", message: "invalid_action: completed not possible on work order approved" } } } });
+    expect(await recordRepairOrderCompleted(rec.client as never, ORG, RUN, ORDER)).toMatchObject({ refused: true, code: "not_allowed" });
+    seed({ orders: [order({ org_id: "0a1b2c3d-4e5f-4a6b-8c7d-000000000000" })] });
+    expect(await recordRepairOrderCompleted(rec.client as never, ORG, RUN, ORDER)).toMatchObject({ refused: true, code: "not_found" });
   });
 
   it("checkRepairStore passes an empty store and our own shop through without reading", async () => {
