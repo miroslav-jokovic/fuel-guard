@@ -110,7 +110,8 @@ ok("a dispatcher linked later (a new hire, or an automatic link) is not read unt
 ok("no unlinked mailbox is handed out for a probe while the list is in force (under the EFS grant it proves nothing)", s.probe_unlinked.length === 0, JSON.stringify(s.probe_unlinked));
 await end(s.cycle_id);
 
-r = await sr(`select mail_gateway_set_mailbox($1, $2, $3, $4::text[], $5) r`, [ORG, U.adm, "tom@carrier.com", ["repair_bills"], null]);
+// Tom is a dispatcher now, so his own address takes broker_mail only (0764: never repair_bills on a dispatcher's).
+r = await sr(`select mail_gateway_set_mailbox($1, $2, $3, $4::text[], $5) r`, [ORG, U.adm, "tom@carrier.com", ["broker_mail"], U.tom]);
 ok("an admin may still ADD a mailbox to the list (their screen is unchanged)", !r.error, JSON.stringify(r));
 r = await sr(`select mail_gateway_set_mailbox($1, $2, $3, $4::text[], $5) r`, [ORG, U.adm, "bills@carrier.com", ["repair_bills"], null]);
 s = await begin();

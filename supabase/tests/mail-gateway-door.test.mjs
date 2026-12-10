@@ -71,7 +71,9 @@ for (const f of MIGRATIONS) {
 }
 
 const DOOR = ["mailgw_begin_cycle", "mailgw_save_cursor", "mailgw_record_messages", "mailgw_mark_threads", "mailgw_record_probe", "mailgw_end_cycle",
-  "mailgw_claim_drafts", "mailgw_complete_draft", "mailgw_record_attachment"];
+  "mailgw_claim_drafts", "mailgw_complete_draft", "mailgw_record_attachment",
+  // 0764 (lane M, MAIN Q2): the gateway reports a repair-bill file whose store timed out; the third skips it.
+  "mailgw_note_attachment_skip"];
 
 // ── 1. the login itself ──────────────────────────────────────────────────────────────────────────
 console.log("\nthe role");
@@ -87,7 +89,7 @@ const memberOf = await all(`select r.rolname from pg_auth_members am join pg_rol
                              join pg_roles m on m.oid = am.member where m.rolname = 'mail_gateway'`);
 ok("member of no role (it holds only what PUBLIC holds, plus its own grants)", memberOf.length === 0, JSON.stringify(memberOf));
 
-// ── 2. the door: exactly nine functions, no table ─────────────────────────────────────────────────
+// ── 2. the door: exactly ten functions, no table ─────────────────────────────────────────────────
 console.log("\nthe door, walked from the catalog");
 const fns = await all(`select p.oid, p.proname, p.prosecdef from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                         where n.nspname = 'public' and p.prokind in ('f', 'p')`);
@@ -99,7 +101,7 @@ for (const f of fns) {
 const trig = new Set((await all(`select p.oid from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                                     where n.nspname = 'public' and p.prorettype = 'trigger'::regtype`)).map((r) => r.oid));
 const reachableDefiner = reachable.filter((f) => f.prosecdef && !trig.has(f.oid)).map((f) => f.proname).sort();
-ok("the callable SECURITY DEFINER functions mail_gateway can execute are exactly the nine door functions",
+ok("the callable SECURITY DEFINER functions mail_gateway can execute are exactly the ten door functions",
   JSON.stringify(reachableDefiner) === JSON.stringify([...DOOR].sort()), `got ${JSON.stringify(reachableDefiner)}`);
 // Trigger functions created before 0412 still carry PUBLIC execute; Postgres refuses to call one
 // directly, which is the only reason they may stay reachable. Proved by calling one.
