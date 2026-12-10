@@ -36,6 +36,7 @@ import {
   type RepairWorkOrderRefusal,
 } from "./repairWorkOrders.js";
 import { searchRepairStores } from "./repairStoreSearch.js";
+import { readOrderRunTimeline } from "./orderRuns.js";
 
 /**
  * `/api/maintenance/repair-work-orders` — the 360 repair work orders on the Open work orders page
@@ -98,6 +99,21 @@ export function repairWorkOrdersRouter(): Router {
         return;
       }
       const body: RepairStoreSearchResponse = { stores: await searchRepairStores(adminOf(req), req.auth!.orgId!, parsed.data.q) };
+      res.json(body);
+    }),
+  );
+
+  // What the worker did with one order (D-RW66 (c)): read-only, on the page's own gate like the list it explains.
+  router.get(
+    "/:id/run",
+    asyncHandler(async (req, res) => {
+      const id = orderId(req, res);
+      if (!id) return;
+      const body = await readOrderRunTimeline(adminOf(req), req.auth!.orgId!, id);
+      if (!body) {
+        res.status(404).json(apiError("not_found", "No worker has run on this work order"));
+        return;
+      }
       res.json(body);
     }),
   );
