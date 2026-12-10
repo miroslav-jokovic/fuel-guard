@@ -207,6 +207,24 @@ describe("repair_work_orders on the engine (RW-W4)", () => {
     expect(h.store.runs).toEqual([]);
   });
 
+  it("D-RW62: a run Shadow used up (only would_act, then attempts_exhausted) is started again once switched on, and the order is carried", async () => {
+    const h = harness("watch");
+    h.orders.set(ORDER, order("approved", { version: 4 }));
+    for (let i = 0; i < 12; i++) await h.tick(60);
+    expect(h.store.runs.map((r) => r.state)).toEqual(["held"]);
+    expect(h.acts("would_act").length).toBeGreaterThanOrEqual(1);
+    expect(h.calls).toEqual([]);
+    // Still in Shadow, the used-up run stays ended: Shadow alone never restarts what it has finished with.
+    await h.tick(60);
+    expect(h.store.runs).toHaveLength(1);
+
+    h.store.switches.playbookMode = "act";
+    for (let i = 0; i < 4; i++) await h.tick(15);
+    expect(h.store.runs.map((r) => r.state)).toEqual(["held", "resolved"]);
+    expect(h.calls).toEqual([{ repairWorkOrderId: ORDER, version: 4, runId: h.store.runs[1]!.id }]);
+    expect(h.orders.get(ORDER)!.status).toBe("in_fleetpal");
+  });
+
   it("with lane F's registry entry (RW-F1) an approved order's run in Shadow records one would_act and waits for its recheck, against the shipped ACTION_REGISTRY", async () => {
     // Was "without lane F's registry entry … fails undeclared_action" — true until RW-F1 registered
     // `fleetpal.open_work_order` (D-RW41). Shadow (`watch`) records what it would do and the run then waits
