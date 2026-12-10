@@ -42,7 +42,9 @@ const lower = (a: OpsMode, b: OpsMode): OpsMode => (OPS_MODE_RANK[a] <= OPS_MODE
  *
  * `vehicleId` null (an org-level subject — a connector, a card) skips 3 and 4: pilot and holdout are lists of
  * vehicles, and treating "no vehicle" as "not in the pilot" would silently keep every non-vehicle playbook
- * in `watch` forever.
+ * in `watch` forever. EXCEPT a driver-facing action (`driverFacing`): with no vehicle it is at most `watch`
+ * (D-RW65, REPAIR-WORKER-PLAN §4e; lane R's audit R#1 — a trailer case texting the hauling truck's driver at the
+ * org's full mode, outside the pilot, was the fail-open this closes).
  *
  * Changing 4 changes nothing that runs today: no org has a playbook above `watch` (every promotion out of
  * Watch was refused `evidence_not_recorded` until ORC-K5), and in `watch` the pilot list is never read.
@@ -56,6 +58,12 @@ export interface ModeInputs {
   pilotAll?: boolean;
   vehicleId: string | null;
   actionRisk: ActionRisk;
+  /**
+   * The action reaches a driver (it names one). With no vehicle to read the pilot and holdout lists for, such an
+   * action is at most `watch` (D-RW65): the lists are lists of vehicles, and a driver-facing action outside them
+   * must fail closed. Absent = false, so org-level actions (a connector, a card, a FleetPal write) are unchanged.
+   */
+  driverFacing?: boolean;
 }
 
 export function effectiveMode(i: ModeInputs): OpsMode {
@@ -64,7 +72,7 @@ export function effectiveMode(i: ModeInputs): OpsMode {
   if (i.vehicleId !== null) {
     if (i.holdoutVehicleIds.includes(i.vehicleId)) mode = lower(mode, "watch");
     else if (!i.pilotAll && !i.pilotVehicleIds.includes(i.vehicleId)) mode = lower(mode, "watch");
-  }
+  } else if (i.driverFacing) mode = lower(mode, "watch");
   return lower(mode, modeCeilingForRisk(i.actionRisk));
 }
 
