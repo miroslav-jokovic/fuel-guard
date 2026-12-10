@@ -265,7 +265,10 @@ async function main(): Promise<void> {
   else throw new Error("usage: orc:broker-mail-corpus -- export|confirm|score|push|pull [options] (see the file's header)");
 }
 
-main().catch((e) => {
-  console.error(e instanceof Error ? e.message : e);
-  process.exit(1);
-});
+// Only when run as the script: the server build's import check imports every module, and must not run a command.
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  main().catch((e) => {
+    console.error(e instanceof Error ? e.message : e);
+    process.exit(1);
+  });
+}
