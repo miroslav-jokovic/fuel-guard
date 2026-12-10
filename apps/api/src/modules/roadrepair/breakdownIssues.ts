@@ -116,3 +116,27 @@ export async function approveBreakdownIssue(
   }
   return data as { id: string; status: BreakdownSummary["status"]; version: number };
 }
+
+/**
+ * RW-R3b: the road worker proposes the FleetPal issue on a `can_wait` case (0753 `propose_breakdown_issue`), as
+ * `policy` for run `runId`, at the version the run decided on. 0753 checks the run is this org's, the case is open at
+ * that version with no proposal yet, and the values (name 1–150, description ≤ 1000, priority, component). Refusals
+ * are answers; anything else is a fault and throws.
+ */
+export async function proposeBreakdownIssue(
+  admin: SupabaseClient,
+  orgId: string,
+  policy: string,
+  runId: string,
+  breakdownId: string,
+  version: number,
+  issue: { name: string; description: string; priority: string; component: string },
+): Promise<{ id: string; status: BreakdownSummary["status"]; version: number } | BreakdownFailure> {
+  const { data, error } = await admin.rpc("propose_breakdown_issue", { p_org: orgId, p_policy: policy, p_run: runId, p_id: breakdownId, p_version: version, p_issue: issue });
+  if (error) {
+    const known = error.code ? BREAKDOWN_ERRORS[error.code] : undefined;
+    if (known) return known;
+    throw new Error(`propose_breakdown_issue failed: ${error.message ?? "no answer"}`);
+  }
+  return data as { id: string; status: BreakdownSummary["status"]; version: number };
+}
