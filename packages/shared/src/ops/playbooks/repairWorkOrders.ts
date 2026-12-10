@@ -42,6 +42,13 @@ import { definePlaybook, type OpsGateResult } from "../playbookContract.js";
 /** Lane F's composite action (RW-F1, `fleetpalWriteContract.ts`); the registry entry is theirs. */
 export const FLEETPAL_OPEN_WORK_ORDER_ACTION = "fleetpal.open_work_order";
 
+/**
+ * A run's subject and its source are both the 360 order (`repair_work_orders.id`). Declared here, beside the playbook,
+ * because two modules ask by it: the runtime that starts runs (orchestration) and Open work orders, which reads an
+ * order's newest run to show it "Stuck — not in FleetPal" (D-RW66) — and `maintenance` may not import orchestration.
+ */
+export const REPAIR_WORK_ORDER_SUBJECT_KIND = "repair_work_order";
+
 export const REPAIR_WORK_ORDERS_HOLDS = ["awaiting_approval", "not_submitted"] as const;
 export type RepairWorkOrdersHold = (typeof REPAIR_WORK_ORDERS_HOLDS)[number];
 

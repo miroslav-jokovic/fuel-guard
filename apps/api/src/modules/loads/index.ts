@@ -34,6 +34,9 @@ export { readLoadCharges } from "./loadCharges.js";
 export { readTruckLoadSpans } from "./truckLoadSpans.js";
 // Each truck's current and next load, for the dispatch board (DISPATCH-BOARD-PLAN DB4).
 export { readTruckLoadPlans, type TruckLoadPlan } from "./truckLoadPlanReads.js";
+// Our own open loads with no truck, listed by the board's own "uncovered" rule — what the board only counts; the
+// list the dispatch workers' `source_own` reads (DISPATCH-WORKERS-PLAN E49, DSW-S2a).
+export { listUncoveredLoads, type UncoveredLoad, type UncoveredStop } from "./uncoveredLoads.js";
 // Pickups that actually happened since an instant, with who was on the load: the evidence that a
 // driver marked home has gone back to work (HOME-TIME-PLAN D-HT6).
 export { readDriverPickupsSince, type DriverPickup } from "./driverPickups.js";

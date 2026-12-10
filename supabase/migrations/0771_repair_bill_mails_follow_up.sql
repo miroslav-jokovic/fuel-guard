@@ -1,4 +1,4 @@
--- RW-B (REPAIR-WORKER-PLAN; lane B audit finding B#3, MAIN ruling 2026-12-10 Q1, migration 0765 reserved for lane B):
+-- RW-B (REPAIR-WORKER-PLAN; lane B audit finding B#3, MAIN ruling 2026-12-10 Q1, migration 0771 reserved for lane B):
 -- a bill the worker hands to a person names the Follow-ups case it went to, so the desk can list every bill on that
 -- case — one line per bill, with its reason, file, invoice and amount — instead of one detail the next bill overwrites.
 --
@@ -43,7 +43,7 @@ alter table public.repair_bill_mails add constraint repair_bill_mails_follow_up_
   check (follow_up_id is null or state = 'handed_off');
 
 comment on column public.repair_bill_mails.follow_up_id is
-  '0765 (lane B audit B#3): the Follow-ups case this row''s hand-off went to, from the open_case action''s caseId; written with the handed_off settle, final after it, null otherwise. The desk lists every row naming a case.';
+  '0771 (lane B audit B#3): the Follow-ups case this row''s hand-off went to, from the open_case action''s caseId; written with the handed_off settle, final after it, null otherwise. The desk lists every row naming a case.';
 
 create index if not exists repair_bill_mails_follow_up_idx
   on public.repair_bill_mails (org_id, follow_up_id) where follow_up_id is not null;

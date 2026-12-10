@@ -9,6 +9,7 @@
 // runner fails `no_playbook`. Lane F's `fleetpal.open_work_order` is declared (RW-F1) and its executor registered.
 import {
   FLEETPAL_OPEN_WORK_ORDER_ACTION,
+  REPAIR_WORK_ORDER_SUBJECT_KIND,
   fleetpalMissing,
   repairWorkOrderNeedsFleetpal,
   repairWorkOrdersPlaybook,
@@ -20,9 +21,9 @@ import type { OpsPlannedAction, OpsRunRow, OpsStore, PlaybookRuntime } from "../
 import type { RepairWorkOrderState } from "../../../modules/maintenance/index.js";
 import { startSourceRuns, type LiveSource } from "../sourceRuns.js";
 
-/** A run's signal and its subject are both the 360 order (`repair_work_orders.id`). */
+/** A run's signal and its subject are both the 360 order (`repair_work_orders.id`); the subject kind is shared's (D-RW66). */
 export const REPAIR_WORK_ORDER_SOURCE_KIND = "repair_work_order";
-export const REPAIR_WORK_ORDER_SUBJECT_KIND = "repair_work_order";
+export { REPAIR_WORK_ORDER_SUBJECT_KIND };
 
 /**
  * Runs per order: an order sent back for approval by a bill above its approved amount (Q-RW13) is started again, and
