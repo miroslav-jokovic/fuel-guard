@@ -116,6 +116,28 @@ for (const [name, viewport] of [["desk", { width: 1440, height: 900 }], ["phone"
       expect(stub.unstubbed).toEqual([]);
     });
 
+    test("Stuck — not in FleetPal: an approved order whose worker stopped says why and opens the run (D-RW66)", async ({ page }) => {
+      const stub = await stubRepairWorkOrders(page);
+      await page.goto("/shop/work-orders");
+      const stuck = page.getByRole("region", { name: "Stuck — not in FleetPal" });
+      await expect(stuck.getByRole("listitem")).toHaveCount(1);
+      await expect(stuck).toContainText("Truck 731");
+      await expect(stuck).toContainText("Held — Ran out of attempts");
+      await noSideways(page);
+      await shot(page, `${name}-stuck`);
+
+      await stuck.getByRole("button", { name: /Truck 731/ }).click();
+      const drawer = page.getByRole("dialog");
+      await expect(drawer).toContainText("Why Truck 731's work order is not in FleetPal");
+      await expect(drawer.getByRole("listitem")).toHaveCount(1);
+      await expect(drawer).toContainText("(×3)");
+      await expect(page).toHaveURL(/rwr=10000000-0000-4000-8000-000000000005/);
+      await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+      await shot(page, `${name}-run-drawer`);
+      expect(stub.calls, "read-only: nothing is written").toEqual([]);
+      expect(stub.unstubbed).toEqual([]);
+    });
+
     test("Needs details: Cancel sends without a reason when none is given", async ({ page }) => {
       const stub = await stubRepairWorkOrders(page);
       await page.goto("/shop/work-orders?rwo=10000000-0000-4000-8000-000000000004");
