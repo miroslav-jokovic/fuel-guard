@@ -150,7 +150,7 @@ ok("⚠ an open row cannot be turned into a duplicate later", (await upd(open.id
 ok("the run id is set once the run opens", (await upd(open.id, "run_id=gen_random_uuid()")) === null);
 
 <<<<<<< HEAD
-// ── 0771: a hand-off names the Follow-ups case it went to ─────────────────────────────────────────────
+// ── 0770: a hand-off names the Follow-ups case it went to ─────────────────────────────────────────────
 const followUp = async (org) => (await one(
   `insert into follow_ups (org_id, rule_key, category, severity, subject_kind, subject_samsara_id, first_at, last_at)
    values ($1, 'play:repair_bills', 'maintenance', 'normal', 'truck', 'unit-1', now(), now()) returning id`, [org])).id;
@@ -171,7 +171,7 @@ ok("a second bill on the same case names the same case",
 ok("⚠ the case a settled bill went to cannot change", (await upd(billA.id, "follow_up_id=null")) === "RB002");
 const onCase = await one(`select count(*)::int n from repair_bill_mails where org_id=$1 and follow_up_id=$2`, [ORG, CASE]);
 ok("the desk reads one line per bill on the case, neither overwriting the other", onCase.n === 2, JSON.stringify(onCase));
-ok("a hand-off without a case still settles (rows before 0771, or no case id recorded)",
+ok("a hand-off without a case still settles (rows before 0770, or no case id recorded)",
   (await one(`select follow_up_id from repair_bill_mails where id=$1`, [second.id])).follow_up_id === null);
 =======
 // ── 0761: a file intake refused is recorded without a source, and only ever ends with a person ────────
