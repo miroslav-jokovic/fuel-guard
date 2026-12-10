@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { FleetpalClient } from "./client.js";
-import { clearComponentCache, componentCodes, describeComponents } from "./vmrs.js";
+import { clearComponentCache, COMPONENT_SEARCH_LIMIT, componentCodes, describeComponents, searchComponents } from "./vmrs.js";
 
 /**
  * F9c — component ids resolved to words, live, and forgotten (D-FP8).
@@ -95,5 +95,47 @@ describe("componentCodes — for the roadside repair pass, which stores what it 
   it("⚠ THROWS on an outage, where describeComponents answers null — a blank would be written as a reading", async () => {
     const { client } = vendor({ hovDtcRc: { status: 503 } });
     await expect(componentCodes(client, "org-1", ["hovDtcRc"])).rejects.toThrow();
+  });
+});
+
+describe("searchComponents — the job line's component picker (BOARD YELLOW orders-v 2, D-FP8)", () => {
+  /** A FleetPal that answers the list search with `rows`, recording every url it is asked. */
+  function lister(rows: ReturnType<typeof node>[], status = 200) {
+    const urls: string[] = [];
+    const fetchImpl = (async (url: string) => {
+      urls.push(String(url));
+      const body = status === 200 ? { count: rows.length, next: null, previous: null, results: rows } : { detail: "down" };
+      return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    return { client: new FleetpalClient({ apiKey: "k", baseUrl: "https://openapi.fleetpal.io", fetchImpl, maxRetries: 0 }), urls };
+  }
+
+  it("asks FleetPal's own search once, one page, and answers id, code, words and level", async () => {
+    const { client, urls } = lister([node("SVQX9Nc4", "013-001-001", "BRAKE SHOE")]);
+    expect(await searchComponents(client, "org-1", "  brake shoe ")).toEqual([{ id: "SVQX9Nc4", code: "013-001-001", description: "BRAKE SHOE", level: 3 }]);
+    expect(urls).toHaveLength(1);
+    const asked = new URL(urls[0]!);
+    expect(asked.pathname).toBe("/v1/vmrs-components/");
+    expect(asked.searchParams.get("search")).toBe("brake shoe");
+    expect(asked.searchParams.get("limit")).toBe(String(COMPONENT_SEARCH_LIMIT));
+  });
+
+  it("asks nothing for fewer than two letters", async () => {
+    const { client, urls } = lister([]);
+    expect(await searchComponents(client, "org-1", " b ")).toEqual([]);
+    expect(urls).toEqual([]);
+  });
+
+  it("the picked component's label then needs no second request", async () => {
+    const { client } = lister([node("SVQX9Nc4", "013-001-001", "BRAKE SHOE")]);
+    await searchComponents(client, "org-1", "brake");
+    const after = vendor({});
+    expect((await describeComponents(after.client, "org-1", ["SVQX9Nc4"])).get("SVQX9Nc4")).toEqual({ code: "013-001-001", description: "BRAKE SHOE" });
+    expect(after.asked).toEqual([]);
+  });
+
+  it("⚠ throws on an outage instead of answering an empty list: 'nothing matches' and 'FleetPal is down' must differ", async () => {
+    const { client } = lister([], 503);
+    await expect(searchComponents(client, "org-1", "brake")).rejects.toThrow();
   });
 });

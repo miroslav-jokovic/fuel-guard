@@ -155,3 +155,23 @@ export const fleetpalWebhookSubscriptionCreatedSchema = z.looseObject({
 });
 
 export * from "./fleetpal/units.js";
+
+/**
+ * `GET /api/maintenance/fleetpal/components?q=` — the component picker on a 360 repair work order's job line
+ * (BOARD YELLOW orders-v 2, lane W's W#7 picker). Read live from FleetPal's `/v1/vmrs-components` on every search and
+ * NEVER stored (D-FP8: the words are licensed TMC material). `id` is what a job line keeps (`componentFleetpalId`,
+ * D-RW10); `code` and `description` are shown, and only `code` may ever be written down.
+ */
+export const fleetpalComponentSearchQuerySchema = z.object({ q: z.string().trim().min(2).max(80) });
+export interface FleetpalComponentChoice {
+  id: string;
+  code: string;
+  description: string;
+  /** 0 group · 1 system · 2 assembly · 3 component. */
+  level: number;
+}
+/** `connected: false` = the org has no switched-on FleetPal key, so there is nothing to search (not an error). */
+export interface FleetpalComponentSearchResponse {
+  connected: boolean;
+  components: FleetpalComponentChoice[];
+}
