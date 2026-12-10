@@ -24,6 +24,13 @@ export interface OpsPlannedAction {
   request: Record<string, unknown>;
   /** Who receives it, for the per-driver limit (D-ORC11); null for an action on no driver. */
   driverId: string | null;
+  /**
+   * The vehicle whose pilot and holdout lists govern THIS action, read when the run plans it (D-RW65): e.g. a
+   * trailer case's text goes to the hauling truck's driver, so the truck is the vehicle. Absent = the run's own
+   * vehicle (every playbook before D-RW65). `null` = no vehicle known — a driver-facing action is then only
+   * watched (`effectiveMode`'s `driverFacing`).
+   */
+  pilotVehicleId?: string | null;
 }
 
 /**

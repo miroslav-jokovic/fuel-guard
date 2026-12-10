@@ -42,6 +42,13 @@ describe("effectiveMode (D-ORC11)", () => {
     expect(effectiveMode({ ...i, vehicleId: "v-other" })).toBe("watch");
   });
 
+  it("⚠ a driver-facing action with no vehicle is at most watch, whatever the org's mode or pilot: all (D-RW65)", () => {
+    expect(effectiveMode({ ...base, vehicleId: null, driverFacing: true, pilotAll: true })).toBe("watch");
+    expect(effectiveMode({ ...base, vehicleId: null, driverFacing: false })).toBe("act");
+    expect(effectiveMode({ ...base, vehicleId: null })).toBe("act");
+    expect(effectiveMode({ ...base, vehicleId: null, driverFacing: true, orgMode: "off" })).toBe("off");
+  });
+
   it("a holdout vehicle is at most watch, even when it is also on the pilot list", () => {
     expect(effectiveMode({ ...base, pilotVehicleIds: ["v-pilot"], holdoutVehicleIds: ["v-pilot"] })).toBe("watch");
   });
