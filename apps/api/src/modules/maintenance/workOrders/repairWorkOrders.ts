@@ -14,6 +14,7 @@ import {
 import { labelOf, memberLabels } from "../../../lib/memberLabels.js";
 import { readRepairVendorLocations, type RepairVendorLocation } from "../../fleetpal/index.js";
 import { getEquipmentIdentities } from "../../roster/index.js";
+import { readOrderRuns } from "./orderRuns.js";
 
 /**
  * The 360 repair work order's service (REPAIR-WORKER-PLAN D-RW24, RW-W2): the list the Open work orders page
@@ -153,11 +154,12 @@ async function toDtos(admin: SupabaseClient, orgId: string, rows: readonly Row[]
   if (rows.length === 0) return [];
   const truckIds = rows.flatMap((r) => (r.vehicle_id ? [r.vehicle_id] : []));
   const trailerIds = rows.flatMap((r) => (r.trailer_id ? [r.trailer_id] : []));
-  const [trucks, trailers, stores, people] = await Promise.all([
+  const [trucks, trailers, stores, people, runs] = await Promise.all([
     getEquipmentIdentities(admin, orgId, "tractor", truckIds),
     getEquipmentIdentities(admin, orgId, "trailer", trailerIds),
     rows.some((r) => r.fleetpal_vendor_location_id) ? readRepairVendorLocations(admin, orgId) : Promise.resolve([]),
     memberLabels(admin, orgId, rows.flatMap((r) => [r.drafted_by_user, r.approved_by]).filter((id): id is string => !!id)),
+    readOrderRuns(admin, orgId, rows),
   ]);
   const unitNumber = (map: typeof trucks, id: string | null) => (id && map instanceof Map ? (map.get(id)?.unitNumber ?? null) : null);
   const store = new Map(stores.map((s) => [s.fleetpalId, s]));
@@ -201,6 +203,7 @@ async function toDtos(admin: SupabaseClient, orgId: string, rows: readonly Row[]
       approvedAt: r.approved_at,
       approvedBy: r.approved_by ? labelOf(people.get(r.approved_by)) : null,
       fleetpalWorkOrderId: r.fleetpal_work_order_id,
+      fleetpalRun: runs.get(r.id) ?? null,
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     };
