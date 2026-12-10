@@ -774,6 +774,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/maintenance/defects` | `section(maintenance/view)` | within its scopes |
 | GET | `/api/maintenance/fleetpal-cleanup` | `section(maintenance/view)` | within its scopes |
 | GET | `/api/maintenance/fleetpal-work-orders/:fleetpalId` | `section(maintenance/view)` | within its scopes |
+| GET | `/api/maintenance/fleetpal/components/` | `section(maintenance/view)` | within its scopes |
 | GET | `/api/maintenance/fleetpal/coverage` | `section(maintenance/view)` | within its scopes |
 | GET | `/api/maintenance/fleetpal/rollup` | `section(maintenance/view)` | within its scopes |
 | GET | `/api/maintenance/fleetpal/units` | `section(maintenance/view)` | within its scopes |

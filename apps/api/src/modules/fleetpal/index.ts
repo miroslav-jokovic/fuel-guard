@@ -88,8 +88,8 @@ export { readWorkOrderDetail, readWorkOrderRecords, type WorkOrderKey, type Work
 export { countWorkOrderInvoices } from "./workOrderInvoiceCounts.js";
 export { downloadInvoiceFiles, fetchInvoiceFile, listWorkOrderFiles, readWorkOrderInvoiceIds, type DownloadedInvoiceFile, type InvoiceFileResult } from "./invoiceFiles.js";
 export { findPurchaseOrders, purchaseOrderRefs, PURCHASE_ORDER_CHOICES_MAX } from "./purchaseOrderRefs.js";
-export { describeComponents, clearComponentCache, type ComponentLabel } from "./vmrs.js";
-export { readComponentCodes } from "./componentCodes.js";
+export { describeComponents, clearComponentCache, searchComponents, type ComponentLabel } from "./vmrs.js";
+export { readComponentCodes, readComponentSearch } from "./componentCodes.js";
 // REPAIR-WORKER-PLAN RW-B0 (lane B): the repair-bill replay corpus — outside invoices beside what a person typed.
 export { readBillCorpus, openBillCorpusSource, type BillCorpusRow, type BillCorpusJob } from "./bills/corpusReads.js";
 // REPAIR-SEARCH-PLAN RS2b: the repair stores the breakdown search builds its shop list from.

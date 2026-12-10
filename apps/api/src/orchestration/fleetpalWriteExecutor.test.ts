@@ -68,6 +68,7 @@ describe("the executors", () => {
       read: async (org, id) => (org === ORG && id === ID ? full(status, o.order) : null),
       readApproval: async (org, id) => (org === ORG && id === ID ? { approvedBy: APPROVER, version, recordedByRun: 0 } : null),
       recordFleetpalIds: async () => { throw new Error("Shadow must not record"); },
+      recordCompleted: async () => { throw new Error("Shadow must not record"); },
     },
     billFiles: { read: async () => (o.file === false ? null : { bytes: new Uint8Array([1]), filename: "f", contentType: "application/pdf" }) },
     writerFor: async () => (connected ? ({} as never) : null),
