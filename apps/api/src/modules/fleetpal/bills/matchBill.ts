@@ -1,4 +1,4 @@
-import { foldUnitNumber, normaliseVin, type RepairBill } from "@silvicom/shared";
+import { foldUnitNumber, normaliseVin, REPAIR_BILL_MATCH_HAND_OFF_REASONS, type RepairBill } from "@silvicom/shared";
 import { vinCheckDigitHolds } from "./vinCheckDigit.js";
 
 /**
@@ -80,18 +80,8 @@ export interface BillMatchSources {
   ourNumbers(printed: readonly string[]): Promise<ReadonlySet<string>>;
 }
 
-export const BILL_HAND_OFF_REASONS = [
-  "no_store",
-  "two_stores",
-  "store_conflict",
-  "no_bill_number",
-  "no_unit",
-  "two_units",
-  "vin_not_in_fleet",
-  "two_open_work_orders",
-  "printed_number_elsewhere",
-  "nothing_open",
-] as const;
+/** The matcher's reasons — defined in shared beside their desk words (`repairBillCaseContract.ts`), read from there. */
+export const BILL_HAND_OFF_REASONS = REPAIR_BILL_MATCH_HAND_OFF_REASONS;
 export type BillHandOffReason = (typeof BILL_HAND_OFF_REASONS)[number];
 
 export type StoreRung = "store_number" | "phone" | "street_zip";

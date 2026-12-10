@@ -26,6 +26,7 @@ const detail: FollowUpDetail = {
   actions: [],
   history: [],
   communications: [],
+  bills: [],
   run: null,
   holdLabels: {},
 };

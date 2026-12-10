@@ -248,6 +248,10 @@ const API_ALLOW = new Set([
   // the engine's tables, read only through lane K's readers in ops' index (`readRunsForCases`,
   // `readRunTimeline`, `readPlaybookEscalation`, ORC-K4a; D-ARC3). ops imports nothing of followups'.
   "followups -> ops",
+  // A `play:repair_bills` case's drawer lists every bill handed to it and opens each one's file (lane B audit B#3,
+  // MAIN ruling 2026-12-10 Q1, migration 0770). The bills ledger is fleetpal's table, read only through
+  // `readCaseBills` / `readCaseBillFile` in fleetpal's index. fleetpal imports nothing of followups'.
+  "followups -> fleetpal",
   // The measure week's report (§8) asks one question per matched load — is its McLeod dispatcher the
   // mailbox's owner? — and `tms_dispatchers` is mcleod's RAW table, so the answer comes through
   // `readFleetDispatchers` in mcleod's index, the same door loads and medstop use. mcleod imports
