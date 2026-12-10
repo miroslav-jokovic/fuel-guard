@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { recordId } from "./recordId.js";
+import type { OpsRunState } from "./ops/runState.js";
+import type { OpsRunTimeline } from "./ops/runTimeline.js";
 
 /**
  * The 360 repair work order (REPAIR-WORKER-PLAN D-RW24, RW-W2) — drafted in 360 by the `repair_bills` worker
@@ -208,8 +210,38 @@ export interface RepairWorkOrderDto {
   approvedAt: string | null;
   approvedBy: string | null;
   fleetpalWorkOrderId: string | null;
+  /**
+   * The newest `repair_work_orders` run on an `approved` or `in_fleetpal` order (D-RW66), null on any other order or
+   * when none has started. A run that ended without carrying the order puts it under "Stuck — not in FleetPal".
+   */
+  fleetpalRun: RepairWorkOrderRunDto | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/** One order's newest worker run, as ops' `readLatestRunsBySubject` reads it (D-RW66). */
+export interface RepairWorkOrderRunDto {
+  runId: string;
+  state: OpsRunState;
+  /** Why it ended `held`, `failed` or `cancelled`; null while open or once resolved. */
+  reason: string | null;
+  updatedAt: string;
+}
+
+/**
+ * The run states that leave an order the worker was to carry to FleetPal NOT carried (D-RW66): it gave up (`held`), it
+ * broke (`failed`), or a switch or a person stopped it (`cancelled`). An open run is still working; a `resolved` one
+ * carried it.
+ */
+export const REPAIR_WORK_ORDER_STUCK_RUN_STATES: readonly OpsRunState[] = ["held", "failed", "cancelled"];
+export const isRepairWorkOrderStuck = (o: Pick<RepairWorkOrderDto, "status" | "fleetpalRun">): boolean =>
+  (o.status === "approved" || o.status === "in_fleetpal") && !!o.fleetpalRun && REPAIR_WORK_ORDER_STUCK_RUN_STATES.includes(o.fleetpalRun.state);
+
+/** `GET /api/maintenance/repair-work-orders/:id/run` — that order's own newest run, read-only (D-RW66 (c)). */
+export interface RepairWorkOrderRunResponse {
+  timeline: OpsRunTimeline;
+  /** The playbook's own words for its holds (`repairWorkOrdersPlaybook.holdLabels`). */
+  holdLabels: Record<string, string>;
 }
 
 export interface RepairWorkOrderListResponse {
