@@ -35,7 +35,8 @@ vi.mock("@/composables/useWorkOrder", async () => {
 // RW-W2: the tab's "Waiting for approval" section reads 360's own orders; none wait here, so it stays hidden.
 vi.mock("@/features/maintenance/useRepairWorkOrders", async () => {
   const { ref: r } = await import("vue");
-  return { useRepairWorkOrdersQuery: () => ({ data: r([]), isLoading: r(false), isError: r(false), refetch: vi.fn() }) };
+  const none = () => ({ data: r([]), isLoading: r(false), isError: r(false), refetch: vi.fn() });
+  return { useRepairWorkOrdersQuery: none, useRepairCanWaitQuery: none };
 });
 vi.mock("@/composables/useOrgTimezone", () => ({
   useOrgTimezone: () => ({ zone: computed(() => "America/Chicago"), isResolved: computed(() => true) }),
