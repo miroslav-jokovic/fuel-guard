@@ -20,10 +20,15 @@
 //
 // ── WHICH VEHICLE A SIGNAL'S MODE IS JUDGED ON ───────────────────────────────────────────────────────────────
 // The pilot and holdout lists are lists of trucks (D-ORC34). A truck signal is judged on the truck. A trailer
-// signal is judged on the truck it is paired with now (`trailers.assigned_vehicle_id`, as the tire worker's lamp
-// names its truck). A trailer paired with no truck is judged on the trailer's own id, which no truck list holds,
-// so only the owner's explicit fleet-wide act (`pilotAll`) reaches it — never `effectiveMode`'s "no vehicle"
-// rule, which would skip the pilot list altogether and act on every unpaired trailer.
+// signal is judged on its HAULING truck — the truck on the load McLeod puts the trailer on (`readTrailersOnLoads`,
+// TRAILER-LINK D-TL2's pairing) — the one rule for every trailer in lane R (audit R#4, MAIN's ruling 2026-12-09):
+// both detectors here and the worker's gather (`gather.ts`, whose driver and position are that truck's) read the
+// same pairing, so the truck whose pilot status let a case open is the truck whose driver the worker texts. The GPS
+// pairing (`trailers.assigned_vehicle_id`) is NOT read: it was stale on 11 of 88 trailers (tires/world.ts, 12-04).
+// A trailer on no hauled load is judged on its own id, which no truck list holds, so only the owner's explicit
+// fleet-wide act (`pilotAll`) reaches it — never `effectiveMode`'s "no vehicle" rule, which would skip the pilot
+// list altogether and act on every trailer in the yard. The loads are read once per pass, and only when a trailer
+// signal is there to judge.
 //
 // Every read is org-scoped (the readers it is handed are: `listActiveWarnings`, `readSamsaraSubjects`); the API
 // reads with the service role, which bypasses RLS.
@@ -71,8 +76,10 @@ export interface RepairsDetectorDeps {
   /** Samsara ids → the roster's rows (`readSamsaraSubjects`). */
   readUnits(orgId: string, ids: { vehicleSamsaraIds: string[]; trailerSamsaraIds: string[] }): Promise<{
     trucksBySamsaraId: ReadonlyMap<string, { id: string }>;
-    trailersBySamsaraId: ReadonlyMap<string, { id: string; vehicleId: string | null }>;
+    trailersBySamsaraId: ReadonlyMap<string, { id: string }>;
   }>;
+  /** Trailer id → the truck hauling it now (loads' `readTrailersOnLoads`); a trailer on no hauled load is absent. */
+  readHaulingTrucks(orgId: string): Promise<ReadonlyMap<string, string>>;
   /** The detectors' door, roadrepair's `openBreakdownAsPolicy` (0740 + 0746, D-RW39). */
   openFromSignal(orgId: string, policy: string, input: BreakdownSignalInput): Promise<BreakdownSignalResult | BreakdownSignalRefusal>;
 }
@@ -113,6 +120,19 @@ export function modeOfUnit(sw: OpsSwitches): ((judgedOn: string) => OpsMode) | n
     });
 }
 
+/**
+ * The vehicle a unit's mode is judged on (header, "which vehicle"): a truck is its own; a trailer is its hauling
+ * truck's, or — hauled by none — its own id, which only `pilotAll` reaches. `hauling` is read lazily, once.
+ */
+export function haulingJudge(d: Pick<RepairsDetectorDeps, "readHaulingTrucks">, orgId: string) {
+  let hauling: Promise<ReadonlyMap<string, string>> | null = null;
+  return async (unit: { kind: "truck"; vehicleId: string } | { kind: "trailer"; trailerId: string }): Promise<string> => {
+    if (unit.kind === "truck") return unit.vehicleId;
+    hauling ??= d.readHaulingTrucks(orgId);
+    return (await hauling).get(unit.trailerId) ?? unit.trailerId;
+  };
+}
+
 export async function detectRepairSignals(d: RepairsDetectorDeps, orgId: string): Promise<RepairsDetectorResult> {
   // Off reads nothing: an off worker costs one settings read per pass. Watch reads and counts (Shadow).
   const judge = modeOfUnit(await d.readSwitches(orgId));
@@ -128,6 +148,7 @@ export async function detectRepairSignals(d: RepairsDetectorDeps, orgId: string)
     trailerSamsaraIds: signals.filter((s) => s.unitKind === "trailer").map((s) => s.unitSamsaraId),
   });
 
+  const judgeOn = haulingJudge(d, orgId);
   for (const s of signals) {
     const truck = s.unitKind === "truck" ? units.trucksBySamsaraId.get(s.unitSamsaraId) : undefined;
     const trailer = s.unitKind === "trailer" ? units.trailersBySamsaraId.get(s.unitSamsaraId) : undefined;
@@ -135,7 +156,7 @@ export async function detectRepairSignals(d: RepairsDetectorDeps, orgId: string)
       out.unknownUnit += 1;
       continue;
     }
-    const judgedOn = truck ? truck.id : (trailer!.vehicleId ?? trailer!.id);
+    const judgedOn = await judgeOn(truck ? { kind: "truck", vehicleId: truck.id } : { kind: "trailer", trailerId: trailer!.id });
     if (judge(judgedOn) !== "act") {
       out.wouldOpen += 1;
       continue;
