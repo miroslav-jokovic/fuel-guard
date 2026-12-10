@@ -48,7 +48,11 @@ import { join } from "node:path";
 // 349 → 351 (REPAIR-WORKER-PLAN RW-M2, 2026-12-07): `POST /api/broker-mail/list` and `/list/remove` — Settings › Mail
 // reading's added mailboxes, behind the same `admin.settings.broker-mail` gate as that screen's four routes (Q-BM9:
 // the admin's alone). Choosing which Outlook mailboxes 360 reads is never a scoped token's act.
-const ROLE_GATED_CEILING = 351;
+// 351 → 354 (audit W#7, MAIN's rulings 2026-12-09): `POST /api/maintenance/repair-work-orders/:id/submit`, `…/cancel` and
+// `…/note`, behind the same `requireNamedPermission("maintenance.approve_work_orders")` as approve and reject (RW-W2
+// above): submitting asks for a spend's approval, cancelling closes it, and a note is the approver's record — a
+// person's acts, never a scoped token's.
+const ROLE_GATED_CEILING = 354;
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const TARGET = join(ROOT, "docs/api/ROUTES.generated.md");

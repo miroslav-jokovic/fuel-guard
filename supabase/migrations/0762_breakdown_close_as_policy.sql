@@ -1,5 +1,5 @@
 -- RW-R6 (REPAIR-WORKER-PLAN; MAIN's audit rulings 2026-12-09, lane R "R#2 … `not_a_repair` closes through a policy
--- door — migration 0757 reserved"): the road worker may close a breakdown case it judged not a repair — only a case
+-- door — migration 0762 reserved"): the road worker may close a breakdown case it judged not a repair — only a case
 -- no person has touched.
 --
 -- ── WHY ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -86,4 +86,4 @@ revoke all on function public.close_breakdown_as_policy(uuid, text, uuid, uuid, 
 grant execute on function public.close_breakdown_as_policy(uuid, text, uuid, uuid, integer, text) to service_role;
 
 comment on function public.close_breakdown_as_policy(uuid, text, uuid, uuid, integer, text) is
-  '0757 (RW-R6, lane R audit R#2): the road worker closes a case it judged not a repair (not_needed) — only an open case a policy opened, at the version it decided on, that no person has acted on and with no FleetPal issue waiting.';
+  '0762 (RW-R6, lane R audit R#2): the road worker closes a case it judged not a repair (not_needed) — only an open case a policy opened, at the version it decided on, that no person has acted on and with no FleetPal issue waiting.';

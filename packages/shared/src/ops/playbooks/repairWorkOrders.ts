@@ -1,4 +1,5 @@
 import type { RepairWorkOrderStatus } from "../../repairWorkOrderContract.js";
+import type { FleetpalMissingItem } from "../../fleetpalWriteContract.js";
 import { definePlaybook, type OpsGateResult } from "../playbookContract.js";
 
 /**
@@ -13,14 +14,19 @@ import { definePlaybook, type OpsGateResult } from "../playbookContract.js";
  * or approved, so an approval is never lost to a missed call: a route that crashed after the approval, a deploy in
  * between, a runner that was down — the next sweep starts the run.
  *
- * ── WHAT IT WAITS FOR, AND WHEN IT IS DONE ─────────────────────────────────────────────────────────────────
+ * ── WHAT IT WAITS FOR, AND WHEN IT IS DONE (D-RW63) ───────────────────────────────────────────────────────
  * - `awaiting_approval`: a person's decision. "Not yet", asked again every `holdRecheckMin`; spends no attempt.
- * - `approved`: act — `fleetpal.open_work_order` (lane F's executor, RW-F1) writes the FleetPal work order and records
- *   its ids back through `recordFleetpalIds`, which moves the order to `in_fleetpal`.
- * - `in_fleetpal` / `completed`: FleetPal has it — resolved GREEN (`fixed`).
+ * - `approved`: act — `fleetpal.open_work_order` (lane F's composite, RW-F1) writes what FleetPal lacks and records its
+ *   ids back through `recordFleetpalIds`, which moves the order to `in_fleetpal`.
+ * - `in_fleetpal` with anything still missing (`fleetpalMissing`: a job line, the store's purchase order, and for a
+ *   bill its invoice, its file and the completion): act again — the composite's steps are each a no-op when done, and
+ *   it records `completed` on the 360 order once FleetPal has the completion.
+ * - `completed`, or `in_fleetpal` with nothing missing: FleetPal holds everything — resolved GREEN (`fixed`).
  * - `rejected` / `cancelled` / gone: nothing to open — resolved GRAY (`not_a_problem`).
- * A bill above the approved amount sends an `in_fleetpal` order back to `awaiting_approval` (0737, Q-RW13): the
- * detector sees it waiting again and starts a new run for it, which waits for the person as the first did.
+ * A FleetPal work order id alone is NOT done (audit 2026-12-09 W#1/F#1): since 0752 a draft may carry the office's work
+ * order, and a bill attached after the work order was recorded still has to reach FleetPal. A bill above the approved
+ * amount sends an `in_fleetpal` order back to `awaiting_approval` (0737, Q-RW13): the detector sees it waiting again
+ * and starts a new run, which waits for the person; re-approved, the same composite finishes it.
  *
  * ── THE APPROVERS' CASE IS NOT HERE YET ─────────────────────────────────────────────────────────────────
  * D-RW31 also asks this playbook to open the approvers' Follow-ups case while the order waits. `follow_ups` refuses a
@@ -28,8 +34,9 @@ import { definePlaybook, type OpsGateResult } from "../playbookContract.js";
  * case when its run resolves; both are with MAIN (orchestrator-log 2026-12-07-RW-W4). Until then the order waits on
  * the Open work orders page, where the approvers already look (RW-W2).
  *
- * The action's request is the order's id and the version that was approved: lane F's executor reads the order itself
- * (`getRepairWorkOrder`) and refuses unless it is still `approved`, so a stale plan can never write FleetPal.
+ * The action's request is the order's id and the version the plan read: lane F's executor reads the order itself
+ * (`readRepairOrderForFleetpal`, RW-W6) and refuses unless it is still `approved` or `in_fleetpal` at that version
+ * (`fleetpal/write/approval.ts`), so a stale plan can never write FleetPal.
  */
 
 /** Lane F's composite action (RW-F1, `fleetpalWriteContract.ts`); the registry entry is theirs. */
@@ -49,24 +56,33 @@ export interface RepairWorkOrdersFacts {
   status: RepairWorkOrderStatus | null;
   /** The version the plan names, so the executor can tell the order it was asked about from a later one. */
   version: number | null;
-  /** FleetPal's work order id, once lane F recorded it. */
-  fleetpalWorkOrderId: string | null;
+  /** What FleetPal still lacks for the order (`fleetpalMissing`, D-RW63); empty when it holds everything. */
+  missing: readonly FleetpalMissingItem[];
 }
 
-const IN_FLEETPAL: readonly (RepairWorkOrderStatus | null)[] = ["in_fleetpal", "completed"];
 const CLOSED: readonly (RepairWorkOrderStatus | null)[] = ["rejected", "cancelled"];
 
-/** Is the problem gone? FleetPal has it (GREEN), or there is nothing to open (GRAY). Null = still to do. */
+/**
+ * Is the problem gone? FleetPal holds everything the order needs (GREEN), or there is nothing to open (GRAY). Null =
+ * still to do. An `approved` order is never done here, whatever ids it carries: only the composite's
+ * `fleetpal_recorded` moves it to `in_fleetpal`, so it is always carried once more.
+ */
 export function repairWorkOrdersResolved(f: RepairWorkOrdersFacts): "fixed" | "not_a_problem" | null {
   if (!f.found) return "not_a_problem";
-  if (f.fleetpalWorkOrderId || IN_FLEETPAL.includes(f.status)) return "fixed";
+  if (f.status === "completed") return "fixed";
   if (CLOSED.includes(f.status)) return "not_a_problem";
+  if (f.status === "in_fleetpal" && f.missing.length === 0) return "fixed";
   return null;
+}
+
+/** The order has work for the composite: approved, or in FleetPal with something still missing (D-RW63). */
+export function repairWorkOrderNeedsFleetpal(f: Pick<RepairWorkOrdersFacts, "status" | "missing">): boolean {
+  return f.status === "approved" || (f.status === "in_fleetpal" && f.missing.length > 0);
 }
 
 function gate(f: RepairWorkOrdersFacts): OpsGateResult<RepairWorkOrdersHold> {
   if (f.status === "draft") return { hold: "not_submitted" };
-  if (f.status !== "approved") return { hold: "awaiting_approval" };
+  if (!repairWorkOrderNeedsFleetpal(f)) return { hold: "awaiting_approval" };
   return { act: true };
 }
 

@@ -39,11 +39,9 @@ jobs:
             exit 1
           fi
       - uses: pnpm/action-setup@v4
-        with:
-          version: 10.34.4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
       - run: pnpm install --frozen-lockfile --prod=false
       # Time-boxed and retried: on 2026-10-27 this same install hung for ~40 min in CI, twice. Here a hang

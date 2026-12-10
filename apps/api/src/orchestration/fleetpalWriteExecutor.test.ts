@@ -47,7 +47,7 @@ describe("the executors", () => {
     priority: "LOW",
     repairPriorityClass: "NON_SCHEDULED",
     startedAt: "2026-12-01T12:00:00Z",
-    fleetpal: { workOrderId: null, purchaseOrderId: null, invoiceId: null, jobIds: {} },
+    fleetpal: { workOrderId: null, purchaseOrderId: null, invoiceId: null, jobIds: {}, workOrderFromDraft: null },
     ...over,
   });
   const deps = (
@@ -79,6 +79,8 @@ describe("the executors", () => {
   it("answers every order-written fleetpal.* action; create_issue is the breakdown case's own executor (D-RW55)", () => {
     expect(Object.keys(fleetpalWriteExecutors(deps("approved"))).sort()).toEqual([...FLEETPAL_ORDER_WRITE_ACTIONS].sort());
     expect(FLEETPAL_ORDER_WRITE_ACTIONS).not.toContain("fleetpal.create_issue");
+    // F#10: the composite is the only order action; its six single writes are steps, not actions.
+    expect([...FLEETPAL_ORDER_WRITE_ACTIONS]).toEqual(["fleetpal.open_work_order"]);
   });
 
   it("Shadow's precheck asks the same gate and writes nothing", async () => {
@@ -107,9 +109,31 @@ describe("the executors", () => {
     expect(await runFleetpalWrite(d, "fleetpal.open_work_order", { orgId: ORG, request: REQ })).toEqual({ kind: "refused", reason });
   });
 
+  it("an outage in 360's data is not a refusal: the precheck throws, and the runner records Shadow unchecked (F#4)", async () => {
+    const d = deps("approved");
+    const down: FleetpalWriteDeps = { ...d, orders: { ...d.orders, read: async () => { throw new Error("statement timeout"); } } };
+    await expect(call(down)).rejects.toThrow(/^360_read_failed: repair work order: statement timeout/);
+  });
+
   it("asks only what is still to write: a recorded work order needs no unit, shop or order fields again", async () => {
-    const d = deps("in_fleetpal", true, 4, { units: [], shops: [], order: { priority: null, fleetpal: { workOrderId: "WO1", purchaseOrderId: null, invoiceId: null, jobIds: { "0": "J1" } } } });
+    const d = deps("in_fleetpal", true, 4, { units: [], shops: [], order: { priority: null, fleetpal: { workOrderId: "WO1", purchaseOrderId: null, invoiceId: null, jobIds: { "0": "J1" }, workOrderFromDraft: null } } });
     expect(await call(d)).toBeNull();
+  });
+
+  // D-RW52: an order drafted with the office's work order records that id at draft, so the branch above would skip
+  // the unit — but the write still reads it to check the office's work order is on this order's unit.
+  const office = (wo: string | null) => ({ fleetpal: { workOrderId: wo, purchaseOrderId: null, invoiceId: null, jobIds: {}, workOrderFromDraft: "WOOFFICE" } });
+  it.each([
+    ["an office work order whose unit 360 cannot match", { units: [], order: office("WOOFFICE") }, "unit_not_in_fleetpal"],
+    ["an order recording another work order than its draft named", { order: office("WOOTHER") }, "office_work_order_mismatch: the order records WOOTHER, the draft named WOOFFICE"],
+  ] as const)("Shadow refuses %s exactly as the write does, before FleetPal (D-RW52)", async (_what, o, reason) => {
+    const d = deps("approved", true, 4, o as Parameters<typeof deps>[3]);
+    expect(await call(d)).toBe(reason);
+    expect(await runFleetpalWrite(d, "fleetpal.open_work_order", { orgId: ORG, request: REQ })).toEqual({ kind: "refused", reason });
+  });
+
+  it("an office work order needs no shop and no order fields: nothing is created on it (D-RW52)", async () => {
+    expect(await call(deps("approved", true, 4, { shops: [], order: { priority: null, ...office("WOOFFICE") } }))).toBeNull();
   });
 });
 
@@ -141,7 +165,8 @@ describe("fleetpal.create_issue: the breakdown case's executor (D-RW55)", () => 
   const RUN = "66666666-6666-4666-8666-666666666666";
   const breakdown: BreakdownForIssue = {
     id: CASE,
-    words: "Marker lamp out, left rear",
+    name: "Marker lamp out, left rear",
+    description: "",
     componentFleetpalId: "cmpLamp",
     unit: { unitKind: "trailer", vehicleId: null, trailerId: ID },
     priority: "LOW",
@@ -171,8 +196,8 @@ describe("fleetpal.create_issue: the breakdown case's executor (D-RW55)", () => 
     expect(await precheck(deps(), { repairWorkOrderId: ID, runId: RUN, version: 3 })).toMatch(/^bad_request/);
   });
 
-  it("Shadow refuses a case the write would refuse: no words, no component, no priority, no single FleetPal unit (F#3)", async () => {
-    expect(await precheck(deps({ words: "  " }))).toBe("case_missing_words");
+  it("Shadow refuses a case the write would refuse: no name, no component, no priority, no single FleetPal unit (F#3)", async () => {
+    expect(await precheck(deps({ name: "  " }))).toBe("case_missing_name");
     expect(await precheck(deps({ componentFleetpalId: null }))).toBe("case_missing_component");
     expect(await precheck(deps({ priority: null }))).toBe("case_missing_priority");
     expect(await precheck(deps({}, true, []))).toBe("unit_not_in_fleetpal");

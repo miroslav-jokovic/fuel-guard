@@ -26,7 +26,15 @@ export const TRAILER_SUBJECT_KIND = "trailer";
 export function liveTireEpisodes(w: Pick<TiresWorld, "episodes">): LiveSource[] {
   return [...w.episodes.values()]
     .filter((e) => e.endedAt === null)
-    .map((e) => ({ sourceId: e.id, subjectKind: TIRE_SUBJECT_KIND, subjectId: tireSubjectId(e.vehicleId, e.positions.join("+")), vehicleId: e.vehicleId, since: e.startedAt }));
+    .map((e) => ({
+      sourceId: e.id,
+      subjectKind: TIRE_SUBJECT_KIND,
+      subjectId: tireSubjectId(e.vehicleId, e.positions.join("+")),
+      vehicleId: e.vehicleId,
+      since: e.startedAt,
+      // The episode's newest reading: a tire that reports again re-arms the runs its silence used up (sourceRuns.ts).
+      freshAt: e.lastAt,
+    }));
 }
 
 /** Lit lamps on a trailer Samsara names. The truck is the one the runtime will name (`lampTruck`), for the pilot lists. */

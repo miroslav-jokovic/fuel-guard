@@ -103,7 +103,7 @@ describe("tire detector (ORC-T1) — one run per open episode, one per lit lamp"
 
   it("a truck run's subject is the tire, or a swapped pair's two; a trailer run's the trailer, keyed to the paired truck", () => {
     expect(liveTireEpisodes({ episodes: new Map([[EPISODE, episode()]]) })).toEqual([
-      { sourceId: EPISODE, subjectKind: "tire", subjectId: `${TRUCK}:${POS}`, vehicleId: TRUCK, since: ago(15) },
+      { sourceId: EPISODE, subjectKind: "tire", subjectId: `${TRUCK}:${POS}`, vehicleId: TRUCK, since: ago(15), freshAt: ago(2) },
     ]);
     expect(liveTireEpisodes({ episodes: new Map([[EPISODE, episode({ positions: [POS, POS2] })]]) })[0]!.subjectId).toBe(`${TRUCK}:${POS}+${POS2}`);
     const live = liveLamps({ lamps: new Map([[LAMP, lamp()]]), trailers: new Map([["st-512", { id: "trl-1", unitNumber: "T-512", vehicleId: TRUCK }]]), trucksBySamsaraId: new Map() });

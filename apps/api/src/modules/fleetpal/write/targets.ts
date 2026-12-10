@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { UnitRef } from "./ports.js";
-import { WriteStop } from "./outcome.js";
+import { ReadFailed, WriteStop } from "./outcome.js";
 
 /**
  * The two FleetPal ids every work order needs that the 360 order does not hold: the unit and the shop
@@ -30,7 +30,7 @@ export async function fleetpalUnitOf(admin: SupabaseClient, orgId: string, order
     .eq("org_id", orgId)
     .eq(column, ours)
     .is("archived_at", null);
-  if (error) throw new Error(`fleetpal_units read failed: ${error.message}`);
+  if (error) throw new ReadFailed("fleetpal_units", error.message);
   const rows = (data ?? []) as Array<{ fleetpal_id: string }>;
   if (rows.length === 0) throw new WriteStop("unit_not_in_fleetpal");
   if (rows.length > 1) throw new WriteStop(`unit_ambiguous: ${rows.length} active FleetPal units match this ${order.unitKind}`);
@@ -39,7 +39,7 @@ export async function fleetpalUnitOf(admin: SupabaseClient, orgId: string, order
 
 export async function fleetpalShopOf(admin: SupabaseClient, orgId: string): Promise<string> {
   const { data, error } = await admin.from("fleetpal_shops").select("fleetpal_id").eq("org_id", orgId);
-  if (error) throw new Error(`fleetpal_shops read failed: ${error.message}`);
+  if (error) throw new ReadFailed("fleetpal_shops", error.message);
   const rows = (data ?? []) as Array<{ fleetpal_id: string }>;
   if (rows.length !== 1) throw new WriteStop(`shop_ambiguous: ${rows.length} FleetPal shops`);
   return rows[0]!.fleetpal_id;

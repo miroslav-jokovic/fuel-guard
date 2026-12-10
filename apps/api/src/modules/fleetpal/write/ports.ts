@@ -53,6 +53,15 @@ export interface RepairOrderForFleetpal {
     invoiceId: string | null;
     /** By job-line index, as 0737's `fleetpal_job_ids` holds them: `{"0": "<id>"}`. */
     jobIds: Readonly<Record<string, string>>;
+    /**
+     * D-RW52/D-RW64: the FleetPal work order the OFFICE opened, as the order was drafted with it (lane W's
+     * `workOrderFromDraft`, read from the append-only `drafted` event); null when 360 is to open one. When set, the
+     * write reuses that work order and the jobs already on it, matched by component, and never creates either. It is
+     * the draft's fact, not `workOrderId`: once our own run records the work order it opened, that column holds an id
+     * too, and only the draft says whose it was. Same name and place as lane W's DTO, so MAIN's adapter
+     * (`orchestration/fleetpalWritePorts.ts`, `fleetpal: { ...o.fleetpal }`) carries it with no line of its own.
+     */
+    workOrderFromDraft: string | null;
   };
 }
 
@@ -104,7 +113,11 @@ export type UnitRef = Pick<RepairOrderForFleetpal, "unitKind" | "vehicleId" | "t
 /**
  * One breakdown case as `fleetpal.create_issue` reads it (D-RW55). The case is lane R's (roadrepair, 0753), so it
  * arrives through this port; MAIN adapts it to lane R's reader once 0753 is on staging.
- *   • `words` — the issue's name (FleetPal's `IssueRequest.name`, max 150; longer is cut) and description.
+ *   • `name` — the issue's name exactly as the person approved it (0753: 1–150 characters, FleetPal's
+ *     `IssueRequest.name` max 150). Sent as it is: never cut, never rebuilt (audit 2026-12-09 R#5 — the port used to
+ *     carry one `words` and cut it at 150, so FleetPal could get a name nobody approved).
+ *   • `description` — the approved description (0753: at most 1000 characters, may be empty); our marker is
+ *     appended to it.
  *   • `componentFleetpalId` — FleetPal's opaque VMRS component id (never TMC words, D-FP8); null stops the write.
  *   • `priority` — FleetPal's issue priority as the case was approved; null stops the write (never a default, D-RW33).
  *   • `approvedBy` — the raw user id of the person who decided "can wait" (D-RW36), null while nobody has.
@@ -112,7 +125,8 @@ export type UnitRef = Pick<RepairOrderForFleetpal, "unitKind" | "vehicleId" | "t
  */
 export interface BreakdownForIssue {
   id: string;
-  words: string;
+  name: string;
+  description: string;
   componentFleetpalId: string | null;
   unit: UnitRef;
   priority: FleetpalIssuePriority | null;

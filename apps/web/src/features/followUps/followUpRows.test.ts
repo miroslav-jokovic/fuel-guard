@@ -40,6 +40,12 @@ describe("unitLabel and driverLabel", () => {
     expect(unitLabel(line({ subjectKind: "truck", trailer: null, truck: null, subjectName: "783 - OLD", inRoster: false }))).toBe("783 - OLD (not in roster)");
     expect(driverLabel(line({ driver: { id: null, name: "J. Doe", phone: null, source: "samsara" } }))).toBe("J. Doe (from Samsara, not in roster)");
   });
+
+  it("names a shop's bill as a bill, never as a truck the roster does not know (lane B audit B#4)", () => {
+    const bill = { subjectKind: "repair_bill" as const, truck: null, trailer: null, driver: null, inRoster: true };
+    expect(unitLabel(line({ ...bill, subjectName: "Example Truck Repair #A-100" }))).toBe("Bill · Example Truck Repair #A-100");
+    expect(unitLabel(line({ ...bill, subjectName: null }))).toBe("Bill");
+  });
 });
 
 describe("matchesFollowUpSearch", () => {

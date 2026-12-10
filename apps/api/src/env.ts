@@ -69,6 +69,11 @@ const EnvSchema = z.object({
   // Broker mail's reply drafts (BROKER-MAIL-READER-PLAN D-BMR11): a few sentences worded from load facts,
   // so the catch-up's small model, as the plan rules ("default the catch-up's").
   BROKER_MAIL_DRAFT_MODEL: z.string().min(1).default("claude-haiku-5-5"),
+  // The broker_mail worker's read of each load email (BROKER-MAIL-WORKER-PLAN BMW-4): asks, urgency, references.
+  // Model spend, so a switch of its own, OFF by default (the plan's workers ship switched off); the operator turns it
+  // on for the Shadow week. The small model: D-BMW5's "cheapest profile that passes the replay corpus".
+  BROKER_MAIL_READING: z.enum(["on", "off"]).default("off"),
+  BROKER_MAIL_READ_MODEL: z.string().min(1).default("claude-haiku-5-5"),
 
   // Sentry error monitoring (optional; no-op when unset). DSN is a project ingest key; traces
   // sampling defaults to 0 (errors only) to bound event volume/cost. See instrument.ts.

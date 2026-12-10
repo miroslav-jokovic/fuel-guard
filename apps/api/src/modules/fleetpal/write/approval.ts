@@ -1,6 +1,7 @@
 import { APPROVE_WORK_ORDERS_PERMISSION, effectivePermission, type UserRole } from "@silvicom/shared";
 import { loadPermissionGrants, lookupMemberRole } from "../../org/index.js";
 import type { FleetpalWriteDeps } from "./actions.js";
+import { read360, ReadFailed } from "./outcome.js";
 
 /**
  * The executor's proof that a person approved this write (REPAIR-WORKER-PLAN D-RW32, D-RW41 — ORC-K7's
@@ -33,7 +34,7 @@ export async function proveApproval(
   orgId: string,
   req: { repairWorkOrderId: string; runId: string; version: number },
 ): Promise<ApprovalProof> {
-  const approval = await deps.orders.readApproval(orgId, req.repairWorkOrderId, req.runId);
+  const approval = await read360("repair work order approval", () => deps.orders.readApproval(orgId, req.repairWorkOrderId, req.runId));
   return proveRecordApproval(deps.admin, orgId, "order", approval, req.version);
 }
 
@@ -66,9 +67,9 @@ export async function proveRecordApproval(
     };
   }
   const member = await lookupMemberRole(admin, orgId, approval.approvedBy);
-  if (!member.ok) {
-    return { ok: false, reason: member.reason === "not_found" ? "approver_lacks_permission: no longer a member of this organisation" : "approver_lacks_permission: the approver's role could not be read" };
-  }
+  // A membership read that failed is an outage, not a missing permission (F#4): retried, never refused.
+  if (!member.ok && member.reason !== "not_found") throw new ReadFailed("approver's membership", member.reason);
+  if (!member.ok) return { ok: false, reason: "approver_lacks_permission: no longer a member of this organisation" };
   const grants = await loadPermissionGrants(admin, orgId);
   if (!effectivePermission(member.role as UserRole, APPROVE_WORK_ORDERS_PERMISSION, grants)) {
     return { ok: false, reason: `approver_lacks_permission: the ${member.role} role does not hold ${APPROVE_WORK_ORDERS_PERMISSION}` };

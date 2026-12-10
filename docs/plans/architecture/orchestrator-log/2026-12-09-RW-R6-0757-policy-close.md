@@ -1,15 +1,15 @@
-# RW-R6 — migration 0757: the road worker may close a case it judged not a repair (audit R#2, second half) · 2026-12-09
+# RW-R6 — migration 0762: the road worker may close a case it judged not a repair (audit R#2, second half) · 2026-12-09
 
-Lane R (Chat 5, BLUE). MAIN's audit rulings: "`not_a_repair` closes through a policy door — migration **0757**
+Lane R (Chat 5, BLUE). MAIN's audit rulings: "`not_a_repair` closes through a policy door — migration **0762**
 reserved." This PR is the migration only, and MAIN merges it. The caller (a repairs close action) waits for
-"0757 on staging".
+"0762 on staging".
 
 ## Why
 
 The worker's `not_a_repair` ended its run but wrote nothing to the case. The case stayed open, nothing moved its
 `updated_at`, and no run ever looked at it again (audit finding #2(b)).
 
-## What 0757 adds
+## What 0762 adds
 
 One function, `close_breakdown_as_policy(org, policy, run, id, version, why)`. It is service_role only. It closes
 the case `not_needed`, and only when every one of these holds:
@@ -43,7 +43,7 @@ Mutation checks:
 
 ## Next
 
-After "0757 on staging":
+After "0762 on staging":
 - a `roadrepair` close action plus its executor (the registry line goes to MAIN);
 - the repairs plan for `not_a_repair`;
 - `RepairsCaseFacts` keeps the case's version.
