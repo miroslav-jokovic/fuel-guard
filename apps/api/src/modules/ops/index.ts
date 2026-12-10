@@ -15,7 +15,7 @@ export type { PlaybookRuntime, AnyPlaybookRuntime, OpsWorkerRuntime, OpsWorkerAc
 // ORC-K6 (D-ORC38): lane M's driver-send outcome in the runner's words, for lane P's executor seam.
 export { opsExecutionOfDriverSend } from "./runtime.js";
 export { supabaseOpsStore, type OpsStore, type OpsRunRow, type OpsSourceRun, type OpsActRecord, type OpsSwitches } from "./store.js";
-export { readRunsForCases, readRunTimeline, readPlaybookEscalation, type OpsCaseRun } from "./readers.js";
+export { readRunsForCases, readRunTimeline, readPlaybookEscalation, readLatestRunsBySubject, type OpsCaseRun, type OpsLatestRun } from "./readers.js";
 // RW-B4 (lane B): a run's own completed actions through one capability — how `repair_bills` settles its ledger.
 export { readRunSucceededSteps } from "./storeReads.js";
 export { opsRouter, type OpsRouterDeps } from "./routes.js"; // ORC-K4b: settings, promotion and confirmation (/api/ops)

@@ -1,7 +1,7 @@
 import { caseColour, opsRunTimelineSchema, type CaseColourCase } from "@silvicom/shared";
 import { describe, expect, it } from "vitest";
 import { createSupabaseRecorder, expectOrgScoped, type RecordedQuery } from "../../testing/supabaseRecorder.js";
-import { readPlaybookEscalation, readRunTimeline, readRunsForCases } from "./readers.js";
+import { readLatestRunsBySubject, readPlaybookEscalation, readRunTimeline, readRunsForCases } from "./readers.js";
 
 const ORG = "00000000-0000-4000-8000-0000000000a1";
 const R1 = "00000000-0000-4000-8000-0000000000e1";
@@ -184,5 +184,40 @@ describe("ops readers (ORC-K4a) — what the desk asks of the engine", () => {
   it("a read that errors throws, never an empty answer that would colour a case from the case alone", async () => {
     const rec = createSupabaseRecorder({ tables: { ops_playbook_runs: { data: null, error: { message: "boom" } } } });
     await expect(readRunsForCases(rec.client, ORG, [R1])).rejects.toThrow(/runs for cases failed: boom/);
+  });
+});
+
+describe("readLatestRunsBySubject (D-RW66, lane W's \"Stuck — not in FleetPal\" group)", () => {
+  const O1 = "00000000-0000-4000-8000-0000000000b1";
+  const O2 = "00000000-0000-4000-8000-0000000000b2";
+  const row = (id: string, subject: string, createdAt: string, over: Record<string, unknown> = {}) =>
+    ({ id, subject_id: subject, created_at: createdAt, state: "held", reason: "attempts_exhausted", updated_at: createdAt, ...over });
+
+  it("answers the newest run per subject, org-scoped and filtered to the playbook and subject kind", async () => {
+    const rec = createSupabaseRecorder({
+      tables: {
+        ops_playbook_runs: [
+          row(R1, O1, "2026-12-10T09:00:00Z", { state: "resolved", reason: null }),
+          row(R2, O1, "2026-12-10T08:00:00Z"),
+          row(R3, O2, "2026-12-09T08:00:00Z", { reason: "store_refused: no_store", updated_at: "2026-12-09T09:00:00Z" }),
+        ],
+      },
+    });
+    const got = await readLatestRunsBySubject(rec.client, ORG, "repair_work_orders", "repair_work_order", [O1, O2, O1]);
+    expect(got.get(O1)).toEqual({ runId: R1, state: "resolved", reason: null, updatedAt: "2026-12-10T09:00:00.000Z" });
+    expect(got.get(O2)).toEqual({ runId: R3, state: "held", reason: "store_refused: no_store", updatedAt: "2026-12-09T09:00:00.000Z" });
+    const q = rec.forTable("ops_playbook_runs")[0]!;
+    expect(filter(q, "playbook_key")).toBe("repair_work_orders");
+    expect(filter(q, "subject_kind")).toBe("repair_work_order");
+    expect(filter(q, "subject_id")).toEqual([O1, O2]);
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("a subject with no run is absent, and no subjects reads nothing", async () => {
+    const rec = createSupabaseRecorder({ tables: { ops_playbook_runs: [] } });
+    expect((await readLatestRunsBySubject(rec.client, ORG, "repair_work_orders", "repair_work_order", [R1])).size).toBe(0);
+    const none = createSupabaseRecorder({ tables: { ops_playbook_runs: [] } });
+    await readLatestRunsBySubject(none.client, ORG, "repair_work_orders", "repair_work_order", []);
+    expect(none.queries).toEqual([]);
   });
 });
