@@ -19,9 +19,9 @@ export interface BillMailRow {
   fileName: string | null;
   receivedAt: string;
   firstSeenAt: string;
-  /** The file's document source; null exactly when intake refused it (0755). */
+  /** The file's document source; null exactly when intake refused it (0761). */
   documentSourceId: string | null;
-  /** Intake's refusal code when it would not read the file (0755, `INTAKE_REFUSALS`), else null. */
+  /** Intake's refusal code when it would not read the file (0761, `INTAKE_REFUSALS`), else null. */
   intakeRefusal: string | null;
   /** The run carrying it now (0743 `run_id`, stamped by the run itself — B#6); null before its first run. */
   runId: string | null;

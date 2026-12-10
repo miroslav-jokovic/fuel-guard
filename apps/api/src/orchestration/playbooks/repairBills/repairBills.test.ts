@@ -195,7 +195,7 @@ describe("repair_bills on the engine (RW-B4)", () => {
     expect(never.settles).toEqual([{ id: MAIL, reason: "read_never_finished" }]);
   });
 
-  it("a file intake refused goes to a person on the bill at once, asking the reader nothing (B#2, 0755)", async () => {
+  it("a file intake refused goes to a person on the bill at once, asking the reader nothing (B#2, 0761)", async () => {
     const h = harness("act", { read: { status: "no_source" } });
     h.mails.set(MAIL, mailRow({ fileName: "logo.png", documentSourceId: null, intakeRefusal: "too_small" }));
     for (let i = 0; i < 3; i++) await h.tick(5);

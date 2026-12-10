@@ -27,7 +27,7 @@ import { intakeRefusalOfBytes } from "../../document-reading/index.js";
  * pass re-runs intake, which now finds the source and only re-requests the read (`reuseDone`). 0743's foreign
  * key to `document_sources` stays strict.
  *
- * ── A FILE INTAKE REFUSED (lane B audit B#2, 0755) ───────────────────────────────────────────────────
+ * ── A FILE INTAKE REFUSED (lane B audit B#2, 0761) ───────────────────────────────────────────────────
  * Intake writes no source for a file it refuses (a signature logo under 800 px, a PDF over the page cap, an
  * encrypted PDF), so "wait for the source" alone waited for ever: `intake_pending` on every pass, the inbox row
  * kept, intake re-run every two minutes, twenty of them stopping every bill behind. While no source exists the
@@ -69,7 +69,7 @@ async function recordRow(admin: SupabaseClient, fn: string, arrival: BillArrival
 export const recordBillMail = (admin: SupabaseClient, arrival: BillArrival, sourceId: string): Promise<RecordedBillMail> =>
   recordRow(admin, REPAIR_BILL_MAIL_FN, arrival, { p_document_source_id: sourceId });
 
-/** 0755: a file intake refused — no source, its refusal instead. */
+/** 0761: a file intake refused — no source, its refusal instead. */
 export const recordRefusedBillMail = (admin: SupabaseClient, arrival: BillArrival, refusal: string): Promise<RecordedBillMail> =>
   recordRow(admin, REFUSED_BILL_MAIL_FN, arrival, { p_intake_refusal: refusal });
 

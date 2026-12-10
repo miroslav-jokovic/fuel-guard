@@ -95,7 +95,7 @@ export async function gatherRepairBill(deps: RepairBillsDeps, orgId: string, run
   // B#6: the row names the run carrying it, from the run's first look (a restarted run names itself again).
   if (mail.runId !== run.id) await deps.stampRun(orgId, mail.id, run.id);
 
-  // 0755 (B#2): intake refused the file, so there is no source and no read to wait for — a person's, at once.
+  // 0761 (B#2): intake refused the file, so there is no source and no read to wait for — a person's, at once.
   const verdict: ReadVerdict = mail.intakeRefusal
     ? { read: "failed", reason: "intake_refused" }
     : readVerdict(await deps.readBill(orgId, mail.fileSha256), mail, now);
