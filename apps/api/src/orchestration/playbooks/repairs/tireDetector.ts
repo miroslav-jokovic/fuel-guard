@@ -86,9 +86,9 @@ export async function detectTireHandoffs(d: TireDetectorDeps, orgId: string, now
 
   const handoffs = await readTireHandoffs(d, orgId, now);
   const out = { ...empty(null), handoffs: handoffs.length };
-  const judgeOn = haulingJudge(d, orgId);
+  const judgeOn = await haulingJudge(d, orgId, handoffs.some((h) => h.unit.kind === "trailer"));
   for (const h of handoffs) {
-    if (judge(await judgeOn(h.unit.kind === "truck" ? { kind: "truck", vehicleId: h.unit.vehicleId } : { kind: "trailer", trailerId: h.unit.trailerId })) !== "act") {
+    if (judge(judgeOn(h.unit.kind === "truck" ? { kind: "truck", vehicleId: h.unit.vehicleId } : { kind: "trailer", trailerId: h.unit.trailerId })) !== "act") {
       out.wouldOpen += 1;
       continue;
     }

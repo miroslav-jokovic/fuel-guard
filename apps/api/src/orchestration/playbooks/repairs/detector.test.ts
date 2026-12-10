@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RepairsWarning } from "@silvicom/shared";
 import type { OpsSwitches } from "../../../modules/ops/index.js";
 import { createSupabaseRecorder, expectOrgScoped } from "../../../testing/supabaseRecorder.js";
-import { detectRepairSignals, type BreakdownSignalInput, type RepairsDetectorDeps } from "./detector.js";
+import { detectRepairSignals, freshRepairsKinds, type BreakdownSignalInput, type RepairsDetectorDeps } from "./detector.js";
 import { repairsDetectorReaders } from "./readers.js";
 
 // RW-R1b (D-RW15): the detectors open or update a unit's ONE breakdown case from the stop lamp and open DVIRs, and
@@ -104,6 +104,25 @@ describe("repairs detector (RW-R1b)", () => {
     const lone = [warning({ kind: "dvir_open", subjectKind: "trailer", vehicleSamsaraId: null, trailerSamsaraId: "sam-trailer-lone" })];
     expect(await detectRepairSignals(fake({ warnings: lone }).deps, ORG)).toMatchObject({ opened: 0, wouldOpen: 1 });
     expect(await detectRepairSignals(fake({ warnings: lone, sw: { pilotAll: true } }).deps, ORG)).toMatchObject({ opened: 1 });
+  });
+
+  it("⚠ R#7: a kind whose source this pass did not collect cleanly is not read — a stale 'active' lamp opens nothing", async () => {
+    const { deps, calls } = fake({ warnings: [warning({ kind: "dvir_open" })] });
+    const r = await detectRepairSignals(deps, ORG, new Set(["dvir"]));
+    expect(r).toMatchObject({ skipped: null, staleKinds: ["lamp_stop"], opened: 1 });
+    expect(calls.reads).toContain(`warnings:${ORG}:dvir_open`);
+  });
+
+  it("⚠ R#7: with neither lamps nor DVIRs collected this pass it reads no warning and says samsara_stale", async () => {
+    const { deps, calls } = fake();
+    expect(await detectRepairSignals(deps, ORG, new Set(["alert", "safety"]))).toMatchObject({ skipped: "samsara_stale", staleKinds: ["lamp_stop", "dvir_open"], signals: 0 });
+    expect(calls.reads.some((r) => r.startsWith("warnings"))).toBe(false);
+    expect(calls.opened).toEqual([]);
+  });
+
+  it("R#7: a kind's source is the desk's own rule catalogue (lamp_stop → lamp, dvir_open → dvir), not a second list", () => {
+    expect(freshRepairsKinds(new Set(["lamp"]))).toEqual({ fresh: ["lamp_stop"], stale: ["dvir_open"] });
+    expect(freshRepairsKinds(undefined)).toEqual({ fresh: ["lamp_stop", "dvir_open"], stale: [] });
   });
 
   it("⚠ ships off: with no settings row the worker is in Shadow — it counts and writes nothing", async () => {

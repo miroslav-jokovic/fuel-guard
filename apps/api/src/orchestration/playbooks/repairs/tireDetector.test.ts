@@ -88,6 +88,18 @@ describe("repairs tire detector (RW-R1t)", () => {
       facts: { kind: "truck_dead_sensor_after_tire_job", tireJobAt: "2026-12-08T09:00:00.000Z" } });
   });
 
+  it("⚠ T1#1: a failed read STOPS the pass before any door call — each of the four reads, rejecting, rejects the detector", async () => {
+    const dead = ep({ id: "ep-dead", kind: "dead_sensor", peak: null, detail: {} } as Partial<TireSignalEpisode>);
+    // A trailer standing and a dead sensor, so every read is reached: episodes, standings, tire jobs, hauling trucks.
+    const reads = ["readOpenEpisodes", "readTrailerStandings", "readTireJobs", "readHaulingTrucks"] as const;
+    for (const read of reads) {
+      const f = fake({ episodes: [ep({}), dead], standings: [standing()], jobs: new Map([[TRUCK, ["2026-12-08T09:00:00.000Z"]]]) });
+      (f.deps as unknown as Record<string, unknown>)[read] = async () => { throw new Error(`${read} timed out`); };
+      await expect(detectTireHandoffs(f.deps, ORG, NOW), read).rejects.toThrow(`${read} timed out`);
+      expect(f.calls.door, read).toEqual([]);
+    }
+  });
+
   it("no dead sensor reads no tire job", async () => {
     const { deps, calls } = fake({ episodes: [ep({})] });
     await detectTireHandoffs(deps, ORG, NOW);
