@@ -22,19 +22,25 @@
  */
 
 export type LocationPrecision = "exact" | "approximate" | "city";
-export type LocationSource =
+/** What the ladder above can place a shop by. */
+export type LadderSource =
   | "fuel_station"
   | "overture_phone"
   | "census_exact"
   | "census_non_exact"
   | "city_centre"
   | "staff";
+/**
+ * Every `repair_shops.location_source` (0673's CHECK): the ladder's, plus an Overture place an org adopted (0763),
+ * whose point is the open map's own, copied once as `exact` by the database — never something the ladder chooses.
+ */
+export type LocationSource = LadderSource | "overture_place";
 
 export interface Placement {
   lat: number;
   lng: number;
   precision: LocationPrecision;
-  source: LocationSource;
+  source: LadderSource;
 }
 
 /** The chains whose service centres are placed by store number, as `fuel_stations.brand` spells them. */

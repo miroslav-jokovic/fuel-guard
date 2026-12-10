@@ -1344,6 +1344,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/recruitment/wording` | `section(recruitment/view)` | within its scopes |
 | POST | `/api/recruitment/wording` | `section(settings/manage)` | within its scopes |
 | POST | `/api/repair-shops/:id/claims` | `module` `anySection(dispatch/manage | maintenance/manage)` | within its scopes |
+| POST | `/api/repair-shops/adopt` | `module` `anySection(dispatch/manage | maintenance/manage)` | within its scopes |
 | GET | `/api/reports/anomalies.csv` | `section(settings/view)` | within its scopes |
 | GET | `/api/reports/detection-metrics` | `section(settings/view)` | within its scopes |
 | POST | `/api/reports/digest` | `section(settings/view)` `section(settings/manage)` | within its scopes |

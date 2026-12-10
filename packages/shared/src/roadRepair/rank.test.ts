@@ -305,6 +305,19 @@ describe("rankRepairShops — reasons and facts carry their source and age (D-IR
     expect(c.facts.every((f) => f.source && "asOf" in f)).toBe(true);
     expect(run({ shops: [shop({ precision: "city", locationSource: "city_centre", kind: "chain_store" })] }).candidates[0]!.reasons.map((x) => x.text)).toContain("Location: city only");
   });
+
+  it("an adopted Overture place (0763) is one row with its place, and says the open map, not staff, put it there", () => {
+    const p = place({ phoneDigits: "12175550166" });
+    const s = shop({ fleetpalLocationId: null, overtureId: p.overtureId, precision: "exact", locationSource: "overture_place", locatedAt: "2026-12-10T15:00:00Z", phoneE164: "+12175550166" });
+    const r = run({ shops: [s], places: [p] });
+    expect(r.candidates).toHaveLength(1);
+    expect([r.candidates[0]!.shopId, r.candidates[0]!.overtureId]).toEqual([s.id, p.overtureId]);
+    expect(r.candidates[0]!.facts).toEqual(expect.arrayContaining([
+      { fact: "exists", value: true, source: "overture", asOf: s.updatedAt },
+      { fact: "location", value: "exact", source: "overture_place", asOf: "2026-12-10T15:00:00Z" },
+    ]));
+    expect(r.candidates[0]!.facts.some((f) => f.source === "staff")).toBe(false);
+  });
 });
 
 describe("rankRepairShops — where a merged shop is", () => {
