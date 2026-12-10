@@ -89,6 +89,7 @@ function orderStore(initial: RepairOrderForFleetpal) {
             purchaseOrderId: f.purchaseOrderId ?? ids.purchaseOrderId ?? null,
             invoiceId: f.invoiceId ?? ids.invoiceId ?? null,
             jobIds: { ...f.jobIds, ...jobs },
+            workOrderFromDraft: f.workOrderFromDraft,
           },
         };
         return { id, status: order.status, version };
@@ -525,19 +526,12 @@ describe("⚠ a work order the office opened is reused, never re-created (D-RW52
     const { fp, store, run } = officeSetup();
     const out = await run();
     expect(out).toMatchObject({ kind: "done", ids: { jobIds: { 0: "JBOFF1", 1: "JBOFF2" }, purchaseOrderId: "POOFFICE" } });
-    expect(fp.posts("/v1/work-orders/")).toBe(1); // the completion only (`/v1/work-orders/WOOFFICE/complete/`)
-    expect(fp.calls).toContain(`POST /v1/work-orders/${OFFICE_WO}/complete/`);
-    expect(fp.posts("/v1/jobs/")).toBe(0);
+    expect(fp.posts("/v1/work-orders")).toBe(1); // the completion only (`/v1/work-orders/WOOFFICE/complete`)
+    expect(fp.calls).toContain(`POST /v1/work-orders/${OFFICE_WO}/complete`);
+    expect(fp.posts("/v1/jobs")).toBe(0);
     expect(fp.workOrders).toHaveLength(1);
     expect(fp.jobs).toHaveLength(2);
     expect(store.order.fleetpal).toMatchObject({ workOrderId: OFFICE_WO, jobIds: { "0": "JBOFF1", "1": "JBOFF2" } });
-  });
-
-  it("a lone create_job claims the office's job for its line and writes nothing", async () => {
-    const { fp, store, run } = officeSetup();
-    expect(await run("fleetpal.create_job", { repairWorkOrderId: ORDER_ID, runId: RUN, version: PLANNED, lineIndex: 1 })).toMatchObject({ kind: "done", ids: { jobIds: { 1: "JBOFF2" } } });
-    expect(writes(fp)).toEqual([]);
-    expect(store.order.fleetpal.jobIds).toEqual({ "1": "JBOFF2" });
   });
 
   it("⚠ stops office_job_missing when a line's component has no job on the office's work order — nothing sent, nothing recorded", async () => {
@@ -578,6 +572,6 @@ describe("⚠ a work order the office opened is reused, never re-created (D-RW52
   it("a 360-opened order is untouched by the rule: with no draft id it still creates its own work order and jobs", async () => {
     const { fp, run } = setup();
     expect((await run()).kind).toBe("done");
-    expect(fp.posts("/v1/jobs/")).toBe(2);
+    expect(fp.posts("/v1/jobs")).toBe(2);
   });
 });

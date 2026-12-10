@@ -12,7 +12,7 @@ import {
   fleetpalWorkOrderSchema,
 } from "@silvicom/shared";
 import { read360, stopOfRead, stopOfWrite, WriteStop } from "./outcome.js";
-import { BILL_ON_OWN_SHOP, jobLineStop, orderFieldsStop } from "./preflight.js";
+import { BILL_ON_OWN_SHOP, jobLineStop, officeWorkOrderStop, orderFieldsStop } from "./preflight.js";
 import type { BillFilePort, FleetpalIdsToRecord, FleetpalWriter, RepairOrderForFleetpal, RepairOrderPort } from "./ports.js";
 import { fleetpalShopOf, fleetpalUnitOf } from "./targets.js";
 
@@ -143,10 +143,6 @@ export async function ensureWorkOrder(run: WriteRun): Promise<string> {
 export async function ensureJob(run: WriteRun, lineIndex: number, existing?: ReadonlyArray<{ id: string; description: string }>): Promise<string> {
   const known = run.order.fleetpal.jobIds[String(lineIndex)];
   if (known) return known;
-  if (run.order.fleetpal.workOrderFromDraft) {
-    await claimOfficeJobs(run, [lineIndex]);
-    return run.order.fleetpal.jobIds[String(lineIndex)]!;
-  }
   const stop = jobLineStop(run.order, lineIndex);
   if (stop) throw new WriteStop(stop);
   const line = run.order.jobLines[lineIndex]!;
@@ -285,8 +281,9 @@ export async function ensureCompleted(run: WriteRun): Promise<void> {
  * to it (completed it, closed it) is the later steps' to meet, as for our own.
  */
 async function checkOfficeWorkOrder(run: WriteRun, officeId: string): Promise<string> {
+  const mismatch = officeWorkOrderStop(run.order);
+  if (mismatch) throw new WriteStop(mismatch);
   const recorded = run.order.fleetpal.workOrderId;
-  if (recorded && recorded !== officeId) throw new WriteStop(`office_work_order_mismatch: the order records ${recorded}, the draft named ${officeId}`);
   const unit = await fleetpalUnitOf(run.admin, run.orgId, run.order);
   const wo = await lookup(run, () => run.fleetpal.get(`/v1/work-orders/${officeId}/`, fleetpalWorkOrderSchema));
   if (wo.unit !== unit) throw new WriteStop("office_work_order_other_unit: the office's work order is on another FleetPal unit than this order's");
@@ -302,15 +299,16 @@ async function checkOfficeWorkOrder(run: WriteRun, officeId: string): Promise<st
  * `office_job_ambiguous`. All lines are matched before ANY is recorded, so a stop leaves the order as it was.
  */
 async function claimOfficeJobs(run: WriteRun, lines: readonly number[]): Promise<void> {
-  // Checked again even inside the composite (one GET): a lone `create_job` must meet the same check.
+  // The office's work order is read and checked again here (one more GET): no job is claimed on it unless it is,
+  // right now, still this order's unit and not cancelled, whichever step reached it first.
   const workOrder = await ensureWorkOrder(run);
   const jobs = await lookup(run, () => run.fleetpal.walk("/v1/jobs/", fleetpalJobSchema, { work_order: workOrder }));
   const held = new Set(Object.values(run.order.fleetpal.jobIds));
   const claimed: Record<number, string> = {};
   for (const i of lines) {
-    const line = run.order.jobLines[i];
-    if (!line) throw new WriteStop(`job_line_missing: line ${i + 1}`);
-    if (!line.componentFleetpalId) throw new WriteStop(`job_line_component_missing: line ${i + 1}`);
+    const stop = jobLineStop(run.order, i);
+    if (stop) throw new WriteStop(stop);
+    const line = run.order.jobLines[i]!;
     const candidates = jobs.filter((j) => j.component === line.componentFleetpalId && !held.has(j.id));
     if (candidates.length === 0) throw new WriteStop(`office_job_missing: line ${i + 1} — the office's work order has no unclaimed job for component ${line.componentFleetpalId}`);
     if (candidates.length > 1 || Object.values(claimed).includes(candidates[0]!.id)) {

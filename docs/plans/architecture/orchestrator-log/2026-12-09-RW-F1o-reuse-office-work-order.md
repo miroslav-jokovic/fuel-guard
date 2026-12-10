@@ -28,7 +28,7 @@ Recorder-only: no FleetPal request was sent (RB1 + RB8 open, RW-F0 not run).
     - `office_work_order_mismatch`: the order records a different id;
     - `office_work_order_other_unit`: the work order is on another FleetPal unit than the order's;
     - `office_work_order_canceled`.
-  - `ensureJobs` and `ensureJob` call `claimOfficeJobs`. Each missing line gets the one job on the work order with
+  - `ensureJobs` calls `claimOfficeJobs` (since F#10 the only way to a job). Each missing line gets the one job on the work order with
     its component that no other line holds. All lines are matched before any is recorded, and none is created:
     - none → `office_job_missing: line N … component X`;
     - two, or two lines on one job → `office_job_ambiguous`.
@@ -45,7 +45,6 @@ spread carries it and the adapter line is not needed. `record()` keeps it when i
 
 - The whole paperwork goes onto the office's work order: jobs are claimed by component, then the invoice, file and
   completion. No work-order or job POST is sent.
-- A lone `create_job` claims its line's job and writes nothing.
 - ⚠ `office_job_missing`: nothing is sent and nothing is recorded.
 - `office_job_ambiguous`: two jobs for one component, and two lines sharing the only job.
 - Another unit, or `CANCELED`, is refused before anything is sent. So is a recorded id that differs from the
