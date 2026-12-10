@@ -47,6 +47,8 @@ export const REPAIR_BILL_WORKER_HAND_OFF_REASONS = [
   // The read failed (refusal, unreadable pages…), or never finished within `REPAIR_BILL_READ_WAIT_HOURS`.
   "read_failed",
   "read_never_finished",
+  // 0761 (lane B audit B#2): document intake would not read the file at all (too small, too many pages, encrypted…).
+  "intake_refused",
   // An estimate or quote is not a bill: nothing was repaired yet.
   "not_a_bill",
   // Q-RW9: a credit invoice is always a person's in phase 1.
@@ -56,7 +58,10 @@ export const REPAIR_BILL_WORKER_HAND_OFF_REASONS = [
   "cannot_tell_if_it_adds_up",
   // The same invoice number is already on a purchase order at that store: very likely entered by hand already.
   "invoice_already_in_fleetpal",
-  // The same file was already settled by an earlier ledger row.
+  // The same file was already settled by an earlier ledger row. ⚖ Defence in depth (lane B audit B#8, ruled to stay):
+  // 0743's `record_repair_bill_mail` makes every later arrival of the same bytes a `duplicate` at insert, org-wide, so
+  // an open row is always the first with its SHA-256 and this cannot happen today. It stays so that a change to the
+  // insert rule (or a row recorded another way) can never place the same file twice.
   "file_already_settled",
   // D-RW52: an exact match to an open FleetPal work order that no 360 order stands behind.
   "fleetpal_wo_without_360_order",
@@ -69,6 +74,22 @@ export type RepairBillWorkerHandOffReason = (typeof REPAIR_BILL_WORKER_HAND_OFF_
  * or a queue backlog, and a bill a day late to a person is still days before the shop's terms.
  */
 export const REPAIR_BILL_READ_WAIT_HOURS = 24;
+
+/**
+ * How old FleetPal's paperwork may be when a bill is matched against it (lane B audit B#9). Measured on production
+ * 2026-12-09: units, work orders, purchase orders and their invoices are swept hourly (`FLEETPAL_SYNC_HOURS`, each
+ * 13 minutes old when read); three hours is two missed sweeps. Past it the matcher would read a collector that
+ * stopped — every bill `nothing_open` or `no_unit`, handed to a person for the wrong reason — so the run waits on the
+ * breaker instead (`fleetpal`, one `connector_stale` case per org). Stores and vendors are swept daily and are not
+ * in this bound: a store opened since yesterday is a `no_store` hand-off, never a wrong pick.
+ */
+export const FLEETPAL_PAPERWORK_FRESH_MS = 3 * 3_600_000;
+/**
+ * The fact's own bound sits past the breaker's (`targetMs` + one tick opens it, `opsBreaker`), so a stale FleetPal
+ * holds the run on the breaker — a wait that spends nothing — and the fact's hold (which ends the run) answers
+ * only when the breaker could not be read.
+ */
+const FLEETPAL_FACT_MAX_AGE_MS = FLEETPAL_PAPERWORK_FRESH_MS + 30 * 60_000;
 
 /** Who the case is about (D-RW49): the matched truck or trailer, else the bill itself (`repair_bill`, 0747). */
 export interface RepairBillCaseSubject {
@@ -92,6 +113,8 @@ export interface RepairBillsFacts {
   receivedAt: string;
   /** This run's hand-off action completed (the run's own record, read from the ops engine). */
   handedOff: boolean;
+  /** When FleetPal's paperwork was last swept whole (`readFleetpalPaperworkSyncedAt`); null when never, or failing (B#9). */
+  fleetpalSyncedAt: string | null;
 }
 
 export function repairBillsResolved(f: RepairBillsFacts): "fixed" | "not_a_problem" | null {
@@ -114,8 +137,8 @@ export const repairBillsPlaybook = definePlaybook<RepairBillsFacts, RepairBillsH
   // truck is only the CASE's subject (D-RW49).
   vehicleSubjects: false,
   signals: ["repair_bill_mails"],
-  // Our own ledger and the reader's own row, read at the decision: no feed to go stale.
-  facts: [],
+  // Our own ledger and the reader's own row are read at the decision; FleetPal's paperwork is the one feed (B#9).
+  facts: [{ key: "fleetpalSyncedAt", maxAgeMs: FLEETPAL_FACT_MAX_AGE_MS, source: "fleetpal" }],
   holdReasons: REPAIR_BILLS_HOLDS,
   recheckHolds: REPAIR_BILLS_HOLDS,
   // A read takes under two minutes; ten is soon enough and costs one read of two rows.
@@ -125,7 +148,8 @@ export const repairBillsPlaybook = definePlaybook<RepairBillsFacts, RepairBillsH
   actions: [REPAIR_BILLS_OPEN_CASE_ACTION],
   // After the hand-off, look again: the action's record is there by then and the run settles the ledger.
   recheckAfterMin: 5,
-  // Three hand-offs that never completed is the engine's to report (attempts_exhausted).
+  // Three cycles whose hand-off never completed end the run `held attempts_exhausted` (runner.ts); the bill's ledger
+  // row is marked `failed` once its runs are used up (lane B audit B#6, `usedUpBills`).
   maxAttempts: 3,
   // The hand-off IS the person's turn; no ladder above it until the bills desk asks for one.
   escalation: [],

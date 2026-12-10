@@ -969,3 +969,12 @@ Process v2 applies (`orchestrator-log/2026-12-02-process-v2.md`):
 | RB4 | No spend limits | Q-RW5 | Maintenance manager |
 | RB5 | Drivers cannot be texted (0 consents, M10) | ORC CN0/CN1 (idling's) | Already on the idling path |
 | RB6 | Shop search engine not built | RW-S1 (RS4, RS6) | No |
+
+## 9. Staging checks (what a PGlite matrix cannot prove)
+
+PGlite is one connection, and a Postgres advisory lock is re-entrant within one session, so a matrix
+cannot make two calls contend. These are run by hand on staging, once, and the result is written here.
+
+| # | Check | How | Expected | Result |
+|---|---|---|---|---|
+| SC1 | Two arrivals of the same bill at once (lane B audit B#12; dropped as a matrix, MAIN 2026-12-10 Q2) | Two `psql` sessions against staging, each `begin;` then `record_repair_bill_mail` with the same org, message id and bytes (same SHA-256); commit the first, then the second | Exactly one row `received`; the second call returns `duplicate`; no error, no second row | not yet run |

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { INTAKE_LIMITS } from "@silvicom/shared";
 import { createSupabaseRecorder, expectOrgScoped } from "../../../testing/supabaseRecorder.js";
 import { DOCUMENT_BUCKET } from "../storage.js";
-import { intakeStoredBytes } from "./storedBytes.js";
+import { intakeRefusalOfBytes, intakeStoredBytes } from "./storedBytes.js";
 
 /**
  * Intake for bytes another module holds (IC10). The office upload's path with the browser taken out, so
@@ -64,5 +64,31 @@ describe("intakeStoredBytes", () => {
     const out = await intakeStoredBytes(rec.client, env, ORG, { bytes, profile: "roadside_inspection_report", requestedBy: null }, () => NEW_SOURCE);
     expect(out).toMatchObject({ ok: false, code: "upload_failed" });
     expect(rec.rpcs()).toEqual([]);
+  });
+});
+
+describe("intakeRefusalOfBytes (lane B audit B#2)", () => {
+  const SINCE = "2026-12-01T15:00:00Z";
+  const jobs = (rows: unknown[]) => createSupabaseRecorder({ tables: { jobs: rows } });
+
+  it("answers the refusal of the newest finished intake of these bytes, reading only this org's intake jobs since then", async () => {
+    const rec = jobs([{ stats: { outcome: "refused", refusal: "too_small" } }]);
+    expect(await intakeRefusalOfBytes(rec.client, ORG, SHA, SINCE)).toBe("too_small");
+    const q = rec.forTable("jobs")[0]!;
+    expect(q.filters()).toEqual(expect.arrayContaining([
+      { col: "kind", val: "document_intake" }, { col: "created_at", val: SINCE },
+      { col: "payload->>sha256", val: SHA }, { col: "status", val: "done" },
+    ]));
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("is null while no intake of these bytes finished refused — none yet, or one that produced a source", async () => {
+    expect(await intakeRefusalOfBytes(jobs([]).client, ORG, SHA, SINCE)).toBeNull();
+    expect(await intakeRefusalOfBytes(jobs([{ stats: { outcome: "ready", sourceId: HELD_SOURCE } }]).client, ORG, SHA, SINCE)).toBeNull();
+  });
+
+  it("throws on a failed read rather than answering 'not refused'", async () => {
+    const rec = createSupabaseRecorder({ tables: { jobs: { data: null, error: { message: "boom" } } } });
+    await expect(intakeRefusalOfBytes(rec.client, ORG, SHA, SINCE)).rejects.toThrow(/jobs: boom/);
   });
 });

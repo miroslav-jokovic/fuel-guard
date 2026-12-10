@@ -1,5 +1,6 @@
 import type { RepairChip, RepairUnitKind } from "./chips.js";
 import type { StoreHistory } from "./usedBefore.js";
+import type { LocationSource } from "./locate.js";
 
 /**
  * The repair search's vocabulary (REPAIR-SEARCH-PLAN.md RS6): what `rank.ts` is given, what it answers, and the
@@ -65,7 +66,8 @@ export interface ShopRecord {
   lat: number | null;
   lng: number | null;
   precision: "exact" | "approximate" | "city" | null;
-  locationSource: string | null;
+  /** 0673's `location_source` CHECK (0763 added `overture_place`). */
+  locationSource: LocationSource | null;
   locatedAt: string | null;
   fleetpalLocationId: string | null;
   overtureId: string | null;
@@ -127,7 +129,7 @@ export const CANDIDATE_GROUPS: readonly CandidateGroup[] = ["used_before", "chai
 
 export type FactSource =
   | "fleetpal_history" | "fleetpal" | "overture" | "call" | "staff" | "repair_feedback"
-  | "fuel_station" | "census_exact" | "census_non_exact" | "city_centre" | "overture_phone";
+  | "fuel_station" | "census_exact" | "census_non_exact" | "city_centre" | "overture_phone" | "overture_place";
 
 /** One thing we know about the shop, where it came from, and when it was true (D-IRS7). */
 export interface CandidateFact {
