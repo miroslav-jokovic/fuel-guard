@@ -111,7 +111,7 @@ function onKeydown(e: KeyboardEvent) {
   <div
     :id="`chat-line-${message.id}`"
     ref="root"
-    class="group relative flex gap-3 rounded-control px-2 hover:bg-surface-subtle focus-within:bg-surface-subtle focus:outline-none"
+    class="group relative flex min-w-0 gap-3 rounded-control px-2 hover:bg-surface-subtle focus-within:bg-surface-subtle focus:outline-none"
     :class="[first ? 'mt-3 py-1' : 'py-0.5', open ? 'bg-brand-50/40' : '', found ? 'bg-brand-50/40 ring-2 ring-inset ring-focus-ring' : '']"
     :data-chat-found="found ? '' : undefined"
     tabindex="-1"
@@ -146,7 +146,7 @@ function onKeydown(e: KeyboardEvent) {
           <BaseButton size="sm" variant="ghost" @click="endEdit">Cancel</BaseButton>
         </div>
       </template>
-      <p v-else-if="!filesOnly" class="whitespace-pre-wrap break-words" :class="message.deleted_at ? 'italic text-ink-muted' : 'text-ink'">
+      <p v-else-if="!filesOnly" class="whitespace-pre-wrap wrap-anywhere" :class="message.deleted_at ? 'italic text-ink-muted' : 'text-ink'">
         <template v-if="message.deleted_at">Message removed</template>
         <template v-else><ChatBody :body="message.body ?? ''" :viewer-id="viewerId" :links="links" /><span v-if="message.edited_at" class="ml-1 text-xs text-ink-muted">(edited)</span></template>
         <slot name="stamp" :alone="false" />

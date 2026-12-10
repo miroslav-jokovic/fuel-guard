@@ -1,7 +1,8 @@
 # Silvicom 360 (formerly FuelGuard)
 
 Fleet fuel-security and compliance SaaS for trucking carriers. pnpm monorepo, ESM everywhere,
-Node >= 22, TypeScript run via tsx locally and in tests; the servers run compiled JavaScript
+Node 26 — `.nvmrc` is the ONLY place the version is written (CI, the server image, the mail Lambda read or are
+checked against it by `lint:node-version`; pnpm comes from `packageManager`, never corepack, which Node 25+ dropped), TypeScript run via tsx locally and in tests; the servers run compiled JavaScript
 (`scripts/build-server.mjs`, PH-12: each workspace package's `silvicom-server` export → its `dist-server/`).
 
 <!-- Maintainers: this file loads into every session, so it holds rules, not their history. Each

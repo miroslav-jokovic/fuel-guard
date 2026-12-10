@@ -1,6 +1,6 @@
 import { BROKER_MAIL_BODY_MAX, type BrokerMailAnswer, type BrokerMailEnvelope, type MailGatewayCycleStart, type MailGatewayFolderRole } from "@silvicom/shared";
 import { answerFrom, askKindsIn, classifyInbox, tokensIn } from "./classify.js";
-import { readBillMessage, type BillCounts } from "./bills.js";
+import { BillPageUnfinished, readBillMessage, type BillCounts } from "./bills.js";
 import type { Door } from "./door.js";
 import { acceptPagingLink, graphUrl, type FolderRef } from "./graphCalls.js";
 import { CursorReset, type GraphGet } from "./graphClient.js";
@@ -112,7 +112,7 @@ async function readFolder(mailbox: string, folder: Folder, d: MailboxDeps, out: 
       const answers: BrokerMailAnswer[] = [];
       for (const msg of page.value) {
         out.counts.messages_in++;
-        if (bills) await readBillMessage(mailbox, msg, { door: d.door, graph: d.graph, cycle: d.cycle, allowed: d.allowed, billMailboxes: d.billMailboxes }, out.counts);
+        if (bills) await readBillMessage(mailbox, msg, { door: d.door, graph: d.graph, cycle: d.cycle, allowed: d.allowed, billMailboxes: d.billMailboxes, now: d.now, deadline: d.deadline }, out.counts);
         if (!broker) continue;
         if (folder.role === "sent") {
           const a = answerFrom(msg, { mailbox, folder: "sent" });
@@ -152,6 +152,8 @@ async function readFolder(mailbox: string, folder: Folder, d: MailboxDeps, out: 
     }
     return true;
   } catch (e) {
+    // A bill file of this page was not stored (bills.ts): leave the cursor where it was, so the page is read again.
+    if (e instanceof BillPageUnfinished) return false;
     if (!(e instanceof CursorReset)) throw e;
     // Graph forgot the position (an old or reset link): forget ours too and start again next minute.
     await d.door.saveCursor(d.cycle, mailbox, folder.folderId, folder.role, null);

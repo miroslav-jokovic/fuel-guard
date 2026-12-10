@@ -129,7 +129,7 @@ jobs:
       # people in and out by the same rules. After the migrations, so a refusal here never holds schema back.
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
       - name: Supabase Auth settings as declared
         env:
           SUPABASE_PROJECT_REF: ${{ secrets.STAGING_SUPABASE_PROJECT_REF }}

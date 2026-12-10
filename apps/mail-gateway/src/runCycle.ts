@@ -39,9 +39,10 @@ export interface CycleDeps {
    */
   secretSignIn?: boolean;
   /**
-   * How long the cycle may START new pages, in ms. A page already started still runs to its end: Graph's page,
-   * the bill files, and `mailgw_record_messages`, which the login allows 15 s. So the margin to Lambda's 50 s
-   * timeout must hold one whole page plus drafts and `end`. 40 s did not: the production go-live (2026-12-09)
+   * How long the cycle may START new pages, and fetch new bill files, in ms. A page already started still runs
+   * to its end — Graph's page and `mailgw_record_messages`, which the login allows 15 s — except that no bill file
+   * is fetched after the deadline (bills.ts: the page then ends unsaved and is read again). So the margin to
+   * Lambda's 50 s timeout must hold one page, one file's store, drafts and `end`. 40 s did not: the production go-live (2026-12-09)
    * timed out almost every cycle during the 30-day first read. A killed cycle never calls `end`, so the next
    * minute found the lease held or failed, and roughly every other minute was lost. 25 s leaves 25 s.
    */
@@ -111,9 +112,9 @@ export async function runCycle(deps: CycleDeps): Promise<CycleOutcome> {
     };
     await Promise.all(Array.from({ length: Math.min(deps.concurrency ?? 4, Math.max(queue.length, 1)) }, worker));
 
-    // Drafts are broker mail's: their mailbox must be listed for it. Until `mailgw_claim_drafts` re-checks the
-    // purpose itself (a function change, its own migration), this set refuses a draft for any other mailbox
-    // before a request exists — the draft is completed as `failed`, nothing is written in Outlook.
+    // Drafts are broker mail's: their mailbox must be listed for it. `mailgw_claim_drafts` re-checks the purpose
+    // itself since 0745; this set is the second check, refusing a draft for any other mailbox before a request
+    // exists — the draft is completed as `failed`, nothing is written in Outlook.
     try {
       Object.assign(counts, await runDrafts({ door: deps.door, graph: deps.graph, write: deps.write, log: deps.log, cycle, allowed: brokerMailboxes, now: deps.now, deadline }));
     } catch (e) {

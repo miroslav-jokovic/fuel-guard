@@ -164,8 +164,12 @@ export function subjectIdsOf(rows: readonly FollowUpRow[]): { vehicleSamsaraIds:
  */
 function whoToCall(r: FollowUpRow, s: SamsaraSubjects): Pick<FollowUpLine, "truck" | "trailer" | "driver" | "inRoster"> {
   // A card or a data feed is nobody's unit and nobody to call: the office works it (D-ORC7). It is no roster
-  // row, so "not in roster" would be a false alarm.
-  if (r.subject_kind === "card" || r.subject_kind === "connector") return { inRoster: true, truck: null, trailer: null, driver: null };
+  // row, so "not in roster" would be a false alarm. A repair bill (0747, D-RW49) is the same: a shop's bill the
+  // matcher could not place on a unit we trust, keyed by its ledger row — no truck to name, no driver to call
+  // (lane B audit B#4: it read "<shop #inv> (not in roster)" in the Truck column).
+  if (r.subject_kind === "card" || r.subject_kind === "connector" || r.subject_kind === "repair_bill") {
+    return { inRoster: true, truck: null, trailer: null, driver: null };
+  }
   if (r.subject_kind === "driver") {
     const d = s.driversBySamsaraId.get(r.subject_samsara_id);
     // A driver line opened before the login was flagged (evaluateFollowUps opens none after) names nobody.

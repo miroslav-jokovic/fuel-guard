@@ -109,7 +109,37 @@ describe("searchRepairShops — honest about what it does not know", () => {
     const r = await searchRepairShops(world([shopRow({ miles: 3, kind: "chain_store" })]).client, ORG, input(), { ...d, readPlacesNear: async () => { called = true; return []; } });
     expect(called).toBe(false);
     expect(r.candidates).toHaveLength(1);
-    expect(r.sources).toEqual({ overtureRelease: null, overtureAsOf: null, repairCodesUnavailable: false });
+    expect(r.sources).toEqual({ overtureRelease: null, overtureAsOf: null, overtureUnavailable: false, repairCodesUnavailable: false });
+  });
+
+  it("Overture unreadable: the release or the places read failing answers from our shops and says the open map was missed", async () => {
+    const shops = [shopRow({ miles: 3, kind: "chain_store", display_name: "Ours" })];
+    const near = { overtureId: "ov-x", category: "truck_repair", name: "Open map", phoneDigits: null, street: null, city: null, region: null, zip: null, lat: north(2), lng: ORIGIN.lng, confidence: 0.9, operatingStatus: "open" } satisfies PlaceRecord;
+    const { d } = deps({ places: [near] });
+    const releaseDown = await searchRepairShops(world(shops).client, ORG, input(), { ...d, readOvertureRelease: async () => { throw new Error("db blip"); } });
+    expect(releaseDown.candidates.map((c) => c.name)).toEqual(["Ours"]);
+    expect(releaseDown.sources).toMatchObject({ overtureRelease: null, overtureUnavailable: true });
+    const placesDown = await searchRepairShops(world(shops).client, ORG, input(), { ...d, readPlacesNear: async () => { throw new Error("db blip"); } });
+    expect(placesDown.candidates.map((c) => c.name)).toEqual(["Ours"]);
+    expect(placesDown.sources).toMatchObject({ overtureRelease: "2026-11-18.0", overtureUnavailable: true });
+    const fine = await searchRepairShops(world(shops).client, ORG, input(), d);
+    expect(fine.candidates.map((c) => c.name)).toEqual(["Ours", "Open map"]); // a chain outranks an "other" place
+    expect(fine.sources.overtureUnavailable).toBe(false);
+  });
+
+  it("our own shops unreadable: the search fails rather than answering with nothing", async () => {
+    const rec = createSupabaseRecorder({ tables: { repair_shops: () => ({ data: null, error: { message: "db down" } }) } });
+    await expect(searchRepairShops(rec.client, ORG, input(), deps().d)).rejects.toThrow();
+  });
+
+  it("FleetPal's codes unavailable: a used-before shop no longer reads as used-before, and the answer says why", async () => {
+    const used = shopRow({ miles: 10, display_name: "Used" });
+    const unresolved: StoreHistory = { vendorLocationId: used.fleetpal_location_id as string, repairs: 2, lastAt: "2026-10-01T00:00:00Z", systems: [{ system: "unknown", repairs: 2, lastAt: "2026-10-01T00:00:00Z", medianAmount: 500, comebacks: 0 }] };
+    const { d } = deps();
+    const r = await searchRepairShops(world([used]).client, ORG, input(), { ...d, readUsedBefore: async () => ({ stores: [unresolved], codesUnavailable: true }) });
+    expect(r.sources.repairCodesUnavailable).toBe(true);
+    expect(r.candidates[0]).toMatchObject({ name: "Used", group: "call_first" });
+    expect(r.candidates[0]!.reasons.map((x) => x.text)).toContain("Used for other repairs ×2 — call first");
   });
 
   it("the questions nobody answered are asked, and an unknown hazmat ranks as hazmat", async () => {

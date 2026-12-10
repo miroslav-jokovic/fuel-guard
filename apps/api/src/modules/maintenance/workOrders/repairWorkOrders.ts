@@ -112,27 +112,41 @@ interface Row {
 const num = (v: number | string | null | undefined): number | null => (v == null || v === "" ? null : Number(v));
 
 /**
- * Every open order (draft, waiting, approved, in FleetPal), oldest first, named for a person: the unit's
- * number (roster's reader), the store (fleetpal's), who drafted and approved it (the org's directory).
+ * The open statuses that wait on 360 — a person's decision or the FleetPal write — read apart from `in_fleetpal`
+ * (audit W#5, MAIN's rulings 2026-12-09). Orders that FleetPal holds stay `in_fleetpal` until they are completed, and
+ * they pile up: at ~18 a day (production's FleetPal work orders, 2026-12-07) one shared oldest-first page of 500
+ * would fill in about four weeks and push the newest orders waiting for approval off the page.
+ */
+const WAITING_STATUSES = OPEN_REPAIR_WORK_ORDER_STATUSES.filter((s) => s !== "in_fleetpal");
+/** The most orders read per group. Five hundred waiting at once is a stuck queue, not a busy shop. */
+export const REPAIR_WORK_ORDER_LIST_LIMIT = 500;
+
+/**
+ * Every open order, named for a person: the unit's number (roster's reader), the store (fleetpal's), who drafted
+ * and approved it (the org's directory). The orders still waiting on 360 (draft, awaiting approval, approved) come
+ * from their own read, oldest first so none starves; the ones FleetPal holds from a second read, newest first.
+ * Neither group can push the other off the list.
  */
 export async function listRepairWorkOrders(admin: SupabaseClient, orgId: string): Promise<RepairWorkOrderDto[]> {
-  const { data, error } = await admin
-    .from("repair_work_orders")
-    .select(COLUMNS)
-    .eq("org_id", orgId)
-    .in("status", [...OPEN_REPAIR_WORK_ORDER_STATUSES])
-    .order("created_at", { ascending: true })
-    .limit(500);
-  if (error) throw new Error(`read repair_work_orders: ${error.message}`);
-  return toDtos(admin, orgId, (data ?? []) as unknown as Row[]);
-}
-
-/** One order of this org, or null — what lane F's executor reads before it writes FleetPal. */
-export async function getRepairWorkOrder(admin: SupabaseClient, orgId: string, id: string): Promise<RepairWorkOrderDto | null> {
-  const { data, error } = await admin.from("repair_work_orders").select(COLUMNS).eq("org_id", orgId).eq("id", id).maybeSingle();
-  if (error) throw new Error(`read repair_work_orders: ${error.message}`);
-  if (!data) return null;
-  return (await toDtos(admin, orgId, [data as unknown as Row]))[0] ?? null;
+  const [waiting, inFleetpal] = await Promise.all([
+    admin
+      .from("repair_work_orders")
+      .select(COLUMNS)
+      .eq("org_id", orgId)
+      .in("status", WAITING_STATUSES)
+      .order("created_at", { ascending: true })
+      .limit(REPAIR_WORK_ORDER_LIST_LIMIT),
+    admin
+      .from("repair_work_orders")
+      .select(COLUMNS)
+      .eq("org_id", orgId)
+      .eq("status", "in_fleetpal")
+      .order("created_at", { ascending: false })
+      .limit(REPAIR_WORK_ORDER_LIST_LIMIT),
+  ]);
+  if (waiting.error) throw new Error(`read repair_work_orders: ${waiting.error.message}`);
+  if (inFleetpal.error) throw new Error(`read repair_work_orders: ${inFleetpal.error.message}`);
+  return toDtos(admin, orgId, [...(waiting.data ?? []), ...(inFleetpal.data ?? [])] as unknown as Row[]);
 }
 
 async function toDtos(admin: SupabaseClient, orgId: string, rows: readonly Row[]): Promise<RepairWorkOrderDto[]> {
@@ -281,7 +295,7 @@ export async function draftRepairWorkOrder(
  * (RW-W5 log, open item 1), not routed around here.
  */
 /** 0737's "live" for a bill's unique index: every status but the two that release it. */
-const LIVE_STATUSES = REPAIR_WORK_ORDER_STATUSES.filter((s) => s !== "rejected" && s !== "cancelled");
+export const LIVE_STATUSES = REPAIR_WORK_ORDER_STATUSES.filter((s) => s !== "rejected" && s !== "cancelled");
 
 async function liveOrderForBreakdown(admin: SupabaseClient, orgId: string, breakdownId: string): Promise<string | null> {
   const { data, error } = await admin
@@ -353,6 +367,21 @@ export const approveRepairWorkOrder = (admin: SupabaseClient, orgId: string, use
 
 export const rejectRepairWorkOrder = (admin: SupabaseClient, orgId: string, userId: string, id: string, version: number, reason: string) =>
   act(admin, orgId, { userId }, id, version, "rejected", { reason });
+
+/** A person asks for approval of a draft that is now whole (0737 `submitted`; an incomplete one is RW004). */
+export const submitRepairWorkOrder = (admin: SupabaseClient, orgId: string, userId: string, id: string, version: number) =>
+  act(admin, orgId, { userId }, id, version, "submitted", {});
+
+/**
+ * A person closes an order nobody will carry on (0737 `cancelled`): a draft, a waiting order, or an approved one
+ * FleetPal does not hold yet. Since 0754 an order FleetPal holds is refused (RW003 → 409).
+ */
+export const cancelRepairWorkOrder = (admin: SupabaseClient, orgId: string, userId: string, id: string, version: number, reason?: string) =>
+  act(admin, orgId, { userId }, id, version, "cancelled", reason ? { reason } : {});
+
+/** A person's note on an open order (0737 `note`): the status stays, the version moves, the event keeps the words. */
+export const noteRepairWorkOrder = (admin: SupabaseClient, orgId: string, userId: string, id: string, version: number, note: string) =>
+  act(admin, orgId, { userId }, id, version, "note", { note });
 
 /**
  * Lane B (D-RW53): a shop's bill put on an order that is already open, as the worker run `runId` — 0737's

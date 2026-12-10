@@ -139,10 +139,12 @@ export function opsShadowComparisons(env: Env): Readonly<Record<string, NonNulla
  * place the fact lives. A worker without a line is reported as "not counted yet", never as zero days.
  */
 export const OPS_SHADOW_COUNTS_FROM: Readonly<Record<string, string>> = {
-  // v2026.12.05 (069554e69): the first release with W1's turn recorder (#3036) and A2's Shadow-asks-its-doors
-  // executor (#3043); `pnpm verify:live` 2026-12-05: "up since 2026-12-05T12:17:31.926Z". v2026.12.04.1 ran the
-  // turn without either, and its 21 turns on 12-04 do not count.
-  idling: "2026-12-05T12:17:31.926Z",
+  // v2026.12.09.3 (665a8371f): the release carrying PR 3217's act-time fixes — the guard holds unless the duty status
+  // the message names is the one the clock and the log say now, and a position is 15 s inside its bound at the check
+  // (D-ORC118 (2): the count restarts from the release that fixes the cause; orchestrator-log/2026-12-09-ORC-I2-
+  // act-time-facts.md). Live per release run 48358368786: both api containers healthy at 2026-12-09T17:24:11Z.
+  // Before it: v2026.12.05 (12-05T12:17:31.926Z), whose days each held wrong facts of those two kinds.
+  idling: "2026-12-09T17:24:11.222Z",
 };
 
 /**

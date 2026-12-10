@@ -37,11 +37,11 @@ Each line says what the records show; where they show nothing yet, the line says
 |---|---|---|
 | `trailer_leak` | **Yes** (TA-3) | Study §8: 537632, 5370241, 533758 measured 17–87-minute finished refills, no leak repair in FleetPal |
 | `trailer_refill_never_finishes` | **Yes** (TA-3), wording "the tire lamp is on whenever this trailer is connected — check the lamp system", never "leak" | Study §8: lamp fault, valve wiring or a leak bigger than ATIS keeps up with; the data cannot tell which |
-| `truck_slow_leak` | **Yes** | It is the shop's fact by the 2026-12-07 ruling (tires.ts header); not yet scored against FleetPal jobs — **HQ3** |
+| `truck_slow_leak` | ~~Yes~~ **No — held** (HQ3 scored 2026-12-08: mostly on trucks the shop never touched; MAIN kept it held) | It is the shop's fact by the 2026-12-07 ruling (tires.ts header), stored only |
 | `truck_flat`, `truck_air_loss` ≥ 20 % | **Yes, as a signal on the unit's case** — the driver is already told by `tires`; the case is where the road worker decides shop / tow / can wait | T1-7 replay (`2026-12-06-ORC-T1-v2-plan.md` §6): 4 of 4 episodes ≥ 20 % opened in the week before a shop tire job, 0 on untouched trucks. Small sample: 4 episodes |
 | `truck_air_loss` < 20 % (`shop_only`) | **No, not one by one** | The same replay: at ≥ 15 %, 5 of 10 episodes were on trucks the shop never touched (≥ 10 %: 6 of 22). A persistent loss becomes a `slow_leak`, which is handed off |
-| `truck_dead_sensor` | **Not yet** — **HQ4** | The audit named "dead sensor after a tire job", but nothing computes "after a job" today; only `dropoutSince` is stored |
-| `truck_hot_wheel` | **Not yet** — **HQ5** | Never scored against FleetPal brake/bearing/tire jobs; the trailer lamp's scoring (7 % vs 3.5 % base) is the warning against shipping an unscored signal |
+| `truck_dead_sensor_after_tire_job` | **Yes — D-RW44** (owner, 2026-12-08; PR 3170) | Opened within 7 days (`TIRE_DEAD_AFTER_JOB_MS`) after a FleetPal tire job (`isTireJobText`): replay 5 of 7 dead-sensor trucks. A plain `dead_sensor` stays held, stored only |
+| `truck_hot_wheel` | **No — held** (HQ5: cannot be scored; brakes, hubs and bearings are not in the corpus) | Never scored against FleetPal brake/bearing/tire jobs; the trailer lamp's scoring (7 % vs 3.5 % base) is the warning against shipping an unscored signal |
 
 ## 3. The contract
 
@@ -101,6 +101,16 @@ same way).
 1. MAIN rules HQ1/HQ2.
 2. The tire chat writes `tireHandoff.ts` and its unit tests: trailer streak keys over a replayed
    `trailer_air_days` window; truck keys from episodes; the 4 KB budget.
-3. Lane R wires the detector after 0741 (D-RW38) is on staging.
+3. Lane R wires the detector after the policy door v2 is on staging — **0746**, not 0741 (0741 went to the mail gateway, D-RW45). Done: RW-R1t `repairs/tireDetector.ts`.
 4. Trailer cases are switched on only after a week of production `trailer_air_days` (needs the release carrying
    #3118), as TA-3 always said.
+
+## Status 2026-12-09 (after MAIN's audit rulings D-RW62–D-RW74)
+
+- Handed over (5): `truck_flat`, `truck_air_loss` ≥ 20 % (compared), `truck_dead_sensor_after_tire_job`, `trailer_leak`,
+  `trailer_refill_never_finishes`. Held, stored only (WHITE Q2): plain `dead_sensor`, `slow_leak`, `hot_wheel`, and
+  air loss under 20 %. A tire panel that shows the held kinds is a later plan item.
+- A stale open truck episode is handed over anyway, and its summary says "Last read <UTC time>" (WHITE Q1, audit T1#3).
+- Trailer cases switch on after 7 LIVE days of `trailer_air_days` — 2026-12-15 — not the first run's backfilled month (WHITE Q3).
+- A detector failure is counted in the warning_desk job result (lane R) and alarmed (MAIN), D-RW66.
+
