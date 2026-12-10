@@ -442,6 +442,8 @@ it finds is a lane K step (D-ORC60).
 - the AI reads the text for the ask and the urgency;
 - code gathers the load's facts, and the AI drafts the reply.
 
+**Rebuilt 2026-12-10 as nine small workers joined by records (that plan's §11), the first chain of §13.**
+
 It files a revised RC on an open lumper case by itself. The dispatcher sees one row per waiting load on
 the Dispatch board, the load page and the rebuilt Broker mail page. It is built on this harness, from
 shadow to on, with no new page (D-ORC57). Owner rulings R1–R4 and Q-BMW1–5 are in that plan.
@@ -959,6 +961,96 @@ Evidence and the research: `orchestrator-log/2026-12-07-orc-cn-employment-attest
 - No storing of raw tire readings or Samsara video (v1 §9, kept). No storing of call audio (D-ORC75).
 - No call to a driver whose consent does not name calls (D-ORC72e), and no AI turn on a run the rails already
   hold (D-ORC68).
+
+## 13. Growing to hundreds of workers (2026-12-10)
+
+**Owner, 2026-12-10:** the final goal is hundreds of workers, an orchestrator for each department, as much automated as
+possible, and a local AI server as the main brain, with self-improvement on it. Target: fully automated agents and
+orchestration under our own control system in 5–6 months (by about June 2027), section by section. It is direction
+for what is built now, not an order to build it all.
+
+So this section changes little today. It says which choices must be made now because they are expensive to change
+later (D-GROW1–D-GROW6), and which wait for a measured trigger (§13.3). Decisions `D-GROW*`, questions `Q-GROW*`.
+
+### 13.1 The shape
+
+```
+CONTROL (360, AWS)       switches · permissions · limits · budget · records · kill switch
+   │
+DEPARTMENTS (code)       dispatch · maintenance · safety · hiring · fuel and accounting
+   │                     each: its chain of workers, its lane, its budget, the person who answers for it
+WORKERS (one job each)   code  ·  AI reader  ·  AI judge  ·  executor
+   │
+MODEL DOOR               one function that every AI call goes through
+   ├── cloud model (today)
+   └── local AI server (later)
+```
+
+### 13.2 Decisions
+
+- **D-GROW1. A department orchestrator is code.** It holds the order of a chain, its schedule, its budget and its
+  hand-off to a person. It is not an AI directing other AIs: ten AI steps that are each right 95 % of the time are all
+  right about 60 % of the time, and nobody can say which one was wrong. AI sits at the steps that need reading, writing
+  or judging, and code checks each answer before the next step sees it.
+- **D-GROW2. A worker is one job.** One input record, one output record, one score, one department, one switch
+  (off, Shadow, on), one spending limit. A worker that needs two scores is two workers. The kinds are
+  DISPATCH-WORKERS-PLAN §5's. Most of "hundreds" will be code, which is cheaper, faster and exact.
+- **D-GROW3. Workers are joined by records, never by calling each other.** That is what makes one replaceable,
+  re-runnable and reusable by another department. Broker mail's `mail_offers` read by dispatch (D-BMW23) is the first.
+- **D-GROW4. One model door.** Today each module builds the cloud client itself (`anthropicClient(env)`, about 15 call
+  sites) and names its model. From the next AI worker on, a worker names its **task** (`broker_mail.read`), and one
+  table says which model serves that task, with what limit, and what happens when it is down. The door also keeps the
+  one ledger of every AI call, which does not exist (D-ORC67) and which the daily budget misses (DISPATCH-WORKERS
+  E13). Moving a task to the local server is then one row. This replaces "one provider deliberately"
+  (AI-NATIVE-PLATFORM-PLAN §tools, the AI SDK row).
+- **D-GROW5. The local server runs models; it does not run the company.** Switches, records, permissions and limits
+  stay in 360. The server calls out to 360 for work and is never reachable from the internet. If it is off, the task
+  goes to the cloud model or the code rule (D-ORC54), and no chain stops. A task moves to it only after it scores as
+  well as the cloud model on that task's own corpus.
+- **D-GROW6. Self-improvement proposes; a person approves.** The loop: keep what each worker said and what a person
+  corrected (D-BMW25) → replay it at night → try a better prompt, rule or model → if it scores higher, propose it →
+  a person approves → Shadow → on. It may never change its own limits, tools, switches or score. What must exist now
+  is the record of corrections; the rest can come with the server.
+- **D-GROW7. "Automated to the maximum" is reached per action.** An action that cannot be undone (money, an order in
+  McLeod, anything sent outside) starts with a person's approval (D-ORC49). The owner may lift it for one action, on
+  that action's own record: how often the person changed what the worker prepared.
+
+### 13.3 What the engine must learn, and when
+
+From DISPATCH-WORKERS-PLAN §2.4 (E1–E24), read from code 2026-12-09. Each is an engine step, built when its trigger is
+reached, not before.
+
+| Step | Limit today | Change | Trigger |
+|---|---|---|---|
+| GROW-1 | About 15 call sites name the cloud model; no ledger of all calls (E13) | The model door (D-GROW4) | **Now**: before the next AI worker ships |
+| GROW-2 | No common place for corrections | One corrections table (D-BMW25) used by every worker | **Now**: with BMW-22 |
+| GROW-3 | No list of workers: switches exist per playbook only (E7) | A worker registry: job, department, kind, score, switch, limit | the 10th worker on |
+| GROW-4 | Runs are walked one after another, 20 a tick, by one process (E14) | A lane per department, several runs at once | a due run waits over 60 s at the 95th percentile (`dueLagSec`) for a day |
+| GROW-5 | A run is about one truck; pilot lists hold vehicles only (E12) | Any subject: a load, an e-mail, a bill | the first chain that needs the runner and has no truck |
+| GROW-6 | One cloud provider | The local server behind the door, in Shadow on one reading task | the server is in place, and GROW-1 has a month of calls |
+| GROW-7 | — | The nightly improvement loop (D-GROW6) | 200 corrections on one worker |
+
+### 13.4 Section by section
+
+A target, not a promise: each section starts when the one before it is on, and outside parties set some dates.
+
+| When | Section | State on 2026-12-10 |
+|---|---|---|
+| Dec – Jan | Dispatch: broker mail, then offers and rate confirmations | broker mail live, workers off; dispatch Build 1 in progress |
+| Dec – Jan | Safety: idling, tires | built, in or near Shadow |
+| Jan – Feb | Maintenance: bills, work orders, breakdowns | in progress, switched off |
+| Feb – Mar | Dispatch: truck planning, orders in McLeod | planned; waits for McLeod's API kit |
+| Mar – Apr | Fuel and accounting | pages exist, no workers |
+| Apr – May | Hiring; the local server takes proven tasks | ads workers exist |
+| May – Jun | Lifting approvals, action by action (D-GROW7) | — |
+
+### 13.5 Open questions
+
+| # | Question | Recommendation |
+|---|---|---|
+| Q-GROW1 | What local AI server, and when is it bought? | **After a month of GROW-1's ledger**, which will say how many calls, how large and how fast. Buying first is guessing |
+| Q-GROW2 | Where does it stand, and who keeps it running? | Decide with Q-GROW1. It needs power and network backup, but nothing stops if it fails (D-GROW5) |
+| Q-GROW3 | Is §13.4 the right order? | **Yes**: it follows what is already being built |
 
 ## Sources (2026-12-03; v1's research table stays in the V1 file)
 
