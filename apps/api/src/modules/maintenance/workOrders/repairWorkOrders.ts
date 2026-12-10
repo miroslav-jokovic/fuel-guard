@@ -149,14 +149,6 @@ export async function listRepairWorkOrders(admin: SupabaseClient, orgId: string)
   return toDtos(admin, orgId, [...(waiting.data ?? []), ...(inFleetpal.data ?? [])] as unknown as Row[]);
 }
 
-/** One order of this org, or null — what lane F's executor reads before it writes FleetPal. */
-export async function getRepairWorkOrder(admin: SupabaseClient, orgId: string, id: string): Promise<RepairWorkOrderDto | null> {
-  const { data, error } = await admin.from("repair_work_orders").select(COLUMNS).eq("org_id", orgId).eq("id", id).maybeSingle();
-  if (error) throw new Error(`read repair_work_orders: ${error.message}`);
-  if (!data) return null;
-  return (await toDtos(admin, orgId, [data as unknown as Row]))[0] ?? null;
-}
-
 async function toDtos(admin: SupabaseClient, orgId: string, rows: readonly Row[]): Promise<RepairWorkOrderDto[]> {
   if (rows.length === 0) return [];
   const truckIds = rows.flatMap((r) => (r.vehicle_id ? [r.vehicle_id] : []));
@@ -303,7 +295,7 @@ export async function draftRepairWorkOrder(
  * (RW-W5 log, open item 1), not routed around here.
  */
 /** 0737's "live" for a bill's unique index: every status but the two that release it. */
-const LIVE_STATUSES = REPAIR_WORK_ORDER_STATUSES.filter((s) => s !== "rejected" && s !== "cancelled");
+export const LIVE_STATUSES = REPAIR_WORK_ORDER_STATUSES.filter((s) => s !== "rejected" && s !== "cancelled");
 
 async function liveOrderForBreakdown(admin: SupabaseClient, orgId: string, breakdownId: string): Promise<string | null> {
   const { data, error } = await admin

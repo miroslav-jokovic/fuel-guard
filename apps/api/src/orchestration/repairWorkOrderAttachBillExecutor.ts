@@ -17,7 +17,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { attachRepairBillAction, type AttachRepairBillActionResult } from "@silvicom/shared";
 import type { OpsActionExecutor } from "../modules/ops/index.js";
-import { attachRepairBill, isRepairWorkOrderRefusal } from "../modules/maintenance/index.js";
+import { attachRepairBill, isRepairWorkOrderRefusal, precheckRepairBillAttach } from "../modules/maintenance/index.js";
 
 const KEY = attachRepairBillAction.key;
 
@@ -45,6 +45,13 @@ export function attachRepairBillExecutor(admin: SupabaseClient): OpsActionExecut
         idempotencyKey,
       };
       return { kind: "succeeded", result: { ...result } };
+    },
+    // Audit W#13: Shadow asks what the attach would do without writing — attached, already there, or the order sent
+    // back for a second approval (Q-RW13) — or the refusal it would meet. A read error throws: `unchecked`.
+    async precheck({ orgId, request }) {
+      const parsed = attachRepairBillAction.input.safeParse(request);
+      if (!parsed.success) return { wouldStop: "invalid_input", target: { outcome: "refused", repairWorkOrderId: null } };
+      return precheckRepairBillAttach(admin, orgId, parsed.data.repairWorkOrderId, parsed.data.bill);
     },
   };
 }

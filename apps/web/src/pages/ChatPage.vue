@@ -256,7 +256,7 @@ useChatShortcuts((s) => {
        as Driver messages draws the same sentence. It used to be a content-wide card on an empty white
        page (small-screens audit, 2026-11-15) — full bleed means this page supplies what the shell
        otherwise would. -->
-  <div class="flex h-full min-h-0" :class="notInPlan ? '' : 'bg-surface'">
+  <div class="flex h-full min-h-0 min-w-0 w-full" :class="notInPlan ? '' : 'bg-surface'">
     <div v-if="!entitlementKnown" class="flex flex-1 items-center justify-center p-6">
       <QueryState
         :loading="modules.isPending.value && !modules.isError.value"
@@ -275,7 +275,7 @@ useChatShortcuts((s) => {
       <!-- A phone shows the rail OR the stage (D-DR25's pattern); the stage header's chevron is the way back. -->
       <ChatRail
         ref="railRef"
-        class="w-full lg:w-72 lg:shrink-0"
+        class="min-w-0 w-full lg:w-72 lg:shrink-0"
         :class="open ? 'hidden lg:flex' : 'flex'"
         :conversations="conversations"
         :teams="teams"
