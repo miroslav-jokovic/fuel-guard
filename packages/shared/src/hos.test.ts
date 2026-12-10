@@ -478,8 +478,20 @@ describe("parseHosClockReadings — the clocks parseHosClocks drops (DISPATCH-BO
         driverId: "5551", status: "on_duty", vehicleId: "281474", vehicleName: "773",
         // Zero is a real answer — out of drive time — and must not read as "no clock".
         driveRemainingMs: 0, shiftRemainingMs: 3_600_000, cycleRemainingMs: null, timeUntilBreakMs: null,
+        cycleTomorrowMs: null, cycleStartedAt: null,
       },
     ]);
+  });
+
+  it("keeps the cycle's time tomorrow and its start (O12, 0767), and an unreadable start as null", () => {
+    const at = (cycle: Record<string, unknown>) =>
+      parseHosClockReadings([{ driver: { id: "7" }, clocks: { cycle } }])[0]!;
+    const r = at({ cycleRemainingDurationMs: 90_000_000, cycleTomorrowDurationMs: 0, cycleStartedAtTime: "2026-12-06T13:00:00-05:00" });
+    // Zero tomorrow is an answer — the driver needs a restart — not a missing clock.
+    expect(r.cycleTomorrowMs).toBe(0);
+    expect(r.cycleStartedAt).toBe("2026-12-06T18:00:00.000Z");
+    expect(at({ cycleStartedAtTime: "not a time" }).cycleStartedAt).toBeNull();
+    expect(at({ cycleTomorrowDurationMs: "12h" }).cycleTomorrowMs).toBeNull();
   });
 });
 
