@@ -9,6 +9,7 @@ import {
   REPAIRS_OUTCOMES,
   repairsCaseSignals,
   repairsChoiceOf,
+  repairsClosesOnCompletion,
   repairsPlaybook,
   repairsResolved,
   type RepairsCaseFacts,
@@ -53,6 +54,16 @@ describe("the repairs gate and its end (RW-R3)", () => {
     for (const status of ["driver_sent", "in_repair", "closed"] as const) expect(repairsPlaybook.gate(run({ status }))).toEqual({ hold: "person_on_it" });
   });
 
+  it("RW-R5 slice 1: a case at a shop whose order completed acts (to close), whatever else would hold it; an open case does not", () => {
+    for (const status of ["shop_chosen", "driver_sent", "in_repair"] as const) {
+      expect(repairsPlaybook.gate(run({ status, completedOrderId: "wo-9" }, null))).toEqual({ act: true });
+      expect(repairsClosesOnCompletion(run({ status, completedOrderId: "wo-9" }))).toBe(true);
+    }
+    expect(repairsClosesOnCompletion(run({ status: "open", completedOrderId: "wo-9" }))).toBe(false);
+    expect(repairsClosesOnCompletion(run({ status: "closed", completedOrderId: "wo-9" }))).toBe(false);
+    expect(repairsPlaybook.gate(run({ status: "driver_sent" }))).toEqual({ hold: "person_on_it" });
+  });
+
   it("RW-R4 (D-RW78): a chosen shop waits for a person's approval of its order, then acts to tell the driver", () => {
     expect(repairsPlaybook.gate(run({ status: "shop_chosen" }))).toEqual({ hold: "order_not_approved" });
     expect(repairsPlaybook.gate(run({ status: "shop_chosen", approvedOrderId: "wo-1" }))).toEqual({ act: true });
@@ -73,8 +84,8 @@ describe("the repairs gate and its end (RW-R3)", () => {
     expect(repairsResolved({ case: REPAIRS_CASE_NOT_FOUND, desk: null, research: null })).toBe("not_a_problem");
   });
 
-  it("messages the driver, hands a failed turn to a person, proposes can_wait's FleetPal issue (RW-R3b), and chooses a shop and drafts the 360 order on shop_now (RW-R4) — nothing more", () => {
-    expect(repairsPlaybook.actions).toEqual([notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, "roadrepair.propose_issue", "roadrepair.choose_shop", "maintenance.draft_repair_work_order", "roadrepair.send_driver"]);
+  it("messages the driver, hands a failed turn to a person, proposes can_wait's FleetPal issue (RW-R3b), chooses a shop and drafts the 360 order on shop_now (RW-R4), and closes on a completed order (RW-R5) — nothing more", () => {
+    expect(repairsPlaybook.actions).toEqual([notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, "roadrepair.propose_issue", "roadrepair.choose_shop", "maintenance.draft_repair_work_order", "roadrepair.send_driver", "roadrepair.close_on_completion"]);
     expect(REPAIRS_HAND_OFF_ACTION).toBe("followups.open_case");
     expect(repairsPlaybook.maxAttempts).toBe(1);
     expect(repairsPlaybook.caseCategory).toBe("maintenance");
