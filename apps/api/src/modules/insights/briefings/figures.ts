@@ -114,7 +114,7 @@ async function readShadow(admin: SupabaseClient, orgId: string, period: Briefing
               ? readShadowCount(admin, orgId, w.key, back.from, back.to, zone, w.shadowSince, wrongFacts)
               : { counted: 0, since: null, wrongFactOn: null },
         ]);
-        const comparison = c ? { agreed: c.agreed, workerOnly: c.workerOnly, ruleOnly: c.ruleOnly, wrongFacts: c.wrongFacts ?? null } : null;
+        const comparison = c ? { agreed: c.agreed, workerOnly: c.workerOnly, ruleOnly: c.ruleOnly, wrongFacts: c.wrongFacts ?? null, dangerousMisses: c.dangerousMisses ?? null } : null;
         return { key: w.key, label: w.label, comparison, fallbackTurns: f.fallbackTurns, aiCostUsd: f.aiCostMicroUsd / 1_000_000, shadowDays };
       }),
     ),

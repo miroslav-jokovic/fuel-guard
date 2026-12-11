@@ -11,8 +11,8 @@
 //  · workerOnly  the worker chose an outcome the person did not (a different one, or none yet);
 //  · ruleOnly    the person chose an outcome while the worker handed the case to a person (the "old rule" here IS
 //                the person).
-// D-RW13's one-sided bar — a `can_wait` on a case the person sent to a shop or a tow — has no field in the briefing's
-// `ShadowComparison`; it is counted here (`wrongCanWait`) and reported beside it, never folded into another figure.
+// D-RW13's one-sided bar — a `can_wait` on a case the person sent to a shop or a tow — is the comparison's
+// `dangerousMisses` (Q14), shown beside the three like `wrongFacts`, bar zero, never folded into another figure.
 //
 // Reads only, every one filtered on the org (the service role bypasses RLS); `.in()` lists in slices of 100 (the
 // 2026-12-03 outage was an unchunked `.in()`). A failed read throws: the briefing then names the comparison (D-ORC25).
@@ -43,18 +43,18 @@ export function personOutcomeOf(events: readonly PersonEvent[]): RepairsOutcome 
 const decided = (c: RepairsChoice): c is RepairsOutcome => c !== "person" && c !== "undecided";
 
 /** The briefing's three figures, plus D-RW13's one-sided count, from each case's two sides. */
-export function repairsComparisonCounts(cases: ReadonlyArray<{ worker: RepairsChoice; person: RepairsOutcome | null }>): ShadowComparison & { wrongCanWait: number } {
+export function repairsComparisonCounts(cases: ReadonlyArray<{ worker: RepairsChoice; person: RepairsOutcome | null }>): Required<Pick<ShadowComparison, "agreed" | "workerOnly" | "ruleOnly" | "dangerousMisses">> {
   let agreed = 0;
   let workerOnly = 0;
   let ruleOnly = 0;
-  let wrongCanWait = 0;
+  let dangerousMisses = 0;
   for (const { worker, person } of cases) {
-    if (worker === "can_wait" && (person === "shop_now" || person === "tow")) wrongCanWait += 1;
+    if (worker === "can_wait" && (person === "shop_now" || person === "tow")) dangerousMisses += 1;
     if (decided(worker) ? worker === person : person === null) agreed += 1;
     else if (decided(worker)) workerOnly += 1;
     else ruleOnly += 1;
   }
-  return { agreed, workerOnly, ruleOnly, wrongCanWait };
+  return { agreed, workerOnly, ruleOnly, dangerousMisses };
 }
 
 async function inChunks<T>(ids: readonly string[], read: (slice: string[]) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>): Promise<T[]> {
@@ -68,7 +68,7 @@ async function inChunks<T>(ids: readonly string[], read: (slice: string[]) => Pr
 }
 
 /** The repairs Shadow comparison for [start, endExclusive): one entry per case a run decided on in the window. */
-export async function readRepairsShadowComparison(admin: SupabaseClient, orgId: string, start: string, endExclusive: string): Promise<ShadowComparison & { wrongCanWait: number }> {
+export async function readRepairsShadowComparison(admin: SupabaseClient, orgId: string, start: string, endExclusive: string): Promise<Required<Pick<ShadowComparison, "agreed" | "workerOnly" | "ruleOnly" | "dangerousMisses">>> {
   const runsRead = await admin
     .from("ops_playbook_runs")
     .select("id, subject_id, created_at")
@@ -79,7 +79,7 @@ export async function readRepairsShadowComparison(admin: SupabaseClient, orgId: 
     .order("created_at", { ascending: true });
   if (runsRead.error) throw new Error(runsRead.error.message);
   const runs = (runsRead.data ?? []) as Array<{ id: string; subject_id: string; created_at: string }>;
-  if (runs.length === 0) return { agreed: 0, workerOnly: 0, ruleOnly: 0, wrongCanWait: 0 };
+  if (runs.length === 0) return { agreed: 0, workerOnly: 0, ruleOnly: 0, dangerousMisses: 0 };
 
   // `run_created_at` bounds the partitioned steps table to the window's partitions.
   const steps = await inChunks<{ run_id: string; step_key: string; outcome: string; detail: { decision?: OpsDecide } | null }>(runs.map((r) => r.id), (ids) =>

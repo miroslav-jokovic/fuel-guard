@@ -30,7 +30,7 @@ describe("repairsComparisonCounts", () => {
       { worker: "not_a_repair", person: null }, // workerOnly
       { worker: "person", person: "shop_now" }, // ruleOnly
       { worker: "undecided", person: "can_wait" }, // ruleOnly
-    ])).toEqual({ agreed: 2, workerOnly: 2, ruleOnly: 2, wrongCanWait: 1 });
+    ])).toEqual({ agreed: 2, workerOnly: 2, ruleOnly: 2, dangerousMisses: 1 });
   });
 });
 
@@ -59,13 +59,13 @@ describe("readRepairsShadowComparison", () => {
         { org_id: ORG, breakdown_id: "bd-b", kind: "chosen", payload: {}, actor_id: null }, // the worker's own (policy)
       ]),
     } });
-    expect(await readRepairsShadowComparison(rec.client, ORG, START, END)).toEqual({ agreed: 1, workerOnly: 1, ruleOnly: 0, wrongCanWait: 0 });
+    expect(await readRepairsShadowComparison(rec.client, ORG, START, END)).toEqual({ agreed: 1, workerOnly: 1, ruleOnly: 0, dangerousMisses: 0 });
     expectOrgScoped(rec, ORG);
   });
 
   it("no runs in the window is all zeros, and reads nothing more", async () => {
     const rec = createSupabaseRecorder({ tables: { ops_playbook_runs: postgrestFixture([]) } });
-    expect(await readRepairsShadowComparison(rec.client, ORG, START, END)).toEqual({ agreed: 0, workerOnly: 0, ruleOnly: 0, wrongCanWait: 0 });
+    expect(await readRepairsShadowComparison(rec.client, ORG, START, END)).toEqual({ agreed: 0, workerOnly: 0, ruleOnly: 0, dangerousMisses: 0 });
     expect(rec.queries.map((q) => q.table)).toEqual(["ops_playbook_runs"]);
   });
 });

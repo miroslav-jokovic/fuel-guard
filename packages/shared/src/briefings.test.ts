@@ -216,9 +216,18 @@ describe("the AI workers' week in the email (D-ORC58, ORC-R5)", () => {
 });
 
 describe("the Shadow comparison in the email (ORC-I2, D-ORC59 (2), D-ORC111)", () => {
-  const SHADOW: BriefingOrgFigures["shadow"]["workers"][number] = { key: "idling", label: "Idling", comparison: { agreed: 14, workerOnly: 3, ruleOnly: 2, wrongFacts: null }, fallbackTurns: 1, aiCostUsd: 0.8449, shadowDays: null };
+  const SHADOW: BriefingOrgFigures["shadow"]["workers"][number] = { key: "idling", label: "Idling", comparison: { agreed: 14, workerOnly: 3, ruleOnly: 2, wrongFacts: null, dangerousMisses: null }, fallbackTurns: 1, aiCostUsd: 0.8449, shadowDays: null };
   const daily = briefingPeriod("daily", "2026-12-10");
   const withShadow = (w: Partial<typeof SHADOW> = {}): BriefingOrgFigures => ({ ...FIGURES, shadow: { from: "2026-12-09", to: "2026-12-09", workers: [{ ...SHADOW, ...w }] } });
+
+  it("Q14: the road worker counts cases against a person, with its dangerous misses beside them — bar zero, nothing when unset", () => {
+    const repairs = (dangerousMisses: number | null) => briefingFacts(daily, briefingViewFor(member("admin"), withShadow({ key: "repairs", label: "Road repairs", comparison: { agreed: 3, workerOnly: 1, ruleOnly: 2, wrongFacts: null, dangerousMisses } })));
+    expect(repairs(0).join(" ")).toContain("3 cases where it and a person decided alike, 1 case where only it would have acted, 2 cases where only a person acted; dangerous misses: 0 (clean); ");
+    expect(repairs(1).join(" ")).toContain("only a person acted; dangerous misses: 1; ");
+    expect(repairs(null).join(" ")).not.toContain("dangerous misses");
+    expect(repairs(null).join(" ")).not.toContain("stops");
+    expect(briefingFacts(daily, briefingViewFor(member("admin"), withShadow({ comparison: null }))).join(" ")).toContain("no comparison with the old rule yet");
+  });
 
   it("says, per stop, where the worker and the old rule agreed and where only one acted, with its fallbacks and cost", () => {
     expect(briefingFacts(daily, briefingViewFor(member("admin"), withShadow()))).toContain(

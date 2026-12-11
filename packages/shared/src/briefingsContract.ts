@@ -94,7 +94,8 @@ export const briefingShadowWorkerSchema = z.object({
    * `wrongFacts` (D-ORC118, lane P's check): would-be texts and calls whose facts did not match the records; null
    * while the reader does not check, so the email says nothing rather than a false zero.
    */
-  comparison: z.object({ agreed: count, workerOnly: count, ruleOnly: count, wrongFacts: count.nullable().default(null) }).nullable(),
+  // `dangerousMisses` (Q14): the worker's one-sided bar where it has one (the road worker's D-RW13); null otherwise.
+  comparison: z.object({ agreed: count, workerOnly: count, ruleOnly: count, wrongFacts: count.nullable().default(null), dangerousMisses: count.nullable().default(null) }).nullable(),
   fallbackTurns: count,
   aiCostUsd: moneySchema,
   /**
