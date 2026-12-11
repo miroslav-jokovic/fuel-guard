@@ -299,6 +299,39 @@
         "why": "ORC-M1 (D-ORC17): one row per message to or from a person on any channel, written by record_communication() beside each existing send (ORC-M3) and each orchestrator message (ORC-M2). Evidence, append-only, in RETENTION_FORBIDDEN; removed only by the applicant purge. Estimate: today's SMS, push and alert volume plus the idling playbook's ~300 episodes a day."
       }
     },
+    "dispatch_postings": {
+      "module": "loads",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": 10000,
+        "why": "new in 0777 (DSW-F1, D-DSW9/75): one row per load posting per read. No writer in Build 1 until DSW-S0 rules what source zero stores; bound if it stores our own open loads: 49 open (M27) x ~64 passes a day = ~3,100, x3 headroom. Re-declared from the first week of outside postings before any outside source is switched on (D-DSW75). Kept the source's days (D-DSW9): the window and its mustKeepUp rule land with the first writer."
+      }
+    },
+    "dispatch_unit_payloads": {
+      "module": "loads",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": 12000,
+        "why": "new in 0777 (DSW-F1, D-DSW46/75): a unit's input and output by value, once per flow run, at most two per unit run: 2 x dispatch_unit_runs' ~2,050 a day, x3 headroom. Kept days: the window lands with its RETENTION_RULES entry in the same commit as its first writer (DSW-F1's second merge), because retention_days mirrors a rule in force (D-LIFE1)."
+      }
+    },
+    "dispatch_unit_runs": {
+      "module": "loads",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": "month",
+        "budget_rows_per_day": 6000,
+        "why": "new in 0777 (DSW-F1, DISPATCH-WORKERS-PLAN D-DSW75/95): one row per dispatch flow unit run, metadata only. Bound from measured counts (plan section 1.8): flow A on our own open loads runs once per truck coming free, about 64 a day (M30: 386 new loads in 6 days), 27 units a pass (section 5.7) = ~1,730; flow B about 29 rate confirmations a day (M29: 200 in 7 days), 11 units = ~320; flow C not in Build 1. ~2,050 a day, x3 headroom; re-declared from Shadow's first week (D-DSW75). Append-only and partitioned by month on created_at; kept (evidence, D-DSW56); an old month leaves by DETACH, never DELETE, as ops_playbook_steps."
+      }
+    },
     "driver_message_optouts": {
       "module": "messaging",
       "layer": "core",

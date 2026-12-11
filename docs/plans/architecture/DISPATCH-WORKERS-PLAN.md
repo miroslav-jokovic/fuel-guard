@@ -1388,6 +1388,23 @@ or the question named.
   measured peak does not fit (Q-DSW33 (2)). Every step of Build 1 can be built and run: the lane, the flow
   record, the thin path in containers and then on staging, the readers, the rules, the hours model with its
   replay, the rate-confirmation profile, the door for real rate confirmations, and both flows in Shadow (§9).
+- **D-DSW102. The flow record's shape, as DSW-F1's migration built it** (0777, 2026-12-10). (1) A flow run is
+  one pass of a flow over one subject. It has an id on every unit run and no table of its own, so D-DSW75
+  stays three tables. (2) A unit run's answer is one of five: `value` or `unknown` for research (D-DSW18),
+  `yes`, `no` or `unknown` for a rule or a check (D-DSW98), and `failed` for a unit that threw. `unknown`
+  always carries its reason, and no other answer carries one. (3) A unit is recorded by its name in lower
+  snake case, the way an engine step is. Its §5 id lives in the shared contract. (4) There is no foreign key
+  from a run to a payload or a posting. A kept run outlives the purged row it names, and replaying a purged
+  payload answers "no longer held" (D-DSW46). (5) Unit runs are on `RETENTION_FORBIDDEN`, beside
+  `ops_promotions`: they hold check results, which are evidence (D-DSW56 (a)). An old month leaves by
+  DETACH after export. (6) The payloads' and the postings' windows are declared with their first writer,
+  in the same commit as their rule: the manifest mirrors a window in force, never a proposed one
+  (D-LIFE1). For the payloads that is DSW-F1's second merge (Q-DSW38). For the postings it is DSW-S0, which
+  also decides whether source zero, our own open loads, is copied into postings at all or only named by
+  load id; the second would keep D-DSW75's "none holds a posting twice" without a window. (7) Rows a day,
+  from §1.8's counts, are in §17. They count one unit run per unit per pass, with the whole candidate set
+  as its one input (D-DSW16: one typed input), not one per candidate load. A unit built per candidate
+  multiplies its rows by the candidates, and the step that builds it re-declares the bound.
 
 **Finding better loads** (owner, 2026-12-10; numbers 102 – 109 are left to the branches now building).
 
@@ -2073,6 +2090,7 @@ there. A rule's correctness is checked by replay in CI; a flow's, by Shadow in p
 | Q-DSW34 | Who is told when a dispatch worker breaks, in office hours and after them? Alarms go to one e-mail address today and nobody is on call. | A named person in office hours for everything; after hours only a write whose outcome is unknown, which waits for the morning unless the owner says otherwise. Needed before the first write (Build 3); until then alarms go where they go today. |
 | Q-DSW35 | May the second company in production be the canary for flow B before our own trucks? | The owner's; it depends on what that company is used for. |
 | Q-DSW36 | What share of free trucks must a flow be able to serve before it is shown to dispatchers? Today the records serve about one truck in five (M26), almost all of the gap being the trailer's type. | Set with Shadow's first week in hand. Until the trailer type is fixed (DSW-P0b), nothing of flow A is shown: a board where four trucks in five say nothing teaches dispatchers not to look. |
+| Q-DSW38 | How many days is a unit's payload kept (D-DSW46, D-DSW102 (6))? A payload holds what a unit read and answered: hours, driver-file facts, rates (D-DSW57). Replay reaches only that far back. The run row itself is kept either way. | (a) **30 days, recommended**: Build 1's Shadow run (two to three weeks, §9) plus a week to score it, so every Shadow day can be replayed until it is scored. (b) 14 days, like the broker mail envelopes: less held, but a Shadow run's first days cannot be replayed at its end. (c) Longer, for replay across months: that is what the kept runs and the derived figures are for (D-DSW46), not the payloads. Needed before DSW-F1's second merge, which writes the first payload. **Ruled 2026-12-11: (a), 30 days (D-DSW117).** |
 | Q-DSW40 | How far may a posted time be moved before the load counts as "cannot" (D-DSW111)? | Answered at DSW-S5's gate, from Shadow's count of the smallest move each load needed (D-DSW119), M40 and U71. Until then nothing is shown and nothing waits for it. It is a choice, not a measurement. |
 
 ---
@@ -2463,7 +2481,8 @@ the step that sets it. A number that appears in this plan and not in this table 
 | New flows a minute after an outage; jobs at once in the lane | D-DSW73, D-DSW81 | **not set**; from the source's pace limit and the lane's memory |
 | How old a cached broker authority may be | D-DSW81 | **not set**; from how often FMCSA's data changes (U18), then the owner |
 | How long before the reconcile calls a write stuck | D-DSW76 | **not set**; the mirror reads McLeod every 60 seconds (E47); from the time between a write and its row in the mirror, measured in Build 3's proving run |
-| Rows a day of each new table | D-DSW75 | **not set**; a bound worked out in DSW-F1 from measured counts — trucks coming free, open loads (M27), documents a day (M29), units a flow — and corrected from each build's first week of Shadow (D-DSW75, D-DSW95) |
+| Rows a day of each new table | D-DSW75 | DSW-F1, from measured counts, each ×3 headroom as the manifest's other tables: **unit runs 6,000**. Flow A on our own loads runs once a truck comes free, about 64 a day (M30: 386 new loads in six days), 27 units a pass (§5.7), ≈ 1,730. Flow B: about 29 rate confirmations a day (M29: 200 in seven days), 11 units, ≈ 320. Flow C is not in Build 1. **Payloads 12,000**: at most two per unit run. **Postings 10,000**, only if DSW-S0 copies our own open loads: 49 open (M27) × 64 passes, ≈ 3,100. Shadow's side-by-side windows (§17, SIG-1) multiply flow A and are not counted. Every figure is corrected from each build's first week of Shadow (D-DSW75, D-DSW95) |
+| Days a unit payload is kept | D-DSW46, D-DSW102 | **not set**; Q-DSW38, before DSW-F1's second merge |
 | The monthly spending ceiling | D-DSW78 | the owner (Q-DSW33) |
 | Candidates given to JDG-2 | D-DSW87 | what fits 4,096 bytes (E18), computed when the fact's shape is written |
 | The length of the Shadow run before a draft is shown | D-DSW90 | about 3 divided by the error rate the owner accepts (Q-DSW19) |

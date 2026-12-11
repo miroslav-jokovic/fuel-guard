@@ -143,6 +143,14 @@ const WAIVERS = new Map([
   // ops_playbook_settings left on 2026-12-02 in ORC-K3: the runner reads it before every action (a read is
   // producer evidence here); ORC-K4's route writes it. ops_promotions left on 2026-12-03 in ORC-K4b: 0701's
   // ops_save_settings writes it and modules/ops/settingsStore.ts reads it for the promotion evidence.
+  //
+  // DISPATCH-WORKERS-PLAN DSW-F1 (0777) ships schema-only: every step that adds a table is two merges, the migration
+  // first (D-DSW86). The unit runs and payloads leave in DSW-F1's second merge, whose flow job writes them (it waits
+  // for the dispatch lane, Q-DSW37, and the payload window, Q-DSW38). The postings leave in DSW-S0, which decides
+  // whether source zero copies our own open loads there (D-DSW102 (6)).
+  ["dispatch_unit_runs", "DISPATCH-WORKERS-PLAN DSW-F1b — the flow job writes one row per unit run"],
+  ["dispatch_unit_payloads", "DISPATCH-WORKERS-PLAN DSW-F1b — the flow job stores each unit's input and output once per flow run"],
+  ["dispatch_postings", "DISPATCH-WORKERS-PLAN DSW-S0 — source zero's postings, if it copies them (D-DSW102 (6))"],
 ]);
 
 const files = readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort();
