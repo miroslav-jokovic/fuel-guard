@@ -54,9 +54,10 @@ export type RepairsOutcome = (typeof REPAIRS_OUTCOMES)[number];
 /** The outcomes a turn closes the question with (`decide: legit`): the card's `legitReasons`. */
 export const REPAIRS_LEGIT_OUTCOMES = ["can_wait", "not_a_repair"] as const satisfies readonly RepairsOutcome[];
 /**
- * RW-R4 (D-RW78; MAIN's Q9, recommendation (a) — pending): the send run's close. A person approved the order at the
- * chosen shop, the driver was told and the case recorded `driver_sent`: the `shop_now` outcome is complete. A legit
- * reason of its own, scored as `shop_now`, so the plan's four outcomes stay four.
+ * RW-R4 (D-RW78, D-RW79 — MAIN's Q9 ruling (a)): the send run's close. A person approved the order at the chosen shop,
+ * the driver was told and the case recorded `driver_sent`: the `shop_now` outcome is complete. A legit reason of its
+ * own, scored as `shop_now`, so the plan's four outcomes stay four. The harness takes it only when the case's record
+ * shows THIS run's own send (`confirmRepairsLegit` in the api's repairs runtime) — never on the model's word.
  */
 export const REPAIRS_DRIVER_SENT_REASON = "driver_sent";
 /** The card's `legitReasons`: the two closing outcomes, and the send run's close. */

@@ -12,7 +12,7 @@
 // The run's source is the case at its `updatedAt`: 0740's `breakdown_record_signal` and every person's act move it,
 // so a new signal on an open case is a new question and gets a new run, while a case nothing touched never starts a
 // second one (`startSourceRuns` refuses a source that already had a decided run). A turn writes nothing to the case.
-import { driverMessageTemplateKey, notifyDriverAction, REPAIRS_CASE_NOT_FOUND, REPAIRS_HAND_OFF_ACTION, REPAIRS_HAND_OFF_STEP, REPAIRS_WORKER_READ_TOOLS, repairsCaseSignals, repairsPlaybook, repairsResolved, repairsWorkerCard, type BreakdownDetail, type BreakdownSummary, type OpsReadToolDef, type RepairsCaseFacts, type RepairsDeskSubject, type RepairsFacts, type RepairsHold, type RepairsRunFacts } from "@silvicom/shared";
+import { driverMessageTemplateKey, notifyDriverAction, REPAIRS_CASE_NOT_FOUND, REPAIRS_DRIVER_SENT_REASON, REPAIRS_HAND_OFF_ACTION, REPAIRS_HAND_OFF_STEP, REPAIRS_WORKER_READ_TOOLS, repairsCaseSignals, repairsPlaybook, repairsResolved, repairsWorkerCard, type BreakdownDetail, type BreakdownSummary, type OpsReadToolDef, type RepairsCaseFacts, type RepairsDeskSubject, type RepairsFacts, type RepairsHold, type RepairsRunFacts } from "@silvicom/shared";
 import { repairsProposeIssueTool } from "./proposeIssue.js";
 import { repairsChooseShopTool, repairsDraftWorkOrderTool, repairsSendDriverTool } from "./shopNow.js";
 import { z } from "zod";
@@ -135,7 +135,21 @@ const caseLine = (f: RepairsRunFacts): string => {
   return `A breakdown case is open on ${unit}, opened from ${c.openedFrom ?? "?"}${newest ? `; its newest signal: ${newest.words}` : ""}. Read what you need, then decide its next step.`;
 };
 
-export function repairsWorker(gather: GatherRepairsResearch): OpsWorkerRuntime<RepairsRunFacts> {
+/**
+ * D-RW79 (MAIN's Q9 ruling, orders-v 14): `driver_sent` closes the run only when the case's record shows THIS run's own
+ * send — 0772's `sent_to_driver` event, which names the run — read again at the decision, never the model's word. The
+ * other legit reasons are the card list's alone, as before.
+ */
+export async function confirmRepairsLegit(readCase: ReadRepairsCase, reason: string, run: OpsRunRow): Promise<string | null> {
+  if (reason !== REPAIRS_DRIVER_SENT_REASON) return null;
+  const c = run.subject_id ? await readCase(run.org_id, run.subject_id) : null;
+  const sent = c?.events.some((e) => e.kind === "sent_to_driver" && (e.payload as { run_id?: unknown }).run_id === run.id);
+  return sent
+    ? null
+    : "driver_sent needs roadrepair.send_driver to have succeeded in this run, and the case does not show it. Hand the case to a person (followups.open_case, then escalate).";
+}
+
+export function repairsWorker(gather: GatherRepairsResearch, readCase?: ReadRepairsCase): OpsWorkerRuntime<RepairsRunFacts> {
   return {
     card: repairsWorkerCard,
     system: repairsSystemPrompt,
@@ -151,6 +165,8 @@ export function repairsWorker(gather: GatherRepairsResearch): OpsWorkerRuntime<R
       if (!run.subject_id || !f.case.found) return f;
       return { ...f, research: await gather(run.org_id, run.subject_id, now) };
     },
+    // Without a reader `driver_sent` cannot be shown, so it is refused (no reader = nothing confirmed).
+    confirmLegit: (reason, run) => (readCase ? confirmRepairsLegit(readCase, reason, run) : Promise.resolve(reason === REPAIRS_DRIVER_SENT_REASON ? "driver_sent cannot be confirmed here; hand the case to a person." : null)),
   };
 }
 
