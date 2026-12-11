@@ -60,9 +60,20 @@ describe("repairs — the case as the run reads it (RW-R3)", () => {
     expect(repairsCaseFactsOf(null).found).toBe(false);
   });
 
-  it("starts a run per OPEN case version: a case somebody moved on starts none, a trailer case names no truck", () => {
-    expect(liveRepairCases([summary(), summary({ id: "x", status: "shop_chosen" })])).toEqual([
+  it("RW-R4 (D-RW78): a chosen shop carries the NEWEST order a person approved (0772's link event); none = not approved", () => {
+    const link = (id: string, n: number) => ({ id: `l${n}`, kind: "linked_repair_work_order" as const, fromStatus: "shop_chosen" as const, toStatus: "shop_chosen" as const,
+      payload: { repair_work_order_id: id }, actorId: "u-1", policy: null, at: `2026-12-08T15:0${n}:00.000Z` });
+    const base = detail({ status: "shop_chosen", chosenShopId: "shop-1" });
+    expect(repairsCaseFactsOf(base)).toMatchObject({ chosenShopId: "shop-1", approvedOrderId: null });
+    expect(repairsCaseFactsOf({ ...base, events: [...base.events, link("wo-1", 1), link("wo-2", 2)] }).approvedOrderId).toBe("wo-2");
+  });
+
+  it("starts a run per OPEN or SHOP_CHOSEN case version: a case moved on further starts none, a trailer case names no truck", () => {
+    // RW-R4 (D-RW78): a chosen shop's version starts a run too — the approval's link moves the case, and that run tells
+    // the driver; a later status (sent, in repair, closed) is a person's.
+    expect(liveRepairCases([summary(), summary({ id: "x", status: "shop_chosen" }), summary({ id: "y", status: "driver_sent" })])).toEqual([
       { sourceId: `${CASE}@2026-12-08T14:00:00.000Z`, subjectKind: "breakdown", subjectId: CASE, vehicleId: TRUCK, since: "2026-12-08T14:00:00.000Z" },
+      { sourceId: "x@2026-12-08T14:00:00.000Z", subjectKind: "breakdown", subjectId: "x", vehicleId: TRUCK, since: "2026-12-08T14:00:00.000Z" },
     ]);
     expect(liveRepairCases([summary({ unitKind: "trailer", vehicleId: null, trailerId: "t1" })])[0]!.vehicleId).toBeNull();
   });

@@ -1,6 +1,7 @@
 import { notifyDriverAction } from "../../driverMessagingContract.js";
 import { proposeBreakdownIssueAction } from "../../roadRepair/proposeIssueAction.js";
 import { chooseBreakdownShopAction } from "../../roadRepair/chooseShopAction.js";
+import { sendBreakdownDriverAction } from "../../roadRepair/sendDriverAction.js";
 import { draftRepairWorkOrderAction } from "../../repairWorkOrderDraftAction.js";
 import { openCaseAction } from "../../followUpCaseAction.js";
 import type { BreakdownCloseReason, BreakdownEvent, BreakdownStatus } from "../../roadRepair/breakdownContract.js";
@@ -52,6 +53,14 @@ export const REPAIRS_OUTCOMES = ["can_wait", "shop_now", "tow", "not_a_repair"] 
 export type RepairsOutcome = (typeof REPAIRS_OUTCOMES)[number];
 /** The outcomes a turn closes the question with (`decide: legit`): the card's `legitReasons`. */
 export const REPAIRS_LEGIT_OUTCOMES = ["can_wait", "not_a_repair"] as const satisfies readonly RepairsOutcome[];
+/**
+ * RW-R4 (D-RW78; MAIN's Q9, recommendation (a) — pending): the send run's close. A person approved the order at the
+ * chosen shop, the driver was told and the case recorded `driver_sent`: the `shop_now` outcome is complete. A legit
+ * reason of its own, scored as `shop_now`, so the plan's four outcomes stay four.
+ */
+export const REPAIRS_DRIVER_SENT_REASON = "driver_sent";
+/** The card's `legitReasons`: the two closing outcomes, and the send run's close. */
+export const REPAIRS_LEGIT_REASONS = [...REPAIRS_LEGIT_OUTCOMES, REPAIRS_DRIVER_SENT_REASON] as const;
 /** The outcomes that hand the case to a person until RW-R4/RW-R5 (`decide: escalate`, reason starting with the key). */
 export const REPAIRS_HANDOFF_OUTCOMES = ["shop_now", "tow"] as const satisfies readonly RepairsOutcome[];
 
@@ -60,16 +69,20 @@ export type RepairsChoice = RepairsOutcome | "person" | "undecided";
 const HANDOFF_KEY = new RegExp(`^\\s*(${REPAIRS_HANDOFF_OUTCOMES.join("|")})\\b`);
 
 export function repairsChoiceOf(d: OpsDecide): RepairsChoice {
-  if (d.outcome === "legit") return (REPAIRS_LEGIT_OUTCOMES as readonly string[]).includes(d.reason) ? (d.reason as RepairsOutcome) : "person";
+  if (d.outcome === "legit") {
+    if (d.reason === REPAIRS_DRIVER_SENT_REASON) return "shop_now";
+    return (REPAIRS_LEGIT_OUTCOMES as readonly string[]).includes(d.reason) ? (d.reason as RepairsOutcome) : "person";
+  }
   if (d.outcome === "escalate") return (HANDOFF_KEY.exec(d.reason)?.[1] as RepairsOutcome | undefined) ?? "person";
   return "undecided";
 }
 
-export const REPAIRS_HOLDS = ["person_on_it", "unit_not_on_desk"] as const;
+export const REPAIRS_HOLDS = ["person_on_it", "unit_not_on_desk", "order_not_approved"] as const;
 export type RepairsHold = (typeof REPAIRS_HOLDS)[number];
 export const REPAIRS_HOLD_LABELS: Readonly<Record<RepairsHold, string>> = {
   person_on_it: "Somebody already moved this case on (a shop chosen, the driver sent, or in repair)",
   unit_not_on_desk: "The unit has no Samsara id, so its case cannot be put on the maintenance desk",
+  order_not_approved: "A shop is chosen; the work order there waits for a person to price and approve it",
 };
 
 /** The hand-off to a person: the playbook's case on the maintenance desk (see the top). */
@@ -102,6 +115,13 @@ export interface RepairsCaseFacts {
    */
   version?: number | null;
   status: BreakdownStatus | null;
+  /** RW-R4: the shop chosen on the case (`repair_shops.id`), or null. Optional so older fact sets still read. */
+  chosenShopId?: string | null;
+  /**
+   * RW-R4 (D-RW78): the 360 work order a person approved for this case — the newest `linked_repair_work_order` event
+   * (0772). Its presence on a `shop_chosen` case is what lets the run tell the driver; 0772 checks the order again.
+   */
+  approvedOrderId?: string | null;
   closeReason: BreakdownCloseReason | null;
   unitKind: "truck" | "trailer" | null;
   openedAt: string | null;
@@ -128,7 +148,7 @@ export interface RepairsRunFacts {
 }
 
 export const REPAIRS_CASE_NOT_FOUND: RepairsCaseFacts = {
-  found: false, version: null, status: null, closeReason: null, unitKind: null, openedAt: null, openedFrom: null, chips: [], note: null,
+  found: false, version: null, status: null, chosenShopId: null, approvedOrderId: null, closeReason: null, unitKind: null, openedAt: null, openedFrom: null, chips: [], note: null,
   canMove: null, loaded: null, hazmat: null, reeferRunning: null, signals: [],
 };
 
@@ -173,18 +193,22 @@ export function repairsResolved(f: RepairsRunFacts): "fixed" | "not_a_problem" |
 }
 
 /**
- * Act while the case is open and nobody has moved it on; a person (or RW-R4) moving it is the run's end. An open case
- * whose unit the desk cannot name is held before anything is decided (see the top).
+ * Act while the case is open and nobody has moved it on, or (RW-R4, D-RW78) once a person approved the work order at
+ * the chosen shop, to tell the driver. Anything else a person moved on is the run's end. A case whose unit the desk
+ * cannot name is held before anything is decided (see the top).
  */
 function gate(f: RepairsRunFacts): OpsGateResult<RepairsHold> {
-  if (f.case.status !== "open") return { hold: "person_on_it" };
+  // RW-R4 (D-RW78): a chosen shop whose order a person approved is the send run's; until approved, it waits.
+  if (f.case.status === "shop_chosen" && !f.case.approvedOrderId) return { hold: "order_not_approved" };
+  if (f.case.status !== "open" && f.case.status !== "shop_chosen") return { hold: "person_on_it" };
   return f.desk ? { act: true } : { hold: "unit_not_on_desk" };
 }
 
 export const repairsPlaybook = definePlaybook<RepairsRunFacts, RepairsHold>({
   key: REPAIRS_PLAYBOOK_KEY,
   label: "Road repairs",
-  // 2: RW-R3b added `roadrepair.propose_issue`, and RW-R4 `roadrepair.choose_shop` and the 360 draft, to the actions.
+  // 2: RW-R3b added `roadrepair.propose_issue`, and RW-R4 `roadrepair.choose_shop`, the 360 draft and
+  // `roadrepair.send_driver`, to the actions.
   // No decision was ever recorded under 1 or 2: the playbook is not wired yet.
   version: 2,
   signals: ["breakdowns"],
@@ -197,8 +221,8 @@ export const repairsPlaybook = definePlaybook<RepairsRunFacts, RepairsHold>({
   // The driver message, the hand-off to a person (see the top), and RW-R3b's `can_wait` proposal of the FleetPal
   // issue a person then approves (`roadrepair.propose_issue`).
   // RW-R4's `shop_now`: choose a shop from repair search's list, and draft the 360 work order there for a person to
-  // price, submit and approve (D-RW75–D-RW77). The driver is sent only after that approval (D-RW78).
-  actions: [notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, proposeBreakdownIssueAction.key, chooseBreakdownShopAction.key, draftRepairWorkOrderAction.key],
+  // price, submit and approve (D-RW75–D-RW77); after that approval, the driver is told and the case records it (D-RW78).
+  actions: [notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, proposeBreakdownIssueAction.key, chooseBreakdownShopAction.key, draftRepairWorkOrderAction.key, sendBreakdownDriverAction.key],
   // One decision per run: a new signal on the case starts a new run (the run starter's source is the case's
   // version of the moment), so a run never loops on its own case.
   recheckAfterMin: 30,

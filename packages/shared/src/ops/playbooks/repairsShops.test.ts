@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nearbyShops, pickableShops, type RepairsShopsFact } from "./repairsShops.js";
+import { chosenShop, nearbyShops, pickableShops, type RepairsShopsFact } from "./repairsShops.js";
 
 // RW-R4 (D-RW16, D-RW77): the worker reads repair search's ranked list and may pick only a shop on it that is ours and
 // has a FleetPal store — and none at all while FleetPal's repair codes are unreadable (audit Q5).
@@ -41,5 +41,18 @@ describe("nearby_shops (RW-R4)", () => {
     expect(nearbyShops(undefined, AT).facts[0]!.text).toMatch(/not searched this turn/);
     expect(pickableShops(undefined)).toEqual([]);
     expect(nearbyShops(list({ candidates: [] }), AT).facts.map((x) => x.id)).toContain("nearby_shops.none");
+  });
+});
+
+describe("chosen_shop (RW-R4, D-RW78)", () => {
+  const AT = "2026-12-11T12:00:00.000Z";
+  it("gives the {shop} slot the name and address as written; the text shows it as data", () => {
+    const r = chosenShop({ shopId: "s1", name: "Loves", where: "Loves, 100 Main St, Joliet, IL 60431", phoneE164: "+18155550100" }, AT);
+    expect(r.facts.find((f) => f.id === "chosen_shop.where")).toMatchObject({ value: "Loves, 100 Main St, Joliet, IL 60431", text: expect.stringContaining("{shop}") });
+    expect(r.facts.find((f) => f.id === "chosen_shop.phone")?.value).toBe(true);
+  });
+  it("no shop chosen, or one not ours, is known: false — the slot then has nothing to fill", () => {
+    expect(chosenShop(undefined, AT).facts).toEqual([expect.objectContaining({ id: "chosen_shop.known", value: false })]);
+    expect(chosenShop({ unknownWhy: "gone" }, AT).facts[0]).toMatchObject({ value: false, text: expect.stringContaining("gone") });
   });
 });

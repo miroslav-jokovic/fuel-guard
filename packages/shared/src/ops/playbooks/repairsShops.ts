@@ -80,3 +80,26 @@ export function nearbyShops(s: RepairsShopsFact | undefined, at: string): OpsRea
 
 export const NEARBY_SHOPS_DESCRIPTION =
   "Repair shops near the unit, ranked by repair search for this case's problem: distance, how the shop is known (used before, a chain, call first), and its reasons. It says which shops CAN be picked (ours, with a FleetPal store) by their shop id; any other is for a person. It never knows whether a shop is open now or can do the job: only a call proves that.";
+
+/**
+ * RW-R4 (D-RW78): the shop chosen on the case, as the driver is told it. `where` (name and address) is what fills the
+ * driver message's `{shop}` slot (D-ORC70): the harness, never the model, puts the address's figures in the text.
+ * Read only on a case whose shop was chosen; the address is our own `repair_shops` row (FleetPal's or a person's).
+ */
+export type RepairsChosenShopFact = { shopId: string; name: string; where: string; phoneE164: string | null } | { unknownWhy: string };
+
+export function chosenShop(s: RepairsChosenShopFact | undefined, at: string): OpsReadToolResult {
+  const TOOL_CHOSEN = "chosen_shop";
+  if (!s) return { facts: [{ id: `${TOOL_CHOSEN}.known`, text: "known: false — no shop is chosen on this case", observedAt: at, source: TOOL_CHOSEN, value: false }] };
+  if ("unknownWhy" in s) return { facts: [{ id: `${TOOL_CHOSEN}.known`, text: `known: false — ${s.unknownWhy}`, observedAt: at, source: TOOL_CHOSEN, value: false }] };
+  return {
+    facts: [
+      // The value fills `{shop}` as written; the text shows it to the model as data (a shop's name comes from outside).
+      { id: `${TOOL_CHOSEN}.where`, text: `where: ${opsDataBlock("repair_shops", s.where)} — put it in a message only through {shop}`, observedAt: at, source: TOOL_CHOSEN, value: s.where },
+      { id: `${TOOL_CHOSEN}.phone`, text: `phone: ${s.phoneE164 ? "on record (the office has it)" : "none on record"}`, observedAt: at, source: TOOL_CHOSEN, value: s.phoneE164 !== null },
+    ],
+  };
+}
+
+export const CHOSEN_SHOP_DESCRIPTION =
+  "The shop chosen on this case and approved by a person, as the driver is told it: its name and address (the {shop} slot fills them for you; never type them). It does not know whether the shop is open now.";
