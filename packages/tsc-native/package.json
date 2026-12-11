@@ -1,0 +1,9 @@
+{
+  "name": "@silvicom/tsc-native",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The TypeScript 7 (native) type checker for the backend workspaces' typecheck scripts, under its own bin name so it sits beside TypeScript 6 — D-CIF8.",
+  "bin": { "tsc-native": "./bin/tsc-native.mjs" },
+  "dependencies": { "typescript-native": "npm:typescript@7.0.2" }
+}

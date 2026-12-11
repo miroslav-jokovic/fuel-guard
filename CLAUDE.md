@@ -55,7 +55,8 @@ A new `RAILWAY_*` read is never the answer: read the platform-neutral name (`GIT
   Then push once: CI is the full gate, so a red CI means fixing that gate, not re-running everything locally.
 - `pnpm test` — unit suites AND every `supabase/tests/*.test.mjs` matrix, unconditionally. Matrices are
   auto-discovered and must print a `RESULT` line; a silent matrix fails.
-- `pnpm typecheck` · `pnpm lint` · `pnpm build` (artefacts only: the web and admin bundles and tokens.css — `pnpm typecheck` is the one type gate).
+- `pnpm typecheck` · `pnpm lint` · `pnpm build` (artefacts only: the web and admin bundles and tokens.css — `pnpm typecheck` is the one type gate). The backend workspaces type-check with
+  TypeScript 7 (`tsc-native`, D-CIF8); `typescript` itself stays 6, because ESLint, vue-tsc and three gates need its JS API.
 - `pnpm merge-lane [--merge] [--audit] <pr>…` — merges PRs into main one at a time, only when the merge
   GitHub would make now has the tree CI proved (`ci/tested-tree`); a PR behind main is updated and
   re-tested first. Plans unless `--merge`. Stops, with the reason, on conflicts, red CI, a migration not

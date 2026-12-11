@@ -7,9 +7,9 @@
   "exports": { ".": { "types": "./src/index.ts", "silvicom-server": "./dist-server/index.js", "default": "./src/index.ts" } },
   "types": "./src/index.ts",
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc-native -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
   "dependencies": { "uqr": "0.1.3" },
-  "devDependencies": { "typescript": "6.0.3", "vitest": "4.1.9" }
+  "devDependencies": { "@silvicom/tsc-native": "workspace:*", "typescript": "6.0.3", "vitest": "4.1.9" }
 }

@@ -12,13 +12,14 @@
   },
   "types": "./src/index.ts",
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc-native -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
     "@hazmat/engine": "workspace:*"
   },
   "devDependencies": {
+    "@silvicom/tsc-native": "workspace:*",
     "typescript": "6.0.3",
     "vitest": "4.1.9"
   }
