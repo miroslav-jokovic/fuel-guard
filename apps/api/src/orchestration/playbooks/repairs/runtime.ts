@@ -12,9 +12,9 @@
 // The run's source is the case at its `updatedAt`: 0740's `breakdown_record_signal` and every person's act move it,
 // so a new signal on an open case is a new question and gets a new run, while a case nothing touched never starts a
 // second one (`startSourceRuns` refuses a source that already had a decided run). A turn writes nothing to the case.
-import { driverMessageTemplateKey, notifyDriverAction, REPAIRS_CASE_NOT_FOUND, REPAIRS_HAND_OFF_ACTION, REPAIRS_HAND_OFF_STEP, REPAIRS_WORKER_READ_TOOLS, repairsCaseSignals, repairsPlaybook, repairsResolved, repairsWorkerCard, type BreakdownDetail, type BreakdownSummary, type OpsReadToolDef, type RepairsCaseFacts, type RepairsDeskSubject, type RepairsFacts, type RepairsHold, type RepairsRunFacts } from "@silvicom/shared";
+import { driverMessageTemplateKey, notifyDriverAction, REPAIRS_CASE_NOT_FOUND, REPAIRS_DRIVER_SENT_REASON, REPAIRS_HAND_OFF_ACTION, REPAIRS_HAND_OFF_STEP, REPAIRS_WORKER_READ_TOOLS, repairsCaseSignals, repairsPlaybook, repairsResolved, repairsWorkerCard, type BreakdownDetail, type BreakdownSummary, type OpsReadToolDef, type RepairsCaseFacts, type RepairsDeskSubject, type RepairsFacts, type RepairsHold, type RepairsRunFacts } from "@silvicom/shared";
 import { repairsProposeIssueTool } from "./proposeIssue.js";
-import { repairsChooseShopTool, repairsDraftWorkOrderTool } from "./shopNow.js";
+import { repairsChooseShopTool, repairsDraftWorkOrderTool, repairsSendDriverTool } from "./shopNow.js";
 import { z } from "zod";
 import type { OpsPlannedAction, OpsRunRow, OpsStore, OpsWorkerActionTool, OpsWorkerRuntime, PlaybookRuntime } from "../../../modules/ops/index.js";
 import { playbookMessageId } from "../messageId.js";
@@ -33,10 +33,24 @@ export type ReadRepairsUnit = (orgId: string, unit: { kind: "truck" | "trailer";
 const HAND_OFF_WINDOW_DAYS = 1;
 export type GatherRepairsResearch = (orgId: string, breakdownId: string, now: Date) => Promise<RepairsFacts | null>;
 
+/**
+ * RW-R4 (D-RW78): the 360 order a person approved for the case — the newest `linked_repair_work_order` event (0772,
+ * written by lane W's approve route through `linkRepairWorkOrder`), or null.
+ */
+export function approvedOrderOf(events: BreakdownDetail["events"]): string | null {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i]!;
+    if (e.kind !== "linked_repair_work_order") continue;
+    const id = (e.payload as { repair_work_order_id?: unknown }).repair_work_order_id;
+    if (typeof id === "string" && id) return id;
+  }
+  return null;
+}
+
 export function repairsCaseFactsOf(c: BreakdownDetail | null): RepairsCaseFacts {
   if (!c) return REPAIRS_CASE_NOT_FOUND;
   return {
-    found: true, version: c.version, status: c.status, closeReason: c.closeReason, unitKind: c.unitKind, openedAt: c.createdAt, openedFrom: c.openedFrom,
+    found: true, version: c.version, status: c.status, chosenShopId: c.chosenShopId, approvedOrderId: approvedOrderOf(c.events), closeReason: c.closeReason, unitKind: c.unitKind, openedAt: c.createdAt, openedFrom: c.openedFrom,
     chips: c.problemChips, note: c.problemNote, canMove: c.canMove, loaded: c.loaded, hazmat: c.hazmat, reeferRunning: c.reeferRunning,
     signals: repairsCaseSignals(c.events),
   };
@@ -121,23 +135,45 @@ const caseLine = (f: RepairsRunFacts): string => {
   return `A breakdown case is open on ${unit}, opened from ${c.openedFrom ?? "?"}${newest ? `; its newest signal: ${newest.words}` : ""}. Read what you need, then decide its next step.`;
 };
 
-export function repairsWorker(gather: GatherRepairsResearch): OpsWorkerRuntime<RepairsRunFacts> {
+/**
+ * D-RW79 (MAIN's Q9 ruling, orders-v 14): `driver_sent` closes the run only when the case's record shows THIS run's own
+ * send — 0772's `sent_to_driver` event, which names the run — read again at the decision, never the model's word. The
+ * other legit reasons are the card list's alone, as before.
+ */
+export async function confirmRepairsLegit(readCase: ReadRepairsCase, reason: string, run: OpsRunRow): Promise<string | null> {
+  if (reason !== REPAIRS_DRIVER_SENT_REASON) return null;
+  const c = run.subject_id ? await readCase(run.org_id, run.subject_id) : null;
+  const sent = c?.events.some((e) => e.kind === "sent_to_driver" && (e.payload as { run_id?: unknown }).run_id === run.id);
+  return sent
+    ? null
+    : "driver_sent needs roadrepair.send_driver to have succeeded in this run, and the case does not show it. Hand the case to a person (followups.open_case, then escalate).";
+}
+
+export function repairsWorker(gather: GatherRepairsResearch, readCase?: ReadRepairsCase): OpsWorkerRuntime<RepairsRunFacts> {
   return {
     card: repairsWorkerCard,
     system: repairsSystemPrompt,
-    opening: (f) => (f.case.status === "open" ? caseLine(f) : "This breakdown case is no longer open."),
+    opening: (f) =>
+      f.case.status === "open"
+        ? caseLine(f)
+        : f.case.status === "shop_chosen"
+          ? "A person approved the work order at the shop chosen on this breakdown case. Read the_case and chosen_shop, tell the driver where to go, then record it."
+          : "This breakdown case is no longer open.",
     readTools: REPAIRS_WORKER_READ_TOOLS.map((t) => ({ def: t.def as unknown as OpsReadToolDef<Record<string, unknown>>, read: t.read })),
-    actionTools: [repairsNotifyTool, repairsHandOffTool, repairsProposeIssueTool, repairsChooseShopTool, repairsDraftWorkOrderTool],
+    actionTools: [repairsNotifyTool, repairsHandOffTool, repairsProposeIssueTool, repairsChooseShopTool, repairsDraftWorkOrderTool, repairsSendDriverTool],
     async prepare(f, run, now) {
       if (!run.subject_id || !f.case.found) return f;
       return { ...f, research: await gather(run.org_id, run.subject_id, now) };
     },
+    // Without a reader `driver_sent` cannot be shown, so it is refused (no reader = nothing confirmed).
+    confirmLegit: (reason, run) => (readCase ? confirmRepairsLegit(readCase, reason, run) : Promise.resolve(reason === REPAIRS_DRIVER_SENT_REASON ? "driver_sent cannot be confirmed here; hand the case to a person." : null)),
   };
 }
 
 /** The open case's unit as the desk names it, or null (no unit, or never matched to Samsara). */
 async function deskSubjectOf(readUnit: ReadRepairsUnit, orgId: string, c: BreakdownDetail | null): Promise<RepairsDeskSubject | null> {
-  if (!c || c.status !== "open") return null;
+  // RW-R4 (D-RW78): a chosen shop is still the worker's to tell the driver about, once a person approved its order.
+  if (!c || (c.status !== "open" && c.status !== "shop_chosen")) return null;
   const id = c.unitKind === "truck" ? c.vehicleId : c.trailerId;
   if (!id) return null;
   const u = await readUnit(orgId, { kind: c.unitKind, id });
@@ -166,7 +202,9 @@ export function repairsRuntime(readCase: ReadRepairsCase, readUnit: ReadRepairsU
 /** Every OPEN case (nobody moved it on) as the engine's live signals: one run per case version. */
 export function liveRepairCases(cases: readonly BreakdownSummary[]): LiveSource[] {
   return cases
-    .filter((c) => c.status === "open")
+    // RW-R4 (D-RW78): a `shop_chosen` version too — a person's approval links the order and moves the case, which
+    // starts the run that tells the driver; without the link its gate holds `order_not_approved` at no cost.
+    .filter((c) => c.status === "open" || c.status === "shop_chosen")
     .map((c) => ({
       sourceId: `${c.id}@${c.updatedAt}`,
       subjectKind: REPAIRS_SUBJECT_KIND,

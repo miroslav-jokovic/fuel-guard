@@ -76,6 +76,12 @@ export interface OpsWorkerRuntime<TFacts = unknown> {
    * unknown inside the facts it returns; if `prepare` itself throws, the turn reads the run's facts without them.
    */
   prepare?(facts: TFacts, run: OpsRunRow, now: Date): Promise<TFacts>;
+  /**
+   * D-RW79: a `legit` close the worker must prove, the way `resolved` must cite a fact read after the act. Called
+   * with a reason already on the card's list; returns null when the record shows it, else the words the model is
+   * refused with (the turn then decides again, and a second refusal is the code rule's hand-off). A throw refuses.
+   */
+  confirmLegit?(reason: string, run: OpsRunRow): Promise<string | null>;
 }
 
 export interface PlaybookRuntime<TFacts = unknown, THold extends string = string> {

@@ -46,3 +46,28 @@ describe("warning desk — the repair detectors fail alone and are counted (T1#1
     logged.mockRestore();
   });
 });
+
+// D-RW66: the CloudWatch alarm (infra/server/cloudwatch/repair-detectors.sh) counts this one JSON line, written only
+// when a detector failed — a clean pass writes nothing, so "no data" is never mistaken for a failure.
+describe("warning desk — a failed repair detector writes the alarm's metric line (D-RW66)", () => {
+  const boom = async (): Promise<never> => {
+    throw new Error("boom");
+  };
+
+  it("one failure → one `repairDetector` line naming the org and which detector failed", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    await runRepairDetectors("org-1", { signal: boom, tire: async () => ({}) as TireDetectorResult });
+    const lines = log.mock.calls.map((c) => String(c[0])).filter((l) => l.includes("repairDetector"));
+    expect(lines.map((l) => JSON.parse(l))).toEqual([{ opsMetric: "repairDetector", orgId: "org-1", failed: 1, signal: 1, tire: 0 }]);
+    err.mockRestore();
+    log.mockRestore();
+  });
+
+  it("a clean pass writes no metric line", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    await runRepairDetectors("org-1", { signal: async () => ({}) as RepairsDetectorResult, tire: async () => ({}) as TireDetectorResult });
+    expect(log.mock.calls.some((c) => String(c[0]).includes("repairDetector"))).toBe(false);
+    log.mockRestore();
+  });
+});
