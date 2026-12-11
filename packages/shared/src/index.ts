@@ -460,3 +460,4 @@ export * from "./driverHos.js";
 export * from "./driverIdle.js";
 export * from "./dispatch/unit.js";
 export * from "./dispatch/rules/index.js";
+export * from "./dispatch/hours/hosTripPlan.js";
