@@ -3,11 +3,12 @@
 // entitlement gate's (`orgModuleSet`, the same cached `org_module_enabled` read every route makes), and the
 // switches the ops engine's, and the door roadrepair's (`openBreakdownAsPolicy`, 0740 + 0746, D-RW39).
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { REPAIRS_CASES_KEY } from "@silvicom/shared";
+import { REPAIRS_AT_SHOP, REPAIRS_CASES_KEY } from "@silvicom/shared";
 import { orgModuleSet } from "../../../middleware/requireModule.js";
 import type { OpsStore } from "../../../modules/ops/index.js";
 import type { Env } from "../../../env.js";
 import { readTrailersOnLoads } from "../../../modules/loads/index.js";
+import { readCompletedOrdersForCases } from "../../../modules/maintenance/index.js";
 import { listBreakdowns, openBreakdownAsPolicy, readBreakdown } from "../../../modules/roadrepair/index.js";
 import { readSamsaraSubjects, readUnitSamsaraId } from "../../../modules/roster/index.js";
 import { listActiveWarnings, readTireSignals, readTrailerAirStandings } from "../../../modules/samsara/index.js";
@@ -56,7 +57,8 @@ export function repairsRuntimeFor(admin: SupabaseClient, env: Env, withWorker = 
   const research = repairsGatherReaders(admin, env);
   const readCase = (orgId: string, id: string) => readBreakdown(admin, orgId, id);
   const worker = withWorker ? repairsWorker((orgId, id, now) => gatherRepairsFacts(research, orgId, id, now), readCase) : undefined;
-  return repairsRuntime(readCase, (orgId, unit) => readUnitSamsaraId(admin, orgId, unit), worker);
+  const readCompleted = (orgId: string, ids: readonly string[]) => readCompletedOrdersForCases(admin, orgId, ids);
+  return repairsRuntime(readCase, (orgId, unit) => readUnitSamsaraId(admin, orgId, unit), worker, readCompleted);
 }
 
 /**
@@ -65,5 +67,8 @@ export function repairsRuntimeFor(admin: SupabaseClient, env: Env, withWorker = 
  */
 export async function startRepairsRunsForOrg(admin: SupabaseClient, store: OpsStore, orgId: string): Promise<{ started: number }> {
   if (!(await orgModuleSet(admin, orgId, ["roadrepair"])).has("roadrepair")) return { started: 0 };
-  return startRepairsRuns(store, orgId, await listBreakdowns(admin, orgId, { state: "open" }));
+  const cases = await listBreakdowns(admin, orgId, { state: "open" });
+  // RW-R5 slice 1: which cases at a shop have a completed order — the source of their closing run.
+  const atShop = cases.filter((c) => REPAIRS_AT_SHOP.includes(c.status)).map((c) => c.id);
+  return startRepairsRuns(store, orgId, cases, await readCompletedOrdersForCases(admin, orgId, atShop));
 }

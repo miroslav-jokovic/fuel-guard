@@ -12,9 +12,10 @@
 // The run's source is the case at its `updatedAt`: 0740's `breakdown_record_signal` and every person's act move it,
 // so a new signal on an open case is a new question and gets a new run, while a case nothing touched never starts a
 // second one (`startSourceRuns` refuses a source that already had a decided run). A turn writes nothing to the case.
-import { driverMessageTemplateKey, notifyDriverAction, REPAIRS_CASE_NOT_FOUND, REPAIRS_DRIVER_SENT_REASON, REPAIRS_HAND_OFF_ACTION, REPAIRS_HAND_OFF_STEP, REPAIRS_WORKER_READ_TOOLS, repairsCaseSignals, repairsPlaybook, repairsResolved, repairsWorkerCard, type BreakdownDetail, type BreakdownSummary, type OpsReadToolDef, type RepairsCaseFacts, type RepairsDeskSubject, type RepairsFacts, type RepairsHold, type RepairsRunFacts } from "@silvicom/shared";
+import { driverMessageTemplateKey, notifyDriverAction, REPAIRS_AT_SHOP, REPAIRS_CASE_NOT_FOUND, repairsClosesOnCompletion, REPAIRS_DRIVER_SENT_REASON, REPAIRS_HAND_OFF_ACTION, REPAIRS_HAND_OFF_STEP, REPAIRS_WORKER_READ_TOOLS, repairsCaseSignals, repairsPlaybook, repairsResolved, repairsWorkerCard, type BreakdownDetail, type BreakdownSummary, type OpsReadToolDef, type RepairsCaseFacts, type RepairsDeskSubject, type RepairsFacts, type RepairsHold, type RepairsRunFacts } from "@silvicom/shared";
 import { repairsProposeIssueTool } from "./proposeIssue.js";
 import { repairsChooseShopTool, repairsDraftWorkOrderTool, repairsSendDriverTool } from "./shopNow.js";
+import { repairsClosePlan } from "./closeLoop.js";
 import { z } from "zod";
 import type { OpsPlannedAction, OpsRunRow, OpsStore, OpsWorkerActionTool, OpsWorkerRuntime, PlaybookRuntime } from "../../../modules/ops/index.js";
 import { playbookMessageId } from "../messageId.js";
@@ -27,6 +28,8 @@ export const REPAIRS_SUBJECT_KIND = "breakdown";
 export const REPAIRS_MAX_RUNS_PER_SOURCE = 2;
 
 export type ReadRepairsCase = (orgId: string, breakdownId: string) => Promise<BreakdownDetail | null>;
+/** RW-R5 slice 1: per case, its newest completed 360 order (`readCompletedOrdersForCases`). */
+export type ReadCompletedOrders = (orgId: string, breakdownIds: readonly string[]) => Promise<Map<string, string>>;
 /** A unit's Samsara id and number by its roster id (roster's `readUnitSamsaraId`); null when the org holds no such unit. */
 export type ReadRepairsUnit = (orgId: string, unit: { kind: "truck" | "trailer"; id: string }) => Promise<{ samsaraId: string | null; unitNumber: string | null } | null>;
 /** How far back the playbook's own closed desk case on the unit is re-opened rather than a new one opened (D-ORC8). */
@@ -166,6 +169,8 @@ export function repairsWorker(gather: GatherRepairsResearch, readCase?: ReadRepa
       return { ...f, research: await gather(run.org_id, run.subject_id, now) };
     },
     // Without a reader `driver_sent` cannot be shown, so it is refused (no reader = nothing confirmed).
+    // RW-R5 slice 1: a completed order is a fact, not a judgement — the code rule closes the case, no model is woken.
+    skipTurn: (f) => repairsClosesOnCompletion(f),
     confirmLegit: (reason, run) => (readCase ? confirmRepairsLegit(readCase, reason, run) : Promise.resolve(reason === REPAIRS_DRIVER_SENT_REASON ? "driver_sent cannot be confirmed here; hand the case to a person." : null)),
   };
 }
@@ -180,7 +185,12 @@ async function deskSubjectOf(readUnit: ReadRepairsUnit, orgId: string, c: Breakd
   return u?.samsaraId ? { kind: c.unitKind, samsaraId: u.samsaraId, name: u.unitNumber ? `${c.unitKind === "truck" ? "Truck" : "Trailer"} ${u.unitNumber}` : null } : null;
 }
 
-export function repairsRuntime(readCase: ReadRepairsCase, readUnit: ReadRepairsUnit, worker?: OpsWorkerRuntime<RepairsRunFacts>): PlaybookRuntime<RepairsRunFacts, RepairsHold> {
+export function repairsRuntime(
+  readCase: ReadRepairsCase,
+  readUnit: ReadRepairsUnit,
+  worker?: OpsWorkerRuntime<RepairsRunFacts>,
+  readCompleted?: ReadCompletedOrders,
+): PlaybookRuntime<RepairsRunFacts, RepairsHold> {
   return {
     contract: repairsPlaybook,
     ...(worker ? { worker } : {}),
@@ -188,25 +198,31 @@ export function repairsRuntime(readCase: ReadRepairsCase, readUnit: ReadRepairsU
       const c = run.subject_id ? await readCase(orgId, run.subject_id) : null;
       // Our own tables, read now: the playbook declares no fact with a freshness bound, so none is dated. A failed read
       // throws, and the runner records the cycle as failed — never "nothing to do".
-      return { facts: { case: repairsCaseFactsOf(c), desk: await deskSubjectOf(readUnit, orgId, c), research: null }, observedAt: {} };
+      // RW-R5 slice 1: a case at a shop reads whether its order completed — the fact that closes it.
+      const completedOrderId = c && readCompleted && REPAIRS_AT_SHOP.includes(c.status) ? ((await readCompleted(orgId, [c.id])).get(c.id) ?? null) : null;
+      const facts = { case: { ...repairsCaseFactsOf(c), completedOrderId }, desk: await deskSubjectOf(readUnit, orgId, c), research: null };
+      return { facts, observedAt: {} };
     },
     resolved: repairsResolved,
     // No code rule decides a repair (D-RW3 (3)): the fallback only hands the case to a person — the desk case — and the
     // second cycle is `attempts_exhausted` on it (`maxAttempts: 1`), which pulls the ladder's first rung forward.
-    plan: (f, run) => [repairsHandOff(f, run)],
+    // RW-R5 slice 1 is no decision but a fact: a completed order closes the case it was drafted for.
+    plan: (f, run) => [repairsClosesOnCompletion(f) ? (repairsClosePlan(f, run) ?? repairsHandOff(f, run)) : repairsHandOff(f, run)],
     // What the decision reads: the case's state and how many signals it has, not the research's clock.
     decisionFacts: (f) => ({ found: f.case.found, status: f.case.status, signals: f.case.signals.length, desk: f.desk?.samsaraId ?? null }),
   };
 }
 
 /** Every OPEN case (nobody moved it on) as the engine's live signals: one run per case version. */
-export function liveRepairCases(cases: readonly BreakdownSummary[]): LiveSource[] {
+export function liveRepairCases(cases: readonly BreakdownSummary[], completed: ReadonlyMap<string, string> = new Map()): LiveSource[] {
   return cases
     // RW-R4 (D-RW78): a `shop_chosen` version too — a person's approval links the order and moves the case, which
     // starts the run that tells the driver; without the link its gate holds `order_not_approved` at no cost.
-    .filter((c) => c.status === "open" || c.status === "shop_chosen")
+    // RW-R5 slice 1: and a case at a shop whose order completed — the completion moves no case column, so the order
+    // is in the source id: a new run per (case version, completed order), none twice.
+    .filter((c) => c.status === "open" || c.status === "shop_chosen" || (REPAIRS_AT_SHOP.includes(c.status) && completed.has(c.id)))
     .map((c) => ({
-      sourceId: `${c.id}@${c.updatedAt}`,
+      sourceId: completed.has(c.id) && REPAIRS_AT_SHOP.includes(c.status) ? `${c.id}@${c.updatedAt}~wo:${completed.get(c.id)}` : `${c.id}@${c.updatedAt}`,
       subjectKind: REPAIRS_SUBJECT_KIND,
       subjectId: c.id,
       // A truck case is the truck's (pilot and holdout lists read it). A trailer case's run names no truck: its driver
@@ -217,6 +233,6 @@ export function liveRepairCases(cases: readonly BreakdownSummary[]): LiveSource[
 }
 
 /** The run starter for one org: a run per open case version, none twice (`startSourceRuns`; off = nothing started). */
-export async function startRepairsRuns(store: OpsStore, orgId: string, cases: readonly BreakdownSummary[]): Promise<{ started: number }> {
-  return startSourceRuns(store, orgId, repairsPlaybook, REPAIRS_SOURCE_KIND, REPAIRS_MAX_RUNS_PER_SOURCE, liveRepairCases(cases));
+export async function startRepairsRuns(store: OpsStore, orgId: string, cases: readonly BreakdownSummary[], completed: ReadonlyMap<string, string> = new Map()): Promise<{ started: number }> {
+  return startSourceRuns(store, orgId, repairsPlaybook, REPAIRS_SOURCE_KIND, REPAIRS_MAX_RUNS_PER_SOURCE, liveRepairCases(cases, completed));
 }
