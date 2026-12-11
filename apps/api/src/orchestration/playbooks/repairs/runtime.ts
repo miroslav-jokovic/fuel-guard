@@ -13,6 +13,7 @@
 // so a new signal on an open case is a new question and gets a new run, while a case nothing touched never starts a
 // second one (`startSourceRuns` refuses a source that already had a decided run). A turn writes nothing to the case.
 import { driverMessageTemplateKey, notifyDriverAction, REPAIRS_CASE_NOT_FOUND, REPAIRS_HAND_OFF_ACTION, REPAIRS_HAND_OFF_STEP, REPAIRS_WORKER_READ_TOOLS, repairsCaseSignals, repairsPlaybook, repairsResolved, repairsWorkerCard, type BreakdownDetail, type BreakdownSummary, type OpsReadToolDef, type RepairsCaseFacts, type RepairsDeskSubject, type RepairsFacts, type RepairsHold, type RepairsRunFacts } from "@silvicom/shared";
+import { repairsProposeIssueTool } from "./proposeIssue.js";
 import { z } from "zod";
 import type { OpsPlannedAction, OpsRunRow, OpsStore, OpsWorkerActionTool, OpsWorkerRuntime, PlaybookRuntime } from "../../../modules/ops/index.js";
 import { playbookMessageId } from "../messageId.js";
@@ -34,7 +35,7 @@ export type GatherRepairsResearch = (orgId: string, breakdownId: string, now: Da
 export function repairsCaseFactsOf(c: BreakdownDetail | null): RepairsCaseFacts {
   if (!c) return REPAIRS_CASE_NOT_FOUND;
   return {
-    found: true, status: c.status, closeReason: c.closeReason, unitKind: c.unitKind, openedAt: c.createdAt, openedFrom: c.openedFrom,
+    found: true, version: c.version, status: c.status, closeReason: c.closeReason, unitKind: c.unitKind, openedAt: c.createdAt, openedFrom: c.openedFrom,
     chips: c.problemChips, note: c.problemNote, canMove: c.canMove, loaded: c.loaded, hazmat: c.hazmat, reeferRunning: c.reeferRunning,
     signals: repairsCaseSignals(c.events),
   };
@@ -125,7 +126,7 @@ export function repairsWorker(gather: GatherRepairsResearch): OpsWorkerRuntime<R
     system: repairsSystemPrompt,
     opening: (f) => (f.case.status === "open" ? caseLine(f) : "This breakdown case is no longer open."),
     readTools: REPAIRS_WORKER_READ_TOOLS.map((t) => ({ def: t.def as unknown as OpsReadToolDef<Record<string, unknown>>, read: t.read })),
-    actionTools: [repairsNotifyTool, repairsHandOffTool],
+    actionTools: [repairsNotifyTool, repairsHandOffTool, repairsProposeIssueTool],
     async prepare(f, run, now) {
       if (!run.subject_id || !f.case.found) return f;
       return { ...f, research: await gather(run.org_id, run.subject_id, now) };

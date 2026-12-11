@@ -19,3 +19,5 @@ export { repairsRuntimeFor, startRepairsRunsForOrg } from "./readers.js";
 // RW-R3b's read half for lane W's screen (MAIN's board orders-v 5): roadrepair's own reader and door, re-exported here
 // so lane W has one place to take the road worker's proposals from.
 export { approveBreakdownIssue, readProposedBreakdownIssues, type ProposedBreakdownIssue } from "../../../modules/roadrepair/index.js";
+// RW-R3b: the worker's can_wait proposal — its action tool and the executor MAIN registers under `roadrepair.propose_issue`.
+export { proposeBreakdownIssueExecutor, repairsProposeIssueTool, REPAIRS_PROPOSE_STEP } from "./proposeIssue.js";
