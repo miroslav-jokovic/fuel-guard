@@ -10,6 +10,7 @@ import { verifyTelnyxSignature } from "../lib/telnyxSignature.js";
 import { receiveDelivery } from "../modules/fleetpal/index.js";
 import { dispatchJob } from "../queue/dispatch.js";
 import { openDriverStopCases } from "../orchestration/driverStopCases.js";
+import { driverBreakdownTextDeps, openDriverBreakdownTexts } from "../orchestration/driverBreakdownTexts.js";
 import { isRecordId } from "@silvicom/shared";
 
 /** Inbound integration webhooks. No user auth — authenticated by provider signature instead. */
@@ -113,6 +114,11 @@ export function webhooksRouter(): Router {
         const r = await handleDriverLineInboundSms(admin, env, from, text, at, inbound.id);
         // Q-ORC22: each STOP opens one case for the driver's managers, after the STOP stands (driverStopCases.ts).
         if (r.stops.length > 0) await openDriverStopCases(admin, r.stops, inbound.id, at).catch((e: unknown) => console.error("[driver-texts] STOP cases failed", e));
+        // D-RW83: a BREAKDOWN text puts a signal on the driver's truck's ONE case, after the ledger holds it.
+        if (r.breakdowns.length > 0) {
+          await openDriverBreakdownTexts(r.breakdowns, at, driverBreakdownTextDeps(admin, env, from))
+            .catch((e: unknown) => console.error("[driver-texts] BREAKDOWN cases failed", e));
+        }
       }
       else await handleInboundSms(admin, env, from, text);
       res.json({ ok: true });

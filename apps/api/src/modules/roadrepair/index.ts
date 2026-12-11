@@ -39,6 +39,7 @@ export { readBreakdownIssueActsByRun, readBreakdownIssueForWrite, recordBreakdow
 export { linkRepairWorkOrder, type BreakdownWorkOrderLinked } from "./breakdownWorkOrderLink.js";
 // S8a (Q-DA3 (a)): the driver's report, through the same doors.
 export { reportBreakdownFromDriver } from "./driverReport.js";
+export { readDriverTruck, type DriverTruck } from "./driverTruck.js";
 // RS6 (RW-S1b): the repair search. Callers outside this module use `orchestration/repairShopSearch.ts`'s
 // `findRepairShops`, which wires Overture's and FleetPal's readers into it.
 export {

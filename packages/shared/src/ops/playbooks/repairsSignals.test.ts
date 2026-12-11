@@ -83,3 +83,18 @@ describe("repairs detectors — which warnings are a signal (RW-R1b, D-RW15)", (
     expect(signalOfWarning(warning({ kind: "dvir_open", subjectKind: "trailer", trailerSamsaraId: null }))).toBeNull();
   });
 });
+
+describe("isDriverBreakdownText / driverReplySignal (D-RW83 slice 2)", () => {
+  it("only a text whose FIRST word is BREAKDOWN, any case or punctuation; a mention is not a report", async () => {
+    const { isDriverBreakdownText } = await import("./repairsSignals.js");
+    for (const t of ["BREAKDOWN", "breakdown", "Breakdown! truck wont start", "  breakdown, I-80 mm 112"]) expect(isDriverBreakdownText(t)).toBe(true);
+    for (const t of ["my truck broke down", "had a breakdown yesterday", "breakdowns", "broke down", "", null]) expect(isDriverBreakdownText(t)).toBe(false);
+  });
+
+  it("the signal is our ledger key, when, and the channel — never words", async () => {
+    const { driverReplySignal } = await import("./repairsSignals.js");
+    expect(driverReplySignal("comm-1", "2026-12-11T15:30:00.000Z", "sms")).toEqual({
+      source_kind: "communication", source_id: "comm-1", at: "2026-12-11T15:30:00.000Z", facts: { channel: "sms" },
+    });
+  });
+});
