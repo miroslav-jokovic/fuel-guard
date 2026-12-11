@@ -83,6 +83,19 @@ test("Mail reading says the day all reading stops, and words 'not approved' the 
   await expect(bills).toContainText("2 bills could not be read");
   await expect(bills).toContainText("big-invoice.pdf");
   await expect(bills).toContainText("Too large to store in time");
+  // RW-M7 design check (2026-12-10): an empty Backups cell printed the raw `[]`, and the Outlook sentence on one line
+  // pushed the dispatchers' table past its card at desk width.
+  await expect(page.locator("main")).not.toContainText("[]");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.reload();
+  await expect(page.getByText("Mail reading stops on")).toBeVisible();
+  // Widths in the message, so a red CI run says by how much (CI's Linux Chromium draws a 15 px page scrollbar the
+  // Mac's overlay scrollbar does not, and failed this by a margin the Mac never showed — PR 3301, 2026-12-11).
+  const fit = await page.locator("table").first().evaluate((t) => {
+    const box = t.parentElement!;
+    return { scroll: box.scrollWidth, client: box.clientWidth };
+  });
+  expect(fit.scroll, `table ${fit.scroll}px in a ${fit.client}px card`).toBeLessThanOrEqual(fit.client + 1);
   expect(s.unstubbed).toEqual([]);
 
   const dir = process.env.MAIL_READING_SHOTS;
