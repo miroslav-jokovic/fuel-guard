@@ -22,7 +22,7 @@ const reply = (content: Block[], stop?: string) => ({
 });
 
 /** The world's playbook with a worker: two read facts, one action tool, slots {truck} and {minutes}. */
-function workerWorld(script: Array<ReturnType<typeof reply> | Error>, opts: { suppression?: OpsSuppressionReader; budget?: number; noClient?: boolean } = {}) {
+function workerWorld(script: Array<ReturnType<typeof reply> | Error>, opts: { suppression?: OpsSuppressionReader; budget?: number; noClient?: boolean; confirmLegit?: OpsWorkerRuntime<WorldFacts>["confirmLegit"] } = {}) {
   const w = opsRunnerWorld(opts.suppression ? { suppression: opts.suppression } : {});
   const base = w.runtime.contract;
   const card: OpsWorkerCard<WorldFacts> = {
@@ -35,6 +35,7 @@ function workerWorld(script: Array<ReturnType<typeof reply> | Error>, opts: { su
   };
   const worker: OpsWorkerRuntime<WorldFacts> = {
     card,
+    ...(opts.confirmLegit ? { confirmLegit: opts.confirmLegit } : {}),
     system: () => ({ text: "You are the idling worker. Call decide last.", version: 1 }),
     opening: () => "Truck 412 is idling.",
     readTools: [{
@@ -343,6 +344,28 @@ describe("ORC-W1 — closing needs evidence (D-ORC69)", () => {
     await runOne(w.deps, await w.claim());
     expect(w.toldAt(1)).toContain("Cite only facts you read in this turn");
     expect(w.steps("fallback")[0]!.detail).toMatchObject({ reason: "decide_invalid" });
+  });
+
+  it("D-RW79: a legit close the worker's record does not show is refused with its words; shown, it counts", async () => {
+    const asked: string[] = [];
+    const refuse = async (reason: string) => (asked.push(reason), "not on the record; hand it to a person");
+    const w = workerWorld([
+      reply([use("vehicle_now")]),
+      reply([use("decide", { outcome: "legit", reason: "sleeper_cold", factIds: ["vehicle_now.unit"], summary: "s" })]),
+      reply([use("decide", { outcome: "legit", reason: "sleeper_cold", factIds: ["vehicle_now.unit"], summary: "s" })]),
+    ], { confirmLegit: refuse });
+    await runOne(w.deps, await w.claim());
+    expect(asked).toEqual(["sleeper_cold", "sleeper_cold"]);
+    expect(w.toldAt(2)).toContain("not on the record; hand it to a person");
+    expect(w.steps("fallback")[0]!.detail).toMatchObject({ reason: "decide_invalid" });
+
+    const ok = workerWorld([
+      reply([use("vehicle_now")]),
+      reply([use("decide", { outcome: "legit", reason: "sleeper_cold", factIds: ["vehicle_now.unit"], summary: "s" })]),
+    ], { confirmLegit: async () => null });
+    await runOne(ok.deps, await ok.claim());
+    expect(ok.steps("fallback")).toEqual([]);
+    expect(ok.steps("decide")).toHaveLength(1);
   });
 });
 

@@ -17,14 +17,15 @@
 // proposes `EMERGENCY` as the repair class (D-RW33: a breakdown proposes it; the approver confirms).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { chooseBreakdownShopAction, draftRepairWorkOrderAction, pickableShops, REPAIRS_POLICY, type RepairsRunFacts } from "@silvicom/shared";
+import { chooseBreakdownShopAction, draftRepairWorkOrderAction, pickableShops, REPAIRS_POLICY, sendBreakdownDriverAction, type RepairsRunFacts } from "@silvicom/shared";
 import type { OpsActionExecutor, OpsPlannedAction, OpsRunRow, OpsWorkerActionTool } from "../../../modules/ops/index.js";
-import { chooseBreakdownShopAsPolicy, isBreakdownFailure } from "../../../modules/roadrepair/index.js";
+import { chooseBreakdownShopAsPolicy, isBreakdownFailure, sendBreakdownDriverAsPolicy } from "../../../modules/roadrepair/index.js";
 import { offeredComponents } from "./proposeIssue.js";
 import { repairsHandOff } from "./runtime.js";
 
 export const REPAIRS_CHOOSE_SHOP_STEP = "w_choose_shop";
 export const REPAIRS_DRAFT_STEP = "w_draft_work_order";
+export const REPAIRS_SEND_DRIVER_STEP = "w_send_driver";
 /** Job lines a worker drafts: the case's problem, in a few lines a person then edits. */
 const DRAFT_LINES_MAX = 5;
 
@@ -106,6 +107,45 @@ export function chooseBreakdownShopExecutor(admin: SupabaseClient): OpsActionExe
       // (BD004) — wrote nothing, and the same input is refused again.
       if (isBreakdownFailure(out)) return { kind: "failed", error: `${KEY}: ${out.code}: ${out.message}` };
       return { kind: "succeeded", result: { breakdownId: out.id, status: out.status, version: out.version } };
+    },
+  };
+}
+
+/**
+ * RW-R4 (D-RW78): after a person approved the order at the chosen shop, the worker messages the driver (`{shop}`) and
+ * then records it here. Planned only on a `shop_chosen` case that carries an approved order and a version to lock at;
+ * anything else is the hand-off. 0772 checks the approval itself, so a stale fact is refused, never acted on.
+ */
+export const repairsSendDriverTool: OpsWorkerActionTool<RepairsRunFacts> = {
+  key: sendBreakdownDriverAction.key,
+  description:
+    "Only on a case whose work order a person approved (the_case says so): record that the driver was sent to the chosen shop. Call it ONLY after messaging.notify_driver went out; if the message was held, do not record it — hand the case to a person. Takes nothing. Once per turn.",
+  input: z.object({}).strict() as z.ZodType<Record<string, unknown>>,
+  plan(_input, f: RepairsRunFacts, run: OpsRunRow): OpsPlannedAction {
+    const version = f.case.version ?? null;
+    if (f.case.status !== "shop_chosen" || !f.case.approvedOrderId || version === null || !run.subject_id) return repairsHandOff(f, run);
+    return { stepKey: REPAIRS_SEND_DRIVER_STEP, capability: sendBreakdownDriverAction.key, request: { breakdownId: run.subject_id, version, runId: run.id }, driverId: null };
+  },
+};
+
+/** The executor the runner registers under `roadrepair.send_driver`. */
+export function sendBreakdownDriverExecutor(admin: SupabaseClient): OpsActionExecutor {
+  const KEY = sendBreakdownDriverAction.key;
+  return {
+    async execute({ orgId, request }) {
+      const parsed = sendBreakdownDriverAction.input.safeParse(request);
+      if (!parsed.success) return { kind: "failed", error: `${KEY}: ${parsed.error.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ")}` };
+      const r = parsed.data;
+      let out: Awaited<ReturnType<typeof sendBreakdownDriverAsPolicy>>;
+      try {
+        out = await sendBreakdownDriverAsPolicy(admin, orgId, REPAIRS_POLICY, r.runId, r.breakdownId, r.version);
+      } catch (e) {
+        // May have landed before the error: `unknown`, never repeated (D-ORC15); a repeat is refused anyway (BD003).
+        return { kind: "unknown", error: e instanceof Error ? e.message : String(e) };
+      }
+      // A refusal — moved on (BD002), not shop_chosen or no approved order at the chosen store (BD003) — wrote nothing.
+      if (isBreakdownFailure(out)) return { kind: "failed", error: `${KEY}: ${out.code}: ${out.message}` };
+      return { kind: "succeeded", result: { breakdownId: out.id, status: out.status, version: out.version, repairWorkOrderId: out.repairWorkOrderId } };
     },
   };
 }

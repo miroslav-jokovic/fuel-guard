@@ -87,6 +87,8 @@ export type RunToolTurnResult =
 /** The one method used, so a test hands in a fake. Beta, because `fallbacks` and its header are beta. */
 export type TurnClient = { beta: { messages: Pick<Anthropic["beta"]["messages"], "create"> } };
 
+
+type FinalVerdict = { ok: true; value: unknown } | { ok: false; error: string };
 export interface RunToolTurnInput {
   client: TurnClient;
   model: string;
@@ -100,7 +102,8 @@ export interface RunToolTurnInput {
   finalTool: string;
   /** Tool calls allowed before the final one (D-ORC47's `maxToolCalls`). */
   maxToolCalls: number;
-  validateFinal(input: unknown): { ok: true; value: unknown } | { ok: false; error: string };
+  // May be async (D-RW79): a worker can confirm a `legit` close against the database before it counts.
+  validateFinal(input: unknown): FinalVerdict | Promise<FinalVerdict>;
   callTool(name: string, input: unknown): Promise<TurnToolAnswer>;
   /** Called after EVERY model response, before any of its tools run: the caller records the round (D-ORC67). */
   onRound(ai: TurnRoundAi): Promise<void>;
@@ -189,7 +192,7 @@ export async function runToolTurn(t: RunToolTurnInput): Promise<RunToolTurnResul
     for (const tu of uses) {
       const reply = (content: unknown, isError = false) => results.push({ type: "tool_result", tool_use_id: tu.id, content: JSON.stringify(content), ...(isError ? { is_error: true } : {}) });
       if (tu.name === t.finalTool) {
-        const v = t.validateFinal(tu.input);
+        const v = await t.validateFinal(tu.input);
         if (v.ok) {
           decided = v.value;
           continue;

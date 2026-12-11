@@ -45,6 +45,7 @@ function fake(over: Partial<RepairsGatherDeps> = {}): RepairsGatherDeps {
     readCase: async () => theCase(),
     searchComponents: async () => [],
     searchShops: async (_o, input) => searchResult(input),
+    readShopPlace: async (_o, shopId) => ({ shopId, name: "Loves", where: "Loves, 100 Main St, Joliet, IL 60431", phoneE164: null }),
     readHaulingTruck: async () => null,
     readTruck: async () => ({ unitNumber: "101", driver: { id: "drv-1", name: "A. Driver" }, odometerMiles: 412000 }),
     readPosition: async () => ({ lat: 41.5, lng: -88.1, place: "Joliet, IL", speedMph: 0, engine: "Off", sampledAt: "2026-12-08T17:59:30.000Z" }),
@@ -171,5 +172,16 @@ describe("repairs research gather (RW-R2)", () => {
     expect(none.shops).toMatchObject({ unknownWhy: expect.stringContaining("where the unit is is not known") });
     const down = (await gatherRepairsFacts(fake({ searchShops: async () => { throw new Error("timeout"); } }), ORG, CASE, NOW))!;
     expect(down.shops).toMatchObject({ unknownWhy: expect.stringContaining("shop search could not be read just now (timeout)") });
+  });
+
+  it("RW-R4 (D-RW78): a chosen shop's case reads the chosen shop for the driver, and searches neither components nor shops", async () => {
+    let searches = 0;
+    const counted = { searchShops: async (_o: string, i: ShopSearchInput) => (searches++, searchResult(i)), searchComponents: async () => (searches++, []) };
+    const f = (await gatherRepairsFacts(fake({ ...counted, readCase: async () => theCase({ status: "shop_chosen", chosenShopId: "shop-1" }) }), ORG, CASE, NOW))!;
+    expect(searches).toBe(0);
+    expect(f.chosenShop).toEqual({ shopId: "shop-1", name: "Loves", where: "Loves, 100 Main St, Joliet, IL 60431", phoneE164: null });
+    expect(f.shops).toBeUndefined();
+    const gone = (await gatherRepairsFacts(fake({ readShopPlace: async () => null, readCase: async () => theCase({ status: "shop_chosen", chosenShopId: "shop-9" }) }), ORG, CASE, NOW))!;
+    expect(gone.chosenShop).toMatchObject({ unknownWhy: expect.stringContaining("not on this company's list") });
   });
 });
