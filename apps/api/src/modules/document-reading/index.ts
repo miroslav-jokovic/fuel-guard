@@ -43,7 +43,7 @@ export { READ_PROMPTS } from "./read/prompts.js";
 export { documentsRouter } from "./routes/documents.js";
 export { readDispatcher } from "./dispatch.js";
 export { runIntake, registerUpload, sourceStatus, intakeDedupKey, type IntakeJob, type IntakeOutcome } from "./intake/intake.js";
-export { intakeStoredBytes, type StoredBytesOutcome } from "./intake/storedBytes.js";
+export { intakeStoredBytes, intakeRefusalOfBytes, type StoredBytesOutcome } from "./intake/storedBytes.js";
 export { intakeDriverScan, type DriverScanIntake } from "./intake/driverScan.js";
 export { readDriverPages, type DriverPage, type DriverPagesRead } from "./intake/driverPages.js";
 export { senderAssemblyFor } from "./read/assemblies.js";

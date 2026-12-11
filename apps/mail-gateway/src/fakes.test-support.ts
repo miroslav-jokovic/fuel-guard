@@ -82,7 +82,7 @@ export function fakeGraph(scripts: Record<string, MailboxScript>, probes: Record
   return { graph, requested };
 }
 
-export function fakeDoor(start: Partial<MailGatewayCycleStart> & { mailboxes: MailGatewayCycleStart["mailboxes"] }, opts: { notReady?: boolean; drafts?: MailGatewayDraftWork; draftsNotReady?: boolean; refuseAttachments?: boolean; timeoutAttachments?: boolean } = {}) {
+export function fakeDoor(start: Partial<MailGatewayCycleStart> & { mailboxes: MailGatewayCycleStart["mailboxes"] }, opts: { notReady?: boolean; drafts?: MailGatewayDraftWork; draftsNotReady?: boolean; refuseAttachments?: boolean; timeoutAttachments?: boolean; skipFailsWith?: Error } = {}) {
   const calls: { fn: string; args: unknown[] }[] = [];
   const envelopes: BrokerMailEnvelope[] = [];
   const answers: BrokerMailAnswer[] = [];
@@ -91,6 +91,8 @@ export function fakeDoor(start: Partial<MailGatewayCycleStart> & { mailboxes: Ma
   let ended: { counts: MailGatewayCycleCounts; states: unknown[] } | null = null;
   const completed: { draft: string; result: string; id: string | null }[] = [];
   const files: BillFile[] = [];
+  // 0771's count, per attachment, as the database keeps it across cycles: a test passes one fake to several runs.
+  const timeouts = new Map<string, number>();
   let canaryOpenedStops = true;
   const door: Door = {
     async begin(commit) {
@@ -118,6 +120,13 @@ export function fakeDoor(start: Partial<MailGatewayCycleStart> & { mailboxes: Ma
       const stored = !files.some((x) => x.internetMessageId === f.internetMessageId && createHash("sha256").update(x.bytes).digest("hex") === sha256);
       if (stored) files.push(f);
       return { sha256, stored };
+    },
+    async noteAttachmentSkip(_c, f) {
+      calls.push({ fn: "noteAttachmentSkip", args: [f.mailbox, f.internetMessageId, f.attachmentId] });
+      if (opts.skipFailsWith) throw opts.skipFailsWith;
+      const n = (timeouts.get(f.attachmentId) ?? 0) + 1;
+      timeouts.set(f.attachmentId, n);
+      return { timeouts: n, skip: n >= 3 };
     },
   };
   return {

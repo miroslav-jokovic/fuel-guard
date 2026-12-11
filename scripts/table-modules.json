@@ -307,7 +307,7 @@
         "retention_days": null,
         "partition": null,
         "budget_rows_per_day": 10000,
-        "why": "new in 0768 (DSW-F1, D-DSW9/75): one row per load posting per read. No writer in Build 1 until DSW-S0 rules what source zero stores; bound if it stores our own open loads: 49 open (M27) x ~64 passes a day = ~3,100, x3 headroom. Re-declared from the first week of outside postings before any outside source is switched on (D-DSW75). Kept the source's days (D-DSW9): the window and its mustKeepUp rule land with the first writer."
+        "why": "new in 0773 (DSW-F1, D-DSW9/75): one row per load posting per read. No writer in Build 1 until DSW-S0 rules what source zero stores; bound if it stores our own open loads: 49 open (M27) x ~64 passes a day = ~3,100, x3 headroom. Re-declared from the first week of outside postings before any outside source is switched on (D-DSW75). Kept the source's days (D-DSW9): the window and its mustKeepUp rule land with the first writer."
       }
     },
     "dispatch_unit_payloads": {
@@ -318,7 +318,7 @@
         "retention_days": null,
         "partition": null,
         "budget_rows_per_day": 12000,
-        "why": "new in 0768 (DSW-F1, D-DSW46/75): a unit's input and output by value, once per flow run, at most two per unit run: 2 x dispatch_unit_runs' ~2,050 a day, x3 headroom. Kept days: the window lands with its RETENTION_RULES entry in the same commit as its first writer (DSW-F1's second merge), because retention_days mirrors a rule in force (D-LIFE1)."
+        "why": "new in 0773 (DSW-F1, D-DSW46/75): a unit's input and output by value, once per flow run, at most two per unit run: 2 x dispatch_unit_runs' ~2,050 a day, x3 headroom. Kept days: the window lands with its RETENTION_RULES entry in the same commit as its first writer (DSW-F1's second merge), because retention_days mirrors a rule in force (D-LIFE1)."
       }
     },
     "dispatch_unit_runs": {
@@ -329,7 +329,7 @@
         "retention_days": null,
         "partition": "month",
         "budget_rows_per_day": 6000,
-        "why": "new in 0768 (DSW-F1, DISPATCH-WORKERS-PLAN D-DSW75/95): one row per dispatch flow unit run, metadata only. Bound from measured counts (plan section 1.8): flow A on our own open loads runs once per truck coming free, about 64 a day (M30: 386 new loads in 6 days), 27 units a pass (section 5.7) = ~1,730; flow B about 29 rate confirmations a day (M29: 200 in 7 days), 11 units = ~320; flow C not in Build 1. ~2,050 a day, x3 headroom; re-declared from Shadow's first week (D-DSW75). Append-only and partitioned by month on created_at; kept (evidence, D-DSW56); an old month leaves by DETACH, never DELETE, as ops_playbook_steps."
+        "why": "new in 0773 (DSW-F1, DISPATCH-WORKERS-PLAN D-DSW75/95): one row per dispatch flow unit run, metadata only. Bound from measured counts (plan section 1.8): flow A on our own open loads runs once per truck coming free, about 64 a day (M30: 386 new loads in 6 days), 27 units a pass (section 5.7) = ~1,730; flow B about 29 rate confirmations a day (M29: 200 in 7 days), 11 units = ~320; flow C not in Build 1. ~2,050 a day, x3 headroom; re-declared from Shadow's first week (D-DSW75). Append-only and partitioned by month on created_at; kept (evidence, D-DSW56); an old month leaves by DETACH, never DELETE, as ops_playbook_steps."
       }
     },
     "driver_message_optouts": {
@@ -4319,10 +4319,21 @@
       "layer": "core",
       "lifecycle": {
         "growth": "time",
-        "retention_days": null,
+        "retention_days": 30,
         "partition": null,
         "budget_rows_per_day": 50,
-        "why": "new in 0738 (RW-M1, Q-RW14 (a)): one row per PDF or image attachment of a repair_bills mailbox's new mail, on its way to document intake. About 400 outside bills in FleetPal's whole history (REPAIR-WORKER-PLAN §1.1); budgeted 50 a day. No retention rule: RW-M2's mover deletes each row the minute intake has it; a row older than that is a stuck mover, which a timed purge would hide by losing the bill."
+        "why": "new in 0738 (RW-M1, Q-RW14 (a)): one row per PDF or image attachment of a repair_bills mailbox's new mail, on its way to document intake. About 400 outside bills in FleetPal's whole history (REPAIR-WORKER-PLAN §1.1); budgeted 50 a day. The mover deletes each row the minute intake has it. 30 days (lane M step (4), MAIN Q2 2026-12-09): a row that old is a bill with the worker off, or one given up on (0771) and listed on Mail reading for a person; the purge is the retention job's audited delete, and the file stays in Outlook."
+      }
+    },
+    "mail_attachment_timeouts": {
+      "module": "broker-mail",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": 30,
+        "partition": null,
+        "budget_rows_per_day": 5,
+        "why": "new in 0771 (lane M, MAIN Q2): one row per repair-bill attachment whose store timed out at the mail gateway, counted per Graph attachment id; the third timeout skips the file. Expected near zero (a 25 MB file storing in under 15 s is the normal case); budgeted 5 a day. 30 days after the last try, purged with the inbox's rows by the retention job (lane M step (4)); until then a skipped file is the record that a bill was not read."
       }
     },
     "repair_bill_mails": {
@@ -4411,6 +4422,17 @@
         "partition": null,
         "budget_rows_per_day": 400,
         "why": "new in 0648 (2026-11-24, SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS §8-§9): one row per quiz taken (~1.5 per film per driver); the completion record, append-only once submitted, never pruned (RETENTION_FORBIDDEN). Budgeted 400 a day."
+      }
+    },
+    "training_held_texts": {
+      "module": "training",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": 50,
+        "why": "new in 0769 (2026-12-10, SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS §12, D-TR21): at most one row per training send made outside texting hours, so never more than training_assignments' own 50 a day. Small (no link, no body); kept as the record of when a held text went or why it did not."
       }
     },
     "training_practices": {

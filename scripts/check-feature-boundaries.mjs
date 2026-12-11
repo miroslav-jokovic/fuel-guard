@@ -168,6 +168,14 @@ const API_ALLOW = new Set([
   // above — rather than a direct `.from("vehicles")` that no gate happens to stop.
   "evidence -> roster",
   "maintenance -> org",
+  // Open work orders shows why an approved order is not in FleetPal (D-RW66; MAIN's answer to lane W's Q5,
+  // 2026-12-10): the `repair_work_orders` worker's newest run on each order and that run's timeline, through ops'
+  // index (`readLatestRunsBySubject`, `readRunTimeline`). Read-only; ops imports nothing of maintenance's.
+  "maintenance -> ops",
+  // "Can wait — FleetPal issue" on Open work orders (REPAIR-WORKER-PLAN D-RW56): approvers keep one list (D-RW24), so
+  // the road worker's proposed FleetPal issues are listed and approved there, through roadrepair's own reader and
+  // 0753's door (`readProposedBreakdownIssues`, `approveBreakdownIssue`). roadrepair imports no other module.
+  "maintenance -> roadrepair",
   // ── the live map's three reads-through-owners (LM6, D-LM11) ──────────────────────────────────
   // `livemap` owns NO table. Its whole job is to answer one question the four tables behind it
   // cannot answer separately — where is my fleet and what is it doing — and to answer it on the
@@ -244,6 +252,10 @@ const API_ALLOW = new Set([
   // the engine's tables, read only through lane K's readers in ops' index (`readRunsForCases`,
   // `readRunTimeline`, `readPlaybookEscalation`, ORC-K4a; D-ARC3). ops imports nothing of followups'.
   "followups -> ops",
+  // A `play:repair_bills` case's drawer lists every bill handed to it and opens each one's file (lane B audit B#3,
+  // MAIN ruling 2026-12-10 Q1, migration 0770). The bills ledger is fleetpal's table, read only through
+  // `readCaseBills` / `readCaseBillFile` in fleetpal's index. fleetpal imports nothing of followups'.
+  "followups -> fleetpal",
   // The measure week's report (§8) asks one question per matched load — is its McLeod dispatcher the
   // mailbox's owner? — and `tms_dispatchers` is mcleod's RAW table, so the answer comes through
   // `readFleetDispatchers` in mcleod's index, the same door loads and medstop use. mcleod imports

@@ -11,5 +11,6 @@ export { startBrokerMailTextScheduler } from "./brokerMailTexts.js";
 export { startBrokerMailReadScheduler } from "./brokerMailRead.js";
 // RW-M2: the bill inbox's mover; lane B's RW-B3 schedules it with its bill-run opener.
 export { moveBillInbox, type BillArrival, type OpenRepairBillRun, type MoveCounts } from "./billInboxMover.js";
-// D-RW48/D-RW54: the orgs the gateway reads a `repair_bills` mailbox for; the bill detector and the mover run per org over it.
-export { orgsWithRepairBillMailbox } from "./repairBillOrgs.js";
+// D-RW48/D-RW54: the orgs the gateway reads a `repair_bills` mailbox for (the bill detector runs per org over it);
+// the mover takes those plus the orgs with bills still in the inbox (audit M#3, Q1 ruling).
+export { orgsWithRepairBillMailbox, billMoverOrgs } from "./repairBillOrgs.js";

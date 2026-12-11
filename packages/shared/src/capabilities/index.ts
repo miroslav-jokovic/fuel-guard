@@ -5,6 +5,7 @@ import { efsCardActions } from "./efs.js";
 import { followUpCaseActions } from "../followUpCaseAction.js";
 import { repairWorkOrderActions } from "../repairWorkOrderDraftAction.js";
 import { fleetpalWriteActions } from "../fleetpalWriteContract.js";
+import { roadRepairActions } from "../roadRepair/proposeIssueAction.js";
 
 export * from "./action.js";
 export * from "./ledger.js";
@@ -24,4 +25,5 @@ export const ACTION_REGISTRY = buildActionRegistry([
   ...followUpCaseActions(), // ORC-C4 (D-ORC40): followups.open_case
   ...repairWorkOrderActions(), // RW-W5 (D-RW50): maintenance.draft_repair_work_order; D-RW53: maintenance.attach_repair_bill
   ...fleetpalWriteActions(), // RW-F1 (REPAIR-WORKER-PLAN D-RW24): fleetpal.open_work_order
+  ...roadRepairActions(), // RW-R3b (D-RW55): roadrepair.propose_issue — the road worker's can_wait proposal
 ]);

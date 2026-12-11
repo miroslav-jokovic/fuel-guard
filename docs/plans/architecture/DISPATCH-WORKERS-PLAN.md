@@ -1335,7 +1335,7 @@ or the question named.
   measured peak does not fit (Q-DSW33 (2)). Every step of Build 1 can be built and run: the lane, the flow
   record, the thin path in containers and then on staging, the readers, the rules, the hours model with its
   replay, the rate-confirmation profile, the door for real rate confirmations, and both flows in Shadow (§9).
-- **D-DSW102. The flow record's shape, as DSW-F1's migration built it** (0768, 2026-12-10). (1) A flow run is
+- **D-DSW102. The flow record's shape, as DSW-F1's migration built it** (0773, 2026-12-10). (1) A flow run is
   one pass of a flow over one subject. It has an id on every unit run and no table of its own, so D-DSW75
   stays three tables. (2) A unit run's answer is one of five: `value` or `unknown` for research (D-DSW18),
   `yes`, `no` or `unknown` for a rule or a check (D-DSW98), and `failed` for a unit that threw. `unknown`
@@ -1727,8 +1727,14 @@ Nothing in §9 is built on the expected answer to any of these.
 | U61 | How long a judge's conversation takes and what it costs, for JDG-1 and JDG-2. | replay, before DSW-J1 and DSW-J2 are merged | the deadline a judge must answer inside (D-DSW89); EF4's share |
 | U62 | What the orchestrator asks of a key the runner does not run, and of a caller that is not the runner. **Answered 2026-12-09 (E36 – E39):** a listed key needs a full runtime and has settings; an unlisted key can be read and cannot be switched; the outbox belongs to a run. | — | — |
 | U63 | Where each driver's log day begins — the home terminal's time zone and its starting hour — which decides the midnight at which cycle hours come back. | Shadow, once Samsara's figure is stored (O12): 360's figure for tomorrow against it, driver by driver, for a week (§5.10) | LOG-17's cycle rule; until it agrees for a driver, that driver's cycle answer is unknown |
-| U64 | How late the newest stored duty period is, between two runs of the collector. | one read in DSW-S2a | whether today's part of the cycle is read from the periods or from Samsara's clock alone |
-| U65 | Which trailer a load needs when none is assigned yet. The mirror's field is the assigned trailer's (E49), McLeod's own field is filled on 5 orders, and the customer does not tell (M33). Candidates not yet read: the order's temperature and commodity fields in McLeod, and the equipment line of the rate confirmation flow B reads. | DSW-S2a: what the mirror and McLeod's order carry on the open loads of M27; DSW-B3: the rate confirmation's equipment against the trailer that hauled | the trailer rule on our own loads; DSW-S5 |
+| U64 | How late the newest stored duty period is, between two runs of the collector. **Measured 2026-12-10, read-only on production:** `sync_hos` ran at 02:12, 08:10 and 14:13 UTC, one run every six hours taking three to four minutes. At 17:31 the newest stored period had started at 14:11 and was written at 14:15, so it was 3 h 20 min late. Just before the next run it is about six hours late. No period was left open. | one read in DSW-S2a — **answered** | **today's part of the cycle comes from Samsara's clock** (`driver_hos_clocks`, every five minutes, and from 0761 its time tomorrow), and the stored periods only for the days before today. A period read from the store can be up to six hours behind the driver. |
+| U65 | Which trailer a load needs when none is assigned yet. The mirror's field is the assigned trailer's (E49), McLeod's own field is filled on 5 orders, and the customer does not tell (M33). Candidates not yet read: the order's temperature and commodity fields in McLeod, and the equipment line of the rate confirmation flow B reads. **The mirror's half, measured 2026-12-10, read-only on production:**
+- The mirror holds no temperature at all. Its movements' `trailer_type` is filled on 75 movements in 90 days; the assigned trailer's type is on `loads.equipment` (M33).
+- Of 12,707 McLeod loads delivered in 90 days with that type, 3,379 (27%) carry a commodity: 65 different words.
+- Only 715 of those 3,379 carry a word that ran on one trailer type at least 95% of the time, and 645 of the 715 are one generic word. The most common word ran on the leading type 59% of the time.
+- 31 of the 39 loads uncovered at the time of the read carry a commodity.
+
+So **the commodity does not tell the trailer**, any more than the customer does (M33). What is left is McLeod's own order temperature, which is not mirrored and is read only through the API, never by SQL (D-DSW15), and the rate confirmation's equipment line (DSW-B3). | DSW-S2a: what the mirror and McLeod's order carry on the open loads of M27 (**the mirror's half answered: no**); DSW-B3: the rate confirmation's equipment against the trailer that hauled | the trailer rule on our own loads; DSW-S5 |
 
 ---
 

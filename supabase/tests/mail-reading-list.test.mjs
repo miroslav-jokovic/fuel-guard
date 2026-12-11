@@ -135,7 +135,10 @@ const setMb = (mailbox, purposes, owner = null, actor = U.adm, org = ORG) =>
   sr(`select mail_gateway_set_mailbox($1, $2, $3, $4::text[], $5) r`, [org, actor, mailbox, purposes, owner]);
 const removeMb = (mailbox, removed, actor = U.adm, org = ORG) =>
   sr(`select mail_gateway_remove_mailbox($1, $2, $3, $4)`, [org, actor, mailbox, removed]);
-const events = async () => all(`select mailbox, action, purposes, owner_user_id, actor_user_id from mail_gateway_list_events order by at, id`);
+// `at` can tie between two doors called back to back (PGlite's clock); `id` is a random UUID, so a tie used to
+// order them by chance and the "in order" case failed now and then (seen 2026-12-10 on PR 3285). The table is
+// append-only (updates refused by trigger, no deletes here), so physical insert order breaks the tie truly.
+const events = async () => all(`select mailbox, action, purposes, owner_user_id, actor_user_id from mail_gateway_list_events order by at, ctid`);
 // jsonb sorts an object's keys; the list is compared field by field, in the contract's order.
 const shape = (m) => m && { mailbox: m.mailbox, owner_user_id: m.owner_user_id, purposes: m.purposes };
 const begin = async () => {
@@ -253,17 +256,20 @@ await end(C1);
 
 // ── 5. purposes merge, owners, removals ──────────────────────────────────────────────────────────
 console.log("\npurposes merge; removals; owners");
-ok("the admin adds repair_bills on a dispatcher's own address", !(await setMb("ann@carrier.com", ["repair_bills"])).error);
+// 0771 (lane M audit #5, MAIN Q3): a dispatcher's own address is never read for repair bills (D-BMR4, D-RW23) —
+// this matrix pinned the opposite until then; the refusal's own cases are in mail-bill-inbox-attempts.test.mjs.
+ok("repair_bills on a dispatcher's own address is refused (22023, 0771)", (await setMb("ann@carrier.com", ["repair_bills"])).error === "22023");
+ok("the admin adds broker_mail on a dispatcher's own address, naming somebody else as owner", !(await setMb("ann@carrier.com", ["broker_mail"], U.adm)).error);
 ok("bob's mailbox added for broker_mail with bob as owner", !(await setMb("bob@carrier.com", ["broker_mail", "repair_bills"], U.bob)).error);
 s = await begin();
 ok("a derived and an added row on one address merge: both purposes, the dispatcher stays the owner",
   JSON.stringify(s.mailboxes) === JSON.stringify([
-    { mailbox: "ann@carrier.com", owner_user_id: U.ann, purposes: ["broker_mail", "repair_bills"] },
+    { mailbox: "ann@carrier.com", owner_user_id: U.ann, purposes: ["broker_mail"] },
     { mailbox: "bob@carrier.com", owner_user_id: U.bob, purposes: ["broker_mail", "repair_bills"] },
     { mailbox: "tom@carrier.com", owner_user_id: null, purposes: ["repair_bills"] },
   ]), JSON.stringify(s.mailboxes));
 r = await attach(s.cycle_id, "ann@carrier.com", PDF, "application/pdf", "<bill-8@vendor.com>");
-ok("now Ann's mailbox may hand over an attachment", !r.error && r.rows[0].r.stored === true, JSON.stringify(r));
+ok("Ann's mailbox may still not hand over an attachment (42501)", r.error === "42501", JSON.stringify(r));
 await end(s.cycle_id);
 
 await db.exec(`update memberships set suspended_at = now() where user_id = '${U.bob}'`);

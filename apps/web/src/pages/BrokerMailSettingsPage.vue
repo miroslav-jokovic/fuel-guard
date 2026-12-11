@@ -15,9 +15,11 @@ import PageHeader from "@/components/ui/PageHeader.vue";
 import type { BadgeTone } from "@/lib/badges";
 import { useToastStore } from "@/stores/toast";
 import { useBrokerMailAdminQuery, useSaveBrokerMailSettings, useSetLeftOut } from "@/features/brokerMail/useBrokerMail";
+import { NOT_APPROVED_STATUS } from "@/features/brokerMail/brokerMailRows";
 import BrokerMailBackupsDrawer from "@/features/brokerMail/BrokerMailBackupsDrawer.vue";
 import BrokerMailWeekReport from "@/features/brokerMail/BrokerMailWeekReport.vue";
 import MailReadingAddedList from "@/features/brokerMail/MailReadingAddedList.vue";
+import MailReadingBills from "@/features/brokerMail/MailReadingBills.vue";
 
 /**
  * Settings › Mail reading — Broker mail until RW-M2 (BROKER-MAIL-READER-PLAN P2; Q-BM9: the admin's alone). The
@@ -105,6 +107,9 @@ const readingFacts = computed<Fact[]>(() => {
     { label: "Company addresses", value: g.mailDomains.length ? g.mailDomains.join(", ") : "None set — no Outlook is read" },
     { label: "Email bodies", value: g.bodyReading ? "Read for a load number, never kept" : "Not opened" },
     { label: "Last read", value: formatDisplayDateTime(g.lastCycleAt) },
+    // 0741 (D-BMR16): the secret sign-in's end — every mailbox stops being read then, and nothing else says so (M#6b).
+    // A moment, not a day (the database refuses cycles from that instant), so it is shown on the reader's clock.
+    ...(g.readingStopsAt ? [{ label: "Mail reading stops on", value: `${formatDisplayDateTime(g.readingStopsAt)} — unless the owner renews it` }] : []),
   ];
 });
 const gatewayWord = computed(() => GATEWAY_WORDS[gateway.value?.state ?? "unknown"] ?? GATEWAY_WORDS.unknown!);
@@ -114,7 +119,7 @@ function status(m: BrokerMailMailbox): { tone: BadgeTone; text: string; hint: st
   if (m.reason === "left_out") return { tone: "neutral", text: BROKER_MAIL_REASON_LABELS.left_out, hint: null };
   if (m.reason === "not_linked") return { tone: "caution", text: "Not linked", hint: "Link this McLeod login to a person on Settings › McLeod fleets." };
   // D-BMR16 workaround (0741): the drift alarm. A new dispatcher, or a wrong McLeod link, shows here instead of being read.
-  if (m.reason === "not_approved") return { tone: "warning", text: "Not approved", hint: "Only the owner can approve it." };
+  if (m.reason === "not_approved") return { ...NOT_APPROVED_STATUS };
   if (m.reason) return { tone: "caution", text: BROKER_MAIL_REASON_LABELS[m.reason], hint: null };
   if (m.state === "connected") return { tone: "success", text: "Read", hint: m.lastReadAt ? `last read ${formatDisplayDateTime(m.lastReadAt)}` : null };
   if (m.state === "not_connected") return { tone: "caution", text: "Not connected", hint: `Ask IT to add ${m.email ?? "this mailbox"} to the mail group.` };
@@ -125,11 +130,15 @@ function status(m: BrokerMailMailbox): { tone: BadgeTone; text: string; hint: st
 // `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28). Outlook's word
 // with its hint is the row's one sentence: on the top line, beside "Leave out" or "Link", it ran 48 px past a 390 px
 // card (measured 2026-12-07, RW-M2's design check).
+// At desk the same sentence wraps between 11rem and 18rem (whitespace-normal min-w-44 max-w-72, the Recruitment
+// table's rule), and a long sign-in email may break: one unwrapped line pushed Backups past a 1440 px card's edge
+// (RW-M7 design check, 2026-12-10). No `width` floor of 14rem — with Linux Chromium's 15 px page scrollbar that floor
+// alone overflowed the card in CI (PR 3301, 2026-12-11).
 const columns: DataTableColumn[] = [
   { key: "name", label: "Dispatcher", card: "title" },
-  { key: "email", label: "Sign-in email", card: "meta" },
+  { key: "email", label: "Sign-in email", card: "meta", cellClass: "whitespace-normal break-all" },
   { key: "mcleodLogins", label: "McLeod login", card: "meta" },
-  { key: "status", label: "Outlook", card: "sentence" },
+  { key: "status", label: "Outlook", card: "sentence", cellClass: "whitespace-normal min-w-44 max-w-72" },
   { key: "texts", label: "Texts", card: "figure" },
   { key: "backups", label: "Backups", card: "detail" },
   { key: "act", label: "", align: "right", card: "status" },
@@ -220,6 +229,9 @@ const rowOf = (r: unknown) => r as BrokerMailMailbox;
               <AppButton v-if="rowOf(row).userId && rowOf(row).reason === null" variant="link" class="block" @click="editing = rowOf(row)">
                 {{ rowOf(row).backups.length ? "Change" : "Choose backups" }}
               </AppButton>
+              <!-- A dispatcher who is not read has no backups to choose; without this the empty slot let the table print
+                   the raw `[]` (seen as "▯" in the RW-M7 design check, 2026-12-10). -->
+              <span v-if="!rowOf(row).backups.length && !(rowOf(row).userId && rowOf(row).reason === null)" class="text-ink-tertiary">—</span>
             </template>
             <template #cell-act="{ row }">
               <AppButton
@@ -237,6 +249,7 @@ const rowOf = (r: unknown) => r as BrokerMailMailbox;
         </section>
 
         <MailReadingAddedList :added="data.added" :members="data.members" :mail-domains="gateway.mailDomains" :configured="gateway.configured" />
+        <MailReadingBills :bills="data.bills" />
 
         <BrokerMailWeekReport v-if="gateway.configured" />
       </template>

@@ -46,6 +46,8 @@ export {
   getSyncState,
   advance,
   recordFailure,
+  readFleetpalPaperworkSyncedAt,
+  FLEETPAL_PAPERWORK_RESOURCES,
   type FleetpalSyncState,
   type SyncPosition,
 } from "./syncState.js";
@@ -86,8 +88,8 @@ export { readWorkOrderDetail, readWorkOrderRecords, type WorkOrderKey, type Work
 export { countWorkOrderInvoices } from "./workOrderInvoiceCounts.js";
 export { downloadInvoiceFiles, fetchInvoiceFile, listWorkOrderFiles, readWorkOrderInvoiceIds, type DownloadedInvoiceFile, type InvoiceFileResult } from "./invoiceFiles.js";
 export { findPurchaseOrders, purchaseOrderRefs, PURCHASE_ORDER_CHOICES_MAX } from "./purchaseOrderRefs.js";
-export { describeComponents, clearComponentCache, type ComponentLabel } from "./vmrs.js";
-export { readComponentCodes } from "./componentCodes.js";
+export { describeComponents, clearComponentCache, searchComponents, type ComponentLabel } from "./vmrs.js";
+export { readComponentCodes, readComponentSearch } from "./componentCodes.js";
 // REPAIR-WORKER-PLAN RW-B0 (lane B): the repair-bill replay corpus — outside invoices beside what a person typed.
 export { readBillCorpus, openBillCorpusSource, type BillCorpusRow, type BillCorpusJob } from "./bills/corpusReads.js";
 // REPAIR-SEARCH-PLAN RS2b: the repair stores the breakdown search builds its shop list from.
@@ -108,9 +110,11 @@ export {
 export { openRepairBillRun, recordBillMail, type RecordedBillMail } from "./bills/billMails.js";
 export { readBillBytes, type BillBytes } from "./bills/billBytes.js";
 export { startBillIntakeScheduler, runBillIntake, type BillIntakeDeps } from "./bills/billIntakeScheduler.js";
+// 0770 (lane B audit B#3): the bills on one Follow-ups case, for its drawer, and each one's stored file.
+export { readCaseBills, readCaseBillFile, CASE_BILLS_LIMIT } from "./bills/caseBills.js";
 // RW-B4: the bills worker's ledger reads and its one write, and the truck or trailer a bill's unit is (D-RW49).
 export {
-  openBillMails, readBillMail, fileAlreadySettled, settleBillMailHandedOff, isSettledBillMail, OPEN_BILL_MAILS_LIMIT, type BillMailRow,
+  openBillMails, readBillMail, fileAlreadySettled, markBillMailFailed, settleBillMailHandedOff, stampBillMailRun, isSettledBillMail, OPEN_BILL_MAILS_LIMIT, type BillMailRow,
 } from "./bills/billLedger.js";
 export { billUnitSubject, type BillUnitSubject } from "./bills/billUnitSubject.js";
 export { labelRepairs } from "./componentLabels.js";

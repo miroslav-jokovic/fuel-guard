@@ -1,7 +1,13 @@
 import {
+  FOLLOW_UP_RUN_STATE_LABELS,
+  REPAIR_WORK_ORDERS_HOLD_LABELS,
+  runHoldText,
+  REPAIR_ISSUE_PRIORITIES,
   REPAIR_PRIORITY_CLASSES,
   REPAIR_WORK_ORDER_PRIORITIES,
   type RepairPriorityClass,
+  type RepairWorkOrderGap,
+  type RepairWorkOrderRunDto,
   type RepairWorkOrderDto,
   type RepairWorkOrderPriority,
 } from "@silvicom/shared";
@@ -46,13 +52,44 @@ export const REPAIR_CLASS_WORDS: Record<RepairPriorityClass, string> = {
   NON_SCHEDULED: "Not scheduled — unplanned",
   EMERGENCY: "Emergency — roadside or breakdown",
 };
+/** A proposed FleetPal issue's priority (0753: FleetPal's `IssueRequest` enum, D-RW56); an unknown one reads as sent. */
+const ISSUE_PRIORITY_WORDS: Record<(typeof REPAIR_ISSUE_PRIORITIES)[number], string> = { CRITICAL: "Critical", HIGH: "High", MEDIUM: "Medium", LOW: "Low" };
+export const repairIssuePriorityWords = (p: string): string => ISSUE_PRIORITY_WORDS[p as keyof typeof ISSUE_PRIORITY_WORDS] ?? p;
 export const repairPriorityOptions = () => REPAIR_WORK_ORDER_PRIORITIES.map((v) => ({ value: v, label: REPAIR_PRIORITY_WORDS[v] }));
 export const repairClassOptions = () => REPAIR_PRIORITY_CLASSES.map((v) => ({ value: v, label: REPAIR_CLASS_WORDS[v] }));
+
+/** "a, b and c". */
+const list = (words: string[]) => (words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
 
 const FIELD_WORDS = { priority: "priority", repairPriorityClass: "repair class", started: "when the work began" } as const;
 
 /** "priority, repair class and when the work began" — what an approval still needs, in one sentence's words. */
 export function repairMissingWords(missing: ReadonlyArray<keyof typeof FIELD_WORDS>): string {
-  const words = missing.map((k) => FIELD_WORDS[k]);
-  return words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+  return list(missing.map((k) => FIELD_WORDS[k]));
+}
+
+/**
+ * What a draft still needs before it can be sent for approval (audit W#7), in one sentence's words — "where the work
+ * is done, the part for 2 repairs and an estimate". The gaps are 0737's own checks (`repairWorkOrderGaps`).
+ */
+export function repairGapWords(gaps: readonly RepairWorkOrderGap[]): string {
+  return list(
+    gaps.map((g) => {
+      if (g.kind === "place") return "where the work is done";
+      if (g.kind === "jobLines") return "at least one repair";
+      if (g.kind === "amount") return "an estimate";
+      return g.lines === 1 ? "the part for 1 repair" : `the part for ${g.lines} repairs`;
+    }),
+  );
+}
+
+/**
+ * Why an approved order is not in FleetPal, in words (D-RW66): "Held — Ran out of attempts". The state's words and
+ * the engine's hold words are the Follow-ups desk's (`FOLLOW_UP_RUN_STATE_LABELS`, `runHoldText`); the playbook's own
+ * holds read as its declaration names them (`REPAIR_WORK_ORDERS_HOLD_LABELS`) — the same three sources the desk's
+ * drawer reads, so the two pages never word one run two ways.
+ */
+export function repairRunWords(run: Pick<RepairWorkOrderRunDto, "state" | "reason">, holdLabels: Readonly<Record<string, string>> = REPAIR_WORK_ORDERS_HOLD_LABELS): string {
+  const state = FOLLOW_UP_RUN_STATE_LABELS[run.state];
+  return run.reason ? `${state} — ${runHoldText(run.reason, holdLabels)}` : state;
 }

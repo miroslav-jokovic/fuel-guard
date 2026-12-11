@@ -87,7 +87,8 @@ const setMb = (mailbox, purposes, owner = null) =>
   sr(`select mail_gateway_set_mailbox($1, $2, $3, $4::text[], $5) r`, [ORG, U.adm, mailbox, purposes, owner]);
 const removeMb = (mailbox, removed) => sr(`select mail_gateway_remove_mailbox($1, $2, $3, $4)`, [ORG, U.adm, mailbox, removed]);
 const drop = (mailbox, actor = U.adm, org = ORG) => sr(`select mail_gateway_drop_addition($1, $2, $3) r`, [org, actor, mailbox]);
-const events = async () => all(`select mailbox, action, purposes, owner_user_id, actor_user_id from mail_gateway_list_events order by at, id`);
+// `at` can tie between back-to-back doors; the table is append-only, so insert order breaks a tie (not a random id).
+const events = async () => all(`select mailbox, action, purposes, owner_user_id, actor_user_id from mail_gateway_list_events order by at, ctid`);
 const list = async () => all(`select mailbox, purposes, derived from mailgw_mailbox_list('${ORG}') order by mailbox`);
 const begin = async () => (await gw(`select mailgw_begin_cycle('abc1234') r`)).rows[0].r;
 const end = async (cycle) => gw(`select mailgw_end_cycle($1, '{}'::jsonb, '[]'::jsonb)`, [cycle]);
@@ -152,7 +153,12 @@ console.log("\nmail_gateway_drop_addition: an addition, nothing else");
 const can = async (role) => (await one(`select has_function_privilege($1, 'mail_gateway_drop_addition(uuid, uuid, text)', 'execute') x`, [role])).x;
 ok("service_role only — not the gateway, not a browser", await can("service_role") && !(await can("mail_gateway")) && !(await can("authenticated")) && !(await can("anon")));
 
-ok("the admin adds repair_bills on Ann's own (derived) address", !(await setMb("ann@carrier.com", ["repair_bills"])).error);
+// Since 0771 the set door refuses repair_bills on an address the roster derives (RED Q3, MAIN ruling 2026-12-09), so
+// the addition this door drops can only be a row written before 0771. It is seeded as that legacy row.
+ok("⚠ since 0771 the admin cannot add repair_bills on Ann's own (derived) address (22023)",
+  (await setMb("ann@carrier.com", ["repair_bills"])).error === "22023");
+await db.exec(`insert into mail_gateway_list (org_id, mailbox, kind, purposes, updated_by)
+  values ('${ORG}', 'ann@carrier.com', 'added', '{repair_bills}', '${U.adm}')`);
 ok("…and the list reads her for both", JSON.stringify((await list()).find((l) => l.mailbox === "ann@carrier.com")) ===
   JSON.stringify({ mailbox: "ann@carrier.com", purposes: ["broker_mail", "repair_bills"], derived: true }));
 let before = (await events()).length;

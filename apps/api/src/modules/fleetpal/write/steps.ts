@@ -262,12 +262,27 @@ export async function ensureCompleted(run: WriteRun): Promise<void> {
   const workOrder = run.order.fleetpal.workOrderId;
   if (!workOrder) throw new WriteStop("no_fleetpal_work_order_yet");
   const current = await lookup(run, () => run.fleetpal.get(`/v1/work-orders/${workOrder}/`, fleetpalWorkOrderSchema));
-  if (current.status === "COMPLETED" || current.status === "CLOSED") return;
+  if (current.status === "COMPLETED" || current.status === "CLOSED") return recordCompleted(run);
   if (current.status !== "OPEN") throw new WriteStop(`work_order_not_open: FleetPal says ${current.status}`);
   // `WorkOrderFinishRequest` with nothing set: `completed` defaults to now, and no PM, defect or issue is reset or
   // closed (those are a person's to choose). Parsed like every other body, so the contract is what is sent (F#11).
   const finish = fleetpalWorkOrderFinishSchema.parse({});
   await create(run, "complete", () => run.fleetpal.send("POST", `/v1/work-orders/${workOrder}/complete`, finish, fleetpalWorkOrderSchema));
+  await recordCompleted(run);
+}
+
+/**
+ * Audit F#5 (D-RW63): once FleetPal holds the work order finished — by our POST just now, or already (a person
+ * completed it, or our earlier run did and stopped before this line) — the 360 order is recorded `completed` as this
+ * run. Without it `fleetpalMissing` never empties for a billed order (FleetPal returns no attachment id, so the file
+ * and the completion are only provable by the order's own `completed`), and the order would stay planned for ever.
+ * Lane W's door is a no-op on an order already `completed`. A refusal is handled as `record()`'s is: it throws, and
+ * after a write that reads `unconfirmed`, so a person looks before the next run.
+ */
+async function recordCompleted(run: WriteRun): Promise<void> {
+  const answer = await run.orders.recordCompleted(run.orgId, run.runId, run.order.id);
+  if ("refused" in answer) throw new Error(`order_record_refused: ${answer.code}: ${answer.message}`);
+  run.order = { ...run.order, status: "completed" };
 }
 
 /**

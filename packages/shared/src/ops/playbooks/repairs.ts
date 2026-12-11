@@ -1,4 +1,7 @@
 import { notifyDriverAction } from "../../driverMessagingContract.js";
+import { proposeBreakdownIssueAction } from "../../roadRepair/proposeIssueAction.js";
+import { chooseBreakdownShopAction } from "../../roadRepair/chooseShopAction.js";
+import { draftRepairWorkOrderAction } from "../../repairWorkOrderDraftAction.js";
 import { openCaseAction } from "../../followUpCaseAction.js";
 import type { BreakdownCloseReason, BreakdownEvent, BreakdownStatus } from "../../roadRepair/breakdownContract.js";
 import { definePlaybook, type OpsGateResult } from "../playbookContract.js";
@@ -83,6 +86,7 @@ export interface RepairsDeskSubject {
 
 /** One signal on the case, in words the model reads (the `the_case` tool). */
 export interface RepairsCaseSignal {
+  /** An ISO instant, or a calendar day `YYYY-MM-DD` for a trailer air streak (T1#11) — shown as written, never parsed. */
   at: string;
   /** `opened_from` of the event: stop_lamp, dvir, tire_worker, driver_app, unit_page … */
   origin: string;
@@ -92,6 +96,11 @@ export interface RepairsCaseSignal {
 /** The case as the gate and the `the_case` tool read it — 0681's row and its events, nothing else. */
 export interface RepairsCaseFacts {
   found: boolean;
+  /**
+   * The case's version at this cycle's read (0681): what a `can_wait` proposal locks the case at (0753, D-ORC8), so a
+   * case a person moved on since is refused (BD002), never proposed on. Optional so facts recorded before RW-R3b read.
+   */
+  version?: number | null;
   status: BreakdownStatus | null;
   closeReason: BreakdownCloseReason | null;
   unitKind: "truck" | "trailer" | null;
@@ -119,7 +128,7 @@ export interface RepairsRunFacts {
 }
 
 export const REPAIRS_CASE_NOT_FOUND: RepairsCaseFacts = {
-  found: false, status: null, closeReason: null, unitKind: null, openedAt: null, openedFrom: null, chips: [], note: null,
+  found: false, version: null, status: null, closeReason: null, unitKind: null, openedAt: null, openedFrom: null, chips: [], note: null,
   canMove: null, loaded: null, hazmat: null, reeferRunning: null, signals: [],
 };
 
@@ -175,7 +184,9 @@ function gate(f: RepairsRunFacts): OpsGateResult<RepairsHold> {
 export const repairsPlaybook = definePlaybook<RepairsRunFacts, RepairsHold>({
   key: REPAIRS_PLAYBOOK_KEY,
   label: "Road repairs",
-  version: 1,
+  // 2: RW-R3b added `roadrepair.propose_issue`, and RW-R4 `roadrepair.choose_shop` and the 360 draft, to the actions.
+  // No decision was ever recorded under 1 or 2: the playbook is not wired yet.
+  version: 2,
   signals: ["breakdowns"],
   // The case is our own table, read at the decision: no feed to go stale. The research facts carry each source's own
   // time and the tools say "too old" or "unknown" in words (D-RW12); none is a gate fact.
@@ -183,8 +194,11 @@ export const repairsPlaybook = definePlaybook<RepairsRunFacts, RepairsHold>({
   holdReasons: REPAIRS_HOLDS,
   holdLabels: REPAIRS_HOLD_LABELS,
   gate,
-  // The driver message, and the hand-off to a person (see the top). `can_wait`'s FleetPal issue is RW-R3b's.
-  actions: [notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION],
+  // The driver message, the hand-off to a person (see the top), and RW-R3b's `can_wait` proposal of the FleetPal
+  // issue a person then approves (`roadrepair.propose_issue`).
+  // RW-R4's `shop_now`: choose a shop from repair search's list, and draft the 360 work order there for a person to
+  // price, submit and approve (D-RW75–D-RW77). The driver is sent only after that approval (D-RW78).
+  actions: [notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, proposeBreakdownIssueAction.key, chooseBreakdownShopAction.key, draftRepairWorkOrderAction.key],
   // One decision per run: a new signal on the case starts a new run (the run starter's source is the case's
   // version of the moment), so a run never loops on its own case.
   recheckAfterMin: 30,

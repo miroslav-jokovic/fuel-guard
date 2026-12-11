@@ -177,6 +177,24 @@ with BMW-5, and reads these rows as its facts.
   - tokens counted in the carrier's monthly AI limit (`org_usage_month`).
 - **Shadow:** nothing shows a read to a person until BMW-7. The message's word-rule `ask_kinds` are unchanged.
 
+**D-BMW12 — The replay corpus is kept outside the public repository (Q-BMW8 ruled (b), owner, 2026-12-10).**
+- **Where:** `s3://silvicom-replay-corpora-891568748437/broker-mail/` (us-west-2; public access blocked, encrypted,
+  versioned, TLS only; `infra/replay-corpora-bucket.sh`, owner-run), with a working copy in `.local/broker-mail/`
+  (gitignored). The tool refuses any other directory inside the repository.
+- **What the repository holds:** the corpus's shapes, the scorer and ten emails written by hand for CI
+  (`apps/api/src/modules/broker-mail/replay/`). A test refuses any address but example.com and any phone outside
+  the 555-01xx fiction range.
+- **Labels:** a larger model (Opus 5.5) drafts each label, and a dispatcher confirms or corrects it on the review
+  sheet (the D-ORC112 rule). Only a confirmed email is scored.
+- **Sample:** 200 load emails, round robin across matched or unmatched × the first word-rule ask, so rare asks are
+  in it. Drawn on or after 2026-12-16, from the ~2,000 texts still stored then.
+- **Bars before a read is shown to a person (BMW-7):** kind 95 %, asks F1 85 %, urgency 80 %, the load's number
+  among the references on 90 % of the emails that name one. An email the model would not finish counts as wrong.
+  The cheapest model that passes them is production's (D-BMW5).
+- **Retention, the one exception to D-BMW8's 7 days:** these 200 texts are kept as long as the corpus is the read's
+  answer key. They are deleted when the corpus is replaced or the read is retired, and old versions after 30 days.
+  The bucket is readable only with the account's own credentials.
+
 ## 5. How we will know it works (measured weekly, no new page)
 
 - Share of broker-about-load messages linked to one load: from 0.1 % to ≥ 80 % on the replay corpus before
@@ -221,7 +239,7 @@ Send anything to a broker; book or answer an offer; read a mailbox outside the o
 | Q-BMW5 | Daily AI cost cap for this worker | Same as the other workers' per-org cap; this worker's share measured in shadow |
 | Q-BMW6 | One-time 60-day search for the open lumper cases' revised RCs? | **Yes** (BMW-9) |
 | Q-BMW7 | Invite and link the dispatchers not read today? | **Yes**, each address on the owner's approved list |
-| Q-BMW8 | **Where the BMW-0 corpus lives, and who confirms its labels** (raised 2026-12-10, blocks BMW-0). The repo is public. Measured on production on 12-10: 291 load emails had their text stored in the first ~21 hours, and 169 of them carry an e-mail address and 162 a phone number, besides names, signatures and street addresses. ORC-I0's pattern pseudonymises *structured* fields; free text cannot be scrubbed with the same certainty, and a leak into a public repo cannot be taken back. (a) In the repo, scrubbed (names, phones, addresses, numbers replaced by keyed pseudonyms), with `lint:agent-fixtures` extended to free text; (b) **outside the repo**: the 200 labelled messages kept in a private store in the silvicom AWS account (S3, us-west-2, SSE), fetched by the scorer at run time; the repo holds only the scorer, the label schema and ten hand-written synthetic messages for CI; (c) labels derived from the AI's own reads in Shadow, no corpus | **(b)**: no broker's words ever enter the public repo, and the corpus can still be the answer key. Labels: Claude drafts kind, asks, urgency and the expected load for all 200; a dispatcher confirms them (the D-ORC112 rule for tires). Not (c): a read graded against itself proves nothing. The texts are purged after 7 days (D-BMW8), so the sample is drawn from one week of texts, ~12-16, when about 2,000 exist |
+| Q-BMW8 | **Ruled (b), 2026-12-10 → D-BMW12.** **Where the BMW-0 corpus lives, and who confirms its labels** (raised 2026-12-10, blocks BMW-0). The repo is public. Measured on production on 12-10: 291 load emails had their text stored in the first ~21 hours, and 169 of them carry an e-mail address and 162 a phone number, besides names, signatures and street addresses. ORC-I0's pattern pseudonymises *structured* fields; free text cannot be scrubbed with the same certainty, and a leak into a public repo cannot be taken back. (a) In the repo, scrubbed (names, phones, addresses, numbers replaced by keyed pseudonyms), with `lint:agent-fixtures` extended to free text; (b) **outside the repo**: the 200 labelled messages kept in a private store in the silvicom AWS account (S3, us-west-2, SSE), fetched by the scorer at run time; the repo holds only the scorer, the label schema and ten hand-written synthetic messages for CI; (c) labels derived from the AI's own reads in Shadow, no corpus | **(b)**: no broker's words ever enter the public repo, and the corpus can still be the answer key. Labels: Claude drafts kind, asks, urgency and the expected load for all 200; a dispatcher confirms them (the D-ORC112 rule for tires). Not (c): a read graded against itself proves nothing. The texts are purged after 7 days (D-BMW8), so the sample is drawn from one week of texts, ~12-16, when about 2,000 exist |
 
 ## 10. Audit, 2026-12-09 (before the build)
 
@@ -250,3 +268,6 @@ Owner: "go" on every recommendation, Q-BMW1–7.
 - 2026-12-10 — PR 3243 (BMW-4, 0756) merged to main as b9af203; it ships with the next release, and the reads stay off
   until `BROKER_MAIL_READING=on`. BMW-0 stopped on Q-BMW8: where a corpus of brokers' own words can live while the repo
   is public.
+- 2026-12-10 — Q-BMW8 ruled (b) by the owner ("proceed as recommended"), recorded as D-BMW12. BMW-0's tools are built:
+  `orc:broker-mail-corpus` (export, confirm, score, push, pull), the scorer with its bars, ten emails written by hand
+  for CI, and `infra/replay-corpora-bucket.sh` for the owner to run. The sample is drawn on or after 12-16.

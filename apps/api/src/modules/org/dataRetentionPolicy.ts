@@ -98,6 +98,9 @@ export const RETENTION_RULES: RetentionRule[] = [
   },
   // Broker-mail email text (0751, D-BMW4): the sender's own words of mail about our loads; its envelope outlives it.
   { table: "broker_mail_bodies", timeColumn: "stored_at", keepDays: 7, strategy: "id", orgScoped: true, why: "Email text of broker mail about our loads is kept seven days (D-BMW4, owner 2026-12-09: loads last 1–7 days)." },
+  // Repair bills waiting at the mail gateway (0738/0771; lane M step (4), MAIN's Q2 2026-12-09): the job's result is the audit.
+  { table: "mail_attachment_inbox", timeColumn: "recorded_at", keepDays: 30, strategy: "id", orgScoped: true, why: "A bill the mover could not hand over in 30 days (worker off, or given up and shown on Mail reading); the file is still in Outlook." },
+  { table: "mail_attachment_timeouts", timeColumn: "last_at", keepDays: 30, strategy: "timeSlice", orgScoped: true, why: "Bill files the gateway could not store, shown on Mail reading; 30 days after the last try, as the inbox's rows." },
   {
     /** The mail gateway's run log (0643): one row a minute — the heartbeat and the measure week's counts. */
     table: "mail_gateway_cycles",

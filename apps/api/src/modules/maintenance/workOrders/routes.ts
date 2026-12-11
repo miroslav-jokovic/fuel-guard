@@ -8,6 +8,11 @@ import {
   repairWorkOrderNoteSchema,
   repairWorkOrderRejectSchema,
   repairWorkOrderSubmitSchema,
+  repairStoreSearchQuerySchema,
+  repairCanWaitApproveSchema,
+  type RepairCanWaitApprove,
+  type RepairCanWaitListResponse,
+  type RepairStoreSearchResponse,
   type RepairWorkOrderApprove,
   type RepairWorkOrderCancel,
   type RepairWorkOrderEdit,
@@ -23,7 +28,6 @@ import { getAppLocals } from "../../../lib/appLocals.js";
 import { writeAudit } from "../../../lib/audit.js";
 import { requireNamedPermission } from "../../org/index.js";
 import {
-  approveRepairWorkOrder,
   cancelRepairWorkOrder,
   editRepairWorkOrder,
   isRepairWorkOrderRefusal,
@@ -33,6 +37,10 @@ import {
   submitRepairWorkOrder,
   type RepairWorkOrderRefusal,
 } from "./repairWorkOrders.js";
+import { searchRepairStores } from "./repairStoreSearch.js";
+import { approveRepairWorkOrderAndLink } from "./approveAndLink.js";
+import { readOrderRunTimeline } from "./orderRuns.js";
+import { approveCanWaitIssue, isCanWaitRefusal, listCanWaitIssues } from "./canWaitIssues.js";
 
 /**
  * `/api/maintenance/repair-work-orders` — the 360 repair work orders on the Open work orders page
@@ -83,6 +91,77 @@ export function repairWorkOrdersRouter(): Router {
     }),
   );
 
+  // The store picker of a draft's "Where" (W#7). The page's own gate, `maintenance: view`, as the list: it reads shop
+  // names the list already shows, and changes nothing — the edit it serves is what sits behind the approver's
+  // permission. So it is not one more role-gated route (`ROLE_GATED_CEILING`), and a scoped token may read it.
+  router.get(
+    "/stores",
+    asyncHandler(async (req, res) => {
+      const parsed = repairStoreSearchQuerySchema.safeParse({ q: typeof req.query.q === "string" ? req.query.q : "" });
+      if (!parsed.success) {
+        res.status(422).json(apiError("invalid", parsed.error.issues[0]?.message ?? "Type at least two letters"));
+        return;
+      }
+      const body: RepairStoreSearchResponse = { stores: await searchRepairStores(adminOf(req), req.auth!.orgId!, parsed.data.q) };
+      res.json(body);
+    }),
+  );
+
+  // What the worker did with one order (D-RW66 (c)): read-only, on the page's own gate like the list it explains.
+  router.get(
+    "/:id/run",
+    asyncHandler(async (req, res) => {
+      const id = orderId(req, res);
+      if (!id) return;
+      const body = await readOrderRunTimeline(adminOf(req), req.auth!.orgId!, id);
+      if (!body) {
+        res.status(404).json(apiError("not_found", "No worker has run on this work order"));
+        return;
+      }
+      res.json(body);
+    }),
+  );
+
+  // "Can wait — FleetPal issue" (D-RW56): the road worker's proposed issues, on the page's own gate like the list —
+  // whoever sees the queue sees what waits in it; approving is the approver's (below).
+  router.get(
+    "/can-wait",
+    asyncHandler(async (req, res) => {
+      const body: RepairCanWaitListResponse = { issues: await listCanWaitIssues(adminOf(req), req.auth!.orgId!) };
+      res.json(body);
+    }),
+  );
+
+  // Approving one sends it to FleetPal (lane F's executor, D-RW55): a spend decision, so the approver's permission
+  // (D-RW60) in front of 0753's door, audited on the breakdown it belongs to.
+  router.post(
+    "/can-wait/:breakdownId/approve",
+    mayApprove,
+    validateBody(repairCanWaitApproveSchema),
+    asyncHandler(async (req, res) => {
+      const id = String(req.params.breakdownId ?? "").toLowerCase();
+      if (!isRecordId(id)) {
+        res.status(404).json(apiError("not_found", "Breakdown not found"));
+        return;
+      }
+      const { version } = res.locals.body as RepairCanWaitApprove;
+      const out = await approveCanWaitIssue(adminOf(req), req.auth!.orgId!, req.auth!.userId, id, version);
+      if (isCanWaitRefusal(out)) {
+        res.status(out.status).json(apiError(out.code, out.message));
+        return;
+      }
+      await writeAudit(adminOf(req), {
+        orgId: req.auth!.orgId!,
+        actorId: req.auth!.userId,
+        action: "breakdown.issue_approved",
+        entity: "breakdowns",
+        entityId: id,
+        meta: { version: out.version },
+      });
+      res.json(out);
+    }),
+  );
+
   router.patch(
     "/:id",
     mayApprove,
@@ -106,9 +185,11 @@ export function repairWorkOrdersRouter(): Router {
       const id = orderId(req, res);
       if (!id) return;
       const { version } = res.locals.body as RepairWorkOrderApprove;
-      const out = await approveRepairWorkOrder(adminOf(req), req.auth!.orgId!, req.auth!.userId, id, version);
-      if (isRepairWorkOrderRefusal(out)) return refuse(res, out);
-      await audit(req, "repair_work_order.approved", id, { version: out.version });
+      // D-RW78: an order drafted for a breakdown also records the approval on that case (`approveAndLink.ts`).
+      const approved = await approveRepairWorkOrderAndLink(adminOf(req), req.auth!.orgId!, req.auth!.userId, id, version);
+      if (isRepairWorkOrderRefusal(approved)) return refuse(res, approved);
+      const { breakdownLinked, ...out } = approved;
+      await audit(req, "repair_work_order.approved", id, { version: out.version, breakdownLinked });
       res.json(out);
     }),
   );

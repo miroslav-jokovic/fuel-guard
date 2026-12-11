@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RepairsWarning } from "@silvicom/shared";
 import type { OpsSwitches } from "../../../modules/ops/index.js";
 import { createSupabaseRecorder, expectOrgScoped } from "../../../testing/supabaseRecorder.js";
-import { detectRepairSignals, type BreakdownSignalInput, type RepairsDetectorDeps } from "./detector.js";
+import { detectRepairSignals, freshRepairsKinds, type BreakdownSignalInput, type RepairsDetectorDeps } from "./detector.js";
 import { repairsDetectorReaders } from "./readers.js";
 
 // RW-R1b (D-RW15): the detectors open or update a unit's ONE breakdown case from the stop lamp and open DVIRs, and
@@ -21,7 +21,7 @@ const warning = (over: Partial<RepairsWarning> = {}): RepairsWarning => ({
   happenedAt: "2026-12-07T15:00:00.000Z", stillActive: true, detail: { codes: [] }, ...over,
 });
 
-function fake(over: { sw?: Partial<OpsSwitches>; roadrepair?: boolean; warnings?: RepairsWarning[]; door?: (i: BreakdownSignalInput) => { created: boolean; recorded: boolean } } = {}) {
+function fake(over: { sw?: Partial<OpsSwitches>; roadrepair?: boolean; warnings?: RepairsWarning[]; hauling?: Map<string, string>; door?: (i: BreakdownSignalInput) => { created: boolean; recorded: boolean } } = {}) {
   const calls: { reads: string[]; opened: Array<{ orgId: string; policy: string; input: BreakdownSignalInput }> } = { reads: [], opened: [] };
   const deps: RepairsDetectorDeps = {
     readSwitches: async (orgId) => { calls.reads.push(`switches:${orgId}`); return switches(over.sw); },
@@ -31,9 +31,10 @@ function fake(over: { sw?: Partial<OpsSwitches>; roadrepair?: boolean; warnings?
       calls.reads.push(`units:${orgId}`);
       return {
         trucksBySamsaraId: new Map([["sam-truck-1", { id: TRUCK }]]),
-        trailersBySamsaraId: new Map([["sam-trailer-1", { id: "trl-1", vehicleId: PAIRED_TRUCK }], ["sam-trailer-lone", { id: "trl-2", vehicleId: null }]]),
+        trailersBySamsaraId: new Map([["sam-trailer-1", { id: "trl-1" }], ["sam-trailer-lone", { id: "trl-2" }]]),
       };
     },
+    readHaulingTrucks: async (orgId) => { calls.reads.push(`hauling:${orgId}`); return over.hauling ?? new Map([["trl-1", PAIRED_TRUCK]]); },
     openFromSignal: async (orgId, policy, input) => {
       calls.opened.push({ orgId, policy, input });
       const r = over.door?.(input) ?? { created: true, recorded: true };
@@ -73,17 +74,55 @@ describe("repairs detector (RW-R1b)", () => {
     expect(await detectRepairSignals(deps, ORG)).toMatchObject({ signals: 3, opened: 1, added: 1, unchanged: 1 });
   });
 
-  it("a trailer's DVIR opens the trailer's case, judged on the truck it is paired with", async () => {
+  it("a trailer's DVIR opens the trailer's case, judged on the truck hauling it", async () => {
     const { deps, calls } = fake({ warnings: [warning({ kind: "dvir_open", subjectKind: "trailer", vehicleSamsaraId: null, trailerSamsaraId: "sam-trailer-1" })] });
     expect(await detectRepairSignals(deps, ORG)).toMatchObject({ opened: 1 });
     expect(calls.opened[0]!.input).toMatchObject({ unit_kind: "trailer", trailer_id: "trl-1", opened_from: "dvir" });
     expect(calls.opened[0]!.input).not.toHaveProperty("vehicle_id");
   });
 
-  it("⚠ a trailer paired with no truck is reached only by the owner's fleet-wide act, never by 'no vehicle'", async () => {
+  it("⚠ R#4: a trailer is judged on its HAULING truck (the loads' pairing), never another truck the GPS pairs it with", async () => {
+    const dvir = [warning({ kind: "dvir_open", subjectKind: "trailer", vehicleSamsaraId: null, trailerSamsaraId: "sam-trailer-1" })];
+    // Hauled by a truck outside the pilot: counted, not opened — even though PAIRED_TRUCK is in the pilot.
+    expect(await detectRepairSignals(fake({ warnings: dvir, hauling: new Map([["trl-1", "veh-outside"]]) }).deps, ORG)).toMatchObject({ opened: 0, wouldOpen: 1 });
+    // A holdout hauling truck keeps it out too.
+    expect(await detectRepairSignals(fake({ warnings: dvir, sw: { holdoutVehicleIds: [PAIRED_TRUCK] } }).deps, ORG)).toMatchObject({ opened: 0, wouldOpen: 1 });
+  });
+
+  it("the loads are read once per pass, and only when a trailer signal is there to judge", async () => {
+    const trucks = fake();
+    await detectRepairSignals(trucks.deps, ORG);
+    expect(trucks.calls.reads.filter((r) => r.startsWith("hauling"))).toEqual([]);
+    const two = [warning({ id: "a", kind: "dvir_open", subjectKind: "trailer", vehicleSamsaraId: null, trailerSamsaraId: "sam-trailer-1" }),
+      warning({ id: "b", kind: "dvir_open", subjectKind: "trailer", vehicleSamsaraId: null, trailerSamsaraId: "sam-trailer-lone" })];
+    const trailers = fake({ warnings: two });
+    await detectRepairSignals(trailers.deps, ORG);
+    expect(trailers.calls.reads.filter((r) => r.startsWith("hauling"))).toEqual([`hauling:${ORG}`]);
+  });
+
+  it("⚠ a trailer no truck hauls is reached only by the owner's fleet-wide act, never by 'no vehicle'", async () => {
     const lone = [warning({ kind: "dvir_open", subjectKind: "trailer", vehicleSamsaraId: null, trailerSamsaraId: "sam-trailer-lone" })];
     expect(await detectRepairSignals(fake({ warnings: lone }).deps, ORG)).toMatchObject({ opened: 0, wouldOpen: 1 });
     expect(await detectRepairSignals(fake({ warnings: lone, sw: { pilotAll: true } }).deps, ORG)).toMatchObject({ opened: 1 });
+  });
+
+  it("⚠ R#7: a kind whose source this pass did not collect cleanly is not read — a stale 'active' lamp opens nothing", async () => {
+    const { deps, calls } = fake({ warnings: [warning({ kind: "dvir_open" })] });
+    const r = await detectRepairSignals(deps, ORG, new Set(["dvir"]));
+    expect(r).toMatchObject({ skipped: null, staleKinds: ["lamp_stop"], opened: 1 });
+    expect(calls.reads).toContain(`warnings:${ORG}:dvir_open`);
+  });
+
+  it("⚠ R#7: with neither lamps nor DVIRs collected this pass it reads no warning and says samsara_stale", async () => {
+    const { deps, calls } = fake();
+    expect(await detectRepairSignals(deps, ORG, new Set(["alert", "safety"]))).toMatchObject({ skipped: "samsara_stale", staleKinds: ["lamp_stop", "dvir_open"], signals: 0 });
+    expect(calls.reads.some((r) => r.startsWith("warnings"))).toBe(false);
+    expect(calls.opened).toEqual([]);
+  });
+
+  it("R#7: a kind's source is the desk's own rule catalogue (lamp_stop → lamp, dvir_open → dvir), not a second list", () => {
+    expect(freshRepairsKinds(new Set(["lamp"]))).toEqual({ fresh: ["lamp_stop"], stale: ["dvir_open"] });
+    expect(freshRepairsKinds(undefined)).toEqual({ fresh: ["lamp_stop", "dvir_open"], stale: [] });
   });
 
   it("⚠ ships off: with no settings row the worker is in Shadow — it counts and writes nothing", async () => {
@@ -149,12 +188,14 @@ function recorded(warnings: Record<string, unknown>[], door: unknown = { id: "bd
         { id: TRUCK, samsara_vehicle_id: "sam-truck-1", unit_number: "101", assigned_driver_id: null },
         { id: PAIRED_TRUCK, samsara_vehicle_id: "sam-truck-2", unit_number: "102", assigned_driver_id: null },
       ],
-      trailers: [{ id: TRAILER, samsara_asset_id: "sam-trailer-1", unit_number: "T-1", assigned_vehicle_id: PAIRED_TRUCK }],
+      // The GPS pairing names TRUCK; the load names PAIRED_TRUCK. R#4: the load wins.
+      trailers: [{ id: TRAILER, samsara_asset_id: "sam-trailer-1", unit_number: "T-1", assigned_vehicle_id: TRUCK }],
+      loads: [{ id: "l-1", vehicle_id: PAIRED_TRUCK, trailer_id: TRAILER, ref: "301", status: "in_transit", source: "tms" }],
       drivers: [],
     },
     rpc: { org_module_enabled: true, open_breakdown_as_policy: door },
   });
-  const store = { readSwitches: async (orgId: string, key: string) => { expect([orgId, key]).toEqual([ORG, "repairs"]); return switches(); } };
+  const store = { readSwitches: async (orgId: string, key: string) => { expect([orgId, key]).toEqual([ORG, "repairs_cases"]); return switches(); } };
   return { rec, deps: repairsDetectorReaders(rec.client, store) };
 }
 const doorCalls = (rec: ReturnType<typeof createSupabaseRecorder>) => rec.rpcs().filter((c) => c.fn === "open_breakdown_as_policy");
@@ -182,9 +223,10 @@ describe("repairs detector, real readers and door (RW-R1d)", () => {
     expectOrgScoped(rec, ORG);
   });
 
-  it("a trailer's open DVIR defect reaches the door as the trailer's, with no truck named", async () => {
+  it("a trailer's open DVIR defect reaches the door as the trailer's, with no truck named, judged on the load's truck", async () => {
     const { rec, deps } = recorded([stored({ id: "w-d2", source: "dvir", kind: "dvir_open", subject_kind: "trailer", vehicle_samsara_id: null, trailer_samsara_id: "sam-trailer-1" })]);
     expect(await detectRepairSignals(deps, ORG)).toMatchObject({ signals: 1, opened: 1 });
+    expect(rec.forTable("loads")).toHaveLength(1);
     const input = (doorCalls(rec)[0]!.args as { p_input: Record<string, unknown> }).p_input;
     expect(input).toMatchObject({ unit_kind: "trailer", trailer_id: TRAILER, opened_from: "dvir", signal: { source_id: "w-d2" } });
     expect(input).not.toHaveProperty("vehicle_id");
