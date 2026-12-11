@@ -362,7 +362,8 @@ Production, read-only, 2026-12-10, our own loads of the last 90 days.
   D-DSW118's borrowing); the delivery state 38% (13%, 25%); a pair of states 0% in a week and 9% over the four
   weeks ending with it; a three-digit postal area under 1%. *What it means:* 13 loads is where the change falls
   under about a tenth on every rung that reaches it; the postal rung never reaches it, and the pair of states
-  reaches it for one load in eleven only over four weeks, and is no steadier there than a state over one week.
+  reaches it for one load in eleven only over four weeks, and is no steadier there than a state over one week;
+  both were dropped for Build 1 (ruled 2026-12-11).
   *Caveats:* loaded miles only — a load's own empty miles are not held for the past, so the minimum is measured
   again on all miles once LOG-4's empty legs exist (the DSW-S0 replay); the mix of customers still moves a
   figure (M13); trailer type is not a dimension (M20, DSW-P0b).
@@ -1154,9 +1155,12 @@ or the question named.
   not delivery; it is per trailer type, so none reaches LOG-5 until DSW-P0b says what each trailer is (M20);
   and it is per length of haul, because a rate per mile falls with distance. DSW-M0 counts what is left on each
   rung after those cuts, and also on a rung of three-digit postal areas, which `load_stops` can give without
-  any licence. **That finer rung was tried and failed** (M42, 2026-12-11): fewer than 1% of our loads sit in a
-  postal area with 13 loads in a week, so it is not a rung in Build 1, and is not to be tried again without new
-  freight to stand on. If too little is left the screen says "no benchmark". Known dates — produce seasons, the
+  any licence. **Both finer rungs were tried and failed** (M42, 2026-12-11).
+  - Under 1% of our loads sit in a postal area with 13 loads in a week.
+  - A pair of states has 13 for none in a week, and for 8.6% over four weeks, where it is no steadier than a
+    state over one week.
+
+  Neither is a rung in Build 1, and neither is to be tried again without new freight to stand on. If too little is left the screen says "no benchmark". Known dates — produce seasons, the
   inspection week, holidays — are entered by the dispatch manager as dated overrides, not written here from
   memory.
 
@@ -1881,7 +1885,7 @@ Nothing in §9 is built on the expected answer to any of these.
 | U33 | The share of our loads in the last 30 days that touch California, Canada or Mexico. **Answered 2026-12-09 (M16): California 13%; Canada and Mexico none.** | one read on production (DSW-A0) | how much freight LOG-3's region rule would remove while the papers are not on file |
 | U34 | Broker payment dates. McLeod's receivables are not readable by the connector's login; whether the API gives them is not known. | McLeod | RES-22 |
 | U35 | How much each stage-2 angle is worth. Nobody has measured it. | DSW-S4's flow record (§13.3) | the order of §13's steps |
-| U36 | How many loads a lane needs in a week before its figure is worth reading: the smallest count at which last week's figure was close to this week's. **Answered 2026-12-11 (M42):** 13 loads, on every rung; the three-digit postal rung never reaches it and is dropped for Build 1, and the pair of states is read over four weeks. Measured on loaded miles; measured again on all miles in the DSW-S0 replay | DSW-M0, read-only on production | every rung of §15's ladder |
+| U36 | How many loads a lane needs in a week before its figure is worth reading: the smallest count at which last week's figure was close to this week's. **Answered 2026-12-11 (M42):** 13 loads, on every rung. The pair of states (in a week or over four) and the three-digit postal area seldom reach it, and are dropped for Build 1, so the ladder is state, then fleet. Measured on loaded miles; measured again on all miles in the DSW-S0 replay | DSW-M0, read-only on production | every rung of §15's ladder |
 | U37 | Each load source's written terms on three things: an AI reading its results, keeping figures derived from its postings, and using its postings as test fixtures. U14 asks DAT only. | each source's rep, in the same one message (DSW-0b) | DSW-S1, S3a, S3c's fixtures; MKT-2 |
 | U38 | Inputs LOG-3 needs that no unit produces: a truck's and trailer's weight capacity, the trailer's length, which trucks run as teams. **Answered for 360, 2026-12-09 (M20, M25):** the columns exist and are empty; a team is the second driver on the truck or the load. Whether McLeod holds the weights and lengths is U55. | — | — |
 | U39 | The basis on which a posted rate, a rate confirmation's rate and our own `load_charges` figure can be compared: all-in or line haul, fuel surcharge, which miles. D-RATE5 defines ours as total charge over billed miles. | the first source's real postings; DSW-B3 | LOG-5; MKT-10's band |
@@ -2337,10 +2341,14 @@ the rules of `docs/WORKER-DEPLOYMENT.md` (one holder fleet-wide), each with its 
 10 units. With stage 1's 59 and §13's 13 that is 82, AI in nine.
 
 **Who writes and who reads** (D-DSW41). The MKT units write the market memory. RES-12 and RES-23 are its readers for one load, and LOG-1 for the areas of a search — they do not build the same figures a
-second time. The ladder that M12 and M17 actually measured is the pair
-of states, then the origin or delivery state, then the fleet; a finer rung — the first three digits of a
-postal code, from our own stops — is tried in DSW-M0 (D-DSW72), and a market area of an outside source's own
-comes only with that source. Trailer type is not a dimension until DSW-P0b says what each trailer is.
+second time. **The ladder in Build 1 is the origin or delivery state over a week, then the fleet over a week**
+(M42, ruled 2026-12-11). Both finer rungs were tried in DSW-M0 and failed:
+- The pair of states reaches 13 loads in a week for none of our freight, and over four weeks for 8.6%. Where it
+  does, it is no steadier than a state over one week, and a four-week window lags the weekly trend.
+- The three-digit postal area reaches 13 for under 1%.
+
+A lane's own history stays a fact RES-12 shows beside a load, never a benchmark. A market area of an outside
+source's own comes only with that source. Trailer type is not a dimension until DSW-P0b says what each trailer is.
 
 ### 15.3 How the flows use it
 
@@ -2469,7 +2477,7 @@ the step that sets it. A number that appears in this plan and not in this table 
 | How far from the free place to search | LOG-1 | first value from what dispatchers really ran: M3's 90th-percentile empty leg; then D-DSW21's number |
 | A posting's freshness window; how many days a posting is kept | CHK-5, D-DSW9 | each source's written terms (U14, U37) |
 | Searches a day | D-DSW34 | each source's written terms |
-| Loads a rung needs | §15 | **13 loads**, the same on every rung (M42, DSW-M0, 2026-12-11; M17 for the origin state). The ladder is a pair of states over four weeks, then the origin or delivery state over a week, then the fleet over a week; the three-digit postal rung is dropped for Build 1. Measured on loaded miles only; measured again on all miles once LOG-4's empty legs exist (the DSW-S0 replay) |
+| Loads a rung needs | §15 | **13 loads**, the same on every rung (M42, DSW-M0, 2026-12-11; M17 for the origin state). The ladder is the origin or delivery state over a week, then the fleet over a week. The pair of states and the three-digit postal area were tried and dropped for Build 1 (M42: 8.6% and under 1% of loads reach 13, and the pair is no steadier there than a state). Measured on loaded miles only; measured again on all miles once LOG-4's empty legs exist (the DSW-S0 replay) |
 | The lengths a load is compared within | D-DSW69 | M41's five to begin with, so DSW-S0 waits for nothing; DSW-M0 may reset them |
 | How far a posted time may move | D-DSW111 | the owner (Q-DSW40) at DSW-S5, from Shadow's count of each load's smallest move up to 24 hours (D-DSW119), then U71 |
 | Further searches a strategist may add | D-DSW113 | **not set**; each source's budget (D-DSW34) is the ceiling |
