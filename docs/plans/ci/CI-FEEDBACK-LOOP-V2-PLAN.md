@@ -60,6 +60,20 @@ Ten successful PR runs, per job (seconds):
   working folder. Jobs are split longest-first from each machine's own measured job times
   (`scripts/ci-local-remote.mjs`). It refuses an uncommitted tree, since only the commit is tested.
   The 2026-09-30 runner trial is not reopened: GitHub stays the authority, the Macs stay off it.
+- **D-CIF8 — The backend type-checks with TypeScript 7; everything else keeps 6 (2026-12-11).**
+  The twelve `tsc`-checked workspaces (api, admin-api, mail-gateway and the `packages/*` they share,
+  not driver, web, admin or ui) run `tsc-native`, TypeScript 7.0.2's native checker, from the
+  `@silvicom/tsc-native` workspace. Measured here on 4 cores, same tsconfig, both 0 errors: api 66.9 s
+  → 19.8 s (check phase 61.2 s → 13.7 s, memory 4.7 → 4.3 GB), shared 9.3 → 2.3 s, admin-api 7.4 →
+  1.7 s; all of `pnpm typecheck` 109 s → 94 s, because web's `vue-tsc` (69 s alone) is now the pole.
+  Runtime is untouched: tsx and `build-server.mjs` compile with esbuild, never `tsc`. **Why not
+  `typescript@7` outright:** 7 has no `require("typescript")` compiler API, and typescript-eslint (peer
+  `<6.1.0` at 8.75), vue-tsc, Expo and three gates (`check-function-size.mjs`,
+  `check-vehicle-status.mjs`, `ui-system-inventory.mjs`) parse with it. **Why a package:** 7's bin is
+  also `tsc`, and aliased beside 6 pnpm linked 7 as the root `tsc`. Editors and ESLint still read 6, so
+  for now two checkers judge backend code; 6.0 is the bridge release built to agree with 7. **Ends**
+  when typescript-eslint accepts 7 and the three gates parse without the old API: then `typescript`
+  moves to 7, `tsc-native` goes, and the Vue side follows once vue-tsc runs on 7.
 - **D-CIF5 — Main reuses a proven tree.** When main's merge commit carries the exact tree a PR's
   green `build` recorded in `ci/tested-tree`, main's run skips the heavy jobs and says so; anything
   else runs everything. A nightly full run of main stays as the independent safety net.
@@ -228,3 +242,7 @@ authority · draft-deferred full CI · merge queue (needs an organization-owned 
   machine that never ran it from the speed both measured on shared jobs — on run 2's numbers that sends
   both `test-api` and `test-web` to the mini. Mutants caught: an inverted speed estimate, and a split
   that ignores the measured speed. Owed: run 3 on the Macs, with the MacBook on Node 22.
+- 2026-12-11 — **D-CIF8 built: backend typecheck on TypeScript 7** (`packages/tsc-native`). All twelve
+  workspaces clean on 7 as on 6; a planted `const x: number = "x"` in `apps/api/src` fails it with
+  TS2322, so the native checker is really checking. Timings in D-CIF8. Owed: the GitHub runner's
+  `typecheck` job time from this PR's run, beside the 123 s of 2026-10-16.

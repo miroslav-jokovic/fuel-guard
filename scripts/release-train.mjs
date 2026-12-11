@@ -114,7 +114,7 @@ export const AREAS = [
   // shared UI and contracts, CI, scripts. Also where an unmapped file lands.
   { id: "platform", title: "Platform",
     api: ["org"], web: ["apiAccess", "developers", "audit", "jobs", "permissions", "settings"], apps: ["admin", "admin-api"],
-    packages: ["shared", "ui", "tokens"],
+    packages: ["shared", "ui", "tokens", "tsc-native"],
     plans: ["architecture", "ci", "design-system", "notifications", "permissions", "partner-api", "platform-console", "product-readiness", "ship-pipeline", "silvicom360"] },
   { id: "docs", title: "Plans and docs" },
 ];

@@ -12,7 +12,7 @@
   },
   "types": "./src/index.ts",
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc-native -p tsconfig.json --noEmit",
     "test": "node fixtures/generate.mjs --check && node fixtures/targets/generate-targets.mjs --check && vitest run",
     "fixtures": "node fixtures/generate.mjs",
     "fixtures:check": "node fixtures/generate.mjs --check",
@@ -24,6 +24,7 @@
     "edges:import": "tsx tools/edges/import-photos.ts"
   },
   "devDependencies": {
+    "@silvicom/tsc-native": "workspace:*",
     "onnxruntime-node": "1.30.0",
     "tsx": "4.22.4",
     "typescript": "6.0.3",

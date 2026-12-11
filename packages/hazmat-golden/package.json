@@ -6,7 +6,7 @@
   "description": "HazmatGuard golden acceptance suite — SME-authored scenarios run through the real @hazmat/engine + @hazmat/data.",
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc-native -p tsconfig.json --noEmit",
     "golden": "tsx src/cli.ts"
   },
   "dependencies": {
@@ -16,6 +16,7 @@
     "yaml": "^2.5.0"
   },
   "devDependencies": {
+    "@silvicom/tsc-native": "workspace:*",
     "@types/node": "26.0.1",
     "tsx": "^4.19.0",
     "typescript": "6.0.3",
