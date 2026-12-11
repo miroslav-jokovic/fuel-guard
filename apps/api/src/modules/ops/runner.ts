@@ -222,7 +222,8 @@ export async function runOne(d: OpsRunnerDeps, run: OpsRunRow): Promise<OpsRunVe
   else await step("verify", attempt, "verify", "done", { factsHash: hash, detail: verified(null, pos?.live ? { positionNow: pos.live } : {}) });
 
   // ORC-W1 (D-ORC62, D-ORC68): past every rail, a worker takes the turn; `planned` is its fallback rule (D-ORC54).
-  if (pb.worker && !held) {
+  // RW-R5: unless the facts already decide the act (`skipTurn`) — then the code rule acts and no model is woken.
+  if (pb.worker && !held && !pb.worker.skipTurn?.(read.facts, run)) {
     const cf = { hash, stored, facts: read.facts };
     const t = await runTurn(d, { run, pb, cycle, attempt, read, codePlan: planned, now, act: (a) => actOne(d, run, pb, a, cycle, cf, now) });
     if (t.kind === "settled") return settle(t.verdict, t.settle, t.cancel ?? null);
