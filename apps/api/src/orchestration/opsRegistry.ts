@@ -26,6 +26,7 @@ import { fleetpalIssueExecutor, fleetpalWriteExecutors } from "./fleetpalWriteEx
 import { fleetpalIssueDeps, fleetpalWriteDeps } from "./fleetpalWritePorts.js";
 import { repairWorkOrdersRuntime } from "./playbooks/repairWorkOrders/index.js";
 import { repairBillsDeps, repairBillsRuntime } from "./playbooks/repairBills/index.js";
+import { repairsRuntimeFor } from "./playbooks/repairs/index.js";
 import { draftRepairWorkOrderExecutor } from "./repairWorkOrderDraftExecutor.js";
 import { attachRepairBillExecutor } from "./repairWorkOrderAttachBillExecutor.js";
 
@@ -53,6 +54,11 @@ export function opsPlaybooks(env: Env): readonly AnyPlaybookRuntime[] {
     // RW-B4 + RW-B4w (D-RW48): a repair bill from the bills mailbox, read, matched and handed to a person. Its runs are
     // started by `repairSweeps.ts`; Shadow by default. Its one action is `followups.open_case`, registered above.
     repairBillsRuntime(repairBillsDeps(admin)) as AnyPlaybookRuntime,
+    // RW-R3 (MAIN, 2026-12-11): the road worker, over a unit's breakdown case. Its runs are started by the warning
+    // desk's pass, only for an org with `roadrepair` on (D-RW18); with no settings row it is in Shadow, so it records
+    // what it would tell the driver or hand off. No worker yet: the code rule alone until the labelled replay's
+    // recordings exist (D-RW13) — then `repairsRuntimeFor(admin, env, true)`.
+    repairsRuntimeFor(admin, env) as AnyPlaybookRuntime,
   ];
 }
 
