@@ -28,6 +28,7 @@ import {
   detectTireHandoffs,
   repairsDetectorReaders,
   repairsTireReaders,
+  startRepairsRunsForOrg,
   type RepairsDetectorResult,
   type TireDetectorResult,
 } from "./playbooks/repairs/index.js";
@@ -57,6 +58,8 @@ export interface WarningDeskResult {
    * failure must be visible before any worker is on, and this count is what MAIN's alarm reads.
    */
   repairCases: { signals: RepairsDetectorResult | null; tires: TireDetectorResult | null; failed: number };
+  /** RW-R3: road-worker runs started over this org's open breakdown cases; null when starting them failed (logged). */
+  repairRuns: number | null;
 }
 
 /**
@@ -95,6 +98,21 @@ async function detectRepairCases(admin: SupabaseClient, orgId: string, now: Date
     signal: () => detectRepairSignals(repairsDetectorReaders(admin, store), orgId, collectedSources(sync)),
     tire: () => detectTireHandoffs(repairsTireReaders(admin, store), orgId, now),
   });
+}
+
+/**
+ * RW-R3 (MAIN, 2026-12-11): start the road worker's runs over the org's open breakdown cases, right after the
+ * detectors that open and update them, so a case a lamp opened this pass gets its run this pass. Nothing while
+ * `roadrepair` is off (`startRepairsRunsForOrg`'s own gate, D-RW18); one run per case version (`startRepairsRuns`).
+ * Like the detectors it never fails the desk's pass.
+ */
+async function startRepairRuns(admin: SupabaseClient, orgId: string): Promise<number | null> {
+  try {
+    return (await startRepairsRunsForOrg(admin, supabaseOpsStore(admin), orgId)).started;
+  } catch (e) {
+    console.error(`[warning-desk] repairs run start failed for org ${orgId}:`, e instanceof Error ? e.message : e);
+    return null;
+  }
 }
 
 /**
@@ -181,12 +199,13 @@ export async function runWarningDesk(admin: SupabaseClient, env: Env, orgId: str
 
   const tireRuns = await detectTireRuns(admin, orgId, now);
   const repairCases = await detectRepairCases(admin, orgId, now, sync);
+  const repairRuns = await startRepairRuns(admin, orgId);
 
   if (syncError) {
     const err = new Error(`${syncError.message} (evaluated: ${evaluate.opened} opened, ${evaluate.refreshed} refreshed)`);
     throw err;
   }
-  return { sync, evaluate, rang, tireRuns, repairCases };
+  return { sync, evaluate, rang, tireRuns, repairCases, repairRuns };
 }
 
 /** The tick, in-process or queued, through the jobs ledger like every Samsara tier (one run per org at a time). */
