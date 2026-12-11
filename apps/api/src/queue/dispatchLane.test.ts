@@ -3,7 +3,7 @@ import { DISPATCH_LANE_LEASE_SECONDS, DISPATCH_LANE_POLL_MS, dispatchLaneOpts } 
 import { drainKinds } from "./inprocessDrain.js";
 import { DISPATCH_JOB_KINDS, isDispatchKind } from "../modules/loads/index.js";
 import { SCHEDULER_LANES } from "../schedulerLanes.js";
-import type { Env } from "../env.js";
+import { testEnv } from "../testing/testEnv.js";
 import type { JobKind } from "../modules/org/index.js";
 
 describe("the dispatch lane's claim loop (DSW-R0, D-DSW73)", () => {
@@ -33,7 +33,7 @@ describe("the dispatch lane's claim loop (DSW-R0, D-DSW73)", () => {
 
 describe("the dispatch kinds are the lane's alone", () => {
   it("no in-process drain of any other lane claims a dispatch kind", () => {
-    const env = { EFS_SOAP_ENABLED: true } as Env;
+    const env = testEnv({ EFS_SOAP_ENABLED: true });
     for (const lane of SCHEDULER_LANES) {
       for (const kind of drainKinds(env, lane)) expect(isDispatchKind(kind), `${lane} drains ${kind}`).toBe(false);
     }

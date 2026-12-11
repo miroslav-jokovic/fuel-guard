@@ -1472,9 +1472,10 @@ reversing it costs.
 - **D-DSW122. The dispatch lane runs in production only once its peak is measured at a bounded input.**
   Production has about 2 GB free at its worst hour (E35), and the lane holds about 350 MiB idle. A read of
   the largest file the intake accepts would leave about 0.2 GB, and the host could then kill the api. So
-  the lane's document read is bounded (10 pages, 5 MB; above that the document stays with the dispatcher),
-  staging runs the lane, and production turns it on (`DISPATCH_LANE=true`) only when DSW-B3 needs it, at
-  that bounded read's measured peak plus 25%.
+  the lane's document read is bounded (6 pages, 5 MB; above that the document stays with the dispatcher — many
+  rate confirmations carry 2–3 pages of terms, so 4 would send ordinary ones to a person), staging runs the lane,
+  and production turns it on (`DISPATCH_LANE=true`) only when DSW-B3 needs it, at that bounded read's measured
+  peak plus 25%: **1,023 – 1,184 MB measured (DSW-R0, 2026-12-11) → 1480m.** Whether the cap moves is U72.
 
 ---
 
@@ -1887,6 +1888,7 @@ So **the commodity does not tell the trailer**, any more than the customer does 
 | U66 | The share of rate confirmations with no text layer: scanned, or a picture of the page. It decides whether flow B needs the OCR engine in production, and with it production one size larger (Q-DSW37). | the DSW-B0 corpus, counted as each document arrives | Q-DSW37 (a) |
 | U70 | What the load-board mail holds: of the 1,401 messages counted in a week (the broker-mail plan's F6), how many state a load we could take and with which fields; the rest are counter-offers and lane notices. | the first week of DSW-S8 in Shadow | RES-29; how much freight mail can bring |
 | U71 | How often a broker moves a time when asked, and how far. M40 cannot say. | the dispatchers' recorded answers, from DSW-S5 on outside loads | RES-30; the reach of §17 |
+| U72 | The share of rate confirmations over 6 pages (D-DSW122's cap). | counted in the DSW-B0 corpus | whether the cap moves |
 
 ---
 
@@ -2476,7 +2478,7 @@ the step that sets it. A number that appears in this plan and not in this table 
 | Candidates given to JDG-2 | D-DSW87 | what fits 4,096 bytes (E18), computed when the fact's shape is written |
 | The length of the Shadow run before a draft is shown | D-DSW90 | about 3 divided by the error rate the owner accepts (Q-DSW19) |
 | The coverage below which a flow is not shown | D-DSW92 | the owner (Q-DSW36), with Shadow's first week in hand |
-| The dispatch lane's memory limit | D-DSW93, D-DSW122 | staging 1750m; production off until DSW-B3, then 1550m — the bounded read's (10 pages, 5 MB) measured peak, 1.11 – 1.24 GB (DSW-R0, 2026-12-11), plus 25% |
+| The dispatch lane's memory limit | D-DSW93, D-DSW122 | staging 1750m; production off until DSW-B3, then 1480m — the bounded read's (6 pages, 5 MB) measured peak, 1,023 – 1,184 MB (DSW-R0, 2026-12-11), plus 25% |
 
 Also undefined until its step, and named so nobody builds on a guess: what one real load is across two sources
 (LOG-2), how a broker and a stop are matched and how close is close enough (LOG-7), what makes two reads

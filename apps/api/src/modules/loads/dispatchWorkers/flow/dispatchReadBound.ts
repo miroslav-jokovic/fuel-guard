@@ -5,7 +5,8 @@ import { unknownAnswer, type UnitAnswer } from "@silvicom/shared";
  * lane's document read (DSW-B0/B1) and by DSW-R0's measurement, so the measured peak and the enforced cap
  * cannot drift apart.
  *
- * A rate confirmation is one to three pages. The intake as a whole accepts 25 MB and ten pages (D-DSW60, E44);
+ * A rate confirmation is one to three pages, and many carry two or three more of terms, so the cap is six (MAIN,
+ * 2026-12-11: four would send ordinary ones to a person). Whether it moves is U72. The intake as a whole accepts 25 MB and ten pages (D-DSW60, E44);
  * a read of that largest file peaked at 1.40 – 1.46 GB without OCR (2026-12-09), which leaves production about
  * 0.2 GB once the lane's idle 350 MiB is counted (E35), and the host could then kill the api. So the lane reads
  * less than the intake accepts, and its memory limit is sized from the peak measured AT this cap plus 25 %
@@ -13,7 +14,7 @@ import { unknownAnswer, type UnitAnswer } from "@silvicom/shared";
  *
  * Above the cap the document is not read: it stays with the dispatcher, as every rate confirmation does today.
  */
-export const DISPATCH_READ_LIMITS = { maxPages: 10, maxBytes: 5 * 1024 * 1024 } as const;
+export const DISPATCH_READ_LIMITS = { maxPages: 6, maxBytes: 5 * 1024 * 1024 } as const;
 
 /**
  * May the lane read this document? Pure: takes the file's size and its page count, which the intake counts

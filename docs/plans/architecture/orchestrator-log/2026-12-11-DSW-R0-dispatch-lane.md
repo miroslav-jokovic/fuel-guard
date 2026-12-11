@@ -33,27 +33,31 @@ largest read would leave about 0.2 GB, at which the host's out-of-memory killer 
   (the api gets the same `<env>.env` line through compose.yml; `schedulerHealth.ts` `switchedOffLanes`), and
   `platform-health.mjs` counts `off` as healthy.
 - **Staging: `DISPATCH_LANE=true`, `DISPATCH_MEM=1750m`** (8 GB since E50).
-- **The bound:** `DISPATCH_READ_LIMITS` = 10 pages, 5 MB (`dispatchReadBound.ts`); over it the unit answers
+- **The bound:** `DISPATCH_READ_LIMITS` = 6 pages, 5 MB (MAIN, orders-v 3: many rate confirmations carry 2–3 pages of terms; U72 counts those over 6) (`dispatchReadBound.ts`); over it the unit answers
   `{ unknownWhy }` naming the limit and the document stays with the dispatcher.
 
 ### Measured at the bound (2026-12-11)
 
-`measureDispatchReader.ts bounded`: ten full-page 300-DPI noise pages, as heavy as the 5 MB cap lets through
-(4.4 MB), built from `DISPATCH_READ_LIMITS` itself. Server image's `source` stage, Node 26.15.0 arm64, OrbStack on a
-Mac, two cores (`--cpuset-cpus 0-1`), OCR off, one fresh container per run.
+`measureDispatchReader.ts bounded`: full-page 300-DPI noise pages at the lane's page cap, as heavy as the 5 MB cap
+lets through, built from `DISPATCH_READ_LIMITS` itself. Server image's `source` stage, Node 26.15.0 arm64, OrbStack
+on a Mac, two cores (`--cpuset-cpus 0-1`), OCR off, one fresh container per run.
 
-| Run | cgroup peak | draw | size |
+| Case | cgroup peak, three runs | draw | size |
 |---|---|---|---|
-| 1 | 1,110 MB | 46.0 s | 18.2 s |
-| 2 | 1,168 MB | 33.8 s | 17.2 s |
-| 3 | 1,237 MB | 34.6 s | 14.3 s |
-| typical (3 pages), for comparison | 521 MB | 2.8 s | 1.2 s |
+| **6 pages, 4.6 MB (the cap)** | **1,184 / 1,033 / 1,023 MB** | 17 – 24 s | 8 – 12 s |
+| 10 pages, 4.4 MB (the first cap) | 1,110 / 1,168 / 1,237 MB | 34 – 46 s | 14 – 18 s |
+| 10 pages, 2.7 MB | 1,142 / 1,124 / 1,027 MB | 31 – 37 s | 11 – 22 s |
+| typical, 3 pages, planted text | 521 MB | 2.8 s | 1.2 s |
 
-**Production's `DISPATCH_MEM` when it turns on: 1.24 GB × 1.25 ≈ 1550m** (set already in production.env, unused
-while off). A first run whose 10 pages came out at 2.7 MB peaked at 1.03 – 1.14 GB.
+**Production's `DISPATCH_MEM` when it turns on: 1,184 MB × 1.25 ≈ 1480m** (set already in production.env, unused
+while off).
 
-*What the figure shows:* the 5 MB cap takes the peak from 1.40 – 1.46 GB to 1.11 – 1.24 GB, about 0.2 GB. Most of
-the peak is ten pages drawn at 300 DPI, which the byte cap does not change; the page cap is what bounds it.
+*What the figures show:* the six-page cap was expected at about 0.85 GB, interpolated by page count between the
+3-page and the 10-page points. It measured 1.02 – 1.18 GB: at six pages the 5 MB is spread over fewer pages, so each
+embedded image is larger to decode, and the bytes, not the page count, set the peak. Against the intake's largest
+file (1.40 – 1.46 GB) the bound saves about 0.3 GB; against ten pages at 5 MB, about 0.05 GB. A scanned page of noise
+is the worst case for its bytes; a born-digital rate confirmation (the one Build 1 reads, D-DSW116) is the typical
+row.
 
 ## Checked
 

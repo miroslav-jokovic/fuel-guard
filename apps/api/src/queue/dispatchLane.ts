@@ -18,9 +18,9 @@ import type { JobKind } from "../modules/org/index.js";
  * rows (dispatchJobKinds.ts), so in `inprocess` mode nothing else would ever claim them.
  *
  * ── WHY ONE AT A TIME ───────────────────────────────────────────────────────────────────────────────────
- * DSW-R0 measured one read of the lane's largest document (DISPATCH_READ_LIMITS: ten pages, 5 MB, no OCR —
- * D-DSW116, D-DSW122) at 1.11 – 1.24 GB as the whole container's peak (orchestrator-log/2026-12-11-DSW-R0-
- * dispatch-lane.md). The container's limit is that peak plus 25 % in production (1550m) and 1750m on staging,
+ * DSW-R0 measured one read of the lane's largest document (DISPATCH_READ_LIMITS: six pages, 5 MB, no OCR —
+ * D-DSW116, D-DSW122) at 1,023 – 1,184 MB as the whole container's peak (orchestrator-log/2026-12-11-DSW-R0-
+ * dispatch-lane.md). The container's limit is that peak plus 25 % in production (1480m) and 1750m on staging,
  * so two such reads at once do not fit, and the lane runs one job at a time. A higher number needs a measured
  * peak per kind first.
  *

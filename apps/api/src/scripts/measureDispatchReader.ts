@@ -7,6 +7,7 @@
  * Cases (each in a fresh container, so the cgroup's `memory.peak` is that case's alone):
  *   typical   — a planted three-page born-digital rate confirmation (text only, made here; no real document)
  *   worst     — the most the intake allows: ten pages of full-page 300-DPI noise just under 25 MB (D-DSW60's limits)
+ *   bounded   — the dispatch lane's own cap (D-DSW122, DISPATCH_READ_LIMITS): noise pages at its page and byte cap
  *   child     — `worst`'s drawing done in a child process: start-up time, its own peak, and the whole call
  *
  * What a read does, in this process, as `executeRead` and intake do it: draw every page (`normaliseSource`, pdf.js
