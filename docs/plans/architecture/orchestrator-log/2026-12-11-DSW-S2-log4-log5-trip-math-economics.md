@@ -1,10 +1,23 @@
-# DSW-S2 — LOG-5 `economics`, each load's rate per mile against our own loads of the same length
+# DSW-S2 — LOG-4 `trip_math` and LOG-5 `economics`: a trip's miles, and each load's rate per mile against our own loads of the same length
 
-Dispatch workers, Build 1, 2026-12-11, lane RULES (board orders-v 1, step 3). Plan: `../DISPATCH-WORKERS-PLAN.md`
-§5.3 LOG-5, D-DSW69, D-DSW118, D-DSW48, M41, §17. No migration. Nothing a person sees changes. Stage 1 only:
+Dispatch workers, Build 1, 2026-12-11, lane RULES (board orders-v 1, steps 2 and 3). Plan: `../DISPATCH-WORKERS-PLAN.md`
+§5.3 LOG-4, LOG-5, D-DB4, D-DSW69, D-DSW118, D-DSW48, M41, §17. No migration. Nothing a person sees changes. Stage 1 only:
 no fuel, tolls or pay.
 
-## Built
+## Built — LOG-4
+
+`packages/shared/src/dispatch/rules/tripMath.ts` (pure):
+
+- **Two bases, one per answer.** With no routed legs it uses 360's own estimate, which is the dispatch board's
+  (`boardMiles`, `BOARD_PLANNING_MPH`, D-DB4). A second estimate could give a dispatcher a different distance for
+  the same leg than the board beside it. With RES-14's legs it is routed on every leg; one failed leg makes the
+  routed answer unknown, with that leg named. Routed and estimated legs are never summed together.
+- The legs are split into `empty` (free place → first pickup) and `loaded` (every leg after). Each leg ends at a stop,
+  so it is LOG-17's `legDriveMs` for that stop.
+- Unknown when the free place or any stop has no coordinates, or the trip is not a trip (no stops, first stop not
+  a pickup, last not a delivery). Arrival and hours left are LOG-17's, not this unit's.
+
+## Built — LOG-5
 
 `packages/shared/src/dispatch/rules/economics.ts` (pure, D-DSW16):
 
@@ -31,6 +44,10 @@ no fuel, tolls or pay.
 - Both are inputs, and the values Shadow starts with are a question to MAIN.
 
 ## Checked
+
+`tripMath.test.ts` (13 tests: the board's figures leg by leg, empty/loaded split, zero empty miles, each unknown;
+routed legs taken as given, a failed leg named, leg-count mismatch, a negative leg; the trip's shape).
+
 
 `economics.test.ts` (32 tests) covers:
 - each side of every band edge;
