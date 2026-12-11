@@ -15,10 +15,14 @@ import {
   fieldValueToInstant,
   instantToFieldValue,
   repairWorkOrderAskedAmount,
+  repairWorkOrderGaps,
   repairWorkOrderMissingFleetpalFields,
   usd2 as money,
   type RepairPriorityClass,
+  type RepairVendorPlaceDto,
   type RepairWorkOrderDto,
+  type RepairWorkOrderEdit,
+  type RepairWorkPlace,
   type RepairWorkOrderPriority,
 } from "@silvicom/shared";
 import { useOrgTimezone } from "@/composables/useOrgTimezone";
@@ -28,13 +32,19 @@ import { formatDate, formatDateTime } from "@/lib/format";
 import {
   useApproveRepairWorkOrder,
   useCanApproveWorkOrders,
+  useCancelRepairWorkOrder,
   useEditRepairWorkOrder,
+  useNoteRepairWorkOrder,
   useRejectRepairWorkOrder,
+  useSubmitRepairWorkOrder,
 } from "@/features/maintenance/useRepairWorkOrders";
+import RepairStorePicker from "@/features/maintenance/RepairStorePicker.vue";
+import RepairComponentPicker from "@/features/maintenance/RepairComponentPicker.vue";
 import {
   REPAIR_CLASS_WORDS,
   REPAIR_PRIORITY_WORDS,
   repairClassOptions,
+  repairGapWords,
   repairMissingWords,
   repairPlaceLabel,
   repairPriorityOptions,
@@ -51,10 +61,17 @@ import {
  * button's question names. A bill that came in above an earlier approval sends the order back (Q-RW13, 0%
  * tolerance); the callout shows both amounts so the approver sees why it is here again.
  *
- * ── EDIT IS THE LINES AND THE ESTIMATE ────────────────────────────────────────────────────────────────
- * An approver corrects what the worker read: a line's words or amount, a line that should not be there, the
- * estimate. A line's VMRS component and the shop are kept as drafted — choosing either needs FleetPal's
- * catalogue and store search, which this drawer does not carry; a wrong shop is a Reject with the reason.
+ * ── EDIT IS WHERE, THE LINES AND THE ESTIMATE ─────────────────────────────────────────────────────────
+ * An approver corrects what the worker read: where the work is done (our shop, or a FleetPal repair shop searched
+ * through `RepairStorePicker`, W#7), a line's words or amount, a line that should not be there, the estimate. A
+ * line's VMRS component is chosen in `RepairComponentPicker` (W#6, board orders-v 13): FleetPal's catalogue, searched
+ * live through lane F's route and never stored (D-FP8).
+ *
+ * ── A DRAFT IS FINISHED HERE TOO (audit W#7, "Needs details") ──────────────────────────────────────────
+ * A worker drafts with `submit: true` when its order is whole, so a draft left as a draft lacks something 0737
+ * checks (`repairWorkOrderGaps`). Its drawer names what, offers Edit, and "Send for approval" once nothing is
+ * missing; otherwise Cancel (the reason is optional, 0737) or a Note. When only a part is missing the callout points
+ * at Edit, where each repair's part is picked.
  *
  * ── FLEETPAL'S THREE FIELDS ARE THE APPROVER'S TO CONFIRM (D-RW33, 0742) ───────────────────────────────
  * Priority, repair class and when the work began: FleetPal will not open a work order without them, and 0742
@@ -72,12 +89,17 @@ const canApprove = useCanApproveWorkOrders();
 const approve = useApproveRepairWorkOrder();
 const reject = useRejectRepairWorkOrder();
 const edit = useEditRepairWorkOrder();
+const submit = useSubmitRepairWorkOrder();
+const cancel = useCancelRepairWorkOrder();
+const note = useNoteRepairWorkOrder();
 const { zone } = useOrgTimezone();
 
-type Mode = "review" | "edit" | "reject";
+type Mode = "review" | "edit" | "reject" | "cancel" | "note";
 const mode = ref<Mode>("review");
 const reason = ref("");
 const draft = reactive({
+  workPlace: null as RepairWorkPlace | null,
+  store: null as RepairVendorPlaceDto | null,
   estimate: "",
   lines: [] as { componentFleetpalId: string | null; description: string; amount: string }[],
   priority: null as RepairWorkOrderPriority | null,
@@ -94,12 +116,22 @@ watch(
   },
 );
 
+// Reject, Cancel and Note share one text box; each starts empty.
+watch(mode, () => (reason.value = ""));
+
 const asked = computed(() => (props.order ? repairWorkOrderAskedAmount(props.order) : null));
 const returned = computed(
   () => !!props.order && props.order.approvedAmount != null && props.order.bill != null && props.order.bill.amount > props.order.approvedAmount,
 );
 
 const missing = computed(() => (props.order ? repairWorkOrderMissingFleetpalFields(props.order) : []));
+const isDraft = computed(() => props.order?.status === "draft");
+const gaps = computed(() => (props.order && isDraft.value ? repairWorkOrderGaps(props.order) : []));
+const onlyParts = computed(() => gaps.value.length > 0 && gaps.value.every((g) => g.kind === "components"));
+const placeOptions = [
+  { value: "vendor", label: "A FleetPal repair shop" },
+  { value: "own_shop", label: "Our shop" },
+];
 
 const facts = computed(() => {
   const o = props.order;
@@ -120,6 +152,8 @@ const facts = computed(() => {
 function startEdit() {
   const o = props.order;
   if (!o) return;
+  draft.workPlace = o.workPlace;
+  draft.store = o.vendorPlace;
   draft.estimate = o.estimate == null ? "" : String(o.estimate);
   draft.priority = o.priority;
   draft.repairPriorityClass = o.repairPriorityClass;
@@ -133,6 +167,7 @@ const startedInstant = computed(() => (draft.started.trim() === "" ? null : fiel
 const editReady = computed(
   () =>
     draft.lines.length > 0 &&
+    (draft.workPlace !== "vendor" || draft.store !== null) &&
     draft.lines.every((l) => l.description.trim() && (l.amount.trim() === "" || Number.isFinite(Number(l.amount)))) &&
     (draft.estimate.trim() === "" || Number.isFinite(Number(draft.estimate))) &&
     (draft.started.trim() === "" || startedInstant.value !== null),
@@ -172,6 +207,32 @@ async function onReject() {
   await run(() => reject.mutateAsync({ id: o.id, version: o.version, reason: reason.value.trim() }), "Work order rejected", "Could not reject the work order");
 }
 
+/** Where, sent only when it changed: an unchanged place is not an edit of it. */
+function placeEdit(o: RepairWorkOrderDto): Pick<RepairWorkOrderEdit, "workPlace" | "fleetpalVendorLocationId"> {
+  const store = draft.workPlace === "vendor" ? (draft.store?.fleetpalId ?? null) : null;
+  if (draft.workPlace === o.workPlace && store === (o.workPlace === "vendor" ? o.fleetpalVendorLocationId : null)) return {};
+  return { workPlace: draft.workPlace, fleetpalVendorLocationId: store };
+}
+
+async function onSubmit() {
+  const o = props.order;
+  if (!o || gaps.value.length > 0) return;
+  await run(() => submit.mutateAsync({ id: o.id, version: o.version }), "Sent for approval", "Could not send the work order for approval");
+}
+
+async function onCancel() {
+  const o = props.order;
+  if (!o) return;
+  const why = reason.value.trim();
+  await run(() => cancel.mutateAsync({ id: o.id, version: o.version, ...(why ? { reason: why } : {}) }), "Work order cancelled", "Could not cancel the work order");
+}
+
+async function onNote() {
+  const o = props.order;
+  if (!o || !reason.value.trim()) return;
+  await run(() => note.mutateAsync({ id: o.id, version: o.version, note: reason.value.trim() }), "Note saved", "Could not save the note", false);
+}
+
 async function onSave() {
   const o = props.order;
   if (!o || !editReady.value) return;
@@ -181,6 +242,7 @@ async function onSave() {
         id: o.id,
         edit: {
           version: o.version,
+          ...placeEdit(o),
           estimate: toAmount(draft.estimate),
           priority: draft.priority,
           repairPriorityClass: draft.repairPriorityClass,
@@ -202,7 +264,12 @@ async function onSave() {
         The bill of {{ money(order.bill!.amount) }} is above the {{ money(order.approvedAmount) }} approved earlier, so it needs approving again.
       </AppCallout>
 
-      <AppCallout v-if="canApprove && mode === 'review' && missing.length > 0" tone="info">
+      <AppCallout v-if="isDraft && gaps.length > 0" tone="info">
+        To send it for approval, it still needs {{ repairGapWords(gaps) }}.
+        <template v-if="onlyParts"> Pick each repair's part in Edit.</template>
+      </AppCallout>
+
+      <AppCallout v-else-if="canApprove && mode === 'review' && missing.length > 0" tone="info">
         Before approving, set the {{ repairMissingWords(missing) }} in Edit. FleetPal needs them to open the work order.
       </AppCallout>
 
@@ -222,8 +289,17 @@ async function onSave() {
       </section>
 
       <form v-else id="rwo-edit" aria-labelledby="rwo-edit-heading" @submit.prevent="onSave">
-        <h3 id="rwo-edit-heading" class="text-sm font-semibold text-ink">Repairs</h3>
-        <p class="mt-1 text-sm text-ink-muted">Correct what was read. Each repair keeps the part of the truck it was filed under.</p>
+        <h3 id="rwo-where" class="text-sm font-semibold text-ink">Where</h3>
+        <div role="group" aria-labelledby="rwo-where" class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <FormField v-slot="field" label="Done at">
+            <AppSelect v-bind="field" v-model="draft.workPlace" :options="placeOptions" placeholder="Choose…" />
+          </FormField>
+          <FormField v-if="draft.workPlace === 'vendor'" v-slot="{ id }" class="sm:col-span-2" label="Repair shop" required>
+            <RepairStorePicker :id="id" v-model="draft.store" />
+          </FormField>
+        </div>
+        <h3 id="rwo-edit-heading" class="mt-6 text-sm font-semibold text-ink">Repairs</h3>
+        <p class="mt-1 text-sm text-ink-muted">Correct what was read, and pick the part each repair is filed under in FleetPal.</p>
         <div class="mt-4 space-y-4">
           <div v-for="(l, i) in draft.lines" :key="i" class="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_8rem_auto] sm:items-end">
             <FormField v-slot="{ id }" :label="`Repair ${i + 1}`">
@@ -233,6 +309,9 @@ async function onSave() {
               <AppInput :id="id" v-model="l.amount" inputmode="decimal" />
             </FormField>
             <AppButton variant="ghost" :disabled="draft.lines.length === 1" @click="draft.lines.splice(i, 1)">Remove</AppButton>
+            <FormField v-slot="{ id }" class="sm:col-span-3" :label="`Part for repair ${i + 1}`">
+              <RepairComponentPicker :id="id" v-model="l.componentFleetpalId" />
+            </FormField>
           </div>
           <FormField v-slot="{ id }" label="Estimate" hint="The whole order, in dollars.">
             <AppInput :id="id" v-model="draft.estimate" inputmode="decimal" />
@@ -270,6 +349,24 @@ async function onSave() {
         </div>
       </section>
 
+      <!-- Three actions fit a phone's footer on one line; a fourth wrapped it (design check, 390 px), so the note is
+           asked for here, under what it is about. -->
+      <p v-if="canApprove && isDraft && mode === 'review'" class="text-sm">
+        <AppButton variant="link" :disabled="busy" @click="mode = 'note'">Leave a note</AppButton>
+      </p>
+
+      <section v-if="mode === 'cancel' || mode === 'note'" aria-labelledby="rwo-words">
+        <h3 id="rwo-words" class="text-sm font-semibold text-ink">{{ mode === "cancel" ? "Cancel this draft" : "Leave a note" }}</h3>
+        <p class="mt-1 text-sm text-ink-muted">
+          {{ mode === "cancel" ? "Nothing is sent to FleetPal. A reason is kept with the order if you give one." : "Kept on the order's history. The order stays as it is." }}
+        </p>
+        <div class="mt-4">
+          <FormField v-slot="{ id }" :label="mode === 'cancel' ? 'Reason (optional)' : 'Note'">
+            <AppTextarea :id="id" v-model="reason" :rows="3" />
+          </FormField>
+        </div>
+      </section>
+
       <p v-if="!canApprove" class="text-sm text-ink-muted">Only a person who may approve repair work orders can approve, edit or reject this one.</p>
     </div>
 
@@ -280,6 +377,19 @@ async function onSave() {
       <template v-else-if="mode === 'edit'">
         <AppButton variant="ghost" :disabled="busy" @click="mode = 'review'">Cancel</AppButton>
         <AppButton form="rwo-edit" type="submit" variant="primary" :disabled="busy || !editReady">{{ busy ? "Saving…" : "Save" }}</AppButton>
+      </template>
+      <template v-else-if="mode === 'cancel'">
+        <AppButton variant="ghost" :disabled="busy" @click="mode = 'review'">Back</AppButton>
+        <AppButton variant="danger" :disabled="busy" @click="onCancel">{{ busy ? "Cancelling…" : "Cancel work order" }}</AppButton>
+      </template>
+      <template v-else-if="mode === 'note'">
+        <AppButton variant="ghost" :disabled="busy" @click="mode = 'review'">Back</AppButton>
+        <AppButton variant="primary" :disabled="busy || !reason.trim()" @click="onNote">{{ busy ? "Saving…" : "Save note" }}</AppButton>
+      </template>
+      <template v-else-if="isDraft">
+        <AppButton variant="ghost" :disabled="busy" @click="mode = 'cancel'">Cancel order</AppButton>
+        <AppButton :disabled="busy" @click="startEdit">Edit</AppButton>
+        <AppButton variant="primary" :disabled="busy || gaps.length > 0" @click="onSubmit">{{ busy ? "Sending…" : "Send for approval" }}</AppButton>
       </template>
       <template v-else-if="mode === 'reject'">
         <AppButton variant="ghost" :disabled="busy" @click="mode = 'review'">Cancel</AppButton>

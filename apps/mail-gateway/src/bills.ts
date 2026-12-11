@@ -28,6 +28,13 @@ import type { GraphGet } from "./graphClient.js";
  * Both throw `BillPageUnfinished`; `readFolder` ends the page without saving its cursor and the next minute reads it
  * again. Re-reading is safe: a file already stored is a no-op (0738, `unique (org_id, internet_message_id, sha256)`).
  * A refused file (23514: type or size) is a verdict on the file, not on the run, and does not stop the page.
+ *
+ * ── A FILE THAT CAN NEVER BE STORED IS SKIPPED ON ITS THIRD TIMEOUT (0771, MAIN Q2) ───────────────────
+ * Re-reading alone would livelock on a file that ALWAYS times out: the same page every minute, the mailbox's later
+ * mail waiting behind it. So each timeout is reported (`noteAttachmentSkip`); from the third of the same attachment
+ * the database answers skip, and the page goes on past that one file — which Mail reading then lists as a bill that
+ * could not be read, so a person still sees it. If the report itself fails, the page ends unsaved as before: the
+ * safe side is always "read it again", never "move the cursor over a bill nobody recorded".
  */
 
 /** This page cannot be finished this minute; its cursor must not move. */
@@ -78,7 +85,13 @@ export async function readBillMessage(mailbox: string, msg: Record<string, unkno
       });
       if (r.stored) counts.bill_files_stored++;
     } catch (e) {
-      if (e instanceof AttachmentTimedOut) { counts.bill_files_timed_out++; throw new BillPageUnfinished("timed_out"); }
+      if (e instanceof AttachmentTimedOut) {
+        counts.bill_files_timed_out++;
+        const noted = await d.door.noteAttachmentSkip(d.cycle, { mailbox, internetMessageId, attachmentId, receivedAt, fileName: str(a.name) })
+          .catch(() => null);
+        if (noted?.skip) { counts.bill_files_skipped++; continue; }
+        throw new BillPageUnfinished("timed_out");
+      }
       if (!(e instanceof AttachmentRefused)) throw e;
       counts.bill_files_skipped++;
     }

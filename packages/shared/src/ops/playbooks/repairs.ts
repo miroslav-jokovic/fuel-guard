@@ -1,4 +1,9 @@
 import { notifyDriverAction } from "../../driverMessagingContract.js";
+import { proposeBreakdownIssueAction } from "../../roadRepair/proposeIssueAction.js";
+import { chooseBreakdownShopAction } from "../../roadRepair/chooseShopAction.js";
+import { sendBreakdownDriverAction } from "../../roadRepair/sendDriverAction.js";
+import { draftRepairWorkOrderAction } from "../../repairWorkOrderDraftAction.js";
+import { openCaseAction } from "../../followUpCaseAction.js";
 import type { BreakdownCloseReason, BreakdownEvent, BreakdownStatus } from "../../roadRepair/breakdownContract.js";
 import { definePlaybook, type OpsGateResult } from "../playbookContract.js";
 import { opsDataBlock, type OpsDecide } from "../worker.js";
@@ -17,10 +22,22 @@ import type { RepairsFacts } from "./repairsTools.js";
  * ── HOW AN OUTCOME RIDES ON THE TURN'S ONE `decide` (W1's contract, no new engine kind) ──────────────────────
  * `can_wait` and `not_a_repair` end the case's question, so they are `decide: legit` with that key — the harness
  * already refuses a `legit` reason off the card's list (`runTurn.ts`). `shop_now` and `tow` are a PERSON's until
- * RW-R4/RW-R5 build them, so they are `decide: escalate`, whose reason starts with the outcome's key; the escalation
- * puts the case on the maintenance desk. Anything else — an escalate without a key, a `waiting`, a failed turn — is
- * "a person decides", never read as `can_wait`. That asymmetry is the gate's (D-RW13): a wrong `can_wait` on a unit
- * that needed a shop or a tow is the one error that strands a truck.
+ * RW-R4/RW-R5 build them, so they are `decide: escalate`, whose reason starts with the outcome's key. Anything else —
+ * an escalate without a key, a `waiting`, a failed turn — is "a person decides", never read as `can_wait`. That
+ * asymmetry is the gate's (D-RW13): a wrong `can_wait` on a unit that needed a shop or a tow is the one error that
+ * strands a truck.
+ *
+ * ── HOW "A PERSON DECIDES" REACHES A PERSON (D-RW67's R#2, audit 2026-12-09) ─────────────────────────────────
+ * A held run reaches nobody by itself: the escalation ladder climbs `follow_ups` cases only (`play:<key>`), and a
+ * worker's `decide: escalate` ends the turn with no action after it. So the hand-off is an ACTION, `followups.open_case`
+ * on the unit (`REPAIRS_HAND_OFF_STEP`), taken in two places:
+ *   • the worker calls it before it decides `escalate` (its action tool; the prompt says so);
+ *   • the code rule plans it — what runs without a worker, or when a turn fails — so the run's next cycle is
+ *     `attempts_exhausted` on a case that is already on the maintenance desk, and the ladder's first rung is due at
+ *     once (followUpEscalation.ts rule 5).
+ * Under Shadow it is a `would_act` like every action: the desk shows real work only. The case's subject is the unit
+ * by its Samsara id — the desk's key (0653 `subject_samsara_id`, not null) — so a unit with none is held
+ * `unit_not_on_desk` before anything is decided: a decision that could not be handed to a person is not taken.
  *
  * ── WHAT IT READS PER CYCLE, AND PER TURN ─────────────────────────────────────────────────────────────────────
  * The gate reads the case alone (one row and its events, `readBreakdown`): open and nobody has moved it on. The
@@ -36,6 +53,15 @@ export const REPAIRS_OUTCOMES = ["can_wait", "shop_now", "tow", "not_a_repair"] 
 export type RepairsOutcome = (typeof REPAIRS_OUTCOMES)[number];
 /** The outcomes a turn closes the question with (`decide: legit`): the card's `legitReasons`. */
 export const REPAIRS_LEGIT_OUTCOMES = ["can_wait", "not_a_repair"] as const satisfies readonly RepairsOutcome[];
+/**
+ * RW-R4 (D-RW78, D-RW79 — MAIN's Q9 ruling (a)): the send run's close. A person approved the order at the chosen shop,
+ * the driver was told and the case recorded `driver_sent`: the `shop_now` outcome is complete. A legit reason of its
+ * own, scored as `shop_now`, so the plan's four outcomes stay four. The harness takes it only when the case's record
+ * shows THIS run's own send (`confirmRepairsLegit` in the api's repairs runtime) — never on the model's word.
+ */
+export const REPAIRS_DRIVER_SENT_REASON = "driver_sent";
+/** The card's `legitReasons`: the two closing outcomes, and the send run's close. */
+export const REPAIRS_LEGIT_REASONS = [...REPAIRS_LEGIT_OUTCOMES, REPAIRS_DRIVER_SENT_REASON] as const;
 /** The outcomes that hand the case to a person until RW-R4/RW-R5 (`decide: escalate`, reason starting with the key). */
 export const REPAIRS_HANDOFF_OUTCOMES = ["shop_now", "tow"] as const satisfies readonly RepairsOutcome[];
 
@@ -44,19 +70,37 @@ export type RepairsChoice = RepairsOutcome | "person" | "undecided";
 const HANDOFF_KEY = new RegExp(`^\\s*(${REPAIRS_HANDOFF_OUTCOMES.join("|")})\\b`);
 
 export function repairsChoiceOf(d: OpsDecide): RepairsChoice {
-  if (d.outcome === "legit") return (REPAIRS_LEGIT_OUTCOMES as readonly string[]).includes(d.reason) ? (d.reason as RepairsOutcome) : "person";
+  if (d.outcome === "legit") {
+    if (d.reason === REPAIRS_DRIVER_SENT_REASON) return "shop_now";
+    return (REPAIRS_LEGIT_OUTCOMES as readonly string[]).includes(d.reason) ? (d.reason as RepairsOutcome) : "person";
+  }
   if (d.outcome === "escalate") return (HANDOFF_KEY.exec(d.reason)?.[1] as RepairsOutcome | undefined) ?? "person";
   return "undecided";
 }
 
-export const REPAIRS_HOLDS = ["person_on_it"] as const;
+export const REPAIRS_HOLDS = ["person_on_it", "unit_not_on_desk", "order_not_approved"] as const;
 export type RepairsHold = (typeof REPAIRS_HOLDS)[number];
 export const REPAIRS_HOLD_LABELS: Readonly<Record<RepairsHold, string>> = {
   person_on_it: "Somebody already moved this case on (a shop chosen, the driver sent, or in repair)",
+  unit_not_on_desk: "The unit has no Samsara id, so its case cannot be put on the maintenance desk",
+  order_not_approved: "A shop is chosen; the work order there waits for a person to price and approve it",
 };
+
+/** The hand-off to a person: the playbook's case on the maintenance desk (see the top). */
+export const REPAIRS_HAND_OFF_ACTION = openCaseAction.key;
+/** One key for the run: a second cycle's hand-off attaches to the case the first opened (0653's open-case index). */
+export const REPAIRS_HAND_OFF_STEP = "hand_off";
+
+/** The case's unit as the desk names it: its Samsara id (`follow_ups.subject_samsara_id`) and its number. */
+export interface RepairsDeskSubject {
+  kind: "truck" | "trailer";
+  samsaraId: string;
+  name: string | null;
+}
 
 /** One signal on the case, in words the model reads (the `the_case` tool). */
 export interface RepairsCaseSignal {
+  /** An ISO instant, or a calendar day `YYYY-MM-DD` for a trailer air streak (T1#11) — shown as written, never parsed. */
   at: string;
   /** `opened_from` of the event: stop_lamp, dvir, tire_worker, driver_app, unit_page … */
   origin: string;
@@ -66,7 +110,19 @@ export interface RepairsCaseSignal {
 /** The case as the gate and the `the_case` tool read it — 0681's row and its events, nothing else. */
 export interface RepairsCaseFacts {
   found: boolean;
+  /**
+   * The case's version at this cycle's read (0681): what a `can_wait` proposal locks the case at (0753, D-ORC8), so a
+   * case a person moved on since is refused (BD002), never proposed on. Optional so facts recorded before RW-R3b read.
+   */
+  version?: number | null;
   status: BreakdownStatus | null;
+  /** RW-R4: the shop chosen on the case (`repair_shops.id`), or null. Optional so older fact sets still read. */
+  chosenShopId?: string | null;
+  /**
+   * RW-R4 (D-RW78): the 360 work order a person approved for this case — the newest `linked_repair_work_order` event
+   * (0772). Its presence on a `shop_chosen` case is what lets the run tell the driver; 0772 checks the order again.
+   */
+  approvedOrderId?: string | null;
   closeReason: BreakdownCloseReason | null;
   unitKind: "truck" | "trailer" | null;
   openedAt: string | null;
@@ -82,14 +138,18 @@ export interface RepairsCaseFacts {
   signals: readonly RepairsCaseSignal[];
 }
 
-/** A run's facts: the case (every cycle) and the research (once per turn; null before `prepare`, or if it failed). */
+/**
+ * A run's facts: the case and its desk subject (every cycle), and the research (once per turn; null before `prepare`,
+ * or if it failed). `desk` is null when the case is not open, or its unit has no Samsara id.
+ */
 export interface RepairsRunFacts {
   case: RepairsCaseFacts;
+  desk: RepairsDeskSubject | null;
   research: RepairsFacts | null;
 }
 
 export const REPAIRS_CASE_NOT_FOUND: RepairsCaseFacts = {
-  found: false, status: null, closeReason: null, unitKind: null, openedAt: null, openedFrom: null, chips: [], note: null,
+  found: false, version: null, status: null, chosenShopId: null, approvedOrderId: null, closeReason: null, unitKind: null, openedAt: null, openedFrom: null, chips: [], note: null,
   canMove: null, loaded: null, hazmat: null, reeferRunning: null, signals: [],
 };
 
@@ -133,15 +193,25 @@ export function repairsResolved(f: RepairsRunFacts): "fixed" | "not_a_problem" |
   return FIXED_CLOSES.includes(f.case.closeReason) ? "fixed" : "not_a_problem";
 }
 
-/** Act while the case is open and nobody has moved it on; a person (or RW-R4) moving it is the run's end. */
+/**
+ * Act while the case is open and nobody has moved it on, or (RW-R4, D-RW78) once a person approved the work order at
+ * the chosen shop, to tell the driver. Anything else a person moved on is the run's end. A case whose unit the desk
+ * cannot name is held before anything is decided (see the top).
+ */
 function gate(f: RepairsRunFacts): OpsGateResult<RepairsHold> {
-  return f.case.status === "open" ? { act: true } : { hold: "person_on_it" };
+  // RW-R4 (D-RW78): a chosen shop whose order a person approved is the send run's; until approved, it waits.
+  if (f.case.status === "shop_chosen" && !f.case.approvedOrderId) return { hold: "order_not_approved" };
+  if (f.case.status !== "open" && f.case.status !== "shop_chosen") return { hold: "person_on_it" };
+  return f.desk ? { act: true } : { hold: "unit_not_on_desk" };
 }
 
 export const repairsPlaybook = definePlaybook<RepairsRunFacts, RepairsHold>({
   key: REPAIRS_PLAYBOOK_KEY,
   label: "Road repairs",
-  version: 1,
+  // 2: RW-R3b added `roadrepair.propose_issue`, and RW-R4 `roadrepair.choose_shop`, the 360 draft and
+  // `roadrepair.send_driver`, to the actions.
+  // No decision was ever recorded under 1 or 2: the playbook is not wired yet.
+  version: 2,
   signals: ["breakdowns"],
   // The case is our own table, read at the decision: no feed to go stale. The research facts carry each source's own
   // time and the tools say "too old" or "unknown" in words (D-RW12); none is a gate fact.
@@ -149,15 +219,19 @@ export const repairsPlaybook = definePlaybook<RepairsRunFacts, RepairsHold>({
   holdReasons: REPAIRS_HOLDS,
   holdLabels: REPAIRS_HOLD_LABELS,
   gate,
-  // The driver message is the only action until MAIN rules `fleetpal.create_issue`'s contract (RW-R3 step log).
-  actions: [notifyDriverAction.key],
+  // The driver message, the hand-off to a person (see the top), and RW-R3b's `can_wait` proposal of the FleetPal
+  // issue a person then approves (`roadrepair.propose_issue`).
+  // RW-R4's `shop_now`: choose a shop from repair search's list, and draft the 360 work order there for a person to
+  // price, submit and approve (D-RW75–D-RW77); after that approval, the driver is told and the case records it (D-RW78).
+  actions: [notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, proposeBreakdownIssueAction.key, chooseBreakdownShopAction.key, draftRepairWorkOrderAction.key, sendBreakdownDriverAction.key],
   // One decision per run: a new signal on the case starts a new run (the run starter's source is the case's
   // version of the moment), so a run never loops on its own case.
   recheckAfterMin: 30,
-  // A turn that cannot decide plans nothing (the code rule has no opinion on a repair), waits, and on its second
-  // cycle is `attempts_exhausted`: the case goes to a person. A guess is never the fallback.
+  // A turn that cannot decide falls back to the code rule, which only hands the case to a person (the desk case), waits,
+  // and on its second cycle is `attempts_exhausted` on that case. A guess is never the fallback.
   maxAttempts: 1,
-  // ESTIMATE until the maintenance manager sets it (Q-RW5): a case nobody took in an hour is the fleet manager's.
+  // ESTIMATE until the maintenance manager sets it (Q-RW5): a case nobody took in an hour is the fleet manager's. The
+  // rung climbs the desk case the hand-off opens; a held run with no case climbs nothing.
   escalation: [{ afterMin: 60, toRole: "fleet_manager" }],
   caseCategory: "maintenance",
   severityOf: () => "high",

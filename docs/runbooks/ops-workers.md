@@ -39,6 +39,7 @@ to Off as well. Until the D-ORC45 handover is live it must stay in Watch; check 
 | `ops-due-lag` (tick) | the oldest due run waited > 5 min | tick line `claimed`, `released`, `durationMs` | `released > 0` on many ticks → ticks run out of their 150 s budget: fewer runs or shorter turns |
 | `ops-breaker-open` (tick) | a data source stale > 30 min | the connector's case on the desk | fix the feed; runs hold `connector_stale` meanwhile |
 | `ops-harmful-send` (tick) | a send was judged harmful | the urgent case it opened | the harm breaker has already put the check in Shadow; read the case |
+| `repair-detectors-failing` (D-RW66, `repair-detectors.sh`) | the breakdown detectors failed 3+ times in the last hour, so breakdown cases may not be opening | `{ $.opsMetric = "repairDetector" }` in `/silvicom/production` (which org, `signal` or `tire`), then `[warning-desk] repairs … detector failed` beside it for the error | a Samsara or database read failing → fix the feed (the next clean pass opens the cases); a code error → put `repairs_cases` off and open an issue. No breakdown is lost meanwhile: the lamp or defect is still on the warning desk |
 
 ## The kill-switch drill (O1, once on production, logged)
 

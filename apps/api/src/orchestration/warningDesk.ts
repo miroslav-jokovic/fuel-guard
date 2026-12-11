@@ -28,6 +28,7 @@ import {
   detectTireHandoffs,
   repairsDetectorReaders,
   repairsTireReaders,
+  startRepairsRunsForOrg,
   type RepairsDetectorResult,
   type TireDetectorResult,
 } from "./playbooks/repairs/index.js";
@@ -53,9 +54,12 @@ export interface WarningDeskResult {
   tireRuns: { tires: number; trailerTires: number } | null;
   /**
    * Breakdown cases opened or updated this pass: from stop lamps and open DVIRs (RW-R1d) and from the tire workers'
-   * hand-offs (RW-R1t). Each is null when its detector failed.
+   * hand-offs (RW-R1t). Each is null when its detector failed; `failed` counts those (0–2) — D-RW66: a detector
+   * failure must be visible before any worker is on, and this count is what MAIN's alarm reads.
    */
-  repairCases: { signals: RepairsDetectorResult | null; tires: TireDetectorResult | null };
+  repairCases: { signals: RepairsDetectorResult | null; tires: TireDetectorResult | null; failed: number };
+  /** RW-R3: road-worker runs started over this org's open breakdown cases; null when starting them failed (logged). */
+  repairRuns: number | null;
 }
 
 /**
@@ -78,27 +82,77 @@ async function detectTireRuns(admin: SupabaseClient, orgId: string, now: Date): 
 /**
  * RW-R1d (REPAIR-WORKER-PLAN D-RW15, D-RW38): every still-active red STOP lamp and open DVIR defect opens, or adds
  * one event to, its unit's ONE breakdown case; RW-R1t (D-RW42, D-RW44) does the same for the tire workers'
- * hand-offs. Here because this pass has just collected those very warnings (sources `lamp`, `dvir`) — no new scheduler (docs/WORKER-DEPLOYMENT.md). Like the tire detector it runs after the
- * desk's own work and never fails it. It ships off three ways (`repairs/detector.ts`): no `repairs` playbook is
- * declared until RW-R3, so its mode cannot be `act`; `roadrepair` is off; and below `act` it writes nothing. While
- * off it costs one settings read per org per pass.
+ * hand-offs. Here because this pass has just collected those very warnings (sources `lamp`, `dvir`) — no new
+ * scheduler (docs/WORKER-DEPLOYMENT.md) — and it reads a kind only when this pass collected its source cleanly (R#7),
+ * so a failed Samsara read never opens a case from a lamp that may have gone dark since. Like the tire detector it
+ * runs after the desk's own work and never fails it; a detector that throws is logged and counted (`failed`,
+ * D-RW66). It ships off three ways (`repairs/detector.ts`): `repairs_cases` has no settings row, so it is in Shadow;
+ * `roadrepair` is off; and below `act` it writes nothing. While off it costs one settings read per org per pass.
  */
-async function detectRepairCases(admin: SupabaseClient, orgId: string, now: Date): Promise<WarningDeskResult["repairCases"]> {
+async function detectRepairCases(admin: SupabaseClient, orgId: string, now: Date, sync: WarningsSyncResult): Promise<WarningDeskResult["repairCases"]> {
   const store = supabaseOpsStore(admin);
-  const guarded = async <T>(what: string, run: () => Promise<T>): Promise<T | null> => {
+  // RW-R1t: the tire hand-offs ride the same pass — the TPMS poll folds episodes on the same five minutes, and the
+  // trailers' standing is a daily fact the door dedups by its streak key (D-RW42). R#7: the signal detector reads
+  // only the kinds whose source this pass collected cleanly (`collectedSources`).
+  return runRepairDetectors(orgId, {
+    signal: () => detectRepairSignals(repairsDetectorReaders(admin, store), orgId, collectedSources(sync)),
+    tire: () => detectTireHandoffs(repairsTireReaders(admin, store), orgId, now),
+  });
+}
+
+/**
+ * RW-R3 (MAIN, 2026-12-11): start the road worker's runs over the org's open breakdown cases, right after the
+ * detectors that open and update them, so a case a lamp opened this pass gets its run this pass. Nothing while
+ * `roadrepair` is off (`startRepairsRunsForOrg`'s own gate, D-RW18); one run per case version (`startRepairsRuns`).
+ * Like the detectors it never fails the desk's pass.
+ */
+async function startRepairRuns(admin: SupabaseClient, orgId: string): Promise<number | null> {
+  try {
+    return (await startRepairsRunsForOrg(admin, supabaseOpsStore(admin), orgId)).started;
+  } catch (e) {
+    console.error(`[warning-desk] repairs run start failed for org ${orgId}:`, e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
+/**
+ * Each detector fails alone (T1#1): one that throws is logged, its result is null, the other still runs, and the pass
+ * goes on. `failed` counts them for D-RW66's alarm.
+ */
+export async function runRepairDetectors(
+  orgId: string,
+  run: { signal: () => Promise<RepairsDetectorResult>; tire: () => Promise<TireDetectorResult> },
+): Promise<WarningDeskResult["repairCases"]> {
+  const guarded = async <T>(what: string, go: () => Promise<T>): Promise<T | null> => {
     try {
-      return await run();
+      return await go();
     } catch (e) {
       console.error(`[warning-desk] repairs ${what} detector failed for org ${orgId}:`, e instanceof Error ? e.message : e);
       return null;
     }
   };
-  // RW-R1t: the tire hand-offs ride the same pass — the TPMS poll folds episodes on the same five minutes, and the
-  // trailers' standing is a daily fact the door dedups by its streak key (D-RW42). Each detector fails alone.
-  return {
-    signals: await guarded("signal", () => detectRepairSignals(repairsDetectorReaders(admin, store), orgId)),
-    tires: await guarded("tire", () => detectTireHandoffs(repairsTireReaders(admin, store), orgId, now)),
-  };
+  const signals = await guarded("signal", run.signal);
+  const tires = await guarded("tire", run.tire);
+  const signal = signals === null ? 1 : 0;
+  const tire = tires === null ? 1 : 0;
+  // D-RW66: ONE JSON line per pass with a failure — the CloudWatch metric filter in
+  // infra/server/cloudwatch/repair-detectors.sh counts it. Written only on a failure: a clean pass writes nothing, and
+  // the alarm treats no data as fine (the desk's own dead-man is the job ledger's, not this alarm's).
+  if (signal + tire > 0) console.log(JSON.stringify({ opsMetric: "repairDetector", orgId, failed: signal + tire, signal, tire }));
+  return { signals, tires, failed: signal + tire };
+}
+
+/**
+ * The warning sources this pass's sync read without an error (R#7): a source it never ran (its desk rule is off)
+ * or one that failed leaves its stored `still_active` rows as old as its last good read. `not due` (HOS's own
+ * interval) still counts as collected — the source is current by its own cadence.
+ */
+export function collectedSources(sync: WarningsSyncResult): ReadonlySet<WarningSource> {
+  const out = new Set<WarningSource>();
+  for (const [source, r] of Object.entries(sync) as [WarningSource, NonNullable<WarningsSyncResult[WarningSource]>][]) {
+    if (!r.error && (r.skipped === undefined || r.skipped === "not due")) out.add(source);
+  }
+  return out;
 }
 
 /** One org's pass: rules → collect → evaluate. A collector failure still evaluates what was collected. */
@@ -150,13 +204,14 @@ export async function runWarningDesk(admin: SupabaseClient, env: Env, orgId: str
   }
 
   const tireRuns = await detectTireRuns(admin, orgId, now);
-  const repairCases = await detectRepairCases(admin, orgId, now);
+  const repairCases = await detectRepairCases(admin, orgId, now, sync);
+  const repairRuns = await startRepairRuns(admin, orgId);
 
   if (syncError) {
     const err = new Error(`${syncError.message} (evaluated: ${evaluate.opened} opened, ${evaluate.refreshed} refreshed)`);
     throw err;
   }
-  return { sync, evaluate, rang, tireRuns, repairCases };
+  return { sync, evaluate, rang, tireRuns, repairCases, repairRuns };
 }
 
 /** The tick, in-process or queued, through the jobs ledger like every Samsara tier (one run per org at a time). */

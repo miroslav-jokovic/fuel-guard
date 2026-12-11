@@ -47,7 +47,7 @@ describe("the executors", () => {
     priority: "LOW",
     repairPriorityClass: "NON_SCHEDULED",
     startedAt: "2026-12-01T12:00:00Z",
-    fleetpal: { workOrderId: null, purchaseOrderId: null, invoiceId: null, jobIds: {} },
+    fleetpal: { workOrderId: null, purchaseOrderId: null, invoiceId: null, jobIds: {}, workOrderFromDraft: null },
     ...over,
   });
   const deps = (
@@ -68,6 +68,7 @@ describe("the executors", () => {
       read: async (org, id) => (org === ORG && id === ID ? full(status, o.order) : null),
       readApproval: async (org, id) => (org === ORG && id === ID ? { approvedBy: APPROVER, version, recordedByRun: 0 } : null),
       recordFleetpalIds: async () => { throw new Error("Shadow must not record"); },
+      recordCompleted: async () => { throw new Error("Shadow must not record"); },
     },
     billFiles: { read: async () => (o.file === false ? null : { bytes: new Uint8Array([1]), filename: "f", contentType: "application/pdf" }) },
     writerFor: async () => (connected ? ({} as never) : null),
@@ -116,8 +117,24 @@ describe("the executors", () => {
   });
 
   it("asks only what is still to write: a recorded work order needs no unit, shop or order fields again", async () => {
-    const d = deps("in_fleetpal", true, 4, { units: [], shops: [], order: { priority: null, fleetpal: { workOrderId: "WO1", purchaseOrderId: null, invoiceId: null, jobIds: { "0": "J1" } } } });
+    const d = deps("in_fleetpal", true, 4, { units: [], shops: [], order: { priority: null, fleetpal: { workOrderId: "WO1", purchaseOrderId: null, invoiceId: null, jobIds: { "0": "J1" }, workOrderFromDraft: null } } });
     expect(await call(d)).toBeNull();
+  });
+
+  // D-RW52: an order drafted with the office's work order records that id at draft, so the branch above would skip
+  // the unit — but the write still reads it to check the office's work order is on this order's unit.
+  const office = (wo: string | null) => ({ fleetpal: { workOrderId: wo, purchaseOrderId: null, invoiceId: null, jobIds: {}, workOrderFromDraft: "WOOFFICE" } });
+  it.each([
+    ["an office work order whose unit 360 cannot match", { units: [], order: office("WOOFFICE") }, "unit_not_in_fleetpal"],
+    ["an order recording another work order than its draft named", { order: office("WOOTHER") }, "office_work_order_mismatch: the order records WOOTHER, the draft named WOOFFICE"],
+  ] as const)("Shadow refuses %s exactly as the write does, before FleetPal (D-RW52)", async (_what, o, reason) => {
+    const d = deps("approved", true, 4, o as Parameters<typeof deps>[3]);
+    expect(await call(d)).toBe(reason);
+    expect(await runFleetpalWrite(d, "fleetpal.open_work_order", { orgId: ORG, request: REQ })).toEqual({ kind: "refused", reason });
+  });
+
+  it("an office work order needs no shop and no order fields: nothing is created on it (D-RW52)", async () => {
+    expect(await call(deps("approved", true, 4, { shops: [], order: { priority: null, ...office("WOOFFICE") } }))).toBeNull();
   });
 });
 

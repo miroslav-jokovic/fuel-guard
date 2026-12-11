@@ -103,7 +103,7 @@ const openCatchup = () => { catchupMounted.value = true; catchupOpen.value = tru
 </script>
 
 <template>
-  <section class="flex h-full min-h-0 flex-1 flex-col bg-surface" :aria-label="title">
+  <section class="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-surface" :aria-label="title">
     <ChatStageHeader
       :title="title"
       :subtitle="subtitle"

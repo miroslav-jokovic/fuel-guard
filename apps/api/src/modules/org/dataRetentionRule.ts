@@ -15,6 +15,14 @@ export interface RetentionRule {
   orgScoped: boolean;
   /** Extra filter, e.g. jobs: only finished runs. Column → value-list (IN). */
   onlyWhenIn?: { column: string; values: string[] };
+  /**
+   * A row past `keepDays` breaks a promise — a source's terms, an owner's ruling — and does not only take space
+   * (DISPATCH-WORKERS-PLAN D-DSW75: "a purge that falls behind is a breach of the source's terms, not only
+   * bloat"). Such a table is not held to the per-run cap that lets every other backlog converge over days: the
+   * run drains it until nothing is past the cutoff or its time budget ends (dataRetention.ts), and its oldest row
+   * is published on `/api/version` and paged on when older than the window allows (retentionHealth.ts).
+   */
+  mustKeepUp?: true;
   /** Why this retention is safe — the policy rationale, kept next to the number. */
   why: string;
 }

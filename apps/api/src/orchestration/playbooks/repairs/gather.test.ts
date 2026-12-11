@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { BreakdownDetail } from "@silvicom/shared";
 import { loadEnv } from "../../../env.js";
 import { createSupabaseRecorder, expectOrgScoped } from "../../../testing/supabaseRecorder.js";
-import { gatherRepairsFacts, repairsGatherReaders, type RepairsGatherDeps } from "./gather.js";
+import type { ShopSearchInput, ShopSearchResult } from "../../../modules/roadrepair/index.js";
+import { componentQueries, gatherRepairsFacts, repairsGatherReaders, type RepairsGatherDeps } from "./gather.js";
 
 // RW-R2 (D-RW12): one case's research facts, read from the owners' existing readers. What this pins: a truck's
 // facts come from its own readers, a trailer's truck-bound facts are its HAULING truck's (McLeod's load, D-RW57) or
@@ -29,9 +30,22 @@ const theCase = (over: Partial<BreakdownDetail> = {}): BreakdownDetail => ({
   ...over,
 });
 
+// RW-R4: repair search's answer, as `findRepairShops` gives it, for whatever the gather asked.
+const searchResult = (input: ShopSearchInput): ShopSearchResult => ({
+  chip: input.chip, unit: input.unit, origin: { ...input.position, ageMinutes: 0, stale: false }, radiusMiles: 25, widest: false,
+  candidates: [{ rank: 1, group: "used_before", earnedGroup: "used_before", shopId: "shop-1", overtureId: null, fleetpalLocationId: "fp-1", name: "Loves", kinds: ["shop"],
+    phoneE164: null, address: { street: null, city: null, region: null, zip: null }, lat: 0, lng: 0, precision: "exact", distanceMiles: 3.14159,
+    reasons: [{ code: "used", text: "Used before" }, { code: "a", text: "A" }, { code: "b", text: "B" }, { code: "c", text: "C" }], facts: [] }],
+  questions: [], excluded: { blocked: 0, closed: 0, cannotDo: 0, cannotReach: 0, unsupported: 0 },
+  sources: { overtureRelease: null, overtureAsOf: null, overtureUnavailable: false, repairCodesUnavailable: false },
+});
+
 function fake(over: Partial<RepairsGatherDeps> = {}): RepairsGatherDeps {
   return {
     readCase: async () => theCase(),
+    searchComponents: async () => [],
+    searchShops: async (_o, input) => searchResult(input),
+    readShopPlace: async (_o, shopId) => ({ shopId, name: "Loves", where: "Loves, 100 Main St, Joliet, IL 60431", phoneE164: null }),
     readHaulingTruck: async () => null,
     readTruck: async () => ({ unitNumber: "101", driver: { id: "drv-1", name: "A. Driver" }, odometerMiles: 412000 }),
     readPosition: async () => ({ lat: 41.5, lng: -88.1, place: "Joliet, IL", speedMph: 0, engine: "Off", sampledAt: "2026-12-08T17:59:30.000Z" }),
@@ -127,5 +141,47 @@ describe("repairs research gather (RW-R2)", () => {
     expect(f.repairs).toEqual({ unknownWhy: "FleetPal holds no unit matched to this one" });
     // `organizations` is read by its own id (the org), not `org_id`.
     expectOrgScoped(rec, ORG, { exempt: ["organizations"] });
+  });
+
+  it("RW-R3b: FleetPal's components are searched with the case's OWN words, merged by id; no key or no words say so", async () => {
+    const asked: string[] = [];
+    const dvirCase = () => ({ ...theCase(), events: [{ id: "e1", kind: "opened", fromStatus: null, toStatus: "open", actorId: null, policy: "policy:repairs", at: "2026-12-08T17:00:00.000Z",
+      payload: { opened_from: "dvir", signal: { facts: { defect: "  Air   leak at gladhands " } } } }] }) as never;
+    const f = (await gatherRepairsFacts(fake({ readCase: async () => dvirCase(), searchComponents: async (_o, q) => { asked.push(q); return [{ id: "c-1", code: "013", description: "Air brake hose" }]; } }), ORG, CASE, NOW))!;
+    expect(asked).toEqual(["Air leak at gladhands"]);
+    expect(f.components).toEqual({ searched: ["Air leak at gladhands"], choices: [{ id: "c-1", code: "013", description: "Air brake hose" }] });
+    const noKey = (await gatherRepairsFacts(fake({ readCase: async () => dvirCase(), searchComponents: async () => null }), ORG, CASE, NOW))!;
+    expect(noKey.components).toMatchObject({ unknownWhy: expect.stringContaining("no FleetPal key") });
+    const down = (await gatherRepairsFacts(fake({ readCase: async () => dvirCase(), searchComponents: async () => { throw new Error("503"); } }), ORG, CASE, NOW))!;
+    expect(down.components).toMatchObject({ unknownWhy: expect.stringContaining("could not be read just now (503)") });
+    expect(componentQueries({ ...theCase(), events: [] } as never)).toEqual([]);
+  });
+
+  it("RW-R4: shops are searched at this turn's position for the case's problem; the list keeps what a pick needs", async () => {
+    const asked: ShopSearchInput[] = [];
+    const f = (await gatherRepairsFacts(fake({ readCase: async () => theCase({ problemChips: ["tire"], canMove: false }), searchShops: async (_o, i) => (asked.push(i), searchResult(i)) }), ORG, CASE, NOW))!;
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatchObject({ chip: "tire", canMove: false, unit: { kind: "truck", id: TRUCK } });
+    expect(f.shops).toMatchObject({ chip: "tire", chipFrom: "case", candidates: [{ shopId: "shop-1", fleetpalLocationId: "fp-1", reasons: ["Used before", "A", "B"] }] });
+  });
+
+  it("RW-R4: no position and no located case searches nothing and says so; a failed search is not known, never the turn's failure", async () => {
+    let calls = 0;
+    const none = (await gatherRepairsFacts(fake({ readPosition: async () => null, searchShops: async (_o, i) => (calls++, searchResult(i)) }), ORG, CASE, NOW))!;
+    expect(calls).toBe(0);
+    expect(none.shops).toMatchObject({ unknownWhy: expect.stringContaining("where the unit is is not known") });
+    const down = (await gatherRepairsFacts(fake({ searchShops: async () => { throw new Error("timeout"); } }), ORG, CASE, NOW))!;
+    expect(down.shops).toMatchObject({ unknownWhy: expect.stringContaining("shop search could not be read just now (timeout)") });
+  });
+
+  it("RW-R4 (D-RW78): a chosen shop's case reads the chosen shop for the driver, and searches neither components nor shops", async () => {
+    let searches = 0;
+    const counted = { searchShops: async (_o: string, i: ShopSearchInput) => (searches++, searchResult(i)), searchComponents: async () => (searches++, []) };
+    const f = (await gatherRepairsFacts(fake({ ...counted, readCase: async () => theCase({ status: "shop_chosen", chosenShopId: "shop-1" }) }), ORG, CASE, NOW))!;
+    expect(searches).toBe(0);
+    expect(f.chosenShop).toEqual({ shopId: "shop-1", name: "Loves", where: "Loves, 100 Main St, Joliet, IL 60431", phoneE164: null });
+    expect(f.shops).toBeUndefined();
+    const gone = (await gatherRepairsFacts(fake({ readShopPlace: async () => null, readCase: async () => theCase({ status: "shop_chosen", chosenShopId: "shop-9" }) }), ORG, CASE, NOW))!;
+    expect(gone.chosenShop).toMatchObject({ unknownWhy: expect.stringContaining("not on this company's list") });
   });
 });

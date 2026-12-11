@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createSupabaseRecorder, expectOrgScoped } from "../../../testing/supabaseRecorder.js";
 import { testEnv } from "../../../testing/testEnv.js";
 import type { BillArrival } from "../../broker-mail/index.js";
-import { openRepairBillRun, REPAIR_BILL_MAIL_FN } from "./billMails.js";
+import { openRepairBillRun, REFUSED_BILL_MAIL_FN, REPAIR_BILL_MAIL_FN } from "./billMails.js";
 import { readBillBytes } from "./billBytes.js";
 import { runBillIntake } from "./billIntakeScheduler.js";
 import { createHash } from "node:crypto";
@@ -13,7 +13,7 @@ const SHA = "a".repeat(64);
 const env = testEnv();
 const arrival = (over: Partial<BillArrival> = {}): BillArrival => ({
   orgId: ORG, mailbox: "shop@example.test", internetMessageId: "<m1@example.test>", receivedAt: "2026-12-01T15:00:00Z",
-  fileName: "bill.pdf", contentType: "application/pdf", sizeBytes: 5, sha256: SHA, sourceId: "src-dispatched", ...over,
+  fileName: "bill.pdf", contentType: "application/pdf", sizeBytes: 5, sha256: SHA, ...over,
 });
 
 describe("openRepairBillRun (RW-B3)", () => {
@@ -46,6 +46,33 @@ describe("openRepairBillRun (RW-B3)", () => {
     const rec = createSupabaseRecorder({ tables: { document_sources: [] } });
     const out = await openRepairBillRun(rec.client, env, arrival());
     expect(out.ok).toBe(false);
+    expect(!out.ok && out.error).toMatch(/^intake_pending/);
+    expect(rec.rpcs()).toEqual([]);
+  });
+
+  it("a file intake refused is recorded with its refusal and no source, so the mover purges it and a person gets it (B#2)", async () => {
+    const rec = createSupabaseRecorder({
+      tables: { document_sources: [], jobs: [{ stats: { outcome: "refused", refusal: "too_small" } }] },
+      rpc: { [REFUSED_BILL_MAIL_FN]: [{ id: "bm-9", state: "received", duplicate_of: null, created: true }] },
+    });
+    expect(await openRepairBillRun(rec.client, env, arrival({ fileName: "logo.png" }))).toEqual({ ok: true });
+    expect(rec.rpcs()).toEqual([{
+      fn: REFUSED_BILL_MAIL_FN,
+      args: {
+        p_org: ORG, p_mailbox: "shop@example.test", p_internet_message_id: "<m1@example.test>", p_received_at: "2026-12-01T15:00:00Z",
+        p_file_name: "logo.png", p_file_sha256: SHA, p_intake_refusal: "too_small",
+      },
+    }]);
+    // Intake's jobs are read from when the mail arrived, by these bytes, on this org only.
+    expect(rec.forTable("jobs")[0]!.filters()).toEqual(expect.arrayContaining([
+      { col: "created_at", val: "2026-12-01T15:00:00Z" }, { col: "payload->>sha256", val: SHA },
+    ]));
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("an intake still running is intake_pending, not a refusal", async () => {
+    const rec = createSupabaseRecorder({ tables: { document_sources: [], jobs: [] } });
+    const out = await openRepairBillRun(rec.client, env, arrival());
     expect(!out.ok && out.error).toMatch(/^intake_pending/);
     expect(rec.rpcs()).toEqual([]);
   });

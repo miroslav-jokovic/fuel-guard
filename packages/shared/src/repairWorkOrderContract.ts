@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { recordId } from "./recordId.js";
+import type { OpsRunState } from "./ops/runState.js";
+import type { OpsRunTimeline } from "./ops/runTimeline.js";
 
 /**
  * The 360 repair work order (REPAIR-WORKER-PLAN D-RW24, RW-W2) — drafted in 360 by the `repair_bills` worker
@@ -208,8 +210,38 @@ export interface RepairWorkOrderDto {
   approvedAt: string | null;
   approvedBy: string | null;
   fleetpalWorkOrderId: string | null;
+  /**
+   * The newest `repair_work_orders` run on an `approved` or `in_fleetpal` order (D-RW66), null on any other order or
+   * when none has started. A run that ended without carrying the order puts it under "Stuck — not in FleetPal".
+   */
+  fleetpalRun: RepairWorkOrderRunDto | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/** One order's newest worker run, as ops' `readLatestRunsBySubject` reads it (D-RW66). */
+export interface RepairWorkOrderRunDto {
+  runId: string;
+  state: OpsRunState;
+  /** Why it ended `held`, `failed` or `cancelled`; null while open or once resolved. */
+  reason: string | null;
+  updatedAt: string;
+}
+
+/**
+ * The run states that leave an order the worker was to carry to FleetPal NOT carried (D-RW66): it gave up (`held`), it
+ * broke (`failed`), or a switch or a person stopped it (`cancelled`). An open run is still working; a `resolved` one
+ * carried it.
+ */
+export const REPAIR_WORK_ORDER_STUCK_RUN_STATES: readonly OpsRunState[] = ["held", "failed", "cancelled"];
+export const isRepairWorkOrderStuck = (o: Pick<RepairWorkOrderDto, "status" | "fleetpalRun">): boolean =>
+  (o.status === "approved" || o.status === "in_fleetpal") && !!o.fleetpalRun && REPAIR_WORK_ORDER_STUCK_RUN_STATES.includes(o.fleetpalRun.state);
+
+/** `GET /api/maintenance/repair-work-orders/:id/run` — that order's own newest run, read-only (D-RW66 (c)). */
+export interface RepairWorkOrderRunResponse {
+  timeline: OpsRunTimeline;
+  /** The playbook's own words for its holds (`repairWorkOrdersPlaybook.holdLabels`). */
+  holdLabels: Record<string, string>;
 }
 
 export interface RepairWorkOrderListResponse {
@@ -224,3 +256,62 @@ export function repairWorkOrderAskedAmount(o: Pick<RepairWorkOrderDto, "estimate
   const figures = [o.estimate, o.bill?.amount ?? null].filter((n): n is number => n != null);
   return figures.length ? Math.max(...figures) : null;
 }
+
+/**
+ * What a draft still lacks before it can be submitted for approval — 0737's `repair_wo_assert_whole`, check for check,
+ * in the order it checks them. Empty = whole, and `submitted` will not refuse it RW004 (audit W#7, MAIN's answer Q6 of
+ * 2026-12-10: the "Needs details" group names what is missing). `components` counts the lines without a VMRS component:
+ * that is almost always why a worker's draft stops here (lane B's pick missed, D-RW10), and 360 cannot choose one yet
+ * (lane F's live `searchComponents`, never stored, D-FP8), so the screen says how many and does not pretend it can.
+ */
+export type RepairWorkOrderGap = { kind: "place" } | { kind: "jobLines" } | { kind: "components"; lines: number } | { kind: "amount" };
+export function repairWorkOrderGaps(
+  o: Pick<RepairWorkOrderDto, "workPlace" | "jobLines" | "estimate" | "bill">,
+): RepairWorkOrderGap[] {
+  const gaps: RepairWorkOrderGap[] = [];
+  if (!o.workPlace) gaps.push({ kind: "place" });
+  if (o.jobLines.length === 0) gaps.push({ kind: "jobLines" });
+  const without = o.jobLines.filter((l) => !l.componentFleetpalId).length;
+  if (without > 0) gaps.push({ kind: "components", lines: without });
+  if (o.estimate == null && o.bill == null) gaps.push({ kind: "amount" });
+  return gaps;
+}
+
+/**
+ * `GET /api/maintenance/repair-work-orders/stores?q=` — the store picker of a draft's "Where" (W#7). The account holds
+ * ~2,740 repair stores (2026-11-30), too many to send a picker whole, so the API searches them: every word of `q`
+ * must appear in the store's name, its vendor's name, its city or its state. Archived stores are left out (a new
+ * repair is never sent to one; `checkRepairStore` refuses it).
+ */
+export const REPAIR_STORE_SEARCH_LIMIT = 20;
+export const repairStoreSearchQuerySchema = z.object({ q: z.string().trim().min(2, "Type at least two letters").max(100) });
+export interface RepairStoreSearchResponse {
+  stores: RepairVendorPlaceDto[];
+}
+
+/**
+ * `GET /api/maintenance/repair-work-orders/can-wait` — "Can wait — FleetPal issue" on Open work orders (REPAIR-WORKER-
+ * PLAN D-RW56): the FleetPal issues the road worker proposed on a breakdown that can wait for the shop, which a person
+ * approves before lane F's executor writes one to FleetPal (D-RW55). Read from roadrepair's own reader
+ * (`readProposedBreakdownIssues`, 0753's rule read back), never restated here. The words are exactly what FleetPal
+ * will get (R#5); `component` is FleetPal's VMRS component id, shown as the id: 360 reads no component names until lane
+ * F's `searchComponents` lands (the same wait as the draft's component picker, W#6).
+ * `POST …/can-wait/:breakdownId/approve` names the case's version the person saw (0753 locks it; BD002 otherwise).
+ */
+export const REPAIR_ISSUE_PRIORITIES = ["CRITICAL", "HIGH", "MEDIUM", "LOW"] as const;
+export interface RepairCanWaitIssueDto {
+  breakdownId: string;
+  version: number;
+  unit: RepairWorkOrderDto["unit"];
+  name: string;
+  description: string;
+  /** 0753 keeps it to `REPAIR_ISSUE_PRIORITIES`; a string here so an older row still reads. */
+  priority: string;
+  component: string;
+  proposedAt: string;
+}
+export interface RepairCanWaitListResponse {
+  issues: RepairCanWaitIssueDto[];
+}
+export const repairCanWaitApproveSchema = repairWorkOrderApproveSchema;
+export type RepairCanWaitApprove = RepairWorkOrderApprove;

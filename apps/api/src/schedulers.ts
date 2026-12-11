@@ -10,6 +10,7 @@ import { startWarningDeskScheduler } from "./orchestration/warningDesk.js";
 import { repairBillOrgsOn, startRepairSweeps } from "./orchestration/repairSweeps.js";
 import { startBillIntakeScheduler } from "./modules/fleetpal/index.js";
 import { startIdleTextsScheduler } from "./orchestration/idleTexts.js";
+import { startTrainingHeldTextsScheduler } from "./orchestration/trainingHeldTexts.js";
 import { startFollowUpLadder, startOpsBriefings, startOrchestrator } from "./orchestration/opsRegistry.js";
 import { startEfsIngestScheduler } from "./modules/efs/services/efsIngestScheduler.js";
 import { startEfsCardSyncScheduler } from "./modules/efs/services/efsCardSyncScheduler.js";
@@ -35,7 +36,7 @@ import { startFmcsaFeedScheduler } from "./modules/inspections/index.js";
 import { startTollGpsScheduler } from "./modules/tolls/index.js";
 import { startLumperReminderScheduler, startMcleodRelinkScheduler } from "./modules/mcleod/index.js";
 import { startAdsDailyBrief, startAdsInsights, startAdsLeadsBackfill, startAdsOrchestrator, startAdsOutcomeFeed, startAdsReconcile } from "./modules/ads/index.js";
-import { startBrokerMailTextScheduler } from "./modules/broker-mail/index.js";
+import { startBrokerMailReadScheduler, startBrokerMailTextScheduler } from "./modules/broker-mail/index.js";
 import { startInprocessJobDrain } from "./queue/inprocessDrain.js";
 import type { SchedulerLane } from "./schedulerLanes.js";
 import {
@@ -105,6 +106,8 @@ export const SCHEDULERS: readonly ScheduledTask[] = [
   { name: "overture", lane: "general", start: startOvertureScheduler }, // RW-S1a (REPAIR-SEARCH RS4): daily, load a newer monthly Overture extract from its GitHub release; OFF unless OVERTURE_LOAD_HOURS
   { name: "api-token-expiry", lane: "general", start: startApiTokenExpiryScheduler }, // INTEGRATION-API-PLAN D-API20: hourly, an API token 30/7/1 day(s) from expiry (or just expired) notifies its creator and the admins; deduped per threshold
   { name: "broker-mail-texts", lane: "mail", start: startBrokerMailTextScheduler }, // BROKER-MAIL-READER-PLAN P3: minute tick + its own text drain; texts OFF until an admin switches them on
+  { name: "broker-mail-read", lane: "mail", start: startBrokerMailReadScheduler }, // BROKER-MAIL-WORKER-PLAN BMW-4: every minute, the AI reads each load email with stored text (asks, urgency, references); OFF unless BROKER_MAIL_READING, Shadow: nothing shows it yet
+  { name: "training-held-texts", lane: "general", start: startTrainingHeldTextsScheduler }, // 0769: every 2 min, training texts held for texting hours go when the window opens at the person's truck
   { name: "sms-outbox", lane: "general", start: startSmsOutboxScheduler }, // A-11/C2d: five-minutely drain of texts queued for their recipient's civil hours
   { name: "board-eta-recorder", lane: "general", start: startBoardEtaRecorder }, // DB7: hourly sample of the dispatch board's ETAs, scored later against arrivals
   { name: "home-time", lane: "general", start: startHomeTimeScheduler }, // HOME-TIME D-HT13: every 15 min, ends finished home time and sends its three alerts

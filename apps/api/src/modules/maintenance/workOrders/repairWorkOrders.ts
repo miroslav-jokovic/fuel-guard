@@ -14,6 +14,7 @@ import {
 import { labelOf, memberLabels } from "../../../lib/memberLabels.js";
 import { readRepairVendorLocations, type RepairVendorLocation } from "../../fleetpal/index.js";
 import { getEquipmentIdentities } from "../../roster/index.js";
+import { readOrderRuns } from "./orderRuns.js";
 
 /**
  * The 360 repair work order's service (REPAIR-WORKER-PLAN D-RW24, RW-W2): the list the Open work orders page
@@ -49,7 +50,7 @@ export interface RepairWorkOrderRefusal {
 export const isRepairWorkOrderRefusal = (v: unknown): v is RepairWorkOrderRefusal =>
   !!v && typeof v === "object" && (v as { refused?: unknown }).refused === true;
 
-const refuse = (code: RepairWorkOrderRefusalCode, message: string): RepairWorkOrderRefusal => ({ refused: true, code, message });
+export const refuse = (code: RepairWorkOrderRefusalCode, message: string): RepairWorkOrderRefusal => ({ refused: true, code, message });
 
 /** 0737's SQLSTATEs, in the API's words. Anything else is a fault, thrown for the route's 500. */
 const SQLSTATE_CODES: Record<string, RepairWorkOrderRefusalCode> = {
@@ -149,23 +150,16 @@ export async function listRepairWorkOrders(admin: SupabaseClient, orgId: string)
   return toDtos(admin, orgId, [...(waiting.data ?? []), ...(inFleetpal.data ?? [])] as unknown as Row[]);
 }
 
-/** One order of this org, or null — what lane F's executor reads before it writes FleetPal. */
-export async function getRepairWorkOrder(admin: SupabaseClient, orgId: string, id: string): Promise<RepairWorkOrderDto | null> {
-  const { data, error } = await admin.from("repair_work_orders").select(COLUMNS).eq("org_id", orgId).eq("id", id).maybeSingle();
-  if (error) throw new Error(`read repair_work_orders: ${error.message}`);
-  if (!data) return null;
-  return (await toDtos(admin, orgId, [data as unknown as Row]))[0] ?? null;
-}
-
 async function toDtos(admin: SupabaseClient, orgId: string, rows: readonly Row[]): Promise<RepairWorkOrderDto[]> {
   if (rows.length === 0) return [];
   const truckIds = rows.flatMap((r) => (r.vehicle_id ? [r.vehicle_id] : []));
   const trailerIds = rows.flatMap((r) => (r.trailer_id ? [r.trailer_id] : []));
-  const [trucks, trailers, stores, people] = await Promise.all([
+  const [trucks, trailers, stores, people, runs] = await Promise.all([
     getEquipmentIdentities(admin, orgId, "tractor", truckIds),
     getEquipmentIdentities(admin, orgId, "trailer", trailerIds),
     rows.some((r) => r.fleetpal_vendor_location_id) ? readRepairVendorLocations(admin, orgId) : Promise.resolve([]),
     memberLabels(admin, orgId, rows.flatMap((r) => [r.drafted_by_user, r.approved_by]).filter((id): id is string => !!id)),
+    readOrderRuns(admin, orgId, rows),
   ]);
   const unitNumber = (map: typeof trucks, id: string | null) => (id && map instanceof Map ? (map.get(id)?.unitNumber ?? null) : null);
   const store = new Map(stores.map((s) => [s.fleetpalId, s]));
@@ -209,6 +203,7 @@ async function toDtos(admin: SupabaseClient, orgId: string, rows: readonly Row[]
       approvedAt: r.approved_at,
       approvedBy: r.approved_by ? labelOf(people.get(r.approved_by)) : null,
       fleetpalWorkOrderId: r.fleetpal_work_order_id,
+      fleetpalRun: runs.get(r.id) ?? null,
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     };
@@ -303,7 +298,7 @@ export async function draftRepairWorkOrder(
  * (RW-W5 log, open item 1), not routed around here.
  */
 /** 0737's "live" for a bill's unique index: every status but the two that release it. */
-const LIVE_STATUSES = REPAIR_WORK_ORDER_STATUSES.filter((s) => s !== "rejected" && s !== "cancelled");
+export const LIVE_STATUSES = REPAIR_WORK_ORDER_STATUSES.filter((s) => s !== "rejected" && s !== "cancelled");
 
 async function liveOrderForBreakdown(admin: SupabaseClient, orgId: string, breakdownId: string): Promise<string | null> {
   const { data, error } = await admin
@@ -318,9 +313,10 @@ async function liveOrderForBreakdown(admin: SupabaseClient, orgId: string, break
   return (data as Array<{ id: string }> | null)?.[0]?.id ?? null;
 }
 
-type Moved = { id: string; status: RepairWorkOrderStatus; version: number };
+export type Moved = { id: string; status: RepairWorkOrderStatus; version: number };
 
-async function act(
+/** 0737's one door for every move after the draft; exported for this folder's other writers, not from the module. */
+export async function act(
   admin: SupabaseClient,
   orgId: string,
   by: RepairActor,

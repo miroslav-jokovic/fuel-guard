@@ -16,6 +16,7 @@ import { AppDateTimeField } from "@silvicom/ui";
  * The data hooks are stubbed: the API's own tests (`workOrders/routes.test.ts`) pin the wire.
  */
 const edits = vi.hoisted(() => [] as unknown[]);
+const acts = vi.hoisted(() => ({ submit: [] as unknown[], cancel: [] as unknown[], note: [] as unknown[] }));
 vi.mock("@/features/maintenance/useRepairWorkOrders", () => {
   const write = (sink?: unknown[]) => ({ mutateAsync: vi.fn(async (v: unknown) => { sink?.push(v); return {}; }) });
   return {
@@ -23,8 +24,27 @@ vi.mock("@/features/maintenance/useRepairWorkOrders", () => {
     useApproveRepairWorkOrder: () => write(),
     useRejectRepairWorkOrder: () => write(),
     useEditRepairWorkOrder: () => write(edits),
+    useSubmitRepairWorkOrder: () => write(acts.submit),
+    useCancelRepairWorkOrder: () => write(acts.cancel),
+    useNoteRepairWorkOrder: () => write(acts.note),
   };
 });
+// The picker's search is its own (`RepairStorePicker.vue`); here it only hands back the store a person chose.
+vi.mock("@/features/maintenance/RepairStorePicker.vue", () => ({
+  default: defineComponent({
+    props: { modelValue: Object, id: String },
+    emits: ["update:modelValue"],
+    setup: (_p, { emit }) => () =>
+      h("button", { "data-test": "pick-store", type: "button", onClick: () => emit("update:modelValue", { fleetpalId: "fp-loc-1", name: "Interstate Tire 14", vendorName: "Interstate Tire", city: "Joliet", state: "IL" }) }, "pick"),
+  }),
+}));
+vi.mock("@/features/maintenance/RepairComponentPicker.vue", () => ({
+  default: defineComponent({
+    props: { modelValue: String, id: String },
+    emits: ["update:modelValue"],
+    setup: (_p, { emit }) => () => h("button", { "data-test": "pick-component", type: "button", onClick: () => emit("update:modelValue", "cmp-9") }, "pick part"),
+  }),
+}));
 vi.mock("@/composables/useOrgTimezone", () => ({ useOrgTimezone: () => ({ zone: computed(() => "America/Chicago") }) }));
 vi.mock("@/components/SlideOver.vue", () => ({
   default: defineComponent({
@@ -56,6 +76,7 @@ const order = (o: Partial<RepairWorkOrderDto> = {}): RepairWorkOrderDto => ({
   approvedAt: null,
   approvedBy: null,
   fleetpalWorkOrderId: null,
+  fleetpalRun: null,
   createdAt: "2026-12-08T15:00:00.000Z",
   updatedAt: "2026-12-08T15:00:00.000Z",
   ...o,
@@ -86,5 +107,70 @@ describe("RepairWorkOrderDrawer — FleetPal's three fields (D-RW33)", () => {
     await w.find("form#rwo-edit").trigger("submit");
     await flushPromises();
     expect(edits.at(-1)).toMatchObject({ edit: { version: 3, priority: "HIGH", repairPriorityClass: "EMERGENCY", started: "2026-12-08T20:30:00.000Z" } });
+  });
+});
+
+describe("RepairWorkOrderDrawer — a draft that needs details (audit W#7)", () => {
+  const unfinished = () =>
+    order({
+      status: "draft",
+      workPlace: null,
+      jobLines: [
+        { componentFleetpalId: null, description: "Brake chamber", amount: null },
+        { componentFleetpalId: "cmp-2", description: "Air line", amount: null },
+      ],
+      estimate: null,
+    });
+
+  it("names what is missing and holds Send for approval until nothing is", () => {
+    const w = mountWith(unfinished());
+    expect(w.text()).toContain("To send it for approval, it still needs where the work is done, the part for 1 repair and an estimate.");
+    expect(button(w, "Send for approval").attributes("disabled")).toBeDefined();
+    expect(w.findAll("button").some((b) => b.text() === "Approve"), "a draft is not approved from here").toBe(false);
+  });
+
+  it("when only a part is missing, points at Edit, and Edit's picker fills it in the line it saves (W#6)", async () => {
+    const w = mountWith(order({ status: "draft", jobLines: [{ componentFleetpalId: null, description: "Brake chamber", amount: 90 }] }));
+    expect(w.text()).toContain("Pick each repair's part in Edit.");
+    await button(w, "Edit").trigger("click");
+    await w.find("[data-test=pick-component]").trigger("click");
+    await w.find("form#rwo-edit").trigger("submit");
+    await flushPromises();
+    expect(edits.at(-1)).toMatchObject({ edit: { jobLines: [{ componentFleetpalId: "cmp-9", description: "Brake chamber", amount: 90 }] } });
+  });
+
+  it("sends a whole draft for approval at the version it showed", async () => {
+    const w = mountWith(order({ status: "draft", version: 7 }));
+    await button(w, "Send for approval").trigger("click");
+    await flushPromises();
+    expect(acts.submit.at(-1)).toEqual({ id: "50000000-0000-4000-8000-00000000000a", version: 7 });
+  });
+
+  it("cancels without a reason, and keeps one when given; a note needs words", async () => {
+    const w = mountWith(unfinished());
+    await button(w, "Cancel order").trigger("click");
+    await button(w, "Cancel work order").trigger("click");
+    await flushPromises();
+    expect(acts.cancel.at(-1)).toEqual({ id: "50000000-0000-4000-8000-00000000000a", version: 3 });
+
+    const v = mountWith(unfinished());
+    await button(v, "Leave a note").trigger("click");
+    expect(button(v, "Save note").attributes("disabled")).toBeDefined();
+    await v.find("textarea").setValue("Shop says the chamber is on back order");
+    await button(v, "Save note").trigger("click");
+    await flushPromises();
+    expect(acts.note.at(-1)).toEqual({ id: "50000000-0000-4000-8000-00000000000a", version: 3, note: "Shop says the chamber is on back order" });
+  });
+
+  it("Edit chooses a FleetPal repair shop, and saving sends the place and the store", async () => {
+    const w = mountWith(unfinished());
+    await button(w, "Edit").trigger("click");
+    const place = w.findAll("select").at(0)!;
+    await place.setValue("vendor");
+    expect(w.find("button[type=submit]").attributes("disabled"), "a FleetPal shop is named before it can be saved").toBeDefined();
+    await w.find("[data-test=pick-store]").trigger("click");
+    await w.find("form#rwo-edit").trigger("submit");
+    await flushPromises();
+    expect(edits.at(-1)).toMatchObject({ edit: { version: 3, workPlace: "vendor", fleetpalVendorLocationId: "fp-loc-1" } });
   });
 });

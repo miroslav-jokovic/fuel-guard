@@ -22,6 +22,8 @@ export interface MemoryAction {
   /** 0704: when the first deferral was recorded — `maxDeferMin` runs from it. */
   firstDeferredAt: string | null;
   error: string | null;
+  /** What the capability answered when the action settled (`ops_actions.result`), as `ops_action_transition` stores it. */
+  result?: Record<string, unknown> | null;
 }
 
 export interface OpsMemoryStore extends OpsStore {
@@ -159,7 +161,7 @@ export function createOpsMemoryStore(now: () => Date, orgId = "00000000-0000-400
       const a = actions.find((x) => x.id === id && x.orgId === org);
       return a ? { status: a.status, approvedBy: a.approvedBy } : null;
     },
-    async actionTransition(org, id, event, _result, error) {
+    async actionTransition(org, id, event, result, error) {
       maybeCrash("actionTransition");
       const a = actions.find((x) => x.id === id && x.orgId === org);
       if (!a) throw new Error("P0002 no such action");
@@ -170,6 +172,7 @@ export function createOpsMemoryStore(now: () => Date, orgId = "00000000-0000-400
       a.status = t.status;
       a.events.push(event);
       if (error) a.error = error;
+      if (result) a.result = result;
       return a.status;
     },
     ...memoryRails({ actions, steps, runs, now, maybeCrash, store: () => store }),
@@ -232,7 +235,13 @@ export function createOpsMemoryStore(now: () => Date, orgId = "00000000-0000-400
     async runsForSources(org, playbookKey, sourceKind, sourceIds, since) {
       return runs
         .filter((x) => x.org_id === org && x.playbook_key === playbookKey && x.source_kind === sourceKind && x.source_id !== null && sourceIds.includes(x.source_id) && x.created_at >= since)
-        .map((x) => ({ sourceId: x.source_id!, state: x.state, reason: x.state === "resolved" ? null : (reasons.get(x.id) ?? null) }));
+        .map((x) => {
+          const reason = x.state === "resolved" ? null : (reasons.get(x.id) ?? null);
+          // As storeReads.ts `readShadowOnlyRuns` (D-RW62): used up having only recorded would_act.
+          const acts = steps.filter((st) => st.orgId === org && st.run.id === x.id && st.kind === "act").map((st) => st.outcome);
+          const shadowExhausted = x.state === "held" && reason === "attempts_exhausted" && acts.includes("would_act") && !acts.some((o) => o === "acted" || o === "awaiting_confirm");
+          return { sourceId: x.source_id!, state: x.state, reason, createdAt: x.created_at, shadowExhausted };
+        });
     },
   };
   return store;

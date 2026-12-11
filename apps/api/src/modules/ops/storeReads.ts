@@ -20,12 +20,12 @@ const fail = (what: string, error: { message: string } | null): never => {
 
 export async function readRunsForSources(admin: SupabaseClient, orgId: string, playbookKey: string, sourceKind: string, sourceIds: readonly string[], since: string): Promise<OpsSourceRun[]> {
   if (sourceIds.length === 0) return [];
-  type Row = { source_id: string; state: OpsRunState; reason: string | null };
+  type Row = { id: string; source_id: string; state: OpsRunState; reason: string | null; created_at: string };
   // `created_at >= since` keeps the read inside the months the signals can have runs in (partition pruning).
   const rows = await fetchAllPagedIn<Row>(sourceIds, (ids) => (from, to) =>
     admin
       .from("ops_playbook_runs")
-      .select("source_id, state, reason")
+      .select("id, source_id, state, reason, created_at")
       .eq("org_id", orgId)
       .eq("playbook_key", playbookKey)
       .eq("source_kind", sourceKind)
@@ -35,7 +35,42 @@ export async function readRunsForSources(admin: SupabaseClient, orgId: string, p
       .order("id", { ascending: true })
       .range(from, to),
   ).catch((e: Error) => fail("runs for sources", e));
-  return rows.map((r) => ({ sourceId: r.source_id, state: r.state, reason: r.reason }));
+  const shadowOnly = await readShadowOnlyRuns(admin, orgId, rows.filter((r) => r.state === "held" && r.reason === ATTEMPTS_EXHAUSTED).map((r) => r.id), since);
+  return rows.map((r) => ({
+    sourceId: r.source_id,
+    state: r.state,
+    reason: r.reason,
+    createdAt: new Date(Date.parse(r.created_at)).toISOString(),
+    shadowExhausted: shadowOnly.has(r.id),
+  }));
+}
+
+const ATTEMPTS_EXHAUSTED = "attempts_exhausted";
+
+/**
+ * D-RW62 (REPAIR-WORKER-PLAN §4e, MAIN audit ruling 2026-12-09): of the runs that used up their attempts, the ones
+ * that only ever recorded `would_act` — Shadow's "I would have" — and never acted or asked a person
+ * (`acted`, `awaiting_confirm`). Read only for those runs, so a detector tick costs one more query only when a
+ * source has such a run at all. `run_created_at >= since` prunes the steps' partitions as the runs read does.
+ */
+async function readShadowOnlyRuns(admin: SupabaseClient, orgId: string, runIds: readonly string[], since: string): Promise<Set<string>> {
+  if (runIds.length === 0) return new Set();
+  type Step = { id: string; run_id: string; outcome: OpsStepOutcome };
+  const steps = await fetchAllPagedIn<Step>(runIds, (ids) => (from, to) =>
+    admin
+      .from("ops_playbook_steps")
+      .select("id, run_id, outcome")
+      .eq("org_id", orgId)
+      .eq("kind", "act")
+      .in("run_id", [...ids])
+      .in("outcome", ["would_act", "acted", "awaiting_confirm"])
+      .gte("run_created_at", since)
+      .order("id", { ascending: true })
+      .range(from, to),
+  ).catch((e: Error) => fail("shadow-only runs", e));
+  const would = new Set(steps.filter((x) => x.outcome === "would_act").map((x) => x.run_id));
+  for (const x of steps) if (x.outcome !== "would_act") would.delete(x.run_id);
+  return would;
 }
 
 type StepRow = { run_id: string; run_created_at: string; step_key: string; detail: { driverId?: string | null; decisionStepKey?: string } | null; created_at: string };
@@ -93,21 +128,34 @@ export async function readTurnCostSince(admin: SupabaseClient, orgId: string, si
   return rows.reduce((n, r) => n + (Number(r.ai?.costMicroUsd) || 0), 0);
 }
 
+/** One completed action of a run: its step and what the capability answered (`ops_actions.result`). */
+export interface RunSucceededAction {
+  stepKey: string;
+  result: Record<string, unknown> | null;
+}
+
 /**
- * The step keys of one run's actions that COMPLETED (`succeeded`) through one capability — a playbook's own record
+ * The COMPLETED (`succeeded`) actions of one run through one capability, with their results — a playbook's own record
  * of what it did (REPAIR-WORKER-PLAN RW-B4). The `repair_bills` runtime settles its bills ledger from this, never
- * from the case's table: another bill on the same truck attaches to that case and re-stamps its run. A Shadow run
- * records `would_act` and opens no action, so it finds nothing here, and settles nothing.
+ * from the case's table: another bill on the same truck attaches to that case and re-stamps its run. The result
+ * carries the case the hand-off went to (`followups.open_case` answers `{ caseId }`), which the ledger records
+ * (0770, lane B audit B#3). A Shadow run records `would_act` and opens no action, so it finds nothing here, and
+ * settles nothing. One row per step: a step completes once (its idempotency key), the newest wins if ever two.
  */
-export async function readRunSucceededSteps(admin: SupabaseClient, orgId: string, runId: string, capability: string): Promise<string[]> {
+export async function readRunSucceededActions(admin: SupabaseClient, orgId: string, runId: string, capability: string): Promise<RunSucceededAction[]> {
   const { data, error } = await admin
     .from("ops_actions")
-    .select("step_key")
+    .select("step_key, result, settled_at")
     .eq("org_id", orgId)
     .eq("run_id", runId)
     .eq("capability_key", capability)
     .eq("status", "succeeded")
+    .order("settled_at", { ascending: false })
     .limit(100);
-  if (error) fail("run succeeded steps", error);
-  return [...new Set(((data ?? []) as { step_key: string }[]).map((r) => r.step_key))];
+  if (error) fail("run succeeded actions", error);
+  const byStep = new Map<string, RunSucceededAction>();
+  for (const r of (data ?? []) as { step_key: string; result: Record<string, unknown> | null }[]) {
+    if (!byStep.has(r.step_key)) byStep.set(r.step_key, { stepKey: r.step_key, result: r.result ?? null });
+  }
+  return [...byStep.values()];
 }

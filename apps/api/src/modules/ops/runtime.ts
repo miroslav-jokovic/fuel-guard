@@ -24,6 +24,13 @@ export interface OpsPlannedAction {
   request: Record<string, unknown>;
   /** Who receives it, for the per-driver limit (D-ORC11); null for an action on no driver. */
   driverId: string | null;
+  /**
+   * The vehicle whose pilot and holdout lists govern THIS action, read when the run plans it (D-RW65): e.g. a
+   * trailer case's text goes to the hauling truck's driver, so the truck is the vehicle. Absent = the run's own
+   * vehicle (every playbook before D-RW65). `null` = no vehicle known — a driver-facing action is then only
+   * watched (`effectiveMode`'s `driverFacing`).
+   */
+  pilotVehicleId?: string | null;
 }
 
 /**
@@ -69,6 +76,12 @@ export interface OpsWorkerRuntime<TFacts = unknown> {
    * unknown inside the facts it returns; if `prepare` itself throws, the turn reads the run's facts without them.
    */
   prepare?(facts: TFacts, run: OpsRunRow, now: Date): Promise<TFacts>;
+  /**
+   * D-RW79: a `legit` close the worker must prove, the way `resolved` must cite a fact read after the act. Called
+   * with a reason already on the card's list; returns null when the record shows it, else the words the model is
+   * refused with (the turn then decides again, and a second refusal is the code rule's hand-off). A throw refuses.
+   */
+  confirmLegit?(reason: string, run: OpsRunRow): Promise<string | null>;
 }
 
 export interface PlaybookRuntime<TFacts = unknown, THold extends string = string> {

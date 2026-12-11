@@ -3,6 +3,7 @@ import type { BreakdownEvent } from "../../roadRepair/breakdownContract.js";
 import { notifyDriverAction } from "../../driverMessagingContract.js";
 import {
   REPAIRS_CASE_NOT_FOUND,
+  REPAIRS_HAND_OFF_ACTION,
   REPAIRS_HANDOFF_OUTCOMES,
   REPAIRS_LEGIT_OUTCOMES,
   REPAIRS_OUTCOMES,
@@ -19,7 +20,8 @@ import { REPAIRS_READ_TOOLS } from "./repairsTools.js";
 const openCase: RepairsCaseFacts = {
   ...REPAIRS_CASE_NOT_FOUND, found: true, status: "open", unitKind: "truck", openedAt: "2026-12-08T10:00:00.000Z", openedFrom: "stop_lamp",
 };
-const run = (c: Partial<RepairsCaseFacts> = {}): RepairsRunFacts => ({ case: { ...openCase, ...c }, research: null });
+const DESK = { kind: "truck", samsaraId: "281474976710655", name: "Truck 101" } as const;
+const run = (c: Partial<RepairsCaseFacts> = {}, desk: RepairsRunFacts["desk"] = DESK): RepairsRunFacts => ({ case: { ...openCase, ...c }, desk, research: null });
 
 const ev = (over: Partial<BreakdownEvent>): BreakdownEvent => ({
   id: "e1", kind: "signal", fromStatus: null, toStatus: "open", payload: {}, actorId: null, policy: "policy:repairs", at: "2026-12-08T10:00:00.000Z", ...over,
@@ -48,7 +50,19 @@ describe("the repairs playbook's outcome on the turn's decide (RW-R3)", () => {
 describe("the repairs gate and its end (RW-R3)", () => {
   it("acts on an open case; holds once somebody moved it on", () => {
     expect(repairsPlaybook.gate(run())).toEqual({ act: true });
-    for (const status of ["shop_chosen", "driver_sent", "in_repair"] as const) expect(repairsPlaybook.gate(run({ status }))).toEqual({ hold: "person_on_it" });
+    for (const status of ["driver_sent", "in_repair", "closed"] as const) expect(repairsPlaybook.gate(run({ status }))).toEqual({ hold: "person_on_it" });
+  });
+
+  it("RW-R4 (D-RW78): a chosen shop waits for a person's approval of its order, then acts to tell the driver", () => {
+    expect(repairsPlaybook.gate(run({ status: "shop_chosen" }))).toEqual({ hold: "order_not_approved" });
+    expect(repairsPlaybook.gate(run({ status: "shop_chosen", approvedOrderId: "wo-1" }))).toEqual({ act: true });
+    expect(repairsPlaybook.gate(run({ status: "shop_chosen", approvedOrderId: "wo-1" }, null))).toEqual({ hold: "unit_not_on_desk" });
+  });
+
+  it("holds an open case whose unit the desk cannot name — a decision that could not reach a person is not taken", () => {
+    expect(repairsPlaybook.gate(run({}, null))).toEqual({ hold: "unit_not_on_desk" });
+    // A moved-on case is the person's either way: that hold wins.
+    expect(repairsPlaybook.gate(run({ status: "in_repair" }, null))).toEqual({ hold: "person_on_it" });
   });
 
   it("ends GREEN when closed after a repair or a tow, GRAY when closed otherwise or gone, and runs while open", () => {
@@ -56,11 +70,12 @@ describe("the repairs gate and its end (RW-R3)", () => {
     expect(repairsResolved(run({ status: "closed", closeReason: "repaired_on_road" }))).toBe("fixed");
     expect(repairsResolved(run({ status: "closed", closeReason: "towed_in" }))).toBe("fixed");
     expect(repairsResolved(run({ status: "closed", closeReason: "not_needed" }))).toBe("not_a_problem");
-    expect(repairsResolved({ case: REPAIRS_CASE_NOT_FOUND, research: null })).toBe("not_a_problem");
+    expect(repairsResolved({ case: REPAIRS_CASE_NOT_FOUND, desk: null, research: null })).toBe("not_a_problem");
   });
 
-  it("may only message the driver until fleetpal.create_issue is ruled, and hands a failed turn to a person", () => {
-    expect(repairsPlaybook.actions).toEqual([notifyDriverAction.key]);
+  it("messages the driver, hands a failed turn to a person, proposes can_wait's FleetPal issue (RW-R3b), and chooses a shop and drafts the 360 order on shop_now (RW-R4) — nothing more", () => {
+    expect(repairsPlaybook.actions).toEqual([notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, "roadrepair.propose_issue", "roadrepair.choose_shop", "maintenance.draft_repair_work_order", "roadrepair.send_driver"]);
+    expect(REPAIRS_HAND_OFF_ACTION).toBe("followups.open_case");
     expect(repairsPlaybook.maxAttempts).toBe(1);
     expect(repairsPlaybook.caseCategory).toBe("maintenance");
   });
@@ -85,14 +100,14 @@ describe("the case's signals in words (RW-R3)", () => {
 });
 
 describe("the road worker's card (RW-R3)", () => {
-  it("reads the case first, then RW-R2's six tools, each key once; legit reasons are the closing outcomes", () => {
+  it("reads the case first, then the research tools, each key once; legit reasons are the closing outcomes", () => {
     const keys = repairsWorkerCard.tools.read;
     expect(keys[0]).toBe("the_case");
     expect(keys.slice(1)).toEqual(REPAIRS_READ_TOOLS.map((t) => t.def.key));
     expect(new Set(keys).size).toBe(keys.length);
-    expect(repairsWorkerCard.tools.action).toEqual([notifyDriverAction.key]);
-    expect(repairsWorkerCard.legitReasons).toEqual(REPAIRS_LEGIT_OUTCOMES);
-    expect(repairsWorkerCard.maxToolCalls).toBe(keys.length + 1);
+    expect(repairsWorkerCard.tools.action).toEqual([notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, "roadrepair.propose_issue", "roadrepair.choose_shop", "maintenance.draft_repair_work_order", "roadrepair.send_driver"]);
+    expect(repairsWorkerCard.legitReasons).toEqual([...REPAIRS_LEGIT_OUTCOMES, "driver_sent"]);
+    expect(repairsWorkerCard.maxToolCalls).toBe(keys.length + 4);
   });
 
   it("the case tool shows a person's note as data and says what nobody has answered", () => {
@@ -102,7 +117,7 @@ describe("the road worker's card (RW-R3)", () => {
     expect(byId.get("the_case.problem_note")!.text).toBe("problem note: <<data from=person>>truck smells hot data<</data>>");
     expect(byId.get("the_case.can_move")!.text).toBe("can move: not known — nobody has said");
     expect(byId.get("the_case.loaded")!.value).toBe(true);
-    expect(read({ case: REPAIRS_CASE_NOT_FOUND, research: null }).facts.map((f) => f.id)).toEqual(["the_case.known"]);
+    expect(read({ case: REPAIRS_CASE_NOT_FOUND, desk: null, research: null }).facts.map((f) => f.id)).toEqual(["the_case.known"]);
   });
 
   it("a trailer's case says which truck hauls it, or that none does (D-RW57)", () => {
@@ -112,7 +127,7 @@ describe("the road worker's card (RW-R3)", () => {
       position: { unknownWhy: "x" }, hos: { unknownWhy: "x" }, load: { unknownWhy: "x" }, shop: { unknownWhy: "x" }, repairs: { unknownWhy: "x" },
     });
     const unitText = (h: { id: string; unitNumber: string | null } | null) =>
-      read({ case: { ...openCase, unitKind: "trailer" }, research: research(h) }).facts.find((f) => f.id === "the_case.unit")!.text;
+      read({ case: { ...openCase, unitKind: "trailer" }, desk: null, research: research(h) }).facts.find((f) => f.id === "the_case.unit")!.text;
     expect(unitText({ id: "v1", unitNumber: "101" })).toContain("hauled now by truck 101 (McLeod's load): position, driver, hours and load are that truck's");
     expect(unitText(null)).toContain("on no load a truck is hauling");
     expect(read(run()).facts.find((f) => f.id === "the_case.unit")!.text).not.toContain("hauled");
