@@ -33,3 +33,18 @@ export function unitChoices(units: DriverBreakdownUnitsResponse | undefined): Un
 
 export type CanMove = 'yes' | 'no' | 'unsure';
 export const canMoveValue = (v: CanMove): boolean | null => (v === 'yes' ? true : v === 'no' ? false : null);
+
+/**
+ * D-RW83: the words that teach texting BREAKDOWN, and the link that opens the phone's messages with it typed. The
+ * server only reads a text whose FIRST word is BREAKDOWN, so the link fills in exactly that word. iOS separates the
+ * body with `&`, Android with `?` (each platform's own `sms:` URL rule).
+ */
+export const BREAKDOWN_TEXT_WORD = 'BREAKDOWN';
+
+export function breakdownTextLine(numberWords: string): string {
+  return `No signal for the app? Text ${BREAKDOWN_TEXT_WORD} to ${numberWords} from your phone. The office gets it on your truck.`;
+}
+
+export function breakdownTextUrl(e164: string, os: string): string {
+  return `sms:${e164}${os === 'ios' ? '&' : '?'}body=${BREAKDOWN_TEXT_WORD}`;
+}

@@ -90,3 +90,12 @@ describe("dispatchPhone — the number Call dispatch dials (Q-LW7)", () => {
     expect(meDriverResponseSchema.parse(base).dispatchPhone).toBeNull();
   });
 });
+
+describe("textLine — where a driver texts BREAKDOWN (D-RW83)", () => {
+  it("passes the driver line's number through, and reads an older server that sends none as no texting line", () => {
+    const base = { driver, vehicles: [], modules: [], features: [] };
+    expect(meDriverResponseSchema.parse({ ...base, textLine: "+15550004444" }).textLine).toBe("+15550004444");
+    expect(meDriverResponseSchema.parse({ ...base, textLine: null }).textLine).toBeNull();
+    expect(meDriverResponseSchema.parse(base).textLine).toBeNull();
+  });
+});

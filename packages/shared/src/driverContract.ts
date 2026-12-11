@@ -64,6 +64,13 @@ const meDriverResponseFieldsSchema = z.object({
    * the app's Call rows are exactly this list. Optional so an app newer than its API still parses (it then has none).
    */
   callLines: z.array(z.object({ key: z.enum(["dispatch", "safety", "payroll"]), label: z.string(), phone: z.string() })).optional(),
+  /**
+   * The driver line's number, E.164 (D-TR19; D-RW83 slice 2, lane M 2026-12-11): where a driver texts `BREAKDOWN` to
+   * report one without the app. Read from the server's own sender setting (`TELNYX_DRIVERS_FROM`), so the app never
+   * holds a second copy; null when the line cannot send or sends from a pool with no one number, and the app then
+   * shows no texting line. Optional so an app newer than its API still parses.
+   */
+  textLine: z.string().nullable().optional(),
 });
 
 /** Client-side parse: never fails on a server that predates the control plane. */
@@ -74,6 +81,7 @@ export const meDriverResponseSchema = meDriverResponseFieldsSchema.transform((ra
   features: raw.features ?? [],
   dispatchPhone: raw.dispatchPhone ?? null,
   callLines: raw.callLines ?? [],
+  textLine: raw.textLine ?? null,
   /** True when the server omitted the control-plane fields entirely — i.e. deploy skew, not an org
    *  that simply owns nothing. Surfaced in Settings → build info; never used to grant access. */
   contractDegraded: raw.modules === undefined || raw.features === undefined,
