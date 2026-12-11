@@ -26,6 +26,13 @@ D-DSW48, D-DSW66, D-DSW80, D-DSW86, D-DSW112, E49. Nothing calls it yet, and not
    `listUncoveredLoads`, with a thrown read caught and answered as the unit's unknown. It sits in orchestration
    by D-DSW86, and is not listed in `opsPlaybooks` (D-DSW96).
 
+## One export line for the build (board ruling Q8)
+
+Each lane added its export beside `./dispatch/unit.js` in the root index, so every merge made the other open
+dispatch PRs conflict. PR 3321 lost two merge slots to this. The root index now has one line,
+`export * from "./dispatch/index.js"`. `dispatch/index.ts` exports each lane's own barrel and is written once.
+`dispatch/hours/index.ts` is created holding HOURS' one line, so HOURS' next PR adds to its own file.
+
 ## DSW-M0 — the rung minimum and split orders (M42, M43)
 
 Read-only on production, 2026-12-11, through the linked database CLI. Results are in the plan as M42 and M43, and
