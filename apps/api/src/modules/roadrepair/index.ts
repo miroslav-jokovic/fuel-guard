@@ -32,6 +32,8 @@ export {
 export { approveBreakdownIssue, readProposedBreakdownIssues, type ProposedBreakdownIssue } from "./breakdownIssues.js";
 // R#6 reader (b): what lane F's `fleetpal.create_issue` reads and records, over 0753 (MAIN's adapter maps the port).
 export { readBreakdownIssueActsByRun, readBreakdownIssueForWrite, recordBreakdownIssue, type BreakdownIssueForWrite } from "./breakdownIssueWrite.js";
+// RW-R4 (D-RW78, BLACK Q8 a): lane W's approve route records a 360 order's approval on its breakdown (0772).
+export { linkRepairWorkOrder, type BreakdownWorkOrderLinked } from "./breakdownWorkOrderLink.js";
 // S8a (Q-DA3 (a)): the driver's report, through the same doors.
 export { reportBreakdownFromDriver } from "./driverReport.js";
 // RS6 (RW-S1b): the repair search. Callers outside this module use `orchestration/repairShopSearch.ts`'s
