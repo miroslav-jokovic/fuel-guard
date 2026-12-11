@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DoorNotReady } from "./door.js";
 import { runCycle } from "./runCycle.js";
 import { at, captureLog, fakeDoor, fakeGraph, fakeWrite, msg } from "./fakes.test-support.js";
 
@@ -94,6 +95,28 @@ describe("repair-bill reading (RW-M2)", () => {
     await runCycle({ ...base, door: again.door, graph: fakeGraph(script).graph });
     expect(again.files).toHaveLength(2);
     expect(again.cursors.map((c) => c.folder)).toEqual(["inbox"]);
+  });
+
+  it("a file that times out every time is skipped on its third timeout, and the page then moves on (0771, MAIN Q2)", async () => {
+    const script = { "bills@carrier.com": { pages: { inbox: [[msg({ id: "m1" })]] }, attachments: { m1: [{ meta: file("A1"), bytes: PDF }] } } };
+    const t = fakeDoor({ mailboxes: [BILLS] }, { timeoutAttachments: true });
+    // The same fake across three minutes: the database keeps the count between cycles.
+    await runCycle({ ...base, door: t.door, graph: fakeGraph(script).graph });
+    await runCycle({ ...base, door: t.door, graph: fakeGraph(script).graph });
+    expect(t.cursors).toEqual([]);
+    await runCycle({ ...base, door: t.door, graph: fakeGraph(script).graph });
+    expect(t.calls.filter((c) => c.fn === "noteAttachmentSkip").map((c) => c.args)).toEqual(Array(3).fill(["bills@carrier.com", "<m1@x>", "A1"]));
+    expect(t.cursors.map((c) => c.folder)).toEqual(["inbox"]);
+    expect(t.ended?.counts).toMatchObject({ bill_files_timed_out: 1, bill_files_skipped: 1, mailboxes_read: 1, errors: 0 });
+  });
+
+  it("if the timeout cannot be reported, the page still ends unsaved — never a cursor moved over an unrecorded bill", async () => {
+    const script = { "bills@carrier.com": { pages: { inbox: [[msg({ id: "m1" })]] }, attachments: { m1: [{ meta: file("A1"), bytes: PDF }] } } };
+    for (const err of [new Error("connection reset"), new DoorNotReady("42883")]) {
+      const t = fakeDoor({ mailboxes: [BILLS] }, { timeoutAttachments: true, skipFailsWith: err });
+      for (let i = 0; i < 4; i++) await runCycle({ ...base, door: t.door, graph: fakeGraph(script).graph });
+      expect(t.cursors).toEqual([]);
+    }
   });
 
   it("no bill file is fetched after the deadline: the page ends unsaved, and a both-purpose mailbox records no envelope of it (audit M#8)", async () => {

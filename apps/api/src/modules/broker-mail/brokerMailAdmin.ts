@@ -6,6 +6,7 @@ import { getGatewayHealth } from "./gatewayHealth.js";
 import { readRoster, readSettingsRow } from "./brokerMailList.js";
 import { readBackups, readTextStates } from "./brokerMailBackups.js";
 import { readAddedMailboxes } from "./mailReadingList.js";
+import { readBillInboxStatus } from "./billInboxStatus.js";
 
 /**
  * Settings › Mail reading, formerly Broker mail (BROKER-MAIL-READER-PLAN P2; Q-BM9: the admin alone; RW-M2 added the
@@ -42,7 +43,7 @@ interface MailboxRow {
 }
 
 export async function readBrokerMailAdmin(admin: SupabaseClient, env: Env, orgId: string): Promise<BrokerMailAdmin> {
-  const [cfgRes, boxesRes, settings, roster, members, health, backups] = await Promise.all([
+  const [cfgRes, boxesRes, settings, roster, members, health, backups, bills] = await Promise.all([
     admin.from("mail_gateway_config")
       .select("org_id, enabled, body_reading, mail_domains, canary_result, canary_checked_at, disabled_reason, secret_sign_in_until")
       .eq("org_id", orgId).limit(1),
@@ -52,6 +53,7 @@ export async function readBrokerMailAdmin(admin: SupabaseClient, env: Env, orgId
     listOfficeMembers(admin, orgId),
     getGatewayHealth(env),
     readBackups(admin, orgId),
+    readBillInboxStatus(admin, orgId),
   ]);
   if (cfgRes.error) throw new Error(cfgRes.error.message);
   if (boxesRes.error) throw new Error(boxesRes.error.message);
@@ -103,6 +105,7 @@ export async function readBrokerMailAdmin(admin: SupabaseClient, env: Env, orgId
     stillConnected: boxes
       .filter((b) => b.unlinked_at && b.state === "still_connected_after_unlink")
       .map((b) => ({ mailbox: b.mailbox, unlinkedAt: b.unlinked_at, lastProbeAt: b.last_probe_at })),
+    bills,
   };
 }
 

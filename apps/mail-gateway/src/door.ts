@@ -36,13 +36,21 @@ export interface Door {
    * `AttachmentRefused` when the table's CHECKs refuse it (type or size), so one bad file never stalls a page.
    */
   recordAttachment(cycle: string, file: BillFile): Promise<{ sha256: string; stored: boolean }>;
+  /**
+   * 0771 (lane M, MAIN Q2): one timed-out store of a bill file, keyed by Graph's attachment id. The database counts
+   * it and answers `skip: true` from the third timeout of the same file on (the count lives there, stated once), so
+   * a file that can never be stored stops holding its mailbox's page. A skipped file is listed on Mail reading.
+   */
+  noteAttachmentSkip(cycle: string, file: SkippedBillFile): Promise<{ timeouts: number; skip: boolean }>;
 }
+
+export type SkippedBillFile = { mailbox: string; internetMessageId: string; attachmentId: string; receivedAt: string; fileName: string | null };
 
 export type BillFile = {
   mailbox: string; internetMessageId: string; receivedAt: string; fileName: string | null; contentType: string; bytes: Uint8Array;
 };
 
-/** 57014: the store passed the login's 15 s statement_timeout (0643). A file's outcome, counted, never retried. */
+/** 57014: the store passed the login's 15 s statement_timeout (0643). The page is read again, until 0771 says skip. */
 export class AttachmentTimedOut extends Error {
   constructor() { super("attachment store timed out"); this.name = "AttachmentTimedOut"; }
 }
@@ -113,6 +121,11 @@ export function pgDoor(sql: Sql, json: SqlJson): Door {
       const [row] = await sql<{ r: { sha256: string; stored: boolean } }>`select mailgw_record_attachment(${cycle}, ${f.mailbox}, ${f.internetMessageId}, ${f.receivedAt}, ${f.fileName}, ${f.contentType}, ${Buffer.from(f.bytes.buffer, f.bytes.byteOffset, f.bytes.byteLength)}) as r`;
       if (!row) throw new Error("mailgw_record_attachment returned no row");
       return { sha256: row.r.sha256, stored: row.r.stored === true };
+    }),
+    noteAttachmentSkip: (cycle, f) => call(async () => {
+      const [row] = await sql<{ r: { timeouts: number; skip: boolean } }>`select mailgw_note_attachment_skip(${cycle}, ${f.mailbox}, ${f.internetMessageId}, ${f.attachmentId}, ${f.receivedAt}, ${f.fileName}) as r`;
+      if (!row) throw new Error("mailgw_note_attachment_skip returned no row");
+      return { timeouts: Number(row.r.timeouts), skip: row.r.skip === true };
     }),
   };
 }
