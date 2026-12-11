@@ -4,6 +4,7 @@ import type { OpsSwitches } from "../../../modules/ops/index.js";
 import { createSupabaseRecorder, expectOrgScoped } from "../../../testing/supabaseRecorder.js";
 import { detectRepairSignals, freshRepairsKinds, type BreakdownSignalInput, type RepairsDetectorDeps } from "./detector.js";
 import { repairsDetectorReaders } from "./readers.js";
+import type { Env } from "../../../env.js";
 
 // RW-R1b (D-RW15): the detectors open or update a unit's ONE breakdown case from the stop lamp and open DVIRs, and
 // only when the `repairs` worker is on (`act`) for that truck and the roadrepair module is on. Anything less counts
@@ -21,7 +22,7 @@ const warning = (over: Partial<RepairsWarning> = {}): RepairsWarning => ({
   happenedAt: "2026-12-07T15:00:00.000Z", stillActive: true, detail: { codes: [] }, ...over,
 });
 
-function fake(over: { sw?: Partial<OpsSwitches>; roadrepair?: boolean; warnings?: RepairsWarning[]; hauling?: Map<string, string>; door?: (i: BreakdownSignalInput) => { created: boolean; recorded: boolean } } = {}) {
+function fake(over: { sw?: Partial<OpsSwitches>; roadrepair?: boolean; warnings?: RepairsWarning[]; hauling?: Map<string, string>; door?: (i: BreakdownSignalInput) => { created: boolean; recorded: boolean }; labels?: () => Promise<Map<string, string>>; recent?: RepairsDetectorDeps["readRecentRepair"]; links?: unknown[][] } = {}) {
   const calls: { reads: string[]; opened: Array<{ orgId: string; policy: string; input: BreakdownSignalInput }> } = { reads: [], opened: [] };
   const deps: RepairsDetectorDeps = {
     readSwitches: async (orgId) => { calls.reads.push(`switches:${orgId}`); return switches(over.sw); },
@@ -40,6 +41,10 @@ function fake(over: { sw?: Partial<OpsSwitches>; roadrepair?: boolean; warnings?
       const r = over.door?.(input) ?? { created: true, recorded: true };
       return { id: "bd-1", ...r };
     },
+    // RW-R5 slice 3: no labels read, no recent repair — repeats are their own tests below.
+    readDefectTypeLabels: over.labels ?? (async () => new Map()),
+    readRecentRepair: over.recent ?? (async () => null),
+    linkRepeat: async (...a) => (over.links?.push(a), { id: "bd-1", linked: true }),
   };
   return { deps, calls };
 }
@@ -55,7 +60,7 @@ describe("repairs detector (RW-R1b)", () => {
       input: {
         unit_kind: "truck", vehicle_id: TRUCK, opened_from: "stop_lamp",
         signal: { source_kind: "samsara_warning", source_id: "w-1", at: "2026-12-07T15:00:00.000Z",
-          facts: { codes: [{ module: 0, moduleName: "Engine #1", spn: 520192, fmi: 31, description: null, fmiDescription: null, makerSpecific: true }] } },
+          facts: { codes: [{ module: 0, moduleName: "Engine #1", spn: 520192, fmi: 31, description: null, fmiDescription: null, makerSpecific: true }], vmrsSystems: ["045"] } },
       },
     }]);
   });
@@ -196,7 +201,7 @@ function recorded(warnings: Record<string, unknown>[], door: unknown = { id: "bd
     rpc: { org_module_enabled: true, open_breakdown_as_policy: door },
   });
   const store = { readSwitches: async (orgId: string, key: string) => { expect([orgId, key]).toEqual([ORG, "repairs_cases"]); return switches(); } };
-  return { rec, deps: repairsDetectorReaders(rec.client, store) };
+  return { rec, deps: repairsDetectorReaders(rec.client, store, {} as Env) };
 }
 const doorCalls = (rec: ReturnType<typeof createSupabaseRecorder>) => rec.rpcs().filter((c) => c.fn === "open_breakdown_as_policy");
 
@@ -209,7 +214,7 @@ describe("repairs detector, real readers and door (RW-R1d)", () => {
       p_org: ORG, p_policy: "policy:repairs",
       p_input: { unit_kind: "truck", vehicle_id: TRUCK, opened_from: "stop_lamp",
         signal: { source_kind: "samsara_warning", source_id: "w-1", at: "2026-12-07T15:00:00.000Z",
-          facts: { codes: [{ module: 0, moduleName: "Engine #1", spn: 520192, fmi: 31, description: null, fmiDescription: null, makerSpecific: true }] } } },
+          facts: { codes: [{ module: 0, moduleName: "Engine #1", spn: 520192, fmi: 31, description: null, fmiDescription: null, makerSpecific: true }], vmrsSystems: ["045"] } } },
     } }]);
     expect(rec.rpcs().map((c) => c.fn)).toEqual(["org_module_enabled", "open_breakdown_as_policy"]);
     expectOrgScoped(rec, ORG);
@@ -258,5 +263,35 @@ describe("repairs detector, real readers and door (RW-R1d)", () => {
       rpc: (fn) => (fn === "org_module_enabled" ? true : { error: { code: "57014", message: "statement timeout" } }),
     });
     await expect(detectRepairSignals(repairsDetectorReaders(rec.client, { readSwitches: async () => switches() }), ORG)).rejects.toThrow(/statement timeout/);
+  });
+});
+
+describe("RW-R5 slice 3 — a new case names the repair it repeats (D-RW81)", () => {
+  const dvir = (typeId: string | null) => warning({ id: "w-d", kind: "dvir_open", label: "Brakes soft", detail: typeId ? { defectTypeId: typeId } : {} });
+  const recentBrakes = async () => ({ id: "bd-old", events: [{ kind: "opened" as const, payload: { signal: { facts: { vmrsSystems: ["013"] } } } }] });
+
+  it("a DVIR records its type label's VMRS system, and a new case on a unit with a recent brake repair links on 013", async () => {
+    const links: unknown[][] = [];
+    const { deps, calls } = fake({ warnings: [dvir("dt-7")], labels: async () => new Map([["dt-7", "Brakes"]]), recent: recentBrakes, links });
+    expect(await detectRepairSignals(deps, ORG)).toMatchObject({ opened: 1, repeats: 1, repeatFailed: 0 });
+    expect((calls.opened[0]!.input.signal.facts as { vmrsSystems?: string[] }).vmrsSystems).toEqual(["013"]);
+    expect(links).toEqual([[ORG, "policy:repairs", "bd-1", "bd-old", "013"]]);
+  });
+
+  it("⚠ unreadable labels record no systems (never a guess) and link on the unit alone", async () => {
+    const links: unknown[][] = [];
+    const { deps, calls } = fake({ warnings: [dvir("dt-7")], labels: async () => { throw new Error("samsara down"); }, recent: recentBrakes, links });
+    expect(await detectRepairSignals(deps, ORG)).toMatchObject({ opened: 1, repeats: 1 });
+    expect(calls.opened[0]!.input.signal.facts).not.toHaveProperty("vmrsSystems");
+    expect(links).toEqual([[ORG, "policy:repairs", "bd-1", "bd-old", null]]);
+  });
+
+  it("a signal ADDED to an open case links nothing; a failed link is counted and the pass goes on", async () => {
+    const links: unknown[][] = [];
+    const added = fake({ warnings: [dvir("dt-7")], recent: recentBrakes, links, door: () => ({ created: false, recorded: true }) });
+    expect(await detectRepairSignals(added.deps, ORG)).toMatchObject({ added: 1, repeats: 0 });
+    expect(links).toEqual([]);
+    const failing = fake({ warnings: [dvir("dt-7")], recent: async () => { throw new Error("read failed"); } });
+    expect(await detectRepairSignals(failing.deps, ORG)).toMatchObject({ opened: 1, repeats: 0, repeatFailed: 1 });
   });
 });

@@ -5,6 +5,7 @@ import { createSupabaseRecorder, expectOrgScoped } from "../../../testing/supaba
 import type { BreakdownSignalInput } from "./detector.js";
 import { repairsTireReaders } from "./readers.js";
 import { detectTireHandoffs, type TireDetectorDeps } from "./tireDetector.js";
+import type { Env } from "../../../env.js";
 
 // RW-R1t (D-RW42, D-RW43, D-RW44): what the tire workers hand to the shop opens or updates the unit's ONE breakdown
 // case as policy:repairs, opened_from tire_worker, keyed by tireHandoff.ts. Which facts are handed over is
@@ -51,6 +52,9 @@ function fake(world: { episodes?: TireSignalEpisode[]; standings?: TrailerAirSta
       seen.add(key);
       return { id: "bd", created: first, recorded: true };
     },
+    // RW-R5 slice 3: no recent repair; repeats are repeats.test.ts's.
+    readRecentRepair: async () => null,
+    linkRepeat: async () => ({ id: "bd", linked: true }),
   };
   return { deps, calls, world };
 }
@@ -86,6 +90,8 @@ describe("repairs tire detector (RW-R1t)", () => {
     expect(await detectTireHandoffs(after.deps, ORG, NOW)).toMatchObject({ handoffs: 1, opened: 1 });
     expect(after.calls.door[0]!.input.signal).toMatchObject({ source_kind: "tire_signal_episode", source_id: "ep-dead",
       facts: { kind: "truck_dead_sensor_after_tire_job", tireJobAt: "2026-12-08T09:00:00.000Z" } });
+    // RW-R5 slice 3 (D-RW81): a tire hand-off records tires' VMRS system, so a repeat is judged on it.
+    expect((after.calls.door[0]!.input.signal.facts as { vmrsSystems?: string[] }).vmrsSystems).toEqual(["017"]);
   });
 
   it("⚠ T1#1: a failed read STOPS the pass before any door call — each of the four reads, rejecting, rejects the detector", async () => {
@@ -188,7 +194,7 @@ describe("repairs tire detector (RW-R1t)", () => {
       },
       rpc: { org_module_enabled: true, open_breakdown_as_policy: { id: "bd-1", created: true, recorded: true } },
     });
-    const deps = repairsTireReaders(rec.client, { readSwitches: async (o: string, key: string) => { expect([o, key]).toEqual([ORG, "repairs_cases"]); return switches(); } });
+    const deps = repairsTireReaders(rec.client, { readSwitches: async (o: string, key: string) => { expect([o, key]).toEqual([ORG, "repairs_cases"]); return switches(); } }, {} as Env);
     expect(await detectTireHandoffs(deps, ORG, NOW)).toMatchObject({ handoffs: 1, opened: 1 });
     const door = rec.rpcs().filter((c) => c.fn === "open_breakdown_as_policy");
     expect(door).toEqual([{ fn: "open_breakdown_as_policy", args: { p_org: ORG, p_policy: "policy:repairs", p_input: {
