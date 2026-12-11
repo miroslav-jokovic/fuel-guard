@@ -288,3 +288,30 @@ export const repairStoreSearchQuerySchema = z.object({ q: z.string().trim().min(
 export interface RepairStoreSearchResponse {
   stores: RepairVendorPlaceDto[];
 }
+
+/**
+ * `GET /api/maintenance/repair-work-orders/can-wait` — "Can wait — FleetPal issue" on Open work orders (REPAIR-WORKER-
+ * PLAN D-RW56): the FleetPal issues the road worker proposed on a breakdown that can wait for the shop, which a person
+ * approves before lane F's executor writes one to FleetPal (D-RW55). Read from roadrepair's own reader
+ * (`readProposedBreakdownIssues`, 0753's rule read back), never restated here. The words are exactly what FleetPal
+ * will get (R#5); `component` is FleetPal's VMRS component id, shown as the id: 360 reads no component names until lane
+ * F's `searchComponents` lands (the same wait as the draft's component picker, W#6).
+ * `POST …/can-wait/:breakdownId/approve` names the case's version the person saw (0753 locks it; BD002 otherwise).
+ */
+export const REPAIR_ISSUE_PRIORITIES = ["CRITICAL", "HIGH", "MEDIUM", "LOW"] as const;
+export interface RepairCanWaitIssueDto {
+  breakdownId: string;
+  version: number;
+  unit: RepairWorkOrderDto["unit"];
+  name: string;
+  description: string;
+  /** 0753 keeps it to `REPAIR_ISSUE_PRIORITIES`; a string here so an older row still reads. */
+  priority: string;
+  component: string;
+  proposedAt: string;
+}
+export interface RepairCanWaitListResponse {
+  issues: RepairCanWaitIssueDto[];
+}
+export const repairCanWaitApproveSchema = repairWorkOrderApproveSchema;
+export type RepairCanWaitApprove = RepairWorkOrderApprove;

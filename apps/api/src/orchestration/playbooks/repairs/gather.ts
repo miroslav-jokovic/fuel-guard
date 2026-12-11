@@ -8,6 +8,7 @@
 //                                  left the pickup)
 //   the shop's record              fleetpal `readUnitShopRecord` (open orders, open defects, PM)
 //   repairs in 90 days             fleetpal `readWorkOrdersOnUnits` + `readComponentCodes` (VMRS)
+//   shops near the unit            repair search `findRepairShops` (RS6, RW-R4; `shopsGather.ts`)
 // Every reader is org-scoped (the API reads with the service role, which bypasses RLS); the recorder test proves it.
 //
 // ── WHAT IT CANNOT READ, NAMED (D-RW12, the brief's "assumption-free") ────────────────────────────────────────────
@@ -19,13 +20,15 @@
 //   orders with `codesKnown: false`, and the tool says so.
 // • A source that throws is that tool's "not known", never the turn's failure: one dead feed must not blind the rest.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { BreakdownDetail, DispatchBoardHos, RepairsCodeFact, RepairsFacts } from "@silvicom/shared";
+import type { BreakdownDetail, DispatchBoardHos, RepairsCodeFact, RepairsFacts, RepairsShopsFact } from "@silvicom/shared";
 import type { Env } from "../../../env.js";
 import { readComponentCodes, readComponentSearch, readUnitShopRecord, readWorkOrdersOnUnits } from "../../../modules/fleetpal/index.js";
 import { readLoadForRoute, readTrailersOnLoads, readTruckLoadPlans } from "../../../modules/loads/index.js";
-import { readBreakdown } from "../../../modules/roadrepair/index.js";
+import { readBreakdown, type ShopSearchInput, type ShopSearchResult } from "../../../modules/roadrepair/index.js";
 import { readFleetIdentities } from "../../../modules/roster/index.js";
 import { readDriverHosClock, readVehiclePositions } from "../../../modules/samsara/index.js";
+import { findRepairShops } from "../../repairShopSearch.js";
+import { shopSearchInputOf, shopsFactOf } from "./shopsGather.js";
 
 /** How far back the repair history is read: the longest window the tool counts (`REPAIRS_HISTORY_DAYS`). */
 const HISTORY_MS = 90 * 86_400_000;
@@ -43,6 +46,8 @@ export interface RepairsGatherDeps {
   readRepairs(orgId: string, unit: RepairsFacts["unit"], now: Date): Promise<RepairsFacts["repairs"]>;
   /** RW-R3b: FleetPal's components matching `text`, live (lane F's `readComponentSearch`); null = no FleetPal key. */
   searchComponents(orgId: string, text: string): Promise<Array<{ id: string; code: string; description: string }> | null>;
+  /** RW-R4: repair search's ranked shops (RS6, `orchestration/repairShopSearch.ts`), asked per `shopsGather.ts`. */
+  searchShops(orgId: string, input: ShopSearchInput): Promise<ShopSearchResult>;
 }
 
 /** How many of the case's own phrases are searched, and how many components are offered in all (FleetPal pages 25). */
@@ -142,7 +147,11 @@ export async function gatherRepairsFacts(d: RepairsGatherDeps, orgId: string, br
     orUnknown("repair history", () => d.readRepairs(orgId, unit, now)),
   ]);
   const components = await orUnknown("FleetPal component search", () => readComponents(d, orgId, c));
-  return { gatheredAt: now.toISOString(), unit, codes: codesOf(c), position, hos, load, shop, repairs, components };
+  // After the reads above: the search needs this turn's position and load (`shopsGather.ts`).
+  const asked = shopSearchInputOf(c, unit, position, load, now);
+  const shops: RepairsShopsFact =
+    "unknownWhy" in asked ? asked : await orUnknown("shop search", async () => shopsFactOf(await d.searchShops(orgId, asked.input), asked.chipFrom));
+  return { gatheredAt: now.toISOString(), unit, codes: codesOf(c), position, hos, load, shop, repairs, components, shops };
 }
 
 /** The real readers. `env` is for FleetPal's live VMRS codes (`readComponentCodes`). */
@@ -183,6 +192,7 @@ export function repairsGatherReaders(admin: SupabaseClient, env: Env): RepairsGa
     },
     // RW-R3b: lane F's live search with the org's own key, one attempt on a short deadline (never stored, D-FP8).
     searchComponents: (orgId, text) => readComponentSearch(admin, env, orgId, text),
+    searchShops: (orgId, input) => findRepairShops(admin, env, orgId, input),
     readRepairs: async (orgId, unit, now) => {
       const ids = unit.kind === "truck" ? { vehicleIds: [unit.id], trailerIds: [] } : { vehicleIds: [], trailerIds: [unit.id] };
       const wo = await readWorkOrdersOnUnits(admin, orgId, ids, new Date(now.getTime() - HISTORY_MS).toISOString(), now.toISOString());
