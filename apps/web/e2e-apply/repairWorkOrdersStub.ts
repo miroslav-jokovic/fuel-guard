@@ -138,6 +138,15 @@ const CAN_WAIT: RepairCanWaitIssueDto[] = [
   },
 ];
 
+/** The part picker's answer (W#6): what lane F's `GET /api/maintenance/fleetpal/components?q=` returns for any search. */
+const COMPONENTS = {
+  connected: true,
+  components: [
+    { id: "cmp-13-1-5", code: "013-001-005", description: "Chamber, brake", level: 3 },
+    { id: "cmp-13-1-6", code: "013-001-006", description: "Chamber, brake, spring", level: 3 },
+  ],
+};
+
 export interface RepairCall { method: string; path: string; body: unknown }
 
 /** Signs in and answers every request the Shop page and the shell make. */
@@ -164,6 +173,7 @@ export async function stubRepairWorkOrders(page: Page, opts: { orders?: RepairWo
       if (url.pathname.endsWith("/run")) return route.fulfill({ json: RUN });
       return route.fulfill({ json: list });
     }
+    if (url.pathname === "/api/maintenance/fleetpal/components") return route.fulfill({ json: COMPONENTS });
     if (url.pathname === "/api/maintenance/work-orders") return route.fulfill({ json: { data: FLEETPAL_OPEN } });
     if (url.pathname === "/api/me") return route.fulfill({ json: { fullName: "E2E Admin", surfaces: {}, permissions: null } });
     if (url.pathname === "/rest/v1/org_modules") return route.fulfill({ json: ["maintenance", "dispatch"].map((module_key) => ({ module_key, enabled: true, config: {} })) });

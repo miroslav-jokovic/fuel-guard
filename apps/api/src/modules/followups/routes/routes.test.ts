@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import express, { type NextFunction, type Request, type Response } from "express";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
+import { createHash } from "node:crypto";
 import type { AlertConfigurationSummary } from "@silvicom/shared";
 import { FIXED_RULES, followUpDetailSchema, followUpListSchema, followUpRulesSchema, followUpTruckCodesSchema, offRouteViewSchema, type UserRole } from "@silvicom/shared";
 import { createSupabaseRecorder, expectOrgScoped, type RecordedQuery, type SupabaseRecorder } from "../../../testing/supabaseRecorder.js";
@@ -158,6 +159,14 @@ let lampRows: Record<string, unknown>[] = [];
 let sharedLogins = new Set<string>();
 /** Per-test changes to a follow-up row, by id. */
 let rowPatch: Record<string, Record<string, unknown>> = {};
+const BILL_BYTES = Buffer.from("%PDF-1.7 a shop's bill");
+const BILL_SHA = createHash("sha256").update(BILL_BYTES).digest("hex");
+const BILL_SOURCE = "00000000-0000-4000-8000-0000000000b5";
+const BILL = "00000000-0000-4000-8000-0000000000b1";
+const CASE_BILLS = [
+  { id: BILL, follow_up_id: FU_STOP, file_name: "inv-a100.pdf", mailbox: "bills@example.test", received_at: "2026-12-10T14:00:00Z",
+    hand_off_reason: "nothing_open", file_sha256: BILL_SHA, document_source_id: BILL_SOURCE },
+];
 const code = (spn: number, module = 0) => ({ module, moduleName: "Engine #1", spn, fmi: 3, description: "Engine Coolant Level 1", fmiDescription: null, makerSpecific: false, occurrences: 2 });
 
 beforeEach(() => {
@@ -190,6 +199,10 @@ beforeEach(() => {
       samsara_warnings: (q) => filtered([...WARNINGS, ...lampRows], q),
       communications: (q) => filtered(COMMUNICATIONS, q),
       communication_events: (q) => filtered(COMMUNICATION_EVENTS, q),
+      // 0770 (lane B audit B#3): the bills handed to a `play:repair_bills` case, their reads and stored files.
+      repair_bill_mails: (q) => filtered(CASE_BILLS, q),
+      document_sources: [{ id: BILL_SOURCE, storage_path: "org/src/source-x", sha256: BILL_SHA, mime: "application/pdf" }],
+      document_reads: [{ id: "read-1", status: "done", failure_code: null, result: { invoiceNumber: "A-100", total: "1,234.50", vendor: { name: "Example Truck Repair" } }, evidence: null }],
       ops_playbook_runs: (q) => filtered(OPS_RUNS, q),
       ops_playbook_steps: (q) => [...filtered(OPS_STEPS, q)].reverse(),
       trailers: [{ id: TRAILER, samsara_asset_id: "s-tr", unit_number: "R535973", assigned_vehicle_id: TRUCK }],
@@ -203,6 +216,7 @@ beforeEach(() => {
           q,
         ),
     },
+    storage: { download: async () => ({ data: new Blob([BILL_BYTES]), error: null }) },
     rpc: (fn: string) => {
       if (fn === "transition_follow_up" || fn === "act_on_follow_ups") return rpcResult;
       if (fn === "org_member_directory")
@@ -217,7 +231,7 @@ beforeEach(() => {
 });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a test reads the JSON answer by field; the schemas are asserted separately
-async function call(role: UserRole, method: string, path: string, body?: unknown, deps?: Parameters<typeof followUpsRouter>[0]): Promise<{ status: number; json: any }> {
+async function call(role: UserRole, method: string, path: string, body?: unknown, deps?: Parameters<typeof followUpsRouter>[0]): Promise<{ status: number; json: any; type?: string; bytes?: Buffer }> {
   const app = express();
   app.use(express.json());
   app.use("/api/follow-ups", followUpsRouter(deps));
@@ -226,7 +240,9 @@ async function call(role: UserRole, method: string, path: string, body?: unknown
     const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`, {
       method, headers: { "content-type": "application/json", "x-role": role }, body: body === undefined ? undefined : JSON.stringify(body),
     });
-    return { status: res.status, json: await res.json().catch(() => null) };
+    const type = res.headers.get("content-type") ?? "";
+    if (!type.includes("json")) return { status: res.status, json: null, type, bytes: Buffer.from(await res.arrayBuffer()) };
+    return { status: res.status, json: await res.json().catch(() => null), type };
   } finally {
     await closeTestServer(server);
   }
@@ -425,6 +441,34 @@ describe("GET /api/follow-ups/:id — one line", () => {
     expect(r.json.holdLabels).toEqual({ counting: "Counting the lamp's comebacks" });
     // A rule line has no run, and no words to give.
     expect((await call("technician", "GET", `/api/follow-ups/${FU_STOP}`, undefined, { playbooks })).json.holdLabels).toEqual({});
+  });
+
+  it("lists every bill handed to a bills case in its drawer, and asks the bills ledger nothing for any other case (0770, B#3)", async () => {
+    rowPatch = { [FU_STOP]: { rule_key: "play:repair_bills" } };
+    const r = await call("technician", "GET", `/api/follow-ups/${FU_STOP}`);
+    expect(followUpDetailSchema.safeParse(r.json).success).toBe(true);
+    expect(r.json.bills).toEqual([{
+      id: BILL, fileName: "inv-a100.pdf", mailbox: "bills@example.test", receivedAt: "2026-12-10T14:00:00Z",
+      reason: "No open work order for this truck at this shop", invoiceNumber: "A-100", total: "1,234.50", vendorName: "Example Truck Repair", hasFile: true,
+    }]);
+    expectOrgScoped(rec, ORG, { exempt: SURFACE_TABLES });
+    rowPatch = {};
+    const before = rec.forTable("repair_bill_mails").length;
+    expect((await call("technician", "GET", `/api/follow-ups/${FU_STOP}`)).json.bills).toEqual([]);
+    expect(rec.forTable("repair_bill_mails")).toHaveLength(before);
+  });
+
+  it("opens a bill's file from its case's drawer, and a case the caller cannot see opens nothing (0770, B#3)", async () => {
+    rowPatch = { [FU_STOP]: { rule_key: "play:repair_bills" } };
+    const r = await call("technician", "GET", `/api/follow-ups/${FU_STOP}/bills/${BILL}/file`);
+    expect(r.status).toBe(200);
+    expect(r.type).toBe("application/pdf");
+    expect(r.bytes!.equals(BILL_BYTES)).toBe(true);
+    expect(rec.forTable("repair_bill_mails").at(-1)!.filters()).toEqual(expect.arrayContaining([{ col: "follow_up_id", val: FU_STOP }, { col: "id", val: BILL }]));
+    // A bill id that is not on this case answers as missing.
+    expect((await call("technician", "GET", `/api/follow-ups/${FU_STOP}/bills/not-a-bill/file`)).status).toBe(404);
+    // A dispatcher does not see a maintenance case, so its bills do not exist for them either.
+    expect((await call("dispatcher", "GET", `/api/follow-ups/${FU_STOP}/bills/${BILL}/file`)).status).toBe(404);
   });
 
   it("gives the warnings newest first with their video ids, and the history by name", async () => {

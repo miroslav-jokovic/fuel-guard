@@ -22,6 +22,8 @@ export interface MemoryAction {
   /** 0704: when the first deferral was recorded — `maxDeferMin` runs from it. */
   firstDeferredAt: string | null;
   error: string | null;
+  /** What the capability answered when the action settled (`ops_actions.result`), as `ops_action_transition` stores it. */
+  result?: Record<string, unknown> | null;
 }
 
 export interface OpsMemoryStore extends OpsStore {
@@ -159,7 +161,7 @@ export function createOpsMemoryStore(now: () => Date, orgId = "00000000-0000-400
       const a = actions.find((x) => x.id === id && x.orgId === org);
       return a ? { status: a.status, approvedBy: a.approvedBy } : null;
     },
-    async actionTransition(org, id, event, _result, error) {
+    async actionTransition(org, id, event, result, error) {
       maybeCrash("actionTransition");
       const a = actions.find((x) => x.id === id && x.orgId === org);
       if (!a) throw new Error("P0002 no such action");
@@ -170,6 +172,7 @@ export function createOpsMemoryStore(now: () => Date, orgId = "00000000-0000-400
       a.status = t.status;
       a.events.push(event);
       if (error) a.error = error;
+      if (result) a.result = result;
       return a.status;
     },
     ...memoryRails({ actions, steps, runs, now, maybeCrash, store: () => store }),

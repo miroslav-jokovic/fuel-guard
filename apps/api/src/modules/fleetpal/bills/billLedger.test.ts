@@ -30,11 +30,13 @@ describe("the bills ledger (RW-B4)", () => {
 
   it("settles an open row handed off, with its reason, only from received or failed", async () => {
     const rec = createSupabaseRecorder({ tables: { repair_bill_mails: [{ id: "bm-1" }] } });
-    expect(await settleBillMailHandedOff(rec.client, ORG, "bm-1", "no_unit", NOW)).toBe("settled");
+    expect(await settleBillMailHandedOff(rec.client, ORG, "bm-1", "no_unit", "case-1", NOW)).toBe("settled");
     const [w] = rec.writes();
     expect(w!.write).toEqual({
       method: "update",
-      payload: { state: "handed_off", hand_off_reason: "no_unit", settled_at: NOW.toISOString(), last_tried_at: NOW.toISOString() },
+      payload: {
+        state: "handed_off", hand_off_reason: "no_unit", follow_up_id: "case-1", settled_at: NOW.toISOString(), last_tried_at: NOW.toISOString(),
+      },
     });
     expect(w!.filters()).toContainEqual({ col: "state", val: ["received", "failed"] });
     expectOrgScoped(rec, ORG);
@@ -43,7 +45,7 @@ describe("the bills ledger (RW-B4)", () => {
   it("a second settle of a row already settled answers so instead of raising (0743: a settled outcome is final)", async () => {
     let n = 0;
     const rec = createSupabaseRecorder({ tables: { repair_bill_mails: () => (n++ === 0 ? [] : [{ ...row, state: "handed_off" }]) } });
-    expect(await settleBillMailHandedOff(rec.client, ORG, "bm-1", "no_unit", NOW)).toBe("already_settled");
+    expect(await settleBillMailHandedOff(rec.client, ORG, "bm-1", "no_unit", null, NOW)).toBe("already_settled");
   });
 });
 
