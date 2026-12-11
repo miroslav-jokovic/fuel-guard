@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Env } from "../../../env.js";
 import { getSupabaseAdmin } from "../../../lib/supabaseAdmin.js";
 import { settleDriverMessages } from "./driverMessageFacts.js";
+import { recordDriverStartedAppMessages } from "./driverStartedAppMessages.js";
 
 /**
  * The driver-message settle tier (ORC-M2, D-ORC15): every two minutes, each org's policy messages of the last
@@ -12,6 +13,10 @@ import { settleDriverMessages } from "./driverMessageFacts.js";
  *
  * `unverified` is logged, not acted on: the runner owns the action row and marks it (D-ORC14); nothing here
  * re-sends. Two minutes is the cadence the plan's 15-minute recheck needs with room to spare.
+ *
+ * After the settle pass, each org's driver-STARTED app messages are recorded (D-RW83,
+ * `driverStartedAppMessages.ts`). Settle first, always: a reply recorded by the settle pass keeps its
+ * `in_reply_to`, and the sweep then skips it by its shared dedup key.
  */
 const INTERVAL_MS = 2 * 60 * 1000;
 
@@ -27,8 +32,9 @@ export async function settleAllOrgs(admin: SupabaseClient, now: Date, lastPartit
   for (const { id } of (orgs ?? []) as Array<{ id: string }>) {
     try {
       const r = await settleDriverMessages(admin, id, now);
-      if (r.recorded > 0 || r.unverified.length > 0) {
-        console.log(`[driver-messages] org=${id} recorded=${r.recorded} unverified=${r.unverified.length}`);
+      const started = await recordDriverStartedAppMessages(admin, id, now);
+      if (r.recorded > 0 || r.unverified.length > 0 || started.length > 0) {
+        console.log(`[driver-messages] org=${id} recorded=${r.recorded} unverified=${r.unverified.length} started=${started.length}`);
       }
     } catch (e) {
       console.error(`[driver-messages] org=${id} settle failed: ${e instanceof Error ? e.message : e}`);

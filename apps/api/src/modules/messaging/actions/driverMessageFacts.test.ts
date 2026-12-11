@@ -113,9 +113,29 @@ describe("Telnyx receipts and inbound texts on the driver line", () => {
     expect(ledger(stop)).toEqual([]);
   });
 
-  it("nothing sent to them in three days → nothing to tie a text to, nothing recorded", async () => {
+  it("nothing sent to them in three days → a text the driver STARTED, recorded with no in_reply_to and no replied (D-RW83)", async () => {
     const rec = smsWorld([]);
-    expect(await recordDriverLineInbound(rec.client, "+13125550100", "hello", "reply", "in-3", NOW)).toBe(false);
-    expect(rec.rpcs()).toEqual([]);
+    expect(await recordDriverLineInbound(rec.client, "+13125550100", "truck wont start, see https://x.co/p/1", "reply", "in-3", NOW)).toBe(true);
+    expect(ledger(rec)).toHaveLength(1);
+    expect(ledger(rec)[0]).toMatchObject({
+      p_org: ORG, p_channel: "sms", p_direction: "inbound", p_driver_id: DRIVER, p_in_reply_to: null,
+      p_author_kind: "counterpart", p_dedup_key: "telnyx:in-3", p_counterpart_address: "+13125550100",
+    });
+    expect(String(ledger(rec)[0]!.p_body)).toBe("truck wont start, see https://x.co/[link]");
+    expect(events(rec)).toEqual([]);
+    expectOrgScoped(rec, ORG, { exempt: ["driver_text_numbers"] });
+  });
+
+  it("a started text from a number two drivers share, or no driver, records nothing; a STOP answering nothing records nothing", async () => {
+    const shared = createSupabaseRecorder({
+      tables: { driver_text_numbers: [{ org_id: ORG }], drivers: [{ id: DRIVER, phone: "312-555-0100" }, { id: REPLY, phone: "(312) 555-0100" }], communications: [] },
+      rpc: { record_communication: REPLY, record_communication_event: "ev" },
+    });
+    expect(await recordDriverLineInbound(shared.client, "+13125550100", "hello", "reply", "in-4", NOW)).toBe(false);
+    expect(shared.rpcs()).toEqual([]);
+
+    const stop = smsWorld([]);
+    expect(await recordDriverLineInbound(stop.client, "+13125550100", "STOP", "stop", "in-5", NOW)).toBe(false);
+    expect(stop.rpcs()).toEqual([]);
   });
 });
