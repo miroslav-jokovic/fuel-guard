@@ -199,12 +199,15 @@ export async function recordDriverLineInbound(
   now: Date = new Date(),
   /** How the stop was said: the STOP keyword, or opt-out intent read in a reply (B4, `isOptOutIntent`). */
   stopSource: "sms_stop" | "reply" = "sms_stop",
-): Promise<boolean> {
+): Promise<LineInbound> {
   const at = now.toISOString();
-  if (kind === "start") return resumeForNumber(admin, phone, at);
+  if (kind === "start") {
+    const tied = await resumeForNumber(admin, phone, at);
+    return { tied, messages: [] };
+  }
   const texts = await lineTexts(admin, phone, now);
   const latest = answeredText(texts);
-  if (!latest) return kind === "reply" ? (await recordStartedText(admin, texts, phone, body, inboundId, at)).length > 0 : false;
+  if (!latest) return kind === "reply" ? { tied: false, messages: await recordStartedText(admin, texts, phone, body, inboundId, at) } : { tied: false, messages: [] };
   if (kind === "stop") {
     // The opt-out first: it is what stops the next message; the ledger's `opted_out` event only reports it.
     // A STOP retried by Telnyx, or said twice, records the opt-out once: only a change is a new fact.
@@ -213,7 +216,7 @@ export async function recordDriverLineInbound(
       await recordDriverMessageChoice(admin, { orgId: latest.orgId, driverId: latest.driverId, category, state: "opted_out", source: stopSource, at });
     }
     await recordCommunicationEvent(admin, { orgId: latest.orgId, communicationId: latest.id, kind: "opted_out", occurredAt: at, eventKey: "sms:stop", detail: {} });
-    return true;
+    return { tied: true, messages: [] };
   }
   const replyId = await recordCommunication(admin, {
     orgId: latest.orgId, channel: "sms", direction: "inbound", counterpartKind: "driver", driverId: latest.driverId,
@@ -222,15 +225,22 @@ export async function recordDriverLineInbound(
     authorKind: "counterpart", firstEvent: "delivered", occurredAt: at, inReplyTo: latest.id,
   });
   await recordCommunicationEvent(admin, { orgId: latest.orgId, communicationId: latest.id, kind: "replied", occurredAt: at, eventKey: `sms:reply:${inboundId || now.getTime()}`, detail: { reply: replyId } });
-  return true;
+  return { tied: true, messages: replyId ? [{ orgId: latest.orgId, driverId: latest.driverId, communicationId: replyId }] : [] };
 }
 
+/**
+ * A driver's text as the ledger now holds it — a reply or a started message — returned so the driver line can hand a
+ * `BREAKDOWN` text on to its case (D-RW83 slice 2) without reading the ledger again. A STOP or START returns none.
+ */
+export interface InboundMessage { orgId: string; driverId: string; communicationId: string }
+/** `tied`: the text answered one of ours (a reply, STOP or START it was tied to); `messages`: the ledger rows written. */
+export interface LineInbound { tied: boolean; messages: InboundMessage[] }
+
 /** A driver-started text, once per carrier whose roster names its driver (D-RW83). Returns the rows it recorded. */
-export interface StartedMessage { orgId: string; driverId: string; communicationId: string }
 async function recordStartedText(
   admin: SupabaseClient, texts: readonly LineText[], phone: string, body: string, inboundId: string, at: string,
-): Promise<StartedMessage[]> {
-  const out: StartedMessage[] = [];
+): Promise<InboundMessage[]> {
+  const out: InboundMessage[] = [];
   for (const t of texts) {
     const id = await recordCommunication(admin, {
       orgId: t.orgId, channel: "sms", direction: "inbound", counterpartKind: "driver", driverId: t.driverId,

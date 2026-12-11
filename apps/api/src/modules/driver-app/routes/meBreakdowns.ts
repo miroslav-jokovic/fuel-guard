@@ -12,7 +12,7 @@ import { apiError, asyncHandler, validateBody } from "../../../lib/http.js";
 import { getSupabaseAdmin } from "../../../lib/supabaseAdmin.js";
 import { getAppLocals } from "../../../lib/appLocals.js";
 import { writeAudit } from "../../../lib/audit.js";
-import { isBreakdownFailure, listBreakdowns, reportBreakdownFromDriver } from "../../roadrepair/index.js";
+import { isBreakdownFailure, listBreakdowns, readDriverTruck, reportBreakdownFromDriver } from "../../roadrepair/index.js";
 import { readTruckLoadTrailer } from "../../loads/index.js";
 import { resolveDriverId } from "../dutySessions.js";
 
@@ -94,15 +94,8 @@ async function driverUnits(
   const orgId = req.auth!.orgId!;
   const driverId = await resolveDriverId(admin, orgId, req.auth!.userId);
   if (!driverId) return null;
-  const { data, error } = await admin
-    .from("vehicles")
-    .select("id, unit_number")
-    .eq("org_id", orgId)
-    .eq("assigned_driver_id", driverId)
-    .limit(1)
-    .maybeSingle();
-  if (error) throw new Error(`the driver's truck could not be read: ${error.message}`);
-  const truck = data ? { id: String(data.id), unitNumber: (data.unit_number as string | null) ?? null } : null;
+  // One rule for "the driver's truck" across the app button and a BREAKDOWN text (D-RW83): roadrepair's.
+  const truck = await readDriverTruck(admin, orgId, driverId);
   const onLoad = truck ? await readTruckLoadTrailer(admin, orgId, truck.id) : null;
   const trailer = onLoad?.trailerId ? { id: onLoad.trailerId, unitNumber: onLoad.trailerUnitNumber } : null;
   return { admin, orgId, driverId, truck, trailer };
