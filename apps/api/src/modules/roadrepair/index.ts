@@ -29,8 +29,9 @@ export {
   type BreakdownPolicyInput,
 } from "./breakdowns.js";
 // RW-R3b's read half (D-RW55, D-RW60): proposed FleetPal issues and a person's approval, over 0753's door.
-// RW-R4 (D-RW77): the road worker's choice of shop on `shop_now`, over 0772's policy door.
-export { chooseBreakdownShopAsPolicy } from "./breakdownShopChoice.js";
+// RW-R4: the road worker's choice of shop on `shop_now` (D-RW77) and, after approval, the driver sent (D-RW78), over
+// 0772's policy doors; and the chosen shop as the driver is told it.
+export { chooseBreakdownShopAsPolicy, readRepairShopPlace, sendBreakdownDriverAsPolicy } from "./breakdownShopChoice.js";
 export { approveBreakdownIssue, proposeBreakdownIssue, readProposedBreakdownIssues, type ProposedBreakdownIssue } from "./breakdownIssues.js";
 // R#6 reader (b): what lane F's `fleetpal.create_issue` reads and records, over 0753 (MAIN's adapter maps the port).
 export { readBreakdownIssueActsByRun, readBreakdownIssueForWrite, recordBreakdownIssue, type BreakdownIssueForWrite } from "./breakdownIssueWrite.js";

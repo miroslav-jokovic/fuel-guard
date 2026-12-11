@@ -21,8 +21,8 @@ const read = (key: RepairsReadToolKey, f: RepairsFacts) => REPAIRS_READ_TOOLS.fi
 const texts = (key: RepairsReadToolKey, f: RepairsFacts) => read(key, f).map((x) => x.text);
 
 describe("repairs research tools (RW-R2)", () => {
-  it("lists eight tools, each subject-scoped (the model names nothing) with a description of what it does not cover", () => {
-    expect(REPAIRS_READ_TOOLS.map((t) => t.def.key)).toEqual(["fault_codes", "position_now", "hos_left", "the_load", "shop_record", "recent_repairs", "fleetpal_components", "nearby_shops"]);
+  it("lists nine tools, each subject-scoped (the model names nothing) with a description of what it does not cover", () => {
+    expect(REPAIRS_READ_TOOLS.map((t) => t.def.key)).toEqual(["fault_codes", "position_now", "hos_left", "the_load", "shop_record", "recent_repairs", "fleetpal_components", "nearby_shops", "chosen_shop"]);
     for (const t of REPAIRS_READ_TOOLS) {
       expect(t.def.input.safeParse({}).success).toBe(true);
       expect(t.def.input.safeParse({ vehicle_id: "x" }).success).toBe(false);

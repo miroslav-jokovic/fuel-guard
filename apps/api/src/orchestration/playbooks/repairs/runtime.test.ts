@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { notifyDriverAction, openCaseAction, OPS_WORKER_ESCALATED, REPAIRS_HAND_OFF_STEP, repairsPlaybook, repairsWorkerCard, type BreakdownDetail, type BreakdownSummary, type RepairsFacts } from "@silvicom/shared";
 import { createOpsMemoryStore } from "../../../testing/opsMemoryStore.js";
 import { opsTick, type AnyPlaybookRuntime, type OpsRunnerDeps, type OpsRunRow } from "../../../modules/ops/index.js";
-import { liveRepairCases, REPAIRS_MESSAGE_TEMPLATE, repairsCaseFactsOf, repairsHandOff, repairsHandOffTool, repairsMessageId, repairsNotifyTool, repairsPilotVehicleId, repairsRuntime, repairsWorker, startRepairsRuns, type ReadRepairsUnit } from "./runtime.js";
+import { confirmRepairsLegit, liveRepairCases, REPAIRS_MESSAGE_TEMPLATE, repairsCaseFactsOf, repairsHandOff, repairsHandOffTool, repairsMessageId, repairsNotifyTool, repairsPilotVehicleId, repairsRuntime, repairsWorker, startRepairsRuns, type ReadRepairsUnit } from "./runtime.js";
 
 // RW-R3: the `repairs` playbook on the engine — one run per open case version, no code rule that decides a repair (a
 // failed or absent turn hands the case to a person: the desk case, audit R#2), and the worker's driver message planned
@@ -60,9 +60,32 @@ describe("repairs — the case as the run reads it (RW-R3)", () => {
     expect(repairsCaseFactsOf(null).found).toBe(false);
   });
 
-  it("starts a run per OPEN case version: a case somebody moved on starts none, a trailer case names no truck", () => {
-    expect(liveRepairCases([summary(), summary({ id: "x", status: "shop_chosen" })])).toEqual([
+  it("RW-R4 (D-RW78): a chosen shop carries the NEWEST order a person approved (0772's link event); none = not approved", () => {
+    const link = (id: string, n: number) => ({ id: `l${n}`, kind: "linked_repair_work_order" as const, fromStatus: "shop_chosen" as const, toStatus: "shop_chosen" as const,
+      payload: { repair_work_order_id: id }, actorId: "u-1", policy: null, at: `2026-12-08T15:0${n}:00.000Z` });
+    const base = detail({ status: "shop_chosen", chosenShopId: "shop-1" });
+    expect(repairsCaseFactsOf(base)).toMatchObject({ chosenShopId: "shop-1", approvedOrderId: null });
+    expect(repairsCaseFactsOf({ ...base, events: [...base.events, link("wo-1", 1), link("wo-2", 2)] }).approvedOrderId).toBe("wo-2");
+  });
+
+  it("D-RW79: driver_sent closes only when the case shows THIS run's own send (0772's sent_to_driver names the run)", async () => {
+    const r = { id: "run-1", org_id: "org-1", subject_id: CASE } as never;
+    const sentBy = (runId: string) => ({ ...detail({ status: "driver_sent" }), events: [{ id: "s1", kind: "sent_to_driver" as const, fromStatus: "shop_chosen" as const,
+      toStatus: "driver_sent" as const, payload: { run_id: runId, repair_work_order_id: "wo-1" }, actorId: null, policy: "policy:repairs", at: "2026-12-08T15:00:00.000Z" }] });
+    expect(await confirmRepairsLegit(async () => sentBy("run-1"), "driver_sent", r)).toBeNull();
+    expect(await confirmRepairsLegit(async () => sentBy("run-OTHER"), "driver_sent", r)).toContain("Hand the case to a person");
+    expect(await confirmRepairsLegit(async () => detail({ status: "shop_chosen" }), "driver_sent", r)).toContain("does not show it");
+    expect(await confirmRepairsLegit(async () => null, "driver_sent", r)).not.toBeNull();
+    // The other reasons are the card list's alone: nothing is read for them.
+    expect(await confirmRepairsLegit(async () => { throw new Error("not read"); }, "can_wait", r)).toBeNull();
+  });
+
+  it("starts a run per OPEN or SHOP_CHOSEN case version: a case moved on further starts none, a trailer case names no truck", () => {
+    // RW-R4 (D-RW78): a chosen shop's version starts a run too — the approval's link moves the case, and that run tells
+    // the driver; a later status (sent, in repair, closed) is a person's.
+    expect(liveRepairCases([summary(), summary({ id: "x", status: "shop_chosen" }), summary({ id: "y", status: "driver_sent" })])).toEqual([
       { sourceId: `${CASE}@2026-12-08T14:00:00.000Z`, subjectKind: "breakdown", subjectId: CASE, vehicleId: TRUCK, since: "2026-12-08T14:00:00.000Z" },
+      { sourceId: "x@2026-12-08T14:00:00.000Z", subjectKind: "breakdown", subjectId: "x", vehicleId: TRUCK, since: "2026-12-08T14:00:00.000Z" },
     ]);
     expect(liveRepairCases([summary({ unitKind: "trailer", vehicleId: null, trailerId: "t1" })])[0]!.vehicleId).toBeNull();
   });

@@ -54,8 +54,9 @@ export function repairsTireReaders(admin: SupabaseClient, store: Pick<OpsStore, 
  */
 export function repairsRuntimeFor(admin: SupabaseClient, env: Env, withWorker = false) {
   const research = repairsGatherReaders(admin, env);
-  const worker = withWorker ? repairsWorker((orgId, id, now) => gatherRepairsFacts(research, orgId, id, now)) : undefined;
-  return repairsRuntime((orgId, id) => readBreakdown(admin, orgId, id), (orgId, unit) => readUnitSamsaraId(admin, orgId, unit), worker);
+  const readCase = (orgId: string, id: string) => readBreakdown(admin, orgId, id);
+  const worker = withWorker ? repairsWorker((orgId, id, now) => gatherRepairsFacts(research, orgId, id, now), readCase) : undefined;
+  return repairsRuntime(readCase, (orgId, unit) => readUnitSamsaraId(admin, orgId, unit), worker);
 }
 
 /**

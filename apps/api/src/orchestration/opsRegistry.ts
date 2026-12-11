@@ -21,12 +21,12 @@ import { gatherIdlingWorkerFacts, idlingEscalationTarget, idlingRuntime, idlingW
 import { tiresRuntime, tiresWorldReader, trailerTiresRuntime, trailerTiresWorldReader } from "./playbooks/tires/index.js";
 import { callDriverExecutor } from "./voiceRails.js";
 import { readRepairWorkOrderState } from "../modules/maintenance/index.js";
-import { FLEETPAL_OPEN_WORK_ORDER_ACTION, attachRepairBillAction, chooseBreakdownShopAction, draftRepairWorkOrderAction, proposeBreakdownIssueAction } from "@silvicom/shared";
+import { FLEETPAL_OPEN_WORK_ORDER_ACTION, attachRepairBillAction, chooseBreakdownShopAction, draftRepairWorkOrderAction, proposeBreakdownIssueAction, sendBreakdownDriverAction } from "@silvicom/shared";
 import { fleetpalIssueExecutor, fleetpalWriteExecutors } from "./fleetpalWriteExecutor.js";
 import { fleetpalIssueDeps, fleetpalWriteDeps } from "./fleetpalWritePorts.js";
 import { repairWorkOrdersRuntime } from "./playbooks/repairWorkOrders/index.js";
 import { repairBillsDeps, repairBillsRuntime } from "./playbooks/repairBills/index.js";
-import { chooseBreakdownShopExecutor, proposeBreakdownIssueExecutor, repairsRuntimeFor } from "./playbooks/repairs/index.js";
+import { chooseBreakdownShopExecutor, proposeBreakdownIssueExecutor, repairsRuntimeFor, sendBreakdownDriverExecutor } from "./playbooks/repairs/index.js";
 import { draftRepairWorkOrderExecutor } from "./repairWorkOrderDraftExecutor.js";
 import { attachRepairBillExecutor } from "./repairWorkOrderAttachBillExecutor.js";
 
@@ -81,6 +81,9 @@ export function opsExecutors(env: Env): Readonly<Record<string, OpsActionExecuto
     // RW-R4 (lane R, D-RW77): on shop_now the road worker chooses a shop from repair search's list (0772's policy door);
     // the 360 draft beside it is lane W's executor below, and the driver waits for a person's approval (D-RW78).
     [chooseBreakdownShopAction.key]: chooseBreakdownShopExecutor(admin),
+    // RW-R4 (lane R, D-RW78): after a person approved the order at the chosen shop, the road worker records the driver
+    // sent (0772 checks the approval itself).
+    [sendBreakdownDriverAction.key]: sendBreakdownDriverExecutor(admin),
     // D-RW50 (lane W, PR 3180): a worker drafts a 360 order that itself waits for a person's approval.
     [draftRepairWorkOrderAction.key]: draftRepairWorkOrderExecutor(admin),
     // D-RW53 (lane W, PR 3219): a worker puts a shop's bill on an approved 360 order; an over-amount bill sends the
