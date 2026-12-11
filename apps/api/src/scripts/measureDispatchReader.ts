@@ -30,6 +30,7 @@ import { PDFDocument as LibPdf } from "pdf-lib";
 import sharp from "sharp";
 import { normaliseSource } from "../modules/document-reading/pages/index.js";
 import { sentCopyOf } from "../modules/document-reading/pages/canonical.js";
+import { DISPATCH_READ_LIMITS } from "../modules/loads/dispatchWorkers/flow/dispatchReadBound.js";
 import { TIER_LIMITS } from "../modules/document-reading/model/visionTier.js";
 import { ocrEngine, ocrPages } from "../modules/document-reading/ocr/pageOcr.js";
 
@@ -77,8 +78,11 @@ async function typicalPdf(): Promise<Buffer> {
   return done;
 }
 
-/** Ten full-page 300-DPI noise scans, as heavy as the intake lets through (just under 25 MB). */
-async function worstPdf(): Promise<Buffer> {
+/**
+ * Ten full-page 300-DPI noise scans, as heavy as a byte cap lets through: the intake's (just under 25 MB) for
+ * `worst`, the dispatch lane's own (DISPATCH_READ_LIMITS, D-DSW122) for `bounded`.
+ */
+async function worstPdf(capBytes = 25 * MB, pages = 10): Promise<Buffer> {
   const page = async (quality: number) =>
     sharp({ create: { width: 2550, height: 3300, channels: 3, background: "#808080", noise: { type: "gaussian", mean: 128, sigma: 40 } } })
       .jpeg({ quality })
@@ -86,15 +90,24 @@ async function worstPdf(): Promise<Buffer> {
   let quality = 60;
   for (;;) {
     const img = await page(quality);
-    if (img.byteLength * 10 < 24 * MB || quality <= 10) break;
-    quality -= 5;
+    // 4 % under the cap for the PDF's own structure, as the 24-in-25 MB margin did.
+    if (img.byteLength * pages < capBytes * 0.96 || quality <= 5) break;
+    // One step at a time below the intake's cap: at 5 MB a five-point step lands far under it (2.7 MB at first).
+    quality -= capBytes < 10 * MB ? 1 : 5;
   }
   const doc = await LibPdf.create();
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < pages; i++) {
     const jpg = await doc.embedJpg(await page(quality));
     doc.addPage([612, 792]).drawImage(jpg, { x: 0, y: 0, width: 612, height: 792 });
   }
   return Buffer.from(await doc.save());
+}
+
+/** The dispatch lane's cap (D-DSW122): as heavy as it lets through, and refused by the bound if it is not. */
+async function boundedPdf(): Promise<Buffer> {
+  const bytes = await worstPdf(DISPATCH_READ_LIMITS.maxBytes, DISPATCH_READ_LIMITS.maxPages);
+  if (bytes.byteLength > DISPATCH_READ_LIMITS.maxBytes) throw new Error(`bounded case is ${bytes.byteLength} bytes, over the cap`);
+  return bytes;
 }
 
 async function read(bytes: Buffer) {
@@ -171,9 +184,10 @@ else {
   const result =
     mode === "typical" ? await read(await typicalPdf())
     : mode === "worst" ? await read(await worstPdf())
+    : mode === "bounded" ? await read(await boundedPdf())
     : mode === "child" ? await child(await worstPdf())
     : null;
-  if (!result) throw new Error("case: typical | worst | child");
+  if (!result) throw new Error("case: typical | worst | bounded | child");
   console.log(JSON.stringify({ ...base, ...result }));
   process.exit(0);
 }

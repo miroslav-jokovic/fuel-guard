@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { SCHEDULERS, schedulersInLane } from "./schedulers.js";
 import { SCHEDULER_LANES, parseSchedulerLanes } from "./schedulerLanes.js";
-import { toLaneHealth, HANDOVER_GRACE_S } from "./lib/schedulerHealth.js";
+import { toLaneHealth, HANDOVER_GRACE_S, laneHealthy, switchedOffLanes } from "./lib/schedulerHealth.js";
 
 /**
  * The scheduler registry and its lanes (D-RLY2). The property that matters is a PARTITION: every
@@ -99,5 +99,30 @@ describe("a lane's health, from its lease row (D-RLY3)", () => {
       ["dispatch", "missing"],
     ]);
     expect(toLaneHealth(null, NOW).map((l) => l.state)).toEqual(["unknown", "unknown", "unknown", "unknown"]);
+  });
+});
+
+describe("a lane switched off by the environment's own env file (D-DSW122)", () => {
+  const NOW = Date.parse("2026-12-11T12:00:00Z");
+
+  it("derives the off lanes from DISPATCH_LANE alone", () => {
+    expect(switchedOffLanes({ DISPATCH_LANE: false })).toEqual(["dispatch"]);
+    expect(switchedOffLanes({ DISPATCH_LANE: true })).toEqual([]);
+  });
+
+  it("reads an off lane as `off`, healthy, never `missing` — and every other lane as before", () => {
+    const health = toLaneHealth([], NOW, switchedOffLanes({ DISPATCH_LANE: false }));
+    expect(health.find((l) => l.lane === "dispatch")).toEqual({ lane: "dispatch", state: "off", secondsSinceRenewal: null });
+    expect(laneHealthy("off")).toBe(true);
+    expect(health.filter((l) => l.lane !== "dispatch").map((l) => l.state)).toEqual(["missing", "missing", "missing"]);
+  });
+
+  it("an off lane stays `off` even if an old lease row has expired, so it raises no stale alarm", () => {
+    const old = [{ lane: "dispatch", renewed_at: "2026-12-01T00:00:00Z", expires_at: "2026-12-01T00:01:00Z" }];
+    expect(toLaneHealth(old, NOW, ["dispatch"]).find((l) => l.lane === "dispatch")!.state).toBe("off");
+  });
+
+  it("with the lane on, nobody holding it is `missing` again", () => {
+    expect(toLaneHealth([], NOW, switchedOffLanes({ DISPATCH_LANE: true })).find((l) => l.lane === "dispatch")!.state).toBe("missing");
   });
 });

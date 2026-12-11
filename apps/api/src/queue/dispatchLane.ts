@@ -18,11 +18,11 @@ import type { JobKind } from "../modules/org/index.js";
  * rows (dispatchJobKinds.ts), so in `inprocess` mode nothing else would ever claim them.
  *
  * ── WHY ONE AT A TIME ───────────────────────────────────────────────────────────────────────────────────
- * The container is limited at 1.75 GB (D-DSW116, Q-DSW37 (b)). DSW-R0 measured a read of a document's text
- * layer at 0.55 – 0.59 GB for a planted three-page rate confirmation and 1.40 – 1.46 GB for the largest
- * file the intake accepts, each as the whole container's peak (orchestrator-log/2026-12-09-DSW-R0-reader-
- * memory.md). Two of the largest at once do not fit in 1.75 GB, so the lane runs one job at a time. A
- * higher number needs a measured peak per kind first.
+ * DSW-R0 measured one read of the lane's largest document (DISPATCH_READ_LIMITS: ten pages, 5 MB, no OCR —
+ * D-DSW116, D-DSW122) at 1.11 – 1.24 GB as the whole container's peak (orchestrator-log/2026-12-11-DSW-R0-
+ * dispatch-lane.md). The container's limit is that peak plus 25 % in production (1550m) and 1750m on staging,
+ * so two such reads at once do not fit, and the lane runs one job at a time. A higher number needs a measured
+ * peak per kind first.
  *
  * ── WHY SECONDS ─────────────────────────────────────────────────────────────────────────────────────────
  * D-DSW73 asks for a claim loop measured in seconds, against the general drain's two minutes: a truck

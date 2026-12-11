@@ -32,8 +32,9 @@
  *   · `dispatch` — the dispatch workers' jobs (DISPATCH-WORKERS-PLAN D-DSW73, DSW-R0): a claim loop over the
  *                 kinds in `modules/loads/dispatchWorkers/flow/dispatchJobKinds.ts`, in its own container
  *                 (`worker-dispatch`) with its own memory limit, so a document read cannot crash the worker
- *                 that holds every other scheduler. Both servers run it (`DISPATCH_LANE` in
- *                 `infra/server/*.env`), so it ships with compose.yml in one commit for the same reason.
+ *                 that holds every other scheduler. Where it runs is `DISPATCH_LANE` in `infra/server/*.env`
+ *                 (staging on; production off until DSW-B3, D-DSW122, read as `off`, not `missing`), so it ships
+ *                 with compose.yml in one commit for the same reason.
  *
  * A single-service deploy (local, tests, or before the worker exists) runs every lane in one process,
  * exactly as before — `SCHEDULER_LANES` defaults to every lane.

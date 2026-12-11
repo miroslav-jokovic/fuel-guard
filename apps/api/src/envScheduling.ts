@@ -35,6 +35,22 @@ export const schedulingEnvFields = {
       }
     }),
 
+  // Whether this environment runs the `dispatch` lane (DISPATCH-WORKERS-PLAN D-DSW73, D-DSW122). compose.yml hands
+  // the api the same `DISPATCH_LANE` line of <env>.env that deploy.sh reads to start `worker-dispatch`, so the lane
+  // health on /api/version derives from the one switch: off reads `off`, never `missing` (schedulerHealth.ts).
+  // Default TRUE (local and tests run every lane): a deploy that forgets the line expects the lane, and a lane
+  // nobody runs is then visible as `missing` — the PH-11 rule that a forgotten variable must not hide a gap.
+  DISPATCH_LANE: z
+    .string()
+    .default("true")
+    .transform((s, ctx) => {
+      const v = s.trim().toLowerCase();
+      if (v === "true") return true;
+      if (v === "false") return false;
+      ctx.addIssue({ code: "custom", message: `DISPATCH_LANE must be true or false, is "${s}"` });
+      return z.NEVER;
+    }),
+
   // Job execution mode (plan Q8, docs/plans/P0-WORKER-QUEUE-PLAN.md). "inprocess" (default) runs job
   // `work` inline via runJob() as today; "queue" makes callers enqueue and the worker pool execute.
   // Migrated per-kind; reversible by flipping this flag.

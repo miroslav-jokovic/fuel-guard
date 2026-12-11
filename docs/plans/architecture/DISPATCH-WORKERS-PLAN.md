@@ -1469,6 +1469,12 @@ reversing it costs.
   by one plan would push every other plan's open migration above it. A migration takes the next number free on
   main and on the other plans' boards when it is pushed, and one that waits for its merge is renumbered by the
   coordinator.
+- **D-DSW122. The dispatch lane runs in production only once its peak is measured at a bounded input.**
+  Production has about 2 GB free at its worst hour (E35), and the lane holds about 350 MiB idle. A read of
+  the largest file the intake accepts would leave about 0.2 GB, and the host could then kill the api. So
+  the lane's document read is bounded (10 pages, 5 MB; above that the document stays with the dispatcher),
+  staging runs the lane, and production turns it on (`DISPATCH_LANE=true`) only when DSW-B3 needs it, at
+  that bounded read's measured peak plus 25%.
 
 ---
 
@@ -2470,7 +2476,7 @@ the step that sets it. A number that appears in this plan and not in this table 
 | Candidates given to JDG-2 | D-DSW87 | what fits 4,096 bytes (E18), computed when the fact's shape is written |
 | The length of the Shadow run before a draft is shown | D-DSW90 | about 3 divided by the error rate the owner accepts (Q-DSW19) |
 | The coverage below which a flow is not shown | D-DSW92 | the owner (Q-DSW36), with Shadow's first week in hand |
-| The dispatch lane's memory limit | D-DSW93 | **not set**; the reader's peak measured in a container (DSW-R0), inside about 2 GB of measured headroom (E35) |
+| The dispatch lane's memory limit | D-DSW93, D-DSW122 | staging 1750m; production off until DSW-B3, then 1550m — the bounded read's (10 pages, 5 MB) measured peak, 1.11 – 1.24 GB (DSW-R0, 2026-12-11), plus 25% |
 
 Also undefined until its step, and named so nobody builds on a guess: what one real load is across two sources
 (LOG-2), how a broker and a stop are matched and how close is close enough (LOG-7), what makes two reads
