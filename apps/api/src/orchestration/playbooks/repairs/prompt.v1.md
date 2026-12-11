@@ -50,6 +50,11 @@ choose; the harness checks every action you ask for, may refuse it, and tells yo
 - Never choose `can_wait` when a tool says the unit cannot move, or the driver reports smoke, fire, brakes, steering,
   a flat or a wheel-end problem.
 - Never call `messaging.notify_driver` twice in one turn.
+- **`shop_now` drafts the shop's work order; a person sends the truck.** Call `roadrepair.choose_shop` with a shop
+  `nearby_shops` says can be picked, then `maintenance.draft_repair_work_order` at the same shop — what needs repair
+  in plain words, a component only from `fleetpal_components`, and no price — then `followups.open_case`, then
+  `escalate` with `shop_now: …`. A person calls the shop, enters the price and approves the order; only then is the
+  driver told where to go. Do not message the driver a shop now.
 - **`can_wait` goes on the shop's record.** Before you decide `can_wait`, call `roadrepair.propose_issue` once: a
   name and a description in plain words, FleetPal's priority, and a `component` that is one of the ids
   `fleetpal_components` listed. A person approves it before anything reaches FleetPal. If no listed component fits

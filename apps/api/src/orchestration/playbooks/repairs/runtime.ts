@@ -14,6 +14,7 @@
 // second one (`startSourceRuns` refuses a source that already had a decided run). A turn writes nothing to the case.
 import { driverMessageTemplateKey, notifyDriverAction, REPAIRS_CASE_NOT_FOUND, REPAIRS_HAND_OFF_ACTION, REPAIRS_HAND_OFF_STEP, REPAIRS_WORKER_READ_TOOLS, repairsCaseSignals, repairsPlaybook, repairsResolved, repairsWorkerCard, type BreakdownDetail, type BreakdownSummary, type OpsReadToolDef, type RepairsCaseFacts, type RepairsDeskSubject, type RepairsFacts, type RepairsHold, type RepairsRunFacts } from "@silvicom/shared";
 import { repairsProposeIssueTool } from "./proposeIssue.js";
+import { repairsChooseShopTool, repairsDraftWorkOrderTool } from "./shopNow.js";
 import { z } from "zod";
 import type { OpsPlannedAction, OpsRunRow, OpsStore, OpsWorkerActionTool, OpsWorkerRuntime, PlaybookRuntime } from "../../../modules/ops/index.js";
 import { playbookMessageId } from "../messageId.js";
@@ -126,7 +127,7 @@ export function repairsWorker(gather: GatherRepairsResearch): OpsWorkerRuntime<R
     system: repairsSystemPrompt,
     opening: (f) => (f.case.status === "open" ? caseLine(f) : "This breakdown case is no longer open."),
     readTools: REPAIRS_WORKER_READ_TOOLS.map((t) => ({ def: t.def as unknown as OpsReadToolDef<Record<string, unknown>>, read: t.read })),
-    actionTools: [repairsNotifyTool, repairsHandOffTool, repairsProposeIssueTool],
+    actionTools: [repairsNotifyTool, repairsHandOffTool, repairsProposeIssueTool, repairsChooseShopTool, repairsDraftWorkOrderTool],
     async prepare(f, run, now) {
       if (!run.subject_id || !f.case.found) return f;
       return { ...f, research: await gather(run.org_id, run.subject_id, now) };

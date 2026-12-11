@@ -21,3 +21,5 @@ export { repairsRuntimeFor, startRepairsRunsForOrg } from "./readers.js";
 export { approveBreakdownIssue, readProposedBreakdownIssues, type ProposedBreakdownIssue } from "../../../modules/roadrepair/index.js";
 // RW-R3b: the worker's can_wait proposal — its action tool and the executor MAIN registers under `roadrepair.propose_issue`.
 export { proposeBreakdownIssueExecutor, repairsProposeIssueTool, REPAIRS_PROPOSE_STEP } from "./proposeIssue.js";
+// RW-R4: the worker's shop_now — its two action tools, and the executor MAIN registers under `roadrepair.choose_shop`.
+export { chooseBreakdownShopExecutor, repairsChooseShopTool, repairsDraftWorkOrderTool, REPAIRS_CHOOSE_SHOP_STEP, REPAIRS_DRAFT_STEP } from "./shopNow.js";

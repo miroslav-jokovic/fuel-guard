@@ -67,8 +67,8 @@ describe("the repairs gate and its end (RW-R3)", () => {
     expect(repairsResolved({ case: REPAIRS_CASE_NOT_FOUND, desk: null, research: null })).toBe("not_a_problem");
   });
 
-  it("messages the driver, hands a failed turn to a person, and proposes can_wait's FleetPal issue (RW-R3b) — nothing more", () => {
-    expect(repairsPlaybook.actions).toEqual([notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, "roadrepair.propose_issue"]);
+  it("messages the driver, hands a failed turn to a person, proposes can_wait's FleetPal issue (RW-R3b), and chooses a shop and drafts the 360 order on shop_now (RW-R4) — nothing more", () => {
+    expect(repairsPlaybook.actions).toEqual([notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, "roadrepair.propose_issue", "roadrepair.choose_shop", "maintenance.draft_repair_work_order"]);
     expect(REPAIRS_HAND_OFF_ACTION).toBe("followups.open_case");
     expect(repairsPlaybook.maxAttempts).toBe(1);
     expect(repairsPlaybook.caseCategory).toBe("maintenance");
@@ -99,9 +99,9 @@ describe("the road worker's card (RW-R3)", () => {
     expect(keys[0]).toBe("the_case");
     expect(keys.slice(1)).toEqual(REPAIRS_READ_TOOLS.map((t) => t.def.key));
     expect(new Set(keys).size).toBe(keys.length);
-    expect(repairsWorkerCard.tools.action).toEqual([notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, "roadrepair.propose_issue"]);
+    expect(repairsWorkerCard.tools.action).toEqual([notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, "roadrepair.propose_issue", "roadrepair.choose_shop", "maintenance.draft_repair_work_order"]);
     expect(repairsWorkerCard.legitReasons).toEqual(REPAIRS_LEGIT_OUTCOMES);
-    expect(repairsWorkerCard.maxToolCalls).toBe(keys.length + 3);
+    expect(repairsWorkerCard.maxToolCalls).toBe(keys.length + 4);
   });
 
   it("the case tool shows a person's note as data and says what nobody has answered", () => {
