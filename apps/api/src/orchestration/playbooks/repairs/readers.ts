@@ -17,6 +17,7 @@ import type { RepairsDetectorDeps } from "./detector.js";
 import { gatherRepairsFacts, repairsGatherReaders } from "./gather.js";
 import { repairsRuntime, repairsWorker, startRepairsRuns } from "./runtime.js";
 import { TIRE_HANDOFF_EPISODE_KINDS, type TireDetectorDeps } from "./tireDetector.js";
+import { startRepairsCheckbackRunsForOrg } from "../repairsCheckback/readers.js";
 
 export function repairsDetectorReaders(admin: SupabaseClient, store: Pick<OpsStore, "readSwitches">): RepairsDetectorDeps {
   return {
@@ -70,5 +71,7 @@ export async function startRepairsRunsForOrg(admin: SupabaseClient, store: OpsSt
   const cases = await listBreakdowns(admin, orgId, { state: "open" });
   // RW-R5 slice 1: which cases at a shop have a completed order — the source of their closing run.
   const atShop = cases.filter((c) => REPAIRS_AT_SHOP.includes(c.status)).map((c) => c.id);
-  return startRepairsRuns(store, orgId, cases, await readCompletedOrdersForCases(admin, orgId, atShop));
+  const started = (await startRepairsRuns(store, orgId, cases, await readCompletedOrdersForCases(admin, orgId, atShop))).started;
+  // RW-R5 slice 2 (D-RW85): the driver's check-back a day after a repaired close — behind the same module gate.
+  return { started: started + (await startRepairsCheckbackRunsForOrg(admin, store, orgId, new Date())).started };
 }
