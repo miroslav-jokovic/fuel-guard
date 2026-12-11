@@ -8,11 +8,15 @@
 // settings row is in Watch (D-ORC11); Watch asks the executor's precheck, which reads, and never `execute`. No
 // FleetPal write leaves 360 before RB1 + RB8 + the owner's look at each request (RW-F0, Q-RW3).
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { FLEETPAL_ISSUE_PRIORITIES } from "@silvicom/shared";
 import type { Env } from "../env.js";
 import {
   fleetpalWriterFor,
   readBillBytes,
   type BillFilePort,
+  type BreakdownForIssue,
+  type BreakdownIssuePort,
+  type FleetpalIssueDeps,
   type FleetpalWriteDeps,
   type RepairOrderForFleetpal,
   type RepairOrderPort,
@@ -25,6 +29,7 @@ import {
   recordRepairOrderCompleted,
   type RepairWorkOrderForFleetpal,
 } from "../modules/maintenance/index.js";
+import { readBreakdownIssueActsByRun, readBreakdownIssueForWrite, recordBreakdownIssue, type BreakdownIssueForWrite } from "../modules/roadrepair/index.js";
 
 /** Lane W's read (RW-W6) in lane F's words. The two shapes differ only in `started` → `startedAt`. */
 export function repairOrderForFleetpalOf(o: RepairWorkOrderForFleetpal): RepairOrderForFleetpal {
@@ -86,4 +91,49 @@ export function billFilePort(admin: SupabaseClient): BillFilePort {
 /** Everything lane F's executors need, for the runner (opsRegistry.ts `opsExecutors`). */
 export function fleetpalWriteDeps(admin: SupabaseClient, env: Env): FleetpalWriteDeps {
   return { admin, orders: repairOrderPort(admin), billFiles: billFilePort(admin), writerFor: fleetpalWriterFor(admin, env) };
+}
+
+// ── D-RW55: `fleetpal.create_issue` reads and records on the BREAKDOWN CASE (lane R's R#6 reader b, PR 3291) ──────
+
+/** The policy that records the FleetPal issue id: the road worker's run (0753 `record_breakdown_issue`). */
+const ISSUE_RECORDER = "policy:repairs";
+
+const issuePriority = (p: string | null): BreakdownForIssue["priority"] =>
+  (FLEETPAL_ISSUE_PRIORITIES as readonly string[]).includes(p ?? "") ? (p as BreakdownForIssue["priority"]) : null;
+
+/**
+ * Lane R's read in lane F's words. The name and description are passed exactly (R#5: never cut, never rebuilt); a
+ * priority FleetPal does not know becomes null, which stops the write — never a default (D-RW33).
+ */
+export function breakdownForIssueOf(b: BreakdownIssueForWrite): BreakdownForIssue {
+  return {
+    id: b.id,
+    name: b.name,
+    description: b.description,
+    componentFleetpalId: b.component,
+    unit: { unitKind: b.unitKind, vehicleId: b.vehicleId, trailerId: b.trailerId },
+    priority: issuePriority(b.priority),
+    approvedBy: b.approvedBy,
+    version: b.version,
+  };
+}
+
+/** `BreakdownIssuePort` over lane R's three exports; each is org-scoped in roadrepair (R#6 tests). */
+export function breakdownIssuePort(admin: SupabaseClient): BreakdownIssuePort {
+  return {
+    read: async (orgId, breakdownId) => {
+      const b = await readBreakdownIssueForWrite(admin, orgId, breakdownId);
+      return b ? breakdownForIssueOf(b) : null;
+    },
+    readApproval: (orgId, breakdownId, runId) => readBreakdownIssueActsByRun(admin, orgId, breakdownId, runId),
+    record: async (orgId, runId, breakdownId, fleetpalIssueId) => {
+      const out = await recordBreakdownIssue(admin, orgId, ISSUE_RECORDER, runId, breakdownId, fleetpalIssueId);
+      return "id" in out ? { version: out.version } : { refused: true, code: out.code, message: out.message };
+    },
+  };
+}
+
+/** What `fleetpal.create_issue`'s executor needs (opsRegistry.ts `opsExecutors`). */
+export function fleetpalIssueDeps(admin: SupabaseClient, env: Env): FleetpalIssueDeps {
+  return { admin, breakdowns: breakdownIssuePort(admin), writerFor: fleetpalWriterFor(admin, env) };
 }
