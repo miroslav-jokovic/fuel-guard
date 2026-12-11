@@ -37,6 +37,14 @@ const ADMIN: BrokerMailAdmin = {
   ],
   members: [{ userId: ANA, name: "Ana Dispatch" }, { userId: BEN, name: "Ben Dispatch" }],
   stillConnected: [],
+  // Lane M step (4): one bill given up by the mover, one skipped by the gateway.
+  bills: {
+    waiting: 2,
+    notRead: [
+      { mailbox: "bills@carrier-e2e.test", receivedAt: "2026-12-09T15:00:00Z", fileName: "big-invoice.pdf", reason: "store_timed_out" },
+      { mailbox: "bills@carrier-e2e.test", receivedAt: "2026-12-08T15:00:00Z", fileName: "inv-1042.pdf", reason: "worker_refused" },
+    ],
+  },
 };
 
 async function stub(page: Page) {
@@ -69,6 +77,12 @@ test("Mail reading says the day all reading stops, and words 'not approved' the 
   await expect(added).not.toContainText("Not read");
   // The dispatcher off the list, above, in the same words.
   await expect(page.getByText("Not approved", { exact: true })).toHaveCount(2);
+  // Lane M step (4): the waiting count and the bills a person must open by hand, with their reason in words.
+  const bills = page.locator("[data-test='mr-bills']");
+  await expect(bills).toContainText("2 bills are waiting to be read.");
+  await expect(bills).toContainText("2 bills could not be read");
+  await expect(bills).toContainText("big-invoice.pdf");
+  await expect(bills).toContainText("Too large to store in time");
   expect(s.unstubbed).toEqual([]);
 
   const dir = process.env.MAIL_READING_SHOTS;

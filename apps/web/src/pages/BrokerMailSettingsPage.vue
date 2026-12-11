@@ -19,6 +19,7 @@ import { NOT_APPROVED_STATUS } from "@/features/brokerMail/brokerMailRows";
 import BrokerMailBackupsDrawer from "@/features/brokerMail/BrokerMailBackupsDrawer.vue";
 import BrokerMailWeekReport from "@/features/brokerMail/BrokerMailWeekReport.vue";
 import MailReadingAddedList from "@/features/brokerMail/MailReadingAddedList.vue";
+import MailReadingBills from "@/features/brokerMail/MailReadingBills.vue";
 
 /**
  * Settings › Mail reading — Broker mail until RW-M2 (BROKER-MAIL-READER-PLAN P2; Q-BM9: the admin's alone). The
@@ -241,6 +242,7 @@ const rowOf = (r: unknown) => r as BrokerMailMailbox;
         </section>
 
         <MailReadingAddedList :added="data.added" :members="data.members" :mail-domains="gateway.mailDomains" :configured="gateway.configured" />
+        <MailReadingBills :bills="data.bills" />
 
         <BrokerMailWeekReport v-if="gateway.configured" />
       </template>

@@ -246,8 +246,8 @@ export const mailGatewayCycleCountsSchema = z.object({
   bill_messages_read: z.number().int().nonnegative(),
   bill_files_stored: z.number().int().nonnegative(),
   bill_files_skipped: z.number().int().nonnegative(),
-  // A file whose store passed the login's 15 s statement_timeout (57014): counted, not retried forever — a retry
-  // would hold the Inbox cursor on that page every minute. The heartbeat shows it; the file is still in Outlook.
+  // A file whose store passed the login's 15 s statement_timeout (57014). Its page ends unsaved and is read again
+  // (audit M#1); from the file's third timeout 0771 answers skip, and it is counted in `bill_files_skipped` too.
   bill_files_timed_out: z.number().int().nonnegative(),
 });
 export type MailGatewayCycleCounts = z.infer<typeof mailGatewayCycleCountsSchema>;

@@ -99,10 +99,12 @@ export interface BreakdownSummary {
 export interface BreakdownEvent {
   id: string;
   /**
-   * `signal` (0740) is a detector's event — never a person's act, so it is not in `BREAKDOWN_ACTIONS`.
+   * `signal` (0740) is a detector's event — never a person's act, so it is not in `BREAKDOWN_ACTIONS`. The three
+   * `issue_*` kinds are 0753's FleetPal issue on a `can_wait` case: proposed (a policy), approved (a person),
+   * recorded (a policy, once FleetPal answers) — written only by 0753's doors, never by `act_on_breakdown`.
    * `linked_repair_work_order` (0772) is written only by its own door when a person approves a 360 order for the case.
    */
-  kind: "opened" | "signal" | BreakdownAction | "linked_repair_work_order";
+  kind: "opened" | "signal" | "issue_proposed" | "issue_approved" | "issue_recorded" | "linked_repair_work_order" | BreakdownAction;
   fromStatus: BreakdownStatus | null;
   toStatus: BreakdownStatus;
   payload: Record<string, unknown>;
@@ -116,10 +118,16 @@ export interface BreakdownDetail extends BreakdownSummary {
   events: BreakdownEvent[];
 }
 
-/** 0681's SQLSTATEs → the API's answer. BD005 (append-only) is never reached through the RPCs and stays a 500. */
+/**
+ * 0681's SQLSTATEs → the API's answer, and 0753's BD006. BD005 (append-only) is never reached through the RPCs and
+ * stays a 500.
+ */
 export const BREAKDOWN_ERRORS: Record<string, { status: number; code: string; message: string }> = {
   BD001: { status: 404, code: "not_found", message: "That breakdown, unit, follow-up or shop is not in this organization" },
   BD002: { status: 409, code: "conflict", message: "Somebody else changed this breakdown — reload it and try again" },
   BD003: { status: 409, code: "invalid_action", message: "That step is not possible for a breakdown in this state" },
   BD004: { status: 422, code: "missing_value", message: "That step is missing a value it needs" },
+  // 0753 `record_breakdown_issue`: the case already records a DIFFERENT FleetPal issue (two FleetPal records for one
+  // case). Before R#6 this code was missing here, so `refusal()` threw it as a fault instead of answering it.
+  BD006: { status: 409, code: "fleetpal_conflict", message: "This breakdown already records a different FleetPal issue" },
 };

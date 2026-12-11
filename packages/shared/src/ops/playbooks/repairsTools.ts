@@ -4,6 +4,7 @@ import { opsDataBlock, type OpsFact, type OpsReadToolDef, type OpsReadToolResult
 import type { RepairsCodeFact } from "./repairsSignals.js";
 // The one rule for "which VMRS system" — the roadside repair matcher's, not a second copy (deriving beats restating).
 import { vmrsSystem } from "../../roadsideRepairMatch.js";
+import { NEARBY_SHOPS_DESCRIPTION, nearbyShops, type RepairsShopsFact } from "./repairsShops.js";
 
 /**
  * The road worker's research tools (REPAIR-WORKER-PLAN RW-R2, D-RW12): what the `repairs` worker (RW-R3) may read about
@@ -83,6 +84,8 @@ export interface RepairsFacts {
   repairs:
     | { orders: Array<{ openedAt: string; completedAt: string | null; jobNames: string[]; vmrs: Array<string | null> }>; codesKnown: boolean }
     | { unknownWhy: string };
+  /** RW-R4: repair search's ranked shops near the unit (`repairsShops.ts`). Optional so older fact sets still read. */
+  shops?: RepairsShopsFact;
 }
 
 const known = <T extends object>(v: T | { unknownWhy: string }): v is T => !("unknownWhy" in v);
@@ -204,6 +207,7 @@ const DESCRIPTIONS = {
   the_load: "The load the truck hauls now in McLeod: whether it has left its pickup (so the trailer is loaded), whether the trailer is a reefer, whether the load is hazmat, and the next stop with its appointment. It does not know what is physically in the trailer.",
   shop_record: "FleetPal's record of the unit: open work orders, open defects nobody has fixed, and each PM schedule's verdict (ok, due, overdue, or cannot be judged). Shop and driver words arrive inside data blocks. It does not know work FleetPal was never told about.",
   recent_repairs: "FleetPal work orders opened on the unit in the last 30 and 90 days, counted by VMRS system, and each order's job names and VMRS codes. A comeback is the same system again within 30 days. Jobs FleetPal gave no code are counted as such, never guessed.",
+  nearby_shops: NEARBY_SHOPS_DESCRIPTION,
 } as const;
 
 export type RepairsReadToolKey = keyof typeof DESCRIPTIONS;
@@ -214,6 +218,7 @@ const READERS: Readonly<Record<RepairsReadToolKey, (f: RepairsFacts) => OpsReadT
   the_load: theLoad,
   shop_record: shopRecord,
   recent_repairs: recentRepairs,
+  nearby_shops: (f) => nearbyShops(f.shops, f.gatheredAt),
 };
 
 /** The research tools: definitions for the model, and each one's answer as facts. RW-R3's card lists them. */
