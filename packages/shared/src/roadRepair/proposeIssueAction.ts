@@ -2,6 +2,7 @@ import { z } from "zod";
 import { defineAction, type ActionContract } from "../capabilities/action.js";
 import { FLEETPAL_ISSUE_PRIORITIES } from "../fleetpal/primitives.js";
 import { recordId } from "../recordId.js";
+import { chooseBreakdownShopAction } from "./chooseShopAction.js";
 
 /**
  * `roadrepair.propose_issue` — the road worker, on a `can_wait` case, proposes the FleetPal issue a person then
@@ -53,5 +54,6 @@ export const proposeBreakdownIssueAction = defineAction({
 
 /** Spread into `ACTION_REGISTRY` (capabilities/index.ts) with one line. */
 export function roadRepairActions(): ActionContract[] {
-  return [proposeBreakdownIssueAction];
+  // RW-R4 (D-RW77): the worker's `shop_now` choice of shop, beside RW-R3b's `can_wait` proposal.
+  return [proposeBreakdownIssueAction, chooseBreakdownShopAction];
 }

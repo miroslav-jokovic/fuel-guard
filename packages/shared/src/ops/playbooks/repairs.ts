@@ -1,5 +1,7 @@
 import { notifyDriverAction } from "../../driverMessagingContract.js";
 import { proposeBreakdownIssueAction } from "../../roadRepair/proposeIssueAction.js";
+import { chooseBreakdownShopAction } from "../../roadRepair/chooseShopAction.js";
+import { draftRepairWorkOrderAction } from "../../repairWorkOrderDraftAction.js";
 import { openCaseAction } from "../../followUpCaseAction.js";
 import type { BreakdownCloseReason, BreakdownEvent, BreakdownStatus } from "../../roadRepair/breakdownContract.js";
 import { definePlaybook, type OpsGateResult } from "../playbookContract.js";
@@ -182,7 +184,8 @@ function gate(f: RepairsRunFacts): OpsGateResult<RepairsHold> {
 export const repairsPlaybook = definePlaybook<RepairsRunFacts, RepairsHold>({
   key: REPAIRS_PLAYBOOK_KEY,
   label: "Road repairs",
-  // 2: RW-R3b added `roadrepair.propose_issue` to the actions. No decision was ever recorded under 1 (never wired).
+  // 2: RW-R3b added `roadrepair.propose_issue`, and RW-R4 `roadrepair.choose_shop` and the 360 draft, to the actions.
+  // No decision was ever recorded under 1 or 2: the playbook is not wired yet.
   version: 2,
   signals: ["breakdowns"],
   // The case is our own table, read at the decision: no feed to go stale. The research facts carry each source's own
@@ -193,7 +196,9 @@ export const repairsPlaybook = definePlaybook<RepairsRunFacts, RepairsHold>({
   gate,
   // The driver message, the hand-off to a person (see the top), and RW-R3b's `can_wait` proposal of the FleetPal
   // issue a person then approves (`roadrepair.propose_issue`).
-  actions: [notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, proposeBreakdownIssueAction.key],
+  // RW-R4's `shop_now`: choose a shop from repair search's list, and draft the 360 work order there for a person to
+  // price, submit and approve (D-RW75–D-RW77). The driver is sent only after that approval (D-RW78).
+  actions: [notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, proposeBreakdownIssueAction.key, chooseBreakdownShopAction.key, draftRepairWorkOrderAction.key],
   // One decision per run: a new signal on the case starts a new run (the run starter's source is the case's
   // version of the moment), so a run never loops on its own case.
   recheckAfterMin: 30,

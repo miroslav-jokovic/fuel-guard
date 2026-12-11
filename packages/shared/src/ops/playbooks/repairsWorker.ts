@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { notifyDriverAction } from "../../driverMessagingContract.js";
 import { proposeBreakdownIssueAction } from "../../roadRepair/proposeIssueAction.js";
+import { chooseBreakdownShopAction } from "../../roadRepair/chooseShopAction.js";
+import { draftRepairWorkOrderAction } from "../../repairWorkOrderDraftAction.js";
 import { opsDataBlock, type OpsFact, type OpsReadToolDef, type OpsReadToolResult, type OpsWorkerCard } from "../worker.js";
 import { REPAIRS_HAND_OFF_ACTION, REPAIRS_LEGIT_OUTCOMES, repairsPlaybook, type RepairsHold, type RepairsRunFacts } from "./repairs.js";
 import { REPAIRS_READ_TOOLS } from "./repairsTools.js";
@@ -67,11 +69,12 @@ export const repairsWorkerCard: OpsWorkerCard<RepairsRunFacts, RepairsHold> = {
   ...repairsPlaybook,
   goal: "Every breakdown case gets its right next step — it can wait for the shop, it needs a shop now, it needs a tow, or it is not a repair — decided on facts read this turn, with what is not known said, never guessed.",
   prompt: REPAIRS_WORKER_PROMPT,
-  tools: { read: REPAIRS_WORKER_READ_TOOLS.map((t) => t.def.key), action: [notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, proposeBreakdownIssueAction.key] },
+  tools: { read: REPAIRS_WORKER_READ_TOOLS.map((t) => t.def.key), action: [notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, proposeBreakdownIssueAction.key, chooseBreakdownShopAction.key, draftRepairWorkOrderAction.key] },
   // A repair call weighs codes, history, load and hours together; it is the plan's one judgement AI makes (D-RW3 (3)).
   effort: "high",
-  // Every read tool once, one message, and one hand-off or one `can_wait` proposal (RW-R3b).
-  maxToolCalls: REPAIRS_WORKER_READ_TOOLS.length + 3,
+  // Every read tool once, one message, and either one `can_wait` proposal (RW-R3b) or `shop_now`'s choice, draft and
+  // hand-off (RW-R4) — the larger is three.
+  maxToolCalls: REPAIRS_WORKER_READ_TOOLS.length + 4,
   // Only a `waiting` is clamped here; a repair decision normally ends the run (legit or escalate).
   recheckMin: { min: 15, max: 120 },
   legitReasons: REPAIRS_LEGIT_OUTCOMES,
