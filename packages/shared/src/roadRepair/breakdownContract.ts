@@ -102,8 +102,9 @@ export interface BreakdownEvent {
    * `signal` (0740) is a detector's event — never a person's act, so it is not in `BREAKDOWN_ACTIONS`. The three
    * `issue_*` kinds are 0753's FleetPal issue on a `can_wait` case: proposed (a policy), approved (a person),
    * recorded (a policy, once FleetPal answers) — written only by 0753's doors, never by `act_on_breakdown`.
+   * `linked_repair_work_order` (0772) is written only by its own door when a person approves a 360 order for the case.
    */
-  kind: "opened" | "signal" | "issue_proposed" | "issue_approved" | "issue_recorded" | BreakdownAction;
+  kind: "opened" | "signal" | "issue_proposed" | "issue_approved" | "issue_recorded" | "linked_repair_work_order" | BreakdownAction;
   fromStatus: BreakdownStatus | null;
   toStatus: BreakdownStatus;
   payload: Record<string, unknown>;
