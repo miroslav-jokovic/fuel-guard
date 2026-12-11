@@ -2,7 +2,6 @@
 export * from "./truckState.js";
 export * from "./unitShop.js";
 export * from "./bookedState.js";
-export * from "./driverHours.js";
 export * from "./driverHome.js";
 export * from "./driverFile.js";
 export * from "./trailerState.js";
