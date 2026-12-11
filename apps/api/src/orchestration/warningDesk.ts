@@ -133,7 +133,13 @@ export async function runRepairDetectors(
   };
   const signals = await guarded("signal", run.signal);
   const tires = await guarded("tire", run.tire);
-  return { signals, tires, failed: (signals === null ? 1 : 0) + (tires === null ? 1 : 0) };
+  const signal = signals === null ? 1 : 0;
+  const tire = tires === null ? 1 : 0;
+  // D-RW66: ONE JSON line per pass with a failure — the CloudWatch metric filter in
+  // infra/server/cloudwatch/repair-detectors.sh counts it. Written only on a failure: a clean pass writes nothing, and
+  // the alarm treats no data as fine (the desk's own dead-man is the job ledger's, not this alarm's).
+  if (signal + tire > 0) console.log(JSON.stringify({ opsMetric: "repairDetector", orgId, failed: signal + tire, signal, tire }));
+  return { signals, tires, failed: signal + tire };
 }
 
 /**
