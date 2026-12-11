@@ -28,7 +28,6 @@ import { getAppLocals } from "../../../lib/appLocals.js";
 import { writeAudit } from "../../../lib/audit.js";
 import { requireNamedPermission } from "../../org/index.js";
 import {
-  approveRepairWorkOrder,
   cancelRepairWorkOrder,
   editRepairWorkOrder,
   isRepairWorkOrderRefusal,
@@ -39,6 +38,7 @@ import {
   type RepairWorkOrderRefusal,
 } from "./repairWorkOrders.js";
 import { searchRepairStores } from "./repairStoreSearch.js";
+import { approveRepairWorkOrderAndLink } from "./approveAndLink.js";
 import { readOrderRunTimeline } from "./orderRuns.js";
 import { approveCanWaitIssue, isCanWaitRefusal, listCanWaitIssues } from "./canWaitIssues.js";
 
@@ -185,9 +185,11 @@ export function repairWorkOrdersRouter(): Router {
       const id = orderId(req, res);
       if (!id) return;
       const { version } = res.locals.body as RepairWorkOrderApprove;
-      const out = await approveRepairWorkOrder(adminOf(req), req.auth!.orgId!, req.auth!.userId, id, version);
-      if (isRepairWorkOrderRefusal(out)) return refuse(res, out);
-      await audit(req, "repair_work_order.approved", id, { version: out.version });
+      // D-RW78: an order drafted for a breakdown also records the approval on that case (`approveAndLink.ts`).
+      const approved = await approveRepairWorkOrderAndLink(adminOf(req), req.auth!.orgId!, req.auth!.userId, id, version);
+      if (isRepairWorkOrderRefusal(approved)) return refuse(res, approved);
+      const { breakdownLinked, ...out } = approved;
+      await audit(req, "repair_work_order.approved", id, { version: out.version, breakdownLinked });
       res.json(out);
     }),
   );

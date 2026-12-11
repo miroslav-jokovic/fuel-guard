@@ -12,7 +12,8 @@ import {
   type FollowUpSeverity,
 } from "./followUpRules.js";
 import { CASE_COLOUR_REASONS, CASE_COLOURS } from "./followUpCaseColour.js";
-import { followUpCommunicationSchema } from "./followUpCaseDetail.js";
+import { followUpCallScriptSchema, followUpCommunicationSchema } from "./followUpCaseDetail.js";
+import { followUpCaseBillSchema } from "./repairBillCaseContract.js";
 import { opsRunTimelineSchema } from "./ops/runTimeline.js";
 import { FOLLOW_UP_DESK_SECTIONS } from "./followUpDesks.js";
 import { truckFaultCodeSchema, truckLampStateSchema } from "./truckFaultCodes.js";
@@ -263,9 +264,6 @@ export const followUpActionRowSchema = z.object({
 });
 export type FollowUpActionRow = z.infer<typeof followUpActionRowSchema>;
 
-/** The rule's call script (D-WD28): *Say* what the warning is, *Ask* the question. See `CallScript`. */
-export const followUpCallScriptSchema = z.object({ say: z.string(), ask: z.string() });
-
 export const followUpDetailSchema = z.object({
   line: followUpLineSchema,
   /** The top of the drawer (D-WD28); null when the rule is gone (its Samsara configuration deleted). */
@@ -289,6 +287,8 @@ export const followUpDetailSchema = z.object({
   ),
   /** ORC-C3 (D-ORC17): the messages about the case or to its driver and unit since it began, newest first. */
   communications: z.array(followUpCommunicationSchema).default([]),
+  /** 0770 (lane B audit B#3): on a `play:repair_bills` case, every bill handed to it, one line each; else empty. */
+  bills: z.array(followUpCaseBillSchema).default([]),
   /** ORC-C3: the history of the playbook run working the case (`readRunTimeline`, ORC-K4a); null for a rule line. */
   run: opsRunTimelineSchema.nullable().default(null),
   /** ORC-C4: the run's playbook's words for its own hold reasons (`playbookHoldLabel`, ORC-K4b), by key. */

@@ -38,6 +38,13 @@ vi.mock("@/features/maintenance/RepairStorePicker.vue", () => ({
       h("button", { "data-test": "pick-store", type: "button", onClick: () => emit("update:modelValue", { fleetpalId: "fp-loc-1", name: "Interstate Tire 14", vendorName: "Interstate Tire", city: "Joliet", state: "IL" }) }, "pick"),
   }),
 }));
+vi.mock("@/features/maintenance/RepairComponentPicker.vue", () => ({
+  default: defineComponent({
+    props: { modelValue: String, id: String },
+    emits: ["update:modelValue"],
+    setup: (_p, { emit }) => () => h("button", { "data-test": "pick-component", type: "button", onClick: () => emit("update:modelValue", "cmp-9") }, "pick part"),
+  }),
+}));
 vi.mock("@/composables/useOrgTimezone", () => ({ useOrgTimezone: () => ({ zone: computed(() => "America/Chicago") }) }));
 vi.mock("@/components/SlideOver.vue", () => ({
   default: defineComponent({
@@ -122,9 +129,14 @@ describe("RepairWorkOrderDrawer — a draft that needs details (audit W#7)", () 
     expect(w.findAll("button").some((b) => b.text() === "Approve"), "a draft is not approved from here").toBe(false);
   });
 
-  it("says plainly when only a part is missing, because 360 cannot choose one yet", () => {
+  it("when only a part is missing, points at Edit, and Edit's picker fills it in the line it saves (W#6)", async () => {
     const w = mountWith(order({ status: "draft", jobLines: [{ componentFleetpalId: null, description: "Brake chamber", amount: 90 }] }));
-    expect(w.text()).toContain("360 cannot choose a repair's part yet");
+    expect(w.text()).toContain("Pick each repair's part in Edit.");
+    await button(w, "Edit").trigger("click");
+    await w.find("[data-test=pick-component]").trigger("click");
+    await w.find("form#rwo-edit").trigger("submit");
+    await flushPromises();
+    expect(edits.at(-1)).toMatchObject({ edit: { jobLines: [{ componentFleetpalId: "cmp-9", description: "Brake chamber", amount: 90 }] } });
   });
 
   it("sends a whole draft for approval at the version it showed", async () => {

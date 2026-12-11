@@ -2,6 +2,7 @@ import { computed, type Ref } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import {
   APPROVE_WORK_ORDERS_PERMISSION,
+  type FleetpalComponentSearchResponse,
   type RepairCanWaitListResponse,
   type RepairStoreSearchResponse,
   type RepairWorkOrderRunResponse,
@@ -124,5 +125,18 @@ export function useApproveCanWaitIssue() {
     mutationFn: async (v: { breakdownId: string; version: number }) =>
       read(apiFetch<{ id: string; version: number }>(`${BASE}/can-wait/${v.breakdownId}/approve`, { method: "POST", body: { version: v.version } }), "Could not approve the FleetPal issue."),
     onSettled: () => void qc.invalidateQueries({ queryKey: REPAIR_WORK_ORDERS_KEY }),
+  });
+}
+
+/**
+ * A job line's component picker (W#6): FleetPal's VMRS components by the words typed, through lane F's
+ * `GET /api/maintenance/fleetpal/components` (PR 3275). Asked of FleetPal on every search and never stored (D-FP8).
+ */
+export function useFleetpalComponentSearch(q: Ref<string>) {
+  return useQuery({
+    queryKey: ["maintenance", "fleetpal-components", q] as const,
+    enabled: computed(() => q.value.trim().length >= 2),
+    queryFn: async () =>
+      read(apiFetch<FleetpalComponentSearchResponse>(`/api/maintenance/fleetpal/components?q=${encodeURIComponent(q.value.trim())}`), "Could not search FleetPal's parts."),
   });
 }

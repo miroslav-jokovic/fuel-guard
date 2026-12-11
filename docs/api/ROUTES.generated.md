@@ -7,12 +7,12 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 
 | What a token may do | Routes |
 |---|---:|
-| within its scopes | 612 |
+| within its scopes | 613 |
 | any signed-in token | 46 |
 | full-access only | 355 |
 | refused | 18 |
 | not by token | 95 |
-| **all** | **1126** |
+| **all** | **1127** |
 
 - **within its scopes** — the route asks for sections; a token's Read/Write grid narrows them.
 - **any signed-in token** — no section or role gate in front of the route; the handler may still decide.
@@ -383,7 +383,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | PUT | `/api/surface-access/user` | `role[admin]` `step-up` | full-access only · confirmed action |
 | GET | `/api/surface-access/user/:userId` | `role[admin]` | full-access only |
 
-## Every route (1126)
+## Every route (1127)
 
 | Method | Path | Gates | Token |
 |---|---|---|---|
@@ -569,6 +569,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/follow-ups/` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
 | GET | `/api/follow-ups/:id` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
 | POST | `/api/follow-ups/:id/actions` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
+| GET | `/api/follow-ups/:id/bills/:billId/file` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
 | GET | `/api/follow-ups/:id/codes` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
 | GET | `/api/follow-ups/:id/route/:warningId` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
 | GET | `/api/follow-ups/:id/video/:eventId` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |

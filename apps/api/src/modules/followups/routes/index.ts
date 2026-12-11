@@ -8,6 +8,8 @@ import {
   onCallCategories,
   playbookHoldLabel,
   playbookOfRuleKey,
+  playbookRuleKey,
+  repairBillsPlaybook,
   type PlaybookContract,
   followUpActionRequestSchema,
   policyActorName,
@@ -27,6 +29,7 @@ import {
 } from "@silvicom/shared";
 import { requireAnySection, requireAuth, requireOrg } from "../../../middleware/auth.js";
 import { apiError, asyncHandler, validateBody } from "../../../lib/http.js";
+import { readCaseBills } from "../../fleetpal/index.js";
 import { getSupabaseAdmin } from "../../../lib/supabaseAdmin.js";
 import { getAppLocals } from "../../../lib/appLocals.js";
 import { readSamsaraSubjects } from "../../roster/index.js";
@@ -50,6 +53,7 @@ import { actOn } from "../acts.js";
 import { resolvedRules } from "../ruleViews.js";
 import { hasTruckCodes, readFollowUpTruckCodes } from "../truckCodes.js";
 import { followUpActsRouter, memberNames } from "./acts.js";
+import { followUpCaseBillsRouter } from "./caseBills.js";
 import { readCaseMessages, readCaseRuns, readCaseTimeline } from "../caseDetail.js";
 import { followUpRulesRouter } from "./rules.js";
 
@@ -259,6 +263,7 @@ export function followUpsRouter(deps: FollowUpsRouterDeps = {}): Router {
 
   // The bulk door and the assignee list, before "/:id" so "/assignees" is never read as an id.
   router.use(followUpActsRouter());
+  router.use(followUpCaseBillsRouter(visibleFollowUp));
 
   router.get(
     "/:id",
@@ -292,6 +297,8 @@ export function followUpsRouter(deps: FollowUpsRouterDeps = {}): Router {
       const line = toLine(found.row, byKey, subjects, req.auth!.userId, nowMs, { names, recentCalls, runs });
       // ORC-C3: the messages about it — needs the line's roster driver and units, so it follows the reads above.
       const communications = await readCaseMessages(admin, orgId, found.row, line, names);
+      // 0770 (lane B audit B#3): a bills case lists every bill handed to it, one line each.
+      const bills = found.row.rule_key === playbookRuleKey(repairBillsPlaybook.key) ? await readCaseBills(admin, orgId, found.row.id) : [];
       const body: FollowUpDetail = {
         line,
         script: byKey.get(found.row.rule_key)?.script ?? null,
@@ -306,6 +313,7 @@ export function followUpsRouter(deps: FollowUpsRouterDeps = {}): Router {
           warningCount: h.warning_count,
         })),
         communications,
+        bills,
         run,
         holdLabels: run ? holdLabelsOf(found.row) : {},
       };

@@ -110,6 +110,8 @@ export {
 export { openRepairBillRun, recordBillMail, type RecordedBillMail } from "./bills/billMails.js";
 export { readBillBytes, type BillBytes } from "./bills/billBytes.js";
 export { startBillIntakeScheduler, runBillIntake, type BillIntakeDeps } from "./bills/billIntakeScheduler.js";
+// 0770 (lane B audit B#3): the bills on one Follow-ups case, for its drawer, and each one's stored file.
+export { readCaseBills, readCaseBillFile, CASE_BILLS_LIMIT } from "./bills/caseBills.js";
 // RW-B4: the bills worker's ledger reads and its one write, and the truck or trailer a bill's unit is (D-RW49).
 export {
   openBillMails, readBillMail, fileAlreadySettled, markBillMailFailed, settleBillMailHandedOff, stampBillMailRun, isSettledBillMail, OPEN_BILL_MAILS_LIMIT, type BillMailRow,

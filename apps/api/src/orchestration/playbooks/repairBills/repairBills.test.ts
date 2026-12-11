@@ -77,12 +77,15 @@ const mailRow = (over: Partial<BillMailRow> = {}): BillMailRow => ({
 });
 const doneRead = (b: RepairBill): ReadOfBytes => ({ status: "done", sourceId: "src-1", readId: "read-1", failureCode: null, result: b, evidence: [] });
 
-function harness(mode: "watch" | "act" | "off", opts: { read?: ReadOfBytes; match?: BillMatch; unit?: BillUnitSubject | null; fleetpalSyncedAt?: string | null } = {}) {
+function harness(
+  mode: "watch" | "act" | "off",
+  opts: { read?: ReadOfBytes; match?: BillMatch; unit?: BillUnitSubject | null; fleetpalSyncedAt?: string | null; caseResult?: Record<string, unknown> } = {},
+) {
   let now = T0;
   const store = createOpsMemoryStore(() => now, ORG);
   store.switches.playbookMode = mode;
   const mails = new Map<string, BillMailRow>([[MAIL, mailRow()]]);
-  const settles: Array<{ id: string; reason: string }> = [];
+  const settles: Array<{ id: string; reason: string; followUpId?: string | null }> = [];
   const stamps: Array<{ id: string; runId: string }> = [];
   let read: ReadOfBytes = opts.read ?? doneRead(bill());
   const deps: RepairBillsDeps = {
@@ -90,10 +93,12 @@ function harness(mode: "watch" | "act" | "off", opts: { read?: ReadOfBytes; matc
     readBill: async () => read,
     matchBill: async () => opts.match ?? exact,
     unitSubject: async () => (opts.unit === undefined ? { kind: "truck", key: "samsara-v-1", name: "T-101" } : opts.unit),
-    handOffSteps: async (_org, runId) =>
-      store.actions.filter((a) => a.runId === runId && a.capability === REPAIR_BILLS_OPEN_CASE_ACTION && a.status === "succeeded").map((a) => a.key.split(":")[2]!),
-    async settleHandedOff(_org, id, reason) {
-      settles.push({ id, reason });
+    handOffs: async (_org, runId) =>
+      store.actions
+        .filter((a) => a.runId === runId && a.capability === REPAIR_BILLS_OPEN_CASE_ACTION && a.status === "succeeded")
+        .map((a) => ({ stepKey: a.key.split(":")[2]!, result: a.result ?? null })),
+    async settleHandedOff(_org, id, reason, followUpId) {
+      settles.push(followUpId ? { id, reason, followUpId } : { id, reason });
       mails.set(id, { ...mails.get(id)!, state: "handed_off" });
     },
     // FleetPal's paperwork swept ten minutes before each look, unless a test says otherwise (B#9).
@@ -107,7 +112,7 @@ function harness(mode: "watch" | "act" | "off", opts: { read?: ReadOfBytes; matc
   const executor: OpsActionExecutor = {
     async execute(call) {
       calls.push(call.request as Record<string, unknown>);
-      return { kind: "succeeded", result: { caseId: "case-1", how: "opened" } };
+      return { kind: "succeeded", result: opts.caseResult ?? { caseId: "case-1", how: "opened" } };
     },
   };
   const runner: OpsRunnerDeps = {
@@ -156,15 +161,24 @@ describe("repair_bills on the engine (RW-B4)", () => {
       playbookKey: "repair_bills", engineCase: null, category: "maintenance", subjectKind: "truck", subjectKey: "samsara-v-1",
       subjectName: "T-101", source: null, runId: h.store.runs[0]!.id, at: "2026-12-09T14:00:00.000Z",
     });
-    expect(h.settles).toEqual([{ id: MAIL, reason: "fleetpal_wo_without_360_order" }]);
+    expect(h.settles).toEqual([{ id: MAIL, reason: "fleetpal_wo_without_360_order", followUpId: "case-1" }]);
     expect(h.store.runs.map((r) => [r.state, r.subject_kind, r.subject_id])).toEqual([["resolved", "repair_bill", MAIL]]);
+  });
+
+  it("a handed-off bill names the case its hand-off went to, and still settles when the action named none (0770, B#3)", async () => {
+    const h = harness("act");
+    for (let i = 0; i < 4; i++) await h.tick(5);
+    expect(h.settles).toEqual([{ id: MAIL, reason: "fleetpal_wo_without_360_order", followUpId: "case-1" }]);
+    const none = harness("act", { caseResult: { how: "opened" } });
+    for (let i = 0; i < 4; i++) await none.tick(5);
+    expect(none.settles).toEqual([{ id: MAIL, reason: "fleetpal_wo_without_360_order" }]);
   });
 
   it("with no unit found, the case is on the bill itself, keyed by its ledger row (D-RW49)", async () => {
     const h = harness("act", { match: { outcome: "hand_off", reason: "no_unit" }, unit: null });
     for (let i = 0; i < 3; i++) await h.tick(5);
     expect(h.calls[0]).toMatchObject({ subjectKind: "repair_bill", subjectKey: MAIL, subjectName: "Example Truck Repair #A-100" });
-    expect(h.settles).toEqual([{ id: MAIL, reason: "no_unit" }]);
+    expect(h.settles).toEqual([{ id: MAIL, reason: "no_unit", followUpId: "case-1" }]);
   });
 
   it("a unit with no truck or trailer on the roster falls back to the bill", async () => {
@@ -180,26 +194,26 @@ describe("repair_bills on the engine (RW-B4)", () => {
     expect(h.store.steps.some((s) => s.holdReason === "bill_being_read")).toBe(true);
     h.setRead(doneRead(bill({ title: "CREDIT MEMO" })));
     for (let i = 0; i < 3; i++) await h.tick(10);
-    expect(h.settles).toEqual([{ id: MAIL, reason: "credit" }]);
+    expect(h.settles).toEqual([{ id: MAIL, reason: "credit", followUpId: "case-1" }]);
   });
 
   it("a read that failed, or never came within a day, goes to a person on the bill", async () => {
     const failed = harness("act", { read: { status: "failed", sourceId: "src-1", readId: "r", failureCode: "refusal", result: null, evidence: [] } });
     for (let i = 0; i < 3; i++) await failed.tick(5);
-    expect(failed.settles).toEqual([{ id: MAIL, reason: "read_failed" }]);
+    expect(failed.settles).toEqual([{ id: MAIL, reason: "read_failed", followUpId: "case-1" }]);
     expect(failed.calls[0]).toMatchObject({ subjectKind: "repair_bill", subjectName: "bill.pdf" });
 
     const never = harness("act", { read: { status: "no_source" } });
     never.mails.set(MAIL, mailRow({ firstSeenAt: "2026-12-08T14:00:00.000Z" }));
     for (let i = 0; i < 3; i++) await never.tick(5);
-    expect(never.settles).toEqual([{ id: MAIL, reason: "read_never_finished" }]);
+    expect(never.settles).toEqual([{ id: MAIL, reason: "read_never_finished", followUpId: "case-1" }]);
   });
 
   it("a file intake refused goes to a person on the bill at once, asking the reader nothing (B#2, 0761)", async () => {
     const h = harness("act", { read: { status: "no_source" } });
     h.mails.set(MAIL, mailRow({ fileName: "logo.png", documentSourceId: null, intakeRefusal: "too_small" }));
     for (let i = 0; i < 3; i++) await h.tick(5);
-    expect(h.settles).toEqual([{ id: MAIL, reason: "intake_refused" }]);
+    expect(h.settles).toEqual([{ id: MAIL, reason: "intake_refused", followUpId: "case-1" }]);
     expect(h.calls).toHaveLength(1);
     expect(h.calls[0]).toMatchObject({ subjectKind: "repair_bill", subjectKey: MAIL, subjectName: "logo.png" });
     expect(h.store.steps.some((s) => s.holdReason === "bill_being_read")).toBe(false);
