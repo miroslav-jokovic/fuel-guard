@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { OpsHarmFacts } from "@silvicom/shared";
-import { DRIVER, T0, opsRunnerWorld as world } from "../../testing/opsRunnerWorld.js";
+import { DRIVER, T0, opsRunnerWorld as world, type WorldFacts } from "../../testing/opsRunnerWorld.js";
+import type { OpsWorkerRuntime } from "./runtime.js";
 import { factsHash, runOne } from "./runner.js";
 import { OPS_ERROR_WAIT_CLAIMS, OPS_TICK_BUDGET_MS, opsTick } from "./scheduler.js";
 
@@ -460,5 +461,53 @@ describe("ORC-K3 tick", () => {
     } finally {
       Date.now = real;
     }
+  });
+});
+
+// D-RW84 (MAIN's condition on RW-R5 slice 1): the ENGINE's `skipTurn`, on the shared test playbook rather than the
+// road worker's. No model client is wired here, so a turn that STARTS records its `fallback` step (no_api_key) and the
+// code plan acts after it; a turn that is skipped records neither — the code plan acts straight after `verify`.
+describe("RW-R5 runner — a worker's skipTurn wakes no model when the facts already decide (D-RW84)", () => {
+  const withWorker = (skipTurn?: (f: WorldFacts) => boolean) => {
+    const w = world();
+    // The card is never read on these paths: the turn ends at the missing client before it, or is never started.
+    const worker: OpsWorkerRuntime<WorldFacts> = {
+      card: {} as OpsWorkerRuntime<WorldFacts>["card"],
+      system: () => ({ text: "test", version: 1 }),
+      opening: () => "test",
+      readTools: [],
+      actionTools: [],
+      ...(skipTurn ? { skipTurn } : {}),
+    };
+    w.runtime.worker = worker;
+    w.store.addRun();
+    return w;
+  };
+  const kinds = (w: ReturnType<typeof world>) => w.store.steps.map((s) => `${s.kind}:${s.outcome}`);
+
+  it("skipTurn true → no turn is started (no fallback step) and the code plan acts", async () => {
+    const asked: WorldFacts[] = [];
+    const w = withWorker((f) => (asked.push(f), true));
+    await runOne(w.deps, await w.claim());
+    expect(asked).toHaveLength(1);
+    expect(kinds(w)).toEqual(["verify:done", "act:acted", "verify:done", "wait:done"]);
+    expect(w.calls.map((c) => c.capability)).toEqual(["samsara.message_driver"]);
+  });
+
+  it("skipTurn false, or absent, → the turn runs as today (its fallback step), then the code plan acts", async () => {
+    for (const w of [withWorker(() => false), withWorker()]) {
+      await runOne(w.deps, await w.claim());
+      expect(kinds(w)).toEqual(["verify:done", "fallback:done", "act:acted", "verify:done", "wait:done"]);
+      expect(w.calls.map((c) => c.capability)).toEqual(["samsara.message_driver"]);
+    }
+  });
+
+  it("a held run never asks skipTurn — the rails decide before any worker (D-ORC68)", async () => {
+    const asked: WorldFacts[] = [];
+    const w = withWorker((f) => (asked.push(f), true));
+    w.facts.position = { idle: false };
+    await runOne(w.deps, await w.claim());
+    expect(asked).toEqual([]);
+    expect(w.calls).toEqual([]);
   });
 });

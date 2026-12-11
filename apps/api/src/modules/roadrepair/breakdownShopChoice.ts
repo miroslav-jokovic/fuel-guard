@@ -72,3 +72,28 @@ export async function readRepairShopPlace(
   const place = [r.street, r.city, [r.region, r.zip].filter(Boolean).join(" ")].filter((x) => x && x.trim()).join(", ");
   return { shopId: r.id, name: r.display_name, where: place ? `${r.display_name}, ${place}` : r.display_name, phoneE164: r.phone_e164 };
 }
+
+/**
+ * RW-R5 slice 1: the road worker closes a case `repaired_in_shop` once a 360 order drafted for it is completed (0774
+ * `close_breakdown_on_completed_order_as_policy`). 0774 checks the run, the version, that the case went to a shop, and
+ * that the order is this case's and completed. Refusals are answers; anything else is a fault and throws.
+ */
+export async function closeBreakdownOnCompletionAsPolicy(
+  admin: SupabaseClient,
+  orgId: string,
+  policy: string,
+  runId: string,
+  breakdownId: string,
+  version: number,
+  repairWorkOrderId: string,
+): Promise<{ id: string; status: BreakdownSummary["status"]; version: number; closeReason: string } | BreakdownFailure> {
+  const { data, error } = await admin.rpc("close_breakdown_on_completed_order_as_policy", {
+    p_org: orgId, p_policy: policy, p_run: runId, p_id: breakdownId, p_version: version, p_repair_work_order: repairWorkOrderId,
+  });
+  if (error) {
+    const known = error.code ? BREAKDOWN_ERRORS[error.code] : undefined;
+    if (known) return known;
+    throw new Error(`close_breakdown_on_completed_order_as_policy failed: ${error.message ?? "no answer"}`);
+  }
+  return data as { id: string; status: BreakdownSummary["status"]; version: number; closeReason: string };
+}
