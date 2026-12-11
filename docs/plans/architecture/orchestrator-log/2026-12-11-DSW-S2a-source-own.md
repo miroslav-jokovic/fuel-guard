@@ -31,12 +31,9 @@ D-DSW48, D-DSW66, D-DSW80, D-DSW86, D-DSW112, E49. Nothing calls it yet, and not
 Read-only on production, 2026-12-11, through the linked database CLI. Results are in the plan as M42 and M43, and
 in U36's row, §17's "Loads a rung needs" and D-DSW72. The coordinator ruled on them that day:
 - 13 loads is the minimum on every rung.
-- The three-digit postal rung is dropped for Build 1.
-- The pair of states is read over four weeks.
+- The ladder in Build 1 is the state over a week, then the fleet over a week.
+- The pair of states (weekly or over four weeks) and the three-digit postal area were tried and dropped.
 - The basis is loaded miles until the DSW-S0 replay.
-
-The four-week pair of states is in M42 too. It reaches 13 loads for one load in eleven, and is no steadier
-there than a state over one week. That is worth weighing before MKT-6 is built on it.
 
 The weekly query, as run (the four-week and coverage variants change only its last steps):
 
