@@ -52,7 +52,10 @@ import { join } from "node:path";
 // `…/note`, behind the same `requireNamedPermission("maintenance.approve_work_orders")` as approve and reject (RW-W2
 // above): submitting asks for a spend's approval, cancelling closes it, and a note is the approver's record — a
 // person's acts, never a scoped token's.
-const ROLE_GATED_CEILING = 354;
+// 354 → 355 (REPAIR-WORKER-PLAN D-RW56, 2026-12-10): `POST /api/maintenance/repair-work-orders/can-wait/:breakdownId/approve`,
+// behind the same `requireNamedPermission("maintenance.approve_work_orders")` as approve (RW-W2 above): approving the
+// road worker's FleetPal issue sends it to FleetPal — a person's act (D-RW60), never a scoped token's.
+const ROLE_GATED_CEILING = 355;
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const TARGET = join(ROOT, "docs/api/ROUTES.generated.md");

@@ -138,6 +138,32 @@ for (const [name, viewport] of [["desk", { width: 1440, height: 900 }], ["phone"
       expect(stub.unstubbed).toEqual([]);
     });
 
+    test("Can wait — FleetPal issue: the proposed issue opens with its exact words, and Approve sends the case's version (D-RW56)", async ({ page }) => {
+      const stub = await stubRepairWorkOrders(page);
+      await page.goto("/shop/work-orders");
+      const canWait = page.getByRole("region", { name: "Can wait — FleetPal issue" });
+      await expect(canWait.getByRole("listitem")).toHaveCount(1);
+      await expect(canWait).toContainText("Trailer 5322");
+      await expect(canWait).toContainText("Left side marker lamp out");
+      await expect(canWait).toContainText("Low");
+      await noSideways(page);
+      await shot(page, `${name}-can-wait`);
+
+      await canWait.getByRole("button", { name: /Trailer 5322/ }).click();
+      const drawer = page.getByRole("dialog");
+      await expect(drawer).toContainText("FleetPal issue for Trailer 5322");
+      await expect(drawer).toContainText("fix at the next shop visit");
+      await expect(drawer).toContainText("034-001-002");
+      await expect(page).toHaveURL(/rwi=80000000-0000-4000-8000-000000000001/);
+      await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+      await shot(page, `${name}-can-wait-drawer`);
+      await drawer.getByRole("button", { name: "Approve" }).click();
+      await expect.poll(() => stub.calls).toEqual([
+        { method: "POST", path: "/api/maintenance/repair-work-orders/can-wait/80000000-0000-4000-8000-000000000001/approve", body: { version: 5 } },
+      ]);
+      expect(stub.unstubbed).toEqual([]);
+    });
+
     test("Needs details: Cancel sends without a reason when none is given", async ({ page }) => {
       const stub = await stubRepairWorkOrders(page);
       await page.goto("/shop/work-orders?rwo=10000000-0000-4000-8000-000000000004");
@@ -168,9 +194,10 @@ for (const [name, viewport] of [["desk", { width: 1440, height: 900 }], ["phone"
 }
 
 test("with nothing waiting, the page reads as it did: no section", async ({ page }) => {
-  const stub = await stubRepairWorkOrders(page, { orders: [] });
+  const stub = await stubRepairWorkOrders(page, { orders: [], issues: [] });
   await page.goto("/shop/work-orders");
   await expect(page.getByText("PM service A, oil and filters")).toBeVisible();
   await expect(page.getByRole("region", { name: "Waiting for approval" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Can wait — FleetPal issue" })).toHaveCount(0);
   expect(stub.unstubbed).toEqual([]);
 });

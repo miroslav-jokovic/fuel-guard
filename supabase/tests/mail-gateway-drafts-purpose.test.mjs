@@ -87,7 +87,8 @@ const setMb = (mailbox, purposes, owner = null) =>
   sr(`select mail_gateway_set_mailbox($1, $2, $3, $4::text[], $5) r`, [ORG, U.adm, mailbox, purposes, owner]);
 const removeMb = (mailbox, removed) => sr(`select mail_gateway_remove_mailbox($1, $2, $3, $4)`, [ORG, U.adm, mailbox, removed]);
 const drop = (mailbox, actor = U.adm, org = ORG) => sr(`select mail_gateway_drop_addition($1, $2, $3) r`, [org, actor, mailbox]);
-const events = async () => all(`select mailbox, action, purposes, owner_user_id, actor_user_id from mail_gateway_list_events order by at, id`);
+// `at` can tie between back-to-back doors; the table is append-only, so insert order breaks a tie (not a random id).
+const events = async () => all(`select mailbox, action, purposes, owner_user_id, actor_user_id from mail_gateway_list_events order by at, ctid`);
 const list = async () => all(`select mailbox, purposes, derived from mailgw_mailbox_list('${ORG}') order by mailbox`);
 const begin = async () => (await gw(`select mailgw_begin_cycle('abc1234') r`)).rows[0].r;
 const end = async (cycle) => gw(`select mailgw_end_cycle($1, '{}'::jsonb, '[]'::jsonb)`, [cycle]);
